@@ -60,7 +60,8 @@ struct RootView: View {
         // Get Started (UI/GetStartedViews.swift): the ring around the step's part of the screen,
         // hidden while a modal card is up; starting the tour from Settings closes Settings.
         dialogs(GetStartedScope(guide: session.getStarted,
-                                covered: showSettings || showOpen || session.exportWindowOpen || session.immersiveWindowOpen || session.versionsWindowOpen,
+                                covered: showSettings || showOpen || session.exportWindowOpen || session.immersiveWindowOpen || session.versionsWindowOpen
+                                    || session.commandPaletteOpen,
                                 onStart: { showSettings = false }) { workspace })
     }
 
@@ -313,6 +314,14 @@ struct RootView: View {
             }
         }
         .motion(.modal, open: session.versionsWindowOpen)
+        // ⌘K's command palette (UI/CommandPaletteView.swift), on the same scrim.
+        .overlay {
+            if session.commandPaletteOpen {
+                CommandPaletteView(isPresented: $session.commandPaletteOpen)
+                    .transition(.modalCard)
+            }
+        }
+        .motion(.modal, open: session.commandPaletteOpen)
         // Save as Template… (UI/SaveTemplateWindow.swift), on the same scrim.
         .overlay {
             if session.templateWindowOpen {

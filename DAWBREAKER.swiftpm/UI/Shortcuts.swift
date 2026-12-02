@@ -11,7 +11,7 @@ struct Shortcut: Identifiable {
     enum Group: String, CaseIterable {
         case transport = "TRANSPORT & VIEWS", navigation = "NAVIGATION", editing = "EDITING & PROJECT"
     }
-    let id = UUID()
+    var id: String { name }
     let group: Group
     let name: String
     let key: KeyEquivalent
@@ -52,14 +52,85 @@ struct Shortcut: Identifiable {
     func sameKey(as other: Shortcut) -> Bool {
         key.character.lowercased() == other.key.character.lowercased() && modifiers == other.modifiers
     }
+
+    /// Its keys as stored (Model/ShortcutBindings.swift).
+    var chord: KeyChord {
+        let name: String
+        switch key {
+        case .space: name = "space"
+        case .return: name = "return"
+        case .delete: name = "delete"
+        case .tab: name = "tab"
+        case .escape: name = "escape"
+        case .upArrow: name = "up"
+        case .downArrow: name = "down"
+        case .leftArrow: name = "left"
+        case .rightArrow: name = "right"
+        default: name = String(key.character)
+        }
+        var m = 0
+        if modifiers.contains(.shift) { m |= KeyChord.shift }
+        if modifiers.contains(.control) { m |= KeyChord.control }
+        if modifiers.contains(.option) { m |= KeyChord.option }
+        if modifiers.contains(.command) { m |= KeyChord.command }
+        return KeyChord(key: name, modifiers: m)
+    }
+
+    /// The same shortcut on other keys (a change made in Settings).
+    func on(_ c: KeyChord) -> Shortcut {
+        guard c != chord else { return self }
+        let k: KeyEquivalent
+        switch c.key {
+        case "space": k = .space
+        case "return": k = .return
+        case "delete": k = .delete
+        case "tab": k = .tab
+        case "escape": k = .escape
+        case "up": k = .upArrow
+        case "down": k = .downArrow
+        case "left": k = .leftArrow
+        case "right": k = .rightArrow
+        default: k = KeyEquivalent(c.key.first ?? " ")
+        }
+        var m: EventModifiers = []
+        if c.modifiers & KeyChord.shift != 0 { m.insert(.shift) }
+        if c.modifiers & KeyChord.control != 0 { m.insert(.control) }
+        if c.modifiers & KeyChord.option != 0 { m.insert(.option) }
+        if c.modifiers & KeyChord.command != 0 { m.insert(.command) }
+        return Shortcut(group, name, k, m, label: c.label, notBuiltUntil: notBuiltUntil)
+    }
 }
 
 enum ShortcutTable {
     /// A piano roll key may share its key with an app-wide one (⌘T: Split Notes at Playhead in the
     /// roll, Musical Typing everywhere else). The key is published once, under the app-wide row;
     /// `resolve` hands the press to the roll's row while the piano roll has the key focus.
-    static let published: [Shortcut] = all.filter { s in
-        !(s.isRollKey && all.contains { !$0.isRollKey && $0.sameKey(as: s) })
+    static var published: [Shortcut] {
+        let rows = all
+        return rows.filter { s in !(s.isRollKey && rows.contains { !$0.isRollKey && $0.sameKey(as: s) }) }
+    }
+
+    /// Posted when a shortcut's keys change: the key host publishes its commands again.
+    static let changedNotification = Notification.Name("DAWBREAKER.shortcutsChanged")
+
+    /// Every shortcut on the keys it has on this iPad (Settings › Keyboard Shortcuts changes over
+    /// the defaults; Model/ShortcutBindings.swift has the rules).
+    static var all: [Shortcut] {
+        let overrides = AppSettings.shared.shortcutOverrides
+        guard !overrides.isEmpty else { return defaults }
+        // UIKit asks for the key commands often: the table is rebuilt only when a change is made.
+        if let cached = applied, cached.overrides == overrides { return cached.rows }
+        let keys = ShortcutCustomizing.effective(defaults: defaults.map { ($0.name, $0.chord) }, overrides: overrides)
+        let rows = defaults.map { s in keys[s.name].map { s.on($0) } ?? s }
+        applied = (overrides, rows)
+        return rows
+    }
+    /// Only read and written on the main thread (key commands, Settings).
+    private static var applied: (overrides: [String: KeyChord], rows: [Shortcut])?
+
+    /// The current keys of every shortcut, by name (for the change rules).
+    static var currentChords: [String: KeyChord] {
+        Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0.chord) })
     }
 
     /// The row a press runs: the roll's twin of `s` while the roll has the key focus, else `s`.
@@ -68,7 +139,8 @@ enum ShortcutTable {
         return twin
     }
 
-    static let all: [Shortcut] = [
+    /// The shortcuts as the app ships them.
+    static let defaults: [Shortcut] = [
         Shortcut(.transport, "Play / Stop", .space, label: "Space"),
         Shortcut(.transport, "Record", "r", label: "R"),
         Shortcut(.transport, "Flashback Capture Recording", "r", .shift, label: "Shift-R"),
@@ -97,6 +169,7 @@ enum ShortcutTable {
         Shortcut(.navigation, "Fast Forward 8 bars", ".", .shift, label: "Shift-."),
         Shortcut(.navigation, "Rewind 1 bar", ",", label: ","),
         Shortcut(.navigation, "Fast Rewind 8 bars", ",", .shift, label: "Shift-,"),
+        Shortcut(.navigation, "Command Palette", "k", .command, label: "Cmd-K"),
         Shortcut(.editing, "Undo", "z", .command, label: "Cmd-Z"),
         Shortcut(.editing, "Redo", "z", [.command, .shift], label: "Shift-Cmd-Z"),
         Shortcut(.editing, "Cut (clips, or notes in the editor)", "x", .command, label: "Cmd-X"),
@@ -152,6 +225,7 @@ struct ShortcutLayer: View {
         KeyHost(session: session, perform: perform)
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
+            .onAppear { installPaletteRunner() }
     }
 
     /// The region the piano roll is working on (for note copy / paste / delete).
@@ -393,24 +467,66 @@ struct ShortcutLayer: View {
             else if session.leftPanel != nil { session.leftPanel = nil }
             else { showSettings = false }
         case "Settings": showSettings.toggle()
+        case "Command Palette": session.commandPaletteOpen = true
         default: break
+        }
+    }
+
+    /// The command palette's entries run the same way their keys do (UI/CommandPaletteView.swift).
+    private func installPaletteRunner() {
+        CommandPaletteRunner.shared.run = { name in
+            guard let s = ShortcutTable.all.first(where: { $0.name == name }) else { return }
+            perform(s)
         }
     }
 }
 
-/// The shortcut list shown in Settings.
+/// The shortcut list shown in Settings: every shortcut with its keys, Change (then press the
+/// new keys; Esc cancels) and, once changed, Reset (Model/ShortcutBindings.swift).
 struct ShortcutListView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject var session: Session
+    @ObservedObject private var app = AppSettings.shared
+
     var body: some View {
+        let changed = !app.shortcutOverrides.isEmpty
         VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(session.shortcutCapture.map { "Press the new keys for \($0). Esc cancels." }
+                     ?? session.shortcutProblem ?? "Change gives a shortcut other keys.")
+                    .font(.system(size: 11)).foregroundStyle(session.shortcutProblem != nil && session.shortcutCapture == nil ? Hardware.amberInk : Hardware.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                if changed {
+                    Button("Reset All") { session.resetAllShortcuts() }
+                        .font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                        .buttonStyle(.plain)
+                }
+            }
             ForEach(Shortcut.Group.allCases, id: \.self) { group in
                 EngravedLabel(text: group.rawValue, size: 9, color: Hardware.amberInk).padding(.top, 6)
                 ForEach(ShortcutTable.all.filter { $0.group == group }) { s in
+                    let capturing = session.shortcutCapture == s.name
                     HStack {
-                        Text(s.keyLabel).font(Hardware.readout(11)).foregroundStyle(Hardware.textPrimary).frame(width: 100, alignment: .leading)
+                        Text(capturing ? "…" : s.keyLabel).font(Hardware.readout(11))
+                            .foregroundStyle(app.shortcutOverrides[s.name] != nil ? Hardware.amberInk : Hardware.textPrimary)
+                            .frame(width: 100, alignment: .leading)
                         Text(s.name).font(.system(size: 11)).foregroundStyle(s.notBuiltUntil == nil ? Hardware.textPrimary : Hardware.textSecondary)
                         Spacer()
                         if let when = s.notBuiltUntil { EngravedLabel(text: when.uppercased(), size: 7, color: Hardware.textSecondary) }
+                        if app.shortcutOverrides[s.name] != nil {
+                            Button("Reset") { session.resetShortcut(s.name) }
+                                .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).buttonStyle(.plain)
+                        }
+                        if !ShortcutCustomizing.fixed.contains(s.name) {
+                            Button(capturing ? "Cancel" : "Change") {
+                                if capturing { session.finishShortcutCapture(nil) } else { session.captureShortcut(s.name) }
+                            }
+                            .font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                            .frame(minWidth: 56, minHeight: 28).contentShape(Rectangle())
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(capturing ? "Cancel change of \(s.name)" : "Change keys for \(s.name)")
+                        }
                     }
                 }
             }

@@ -18,6 +18,15 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 31 (2026-12-02): section 16, command palette and custom shortcuts
+- ⌘K opens a searchable list of every working shortcut and the project menu's commands; each
+  runs through the same path as its keys.
+- Every shortcut but four can be given other keys in Settings › Keyboard Shortcuts (kept on
+  this iPad, by name). Space, Return, Delete and ⌘Q stay fixed because the raw-key fallbacks
+  and the window's own ⌘Q guard are tied to those keys.
+- Limits: the palette's ↑ / ↓ keys are SwiftUI key shortcuts beside a focused text field; not
+  yet tried on an iPad keyboard. Changes are per iPad, not per song.
+
 ### Batch 30 (2026-12-02): section 16, export sets, versions, backups, packages
 - Already built: project templates, track presets (patches and track stack patches), recently
   used plug-ins (Quick Track), plug-in and Library favourites, autosave with crash recovery,
@@ -599,7 +608,8 @@ Partial (Batches 9–10, 25): engine, model, saving, undo, the Modulation window
 | Templates, recent plug-ins, favourites, autosave and crash recovery | Built |
 | Stem, batch and mix-version export; project versions and backups; Collect and Save; project packages | Built (Batch 30) |
 | Atomic saving, missing-file recovery, sample-rate conversion | Built (before) |
-| Command palette, custom shortcuts, sample tags and filters, similar-sample search, automatic crossfades | Missing |
+| Command palette, custom shortcuts | Built (Batch 31) |
+| Sample tags and filters, similar-sample search, automatic crossfades | Missing |
 | Background bounce | Not built: renders hold the screen so the song can't change under them |
 
 ### 17–19. Engine, performance, regression

@@ -631,6 +631,12 @@ final class Session: ObservableObject {
     /// (Model/Session+ProjectVersions.swift, UI/ProjectVersionsWindow.swift).
     @Published var savingVersion = false
     @Published var versionsWindowOpen = false
+    /// ⌘K's command palette (UI/CommandPaletteView.swift).
+    @Published var commandPaletteOpen = false
+    /// Settings › Keyboard Shortcuts: the shortcut waiting for its new keys, and why the last keys
+    /// pressed were refused (Model/Session+Shortcuts.swift).
+    @Published var shortcutCapture: String? = nil
+    @Published var shortcutProblem: String? = nil
     /// The project name's menu › Save as Template… window (UI/SaveTemplateWindow.swift).
     @Published var templateWindowOpen = false
     /// Templates › Delete Template: the template waiting for its confirmation.

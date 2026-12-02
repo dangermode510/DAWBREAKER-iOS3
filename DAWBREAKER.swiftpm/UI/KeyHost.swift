@@ -125,6 +125,10 @@ struct KeyHost: UIViewRepresentable {
                 observers.append(c.addObserver(forName: PluginKeyboard.mayHaveTakenNotification, object: nil, queue: .main) { [weak self] _ in
                     self?.retakeFromPlugin()
                 })
+                // A shortcut got other keys, or Change is waiting for keys: publish the commands again.
+                observers.append(c.addObserver(forName: ShortcutTable.changedNotification, object: nil, queue: .main) { [weak self] _ in
+                    self?.refreshKeyCommands()
+                })
                 for name in [UITextField.textDidEndEditingNotification, UITextView.textDidEndEditingNotification,
                              UIResponder.keyboardDidHideNotification, UIApplication.didBecomeActiveNotification] {
                     observers.append(c.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.reclaimIfNeeded() })
@@ -232,6 +236,8 @@ struct KeyHost: UIViewRepresentable {
         // MARK: Shortcuts
 
         override var keyCommands: [UIKeyCommand]? {
+            // Settings › Keyboard Shortcuts is waiting for new keys: none fires, pressesBegan takes them.
+            if session?.shortcutCapture != nil { return [] }
             var out: [UIKeyCommand] = []
             // While the typing keyboard plays notes only its own keys stand aside; every other
             // shortcut always works.
@@ -260,6 +266,12 @@ struct KeyHost: UIViewRepresentable {
         /// Space or ⌘Q from the window's own key commands (`WindowSpace`): the same press goes
         /// through the gate, so it fires once whichever path carried it.
         func windowShortcut(_ name: String) {
+            // Change is waiting for keys: the window's Space or ⌘Q is the press it gets (⌘Q is
+            // then refused with its reason).
+            if let session, session.shortcutCapture != nil {
+                session.finishShortcutCapture(name == WindowSpace.quantizeShortcut ? ShortcutCustomizing.quantizeChord : KeyChord(key: "space", modifiers: 0))
+                return
+            }
             guard let s = ShortcutTable.all.first(where: { $0.name == name }) else { return }
             fireOnce(s, source: .keyCommand)
         }
@@ -280,6 +292,7 @@ struct KeyHost: UIViewRepresentable {
         // Suppress duplicate delivery, not the first press from a different route.
         private var lastQuantizeTime: TimeInterval = -.infinity
         private func fireOnce(_ s: Shortcut, source: Source) {
+            if session?.shortcutCapture != nil { return }       // Change is waiting for keys
             if s.name == WindowSpace.quantizeShortcut {
                 let now = ProcessInfo.processInfo.systemUptime
                 guard now - lastQuantizeTime >= 0.15 else { return }
@@ -414,6 +427,14 @@ struct KeyHost: UIViewRepresentable {
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
             lastKeyTime = ProcessInfo.processInfo.systemUptime
             trackModifiers(presses, down: true)
+            if let session, session.shortcutCapture != nil {
+                for press in presses {
+                    guard let key = press.key, let chord = KeyHost.chord(of: key) else { continue }
+                    session.finishShortcutCapture(chord.key == "escape" && chord.modifiers == 0 ? nil : chord)
+                    return
+                }
+                return      // a modifier on its own: keep waiting
+            }
             // Consume even if the normal app-event or key-command path missed it.
             if presses.contains(where: { $0.key.map { CommandQGuard.isReserved($0) } ?? false }) {
                 windowShortcut(WindowSpace.quantizeShortcut)
@@ -596,6 +617,33 @@ struct KeyHost: UIViewRepresentable {
         return [UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow, UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow].contains(i)
             || s.name == "Undo" || s.name == "Redo"
             || (s.modifiers == .shift && (i == "[" || i == "]"))
+    }
+
+    /// A press as stored keys (Model/ShortcutBindings.swift); nil for a modifier on its own.
+    static func chord(of key: UIKey) -> KeyChord? {
+        let name: String
+        switch key.keyCode {
+        case .keyboardLeftGUI, .keyboardRightGUI, .keyboardLeftShift, .keyboardRightShift, .keyboardLeftAlt, .keyboardRightAlt,
+             .keyboardLeftControl, .keyboardRightControl, .keyboardCapsLock: return nil
+        case .keyboardSpacebar: name = "space"
+        case .keyboardReturnOrEnter, .keypadEnter: name = "return"
+        case .keyboardDeleteOrBackspace, .keyboardDeleteForward: name = "delete"
+        case .keyboardTab: name = "tab"
+        case .keyboardEscape: name = "escape"
+        case .keyboardUpArrow: name = "up"
+        case .keyboardDownArrow: name = "down"
+        case .keyboardLeftArrow: name = "left"
+        case .keyboardRightArrow: name = "right"
+        default:
+            guard let c = key.charactersIgnoringModifiers.lowercased().first, !c.isWhitespace else { return nil }
+            name = String(c)
+        }
+        var m = 0
+        if key.modifierFlags.contains(.shift) { m |= KeyChord.shift }
+        if key.modifierFlags.contains(.control) { m |= KeyChord.control }
+        if key.modifierFlags.contains(.alternate) { m |= KeyChord.option }
+        if key.modifierFlags.contains(.command) { m |= KeyChord.command }
+        return KeyChord(key: name, modifiers: m)
     }
 
     static func input(for key: KeyEquivalent) -> String? {

@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-02): command palette and your own keyboard shortcuts
+
+- **Command palette:** press **⌘K** and type. Every shortcut and every project menu command is listed, with its keys; typing the start of any word narrows the list ("sav ver" finds Save Version…). Return runs the highlighted one, ↑ and ↓ move the highlight, Esc closes. A command run from the palette does exactly what its keys do.
+- **Your own shortcuts:** Settings › Keyboard Shortcuts now has **Change** on every row. Press Change, then the new keys (Esc cancels). Keys another shortcut already has are refused, naming that shortcut. A changed shortcut shows its keys in amber with **Reset** beside it; **Reset All** puts every one back. Changes are kept on this iPad and work at once.
+- Play / Stop (Space), Go to Beginning (Return), Delete and Quick Quantize (⌘Q) keep their keys. Piano roll shortcuts may share keys with app-wide ones, as before.
+- iPad check: give Mixer another key and use it; try to give it ⌘Z and read the reason; ⌘K, type "exp", Return.
+
 ## What changed (2026-12-02): stems, mix versions, project versions and packages
 
 - **Export Mix › Also Export:** switch on **Stems** for one file per track: the track on its own, through its plug-ins, fader, pan and sends and the master. Switch on **Mix Versions** for one mix per mix snapshot saved in the mixer. **More Formats** writes every file in more formats at once, for example WAV and MP3. Everything goes into one folder in Bounces, and the share sheet offers the folder. The progress card counts the files, and Cancel stops between or during them, keeping the files already written.

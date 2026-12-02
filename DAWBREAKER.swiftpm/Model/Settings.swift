@@ -510,6 +510,10 @@ final class AppSettings: ObservableObject {
     @Published var exportOptions: ExportOptions {
         didSet { if let data = try? JSONEncoder().encode(exportOptions) { save("exportOptions", data) } }
     }
+    /// Settings › Keyboard Shortcuts: keys changed on this iPad, by shortcut name (Model/ShortcutBindings.swift).
+    @Published var shortcutOverrides: [String: KeyChord] {
+        didSet { if let data = try? JSONEncoder().encode(shortcutOverrides) { save("shortcutOverrides", data) } }
+    }
     /// Export Mix's extras: stems, mix versions, more formats (Model/ExportSet.swift).
     @Published var exportSet: ExportSetOptions {
         didSet { if let data = try? JSONEncoder().encode(exportSet) { save("exportSet", data) } }
@@ -579,6 +583,7 @@ final class AppSettings: ObservableObject {
         cmdReadout = bool("cmdReadout", false)
         lagFinder = bool("lagFinder", false)
         exportOptions = (d.data(forKey: AppSettings.prefix + "exportOptions")).flatMap { try? JSONDecoder().decode(ExportOptions.self, from: $0) } ?? ExportOptions()
+        shortcutOverrides = (d.data(forKey: AppSettings.prefix + "shortcutOverrides")).flatMap { try? JSONDecoder().decode([String: KeyChord].self, from: $0) } ?? [:]
         exportSet = (d.data(forKey: AppSettings.prefix + "exportSet")).flatMap { try? JSONDecoder().decode(ExportSetOptions.self, from: $0) } ?? ExportSetOptions()
         immersiveMonitor = ImmersiveMonitor(rawValue: string("immersiveMonitor", "")) ?? .binaural
         immersiveHeadTracking = bool("immersiveHeadTracking", false)
