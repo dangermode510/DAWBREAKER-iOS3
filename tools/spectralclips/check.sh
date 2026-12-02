@@ -1,8 +1,16 @@
 #!/bin/sh
-# Run on a Mac with Xcode: sh tools/spectralclips/check.sh
+# Spectral clip colours: the source rules, the MIDI pitch bands and the real clip analyzer
+# (UI/ClipSpectralColors.swift › ClipSpectralData, lifted as written, not reimplemented).
+# On a Mac with Xcode the analyzer runs on Accelerate. On Linux it runs on a plain-Swift stand-in
+# for vDSP_fft_zip (vdsp_zip_shim.swift), which is first proven against a direct DFT. What only
+# Xcode / the iPad build proves: that the file compiles against the real Accelerate and SwiftUI
+# (the colour palette and the views that draw it).
+# Usage: sh tools/spectralclips/check.sh   (SWIFTC=path/to/swiftc on Linux)
 set -eu
-root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
+here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+root=$(CDPATH= cd -- "$here/../.." && pwd)
 app="$root/DAWBREAKER.swiftpm"
+if command -v xcrun >/dev/null 2>&1; then swiftc="xcrun swiftc"; apple=1; else swiftc=${SWIFTC:-swiftc}; apple=0; fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 grep -q 'case auto24 = "Auto Assign 24"' "$app/Model/Settings.swift"
@@ -33,11 +41,47 @@ for pitch in 0..<127 {
 }
 print("R MIDI PREVIEW BANDS: pass")
 SWIFT
-xcrun swiftc "$work/Bands.swift" "$work/main.swift" -o "$work/midibands"
+$swiftc "$work/Bands.swift" "$work/main.swift" -o "$work/midibands"
 "$work/midibands"
-# Lift the actual analyzer, not a reimplementation. Accelerate requires Apple SDKs.
+# Lift the actual analyzer, not a reimplementation. Accelerate on a Mac; the stand-in elsewhere.
+shim=""
+if [ "$apple" = 0 ]; then
+  shim="$here/vdsp_zip_shim.swift"
+  mkdir "$work/shimtest"
+  cat > "$work/shimtest/main.swift" <<'SWIFT'
+import Foundation
+// The stand-in must equal a direct DFT (forward e^(−2πi kn/N), unscaled), or nothing it runs counts.
+for log2n in [3, 6, 12] {
+    let n = 1 << log2n
+    var rng = UInt64(0x9E3779B97F4A7C15) &* UInt64(log2n)
+    func next() -> Float { rng = rng &* 6364136223846793005 &+ 1442695040888963407; return Float(Int64(bitPattern: rng >> 11) % 2000) / 1000 - 1 }
+    let x = (0..<n).map { _ in (next(), next()) }
+    var re = x.map { $0.0 }, im = x.map { $0.1 }
+    let setup = vDSP_create_fftsetup(vDSP_Length(log2n), FFTRadix(kFFTRadix2))!
+    re.withUnsafeMutableBufferPointer { r in im.withUnsafeMutableBufferPointer { i in
+        var split = DSPSplitComplex(realp: r.baseAddress!, imagp: i.baseAddress!)
+        vDSP_fft_zip(setup, &split, 1, vDSP_Length(log2n), FFTDirection(FFT_FORWARD))
+    } }
+    var worst = 0.0
+    for k in Swift.stride(from: 0, to: n, by: max(1, n / 64)) {
+        var a = 0.0, b = 0.0
+        for t in 0..<n {
+            let w = -2 * Double.pi * Double(k * t % n) / Double(n)
+            a += Double(x[t].0) * cos(w) - Double(x[t].1) * sin(w)
+            b += Double(x[t].0) * sin(w) + Double(x[t].1) * cos(w)
+        }
+        worst = max(worst, abs(a - Double(re[k])), abs(b - Double(im[k])))
+    }
+    precondition(worst < 1e-3 * Double(n).squareRoot(), "vDSP_fft_zip stand-in differs from a DFT at N=\(n): \(worst)")
+}
+print("R FFT STAND-IN equals a direct DFT (N = 8, 64, 4096): pass")
+SWIFT
+  $swiftc -O "$shim" "$work/shimtest/main.swift" -o "$work/shimtest/run"
+  "$work/shimtest/run"
+fi
 {
-  printf '%s\n' 'import Foundation' 'import Accelerate'
+  printf '%s\n' 'import Foundation'
+  [ "$apple" = 1 ] && printf '%s\n' 'import Accelerate'
   sed -n '/^struct ClipSpectralData {/,/^enum ClipSpectralPalette {/p' "$app/UI/ClipSpectralColors.swift" | sed '$d'
 } > "$work/Analyzer.swift"
 cat > "$work/main.swift" <<'SWIFT'
@@ -70,5 +114,6 @@ for rate in [44100.0, 48000.0, 96000.0] {
 }
 print("R SPECTRAL CLIPS: low/mid/high, anti-phase stereo, silence, rate and cache size: pass")
 SWIFT
-xcrun swiftc -O "$work/Analyzer.swift" "$work/main.swift" -o "$work/spectralclips"
+$swiftc -O $shim "$work/Analyzer.swift" "$work/main.swift" -o "$work/spectralclips"
 "$work/spectralclips"
+[ "$apple" = 1 ] || echo "spectral clips: Linux pass on the FFT stand-in; Accelerate and the SwiftUI palette/views are proven only by Xcode / the iPad build"

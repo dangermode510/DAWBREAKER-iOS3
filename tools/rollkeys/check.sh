@@ -68,7 +68,11 @@ rule UI/Shortcuts.swift 'session.invertSelectedNotes(regionID: rid, trackID: tid
 rule Model/Session+Notes.swift 'edit("Invert Notes")' "an inversion must be one undo step"
 rule Model/Session+Notes.swift 'edit("Trim Note Ends")' "a trim must be one undo step"
 rule DAWBREAKERApp.swift 'CommandQGuard.install()' "the ⌘Q guard must be installed at app launch"
-rule DAWBREAKERApp.swift 'key.modifierFlags.contains(.command) else { continue }' "every ⌘Q press must be caught, whatever else is held"
+# ⌘ is tested with contains (never ==), so ⌘⇧Q, ⌘⌥Q and the rest are caught too; the Q is matched
+# by its key code as well as its character, so another keyboard layout cannot slip past.
+rule DAWBREAKERApp.swift 'key.modifierFlags.contains(.command) &&' "every ⌘Q press must be caught, whatever else is held"
+rule DAWBREAKERApp.swift '(key.keyCode == .keyboardQ || key.charactersIgnoringModifiers.lowercased() == "q")' "⌘Q is caught by key position and by character"
+rule DAWBREAKERApp.swift 'guard let key = p.key, isReserved(key) else { continue }' "every press in the event goes through the ⌘Q test"
 rule DAWBREAKERApp.swift 'if CommandQGuard.take(event) { return }' "⌘Q must be taken in sendEvent, before any menu can quit"
 rule DAWBREAKERApp.swift 'MainMenuQuit.remove()' "Quit must come out of the menu bar at launch"
 rule DAWBREAKERApp.swift 'MainMenuQuit.strip(builder)' "Quit must come out of the menu bar before iPadOS 26 too"

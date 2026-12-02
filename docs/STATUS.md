@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-02): checks brought up to date
+
+- No change to how the app works. Four Linux checks that failed on the current code now pass, each checked against what the app does today:
+- **Rack order:** the 500 RACK is an Audio FX insert, so its place in the chain is where its card sits. The check now proves an old song's rack opens first or last as it was saved, with its old power, that chain recall adds a 500 RACK insert, and that the insert has its own RACK ON switch. The unused code behind the old order switch is gone.
+- **Smoothness:** the Tracks area still reports every scroll and zoom step; the check now follows the single report point added with the zoom rework, and fails if any of horizontal scroll, vertical scroll or zoom stops reporting.
+- **⌘Q:** the check now matches the ⌘Q guard as it is (⌘ with any other keys, Q by key position or character).
+- **Spectral clip colours:** the check runs on Linux. The real clip analyzer runs on a plain FFT that is first proven equal to a direct DFT. Compiling against Accelerate and the SwiftUI colour views is still proven only by the iPad build.
+
 ## What changed (2026-12-02): mixer groups, VCA faders and mix snapshots
 
 - **Groups:** select tracks, open a mixer strip's menu (two-finger tap or right-click) and choose **Group › New Group**. The same menu adds a channel to an existing group or takes it out with **No Group**. Each strip shows its group's name, in the group's colour, under the channel name.
