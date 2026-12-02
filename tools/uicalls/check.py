@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """iPad-only compile errors the Linux checks can't see (they never compile the SwiftUI / UIKit
-files). A source-level pass over every .swift file in the app for two error classes that broke
+files). A source-level pass over every .swift file in the app for error classes that broke
 iPad builds:
 
 1. Extra argument in a memberwise init: a call `Name(label: …)` to a struct with no init of its
    own, where `label` is not one of its stored properties ("extra argument 'snap' in call").
 2. Two stored or computed properties with the same name in one type, its extensions included
    ("invalid redeclaration of 'shown'").
+3. Arguments out of order for an explicit initializer, when the supplied labels match a
+   known signature but their order matches none of its overloads.
 
 It reads the code only (comments and string literals stripped); it does not type-check. Types
 whose name appears more than once (nested types in two places) are skipped, as are `#if` blocks'
@@ -238,14 +240,20 @@ def args_of_raw(code, i):
     return labels
 
 
-def extra_arguments(types, files):
+def arguments_in_order(labels, signature):
+    """Supplied arguments keep declaration order; defaulted parameters may be omitted."""
+    remaining = iter(signature)
+    return all(any(candidate == label for candidate in remaining) for label in labels)
+
+
+def initializer_arguments(types, files):
     """A call resolves to the innermost struct of that name whose scope holds it, else the one
     file-scope struct of that name; a name with neither (a system type such as Color, only
     shadowed inside some other type) is left alone."""
     aliases = set()
     for path, code in files:                      # `typealias N = Other`: N is not a struct here
         aliases.update(re.findall(r"\btypealias\s+(" + IDENT + r")\b", code))
-    structs = {}                                  # name -> [(scope, allowed or None: has its own init)]
+    structs = {}                                  # name -> scoped constructor signatures
     for name, primary, entries in groups(types):
         if name in aliases: continue
         allowed = None
@@ -253,7 +261,8 @@ def extra_arguments(types, files):
             stored = [x for x in primary["props"] if x[2] and not x[4]]
             allowed = {x[0] for x in stored if not (x[5] == "let" and x[3] and not x[6])}
         others = [set(l for l in labels if l) for e in entries if e["kind"] == "extension" for labels in e.get("inits", [])]
-        structs.setdefault(name, []).append((primary["scope"], allowed, primary["kind"], others))
+        signatures = [labels for e in entries for labels in e.get("inits", [])]
+        structs.setdefault(name, []).append((primary["scope"], allowed, primary["kind"], others, signatures))
     errors = []
     call = re.compile(r"(?<![\w.])(" + IDENT + r")\s*\(")
     for path, code in files:
@@ -268,12 +277,20 @@ def extra_arguments(types, files):
                 top = [x for x in structs[name] if x[0] is None]
                 if len(top) != 1: continue
                 target = top[0]
-            scope, allowed, kind, others = target
-            if allowed is None or kind != "struct": continue
+            scope, allowed, kind, others, signatures = target
+            if kind != "struct": continue
             before = code[max(0, pos - 12):pos]
             if re.search(r"\b(struct|class|enum|func|case|extension)\s*$", before): continue
             labels = args_of(code, m.end() - 1)
             if labels is None: continue
+            if allowed is None:
+                # Unknown labels may belong to an initializer this source pass cannot parse.
+                # Only diagnose order when every supplied label fits a known signature.
+                compatible = [s for s in signatures if all(labels.count(l) <= s.count(l) for l in set(labels))]
+                if compatible and not any(arguments_in_order(labels, s) for s in compatible):
+                    line = code.count("\n", 0, pos) + 1
+                    errors.append(f"{rel(path)}:{line}: arguments out of order in call to {name}(…)")
+                continue
             used = set(l for l in labels if l)
             if any(used <= o for o in others if used): continue   # an extension's own init
             for lab in labels:
@@ -342,7 +359,7 @@ def bare_cg_constants(files):
 
 def run(files):
     types = scan(files)
-    return duplicate_properties(types) + extra_arguments(types, files) + duplicate_types(files) + bare_cg_constants(files)
+    return duplicate_properties(types) + initializer_arguments(types, files) + duplicate_types(files) + bare_cg_constants(files)
 
 
 def self_test():
@@ -378,9 +395,29 @@ struct Page: View {
             ("F.swift", strip("struct FacePlate<Content: View>: View { var body: some View { Text(\"x\") } }\n"))]
     good += [("D.swift", strip("private struct Local { let a: Int }\nenum Holder { struct Ruler { let x: Int } }\nfinal class Box { class var shared: Int { 0 } }\n")),
              ("E.swift", strip("private struct Local { let b: Int }\n"))]
+    control = '''
+struct Control {
+    init(_ id: String, size: Double = 44, format: Int = 0, labelSize: Double = 10) {}
+}
+'''
+    bad += [("Order.swift", strip(control + '''
+let knob = Control("pitch", size: 50, labelSize: 10.5, format: max(0, 1))
+'''))]
+    good += [("Order.swift", strip(control + '''
+let knob = Control("pitch", format: max(0, 1), labelSize: 10.5)
+let defaults = Control("pitch")
+struct Overloaded {
+    init(first: Int, second: Int) {}
+    init(second: String, first: String) {}
+}
+let overload = Overloaded(second: "a", first: "b")
+// Unknown signatures are left to the compiler, not misreported as ordering errors.
+let unknown = Control("pitch", future: 1)
+'''))]
     e_bad, e_good = run(bad), run(good)
     ok = any("extra argument 'snap'" in e for e in e_bad) and any("redeclaration of 'shown'" in e for e in e_bad) \
         and any("redeclaration of type 'FacePlate'" in e for e in e_bad) \
+        and any("arguments out of order in call to Control" in e for e in e_bad) \
         and any("ambiguous use of 'greatestFiniteMagnitude'" in e for e in e_bad) and not e_good
     print("uicalls self-test:", "pass" if ok else "FAIL", e_bad, e_good)
     return ok

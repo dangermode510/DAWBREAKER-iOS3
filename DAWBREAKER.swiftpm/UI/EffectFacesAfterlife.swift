@@ -110,7 +110,7 @@ private struct AfterlifeScreen: View {
         let shimmer = face.value("al.shimmer") / 100
         let up = Afterlife.shimmerSemitones[min(max(face.index("al.shimmerPitch"), 0), Afterlife.shimmerSemitones.count - 1)] > 0
         let color = accent
-        FaceScreen(glow: 0.08 + 0.4 * frozen) {
+        FaceScreen(glow: Float(0.08 + 0.4 * frozen)) {
             Canvas { ctx, size in
                 let ink = FaceGlass.ink
                 let r = CGRect(x: 18, y: 30, width: size.width - 70, height: size.height - 52)

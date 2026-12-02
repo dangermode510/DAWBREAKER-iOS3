@@ -66,7 +66,7 @@ private struct DustFace: View {
                     VStack(spacing: 6) {
                         HStack(alignment: .top, spacing: 4) {
                             KitFaceKnob("dust.size", size: 58, top: true, labelSize: 10.5).frame(maxWidth: .infinity)
-                            KitFaceKnob("dust.density", size: 58, top: true, labelSize: 10.5, format: .units(1, "/s")).frame(maxWidth: .infinity)
+                            KitFaceKnob("dust.density", size: 58, top: true, format: .units(1, "/s"), labelSize: 10.5).frame(maxWidth: .infinity)
                                 .opacity(sync ? 0.42 : 1)
                         }
                         HStack(spacing: 6) {
@@ -82,7 +82,7 @@ private struct DustFace: View {
                         HStack(alignment: .top, spacing: 4) {
                             KitFaceKnob("dust.pitch", size: 58, top: true, labelSize: 10.5).frame(maxWidth: .infinity)
                             KitFaceKnob("dust.fine", size: 44, top: true, labelSize: 10).frame(maxWidth: .infinity)
-                            KitFaceKnob("dust.pscatter", size: 44, label: "SCATTER", top: true, labelSize: 10, format: .units(1, "st")).frame(maxWidth: .infinity)
+                            KitFaceKnob("dust.pscatter", size: 44, label: "SCATTER", top: true, format: .units(1, "st"), labelSize: 10).frame(maxWidth: .infinity)
                         }
                         FaceKeys("dust.pquant", height: 26, fontSize: 9.5)
                     }

@@ -111,7 +111,7 @@ private struct FractureFace: View {
                             FaceSelector("fr.repeat", width: 96, height: 34, arrows: true, fontSize: 12)
                             Text("REPEAT").font(.system(size: 10.5, weight: .bold)).foregroundStyle(palette.textSecondary)
                         }
-                        KitFaceKnob("fr.pitch", size: 50, top: true, labelSize: 10.5, format: .units(0, "st")).frame(maxWidth: .infinity)
+                        KitFaceKnob("fr.pitch", size: 50, top: true, format: .units(0, "st"), labelSize: 10.5).frame(maxWidth: .infinity)
                         KitFaceKnob("fr.filter", size: 50, top: true, labelSize: 10.5).frame(maxWidth: .infinity)
                         KitFaceKnob("fr.res", size: 50, top: true, labelSize: 10.5).frame(maxWidth: .infinity)
                         KitFaceKnob("fr.scratch", size: 50, top: true, labelSize: 10.5).frame(maxWidth: .infinity)
