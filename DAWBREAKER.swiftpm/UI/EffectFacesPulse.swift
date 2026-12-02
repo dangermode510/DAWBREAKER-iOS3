@@ -92,7 +92,7 @@ private struct PulseFace: View {
 
     /// A lane's plate: its ON key and SHAPE menu, then its own controls (dimmed while off). Tapping
     /// the plate's title shows its curve on the screen.
-    private func lanePlate<C: View>(_ k: Int, @ViewBuilder _ controls: () -> C) -> some View {
+    private func lanePlate<C: View>(_ k: Int, @ViewBuilder _ controls: @escaping () -> C) -> some View {
         FacePlate(Pulse.lanes[k], titleSize: 14, padding: 7) {
             VStack(spacing: 5) {
                 HStack(spacing: 4) {

@@ -6,7 +6,13 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
+prompts, no "(date, name)" in titles). Titles are "### Build verification (2026-12-01): PULSE and Super Sampler
+
+- Fixed the two build 6 archive errors by marking the PULSE lane and Super Sampler stage content builders as escaping, matching the faceplate that retains them.
+- Verified both original errors with the Swift compiler against the extracted helper bodies and faceplate initializer, using lightweight UI stand-ins; the corrected helpers compile. Both full source files pass syntax parsing, and the UI source checks pass across the 35 reviewed face and mixer files. These checks do not constitute a full app build.
+- Pending: a fresh iPad archive and device checks. Open PULSE and Super Sampler, switch lanes and stages on and off, adjust their controls, resize their windows, and confirm dimming and layout still work.
+
+## What changed (date)".
 
 ## What changed (2026-12-02): a damaged song file opens its newest backup
 

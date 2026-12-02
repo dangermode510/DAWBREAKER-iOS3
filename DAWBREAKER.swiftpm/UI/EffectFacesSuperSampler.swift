@@ -103,7 +103,7 @@ private struct SuperSamplerFace: View {
     }
 
     /// One stage's plate: its latch in the title row; dimmed (still adjustable) while off.
-    @ViewBuilder private func stage<C: View>(_ title: String, on id: String, width: CGFloat, @ViewBuilder _ content: () -> C) -> some View {
+    @ViewBuilder private func stage<C: View>(_ title: String, on id: String, width: CGFloat, @ViewBuilder _ content: @escaping () -> C) -> some View {
         let plate = FacePlate(nil, titleSize: 15, padding: 8) {
             VStack(spacing: 6) {
                 HStack {
