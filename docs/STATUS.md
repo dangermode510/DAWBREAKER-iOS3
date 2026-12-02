@@ -16,6 +16,14 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 - **Drum sorting:** sounds imported into BreaKing are also sorted by the short names sample packs use: KD and KCK for kicks, SNR and SN for snares, CP and CLP for claps, RS for rimshots, TM for toms, CYM, CRS and RD for cymbals, and PRC, SHK and CB for percussion. A file named "Bass Drum" is now sorted as a kick, not an 808.
 - iPad check: slice a drum loop by transients, tap MIDI, play the region; reverse one slice; drag MIDI onto a new track.
 
+## What changed (2026-12-02): checks brought up to date
+
+- No change to how the app works. Four Linux checks that failed on the current code now pass, each checked against what the app does today:
+- **Rack order:** the 500 RACK is an Audio FX insert, so its place in the chain is where its card sits. The check now proves an old song's rack opens first or last as it was saved, with its old power, that chain recall adds a 500 RACK insert, and that the insert has its own RACK ON switch. The unused code behind the old order switch is gone.
+- **Smoothness:** the Tracks area still reports every scroll and zoom step; the check now follows the single report point added with the zoom rework, and fails if any of horizontal scroll, vertical scroll or zoom stops reporting.
+- **⌘Q:** the check now matches the ⌘Q guard as it is (⌘ with any other keys, Q by key position or character).
+- **Spectral clip colours:** the check runs on Linux. The real clip analyzer runs on a plain FFT that is first proven equal to a direct DFT. Compiling against Accelerate and the SwiftUI colour views is still proven only by the iPad build.
+
 ## What changed (2026-12-02): mixer groups, VCA faders and mix snapshots
 
 - **Groups:** select tracks, open a mixer strip's menu (two-finger tap or right-click) and choose **Group › New Group**. The same menu adds a channel to an existing group or takes it out with **No Group**. Each strip shows its group's name, in the group's colour, under the channel name.

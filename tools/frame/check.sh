@@ -82,7 +82,17 @@ rows=$(grep -rn "\[1, 3, 6, 8, 10\]\.contains" Editors UI || true)
 [ -z "$rows" ] && ok || { bad "an array built per keyboard row (use RollGeometry.isBlackKey):"; echo "$rows"; }
 
 # 7. Scrolls report their area
-has Model/LiveBoxes.swift "ScrollMotion.moved(.tracks)" 3 "the Tracks area reports scroll and zoom"
+# The Tracks area reports every scroll and zoom step: beats, y and zoom each report through one
+# viewportChanged(), which reports the area; a zoom step (set) reports once, after both values land.
+has Model/LiveBoxes.swift "@Published var beats: Double = 0 { didSet { if beats != oldValue { viewportChanged() } } }" 1 "the Tracks area reports a horizontal scroll"
+has Model/LiveBoxes.swift "@Published var y: Double = 0 { didSet { if y != oldValue { viewportChanged() } } }" 1 "the Tracks area reports a vertical scroll"
+has Model/LiveBoxes.swift "@Published var pointsPerBeat: Double = 24 { didSet { if pointsPerBeat != oldValue { viewportChanged() } } }" 1 "the Tracks area reports a zoom"
+vc=$(awk '/private func viewportChanged\(\) \{/,/^    \}/' "$app/Model/LiveBoxes.swift")
+echo "$vc" | grep -q "guard !batchingViewport else { return }" && echo "$vc" | grep -q "ScrollMotion.moved(.tracks)" \
+  && ok || bad "viewportChanged() reports the Tracks area once it is not batching (Model/LiveBoxes.swift)"
+zs=$(awk '/    func set\(_ m: BeatMap\) \{/,/^    \}/' "$app/Model/LiveBoxes.swift")
+echo "$zs" | grep -q "batchingViewport = false" && [ "$(echo "$zs" | tail -2 | grep -c "viewportChanged()")" = 1 ] \
+  && ok || bad "a zoom step reports once after both values land (Model/LiveBoxes.swift › ArrangeScroll.set)"
 has Editors/PianoRollView.swift "ScrollMotion.moved(.pianoRoll)" 2 "the piano roll reports scroll and zoom"
 has UI/AxisLockedScroll.swift "ScrollMotion.moved(.mixer)" 1 "the mixer reports its scroll"
 lib=$(cat UI/LibraryPages.swift UI/LibrarySearchView.swift UI/SampleFoldersView.swift UI/AUv3FolderView.swift UI/EffectBrowserView.swift | grep -c "reportsScrollMotion(.library)" || true)
