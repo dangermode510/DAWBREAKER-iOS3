@@ -1,3 +1,9 @@
+## Damaged song file recovery
+- **Next build:** Session.open: when ProjectStore.loadLatest throws, ProjectStore.newestReadableCopy(named:) searches every Versions/<id>/ folder newest first for a backup or version that decodes and has the file's song name; it opens with a flash naming its date. tools/projectversions (3 tests + 1 rule).
+
+## Audio-thread audit (R RT AUDIT)
+- **Next build:** tools/rtaudit builds the real GraphSnapshot (tools/dspsession recipe) with all 101 loadable effects (8 per audio track), Q-Sampler MIDI and sequencer tracks, two sends and the master, and counts malloc / calloc / realloc / memalign and pthread_mutex_lock calls made by the render thread (interposed by tools/rtaudit/rtcount.c, armed per block) through render plus block-boundary work (setParameter, setBypassed, fader / pan / mute, stop / start). Found and fixed: ReverbTank.set(feedback:damp:) and reset() joined their line arrays (`combsL + combsR`) every block. Now 0 allocations, 0 waiting locks over 3,000 blocks at 64 / 256 frames and 1,000 at 1024.
+
 ## Sound filters, tags and Find Similar Sounds
 - **Next build:** Model/SoundFilters.swift (SampleType / SoundGenre from name and folder words, SoundFacts from analysis or SoundNameTags, SoundFilter type / genre / key incl. Song Key relative / tempo incl. Song Tempo half-double / length / tag, SoundSimilarity.rank, SoundTimbre eight features), Model/SoundTagStore.swift (your type, genres, tags by Library id), LibraryIndex.soundFilter / findSimilar (filtering and ranking on its worker; up to 60 sounds measured per search via AudioAnalysisCenter.analyseTimbre, Sample Folder scope opened for the job), FileAnalysis.timbre (measured in detect), UI/SoundFilterBar.swift (filter key, menus, Sounds like …, Tags ›, New Tag…) in the search field, search results and Sample Folders rows. tools/soundfilters (59 tests + 9 wiring rules).
 

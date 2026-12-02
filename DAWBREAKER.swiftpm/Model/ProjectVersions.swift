@@ -114,6 +114,25 @@ extension ProjectStore {
 
     func loadVersion(_ v: ProjectVersion) throws -> Project { try load(v.url) }
 
+    /// A song file that can't be read (damaged, cut short): the newest backup or version of
+    /// the song called `name` that still reads, from any song's folder (the damaged file's id
+    /// can't be read either). Nil when there is none.
+    func newestReadableCopy(named name: String) -> (project: Project, version: ProjectVersion)? {
+        let folders = (try? FileManager.default.contentsOfDirectory(at: versionsFolder, includingPropertiesForKeys: nil)) ?? []
+        var best: (project: Project, version: ProjectVersion)? = nil
+        for folder in folders {
+            guard let id = UUID(uuidString: folder.lastPathComponent) else { continue }
+            // Newest first; the first that reads is this folder's candidate.
+            for v in listVersions(of: id) {
+                if let b = best, v.date <= b.version.date { break }
+                guard let p = try? load(v.url) else { continue }
+                if p.name.caseInsensitiveCompare(name) == .orderedSame { best = (p, v) }
+                break
+            }
+        }
+        return best
+    }
+
     func deleteVersion(_ v: ProjectVersion) { try? FileManager.default.removeItem(at: v.url) }
 
     /// Two saves in one second get different files (the second a second later in the name).

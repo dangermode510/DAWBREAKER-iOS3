@@ -8,6 +8,16 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-02): a damaged song file opens its newest backup
+
+- If a song's file can't be read (cut short or damaged, for example by a full disk or a sync problem), opening it now opens that song's newest backup that still reads, and says which one ("OPENED ITS BACKUP FROM …"). The next Save writes a good file over the damaged one, and keeps the damaged file among the backups. Before this, the song just failed to open.
+- iPad check: needs a damaged file to try. Duplicate a song in Files, replace its contents with a text file of the same name, and open it.
+
+## What changed (2026-12-02): reverbs no longer allocate memory while they play
+
+- The reverb tank shared by the built-in reverbs made new memory on every audio block while it played. That kind of work can cause dropouts under load. It now does none. Sound is unchanged.
+- A new engine audit plays every built-in effect, sampler voices, sends and the master through the real mixer. It moves knobs, bypass, faders, pan and mute, and stops and starts the transport. It now confirms that the audio thread makes no memory requests and never waits on a lock, at 64, 256 and 1024-frame buffers.
+
 ## What changed (2026-12-02): sound filters, your own tags and Find Similar Sounds
 
 - **Filters:** the new filter key at the end of the Library's search field opens a row of menus: **Type** (Kick, Snare, Clap, Hi-Hat, 808, Bass, Vocal, Keys, FX and more), **Genre**, **Key**, **Tempo**, **Length** (Loops or One-Shots) and **Tag**. Any choice lists every sound that passes, with or without text typed, and typing narrows it further. **Song Key** keeps sounds in the song's key or its relative major or minor; **Song Tempo** keeps sounds within 4 BPM of the song, or of half or double it. **Clear** puts every sound back.

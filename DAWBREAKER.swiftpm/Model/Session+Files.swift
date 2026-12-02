@@ -94,7 +94,15 @@ extension Session {
         do {
             startSong(try store.loadLatest(url))
         } catch {
-            lastSaveError = error.localizedDescription
+            // A damaged file: its newest backup that reads opens instead (Model/ProjectVersions.swift);
+            // the next Save writes over the damaged file (keeping it as a backup first).
+            let name = url.deletingPathExtension().lastPathComponent
+            if let copy = store.newestReadableCopy(named: name) {
+                startSong(copy.project)
+                flash("THE SONG FILE COULD NOT BE READ — OPENED ITS BACKUP FROM \(ProjectVersions.dateText(copy.version.date).uppercased())")
+            } else {
+                lastSaveError = error.localizedDescription
+            }
         }
     }
 

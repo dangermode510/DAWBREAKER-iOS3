@@ -75,6 +75,19 @@ store.deleteVersion(v)
 check(!store.listVersions(of: song.id).contains(v), "Delete removes a version")
 check(store.listVersions(of: UUID()).isEmpty, "another song has its own versions")
 
+// A damaged song file: its newest readable backup, found by the song's name.
+var other = Project(); other.name = "Other"; other.note = "other's"
+let otherFile = root.appendingPathComponent("Other.dawbreaker")
+try! store.writeProject(other, to: otherFile)
+store.backUp(otherFile, id: other.id, now: t0.addingTimeInterval(99_999))
+let newest = store.listVersions(of: song.id).first!
+try! Data("{ not a song".utf8).write(to: newest.url)          // the newest backup is damaged too
+let found = store.newestReadableCopy(named: "song")
+check(found?.project.note == "take 28" && found?.project.id == song.id,
+      "a damaged song opens its newest backup that reads, by name, skipping a damaged backup (\(found?.project.note ?? "none"))")
+check(store.newestReadableCopy(named: "Other")?.project.note == "other's", "another song's backup is found by its own name")
+check(store.newestReadableCopy(named: "Nothing Here") == nil, "no backup by that name: nothing")
+
 print(failures == 0 ? "projectversions: all checks passed" : "projectversions: \(failures) FAILED")
 exit(failures == 0 ? 0 : 1)
 SWIFT
@@ -91,4 +104,5 @@ rule UI/ShellBars.swift 'session.versionsWindowOpen = true' "the project menu ha
 rule UI/RootView.swift 'ProjectVersionsWindow(isPresented: $session.versionsWindowOpen)' "Versions… opens its window"
 rule UI/RootView.swift '.modifier(SaveVersionAlert())' "Save Version… asks for a name"
 rule Model/Session+ProjectVersions.swift 'engine.forgetHeldPluginStates()' "opening a version reloads every plug-in from it"
+rule Model/Session+Files.swift 'if let copy = store.newestReadableCopy(named: name) {' "a song file that can't be read opens its newest backup"
 [ $fail = 0 ] && echo "projectversions: wiring passed" || exit 1

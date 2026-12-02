@@ -18,6 +18,26 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 35 (2026-12-02): section 17, damaged project recovery
+- A song file that fails to decode opens its newest readable backup or version (found by the
+  song's name, since the damaged file's id can't be read), skipping damaged backups.
+- Limits: a file that decodes but holds wrong values isn't detected. Recovery needs at least
+  one earlier Save of the same song made with this build (backups started in Batch 30).
+
+### Batch 34 (2026-12-02): section 17, audio-thread audit
+- New R RT AUDIT (tools/rtaudit): counts every heap allocation and waiting mutex lock the render
+  thread makes, with all 101 built-in effects in the real graph, through parameter changes,
+  bypass on / off, fader, pan and mute moves and transport stop / start.
+- Found: the shared reverb tank (Engine/DSPKit.swift › ReverbTank) built two new arrays per call
+  of set(feedback:damp:), which the reverbs call every block: about 25 allocations per block per
+  reverb in the session. Fixed by walking the lines in place (same arithmetic, same output).
+- Measured after the fix (Linux box): 0 allocations and 0 waiting locks in 3,000 blocks at 64
+  and 256 frames and 1,000 blocks at 1024 frames.
+- Not covered by this run: AUv3 plug-ins (out of process, not on Linux), MS26 / Red Clip /
+  BreaKing / SUPER SAMPLER and the other stock instruments the dspsession recipe doesn't compile,
+  the device callback's own code in AudioEngine.swift (AVFoundation), and multi-core render
+  workers. Those stay covered by their own checks' rules, not by a counted run.
+
 ### Batch 33 (2026-12-02): section 16, sample tags, filters and similar-sample search
 - Filters by type, genre, key (or the song's key), tempo (or the song's), length and your own
   tags, typed text or not; your own type, genres and tags per sound; Find Similar Sounds.
@@ -640,6 +660,7 @@ Ongoing in every batch: each push lists the checks run and the CPU figures measu
 ## Measurements
 | What | Result | Where measured |
 |---|---|---|
+| Audio-thread allocations / waiting locks, 101 effects + samplers + sends, 64 / 256 / 1024 frames | 0 / 0 (after the reverb tank fix; before: about 25 allocations per block per reverb) | Linux, tools/rtaudit |
 | Diagnostic breadcrumb write | 0.55–0.78 ms per stage | Linux, tools/diagnostics |
 | SUPER SAMPLER | 0.53 % defaults, 1.41 % everything on | Linux, tools/supersampler |
 | SHAPESHIFT | 0.54 % lead, 1.35 % two harmonies, 1.47 % everything on | Linux, tools/shapeshift |
