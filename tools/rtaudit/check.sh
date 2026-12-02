@@ -7,7 +7,8 @@
 # allocation: TRACE=1 counts the block-boundary work and the render apart and tries each effect
 # alone; RT_TRACE=n prints the first n allocation stacks (add EXTRA="-Xlinker --export-dynamic -g"
 # and symbolize the dspsession offsets with llvm-symbolizer); EFFECTS=0, NOMIDI=1, NOSEQ=1 shrink
-# the session.
+# the session. Then R BYPASS CLICKS: each effect fades out of and back into circuit on a
+# 220 Hz sine without a step larger than its own steady signal's (a hard switch for comparison).
 # Usage: SWIFTC=path/to/swiftc tools/rtaudit/check.sh
 set -e
 here=$(cd "$(dirname "$0")" && pwd)

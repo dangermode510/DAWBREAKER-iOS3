@@ -18,6 +18,22 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 36 (2026-12-02): sections 17–19, engine audit, acceptance and regression runs
+- R BYPASS CLICKS added to tools/rtaudit: every one of the 101 built-in effects is bypassed and
+  brought back on a 220 Hz sine; the largest sample step during the 30 ms fade must stay within
+  the steady signal's own step + 0.005. Result: 0 of 101 click (closest: JAZZ AMP 120, 0.003
+  inside the bound). Switched hard with the fade skipped, 46 of 101 would click, so the test can
+  see a click.
+- Audit runs (all passed on the Linux box, 2026-12-02): rtaudit, dspsession, cpu, memory,
+  memoryfx, latency, signalflow, solo, fxbypass, meters, waveform, idlemotion, frame,
+  windowisolation, lagfinder, diagnostics, perf, multicore, projectrecall, projectversions,
+  samplereference, fileloading, importlimits, exportset, bounceinplace, auv3presets,
+  modulepresets, factorypresets, timeline, snapzoom, trackpad, cliptrim, clippaste, crossfade,
+  plugindsp, emulation, studiofx, scorch, shapeshift, supersampler, vintagecomp, truepeak,
+  loudness, hush, spectralpress, prism, modulation, automationwrite, automationcurve, mixgroups,
+  templates, mp3, vintageeq, pitchline, immersive, uicalls, names.
+- No source change to the app in this batch.
+
 ### Batch 35 (2026-12-02): section 17, damaged project recovery
 - A song file that fails to decode opens its newest readable backup or version (found by the
   song's name, since the damaged file's id can't be read), skipping damaged backups.
@@ -654,13 +670,78 @@ Partial (Batches 9–10, 25): engine, model, saving, undo, the Modulation window
 | Sample tags and filters, similar-sample search | Built (Batch 33) |
 | Background bounce | Not built: renders hold the screen so the song can't change under them |
 
-### 17–19. Engine, performance, regression
-Ongoing in every batch: each push lists the checks run and the CPU figures measured.
+### 17. Engine and performance audit
+| Item | Status | Evidence / gap |
+|---|---|---|
+| Render-thread safety: no allocation, no waiting lock | Built | Batch 34: tools/rtaudit counts both; reverb tank allocation found and fixed. AUv3s, MS26, Red Clip, BreaKing and SUPER SAMPLER aren't in the counted session |
+| Click-free bypass | Built | 30 ms in-circuit fade (`Engine/AudioGraph.swift` › SlotNode); Batch 36 measures all 101 effects |
+| Skip inactive effects | Built | Silent slots sleep after 2 s + tail; 900 asleep plug-ins cost 2.4 % in all (tools/cpu) |
+| Latency compensation, sample-accurate timing | Built | dry path delayed by each module's latency; R LATENCY, signalflow |
+| Interruption, route change, media reset recovery | Built, Device | observers in `Engine/AudioEngine.swift` (interruption, route change, media services reset, stalled-device restart); needs real hardware to exercise |
+| Project recall | Built | projectrecall, projectversions |
+| Adaptive redraw, no idle animation, hidden windows | Built, Device | idlemotion (no endless SwiftUI loops), frame, windowisolation, Lag Finder; real frame pacing only on the iPad |
+| Cached multi-resolution waveforms | Built | tools/waveform: redraw of 20 stereo regions across 2732 px 0.7–4.1 ms |
+| Mixer meters | Built | CALayer meters (dawbreaker-layer-meters); tools/meters |
+| Bounded caches, buffer reuse, streaming | Built | tools/memory: 100 tracks × 10 plug-ins + 100 clips = 12.4 MB engine; one scratch per render thread; read-ahead of clip pages |
+| Ownership cycles | Partial | no automated cycle check; observers use `[weak self]` where reviewed |
+| Damaged project data | Built | Batch 35: a file that fails to decode opens its newest readable backup |
+| Plug-in failure recovery | Built, Device | AUv3 load and render errors show FAILED on the slot (`Engine/AUv3Host.swift`); focus fence for out-of-process views; real AUv3s only on the iPad |
+| Missing media | Built | OFFLINE clips, Relink / Copy into Project (samplereference, fileloading) |
+| Undo / redo | Built | one history of whole-project states, 200 steps (`Model/ProjectStore.swift` › UndoHistory); each feature's check covers its own undo |
+| Diagnostics | Built | Batch 2: Full Diagnostics breadcrumbs, staged run |
+
+### 18. Acceptance criteria: targets and measurements
+Targets come from the assignment. A measurement is listed only where a test produced it; the
+rest say what is missing.
+
+| Target | Measured | Where |
+|---|---|---|
+| No dropouts under stress | Not measured: needs the iPad's audio device. Linux render of the 101-effect session runs 2.2× faster than real time on one core | tools/rtaudit |
+| No clicks on tested transitions | 0 of 101 effects click on bypass out / in | tools/rtaudit (R BYPASS CLICKS) |
+| No allocations or waiting locks in the callback | 0 / 0 at 64, 256 and 1024 frames | tools/rtaudit |
+| Monitoring round trip under 10 ms | Not measured: hardware buffer and converter latency only exist on the iPad | — |
+| Accurate plug-in latency | Every stock module's reported latency lines up with its output | tools/latency |
+| Timeline alignment during zoom | Zoom anchor and page-to-live mapping pass | tools/timeline, tools/snapzoom, tools/trackpad |
+| Smooth frame pacing | Not measured here: Settings › Smoothness on the iPad. Rules hold (no idle loops, no per-frame rebuilds) | tools/frame, tools/idlemotion |
+| Low idle CPU | MS26 idle 0.002 %; 900 asleep plug-ins 0.0027 % each | tools/cpu |
+| No rendering of hidden windows | rules pass | tools/windowisolation, tools/idlemotion |
+| Bounded memory | 12.4 MB engine for 100 tracks × 10 plug-ins + 100 clips | tools/memory |
+| Save and recall | pass | tools/projectrecall, tools/projectversions |
+| Undo / redo | per-feature checks pass | e.g. tools/crossfade, tools/clippaste, tools/mixgroups |
+| Full Diagnostics doesn't crash | breadcrumbs pass on Linux; the device crash stage is still unidentified | tools/diagnostics |
+| No new compile errors | Linux checks compile; uicalls passes; iPad compile not run since these batches | Codemagic not started (owner starts builds) |
+| No new actionable warnings | Not measured: Linux swiftc output isn't the iPad build's | — |
+
+### 19. Regression coverage
+| Area | Check |
+|---|---|
+| Impulse responses, sweeps, filter slopes | plugindsp, emulation, prism, vintageeq |
+| Anti-aliasing | scorch (aliasing per TYPE), supersampler (anti-aliasing and reconstruction) |
+| Resampler, bit depth | supersampler (hold / linear / sinc, bit steps, dither, noise shaping), immersive (export bit depth) |
+| Pitch and formant independence | shapeshift, pitchline |
+| Harmonic processing, dynamics | scorch, vintagecomp, spectralpress, hush |
+| True peak, loudness | truepeak, loudness |
+| Modulation, automation | modulation, automationwrite, automationcurve |
+| Plug-in latency, bypass | latency, fxbypass, rtaudit |
+| Mute and solo | solo, signalflow |
+| Gestures, zoom, clip alignment | windowisolation, timeline, snapzoom, trackpad, cliptrim, clippaste |
+| Project and preset persistence | projectrecall, projectversions, auv3presets, modulepresets, factorypresets |
+| Sample import, missing files, export | importlimits, samplereference, fileloading, exportset, bounceinplace |
+| Memory and resources | memory, memoryfx |
+| Diagnostics | diagnostics |
+Not run: tools/knobtaper (knobs unchanged). Nothing here ran on an iPad.
 
 ## Measurements
 | What | Result | Where measured |
 |---|---|---|
 | Audio-thread allocations / waiting locks, 101 effects + samplers + sends, 64 / 256 / 1024 frames | 0 / 0 (after the reverb tank fix; before: about 25 allocations per block per reverb) | Linux, tools/rtaudit |
+| Bypass out / in clicks, 101 effects, 220 Hz sine | 0 click (46 would on a hard switch) | Linux, tools/rtaudit |
+| Engine memory, 100 tracks × 10 plug-ins + 100 clips | 12.4 MB | Linux, tools/memory |
+| 1,000 plug-ins on 1,000 tracks (100 playing) | 9.60 % of one core; 900 asleep 2.41 % | Linux, tools/cpu |
+| Highest stock effect averages | INVERSE 1.09 %, RED CLIP 4× 1.47 %, IR ROOM 1.04 % (peak block 2.04 %, over the 2 % line) | Linux, tools/cpu |
+| MS26, 8-note chord | 0.96–1.16 % (peak 1.51 %) | Linux, tools/cpu |
+| Region reads, 100 tracks | 0.16 % (vector) vs 1.25 % (per sample) | Linux, tools/perf |
+| Waveform redraw, 20 stereo regions × 2732 px | 0.69–4.06 ms by zoom | Linux, tools/waveform |
 | Diagnostic breadcrumb write | 0.55–0.78 ms per stage | Linux, tools/diagnostics |
 | SUPER SAMPLER | 0.53 % defaults, 1.41 % everything on | Linux, tools/supersampler |
 | SHAPESHIFT | 0.54 % lead, 1.35 % two harmonies, 1.47 % everything on | Linux, tools/shapeshift |

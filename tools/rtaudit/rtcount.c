@@ -26,7 +26,7 @@ static void trace(void) {
     atomic_fetch_add(&traced, 1);
     void *frames[24];
     int n = backtrace(frames, 24);
-    write(2, "--- allocation\n", 15);
+    if (write(2, "--- allocation\n", 15) < 0) return;
     backtrace_symbols_fd(frames, n, 2);
     armed = 1; tracing = 0;
 }

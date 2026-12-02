@@ -158,4 +158,54 @@ check(madeLocks == 0, "R RT AUDIT: no lock the audio thread waits on")
 var peak: Float = 0
 for i in 0..<frames { peak = max(peak, abs(outL[i]), abs(outR[i])) }
 check(peak.isFinite, "the mix stays finite through every transition")
+
+// R BYPASS CLICKS: bypass in and out never clicks. Each built-in effect gets a 220 Hz sine at
+// -12 dBFS; the largest sample-to-sample step while bypass fades out and back in must stay
+// within the larger of the steady wet and dry signals' own steps (plus 0.005, about -46 dBFS).
+// The same effects switched hard (the fade skipped) show how many would click without it.
+let sineStep: Float = 0.25 * 2 * .pi * 220 / Float(rate)
+let bufL = UnsafeMutablePointer<Float>.allocate(capacity: 8192), bufR = UnsafeMutablePointer<Float>.allocate(capacity: 8192)
+var phase = 0.0
+func sineBlock() -> StereoBlock {
+    for i in 0..<frames { let x = Float(0.25 * sin(phase)); bufL[i] = x; bufR[i] = x; phase += 2 * .pi * 220 / rate }
+    return StereoBlock(left: bufL, right: bufR, frames: frames)
+}
+/// Largest step over `count` blocks, carrying the previous sample across blocks.
+func maxStep(_ s: SlotNode, blocks count: Int, last: inout Float) -> Float {
+    var m: Float = 0
+    for _ in 0..<count {
+        let b = sineBlock(); s.process(b)
+        for i in 0..<frames { m = max(m, abs(b.left[i] - last)); last = b.left[i] }
+    }
+    return m
+}
+let perSecond = Int(rate) / frames
+var clicky: [String] = [], worstMargin: Float = -1, worstName = ""
+var hardClicks = 0
+for d in effects {
+    let s = slot(d)
+    var last: Float = 0
+    _ = maxStep(s, blocks: perSecond, last: &last)                        // settle
+    let wet = maxStep(s, blocks: perSecond, last: &last)                  // steady, in circuit
+    s.setBypassed(true)
+    let out = maxStep(s, blocks: perSecond / 4, last: &last)              // fading out, then dry
+    s.setBypassed(false)
+    let back = maxStep(s, blocks: perSecond / 4, last: &last)             // fading back in
+    let bound = max(wet, sineStep) + 0.005
+    let worst = max(out, back)
+    if !(worst <= bound) { clicky.append(String(format: "%@ (%.4f > %.4f)", d.displayName, worst, bound)) }
+    if worst - bound > worstMargin || worstName.isEmpty { worstMargin = worst - bound; worstName = d.displayName }
+    // The same effect switched hard: a step well past the bound is a click.
+    let h = slot(d)
+    var lh: Float = 0
+    _ = maxStep(h, blocks: perSecond, last: &lh)
+    let wetH = maxStep(h, blocks: perSecond / 2, last: &lh)
+    h.setBypassed(true); h.inCircuit.snap()
+    let hard = maxStep(h, blocks: 1, last: &lh)
+    if hard > max(wetH, sineStep) + 0.05 { hardClicks += 1 }
+}
+print(String(format: "bypass clicks: %d effects faded, %d clicking (closest to the bound: %@, %.4f from it); switched hard, %d would click",
+             effects.count, clicky.count, worstName, worstMargin, hardClicks))
+check(hardClicks > 0, "R BYPASS CLICKS: the test can see a click (a hard switch clicks on \(hardClicks) effects)")
+check(clicky.isEmpty, "R BYPASS CLICKS: no effect clicks when bypassed and brought back (\(clicky.prefix(8).joined(separator: ", ")))")
 exit(failures == 0 ? 0 : 1)
