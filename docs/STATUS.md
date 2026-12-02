@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-02): sound filters, your own tags and Find Similar Sounds
+
+- **Filters:** the new filter key at the end of the Library's search field opens a row of menus: **Type** (Kick, Snare, Clap, Hi-Hat, 808, Bass, Vocal, Keys, FX and more), **Genre**, **Key**, **Tempo**, **Length** (Loops or One-Shots) and **Tag**. Any choice lists every sound that passes, with or without text typed, and typing narrows it further. **Song Key** keeps sounds in the song's key or its relative major or minor; **Song Tempo** keeps sounds within 4 BPM of the song, or of half or double it. **Clear** puts every sound back.
+- A sound's type and genre come from its file name and the folders it sits in. Its tempo and key come from its analysis or its name. With a Tempo or Key filter on, sounds not analysed yet are measured in the background and join the list as they are.
+- **Tags:** hold (or right-click) a sound in the search results or in Sample Folders and pick **Tags ›** to give it a type, genres and tags of your own (**New Tag…**). Your tags show in the Tag filter and are kept on this iPad.
+- **Find Similar Sounds** (same menu) lists the sounds most like that one: type, loop or one-shot, tempo, key, genre, tags, name, and how it sounds. Each sound's tone is measured once (brightness, weight, attack, sustain and movement), and the list sharpens as the closest sixty are measured. **Sounds like …** shows above the list; its ✕ goes back.
+- iPad check: filter Type › Kick in a big Sample Folder; hold a kick and pick Find Similar Sounds; tag a loop "intro" and filter by it.
+
 ## What changed (2026-12-02): automatic crossfades
 
 - **Settings › View › Automatic Crossfades:** pick a length (5, 10, 20 or 50 ms; Off by default). Then whenever you move, nudge, copy, paste or trim an audio clip so it meets or overlaps another clip on its track, the two get a crossfade of that length where they meet, in the same undo step. Where the clips overlap, the later clip takes over from its start and the earlier one is trimmed back to it (its audio is only hidden: trim it out again to bring it back).

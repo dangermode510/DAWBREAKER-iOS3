@@ -118,6 +118,14 @@ struct LibraryItem: Identifiable {
     }
 }
 
+/// What filtering and Find Similar read, taken on the main thread for one search.
+struct SoundContext {
+    let analysis: [String: FileAnalysis]
+    let tags: [String: SoundUserTags]
+    let songTempo: Double
+    let songKey: (root: Int, minor: Bool)
+}
+
 /// One group of results, best first.
 struct LibraryResultGroup: Identifiable {
     let group: LibraryItem.Group
@@ -383,21 +391,151 @@ final class LibraryIndex: ObservableObject {
         rerun()
     }
 
-    /// Matches every item against `query` off the main thread; the newest search wins.
+    /// Matches every item against `query` off the main thread; the newest search wins. A sound
+    /// filter narrows the results to the sounds it passes (typed text or not); Find Similar
+    /// lists the sounds most like the one picked instead.
     private func rerun() {
         generation += 1
         let mine = generation
         let terms = LibrarySearchRank.terms(query)
-        // No search typed (every plain Library open): nothing to match, and nothing to redraw.
-        guard !terms.isEmpty else { if !results.isEmpty { results = [] }; return }
+        let filter = soundFilter, similar = similarTo
+        // No search typed and no filter (every plain Library open): nothing to match, nothing to redraw.
+        guard !terms.isEmpty || filter.isActive || similar != nil else { if !results.isEmpty { results = [] }; return }
         let all = [plugins, saved, builtIn, auv3PresetItems, importedItems, folderItems]
+        let context: SoundContext? = filter.isActive || similar != nil
+            ? SoundContext(analysis: AudioAnalysisCenter.shared.knownResults(), tags: SoundTagStore.shared.tags,
+                           songTempo: songTempo, songKey: songKey)
+            : nil
         work.async { [weak self] in
-            let groups = LibraryIndex.match(all, terms: terms)
+            var groups: [LibraryResultGroup]
+            // Sounds worth measuring in the background: for Find Similar the picked one and the
+            // closest (their timbre); for a tempo or key filter the sounds not analysed yet.
+            var toMeasure: [LibraryItem] = []
+            if let similar, let context {
+                groups = LibraryIndex.similar(to: similar, in: all, context)
+                toMeasure = [similar] + (groups.first?.items ?? [])
+            } else {
+                groups = terms.isEmpty ? LibraryIndex.allSounds(all) : LibraryIndex.match(all, terms: terms)
+                if filter.isActive, let context {
+                    if filter.tempo != nil || filter.key != nil {
+                        toMeasure = (groups.first { $0.group == .sounds }?.items ?? []).filter { item in
+                            guard case .sound(let url, _) = item.action else { return false }
+                            return context.analysis[url.standardizedFileURL.path] == nil
+                        }
+                    }
+                    groups = LibraryIndex.filtered(groups, filter, context)
+                }
+            }
             DispatchQueue.main.async {
                 guard let self, self.generation == mine else { return }
                 self.results = groups
+                if let context, !toMeasure.isEmpty { self.measure(toMeasure, context) }
             }
         }
+    }
+
+    // MARK: Sound filters and Find Similar (Model/SoundFilters.swift)
+
+    /// The filter bar's choices (main thread): any choice lists the sounds that pass, typed text or not.
+    @Published var soundFilter = SoundFilter() { didSet { if soundFilter != oldValue { rerun() } } }
+    /// Find Similar: the sound the list is ranked against (nil = off).
+    @Published private(set) var similarTo: LibraryItem? = nil
+    /// The song's tempo and key (Song Tempo / Song Key), set by the Library as it shows.
+    var songTempo = 120.0
+    var songKey: (root: Int, minor: Bool) = (0, false)
+    /// The results are sounds filtered or ranked (shown with nothing typed).
+    var showsSounds: Bool { soundFilter.isActive || similarTo != nil }
+    /// Sounds already sent to be measured, so a re-rank never asks twice.
+    private var measureAsked: Set<String> = []
+    private var measureRerunArmed = false
+    /// The most sounds measured per filter or Find Similar.
+    static let measureLimit = 60
+
+    func findSimilar(_ item: LibraryItem) {
+        guard case .sound = item.action else { return }
+        similarTo = item
+        rerun()
+    }
+
+    func endSimilar() {
+        guard similarTo != nil else { return }
+        similarTo = nil
+        rerun()
+    }
+
+    func setSong(tempo: Double, key: MusicalKey) {
+        let changed = tempo != songTempo || key.root != songKey.root || key.minor != songKey.minor
+        songTempo = tempo
+        songKey = (key.root, key.minor)
+        if changed, soundFilter.tempo == .nearSong || soundFilter.key == .fitsSong { rerun() }
+    }
+
+    /// Your tags changed (Model/SoundTagStore.swift).
+    func soundTagsChanged() { if showsSounds { rerun() } }
+
+    /// Sounds a tempo / key filter or Find Similar needs measured (not analysed yet, or without
+    /// timbre), in order, at most `measureLimit` per search, in the background. The list
+    /// re-filters or re-ranks as results land.
+    private func measure(_ sounds: [LibraryItem], _ context: SoundContext) {
+        var asked = 0
+        for item in sounds {
+            guard asked < LibraryIndex.measureLimit, case .sound(let url, let scope) = item.action else { continue }
+            let path = url.standardizedFileURL.path
+            if let a = context.analysis[path], a.timbre != nil { continue }
+            guard !measureAsked.contains(path) else { continue }
+            measureAsked.insert(path)
+            asked += 1
+            AudioAnalysisCenter.shared.analyseTimbre(url, scope: scope) { [weak self] _ in self?.measured() }
+        }
+    }
+
+    /// One measurement landed: re-rank once for a burst of them.
+    private func measured() {
+        guard !measureRerunArmed else { return }
+        measureRerunArmed = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self else { return }
+            self.measureRerunArmed = false
+            if self.showsSounds { self.rerun() }
+        }
+    }
+
+    /// Every sound the Library lists (no text typed), A to Z.
+    static func allSounds(_ lists: [[LibraryItem]]) -> [LibraryResultGroup] {
+        let sounds = lists.joined().filter { $0.group == .sounds }
+            .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        return sounds.isEmpty ? [] : [LibraryResultGroup(group: .sounds, items: sounds)]
+    }
+
+    /// The sounds of `groups` that pass `filter` (every other group drops out).
+    static func filtered(_ groups: [LibraryResultGroup], _ filter: SoundFilter, _ c: SoundContext) -> [LibraryResultGroup] {
+        guard let sounds = groups.first(where: { $0.group == .sounds }) else { return [] }
+        let kept = sounds.items.filter { item in
+            facts(item, c).map { filter.matches($0, songTempo: c.songTempo, songKey: c.songKey) } ?? false
+        }
+        return kept.isEmpty ? [] : [LibraryResultGroup(group: .sounds, items: kept)]
+    }
+
+    /// The sounds most like `target`, best first (at most 100; itself left out).
+    static func similar(to target: LibraryItem, in lists: [[LibraryItem]], _ c: SoundContext) -> [LibraryResultGroup] {
+        guard let mine = facts(target, c) else { return [] }
+        var seen = Set<String>()
+        let pool = lists.joined().filter { item in
+            guard item.group == .sounds, item.id != target.id, case .sound(let url, _) = item.action else { return false }
+            return seen.insert(url.standardizedFileURL.path).inserted
+        }
+        let ranked = SoundSimilarity.rank(mine, pool.map { facts($0, c) ?? SoundFacts() })
+        let items = ranked.prefix(100).map { pool[$0] }
+        return items.isEmpty ? [] : [LibraryResultGroup(group: .sounds, items: Array(items))]
+    }
+
+    /// What the Library knows about one sound item (nil for anything else).
+    static func facts(_ item: LibraryItem, _ c: SoundContext) -> SoundFacts? {
+        guard case .sound(let url, _) = item.action else { return nil }
+        let a = c.analysis[url.standardizedFileURL.path]
+        let folders = Array(url.deletingLastPathComponent().pathComponents.suffix(3))
+        return SoundFacts.of(name: url.lastPathComponent, folders: folders, tempo: a?.tempo, keyRoot: a?.keyRoot, minor: a?.minor ?? false,
+                             analysed: a != nil, timbre: a?.timbre, seconds: a?.seconds, user: c.tags[item.id])
     }
 
     /// Every item that matches, grouped, best first in each group.

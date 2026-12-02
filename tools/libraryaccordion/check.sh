@@ -64,7 +64,8 @@ for f in UI/LibraryPages.swift UI/SampleFoldersView.swift; do
 done
 rule UI/SampleFoldersView.swift 'ForEach(rows, id: \.node.id)' "Sample Folders rows are lazy"
 rule UI/SampleFoldersView.swift 'FavoriteMenuButton(id: "folder." + f.id)' "folders keep Add to Favorites"
-rule UI/SampleFoldersView.swift 'FavoriteMenuButton(id: "sound." + node.folder.id + "/" + url.lastPathComponent)' "sounds keep Add to Favorites (same id)"
+rule UI/SampleFoldersView.swift 'let id = "sound." + node.folder.id + "/" + url.lastPathComponent' "sounds keep their Library id (Favorites, Tags)"
+rule UI/SampleFoldersView.swift 'FavoriteMenuButton(id: id)' "sounds keep Add to Favorites (same id)"
 rule UI/SampleFoldersView.swift 'Button("Remove from DAWBREAKER", role: .destructive)' "added folders keep Remove from DAWBREAKER"
 rule UI/LibraryPages.swift 'Label("Delete Folder", systemImage: "trash")' "imported folders keep Delete Folder"
 rule UI/LibraryPages.swift 'ForEach(rows, id: \.node)' "Loops / Samples rows are lazy"

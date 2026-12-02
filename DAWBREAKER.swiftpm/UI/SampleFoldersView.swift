@@ -160,6 +160,8 @@ struct SampleFoldersView: View {
     /// Bumped when the app comes back to the front (sounds may have been saved from
     /// another app meanwhile) or a folder is added or removed: open folders list again.
     @State private var relist = 0
+    /// Tags › New Tag… asked for this sound's Library id (UI/SoundFilterBar.swift).
+    @State private var taggingID: String? = nil
 
     /// A row of the open tree.
     struct Node: Identifiable {
@@ -259,6 +261,7 @@ struct SampleFoldersView: View {
             if case .success(let urls) = result, let url = urls.first { store.add(url) }
         }
         .onDisappear { preview.unload() }
+        .modifier(SoundNewTagAlert(soundID: $taggingID))
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             relist &+= 1
             // The Library search walks the added folders again (in the background) for new downloads.
@@ -283,8 +286,17 @@ struct SampleFoldersView: View {
         case .folder:
             folderRow(node.folder, depth: depth)
         case .file(let url):
+            let id = "sound." + node.folder.id + "/" + url.lastPathComponent
             fileRow(url, in: node.folder, depth: depth, pickedInOrder: pickedInOrder)
-                .dawContextMenu { FavoriteMenuButton(id: "sound." + node.folder.id + "/" + url.lastPathComponent) }
+                .dawContextMenu {
+                    FavoriteMenuButton(id: id)
+                    // Find Similar and Tags (UI/SoundFilterBar.swift): the same as in the search results.
+                    Button {
+                        LibraryIndex.shared.findSimilar(LibraryItem(id: id, group: .sounds, title: url.deletingPathExtension().lastPathComponent,
+                                                                    subtitle: "", icon: "waveform", action: .sound(url, scope: node.folder.scope)))
+                    } label: { Label("Find Similar Sounds", systemImage: "waveform.badge.magnifyingglass") }
+                    SoundTagMenu(id: id) { taggingID = id }
+                }
         case .empty:
             LibraryEmptyFolderRow(depth: depth, text: "No audio files here.")
         }

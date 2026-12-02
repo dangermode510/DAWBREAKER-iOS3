@@ -18,6 +18,18 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 33 (2026-12-02): section 16, sample tags, filters and similar-sample search
+- Filters by type, genre, key (or the song's key), tempo (or the song's), length and your own
+  tags, typed text or not; your own type, genres and tags per sound; Find Similar Sounds.
+- Similarity is measured, not guessed from names alone: each sound's analysis now also keeps
+  eight timbre numbers (length, level, attack, sustain, zero crossings, low share, high share,
+  movement). Measured on this box: ranking 40,000 sounds 12 ms on the Library's worker, one
+  20-second sound's timbre 6 ms on the analysis worker.
+- Limits: type and genre come from names and folders (an unnamed sound has none until you tag
+  it); timbre is a small hand-built measure, not a trained model, so "similar" means close in
+  those eight numbers plus the facts above. Sounds analysed before this build get their timbre
+  the first time Find Similar needs it. At most 60 sounds are measured per search.
+
 ### Batch 32 (2026-12-02): section 16, automatic crossfades
 - Settings › View › Automatic Crossfades (Off by default, so existing editing is unchanged):
   a move, nudge, copy, paste or trim that leaves an audio clip meeting or overlapping another
@@ -619,7 +631,7 @@ Partial (Batches 9–10, 25): engine, model, saving, undo, the Modulation window
 | Atomic saving, missing-file recovery, sample-rate conversion | Built (before) |
 | Command palette, custom shortcuts | Built (Batch 31) |
 | Automatic crossfades | Built (Batch 32) |
-| Sample tags and filters, similar-sample search | Missing |
+| Sample tags and filters, similar-sample search | Built (Batch 33) |
 | Background bounce | Not built: renders hold the screen so the song can't change under them |
 
 ### 17–19. Engine, performance, regression

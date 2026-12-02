@@ -389,6 +389,8 @@ struct BrowserPanel: View {
 
     /// A folder picked in the search results: Sample Folders opens on it.
     @State private var folderStart: SampleFolders.Folder? = nil
+    /// The sound filter menus are showing (UI/SoundFilterBar.swift).
+    @State private var filtersOpen = false
 
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
@@ -448,9 +450,10 @@ struct BrowserPanel: View {
     private var altRoot: some View {
         VStack(spacing: 0) {
             altTitleBar("Browser", back: false)
-            LibrarySearchField(query: $query)
+            LibrarySearchField(query: $query, filtersOpen: $filtersOpen)
                 .padding(.horizontal, LibraryLook.inset).padding(.bottom, 10)
-            if !searching {
+            SoundFilterSlot(open: filtersOpen)
+            LibrarySearchSwitch(typed: searching) {
                 ScrollView {
                     VStack(spacing: 8) {
                         // INTERNAL / EXTERNAL are folders that open in place: their contents drop
@@ -480,7 +483,7 @@ struct BrowserPanel: View {
                     .reportsScrollMotion(.library)
                     .padding(.horizontal, LibraryLook.inset).padding(.top, 4).padding(.bottom, 12)
                 }
-            } else {
+            } results: {
                 // Search: everything in the Library (UI/LibrarySearchView.swift).
                 searchResults
             }
@@ -524,13 +527,10 @@ struct BrowserPanel: View {
     private func altPage(_ p: Page) -> some View {
         VStack(spacing: 0) {
             altTitleBar(p.title, back: true)
-            LibrarySearchField(query: $query)
+            LibrarySearchField(query: $query, filtersOpen: $filtersOpen)
                 .padding(.horizontal, LibraryLook.inset).padding(.bottom, 10)
-            if searching {
-                searchResults
-            } else {
-                pageView(p)
-            }
+            SoundFilterSlot(open: filtersOpen)
+            LibrarySearchSwitch(typed: searching) { pageView(p) } results: { searchResults }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Hardware.arrangementChrome)

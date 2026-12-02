@@ -52,6 +52,10 @@ final class AudioAnalysisCenter: ObservableObject {
     private var running: AnalysisQueue.Job? = nil
     private var waiters: [String: [(FileAnalysis?) -> Void]] = [:]
     private var stemWaiters: [String: [(StemSet?, URL?) -> Void]] = [:]
+    /// Detect jobs asked for by Find Similar (they measure timbre for sounds analysed before it was).
+    private var wantsTimbre: Set<String> = []
+    /// Sample Folder bookmarks for queued sounds outside the app (main thread).
+    private var scopes: [String: Data] = [:]
     private let worker = DispatchQueue(label: "DAWBREAKER.AutoAnalysis", qos: .utility)
     private let saver = DispatchQueue(label: "DAWBREAKER.AutoAnalysis.save", qos: .utility)
     private var saveArmed = false
@@ -113,6 +117,31 @@ final class AudioAnalysisCenter: ObservableObject {
             queue.add(path, .stems)
         }
         pump()
+    }
+
+    /// Find Similar: the sound's result with its timbre (main thread). A sound analysed before
+    /// timbre was measured is measured now (its tempo, key and stems are kept). `scope`: the
+    /// Sample Folder bookmark a sound outside the app needs to be read.
+    func analyseTimbre(_ url: URL, scope: Data?, done: @escaping (FileAnalysis?) -> Void) {
+        if let a = result(for: url), a.timbre != nil { done(a); return }
+        let path = Self.key(url)
+        waiters[path, default: []].append(done)
+        wantsTimbre.insert(path)
+        if let scope { scopes[path] = scope }
+        if !queue.contains(path, .detect) { queue.add(path, .detect) }
+        if status[path] == nil { status[path] = Status(phase: .waiting) }
+        pump()
+    }
+
+    /// Every result known by path, unchecked against the file (main thread; for the Library's
+    /// filters, which read many sounds at once).
+    func knownResults() -> [String: FileAnalysis] {
+        var out: [String: FileAnalysis] = [:]
+        out.reserveCapacity(index.paths.count)
+        for (path, e) in index.paths {
+            if let a = index.files[e.hash], a.version == FileAnalysis.currentVersion { out[path] = a }
+        }
+        return out
     }
 
     /// The file's stems (main thread): at once when split before, else split now, ahead of the
@@ -189,8 +218,11 @@ final class AudioAnalysisCenter: ObservableObject {
         if job.work == .detect && !g.detectMayRun { return }
         queue.remove(job)
         let url = URL(fileURLWithPath: job.path)
+        // A Sample Folder sound is read inside its folder's access (Find Similar measures them).
+        let scope = scopes.removeValue(forKey: job.path)
+        let timbreAsked = wantsTimbre.remove(job.path) != nil
         // Already done meanwhile (another path with the same content, an earlier job)?
-        if job.work == .detect, let a = result(for: url) { finishDetect(job.path, a); pump(); return }
+        if job.work == .detect, let a = result(for: url), a.timbre != nil || !timbreAsked { finishDetect(job.path, a); pump(); return }
         running = job
         status[job.path] = Status(phase: job.work == .detect ? .detecting : .splitting, fraction: job.work == .stems ? 0 : nil)
         let knownHash = hashIfKnown(url)
@@ -198,6 +230,8 @@ final class AudioAnalysisCenter: ObservableObject {
         let stemsFolder = self.stemsFolder
         worker.async { [weak self] in
             guard let self else { return }
+            let opened = scope.flatMap(Self.openScope)
+            defer { opened?.stopAccessingSecurityScopedResource() }
             let stop = { self.isCancelled(job.path) }
             guard let stamp = FileFingerprint.stamp(url),
                   let hash = knownHash ?? FileFingerprint.hash(url, cancelled: stop) else {
@@ -212,6 +246,7 @@ final class AudioAnalysisCenter: ObservableObject {
             switch job.work {
             case .detect:
                 if analysis == nil { analysis = Self.detect(url) }
+                else if analysis?.timbre == nil { analysis?.timbre = Self.measureTimbre(url) }
             case .stems:
                 if analysis == nil { analysis = Self.detect(url) }
                 if analysis?.stems == nil, var a = analysis {
@@ -306,6 +341,7 @@ final class AudioAnalysisCenter: ObservableObject {
             a.tempo = AudioAnalysis.loopCorrected(t.bpm, seconds: a.seconds, beatsPerBar: 4)
             a.tempoConfidence = t.confidence
         }
+        a.timbre = SoundTimbre.features(mono.samples, rate: mono.rate, totalSeconds: a.seconds)
         if let k = AudioAnalysis.key(mono.samples, sampleRate: mono.rate), k.correlation > FileAnalysis.minimumKeyCorrelation {
             a.keyRoot = k.root
             a.minor = k.minor
@@ -313,6 +349,22 @@ final class AudioAnalysisCenter: ObservableObject {
             a.keyCorrelation = k.correlation
         }
         return a
+    }
+
+    /// A Sample Folder opened from its bookmark for one job (stopped by the caller), or nil.
+    private static func openScope(_ bookmark: Data) -> URL? {
+        var stale = false
+        guard let root = try? URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &stale),
+              root.startAccessingSecurityScopedResource() else { return nil }
+        return root
+    }
+
+    /// The timbre alone, for a file analysed before timbre was measured (the same decode as `detect`).
+    static func measureTimbre(_ url: URL) -> [Double]? {
+        guard let decoded = AudioClipStore.decode(url, to: 22050, toFile: true), decoded.frames > 0 else { return nil }
+        let mono = AudioAnalysis.monoDecimated(left: decoded.left, right: decoded.right, frames: decoded.frames,
+                                               sampleRate: 22050, maxSeconds: SoundTimbre.seconds)
+        return SoundTimbre.features(mono.samples, rate: mono.rate, totalSeconds: Double(decoded.frames) / 22050)
     }
 
     /// Splits the whole file into its stems plus an instrumental, in `folder/<hash>/`. Pauses

@@ -113,6 +113,9 @@ struct FileAnalysis: Codable, Equatable {
     var scaleID: String? = nil
     var keyCorrelation: Double = 0
     var stems: StemSet? = nil
+    /// How it sounds (Model/SoundFilters.swift › SoundTimbre), for Find Similar; nil when measured
+    /// before timbre was (AudioAnalysisCenter.analyseTimbre measures it then).
+    var timbre: [Double]? = nil
     /// Last time anything used this entry (the stem cache drops the oldest first).
     var lastUsed: Double = 0
 

@@ -22,6 +22,8 @@ import SwiftUI
 struct LibrarySearchField: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var query: String
+    /// The sound filter key at its end (UI/SoundFilterBar.swift); nil = none.
+    var filtersOpen: Binding<Bool>? = nil
 
     var body: some View {
         HStack(spacing: 10) {
@@ -32,6 +34,7 @@ struct LibrarySearchField: View {
                 Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Hardware.textSecondary).frame(width: 30, height: 30).contentShape(Rectangle()) }
                     .buttonStyle(.plain).accessibilityLabel("Clear search")
             }
+            if let filtersOpen { SoundFilterKey(open: filtersOpen) }
         }
         .padding(.horizontal, 14).frame(height: 46)
         .neuInset(paletteWatch.control, corner: AltShell.corner, depth: 2)
@@ -72,7 +75,10 @@ struct LibrarySearchView: View {
             if shown.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: fixed == nil ? "magnifyingglass" : "star").font(.system(size: 26)).foregroundStyle(Hardware.textSecondary)
-                    Text(fixed == nil ? "Nothing in the Library matches “\(index.query.trimmingCharacters(in: .whitespaces))”" : "No favorites yet")
+                    Text(fixed != nil ? "No favorites yet"
+                         : index.similarTo != nil ? "No sounds like this one yet"
+                         : index.query.trimmingCharacters(in: .whitespaces).isEmpty ? "No sounds pass these filters"
+                         : "Nothing in the Library matches “\(index.query.trimmingCharacters(in: .whitespaces))”")
                         .font(.system(size: 15)).foregroundStyle(Hardware.textPrimary).multilineTextAlignment(.center)
                     Text(fixed != nil ? "Hold (or right-click) anything in the Library — a plug-in, a sound, a folder, a kit, a patch, a chain, a preset — and pick Add to Favorites."
                          : index.scanningFolders ? "Still looking through your Sample Folders…"
@@ -148,12 +154,15 @@ struct LibraryResultRow: View {
     let openFolder: (SampleFolders.Folder) -> Void
     /// Steps the row in under its folder (UI/LibraryAccordion.swift).
     var depth: Int = 0
+    /// Tags › New Tag… asked for this sound's id.
+    @State private var taggingID: String? = nil
 
     @ViewBuilder var body: some View {
         let base = Button { use(item) } label: { rowLabel(item) }
             .buttonStyle(.plain)
             .accessibilityHint(hint(item))
             .dawContextMenu { menu(item) }
+            .modifier(SoundNewTagAlert(soundID: $taggingID))
         if item.dragPayload != nil {
             base.onDrag { item.dragPayload?.itemProvider ?? NSItemProvider() }
         } else {
@@ -231,6 +240,8 @@ struct LibraryResultRow: View {
             }
         case .sound(let url, let scope):
             Button("Preview") { preview.select(url, scope: scope) }
+            Button { LibraryIndex.shared.findSimilar(item) } label: { Label("Find Similar Sounds", systemImage: "waveform.badge.magnifyingglass") }
+            SoundTagMenu(id: item.id) { taggingID = item.id }
         case .folder(let f):
             Button("Open in Sample Folders") { openFolder(f) }
         case .midiFile(let url):
