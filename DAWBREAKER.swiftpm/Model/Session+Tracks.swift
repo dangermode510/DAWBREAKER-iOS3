@@ -331,13 +331,15 @@ extension Session {
 
     func setMute(_ channelID: UUID, _ on: Bool) {
         learnTouched(.mute(channelID))
-        edit(on ? "Mute" : "Unmute") { $0.update(channelID) { $0.mute = on } }
+        let ids = [channelID] + groupPeers(channelID, .mute)       // a group linking MUTE follows (⌥: alone)
+        edit(on ? "Mute" : "Unmute") { p in for id in ids { p.update(id) { $0.mute = on } } }
         showReadout(channelID, "Mute", on ? "ON" : "OFF")
     }
 
     func setSolo(_ channelID: UUID, _ on: Bool) {
         learnTouched(.solo(channelID))
-        edit(on ? "Solo" : "Unsolo") { $0.update(channelID) { $0.solo = on } }
+        let ids = [channelID] + groupPeers(channelID, .solo)       // a group linking SOLO follows (⌥: alone)
+        edit(on ? "Solo" : "Unsolo") { p in for id in ids { p.update(id) { $0.solo = on } } }
         showReadout(channelID, "Solo", on ? "ON" : "OFF")
     }
 

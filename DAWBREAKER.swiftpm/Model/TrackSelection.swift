@@ -180,6 +180,7 @@ extension Session {
         edit(gone.count == 1 ? "Remove track" : "Delete \(gone.count) tracks") { p in
             p.tracks.removeAll { gone.contains($0.id) }
             p.normalizeStacks()
+            p.pruneMixGroups()
         }
         selectedTrackIDs = []
         if let sel = selectedChannelID, gone.contains(sel) { select(project.tracks.first?.id) }

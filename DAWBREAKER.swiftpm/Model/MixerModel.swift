@@ -99,6 +99,9 @@ struct MixerStripState: Equatable {
     /// The channel's modulation routes as text (each route's id and settings): a change redraws
     /// the strip, so the pan knob's ring (UI/ModulationRing.swift) shows as soon as a route is made.
     var modRoutes = ""
+    /// The mixer group the channel is in (Model/MixGroups.swift): its name ("" = none) and colour.
+    var group = ""
+    var groupColor: TrackColor? = nil
 
     var isBus: Bool { kind == .bus }
     /// An aux return (stack mains are buses too, but sit among the tracks).

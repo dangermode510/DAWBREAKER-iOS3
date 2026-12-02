@@ -73,6 +73,10 @@ struct Project: Codable, Equatable {
     /// spectrum colour in this song, so the next one takes the shade after. An undo step with the
     /// tracks it coloured.
     var colorStep: Int = 0
+    /// Mixer groups with their links and VCA faders, and saved mixes (Model/MixGroups.swift).
+    /// Undo steps, saved with the song.
+    var mixGroups: [MixGroup] = []
+    var mixSnapshots: [MixSnapshot] = []
 
     /// Auto Assign: every track in `self` that `before` did not have takes the next shade of a
     /// run over `steps` colours (24 or 96), in track order. nil (Static) leaves their colours.
@@ -791,6 +795,8 @@ extension Project {
         // The showing sequencer when it was saved; the Session sets it again as the windows show.
         patternFocusID = (try? c.decodeIfPresent(UUID.self, forKey: .patternFocusID)) ?? nil
         colorStep = max(0, (try? c.decodeIfPresent(Int.self, forKey: .colorStep)) ?? 0)
+        mixGroups = (try? c.decodeIfPresent([MixGroup].self, forKey: .mixGroups)) ?? []
+        mixSnapshots = (try? c.decodeIfPresent([MixSnapshot].self, forKey: .mixSnapshots)) ?? []
         stampLaneHeights()
     }
 

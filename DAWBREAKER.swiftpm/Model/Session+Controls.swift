@@ -87,24 +87,43 @@ extension Session {
         }
     }
 
+    /// A fader moved. A group linking VOLUME moves its other members by the same dB (⌥: alone).
     func setFader(_ channelID: UUID, decibels: Double) {
         learnTouched(.volume, channel: channelID)
-        let v = min(max(decibels, -120), 6)
-        project.update(channelID) { $0.faderDecibels = v }
-        live(channelID).faderDecibels = v
+        let old = project.track(channelID)?.faderDecibels ?? 0
+        let v = moveFader(channelID, decibels: decibels)
         showReadout(channelID, "Volume", PanReadout.decibels(v))
-        if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelFader(node, decibels: v)) }
-        latch(channelID, .volume, v)
+        for peer in groupPeers(channelID, .volume) {
+            moveFader(peer, decibels: MixGroups.moved(project.track(peer)?.faderDecibels ?? 0, by: v - old))
+        }
     }
 
+    /// One channel's fader, its live box, the engine and the automation it writes.
+    @discardableResult private func moveFader(_ channelID: UUID, decibels: Double) -> Double {
+        let v = min(max(decibels, MixGroups.faderFloor), MixGroups.faderCeiling)
+        project.update(channelID) { $0.faderDecibels = v }
+        live(channelID).faderDecibels = v
+        if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelFader(node, decibels: v)) }
+        latch(channelID, .volume, v)
+        return v
+    }
+
+    /// A pan moved. A group linking PAN moves its other members by the same amount (⌥: alone).
     func setPan(_ channelID: UUID, _ pan: Double) {
         learnTouched(.pan, channel: channelID)
+        let old = project.track(channelID)?.pan ?? 0
+        let v = movePan(channelID, pan)
+        showReadout(channelID, "Pan", PanReadout.signed(v))
+        for peer in groupPeers(channelID, .pan) { movePan(peer, (project.track(peer)?.pan ?? 0) + v - old) }
+    }
+
+    @discardableResult private func movePan(_ channelID: UUID, _ pan: Double) -> Double {
         let v = min(max(pan, -1), 1)
         project.update(channelID) { $0.pan = v }
         live(channelID).pan = v
-        showReadout(channelID, "Pan", PanReadout.signed(v))
         if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelPan(node, value: v)) }
         latch(channelID, .pan, v)
+        return v
     }
 
     func setTrim(_ channelID: UUID, decibels: Double) {
@@ -116,13 +135,28 @@ extension Session {
         if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelTrim(node, decibels: v)) }
     }
 
+    /// A send moved. A group linking SENDS moves the same send on its other members by the same
+    /// dB; a member whose send is off keeps it off (⌥: alone).
     func setSend(_ channelID: UUID, index: Int, level: Double) {
-        guard index >= 0 && index < project.buses.count, project.track(channelID)?.canHostPlugins != false else { return }
-        learnTouched(.send(index), channel: channelID)
+        let old = project.track(channelID).map { index < $0.sendLevels.count ? $0.sendLevels[index] : 0 } ?? 0
+        guard moveSend(channelID, index: index, level: level, readout: true) else { return }
+        let new = project.track(channelID).map { index < $0.sendLevels.count ? $0.sendLevels[index] : 0 } ?? 0
+        guard old > 0.0001, new > 0.0001 else { return }
+        let delta = MixGroups.sendDecibels(new) - MixGroups.sendDecibels(old)
+        for peer in groupPeers(channelID, .sends) {
+            guard let t = project.track(peer), index < t.sendLevels.count, t.sendLevels[index] > 0.0001 else { continue }
+            moveSend(peer, index: index, level: MixGroups.movedSend(t.sendLevels[index], byDecibels: delta), readout: false)
+        }
+    }
+
+    /// One channel's send; false when it was refused (no such aux, or it would feed itself).
+    @discardableResult private func moveSend(_ channelID: UUID, index: Int, level: Double, readout: Bool) -> Bool {
+        guard index >= 0 && index < project.buses.count, project.track(channelID)?.canHostPlugins != false else { return false }
+        if readout { learnTouched(.send(index), channel: channelID) }
         let v = min(max(level, 0), 1)
         let wasOff = (project.track(channelID)?.sendLevels.count ?? 0) <= index || (project.track(channelID)?.sendLevels[index] ?? 0) <= 0
         if wasOff && level > 0 && project.sendLoops(from: channelID, toBus: index) {
-            flash("\(project.buses[index].name) WOULD FEED ITSELF"); return
+            flash("\(project.buses[index].name) WOULD FEED ITSELF"); return false
         }
         project.update(channelID) { t in
             while t.sendLevels.count <= index { t.sendLevels.append(0) }
@@ -135,10 +169,11 @@ extension Session {
         let l = live(channelID)
         while l.sends.count <= index { l.sends.append(0) }
         l.sends[index] = v
-        showReadout(channelID, "Send \(index + 1)" + (project.buses.indices.contains(index) ? " → \(project.buses[index].name)" : ""),
-                    PanReadout.decibels(v <= 0.0001 ? -120 : 20 * log10(v)))
+        if readout { showReadout(channelID, "Send \(index + 1)" + (project.buses.indices.contains(index) ? " → \(project.buses[index].name)" : ""),
+                    PanReadout.decibels(v <= 0.0001 ? -120 : 20 * log10(v))) }
         latch(channelID, .send(index), v)
         if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelSend(node.latestBank, index: index, level: v)) }
+        return true
     }
 
     // MARK: Automation

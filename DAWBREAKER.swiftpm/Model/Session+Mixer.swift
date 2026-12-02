@@ -52,7 +52,8 @@ extension Session {
             input: t.kind == .audio && t.stackKind == nil ? t.audioInput : nil,
             trackOff: p.trackIsOff(t.id),
             soloSafe: t.soloSafe, implicitMute: lookup.implicitMute.contains(t.id),
-            modRoutes: t.modulation.routes.map { "\($0.id)\($0.target)\($0.depth)\($0.bipolar)\($0.invert)\($0.curve)" }.joined(separator: ";"))
+            modRoutes: t.modulation.routes.map { "\($0.id)\($0.target)\($0.depth)\($0.bipolar)\($0.invert)\($0.curve)" }.joined(separator: ";"),
+            group: p.mixGroup(of: t.id)?.name ?? "", groupColor: p.mixGroup(of: t.id)?.color)
     }
 
     /// The clip tile: the selected region when it is on this track, else the track's last one.

@@ -8,6 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-02): mixer groups, VCA faders and mix snapshots
+
+- **Groups:** select tracks, open a mixer strip's menu (two-finger tap or right-click) and choose **Group › New Group**. The same menu adds a channel to an existing group or takes it out with **No Group**. Each strip shows its group's name, in the group's colour, under the channel name.
+- **GROUPS** in the mixer's header lists every group. Rename a group or change its colour there, and choose what it links: **VOLUME**, **PAN**, **MUTE**, **SOLO**, **ARM** and **SENDS**. New groups link VOLUME, MUTE and SOLO.
+- Linked faders move by the same number of dB, so the balance inside the group stays the same. A fader at the bottom stays there. Pans move by the same amount, and linked sends move by the same dB. A send that is off stays off. Mute, solo and arm switch the whole group. Hold ⌥ while moving a control to move that channel alone. Moves on linked channels are recorded as automation on each of them when they're in a writing mode.
+- **VCA:** switch on a group's VCA and its fader scales every member after its own fader, post-fader sends included. The members' faders and automation don't move. Its **M** mutes the group, and a double-click on its readout returns it to 0 dB.
+- **SNAPSHOTS** in the mixer's header saves the whole mix: every channel's fader, pan, width, trim, mute, solo, sends and plug-in on/off, plus every VCA. Recalling a snapshot is one undo step. You can also update a snapshot with the current mix or delete it. Channels added after a snapshot was saved keep their own settings.
+- iPad check: group the drum tracks, pull one fader down 3 dB and watch the others follow; switch on the VCA and ride it; save a snapshot, change the mix, then recall it.
+
 ## What changed (2026-12-01): Touch, Latch, Write and Trim automation, S-curves and curve shapes
 
 - Each track's automation mode now has six choices: **OFF**, **READ**, **TOUCH**, **LATCH**, **WRITE** and **TRIM**. Pick it from the menu at the top of an automation lane, the Quick Track panel or a mixer strip. The four that record light red.

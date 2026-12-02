@@ -18,6 +18,17 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 27 (2026-12-02): section 14, groups, VCA faders and snapshots
+- Groups with links (Volume, Pan, Mute, Solo, Arm, Sends), relative moves, ⌥ to move one
+  channel alone; VCA per group scaling members after their faders without moving them;
+  snapshots of the whole mix with one-step recall. Model/MixGroups.swift (pure rules, R MIX
+  GROUPS), Model/Session+MixGroups.swift, UI/MixGroupsPanel.swift, tools/mixgroups.
+- The VCA rides the mute/solo smoother (10 ms), so it is click-free and costs nothing extra per
+  sample. Not built: VCA automation lanes (the VCA level is not a lane target yet) and a VCA
+  strip in the mixer itself (its fader lives in the GROUPS panel).
+- Plug-in drag-copy between channels was already built (Shift-drag, Model/CopyDrag.swift).
+- Never compiled for iPad; the panel's layout and the strip label are untested on a device.
+
 ### Batch 26 (2026-12-01): section 14, automation modes and curve shapes
 - Correction: the table below said Read / Touch / Latch / Write were built. Only OFF, READ and
   LATCH existed, and LATCH wrote points only while a control moved (nothing held after letting
@@ -528,7 +539,8 @@ Partial (Batches 9–10, 25): engine, model, saving, undo, the Modulation window
 |---|---|
 | Read / Touch / Latch / Write / Trim | Built (Batch 26: `AutomationMode`, `AutomationWrite`) |
 | Linear, exponential and S-curves | Built (Batch 26: bends plus S segments, Shape › menu) |
-| VCA groups, mixer snapshots | Missing |
+| VCA groups, mixer snapshots, group editing | Built (Batch 27); VCA automation lanes and a VCA strip not built |
+| Plug-in drag-copy | Built (Shift-drag, Model/CopyDrag.swift) |
 | Folder and summing stacks | Built (track stacks) |
 | Pre/post-fader sends, sidechain, PDC | Built (send modes, sidechain keys, LatencySelfTest) |
 

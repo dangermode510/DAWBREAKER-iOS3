@@ -317,6 +317,7 @@ final class ChannelNode {
         var solo = false
         var testSignal: TestSignal? = nil
         var regionGateOpen = true
+        var vcaGain = 1.0
     }
     var applied = Applied()
 
@@ -357,6 +358,10 @@ final class ChannelNode {
     var soloMuted = false
     /// Combined mute/solo result as a smoothed gain so toggling never clicks.
     var audible = SmoothedValue(1)
+    /// The group VCA's gain on this channel (Model/MixGroups.swift), 1 with none: it scales the
+    /// level after the fader (and so the post-fader sends) through `audible`'s 10 ms glide.
+    /// Written by the audio thread's command queue only.
+    var vcaGain: Float = 1
     /// Audio thread: this block's post-fader output is all zeros (set by `renderFaderAndPan`),
     /// so mixing it anywhere can be skipped.
     var postFaderSilent = false
@@ -881,8 +886,8 @@ final class ChannelNode {
         let shouldSound = !mute && !soloMuted
         // Only a change restarts the fade (setting the same value every block would keep the
         // smoother from ever counting as settled).
-        let want: Float = shouldSound ? 1 : 0
-        if !(audible.isSettled && audible.current == want) { audible.set(shouldSound ? 1 : 0) }
+        let want: Float = shouldSound ? vcaGain : 0
+        if !(audible.isSettled && audible.current == want) { audible.set(Double(want)) }
         postFaderSilent = false
         let usePan = !panBypassed
         if (!stereoPan || !usePan) && (pan.isSettled || !usePan) && fader.isSettled && audible.isSettled {

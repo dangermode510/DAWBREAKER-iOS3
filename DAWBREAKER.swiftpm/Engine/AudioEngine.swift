@@ -1290,6 +1290,8 @@ final class AudioEngine {
             let bank = n.sendBank(forAuxes: auxCount, sampleRate: sampleRate)
             // Pattern Mode: audio clips and frozen renders fade out (Model/PlaybackModes.swift).
             let gateOpen = project.regionGateOpen(track)
+            // Mixer groups: the group VCA's gain after the fader (Model/MixGroups.swift).
+            let vca = project.vcaGain(track.id)
             if isNew {
                 n.trim.set(Gain.linear(fromDecibels: track.inputTrimDecibels))
                 n.fader.set(Gain.linear(fromDecibels: track.faderDecibels))
@@ -1301,6 +1303,7 @@ final class AudioEngine {
                 n.solo = muteSolo.solo
                 n.regionGate.set(gateOpen ? 1 : 0)
                 n.regionGate.snap()
+                n.vcaGain = Float(vca)
                 if let tone = track.testSignal {
                     n.testToneEnabled = true
                     n.testToneIncrement = 2 * Double.pi * tone.frequencyHz / sampleRate
@@ -1319,6 +1322,7 @@ final class AudioEngine {
                 if a.mute != muteSolo.mute { post(.channelMute(n, muteSolo.mute)) }
                 if a.solo != muteSolo.solo { post(.channelSolo(n, muteSolo.solo)) }
                 if a.regionGateOpen != gateOpen { post(.regionGate(n, open: gateOpen)) }
+                if a.vcaGain != vca { post(.channelVCA(n, gain: vca)) }
                 if a.testSignal != track.testSignal {
                     let tone = track.testSignal ?? TestSignal()
                     post(.testTone(n, enabled: track.testSignal != nil, frequencyHz: tone.frequencyHz, levelDecibels: tone.levelDecibels))
@@ -1340,7 +1344,7 @@ final class AudioEngine {
             n.appliedConsole = deskValues
             n.applied = ChannelNode.Applied(trimDecibels: track.inputTrimDecibels, faderDecibels: track.faderDecibels,
                                             pan: track.pan, stereoPan: track.panMode == .stereoPan, stereoWidth: track.stereoWidth, sends: sends, sendModes: modes, mute: muteSolo.mute, solo: muteSolo.solo,
-                                            testSignal: track.testSignal, regionGateOpen: gateOpen)
+                                            testSignal: track.testSignal, regionGateOpen: gateOpen, vcaGain: vca)
             n.chainBypassed = track.rack.chainBypassed
             // Articulation switch (Settings › App › MIDI): the key the instrument should be on.
             let articulationKey = track.articulation?.currentKey ?? -1
@@ -1946,6 +1950,8 @@ final class AudioEngine {
         case bypass(slot: SlotNode, bypassed: Bool)
         case channelTrim(ChannelNode, decibels: Double)
         case channelFader(ChannelNode, decibels: Double)
+        /// A group's VCA moved (Model/MixGroups.swift): its gain on one member channel.
+        case channelVCA(ChannelNode, gain: Double)
         /// Pattern Mode / Song Mode: the track's audio clips fade out or back in.
         case regionGate(ChannelNode, open: Bool)
         case channelPan(ChannelNode, value: Double)
@@ -2059,6 +2065,8 @@ final class AudioEngine {
             return c.frontChanges.push(.trim(Gain.linear(fromDecibels: dB)))
         case let .channelFader(c, dB):
             c.fader.set(Gain.linear(fromDecibels: dB))
+        case let .channelVCA(c, gain):
+            c.vcaGain = Float(max(0, gain))
         case let .regionGate(c, open):
             return c.frontChanges.push(.regionGate(open))
         case let .channelPan(c, v):

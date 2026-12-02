@@ -394,6 +394,37 @@ enum MixerStripPrompt: Identifiable, Equatable {
 
 /// Right-click / two-finger tap on a mixer strip's name plate or level window. Built only when
 /// the menu opens, so it may read the session.
+/// Group ›: New Group (with the selected tracks when this strip is one of them), each group to
+/// join (ticked: this channel's), No Group (Model/Session+MixGroups.swift).
+struct MixerGroupMenu: View {
+    let channelID: UUID
+    @SessionRef private var session: Session
+
+    var body: some View {
+        let groups = session.project.mixGroups
+        let current = session.project.mixGroup(of: channelID)?.id
+        let targets = session.groupTargets(channelID)
+        Menu {
+            Button { session.newMixGroup(targets) } label: {
+                Label(targets.count > 1 ? "New Group with \(targets.count) Channels" : "New Group", systemImage: "plus")
+            }
+            if !groups.isEmpty {
+                Divider()
+                ForEach(groups) { g in
+                    Button { session.setMixGroup(targets, g.id) } label: {
+                        if current == g.id { MenuCheckedLabel(g.name) } else { Text(g.name) }
+                    }
+                }
+            }
+            Divider()
+            Button { session.setMixGroup(targets, nil) } label: { Text("No Group") }
+                .disabled(!targets.contains { session.project.mixGroup(of: $0) != nil })
+        } label: {
+            Label("Group", systemImage: "square.stack.3d.up")
+        }
+    }
+}
+
 struct MixerStripMenu: View {
     let channelID: UUID
     @Binding var prompt: MixerStripPrompt?
@@ -414,6 +445,7 @@ struct MixerStripMenu: View {
         if t != nil {
             Button { session.openModulationWindow(for: channelID) } label: { Label("Modulation…", systemImage: "waveform.path") }
         }
+        if !isMaster, t != nil { MixerGroupMenu(channelID: channelID) }
         Divider()
         Button { session.copyChannelStrip(channelID) } label: { Label("Copy Channel Strip Setting", systemImage: "doc.on.doc") }
         Button { session.pasteChannelStrip(channelID) } label: { Label("Paste Channel Strip Setting", systemImage: "doc.on.clipboard") }

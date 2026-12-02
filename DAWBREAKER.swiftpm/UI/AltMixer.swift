@@ -76,6 +76,9 @@ struct AltMixerView: View {
             AltRule()
             AltSegmented(options: ["Tracks", "Returns"], selected: tab, segmentWidth: 124, height: 38) { tab = $0 }
             Spacer()
+            // Mixer groups (links and VCA faders) and saved mixes (Model/MixGroups.swift).
+            MixGroupsKey()
+            MixSnapshotsMenu()
             Menu {
                 Toggle("Multiband MIDI Previews", isOn: $multibandMIDI)
                 Toggle("Multiband Audio Previews", isOn: $multibandAudio)
@@ -242,7 +245,13 @@ private struct AltStrip: View, Equatable {
                     .padding(.horizontal, -10)
             }
             Image(systemName: state.icon).font(.system(size: 20, weight: .regular))
-            Text(state.name).font(.system(size: 18, weight: .medium)).lineLimit(1).minimumScaleFactor(0.6)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(state.name).font(.system(size: 18, weight: .medium)).lineLimit(1).minimumScaleFactor(0.6)
+                // The mixer group, in its colour (a fixed line, so every strip's name sits alike).
+                Text(state.group.isEmpty ? " " : state.group.uppercased())
+                    .font(.system(size: 10, weight: .semibold)).kerning(0.8).lineLimit(1)
+                    .foregroundStyle(state.groupColor?.color ?? paletteWatch.textSecondary)
+            }
             Spacer(minLength: 0)
         }
         .foregroundStyle(state.testSignalOn ? Hardware.amberInk : paletteWatch.textPrimary)
@@ -253,7 +262,7 @@ private struct AltStrip: View, Equatable {
         // Touch and hold, then drag sideways to move the track (returns aren't in the track list).
         .modifier(AltStripHandle(id: id, prompt: $stripPrompt))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(state.name)
+        .accessibilityLabel(state.group.isEmpty ? state.name : "\(state.name), group \(state.group)")
     }
 
     /// The first two send slots, each to any aux (every send is in Quick Track and Plug-ins › Sends).
