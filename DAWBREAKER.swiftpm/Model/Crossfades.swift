@@ -91,3 +91,63 @@ enum Crossfade {
     /// The length a drag asks for: twice the distance from the junction (either way).
     static func dragged(to beat: Double, junction j: Double) -> Double { 2 * abs(beat - j) }
 }
+
+// MARK: - Automatic crossfades
+//
+// Settings › App › Editing › Automatic Crossfades (AppSettings.autoCrossfadeMs; Off by default):
+// when a move, nudge, copy, paste or trim leaves an audio clip touching or overlapping another on
+// its track, the two get a crossfade of the chosen length where they meet, in the same undo step
+// (Session.edit). Where they overlap, the later clip takes over from its start: the earlier clip
+// is trimmed back to it (its audio is only hidden, so trimming out brings it back). A pair that
+// already has a crossfade, or a fade of its own on that side, is left as it is, and a crossfade
+// taken off by hand stays off (only those edits apply it).
+
+enum AutoCrossfade {
+    /// Lengths offered, in milliseconds (0 = Off).
+    static let choices: [Double] = [0, 5, 10, 20, 50]
+
+    static func label(_ ms: Double) -> String { ms <= 0 ? "Off" : "\(Int(ms)) ms" }
+
+    static func beats(ms: Double, tempo: Double) -> Double { max(0, ms) / 1000 * max(tempo, 1) / 60 }
+
+    /// The edits that place or resize clips (their undo labels).
+    static func applies(to label: String) -> Bool {
+        let l = label.lowercased()
+        if l.hasPrefix("nudge") { return true }
+        let verb = ["move", "copy", "paste", "trim", "duplicate"].contains { l.hasPrefix($0) }
+        return verb && (l.contains("region") || l.contains("clip"))
+    }
+
+    /// The clips of `after` that are new or start or end elsewhere than in `before` (one track).
+    static func touched(before: [Region], after: [Region]) -> Set<UUID> {
+        var old: [UUID: Region] = [:]
+        for r in before { old[r.id] = r }
+        var out = Set<UUID>()
+        for r in after {
+            guard let o = old[r.id] else { out.insert(r.id); continue }
+            if abs(o.startBeats - r.startBeats) > Crossfade.touch || abs(o.endBeats - r.endBeats) > Crossfade.touch { out.insert(r.id) }
+        }
+        return out
+    }
+
+    /// One track's clips with a crossfade of `length` beats at every join a `touched` clip has.
+    /// `content`: a clip's whole audio in song beats (nil = unknown, taken as enough).
+    static func apply(_ regions: [Region], touched: Set<UUID>, length: Double, content: (Region) -> Double?) -> [Region] {
+        guard length > 0, !touched.isEmpty else { return regions }
+        var rs = regions
+        func put(_ r: Region) { if let i = rs.firstIndex(where: { $0.id == r.id }) { rs[i] = r } }
+        func join(_ a: Region, _ b: Region) {
+            guard Crossfade.length(a, b) == 0, a.fadeOutBeats <= 0, b.fadeInBeats <= 0 else { return }
+            // The later clip takes over from its start.
+            let left = a.endBeats > b.startBeats + Crossfade.touch ? a.trimmingEnd(to: b.startBeats) : a
+            guard left.endBeats <= b.startBeats + Crossfade.touch else { return }   // too short to trim back
+            let pair = Crossfade.applied(left: left, right: b, length: length, leftContentBeats: content(a))
+            put(pair.left); put(pair.right)
+        }
+        for id in rs.filter({ touched.contains($0.id) }).sorted(by: { $0.startBeats < $1.startBeats }).map(\.id) {
+            if let r = rs.first(where: { $0.id == id }), let a = Crossfade.leftPartner(of: r, in: rs) { join(a, r) }
+            if let r = rs.first(where: { $0.id == id }), let b = Crossfade.rightPartner(of: r, in: rs) { join(r, b) }
+        }
+        return rs
+    }
+}

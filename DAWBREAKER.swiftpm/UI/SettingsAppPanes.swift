@@ -868,6 +868,11 @@ struct AppViewPane: View {
                     }
                 }
             }
+            SettingsSection(header: "Automatic Crossfades", footer: "When you move, copy, paste or trim an audio clip so it meets or overlaps another on its track, the two get a crossfade of this length where they meet. Where they overlap, the later clip takes over from its start. Clips that already have a crossfade, or a fade of their own there, keep it. Off: clips meet as they are; you can still drag a crossfade where two clips meet.") {
+                SettingsRow(title: "Length", last: true) {
+                    SettingsChoice(options: AutoCrossfade.choices, selected: app.autoCrossfadeMs, label: AutoCrossfade.label) { app.autoCrossfadeMs = $0 }
+                }
+            }
             SettingsSection(header: "Grid Lines", footer: "Background: the grid is behind the regions. Foreground: it is drawn over them, so it shows through every region.") {
                 SettingsRow(title: "Placement", last: true) {
                     SettingsChoice(options: GridPlacement.allCases, selected: app.gridPlacement, label: \.rawValue) { app.gridPlacement = $0; session.appSettingsChanged() }

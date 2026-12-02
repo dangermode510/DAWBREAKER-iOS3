@@ -439,3 +439,19 @@ extension Session {
         copyRegion(id, fromTrack: trackID, rows: 0, toBeat: r.endBeats)
     }
 }
+
+// MARK: - Automatic crossfades (Model/Crossfades.swift › AutoCrossfade)
+
+extension Session {
+    /// Every audio track whose clips this edit moved, added or trimmed gets crossfades at the
+    /// joins those clips make (inside the same undo step: called from `edit`).
+    func autoCrossfade(_ p: inout Project, since base: Project) {
+        let length = AutoCrossfade.beats(ms: AppSettings.shared.autoCrossfadeMs, tempo: p.tempo)
+        for i in p.tracks.indices where p.tracks[i].kind == .audio {
+            let before = base.track(p.tracks[i].id)?.regions ?? []
+            let touched = AutoCrossfade.touched(before: before, after: p.tracks[i].regions)
+            guard !touched.isEmpty else { continue }
+            p.tracks[i].regions = AutoCrossfade.apply(p.tracks[i].regions, touched: touched, length: length, content: audioContentBeats)
+        }
+    }
+}

@@ -106,6 +106,56 @@ do {
     check(worst < 1e-9, "equal-power: in² + out² = 1 across the crossfade (worst \(worst))")
 }
 
+// Automatic crossfades (AutoCrossfade): joins a moved / pasted / trimmed clip makes.
+do {
+    let L = 0.5
+    let a = clip(0, 8), b = clip(8, 8, offset: 4)
+    var out = AutoCrossfade.apply([a, b], touched: [b.id], length: L, content: { _ in 32 })
+    check(near(Crossfade.length(out[0], out[1]), L), "auto: touching clips get the crossfade (\(Crossfade.length(out[0], out[1])))")
+    check(near((out[0].endBeats + out[1].startBeats) / 2, 8), "auto: centred on the join")
+    out = AutoCrossfade.apply([a, b], touched: [a.id], length: L, content: { _ in 32 })
+    check(near(Crossfade.length(out[0], out[1]), L), "auto: the left clip moved works the same")
+    out = AutoCrossfade.apply([a, b], touched: [], length: L, content: { _ in 32 })
+    check(out == [a, b], "auto: clips no edit touched stay as they are")
+    out = AutoCrossfade.apply([a, b], touched: [b.id], length: 0, content: { _ in 32 })
+    check(out == [a, b], "auto: Off changes nothing")
+    let over = clip(6, 8, offset: 4)
+    out = AutoCrossfade.apply([a, over], touched: [over.id], length: L, content: { _ in 32 })
+    check(near(Crossfade.length(out[0], out[1]), L) && near((out[0].endBeats + out[1].startBeats) / 2, 6),
+          "auto: an overlap is taken over by the later clip from its start, crossfaded there")
+    check(near(out[1].endBeats, over.endBeats) && near(out[1].startBeats - out[1].offsetBeats, over.startBeats - over.offsetBeats),
+          "auto: the later clip's audio stays where it was")
+    var faded = b; faded.fadeInBeats = 2
+    out = AutoCrossfade.apply([a, faded], touched: [faded.id], length: L, content: { _ in 32 })
+    check(out == [a, faded], "auto: a fade of the clip's own on that side is kept")
+    let x = Crossfade.applied(left: a, right: b, length: 2, leftContentBeats: 32)
+    out = AutoCrossfade.apply([x.left, x.right], touched: [x.right.id], length: L, content: { _ in 32 })
+    check(near(Crossfade.length(out[0], out[1]), 2), "auto: a crossfade already there keeps its length")
+    let gap = clip(10, 4, offset: 4)
+    out = AutoCrossfade.apply([a, gap], touched: [gap.id], length: L, content: { _ in 32 })
+    check(out == [a, gap], "auto: a gap gets nothing")
+    let m1 = clip(0, 8, kind: .midi), m2 = clip(8, 8, offset: 4, kind: .midi)
+    out = AutoCrossfade.apply([m1, m2], touched: [m2.id], length: L, content: { _ in 32 })
+    check(out == [m1, m2], "auto: MIDI clips get nothing")
+    let c = clip(16, 4, offset: 4)
+    out = AutoCrossfade.apply([a, b, c], touched: [b.id], length: L, content: { _ in 32 })
+    check(near(Crossfade.length(out[0], out[1]), L) && near(Crossfade.length(out[1], out[2]), L), "auto: both sides of a clip dropped between two")
+    check(near(AutoCrossfade.beats(ms: 10, tempo: 120), 0.02), "auto: 10 ms at 120 BPM is 0.02 beats")
+    for yes in ["Move region", "Move 3 regions", "Copy region", "Copy 2 regions", "Paste region", "Paste regions", "Trim region",
+                "Trim 4 regions", "Nudge right", "Copy clip to track"] {
+        check(AutoCrossfade.applies(to: yes), "auto: \(yes) applies it")
+    }
+    for no in ["Crossfade", "Fade", "Split", "Move Track", "Copy automation to Volume", "Paste notes", "Trim Note Ends"] {
+        check(!AutoCrossfade.applies(to: no), "auto: \(no) leaves crossfades alone")
+    }
+    var moved = b; moved.startBeats = 9
+    check(AutoCrossfade.touched(before: [a, b], after: [a, moved]) == [b.id], "auto: a moved clip is touched")
+    let fresh = clip(30, 2)
+    check(AutoCrossfade.touched(before: [a, b], after: [a, b, fresh]) == [fresh.id], "auto: a new clip is touched")
+    var gained = b; gained.gainDecibels = -3
+    check(AutoCrossfade.touched(before: [a, b], after: [a, gained]).isEmpty, "auto: a clip that only changed gain isn't")
+}
+
 print("crossfade: \(passed) passed, \(failed.count) failed")
 for f in failed { print("  FAIL " + f) }
 

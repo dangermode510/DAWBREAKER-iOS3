@@ -680,6 +680,8 @@ final class Session: ObservableObject {
         var copy = project
         try change(&copy)
         copy.patternFocusID = project.patternFocusID      // view state: only the windows move it
+        // Settings › View › Automatic Crossfades: joins a clip move, copy, paste or trim made.
+        if AppSettings.shared.autoCrossfadeMs > 0, AutoCrossfade.applies(to: label) { autoCrossfade(&copy, since: base) }
         guard copy != base else { return }
         // Settings › App › View › Track Color › Auto Assign: tracks this edit added take the
         // next shades of the spectrum, whichever way they were added.

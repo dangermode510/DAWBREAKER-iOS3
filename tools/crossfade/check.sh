@@ -59,6 +59,10 @@ rule Model/Session+AudioClipMenu.swift 'Crossfade.active(t.regions[i], atStart: 
 rule UI/TracksRegionView.swift 'Crossfade.active(region, atStart: action == .fadeIn' "a fade drag on a crossfaded side must drag the crossfade"
 rule Model/AudioClipEdits.swift 'sinf(Float(k) / Float(fadeIn) * .pi / 2)' "Export Clip must fade like playback (equal-power)"
 rule Engine/AudioClips.swift 'sinf(max(0, t) * .pi / 2)' "playback fades must stay equal-power"
+rule Model/Session.swift 'if AppSettings.shared.autoCrossfadeMs > 0, AutoCrossfade.applies(to: label) { autoCrossfade(&copy, since: base) }' "automatic crossfades go in the same undo step as the edit that made the join"
+rule Model/Session+Regions.swift 'AutoCrossfade.apply(p.tracks[i].regions, touched: touched' "automatic crossfades use the shared rule on every audio track the edit touched"
+rule UI/SettingsAppPanes.swift 'SettingsChoice(options: AutoCrossfade.choices, selected: app.autoCrossfadeMs' "Settings › View offers the automatic crossfade length"
+rule Model/Settings.swift 'autoCrossfadeMs = min(max(double("autoCrossfadeMs", 0), 0), 50)' "automatic crossfades are off unless chosen"
 if grep -qE '(^|[^A-Za-z])Crossfade\.' "$app"/Engine/*.swift; then echo "  FAIL the audio engine must not know about crossfades (they are overlaps and fades)"; fail=1; fi
 [ $fail -eq 0 ] && echo "crossfade sources: ok"
 exit $fail

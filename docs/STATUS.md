@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-02): automatic crossfades
+
+- **Settings › View › Automatic Crossfades:** pick a length (5, 10, 20 or 50 ms; Off by default). Then whenever you move, nudge, copy, paste or trim an audio clip so it meets or overlaps another clip on its track, the two get a crossfade of that length where they meet, in the same undo step. Where the clips overlap, the later clip takes over from its start and the earlier one is trimmed back to it (its audio is only hidden: trim it out again to bring it back).
+- Clips that already share a crossfade, or have a fade of their own on that side, keep it. A crossfade you drag off by hand stays off, and splitting a clip never adds one.
+- iPad check: set 10 ms, drag one audio clip so it butts against another, and listen across the join; then undo once and the clip goes back with no crossfade.
+
 ## What changed (2026-12-02): command palette and your own keyboard shortcuts
 
 - **Command palette:** press **⌘K** and type. Every shortcut and every project menu command is listed, with its keys; typing the start of any word narrows the list ("sav ver" finds Save Version…). Return runs the highlighted one, ↑ and ↓ move the highlight, Esc closes. A command run from the palette does exactly what its keys do.

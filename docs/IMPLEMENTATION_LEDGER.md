@@ -18,6 +18,15 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 32 (2026-12-02): section 16, automatic crossfades
+- Settings › View › Automatic Crossfades (Off by default, so existing editing is unchanged):
+  a move, nudge, copy, paste or trim that leaves an audio clip meeting or overlapping another
+  gives the pair a crossfade of the chosen length, in the same undo step. Built on the existing
+  crossfade (overlap plus equal-power fades), so nothing new runs on the audio thread.
+- Limits: the length in beats is taken from the song's main tempo (a tempo change at the join
+  makes it a little longer or shorter than the chosen milliseconds). Clips dropped in from the
+  Library or recorded next to another don't get one (only the edits above apply it).
+
 ### Batch 31 (2026-12-02): section 16, command palette and custom shortcuts
 - ⌘K opens a searchable list of every working shortcut and the project menu's commands; each
   runs through the same path as its keys.
@@ -609,7 +618,8 @@ Partial (Batches 9–10, 25): engine, model, saving, undo, the Modulation window
 | Stem, batch and mix-version export; project versions and backups; Collect and Save; project packages | Built (Batch 30) |
 | Atomic saving, missing-file recovery, sample-rate conversion | Built (before) |
 | Command palette, custom shortcuts | Built (Batch 31) |
-| Sample tags and filters, similar-sample search, automatic crossfades | Missing |
+| Automatic crossfades | Built (Batch 32) |
+| Sample tags and filters, similar-sample search | Missing |
 | Background bounce | Not built: renders hold the screen so the song can't change under them |
 
 ### 17–19. Engine, performance, regression

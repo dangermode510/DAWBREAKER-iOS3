@@ -510,6 +510,8 @@ final class AppSettings: ObservableObject {
     @Published var exportOptions: ExportOptions {
         didSet { if let data = try? JSONEncoder().encode(exportOptions) { save("exportOptions", data) } }
     }
+    /// Settings › View › Automatic Crossfades: milliseconds, 0 = Off (Model/Crossfades.swift › AutoCrossfade).
+    @Published var autoCrossfadeMs: Double { didSet { save("autoCrossfadeMs", autoCrossfadeMs) } }
     /// Settings › Keyboard Shortcuts: keys changed on this iPad, by shortcut name (Model/ShortcutBindings.swift).
     @Published var shortcutOverrides: [String: KeyChord] {
         didSet { if let data = try? JSONEncoder().encode(shortcutOverrides) { save("shortcutOverrides", data) } }
@@ -583,6 +585,7 @@ final class AppSettings: ObservableObject {
         cmdReadout = bool("cmdReadout", false)
         lagFinder = bool("lagFinder", false)
         exportOptions = (d.data(forKey: AppSettings.prefix + "exportOptions")).flatMap { try? JSONDecoder().decode(ExportOptions.self, from: $0) } ?? ExportOptions()
+        autoCrossfadeMs = min(max(double("autoCrossfadeMs", 0), 0), 50)
         shortcutOverrides = (d.data(forKey: AppSettings.prefix + "shortcutOverrides")).flatMap { try? JSONDecoder().decode([String: KeyChord].self, from: $0) } ?? [:]
         exportSet = (d.data(forKey: AppSettings.prefix + "exportSet")).flatMap { try? JSONDecoder().decode(ExportSetOptions.self, from: $0) } ?? ExportSetOptions()
         immersiveMonitor = ImmersiveMonitor(rawValue: string("immersiveMonitor", "")) ?? .binaural
