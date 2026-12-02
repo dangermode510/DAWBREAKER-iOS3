@@ -3,6 +3,7 @@ import Accelerate
 import Combine
 import QuartzCore
 import SwiftUI
+import UIKit
 
 // MARK: - PRISM EQ face
 //
@@ -1453,7 +1454,9 @@ private struct PrismBandEditor: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Menu {
                         ForEach(PrismShape.allCases, id: \.self) { s in
-                            Button(s.label) { model.setBand(i, "SHAPE") { $0.shape = s } }
+                            Button { model.setBand(i, "SHAPE") { $0.shape = s } } label: {
+                                Label { Text(s.label) } icon: { Image(uiImage: PrismShapeIcon.menuImage(s)) }
+                            }
                         }
                     } label: {
                         HStack(spacing: 6) {
@@ -1687,6 +1690,29 @@ private struct PrismToggle: View {
 /// A small drawing of each filter shape (for menus and chips).
 struct PrismShapeIcon: Shape {
     let shape: PrismShape
+
+    /// Menu rows only take images, so every shape is drawn once into a template image
+    /// that takes the menu's own text colour.
+    static func menuImage(_ shape: PrismShape) -> UIImage { menuImages[shape] ?? UIImage() }
+    private static let menuImages: [PrismShape: UIImage] = {
+        let size = CGSize(width: 26, height: 14), line: CGFloat = 1.6
+        let box = CGRect(origin: .zero, size: size).insetBy(dx: line / 2, dy: line / 2)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        var images: [PrismShape: UIImage] = [:]
+        for shape in PrismShape.allCases {
+            let path = PrismShapeIcon(shape: shape).path(in: box).cgPath
+            images[shape] = renderer.image { r in
+                let g = r.cgContext
+                g.addPath(path)
+                g.setLineWidth(line)
+                g.setLineCap(.round)
+                g.setLineJoin(.round)
+                g.strokePath()
+            }.withRenderingMode(.alwaysTemplate)
+        }
+        return images
+    }()
+
     func path(in r: CGRect) -> Path {
         var p = Path()
         let w = r.width, h = r.height, x0 = r.minX, y0 = r.minY

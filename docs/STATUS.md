@@ -14,6 +14,10 @@ prompts, no "(date, name)" in titles). Titles are "### Build verification (2026-
 
 ## What changed (date)".
 
+## What changed (2026-12-02): PRISM EQ filter menu shows each shape
+
+- In PRISM EQ, the band's filter type menu now draws a small curve next to every type (Bell, Low Shelf, High Shelf, Low Cut, High Cut, Notch, Band Pass, Tilt, Flat Tilt, All Pass), so you can see the shape before you pick it. The drawings match the one on the band's type button and take the menu's text colour.
+
 ## What changed (2026-12-02): the + above the track headers lines up again
 
 - With the track headers narrow, the row of keys above them (+, Library, Find Track, FX, Mute All, Solo All) no longer slides left over the inspector. Adding the FX key had made the row a little wider than the narrow headers, so the whole row was centred and pushed past its left edge. The gaps between the keys are tighter on narrow headers, and the row is pinned to its left edge, so the + sits over the headers' edge again.

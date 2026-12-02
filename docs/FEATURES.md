@@ -1,3 +1,6 @@
+## PRISM EQ filter type menu shapes
+- **Next build:** UI/PrismEQFace.swift band editor's SHAPE menu rows are Label(type, icon) with PrismShapeIcon.menuImage(shape): each PrismShapeIcon path stroked once (26 × 14 pt, 1.6 pt round line) into a template UIImage, built once for all ten shapes, so the menu tints it. Untested on iPad.
+
 ## Tracks area key row fits the narrow headers
 - **Next build:** UI/TracksAreaView.swift headers(): the + / Library / Find / FX / M / S row overflowed the 210 pt narrow header after the FX key (a982d4e), so SwiftUI centred it and the + slid left over the inspector. Gap 4 pt on narrow headers (10 wide), Spacer(minLength: 0), row pinned leading. Untested on iPad.
 
