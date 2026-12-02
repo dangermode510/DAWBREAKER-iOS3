@@ -77,31 +77,32 @@ enum ConsoleEFaceArt {
         ConsoleEKnobPart(id: "output", param: "cee.output", center: CGPoint(x: 741, y: 1302), radius: 54.1, image: "cef_knob_silver")
     ]
 
-    /// Every lamp is twice the size of the plate's printed lens, so it reads from across the room.
+    /// Every lamp and LED is this many times the plate's printed lens, so it reads from across the room.
+    static let lightScale: CGFloat = 1.75
     static let lamps: [String: ConsoleELampPart] = [
-        "line": ConsoleELampPart(center: CGPoint(x: 150, y: 38), diameter: 52, colour: "green"),
-        "mic": ConsoleELampPart(center: CGPoint(x: 150, y: 180), diameter: 52, colour: "red"),
-        "ovld": ConsoleELampPart(center: CGPoint(x: 276, y: 318), diameter: 48, colour: "red"),
-        "link": ConsoleELampPart(center: CGPoint(x: 276, y: 374), diameter: 44, colour: "amber"),
-        "dynin": ConsoleELampPart(center: CGPoint(x: 80, y: 1132), diameter: 44, colour: "green"),
-        "exmode": ConsoleELampPart(center: CGPoint(x: 164, y: 852), diameter: 36, colour: "amber"),
-        "cmp": ConsoleELampPart(center: CGPoint(x: 235, y: 1132), diameter: 44, colour: "green"),
-        "exp": ConsoleELampPart(center: CGPoint(x: 152, y: 1132), diameter: 44, colour: "amber"),
-        "gate": ConsoleELampPart(center: CGPoint(x: 212, y: 852), diameter: 44, colour: "red"),
-        "predyn": ConsoleELampPart(center: CGPoint(x: 276, y: 1347), diameter: 46, colour: "amber"),
-        "blk": ConsoleELampPart(center: CGPoint(x: 485, y: 515), diameter: 42, colour: "amber"),
-        "brn": ConsoleELampPart(center: CGPoint(x: 543, y: 515), diameter: 42, colour: "amber"),
-        "eqin": ConsoleELampPart(center: CGPoint(x: 374, y: 1131), diameter: 42, colour: "green"),
-        "dynsc": ConsoleELampPart(center: CGPoint(x: 446, y: 1131), diameter: 42, colour: "amber"),
-        "preeq": ConsoleELampPart(center: CGPoint(x: 518, y: 1131), diameter: 42, colour: "amber"),
-        "overload": ConsoleELampPart(center: CGPoint(x: 561, y: 1178), diameter: 42, colour: "red")
+        "line": ConsoleELampPart(center: CGPoint(x: 150, y: 38), diameter: 26 * lightScale, colour: "green"),
+        "mic": ConsoleELampPart(center: CGPoint(x: 150, y: 180), diameter: 26 * lightScale, colour: "red"),
+        "ovld": ConsoleELampPart(center: CGPoint(x: 276, y: 318), diameter: 24 * lightScale, colour: "red"),
+        "link": ConsoleELampPart(center: CGPoint(x: 276, y: 374), diameter: 22 * lightScale, colour: "amber"),
+        "dynin": ConsoleELampPart(center: CGPoint(x: 80, y: 1132), diameter: 22 * lightScale, colour: "green"),
+        "exmode": ConsoleELampPart(center: CGPoint(x: 164, y: 852), diameter: 18 * lightScale, colour: "amber"),
+        "cmp": ConsoleELampPart(center: CGPoint(x: 235, y: 1132), diameter: 22 * lightScale, colour: "green"),
+        "exp": ConsoleELampPart(center: CGPoint(x: 152, y: 1132), diameter: 22 * lightScale, colour: "amber"),
+        "gate": ConsoleELampPart(center: CGPoint(x: 212, y: 852), diameter: 22 * lightScale, colour: "red"),
+        "predyn": ConsoleELampPart(center: CGPoint(x: 276, y: 1347), diameter: 23 * lightScale, colour: "amber"),
+        "blk": ConsoleELampPart(center: CGPoint(x: 485, y: 515), diameter: 21 * lightScale, colour: "amber"),
+        "brn": ConsoleELampPart(center: CGPoint(x: 543, y: 515), diameter: 21 * lightScale, colour: "amber"),
+        "eqin": ConsoleELampPart(center: CGPoint(x: 374, y: 1131), diameter: 21 * lightScale, colour: "green"),
+        "dynsc": ConsoleELampPart(center: CGPoint(x: 446, y: 1131), diameter: 21 * lightScale, colour: "amber"),
+        "preeq": ConsoleELampPart(center: CGPoint(x: 518, y: 1131), diameter: 21 * lightScale, colour: "amber"),
+        "overload": ConsoleELampPart(center: CGPoint(x: 561, y: 1178), diameter: 21 * lightScale, colour: "red")
     ]
 
-    /// A gain-reduction column, top (1 dB) to bottom (20 dB), 36-unit LEDs 38 apart at `x`.
+    /// A gain-reduction column, top (1 dB) to bottom (20 dB), LEDs 38 apart at `x`.
     static func reductionColumn(x: CGFloat, top: CGFloat) -> [(db: Double, lamp: ConsoleELampPart)] {
         let marks: [(Double, String)] = [(1, "green"), (3, "green"), (6, "green"), (10, "green"), (15, "amber"), (20, "red")]
         return marks.enumerated().map { i, m in
-            (m.0, ConsoleELampPart(center: CGPoint(x: x, y: top + CGFloat(i) * 38), diameter: 36, colour: m.1))
+            (m.0, ConsoleELampPart(center: CGPoint(x: x, y: top + CGFloat(i) * 38), diameter: 18 * lightScale, colour: m.1))
         }
     }
     /// The compressor's GR column (right edge of its section) and the gate / expander's (right edge of its own).
@@ -110,12 +111,12 @@ enum ConsoleEFaceArt {
     /// Where each column's numbers sit (centred), left of its LEDs.
     static let reductionNumberX: CGFloat = 250
 
-    /// The output meter, top (CLIP: over 0 dBFS) to bottom (−36 dBFS): 46-unit LEDs 48 apart.
+    /// The output meter, top (CLIP: over 0 dBFS) to bottom (−36 dBFS): LEDs 48 apart.
     static let meterLEDs: [(db: Double, lamp: ConsoleELampPart)] = {
         let marks: [(Double, String)] = [(0.0001, "red"), (6, "amber"), (3, "amber"), (0, "green"), (-3, "green"), (-6, "green"),
                                          (-9, "green"), (-12, "green"), (-18, "green"), (-24, "green"), (-30, "green"), (-36, "green")]
         return marks.enumerated().map { i, m in
-            (m.0, ConsoleELampPart(center: CGPoint(x: 668, y: 500 + CGFloat(i) * 48), diameter: 46, colour: m.1))
+            (m.0, ConsoleELampPart(center: CGPoint(x: 668, y: 500 + CGFloat(i) * 48), diameter: 23 * lightScale, colour: m.1))
         }
     }()
     /// The meter's printed names (CLIP, +6 … −36), centred left of its LEDs.
@@ -166,7 +167,7 @@ enum ConsoleEFaceArt {
     static let faderMarks: [(db: Double, y: CGFloat)] = [(10, 383), (5, 473), (0, 551), (-5, 629.5), (-10, 711.5), (-20, 778.5), (-30, 848), (-40, 915), (-50, 984.5), (ConsoleEChannel.faderFloor, 1053)]
     /// Compressor fast-attack switch, separate from the three rotary controls.
     static let fastAttack = CGRect(x: 164, y: 570, width: 66, height: 30)
-    static let fastAttackLamp = ConsoleELampPart(center: CGPoint(x: 139, y: 585), diameter: 42, colour: "red")
+    static let fastAttackLamp = ConsoleELampPart(center: CGPoint(x: 139, y: 585), diameter: 21 * lightScale, colour: "red")
 
     static func faderY(_ db: Double) -> CGFloat {
         let d = min(max(db, ConsoleEChannel.faderFloor), 10)

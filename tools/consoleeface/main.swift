@@ -546,18 +546,19 @@ do {
     check(peak > 10 && abs(shown - peak) < 0.01, "a 6 ms burst between two frames: the next frame shows its \(f1(Double(peak))) dB peak (\(f1(Double(shown))))")
 }
 
-// MARK: 5c. Every light is twice its first size, on its panel, and nothing overlaps
+// MARK: 5c. Every light is lightScale × its first size, on its panel, and nothing overlaps
 
 do {
     typealias A = ConsoleEFaceArt
-    // The lights' sizes before (plate units); each must now be exactly twice.
+    // The lights' sizes before (plate units); each must now be exactly lightScale times.
     let before: [String: CGFloat] = ["line": 26, "mic": 26, "ovld": 24, "link": 22, "dynin": 22, "exmode": 18, "cmp": 22, "exp": 22,
                                      "gate": 22, "predyn": 23, "blk": 21, "brn": 21, "eqin": 21, "dynsc": 21, "preeq": 21, "overload": 21]
-    for (name, d) in before { check(A.lamps[name]?.diameter == d * 2, "lamp \(name): \(Int(A.lamps[name]?.diameter ?? 0)) = twice \(Int(d))") }
+    let k = A.lightScale
+    for (name, d) in before { check(A.lamps[name]?.diameter == d * k, "lamp \(name): \(A.lamps[name]?.diameter ?? 0) = \(k) × \(Int(d))") }
     check(A.lamps.count == before.count, "every lamp was doubled (\(A.lamps.count))")
-    check(A.fastAttackLamp.diameter == 42, "F. ATK lamp: 42 = twice 21")
-    check(A.meterLEDs.allSatisfy { $0.lamp.diameter == 46 }, "meter LEDs: 46 = twice 23")
-    check((A.compReductionLEDs + A.gateReductionLEDs).allSatisfy { $0.lamp.diameter == 36 }, "GR LEDs: 36 = twice 18")
+    check(A.fastAttackLamp.diameter == 21 * k, "F. ATK lamp: \(k) × 21")
+    check(A.meterLEDs.allSatisfy { $0.lamp.diameter == 23 * k }, "meter LEDs: \(k) × 23")
+    check((A.compReductionLEDs + A.gateReductionLEDs).allSatisfy { $0.lamp.diameter == 18 * k }, "GR LEDs: \(k) × 18")
 
     enum Shape { case circle(CGPoint, CGFloat), box(CGRect), line(CGPoint, CGPoint) }
     struct Item { let name: String; let shape: Shape; let light: Bool; let group: String; var json: String }

@@ -14,13 +14,13 @@ prompts, no "(date, name)" in titles). Titles are "### Build verification (2026-
 
 ## What changed (date)".
 
-## What changed (2026-12-02): CONSOLE E lights are twice as big and follow the real gain reduction
+## What changed (2026-12-02): CONSOLE E lights are bigger and follow the real gain reduction
 
-- Every light on the CONSOLE E face is now twice its old size: the LINE and MIC lamps, OVERLOAD lamps, LINK, F. ATK, the dynamics and EQ section lamps, EX and G, BLK and BRN, PRE DYN, the gain-reduction LEDs and the 12-LED output meter.
+- Every light on the CONSOLE E face is now 1.75 times its old size: the LINE and MIC lamps, OVERLOAD lamps, LINK, F. ATK, the dynamics and EQ section lamps, EX and G, BLK and BRN, PRE DYN, the gain-reduction LEDs and the 12-LED output meter.
 - The compressor now has its own GR column (1, 3, 6, 10, 15, 20 dB) at the right of its section, and the gate / expander has its own beside its controls. Before, one column under the gate showed the compressor and gate added together.
 - Each GR column shows the reduction its section is applying at that moment, before make-up gain. When the compressor releases or the gate opens, the LEDs go out as the gain comes back, instead of fading at a fixed rate. A short hit that comes and goes between two screen refreshes still lights its LEDs for one refresh.
 - The face is laid out again around the bigger lights so nothing overlaps. THRESHOLD and F. ATK sit in the right-hand column of each dynamics section, and the meter, HOLD and the meter IN / OUT switch are rearranged on the silver panel.
-- Checked: on steady tones the GR columns match the gain the audio actually loses to within 0.25 dB (compressor 8.8 and 31.8 dB, expander 12.2 dB, shut gate 20 dB, both at once 5.8 + 12.2 dB). Over a 1.2 s test, every screen refresh showed the true reduction. 0.1 s after the signal drops, the compressor column read 10.4 dB, matching the real 10.4 dB; the old column read 43.6 dB. An automatic layout check found no overlaps among the 375 parts on the face. CPU is 0.88 % of one core with every section on. Not yet tested on an iPad.
+- Checked: on steady tones the GR columns match the gain the audio actually loses to within 0.25 dB (compressor 8.8 and 31.8 dB, expander 12.2 dB, shut gate 20 dB, both at once 5.8 + 12.2 dB). Over a 1.2 s test, every screen refresh showed the true reduction. 0.1 s after the signal drops, the compressor column read 10.4 dB, matching the real 10.4 dB; the old column read 43.6 dB. An automatic layout check found no overlaps among the 375 parts on the face. CPU is 0.89 % of one core with every section on. Not yet tested on an iPad.
 
 ## What changed (2026-12-02): FINISHER is a full mastering suite
 

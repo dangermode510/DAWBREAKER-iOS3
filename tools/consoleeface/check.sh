@@ -7,7 +7,7 @@
 # the strip before the new controls (the old file from git, renamed), POWER out is bit-exact,
 # the controls (F. ATK, LINK, gate ATTACK, MIC, fader, OUTPUT) measured,
 # every picture the face names exists, the GR columns read the gain the audio really loses (steady,
-# frame by frame, a burst between frames), every light is twice its first size and nothing on the face
+# frame by frame, a burst between frames), every light is 1.75 × its first size and nothing on the face
 # overlaps (CEFACE_DUMP=path writes the layout as JSON), and CPU stays under 2 % of one core with everything on.
 # Usage: tools/consoleeface/check.sh [path/to/swiftc]
 set -e
