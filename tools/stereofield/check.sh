@@ -5,7 +5,7 @@
 # the speaker rays, out of phase on the floor, a negative sum folded up, the 48 dB level scale,
 # the loudest pair of each slice kept), the bars' ballistics (peak at once, 26 dB/s fall, 1.2 s
 # hold) and the correlation (+1 mono, −1 opposed, 0 unrelated), then the costs: the audio
-# thread's copy and one display frame's work. Source rules: only STEREO SPREAD keeps a ring,
+# thread's copy and one display frame's work. Source rules: only STEREO SPREAD (and FINISHER's IMAGER) keeps a ring,
 # the processor writes it after the block, the field draws on layers with actions off and no
 # SwiftUI redraw, stops copying off screen, and the face no longer reads a per-frame meter row.
 # Usage: tools/stereofield/check.sh [path/to/swiftc]
@@ -215,7 +215,7 @@ scope="$app/UI/StereoFieldScope.swift"
 faces="$app/UI/StudioFXFaces.swift"
 suite="$app/Stock/Kit/StudioFXSuite.swift"
 core="$app/Engine/KitCore.swift"
-rule '[ $(grep -c "stereoField: true" "$suite") -eq 1 ] && grep "stereoField: true" "$suite" | grep -q "slug: \"stereospread\"\|\"spread\"" ' "only STEREO SPREAD keeps a stereo field ring"
+rule '[ $(grep -c "stereoField: true" "$suite") -eq 1 ] && grep "stereoField: true" "$suite" | grep -q "slug: \"stereospread\"\|\"spread\"" ' "only STEREO SPREAD keeps a stereo field ring in the suite"
 rule 'grep -q "d.stereoField = entry.stereoField" "$suite"' "the suite hands the flag to the definition"
 rule 'grep -q "mailbox: mailbox, stereoField: d.stereoField)" "$app/Stock/Kit/KitPlugin.swift"' "the instance makes its processor with the flag"
 rule 'grep -q "stereoField?.write(block.left, block.right, frames: block.frames)" "$core" && grep -q "processor.observeSlotOutput(block)" "$app/Engine/AudioGraph.swift"' "the field reads the actual slot output after host blend and bypass"
@@ -227,6 +227,8 @@ rule 'grep -q "restRange" "$scope" && grep -q "DisplayClock.screenHz" "$scope"' 
 rule 'grep -q "now - lastText >= 0.1" "$scope"' "readout text changes at most ten times a second"
 rule 'grep -q "field ? 0..<0 : 0..<7" "$faces"' "STEREO SPREAD's face reads no per-frame meter row"
 rule 'grep -q "StereoFieldScope(ring: stereoField, accent: accent)" "$faces"' "the face shows the field"
+rule 'grep -q "d.stereoField = true" "$app/Stock/Kit/KitEffects.swift" && grep -q "StereoFieldScope(ring: ring, accent: accent)" "$app/UI/EffectFacesFinisher.swift"' "FINISHER's IMAGER page shows the same field"
+rule 'grep -q "scenePhase != .background" "$scope"' "an inactive scene (Stage Manager, a screenshot) keeps the field running"
 rule 'grep -q "Polar Sample" "$scope" && grep -q "Polar Level" "$scope" && grep -q "Lissajous" "$scope"' "all three scope modes are exposed"
 rule 'grep -q "StereoFieldScopeMath.clipBin" "$scope" && grep -q "clipLayer.path = nil" "$scope"' "raw sample clipping is latched and resettable"
 rule 'grep -q "StereoFieldScopeMath.balance" "$scope" && grep -q "balanceFill" "$scope"' "stereo balance comes from measured channel energy"

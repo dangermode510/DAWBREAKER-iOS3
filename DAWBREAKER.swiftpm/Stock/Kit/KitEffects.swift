@@ -252,6 +252,8 @@ enum KitEffects {
         d.accent = Color(red: 0.95, green: 0.80, blue: 0.35)
         d.face = { InstrumentFaces.finisher($0) }
         d.takesAudio = true
+        // IMAGER's vectorscope reads the output (StereoFieldRing, written only while it is on screen).
+        d.stereoField = true
         // A reference: its tone (MIRROR EQ's bands) and how it moves, kept with the song.
         d.onImport = { inst, file, name in
             inst.model.status = "Reading \(name)…"

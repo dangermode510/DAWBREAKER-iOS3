@@ -17,7 +17,10 @@ struct StereoFieldScope: UIViewRepresentable {
     func updateUIView(_ view: StereoFieldScopeView, context: Context) {
         view.setRing(ring)
         view.setAccent(UIColor(accent))
-        view.setSceneActive(scenePhase == .active)
+        // Only a scene in the background stops it. An inactive scene is still on screen (Stage
+        // Manager's other windows, a screenshot being taken, Control Centre pulled down), and
+        // stopping there emptied the picture.
+        view.setSceneActive(scenePhase != .background)
     }
 }
 
@@ -597,11 +600,11 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
     private func updateDisplayLink() {
         guard window != nil, !isHidden, sceneActive else {
             if let link {
+                // Stops copying and drawing; the last picture stays (it fades out on its own once
+                // sound returns and moves on).
                 link.invalidate()
                 self.link = nil
                 ring.stopWatching()
-                clearTrails()
-                meters = StereoFieldMeters()
                 lastNew = 0
             }
             return

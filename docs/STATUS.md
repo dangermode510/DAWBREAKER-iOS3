@@ -14,6 +14,13 @@ prompts, no "(date, name)" in titles). Titles are "### Build verification (2026-
 
 ## What changed (date)".
 
+## What changed (2026-12-02): FINISHER's stereo scope and a tall threshold meter
+
+- FINISHER's IMAGER page now shows the output's stereo image live, under the crossover screen, with three styles to switch between: **Polar Sample** (a dot for every sample, mono straight up, hard left and right on the speaker lines), **Polar Level** (the level in every direction, filled, with its peak outline) and **Lissajous** (the left and right trace, turned so mono stands upright). Beside it are L, R, MID and SIDE meters, correlation and stereo balance. It is the same scope as STEREO SPREAD's. Each band's WIDTH and the overall WIDTH sit to its right.
+- On the MAXIMIZER page, THRESHOLD and CEILING are now handles on a tall meter that fills its panel, with a dB scale from 0 to −30 and the IN and OUT peaks side by side. The numbers sit above it.
+- STEREO SPREAD's scope (and FINISHER's) kept drawing only while the app was the active window. With Stage Manager, while a screenshot was being taken or with Control Centre pulled down, it stopped and emptied the picture. It now keeps running everywhere except in the background, and keeps its last picture when it does stop.
+- iPad check: play a song through FINISHER, open IMAGER and switch between the three styles, then turn one band's WIDTH to 0 % and to 200 %. Take a screenshot while it plays: the scope should be in it.
+
 ## What changed (2026-12-02): CONSOLE E lights are bigger and follow the real gain reduction
 
 - Every light on the CONSOLE E face is now 1.75 times its old size: the LINE and MIC lamps, OVERLOAD lamps, LINK, F. ATK, the dynamics and EQ section lamps, EX and G, BLK and BRN, PRE DYN, the gain-reduction LEDs and the 12-LED output meter.
