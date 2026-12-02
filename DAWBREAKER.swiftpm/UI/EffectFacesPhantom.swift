@@ -101,7 +101,7 @@ private struct PhantomScreen: View {
         let frozen = m.count > Phantom.Meter.frozen ? Double(m[Phantom.Meter.frozen]) : 0
         let pitch = face.value("ph.pitch"), smear = face.value("ph.smear") / 100
         let color = accent
-        FaceScreen(glow: 0.1 + 0.4 * frozen) {
+        FaceScreen(glow: Float(0.1 + 0.4 * frozen)) {
             ZStack {
                 FaceSpectrumLayer(instance: instance, color: color, top: Float(PhantomScreen.top), bottom: Float(PhantomScreen.bottom), strength: 0.6)
                     .padding(plotInsets(top: 30))
