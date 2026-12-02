@@ -14,6 +14,12 @@ prompts, no "(date, name)" in titles). Titles are "### Build verification (2026-
 
 ## What changed (date)".
 
+## What changed (2026-12-02): clips stay under the cursor while you zoom
+
+- Zooming the Tracks area (trackpad pinch, finger pinch, ⌥-scroll or the zoom keys) now redraws the clips on every step. Before, the ruler and grid zoomed around the pointer but the clips stayed drawn at the old zoom and slid sideways, then jumped into place a moment later when something else redrew them. Clips, ruler and grid now move together, and the bar under the pointer stays under it.
+- The same fix covers scrolling up and down through a big song: the tracks coming into view are drawn as soon as they arrive.
+- iPad check: open a song with MIDI clips, put the pointer on a clip's note and pinch in and out slowly, then quickly. The note should stay under the pointer the whole time and the clip edges should stay on their bar lines.
+
 ## What changed (2026-12-02): a damaged song file opens its newest backup
 
 - If a song's file can't be read (cut short or damaged, for example by a full disk or a sync problem), opening it now opens that song's newest backup that still reads, and says which one ("OPENED ITS BACKUP FROM …"). The next Save writes a good file over the damaged one, and keeps the damaged file among the backups. Before this, the song just failed to open.

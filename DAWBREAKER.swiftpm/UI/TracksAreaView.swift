@@ -64,7 +64,11 @@ struct TracksAreaView: View {
                         .transition(.folderDrop)
                 }
                 ArrangePageReader(page: session.arrangeScroll.page) { page in
-                    Watching(session.gesture) { pagedArea(fit).transaction { t in
+                    // `page` goes into the closures as a value: a closure that only reads the box
+                    // captures nothing that changes on a zoom step, so SwiftUI kept the old lanes
+                    // (clips drawn at the old zoom, shifted by the new scroll) until some other
+                    // change redrew them (Model/Timeline.swift › ArrangePage).
+                    Watching(session.gesture) { pagedArea(fit, page: page).transaction { t in
                         t.animation = nil; t.disablesAnimations = true
                     } }
                 }
@@ -121,12 +125,12 @@ struct TracksAreaView: View {
         Motion.run(.dock) { session.scrollY = y }
     }
 
-    @ViewBuilder private func pagedArea(_ fit: TracksAreaFit) -> some View {
+    @ViewBuilder private func pagedArea(_ fit: TracksAreaFit, page: ArrangePage) -> some View {
         let _ = session.structureVersion
         GeometryReader { geo in
                 let headerWidth = CGFloat(session.headerWidth)
                 HStack(spacing: 0) {
-                    headers(fit)
+                    headers(fit, page: page)
                         .frame(width: headerWidth)
                         .tourSpot(.trackHeaders)
                         // Two fingers up / down over the track headers (glass or trackpad): while
@@ -152,7 +156,7 @@ struct TracksAreaView: View {
                             stepsFocus: fit.headersStepFocus,
                             focusStep: { n in session.stepTrack(by: n) }))
                     HeaderWidthToggle()
-                    lanes(size: CGSize(width: geo.size.width - headerWidth - 8, height: geo.size.height), fit: fit)
+                    lanes(size: CGSize(width: geo.size.width - headerWidth - 8, height: geo.size.height), fit: fit, page: page)
                 }
             }
     }
@@ -278,7 +282,7 @@ struct TracksAreaView: View {
 
     // MARK: Track headers
 
-    private func headers(_ fit: TracksAreaFit) -> some View {
+    private func headers(_ fit: TracksAreaFit, page: ArrangePage) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 NewTrackButton {
@@ -309,7 +313,7 @@ struct TracksAreaView: View {
                     // A collapsed stack hides its subtracks (Model/TrackStacks.swift); the
                     // numbers stay the tracks' own.
                     let allTracks = session.project.tracks
-                    let shown = shownRows(viewHeight: geo.size.height)
+                    let shown = shownRows(viewHeight: geo.size.height, pageTop: page.anchorY)
                     ForEach(session.drawnArrangeTracks(fit)) { track in
                         Group {
                             if shown.contains(track.id) {
@@ -412,9 +416,8 @@ struct TracksAreaView: View {
     /// `viewHeight` is the Tracks area's own height on screen, never the iPad screen's: on a tall
     /// external display (Stage Manager) the window is taller than the iPad, and rows past the
     /// iPad's height would otherwise show empty.
-    private func shownRows(viewHeight: CGFloat) -> Set<UUID> {
+    private func shownRows(viewHeight: CGFloat, pageTop: Double) -> Set<UUID> {
         let screen = Double(viewHeight)
-        let pageTop = session.arrangeScroll.page.value.anchorY
         let lo = pageTop - screen, hi = pageTop + ArrangePage.quantum + 2 * screen
         var top = 0.0
         var out = Set<UUID>()
@@ -461,13 +464,12 @@ struct TracksAreaView: View {
 
     // MARK: Ruler and lanes
 
-    private func lanes(size: CGSize, fit: TracksAreaFit) -> some View {
+    private func lanes(size: CGSize, fit: TracksAreaFit, page: ArrangePage) -> some View {
         // One beat ↔ x mapping for the ruler, the grid, every region and the playhead
         // (Model/Timeline.swift), so they line up at every zoom.
         // The lanes are drawn from the page's start (`anchor`) and `pageWidth` wide, and moved by
         // the rest of the scroll as one piece (ArrangeShift). The ruler, the grids and the
         // playhead are drawn on the screen with the live scroll (`ArrangeLive`).
-        let page = session.arrangeScroll.page.value
         let map = page.map
         let anchor = page.anchorBeat
         let ppb = map.pointsPerBeat
@@ -512,7 +514,7 @@ struct TracksAreaView: View {
                     if AppSettings.shared.gridPlacement == .background {
                         ArrangeLive(scroll: scroll) { live in GridView(map: live, beatsPerBar: bpb, snap: session.arrangeSnap) }
                     }
-                    let shown = shownRows(viewHeight: size.height)
+                    let shown = shownRows(viewHeight: size.height, pageTop: page.anchorY)
                     VStack(spacing: 2) {
                         ForEach(session.drawnArrangeTracks(fit)) { track in
                             Group {

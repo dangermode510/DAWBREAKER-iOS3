@@ -33,6 +33,11 @@ has "$tracks" 'RulerView(map: live, beatsPerBar: bpb, snap: session.arrangeSnap'
 has "$roll" 'SnapGrid.drawStep(snapBeats: snapStep' "piano roll grid must draw at the roll's snap"
 [ "$(grep -c 'SnapGrid.drawStep(model.snap,' "$ae")" -eq 2 ] || { echo "FAIL audio editor grid and ruler must draw at its snap"; exit 1; }
 absent "$roll" 'b += drawStep' "roll grid lines must be whole multiples (triplets drift)"
+# R ZOOM LANES: the lanes and headers take the scroll page as a value, so every zoom step
+# rebuilds them (a closure that only read the box kept clips at the old zoom under the cursor).
+has "$tracks" 'pagedArea(fit, page: page)' "the Tracks area must hand the page to the lanes"
+has "$tracks" 'lanes(size: CGSize(width: geo.size.width - headerWidth - 8, height: geo.size.height), fit: fit, page: page)' "the lanes must be built from the page value"
+[ "$(grep -c 'arrangeScroll.page.value' "$tracks")" -eq 0 ] || { echo "FAIL the Tracks area must not read the page box inside its lanes"; exit 1; }
 
 if command -v swiftc >/dev/null; then
     for f in "$tracks" "$scale" "$kit"; do swiftc -frontend -parse "$f"; done

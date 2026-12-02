@@ -1,3 +1,6 @@
+## Clips follow every zoom step (R ZOOM LANES)
+- **Next build:** UI/TracksAreaView.swift hands the ArrangePage value from ArrangePageReader into pagedArea, headers, lanes and shownRows as a parameter instead of reading arrangeScroll.page.value inside the closures. The closures captured nothing that changed on a zoom step, so SwiftUI kept the old lanes (clips at the old zoom) while ArrangeShift moved them by the new scroll; they caught up only on the next unrelated redraw. tools/snapzoom (3 rules). Untested on iPad.
+
 ## Damaged song file recovery
 - **Next build:** Session.open: when ProjectStore.loadLatest throws, ProjectStore.newestReadableCopy(named:) searches every Versions/<id>/ folder newest first for a backup or version that decodes and has the file's song name; it opens with a flash naming its date. tools/projectversions (3 tests + 1 rule).
 
