@@ -1525,7 +1525,7 @@ final class AudioEngine {
                             multiOutBuses = AudioEngine.auxOuts(routes, outputs: m.auxOutputCount, buses: project.buses)
                             if !multiOutBuses.isEmpty { multiOut = m }
                         }
-                        live?.outputsRouted(Set(multiOutBuses.map(\.output)), auxes: project.buses.map { ($0.id.uuidString, $0.name) })
+                        live?.outputsRouted(Set(multiOutBuses.map(\.output)), auxes: project.buses.map { (id: $0.id.uuidString, name: $0.name) })
                     }
                 }
             }
