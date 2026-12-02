@@ -115,7 +115,7 @@ struct ProjectsView: View {
             }
             Button("Cancel", role: .cancel) { deleteTarget = nil; closeSwipe() }
         } message: { Text(deleteMessage) }
-        .fileImporter(isPresented: $showImporter, allowedContentTypes: [UTType(filenameExtension: "dawbreaker") ?? .json, .json]) { result in
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: [UTType(filenameExtension: "dawbreaker") ?? .json, .json, .folder]) { result in
             switch result {
             case .success(let url):
                 // Brought down from iCloud off the main thread first (Model/FileLoading.swift).

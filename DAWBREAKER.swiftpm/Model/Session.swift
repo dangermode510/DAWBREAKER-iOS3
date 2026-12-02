@@ -627,6 +627,10 @@ final class Session: ObservableObject {
     @Published var renamingProject = false
     /// The project name's menu › Save As… is asking for the copy's name (UI/ProjectRenameAlert.swift).
     @Published var savingProjectAs = false
+    /// The project name's menu › Save Version… is asking for a name, and › Versions… is open
+    /// (Model/Session+ProjectVersions.swift, UI/ProjectVersionsWindow.swift).
+    @Published var savingVersion = false
+    @Published var versionsWindowOpen = false
     /// The project name's menu › Save as Template… window (UI/SaveTemplateWindow.swift).
     @Published var templateWindowOpen = false
     /// Templates › Delete Template: the template waiting for its confirmation.

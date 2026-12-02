@@ -8,6 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-02): stems, mix versions, project versions and packages
+
+- **Export Mix › Also Export:** switch on **Stems** for one file per track: the track on its own, through its plug-ins, fader, pan and sends and the master. Switch on **Mix Versions** for one mix per mix snapshot saved in the mixer. **More Formats** writes every file in more formats at once, for example WAV and MP3. Everything goes into one folder in Bounces, and the share sheet offers the folder. The progress card counts the files, and Cancel stops between or during them, keeping the files already written.
+- **Backups:** every Save now keeps the file it replaces, and the last ten are kept. Saving again with nothing changed doesn't add a copy.
+- **Versions:** the project menu's **Save Version…** keeps the song as it is now under a name, for good. **Versions…** lists the saved versions and backups, newest first. **Open** makes that one the song, after the song as it is now is saved as a backup, and every plug-in loads that version's settings. A song's versions follow it through Rename. Deleting the song deletes them.
+- **Collect and Save** (project menu) copies every sound the song plays from elsewhere (a drive, iCloud Drive, another app's folder) into the project, as one undo step, then saves. Offline sounds are counted and stay as they are.
+- **Export Project Package…** (project menu) writes a folder holding the song and every sound it uses, including the samples its plug-ins name, ready to move to another iPad. On the other iPad, use **All Projects › Import** and pick the package folder: its sounds are copied in first, and a sound already there is never overwritten.
+- iPad check: export with Stems and MP3 ticked; save a version, change the song, open the version; collect a song that uses a drive; import a package on a second iPad.
+
 ## What changed (2026-12-02): a separate mixer channel for each BreaKing pad
 
 - Hold a pad to open its sound panel. The new **Output** row picks where that pad plays: **Main** (BreaKing's own output, as before) or any aux in the song. A pad sent to an aux plays there on its own, after its level, pan and insert, so you can give the kick or the snare its own fader, plug-ins and sends in the mixer. BreaKing's faceplate sound and master don't touch it.

@@ -65,8 +65,17 @@ final class ProjectStore {
         listProjects().map { $0.deletingPathExtension().lastPathComponent }
     }
 
+    /// Writes the song to its file; the file it replaces is kept as a backup first
+    /// (Model/ProjectVersions.swift).
     func save(_ project: Project) throws {
-        try write(project, to: url(for: project))
+        let target = url(for: project)
+        backUp(target, id: project.id)
+        try write(project, to: target)
+    }
+
+    /// A project written to any file the same safe way (temporary file, then a swap).
+    func writeProject(_ project: Project, to url: URL) throws {
+        try write(project, to: url)
     }
 
     func load(_ url: URL) throws -> Project {
@@ -85,6 +94,7 @@ final class ProjectStore {
         if let id {
             try? FileManager.default.removeItem(at: autosaveURL(for: id))
             try? FileManager.default.removeItem(at: setAsideURL(for: id))
+            try? FileManager.default.removeItem(at: versionsFolder(for: id))
         }
     }
 
@@ -129,15 +139,38 @@ final class ProjectStore {
     }
 
     /// Copies a .dawbreaker file picked in Files into the projects folder (refused past the song
-    /// size limit or by another extension: Model/ImportLimits.swift).
-    func importProject(from source: URL) throws -> URL {
-        let access = source.startAccessingSecurityScopedResource()
-        defer { if access { source.stopAccessingSecurityScopedResource() } }
+    /// size limit or by another extension: Model/ImportLimits.swift). A picked folder is a project
+    /// package: its song is imported with its sounds (Model/ProjectPackage.swift).
+    func importProject(from picked: URL) throws -> URL {
+        let access = picked.startAccessingSecurityScopedResource()
+        defer { if access { picked.stopAccessingSecurityScopedResource() } }
+        var source = picked
+        var isFolder: ObjCBool = false
+        if FileManager.default.fileExists(atPath: picked.path, isDirectory: &isFolder), isFolder.boolValue {
+            let items = (try? FileManager.default.contentsOfDirectory(at: picked, includingPropertiesForKeys: nil)) ?? []
+            guard let song = items.first(where: { $0.pathExtension == "dawbreaker" }) else {
+                throw ImportLimits.Refused(reason: "NO SONG IN THIS FOLDER — PICK A PROJECT PACKAGE")
+            }
+            source = song
+        }
         if let why = ImportLimits.refusal(source, kind: .project) { throw ImportLimits.Refused(reason: why) }
         var p = try load(source)
+        importPackageAudio(beside: source)
         p.id = UUID()
         try save(p)
         return url(for: p)
+    }
+
+    /// A song imported from a project package (Model/ProjectPackage.swift): the package's Audio
+    /// folder's sounds are copied into this iPad's Audio folder, never over a file already there.
+    private func importPackageAudio(beside source: URL) {
+        let pack = source.deletingLastPathComponent().appendingPathComponent(ProjectPackage.audioFolderName, isDirectory: true)
+        let fm = FileManager.default
+        guard let names = try? fm.contentsOfDirectory(atPath: pack.path) else { return }
+        let existing = (try? fm.contentsOfDirectory(atPath: audioFolder.path)) ?? []
+        for name in ProjectPackage.filesToImport(package: names, existing: existing) {
+            try? fm.copyItem(at: pack.appendingPathComponent(name), to: audioFolder.appendingPathComponent(name))
+        }
     }
 
     func modifiedDate(_ url: URL) -> Date? {

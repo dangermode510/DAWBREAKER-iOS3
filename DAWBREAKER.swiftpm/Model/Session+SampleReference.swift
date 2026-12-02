@@ -235,8 +235,34 @@ extension Session {
     func copyClipsIntoProject(regionID: UUID, trackID: UUID) {
         let ids = Set(audioMenuTargets(regionID: regionID, trackID: trackID).compactMap(\.region.audioClipID))
         let clips = project.audioClips.filter { ids.contains($0.id) && $0.isReferenced }
+        copyIntoProject(clips) { [weak self] copied, _ in
+            guard let self else { return }
+            self.flash(copied == 1 ? "COPIED INTO THE PROJECT" : "\(copied) SOUNDS COPIED INTO THE PROJECT")
+        }
+    }
+
+    /// Project menu › Collect and Save: every sound the song plays from elsewhere (a drive,
+    /// iCloud Drive, another app's folder) is copied into the project's Audio folder, as one undo
+    /// step, then the song is saved, so it no longer needs those places. Sounds that are offline
+    /// stay referenced and are counted.
+    func collectAndSave() {
+        let clips = project.audioClips.filter(\.isReferenced)
+        guard !clips.isEmpty else { save(); flash("SAVED — EVERY SOUND IS ALREADY IN THE PROJECT"); return }
+        copyIntoProject(clips, label: "Collect and Save") { [weak self] copied, offline in
+            guard let self else { return }
+            self.save()
+            let sounds = copied == 1 ? "1 SOUND" : "\(copied) SOUNDS"
+            self.flash(offline == 0 ? "COLLECTED \(sounds) AND SAVED" : "COLLECTED \(sounds) AND SAVED — \(offline) OFFLINE, RELINK THEM FIRST")
+        }
+    }
+
+    /// Copies `clips`' files into the Audio folder (off the main thread) and points the clips at
+    /// the copies in one undo step. `done` gets how many were copied and how many were offline;
+    /// it is not called when nothing could be copied (the reason is flashed).
+    private func copyIntoProject(_ clips: [AudioClip], label: String? = nil, done: @escaping (_ copied: Int, _ offline: Int) -> Void) {
         let reachable = clips.compactMap { c in playableClipURL(c).map { (c.id, $0) } }
         guard !reachable.isEmpty else { flash(clips.isEmpty ? "ALREADY IN THE PROJECT" : "RELINK IT FIRST: THE FILE IS OFFLINE"); return }
+        let offline = clips.count - reachable.count
         let folder = store.audioFolder
         FileLoading.queue.async { [weak self] in
             var copied: [UUID: String] = [:]
@@ -248,14 +274,14 @@ extension Session {
             DispatchQueue.main.async {
                 guard let self else { return }
                 guard !copied.isEmpty else { self.flash("COPY FAILED"); return }
-                self.edit(copied.count == 1 ? "Copy into Project" : "Copy \(copied.count) Sounds into Project") { p in
+                self.edit(label ?? (copied.count == 1 ? "Copy into Project" : "Copy \(copied.count) Sounds into Project")) { p in
                     for i in p.audioClips.indices {
                         guard let name = copied[p.audioClips[i].id] else { continue }
                         p.audioClips[i].source = nil
                         p.audioClips[i].fileName = name
                     }
                 }
-                self.flash(copied.count == 1 ? "COPIED INTO THE PROJECT" : "\(copied.count) SOUNDS COPIED INTO THE PROJECT")
+                done(copied.count, offline + reachable.count - copied.count)
             }
         }
     }

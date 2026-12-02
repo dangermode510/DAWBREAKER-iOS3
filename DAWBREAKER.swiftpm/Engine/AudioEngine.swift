@@ -2384,9 +2384,10 @@ final class AudioEngine {
     /// thread (the screen keeps moving), then puts the transport back and restarts the device.
     /// `progress` and `completion` arrive on the main thread; completion gets false if the file
     /// could not be written or another render is running.
-    func bounce(to url: URL, frames totalFrames: Int64, progress: @escaping (Double) -> Void, completion: @escaping (Bool) -> Void) {
+    func bounce(to url: URL, frames totalFrames: Int64, using renderProject: Project? = nil, restore liveProject: Project? = nil,
+                progress: @escaping (Double) -> Void, completion: @escaping (Bool) -> Void) {
         runOffline(capture: nil, preRack: false, fromBeat: 0, frames: totalFrames, to: url, floatFile: true,
-                   using: nil, restore: nil, progress: progress, completion: completion)
+                   using: renderProject, restore: liveProject, progress: progress, completion: completion)
     }
 
     /// Main thread. One track's sound, from `fromBeat` for `totalFrames`, into a 24-bit stereo

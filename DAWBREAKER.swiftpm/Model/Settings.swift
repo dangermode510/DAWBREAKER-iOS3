@@ -510,6 +510,10 @@ final class AppSettings: ObservableObject {
     @Published var exportOptions: ExportOptions {
         didSet { if let data = try? JSONEncoder().encode(exportOptions) { save("exportOptions", data) } }
     }
+    /// Export Mix's extras: stems, mix versions, more formats (Model/ExportSet.swift).
+    @Published var exportSet: ExportSetOptions {
+        didSet { if let data = try? JSONEncoder().encode(exportSet) { save("exportSet", data) } }
+    }
     // Immersive (Model/Immersive.swift): what an immersive mix is heard on, AirPods head tracking
     // for the binaural render, and the immersive export's choices.
     @Published var immersiveMonitor: ImmersiveMonitor { didSet { save("immersiveMonitor", immersiveMonitor.rawValue) } }
@@ -575,6 +579,7 @@ final class AppSettings: ObservableObject {
         cmdReadout = bool("cmdReadout", false)
         lagFinder = bool("lagFinder", false)
         exportOptions = (d.data(forKey: AppSettings.prefix + "exportOptions")).flatMap { try? JSONDecoder().decode(ExportOptions.self, from: $0) } ?? ExportOptions()
+        exportSet = (d.data(forKey: AppSettings.prefix + "exportSet")).flatMap { try? JSONDecoder().decode(ExportSetOptions.self, from: $0) } ?? ExportSetOptions()
         immersiveMonitor = ImmersiveMonitor(rawValue: string("immersiveMonitor", "")) ?? .binaural
         immersiveHeadTracking = bool("immersiveHeadTracking", false)
         immersiveExport = (d.data(forKey: AppSettings.prefix + "immersiveExport")).flatMap { try? JSONDecoder().decode(ImmersiveExportOptions.self, from: $0) } ?? ImmersiveExportOptions()

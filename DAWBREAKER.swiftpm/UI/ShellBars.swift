@@ -491,6 +491,8 @@ struct ProjectMenuItems: View {
         Button("Save As…") { session.savingProjectAs = true }
         Button("Save as Template…") { session.templateWindowOpen = true }
         Button("Rename…") { session.renamingProject = true }
+        Button("Save Version…") { session.savingVersion = true }
+        Button("Versions…") { session.save(); session.versionsWindowOpen = true }
         Button("New Project") { session.newProject() }
         TemplateMenu()
         Button("All Projects…") { session.save(); showOpen = true }
@@ -498,6 +500,8 @@ struct ProjectMenuItems: View {
         Button("Get Started…") { session.startGetStarted(resume: true) }
         Divider()
         Button("Export Mix…") { session.bounceMix() }
+        Button("Collect and Save") { session.collectAndSave() }
+        Button("Export Project Package…") { session.exportProjectPackage() }
         ImmersiveMenuItems()
         Divider()
         Button("Undo \(history.undoLabel)") { session.undo() }.disabled(!history.canUndo)

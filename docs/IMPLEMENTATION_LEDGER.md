@@ -18,6 +18,19 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 30 (2026-12-02): section 16, export sets, versions, backups, packages
+- Already built: project templates, track presets (patches and track stack patches), recently
+  used plug-ins (Quick Track), plug-in and Library favourites, autosave with crash recovery,
+  atomic project writes (temporary file then swap), missing-file recovery (OFFLINE clips,
+  Relink, Find Offline Sounds in Folder), sample-rate conversion on import and export
+  (converter in Engine/AudioClips.swift and Engine/DubEncoder.swift).
+- New: stem export, batch export in several formats, one export per mix snapshot; rolling
+  backups on Save and named versions; Collect and Save; project packages (export and import).
+- Limits: stems are rendered one after another in full (a 20-track song is 21 renders). A
+  package leaves out sounds a sampler references outside the app (Ref-<id> names); they stay
+  references. Renders still cover the screen while they run (background bounce is not built:
+  an edit mid-render would change what is being rendered).
+
 ### Batch 29 (2026-12-02): section 15, BreaKing pad outputs
 - Each BreaKing pad has an Output: Main (BreaKing's own output) or any aux in the song. A routed
   pad plays alone into that aux after its level, pan and insert, past BreaKing's bus and master.
@@ -584,7 +597,10 @@ Partial (Batches 9–10, 25): engine, model, saving, undo, the Modulation window
 | Item | Status |
 |---|---|
 | Templates, recent plug-ins, favourites, autosave and crash recovery | Built |
-| Command palette, custom shortcuts, project versions, Collect and Save, stem / batch export | Missing |
+| Stem, batch and mix-version export; project versions and backups; Collect and Save; project packages | Built (Batch 30) |
+| Atomic saving, missing-file recovery, sample-rate conversion | Built (before) |
+| Command palette, custom shortcuts, sample tags and filters, similar-sample search, automatic crossfades | Missing |
+| Background bounce | Not built: renders hold the screen so the song can't change under them |
 
 ### 17–19. Engine, performance, regression
 Ongoing in every batch: each push lists the checks run and the CPU figures measured.

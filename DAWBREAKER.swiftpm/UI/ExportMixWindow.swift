@@ -44,6 +44,7 @@ struct ExportMixWindow: View {
                     ImmersiveExportSections()
                 } else {
                     stereoSections
+                    alsoExportSection
                 }
 
                 HStack(spacing: 10) {
@@ -58,7 +59,13 @@ struct ExportMixWindow: View {
                         .buttonStyle(.plain)
                     Button {
                         isPresented = false
-                        if immersive { session.exportImmersive(app.immersiveExport) } else { session.exportMix(options) }
+                        if immersive {
+                            session.exportImmersive(app.immersiveExport)
+                        } else if app.exportSet.isSet {
+                            session.exportSet(options, app.exportSet)
+                        } else {
+                            session.exportMix(options)
+                        }
                     } label: {
                         Text("EXPORT").font(Hardware.label(13)).kerning(1.5).foregroundStyle(Hardware.accentInk)
                             .frame(width: 120, height: 40)
@@ -115,6 +122,54 @@ struct ExportMixWindow: View {
                 }
             }
         }
+    }
+
+    /// Stems, mix versions and more formats, all in one folder (Model/ExportSet.swift).
+    @ViewBuilder private var alsoExportSection: some View {
+        let set = app.exportSet
+        let stems = ExportSet.stemTracks(session.project).count
+        let versions = session.project.mixSnapshots.count
+        let total = ExportSet.renders(session.project, set).count * set.formats(main: format).count
+        SettingsSection(header: "Also Export",
+                        footer: set.isSet ? "\(total) files into one folder in Bounces. Each stem is its track alone through its plug-ins, fader, sends and the master; each mix version is the song with that snapshot recalled."
+                                          : "Only the mix, as one file.") {
+            SettingsRow(title: "Stems", subtitle: stems == 1 ? "1 track plays" : "\(stems) tracks play") {
+                SettingsSwitch(isOn: Binding(get: { set.stems }, set: { v in setExtra { $0.stems = v } }))
+            }
+            SettingsRow(title: "Mix Versions", subtitle: versions == 0 ? "Save mix snapshots in the mixer first" : (versions == 1 ? "1 snapshot" : "\(versions) snapshots")) {
+                SettingsSwitch(isOn: Binding(get: { set.mixVersions && versions > 0 }, set: { v in setExtra { $0.mixVersions = v } }))
+                    .disabled(versions == 0)
+            }
+            SettingsRow(title: "More Formats", last: true) {
+                Menu {
+                    ForEach(DubFormat.allCases.filter { $0 != format }) { f in
+                        Button {
+                            setExtra { o in
+                                if let i = o.extraFormats.firstIndex(of: f) { o.extraFormats.remove(at: i) } else { o.extraFormats.append(f) }
+                            }
+                        } label: {
+                            if set.extraFormats.contains(f) { Label(f.label, systemImage: "checkmark") } else { Text(f.label) }
+                        }
+                    }
+                } label: {
+                    Text(extraFormatsText(set))
+                        .font(.system(size: 14, weight: .medium)).foregroundStyle(Hardware.textPrimary)
+                        .lineLimit(1).frame(maxWidth: 240, alignment: .trailing)
+                }
+                .accessibilityLabel("More formats")
+            }
+        }
+    }
+
+    private func extraFormatsText(_ set: ExportSetOptions) -> String {
+        let extras = set.extraFormats.filter { $0 != format }
+        return extras.isEmpty ? "None" : extras.map(\.label).joined(separator: ", ")
+    }
+
+    private func setExtra(_ change: (inout ExportSetOptions) -> Void) {
+        var o = app.exportSet
+        change(&o)
+        app.exportSet = o
     }
 
     private var footer: String {
