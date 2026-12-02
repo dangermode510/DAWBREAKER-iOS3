@@ -18,6 +18,17 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 28 (2026-12-02): section 15, sampling
+- Audit of Q-Sampler against the list: transient, beat-division, equal and manual slicing,
+  sensitivity, zero-crossing snap, Follow Tempo stretching, BPM and key detection, sixteen
+  typing keys (Map to Keys), C1 start key and the link import were already built.
+- New: per-slice reverse, slices to MIDI (region and drag-out MIDI file), Trim Silence; the
+  gain optimizer is the normalizer (non-destructive, −1 dB peak).
+- Drum engine (BreaKing): velocity layers, round robin, choke groups, per-pad TUNE (±24 st),
+  DECAY, LEVEL, PAN, FILTER, REVERSE and the SAMPLER window's envelopes, and classification of
+  imported sounds by folder and file name, were already built; the short names are added here.
+- Stem separation: built (HTDemucs, off the audio thread), unchanged.
+
 ### Batch 27 (2026-12-02): section 14, groups, VCA faders and snapshots
 - Groups with links (Volume, Pan, Mute, Solo, Arm, Sends), relative moves, ⌥ to move one
   channel alone; VCA per group scaling members after their faders without moving them;
@@ -548,9 +559,10 @@ Partial (Batches 9–10, 25): engine, model, saving, undo, the Modulation window
 | Item | Status |
 |---|---|
 | Q-Sampler slicing (transient, manual), zero crossing, reverse, Follow Tempo, BPM and key | Built |
-| Drag slices to MIDI, normalise, optimise, sixteen typing keys, C1 chromatic default | To audit |
+| Drag slices to MIDI, normalise, optimise (Trim Silence), reverse per slice, sixteen typing keys, C1 chromatic default | Built (Batch 28) |
 | Link import | Waiting on the owner's choice (the bundled video-page extractor breaks the names rule and that site's terms) |
-| Velocity layers, round robin, choke, per-pad pitch/env, outputs, kit classification | Partial (BreaKing engine has layers, round robin, choke) |
+| Velocity layers, round robin, choke, per-pad pitch/env, kit classification, drum short names | Built (BreaKing; short names Batch 28) |
+| Per-pad independent outputs | In progress |
 | Offline stem separation | Built (HTDemucs, off the audio thread) |
 
 ### 16. Workflow

@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-02): Q-Sampler slices to MIDI, reverse per slice, Trim Silence
+
+- **Slices to MIDI:** in Slice mode, the new **MIDI** key beside Snap makes a MIDI region on the sampler's track, at the bar the playhead is in. It holds one note per slice, placed where each slice starts in the sample, so playing it plays the loop back as it was cut. Move or reorder the notes to rearrange the loop. Drag the MIDI key instead to drop the slices as a MIDI file on any track or in empty space. With Follow Tempo on, the notes follow the sample's own tempo. The same action is in the menu under **Functions › Slices to MIDI Region**.
+- **Reverse Slice:** the menu's **Reverse Slice ›** lists every slice by its key. A ticked slice plays backwards, and its key on the waveform shows ◀. The global REVERSE flips every slice, so a reversed slice then plays forwards. Re-slicing clears the choices.
+- **Optimize › Trim Silence** moves the start and end markers in to where the sample rises above −60 dBFS (the sample itself is untouched). **Optimize › Normalize** (sample gain to −1 dB) is the existing gain optimizer, renamed.
+- **Drum sorting:** sounds imported into BreaKing are also sorted by the short names sample packs use: KD and KCK for kicks, SNR and SN for snares, CP and CLP for claps, RS for rimshots, TM for toms, CYM, CRS and RD for cymbals, and PRC, SHK and CB for percussion. A file named "Bass Drum" is now sorted as a kick, not an 808.
+- iPad check: slice a drum loop by transients, tap MIDI, play the region; reverse one slice; drag MIDI onto a new track.
+
 ## What changed (2026-12-02): mixer groups, VCA faders and mix snapshots
 
 - **Groups:** select tracks, open a mixer strip's menu (two-finger tap or right-click) and choose **Group › New Group**. The same menu adds a channel to an existing group or takes it out with **No Group**. Each strip shows its group's name, in the group's colour, under the channel name.

@@ -55,16 +55,19 @@ enum SoundType: String, CaseIterable, Identifiable {
         func pair(_ a: String, _ b: Set<String>) -> Bool { zip(words, words.dropFirst()).contains { $0 == a && b.contains($1) } }
         let hats: Set<String> = ["hat", "hats", "hihat", "hihats"]
         if has("ohh", "ohat", "ohats", "openhat", "openhats") || pair("open", hats) || (has("open") && !w.isDisjoint(with: hats)) { return .open }
+        // "Bass Drum" is a kick, not an 808.
+        if has("bassdrum", "bassdrums") || pair("bass", ["drum", "drums"]) { return .kick }
         if has("808", "808s", "bass", "basses", "sub", "subs") { return .bass }
         if has("hh", "chh", "hihat", "hihats", "hat", "hats") { return .hat }
-        if has("kick", "kicks", "kik", "kiks", "bd") { return .kick }
-        if has("snare", "snares", "sd") { return .snare }
-        if has("clap", "claps") { return .clap }
-        if has("rim", "rims", "rimshot", "rimshots", "snap", "snaps") { return .rim }
-        if has("tom", "toms") { return .tom }
-        if has("crash", "crashes", "cymbal", "cymbals", "ride", "rides", "splash") { return .cymbal }
-        if has("perc", "percs", "percussion", "shaker", "shakers", "tamb", "tambourine", "conga", "congas", "bongo", "bongos",
-               "cowbell", "clave", "block", "triangle", "bell") { return .perc }
+        // The common short names in sample packs count too ("KD", "SNR", "CP", "RS", "CYM" …).
+        if has("kick", "kicks", "kik", "kiks", "bd", "kd", "kck", "kicker") { return .kick }
+        if has("snare", "snares", "sd", "snr", "sn") { return .snare }
+        if has("clap", "claps", "clp", "cp", "handclap", "handclaps") { return .clap }
+        if has("rim", "rims", "rimshot", "rimshots", "snap", "snaps", "rs", "sidestick") { return .rim }
+        if has("tom", "toms", "tm", "floortom", "racktom") { return .tom }
+        if has("crash", "crashes", "cymbal", "cymbals", "ride", "rides", "splash", "cym", "cyms", "crs", "rd", "china") { return .cymbal }
+        if has("perc", "percs", "percussion", "prc", "shaker", "shakers", "shk", "tamb", "tambourine", "conga", "congas", "bongo", "bongos",
+               "cowbell", "cb", "clave", "block", "triangle", "bell") { return .perc }
         if has("fx", "sfx", "riser", "risers", "texture", "textures", "scratch", "impact") { return .fx }
         return nil
     }

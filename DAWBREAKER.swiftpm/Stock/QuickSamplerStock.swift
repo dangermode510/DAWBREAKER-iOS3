@@ -128,7 +128,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     /// What plays: the sample, or its Follow Tempo copy.
     private var playing: ClipBuffer? = nil
     private var runtime: QSRuntime? = nil
-    private var runtimeKey: (ObjectIdentifier?, [Double]) = (nil, [])
+    private var runtimeKey: (ObjectIdentifier?, [Double], [Bool]) = (nil, [], [])
     /// Runtimes the audio thread may still hold for a moment; released here, not there.
     private var retired: [QSRuntime] = []
     private var loadGeneration = 0
@@ -485,6 +485,44 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         }
     }
 
+    /// Optimize › Trim Silence: the start and end markers move in to where the sample is louder
+    /// than −60 dBFS (non-destructive, one undo step).
+    func trimSilence() {
+        guard let b = sample else { return }
+        let generation = loadGeneration
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let range = QSSliceMIDI.audibleRange(left: b.left, right: b.right, frames: b.frames)
+            DispatchQueue.main.async {
+                guard let self, self.loadGeneration == generation else { return }
+                guard let range, range.end > range.start else { self.status = "No sound above −60 dB"; return }
+                self.update("Trim Silence", { _ in "START \(String(format: "%.3f", range.start)) · END \(String(format: "%.3f", range.end))" }) {
+                    $0.start = range.start; $0.end = range.end
+                }
+            }
+        }
+    }
+
+    /// The loaded sample's length in seconds (nil with none).
+    var sampleSeconds: Double? { sample.map { Double($0.frames) / max(sampleRate, 1) } }
+
+    /// The slices as MIDI notes at `songTempo` (Engine/QuickSamplerDSP.swift › QSSliceMIDI).
+    func sliceNotes(songTempo: Double) -> [QSSliceMIDI.Note] {
+        guard let seconds = sampleSeconds else { return [] }
+        return QSSliceMIDI.notes(patch, sampleSeconds: seconds, songTempo: songTempo)
+    }
+
+    /// The slices written as a MIDI file in the caches, for the MIDI key's drag (nil with no slices).
+    func sliceMIDIFile(songTempo: Double) -> URL? {
+        let notes = sliceNotes(songTempo: songTempo)
+        guard !notes.isEmpty else { return nil }
+        let tempo = patch.followTempo && patch.originalTempo > 0 ? patch.originalTempo : songTempo
+        let base = (patch.sampleName.isEmpty ? "Slices" : patch.sampleName + " Slices")
+            .components(separatedBy: CharacterSet(charactersIn: "/\\:")).joined(separator: " ")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(base + ".mid")
+        do { try QSSliceMIDI.file(notes, tempo: tempo, name: base).write(to: url, options: .atomic) } catch { return nil }
+        return url
+    }
+
     // MARK: Analysis
 
     private static func analyze(_ b: ClipBuffer, rate: Double, findKey: Bool) -> (tempo: Double?, key: String?) {
@@ -612,8 +650,9 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     private func publish() {
         let frames = playing?.frames ?? 0
         let starts = patch.sliceStarts
-        let key = (playing.map { ObjectIdentifier($0) }, starts)
-        if runtime == nil || key.0 != runtimeKey.0 || key.1 != runtimeKey.1 {
+        let reversed = starts.map { patch.sliceReversed($0) }
+        let key = (playing.map { ObjectIdentifier($0) }, starts, reversed)
+        if runtime == nil || key.0 != runtimeKey.0 || key.1 != runtimeKey.1 || key.2 != runtimeKey.2 {
             if let old = runtime {
                 retired.append(old)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
@@ -621,7 +660,8 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
                     self.retired.removeFirst()
                 }
             }
-            runtime = QSRuntime(buffer: playing, sliceFrames: starts.map { min(max(Int(($0 * Double(frames)).rounded()), 0), max(frames - 1, 0)) })
+            runtime = QSRuntime(buffer: playing, sliceFrames: starts.map { min(max(Int(($0 * Double(frames)).rounded()), 0), max(frames - 1, 0)) },
+                                sliceReversed: reversed)
             runtimeKey = key
         }
         engine.publish(QSParams(patch, frames: frames), runtime: runtime)

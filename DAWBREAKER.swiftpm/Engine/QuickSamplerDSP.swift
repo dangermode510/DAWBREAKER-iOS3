@@ -163,6 +163,9 @@ struct QSPatch: Codable, Equatable {
     var slices: [Double] = []               // slice starts (fractions), first = 0
     var sliceStartKey: Int = 24 // C1; saved mappings retain their key
     var mapToKeys = false
+    /// Slices that play backwards, by their start (a fraction, as in `slices`): a slice split in
+    /// two keeps it on its first part; slicing again clears it. Global REVERSE flips them too.
+    var reversedSlices: [Double] = []
     var displayUnits = QSDisplayUnits.seconds
     var displayStereo = true
     var equalPowerCrossfade = false
@@ -258,6 +261,15 @@ struct QSPatch: Codable, Equatable {
         return Array(s.prefix(QSPatch.maxSlices))
     }
 
+    /// Does the slice starting at `start` play backwards (before the global REVERSE)?
+    func sliceReversed(_ start: Double) -> Bool { reversedSlices.contains { abs($0 - start) < 1e-9 } }
+
+    /// REVERSE SLICE: flips the slice starting at `start`; entries for slices gone are dropped.
+    mutating func toggleSliceReverse(_ start: Double) {
+        let starts = sliceStarts
+        reversedSlices.removeAll { r in !starts.contains { abs($0 - r) < 1e-9 } }
+        if sliceReversed(start) { reversedSlices.removeAll { abs($0 - start) < 1e-9 } } else { reversedSlices.append(start) }
+    }
 }
 
 // The patch decodes with defaults for anything a newer version added, so older projects open.
@@ -274,7 +286,7 @@ extension QSPatch {
         d(.followTempo, &followTempo); d(.originalTempo, &originalTempo); d(.speed, &speed)
         d(.sliceMode, &sliceMode); d(.sliceSensitivity, &sliceSensitivity); d(.sliceDivision, &sliceDivision)
         d(.sliceCount, &sliceCount); d(.slices, &slices); d(.sliceStartKey, &sliceStartKey); d(.sliceGate, &sliceGate)
-        d(.mapToKeys, &mapToKeys); d(.displayUnits, &displayUnits); d(.displayStereo, &displayStereo)
+        d(.mapToKeys, &mapToKeys); d(.reversedSlices, &reversedSlices); d(.displayUnits, &displayUnits); d(.displayStereo, &displayStereo)
         d(.equalPowerCrossfade, &equalPowerCrossfade)
         d(.coarse, &coarse); d(.fine, &fine); d(.glide, &glide); d(.pitchEnvDepth, &pitchEnvDepth)
         d(.pitchEnvTime, &pitchEnvTime); d(.bendRange, &bendRange); d(.keyTracking, &keyTracking)
@@ -550,10 +562,13 @@ final class QSRuntime {
     let buffer: ClipBuffer?
     /// Slice start frames, ascending; slice i ends where i + 1 starts (the last at the end marker).
     let sliceFrames: [Int]
+    /// Per slice (same order): it plays backwards.
+    let sliceReversed: [Bool]
 
-    init(buffer: ClipBuffer?, sliceFrames: [Int]) {
+    init(buffer: ClipBuffer?, sliceFrames: [Int], sliceReversed: [Bool] = []) {
         self.buffer = buffer
         self.sliceFrames = sliceFrames
+        self.sliceReversed = sliceReversed
     }
 }
 
@@ -1047,6 +1062,7 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         var regionStart = p.startFrame, regionEnd = p.endFrame
         var base = Double(note - p.rootKey)
         var oneShot = p.mode == .oneShot
+        var reverse = p.reverse
         if p.mode == .slice {
             guard let slices = runtime?.sliceFrames, !slices.isEmpty else { return }
             let index = note - p.sliceStartKey
@@ -1055,6 +1071,8 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
             regionEnd = index + 1 < slices.count ? slices[index + 1] : p.endFrame
             base = 0
             oneShot = !p.sliceGate
+            // REVERSE SLICE (per slice) and the global REVERSE flip each other.
+            if let r = runtime?.sliceReversed, index < r.count, r[index] { reverse.toggle() }
         }
         regionEnd = min(regionEnd, buffer.frames)
         guard regionEnd - regionStart > 1 else { return }
@@ -1102,7 +1120,7 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         // Sample Start modulation (velocity, random, key, mod wheel… at note-on only).
         let startShift = noteOnStartShift(p, voice: v)
         let length = Double(regionEnd - regionStart)
-        if p.reverse {
+        if reverse {
             v.dir = -1
             v.pos = Double(regionEnd - 1) - max(0, startShift) * length
         } else {
@@ -1598,5 +1616,77 @@ extension QSAuto {
         case .mod3Amount: mod(2)
         case .mod4Amount: mod(3)
         }
+    }
+}
+
+// MARK: - Slices to MIDI (Functions › Slices to MIDI Region, and the MIDI drag key)
+
+/// One note per slice, in slice order, each where its slice starts in the sample and as long
+/// as the slice: played back on the sampler's track, the notes play the sample through as it was
+/// cut. With Follow Tempo the beats are the sample's own (its tempo, which the sampler follows);
+/// otherwise the sample's seconds at the song's tempo.
+enum QSSliceMIDI {
+    struct Note: Equatable { var pitch: Int; var startBeats: Double; var lengthBeats: Double }
+
+    static func notes(_ p: QSPatch, sampleSeconds: Double, songTempo: Double) -> [Note] {
+        let starts = p.sliceStarts
+        guard p.mode == .slice, !starts.isEmpty, sampleSeconds > 0 else { return [] }
+        let tempo = p.followTempo && p.originalTempo > 0 ? p.originalTempo : max(songTempo, 1)
+        let beatsPerFraction = sampleSeconds * tempo / 60
+        let origin = starts[0]
+        var out: [Note] = []
+        for (i, s) in starts.enumerated() {
+            let pitch = p.sliceStartKey + i
+            guard (0...127).contains(pitch) else { break }
+            let e = i + 1 < starts.count ? starts[i + 1] : p.end
+            let start = (s - origin) * beatsPerFraction
+            let length = max((e - s) * beatsPerFraction, 1.0 / 64)
+            out.append(Note(pitch: pitch, startBeats: start, lengthBeats: length))
+        }
+        return out
+    }
+
+    /// A one-track standard MIDI file (format 0, 480 ticks a beat) holding `notes` at `tempo`,
+    /// named `name`, for dragging out of the sampler.
+    static func file(_ notes: [Note], tempo: Double, name: String) -> Data {
+        let ppq = 480
+        func vlq(_ v: Int) -> [UInt8] {
+            var v = max(0, v), out: [UInt8] = [UInt8(v & 0x7F)]
+            v >>= 7
+            while v > 0 { out.insert(UInt8(v & 0x7F) | 0x80, at: 0); v >>= 7 }
+            return out
+        }
+        func be(_ v: Int, _ n: Int) -> [UInt8] { (0..<n).map { UInt8((v >> (8 * (n - 1 - $0))) & 0xFF) } }
+        // (tick, order, bytes): note-offs sort before note-ons on the same tick.
+        var events: [(Int, Int, [UInt8])] = []
+        for n in notes {
+            let on = Int((n.startBeats * Double(ppq)).rounded()), off = max(on + 1, Int(((n.startBeats + n.lengthBeats) * Double(ppq)).rounded()))
+            events.append((on, 1, [0x90, UInt8(n.pitch), 100]))
+            events.append((off, 0, [0x80, UInt8(n.pitch), 0]))
+        }
+        events.sort { $0.0 != $1.0 ? $0.0 < $1.0 : $0.1 < $1.1 }
+        var track: [UInt8] = []
+        let title = Array(name.utf8.prefix(120))
+        track += [0x00, 0xFF, 0x03] + vlq(title.count) + title
+        let micros = Int((60_000_000 / max(tempo, 1)).rounded())
+        track += [0x00, 0xFF, 0x51, 0x03] + be(micros, 3)
+        var last = 0
+        for (tick, _, bytes) in events { track += vlq(tick - last) + bytes; last = tick }
+        track += [0x00, 0xFF, 0x2F, 0x00]
+        var data: [UInt8] = Array("MThd".utf8) + be(6, 4) + be(0, 2) + be(1, 2) + be(ppq, 2)
+        data += Array("MTrk".utf8) + be(track.count, 4) + track
+        return Data(data)
+    }
+
+    /// Trim Silence: the start and end markers moved in to the first and last sample louder than
+    /// `thresholdDB` (nil when the sample never is).
+    static func audibleRange(left: UnsafePointer<Float>, right: UnsafePointer<Float>, frames: Int, thresholdDB: Double = -60) -> (start: Double, end: Double)? {
+        guard frames > 1 else { return nil }
+        let t = Float(pow(10, thresholdDB / 20))
+        var first = -1, last = -1
+        for i in 0..<frames where max(abs(left[i]), abs(right[i])) > t { first = i; break }
+        guard first >= 0 else { return nil }
+        for i in stride(from: frames - 1, through: first, by: -1) where max(abs(left[i]), abs(right[i])) > t { last = i; break }
+        return (Double(first) / Double(frames), min(1, Double(last + 1) / Double(frames)))
     }
 }

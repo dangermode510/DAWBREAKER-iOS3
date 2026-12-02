@@ -298,8 +298,16 @@ private struct QSEnvelopeShape: View {
 
 // MARK: - Header: modes, sample, snap
 
+extension QSHeader {
+    /// The key a slice plays from: its typing key when mapped to them, else its note.
+    static func sliceKey(_ p: QSPatch, _ i: Int) -> String {
+        p.mapToKeys && i < PadKeys.padLetters.count ? PadKeys.padLetters[i] : NoteName.of(p.sliceStartKey + i)
+    }
+}
+
 private struct QSHeader: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
+    @SessionRef private var session: Session
     @ObservedObject var sampler: QuickSamplerInstance
     @Binding var showImporter: Bool
     @Binding var showLinkImporter: Bool
@@ -340,6 +348,25 @@ private struct QSHeader: View {
                 .contentShape(Rectangle())
             }
             Spacer(minLength: 8)
+            // MIDI: drag the slices out as a MIDI file onto a track (or tap: a region on this track).
+            if p.mode == .slice, sampler.sample != nil {
+                Button { session.slicesToMIDIRegion(sampler) } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "pianokeys").font(.system(size: 12, weight: .semibold))
+                        Text("MIDI").font(.system(size: 12, weight: .semibold))
+                    }
+                    .foregroundStyle(Hardware.Face.textPrimary)
+                    .padding(.horizontal, 10).frame(height: 30)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.Face.control))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onDrag {
+                    guard let url = sampler.sliceMIDIFile(songTempo: session.project.tempo) else { return NSItemProvider() }
+                    return DragPayload(kind: .midiFile, fileURL: url).itemProvider
+                }
+                .accessibilityLabel("Slices to MIDI: tap for a region on this track, drag to place it")
+            }
             QSMenuKey(caption: "", value: p.snapZeroCrossing ? "Snap: Zero Crossing" : "Snap: Off", width: 150) {
                 Button { sampler.update { $0.snapZeroCrossing = true } } label: {
                     if p.snapZeroCrossing { MenuCheckedLabel("Zero Crossing") } else { Text("Zero Crossing") }
@@ -356,10 +383,24 @@ private struct QSHeader: View {
                         sampler.reanalyze()
                     }
                     Button("Clear Slice Markers") { sampler.update("Clear Slices") { $0.sliceMode = .manual; $0.slices = [] } }
+                    Button("Slices to MIDI Region") { session.slicesToMIDIRegion(sampler) }
+                        .disabled(p.mode != .slice || sampler.sample == nil)
                     Button("Import Video / Media Link…") { showLinkImporter = true }
                 }
+                // REVERSE SLICE: each slice by its key, ticked when it plays backwards.
+                if p.mode == .slice, sampler.sample != nil {
+                    Menu("Reverse Slice") {
+                        ForEach(Array(p.sliceStarts.enumerated()), id: \.offset) { i, start in
+                            let title = "\(QSHeader.sliceKey(p, i)) · Slice \(i + 1)"
+                            Button { sampler.update("Reverse Slice") { $0.toggleSliceReverse(start) } } label: {
+                                if p.sliceReversed(start) { MenuCheckedLabel(title) } else { Text(title) }
+                            }
+                        }
+                    }
+                }
                 Menu("Optimize") {
-                    Button("Optimize Sample Gain") { sampler.optimizeSampleGain() }.disabled(sampler.sample == nil)
+                    Button("Normalize (Sample Gain to −1 dB)") { sampler.optimizeSampleGain() }.disabled(sampler.sample == nil)
+                    Button("Trim Silence") { sampler.trimSilence() }.disabled(sampler.sample == nil)
                 }
                 Menu("Loop Crossfade") {
                     Button { sampler.update { $0.equalPowerCrossfade = false } } label: {
@@ -725,8 +766,10 @@ private struct QSMarkersLayer: View {
                 for (i, s) in starts.enumerated() {
                     let x = window.x(s, width: w)
                     ctx.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: h)), with: .color(Hardware.Face.textPrimary.opacity(0.85)))
-                    ctx.draw(Text(p.mapToKeys && i < PadKeys.padLetters.count ? PadKeys.padLetters[i] : NoteName.of(p.sliceStartKey + i)).font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(Hardware.Face.textPrimary),
-                             at: CGPoint(x: x + 8, y: 22))
+                    // A reversed slice's key wears a ◀ (Functions › Reverse Slice).
+                    let key = QSHeader.sliceKey(p, i) + (p.sliceReversed(s) ? " ◀" : "")
+                    ctx.draw(Text(key).font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(p.sliceReversed(s) ? Hardware.Face.accent : Hardware.Face.textPrimary),
+                             at: CGPoint(x: x + 4, y: 22), anchor: .leading)
                 }
             }
             // Start / end markers with their handles.
