@@ -131,7 +131,9 @@ extension Session {
     /// button starts the take.
     private func setArm(_ trackID: UUID, _ on: Bool) {
         // A group linking ARM arms (or disarms) its other tracks too (⌥: alone).
-        let ids = [trackID] + groupPeers(trackID, .arm).filter { project.tracks.contains(where: { t in t.id == $0 }) }
+        let ids = [trackID] + groupPeers(trackID, .arm).filter { peerID in
+            project.tracks.contains { $0.id == peerID }
+        }
         edit(on ? "Arm" : "Disarm") { p in for id in ids { p.update(id) { $0.recordArmed = on } } }
     }
 

@@ -6,6 +6,8 @@
 # back and leave channels added since alone, and saving. Then checks the wiring: every linked
 # control goes through groupPeers (⌥ moves one channel alone), the engine scales each member
 # by its group's VCA after the fader, and the song saves its groups and snapshots.
+# Also compiles the real record-arm setter and group lookup, checking linked targets and
+# the single edit transaction. Parse the recording source to catch closure-scope errors.
 # Usage: tools/mixgroups/check.sh [path/to/swiftc]
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -13,6 +15,7 @@ app="$here/../../DAWBREAKER.swiftpm"
 swiftc=${1:-${SWIFTC:-swiftc}}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+"$swiftc" -frontend -parse "$app/Model/Session+Record.swift"
 {
   echo "import Foundation"
   awk '/^enum TrackColor/,/^}/' "$app/Model/Project.swift"
@@ -23,7 +26,8 @@ struct Rack: Equatable { var slots: [RackSlot?] = [] }
 struct Track: Equatable {
     var id = UUID(); var name: String; var kind: TrackKind; var color: TrackColor = .amber
     var faderDecibels = 0.0; var pan = 0.0; var stereoWidth = 1.0; var inputTrimDecibels = 0.0
-    var mute = false; var solo = false; var sendLevels: [Double] = [0, 0, 0]; var rack = Rack()
+    var mute = false; var solo = false; var recordArmed = false
+    var sendLevels: [Double] = [0, 0, 0]; var rack = Rack()
     init(name: String, kind: TrackKind) { self.name = name; self.kind = kind }
 }
 struct Project: Equatable {
@@ -45,9 +49,60 @@ struct Project: Equatable {
 }
 SWIFT
 } > "$work/stubs.swift"
+{
+  cat <<'SWIFT'
+final class Session {
+    var project = Project()
+    var optionHeld = false
+    var edits: [(label: String, before: Project)] = []
+    func edit(_ label: String, _ change: (inout Project) -> Void) {
+        edits.append((label, project))
+        change(&project)
+    }
+    func testArm(_ id: UUID, _ on: Bool) { setArm(id, on) }
+SWIFT
+  awk '/^    func groupPeers\(/,/^    }/' "$app/Model/Session+MixGroups.swift"
+  awk '/^    private func setArm\(/,/^    }/' "$app/Model/Session+Record.swift"
+  echo '}'
+} >> "$work/stubs.swift"
 cat > "$work/main.swift" <<'SWIFT'
 import Foundation
-let f = MixGroupsSelfTest.failures()
+var f = MixGroupsSelfTest.failures()
+func check(_ condition: Bool, _ message: String) { if !condition { f.append(message) } }
+let s = Session()
+let a = Track(name: "A", kind: .audio), b = Track(name: "B", kind: .audio)
+let midi = Track(name: "MIDI", kind: .midi), unlinked = Track(name: "Unlinked", kind: .audio)
+let bus = Track(name: "Bus", kind: .bus)
+s.project.tracks = [a, b, midi, unlinked]
+s.project.buses = [bus]
+var group = MixGroup(name: "Recording")
+// Include a stale ID and malformed master membership to exercise the track-only filter.
+group.members = [a.id, bus.id, b.id, UUID(), midi.id, s.project.master.id]
+group.linksArm = true
+s.project.mixGroups = [group]
+let initial = s.project
+s.testArm(a.id, true)
+check(s.project.tracks.map(\.recordArmed) == [true, true, true, false], "ARM reaches linked audio and MIDI tracks only")
+check(!s.project.buses[0].recordArmed && !s.project.master.recordArmed, "ARM never reaches buses or master")
+check(s.edits.count == 1 && s.edits.last?.label == "Arm" && s.edits.last?.before == initial,
+      "group arming uses one edit with the original project for undo")
+let armed = s.project
+s.testArm(a.id, false)
+check(s.project == initial, "DISARM restores all linked tracks")
+check(s.edits.count == 2 && s.edits.last?.label == "Disarm" && s.edits.last?.before == armed,
+      "group disarming uses one edit with the armed project for undo")
+s.optionHeld = true
+s.testArm(a.id, true)
+check(s.project.tracks.map(\.recordArmed) == [true, false, false, false], "Option arms the selected track alone")
+s.testArm(a.id, false)
+s.optionHeld = false
+s.project.mixGroups[0].linksArm = false
+s.testArm(a.id, true)
+check(s.project.tracks.map(\.recordArmed) == [true, false, false, false], "ARM disabled leaves peers alone")
+s.testArm(a.id, false)
+s.project.mixGroups[0].linksArm = true
+s.testArm(unlinked.id, true)
+check(s.project.tracks.map(\.recordArmed) == [false, false, false, true], "an ungrouped track arms alone")
 for m in f { print("  FAIL R MIX GROUPS: " + m) }
 print(f.isEmpty ? "R MIX GROUPS: pass" : "R MIX GROUPS: \(f.count) FAILED")
 exit(f.isEmpty ? 0 : 1)
