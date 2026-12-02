@@ -28,8 +28,31 @@ struct Rig {
     }
 }
 
-let rigs: [Rig] = KitSelfTest.allEffects.filter { !$0.0.hasPrefix("PITCHLINE") }.map { Rig(name: $0.0, index: $0.2, effect: $0.1, synth: nil, pitched: false) }
-    + KitInstrumentList.all.map { Rig(name: $0.0, index: $0.2, effect: nil, synth: $0.1, pitched: $0.3 != nil) }
+let rigs: [Rig] = KitSelfTest.allEffects.filter { !$0.0.hasPrefix("PITCHLINE") }.flatMap { e -> [Rig] in
+    let rig = Rig(name: e.0, index: e.2, effect: e.1, synth: nil, pitched: false)
+    guard e.0 == "FINISHER" else { return [rig] }
+    return finisherRigs(rig)
+} + KitInstrumentList.all.map { Rig(name: $0.0, index: $0.2, effect: nil, synth: $0.1, pitched: $0.3 != nil) }
+
+/// FINISHER as two rigs. FINISHER: ASSIST, MAXIMIZER and IN / OUT at the defaults (TARGET LUFS
+/// only steers TARGET LOCK's ride, which starts after a second of sound, longer than the render:
+/// tools/finisher measures it). FINISHER MODULES: the DYNAMICS, EXCITER and IMAGER knobs with
+/// all three on and working in every band (each band compressing and limiting, excited, wider),
+/// as a knob there only acts with its module on and, for a ratio or knee, its band crossing the
+/// threshold.
+func finisherRigs(_ rig: Rig) -> [Rig] {
+    func module(_ s: ParameterSpec) -> Bool { [".dyn.", ".exc.", ".img."].contains { s.id.rawValue.contains($0) } }
+    var main = rig
+    main.audits = { !module($0) && $0.id.rawValue != "finisher.lufs" }
+    var modules = Rig(name: "FINISHER MODULES", index: rig.index, effect: rig.effect, synth: nil, pitched: false)
+    modules.preset = ["finisher.dyn.on": 1, "finisher.exc.on": 1, "finisher.img.on": 1]
+    for b in 1...4 {
+        modules.preset["finisher.dyn.cthr\(b)"] = -36; modules.preset["finisher.dyn.lthr\(b)"] = -24
+        modules.preset["finisher.img.width\(b)"] = 150
+    }
+    modules.audits = module
+    return [main, modules]
+}
 
 /// Plug-ins whose curve is designed on the main thread and handed over (the app does it when a
 /// knob moves; here it is handed with the value).

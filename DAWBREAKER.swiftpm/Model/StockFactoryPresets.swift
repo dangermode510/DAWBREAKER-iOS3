@@ -304,12 +304,29 @@ enum StockFactoryPresets {
                               "mangle.amount": 10]),
         ])
         + set("danger.finisher", "Mastering", [
-            ("Streaming Ready", ["finisher.target": 1, "finisher.character": 0, "finisher.glue": 30, "finisher.ceiling": -1]),
-            ("Warm Master", ["finisher.target": 1, "finisher.character": 1, "finisher.glue": 40, "finisher.eq2": 1, "finisher.eq6": -0.5]),
-            ("Punchy Beat", ["finisher.target": 2, "finisher.character": 2, "finisher.glue": 50, "finisher.eq1": 1.5, "finisher.eq5": 1]),
-            ("Open and Airy", ["finisher.target": 1, "finisher.character": 3, "finisher.eq6": 2, "finisher.width": 120]),
-            ("Loud Club", ["finisher.target": 3, "finisher.character": 2, "finisher.glue": 60, "finisher.ceiling": -0.5]),
-            ("Gentle Dynamic", ["finisher.target": 0, "finisher.character": 0, "finisher.glue": 15, "finisher.ceiling": -1.5]),
+            ("Streaming Ready", ["finisher.target": 1, "finisher.lufs": -14, "finisher.character": 0, "finisher.glue": 30, "finisher.ceiling": -1]),
+            ("Warm Master", ["finisher.target": 1, "finisher.lufs": -14, "finisher.character": 1, "finisher.glue": 40, "finisher.eq2": 1, "finisher.eq6": -0.5]),
+            ("Punchy Beat", ["finisher.target": 2, "finisher.lufs": -11, "finisher.character": 2, "finisher.glue": 50, "finisher.eq1": 1.5, "finisher.eq5": 1]),
+            ("Open and Airy", ["finisher.target": 1, "finisher.lufs": -14, "finisher.character": 3, "finisher.eq6": 2, "finisher.width": 120]),
+            ("Loud Club", ["finisher.target": 3, "finisher.lufs": -9, "finisher.character": 2, "finisher.glue": 60, "finisher.ceiling": -0.5]),
+            ("Gentle Dynamic", ["finisher.target": 0, "finisher.lufs": -16, "finisher.character": 0, "finisher.glue": 15, "finisher.ceiling": -1.5]),
+        ])
+        + set("danger.finisher", "Mastering Suite", [
+            ("Multiband Glue", ["finisher.target": 1, "finisher.lufs": -14, "finisher.dyn.on": 1, "finisher.dyn.adaptive": 1, "finisher.dyn.auto": 1,
+                                "finisher.dyn.cthr1": -24, "finisher.dyn.cratio1": 2, "finisher.dyn.cthr2": -22, "finisher.dyn.cratio2": 1.6,
+                                "finisher.dyn.cthr3": -22, "finisher.dyn.cratio3": 1.6, "finisher.dyn.cthr4": -26, "finisher.dyn.cratio4": 1.8,
+                                "finisher.max.mode": 2]),
+            ("Loud and Punchy", ["finisher.target": 2, "finisher.lufs": -10, "finisher.gain": 6, "finisher.max.mode": 1, "finisher.max.char": 2,
+                                 "finisher.max.transient": 35, "finisher.dyn.on": 1, "finisher.dyn.cthr1": -20, "finisher.dyn.cratio1": 2.5,
+                                 "finisher.dyn.catt1": 30, "finisher.dyn.lthr4": -14]),
+            ("Bright and Wide", ["finisher.target": 1, "finisher.lufs": -14, "finisher.exc.on": 1, "finisher.exc.amount1": 0, "finisher.exc.amount2": 0.2,
+                                 "finisher.exc.amount3": 0.6, "finisher.exc.amount4": 1.2, "finisher.img.on": 1, "finisher.img.width1": 0,
+                                 "finisher.img.width2": 100, "finisher.img.width3": 120, "finisher.img.width4": 135]),
+            ("Warm Tape Master", ["finisher.target": 1, "finisher.lufs": -13, "finisher.character": 1, "finisher.exc.on": 1, "finisher.exc.type1": 0,
+                                  "finisher.exc.type2": 0, "finisher.exc.type3": 0, "finisher.exc.type4": 0, "finisher.exc.amount1": 0.6,
+                                  "finisher.exc.amount2": 0.6, "finisher.exc.mix1": 40, "finisher.exc.mix2": 40, "finisher.max.mode": 2,
+                                  "finisher.max.char": 5]),
+            ("Locked to -14", ["finisher.target": 1, "finisher.lufs": -14, "finisher.lock": 1, "finisher.max.mode": 0, "finisher.ceiling": -1]),
         ])
         + set("danger.pitchline", "Vocals", [
             ("Natural Vocal", ["pitchline.speed": 60, "pitchline.amount": 85, "pitchline.humanize": 40, "pitchline.flex": 30, "pitchline.vibrato": 60]),

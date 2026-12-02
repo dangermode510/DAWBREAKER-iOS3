@@ -1,0 +1,1032 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+import Combine
+
+// MARK: - FINISHER's face: a mastering suite in five pages
+//
+// Header: name, the five module keys (ASSIST · DYNAMICS · EXCITER · IMAGER · MAXIMIZER; each
+// key's lamp is that module's power, a tap shows its page), IMPORT REFERENCE. Right: IN / OUT
+// (peak and RMS each way, stereo meters, INPUT and OUTPUT, GAIN MATCH, POWER), on every page.
+//   ASSIST     LISTEN and the LOUDNESS TARGET, CHARACTER, the six-band TONE, GLUE and WIDTH.
+//   DYNAMICS   the crossover screen (the sound's spectrum, three crossovers dragged sideways,
+//              each band's ON and SOLO on the glass; a tap on a band picks it), then the picked
+//              band: its curve (compressor and limiter together), PARALLEL, BAND GAIN, ADAPTIVE,
+//              AUTO, the LIMITER and COMPRESSOR rows, every band's gain change and DETECT.
+//   EXCITER    the crossover screen, then a plate per band: AMOUNT, MIX, TYPE, what it adds.
+//   IMAGER     the crossover screen with each band's width drawn on it, a WIDTH per band, the
+//              overall WIDTH and the output's correlation.
+//   MAXIMIZER  a screen with three views (GAIN REDUCTION over the last 8 s, LOUDNESS over the
+//              last 8 s against TARGET, SPECTRUM), THRESHOLD and CEILING dragged on a meter,
+//              CHARACTER, TRANSIENT, TRUE PEAK, MODE, the loudness readings (integrated, short
+//              term, momentary, range, true peak) with TARGET and TARGET LOCK, the curve.
+// Meters are polled 30 times a second and only the views that draw them redraw. Follows the
+// shell's palette and theme; screens are dark glass.
+
+extension FaceAccent {
+    static let finisher = FaceAccent(light: Color(red: 0.76, green: 0.58, blue: 0.12), dark: Color(red: 0.95, green: 0.80, blue: 0.35))
+}
+
+extension InstrumentFaces {
+    @MainActor static func finisher(_ i: KitInstance) -> AnyView {
+        AnyView(InstrumentFaceRoot(instance: i, accent: .finisher) { FinisherFace(instance: i) })
+    }
+}
+
+/// FINISHER's meters, polled 30 times a second, and the last 8 s of limiting and loudness.
+final class FinisherSuiteMeters: ObservableObject {
+    static let historyCount = 240
+    @Published private(set) var m = [Float](repeating: -120, count: 40)
+    @Published private(set) var limiting = [Float](repeating: 0, count: FinisherSuiteMeters.historyCount)
+    @Published private(set) var loudness = [Float](repeating: -120, count: FinisherSuiteMeters.historyCount)
+    private weak var instance: KitInstance?
+    private var timer: Timer?
+
+    init(_ instance: KitInstance) {
+        self.instance = instance
+        let t = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+    deinit { timer?.invalidate() }
+
+    private func tick() {
+        guard let src = instance?.mailbox.meters else { return }
+        let next = (0..<40).map { (src[$0] * 10).rounded() / 10 }
+        if next != m { m = next }
+        limiting.removeFirst(); limiting.append(src[FinisherSuite.Meter.limitNow])
+        loudness.removeFirst(); loudness.append(src[0])
+    }
+
+    subscript(_ i: Int) -> Float { m[i] }
+}
+
+/// The page on show.
+private enum FinisherPage: Int, CaseIterable {
+    case assist, dynamics, exciter, imager, maximizer
+    var title: String { FinisherSuite.modules[rawValue] }
+    /// The module's power.
+    var power: String {
+        switch self {
+        case .assist: return "finisher.assist.on"
+        case .dynamics: return "finisher.dyn.on"
+        case .exciter: return "finisher.exc.on"
+        case .imager: return "finisher.img.on"
+        case .maximizer: return "finisher.max.on"
+        }
+    }
+}
+
+private struct FinisherFace: View {
+    let instance: KitInstance
+    @StateObject private var meters: FinisherSuiteMeters
+    @State private var page = FinisherPage.maximizer
+    @State private var importing = false
+
+    init(instance: KitInstance) {
+        self.instance = instance
+        _meters = StateObject(wrappedValue: FinisherSuiteMeters(instance))
+    }
+
+    var body: some View {
+        VStack(spacing: KitFaceLayout.gap) {
+            FinisherHeader(page: $page, importing: $importing)
+            HStack(spacing: KitFaceLayout.gap) {
+                Group {
+                    switch page {
+                    case .assist: FinisherAssistPage(meters: meters)
+                    case .dynamics: FinisherDynamicsPage(instance: instance, meters: meters)
+                    case .exciter: FinisherExciterPage(instance: instance, meters: meters)
+                    case .imager: FinisherImagerPage(instance: instance, meters: meters)
+                    case .maximizer: FinisherMaximizerPage(instance: instance, meters: meters)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                FinisherInOut(meters: meters)
+                    .frame(width: 176)
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .modifier(SampleImport(instance: instance, importing: $importing))
+        .modifier(SampleDrop(instance: instance))
+    }
+}
+
+// MARK: Header
+
+private struct FinisherHeader: View {
+    @EnvironmentObject private var face: FaceState
+    @PaletteWatch() private var palette: ColorPalette
+    @Environment(\.faceAccent) private var accent
+    @Binding var page: FinisherPage
+    @Binding var importing: Bool
+
+    var body: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("FINISHER").font(.system(size: 28, weight: .black)).foregroundStyle(palette.textPrimary)
+                Text("MASTERING SUITE").font(.system(size: 10.5, weight: .semibold)).kerning(1.6)
+                    .foregroundStyle(palette.textPrimary.opacity(0.8))
+            }
+            .fixedSize()
+            Rectangle().fill(palette.textPrimary.opacity(0.18)).frame(width: 1, height: 34)
+            HStack(spacing: 6) {
+                ForEach(FinisherPage.allCases, id: \.rawValue) { p in tab(p) }
+            }
+            .frame(maxWidth: .infinity)
+            VStack(alignment: .trailing, spacing: 3) {
+                FaceActionKey(title: "IMPORT REFERENCE", symbol: "square.and.arrow.down", width: 196) { importing = true }
+                Text(face.model.extras.strings["referenceName"].map { "REF: \($0)" } ?? "NO REFERENCE")
+                    .font(.system(size: 10, weight: .bold)).kerning(0.6)
+                    .foregroundStyle(palette.textPrimary.opacity(0.7))
+                    .lineLimit(1).truncationMode(.middle)
+                    .frame(width: 196, alignment: .trailing)
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 58)
+        .frame(maxWidth: .infinity)
+        .stockHybridPlate(palette.panel, corner: KitFaceLayout.plateCorner)
+    }
+
+    /// A module key: a tap shows its page; the lamp (a tap on it) is the module's power.
+    private func tab(_ p: FinisherPage) -> some View {
+        let shown = page == p, on = face.on(p.power)
+        return HStack(spacing: 0) {
+            Button { face.tap(p.power, on ? 0 : 1) } label: {
+                Circle().fill(on ? (shown ? Color.white : accent) : palette.textDisabled)
+                    .frame(width: 8, height: 8)
+                    .frame(width: 24, height: 34)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(p.title) power")
+            .accessibilityValue(on ? "On" : "Off")
+            Button { page = p } label: {
+                Text(p.title)
+                    .font(.system(size: 11.5, weight: .bold)).kerning(0.6)
+                    .foregroundStyle(shown ? Color.white : palette.textPrimary)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, minHeight: 34)
+                    .padding(.trailing, 8)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Show \(p.title)")
+            .accessibilityAddTraits(shown ? .isSelected : [])
+        }
+        .faceKey(on: shown, accent: accent, look: .solid)
+    }
+}
+
+// MARK: IN / OUT
+
+private struct FinisherInOut: View {
+    @PaletteWatch() private var palette: ColorPalette
+    @ObservedObject var meters: FinisherSuiteMeters
+
+    var body: some View {
+        typealias M = FinisherSuite.Meter
+        return FacePlate("IN / OUT", titleSize: 14, padding: 9, fit: false) {
+            VStack(spacing: 6) {
+                HStack(spacing: 0) {
+                    readings(meters[M.inPeak], meters[M.inRMS])
+                    VStack(spacing: 2) {
+                        Text("PEAK").font(.system(size: 8.5, weight: .bold)).foregroundStyle(palette.textSecondary)
+                        Text("RMS").font(.system(size: 8.5, weight: .bold)).foregroundStyle(palette.textSecondary)
+                    }
+                    readings(meters[1], meters[M.outRMS])
+                }
+                HStack(spacing: 10) {
+                    FinisherStereoBar(peak: meters[M.inPeak], rms: meters[M.inRMS])
+                    FinisherStereoBar(peak: meters[1], rms: meters[M.outRMS])
+                }
+                .frame(maxHeight: .infinity)
+                HStack(spacing: 4) {
+                    KitFaceKnob("finisher.input", size: 40, label: "IN", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
+                    KitFaceKnob("finisher.output", size: 40, label: "OUT", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
+                }
+                FaceLatch("finisher.gainmatch", title: "GAIN MATCH", width: 150, height: 28)
+                Text(String(format: "MATCH %.1f dB", meters[M.gainMatch]))
+                    .font(.system(size: 9.5, weight: .bold)).monospacedDigit().foregroundStyle(palette.textSecondary)
+                FaceLatch("finisher.on", title: "POWER", width: 150, height: 28)
+            }
+        }
+    }
+
+    private func readings(_ peak: Float, _ rms: Float) -> some View {
+        VStack(spacing: 2) {
+            Text(peak > -100 ? String(format: "%.1f", peak) : "–")
+            Text(rms > -100 ? String(format: "%.1f", rms) : "–")
+        }
+        .font(.system(size: 11.5, weight: .bold)).monospacedDigit()
+        .foregroundStyle(palette.textPrimary)
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// A level bar on −60…0 dB: RMS filled, the peak a bright line.
+private struct FinisherStereoBar: View {
+    @Environment(\.faceAccent) private var accent
+    let peak: Float
+    let rms: Float
+
+    var body: some View {
+        let color = accent, p = peak, r = rms
+        Canvas { ctx, size in
+            let well = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 5)
+            ctx.fill(well, with: .linearGradient(Gradient(colors: [FaceGlass.top, FaceGlass.bottom]), startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+            func y(_ db: Float) -> CGFloat { size.height * (1 - CGFloat(min(max((db + 60) / 60, 0), 1))) }
+            let fill = CGRect(x: 4, y: y(r), width: size.width - 8, height: size.height - y(r))
+            ctx.fill(Path(roundedRect: fill, cornerRadius: 2), with: .color(color.opacity(0.85)))
+            var line = Path(); line.move(to: CGPoint(x: 3, y: y(p))); line.addLine(to: CGPoint(x: size.width - 3, y: y(p)))
+            ctx.stroke(line, with: .color(FaceGlass.ink), lineWidth: 2)
+            for db in stride(from: -50, through: -10, by: 10) {
+                var t = Path(); t.move(to: CGPoint(x: 0, y: y(Float(db)))); t.addLine(to: CGPoint(x: 3, y: y(Float(db))))
+                ctx.stroke(t, with: .color(FaceGlass.ink.opacity(0.4)), lineWidth: 1)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Level")
+        .accessibilityValue(String(format: "peak %.1f dB, RMS %.1f dB", peak, rms))
+    }
+}
+
+// MARK: ASSIST
+
+private struct FinisherAssistPage: View {
+    @EnvironmentObject private var face: FaceState
+    @PaletteWatch() private var palette: ColorPalette
+    @ObservedObject var meters: FinisherSuiteMeters
+
+    var body: some View {
+        let listening = meters[4] > 0.5, heard = meters[3]
+        VStack(spacing: KitFaceLayout.gap) {
+            FacePlate(padding: 10) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        KitFaceLamp(on: listening, size: 8)
+                        Text(status(listening, heard)).font(.system(size: 12.5, weight: .bold)).foregroundStyle(palette.textPrimary)
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                    }
+                    HStack(spacing: 12) {
+                        FaceOnOff("finisher.analyze", look: .solid, height: 32, lamp: false).frame(width: 150)
+                        FaceDivider()
+                        FaceKeys("finisher.target", height: 32, fontSize: 11.5, look: .solid, lamp: false)
+                    }
+                }
+            }
+            .frame(height: 96)
+            FacePlate("CHARACTER", titleSize: 14, padding: 10) {
+                FaceKeys("finisher.character", height: 30, fontSize: 11.5, look: .solid, lamp: false)
+            }
+            .frame(height: 76)
+            FacePlate("TONE", titleSize: 14, padding: 10) {
+                HStack(alignment: .top, spacing: 8) {
+                    KitFaceKnob("finisher.eqamount", size: 84, label: "EQ AMOUNT", top: true, labelSize: 10.5).frame(width: 120)
+                    FaceDivider()
+                    ForEach(1...6, id: \.self) { i in
+                        KitFaceKnob("finisher.eq\(i)", size: 62, top: true, labelSize: 10.5).frame(maxWidth: .infinity).padding(.top, 12)
+                    }
+                }
+            }
+            .frame(height: 168)
+            FacePlate("GLUE  ·  WIDTH", titleSize: 14, padding: 10) {
+                HStack(alignment: .top, spacing: 8) {
+                    KitFaceKnob("finisher.glue", size: 72, top: true, labelSize: 10.5).frame(maxWidth: .infinity)
+                    FaceDivider()
+                    KitFaceKnob("finisher.width", size: 72, top: true, labelSize: 10.5).frame(maxWidth: .infinity)
+                }
+            }
+            .frame(maxHeight: .infinity)
+        }
+    }
+
+    private func status(_ listening: Bool, _ heard: Float) -> String {
+        if listening { return "LISTENING  ·  \(Int(heard)) s heard" }
+        if let s = face.model.status { return s.uppercased() }
+        return "PRESS LISTEN AND PLAY THE SONG'S LOUDEST PART, THEN PRESS IT AGAIN"
+    }
+}
+
+// MARK: Crossover screen (DYNAMICS, EXCITER, IMAGER)
+
+/// Where the crossover screens plot: log frequency 20 Hz … 20 kHz across, Hz labels under.
+private enum BandPlot {
+    static func rect(_ size: CGSize) -> CGRect { CGRect(x: 10, y: 8, width: max(size.width - 20, 1), height: max(size.height - 30, 1)) }
+    static func x(_ hz: Double, _ r: CGRect) -> CGFloat { r.minX + CGFloat(log(max(hz, 20) / 20) / log(1000)) * r.width }
+    static func hz(_ x: CGFloat, _ r: CGRect) -> Double { 20 * pow(1000, Double(min(max((x - r.minX) / r.width, 0), 1))) }
+    static let marks: [(Double, String)] = [(60, "60"), (100, "100"), (300, "300"), (600, "600"), (1000, "1k"), (3000, "3k"), (6000, "6k"), (10000, "10k")]
+}
+
+/// The sound's spectrum split at three crossovers (dragged sideways), each band with ON and
+/// SOLO on the glass. A tap in a band picks it (`selected`). `paint` draws a module's own marks
+/// in each band (band index, its rect).
+private struct FinisherBandScreen: View {
+    @State private var pressGate = PressGate()
+    @EnvironmentObject private var face: FaceState
+    @Environment(\.faceAccent) private var accent
+    let instance: KitInstance
+    /// "finisher.dyn", "finisher.exc", "finisher.img".
+    let prefix: String
+    @Binding var selected: Int
+    var paint: ((inout GraphicsContext, Int, CGRect) -> Void)?
+    @State private var dragging: Int?
+
+    var body: some View {
+        let xs = FinisherSuite.crossovers(face.value("\(prefix).x1"), face.value("\(prefix).x2"), face.value("\(prefix).x3"))
+        let edges = [20.0, xs.0, xs.1, xs.2, 20_000]
+        let color = accent, pick = selected, held = dragging, paint = self.paint
+        let ons = (1...4).map { face.on("\(prefix).on\($0)") }
+        FaceScreen(glow: 0.2) {
+            GeometryReader { g in
+                let r = BandPlot.rect(g.size)
+                ZStack(alignment: .topLeading) {
+                    FaceSpectrumLayer(instance: instance, color: color, top: 0, bottom: -84, strength: 0.45)
+                        .padding(EdgeInsets(top: r.minY, leading: r.minX, bottom: g.size.height - r.maxY, trailing: g.size.width - r.maxX))
+                    Canvas { ctx, size in
+                        let r = BandPlot.rect(size)
+                        let ink = FaceGlass.ink
+                        for b in 0..<4 {
+                            let x0 = BandPlot.x(edges[b], r), x1 = BandPlot.x(edges[b + 1], r)
+                            let band = CGRect(x: x0, y: r.minY, width: x1 - x0, height: r.height)
+                            ctx.fill(Path(band), with: .color(color.opacity(b == pick ? 0.16 : (ons[b] ? 0.04 : 0))))
+                            if b == pick {
+                                var top = Path(); top.move(to: CGPoint(x: x0, y: r.minY + 1)); top.addLine(to: CGPoint(x: x1, y: r.minY + 1))
+                                ctx.stroke(top, with: .color(color), lineWidth: 2)
+                            }
+                            paint?(&ctx, b, band)
+                            ctx.draw(Text(FinisherSuite.bandNames[b]).font(.system(size: 10, weight: .heavy)).foregroundColor(b == pick ? color : ink.opacity(0.75)),
+                                     at: CGPoint(x: (x0 + x1) / 2, y: r.minY + 8), anchor: .top)
+                        }
+                        for (hz, name) in BandPlot.marks {
+                            let x = BandPlot.x(hz, r)
+                            var p = Path(); p.move(to: CGPoint(x: x, y: r.minY)); p.addLine(to: CGPoint(x: x, y: r.maxY))
+                            ctx.stroke(p, with: .color(ink.opacity(0.08)), lineWidth: 1)
+                            ctx.draw(Text(name).font(.system(size: 9.5, weight: .semibold)).foregroundColor(ink.opacity(0.8)),
+                                     at: CGPoint(x: x, y: r.maxY + 4), anchor: .top)
+                        }
+                        for (k, hz) in [xs.0, xs.1, xs.2].enumerated() {
+                            let x = BandPlot.x(hz, r)
+                            var p = Path(); p.move(to: CGPoint(x: x, y: r.minY)); p.addLine(to: CGPoint(x: x, y: r.maxY))
+                            ctx.stroke(p, with: .color(ink.opacity(held == k ? 1 : 0.7)), lineWidth: held == k ? 2.4 : 1.4)
+                            ctx.fill(Path(roundedRect: CGRect(x: x - 4, y: r.minY, width: 8, height: 12), cornerRadius: 2), with: .color(ink))
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .gesture(drag(g.size, xs, edges))
+                    ForEach(0..<4, id: \.self) { b in
+                        let x0 = BandPlot.x(edges[b], r), x1 = BandPlot.x(edges[b + 1], r)
+                        HStack(spacing: 4) {
+                            FinisherGlassKey(id: "\(prefix).on\(b + 1)", title: "ON")
+                            FinisherGlassKey(id: "\(prefix).solo\(b + 1)", title: "SOLO")
+                        }
+                        .scaleEffect(x1 - x0 < 104 ? max(0.6, (x1 - x0) / 104) : 1)
+                        .position(x: (x0 + x1) / 2, y: r.maxY - 18)
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Four bands, crossovers at \(faceHzText(xs.0)), \(faceHzText(xs.1)) and \(faceHzText(xs.2))")
+    }
+
+    /// Near a crossover a drag moves it (one undo step); a tap elsewhere picks the band.
+    private func drag(_ size: CGSize, _ xs: (Double, Double, Double), _ edges: [Double]) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { g in
+                guard pressGate.admit(g.startLocation) else { return }
+                let r = BandPlot.rect(size)
+                if dragging == nil {
+                    let d = [xs.0, xs.1, xs.2].map { abs(BandPlot.x($0, r) - g.startLocation.x) }
+                    guard let best = d.indices.min(by: { d[$0] < d[$1] }), d[best] < 22 else { return }
+                    dragging = best
+                    face.begin()
+                }
+                guard let k = dragging else { return }
+                face.set("\(prefix).x\(k + 1)", BandPlot.hz(g.location.x, r))
+            }
+            .onEnded { g in
+                guard pressGate.end(g.startLocation) else { return }
+                if dragging != nil {
+                    face.end()
+                } else {
+                    let r = BandPlot.rect(size), hz = BandPlot.hz(g.location.x, r)
+                    if let b = (0..<4).first(where: { hz >= edges[$0] && hz < edges[$0 + 1] }) { selected = b } else { selected = 3 }
+                }
+                dragging = nil
+            }
+    }
+}
+
+/// A small key on a screen's glass (a band's ON / SOLO).
+private struct FinisherGlassKey: View {
+    @EnvironmentObject private var face: FaceState
+    @Environment(\.faceAccent) private var accent
+    let id: String
+    let title: String
+
+    var body: some View {
+        let on = face.on(id)
+        Button { face.tap(id, on ? 0 : 1) } label: {
+            Text(title)
+                .font(.system(size: 10, weight: .heavy)).kerning(0.5)
+                .foregroundStyle(on ? accent : FaceGlass.ink.opacity(0.7))
+                .frame(width: 46, height: 22)
+                .background(RoundedRectangle(cornerRadius: 5).fill(on ? accent.opacity(0.18) : Color.black.opacity(0.35)))
+                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(on ? accent : FaceGlass.ink.opacity(0.3), lineWidth: 1))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(face.spec(id).label)
+        .accessibilityValue(on ? "On" : "Off")
+    }
+}
+
+/// The three crossovers as numbers, and a module's power and MODE.
+private struct FinisherCrossoverRow: View {
+    @EnvironmentObject private var face: FaceState
+    @PaletteWatch() private var palette: ColorPalette
+    let prefix: String
+    var mode: String?
+
+    var body: some View {
+        let xs = FinisherSuite.crossovers(face.value("\(prefix).x1"), face.value("\(prefix).x2"), face.value("\(prefix).x3"))
+        HStack(spacing: 8) {
+            ForEach(0..<3, id: \.self) { k in
+                HStack {
+                    Text("XOVER \(k + 1)").font(.system(size: 10, weight: .bold)).kerning(0.6).foregroundStyle(palette.textSecondary)
+                    Spacer(minLength: 4)
+                    Text(faceHzText([xs.0, xs.1, xs.2][k])).font(.system(size: 12, weight: .bold)).monospacedDigit().foregroundStyle(palette.textPrimary)
+                }
+                .padding(.horizontal, 10)
+                .frame(maxWidth: .infinity, minHeight: 30)
+                .stockHybridPlate(palette.panel, corner: 8)
+            }
+            if let mode {
+                FaceKeys(mode, height: 30, fontSize: 10.5, look: .solid, lamp: false).frame(width: 236)
+            }
+        }
+        .frame(height: 30)
+    }
+}
+
+// MARK: DYNAMICS
+
+private struct FinisherDynamicsPage: View {
+    let instance: KitInstance
+    @ObservedObject var meters: FinisherSuiteMeters
+    @State private var band = 2
+
+    var body: some View {
+        let b = band + 1
+        VStack(spacing: KitFaceLayout.gap) {
+            FinisherBandScreen(instance: instance, prefix: "finisher.dyn", selected: $band)
+                .frame(height: 226)
+            FinisherCrossoverRow(prefix: "finisher.dyn", mode: "finisher.dyn.mode")
+            HStack(spacing: KitFaceLayout.gap) {
+                FacePlate(FinisherSuite.bandNames[band], titleSize: 14, padding: 9) {
+                    VStack(spacing: 6) {
+                        FinisherDynamicsCurve(band: b).frame(height: 118)
+                        HStack(alignment: .top, spacing: 4) {
+                            KitFaceKnob("finisher.dyn.par\(b)", size: 44, label: "PARALLEL", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
+                            KitFaceKnob("finisher.dyn.gain\(b)", size: 44, label: "BAND GAIN", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
+                        }
+                        HStack(spacing: 6) {
+                            FaceLatch("finisher.dyn.adaptive", title: "ADAPTIVE", width: 96, height: 26)
+                            FaceLatch("finisher.dyn.auto", title: "AUTO", width: 72, height: 26)
+                        }
+                    }
+                }
+                .frame(width: 220)
+                FacePlate(padding: 9) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        row("LIMITER", ["lthr", "lratio", "latt", "lrel", "lknee"], b)
+                        FaceDivider(vertical: false)
+                        row("COMPRESSOR", ["cthr", "cratio", "catt", "crel", "cknee"], b)
+                    }
+                }
+                FinisherDynamicsMeters(meters: meters, band: band)
+                    .frame(width: 168)
+            }
+            .frame(maxHeight: .infinity)
+        }
+    }
+
+    private func row(_ title: String, _ fields: [String], _ b: Int) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            FaceTitle(title, size: 12.5, rule: true)
+            HStack(alignment: .top, spacing: 2) {
+                ForEach(Array(zip(fields, ["THRESH", "RATIO", "ATTACK", "RELEASE", "KNEE"])), id: \.0) { f, label in
+                    KitFaceKnob("finisher.dyn.\(f)\(b)", size: 42, label: label, top: true, labelSize: 9).frame(maxWidth: .infinity)
+                }
+            }
+        }
+    }
+}
+
+/// The picked band's curve: level in across (−60…0 dB), level out up, the compressor then the
+/// limiter, the thresholds dashed.
+private struct FinisherDynamicsCurve: View {
+    @EnvironmentObject private var face: FaceState
+    @Environment(\.faceAccent) private var accent
+    let band: Int
+
+    var body: some View {
+        let p = "finisher.dyn."
+        let ct = Float(face.value("\(p)cthr\(band)")), cr = Float(face.value("\(p)cratio\(band)")), ck = Float(face.value("\(p)cknee\(band)"))
+        let lt = Float(face.value("\(p)lthr\(band)")), lr = Float(face.value("\(p)lratio\(band)")), lk = Float(face.value("\(p)lknee\(band)"))
+        let color = accent
+        FaceScreen(corner: 8) {
+            Canvas { ctx, size in
+                let r = CGRect(x: 6, y: 6, width: size.width - 12, height: size.height - 12)
+                func pt(_ i: Float, _ o: Float) -> CGPoint {
+                    CGPoint(x: r.minX + CGFloat((i + 60) / 60) * r.width, y: r.maxY - CGFloat(min(max((o + 60) / 60, 0), 1)) * r.height)
+                }
+                var diag = Path(); diag.move(to: pt(-60, -60)); diag.addLine(to: pt(0, 0))
+                ctx.stroke(diag, with: .color(FaceGlass.ink.opacity(0.2)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                for t in [ct, lt] where t < 0 {
+                    var v = Path(); v.move(to: pt(t, -60)); v.addLine(to: pt(t, 0))
+                    ctx.stroke(v, with: .color(FaceGlass.ink.opacity(0.25)), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                }
+                var curve = Path()
+                for k in 0...120 {
+                    let i = -60 + Float(k) / 2
+                    let c = FinisherSuite.curve(i, threshold: ct, ratio: cr, knee: ck)
+                    let l = FinisherSuite.curve(i + c, threshold: lt, ratio: lr, knee: lk)
+                    let q = pt(i, i + c + l)
+                    if k == 0 { curve.move(to: q) } else { curve.addLine(to: q) }
+                }
+                ctx.stroke(curve, with: .color(color), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Band curve")
+        .accessibilityValue(String(format: "compressor %.1f dB, %.1f to 1; limiter %.1f dB, %.1f to 1", ct, cr, lt, lr))
+    }
+}
+
+/// Every band's gain change now (compressor and limiter), the picked band's numbers and DETECT.
+private struct FinisherDynamicsMeters: View {
+    @PaletteWatch() private var palette: ColorPalette
+    @Environment(\.faceAccent) private var accent
+    @ObservedObject var meters: FinisherSuiteMeters
+    let band: Int
+
+    var body: some View {
+        typealias M = FinisherSuite.Meter
+        let comp = (0..<4).map { meters[M.compGR + $0] }, limit = (0..<4).map { meters[M.limitGR + $0] }
+        let color = accent, pick = band
+        return FacePlate(padding: 9) {
+            VStack(spacing: 6) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("LIMITER").font(.system(size: 9, weight: .bold)).foregroundStyle(palette.textSecondary)
+                        Text(String(format: "%.1f dB", limit[band])).font(.system(size: 12, weight: .bold)).monospacedDigit()
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text("COMPRESSOR").font(.system(size: 9, weight: .bold)).foregroundStyle(palette.textSecondary)
+                        Text(String(format: "%.1f dB", comp[band])).font(.system(size: 12, weight: .bold)).monospacedDigit()
+                    }
+                }
+                .foregroundStyle(palette.textPrimary)
+                FaceScreen(corner: 8) {
+                    Canvas { ctx, size in
+                        let w = size.width / 4
+                        for b in 0..<4 {
+                            for (k, v) in [comp[b], limit[b]].enumerated() {
+                                let h = size.height * CGFloat(min(-v / 24, 1))
+                                let x = CGFloat(b) * w + 5 + CGFloat(k) * (w - 10) / 2
+                                let rect = CGRect(x: x, y: 4, width: (w - 14) / 2, height: max(h - 4, 0))
+                                ctx.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(color.opacity(b == pick ? (k == 0 ? 0.6 : 1) : 0.35)))
+                            }
+                            ctx.draw(Text("\(b + 1)").font(.system(size: 9, weight: .bold)).foregroundColor(FaceGlass.ink.opacity(0.8)),
+                                     at: CGPoint(x: CGFloat(b) * w + w / 2, y: size.height - 3), anchor: .bottom)
+                        }
+                    }
+                }
+                .frame(maxHeight: .infinity)
+                .accessibilityElement()
+                .accessibilityLabel("Gain reduction per band")
+                FaceKeys("finisher.dyn.detect", height: 26, fontSize: 9.5, look: .solid, lamp: false)
+            }
+        }
+    }
+}
+
+// MARK: EXCITER
+
+private struct FinisherExciterPage: View {
+    @PaletteWatch() private var palette: ColorPalette
+    let instance: KitInstance
+    @ObservedObject var meters: FinisherSuiteMeters
+    @State private var band = 3
+
+    var body: some View {
+        VStack(spacing: KitFaceLayout.gap) {
+            FinisherBandScreen(instance: instance, prefix: "finisher.exc", selected: $band)
+                .frame(height: 250)
+            FinisherCrossoverRow(prefix: "finisher.exc", mode: "finisher.exc.mode")
+            HStack(spacing: KitFaceLayout.gap) {
+                ForEach(1...4, id: \.self) { b in
+                    FacePlate(FinisherSuite.bandNames[b - 1], rule: b - 1 == band, titleSize: 13.5, padding: 9) {
+                        VStack(spacing: 8) {
+                            HStack(alignment: .top, spacing: 4) {
+                                KitFaceKnob("finisher.exc.amount\(b)", size: 52, label: "AMOUNT", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
+                                KitFaceKnob("finisher.exc.mix\(b)", size: 52, label: "MIX", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
+                            }
+                            FaceKeys("finisher.exc.type\(b)", names: ["TAPE", "TUBE", "TRI", "HARD"], height: 26, fontSize: 9.5, look: .solid, lamp: false)
+                            Text(String(format: "ADDS %.1f %%", meters[FinisherSuite.Meter.harmonics + b - 1]))
+                                .font(.system(size: 10.5, weight: .bold)).monospacedDigit().foregroundStyle(palette.textSecondary)
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: .infinity)
+        }
+    }
+}
+
+// MARK: IMAGER
+
+private struct FinisherImagerPage: View {
+    @EnvironmentObject private var face: FaceState
+    @PaletteWatch() private var palette: ColorPalette
+    let instance: KitInstance
+    @ObservedObject var meters: FinisherSuiteMeters
+    @State private var band = 0
+
+    var body: some View {
+        let widths = (1...4).map { face.value("finisher.img.width\($0)") }
+        VStack(spacing: KitFaceLayout.gap) {
+            FinisherBandScreen(instance: instance, prefix: "finisher.img", selected: $band) { ctx, b, rect in
+                // The band's width: a bar from the middle, 100 % = half the band's height.
+                let w = CGFloat(widths[b] / 200), mid = rect.midY
+                let h = rect.height * 0.62 * w
+                let bar = CGRect(x: rect.midX - min(26, rect.width * 0.3), y: mid - h / 2, width: min(52, rect.width * 0.6), height: h)
+                ctx.stroke(Path(roundedRect: bar, cornerRadius: 4), with: .color(FaceGlass.ink.opacity(0.65)), lineWidth: 1.4)
+                ctx.draw(Text(String(format: "%.0f %%", widths[b])).font(.system(size: 11, weight: .bold)).foregroundColor(FaceGlass.ink),
+                         at: CGPoint(x: rect.midX, y: mid), anchor: .center)
+            }
+            .frame(height: 250)
+            FinisherCrossoverRow(prefix: "finisher.img")
+            HStack(spacing: KitFaceLayout.gap) {
+                ForEach(1...4, id: \.self) { b in
+                    FacePlate(FinisherSuite.bandNames[b - 1], rule: b - 1 == band, titleSize: 13.5, padding: 9) {
+                        VStack(spacing: 6) {
+                            KitFaceKnob("finisher.img.width\(b)", size: 62, label: "WIDTH", top: true, labelSize: 9.5)
+                            let s = meters[FinisherSuite.Meter.sideLevel + b - 1]
+                            Text(s > -100 ? String(format: "SIDES %.1f dB", s) : "SIDES –")
+                                .font(.system(size: 10.5, weight: .bold)).monospacedDigit().foregroundStyle(palette.textSecondary)
+                        }
+                    }
+                }
+                FacePlate("OVERALL", titleSize: 13.5, padding: 9) {
+                    VStack(spacing: 6) {
+                        KitFaceKnob("finisher.width", size: 54, label: "WIDTH", top: true, labelSize: 9.5)
+                        FinisherCorrelation(value: meters[FinisherSuite.Meter.correlation]).frame(height: 30)
+                    }
+                }
+                .frame(width: 150)
+            }
+            .frame(maxHeight: .infinity)
+        }
+    }
+}
+
+/// The output's correlation, −1 (out of phase) … +1 (mono).
+private struct FinisherCorrelation: View {
+    @Environment(\.faceAccent) private var accent
+    let value: Float
+
+    var body: some View {
+        let v = value, color = accent
+        VStack(spacing: 2) {
+            Canvas { ctx, size in
+                let well = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 4)
+                ctx.fill(well, with: .color(FaceGlass.bottom))
+                let x = size.width * CGFloat((min(max(v, -1), 1) + 1) / 2)
+                var mid = Path(); mid.move(to: CGPoint(x: size.width / 2, y: 2)); mid.addLine(to: CGPoint(x: size.width / 2, y: size.height - 2))
+                ctx.stroke(mid, with: .color(FaceGlass.ink.opacity(0.3)), lineWidth: 1)
+                ctx.fill(Path(roundedRect: CGRect(x: x - 3, y: 2, width: 6, height: size.height - 4), cornerRadius: 2), with: .color(color))
+            }
+            .frame(height: 14)
+            Text(String(format: "CORRELATION %+.2f", v)).font(.system(size: 9, weight: .bold)).monospacedDigit().foregroundStyle(FaceGlass.ink.opacity(0.9))
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Correlation")
+        .accessibilityValue(String(format: "%.2f", value))
+    }
+}
+
+// MARK: MAXIMIZER
+
+private enum FinisherGraph: Int, CaseIterable {
+    case limiting, loudness, spectrum
+    var title: String { ["GAIN REDUCTION", "LOUDNESS", "SPECTRUM"][rawValue] }
+}
+
+private struct FinisherMaximizerPage: View {
+    let instance: KitInstance
+    @ObservedObject var meters: FinisherSuiteMeters
+    @State private var graph = FinisherGraph.limiting
+
+    var body: some View {
+        VStack(spacing: KitFaceLayout.gap) {
+            FinisherMaxGraph(instance: instance, meters: meters, graph: $graph)
+                .frame(height: 232)
+            HStack(spacing: KitFaceLayout.gap) {
+                FinisherThresholdMeter(meters: meters)
+                    .frame(width: 176)
+                FacePlate(padding: 9) {
+                    VStack(spacing: 8) {
+                        KitFaceKnob("finisher.max.char", size: 52, label: "CHARACTER", top: true, labelSize: 9.5)
+                        KitFaceKnob("finisher.max.transient", size: 52, label: "TRANSIENT", top: true, labelSize: 9.5)
+                        FaceLatch("finisher.max.tp", title: "TRUE PEAK", width: 112, height: 28)
+                    }
+                }
+                .frame(width: 136)
+                FinisherLoudnessPanel(instance: instance, meters: meters)
+                FacePlate("MODE", titleSize: 13, padding: 9) {
+                    VStack(spacing: 8) {
+                        FaceKeys("finisher.max.mode", height: 26, fontSize: 10, vertical: true, look: .solid, lamp: false)
+                        FinisherMaxNumbers(meters: meters)
+                    }
+                }
+                .frame(width: 132)
+            }
+            .frame(maxHeight: .infinity)
+        }
+    }
+}
+
+/// GAIN REDUCTION (the last 8 s, 0 to −24 dB from the top), LOUDNESS (momentary over the last
+/// 8 s against TARGET) or the SPECTRUM.
+private struct FinisherMaxGraph: View {
+    @EnvironmentObject private var face: FaceState
+    @Environment(\.faceAccent) private var accent
+    let instance: KitInstance
+    @ObservedObject var meters: FinisherSuiteMeters
+    @Binding var graph: FinisherGraph
+
+    var body: some View {
+        let color = accent
+        let target = Float(face.value("finisher.lufs"))
+        let limiting = meters.limiting, loudness = meters.loudness, which = graph
+        FaceScreen(glow: 0.15) {
+            ZStack(alignment: .topLeading) {
+                if which == .spectrum {
+                    FaceSpectrumLayer(instance: instance, color: color, top: 0, bottom: -84, strength: 0.8)
+                        .padding(EdgeInsets(top: 40, leading: 10, bottom: 10, trailing: 10))
+                } else {
+                    Canvas { ctx, size in
+                        let r = CGRect(x: 44, y: 40, width: size.width - 54, height: size.height - 50)
+                        let ink = FaceGlass.ink
+                        let lo: Float = which == .limiting ? -24 : -40, hi: Float = 0
+                        func y(_ db: Float) -> CGFloat { r.minY + CGFloat((hi - min(max(db, lo), hi)) / (hi - lo)) * r.height }
+                        for db in stride(from: hi, through: lo, by: which == .limiting ? -6 : -10) {
+                            var p = Path(); p.move(to: CGPoint(x: r.minX, y: y(db))); p.addLine(to: CGPoint(x: r.maxX, y: y(db)))
+                            ctx.stroke(p, with: .color(ink.opacity(0.08)), lineWidth: 1)
+                            ctx.draw(Text("\(Int(db)) dB").font(.system(size: 9.5, weight: .semibold)).foregroundColor(ink.opacity(0.8)),
+                                     at: CGPoint(x: r.minX - 6, y: y(db)), anchor: .trailing)
+                        }
+                        let values = which == .limiting ? limiting : loudness
+                        let n = values.count
+                        var line = Path(), fill = Path()
+                        for (i, v) in values.enumerated() {
+                            let x = r.minX + CGFloat(i) / CGFloat(max(n - 1, 1)) * r.width
+                            let p = CGPoint(x: x, y: y(v))
+                            if i == 0 { line.move(to: p); fill.move(to: CGPoint(x: x, y: which == .limiting ? r.minY : r.maxY)) }
+                            else { line.addLine(to: p) }
+                            fill.addLine(to: p)
+                        }
+                        fill.addLine(to: CGPoint(x: r.maxX, y: which == .limiting ? r.minY : r.maxY)); fill.closeSubpath()
+                        ctx.fill(fill, with: .color(color.opacity(0.28)))
+                        ctx.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+                        if which == .loudness {
+                            var t = Path(); t.move(to: CGPoint(x: r.minX, y: y(target))); t.addLine(to: CGPoint(x: r.maxX, y: y(target)))
+                            ctx.stroke(t, with: .color(ink.opacity(0.8)), style: StrokeStyle(lineWidth: 1.2, dash: [6, 4]))
+                            ctx.draw(Text(String(format: "TARGET %.1f", target)).font(.system(size: 9.5, weight: .bold)).foregroundColor(ink),
+                                     at: CGPoint(x: r.maxX - 4, y: y(target) - 3), anchor: .bottomTrailing)
+                        }
+                    }
+                }
+                HStack(spacing: 6) {
+                    ForEach(FinisherGraph.allCases, id: \.rawValue) { g in
+                        Button { graph = g } label: {
+                            Text(g.title).font(.system(size: 10.5, weight: .heavy)).kerning(0.6)
+                                .foregroundStyle(g == which ? FaceGlass.top : FaceGlass.ink.opacity(0.8))
+                                .padding(.horizontal, 10).frame(height: 24)
+                                .background(RoundedRectangle(cornerRadius: 5).fill(g == which ? color : Color.black.opacity(0.35)))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(g == which ? .isSelected : [])
+                    }
+                }
+                .padding(10)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(graph.title)
+    }
+}
+
+/// THRESHOLD (−LOUDNESS GAIN) and CEILING as handles on a −30…0 dB meter of what goes in and
+/// what leaves; drag a handle up or down.
+private struct FinisherThresholdMeter: View {
+    @State private var pressGate = PressGate()
+    @EnvironmentObject private var face: FaceState
+    @PaletteWatch() private var palette: ColorPalette
+    @Environment(\.faceAccent) private var accent
+    @ObservedObject var meters: FinisherSuiteMeters
+    @State private var dragging: String?
+
+    var body: some View {
+        let threshold = -face.value("finisher.gain") - Double(meters[FinisherSuite.Meter.lockOffset])
+        let ceiling = face.value("finisher.ceiling")
+        let inPeak = meters[FinisherSuite.Meter.inPeak], outPeak = meters[1]
+        let color = accent, held = dragging
+        FacePlate(padding: 9) {
+            HStack(spacing: 6) {
+                VStack(spacing: 2) {
+                    Text("THRESHOLD").font(.system(size: 9, weight: .bold)).foregroundStyle(palette.textSecondary)
+                    Text(String(format: "%.1f", threshold)).font(.system(size: 14, weight: .bold)).monospacedDigit().foregroundStyle(palette.textPrimary)
+                    Text("dB").font(.system(size: 9, weight: .semibold)).foregroundStyle(palette.textSecondary)
+                }
+                .frame(width: 58)
+                GeometryReader { g in
+                    Canvas { ctx, size in
+                        func y(_ db: Double) -> CGFloat { size.height * CGFloat(min(max(-db / 30, 0), 1)) }
+                        let well = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 5)
+                        ctx.fill(well, with: .linearGradient(Gradient(colors: [FaceGlass.top, FaceGlass.bottom]), startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+                        let w = (size.width - 14) / 2
+                        for (k, v) in [Double(inPeak), Double(outPeak)].enumerated() {
+                            let top = y(min(v, 0))
+                            ctx.fill(Path(roundedRect: CGRect(x: 5 + CGFloat(k) * (w + 4), y: top, width: w, height: size.height - top), cornerRadius: 2),
+                                     with: .color(color.opacity(k == 0 ? 0.5 : 0.9)))
+                        }
+                        for (id, db) in [("finisher.gain", threshold), ("finisher.ceiling", ceiling)] {
+                            var p = Path(); p.move(to: CGPoint(x: 0, y: y(db))); p.addLine(to: CGPoint(x: size.width, y: y(db)))
+                            ctx.stroke(p, with: .color(FaceGlass.ink), lineWidth: held == id ? 2.6 : 1.6)
+                            let handle = CGRect(x: id == "finisher.gain" ? 0 : size.width - 12, y: y(db) - 5, width: 12, height: 10)
+                            ctx.fill(Path(roundedRect: handle, cornerRadius: 2), with: .color(FaceGlass.ink))
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .gesture(drag(g.size, threshold: threshold, ceiling: ceiling))
+                }
+                .frame(width: 44)
+                VStack(spacing: 2) {
+                    Text("CEILING").font(.system(size: 9, weight: .bold)).foregroundStyle(palette.textSecondary)
+                    Text(String(format: "%.1f", ceiling)).font(.system(size: 14, weight: .bold)).monospacedDigit().foregroundStyle(palette.textPrimary)
+                    Text("dB").font(.system(size: 9, weight: .semibold)).foregroundStyle(palette.textSecondary)
+                }
+                .frame(width: 50)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Threshold and ceiling")
+        .accessibilityValue(String(format: "threshold %.1f dB, ceiling %.1f dB", threshold, ceiling))
+        .accessibilityAdjustableAction { dir in
+            let g = face.value("finisher.gain")
+            face.tap("finisher.gain", min(24, max(0, g + (dir == .increment ? 0.5 : -0.5))))
+        }
+    }
+
+    /// The handle nearest the press moves (THRESHOLD sets LOUDNESS GAIN); one undo step a drag.
+    private func drag(_ size: CGSize, threshold: Double, ceiling: Double) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { g in
+                guard pressGate.admit(g.startLocation) else { return }
+                func y(_ db: Double) -> CGFloat { size.height * CGFloat(min(max(-db / 30, 0), 1)) }
+                if dragging == nil {
+                    let dt = abs(y(threshold) - g.startLocation.y), dc = abs(y(ceiling) - g.startLocation.y)
+                    dragging = dt <= dc ? "finisher.gain" : "finisher.ceiling"
+                    face.begin()
+                }
+                let db = -Double(g.location.y / max(size.height, 1)) * 30
+                if dragging == "finisher.gain" {
+                    face.set("finisher.gain", min(24, max(0, -db - Double(meters[FinisherSuite.Meter.lockOffset]))))
+                } else {
+                    face.set("finisher.ceiling", min(0, max(-6, db)))
+                }
+            }
+            .onEnded { g in
+                guard pressGate.end(g.startLocation) else { return }
+                if dragging != nil { face.end() }
+                dragging = nil
+            }
+    }
+}
+
+/// The loudness readings with TARGET and TARGET LOCK.
+private struct FinisherLoudnessPanel: View {
+    @EnvironmentObject private var face: FaceState
+    @PaletteWatch() private var palette: ColorPalette
+    @Environment(\.faceAccent) private var accent
+    let instance: KitInstance
+    @ObservedObject var meters: FinisherSuiteMeters
+
+    var body: some View {
+        typealias M = FinisherSuite.Meter
+        let integrated = meters[M.integrated], target = Float(face.value("finisher.lufs"))
+        let locked = face.on("finisher.lock")
+        let miss = integrated > -70 ? integrated - target : 0
+        return FacePlate("LOUDNESS", titleSize: 13, padding: 9) {
+            VStack(spacing: 7) {
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("INTEGRATED").font(.system(size: 9, weight: .bold)).foregroundStyle(palette.textSecondary)
+                        Text(integrated > -70 ? String(format: "%.1f LUFS", integrated) : "– LUFS")
+                            .font(.system(size: 19, weight: .heavy)).monospacedDigit().foregroundStyle(palette.textPrimary)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text(integrated <= -70 ? "TARGET" : (abs(miss) < 0.5 ? "ON TARGET" : (miss < 0 ? "BELOW TARGET" : "ABOVE TARGET")))
+                            .font(.system(size: 9, weight: .bold)).foregroundStyle(accent)
+                        Text(integrated > -70 ? String(format: "%+.1f LU", miss) : "–")
+                            .font(.system(size: 14, weight: .bold)).monospacedDigit().foregroundStyle(palette.textPrimary)
+                    }
+                }
+                HStack(spacing: 5) {
+                    cell("MOM", meters[0]); cell("ST", meters[M.shortTerm])
+                    cell("LRA", meters[M.range], lu: true); cell("TP", meters[M.truePeakMax])
+                }
+                HStack(spacing: 6) {
+                    Text("TARGET").font(.system(size: 10, weight: .bold)).foregroundStyle(palette.textSecondary)
+                    stepKey("minus", -0.5)
+                    Text(String(format: "%.1f", target)).font(.system(size: 15, weight: .heavy)).monospacedDigit()
+                        .foregroundStyle(palette.textPrimary).frame(width: 52)
+                    stepKey("plus", 0.5)
+                    Spacer(minLength: 0)
+                    Button { instance.hand(LufsMeter.Reset()) } label: {
+                        Image(systemName: "arrow.counterclockwise").font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(palette.textPrimary).frame(width: 30, height: 26)
+                            .faceKey(on: false, accent: accent).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Reset loudness")
+                }
+                Button { face.tap("finisher.lock", locked ? 0 : 1) } label: {
+                    Text(locked ? String(format: "TARGET LOCKED  %+.1f dB", meters[M.lockOffset]) : "LOCK TO TARGET")
+                        .font(.system(size: 11.5, weight: .heavy)).kerning(0.6).monospacedDigit()
+                        .foregroundStyle(locked ? Color.white : palette.textPrimary)
+                        .frame(maxWidth: .infinity, minHeight: 30)
+                        .faceKey(on: locked, accent: accent, look: .solid)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Target lock")
+                .accessibilityValue(locked ? "On" : "Off")
+            }
+        }
+    }
+
+    private func cell(_ title: String, _ v: Float, lu: Bool = false) -> some View {
+        VStack(spacing: 1) {
+            Text(title).font(.system(size: 8.5, weight: .bold)).foregroundStyle(palette.textSecondary)
+            Text(lu ? String(format: "%.1f", v) : (v > -70 ? String(format: "%.1f", v) : "–"))
+                .font(.system(size: 12, weight: .bold)).monospacedDigit().foregroundStyle(palette.textPrimary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 34)
+        .background(RoundedRectangle(cornerRadius: 6).fill(palette.well.opacity(0.6)))
+    }
+
+    private func stepKey(_ symbol: String, _ by: Double) -> some View {
+        Button {
+            let spec = face.spec("finisher.lufs")
+            face.tap("finisher.lufs", min(spec.maximum, max(spec.minimum, ((face.value("finisher.lufs") + by) * 2).rounded() / 2)))
+        } label: {
+            Image(systemName: symbol).font(.system(size: 11, weight: .bold)).foregroundStyle(palette.textPrimary)
+                .frame(width: 26, height: 26).faceKey(on: false, accent: accent).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(by > 0 ? "Raise target" : "Lower target")
+    }
+}
+
+/// CREST Δ (how much the peak-to-average shrank), the release in use and the highest true peak.
+private struct FinisherMaxNumbers: View {
+    @PaletteWatch() private var palette: ColorPalette
+    @ObservedObject var meters: FinisherSuiteMeters
+
+    var body: some View {
+        typealias M = FinisherSuite.Meter
+        let crestIn = meters[M.inPeak] - meters[M.inRMS], crestOut = meters[1] - meters[M.outRMS]
+        let live = meters[M.inRMS] > -100 && meters[M.outRMS] > -100
+        return VStack(alignment: .leading, spacing: 3) {
+            number("CREST Δ", live ? String(format: "%+.1f dB", crestOut - crestIn) : "–")
+            number("RELEASE", String(format: "%.0f ms", meters[M.releaseMs]))
+            number("TP MAX", meters[M.truePeakMax] > -100 ? String(format: "%.1f", meters[M.truePeakMax]) : "–")
+        }
+    }
+
+    private func number(_ title: String, _ value: String) -> some View {
+        HStack {
+            Text(title).font(.system(size: 9, weight: .bold)).foregroundStyle(palette.textSecondary)
+            Spacer(minLength: 2)
+            Text(value).font(.system(size: 10.5, weight: .bold)).monospacedDigit().foregroundStyle(palette.textPrimary)
+        }
+    }
+}

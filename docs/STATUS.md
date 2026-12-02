@@ -14,6 +14,18 @@ prompts, no "(date, name)" in titles). Titles are "### Build verification (2026-
 
 ## What changed (date)".
 
+## What changed (2026-12-02): FINISHER is a full mastering suite
+
+- FINISHER now has five pages, picked by the keys along its top. Each key's light switches that module on or off. The IN / OUT column on the right is always there: input and output peak and RMS, INPUT and OUTPUT, GAIN MATCH and POWER.
+- **ASSIST** keeps everything FINISHER did before: LISTEN, LOUDNESS TARGET, CHARACTER, the six-band TONE, GLUE, WIDTH and IMPORT REFERENCE.
+- **DYNAMICS** is a four-band compressor and limiter. The screen shows the sound's spectrum split into LOW, LOW MID, HIGH MID and HIGH. Drag a line to move a crossover, use each band's ON and SOLO on the glass, and tap a band to edit it. Each band has its own limiter and compressor (THRESH, RATIO, ATTACK, RELEASE, KNEE), PARALLEL and BAND GAIN, with its curve drawn. STEREO or MID / SIDE, DETECT (PEAK, ENV, RMS), ADAPTIVE release and AUTO gain apply to all bands, and a meter shows every band's gain change.
+- **EXCITER** adds harmonics in four bands. Each band has AMOUNT, MIX and a TYPE (TAPE, TUBE, TRIODE, HARD), and shows how much it adds. It works in STEREO, MID ONLY or SIDE ONLY.
+- **IMAGER** sets the width of each band from mono (0 %) to twice as wide (200 %). Each band's width is drawn on the spectrum, and there is an overall WIDTH and a correlation meter.
+- **MAXIMIZER** sets the loudness. Drag THRESHOLD and CEILING on the meter. CHARACTER sets the release, TRANSIENT lets hits through, and TRUE PEAK holds the ceiling between samples. MODE is CLEAN, PUNCH, SMOOTH or LOUD. The screen shows the last 8 seconds of gain reduction or loudness against your target, or the spectrum. The loudness panel reads integrated, short-term and momentary loudness, LRA and true peak against TARGET. **LOCK TO TARGET** moves the gain until the short-term loudness sits on the target, and keeps that gain when you unlock it.
+- Five new presets in Mastering Suite: Multiband Glue, Loud and Punchy, Bright and Wide, Warm Tape Master and Locked to -14.
+- CPU: 1.76 % of one core with every module on and working, and 0.64 % as it loads (ASSIST and MAXIMIZER).
+- iPad check: put FINISHER on the master. Turn on DYNAMICS, drag a crossover, SOLO a band, then pull its THRESH down. On MAXIMIZER, drag THRESHOLD down, press LOCK TO TARGET, and watch the integrated reading settle.
+
 ## What changed (2026-12-02): PRISM EQ filter menu shows each shape
 
 - In PRISM EQ, the band's filter type menu now draws a small curve next to every type (Bell, Low Shelf, High Shelf, Low Cut, High Cut, Notch, Band Pass, Tilt, Flat Tilt, All Pass), so you can see the shape before you pick it. The drawings match the one on the band's type button and take the menu's text colour.

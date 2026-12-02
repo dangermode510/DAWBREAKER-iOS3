@@ -447,6 +447,16 @@ enum ParameterDisplay {
         for o in 1...3 { l[ParameterID("vector.fine\(o)")] = { _, v, _ in String(format: "%+.0f ct", v) } }
         for b in 1...8 { l[ParameterID("truephase.q\(b)")] = { _, v, _ in String(format: v < 1 ? "Q %.2f" : "Q %.1f", v) } }
         for b in 1...4 { l[ParameterID("quadpress.ratio\(b)")] = { _, v, _ in ratio(v) } }
+        // FINISHER: the band ratios, EXCITER drive; MAX CHARACTER as the release it sets (FinisherSuite.releaseMs);
+        // TARGET in LUFS.
+        for b in 1...4 {
+            l[ParameterID("finisher.dyn.cratio\(b)")] = { _, v, _ in ratio(v) }
+            l[ParameterID("finisher.dyn.lratio\(b)")] = { _, v, _ in ratio(v) }
+            // EXCITER AMOUNT as the drive into its curve (FinisherSuite.exciterDriveDB).
+            l[ParameterID("finisher.exc.amount\(b)")] = { _, v, _ in String(format: "+%.1f dB", 24 * (max(v, 0) / 10).squareRoot()) }
+        }
+        l["finisher.max.char"] = { _, v, _ in ms(80 * pow(2, (v - 3) * 0.5)) }
+        l["finisher.lufs"] = { _, v, _ in String(format: "%.1f LUFS", v) }
         for t in 1...26 {
             l[ParameterID("tapgrid.pitch\(t)")] = semis
             // With SYNC on (context GRID + 1) the time the tap plays: whole steps of GRID at the tempo.

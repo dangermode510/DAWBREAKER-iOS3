@@ -77,6 +77,8 @@ final class StereoLoudness {
     private let tpFilter: KitStore<Float>
     private let tpHistory = KitStore(repeating: Float(0), count: 2 * StereoLoudness.taps)
     private var tpIndex = 0
+    /// The interpolator's largest phase sum of |taps| (how far a point between samples can reach).
+    private let tpReach: Float
     private(set) var peakL: Float = 0, peakR: Float = 0
     private(set) var momentary = LufsMeter.silent, shortTerm = LufsMeter.silent, integrated = LufsMeter.silent
     private(set) var range: Float = 0
@@ -88,6 +90,13 @@ final class StereoLoudness {
         ImmersiveLoudnessMeter.designOversampler(&h)
         tpFilter = KitStore({ 0 }, count: h.count)
         for i in h.indices { tpFilter[i] = h[i] }
+        var reach: Float = 1
+        for p in 0..<StereoLoudness.phases {
+            var sum: Float = 0
+            for k in 0..<StereoLoudness.taps { sum += abs(h[p + StereoLoudness.phases * k]) }
+            reach = max(reach, sum)
+        }
+        tpReach = reach * 1.0001
     }
 
     deinit { recent.free(); gateBlocks.free(); gatePower.free(); shortBins.free(); shortPower.free(); tpFilter.free(); tpHistory.free() }
@@ -146,6 +155,20 @@ final class StereoLoudness {
         let taps = StereoLoudness.taps, phases = StereoLoudness.phases
         var pl = peakL, pr = peakR
         var idx = tpIndex
+        // No point between samples can exceed the samples around it times the interpolator's
+        // largest phase sum of |taps| (`tpReach`): a block that cannot raise either peak (both
+        // sides, this block and the history) only keeps its newest samples as history.
+        var sl: Float = 0, sr: Float = 0
+        for i in 0..<n { sl = max(sl, abs(l[i])); sr = max(sr, abs(r[i])) }
+        for k in 0..<taps { sl = max(sl, abs(tpHistory[k])); sr = max(sr, abs(tpHistory[taps + k])) }
+        if sl * tpReach <= pl && sr * tpReach <= pr {
+            for i in max(0, n - taps)..<n {
+                let j = (idx + i) % taps
+                tpHistory[j] = l[i]; tpHistory[taps + j] = r[i]
+            }
+            tpIndex = (idx + n) % taps
+            return
+        }
         for i in 0..<n {
             tpHistory[idx] = l[i]; tpHistory[taps + idx] = r[i]
             for p in 0..<phases {

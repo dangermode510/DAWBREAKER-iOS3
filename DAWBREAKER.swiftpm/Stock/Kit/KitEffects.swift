@@ -217,16 +217,37 @@ enum KitEffects {
     static let finisher: KitDefinition = {
         var eq: [KitControl] = [.big("finisher.eqamount")]
         for i in 1...6 { eq.append(.knob("finisher.eq\(i)")) }
+        // DYNAMICS, EXCITER and IMAGER: the module's power, crossovers and mode, then each band.
+        var dynamics: [KitControl] = [.toggle("finisher.dyn.on"), .knob("finisher.dyn.x1"), .knob("finisher.dyn.x2"), .knob("finisher.dyn.x3"),
+                                      .keys("finisher.dyn.mode"), .keys("finisher.dyn.detect"), .toggle("finisher.dyn.adaptive"), .toggle("finisher.dyn.auto")]
+        var exciter: [KitControl] = [.toggle("finisher.exc.on"), .knob("finisher.exc.x1"), .knob("finisher.exc.x2"), .knob("finisher.exc.x3"),
+                                     .keys("finisher.exc.mode")]
+        var imager: [KitControl] = [.toggle("finisher.img.on"), .knob("finisher.img.x1"), .knob("finisher.img.x2"), .knob("finisher.img.x3")]
+        for b in 1...4 {
+            dynamics += ["on", "solo"].map { .toggle("finisher.dyn.\($0)\(b)") }
+                + ["cthr", "cratio", "catt", "crel", "cknee", "lthr", "lratio", "latt", "lrel", "lknee", "par", "gain"].map { .knob("finisher.dyn.\($0)\(b)") }
+            exciter += [.toggle("finisher.exc.on\(b)"), .toggle("finisher.exc.solo\(b)"), .knob("finisher.exc.amount\(b)"),
+                        .knob("finisher.exc.mix\(b)"), .keys("finisher.exc.type\(b)")]
+            imager += [.toggle("finisher.img.on\(b)"), .toggle("finisher.img.solo\(b)"), .knob("finisher.img.width\(b)")]
+        }
         let d = KitDefinition(typeID: "danger.finisher", name: "FINISHER",
-                              subtitle: "Mastering assistant · listens, then sets EQ, glue and loudness", kind: .audioEffect, category: .dynamics,
+                              subtitle: "Mastering suite · maximizer, multiband dynamics, exciter, imager", kind: .audioEffect, category: .dynamics,
                               tags: ["mastering", "master", "assistant", "loudness", "lufs", "limiter", "finish", "polish", "auto",
-                                     "reference", "match", "dynamics match", "reference track"],
+                                     "reference", "match", "dynamics match", "reference track", "maximizer", "true peak", "multiband",
+                                     "compressor", "exciter", "harmonics", "saturation", "imager", "stereo width", "crossover"],
                               params: Finisher.params,
-                              sections: [KitSection("LISTEN", [.toggle("finisher.analyze"), .keys("finisher.target")]),
-                                         KitSection("CHARACTER", [.keys("finisher.character")]),
+                              sections: [KitSection("ASSIST", [.toggle("finisher.assist.on"), .toggle("finisher.analyze"), .keys("finisher.target"),
+                                                               .keys("finisher.character")]),
                                          KitSection("TONE", eq),
-                                         KitSection("DYNAMICS · SPACE", [.knob("finisher.glue"), .knob("finisher.width")]),
-                                         KitSection("OUTPUT", [.big("finisher.gain"), .knob("finisher.ceiling"), .toggle("finisher.on")])],
+                                         KitSection("GLUE · WIDTH", [.knob("finisher.glue"), .knob("finisher.width")]),
+                                         KitSection("DYNAMICS", dynamics),
+                                         KitSection("EXCITER", exciter),
+                                         KitSection("IMAGER", imager),
+                                         KitSection("MAXIMIZER", [.toggle("finisher.max.on"), .big("finisher.gain"), .knob("finisher.ceiling"),
+                                                                  .knob("finisher.max.char"), .knob("finisher.max.transient"), .keys("finisher.max.mode"),
+                                                                  .toggle("finisher.max.tp"), .knob("finisher.lufs"), .toggle("finisher.lock")]),
+                                         KitSection("OUTPUT", [.knob("finisher.input"), .knob("finisher.output"), .toggle("finisher.gainmatch"),
+                                                               .toggle("finisher.on")])],
                               effect: { FinisherDSP() })
         d.accent = Color(red: 0.95, green: 0.80, blue: 0.35)
         d.face = { InstrumentFaces.finisher($0) }
@@ -255,6 +276,22 @@ enum KitEffects {
             }
         }
         d.onChange = { inst in
+            // A numeric LOUDNESS TARGET picked is also the MAXIMIZER's TARGET (not when both moved
+            // at once, as a preset does).
+            let target = Int(inst.model.value("finisher.target").rounded()), lufs = inst.model.value("finisher.lufs")
+            let lastTarget = inst.cache["target"] as? Int, lastLUFS = inst.cache["lufs"] as? Double
+            inst.cache["target"] = target
+            inst.cache["lufs"] = lufs
+            if let lastTarget, lastTarget != target, lastLUFS == lufs, target >= 0, target < Finisher.targetLUFS.count {
+                inst.model.set("finisher.lufs", Finisher.targetLUFS[target])
+            }
+            // TARGET LOCK off: its ride is written into LOUDNESS GAIN (the DSP holds it until then).
+            let locked = inst.model.value("finisher.lock") >= 0.5, wasLocked = inst.cache["locked"] as? Bool ?? false
+            inst.cache["locked"] = locked
+            if wasLocked && !locked, let dsp = inst.processor?.dsp as? FinisherDSP, dsp.lockOffset != 0 {
+                let gain = min(max(inst.model.value("finisher.gain") + Double(dsp.lockOffset), 0), 24)
+                inst.model.setMany("Keep Target Lock") { v, _ in v[Finisher.gain] = gain }
+            }
             let listening = inst.model.value("finisher.analyze") >= 0.5
             let was = inst.cache["listening"] as? Bool ?? false
             inst.cache["listening"] = listening
@@ -263,7 +300,6 @@ enum KitEffects {
             let heard = dsp.heard()
             guard heard.lufs > -70 else { inst.model.status = "Nothing heard: play the song while LISTEN is on"; return }
             let character = Int(inst.model.value("finisher.character").rounded())
-            let target = Int(inst.model.value("finisher.target").rounded())
             let x = inst.model.extras
             if target == Finisher.referenceTarget, let refSpectrum = x.numbers["refSpectrum"], let ref = Finisher.Dynamics(x.numbers["refDynamics"]) {
                 let envelope = dsp.heardEnvelope(), name = x.strings["referenceName"] ?? "the reference"

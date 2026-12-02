@@ -2,24 +2,20 @@
 import SwiftUI
 import Combine
 
-// MARK: - FINISHER, TRUEPHASE EQ and MIRROR EQ faces
+// MARK: - TRUEPHASE EQ and MIRROR EQ faces (FINISHER's is in UI/EffectFacesFinisher.swift)
 //
-// The three stock Audio FX with their own face, laid out after their approved designs and built
+// Stock Audio FX with their own face, laid out after their approved designs and built
 // from the instrument faces' pieces (UI/InstrumentFaceKit.swift): every control is the real
 // parameter, the surfaces follow the shell's tone and theme, each keeps its colour. The screens
 // are live: TRUEPHASE and MIRROR draw the output's spectrum 60 times a second under their
-// curves (UI/FaceSpectrum.swift); FINISHER's meters jump with every peak and hold it.
+// curves (UI/FaceSpectrum.swift).
 
 extension FaceAccent {
-    static let finisher = FaceAccent(light: Color(red: 0.76, green: 0.58, blue: 0.12), dark: Color(red: 0.95, green: 0.80, blue: 0.35))
     static let truePhase = FaceAccent(light: Color(red: 0.13, green: 0.52, blue: 0.82), dark: Color(red: 0.45, green: 0.80, blue: 0.95))
     static let mirror = FaceAccent(light: Color(red: 0.55, green: 0.33, blue: 0.85), dark: Color(red: 0.78, green: 0.62, blue: 0.98))
 }
 
 extension InstrumentFaces {
-    @MainActor static func finisher(_ i: KitInstance) -> AnyView {
-        AnyView(InstrumentFaceRoot(instance: i, accent: .finisher) { FinisherFace(instance: i) })
-    }
     @MainActor static func truePhase(_ i: KitInstance) -> AnyView {
         AnyView(InstrumentFaceRoot(instance: i, accent: .truePhase) { TruePhaseFace(instance: i) })
     }
@@ -77,53 +73,6 @@ enum EQPlot {
 /// The plot's area inside a screen, as padding (the live spectrum sits exactly in it).
 func plotInsets(top: CGFloat) -> EdgeInsets { EdgeInsets(top: top, leading: 54, bottom: 26, trailing: 16) }
 
-// MARK: FINISHER
-
-/// FINISHER's meters with peak hold: loudness, peak, limiting, and how long it has listened.
-private final class FinisherMeters: ObservableObject {
-    struct Reading: Equatable {
-        var lufs: Float = -120, peak: Float = -120, limit: Float = 0
-        var lufsHold: Float = -120, peakHold: Float = -120, limitHold: Float = 0
-        var heard: Float = 0
-        var listening = false
-    }
-
-    @Published private(set) var reading = Reading()
-    private weak var instance: KitInstance?
-    private var timer: Timer?
-    private var holds: (Int, Int, Int) = (0, 0, 0)
-    private var held = Reading()
-
-    init(_ instance: KitInstance) {
-        self.instance = instance
-        let t = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in self?.tick() }
-        RunLoop.main.add(t, forMode: .common)
-        timer = t
-    }
-    deinit { timer?.invalidate() }
-
-    private func tick() {
-        guard let m = instance?.mailbox.meters else { return }
-        var r = Reading(lufs: m[0], peak: m[1], limit: m[2], heard: m[3], listening: m[4] > 0.5)
-        // Peaks hold for a second, then fall 20 dB a second.
-        func hold(_ now: Float, _ was: Float, _ count: inout Int, up: Bool) -> Float {
-            let higher = up ? now >= was : now <= was
-            if higher { count = 60; return now }
-            if count > 0 { count -= 1; return was }
-            return up ? max(now, was - 0.33) : min(now, was + 0.33)
-        }
-        held.lufsHold = hold(r.lufs, held.lufsHold, &holds.0, up: true)
-        held.peakHold = hold(r.peak, held.peakHold, &holds.1, up: true)
-        held.limitHold = hold(r.limit, held.limitHold, &holds.2, up: false)
-        r.lufsHold = held.lufsHold; r.peakHold = held.peakHold; r.limitHold = held.limitHold
-        let q = { (v: Float) in (v * 10).rounded() / 10 }
-        r.lufs = q(r.lufs); r.peak = q(r.peak); r.limit = q(r.limit)
-        r.lufsHold = q(r.lufsHold); r.peakHold = q(r.peakHold); r.limitHold = q(r.limitHold)
-        r.heard = r.heard.rounded()
-        if r != reading { reading = r }
-    }
-}
-
 /// A row of lamp segments (LED meter) in a dark well, filled from the left (or, for gain
 /// reduction, from the right), with a held peak.
 struct FaceSegmentMeter: View {
@@ -152,170 +101,6 @@ struct FaceSegmentMeter: View {
                 let fill: Color = on ? color : (isPeak ? color.opacity(0.85) : Color.white.opacity(0.07))
                 ctx.fill(Path(roundedRect: r, cornerRadius: 1.5), with: .color(fill))
                 if on { ctx.fill(Path(roundedRect: r.insetBy(dx: 0, dy: r.height * 0.15), cornerRadius: 1), with: .color(Color.white.opacity(0.18))) }
-            }
-        }
-    }
-}
-
-private struct FinisherFace: View {
-    @EnvironmentObject private var face: FaceState
-    @PaletteWatch() private var palette: ColorPalette
-    @Environment(\.faceAccent) private var accent
-    let instance: KitInstance
-    @StateObject private var meters: FinisherMeters
-    @State private var importing = false
-
-    init(instance: KitInstance) {
-        self.instance = instance
-        _meters = StateObject(wrappedValue: FinisherMeters(instance))
-    }
-
-    var body: some View {
-        let m = meters.reading
-        VStack(spacing: KitFaceLayout.gap) {
-            header(m).frame(height: 70)
-            HStack(spacing: KitFaceLayout.gap) {
-                meter("LOUDNESS", text: m.lufs > -70 ? String(format: "%.1f LUFS", m.lufs) : "– LUFS", value: m.lufs, hold: m.lufsHold,
-                      range: -40...0, marks: [-40, -30, -20, -10, 0], unit: "LUFS")
-                meter("PEAK", text: m.peak > -100 ? String(format: "%.1f dB", m.peak) : "– dB", value: m.peak, hold: m.peakHold,
-                      range: -40...0, marks: [-40, -30, -20, -10, 0], unit: "dB")
-                meter("LIMITING", text: String(format: "%.1f dB", m.limit), value: m.limit, hold: m.limitHold,
-                      range: -12...0, marks: [-12, -9, -6, -3, 0], unit: "dB", fromRight: true)
-            }
-            .frame(height: 128)
-            HStack(spacing: KitFaceLayout.gap) {
-                FacePlate(padding: 10) {
-                    HStack(spacing: 14) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            FaceTitle("LISTEN", size: 15)
-                            FaceOnOff("finisher.analyze", look: .solid, height: 32, lamp: false).frame(width: 156)
-                        }
-                        FaceDivider()
-                        VStack(alignment: .leading, spacing: 8) {
-                            FaceTitle("LOUDNESS TARGET", size: 15)
-                            FaceKeys("finisher.target", height: 32, fontSize: 12, look: .solid, lamp: false)
-                        }
-                    }
-                }
-                .frame(width: 584)
-                FacePlate(padding: 10) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        FaceTitle("CHARACTER", size: 15)
-                        FaceKeys("finisher.character", height: 32, fontSize: 12, look: .solid, lamp: false)
-                    }
-                }
-            }
-            .frame(height: 84)
-            FacePlate("TONE", titleSize: 16, padding: 10) {
-                HStack(alignment: .top, spacing: 8) {
-                    KitFaceKnob("finisher.eqamount", size: 100, label: "EQ AMOUNT", top: true, labelSize: 11)
-                        .frame(width: 150)
-                    FaceDivider()
-                    ForEach(1...6, id: \.self) { i in
-                        KitFaceKnob("finisher.eq\(i)", size: 76, top: true, labelSize: 11)
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 14)
-                    }
-                }
-            }
-            .frame(height: 182)
-            HStack(spacing: KitFaceLayout.gap) {
-                FacePlate("DYNAMICS  ·  SPACE", titleSize: 16, padding: 10) {
-                    HStack(alignment: .top, spacing: 8) {
-                        KitFaceKnob("finisher.glue", size: 84, top: true, labelSize: 11).frame(maxWidth: .infinity)
-                        FaceDivider()
-                        KitFaceKnob("finisher.width", size: 84, top: true, labelSize: 11).frame(maxWidth: .infinity)
-                    }
-                }
-                .frame(width: 386)
-                FacePlate("OUTPUT", titleSize: 16, padding: 10) {
-                    HStack(alignment: .top, spacing: 8) {
-                        KitFaceKnob("finisher.gain", size: 84, top: true, labelSize: 11).frame(maxWidth: .infinity)
-                        FaceDivider()
-                        KitFaceKnob("finisher.ceiling", size: 84, top: true, labelSize: 11).frame(maxWidth: .infinity)
-                        FaceDivider()
-                        VStack(spacing: 10) {
-                            FaceLabel("POWER", size: 11)
-                            FaceOnOff("finisher.on", look: .solid, height: 34, lamp: false).frame(width: 160)
-                        }
-                        .padding(.top, 24)
-                        .frame(maxWidth: .infinity)
-                    }
-                }
-            }
-            .frame(maxHeight: .infinity)
-        }
-        .modifier(SampleImport(instance: instance, importing: $importing))
-        .modifier(SampleDrop(instance: instance))
-    }
-
-    /// NAME, then what it is doing and how long it has listened.
-    private func header(_ m: FinisherMeters.Reading) -> some View {
-        let status: String = {
-            if m.listening { return "LISTENING  ·  \(Int(m.heard)) s heard" }
-            if let s = face.model.status { return s.uppercased() }
-            return "PRESS LISTEN AND PLAY THE SONG'S LOUDEST PART, THEN PRESS IT AGAIN"
-        }()
-        // A minute of listening fills the bar (it can stop sooner).
-        let progress = CGFloat(min(max(m.heard / 60, 0), 1))
-        return HStack(spacing: 18) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("FINISHER").font(.system(size: 32, weight: .black)).foregroundStyle(palette.textPrimary)
-                Text("Mastering assistant").font(.system(size: 13, weight: .semibold)).foregroundStyle(palette.textPrimary.opacity(0.75))
-            }
-            .fixedSize()
-            Rectangle().fill(palette.textPrimary.opacity(0.18)).frame(width: 1, height: 42)
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    KitFaceLamp(on: m.listening, size: 8)
-                    Text(status).font(.system(size: 13.5, weight: .bold)).foregroundStyle(palette.textPrimary)
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                }
-                GeometryReader { g in
-                    Capsule()
-                        .fill(m.heard > 0 ? accent : Color.clear)
-                        .frame(width: max(12, g.size.width * progress), height: 12)
-                        .frame(width: g.size.width, height: 12, alignment: .leading)
-                        .background(NeuCapsule(style: .inset, fill: palette.well, depth: 1.5))
-                }
-                .frame(height: 12)
-                .frame(maxWidth: 520)
-            }
-            Spacer(minLength: 0)
-            // A reference to match (LOUDNESS TARGET › REFERENCE); a sound dropped on the face does the same.
-            VStack(alignment: .trailing, spacing: 4) {
-                FaceActionKey(title: "IMPORT REFERENCE", symbol: "square.and.arrow.down", width: 210) { importing = true }
-                Text(face.model.extras.strings["referenceName"].map { "REF: \($0)" } ?? "NO REFERENCE")
-                    .font(.system(size: 10.5, weight: .bold)).kerning(0.6)
-                    .foregroundStyle(palette.textPrimary.opacity(0.7))
-                    .lineLimit(1).truncationMode(.middle)
-                    .frame(width: 210, alignment: .trailing)
-            }
-        }
-        .padding(.horizontal, 18)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .stockHybridPlate(palette.panel, corner: KitFaceLayout.plateCorner)
-    }
-
-    private func meter(_ title: String, text: String, value: Float, hold: Float, range: ClosedRange<Float>, marks: [Int], unit: String,
-                       fromRight: Bool = false) -> some View {
-        FacePlate(padding: 12, fit: false) {
-            VStack(spacing: 6) {
-                HStack {
-                    FaceTitle(title, size: 15)
-                    Spacer()
-                    Text(text).font(.system(size: 15, weight: .bold)).monospacedDigit().foregroundStyle(palette.textPrimary)
-                }
-                FaceSegmentMeter(value: value, hold: hold, range: range, fromRight: fromRight)
-                    .frame(height: 34)
-                HStack(spacing: 0) {
-                    ForEach(Array(marks.enumerated()), id: \.offset) { i, mark in
-                        Text(mark == 0 ? "0" : "\(mark)").font(.system(size: 10.5, weight: .semibold)).monospacedDigit()
-                            .foregroundStyle(palette.textPrimary.opacity(0.85))
-                        if i < marks.count - 1 { Spacer(minLength: 0) }
-                    }
-                }
-                Text(unit).font(.system(size: 9.5, weight: .semibold)).foregroundStyle(palette.textSecondary)
             }
         }
     }

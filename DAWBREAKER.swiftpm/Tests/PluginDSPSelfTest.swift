@@ -56,6 +56,7 @@ enum PluginDSPSelfTest {
         "mp.ytarget": "Y's control in CUSTOM only (tools/motionpad CUSTOM line)",
         "mp.gesture": "RECORD and PLAY act over bars (tools/motionpad GESTURE lines)",
         "mp.gestureLen": "the GESTURE loop's length (tools/motionpad GESTURE lines)",
+        "finisher.lufs": "FINISHER's TARGET: heard only through TARGET LOCK's ride, after a second of sound and at 1 dB a second (tools/finisher TARGET LOCK lines)",
         "ss.bclink": "SUPER SAMPLER's BIT STEREO: heard only with BITS and DITHER both on (tools/supersampler BIT STEREO lines)",
     ]
 
@@ -285,6 +286,11 @@ enum PluginDSPSelfTest {
         func state(_ values: [String: Double]) -> KitState { var k = KitState(); k.values = values; return k }
         var tapValues = ["tapgrid.grid": Double(TapGrid.grids.firstIndex(of: "1/32") ?? 1), "tapgrid.sync": 0]
         for t in 1...8 { tapValues["tapgrid.time\(t)"] = Double(25 * t) }
+        var finisherValues: [String: Double] = ["finisher.dyn.on": 1, "finisher.exc.on": 1, "finisher.img.on": 1]
+        for b in 1...4 {
+            finisherValues["finisher.dyn.cthr\(b)"] = -36; finisherValues["finisher.dyn.lthr\(b)"] = -24
+            finisherValues["finisher.exc.amount\(b)"] = 4; finisherValues["finisher.img.width\(b)"] = 150
+        }
         // Controls that act through another: the envelope and LFO of MANGLE's filter, MORPHEIND's loop
         // past a short region, VECTOR's fourth modulation slot.
         let bases: [String: KitState] = [
@@ -308,6 +314,9 @@ enum PluginDSPSelfTest {
             "SHRAPNEL": state(["shrapnel.rate": 2]),
             "BUNKER": state(["bunker.focus": 200]),
             "DETONATOR": state(["det.drive.on": 1, "det.pan.on": 1, "det.filter.rate": 3, "det.drive.rate": 3, "det.pan.rate": 3, "det.gate.rate": 3]),
+            // FINISHER with DYNAMICS, EXCITER and IMAGER on and working in every band (each band
+            // compressing and limiting, exciting, wider than it came), so their controls are heard.
+            "FINISHER": state(finisherValues),
         ]
         let designs: [String: (KitEffectDSP, [Double], KitExtras) -> Void] = [
             "TRUEPHASE EQ": { dsp, v, _ in dsp.take(TruePhaseEQ.kernel(v, sampleRate: rate)) },

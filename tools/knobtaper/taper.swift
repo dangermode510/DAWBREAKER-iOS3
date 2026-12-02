@@ -55,7 +55,7 @@ enum Taper {
         if rest.hasPrefix(" µs") { v /= 1000 }
         return v * sign
     }
-    static let units = ["%", "dB", "Hz", "ms", "µs", " s", "st", "ct", "oct", ":1", "°", "×", "bit", "Q ", " m", "ips", "rpm", "Ω", "voice", "stage", "taps", "cents", "semitones", "BPM", " /s"]
+    static let units = ["%", "dB", "Hz", "ms", "µs", " s", "st", "ct", "oct", ":1", "°", "×", "bit", "Q ", " m", "ips", "rpm", "Ω", "voice", "stage", "taps", "cents", "semitones", "BPM", " /s", "LUFS"]
     /// A readout that is a name rather than a quantity (a note value, a vowel, a pan position).
     static func isName(_ text: String) -> Bool {
         text.range(of: #"^(FREE|OFF|OUT|MONO|AUTO|HOLD|C|[LR] ?[0-9]+( %)?|[0-9]+/[0-9]+[TD.]?|[0-9]+ BARS?|1 BAR|[AEIOU](–[AEIOU] [0-9]+%)?)$"#, options: .regularExpression) != nil
@@ -305,6 +305,9 @@ enum KnobClass {
         "dist.lowcut": "a 20 to 500 Hz high-pass ahead of the clipper: its phase settles over a few cycles",
         "finisher.eq1": "a 60 Hz shelf: its phase settles over a few cycles of the bass",
         "finisher.eqamount": "scales every band; the test turns SUB up, and its 60 Hz shelf's phase settles over a few cycles of the bass",
+        "finisher.eq6": "+9 dB of AIR pushes the program's peaks into the MAXIMIZER, whose release (CHARACTER, 80 ms) lets the gain settle; with MAXIMIZER off it arrives in 2 ms",
+        "finisher.dyn.x3": "moves the HIGH MID / HIGH split under four working compressors: each band's gain settles over its ATTACK and RELEASE",
+        "finisher.dyn.cratio4": "a compressor's ratio: the band's gain reaches the new depth over its ATTACK and RELEASE (27 ms and 75 ms)",
         "spectra.colorB": "COLOR switches the ADDITIVE engine's even partials in and out: one coming back starts at a different phase than in a steady render (the tone is heard at once)",
         "grain.start": "grains already playing finish at the old START; new ones (24 a second) start at the new one",
         "grain.end": "grains already playing finish at the old END; new ones (24 a second) play to the new one",
@@ -379,6 +382,8 @@ enum KnobClass {
         "ap.shape": "between sine and triangle the pan swing barely changes shape",
         "finisher.glue": "a bus compressor from −8 dB: it acts on the peaks that cross it",
         "finisher.gain": "more gain into a fixed ceiling: the limiter holds the peaks",
+        "finisher.exc.amount4": "the HIGH band (above 6 kHz) holds little of the test program, and the harmonics it gains land mostly past 20 kHz, where the band's anti-aliasing keeps them out: the first 7 dB of drive add little there",
+        "finisher.max.transient": "lets hits through the MAXIMIZER's limiting: it acts only on peaks the limiter catches, and at LOUDNESS GAIN 0 dB few of the test program's peaks reach the ceiling",
         "vector.y": "the triangle's mix weighs each corner by its distance: near the top OSC 1 already has almost all of it, and at the bottom edge the dot is level with OSCs 2 and 3",
         "vector.cut1": "a low-pass above the chord's harmonics: the top of its range opens past what the notes have there",
         "vector.fEnv": "the envelope pushes the cutoff past the top of its range there, where it stops",

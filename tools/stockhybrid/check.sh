@@ -25,6 +25,7 @@ check 'has UI/KitFace.swift "StockHybridBackdrop(accent:"' "generic stock effect
 check 'has UI/KitFace.swift "FaceDial(normalized:"' "generic stock knob must use the same metal dial"
 check 'has UI/StudioFXFaces.swift "InstrumentFaceRoot(instance:"' "new 31 stock FX inherit the hybrid surface"
 check 'has UI/EffectFacesEveryday.swift "InstrumentFaceRoot(instance:"' "Level Meter, Exciter and Chorus inherit hybrid UI"
+check 'has UI/EffectFacesFinisher.swift "InstrumentFaceRoot(instance:"' "FINISHER inherits the hybrid surface"
 
 check 'has UI/InstrumentFacesSamplers.swift ".stockHybridWell("' "granular sampler must use glass telemetry well"
 check 'has UI/EffectFacesPitch.swift "StockHybridSurface(fill:"' "pitch keyboard must use glass keys"
@@ -59,7 +60,7 @@ check '! grep -Eq "CADisplayLink|Timer\\.publish|TimelineView|UIVisualEffectView
 if command -v swiftc >/dev/null 2>&1; then
   for f in \
     UI/StockFaceHybrid.swift UI/InstrumentFaceKit.swift UI/InstrumentFaceScreens.swift \
-    UI/MidiStockFaces.swift UI/KitFace.swift UI/EffectFaces.swift UI/EffectFacesVoice.swift \
+    UI/MidiStockFaces.swift UI/KitFace.swift UI/EffectFaces.swift UI/EffectFacesFinisher.swift UI/EffectFacesVoice.swift \
     UI/EffectFacesTimebomb.swift UI/InstrumentFacesSynths.swift UI/InstrumentFacesSamplers.swift \
     UI/EffectFacesPitch.swift UI/EffectFacesMore.swift UI/RedClipStockHybridFace.swift \
     UI/PrismEQFace.swift UI/DownshiftFace.swift Stock/RedClipStock.swift; do

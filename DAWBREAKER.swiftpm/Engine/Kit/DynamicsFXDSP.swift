@@ -345,7 +345,8 @@ enum Finisher {
             .knob("finisher.ceiling", "CEILING", -6, 0, -1, .decibels),
             .toggle("finisher.on", "POWER", on: true)
         ]
-        return p
+        // The mastering modules (Engine/Kit/FinisherSuiteDSP.swift).
+        return p + FinisherSuite.params
     }()
     static let ix = KitIndex(params)
     static let analyze = ix["finisher.analyze"], target = ix["finisher.target"], character = ix["finisher.character"]
@@ -464,14 +465,17 @@ final class FinisherDSP: KitEffectDSP {
     /// storage: compared and refreshed without allocating on the audio thread).
     private var eqKey = [Double](repeating: .nan, count: 7)
     /// Per sample, so a knob that moves never steps the sound (GainRamp).
-    private var glueRamp = GainRamp(), widthRamp = GainRamp(), driveRamp = GainRamp()
+    private var glueRamp = GainRamp(), widthRamp = GainRamp(), inputRamp = GainRamp(), outputRamp = GainRamp(), matchRamp = GainRamp()
     private var glue = KitCompressor()
-    private var la = (KitDelay(capacity: 8), KitDelay(capacity: 8))
-    private var limGain: Float = 1
-    private var peakRing = [Float](repeating: 0, count: Finisher.lookahead)
-    private var ringPos = 0
     private var rate: Double = 48_000
-    private var kIn = (KitKWeight(), KitKWeight()), kOut = (KitKWeight(), KitKWeight())
+    private var kIn = (KitKWeight(), KitKWeight())
+    // The modules (Engine/Kit/FinisherSuiteDSP.swift) and their fades.
+    let dynamics = FinisherDynamics(), exciter = FinisherExciter(), imager = FinisherImager(), maximizer = FinisherMaximizer()
+    private var assistFade = FinisherFade(), dynFade = FinisherFade(), excFade = FinisherFade(), imgFade = FinisherFade()
+    /// The dry of a fading module (made in `prepare`).
+    private var dryL = KitStore(repeating: Float(0), count: 1), dryR = KitStore(repeating: Float(0), count: 1)
+    /// The output's loudness (momentary, short-term, integrated, range, true peak).
+    let loudness = StereoLoudness()
     // Analysis (read by the main thread when LISTEN ends).
     private(set) var analyser = MirrorAnalyser(sampleRate: 48_000)
     /// Raw storage: the main thread reads it while the audio thread writes (never an Array,
@@ -494,85 +498,150 @@ final class FinisherDSP: KitEffectDSP {
     private var envCount = 0, envStep = 480, envFrames = 0
     private var envMax: Float = 0, envSum = 0.0, envLevels = 0.0
     private var detector = Finisher.Detector()
-    deinit { blocks.deallocate(); envPeak.deallocate(); envPower.deallocate(); envLevel.deallocate() }
+    deinit { blocks.deallocate(); envPeak.deallocate(); envPower.deallocate(); envLevel.deallocate(); dryL.free(); dryR.free() }
     private(set) var blockCount = 0
     private var listenBlocks = KitLoudnessBlocks()
     private var heardFrames = 0
     private(set) var listening = false
-    // Output meters.
-    private var momentary: Double = 0
-    private var outBlocks = KitLoudnessBlocks()
-    private var outPeak: Float = 0
-    /// The output peak's fall per sample (about 4 dB a second at any rate).
+    // Meters.
+    private var outPeak: Float = 0, inPeak: Float = 0, inPower: Float = 0, outPower: Float = 0
+    /// GAIN MATCH's 3 s powers, input and output (before the match).
+    private var matchIn = 0.0, matchOut = 0.0
+    private var correlation = (0.0, 0.0, 0.0)
+    /// The peaks' fall per sample (about 4 dB a second at any rate).
     private var peakDecay: Float = 0.99999
     private var reduction: Float = 0
-    var latencySamples: Int { Finisher.lookahead }
+    /// TARGET LOCK's ride on LOUDNESS GAIN (dB): read by the main thread when the lock comes off.
+    private(set) var lockOffset: Float = 0
+    /// LOUDNESS GAIN when the lock came off (NaN while locked or nothing is held).
+    private var heldBase: Float = .nan
+    private var gainMatchDB: Float = 0
+    var latencySamples: Int { maximizer.latency }
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
         if sampleRate != rate || analyser.frames == 0 { analyser = MirrorAnalyser(sampleRate: sampleRate) }
         rate = sampleRate
-        la = (KitDelay(capacity: Finisher.lookahead + 8), KitDelay(capacity: Finisher.lookahead + 8))
         kIn.0.set(sampleRate: sampleRate); kIn.1.set(sampleRate: sampleRate)
-        kOut.0.set(sampleRate: sampleRate); kOut.1.set(sampleRate: sampleRate)
         glue.set(attackMs: Finisher.glueAttackMs, releaseMs: Finisher.glueReleaseMs, sampleRate: sampleRate)
         envStep = max(1, Int((Finisher.stepSeconds * sampleRate).rounded()))
         detector.set(sampleRate: sampleRate)
         listenBlocks.subFrames = max(1, Int((0.1 * sampleRate).rounded()))
-        outBlocks.subFrames = listenBlocks.subFrames
-        outBlocks.clear()
         peakDecay = Float(exp(-1 / (2.08 * sampleRate)))
         for k in eqKey.indices { eqKey[k] = .nan }
+        dryL.free(); dryR.free()
+        let cap = max(maximumFrames, 4096)
+        dryL = KitStore(repeating: Float(0), count: cap); dryR = KitStore(repeating: Float(0), count: cap)
+        dynamics.prepare(sampleRate: sampleRate); exciter.prepare(sampleRate: sampleRate)
+        imager.prepare(sampleRate: sampleRate); maximizer.prepare(sampleRate: sampleRate)
+        loudness.prepare(sampleRate: sampleRate)
         reset()
     }
 
     func reset() {
         for b in 0..<6 { eq[b].reset() }
-        glue.reset(); la.0.reset(); la.1.reset(); limGain = 1
-        for i in peakRing.indices { peakRing[i] = 0 }
-        glueRamp.snap(); widthRamp.snap(); driveRamp.snap()
+        glue.reset()
+        glueRamp.snap(); widthRamp.snap(); inputRamp.snap(); outputRamp.snap(); matchRamp.snap()
+        dynamics.reset(); exciter.reset(); imager.reset(); maximizer.reset()
+        assistFade.snap(); dynFade.snap(); excFade.snap(); imgFade.snap()
     }
 
+    /// The face's RESET for the loudness readings.
+    func take(_ object: AnyObject) { if object is LufsMeter.Reset { loudness.reset() } }
+
     func process(_ block: StereoBlock, _ v: KitValues) {
-        let sr = rate
-        // LISTEN: measure the input (spectrum + loudness) while the key is on.
-        let listen = v.on(Finisher.analyze)
-        if listen && !listening {
-            analyser.clear(); blockCount = 0; heardFrames = 0; listenBlocks.clear()
-            envCount = 0; envFrames = 0; envMax = 0; envSum = 0; envLevels = 0; detector.reset()
-            kIn.0.reset(); kIn.1.reset()
-        }
-        listening = listen
-        if listen {
-            heardFrames += block.frames
-            for i in 0..<block.frames {
-                let l = block.left[i], r = block.right[i]
-                analyser.feed((l + r) * 0.5)
-                let kl = Double(kIn.0.process(l)), kr = Double(kIn.1.process(r))
-                let p = max(abs(l), abs(r))
-                envMax = max(envMax, p); envSum += kl * kl + kr * kr; envLevels += Double(detector.next(p)); envFrames += 1
-                if envFrames == envStep {
-                    if envCount < Finisher.maxSteps {
-                        envPeak[envCount] = envMax; envPower[envCount] = Float(envSum / Double(envFrames))
-                        envLevel[envCount] = Float(envLevels / Double(envFrames)); envCount += 1
-                    }
-                    envMax = 0; envSum = 0; envLevels = 0; envFrames = 0
-                }
-                // A gating block (400 ms) every 100 ms once four steps have passed.
-                if let b = listenBlocks.add(kl * kl + kr * kr), listenBlocks.filled == 4, blockCount < FinisherDSP.maxBlocks {
-                    blocks[blockCount] = b; blockCount += 1
-                }
-            }
-        }
+        let n = block.frames
+        let l = block.left, r = block.right
+        listen(block, v)
+        // In: peak and power (≈ 300 ms) after INPUT.
         guard v.on(Finisher.power) else {
-            // Bypassed: still the same latency.
-            for i in 0..<block.frames {
-                la.0.push(block.left[i]); la.1.push(block.right[i])
-                block.left[i] = la.0.readInt(Finisher.lookahead); block.right[i] = la.1.readInt(Finisher.lookahead)
-                meterOutput(block.left[i], block.right[i])
-            }
-            reduction = 0
+            // Bypassed: still the same latency (the maximizer's delay with nothing to do).
+            maximizer.process(l, r, n, on: false, drive: 1, ceilingDB: 0, mode: 0, characterMs: 80, transient: 0, interSample: false)
+            meterInput(block); meterOutput(block)
+            reduction = 0; gainMatchDB = 0
             return
         }
+        inputRamp.set(KitMath.dbGain(v.f(FinisherSuite.input))); inputRamp.begin(frames: n)
+        for i in 0..<n { let g = inputRamp.next(); l[i] *= g; r[i] *= g }
+        meterInput(block)
+        var powerIn = 0.0
+        for i in 0..<n { powerIn += Double(l[i] * l[i] + r[i] * r[i]) }
+
+        // ASSIST: the six-band EQ, CHARACTER and GLUE (what LISTEN sets); then WIDTH.
+        if assistFade.start(v.on(FinisherSuite.assistOn), frames: n) { runFaded(&assistFade, block) { assist($0, v) } }
+        widthRamp.set(v.f(Finisher.width) / 100); widthRamp.begin(frames: n)
+        for i in 0..<n {
+            let w = widthRamp.next()
+            let mid = (l[i] + r[i]) * 0.5, side = (l[i] - r[i]) * 0.5 * w
+            l[i] = mid + side; r[i] = mid - side
+        }
+        // DYNAMICS → EXCITER → IMAGER.
+        if dynFade.start(v.on(FinisherSuite.dynOn), frames: n) {
+            if dynFade.waking { dynamics.reset() }
+            runFaded(&dynFade, block) { self.dynamics.process($0.left, $0.right, $0.frames, v) }
+        } else { dynamics.idle() }
+        if excFade.start(v.on(FinisherSuite.excOn), frames: n) {
+            if excFade.waking { exciter.reset() }
+            runFaded(&excFade, block) { self.exciter.process($0.left, $0.right, $0.frames, v) }
+        }
+        if imgFade.start(v.on(FinisherSuite.imgOn), frames: n) {
+            if imgFade.waking { imager.reset() }
+            runFaded(&imgFade, block) { self.imager.process($0.left, $0.right, $0.frames, v) }
+        }
+
+        // MAXIMIZER, with TARGET LOCK's ride on LOUDNESS GAIN.
+        let locked = v.on(FinisherSuite.lock) && v.on(FinisherSuite.maxOn)
+        let base = v.f(Finisher.gain)
+        if locked {
+            heldBase = .nan
+            let st = loudness.shortTerm, aim = v.f(FinisherSuite.targetLUFS)
+            if st > aim - 20 && loudness.measuredFrames > Int(rate) {
+                // At most 1 dB a second; a quarter of the miss per second.
+                let step = min(max((aim - st) * 0.25, -1), 1) * Float(Double(n) / rate)
+                lockOffset = min(max(lockOffset + step, -base), 24 - base)
+            }
+        } else if lockOffset != 0 {
+            // Unlocked: the ride stays until LOUDNESS GAIN moves (the face writes the ride into it),
+            // so the level never dips in between.
+            if heldBase.isNaN { heldBase = base } else if heldBase != base { lockOffset = 0; heldBase = .nan }
+        }
+        maximizer.process(l, r, n, on: v.on(FinisherSuite.maxOn), drive: KitMath.dbGain(base + lockOffset), ceilingDB: v.f(Finisher.ceiling),
+                          mode: v.int(FinisherSuite.maxMode), characterMs: FinisherSuite.releaseMs(character: v[FinisherSuite.maxCharacter]),
+                          transient: v.f(FinisherSuite.transient) / 100, interSample: v.on(FinisherSuite.truePeak))
+        reduction = min(maximizer.deepest, reduction + KitGRMeter.release(frames: n, sampleRate: rate))
+
+        // GAIN MATCH (only ever down), then OUTPUT.
+        var powerOut = 0.0
+        for i in 0..<n { powerOut += Double(l[i] * l[i] + r[i] * r[i]) }
+        let k = 1 - exp(-Double(n) / (3 * rate))
+        // The input is measured where the latency puts it level with the output: close enough over 3 s.
+        matchIn += k * (powerIn / Double(max(n, 1)) - matchIn); matchOut += k * (powerOut / Double(max(n, 1)) - matchOut)
+        gainMatchDB = matchIn > 1e-10 && matchOut > 1e-10 ? Float(min(0, max(-24, 10 * log10(matchIn / matchOut)))) : 0
+        matchRamp.set(v.on(FinisherSuite.gainMatch) ? KitMath.dbGain(gainMatchDB) : 1); matchRamp.begin(frames: n)
+        outputRamp.set(KitMath.dbGain(v.f(FinisherSuite.output))); outputRamp.begin(frames: n)
+        for i in 0..<n {
+            let g = matchRamp.next() * outputRamp.next()
+            l[i] *= g; r[i] *= g
+        }
+        meterOutput(block)
+    }
+
+    /// Runs `stage` on the block; while `fade` moves, blends it against the block as it came.
+    @inline(__always) private func runFaded(_ fade: inout FinisherFade, _ block: StereoBlock, _ stage: (StereoBlock) -> Void) {
+        let n = block.frames
+        let blend = fade.fading && n <= dryL.count
+        if blend { for i in 0..<n { dryL[i] = block.left[i]; dryR[i] = block.right[i] } }
+        stage(block)
+        guard blend else { return }
+        for i in 0..<n {
+            let k = fade.next()
+            block.left[i] = dryL[i] + k * (block.left[i] - dryL[i])
+            block.right[i] = dryR[i] + k * (block.right[i] - dryR[i])
+        }
+    }
+
+    /// ASSIST: EQ, GLUE and CHARACTER in place.
+    private func assist(_ block: StereoBlock, _ v: KitValues) {
+        let sr = rate
         let character = v.int(Finisher.character)
         let amount = v[Finisher.eqAmount] / 100
         for b in 0..<7 {
@@ -583,16 +652,10 @@ final class FinisherDSP: KitEffectDSP {
             let kind: DAWBiquad.Kind = b == 0 ? .lowShelf : (b == 5 ? .highShelf : .peak)
             eq[b].set(kind, frequency: Finisher.eqHz[b], q: b == 0 || b == 5 ? 0.7 : 0.9, gainDB: k, sampleRate: sr)
         }
-        let n = block.frames
-        glueRamp.set(v.f(Finisher.glue) / 100); glueRamp.begin(frames: n)
-        widthRamp.set(v.f(Finisher.width) / 100); widthRamp.begin(frames: n)
-        driveRamp.set(KitMath.dbGain(v.f(Finisher.gain))); driveRamp.begin(frames: n)
-        let ceiling = KitMath.dbGain(v.f(Finisher.ceiling))
-        let release = Float(exp(-1 / (Finisher.limiterReleaseMs * 0.001 * sr)))
-        var red: Float = 0
+        glueRamp.set(v.f(Finisher.glue) / 100); glueRamp.begin(frames: block.frames)
         for i in 0..<block.frames {
             var l = block.left[i], r = block.right[i]
-            let glueAmt = glueRamp.next(), width = widthRamp.next(), drive = driveRamp.next()
+            let glueAmt = glueRamp.next()
             for b in 0..<6 { l = eq[b].l.process(l); r = eq[b].r.process(r) }
             if glueAmt > 0 {
                 let c = Finisher.glueCurve(glueAmt)
@@ -604,43 +667,94 @@ final class FinisherDSP: KitEffectDSP {
             case 2: l = Shaper.tube(l, bias: 0.05); r = Shaper.tube(r, bias: 0.05)
             default: break
             }
-            let mid = (l + r) * 0.5, side = (l - r) * 0.5 * width
-            l = (mid + side) * drive; r = (mid - side) * drive
-            // Look-ahead limiter: the gain is set by the loudest peak in the next 64 samples.
-            la.0.push(l); la.1.push(r)
-            let peak = max(abs(l), abs(r))
-            peakRing[ringPos] = peak
-            ringPos = (ringPos + 1) % Finisher.lookahead
-            var maxPeak: Float = 0
-            for p in peakRing { maxPeak = max(maxPeak, p) }
-            let want = maxPeak > ceiling ? ceiling / maxPeak : 1
-            limGain = want < limGain ? want : want + release * (limGain - want)
-            let ol = la.0.readInt(Finisher.lookahead) * limGain, orr = la.1.readInt(Finisher.lookahead) * limGain
-            block.left[i] = max(-ceiling, min(ceiling, ol))
-            block.right[i] = max(-ceiling, min(ceiling, orr))
-            red = min(red, 20 * log10f(max(limGain, 1e-4)))
-            meterOutput(block.left[i], block.right[i])
+            block.left[i] = l; block.right[i] = r
         }
-        reduction = min(red, reduction + KitGRMeter.release(frames: block.frames, sampleRate: rate))
     }
 
-    /// The LOUDNESS and PEAK meters read what leaves, powered or not. Momentary loudness is the
-    /// last 400 ms, moved on every 100 ms.
-    @inline(__always) private func meterOutput(_ l: Float, _ r: Float) {
-        let kl = Double(kOut.0.process(l)), kr = Double(kOut.1.process(r))
-        if let m = outBlocks.add(kl * kl + kr * kr) { momentary = m }
-        outPeak = max(outPeak * peakDecay, abs(l), abs(r))
+    /// LISTEN: measure the input (spectrum + loudness) while the key is on.
+    private func listen(_ block: StereoBlock, _ v: KitValues) {
+        let listen = v.on(Finisher.analyze)
+        if listen && !listening {
+            analyser.clear(); blockCount = 0; heardFrames = 0; listenBlocks.clear()
+            envCount = 0; envFrames = 0; envMax = 0; envSum = 0; envLevels = 0; detector.reset()
+            kIn.0.reset(); kIn.1.reset()
+        }
+        listening = listen
+        guard listen else { return }
+        heardFrames += block.frames
+        for i in 0..<block.frames {
+            let l = block.left[i], r = block.right[i]
+            analyser.feed((l + r) * 0.5)
+            let kl = Double(kIn.0.process(l)), kr = Double(kIn.1.process(r))
+            let p = max(abs(l), abs(r))
+            envMax = max(envMax, p); envSum += kl * kl + kr * kr; envLevels += Double(detector.next(p)); envFrames += 1
+            if envFrames == envStep {
+                if envCount < Finisher.maxSteps {
+                    envPeak[envCount] = envMax; envPower[envCount] = Float(envSum / Double(envFrames))
+                    envLevel[envCount] = Float(envLevels / Double(envFrames)); envCount += 1
+                }
+                envMax = 0; envSum = 0; envLevels = 0; envFrames = 0
+            }
+            // A gating block (400 ms) every 100 ms once four steps have passed.
+            if let b = listenBlocks.add(kl * kl + kr * kr), listenBlocks.filled == 4, blockCount < FinisherDSP.maxBlocks {
+                blocks[blockCount] = b; blockCount += 1
+            }
+        }
+    }
+
+    @inline(__always) private func meterInput(_ block: StereoBlock) {
+        var p: Float = 0, s: Float = 0
+        for i in 0..<block.frames {
+            let a = block.left[i], b = block.right[i]
+            p = max(p, abs(a), abs(b)); s += (a * a + b * b) * 0.5
+        }
+        inPeak = max(p, inPeak * powf(peakDecay, Float(block.frames)))
+        let k = 1 - expf(-Float(block.frames) / (0.3 * Float(rate)))
+        inPower += k * (s / Float(max(block.frames, 1)) - inPower)
+    }
+
+    /// The LOUDNESS and PEAK meters read what leaves, powered or not.
+    @inline(__always) private func meterOutput(_ block: StereoBlock) {
+        loudness.measure(block.left, block.right, frames: block.frames)
+        var p: Float = 0, s: Float = 0
+        var lr = 0.0, ll = 0.0, rr = 0.0
+        for i in 0..<block.frames {
+            let a = block.left[i], b = block.right[i]
+            p = max(p, abs(a), abs(b)); s += (a * a + b * b) * 0.5
+            lr += Double(a * b); ll += Double(a * a); rr += Double(b * b)
+        }
+        outPeak = max(p, outPeak * powf(peakDecay, Float(block.frames)))
+        let k = 1 - expf(-Float(block.frames) / (0.3 * Float(rate)))
+        outPower += k * (s / Float(max(block.frames, 1)) - outPower)
+        let kd = Double(k)
+        correlation.0 += kd * (lr - correlation.0); correlation.1 += kd * (ll - correlation.1); correlation.2 += kd * (rr - correlation.2)
     }
 
     var gainReductionDB: Float { reduction }
-    var readout: Float { Float(-0.691 + 10 * log10(max(momentary, 1e-12))) }
+    var readout: Float { loudness.momentary }
 
     func meter(_ out: UnsafeMutablePointer<Float>) {
-        out[0] = readout
-        out[1] = 20 * log10f(max(outPeak, 1e-6))
+        typealias M = FinisherSuite.Meter
+        @inline(__always) func db(_ x: Float) -> Float { x > 1e-6 ? 20 * log10f(x) : -120 }
+        out[0] = loudness.momentary
+        out[1] = db(outPeak)
         out[2] = reduction
         out[3] = Float(Double(heardFrames) / max(rate, 1))
         out[4] = listening ? 1 : 0
+        out[M.inPeak] = db(inPeak); out[M.inRMS] = db(inPower.squareRoot()); out[M.outRMS] = db(outPower.squareRoot())
+        out[M.shortTerm] = loudness.shortTerm; out[M.integrated] = loudness.integrated; out[M.range] = loudness.range
+        out[M.truePeakMax] = db(max(loudness.peakL, loudness.peakR))
+        out[M.lockOffset] = lockOffset; out[M.releaseMs] = maximizer.releaseNowMs; out[M.gainMatch] = gainMatchDB
+        let c = correlation, d = (c.1 * c.2).squareRoot()
+        out[M.correlation] = d > 1e-12 ? Float(c.0 / d) : 0
+        out[M.limitNow] = maximizer.deepest
+        out[M.measured] = Float(Double(loudness.measuredFrames) / max(rate, 1))
+        for b in 0..<4 {
+            out[M.compGR + b] = dynamics.meterComp[b]; out[M.limitGR + b] = dynamics.meterLimit[b]
+            out[M.bandLevel + b] = dynamics.meterLevel[b]
+            out[M.harmonics + b] = exciter.harmonics(b) * 100
+            out[M.sideLevel + b] = imager.sidePower[b] > 1e-12 ? 10 * log10f(imager.sidePower[b]) : -120
+        }
     }
 
     /// Main thread, after LISTEN: what was heard.
