@@ -15,6 +15,7 @@ work=$(mktemp -d)
 {
   echo "import Foundation"
   awk '/^enum EditTool: /,/^}/' "$app/Model/Regions.swift"
+  awk '/^enum AutomationCurve /,/^}/' "$app/Engine/AudioGraph.swift"
   awk '/^struct AutomationPoint: /,/^}/; /^enum AutomationLaneTool: /,/^}/; /^struct AutomationBand: /,/^}/; /^enum AutomationSelectSelfTest /,/^}/' "$app/Model/Automation.swift"
 } > "$work/lifted.swift"
 cat > "$work/main.swift" <<'SWIFT'

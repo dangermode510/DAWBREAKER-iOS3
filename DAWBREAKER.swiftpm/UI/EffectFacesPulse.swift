@@ -126,6 +126,8 @@ private struct PulseCurveScreen: View {
     /// The drag in progress: what it holds and the curve it is editing.
     @State private var grabbed: PulseCurveEdit.Grab?
     @State private var editing: Pulse.Curve?
+    /// A drag needs a real press: a two-finger trackpad scroll over the screen never grabs a point.
+    @State private var pressGate = PressGate()
 
     init(instance: KitInstance, lane: Binding<Int>) {
         self.instance = instance
@@ -229,6 +231,7 @@ private struct PulseCurveScreen: View {
     private func drag(_ r: CGRect) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { g in
+                guard pressGate.admit(g.startLocation) else { return }
                 let model = face.model
                 let at = unit(g.location, r)
                 if editing == nil {
@@ -246,7 +249,8 @@ private struct PulseCurveScreen: View {
                 editing = c
                 PulseCurveEdit.save(model, lane: lane, c, label: "Draw \(Pulse.lanes[lane].capitalized) Curve")
             }
-            .onEnded { _ in
+            .onEnded { g in
+                guard pressGate.end(g.startLocation) else { return }
                 if editing != nil { face.model.endGesture() }
                 editing = nil; grabbed = nil
             }

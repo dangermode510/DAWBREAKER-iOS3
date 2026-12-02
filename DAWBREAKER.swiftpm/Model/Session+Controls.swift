@@ -19,6 +19,7 @@ extension Session {
 
     func endGesture(label: String) {
         commitLatchedAutomation()
+        releaseAutomationTouches()
         guard let before = gestureBefore else { return }
         gestureBefore = nil
         if before != project { history.push(before, label: label) }
@@ -145,21 +146,26 @@ extension Session {
     func shownAutomationTarget(_ trackID: UUID) -> AutomationTarget { automationTarget[trackID] ?? .volume }
 
     func setAutomationMode(_ trackID: UUID, _ mode: AutomationMode) {
+        endAutomationPasses(on: trackID)
         edit("Automation \(mode.rawValue)") { $0.update(trackID) { $0.automationMode = mode } }
         showReadout(trackID, "Automation", mode.rawValue.uppercased())
     }
 
-    /// LATCH: a control moved while the transport plays writes a point at the playhead.
-    /// Record Automation with MIDI Regions: while a MIDI take records on this track, moves are
-    /// written too (the track switches to READ); while playing with no take, moves are kept for
-    /// Flashback Capture.
+    /// A control moved while the transport plays. TOUCH, LATCH, WRITE and TRIM write it over its
+    /// lane (Model/Session+AutomationWrite.swift). Record Automation with MIDI Regions: while a
+    /// MIDI take records on this track, moves are written too (the track switches to READ);
+    /// while playing with no take, moves are kept for Flashback Capture.
     func latch(_ channelID: UUID, _ target: AutomationTarget, _ value: Double) {
         let tr = engine.publishedTransport
         guard tr.playing, let t = project.track(channelID) else { return }
         if !takeInProgress { flashbackMoves.record(track: channelID, target: target, value: value, beat: tr.positionBeats, run: tr.run, lap: tr.lap) }
+        if t.automationMode.records {
+            automationTouched(channelID, target, value, mode: t.automationMode, beat: tr.positionBeats)
+            return
+        }
         let withMIDI = AppSettings.shared.recordAutomationWithMIDIRegions && takeInProgress && t.kind == .midi
-            && channelID == selectedChannelID && t.automationMode != .latch
-        guard t.automationMode == .latch || withMIDI else { return }
+            && channelID == selectedChannelID
+        guard withMIDI else { return }
         let beat = tr.positionBeats
         project.update(channelID) { track in
             if withMIDI && track.automationMode == .off { track.automationMode = .read }

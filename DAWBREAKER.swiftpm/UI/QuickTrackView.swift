@@ -164,7 +164,7 @@ private struct QuickTrackHeader: View {
                         Text("Automation").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                         HStack(spacing: 3) {
                             Text(mode.rawValue.capitalized).font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(mode == .latch ? Hardware.ledRed : (mode == .off ? Hardware.textSecondary : Hardware.ledGreen))
+                                .foregroundStyle(mode.records ? Hardware.ledRed : (mode == .off ? Hardware.textSecondary : Hardware.ledGreen))
                             Image(systemName: "chevron.up.chevron.down").font(.system(size: 8)).foregroundStyle(Hardware.textSecondary)
                         }
                     }

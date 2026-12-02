@@ -80,6 +80,12 @@ final class AudioEngine {
     private(set) var publishedChannels: [UUID: ChannelTelemetry] = [:]   // main-thread copy
     private(set) var publishedModules: [UUID: ModuleTelemetry] = [:]
     private(set) var publishedTransport = TransportTelemetry()
+    /// Main thread: lanes being written right now (TOUCH, LATCH, WRITE): left out of the plans
+    /// so the control's own value sounds, not the lane under it.
+    var suspendedAutomation: Set<AutomationPassKey> = []
+    /// Main thread, every display frame after the telemetry is read: the session's automation
+    /// writing follows the playhead from here.
+    var displayTick: ((TransportTelemetry) -> Void)?
     private var stagingChannels: [ChannelTelemetry] = []    // audio thread fills, by snapshot index
     private var stagingModules: [ModuleTelemetry] = []
     private var stagingChannelIDs: [UUID] = []
@@ -1595,10 +1601,13 @@ final class AudioEngine {
             var autoLanes: [AutomationPlan.Lane] = []
             var autoLaneModels: [AutomationTarget] = []
             if track.automationMode != .off {
-                for lane in track.automation where lane.enabled && !lane.points.isEmpty {
+                // A lane being written right now (Model/Session+AutomationWrite.swift) stands aside:
+                // its control's own value sounds until the pass ends.
+                for lane in track.automation where lane.enabled && !lane.points.isEmpty
+                    && !suspendedAutomation.contains(AutomationPassKey(channel: track.id, target: lane.target)) {
                     let pts = lane.sorted
                     if let target = planTarget(lane.target) {
-                        autoLanes.append(AutomationPlan.Lane(target: target, beats: pts.map(\.beat), values: pts.map(\.value), curves: pts.map(\.curve)))
+                        autoLanes.append(AutomationPlan.Lane(target: target, beats: pts.map(\.beat), values: pts.map(\.value), curves: pts.map(\.playCurve)))
                         autoLaneModels.append(lane.target)
                     }
                 }

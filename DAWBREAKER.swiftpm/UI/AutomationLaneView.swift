@@ -4,7 +4,7 @@ import SwiftUI
 // MARK: - Automation lanes (Tracks Area, automation view on)
 //
 // Under each track: a header cell with the lane's target (VOLUME, PAN, SEND A, any module
-// knob…) and the track's mode (OFF / READ / LATCH), and a lane drawing the curve over the
+// knob…) and the track's mode (OFF / READ / TOUCH / LATCH / WRITE / TRIM), and a lane drawing the curve over the
 // timeline. The tools follow the piano roll (Model/Automation.swift › AutomationLaneTool):
 // - Pointer: click / Shift-click points to select; drag on empty space for a drag-select box
 //   (Shift-drag adds to the selection; past the edge the view scrolls); click on empty space
@@ -15,13 +15,15 @@ import SwiftUI
 // still down when the drag ends); Delete removes the selection; right-click for the lane's menu
 // (UI/Trackpad.swift). The editor's lane uses the Tracks area's tool: it is the same track's
 // automation, and the editor's own pie has no Pencil. Shift-click another parameter in the lane's parameter menu copies the curve
-// onto it (Model/CopyDrag.swift). LATCH writes whatever you
-// touch on the mixer or a module while the transport plays.
+// onto it (Model/CopyDrag.swift). TOUCH, LATCH, WRITE and TRIM write whatever you touch on the
+// mixer or a module while the transport plays (Model/Session+AutomationWrite.swift).
 //
 // Bezier curves: every segment between two points has a small diamond handle on the curve,
 // halfway along it. Drag the handle up or down to bend the segment (convex or concave, a
 // quadratic bezier, Engine/AudioGraph.swift › AutomationCurve); double-click it to make the
-// segment straight again. Playback follows the curve exactly as drawn.
+// segment straight again. The lane menu's Shape › makes the selected points' segments Straight,
+// Exponential, Logarithmic or an S-Curve (an S's handle sets how steep it is). Playback follows
+// the curve exactly as drawn.
 
 let automationLaneHeight: Double = 64
 
@@ -57,16 +59,24 @@ struct AutomationHeaderCell: View {
                     .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 6).frame(height: 20)
                     .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.rail))
                 }
-                HStack(spacing: 2) {
+                // The track's mode: OFF, READ, or one of the four that write (lit red).
+                let mode = track.automationMode
+                Menu {
                     ForEach(AutomationMode.allCases, id: \.self) { m in
                         Button { session.setAutomationMode(track.id, m) } label: {
-                            Text(m.rawValue).font(Hardware.label(8)).kerning(1)
-                                .foregroundStyle(track.automationMode == m ? Hardware.onAccent : Hardware.textSecondary)
-                                .padding(.horizontal, 6).frame(height: 18)
-                                .background(RoundedRectangle(cornerRadius: 3).fill(track.automationMode == m ? (m == .latch ? Hardware.ledRed : Hardware.accent) : Hardware.rail))
-                        }.buttonStyle(.plain)
+                            if mode == m { MenuCheckedLabel(m.rawValue) } else { Text(m.rawValue) }
+                        }
                     }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(mode.rawValue).font(Hardware.label(8)).kerning(1)
+                        Image(systemName: "chevron.down").font(.system(size: 6, weight: .bold))
+                    }
+                    .foregroundStyle(mode == .off ? Hardware.textSecondary : Hardware.onAccent)
+                    .padding(.horizontal, 6).frame(minWidth: 64, minHeight: 18)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(mode.records ? Hardware.ledRed : (mode == .read ? Hardware.accent : Hardware.rail)))
                 }
+                .accessibilityLabel("Automation mode, \(mode.rawValue)")
             }
             .padding(.leading, 6)
             Spacer(minLength: 0)
@@ -165,9 +175,15 @@ struct AutomationLaneView: View {
         pts.last { abs(x($0.beat) - p.x) < 10 && abs(y($0.value, h) - p.y) < 10 }
     }
 
+    /// One bent stretch of the line (a quadratic bezier, AutomationCurve.control).
+    private static func addBend(_ path: inout Path, from start: CGPoint, to end: CGPoint, curve: Double) {
+        let c = AutomationCurve.control(curve)
+        path.addQuadCurve(to: end, control: CGPoint(x: start.x + CGFloat(c.x) * (end.x - start.x), y: start.y + CGFloat(c.y) * (end.y - start.y)))
+    }
+
     /// Where the handle of the segment from `a` to `b` sits on screen (on the curve, halfway).
     private func handlePoint(_ a: AutomationPoint, _ b: AutomationPoint, _ h: CGFloat) -> CGPoint {
-        let f = AutomationCurve.handle(a.curve)
+        let f = AutomationCurve.handle(a.playCurve)
         let x0 = x(a.beat), x1 = x(b.beat), y0 = y(a.value, h), y1 = y(b.value, h)
         return CGPoint(x: x0 + CGFloat(f.x) * (x1 - x0), y: y0 + CGFloat(f.y) * (y1 - y0))
     }
@@ -213,12 +229,16 @@ struct AutomationLaneView: View {
                     for i in 1..<pts.count {
                         let a = pts[i - 1], b = pts[i]
                         let end = CGPoint(x: x(b.beat), y: y(b.value, h))
+                        let start = CGPoint(x: x(a.beat), y: y(a.value, h))
                         if a.curve == 0 {
                             path.addLine(to: end)
+                        } else if a.sCurve {
+                            // An S: two mirrored half-bends meeting in the segment's middle.
+                            let mid = CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2)
+                            Self.addBend(&path, from: start, to: mid, curve: -abs(a.curve))
+                            Self.addBend(&path, from: mid, to: end, curve: abs(a.curve))
                         } else {
-                            let c = AutomationCurve.control(a.curve)
-                            let x0 = x(a.beat), y0 = y(a.value, h)
-                            path.addQuadCurve(to: end, control: CGPoint(x: x0 + CGFloat(c.x) * (end.x - x0), y: y0 + CGFloat(c.y) * (end.y - y0)))
+                            Self.addBend(&path, from: start, to: end, curve: a.curve)
                         }
                         if end.x - x(a.beat) >= 24 {
                             let m = handlePoint(a, b, h)
@@ -532,6 +552,7 @@ struct AutomationLaneMenu: View {
         .disabled(lanePoints.isEmpty)
         Button { session.selectedAutomationPoints = [] } label: { Label("Deselect All", systemImage: "circle") }
             .disabled(picked.isEmpty)
+        AutomationShapeMenu(track: track, target: target)
         Divider()
         AutomationCopyMenu(track: track, from: target)
         Divider()
@@ -539,6 +560,32 @@ struct AutomationLaneMenu: View {
             Label("Clear this lane", systemImage: "xmark.circle")
         }
         .disabled(lanePoints.isEmpty)
+    }
+}
+
+/// Shape ›: the segments that start at the selected points become Straight, Exponential,
+/// Logarithmic or an S-Curve (ticked when every selected segment already has that shape).
+struct AutomationShapeMenu: View {
+    let track: Track
+    let target: AutomationTarget
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        let picked = session.selectedAutomationPoints
+        let pts = track.lane(for: target)?.sorted ?? []
+        // The last point starts no segment.
+        let segments = pts.dropLast().filter { picked.contains($0.id) }
+        let shapes = Set(segments.map { AutomationShape.of($0) })
+        Menu {
+            ForEach(AutomationShape.allCases, id: \.self) { shape in
+                Button { session.setAutomationShape(trackID: track.id, target: target, shape) } label: {
+                    if shapes.count == 1 && shapes.first == .some(shape) { MenuCheckedLabel(shape.title) } else { Text(shape.title) }
+                }
+            }
+        } label: {
+            Label("Shape", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+        }
+        .disabled(segments.isEmpty)
     }
 }
 

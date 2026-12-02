@@ -77,6 +77,11 @@ struct AutomationPoint: Codable, Equatable, Identifiable {
     /// The bend of the segment from this point to the next, -1 … 1 (0 = straight). Drag the
     /// segment's handle in the lane to bend it; playback follows the curve (AutomationCurve).
     var curve: Double = 0
+    /// The segment from this point is an S (eases out and in): `curve` is then its strength.
+    var sCurve = false
+
+    /// The segment's shape as playback reads it (a bend, or an S segment's code).
+    var playCurve: Double { sCurve ? AutomationCurve.sCode(curve) : curve }
 }
 
 extension AutomationPoint {
@@ -87,6 +92,7 @@ extension AutomationPoint {
         beat = try c.decode(Double.self, forKey: .beat)
         value = try c.decode(Double.self, forKey: .value)
         curve = try c.decodeIfPresent(Double.self, forKey: .curve) ?? 0
+        sCurve = try c.decodeIfPresent(Bool.self, forKey: .sCurve) ?? false
     }
 }
 
@@ -109,7 +115,7 @@ struct AutomationLane: Codable, Equatable, Identifiable {
         while hi - lo > 1 { let mid = (lo + hi) / 2; if pts[mid].beat <= b { lo = mid } else { hi = mid } }
         let a = pts[lo], c = pts[hi]
         let t = (b - a.beat) / max(c.beat - a.beat, 1e-9)
-        return AutomationCurve.value(from: a.value, to: c.value, at: t, curve: a.curve)
+        return AutomationCurve.value(from: a.value, to: c.value, at: t, curve: a.playCurve)
     }
 
     /// Writes a point at `beat`, replacing any within a 64th of it.
@@ -119,8 +125,47 @@ struct AutomationLane: Codable, Equatable, Identifiable {
     }
 }
 
+/// The shapes a segment can take from the lane's menu (a handle drag then bends it further).
+enum AutomationShape: CaseIterable {
+    case straight, exponential, logarithmic, sCurve
+
+    var title: String {
+        switch self {
+        case .straight: return "Straight"
+        case .exponential: return "Exponential"
+        case .logarithmic: return "Logarithmic"
+        case .sCurve: return "S-Curve"
+        }
+    }
+
+    /// Exponential starts slowly and speeds up, logarithmic the reverse; an S eases out and in.
+    func apply(_ p: inout AutomationPoint) {
+        switch self {
+        case .straight: p.curve = 0; p.sCurve = false
+        case .exponential: p.curve = -0.8; p.sCurve = false
+        case .logarithmic: p.curve = 0.8; p.sCurve = false
+        case .sCurve: p.curve = 0.8; p.sCurve = true
+        }
+    }
+
+    /// The shape a point's segment has now (nil: a hand-bent curve).
+    static func of(_ p: AutomationPoint) -> AutomationShape? {
+        allCases.first { s in var q = p; s.apply(&q); return q.curve == p.curve && q.sCurve == p.sCurve }
+    }
+}
+
+/// One channel's lane being written while the song plays (Model/Session+AutomationWrite.swift).
+struct AutomationPassKey: Hashable {
+    var channel: UUID
+    var target: AutomationTarget
+}
+
+/// How a track's lanes play and record (Model/AutomationWriter.swift has the writing rules).
 enum AutomationMode: String, Codable, CaseIterable {
-    case off = "OFF", read = "READ", latch = "LATCH"
+    case off = "OFF", read = "READ", touch = "TOUCH", latch = "LATCH", write = "WRITE", trim = "TRIM"
+
+    /// Moving a control while the song plays writes to its lane.
+    var records: Bool { self == .touch || self == .latch || self == .write || self == .trim }
 }
 
 extension Track {
@@ -358,10 +403,30 @@ extension Session {
             p.update(trackID) { t in
                 guard let i = t.automation.firstIndex(where: { $0.target == target }),
                       let j = t.automation[i].points.firstIndex(where: { $0.id == pointID }) else { return }
-                t.automation[i].points[j].curve = k
+                // An S segment's handle sets how steep it is; straightened, it is a plain segment.
+                if t.automation[i].points[j].sCurve {
+                    t.automation[i].points[j].curve = abs(k)
+                    if k == 0 { t.automation[i].points[j].sCurve = false }
+                } else {
+                    t.automation[i].points[j].curve = k
+                }
             }
         }
         if commit { edit(k == 0 ? "Straighten automation curve" : "Bend automation curve", change) } else { liveEdit(change) }
+    }
+
+    /// Shape ›: the segments that start at the selected points of a lane take one shape.
+    func setAutomationShape(trackID: UUID, target: AutomationTarget, _ shape: AutomationShape) {
+        let ids = selectedAutomationPoints
+        guard project.track(trackID)?.lane(for: target)?.points.contains(where: { ids.contains($0.id) }) == true else { return }
+        edit("Automation \(shape.title)") { p in
+            p.update(trackID) { t in
+                guard let i = t.automation.firstIndex(where: { $0.target == target }) else { return }
+                for j in t.automation[i].points.indices where ids.contains(t.automation[i].points[j].id) {
+                    shape.apply(&t.automation[i].points[j])
+                }
+            }
+        }
     }
 
     /// Delete: every selected automation point, on every track and lane.
@@ -427,6 +492,48 @@ enum AutomationCurveSelfTest {
         // Moving or copying points keeps their bends.
         if AutomationEdit.moved([bent], dBeat: 1, dValue: 0.1, range: 0...1).first?.curve != -0.4 { f.append("moving a point keeps its bend") }
         if AutomationCopy.converted([bent], from: 0...1, to: -60...6).first?.curve != -0.4 { f.append("Copy Curve To keeps the bends") }
+        // S segments: on their points at both ends and halfway, one way only, eased at both ends
+        // (slower than a straight line near each end), and stronger the higher the strength.
+        for a in [0.0, 0.4, 0.8, 1.0] {
+            let code = AutomationCurve.sCode(a)
+            if !AutomationCurve.isS(code) { f.append("an S code must read as an S (strength \(a))") }
+            if abs(AutomationCurve.value(from: 0, to: 1, at: 0, curve: code)) > 1e-9 || abs(AutomationCurve.value(from: 0, to: 1, at: 1, curve: code) - 1) > 1e-9
+                || abs(AutomationCurve.value(from: 0, to: 1, at: 0.5, curve: code) - 0.5) > 1e-9 { f.append("an S must start, cross halfway and end on its points (strength \(a))") }
+            var last = -1.0
+            for i in 0...64 {
+                let v = AutomationCurve.value(from: 0, to: 1, at: Double(i) / 64, curve: code)
+                if v < last - 1e-9 { f.append("an S must move one way only (strength \(a))"); break }
+                last = v
+            }
+        }
+        if !(AutomationCurve.sShaped(0.2, 0.8) < 0.2) || !(AutomationCurve.sShaped(0.8, 0.8) > 0.8) { f.append("an S must ease out of and into its points") }
+        if !(AutomationCurve.sShaped(0.2, 1) < AutomationCurve.sShaped(0.2, 0.4)) { f.append("a stronger S eases more") }
+        if abs(AutomationCurve.sShaped(0.3, 0) - 0.3) > 1e-9 { f.append("an S of strength 0 is straight") }
+        let sHandle = AutomationCurve.handle(AutomationCurve.sCode(0.7))
+        if sHandle.x != 0.5 || sHandle.y != 0.5 { f.append("an S's handle sits on its middle") }
+        // Bends never read as S codes, whatever their sign.
+        for k in [-1.0, 0, 1] where AutomationCurve.isS(k) { f.append("a bend of \(k) must not read as an S") }
+        // The lane plays an S; it saves and loads; old points open as plain segments.
+        let sLane = AutomationLane(target: .volume, points: [AutomationPoint(beat: 0, value: 0, curve: 0.8, sCurve: true), AutomationPoint(beat: 4, value: 1)])
+        if let v = sLane.value(atBeat: 1), abs(v - AutomationCurve.sShaped(0.25, 0.8)) > 1e-9 { f.append("the lane must follow its S (got \(v))") }
+        let sPoint = AutomationPoint(beat: 1, value: 0.2, curve: 0.6, sCurve: true)
+        if let d = try? JSONEncoder().encode(sPoint), let back = try? JSONDecoder().decode(AutomationPoint.self, from: d) {
+            if back != sPoint { f.append("an S must save and load") }
+        } else { f.append("an S point must encode") }
+        if (try? JSONDecoder().decode(AutomationPoint.self, from: Data(old.utf8)))?.sCurve != false { f.append("an old point must open without an S") }
+        if AutomationCopy.converted([sPoint], from: 0...1, to: -60...6).first?.sCurve != true { f.append("Copy Curve To keeps S segments") }
+        // The menu's shapes: each one is what it says and reads back as itself.
+        for shape in AutomationShape.allCases {
+            var q = AutomationPoint(beat: 0, value: 0, curve: 0.33)
+            shape.apply(&q)
+            if AutomationShape.of(q) != shape { f.append("\(shape.title) must read back as itself") }
+        }
+        var e = AutomationPoint(beat: 0, value: 0); AutomationShape.exponential.apply(&e)
+        var l = AutomationPoint(beat: 0, value: 0); AutomationShape.logarithmic.apply(&l)
+        if !(AutomationCurve.value(from: 0, to: 1, at: 0.5, curve: e.playCurve) < 0.3) || !(AutomationCurve.value(from: 0, to: 1, at: 0.5, curve: l.playCurve) > 0.7) {
+            f.append("Exponential must start slowly and Logarithmic quickly")
+        }
+        if AutomationShape.of(AutomationPoint(beat: 0, value: 0, curve: 0.33)) != nil { f.append("a hand bend is no menu shape") }
         return f
     }
 }

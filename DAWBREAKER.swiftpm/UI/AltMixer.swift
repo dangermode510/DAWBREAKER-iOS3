@@ -219,8 +219,8 @@ private struct AltStrip: View, Equatable {
                     }
                 }
             } label: {
-                let lit = mode == .latch || mode == .read
-                AltKeyFace(lit: lit, tint: mode == .latch ? Analog.recordRed : AltShell.playGreen.darker(0.2), width: 120, height: 30, corner: 6, whiteInk: true) {
+                let lit = mode != .off
+                AltKeyFace(lit: lit, tint: mode.records ? Analog.recordRed : AltShell.playGreen.darker(0.2), width: 120, height: 30, corner: 6, whiteInk: true) {
                     HStack(spacing: 6) {
                         Image(systemName: "point.topleft.down.to.point.bottomright.curvepath").font(.system(size: 11, weight: .semibold))
                         Text(mode.rawValue).font(.system(size: 13, weight: .semibold)).lineLimit(1)

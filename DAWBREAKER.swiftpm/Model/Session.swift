@@ -506,6 +506,7 @@ final class Session: ObservableObject {
             if let fraction { self.noteTuneProgress[clipID] = fraction } else { self.noteTuneProgress[clipID] = nil }
         }
         engine.feedbackDetected = { [weak self] in self?.feedbackDetected() }
+        engine.displayTick = { [weak self] t in self?.automationDisplayTick(t) }
         // Modulation (Model/Modulation.swift): each target's own value and range, in its units.
         engine.modulationResolver = { [weak self] channel, target in self?.modulationRange(channel, target) }
         engine.stockStateEdited = { [weak self] instance, data, phase, label, changes in
@@ -805,6 +806,11 @@ final class Session: ObservableObject {
     @Published var selectedAutomationPoints: Set<UUID> = []
 
     var automationDirty = false
+    /// Lanes being written while the song plays (Model/Session+AutomationWrite.swift), the song
+    /// before the writing that no gesture's undo step holds, and the transport's last state.
+    var automationPasses: [AutomationPassKey: AutomationPass] = [:]
+    var automationPassBefore: Project? = nil
+    var automationWasPlaying = false
 
     // MARK: Monitoring and TAP tempo state (Model/Session+Sends.swift, Model/Session+Transport.swift)
 

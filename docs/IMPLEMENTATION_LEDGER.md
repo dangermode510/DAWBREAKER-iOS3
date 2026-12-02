@@ -18,6 +18,22 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 26 (2026-12-01): section 14, automation modes and curve shapes
+- Correction: the table below said Read / Touch / Latch / Write were built. Only OFF, READ and
+  LATCH existed, and LATCH wrote points only while a control moved (nothing held after letting
+  go). TOUCH, WRITE and TRIM are new here, and LATCH now holds its last value to the stop.
+- Writing passes: `AutomationPass` per channel and target, stepped from the display clock
+  (`AudioEngine.displayTick`), so the lane is written to the playhead while the control is still
+  too. A lane being written is left out of the engine's plan (`suspendedAutomation`), so the
+  control's own value sounds; TRIM keeps playing its lane, so a trim is heard on the next pass.
+  Controller touches end after 0.5 s still. Cycle laps end the lap and begin the next.
+- Shapes: S segments (`AutomationPoint.sCurve`, `AutomationCurve.sCode`, two mirrored
+  half-bends) and the lane menu's Shape › (Straight, Exponential, Logarithmic, S-Curve).
+  Linear and exponential already existed as bends.
+- Checks: tools/automationwrite (new, R AUTOMATION WRITE: TOUCH, held values, LATCH, WRITE,
+  TRIM, range, own points, cycle laps; 8 wiring rules), tools/automationcurve (S and shapes).
+  Never compiled for iPad; ride feel and the frame-rate cost of writing are untested on a device.
+
 ### Batch 25 (2026-12-01): section 13, auxes, the master and the SIDECHAIN source
 - Found while auditing: the graph built automation and modulation plans for auxes and the master
   but never ran them, so their automation lanes were silent. Both now run (aux: automation and
@@ -510,8 +526,8 @@ Partial (Batches 9–10, 25): engine, model, saving, undo, the Modulation window
 ### 14. Automation and mixer
 | Item | Status |
 |---|---|
-| Read / Touch / Latch / Write | Built (`AutomationMode`) |
-| Trim mode, curve shapes | Missing |
+| Read / Touch / Latch / Write / Trim | Built (Batch 26: `AutomationMode`, `AutomationWrite`) |
+| Linear, exponential and S-curves | Built (Batch 26: bends plus S segments, Shape › menu) |
 | VCA groups, mixer snapshots | Missing |
 | Folder and summing stacks | Built (track stacks) |
 | Pre/post-fader sends, sidechain, PDC | Built (send modes, sidechain keys, LatencySelfTest) |

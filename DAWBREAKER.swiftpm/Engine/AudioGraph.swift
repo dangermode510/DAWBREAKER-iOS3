@@ -1204,14 +1204,29 @@ enum AutomationCurve {
         return 2 * (1 - u) * u * c.y + u * u
     }
 
-    /// The value between two points at `x` (0 … 1) of the way through the segment.
+    /// The value between two points at `x` (0 … 1) of the way through the segment. `curve` is a
+    /// bend (−1 … 1) or an S segment's code (`sCode`).
     @inline(__always) static func value(from a: Double, to b: Double, at x: Double, curve: Double) -> Double {
-        a + (b - a) * shaped(x, curve)
+        a + (b - a) * (isS(curve) ? sShaped(x, curve - 2) : shaped(x, curve))
+    }
+
+    /// An S segment (eases out of its first point and into the next, steepest halfway): kept in
+    /// the plan's one number per segment as 2 + its strength (0 … 1), never a bend's −1 … 1.
+    @inline(__always) static func sCode(_ strength: Double) -> Double { 2 + min(1, abs(strength.isFinite ? strength : 0)) }
+    @inline(__always) static func isS(_ curve: Double) -> Bool { curve >= 1.5 }
+
+    /// How far (0 … 1) an S segment of `strength` (0 straight … 1 steepest) has moved at `x`:
+    /// its first half bends away from the first point, its second half into the next, mirrored.
+    @inline(__always) static func sShaped(_ x: Double, _ strength: Double) -> Double {
+        let x = min(1, max(0, x)), a = min(1, abs(strength))
+        return x < 0.5 ? 0.5 * shaped(2 * x, -a) : 0.5 + 0.5 * shaped(2 * x - 1, a)
     }
 
     /// The segment's handle: the curve's point halfway along the bezier (t = 0.5), as fractions
-    /// of the segment's time and change. A straight segment's handle is its middle.
+    /// of the segment's time and change. A straight segment's handle is its middle, an S
+    /// segment's too (it passes through it).
     static func handle(_ curve: Double) -> (x: Double, y: Double) {
+        if isS(curve) { return (0.5, 0.5) }
         let c = control(curve)
         return (0.25 + 0.5 * c.x, 0.25 + 0.5 * c.y)
     }

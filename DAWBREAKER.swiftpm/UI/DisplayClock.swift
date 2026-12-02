@@ -233,6 +233,7 @@ final class DisplayClock: ObservableObject {
             }
         }
         state.update(PlayState(newTransport))
+        engine.displayTick?(newTransport)
 
         healthCountdown -= 1
         if healthCountdown <= 0 {

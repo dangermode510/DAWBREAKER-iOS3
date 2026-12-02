@@ -8,6 +8,18 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): Touch, Latch, Write and Trim automation, S-curves and curve shapes
+
+- Each track's automation mode now has six choices: **OFF**, **READ**, **TOUCH**, **LATCH**, **WRITE** and **TRIM**. Pick it from the menu at the top of an automation lane, the Quick Track panel or a mixer strip. The four that record light red.
+- **TOUCH:** while the song plays, moving a control (fader, pan, send, any plug-in knob, a stock face's knob or a controller's knob) writes over its lane from where you touch it to where you let go. Then the lane plays as before.
+- **LATCH:** the same, but after you let go the last value keeps being written until playback stops.
+- **WRITE:** when playback starts, every lane on the track is written over with the value it has at that point, and any control you move writes its new value. It stops when playback stops.
+- **TRIM:** moving a control shifts the lane's existing shape up or down by how far you move it. The shape stays the same and only its level changes. A control with no lane yet records as TOUCH.
+- While a lane is being written, you hear the control itself, not the old lane under it. A knob turned from a MIDI controller counts as let go after half a second without a move. In a cycle, each lap writes over the last one only where it plays. Undo takes back what a gesture wrote; writing that goes on after you let go (LATCH, WRITE) is one more undo step, "Write Automation".
+- **Curve shapes:** select points on a lane, then open the lane's menu (two-finger tap or right-click) and choose **Shape ›**: **Straight**, **Exponential** (starts slowly, ends fast), **Logarithmic** (starts fast) or **S-Curve** (eases out of one point and into the next). Drag an S-curve's handle to make it steeper or gentler, and double-click the handle to straighten it. Playback follows each shape exactly as drawn.
+- **PULSE:** a two-finger trackpad scroll over its curve screen no longer grabs or adds a point.
+- iPad check: put a vocal track in TOUCH, play, and ride its fader through a chorus; then switch it to TRIM and pull the same ride down 3 dB on the next pass.
+
 ## What changed (2026-12-01): modulation everywhere, a SIDECHAIN modulator, drag to connect
 
 - Auxes and the master can now hold modulators, like tracks. Open **Modulation…** from an aux's or the master's mixer strip menu, or focus it and press Shift-M. Their plug-ins, volume, pan and sends can be modulated.

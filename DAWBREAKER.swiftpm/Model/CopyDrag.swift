@@ -66,7 +66,7 @@ enum AutomationCopy {
         let span = a.upperBound - a.lowerBound
         return points.sorted { $0.beat < $1.beat }.map { p in
             let t = span > 0 ? min(1, max(0, (p.value - a.lowerBound) / span)) : 0
-            return AutomationPoint(beat: p.beat, value: b.lowerBound + t * (b.upperBound - b.lowerBound), curve: p.curve)
+            return AutomationPoint(beat: p.beat, value: b.lowerBound + t * (b.upperBound - b.lowerBound), curve: p.curve, sCurve: p.sCurve)
         }
     }
 }
