@@ -14,6 +14,15 @@ prompts, no "(date, name)" in titles). Titles are "### Build verification (2026-
 
 ## What changed (date)".
 
+## What changed (2026-12-03): the stereo scopes show the sound
+
+- The vectorscope in STEREO SPREAD and on FINISHER's IMAGER page now draws the music you play. It measured distance from the centre in raw amplitude, so a mix at normal level sat in the bottom fifth of the field. A centred (mono) mix drew a hair-thin line right on top of the grid's centre line, and the scope looked empty.
+- All three styles now place sound by level on a 48 dB scale: the rim is 0 dBFS and halfway is about −24 dB.
+- **Polar Level** fills the level in every direction, with a peak outline. A centred sound shows as a lobe, wide stereo fans out between the speakers, and the shape falls away smoothly when the sound stops.
+- **Polar Sample** draws a clear dot for every sample (up to 1,400 a frame) that fades over eight frames.
+- **Lissajous** draws the trace upright for mono, out to the diamond's edge at 0 dBFS.
+- iPad check: play a mono drum loop through STEREO SPREAD and switch styles. Polar Level shows a tall lobe straight up, Polar Sample a column of dots and Lissajous a vertical trace. Pan a track hard left and they swing to the left speaker line.
+
 ## What changed (2026-12-02): FINISHER's stereo scope and a tall threshold meter
 
 - FINISHER's IMAGER page now shows the output's stereo image live, under the crossover screen, with three styles to switch between: **Polar Sample** (a dot for every sample, mono straight up, hard left and right on the speaker lines), **Polar Level** (the level in every direction, filled, with its peak outline) and **Lissajous** (the left and right trace, turned so mono stands upright). Beside it are L, R, MID and SIDE meters, correlation and stereo balance. It is the same scope as STEREO SPREAD's. Each band's WIDTH and the overall WIDTH sit to its right.

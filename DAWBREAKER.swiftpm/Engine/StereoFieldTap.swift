@@ -156,20 +156,32 @@ struct StereoFieldMeters {
     }
 }
 
-// MARK: - Linear projections used by the three live vectorscope modes
+// MARK: - The projections of the three live vectorscope modes
+//
+// Distance from the centre is level on the field's 48 dB scale (StereoFieldMath.radius: the rim
+// is 0 dBFS, the centre −48 dB), never raw amplitude: a mix at −12 dBFS RMS sat in the bottom
+// fifth of a linear field, and a centred (mono) mix drew a hair-thin line hidden under the
+// grid's centre line, so the scope looked dead.
 enum StereoFieldScopeMath {
     static let levelBins = 73
     static let clipBins = 144
 
+    /// POLAR SAMPLE: the pair's direction (mono up, speakers at ±45°, out of phase flat) at its
+    /// level's distance.
     static func polar(_ l: Float, _ r: Float) -> SIMD2<Float> {
         let a = StereoFieldMath.angle(l: l, r: r)
-        let peak = min(1, max(abs(l), abs(r)))
-        return SIMD2(sinf(a) * peak, cosf(a) * peak)
+        let rad = StereoFieldMath.radius(peak: max(abs(l), abs(r)))
+        return SIMD2(sinf(a) * rad, cosf(a) * rad)
     }
 
+    /// LISSAJOUS: side across, mid up (mono stands upright, hard left / right on the diagonals),
+    /// its diamond norm (|x| + |y|, which is the pair's peak) on the 48 dB scale; 0 dBFS and
+    /// over sit on the diamond's edge.
     static func lissajous(_ l: Float, _ r: Float) -> SIMD2<Float> {
-        let scale = max(1, max(abs(l), abs(r)))
-        return SIMD2((r - l) * 0.5 / scale, (l + r) * 0.5 / scale)
+        let peak = max(abs(l), abs(r))
+        guard peak > StereoFieldMath.floor else { return .zero }
+        let k = StereoFieldMath.radius(peak: peak) / peak
+        return SIMD2((r - l) * 0.5 * k, (l + r) * 0.5 * k)
     }
 
     static func levelBin(_ l: Float, _ r: Float) -> Int {
@@ -195,5 +207,64 @@ enum StereoFieldScopeMath {
         let energy = leftEnergy + rightEnergy
         guard energy.isFinite, energy > 1e-12 else { return nil }
         return min(1, max(-1, (rightEnergy - leftEnergy) / energy))
+    }
+}
+
+/// POLAR LEVEL's shape: the level in every direction (RMS and peak per angular bin, on the 48 dB
+/// scale), spread to the neighbouring bins so a centred sound shows as a lobe rather than a
+/// hair-thin line, held and falling 30 dB a second so it reads steadily between frames.
+struct StereoFieldLevelShape {
+    static let bins = StereoFieldScopeMath.levelBins
+    /// How much of a bin's reach its neighbours get (1, 2, 3 … bins away).
+    static let spread: [Float] = [0.86, 0.66, 0.44, 0.24, 0.1]
+    static let fallPerSecond: Float = 30 / StereoFieldMath.rangeDB
+    /// Shown radii (0 … 1): RMS (filled) and peak (outline).
+    private(set) var rms = [Float](repeating: 0, count: StereoFieldLevelShape.bins)
+    private(set) var peak = [Float](repeating: 0, count: StereoFieldLevelShape.bins)
+    private var sum = [Float](repeating: 0, count: StereoFieldLevelShape.bins)
+    private var count = [Int](repeating: 0, count: StereoFieldLevelShape.bins)
+    private var top = [Float](repeating: 0, count: StereoFieldLevelShape.bins)
+    private var frame = [Float](repeating: 0, count: StereoFieldLevelShape.bins)
+
+    var isEmpty: Bool { !peak.contains { $0 > 0 } }
+
+    mutating func clear() {
+        for i in 0..<Self.bins { rms[i] = 0; peak[i] = 0 }
+    }
+
+    /// One display frame: `n` new pairs and the time since the last frame.
+    mutating func take(_ pairs: UnsafePointer<Float>, count n: Int, seconds dt: Float) {
+        for i in 0..<Self.bins { sum[i] = 0; count[i] = 0; top[i] = 0 }
+        for k in 0..<n {
+            let l = pairs[2 * k], r = pairs[2 * k + 1]
+            guard l.isFinite, r.isFinite, max(abs(l), abs(r)) > StereoFieldMath.floor else { continue }
+            let b = StereoFieldScopeMath.levelBin(l, r)
+            sum[b] += (l * l + r * r) * 0.5
+            count[b] += 1
+            top[b] = max(top[b], max(abs(l), abs(r)))
+        }
+        let fall = Self.fallPerSecond * max(0, min(dt, 0.25))
+        // RMS: each bin's level over all the frame's pairs (a direction that holds 10 % of the
+        // samples reads 10 dB under one that holds them all), as its distance.
+        let total = Float(max(n, 1))
+        for i in 0..<Self.bins {
+            frame[i] = count[i] > 0 ? StereoFieldMath.radius(peak: sqrtf(sum[i] / total)) : 0
+        }
+        Self.blend(frame, into: &rms, fall: fall)
+        for i in 0..<Self.bins { frame[i] = StereoFieldMath.radius(peak: top[i]) }
+        Self.blend(frame, into: &peak, fall: fall)
+    }
+
+    /// Spread each bin to its neighbours (the largest reach wins), then hold against `shown`.
+    private static func blend(_ now: [Float], into shown: inout [Float], fall: Float) {
+        for i in 0..<bins {
+            var v = now[i]
+            for (d, w) in spread.enumerated() {
+                let j = d + 1
+                if i - j >= 0 { v = max(v, now[i - j] * w) }
+                if i + j < bins { v = max(v, now[i + j] * w) }
+            }
+            shown[i] = max(v, shown[i] - fall)
+        }
     }
 }

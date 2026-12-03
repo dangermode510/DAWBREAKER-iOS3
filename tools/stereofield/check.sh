@@ -101,24 +101,54 @@ let polarMono = StereoFieldScopeMath.polar(0.5, 0.5)
 let polarLeft = StereoFieldScopeMath.polar(0.5, 0)
 let polarRight = StereoFieldScopeMath.polar(0, 0.5)
 let polarOpposed = StereoFieldScopeMath.polar(0.5, -0.5)
-check(near(polarMono.x, 0) && near(polarMono.y, 0.5), "polar mono amplitude is linear and vertical")
+let sixDown = StereoFieldMath.radius(peak: 0.5)          // −6 dBFS on the 48 dB scale
+check(near(sixDown, (48 - 6.0206) / 48), "the scopes' distance is level on the 48 dB scale")
+check(near(polarMono.x, 0) && near(polarMono.y, sixDown), "polar mono is vertical, at its level's distance")
 check(near(polarLeft.x, -polarLeft.y) && near(polarRight.x, polarRight.y), "polar panned samples lie on the 45 degree lines")
-check(near(abs(polarOpposed.x), 0.5) && near(polarOpposed.y, 0), "polar opposite polarity is horizontal")
+check(near(abs(polarOpposed.x), sixDown) && near(polarOpposed.y, 0), "polar opposite polarity is horizontal")
+let quiet = StereoFieldScopeMath.polar(0.06, 0.06)            // about −24 dBFS
+check(quiet.y > 0.45, "a −24 dBFS sample still reaches half way up (\(quiet.y)), not the bottom eighth")
 let xyMono = StereoFieldScopeMath.lissajous(0.5, 0.5)
 let xyOpposed = StereoFieldScopeMath.lissajous(0.5, -0.5)
 let xyLeft = StereoFieldScopeMath.lissajous(0.5, 0)
 let xyRight = StereoFieldScopeMath.lissajous(0, 0.5)
-check(near(xyMono.x, 0) && near(xyMono.y, 0.5), "Lissajous mono is vertical")
-check(near(xyOpposed.x, -0.5) && near(xyOpposed.y, 0), "Lissajous opposite polarity is horizontal")
-check(near(xyLeft.x, -0.25) && near(xyLeft.y, 0.25) && near(xyRight.x, 0.25) && near(xyRight.y, 0.25), "Lissajous hard panned axes")
+check(near(xyMono.x, 0) && near(xyMono.y, sixDown), "Lissajous mono is vertical")
+check(near(xyOpposed.x, -sixDown) && near(xyOpposed.y, 0), "Lissajous opposite polarity is horizontal")
+check(near(xyLeft.x, -sixDown / 2) && near(xyLeft.y, sixDown / 2) && near(xyRight.x, sixDown / 2) && near(xyRight.y, sixDown / 2), "Lissajous hard panned axes")
 let xyClip = StereoFieldScopeMath.lissajous(2, -0.4)
 check(near(abs(xyClip.x) + abs(xyClip.y), 1), "over-range samples are projected to the diamond edge")
+check(StereoFieldScopeMath.lissajous(0, 0) == .zero, "silence sits at the centre")
+
+// POLAR LEVEL: a centred (mono) song at −12 dBFS RMS shows a lobe several bins wide, tall.
+do {
+    let frames = 800
+    let mono = UnsafeMutablePointer<Float>.allocate(capacity: 2 * frames)
+    for k in 0..<frames { let v = Float(0.355) * sinf(Float(k) * 0.07); mono[2 * k] = v; mono[2 * k + 1] = v }
+    var shape = StereoFieldLevelShape()
+    shape.take(mono, count: frames, seconds: 1.0 / 60)
+    let mid = StereoFieldScopeMath.levelBins / 2
+    check(shape.rms[mid] > 0.7, "POLAR LEVEL: a mono song at −12 dBFS RMS reaches \(shape.rms[mid]) of the radius (> 0.7)")
+    check(shape.rms[mid - 3] > 0.25 && shape.rms[mid + 3] > 0.25, "POLAR LEVEL: a centred sound is a lobe, not a hair line (±3 bins \(shape.rms[mid - 3]))")
+    check(shape.rms[0] == 0 && shape.rms[StereoFieldScopeMath.levelBins - 1] == 0, "POLAR LEVEL: nothing out of phase for a mono song")
+    check(shape.peak[mid] >= shape.rms[mid], "POLAR LEVEL: the peak outline is outside the fill")
+    // Stereo: an unrelated left and right fill the field between the speakers.
+    for k in 0..<frames { mono[2 * k] = 0.3 * sinf(Float(k) * 0.07); mono[2 * k + 1] = 0.3 * sinf(Float(k) * 0.113 + 1) }
+    var wide = StereoFieldLevelShape()
+    wide.take(mono, count: frames, seconds: 1.0 / 60)
+    let lit = wide.rms.filter { $0 > 0.3 }.count
+    check(lit > 30, "POLAR LEVEL: wide stereo lights \(lit) of \(StereoFieldScopeMath.levelBins) directions (> 30)")
+    // Silence: the shape falls away (30 dB a second) and empties.
+    var fading = shape
+    for _ in 0..<120 { fading.take(mono, count: 0, seconds: 1.0 / 60) }
+    check(fading.isEmpty, "POLAR LEVEL: two seconds of silence empty the shape")
+    mono.deallocate()
+}
 let centerBin = StereoFieldScopeMath.levelBin(0.5, 0.5)
 let leftBin = StereoFieldScopeMath.levelBin(0.5, 0)
 let rightBin = StereoFieldScopeMath.levelBin(0, 0.5)
 check(near(StereoFieldScopeMath.levelAngle(centerBin), 0), "level mono bin centered")
 check(near(StereoFieldScopeMath.levelAngle(leftBin), -pi / 4) && near(StereoFieldScopeMath.levelAngle(rightBin), pi / 4), "level bins align to speaker axes")
-check(near(StereoFieldScopeMath.rms(0.25 + 1, count: 2), sqrtf(0.625)), "polar level uses RMS, not maximum or signed mean")
+check(near(StereoFieldScopeMath.rms(0.25 + 1, count: 2), sqrtf(0.625)), "RMS of a bin, not maximum or signed mean")
 check(StereoFieldScopeMath.clipBin(0.999, -0.999) == nil, "below full scale does not latch a clip")
 check(StereoFieldScopeMath.clipBin(1, 0) != nil && StereoFieldScopeMath.clipBin(0, -1.1) != nil, "either channel at full scale latches")
 check(StereoFieldScopeMath.balance(leftEnergy: 1, rightEnergy: 1) == 0, "equal channel energy is balanced")

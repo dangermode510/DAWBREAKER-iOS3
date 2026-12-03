@@ -45,9 +45,9 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
     private let modeControl = UISegmentedControl(items: ["Polar Sample", "Polar Level", "Lissajous"])
     private static let bins = StereoFieldScopeMath.levelBins
     private static let clipBins = StereoFieldScopeMath.clipBins
-    private var sumSquares = [Float](repeating: 0, count: bins)
-    private var peakBins = [Float](repeating: 0, count: bins)
-    private var sampleCounts = [Int](repeating: 0, count: bins)
+    /// POLAR SAMPLE draws at most this many dots a frame (evenly picked), LISSAJOUS this many points.
+    private static let maxDots = 1400, maxTrace = 2400
+    private var levelShape = StereoFieldLevelShape()
     private var clipHits = [Bool](repeating: false, count: clipBins)
     private var clipDirty = false
     private let clipLayer = CAShapeLayer()
@@ -295,7 +295,7 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         // Even layers draw rays inside the speakers, odd ones those outside.
         for (k, r) in rayLayers.enumerated() {
             r.strokeColor = (mode == .level || k % 2 == 0 ? accent : hot).cgColor
-            r.fillColor = mode == .level && k % 2 == 0 ? accent.withAlphaComponent(0.45).cgColor : nil
+            r.fillColor = mode == .level && k % 2 == 0 ? accent.withAlphaComponent(0.55).cgColor : nil
         }
         for t in meterTracks { t.backgroundColor = ink.withAlphaComponent(0.07).cgColor }
         for f in meterFills {
@@ -468,14 +468,18 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         clearTrails()
         for (i, l) in rayLayers.enumerated() {
             l.frame = bounds
-            l.lineWidth = mode == .level ? 1.2 : (mode == .sample ? 0.8 : 0.65)
-            l.fillColor = mode == .level && i % 2 == 0 ? accent.withAlphaComponent(0.45).cgColor : nil
+            // Dots 2.4 pt round; the trace 1.1 pt; the level shape's outline 1.6 pt.
+            l.lineWidth = mode == .level ? 1.6 : (mode == .sample ? 2.4 : 1.1)
+            l.lineCap = .round
+            l.lineJoin = .round
+            l.fillColor = mode == .level && i % 2 == 0 ? accent.withAlphaComponent(0.55).cgColor : nil
             l.strokeColor = (mode == .level || i % 2 == 0 ? accent : hot).cgColor
         }
     }
 
     private func clearTrails() {
         for i in rayPaths.indices { rayPaths[i] = nil; rayLayers[i].path = nil }
+        levelShape.clear()
     }
 
     @objc private func changeMode() {
@@ -515,60 +519,70 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         clipDirty = false
     }
 
-    private func makeScopePaths(count: Int) {
+    private func makeScopePaths(count: Int, seconds dt: Float) {
         for k in stride(from: rayPaths.count - 1, through: 2, by: -1) { rayPaths[k] = rayPaths[k - 2] }
         let inside = CGMutablePath(), outside = CGMutablePath()
-        if mode == .level {
-            for i in 0..<Self.bins { sumSquares[i] = 0; sampleCounts[i] = 0; peakBins[i] = 0 }
-        }
-        // Plot every captured pair, in chronological order.
-        var previous: CGPoint? = nil
         var leftEnergy: Float = 0, rightEnergy: Float = 0
         for k in 0..<count {
             let l = pairs[2 * k], r = pairs[2 * k + 1]
-            guard l.isFinite && r.isFinite else { previous = nil; continue }
+            guard l.isFinite && r.isFinite else { continue }
             leftEnergy += l * l; rightEnergy += r * r
-            let peak = max(abs(l), abs(r))
             if let bin = StereoFieldScopeMath.clipBin(l, r), !clipHits[bin] {
                 clipHits[bin] = true; clipDirty = true
             }
-            if peak <= StereoFieldMath.floor { previous = nil; continue }
-            let phaseRisk = l * r < 0
-            let path = phaseRisk ? outside : inside
-            if mode == .level {
-                let index = StereoFieldScopeMath.levelBin(l, r)
-                sumSquares[index] += (l * l + r * r) * 0.5
-                sampleCounts[index] += 1
-                peakBins[index] = max(peakBins[index], sqrtf((l * l + r * r) * 0.5))
-            } else {
-                let projected = mode == .sample ? StereoFieldScopeMath.polar(l, r) : StereoFieldScopeMath.lissajous(l, r)
-                let tip = xyPoint(projected.x, projected.y)
-                if mode == .lissajous {
-                    path.move(to: previous ?? tip)
-                    path.addLine(to: tip)
-                    previous = tip
-                } else {
-                    path.move(to: tip)
-                    path.addLine(to: CGPoint(x: tip.x + 0.5, y: tip.y))
-                }
-            }
         }
-        if mode == .level {
-            if count > 0 && sampleCounts.contains(where: { $0 > 0 }) {
+        switch mode {
+        case .level:
+            // The level in every direction, filled (RMS) with its peak outline: a held shape.
+            levelShape.take(pairs, count: count, seconds: dt)
+            if !levelShape.isEmpty {
                 inside.move(to: centre)
                 outside.move(to: centre)
                 for i in 0..<Self.bins {
                     let a = StereoFieldScopeMath.levelAngle(i)
-                    let rms = StereoFieldScopeMath.rms(sumSquares[i], count: sampleCounts[i])
-                    inside.addLine(to: polarPoint(a, rms))
-                    outside.addLine(to: polarPoint(a, min(1, peakBins[i])))
+                    inside.addLine(to: polarPoint(a, levelShape.rms[i]))
+                    outside.addLine(to: polarPoint(a, levelShape.peak[i]))
                 }
                 inside.closeSubpath()
-                outside.addLine(to: centre)
+                outside.closeSubpath()
+            }
+        case .sample:
+            // A dot per sample (evenly thinned past maxDots), at its direction and level.
+            let every = max(1, (count + Self.maxDots - 1) / Self.maxDots)
+            var k = 0
+            while k < count {
+                let l = pairs[2 * k], r = pairs[2 * k + 1]
+                k += every
+                guard l.isFinite, r.isFinite, max(abs(l), abs(r)) > StereoFieldMath.floor else { continue }
+                let p = StereoFieldScopeMath.polar(l, r)
+                let tip = xyPoint(p.x, p.y)
+                let path = l * r < 0 ? outside : inside
+                path.move(to: tip)
+                path.addLine(to: CGPoint(x: tip.x + 0.01, y: tip.y))
+            }
+        case .lissajous:
+            // The trace, sample to sample (evenly thinned past maxTrace).
+            let every = max(1, (count + Self.maxTrace - 1) / Self.maxTrace)
+            var previous: CGPoint? = nil
+            var k = 0
+            while k < count {
+                let l = pairs[2 * k], r = pairs[2 * k + 1]
+                k += every
+                guard l.isFinite, r.isFinite, max(abs(l), abs(r)) > StereoFieldMath.floor else { previous = nil; continue }
+                let p = StereoFieldScopeMath.lissajous(l, r)
+                let tip = xyPoint(p.x, p.y)
+                let path = l * r < 0 ? outside : inside
+                path.move(to: previous ?? tip)
+                path.addLine(to: tip)
+                previous = tip
             }
         }
         rayPaths[0] = inside.isEmpty ? nil : inside
         rayPaths[1] = outside.isEmpty ? nil : outside
+        if mode == .level {
+            // A held shape: no trail of older frames.
+            for k in 2..<rayPaths.count { rayPaths[k] = nil }
+        }
         for (k, l) in rayLayers.enumerated() { l.path = rayPaths[k] }
         let measuredBalance = StereoFieldScopeMath.balance(leftEnergy: leftEnergy, rightEnergy: rightEnergy)
         balanceValid = measuredBalance != nil
@@ -647,7 +661,7 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if drawRays && radius > 0 && (meters.sounding || rayPaths.contains { $0 != nil }) {
-            makeScopePaths(count: count)
+            makeScopePaths(count: count, seconds: dt)
         }
 
         // Bars and peak marks.
