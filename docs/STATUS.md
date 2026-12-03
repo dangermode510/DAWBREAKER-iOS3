@@ -14,6 +14,15 @@ prompts, no "(date, name)" in titles). Titles are "### Build verification (2026-
 
 ## What changed (date)".
 
+## What changed (2026-12-03): FINISHER's IMAGER, MAXIMIZER and DYNAMICS show more
+
+- IMAGER: a new STEREOIZE plate widens sound that is mono or nearly mono, where WIDTH has no sides to work with. AMOUNT sets how much, and two modes set the character: DELAY (a 14 ms copy of the middle placed in the sides, wide and roomy) and DIFFUSE (the middle through four short allpass stages, which keeps hits tight at high AMOUNT). What it adds lives only in the sides, so a mono sum keeps exactly the sound it had, and nothing is added below about 180 Hz, so the bass stays centred.
+- IMAGER: LINK BANDS (on the OVERALL plate) moves every band's WIDTH by the same amount when you turn one.
+- IMAGER: the screen above the scope switches between CROSSOVER and CORRELATION. CORRELATION draws the output's correlation over the last 8 seconds, from +1 at the top to −1 at the bottom, light while in phase and red when out of phase, with the current value in the corner.
+- MAXIMIZER: the threshold meter shows the gain reduction now inside the IN bar, hanging from 0 dB, with a GAIN RED. readout between THRESHOLD and CEILING. The GAIN REDUCTION graph now draws the output's waveform behind the reduction trace.
+- DYNAMICS: the screen switches between CROSSOVER (every band's reduction now) and GAIN REDUCTION, which draws the picked band's gain change over the last 8 seconds over that band's own level.
+- iPad check: on IMAGER, put a mono vocal through STEREOIZE and watch the scope open up, then play it through a mono output (both sides summed) and confirm that it sounds the same as with STEREOIZE off. Turn LINK BANDS on and turn one WIDTH. Open CORRELATION, and the MAXIMIZER and DYNAMICS traces, while a song plays.
+
 ## What changed (2026-12-03): open plug-in windows stay live after the engine rebuilds
 
 - When the engine makes a built-in plug-in again (after the sample rate changes, for example when the audio output changes, or when a track's plug-ins are unloaded and loaded again), a window that was already open now follows the new copy. Before, the open face stayed on the old copy, which no longer played: STEREO SPREAD's and FINISHER's vectorscopes went blank and the meters froze, with FINISHER's correlation stuck on its last reading.

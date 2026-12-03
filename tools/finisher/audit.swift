@@ -246,6 +246,23 @@ do {
     let yt = run(lowMono, (top, top.map { -$0 }))
     line(db(amplitude(yb.0, 50) / 0.1) < -30 && abs(db(amplitude(yt.0, 3000) / 0.1)) < 0.1,
          String(format: "IMAGER LOW 0 %%: wide bass falls %.0f dB, the 3 kHz sides stay (%.2f dB)", db(amplitude(yb.0, 50) / 0.1), db(amplitude(yt.0, 3000) / 0.1)))
+
+    // STEREOIZE: a mono sound gains sides, the mono sum keeps exactly the mid, the bass stays centred.
+    let mono = (0..<n).map { _ in 0.2 * white() }
+    for (mode, name) in [(0.0, "DELAY"), (1.0, "DIFFUSE")] {
+        var st = neutral; st["finisher.img.on"] = 1; st["finisher.img.st.on"] = 1; st["finisher.img.st.amount"] = 100; st["finisher.img.st.mode"] = mode
+        let plain = run(["finisher.img.on": 1].merging(neutral) { a, _ in a }, (mono, mono))
+        let ys = run(st, (mono, mono))
+        let sides = zip(ys.0, ys.1).map { ($0 - $1) * 0.5 }, mids = zip(ys.0, ys.1).map { ($0 + $1) * 0.5 }
+        let width = db(rms(sides, from: n / 2) / rms(mids, from: n / 2))
+        let sumMiss = zip(mids, plain.0).dropFirst(n / 2).map { abs($0 - $1) }.max() ?? 1
+        line(width > -12, String(format: "STEREOIZE %@ 100 %%: mono noise gains sides %.1f dB under the mid (over −12)", name, width))
+        line(sumMiss < 1e-5, String(format: "…its mono sum is the mid untouched (largest difference %.1e)", sumMiss))
+        let lowIn = sine(60, 0.1, seconds: 1)
+        let yl = run(st, (lowIn, lowIn))
+        let lowSide = db(amplitude(zip(yl.0, yl.1).map { ($0 - $1) * 0.5 }, 60) / 0.1)
+        line(lowSide < -20, String(format: "…and a 60 Hz bass stays centred: its sides %.0f dB (under −20)", lowSide))
+    }
 }
 
 do {

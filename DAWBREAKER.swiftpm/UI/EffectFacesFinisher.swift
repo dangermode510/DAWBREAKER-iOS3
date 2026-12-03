@@ -40,6 +40,13 @@ final class FinisherSuiteMeters: ObservableObject {
     @Published private(set) var m = [Float](repeating: -120, count: 40)
     @Published private(set) var limiting = [Float](repeating: 0, count: FinisherSuiteMeters.historyCount)
     @Published private(set) var loudness = [Float](repeating: -120, count: FinisherSuiteMeters.historyCount)
+    /// The output peak (dB), the waveform behind the traces.
+    @Published private(set) var peaks = [Float](repeating: -120, count: FinisherSuiteMeters.historyCount)
+    /// The output's correlation (−1…+1).
+    @Published private(set) var correlation = [Float](repeating: 0, count: FinisherSuiteMeters.historyCount)
+    /// Per DYNAMICS band: gain change (compressor + limiter, dB ≤ 0) and the band's level (dB).
+    @Published private(set) var bandReduction = [[Float]](repeating: [Float](repeating: 0, count: FinisherSuiteMeters.historyCount), count: 4)
+    @Published private(set) var bandLevel = [[Float]](repeating: [Float](repeating: -120, count: FinisherSuiteMeters.historyCount), count: 4)
     private weak var instance: KitInstance?
     private var timer: Timer?
 
@@ -55,8 +62,17 @@ final class FinisherSuiteMeters: ObservableObject {
         guard let src = instance?.mailbox.meters else { return }
         let next = (0..<40).map { (src[$0] * 10).rounded() / 10 }
         if next != m { m = next }
-        limiting.removeFirst(); limiting.append(src[FinisherSuite.Meter.limitNow])
+        typealias M = FinisherSuite.Meter
+        limiting.removeFirst(); limiting.append(src[M.limitNow])
         loudness.removeFirst(); loudness.append(src[0])
+        peaks.removeFirst(); peaks.append(src[1])
+        correlation.removeFirst(); correlation.append(src[M.correlation])
+        var reduction = bandReduction, level = bandLevel
+        for b in 0..<4 {
+            reduction[b].removeFirst(); reduction[b].append(src[M.compGR + b] + src[M.limitGR + b])
+            level[b].removeFirst(); level[b].append(src[M.bandLevel + b])
+        }
+        bandReduction = reduction; bandLevel = level
     }
 
     subscript(_ i: Int) -> Float { m[i] }
@@ -478,32 +494,23 @@ private struct FinisherDynamicsPage: View {
     let instance: KitInstance
     @ObservedObject var meters: FinisherSuiteMeters
     @State private var band = 2
+    /// CROSSOVER (every band's reduction now) or GAIN REDUCTION (the picked band over time).
+    @State private var screen = 0
 
     var body: some View {
         let b = band + 1
         typealias M = FinisherSuite.Meter
         let comp = (0..<4).map { meters[M.compGR + $0] }, limit = (0..<4).map { meters[M.limitGR + $0] }
         VStack(spacing: KitFaceLayout.gap) {
-            FinisherBandScreen(instance: instance, prefix: "finisher.dyn", selected: $band) { ctx, i, rect in
-                // Each band's gain reduction now, hanging from the top (0 to −24 dB down to 60 %
-                // of the screen): compressor, then the limiter's share below it, the total in dB.
-                let total = comp[i] + limit[i]
-                guard total < -0.05 else { return }
-                let scale = rect.height * 0.6 / 24, inset = min(10, rect.width * 0.12)
-                let top = rect.minY + 22
-                let c = CGFloat(min(-comp[i], 24)) * scale, all = CGFloat(min(-total, 24)) * scale
-                let x = rect.minX + inset, w = rect.width - 2 * inset
-                ctx.fill(Path(roundedRect: CGRect(x: x, y: top, width: w, height: c), cornerRadius: 3), with: .color(Hardware.amber.opacity(0.55)))
-                if all > c {
-                    ctx.fill(Path(roundedRect: CGRect(x: x, y: top + c, width: w, height: all - c), cornerRadius: 3), with: .color(Hardware.ledRed.opacity(0.7)))
-                }
-                var edge = Path(); edge.move(to: CGPoint(x: x, y: top + all)); edge.addLine(to: CGPoint(x: x + w, y: top + all))
-                ctx.stroke(edge, with: .color(FaceGlass.ink), lineWidth: 1.6)
-                ctx.draw(Text(String(format: "%.1f dB", total)).font(.system(size: 10.5, weight: .heavy)).monospacedDigit().foregroundColor(FaceGlass.ink),
-                         at: CGPoint(x: rect.midX, y: top + all + 3), anchor: .top)
+            Group {
+                if screen == 1 { FinisherBandReductionTrace(meters: meters, band: band) } else { crossover(comp, limit) }
             }
-                .frame(height: 226)
-            FinisherCrossoverRow(prefix: "finisher.dyn", mode: "finisher.dyn.mode")
+            .frame(height: 226)
+            HStack(spacing: 8) {
+                FinisherCrossoverRow(prefix: "finisher.dyn", mode: "finisher.dyn.mode")
+                FinisherViewKeys(titles: ["CROSSOVER", "GAIN REDUCTION"], selected: $screen)
+            }
+            .frame(height: 30)
             HStack(spacing: KitFaceLayout.gap) {
                 FacePlate(FinisherSuite.bandNames[band], titleSize: 14, padding: 9) {
                     VStack(spacing: 6) {
@@ -541,6 +548,27 @@ private struct FinisherDynamicsPage: View {
                     KitFaceKnob("finisher.dyn.\(f)\(b)", size: 42, label: label, top: true, labelSize: 9).frame(maxWidth: .infinity)
                 }
             }
+        }
+    }
+
+    private func crossover(_ comp: [Float], _ limit: [Float]) -> some View {
+        FinisherBandScreen(instance: instance, prefix: "finisher.dyn", selected: $band) { ctx, i, rect in
+            // Each band's gain reduction now, hanging from the top (0 to −24 dB down to 60 %
+            // of the screen): compressor, then the limiter's share below it, the total in dB.
+            let total = comp[i] + limit[i]
+            guard total < -0.05 else { return }
+            let scale = rect.height * 0.6 / 24, inset = min(10, rect.width * 0.12)
+            let top = rect.minY + 22
+            let c = CGFloat(min(-comp[i], 24)) * scale, all = CGFloat(min(-total, 24)) * scale
+            let x = rect.minX + inset, w = rect.width - 2 * inset
+            ctx.fill(Path(roundedRect: CGRect(x: x, y: top, width: w, height: c), cornerRadius: 3), with: .color(Hardware.amber.opacity(0.55)))
+            if all > c {
+                ctx.fill(Path(roundedRect: CGRect(x: x, y: top + c, width: w, height: all - c), cornerRadius: 3), with: .color(Hardware.ledRed.opacity(0.7)))
+            }
+            var edge = Path(); edge.move(to: CGPoint(x: x, y: top + all)); edge.addLine(to: CGPoint(x: x + w, y: top + all))
+            ctx.stroke(edge, with: .color(FaceGlass.ink), lineWidth: 1.6)
+            ctx.draw(Text(String(format: "%.1f dB", total)).font(.system(size: 10.5, weight: .heavy)).monospacedDigit().foregroundColor(FaceGlass.ink),
+                     at: CGPoint(x: rect.midX, y: top + all + 3), anchor: .top)
         }
     }
 }
@@ -677,21 +705,23 @@ private struct FinisherImagerPage: View {
     let instance: KitInstance
     @ObservedObject var meters: FinisherSuiteMeters
     @State private var band = 0
+    /// CROSSOVER (the bands and their widths) or CORRELATION (over time).
+    @State private var screen = 0
+    /// The widths as last seen, for LINK BANDS (one band moved = the others by the same).
+    @State private var lastWidths: [Double] = []
 
     var body: some View {
         let widths = (1...4).map { face.value("finisher.img.width\($0)") }
         VStack(spacing: KitFaceLayout.gap) {
-            FinisherBandScreen(instance: instance, prefix: "finisher.img", selected: $band) { ctx, b, rect in
-                // The band's width: a bar from the middle, 100 % = half the band's height.
-                let w = CGFloat(widths[b] / 200), mid = rect.midY
-                let h = rect.height * 0.62 * w
-                let bar = CGRect(x: rect.midX - min(26, rect.width * 0.3), y: mid - h / 2, width: min(52, rect.width * 0.6), height: h)
-                ctx.stroke(Path(roundedRect: bar, cornerRadius: 4), with: .color(FaceGlass.ink.opacity(0.65)), lineWidth: 1.4)
-                ctx.draw(Text(String(format: "%.0f %%", widths[b])).font(.system(size: 11, weight: .bold)).foregroundColor(FaceGlass.ink),
-                         at: CGPoint(x: rect.midX, y: mid), anchor: .center)
+            Group {
+                if screen == 1 { FinisherCorrelationTrace(meters: meters) } else { bandScreen(widths) }
             }
             .frame(height: 196)
-            FinisherCrossoverRow(prefix: "finisher.img")
+            HStack(spacing: 8) {
+                FinisherCrossoverRow(prefix: "finisher.img")
+                FinisherViewKeys(titles: ["CROSSOVER", "CORRELATION"], selected: $screen)
+            }
+            .frame(height: 30)
             HStack(spacing: KitFaceLayout.gap) {
                 // The output's stereo image, live: POLAR SAMPLE, POLAR LEVEL or LISSAJOUS (the
                 // same scope and styles as STEREO SPREAD, UI/StereoFieldScope.swift).
@@ -711,14 +741,56 @@ private struct FinisherImagerPage: View {
                             ForEach(1...2, id: \.self) { col in bandPlate(row * 2 + col) }
                         }
                     }
-                    FacePlate("OVERALL", titleSize: 12.5, padding: 8, fit: false) {
-                        KitFaceKnob("finisher.width", size: 46, label: "WIDTH", top: true, labelSize: 9)
+                    HStack(spacing: KitFaceLayout.gap) {
+                        FacePlate("OVERALL", titleSize: 12.5, padding: 8, fit: false) {
+                            VStack(spacing: 4) {
+                                KitFaceKnob("finisher.width", size: 46, label: "WIDTH", top: true, labelSize: 9)
+                                FaceLatch("finisher.img.link", title: "LINK BANDS", width: 104, height: 24)
+                            }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                        FacePlate("STEREOIZE", titleSize: 12.5, padding: 8, fit: false) {
+                            VStack(spacing: 4) {
+                                HStack(spacing: 6) {
+                                    KitFaceKnob("finisher.img.st.amount", size: 46, label: "AMOUNT", top: true, labelSize: 9)
+                                    FaceLatch("finisher.img.st.on", title: "ON", width: 44, height: 24)
+                                }
+                                FaceKeys("finisher.img.st.mode", height: 24, fontSize: 9.5, look: .solid, lamp: false)
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
                     }
                 }
                 .frame(width: 272)
             }
             .frame(maxHeight: .infinity)
+        }
+        .onAppear { lastWidths = widths }
+        .onChange(of: widths) { now in link(now) }
+    }
+
+    /// LINK BANDS: when one band's WIDTH moves, the others move by the same amount (held to
+    /// 0…200 %), inside the same undo step as the move.
+    private func link(_ now: [Double]) {
+        defer { lastWidths = (1...4).map { face.value("finisher.img.width\($0)") } }
+        guard face.on("finisher.img.link"), lastWidths.count == 4 else { return }
+        let moved = (0..<4).filter { now[$0] != lastWidths[$0] }
+        guard moved.count == 1, let b = moved.first else { return }
+        let delta = now[b] - lastWidths[b]
+        for o in 0..<4 where o != b {
+            face.set("finisher.img.width\(o + 1)", min(200, max(0, lastWidths[o] + delta)))
+        }
+    }
+
+    private func bandScreen(_ widths: [Double]) -> some View {
+        FinisherBandScreen(instance: instance, prefix: "finisher.img", selected: $band) { ctx, b, rect in
+            // The band's width: a bar from the middle, 100 % = half the band's height.
+            let w = CGFloat(widths[b] / 200), mid = rect.midY
+            let h = rect.height * 0.62 * w
+            let bar = CGRect(x: rect.midX - min(26, rect.width * 0.3), y: mid - h / 2, width: min(52, rect.width * 0.6), height: h)
+            ctx.stroke(Path(roundedRect: bar, cornerRadius: 4), with: .color(FaceGlass.ink.opacity(0.65)), lineWidth: 1.4)
+            ctx.draw(Text(String(format: "%.0f %%", widths[b])).font(.system(size: 11, weight: .bold)).foregroundColor(FaceGlass.ink),
+                     at: CGPoint(x: rect.midX, y: mid), anchor: .center)
         }
     }
 
@@ -737,6 +809,136 @@ private struct FinisherImagerPage: View {
 }
 
 // MARK: MAXIMIZER
+
+/// The view keys over a FINISHER screen: one lit at a time.
+private struct FinisherViewKeys: View {
+    @Environment(\.faceAccent) private var accent
+    let titles: [String]
+    @Binding var selected: Int
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(titles.indices, id: \.self) { i in
+                Button { selected = i } label: {
+                    Text(titles[i]).font(.system(size: 10.5, weight: .heavy)).kerning(0.6)
+                        .foregroundStyle(i == selected ? FaceGlass.top : FaceGlass.ink.opacity(0.8))
+                        .padding(.horizontal, 10).frame(height: 24)
+                        .background(RoundedRectangle(cornerRadius: 5).fill(i == selected ? accent : Color.black.opacity(0.35)))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(i == selected ? .isSelected : [])
+            }
+        }
+    }
+}
+
+/// Scrolling traces (the last 8 s, newest at the right), drawn into a Canvas.
+private enum FinisherTrace {
+    /// dB lines with their numbers left of `r`, from `hi` down to `lo` every `step`.
+    static func scale(_ ctx: inout GraphicsContext, lo: Float, hi: Float, step: Float, in r: CGRect, unit: String = " dB") {
+        let ink = FaceGlass.ink
+        for v in stride(from: hi, through: lo, by: -step) {
+            let y = self.y(v, lo: lo, hi: hi, r)
+            var p = Path(); p.move(to: CGPoint(x: r.minX, y: y)); p.addLine(to: CGPoint(x: r.maxX, y: y))
+            ctx.stroke(p, with: .color(ink.opacity(0.08)), lineWidth: 1)
+            let text = unit.isEmpty ? String(format: v > 0 ? "+%.1f" : "%.1f", v).replacingOccurrences(of: "-", with: "−") : "\(Int(v))\(unit)"
+            ctx.draw(Text(text).font(.system(size: 9.5, weight: .semibold)).foregroundColor(ink.opacity(0.8)),
+                     at: CGPoint(x: r.minX - 6, y: y), anchor: .trailing)
+        }
+    }
+
+    @inline(__always) static func y(_ v: Float, lo: Float, hi: Float, _ r: CGRect) -> CGFloat {
+        r.minY + CGFloat((hi - min(max(v, lo), hi)) / (hi - lo)) * r.height
+    }
+    @inline(__always) static func x(_ i: Int, _ n: Int, _ r: CGRect) -> CGFloat {
+        r.minX + CGFloat(i) / CGFloat(max(n - 1, 1)) * r.width
+    }
+
+    /// The level behind a trace: each moment's peak as a bar mirrored about the middle, −48 dB
+    /// at the middle, 0 dB filling the height.
+    static func waveform(_ ctx: inout GraphicsContext, _ peaks: [Float], in r: CGRect, color: Color) {
+        var p = Path()
+        let n = peaks.count, w = max(1, r.width / CGFloat(max(n, 1)))
+        for (i, db) in peaks.enumerated() where db > -48 {
+            let h = r.height * CGFloat((db + 48) / 48) * 0.5
+            p.addRect(CGRect(x: x(i, n, r) - w / 2, y: r.midY - h, width: w, height: 2 * h))
+        }
+        ctx.fill(p, with: .color(color))
+    }
+
+    /// `values` on lo…hi as a line, filled toward `base`.
+    static func line(_ ctx: inout GraphicsContext, _ values: [Float], lo: Float, hi: Float, base: Float, in r: CGRect, stroke: Color, fill: Color) {
+        let n = values.count, yb = y(base, lo: lo, hi: hi, r)
+        var line = Path(), area = Path()
+        for (i, v) in values.enumerated() {
+            let pt = CGPoint(x: x(i, n, r), y: y(v, lo: lo, hi: hi, r))
+            if i == 0 { line.move(to: pt); area.move(to: CGPoint(x: pt.x, y: yb)) } else { line.addLine(to: pt) }
+            area.addLine(to: pt)
+        }
+        area.addLine(to: CGPoint(x: r.maxX, y: yb)); area.closeSubpath()
+        ctx.fill(area, with: .color(fill))
+        ctx.stroke(line, with: .color(stroke), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+    }
+}
+
+/// IMAGER's CORRELATION view: the output's correlation over the last 8 s, +1 (the same both
+/// sides) at the top, −1 (opposed) at the bottom; in phase light, out of phase red.
+private struct FinisherCorrelationTrace: View {
+    @ObservedObject var meters: FinisherSuiteMeters
+
+    var body: some View {
+        let values = meters.correlation, now = values.last ?? 0
+        FaceScreen(glow: 0.15) {
+            Canvas { ctx, size in
+                let r = CGRect(x: 44, y: 40, width: size.width - 54, height: size.height - 50)
+                FinisherTrace.scale(&ctx, lo: -1, hi: 1, step: 0.5, in: r, unit: "")
+                let upper = CGRect(x: r.minX, y: r.minY, width: r.width, height: r.height / 2)
+                let lower = CGRect(x: r.minX, y: r.midY, width: r.width, height: r.height / 2)
+                for (clip, colour) in [(upper, FaceGlass.ink), (lower, Hardware.ledRed)] {
+                    ctx.drawLayer { layer in
+                        layer.clip(to: Path(clip))
+                        FinisherTrace.line(&layer, values, lo: -1, hi: 1, base: 0, in: r, stroke: colour, fill: colour.opacity(0.28))
+                    }
+                }
+                ctx.draw(Text(String(format: "%+.2f", now).replacingOccurrences(of: "-", with: "−"))
+                            .font(.system(size: 13, weight: .heavy)).monospacedDigit()
+                            .foregroundColor(now < 0 ? Hardware.ledRed : FaceGlass.ink),
+                         at: CGPoint(x: r.maxX - 4, y: r.minY - 6), anchor: .bottomTrailing)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Correlation over time")
+        .accessibilityValue(String(format: "%+.2f now", now))
+    }
+}
+
+/// DYNAMICS' GAIN REDUCTION view: the picked band's gain change over the last 8 s (0 at the
+/// top to −24 dB), over the band's own level.
+private struct FinisherBandReductionTrace: View {
+    @Environment(\.faceAccent) private var accent
+    @ObservedObject var meters: FinisherSuiteMeters
+    let band: Int
+
+    var body: some View {
+        let reduction = meters.bandReduction[band], level = meters.bandLevel[band], color = accent
+        let now = reduction.last ?? 0
+        FaceScreen(glow: 0.15) {
+            Canvas { ctx, size in
+                let r = CGRect(x: 44, y: 40, width: size.width - 54, height: size.height - 50)
+                FinisherTrace.waveform(&ctx, level, in: r, color: FaceGlass.ink.opacity(0.16))
+                FinisherTrace.scale(&ctx, lo: -24, hi: 0, step: 6, in: r)
+                FinisherTrace.line(&ctx, reduction, lo: -24, hi: 0, base: 0, in: r, stroke: color, fill: color.opacity(0.28))
+                ctx.draw(Text("\(FinisherSuite.bandNames[band])  " + String(format: "%.1f dB", now).replacingOccurrences(of: "-", with: "−"))
+                            .font(.system(size: 12, weight: .heavy)).monospacedDigit().foregroundColor(FaceGlass.ink),
+                         at: CGPoint(x: r.maxX - 4, y: r.minY - 6), anchor: .bottomTrailing)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(FinisherSuite.bandNames[band]) gain reduction over time")
+        .accessibilityValue(String(format: "%.1f dB now", now))
+    }
+}
 
 private enum FinisherGraph: Int, CaseIterable {
     case limiting, loudness, spectrum
@@ -789,7 +991,7 @@ private struct FinisherMaxGraph: View {
     var body: some View {
         let color = accent
         let target = Float(face.value("finisher.lufs"))
-        let limiting = meters.limiting, loudness = meters.loudness, which = graph
+        let limiting = meters.limiting, loudness = meters.loudness, peaks = meters.peaks, which = graph
         FaceScreen(glow: 0.15) {
             ZStack(alignment: .topLeading) {
                 if which == .spectrum {
@@ -807,6 +1009,7 @@ private struct FinisherMaxGraph: View {
                             ctx.draw(Text("\(Int(db)) dB").font(.system(size: 9.5, weight: .semibold)).foregroundColor(ink.opacity(0.8)),
                                      at: CGPoint(x: r.minX - 6, y: y(db)), anchor: .trailing)
                         }
+                        if which == .limiting { FinisherTrace.waveform(&ctx, peaks, in: r, color: ink.opacity(0.16)) }
                         let values = which == .limiting ? limiting : loudness
                         let n = values.count
                         var line = Path(), fill = Path()
@@ -828,20 +1031,9 @@ private struct FinisherMaxGraph: View {
                         }
                     }
                 }
-                HStack(spacing: 6) {
-                    ForEach(FinisherGraph.allCases, id: \.rawValue) { g in
-                        Button { graph = g } label: {
-                            Text(g.title).font(.system(size: 10.5, weight: .heavy)).kerning(0.6)
-                                .foregroundStyle(g == which ? FaceGlass.top : FaceGlass.ink.opacity(0.8))
-                                .padding(.horizontal, 10).frame(height: 24)
-                                .background(RoundedRectangle(cornerRadius: 5).fill(g == which ? color : Color.black.opacity(0.35)))
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(g == which ? .isSelected : [])
-                    }
-                }
-                .padding(10)
+                FinisherViewKeys(titles: FinisherGraph.allCases.map(\.title),
+                                 selected: Binding(get: { graph.rawValue }, set: { graph = FinisherGraph(rawValue: $0) ?? .limiting }))
+                    .padding(10)
             }
         }
         .accessibilityElement(children: .contain)
@@ -850,7 +1042,8 @@ private struct FinisherMaxGraph: View {
 }
 
 /// THRESHOLD (−LOUDNESS GAIN) and CEILING as handles on a tall −30…0 dB meter of what goes in
-/// (IN) and what leaves (OUT), with a dB scale; the numbers sit above it. Drag a handle up or
+/// (IN, with the gain reduction now hanging inside it from 0 dB) and what leaves (OUT), with a
+/// dB scale; the numbers (and the gain reduction's) sit above it. Drag a handle up or
 /// down (the nearer one moves).
 private struct FinisherThresholdMeter: View {
     @State private var pressGate = PressGate()
@@ -868,11 +1061,13 @@ private struct FinisherThresholdMeter: View {
         let threshold = -face.value("finisher.gain") - Double(meters[FinisherSuite.Meter.lockOffset])
         let ceiling = face.value("finisher.ceiling")
         let inPeak = meters[FinisherSuite.Meter.inPeak], outPeak = meters[1]
+        let reduction = Double(min(0, meters[FinisherSuite.Meter.limitNow]))
         let color = accent, held = dragging
         FacePlate(padding: 9, fit: false) {
             VStack(spacing: 6) {
                 HStack(alignment: .top, spacing: 4) {
                     number("THRESHOLD", threshold).frame(maxWidth: .infinity, alignment: .leading)
+                    number("GAIN RED.", reduction).frame(maxWidth: .infinity)
                     number("CEILING", ceiling).frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 GeometryReader { g in
@@ -897,6 +1092,11 @@ private struct FinisherThresholdMeter: View {
                             let top = y(min(v, 0))
                             let bar = CGRect(x: well.minX + 10 + CGFloat(k) * (barWidth + 10), y: top, width: barWidth, height: max(size.height - top, 0))
                             ctx.fill(Path(roundedRect: bar, cornerRadius: 3), with: .color(color.opacity(k == 0 ? 0.45 : 0.9)))
+                            // Inside IN: the gain reduction now, hanging from 0 dB.
+                            if k == 0 && reduction < -0.05 {
+                                let gr = CGRect(x: bar.midX - barWidth * 0.2, y: y(0), width: barWidth * 0.4, height: y(reduction) - y(0))
+                                ctx.fill(Path(roundedRect: gr, cornerRadius: 2), with: .color(Hardware.ledRed.opacity(0.9)))
+                            }
                             ctx.draw(Text(k == 0 ? "IN" : "OUT").font(.system(size: 8.5, weight: .heavy)).foregroundColor(FaceGlass.ink.opacity(0.75)),
                                      at: CGPoint(x: bar.midX, y: size.height - 4), anchor: .bottom)
                         }
@@ -920,7 +1120,7 @@ private struct FinisherThresholdMeter: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Threshold and ceiling")
-        .accessibilityValue(String(format: "threshold %.1f dB, ceiling %.1f dB", threshold, ceiling))
+        .accessibilityValue(String(format: "threshold %.1f dB, gain reduction %.1f dB, ceiling %.1f dB", threshold, reduction, ceiling))
         .accessibilityAdjustableAction { dir in
             let g = face.value("finisher.gain")
             face.tap("finisher.gain", min(24, max(0, g + (dir == .increment ? 0.5 : -0.5))))
