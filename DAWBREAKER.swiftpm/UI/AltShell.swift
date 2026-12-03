@@ -792,7 +792,7 @@ final class FloatingNavVisibility: ObservableObject {
         if next != hovered { hovered = next }
     }
     /// A key shown by its letter stays this long after the letter comes up.
-    static let keyLinger: Double = 1.5
+    static let keyLinger: Double = 0.5
     /// Letters down now (`held` also keeps each one for `keyLinger` after it comes up).
     private var down: Set<String> = []
     private var lingerWork: [String: DispatchWorkItem] = [:]
@@ -858,9 +858,9 @@ struct AltViewBar: View {
     static let height: CGFloat = 60
     static let buttonDiameter: CGFloat = 54
     static let compactDiameter: CGFloat = 48
-    private static let touchRevealNanoseconds: UInt64 = 900_000_000
+    private static let touchRevealNanoseconds: UInt64 = 600_000_000
     private static let revealDuration: Double = 0.10
-    private static let hideDuration: Double = 0.08
+    private static let hideDuration: Double = 0.05
     static let edgeGap: CGFloat = FloatingControlClearance.edgeGap
 
     /// The right edge of the side panels open on the left (Library or Inspector, then the Fader
@@ -963,7 +963,7 @@ struct AltViewBar: View {
     }
 
     // Touch-only access: a small handle, not a transparent full-width hit target.
-    // A tap reveals its group briefly (900 ms); choosing a button hides it immediately.
+    // A tap reveals its group briefly (600 ms); choosing a button hides it immediately.
     // Hover and keyboard release have no idle timeout.
     @ViewBuilder private func revealHandle(_ group: FloatingNavVisibility.Group) -> some View {
         let keys: Set<String> = group == .left ? ["y", "i", "v"] : (group == .center ? ["e", "b", "x"] : ["p"])

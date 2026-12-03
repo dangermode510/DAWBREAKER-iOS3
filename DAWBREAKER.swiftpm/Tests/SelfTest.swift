@@ -1356,7 +1356,7 @@ enum SelfTest {
         check(rest.left == 18 && aside.left == 338 && aside.center == rest.center && rest.right == 1304
               && wide.center > rest.center && wide.center + 180 <= wide.right - 2 * FloatingKeyLayout.minGap,
               "R FLOATING CONTROLS: the left keys slide aside alone; the centre keys move only when reached")
-        check(FloatingNavVisibility.keyLinger == 1.5, "R FLOATING CONTROLS: a key shown by its letter stays 1.5 s after the letter comes up")
+        check(FloatingNavVisibility.keyLinger == 0.5, "R FLOATING CONTROLS: a key shown by its letter stays 0.5 s after the letter comes up")
 
         // Tools (2026-11-04 / 2026-11-05): the Pointer is the main tool (select, trim,
         // drag-select). ⌥ opens the pie and picks the ⌘ tool; ⌘ no longer opens it. While ⌘ is

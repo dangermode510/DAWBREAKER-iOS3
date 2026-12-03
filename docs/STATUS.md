@@ -12,6 +12,10 @@ prompts, no "(date, name)" in titles). Titles are "### Build verification (2026-
 - Verified both original errors with the Swift compiler against the extracted helper bodies and faceplate initializer, using lightweight UI stand-ins; the corrected helpers compile. Both full source files pass syntax parsing, and the UI source checks pass across the 35 reviewed face and mixer files. These checks do not constitute a full app build.
 - Pending: a fresh iPad archive and device checks. Open PULSE and Super Sampler, switch lanes and stages on and off, adjust their controls, resize their windows, and confirm dimming and layout still work.
 
+## What changed (2026-12-03): Window keys hide faster
+
+- **The window keys get out of the way sooner.** A key shown by its letter (E, X, V, B, Y, I, P) now fades 0.5 s after the letter comes up (was 1.5 s), and the fade itself takes 0.05 s (was 0.08 s). A group shown by a touch on its handle hides after 0.6 s (was 0.9 s). A group shown by the pointer still hides as soon as the pointer leaves. Untested on iPad.
+
 ## What changed (date)".
 
 ## What changed (2026-12-03): FINISHER's WIDTH SPECTRUM, STEREO INDEPENDENCE and a lighter load
