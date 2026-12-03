@@ -30,6 +30,11 @@ prompts, no "(date, name)" in titles). Titles are "### Build verification (2026-
 - DYNAMICS: the screen switches between CROSSOVER (every band's reduction now) and GAIN REDUCTION, which draws the picked band's gain change over the last 8 seconds over that band's own level.
 - iPad check: on IMAGER, put a mono vocal through STEREOIZE and watch the scope open up, then play it through a mono output (both sides summed) and confirm that it sounds the same as with STEREOIZE off. Turn LINK BANDS on and turn one WIDTH. Open CORRELATION, and the MAXIMIZER and DYNAMICS traces, while a song plays.
 
+### Build fix (2026-12-03): FINISHER face
+
+- Fixed the build 10 archive error in the FINISHER face: two page bodies declared a type alias inside a view builder, which the iPad compiler refuses. The alias now sits once at file scope. No behaviour change.
+- Pending: a fresh iPad archive.
+
 ## What changed (2026-12-03): open plug-in windows stay live after the engine rebuilds
 
 - When the engine makes a built-in plug-in again (after the sample rate changes, for example when the audio output changes, or when a track's plug-ins are unloaded and loaded again), a window that was already open now follows the new copy. Before, the open face stayed on the old copy, which no longer played: STEREO SPREAD's and FINISHER's vectorscopes went blank and the meters froze, with FINISHER's correlation stuck on its last reading.

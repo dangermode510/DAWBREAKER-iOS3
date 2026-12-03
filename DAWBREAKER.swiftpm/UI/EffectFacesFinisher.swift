@@ -2,6 +2,10 @@
 import SwiftUI
 import Combine
 
+/// The meter slots FINISHER publishes. Kept at file scope: a `typealias` inside a `body` that has
+/// no `return` is a declaration in a ViewBuilder, which the iPad compiler refuses.
+private typealias M = FinisherSuite.Meter
+
 // MARK: - FINISHER's face: a mastering suite in five pages
 //
 // Header: name, the five module keys (ASSIST · DYNAMICS · EXCITER · IMAGER · MAXIMIZER; each
@@ -65,7 +69,6 @@ final class FinisherSuiteMeters: ObservableObject {
         guard let src = instance?.mailbox.meters else { return }
         let next = (0..<40).map { (src[$0] * 10).rounded() / 10 }
         if next != m { m = next }
-        typealias M = FinisherSuite.Meter
         limiting.removeFirst(); limiting.append(src[M.limitNow])
         loudness.removeFirst(); loudness.append(src[0])
         peaks.removeFirst(); peaks.append(src[1])
@@ -206,7 +209,6 @@ private struct FinisherInOut: View {
     @ObservedObject var meters: FinisherSuiteMeters
 
     var body: some View {
-        typealias M = FinisherSuite.Meter
         return FacePlate("IN / OUT", titleSize: 14, padding: 9, fit: false) {
             VStack(spacing: 6) {
                 HStack(spacing: 0) {
@@ -502,7 +504,6 @@ private struct FinisherDynamicsPage: View {
 
     var body: some View {
         let b = band + 1
-        typealias M = FinisherSuite.Meter
         let comp = (0..<4).map { meters[M.compGR + $0] }, limit = (0..<4).map { meters[M.limitGR + $0] }
         VStack(spacing: KitFaceLayout.gap) {
             Group {
@@ -625,7 +626,6 @@ private struct FinisherDynamicsMeters: View {
     let band: Int
 
     var body: some View {
-        typealias M = FinisherSuite.Meter
         let comp = (0..<4).map { meters[M.compGR + $0] }, limit = (0..<4).map { meters[M.limitGR + $0] }
         let color = accent, pick = band
         return FacePlate(padding: 9) {
@@ -1361,7 +1361,6 @@ private struct FinisherLoudnessPanel: View {
     @ObservedObject var meters: FinisherSuiteMeters
 
     var body: some View {
-        typealias M = FinisherSuite.Meter
         let integrated = meters[M.integrated], target = Float(face.value("finisher.lufs"))
         let locked = face.on("finisher.lock")
         let miss = integrated > -70 ? integrated - target : 0
@@ -1444,7 +1443,6 @@ private struct FinisherMaxNumbers: View {
     @ObservedObject var meters: FinisherSuiteMeters
 
     var body: some View {
-        typealias M = FinisherSuite.Meter
         let crestIn = meters[M.inPeak] - meters[M.inRMS], crestOut = meters[1] - meters[M.outRMS]
         let live = meters[M.inRMS] > -100 && meters[M.outRMS] > -100
         return VStack(alignment: .leading, spacing: 3) {
