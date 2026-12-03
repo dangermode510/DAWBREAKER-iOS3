@@ -1,3 +1,6 @@
+## FINISHER DYNAMICS gain reduction on the crossover screen
+- **Next build:** UI/EffectFacesFinisher.swift FinisherDynamicsPage passes a paint closure to FinisherBandScreen: per band compGR + limitGR meters (30 Hz) as a bar from the top (Hardware.amber compressor, Hardware.ledRed limiter share, ink edge, total dB), 24 dB = 60 % of the plot.
+
 ## Stereo scopes drawn on the level scale
 - **Next build:** Engine/StereoFieldTap.swift: StereoFieldScopeMath.polar and .lissajous place samples by StereoFieldMath.radius (48 dB scale, rim 0 dBFS) instead of linear amplitude; new StereoFieldLevelShape (73 bins, RMS fill and peak outline per direction, spread to ±5 bins so a centred sound is a lobe, held, falling 30 dB/s). UI/StereoFieldScope.swift uses it for POLAR LEVEL (no trail), POLAR SAMPLE dots 2.4 pt round (≤ 1,400 a frame), LISSAJOUS trace 1.1 pt (≤ 2,400 points). STEREO SPREAD and FINISHER IMAGER. tools/stereofield 67 checks.
 

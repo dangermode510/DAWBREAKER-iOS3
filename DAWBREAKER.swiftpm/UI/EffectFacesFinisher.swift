@@ -9,7 +9,8 @@ import Combine
 // (peak and RMS each way, stereo meters, INPUT and OUTPUT, GAIN MATCH, POWER), on every page.
 //   ASSIST     LISTEN and the LOUDNESS TARGET, CHARACTER, the six-band TONE, GLUE and WIDTH.
 //   DYNAMICS   the crossover screen (the sound's spectrum, three crossovers dragged sideways,
-//              each band's ON and SOLO on the glass; a tap on a band picks it), then the picked
+//              each band's ON and SOLO on the glass, each band's gain reduction hanging from
+//              the top: compressor amber, limiter red; a tap on a band picks it), then the picked
 //              band: its curve (compressor and limiter together), PARALLEL, BAND GAIN, ADAPTIVE,
 //              AUTO, the LIMITER and COMPRESSOR rows, every band's gain change and DETECT.
 //   EXCITER    the crossover screen, then a plate per band: AMOUNT, MIX, TYPE, what it adds.
@@ -480,8 +481,27 @@ private struct FinisherDynamicsPage: View {
 
     var body: some View {
         let b = band + 1
+        typealias M = FinisherSuite.Meter
+        let comp = (0..<4).map { meters[M.compGR + $0] }, limit = (0..<4).map { meters[M.limitGR + $0] }
         VStack(spacing: KitFaceLayout.gap) {
-            FinisherBandScreen(instance: instance, prefix: "finisher.dyn", selected: $band)
+            FinisherBandScreen(instance: instance, prefix: "finisher.dyn", selected: $band) { ctx, i, rect in
+                // Each band's gain reduction now, hanging from the top (0 to −24 dB down to 60 %
+                // of the screen): compressor, then the limiter's share below it, the total in dB.
+                let total = comp[i] + limit[i]
+                guard total < -0.05 else { return }
+                let scale = rect.height * 0.6 / 24, inset = min(10, rect.width * 0.12)
+                let top = rect.minY + 22
+                let c = CGFloat(min(-comp[i], 24)) * scale, all = CGFloat(min(-total, 24)) * scale
+                let x = rect.minX + inset, w = rect.width - 2 * inset
+                ctx.fill(Path(roundedRect: CGRect(x: x, y: top, width: w, height: c), cornerRadius: 3), with: .color(Hardware.amber.opacity(0.55)))
+                if all > c {
+                    ctx.fill(Path(roundedRect: CGRect(x: x, y: top + c, width: w, height: all - c), cornerRadius: 3), with: .color(Hardware.ledRed.opacity(0.7)))
+                }
+                var edge = Path(); edge.move(to: CGPoint(x: x, y: top + all)); edge.addLine(to: CGPoint(x: x + w, y: top + all))
+                ctx.stroke(edge, with: .color(FaceGlass.ink), lineWidth: 1.6)
+                ctx.draw(Text(String(format: "%.1f dB", total)).font(.system(size: 10.5, weight: .heavy)).monospacedDigit().foregroundColor(FaceGlass.ink),
+                         at: CGPoint(x: rect.midX, y: top + all + 3), anchor: .top)
+            }
                 .frame(height: 226)
             FinisherCrossoverRow(prefix: "finisher.dyn", mode: "finisher.dyn.mode")
             HStack(spacing: KitFaceLayout.gap) {

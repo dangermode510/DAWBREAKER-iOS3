@@ -14,6 +14,11 @@ prompts, no "(date, name)" in titles). Titles are "### Build verification (2026-
 
 ## What changed (date)".
 
+## What changed (2026-12-03): FINISHER's DYNAMICS screen shows gain reduction
+
+- On FINISHER's DYNAMICS page, each band on the crossover screen now shows how much it is being turned down, live: a bar hangs from the top of the band, amber for the compressor and red for the limiter's extra, with the total in dB under it (0 to −24 dB reaches 60 % of the screen).
+- iPad check: turn on DYNAMICS, pull one band's THRESH down while the song plays, and watch that band's bar move with the music.
+
 ## What changed (2026-12-03): the stereo scopes show the sound
 
 - The vectorscope in STEREO SPREAD and on FINISHER's IMAGER page now draws the music you play. It measured distance from the centre in raw amplitude, so a mix at normal level sat in the bottom fifth of the field. A centred (mono) mix drew a hair-thin line right on top of the grid's centre line, and the scope looked empty.
