@@ -460,7 +460,8 @@ struct KitLoudnessBlocks {
 final class FinisherDSP: KitEffectDSP {
     /// Gating blocks heard by LISTEN (one every 100 ms: 27 minutes).
     static let maxBlocks = 16_384
-    private var eq = [DAWStereoBiquad](repeating: DAWStereoBiquad(), count: 6)
+    /// ASSIST's six bands, left and right side by side (one SIMD2 a band), in fixed storage.
+    private let eq = KitStore(repeating: DAWBiquadPair(), count: 6)
     /// The six band gains (× EQ AMOUNT) and CHARACTER the shelves were last set for (fixed
     /// storage: compared and refreshed without allocating on the audio thread).
     private var eqKey = [Double](repeating: .nan, count: 7)
@@ -498,7 +499,7 @@ final class FinisherDSP: KitEffectDSP {
     private var envCount = 0, envStep = 480, envFrames = 0
     private var envMax: Float = 0, envSum = 0.0, envLevels = 0.0
     private var detector = Finisher.Detector()
-    deinit { blocks.deallocate(); envPeak.deallocate(); envPower.deallocate(); envLevel.deallocate(); dryL.free(); dryR.free() }
+    deinit { blocks.deallocate(); envPeak.deallocate(); envPower.deallocate(); envLevel.deallocate(); dryL.free(); dryR.free(); eq.free() }
     private(set) var blockCount = 0
     private var listenBlocks = KitLoudnessBlocks()
     private var heardFrames = 0
@@ -606,7 +607,8 @@ final class FinisherDSP: KitEffectDSP {
         }
         maximizer.process(l, r, n, on: v.on(FinisherSuite.maxOn), drive: KitMath.dbGain(base + lockOffset), ceilingDB: v.f(Finisher.ceiling),
                           mode: v.int(FinisherSuite.maxMode), characterMs: FinisherSuite.releaseMs(character: v[FinisherSuite.maxCharacter]),
-                          transient: v.f(FinisherSuite.transient) / 100, interSample: v.on(FinisherSuite.truePeak))
+                          transient: v.f(FinisherSuite.transient) / 100, interSample: v.on(FinisherSuite.truePeak),
+                          independence: (v.f(FinisherSuite.transientIndependence) / 100, v.f(FinisherSuite.sustainIndependence) / 100))
         reduction = min(maximizer.deepest, reduction + KitGRMeter.release(frames: n, sampleRate: rate))
 
         // GAIN MATCH (only ever down), then OUTPUT.
@@ -652,11 +654,15 @@ final class FinisherDSP: KitEffectDSP {
             let kind: DAWBiquad.Kind = b == 0 ? .lowShelf : (b == 5 ? .highShelf : .peak)
             eq[b].set(kind, frequency: Finisher.eqHz[b], q: b == 0 || b == 5 ? 0.7 : 0.9, gainDB: k, sampleRate: sr)
         }
-        glueRamp.set(v.f(Finisher.glue) / 100); glueRamp.begin(frames: block.frames)
+        self.glueRamp.set(v.f(Finisher.glue) / 100); self.glueRamp.begin(frames: block.frames)
+        // The per-sample state in locals (no exclusive-access check per write), written back after.
+        var glueRamp = self.glueRamp, glue = self.glue
+        defer { self.glueRamp = glueRamp; self.glue = glue }
         for i in 0..<block.frames {
-            var l = block.left[i], r = block.right[i]
+            var x = SIMD2(block.left[i], block.right[i])
             let glueAmt = glueRamp.next()
-            for b in 0..<6 { l = eq[b].l.process(l); r = eq[b].r.process(r) }
+            for b in 0..<6 { x = eq[b].process(x) }
+            var l = x.x, r = x.y
             if glueAmt > 0 {
                 let c = Finisher.glueCurve(glueAmt)
                 let g = glue.gain(level: max(abs(l), abs(r)), thresholdDB: c.threshold, ratio: c.ratio, kneeDB: Finisher.glueKneeDB)

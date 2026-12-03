@@ -305,6 +305,83 @@ do {
 }
 
 do {
+    // STEREO INDEPENDENCE: a loud left side over a quiet steady right side. Linked, the right
+    // side is pulled down with the left; independent, it keeps its level. TRANSIENT acts on
+    // attacks only, SUSTAIN on held sound; CEILING holds whatever the setting.
+    let n = Int(2 * rate)
+    let quietR = sine(330, 0.2, seconds: 2)
+    let heldL = sine(110, 2.0, seconds: 2)
+    let hitsL = (0..<n).map { i -> Float in
+        let t = Double(i % Int(0.25 * rate)) / rate
+        return 2.5 * Float(exp(-t / 0.006)) * Float(sin(2 * Double.pi * 90 * t))
+    }
+    func rightLevel(_ set: [String: Double], _ left: [Float]) -> Double {
+        var s: [String: Double] = ["finisher.assist.on": 0, "finisher.ceiling": -1]
+        for (k, v) in set { s[k] = v }
+        let y = run(s, (left, quietR))
+        return db(amplitude(Array(y.1[Int(rate)...]), 330, seconds: 0.9) / 0.2)
+    }
+    let linkedHeld = rightLevel([:], heldL)
+    let sustainHeld = rightLevel(["finisher.max.ind.sustain": 100], heldL)
+    let transientHeld = rightLevel(["finisher.max.ind.transient": 100], heldL)
+    line(linkedHeld < -6, String(format: "STEREO INDEPENDENCE 0 %%: a loud held left side pulls the quiet right side down %.1f dB (more than 6)", -linkedHeld))
+    line(sustainHeld > -0.5, String(format: "…SUSTAIN 100 %%: the right side keeps its level (%.2f dB; within 0.5)", sustainHeld))
+    line(abs(transientHeld - linkedHeld) < 1, String(format: "…TRANSIENT 100 %% leaves held sound linked: %.1f dB against %.1f (± 1)", transientHeld, linkedHeld))
+    let linkedHits = rightLevel([:], hitsL), transientHits = rightLevel(["finisher.max.ind.transient": 100], hitsL)
+    line(linkedHits < -1 && transientHits > linkedHits * 0.5,
+         String(format: "…TRANSIENT 100 %%: under left-side hits the right side is pulled down %.1f dB instead of %.1f (under half)", -transientHits, -linkedHits))
+    let x = { (s: ([Float], [Float])) in (band(s.0), band(s.1)) }(song(seconds: 4, level: 0.5))
+    var worst = -120.0
+    for mode in 0..<4 {
+        let y = run(["finisher.assist.on": 0, "finisher.gain": 15, "finisher.ceiling": -1, "finisher.max.mode": Double(mode),
+                     "finisher.max.ind.transient": 100, "finisher.max.ind.sustain": 60], x)
+        worst = max(worst, db(max(truePeak(Array(y.0[Int(rate)..<Int(3 * rate)])), truePeak(Array(y.1[Int(rate)..<Int(3 * rate)])))))
+    }
+    line(worst <= -1 + 0.15, String(format: "…TRANSIENT 100 %%, SUSTAIN 60 %%, every mode: true peak %.2f dBTP (CEILING −1, +0.15)", worst))
+}
+
+do {
+    // IMAGER's WIDTH SPECTRUM (the face's analyser): mono reads 0, two unrelated sides 0.5,
+    // opposite sides 1; a mono bass under wide highs reads narrow low and wide high; each look
+    // costs the main thread under a millisecond.
+    func look(_ l: [Float], _ r: [Float]) -> FinisherWidthSpectrum {
+        let a = FinisherWidthSpectrum()
+        var pairs = [Float](repeating: 0, count: 2 * l.count)
+        for i in l.indices { pairs[2 * i] = l[i]; pairs[2 * i + 1] = r[i] }
+        pairs.withUnsafeBufferPointer { a.feed($0.baseAddress!, count: l.count) }
+        for _ in 0..<40 { a.analyse(sampleRate: rate, seconds: 1.0 / 30) }
+        return a
+    }
+    func mean(_ a: FinisherWidthSpectrum, from lo: Double, to hi: Double) -> Float {
+        let bands = (0..<FinisherWidthSpectrum.bandCount).filter { FinisherWidthSpectrum.centreHz($0) >= lo && FinisherWidthSpectrum.centreHz($0) <= hi }
+        return bands.reduce(Float(0)) { $0 + a.width[$1] } / Float(bands.count)
+    }
+    let count = FinisherWidthSpectrum.size
+    let noiseA = (0..<count).map { _ in 0.3 * white() }, noiseB = (0..<count).map { _ in 0.3 * white() }
+    let mono = mean(look(noiseA, noiseA), from: 30, to: 18_000)
+    let wide = mean(look(noiseA, noiseB), from: 200, to: 18_000)
+    let flipped = mean(look(noiseA, noiseA.map { -$0 }), from: 30, to: 18_000)
+    line(mono < 0.001, String(format: "WIDTH SPECTRUM: mono noise reads %.4f (0)", mono))
+    line(abs(wide - 0.5) < 0.08, String(format: "…two unrelated sides read %.2f (0.5 ± 0.08)", wide))
+    line(flipped > 0.999, String(format: "…opposite sides read %.4f (1)", flipped))
+    let bass = sine(80, 0.5, seconds: Double(count) / rate)
+    // Wide noise tilted to the highs (each sample less the one before: −40 dB at 80 Hz).
+    let tilt = { (x: [Float]) in x.indices.map { $0 == 0 ? x[0] : x[$0] - x[$0 - 1] } }
+    let hiL = tilt(noiseA), hiR = tilt(noiseB)
+    let mix = look(zip(bass, hiL).map { $0 + 0.3 * $1 }, zip(bass, hiR).map { $0 + 0.3 * $1 })
+    let low = mix.width[(0..<FinisherWidthSpectrum.bandCount).min { abs(FinisherWidthSpectrum.centreHz($0) - 80) < abs(FinisherWidthSpectrum.centreHz($1) - 80) }!]
+    let high = mean(mix, from: 2_000, to: 16_000)
+    line(low < 0.02 && high > 0.35, String(format: "…a mono 80 Hz bass under wide noise: %.3f at 80 Hz, %.2f from 2 to 16 kHz", low, high))
+    let bins = FinisherWidthSpectrum.bins(sampleRate: rate)
+    line(bins.allSatisfy { $0.0 >= 1 && $0.1 >= $0.0 && $0.1 < count / 2 }, "…every one of its \(bins.count) bands reads at least one bin")
+    let a = FinisherWidthSpectrum()
+    let t0 = DispatchTime.now().uptimeNanoseconds
+    for _ in 0..<60 { a.analyse(sampleRate: rate, seconds: 1.0 / 30) }
+    let ms = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6 / 60
+    line(ms < 1, String(format: "…one look takes %.2f ms on the main thread (under 1; 30 a second)", ms))
+}
+
+do {
     // TARGET LOCK: −10 LUFS from a quiet song within 30 s; GAIN MATCH evens the loudness.
     let x = song(seconds: 30, level: 0.15)
     let quietSong = (Array(x.0.prefix(Int(8 * rate))) + Array(x.0.prefix(Int(8 * rate))) + Array(x.0.prefix(Int(8 * rate))) + Array(x.0.prefix(Int(6 * rate))),
@@ -327,10 +404,12 @@ do {
 }
 
 do {
-    // CPU: every module on and working, TRUE PEAK, DYNAMICS mid / side with ADAPTIVE, LISTEN off.
+    // CPU: every module on and working, TRUE PEAK, DYNAMICS mid / side with ADAPTIVE, STEREOIZE,
+    // STEREO INDEPENDENCE, LISTEN off.
     var set: [String: Double] = ["finisher.gain": 8, "finisher.dyn.on": 1, "finisher.exc.on": 1, "finisher.img.on": 1,
                                  "finisher.dyn.mode": 1, "finisher.dyn.adaptive": 1, "finisher.dyn.auto": 1, "finisher.glue": 50,
-                                 "finisher.gainmatch": 1, "finisher.max.transient": 50, "finisher.max.mode": 2]
+                                 "finisher.gainmatch": 1, "finisher.max.transient": 50, "finisher.max.mode": 2,
+                                 "finisher.img.st.on": 1, "finisher.max.ind.transient": 50, "finisher.max.ind.sustain": 50]
     for b in 1...4 { set["finisher.dyn.cthr\(b)"] = -24; set["finisher.dyn.lthr\(b)"] = -12; set["finisher.img.width\(b)"] = 80 + Double(b) * 20 }
     let x = song(seconds: 10, level: 0.4)
     let dsp = FinisherDSP(); dsp.prepare(sampleRate: rate, maximumFrames: 256)

@@ -141,7 +141,13 @@ enum FinisherSuite {
             .toggle("finisher.img.st.on", "STEREOIZE"),
             .knob("finisher.img.st.amount", "STEREOIZE AMOUNT", 0, 100, 30, .percent),
             .steps("finisher.img.st.mode", "STEREOIZE MODE", stereoizeModes, 0),
-            .toggle("finisher.img.link", "LINK BANDS", auto: false)
+            .toggle("finisher.img.link", "LINK BANDS", auto: false),
+            // MAXIMIZER's STEREO INDEPENDENCE: how far each side is limited by its own peaks
+            // instead of the louder side's, for attacks and for sustained sound. LINK moves both
+            // together (the face does it).
+            .knob("finisher.max.ind.transient", "INDEPENDENCE TRANSIENT", 0, 100, 0, .percent),
+            .knob("finisher.max.ind.sustain", "INDEPENDENCE SUSTAIN", 0, 100, 0, .percent),
+            .toggle("finisher.max.ind.link", "INDEPENDENCE LINK", on: true, auto: false)
         ]
         return p
     }()
@@ -169,6 +175,8 @@ enum FinisherSuite {
     static let imgFields = 3
     static let stereoizeOn = Finisher.ix["finisher.img.st.on"], stereoizeAmount = Finisher.ix["finisher.img.st.amount"]
     static let stereoizeMode = Finisher.ix["finisher.img.st.mode"]
+    static let transientIndependence = Finisher.ix["finisher.max.ind.transient"]
+    static let sustainIndependence = Finisher.ix["finisher.max.ind.sustain"]
 
     /// The face's numbers (`KitMailbox.meters`), after FINISHER's own 0…4 (momentary LUFS, peak,
     /// limiting, seconds heard, listening).
@@ -204,7 +212,16 @@ enum FinisherSuite {
     }
     @inline(__always) static func db(_ x: Float) -> Float { 6.020_6 * log2(x) }
     /// |x| lane by lane.
-    @inline(__always) static func magnitude(_ x: SIMD4<Float>) -> SIMD4<Float> { pointwiseMax(x, -x) }
+    // Lane by lane, written out: the standard library's generic pointwiseMax / clamped are not
+    // inlined in the hot loops (a call per sample), these always are.
+    @inline(__always) static func magnitude(_ x: SIMD4<Float>) -> SIMD4<Float> { SIMD4(abs(x[0]), abs(x[1]), abs(x[2]), abs(x[3])) }
+    @inline(__always) static func larger(_ a: SIMD4<Float>, _ b: SIMD4<Float>) -> SIMD4<Float> {
+        SIMD4(Swift.max(a[0], b[0]), Swift.max(a[1], b[1]), Swift.max(a[2], b[2]), Swift.max(a[3], b[3]))
+    }
+    /// Each lane held to −1…1.
+    @inline(__always) static func unit(_ x: SIMD4<Float>) -> SIMD4<Float> {
+        SIMD4(Swift.min(Swift.max(x[0], -1), 1), Swift.min(Swift.max(x[1], -1), 1), Swift.min(Swift.max(x[2], -1), 1), Swift.min(Swift.max(x[3], -1), 1))
+    }
 
     /// Gain change (dB, ≤ 0) of a soft-knee curve for a level in dB.
     @inline(__always) static func curve(_ level: Float, threshold: Float, ratio: Float, knee: Float) -> Float {
@@ -235,17 +252,22 @@ enum FinisherSuite {
 
     /// Four bands at once (Float): each lane its own curve (`k`, `e`).
     @inline(__always) static func exciterCurve(_ u: SIMD4<Float>, k: SIMD4<Float>, e: SIMD4<Float>) -> SIMD4<Float> {
-        let c = u.clamped(lowerBound: SIMD4(repeating: -1), upperBound: SIMD4(repeating: 1))
+        let c = unit(u)
         let c2 = c * c
+        return curveAt(c, c2, k: k, e: e)
+    }
+    /// f at an already held `c` (and its square).
+    @inline(__always) private static func curveAt(_ c: SIMD4<Float>, _ c2: SIMD4<Float>, k: SIMD4<Float>, e: SIMD4<Float>) -> SIMD4<Float> {
         let odd = c - k * c2 * c
         return odd + e * (c2 - c2 * c2 * 0.5)
     }
     @inline(__always) static func exciterIntegral(_ u: SIMD4<Float>, k: SIMD4<Float>, e: SIMD4<Float>) -> SIMD4<Float> {
-        let c = u.clamped(lowerBound: SIMD4(repeating: -1), upperBound: SIMD4(repeating: 1))
+        let c = unit(u)
         let c2 = c * c, c3 = c2 * c
         let odd = c2 * 0.5 - k * c2 * c2 * 0.25
         let g = odd + e * (c3 * (1.0 / 3) - c3 * c2 * 0.1)
-        return g + (u - c) * exciterCurve(u, k: k, e: e)
+        // Past ±1 the curve is flat at f(c): the same value the held sample gives.
+        return g + (u - c) * curveAt(c, c2, k: k, e: e)
     }
 
     /// The level back after drive `g` (linear) on a curve: a sine at −12 dBFS keeps its peak
@@ -461,7 +483,17 @@ final class FinisherDynamics {
             if auto { g += -cThr[b] * (1 - 1 / max(cRatio[b], 1)) * 0.5 }
             gain[b] = KitMath.dbGain(g)
         }
-        if snap { onNow = on; heardNow = heard; parNow = par; gainNow = gain; snap = false }
+        if snap { self.onNow = on; self.heardNow = heard; self.parNow = par; self.gainNow = gain; snap = false }
+        // The per-sample state in locals (a class's stored properties are checked for exclusive
+        // access on every write inside the loop), written back on the way out.
+        var env0 = self.env0, env1 = self.env1, gain0 = self.gain0, gain1 = self.gain1
+        var slope0 = self.slope0, slope1 = self.slope1, count = self.count
+        var onNow = self.onNow, heardNow = self.heardNow, parNow = self.parNow, gainNow = self.gainNow
+        defer {
+            self.env0 = env0; self.env1 = env1; self.gain0 = gain0; self.gain1 = gain1
+            self.slope0 = slope0; self.slope1 = slope1; self.count = count
+            self.onNow = onNow; self.heardNow = heardNow; self.parNow = parNow; self.gainNow = gainNow
+        }
         let glide = coef(3)
         // Detectors, per sample: PEAK rises at once and falls over 15 ms; ENV rises over 2 ms and
         // falls over 60 ms; RMS is the mean square over 10 ms.
@@ -505,7 +537,7 @@ final class FinisherDynamics {
             let a0 = FinisherSuite.magnitude(x0), a1 = FinisherSuite.magnitude(x1)
             switch detect {
             case 0:
-                env0 = pointwiseMax(a0, env0 * peakFall); env1 = pointwiseMax(a1, env1 * peakFall)
+                env0 = FinisherSuite.larger(a0, env0 * peakFall); env1 = FinisherSuite.larger(a1, env1 * peakFall)
             case 2:
                 env0 = x0 * x0 + rmsCoef * (env0 - x0 * x0); env1 = x1 * x1 + rmsCoef * (env1 - x1 * x1)
             default:
@@ -529,7 +561,7 @@ final class FinisherDynamics {
                 if midSide {
                     t0 = aim(lv0, 0); t1 = aim(lv1, 1)
                 } else {
-                    t0 = aim(pointwiseMax(lv0, lv1), 0); t1 = t0
+                    t0 = aim(FinisherSuite.larger(lv0, lv1), 0); t1 = t0
                 }
                 let k = 1 / Float(step)
                 slope0 = (t0 - gain0) * k; slope1 = (t1 - gain1) * k
@@ -576,6 +608,15 @@ final class FinisherExciter {
     func process(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, _ n: Int, _ v: KitValues) {
         if watch.changed(v) {
             split.set(FinisherSuite.crossovers(v[FinisherSuite.excX1], v[FinisherSuite.excX1 + 1], v[FinisherSuite.excX1 + 2]), sampleRate: rate)
+        }
+        // The per-sample state in locals (no exclusive-access check per write), written back on the way out.
+        var last0 = self.last0, last1 = self.last1, lastF0 = self.lastF0, lastF1 = self.lastF1
+        var drive = self.drive, mix = self.mix, heardNow = self.heardNow, restNow = self.restNow
+        var dcIn = self.dcIn, dcOut = self.dcOut
+        defer {
+            self.last0 = last0; self.last1 = last1; self.lastF0 = lastF0; self.lastF1 = lastF1
+            self.drive = drive; self.mix = mix; self.heardNow = heardNow; self.restNow = restNow
+            self.dcIn = dcIn; self.dcOut = dcOut
         }
         let mode = v.int(FinisherSuite.excMode)          // 0 stereo, 1 mid only, 2 side only
         var heard = SIMD4<Float>(repeating: 1), k = SIMD4<Float>(), e = SIMD4<Float>()
@@ -655,7 +696,7 @@ final class FinisherExciter {
             }
         }
         drive = newDrive; mix = newMix; heardNow = heard; restNow = rest
-        if all(pointwiseMax(dcOut, -dcOut) .< SIMD2<Float>(repeating: 1e-25)) { dcOut = .zero }
+        if abs(dcOut.x) < 1e-25 && abs(dcOut.y) < 1e-25 { dcOut = .zero }
         let kk = 1 - expf(-Float(n) / (0.3 * Float(rate)))
         added += kk * (sAdded - added); body += kk * (sBody - body)
         split.flush()
@@ -769,6 +810,8 @@ final class FinisherImager {
 
     func process(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, _ n: Int, _ v: KitValues) {
         follow(v)
+        var width = self.width, heardNow = self.heardNow
+        defer { self.width = width; self.heardNow = heardNow }
         var anySolo = false
         for b in 0..<4 where v.on(FinisherSuite.imgBand(b) + 1) { anySolo = true }
         var heard = SIMD4<Float>(repeating: 1), aim = SIMD4<Float>()
@@ -803,20 +846,123 @@ final class FinisherImager {
 
 // MARK: MAXIMIZER
 
+/// The smallest of the last `size` values, each new value in constant time on average (a
+/// monotonic queue): exactly what scanning the whole window gives, without the scan.
+struct FinisherRunningMin {
+    private var values = KitStore(repeating: Float(1), count: 2), stamps = KitStore(repeating: 0, count: 2)
+    private var head = 0, count = 0, now = 0, size = 1, capacity = 2
+
+    /// Main thread (prepare): a window of `n` values, all 1 to begin with.
+    mutating func resize(_ n: Int) {
+        values.free(); stamps.free()
+        size = max(1, n); capacity = size + 1
+        values = KitStore(repeating: Float(1), count: capacity); stamps = KitStore(repeating: 0, count: capacity)
+        reset()
+    }
+    /// The window back to all 1 (one entry standing for them, gone once they would have left).
+    mutating func reset() { head = 0; count = 1; values[0] = 1; stamps[0] = -1; now = 0 }
+    func free() { values.free(); stamps.free() }
+    /// Takes `other`'s window (the same size) into this one's own storage.
+    mutating func copy(from other: FinisherRunningMin) {
+        guard other.capacity == capacity else { return }
+        for i in 0..<capacity { values[i] = other.values[i]; stamps[i] = other.stamps[i] }
+        head = other.head; count = other.count; now = other.now
+    }
+
+    /// Adds `v` (≤ 1) and returns the smallest of the last `size` values, `v` included.
+    @inline(__always) mutating func push(_ v: Float) -> Float {
+        // Older values no smaller than `v` can never be the smallest again.
+        while count > 0 {
+            var back = head + count - 1
+            if back >= capacity { back -= capacity }
+            if values[back] >= v { count -= 1 } else { break }
+        }
+        var slot = head + count
+        if slot >= capacity { slot -= capacity }
+        values[slot] = v; stamps[slot] = now; count += 1
+        if stamps[head] <= now - size { head += 1; if head == capacity { head = 0 }; count -= 1 }
+        now += 1
+        return values[head]
+    }
+}
+
+/// MAXIMIZER's release coefficients for one block.
+struct FinisherRelease {
+    let slow: Float, fast: Float, sustain: Float
+}
+
+/// One limiter gain: the deepest need over the lookahead, averaged over a box as long as the
+/// lookahead (so the gain is down by the time the peak comes out), then let go by MODE.
+struct FinisherGainFollower {
+    private var window = FinisherRunningMin()
+    private var box = KitStore(repeating: Float(1), count: 1)
+    private var bw = 0, boxSum = 0.0
+    private(set) var gain: Float = 1
+    private var sustain: Float = 1
+    /// The release coefficient used last.
+    private(set) var coef: Float = 0
+
+    /// Main thread (prepare).
+    mutating func resize(_ lookahead: Int) {
+        window.resize(lookahead + 1)
+        box.free()
+        box = KitStore(repeating: Float(1), count: lookahead)
+        reset()
+    }
+    mutating func reset() {
+        window.reset()
+        for i in box.indices { box[i] = 1 }
+        boxSum = Double(box.count); bw = 0; gain = 1; sustain = 1
+    }
+    func free() { window.free(); box.free() }
+    /// Takes `other`'s state (the same lookahead) into this one's own storage.
+    mutating func copy(from other: FinisherGainFollower) {
+        guard other.box.count == box.count else { return }
+        window.copy(from: other.window)
+        for i in box.indices { box[i] = other.box[i] }
+        bw = other.bw; boxSum = other.boxSum; gain = other.gain; sustain = other.sustain; coef = other.coef
+    }
+
+    /// The gain after this sample, `want` being what this sample's peak needs (≤ 1).
+    @inline(__always) mutating func next(_ want: Float, mode: Int, release: FinisherRelease) -> Float {
+        let m = window.push(want)
+        let nb = box.count
+        boxSum += Double(m) - Double(box[bw]); box[bw] = m
+        bw += 1; if bw >= nb { bw = 0 }
+        let need = min(1, Float(boxSum / Double(nb)))
+        var c = release.slow
+        if mode == 1 {
+            // PUNCH: under 3 dB of limiting lets go five times faster.
+            let depth = min(max(-FinisherSuite.db(gain) / 3, 0), 1)
+            c = release.fast + (release.slow - release.fast) * depth
+        }
+        if need < gain {
+            gain = need
+        } else if mode == 2 {
+            // SMOOTH: back quickly halfway (in dB) toward the held squeeze, then slowly with it.
+            let aim = min(need, sustain.squareRoot())
+            gain = gain < aim ? aim + release.fast * (gain - aim) : need + release.slow * (gain - need)
+        } else {
+            gain = need + c * (gain - need)
+        }
+        sustain = gain + release.sustain * (sustain - gain)
+        coef = c
+        return gain
+    }
+}
+
 final class FinisherMaximizer {
     /// The interpolated points sit 5–6 samples back: each need counts for the sample 6 back.
     static let peakDelay = 6
     private(set) var lookahead = 64
     var latency: Int { lookahead + FinisherMaximizer.peakDelay }
     private var la = (KitDelay(capacity: 8), KitDelay(capacity: 8))
-    private var needWindow = KitStore(repeating: Float(1), count: 1), box = KitStore(repeating: Float(1), count: 1)
-    private var pw = 0, bw = 0, boxSum = 0.0
-    private let h: KitStore<Float> = {
-        let d = FinisherSuite.interpolator()
-        let s = KitStore(repeating: Float(0), count: d.count)
-        for i in d.indices { s[i] = d[i] }
-        return s
-    }()
+    /// The gain from both sides together (the louder one sets it), and (STEREO INDEPENDENCE)
+    /// each side's own.
+    private var linked = FinisherGainFollower(), left = FinisherGainFollower(), right = FinisherGainFollower()
+    /// STEREO INDEPENDENCE: 0 = sustained sound, 1 = an attack (and the limiting it causes).
+    private var attackHold: Float = 0
+    private var transientIndependence = GainRamp(0), sustainIndependence = GainRamp(0)
     /// The interpolator's largest phase sum of |taps|.
     private let reach: Float = {
         let d = FinisherSuite.interpolator()
@@ -824,10 +970,18 @@ final class FinisherMaximizer {
         for p in 0..<4 { var s: Float = 0; for k in 0..<12 { s += abs(d[p + 4 * k]) }; best = max(best, s) }
         return best * 1.0001
     }()
-    private let histL = KitStore(repeating: Float(0), count: 12), histR = KitStore(repeating: Float(0), count: 12)
+    /// The last 12 samples, each written twice (at `hw` and `hw + 12`) so the window always lies
+    /// in one run, oldest to newest from `hw + 1`: read four at a time.
+    private let histL = KitStore(repeating: Float(0), count: 24), histR = KitStore(repeating: Float(0), count: 24)
     private var hw = 0
+    /// The interpolator's taps by phase, reversed to run oldest to newest with the window.
+    private let taps: KitStore<Float> = {
+        let d = FinisherSuite.interpolator()
+        let s = KitStore(repeating: Float(0), count: 48)
+        for p in 0..<4 { for m in 0..<12 { s[p * 12 + m] = d[p + 4 * (11 - m)] } }
+        return s
+    }()
     private var lastL: (Float, Float) = (0, 0), lastR: (Float, Float) = (0, 0)
-    private var gainEnv: Float = 1, sustain: Float = 1
     private var fastEnv: Float = 0, slowEnv: Float = 0
     private var driveRamp = GainRamp(), transientRamp = GainRamp()
     private var rate = 48_000.0
@@ -835,27 +989,23 @@ final class FinisherMaximizer {
     /// The deepest limiting this block (dB, ≤ 0).
     private(set) var deepest: Float = 0
 
-    deinit { needWindow.free(); box.free(); h.free(); histL.free(); histR.free() }
+    deinit { linked.free(); left.free(); right.free(); taps.free(); histL.free(); histR.free() }
 
     func prepare(sampleRate: Double) {
         rate = sampleRate
         lookahead = max(16, Int((sampleRate * 0.0013).rounded()))
         la = (KitDelay(capacity: latency + 8), KitDelay(capacity: latency + 8))
-        needWindow.free(); box.free()
-        needWindow = KitStore(repeating: Float(1), count: lookahead + 1)
-        box = KitStore(repeating: Float(1), count: lookahead)
+        linked.resize(lookahead); left.resize(lookahead); right.resize(lookahead)
         reset()
     }
 
     func reset() {
         la.0.reset(); la.1.reset()
-        for i in needWindow.indices { needWindow[i] = 1 }
-        for i in box.indices { box[i] = 1 }
-        boxSum = Double(box.count); pw = 0; bw = 0
-        for i in 0..<12 { histL[i] = 0; histR[i] = 0 }
+        linked.reset(); left.reset(); right.reset()
+        for i in 0..<24 { histL[i] = 0; histR[i] = 0 }
         hw = 0; lastL = (0, 0); lastR = (0, 0)
-        gainEnv = 1; sustain = 1; fastEnv = 0; slowEnv = 0
-        driveRamp.snap(); transientRamp.snap()
+        fastEnv = 0; slowEnv = 0; attackHold = 0
+        driveRamp.snap(); transientRamp.snap(); transientIndependence.snap(); sustainIndependence.snap()
     }
 
     /// The top of the parabola through three equally spaced magnitudes when the middle one is the
@@ -868,31 +1018,36 @@ final class FinisherMaximizer {
         return y1 - d * d / (8 * curve)
     }
 
-    /// The highest point around the sample `peakDelay` back: on it only, or (`interSample`)
-    /// between the samples too (4 points a sample, refined by a parabola through each top).
-    @inline(__always) private func peak(_ l: Float, _ r: Float, interSample: Bool, floor: Float) -> Float {
-        histL[hw] = l; histR[hw] = r
-        var back = hw - FinisherMaximizer.peakDelay
-        if back < 0 { back += 12 }
-        var pk = max(abs(histL[back]), abs(histR[back]))
+    /// Each side's highest point around the sample `peakDelay` back: on it only, or
+    /// (`interSample`) between the samples too (4 points a sample, refined by a parabola through
+    /// each top).
+    @inline(__always) private func peak(_ l: Float, _ r: Float, interSample: Bool, floor: Float) -> SIMD2<Float> {
+        histL[hw] = l; histR[hw] = r; histL[hw + 12] = l; histR[hw + 12] = r
+        // The window, oldest first: hw + 1 … hw + 12 (the newest); the sample `peakDelay` back
+        // sits at hw + 12 − 6.
+        let wl = UnsafeRawPointer(histL.base + hw + 1), wr = UnsafeRawPointer(histR.base + hw + 1)
+        var pl = abs(histL[hw + 6]), pr = abs(histR[hw + 6])
+        @inline(__always) func four(_ w: UnsafeRawPointer, _ k: Int) -> SIMD4<Float> { w.loadUnaligned(fromByteOffset: 16 * k, as: SIMD4<Float>.self) }
+        let l0 = four(wl, 0), l1 = four(wl, 1), l2 = four(wl, 2), r0 = four(wr, 0), r1 = four(wr, 1), r2 = four(wr, 2)
         var near: Float = 0
         if interSample {
             // Points between samples can't pass the samples around them × `reach`: when that
             // stays under `floor` the interpolation can't change what the limiter does.
-            for k in 0..<12 { near = max(near, abs(histL[k]), abs(histR[k])) }
+            let m = FinisherSuite.larger(FinisherSuite.larger(FinisherSuite.magnitude(l0), FinisherSuite.magnitude(l1)),
+                                         FinisherSuite.larger(FinisherSuite.magnitude(l2),
+                                                              FinisherSuite.larger(FinisherSuite.magnitude(r0),
+                                                                                   FinisherSuite.larger(FinisherSuite.magnitude(r1), FinisherSuite.magnitude(r2)))))
+            near = m.max()
         }
         if interSample && near * reach > floor {
             var ql = lastL, qr = lastR
+            let t = UnsafeRawPointer(taps.base)
             for p in 0..<4 {
-                var a: Float = 0, b: Float = 0
-                var j = hw
-                for k in 0..<12 {
-                    let c = h[p + 4 * k]
-                    a += c * histL[j]; b += c * histR[j]
-                    j = j == 0 ? 11 : j - 1
-                }
+                let t0 = four(t, 3 * p), t1 = four(t, 3 * p + 1), t2 = four(t, 3 * p + 2)
+                let a = (t0 * l0 + t1 * l1 + t2 * l2).sum(), b = (t0 * r0 + t1 * r1 + t2 * r2).sum()
                 let ma = abs(a), mb = abs(b)
-                pk = max(pk, ma, mb, FinisherMaximizer.top(ql.0, ql.1, ma), FinisherMaximizer.top(qr.0, qr.1, mb))
+                pl = max(pl, ma, FinisherMaximizer.top(ql.0, ql.1, ma))
+                pr = max(pr, mb, FinisherMaximizer.top(qr.0, qr.1, mb))
                 ql = (ql.1, ma); qr = (qr.1, mb)
             }
             lastL = ql; lastR = qr
@@ -900,7 +1055,7 @@ final class FinisherMaximizer {
             lastL = (0, 0); lastR = (0, 0)
         }
         hw = hw + 1 == 12 ? 0 : hw + 1
-        return pk
+        return SIMD2(pl, pr)
     }
 
     /// A knee from `k` to `c`: straight below `k`, bending smoothly to never reach `c`.
@@ -912,9 +1067,12 @@ final class FinisherMaximizer {
         return x < 0 ? -y : y
     }
 
-    /// In place. `on` off: the sound passes, delayed the same.
+    /// In place. `on` off: the sound passes, delayed the same. STEREO INDEPENDENCE
+    /// (`independence`, 0…1 for attacks and for sustained sound): each side limited by its own
+    /// peaks instead of the louder side's, that much of the way.
     func process(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, _ n: Int, on: Bool, drive: Float,
-                 ceilingDB: Float, mode: Int, characterMs: Double, transient: Float, interSample: Bool) {
+                 ceilingDB: Float, mode: Int, characterMs: Double, transient: Float, interSample: Bool,
+                 independence: (transient: Float, sustain: Float) = (0, 0)) {
         let delay = latency + 1
         guard on else {
             for i in 0..<n {
@@ -922,19 +1080,40 @@ final class FinisherMaximizer {
                 la.0.push(l[i]); la.1.push(r[i])
                 l[i] = la.0.readInt(delay); r[i] = la.1.readInt(delay)
             }
-            gainEnv = 1; deepest = 0
+            linked.reset(); deepest = 0
             return
         }
         let ceiling = KitMath.dbGain(ceilingDB)
-        driveRamp.set(drive); driveRamp.begin(frames: n)
-        transientRamp.set(transient); transientRamp.begin(frames: n)
+        self.driveRamp.set(drive); self.driveRamp.begin(frames: n)
+        self.transientRamp.set(transient); self.transientRamp.begin(frames: n)
+        let independent = independence.transient > 0 || independence.sustain > 0
+            || self.transientIndependence.value > 0 || self.sustainIndependence.value > 0
+        if independent && self.transientIndependence.value <= 0 && self.sustainIndependence.value <= 0 {
+            // Starting: each side's own gain begins where the shared one is.
+            left.copy(from: linked); right.copy(from: linked)
+        }
+        self.transientIndependence.set(independence.transient); self.transientIndependence.begin(frames: n)
+        self.sustainIndependence.set(independence.sustain); self.sustainIndependence.begin(frames: n)
         let relSlow = Float(exp(-1 / (characterMs * 0.001 * rate)))
-        let relFast = Float(exp(-1 / (characterMs * 0.2 * 0.001 * rate)))
-        let sustainCoef = Float(exp(-1 / (0.4 * rate)))
+        let release = FinisherRelease(slow: relSlow, fast: Float(exp(-1 / (characterMs * 0.2 * 0.001 * rate))),
+                                      sustain: Float(exp(-1 / (0.4 * rate))))
         let fastA = Float(exp(-1 / (0.0005 * rate))), fastR = Float(exp(-1 / (0.015 * rate)))
         let slowA = Float(exp(-1 / (0.01 * rate))), slowR = Float(exp(-1 / (0.15 * rate)))
-        let nw = needWindow.count, nb = box.count
-        var worst: Float = 1, lastCoef = relSlow
+        // An attack's mark comes at once and lasts as long as the limiting it causes lets go.
+        let holdDown = Float(1 - exp(-1 / (characterMs * 0.0015 * rate)))
+        // The per-sample state in locals (no exclusive-access check per write), written back on the way out.
+        var linked = self.linked, left = self.left, right = self.right
+        var fastEnv = self.fastEnv, slowEnv = self.slowEnv, attackHold = self.attackHold
+        var driveRamp = self.driveRamp, transientRamp = self.transientRamp
+        var transientIndependence = self.transientIndependence, sustainIndependence = self.sustainIndependence
+        let (la0, la1) = la
+        defer {
+            self.linked = linked; self.left = left; self.right = right
+            self.fastEnv = fastEnv; self.slowEnv = slowEnv; self.attackHold = attackHold
+            self.driveRamp = driveRamp; self.transientRamp = transientRamp
+            self.transientIndependence = transientIndependence; self.sustainIndependence = sustainIndependence
+        }
+        var worst: Float = 1
         for i in 0..<n {
             let g = driveRamp.next(), tr = transientRamp.next()
             var x0 = l[i] * g, x1 = r[i] * g
@@ -944,53 +1123,40 @@ final class FinisherMaximizer {
                 x1 = FinisherMaximizer.soft(x1, knee: ceiling, ceiling: ceiling * 2)
             }
             var pk = peak(x0, x1, interSample: interSample, floor: ceiling)
-            if tr > 0 {
-                // An attack (the 0.5 ms level over the 10 ms level) is partly hidden from the
-                // limiter: up to 6 dB of it reaches the soft clip at the end instead.
+            if tr > 0 || independent {
+                // An attack: the 0.5 ms level over the 10 ms level.
                 let a = max(abs(x0), abs(x1))
                 fastEnv = a > fastEnv ? a + fastA * (fastEnv - a) : a + fastR * (fastEnv - a)
                 slowEnv = a > slowEnv ? a + slowA * (slowEnv - a) : a + slowR * (slowEnv - a)
                 let attack = min(max(fastEnv / max(slowEnv, 1e-9) - 1, 0), 1)
-                pk /= 1 + tr * attack
+                // TRANSIENT: up to 6 dB of an attack is hidden from the limiter and reaches the
+                // soft clip at the end instead.
+                if tr > 0 { pk /= 1 + tr * attack }
+                if independent { attackHold = attack > attackHold ? attack : attackHold + holdDown * (attack - attackHold) }
             }
-            needWindow[pw] = pk > ceiling ? ceiling / pk : 1
-            pw += 1; if pw >= nw { pw = 0 }
-            var m: Float = 1
-            for k in 0..<nw where needWindow[k] < m { m = needWindow[k] }
-            boxSum += Double(m) - Double(box[bw]); box[bw] = m
-            bw += 1; if bw >= nb { bw = 0 }
-            let need = min(1, Float(boxSum / Double(nb)))
-            var c = relSlow
-            switch mode {
-            case 1:
-                // PUNCH: under 3 dB of limiting lets go five times faster.
-                let depth = min(max(-FinisherSuite.db(gainEnv) / 3, 0), 1)
-                c = relFast + (relSlow - relFast) * depth
-            default: break
+            let top = max(pk.x, pk.y)
+            var g0 = linked.next(top > ceiling ? ceiling / top : 1, mode: mode, release: release), g1 = g0
+            if independent {
+                // Each side's own gain is never deeper than the shared one, and either one keeps
+                // that side under CEILING, so any mix of the two does too.
+                let own0 = left.next(pk.x > ceiling ? ceiling / pk.x : 1, mode: mode, release: release)
+                let own1 = right.next(pk.y > ceiling ? ceiling / pk.y : 1, mode: mode, release: release)
+                let ti = transientIndependence.next(), si = sustainIndependence.next()
+                let amount = si + (ti - si) * attackHold
+                g0 += amount * (own0 - g0); g1 += amount * (own1 - g1)
             }
-            if need < gainEnv {
-                gainEnv = need
-            } else if mode == 2 {
-                // SMOOTH: back quickly halfway (in dB) toward the held squeeze, then slowly with it.
-                let aim = min(need, sustain.squareRoot())
-                gainEnv = gainEnv < aim ? aim + relFast * (gainEnv - aim) : need + relSlow * (gainEnv - need)
-            } else {
-                gainEnv = need + c * (gainEnv - need)
-            }
-            sustain = gainEnv + sustainCoef * (sustain - gainEnv)
-            lastCoef = c
-            la.0.push(x0); la.1.push(x1)
-            var o0 = la.0.readInt(delay) * gainEnv, o1 = la.1.readInt(delay) * gainEnv
+            la0.push(x0); la1.push(x1)
+            var o0 = la0.readInt(delay) * g0, o1 = la1.readInt(delay) * g1
             if tr > 0 {
                 let knee = ceiling * (1 - 0.3 * tr)
                 o0 = FinisherMaximizer.soft(o0, knee: knee, ceiling: ceiling)
                 o1 = FinisherMaximizer.soft(o1, knee: knee, ceiling: ceiling)
             }
             l[i] = max(-ceiling, min(ceiling, o0)); r[i] = max(-ceiling, min(ceiling, o1))
-            worst = min(worst, gainEnv)
+            worst = min(worst, g0, g1)
         }
         deepest = FinisherSuite.db(worst)
-        releaseNowMs = Float(-1000 / (log(Double(max(lastCoef, 1e-9))) * rate))
+        releaseNowMs = Float(-1000 / (log(Double(max(linked.coef, 1e-9))) * rate))
         if !releaseNowMs.isFinite { releaseNowMs = Float(characterMs) }
     }
 }

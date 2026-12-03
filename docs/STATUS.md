@@ -14,6 +14,13 @@ prompts, no "(date, name)" in titles). Titles are "### Build verification (2026-
 
 ## What changed (date)".
 
+## What changed (2026-12-03): FINISHER's WIDTH SPECTRUM, STEREO INDEPENDENCE and a lighter load
+
+- IMAGER: a third screen, WIDTH SPECTRUM, shows how wide the output is at each frequency. It is mirrored about a centre line: mono sound is the line alone, and the shape opens with how much of each band is in the sides. The dashed WIDE lines mark as much side as middle (two unrelated sides, or one side alone); past them the shape turns red, meaning the two sides are out of phase there. Each band is as bright as it is loud, the crossovers are drawn where the CROSSOVER view has them, and the caption gives the overall side share. With no sound it empties instead of holding the last picture.
+- MAXIMIZER: a STEREO INDEPENDENCE plate. At 0 % (the default) both sides are limited together by whichever is louder, as before. Turned up, each side is limited by its own peaks instead, so a loud hit on one side no longer pulls the other side down: louder, at the cost of the image moving with the limiting. TRANSIENT sets this for attacks and SUSTAIN for held sound, and LINK (on by default) moves both together. CEILING and the true-peak limit hold at every setting.
+- CPU: FINISHER with every module on, STEREOIZE and STEREO INDEPENDENCE included, now uses about 1.7 % of one core in the Linux measurement, down from 2.2 to 2.5 %. The sound is unchanged, except that the true-peak detector adds its taps in a different order, which moves the output by at most 0.000002.
+- iPad check: open IMAGER's WIDTH SPECTRUM while a song plays and pan a part hard to one side. On MAXIMIZER, put a drum loop that hits harder on one side through it, then turn STEREO INDEPENDENCE up and listen to the quieter side.
+
 ## What changed (2026-12-03): FINISHER's IMAGER, MAXIMIZER and DYNAMICS show more
 
 - IMAGER: a new STEREOIZE plate widens sound that is mono or nearly mono, where WIDTH has no sides to work with. AMOUNT sets how much, and two modes set the character: DELAY (a 14 ms copy of the middle placed in the sides, wide and roomy) and DIFFUSE (the middle through four short allpass stages, which keeps hits tight at high AMOUNT). What it adds lives only in the sides, so a mono sum keeps exactly the sound it had, and nothing is added below about 180 Hz, so the bass stays centred.

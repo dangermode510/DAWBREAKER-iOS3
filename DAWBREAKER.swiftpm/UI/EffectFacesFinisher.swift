@@ -14,12 +14,15 @@ import Combine
 //              band: its curve (compressor and limiter together), PARALLEL, BAND GAIN, ADAPTIVE,
 //              AUTO, the LIMITER and COMPRESSOR rows, every band's gain change and DETECT.
 //   EXCITER    the crossover screen, then a plate per band: AMOUNT, MIX, TYPE, what it adds.
-//   IMAGER     the crossover screen with each band's width drawn on it, the output's stereo
-//              image live (POLAR SAMPLE, POLAR LEVEL, LISSAJOUS: STEREO SPREAD's scope, with its
-//              L / R / MID / SIDE meters, correlation and balance), a WIDTH per band, overall WIDTH.
+//   IMAGER     a screen with three views (the crossovers with each band's width, CORRELATION
+//              over the last 8 s, WIDTH SPECTRUM: the output's width at each frequency, mirrored
+//              about a mono centre line), the output's stereo image live (POLAR SAMPLE, POLAR
+//              LEVEL, LISSAJOUS: STEREO SPREAD's scope, with its L / R / MID / SIDE meters,
+//              correlation and balance), a WIDTH per band, overall WIDTH, LINK BANDS, STEREOIZE.
 //   MAXIMIZER  a screen with three views (GAIN REDUCTION over the last 8 s, LOUDNESS over the
 //              last 8 s against TARGET, SPECTRUM), THRESHOLD and CEILING as handles on a tall
-//              IN / OUT meter, CHARACTER, TRANSIENT, TRUE PEAK, MODE, the loudness readings
+//              IN / OUT meter, CHARACTER, TRANSIENT, TRUE PEAK, STEREO INDEPENDENCE
+//              (TRANSIENT, SUSTAIN, LINK), MODE, the loudness readings
 //              (integrated, short term, momentary, range, true peak) with TARGET and TARGET LOCK.
 // Meters are polled 30 times a second and only the views that draw them redraw. Follows the
 // shell's palette and theme; screens are dark glass.
@@ -705,7 +708,7 @@ private struct FinisherImagerPage: View {
     let instance: KitInstance
     @ObservedObject var meters: FinisherSuiteMeters
     @State private var band = 0
-    /// CROSSOVER (the bands and their widths) or CORRELATION (over time).
+    /// CROSSOVER (the bands and their widths), CORRELATION (over time) or WIDTH SPECTRUM.
     @State private var screen = 0
     /// The widths as last seen, for LINK BANDS (one band moved = the others by the same).
     @State private var lastWidths: [Double] = []
@@ -714,12 +717,18 @@ private struct FinisherImagerPage: View {
         let widths = (1...4).map { face.value("finisher.img.width\($0)") }
         VStack(spacing: KitFaceLayout.gap) {
             Group {
-                if screen == 1 { FinisherCorrelationTrace(meters: meters) } else { bandScreen(widths) }
+                if screen == 1 {
+                    FinisherCorrelationTrace(meters: meters)
+                } else if screen == 2, let ring = instance.processor?.stereoField {
+                    FinisherWidthSpectrumScreen(instance: instance, ring: ring)
+                } else {
+                    bandScreen(widths)
+                }
             }
             .frame(height: 196)
             HStack(spacing: 8) {
                 FinisherCrossoverRow(prefix: "finisher.img")
-                FinisherViewKeys(titles: ["CROSSOVER", "CORRELATION"], selected: $screen)
+                FinisherViewKeys(titles: ["CROSSOVER", "CORRELATION", "WIDTH SPECTRUM"], selected: $screen)
             }
             .frame(height: 30)
             HStack(spacing: KitFaceLayout.gap) {
@@ -913,6 +922,149 @@ private struct FinisherCorrelationTrace: View {
     }
 }
 
+/// IMAGER's WIDTH SPECTRUM, read from the output (StereoFieldRing) on the main thread 30 times
+/// a second while the view is on screen. With no new sound it hears silence, so the picture
+/// empties instead of freezing on the last reading.
+final class FinisherWidthModel: ObservableObject {
+    @Published private(set) var width = [Float](repeating: 0, count: FinisherWidthSpectrum.bandCount)
+    @Published private(set) var level = [Float](repeating: -120, count: FinisherWidthSpectrum.bandCount)
+    private let analyser = FinisherWidthSpectrum()
+    private let pairs = UnsafeMutablePointer<Float>.allocate(capacity: 2 * StereoFieldRing.capacity)
+    private var ring: StereoFieldRing?
+    private var mark = -1
+    private var timer: Timer?
+    private var last = 0.0
+    private var sampleRate: () -> Double = { 48_000 }
+
+    deinit { timer?.invalidate(); ring?.stopWatching(); pairs.deallocate() }
+
+    func start(_ ring: StereoFieldRing, sampleRate: @escaping () -> Double) {
+        guard self.ring !== ring || timer == nil else { return }
+        stop()
+        self.ring = ring
+        self.sampleRate = sampleRate
+        ring.startWatching()
+        mark = -1
+        _ = ring.copyNew(since: &mark, into: pairs, maxPairs: StereoFieldRing.capacity)
+        analyser.clear()
+        last = ProcessInfo.processInfo.systemUptime
+        let t = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    func stop() {
+        timer?.invalidate(); timer = nil
+        ring?.stopWatching(); ring = nil
+    }
+
+    private func tick() {
+        guard let ring else { return }
+        let now = ProcessInfo.processInfo.systemUptime, seconds = min(max(now - last, 0), 0.25)
+        last = now
+        let rate = sampleRate()
+        let n = ring.copyNew(since: &mark, into: pairs, maxPairs: StereoFieldRing.capacity)
+        if n > 0 {
+            analyser.feed(pairs, count: n)
+        } else {
+            // Nothing new (stopped, or the track silent): that much silence.
+            let quiet = min(Int(seconds * rate), StereoFieldRing.capacity)
+            for i in 0..<(2 * quiet) { pairs[i] = 0 }
+            analyser.feed(pairs, count: quiet)
+        }
+        analyser.analyse(sampleRate: rate, seconds: seconds)
+        if analyser.width != width { width = analyser.width }
+        if analyser.level != level { level = analyser.level }
+    }
+}
+
+/// The output's width at each frequency, mirrored about a centre line: mono sound is the line
+/// alone; the shape opens with the side's share of each band, to the dashed WIDE lines at as
+/// much side as mid and red past them (more side than mid: the two sides out of phase). A band
+/// is as bright as it is loud. The crossovers are drawn where the CROSSOVER view has them.
+private struct FinisherWidthSpectrumScreen: View {
+    @EnvironmentObject private var face: FaceState
+    @Environment(\.faceAccent) private var accent
+    let instance: KitInstance
+    let ring: StereoFieldRing
+    @StateObject private var model = FinisherWidthModel()
+
+    var body: some View {
+        let width = model.width, level = model.level, color = accent
+        let xs = FinisherSuite.crossovers(face.value("finisher.img.x1"), face.value("finisher.img.x2"), face.value("finisher.img.x3"))
+        let heard = level.contains { $0 > -90 }
+        let loud = level.indices.filter { level[$0] > -60 }
+        let overall = loud.isEmpty ? 0 : loud.reduce(Float(0)) { $0 + width[$1] } / Float(loud.count)
+        FaceScreen(glow: 0.15) {
+            Canvas { ctx, size in
+                let r = BandPlot.rect(size), ink = FaceGlass.ink
+                let mid = r.midY, half = r.height / 2 - 2
+                for (hz, label) in BandPlot.marks {
+                    let x = BandPlot.x(hz, r)
+                    var p = Path(); p.move(to: CGPoint(x: x, y: r.minY)); p.addLine(to: CGPoint(x: x, y: r.maxY))
+                    ctx.stroke(p, with: .color(ink.opacity(0.06)), lineWidth: 1)
+                    ctx.draw(Text(label).font(.system(size: 9.5, weight: .semibold)).foregroundColor(ink.opacity(0.7)),
+                             at: CGPoint(x: x, y: r.maxY + 12), anchor: .center)
+                }
+                for hz in [xs.0, xs.1, xs.2] {
+                    let x = BandPlot.x(hz, r)
+                    var p = Path(); p.move(to: CGPoint(x: x, y: r.minY)); p.addLine(to: CGPoint(x: x, y: r.maxY))
+                    ctx.stroke(p, with: .color(ink.opacity(0.3)), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                }
+                // WIDE (as much side as mid) above and below the centre.
+                for sign in [CGFloat(-1), 1] {
+                    let y = mid + sign * half * 0.5
+                    var p = Path(); p.move(to: CGPoint(x: r.minX, y: y)); p.addLine(to: CGPoint(x: r.maxX, y: y))
+                    ctx.stroke(p, with: .color(ink.opacity(0.22)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                }
+                ctx.draw(Text("WIDE").font(.system(size: 9, weight: .bold)).foregroundColor(ink.opacity(0.6)),
+                         at: CGPoint(x: r.maxX - 4, y: mid - half * 0.5 - 2), anchor: .bottomTrailing)
+                ctx.draw(Text("OUT OF PHASE").font(.system(size: 9, weight: .bold)).foregroundColor(Hardware.ledRed.opacity(0.8)),
+                         at: CGPoint(x: r.maxX - 4, y: r.minY + 2), anchor: .topTrailing)
+                // Each band: a bar from the centre, as bright as the band is loud.
+                var outline = Path()
+                for b in 0..<FinisherWidthSpectrum.bandCount {
+                    let x0 = BandPlot.x(FinisherWidthSpectrum.edgeHz(b), r), x1 = BandPlot.x(FinisherWidthSpectrum.edgeHz(b + 1), r)
+                    let w = CGFloat(width[b]), h = half * w
+                    let bright = Double(min(max((level[b] + 72) / 60, 0), 1))
+                    if bright > 0 && h > 0.5 {
+                        let inPhase = min(h, half * 0.5)
+                        ctx.fill(Path(CGRect(x: x0, y: mid - inPhase, width: max(x1 - x0 - 0.5, 0.5), height: 2 * inPhase)),
+                                 with: .color(color.opacity(0.18 + 0.62 * bright)))
+                        if h > half * 0.5 {
+                            let over = h - half * 0.5, barWidth = max(x1 - x0 - 0.5, 0.5)
+                            let red = GraphicsContext.Shading.color(Hardware.ledRed.opacity(0.25 + 0.6 * bright))
+                            ctx.fill(Path(CGRect(x: x0, y: mid - h, width: barWidth, height: over)), with: red)
+                            ctx.fill(Path(CGRect(x: x0, y: mid + half * 0.5, width: barWidth, height: over)), with: red)
+                        }
+                    }
+                    let top = CGPoint(x: (x0 + x1) / 2, y: mid - (bright > 0 ? h : 0))
+                    if b == 0 { outline.move(to: top) } else { outline.addLine(to: top) }
+                }
+                ctx.stroke(outline, with: .color(color), lineWidth: 1.2)
+                ctx.stroke(outline.applying(CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: 2 * mid)), with: .color(color), lineWidth: 1.2)
+                // Mono: the centre line.
+                var centre = Path(); centre.move(to: CGPoint(x: r.minX, y: mid)); centre.addLine(to: CGPoint(x: r.maxX, y: mid))
+                ctx.stroke(centre, with: .color(ink.opacity(0.7)), lineWidth: 1)
+                ctx.draw(Text(heard ? String(format: "WIDTH SPECTRUM  SIDE %.0f %%", overall * 100) : "WIDTH SPECTRUM  NO SOUND")
+                            .font(.system(size: 11, weight: .heavy)).monospacedDigit().foregroundColor(ink),
+                         at: CGPoint(x: r.minX + 4, y: r.minY + 2), anchor: .topLeading)
+            }
+        }
+        .onAppear { start() }
+        .onChange(of: ObjectIdentifier(ring)) { _ in start() }
+        .onDisappear { model.stop() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Stereo width by frequency")
+        .accessibilityValue(heard ? String(format: "Side %.0f percent of the sound", overall * 100) : "No sound")
+    }
+
+    private func start() {
+        let instance = instance
+        model.start(ring) { instance.sampleRate }
+    }
+}
+
 /// DYNAMICS' GAIN REDUCTION view: the picked band's gain change over the last 8 s (0 at the
 /// top to −24 dB), over the band's own level.
 private struct FinisherBandReductionTrace: View {
@@ -946,25 +1098,45 @@ private enum FinisherGraph: Int, CaseIterable {
 }
 
 private struct FinisherMaximizerPage: View {
+    @EnvironmentObject private var face: FaceState
     let instance: KitInstance
     @ObservedObject var meters: FinisherSuiteMeters
     @State private var graph = FinisherGraph.limiting
+    /// STEREO INDEPENDENCE's two amounts as last seen, for LINK (one moved = the other by the same).
+    @State private var lastIndependence: [Double] = []
+    private static let independence = ["finisher.max.ind.transient", "finisher.max.ind.sustain"]
 
     var body: some View {
+        let amounts = Self.independence.map { face.value($0) }
         VStack(spacing: KitFaceLayout.gap) {
             FinisherMaxGraph(instance: instance, meters: meters, graph: $graph)
                 .frame(height: 232)
             HStack(spacing: KitFaceLayout.gap) {
                 FinisherThresholdMeter(meters: meters)
                     .frame(width: 176)
-                FacePlate(padding: 9) {
-                    VStack(spacing: 8) {
-                        KitFaceKnob("finisher.max.char", size: 52, label: "CHARACTER", top: true, labelSize: 9.5)
-                        KitFaceKnob("finisher.max.transient", size: 52, label: "TRANSIENT", top: true, labelSize: 9.5)
-                        FaceLatch("finisher.max.tp", title: "TRUE PEAK", width: 112, height: 28)
+                VStack(spacing: KitFaceLayout.gap) {
+                    FacePlate(padding: 9) {
+                        VStack(spacing: 7) {
+                            HStack(spacing: 6) {
+                                KitFaceKnob("finisher.max.char", size: 46, label: "CHARACTER", top: true, labelSize: 9)
+                                KitFaceKnob("finisher.max.transient", size: 46, label: "TRANSIENT", top: true, labelSize: 9)
+                            }
+                            FaceLatch("finisher.max.tp", title: "TRUE PEAK", width: 124, height: 26)
+                        }
+                    }
+                    // Each side limited by its own peaks instead of the louder side's: for
+                    // attacks (TRANSIENT) and for held sound (SUSTAIN).
+                    FacePlate("STEREO INDEPENDENCE", titleSize: 10.5, padding: 9) {
+                        VStack(spacing: 7) {
+                            HStack(spacing: 6) {
+                                KitFaceKnob(Self.independence[0], size: 46, label: "TRANSIENT", top: true, labelSize: 9)
+                                KitFaceKnob(Self.independence[1], size: 46, label: "SUSTAIN", top: true, labelSize: 9)
+                            }
+                            FaceLatch("finisher.max.ind.link", title: "LINK", width: 124, height: 26)
+                        }
                     }
                 }
-                .frame(width: 136)
+                .frame(width: 150)
                 FinisherLoudnessPanel(instance: instance, meters: meters)
                 FacePlate("MODE", titleSize: 13, padding: 9) {
                     VStack(spacing: 8) {
@@ -976,6 +1148,19 @@ private struct FinisherMaximizerPage: View {
             }
             .frame(maxHeight: .infinity)
         }
+        .onAppear { lastIndependence = amounts }
+        .onChange(of: amounts) { now in link(now) }
+    }
+
+    /// LINK: when one amount moves, the other moves by the same (held to 0…100 %), inside the
+    /// same undo step as the move.
+    private func link(_ now: [Double]) {
+        defer { lastIndependence = Self.independence.map { face.value($0) } }
+        guard face.on("finisher.max.ind.link"), lastIndependence.count == 2 else { return }
+        let moved = (0..<2).filter { now[$0] != lastIndependence[$0] }
+        guard moved.count == 1, let b = moved.first else { return }
+        let o = 1 - b
+        face.set(Self.independence[o], min(100, max(0, lastIndependence[o] + now[b] - lastIndependence[b])))
     }
 }
 
