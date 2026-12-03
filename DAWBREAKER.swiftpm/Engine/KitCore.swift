@@ -450,8 +450,11 @@ final class KitEffectProcessor: AudioProcessor, SidechainReceiver, NoteListening
     let noteTarget: KitNoteTriggerDSP?
     private let notes = UnsafeMutablePointer<(Int32, UInt8, UInt8)>.allocate(capacity: 64)
     private var noteCount = 0
-    /// The output's L, R pairs for a face's stereo field (STEREO SPREAD); nil for every other effect.
-    let stereoField: StereoFieldRing?
+    /// The output's L, R pairs for a face's stereo field (STEREO SPREAD, FINISHER); nil for every
+    /// other effect. The engine hands every instance of one slot the same ring (`shareStereoField`),
+    /// so a face that is open while its plug-in is made again (a sample-rate change, a track's
+    /// plug-ins unloaded and loaded) keeps receiving the new instance's sound.
+    private(set) var stereoField: StereoFieldRing?
 
     init(typeID: String, index: KitIndex, dsp: KitEffectDSP, mailbox: KitMailbox, stereoField: Bool = false) {
         self.typeID = typeID
@@ -550,6 +553,12 @@ final class KitEffectProcessor: AudioProcessor, SidechainReceiver, NoteListening
         mailbox.readout = dsp.readout
         mailbox.gainReduction = dsp.gainReductionDB
         dsp.meter(mailbox.meters)
+    }
+
+    /// Main thread, before the processor is in any graph: write into `ring` (the slot's ring the
+    /// engine keeps for its whole life) instead of a ring of its own.
+    func shareStereoField(_ ring: StereoFieldRing) {
+        if stereoField != nil { stereoField = ring }
     }
 
     func observeSlotOutput(_ block: StereoBlock) {

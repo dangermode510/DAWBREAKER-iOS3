@@ -658,7 +658,7 @@ final class FinisherImager {
     private let watch = KitWatch([FinisherSuite.imgX1, FinisherSuite.imgX1 + 1, FinisherSuite.imgX1 + 2])
     private var width = SIMD4<Float>(repeating: 1)
     private var rate = 48_000.0
-    /// Face: per band, the sides' power after the imager (~300 ms).
+    /// Face: per band, the sides' power after the imager (~300 ms), measured with IMAGER off too.
     private(set) var sidePower = SIMD4<Float>()
 
     deinit { split.free(); watch.free() }
@@ -668,10 +668,32 @@ final class FinisherImager {
     /// SOLO's share of each band now (glides across a block).
     private var heardNow = SIMD4<Float>(repeating: 1)
 
-    func process(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, _ n: Int, _ v: KitValues) {
+    @inline(__always) private func follow(_ v: KitValues) {
         if watch.changed(v) {
             split.set(FinisherSuite.crossovers(v[FinisherSuite.imgX1], v[FinisherSuite.imgX1 + 1], v[FinisherSuite.imgX1 + 2]), sampleRate: rate)
         }
+    }
+
+    /// ~300 ms of each band's side power, from one block's sum of squares.
+    @inline(__always) private func meter(_ power: SIMD4<Float>, _ n: Int) {
+        let k = 1 - expf(-Float(n) / (0.3 * Float(rate)))
+        sidePower += k * (power / Float(max(n, 1)) - sidePower)
+    }
+
+    /// IMAGER off: each band's sides are still measured for the face (the sound is not touched).
+    func measure(_ l: UnsafePointer<Float>, _ r: UnsafePointer<Float>, _ n: Int, _ v: KitValues) {
+        follow(v)
+        var power = SIMD4<Float>()
+        for i in 0..<n {
+            let sb = split.split(SIMD2((l[i] + r[i]) * 0.5, (l[i] - r[i]) * 0.5)).1
+            power += sb * sb
+        }
+        meter(power, n)
+        split.flush()
+    }
+
+    func process(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, _ n: Int, _ v: KitValues) {
+        follow(v)
         var anySolo = false
         for b in 0..<4 where v.on(FinisherSuite.imgBand(b) + 1) { anySolo = true }
         var heard = SIMD4<Float>(repeating: 1), aim = SIMD4<Float>()
@@ -693,8 +715,7 @@ final class FinisherImager {
             l[i] = mid + side; r[i] = mid - side
         }
         width = aim; heardNow = heard
-        let k = 1 - expf(-Float(n) / (0.3 * Float(rate)))
-        sidePower += k * (power / Float(max(n, 1)) - sidePower)
+        meter(power, n)
         split.flush()
     }
 }

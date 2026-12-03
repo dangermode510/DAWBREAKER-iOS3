@@ -139,6 +139,9 @@ final class AudioEngine {
     private var units: [UUID: AUv3Unit] = [:]
     /// Built-in stock plug-ins by slot instance (main thread owns the dictionary).
     private var stockInstances: [UUID: StockInstance] = [:]
+    /// Each stereo-field slot's ring (STEREO SPREAD, FINISHER), kept while the slot is in the
+    /// project, across its instance being made again.
+    private var stereoFields: [UUID: StereoFieldRing] = [:]
     /// Plug-ins taken out of the graph while their slot stays in the song (Track Off, a freeze
     /// that unloads them, a deferred track): what they were set to when they went, so the next
     /// load and the next save carry it (`PluginHold`).
@@ -604,6 +607,11 @@ final class AudioEngine {
         }
         if let kit = i as? KitInstance {
             kit.slotInstanceID = instanceID
+            // One stereo-field ring per slot for the slot's whole life: a scope left open across a
+            // rebuild keeps watching the ring the new instance writes.
+            if let field = kit.processor?.stereoField {
+                if let kept = stereoFields[instanceID] { kit.processor?.shareStereoField(kept) } else { stereoFields[instanceID] = field }
+            }
             kit.graphChanged = { [weak self] in self?.pluginStateChanged?() }
         }
         if let prism = i as? PrismEQInstance {
@@ -1919,6 +1927,7 @@ final class AudioEngine {
             held.keep(id, state: i.stateData(), slotState: project.pluginSlotState(id))
             stockInstances[id] = nil
         }
+        for id in stereoFields.keys where project.pluginSlot(id) == nil { stereoFields[id] = nil }
         for id in midiProcessors.keys where !liveMidiProcessors.contains(id) { midiProcessors[id] = nil }
         drainRetired()
         health.snapshotGeneration = generation

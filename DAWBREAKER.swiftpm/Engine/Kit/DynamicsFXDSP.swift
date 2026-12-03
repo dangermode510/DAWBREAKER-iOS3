@@ -586,7 +586,7 @@ final class FinisherDSP: KitEffectDSP {
         if imgFade.start(v.on(FinisherSuite.imgOn), frames: n) {
             if imgFade.waking { imager.reset() }
             runFaded(&imgFade, block) { self.imager.process($0.left, $0.right, $0.frames, v) }
-        }
+        } else { imager.measure(l, r, n, v) }
 
         // MAXIMIZER, with TARGET LOCK's ride on LOUDNESS GAIN.
         let locked = v.on(FinisherSuite.lock) && v.on(FinisherSuite.maxOn)

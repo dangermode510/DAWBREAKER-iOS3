@@ -14,6 +14,14 @@ prompts, no "(date, name)" in titles). Titles are "### Build verification (2026-
 
 ## What changed (date)".
 
+## What changed (2026-12-03): open plug-in windows stay live after the engine rebuilds
+
+- When the engine makes a built-in plug-in again (after the sample rate changes, for example when the audio output changes, or when a track's plug-ins are unloaded and loaded again), a window that was already open now follows the new copy. Before, the open face stayed on the old copy, which no longer played: STEREO SPREAD's and FINISHER's vectorscopes went blank and the meters froze, with FINISHER's correlation stuck on its last reading.
+- Each stereo-field slot keeps one scope feed for its whole life, so a scope left open across a rebuild keeps drawing.
+- FINISHER's IMAGER page now shows each band's SIDES level with IMAGER switched off too.
+- A new end-to-end check plays a stereo clip (different tones left and right) and a hard-left clip through the real mixer graph, with STEREO SPREAD on the track and FINISHER on the master. Both scopes receive every pair and read the clip as wide, hard left lands on the left, and a rebuilt plug-in keeps feeding the open scope (`tools/scopefeed`).
+- iPad check: open STEREO SPREAD or FINISHER's IMAGER while a stereo song plays, change the audio output (for example plug in or unplug headphones or an interface), and confirm that the scope keeps moving.
+
 ## What changed (2026-12-03): FINISHER's DYNAMICS screen shows gain reduction
 
 - On FINISHER's DYNAMICS page, each band on the crossover screen now shows how much it is being turned down, live: a bar hangs from the top of the band, amber for the compressor and red for the limiter's extra, with the total in dB under it (0 to −24 dB reaches 60 % of the screen).

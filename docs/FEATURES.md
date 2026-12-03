@@ -1,3 +1,6 @@
+## Open plug-in faces follow a rebuilt instance; scope feed kept per slot
+- **Next build:** Engine/AudioEngine.swift keeps one StereoFieldRing per stereo-field slot (stereoFields, dropped when the slot leaves the project) and hands it to every new KitInstance of that slot through KitEffectProcessor.shareStereoField (Engine/KitCore.swift), so a scope open across a rebuild (sample-rate change, deferred plug-ins unloaded / loaded) keeps receiving sound. UI/PluginWindowView.swift StockFaceHost keys the face by the instance (.id(ObjectIdentifier(stock))), so meter polls and @StateObjects are made for the new instance instead of staying on the dead one. FinisherImager.measure (Engine/Kit/FinisherSuiteDSP.swift) meters each band's sides with IMAGER off. New tools/scopefeed: real mixer graph, stereo and hard-left clips through STEREO SPREAD (track) and FINISHER (master), 17 checks.
+
 ## FINISHER DYNAMICS gain reduction on the crossover screen
 - **Next build:** UI/EffectFacesFinisher.swift FinisherDynamicsPage passes a paint closure to FinisherBandScreen: per band compGR + limitGR meters (30 Hz) as a bar from the top (Hardware.amber compressor, Hardware.ledRed limiter share, ink edge, total dB), 24 dB = 60 % of the plot.
 

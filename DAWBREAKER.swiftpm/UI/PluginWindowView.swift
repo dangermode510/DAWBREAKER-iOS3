@@ -164,7 +164,10 @@ private struct StockFaceHost: View, Equatable {
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.stock === rhs.stock }
 
-    var body: some View { stock.makeFace().pluginFace() }
+    /// Keyed by the instance: when the slot's plug-in is made again (a sample-rate change, its
+    /// track's plug-ins unloaded and loaded), the face's own state (meter polls, scopes) is made
+    /// for the new instance rather than kept on the old one, which no longer plays.
+    var body: some View { stock.makeFace().pluginFace().id(ObjectIdentifier(stock)) }
 }
 
 /// A built-in face laid out in at least `PluginWindowLayout.faceReference` and scaled down

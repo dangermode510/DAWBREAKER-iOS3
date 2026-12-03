@@ -262,5 +262,7 @@ rule 'grep -q "scenePhase != .background" "$scope"' "an inactive scene (Stage Ma
 rule 'grep -q "Polar Sample" "$scope" && grep -q "Polar Level" "$scope" && grep -q "Lissajous" "$scope"' "all three scope modes are exposed"
 rule 'grep -q "StereoFieldScopeMath.clipBin" "$scope" && grep -q "clipLayer.path = nil" "$scope"' "raw sample clipping is latched and resettable"
 rule 'grep -q "StereoFieldScopeMath.balance" "$scope" && grep -q "balanceFill" "$scope"' "stereo balance comes from measured channel energy"
+rule 'grep -q "kit.processor?.shareStereoField(kept)" "$app/Engine/AudioEngine.swift" && grep -q "stereoFields.keys where project.pluginSlot(id) == nil" "$app/Engine/AudioEngine.swift"' "a slot keeps one ring across its instance being remade (tools/scopefeed plays it)"
+rule 'grep -q "pluginFace().id(ObjectIdentifier(stock))" "$app/UI/PluginWindowView.swift"' "an open face is made again for a remade instance, never left on the silent one"
 [ $fail -eq 0 ] || exit 1
 echo "stereofield: source rules passed"
