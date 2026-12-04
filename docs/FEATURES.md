@@ -1,3 +1,6 @@
+## FINISHER accent: the vectorscope's cyan
+- **Next build:** UI/EffectFacesFinisher.swift FaceAccent.finisher dark = StereoScopeStyle.trace (0.0, 0.69, 0.86), light (0.0, 0.50, 0.68); was gold. Functional amber compressor GR on DYNAMICS unchanged.
+
 ## FINISHER IMAGER STEREOIZE (DELAY ms, MODE I / II) and WIDTH slider beside the scope
 - **Next build:** Engine/Kit/FinisherSuiteDSP.swift: FinisherStereoize (side-only: 180 Hz high-passed mid copy, lag 0–20 ms read between samples and gliding ~5 ms, level 0.35 faded in over the first 1 ms so 0 ms adds nothing; MODE II adds four Schroeder allpasses 1.3–7.3 ms g 0.6, both run so MODE crossfades) after the IMAGER bands; params finisher.img.st.on / st.delay (default 5 ms) / st.mode (I, II). UI/EffectFacesFinisher.swift: FinisherVerticalSlider (relative drag, one undo a drag, double tap resets, PressGate); IMAGER stereoColumns: picked band's WIDTH and STEREOIZE (on, DELAY, MODE) between the scope and the band plates. tools/finisher STEREOIZE lines (mono sum untouched, 60 Hz centred, 0 ms silent, lag measured 2 / 12 ms), CPU line with STEREOIZE on; knob audit FINISHER MODULES rig with STEREOIZE on.
 

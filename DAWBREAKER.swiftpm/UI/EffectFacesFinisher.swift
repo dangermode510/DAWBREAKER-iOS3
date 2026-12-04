@@ -33,7 +33,11 @@ private typealias M = FinisherSuite.Meter
 // shell's palette and theme; screens are dark glass.
 
 extension FaceAccent {
-    static let finisher = FaceAccent(light: Color(red: 0.76, green: 0.58, blue: 0.12), dark: Color(red: 0.95, green: 0.80, blue: 0.35))
+    /// The vectorscope's cyan (`StereoScopeStyle.trace`) on dark, a deeper cut of it on light, so
+    /// the face and its scope read as one.
+    static let finisher = FaceAccent(light: Color(red: 0.0, green: 0.50, blue: 0.68),
+                                     dark: Color(red: Double(StereoScopeStyle.trace.x), green: Double(StereoScopeStyle.trace.y),
+                                                 blue: Double(StereoScopeStyle.trace.z)))
 }
 
 extension InstrumentFaces {

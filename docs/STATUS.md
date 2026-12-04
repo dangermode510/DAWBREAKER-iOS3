@@ -14,6 +14,10 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 - Verified both original errors with the Swift compiler against the extracted helper bodies and faceplate initializer, using lightweight UI stand-ins; the corrected helpers compile. Both full source files pass syntax parsing, and the UI source checks pass across the 35 reviewed face and mixer files. These checks do not constitute a full app build.
 - Pending: a fresh iPad archive and device checks. Open PULSE and Super Sampler, switch lanes and stages on and off, adjust their controls, resize their windows, and confirm dimming and layout still work.
 
+## What changed (2026-12-04): FINISHER in the scope's blue
+
+- FINISHER's whole face now uses the same cyan-blue as its vectorscope, instead of gold: the module tabs, the crossover screen, ON keys, knob arcs, the IN / OUT meters and the GAIN MATCH and POWER keys. The DYNAMICS page still shows compressor gain reduction in amber and limiting in red, so the two stay easy to tell apart.
+
 ## What changed (2026-12-04): STEREOIZE and a WIDTH slider beside FINISHER's scope
 
 - IMAGER: two upright sliders now sit beside the vectorscope. **WIDTH** is the picked band's width (pick a band on the crossover screen), with its value under it.
