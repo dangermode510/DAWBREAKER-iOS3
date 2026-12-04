@@ -23,11 +23,9 @@ enum DownshiftSelfTest {
                     clockChange: ((HostClockBox, DownshiftProcessor, Int) -> Void)? = nil,
                     signal: (Int) -> Float) -> [Float] {
         let p = processor ?? DownshiftProcessor()
-        let was = ModuleClock.host
         let clock = HostClockBox()
         clock.tempo = tempo; clock.playing = true; clock.beat = 0; clock.beatsPerBar = 4; clock.sampleRate = rate
-        ModuleClock.host = clock
-        defer { ModuleClock.host = was }
+        p.transportClock = clock
         p.mailbox.publish(patch)
         p.prepare(sampleRate: rate, maximumFrames: block)
         let total = Int(seconds * rate)

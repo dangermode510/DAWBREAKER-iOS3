@@ -363,16 +363,6 @@ public class YouTube {
                 return cached
             }
             
-            // try extracting video infos from watch html directly as well
-            let watchVideoInfoTask = Task<InnerTube.VideoInfo?, Never> { [log] in
-                do {
-                    return nil //try await Extraction.getVideoInfo(fromHTML: watchHTML)  // (temporarily disabled)
-                } catch let error {
-                    os_log("Couldn't extract video info from main watch html: %{public}@", log: log, type: .debug, error.localizedDescription)
-                    return nil
-                }
-            }
-
             let signatureTimestamp = try await signatureTimestamp
             let ytcfg = try await ytcfg
             
@@ -399,11 +389,6 @@ public class YouTube {
                 case .failure(let error):
                     errors.append(error)
                 }
-            }
-            
-            // append potentially extracted video info (with least priority)
-            if let watchVideoInfo = await watchVideoInfoTask.value {
-                videoInfos.append(watchVideoInfo)
             }
             
             // remove video infos with incorrect videoID

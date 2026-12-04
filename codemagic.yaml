@@ -419,17 +419,9 @@ workflows:
       - name: Set the build number (one above every build in App Store Connect) and the version (0.<build>.0)
         script: |
           set -e
-          cd DAWBREAKER.swiftpm
-          BASE=$(sed -n 's/.*bundleVersion: "\([0-9][0-9]*\)".*/\1/p' Package.swift)
-          case "$DAWBREAKER_BUILD_NUMBER" in
-            '') FLOOR="$((BASE + 1))" ;;
-            *[!0-9]*) echo "DAWBREAKER_BUILD_NUMBER isn't a whole number"; exit 1 ;;
-            *) FLOOR="$DAWBREAKER_BUILD_NUMBER" ;;
-          esac
-          FLOOR=$(python3 -c 'import sys; print(max(map(int, sys.argv[1:])))' "$FLOOR" "$((BASE + 1))" 121 "${PROJECT_BUILD_NUMBER:-0}")
-          BUILD=$(python3 ../codemagic/scripts/asc.py next-build "$FLOOR")
+          BUILD=$(python3 codemagic/scripts/asc.py next-build "${DAWBREAKER_BUILD_NUMBER:-1}")
           case "$BUILD" in ''|*[!0-9]*) echo "Couldn't work out a build number ($BUILD)"; exit 1 ;; esac
-          VERSION=$(python3 ../xcode/generate.py --version "$BUILD")
+          VERSION=$(python3 xcode/generate.py --version "$BUILD")
           echo "BUILD=$BUILD" >> "$CM_ENV"
           echo "VERSION=$VERSION" >> "$CM_ENV"
           echo "DAWBREAKER $VERSION (build $BUILD)"

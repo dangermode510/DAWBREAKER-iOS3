@@ -362,7 +362,6 @@ enum CompFaces {
 private struct CompFaceRoot: View {
     @StateObject private var face: FaceState
     let layout: CompFaceLayout
-    private let tick = Timer.publish(every: 1.0 / 15.0, on: .main, in: .common).autoconnect()
 
     init(instance: KitInstance, layout: CompFaceLayout) {
         _face = StateObject(wrappedValue: FaceState(instance))
@@ -383,6 +382,7 @@ private struct CompFaceRoot: View {
                     }
                 }
                 .frame(width: layout.size.width, height: layout.size.height)
+                .overlay { VintageMetalSurface() }
                 .allowsHitTesting(false)
                 if layout.plate == "vcomp_opto_plate" {
                     Text("+10").font(.system(size: 18, weight: .bold)).foregroundStyle(Color(white: 0.12)).position(x: 1310, y: 99)
@@ -421,7 +421,7 @@ private struct CompFaceRoot: View {
         }
         .background(Color.black)
         .environmentObject(face)
-        .onReceive(tick) { _ in face.pollAutomation() }
+        .onReceive(FaceRefresh.automation.frames) { face.pollAutomation() }
         .onDisappear { face.end() }
     }
 }
@@ -671,6 +671,7 @@ private struct CompKnobView: View {
 /// together when pressed together (or with Shift held), as on the hardware: all four in is the
 /// all-buttons mode.
 private struct CompButtonView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var face: FaceState
     let spec: CompButtonSpec
     let all: [CompButtonSpec]
@@ -706,8 +707,8 @@ private struct CompButtonView: View {
                 .brightness(pressed ? -0.06 : 0)
         }
         .frame(width: r.width, height: r.height)
-        .animation(.easeOut(duration: 0.12), value: lit)
-        .animation(.spring(response: 0.18, dampingFraction: 0.7), value: pressed)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: lit)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.11), value: pressed)
         .contentShape(Rectangle())
         // A two-finger trackpad scroll passing over never presses the key (PressGate, UI/ToolCursor.swift).
         .gesture(DragGesture(minimumDistance: 0)
@@ -970,6 +971,7 @@ private struct CompNeedleView: View {
                 .frame(width: r.width, height: r.height)
         }
         .frame(width: r.width, height: r.height, alignment: .topLeading)
+        .overlay { VintageLens() }
         .clipShape(CompWindowShape(arch: spec.arch))
         .clipped()
         .position(x: r.midX, y: r.midY)

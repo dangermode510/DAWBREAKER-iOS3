@@ -178,6 +178,7 @@ final class MotionModule: ModuleBase {
 
 
 final class PulseModule: ModuleBase {
+    var transportClock = ModuleClock.host
     enum I { static let sync = 0, pattern = 1, smooth = 2, depth = 3 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.pulsefx", displayName: "PULSE FX", subtitle: "Tempo gate / trance gate", category: .modulation,
@@ -198,9 +199,9 @@ final class PulseModule: ModuleBase {
     private static let patterns: [[Bool]] = [[true, false, true, false], [true, true, false, false], [true, false, false, true], [true, true, true, false], [true, false, true, true]]
     override func update() { coef = Float(exp(-1 / (Double(p(I.smooth)) / 1000 * sampleRate))) }
     override func render(_ b: StereoBlock) {
-        guard let host = ModuleClock.host else { return }
+        guard let host = transportClock else { return }
         let div = syncDivisions[step(I.sync) + 1].1, depth = p(I.depth) / 100, pat = step(I.pattern)
-        let framesPerBeat = sampleRate * 60 / ModuleClock.tempo
+        let framesPerBeat = sampleRate * 60 / max(20, transportClock?.tempo ?? 120)
         let beat = host.playing ? host.beat + Double(sliceOffset) / framesPerBeat : freeBeat
         for i in 0..<b.frames {
             let pos = beat + Double(i) / framesPerBeat

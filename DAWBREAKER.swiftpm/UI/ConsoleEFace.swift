@@ -403,6 +403,9 @@ private struct ConsoleELamps: View {
 
 /// Peak-hold memory for the meter (HOLD): the highest level and when it was reached.
 private final class ConsoleEHold {
+    var cursor = 0
+    var lastChange = -Double.infinity
+    var drawn = ConsoleEChannel.DisplayFeed.Levels.zero
     var db = -200.0
     var time = 0.0
 }
@@ -418,13 +421,23 @@ private struct ConsoleEMeters: View {
     /// HOLD keeps the peak lit this long.
     private static let holdSeconds = 2.0
 
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some View {
-        let meters = instance.mailbox.meters
+        if scenePhase == .active, let feed = (instance.processor?.dsp as? ConsoleEChannelDSP)?.displayFeed {
+            meterLayer(feed)
+                .onAppear { feed.attach(); hold.cursor = feed.read(after: .max).serial }
+                .onDisappear { feed.detach() }
+        }
+    }
+
+    private func meterLayer(_ feed: ConsoleEChannel.DisplayFeed) -> some View {
         let input = face.on("cee.meterin"), holding = face.on("cee.hold")
-        RestingTimeline(minimumInterval: 1.0 / 30.0, moving: {
-            meters[M.input] > 0.0001 || meters[M.output] > 0.0001 || meters[M.compReduction] > 0.05 || meters[M.gateReduction] > 0.05
-                || meters[M.inputOverload] > 0 || meters[M.eqOverload] > 0 || hold.db > -200
+        return RestingTimeline(minimumInterval: 1.0 / 30.0, moving: {
+            feed.read(after: hold.cursor).levels != hold.drawn || Date.timeIntervalSinceReferenceDate - hold.lastChange < 0.12 ||
+                (holding && hold.db > -200 && Date.timeIntervalSinceReferenceDate - hold.time < Self.holdSeconds)
         }) { date in
+            let meters = readings(feed)
             let level = Double(M.shown({ meters[$0] }, inputSelected: input))
             let db = level > 0 ? 20 * log10(level) : -200
             let shown = held(db, holding: holding, now: date.timeIntervalSinceReferenceDate)
@@ -450,6 +463,14 @@ private struct ConsoleEMeters: View {
                 }
             }
         }
+    }
+
+    private func readings(_ feed: ConsoleEChannel.DisplayFeed) -> ConsoleEChannel.DisplayFeed.Levels {
+        let snapshot = feed.read(after: hold.cursor)
+        hold.cursor = snapshot.serial
+        if snapshot.levels != hold.drawn { hold.lastChange = Date.timeIntervalSinceReferenceDate }
+        hold.drawn = snapshot.levels
+        return snapshot.levels
     }
 
     /// The level shown: with HOLD the highest peak stays for `holdSeconds`, then follows again.

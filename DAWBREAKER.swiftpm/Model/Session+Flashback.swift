@@ -83,7 +83,7 @@ extension Session {
         guard !takeInProgress, let id = selectedChannelID, var destination = overdubDestination,
               !frozenRefuses(channel: id, .regions) else { return }
         let t = engine.publishedTransport
-        guard let ring = engine.flashbackMIDI[id],
+        guard let ring = engine.flashbackRing(for: id),
               let capture = FlashbackCapture.midi(ring.snapshot(), after: ring.capturedThrough,
                                                   sampleRate: t.sampleRate > 0 ? t.sampleRate : 48_000,
                                                   tempo: project.tempo, beatsPerBar: beatsPerBar,

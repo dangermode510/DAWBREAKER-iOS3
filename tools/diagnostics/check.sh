@@ -68,7 +68,11 @@ grep -q 'SelfTest.runReport()' UI/SettingsAppPanes.swift && { echo "  FAIL R DIA
 grep -q 'autoreleasepool' Tests/SelfTest.swift || { echo "  FAIL R DIAGNOSTICS: each stage must release its objects"; bad=1; }
 grep -q 'DiagnosticTrail.mark(stage:' Tests/SelfTest.swift || { echo "  FAIL R DIAGNOSTICS: each stage must leave a breadcrumb"; bad=1; }
 grep -q 'DiagnosticTrail.interruptedRun' UI/SettingsAppPanes.swift || { echo "  FAIL R DIAGNOSTICS: Settings must show a stopped run"; bad=1; }
-grep -q 'ModuleClock.host = liveClock' Tests/SelfTest.swift || { echo "  FAIL R DIAGNOSTICS: a stage's test engine must hand the module clock back to the live engine"; bad=1; }
-grep -q 'OutboardIO.shared.changed = liveOutboard' Tests/SelfTest.swift || { echo "  FAIL R DIAGNOSTICS: a stage's test engine must hand the outboard hook back to the live engine"; bad=1; }
+grep -q 'engine = AudioEngine(ownsAudioDevice: true)' DAWBREAKERApp.swift || { echo "  FAIL R DIAGNOSTICS: the app must own the device"; bad=1; }
+grep -q 'init(ownsAudioDevice: Bool = false)' Engine/AudioEngine.swift || { echo "  FAIL R DIAGNOSTICS: fixture engines must start isolated"; bad=1; }
+grep -q 'SelfTest.run' DAWBREAKERApp.swift && { echo "  FAIL R DIAGNOSTICS: diagnostics must be requested in Settings"; bad=1; }
+if grep -REq 'ModuleClock.host[[:space:]]+=[^=]|OutboardIO.shared.changed[[:space:]]*=' Tests; then
+    echo "  FAIL R DIAGNOSTICS: tests may not take ownership of live hooks"; bad=1
+fi
 [ $bad -eq 0 ] && echo "diagnostics wiring: ok"
 exit $bad

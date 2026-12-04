@@ -4,15 +4,10 @@ import CoreGraphics
 import SwiftUI
 import UIKit
 
-// MARK: - Self-test (debug builds)
+// MARK: - Settings diagnostics
 //
-// Swift Playgrounds cannot run a test target, so the core rules are checked at launch in
-// debug builds and any failure is printed to the console (and shown in Settings as the
-// last self-test result). Release builds skip it. The same checks are what the brief's
-// "required verification" list asks for at the model/engine level:
-//   fresh tracks are 0/8; eight load, a ninth is refused; reorder keeps instance IDs;
-//   duplicates are independent; save/restore round-trips; undo restores; the parameter map
-//   round-trips; the engine renders a known tone at the right level through a rack.
+// Full Diagnostics yields between named stages and leaves an on-disk breadcrumb before each.
+// Temporary engines run their graphs offline. The app's device and MIDI ports stay with playback.
 
 enum SelfTest {
     static var lastReport: String = "not run"
@@ -36,16 +31,6 @@ enum SelfTest {
         var report = Report()
         func run(_ stage: Stage, index: Int, of count: Int) {
             DiagnosticTrail.mark(stage: stage.name, index: index, of: count)
-            // Each AudioEngine a stage builds takes the app-wide module clock and the outboard
-            // output hook for itself; the stage's engine then goes away, the clock is weak and
-            // the live engine's tempo-synced modules lost their tempo until relaunch. Give both
-            // back to the live engine after every stage.
-            let liveClock = ModuleClock.host
-            let liveOutboard = OutboardIO.shared.changed
-            defer {
-                ModuleClock.host = liveClock
-                OutboardIO.shared.changed = liveOutboard
-            }
             autoreleasepool {
                 stage.run { condition, message in
                     if condition { self.report.passed += 1 } else { self.report.failures.append(message) }
@@ -188,21 +173,6 @@ enum SelfTest {
         "Q-Sampler window: Classic / One Shot / Slice / Recorder; drag S and E, the fade squares and (Loop on) the loop band; Snap Zero Crossing keeps clicks out; Slice mode marks the hits, double-tap adds a slice, touch-and-hold removes one; Recorder: Record, play into the mic, Stop: the take loads",
         "Q-Sampler: Follow Tempo on a drum loop, change the song tempo: the loop keeps its pitch and follows; every knob turns like the others (vertical / circular, slow drag fine, double-tap default)"
     ]
-
-    /// Debug builds run it once at launch (console output); every build can run it from
-    /// Settings › SELF-TEST. Main thread: the session checks build a real Session.
-    static func runInBackground() {
-        #if DEBUG
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            let report = MainActor.assumeIsolated { runReport() }
-            if report.failures.isEmpty {
-                print("DAWBREAKER self-test: \(report.summary)")
-            } else {
-                print("DAWBREAKER self-test FAILED:\n" + report.failures.map { "  • " + $0 }.joined(separator: "\n"))
-            }
-        }
-        #endif
-    }
 
     @MainActor static func run() -> [String] { runReport().failures }
 
@@ -460,7 +430,12 @@ enum SelfTest {
         check(LongFader.decibels(forPosition: 0) == -120, "fader bottom is -inf")
 
         // Engine: render a known tone through TRIM at -6 dB and measure the peak.
-        let engine = AudioEngine()   // no audio session needed for an offline render
+        let liveClock = ModuleClock.host
+        let engine = AudioEngine()
+        check(ModuleClock.host === liveClock && !engine.ownsAudioDevice, "R DIAGNOSTICS: an offline engine leaves the production clock installed")
+        engine.start()
+        check(!engine.health.running && engine.midiClock.destinationNames.isEmpty && engine.outputPortTypes.isEmpty,
+              "R DIAGNOSTICS: an offline engine cannot start hardware or publish MIDI ports")
         var p = Project.new(name: "Render")
         p.tracks = [Track(name: "T", kind: .audio)]
         p.tracks[0].testSignal = TestSignal(frequencyHz: 1000, levelDecibels: 0)

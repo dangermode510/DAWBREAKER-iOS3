@@ -287,7 +287,7 @@ final class Session: ObservableObject {
     @Published var metronomeOn = false   // set only by Session (Model/Session*.swift)
     /// A Settings page to open at (the metronome menu's Metronome Settings…): "project.metronome".
     var settingsRequestedPage: String? = nil
-    let plugins = PluginRegistry()
+    let plugins: PluginRegistry
     /// Each new plug-in scan gives MISSING / FAILED AUv3 slots another try.
     private var scanWatch: AnyCancellable?
     /// Record arm (R): live notes on the selected MIDI track are written into a region while playing.
@@ -466,6 +466,7 @@ final class Session: ObservableObject {
 
     init(engine: AudioEngine, store: ProjectStore) {
         self.engine = engine
+        plugins = PluginRegistry(discoverInstalled: engine.ownsAudioDevice)
         self.store = store
         project = Project.new()
         if let recovery = store.newestAutosave() {
@@ -543,6 +544,7 @@ final class Session: ObservableObject {
         rebuildLives()
         pushMIDITarget()
         wireSettings()
+        guard engine.ownsAudioDevice else { return }
         // A modifier released while the app was in the background never reports its key-up.
         modifierReset = NotificationCenter.default.addObserver(forName: Notification.Name("UIApplicationWillResignActiveNotification"),
                                                                object: nil, queue: .main) { [weak self] _ in

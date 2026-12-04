@@ -114,7 +114,8 @@ final class AudioEngine {
 
     // Plug-ins (main thread owns the dictionary; the audio thread only sees units through
     // the snapshot). `midiInput` feeds the per-block event buffer below.
-    let midiInput = MIDIInput()
+    let ownsAudioDevice: Bool
+    let midiInput: MIDIInput
     var pluginRegistry: PluginRegistry?
     /// Called on the main thread when an AUv3 finishes loading (or fails), so the session
     /// can re-apply the project and the faces can update.
@@ -208,7 +209,7 @@ final class AudioEngine {
     /// Audio thread's copy of the metronome settings (arrives through the mailbox).
     private var metronomeConfig = MetronomeConfig()
     /// MIDI clock to other devices and apps (Engine/MIDIClock.swift).
-    let midiClock = MIDIClockOutput()
+    let midiClock: MIDIClockOutput
     /// Sync Mode › External MIDI Clock: incoming clock drives the transport.
     let clockFollower = MIDIClockFollower()
     /// Settings › App › Audio › Input Gain, linear (−30 … +30 dB); a whole word, so the audio
@@ -369,8 +370,10 @@ final class AudioEngine {
         }
     }
 
-    init() {
-        ModuleClock.host = hostClock
+    init(ownsAudioDevice: Bool = false) {
+        self.ownsAudioDevice = ownsAudioDevice
+        midiInput = MIDIInput(connectHardware: ownsAudioDevice)
+        midiClock = MIDIClockOutput(connectHardware: ownsAudioDevice)
         inputL = .allocate(capacity: AudioEngine.maximumFrames * 4)
         inputL.initialize(repeating: 0, count: AudioEngine.maximumFrames * 4)
         inputR = .allocate(capacity: AudioEngine.maximumFrames * 4)
@@ -383,7 +386,10 @@ final class AudioEngine {
         blockMIDI.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: blockMIDICapacity)
         midiInput.clockFollower = clockFollower
         // OUTPOST sending past outputs 1-2: the source node renders the interface's channels.
-        OutboardIO.shared.changed = { [weak self] in self?.reconfigureOutputs() }
+        if ownsAudioDevice {
+            ModuleClock.host = hostClock
+            OutboardIO.shared.changed = { [weak self] in self?.reconfigureOutputs() }
+        }
     }
 
     deinit { blockMIDI.deallocate(); inputL.deallocate(); inputR.deallocate(); monitorL.deallocate(); monitorR.deallocate() }
@@ -427,6 +433,8 @@ final class AudioEngine {
     func audition(trackID: UUID, pitch: Int, velocity: Int) { players[trackID]?.audition.push(pitch: pitch, velocity: velocity) }
 
     /// Main thread. Flashback Capture: every MIDI track's live-note history.
+    func flashbackRing(for trackID: UUID) -> FlashbackMIDIRing? { players[trackID]?.flashback }
+
     var flashbackMIDI: [(trackID: UUID, ring: FlashbackMIDIRing)] { players.map { ($0.key, $0.value.flashback) } }
 
     /// Main thread. Players for tracks that no longer exist are dropped (the retired
@@ -505,6 +513,7 @@ final class AudioEngine {
     /// Opens every output the click pair or the immersive speakers need (all the interface has),
     /// or goes back to 1-2.
     private func reconfigureOutputs() {
+        guard ownsAudioDevice else { return }
         let wanted = DeviceRoute.outputChannels(hardware: AudioDevices.outputChannels, clickPair: clickPairWanted,
                                                 immersiveWanted: max(immersiveOutputsWanted, OutboardIO.shared.outputsWanted))
         guard wanted != outputChannels, sourceNode != nil, !offlineRenderActive else { return }
@@ -546,6 +555,7 @@ final class AudioEngine {
     /// it goes to the background (iOS then suspends it) and takes it back on return.
     private(set) var suspendedForBackground = false
     func suspendForBackground() {
+        guard ownsAudioDevice else { return }
         guard !suspendedForBackground, !offlineRenderActive else { return }
         suspendedForBackground = true
         post(.stop)
@@ -696,6 +706,7 @@ final class AudioEngine {
     // MARK: Start / stop
 
     func start() {
+        guard ownsAudioDevice else { return }
         configureSession()
         installSourceNodeIfNeeded()
         do {
@@ -710,17 +721,16 @@ final class AudioEngine {
     }
 
     private func configureSession() {
+        guard ownsAudioDevice else { return }
         let session = AVAudioSession.sharedInstance()
         do {
             if inputEnabled {
-                // .allowBluetooth lists Bluetooth headset mics as inputs; Autoselect takes one only
-                // when nothing else is there (Model/AudioTrackInput.swift › InputAutoPick), so
-                // playback to earbuds stays A2DP.
-                if #available(iOS 26.0, *) {
-                    try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP, .allowBluetoothA2DP])
-                } else {
-                    try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP])
-                }
+                #if compiler(>=6.2)
+                let headset: AVAudioSession.CategoryOptions = .allowBluetoothHFP
+                #else
+                let headset: AVAudioSession.CategoryOptions = .allowBluetooth
+                #endif
+                try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, headset, .allowBluetoothA2DP])
             } else {
                 try session.setCategory(.playback, mode: .default, options: [])
             }
@@ -744,6 +754,7 @@ final class AudioEngine {
     /// Main thread. Turns the microphone / interface input on (asks permission the first time),
     /// then restarts the audio engine with a sink node feeding `inputRing`.
     func enableInput(_ done: @escaping (Bool) -> Void) {
+        guard ownsAudioDevice else { done(false); return }
         if inputEnabled { done(true); return }
         AVAudioSession.sharedInstance().requestRecordPermission { [weak self] granted in
             DispatchQueue.main.async {
@@ -787,6 +798,7 @@ final class AudioEngine {
 
     /// The round trip iOS reports right now (seconds): input latency, output latency, one buffer.
     var latencyReport: (input: Double, output: Double, buffer: Double) {
+        guard ownsAudioDevice else { return (0, 0, 0) }
         let s = AVAudioSession.sharedInstance()
         return (inputEnabled ? s.inputLatency : 0, s.outputLatency, s.ioBufferDuration)
     }
@@ -805,7 +817,10 @@ final class AudioEngine {
     }
 
     /// The output ports in use (raw port types, for MonitorRoute.classify).
-    var outputPortTypes: [String] { AVAudioSession.sharedInstance().currentRoute.outputs.map { $0.portType.rawValue } }
+    var outputPortTypes: [String] {
+        guard ownsAudioDevice else { return [] }
+        return AVAudioSession.sharedInstance().currentRoute.outputs.map { $0.portType.rawValue }
+    }
 
     /// After a device change (a mic, interface or dongle plugged in or out): what the input sink
     /// needs for the input the device has now (DeviceRoute.sinkStep). Read before any edit.
@@ -1075,6 +1090,7 @@ final class AudioEngine {
     /// Main thread. Starts the stopped device; false (with the reason shown) when iOS refuses.
     @discardableResult
     private func startDevice() -> Bool {
+        guard ownsAudioDevice else { return false }
         do {
             try AVAudioSession.sharedInstance().setActive(true)
             try avEngine.start()

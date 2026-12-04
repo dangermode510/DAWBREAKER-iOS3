@@ -21,13 +21,16 @@ public struct Stream: Sendable {
     public let averageBitrate: Int?
     
     @available(*, deprecated, message: "Might be empty if using remote fetching method. Use `videoCodec`, `audioCodec` or `fileExtension` instead.")
-    public let mimeType: String
+    public var mimeType: String { legacyMimeType }
+    private let legacyMimeType: String
     
     @available(*, deprecated, message: "Might be empty if using remote fetching method. Use `videoCodec`, `audioCodec` or `fileExtension` instead.")
-    public let type: String
+    public var type: String { legacyType }
+    private let legacyType: String
         
     @available(*, deprecated, message: "Might be empty if using remote fetching method. Use `videoCodec`, `audioCodec` or `fileExtension` instead.")
-    public let subtype: String
+    public var subtype: String { legacySubtype }
+    private let legacySubtype: String
     
     private let filesize: Int?
     
@@ -41,20 +44,20 @@ public struct Stream: Sendable {
         self.itag = itag
         
         let codecs: [String]
-        (self.mimeType, codecs) = try Extraction.mimeTypeCodec(format.mimeType)
+        (self.legacyMimeType, codecs) = try Extraction.mimeTypeCodec(format.mimeType)
         
-        let mimeTypeComponents = self.mimeType.components(separatedBy: "/")
-        self.type = mimeTypeComponents.first ?? ""
-        self.subtype = mimeTypeComponents[safe: 1] ?? ""
+        let mimeTypeComponents = self.legacyMimeType.components(separatedBy: "/")
+        self.legacyType = mimeTypeComponents.first ?? ""
+        self.legacySubtype = mimeTypeComponents[safe: 1] ?? ""
         
-        self.fileExtension = FileExtension(mimeType: self.mimeType)
+        self.fileExtension = FileExtension(mimeType: legacyMimeType)
         
         // codec decoding
         if codecs.count >= 2 {
             self.videoCodec = VideoCodec(rawValue: codecs[0])
             self.audioCodec = AudioCodec(rawValue: codecs[1])
         } else if let codec = codecs.first {
-            if self.type == "audio" {
+            if self.legacyType == "audio" {
                 self.audioCodec = AudioCodec(rawValue: codec)
                 self.videoCodec = nil
             } else {
@@ -91,9 +94,9 @@ public struct Stream: Sendable {
         self.filesize = remoteStream.filesize
         
         // Backward compatibility for deprecated `subtype` and `mimeType`
-        self.type = (remoteStream.videoCodec != nil) ? "video" : "audio"
-        self.subtype = ""
-        self.mimeType = ""
+        self.legacyType = (remoteStream.videoCodec != nil) ? "video" : "audio"
+        self.legacySubtype = ""
+        self.legacyMimeType = ""
     }
     
     /// whether the stream is DASH

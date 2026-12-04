@@ -60,7 +60,8 @@ final class MIDIClockOutput: ObservableObject {
     }()
     static func hostTicks(seconds: Double) -> Int64 { Int64(seconds * hostPerSecond) }
 
-    init() {
+    init(connectHardware: Bool) {
+        guard connectHardware else { return }
         let status = MIDIClientCreateWithBlock("DAWBREAKER Clock" as CFString, &client) { [weak self] _ in
             DispatchQueue.main.async { self?.refreshDestinations() }
         }
@@ -81,6 +82,7 @@ final class MIDIClockOutput: ObservableObject {
     // MARK: Main thread
 
     func refreshDestinations() {
+        guard client != 0 else { return }
         var names: [String] = []
         for i in 0..<MIDIGetNumberOfDestinations() {
             let e = MIDIGetDestination(i)
@@ -97,6 +99,7 @@ final class MIDIClockOutput: ObservableObject {
     /// Main thread. Which destinations get clock, the mode, where the clock starts (beats) and the
     /// output latency PDC rows add.
     func configure(_ destinations: [String: ClockDestination], mode: ClockMode, startBeat: Double, pdcSeconds: Double) {
+        guard client != 0 else { return }
         lastSettings = (destinations, mode, startBeat, pdcSeconds)
         var list: [Target] = []
         for i in 0..<MIDIGetNumberOfDestinations() {

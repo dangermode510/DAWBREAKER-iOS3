@@ -83,7 +83,6 @@ struct VintageFaceRoot<Content: View>: View {
     let panel: VintagePanel
     let accent: FaceAccent
     let content: (CGFloat) -> Content
-    private let tick = Timer.publish(every: 1.0 / 15.0, on: .main, in: .common).autoconnect()
 
     init(instance: KitInstance, art: VintageArt, panel: VintagePanel, accent: FaceAccent, @ViewBuilder content: @escaping (CGFloat) -> Content) {
         _face = StateObject(wrappedValue: FaceState(instance))
@@ -100,6 +99,7 @@ struct VintageFaceRoot<Content: View>: View {
             let s = max(0.05, min(g.size.width / art.size.width, g.size.height / art.size.height))
             ZStack(alignment: .topLeading) {
                 VintagePicture(name: art.plate)
+                    .overlay { if art.plate.hasPrefix("veq_") { VintageMetalSurface() } }
                     .frame(width: art.size.width * s, height: art.size.height * s)
                     .allowsHitTesting(false)
                 content(s)
@@ -112,7 +112,7 @@ struct VintageFaceRoot<Content: View>: View {
         .environmentObject(face)
         .environment(\.faceAccent, accent.color(palette))
         .environment(\.pluginFace, false)
-        .onReceive(tick) { _ in face.pollAutomation() }
+        .onReceive(FaceRefresh.automation.frames) { face.pollAutomation() }
         .onDisappear { face.end() }
     }
 }
@@ -339,7 +339,7 @@ private struct VintageVU: View {
                     .rotationEffect(.degrees(dial.angle(volts.isFinite ? volts : 0)), anchor: .bottom)
                     .position(x: dial.pivot.x * k, y: dial.pivot.y * k - length / 2)
             }
-            VintagePicture(name: glass).frame(width: rect.width * s, height: rect.height * s)
+            VintagePicture(name: glass).overlay { VintageLens() }.frame(width: rect.width * s, height: rect.height * s)
         }
         .frame(width: rect.width * s, height: rect.height * s, alignment: .topLeading)
         .clipped()

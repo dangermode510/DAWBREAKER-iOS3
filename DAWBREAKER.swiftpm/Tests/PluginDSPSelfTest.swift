@@ -165,11 +165,9 @@ enum PluginDSPSelfTest {
         Rig(name: "DOWNSHIFT", typeID: DownshiftProcessor.stockTypeID, params: DownshiftParam.specs, base: nil, seconds: 1.5,
                    current: { state, id in DownshiftParam.index(of: id).map { DownshiftParam.value($0, in: DownshiftPatch.decoded(state)) } }) { state, auto in
             let proc = DownshiftProcessor()
-            let was = ModuleClock.host
             let clock = HostClockBox()
             clock.tempo = 120; clock.playing = true; clock.beat = 0; clock.sampleRate = rate
-            ModuleClock.host = clock
-            defer { ModuleClock.host = was }
+            proc.transportClock = clock
             proc.mailbox.publish(DownshiftPatch.decoded(state))
             proc.prepare(sampleRate: rate, maximumFrames: block)
             if let (id, v) = auto { proc.mailbox.setAutomated([id]); proc.setParameter(id, value: v) }

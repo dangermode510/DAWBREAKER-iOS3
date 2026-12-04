@@ -5,6 +5,26 @@ import QuartzCore
 import SwiftUI
 import UIKit
 
+/// Visible hardware faces subscribe to the existing display link. There is no per-lamp timer.
+final class FaceRefresh {
+    static let meters = FaceRefresh()
+    static let automation = FaceRefresh()
+    private let subject = PassthroughSubject<Void, Never>()
+    private var observers = 0
+    private var last = -Double.infinity
+
+    var frames: AnyPublisher<Void, Never> {
+        subject.handleEvents(receiveSubscription: { [weak self] _ in self?.observers += 1 },
+                             receiveCancel: { [weak self] in self?.observers -= 1 }).eraseToAnyPublisher()
+    }
+
+    func tick(at time: Double, interval: Double) {
+        guard observers > 0, time - last >= interval - 0.001 else { return }
+        last = time
+        subject.send(())
+    }
+}
+
 // MARK: - The one display scheduler
 //
 // One CADisplayLink for the whole app. Each tick it copies the engine's telemetry out
@@ -197,6 +217,12 @@ final class DisplayClock: ObservableObject {
         let clockHz = Int(reducedRate ? Self.screenHz / 2 : Self.screenHz)
         let every = idling ? 1 : MeterPace.every(clockHz: clockHz, scrolling: MeterPace.slows(moving))
         // Lag Finder's Meters switch holds every meter still (to see whether the lag goes with them).
+        if UIApplication.shared.applicationState == .active {
+            FaceRefresh.automation.tick(at: now, interval: 1.0 / 15)
+            if !LagFinder.metersOff {
+                FaceRefresh.meters.tick(at: now, interval: Double(every) / Double(clockHz))
+            }
+        }
         if !LagFinder.metersOff {
             let meterStart = LagFinder.on ? CACurrentMediaTime() : 0
             for (id, t) in engine.publishedChannels {

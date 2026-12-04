@@ -92,7 +92,7 @@ enum QSSlicesSelfTest {
         let ol = UnsafeMutablePointer<Float>.allocate(capacity: block), or = UnsafeMutablePointer<Float>.allocate(capacity: block)
         defer { ol.deallocate(); or.deallocate() }
         var out: [Float] = []
-        var events = [AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: UInt8(note), b2: 127)]
+        let events = [AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: UInt8(note), b2: 127)]
         var t = 0
         while t < frames {
             let count = t == 0 ? 1 : 0

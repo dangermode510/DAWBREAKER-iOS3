@@ -68,9 +68,9 @@ extension Session {
         appliedSettings = stamp
         engine.setSampleRate(s.sampleRate.hz)
         engine.setMetronomeConfig(MetronomeConfig.make(s.metronome, beatsPerBar: bpb))
-        Tuning.apply(s.tuning, root: project.key.root)
+        if engine.ownsAudioDevice { Tuning.apply(s.tuning, root: project.key.root) }
         engine.midiClock.configure(s.clockDestinations, mode: s.clockMode, startBeat: s.clockStart.beats(beatsPerBar: bpb),
-                                   pdcSeconds: AVAudioSession.sharedInstance().outputLatency)
+                                   pdcSeconds: engine.latencyReport.output)
         engine.clockFollower.active = s.syncMode == .midiClock
         if let old, old.syncMode != s.syncMode {
             flash(s.syncMode == .midiClock ? "FOLLOWING EXTERNAL MIDI CLOCK" : "INTERNAL CLOCK")
@@ -83,7 +83,7 @@ extension Session {
     func appSettingsChanged(devices: Bool = false) {
         let app = AppSettings.shared
         engine.softwareMonitoring = app.softwareMonitoring
-        if devices {
+        if devices && engine.ownsAudioDevice {
             AudioDevices.applyInput(autoselect: app.autoselectAudioDevices, uid: app.preferredInputUID)
             if !app.microphoneOrientation.isEmpty { AudioDevices.applyMicrophone(app.microphoneOrientation) }
             applyInputGain()
@@ -102,7 +102,7 @@ extension Session {
     /// scale), and the engine applies the dB amount to the input before monitoring and recording,
     /// so every input reads the same dB.
     func applyInputGain() {
-        AudioDevices.applyInputGain(1)
+        if engine.ownsAudioDevice { AudioDevices.applyInputGain(1) }
         engine.softwareInputGain = Float(Gain.linear(fromDecibels: AppSettings.shared.inputGainDB))
     }
 
@@ -170,6 +170,9 @@ extension Session {
             self.followExternalTempo(bpm)
         }
         engine.midiInput.onArticulationKey = { [weak self] note in self?.pickArticulation(note) }
+        applySettingsToEngine(force: true)
+        appSettingsChanged(devices: true)
+        guard engine.ownsAudioDevice else { return }
         backgroundWatch = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification,
                                                                  object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
@@ -200,7 +203,5 @@ extension Session {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.syncInputMonitoring() }
             self.settingsVersion += 1
         }
-        applySettingsToEngine(force: true)
-        appSettingsChanged(devices: true)
     }
 }

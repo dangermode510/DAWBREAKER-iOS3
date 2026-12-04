@@ -44,3 +44,7 @@ if !failed.isEmpty || audioShare > 2 || midiShare > 2 { exit(1) }
 SWIFT
 "$swiftc" -O "$work/lock.swift" "$app/Engine/Flashback.swift" "$app/Tests/FlashbackSelfTest.swift" "$work/main.swift" -o "$work/flashback"
 "$work/flashback"
+
+# The overdub entry asks the engine for one ring by UUID. The enumerated ring list is an array.
+grep -Fq 'func flashbackRing(for trackID: UUID) -> FlashbackMIDIRing? { players[trackID]?.flashback }' "$app/Engine/AudioEngine.swift"
+grep -q 'engine.flashbackRing(for: id)' "$app/Model/Session+Flashback.swift"

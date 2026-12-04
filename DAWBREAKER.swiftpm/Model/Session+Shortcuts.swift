@@ -30,6 +30,13 @@ extension Session {
     }
 
     func resetShortcut(_ name: String) {
+        guard let chord = ShortcutTable.defaults.first(where: { $0.name == name })?.chord else { return }
+        if let why = ShortcutCustomizing.problem(chord, for: name, current: ShortcutTable.currentChords) {
+            shortcutProblem = why
+            flash(why.uppercased())
+            return
+        }
+        shortcutProblem = nil
         AppSettings.shared.shortcutOverrides[name] = nil
         NotificationCenter.default.post(name: ShortcutTable.changedNotification, object: nil)
     }

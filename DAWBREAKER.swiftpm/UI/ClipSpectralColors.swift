@@ -156,12 +156,19 @@ enum PreviewAudioBands {
     }
 }
 
-final class ClipSpectralCache {
+// Entries are created on the serial analysis queue. NSCache synchronizes lookups and evictions.
+final class ClipSpectralCache: @unchecked Sendable {
+    /// Decoded clips are immutable after publication. Avoid retaining queued, evicted clips.
+    private final class Source: @unchecked Sendable {
+        private(set) weak var buffer: ClipBuffer?
+        init(_ buffer: ClipBuffer) { self.buffer = buffer }
+    }
+
     static let shared = ClipSpectralCache()
     private let queue = DispatchQueue(label: "dawbreaker.clip-spectral", qos: .utility)
     private let cache = NSCache<NSString, Entry>()
-    final class Entry {
-        weak var buffer: ClipBuffer?
+    final class Entry: @unchecked Sendable {
+        private(set) weak var buffer: ClipBuffer?
         let rate: Double
         let data: ClipSpectralData
         init(_ buffer: ClipBuffer, _ rate: Double, _ data: ClipSpectralData) {
@@ -170,10 +177,12 @@ final class ClipSpectralCache {
     }
     private init() { cache.totalCostLimit = 8 * 1024 * 1024; cache.countLimit = 256 }
     func load(_ buffer: ClipBuffer, rate: Double) async -> Entry? {
-        let key = "\(ObjectIdentifier(buffer))-\(rate)" as NSString
+        let source = Source(buffer)
+        let identity = "\(ObjectIdentifier(buffer))-\(rate)"
         return await withCheckedContinuation { continuation in
-            queue.async { [weak buffer] in
-                guard let buffer else { continuation.resume(returning: nil); return }
+            queue.async {
+                let key = identity as NSString
+                guard let buffer = source.buffer else { continuation.resume(returning: nil); return }
                 if let hit = self.cache.object(forKey: key), hit.buffer === buffer {
                     continuation.resume(returning: hit); return
                 }

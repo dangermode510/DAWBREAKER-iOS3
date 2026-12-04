@@ -89,9 +89,12 @@ final class MIDIInput: ObservableObject {
         parserLock.lock(); remote = r; parserLock.unlock()
     }
 
-    init() {
+    private let connectHardware: Bool
+
+    init(connectHardware: Bool) {
+        self.connectHardware = connectHardware
         ring = Array(repeating: AUv3Unit.MIDIEventBytes(), count: ringCapacity)
-        createMIDIClient()
+        if connectHardware { createMIDIClient() }
     }
 
     deinit {
@@ -118,6 +121,7 @@ final class MIDIInput: ObservableObject {
     /// connections from anyone on the network (a Mac's Audio MIDI Setup › Network, rtpMIDI on
     /// Windows). Its MIDI arrives through the "Network Session 1" source like any keyboard.
     func setNetworkSessionEnabled(_ on: Bool) {
+        guard connectHardware else { return }
         let session = MIDINetworkSession.default()
         guard session.isEnabled != on else { refreshNetworkStatus(); return }
         session.isEnabled = on
@@ -127,6 +131,7 @@ final class MIDIInput: ObservableObject {
     }
 
     func refreshNetworkStatus() {
+        guard connectHardware else { return }
         let session = MIDINetworkSession.default()
         networkEnabled = session.isEnabled
         networkName = session.networkName

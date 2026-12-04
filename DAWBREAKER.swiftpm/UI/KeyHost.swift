@@ -128,6 +128,7 @@ struct KeyHost: UIViewRepresentable {
                 // A shortcut got other keys, or Change is waiting for keys: publish the commands again.
                 observers.append(c.addObserver(forName: ShortcutTable.changedNotification, object: nil, queue: .main) { [weak self] _ in
                     self?.refreshKeyCommands()
+                    UIMenuSystem.main.setNeedsRebuild()
                 })
                 for name in [UITextField.textDidEndEditingNotification, UITextView.textDidEndEditingNotification,
                              UIResponder.keyboardDidHideNotification, UIApplication.didBecomeActiveNotification] {
@@ -265,15 +266,13 @@ struct KeyHost: UIViewRepresentable {
 
         /// Space or ⌘Q from the window's own key commands (`WindowSpace`): the same press goes
         /// through the gate, so it fires once whichever path carried it.
-        func windowShortcut(_ name: String) {
-            // Change is waiting for keys: the window's Space or ⌘Q is the press it gets (⌘Q is
-            // then refused with its reason).
+        func windowShortcut(_ chord: KeyChord, source: Source = .keyCommand) {
             if let session, session.shortcutCapture != nil {
-                session.finishShortcutCapture(name == WindowSpace.quantizeShortcut ? ShortcutCustomizing.quantizeChord : KeyChord(key: "space", modifiers: 0))
+                session.finishShortcutCapture(chord)
                 return
             }
-            guard let s = ShortcutTable.all.first(where: { $0.name == name }) else { return }
-            fireOnce(s, source: .keyCommand)
+            guard let shortcut = ShortcutTable.published.first(where: { $0.chord == chord }) else { return }
+            fireOnce(shortcut, source: source)
         }
 
         /// Does this shortcut stand aside because a pad has its key?
@@ -293,7 +292,7 @@ struct KeyHost: UIViewRepresentable {
         private var lastQuantizeTime: TimeInterval = -.infinity
         private func fireOnce(_ s: Shortcut, source: Source) {
             if session?.shortcutCapture != nil { return }       // Change is waiting for keys
-            if s.name == WindowSpace.quantizeShortcut {
+            if s.chord == ShortcutCustomizing.quantizeChord {
                 let now = ProcessInfo.processInfo.systemUptime
                 guard now - lastQuantizeTime >= 0.15 else { return }
                 lastQuantizeTime = now
@@ -370,10 +369,9 @@ struct KeyHost: UIViewRepresentable {
 
         private func handleGameControllerKey(_ keyboard: GCKeyboardInput, _ keyCode: GCKeyCode) {
             func down(_ codes: [GCKeyCode]) -> Bool { codes.contains { keyboard.button(forKeyCode: $0)?.isPressed == true } }
-            if down([.leftGUI, .rightGUI]), KeyHost.gcInput[Int(keyCode.rawValue)] == "q" {
-                if let s = ShortcutTable.all.first(where: { $0.name == WindowSpace.quantizeShortcut }) {
-                    fireOnce(s, source: .gameController)
-                }
+            if down([.leftGUI, .rightGUI]), !down([.leftShift, .rightShift, .leftAlt, .rightAlt, .leftControl, .rightControl]),
+               KeyHost.gcInput[Int(keyCode.rawValue)] == "q" {
+                if session?.shortcutCapture == nil { windowShortcut(ShortcutCustomizing.quantizeChord, source: .gameController) }
                 return
             }
             if let first = window?.firstResponderView,
@@ -437,7 +435,7 @@ struct KeyHost: UIViewRepresentable {
             }
             // Consume even if the normal app-event or key-command path missed it.
             if presses.contains(where: { $0.key.map { CommandQGuard.isReserved($0) } ?? false }) {
-                windowShortcut(WindowSpace.quantizeShortcut)
+                windowShortcut(ShortcutCustomizing.quantizeChord)
                 return
             }
             // A background render (Freeze / Bounce / Join) owns the transport and the graph.
@@ -450,15 +448,9 @@ struct KeyHost: UIViewRepresentable {
             // pad, a menu) swallowed the key command, the raw key still does its job.
             for press in presses {
                 guard let key = press.key, key.modifierFlags.intersection([.command, .control, .alternate, .shift]).isEmpty else { continue }
-                let name: String?
-                switch key.keyCode {
-                case .keyboardSpacebar: name = "Play / Stop"
-                case .keyboardReturnOrEnter, .keypadEnter: name = "Go to Beginning"
-                case .keyboardDeleteOrBackspace, .keyboardDeleteForward: name = "Delete selection"
-                default: name = nil
-                }
-                if let name, let s = ShortcutTable.all.first(where: { $0.name == name }) {
-                    fireOnce(s, source: .press)
+                if let chord = KeyHost.chord(of: key), ["space", "return", "delete"].contains(chord.key),
+                   let shortcut = ShortcutTable.published.first(where: { $0.chord == chord }) {
+                    fireOnce(shortcut, source: .press)
                     return
                 }
             }
@@ -717,12 +709,12 @@ extension UIResponder {
     /// Space from the window's key command (`WindowSpace`).
     @objc func dawbreakerWindowSpace(_ sender: UIKeyCommand) {
         if let text = self as? UIKeyInput, self is UITextField || self is UITextView { text.insertText(" "); return }
-        WindowSpace.host?.windowShortcut("Play / Stop")
+        WindowSpace.host?.windowShortcut(KeyChord(key: "space", modifiers: 0))
     }
 
     /// ⌘Q from the window's key command (`WindowSpace`): Quick Quantize opens or closes.
     @objc func dawbreakerWindowQuantize(_ sender: UIKeyCommand) {
-        WindowSpace.host?.windowShortcut(WindowSpace.quantizeShortcut)
+        WindowSpace.host?.windowShortcut(ShortcutCustomizing.quantizeChord)
     }
 }
 

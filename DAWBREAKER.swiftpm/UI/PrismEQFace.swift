@@ -264,7 +264,7 @@ final class PrismMatchState: ObservableObject {
         fitting = true
         learning = false
         let replacing = replace
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self, weak model] in
             let fitted = PrismFit.fit(target, maxBands: count)
             DispatchQueue.main.async { [weak self, weak model] in
                 self?.fitting = false
@@ -893,7 +893,7 @@ private struct PrismDisplay: View {
         let count = min(free, 8)
         guard count > 0, points.count > 1 else { sketch = []; return }
         let target = PrismSketch.target(points)
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self, weak model] in
             let fitted = PrismFit.fit(target, maxBands: count)
             DispatchQueue.main.async { [model] in
                 model.addFitted(fitted, replacing: false, label: "EQ sketch")

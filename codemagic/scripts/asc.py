@@ -16,6 +16,7 @@ ASC_TOKEN_STYLE ("team" or "individual", set by `check`). Nothing secret is ever
 import base64
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -290,6 +291,8 @@ def wait(build_number, minutes=35):
 
 def next_build(floor):
     """Choose a build above every uploaded build, treating the requested floor as a minimum."""
+    if floor and not re.fullmatch(r"[0-9]+", str(floor)):
+        sys.exit("DAWBREAKER_BUILD_NUMBER must be a whole number")
     app_id = os.environ.get("ASC_APP_ID")
     if not app_id:
         sys.exit("Missing ASC_APP_ID; cannot safely allocate a build number")
@@ -308,7 +311,7 @@ def next_build(floor):
             if version.isdigit():
                 highest = max(highest, int(version))
             elif version:
-                highest = max(highest, int(version.split(".")[0]) + 1)
+                highest = max(highest, int(version.split(".")[0]))
         link = js.get("links", {}).get("next")
         if link and not link.startswith(API + "/v1/"):
             sys.exit("Unexpected App Store Connect pagination URL")

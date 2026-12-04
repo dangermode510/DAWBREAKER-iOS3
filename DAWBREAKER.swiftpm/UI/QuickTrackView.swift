@@ -776,8 +776,13 @@ private struct AudioFXCarouselPicker: View {
 
     private func categoryKey(_ title: String, value: EffectCategory?) -> some View {
         Button { category = value } label: {
-            Text(title).font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(category == value ? Hardware.accent : Hardware.textPrimary)
+            HStack(spacing: 5) {
+                if let value {
+                    Circle().fill(CarouselApp.effectColor(value)).frame(width: 9, height: 9)
+                }
+                Text(title).font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(category == value ? Hardware.accent : Hardware.textPrimary)
+            }
                 .padding(.horizontal, 12).frame(height: 34)
                 .background(NewTrackCarouselStyle.card(selected: category == value))
         }

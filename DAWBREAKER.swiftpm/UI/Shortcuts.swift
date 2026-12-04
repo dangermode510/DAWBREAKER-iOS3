@@ -523,15 +523,13 @@ struct ShortcutListView: View {
                             Button("Reset") { session.resetShortcut(s.name) }
                                 .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).buttonStyle(.plain)
                         }
-                        if !ShortcutCustomizing.fixed.contains(s.name) {
-                            Button(capturing ? "Cancel" : "Change") {
-                                if capturing { session.finishShortcutCapture(nil) } else { session.captureShortcut(s.name) }
-                            }
-                            .font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
-                            .frame(minWidth: 56, minHeight: 28).contentShape(Rectangle())
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(capturing ? "Cancel change of \(s.name)" : "Change keys for \(s.name)")
+                        Button(capturing ? "Cancel" : "Change") {
+                            if capturing { session.finishShortcutCapture(nil) } else { session.captureShortcut(s.name) }
                         }
+                        .font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                        .frame(minWidth: 56, minHeight: 28).contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(capturing ? "Cancel change of \(s.name)" : "Change keys for \(s.name)")
                     }
                 }
             }

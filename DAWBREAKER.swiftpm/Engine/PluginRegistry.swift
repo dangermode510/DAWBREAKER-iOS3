@@ -45,7 +45,11 @@ final class PluginRegistry: ObservableObject {
 
     private var observers: [NSObjectProtocol] = []
 
-    init() {
+    private let discoversInstalledPlugins: Bool
+
+    init(discoverInstalled: Bool = true) {
+        discoversInstalledPlugins = discoverInstalled
+        guard discoverInstalled else { return }
         rescan()
         observers.append(NotificationCenter.default.addObserver(
             forName: AVAudioUnitComponentManager.registrationsChangedNotification, object: nil, queue: .main
@@ -91,6 +95,7 @@ final class PluginRegistry: ObservableObject {
     }
 
     func rescan() {
+        guard discoversInstalledPlugins else { return }
         let manager = AVAudioUnitComponentManager.shared()
         var byKind: [PluginKind: [InstalledPlugin]] = [:]
         var foundIcons = icons
@@ -134,7 +139,7 @@ final class PluginRegistry: ObservableObject {
                             let ac = AUv3Component(type: d.componentType, subType: d.componentSubType, manufacturer: d.componentManufacturer,
                                                    name: name, manufacturerName: maker, version: version)
                             byKind[kind, default: []].append(InstalledPlugin(component: ac, kind: kind, isSandboxSafe: true))
-                            if foundIcons[ac.fourCharCodes] == nil, let img = AudioComponentGetIcon(c, 64) { foundIcons[ac.fourCharCodes] = img }
+                            if foundIcons[ac.fourCharCodes] == nil, let img = AudioComponentCopyIcon(c) { foundIcons[ac.fourCharCodes] = img }
                         }
                         comp = AudioComponentFindNext(c, &desc)
                     }

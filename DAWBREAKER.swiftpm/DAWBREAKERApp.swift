@@ -23,7 +23,7 @@ final class DAWBREAKERCore {
     let clock: DisplayClock
 
     private init() {
-        engine = AudioEngine()
+        engine = AudioEngine(ownsAudioDevice: true)
         engine.start()                // negotiate the sample rate before any processor is prepared
         store = ProjectStore()
         session = Session(engine: engine, store: store)
@@ -34,7 +34,6 @@ final class DAWBREAKERCore {
         ImpulseFiles.folder = store.documents.appendingPathComponent("Impulses", isDirectory: true)
         ImpulseFiles.install()
         clock = DisplayClock(engine: engine)
-        SelfTest.runInBackground()   // debug builds only; see Tests/SelfTest.swift
     }
 }
 
@@ -107,7 +106,8 @@ enum MainMenuQuit {
         // The recursive cleanup above also removes an older copy on rebuild.
         let command = UIKeyCommand(input: "q", modifierFlags: .command,
                                    action: #selector(UIResponder.dawbreakerWindowQuantize(_:)))
-        command.title = "Quick Quantize"
+        guard let binding = ShortcutTable.published.first(where: { $0.chord == ShortcutCustomizing.quantizeChord }) else { return }
+        command.title = binding.name
         command.wantsPriorityOverSystemBehavior = true
         if builder.menu(for: .edit) != nil {
             builder.insertChild(UIMenu(title: "", options: .displayInline, children: [command]), atEndOfMenu: .edit)
@@ -123,7 +123,7 @@ enum MainMenuQuit {
     }
 
     private static func isQuit(_ element: UIMenuElement) -> Bool {
-        if let k = element as? UIKeyCommand, k.input?.lowercased() == "q", k.modifierFlags.contains(.command) { return true }
+        if let k = element as? UIKeyCommand, k.input?.lowercased() == "q", k.modifierFlags.intersection([.command, .shift, .alternate, .control]) == .command { return true }
         if let c = element as? UICommand, c.title.hasPrefix("Quit") { return true }
         return false
     }
@@ -145,7 +145,7 @@ enum CommandQGuard {
     }
 
     static func isReserved(_ key: UIKey) -> Bool {
-        key.modifierFlags.contains(.command) &&
+        key.modifierFlags.intersection([.command, .shift, .alternate, .control]) == .command &&
         (key.keyCode == .keyboardQ || key.charactersIgnoringModifiers.lowercased() == "q")
     }
 
@@ -160,7 +160,7 @@ enum CommandQGuard {
             if p.phase == .began { down = true }
         }
         guard isCommandQ else { return false }
-        if down { WindowSpace.host?.windowShortcut(WindowSpace.quantizeShortcut) }
+        if down { WindowSpace.host?.windowShortcut(ShortcutCustomizing.quantizeChord) }
         return true
     }
 }
@@ -194,5 +194,6 @@ struct DAWBREAKERApp: App {
                 // into Library › Samples › Opened and onto the Tracks area at the playhead.
                 .onOpenURL { url in core.session.openSharedAudio(url) }
         }
+        .commands { CommandGroup(replacing: .appTermination) { EmptyView() } }
     }
 }

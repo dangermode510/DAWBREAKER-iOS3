@@ -10,9 +10,7 @@ import Foundation
 // - A shortcut's keys can't be another's (piano roll shortcuts may share keys with app-wide
 //   ones, as ⌘T does: the roll's runs while the roll has the key focus), and can't be a lone
 //   modifier.
-// - ⌘Q is kept for Quick Quantize (the window's own guard routes it), and Play / Stop, Go to
-//   Beginning, Delete selection and Quick Quantize keep their keys: the raw-key fallbacks that
-//   rescue them when a control swallows a key command are tied to Space, Return and Delete.
+// - Command-Q is always handled inside the app. Its default command is Quick Quantize.
 // - Plain letters are allowed; like the built-in ones they stand aside while the letters play
 //   notes (Musical Typing, BreaKing's pads).
 // UI/Shortcuts.swift turns these into SwiftUI keys; this file is checked on Linux by
@@ -57,9 +55,7 @@ struct KeyChord: Codable, Equatable, Hashable {
 }
 
 enum ShortcutCustomizing {
-    /// Shortcuts whose keys stay as they are (see the file comment).
-    static let fixed: Set<String> = ["Play / Stop", "Go to Beginning", "Delete selection", "Quick Quantize (piano roll)"]
-    /// ⌘Q belongs to Quick Quantize.
+    /// The physical chord claimed by the app even when the user unassigns it.
     static let quantizeChord = KeyChord(key: "q", modifiers: KeyChord.command)
 
     static func isRollOnly(_ name: String) -> Bool { name.hasSuffix("(piano roll)") }
@@ -67,16 +63,14 @@ enum ShortcutCustomizing {
     /// Every shortcut's keys: the defaults with this iPad's changes over them.
     static func effective(defaults: [(name: String, chord: KeyChord)], overrides: [String: KeyChord]) -> [String: KeyChord] {
         var out: [String: KeyChord] = [:]
-        for d in defaults { out[d.name] = fixed.contains(d.name) ? d.chord : (overrides[d.name] ?? d.chord) }
+        for d in defaults { out[d.name] = overrides[d.name] ?? d.chord }
         return out
     }
 
     /// Why `chord` can't be `name`'s keys, or nil when it can. `current` is every shortcut's keys now.
     static func problem(_ chord: KeyChord, for name: String, current: [String: KeyChord]) -> String? {
-        if fixed.contains(name) { return "\(name) keeps its keys" }
         if chord.key.isEmpty || chord.key == "escape" { return "Press a key with the modifiers" }
-        if chord == quantizeChord { return "Cmd-Q is kept for Quick Quantize" }
-        let clash = current.filter { $0.key != name && $0.value == chord && isRollOnly($0.key) == isRollOnly(name) }
+        let clash = current.filter { $0.key != name && $0.value == chord && (chord == quantizeChord || isRollOnly($0.key) == isRollOnly(name)) }
             .map(\.key).sorted().first
         if let clash { return "\(chord.label) is already \(clash)" }
         return nil

@@ -49,7 +49,7 @@ struct CarouselApp: Identifiable {
         switch entry {
         case .builtIn(let d):
             if let category = d.category {
-                art = .stock(symbol: Self.effectIcon(category), accent: Self.accent(d.typeID))
+                art = .stock(symbol: Self.effectIcon(category), accent: Self.effectColor(category))
             } else {
                 art = .stock(symbol: LibraryInternalFolders.icon(d.instrumentCategory ?? .synthesizer), accent: Self.accent(d.typeID))
             }
@@ -73,6 +73,28 @@ struct CarouselApp: Identifiable {
         if typeID == MS26Stock.descriptor.typeID { return Color(red: 0.91, green: 0.45, blue: 0.16) }
         if typeID == QuickSamplerStock.typeID { return Color(red: 0.18, green: 0.38, blue: 0.84) }
         return Hardware.amber
+    }
+
+    static func effectColor(_ category: EffectCategory) -> Color {
+        let rgb: UInt32
+        switch category {
+        case .eq: rgb = 0x1264CF
+        case .distortion: rgb = 0xB92531
+        case .pitch: rgb = 0x853EC4
+        case .dynamics: rgb = 0xB45A06
+        case .filter: rgb = 0x107654
+        case .reverb: rgb = 0x344FAD
+        case .delay: rgb = 0x007989
+        case .imaging: rgb = 0x086D9D
+        case .metering: rgb = 0x39752D
+        case .modulation: rgb = 0xA02B83
+        case .saturation: rgb = 0xA94216
+        case .amps: rgb = 0x79502B
+        case .ampsAndPedals: rgb = 0x786313
+        case .channelStrip: rgb = 0x526A77
+        case .utility: rgb = 0x565669
+        }
+        return Color(red: Double(rgb >> 16) / 255, green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255)
     }
 
     static func effectIcon(_ category: EffectCategory) -> String {

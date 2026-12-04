@@ -124,6 +124,53 @@ enum ConsoleEChannel {
         static func lit(_ reductionDB: Double, mark: Double) -> Bool { reductionDB >= mark - 0.05 }
     }
 
+    /// Holds independent peaks until the next visible frame, including the first frame after
+    /// an idle display wakes. Readers have separate cursors. Only the control thread may wait.
+    final class DisplayFeed {
+        typealias Levels = SIMD8<Float>
+        private let lock = RealtimeLock()
+        private var observers = 0
+        private var history = Array(repeating: Levels.zero, count: 32)
+        private var serial = 0
+        private var elapsed = 0.0
+        private var current = Levels.zero
+
+        func attach() {
+            lock.withLock {
+                if observers == 0 { elapsed = 0; current = .zero; serial = 0 }
+                observers += 1
+            }
+        }
+        func detach() { lock.withLock { observers = max(0, observers - 1) } }
+
+        func publish(_ levels: Levels, seconds: Double) {
+            guard lock.tryLock() else { return }
+            defer { lock.unlock() }
+            guard observers > 0 else { return }
+            if elapsed >= 1.0 / 120 {
+                history[serial % history.count] = current
+                serial += 1
+                current = .zero
+                elapsed = 0
+            }
+            current = current.replacing(with: levels, where: levels .> current)
+            elapsed += seconds
+        }
+
+        /// A cursor older than the retained history resumes at the oldest available bucket.
+        func read(after cursor: Int) -> (serial: Int, levels: Levels) {
+            lock.withLock {
+                var levels = current
+                let first = max(0, serial - history.count, min(cursor, serial))
+                for i in first..<serial {
+                    let bucket = history[i % history.count]
+                    levels = levels.replacing(with: bucket, where: bucket .> levels)
+                }
+                return (serial, levels)
+            }
+        }
+    }
+
     /// A gain-reduction reading for a face that looks 30 times a second. It is the reduction right
     /// now, except when the reduction rose and fell again within the last screen frame: then it is
     /// that peak, so no dip between redraws is missed. A plain fall (the section letting go) is
@@ -225,6 +272,7 @@ final class ConsoleEChannelDSP: KitEffectDSP, KitSidechainDSP {
     private var pre = GainRamp(), post = GainRamp()
     private var rate: Double = 48_000
     private var inputLevel: Float = 0, outputLevel: Float = 0
+    let displayFeed = ConsoleEChannel.DisplayFeed()
     private var compHold = ConsoleEChannel.ReductionHold(), gateHold = ConsoleEChannel.ReductionHold()
     private var inputOverHold = 0, eqOverHold = 0
     private var keyLeft: UnsafePointer<Float>?, keyRight: UnsafePointer<Float>?
@@ -296,6 +344,8 @@ final class ConsoleEChannelDSP: KitEffectDSP, KitSidechainDSP {
         let hold = Int(0.3 * rate)
         inputOverHold = power && padded >= 1 ? hold : max(0, inputOverHold - n)
         eqOverHold = power && strip.eqHeadroom ? hold : max(0, eqOverHold - n)
+        displayFeed.publish(.init(inputLevel, outputLevel, compHold.shown, inputOverHold > 0 ? 1 : 0,
+                                  eqOverHold > 0 ? 1 : 0, gateHold.shown, 0, 0), seconds: seconds)
         strip.resetMeters()
     }
 

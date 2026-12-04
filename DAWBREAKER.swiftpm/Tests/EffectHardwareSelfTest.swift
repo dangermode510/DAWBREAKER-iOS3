@@ -68,12 +68,10 @@ import Foundation
 
         // PULSE FX keeps gating with the transport stopped (never frozen on a closed step).
         do {
-            let was = ModuleClock.host
             let clock = HostClockBox(); clock.tempo = 120; clock.playing = false; clock.beat = 0
-            ModuleClock.host = clock
             let m = PulseModule(descriptor: PulseModule.descriptor)
+            m.transportClock = clock
             let out = runModule(m, seconds: 1.0) { _ in 0.5 }
-            ModuleClock.host = was
             let last = out.suffix(24_000)
             let open = last.filter { $0 > 0.4 }.count, shut = last.filter { $0 < 0.05 }.count
             check(open > 2000 && shut > 2000, "R PULSE FX: with the transport stopped the gate must keep running at the song tempo")

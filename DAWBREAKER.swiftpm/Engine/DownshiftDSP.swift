@@ -460,6 +460,7 @@ struct DownshiftAllpass {
 // MARK: - The processor
 
 final class DownshiftProcessor: AudioProcessor {
+    var transportClock = ModuleClock.host
     static let stockTypeID = "danger.downshift"
     let typeID = DownshiftProcessor.stockTypeID
     let latencySamples = 0
@@ -583,7 +584,7 @@ final class DownshiftProcessor: AudioProcessor {
     func prepare(sampleRate: Double, maximumFrames: Int) {
         self.sampleRate = sampleRate > 0 ? sampleRate : 48_000
         freeSpares()
-        let wanted = DownshiftMath.historyFrames(tempo: ModuleClock.tempo, beatsPerBar: ModuleClock.host?.beatsPerBar ?? 4,
+        let wanted = DownshiftMath.historyFrames(tempo: max(20, transportClock?.tempo ?? 120), beatsPerBar: transportClock?.beatsPerBar ?? 4,
                                                  sampleRate: self.sampleRate)
         if wanted != capacity {
             histL.deallocate(); histR.deallocate()
@@ -793,8 +794,8 @@ final class DownshiftProcessor: AudioProcessor {
             adopt()
         }
 
-        let host = ModuleClock.host
-        let tempo = ModuleClock.tempo
+        let host = transportClock
+        let tempo = max(20, transportClock?.tempo ?? 120)
         let bpb = host?.beatsPerBar ?? 4
         let framesPerBeat = sampleRate * 60 / tempo
         let playing = host?.playing ?? false

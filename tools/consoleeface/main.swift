@@ -685,5 +685,24 @@ do {
     check(cpu < 2, "CPU with every section on: \(String(format: "%.2f", cpu)) % of one core (limit 2 %)")
 }
 
+// A short event can finish while a resting face waits 200 ms for its next frame.
+do {
+    let feed = ConsoleEChannel.DisplayFeed()
+    var blink = ConsoleEChannel.DisplayFeed.Levels.zero
+    blink[ConsoleEChannel.Meter.compReduction] = 10
+    blink[ConsoleEChannel.Meter.gateReduction] = 3
+    feed.publish(blink, seconds: 0.01)
+    check(feed.read(after: 0).levels == .zero, "a closed face collects no readings")
+    feed.attach()
+    feed.publish(blink, seconds: 0.01)
+    for _ in 0..<20 { feed.publish(.zero, seconds: 0.01) }
+    let first = feed.read(after: 0)
+    check(first.levels == blink && feed.read(after: 0).levels == blink, "a quiet wake retains independent compressor and gate peaks for two readers")
+    check(feed.read(after: first.serial).levels == .zero, "an already displayed peak releases")
+    feed.detach(); feed.attach()
+    check(feed.read(after: 0).levels == .zero, "reopening begins with a clean meter")
+    feed.detach()
+}
+
 print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

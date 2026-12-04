@@ -37,7 +37,7 @@ extension InstrumentFaces {
 final class FaceMeterRow: ObservableObject {
     @Published private(set) var values: [Float]
     private weak var instance: KitInstance?
-    private var timer: Timer?
+    private var subscription: AnyCancellable?
     private let range: Range<Int>
     private let step: Float
 
@@ -46,16 +46,14 @@ final class FaceMeterRow: ObservableObject {
         self.range = range
         self.step = step
         values = [Float](repeating: 0, count: range.count)
-        let t = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in self?.tick() }
-        RunLoop.main.add(t, forMode: .common)
-        timer = t
+        subscription = FaceRefresh.meters.frames.sink { [weak self] in self?.tick() }
     }
-    deinit { timer?.invalidate() }
 
     private func tick() {
         guard let m = instance?.mailbox.meters else { return }
+        guard range.enumerated().contains(where: { offset, slot in (m[slot] / step).rounded() * step != values[offset] }) else { return }
         let v = range.map { (m[$0] / step).rounded() * step }
-        if v != values { values = v }
+        values = v
     }
 }
 
