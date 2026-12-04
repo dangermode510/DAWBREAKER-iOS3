@@ -22,7 +22,7 @@ private typealias M = FinisherSuite.Meter
 //              over the last 8 s, WIDTH SPECTRUM: the output's width at each frequency, mirrored
 //              about a mono centre line), the output's stereo image live (POLAR SAMPLE, POLAR
 //              LEVEL, LISSAJOUS: STEREO SPREAD's scope, with its L / R / MID / SIDE meters,
-//              correlation and balance), a WIDTH per band, overall WIDTH, LINK BANDS, STEREOIZE.
+//              correlation and balance), a WIDTH per band, overall WIDTH, LINK BANDS.
 //   MAXIMIZER  a screen with three views (GAIN REDUCTION over the last 8 s, LOUDNESS over the
 //              last 8 s against TARGET, SPECTRUM), THRESHOLD and CEILING as handles on a tall
 //              IN / OUT meter, CHARACTER, TRANSIENT, TRUE PEAK, STEREO INDEPENDENCE
@@ -737,7 +737,7 @@ private struct FinisherImagerPage: View {
                 FaceScreen(glow: 0.15) {
                     if let ring = instance.processor?.stereoField {
                         GeometryReader { g in
-                            StereoFieldScope(ring: ring, accent: accent)
+                            StereoFieldScope(ring: ring)
                                 .frame(width: g.size.width, height: g.size.height)
                         }
                         .padding(8)
@@ -755,16 +755,6 @@ private struct FinisherImagerPage: View {
                             VStack(spacing: 4) {
                                 KitFaceKnob("finisher.width", size: 46, label: "WIDTH", top: true, labelSize: 9)
                                 FaceLatch("finisher.img.link", title: "LINK BANDS", width: 104, height: 24)
-                            }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        }
-                        FacePlate("STEREOIZE", titleSize: 12.5, padding: 8, fit: false) {
-                            VStack(spacing: 4) {
-                                HStack(spacing: 6) {
-                                    KitFaceKnob("finisher.img.st.amount", size: 46, label: "AMOUNT", top: true, labelSize: 9)
-                                    FaceLatch("finisher.img.st.on", title: "ON", width: 44, height: 24)
-                                }
-                                FaceKeys("finisher.img.st.mode", height: 24, fontSize: 9.5, look: .solid, lamp: false)
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }

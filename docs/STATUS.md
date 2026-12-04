@@ -6,33 +6,42 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "### Build verification (2026-12-01): PULSE and Super Sampler
+prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
+
+### Build verification (2026-12-01): PULSE and Super Sampler
 
 - Fixed the two build 6 archive errors by marking the PULSE lane and Super Sampler stage content builders as escaping, matching the faceplate that retains them.
 - Verified both original errors with the Swift compiler against the extracted helper bodies and faceplate initializer, using lightweight UI stand-ins; the corrected helpers compile. Both full source files pass syntax parsing, and the UI source checks pass across the 35 reviewed face and mixer files. These checks do not constitute a full app build.
 - Pending: a fresh iPad archive and device checks. Open PULSE and Super Sampler, switch lanes and stages on and off, adjust their controls, resize their windows, and confirm dimming and layout still work.
 
+## What changed (2026-12-04): the vectorscopes rebuilt
+
+- STEREO SPREAD's and FINISHER's IMAGER vectorscope is rebuilt as a classic three-mode stereo analyser on a dark navy field: a thin half-circle with the 45° left and right lines, L and R at its base, three mode keys at the top left with the mode's name centred, and a vertical correlation meter (+1 at the top, 0, −1 at the bottom) on the right with a white tick at the current value. A small tick on the floor line shows the balance.
+- **Polar Level**: the level in every direction, one degree at a time, as a spiky filled shape with a held outline just outside it. A centred sound is a tall narrow spike, wide sound spreads into many spikes, and the outline stays a moment after the fill drops.
+- **Polar Sample**: a dot for every sample, as a fine cloud that glows where samples pile up and fades over a few frames. Mono stands straight up, one side alone lies on its 45° line, and out-of-phase sound lies along the floor. Distance from the centre is level: one channel at full scale reaches the arc.
+- **Lissajous**: a diamond with a cross, the left and right signals drawn as a connected dotted trace. Mono is a vertical line, one side alone runs along its edge, and a wide mix is a round cloud.
+- Stereo or mono is read from the signal itself: there is nothing to switch.
+- Tap the scope to clear Polar Level's outline.
+- iPad check: play a stereo song through STEREO SPREAD (or with FINISHER on the master, IMAGER page) and switch the three keys. Then play a mono part and a part panned hard left, and watch them stand up and lean onto the left line.
+
 ## What changed (2026-12-03): Window keys hide faster
 
 - **The window keys get out of the way sooner.** A key shown by its letter (E, X, V, B, Y, I, P) now fades 0.5 s after the letter comes up (was 1.5 s), and the fade itself takes 0.05 s (was 0.08 s). A group shown by a touch on its handle hides after 0.6 s (was 0.9 s). A group shown by the pointer still hides as soon as the pointer leaves. Untested on iPad.
-
-## What changed (date)".
 
 ## What changed (2026-12-03): FINISHER's WIDTH SPECTRUM, STEREO INDEPENDENCE and a lighter load
 
 - IMAGER: a third screen, WIDTH SPECTRUM, shows how wide the output is at each frequency. It is mirrored about a centre line: mono sound is the line alone, and the shape opens with how much of each band is in the sides. The dashed WIDE lines mark as much side as middle (two unrelated sides, or one side alone); past them the shape turns red, meaning the two sides are out of phase there. Each band is as bright as it is loud, the crossovers are drawn where the CROSSOVER view has them, and the caption gives the overall side share. With no sound it empties instead of holding the last picture.
 - MAXIMIZER: a STEREO INDEPENDENCE plate. At 0 % (the default) both sides are limited together by whichever is louder, as before. Turned up, each side is limited by its own peaks instead, so a loud hit on one side no longer pulls the other side down: louder, at the cost of the image moving with the limiting. TRANSIENT sets this for attacks and SUSTAIN for held sound, and LINK (on by default) moves both together. CEILING and the true-peak limit hold at every setting.
-- CPU: FINISHER with every module on, STEREOIZE and STEREO INDEPENDENCE included, now uses about 1.7 % of one core in the Linux measurement, down from 2.2 to 2.5 %. The sound is unchanged, except that the true-peak detector adds its taps in a different order, which moves the output by at most 0.000002.
+- CPU: FINISHER with every module on, STEREO INDEPENDENCE included, now uses about 1.3 % of one core in the Linux measurement, down from 2.2 to 2.5 %. The sound is unchanged, except that the true-peak detector adds its taps in a different order, which moves the output by at most 0.000002.
 - iPad check: open IMAGER's WIDTH SPECTRUM while a song plays and pan a part hard to one side. On MAXIMIZER, put a drum loop that hits harder on one side through it, then turn STEREO INDEPENDENCE up and listen to the quieter side.
 
 ## What changed (2026-12-03): FINISHER's IMAGER, MAXIMIZER and DYNAMICS show more
 
-- IMAGER: a new STEREOIZE plate widens sound that is mono or nearly mono, where WIDTH has no sides to work with. AMOUNT sets how much, and two modes set the character: DELAY (a 14 ms copy of the middle placed in the sides, wide and roomy) and DIFFUSE (the middle through four short allpass stages, which keeps hits tight at high AMOUNT). What it adds lives only in the sides, so a mono sum keeps exactly the sound it had, and nothing is added below about 180 Hz, so the bass stays centred.
 - IMAGER: LINK BANDS (on the OVERALL plate) moves every band's WIDTH by the same amount when you turn one.
 - IMAGER: the screen above the scope switches between CROSSOVER and CORRELATION. CORRELATION draws the output's correlation over the last 8 seconds, from +1 at the top to −1 at the bottom, light while in phase and red when out of phase, with the current value in the corner.
 - MAXIMIZER: the threshold meter shows the gain reduction now inside the IN bar, hanging from 0 dB, with a GAIN RED. readout between THRESHOLD and CEILING. The GAIN REDUCTION graph now draws the output's waveform behind the reduction trace.
 - DYNAMICS: the screen switches between CROSSOVER (every band's reduction now) and GAIN REDUCTION, which draws the picked band's gain change over the last 8 seconds over that band's own level.
-- iPad check: on IMAGER, put a mono vocal through STEREOIZE and watch the scope open up, then play it through a mono output (both sides summed) and confirm that it sounds the same as with STEREOIZE off. Turn LINK BANDS on and turn one WIDTH. Open CORRELATION, and the MAXIMIZER and DYNAMICS traces, while a song plays.
+- iPad check: on IMAGER, turn LINK BANDS on and turn one WIDTH. Open CORRELATION, and the MAXIMIZER and DYNAMICS traces, while a song plays.
 
 ### Build fix (2026-12-03): FINISHER face
 

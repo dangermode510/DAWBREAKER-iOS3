@@ -128,7 +128,7 @@ private struct StudioFXPanel: View {
                         // Fills the whole screen under the caption (a UIKit view otherwise takes
                         // only the small size it asks for and sits at the bottom).
                         GeometryReader { geometry in
-                            StereoFieldScope(ring: stereoField, accent: accent)
+                            StereoFieldScope(ring: stereoField)
                                 .frame(width: geometry.size.width, height: geometry.size.height)
                         }
                     } else {

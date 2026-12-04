@@ -230,13 +230,13 @@ enum KitEffects {
                         .knob("finisher.exc.mix\(b)"), .keys("finisher.exc.type\(b)")]
             imager += [.toggle("finisher.img.on\(b)"), .toggle("finisher.img.solo\(b)"), .knob("finisher.img.width\(b)")]
         }
-        imager += [.toggle("finisher.img.link"), .toggle("finisher.img.st.on"), .knob("finisher.img.st.amount"), .keys("finisher.img.st.mode")]
+        imager += [.toggle("finisher.img.link")]
         let d = KitDefinition(typeID: "danger.finisher", name: "FINISHER",
                               subtitle: "Mastering suite · maximizer, multiband dynamics, exciter, imager", kind: .audioEffect, category: .dynamics,
                               tags: ["mastering", "master", "assistant", "loudness", "lufs", "limiter", "finish", "polish", "auto",
                                      "reference", "match", "dynamics match", "reference track", "maximizer", "true peak", "multiband",
                                      "compressor", "exciter", "harmonics", "saturation", "imager", "stereo width", "crossover",
-                                     "stereoize", "width spectrum", "stereo independence"],
+                                     "width spectrum", "stereo independence"],
                               params: Finisher.params,
                               sections: [KitSection("ASSIST", [.toggle("finisher.assist.on"), .toggle("finisher.analyze"), .keys("finisher.target"),
                                                                .keys("finisher.character")]),
