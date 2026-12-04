@@ -390,8 +390,11 @@ final class PressModule: ModuleBase {
     private static let dbPerLog2Power: Float = 10 * log10f(2)
     private static let log2PerDB: Float = log2f(10) / 20
     override func update() {
-        // A fast true-RMS detector (0.5 ms); ATTACK and RELEASE sit on the gain-control voltage.
-        env.set(attack: 0.0005, release: 0.0005, sampleRate: sampleRate)
+        // Integrate mean square over a musical waveform, including bass. A 0.5 ms detector
+        // followed individual 200 Hz sine peaks and behaved like a peak detector; the 5 ms
+        // window restores the square-versus-sine RMS distinction. ATTACK and RELEASE still
+        // control the separate gain voltage below.
+        env.set(attack: 0.005, release: 0.005, sampleRate: sampleRate)
         gr.set(attack: Double(p(I.attack)) / 1000, release: Double(p(I.release)) / 1000, sampleRate: sampleRate)
         gc.thresholdDB = -18; gc.ratio = [2, 4, 8, 12][step(I.ratio)]; gc.kneeDB = 10
         inG.set(dbToLin(p(I.input))); outG.set(dbToLin(p(I.output))); mixRamp.set(MixLaw.wet(p(I.mix) / 100))
