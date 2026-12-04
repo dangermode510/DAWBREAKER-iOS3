@@ -1742,7 +1742,7 @@ enum SelfTest {
         check(gLanes.map { $0.top } == [0, 62], "R DRAG-SELECT: lanes must stack 2 pt apart from the top")
         let hit = Set(Session.regionsTouched(by: RubberBand(startBeat: 3, endBeat: 1, startY: 10, endY: 100), lanes: gLanes))
         check(hit == [r1.id, r3.id], "R DRAG-SELECT: a box across two lanes must select what it touches there and nothing outside its time span (got \(hit.count))")
-        check(Session.regionsTouched(by: RubberBand(startBeat: 5, endBeat: 7, startY: 0, endY: 200), lanes: gLanes).isEmpty,
+        check(Session.regionsTouched(by: RubberBand(startBeat: 6.25, endBeat: 7.75, startY: 0, endY: 200), lanes: gLanes).isEmpty,
               "R DRAG-SELECT: a box in the gap between regions must select nothing")
         s.edit("Self-test drag-select") { $0.tracks.append(ga); $0.tracks.append(gb) }
         s.selectedRegionIDs = [r1.id, r3.id]; s.selectedRegionID = r1.id

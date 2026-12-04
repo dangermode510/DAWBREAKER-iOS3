@@ -629,8 +629,8 @@ struct PianoRollView: View {
     }
 
     /// The Stamp tool's dropdown: every chord CPTP stamps, by group, plus CPTP's chords from the
-    /// key (Triad / 7th / 9th / Sus on the tapped degree) and their voicing. Picking one turns the
-    /// Stamp as the Command tool; the primary Pointer remains active.
+    /// key (Triad / 7th / 9th / Sus on the tapped degree) and their voicing. Picking one arms
+    /// Stamp for the next note placement; Pointer returns through the tool menu.
     private var stampChordMenu: some View {
         let current = session.stampChord
         return Menu {

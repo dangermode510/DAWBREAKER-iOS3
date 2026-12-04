@@ -10,12 +10,12 @@ import UIKit
 extension Session {
     // MARK: Tools
 
-    /// The chord dropdown changes the chord and assigns Stamp as the momentary
-    /// secondary; it must never silently latch Stamp as the primary Pointer.
+    /// Choosing a chord arms Stamp in the piano roll so the next tap places it. The same
+    /// choice remains the Command alternate after the user returns to Pointer.
     func pickStampChord(_ c: StampChord) {
         stampChord = c
-        setCmdTool(.stamp, window: .pianoRoll)
-        flash("STAMP: \(c.name.uppercased()) — HOLD ⌘ TO PLACE")
+        setTool(.stamp, window: .pianoRoll)
+        flash("STAMP: \(c.name.uppercased())")
     }
 
     // MARK: Stamp length and note length (⌘ + mouse wheel / ⌘↑ ⌘↓, Model/RollWheel.swift)
