@@ -18,6 +18,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Console E face-feed verification
+
+- The Console E Linux runner now attaches the same `DisplayFeed` the face uses to a processing `ConsoleEChannelDSP` and verifies compressor gain reduction, gate gain reduction and overload arrive in their separate meter slots. `tools/consoleeface` passed those new checks and its existing DSP, LED threshold, layout and CPU checks (0.98% of one Linux core with every section on in this run). This narrows the user's no-light report to the Apple presentation or an older installed build; the iPad face itself has not been observed with this revision.
+
 ### MIDI Transform velocity curves
 
 - The existing MIDI Transform panel now applies absolute first-to-last velocity curves to selected notes or the whole region, with Linear, Ease In, Ease Out and S Curve shapes. Chord notes at one beat share a velocity; the separate velocity offset follows the curve. The existing Session edit keeps the operation and joined-clip updates undoable. Source: `Model/MIDITransform.swift`, `Editors/MIDITransformPanel.swift` and `Tests/RollJoinSessionSelfTest.swift`.

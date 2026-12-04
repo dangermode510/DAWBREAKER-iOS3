@@ -334,6 +334,7 @@ do {
 do {
     // Meters: the output meter reads the level, the GR column the reduction, HOLD is the face's.
     let dsp = ConsoleEChannelDSP(); dsp.prepare(sampleRate: rate, maximumFrames: frames)
+    dsp.displayFeed.attach()
     let s = defaults(); context("cee.ratio", s)
     let store = UnsafeMutablePointer<Double>.allocate(capacity: s.values.count); store.initialize(from: s.values, count: s.values.count)
     let l = UnsafeMutablePointer<Float>.allocate(capacity: frames), r = UnsafeMutablePointer<Float>.allocate(capacity: frames)
@@ -345,10 +346,16 @@ do {
     dsp.meter(m)
     check(abs(20 * log10(Double(m[ConsoleEChannel.Meter.input])) - 20 * log10(0.5)) < 0.2, "meter IN reads the −6 dBFS input")
     check(m[ConsoleEChannel.Meter.compReduction] > 3, "compressor GR column reads the reduction (\(String(format: "%.1f", m[ConsoleEChannel.Meter.compReduction])) dB)")
+    let displayed = dsp.displayFeed.read(after: 0)
+    check(displayed.levels[ConsoleEChannel.Meter.compReduction] >= m[ConsoleEChannel.Meter.compReduction] - 0.05,
+          "the live face feed receives compressor reduction from the processing DSP")
     for i in 0..<frames { l[i] = 2; r[i] = 2 }
     dsp.process(StereoBlock(left: l, right: r, frames: frames), KitValues(base: UnsafePointer(store)))
     dsp.meter(m)
     check(m[ConsoleEChannel.Meter.inputOverload] == 1, "OVLD lights over 0 dBFS")
+    check(dsp.displayFeed.read(after: displayed.serial).levels[ConsoleEChannel.Meter.inputOverload] == 1,
+          "the live face feed receives overload from the processing DSP")
+    dsp.displayFeed.detach()
     store.deallocate(); l.deallocate(); r.deallocate(); m.deallocate()
 }
 
@@ -392,6 +399,31 @@ do {
     check(ConsoleEChannel.stripValue(.meterInput, s.values.withUnsafeBufferPointer { KitValues(base: $0.baseAddress!) }) == 0,
           "the switch never changes the sound")
     store.deallocate(); l.deallocate(); r.deallocate(); m.deallocate()
+}
+
+do {
+    // The gate has a separate live path to the second GR column, including with no compressor.
+    let dsp = ConsoleEChannelDSP(); dsp.prepare(sampleRate: rate, maximumFrames: frames)
+    dsp.displayFeed.attach()
+    let s = defaults(); s.set("cee.gate", 1); s.set("cee.gatemode", 1)
+    s.set("cee.gaterange", 20); s.set("cee.gatethresh", -10)
+    let store = UnsafeMutablePointer<Double>.allocate(capacity: s.values.count)
+    store.initialize(from: s.values, count: s.values.count)
+    let l = UnsafeMutablePointer<Float>.allocate(capacity: frames)
+    let r = UnsafeMutablePointer<Float>.allocate(capacity: frames)
+    for b in 0..<40 {
+        for i in 0..<frames {
+            let t = Double(b * frames + i) / rate
+            l[i] = Float(0.01 * sin(2 * .pi * 1000 * t))
+            r[i] = l[i]
+        }
+        dsp.process(StereoBlock(left: l, right: r, frames: frames), KitValues(base: UnsafePointer(store)))
+    }
+    let face = dsp.displayFeed.read(after: 0).levels
+    check(face[ConsoleEChannel.Meter.gateReduction] > 1 && face[ConsoleEChannel.Meter.compReduction] == 0,
+          "the live face feed receives gate reduction in its own column")
+    dsp.displayFeed.detach()
+    store.deallocate(); l.deallocate(); r.deallocate()
 }
 
 // MARK: 5b. The GR lights read the gain the audio really loses, live
