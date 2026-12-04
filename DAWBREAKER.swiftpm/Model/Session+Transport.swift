@@ -142,13 +142,10 @@ extension Session {
     /// presses start playback again instead of pausing.
     func togglePlay() {
         learnTouched(.command(.playStop))
-        // A stopped audio device (interruption, another app) restarts first; until it does,
-        // the last thing it reported can say "playing", and Space would only ever send Stop.
-        if !engine.isDeviceRunning {
-            engine.ensureRunning()
-            if !takeInProgress { play(); return }
-        }
+        // Honour the most recent transport command before checking device state: the engine
+        // can still be starting when Space arrives immediately after Play.
         if isTransportPlaying || takeInProgress { stop(); return }
+        // play() restarts a stopped device before posting the transport command.
         play()
     }
 

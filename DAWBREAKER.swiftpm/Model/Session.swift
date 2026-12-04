@@ -127,7 +127,7 @@ final class Session: ObservableObject {
     /// The plug-in area (MIDI FX | instrument | Audio FX cards) at the bottom when no editor, mixer or play surface is open.
     @Published var pluginAreaOpen = false {
         didSet {
-            if pluginAreaOpen && !oldValue { exitFullScreenForNewWindow(); quickTrackHiddenWithPopUps = false }
+            if pluginAreaOpen && !oldValue { exitFullScreenForNewWindow() }
             // Hiding the Plug-ins window hides the Efx Rack docked in it too, so no RACK key
             // stays lit for a rack nobody can see.
             // A floating rack is its own window: hiding the dock leaves it open.
@@ -981,13 +981,9 @@ final class Session: ObservableObject {
     /// Opening a pop-up window brings them all back.
     @Published var popUpsHidden = false {
         didSet {
-            if !popUpsHidden { quickTrackHiddenWithPopUps = false }
             if popUpsHidden != oldValue { followSequencerWindow() }
         }
     }
-    /// Hiding the pop-ups (E or Shift-V) also slid the Quick Track window down; Shift-V
-    /// bringing the pop-ups back reopens it. Opening the Plug-ins dock any other way forgets it.
-    var quickTrackHiddenWithPopUps = false
     /// When each window was opened (the grid's order breaks ties with it).
     var pluginWindowOpenOrder: [UUID: Int] = [:]
     /// A/B banks per plug-in (Model/PluginCompare.swift); for the session, not saved in the song.

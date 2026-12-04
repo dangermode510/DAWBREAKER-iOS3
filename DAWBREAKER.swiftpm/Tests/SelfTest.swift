@@ -1522,9 +1522,9 @@ enum SelfTest {
               "R TOOLS: a three-slice pie must split the circle in thirds")
         let pc = ToolPieGeometry.centre(for: CGPoint(x: 3, y: 2000), in: CGSize(width: 1000, height: 700))
         check(pc.x == ToolPieGeometry.outerRadius + 6 && pc.y == 700 - ToolPieGeometry.outerRadius - 6, "R TOOLS: the pie must stay on screen")
-        check(Session.ToolBubble(window: .tracks, point: .zero, touch: false).tools == [.pointer, .pencil, .gain, .scissors, .fade]
-              && Session.ToolBubble(window: .pianoRoll, point: .zero, touch: true).tools == [.pointer, .pencil, .paint, .scissors, .stamp]
-              && Session.ToolBubble(window: .audioEditor, point: .zero, touch: false).tools == [.pointer, .scissors, .fade, .loop, .stretch, .copy],
+        check(Session.ToolBubble(window: .tracks, point: .zero, touch: false).tools == [.pointer, .pencil, .gain, .scissors, .fade, .eraser]
+              && Session.ToolBubble(window: .pianoRoll, point: .zero, touch: true).tools == [.pointer, .pencil, .paint, .scissors, .eraser, .stamp]
+              && Session.ToolBubble(window: .audioEditor, point: .zero, touch: false).tools == [.pointer, .scissors, .fade, .gain, .loop, .stretch, .copy, .eraser],
               "R TOOLS: the pie must show each window's tools, Pointer first (Stamp Chord in the piano roll only)")
         // Stamp Chord (2026-11-04): CPTP's chord list, rooted on the tapped row.
         let stampNames = StampChord.groups.flatMap { $0.chords.map(\.name) }

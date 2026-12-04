@@ -152,10 +152,9 @@ extension Session {
         guard down != cmdHeld else { return }
         cmdFromKey = down && fromKey
         if !down {
-            // Clear any persistent touch/menu/toolbar primary tool before notifying
-            // observers of key-up. Do not touch the three secondary assignments.
+            // Clear latched pie tools before notifying observers of key-up. The Tracks
+            // toolbar mode is itself a primary tool and must survive the temporary ⌘ tool.
             if tracksTool != .pointer { tracksTool = .pointer }
-            if trackTool != .pointer { trackTool = .pointer }
             if rollTool != .pointer { rollTool = .pointer }
             if audioEditor.pieTool != .pointer { audioEditor.setPieTool(.pointer) }
         }

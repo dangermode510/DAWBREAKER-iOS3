@@ -18,6 +18,12 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Immediate transport and Command tool state
+
+- Space now checks the session's recent Play/Stop intent before the engine device-running flag. A second press during device startup stops the just-requested playback. The existing iPad `R KEYS` session regression covers the two quick presses; device execution is pending.
+- A real Command key-down now remains authoritative through pointer snapshots until its key-up, and releasing Command leaves the Tracks toolbar's primary mode selected. The tool-pie diagnostic expects the currently offered Eraser and Clip Gain tools rather than an obsolete list. `tools/cursor` covers pointer snapshots and the pure tool rule; the iPad session regressions still need a new run.
+- Shift-V and opening an editor now hide only floating pop-up windows. The Plug-ins dock, including Quick Track, retains its state; session regressions and the code guide now agree on that behavior. Apple UI execution is pending.
+
 ### Mixer slot reorder and expandable Audio FX diagnostic
 
 - A mixer plug-in slot dragged to the far end could land one slot early. The shared reorder plan clamped the moving slot exactly onto the last slot's midpoint, then treated that tie as before it. The plan now resolves midpoint ties in the drag direction, preserving upward moves and the separate edge-based FX rack rule. `tools/quickreorder` passed 496 checks including forward/reverse boundaries; `tools/pluginslots` passed 61 rule checks.

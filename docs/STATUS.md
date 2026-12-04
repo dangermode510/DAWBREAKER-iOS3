@@ -2331,10 +2331,10 @@ Checks: all 73 Linux checks pass, including the CPU check (Quick Sampler 8-note 
 
 Checks: all 73 Linux checks pass, including the CPU check (Quick Sampler 8-note chord 0.67 % of one core). The new R QS ONE SHOT lines run on Linux (tools/qsplayhead) and in Settings › SELF-TEST with R SEQ ONE SHOT; the iPad build itself is checked by Codemagic.
 
-## Opening the editor hides pop-up windows and Quick Track; shortcuts work with every window open (2026-11-12)
+## Opening the editor hides pop-up windows; shortcuts work with every window open (updated 2026-12-04)
 
 - **Pop-up windows hide when the editor opens.** Opening the piano roll or the audio editor (E) slides every pop-up window (plug-in and instrument windows, the floating FX rack, the Step Sequencer and Strum & Expression) off to the edge of the screen, so the editor is in full view. They stay open. Press Shift-V to bring them back as normal floating windows you can drag and resize anywhere, even over the editor. Shift-V again hides them.
-- **Quick Track goes with the pop-up windows.** When opening the editor or pressing Shift-V hides the pop-up windows, an open Quick Track window slides down too, and the editor, mixer and other open docks take its room. Shift-V brings Quick Track back along with the pop-ups. A docked FX rack stays, and with no pop-up windows open Shift-V leaves Quick Track alone.
+- **Quick Track stays in the Plug-ins dock.** Opening the editor or pressing Shift-V hides floating pop-up windows while the Plug-ins dock, editor, mixer and other docks keep their open state. Shift-V brings the floating windows back; with no pop-up windows open it changes nothing.
 - **The fixed tiling above the editor is gone.** Windows no longer snap into fixed places when the editor opens, and the Tracks area works as it did before.
 - **Closing and hiding look the same for every pop-up window.** Each one rises into place when it opens and slides off to its side of the screen when it closes or hides (Step Sequencer to the left, FX rack and Strum & Expression to the right, plug-ins to the side their tab goes).
 - **Shortcuts keep working with the Play Surface open.** Before, the Play Surface switched off every shortcut except Space, Return, R, C, P and Delete. Now only the typing keyboard's own keys stand aside while it plays notes (A S D F G H J K L ; ' and W E T Y U O, plus Z / X for the octave). Every other shortcut always works: Shift-V, B, I, M, V, Tab, the arrows and every ⌘ key. E, Y and X stay notes / octave keys while the typing keyboard is on.

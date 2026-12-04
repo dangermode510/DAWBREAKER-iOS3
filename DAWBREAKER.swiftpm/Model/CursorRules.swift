@@ -570,8 +570,9 @@ enum CmdKeyRule {
     /// A hold the app only learned of from an event's flags (the key-down went elsewhere, so its
     /// key-up will too) ends on the first such event without ⌘: the tool never sticks.
     static func synced(now: Bool, fromKey: Bool, keyboard: Bool?, flagsCommand: Bool) -> Bool {
-        // Once GameController has demonstrated that it reports Command, its
-        // physical key state wins over stale modifier flags and missed key-up events.
+        // A real key-down remains authoritative until its key-up. Pointer and wheel
+        // snapshots can lag behind it, including a GameController false snapshot.
+        if now && fromKey { return true }
         if let keyboard { return keyboard }
         if flagsCommand { return true }
         if now && !fromKey { return false }

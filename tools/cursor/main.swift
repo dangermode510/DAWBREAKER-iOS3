@@ -459,7 +459,8 @@ check(!CmdKeyRule.synced(now: true, fromKey: false, keyboard: nil, flagsCommand:
 check(CmdKeyRule.synced(now: true, fromKey: true, keyboard: nil, flagsCommand: false), "R CMD KEY: a move without flags must never end a real key hold")
 check(CmdKeyRule.synced(now: true, fromKey: false, keyboard: true, flagsCommand: false), "R CMD KEY: the keyboard saying ⌘ is down must hold")
 check(!CmdKeyRule.synced(now: false, fromKey: false, keyboard: false, flagsCommand: false), "R CMD KEY: nothing held stays off")
-check(!CmdKeyRule.synced(now: true, fromKey: true, keyboard: false, flagsCommand: true), "R CMD KEY: physical release overrides stale flags")
+check(CmdKeyRule.synced(now: true, fromKey: true, keyboard: false, flagsCommand: true), "R CMD KEY: a pointer snapshot never releases a real key hold")
+check(CmdKeyRule.synced(now: true, fromKey: true, keyboard: false, flagsCommand: false), "R CMD KEY: a lagging keyboard snapshot waits for key-up")
 
 // MARK: Eraser
 for w in [ToolWindow.tracks, .pianoRoll, .audioEditor] {

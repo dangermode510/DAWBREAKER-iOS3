@@ -227,21 +227,20 @@ import Foundation
                   "R PLUG-IN WINDOWS: the grid fills the room right of the side panels")
             s.pluginAreaOpen = was.0; s.mixerPaneOpen = was.1; s.browserOpen = was.2; s.inspectorOpen = was.3; s.faderDockOpen = was.4
         }
-        // Quick Track goes with the pop-ups: Shift-V and E slide it down, Shift-V brings it back.
+        // Quick Track is a dock: Shift-V and E leave its open state alone.
         s.pluginAreaOpen = true
         s.togglePopUpWindows()
         check(s.pluginAreaOpen && !s.popUpsHidden, "R PLUG-IN WINDOWS: with no pop-up window open Shift-V leaves Quick Track open")
         s.openPluginWindow(m)
         s.togglePopUpWindows()
-        check(s.popUpsHidden && !s.pluginAreaOpen && s.mixerPaneOpen && s.editorOpen,
-              "R PLUG-IN WINDOWS: Shift-V hides Quick Track with the pop-up windows, nothing else")
+        check(s.popUpsHidden && s.pluginAreaOpen && s.mixerPaneOpen && s.editorOpen,
+              "R PLUG-IN WINDOWS: Shift-V hides pop-ups while Quick Track and other docks stay")
         s.togglePopUpWindows()
         check(!s.popUpsHidden && s.pluginAreaOpen && s.pluginDockContent == .quickTrack,
-              "R PLUG-IN WINDOWS: Shift-V again brings Quick Track back with the pop-up windows")
+              "R PLUG-IN WINDOWS: Shift-V again brings pop-ups back without changing Quick Track")
         s.editorOpen = false
         s.editorOpen = true
-        check(s.popUpsHidden && !s.pluginAreaOpen, "R PLUG-IN WINDOWS: opening the editor slides Quick Track down with the pop-up windows")
-        s.togglePluginArea()
+        check(s.popUpsHidden && s.pluginAreaOpen, "R PLUG-IN WINDOWS: opening the editor leaves Quick Track docked")
         s.togglePluginArea()
         s.togglePopUpWindows()
         check(!s.popUpsHidden && !s.pluginAreaOpen, "R PLUG-IN WINDOWS: Quick Track closed by hand stays closed when Shift-V brings the pop-ups back")
