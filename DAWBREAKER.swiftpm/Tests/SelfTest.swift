@@ -2760,6 +2760,24 @@ enum SelfTest {
                     NoteExpressionSelfTest.run(check)
                     QuickQuantizeSelfTest.run(check)
                     StripSilenceSelfTest.run(check)
+                    // Step Input (Model/Session+StepInput.swift): a key, transport stopped, puts one note
+                    // into the open roll's track as one undo step; Delete takes it back.
+                    StepInputSelfTest.run(check)
+                    let editorWas = s.editorOpen
+                    s.select(tid); s.editorOpen = true
+                    s.setStepInput(true)
+                    let stepNotes = { (s.project.track(tid)?.regions ?? []).reduce(0) { $0 + $1.notes.count } }
+                    let beforeStep = stepNotes()
+                    s.stepEvent(status: 0x90, data1: 60, data2: 100)
+                    s.stepEvent(status: 0x80, data1: 60, data2: 0)
+                    let stepLabel = s.history.undoLabel
+                    check(stepNotes() == beforeStep + 1 && stepLabel == "Step Input",
+                          "R STEP INPUT: a key must enter one note into the open roll as one undo step (got \(stepLabel))")
+                    check(s.stepInputDeleteLast() && stepNotes() == beforeStep, "R STEP INPUT: Delete must take the entered note back")
+                    s.undo(); s.undo()
+                    check(stepNotes() == beforeStep, "R STEP INPUT: undo leaves the notes as they were")
+                    s.setStepInput(false)
+                    s.editorOpen = editorWas
                     // Control bar readout: pan shows the track, Pan and the value.
                     s.setPan(tid, 0.5)
                     check((s.readout.title ?? "").contains("Pan") && s.readout.value == "+32", "R READOUT: the control bar must show the value being changed (pan +32)")

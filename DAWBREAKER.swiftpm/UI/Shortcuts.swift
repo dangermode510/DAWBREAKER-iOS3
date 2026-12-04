@@ -254,6 +254,11 @@ struct ShortcutLayer: View {
     }
 
     private func arrow(_ key: ArrowKey, shift: Bool = false, option: Bool = false) {
+        // Step Input (Model/Session+StepInput.swift): → skips a step (a rest), ← goes back one.
+        if session.stepInputOn, !shift, !option, key == .left || key == .right, session.currentStepTarget() != nil {
+            session.stepInputMove(key == .right ? 1 : -1)
+            return
+        }
         session.arrowKey(key, shift: shift, option: option, atBeat: clock.transport.positionBeats)
     }
 

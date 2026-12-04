@@ -153,6 +153,8 @@ struct BeatSequencerView: View {
             let rows = p.sequencerRows(mainID)
             VStack(spacing: 0) {
                 toolbar(main: main, settings: s, rows: rows)
+                // Step Input (Step Recording): its own row while it enters into this sequencer.
+                if session.stepInputShows(.sequencer(mainID: mainID, rowID: mainID)) { StepInputBar(box: session.stepInput) }
                 grid(settings: s, rows: rows)
             }
             .background(palette.panel)
@@ -520,6 +522,8 @@ struct BeatSequencerView: View {
                     .frame(width: Self.headerWidth, height: Self.laneRowHeight)
                 laneKeys(row, steps: steps, settings: s, available: available, color: color, paint: paint)
                     .frame(width: available, height: Self.laneRowHeight - 6)
+                    // Step Input's cursor: the step the next key goes into.
+                    .overlay { if session.stepInputOn { StepCursorColumn(box: session.stepInput, scroll: scroll, mainID: mainID, available: available) } }
                     .neuInset(paint.well, corner: 8, depth: 2)
                     .clipped()
                     .frame(height: Self.laneRowHeight)

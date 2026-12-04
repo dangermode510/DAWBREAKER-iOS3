@@ -661,7 +661,12 @@ struct AltTopBar: View {
             }
         }
         if hidden.contains(.record) { Button(session.isArmed ? "Record (Armed)" : "Record") { session.recordButton() } }
-        if hidden.contains(.capture) { Button("Capture as Recording") { session.captureRecording() } }
+        if hidden.contains(.capture) {
+            Button("Capture as Recording") { session.captureRecording() }
+            Button { session.toggleStepInput() } label: {
+                if session.stepInputOn { MenuCheckedLabel("Step Recording") } else { Text("Step Recording") }
+            }
+        }
         if hidden.contains(.cycle) {
             Button { session.toggleLoop() } label: {
                 if session.project.transport.loopEnabled { MenuCheckedLabel("Cycle") } else { Text("Cycle") }

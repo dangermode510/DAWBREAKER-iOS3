@@ -527,6 +527,24 @@ extension Session {
         }
     }
 
+    /// Step Input (Model/StepInput.swift): one press into lane `rowID`'s step `step`, at the played
+    /// pitch and velocity. One undo step. Returns the entered note's id.
+    @discardableResult
+    func enterSequencerStep(mainID: UUID, rowID: UUID, step: Int, pitch: Int, velocity: Int, adding: Bool) -> UUID? {
+        var added: UUID? = nil
+        changeLaneNotes(mainID: mainID, rowID: rowID, label: "Step Input") { notes, _, s in
+            let r = BeatGrid.withEnteredStep(notes, step, pitch: pitch, velocity: velocity, adding: adding, count: s.steps)
+            added = r.id
+            return r.notes
+        }
+        return added
+    }
+
+    /// Step Input's Delete: the notes of the last entry leave the lane again. One undo step.
+    func removeSequencerNotes(mainID: UUID, rowID: UUID, ids: Set<UUID>) {
+        changeLaneNotes(mainID: mainID, rowID: rowID, label: "Delete Step") { notes, _, _ in notes.filter { !ids.contains($0.id) } }
+    }
+
     /// Pull down on a lit step: its note repeats (push up: fewer).
     func setSequencerRepeats(mainID: UUID, rowID: UUID, step: Int, repeats: Int, live: Bool = false) {
         changeLaneNotes(mainID: mainID, rowID: rowID, label: "Note repeat", live: live) { notes, _, s in

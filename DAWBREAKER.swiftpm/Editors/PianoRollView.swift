@@ -75,6 +75,8 @@ struct PianoRollView: View {
         let region = session.editingRegion(for: trackID, atBeat: regionBeat)
         VStack(spacing: 0) {
             header(track: track, region: region)
+            // Step Input (Step Recording): its own row while it enters into this roll.
+            if session.stepInputShows(.roll(trackID: trackID)) { StepInputBar(box: session.stepInput) }
             if let region, let track {
                 GeometryReader { geo in
                     // No pan / volume column here: the keys start at the left edge (the track's

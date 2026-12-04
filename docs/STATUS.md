@@ -14,6 +14,17 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 - Verified both original errors with the Swift compiler against the extracted helper bodies and faceplate initializer, using lightweight UI stand-ins; the corrected helpers compile. Both full source files pass syntax parsing, and the UI source checks pass across the 35 reviewed face and mixer files. These checks do not constitute a full app build.
 - Pending: a fresh iPad archive and device checks. Open PULSE and Super Sampler, switch lanes and stages on and off, adjust their controls, resize their windows, and confirm dimming and layout still work.
 
+## What changed (2026-12-04): Step Input
+
+- **Step Recording** enters notes one step at a time, with the transport stopped, so a part can be written without playing it in time. Turn it on from the Capture key's menu (two-finger tap, right-click or Ctrl-click the Capture key, then Step Recording); the same menu sets the step size. When the Capture key doesn't fit the bar, Step Recording is in the ••• menu.
+- **Piano roll:** each key pressed puts a note at the playhead, one step long, at the velocity played, and the playhead moves on one step. Keys pressed while another is still held go in as a chord on the same step. Scale Lock fits the notes like drawn ones. Writing past the clip's end grows it in whole bars; with no clip near, a new one is made at the cursor's bar. Move the playhead by hand to start somewhere else.
+- **Step Sequencer:** with its window showing, each key lights the next step of the selected lane at the pitch and velocity played (a red outline shows the step that's next), and the cursor wraps at the end of the pattern. Another lane of the same sequencer keeps the cursor, so a beat can be built lane by lane.
+- **Step size:** 1/1, 1/2, 1/4, 1/8, 1/16 (out of the box), 1/32 and 1/4, 1/8 and 1/16 triplets, from the STEP key on the Step Input bar or the Capture key's menu. The Step Sequencer moves whole steps of its grid.
+- **Skipping:** REST, → or the sustain pedal skip a step (the pedal doesn't sustain while Step Input is on); BACK or ← go back one; DELETE or the Delete key takes the last entered step (or chord) back out and puts the cursor on it. Every entry is its own undo step.
+- Any MIDI keyboard works, and so does the computer keyboard while Musical Typing is on. While playing or recording the keys play as usual and nothing is entered; the bar says so. Notes entered this way are never offered again by Capture.
+- The Step Input bar shows under the piano roll's header or the Step Sequencer's toolbar while it's on: where notes go, the cursor (bar.beat.sixteenth, or STEP n / length), STEP, BACK, REST, DELETE and OFF.
+- Checks: tools/stepinput (34 rule lines, a key press 0.016 ms, 15 wiring rules) and the launch self-test (R STEP INPUT: a key enters one note in the open roll as one undo step, Delete takes it back). Untested on iPad: try a MIDI keyboard and the typing keyboard in the piano roll and the Step Sequencer, chords, the pedal, and each step size.
+
 ## What changed (2026-12-04): the vectorscopes rebuilt
 
 - STEREO SPREAD's and FINISHER's IMAGER vectorscope is rebuilt as a classic three-mode stereo analyser on a dark navy field: a thin half-circle with the 45° left and right lines, L and R at its base, three mode keys at the top left with the mode's name centred, and a vertical correlation meter (+1 at the top, 0, −1 at the bottom) on the right with a white tick at the current value. A small tick on the floor line shows the balance.

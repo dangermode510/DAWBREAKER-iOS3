@@ -449,6 +449,27 @@ enum BeatGrid {
         return notes.filter { !gone.contains($0.id) }
     }
 
+    /// Step Input: step `i` takes a note at `pitch` and `velocity`, one step long. A new press
+    /// replaces whatever the step held; a key joining a held chord (`adding`) goes in beside it
+    /// (never the same pitch twice). Returns the notes and the new note's id (nil = nothing added).
+    static func withEnteredStep(_ notes: [MidiNote], _ i: Int, pitch: Int, velocity: Int, adding: Bool,
+                                count: Int) -> (notes: [MidiNote], id: UUID?) {
+        guard i >= 0, i < count else { return (notes, nil) }
+        let cell = cells(notes, count: count)[i]
+        let p = min(127, max(0, pitch))
+        var out = notes
+        if adding {
+            let inStep = Set(cell.noteIDs)
+            if notes.contains(where: { inStep.contains($0.id) && $0.pitch == p }) { return (notes, nil) }
+        } else if cell.step.on {
+            let gone = Set(cell.noteIDs)
+            out.removeAll { gone.contains($0.id) }
+        }
+        let n = MidiNote(pitch: p, startBeats: Double(i) * step, lengthBeats: step, velocity: min(127, max(1, velocity)))
+        out.append(n)
+        return (out, n.id)
+    }
+
     /// Note repeats: the lit step `i` plays `n` times, evenly through the step, from where its first
     /// note starts, with that note's pitch(es), velocity and chance.
     static func withRepeats(_ notes: [MidiNote], _ i: Int, repeats n: Int, count: Int) -> [MidiNote] {

@@ -324,6 +324,11 @@ final class Session: ObservableObject {
     /// Musical typing inside the editor. Off by default so E / X / B / P and the other view keys
     /// keep opening and closing windows; turn TYPING on in the piano roll header to play notes.
     @Published var editorTypingOn = false
+    /// Step Input (Step Recording, the Capture key's menu): keys enter notes one step at a time
+    /// while stopped (Model/Session+StepInput.swift). Its cursor and step size live in `stepInput`,
+    /// so a press redraws only the Step Input bar and the cursor, never the editors.
+    @Published var stepInputOn = false
+    let stepInput = StepInputBox()
     @Published var ghostNotesOn = true
     /// The piano roll's zoom, in its own box (Model/LiveBoxes.swift › RollZoom): a pinch step
     /// never makes the whole app redraw. Read and set through the two properties below.

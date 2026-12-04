@@ -1,4 +1,5 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Atomics
 import Combine
 import CoreMIDI
 import Foundation
@@ -69,6 +70,18 @@ final class MIDIInput: ObservableObject {
     /// Main thread. Ports switched off in Settings › App › MIDI › In/Out (by name).
     func setDisabledSources(_ names: Set<String>) {
         parserLock.lock(); disabledNames = names; parserLock.unlock()
+    }
+
+    /// Step Input (Model/Session+StepInput.swift): while a sink is set, every note and the sustain
+    /// pedal pushed here is also handed to it on the main thread. `stepTapOn` is the only part
+    /// another thread reads; the sink itself is set and called on the main thread only.
+    private let stepTapOn = ManagedAtomic<Bool>(false)
+    private var stepSink: ((UInt8, UInt8, UInt8) -> Void)?
+
+    /// Main thread. nil = Step Input off.
+    func setStepTap(_ sink: ((UInt8, UInt8, UInt8) -> Void)?) {
+        stepSink = sink
+        stepTapOn.store(sink != nil, ordering: .relaxed)
     }
 
     /// Main thread. The articulation keys for the track the MIDI goes to now.
@@ -284,6 +297,12 @@ final class MIDIInput: ObservableObject {
     /// `port`: the device it came from (0 = the iPad's own keys, which every track takes).
     func push(status: UInt8, data1: UInt8, data2: UInt8, port: UInt8 = MIDIPortIDs.onScreen) {
         if ringLock.withLock({ notesBlocked }) && !MIDIInputRouting.isRelease(status: status, data1: data1, data2: data2) { return }
+        if stepTapOn.load(ordering: .relaxed), StepInput.listens(status: status, data1: data1) {
+            DispatchQueue.main.async { [weak self] in self?.stepSink?(status, data1, data2) }
+            // The sustain pedal is Step Input's rest key: pressing it never sustains while Step Input
+            // is on (lifting it still reaches the instrument, so a pedal held from before lets go).
+            if StepInput.isRestPedal(status: status, data1: data1) && data2 >= 64 { return }
+        }
         enqueue(status: status, data1: data1, data2: data2, port: port)
     }
 

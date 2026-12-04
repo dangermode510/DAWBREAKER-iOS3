@@ -79,6 +79,13 @@ final class FlashbackMIDIRing {
         lock.unlock()
     }
 
+    /// Main thread. Everything held so far counts as captured (Step Input's notes are already in
+    /// the song, so the Capture key never offers them again).
+    func markAllCaptured() {
+        let through = lock.withLock { written }
+        if through > capturedThrough { capturedThrough = through }
+    }
+
     /// Main thread. Everything still held, oldest first.
     func snapshot() -> [FlashbackMIDIEvent] {
         lock.lock()

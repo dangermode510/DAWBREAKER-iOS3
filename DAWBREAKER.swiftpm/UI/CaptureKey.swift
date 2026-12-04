@@ -6,7 +6,8 @@ import SwiftUI
 // The Capture Recording key: a square frame with the record dot inside. Grey while there
 // is nothing to capture; red as soon as a performance has been caught (`Session.flashbackLive`,
 // checked 4 times a second). Pressing it drops the performance onto the track as a new region
-// where it was played (Model/Session+Flashback.swift). Only this key watches the box.
+// where it was played (Model/Session+Flashback.swift). Only this key watches the box. Its menu
+// (two-finger tap, right-click, Ctrl-click) turns Step Recording on and off.
 
 struct CaptureGlyph: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -37,6 +38,8 @@ struct CaptureKey<Face: View>: View {
         Button { session.captureRecording() } label: { face(live.ready) }
             .buttonStyle(.plain)
             .onAppear { session.startFlashbackWatch() }
+            // Two-finger tap, right-click or Ctrl-click: Step Recording (Model/Session+StepInput.swift).
+            .dawContextMenu { StepRecordingMenuItems() }
             .accessibilityLabel(live.ready ? "Capture Recording, a performance is ready" : "Capture Recording, nothing to capture")
     }
 }

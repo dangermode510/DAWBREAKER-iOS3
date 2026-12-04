@@ -233,6 +233,9 @@ extension Session {
     /// DeleteScope). The piano roll takes notes and never a clip; the Tracks area takes clips
     /// (and tracks); the mixer takes its selected strips.
     func deleteSelection(atBeat: Double) {
+        // Step Input on (Model/Session+StepInput.swift): Delete first takes the last entered step
+        // back out, and the cursor with it.
+        if stepInputDeleteLast() { return }
         let editorTrack = editorTrackID
         let showsAudio = editorTrack.flatMap { project.track($0)?.kind } == .audio
         switch DeleteScope.of(keyFocus, editorShowsAudio: showsAudio) {
