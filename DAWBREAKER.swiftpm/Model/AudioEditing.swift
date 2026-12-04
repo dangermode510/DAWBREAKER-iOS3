@@ -302,7 +302,7 @@ extension Session {
     /// its file's start).
     func audioTrim(_ original: Region, trackID: UUID, leftTo: Double? = nil, rightTo: Double? = nil, commit: Bool) {
         var r = original
-        if let x = leftTo.map({ audioSnap($0) }) {
+        if let x = leftTo.map({ commit ? audioSnap($0) : $0 }) {
             let earliest = original.startBeats - original.offsetBeats          // where the file starts
             let newStart = min(max(x, earliest, 0), original.endBeats - Region.minimumPieceBeats)
             let delta = newStart - original.startBeats
@@ -311,7 +311,7 @@ extension Session {
             r.offsetBeats = max(0, original.offsetBeats + delta)
             r.fadeInBeats = min(r.fadeInBeats, r.lengthBeats)
         }
-        if let x = rightTo.map({ audioSnap($0) }) {
+        if let x = rightTo.map({ commit ? audioSnap($0) : $0 }) {
             var end = max(x, r.startBeats + Region.minimumPieceBeats)
             if !r.looped, let len = audioContentBeats(r) { end = min(end, r.startBeats - r.offsetBeats + len) }   // not past the file's end
             r.lengthBeats = end - r.startBeats

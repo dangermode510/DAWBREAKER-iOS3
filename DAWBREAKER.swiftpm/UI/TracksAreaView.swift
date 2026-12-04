@@ -31,6 +31,7 @@ struct TracksAreaView: View {
     @State private var showRename = false
     @State private var trackRenameText = ""
     @State private var patchNameText = ""
+    @State private var placementText = ""
 
     /// The ruler column grows by Label Punch's own punch ruler while it is on (UI/PunchRuler.swift);
     /// in the focus strip (Model/TrackFocus.swift › TracksAreaFit) it is the slim bar ruler alone.
@@ -102,6 +103,22 @@ struct TracksAreaView: View {
             Text(savePatchMessage(session.savePatchTracksRequest ?? []))
         }
         .onChange(of: session.savePatchTracksRequest) { ids in patchNameText = ids?.first.flatMap { session.project.track($0)?.name } ?? "" }
+        .alert(session.clipPlacementRequest?.field.rawValue ?? "Clip Position",
+               isPresented: Binding(get: { session.clipPlacementRequest != nil },
+                                    set: { if !$0 { session.clipPlacementRequest = nil } }),
+               presenting: session.clipPlacementRequest) { request in
+            TextField("Beats or sample frames", text: $placementText)
+            Button("Apply") { session.placeClip(request, text: placementText) }
+                .disabled(session.placementBeat(request, text: placementText) == nil)
+            Button("Cancel", role: .cancel) {}
+        } message: { request in
+            Text(request.field == .spot ? "Beats from song start, or sample frames such as 48000f."
+                                        : "Source offset in beats, or project-rate frames such as 48000f. The clip stays in place.")
+        }
+        .onChange(of: session.clipPlacementRequest) { request in
+            guard let request, let r = session.project.track(request.track)?.region(request.region) else { return }
+            placementText = String(request.field == .spot ? r.startBeats : r.offsetBeats)
+        }
         .alert("Region name", isPresented: $showRename) {
             TextField("Name", text: $renameText)
             Button("Rename") { if let t = renameTarget { session.renameRegion(t.region, trackID: t.track, renameText) } }
@@ -213,7 +230,7 @@ struct TracksAreaView: View {
                     // Pencil, Clip Gain and Scissors are the ⌘ tool (held ⌘ only): a click is always
                     // the Pointer with the Intelligent Cursor (R TOOLS, Session.setCmdTool).
                     AltIconKey(icon: "pencil", lit: session.tracksCmdTool == .pencil, width: k, height: 40, labelUnderIcon: true, name: "Pencil") { session.setCmdTool(.pencil, window: .tracks) }
-                    AltIconKey(icon: EditTool.gain.symbol, lit: session.tracksCmdTool == .gain, width: k, height: 40, labelUnderIcon: true, name: "Clip Gain") { session.setCmdTool(.gain, window: .tracks) }
+                    AltIconKey(icon: EditTool.gain.symbol, lit: session.activeTool(.tracks) == .gain, width: k, height: 40, labelUnderIcon: true, name: "Clip Gain") { session.toggleClipGainTool(in: .tracks) }
                     AltIconKey(icon: "arrow.left.and.right.square", lit: session.trackTool == .pointer && session.tracksTool == .pointer, width: k, height: 40, labelUnderIcon: true, name: "Trim") { session.trackTool = .pointer }
                     AltIconKey(icon: "arrow.triangle.2.circlepath", lit: session.trackTool == .loop, width: k, height: 40, labelUnderIcon: true, name: "Loop") { session.trackTool = .loop }
                     AltIconKey(icon: "scissors", lit: session.tracksCmdTool == .scissors, width: k, height: 40, labelUnderIcon: true, name: "Scissors") { session.setCmdTool(.scissors, window: .tracks) }

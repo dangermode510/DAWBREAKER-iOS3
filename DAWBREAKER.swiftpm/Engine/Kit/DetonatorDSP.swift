@@ -82,7 +82,8 @@ enum Detonator {
     }
 }
 
-final class DetonatorDSP: KitEffectDSP {
+final class DetonatorDSP: KitEffectDSP, KitClockedEffect {
+    var transportClock: HostClockBox?
     private var rate = 48_000.0
     private var svfL = KitSVF(), svfR = KitSVF()
     private var beatPos = 0.0
@@ -96,7 +97,11 @@ final class DetonatorDSP: KitEffectDSP {
     private var shownCutoff: Float = 18_000, shownGate: Float = 1, shownPan: Float = 0, shownDrive: Float = 0
     var latencySamples: Int { 0 }
 
-    func prepare(sampleRate: Double, maximumFrames: Int) { rate = sampleRate; reset() }
+    func prepare(sampleRate: Double, maximumFrames: Int) {
+        transportClock = ModuleClock.host
+        rate = sampleRate
+        reset()
+    }
     func reset() {
         svfL.reset(); svfR.reset()
         beatPos = 0; lastHostBeat = -1; wasPlaying = false; primed = false
@@ -116,11 +121,11 @@ final class DetonatorDSP: KitEffectDSP {
     func process(_ block: StereoBlock, _ v: KitValues) {
         let n = block.frames
         guard n > 0 else { return }
-        let host = ModuleClock.host
+        let host = transportClock
         let playing = host?.playing ?? false
         if playing, let hb = host?.beat, hb != lastHostBeat || !wasPlaying { beatPos = hb; lastHostBeat = hb }
         wasPlaying = playing
-        let beatsPerSample = ModuleClock.tempo / 60 / rate
+        let beatsPerSample = max(20, host?.tempo ?? 120) / 60 / rate
         mixRamp.set(MixLaw.wet(v.f(Detonator.mix) / 100)); mixRamp.begin(frames: n)
         outRamp.set(KitMath.dbGain(v.f(Detonator.output))); outRamp.begin(frames: n)
         let laneOn = (v.on(Detonator.on(0)), v.on(Detonator.on(1)), v.on(Detonator.on(2)), v.on(Detonator.on(3)))

@@ -23,6 +23,12 @@ enum KitSelfTest {
         for (k, v) in set { values[index[k]] = v }
         let mailbox = KitMailbox(values: values)
         dsp.prepare(sampleRate: sampleRate, maximumFrames: block)
+        if let effect = dsp as? KitClockedEffect {
+            let clock = HostClockBox()
+            clock.tempo = 120
+            clock.playing = false
+            effect.transportClock = clock
+        }
         let total = Int(seconds * sampleRate)
         var outL = [Float](), outR = [Float]()
         outL.reserveCapacity(total); outR.reserveCapacity(total)

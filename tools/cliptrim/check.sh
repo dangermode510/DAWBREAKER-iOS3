@@ -61,7 +61,7 @@ if !failed.isEmpty { exit(1) }
 SWIFT
 "$swiftc" -O "$work/stubs.swift" "$work/lifted.swift" "$app/Model/MIDIInputRouting.swift" "$app/Model/MidiControls.swift" \
   "$app/Model/Scales.swift" "$app/Model/PunchRecording.swift" "$app/Engine/Flashback.swift" "$app/Engine/MidiTrackPlayer.swift" \
-  "$app/Model/TrackPlayback.swift" "$app/Model/RegionQuantize.swift" "$app/Tests/ClipTrimSelfTest.swift" "$work/main.swift" -o "$work/cliptrim"
+  "$app/Model/TrackPlayback.swift" "$app/Model/RegionQuantize.swift" "$app/Model/ClipPlacement.swift" "$app/Tests/ClipTrimSelfTest.swift" "$work/main.swift" -o "$work/cliptrim"
 "$work/cliptrim"
 
 fail=0

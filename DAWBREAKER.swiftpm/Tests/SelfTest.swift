@@ -2800,6 +2800,9 @@ enum SelfTest {
                     // The Efx Rack docks in the Plug-ins window (no overlay): ≡ fills the screen, again = back.
                     // (Docked mode for these checks; the floating window is checked after them.)
                     let hadFloat = s.rackFloating
+                    // This group exercises the retained dock/float presentation for legacy racks.
+                    // Empty new tracks open Quick Track, and native inserts open their own face.
+                    s.project.update(tid) { $0.rack.series500Installed = true }
                     s.rackFloating = false
                     let hadMixer = s.mixerPaneOpen
                     s.mixerPaneOpen = true

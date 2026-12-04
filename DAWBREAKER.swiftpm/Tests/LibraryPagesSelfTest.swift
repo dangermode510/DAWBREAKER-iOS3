@@ -65,7 +65,8 @@ import Foundation
         check(trim() == -3 && s.pluginCompare[instance]?.onB == true, "R A/B: a swap is one undo step (the banks stay)")
         s.copyCompareToOther(instance: instance)
         check(s.pluginCompare[instance]?.other.parameters[TrimProcessor.P.input] == -3, "R A/B: Copy puts what plays into the other bank")
-        // Compare with Opened.
+        // Loading the module may already have opened its window. Start a fresh window lifetime.
+        s.forgetPluginOpened(instance)
         s.notePluginOpened(instance)
         s.setParameter(instance: instance, TrimProcessor.P.input, value: 9)
         s.toggleCompareOpened(instance: instance)
@@ -76,13 +77,14 @@ import Foundation
 
         // Global FX bypass (Model/GlobalFXBypass.swift): every Audio FX out, the song untouched.
         let wasBypassed = s.project.track(track.id)?.rack.slot(withInstance: instance)?.slot.bypassed
+        let originalBypass = s.engine.moduleNode(instance)?.appliedBypass
         s.toggleGlobalFXBypass()
         check(s.engine.globalFXBypass && s.engine.moduleNode(instance)?.appliedBypass == true,
               "R FX BYPASS: the FX key takes every Audio FX out")
         check(s.project.track(track.id)?.rack.slot(withInstance: instance)?.slot.bypassed == wasBypassed,
               "R FX BYPASS: the slot's own bypass is not changed")
         s.toggleGlobalFXBypass()
-        check(!s.engine.globalFXBypass && s.engine.moduleNode(instance)?.appliedBypass == false, "R FX BYPASS: pressed again, the effects are back")
+        check(!s.engine.globalFXBypass && originalBypass != nil && s.engine.moduleNode(instance)?.appliedBypass == originalBypass, "R FX BYPASS: pressed again, the effects are back")
         s.fxBypassPressed()
         check(s.fxBypassed, "R FX BYPASS: holding the key bypasses at once")
         s.fxBypassPressedAt = ProcessInfo.processInfo.systemUptime - 1      // held a second

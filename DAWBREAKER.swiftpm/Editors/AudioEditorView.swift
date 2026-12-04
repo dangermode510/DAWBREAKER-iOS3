@@ -151,8 +151,12 @@ struct AudioEditorView: View {
     private func toolKey(_ t: AudioEditorTool) -> some View {
         // Trim is the editor's Pointer and always what a click does; any other key picks the tool
         // ⌘ gives while held (R TOOLS, Session.setCmdTool), lit as the ⌘ tool.
-        let on = t == .trim ? model.tool == .trim : session.audioEditorCmdTool == t.editTool
-        return Button { session.setCmdTool(t.editTool, window: .audioEditor) } label: {
+        let effectiveGain = session.activeTool(.audioEditor) == .gain
+        let on = t == .gain ? effectiveGain : (t == .trim ? model.tool == .trim : session.audioEditorCmdTool == t.editTool)
+        return Button {
+            if t == .gain { session.toggleClipGainTool(in: .audioEditor) }
+            else { session.setCmdTool(t.editTool, window: .audioEditor) }
+        } label: {
             HStack(spacing: 6) {
                 Image(systemName: t.symbol).font(.system(size: 14, weight: .semibold))
                 if on { Text(t.rawValue).font(.system(size: 14, weight: .medium)) }
@@ -610,13 +614,14 @@ private struct AELane: View {
     @ViewBuilder private var gestureBody: some View {
         ZStack(alignment: .topLeading) {
             AEGrid(model: model, view: model.view, beatsPerBar: session.beatsPerBar)
-            ForEach(track.sortedRegions) { r in
+            let regions = (session.project.track(track.id) ?? track).sortedRegions
+            ForEach(regions) { r in
                 if x(r.endBeats) > -2 && x(r.startBeats) < width + 2 {
                     regionView(r)
                 }
             }
             overlays
-            gainSliders
+            gainSliders(regions)
             if track.regions.isEmpty { emptyHint }
         }
         .frame(width: width, height: height)
@@ -699,10 +704,10 @@ private struct AELane: View {
     /// With the Clip Gain tool picked (or held on ⌘) and the audio editor in focus, each selected
     /// audio region shows the same volume slider as the Tracks area, just left of its start (kept
     /// on screen). The Tracks area shows its own only while it has the focus (R TOOL FOCUS).
-    @ViewBuilder private var gainSliders: some View {
+    @ViewBuilder private func gainSliders(_ regions: [Region]) -> some View {
         let tool = session.activeTool(.audioEditor)
-        let focused = session.focusedToolWindow == .audioEditor
-        ForEach(track.sortedRegions) { r in
+        let focused = session.focusedToolWindow == .audioEditor || mode == .gain
+        ForEach(regions) { r in
             if focused, ClipGainSlider.shown(tool: tool, isAudio: r.kind == .audio, selected: isSelected(r)),
                x(r.endBeats) > 0, x(r.startBeats) < width {
                 ClipGainSliderView(track: track, region: r, clipHeight: min(height - AudioEditorView.nameBand, 180), window: .audioEditor)

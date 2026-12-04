@@ -127,6 +127,9 @@ struct RulerView: View {
             .updating($pressing) { _, live, _ in live = true }
             .onChanged { g in step(g, cycleH: cycleH, x0: x0, x1: x1) }
             .onEnded { g in ended(g) })
+        .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { tap in
+            if tap.location.y >= cycleH { session.cycleAroundSelection() }
+        })
         .onChange(of: pressing) { on in if !on { cancelled() } }
         // Trackpad / mouse: over a loop point the pointer turns into the resize pointer and the
         // grips light, so it is clear a click and drag there moves that end.

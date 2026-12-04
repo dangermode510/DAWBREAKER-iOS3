@@ -35,7 +35,11 @@ enum SpatialLook {
 
     /// How much of a raised pane's colour covers what is behind it (2026-11-19: clearer glass
     /// on every pane and page; labels sit on their own keys and plates, so they stay readable).
-    static func paneOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.60 : 0.66) }
+    static func paneOpacity(_ p: ColorPalette) -> Double {
+        // The lighter graphite pane needs more pigment over white timeline content.
+        let darkOpacity = p.id == .graphite ? 0.76 : 0.66
+        return p.solidGlass ? 1 : (p.isLight ? 0.60 : darkOpacity)
+    }
     /// A knob's groove lets more through.
     static func wellOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.50 : 0.58) }
     /// A floating window: clearly see-through (2026-11-14: windows have an opacity look), so

@@ -17,6 +17,50 @@ enum ClipTrimSelfTest {
         looped(check)
         audio(check)
         grabZone(check)
+        placement(check)
+        noteRepeats(check)
+    }
+
+    private static func placement(_ check: (Bool, String) -> Void) {
+        func read(_ text: String) -> Double? { ClipPlacement.beats(text, limit: 32) { $0 / 24_000 } }
+        check(read(" 48001f ") == 48_001.0 / 24_000 && read("2.0003") == 2.0003, "R PLACEMENT: fractional beats and exact frames")
+        check(["-1", "nan", "1e309", "33", "2.5f", ""].allSatisfy { read($0) == nil }, "R PLACEMENT: invalid entries leave the song alone")
+        var loop = clip()
+        loop.looped = true; loop.loopLengthBeats = 4; loop.offsetBeats = 0.5
+        let original = loop
+        let incoming = MidiNote(pitch: 37, startBeats: 9.25, lengthBeats: 0.5)
+        check(loop.overdub(notes: [incoming], controls: [.init(beat: 9.5, controller: 64, value: 127)])
+              && loop.notes.last?.id == incoming.id && loop.notes.last?.startBeats == 1.75
+              && loop.controls.contains(where: { $0.beat == 2 }) && loop.notes.dropLast() == original.notes[...],
+              "R CAPTURE OVERDUB: wrap into trimmed loop and retain original notes")
+        let before = loop
+        check(!loop.overdub(notes: [.init(pitch: 40, startBeats: 15, lengthBeats: 1)], controls: []) && loop == before,
+              "R CAPTURE OVERDUB: reject outside notes atomically")
+        var left = clip(), right = clip()
+        left.startBeats = 4; left.lengthBeats = 2; right.startBeats = 7; right.lengthBeats = 5
+        let swap = ClipPlacement.swapped(left: left, right: right)
+        check(swap?.leftStart == 10 && swap?.rightStart == 4, "R PLACEMENT: shuffle keeps gap and outside boundaries")
+        right.startBeats = 5
+        check(ClipPlacement.swapped(left: left, right: right) == nil, "R PLACEMENT: overlapping takes cannot shuffle")
+    }
+
+    private static func noteRepeats(_ check: (Bool, String) -> Void) {
+        var r = clip()
+        var hat = MidiNote(pitch: 42, startBeats: 0, lengthBeats: 1, velocity: 100)
+        hat.ratchetBeats = 1.0 / 12; hat.ratchetEndLevel = 0.5; hat.chance = 0.75
+        hat.repeatEvery = 2; hat.repeatPass = 2
+        r.notes = [hat]
+        let events = MidiPlan.build(regions: [r]).events
+        let hits = events.filter { $0.velocity > 0 }
+        check(r.notes.count == 1 && hits.count == 12 && events.count == 24, "R NOTE REPEATS: a quarter note yields twelve triplet hits")
+        check(hits.first?.velocity == 100 && hits.last?.velocity == 50 && hits.allSatisfy { $0.chance == 75 }, "R NOTE REPEATS: velocity ramp and probability")
+        check(events.allSatisfy { !$0.plays(on: 0) && $0.plays(on: 1) }, "R NOTE REPEATS: on and off share a pass condition")
+        check(zip(hits.indices, hits).allSatisfy { near($1.beat, r.startBeats + Double($0) / 12) }, "R NOTE REPEATS: triplet spacing")
+        check((try? JSONEncoder().encode(hat)).flatMap { try? JSONDecoder().decode(MidiNote.self, from: $0) } == hat, "R NOTE REPEATS: settings survive save and reload")
+        let plain = MidiNote(pitch: 42, startBeats: 0, lengthBeats: 1)
+        check(MidiNote.performed([plain]) == [plain], "R NOTE REPEATS: ordinary notes retain their identities")
+        hat.lengthBeats = 1e30
+        check(MidiNote.performed([hat]).count == 128, "R NOTE REPEATS: bounded expansion")
     }
 
     private static func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }

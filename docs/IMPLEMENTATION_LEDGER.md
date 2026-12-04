@@ -18,6 +18,16 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Live edits, MIDI repeats and the build 234 device run
+
+- The new iPad evidence supersedes the earlier report's pending full run. See [the 67 individual failures](DIAGNOSTICS_BUILD_234.md). The device completed the suite. Reproduction on the candidate build and hardware latency, listening and frame pacing remain open.
+- Clip Gain now activates from the Tracks and audio editor toolbars and keeps the fader on screen at the left edge. The lane and editor consume the current region on a drag tick. Clip and note trims follow unsnapped pointer travel and snap on release. See `TracksLane.swift`, `TracksRegionView.swift`, `AudioEditorView.swift`, `RollNoteGrid.swift` and `Session+Regions.swift`.
+- Exact spot placement, audio source slip and adjacent shuffle are in the clip context menu. The bar-number ruler accepts a double tap to cycle the marquee or the span of selected clips. These actions use the project's edit history.
+- The roll exposes per-note probability, pass conditions, repeat division and a first-to-last repeat velocity ramp, including 1/32 triplets. The plan expands repeats off the audio thread. The Capture key can merge notes and controllers into a selected MIDI clip, including a trimmed loop. See `Regions.swift`, `MidiTrackPlayer.swift`, `PianoRollView.swift`, `ClipPlacement.swift` and `Session+Flashback.swift`.
+- Build 234 follow-up includes a scoped 120 BPM clock for the offline rhythmic fixtures, exact-unity balance, more opaque Graphite panes and corrected fixtures for context-menu geometry, explicit MIDI selection, optional rack presentation, factory-chain round trips, compare-with-opened and global bypass. All 67 outcomes still require comparison on device.
+- Linux checks include clipgain (71), cliptrim (32), regionquantize (39), waveform (35), timeline (86), theme (79), kit (312), flashback (60), stepinput (34), cycle (51) and modulepresets (11,950). Counts describe the individual runners. The waveform, fader, and cursor were reviewed at source and still need a rendered iPad test.
+- Pinned full upstream skill directories and licenses are in `.agents/skills`. The project-specific SwiftUI and Design Review sources are `write-swift` and `ui-review`.
+
 ### Batch 36 (2026-12-02): sections 17–19, engine audit, acceptance and regression runs
 - R BYPASS CLICKS added to tools/rtaudit: every one of the 101 built-in effects is bypassed and
   brought back on a 220 Hz sine; the largest sample step during the 30 ms fade must stay within
@@ -537,7 +547,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 |---|---|---|
 | Cursor-anchored continuous zoom, shared viewport | Built, Device | `Model/Timeline.swift` (BeatMap, ZoomLock), `UI/TracksAreaView.swift`; R TIMELINE, R CLIP ZOOM; feel and frame pacing need the iPad |
 | Touch pinch anchored to the gesture | Built, Device | `TracksGestures` via `ZoomLock.step` |
-| Full Diagnostics crash | Partial | breadcrumbs + staged run + engine hand-back built; the crashing stage is not yet identified on a device |
+| Full Diagnostics crash | Partial | Build 234 completed, 67 checks failed; investigate recurrence and retest fixes |
 
 ### 6. Buttons and controls
 | Item | Status | Gap |
@@ -561,9 +571,9 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Horizontal pinch, vertical pinch for height, two-finger scroll | Built, Device | |
 | Two-finger tap undo, three-finger tap redo | Missing | |
 | Edge auto-scroll while editing | Built | EdgeScroller |
-| Double-tap ruler for cycle around selection | Missing | |
+| Double-tap ruler for cycle around selection | Built, Device | Bar-number row, marquee or selected clips, one undo |
 | Double-tap fader to unity | Built | |
-| Option-drag duplicate clips | Built | dawbreaker-shift-copy; plug-ins: Missing |
+| Option-drag duplicate clips | Built | Clip drags and plug-in slot drops both use Session.copyHeld (Shift or Option); device check pending |
 | ⌘ secondary tool, restored on release | Built, Device | a68bfc5 |
 | Pencil hover previews | Missing | |
 | Multi-touch faders | Device | |
@@ -583,14 +593,14 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Zero-crossing editing | Partial | Q-Sampler only |
 | Freeze, Bounce in Place | Built | dawbreaker-track-freeze, BounceInPlace |
 | Flatten, Commit | Missing | |
-| Slip, shuffle, spot | Missing | |
+| Slip, shuffle, spot | Partial | Spot in beats or frames, adjacent shuffle and non-looping audio source slip; full drag editing modes remain open |
 | Groove extraction | Missing | |
 
 ### 10. MIDI
 | Item | Status | Gap |
 |---|---|---|
 | Retrospective MIDI record | Built | Capture (Shift-R, `Session+Flashback.swift`) |
-| Retrospective overdub | Missing | |
+| Retrospective overdub | Built, Device | Capture menu, selected MIDI clip with preserved notes and CCs |
 | Smart Quantize | Built | Quick Quantize Classic/Smart (541163d) |
 | Groove Pool | Missing | |
 | Ghost notes from other tracks | Built | `Session+GhostNotes.swift` |
@@ -598,7 +608,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Global Chord Track | Missing | |
 | Strum | Built | Strum & Expression |
 | Humanize | Built | |
-| Probability, ratchet, conditional trigs | Partial | step sequencer has chance and repeats; per-note in the roll missing |
+| Probability, ratchet, conditional trigs | Partial | Piano-roll chance, per-hit velocity ramp, ratchet and pass conditions built; hardware audition pending |
 | MIDI Transform, scale fold, velocity curves | Missing | |
 
 ### 11. Creative stock plug-ins
@@ -708,7 +718,7 @@ rest say what is missing.
 | Bounded memory | 12.4 MB engine for 100 tracks × 10 plug-ins + 100 clips | tools/memory |
 | Save and recall | pass | tools/projectrecall, tools/projectversions |
 | Undo / redo | per-feature checks pass | e.g. tools/crossfade, tools/clippaste, tools/mixgroups |
-| Full Diagnostics doesn't crash | breadcrumbs pass on Linux; the device crash stage is still unidentified | tools/diagnostics |
+| Full Diagnostics doesn't crash | Build 234 completed on iPad in 70.129 s with 67 failed assertions | tools/diagnostics |
 | No new compile errors | Linux checks compile; uicalls passes; iPad compile not run since these batches | Codemagic not started (owner starts builds) |
 | No new actionable warnings | Not measured: Linux swiftc output isn't the iPad build's | — |
 

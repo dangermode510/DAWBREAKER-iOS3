@@ -1,3 +1,7 @@
+## Live clip edits and note repeats
+
+- **Next build.** Touch-activated gain fader, live waveform and clip/note trim previews, exact spot placement, audio slip, adjacent shuffle and double-tap selection cycle. Piano-roll per-hit probability, ratchet rate, velocity ramp and cycle conditions, plus retrospective MIDI overdub. Details and device status in [the implementation ledger](IMPLEMENTATION_LEDGER.md).
+
 ## FINISHER accent: the vectorscope's cyan
 - **Next build:** UI/EffectFacesFinisher.swift FaceAccent.finisher dark = StereoScopeStyle.trace (0.0, 0.69, 0.86), light (0.0, 0.50, 0.68); was gold. Functional amber compressor GR on DYNAMICS unchanged.
 

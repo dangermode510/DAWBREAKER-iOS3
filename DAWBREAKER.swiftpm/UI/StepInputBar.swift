@@ -125,6 +125,8 @@ struct StepRecordingMenuItems: View {
             if session.stepInputOn { MenuCheckedLabel("Step Recording") } else { Text("Step Recording") }
         }
         Menu("Step Size (\(session.stepInput.size.label))") { StepSizeMenuItems(box: session.stepInput) }
+        Button("Overdub Capture into Selected Clip") { session.captureOverdub() }
+            .disabled(session.takeInProgress || session.overdubDestination == nil)
         Button("Capture as Recording (Shift-R)") { session.captureRecording() }
     }
 }

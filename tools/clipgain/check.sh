@@ -49,6 +49,13 @@ for t in EditTool.allCases { for a in [false, true] { for sel in [false, true] {
     check(ClipGainSlider.shown(tool: t, isAudio: a, selected: sel) == (t == .gain && a && sel),
           "R CLIP GAIN: slider shown wrongly for \(t) audio \(a) selected \(sel)")
 } } }
+// A selected clip at the song start or cut by the viewport still has a reachable fader.
+check(ClipGainSlider.left(clipStart: 0, clipEnd: 100, viewport: 300) == 0, "first beat")
+check(ClipGainSlider.left(clipStart: -700, clipEnd: 6, viewport: 300) == 0, "partially visible clip")
+check(ClipGainSlider.left(clipStart: 115, clipEnd: 150, viewport: 300) == 77, "room before clip")
+check(ClipGainSlider.left(clipStart: 301, clipEnd: 340, viewport: 300) == nil, "off right")
+check(ClipGainSlider.left(clipStart: -50, clipEnd: 0, viewport: 300) == nil, "off left")
+check(ClipGainSlider.left(clipStart: -5, clipEnd: 35, viewport: 30) == nil, "viewport too narrow")
 // Its size, its readout, its thumb.
 check(ClipGainSlider.height(clipHeight: 20) == ClipGainSlider.minimumHeight && ClipGainSlider.height(clipHeight: 140) == 140,
       "R CLIP GAIN: the slider is as tall as the clip, never under its minimum")
@@ -84,9 +91,9 @@ rule 'grep -q "let g = region.gain" "$app/Engine/AudioGraph.swift"' "the clip's 
 rule 'grep -q "gainDecibels: gain, fadeIn: fadeIn, fadeOut: fadeOut" "$app/Model/Session+AudioClipMenu.swift"' "Export Clip must render the clip's gain"
 rule 'grep -q "static let gainRange: ClosedRange<Double> = -48...24" "$app/Model/AudioClipEdits.swift" && grep -q "static let range: ClosedRange<Double> = -48...24" "$app/Model/ClipGain.swift"' "the clip menu and the slider must share one range"
 rule '! grep -hi "badge" "$region" "$app/Model/ClipGain.swift" "$app/Model/CursorRules.swift" | grep -qv OfflineClipBadge' "no clip may carry a gain badge"
-rule 'grep -q ".background(alignment: .leading) { gainSliderLayer(height: h) }" "$region"' "the slider must sit behind the clip (its background)"
+rule 'grep -q "ClipGainSlider.left(clipStart:" "$region" && grep -q "gainSliderLayer(height: h)" "$region"' "the fader must be inside the visible workspace"
 rule 'grep -q "ClipGainSlider.shown(tool: session.activeTool(.tracks)" "$region"' "the slider shows only with the Clip Gain tool on a selected audio clip"
-rule 'grep -q ".offset(x: CGFloat(ClipGainSlider.travel)).combined(with: .opacity)" "$region" && grep -q ".motion(.folder, open: showsGainSlider)" "$region"' "the slider must slide out from behind the clip and back"
+rule 'grep -q "toggleClipGainTool(in: .tracks)" "$app/UI/TracksAreaView.swift" && grep -q "toggleClipGainTool(in: .audioEditor)" "$app/Editors/AudioEditorView.swift"' "touch must activate gain directly in either editor"
 rule 'grep -q "session.setClipGain(o, delta: d, anchor: region.id, commit: commit)" "$slider" && grep -q "gate.admit(g.startLocation)" "$slider"' "the slider sets the gain, only from a real press"
 rule 'grep -q "case .gain:" "$region" && grep -q "session.setClipGain(gainOrigins" "$region"' "the Clip Gain tool's drag on a clip must set its gain"
 rule 'grep -q "let gain = ClipGain.linear(region.gainDecibels)" "$region"' "the Tracks waveform must be drawn at the clip's gain"

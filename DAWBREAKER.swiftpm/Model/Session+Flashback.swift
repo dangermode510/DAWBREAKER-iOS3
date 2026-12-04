@@ -73,6 +73,35 @@ extension Session {
         flashbackCycle.map { Int64(($0.length * 60 / max(project.tempo, 1) * sampleRate).rounded()) }
     }
 
+    var overdubDestination: Region? {
+        guard let track = selectedChannelID, let region = selectedRegionID,
+              let r = project.track(track)?.region(region), r.kind == .midi else { return nil }
+        return r
+    }
+
+    func captureOverdub() {
+        guard !takeInProgress, let id = selectedChannelID, var destination = overdubDestination,
+              !frozenRefuses(channel: id, .regions) else { return }
+        let t = engine.publishedTransport
+        guard let ring = engine.flashbackMIDI[id],
+              let capture = FlashbackCapture.midi(ring.snapshot(), after: ring.capturedThrough,
+                                                  sampleRate: t.sampleRate > 0 ? t.sampleRate : 48_000,
+                                                  tempo: project.tempo, beatsPerBar: beatsPerBar,
+                                                  playhead: playheadBeats, cycle: flashbackCycle,
+                                                  stopModeTiming: AppSettings.shared.flashbackStopModeTiming,
+                                                  minimumLength: MidiNote.minimumLengthBeats) else {
+            flash("NO NEW MIDI ON THIS TRACK"); return
+        }
+        let notes = capture.takes.flatMap { capturedNotes($0, from: 0) }
+        let moves = capture.takes.flatMap { capturedControls($0.controls, from: 0) }
+        guard destination.overdub(notes: notes, controls: moves) else {
+            flash("CAPTURE EXTENDS OUTSIDE THE SELECTED CLIP"); return
+        }
+        edit("Capture MIDI Overdub") { p in p.update(id) { t in t.update(region: destination.id) { $0 = destination } } }
+        ring.capturedThrough = capture.throughSeq
+        flash("OVERDUBBED \(notes.count) NOTES")
+    }
+
     func captureRecording() {
         learnTouched(.command(.capture))
         guard !takeInProgress else { flash("CAPTURE WORKS WHEN NOT RECORDING — STOP THE TAKE FIRST"); return }

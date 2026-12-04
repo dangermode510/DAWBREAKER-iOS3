@@ -151,11 +151,24 @@ struct RegionMenu: View {
             Button("Set Cycle to Region") { session.setCycle(toRegion: region.id, trackID: track.id) }
         }
         Menu("Move") {
+            Button("Spot Position…") { session.clipPlacementRequest = .init(field: .spot, track: track.id, region: region.id) }
+            let ordered = track.sortedRegions
+            if let index = ordered.firstIndex(where: { $0.id == region.id }) {
+                if index > 0, ordered[index - 1].endBeats <= region.startBeats {
+                    Button("Shuffle Earlier") { session.shuffleClip(region.id, on: track.id, later: false) }
+                }
+                if index + 1 < ordered.count, region.endBeats <= ordered[index + 1].startBeats {
+                    Button("Shuffle Later") { session.shuffleClip(region.id, on: track.id, later: true) }
+                }
+            }
             Button("To Playhead") { session.moveRegion(region.id, trackID: track.id, toBeat: session.playheadBeats, commit: true) }
             Button("Nudge Left 1 Bar") { session.nudgeRegion(region.id, trackID: track.id, bars: -1) }
             Button("Nudge Right 1 Bar") { session.nudgeRegion(region.id, trackID: track.id, bars: 1) }
         }
         Menu("Trim") {
+            if region.kind == .audio, !region.looped, session.audioContentBeats(region) != nil {
+                Button("Slip Content…") { session.clipPlacementRequest = .init(field: .slip, track: track.id, region: region.id) }
+            }
             Button("Start to Playhead") { session.trimRegion(region.id, trackID: track.id, leftEdgeTo: session.playheadBeats, commit: true) }
             Button("End to Playhead") { session.trimRegion(region.id, trackID: track.id, rightEdgeTo: session.playheadBeats, commit: true) }
         }

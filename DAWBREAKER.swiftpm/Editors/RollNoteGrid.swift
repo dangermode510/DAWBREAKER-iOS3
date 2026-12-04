@@ -261,6 +261,8 @@ struct NoteGrid: View {
     var body: some View { Watching(session.gesture) { gestureBody } }
 
     @ViewBuilder private var gestureBody: some View {
+        // Capture the current note values for this Canvas, including uncommitted joined edits.
+        let region = session.rollRegion(self.region.id, trackID: track.id) ?? self.region
         // Scale highlighting follows Scale Lock (2026-11-04): lit rows only while it is on.
         let mask = session.project.key.highlightMask
         let root = session.project.key.root
@@ -589,6 +591,58 @@ struct NoteGrid: View {
     @State private var trimLive = false
     /// The trim's last step was ⌥⇧ Align Ends (names its undo step).
     @State private var trimAligned = false
+
+    private func applyTrim(travel: Double, commit: Bool) {
+        let grid = commit ? step : 0
+        switch drag {
+        case let .resize(grab, originals):
+            // End trim (Model/NoteTrim.swift): nothing moves until the drag passes the dead
+            // zone; then the dragged note's END lands on the grid (song beats) and every
+            // other selected note changes length by the same amount. ⌥⇧ held: every
+            // selected note ends on that same grid line instead (Align Ends).
+            guard let original = originals[grab] else { return }
+            let offset = region.startBeats - region.offsetBeats          // content → song beats
+            let songStart = original.startBeats + offset
+            let songEnd = original.endBeats + offset + travel / ppb
+            var lengths: [UUID: Double]
+            trimAligned = session.shiftHeld && session.optionHeld
+            if trimAligned {
+                let line = NoteTrim.alignLine(start: songStart, end: songEnd, grid: grid, original: original.lengthBeats) - offset
+                lengths = NoteTrim.alignedLengths(Array(originals.values), line: line)
+            } else {
+                let newLength = NoteTrim.length(start: songStart, end: songEnd, grid: grid, original: original.lengthBeats)
+                let delta = newLength - original.lengthBeats
+                let floor = grid > 0 ? grid : 1.0 / 960
+                lengths = originals.mapValues { RollGeometry.groupLength($0.lengthBeats, delta: delta, minLength: floor) }
+                lengths[grab] = newLength
+            }
+            session.updateNotes(regionID: region.id, trackID: track.id, commit: commit, label: trimAligned ? "Align Note Ends" : "Trim Notes") { notes in
+                for i in notes.indices { if let l = lengths[notes[i].id] { notes[i].lengthBeats = l } }
+            }
+
+        case let .trimStart(grab, originals):
+            // Start trim: nothing moves until the drag passes the dead zone; then the
+            // dragged note's START lands on the grid (song beats) with its end kept, and
+            // every other selected note's start moves by the same amount.
+            guard let original = originals[grab] else { return }
+            let offset = region.startBeats - region.offsetBeats          // content → song beats
+            let songStart = original.startBeats + offset
+            let wanted = songStart + travel / ppb
+            let floor = grid > 0 ? grid : 1.0 / 960
+            let newSong = NoteTrim.start(wanted: wanted, end: songStart + original.lengthBeats, grid: grid, original: original.lengthBeats)
+            let delta = newSong - songStart
+            session.updateNotes(regionID: region.id, trackID: track.id, commit: commit, label: trimAligned ? "Align Note Ends" : "Trim Notes") { notes in
+                for i in notes.indices {
+                    guard let o = originals[notes[i].id] else { continue }
+                    let t = RollGeometry.groupStart(start: o.startBeats, length: o.lengthBeats, delta: delta, minLength: floor)
+                    notes[i].startBeats = t.start
+                    notes[i].lengthBeats = t.length
+                }
+            }
+        default: break
+        }
+    }
+
     /// The one-finger edit was taken back by a two-finger scroll / zoom; its end does nothing.
     @State private var takenBack = false
     /// Something (finger, Pencil, click) was down when this drag began; false = a trackpad scroll.
@@ -840,52 +894,10 @@ struct NoteGrid: View {
                     moveDrag = g.translation
                     moveStep(originals)
                     followMove(g.location)
-                case let .resize(grab, originals):
-                    // End trim (Model/NoteTrim.swift): nothing moves until the drag passes the dead
-                    // zone; then the dragged note's END lands on the grid (song beats) and every
-                    // other selected note changes length by the same amount. ⌥⇧ held: every
-                    // selected note ends on that same grid line instead (Align Ends).
-                    guard let original = originals[grab], NoteTrim.live(dragX: Double(g.translation.width), started: trimLive) else { break }
+                case .resize, .trimStart:
+                    guard NoteTrim.live(dragX: Double(g.translation.width), started: trimLive) else { break }
                     trimLive = true
-                    let offset = region.startBeats - region.offsetBeats          // content → song beats
-                    let songStart = original.startBeats + offset
-                    let songEnd = original.endBeats + offset + Double(g.translation.width) / ppb
-                    var lengths: [UUID: Double]
-                    trimAligned = session.shiftHeld && session.optionHeld
-                    if trimAligned {
-                        let line = NoteTrim.alignLine(start: songStart, end: songEnd, grid: step, original: original.lengthBeats) - offset
-                        lengths = NoteTrim.alignedLengths(Array(originals.values), line: line)
-                    } else {
-                        let newLength = NoteTrim.length(start: songStart, end: songEnd, grid: step, original: original.lengthBeats)
-                        let delta = newLength - original.lengthBeats
-                        let floor = step > 0 ? step : 1.0 / 960
-                        lengths = originals.mapValues { RollGeometry.groupLength($0.lengthBeats, delta: delta, minLength: floor) }
-                        lengths[grab] = newLength
-                    }
-                    session.updateNotes(regionID: region.id, trackID: track.id, commit: false) { notes in
-                        for i in notes.indices { if let l = lengths[notes[i].id] { notes[i].lengthBeats = l } }
-                    }
-
-                case let .trimStart(grab, originals):
-                    // Start trim: nothing moves until the drag passes the dead zone; then the
-                    // dragged note's START lands on the grid (song beats) with its end kept, and
-                    // every other selected note's start moves by the same amount.
-                    guard let original = originals[grab], NoteTrim.live(dragX: Double(g.translation.width), started: trimLive) else { break }
-                    trimLive = true
-                    let offset = region.startBeats - region.offsetBeats          // content → song beats
-                    let songStart = original.startBeats + offset
-                    let wanted = songStart + Double(g.translation.width) / ppb
-                    let floor = step > 0 ? step : 1.0 / 960
-                    let newSong = NoteTrim.start(wanted: wanted, end: songStart + original.lengthBeats, grid: step, original: original.lengthBeats)
-                    let delta = newSong - songStart
-                    session.updateNotes(regionID: region.id, trackID: track.id, commit: false) { notes in
-                        for i in notes.indices {
-                            guard let o = originals[notes[i].id] else { continue }
-                            let t = RollGeometry.groupStart(start: o.startBeats, length: o.lengthBeats, delta: delta, minLength: floor)
-                            notes[i].startBeats = t.start
-                            notes[i].lengthBeats = t.length
-                        }
-                    }
+                    applyTrim(travel: Double(g.translation.width), commit: false)
                 case .lasso:
                     followSelect(g.location)
                     lassoStep()
@@ -995,8 +1007,7 @@ struct NoteGrid: View {
                         session.cancelGesture()
                         tapNote(id)
                     } else {
-                        session.updateNotes(regionID: region.id, trackID: track.id, commit: true,
-                                            label: trimAligned ? "Align Note Ends" : "Trim Notes") { _ in }
+                        applyTrim(travel: Double(g.translation.width), commit: true)
                         if case let .resize(grab, _) = drag { rememberLength(grab) } else if case let .trimStart(grab, _) = drag { rememberLength(grab) }
                         // A note the Pencil just drew (no note was pressed) is placed: nothing stays
                         // selected (RollPlacement). Trimming an existing note keeps its selection.

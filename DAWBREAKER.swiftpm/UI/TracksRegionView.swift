@@ -187,9 +187,6 @@ struct RegionView: View {
             .overlay(alignment: .bottomTrailing) { if region.kind == .audio { OfflineClipBadge(clipID: region.audioClipID) } }
             .opacity(track.frozenClipID != nil ? 0.7 : 1)
             .frame(width: sw, height: h)
-            // Clip Gain tool: the selected clip's volume slider, behind the clip (it covers the
-            // slider as it slides out and back in).
-            .background(alignment: .leading) { gainSliderLayer(height: h) }
             // Trackpad / mouse: the pointer shows what a press here does (Intelligent Cursor).
             .onContinuousHover(coordinateSpace: .local) { hover($0, lo: lo, height: h) }
             .onDisappear { CursorEngine.shared.leave("clip." + region.id.uuidString) }
@@ -281,6 +278,8 @@ struct RegionView: View {
                 }
             })
             .position(x: drawnX + lo + sw / 2, y: h / 2 + (dragMode == .copy ? 0 : dragDY) + follow.height)
+            gainSliderLayer(height: h)
+
         }
     }
 
@@ -570,22 +569,23 @@ struct RegionView: View {
     /// The Clip Gain tool is picked and this audio clip is selected: its volume slider is out.
     private var showsGainSlider: Bool {
         ClipGainSlider.shown(tool: session.activeTool(.tracks), isAudio: region.kind == .audio, selected: isSelected)
-            && session.focusedToolWindow == .tracks   // the audio editor in focus has the clip (R TOOL FOCUS)
+            && (session.focusedToolWindow == .tracks || dragMode == .gain)   // the audio editor in focus has the clip (R TOOL FOCUS)
     }
 
-    /// The volume slider, drawn behind the clip at its left edge (the part on screen): it slides
-    /// out to the left while it shows and back in behind the clip when it goes, fading as it
-    /// passes under the clip's translucent body (Motion's folder move: out from under, back in).
-    private func gainSliderLayer(height geoHeight: CGFloat) -> some View {
-        ZStack(alignment: .leading) {
-            if showsGainSlider {
-                ClipGainSliderView(track: track, region: region, clipHeight: geoHeight)
-                    .offset(x: -CGFloat(ClipGainSlider.travel))
-                    .transition(Motion.reduced ? .opacity
-                                : .offset(x: CGFloat(ClipGainSlider.travel)).combined(with: .opacity))
+    /// The fader has its own hit target above the clip. Only a visible fader follows
+    /// fine scrolling when the clip begins offscreen.
+    @ViewBuilder private func gainSliderLayer(height: CGFloat) -> some View {
+        if showsGainSlider {
+            ArrangeLive(scroll: session.arrangeScroll) { live in
+                let start = Double(live.x(region.startBeats))
+                if let left = ClipGainSlider.left(clipStart: start, clipEnd: Double(live.x(region.endBeats)),
+                                                 viewport: session.arrangeScroll.lanesViewWidth) {
+                    ClipGainSliderView(track: track, region: region, clipHeight: height)
+                        .offset(x: x + CGFloat(left - start))
+                        .transition(.opacity)
+                }
             }
         }
-        .motion(.folder, open: showsGainSlider)
     }
 
     /// The handles of a hovered audio clip (Contextual Tool Switching): a round handle at each

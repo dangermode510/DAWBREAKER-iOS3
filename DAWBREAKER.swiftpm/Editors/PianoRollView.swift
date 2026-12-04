@@ -259,6 +259,54 @@ struct PianoRollView: View {
         Button { session.openQuickQuantize(regionID: region.id, trackID: track.id) } label: {
             Label("Quick Quantize…  ⌘Q", systemImage: "square.grid.3x3.topleft.filled")
         }
+        Menu("Note Repeats") {
+            Menu("Rate") {
+                repeatRate("Off", nil, track: track, region: region)
+                repeatRate("1/16", 0.25, track: track, region: region)
+                repeatRate("1/16 Triplet", 1.0 / 6, track: track, region: region)
+                repeatRate("1/32", 0.125, track: track, region: region)
+                repeatRate("1/32 Triplet", 1.0 / 12, track: track, region: region)
+                repeatRate("1/64", 0.0625, track: track, region: region)
+            }
+            Menu("Last Hit Velocity") {
+                ForEach([25, 50, 75, 100, 125, 150], id: \.self) { percent in
+                    Button("\(percent)% of first") {
+                        session.transformNotes(region: region.id, track: track.id, label: "Repeat Velocity") {
+                            $0.ratchetEndLevel = percent == 100 ? nil : Double(percent) / 100
+                        }
+                    }
+                }
+            }
+        }
+        Menu("Trigger Pass") {
+            Button("Every Pass") {
+                session.transformNotes(region: region.id, track: track.id, label: "Trigger Pass") {
+                    $0.repeatEvery = nil
+                    $0.repeatPass = nil
+                }
+            }
+            ForEach([2, 3, 4], id: \.self) { length in
+                Menu("Every \(length) Passes") {
+                    ForEach(1...length, id: \.self) { pass in
+                        Button("Pass \(pass)") {
+                            session.transformNotes(region: region.id, track: track.id, label: "Trigger Pass") {
+                                $0.repeatEvery = UInt8(length)
+                                $0.repeatPass = UInt8(pass)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Menu("Hit Probability") {
+            ForEach([0, 10, 25, 50, 75, 90, 100], id: \.self) { percent in
+                Button("\(percent)%") {
+                    session.transformNotes(region: region.id, track: track.id, label: "Note Probability") {
+                        $0.chance = percent == 100 ? nil : Double(percent) / 100
+                    }
+                }
+            }
+        }
         // The region's own Quantize grid and playback rows (same items as the clip menu; with
         // several clips picked they set every picked clip).
         if let region = session.rollClipForCommands(region, trackID: track.id) { RegionParameterMenuItems(region: region, trackID: track.id) }
@@ -302,6 +350,14 @@ struct PianoRollView: View {
             Menu {
                 TakeFolderMenuItems(region: region, trackID: track.id)
             } label: { Label("Take Folder (\(region.activeTake + 1) of \(region.takeCount))", systemImage: "square.stack") }
+        }
+    }
+
+    private func repeatRate(_ name: String, _ beats: Double?, track: Track, region: Region) -> some View {
+        Button(name) {
+            session.transformNotes(region: region.id, track: track.id, label: "Note Repeats") {
+                $0.ratchetBeats = beats
+            }
         }
     }
 

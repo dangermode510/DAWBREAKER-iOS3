@@ -67,13 +67,15 @@ struct TrackLaneView: View {
     /// any clip that is selected or being dragged (its drag must not end if it slides out). The
     /// rest draw nothing, so a horizontal scroll redraws only clips that can be seen.
     private var shownRegions: [Region] {
-        guard pointsPerBeat > 0, width > 0 else { return track.regions }
+        // A gesture tick can redraw this lane before its parent supplies a new Track value.
+        let regions = session.project.track(track.id)?.regions ?? track.regions
+        guard pointsPerBeat > 0, width > 0 else { return regions }
         let span = Double(width) / pointsPerBeat
         let lo = startBeat - span, hi = startBeat + 2 * span
         let picked = session.selectedRegionIDs
         let one = session.selectedRegionID
         let dragged = session.gesture.regionGroupDrag?.ids ?? []
-        return track.regions.filter { r in
+        return regions.filter { r in
             (r.startBeats + r.lengthBeats >= lo && r.startBeats <= hi) || r.id == one || picked.contains(r.id) || dragged.contains(r.id)
         }
     }

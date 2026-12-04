@@ -82,6 +82,13 @@ enum ClipGainSlider {
         tool == .gain && isAudio && selected
     }
 
+    /// Left edge in viewport points. Leave room before the clip when possible and pin
+    /// the slider to the visible edge when the clip begins at or beyond that edge.
+    static func left(clipStart: Double, clipEnd: Double, viewport: Double) -> Double? {
+        guard clipEnd > 0, clipStart < viewport, viewport >= width else { return nil }
+        return min(max(0, clipStart - travel), viewport - width)
+    }
+
     /// The slider's height beside a clip `clipHeight` points tall.
     static func height(clipHeight h: Double) -> Double { max(h, minimumHeight) }
 

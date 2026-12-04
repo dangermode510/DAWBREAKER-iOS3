@@ -94,6 +94,10 @@ struct KitIndex {
 
 // MARK: DSP protocols
 
+protocol KitClockedEffect: AnyObject {
+    var transportClock: HostClockBox? { get set }
+}
+
 protocol KitEffectDSP: AnyObject {
     /// Fixed for a sample rate (the slot delays the dry path by it).
     var latencySamples: Int { get }

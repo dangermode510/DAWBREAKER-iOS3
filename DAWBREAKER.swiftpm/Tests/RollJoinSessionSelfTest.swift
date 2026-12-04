@@ -70,7 +70,8 @@ import Foundation
         let ghosts = GhostNotes.notes(in: s.project, editing: Set([a.id, b.id]))
         check(!ghosts.contains { $0.trackID == t.id }, "R ROLL JOIN SESSION: no picked clip ghosts behind its own notes")
 
-        // One picked clip: edited alone.
+        // Collapse the explicit group before focusing a single clip.
+        s.selectedRegionIDs = []
         s.selectedRegionID = b.id
         check(s.editingRegion(for: t.id, atBeat: 0)?.id == b.id, "R ROLL JOIN SESSION: one picked clip is edited alone, as before")
     }

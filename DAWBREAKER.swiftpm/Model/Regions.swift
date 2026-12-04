@@ -152,7 +152,7 @@ struct Region: Codable, Equatable, Identifiable {
         var out: [MidiNote] = []
         let period = looped ? max(loopLengthBeats > 0 ? loopLengthBeats : lengthBeats, Region.minimumLengthBeats) : .infinity
         var repeatStart = 0.0
-        let played = playbackNotes, delay = params.delayBeats
+        let played = MidiNote.performed(playbackNotes), delay = params.delayBeats
         while repeatStart < lengthBeats {
             let windowEnd = min(period, lengthBeats - repeatStart)
             for n in played {
@@ -163,6 +163,9 @@ struct Region: Codable, Equatable, Identifiable {
                 let on = max(0, GrooveSwing.warp(startBeats + repeatStart + s, amount: swing, step: swingStep) + delay)
                 let off = max(0, GrooveSwing.warp(startBeats + repeatStart + e, amount: swing, step: swingStep) + delay)
                 var m = MidiNote(pitch: n.pitch, startBeats: on, lengthBeats: max(off - on, MidiNote.minimumLengthBeats / 4), velocity: n.velocity)
+                m.repeatEvery = n.repeatEvery
+                m.repeatPass = n.repeatPass
+                m.chance = n.chance
                 m.muted = n.muted            // a muted note stays muted (and silent) in the joined clip
                 out.append(m)
             }
@@ -303,6 +306,38 @@ struct MidiNote: Codable, Equatable, Identifiable, Hashable {
     /// How often the note plays, 0 … 1 (nil = always): the step sequencer's CHANCE lane. The
     /// engine rolls it each time the note comes round (MidiTrackPlayer).
     var chance: Double? = nil
+    /// Optional retrigger period in quarter-note beats and last hit velocity as a fraction
+    /// of the first. Old songs omit both fields. The source remains a single editable note.
+    var ratchetBeats: Double? = nil
+    var ratchetEndLevel: Double? = nil
+    /// Trigger on one pass of a cycle (1-based). Nil plays every pass.
+    var repeatEvery: UInt8? = nil
+    var repeatPass: UInt8? = nil
+
+    /// Build the performed hits off the render thread. Ordinary clips reuse their note array.
+    static func performed(_ notes: [MidiNote]) -> [MidiNote] {
+        guard notes.contains(where: { $0.ratchetBeats != nil }) else { return notes }
+        var hits: [MidiNote] = []
+        for note in notes {
+            guard let step = note.ratchetBeats, step.isFinite, step >= 1.0 / 48,
+                  note.lengthBeats.isFinite, note.lengthBeats > step else { hits.append(note); continue }
+            let count = Int(min(128, ceil(note.lengthBeats / step - 1e-9)))
+            let endLevel = min(2, max(0, note.ratchetEndLevel ?? 1))
+            for index in 0..<count {
+                var hit = note
+                let elapsed = Double(index) * step
+                hit.startBeats += elapsed
+                hit.lengthBeats = min(step, note.lengthBeats - elapsed)
+                let phase = Double(index) / Double(max(1, count - 1))
+                hit.velocity = Int(min(127, max(1, (Double(note.velocity) * (1 + (endLevel - 1) * phase)).rounded())))
+                hit.ratchetBeats = nil
+                hit.ratchetEndLevel = nil
+                hits.append(hit)
+            }
+        }
+        return hits
+    }
+
     /// Muted in the piano roll (Ctrl-M, Model/RollNoteKeys.swift): drawn dimmed, never played.
     /// nil = plays (old songs decode without it, and an unmuted note saves nothing extra).
     var muted: Bool? = nil

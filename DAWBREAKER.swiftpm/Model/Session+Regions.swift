@@ -205,11 +205,58 @@ extension Session {
         selectedRegionID = id
     }
 
+    func placementBeat(_ request: ClipPlacement.Request, text: String) -> Double? {
+        guard let r = project.track(request.track)?.region(request.region) else { return nil }
+        let limit: Double
+        switch request.field {
+        case .spot:
+            limit = SongEnd.beats(bars: SongEnd.maximumBars, beatsPerBar: project.timeSignature.beatsPerBar) - r.lengthBeats
+        case .slip:
+            // Offsets into audio use the file's playback map. Preserve the full visible span.
+            guard let source = audioContentBeats(r), !r.looped else { return nil }
+            limit = max(0, source - r.lengthBeats)
+        }
+        return ClipPlacement.beats(text, limit: limit) { frame in
+            let seconds = frame / engine.sampleRate
+            return request.field == .spot ? seconds * project.tempo / 60 : r.flexMap(projectTempo: project.tempo).beat(atSeconds: seconds)
+        }
+    }
+
+    func placeClip(_ request: ClipPlacement.Request, text: String) {
+        guard let value = placementBeat(request, text: text),
+              let original = project.track(request.track)?.region(request.region) else { return }
+        edit(request.field.rawValue) { p in
+            p.update(request.track) { t in t.update(region: request.region) { r in
+                if request.field == .spot { r.startBeats = value } else { r.offsetBeats = value }
+            } }
+            if request.field == .spot {
+                p.lengthBars = SongEnd.grown(bars: p.lengthBars, toCover: value + original.lengthBeats,
+                                             beatsPerBar: p.timeSignature.beatsPerBar)
+            }
+        }
+    }
+
+    func shuffleClip(_ id: UUID, on trackID: UUID, later: Bool) {
+        guard let regions = project.track(trackID)?.sortedRegions,
+              let index = regions.firstIndex(where: { $0.id == id }) else { return }
+        let first = later ? index : index - 1
+        guard regions.indices.contains(first), regions.indices.contains(first + 1) else { return }
+        let left = regions[first], right = regions[first + 1]
+        guard let pair = ClipPlacement.swapped(left: left, right: right) else { return }
+        edit("Shuffle Clips") { p in p.update(trackID) { t in
+            t.update(region: left.id) { $0.startBeats = pair.leftStart }
+            t.update(region: right.id) { $0.startBeats = pair.rightStart }
+        } }
+    }
+
     /// Trim: drag the start (left) or end (right) edge. The content stays where it was.
     func trimRegion(_ id: UUID, trackID: UUID, leftEdgeTo: Double? = nil, rightEdgeTo: Double? = nil, commit: Bool) {
         // Snap first: snapBeat reads `project`, which must not happen inside project.update.
-        let left = leftEdgeTo.map { snapBeat($0) }, right = rightEdgeTo.map { snapBeat($0) }
+        let left = leftEdgeTo.map { commit ? snapBeat($0) : $0 }
+        let right = rightEdgeTo.map { commit ? snapBeat($0) : $0 }
+        let original = liveEditBase?.track(trackID)?.region(id) ?? project.track(trackID)?.region(id)
         func apply(_ r: inout Region) {
+            if let original { r = original }
             if let x = left { r = r.trimmingStart(to: x) }
             if let x = right { r = r.trimmingEnd(to: x) }
         }
@@ -218,7 +265,7 @@ extension Session {
         } else {
             liveEdit { $0.update(trackID) { $0.update(region: id, apply) } }
         }
-        if let r = project.track(trackID)?.region(id) { growSong(to: r.endBeats) }
+        if commit, let r = project.track(trackID)?.region(id) { growSong(to: r.endBeats) }
     }
 
     /// Loop tool: drag the upper-right handle; the content repeats to fill the length.

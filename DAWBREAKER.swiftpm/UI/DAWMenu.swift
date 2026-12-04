@@ -1108,7 +1108,8 @@ enum DAWMenuSelfTest {
         if p.area(at: CGPoint(x: 500, y: 30), covering: [rackLayer]) != nil { f.append("MENUS: a hold in a window must never open the arrangement's menu behind it") }
         p.register(rackArea, frame: { CGRect(x: 450, y: 0, width: 200, height: 300) }, layer: rackLayer, build: { AnyView(Text("rack")) })
         if p.area(at: CGPoint(x: 500, y: 30), covering: [rackLayer])?.layer != rackLayer { f.append("MENUS: a window's own menu must still open inside it") }
-        if p.area(at: CGPoint(x: 500, y: 30))?.frame.width != 200 { f.append("MENUS: with no window over the point the smallest area still wins") }
+        // The lane covers 800 × 60 points. The narrower rack covers 200 × 300.
+        if p.area(at: CGPoint(x: 500, y: 30))?.frame.width != 800 { f.append("MENUS: with no covering window the smaller 48,000-point lane must win") }
         p.runOpenHooks(at: CGPoint(x: 500, y: 30), covering: [rackLayer])
         if hookRan { f.append("MENUS: a right-click in a window must not select the item behind it") }
         p.unregisterOpenHook(hookID)

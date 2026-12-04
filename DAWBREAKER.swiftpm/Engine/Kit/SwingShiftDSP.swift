@@ -50,7 +50,8 @@ enum SwingShift {
     static let maxSeconds = 4.0
 }
 
-final class SwingShiftDSP: KitEffectDSP {
+final class SwingShiftDSP: KitEffectDSP, KitClockedEffect {
+    var transportClock: HostClockBox?
     private var rate = 48_000.0
     private var size = 1 << 18, mask = (1 << 18) - 1
     private var bufL: UnsafeMutablePointer<Float>?, bufR: UnsafeMutablePointer<Float>?
@@ -71,6 +72,7 @@ final class SwingShiftDSP: KitEffectDSP {
     deinit { bufL?.deallocate(); bufR?.deallocate() }
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
+        transportClock = ModuleClock.host
         rate = sampleRate
         searchSamples = Int(0.005 * sampleRate)
         var s = 1
@@ -133,11 +135,11 @@ final class SwingShiftDSP: KitEffectDSP {
     func process(_ block: StereoBlock, _ v: KitValues) {
         guard let bl = bufL, let br = bufR else { return }
         let n = block.frames
-        let host = ModuleClock.host
+        let host = transportClock
         let playing = host?.playing ?? false
         if playing, let hb = host?.beat, hb != lastHostBeat || !wasPlaying { beatPos = hb; lastHostBeat = hb }
         wasPlaying = playing
-        let samplesPerBeat = rate * 60 / ModuleClock.tempo
+        let samplesPerBeat = rate * 60 / max(20, host?.tempo ?? 120)
         let stepBeats = SwingShift.stepBeats(v.int(SwingShift.grid))
         let pairBeats = 2 * stepBeats
         let t = stepBeats * samplesPerBeat

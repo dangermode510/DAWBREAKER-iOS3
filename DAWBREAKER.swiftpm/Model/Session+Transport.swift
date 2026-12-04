@@ -58,6 +58,26 @@ extension Session {
         flash("CYCLE \(Int(r.startBeats / beatsPerBar) + 1) – \(Int(r.endBeats / beatsPerBar) + 1)")
     }
 
+    func cycleAroundSelection() {
+        let span: LocatorSpan
+        if let m = tracksMarquee, m.end > m.start {
+            span = LocatorSpan(start: m.start, end: m.end)
+        } else {
+            var ids = selectedRegionIDs
+            if let id = selectedRegionID { ids.insert(id) }
+            guard !ids.isEmpty else { return }
+            let regions = project.tracks.flatMap(\.regions).filter { ids.contains($0.id) }
+            guard let start = regions.map(\.startBeats).min(), let end = regions.map(\.endBeats).max(),
+                  end > start else { return }
+            span = LocatorSpan(start: start, end: end)
+        }
+        edit("Cycle to Selection") { p in
+            p.transport.loopStartBeats = span.start
+            p.transport.loopEndBeats = span.end
+            p.transport.loopEnabled = true
+        }
+    }
+
     var playheadBeats: Double { max(0, engine.publishedTransport.positionBeats) }
 
     /// Play (Space). With Cycle on, playback always restarts from the cycle's first bar; with

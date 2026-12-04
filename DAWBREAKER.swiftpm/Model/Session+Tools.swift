@@ -116,6 +116,13 @@ extension Session {
         ToolCursor.refresh()
     }
 
+    /// Gain can also be used directly on glass. The alternate assignment stays
+    /// available after returning to the pointer or releasing the Command key.
+    func toggleClipGainTool(in window: ToolWindow) {
+        setKeyFocus(window == .audioEditor ? .editor : .tracks)
+        setTool(tool(window) == .gain ? .pointer : .gain, window: window)
+    }
+
     /// The editing window that has the key focus (UI/KeyFocusViews.swift): the Tracks area, or
     /// the open editor (the audio editor on an audio track, else the piano roll); nil for the Mixer.
     var focusedToolWindow: ToolWindow? {

@@ -60,13 +60,14 @@ extension SelfTest {
 
         // A chain's rack: the preset's values on each slot, its name shown, and the song format keeps it all.
         if let chain = FactoryChains.chain(id: "vox.rock"), let first = chain.modules.first, let expected = FactoryChains.settings(first) {
-            let rack = chain.preset.makeRack()
+            let preset = chain.preset
+            let rack = preset.makeRack()
             let slot = rack.slots[0]
             check(slot?.parameters == expected.values && slot?.modulePresetName == first.preset && rack.chainPresetName == chain.name,
                   "R MODULE PRESETS: a chain's slots carry the preset's values and name")
-            let data = try? JSONEncoder().encode(chain.preset)
+            let data = try? JSONEncoder().encode(preset)
             let back = data.flatMap { try? JSONDecoder().decode(ChainPreset.self, from: $0) }
-            check(back == chain.preset, "R MODULE PRESETS: a chain survives the save format")
+            check(back == preset, "R MODULE PRESETS: a chain survives the save format")
         }
     }
 }

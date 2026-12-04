@@ -536,6 +536,14 @@ extension Session {
         }
     }
 
+    func transformNotes(region id: UUID, track: UUID, label: String, change: (inout MidiNote) -> Void) {
+        guard let region = rollRegion(id, trackID: track) else { return }
+        let targets = rollTargets(region)
+        updateNotes(regionID: id, trackID: track, commit: true, label: label) { notes in
+            for i in notes.indices where targets.contains(notes[i].id) { change(&notes[i]) }
+        }
+    }
+
     /// Velocity: every target note to `value` (1…127); live while the slider moves, one undo
     /// step when it lets go.
     func setNoteVelocity(regionID: UUID, trackID: UUID, value: Int, commit: Bool) {

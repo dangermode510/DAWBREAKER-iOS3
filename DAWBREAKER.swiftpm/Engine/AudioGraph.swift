@@ -974,8 +974,10 @@ final class ChannelNode {
     /// side keeps that side at 0 dB and fades the other along the sine/cosine curve. Never a boost,
     /// so panning a stereo track never makes it louder than it is in the middle.
     @inline(__always) static func balanceGains(_ p: Float) -> (Float, Float) {
-        let angle = (p + 1) * 0.25 * Float.pi
-        return (min(1, cosf(angle) * 1.41421356), min(1, sinf(angle) * 1.41421356))
+        guard p != 0 else { return (1, 1) }
+        let distance = min(abs(p), 1)
+        let far = sinf((1 - distance) * 0.25 * .pi) * 1.41421356
+        return p < 0 ? (1, far) : (far, 1)
     }
 
     /// Solo: a channel sounds when nothing is soloed, when it is on a soloed path (`solo`, worked

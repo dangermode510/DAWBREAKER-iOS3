@@ -46,6 +46,10 @@ final class MidiPlan {
         let velocity: UInt8      // 0 = note off
         /// How often a note-on plays, percent (the step sequencer's CHANCE); 100 = always.
         var chance: UInt8 = 100
+        var every: UInt8 = 1
+        var phase: UInt8 = 0
+
+        func plays(on lap: UInt32) -> Bool { every <= 1 || lap % UInt32(every) == UInt32(phase) }
     }
     let events: [Event]
     /// Recorded controllers (sustain, wheels, bend, pressure) as channel messages, sorted by beat.
@@ -87,8 +91,9 @@ final class MidiPlan {
         func q(_ b: Double) -> Double { (max(0, b + delay) * 1e9).rounded() / 1e9 }
         for r in regions where r.kind == .midi && !r.muted {
             // The region's own Quantize / playback rows (Model/RegionQuantize.swift) and Delay.
-            let played = r.playbackNotes, regionDelay = r.params.delayBeats
+            let played = MidiNote.performed(r.playbackNotes), regionDelay = r.params.delayBeats
             let period = r.looped ? max(r.loopLengthBeats > 0 ? r.loopLengthBeats : r.lengthBeats, Region.minimumLengthBeats) : .infinity
+            var repetition: UInt = 0
             var repeatStart = 0.0
             while repeatStart < r.lengthBeats {
                 let windowEnd = min(period, r.lengthBeats - repeatStart)     // content beats visible in this repeat
@@ -102,8 +107,11 @@ final class MidiPlan {
                     let off = q(GrooveSwing.warp(r.startBeats + repeatStart + e, amount: r.swing, step: r.swingStep) + regionDelay)
                     let chance = n.chance.map { UInt8(max(0, min(100, ($0 * 100).rounded()))) } ?? 100
                     guard let played = shape.note(pitch: max(0, min(127, n.pitch)), velocity: max(1, min(127, n.velocity))) else { continue }
-                    events.append(Event(beat: on, pitch: UInt8(played.pitch), velocity: UInt8(played.velocity), chance: chance))
-                    events.append(Event(beat: off, pitch: UInt8(played.pitch), velocity: 0))
+                    let every = max(n.repeatEvery ?? 1, 1)
+                    let pass = min(max(1, n.repeatPass ?? 1), every) - 1
+                    let phase = UInt8((UInt(pass) + UInt(every) - repetition % UInt(every)) % UInt(every))
+                    events.append(Event(beat: on, pitch: UInt8(played.pitch), velocity: UInt8(played.velocity), chance: chance, every: every, phase: phase))
+                    events.append(Event(beat: off, pitch: UInt8(played.pitch), velocity: 0, every: every, phase: phase))
                 }
                 if !r.controls.isEmpty {
                     MidiControls.window(r.controls, offset: r.offsetBeats, windowEnd: windowEnd, base: r.startBeats + repeatStart + regionDelay) { beat, c in
@@ -112,6 +120,7 @@ final class MidiPlan {
                     }
                 }
                 if period == .infinity { break }
+                repetition += 1
                 repeatStart += period
             }
         }
@@ -593,6 +602,7 @@ final class MidiTrackPlayer {
             let at = MidiTrackPlayer.songFrame(ev.beat, framesPerBeat)
             if at >= end { break }
             let frame = max(0, min(frames - 1, Int(at - host.frame)))
+            if !ev.plays(on: host.lap) { cursor += 1; continue }
             if ev.velocity > 0 && ev.chance < 100 {
                 // CHANCE: roll for this pass (xorshift, no allocation). A skipped note's note-off goes too.
                 chanceState ^= chanceState << 13

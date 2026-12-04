@@ -82,8 +82,8 @@ SWIFT
 
 fail=0
 rule() { if ! grep -q "$2" "$app/$1"; then echo "  FAIL $3"; fail=1; fi; }
-rule Engine/MidiTrackPlayer.swift 'let played = r.playbackNotes' "playback must play the region's quantized notes"
-rule Model/Regions.swift 'let played = playbackNotes' "Join must hear the region's quantized notes"
+rule Engine/MidiTrackPlayer.swift 'MidiNote.performed(r.playbackNotes)' "playback must play the region's quantized notes"
+rule Model/Regions.swift 'MidiNote.performed(playbackNotes)' "Join must hear the region's quantized notes"
 rule UI/TracksRegionView.swift 'region.playbackNotes' "the clip must draw where its notes play"
 rule Model/GhostNotes.swift 'r.playbackNotes' "ghost notes must show where notes play"
 rule UI/TracksMenus.swift 'RegionParameterMenuItems(region: region' "the clip menu must carry Quantize and the region rows"

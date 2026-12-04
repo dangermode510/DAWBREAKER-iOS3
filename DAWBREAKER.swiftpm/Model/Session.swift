@@ -1019,6 +1019,7 @@ final class Session: ObservableObject {
     // MARK: Context menu requests and the region clipboard
 
     /// A track rename asked for from its menu (the Tracks area shows the name box).
+    @Published var clipPlacementRequest: ClipPlacement.Request?
     @Published var renameTrackRequest: UUID? = nil
     /// Track menu › Save Patch: the tracks waiting for a patch name (Model/TrackSelection.swift).
     @Published var savePatchTracksRequest: [UUID]? = nil

@@ -281,7 +281,8 @@ final class TimebombProgram {
     }
 }
 
-final class TimebombDSP: KitEffectDSP {
+final class TimebombDSP: KitEffectDSP, KitClockedEffect {
+    var transportClock: HostClockBox?
     private var sampleRate = 48_000.0
     private var program = TimebombProgram.flat
     private var histL: UnsafeMutablePointer<Float>
@@ -331,6 +332,7 @@ final class TimebombDSP: KitEffectDSP {
     deinit { histL.deallocate(); histR.deallocate(); jog.deallocate() }
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
+        transportClock = ModuleClock.host
         self.sampleRate = sampleRate > 0 ? sampleRate : 48_000
         let wanted = Int(Timebomb.historySeconds * self.sampleRate) + 8
         if wanted != capacity {
@@ -378,8 +380,8 @@ final class TimebombDSP: KitEffectDSP {
     func process(_ block: StereoBlock, _ v: KitValues) {
         let n = block.frames
         guard n > 0 else { return }
-        let host = ModuleClock.host
-        let tempo = ModuleClock.tempo
+        let host = transportClock
+        let tempo = max(20, host?.tempo ?? 120)
         let bpb = host?.beatsPerBar ?? 4
         let playing = host?.playing ?? false
         let framesPerBeat = sampleRate * 60 / tempo

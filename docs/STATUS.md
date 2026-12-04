@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-03)
+
+- Tap Clip Gain in Tracks or the audio editor to work directly on a selected waveform. The fader stays visible when the clip starts at the left of the screen. Clip and note edges follow the drag and snap when released.
+- Use a clip’s Move menu for Spot Position and Shuffle Earlier or Later. Trim offers Slip Content on non-looping audio with a loaded source. Double-tap the ruler’s bar numbers to cycle the selection.
+- From the piano roll menu, set hit probability, repeat rate, repeat velocity and trigger pass. From the Capture key menu, overdub a retrospective performance into the selected MIDI clip.
+- Full Diagnostics now measures the rhythmic fixtures against their own tempo. The Graphite palette keeps labels readable on glass over bright content.
+
 ### Build verification (2026-12-01): PULSE and Super Sampler
 
 - Fixed the two build 6 archive errors by marking the PULSE lane and Super Sampler stage content builders as escaping, matching the faceplate that retains them.
