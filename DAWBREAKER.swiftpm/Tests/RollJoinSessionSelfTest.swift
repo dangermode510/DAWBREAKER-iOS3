@@ -70,6 +70,17 @@ import Foundation
         check(clip(a.id)?.notes == a.notes && clip(b.id)?.notes == b.notes,
               "R MIDI TRANSFORM: Undo restores both clips")
 
+        // The same joined edit routes a velocity curve to each source clip and remains one
+        // undo step, rather than storing only the joined display's temporary note values.
+        s.applyMIDITransform(MIDITransform(velocityCurve: MIDIVelocityCurve(start: 40, end: 110)),
+                             regionID: RollJoin.id, trackID: t.id, selected: [a.notes[0].id, bNote])
+        check(clip(a.id)?.notes.first?.velocity == 40 && clip(b.id)?.notes.first?.velocity == 110
+              && s.history.undoLabel == "MIDI Transform",
+              "R MIDI TRANSFORM: velocity curve spans joined clips in one edit")
+        s.undo()
+        check(clip(a.id)?.notes == a.notes && clip(b.id)?.notes == b.notes,
+              "R MIDI TRANSFORM: velocity curve Undo restores both clips")
+
         // Nudge keeps each note in its clip.
         s.nudgeNotes(regionID: RollJoin.id, trackID: t.id, by: 0.5)
         check(clip(a.id)?.notes.first?.startBeats == 1.5 && clip(b.id)?.notes.first?.startBeats == 2.5, "R ROLL JOIN SESSION: Nudge moves notes inside their own clips")

@@ -10,6 +10,16 @@ struct MIDITransformPanel: View {
     let trackID: UUID
     let selected: Set<UUID>
     @State private var transform = MIDITransform()
+    @State private var curveEnabled = false
+    @State private var curveStart = 100
+    @State private var curveEnd = 70
+    @State private var curveShape: MIDIVelocityCurve.Shape = .linear
+
+    private var preparedTransform: MIDITransform {
+        var edit = transform
+        edit.velocityCurve = curveEnabled ? MIDIVelocityCurve(start: curveStart, end: curveEnd, shape: curveShape) : nil
+        return edit
+    }
 
     private var targetCount: Int {
         let notes = session.rollRegion(regionID, trackID: trackID)?.notes ?? []
@@ -23,24 +33,43 @@ struct MIDITransformPanel: View {
             Text(selected.isEmpty ? "All \(targetCount) \(targetCount == 1 ? "note" : "notes") in the editing region"
                                   : "\(targetCount) selected \(targetCount == 1 ? "note" : "notes")")
                 .font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
-            Stepper("Pitch  \(transform.semitones.formatted(.number.sign(strategy: .always()))) semitones",
-                    value: $transform.semitones, in: -48...48)
-            Stepper("Timing  \(transform.timingTicks.formatted(.number.sign(strategy: .always()))) ticks",
-                    value: $transform.timingTicks, in: -960...960)
-            Stepper("Duration  \(transform.durationPercent)%",
-                    value: $transform.durationPercent, in: 25...400)
-            Stepper("Velocity  \(transform.velocityOffset.formatted(.number.sign(strategy: .always())))",
-                    value: $transform.velocityOffset, in: -126...126)
-            Text("960 ticks = one beat. Timing moves note starts; duration scales each note.")
-                .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Stepper("Pitch  \(transform.semitones.formatted(.number.sign(strategy: .always()))) semitones",
+                            value: $transform.semitones, in: -48...48)
+                    Stepper("Timing  \(transform.timingTicks.formatted(.number.sign(strategy: .always()))) ticks",
+                            value: $transform.timingTicks, in: -960...960)
+                    Stepper("Duration  \(transform.durationPercent)%",
+                            value: $transform.durationPercent, in: 25...400)
+                    Stepper("Velocity offset  \(transform.velocityOffset.formatted(.number.sign(strategy: .always())))",
+                            value: $transform.velocityOffset, in: -126...126)
+                    Divider()
+                    Toggle("Velocity curve", isOn: $curveEnabled)
+                    if curveEnabled {
+                        Stepper("First note  \(curveStart)", value: $curveStart, in: 1...127)
+                        Stepper("Last note  \(curveEnd)", value: $curveEnd, in: 1...127)
+                        Picker("Curve shape", selection: $curveShape) {
+                            ForEach(MIDIVelocityCurve.Shape.allCases, id: \.self) { shape in
+                                Text(shape.rawValue).tag(shape)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        Text("Notes at the same beat share a velocity. Offset is applied after the curve.")
+                            .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                    }
+                    Text("960 ticks = one beat. Timing moves note starts; duration scales each note.")
+                        .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                }
+            }
+            .frame(maxHeight: 460)
             HStack {
                 Button("Cancel") { dismiss() }
                 Spacer()
                 Button("Apply") {
-                    session.applyMIDITransform(transform, regionID: regionID, trackID: trackID, selected: selected)
+                    session.applyMIDITransform(preparedTransform, regionID: regionID, trackID: trackID, selected: selected)
                     dismiss()
                 }
-                .disabled(transform.isIdentity || targetCount == 0)
+                .disabled(preparedTransform.isIdentity || targetCount == 0)
             }
         }
         .font(.system(size: 13))

@@ -18,6 +18,11 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### MIDI Transform velocity curves
+
+- The existing MIDI Transform panel now applies absolute first-to-last velocity curves to selected notes or the whole region, with Linear, Ease In, Ease Out and S Curve shapes. Chord notes at one beat share a velocity; the separate velocity offset follows the curve. The existing Session edit keeps the operation and joined-clip updates undoable. Source: `Model/MIDITransform.swift`, `Editors/MIDITransformPanel.swift` and `Tests/RollJoinSessionSelfTest.swift`.
+- The production model passed `tools/miditransform` on Linux for endpoints, selected scope, same-beat notes, curve shapes, clamping, combined timing and persistence. The in-app joined-clip Undo check is written but requires Apple compilation and a Full Diagnostics run. The panel's touch layout still needs an iPad check.
+
 ### Piano roll two-finger cancellation
 
 - A cancelled UIKit touch is no longer eligible for the piano roll's two-finger Undo, even if the other finger ends normally afterward. The tracker carries the cancellation through the gesture; `TwoFingerTapEligibility` checks it. `tools/twofingertap` now passes nine cases including cancelled touches. The changed Swift files parse on Linux; actual iPad gesture arbitration remains a device check.
@@ -117,9 +122,9 @@ or a device report is cited. Linux checks compile only the sources they list.
 ### Batch 31 (2026-12-02): section 16, command palette and custom shortcuts
 - ⌘K opens a searchable list of every working shortcut and the project menu's commands; each
   runs through the same path as its keys.
-- Every shortcut but four can be given other keys in Settings › Keyboard Shortcuts (kept on
-  this iPad, by name). Space, Return, Delete and ⌘Q stay fixed because the raw-key fallbacks
-  and the window's own ⌘Q guard are tied to those keys.
+- Every listed shortcut can now be assigned other keys in Settings › Keyboard Shortcuts (kept
+  on this iPad, by name). The window reserves physical ⌘Q inside the app, even when Quick
+  Quantize is assigned a different chord, so it cannot quit the app.
 - Limits: the palette's ↑ / ↓ keys are SwiftUI key shortcuts beside a focused text field; not
   yet tried on an iPad keyboard. Changes are per iPad, not per song.
 
@@ -638,7 +643,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Strum | Built | Strum & Expression |
 | Humanize | Built | |
 | Probability, ratchet, conditional trigs | Partial | Piano-roll chance, per-hit velocity ramp, ratchet and pass conditions built; hardware audition pending |
-| MIDI Transform, scale fold, velocity curves | Partial | MIDI Transform batch edit built; scale fold and editable velocity curves remain missing |
+| MIDI Transform, scale fold, velocity curves | Partial | MIDI Transform batch edit and first-to-last velocity curves built; scale fold remains missing |
 
 ### 11. Creative stock plug-ins
 | Plug-in | Status | Notes |

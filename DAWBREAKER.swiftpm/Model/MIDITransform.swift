@@ -1,6 +1,37 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
+/// Absolute velocities across the selected notes' onset span. Notes starting together share
+/// a value; a single note takes `start`. The curve is applied before any velocity offset.
+struct MIDIVelocityCurve: Equatable {
+    enum Shape: String, CaseIterable {
+        case linear = "Linear"
+        case easeIn = "Ease In"
+        case easeOut = "Ease Out"
+        case sCurve = "S Curve"
+
+        func position(_ t: Double) -> Double {
+            let x = min(1, max(0, t))
+            switch self {
+            case .linear: return x
+            case .easeIn: return x * x
+            case .easeOut: return x * (2 - x)
+            case .sCurve: return x * x * (3 - 2 * x)
+            }
+        }
+    }
+
+    var start: Int
+    var end: Int
+    var shape: Shape = .linear
+
+    func velocity(at position: Double) -> Int {
+        let a = min(127, max(1, start))
+        let b = min(127, max(1, end))
+        return min(127, max(1, Int((Double(a) + Double(b - a) * shape.position(position)).rounded())))
+    }
+}
+
 /// One batch edit of MIDI notes. Timing is in 960 PPQ ticks so triplet offsets stay exact;
 /// the project keeps its existing beat positions and note identities.
 struct MIDITransform: Equatable {
@@ -8,15 +39,20 @@ struct MIDITransform: Equatable {
     var timingTicks = 0
     var durationPercent = 100
     var velocityOffset = 0
+    var velocityCurve: MIDIVelocityCurve?
 
-    var isIdentity: Bool { semitones == 0 && timingTicks == 0 && durationPercent == 100 && velocityOffset == 0 }
+    var isIdentity: Bool {
+        semitones == 0 && timingTicks == 0 && durationPercent == 100
+            && velocityOffset == 0 && velocityCurve == nil
+    }
 
-    func applying(to note: MidiNote) -> MidiNote {
+    func applying(to note: MidiNote, curvePosition: Double = 0) -> MidiNote {
         var result = note
         result.pitch = min(127, max(0, note.pitch + semitones))
         result.startBeats = max(0, note.startBeats + Double(timingTicks) / 960)
         result.lengthBeats = max(1.0 / 960, note.lengthBeats * Double(durationPercent) / 100)
-        result.velocity = min(127, max(1, note.velocity + velocityOffset))
+        let baseVelocity = velocityCurve?.velocity(at: curvePosition) ?? note.velocity
+        result.velocity = min(127, max(1, baseVelocity + velocityOffset))
         return result
     }
 
@@ -24,6 +60,20 @@ struct MIDITransform: Equatable {
     /// note playback and its real-time buffers see only the committed project.
     func applying(to notes: [MidiNote], selected: Set<UUID>) -> [MidiNote] {
         guard !isIdentity else { return notes }
-        return notes.map { selected.isEmpty || selected.contains($0.id) ? applying(to: $0) : $0 }
+        guard velocityCurve != nil else {
+            return notes.map { selected.isEmpty || selected.contains($0.id) ? applying(to: $0) : $0 }
+        }
+        var first = Double.infinity, last = -Double.infinity
+        for note in notes where selected.isEmpty || selected.contains(note.id) {
+            first = min(first, note.startBeats)
+            last = max(last, note.startBeats)
+        }
+        guard first.isFinite, last.isFinite else { return notes }
+        let span = last - first
+        return notes.map { note in
+            guard selected.isEmpty || selected.contains(note.id) else { return note }
+            let position = span > 0 ? (note.startBeats - first) / span : 0
+            return applying(to: note, curvePosition: position)
+        }
     }
 }
