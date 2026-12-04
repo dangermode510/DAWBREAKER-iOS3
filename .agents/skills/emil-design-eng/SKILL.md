@@ -1,9 +1,7 @@
 ---
-name: "emil-design-eng"
-description: "Emil Kowalski's design-engineering philosophy for UI polish, interactions and animation decisions: press and hover states, popover origin, tooltip timing, transitions, drag details."
+name: emil-design-eng
+description: Emil Kowalski's design-engineering philosophy for UI polish, component design, animation decisions, and the invisible details that make software feel great. Use when building or reviewing a UI component's interactions and polish (press and hover states, popover origin, tooltip timing, transitions vs keyframes, clip-path techniques, drag details) and no narrower skill fits.
 ---
-
-<!-- From emilkowalski/skills. -->
 
 # Design Engineering
 
@@ -49,6 +47,16 @@ When reviewing UI code, you MUST use a markdown table with Before/After columns.
 | No `:active` state on button | `transform: scale(0.97)` on `:active` | Buttons must feel responsive to press |
 | `transform-origin: center` on popover | `transform-origin: var(--transform-origin)` | Popovers should scale from their trigger (not modals — modals stay centered) |
 
+Wrong format (never do this):
+
+```
+Before: transition: all 300ms
+After: transition: transform 200ms var(--ease-out)
+────────────────────────────
+Before: scale(0)
+After: scale(0.95)
+```
+
 Correct format: A single markdown table with | Before | After | Why | columns, one row per issue found. The "Why" column briefly explains the reasoning.
 
 ## The Animation Decision Framework
@@ -59,12 +67,12 @@ Before writing any animation code, answer these questions in order:
 
 **Ask:** How often will users see this animation?
 
-| Frequency | Decision |
-| --- | --- |
-| 100+ times/day (keyboard shortcuts, command palette toggle) | No animation. Ever. |
-| Tens of times/day (hover effects, list navigation) | Remove or drastically reduce |
-| Occasional (modals, drawers, toasts) | Standard animation |
-| Rare/first-time (onboarding, feedback forms, celebrations) | Can add delight |
+| Frequency                                                   | Decision                     |
+| ----------------------------------------------------------- | ---------------------------- |
+| 100+ times/day (keyboard shortcuts, command palette toggle) | No animation. Ever.          |
+| Tens of times/day (hover effects, list navigation)          | Remove or drastically reduce |
+| Occasional (modals, drawers, toasts)                        | Standard animation           |
+| Rare/first-time (onboarding, feedback forms, celebrations)  | Can add delight              |
 
 **Never animate keyboard-initiated actions.** These actions are repeated hundreds of times daily. Animation makes them feel slow, delayed, and disconnected from the user's actions.
 
@@ -112,17 +120,17 @@ Is the element entering or exiting?
 
 **Never use ease-in for UI animations.** It starts slow, which makes the interface feel sluggish and unresponsive. A dropdown with `ease-in` at 300ms _feels_ slower than `ease-out` at the same 300ms, because ease-in delays the initial movement — the exact moment the user is watching most closely.
 
-**Easing curve resources:** Don't create curves from scratch. Use easing.dev or easings.co to find stronger custom variants of standard easings.
+**Easing curve resources:** Don't create curves from scratch. Use [easing.dev](https://easing.dev/) or [easings.co](https://easings.co/) to find stronger custom variants of standard easings.
 
 ### 4. How fast should it be?
 
-| Element | Duration |
-| --- | --- |
-| Button press feedback | 100-160ms |
-| Tooltips, small popovers | 125-200ms |
-| Dropdowns, selects | 150-250ms |
-| Modals, drawers | 200-500ms |
-| Marketing/explanatory | Can be longer |
+| Element                  | Duration      |
+| ------------------------ | ------------- |
+| Button press feedback    | 100-160ms     |
+| Tooltips, small popovers | 125-200ms     |
+| Dropdowns, selects       | 150-250ms     |
+| Modals, drawers          | 200-500ms     |
+| Marketing/explanatory    | Can be longer |
 
 **Rule: UI animations stay under 300ms. Modals, drawers, sheets, and toasts are the documented exceptions** (modals and drawers up to 500ms; toasts use Sonner's 400ms `ease`, see Cohesion). A 180ms dropdown feels more responsive than a 400ms one. A faster-spinning spinner makes the app feel like it loads faster, even when the load time is identical.
 
@@ -613,10 +621,18 @@ When multiple elements enter together, stagger their appearance. Each element an
   animation: fadeIn 300ms var(--ease-out) forwards;
 }
 
-.item:nth-child(1) { animation-delay: 0ms; }
-.item:nth-child(2) { animation-delay: 50ms; }
-.item:nth-child(3) { animation-delay: 90ms; }
-.item:nth-child(4) { animation-delay: 120ms; }
+.item:nth-child(1) {
+  animation-delay: 0ms;
+}
+.item:nth-child(2) {
+  animation-delay: 50ms;
+}
+.item:nth-child(3) {
+  animation-delay: 90ms;
+}
+.item:nth-child(4) {
+  animation-delay: 120ms;
+}
 
 @keyframes fadeIn {
   to {
@@ -626,7 +642,7 @@ When multiple elements enter together, stagger their appearance. Each element an
 }
 ```
 
-Keep stagger delays short (30-80ms between items). Long delays make the interface feel slow. Stagger is decorative — never block interaction while stagger animations are playing. For group entrances, use one entrance per container with non-uniform delays.
+Keep stagger delays short (30-80ms between items). Long delays make the interface feel slow. Stagger is decorative — never block interaction while stagger animations are playing. For group entrances, follow `../choreograph/SKILL.md` (one entrance per container, non-uniform delays).
 
 ## Debugging Animations
 
@@ -653,16 +669,16 @@ For touch interactions (drawers, swipe gestures), test on physical devices. Conn
 
 When reviewing UI code, check for:
 
-| Issue | Fix |
-| --- | --- |
-| `transition: all` | Specify exact properties: `transition: transform 200ms var(--ease-out)` |
-| `scale(0)` entry animation | Start from `scale(0.95)` with `opacity: 0` |
-| `ease-in` on UI element | Switch to `ease-out` or custom curve |
-| `transform-origin: center` on popover | Set to trigger location or use Base UI's `var(--transform-origin)` (modals are exempt — keep centered) |
-| Animation on keyboard action | Remove animation entirely |
-| Duration > 300ms on UI element (not a modal, drawer, sheet, or toast) | Reduce to 150-250ms |
-| Hover animation without media query | Add `@media (hover: hover) and (pointer: fine)` |
-| Keyframes on rapidly-triggered element | Use CSS transitions for interruptibility |
-| Motion `x`/`y` props under load (pre-14.2) | Upgrade to 14.2+, or use `transform: "translateX()"` |
-| Same enter/exit transition speed | Make exit faster than enter (e.g., enter 250ms, exit 200ms) |
-| Elements all appear at once | Add stagger delay (30-80ms between items, non-uniform) |
+| Issue                                      | Fix                                                              |
+| ------------------------------------------ | ---------------------------------------------------------------- |
+| `transition: all`                          | Specify exact properties: `transition: transform 200ms var(--ease-out)` |
+| `scale(0)` entry animation                 | Start from `scale(0.95)` with `opacity: 0`                       |
+| `ease-in` on UI element                    | Switch to `ease-out` or custom curve                             |
+| `transform-origin: center` on popover      | Set to trigger location or use Base UI's `var(--transform-origin)` (modals are exempt — keep centered) |
+| Animation on keyboard action               | Remove animation entirely                                        |
+| Duration > 300ms on UI element (not a modal, drawer, sheet, or toast) | Reduce to 150-250ms                              |
+| Hover animation without media query        | Add `@media (hover: hover) and (pointer: fine)`                  |
+| Keyframes on rapidly-triggered element     | Use CSS transitions for interruptibility                         |
+| Motion `x`/`y` props under load (pre-14.2) | Upgrade to 14.2+, or use `transform: "translateX()"`             |
+| Same enter/exit transition speed           | Make exit faster than enter (e.g., enter 250ms, exit 200ms)      |
+| Elements all appear at once                | Add stagger delay (30-80ms between items, non-uniform; see `../choreograph/SKILL.md`) |

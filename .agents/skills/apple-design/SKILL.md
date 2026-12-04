@@ -1,9 +1,7 @@
 ---
-name: "apple-design"
-description: "Apple's approach to fluid, physical interface motion and design: springs, gestures, interruptible transitions, translucent materials, typography and reduced motion."
+name: apple-design
+description: Apple's approach to interface design and fluid, physical motion, translated for the web. Use when building or reviewing gesture-driven UI, spring animations, drag/swipe/sheet interactions, momentum and interruptible transitions, translucent materials and depth, typography (optical sizing, tracking, leading), reduced-motion, or the design foundations (feedback, spatial consistency, restraint) behind Apple-style interfaces.
 ---
-
-<!-- From emilkowalski/skills. -->
 
 # Apple Design
 
@@ -145,7 +143,7 @@ Note: the physics-textbook `v²/(2·decel)` is *not* what Apple ships — use th
 > "If something disappears one way, we expect it to emerge from where it came."
 
 - **Enter and exit along the same path.** A panel that slides in from the right must dismiss to the right. In-from-right / out-the-bottom feels disconnected and confusing.
-- **Anchor interactions to their source.** A menu, popover, or sheet should originate from the element that triggered it — set `transform-origin` to the trigger, so the spatial relationship between button and content is obvious.
+- **Anchor interactions to their source.** A menu, popover, or sheet should originate from the element that triggered it — set `transform-origin` to the trigger, so the spatial relationship between button and content is obvious. (This is the same origin-awareness point as popovers scaling from their trigger, not their center.)
 
 ## 8. Hint in the direction of the gesture
 
@@ -174,7 +172,7 @@ function rubberband(overshoot, dimension, constant = 0.55) {
 Smoothness is about *what's in the frames*, not just the frame rate.
 
 - For very fast motion, a subtle **motion blur / stretch** encodes speed and reads better than a hard sharp streak.
-- `requestAnimationFrame` is the web's display-synced clock (Apple uses `CADisplayLink`). Animate only compositor-friendly properties — `transform` and `opacity` — and add `will-change` only after you measure a shift or dropped frames (see the `animation-performance` skill).
+- `requestAnimationFrame` is the web's display-synced clock (Apple uses `CADisplayLink`). Animate only compositor-friendly properties — `transform` and `opacity` — and add `will-change` only after you measure a shift or dropped frames (see `../animation-performance/SKILL.md`).
 
 ## 12. Materials & depth — translucency conveys hierarchy
 

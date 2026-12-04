@@ -17,6 +17,7 @@ import os, re, subprocess, sys
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.abspath(os.path.join(here, "..", ".."))
 SKIP_FILES = re.compile(r"(LICENSE[^/]*$|/sample_names\.json$|^tools/names/"
+                        r"|^\.agents/skills/"  # Attributed third-party development resources, outside the product.
                         r"|^DAWBREAKER\.swiftpm/Vendor/"
                         r"|^DAWBREAKER\.swiftpm/Engine/(SampleVideoSource|SampleLink)\.swift$)")
 SKIP_LINE = re.compile(r"Copyright|names-check:")

@@ -26,7 +26,7 @@ Owner-directed standing rules. Apply to every DAWBREAKER assignment, across sess
 - Keep engineering instructions current when the owner explicitly changes standing rules.
 
 ## Required design and code skills
-The owner's design and code skills are installed in `.agents/skills/` (provenance and checksums in
+The owner's design and code skills are installed in `.agents/skills/` (original upstream revisions and licenses in
 `.agents/skills/SOURCES.md`; never edit them in place). Read and apply each one that fits the task
 before writing or reviewing code, and name the skills applied in the commit body:
 

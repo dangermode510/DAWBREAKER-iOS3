@@ -1,9 +1,7 @@
 ---
-name: "choreograph"
-description: "Coordinate several elements that animate together: what moves, in what order, how much they overlap and what stays still, so the group reads as one motion."
+name: choreograph
+description: Coordinate several elements that animate together — decide what moves, in what order, how much they overlap, and what stays still — so a group reads as one intentional motion instead of a pile of separate animations. Use when building or fixing a staggered list, a hero entrance, a view swap inside a container, a multi-step flow, an element leaving while its siblings close the gap, a morph between rich states, or any interaction with several moving parts (icon + background + lines, panel + content, items flying into a target). Triggers on — stagger, sequence, choreography, "one after another", crossfade, AnimatePresence mode, hero entrance, multi-step, useAnimate, "feels mechanical", "too much going on", "feels slow to open".
 ---
-
-<!-- From emilkowalski/skills. The recipes file is inlined at the end. -->
 
 # Choreographing Motion
 
@@ -69,7 +67,7 @@ Then a fifth option that isn't a timing at all:
 
 - **An element that leaves must stop taking up space immediately.** Take it out of the layout at the moment of removal, so its siblings slide into the gap *while* it fades. Without that, the gap only closes after the exit finishes. Both movements are smooth, but the pause between them makes the whole interaction feel slow. In Motion this is `AnimatePresence mode="popLayout"`. Without a library, set the exiting element to `position: absolute` at its current position before animating it out.
 - **Swapping views in the same container is a crossfade, so the old view exits while the new one enters.** That means `popLayout` again, not the default `sync` mode, which keeps the exiting view in the layout so both stack until the exit finishes.
-- **Sub-animations of one component share a timing family**, so the component reads as a single entity. If a drawer opens in 500ms and then resizes in 200ms, it reads as two different objects. Bring both down to one duration. Inner animations can have a *lighter* curve than the container (for example, a slower content fade so the swap is visible). They must stay in the same easing family, though: an `ease-in-out` body inside an `ease-out` container feels out of sync. Set the family once in one shared place.
+- **Sub-animations of one component share a timing family**, so the component reads as a single entity. If a drawer opens in 500ms and then resizes in 200ms, it reads as two different objects. Bring both down to one duration. Inner animations can have a *lighter* curve than the container (for example, a slower content fade so the swap is visible). They must stay in the same easing family, though: an `ease-in-out` body inside an `ease-out` container feels out of sync. Use `MotionConfig` (or one shared CSS custom property) to set the family once.
 
 ### Overlap: the stagger
 
@@ -83,7 +81,7 @@ Then a fifth option that isn't a timing at all:
 
 Sequence only when overlap would look wrong:
 
-- **Two rich states in a container that changes size in both dimensions.** Morphing between two dense views (a container that changes width *and* height) looks chaotic when both are visible. The old content leaves before the new content starts (`mode="wait"`). If you want a crossfade here anyway, use the duplicate-view technique in the recipes.
+- **Two rich states in a container that changes size in both dimensions.** Morphing between two dense views (a Dynamic Island-style container that changes width *and* height) looks chaotic when both are visible. The old content leaves before the new content starts (`mode="wait"`). If you want a crossfade here anyway, use the duplicate-view technique in [RECIPES.md](RECIPES.md).
 - **One element would visibly pass through another.** If items fly into a container whose front face is drawn above them, show the front only when the items have almost landed. Time it with a delay, not with a full sequence.
 - **Drawing has a cause and an effect.** A checkbox square draws, and *then* the checkmark draws. The second starts just before the first ends, and both need `forwards` (or `both`) so they hold their end state.
 
@@ -93,7 +91,7 @@ Make the handoff overlap slightly. Starting the second move just before the firs
 
 Each supporting animation hooks onto a specific moment of the lead: its start, its impact, or its settle. It doesn't get a delay that happens to look about right.
 
-- **Sync to the cause, not to the trigger that came before it.** In a hover-then-click interaction, the background pulses *on the click*, together with the press, not on hover.
+- **Sync to the cause, not to the trigger that came before it.** In a hover-then-click interaction, the background pulses *on the click*, together with the press, not on hover. Each secondary effect lands on the event it belongs to.
 - **Land the accents with the lead.** Motion lines or sparkles around an icon should complete as the main shape finishes its move: a short, punchy burst in the last ~20% of the timeline (`times: [0.7, 0.9]`), with the most important line starting first and the others ~40ms behind.
 - **A repeat action skips the buildup.** Once the hover state is in place, a click plays immediately, with no delay on the background and the morph starting earlier in its timeline. Keep the internal proportions the same and move the whole thing earlier.
 
@@ -101,13 +99,13 @@ Each supporting animation hooks onto a specific moment of the lead: its start, i
 
 Fixed timing is wrong when the size of the change varies:
 
-- **Scale the duration by distance.** When a container resizes between views, a big jump needs the full fade. A tiny jump with the same fade looks like a flicker. Derive the duration from the delta and clamp it (`clamp(0.15s, Δheight / 500, 0.27s)`).
+- **Scale the duration by distance.** When a container resizes between views, a big jump needs the full fade. A tiny jump with the same fade looks like a flicker. Derive the duration from the delta and clamp it (`clamp(0.15s, Δheight / 500, 0.27s)`). See RECIPES.md.
 - **Scale the bounce by size.** Smaller elements need more bounce to read as alive. A large view with the same bounce takes longer to settle and looks faster or heavier than the rest. Tune the bounce per state.
-- **When there's a small, finite number of states, hardcode the values per transition.** A dozen hand-tuned transitions beat a clever formula you can't fine-tune.
+- **When there's a small, finite number of states, hardcode the values per transition.** A dozen hand-tuned transitions beat a clever formula you can't fine-tune. Reach for a formula only when there are too many states to tune by hand.
 
 ## Step 5 — Direction and Exits
 
-- **Direction follows the user's mental model.** Forward moves content to the left (new content enters from the right). Back moves it to the right. If Next and Back slide the same way, the motion contradicts the action.
+- **Direction follows the user's mental model.** Forward moves content to the left (new content enters from the right). Back moves it to the right. If Next and Back slide the same way, the motion contradicts the action. Content switching between sibling menus enters from the side of the trigger the user came from.
 - **Exits read state when they start, so pass the direction through `custom`** on both `AnimatePresence` and the child. Otherwise the leaving element animates with the old direction.
 - **Exits are simultaneous, shorter and simpler.** Don't reverse-stagger items out when something closes. The user has already decided to leave, so everything goes at once.
 - **An exit matches its entry.** Something that slid in from the right leaves toward the right on close. It doesn't just fade.
@@ -118,7 +116,7 @@ A sequence has more states than a single animation. Test each of these:
 
 - **Re-trigger mid-sequence.** Hover out halfway through a hover sequence. Click Next twice fast. Switch menus while the first is still opening. Each run must stop the in-flight animations before starting new ones. Never stack them.
 - **Wait for completion before chaining.** An idle loop that resumes after a hover-out starts only after *all* reset animations finish (`await Promise.all(...)`), or it fights the reset.
-- **Rapid view switching** can leave two children mounted. Check it explicitly, and make sure each child has a stable, unique `key`.
+- **Rapid view switching** with `AnimatePresence` can leave two children mounted. Check it explicitly, and make sure each child has a stable, unique `key`.
 
 ## Attention Loops
 
@@ -126,23 +124,22 @@ An idle animation that invites interaction (a hand that occasionally taps, an ic
 
 ## Reduced Motion
 
-Collapse the choreography; don't just shorten it. Under reduced motion, drop the delays and the movement, keep the opacity, and let the group appear together. If the sequence *is* the explanation (a step-by-step illustration), jump between its frames instead of animating between them.
+Collapse the choreography; don't just shorten it. Under `prefers-reduced-motion: reduce`, drop the delays and the movement, keep the opacity, and let the group appear together. If the sequence *is* the explanation (a step-by-step illustration), jump between its frames instead of animating between them.
 
 ## Implementation
 
-Pick the lightest tool that can express the relationships.
+Pick the lightest tool that can express the relationships. Recipes for each are in [RECIPES.md](RECIPES.md).
 
 - **CSS:** a per-item `--delay` custom property with shrinking gaps, on a keyframe with `animation-fill-mode: both` so delayed items don't flash their final state first. Best for one-shot entrances.
-- **Motion, declarative:** variants with `delayChildren: stagger(...)` on the parent. `stagger` takes `from` and `ease`, which give you non-uniform delays for free.
-- **Motion, imperative (`useAnimate`):** use it only when several elements coordinate across several events (hover, click, idle timer) and you need to await completion.
-- **Native (SwiftUI/UIKit):** the same relationships apply; express delays per role, share one spring or curve family per component, and cancel in-flight animations before starting new ones.
+- **Motion, declarative:** variants with `delayChildren: stagger(...)` on the parent. `stagger` takes `from` and `ease`, which give you non-uniform delays for free. Use this for groups that enter and exit with React state.
+- **Motion, imperative (`useAnimate`):** use it only when several elements coordinate across several events (hover, click, idle timer) and you need to await completion. It's more powerful and much harder to maintain, so don't use it for a simple stagger.
 
 ## Workflow
 
 1. **Inventory.** List every element that moves on the event, with `file:line`.
 2. **Cast.** Assign Lead / Support / Decoration / Static. Remove the movement from everything that isn't Lead or Support.
 3. **Relate.** Choose Together / Overlap / Sequence / Carry for each pair, and record why.
-4. **Write the timeline** before coding (format below). Check it against the budgets: product UI groups finish in ≲300ms, and no stagger on high-frequency surfaces.
+4. **Write the timeline** before coding (format below). Check it against the budgets: product UI groups finish in ≲300ms, and no stagger on high-frequency surfaces. Done when every inventoried element has a row with a role and a relationship.
 5. **Implement** with the lightest tool that fits.
 6. **Verify.** Record the interaction and step through it frame by frame. A wave and a queue look the same at full speed in your head and different on the recording. Run the interruption checks. Then imagine the 50th use of the day. If you'd skip it, cut it.
 
@@ -162,7 +159,7 @@ One row per moving element, in start order:
 
 ### Part 2 — What doesn't move, and why
 
-List up to 5 elements you deliberately removed motion from, each with its reason. If you removed none, say so.
+List up to 5 elements you deliberately removed motion from, each with its reason ("Menu items: one entrance per container, the panel carries them"). If you removed none, say so.
 
 ### Part 3 — Feel check
 
@@ -171,179 +168,3 @@ Say what can't be judged from code: whether the stagger reads as a wave, whether
 ## Tone
 
 Talk in relationships and moments ("the lines land with the click"), not adjectives. When a sequence is fine as it is, say so. When the right choreography is no choreography at all, say that too.
-
-# Choreography Recipes
-
-Copy-ready patterns. The values are starting points, so tune them on a recording.
-
-## Overlap: CSS stagger with a delay variable
-
-```tsx
-<div className="stagger">
-  <h1 style={{ "--delay": "0ms" }}>Title</h1>
-  <p style={{ "--delay": "0ms" }}>First paragraph, same beat as the title</p>
-  <p style={{ "--delay": "120ms" }}>Supporting paragraph</p>
-  <div style={{ "--delay": "200ms" }}>CTAs</div>
-</div>
-```
-
-```css
-.stagger > * {
-  animation: enter 0.6s ease both;
-  animation-delay: var(--delay, 0ms);
-}
-
-@keyframes enter {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .stagger > * {
-    animation-name: fade;
-    animation-delay: 0ms;
-  }
-  @keyframes fade {
-    from { opacity: 0; }
-  }
-}
-```
-
-- `both` is required. `backwards` applies the first keyframe during the delay, so later items don't flash their final state before they animate. `forwards` keeps the end state.
-- Changing a custom property on a parent recalculates styles for every descendant. That's fine for a one-shot entrance, but don't drive per-frame values (a drag) through an inherited variable on a large tree.
-
-## Overlap: Motion variants with a non-uniform stagger
-
-```tsx
-import { motion, stagger } from "motion/react";
-
-const list = {
-  hidden: {},
-  show: { transition: { delayChildren: stagger(0.06, { ease: "easeOut" }) } },
-};
-
-const lead = {
-  hidden: { opacity: 0, y: 12 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.5, ease: [0.23, 1, 0.32, 1] } },
-};
-
-const support = {
-  hidden: { opacity: 0, y: 6 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.4, ease: [0.23, 1, 0.32, 1] } },
-};
-
-const decoration = {
-  hidden: { opacity: 0 },
-  show: { opacity: 1, transition: { duration: 0.3 } },
-};
-
-<motion.section variants={list} initial="hidden" animate="show">
-  <motion.span variants={decoration}>New</motion.span>
-  <motion.h1 variants={lead}>Title</motion.h1>
-  <motion.p variants={support}>Subtitle</motion.p>
-  <motion.div variants={support}>CTAs</motion.div>
-</motion.section>
-```
-
-- Each role gets its own variant (distance, duration). The stagger only sets *when* each one starts.
-- `stagger(0.05, { from: "center" })` radiates out from the middle. Use a number index to radiate from the item the user interacted with.
-- Older Motion versions use `staggerChildren: 0.06` instead of `delayChildren: stagger(...)`.
-- For long lists, give items beyond the first 5 the same delay as the 5th, so the group never takes longer than ~300ms.
-
-## Together: remove the exiting element from the flow
-
-```tsx
-<ul>
-  <AnimatePresence mode="popLayout" initial={false}>
-    {chips.map((chip) => (
-      <motion.li
-        key={chip.id}
-        layout
-        exit={{ opacity: 0, scale: 0.95 }}
-        transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
-      >
-        {chip.label}
-      </motion.li>
-    ))}
-  </AnimatePresence>
-</ul>
-```
-
-Without a library: before running the exit, read the element's offset, set `position: absolute` with that `top`/`left` on it (the parent needs `position: relative`), then animate it out. Animate the siblings with FLIP or let them reflow.
-
-## Together: crossfade views in a resizing container
-
-The container's height and the content swap are one object: same duration, same easing family. Measure the content height, animate the container's height with a strong ease-out (~0.27s), and crossfade the keyed child views inside with `AnimatePresence mode="popLayout"` (opacity plus a scale of 0.96). Scale the fade's duration with how far the container moves: `min(max(abs(newHeight - oldHeight) / 500, 0.15), 0.27)` seconds.
-
-- The height uses a strong `ease-out`, and the content uses a lighter curve from the same family, so the swap stays visible without falling out of sync.
-- `key` on the child is what tells `AnimatePresence` a view left. A missing key is the first thing to check when an exit doesn't play.
-- If the container is part of a larger component (a drawer), bring that component's own open duration in line with this one so the whole thing feels like one entity.
-
-## Direction-aware steps
-
-```tsx
-const [[step, direction], setStep] = useState([0, 0]);
-const go = (d: 1 | -1) => setStep(([s]) => [s + d, d]);
-
-const variants = {
-  initial: (d: number) => ({ x: `${110 * d}%`, opacity: 0 }),
-  active: { x: "0%", opacity: 1 },
-  exit: (d: number) => ({ x: `${-110 * d}%`, opacity: 0 }),
-};
-
-<MotionConfig transition={{ type: "spring", duration: 0.5, bounce: 0 }}>
-  <AnimatePresence mode="popLayout" initial={false} custom={direction}>
-    <motion.div key={step} custom={direction} variants={variants} initial="initial" animate="active" exit="exit">
-      {content}
-    </motion.div>
-  </AnimatePresence>
-  <motion.div layout>{/* Back / Continue follow the height change */}</motion.div>
-</MotionConfig>
-```
-
-`custom` goes on **both** `AnimatePresence` and the child. The exiting child reads the latest direction from `AnimatePresence`. Without that, it uses the direction it had when it mounted.
-
-For small containers or similar views, swap the 110% slide for a crossfade with an 8px shift and a light blur.
-
-## Sequence: one draw after another
-
-```css
-.square {
-  animation: draw 0.6s cubic-bezier(0.645, 0.045, 0.355, 1) forwards;
-}
-
-.checkmark {
-  animation: draw 0.4s cubic-bezier(0.645, 0.045, 0.355, 1) forwards;
-  animation-delay: 0.5s; /* just before the square's 0.6s ends */
-}
-
-@keyframes draw {
-  to { stroke-dashoffset: 0; }
-}
-```
-
-With `pathLength="100"` on both paths, `stroke-dasharray: 100; stroke-dashoffset: 100` hides each one with round numbers. Starting the checkmark 0.1s before the square finishes makes the handoff read as one gesture.
-
-## Sequence: morph between two rich states with a crossfade
-
-`mode="wait"` is the safe default when a container changes width *and* height between dense views. To keep a crossfade anyway:
-
-1. Render the active view twice. Copy A animates only the **enter**. Copy B is `position: absolute`, sits at `opacity: 0`, and only becomes visible while **exiting**: its exit is a keyframe that starts at `opacity: 1` and fades out.
-2. Give the exiting copy its own transform depending on where the container is going. Scale it up if the next state is larger and down if it's smaller, with `scaleX` pulling it toward the center when the container narrows so it doesn't bleed out of the edges.
-3. With a handful of states, hardcode these values (and the spring bounce) per state pair, and pass them through `custom`. Smaller states get more bounce.
-
-## Carry: steer a shared layout animation through its parent
-
-You can't customize the path a `layoutId` animation takes, but you can move the container it lands in: animate the parent (for example `y: 73` after a 0.13s delay, 0.3s strong ease-out) and the images morph into the bin *and* drop with it. Show the bin's front face with a delay timed to when the images have almost landed, so they never visibly pass through it.
-
-## Imperative orchestration (`useAnimate`)
-
-Use this only when several elements coordinate across several events and you need to await completion.
-
-- Keep a list of running animations; before starting a new set, stop every one in the list, so sequences never stack.
-- Await `Promise.all` of the new set when the durations differ.
-- A repeat action (a click after a hover) plays the same proportions earlier in the timeline.
-- Start an idle loop (delay ~2.5s, `repeat: Infinity`, `repeatDelay` ~6s) only after the reset on hover-out has finished, and track it in the same list so the next interaction stops it.
-- Target elements with `data-animate` selectors inside the scope instead of keeping a ref per element.

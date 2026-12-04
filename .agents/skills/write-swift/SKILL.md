@@ -1,9 +1,7 @@
 ---
-name: "write-swift"
-description: "Write modern Swift well: value types, Swift 6 concurrency, actors, generics, API design, performance, ARC, Swift Testing, macros; use when writing, reviewing or fixing Swift."
+name: write-swift
+description: How to write modern Swift well — modeling with value types, Swift 6 data-race safety and approachable concurrency (@concurrent, main-actor-by-default, actors, task groups), protocols and generics (some vs any), API design, performance and ARC, Swift Testing, macros, and the modern language features agents don't know about yet. Use when writing, reviewing, or migrating Swift, or when a concurrency error, a hang, a data race, a retain cycle, or a performance problem needs fixing.
 ---
-
-<!-- From emilkowalski/skills. -->
 
 # Write Swift
 
@@ -23,14 +21,14 @@ The through-line: **Swift is a progressive-disclosure language. Start with the s
 
 Model this hierarchy of defaults. Move down a level only with a reason you can state:
 
-| Need | Reach for | Move down only when |
-| --- | --- | --- |
-| Data | `struct` / `enum` | you need identity, sharing, or inheritance |
-| Abstraction | concrete type | you have repeated code across types |
-| Polymorphism | `some P` (generic) | you need heterogeneous storage → `any P` |
-| Execution | main actor, synchronous | profiling shows a hang → `async` → `@concurrent` → `actor` |
-| Memory | `Array`, `String` | profiling shows the cost → `InlineArray`, `Span` |
-| Safety | safe API | C interop or a measured hot path → `Unsafe*` |
+| Need         | Reach for               | Move down only when                                        |
+| ------------ | ----------------------- | ---------------------------------------------------------- |
+| Data         | `struct` / `enum`       | you need identity, sharing, or inheritance                 |
+| Abstraction  | concrete type           | you have repeated code across types                        |
+| Polymorphism | `some P` (generic)      | you need heterogeneous storage → `any P`                   |
+| Execution    | main actor, synchronous | profiling shows a hang → `async` → `@concurrent` → `actor` |
+| Memory       | `Array`, `String`       | profiling shows the cost → `InlineArray`, `Span`           |
+| Safety       | safe API                | C interop or a measured hot path → `Unsafe*`               |
 
 ---
 
@@ -327,25 +325,25 @@ Agents routinely write the older, longer form of all of these.
 
 **Rows marked ⚠ are Swift 6.4, which has not shipped.** The current release is 6.3.x. Their proposals are accepted and implemented in main, so they are safe to plan around and unsafe to write today — check the project's toolchain before using one, and prefer the older form if it targets 6.3 or earlier.
 
-| Instead of | Write | Since |
-| --- | --- | --- |
-| Nested ternaries; an immediately-called closure to initialize a `let` | `if`/`switch` **expressions** | 5.9 |
-| Overloads for 1, 2, 3… arguments | **parameter packs** (`each T`), and `for` over a pack | 5.9 packs; 6.0 iteration |
-| `ObservableObject` + `@Published` on every property | **`@Observable`** | 5.9 |
-| Polling an object for changes | **`Observations { ... }`** — an `AsyncSequence` of transactional updates | 6.2 |
-| `NotificationCenter` with stringly-typed `userInfo` | concrete notification types (`MainActorMessage` / `AsyncMessage`) | 6.2 |
-| `Process` + pipes for scripting | the **Subprocess** package (`AsyncBufferSequence.strings()` for line-by-line output; 1.0 lands with 6.4) | 6.2+ |
-| Hand-rolled string index math | **Swift Regex** — literals for brevity, `RegexBuilder` for structure | 5.7 |
-| `[String]` of fixed size in a hot path | **`InlineArray<N, T>`** | 6.2 |
-| `withUnsafeBufferPointer` | **`.span`** / **`.bytes`** (`RawSpan`) / `OutputSpan` | 6.2 |
-| Manual `Task.isCancelled` juggling to finish a write | `Task` **cancellation shield** (SE-0504) | 6.4 ⚠ |
-| Rebuilding a dictionary by hand to use the key | **`mapKeyedValues`** | 6.4 ⚠ |
-| `@available(iOS ..., macOS ..., tvOS ..., watchOS ..., visionOS ...)` | **`@available(anyAppleOS ...)`** | 6.4 ⚠ |
-| `Rocket.SaturnV` when a type shadows a module | **module selector** `Rocket::SaturnV` | 6.3 |
-| Blanket "warnings as errors" | **`@diagnose`** per declaration / warning group | 6.4 ⚠ |
-| `@unchecked Sendable` because of a `weak var` | `weak let`; or state non-sendability with **`~Sendable`** | 6.4 ⚠ |
-| Manually parsing binary formats with pointers | **Swift Binary Parsing** (`ParserSpan`, overflow-checked parsing initializers) | 6.2 |
-| Awkward test function names | **raw identifiers**: `` @Test func `fruits have a tropical climate`() `` | 6.2 |
+| Instead of                                                            | Write                                                                                                    | Since |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ----- |
+| Nested ternaries; an immediately-called closure to initialize a `let` | `if`/`switch` **expressions**                                                                            | 5.9   |
+| Overloads for 1, 2, 3… arguments                                      | **parameter packs** (`each T`), and `for` over a pack                                                    | 5.9 packs; 6.0 iteration |
+| `ObservableObject` + `@Published` on every property                   | **`@Observable`**                                                                                        | 5.9   |
+| Polling an object for changes                                         | **`Observations { ... }`** — an `AsyncSequence` of transactional updates                                 | 6.2   |
+| `NotificationCenter` with stringly-typed `userInfo`                   | concrete notification types (`MainActorMessage` / `AsyncMessage`)                                        | 6.2   |
+| `Process` + pipes for scripting                                       | the **Subprocess** package (`AsyncBufferSequence.strings()` for line-by-line output; 1.0 lands with 6.4) | 6.2+  |
+| Hand-rolled string index math                                         | **Swift Regex** — literals for brevity, `RegexBuilder` for structure                                     | 5.7   |
+| `[String]` of fixed size in a hot path                                | **`InlineArray<N, T>`**                                                                                  | 6.2   |
+| `withUnsafeBufferPointer`                                             | **`.span`** / **`.bytes`** (`RawSpan`) / `OutputSpan`                                                    | 6.2   |
+| Manual `Task.isCancelled` juggling to finish a write                  | `Task` **cancellation shield** (SE-0504)                                                                 | 6.4 ⚠ |
+| Rebuilding a dictionary by hand to use the key                        | **`mapKeyedValues`**                                                                                     | 6.4 ⚠ |
+| `@available(iOS ..., macOS ..., tvOS ..., watchOS ..., visionOS ...)` | **`@available(anyAppleOS ...)`**                                                                         | 6.4 ⚠ |
+| `Rocket.SaturnV` when a type shadows a module                         | **module selector** `Rocket::SaturnV`                                                                    | 6.3   |
+| Blanket "warnings as errors"                                          | **`@diagnose`** per declaration / warning group                                                          | 6.4 ⚠ |
+| `@unchecked Sendable` because of a `weak var`                         | `weak let`; or state non-sendability with **`~Sendable`**                                                | 6.4 ⚠ |
+| Manually parsing binary formats with pointers                         | **Swift Binary Parsing** (`ParserSpan`, overflow-checked parsing initializers)                           | 6.2   |
+| Awkward test function names                                           | **raw identifiers**: `` @Test func `fruits have a tropical climate`() ``                                 | 6.2   |
 
 Also worth knowing: **Swift Regex parsers compose with Foundation's real parsers** (`.date(...)`, `.currency(...)`) — never hand-roll date or number parsing inside a regex. Make the locale explicit rather than inheriting the system's. And use `NegativeLookahead` or `Local` (atomic groups) to stop a pattern backtracking across a whole input.
 
@@ -368,30 +366,31 @@ You can turn strict checking back off and ship; every fix you made is a genuine 
 
 ## Quick Reference
 
-| Need | Reach for | Not |
-| --- | --- | --- |
-| A data type | `struct` / `enum` | `class` without identity or sharing |
-| Shared mutable state | `actor`, or `@MainActor` class | `class` + a lock you must remember |
-| Move work off the main thread | `@concurrent func … async` | `Task.detached`, `DispatchQueue.global()` |
-| A library API's isolation | `nonisolated` | `@MainActor`, `@concurrent` |
-| Fixed number of parallel jobs | `async let` | N unstructured `Task`s |
-| Dynamic number of parallel jobs | `withTaskGroup` (bounded) | one task per element, unbounded |
-| Children that return nothing | `withDiscardingTaskGroup` | `withTaskGroup` you never drain |
-| Work tied to a UI event | `Task { }` inside the callback | making the callback `async` |
-| Fixing a data race | stop sharing the object | `@unchecked Sendable` |
-| A shared model class | non-`Sendable`, or `@MainActor` | `Sendable` + manual locking |
-| Blocking primitive across `await` | nothing — restructure | `DispatchSemaphore`, `NSCondition` |
-| Polymorphism | `some P` | `any P` unless you need storage |
-| Heterogeneous collection | `[any P]` | a class hierarchy |
-| Shared behavior, no customization | constrained `extension` | a new protocol |
-| A customization point | protocol **requirement** | a method only in an extension |
-| Breaking a reference cycle | restructure to a tree | `weak` + `withExtendedLifetime` |
-| Removing matching elements | `removeAll(where:)` — O(n) | `remove(at:)` in a loop — O(n²) |
-| Direct access to contiguous memory | `.span` | `withUnsafeBufferPointer` |
-| Fixed-size buffer in a hot path | `InlineArray<N, T>` | `Array` |
-| A new test | `@Test` + `#expect` | `XCTestCase` + `XCTAssertEqual` |
-| The same test over many inputs | `@Test(arguments:)` | a `for` loop, or copy-paste |
-| Halting a test on failure | `try #require` | `continueAfterFailure = false` |
-| A temporarily broken test | `withKnownIssue` | `.disabled`, or commenting it out |
-| Diagnostics in shipping code | `Logger` + a correlation ID | `print` |
-| Deciding to optimize | Instruments on a profiled test | intuition |
+| Need                               | Reach for                       | Not                                       |
+| ---------------------------------- | ------------------------------- | ----------------------------------------- |
+| A data type                        | `struct` / `enum`               | `class` without identity or sharing       |
+| Shared mutable state               | `actor`, or `@MainActor` class  | `class` + a lock you must remember        |
+| Move work off the main thread      | `@concurrent func … async`      | `Task.detached`, `DispatchQueue.global()` |
+| A library API's isolation          | `nonisolated`                   | `@MainActor`, `@concurrent`               |
+| Fixed number of parallel jobs      | `async let`                     | N unstructured `Task`s                    |
+| Dynamic number of parallel jobs    | `withTaskGroup` (bounded)       | one task per element, unbounded           |
+| Children that return nothing       | `withDiscardingTaskGroup`       | `withTaskGroup` you never drain           |
+| Work tied to a UI event            | `Task { }` inside the callback  | making the callback `async`               |
+| Fixing a data race                 | stop sharing the object         | `@unchecked Sendable`                     |
+| A shared model class               | non-`Sendable`, or `@MainActor` | `Sendable` + manual locking               |
+| Blocking primitive across `await`  | nothing — restructure           | `DispatchSemaphore`, `NSCondition`        |
+| Polymorphism                       | `some P`                        | `any P` unless you need storage           |
+| Heterogeneous collection           | `[any P]`                       | a class hierarchy                         |
+| Shared behavior, no customization  | constrained `extension`         | a new protocol                            |
+| A customization point              | protocol **requirement**        | a method only in an extension             |
+| Breaking a reference cycle         | restructure to a tree           | `weak` + `withExtendedLifetime`           |
+| Removing matching elements         | `removeAll(where:)` — O(n)      | `remove(at:)` in a loop — O(n²)           |
+| Direct access to contiguous memory | `.span`                         | `withUnsafeBufferPointer`                 |
+| Fixed-size buffer in a hot path    | `InlineArray<N, T>`             | `Array`                                   |
+| A new test                         | `@Test` + `#expect`             | `XCTestCase` + `XCTAssertEqual`           |
+| The same test over many inputs     | `@Test(arguments:)`             | a `for` loop, or copy-paste               |
+| Halting a test on failure          | `try #require`                  | `continueAfterFailure = false`            |
+| A temporarily broken test          | `withKnownIssue`                | `.disabled`, or commenting it out         |
+| Diagnostics in shipping code       | `Logger` + a correlation ID     | `print`                                   |
+| Deciding to optimize               | Instruments on a profiled test  | intuition                                 |
+

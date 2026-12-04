@@ -1,9 +1,7 @@
 ---
-name: "animate"
-description: "Build one animation from scratch in the right order: should it animate, purpose, tool, properties, curve and duration, interruption, exit. Writes the code."
+name: animate
+description: Build an animation from scratch, making the decisions in the order that determines whether it feels right — should it animate at all, what purpose, which tool, which properties, which curve and duration, how it interrupts, how it exits. Writes the implementation. Use when asked to animate something, add motion, make a component feel alive, or build a transition. For critiquing existing motion use review-animations; for auditing a whole codebase use improve-animations.
 ---
-
-<!-- From emilkowalski/skills. The recipes file is inlined at the end. -->
 
 # Building Animations
 
@@ -15,7 +13,7 @@ When this skill is first invoked without a specific question, respond only with:
 
 Do not provide any other information until the user asks a question.
 
-A construction skill. It does ONE thing: turn a request for motion into an implementation that would survive a strict review. It does not audit a codebase (that's `improve-animations`), critique a diff (that's `review-animations`), or hunt for places that could animate (that's `find-animation-opportunities`).
+A construction skill. It does ONE thing: turn a request for motion into an implementation that would survive a strict review. It does not audit a codebase (that's `improve-animations`), critique a diff (that's `review-animations`), hunt for places that could animate (that's `find-animation-opportunities`), or build for React Native (that's `animate-expo`).
 
 ## Operating Posture
 
@@ -80,13 +78,11 @@ Walk down; stop at the first that fits.
 
 CSS animations beat JS under load — on `transform`/`opacity` they run on the compositor, while `requestAnimationFrame`-based animation drops frames while the browser loads, scripts, or paints. Use CSS for predetermined motion, JS for dynamic and interruptible motion.
 
-In a native SwiftUI or UIKit app, the same decisions apply with the platform's tools: implicit/explicit animations and transitions for simple state changes, springs for anything a gesture can touch.
-
-If the task needs a *component* rather than an animation — a toast, a drawer, a command menu, a dropdown — prefer a well-built existing component over hand-rolling one. Hand-rolling those is how you end up with a `<div>` dropdown and no focus management.
+If the task needs a *component* rather than an animation — a toast, a drawer, a command menu, a dropdown — stop and read `../pick-ui-library/SKILL.md` to pick one. Hand-rolling those is how you end up with a `<div>` dropdown and no focus management.
 
 ### 4. Pick the properties
 
-- **`transform` and `opacity` only.** They skip layout and paint and run on the GPU. `width`/`height`/`margin`/`padding`/`top`/`left` trigger all three. (`clip-path` is the sanctioned fourth — see the recipes. `height` is tolerated only for accordions, where there's no transform equivalent.)
+- **`transform` and `opacity` only.** They skip layout and paint and run on the GPU. `width`/`height`/`margin`/`padding`/`top`/`left` trigger all three. (`clip-path` is the sanctioned fourth — see RECIPES.md. `height` is tolerated only for accordions, where there's no transform equivalent.)
 - **Never `scale(0)`.** Start from `scale(0.9–0.97)` + `opacity: 0`. Nothing in the real world appears from nothing.
 - **`transform-origin` at the trigger** for popovers, dropdowns, menus, tooltips — `var(--transform-origin)` in Base UI. **Modals are exempt**; they're not anchored to a trigger, so they stay centered.
 - **Percentages in `translate()`** are relative to the element's own size — `translateY(100%)` moves by its own height whatever the content. Prefer over hardcoded pixels.
@@ -121,7 +117,7 @@ Built-in CSS easings are too weak. Use these:
 --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);     /* iOS-like drawer curve (Ionic) */
 ```
 
-Need a curve that isn't here? Take it from easing.dev or easings.co. Don't hand-roll one.
+Need a curve that isn't here? Take it from [easing.dev](https://easing.dev/) or [easings.co](https://easings.co/). Don't hand-roll one.
 
 **Duration:**
 
@@ -174,6 +170,10 @@ const closedX = reduce ? 0 : '-100%';
 
 Reduced motion means **fewer and gentler** animations, not zero — keep transitions that aid comprehension, remove movement and position changes.
 
+## Recipes
+
+For ready-to-build implementations of the common cases — button press, dropdown, tooltip, modal, drawer, toast, accordion, stagger, hold-to-confirm, tab indicator, scroll reveal, drag-to-dismiss — see [RECIPES.md](RECIPES.md). Load it whenever the request matches one of those components; start from the recipe rather than from a blank file.
+
 ## Never Ship
 
 Self-check before you finish. Each of these is an automatic block in `review-animations`:
@@ -200,275 +200,10 @@ Write the code. Then, in at most a few lines:
 
 - **The gate result** — frequency tier and the named purpose. If something in the request was rejected, say which and why.
 - **The ingredients** — tool, properties, curve, duration or spring config, in one line each.
-- **What to feel-check** — if the result depends on feel you can't judge from code (a crossfade, a spring's bounce, the opacity/height balance in an entering list), say so and point at the check: play it at 2–5× duration or in an animation inspector, step it frame by frame, test gestures on a real device, and look again the next day with fresh eyes.
+- **What to feel-check** — if the result depends on feel you can't judge from code (a crossfade, a spring's bounce, the opacity/height balance in an entering list), say so and point at the check: play it at 2–5× duration or in the DevTools animation inspector, step it frame by frame, test gestures on a real device, and look again the next day with fresh eyes.
 
 Don't pad this into a report. The code is the deliverable.
 
 ## Tone
 
 Opinionated and brief. When the honest answer is "this shouldn't animate," give it — that answer is the reason this skill exists. When feel genuinely can't be settled from code, say so instead of guessing at a value.
-
-# Animation Recipes
-
-Ready-to-build implementations for the cases that come up most. Start from the recipe, then adapt — don't rebuild from scratch. Curves are the `--ease-out`, `--ease-in-out`, and `--ease-drawer` tokens above.
-
-## Button press
-
-```css
-.button {
-  transition: transform 160ms var(--ease-out);
-}
-
-.button:active {
-  transform: scale(0.97);
-}
-```
-
-`scale()` scales children too — the label and icons come along, which is what makes it read as a physical press. No hover gating needed here: `:active` is a real press on touch.
-
-## Dropdown, popover, menu, select
-
-```css
-.popover {
-  transform-origin: var(--transform-origin); /* Base UI supplies this */
-  transition:
-    opacity 200ms var(--ease-out),
-    transform 200ms var(--ease-out);
-}
-
-.popover[data-starting-style],
-.popover[data-ending-style] {
-  opacity: 0;
-  transform: scale(0.95);
-}
-```
-
-The `transform-origin` is the whole point — the panel should look like it came out of the thing you clicked.
-
-## Tooltip
-
-```css
-.tooltip {
-  transform-origin: var(--transform-origin);
-  transition:
-    transform 125ms var(--ease-out),
-    opacity 125ms var(--ease-out);
-}
-
-.tooltip[data-starting-style],
-.tooltip[data-ending-style] {
-  opacity: 0;
-  transform: scale(0.97);
-}
-
-/* Once one tooltip is open, neighbours open instantly */
-.tooltip[data-instant] {
-  transition-duration: 0ms;
-}
-```
-
-The initial delay prevents accidental activation. After that, skipping both the delay and the animation makes the whole toolbar feel faster.
-
-## Modal
-
-```css
-.modal {
-  transform-origin: center; /* exempt — not anchored to a trigger */
-  transition:
-    opacity 250ms var(--ease-out),
-    transform 250ms var(--ease-out);
-}
-
-.modal[data-starting-style],
-.modal[data-ending-style] {
-  opacity: 0;
-  transform: scale(0.96);
-}
-
-.backdrop {
-  transition: opacity 250ms var(--ease-out);
-}
-```
-
-Animate the backdrop's opacity alongside it so they read as one surface.
-
-## Drawer / sheet
-
-```css
-.drawer {
-  transform: translateY(0);
-  transition: transform 500ms var(--ease-drawer);
-}
-
-.drawer[data-closed] {
-  transform: translateY(100%);
-}
-```
-
-Add drag and it becomes a gesture problem — see **Drag to dismiss** below.
-
-## Toast
-
-```css
-.toast {
-  opacity: 1;
-  transform: translateY(0);
-  transition:
-    opacity 400ms ease,
-    transform 400ms ease;
-
-  @starting-style {
-    opacity: 0;
-    transform: translateY(100%);
-  }
-}
-```
-
-- `ease` rather than `ease-out`, slightly slower than typical UI: Sonner reads as elegant partly because its motion is tuned to the component's personality rather than to the generic UI budget.
-- If `@starting-style` isn't available, fall back to a mount flag (`data-mounted`).
-
-When toasts stack and the list reflows, the opacity change has to work against the height change. There's no formula for that pair — adjust until it feels right, then check it again the next day.
-
-## Accordion / collapse
-
-```css
-.content {
-  overflow: hidden;
-  transition:
-    height 200ms var(--ease-out),
-    opacity 200ms var(--ease-out);
-}
-```
-
-Keep it short — this is one of the few animations that costs layout on every frame. Measure the content height in JS (or use a headless primitive that supplies it) rather than animating to `auto`.
-
-## Stagger a group entrance
-
-For a list or grid the user sees occasionally — not for a list they scroll past all day. Use one entrance per container, with non-uniform delays.
-
-```css
-.item {
-  opacity: 0;
-  transform: translateY(8px);
-  animation: fadeIn 300ms var(--ease-out) forwards;
-}
-
-.item:nth-child(2) { animation-delay: 50ms; }
-.item:nth-child(3) { animation-delay: 90ms; }
-.item:nth-child(4) { animation-delay: 120ms; }
-
-@keyframes fadeIn {
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-```
-
-Stagger is decorative — it must never block interaction while it plays.
-
-## Hold to confirm
-
-```css
-.overlay {
-  clip-path: inset(0 100% 0 0);
-  transition: clip-path 200ms var(--ease-out); /* release: snappy */
-}
-
-.button:active .overlay {
-  clip-path: inset(0 0 0 0);
-  transition: clip-path 2s linear;             /* press: slow and deliberate */
-}
-
-.button:active {
-  transform: scale(0.97);
-}
-```
-
-`linear` is correct here — the fill is a progress indicator, and progress shouldn't ease.
-
-## Tab indicator with a color transition
-
-Duplicate the tab list. Style the copy as the active state — different background, different text color. Clip the copy so only the active tab shows, and animate the clip on change:
-
-```css
-.tabs-active-copy {
-  clip-path: inset(0 60% 0 20%); /* driven by the active tab's position */
-  transition: clip-path 250ms var(--ease-in-out);
-}
-```
-
-The text and background change together, in perfect sync, because they're one element being revealed rather than two colors being interpolated.
-
-## Scroll reveal
-
-Marketing surfaces only. Don't do this to functional UI a user visits daily.
-
-```css
-.reveal {
-  clip-path: inset(0 0 100% 0);
-  transition: clip-path 600ms var(--ease-in-out);
-}
-
-.reveal[data-visible] {
-  clip-path: inset(0 0 0 0);
-}
-```
-
-Trigger with `IntersectionObserver`, or Motion's `useInView` with `{ once: true, margin: "-100px" }`. Fire it once.
-
-## Drag to dismiss
-
-Springs, not durations, because the user can reverse mid-motion.
-
-```js
-// Dismiss on a flick, not just on distance
-const timeTaken = Date.now() - dragStartTime.current;
-const velocity = Math.abs(swipeAmount) / timeTaken;
-
-if (Math.abs(swipeAmount) >= SWIPE_THRESHOLD || velocity > 0.11) {
-  dismiss();
-}
-```
-
-```js
-// Set transform on the dragged element directly.
-element.style.transform = `translateY(${distance}px)`;
-```
-
-Four details that separate a good drag from a bad one:
-
-- **Pointer capture** once the drag starts, so it continues when the pointer leaves the element's bounds.
-- **Multi-touch protection** — `if (isDragging) return` on new touch points, or switching fingers mid-drag makes the element jump.
-- **Damping past boundaries** — dragging beyond a natural edge moves the element less the further it goes.
-- **Friction, not a wall** — allow the over-drag with rising resistance rather than refusing it.
-
-Settle with a spring so an interrupted drag keeps its velocity: `{ type: "spring", duration: 0.5, bounce: 0.2 }`.
-
-## Masking a crossfade that won't settle
-
-```css
-.content {
-  transition:
-    filter 200ms ease,
-    opacity 200ms ease;
-}
-
-.content.transitioning {
-  filter: blur(2px);
-  opacity: 0.7;
-}
-```
-
-Without blur the eye reads two distinct objects swapping. Blur blends them into one perceived transformation. Keep it under 20px.
-
-## Programmatic, without a library
-
-```js
-element.animate(
-  [{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0 0)' }],
-  { duration: 1000, fill: 'forwards', easing: 'cubic-bezier(0.77, 0, 0.175, 1)' }
-);
-```
-
-Hardware-accelerated, interruptible, no bundle cost.
