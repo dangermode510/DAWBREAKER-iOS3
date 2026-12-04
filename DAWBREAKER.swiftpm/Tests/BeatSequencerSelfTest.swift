@@ -362,7 +362,9 @@ import Foundation
 
         // Scale Lock leaves the lanes' pads alone (E major has no C).
         s.setKey(root: 4, scaleID: "major", scaleLock: true)
-        check(notes(kickID).allSatisfy { $0.pitch == NoteName.sampleRoot } && s.scaleLockMask(for: kickID) == 0 && s.scaleLockMask(for: other.id) != 0,
+        check(notes(kickID).allSatisfy { $0.pitch == NoteName.sampleRoot }
+              && s.scaleLockMask(for: kickID) == s.project.key.highlightMask
+              && s.scaleLockMask(for: other.id) != 0,
               "R SEQ STACK: Scale Lock must not move a lane's notes")
         // BreaKing's pads (C3 up, a semitone a pad) are never moved by Scale Lock, the key or Song Transpose.
         var bk = Track(name: "BREAKING", kind: .midi)

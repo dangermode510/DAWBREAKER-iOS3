@@ -25,9 +25,9 @@ import Foundation
         let arpID = rack().loaded[0].instanceID
 
         check(rack().recordPoint == nil && rack().recordPointTitle == "Input", "R MIDI RECORD POINT: a track records at its input by default")
-        check(rack().recordChoices.map(\.title) == ["Input (before MIDI FX)", "After ARP", "After KEYMAP"], "R MIDI RECORD POINT: the choices are the input and after each MIDI FX, in chain order")
+        check(rack().recordChoices.map(\.title) == ["Input (before MIDI FX)", "After ARPEGGIATOR", "After KEYMAP"], "R MIDI RECORD POINT: the choices are the input and after each MIDI FX, in chain order")
         s.toggleMidiRecordPoint(channelID: keys.id, at: arpID)
-        check(rack().recordPoint == arpID && rack().recordPointTitle == "After ARP", "R MIDI RECORD POINT: Record MIDI to Track Here on ARP")
+        check(rack().recordPoint == arpID && rack().recordPointTitle == "After ARPEGGIATOR", "R MIDI RECORD POINT: Record MIDI to Track Here on ARPEGGIATOR")
         check(s.project.track(keys.id).map { s.mixerStrip($0).midiFX.map(\.recordsHere) } == [true, false], "R MIDI RECORD POINT: the mixer slot carries the mark")
         s.undo()
         check(rack().recordPoint == nil, "R MIDI RECORD POINT: one undo step")

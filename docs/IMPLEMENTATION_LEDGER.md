@@ -28,6 +28,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 - Picking a chord in the piano roll now activates Stamp immediately and keeps it as the Command alternate once Pointer is restored; the menu and `R STAMP` session test use that same behavior. The `R DRAG-SELECT` empty-space fixture now uses beats 6.25–7.75, which are actually between the second track's clip ending at beat 6 and the next clip starting at beat 8. Both session checks require an iPad run.
 
+### Sequencer and MIDI record-point diagnostic reconciliation
+
+- The sequencer Scale Lock check now verifies that drum step pitches remain at their pad address while the piano roll's scale mask remains active, matching the existing lane editing rule. Record MIDI to Track Here checks now use the stock processor's current “ARPEGGIATOR” display name. These change the iPad session assertions, not the audio engine; a new device run is required.
+
 ### Mixer slot reorder and expandable Audio FX diagnostic
 
 - A mixer plug-in slot dragged to the far end could land one slot early. The shared reorder plan clamped the moving slot exactly onto the last slot's midpoint, then treated that tie as before it. The plan now resolves midpoint ties in the drag direction, preserving upward moves and the separate edge-based FX rack rule. `tools/quickreorder` passed 496 checks including forward/reverse boundaries; `tools/pluginslots` passed 61 rule checks.
