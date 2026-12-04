@@ -608,6 +608,7 @@ enum SelfTest {
             Stage("kitRegistry") { check in kitRegistryRegressions(check) },
             Stage("Timeline") { check in TimelineSelfTest.run(check) },
             Stage("SongEnd") { check in SongEndSelfTest.run(check) },
+            Stage("ArrangementMarkers") { check in ArrangementMarkerSelfTest.run(check) },
             Stage("Cycle") { check in CycleSelfTest.run(check) },
             Stage("LibrarySearch") { check in LibrarySearchSelfTest.run(check) },
             Stage("PluginFolders") { check in PluginFoldersSelfTest.run(check) },

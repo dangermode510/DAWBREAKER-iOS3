@@ -22,6 +22,14 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 - MIDI clips now have a Groove Pool menu to extract a sixteenth-step timing/accent template from the clip as heard, apply a saved template to the selected MIDI clips, or remove a template. Audio clips can also extract a template from detected transients and 20 ms onset peaks; analysis runs on a background queue in overlapping eight-second chunks with a bounded 4,096-onset result. Templates are saved in the project and bounded to 64; recall sanitizes damaged values and duplicate names/IDs. A full pool appears in native 16-item submenus. Capture, application and deletion are undoable. Applying a template writes any active region quantize timing first and switches that grid off so it cannot erase the new groove; the other playback rows remain. The audio callback has no new work. Source: `Model/GroovePool.swift`, `Model/AudioGrooveAnalysis.swift`, `Model/Session+GroovePool.swift`, `Model/Project.swift`, `UI/RegionParameterMenu.swift`, `UI/AudioClipMenu.swift`. `tools/groovepool` covers timing, accents, audio onsets across a chunk boundary and a trimmed region, phase, strums, bounds and persistence. Audio onset feel and the iPad menus still need device validation.
 
+### Arrangement markers
+
+- Named markers now live in the project model and use the shared ruler `BeatMap`. A secondary click or two-finger tap on the ruler adds a marker at that fractional beat; clicking a marker's flag offers navigation, rename and removal. The ruler menu also lists saved markers in groups of 16 for navigation. Add, rename and removal use the session undo funnel. Recall bounds the count to 256 and sanitizes invalid positions, duplicate IDs and names. Source: `Model/ArrangementMarker.swift`, `Model/Session+ArrangementMarkers.swift`, `Model/Project.swift`, `UI/TracksRuler.swift`. `tools/arrangementmarkers` passed five value/persistence cases and source wiring. The iPad ruler menu and rendering need device verification; section rearrangement remains open.
+
+### Full Diagnostics build 236 baseline
+
+- The owner supplied a completed iPad run for 0.236.0: 6,910 of 6,950 checks passed in 49.784 s; 40 failed. The reported I/O buffer was 10.667 ms at 48 kHz, output latency 5.833 ms and live input latency unmeasured. The report lacks a Git hash, so the remaining failures cannot be attributed to a precise source revision. The previous build 234 baseline had 67 failures; 27 of those messages are absent from this run. Export clamping, modulation, windows, mixer stalls, shortcuts and several rack/slot and sequencing tests remain red. A fresh device run is needed after fixes; source checks alone cannot clear them.
+
 ### Q-Sampler slice diagnostic
 
 - The build 234 Full Diagnostics slice check still played C#3 after the owner-approved default slice keyboard mapping moved to C1. It now derives both the second-slice and out-of-range notes from the patch's `sliceStartKey`; the current C#1 mapping is also covered by the compiled `tools/sampleslices` voice test. Source: `Tests/QuickSamplerSelfTest.swift`, `Tests/QSSlicesSelfTest.swift`. The full in-app diagnostic check still needs an Apple SDK run.
@@ -643,7 +651,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Audio to MIDI (pitched, drums) | Partial | Low-only pre-snare false-kick failure fixed in `Engine/AudioToMIDI.swift`; existing `R EXTRACT DRUMS` cannot run here without Apple Accelerate; verify on Apple SDK/device |
 | Strip Silence | Built | b3b4e18 |
 | Spectral editing | Missing | |
-| Arrangement markers, section rearrangement | Missing | |
+| Arrangement markers, section rearrangement | Partial | Named undoable markers with ruler navigation built; section rearrangement remains missing, marker UI needs iPad validation |
 | Automatic crossfades, non-destructive fades | Built | fades; automatic crossfade on overlap (Batch 32) |
 | Zero-crossing editing | Partial | Q-Sampler only |
 | Freeze, Bounce in Place | Built | dawbreaker-track-freeze, BounceInPlace |

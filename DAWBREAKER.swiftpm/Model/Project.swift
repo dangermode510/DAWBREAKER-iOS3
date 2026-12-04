@@ -79,6 +79,8 @@ struct Project: Codable, Equatable {
     var mixSnapshots: [MixSnapshot] = []
     /// MIDI timing and accent templates extracted from clips. Stored with the song, undoable.
     var groovePool: [GrooveTemplate] = []
+    /// Named points in the arrangement, saved and undoable.
+    var arrangementMarkers: [ArrangementMarker] = []
 
     /// Auto Assign: every track in `self` that `before` did not have takes the next shade of a
     /// run over `steps` colours (24 or 96), in track order. nil (Static) leaves their colours.
@@ -800,6 +802,7 @@ extension Project {
         mixGroups = (try? c.decodeIfPresent([MixGroup].self, forKey: .mixGroups)) ?? []
         mixSnapshots = (try? c.decodeIfPresent([MixSnapshot].self, forKey: .mixSnapshots)) ?? []
         groovePool = GrooveTemplate.recalled((try? c.decodeIfPresent([GrooveTemplate].self, forKey: .groovePool)) ?? [])
+        arrangementMarkers = ArrangementMarker.recalled((try? c.decodeIfPresent([ArrangementMarker].self, forKey: .arrangementMarkers)) ?? [], songEnd: songEndBeats)
         stampLaneHeights()
     }
 

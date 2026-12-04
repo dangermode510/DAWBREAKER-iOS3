@@ -39,6 +39,11 @@ struct RulerView: View {
     @GestureState private var pressing = false
     /// The trackpad / mouse pointer is over one of the cycle's ends (resize pointer, grips lit).
     @State private var hoverEnd = false
+    @State private var markerMenuBeat = 0.0
+    @State private var markerMenuID: UUID? = nil
+    @State private var markerToRename: UUID? = nil
+    @State private var markerName = ""
+    @State private var showingMarkerRename = false
 
     /// The bar ruler's own height (cycle band over bar numbers).
     static let baseHeight: CGFloat = 36
@@ -107,6 +112,22 @@ struct RulerView: View {
                     .offset(x: map.x(b) + 4, y: numbersY + 2)
                     .allowsHitTesting(false)
             }
+            // Marker flags share BeatMap with the ruler, clips and playhead. Canvas keeps the
+            // full project marker list from creating one SwiftUI view per flag during a pinch.
+            Canvas { context, size in
+                var flags = Path()
+                for marker in session.project.arrangementMarkers {
+                    let x = map.x(marker.beat)
+                    guard x >= -6 && x <= size.width + 6 else { continue }
+                    flags.move(to: CGPoint(x: x - 4, y: numbersY))
+                    flags.addLine(to: CGPoint(x: x + 4, y: numbersY))
+                    flags.addLine(to: CGPoint(x: x, y: numbersY + 6))
+                    flags.closeSubpath()
+                }
+                context.fill(flags, with: .color(Hardware.capBlue))
+            }
+            .frame(width: width, height: height)
+            .allowsHitTesting(false)
             // Cycle bar (yellow band): drag the body to move it, an end to move that
             // locator, an empty stretch to draw a new one; a tap turns Cycle on or off
             // (Model/CycleRuler.swift). One gesture for the whole ruler (below), none on the band.
@@ -127,6 +148,42 @@ struct RulerView: View {
             .updating($pressing) { _, live, _ in live = true }
             .onChanged { g in step(g, cycleH: cycleH, x0: x0, x1: x1) }
             .onEnded { g in ended(g) })
+        .dawContextMenu {
+            if let id = markerMenuID, let marker = session.project.arrangementMarkers.first(where: { $0.id == id }) {
+                Button("Go to \(marker.name)") { session.locate(beats: marker.beat) }
+                Button("Rename Marker…") {
+                    markerToRename = id; markerName = marker.name; showingMarkerRename = true
+                }
+                Button("Remove Marker", role: .destructive) { session.removeArrangementMarker(id) }
+            } else {
+                Button("Add Marker Here") { session.addArrangementMarker(at: markerMenuBeat) }
+                    .disabled(markerMenuBeat >= session.project.songEndBeats || session.project.arrangementMarkers.count >= ArrangementMarker.maximumCount)
+                if !session.project.arrangementMarkers.isEmpty {
+                    Menu("Go to Marker") {
+                        ForEach(0..<((session.project.arrangementMarkers.count + 15) / 16), id: \.self) { group in
+                            Menu("MARKERS \(group * 16 + 1)–\(min((group + 1) * 16, session.project.arrangementMarkers.count))") {
+                                ForEach(Array(session.project.arrangementMarkers.dropFirst(group * 16).prefix(16))) { marker in
+                                    Button(marker.name) { session.locate(beats: marker.beat) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .onDAWContextMenuOpen { point in
+            let beat = max(0, Double(map.beat(at: point.x)))
+            markerMenuBeat = min(session.project.songEndBeats, beat)
+            markerMenuID = session.project.arrangementMarkers.first { abs(map.x($0.beat) - point.x) <= 7 }?.id
+        }
+        .alert("Rename Marker", isPresented: $showingMarkerRename) {
+            TextField("Marker name", text: $markerName)
+            Button("Cancel", role: .cancel) { markerToRename = nil }
+            Button("Save") {
+                if let id = markerToRename { session.renameArrangementMarker(id, to: markerName) }
+                markerToRename = nil
+            }
+        }
         .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { tap in
             if tap.location.y >= cycleH { session.cycleAroundSelection() }
         })
@@ -149,6 +206,7 @@ struct RulerView: View {
         .accessibilityValue(loop.loopEnabled ? "Cycle on, bars \(Int(loop.loopStartBeats / beatsPerBar) + 1) to \(Int(loop.loopEndBeats / beatsPerBar) + 1)" : "Cycle off")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { session.toggleLoop() }
+        .accessibilityAction(named: "Add Marker at Playhead") { session.addArrangementMarker(at: session.playheadBeats) }
     }
 
     /// One step of a press on the bar ruler: the cycle row edits the cycle, the bar-number row
