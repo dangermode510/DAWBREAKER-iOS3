@@ -49,16 +49,20 @@ extension Session {
     /// A plug-in (or console) parameter: the channel is the one that holds the instance.
     func learnTouched(_ target: AutomationTarget, instance: UUID) {
         guard midiLearnOn || modulationPick != nil, let channel = channelHolding(instance: instance) else { return }
-        if modulationPick != nil { modulationTouched(target, channel: channel) }
+        let saved = savedSeries500Target(target, channel: channel)
+        if modulationPick != nil { modulationTouched(saved, channel: channel) }
         guard midiLearnOn else { return }
-        learnTouched(.channel(channel, target))
+        learnTouched(.channel(channel, saved))
     }
 
     func channelHolding(instance: UUID) -> UUID? {
-        project.allChannels.first { c in
+        if let direct = project.allChannels.first(where: { c in
             c.id == instance || c.rack.slot(withInstance: instance) != nil || c.midiRack.slot(withInstance: instance) != nil
                 || c.instrument?.instanceID == instance
-        }?.id
+        }) { return direct.id }
+        if let parent = engine.series500Owner(ofChild: instance)?.ownerID,
+           let channel = project.allChannels.first(where: { $0.rack.slot(withInstance: parent) != nil }) { return channel.id }
+        return project.allChannels.first(where: { series500Child(instance, in: $0) != nil })?.id
     }
 
     // MARK: Messages from the controllers
@@ -180,13 +184,16 @@ extension Session {
         case .volume: return .fader
         case .pan: return .spec(ParameterSpec(id: "learn.pan", label: "PAN", minimum: -1, maximum: 1, defaultValue: 0, unit: .pan))
         case .send(let i): return .spec(ParameterSpec(id: ParameterID("learn.send\(i)"), label: "SEND", minimum: 0, maximum: 1, defaultValue: 0, unit: .none))
-        case .dryWet: return .spec(ParameterSpec(id: "learn.drywet", label: "DRY/WET", minimum: 0, maximum: 1, defaultValue: 1, unit: .none))
+        case .dryWet(let instance):
+            guard track.rack.slot(withInstance: instance) != nil || series500Child(instance, in: track) != nil else { return nil }
+            return .spec(ParameterSpec(id: "learn.drywet", label: "DRY/WET", minimum: 0, maximum: 1, defaultValue: 1, unit: .none))
         case .immersive(let axis):
             return .spec(ParameterSpec(id: ParameterID("learn.3d.\(axis.label)"), label: axis.label,
                                        minimum: axis.range.lowerBound, maximum: axis.range.upperBound, defaultValue: 0, unit: .none))
         case .parameter(let instance, let id):
             if instance == channel { return consoleSpec(id).map { .spec($0) } }
             if let f = track.rack.slot(withInstance: instance), let s = f.slot.automationSpec(id) { return .spec(s) }
+            if let child = series500Child(instance, in: track), let s = child.saved.descriptor?.spec(id) { return .spec(s) }
             if let f = track.midiRack.slot(withInstance: instance), let s = f.slot.midiDescriptor?.spec(id) { return .spec(s) }
             if let inst = track.instrument, inst.instanceID == instance, let s = inst.automationSpec(id) { return .spec(s) }
             if channelHolding(instance: instance) == channel, let h = engine.stockInstance(for: instance) as? StockHostControl,
@@ -212,11 +219,12 @@ extension Session {
         case .volume: return track.faderDecibels
         case .pan: return track.pan
         case .send(let i): return track.sendLevels.indices.contains(i) ? track.sendLevels[i] : 0
-        case .dryWet(let instance): return track.rack.slot(withInstance: instance)?.slot.dryWet
+        case .dryWet(let instance): return track.rack.slot(withInstance: instance)?.slot.dryWet ?? series500Child(instance, in: track)?.saved.dryWet
         case .immersive(let axis): return track.immersive.value(axis)
         case .parameter(let instance, let id):
             if instance == channel { return track.console[id] ?? consoleSpec(id)?.defaultValue }
             if let f = track.rack.slot(withInstance: instance), let v = f.slot.baseValue(id) { return v }
+            if let child = series500Child(instance, in: track), let v = child.saved.baseValue(id) { return v }
             if let f = track.midiRack.slot(withInstance: instance), let s = f.slot.midiDescriptor?.spec(id) { return f.slot.parameters[id] ?? s.defaultValue }
             if let inst = track.instrument, inst.instanceID == instance, let v = inst.baseValue(id) { return v }
             if let h = engine.stockInstance(for: instance) as? StockHostControl { return MainActor.assumeIsolated { h.hostValue(id) } }

@@ -253,9 +253,13 @@ extension Session {
 
     /// `keyFollow: false`: the follow rule's own writes (they never count as a hand pick).
     func setParameter(instance: UUID, _ id: ParameterID, value: Double, keyFollow: Bool = true) {
-        if let rack = engine.series500Owner(ofChild: instance), let parent = rack.ownerID {
-            guard !frozenRefuses(instance: parent) else { return }
-            _ = rack.set(instance, id, value)
+        if let channel = channelHolding(instance: instance), let track = project.track(channel),
+           let child = series500Child(instance, in: track), let runtimeID = child.runtimeID,
+           let rack = engine.series500Owner(ofChild: runtimeID), let parent = rack.ownerID {
+            guard !frozenRefuses(instance: parent), let spec = child.saved.descriptor?.spec(id) else { return }
+            learnTouched(.parameter(instance: instance, id: id), instance: instance)
+            let stored = spec.clamped(value)
+            if rack.set(runtimeID, id, stored) { latch(channel, .parameter(instance: child.saved.instanceID, id: id), stored) }
             return
         }
         guard !frozenRefuses(instance: instance) else { return }      // a frozen track's render holds it
@@ -355,9 +359,13 @@ extension Session {
     }
 
     func setDryWet(instance: UUID, _ value: Double) {
-        if let rack = engine.series500Owner(ofChild: instance), let parent = rack.ownerID {
+        if let channel = channelHolding(instance: instance), let track = project.track(channel),
+           let child = series500Child(instance, in: track), let runtimeID = child.runtimeID,
+           let rack = engine.series500Owner(ofChild: runtimeID), let parent = rack.ownerID {
             guard !frozenRefuses(instance: parent) else { return }
-            _ = rack.set(instance, ParameterLive.dryWetID, value)
+            learnTouched(.dryWet(instance: instance), instance: instance)
+            let stored = min(1, max(0, value))
+            if rack.set(runtimeID, ParameterLive.dryWetID, stored) { latch(channel, .dryWet(instance: child.saved.instanceID), stored) }
             return
         }
         guard !frozenRefuses(instance: instance) else { return }

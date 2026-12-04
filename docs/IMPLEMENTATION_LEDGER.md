@@ -18,6 +18,11 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Native 500 RACK child modulation and automation
+
+- A 500 RACK face addresses its TRIM child with a transient runtime ID, while the project stores a separate child ID. Modulation now saves the child ID and resolves it to the prepared child `SlotNode` in the audio graph. The same mapping provides parameter ranges, current values, MIDI Learn targets, automation choices, readable labels, and direct child parameter / Dry/Wet control. The render callback uses the existing preallocated modulation plan; the new ID lookup and state decoding run only during project or control work. Source: `Model/Session+Series500Targets.swift`, `Model/Session+MIDILearn.swift`, `Model/Session+Modulation.swift`, `Model/Session+Controls.swift`, `Model/Session+PluginControls.swift`, `Engine/AudioEngine.swift`.
+- `R MODULATION` in `Tests/LibraryPagesSelfTest.swift` now checks both IDs, a resolved plan, duplicate refusal, and undo/redo against the native insert layout. It still needs an iPad Full Diagnostics run. Linux `tools/modulation` passed 98 checks, but its isolated harness cannot execute the Apple session or nested audio graph; no device result is claimed.
+
 ### Immediate transport and Command tool state
 
 - Space now checks the session's recent Play/Stop intent before the engine device-running flag. A second press during device startup stops the just-requested playback. The existing iPad `R KEYS` session regression covers the two quick presses; device execution is pending.

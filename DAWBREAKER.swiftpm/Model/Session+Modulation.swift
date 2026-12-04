@@ -50,6 +50,7 @@ extension Session {
     /// source dragged onto a control). Refused when it would loop or already exists.
     @discardableResult
     func connectModulation(_ channel: UUID, source: UUID, to target: AutomationTarget, depth: Double = 0.25) -> Bool {
+        let target = savedSeries500Target(target, channel: channel)
         guard let t = project.track(channel), let s = t.modulation.source(source) else { return false }
         guard t.modulation.allows(source: source, target: target, instrumentInstance: t.instrument?.instanceID) else {
             flash("A FOLLOWER CAN'T MOVE THE INSTRUMENT IT LISTENS TO"); return false
@@ -90,12 +91,13 @@ extension Session {
 
     /// The routes that move a control, for its modulation ring and its menu.
     func modRoutes(_ channel: UUID, to target: AutomationTarget) -> [ModRoute] {
-        project.track(channel)?.modulation.routes(to: target) ?? []
+        project.track(channel)?.modulation.routes(to: savedSeries500Target(target, channel: channel)) ?? []
     }
 
     /// A modulated control's value this block, in its units (nil when not modulated).
     func modulatedValue(_ channel: UUID, _ target: AutomationTarget) -> Double? {
-        guard let plan = engine.modulationPlans[channel], let i = engine.modulationTargets[channel]?.firstIndex(of: target), i < plan.destCount else { return nil }
+        let saved = savedSeries500Target(target, channel: channel)
+        guard let plan = engine.modulationPlans[channel], let i = engine.modulationTargets[channel]?.firstIndex(of: saved), i < plan.destCount else { return nil }
         let v = plan.destValues[i]
         return v.isNaN ? nil : v
     }

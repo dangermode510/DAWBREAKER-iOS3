@@ -144,6 +144,17 @@ extension Session {
         var have = Set(out)
         var instances = track.midiRack.loaded.map(\.instanceID) + track.rack.loaded.map(\.instanceID)
         if let inst = track.instrument { instances.insert(inst.instanceID, at: 0) }
+        for parent in track.rack.loaded where parent.source.internalTypeID == Series500Stock.typeID {
+            for child in Series500InsertState.decoded(parent.auState).bays.compactMap({ $0 }) {
+                guard let descriptor = child.descriptor else { continue }
+                for spec in descriptor.parameters {
+                    let target = AutomationTarget.parameter(instance: child.instanceID, id: spec.id)
+                    if have.insert(target).inserted { out.append(target) }
+                }
+                let mix = AutomationTarget.dryWet(instance: child.instanceID)
+                if have.insert(mix).inserted { out.append(mix) }
+            }
+        }
         for instance in instances {
             for spec in pluginControlSpecs(instance) {
                 let t = AutomationTarget.parameter(instance: instance, id: spec.id)
@@ -155,6 +166,16 @@ extension Session {
 
     /// A lane's name: the plug-in and its control, for host-reached controls too ("au.12" → "DELAY · TIME").
     func automationLabel(_ target: AutomationTarget, in track: Track) -> String {
+        switch target {
+        case .parameter(let instance, let id):
+            if let child = series500Child(instance, in: track), let spec = child.saved.descriptor?.spec(id) {
+                return "\(child.saved.displayName) · \(spec.label)"
+            }
+        case .dryWet(let instance):
+            if let child = series500Child(instance, in: track) { return "\(child.saved.displayName) · Dry/Wet" }
+        default:
+            break
+        }
         let label = target.label(in: track)
         guard case .parameter(let instance, let id) = target, label == id.rawValue,
               let spec = pluginControlSpecs(instance).first(where: { $0.id == id }) else { return label }
@@ -204,6 +225,11 @@ extension Session {
     /// Moves one control of a plug-in as its own face would. Wrap a drag in `beginGesture` /
     /// `endGesture` for one undo step (plug-ins whose state the song keeps).
     func setPluginControl(_ instance: UUID, _ id: ParameterID, _ value: Double) {
+        if let channel = channelHolding(instance: instance), let track = project.track(channel),
+           series500Child(instance, in: track) != nil {
+            setParameter(instance: instance, id, value: value)
+            return
+        }
         guard let channel = pluginPlace(instance)?.channelID ?? (project.track(instance) != nil ? instance : nil) else { return }
         guard !frozenRefuses(instance: instance) else { return }      // a frozen track's render holds it
         if let a = AUv3Parameter.address(of: id) {

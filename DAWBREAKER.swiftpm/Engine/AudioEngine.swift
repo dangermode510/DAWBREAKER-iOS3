@@ -1638,11 +1638,23 @@ final class AudioEngine {
                 case .parameter(let instance, let id):
                     if let address = AUv3Parameter.address(of: id), let u = units[instance] { return .unit(u, address) }
                     if let i = newSlots.firstIndex(where: { $0?.instanceID == instance }), let sn = newSlots[i] { return .slot(sn, id) }
+                    for sn in newSlots.compactMap({ $0 }) {
+                        guard let rack = sn.processor as? Series500InsertProcessor else { continue }
+                        if let child = rack.children.first(where: { $0.saved.instanceID == instance || $0.node.instanceID == instance }) {
+                            return .slot(child.node, id)
+                        }
+                    }
                     if let inst = track.instrument, inst.instanceID == instance,
                        let si = stockInstances[instance]?.instrument as? StockAutomatedInstrument { return .instrument(si, id.rawValue) }
                     return nil
                 case .dryWet(let instance):
                     if let i = newSlots.firstIndex(where: { $0?.instanceID == instance }), let sn = newSlots[i] { return .dryWet(sn) }
+                    for sn in newSlots.compactMap({ $0 }) {
+                        guard let rack = sn.processor as? Series500InsertProcessor else { continue }
+                        if let child = rack.children.first(where: { $0.saved.instanceID == instance || $0.node.instanceID == instance }) {
+                            return .dryWet(child.node)
+                        }
+                    }
                     return nil
                 case .immersive(let axis):
                     return panFor[track.id].map { .immersive($0, axis) }

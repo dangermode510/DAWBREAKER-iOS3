@@ -91,16 +91,51 @@ import Foundation
         s.fxBypassReleased()
         check(!s.fxBypassed && !s.fxBypassLatched, "R FX BYPASS: letting go of a hold brings the effects back (momentary)")
 
-        // Modulation (Model/Modulation.swift): a MACRO on TRIM's input builds a plan; undo takes it away.
-        let trimInput = AutomationTarget.parameter(instance: instance, id: TrimProcessor.P.input)
+        // TRIM lives inside a native 500 RACK. The project stores its child ID, while the
+        // face uses a runtime ID; both must resolve to the same live DSP node and saved route.
+        guard let savedChild = Series500InsertState.decoded(slot?.auState).bays.compactMap({ $0 }).first,
+              let rack = s.engine.stockInstance(for: instance) as? Series500InsertInstance,
+              let runtimeChild = rack.runtimeID(for: savedChild.instanceID) else {
+            check(false, "R MODULATION: TRIM has a saved child and a runtime node"); return
+        }
+        let trimInput = AutomationTarget.parameter(instance: savedChild.instanceID, id: TrimProcessor.P.input)
+        let faceInput = AutomationTarget.parameter(instance: runtimeChild, id: TrimProcessor.P.input)
+        check(s.channelHolding(instance: runtimeChild) == track.id
+              && s.savedSeries500Target(faceInput, channel: track.id) == trimInput,
+              "R MODULATION: the face's runtime child resolves to the project's saved child")
+        s.toggleMIDILearn()
+        s.learnTouched(faceInput, instance: runtimeChild)
+        check(s.learnTarget == .channel(track.id, trimInput),
+              "R MODULATION: MIDI Learn saves the 500 RACK child's project ID")
+        s.toggleMIDILearn()
+        s.beginGesture()
+        s.setParameter(instance: runtimeChild, TrimProcessor.P.input, value: 1)
+        s.endGesture(label: "Self-test TRIM")
+        let storedChild = s.project.track(track.id)?.rack.slot(withInstance: instance)?.slot.auState
+        check(Series500InsertState.decoded(storedChild).bays.compactMap({ $0 }).first?.parameters[TrimProcessor.P.input] == 1,
+              "R MODULATION: the face changes the saved 500 RACK child parameter")
+        if let current = s.project.track(track.id) {
+            check(s.automationTargets(current).contains(trimInput)
+                  && s.automationLabel(trimInput, in: current).contains("TRIM"),
+                  "R MODULATION: a 500 RACK child's parameter is offered and named for automation")
+        }
         guard let macro = s.addModSource(track.id, .macro) else { check(false, "R MODULATION: a MACRO is added"); return }
-        check(s.modulationRange(track.id, trimInput) != nil, "R MODULATION: TRIM's input has a range to modulate")
-        check(s.connectModulation(track.id, source: macro, to: trimInput, depth: 0.5) && s.engine.modulationPlans[track.id] != nil,
+        check(s.modulationRange(track.id, trimInput) != nil && s.modulationRange(track.id, faceInput) != nil,
+              "R MODULATION: TRIM's input has a range to modulate")
+        check(s.connectModulation(track.id, source: macro, to: faceInput, depth: 0.5)
+              && s.engine.modulationPlans[track.id] != nil
+              && s.engine.modulationTargets[track.id]?.contains(trimInput) == true
+              && s.modRoutes(track.id, to: faceInput).count == 1,
               "R MODULATION: a route builds the track's plan")
         check(!s.connectModulation(track.id, source: macro, to: trimInput), "R MODULATION: the same route twice is refused")
         s.undo()
         check(s.project.track(track.id)?.modulation.routes.isEmpty == true && s.engine.modulationPlans[track.id] == nil,
               "R MODULATION: a route is one undo step, and with no routes the track has no plan")
+        s.redo()
+        check(s.project.track(track.id)?.modulation.routes.first?.target == trimInput
+              && s.engine.modulationPlans[track.id] != nil,
+              "R MODULATION: redo restores the saved child route and its audio plan")
+        s.undo()
         s.removeModSource(track.id, macro)
         check(s.project.track(track.id)?.modulation.sources.isEmpty == true, "R MODULATION: a source can be removed")
     }
