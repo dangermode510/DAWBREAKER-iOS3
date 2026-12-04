@@ -40,6 +40,8 @@ class BuildNumbers(TestCase):
         select = workflow.split("- name: Set the build number", 1)[1].split("- name:", 1)[0]
         self.assertNotIn("PROJECT_BUILD_NUMBER", select)
         self.assertIn('next-build "${DAWBREAKER_BUILD_NUMBER:-1}"', select)
+        self.assertIn('echo "source_commit=$(git rev-parse HEAD)"', select)
+        self.assertIn('$HOME/dawbreaker-build/build-info.txt', workflow)
 
 
 if __name__ == "__main__":

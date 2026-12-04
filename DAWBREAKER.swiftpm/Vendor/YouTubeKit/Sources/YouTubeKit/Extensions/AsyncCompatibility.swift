@@ -52,7 +52,7 @@ extension URLSession {
     /// Shared body for the async shims: bridge a completion-handler `dataTask` to
     /// async, cancelling the underlying `URLSessionTask` when the Swift task is cancelled.
     private func performCancellableDataTask(
-        _ makeTask: (@escaping (Data?, URLResponse?, Error?) -> Void) -> URLSessionDataTask
+        _ makeTask: (@escaping @Sendable (Data?, URLResponse?, Error?) -> Void) -> URLSessionDataTask
     ) async throws -> (Data, URLResponse) {
         let box = URLSessionTaskCancellationBox()
         return try await withTaskCancellationHandler {

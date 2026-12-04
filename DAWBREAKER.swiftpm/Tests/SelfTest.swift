@@ -1075,8 +1075,9 @@ enum SelfTest {
         let keys = HeldKeys()
         let posts = NotificationCounter()
         keys.deliver = { $0() }
+        let keysID = ObjectIdentifier(keys)
         let token = NotificationCenter.default.addObserver(forName: HeldKeys.changed, object: nil, queue: nil) { note in
-            if (note.object as AnyObject?) === keys { posts.increment() }
+            if let object = note.object as AnyObject?, ObjectIdentifier(object) == keysID { posts.increment() }
         }
         defer { NotificationCenter.default.removeObserver(token) }
         keys.note(status: 0x90, data1: 60, data2: 100)
@@ -2021,6 +2022,10 @@ enum SelfTest {
         check(ShortcutTable.all.filter(\.isTypingKey).allSatisfy { s in s.modifiers.isEmpty && Shortcut.typingKeys.contains(Character(s.key.character.lowercased())) }
               && Shortcut.typingKeys == Set("asdfghjkl;'wetyuozx"),
               "R KEYS: only the typing keyboard's own keys (notes and Z / X octave) stand aside while it plays")
+        check(Shortcut(.editing, "Test Up", .upArrow, .shift, label: "").chord == KeyChord(key: "up", modifiers: KeyChord.shift)
+              && Shortcut(.editing, "Test Space", .space, label: "").chord == KeyChord(key: "space", modifiers: 0)
+              && Shortcut(.editing, "Test Quantize", "q", .command, label: "").chord == KeyChord(key: "q", modifiers: KeyChord.command),
+              "R KEYS: special and Command keys serialize on iOS 16 without KeyEquivalent equality")
 
         // Fader dock pan ring: centred = no arc; hard left / right = the knob's full ±135°.
         check(PanArc.sweepDegrees(pan: 0) == 0 && PanArc.sweepDegrees(pan: -1) == -135 && PanArc.sweepDegrees(pan: 0.5) == 67.5 && PanArc.sweepDegrees(pan: 3) == 135,

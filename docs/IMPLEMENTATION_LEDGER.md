@@ -18,6 +18,12 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Build artifact 19 review and iOS 16 warning fixes
+
+- The supplied `DAWBREAKER_19_artifacts.zip` contains an archive log with `MARKETING_VERSION=0.236.0` and `CURRENT_PROJECT_VERSION=236`. Its Prism EQ optional-model compile error is already corrected on `main` by `01b67161`; the older artifact 14 Flashback subscript error was corrected by `21d636f1`. Neither historical failed archive proves this branch compiles on Apple SDK.
+- The same archive reported app warnings from comparing `KeyEquivalent` values on an iOS 16 deployment target and capturing a non-Sendable `HeldKeys` object in a notification observer. `UI/Shortcuts.swift` now switches on the key character and `Tests/SelfTest.swift` compares a Sendable object identifier; the shortcut serialization assertion runs in Full Diagnostics on Apple. The vendored YouTubeKit async completion handler is now marked `@Sendable` to match URLSession's callback. Linux strict-concurrency typecheck of that source passed with FoundationNetworking, and `tools/shortcuts/check.sh` passed. Apple recompilation remains pending.
+- Codemagic's TestFlight artifact bundle now includes `build-info.txt` with selected marketing version, App Store Connect build number and Git commit. The artifact upload sequence is independent of the app's build number. `tools/codemagic/test_build_numbers.py` covers the selection and metadata wiring.
+
 ### Batch MIDI Transform
 
 - Added the piano roll's MIDI Transform panel for one undoable pitch, timing (960 PPQ ticks), duration and velocity edit of selected notes or every note in the editing region. Joined MIDI clips use the existing `RollJoin` split path, and unrelated probability and ratchet data remains on each note. Source: `Model/MIDITransform.swift`, `Model/Session+Notes.swift`, `Editors/MIDITransformPanel.swift`, `Editors/PianoRollView.swift`.

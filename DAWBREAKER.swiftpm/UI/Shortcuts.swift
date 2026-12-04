@@ -56,16 +56,18 @@ struct Shortcut: Identifiable {
     /// Its keys as stored (Model/ShortcutBindings.swift).
     var chord: KeyChord {
         let name: String
-        switch key {
-        case .space: name = "space"
-        case .return: name = "return"
-        case .delete: name = "delete"
-        case .tab: name = "tab"
-        case .escape: name = "escape"
-        case .upArrow: name = "up"
-        case .downArrow: name = "down"
-        case .leftArrow: name = "left"
-        case .rightArrow: name = "right"
+        // KeyEquivalent gained Equatable only in iOS 17. Compare its character instead so
+        // custom shortcuts work on our iOS 16 deployment floor too.
+        switch key.character {
+        case KeyEquivalent.space.character: name = "space"
+        case KeyEquivalent.return.character: name = "return"
+        case KeyEquivalent.delete.character: name = "delete"
+        case KeyEquivalent.tab.character: name = "tab"
+        case KeyEquivalent.escape.character: name = "escape"
+        case KeyEquivalent.upArrow.character: name = "up"
+        case KeyEquivalent.downArrow.character: name = "down"
+        case KeyEquivalent.leftArrow.character: name = "left"
+        case KeyEquivalent.rightArrow.character: name = "right"
         default: name = String(key.character)
         }
         var m = 0

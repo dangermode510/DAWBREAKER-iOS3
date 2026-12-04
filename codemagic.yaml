@@ -425,6 +425,13 @@ workflows:
           echo "BUILD=$BUILD" >> "$CM_ENV"
           echo "VERSION=$VERSION" >> "$CM_ENV"
           echo "DAWBREAKER $VERSION (build $BUILD)"
+          # Artifact bundle names are assigned outside the app and are not release numbers.
+          # Include the actual App Store Connect selection and source revision in every bundle.
+          {
+            echo "version=$VERSION"
+            echo "build=$BUILD"
+            echo "source_commit=$(git rev-parse HEAD)"
+          } > "$RUNNER_TEMP/build-info.txt"
 
       - name: Make the Xcode project with XcodeGen
         script: |
@@ -554,6 +561,7 @@ workflows:
 
     artifacts:
       - $HOME/dawbreaker-build/*.log
+      - $HOME/dawbreaker-build/build-info.txt
       - $HOME/dawbreaker-build/signing/export/*.ipa
       - $HOME/dawbreaker-build/signing/DAWBREAKER.ipa
 
