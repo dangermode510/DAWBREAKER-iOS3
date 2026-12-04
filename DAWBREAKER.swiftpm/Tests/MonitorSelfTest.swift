@@ -87,6 +87,13 @@ enum MonitorSelfTest {
               "R MONITOR: the user's buffer must stay when nothing monitors or Low Latency Mode is off")
         check(LowLatency.bufferFrames(preferred: 64, monitoring: true, lowLatencyMode: true) == 64,
               "R MONITOR: Low Latency Mode must never make the buffer larger")
+        let liveIDs = [UUID(), UUID(), UUID()]
+        check(LowLatency.liveMIDIIndices(target: liveIDs[1], ids: liveIDs, isMIDI: [true, true, false], roots: [0, 0, 2]) == [0, 1],
+              "R MONITOR: an unarmed selected MIDI receiver and its Internal MIDI root must both stay live")
+        check(LowLatency.liveMIDIIndices(target: liveIDs[0], ids: liveIDs, isMIDI: [true, true, false], roots: [0, 0, 2]) == [0]
+              && LowLatency.liveMIDIIndices(target: liveIDs[2], ids: liveIDs, isMIDI: [true, true, false], roots: [0, 0, 2]).isEmpty
+              && LowLatency.liveMIDIIndices(target: UUID(), ids: liveIDs, isMIDI: [true, true, false], roots: [0, 0, 2]).isEmpty,
+              "R MONITOR: only a selected MIDI track enters the live path")
         check(LowLatency.bypasses(latencySamples: 1024, limitMilliseconds: 5, sampleRate: 48_000)
               && !LowLatency.bypasses(latencySamples: 240, limitMilliseconds: 5, sampleRate: 48_000)
               && !LowLatency.bypasses(latencySamples: 0, limitMilliseconds: 0, sampleRate: 48_000),

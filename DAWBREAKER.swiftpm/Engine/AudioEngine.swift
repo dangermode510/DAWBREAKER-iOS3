@@ -254,6 +254,14 @@ final class AudioEngine {
     }
     /// Main thread. Settings › Audio › Low Latency Mode and its limit (ms).
     var lowLatencyMode = false
+    /// Main thread: the keyboard destination used to build the live compensation and bypass path.
+    /// The audio thread receives the same ID through `.midiTarget` in the mailbox.
+    private(set) var liveMIDITarget: UUID? = nil
+    @discardableResult func setLiveMIDITarget(_ id: UUID?) -> Bool {
+        guard liveMIDITarget != id else { return false }
+        liveMIDITarget = id
+        return true
+    }
     /// Main thread. Global FX bypass (the Tracks area's FX key, Model/GlobalFXBypass.swift): every
     /// Audio FX slot on every channel is out while it is on. The project's own bypasses are untouched.
     var globalFXBypass = false
@@ -1259,11 +1267,16 @@ final class AudioEngine {
                                               frozen: t.frozenClipID != nil, softwareMonitoring: softwareMonitoring)
         }
         monitoringWanted = !monitoredIndices.isEmpty
+        let midiSources = InternalMIDI.sources(project.tracks)
+        let midiRoots = InternalMIDI.roots(midiSources)
+        let liveMIDI = LowLatency.liveMIDIIndices(target: liveMIDITarget, ids: project.tracks.map(\.id),
+                                                   isMIDI: project.tracks.map { $0.kind == .midi }, roots: midiRoots)
         var lowLatencyChannels = Set<UUID>()
-        if lowLatencyMode && monitoringWanted && !monitorHeld {
+        if lowLatencyMode && (monitoringWanted && !monitorHeld || !liveMIDI.isEmpty) {
             let channels = project.tracks + project.buses
             let sendLists = channels.map { c in c.sendLevels.indices.filter { $0 < project.buses.count && c.sendLevels[$0] > 0 } }
-            let path = LowLatency.monitoredPath(monitored: monitoredIndices, targets: routing.targets, sends: sendLists,
+            let liveInputs = (monitorHeld ? [] : monitoredIndices) + liveMIDI.sorted()
+            let path = LowLatency.monitoredPath(monitored: liveInputs, targets: routing.targets, sends: sendLists,
                                                 trackCount: project.tracks.count)
             for c in path.channels where c < channels.count { lowLatencyChannels.insert(channels[c].id) }
             if path.master { lowLatencyChannels.insert(project.master.id) }
@@ -1793,8 +1806,6 @@ final class AudioEngine {
         var tracks = project.tracks.map(node(followingOrder:))
         // Internal MIDI In / MIDI Out Channel (Model/InternalMIDI.swift). Keys aimed at a track
         // that takes another track's MIDI start at the head of its chain.
-        let midiSources = InternalMIDI.sources(project.tracks)
-        let midiRoots = InternalMIDI.roots(midiSources)
         for i in tracks.indices {
             tracks[i].midiSource = midiSources[i]
             tracks[i].midiOutChannel = UInt8(project.tracks[i].midiOutChannel ?? 0)
@@ -1827,7 +1838,7 @@ final class AudioEngine {
             else { buses[c - nt].sendBank = bank; buses[c - nt].sendBuses = usedSends[c] }
         }
         let monitoredSet = Set(monitoredIndices)
-        let live = allChannels.indices.map { i in i < nt && (monitoredSet.contains(i) || (allChannels[i].kind == .midi && allChannels[i].recordArmed)) }
+        let live = allChannels.indices.map { i in i < nt && (monitoredSet.contains(i) || liveMIDI.contains(i) || (allChannels[i].kind == .midi && allChannels[i].recordArmed)) }
         let plan = delayCompensation
             ? DelayCompensation.plan(rack: channelEntries.map(rackLatency), targets: routing.targets, order: routing.order, sends: usedSends,
                                      trackCount: nt, summing: allChannels.indices.map { $0 >= nt || routing.mains[$0] }, live: live,

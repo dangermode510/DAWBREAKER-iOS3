@@ -537,12 +537,12 @@ final class Session: ObservableObject {
         engine.midiInput.controlRouter.deliver = { [weak self] events in self?.midiControlEvents(events) }
         engine.midiInput.transportRouter.deliver = { [weak self] d in self?.transportButtonDelivered(d) }
         refreshTransportRouter()
+        pushMIDITarget(reapply: false)
         engine.apply(project)
         scanWatch = plugins.$lastScan.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in
             self?.engine.retryUnavailablePlugins()
         }
         rebuildLives()
-        pushMIDITarget()
         wireSettings()
         guard engine.ownsAudioDevice else { return }
         // A modifier released while the app was in the background never reports its key-up.
@@ -766,12 +766,12 @@ final class Session: ObservableObject {
         applySettingsToEngine()
         loadNeededDeferredPlugins()
         locateClips()       // referenced clips not open yet are looked up (Model/Session+SampleReference.swift)
+        pushMIDITarget(reapply: false)
         engine.apply(project)
         syncInputMonitoring()
         syncImmersive()
         rebuildLives()
         structureVersion += 1
-        pushMIDITarget()
     }
 
     func select(_ channelID: UUID?) {

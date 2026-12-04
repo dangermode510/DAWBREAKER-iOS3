@@ -11,13 +11,20 @@ extension Session {
     // MARK: Live notes
 
     /// MIDI from keyboards goes to the armed track if there is one, else the selected track.
-    func pushMIDITarget() {
+    func pushMIDITarget(reapply: Bool = true) {
         let armed = project.tracks.first { $0.recordArmed && $0.instrument != nil }?.id
         let target = armed ?? selectedChannelID
+        let wasMIDI = engine.liveMIDITarget.flatMap { project.track($0) }.map { $0.kind == .midi } ?? false
+        let isMIDI = target.flatMap { project.track($0) }.map { $0.kind == .midi } ?? false
+        let changed = engine.setLiveMIDITarget(target)
         engine.post(.midiTarget(target))
         // Articulation remote keys follow the track the MIDI goes to (Per Track settings).
         engine.midiInput.setArticulationRemote(AppSettings.shared.remote(for: target.flatMap { project.track($0) }))
         refreshMIDIControlRouter()
+        if changed && reapply && (wasMIDI || isMIDI) {
+            engine.apply(project)
+            syncInputMonitoring()
+        }
     }
 
     /// A note from the typing keyboard or the Play Surface: into the MIDI input ring, so it

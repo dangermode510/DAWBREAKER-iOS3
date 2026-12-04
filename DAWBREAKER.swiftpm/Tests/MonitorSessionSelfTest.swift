@@ -67,6 +67,7 @@ import Foundation
         let tuneOn = { (id: UUID) in s.project.track(id)?.rack.quickLoaded.first {
             $0.source.internalTypeID == Series500Stock.typeID
         }?.instanceID }
+        s.select(audio)
         s.engine.monitorHeld = false
         s.engine.lowLatencyMode = true
         s.engine.lowLatencyLimitMilliseconds = LowLatency.defaultLimitMilliseconds
@@ -94,6 +95,20 @@ import Foundation
         if let id = tuneOn(audio) {
             check(s.engine.uiSnapshot?.slot(id)?.appliedBypass == false, "R MONITOR: the plug-in must be back in the engine once monitoring stops")
         }
+        s.engine.setLiveMIDITarget(midi)
+        s.engine.apply(s.project)
+        check(entry(midi)?.liveShift == true && entry(midi)?.compOutput == nil,
+              "R MONITOR: an unarmed keyboard target must not wait in a compensation delay line")
+        check(tuneOn(midi).map(s.engine.lowLatencyBypassed.contains) == true
+              && tuneOn(s.project.master.id).map(s.engine.lowLatencyBypassed.contains) == true,
+              "R MONITOR: live MIDI must bypass high-latency inserts on its own and master paths without audio monitoring")
+        s.engine.lowLatencyMode = false
+        s.engine.apply(s.project)
+        check(s.engine.lowLatencyBypassed.isEmpty, "R MONITOR: switching Low Latency Mode off restores MIDI-path inserts")
+        s.select(audio)
+        check(entry(midi)?.liveShift == false, "R MONITOR: changing selection away from MIDI restores normal compensation")
+        s.select(midi)
+        check(entry(midi)?.liveShift == true, "R MONITOR: selecting an unarmed MIDI instrument refreshes its live graph")
 
         // Old projects open with AUTO.
         if let saved = s.project.track(audio), let data = try? JSONEncoder().encode(saved),
