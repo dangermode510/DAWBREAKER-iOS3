@@ -18,6 +18,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Sequencer automatic playback regression
+
+- Build 236's `R SEQ AUTO` combined assertion asked `BeatLane.keys` for its default Song mode even though opening the sequencer window puts that lane in Pattern mode while the song stays in Song mode. The fixture now passes the actual window edit mode and still verifies that the clip is quiet, the live step loop plays, the song mode is unchanged, and the arrangement bypass indication is active. Source: `Tests/BeatSequencerSelfTest.swift`. Linux `tools/beatseq` passed 97 grid checks; the session fixture needs device execution.
+
 ### PRISM sidechain undo regression
 
 - Build 236's `R PRISM SIDECHAIN SESSION` final undo assertion expected the first track key after the test had already undone that key and replaced it with an input key. The fixture now redoes the track key before switching to the input, then verifies both undo transitions: track → input → track. Source: `Tests/PrismLinearSessionSelfTest.swift`. Linux `tools/prism` passed 153 isolated checks; its CPU probe measured 0.18–1.42% of one core across tested modes on this host. The in-app session assertion still needs an iPad run; this change does not alter sidechain routing.

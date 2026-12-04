@@ -615,7 +615,8 @@ import Foundation
         let auto = played()
         check(s.project.patternFocusID == main && s.project.playbackMode == .song
               && auto.first { $0.id == clip.id }?.muted == true && auto.contains { $0.looped && !$0.muted }
-              && kick()?.seqLane?.keys(regions: kick()?.regions ?? []) == .updateOrNew && s.project.arrangementBypassed,
+              && kick()?.seqLane?.keys(regions: kick()?.regions ?? [], mode: s.project.editLaneMode(main)) == .updateOrNew
+              && s.project.arrangementBypassed,
               "R SEQ AUTO: opening the sequencer window must play its lanes' steps (their clips quiet) without touching the song's mode")
         s.popUpsHidden = true
         check(s.project.patternFocusID == nil && played() == kick()?.regions,
