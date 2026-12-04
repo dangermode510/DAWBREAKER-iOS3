@@ -199,8 +199,9 @@ enum AudioToMIDI {
         let reach = Int(frameRate * 0.15)
         let globalPeak = flux.max() ?? 0
         guard globalPeak > 0 else { return [] }
-        var hits: [Note] = []
-        var lastOnset = -Int.max / 2, lastKick = -Double.greatestFiniteMagnitude
+        var onsets: [Int] = []
+        onsets.reserveCapacity(Int(Double(x.count) / sampleRate * 8))
+        var lastOnset = -Int.max / 2
         let timeOffset = 0.35 * Double(n) / sampleRate
         let sustainLag = Int(frameRate * 0.15)
         for i in 0..<(frameCount - 1) {
@@ -212,11 +213,32 @@ enum AudioToMIDI {
             guard flux[i] > threshold, i == 0 || flux[i] >= flux[i - 1], flux[i] >= flux[i + 1],
                   Double(i - lastOnset) > frameRate * 0.04 else { continue }
             lastOnset = i
+            onsets.append(i)
+        }
+
+        // Classify after finding all peaks. A kick's low-frequency tail can create a small
+        // spectral-flux maximum 40–50 ms before a snare; classifying it immediately reports a
+        // false kick. When that weak low-only candidate sits directly before a much stronger
+        // mid-band onset, the pair is one snare attack and we keep the stronger event.
+        func shares(at i: Int) -> (low: Double, mid: Double, high: Double, highEnergy: Double) {
             // The first ~17 ms of the hit (frames i+1 … i+3), band power summed.
             var l = 0.0, m = 0.0, h = 0.0, total = 1e-12
             for k in 1...3 where i + k < frameCount { l += low[i + k]; m += mid[i + k]; h += high[i + k]; total += all[i + k] }
-            let lowShare = l / total, midShare = m / total, highShare = h / total
-            let ring = high[min(frameCount - 1, i + sustainLag)] / (h / 3 + 1e-12)   // highs left 150 ms later
+            return (l / total, m / total, h / total, h)
+        }
+
+        var hits: [Note] = []
+        var lastKick = -Double.greatestFiniteMagnitude
+        let evidence = onsets.map { i -> DrumOnsetEvidence in
+            let share = shares(at: i)
+            return DrumOnsetEvidence(frame: i, strength: flux[i], lowShare: share.low,
+                                     midShare: share.mid, highShare: share.high, highEnergy: share.highEnergy)
+        }
+        let accepted = DrumOnsetClassifier.suppressWeakKickPrecursors(evidence, framesPerSecond: frameRate)
+        for onset in accepted {
+            let i = onset.frame
+            let lowShare = onset.lowShare, midShare = onset.midShare, highShare = onset.highShare
+            let ring = high[min(frameCount - 1, i + sustainLag)] / (onset.highEnergy / 3 + 1e-12)   // highs left 150 ms later
             let t = Double(i) / frameRate + timeOffset
             let velocity = max(30, min(127, Int(40 + 87 * flux[i] / globalPeak)))
             func add(_ pitch: Int) { hits.append(Note(pitch: pitch, start: t, end: t + 0.1, velocity: velocity)) }
