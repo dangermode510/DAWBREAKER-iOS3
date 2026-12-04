@@ -40,6 +40,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 - The full-song recall fixture now addresses the 500-series module through its native 500 RACK insert and runtime child ID, then verifies the saved child state after reopening. Red Clip is located in Audio FX. This preserves the original round-trip assertions for module parameters, Dry/Wet and Red Clip's own face; Apple session execution is pending. Linux `tools/projectrecall` verifies the pure view and decoder rules.
 
+### Channel-strip copy and GLOW diagnostic fixtures
+
+- The channel-strip copy/paste fixture now uses two ordinary Audio FX inserts in the correct quick zone, so it checks two distinct copied plug-ins, trim, undo and patch loading without invoking legacy 500 RACK migration. GLOW's MODE assertion checks the active face's two distinct lever poses or legacy angles. These are in-app checks pending the next iPad run; no audio processor changed.
+
 ### Mixer slot reorder and expandable Audio FX diagnostic
 
 - A mixer plug-in slot dragged to the far end could land one slot early. The shared reorder plan clamped the moving slot exactly onto the last slot's midpoint, then treated that tie as before it. The plan now resolves midpoint ties in the drag direction, preserving upward moves and the separate edge-based FX rack rule. `tools/quickreorder` passed 496 checks including forward/reverse boundaries; `tools/pluginslots` passed 61 rule checks.

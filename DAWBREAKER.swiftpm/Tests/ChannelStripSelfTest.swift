@@ -13,11 +13,12 @@ import Foundation
         defer { try? FileManager.default.removeItem(at: folder) }
         let s = Session(engine: AudioEngine(), store: ProjectStore(root: folder))
 
-        let fx = PluginSource.internalModule(typeID: "danger.trim")
+        let fx = PluginSource.internalModule(typeID: DownshiftProcessor.stockTypeID)
         var a = Track(name: "A", kind: .audio)
-        a.rack.slots[0] = RackSlot(source: fx, parameters: [:])
-        a.rack.slots[1] = RackSlot(source: fx, parameters: [:])
-        a.rack.slots[1]?.bypassed = true
+        let firstAudioFX = Rack.slotCount
+        a.rack.slots[firstAudioFX] = RackSlot(source: fx, parameters: [:])
+        a.rack.slots[firstAudioFX + 1] = RackSlot(source: fx, parameters: [:])
+        a.rack.slots[firstAudioFX + 1]?.bypassed = true
         a.inputTrimDecibels = 4
         a.pan = 0.5
         a.faderDecibels = -6
@@ -56,10 +57,10 @@ import Foundation
         s.setAllEffectPlugins(a.id, on: true)
         check(track(a.id)?.hasInactiveEffectPlugins == false, "R STRIP MENU: Switch On must turn every one back on")
         s.undo(); s.undo()
-        check(track(a.id)?.rack.slots[1]?.bypassed == true && track(a.id)?.rack.slots[0]?.bypassed == false,
+        check(track(a.id)?.rack.slots[firstAudioFX + 1]?.bypassed == true && track(a.id)?.rack.slots[firstAudioFX]?.bypassed == false,
               "R STRIP MENU: undoing Switch On / Off must restore each plug-in's own state")
         s.removeInactivePlugins(a.id)
-        check(track(a.id)?.rack.loaded.count == 1 && track(a.id)?.rack.slots[0] != nil, "R STRIP MENU: Remove Inactive must take only bypassed plug-ins")
+        check(track(a.id)?.rack.loaded.count == 1 && track(a.id)?.rack.slots[firstAudioFX] != nil, "R STRIP MENU: Remove Inactive must take only bypassed plug-ins")
         s.undo()
         s.removeAllEffectPlugins(a.id)
         check(track(a.id)?.effectPluginCount == 0, "R STRIP MENU: Remove All Effect Plug-ins must empty Audio FX and MIDI FX")
