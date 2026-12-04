@@ -180,7 +180,10 @@ import Foundation
         check(n.postFaderSilent && n.left.pointer[100] == 0, "R PERF: a muted channel must come out silent once its fade ends")
         n.mute = false
 
-        // A send at rest is one multiply-add.
+        // A Pre Fader send at rest is one multiply-add. The mute check above left the
+        // post-fader silence flag set; these manually supplied samples are a new pre-fader
+        // input block, not a rendered post-pan block.
+        n.sendMode[0] = .preFader
         n.sends[0].set(0.5); n.sends[0].snap()
         for i in 0..<frames { n.left.pointer[i] = 0.4; n.right.pointer[i] = -0.4; bus.left.pointer[i] = 0.1; bus.right.pointer[i] = 0.1 }
         n.send(into: bus, index: 0, frames: frames)
