@@ -10,6 +10,7 @@ import Foundation
 //   PITCHLINE   pitchline.root / pitchline.scale, switch pitchline.songkey (FOLLOW PROJECT KEY)
 //   TUNE        tune.root / tune.scale, switch tune.followkey (SONG KEY, printed on its face)
 //   KEYMAP      keymap.root / keymap.scale, switch keymap.follow (PROJECT KEY)
+//   RESONANCE   rs.root / rs.scale, switch rs.songkey (FOLLOW PROJECT KEY)
 //
 // The switch is on when a plug-in is added or loaded. While it is on, the plug-in's KEY and SCALE
 // are written with the project's key whenever the song changes (a key change from anywhere,
@@ -29,6 +30,8 @@ enum ProjectKeyFollow {
         let root: String
         let scale: String
         let follow: String
+        /// RESONANCE predates this switch. A saved state without it kept its own tuning.
+        var legacyMissingFollowOff = false
 
         /// Is the switch on? A value the state does not hold yet is on (its default).
         func follows(_ values: [String: Double]) -> Bool { (values[follow] ?? 1) >= 0.5 }
@@ -38,6 +41,7 @@ enum ProjectKeyFollow {
         Link(typeID: "danger.pitchline", root: "pitchline.root", scale: "pitchline.scale", follow: "pitchline.songkey"),
         Link(typeID: "danger.tune", root: "tune.root", scale: "tune.scale", follow: "tune.followkey"),
         Link(typeID: "danger.keymap", root: "keymap.root", scale: "keymap.scale", follow: "keymap.follow"),
+        Link(typeID: "danger.resonance", root: "rs.root", scale: "rs.scale", follow: "rs.songkey", legacyMissingFollowOff: true),
     ]
 
     static func link(_ typeID: String?) -> Link? {
@@ -88,8 +92,8 @@ extension MusicalKey {
 
 extension ProjectKeyFollow {
     /// Main thread, on every committed song: each following plug-in takes the project's key.
-    /// Only PITCHLINE's saved state is decoded (a few slots at most); everything else is a
-    /// dictionary look-up, so this is nothing next to the edit that called it.
+    /// Stock effect states are decoded only when a linked slot is present; other linked
+    /// parameters are dictionary look-ups. This work stays on the model thread, outside audio.
     static func apply(to p: inout Project) {
         let root = p.key.root, scaleIndex = p.key.scaleIndex
         let ids = p.allChannels.map(\.id)
@@ -102,6 +106,21 @@ extension ProjectKeyFollow {
                 guard var slot = rack.slots[i], let link = link(slot.source.internalTypeID) else { continue }
                 if slot.isStock {
                     var state = KitState.decoded(slot.auState) ?? KitState()
+                    if link.legacyMissingFollowOff, slot.auState == nil {
+                        // Mark a genuinely new instance explicitly before its first key write,
+                        // so the next project edit cannot mistake it for an old saved patch.
+                        state.values[link.follow] = 1
+                    }
+                    if link.legacyMissingFollowOff, slot.auState != nil, state.values[link.follow] == nil {
+                        // Older saved RESONANCE patches had no follow switch. Keep their root and
+                        // scale, and persist the explicit off state for the face and next recall.
+                        state.values[link.follow] = 0
+                        guard let data = state.encoded() else { continue }
+                        slot.auState = data
+                        rack.slots[i] = slot
+                        changed = true
+                        continue
+                    }
                     guard follow(&state.values, link, root: root, scaleIndex: scaleIndex), let data = state.encoded() else { continue }
                     slot.auState = data
                 } else {

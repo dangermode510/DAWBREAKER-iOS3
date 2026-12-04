@@ -35,6 +35,7 @@ enum Resonance {
         .steps("rs.root", "ROOT", roots, 0),
         .steps("rs.octave", "OCTAVE", octaves, 2),
         .steps("rs.scale", "SCALE", scaleNames, 10),
+        .toggle("rs.songkey", "FOLLOW PROJECT KEY", on: true),
         .steps("rs.chord", "CHORD", chords, 1),
         .knob("rs.voices", "VOICES", 1, 16, 8),
         .knob("rs.stretch", "STRETCH", 0, 100, 40, .percent),

@@ -86,8 +86,14 @@ enum StockFactoryPresets {
     }
 
     /// A kit plug-in: every value at the preset's or its default; extras (samples, curves) stay.
+    /// RESONANCE keeps its tuning and project-key choice unless the preset explicitly sets them.
     static func kitState(_ p: StockFactoryPreset, defaults: [String: Double], current: KitState?) -> KitState {
         var values = defaults
+        if p.typeID == Resonance.typeID {
+            for id in ["rs.root", "rs.scale", "rs.songkey"] where p.values[id] == nil {
+                if let previous = current?.values[id] { values[id] = previous }
+            }
+        }
         for (id, v) in p.values where values[id] != nil { values[id] = v }
         return KitState(values: values, extras: current?.extras ?? KitExtras())
     }
@@ -1067,9 +1073,9 @@ enum StockFactoryPresets {
     /// in MusicScale.all (0 major, 1 natural minor, 4 dorian, 9 major pentatonic, 10 minor pentatonic).
     static let resonance: [StockFactoryPreset] =
         set(Resonance.typeID, "Scale", [
-            ("Sympathetic Strings", ["rs.mode": 0, "rs.scale": 0, "rs.voices": 12, "rs.decay": 3, "rs.damp": 40, "rs.mix": 35]),
-            ("Minor Pentatonic Halo", ["rs.mode": 0, "rs.scale": 10, "rs.voices": 10, "rs.decay": 5, "rs.mix": 40]),
-            ("Dorian Shimmer", ["rs.mode": 0, "rs.scale": 4, "rs.octave": 3, "rs.voices": 8, "rs.decay": 4, "rs.tone": 70, "rs.mix": 40]),
+            ("Sympathetic Strings", ["rs.mode": 0, "rs.scale": 0, "rs.songkey": 0, "rs.voices": 12, "rs.decay": 3, "rs.damp": 40, "rs.mix": 35]),
+            ("Minor Pentatonic Halo", ["rs.mode": 0, "rs.scale": 10, "rs.songkey": 0, "rs.voices": 10, "rs.decay": 5, "rs.mix": 40]),
+            ("Dorian Shimmer", ["rs.mode": 0, "rs.scale": 4, "rs.songkey": 0, "rs.octave": 3, "rs.voices": 8, "rs.decay": 4, "rs.tone": 70, "rs.mix": 40]),
         ]) + set(Resonance.typeID, "Chord", [
             ("Major Glow", ["rs.mode": 1, "rs.chord": 0, "rs.voices": 9, "rs.decay": 4, "rs.mix": 40]),
             ("Minor 7 Pad", ["rs.mode": 1, "rs.chord": 5, "rs.voices": 12, "rs.decay": 8, "rs.damp": 50, "rs.mix": 50]),
@@ -1084,7 +1090,7 @@ enum StockFactoryPresets {
             ("Plate Metal", ["rs.mode": 3, "rs.stretch": 45, "rs.voices": 16, "rs.decay": 2, "rs.damp": 60, "rs.width": 90, "rs.mix": 40]),
         ]) + set(Resonance.typeID, "Drums", [
             ("Tuned Snare Ring", ["rs.mode": 1, "rs.chord": 1, "rs.voices": 6, "rs.decay": 0.6, "rs.transient": 100, "rs.mix": 30]),
-            ("Melodic Hats", ["rs.mode": 0, "rs.scale": 9, "rs.octave": 4, "rs.voices": 8, "rs.decay": 0.8, "rs.transient": 80, "rs.mix": 35]),
+            ("Melodic Hats", ["rs.mode": 0, "rs.scale": 9, "rs.songkey": 0, "rs.octave": 4, "rs.voices": 8, "rs.decay": 0.8, "rs.transient": 80, "rs.mix": 35]),
             ("Kick Tone", ["rs.mode": 2, "rs.octave": 0, "rs.voices": 3, "rs.decay": 0.5, "rs.damp": 80, "rs.transient": 100, "rs.mix": 30]),
         ])
 

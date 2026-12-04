@@ -34,7 +34,7 @@ struct RackSlot: Equatable {
     var source: PluginSource
     var parameters: ParameterValues = [:]
     var auState: Data? = nil
-    var isStock: Bool { source.internalTypeID == "danger.pitchline" }
+    var isStock: Bool { source.internalTypeID == "danger.pitchline" || source.internalTypeID == "danger.resonance" }
 }
 struct MidiSlot: Equatable {
     var instanceID = UUID()
@@ -64,7 +64,7 @@ import Foundation
 var passed = 0, failed: [String] = []
 func check(_ ok: Bool, _ msg: String) { if ok { passed += 1 } else { failed.append(msg) } }
 
-let pl = ProjectKeyFollow.link("danger.pitchline")!, tune = ProjectKeyFollow.link("danger.tune")!, keymap = ProjectKeyFollow.link("danger.keymap")!
+let pl = ProjectKeyFollow.link("danger.pitchline")!, tune = ProjectKeyFollow.link("danger.tune")!, keymap = ProjectKeyFollow.link("danger.keymap")!, resonance = ProjectKeyFollow.link("danger.resonance")!
 func kit(_ s: RackSlot?) -> [String: Double] { KitState.decoded(s?.auState)?.values ?? [:] }
 func named(_ v: ParameterValues) -> [String: Double] { v.stringKeyed }
 func maskOf(_ v: [String: Double], _ l: ProjectKeyFollow.Link) -> UInt16 {
@@ -76,12 +76,16 @@ var p = Project()
 p.key = MusicalKey(root: 2, minor: true, scaleID: "minor")
 var t = Track()
 t.rack.slots[8] = RackSlot(source: .internalModule(typeID: "danger.pitchline"))
+t.rack.slots[7] = RackSlot(source: .internalModule(typeID: "danger.resonance"))
 t.rack.slots[0] = RackSlot(source: .internalModule(typeID: "danger.tune"), parameters: [ParameterID("tune.root"): 0, ParameterID("tune.scale"): 0, ParameterID("tune.followkey"): 1])
 t.midiRack.slots[0] = MidiSlot(source: .internalModule(typeID: "danger.keymap"), parameters: [ParameterID("keymap.root"): 0, ParameterID("keymap.scale"): 0])
 p.tracks = [t]
 ProjectKeyFollow.apply(to: &p)
 var r = p.tracks[0]
 check(kit(r.rack.slots[8])["pitchline.root"] == 2 && kit(r.rack.slots[8])["pitchline.scale"] == 1, "R PROJECT KEY: a new PITCHLINE must open in the project's key (D Natural Minor)")
+check(kit(r.rack.slots[7])["rs.root"] == 2 && kit(r.rack.slots[7])["rs.scale"] == 1,
+      "R PROJECT KEY: a new RESONANCE must open in the project's key")
+check(kit(r.rack.slots[7])["rs.songkey"] == 1, "R PROJECT KEY: a new RESONANCE saves its follow switch on")
 check(named(r.rack.slots[0]!.parameters)["tune.root"] == 2 && named(r.rack.slots[0]!.parameters)["tune.scale"] == 1, "R PROJECT KEY: TUNE must take the project's key")
 check(named(r.midiRack.slots[0]!.parameters)["keymap.root"] == 2, "R PROJECT KEY: KEYMAP (no switch saved yet) must take the project's key")
 
@@ -94,11 +98,28 @@ for scale in MusicScale.all {
         let tr = p.tracks[0]
         let want = p.key.mask
         if MusicScale.all[p.key.scaleIndex].id != scale.id { every = false }
-        if maskOf(kit(tr.rack.slots[8]), pl) != want || maskOf(named(tr.rack.slots[0]!.parameters), tune) != want
+        if maskOf(kit(tr.rack.slots[8]), pl) != want || maskOf(kit(tr.rack.slots[7]), resonance) != want
+            || maskOf(named(tr.rack.slots[0]!.parameters), tune) != want
             || maskOf(named(tr.midiRack.slots[0]!.parameters), keymap) != want { every = false }
     }
 }
-check(every, "R PROJECT KEY: every root and scale on the toolbar must move PITCHLINE, TUNE and KEYMAP onto the project's notes")
+check(every, "R PROJECT KEY: every root and scale on the toolbar must move PITCHLINE, TUNE, KEYMAP and RESONANCE onto the project's notes")
+// Old saved RESONANCE patches had no follow control: retain their tuning, and save an off switch.
+var oldResonance = KitState(); oldResonance.values = ["rs.root": 9, "rs.scale": 10, "rs.voices": 7]
+p.tracks[0].rack.slots[6] = RackSlot(source: .internalModule(typeID: "danger.resonance"), auState: oldResonance.encoded())
+ProjectKeyFollow.apply(to: &p)
+check(kit(p.tracks[0].rack.slots[6])["rs.root"] == 9 && kit(p.tracks[0].rack.slots[6])["rs.scale"] == 10
+      && kit(p.tracks[0].rack.slots[6])["rs.songkey"] == 0,
+      "R PROJECT KEY: a legacy RESONANCE patch retains its saved root and scale with follow off")
+p.key.root = 3
+ProjectKeyFollow.apply(to: &p)
+check(kit(p.tracks[0].rack.slots[6])["rs.root"] == 9 && kit(p.tracks[0].rack.slots[6])["rs.scale"] == 10,
+      "R PROJECT KEY: a migrated RESONANCE patch stays independently tuned after a key change")
+var followedResonance = kit(p.tracks[0].rack.slots[6]); followedResonance["rs.songkey"] = 1
+p.tracks[0].rack.slots[6]?.auState = KitState(values: followedResonance).encoded()
+ProjectKeyFollow.apply(to: &p)
+check(kit(p.tracks[0].rack.slots[6])["rs.root"] == Double(p.key.root) && kit(p.tracks[0].rack.slots[6])["rs.scale"] == Double(p.key.scaleIndex),
+      "R PROJECT KEY: enabling follow on legacy RESONANCE takes the project key")
 // A song from before scale IDs (Major / Minor only) maps too.
 p.key = MusicalKey(root: 9, minor: true, scaleID: nil)
 ProjectKeyFollow.apply(to: &p)

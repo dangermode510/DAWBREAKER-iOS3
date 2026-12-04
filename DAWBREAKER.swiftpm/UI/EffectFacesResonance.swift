@@ -45,6 +45,7 @@ private struct ResonanceFace: View {
                         default: Text("ROOT AND ITS OVERTONES").font(.system(size: 10, weight: .bold)).foregroundColor(FaceGlass.ink.opacity(0.5))
                                 .frame(height: 30)
                         }
+                        FaceLatch("rs.songkey", title: "FOLLOW PROJECT KEY", width: 220)
                         KitFaceKnob("rs.voices", size: 58, top: true, labelSize: 10)
                     }
                 }

@@ -18,6 +18,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### RESONANCE project key follow
+
+- RESONANCE now has a FOLLOW PROJECT KEY control in its NOTES face, using the same saved and undoable key-follow path as PITCHLINE, TUNE and KEYMAP. New instances take the project's root and scale; a manual ROOT or SCALE change turns following off. Older saved RESONANCE patches without the switch migrate to an explicit off state and keep their tuning. General factory presets retain manual tuning and the follow choice; scale-specific presets set the switch off so their named scale remains audible. Source: `Engine/Kit/ResonanceDSP.swift`, `Model/ProjectKeyFollow.swift`, `Model/StockFactoryPresets.swift`, `UI/EffectFacesResonance.swift`. `tools/projectkey` passed 25 cases including every project scale, new instance and legacy recall; `tools/factorypresets` covered general and scale-specific preset recall; the RESONANCE DSP runner passed its pitch, ring, level and CPU checks. Apple UI build and patch recall still need device validation.
+
 ### Live MIDI keyboard latency and Intelligent Cursor
 
 - The selected MIDI instrument now joins the live graph even when it is not record armed. Its Internal MIDI chain root is included. Plug-in delay compensation no longer inserts a connection delay on this live path; Low Latency Mode bypasses high-latency inserts along that path (including auxes and master) and requests the 64-frame buffer while keys are played. The graph refreshes only when selection enters, leaves or changes a MIDI destination. Source: `Engine/AudioEngine.swift`, `Model/InputMonitoring.swift`, `Model/Session+Record.swift`, `Model/Session+Monitoring.swift`. `tools/monitor` passed 41 pure-rule checks; the in-app graph bypass/compensation checks are written in `Tests/MonitorSessionSelfTest.swift` but have not run without Apple SDK. `tools/latency` passed its stock DSP checks. Bluetooth/AirPlay, instrument attack, AUv3 latency and hardware output latency still require an iPad measurement.
@@ -667,7 +671,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | AFTERLIFE | Built | Batch 16; own eight-line network; SHIMMER on four of the eight lines; Device for feel |
 | IMPACT | Built | Batch 16; own crossover and detectors; Device for feel |
 | PULSE | Built | Batch 17; own engine and type ID (`danger.pulsecurve`), DETONATOR untouched; Device for feel and for drawing by finger |
-| RESONANCE | Built | Batch 18; own resonator bank; does not follow the song's key yet; Device for feel |
+| RESONANCE | Built | Batch 18 resonator bank; FOLLOW PROJECT KEY added with legacy patch preservation; Device for feel and recall |
 
 Architecture audit (2026-12-01): every new creative plug-in was checked for a borrowed engine. DUST, FRACTURE, MOTION PAD, PHANTOM, MEMORY and AFTERLIFE each run their own processor; what they share is limited to basic utilities (one-pole and state-variable filters, gain ramps, the mix law, SUPER SAMPLER's saturation curves and fast tanh). FRACTURE names DUST only in a comment about reading the song position. No plug-in reskins another.
 

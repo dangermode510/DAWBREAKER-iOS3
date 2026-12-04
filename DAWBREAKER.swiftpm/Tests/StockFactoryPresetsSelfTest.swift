@@ -80,5 +80,17 @@ extension SelfTest {
                   && s.values.count == params.count && s.extras.strings["x"] == "kept",
                   "R FACTORY PRESETS: a kit preset sets every knob (its own or the default) and keeps the plug-in's extras")
         }
+        if let params = KitParamCatalog.byType[Resonance.typeID]?.params,
+           let general = StockFactoryPresets.resonance.first(where: { $0.name == "Bell Tower" }),
+           let scaled = StockFactoryPresets.resonance.first(where: { $0.name == "Minor Pentatonic Halo" }) {
+            let defaults = Dictionary(params.map { ($0.spec.id.rawValue, $0.spec.defaultValue) }, uniquingKeysWith: { a, _ in a })
+            let current = KitState(values: ["rs.root": 7, "rs.scale": 4, "rs.songkey": 0])
+            let unchanged = StockFactoryPresets.kitState(general, defaults: defaults, current: current)
+            check(unchanged.values["rs.root"] == 7 && unchanged.values["rs.scale"] == 4 && unchanged.values["rs.songkey"] == 0,
+                  "R FACTORY PRESETS: an unqualified RESONANCE preset keeps manual tuning and key-follow choice")
+            let chosen = StockFactoryPresets.kitState(scaled, defaults: defaults, current: current)
+            check(chosen.values["rs.root"] == 7 && chosen.values["rs.scale"] == 10 && chosen.values["rs.songkey"] == 0,
+                  "R FACTORY PRESETS: a scale-specific RESONANCE preset keeps the root and turns key-follow off")
+        } else { check(false, "R FACTORY PRESETS: RESONANCE presets and parameters exist") }
     }
 }
