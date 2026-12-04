@@ -257,6 +257,13 @@ struct TrackMenu: View {
                 Label((track.frozenClipID != nil ? "Unfreeze" : "Freeze") + (many ? " Selected Tracks" : ""), systemImage: "snowflake")
             }
         }
+        if track.kind == .audio || track.kind == .midi, track.frozenClipID == nil {
+            Button {
+                session.commitTracksToAudio(ids)
+            } label: {
+                Label("Commit to Editable Audio" + (many ? " (Selected Tracks)" : ""), systemImage: "waveform")
+            }
+        }
         Divider()
         Button(role: .destructive) { session.deleteTracks(ids) } label: { Label("Delete", systemImage: "trash") }
         Button(role: .destructive) { session.deleteUnusedTracks() } label: { Label("Delete Unused Tracks", systemImage: "trash.slash") }

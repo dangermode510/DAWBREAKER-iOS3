@@ -143,6 +143,17 @@ extension Session {
     /// Freezes the tracks in order, each in its own background render. Tracks with nothing to
     /// play are skipped (one track alone says so).
     func freeze(_ ids: [UUID]) {
+        renderTracks(ids, committingToAudio: false)
+    }
+
+    /// Renders selected source tracks to editable regions, using the same cancellable offline
+    /// render and one undoable project change as Freeze.
+    func commitTracksToAudio(_ ids: [UUID]) {
+        renderTracks(ids, committingToAudio: true)
+    }
+
+    private func renderTracks(_ ids: [UUID], committingToAudio: Bool) {
+        guard renderJob == nil else { flash("WAIT FOR THE CURRENT RENDER"); return }
         // A track switched off runs nothing to render (Track On/Off, Model/TrackPower.swift).
         if ids.count == 1, let t = project.track(ids[0]), project.trackIsOff(t.id) { flash("TURN \(t.name) ON TO FREEZE"); return }
         let ids = ids.filter { !project.trackIsOff($0) }
@@ -152,16 +163,16 @@ extension Session {
             if let t = queue.first.flatMap({ project.track($0) }) { flash("NOTHING TO FREEZE ON \(t.name)") }
             return
         }
-        freezeNext(playable, index: 0, frozen: 0)
+        freezeNext(playable, index: 0, frozen: 0, committingToAudio: committingToAudio)
     }
 
-    private func freezeNext(_ queue: [UUID], index: Int, frozen: Int) {
+    private func freezeNext(_ queue: [UUID], index: Int, frozen: Int, committingToAudio: Bool) {
         guard index < queue.count else { return }
-        freezeOne(queue[index], step: queue.count > 1 ? " (\(index + 1) OF \(queue.count))" : "") { [weak self] outcome, name in
+        freezeOne(queue[index], step: queue.count > 1 ? " (\(index + 1) OF \(queue.count))" : "", committingToAudio: committingToAudio) { [weak self] outcome, name in
             guard let self else { return }
             let frozen = frozen + (outcome == .frozen ? 1 : 0)
             if let next = FreezeRun.next(after: index, outcome: outcome, count: queue.count) {
-                self.freezeNext(queue, index: next, frozen: frozen)
+                self.freezeNext(queue, index: next, frozen: frozen, committingToAudio: committingToAudio)
             } else if outcome == .cancelled {
                 self.flash(FreezeRun.cancelledMessage(name: name, frozen: frozen, count: queue.count))
             } else if queue.count > 1 {
@@ -175,7 +186,7 @@ extension Session {
     /// stays in the project). Source Only: the source alone; the Audio FX keep playing on it.
     /// The progress card's Cancel stops the render: the file is thrown away and the track is
     /// left exactly as it was (no undo step, plug-ins loaded or unloaded as before).
-    private func freezeOne(_ trackID: UUID, step: String, completion: @escaping (FreezeRun.Outcome, String) -> Void) {
+    private func freezeOne(_ trackID: UUID, step: String, committingToAudio: Bool, completion: @escaping (FreezeRun.Outcome, String) -> Void) {
         guard let t = project.track(trackID), t.kind == .audio || t.kind == .midi, t.frozenClipID == nil else { completion(.skipped, ""); return }
         let frames = freezeFrames(for: t)
         guard frames > 0 else { completion(.skipped, t.name); return }
@@ -215,6 +226,42 @@ extension Session {
                                  sampleRate: self.engine.sampleRate, frames: frames, channels: 2)
             // Pre Fader: nothing of the plug-ins plays any more, so they are unloaded (selecting
             // the track or opening a plug-in window loads them again, still frozen).
+            if committingToAudio {
+                self.engine.deferredPluginTracks.remove(trackID)
+                let length = Double(frames) / max(clip.sampleRate, 1) * self.project.tempo / 60
+                self.edit("Commit \(t.name) to Audio") { p in
+                    guard let track = p.track(trackID) else { return }
+                    let region = Region(kind: .audio, name: "\(t.name) COMMIT", startBeats: 0,
+                                        lengthBeats: length, audioClipID: clipID)
+                    p.audioClips.append(clip)
+                    p.update(trackID) { t in
+                        t.kind = .audio
+                        t.instrument = nil
+                        t.midiRack = MidiRack()
+                        t.rack = Rack()
+                        t.console = ChannelConsole.newChannel
+                        t.inputTrimDecibels = 0
+                        t.regions = [region]
+                        t.automation.removeAll { lane in
+                            if case .parameter = lane.target { return true }
+                            if case .dryWet = lane.target { return true }
+                            return false
+                        }
+                        t.modulation.routes.removeAll { route in
+                            if case .parameter = route.target { return true }
+                            if case .dryWet = route.target { return true }
+                            return false
+                        }
+                        t.frozenClipID = nil
+                        t.freezeThrough = nil
+                        t.recordArmed = false
+                        t.testSignal = nil
+                    }
+                }
+                self.flash("\(t.name) COMMITTED TO AUDIO")
+                completion(.frozen, t.name)
+                return
+            }
             if mode == .preFader && through == nil { self.engine.deferredPluginTracks.insert(trackID) }
             self.edit("Freeze \(t.name)") { p in
                 p.audioClips.append(clip)
