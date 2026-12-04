@@ -7,8 +7,8 @@ func check(_ ok: Bool, _ msg: String) { if ok { passed += 1 } else { failed.appe
 
 // MARK: The lock
 
-let all = Set(FreezeLock.Part.allCases)
-for part in all {
+let freezeParts = Set(FreezeLock.Part.allCases)
+for part in freezeParts {
     check(FreezeLock.locked(part, mode: .preFader), "Pre Fader locks \(part)")
 }
 for part: FreezeLock.Part in [.regions, .instrument, .midiFX, .sourceAutomation, .freezeMode, .arm] {

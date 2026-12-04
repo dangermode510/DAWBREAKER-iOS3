@@ -11,6 +11,11 @@ import UIKit.UIGestureRecognizerSubclass
 final class TwoFingerTracker: UIGestureRecognizer {
     /// Fingers currently on the area, in the order they came down.
     private(set) var fingers: [UITouch] = []
+    var onTap: (() -> Void)?
+    private var tapStartedAt: TimeInterval = 0
+    private var tapStartPoints: [ObjectIdentifier: CGPoint] = [:]
+    private var tapMaxTravel: CGFloat = 0
+    private var tapFingerCount = 0
 
     override init(target: Any?, action: Selector?) {
         super.init(target: target, action: action)
@@ -23,16 +28,34 @@ final class TwoFingerTracker: UIGestureRecognizer {
     var onChange: (() -> Void)?
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        for t in touches where !fingers.contains(t) { fingers.append(t) }
+        for t in touches where !fingers.contains(t) {
+            if fingers.isEmpty { tapStartedAt = t.timestamp; tapStartPoints.removeAll(keepingCapacity: true); tapMaxTravel = 0; tapFingerCount = 0 }
+            fingers.append(t)
+            tapFingerCount += 1
+            tapStartPoints[ObjectIdentifier(t)] = t.location(in: t.window)
+        }
+        if fingers.count > 2 { tapMaxTravel = .greatestFiniteMagnitude }
         onChange?()
     }
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) { onChange?() }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        for t in touches {
+            guard let start = tapStartPoints[ObjectIdentifier(t)] else { continue }
+            let p = t.location(in: t.window)
+            tapMaxTravel = max(tapMaxTravel, hypot(p.x - start.x, p.y - start.y))
+        }
+        onChange?()
+    }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lift(touches) }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lift(touches) }
 
     private func lift(_ touches: Set<UITouch>) {
+        let duration = touches.map(\.timestamp).max().map { $0 - tapStartedAt } ?? .greatestFiniteMagnitude
         fingers.removeAll { touches.contains($0) }
         onChange?()
+        if fingers.isEmpty {
+            if tapFingerCount == 2 && tapMaxTravel <= 12 && duration <= 0.35 { onTap?() }
+            tapStartPoints.removeAll(keepingCapacity: true)
+        }
         // Never recognises: once every finger is up it fails, and UIKit resets it for the next touch.
         if fingers.isEmpty { state = .failed }
     }
@@ -70,6 +93,8 @@ struct RollGestures: UIViewRepresentable {
     var onTouchHold: ((CGPoint) -> Void)? = nil
     /// Two or more fingers came down (true) / every finger lifted (false).
     var onTwoFingers: ((Bool) -> Void)? = nil
+    /// A short, stationary two-finger tap, used for undo in the piano roll.
+    var onTwoFingerTap: (() -> Void)? = nil
     /// Shared with the view's trackpad MagnificationGesture so a pinch zooms once.
     var pinchOwner: PinchOwner? = nil
     /// A trackpad scroll with ⌥ held (⌥-scroll zoom): the ⌥ tool pie stays shut.
@@ -134,6 +159,7 @@ struct RollGestures: UIViewRepresentable {
             let fingers = TwoFingerTracker(target: nil, action: nil)
             fingers.delegate = co
             fingers.onChange = { [weak co, weak fingers] in if let co, let fingers { co.fingersChanged(fingers) } }
+            fingers.onTap = { [weak co] in co?.parent.onTwoFingerTap?() }
             // Two fingers on the screen, the Tracks area's way: a real two-finger pan. It takes
             // no touches away from SwiftUI (the first finger's edit is taken back instead).
             let pan = UIPanGestureRecognizer(target: co, action: #selector(Coordinator.fingersPanned(_:)))

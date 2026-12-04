@@ -129,6 +129,7 @@ struct PianoRollView: View {
                     }, onPan: { dx, dy in pan(dx: Double(dx), dy: Double(dy), geo)
                     }, onTouchHold: { p in session.showTouchToolBubble(.pianoRoll, at: p) },
                        onTwoFingers: { on in twoFingers = on }, pinchOwner: pinchOwner,
+                       onTwoFingerTap: { session.undo() },
                        onOptionScroll: { session.optionScrolled() },
                        // A mouse wheel over the notes: selected notes' length, or with ⌘ the
                        // Stamp's length (Editors/RollWheelTake.swift); else it scrolls.
