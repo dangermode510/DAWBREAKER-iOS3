@@ -929,12 +929,12 @@ private struct PrismDisplay: View {
         let count = min(free, 8)
         guard count > 0, points.count > 1 else { sketch = []; return }
         let target = PrismSketch.target(points)
+        let destination = model
         sketch = []
-        DispatchQueue.global(qos: .userInitiated).async { [weak model] in
+        DispatchQueue.global(qos: .userInitiated).async { [weak destination] in
             let fitted = PrismFit.fit(target, maxBands: count)
-            DispatchQueue.main.async { [weak model] in
-                guard let model else { return }
-                model.addFitted(fitted, replacing: false, label: "EQ sketch")
+            DispatchQueue.main.async { [weak destination] in
+                destination?.addFitted(fitted, replacing: false, label: "EQ sketch")
             }
         }
     }

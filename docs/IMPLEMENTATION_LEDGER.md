@@ -18,6 +18,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Build 23 PRISM sketch capture compile repair
+
+- The uploaded `DAWBREAKER_23_artifacts.zip` archive reported two Swift compiler errors: `RollGestures` argument order and a weak capture of the `PrismDisplay` value type. The `RollGestures` call on current `main` already has `onTwoFingerTap` before `pinchOwner`. `PrismDisplay.finishSketch` now binds its `PrismEQModel` reference to a local class-typed constant before capturing it weakly for the background fit and main-thread patch edit. The fit stays off the main thread, and the patch edit stays on it. Source: `UI/PrismEQFace.swift`. Full Apple compilation remains pending; no new Codemagic build has been run for this commit.
+
 ### Clip Gain and trim live preview
 
 - `RegionView` now looks up its current region during its existing per-gesture redraw. This keeps the audio waveform, clip edges, and Clip Gain fader tied to the non-destructive live model while a gain or trim drag is in progress, without invalidating the entire arrangement. A direct Clip Gain drag keeps the fader visible even if it began on an unselected clip. Source: `UI/TracksRegionView.swift`; `tools/clipgain` checks the live data binding and fader condition alongside the gain law. iPad gesture and rendering verification is pending.
