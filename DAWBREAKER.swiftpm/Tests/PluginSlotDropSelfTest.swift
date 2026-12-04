@@ -6,7 +6,7 @@ import Foundation
 // R SLOT DROP: through a Session (Model/Session+PluginSlotDrop.swift): a slot dragged onto
 // another strip lands at the place it was let go, with its settings, as a fresh instance; a move
 // leaves the strip it came from, a copy doesn't; one undo step either way; MIDI FX refused on a
-// bus, a full chain refused; Shift-drop inside its own chain copies there; ⌘C on the picked slot
+// bus, a filled initial Audio FX chain grows; Shift-drop inside its own chain copies there; ⌘C on the picked slot
 // and ⌘V onto the selected track (after its picked slot, else at the end); a region picked
 // after a slot takes ⌘C back.
 
@@ -60,11 +60,17 @@ import Foundation
         check(!s.dropPluginSlot(.audioFX, from: a.id, position: 0, at: PluginSlotDrop.Spot(track: b.id, section: .midiFX, position: 0), copy: false),
               "R SLOT DROP: Audio FX never land in MIDI FX")
 
-        // A full chain refuses a copy or a move from elsewhere; a move inside it still works.
+        // The Audio FX zone starts with eight slots but grows when all are occupied.
         while audio(b.id).count < Rack.quickCount { _ = s.loadEffect(down, channelID: b.id, into: nil) }
         s.closeAllPluginWindows()
-        check(!s.dropPluginSlot(.audioFX, from: a.id, position: 0, at: PluginSlotDrop.Spot(track: b.id, section: .audioFX, position: 0), copy: false)
-              && audio(a.id).count == 2, "R SLOT DROP: a full chain refuses, the plug-in stays home")
+        let aBeforeOverflow = audio(a.id).map(\.instanceID)
+        let filledCount = audio(b.id).count
+        check(s.dropPluginSlot(.audioFX, from: a.id, position: 0, at: PluginSlotDrop.Spot(track: b.id, section: .audioFX, position: 0), copy: true)
+              && audio(a.id).map(\.instanceID) == aBeforeOverflow
+              && audio(b.id).count == filledCount + 1
+              && audio(b.id).first?.source == prism
+              && s.project.track(b.id)?.rack.slots.count == Rack.totalSlots + 1,
+              "R SLOT DROP: a filled Audio FX chain grows for a copy, the original stays home")
         let bFirst = audio(b.id)[0].instanceID
         check(s.dropPluginSlot(.audioFX, from: b.id, position: 0, at: PluginSlotDrop.Spot(track: b.id, section: .audioFX, position: 3), copy: false)
               && audio(b.id)[test: 2]?.instanceID == bFirst, "R SLOT DROP: a drop inside its own chain is a move (lands third)")
@@ -91,7 +97,10 @@ import Foundation
         s.undo()
         check(audio(a.id).count == 3, "R SLOT DROP: ⌘V is one undo step")
         s.select(b.id)
-        check(!s.pastePluginOnSelectedTrack() && audio(b.id).count == Rack.quickCount, "R SLOT DROP: ⌘V onto a full chain is refused")
+        let bBeforePaste = audio(b.id).count
+        check(s.pastePluginOnSelectedTrack() && audio(b.id).count == bBeforePaste + 1
+              && audio(b.id).last?.source == copiedSource,
+              "R SLOT DROP: ⌘V adds after a filled Audio FX chain")
         // A region picked after the slot: ⌘C goes back to clips.
         s.focusPluginSlot(audio(a.id)[0].instanceID, channelID: a.id)
         s.selectedRegionID = UUID()

@@ -87,7 +87,10 @@ struct TrackReorderPlan: Equatable {
             return others.filter { $0.center < edge }.count
         }
         let center = movingUnit.center + clamped(delta)
-        return others.filter { $0.center < center }.count
+        // At the clamped far edge the moving row's center can equal a sibling's center.
+        // Resolve a midpoint tie in the drag's direction: down/right has passed it,
+        // up/left has not. This also lets the first row land after the last one.
+        return others.filter { delta > 0 ? $0.center <= center : $0.center < center }.count
     }
 
     /// The sibling it goes in front of (nil: after the last sibling).

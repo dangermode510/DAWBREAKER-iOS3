@@ -32,7 +32,7 @@ import Foundation
         check(rows == PluginSlotRows(midi: 3, audio: 6), "R MIXER SLOTS: every strip gets the largest section + the + row (got \(rows))")
         check(PluginSlotRows.uniform([.init(midiLoaded: nil, audioLoaded: 0)]) == PluginSlotRows(midi: nil, audio: 1), "R MIXER SLOTS: returns only: no MIDI FX section")
         check(PluginSlotRows.uniform([]) == PluginSlotRows(midi: nil, audio: 1), "R MIXER SLOTS: an empty mixer still has the + Audio FX row")
-        check(PluginSlotRows.uniform([.init(midiLoaded: 8, audioLoaded: 8)]) == PluginSlotRows(midi: 9, audio: 9), "R MIXER SLOTS: a full chain keeps its FULL row")
+        check(PluginSlotRows.uniform([.init(midiLoaded: 8, audioLoaded: 8)]) == PluginSlotRows(midi: 9, audio: 9), "R MIXER SLOTS: a filled initial chain keeps its add row")
         let c = PluginSlotMetrics.standard
         check(c.sectionHeight(rows: 1) == 40 && c.sectionHeight(rows: 3) == 108, "R MIXER SLOTS: section heights (rows, gaps, padding)")
         check(c.totalHeight(PluginSlotRows(midi: 1, audio: 1)) == 40 + 8 + 40 + 8 + 40, "R MIXER SLOTS: MIDI FX box, instrument row and Audio FX box add up")

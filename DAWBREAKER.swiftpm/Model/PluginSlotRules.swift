@@ -193,7 +193,7 @@ struct PluginSlotRows: Equatable {
     }
 
     /// The rows every strip gets: the most loaded slots of any strip in the section, plus the
-    /// + row (which says FULL once all eight are loaded).
+    /// add row (Audio FX and MIDI FX grow beyond their initial eight slots).
     static func uniform(_ channels: [Channel]) -> PluginSlotRows {
         var midi: Int?, audio = 0, input = false
         for c in channels {

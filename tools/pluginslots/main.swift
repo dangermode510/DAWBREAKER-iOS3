@@ -30,7 +30,7 @@ for from in 0..<3 { for to in 0..<3 {
 check(PluginSlotRows.uniform([.init(midiLoaded: 2, audioLoaded: 0), .init(midiLoaded: nil, audioLoaded: 5)]) == PluginSlotRows(midi: 3, audio: 6), "busiest strip + 1")
 check(PluginSlotRows.uniform([.init(midiLoaded: nil, audioLoaded: 0)]) == PluginSlotRows(midi: nil, audio: 1), "returns only")
 check(PluginSlotRows.uniform([]) == PluginSlotRows(midi: nil, audio: 1), "empty mixer")
-check(PluginSlotRows.uniform([.init(midiLoaded: 8, audioLoaded: 8)]) == PluginSlotRows(midi: 9, audio: 9), "full keeps FULL row")
+check(PluginSlotRows.uniform([.init(midiLoaded: 8, audioLoaded: 8)]) == PluginSlotRows(midi: 9, audio: 9), "filled initial chain keeps add row")
 
 // Heights
 let c = PluginSlotMetrics.standard

@@ -56,6 +56,19 @@ let tilePlan = RackUnitReorder.plan(ids: cards, widths: cards.map { _ in QuickCa
 check(RackUnitReorder.landing(tilePlan, before: tilePlan.before(QuickCardMetrics.tilePitch() * 0.8)) == 1, "a tile dragged past the next tile's middle lands second")
 check(QuickCardMetrics.hold > 0 && QuickCardMetrics.hold < 0.5, "hold before drag stays short")
 
+// Equal-height mixer slots can hit the last neighbor's midpoint exactly at the clamped
+// drag edge. The midpoint belongs to the destination, including at the far end.
+let slotIDs = (0..<3).map { _ in UUID() }
+let slotRows = slotIDs.map { TrackReorderPlan.Row(id: $0, parent: nil, length: 22) }
+let slotPlan = TrackReorderPlan(rows: slotRows, moving: slotIDs[0])!
+check(slotPlan.targetIndex(110) == 2 && slotPlan.before(110) == nil,
+      "equal-height slot reaches the last position at the clamped edge")
+check(PluginSlotDrop.movedPosition(from: 0, insertAt: slotPlan.units.count) == 2,
+      "the end insertion moves the first slot after the last")
+check(slotPlan.targetIndex(22 * 1.5) == 1, "crossing a midpoint advances one slot")
+let reverseSlotPlan = TrackReorderPlan(rows: slotRows, moving: slotIDs[2])!
+check(reverseSlotPlan.before(-22) == slotIDs[1], "reverse midpoint tie stays before the sibling")
+
 // The chain move itself (Audio FX zone 8..<16).
 var rack: [String?] = Array(repeating: nil, count: 16)
 rack[8] = "A"; rack[9] = "B"; rack[10] = "C"

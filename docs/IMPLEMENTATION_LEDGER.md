@@ -18,6 +18,11 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Mixer slot reorder and expandable Audio FX diagnostic
+
+- A mixer plug-in slot dragged to the far end could land one slot early. The shared reorder plan clamped the moving slot exactly onto the last slot's midpoint, then treated that tie as before it. The plan now resolves midpoint ties in the drag direction, preserving upward moves and the separate edge-based FX rack rule. `tools/quickreorder` passed 496 checks including forward/reverse boundaries; `tools/pluginslots` passed 61 rule checks.
+- Full Diagnostics' slot-drop fixture still treated eight Audio FX as a hard limit. The current rack adds slots beyond eight, so the fixture now checks an actual cross-track copy into a filled initial chain, its preserved original and expanded storage, and paste at the end of the expanded chain. The device session tests are written but have not run here. This does not clear other build 236 failures; they need a new Full Diagnostics run tied to the app's source commit.
+
 ### MIDI Groove Pool
 
 - MIDI clips now have a Groove Pool menu to extract a sixteenth-step timing/accent template from the clip as heard, apply a saved template to the selected MIDI clips, or remove a template. Audio clips can also extract a template from detected transients and 20 ms onset peaks; analysis runs on a background queue in overlapping eight-second chunks with a bounded 4,096-onset result. Templates are saved in the project and bounded to 64; recall sanitizes damaged values and duplicate names/IDs. A full pool appears in native 16-item submenus. Capture, application and deletion are undoable. Applying a template writes any active region quantize timing first and switches that grid off so it cannot erase the new groove; the other playback rows remain. The audio callback has no new work. Source: `Model/GroovePool.swift`, `Model/AudioGrooveAnalysis.swift`, `Model/Session+GroovePool.swift`, `Model/Project.swift`, `UI/RegionParameterMenu.swift`, `UI/AudioClipMenu.swift`. `tools/groovepool` covers timing, accents, audio onsets across a chunk boundary and a trimmed region, phase, strums, bounds and persistence. Audio onset feel and the iPad menus still need device validation.
