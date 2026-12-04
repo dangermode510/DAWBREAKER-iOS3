@@ -287,6 +287,8 @@ enum GetStartedText {
         "danger.velocity": "Scales, curves and limits velocity: make soft playing louder, even out a part, or cap the loudest notes.",
         "danger.remap": "Turns one MIDI controller into another, with an offset and scale: send a knob that moves the mod wheel to the controller your instrument listens to.",
         // Audio FX
+        "danger.consoleechannel": "A full console channel strip with input gain, filters, compressor, gate or expander, four-band EQ and fader. Enable each section as needed and set its controls for the material on this track.",
+        "danger.series500": "An eight-bay modular insert for the original 500-series processors. Open its face, choose modules in the bays, and change their order to build a custom chain; the insert stays optional on each track.",
         "danger.prismeq": "Add bands on the display and drag them; each band can be dynamic (it moves with the level) or spectral. Natural or linear phase, EQ Match from a reference, Sketch to draw a curve, and an analyzer behind it all.",
         "danger.downshift": "Half-time and slower: 1.5×, 2× or 4×, locked to the tempo. It can split the sound into bands so the lows stay put while the rest drops.",
         "danger.truephase": "Eight bands with no phase shift at all, for mastering and for parallel tracks that must stay lined up. Turn a band on, then set its frequency, gain and width.",

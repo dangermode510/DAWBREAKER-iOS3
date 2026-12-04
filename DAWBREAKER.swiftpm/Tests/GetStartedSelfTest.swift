@@ -162,9 +162,12 @@ enum GetStartedSelfTest {
         if let fx = audio.first { s.getStartedLoad(fx.typeID, .audioFX) }
         if let module = rack.first?.modules.first { s.getStartedLoad(module.typeID, .rack500) }
         let t = track.flatMap { s.project.track($0) }
+        let insertedModule = t?.rack.quickLoaded
+            .first(where: { $0.source.internalTypeID == Series500Stock.typeID })
+            .map { Series500InsertState.decoded($0.auState) }
         check(t?.rack.slots.compactMap { $0?.source.internalTypeID }.contains(audio.first?.typeID ?? "") == true
-              && t?.rack.efxLoaded.contains { $0.source.internalTypeID == rack.first?.modules.first?.typeID } == true,
-              "R GET STARTED: Try it puts a stock Audio FX in the selected track's Audio FX and a module in its Efx Rack")
+              && insertedModule?.bays.contains { $0?.source.internalTypeID == rack.first?.modules.first?.typeID } == true,
+              "R GET STARTED: Try it puts Audio FX and a 500-series module in the selected track's insert")
         if let arp = midi.first { s.getStartedLoad(arp.typeID, .midiFX) }
         check(s.selectedChannelID.flatMap { s.project.track($0) }.map { $0.kind == .midi && !$0.midiRack.loaded.isEmpty } == true,
               "R GET STARTED: Try it on a MIDI FX with an audio track selected adds a MIDI track and puts it there")

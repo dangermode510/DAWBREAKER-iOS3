@@ -83,6 +83,7 @@ struct AppGeneralPane: View {
                                 "manualChecks": SelfTest.manualChecks,
                                 "liveMonitoring": "not measured"
                             ]
+                            if let revision = BuildInfo.sourceCommit { payload["sourceCommit"] = revision }
                             if let interrupted { payload["previousRunInterrupted"] = interrupted }
                             if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) {
                                 diagnosticJSON = String(data: data, encoding: .utf8)

@@ -462,6 +462,7 @@ workflows:
           if [ -z "$APP" ]; then echo "No .app inside the archive"; exit 1; fi
           echo "APP=$APP" >> "$CM_ENV"
           /usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" -c "Print CFBundleShortVersionString" -c "Print CFBundleVersion" "$APP/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print DAWBREAKERSourceCommit' "$APP/Info.plist")" = "$(git rev-parse HEAD)" || { echo 'Archived app source revision does not match checkout'; exit 1; }
           # The archive is built unsigned, which drops the entitlements file. Ad-hoc sign the app
           # with it so the export (cloud signing) carries Inter-App Audio, which AUv3 hosting needs.
           codesign --force --sign - --entitlements xcode/DAWBREAKER.entitlements --timestamp=none "$APP"

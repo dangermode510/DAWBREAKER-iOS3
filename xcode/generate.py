@@ -17,6 +17,7 @@ import os
 import plistlib
 import re
 import shutil
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -40,6 +41,16 @@ def marketing_version(build):
     if not major.isdigit() or not str(build).isdigit():
         sys.exit(f"Can't make a version from major '{major}' and build '{build}'")
     return f"{int(major)}.{int(build)}.0"
+
+
+def source_commit():
+    """The checked-out source revision, omitted for exports without a Git checkout."""
+    try:
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT,
+                                           stderr=subprocess.DEVNULL, timeout=5).decode().strip()
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        return None
+    return revision if re.fullmatch(r"[0-9a-f]{40}", revision) else None
 
 
 def main():
@@ -98,6 +109,9 @@ def main():
     }
     with open(EXTRA, "rb") as handle:
         app.update(plistlib.load(handle))
+    revision = source_commit()
+    if revision:
+        app["DAWBREAKERSourceCommit"] = revision
     with open(os.path.join(OUT, "App-Info.plist"), "wb") as handle:
         plistlib.dump(app, handle)
     print(f"MARKETING_VERSION={version}")

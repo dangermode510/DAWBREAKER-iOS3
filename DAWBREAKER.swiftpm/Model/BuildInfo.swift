@@ -11,6 +11,8 @@ import Foundation
 enum BuildInfo {
     static var version: String { info("CFBundleShortVersionString") ?? "?" }
     static var build: String { info("CFBundleVersion") ?? "?" }
+    /// The Git revision bundled by Codemagic; absent in a Swift Playgrounds build.
+    static var sourceCommit: String? { info("DAWBREAKERSourceCommit") }
     /// "Version 0.68.0 (build 68)".
     static var label: String { "Version \(version) (build \(build))" }
 
