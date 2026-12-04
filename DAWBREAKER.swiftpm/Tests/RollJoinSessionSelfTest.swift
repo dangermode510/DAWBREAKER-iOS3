@@ -55,6 +55,21 @@ import Foundation
         check(clip(a.id)?.notes.first?.pitch == 72 && clip(b.id)?.notes.first?.pitch == 74, "R ROLL JOIN SESSION: a transpose reaches the selected notes in every clip")
         s.undo()
 
+        // One MIDI Transform changes all four dimensions across the joined clips, and Undo
+        // restores both clips together. The pure model's boundary cases run on Linux.
+        s.applyMIDITransform(MIDITransform(semitones: 7, timingTicks: 120, durationPercent: 200, velocityOffset: -20),
+                             regionID: RollJoin.id, trackID: t.id, selected: [a.notes[0].id, bNote])
+        let changedA = clip(a.id)?.notes.first, changedB = clip(b.id)?.notes.first
+        check(changedA?.pitch == 67 && changedB?.pitch == 69
+              && changedA?.startBeats == 1.125 && changedB?.startBeats == 2.125
+              && changedA?.lengthBeats == 1 && changedB?.lengthBeats == 1
+              && changedA?.velocity == 80 && changedB?.velocity == 80
+              && s.history.undoLabel == "MIDI Transform",
+              "R MIDI TRANSFORM: joined clips change pitch, timing, length and velocity in one edit")
+        s.undo()
+        check(clip(a.id)?.notes == a.notes && clip(b.id)?.notes == b.notes,
+              "R MIDI TRANSFORM: Undo restores both clips")
+
         // Nudge keeps each note in its clip.
         s.nudgeNotes(regionID: RollJoin.id, trackID: t.id, by: 0.5)
         check(clip(a.id)?.notes.first?.startBeats == 1.5 && clip(b.id)?.notes.first?.startBeats == 2.5, "R ROLL JOIN SESSION: Nudge moves notes inside their own clips")

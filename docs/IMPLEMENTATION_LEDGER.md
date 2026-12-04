@@ -18,6 +18,11 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch MIDI Transform
+
+- Added the piano roll's MIDI Transform panel for one undoable pitch, timing (960 PPQ ticks), duration and velocity edit of selected notes or every note in the editing region. Joined MIDI clips use the existing `RollJoin` split path, and unrelated probability and ratchet data remains on each note. Source: `Model/MIDITransform.swift`, `Model/Session+Notes.swift`, `Editors/MIDITransformPanel.swift`, `Editors/PianoRollView.swift`.
+- `tools/miditransform/check.sh` compiled and ran the production model on Linux: selection, all-note scope, all four dimensions, bounds, note identity, performance metadata and JSON persistence passed. The in-app `R MIDI TRANSFORM` joined-clip and undo checks were added to `Tests/RollJoinSessionSelfTest.swift` but still need an Apple SDK/device run. Native UI layout and interaction remain unverified here.
+
 ### Live edits, MIDI repeats and the build 234 device run
 
 - The new iPad evidence supersedes the earlier report's pending full run. See [the 67 individual failures](DIAGNOSTICS_BUILD_234.md). The device completed the suite. Reproduction on the candidate build and hardware latency, listening and frame pacing remain open.
@@ -618,7 +623,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Strum | Built | Strum & Expression |
 | Humanize | Built | |
 | Probability, ratchet, conditional trigs | Partial | Piano-roll chance, per-hit velocity ramp, ratchet and pass conditions built; hardware audition pending |
-| MIDI Transform, scale fold, velocity curves | Missing | |
+| MIDI Transform, scale fold, velocity curves | Partial | MIDI Transform batch edit built; scale fold and editable velocity curves remain missing |
 
 ### 11. Creative stock plug-ins
 | Plug-in | Status | Notes |

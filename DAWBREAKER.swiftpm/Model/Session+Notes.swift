@@ -105,6 +105,17 @@ extension Session {
         }
     }
 
+    /// Pitch, timing, length and velocity as one undoable operation, also across joined clips.
+    func applyMIDITransform(_ transform: MIDITransform, regionID: UUID, trackID: UUID, selected: Set<UUID>) {
+        guard !transform.isIdentity, !frozenRefuses(channel: trackID, .regions),
+              let region = rollRegion(regionID, trackID: trackID) else { return }
+        let transformed = transform.applying(to: region.notes, selected: selected)
+        guard transformed != region.notes else { return }
+        edit("MIDI Transform") { p in
+            updateRollRegion(&p, regionID: regionID, trackID: trackID) { $0.notes = transformed }
+        }
+    }
+
     /// Arrow keys in the piano roll: ±1 semitone, Shift = ±1 octave. With Scale Lock on, a
     /// semitone step moves to the next note IN the key instead, so notes never leave the scale.
     func transposeSelectedNotes(regionID: UUID, trackID: UUID, by semitones: Int) {

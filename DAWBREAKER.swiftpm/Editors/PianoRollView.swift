@@ -50,6 +50,9 @@ struct PianoRollView: View {
     @State private var pinchOwner = PinchOwner()
     /// The menu's Velocity…: a quick slider for the selected notes.
     @State private var showVelocity = false
+    @State private var showMIDITransform = false
+    @State private var transformSelection: Set<UUID> = []
+    @State private var transformRegionID: UUID? = nil
     @State private var menuVelocity = 100.0
     /// The notes' velocities when Velocity… opened: with more than one note the slider moves them
     /// all by the same amount from there (relative edit), so their differences stay.
@@ -108,6 +111,10 @@ struct PianoRollView: View {
                             // Transpose, Nudge (the selected notes, or all of them if none is).
                             .dawContextMenu { rollMenu(track: track, region: region) }
                             .popover(isPresented: $showVelocity) { velocityPopover(track: track, region: region).paletteScene() }
+                            .popover(isPresented: $showMIDITransform) {
+                                MIDITransformPanel(regionID: transformRegionID ?? region.id, trackID: track.id, selected: transformSelection)
+                                    .paletteScene()
+                            }
                             .onContinuousHover(coordinateSpace: .global) { phase in
                                 if case .active(let p) = phase { session.pointerPoint = p; session.pointerWindow = .pianoRoll; ToolCursor.shared.editorHover(at: p) }
                                 else { session.pointerLeft(.pianoRoll) }
@@ -315,6 +322,12 @@ struct PianoRollView: View {
         Button { session.fitToScale(regionID: region.id, trackID: track.id) } label: {
             Label("Fit to Scale (\(session.project.key.label))", systemImage: "music.note.list")
         }
+        Button {
+            transformSelection = session.selectedNoteIDs
+            transformRegionID = region.id
+            showMIDITransform = true
+        } label: { Label("MIDI Transform…", systemImage: "slider.horizontal.3") }
+        .disabled(region.notes.isEmpty)
         Button { session.openExpression(regionID: region.id, trackID: track.id) } label: {
             Label("Strum & Expression…  ⌘S", systemImage: "guitars")
         }
