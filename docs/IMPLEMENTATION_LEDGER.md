@@ -18,6 +18,14 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Stereo vectorscope layout lifecycle
+
+| Before | After |
+| --- | --- |
+| Every UIKit layout pass cleared Polar Level, Polar Sample, and Lissajous, even when their geometry had not changed. | The scope rebuilds its layers and clears the picture only when size, mode, or screen scale changes. A same-size pass preserves the live image. |
+
+- Source: `UI/StereoFieldScope.swift`; the in-app `R STEREO FIELD` check in `Tests/SelfTest.swift` repeats an unchanged layout and verifies that it does not rebuild. The audio feed and DSP are unchanged. Linux `tools/stereofield` verifies the ring, all three projections, and their arithmetic; an iPad run is still required to confirm that the scopes now respond during playback. A visual design review cannot be completed without a running Apple UI, so no rendered result is claimed.
+
 ### Sequencer automatic playback regression
 
 - Build 236's `R SEQ AUTO` combined assertion asked `BeatLane.keys` for its default Song mode even though opening the sequencer window puts that lane in Pattern mode while the song stays in Song mode. The fixture now passes the actual window edit mode and still verifies that the clip is quiet, the live step loop plays, the song mode is unchanged, and the arrangement bypass indication is active. Source: `Tests/BeatSequencerSelfTest.swift`. Linux `tools/beatseq` passed 97 grid checks; the session fixture needs device execution.

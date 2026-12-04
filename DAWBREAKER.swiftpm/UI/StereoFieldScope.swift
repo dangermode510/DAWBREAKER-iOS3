@@ -65,6 +65,10 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
     private var lastNew: CFTimeInterval = 0
     private var mode: StereoScopeMode = .level
     private var layout = StereoScopeLayout(size: .zero, mode: .level)
+    private var laidOutSize: CGSize = .zero
+    private var laidOutMode: StereoScopeMode?
+    private var laidOutScale: CGFloat = 0
+    private(set) var layoutRebuildCount = 0
 
     private static func colour(_ c: SIMD4<Float>) -> CGColor {
         UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: CGFloat(c.w)).cgColor
@@ -219,6 +223,12 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard bounds.width > 120, bounds.height > 80 else { return }
+        let scale = window?.screen.scale ?? UIScreen.main.scale
+        guard bounds.size != laidOutSize || mode != laidOutMode || scale != laidOutScale else { return }
+        laidOutSize = bounds.size
+        laidOutMode = mode
+        laidOutScale = scale
+        layoutRebuildCount += 1
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
@@ -251,7 +261,7 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
             keyIcons[i].path = p
         }
         dots.frame = layout.dotArea
-        phosphorScale = layout.phosphorScale(screen: UIScreen.main.scale)
+        phosphorScale = layout.phosphorScale(screen: scale)
         phosphor.resize(width: Int(layout.dotArea.width * phosphorScale), height: Int(layout.dotArea.height * phosphorScale))
         phosphorContext = CGContext(data: phosphor.rgba, width: phosphor.width, height: phosphor.height, bitsPerComponent: 8,
                                     bytesPerRow: 4 * phosphor.width, space: CGColorSpaceCreateDeviceRGB(),

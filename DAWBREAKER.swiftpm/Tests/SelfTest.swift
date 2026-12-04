@@ -3311,6 +3311,14 @@ extension SelfTest {
               "R KIT: the host's controls know every kit plug-in's parameters (Engine/StockStateWriter.swift)")
         if let spread = StudioFXSuite.all.first(where: { $0.stereoField }),
            let processor = KitInstance(spread).processor, let field = processor.stereoField {
+            let scope = StereoFieldScopeView(ring: field)
+            scope.frame = CGRect(x: 0, y: 0, width: 480, height: 300)
+            scope.layoutIfNeeded()
+            let rebuilds = scope.layoutRebuildCount
+            scope.setNeedsLayout()
+            scope.layoutIfNeeded()
+            check(rebuilds > 0 && scope.layoutRebuildCount == rebuilds,
+                  "R STEREO FIELD: an unchanged layout must not clear the live vectorscope picture")
             let frames = 64
             processor.prepare(sampleRate: 48_000, maximumFrames: frames)
             let slot = SlotNode(instanceID: UUID(), processor: processor, correlated: true, maximumFrames: frames)
