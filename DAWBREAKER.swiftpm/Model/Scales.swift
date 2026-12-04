@@ -38,6 +38,7 @@ struct MusicScale: Identifiable, Equatable {
     /// Three letters for the LCD's key readout ("D MIN", "C PHD").
     var shortName: String {
         switch id {
+        case "minor": return "MIN"
         case "phrygian-dominant": return "PHD"
         case "melodic-minor": return "MEL"
         case "harmonic-minor": return "HAR"
