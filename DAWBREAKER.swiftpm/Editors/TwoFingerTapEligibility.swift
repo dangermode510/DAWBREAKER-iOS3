@@ -7,8 +7,8 @@ enum TwoFingerTapEligibility {
     static let maximumTravel = 12.0
     static let maximumDuration = 0.35
 
-    static func accepts(touchCount: Int, duration: TimeInterval, travel: Double) -> Bool {
-        touchCount == 2 && duration.isFinite && travel.isFinite
+    static func accepts(touchCount: Int, duration: TimeInterval, travel: Double, cancelled: Bool = false) -> Bool {
+        !cancelled && touchCount == 2 && duration.isFinite && travel.isFinite
             && duration >= 0 && duration <= maximumDuration
             && travel >= 0 && travel <= maximumTravel
     }

@@ -16,6 +16,7 @@ final class TwoFingerTracker: UIGestureRecognizer {
     private var tapStartPoints: [ObjectIdentifier: CGPoint] = [:]
     private var tapMaxTravel: CGFloat = 0
     private var tapFingerCount = 0
+    private var tapCancelled = false
 
     override init(target: Any?, action: Selector?) {
         super.init(target: target, action: action)
@@ -29,7 +30,13 @@ final class TwoFingerTracker: UIGestureRecognizer {
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         for t in touches where !fingers.contains(t) {
-            if fingers.isEmpty { tapStartedAt = t.timestamp; tapStartPoints.removeAll(keepingCapacity: true); tapMaxTravel = 0; tapFingerCount = 0 }
+            if fingers.isEmpty {
+                tapStartedAt = t.timestamp
+                tapStartPoints.removeAll(keepingCapacity: true)
+                tapMaxTravel = 0
+                tapFingerCount = 0
+                tapCancelled = false
+            }
             fingers.append(t)
             tapFingerCount += 1
             tapStartPoints[ObjectIdentifier(t)] = t.location(in: t.window)
@@ -45,16 +52,17 @@ final class TwoFingerTracker: UIGestureRecognizer {
         }
         onChange?()
     }
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lift(touches) }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lift(touches) }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lift(touches, cancelled: false) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lift(touches, cancelled: true) }
 
-    private func lift(_ touches: Set<UITouch>) {
+    private func lift(_ touches: Set<UITouch>, cancelled: Bool) {
+        tapCancelled = tapCancelled || cancelled
         let duration = touches.map(\.timestamp).max().map { $0 - tapStartedAt } ?? .greatestFiniteMagnitude
         fingers.removeAll { touches.contains($0) }
         onChange?()
         if fingers.isEmpty {
             if TwoFingerTapEligibility.accepts(touchCount: tapFingerCount, duration: duration,
-                                               travel: Double(tapMaxTravel)) { onTap?() }
+                                               travel: Double(tapMaxTravel), cancelled: tapCancelled) { onTap?() }
             tapStartPoints.removeAll(keepingCapacity: true)
         }
         // Never recognises: once every finger is up it fails, and UIKit resets it for the next touch.
@@ -62,6 +70,7 @@ final class TwoFingerTracker: UIGestureRecognizer {
     }
     override func reset() {
         super.reset()
+        tapCancelled = false
         if !fingers.isEmpty { fingers.removeAll(); onChange?() }
     }
     override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }

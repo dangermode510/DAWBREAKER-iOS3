@@ -17,7 +17,8 @@ check(!TwoFingerTapEligibility.accepts(touchCount: 2, duration: 0.351, travel: 4
 check(!TwoFingerTapEligibility.accepts(touchCount: 2, duration: 0.2, travel: 12.1), "scroll or pinch")
 check(!TwoFingerTapEligibility.accepts(touchCount: 2, duration: -0.1, travel: 4), "invalid duration")
 check(!TwoFingerTapEligibility.accepts(touchCount: 2, duration: 0.2, travel: .infinity), "nonfinite movement")
-if failures.isEmpty { print("twofingertap: 8 passed, 0 failed") }
+check(!TwoFingerTapEligibility.accepts(touchCount: 2, duration: 0.2, travel: 4, cancelled: true), "cancelled system touch")
+if failures.isEmpty { print("twofingertap: 9 passed, 0 failed") }
 else { for failure in failures { print("FAIL: \(failure)") }; exit(1) }
 SWIFT
 "$swiftc" "$here/../../DAWBREAKER.swiftpm/Editors/TwoFingerTapEligibility.swift" "$work/main.swift" -o "$work/check"

@@ -18,6 +18,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Piano roll two-finger cancellation
+
+- A cancelled UIKit touch is no longer eligible for the piano roll's two-finger Undo, even if the other finger ends normally afterward. The tracker carries the cancellation through the gesture; `TwoFingerTapEligibility` checks it. `tools/twofingertap` now passes nine cases including cancelled touches. The changed Swift files parse on Linux; actual iPad gesture arbitration remains a device check.
+
 ### Build artifacts 22 and 23 archive repair
 
 - Both supplied archives run `MARKETING_VERSION=0.236.0 CURRENT_PROJECT_VERSION=236` and report the same Apple compiler errors. The piano roll now passes `RollGestures` arguments in declaration order. PRISM EQ's SKETCH fit no longer weakly captures the `PrismDisplay` value type; it clears the preview on release, fits off the main thread, and applies to a live model on the main queue. An unused `Session+Tracks` binding from Commit to Audio was also removed.
