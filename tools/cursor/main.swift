@@ -285,7 +285,12 @@ do {
     check(shown == nil, "R CURSOR FRESH: moving away over empty lanes shows the tool / system pointer, never a stuck trim")
 }
 check(CursorOptions(contextual: false).contextualActive == false && CursorOptions().contextualActive, "R CURSOR OPTIONS: fade corners follow Contextual Tool Switching")
-check(CursorOptions().mode == .fixed, "R CURSOR FIXED: fixed shapes are the default")
+check(CursorOptions().mode == .intelligent, "R CURSOR: intelligent shapes are the default")
+check(MixerCursorRule.shown(claim: CursorClaim(kind: .fader, level: CursorLevel.control), held: nil) == .fader
+      && MixerCursorRule.shown(claim: CursorClaim(kind: .rotary, level: CursorLevel.control), held: nil) == .rotary
+      && MixerCursorRule.shown(claim: CursorClaim(kind: .trimLeft, level: CursorLevel.object), held: nil) == nil
+      && MixerCursorRule.shown(claim: CursorClaim(kind: .fader, level: CursorLevel.control), held: .fader) == .fader,
+      "R CURSOR: mixer faders and knobs show their shapes without editor tool bleed")
 
 // MARK: Fixed shapes (R CURSOR FIXED): one shape per job, nothing morphs over clips or notes
 

@@ -347,7 +347,7 @@ struct AppAudioPane: View {
             }
         }
         SettingsSection(header: "Low Latency Mode",
-                        footer: "While a track monitors its input, the I/O buffer drops to \(LowLatency.monitoringBufferFrames) samples (your own buffer size comes back when monitoring stops) and plug-ins with more latency than the limit on the monitored path (the track, the auxes it feeds, the master) are bypassed. They show LOW LATENCY BYP in the rack and come back on their own.") {
+                        footer: "While you monitor audio or play a MIDI instrument, the I/O buffer requests up to \(LowLatency.monitoringBufferFrames) samples and high-latency plug-ins on that path are bypassed. They show LOW LATENCY BYP in the rack and return when the path is no longer live. Use wired audio for responsive keyboard playing; Bluetooth and AirPlay add output delay.") {
             SettingsRow(title: "Low Latency Mode") { SettingsSwitch(isOn: session.appBinding(\.lowLatencyMode)) }
             SettingsRow(title: "Limit", last: true) {
                 SettingsChoice(options: [1.0, 3.0, 5.0, 10.0, 20.0], selected: app.lowLatencyLimitMilliseconds,
@@ -363,7 +363,7 @@ struct AppAudioPane: View {
         let frames = session.engine.compensationFrames
         let rate = max(session.engine.sampleRate, 1)
         SettingsSection(header: "Plug-in Delay Compensation",
-                        footer: "Plug-ins that need time to work (PRISM EQ in Linear Phase, TUNE, RESTORE, look-ahead limiters, some AUv3s) make their track late. Compensation delays the rest of the mix by the difference so everything stays in time; the metronome, recordings and bounces follow it. A track you are monitoring or an armed MIDI track is never delayed, so you hear yourself at once.") {
+                        footer: "Plug-ins that need time to work (PRISM EQ in Linear Phase, TUNE, RESTORE, look-ahead limiters, some AUv3s) make their track late. Compensation aligns the rest of the mix; the metronome, recordings and bounces follow it. Monitored audio, the selected MIDI instrument and armed MIDI tracks are never delayed by compensation.") {
             SettingsRow(title: "Plug-in Delay Compensation") { SettingsSwitch(isOn: session.appBinding(\.pluginDelayCompensation)) }
             SettingsRow(title: "Mix Delay Now", last: true) {
                 Text(String(format: "%d samples  ·  %.1f ms", frames, Double(frames) / rate * 1000))
@@ -888,7 +888,7 @@ struct AppViewPane: View {
                     SettingsChoice(options: [true, false], selected: knobValuesAlways, label: { $0 ? "Always" : "While Turning" }) { knobValuesAlways = $0 }
                 }
             }
-            SettingsSection(header: "Cursor", footer: "With a trackpad or mouse. Fixed: each tool has its own pointer (Pencil, Paint, Scissors, Stamp, Clip Gain and the rest; the Pointer tool keeps the arrow), knobs, faders, sliders, panel borders and window edges have theirs, and a click-drag shows the job it is doing (trim, fade, move, turn, slide) until you let go. Clips and notes don't change the pointer as it passes over them. Intelligent: the pointer changes as it rests on a clip edge, fade handle or note to show what a click there will do. Precision draws smaller, finer shapes. Transitions ease the clip fade handles in and out. Contextual Tool Switching lets the corners of an audio clip pull its fades with the Pointer tool; off, the tools work as before. Touch and Apple Pencil are unchanged.") {
+            SettingsSection(header: "Cursor", footer: "With a trackpad or mouse, Intelligent changes the pointer over clip edges, fade handles, notes, mixer faders and knobs to show what a press will do. Hold Command for the assigned secondary tool in editors; controls keep their own shapes. Fixed shows the chosen tool over clips and notes. Precision draws smaller shapes. Contextual Tool Switching enables audio fade corners with the Pointer tool. Touch and Apple Pencil are unchanged.") {
                 SettingsRow(title: "Cursor Shapes") {
                     SettingsChoice(options: CursorMode.allCases, selected: app.cursorMode, label: \.rawValue) { app.cursorMode = $0; CursorEngine.shared.reload() }
                 }

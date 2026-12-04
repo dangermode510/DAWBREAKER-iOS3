@@ -159,43 +159,27 @@ final class CursorEngine {
 // MARK: - Plain controls
 
 /// A fixed shape over a control (a knob, fader, slider, border, window edge): enter / exit only.
-/// Inside the mixer (`\.cursorZonesMixer`) nothing takes a zone, faders included: the mixer keeps the system arrow and runs no pointer code at all, so playing tracks
-/// with plug-ins and scrolling strips cost exactly what they did before the Intelligent Cursor.
+/// Mixer controls use the same hover zones as the rest of the app. Claims change only on
+/// enter/exit; scrolling still suppresses hover work through `CursorEngine.quiet`.
 private struct CursorZoneModifier: ViewModifier {
     let kind: CursorKind
     let level: Int
     @Environment(\.gestureShieldLayer) private var layer
-    @Environment(\.cursorZonesMixer) private var mixer
     /// This view's name in the claims, made on its first hover (nothing is built per redraw).
     @State private var source: String? = nil
 
-    @ViewBuilder func body(content: Content) -> some View {
-        if mixer {
-            content
-        } else {
-            content
-                .onHover { inside in
-                    if inside {
-                        let s = source ?? "zone." + UUID().uuidString
-                        if source == nil { source = s }
-                        CursorEngine.shared.claim(s, CursorClaim(kind: kind, level: level, layer: layer))
-                    } else if let s = source {
-                        CursorEngine.shared.leave(s)
-                    }
+    func body(content: Content) -> some View {
+        content
+            .onHover { inside in
+                if inside {
+                    let s = source ?? "zone." + UUID().uuidString
+                    if source == nil { source = s }
+                    CursorEngine.shared.claim(s, CursorClaim(kind: kind, level: level, layer: layer))
+                } else if let s = source {
+                    CursorEngine.shared.leave(s)
                 }
-                .onDisappear { if let s = source { CursorEngine.shared.leave(s) } }
-        }
-    }
-}
-
-private struct CursorZonesMixerKey: EnvironmentKey { static let defaultValue = false }
-
-extension EnvironmentValues {
-    /// Set on the mixer: nothing inside takes an Intelligent Cursor zone. The Fader window takes zones
-    /// (fader, pan and spread knobs) like any other panel.
-    var cursorZonesMixer: Bool {
-        get { self[CursorZonesMixerKey.self] }
-        set { self[CursorZonesMixerKey.self] = newValue }
+            }
+            .onDisappear { if let s = source { CursorEngine.shared.leave(s) } }
     }
 }
 

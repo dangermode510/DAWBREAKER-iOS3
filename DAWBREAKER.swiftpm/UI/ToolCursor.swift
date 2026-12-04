@@ -15,7 +15,7 @@ import UIKit.UIGestureRecognizerSubclass
 // The existing action resolver remains the single source of truth. A single reusable
 // window CALayer draws the editor glyph independently of native style callbacks.
 // A native interaction on the hovered UIView asks iPadOS to hide its arrow while
-// that glyph is visible. The Mixer keeps the system pointer. No touch overlay,
+// that glyph is visible. The mixer uses native pointer styles for its controls. No touch overlay,
 // display link, timer, SwiftUI redraw loop or audio-thread work.
 
 final class ToolCursor: NSObject, UIPointerInteractionDelegate {
@@ -255,7 +255,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     /// The region identifier handed out last.
     private var shownID: String? = nil
 
-    /// Mixer has a strict system-arrow policy (including its header and faders).
+    /// The mixer is not an editing surface; only its control zones can change the pointer.
     /// KeyFocusBorder already tracks the mixer's global frame for touch focus; read
     /// that existing rectangle instead of adding any hover gesture or redraw.
     private func overMixer(_ p: CGPoint?) -> Bool {
@@ -293,11 +293,9 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     /// A press holds the shape of the job it started until it lets go.
     func shown(at p: CGPoint?) -> CursorKind? {
         let engine = CursorEngine.shared
-        // A mixer pointer is the system arrow, except while a click turns a knob or moves a
-        // fader there (CursorLatch.grab). No Tracks/Editor hover claim or ⌘ tool bleeds in.
+        // The mixer accepts knobs and faders, but never a stale clip or Command tool claim.
         if overMixer(p) {
-            guard let held = engine.latch.held, FixedCursorRule.isControl(held) else { return nil }
-            return held
+            return MixerCursorRule.shown(claim: engine.pickClaim(at: p), held: engine.latch.held)
         }
         if session?.toolBubble != nil { return nil }
         // An in-progress edit holds its initiating cursor; a subsequent new press
@@ -359,11 +357,9 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         let mixerBefore = overMixer(lastLocation)
         lastLocation = p
         syncModifiers(g.modifierFlags)
-        // Only on crossing the mixer edge: invalidate once to return the real
-        // system arrow (or resume the intelligent tool outside it).
+        // Crossing the mixer edge switches between editor and mixer pointer rules.
         if overMixer(p) != mixerBefore { claimsChanged() }
-        // This was the existing hover watcher. No mixer hover claims, extra
-        // timers, display-link work or SwiftUI view invalidation.
+        // The existing hover watcher adds no timer, display link or SwiftUI invalidation.
         CursorEngine.shared.pointerMoved(to: p)
         updateEditorGlyph()
     }

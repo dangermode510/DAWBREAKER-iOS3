@@ -12,7 +12,7 @@ import Foundation
 // (no UIKit) so tools/cursor/check.sh runs every rule on Linux.
 //
 // Priority, from the top:
-//  1. The Mixer ALWAYS keeps the ordinary iPad system arrow (UI/ToolCursor.swift).
+//  1. The Mixer shows control shapes, while editing tools stay in the editors.
 //  2. An active press holds the shape it began with (`CursorLatch`).
 //  3. Real controls and window/panel borders keep their own hardware cursor.
 //  4. ⌘ held: the Option pie's assigned secondary cursor over editing surfaces.
@@ -122,6 +122,16 @@ enum CursorPick {
     }
 }
 
+/// Mixer controls show their hardware shapes; editor claims and the Command tool never enter it.
+enum MixerCursorRule {
+    static func shown(claim: CursorClaim?, held: CursorKind?) -> CursorKind? {
+        if let held { return FixedCursorRule.isControl(held) ? held : nil }
+        guard let claim, claim.level >= CursorLevel.control,
+              FixedCursorRule.isControl(claim.kind) else { return nil }
+        return claim.kind
+    }
+}
+
 /// Rule 1: a click holds the shape it started on until it lets go, whatever it passes over.
 struct CursorLatch: Equatable {
     private(set) var held: CursorKind? = nil
@@ -188,7 +198,7 @@ enum CursorMode: String, CaseIterable, Identifiable {
 
 /// The settings, read once when they change (AppSettings).
 struct CursorOptions: Equatable {
-    var mode: CursorMode = .fixed
+    var mode: CursorMode = .intelligent
     var style: CursorStyle = .standard
     var transitions = true
     var contextual = true

@@ -18,6 +18,11 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Live MIDI keyboard latency and Intelligent Cursor
+
+- The selected MIDI instrument now joins the live graph even when it is not record armed. Its Internal MIDI chain root is included. Plug-in delay compensation no longer inserts a connection delay on this live path; Low Latency Mode bypasses high-latency inserts along that path (including auxes and master) and requests the 64-frame buffer while keys are played. The graph refreshes only when selection enters, leaves or changes a MIDI destination. Source: `Engine/AudioEngine.swift`, `Model/InputMonitoring.swift`, `Model/Session+Record.swift`, `Model/Session+Monitoring.swift`. `tools/monitor` passed 41 pure-rule checks; the in-app graph bypass/compensation checks are written in `Tests/MonitorSessionSelfTest.swift` but have not run without Apple SDK. `tools/latency` passed its stock DSP checks. Bluetooth/AirPlay, instrument attack, AUv3 latency and hardware output latency still require an iPad measurement.
+- The mixer no longer suppresses cursor hover claims. Its faders and knobs show their own shapes; the editor's secondary tool remains confined to editing surfaces. Intelligent is the default cursor mode for the new `cursorMode.v2` setting, replacing the former fixed default while retaining Fixed as a choice. Existing clip and note hit rules continue to provide both trim edges and the pressed shape. Source: `UI/CursorEngine.swift`, `UI/ToolCursor.swift`, `UI/RootView.swift`, `Model/CursorRules.swift`, `Model/Settings.swift`. `tools/cursor` passed 630,851 rule cases and its source checks. iPad pointer rendering and mixer hover performance require device verification.
+
 ### Console E face-feed verification
 
 - The Console E Linux runner now attaches the same `DisplayFeed` the face uses to a processing `ConsoleEChannelDSP` and verifies compressor gain reduction, gate gain reduction and overload arrive in their separate meter slots. `tools/consoleeface` passed those new checks and its existing DSP, LED threshold, layout and CPU checks (0.98% of one Linux core with every section on in this run). This narrows the user's no-light report to the Apple presentation or an older installed build; the iPad face itself has not been observed with this revision.

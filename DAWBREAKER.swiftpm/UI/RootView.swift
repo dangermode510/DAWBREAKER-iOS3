@@ -173,8 +173,7 @@ struct RootView: View {
                                 dockBar(title: "MIXER", dock: .mixer, close: { session.mixerPaneOpen = false }, grabber: true, column: geo.size.height)
                                 AltMixerView().frame(height: full == .mixer ? fullHeight : (layout[.mixer] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
                             }
-                            // The mixer: the system arrow only, no Intelligent Cursor zones (UI/CursorEngine.swift).
-                            .environment(\.cursorZonesMixer, true)
+                            // Mixer knobs and faders share the contextual cursor zones.
                             .keyFocusArea(.mixer)
                             // Its scrolls are its own: lanes beside it never take them.
                             .fencesLaneScrolls()

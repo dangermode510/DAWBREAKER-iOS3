@@ -498,7 +498,7 @@ final class AppSettings: ObservableObject {
     @Published var gridPlacement: GridPlacement { didSet { save("gridPlacement", gridPlacement.rawValue) } }
     @Published var midiValueDisplay: MIDIValueDisplay { didSet { save("midiValueDisplay", midiValueDisplay.rawValue) } }
     // View › Cursor (Model/CursorRules.swift, UI/CursorEngine.swift)
-    @Published var cursorMode: CursorMode { didSet { save("cursorMode", cursorMode.rawValue) } }
+    @Published var cursorMode: CursorMode { didSet { save("cursorMode.v2", cursorMode.rawValue) } }
     @Published var cursorStyle: CursorStyle { didSet { save("cursorStyle", cursorStyle.rawValue) } }
     @Published var cursorTransitions: Bool { didSet { save("cursorTransitions", cursorTransitions) } }
     @Published var contextualToolSwitching: Bool { didSet { save("contextualToolSwitching", contextualToolSwitching) } }
@@ -578,7 +578,7 @@ final class AppSettings: ObservableObject {
         regionColor = RegionColorMode(rawValue: string("regionColor", "")) ?? .asTrackColor
         gridPlacement = GridPlacement(rawValue: string("gridPlacement", "")) ?? .background
         midiValueDisplay = MIDIValueDisplay(rawValue: string("midiValueDisplay", "")) ?? .midi1
-        cursorMode = CursorMode(rawValue: string("cursorMode", "")) ?? .fixed
+        cursorMode = CursorMode(rawValue: string("cursorMode.v2", "")) ?? .intelligent
         cursorStyle = CursorStyle(rawValue: string("cursorStyle", "")) ?? .standard
         cursorTransitions = bool("cursorTransitions", true)
         contextualToolSwitching = bool("contextualToolSwitching", true)
