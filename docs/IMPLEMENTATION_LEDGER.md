@@ -36,6 +36,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 - The iPad migration fixture now checks the current native insert layout: legacy Console E instances and their automation are removed while unrelated 500-series modules survive in the native 500 RACK state; Red Clip keeps its Audio FX position, instance ID, Dry/Wet and sound; an old 500 RACK AUv3 becomes a native insert containing the same modules in order. The conversion's unsupported-state guard remains under test. Source: `Tests/BuiltInAppsSelfTest.swift`; the pure converter is covered by `tools/builtinapps`. Apple project migration execution is pending.
 
+### Project recall with native 500 RACK
+
+- The full-song recall fixture now addresses the 500-series module through its native 500 RACK insert and runtime child ID, then verifies the saved child state after reopening. Red Clip is located in Audio FX. This preserves the original round-trip assertions for module parameters, Dry/Wet and Red Clip's own face; Apple session execution is pending. Linux `tools/projectrecall` verifies the pure view and decoder rules.
+
 ### Mixer slot reorder and expandable Audio FX diagnostic
 
 - A mixer plug-in slot dragged to the far end could land one slot early. The shared reorder plan clamped the moving slot exactly onto the last slot's midpoint, then treated that tie as before it. The plan now resolves midpoint ties in the drag direction, preserving upward moves and the separate edge-based FX rack rule. `tools/quickreorder` passed 496 checks including forward/reverse boundaries; `tools/pluginslots` passed 61 rule checks.

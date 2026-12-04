@@ -89,13 +89,19 @@ enum ProjectRecallSelfTest {
         let bus = s.project.buses[0].id
         s.setInstrument(.internalModule(typeID: MS26Stock.descriptor.typeID), channelID: t.id)
         let module = EffectCatalog.all[0]
-        guard s.loadEffect(.internalModule(typeID: module.typeID), channelID: t.id, into: nil) == nil,
-              s.loadEffect(.internalModule(typeID: RedClipStock.descriptor.typeID), channelID: t.id, into: nil) == nil,
-              s.loadEffect(.internalModule(typeID: PrismEQStock.descriptor.typeID), channelID: audio.id, into: nil) == nil,
-              s.loadMidiEffect(.internalModule(typeID: MidiEffectCatalog.all[0].typeID), channelID: t.id, into: nil) == nil,
+        let allLoaded = s.loadEffect(.internalModule(typeID: module.typeID), channelID: t.id, into: nil) == nil
+            && s.loadEffect(.internalModule(typeID: RedClipStock.descriptor.typeID), channelID: t.id, into: nil) == nil
+            && s.loadEffect(.internalModule(typeID: PrismEQStock.descriptor.typeID), channelID: audio.id, into: nil) == nil
+            && s.loadMidiEffect(.internalModule(typeID: MidiEffectCatalog.all[0].typeID), channelID: t.id, into: nil) == nil
+        // PRISM opens on the audio track; focus the synth again so an optional deferred
+        // 500 RACK is running before looking up the module's live child ID.
+        s.select(t.id)
+        guard allLoaded,
               let synth = s.project.track(t.id)?.instrument?.instanceID,
-              let mod = s.project.track(t.id)?.rack.efxLoaded.first(where: { $0.descriptor != nil })?.instanceID,
-              let clip = s.project.track(t.id)?.rack.efxLoaded.first(where: { $0.isStock })?.instanceID,
+              let rackInsert = s.project.track(t.id)?.rack.quickLoaded.first(where: { $0.source.internalTypeID == Series500Stock.typeID }),
+              let savedModule = Series500InsertState.decoded(rackInsert.auState).bays.compactMap({ $0 }).first(where: { $0.descriptor != nil }),
+              let mod = (s.engine.stockInstance(for: rackInsert.instanceID) as? Series500InsertInstance)?.runtimeID(for: savedModule.instanceID),
+              let clip = s.project.track(t.id)?.rack.quickLoaded.first(where: { $0.source.internalTypeID == RedClipStock.descriptor.typeID })?.instanceID,
               let midiFX = s.project.track(t.id)?.midiRack.loaded.first,
               let spec = module.parameters.first, let midiSpec = midiFX.midiDescriptor?.parameters.first else {
             check(false, "R PROJECT RECALL: MS26, a 500-series module, Red Clip, PRISM and a MIDI FX must load"); return
@@ -156,7 +162,8 @@ enum ProjectRecallSelfTest {
         check(ra?.mute == true && rt?.solo == true && r.tempo == 97, "R PROJECT RECALL: mutes, solos and the tempo come back")
         check(rt?.automation.count == 2 && rt?.automation.contains { $0.target == .pan && !$0.points.isEmpty } == true,
               "R PROJECT RECALL: automation comes back")
-        let rmod = rt?.rack.slot(withInstance: mod)?.slot
+        let rmod = Series500InsertState.decoded(rt?.rack.slot(withInstance: rackInsert.instanceID)?.slot.auState)
+            .bays.compactMap { $0 }.first(where: { $0.instanceID == savedModule.instanceID })
         check(rmod?.parameters[spec.id] == spec.clamped(moduleValue) && rmod?.dryWet == 0.6,
               "R PROJECT RECALL: 500-series module knobs and Dry/Wet come back")
         check(rt?.midiRack.slot(withInstance: midiFX.instanceID)?.slot.parameters[midiSpec.id] == midiSpec.maximum,
