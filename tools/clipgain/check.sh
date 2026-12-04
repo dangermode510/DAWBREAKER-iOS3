@@ -97,6 +97,8 @@ rule 'grep -q "toggleClipGainTool(in: .tracks)" "$app/UI/TracksAreaView.swift" &
 rule 'grep -q "session.setClipGain(o, delta: d, anchor: region.id, commit: commit)" "$slider" && grep -q "gate.admit(g.startLocation)" "$slider"' "the slider sets the gain, only from a real press"
 rule 'grep -q "case .gain:" "$region" && grep -q "session.setClipGain(gainOrigins" "$region"' "the Clip Gain tool's drag on a clip must set its gain"
 rule 'grep -q "let gain = ClipGain.linear(region.gainDecibels)" "$region"' "the Tracks waveform must be drawn at the clip's gain"
+rule 'grep -q "session.project.track(track.id)?.region(initialRegion.id) ?? initialRegion" "$region"' "a drag tick must draw the clip's current gain and trim geometry"
+rule 'grep -q "region.kind == .audio && (dragMode == .gain ||" "$region"' "a direct Clip Gain drag must keep its fader visible"
 rule 'grep -q "level: Float(gain)" "$app/Editors/AudioEditorView.swift"' "the audio editor's clip marks must follow the gain"
 rule '[ $(grep -c "EditTool.gain.symbol" "$app/UI/TracksAreaView.swift") -eq 1 ]' "the Tracks toolbar must carry the Clip Gain key"
 rule '! grep -q "EditTool.paint" "$app/UI/TracksAreaView.swift"' "Clip Gain must replace the Tracks area's Paint key"

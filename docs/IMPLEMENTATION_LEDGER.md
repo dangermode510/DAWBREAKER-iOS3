@@ -18,6 +18,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Clip Gain and trim live preview
+
+- `RegionView` now looks up its current region during its existing per-gesture redraw. This keeps the audio waveform, clip edges, and Clip Gain fader tied to the non-destructive live model while a gain or trim drag is in progress, without invalidating the entire arrangement. A direct Clip Gain drag keeps the fader visible even if it began on an unselected clip. Source: `UI/TracksRegionView.swift`; `tools/clipgain` checks the live data binding and fader condition alongside the gain law. iPad gesture and rendering verification is pending.
+
 ### Stereo vectorscope layout lifecycle
 
 | Before | After |

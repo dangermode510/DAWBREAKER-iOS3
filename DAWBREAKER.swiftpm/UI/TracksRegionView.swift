@@ -6,13 +6,26 @@ import UniformTypeIdentifiers
 struct RegionView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track
-    let region: Region
+    private let initialRegion: Region
     let startBeat: Double
     let pointsPerBeat: Double
     /// The lane's width on screen: the notes / waveform are drawn only where the clip is visible.
     let laneWidth: CGFloat
     let onRename: (Region) -> Void
     @EnvironmentObject var session: Session
+    /// Live edits publish through GestureBox without rebuilding the whole arrangement. Read
+    /// the current clip on that tick so its edges, waveform and gain fader follow the gesture.
+    private var region: Region { session.project.track(track.id)?.region(initialRegion.id) ?? initialRegion }
+
+    init(track: Track, region: Region, startBeat: Double, pointsPerBeat: Double,
+         laneWidth: CGFloat, onRename: @escaping (Region) -> Void) {
+        self.track = track
+        initialRegion = region
+        self.startBeat = startBeat
+        self.pointsPerBeat = pointsPerBeat
+        self.laneWidth = laneWidth
+        self.onRename = onRename
+    }
     @State private var dragStartBeat: Double? = nil
     @State private var dragMode: Mode = .none
     /// The drag the first finger started was taken back when a second finger landed (a scroll).
@@ -568,8 +581,9 @@ struct RegionView: View {
 
     /// The Clip Gain tool is picked and this audio clip is selected: its volume slider is out.
     private var showsGainSlider: Bool {
-        ClipGainSlider.shown(tool: session.activeTool(.tracks), isAudio: region.kind == .audio, selected: isSelected)
-            && (session.focusedToolWindow == .tracks || dragMode == .gain)   // the audio editor in focus has the clip (R TOOL FOCUS)
+        region.kind == .audio && (dragMode == .gain ||
+            (ClipGainSlider.shown(tool: session.activeTool(.tracks), isAudio: true, selected: isSelected)
+             && session.focusedToolWindow == .tracks))   // the audio editor in focus has the clip (R TOOL FOCUS)
     }
 
     /// The fader has its own hit target above the clip. Only a visible fader follows
