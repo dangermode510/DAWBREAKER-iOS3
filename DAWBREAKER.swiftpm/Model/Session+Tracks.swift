@@ -230,7 +230,7 @@ extension Session {
                 self.engine.deferredPluginTracks.remove(trackID)
                 let length = Double(frames) / max(clip.sampleRate, 1) * self.project.tempo / 60
                 self.edit("Commit \(t.name) to Audio") { p in
-                    guard let track = p.track(trackID) else { return }
+                    guard p.track(trackID) != nil else { return }
                     let region = Region(kind: .audio, name: "\(t.name) COMMIT", startBeats: 0,
                                         lengthBeats: length, audioClipID: clipID)
                     p.audioClips.append(clip)

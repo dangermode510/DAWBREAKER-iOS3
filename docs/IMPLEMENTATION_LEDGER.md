@@ -18,6 +18,11 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Build artifacts 22 and 23 archive repair
+
+- Both supplied archives run `MARKETING_VERSION=0.236.0 CURRENT_PROJECT_VERSION=236` and report the same Apple compiler errors. The piano roll now passes `RollGestures` arguments in declaration order. PRISM EQ's SKETCH fit no longer weakly captures the `PrismDisplay` value type; it clears the preview on release, fits off the main thread, and applies to a live model on the main queue. An unused `Session+Tracks` binding from Commit to Audio was also removed.
+- Linux `swiftc -frontend -parse` passed for all 932 Swift sources; `tools/uicalls` checked 903 app files with zero call errors, `tools/typenames` found no top-level clashes among 3,354 declarations, and `tools/names` found no forbidden names across 7,508 files. `tools/twofingertap` passed eight cases, `tools/prism` passed, and `git diff --check` passed. The changed files stay in their existing Editors, UI and Model directories. These checks cannot prove an Apple SDK archive succeeds. The archive's previously reported KeyEquivalent, HeldKeys and YouTubeKit warnings were addressed in the preceding batch and need a new Apple archive to verify.
+
 ### Build artifact 19 review and iOS 16 warning fixes
 
 - The supplied `DAWBREAKER_19_artifacts.zip` contains an archive log with `MARKETING_VERSION=0.236.0` and `CURRENT_PROJECT_VERSION=236`. Its Prism EQ optional-model compile error is already corrected on `main` by `01b67161`; the older artifact 14 Flashback subscript error was corrected by `21d636f1`. Neither historical failed archive proves this branch compiles on Apple SDK.
