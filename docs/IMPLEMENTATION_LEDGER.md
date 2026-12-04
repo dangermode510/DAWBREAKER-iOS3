@@ -18,6 +18,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### MIDI Groove Pool
+
+- MIDI clips now have a Groove Pool menu to extract a sixteenth-step timing/accent template from the clip as heard, apply a saved template to the selected MIDI clips, or remove a template. Templates are saved in the project and bounded to 64; recall sanitizes damaged values and duplicate names/IDs. A full pool appears in native 16-item submenus. Capture, application and deletion are undoable. Applying a template writes any active region quantize timing first and switches that grid off so it cannot erase the new groove; the other playback rows remain. Extract/apply run on the model thread, with no new audio render work. Source: `Model/GroovePool.swift`, `Model/Session+GroovePool.swift`, `Model/Project.swift`, `UI/RegionParameterMenu.swift`. `tools/groovepool` passed pure timing, accent, phase, strum, bounds and persistence checks. Audio groove extraction and the iPad menu interaction are still open.
+
 ### Q-Sampler slice diagnostic
 
 - The build 234 Full Diagnostics slice check still played C#3 after the owner-approved default slice keyboard mapping moved to C1. It now derives both the second-slice and out-of-range notes from the patch's `sliceStartKey`; the current C#1 mapping is also covered by the compiled `tools/sampleslices` voice test. Source: `Tests/QuickSamplerSelfTest.swift`, `Tests/QSSlicesSelfTest.swift`. The full in-app diagnostic check still needs an Apple SDK run.
@@ -645,7 +649,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Freeze, Bounce in Place | Built | dawbreaker-track-freeze, BounceInPlace |
 | Flatten, Commit | Partial | Commit to Editable Audio in track actions, one undoable edit; flattening plugin/instrument state remains missing |
 | Slip, shuffle, spot | Partial | Spot in beats or frames, adjacent shuffle and non-looping audio source slip; full drag editing modes remain open |
-| Groove extraction | Missing | |
+| Groove extraction | Partial | MIDI clip extraction and application built; audio extraction open |
 
 ### 10. MIDI
 | Item | Status | Gap |
@@ -653,7 +657,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Retrospective MIDI record | Built | Capture (Shift-R, `Session+Flashback.swift`) |
 | Retrospective overdub | Built, Device | Capture menu, selected MIDI clip with preserved notes and CCs |
 | Smart Quantize | Built | Quick Quantize Classic/Smart (541163d) |
-| Groove Pool | Missing | |
+| Groove Pool | Built, Device | MIDI templates persist with the project and apply as one undoable edit; menu needs iPad validation |
 | Ghost notes from other tracks | Built | `Session+GhostNotes.swift` |
 | Chord detection and labels | Built | `Engine/ChordDetection.swift`, audio editor chords |
 | Global Chord Track | Missing | |

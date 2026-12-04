@@ -3,7 +3,7 @@ import SwiftUI
 
 /// A MIDI region's Quantize and playback items in its menu (RegionMenu, two-finger tap /
 /// right-click / Control-click): Quantize › every grid, Q-Swing ›, Q-Strength ›, Q-Algorithm ›,
-/// Apply Quantize to Notes, Quantize Details… (the Inspector's Region page), then Transpose ›,
+/// Apply Quantize to Notes, Quantize Details… (the Inspector's Region page), Groove Pool, then Transpose ›,
 /// Velocity ›, Dynamics ›, Gate Time ›, Delay ›, Apply Region Parameters to Notes and Reset.
 /// Every pick acts on all the selected MIDI regions when this one is among them
 /// (Model/Session+RegionParams.swift). Rules: Model/RegionQuantize.swift.
@@ -39,6 +39,19 @@ struct RegionParameterMenuItems: View {
         }
         .disabled(!p.quantizes)
         Menu {
+            Button { session.captureGroove(regionID: region.id, trackID: trackID) } label: {
+                Label("Extract Groove from Clip", systemImage: "square.and.arrow.down")
+            }
+            .disabled(region.notes.isEmpty || session.project.groovePool.count >= GrooveTemplate.maximumCount)
+            if !session.project.groovePool.isEmpty {
+                Divider()
+                grooveChoices(removing: false)
+                Menu("Remove from Groove Pool") {
+                    grooveChoices(removing: true)
+                }
+            }
+        } label: { Label("Groove Pool", systemImage: "waveform.path") }
+        Menu {
             pick("Transpose", RegionParameters.transposeSteps, p.transpose, 0, RegionParameters.signed) { $0.transpose = $1 }
             pick("Velocity", RegionParameters.velocitySteps, p.velocity, 0, RegionParameters.signed) { $0.velocity = $1 }
             pick("Dynamics", RegionParameters.dynamicsSteps, p.dynamics, 100, RegionParameters.percent) { $0.dynamics = $1 }
@@ -54,6 +67,32 @@ struct RegionParameterMenuItems: View {
             }
             .disabled(p.isNeutral)
         } label: { Label(p.isNeutral ? "Region Parameters" : "Region Parameters (Changed)", systemImage: "dial.medium") }
+    }
+
+    /// A native menu stays short even when the project's 64 template slots are full.
+    @ViewBuilder private func grooveChoices(removing: Bool) -> some View {
+        let pool = session.project.groovePool
+        if pool.count <= 16 {
+            ForEach(pool) { groove in grooveChoice(groove, removing: removing) }
+        } else {
+            ForEach(0..<((pool.count + 15) / 16), id: \.self) { group in
+                let first = group * 16
+                let last = min(pool.count, first + 16)
+                Menu("Grooves \(first + 1)–\(last)") {
+                    ForEach(Array(pool[first..<last])) { groove in grooveChoice(groove, removing: removing) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func grooveChoice(_ groove: GrooveTemplate, removing: Bool) -> some View {
+        if removing {
+            Button(groove.name, role: .destructive) { session.removeGroove(groove.id) }
+                .help(groove.name)
+        } else {
+            Button(groove.name) { session.applyGroove(groove.id, regionID: region.id, trackID: trackID) }
+                .help(groove.name)
+        }
     }
 
     /// A row's submenu: its presets (the current one ticked), plus the default when it isn't listed.
