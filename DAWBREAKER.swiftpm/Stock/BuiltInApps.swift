@@ -19,8 +19,7 @@ struct BuiltInApp {
     /// Names the app's AUv3 has gone by (lowercased, no spaces), for a song saved with codes
     /// that changed. Only checked for a Danger Audio AUv3 of the same type.
     let names: [String]
-    /// The built-in plug-in it becomes (nil: the 500 RACK app, whose modules move into the
-    /// Efx Rack's bays, BuiltInApps.builtIn(_ track:); or Console E, whose inserts are dropped).
+    /// The built-in plug-in it becomes (nil for Console E, whose old inserts are dropped).
     let typeID: String?
     /// The built-in's state from the app AUv3's saved `fullState` (nil = start at defaults).
     let state: (Data?) -> Data?
@@ -59,7 +58,7 @@ enum BuiltInApps {
     static func isAppAUv3(_ c: AUv3Component) -> Bool { owner(of: c) != nil }
 
     /// The built-in plug-in for a source that named an app's AUv3; anything else unchanged.
-    /// Nil for the 500 RACK app (no single built-in) and Console E (none at all): callers drop it.
+    /// Nil for Console E (no plug-in insert in the current app): callers drop it.
     static func builtIn(_ source: PluginSource) -> PluginSource? {
         guard let c = source.auv3Component, let app = owner(of: c) else { return source }
         return app.typeID.map { PluginSource.internalModule(typeID: $0) }
@@ -90,12 +89,9 @@ enum BuiltInApps {
         track.removeAutomation(of: builtIn(&track.rack))     // a dropped insert's lanes go with it
     }
 
-    /// An app's insert moves to the Efx Rack (Red Clip is a 500-series panel there), placed
-    /// first in the bays: the Efx Rack plays right after the Audio FX, so it keeps its place in
-    /// the sound unless Audio FX followed it. A Console E insert is removed (Console E is on
-    /// the channel strip). A 500 RACK app's modules go
-    /// into the bays the same way, in its order. When the bays have no room (or a 500 RACK uses
-    /// bay faders or levels the Efx Rack doesn't have) the AUv3 stays.
+    /// Red Clip and the 500 RACK app convert in place to native Audio FX inserts. Console E
+    /// inserts are removed (Console E is on the channel strip). An unsupported 500 RACK state
+    /// keeps its AUv3 insert so its audio and settings are not lost.
     /// Returns the instance ids of the inserts it removed.
     @discardableResult
     static func builtIn(_ rack: inout Rack) -> Set<UUID> {
@@ -126,8 +122,8 @@ enum BuiltInApps {
         return dropped
     }
 
-    /// A plug-in preset saved from an app's AUv3 becomes the built-in plug-in's preset (nil for
-    /// a 500 RACK or Console E app preset: there is no one plug-in to load it into).
+    /// A plug-in preset saved from an app's AUv3 becomes the built-in plug-in's preset
+    /// (nil for Console E, whose old insert no longer exists).
     static func builtIn(_ preset: PluginPreset) -> PluginPreset? {
         guard let c = preset.source.auv3Component, let app = owner(of: c) else { return preset }
         guard let typeID = app.typeID else { return nil }

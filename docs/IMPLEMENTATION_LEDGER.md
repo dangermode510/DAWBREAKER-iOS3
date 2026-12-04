@@ -32,6 +32,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 - The sequencer Scale Lock check now verifies that drum step pitches remain at their pad address while the piano roll's scale mask remains active, matching the existing lane editing rule. Record MIDI to Track Here checks now use the stock processor's current “ARPEGGIATOR” display name. These change the iPad session assertions, not the audio engine; a new device run is required.
 
+### Built-in app project migration diagnostics
+
+- The iPad migration fixture now checks the current native insert layout: legacy Console E instances and their automation are removed while unrelated 500-series modules survive in the native 500 RACK state; Red Clip keeps its Audio FX position, instance ID, Dry/Wet and sound; an old 500 RACK AUv3 becomes a native insert containing the same modules in order. The conversion's unsupported-state guard remains under test. Source: `Tests/BuiltInAppsSelfTest.swift`; the pure converter is covered by `tools/builtinapps`. Apple project migration execution is pending.
+
 ### Mixer slot reorder and expandable Audio FX diagnostic
 
 - A mixer plug-in slot dragged to the far end could land one slot early. The shared reorder plan clamped the moving slot exactly onto the last slot's midpoint, then treated that tie as before it. The plan now resolves midpoint ties in the drag direction, preserving upward moves and the separate edge-based FX rack rule. `tools/quickreorder` passed 496 checks including forward/reverse boundaries; `tools/pluginslots` passed 61 rule checks.

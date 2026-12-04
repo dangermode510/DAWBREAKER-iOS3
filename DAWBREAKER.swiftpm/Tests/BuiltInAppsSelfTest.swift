@@ -19,7 +19,7 @@ enum BuiltInAppsSelfTest {
         let redSource: PluginSource? = BuiltInApps.builtIn(PluginSource.auv3(redAU))
         check(redSource == PluginSource.internalModule(typeID: RedClipStock.descriptor.typeID)
               && BuiltInApps.builtIn(PluginSource.auv3(consoleAU)) == nil
-              && BuiltInApps.builtIn(PluginSource.auv3(rackAU)) == nil
+              && BuiltInApps.builtIn(PluginSource.auv3(rackAU)) == PluginSource.internalModule(typeID: Series500Stock.typeID)
               && BuiltInApps.builtIn(PluginSource.auv3(stranger)) == PluginSource.auv3(stranger),
               "R BUILT-IN APPS: an app's AUv3 means its built-in plug-in (none for Console E); others stay")
 
@@ -38,8 +38,8 @@ enum BuiltInAppsSelfTest {
               "R BUILT-IN APPS: a Red Clip AUv3's knobs and power must reach the built-in Red Clip")
 
         // Legacy Console E migration: a song with the old
-        // built-in Console E in a bay, or the app's AUv3 in Audio FX, opens with those slots
-        // empty and their automation lanes gone; the rest of the channel stays.
+        // built-in Console E in a bay, or the app's AUv3 in Audio FX, opens without those
+        // inserts and their automation lanes; the other bay moves into a native 500 RACK.
         var ceSong = Project.new(name: "OldConsoleE")
         ceSong.tracks = [Track(name: "VOX", kind: .audio)]
         // Frozen historical HF gain parameter ID; do not depend on the removed mixer API.
@@ -54,13 +54,17 @@ enum BuiltInAppsSelfTest {
                                        AutomationLane(target: .volume)]
         if let p = try? ProjectStore.migrate(ceSong), let t = p.tracks.first {
             let ids = t.rack.loaded.map(\.instanceID)
-            check(!ids.contains(ceBay.instanceID) && !ids.contains(ceAU.instanceID) && ids.contains(press.instanceID),
+            let modules = t.rack.quickLoaded
+                .filter { $0.source.internalTypeID == Series500Stock.typeID }
+                .flatMap { Series500InsertState.decoded($0.auState).bays.compactMap { $0 } }
+            check(!ids.contains(ceBay.instanceID) && !ids.contains(ceAU.instanceID)
+                  && modules.map(\.instanceID).contains(press.instanceID),
                   "R BUILT-IN APPS: an old song's Console E (bay or AUv3) opens empty, the other modules stay")
             check(t.automation.count == 1 && t.automation.first?.target == .volume,
                   "R BUILT-IN APPS: the removed Console E's automation lanes go with it")
         } else { check(false, "R BUILT-IN APPS: an old song with Console E in a rack must open") }
 
-        // A song: Red Clip AUv3 in Audio FX moves to the first Efx bay with its settings.
+        // A song: Red Clip AUv3 stays in Audio FX as the built-in with its settings.
         var old = Project.new(name: "OldAppAUs")
         old.tracks = [Track(name: "VOX", kind: .audio)]
         var slot = RackSlot(source: .auv3(redAU), parameters: [:])
@@ -68,13 +72,13 @@ enum BuiltInAppsSelfTest {
         slot.auState = redFull
         old.tracks[0].rack.slots[Rack.slotCount] = slot
         if let p = try? ProjectStore.migrate(old), let rack = p.tracks.first?.rack {
-            let first = rack.slots[0]
+            let first = rack.slots[Rack.slotCount]
             check(first?.source == PluginSource.internalModule(typeID: RedClipStock.descriptor.typeID) && first?.instanceID == slot.instanceID
-                  && first?.dryWet == 0.6 && first?.auState == redState && rack.slots[Rack.slotCount] == nil,
-                  "R BUILT-IN APPS: an old song's Red Clip AUv3 opens as the built-in Red Clip in the Efx Rack (same id, Dry/Wet, sound)")
+                  && first?.dryWet == 0.6 && first?.auState == redState && rack.slots[0] == nil,
+                  "R BUILT-IN APPS: an old song's Red Clip AUv3 opens as the built-in Red Clip in Audio FX (same id, Dry/Wet, sound)")
         } else { check(false, "R BUILT-IN APPS: an old song with app AUv3s must open") }
 
-        // 500 RACK: modules into the bays in order; muted ones out of circuit.
+        // 500 RACK: modules stay in a native Audio FX insert in order; muted ones out of circuit.
         let rackJSON = #"{"slots":[{"id":"3F2504E0-4F89-11D3-9A0C-0305E82C3301","typeID":"\#(EffectCatalog.all[0].typeID)","parameters":[],"dryWet":0.5,"muted":true},null,{"id":"3F2504E0-4F89-11D3-9A0C-0305E82C3302","typeID":"\#(EffectCatalog.all[1].typeID)","parameters":[]}],"bayDecibels":[0,0,0],"inputDecibels":0,"outputDecibels":0}"#
         let rackFull = try? PropertyListSerialization.data(fromPropertyList: ["dawbreaker500.rack": Data(rackJSON.utf8)] as [String: Any], format: .binary, options: 0)
         var r = Rack()
@@ -82,9 +86,13 @@ enum BuiltInAppsSelfTest {
         rs.auState = rackFull
         r.slots[Rack.slotCount] = rs
         BuiltInApps.builtIn(&r)
-        check(r.slots[0]?.source == PluginSource.internalModule(typeID: EffectCatalog.all[0].typeID) && r.slots[0]?.bypassed == true && r.slots[0]?.dryWet == 0.5
-              && r.slots[1]?.source == PluginSource.internalModule(typeID: EffectCatalog.all[1].typeID) && r.slots[Rack.slotCount] == nil,
-              "R BUILT-IN APPS: a 500 RACK AUv3's modules move into the Efx Rack in order")
+        let native = r.slots[Rack.slotCount]
+        let nativeBays = Series500InsertState.decoded(native?.auState).bays
+        check(native?.source == PluginSource.internalModule(typeID: Series500Stock.typeID) && native?.instanceID == rs.instanceID
+              && nativeBays[0]?.source == PluginSource.internalModule(typeID: EffectCatalog.all[0].typeID)
+              && nativeBays[0]?.bypassed == true && nativeBays[0]?.dryWet == 0.5
+              && nativeBays[1]?.source == PluginSource.internalModule(typeID: EffectCatalog.all[1].typeID),
+              "R BUILT-IN APPS: a 500 RACK AUv3's modules move into a native 500 RACK insert in order")
         var faded = Rack()
         var fs = rs
         fs.auState = try? PropertyListSerialization.data(fromPropertyList: ["dawbreaker500.rack": Data(rackJSON.replacingOccurrences(of: "\"inputDecibels\":0", with: "\"inputDecibels\":3").utf8)] as [String: Any], format: .binary, options: 0)
