@@ -53,7 +53,8 @@ final class TwoFingerTracker: UIGestureRecognizer {
         fingers.removeAll { touches.contains($0) }
         onChange?()
         if fingers.isEmpty {
-            if tapFingerCount == 2 && tapMaxTravel <= 12 && duration <= 0.35 { onTap?() }
+            if TwoFingerTapEligibility.accepts(touchCount: tapFingerCount, duration: duration,
+                                               travel: Double(tapMaxTravel)) { onTap?() }
             tapStartPoints.removeAll(keepingCapacity: true)
         }
         // Never recognises: once every finger is up it fails, and UIKit resets it for the next touch.

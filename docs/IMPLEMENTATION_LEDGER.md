@@ -25,7 +25,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 - Exact spot placement, audio source slip and adjacent shuffle are in the clip context menu. The bar-number ruler accepts a double tap to cycle the marquee or the span of selected clips. These actions use the project's edit history.
 - The roll exposes per-note probability, pass conditions, repeat division and a first-to-last repeat velocity ramp, including 1/32 triplets. The plan expands repeats off the audio thread. The Capture key can merge notes and controllers into a selected MIDI clip, including a trimmed loop. See `Regions.swift`, `MidiTrackPlayer.swift`, `PianoRollView.swift`, `ClipPlacement.swift` and `Session+Flashback.swift`.
 - Commit to Editable Audio is now present in the track action menu. It renders the selected track off the audio thread to a new audio region and records the track conversion as one undoable edit. The freeze standalone regression fixture now avoids shadowing Accelerate's `all()` function; `tools/freeze/check.sh` passed 54 checks. Measured frozen render CPU was 0.002% of one core for one track and 2.136% for 1,000 tracks (48 kHz, 256-frame blocks).
-- Piano roll two-finger tap now invokes the existing undo stack. The shared tracker accepts only two direct touches with at most 12 points of travel and a 350 ms maximum duration; scroll, pinch and long-press paths remain unchanged. Three-finger redo and Pencil hover remain open.
+- Piano roll two-finger tap now invokes the existing undo stack. The shared tracker accepts only two direct touches with at most 12 points of travel and a 350 ms maximum duration; scroll, pinch and long-press paths remain unchanged. `tools/twofingertap/check.sh` passes 8 threshold and rejection cases. Three-finger redo and Pencil hover remain open; the gesture still needs iPad feel/conflict verification.
 - Build 234 follow-up includes a scoped 120 BPM clock for the offline rhythmic fixtures, exact-unity balance, more opaque Graphite panes and corrected fixtures for context-menu geometry, explicit MIDI selection, optional rack presentation, factory-chain round trips, compare-with-opened and global bypass. All 67 outcomes still require comparison on device.
 - Linux checks include clipgain (71), cliptrim (32), regionquantize (39), waveform (35), timeline (86), theme (79), kit (312), flashback (60), stepinput (34), cycle (51) and modulepresets (11,950). Counts describe the individual runners. The waveform, fader, and cursor were reviewed at source and still need a rendered iPad test.
 - Pinned full upstream skill directories and licenses are in `.agents/skills`. The project-specific SwiftUI and Design Review sources are `write-swift` and `ui-review`.
@@ -571,7 +571,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Item | Status | Gap |
 |---|---|---|
 | Horizontal pinch, vertical pinch for height, two-finger scroll | Built, Device | |
-| Two-finger tap undo, three-finger tap redo | Partial | Two-finger tap undo added to Piano Roll; regression and device verification pending; three-finger redo missing |
+| Two-finger tap undo, three-finger tap redo | Partial | Two-finger tap undo + 8 threshold regression cases; iPad verification pending; three-finger redo missing |
 | Edge auto-scroll while editing | Built | EdgeScroller |
 | Double-tap ruler for cycle around selection | Built, Device | Bar-number row, marquee or selected clips, one undo |
 | Double-tap fader to unity | Built | |
