@@ -734,6 +734,11 @@ private struct PrismDisplay: View {
     @State private var pinchStartQ: Double?
     @State private var lasso: CGRect?
     @State private var sketch: [CGPoint] = []
+    @State private var hoverTask: Task<Void, Never>?
+    @State private var spectrumGrabActive = false
+    @State private var spectrumGrabPermanent = false
+    @State private var priorTool: PrismTool = .edit
+    @State private var priorFreeze = false
 
     var body: some View {
         GeometryReader { g in
@@ -747,6 +752,27 @@ private struct PrismDisplay: View {
             .contentShape(Rectangle())
             .gesture(dragGesture(geo))
             .simultaneousGesture(pinchGesture)
+            .onContinuousHover { phase in
+                switch phase {
+                case .active:
+                    guard !spectrumGrabPermanent, !spectrumGrabActive, model.patch.analyzer > 0 else { return }
+                    hoverTask?.cancel()
+                    hoverTask = Task { @MainActor in
+                        try? await Task.sleep(for: .seconds(2))
+                        guard !Task.isCancelled, !spectrumGrabPermanent, !spectrumGrabActive else { return }
+                        priorTool = model.tool
+                        priorFreeze = model.frozen
+                        spectrumGrabActive = true
+                        model.tool = .grab
+                        model.frozen = true
+                    }
+                case .ended:
+                    hoverTask?.cancel()
+                    hoverTask = nil
+                    if spectrumGrabActive, drag == nil { endSpectrumGrab() }
+                }
+            }
+            .onDisappear { hoverTask?.cancel(); if spectrumGrabActive { endSpectrumGrab() } }
         }
         .padding(.vertical, 6)
     }
@@ -851,7 +877,17 @@ private struct PrismDisplay: View {
                     if !moved { tapped(at: v.location, geo) }
                 }
                 drag = nil
+                if spectrumGrabActive { endSpectrumGrab() }
             }
+    }
+
+    private func endSpectrumGrab() {
+        hoverTask?.cancel()
+        hoverTask = nil
+        spectrumGrabActive = false
+        spectrumGrabPermanent = false
+        model.tool = priorTool
+        model.frozen = priorFreeze
     }
 
     private func moveOne(_ i: Int, _ start: PrismBand, _ t: CGSize, _ geo: PrismGeometry) {
@@ -895,15 +931,20 @@ private struct PrismDisplay: View {
         let target = PrismSketch.target(points)
         DispatchQueue.global(qos: .userInitiated).async { [weak self, weak model] in
             let fitted = PrismFit.fit(target, maxBands: count)
-            DispatchQueue.main.async { [model] in
+            DispatchQueue.main.async { [weak model, weak self] in
+                guard let model, let self else { return }
                 model.addFitted(fitted, replacing: false, label: "EQ sketch")
-                sketch = []
+                self.sketch = []
             }
         }
     }
 
     /// A tap; two quick taps in one place add a band (or switch a node off and on).
     private func tapped(at p: CGPoint, _ geo: PrismGeometry) {
+        if spectrumGrabPermanent, hit(p, geo) == nil {
+            endSpectrumGrab()
+            return
+        }
         let now = CACurrentMediaTime()
         let node = hit(p, geo)
         if let last = lastTap, now - last.time < 0.35, hypot(last.location.x - p.x, last.location.y - p.y) < 30 {
@@ -1607,6 +1648,8 @@ struct PrismDial: View {
     var color: Color = Hardware.amber
     let onChange: (Double) -> Void
     @Environment(\.prismGesture) private var gesture
+    @State private var valueEntry = ""
+    @State private var editingExactValue = false
 
     private func norm(_ v: Double) -> Double {
         let c = min(max(v, range.lowerBound), range.upperBound)
@@ -1617,6 +1660,20 @@ struct PrismDial: View {
         let u = min(max(t, 0), 1)
         if logarithmic { return range.lowerBound * pow(range.upperBound / range.lowerBound, u) }
         return range.lowerBound + u * (range.upperBound - range.lowerBound)
+    }
+
+    private func commitExactValue() {
+        let normalized = valueEntry.replacingOccurrences(of: "Hz", with: "")
+            .replacingOccurrences(of: "dB", with: "")
+            .replacingOccurrences(of: "k", with: "000")
+            .replacingOccurrences(of: ",", with: ".")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let exact = Double(normalized), exact.isFinite {
+            gesture(true)
+            onChange(min(max(exact, range.lowerBound), range.upperBound))
+            gesture(false)
+        }
+        editingExactValue = false
     }
 
     var body: some View {
@@ -1638,7 +1695,29 @@ struct PrismDial: View {
                       onBegin: { gesture(true) },
                       onChange: { onChange(denorm($0)) },
                       onEnd: { gesture(false) },
-                      onDoubleTap: { gesture(false); onChange(defaultValue) })
+                      onDoubleTap: {
+                          gesture(false)
+                          valueEntry = format(value)
+                          editingExactValue = true
+                      })
+            .popover(isPresented: $editingExactValue, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(label).font(Hardware.label(10)).foregroundStyle(Hardware.dim)
+                    TextField(label, text: $valueEntry)
+                        .textFieldStyle(.roundedBorder)
+                        .keyboardType(.numbersAndPunctuation)
+                        .onSubmit { commitExactValue() }
+                    HStack {
+                        Button("Default") { onChange(defaultValue); editingExactValue = false }
+                        Spacer()
+                        Button("Cancel") { editingExactValue = false }
+                        Button("Set") { commitExactValue() }.keyboardShortcut(.defaultAction)
+                    }
+                }
+                .padding(14)
+                .frame(width: 240)
+                .background(Hardware.popover)
+            }
             EngravedLabel(text: label, size: 8, color: Hardware.dim)
             Text(format(value)).font(Hardware.readout(10)).foregroundStyle(Hardware.cream).lineLimit(1).minimumScaleFactor(0.7)
         }
