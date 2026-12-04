@@ -4,14 +4,19 @@ import Foundation
 // MARK: - MIDI Groove Pool
 
 extension Session {
-    /// Capture this clip's performed timing and accents into the song's Groove Pool.
-    func captureGroove(regionID: UUID, trackID: UUID) {
-        guard let region = project.track(trackID)?.region(regionID), region.kind == .midi,
-              project.groovePool.count < GrooveTemplate.maximumCount else { return }
+    private func nextGrooveName(for region: Region) -> String {
         let used = Set(project.groovePool.map(\.name))
         let base = String(region.name.prefix(48)) + " Groove"
         var name = base, number = 2
         while used.contains(name) { name = "\(base) \(number)"; number += 1 }
+        return name
+    }
+
+    /// Capture this clip's performed timing and accents into the song's Groove Pool.
+    func captureGroove(regionID: UUID, trackID: UUID) {
+        guard let region = project.track(trackID)?.region(regionID), region.kind == .midi,
+              project.groovePool.count < GrooveTemplate.maximumCount else { return }
+        let name = nextGrooveName(for: region)
         guard let groove = GrooveTemplate.capture(name: name, notes: region.playbackNotes,
                                                   origin: region.offsetBeats, length: region.lengthBeats,
                                                   beatsPerBar: project.timeSignature.beatsPerBar) else {
@@ -19,6 +24,40 @@ extension Session {
         }
         edit("Capture Groove") { $0.groovePool.append(groove) }
         flash("GROOVE SAVED: \(name.uppercased())")
+    }
+
+    /// Extract onset timing and relative loudness from an audio clip. The clip buffer is held
+    /// while a background queue scans it; only the resulting template reaches the project.
+    func captureAudioGroove(regionID: UUID, trackID: UUID) {
+        guard let region = project.track(trackID)?.region(regionID), region.kind == .audio,
+              let clip = audioClip(for: region), let buffer = engine.clips.buffer(for: clip.id),
+              project.groovePool.count < GrooveTemplate.maximumCount else {
+            flash("EXTRACT GROOVE: LOAD AN AUDIO CLIP"); return
+        }
+        let rate = engine.sampleRate
+        let tempo = project.tempo
+        let beatsPerBar = project.timeSignature.beatsPerBar
+        let map = region.flexMap(projectTempo: tempo)
+        let cached = clip.transients
+        flash("EXTRACTING AUDIO GROOVE")
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let onsets = AudioGrooveAnalysis.onsets(left: buffer.left, right: buffer.right,
+                                                   frames: buffer.frames, sampleRate: rate, map: map,
+                                                   origin: region.offsetBeats, length: region.lengthBeats,
+                                                   cached: cached)
+            DispatchQueue.main.async {
+                guard let self, self.project.track(trackID)?.region(regionID) == region,
+                      self.project.groovePool.count < GrooveTemplate.maximumCount else { return }
+                let name = self.nextGrooveName(for: region)
+                guard let groove = GrooveTemplate.captureOnsets(name: name, onsets: onsets,
+                                                                origin: region.offsetBeats, length: region.lengthBeats,
+                                                                beatsPerBar: beatsPerBar) else {
+                    self.flash("NO AUDIO TRANSIENTS TO EXTRACT"); return
+                }
+                self.edit("Capture Audio Groove") { $0.groovePool.append(groove) }
+                self.flash("GROOVE SAVED: \(name.uppercased())")
+            }
+        }
     }
 
     /// Write a saved groove to every selected MIDI clip in one undo step. The project model

@@ -20,7 +20,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ### MIDI Groove Pool
 
-- MIDI clips now have a Groove Pool menu to extract a sixteenth-step timing/accent template from the clip as heard, apply a saved template to the selected MIDI clips, or remove a template. Templates are saved in the project and bounded to 64; recall sanitizes damaged values and duplicate names/IDs. A full pool appears in native 16-item submenus. Capture, application and deletion are undoable. Applying a template writes any active region quantize timing first and switches that grid off so it cannot erase the new groove; the other playback rows remain. Extract/apply run on the model thread, with no new audio render work. Source: `Model/GroovePool.swift`, `Model/Session+GroovePool.swift`, `Model/Project.swift`, `UI/RegionParameterMenu.swift`. `tools/groovepool` passed pure timing, accent, phase, strum, bounds and persistence checks. Audio groove extraction and the iPad menu interaction are still open.
+- MIDI clips now have a Groove Pool menu to extract a sixteenth-step timing/accent template from the clip as heard, apply a saved template to the selected MIDI clips, or remove a template. Audio clips can also extract a template from detected transients and 20 ms onset peaks; analysis runs on a background queue in overlapping eight-second chunks with a bounded 4,096-onset result. Templates are saved in the project and bounded to 64; recall sanitizes damaged values and duplicate names/IDs. A full pool appears in native 16-item submenus. Capture, application and deletion are undoable. Applying a template writes any active region quantize timing first and switches that grid off so it cannot erase the new groove; the other playback rows remain. The audio callback has no new work. Source: `Model/GroovePool.swift`, `Model/AudioGrooveAnalysis.swift`, `Model/Session+GroovePool.swift`, `Model/Project.swift`, `UI/RegionParameterMenu.swift`, `UI/AudioClipMenu.swift`. `tools/groovepool` covers timing, accents, audio onsets across a chunk boundary and a trimmed region, phase, strums, bounds and persistence. Audio onset feel and the iPad menus still need device validation.
 
 ### Q-Sampler slice diagnostic
 
@@ -649,7 +649,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Freeze, Bounce in Place | Built | dawbreaker-track-freeze, BounceInPlace |
 | Flatten, Commit | Partial | Commit to Editable Audio in track actions, one undoable edit; flattening plugin/instrument state remains missing |
 | Slip, shuffle, spot | Partial | Spot in beats or frames, adjacent shuffle and non-looping audio source slip; full drag editing modes remain open |
-| Groove extraction | Partial | MIDI clip extraction and application built; audio extraction open |
+| Groove extraction | Built, Device | MIDI notes and offline audio transients extract to the pool; iPad onset and menu validation pending |
 
 ### 10. MIDI
 | Item | Status | Gap |

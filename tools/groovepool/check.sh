@@ -36,6 +36,11 @@ let shifted = GrooveTemplate.capture(name: "Three", notes: [MidiNote(pitch: 60, 
                                      origin: 2, length: 3, beatsPerBar: 3)
 check(shifted?.steps.count == 12 && abs((shifted?.steps[0].offsetBeats ?? 0) - 0.04) < 0.0001,
       "three-beat bars and trimmed clip origins keep their phase")
+let audio = GrooveTemplate.captureOnsets(name: "Break", onsets: [(beat: 2.04, peak: 0.8), (beat: 2.53, peak: 0.4)],
+                                         origin: 2, length: 4, beatsPerBar: 4)
+check(audio != nil && abs((audio?.steps[0].offsetBeats ?? 0) - 0.04) < 0.0001
+      && (audio?.steps[0].level ?? 0) > (audio?.steps[2].level ?? 0),
+      "audio onsets share groove timing and retain relative accents")
 let target = [MidiNote(pitch: 36, startBeats: 12, velocity: 90), MidiNote(pitch: 38, startBeats: 12.5, velocity: 90)]
 let applied = g.applying(to: target, origin: 12, end: 16)
 check(abs(applied[0].startBeats - 12.05) < 0.0001 && abs(applied[1].startBeats - 12.52) < 0.0001,
@@ -73,10 +78,64 @@ exit(failed.isEmpty ? 0 : 1)
 SWIFT
 "$swiftc" -swift-version 5 "$work/stubs.swift" "$app/Model/GroovePool.swift" "$work/main.swift" -o "$work/check"
 "$work/check"
+cat > "$work/main.swift" <<'SWIFT'
+import Foundation
+let rate = 44_100.0
+let attacks = [1.04, 7.95, 8.05]
+let frames = Int(rate * 9)
+var audio = [Float](repeating: 0, count: frames)
+var seed: UInt32 = 777
+for attack in attacks {
+    let start = Int(attack * rate)
+    for k in 0..<min(3000, frames - start) {
+        seed = seed &* 1664525 &+ 1013904223
+        let noise = Float(Double(seed) / 4294967296 * 2 - 1)
+        let t = Float(k)
+        audio[start + k] += 0.6 * noise * expf(-t / 300) + 0.4 * sinf(2 * .pi * 70 * t / Float(rate)) * expf(-t / 900)
+    }
+}
+let map = FlexTimeMap(sourceTempo: 120)
+let found = audio.withUnsafeBufferPointer { p in
+    AudioGrooveAnalysis.onsets(left: p.baseAddress!, right: p.baseAddress!, frames: frames,
+                              sampleRate: rate, map: map, origin: 0, length: 18, cached: nil)
+}
+let seconds = found.map { $0.beat / 2 }
+let matched = attacks.allSatisfy { t in seconds.contains { abs($0 - t) < 0.012 } }
+if !matched || found.count != attacks.count {
+    print("  FAIL chunked audio transients near eight-second boundary: \(seconds)")
+    exit(1)
+}
+let trimmed = audio.withUnsafeBufferPointer { p in
+    AudioGrooveAnalysis.onsets(left: p.baseAddress!, right: p.baseAddress!, frames: frames,
+                              sampleRate: rate, map: map, origin: 14, length: 4, cached: nil)
+}
+if trimmed.count != 2 || trimmed.contains(where: { $0.beat < 14 }) {
+    print("  FAIL trimmed audio region should scan only its visible source: \(trimmed.map { $0.beat })")
+    exit(1)
+}
+let cached = audio.withUnsafeBufferPointer { p in
+    AudioGrooveAnalysis.onsets(left: p.baseAddress!, right: p.baseAddress!, frames: frames,
+                              sampleRate: rate, map: map, origin: 0, length: 18, cached: attacks)
+}
+if cached.count != 3 || cached.contains(where: { $0.peak <= 0 }) {
+    print("  FAIL cached transients retain onset levels")
+    exit(1)
+}
+print("groovepool audio: 3 passed, 0 failed")
+SWIFT
+{ echo 'import Foundation'; awk '/^final class ClipBuffer/,/^}/' "$app/Engine/AudioClips.swift"; } > "$work/clipbuffer.swift"
+"$swiftc" -swift-version 5 -O "$app/Engine/WavePeaks.swift" "$app/Engine/ClipMemory.swift" \
+    "$app/Engine/TransientDetector.swift" "$app/Engine/StretchEngine.swift" "$app/Model/FlexTime.swift" \
+    "$app/Model/NoteTune.swift" "$app/Engine/FlexCache.swift" "$work/clipbuffer.swift" \
+    "$app/Model/AudioGrooveAnalysis.swift" "$work/main.swift" -o "$work/audio_check"
+"$work/audio_check"
 rg -q 'groovePool = GrooveTemplate.recalled.*decodeIfPresent' "$app/Model/Project.swift"
 rg -q 'edit\("Capture Groove"\)' "$app/Model/Session+GroovePool.swift"
 rg -q 'edit\("Apply Groove"\)' "$app/Model/Session+GroovePool.swift"
 rg -q 'region.playbackNotes' "$app/Model/Session+GroovePool.swift"
+rg -q 'TransientDetector.detect' "$app/Model/AudioGrooveAnalysis.swift"
+rg -q 'DispatchQueue.global' "$app/Model/Session+GroovePool.swift"
+rg -q 'captureAudioGroove' "$app/UI/AudioClipMenu.swift"
 rg -q 'r.params.quantize = .off' "$app/Model/Session+GroovePool.swift"
 rg -q 'Label\("Groove Pool"' "$app/UI/RegionParameterMenu.swift"
 rg -q 'pool.count <= 16' "$app/UI/RegionParameterMenu.swift"

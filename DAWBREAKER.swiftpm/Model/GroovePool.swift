@@ -52,6 +52,20 @@ struct GrooveTemplate: Codable, Equatable, Identifiable {
         return GrooveTemplate(name: name, stepBeats: step, steps: steps)
     }
 
+    /// Audio transient onsets are already mapped to content beats and measured off the audio
+    /// thread. Normalize their peaks before sharing the MIDI template extraction rules.
+    static func captureOnsets(name: String, onsets: [(beat: Double, peak: Double)],
+                              origin: Double, length: Double, beatsPerBar: Double) -> GrooveTemplate? {
+        let highest = onsets.reduce(0.0) { max($0, $1.peak.isFinite ? max(0, $1.peak) : 0) }
+        guard highest > 0 else { return nil }
+        let notes = onsets.compactMap { onset -> MidiNote? in
+            guard onset.beat.isFinite, onset.peak.isFinite, onset.peak > 0 else { return nil }
+            return MidiNote(pitch: 60, startBeats: onset.beat, lengthBeats: 0.125,
+                            velocity: max(1, min(127, Int((onset.peak / highest * 120).rounded()))))
+        }
+        return capture(name: name, notes: notes, origin: origin, length: length, beatsPerBar: beatsPerBar)
+    }
+
     /// Keep a damaged or older saved template bounded before a clip uses it.
     var sanitized: GrooveTemplate? {
         guard stepBeats.isFinite, stepBeats >= 1.0 / 64, stepBeats <= 4,
