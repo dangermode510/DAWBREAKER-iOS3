@@ -228,10 +228,20 @@ enum EngineStressTest {
                         inputL: UnsafePointer(silence), inputR: UnsafePointer(silence), outL: outL, outR: outR, workers: workers)
             position += Int64(blockFrames)
         }
-        // The 1,000-track session warms up past the plug-ins' sleep wait (two seconds of
-        // silence, plus ECHO's 2.2-second longest delay), so the silent tracks' plug-ins are
-        // asleep as they would be a few seconds into playback.
-        for _ in 0..<Int(sampleRate * (thousand ? 5 : 1)) / blockFrames { renderBlock() }
+        // The quiet tracks' regions start after the measured section, but they can play during
+        // warmup. Wait until their latest end, then the engine's two-second silence wait plus
+        // the longest installed effect tail. FIELD currently outlasts ECHO, so a fixed five
+        // seconds left four effects awake and made the freeze stress assertion fail.
+        var longestTail = 0.0
+        if thousand {
+            for entry in tracks {
+                for slot in entry.slots {
+                    if let slot { longestTail = max(longestTail, slot.processor.silentTailSeconds) }
+                }
+            }
+        }
+        let warmupSeconds = thousand ? Double(songFrames * 5) / sampleRate + 2 + longestTail + 0.25 : 1
+        for _ in 0..<Int(ceil(warmupSeconds * sampleRate / Double(blockFrames))) { renderBlock() }
         position = 0
         // Measure each render's wall time independently of the optional output observer.
         // This is an offline benchmark, not instrumentation on the live audio callback.
