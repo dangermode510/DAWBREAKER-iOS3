@@ -21,8 +21,9 @@ private typealias M = FinisherSuite.Meter
 //   IMAGER     a screen with three views (the crossovers with each band's width, CORRELATION
 //              over the last 8 s, WIDTH SPECTRUM: the output's width at each frequency, mirrored
 //              about a mono centre line), the output's stereo image live (POLAR SAMPLE, POLAR
-//              LEVEL, LISSAJOUS: STEREO SPREAD's scope, with its L / R / MID / SIDE meters,
-//              correlation and balance), a WIDTH per band, overall WIDTH, LINK BANDS.
+//              LEVEL, LISSAJOUS: STEREO SPREAD's scope, with its correlation meter), beside it
+//              the picked band's WIDTH and STEREOIZE (on, DELAY in ms, MODE I / II) as upright
+//              sliders, then a WIDTH per band, overall WIDTH, LINK BANDS.
 //   MAXIMIZER  a screen with three views (GAIN REDUCTION over the last 8 s, LOUDNESS over the
 //              last 8 s against TARGET, SPECTRUM), THRESHOLD and CEILING as handles on a tall
 //              IN / OUT meter, CHARACTER, TRANSIENT, TRUE PEAK, STEREO INDEPENDENCE
@@ -744,6 +745,7 @@ private struct FinisherImagerPage: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                stereoColumns(widths)
                 VStack(spacing: KitFaceLayout.gap) {
                     ForEach(0..<2, id: \.self) { row in
                         HStack(spacing: KitFaceLayout.gap) {
@@ -781,6 +783,37 @@ private struct FinisherImagerPage: View {
         }
     }
 
+    /// Beside the scope: the picked band's WIDTH, and STEREOIZE (on, DELAY, MODE I / II).
+    private func stereoColumns(_ widths: [Double]) -> some View {
+        let id = "finisher.img.width\(band + 1)"
+        let st = face.on("finisher.img.st.on")
+        return HStack(spacing: KitFaceLayout.gap) {
+            FacePlate("WIDTH", titleSize: 12.5, padding: 8, fit: false) {
+                VStack(spacing: 6) {
+                    Text(FinisherSuite.bandNames[band]).font(.system(size: 9.5, weight: .bold)).foregroundStyle(palette.textSecondary)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                    FinisherVerticalSlider(id: id).id(id)
+                    Text(String(format: "%.0f %%", widths[band])).font(.system(size: 13, weight: .bold)).monospacedDigit()
+                        .foregroundStyle(palette.textPrimary).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(width: 78)
+            FacePlate("STEREOIZE", titleSize: 12.5, padding: 8, fit: false) {
+                VStack(spacing: 6) {
+                    FaceLatch("finisher.img.st.on", title: st ? "ON" : "OFF", width: 76, height: 24)
+                    FinisherVerticalSlider(id: "finisher.img.st.delay", dim: !st)
+                    Text(String(format: "%.1f ms", face.value("finisher.img.st.delay"))).font(.system(size: 13, weight: .bold)).monospacedDigit()
+                        .foregroundStyle(st ? palette.textPrimary : palette.textSecondary).lineLimit(1)
+                    Text("MODE").font(.system(size: 9, weight: .bold)).foregroundStyle(palette.textSecondary)
+                    FaceKeys("finisher.img.st.mode", height: 24, fontSize: 11, lamp: false)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(width: 96)
+        }
+    }
+
     private func bandScreen(_ widths: [Double]) -> some View {
         FinisherBandScreen(instance: instance, prefix: "finisher.img", selected: $band) { ctx, b, rect in
             // The band's width: a bar from the middle, 100 % = half the band's height.
@@ -803,6 +836,62 @@ private struct FinisherImagerPage: View {
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+/// A parameter as an upright slider: a well filled from the bottom, a round cap. Drags move it
+/// by how far the finger goes (not to where it lands), one undo step a drag; double tap resets.
+private struct FinisherVerticalSlider: View {
+    @EnvironmentObject private var face: FaceState
+    @PaletteWatch() private var palette: ColorPalette
+    @Environment(\.faceAccent) private var accent
+    let id: String
+    var dim = false
+    @State private var start: Double?
+    @State private var pressGate = PressGate()
+
+    var body: some View {
+        let spec = face.spec(id)
+        let span = max(spec.maximum - spec.minimum, 1e-9)
+        let at = CGFloat(min(max((face.value(id) - spec.minimum) / span, 0), 1))
+        GeometryReader { g in
+            let cap: CGFloat = 20, travel = max(g.size.height - cap, 1)
+            let y = cap / 2 + travel * (1 - at)
+            ZStack(alignment: .top) {
+                Capsule().fill(palette.well).frame(width: 6)
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.6))
+                    .padding(.vertical, cap / 2)
+                Capsule().fill(accent.opacity(dim ? 0.3 : 0.9)).frame(width: 6, height: max(g.size.height - cap / 2 - y, 0))
+                    .offset(y: y)
+                Circle().fill(Color.clear).frame(width: cap, height: cap)
+                    .background(StockHybridDialCap(active: !dim, accent: accent))
+                    .offset(y: y - cap / 2)
+            }
+            .frame(width: g.size.width, height: g.size.height)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { d in
+                        guard pressGate.admit(d.startLocation) else { return }
+                        if start == nil { start = face.value(id); face.begin() }
+                        let moved = -Double(d.translation.height / travel) * span
+                        face.set(id, min(spec.maximum, max(spec.minimum, (start ?? 0) + moved)))
+                    }
+                    .onEnded { d in
+                        guard pressGate.end(d.startLocation) else { return }
+                        if start != nil { face.end() }
+                        start = nil
+                    }
+            )
+            .simultaneousGesture(TapGesture(count: 2).onEnded { face.tap(id, spec.defaultValue) })
+        }
+        .frame(minHeight: 60, maxHeight: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spec.label)
+        .accessibilityValue(String(format: "%.1f", face.value(id)))
+        .accessibilityAdjustableAction { dir in
+            face.tap(id, min(spec.maximum, max(spec.minimum, face.value(id) + (dir == .increment ? 1 : -1) * span / 50)))
         }
     }
 }

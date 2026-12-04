@@ -246,6 +246,42 @@ do {
     let yt = run(lowMono, (top, top.map { -$0 }))
     line(db(amplitude(yb.0, 50) / 0.1) < -30 && abs(db(amplitude(yt.0, 3000) / 0.1)) < 0.1,
          String(format: "IMAGER LOW 0 %%: wide bass falls %.0f dB, the 3 kHz sides stay (%.2f dB)", db(amplitude(yb.0, 50) / 0.1), db(amplitude(yt.0, 3000) / 0.1)))
+
+    // STEREOIZE: a mono sound gains sides, the mono sum keeps exactly the mid, the bass stays
+    // centred, DELAY 0 ms adds nothing and a longer DELAY lags the copy further.
+    let mono = (0..<n).map { _ in 0.2 * white() }
+    let plain = run(["finisher.img.on": 1].merging(neutral) { a, _ in a }, (mono, mono))
+    for (mode, name) in [(0.0, "I"), (1.0, "II")] {
+        var st = neutral; st["finisher.img.on"] = 1; st["finisher.img.st.on"] = 1; st["finisher.img.st.delay"] = 8; st["finisher.img.st.mode"] = mode
+        let ys = run(st, (mono, mono))
+        let sides = zip(ys.0, ys.1).map { ($0 - $1) * 0.5 }, mids = zip(ys.0, ys.1).map { ($0 + $1) * 0.5 }
+        let width = db(rms(sides, from: n / 2) / rms(mids, from: n / 2))
+        let sumMiss = zip(mids, plain.0).dropFirst(n / 2).map { abs($0 - $1) }.max() ?? 1
+        line(width > -14, String(format: "STEREOIZE MODE %@, 8 ms: mono noise gains sides %.1f dB under the mid (over −14)", name, width))
+        line(sumMiss < 1e-5, String(format: "…its mono sum is the mid untouched (largest difference %.1e)", sumMiss))
+        let lowIn = sine(60, 0.1, seconds: 1)
+        let yl = run(st, (lowIn, lowIn))
+        let lowSide = db(amplitude(zip(yl.0, yl.1).map { ($0 - $1) * 0.5 }, 60) / 0.1)
+        line(lowSide < -20, String(format: "…and a 60 Hz bass stays centred: its sides %.0f dB (under −20)", lowSide))
+    }
+    do {
+        var st = neutral; st["finisher.img.on"] = 1; st["finisher.img.st.on"] = 1; st["finisher.img.st.delay"] = 0
+        let y0 = run(st, (mono, mono))
+        let side0 = zip(y0.0, y0.1).dropFirst(n / 2).map { abs($0 - $1) }.max() ?? 1
+        line(side0 < 1e-5, String(format: "STEREOIZE DELAY 0 ms adds nothing (largest side %.1e)", side0))
+        // The made side is the middle's copy, lagging by DELAY: find the lag from a click.
+        var click = [Float](repeating: 0, count: n); click[n / 2] = 0.5
+        for ms in [2.0, 12.0] {
+            st["finisher.img.st.delay"] = ms
+            let yc = run(st, (click, click))
+            // Against the click as it comes out (the suite's own latency delays both alike).
+            let side = zip(yc.0, yc.1).map { abs($0 - $1) }, mid = zip(yc.0, yc.1).map { abs($0 + $1) }
+            let peakAt = side.indices.dropFirst(n / 2).max { side[$0] < side[$1] } ?? 0
+            let clickAt = mid.indices.dropFirst(n / 2).max { mid[$0] < mid[$1] } ?? 0
+            let lagMs = Double(peakAt - clickAt) / rate * 1000
+            line(abs(lagMs - ms) < 0.5, String(format: "STEREOIZE DELAY %.0f ms: the made sides lag the middle %.2f ms", ms, lagMs))
+        }
+    }
 }
 
 do {
@@ -387,12 +423,12 @@ do {
 }
 
 do {
-    // CPU: every module on and working, TRUE PEAK, DYNAMICS mid / side with ADAPTIVE, STEREO
-    // INDEPENDENCE, LISTEN off.
+    // CPU: every module on and working, TRUE PEAK, DYNAMICS mid / side with ADAPTIVE, STEREOIZE,
+    // STEREO INDEPENDENCE, LISTEN off.
     var set: [String: Double] = ["finisher.gain": 8, "finisher.dyn.on": 1, "finisher.exc.on": 1, "finisher.img.on": 1,
                                  "finisher.dyn.mode": 1, "finisher.dyn.adaptive": 1, "finisher.dyn.auto": 1, "finisher.glue": 50,
                                  "finisher.gainmatch": 1, "finisher.max.transient": 50, "finisher.max.mode": 2,
-                                 "finisher.max.ind.transient": 50, "finisher.max.ind.sustain": 50]
+                                 "finisher.img.st.on": 1, "finisher.max.ind.transient": 50, "finisher.max.ind.sustain": 50]
     for b in 1...4 { set["finisher.dyn.cthr\(b)"] = -24; set["finisher.dyn.lthr\(b)"] = -12; set["finisher.img.width\(b)"] = 80 + Double(b) * 20 }
     let x = song(seconds: 10, level: 0.4)
     let dsp = FinisherDSP(); dsp.prepare(sampleRate: rate, maximumFrames: 256)

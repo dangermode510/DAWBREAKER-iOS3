@@ -14,6 +14,13 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 - Verified both original errors with the Swift compiler against the extracted helper bodies and faceplate initializer, using lightweight UI stand-ins; the corrected helpers compile. Both full source files pass syntax parsing, and the UI source checks pass across the 35 reviewed face and mixer files. These checks do not constitute a full app build.
 - Pending: a fresh iPad archive and device checks. Open PULSE and Super Sampler, switch lanes and stages on and off, adjust their controls, resize their windows, and confirm dimming and layout still work.
 
+## What changed (2026-12-04): STEREOIZE and a WIDTH slider beside FINISHER's scope
+
+- IMAGER: two upright sliders now sit beside the vectorscope. **WIDTH** is the picked band's width (pick a band on the crossover screen), with its value under it.
+- **STEREOIZE** widens sound that is mono or nearly mono, where WIDTH has no sides to work with. Switch it on, then set **DELAY** (0 to 20 ms): a copy of the middle, that much later, is placed in the sides. A longer delay sounds wider and roomier, and 0 ms adds nothing. **MODE I** uses the delayed copy as it is. **MODE II** also smears it through four short allpass stages, which is smoother and keeps hits tighter.
+- What STEREOIZE adds lives only in the sides, so a mono sum (both sides added) sounds exactly as it did, and nothing is added below about 180 Hz, so the bass stays centred. Moving DELAY glides, without clicks.
+- iPad check: on IMAGER, put a mono vocal through STEREOIZE and watch the Polar Sample scope open up from a vertical line. Move DELAY and switch MODE I and II while it plays. Play it through a mono output and confirm it sounds the same as with STEREOIZE off.
+
 ## What changed (2026-12-04): Step Input
 
 - **Step Recording** enters notes one step at a time, with the transport stopped, so a part can be written without playing it in time. Turn it on from the Capture key's menu (two-finger tap, right-click or Ctrl-click the Capture key, then Step Recording); the same menu sets the step size. When the Capture key doesn't fit the bar, Step Recording is in the ••• menu.

@@ -52,6 +52,10 @@ enum FinisherSuite {
     static let exciterModes = ["STEREO", "MID ONLY", "SIDE ONLY"]
     static let exciterTypes = ["TAPE", "TUBE", "TRIODE", "HARD"]
     static let maximizerModes = ["CLEAN", "PUNCH", "SMOOTH", "LOUD"]
+    /// STEREOIZE: I (a delayed copy of the middle in the sides, wide and roomy) or II (that copy
+    /// also through four short allpasses, smoother and tighter on hits).
+    static let stereoizeModes = ["I", "II"]
+    static let stereoizeMaxMs = 20.0
     /// The modules as the face's tabs show them.
     static let modules = ["ASSIST", "DYNAMICS", "EXCITER", "IMAGER", "MAXIMIZER"]
 
@@ -132,8 +136,13 @@ enum FinisherSuite {
                 .knob("finisher.img.width\(b)", "\(n) WIDTH", 0, 200, 100, .percent)
             ]
         }
+        // STEREOIZE: width made from the middle itself, for sound that is mono or nearly mono,
+        // where WIDTH has no sides to widen; DELAY sets how far the copy lags (0 ms adds nothing).
         // LINK BANDS moves every band's WIDTH together (the face does it).
         p += [
+            .toggle("finisher.img.st.on", "STEREOIZE"),
+            .knob("finisher.img.st.delay", "STEREOIZE DELAY", 0, stereoizeMaxMs, 5, .milliseconds),
+            .steps("finisher.img.st.mode", "STEREOIZE MODE", stereoizeModes, 0),
             .toggle("finisher.img.link", "LINK BANDS", auto: false),
             // MAXIMIZER's STEREO INDEPENDENCE: how far each side is limited by its own peaks
             // instead of the louder side's, for attacks and for sustained sound. LINK moves both
@@ -166,6 +175,8 @@ enum FinisherSuite {
     /// A band's IMAGER fields from `imgBand(b)`: on, solo, width.
     static func imgBand(_ b: Int) -> Int { Finisher.ix["finisher.img.on\(b + 1)"] }
     static let imgFields = 3
+    static let stereoizeOn = Finisher.ix["finisher.img.st.on"], stereoizeDelay = Finisher.ix["finisher.img.st.delay"]
+    static let stereoizeMode = Finisher.ix["finisher.img.st.mode"]
     static let transientIndependence = Finisher.ix["finisher.max.ind.transient"]
     static let sustainIndependence = Finisher.ix["finisher.max.ind.sustain"]
 
@@ -698,18 +709,95 @@ final class FinisherExciter {
 
 // MARK: IMAGER
 
+/// STEREOIZE's side signal, made from the middle: it is added to the sides only, so it cancels
+/// in a mono sum (L + R keeps exactly the middle it had). Below about 180 Hz nothing is added
+/// (the low end stays centred). The copy lags by DELAY, read between samples and gliding, so a
+/// moved DELAY never clicks; under 1 ms it fades out, and at 0 ms nothing is added. Mode II
+/// runs the copy through four Schroeder allpasses too; both run while on, so MODE crossfades.
+struct FinisherStereoize {
+    private static let size = 4096, mask = size - 1
+    /// How loud the made sides are against the middle.
+    static let amount: Float = 0.35
+    private let line = UnsafeMutablePointer<Float>.allocate(capacity: FinisherStereoize.size)
+    private static let diffuseMs: [Double] = [1.3, 2.9, 4.7, 7.3]
+    private let aps = UnsafeMutablePointer<Float>.allocate(capacity: 4 * FinisherStereoize.size)
+    private var at = 0
+    private var apDelay = (62, 139, 226, 350)
+    private var hp = DAWBiquad()
+    private var rate: Float = 48_000
+    /// The lag now, in samples (glides toward the aim), the level and mode II's share.
+    private var lag: Float = 0, gain: Float = 0, blend: Float = 0
+
+    init() {
+        line.initialize(repeating: 0, count: Self.size)
+        aps.initialize(repeating: 0, count: 4 * Self.size)
+    }
+    func free() { line.deallocate(); aps.deallocate() }
+
+    mutating func prepare(sampleRate: Double) {
+        rate = Float(sampleRate)
+        let ms = { (x: Double) in min(Self.size - 1, Int(x * sampleRate / 1000)) }
+        apDelay = (ms(Self.diffuseMs[0]), ms(Self.diffuseMs[1]), ms(Self.diffuseMs[2]), ms(Self.diffuseMs[3]))
+        hp.set(.highpass, frequency: 180, q: 0.707, sampleRate: sampleRate)
+        reset()
+    }
+    mutating func reset() {
+        line.update(repeating: 0, count: Self.size); aps.update(repeating: 0, count: 4 * Self.size)
+        hp.reset(); gain = 0; lag = 0; at = 0
+    }
+    var isSilent: Bool { gain == 0 }
+
+    @inline(__always) private func allpass(_ k: Int, _ x: Float, _ d: Int, _ at: Int) -> Float {
+        let buf = aps + k * Self.size
+        let old = buf[(at &- d) & Self.mask]
+        let w = x + 0.6 * old
+        buf[at] = w
+        return old - 0.6 * w
+    }
+
+    /// Adds the made sides to `l`, `r`. `ms`: DELAY (0 = nothing added); `on`; `diffuse`: mode
+    /// II's share 0…1. Level and mode glide across the block, the lag follows within ~5 ms.
+    mutating func process(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, _ n: Int, ms: Float, on: Bool, diffuse: Float) {
+        let maxLag = Float(Self.size - 2)
+        let aimLag = min(maxLag, max(0, ms) * rate / 1000)
+        let aimGain = on ? Self.amount * min(1, max(0, ms)) : 0
+        let inv = 1 / Float(max(n, 1))
+        let gStep = (aimGain - gain) * inv, bStep = (diffuse - blend) * inv
+        let follow = 1 - expf(-1 / (0.005 * rate))
+        var lag = self.lag, gain = self.gain, blend = self.blend, at = self.at
+        defer { self.lag = lag; self.gain = aimGain; self.blend = diffuse; self.at = at }
+        for i in 0..<n {
+            gain += gStep; blend += bStep
+            lag += follow * (aimLag - lag)
+            let low = hp.process((l[i] + r[i]) * 0.5)
+            line[at] = low
+            // `lag` samples back, read between the two samples around it.
+            let back = Float(at) - lag + Float(Self.size)
+            let k = Int(back), frac = back - Float(k)
+            let a = line[k & Self.mask]
+            let copy = a + frac * (line[(k &+ 1) & Self.mask] - a)
+            var d = allpass(0, copy, apDelay.0, at)
+            d = allpass(1, d, apDelay.1, at); d = allpass(2, d, apDelay.2, at); d = allpass(3, d, apDelay.3, at)
+            let side = gain * (copy + blend * (d - copy))
+            l[i] += side; r[i] -= side
+            at = (at &+ 1) & Self.mask
+        }
+    }
+}
+
 final class FinisherImager {
     let split = FinisherSplit()
+    private var stereoize = FinisherStereoize()
     private let watch = KitWatch([FinisherSuite.imgX1, FinisherSuite.imgX1 + 1, FinisherSuite.imgX1 + 2])
     private var width = SIMD4<Float>(repeating: 1)
     private var rate = 48_000.0
     /// Face: per band, the sides' power after the imager (~300 ms), measured with IMAGER off too.
     private(set) var sidePower = SIMD4<Float>()
 
-    deinit { split.free(); watch.free() }
+    deinit { split.free(); watch.free(); stereoize.free() }
 
-    func prepare(sampleRate: Double) { rate = sampleRate; watch.forget(); reset() }
-    func reset() { split.reset(); sidePower = .zero; heardNow = SIMD4(repeating: 1) }
+    func prepare(sampleRate: Double) { rate = sampleRate; stereoize.prepare(sampleRate: sampleRate); watch.forget(); reset() }
+    func reset() { split.reset(); stereoize.reset(); sidePower = .zero; heardNow = SIMD4(repeating: 1) }
     /// SOLO's share of each band now (glides across a block).
     private var heardNow = SIMD4<Float>(repeating: 1)
 
@@ -764,6 +852,13 @@ final class FinisherImager {
         width = aim; heardNow = heard
         meter(power, n)
         split.flush()
+        // STEREOIZE after the bands, the same for all of them.
+        let st = v.on(FinisherSuite.stereoizeOn)
+        if st || !stereoize.isSilent {
+            if st && stereoize.isSilent { stereoize.reset() }   // starts from silence, not from old audio
+            stereoize.process(l, r, n, ms: v.f(FinisherSuite.stereoizeDelay), on: st,
+                              diffuse: v.int(FinisherSuite.stereoizeMode) == 1 ? 1 : 0)
+        }
     }
 }
 
