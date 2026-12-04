@@ -159,7 +159,7 @@ extension SelfTest {
         o = qsRender(p, buffer: sine, notes: [(0, root)], frames: 24_000)
         check(qsRMS(o[4800..<19_200]) < 0.03, "R Q-SAMPLER: a 100 Hz LP 24 must take a 220 Hz tone well down")
 
-        // Slices: four hits a quarter-second apart → four slices, one key each from C3.
+        // Slices: four hits a quarter-second apart → four slices, one key each from C1.
         let hits = qsBuffer(48_000) { i in i % 12_000 < 2000 ? Float(sin(Double(i) * 0.3)) : 0 }
         var manual = QSPatch()
         manual.mode = .slice; manual.sliceMode = .manual; manual.slices = [0.25, 0.75]
@@ -172,9 +172,9 @@ extension SelfTest {
         let slices = QSSlicer.slices(sp, buffer: hits, sampleRate: 48_000)
         check(slices.count == 4, "R Q-SAMPLER: transient slicing must find the four hits (found \(slices.count))")
         let frames = slices.map { Int($0 * 48_000) }
-        o = qsRender(sp, buffer: hits, slices: frames, notes: [(0, root + 1)], frames: 4000)
-        check(qsRMS(o[0..<2000]) > 0.3, "R Q-SAMPLER: C#3 must play slice 2")
-        o = qsRender(sp, buffer: hits, slices: frames, notes: [(0, root + 10)], frames: 4000)
+        o = qsRender(sp, buffer: hits, slices: frames, notes: [(0, sp.sliceStartKey + 1)], frames: 4000)
+        check(qsRMS(o[0..<2000]) > 0.3, "R Q-SAMPLER: C#1 must play slice 2")
+        o = qsRender(sp, buffer: hits, slices: frames, notes: [(0, sp.sliceStartKey + 10)], frames: 4000)
         check(qsRMS(o[0..<2000]) == 0, "R Q-SAMPLER: a key past the last slice must stay silent")
         sp.sliceMode = .equal; sp.sliceCount = 8
         check(QSSlicer.slices(sp, buffer: hits, sampleRate: 48_000).count == 8, "R Q-SAMPLER: Equal must cut the set number of slices")

@@ -9,7 +9,7 @@ import Foundation
 //              amp envelope.
 //   One Shot   the whole sample (start → end marker) plays on every note; note-off is ignored.
 //   Slice      the sample is cut at its transients / beats / equal parts; slice 1 is on the
-//              Slice key (C3), slice 2 on the next key up, and so on, each at its own pitch.
+//              Slice key (C1 by default), slice 2 on the next key up, and so on, each at its own pitch.
 //   Recorder   records the audio input into the sampler (Stock/QuickSamplerStock.swift),
 //              then plays like Classic.
 //

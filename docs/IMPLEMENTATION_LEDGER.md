@@ -18,6 +18,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Q-Sampler slice diagnostic
+
+- The build 234 Full Diagnostics slice check still played C#3 after the owner-approved default slice keyboard mapping moved to C1. It now derives both the second-slice and out-of-range notes from the patch's `sliceStartKey`; the current C#1 mapping is also covered by the compiled `tools/sampleslices` voice test. Source: `Tests/QuickSamplerSelfTest.swift`, `Tests/QSSlicesSelfTest.swift`. The full in-app diagnostic check still needs an Apple SDK run.
+
 ### RESONANCE project key follow
 
 - RESONANCE now has a FOLLOW PROJECT KEY control in its NOTES face, using the same saved and undoable key-follow path as PITCHLINE, TUNE and KEYMAP. New instances take the project's root and scale; a manual ROOT or SCALE change turns following off. Older saved RESONANCE patches without the switch migrate to an explicit off state and keep their tuning. General factory presets retain manual tuning and the follow choice; scale-specific presets set the switch off so their named scale remains audible. Source: `Engine/Kit/ResonanceDSP.swift`, `Model/ProjectKeyFollow.swift`, `Model/StockFactoryPresets.swift`, `UI/EffectFacesResonance.swift`. `tools/projectkey` passed 25 cases including every project scale, new instance and legacy recall; `tools/factorypresets` covered general and scale-specific preset recall; the RESONANCE DSP runner passed its pitch, ring, level and CPU checks. Apple UI build and patch recall still need device validation.
