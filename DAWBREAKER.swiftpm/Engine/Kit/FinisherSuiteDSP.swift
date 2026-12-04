@@ -634,7 +634,7 @@ final class FinisherExciter {
             if madeFor[b].0 != g || madeFor[b].1 != t { madeFor[b] = (g, t); madeUp[b] = Float(FinisherSuite.exciterMakeUp(t, drive: Double(g))) }
             newDrive[b] = g
             // AMOUNT 0 adds nothing; its first 1 % fades the mix in. A band off: none.
-            newMix[b] = v.on(base) ? v.f(base + 3) / 100 * min(1, amount * 10) : 0
+            newMix[b] = v.on(base) ? MixLaw.wet(v.f(base + 3) / 100) * min(1, amount * 10) : 0
         }
         if k != curveK || e != curveE {
             curveK = k; curveE = e

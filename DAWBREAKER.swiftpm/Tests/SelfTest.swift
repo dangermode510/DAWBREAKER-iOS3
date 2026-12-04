@@ -457,7 +457,9 @@ enum SelfTest {
         trimState.bays[0]?.bypassed = false
         p.tracks[0].rack.slots[trimIndex]?.auState = trimState.encoded()
         engine.apply(p)
-        let peak = engine.offlinePeak(frames: 48000)
+        // The host crossfades a newly enabled insert. Measure after that transition so
+        // this assertion tests TRIM's settled -6 dB gain rather than the bypass ramp.
+        let peak = engine.offlinePeak(frames: 48000, measureFrom: 24000)
         let expected = Gain.linear(fromDecibels: -6.0)
         check(abs(Double(peak) - expected) < 0.02, String(format: "TRIM at -6 dB must give a %.3f peak (got %.3f)", expected, peak))
 
@@ -468,13 +470,16 @@ enum SelfTest {
         let bypassPeak = engine.offlinePeak(frames: 48000)
         check(abs(Double(bypassPeak) - 1.0) < 0.02, String(format: "bypassed TRIM must pass unity (got %.3f)", bypassPeak))
 
-        // Dry/Wet 50 % of a correlated -6 dB wet must be the linear average: (1 + 0.501)/2.
+        // Dry/Wet uses the host's control law; compare the settled correlated blend.
         trimState.bays[0]?.bypassed = false
         trimState.bays[0]?.dryWet = 0.5
         p.tracks[0].rack.slots[trimIndex]?.auState = trimState.encoded()
         engine.apply(p)
-        let halfPeak = engine.offlinePeak(frames: 48000)
-        check(abs(Double(halfPeak) - (1 + expected) / 2) < 0.02, String(format: "50 %% dry/wet must be the linear mix (got %.3f)", halfPeak))
+        let halfPeak = engine.offlinePeak(frames: 48000, measureFrom: 24000)
+        let wetShare: Double = MixLaw.wet(0.5)
+        let halfExpected = 1 - wetShare + wetShare * expected
+        check(abs(Double(halfPeak) - halfExpected) < 0.02,
+              String(format: "50 %% dry/wet must follow the host mix law (expected %.3f, got %.3f)", halfExpected, halfPeak))
 
         // Mute must silence after the fade.
         p.tracks[0].mute = true
