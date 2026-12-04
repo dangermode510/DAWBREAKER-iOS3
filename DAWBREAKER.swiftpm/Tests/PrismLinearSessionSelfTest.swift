@@ -40,6 +40,9 @@ extension SelfTest {
         s.undo()
         check(s.sidechainSource(instance: slot.instanceID) == nil && (engine.uiSnapshot?.tracks[1].keyFeeds.compactMap { $0 }.isEmpty ?? false),
               "R PRISM SIDECHAIN SESSION: undo takes the key away")
+        s.redo()
+        check(s.sidechainSource(instance: slot.instanceID) == kick.id,
+              "R PRISM SIDECHAIN SESSION: redo restores the track's key")
         // The device input as the key (Side Chain › Input): one undo step, never with a channel.
         s.setSidechainInput(instance: slot.instanceID, .left)
         let inputFeed = engine.uiSnapshot?.tracks[1].keyFeeds.compactMap { $0 }.first
@@ -50,7 +53,10 @@ extension SelfTest {
         s.setSidechainSource(instance: slot.instanceID, kick.id)
         check(s.sidechainInput(instance: slot.instanceID) == nil && engine.uiSnapshot?.inputKey == nil,
               "R PRISM SIDECHAIN SESSION: picking a track lets go of the input")
-        s.undo(); s.undo()
+        s.undo()
+        check(s.sidechainInput(instance: slot.instanceID) == .left && s.sidechainSource(instance: slot.instanceID) == nil,
+              "R PRISM SIDECHAIN SESSION: undo restores the input key")
+        s.undo()
         check(s.sidechainSource(instance: slot.instanceID) == kick.id && s.sidechainInput(instance: slot.instanceID) == nil,
               "R PRISM SIDECHAIN SESSION: undo goes back to the track's key")
         if let data = try? JSONEncoder().encode(RackSlot(source: .internalModule(typeID: PrismEQStock.descriptor.typeID), parameters: [:], sidechainInput: .right)),

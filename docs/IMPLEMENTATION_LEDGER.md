@@ -18,6 +18,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### PRISM sidechain undo regression
+
+- Build 236's `R PRISM SIDECHAIN SESSION` final undo assertion expected the first track key after the test had already undone that key and replaced it with an input key. The fixture now redoes the track key before switching to the input, then verifies both undo transitions: track → input → track. Source: `Tests/PrismLinearSessionSelfTest.swift`. Linux `tools/prism` passed 153 isolated checks; its CPU probe measured 0.18–1.42% of one core across tested modes on this host. The in-app session assertion still needs an iPad run; this change does not alter sidechain routing.
+
 ### Native 500 RACK child modulation and automation
 
 - A 500 RACK face addresses its TRIM child with a transient runtime ID, while the project stores a separate child ID. Modulation now saves the child ID and resolves it to the prepared child `SlotNode` in the audio graph. The same mapping provides parameter ranges, current values, MIDI Learn targets, automation choices, readable labels, and direct child parameter / Dry/Wet control. The render callback uses the existing preallocated modulation plan; the new ID lookup and state decoding run only during project or control work. Source: `Model/Session+Series500Targets.swift`, `Model/Session+MIDILearn.swift`, `Model/Session+Modulation.swift`, `Model/Session+Controls.swift`, `Model/Session+PluginControls.swift`, `Engine/AudioEngine.swift`.
