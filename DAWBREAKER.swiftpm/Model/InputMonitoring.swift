@@ -170,6 +170,17 @@ enum LowLatency {
     /// The I/O buffer while something monitors (the smallest the engine offers).
     static let monitoringBufferFrames = 64
 
+    /// Live MIDI is always played on the shortest available path. The user switch still
+    /// decides whether live audio input gets the same treatment.
+    static func livePaths(audioMonitoring: Bool, liveMIDI: Bool, lowLatencyMode: Bool) -> (audio: Bool, midi: Bool) {
+        (audioMonitoring && lowLatencyMode, liveMIDI)
+    }
+
+    static func liveBufferFrames(preferred: Int, audioMonitoring: Bool, liveMIDI: Bool, lowLatencyMode: Bool) -> Int {
+        let paths = livePaths(audioMonitoring: audioMonitoring, liveMIDI: liveMIDI, lowLatencyMode: lowLatencyMode)
+        return bufferFrames(preferred: preferred, monitoring: paths.audio || paths.midi, lowLatencyMode: true)
+    }
+
     /// The keyboard's destination also plays live when it is not record armed. A track taking
     /// Internal MIDI In sends the key to its chain's root; both paths must stay live.
     static func liveMIDIIndices(target: UUID?, ids: [UUID], isMIDI: [Bool], roots: [Int]) -> Set<Int> {

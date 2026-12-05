@@ -18,6 +18,15 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Automatic low-latency live MIDI route
+
+- Live MIDI input already enters a fixed event ring from CoreMIDI and is drained by the audio callback without a main-thread hop. `AudioEngine` now applies the existing low-latency effect bypass to the selected or armed MIDI track's full output route, even when the separate Low Latency Mode switch is off. `Session+Monitoring` requests at most 64 I/O frames for that route and warns about Bluetooth or AirPlay delay when a MIDI instrument is live. Audio input monitoring still follows the switch. Changes are in `Engine/AudioEngine.swift`, `Model/InputMonitoring.swift`, and `Model/Session+Monitoring.swift`; the Settings explanation is in `UI/SettingsAppPanes.swift`.
+- `MonitorSelfTest` covers the independent audio and MIDI policy and buffer request. `MonitorSessionSelfTest` checks that high-latency effects on the live MIDI and master paths are bypassed, unrelated audio effects are preserved, and selection away from MIDI restores normal processing. On Linux, `tools/monitor` passed 42 checks and `tools/latency` passed its DSP latency suite. Hardware output latency, the actual I/O buffer granted by iPadOS, and AUv3 instrument latency still require on-device measurement. Bluetooth and AirPlay transmission delay cannot be removed in DSP.
+
+| Before | After | Why |
+| --- | --- | --- |
+| Settings implied the switch was required for responsive MIDI | Settings says live MIDI is protected automatically and the switch applies the same protection to audio input | The control's meaning matches the signal path without adding another control or animation |
+
 ### Build 26 Apple compiler type fixes
 
 - The uploaded build 237 archive (`source_commit` `db7419d8`) reports three Swift type errors: a `Double` beat divided by an `Int` bar length and two `Int` bar lengths passed to groove capture methods that require `Double`. `Session+ArrangementMarkers.swift` and `Session+GroovePool.swift` now convert the time signature's integer beat count at those boundaries. `tools/arrangementmarkers` and `tools/groovepool` pass on Linux. A new Apple build of this commit is still pending.

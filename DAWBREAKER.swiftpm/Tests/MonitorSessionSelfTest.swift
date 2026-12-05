@@ -104,9 +104,13 @@ import Foundation
               "R MONITOR: live MIDI must bypass high-latency inserts on its own and master paths without audio monitoring")
         s.engine.lowLatencyMode = false
         s.engine.apply(s.project)
-        check(s.engine.lowLatencyBypassed.isEmpty, "R MONITOR: switching Low Latency Mode off restores MIDI-path inserts")
+        check(tuneOn(midi).map(s.engine.lowLatencyBypassed.contains) == true
+              && tuneOn(s.project.master.id).map(s.engine.lowLatencyBypassed.contains) == true
+              && tuneOn(audio).map(s.engine.lowLatencyBypassed.contains) == false,
+              "R MIDI LATENCY: live keyboard and master bypass high-latency inserts even with Low Latency Mode off; audio input does not")
         s.select(audio)
-        check(entry(midi)?.liveShift == false, "R MONITOR: changing selection away from MIDI restores normal compensation")
+        check(entry(midi)?.liveShift == false && s.engine.lowLatencyBypassed.isEmpty,
+              "R MONITOR: changing selection away from MIDI restores normal compensation and inserts")
         s.select(midi)
         check(entry(midi)?.liveShift == true, "R MONITOR: selecting an unarmed MIDI instrument refreshes its live graph")
 

@@ -12,7 +12,8 @@ import Foundation
 //     first time), so an I key works on an unarmed track too;
 //   * the output route decides the hold (iPad speaker = held unless Monitor Through Speaker);
 //   * the howl detector's trip mutes monitoring at once and puts up Monitor Again / Keep Off;
-//   * Low Latency Mode asks for the 64-sample buffer while monitoring audio or playing MIDI;
+//   * a live MIDI instrument always asks for the 64-sample buffer; Low Latency Mode does so
+//     for audio monitoring too;
 //   * the round trip is sent to the engine so takes land on time.
 
 extension Session {
@@ -90,7 +91,8 @@ extension Session {
             needsApply = true                     // Low Latency Mode bypasses only while monitoring is heard
             if wanted, let hold { flash(hold.message) } else if wanted && wasHeld { flash("INPUT MONITORING ON — \(route.title.uppercased())") }
         }
-        if wanted && hold == nil, let warning = route.latencyWarning, monitorRouteWarned != route {
+        let midiHeard = engine.liveMIDITarget.flatMap { project.track($0)?.kind == .midi ? $0 : nil } != nil
+        if ((wanted && hold == nil) || midiHeard), let warning = route.latencyWarning, monitorRouteWarned != route {
             monitorRouteWarned = route
             flash(warning)
         }
@@ -102,9 +104,9 @@ extension Session {
 
         // A selected MIDI instrument is live even without record arm or microphone input.
         let audioHeard = wanted && hold == nil && engine.inputEnabled
-        let midiHeard = engine.liveMIDITarget.flatMap { project.track($0)?.kind == .midi ? $0 : nil } != nil
-        let frames = LowLatency.bufferFrames(preferred: engine.preferredBufferFrames, monitoring: audioHeard || midiHeard,
-                                             lowLatencyMode: app.lowLatencyMode)
+        let frames = LowLatency.liveBufferFrames(preferred: engine.preferredBufferFrames,
+                                                  audioMonitoring: audioHeard, liveMIDI: midiHeard,
+                                                  lowLatencyMode: app.lowLatencyMode)
         let bufferBefore = engine.monitoringBufferFrames
         engine.setMonitoringBuffer(frames == engine.preferredBufferFrames ? nil : frames)
 

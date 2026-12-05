@@ -1258,9 +1258,9 @@ final class AudioEngine {
         }
         immersivePans = panFor
 
-        // Input monitoring (Model/InputMonitoring.swift). Low Latency Mode: while something
-        // monitors (and feedback protection isn't holding it), plug-ins over the limit on the
-        // monitored path (the track, the auxes / stacks it feeds, the master) are bypassed.
+        // Input monitoring (Model/InputMonitoring.swift). A live MIDI instrument always gets
+        // the short path; Low Latency Mode grants the same to heard audio input. Plug-ins over
+        // the limit on either path (track, auxes / stacks, master) are bypassed.
         let monitoredIndices = project.tracks.indices.filter { i in
             let t = project.tracks[i]
             return InputMonitoring.wantsInput(isAudio: t.kind == .audio, mode: t.monitor, armed: t.recordArmed,
@@ -1272,10 +1272,12 @@ final class AudioEngine {
         let liveMIDI = LowLatency.liveMIDIIndices(target: liveMIDITarget, ids: project.tracks.map(\.id),
                                                    isMIDI: project.tracks.map { $0.kind == .midi }, roots: midiRoots)
         var lowLatencyChannels = Set<UUID>()
-        if lowLatencyMode && (monitoringWanted && !monitorHeld || !liveMIDI.isEmpty) {
+        let livePaths = LowLatency.livePaths(audioMonitoring: monitoringWanted && !monitorHeld,
+                                             liveMIDI: !liveMIDI.isEmpty, lowLatencyMode: lowLatencyMode)
+        if livePaths.audio || livePaths.midi {
             let channels = project.tracks + project.buses
             let sendLists = channels.map { c in c.sendLevels.indices.filter { $0 < project.buses.count && c.sendLevels[$0] > 0 } }
-            let liveInputs = (monitorHeld ? [] : monitoredIndices) + liveMIDI.sorted()
+            let liveInputs = (livePaths.audio ? monitoredIndices : []) + liveMIDI.sorted()
             let path = LowLatency.monitoredPath(monitored: liveInputs, targets: routing.targets, sends: sendLists,
                                                 trackCount: project.tracks.count)
             for c in path.channels where c < channels.count { lowLatencyChannels.insert(channels[c].id) }
