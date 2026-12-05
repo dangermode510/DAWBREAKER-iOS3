@@ -12,6 +12,7 @@ final class TwoFingerTracker: UIGestureRecognizer {
     /// Fingers currently on the area, in the order they came down.
     private(set) var fingers: [UITouch] = []
     var onTap: (() -> Void)?
+    var onRedoTap: (() -> Void)?
     private var tapStartedAt: TimeInterval = 0
     private var tapStartPoints: [ObjectIdentifier: CGPoint] = [:]
     private var tapMaxTravel: CGFloat = 0
@@ -41,7 +42,7 @@ final class TwoFingerTracker: UIGestureRecognizer {
             tapFingerCount += 1
             tapStartPoints[ObjectIdentifier(t)] = t.location(in: t.window)
         }
-        if fingers.count > 2 { tapMaxTravel = .greatestFiniteMagnitude }
+        if fingers.count > 3 { tapMaxTravel = .greatestFiniteMagnitude }
         onChange?()
     }
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -61,8 +62,13 @@ final class TwoFingerTracker: UIGestureRecognizer {
         fingers.removeAll { touches.contains($0) }
         onChange?()
         if fingers.isEmpty {
-            if TwoFingerTapEligibility.accepts(touchCount: tapFingerCount, duration: duration,
-                                               travel: Double(tapMaxTravel), cancelled: tapCancelled) { onTap?() }
+            switch TwoFingerTapEligibility.action(touchCount: tapFingerCount, duration: duration,
+                                                   travel: Double(tapMaxTravel), cancelled: tapCancelled,
+                                                   redoEnabled: onRedoTap != nil) {
+            case .undo: onTap?()
+            case .redo: onRedoTap?()
+            case nil: break
+            }
             tapStartPoints.removeAll(keepingCapacity: true)
         }
         // Never recognises: once every finger is up it fails, and UIKit resets it for the next touch.
@@ -105,6 +111,9 @@ struct RollGestures: UIViewRepresentable {
     var onTwoFingers: ((Bool) -> Void)? = nil
     /// A short, stationary two-finger tap, used for undo in the piano roll.
     var onTwoFingerTap: (() -> Void)? = nil
+    /// Optional short three-finger tap. The tracker never claims touches, so the system may
+    /// cancel its own gesture without the app also firing redo.
+    var onThreeFingerTap: (() -> Void)? = nil
     /// Shared with the view's trackpad MagnificationGesture so a pinch zooms once.
     var pinchOwner: PinchOwner? = nil
     /// A trackpad scroll with ⌥ held (⌥-scroll zoom): the ⌥ tool pie stays shut.
@@ -170,6 +179,7 @@ struct RollGestures: UIViewRepresentable {
             fingers.delegate = co
             fingers.onChange = { [weak co, weak fingers] in if let co, let fingers { co.fingersChanged(fingers) } }
             fingers.onTap = { [weak co] in co?.parent.onTwoFingerTap?() }
+            fingers.onRedoTap = { [weak co] in co?.parent.onThreeFingerTap?() }
             // Two fingers on the screen, the Tracks area's way: a real two-finger pan. It takes
             // no touches away from SwiftUI (the first finger's edit is taken back instead).
             let pan = UIPanGestureRecognizer(target: co, action: #selector(Coordinator.fingersPanned(_:)))

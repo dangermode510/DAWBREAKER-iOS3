@@ -18,6 +18,11 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Three-finger redo in the main editors
+
+- A stationary three-finger tap now calls the existing redo action in the Tracks area, its headers, and the piano roll. The shared `TwoFingerTracker` remains non-claiming so iPadOS can cancel a system gesture; cancellation, a fourth finger, a hold beyond 0.30 seconds, or movement beyond 8 points prevents redo. The two-finger undo rule is unchanged. Source: `Editors/TwoFingerGestures.swift`, `Editors/TwoFingerTapEligibility.swift`, `Editors/PianoRollView.swift`, `UI/TracksGestures.swift`, and `UI/TracksAreaView.swift`.
+- The official Swift 6.2.3 Linux container passed 17 gesture gate checks in `tools/twofingertap` and parsed the four changed UIKit/SwiftUI files. `tools/uicalls` and `tools/typenames` passed. Gesture arbitration with iPadOS system editing and accessibility gestures still needs on-device testing; the shortcut Redo remains available.
+
 ### Marker section exchange
 
 - The arrangement ruler can exchange two equal-length sections through a marker's “Swap Section With” menu. `ArrangementSectionSwap` maps the two half-open beat ranges without shifting the intervening song or Song End. The session checks all tracks before editing, splits crossing audio and MIDI regions at section edges, moves their content offsets with each piece, moves automation points and marker labels, and records the change as one undo step. Frozen tracks with audio in either section and clips too short to split are refused. Source: `Model/ArrangementMarker.swift`, `Model/ArrangementSectionSwap.swift`, and `UI/TracksRuler.swift`.
@@ -717,7 +722,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Item | Status | Gap |
 |---|---|---|
 | Horizontal pinch, vertical pinch for height, two-finger scroll | Built, Device | |
-| Two-finger tap undo, three-finger tap redo | Partial | Two-finger tap undo + 8 threshold regression cases; iPad verification pending; three-finger redo missing |
+| Two-finger tap undo, three-finger tap redo | Partial | Two-finger undo in the piano roll and three-finger redo in Tracks and the piano roll; other editors and iPad system-gesture arbitration need verification |
 | Edge auto-scroll while editing | Built | EdgeScroller |
 | Double-tap ruler for cycle around selection | Built, Device | Bar-number row, marquee or selected clips, one undo |
 | Double-tap fader to unity | Built | |

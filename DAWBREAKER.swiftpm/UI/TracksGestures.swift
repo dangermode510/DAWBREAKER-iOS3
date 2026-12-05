@@ -20,6 +20,8 @@ struct TracksGestures: UIViewRepresentable {
     var touchScroll: ((Bool) -> Void)? = nil
     /// A trackpad scroll with ⌥ held (⌥-scroll zoom): the ⌥ tool pie stays shut.
     var optionScroll: (() -> Void)? = nil
+    /// A short, stationary three-finger tap requests redo without claiming the system gesture.
+    var redoTap: (() -> Void)? = nil
     /// The track headers while the rows are shrunk (TracksAreaFit.headersStepFocus): two-finger
     /// swipes up / down move the focus one track per touch (`focusStep`; Model/TrackFocus.swift ›
     /// HeaderFocusScroll; + down the list) instead of calling `pan`, and nothing glides on after
@@ -77,6 +79,7 @@ struct TracksGestures: UIViewRepresentable {
             let fingers = TwoFingerTracker(target: nil, action: nil)
             fingers.delegate = co
             fingers.onChange = { [weak co, weak fingers] in if let co, let fingers { co.fingersChanged(fingers) } }
+            fingers.onRedoTap = { [weak co] in co?.parent.redoTap?() }
             let pan = UIPanGestureRecognizer(target: co, action: #selector(Coordinator.panned(_:)))
             pan.minimumNumberOfTouches = 2
             pan.maximumNumberOfTouches = 2

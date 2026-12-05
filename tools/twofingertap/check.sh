@@ -1,5 +1,5 @@
 #!/bin/sh
-# The piano-roll two-finger undo tap's motion and duration gate (Foundation only).
+# The piano-roll undo and optional redo tap gates (Foundation only).
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 swiftc=${1:-${SWIFTC:-swiftc}}
@@ -18,7 +18,21 @@ check(!TwoFingerTapEligibility.accepts(touchCount: 2, duration: 0.2, travel: 12.
 check(!TwoFingerTapEligibility.accepts(touchCount: 2, duration: -0.1, travel: 4), "invalid duration")
 check(!TwoFingerTapEligibility.accepts(touchCount: 2, duration: 0.2, travel: .infinity), "nonfinite movement")
 check(!TwoFingerTapEligibility.accepts(touchCount: 2, duration: 0.2, travel: 4, cancelled: true), "cancelled system touch")
-if failures.isEmpty { print("twofingertap: 9 passed, 0 failed") }
+typealias Action = TwoFingerTapEligibility.Action
+func action(_ fingers: Int, _ duration: Double, _ travel: Double,
+            cancelled: Bool = false, redo: Bool = true) -> Action? {
+    TwoFingerTapEligibility.action(touchCount: fingers, duration: duration, travel: travel,
+                                   cancelled: cancelled, redoEnabled: redo)
+}
+check(action(2, 0.2, 4) == .undo, "undo stays assigned to two fingers")
+check(action(3, 0.2, 4) == .redo, "three-finger redo")
+check(action(3, 0.3, 8) == .redo, "inclusive redo limits")
+check(action(3, 0.2, 4, redo: false) == nil, "redo requires an owner")
+check(action(3, 0.301, 4) == nil, "three-finger hold")
+check(action(3, 0.2, 8.1) == nil, "three-finger navigation")
+check(action(3, 0.2, 4, cancelled: true) == nil, "system cancellation")
+check(action(4, 0.2, 4) == nil, "four fingers")
+if failures.isEmpty { print("twofingertap: 17 passed, 0 failed") }
 else { for failure in failures { print("FAIL: \(failure)") }; exit(1) }
 SWIFT
 "$swiftc" "$here/../../DAWBREAKER.swiftpm/Editors/TwoFingerTapEligibility.swift" "$work/main.swift" -o "$work/check"

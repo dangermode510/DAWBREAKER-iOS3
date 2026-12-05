@@ -170,6 +170,7 @@ struct TracksAreaView: View {
                             touchPinch: { on in session.touchPinchActive = on },
                             touchScroll: { on in session.touchScrollActive = on },
                             optionScroll: { session.optionScrolled() },
+                            redoTap: { session.redo() },
                             stepsFocus: fit.headersStepFocus,
                             focusStep: { n in session.stepTrack(by: n) }))
                     HeaderWidthToggle()
@@ -673,6 +674,7 @@ struct TracksAreaView: View {
                 touchPinch: { on in session.touchPinchActive = on },
                 touchScroll: { on in session.touchScrollActive = on },
                 optionScroll: { session.optionScrolled() },
+                redoTap: { session.redo() },
                 wheel: { ClipGainWheel.take($0, window: .tracks, session: session) })
         }
         .frame(width: size.width, height: size.height)
