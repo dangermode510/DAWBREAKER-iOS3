@@ -20,8 +20,8 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ### Three-finger redo in the main editors
 
-- A stationary three-finger tap now calls the existing redo action in the Tracks area, its headers, and the piano roll. The shared `TwoFingerTracker` remains non-claiming so iPadOS can cancel a system gesture; cancellation, a fourth finger, a hold beyond 0.30 seconds, or movement beyond 8 points prevents redo. The two-finger undo rule is unchanged. Source: `Editors/TwoFingerGestures.swift`, `Editors/TwoFingerTapEligibility.swift`, `Editors/PianoRollView.swift`, `UI/TracksGestures.swift`, and `UI/TracksAreaView.swift`.
-- The official Swift 6.2.3 Linux container passed 17 gesture gate checks in `tools/twofingertap` and parsed the four changed UIKit/SwiftUI files. `tools/uicalls` and `tools/typenames` passed. Gesture arbitration with iPadOS system editing and accessibility gestures still needs on-device testing; the shortcut Redo remains available.
+- A stationary three-finger tap now calls the existing redo action in the Tracks area, its headers, and the piano roll. The shared `TwoFingerTracker` remains non-claiming so iPadOS can cancel a system gesture; cancellation, a fourth finger, a hold beyond 0.30 seconds, or movement beyond 8 points prevents redo. All three contacts must overlap, including at release. The two-finger undo rule is unchanged. Source: `Editors/TwoFingerGestures.swift`, `Editors/TwoFingerTapEligibility.swift`, `Editors/PianoRollView.swift`, `UI/TracksGestures.swift`, and `UI/TracksAreaView.swift`.
+- The official Swift 6.2.3 Linux container passed 19 gesture gate checks in `tools/twofingertap` and parsed the changed UIKit/SwiftUI files. `tools/uicalls` and `tools/typenames` passed. Gesture arbitration with iPadOS system editing and accessibility gestures still needs on-device testing; the shortcut Redo remains available.
 
 ### Marker section exchange
 

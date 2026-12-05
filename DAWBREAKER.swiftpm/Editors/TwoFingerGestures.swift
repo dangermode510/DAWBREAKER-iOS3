@@ -17,6 +17,7 @@ final class TwoFingerTracker: UIGestureRecognizer {
     private var tapStartPoints: [ObjectIdentifier: CGPoint] = [:]
     private var tapMaxTravel: CGFloat = 0
     private var tapFingerCount = 0
+    private var tapPeakFingers = 0
     private var tapCancelled = false
 
     override init(target: Any?, action: Selector?) {
@@ -36,12 +37,14 @@ final class TwoFingerTracker: UIGestureRecognizer {
                 tapStartPoints.removeAll(keepingCapacity: true)
                 tapMaxTravel = 0
                 tapFingerCount = 0
+                tapPeakFingers = 0
                 tapCancelled = false
             }
             fingers.append(t)
             tapFingerCount += 1
             tapStartPoints[ObjectIdentifier(t)] = t.location(in: t.window)
         }
+        tapPeakFingers = max(tapPeakFingers, fingers.count)
         if fingers.count > 3 { tapMaxTravel = .greatestFiniteMagnitude }
         onChange?()
     }
@@ -58,11 +61,17 @@ final class TwoFingerTracker: UIGestureRecognizer {
 
     private func lift(_ touches: Set<UITouch>, cancelled: Bool) {
         tapCancelled = tapCancelled || cancelled
+        for t in touches {
+            guard let start = tapStartPoints[ObjectIdentifier(t)] else { continue }
+            let p = t.location(in: t.window)
+            tapMaxTravel = max(tapMaxTravel, hypot(p.x - start.x, p.y - start.y))
+        }
         let duration = touches.map(\.timestamp).max().map { $0 - tapStartedAt } ?? .greatestFiniteMagnitude
         fingers.removeAll { touches.contains($0) }
         onChange?()
         if fingers.isEmpty {
-            switch TwoFingerTapEligibility.action(touchCount: tapFingerCount, duration: duration,
+            switch TwoFingerTapEligibility.action(touchCount: tapFingerCount, peakTouchCount: tapPeakFingers,
+                                                   duration: duration,
                                                    travel: Double(tapMaxTravel), cancelled: tapCancelled,
                                                    redoEnabled: onRedoTap != nil) {
             case .undo: onTap?()

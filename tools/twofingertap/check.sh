@@ -32,7 +32,11 @@ check(action(3, 0.301, 4) == nil, "three-finger hold")
 check(action(3, 0.2, 8.1) == nil, "three-finger navigation")
 check(action(3, 0.2, 4, cancelled: true) == nil, "system cancellation")
 check(action(4, 0.2, 4) == nil, "four fingers")
-if failures.isEmpty { print("twofingertap: 17 passed, 0 failed") }
+check(TwoFingerTapEligibility.action(touchCount: 3, peakTouchCount: 2, duration: 0.2,
+                                     travel: 4, redoEnabled: true) == nil, "third contact arrived after a lift")
+check(TwoFingerTapEligibility.action(touchCount: 3, peakTouchCount: 3, duration: 0.2,
+                                     travel: 4, redoEnabled: true) == .redo, "three contacts together")
+if failures.isEmpty { print("twofingertap: 19 passed, 0 failed") }
 else { for failure in failures { print("FAIL: \(failure)") }; exit(1) }
 SWIFT
 "$swiftc" "$here/../../DAWBREAKER.swiftpm/Editors/TwoFingerTapEligibility.swift" "$work/main.swift" -o "$work/check"

@@ -11,9 +11,10 @@ enum TwoFingerTapEligibility {
     static let maximumRedoTravel = 8.0
     static let maximumRedoDuration = 0.30
 
-    static func action(touchCount: Int, duration: TimeInterval, travel: Double,
+    static func action(touchCount: Int, peakTouchCount: Int? = nil, duration: TimeInterval, travel: Double,
                        cancelled: Bool = false, redoEnabled: Bool = false) -> Action? {
-        guard !cancelled, duration.isFinite, travel.isFinite,
+        guard !cancelled, peakTouchCount == nil || peakTouchCount == touchCount,
+              duration.isFinite, travel.isFinite,
               duration >= 0, duration <= maximumDuration,
               travel >= 0, travel <= maximumTravel else { return nil }
         if touchCount == 2 { return .undo }
