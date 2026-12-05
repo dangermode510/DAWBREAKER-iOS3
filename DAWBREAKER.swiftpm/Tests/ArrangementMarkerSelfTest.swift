@@ -24,5 +24,23 @@ enum ArrangementMarkerSelfTest {
         if let bytes = try? JSONEncoder().encode(sorted), let copy = try? JSONDecoder().decode([ArrangementMarker].self, from: bytes) {
             check(copy == sorted, "R MARKERS: identities and names survive save and recall")
         } else { check(false, "R MARKERS: markers encode and decode") }
+
+        let intro = ArrangementMarker(beat: 0, name: "INTRO")
+        let verse = ArrangementMarker(beat: 4, name: "VERSE")
+        let bridge = ArrangementMarker(beat: 8, name: "BRIDGE")
+        let outro = ArrangementMarker(beat: 12, name: "OUTRO")
+        let sections = [intro, verse, bridge, outro]
+        if let swap = ArrangementSectionSwap(source: intro.id, destination: outro.id, markers: sections, songEnd: 16) {
+            check(swap.first == 0..<4 && swap.second == 12..<16 && swap.moved(0) == 12
+                  && swap.moved(3.5) == 15.5 && swap.moved(12) == 0 && swap.moved(16) == 16
+                  && swap.moved(6) == 6,
+                  "R SECTIONS: equal non-adjacent sections exchange positions without moving the gap or song end")
+            check(swap.edges == [0, 4, 12, 16], "R SECTIONS: both clip boundaries are known before the edit")
+        } else { check(false, "R SECTIONS: equal marker sections can be exchanged") }
+        let short = ArrangementMarker(beat: 13, name: "SHORT")
+        check(ArrangementSectionSwap(source: intro.id, destination: outro.id, markers: sections + [short], songEnd: 16) == nil,
+              "R SECTIONS: unequal sections cannot silently stretch or overwrite clips")
+        check(ArrangementSectionSwap(source: intro.id, destination: intro.id, markers: sections, songEnd: 16) == nil,
+              "R SECTIONS: a section cannot exchange with itself")
     }
 }

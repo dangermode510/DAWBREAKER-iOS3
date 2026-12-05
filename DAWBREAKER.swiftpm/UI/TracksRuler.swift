@@ -154,6 +154,30 @@ struct RulerView: View {
                 Button("Rename Marker…") {
                     markerToRename = id; markerName = marker.name; showingMarkerRename = true
                 }
+                let ordered = session.project.arrangementMarkers.sorted { $0.beat < $1.beat }
+                let sourceIndex = ordered.firstIndex { $0.id == id } ?? 0
+                let songEnd = session.project.songEndBeats
+                let sourceEnd = sourceIndex + 1 < ordered.count ? ordered[sourceIndex + 1].beat : songEnd
+                let sourceLength = sourceEnd - marker.beat
+                let destinations = ordered.enumerated().compactMap { item -> ArrangementMarker? in
+                    let (index, target) = item
+                    let end = index + 1 < ordered.count ? ordered[index + 1].beat : songEnd
+                    return target.id != id && sourceLength > 0 && end > target.beat
+                        && abs((end - target.beat) - sourceLength) < 1e-7 ? target : nil
+                }
+                if !destinations.isEmpty {
+                    Menu("Swap Section With") {
+                        ForEach(0..<((destinations.count + 15) / 16), id: \.self) { group in
+                            Menu("SECTIONS \(group * 16 + 1)–\(min((group + 1) * 16, destinations.count))") {
+                                ForEach(Array(destinations.dropFirst(group * 16).prefix(16))) { target in
+                                    Button("\(target.name) · BAR \(Int(target.beat / beatsPerBar) + 1)") {
+                                        session.swapArrangementSections(id, with: target.id)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 Button("Remove Marker", role: .destructive) { session.removeArrangementMarker(id) }
             } else {
                 Button("Add Marker Here") { session.addArrangementMarker(at: markerMenuBeat) }

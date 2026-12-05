@@ -17,7 +17,12 @@ if failed > 0 { exit(1) }
 SWIFT
 "$swiftc" -swift-version 5 "$app/Model/ArrangementMarker.swift" "$app/Tests/ArrangementMarkerSelfTest.swift" "$work/main.swift" -o "$work/check"
 "$work/check"
-for file in Model/Project.swift Model/Session+ArrangementMarkers.swift UI/TracksRuler.swift Tests/SelfTest.swift; do
+awk '/^extension Session \{/{exit} {print}' "$app/Model/ArrangementSectionSwap.swift" > "$work/section.swift"
+cp "$here/section_main.swift" "$work/main.swift"
+"$swiftc" -swift-version 5 "$app/Model/ArrangementMarker.swift" "$work/section.swift" \
+    "$here/section_stubs.swift" "$work/main.swift" -o "$work/sections"
+"$work/sections"
+for file in Model/Project.swift Model/Session+ArrangementMarkers.swift Model/ArrangementSectionSwap.swift UI/TracksRuler.swift Tests/SelfTest.swift Tests/ArrangementSectionSelfTest.swift; do
     "$swiftc" -frontend -parse "$app/$file"
 done
 rg -q 'arrangementMarkers = ArrangementMarker.recalled' "$app/Model/Project.swift"
@@ -27,4 +32,6 @@ rg -q 'edit\("Remove Marker"\)' "$app/Model/Session+ArrangementMarkers.swift"
 rg -q 'onDAWContextMenuOpen' "$app/UI/TracksRuler.swift"
 rg -Fq 'map.x(marker.beat)' "$app/UI/TracksRuler.swift"
 rg -q 'ArrangementMarkerSelfTest.run' "$app/Tests/SelfTest.swift"
+rg -Fq 'arrangementSectionRegressions(check)' "$app/Tests/SelfTest.swift"
+rg -q 'session.swapArrangementSections' "$app/UI/TracksRuler.swift"
 echo 'arrangementmarkers wiring: passed'

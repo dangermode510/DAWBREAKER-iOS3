@@ -18,6 +18,11 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Marker section exchange
+
+- The arrangement ruler can exchange two equal-length sections through a marker's “Swap Section With” menu. `ArrangementSectionSwap` maps the two half-open beat ranges without shifting the intervening song or Song End. The session checks all tracks before editing, splits crossing audio and MIDI regions at section edges, moves their content offsets with each piece, moves automation points and marker labels, and records the change as one undo step. Frozen tracks with audio in either section and clips too short to split are refused. Source: `Model/ArrangementMarker.swift`, `Model/ArrangementSectionSwap.swift`, and `UI/TracksRuler.swift`.
+- `ArrangementMarkerSelfTest` covers the beat mapping and invalid ranges; `ArrangementSectionSelfTest` covers clip offsets, automation, refusal, project undo and redo. `tools/arrangementmarkers` now includes an isolated compiled check of the section transformation. This cloud image has no `swiftc`, so those Swift checks and an Apple build could not run here. Unequal-length section moves and iPad menu interaction remain open.
+
 ### Live MIDI direct bypass and six chord progressions
 
 - `SlotNode` now crossfades from an insert's delayed dry path to the direct input when automatic live-path bypass engages. The normal user bypass retains its aligned dry path. A shared render-thread scratch pair preserves the undelayed samples only during the transition, and the steady live path skips insert DSP. The graph's rack latency and compensation plan use zero latency for these automatically bypassed inserts. A change to the automatic bypass state reaches reused nodes through the bounded front-change queue. Source: `Engine/AudioGraph.swift`, `Engine/AudioEngine.swift`, `Engine/RenderAhead.swift`, and `Stock/Series500Insert.swift`. `MonitorSessionSelfTest` covers ordinary versus live bypass with a 128-sample impulse and checks the live graph's reported latency; `tools/livebypass` compiles the actual slot on Linux and passed four impulse and transition checks. The in-app test requires Apple execution. Linux `tools/monitor` passed 42 checks, `tools/latency` passed its DSP suite, `tools/dspsession` compiled the graph and passed its render tests, and `tools/knobdepth` passed 121 rack and 33 stock Dry/Wet sweeps. `tools/rtaudit` measured zero allocations and zero waiting locks through 3,000 offline render blocks with 101 effects. I/O and AUv3 instrument latency still need measurement on an iPad.
@@ -731,7 +736,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Audio to MIDI (pitched, drums) | Partial | Low-only pre-snare false-kick failure fixed in `Engine/AudioToMIDI.swift`; existing `R EXTRACT DRUMS` cannot run here without Apple Accelerate; verify on Apple SDK/device |
 | Strip Silence | Built | b3b4e18 |
 | Spectral editing | Missing | |
-| Arrangement markers, section rearrangement | Partial | Named undoable markers with ruler navigation built; section rearrangement remains missing, marker UI needs iPad validation |
+| Arrangement markers, section rearrangement | Partial | Named undoable markers and equal-length section exchange are built; arbitrary section moves and iPad menu validation remain |
 | Automatic crossfades, non-destructive fades | Built | fades; automatic crossfade on overlap (Batch 32) |
 | Zero-crossing editing | Partial | Q-Sampler only |
 | Freeze, Bounce in Place | Built | dawbreaker-track-freeze, BounceInPlace |
