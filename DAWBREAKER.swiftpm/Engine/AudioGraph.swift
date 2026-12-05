@@ -33,6 +33,9 @@ final class RenderScratch {
     let frames: Int
     let dryL: UnsafeMutablePointer<Float>
     let dryR: UnsafeMutablePointer<Float>
+    /// Original samples while a live-path bypass fades from a delayed insert to direct audio.
+    let directL: UnsafeMutablePointer<Float>
+    let directR: UnsafeMutablePointer<Float>
     let rollEvents: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
     let midiA: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
     let midiB: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
@@ -47,6 +50,8 @@ final class RenderScratch {
         frames = max(1, maximumFrames)
         dryL = .allocate(capacity: frames); dryL.initialize(repeating: 0, count: frames)
         dryR = .allocate(capacity: frames); dryR.initialize(repeating: 0, count: frames)
+        directL = .allocate(capacity: frames); directL.initialize(repeating: 0, count: frames)
+        directR = .allocate(capacity: frames); directR.initialize(repeating: 0, count: frames)
         func events(_ n: Int) -> UnsafeMutablePointer<AUv3Unit.MIDIEventBytes> {
             let p = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: n)
             p.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: n)
@@ -60,7 +65,7 @@ final class RenderScratch {
     }
 
     deinit {
-        dryL.deallocate(); dryR.deallocate()
+        dryL.deallocate(); dryR.deallocate(); directL.deallocate(); directR.deallocate()
         rollEvents.deallocate(); midiA.deallocate(); midiB.deallocate(); midiLive.deallocate(); instrumentEvents.deallocate()
     }
 }
@@ -87,13 +92,18 @@ final class SlotNode {
     var dryWet = SmoothedValue(1)
     /// 1 when the module is in, 0 when bypassed; smoothed so bypass never clicks.
     var inCircuit = SmoothedValue(1)
+    /// Unlike a normal bypass, a live-path bypass must remove the processor's delay.
+    var directMix = SmoothedValue(0)
     var isBypassed = false
+    private(set) var lowLatencyBypass = false
     var telemetry = ModuleTelemetry()
 
     // Main-thread mirrors of what was last sent (see ChannelNode.Applied).
     var appliedParameters = ParameterValues()
     var appliedDryWet = 1.0
     var appliedBypass = false
+    var appliedLowLatencyBypass = false
+    var effectiveLatencySamples: Int { appliedLowLatencyBypass ? 0 : max(0, processor.latencySamples) }
 
     /// Sleep (see `AudioProcessor.sleepsWhenSilent`): frames in a row with silent input and
     /// output, and how many make the module sleep (two seconds).
@@ -132,6 +142,7 @@ final class SlotNode {
     func configureSmoothing(sampleRate: Double) {
         dryWet.configure(smoothingSeconds: ControlGlide.seconds, sampleRate: sampleRate)
         inCircuit.configure(smoothingSeconds: 0.03, sampleRate: sampleRate)
+        directMix.configure(smoothingSeconds: 0.03, sampleRate: sampleRate)
         sleepRate = sampleRate
         sleepAfter = SlotNode.sleepWait(processor, sampleRate)
     }
@@ -141,14 +152,17 @@ final class SlotNode {
         Int(sampleRate * (2 + max(0, processor.silentTailSeconds)))
     }
 
-    func setBypassed(_ bypassed: Bool) {
+    func setBypassed(_ bypassed: Bool, lowLatency: Bool = false) {
         isBypassed = bypassed
+        lowLatencyBypass = lowLatency
         inCircuit.set(bypassed ? 0 : 1)
+        directMix.set(lowLatency ? 1 : 0)
     }
 
     /// Audio thread. Mixes dry (delayed by the module's latency) with wet according to
     /// Dry/Wet × in-circuit. While a bypassed module has finished fading out, its DSP is
-    /// skipped and only the delayed dry passes, so bypass never shifts time.
+    /// skipped and only the delayed dry passes, so a normal bypass never shifts time. A live
+    /// low-latency bypass instead fades to direct input and removes the processor's delay.
     /// The slot then meters what really leaves it (after Dry/Wet and bypass): peak per side and
     /// the sum of squares, accumulated until the engine publishes. Every plug-in face's output
     /// meter, VU and level lamp reads these, whatever the plug-in measures (or doesn't) itself.
@@ -156,12 +170,17 @@ final class SlotNode {
 
     /// Audio thread (or a render worker): as above, with the rendering thread's scratch.
     func process(_ block: StereoBlock, scratch: RenderScratch) {
-        process(block, dryL: scratch.dryL, dryR: scratch.dryR)
+        process(block, dryL: scratch.dryL, dryR: scratch.dryR, directL: scratch.directL, directR: scratch.directR)
     }
 
     /// Nested modular insert uses its own preallocated stereo scratch, not the outer dry copy.
     func process(_ block: StereoBlock, dryL: UnsafeMutablePointer<Float>, dryR: UnsafeMutablePointer<Float>) {
-        if render(block, dryL: dryL, dryR: dryR) {
+        process(block, dryL: dryL, dryR: dryR, directL: dryL, directR: dryR)
+    }
+
+    private func process(_ block: StereoBlock, dryL: UnsafeMutablePointer<Float>, dryR: UnsafeMutablePointer<Float>,
+                         directL: UnsafeMutablePointer<Float>, directR: UnsafeMutablePointer<Float>) {
+        if render(block, dryL: dryL, dryR: dryR, directL: directL, directR: directR) {
             processor.observeSlotOutput(block)
             let n = block.frames
             let pl = VectorOps.maxMagnitude(block.left, count: n), pr = VectorOps.maxMagnitude(block.right, count: n)
@@ -188,12 +207,27 @@ final class SlotNode {
 
     /// The slot's audio. Returns false when the module is asleep (silence in, silence out: the
     /// block was not touched and there is nothing to meter).
-    private func render(_ block: StereoBlock, dryL: UnsafeMutablePointer<Float>, dryR: UnsafeMutablePointer<Float>) -> Bool {
+    private func render(_ block: StereoBlock, dryL: UnsafeMutablePointer<Float>, dryR: UnsafeMutablePointer<Float>,
+                        directL: UnsafeMutablePointer<Float>, directR: UnsafeMutablePointer<Float>) -> Bool {
         let n = block.frames
+        // Once fully out, keep the aligned dry delay warm for a later unbypass, but leave the
+        // input samples untouched. This is the cheap steady-state live path.
+        if lowLatencyBypass && inCircuit.isSettled && directMix.isSettled {
+            dryDelayL.process(input: block.left, output: dryL, frames: n)
+            dryDelayR.process(input: block.right, output: dryR, frames: n)
+            telemetry.effectiveWet = 0
+            return true
+        }
+        let blendingDirect = !directMix.isSettled || directMix.current > 0
+        if blendingDirect {
+            directL.update(from: block.left, count: n)
+            directR.update(from: block.right, count: n)
+        }
         // Fully wet and in circuit (almost every insert, almost always): the module alone. The
         // dry copy is only kept when the module has latency, so its delay line stays primed for
         // the moment Dry/Wet moves; with none there is nothing to keep.
-        if !isBypassed && dryWet.isSettled && dryWet.current == 1 && inCircuit.isSettled && inCircuit.current == 1 {
+        if !isBypassed && dryWet.isSettled && dryWet.current == 1 && inCircuit.isSettled && inCircuit.current == 1
+            && directMix.isSettled && directMix.current == 0 {
             if dryDelayL.delay > 0 {
                 dryDelayL.process(input: block.left, output: dryL, frames: n)
                 dryDelayR.process(input: block.right, output: dryR, frames: n)
@@ -221,6 +255,7 @@ final class SlotNode {
             block.left.update(from: dryL, count: n)
             block.right.update(from: dryR, count: n)
             telemetry.effectiveWet = 0
+            if blendingDirect { blendDirect(block, left: directL, right: directR) }
             return true
         }
 
@@ -254,7 +289,16 @@ final class SlotNode {
             }
         }
         telemetry.effectiveWet = lastWet
+        if blendingDirect { blendDirect(block, left: directL, right: directR) }
         return true
+    }
+
+    @inline(__always) private func blendDirect(_ block: StereoBlock, left: UnsafePointer<Float>, right: UnsafePointer<Float>) {
+        for i in 0..<block.frames {
+            let direct = directMix.step()
+            block.left[i] += (left[i] - block.left[i]) * direct
+            block.right[i] += (right[i] - block.right[i]) * direct
+        }
     }
 }
 
@@ -485,7 +529,7 @@ final class ChannelNode {
             case let .parameter(slot, id, value): slot.processor.setParameter(id, value: value)
             case let .midiParameter(proc, id, value): proc.setParameter(id, value: value)
             case let .dryWet(slot, value): slot.dryWet.set(value)
-            case let .bypass(slot, bypassed): slot.setBypassed(bypassed)
+            case let .bypass(slot, bypassed, lowLatency): slot.setBypassed(bypassed, lowLatency: lowLatency)
             case let .trim(gain): trim.set(gain)
             case let .regionGate(open): regionGate.set(open ? 1 : 0)
             case let .console(id, value, active): console.setParameter(id, value: value); consoleActive = active
@@ -1780,7 +1824,7 @@ final class GraphSnapshot {
     func rackLatency(of channelID: UUID, through: Int = -1) -> Int {
         guard let e = allEntries.first(where: { $0.node.id == channelID }) else { return 0 }
         let slots = through >= 0 ? Array(e.slots.prefix(through + 1)) : e.slots
-        return slots.reduce(0) { $0 + ($1.map { max(0, $0.processor.latencySamples) } ?? 0) }
+        return slots.reduce(0) { $0 + ($1?.effectiveLatencySamples ?? 0) }
     }
 
     /// Send `k` of channel entry `t` (a track or an aux), through its compensation delay when it has one.

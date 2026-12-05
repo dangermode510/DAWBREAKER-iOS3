@@ -1,6 +1,16 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
+private final class MonitorLatencyTestProcessor: AudioProcessor {
+    let typeID = "test.monitor.latency"
+    func prepare(sampleRate: Double, maximumFrames: Int) {}
+    func reset() {}
+    func setParameter(_ id: ParameterID, value: Double) {}
+    var latencySamples: Int { 128 }
+    func process(_ block: StereoBlock) {}
+    func publishTelemetry(into slot: inout ModuleTelemetry) {}
+}
+
 // MARK: - Self-test: input monitoring through a Session and the engine, R MONITOR
 //
 // The I key goes ON ↔ AUTO with one undo step and works on an unarmed track; AUTO monitors once
@@ -12,6 +22,38 @@ import Foundation
 @MainActor extension SelfTest {
     static func monitorRegressions(_ check: (Bool, String) -> Void) {
         MonitorSelfTest.run(check)
+
+        // A normal bypass preserves alignment. An automatic live bypass must instead carry
+        // the input at sample zero, and its compensation plan must report zero insert latency.
+        let latencySlot = SlotNode(instanceID: UUID(), processor: MonitorLatencyTestProcessor(), correlated: true, maximumFrames: 256)
+        latencySlot.configureSmoothing(sampleRate: 48_000)
+        var impulseL = [Float](repeating: 0, count: 256)
+        var impulseR = [Float](repeating: 0, count: 256)
+        func runImpulse() {
+            impulseL = [Float](repeating: 0, count: 256)
+            impulseR = [Float](repeating: 0, count: 256)
+            impulseL[0] = 0.8; impulseR[0] = -0.4
+            impulseL.withUnsafeMutableBufferPointer { l in
+                impulseR.withUnsafeMutableBufferPointer { r in
+                    latencySlot.process(StereoBlock(left: l.baseAddress!, right: r.baseAddress!, frames: 256))
+                }
+            }
+        }
+        latencySlot.setBypassed(true); latencySlot.inCircuit.snap()
+        runImpulse()
+        check(impulseL[0] == 0 && abs(impulseL[128] - 0.8) < 1e-6,
+              "R MIDI LATENCY: ordinary bypass keeps the insert's latency for aligned playback")
+        latencySlot.resetNested()
+        latencySlot.setBypassed(true, lowLatency: true)
+        latencySlot.inCircuit.snap(); latencySlot.directMix.snap()
+        latencySlot.appliedLowLatencyBypass = true
+        runImpulse()
+        check(abs(impulseL[0] - 0.8) < 1e-6 && abs(impulseR[0] + 0.4) < 1e-6
+              && abs(impulseL[128]) < 1e-6 && latencySlot.effectiveLatencySamples == 0,
+              "R MIDI LATENCY: live bypass carries the first sample directly and reports zero latency")
+        latencySlot.setBypassed(false)
+        check(!latencySlot.directMix.isSettled && latencySlot.directMix.current > 0,
+              "R MIDI LATENCY: leaving direct monitoring crossfades instead of switching instantly")
 
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-MONITOR-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -77,7 +119,10 @@ import Foundation
         check(tuneOn(s.project.master.id).map(bypassed.contains) == true, "R MONITOR: Low Latency Mode must bypass a plug-in over the limit on the master the input reaches")
         check(tuneOn(midi).map(bypassed.contains) == false, "R MONITOR: a track off the monitored path must keep its plug-ins")
         if let id = tuneOn(audio) {
-            check(s.engine.uiSnapshot?.slot(id)?.appliedBypass == true, "R MONITOR: the bypass must reach the engine's slot")
+            check(s.engine.uiSnapshot?.slot(id)?.appliedBypass == true
+                  && s.engine.uiSnapshot?.slot(id)?.appliedLowLatencyBypass == true
+                  && s.engine.uiSnapshot?.slot(id)?.effectiveLatencySamples == 0,
+                  "R MONITOR: the live bypass reaches the slot and removes its reported latency")
         }
         check(s.project.track(audio)?.rack.quickLoaded.first { $0.source.internalTypeID == Series500Stock.typeID }?.bypassed == false, "R MONITOR: Low Latency Mode must never change the project's own bypass")
         s.engine.monitorHeld = true

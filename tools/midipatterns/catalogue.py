@@ -10,6 +10,18 @@ Bars: '|' between bars; chords inside a bar share it equally; '.' holds the chor
 # Fields per genre:
 #   swing   16th swing (0.5 straight), swing8 8th swing, late = laid-back ticks, roll = ticks between
 #   chord notes on keys styles, voicing = default chord voicing, lh = left-hand bass note in chord files.
+# Six additional, original MIDI interpretations of the Roman-numeral progressions supplied by
+# the owner. In a natural minor key, VII/VI/III in the reference mean bVII/bVI/bIII.
+# (genre, title, key, bpm, chords, comping style, voicing)
+CURATED_PROGRESSIONS = [
+    ("Trap", "Minor Tide i-bVII-iv", "C minor", 140, "Cm | Bb | Fm", "pad_roll", "spread"),
+    ("Trap", "Minor Refrain i-bVII-v", "A minor", 140, "Am | G | Am | G | Am | G | Em", "pad", "spread"),
+    ("Pop", "Rising iii-IV", "C major", 104, "Em | F", "pop_pulse", "close"),
+    ("Dark Trap", "Minor Descent i-bVII-v-bVI", "D minor", 142, "Dm | C | Am | Bb", "pad_roll", "spread"),
+    ("Trap", "Minor Arc i-bIII-bVII-bVI", "F# minor", 145, "F#m | A | E | D", "arp_trip", "close"),
+    ("R&B", "Descending i-bVII-bVI", "E minor", 84, "Em | D | C", "keys_ballad", "spread"),
+]
+
 GENRES = [
     {
         "genre": "Trap", "feel": "Half-time, straight 16ths", "swing": 0.5,

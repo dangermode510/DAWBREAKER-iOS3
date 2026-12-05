@@ -285,7 +285,7 @@ final class Series500InsertInstance: StockInstance, StockProjectState, Observabl
                 post?(.dryWet(slot: n, value: s.dryWet)); n.appliedDryWet = s.dryWet
             }
             if n.appliedBypass != s.bypassed {
-                post?(.bypass(slot: n, bypassed: s.bypassed)); n.appliedBypass = s.bypassed
+                post?(.bypass(slot: n, bypassed: s.bypassed, lowLatency: false)); n.appliedBypass = s.bypassed
             }
         }
         return p

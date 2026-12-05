@@ -1491,9 +1491,12 @@ final class AudioEngine {
                 if latencyBypass && !effectiveBypass { bypassedForLatency.insert(slot.instanceID) }
                 let finalBypass = effectiveBypass || latencyBypass || globalFXBypass
                 if reused {
-                    if sn.appliedBypass != finalBypass { post(.bypass(slot: sn, bypassed: finalBypass)) }
-                } else if finalBypass != effectiveBypass {
-                    sn.setBypassed(finalBypass); sn.inCircuit.snap()     // not visible to the audio thread yet
+                    if sn.appliedBypass != finalBypass || sn.appliedLowLatencyBypass != latencyBypass {
+                        post(.bypass(slot: sn, bypassed: finalBypass, lowLatency: latencyBypass))
+                    }
+                } else if finalBypass != effectiveBypass || latencyBypass {
+                    sn.setBypassed(finalBypass, lowLatency: latencyBypass)
+                    sn.inCircuit.snap(); sn.directMix.snap()     // not visible to the audio thread yet
                 }
                 // SONG KEY: TUNE and PITCHLINE follow the project's key (whole-word write).
                 if let follower = sn.processor as? SongKeyFollower ?? (sn.processor as? KitEffectProcessor)?.dsp as? SongKeyFollower {
@@ -1502,6 +1505,7 @@ final class AudioEngine {
                 sn.appliedParameters = slot.parameters
                 sn.appliedDryWet = slot.dryWet
                 sn.appliedBypass = finalBypass
+                sn.appliedLowLatencyBypass = latencyBypass
                 sn.channel = n
                 if let rack = sn.processor as? Series500InsertProcessor {
                     for child in rack.children { child.node.channel = n }
@@ -1836,7 +1840,7 @@ final class AudioEngine {
         // so the mix meets in time. Lines are reused while a connection keeps its length.
         let nt = tracks.count
         let channelEntries = tracks + buses
-        func rackLatency(_ e: ChannelEntry) -> Int { e.slots.reduce(0) { $0 + ($1.map { max(0, $0.processor.latencySamples) } ?? 0) } }
+        func rackLatency(_ e: ChannelEntry) -> Int { e.slots.reduce(0) { $0 + ($1?.effectiveLatencySamples ?? 0) } }
         let sendSlots = project.buses.count
         let allChannels = project.tracks + project.buses
         // The sends that sound (turned up or automated): the only ones the audio thread visits,
@@ -2007,7 +2011,7 @@ final class AudioEngine {
         case parameter(slot: SlotNode, id: ParameterID, value: Double)
         case midiParameter(MidiProcessor, channel: ChannelNode?, id: ParameterID, value: Double)
         case dryWet(slot: SlotNode, value: Double)
-        case bypass(slot: SlotNode, bypassed: Bool)
+        case bypass(slot: SlotNode, bypassed: Bool, lowLatency: Bool)
         case channelTrim(ChannelNode, decibels: Double)
         case channelFader(ChannelNode, decibels: Double)
         /// A group's VCA moved (Model/MixGroups.swift): its gain on one member channel.
@@ -2118,9 +2122,9 @@ final class AudioEngine {
         case let .dryWet(slot, value):
             guard let c = slot.channel else { slot.dryWet.set(value); return true }
             return c.frontChanges.push(.dryWet(slot, value))
-        case let .bypass(slot, bypassed):
-            guard let c = slot.channel else { slot.setBypassed(bypassed); return true }
-            return c.frontChanges.push(.bypass(slot, bypassed))
+        case let .bypass(slot, bypassed, lowLatency):
+            guard let c = slot.channel else { slot.setBypassed(bypassed, lowLatency: lowLatency); return true }
+            return c.frontChanges.push(.bypass(slot, bypassed, lowLatency))
         case let .channelTrim(c, dB):
             return c.frontChanges.push(.trim(Gain.linear(fromDecibels: dB)))
         case let .channelFader(c, dB):

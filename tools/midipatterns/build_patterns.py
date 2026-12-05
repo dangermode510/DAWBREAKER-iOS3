@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds DAWBREAKER's 1,700 factory MIDI patterns (Library › MIDI Files › Factory Patterns).
+"""Builds DAWBREAKER's 1,706 factory MIDI patterns (Library › MIDI Files › Factory Patterns).
 
   DAWBREAKER.swiftpm/Resources/MIDIPatterns/MIDIPatterns.json   the index the app reads
   DAWBREAKER.swiftpm/Resources/MIDIPatterns/*.mid                 one Standard MIDI File each
@@ -7,7 +7,7 @@
 Every file is format 1 at 480 PPQ: a conductor track (tempo, time signature, key signature) and one
 named track per part (chords, bass, melody). The first 200 are written out in
 tools/midipatterns/catalogue.py; 100 more per genre come from its progression templates in
-expansion.py. The voicing, comping, bass and melody rules are in theory.py and parts.py. The build is
+expansion.py; six owner-requested progression shapes complete the set. The voicing, comping, bass and melody rules are in theory.py and parts.py. The build is
 deterministic: the same catalogue always writes the same bytes (tools/midipatterns/check.sh
 rebuilds into a temporary folder and compares).
 
@@ -27,7 +27,7 @@ import theory  # noqa: E402
 import parts  # noqa: E402
 import smf  # noqa: E402
 import expansion  # noqa: E402
-from catalogue import GENRES  # noqa: E402
+from catalogue import GENRES, CURATED_PROGRESSIONS  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DEFAULT_OUT = os.path.join(ROOT, "DAWBREAKER.swiftpm", "Resources", "MIDIPatterns")
@@ -162,6 +162,9 @@ def build(out_dir):
         used = [e["title"] for e in index]
         for part, title, key, bpm, prog, sub, spec in expansion.expand(genre, taken, used):
             emit(part, title, key, bpm, prog, sub or g["feel"], spec, 2)
+        for home, title, key, bpm, prog, style, voicing in CURATED_PROGRESSIONS:
+            if home == genre:
+                emit("chords", title, key, bpm, prog, "Owner progressions", [(title + " Chords", "chords", style, voicing)], 3)
     with open(os.path.join(out_dir, "MIDIPatterns.json"), "w") as f:
         json.dump({"version": 1, "genres": [g["genre"] for g in GENRES], "patterns": index}, f, indent=1, ensure_ascii=True)
         f.write("\n")

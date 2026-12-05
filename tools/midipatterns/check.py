@@ -2,7 +2,7 @@
 """Checks the factory MIDI patterns (Resources/MIDIPatterns) note by note.
 
   - the committed files are exactly what build_patterns.py writes (rebuilt into a temporary folder)
-  - 1,700 patterns, 15 genres, each genre with at least 46 chord progressions, 28 melodies,
+  - 1,706 patterns, 15 genres, each genre with at least 46 chord progressions, 28 melodies,
     28 basslines and 11 full loops; no progression shape repeats inside a genre
   - every file reads back: format 1, 480 PPQ, conductor + named parts, no hung notes, no same-pitch
     overlaps, every track ends on the pattern's last bar line and has notes in its last bar (the
@@ -52,8 +52,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
 index = json.load(open(os.path.join(folder, "MIDIPatterns.json")))
 pats = index["patterns"]
-if len(pats) != 1700:
-    fail("%d patterns, expected 1,700" % len(pats))
+if len(pats) != 1706:
+    fail("%d patterns, expected 1,706" % len(pats))
 if len(index["genres"]) != 15:
     fail("%d genres, expected 15" % len(index["genres"]))
 if len({p["id"] for p in pats}) != len(pats) or len({p["file"] for p in pats}) != len(pats):
@@ -70,6 +70,14 @@ for k in shapes:
 for (g, sh), n in shapes.items():
     if n > 1:
         fail("%s uses one progression %d times (%s)" % (g, n, sh))
+curated = [p for p in pats if p.get("set") == 3]
+if len(curated) != 6 or len({p["title"] for p in curated}) != 6:
+    fail("the six owner progressions must have distinct titles")
+if len({(p["genre"], expansion.shape(p["progression"])) for p in curated}) != 6:
+    fail("the six owner progressions must have distinct shapes within each genre")
+for p in curated:
+    if (p["genre"], expansion.shape(p["progression"])) in first or (p["genre"], expansion.shape(p["progression"])) in shapes:
+        fail("%s repeats an existing progression shape in %s" % (p["title"], p["genre"]))
 for g in index["genres"]:
     if sum(by_genre[(g, part)] for part in ("Chords", "Melody", "Bass", "Full Loop")) < 113:
         fail("%s has fewer than 113 patterns" % g)

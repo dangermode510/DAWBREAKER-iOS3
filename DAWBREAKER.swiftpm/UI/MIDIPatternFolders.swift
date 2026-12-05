@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - Library › MIDI Files › Factory Patterns
 //
-// The 1,700 factory MIDI patterns (Model/MIDIPatternLibrary.swift), one folder per genre that
+// The 1,706 factory MIDI patterns (Model/MIDIPatternLibrary.swift), one folder per genre that
 // opens in place (UI/LibraryAccordion.swift, remembered), and inside it one folder each for the
 // chord progressions, melodies, basslines and full loops. Each row has its chords under the name
 // and its key, tempo and length on the right. A row drags onto the Tracks area like any MIDI file: Import Tempo /

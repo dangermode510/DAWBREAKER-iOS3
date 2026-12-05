@@ -2765,6 +2765,73 @@
    "file": "Trap Full Loop - Velvet Crown Loop - G min 157.mid"
   },
   {
+   "id": "trap-chords-minor-tide-i-bvii-iv",
+   "title": "Minor Tide i-bVII-iv",
+   "genre": "Trap",
+   "part": "Chords",
+   "style": "Owner progressions",
+   "set": 3,
+   "key": "C minor",
+   "bpm": 140,
+   "bars": 3,
+   "beatsPerBar": 4,
+   "chords": [
+    "Cm",
+    "Bb",
+    "Fm"
+   ],
+   "progression": "Cm | Bb | Fm",
+   "tracks": [
+    "Minor Tide i-bVII-iv Chords"
+   ],
+   "file": "Trap Chords - Minor Tide i-bVII-iv - C min 140.mid"
+  },
+  {
+   "id": "trap-chords-minor-refrain-i-bvii-v",
+   "title": "Minor Refrain i-bVII-v",
+   "genre": "Trap",
+   "part": "Chords",
+   "style": "Owner progressions",
+   "set": 3,
+   "key": "A minor",
+   "bpm": 140,
+   "bars": 7,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am",
+    "G",
+    "Em"
+   ],
+   "progression": "Am | G | Am | G | Am | G | Em",
+   "tracks": [
+    "Minor Refrain i-bVII-v Chords"
+   ],
+   "file": "Trap Chords - Minor Refrain i-bVII-v - A min 140.mid"
+  },
+  {
+   "id": "trap-chords-minor-arc-i-biii-bvii-bvi",
+   "title": "Minor Arc i-bIII-bVII-bVI",
+   "genre": "Trap",
+   "part": "Chords",
+   "style": "Owner progressions",
+   "set": 3,
+   "key": "F# minor",
+   "bpm": 145,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "F#m",
+    "A",
+    "E",
+    "D"
+   ],
+   "progression": "F#m | A | E | D",
+   "tracks": [
+    "Minor Arc i-bIII-bVII-bVI Chords"
+   ],
+   "file": "Trap Chords - Minor Arc i-bIII-bVII-bVI - F# min 145.mid"
+  },
+  {
    "id": "r-b-chords-late-text",
    "title": "Late Text",
    "genre": "R&B",
@@ -5563,6 +5630,28 @@
     "Melody"
    ],
    "file": "R&B Full Loop - Faded Whisper Loop - F# min 76.mid"
+  },
+  {
+   "id": "r-b-chords-descending-i-bvii-bvi",
+   "title": "Descending i-bVII-bVI",
+   "genre": "R&B",
+   "part": "Chords",
+   "style": "Owner progressions",
+   "set": 3,
+   "key": "E minor",
+   "bpm": 84,
+   "bars": 3,
+   "beatsPerBar": 4,
+   "chords": [
+    "Em",
+    "D",
+    "C"
+   ],
+   "progression": "Em | D | C",
+   "tracks": [
+    "Descending i-bVII-bVI Chords"
+   ],
+   "file": "R&B Chords - Descending i-bVII-bVI - E min 84.mid"
   },
   {
    "id": "neo-soul-chords-sunday-steam",
@@ -11159,6 +11248,27 @@
     "Melody"
    ],
    "file": "Pop Full Loop - Simple Balloon Loop - F# min 125.mid"
+  },
+  {
+   "id": "pop-chords-rising-iii-iv",
+   "title": "Rising iii-IV",
+   "genre": "Pop",
+   "part": "Chords",
+   "style": "Owner progressions",
+   "set": 3,
+   "key": "C major",
+   "bpm": 104,
+   "bars": 2,
+   "beatsPerBar": 4,
+   "chords": [
+    "Em",
+    "F"
+   ],
+   "progression": "Em | F",
+   "tracks": [
+    "Rising iii-IV Chords"
+   ],
+   "file": "Pop Chords - Rising iii-IV - C maj 104.mid"
   },
   {
    "id": "reggaeton-chords-calle-mojada",
@@ -27400,6 +27510,29 @@
     "Melody"
    ],
    "file": "Dark Trap Full Loop - Bone Mask Loop - C phr 152.mid"
+  },
+  {
+   "id": "dark-trap-chords-minor-descent-i-bvii-v-bvi",
+   "title": "Minor Descent i-bVII-v-bVI",
+   "genre": "Dark Trap",
+   "part": "Chords",
+   "style": "Owner progressions",
+   "set": 3,
+   "key": "D minor",
+   "bpm": 142,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dm",
+    "C",
+    "Am",
+    "Bb"
+   ],
+   "progression": "Dm | C | Am | Bb",
+   "tracks": [
+    "Minor Descent i-bVII-v-bVI Chords"
+   ],
+   "file": "Dark Trap Chords - Minor Descent i-bVII-v-bVI - D min 142.mid"
   },
   {
    "id": "west-coast-chords-lowrider-haze",

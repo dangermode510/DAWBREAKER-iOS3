@@ -3,10 +3,11 @@ import Foundation
 
 // MARK: - Factory MIDI patterns (Library › MIDI Files › Factory Patterns)
 //
-// 1,700 Standard MIDI Files that ship inside the app (Resources/MIDIPatterns), written by
+// 1,706 Standard MIDI Files that ship inside the app (Resources/MIDIPatterns), written by
 // tools/midipatterns/build_patterns.py: chord progressions, melodies, basslines and full loops
-// (chords + bass + melody) across 15 genres: a first set written out note for note and 100 more
-// a genre made from each genre's progression templates (tools/midipatterns/expansion.py). MIDIPatterns.json lists them with their genre, part,
+// (chords + bass + melody) across 15 genres: a first set written out note for note, 100 more
+// per genre from the templates in expansion.py, and six owner-supplied Roman numeral shapes.
+// MIDIPatterns.json lists them with their genre, part,
 // key, tempo, length and chords. A pattern drags onto the Tracks area like any MIDI file
 // (DragPayload .midiFile with its file URL): Import Tempo / Match Project Tempo, one undo step.
 // The files are read-only: they can be favourited but not deleted.
