@@ -18,6 +18,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Build 26 Apple compiler type fixes
+
+- The uploaded build 237 archive (`source_commit` `db7419d8`) reports three Swift type errors: a `Double` beat divided by an `Int` bar length and two `Int` bar lengths passed to groove capture methods that require `Double`. `Session+ArrangementMarkers.swift` and `Session+GroovePool.swift` now convert the time signature's integer beat count at those boundaries. `tools/arrangementmarkers` and `tools/groovepool` pass on Linux. A new Apple build of this commit is still pending.
+
 ### Build 23 PRISM sketch capture compile repair
 
 - The uploaded `DAWBREAKER_23_artifacts.zip` archive reported two Swift compiler errors: `RollGestures` argument order and a weak capture of the `PrismDisplay` value type. The `RollGestures` call on current `main` already has `onTwoFingerTap` before `pinchOwner`. `PrismDisplay.finishSketch` now binds its `PrismEQModel` reference to a local class-typed constant before capturing it weakly for the background fit and main-thread patch edit. The fit stays off the main thread, and the patch edit stays on it. Source: `UI/PrismEQFace.swift`. Full Apple compilation remains pending; no new Codemagic build has been run for this commit.

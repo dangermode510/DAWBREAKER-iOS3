@@ -5,7 +5,7 @@ extension Session {
     func addArrangementMarker(at beat: Double) {
         guard beat.isFinite, beat >= 0, beat < project.songEndBeats,
               project.arrangementMarkers.count < ArrangementMarker.maximumCount else { return }
-        let bar = Int(beat / project.timeSignature.beatsPerBar) + 1
+        let bar = Int(beat / Double(project.timeSignature.beatsPerBar)) + 1
         let marker = ArrangementMarker(beat: beat, name: "BAR \(bar)")
         edit("Add Marker") { project in
             project.arrangementMarkers.append(marker)

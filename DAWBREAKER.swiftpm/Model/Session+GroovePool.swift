@@ -19,7 +19,7 @@ extension Session {
         let name = nextGrooveName(for: region)
         guard let groove = GrooveTemplate.capture(name: name, notes: region.playbackNotes,
                                                   origin: region.offsetBeats, length: region.lengthBeats,
-                                                  beatsPerBar: project.timeSignature.beatsPerBar) else {
+                                                  beatsPerBar: Double(project.timeSignature.beatsPerBar)) else {
             flash("NO MIDI NOTES TO EXTRACT"); return
         }
         edit("Capture Groove") { $0.groovePool.append(groove) }
@@ -36,7 +36,7 @@ extension Session {
         }
         let rate = engine.sampleRate
         let tempo = project.tempo
-        let beatsPerBar = project.timeSignature.beatsPerBar
+        let beatsPerBar = Double(project.timeSignature.beatsPerBar)
         let map = region.flexMap(projectTempo: tempo)
         let cached = clip.transients
         flash("EXTRACTING AUDIO GROOVE")
