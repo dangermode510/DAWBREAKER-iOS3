@@ -4,6 +4,7 @@ import Foundation
 // ArrangementSectionSwap extension on Linux. In-app R SECTIONS covers these types together.
 struct Region {
     static let minimumPieceBeats = 1.0 / 128
+    var id = UUID()
     var name: String
     var startBeats: Double
     var lengthBeats: Double
@@ -37,6 +38,7 @@ struct Track {
         guard cut >= Region.minimumPieceBeats, regions[i].lengthBeats - cut >= Region.minimumPieceBeats else { return }
         var right = regions[i]
         regions[i].lengthBeats = cut
+        right.id = UUID()
         right.startBeats = beat
         right.offsetBeats += cut
         right.lengthBeats -= cut

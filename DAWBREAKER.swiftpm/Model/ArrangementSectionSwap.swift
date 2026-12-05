@@ -36,7 +36,10 @@ extension ArrangementSectionSwap {
                 track.regions[i].startBeats = moved(r.startBeats)
             }
         }
-        track.regions.sort { $0.startBeats == $1.startBeats ? $0.id.uuidString < $1.id.uuidString : $0.startBeats < $1.startBeats }
+        track.regions.sort(by: { (left: Region, right: Region) -> Bool in
+            if left.startBeats != right.startBeats { return left.startBeats < right.startBeats }
+            return left.id.uuidString < right.id.uuidString
+        })
         for i in track.automation.indices {
             let old = track.automation[i]
             guard !old.points.isEmpty else { continue }
