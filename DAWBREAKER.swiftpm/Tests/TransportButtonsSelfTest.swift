@@ -68,6 +68,16 @@ enum TransportButtonsSelfTest {
             let notes = parser.consume([0x90, 60, 100] + mmc(0x7F, 0x02) + [0x80, 60, 0], system: { _ in }, sysex: { sysex.append($0) })
             check(notes == [MIDIMessage(status: 0x90, data1: 60, data2: 100), MIDIMessage(status: 0x80, data1: 60, data2: 0)]
                   && sysex == [mmc(0x7F, 0x02)], "R TRANSPORT BUTTONS: MMC Play arrives whole between two notes")
+            var direct = MIDIByteParser()
+            var directNotes: [MIDIMessage] = []
+            var directSysEx: [[UInt8]] = []
+            let packet: [UInt8] = [0x90, 60, 100] + mmc(0x7F, 0x02) + [0x80, 60, 0]
+            packet.withUnsafeBufferPointer { bytes in
+                direct.consume(bytes, message: { directNotes.append($0) }, system: { _ in },
+                               sysex: { directSysEx.append($0) })
+            }
+            check(directNotes == notes && directSysEx == sysex,
+                  "R TRANSPORT BUTTONS: borrowed CoreMIDI packet bytes parse like owned bytes")
             var split = MIDIByteParser()
             var got: [[UInt8]] = []
             _ = split.consume([0xF0, 0x7F, 0x7F], system: { _ in }, sysex: { got.append($0) })

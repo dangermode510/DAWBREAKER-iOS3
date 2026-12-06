@@ -39,6 +39,15 @@ struct MIDIByteParser {
     /// complete short SysEx (F0 … F7, up to `sysexKeep` bytes) goes to `sysex`.
     mutating func consume(_ bytes: [UInt8], system: (MIDIMessage) -> Void, sysex: ([UInt8]) -> Void) -> [MIDIMessage] {
         var result: [MIDIMessage] = []
+        consume(bytes, message: { result.append($0) }, system: system, sysex: sysex)
+        return result
+    }
+
+    /// CoreMIDI packets can be read in place. Report completed channel messages into the
+    /// caller's batch rather than allocating a second array for each packet.
+    mutating func consume<Bytes: Sequence>(_ bytes: Bytes, message: (MIDIMessage) -> Void,
+                                           system: (MIDIMessage) -> Void, sysex: ([UInt8]) -> Void)
+        where Bytes.Element == UInt8 {
         for byte in bytes {
             if byte >= 0xF8 { system(MIDIMessage(status: byte, data1: 0, data2: 0)); continue }
             if inSysEx {
@@ -87,10 +96,9 @@ struct MIDIByteParser {
             let command = runningStatus & 0xF0
             let length = command == 0xC0 || command == 0xD0 ? 1 : 2
             if pending.count == length {
-                result.append(MIDIMessage(status: runningStatus, data1: pending[0], data2: length == 2 ? pending[1] : 0))
+                message(MIDIMessage(status: runningStatus, data1: pending[0], data2: length == 2 ? pending[1] : 0))
                 pending.removeAll(keepingCapacity: true)
             }
         }
-        return result
     }
 }

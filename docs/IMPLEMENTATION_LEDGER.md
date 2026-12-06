@@ -62,6 +62,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 - A keyboard note is now written to the bounded audio input ring before the Play Surface held-key display takes its separate lock or schedules a redraw. The display updates only for events the ring accepted. Source: `Engine/MIDIInput.swift`. The input-path ordering is statically reviewed; audible key latency still needs an iPad measurement across wired and wireless audio routes, instruments, and AUv3 chains.
 - The Projects-page note gate is checked again inside the queue's publication lock. A note that passed the earlier fast check before the page opened can no longer arrive after the page's All Notes Off messages. Release messages remain accepted.
+- The CoreMIDI packet parser now reads borrowed packet bytes directly and streams completed messages into the callback's existing batch. The Array copy of every packet and the parser's per-packet result Array are removed from that path; existing Array callers retain their API. `R TRANSPORT BUTTONS` gained a borrowed-versus-owned packet case in `Tests/TransportButtonsSelfTest.swift` for the owner to run. No iPad latency measurement or test execution is claimed for this batch.
 
 ### Stereo vectorscope layout lifecycle
 

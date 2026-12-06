@@ -252,9 +252,10 @@ final class MIDIInput: ObservableObject {
         var packet = UnsafeRawPointer(packetList).advanced(by: packetOffset).assumingMemoryBound(to: MIDIPacket.self)
         for _ in 0..<packetList.pointee.numPackets {
             let data = UnsafeRawPointer(packet).advanced(by: dataOffset).assumingMemoryBound(to: UInt8.self)
-            let bytes = Array(UnsafeBufferPointer(start: data, count: Int(packet.pointee.length)))
+            let bytes = UnsafeBufferPointer(start: data, count: Int(packet.pointee.length))
             let stamp = packet.pointee.timeStamp
-            messages.append(contentsOf: parser.consume(bytes, system: { system.append(($0, stamp)) }, sysex: { sysex.append($0) }))
+            parser.consume(bytes, message: { messages.append($0) },
+                           system: { system.append(($0, stamp)) }, sysex: { sysex.append($0) })
             packet = UnsafePointer(MIDIPacketNext(packet))
         }
         parsers[source] = parser
