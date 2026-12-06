@@ -41,8 +41,17 @@ struct NoteGrid: View {
     /// Stamp Chord: where the chord would go (root row, song beat on the snap), shown as outlines
     /// under the finger while it is down or under the pointer while it hovers; nil = nothing shown.
     @State private var stampAt: (root: Int, beat: Double)? = nil
-    /// Where the pointer hovers (no redraw as it moves): ⌘ going down or up shows or hides the
-    /// Stamp outline there at once, before the pointer moves again.
+    /// The note a Pencil or pointer tap would draw. Updated only when its snapped cell changes;
+    /// moving within a cell does not invalidate the grid.
+    private struct HoverNote: Equatable {
+        let inputPitch: Int
+        let pitch: Int
+        let beat: Double
+        let length: Double
+    }
+    @State private var hoverNote: HoverNote? = nil
+    /// The latest hover location; the note preview redraws only when its snapped cell changes.
+    /// ⌘ going down or up shows or hides the Stamp outline before the pointer moves again.
     @State private var hoverSpot = PointerSpot()
     // Cache the harmony, not its pixels: scrolling/zooming only repositions labels.
     @State private var harmonyCache = SelectionHarmonyCache()
@@ -168,6 +177,33 @@ struct NoteGrid: View {
         let p = pitch(forY: pt.y)
         guard (0...127).contains(p), inClip(b) else { return nil }
         return (p, b)
+    }
+
+    private func notePreview(at pt: CGPoint, tool: EditTool) -> HoverNote? {
+        guard tool == .pencil, !twoFingers, pt.x >= 0, pt.x < size.width,
+              pt.y >= rulerHeight, pt.y < size.height else { return nil }
+        let beat = snap(beat(forX: pt.x))
+        let row = pitch(forY: pt.y)
+        guard (0...127).contains(row), inClip(beat) else { return nil }
+        let start = beat - region.startBeats + region.offsetBeats
+        let firstLength = drawnLength(at: start, pitch: row)
+        let pitch = session.scaleLockPitch(row, startBeats: start, lengthBeats: firstLength,
+                                           regionID: region.id, trackID: track.id)
+        return HoverNote(inputPitch: row, pitch: pitch, beat: beat, length: drawnLength(at: start, pitch: pitch))
+    }
+
+    private func refreshHoverNote(at point: CGPoint?, tool: EditTool) {
+        let next = point.flatMap { notePreview(at: $0, tool: tool) }
+        if next != hoverNote { hoverNote = next }
+    }
+
+    private func followHoverNote(at point: CGPoint?, tool: EditTool) {
+        if tool == .pencil, let point, let current = hoverNote,
+           point.x >= 0, point.x < size.width, point.y >= rulerHeight, point.y < size.height,
+           current.beat == snap(beat(forX: point.x)), current.inputPitch == pitch(forY: point.y) {
+            return
+        }
+        refreshHoverNote(at: point, tool: tool)
     }
 
     /// The notes Stamp Chord puts down at `spot`. Scale Lock: a fixed chord's out-of-key notes are
@@ -404,6 +440,15 @@ struct NoteGrid: View {
                         clipped.draw(label, at: CGPoint(x: inside.minX, y: inside.midY), anchor: .leading)
                     }
                 }
+                // Pencil hover: the exact pitch and remembered length a tap would place. A
+                // preview is visual only; it never edits the region or enters undo history.
+                if let note = hoverNote, case .none = drag {
+                    let r = CGRect(x: x(forBeat: note.beat), y: y(forPitch: note.pitch) + 1,
+                                   width: max(3, CGFloat(note.length * ppb) - 1), height: rowH - 2)
+                    let outline = Path(roundedRect: r, cornerRadius: 2)
+                    ctx.fill(outline, with: .color(Hardware.accent.opacity(0.20)))
+                    ctx.stroke(outline, with: .color(Hardware.accent.opacity(0.85)), lineWidth: 1)
+                }
                 // Stamp Chord: the chord about to be placed, outlined (nothing is written yet).
                 if let at = stampAt {
                     let len = session.stampLength(snap: newNoteLength)
@@ -438,6 +483,10 @@ struct NoteGrid: View {
             // ⌘ down / up with the Stamp as the ⌘ tool: its outline shows / goes at once (⌘ + wheel
             // sets its length there, Editors/RollWheelTake.swift).
             .onReceive(session.$cmdHeld.removeDuplicates()) { held in
+                if case .none = drag {
+                    let tool = MomentaryToolRule.tool(main: session.tool(.pianoRoll), secondary: session.cmdTool(.pianoRoll), cmdHeld: held)
+                    refreshHoverNote(at: hoverSpot.at, tool: tool)
+                }
                 if !held {
                     stampAt = nil
                     // A Command-initiated stamp is only committed while that hold
@@ -467,8 +516,10 @@ struct NoteGrid: View {
             // Over a note's trim area (Pointer or Pencil) the pointer turns into |↔|.
             .onContinuousHover(coordinateSpace: .local) { phase in
                 hoverSpot.follow(phase)
-                guard case .none = drag else { return }
+                guard case .none = drag else { refreshHoverNote(at: nil, tool: .pencil); return }
                 let tool = session.activeTool(.pianoRoll)
+                if case .active(let p) = phase { followHoverNote(at: p, tool: tool) }
+                else { refreshHoverNote(at: nil, tool: tool) }
                 if case .active(let p) = phase, tool == .stamp { stampAt = stampSpot(p) }
                 else if stampAt != nil { stampAt = nil }
                 if case .active(let p) = phase, tool == .pointer || tool == .pencil { ToolCursor.setResizePointer(trimGrab(at: p) != nil) }
@@ -490,10 +541,26 @@ struct NoteGrid: View {
         }
         .clipped().contentShape(Rectangle()).dawMenuClip()
         // The roll scrolled under a Marquee held at an edge: it grows to the beat now under the finger.
-        .onChange(of: scrollBeats) { _ in marqueeStep(); lassoStep(); scrolledUnderMove() }
-        .onChange(of: scrollRows) { _ in lassoStep(); scrolledUnderMove() }
+        .onChange(of: scrollBeats) { _ in
+            marqueeStep(); lassoStep(); scrolledUnderMove()
+            if case .none = drag { refreshHoverNote(at: hoverSpot.at, tool: session.activeTool(.pianoRoll)) }
+        }
+        .onChange(of: scrollRows) { _ in
+            lassoStep(); scrolledUnderMove()
+            if case .none = drag { refreshHoverNote(at: hoverSpot.at, tool: session.activeTool(.pianoRoll)) }
+        }
+        .onChange(of: session.project.key.highlightMask) { _ in
+            if case .none = drag { refreshHoverNote(at: hoverSpot.at, tool: session.activeTool(.pianoRoll)) }
+        }
+        .onChange(of: session.tool(.pianoRoll)) { _ in
+            if case .none = drag { refreshHoverNote(at: hoverSpot.at, tool: session.activeTool(.pianoRoll)) }
+        }
+        .onChange(of: session.lastNoteLength) { _ in
+            if case .none = drag { refreshHoverNote(at: hoverSpot.at, tool: session.activeTool(.pianoRoll)) }
+        }
         .onChange(of: twoFingers) { on in
-            if on { takeBack(); return }
+            if on { hoverNote = nil; takeBack(); return }
+            refreshHoverNote(at: hoverSpot.at, tool: session.activeTool(.pianoRoll))
             // Every finger is up. If the touch was cancelled rather than ended, its end never
             // arrives: clear the take-back here (after any end that is still on its way).
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
@@ -501,7 +568,7 @@ struct NoteGrid: View {
             }
         }
         // A drag cut short by the window closing never ends: no note is left hanging.
-        .onDisappear { stopAudition(); stopSelectAudition(); ToolCursor.setResizePointer(false); CursorEngine.shared.leave(cursorSource) }
+        .onDisappear { hoverNote = nil; stopAudition(); stopSelectAudition(); ToolCursor.setResizePointer(false); CursorEngine.shared.leave(cursorSource) }
     }
 
     /// Trackpad / mouse over the grid: the pointer shows the action a press here takes
@@ -798,6 +865,7 @@ struct NoteGrid: View {
                 }
                 switch drag {
                 case .none:
+                    hoverNote = nil
                     guard g.startLocation.y >= rulerHeight else { return }
                     // Next Chord open: a touch outside it only closes it.
                     if session.chordAssist.expanded {

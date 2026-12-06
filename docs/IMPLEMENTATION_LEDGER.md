@@ -54,6 +54,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 - `RegionView` now looks up its current region during its existing per-gesture redraw. This keeps the audio waveform, clip edges, and Clip Gain fader tied to the non-destructive live model while a gain or trim drag is in progress, without invalidating the entire arrangement. A direct Clip Gain drag keeps the fader visible even if it began on an unselected clip. Source: `UI/TracksRegionView.swift`; `tools/clipgain` checks the live data binding and fader condition alongside the gain law. iPad gesture and rendering verification is pending.
 
+### Piano-roll note hover preview
+
+- The Pencil tool now outlines the exact note a tap would insert at the hovered beat and pitch, including the remembered length and Scale Lock pitch. The preview updates only when its snapped position or length changes, clears for a drag or multi-touch gesture, and never edits the project. Source: `Editors/RollNoteGrid.swift`. Pencil and pointer hover appearance and performance require an iPad run; no test run is claimed for this batch.
+
 ### Stereo vectorscope layout lifecycle
 
 | Before | After |
@@ -737,7 +741,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Double-tap fader to unity | Built | |
 | Option-drag duplicate clips | Built | Clip drags and plug-in slot drops both use Session.copyHeld (Shift or Option); device check pending |
 | ⌘ secondary tool, restored on release | Built, Device | a68bfc5 |
-| Pencil hover previews | Missing | |
+| Pencil hover previews | Partial, Device | Piano-roll Pencil note preview is coded; other editors and iPad hover behavior remain to verify |
 | Multi-touch faders | Device | |
 | Plug-in drag-copy between channels | Partial | slot copy/move exists (pluginSlotDrop) |
 
