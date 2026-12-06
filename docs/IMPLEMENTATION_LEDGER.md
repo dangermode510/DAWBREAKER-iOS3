@@ -61,6 +61,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 ### Live MIDI event priority
 
 - A keyboard note is now written to the bounded audio input ring before the Play Surface held-key display takes its separate lock or schedules a redraw. The display updates only for events the ring accepted. Source: `Engine/MIDIInput.swift`. The input-path ordering is statically reviewed; audible key latency still needs an iPad measurement across wired and wireless audio routes, instruments, and AUv3 chains.
+- The Projects-page note gate is checked again inside the queue's publication lock. A note that passed the earlier fast check before the page opened can no longer arrive after the page's All Notes Off messages. Release messages remain accepted.
 
 ### Stereo vectorscope layout lifecycle
 

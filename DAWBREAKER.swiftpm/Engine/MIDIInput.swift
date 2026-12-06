@@ -318,6 +318,12 @@ final class MIDIInput: ObservableObject {
         // key lights. That UI update takes its own lock and may schedule a main-queue redraw;
         // neither belongs ahead of a live note. A rejected event must not light a held key.
         let queued = ringLock.withLock { () -> Bool in
+            // The Projects page can become visible between push's early check and this write.
+            // Check again under the same lock that publishes the blocked state, so a late
+            // note-on cannot slip in after the page's All Notes Off messages.
+            guard !notesBlocked || MIDIInputRouting.isRelease(status: status, data1: data1, data2: data2) else {
+                return false
+            }
             guard ringCount < ringCapacity else { return false }
             var e = AUv3Unit.MIDIEventBytes()
             e.sampleOffset = 0
