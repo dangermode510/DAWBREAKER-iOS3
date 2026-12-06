@@ -2,6 +2,26 @@
 import Foundation
 
 extension Session {
+    func insertChordProgression(_ pattern: ChordProgression, at beat: Double) {
+        guard beat.isFinite else { return }
+        let bar = Double(project.timeSignature.beatsPerBar)
+        guard bar > 0 else { return }
+        let start = floor(max(0, beat) / bar) * bar
+        guard let events = pattern.events(start: start, barBeats: bar, tonic: project.key.root,
+                                          songEnd: project.songEndBeats),
+              project.chordTrack.count + events.count <= ChordTrackEvent.maximumCount else {
+            flash("NOT ENOUGH SONG SPACE FOR THIS PROGRESSION"); return
+        }
+        let end = start + Double(events.count) * bar
+        guard !project.chordTrack.contains(where: { $0.beat >= start && $0.beat < end }) else {
+            flash("REMOVE CHORDS IN THESE BARS BEFORE INSERTING A PROGRESSION"); return
+        }
+        edit("Insert Chord Progression") { project in
+            project.chordTrack.append(contentsOf: events)
+            project.chordTrack.sort { $0.beat < $1.beat }
+        }
+    }
+
     func setChord(at beat: Double, root: Int, shapeID: String) {
         guard beat.isFinite, beat >= 0, beat < project.songEndBeats,
               (0..<12).contains(root), ChordShape.all.contains(where: { $0.id == shapeID }) else { return }

@@ -172,6 +172,11 @@ struct RulerView: View {
                     Button("Root around C4") { session.createMIDIFromChordTrack(octave: 4) }
                 }
             }
+            Menu("Insert Chord Progression") {
+                ForEach(ChordProgression.allCases) { pattern in
+                    Button(pattern.rawValue) { session.insertChordProgression(pattern, at: markerMenuBeat) }
+                }
+            }
             if let chordID = chordMenuID, let chord = session.project.chordTrack.first(where: { $0.id == chordID }) {
                 chordChoices(at: chord.beat, existing: chordID)
                 Button("Remove Chord", role: .destructive) { session.removeChord(chordID) }
