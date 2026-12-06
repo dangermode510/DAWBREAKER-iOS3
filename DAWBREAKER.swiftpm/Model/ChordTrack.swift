@@ -44,4 +44,29 @@ struct ChordTrackEvent: Codable, Equatable, Identifiable {
         }
         return low > 0 ? ordered[low - 1] : nil
     }
+
+    /// Turn the guide into an editable MIDI region. Every chord lasts until the next event
+    /// (or Song End); the region remains independent after creation, like Bounce in Place.
+    static func midiRegion(from saved: [ChordTrackEvent], songEnd: Double, octave: Int) -> Region? {
+        guard (0...7).contains(octave) else { return nil }
+        let events = recalled(saved, songEnd: songEnd)
+        guard let first = events.first, songEnd - first.beat >= Region.minimumLengthBeats else { return nil }
+        let base = 12 * (octave + 1)
+        var notes: [MidiNote] = []
+        for i in events.indices {
+            let event = events[i]
+            guard let shape = event.shape else { continue }
+            let end = i + 1 < events.count ? events[i + 1].beat : songEnd
+            let length = min(songEnd - event.beat, max(MidiNote.minimumLengthBeats, end - event.beat))
+            for tone in shape.tones {
+                let pitch = base + event.root + tone
+                guard (0...127).contains(pitch) else { continue }
+                notes.append(MidiNote(pitch: pitch, startBeats: event.beat - first.beat,
+                                      lengthBeats: length, velocity: 96))
+            }
+        }
+        guard !notes.isEmpty else { return nil }
+        return Region(kind: .midi, name: "CHORD TRACK", startBeats: first.beat,
+                      lengthBeats: songEnd - first.beat, notes: notes)
+    }
 }

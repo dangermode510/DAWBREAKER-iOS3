@@ -24,10 +24,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 - Playback now ignores an older overlapping same-pitch note's release after a newer onset. Live retriggers write the first note's matching note-off into the recording before the new note-on, preserving both notes. An active take keeps its original MIDI track as the input and drain destination even when the selected track changes. Sources: `Engine/MidiTrackPlayer.swift`, `Model/Session+Record.swift`, `Model/Session.swift`.
 - Regression source: `Tests/MIDIKeyboardSelfTest.swift` and `Tests/MIDIRecordTargetSelfTest.swift`. The owner asked to handle test execution; these checks have **not been run** here. AUv3 compatibility, live latency, and audible playback still require a device build and keyboard test.
 
-### Global chord guide foundation
+### Global chord guide and MIDI creation
 
-- Added bounded, validated chord events at absolute beats to the version 2 project model. Existing version 1 songs decode with an empty guide. The ruler shows chord names in a dedicated row, and its menu adds, changes, or removes chords using the existing `ChordShape` catalog. Each action uses Session undo/redo. Equal-length marker section swaps now carry chord events with their sections. Source: `Model/ChordTrack.swift`, `Model/Session+ChordTrack.swift`, `Model/Project.swift`, `Model/ProjectStore.swift`, `Model/ArrangementSectionSwap.swift`, and `UI/TracksRuler.swift`.
-- Regression source: `Tests/ChordTrackSelfTest.swift` and `Tests/ArrangementSectionSelfTest.swift` cover corrupt recall, beat boundaries, version 1 decoding, project persistence, edit history, and section swaps. These tests have **not been run** at the owner's request. Apple compilation and device interaction are unverified. MIDI generation from the guide remains open.
+- Added bounded, validated chord events at absolute beats to the version 2 project model. Existing version 1 songs decode with an empty guide. The ruler shows chord names in a dedicated row, and its menu adds, changes, or removes chords using the existing `ChordShape` catalog. Each action uses Session undo/redo. Equal-length marker section swaps now carry chord events with their sections. The ruler can now create ordinary editable MIDI from the guide on the selected MIDI track, or add a new instrument track, in one undo step. Source: `Model/ChordTrack.swift`, `Model/Session+ChordTrack.swift`, `Model/Project.swift`, `Model/ProjectStore.swift`, `Model/ArrangementSectionSwap.swift`, and `UI/TracksRuler.swift`.
+- Regression source: `Tests/ChordTrackSelfTest.swift` and `Tests/ArrangementSectionSelfTest.swift` cover corrupt recall, beat boundaries, version 1 decoding, project persistence, edit history, MIDI generation, and section swaps. These tests have **not been run** at the owner's request. Apple compilation and device interaction are unverified. Live chord following by other MIDI tracks remains open.
 
 ### Three-finger redo in the main editors
 
@@ -789,7 +789,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Groove Pool | Built, Device | MIDI templates persist with the project and apply as one undoable edit; menu needs iPad validation |
 | Ghost notes from other tracks | Built | `Session+GhostNotes.swift` |
 | Chord detection and labels | Built | `Engine/ChordDetection.swift`, audio editor chords |
-| Global Chord Track | Partial | `Model/ChordTrack.swift`, `Model/Session+ChordTrack.swift`, `UI/TracksRuler.swift`: saved bounded song-wide chord events with existing chord shapes, ruler editing, undo/redo, section-swap following. `Tests/ChordTrackSelfTest.swift` covers recall, boundaries, edit history. MIDI generation/follow-chord composition remains. |
+| Global Chord Track | Partial | `Model/ChordTrack.swift`, `Model/Session+ChordTrack.swift`, `UI/TracksRuler.swift`: saved bounded song-wide chord events with existing chord shapes, ruler editing, undo/redo, section-swap following, and editable MIDI creation. `Tests/ChordTrackSelfTest.swift` covers recall, boundaries, edit history, and MIDI generation. Live follow-chord composition remains. |
 | Strum | Built | Strum & Expression |
 | Humanize | Built | |
 | Probability, ratchet, conditional trigs | Partial | Piano-roll chance, per-hit velocity ramp, ratchet and pass conditions built; hardware audition pending |

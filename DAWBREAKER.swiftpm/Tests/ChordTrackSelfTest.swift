@@ -20,6 +20,13 @@ import Foundation
         let many = (0..<300).map { ChordTrackEvent(beat: Double($0), root: 0, shapeID: "maj") }
         check(ChordTrackEvent.recalled(many, songEnd: 400).count == ChordTrackEvent.maximumCount,
               "R CHORD TRACK: saved events are bounded")
+        if let region = ChordTrackEvent.midiRegion(from: clean, songEnd: 16, octave: 3) {
+            check(region.startBeats == 2.5 && region.lengthBeats == 13.5
+                  && region.notes.count == 8 && region.notes.prefix(4).map(\.pitch) == [48, 52, 55, 59]
+                  && region.notes.prefix(4).allSatisfy { $0.lengthBeats == 4.5 }
+                  && region.notes.suffix(4).allSatisfy { $0.startBeats == 4.5 && $0.lengthBeats == 9 },
+                  "R CHORD TRACK: MIDI export preserves fractional starts, voicings and chord boundaries")
+        } else { check(false, "R CHORD TRACK: valid guide creates editable MIDI") }
         var project = Project.new()
         project.lengthBars = 4
         project.chordTrack = clean
@@ -55,5 +62,12 @@ import Foundation
         check(session.project.chordTrack.isEmpty, "R CHORD TRACK: removal is applied")
         session.undo()
         check(session.project.chordTrack.first?.id == first.id, "R CHORD TRACK: removal undoes")
+        let beforeMIDI = session.project
+        session.createMIDIFromChordTrack(octave: 3)
+        check(session.project.tracks.count == beforeMIDI.tracks.count + 1
+              && session.project.tracks.last?.regions.first?.notes.count == 4,
+              "R CHORD TRACK: MIDI creation adds a playable instrument track in one edit")
+        session.undo()
+        check(session.project == beforeMIDI, "R CHORD TRACK: one undo removes the generated MIDI and track")
     }
 }

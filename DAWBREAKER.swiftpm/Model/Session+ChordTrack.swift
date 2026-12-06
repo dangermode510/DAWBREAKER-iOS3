@@ -35,4 +35,29 @@ extension Session {
         guard project.chordTrack.contains(where: { $0.id == id }) else { return }
         edit("Remove Chord") { $0.chordTrack.removeAll { $0.id == id } }
     }
+
+    /// Render the harmonic guide as ordinary, editable MIDI in one undo step. On a selected
+    /// MIDI track it appends a region; otherwise it creates one instrument track for the chords.
+    func createMIDIFromChordTrack(octave: Int) {
+        guard let region = ChordTrackEvent.midiRegion(from: project.chordTrack,
+                                                      songEnd: project.songEndBeats, octave: octave) else { return }
+        let selectedID = selectedChannelID
+        if let selectedID, project.track(selectedID)?.kind == .midi,
+           project.tracks.contains(where: { $0.id == selectedID }) {
+            edit("Create MIDI from Chord Track") { $0.update(selectedID) { $0.regions.append(region) } }
+            selectedRegionID = region.id
+            return
+        }
+        var name = "CHORDS"
+        var suffix = 2
+        let names = Set(project.tracks.map(\.name))
+        while names.contains(name) { name = "CHORDS \(suffix)"; suffix += 1 }
+        var track = Track(name: name, kind: .midi)
+        track.color = .green
+        equipNewInstrumentTrack(&track)
+        track.regions = [region]
+        edit("Create MIDI from Chord Track") { $0.tracks.append(track) }
+        focusTrack(track.id)
+        selectedRegionID = region.id
+    }
 }

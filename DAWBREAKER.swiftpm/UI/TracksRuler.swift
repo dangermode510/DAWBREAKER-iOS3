@@ -166,6 +166,12 @@ struct RulerView: View {
             .onChanged { g in step(g, cycleH: cycleH, x0: x0, x1: x1) }
             .onEnded { g in ended(g) })
         .dawContextMenu {
+            if !session.project.chordTrack.isEmpty {
+                Menu("Create MIDI from Chord Track") {
+                    Button("Root around C3") { session.createMIDIFromChordTrack(octave: 3) }
+                    Button("Root around C4") { session.createMIDIFromChordTrack(octave: 4) }
+                }
+            }
             if let chordID = chordMenuID, let chord = session.project.chordTrack.first(where: { $0.id == chordID }) {
                 chordChoices(at: chord.beat, existing: chordID)
                 Button("Remove Chord", role: .destructive) { session.removeChord(chordID) }
