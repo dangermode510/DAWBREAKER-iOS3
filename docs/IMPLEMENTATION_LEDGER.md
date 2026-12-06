@@ -58,6 +58,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 - The Pencil tool now outlines the exact note a tap would insert at the hovered beat and pitch, including the remembered length and Scale Lock pitch. The preview updates only when its snapped position or length changes, clears for a drag or multi-touch gesture, and never edits the project. Source: `Editors/RollNoteGrid.swift`. Pencil and pointer hover appearance and performance require an iPad run; no test run is claimed for this batch.
 
+### Live MIDI event priority
+
+- A keyboard note is now written to the bounded audio input ring before the Play Surface held-key display takes its separate lock or schedules a redraw. The display updates only for events the ring accepted. Source: `Engine/MIDIInput.swift`. The input-path ordering is statically reviewed; audible key latency still needs an iPad measurement across wired and wireless audio routes, instruments, and AUv3 chains.
+
 ### Stereo vectorscope layout lifecycle
 
 | Before | After |

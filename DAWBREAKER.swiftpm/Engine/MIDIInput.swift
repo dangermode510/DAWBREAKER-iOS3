@@ -314,9 +314,11 @@ final class MIDIInput: ObservableObject {
     private func enqueue(status: UInt8, data1: UInt8, data2: UInt8, port: UInt8) {
         let command = status & 0xF0
         let length = (command == 0xC0 || command == 0xD0) ? 2 : 3
-        if command == 0x80 || command == 0x90 || command == 0xB0 { heldKeys.note(status: status, data1: data1, data2: data2) }
-        ringLock.withLock {
-            guard ringCount < ringCapacity else { return }
+        // Make the note available to the render thread before updating the Play Surface's
+        // key lights. That UI update takes its own lock and may schedule a main-queue redraw;
+        // neither belongs ahead of a live note. A rejected event must not light a held key.
+        let queued = ringLock.withLock { () -> Bool in
+            guard ringCount < ringCapacity else { return false }
             var e = AUv3Unit.MIDIEventBytes()
             e.sampleOffset = 0
             e.length = length
@@ -324,6 +326,10 @@ final class MIDIInput: ObservableObject {
             e.port = port
             ring[(ringHead + ringCount) % ringCapacity] = e
             ringCount += 1
+            return true
+        }
+        if queued && (command == 0x80 || command == 0x90 || command == 0xB0) {
+            heldKeys.note(status: status, data1: data1, data2: data2)
         }
     }
 }
