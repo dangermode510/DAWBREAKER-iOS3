@@ -132,6 +132,15 @@ enum MIDIKeyboardSelfTest {
             HostTiming(tempo: 120, beat: beat, playing: playing, recording: recording, sampleRate: 48000, valid: true, frame: frame)
         }
         func events(_ n: Int) -> [(UInt8, UInt8, UInt8)] { (0..<n).map { (out[$0].b0, out[$0].b1, out[$0].b2) } }
+        out[0] = AUv3Unit.MIDIEventBytes(sampleOffset: 100, length: 3, b0: 0x90, b1: 60, b2: 100)
+        out[1] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: 60, b2: 0)
+        out[2] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0xB0, b1: 64, b2: 127)
+        out[3] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: 62, b2: 100)
+        MIDIEventOrdering.order(out, count: 4)
+        check((0..<4).map { out[$0].sampleOffset } == [0, 0, 0, 100]
+              && events(4).map { $0.0 } == [0x90, 0xB0, 0x90, 0x90]
+              && out[0].b2 == 0,
+              "R MIDI AUv3: mixed live, controller and clip events reach processors in sample order")
 
         var overlap = Region(kind: .midi, name: "OVERLAP", startBeats: 0, lengthBeats: 2)
         overlap.notes = [MidiNote(pitch: 60, startBeats: 0, lengthBeats: 1),

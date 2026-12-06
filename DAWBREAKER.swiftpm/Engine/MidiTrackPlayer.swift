@@ -45,6 +45,43 @@ enum MIDIEventClock {
     }
 }
 
+/// A bounded in-place order for one render block. MIDI FX and AUv3 instruments need the
+/// actual sample order when live keys and clip notes land in the same buffer.
+enum MIDIEventOrdering {
+    @inline(__always) private static func priority(_ event: AUv3Unit.MIDIEventBytes) -> Int {
+        let kind = event.b0 & 0xF0
+        if kind == 0x80 || (kind == 0x90 && event.b2 == 0) { return 0 }
+        if kind == 0x90 { return 2 }
+        return 1
+    }
+
+    @inline(__always) private static func before(_ lhs: AUv3Unit.MIDIEventBytes, _ rhs: AUv3Unit.MIDIEventBytes) -> Bool {
+        lhs.sampleOffset < rhs.sampleOffset ||
+        (lhs.sampleOffset == rhs.sampleOffset && priority(lhs) < priority(rhs))
+    }
+
+    @inline(__always) static func needsOrdering(_ events: UnsafePointer<AUv3Unit.MIDIEventBytes>, count: Int) -> Bool {
+        guard count > 1 else { return false }
+        for i in 1..<count where before(events[i], events[i - 1]) { return true }
+        return false
+    }
+
+    @inline(__always) static func order(_ events: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, count: Int) {
+        guard count > 1, needsOrdering(UnsafePointer(events), count: count) else { return }
+        // Usually only one live key is out of place, so insertion moves just that event.
+        // The buffer is preallocated; this function neither allocates nor takes a lock.
+        for i in 1..<count {
+            let event = events[i]
+            var j = i
+            while j > 0 && before(event, events[j - 1]) {
+                events[j] = events[j - 1]
+                j -= 1
+            }
+            events[j] = event
+        }
+    }
+}
+
 /// Every note-on and note-off of a track's regions, in song beats, sorted, and their recorded
 /// controller data (Model/MidiControls.swift). Immutable once built.
 final class MidiPlan {
@@ -307,7 +344,9 @@ final class MidiTrackPlayer {
                  out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int, fromTrack: Bool = false, record: Bool = true) -> Int {
         let n = playLive(frames: frames, host: host, incoming: incoming, incomingCount: incomingCount,
                          out: out, capacity: capacity, fromTrack: fromTrack, record: record)
-        return playPlan(frames: frames, host: host, plan: plan, out: out, from: n, capacity: capacity)
+        let count = playPlan(frames: frames, host: host, plan: plan, out: out, from: n, capacity: capacity)
+        MIDIEventOrdering.order(out, count: count)
+        return count
     }
 
     /// The frames in one beat at the block's tempo (0 = no tempo yet).

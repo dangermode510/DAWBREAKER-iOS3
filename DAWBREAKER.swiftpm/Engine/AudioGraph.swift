@@ -574,12 +574,7 @@ final class ChannelNode {
         articulationPending = false
         // A live key and a region note can share a block, and articulation prepends its own
         // release near the block end. AUv3 schedulers must receive events in sample order.
-        var unordered = false
-        if count > 1 {
-            for i in 1..<count where events[i].sampleOffset < events[i - 1].sampleOffset {
-                unordered = true; break
-            }
-        }
+        let unordered = MIDIEventOrdering.needsOrdering(events, count: count)
         guard offset != sentBendOffset || sendKey || offset != 0 || unordered else { return (events, count) }
         let out = scratch.instrumentEvents
         var n = 0
@@ -615,19 +610,7 @@ final class ChannelNode {
             out[n] = e
             n += 1
         }
-        if n > 1 {
-            // Stable insertion sort, bounded by the preallocated instrument buffer. Normal
-            // blocks are already ordered; only mixed live/clip blocks and articulation move.
-            for i in 1..<n {
-                let event = out[i]
-                var j = i
-                while j > 0 && out[j - 1].sampleOffset > event.sampleOffset {
-                    out[j] = out[j - 1]
-                    j -= 1
-                }
-                out[j] = event
-            }
-        }
+        MIDIEventOrdering.order(out, count: n)
         return (UnsafePointer(out), n)
     }
 
@@ -686,6 +669,7 @@ final class ChannelNode {
             for i in 0..<copied { rollEvents[i] = tapped[i] }
             inCount = player.playPlan(frames: frames, host: host, plan: entry.plan ?? .empty, out: rollEvents, from: copied,
                                       capacity: ChannelNode.rollEventCapacity)
+            MIDIEventOrdering.order(rollEvents, count: inCount)
             rest = entry.midiStages[split...]
         } else if let player = entry.player {
             inCount = player.process(frames: frames, host: host, plan: entry.plan ?? .empty,
