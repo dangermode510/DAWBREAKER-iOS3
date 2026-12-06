@@ -721,7 +721,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Record-arm indicators | Built | headers and mixer |
 | Double-tap reset, Shift fine drag | Built | knobs and faders (dawbreaker-virtual-knobs) |
 | Option-click reset | Built, Device | Batch 8: knobs, faders, sliders, inspector values, clip gain |
-| Value tooltips | Partial | readouts on knobs; no hover tooltip |
+| Value tooltips | Partial, Device | `VirtualKnob` now shows its value on pointer/Pencil hover where it has no fixed readout; custom stock face controls still need review |
 | A/B and previous-state compare | Built, Device | Batch 6; every plug-in window; banks per session |
 | MIDI Learn | Built | Settings › MIDI and controller learn (midiLearnRegressions) |
 | Peak hold, tap to reset | Built | mixer meters (LayerNeedles, AltSegmentMeter) |

@@ -180,6 +180,7 @@ struct VirtualKnob: View {
     var turningTag = true
 
     @State private var turning = false
+    @State private var hovering = false
 
     private var resetAction: (() -> Void)? {
         guard let d = defaultNormalized else { return nil }
@@ -198,11 +199,20 @@ struct VirtualKnob: View {
                           onEnd: { turning = false; onEnd() },
                           onDoubleTap: resetAction,
                           cursor: ControlCursor.knob(named: label ?? name))
-                // No label row: the value shows in a tag above the knob, only while it turns.
-                // It is a transient readout (never takes touches), listed in docs/STATUS.md.
+                .onContinuousHover { phase in
+                    let over: Bool
+                    switch phase {
+                    case .active: over = true
+                    case .ended: over = false
+                    }
+                    if hovering != over { hovering = over }
+                }
+                .onDisappear { hovering = false }
+                // No label row: the value shows above the knob during a drag or hover. The
+                // fixed value slot used by some compact knobs stays their only readout.
                 .overlay(alignment: .top) {
-                    if label == nil && turning && turningTag {
-                        KnobValueTag(text: valueText, active: true, fontSize: max(8, min(11, diameter * 0.3)))
+                    if label == nil && (turning || hovering) && turningTag {
+                        KnobValueTag(text: valueText, active: turning, fontSize: max(8, min(11, diameter * 0.3)))
                             .offset(y: -max(14, diameter * 0.45))
                             .allowsHitTesting(false)
                     }
