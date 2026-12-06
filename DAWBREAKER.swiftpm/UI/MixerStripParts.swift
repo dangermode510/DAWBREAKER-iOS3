@@ -449,6 +449,10 @@ struct MixerStripMenu: View {
             Button { session.setSoloSafe([channelID], !t.soloSafe) } label: {
                 Label(t.soloSafe ? "Solo Safe Off" : "Solo Safe", systemImage: t.soloSafe ? "checkmark.shield.fill" : "shield")
             }
+            Button { session.exclusiveSolo(channelID) } label: {
+                Label(session.isExclusivelySoloed(channelID) ? "Unsolo \(t.name)" : "Exclusive Solo \(t.name)",
+                      systemImage: "speaker.wave.2.fill")
+            }
         }
         // Every channel can hold modulators: tracks, auxes and the master.
         if t != nil {

@@ -397,10 +397,20 @@ extension Session {
         guard let t = project.track(channelID) else { return }
         guard optionHeld else { setSolo(channelID, !t.solo); return }
         optionUsedForOther = true       // this ⌥ press was for the solo: the tool pie stays shut
+        exclusiveSolo(channelID)
+    }
+
+    /// Touch menus and ⌥-press use the same exclusive state change and one undo step.
+    func exclusiveSolo(_ channelID: UUID) {
+        guard project.track(channelID) != nil else { return }
         learnTouched(.solo(channelID))
-        let on = !(t.solo && !project.allChannels.contains { $0.solo && $0.id != channelID })
+        let on = !isExclusivelySoloed(channelID)
         edit(on ? "Exclusive Solo" : "Unsolo") { _ = $0.exclusiveSolo(channelID) }
         showReadout(channelID, on ? "Exclusive Solo" : "Solo", on ? "ON" : "OFF")
+    }
+
+    func isExclusivelySoloed(_ channelID: UUID) -> Bool {
+        project.track(channelID)?.solo == true && !project.allChannels.contains { $0.solo && $0.id != channelID }
     }
 
     /// Solo Safe (the track header's or mixer strip's menu): the channel keeps sounding while

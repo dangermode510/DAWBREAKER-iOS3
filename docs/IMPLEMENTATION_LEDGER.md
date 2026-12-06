@@ -598,7 +598,8 @@ or a device report is cited. Linux checks compile only the sources they list.
   `MixerStripState.implicitMute`. One `IndicationPhase` timer drives every flashing key, runs
   only while a key flashes, and takes its phase from the clock, so keys stay in step.
 - Solo Safe (`Track.soloSafe`, saved): `soloedChannels()` adds safe channels and what they play
-  into, not what feeds them. Exclusive Solo: `Project.exclusiveSolo`, ⌥ on S, one undo.
+  into, not what feeds them. Exclusive Solo: `Project.exclusiveSolo`, ⌥ on S or the track/mixer
+  strip touch menu, one shared undoable Session action.
 - Swipe across header M / S: `Model/SwitchSwipe.swift` (set, not toggle; each key once; one undo
   step: the first key is an `edit`, the rest join it), `UI/SwitchSwipeGesture.swift` (10 pt
   before it becomes a swipe; finger height read in the header column's own space).
@@ -612,7 +613,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 - Coverage: `tools/solo/check.sh` (31 rules lifted from the sources), in-app R SIGNAL FLOW lines
   (implicit mute in the strip state, Solo Safe, ⌥ exclusive with one undo, swipe with one undo).
 - Not yet: swipe on R (record arm asks for the microphone and starts the record loop per track,
-  so it needs its own pass); a touch-only way to Exclusive Solo. Mixer swipe and gesture
+  so it needs its own pass). Mixer swipe and gesture
   arbitration against the header's hold-to-reorder need owner iPad testing; no tests were run
   for the mixer change at the owner's request.
 
@@ -714,7 +715,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Item | Status | Gap |
 |---|---|---|
 | Implicit (solo) mute shown, synchronized flashing | Built, Device | Batch 5; headers, Mixer, Fader window, sequencer lanes |
-| Solo Safe, Exclusive Solo | Built | Batch 5; Exclusive Solo needs a keyboard (⌥) |
+| Solo Safe, Exclusive Solo | Built, Device | Batch 5; Exclusive Solo is also in track and mixer strip touch menus |
 | Multiple solos | Built | `Project.soloedChannels()` |
 | Swipe across M/S/R | Partial, Device | Batch 5: header and mixer M/S coded; R missing, mixer swipe needs iPad test |
 | Record-arm indicators | Built | headers and mixer |

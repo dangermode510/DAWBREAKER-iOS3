@@ -214,6 +214,10 @@ struct TrackMenu: View {
         Button { session.setSoloSafe(ids, !safe) } label: {
             Label(safe ? "Solo Safe Off" : "Solo Safe", systemImage: safe ? "checkmark.shield.fill" : "shield")
         }
+        Button { session.exclusiveSolo(track.id) } label: {
+            Label(session.isExclusivelySoloed(track.id) ? "Unsolo \(track.name)" : "Exclusive Solo \(track.name)",
+                  systemImage: "speaker.wave.2.fill")
+        }
         // Modulation: the focused track's modulators (Shift-M).
         if let first = ids.first, session.project.track(first) != nil {
             Button { session.openModulationWindow(for: first) } label: { Label("Modulation…", systemImage: "waveform.path") }
