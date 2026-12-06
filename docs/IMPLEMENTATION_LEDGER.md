@@ -135,7 +135,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ### Console E face-feed verification
 
-- The Console E Linux runner now attaches the same `DisplayFeed` the face uses to a processing `ConsoleEChannelDSP` and verifies compressor gain reduction, gate gain reduction and overload arrive in their separate meter slots. `tools/consoleeface` passed those new checks and its existing DSP, LED threshold, layout and CPU checks (0.98% of one Linux core with every section on in this run). This narrows the user's no-light report to the Apple presentation or an older installed build; the iPad face itself has not been observed with this revision.
+- The Console E Linux runner attaches the same `DisplayFeed` the face uses to a processing `ConsoleEChannelDSP` and verifies compressor gain reduction, gate gain reduction and overload arrive in their separate meter slots. It also measures the reduction against the actual processed audio. The face checks for new readings every 200 ms while resting, but its old 32-bucket feed retained a brief peak for only about 267 ms; a delayed UI frame could miss it. The feed now keeps 128 fixed buckets (about one second, 4 KiB) and records only while the face is attached. `tools/consoleeface` passed its DSP, LED threshold, layout, delayed-wake, bounded-history and CPU checks (0.99% of one Linux core in this run). The compressor and gate are optional and off until their `CMP IN` or `GATE / EXPAND` controls are enabled; their mode lamps show switch state, while the two GR columns show actual audio reduction. iPad face behavior still requires device verification.
 
 ### MIDI Transform velocity curves
 

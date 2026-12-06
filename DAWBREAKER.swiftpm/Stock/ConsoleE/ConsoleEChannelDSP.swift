@@ -130,7 +130,10 @@ enum ConsoleEChannel {
         typealias Levels = SIMD8<Float>
         private let lock = RealtimeLock()
         private var observers = 0
-        private var history = Array(repeating: Levels.zero, count: 32)
+        // RestingTimeline checks a quiet face every 200 ms. A busy UI frame can delay that
+        // check; 32 buckets at 120 Hz retained only 267 ms and lost brief GR events. One
+        // second of fixed storage (4 KiB) preserves them without work while the face is shut.
+        private var history = Array(repeating: Levels.zero, count: 128)
         private var serial = 0
         private var elapsed = 0.0
         private var current = Levels.zero

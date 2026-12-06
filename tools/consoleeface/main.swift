@@ -718,6 +718,7 @@ do {
 }
 
 // A short event can finish while a resting face waits 200 ms for its next frame.
+// It must survive a late UI frame as well; 32 buckets at 120 Hz lost a 400 ms-old peak.
 do {
     let feed = ConsoleEChannel.DisplayFeed()
     var blink = ConsoleEChannel.DisplayFeed.Levels.zero
@@ -727,10 +728,12 @@ do {
     check(feed.read(after: 0).levels == .zero, "a closed face collects no readings")
     feed.attach()
     feed.publish(blink, seconds: 0.01)
-    for _ in 0..<20 { feed.publish(.zero, seconds: 0.01) }
+    for _ in 0..<50 { feed.publish(.zero, seconds: 0.01) }
     let first = feed.read(after: 0)
-    check(first.levels == blink && feed.read(after: 0).levels == blink, "a quiet wake retains independent compressor and gate peaks for two readers")
+    check(first.levels == blink && feed.read(after: 0).levels == blink, "a delayed quiet wake retains independent compressor and gate peaks for two readers")
     check(feed.read(after: first.serial).levels == .zero, "an already displayed peak releases")
+    for _ in 0..<150 { feed.publish(.zero, seconds: 0.01) }
+    check(feed.read(after: 0).levels == .zero, "a stale peak leaves the bounded history")
     feed.detach(); feed.attach()
     check(feed.read(after: 0).levels == .zero, "reopening begins with a clean meter")
     feed.detach()
