@@ -18,6 +18,17 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### AUv3 MIDI scheduling and recorded-note playback repair
+
+- AUv3 MIDI FX and instruments now receive events at the unit's absolute render sample time plus each event's block offset. The prior code added offsets to `AUEventSampleTimeImmediate`, which is a sentinel and could schedule events outside the intended block. A bounded, allocation-free ordering pass puts mixed live, clip, and articulation messages in sample order before instrument delivery. Sources: `Engine/AUv3Host.swift`, `Engine/AudioGraph.swift`, `Engine/MidiTrackPlayer.swift`.
+- Playback now ignores an older overlapping same-pitch note's release after a newer onset. Live retriggers write the first note's matching note-off into the recording before the new note-on, preserving both notes. An active take keeps its original MIDI track as the input and drain destination even when the selected track changes. Sources: `Engine/MidiTrackPlayer.swift`, `Model/Session+Record.swift`, `Model/Session.swift`.
+- Regression source: `Tests/MIDIKeyboardSelfTest.swift` and `Tests/MIDIRecordTargetSelfTest.swift`. The owner asked to handle test execution; these checks have **not been run** here. AUv3 compatibility, live latency, and audible playback still require a device build and keyboard test.
+
+### Global chord guide foundation
+
+- Added bounded, validated chord events at absolute beats to the version 2 project model. Existing version 1 songs decode with an empty guide. The ruler shows chord names in a dedicated row, and its menu adds, changes, or removes chords using the existing `ChordShape` catalog. Each action uses Session undo/redo. Equal-length marker section swaps now carry chord events with their sections. Source: `Model/ChordTrack.swift`, `Model/Session+ChordTrack.swift`, `Model/Project.swift`, `Model/ProjectStore.swift`, `Model/ArrangementSectionSwap.swift`, and `UI/TracksRuler.swift`.
+- Regression source: `Tests/ChordTrackSelfTest.swift` and `Tests/ArrangementSectionSelfTest.swift` cover corrupt recall, beat boundaries, version 1 decoding, project persistence, edit history, and section swaps. These tests have **not been run** at the owner's request. Apple compilation and device interaction are unverified. MIDI generation from the guide remains open.
+
 ### Three-finger redo in the main editors
 
 - A stationary three-finger tap now calls the existing redo action in the Tracks area, its headers, and the piano roll. The shared `TwoFingerTracker` remains non-claiming so iPadOS can cancel a system gesture; cancellation, a fourth finger, a hold beyond 0.30 seconds, or movement beyond 8 points prevents redo. All three contacts must overlap, including at release. The two-finger undo rule is unchanged. Source: `Editors/TwoFingerGestures.swift`, `Editors/TwoFingerTapEligibility.swift`, `Editors/PianoRollView.swift`, `UI/TracksGestures.swift`, and `UI/TracksAreaView.swift`.
@@ -778,7 +789,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Groove Pool | Built, Device | MIDI templates persist with the project and apply as one undoable edit; menu needs iPad validation |
 | Ghost notes from other tracks | Built | `Session+GhostNotes.swift` |
 | Chord detection and labels | Built | `Engine/ChordDetection.swift`, audio editor chords |
-| Global Chord Track | Missing | |
+| Global Chord Track | Partial | `Model/ChordTrack.swift`, `Model/Session+ChordTrack.swift`, `UI/TracksRuler.swift`: saved bounded song-wide chord events with existing chord shapes, ruler editing, undo/redo, section-swap following. `Tests/ChordTrackSelfTest.swift` covers recall, boundaries, edit history. MIDI generation/follow-chord composition remains. |
 | Strum | Built | Strum & Expression |
 | Humanize | Built | |
 | Probability, ratchet, conditional trigs | Partial | Piano-roll chance, per-hit velocity ramp, ratchet and pass conditions built; hardware audition pending |

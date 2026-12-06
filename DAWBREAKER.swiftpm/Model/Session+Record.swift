@@ -13,7 +13,7 @@ extension Session {
     /// MIDI from keyboards goes to the armed track if there is one, else the selected track.
     func pushMIDITarget(reapply: Bool = true) {
         let armed = project.tracks.first { $0.recordArmed && $0.instrument != nil }?.id
-        let target = armed ?? selectedChannelID
+        let target = (takeInProgress && recordArmed ? midiTakeTrackID : nil) ?? armed ?? selectedChannelID
         let wasMIDI = engine.liveMIDITarget.flatMap { project.track($0) }.map { $0.kind == .midi } ?? false
         let isMIDI = target.flatMap { project.track($0) }.map { $0.kind == .midi } ?? false
         let changed = engine.setLiveMIDITarget(target)
@@ -167,7 +167,7 @@ extension Session {
     /// take records onto, its first bar and the keys held down; audio: redraw if more came in.
     func refreshLiveTake() {
         let tr = project.transport
-        let midiTrack = takeInProgress && recordArmed ? selectedChannelID.flatMap { id in project.track(id)?.kind == .midi ? id : nil } : nil
+        let midiTrack = takeInProgress && recordArmed ? midiTakeTrackID : nil
         let start = midiTrack == nil ? 0 : LiveMidiTake.bandStart(punch: tr.punchEnabled, punchIn: tr.punchInBeats, cycling: tr.loopEnabled,
                                                                   cycleStart: tr.loopStartBeats, takeStart: takeStartBeat, beatsPerBar: beatsPerBar)
         liveTake.setMIDI(track: midiTrack, start: start, held: midiTrack == nil ? [] : LiveMidiTake.held(openRecordNotes))
@@ -224,6 +224,7 @@ extension Session {
             start = max(0, engine.publishedTransport.positionBeats)
         }
         takeStartBeat = start
+        midiTakeTrackID = project.track(id)?.kind == .midi ? id : nil
         lastRecordedBeat = -Double.infinity
         passNoteIDs.removeAll()
         passControlLast.removeAll()
@@ -239,6 +240,7 @@ extension Session {
         engine.ensureRunning()
         engine.post(.startTake(beats: start, countInBeats: countBeats))
         takeInProgress = true
+        pushMIDITarget()
         play()
         if tr.punchEnabled {
             if !PunchRange.reachable(cycleOn: tr.loopEnabled, cycleStart: tr.loopStartBeats, cycleEnd: tr.loopEndBeats,
@@ -259,6 +261,8 @@ extension Session {
         drainRecording()
         closeOpenRecordNotes(atBeat: nil)
         recordArmed = false
+        midiTakeTrackID = nil
+        pushMIDITarget()
         refreshLiveTake()
         engine.setRecording(false)
         // The audio take closes on the record loop's next tick (it sees recording stop).
@@ -378,7 +382,7 @@ extension Session {
     /// Main thread, 30 Hz while armed: the player's recorded events become notes in a region on
     /// the armed track (made at the bar the first note lands in, grown as notes run past it).
     private func drainRecording() {
-        guard let id = selectedChannelID, let ring = engine.recordRing(for: id) else { return }
+        guard let id = midiTakeTrackID ?? selectedChannelID, let ring = engine.recordRing(for: id) else { return }
         var changed = false
         let punch = project.transport.punchEnabled, punchOut = project.transport.punchOutBeats
         ring.drain { item in
@@ -404,7 +408,7 @@ extension Session {
     }
 
     private func closeOpenRecordNotes(atBeat: Double?) {
-        guard let id = selectedChannelID, !openRecordNotes.isEmpty else { return }
+        guard let id = midiTakeTrackID ?? selectedChannelID, !openRecordNotes.isEmpty else { return }
         let tr = project.transport
         for (pitch, open) in openRecordNotes {
             var end = open.0 + 1

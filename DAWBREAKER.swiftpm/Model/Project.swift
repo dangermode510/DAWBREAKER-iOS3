@@ -11,7 +11,7 @@ import Foundation
 
 struct Project: Codable, Equatable {
     /// Bump when the on-disk shape changes, and add a migration in `ProjectStore`.
-    static let currentFormatVersion = 1
+    static let currentFormatVersion = 2
 
     var formatVersion: Int = Project.currentFormatVersion
     var id: UUID = UUID()
@@ -81,6 +81,8 @@ struct Project: Codable, Equatable {
     var groovePool: [GrooveTemplate] = []
     /// Named points in the arrangement, saved and undoable.
     var arrangementMarkers: [ArrangementMarker] = []
+    /// Global harmonic guide, independent of individual MIDI or detected audio chords.
+    var chordTrack: [ChordTrackEvent] = []
 
     /// Auto Assign: every track in `self` that `before` did not have takes the next shade of a
     /// run over `steps` colours (24 or 96), in track order. nil (Static) leaves their colours.
@@ -803,6 +805,7 @@ extension Project {
         mixSnapshots = (try? c.decodeIfPresent([MixSnapshot].self, forKey: .mixSnapshots)) ?? []
         groovePool = GrooveTemplate.recalled((try? c.decodeIfPresent([GrooveTemplate].self, forKey: .groovePool)) ?? [])
         arrangementMarkers = ArrangementMarker.recalled((try? c.decodeIfPresent([ArrangementMarker].self, forKey: .arrangementMarkers)) ?? [], songEnd: songEndBeats)
+        chordTrack = ChordTrackEvent.recalled((try? c.decodeIfPresent([ChordTrackEvent].self, forKey: .chordTrack)) ?? [], songEnd: songEndBeats)
         stampLaneHeights()
     }
 

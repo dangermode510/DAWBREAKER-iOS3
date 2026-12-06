@@ -44,6 +44,8 @@ import Foundation
         session.edit("Seed Sections") { project in
             project.lengthBars = 4
             project.arrangementMarkers = marks
+            project.chordTrack = [ChordTrackEvent(beat: 0, root: 0, shapeID: "maj"),
+                                  ChordTrackEvent(beat: 12, root: 7, shapeID: "7")]
             project.update(id) { $0.regions = [Region(kind: .midi, name: "A", startBeats: 0, lengthBeats: 4),
                                                   Region(kind: .midi, name: "B", startBeats: 12, lengthBeats: 4)] }
         }
@@ -53,8 +55,10 @@ import Foundation
         check(after.track(id)?.regions.first(where: { $0.name == "A" })?.startBeats == 12
               && after.track(id)?.regions.first(where: { $0.name == "B" })?.startBeats == 0
               && after.arrangementMarkers.first(where: { $0.id == marks[0].id })?.beat == 12
+              && after.chordTrack.first(where: { $0.root == 0 })?.beat == 12
+              && after.chordTrack.first(where: { $0.root == 7 })?.beat == 0
               && after.songEndBeats == before.songEndBeats,
-              "R SECTIONS: one project edit swaps clips and marker labels without changing Song End")
+              "R SECTIONS: one project edit swaps clips, markers and chords without changing Song End")
         session.undo()
         check(session.project == before, "R SECTIONS: undo restores the entire arrangement")
         session.redo()

@@ -37,6 +37,14 @@ struct HostTiming {
     var liveShiftBeats: Double = 0
 }
 
+/// AUv3 MIDI events are scheduled against the same absolute sample clock as the next render.
+/// The Immediate sentinel cannot be used as an arithmetic origin for offsets.
+enum MIDIEventClock {
+    @inline(__always) static func eventTime(blockStart: Double, offset: Int) -> Int64 {
+        Int64(blockStart) + Int64(max(0, offset))
+    }
+}
+
 /// Every note-on and note-off of a track's regions, in song beats, sorted, and their recorded
 /// controller data (Model/MidiControls.swift). Immutable once built.
 final class MidiPlan {
@@ -48,6 +56,9 @@ final class MidiPlan {
         var chance: UInt8 = 100
         var every: UInt8 = 1
         var phase: UInt8 = 0
+        /// The matching note-on beat. An older same-pitch note-off must not stop a newer
+        /// overlapping note. Zero is used by older synthetic plans that do not pair notes.
+        var noteStartBeat: Double = 0
 
         func plays(on lap: UInt32) -> Bool { every <= 1 || lap % UInt32(every) == UInt32(phase) }
     }
@@ -110,8 +121,8 @@ final class MidiPlan {
                     let every = max(n.repeatEvery ?? 1, 1)
                     let pass = min(max(1, n.repeatPass ?? 1), every) - 1
                     let phase = UInt8((UInt(pass) + UInt(every) - repetition % UInt(every)) % UInt(every))
-                    events.append(Event(beat: on, pitch: UInt8(played.pitch), velocity: UInt8(played.velocity), chance: chance, every: every, phase: phase))
-                    events.append(Event(beat: off, pitch: UInt8(played.pitch), velocity: 0, every: every, phase: phase))
+                    events.append(Event(beat: on, pitch: UInt8(played.pitch), velocity: UInt8(played.velocity), chance: chance, every: every, phase: phase, noteStartBeat: on))
+                    events.append(Event(beat: off, pitch: UInt8(played.pitch), velocity: 0, every: every, phase: phase, noteStartBeat: on))
                 }
                 if !r.controls.isEmpty {
                     MidiControls.window(r.controls, offset: r.offsetBeats, windowEnd: windowEnd, base: r.startBeats + repeatStart + regionDelay) { beat, c in
@@ -245,6 +256,7 @@ final class MidiTrackPlayer {
     private var wasPlaying = false
     /// Notes the plan has sounding (so stop / seek can release them).
     private var planSounding = [UInt8](repeating: 0, count: 128)
+    private var planSoundingStart = [Double](repeating: -.infinity, count: 128)
     /// CHANCE: note-ons the roll skipped, per pitch (their note-offs are skipped too), and the roll.
     private var chanceSkipped = [UInt8](repeating: 0, count: 128)
     private var chanceState: UInt64 = 0x2545_F491_4F6C_DD1D
@@ -331,6 +343,11 @@ final class MidiTrackPlayer {
                 let pressed = Int(e.b1)
                 if liveMap[pressed] >= 0 && liveOut[pressed] >= 0 {       // retrigger: release the old one first
                     emit(out, &n, capacity: capacity, frame: frame, 0x80 | liveChannel[pressed], UInt8(liveOut[pressed]), 0)
+                }
+                // Record the matching release at the retrigger frame. Otherwise the main-thread
+                // take dictionary overwrites this pitch's first onset and the old note vanishes.
+                if record && liveMap[pressed] >= 0 {
+                    capture(0x80, UInt8(liveMap[pressed]), 0, frame: frame, host: host, framesPerBeat: fpb)
                 }
                 // Scale Lock fits the note like Fit to Scale: a tie goes to the side not already
                 // sounding, then the melody's direction from the last key, then down.
@@ -625,9 +642,15 @@ final class MidiTrackPlayer {
                 }
                 emit(out, &n, capacity: capacity, frame: frame, 0x90, ev.pitch, ev.velocity)
                 planSounding[Int(ev.pitch)] += 1
+                planSoundingStart[Int(ev.pitch)] = ev.beat
             } else if planSounding[Int(ev.pitch)] > 0 {
-                emit(out, &n, capacity: capacity, frame: frame, 0x80, ev.pitch, 0)
-                planSounding[Int(ev.pitch)] -= 1
+                // A quick retrigger can overlap the first note's tail. Its late note-off
+                // belongs to the first voice, not the note that is sounding now.
+                if ev.noteStartBeat >= planSoundingStart[Int(ev.pitch)] - 1e-9 {
+                    emit(out, &n, capacity: capacity, frame: frame, 0x80, ev.pitch, 0)
+                    planSounding[Int(ev.pitch)] -= 1
+                    planSoundingStart[Int(ev.pitch)] = -.infinity
+                }
             }
             cursor += 1
         }
@@ -683,6 +706,7 @@ final class MidiTrackPlayer {
             guard pickupOn[p] > 0 else { continue }
             emit(out, &n, capacity: capacity, frame: 0, 0x90, UInt8(p), pickupVelocity[p])
             planSounding[p] += 1
+            planSoundingStart[p] = events[i].beat
             pickupOn[p] = 0
         }
         for i in first..<cursor { pickupOn[Int(events[i].pitch)] = 0 }
@@ -705,6 +729,7 @@ final class MidiTrackPlayer {
         for p in 0..<128 where planSounding[p] > heldInPlan[p] {
             emit(out, &n, capacity: capacity, frame: 0, 0x80, UInt8(p), 0)
             planSounding[p] = heldInPlan[p]
+            if heldInPlan[p] == 0 { planSoundingStart[p] = -.infinity }
         }
     }
 
@@ -716,6 +741,7 @@ final class MidiTrackPlayer {
         for p in 0..<128 where planSounding[p] > 0 {
             emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(p), 0)
             planSounding[p] = 0
+            planSoundingStart[p] = -.infinity
         }
         // What the recorded controllers left set goes back to rest (after the note-offs).
         guard reset else { return }

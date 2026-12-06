@@ -572,7 +572,15 @@ final class ChannelNode {
         wasPlaying = playing
         let sendKey = articulationKey >= 0 && (articulationPending || started)
         articulationPending = false
-        guard offset != sentBendOffset || sendKey || offset != 0 else { return (events, count) }
+        // A live key and a region note can share a block, and articulation prepends its own
+        // release near the block end. AUv3 schedulers must receive events in sample order.
+        var unordered = false
+        if count > 1 {
+            for i in 1..<count where events[i].sampleOffset < events[i - 1].sampleOffset {
+                unordered = true; break
+            }
+        }
+        guard offset != sentBendOffset || sendKey || offset != 0 || unordered else { return (events, count) }
         let out = scratch.instrumentEvents
         var n = 0
         func add(_ b0: UInt8, _ b1: UInt8, _ b2: UInt8, at frame: Int, length: Int = 3) {
@@ -606,6 +614,19 @@ final class ChannelNode {
             }
             out[n] = e
             n += 1
+        }
+        if n > 1 {
+            // Stable insertion sort, bounded by the preallocated instrument buffer. Normal
+            // blocks are already ordered; only mixed live/clip blocks and articulation move.
+            for i in 1..<n {
+                let event = out[i]
+                var j = i
+                while j > 0 && out[j - 1].sampleOffset > event.sampleOffset {
+                    out[j] = out[j - 1]
+                    j -= 1
+                }
+                out[j] = event
+            }
         }
         return (UnsafePointer(out), n)
     }

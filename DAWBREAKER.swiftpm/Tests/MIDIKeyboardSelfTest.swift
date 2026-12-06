@@ -121,6 +121,9 @@ enum MIDIKeyboardSelfTest {
     // MARK: The player
 
     private static func player(_ check: (Bool, String) -> Void) {
+        check(MIDIEventClock.eventTime(blockStart: 24_000, offset: 240) == 24_240
+              && MIDIEventClock.eventTime(blockStart: 24_480, offset: 0) == 24_480,
+              "R MIDI AUv3: events use the unit's render sample clock, including offsets")
         let frames = 480                          // 120 BPM, 48 kHz: 24 000 frames a beat
         let inbox = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 8)
         let out = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 256)
@@ -130,13 +133,26 @@ enum MIDIKeyboardSelfTest {
         }
         func events(_ n: Int) -> [(UInt8, UInt8, UInt8)] { (0..<n).map { (out[$0].b0, out[$0].b1, out[$0].b2) } }
 
+        var overlap = Region(kind: .midi, name: "OVERLAP", startBeats: 0, lengthBeats: 2)
+        overlap.notes = [MidiNote(pitch: 60, startBeats: 0, lengthBeats: 1),
+                         MidiNote(pitch: 60, startBeats: 0.5, lengthBeats: 1)]
+        let overlapPlan = MidiPlan.build(regions: [overlap])
+        let overlapPlayer = MidiTrackPlayer()
+        _ = overlapPlayer.process(frames: 12_000, host: host(beat: 0, frame: 0), plan: overlapPlan, incoming: inbox, incomingCount: 0, out: out, capacity: 256)
+        var n = overlapPlayer.process(frames: 12_000, host: host(beat: 0.5, frame: 12_000), plan: overlapPlan, incoming: inbox, incomingCount: 0, out: out, capacity: 256)
+        check(events(n).map { $0.0 } == [0x80, 0x90], "R MIDI OVERLAP: a same-pitch retrigger releases then sounds")
+        n = overlapPlayer.process(frames: 12_000, host: host(beat: 1, frame: 24_000), plan: overlapPlan, incoming: inbox, incomingCount: 0, out: out, capacity: 256)
+        check(!events(n).contains { $0.0 == 0x80 }, "R MIDI OVERLAP: the first note's tail cannot silence the second")
+        n = overlapPlayer.process(frames: 12_000, host: host(beat: 1.5, frame: 36_000), plan: overlapPlan, incoming: inbox, incomingCount: 0, out: out, capacity: 256)
+        check(events(n).contains { $0.0 == 0x80 }, "R MIDI OVERLAP: the second note releases at its own end")
+
         // The track's input filter drops another device's keys.
         let p = MidiTrackPlayer()
         p.inputFilter = MIDIInputFilter(port: 2, channel: 0)
         inbox[0] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: 60, b2: 100, port: 1)
         inbox[1] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: 62, b2: 80, port: 2)
         inbox[2] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: 64, b2: 70, port: 0)
-        var n = p.process(frames: frames, host: host(beat: 0, frame: 0, playing: false), plan: .empty, incoming: inbox, incomingCount: 3, out: out, capacity: 256)
+        n = p.process(frames: frames, host: host(beat: 0, frame: 0, playing: false), plan: .empty, incoming: inbox, incomingCount: 3, out: out, capacity: 256)
         let got = events(n)
         check(got.count == 2 && got[0] == (0x90, 62, 80) && got[1] == (0x90, 64, 70),
               "R MIDI KEYBOARDS: the track plays its device and the iPad's keys only, velocity kept (got \(got))")
@@ -155,6 +171,16 @@ enum MIDIKeyboardSelfTest {
         rec.recordRing.drain { recorded.append($0) }
         check(recorded.count == 3 && recorded[0].beat == 4 && recorded[0].data1 == 64 && abs(recorded[1].beat - 4.01) < 1e-9 && recorded[2].status == 0xE0,
               "R MIDI CONTROLS: the take records them at their beats (got \(recorded.map { ($0.beat, $0.status, $0.data1) }))")
+        let retrigger = MidiTrackPlayer()
+        inbox[0] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: 60, b2: 100, port: 1)
+        inbox[1] = AUv3Unit.MIDIEventBytes(sampleOffset: 240, length: 3, b0: 0x90, b1: 60, b2: 90, port: 1)
+        inbox[2] = AUv3Unit.MIDIEventBytes(sampleOffset: 400, length: 3, b0: 0x80, b1: 60, b2: 0, port: 1)
+        _ = retrigger.process(frames: frames, host: h, plan: .empty, incoming: inbox, incomingCount: 3, out: out, capacity: 256)
+        var retriggered: [BeatEventRing.Item] = []
+        retrigger.recordRing.drain { retriggered.append($0) }
+        check(retriggered.map { $0.status & 0xF0 } == [0x90, 0x80, 0x90, 0x80]
+              && retriggered[1].beat == retriggered[2].beat,
+              "R MIDI RECORD: a repeated pitch closes the first onset before the second")
         // During the count-in, moves are kept on the first beat; not recording: nothing kept.
         var countIn = host(beat: 2, frame: 48_000, recording: true)
         countIn.recordFromBeat = 4

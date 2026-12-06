@@ -556,7 +556,10 @@ final class AUv3Unit {
         var bytes = (b0, b1, b2)
         withUnsafeBytes(of: &bytes) { raw in
             let p = raw.baseAddress!.assumingMemoryBound(to: UInt8.self)
-            schedule(AUEventSampleTimeImmediate + AUEventSampleTime(sampleOffset), 0, length, p)
+            // Immediate is a sentinel, not a base timestamp to add a sample offset to.
+            // The next render uses `sampleTime`; schedule this event on that same absolute
+            // timeline so AUv3 MIDI FX and instruments receive it inside the intended block.
+            schedule(AUEventSampleTime(MIDIEventClock.eventTime(blockStart: sampleTime, offset: sampleOffset)), 0, length, p)
         }
     }
 

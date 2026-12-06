@@ -90,6 +90,10 @@ extension Session {
                 project.arrangementMarkers[i].beat = swap.moved(project.arrangementMarkers[i].beat)
             }
             project.arrangementMarkers.sort { $0.beat < $1.beat }
+            for i in project.chordTrack.indices {
+                project.chordTrack[i].beat = swap.moved(project.chordTrack[i].beat)
+            }
+            project.chordTrack.sort { $0.beat < $1.beat }
         }
         selectedRegionID = nil
         selectedRegionIDs = []

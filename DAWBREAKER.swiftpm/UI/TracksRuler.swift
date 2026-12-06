@@ -41,14 +41,15 @@ struct RulerView: View {
     @State private var hoverEnd = false
     @State private var markerMenuBeat = 0.0
     @State private var markerMenuID: UUID? = nil
+    @State private var chordMenuID: UUID? = nil
     @State private var markerToRename: UUID? = nil
     @State private var markerName = ""
     @State private var showingMarkerRename = false
 
     /// The bar ruler's own height (cycle band over bar numbers).
-    static let baseHeight: CGFloat = 36
+    static let baseHeight: CGFloat = 48
     /// The cycle row at the top of the bar ruler (the band's row; the bar numbers sit under it).
-    static var cycleRowHeight: CGFloat { baseHeight * 0.5 }
+    static var cycleRowHeight: CGFloat { 18 }
     /// The ruler column's height: the bar ruler, plus Label Punch's own punch ruler under it
     /// while Label Punch is on (UI/PunchRuler.swift, its own row: nothing drawn over anything).
     static func height(punch: Bool) -> CGFloat { baseHeight + (punch ? PunchRulerView.height : 0) }
@@ -59,8 +60,9 @@ struct RulerView: View {
     @ViewBuilder private var gestureBody: some View {
         let ppb = CGFloat(map.pointsPerBeat)
         let startBeat = map.startBeat
-        let cycleH = height * 0.5
-        let numbersY = cycleH
+        let cycleH = min(Self.cycleRowHeight, height * 0.5)
+        let chordH: CGFloat = height >= Self.baseHeight ? 12 : 0
+        let numbersY = cycleH + chordH
         let x0 = map.x(loop.loopStartBeats)
         let x1 = map.x(loop.loopEndBeats)
         // Bar numbers every 1, 2, 4, 8, 16… bars (steps when zoomed out: 1, 17, 33…),
@@ -112,6 +114,21 @@ struct RulerView: View {
                     .offset(x: map.x(b) + 4, y: numbersY + 2)
                     .allowsHitTesting(false)
             }
+            if chordH > 0 {
+                // The global chord guide uses the same beat map as the clips and bar ticks.
+                // Only visible names become views; the project holds at most 256 events.
+                Rectangle().fill(Hardware.rail.opacity(0.7))
+                    .frame(width: width, height: chordH).offset(y: cycleH)
+                    .allowsHitTesting(false)
+                ForEach(session.project.chordTrack.filter { map.x($0.beat) >= -40 && map.x($0.beat) < width }) { chord in
+                    Text(chord.name(in: session.project.key))
+                        .font(PrecisionHUD.digits(10))
+                        .foregroundStyle(Hardware.capBlue)
+                        .fixedSize()
+                        .offset(x: map.x(chord.beat) + 3, y: cycleH)
+                        .allowsHitTesting(false)
+                }
+            }
             // Marker flags share BeatMap with the ruler, clips and playhead. Canvas keeps the
             // full project marker list from creating one SwiftUI view per flag during a pinch.
             Canvas { context, size in
@@ -149,6 +166,12 @@ struct RulerView: View {
             .onChanged { g in step(g, cycleH: cycleH, x0: x0, x1: x1) }
             .onEnded { g in ended(g) })
         .dawContextMenu {
+            if let chordID = chordMenuID, let chord = session.project.chordTrack.first(where: { $0.id == chordID }) {
+                chordChoices(at: chord.beat, existing: chordID)
+                Button("Remove Chord", role: .destructive) { session.removeChord(chordID) }
+            } else if markerMenuID == nil {
+                chordChoices(at: markerMenuBeat, existing: nil)
+            }
             if let id = markerMenuID, let marker = session.project.arrangementMarkers.first(where: { $0.id == id }) {
                 Button("Go to \(marker.name)") { session.locate(beats: marker.beat) }
                 Button("Rename Marker…") {
@@ -199,6 +222,8 @@ struct RulerView: View {
             let beat = max(0, Double(map.beat(at: point.x)))
             markerMenuBeat = min(session.project.songEndBeats, beat)
             markerMenuID = session.project.arrangementMarkers.first { abs(map.x($0.beat) - point.x) <= 7 }?.id
+            chordMenuID = point.y >= cycleH && point.y < numbersY
+                ? session.project.chordTrack.first { abs(map.x($0.beat) - point.x) <= 8 }?.id : nil
         }
         .alert("Rename Marker", isPresented: $showingMarkerRename) {
             TextField("Marker name", text: $markerName)
@@ -209,7 +234,7 @@ struct RulerView: View {
             }
         }
         .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { tap in
-            if tap.location.y >= cycleH { session.cycleAroundSelection() }
+            if tap.location.y >= numbersY { session.cycleAroundSelection() }
         })
         .onChange(of: pressing) { on in if !on { cancelled() } }
         // Trackpad / mouse: over a loop point the pointer turns into the resize pointer and the
@@ -231,6 +256,26 @@ struct RulerView: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { session.toggleLoop() }
         .accessibilityAction(named: "Add Marker at Playhead") { session.addArrangementMarker(at: session.playheadBeats) }
+    }
+
+    @ViewBuilder private func chordChoices(at beat: Double, existing: UUID?) -> some View {
+        Menu(existing == nil ? "Add Chord Here" : "Change Chord") {
+            ForEach(0..<12, id: \.self) { root in
+                Menu(ChordSpelling.name(root, flats: ChordSpelling.usesFlats(root: session.project.key.root, minor: session.project.key.minor))) {
+                    ForEach(0..<3, id: \.self) { level in
+                        Menu(["Triads", "Sevenths", "Extended"][level]) {
+                            ForEach(ChordShape.all.filter { $0.level == level }, id: \.id) { shape in
+                                Button(ChordSpelling.name(root, flats: false) + shape.symbol) {
+                                    if let existing { session.changeChord(existing, root: root, shapeID: shape.id) }
+                                    else { session.setChord(at: beat, root: root, shapeID: shape.id) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .disabled(beat >= session.project.songEndBeats || (existing == nil && session.project.chordTrack.count >= ChordTrackEvent.maximumCount))
     }
 
     /// One step of a press on the bar ruler: the cycle row edits the cycle, the bar-number row
@@ -528,7 +573,7 @@ struct PlayheadView: View {
 struct PlayheadGrabArea: Shape {
     let skipPunchRow: Bool
     func path(in rect: CGRect) -> Path {
-        let top = RulerView.cycleRowHeight, numbersEnd = RulerView.baseHeight
+        let top = RulerView.baseHeight - 18, numbersEnd = RulerView.baseHeight
         let lanes = RulerView.height(punch: skipPunchRow)
         var p = Path()
         p.addRect(CGRect(x: rect.minX, y: top, width: rect.width, height: max(0, numbersEnd - top)))

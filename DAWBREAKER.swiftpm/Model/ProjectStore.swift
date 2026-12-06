@@ -379,8 +379,8 @@ final class ProjectStore {
             || MidiEffectCatalog.descriptor(for: typeID) != nil
     }
 
-    /// Older formats are brought up to date here. Version 1 is the first, so there is nothing
-    /// to do yet; the hook exists so the day the format changes, the old files keep opening.
+    /// Older formats are brought up to date here. Version 2 adds the optional chord track;
+    /// Project decoding supplies an empty guide for a version 1 song.
     static func migrate(_ project: Project) throws -> Project {
         var p = project
         guard p.formatVersion <= Project.currentFormatVersion else {

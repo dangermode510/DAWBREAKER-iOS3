@@ -295,6 +295,8 @@ final class Session: ObservableObject {
     var recordTimer: Timer?
     /// Notes held while recording: pitch → (song beat, velocity).
     var openRecordNotes: [Int: (Double, Int)] = [:]
+    /// Stable MIDI destination for an active take, even if focus changes in another window.
+    var midiTakeTrackID: UUID?
     var recordRegionID: UUID?
     /// Every clip the take running now (or just ended) wrote, oldest first; the
     /// newest on the focused track is selected when it ends, never automatically grouped

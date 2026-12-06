@@ -1,0 +1,59 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+@MainActor extension SelfTest {
+    static func chordTrackRegressions(_ check: (Bool, String) -> Void) {
+        let c = ChordTrackEvent(beat: 2.5, root: 0, shapeID: ChordShape.major7.id)
+        let g = ChordTrackEvent(beat: 7, root: 7, shapeID: ChordShape.dominant7.id)
+        let malformed = [ChordTrackEvent(beat: .nan, root: 0, shapeID: "maj"),
+                         ChordTrackEvent(beat: -1, root: 0, shapeID: "maj"),
+                         ChordTrackEvent(beat: 16, root: 0, shapeID: "maj"),
+                         ChordTrackEvent(beat: 4, root: 12, shapeID: "maj"),
+                         ChordTrackEvent(beat: 4, root: 0, shapeID: "unknown"), g, c, c]
+        let clean = ChordTrackEvent.recalled(malformed, songEnd: 16)
+        check(clean == [c, g], "R CHORD TRACK: recall sorts fractional beats and removes corrupt or duplicate events")
+        check(ChordTrackEvent.active(at: 2.49, in: clean) == nil
+              && ChordTrackEvent.active(at: 2.5, in: clean) == c
+              && ChordTrackEvent.active(at: 6.99, in: clean) == c
+              && ChordTrackEvent.active(at: 7, in: clean) == g,
+              "R CHORD TRACK: a chord lasts until the next event at its exact beat")
+        let many = (0..<300).map { ChordTrackEvent(beat: Double($0), root: 0, shapeID: "maj") }
+        check(ChordTrackEvent.recalled(many, songEnd: 400).count == ChordTrackEvent.maximumCount,
+              "R CHORD TRACK: saved events are bounded")
+        var project = Project.new()
+        project.lengthBars = 4
+        project.chordTrack = clean
+        if let bytes = try? JSONEncoder().encode(project), let recalled = try? JSONDecoder().decode(Project.self, from: bytes) {
+            check(recalled.chordTrack == clean, "R CHORD TRACK: project save and recall preserve chords and identities")
+        } else { check(false, "R CHORD TRACK: project save and recall encode") }
+        if let bytes = try? JSONEncoder().encode(project),
+           var legacy = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any] {
+            legacy.removeValue(forKey: "chordTrack")
+            legacy["formatVersion"] = 1
+            if let oldBytes = try? JSONSerialization.data(withJSONObject: legacy),
+               let recalled = try? JSONDecoder().decode(Project.self, from: oldBytes) {
+                check(recalled.chordTrack.isEmpty, "R CHORD TRACK: version 1 songs open without a chord guide")
+            } else { check(false, "R CHORD TRACK: version 1 project decodes") }
+        } else { check(false, "R CHORD TRACK: version 1 fixture encodes") }
+
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-CHORD-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = Session(engine: AudioEngine(), store: ProjectStore(root: root))
+        session.setChord(at: 4, root: 0, shapeID: "min")
+        guard let first = session.project.chordTrack.first else {
+            check(false, "R CHORD TRACK: ruler action creates a chord"); return
+        }
+        session.changeChord(first.id, root: 7, shapeID: "7")
+        check(session.project.chordTrack.count == 1 && session.project.chordTrack[0].id == first.id
+              && session.project.chordTrack[0].root == 7,
+              "R CHORD TRACK: changing the harmony keeps the event identity")
+        session.undo()
+        check(session.project.chordTrack == [first], "R CHORD TRACK: chord change undoes")
+        session.redo()
+        check(session.project.chordTrack.first?.root == 7, "R CHORD TRACK: chord change redoes")
+        session.removeChord(first.id)
+        check(session.project.chordTrack.isEmpty, "R CHORD TRACK: removal is applied")
+        session.undo()
+        check(session.project.chordTrack.first?.id == first.id, "R CHORD TRACK: removal undoes")
+    }
+}
