@@ -243,7 +243,6 @@ final class MIDIInput: ObservableObject {
         }
         let remote = self.remote
         let port = sourcePortsByRef[source] ?? MIDIPortIDs.onScreen
-        var parser = parsers[source] ?? MIDIByteParser()
         var messages: [MIDIMessage] = []
         var system: [(MIDIMessage, UInt64)] = []
         var sysex: [[UInt8]] = []
@@ -254,11 +253,13 @@ final class MIDIInput: ObservableObject {
             let data = UnsafeRawPointer(packet).advanced(by: dataOffset).assumingMemoryBound(to: UInt8.self)
             let bytes = UnsafeBufferPointer(start: data, count: Int(packet.pointee.length))
             let stamp = packet.pointee.timeStamp
-            parser.consume(bytes, message: { messages.append($0) },
-                           system: { system.append(($0, stamp)) }, sysex: { sysex.append($0) })
+            // Mutate this endpoint's parser in place: copying it out of the dictionary would
+            // share its pending/SysEx Array storage and trigger copy-on-write on each packet.
+            parsers[source, default: MIDIByteParser()].consume(
+                bytes, message: { messages.append($0) },
+                system: { system.append(($0, stamp)) }, sysex: { sysex.append($0) })
             packet = UnsafePointer(MIDIPacketNext(packet))
         }
-        parsers[source] = parser
         parserLock.unlock()
         if let follower = clockFollower {
             for (m, stamp) in system { follower.handle(status: m.status, data1: m.data1, data2: m.data2, timeStamp: stamp) }
