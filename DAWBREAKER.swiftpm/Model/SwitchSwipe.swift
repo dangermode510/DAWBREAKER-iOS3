@@ -1,4 +1,5 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Combine
 import Foundation
 
 // MARK: - Swipe across M or S keys
@@ -8,7 +9,7 @@ import Foundation
 // a hardware console. One undo step for the whole swipe. A plain tap still toggles one key.
 // The rules are here (tools/solo lifts them); the gesture is UI/SwitchSwipeGesture.swift.
 
-enum SwitchSwipeKind {
+enum SwitchSwipeKind: Equatable {
     case mute, solo
 
     func value(_ t: Track) -> Bool {
@@ -67,12 +68,19 @@ extension Project {
     }
 }
 
-/// The swipe in progress (main thread). Not observed: the keys redraw from the project.
-final class SwitchSwipeBox {
+/// The swipe in progress (main thread). Only start/end is observed by the mixer scroll view;
+/// the keys redraw from the project.
+final class SwitchSwipeBox: ObservableObject {
     var run: SwitchSwipeRun?
+    /// Changes only at gesture start and end; the mixer uses it to hold its scroll without
+    /// redrawing every strip each time the finger reaches another channel.
+    @Published private(set) var active = false
+    func begin(_ run: SwitchSwipeRun) { self.run = run; active = true }
+    func end() { run = nil; active = false }
     /// The key a swipe started on, and when it ended: that key's own tap, which the system may
     /// still deliver as the finger lifts, is not a second toggle.
     var endedStart: UUID?
+    var endedKind: SwitchSwipeKind?
     var endedAt: TimeInterval = 0
     static let tapGrace: TimeInterval = 0.35
 }
@@ -85,7 +93,7 @@ extension Session {
         if switchSwipe.run == nil {
             guard let t = project.track(start) else { return }
             let run = SwitchSwipeRun(kind: kind, start: start, current: kind.value(t))
-            switchSwipe.run = run
+            switchSwipe.begin(run)
             edit(kind.undoLabel(run.turnOn)) { $0.applySwipe(run, to: start) }
         }
         guard let id, var run = switchSwipe.run, run.reach(id) else { return }
@@ -98,14 +106,16 @@ extension Session {
     func endSwitchSwipe() {
         guard let run = switchSwipe.run else { return }
         switchSwipe.endedStart = run.start
+        switchSwipe.endedKind = run.kind
         switchSwipe.endedAt = ProcessInfo.processInfo.systemUptime
-        switchSwipe.run = nil
+        switchSwipe.end()
     }
 
     /// A key's tap counts unless it is the key a swipe is running from or just ended on.
-    func switchTapAllowed(_ id: UUID) -> Bool {
-        if switchSwipe.run?.start == id { return false }
+    func switchTapAllowed(_ id: UUID, kind: SwitchSwipeKind? = nil) -> Bool {
+        if let run = switchSwipe.run, run.start == id, kind == nil || run.kind == kind { return false }
         if switchSwipe.endedStart == id,
+           kind == nil || switchSwipe.endedKind == kind,
            ProcessInfo.processInfo.systemUptime - switchSwipe.endedAt < SwitchSwipeBox.tapGrace { return false }
         return true
     }

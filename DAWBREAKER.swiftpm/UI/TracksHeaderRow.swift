@@ -54,7 +54,7 @@ struct TrackHeaderRow: View {
             HStack(spacing: tight ? 3 : 4) {
                 if session.headerButtons.contains(.mute) {
                     altKey("M", on: live.mute, color: Analog.audioBlue, name: "Mute", size: k) {
-                        if session.switchTapAllowed(track.id) { session.setMute(track.id, !live.mute) }
+                        if session.switchTapAllowed(track.id, kind: .mute) { session.setMute(track.id, !live.mute) }
                     }
                         .implicitMute(live.implicitMute && !live.mute, color: Analog.audioBlue, corner: 5)
                         // Slide up or down from here: every track passed takes the same mute.
@@ -62,7 +62,7 @@ struct TrackHeaderRow: View {
                 }
                 if session.headerButtons.contains(.solo) {
                     altKey("S", on: live.solo, color: Analog.vocalAmber, name: "Solo", size: k) {
-                        if session.switchTapAllowed(track.id) { session.pressSolo(track.id) }
+                        if session.switchTapAllowed(track.id, kind: .solo) { session.pressSolo(track.id) }
                     }
                         .soloSafeMark(live.soloSafe, color: Hardware.textPrimary)
                         .switchSwipe(.solo, channel: track.id)

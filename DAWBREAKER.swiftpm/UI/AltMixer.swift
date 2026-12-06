@@ -18,6 +18,7 @@ struct AltMixerView: View {
     @AppStorage("DAWBREAKER.AltMixerTab.v1") private var tab = "Tracks"
     @AppStorage(MIDIPreviewColors.mixerKey) private var multibandMIDI = true
     @AppStorage(MIDIPreviewColors.mixerAudioKey) private var multibandAudio = true
+    @State private var swipeTargets = MixerSwipeTargets()
     static let stripWidth: CGFloat = 164
     /// The folder bands over the strips (UI/MixerFolderRail.swift).
     static let rail = MixerRailStyle(level: 8, gap: 4, bridge: 0, inset: 8)
@@ -28,6 +29,7 @@ struct AltMixerView: View {
         // subtracks' strips, as in the Tracks area. Returns has no folders.
         let returns = tab == "Returns"
         let layout = session.mixerLayout(returns ? .returns : .tracks)
+        let _ = swipeTargets.configure(ids: layout.strips.map(\.id), width: Self.stripWidth, spacing: 0)
         let railHeight = AltMixerView.rail.height(depth: layout.depth)
         let master = session.project.master
         let masterRows = PluginSlotRows(midi: nil, audio: master.rack.quickLoaded.count + 1)
@@ -39,7 +41,8 @@ struct AltMixerView: View {
                     let stripHeight = max(AltStrip.minimumHeight + slotHeight, geo.size.height - 12 - railHeight - ShownScrollBar.room)
                     MixerStripScroller(layout: layout, stripWidth: AltMixerView.stripWidth, spacing: 0, alignment: .top,
                                        rail: AltMixerView.rail, placeholderHeight: stripHeight) { s, meter in
-                        AltStrip(state: s, slotRows: layout.slotRows, live: session.live(s.id), meter: meter)
+                        AltStrip(state: s, slotRows: layout.slotRows, live: session.live(s.id), meter: meter,
+                                 swipeTargets: swipeTargets)
                             .equatable()
                             .frame(height: stripHeight)
                     } empty: {
@@ -122,12 +125,14 @@ private struct AltStrip: View, Equatable {
     let live: ChannelLive
     /// Not observed here: the meter ticks every frame; only AltSegmentMeter watches it.
     let meter: ChannelMeter
+    let swipeTargets: MixerSwipeTargets
     @PaletteWatch() private var paletteWatch: ColorPalette
     @SessionRef private var session: Session
     @State private var stripPrompt: MixerStripPrompt? = nil
 
     static func == (a: AltStrip, b: AltStrip) -> Bool {
         a.state == b.state && a.slotRows == b.slotRows && a.live === b.live && a.meter === b.meter
+            && a.swipeTargets === b.swipeTargets
     }
 
     private var id: UUID { state.id }
@@ -167,10 +172,16 @@ private struct AltStrip: View, Equatable {
             // M S I R: four equal places on every strip (an empty place where a channel has no I
             // or R), so the keys line up across the mixer.
             HStack(spacing: 4) {
-                key("M", on: state.mute, color: Analog.audioBlue, name: "Mute") { session.setMute(id, !state.mute) }
+                key("M", on: state.mute, color: Analog.audioBlue, name: "Mute") {
+                    if session.switchTapAllowed(id, kind: .mute) { session.setMute(id, !state.mute) }
+                }
                     .implicitMute(state.implicitMute && !state.mute, color: Analog.audioBlue, corner: AltShell.corner)
-                key("S", on: state.solo, color: Analog.vocalAmber, name: "Solo") { session.pressSolo(id) }
+                    .mixerSwitchSwipe(.mute, channel: id, targets: swipeTargets)
+                key("S", on: state.solo, color: Analog.vocalAmber, name: "Solo") {
+                    if session.switchTapAllowed(id, kind: .solo) { session.pressSolo(id) }
+                }
                     .soloSafeMark(state.soloSafe, color: paletteWatch.textPrimary)
+                    .mixerSwitchSwipe(.solo, channel: id, targets: swipeTargets)
                 if state.hasMonitorKey {
                     MonitorKeyAlt(channelID: id, name: state.name, state: state.monitorKey, hold: state.monitorHold,
                                   width: AltStrip.keyWidth, height: 36, corner: AltShell.corner, fontSize: 16)

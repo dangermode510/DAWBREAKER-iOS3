@@ -602,11 +602,19 @@ or a device report is cited. Linux checks compile only the sources they list.
 - Swipe across header M / S: `Model/SwitchSwipe.swift` (set, not toggle; each key once; one undo
   step: the first key is an `edit`, the rest join it), `UI/SwitchSwipeGesture.swift` (10 pt
   before it becomes a swipe; finger height read in the header column's own space).
+- Mixer M / S now uses the same edit and undo step. Its key drag reads horizontal content
+  coordinates from the strip row and finds the channel under the finger in constant time;
+  a vertical scroll or two-finger touch does not start the swipe. The scroll view pauses only
+  during an active swipe; the active flag publishes only at start/end. Tap suppression now
+  remembers M versus S, so a swipe on one does not eat a quick tap on the other. Source:
+  `Model/SwitchSwipe.swift`, `UI/SwitchSwipeGesture.swift`, `UI/MixerStripParts.swift`,
+  `UI/AltMixer.swift`, `UI/TracksHeaderRow.swift`.
 - Coverage: `tools/solo/check.sh` (31 rules lifted from the sources), in-app R SIGNAL FLOW lines
   (implicit mute in the strip state, Solo Safe, ⌥ exclusive with one undo, swipe with one undo).
-- Not yet: swipe on Mixer strips and on R (record arm asks for the microphone and starts the
-  record loop per track, so it needs its own pass); a touch-only way to Exclusive Solo. Gesture
-  arbitration against the header's hold-to-reorder is untested on iPad.
+- Not yet: swipe on R (record arm asks for the microphone and starts the record loop per track,
+  so it needs its own pass); a touch-only way to Exclusive Solo. Mixer swipe and gesture
+  arbitration against the header's hold-to-reorder need owner iPad testing; no tests were run
+  for the mixer change at the owner's request.
 
 ### Batch 4 (2026-12-01): SHAPESHIFT
 - Shared engine pieces, not copies: `PeriodHead` (the pitch-synchronous read head from PITCHLINE's
@@ -708,7 +716,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Implicit (solo) mute shown, synchronized flashing | Built, Device | Batch 5; headers, Mixer, Fader window, sequencer lanes |
 | Solo Safe, Exclusive Solo | Built | Batch 5; Exclusive Solo needs a keyboard (⌥) |
 | Multiple solos | Built | `Project.soloedChannels()` |
-| Swipe across M/S/R | Partial | Batch 5: header M and S; Mixer strips and R missing |
+| Swipe across M/S/R | Partial, Device | Batch 5: header and mixer M/S coded; R missing, mixer swipe needs iPad test |
 | Record-arm indicators | Built | headers and mixer |
 | Double-tap reset, Shift fine drag | Built | knobs and faders (dawbreaker-virtual-knobs) |
 | Option-click reset | Built, Device | Batch 8: knobs, faders, sliders, inspector values, clip gain |

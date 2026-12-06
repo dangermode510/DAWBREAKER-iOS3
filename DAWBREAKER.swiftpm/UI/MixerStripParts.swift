@@ -183,6 +183,7 @@ struct MixerStripScroller<Strip: View, Empty: View>: View {
                         .feedsScrollBars(x: barX, y: barY)
                 }
                 .scrollHeldDuringTrackReorder(session.trackReorder)
+                .modifier(HoldMixerScrollDuringSwitchSwipe(box: session.switchSwipe))
                 .bouncesOnlyWhereItScrolls()
                 // A new, searched or picked track: its strip scrolls into view (Model/TrackFocus.swift).
                 // Read with onReceive, so asking never redraws the row; scrolled on the next turn
@@ -225,7 +226,15 @@ struct MixerStripScroller<Strip: View, Empty: View>: View {
             }
             if layout.strips.isEmpty { empty() }
         }
+        .coordinateSpace(name: SwitchSwipeSpace.mixer)
     }
+}
+
+/// Only this wrapper watches swipe start/end. Individual keys and meters do not redraw for
+/// every crossed channel, and the scroll view resumes as soon as the swipe ends.
+private struct HoldMixerScrollDuringSwitchSwipe: ViewModifier {
+    @ObservedObject var box: SwitchSwipeBox
+    func body(content: Content) -> some View { content.scrollDisabled(box.active) }
 }
 
 /// A track strip slides while a track is dragged sideways; aux returns don't.
