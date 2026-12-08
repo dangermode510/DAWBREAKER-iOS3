@@ -219,6 +219,7 @@ struct MachinedKnob: View {
     var onEnd: () -> Void = {}
 
     @State private var editing = false
+    @State private var hovering = false
 
     private var normalized: Double { spec.normalized(value) }
     private var angle: Angle { .degrees(KnobTurn.angle(normalized)) }
@@ -258,6 +259,7 @@ struct MachinedKnob: View {
             }
             .frame(width: diameter + 8, height: diameter + 8)
             .contentShape(Rectangle())
+            .knobHover($hovering)
             .knobTurn(value: normalized,
                       onBegin: { editing = true; onBegin() },
                       onChange: { value = spec.denormalized($0) },
@@ -278,7 +280,7 @@ struct MachinedKnob: View {
                               size: 8, color: editing ? Hardware.amber : pal.textPrimary)
                     .frame(height: 10)
                 // The value under the name (Settings › Knobs › Show Knob Values: Always).
-                if !editing { KnobValueTag(text: spec.formatted(value), active: false, fontSize: 8) }
+                if !editing { KnobValueTag(text: spec.formatted(value), active: false, fontSize: 8, hovered: hovering) }
             }
         }
     }
@@ -553,8 +555,8 @@ struct ConsoleKeyCap: View {
 // MARK: - Knob value tag
 
 /// A knob's value, in its units. Small and dark under the knob (when Settings › Knobs › Show
-/// Knob Values is Always, the default); big and amber above it while the knob turns (always). Never takes
-/// touches.
+/// Knob Values is Always, the default, or while a pointer rests over the knob: `hovered`); big
+/// and amber above it while the knob turns (always). Never takes touches.
 struct KnobValueTag: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Environment(\.pluginFace) private var onFace
@@ -562,6 +564,7 @@ struct KnobValueTag: View {
     let text: String
     let active: Bool
     let fontSize: CGFloat
+    var hovered = false
     @AppStorage(KnobValueTag.alwaysKey) private var always = true
 
     var body: some View {
@@ -577,7 +580,7 @@ struct KnobValueTag: View {
                 .fixedSize()
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-        } else if active || always {
+        } else if active || always || hovered {
             let size = active ? fontSize * 1.35 : fontSize
             Text(text)
                 .font(.system(size: size, weight: .bold, design: .monospaced))

@@ -177,11 +177,13 @@ private struct AltStrip: View, Equatable {
                 }
                     .implicitMute(state.implicitMute && !state.mute, color: Analog.audioBlue, corner: AltShell.corner)
                     .mixerSwitchSwipe(.mute, channel: id, targets: swipeTargets)
+                    .momentaryHold(.mute, channel: id)
                 key("S", on: state.solo, color: Analog.vocalAmber, name: "Solo") {
                     if session.switchTapAllowed(id, kind: .solo) { session.pressSolo(id) }
                 }
                     .soloSafeMark(state.soloSafe, color: paletteWatch.textPrimary)
                     .mixerSwitchSwipe(.solo, channel: id, targets: swipeTargets)
+                    .momentaryHold(.solo, channel: id)
                 if state.hasMonitorKey {
                     MonitorKeyAlt(channelID: id, name: state.name, state: state.monitorKey, hold: state.monitorHold,
                                   width: AltStrip.keyWidth, height: 36, corner: AltShell.corner, fontSize: 16)
@@ -189,7 +191,10 @@ private struct AltStrip: View, Equatable {
                     Color.clear.frame(width: AltStrip.keyWidth, height: 36)
                 }
                 if state.hasRecordKey {
-                    key("R", on: state.armed, color: Analog.recordRed, name: "Record arm") { session.select(id); session.toggleRecord() }
+                    key("R", on: state.armed, color: Analog.recordRed, name: "Record arm") {
+                        if session.switchTapAllowed(id, kind: .arm) { session.select(id); session.toggleRecord() }
+                    }
+                        .mixerSwitchSwipe(.arm, channel: id, targets: swipeTargets)
                 } else {
                     Color.clear.frame(width: AltStrip.keyWidth, height: 36)
                 }

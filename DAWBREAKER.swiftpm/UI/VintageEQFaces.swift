@@ -126,10 +126,30 @@ private struct VintageTouchLayer: View {
     @State private var touch: VintageTouch?
     @State private var started = false
     @State private var taps = VintageTaps()
+    /// The knob, selector or fader a pointer rests on (trackpad, mouse, Pencil).
+    @State private var hovered: Int?
 
     var body: some View {
         Color.clear
             .contentShape(Rectangle())
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let p):
+                    let index = panel.control(at: CGPoint(x: p.x / scale, y: p.y / scale))
+                    if hovered != index { hovered = index }
+                case .ended:
+                    if hovered != nil { hovered = nil }
+                }
+            }
+            // The value of the control being turned, or the one the pointer rests on: these faces
+            // print no readouts of their own. Toggles and choices show their state already.
+            .overlay(alignment: .topLeading) {
+                if let i = touch?.index ?? hovered, let tag = valueTag(i) {
+                    KnobValueTag(text: tag.text, active: touch != nil, fontSize: 11, hovered: true)
+                        .position(tag.at)
+                        .allowsHitTesting(false)
+                }
+            }
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local)
                 .onChanged { g in
                     if !started {
@@ -150,6 +170,29 @@ private struct VintageTouchLayer: View {
             .cursorZone(.parameter)
             .onDisappear { finish() }
             .accessibilityElement(children: .ignore)
+    }
+
+    /// The tag for control `i`: its value in its units, just above the part (screen points).
+    private func valueTag(_ i: Int) -> (text: String, at: CGPoint)? {
+        guard panel.controls.indices.contains(i) else { return nil }
+        let control = panel.controls[i]
+        let resolved = control.resolved(face.value)
+        switch resolved.action {
+        case .knob, .selector, .fader: break
+        case .toggle, .choose: return nil
+        }
+        let spec = face.spec(resolved.id)
+        let v = face.value(resolved.id)
+        let text = ParameterDisplay.text(spec, v, context: nil) ?? spec.formatted(v, context: nil)
+        let top: CGFloat = {
+            switch control.hit {
+            case let .disc(c, r): return c.y - r
+            case let .ring(c, _, outer): return c.y - outer
+            case let .box(r): return r.minY
+            }
+        }()
+        let x = control.hit.target.x
+        return (text, CGPoint(x: x * scale, y: max(12, top * scale - 14)))
     }
 
     private func isStepped(_ t: VintageTouch) -> Bool {

@@ -580,6 +580,7 @@ private struct CompKnobView: View {
     let spec: CompKnobSpec
     let scale: CGFloat
     @State private var turning = false
+    @State private var hovering = false
 
     var body: some View {
         let p = face.spec(spec.id)
@@ -623,8 +624,9 @@ private struct CompKnobView: View {
                   onChange: { t in face.set(spec.id, target(t)) },
                   onEnd: { turning = false; face.end() },
                   onDoubleTap: { face.begin(); face.set(spec.id, p.defaultValue); face.end() })
+        .knobHover($hovering)
         .overlay(alignment: .top) {
-            if turning {
+            if turning || hovering {
                 Text(readout(p, value))
                     .font(.system(size: 13 / max(scale, 0.2) * 0.55, weight: .bold)).monospacedDigit()
                     .foregroundStyle(Color(white: 0.95))

@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - The swipe across M / S keys (Model/SwitchSwipe.swift)
+// MARK: - The swipe across M / S / R keys and the M / S hold (Model/SwitchSwipe.swift)
 //
 // On each header M and S key, beside its tap. The drag only becomes a swipe once the finger has
 // moved 10 pt, so a tap is still a tap, and only from a real press (a two-finger trackpad scroll
@@ -86,7 +86,34 @@ private struct MixerSwitchSwipeGesture: ViewModifier {
     }
 }
 
+/// Held still, an M or S key is momentary (Model/SwitchSwipe.swift, MomentaryHold). The press is
+/// watched beside the key's own tap: a long press that never completes reports only down and up,
+/// and gives way once the finger moves 10 pt (a swipe).
+private struct MomentaryHoldGesture: ViewModifier {
+    let kind: SwitchSwipeKind
+    let channelID: UUID
+    @EnvironmentObject private var session: Session
+    @GestureState private var pressing = false
+
+    func body(content: Content) -> some View {
+        content
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: .infinity, maximumDistance: 10)
+                    .updating($pressing) { value, state, _ in state = value }
+            )
+            .onChange(of: pressing) { down in
+                session.switchKeyPressing(kind, channel: channelID, down: down)
+            }
+            .onDisappear { session.switchKeyPressing(kind, channel: channelID, down: false) }
+    }
+}
+
 extension View {
+    /// Held still, the key flips only while it is held.
+    func momentaryHold(_ kind: SwitchSwipeKind, channel: UUID) -> some View {
+        modifier(MomentaryHoldGesture(kind: kind, channelID: channel))
+    }
+
     /// Lets a header's M or S key start a swipe that sets the keys it passes.
     func switchSwipe(_ kind: SwitchSwipeKind, channel: UUID) -> some View {
         modifier(SwitchSwipeGesture(kind: kind, channelID: channel))

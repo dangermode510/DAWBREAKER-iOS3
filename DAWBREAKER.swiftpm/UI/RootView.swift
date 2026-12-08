@@ -304,6 +304,10 @@ struct RootView: View {
         // The pointer takes the picked tool's shape (UI/ToolCursor.swift): a background view
         // that hooks the window's pointer, drawing nothing and taking no touches.
         .background(ToolCursorHost(session: session))
+        // Three fingers anywhere: tap to undo, double-tap to redo (UI/UndoTapTracker.swift).
+        // Not on the Projects page, where there is no song to step back through.
+        .background(UndoTapLayer(undo: { if !session.projectsPageShowing { session.undo() } },
+                                 redo: { if !session.projectsPageShowing { session.redo() } }))
         // Export Mix (UI/ExportMixWindow.swift): WAV first, MP3, the other formats; its card has
         // the same scrim as every modal card.
         .overlay {

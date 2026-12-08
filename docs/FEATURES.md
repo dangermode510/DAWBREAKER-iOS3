@@ -803,3 +803,8 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Vocal expansion rebalance: exactly 100 additional stock-only patches (20 hip-hop leads, 20 rap/trap leads, 20 R&B leads, 15 ad-lib/double/backing and 25 creative). The original 20 vocal patches and separate voice-over remain. Five overlapping supporting presets were retired without reusing their IDs.
 
 - Piano roll selection labels: selected single notes show key-aware pitch names; simultaneous chord selections show chord symbol on the highest note and Roman numeral (project key, including chromatic alterations) on the middle note. Separate progression events are labeled separately. Existing canvas and cached chord recognition, no DSP. Stamp chord menu now assigns the secondary instead of latching the primary; all editor primary tools reset on Command release without losing secondary assignments. A Command stamp released before the pointer lifts is canceled.
+- **Swipe across R** (audio tracks arm or disarm in one swipe, headers and mixer, one undo). Next build
+- **Momentary M / S** (hold 0.35 s: on only while held, no undo step). Next build
+- **Values on hover** on plug-in face knobs (vintage faces, Console E, Red Clip, MS26 screen, hardware, gear and approved faces; VirtualKnob with Show Knob Values off). Next build
+- **Three-finger tap undo, three-finger double-tap redo**, app-wide (window tracker); piano roll two-finger undo removed. Next build
+- **Pencil hover previews** in Tracks lanes (one-bar ghost) and automation lanes (ghost point). Next build

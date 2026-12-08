@@ -137,6 +137,8 @@ struct AutomationLaneView: View {
     @State private var copyOffset: (beat: Double, value: Double)? = nil
     /// The last step of a point drag (the drawing follows Shift going down or up mid-drag).
     @State private var lastPointDrag: (h: CGFloat, translation: CGSize)? = nil
+    /// Pencil hover over empty lane: the point a tap would add (snapped beat, value).
+    @State private var pencilGhost: AutomationGhost? = nil
 
     private var target: AutomationTarget { session.shownAutomationTarget(track.id) }
     private var range: ClosedRange<Double> { target.range(in: track) }
@@ -272,6 +274,11 @@ struct AutomationLaneView: View {
                         ctx.stroke(Path(ellipseIn: r), with: .color(Hardware.textPrimary), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2]))
                     }
                 }
+                // Pencil hover: where a tap would add its point, outlined until the tap.
+                if let g = pencilGhost, case .none = drag {
+                    let r = CGRect(x: x(g.beat) - 5, y: y(g.value, h) - 5, width: 10, height: 10)
+                    ctx.stroke(Path(ellipseIn: r), with: .color(color), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2]))
+                }
                 // The Pointer's drag-select box.
                 if let b = band {
                     let x0 = x(b.startBeat), x1 = x(b.endBeat(pointsPerBeat: pointsPerBeat))
@@ -290,7 +297,15 @@ struct AutomationLaneView: View {
             .onReceive(session.copyKey.$held) { _ in
                 if let last = lastPointDrag { stepPoints(translation: last.translation, h: last.h) }
             }
-            .onContinuousHover(coordinateSpace: .local) { cursorHover($0, pts, h) }
+            .onContinuousHover(coordinateSpace: .local) { phase in
+                cursorHover(phase, pts, h)
+                let next: AutomationGhost? = {
+                    guard tool == .pencil, case .active(let p) = phase, case .none = drag,
+                          point(at: p, pts, h) == nil, handle(at: p, pts, h) == nil else { return nil }
+                    return AutomationGhost(beat: session.snapBeat(beat(forX: p.x)), value: value(forY: p.y, h))
+                }()
+                if next != pencilGhost { pencilGhost = next }
+            }
             .onDisappear { CursorEngine.shared.leave(cursorSource) }
             // Right-click / Control-click / two-finger click: the lane's menu; the point under
             // the pointer is selected first when it isn't already.
@@ -613,4 +628,10 @@ struct AutomationCopyMenu: View {
         }
         .disabled(track.lane(for: from)?.points.isEmpty ?? true)
     }
+}
+
+/// Where a Pencil tap on an automation lane would add its point (shown while hovering).
+struct AutomationGhost: Equatable {
+    let beat: Double
+    let value: Double
 }

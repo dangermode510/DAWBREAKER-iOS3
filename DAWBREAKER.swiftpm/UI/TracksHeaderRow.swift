@@ -59,6 +59,7 @@ struct TrackHeaderRow: View {
                         .implicitMute(live.implicitMute && !live.mute, color: Analog.audioBlue, corner: 5)
                         // Slide up or down from here: every track passed takes the same mute.
                         .switchSwipe(.mute, channel: track.id)
+                        .momentaryHold(.mute, channel: track.id)
                 }
                 if session.headerButtons.contains(.solo) {
                     altKey("S", on: live.solo, color: Analog.vocalAmber, name: "Solo", size: k) {
@@ -66,16 +67,19 @@ struct TrackHeaderRow: View {
                     }
                         .soloSafeMark(live.soloSafe, color: Hardware.textPrimary)
                         .switchSwipe(.solo, channel: track.id)
+                        .momentaryHold(.solo, channel: track.id)
                 }
                 if track.kind == .audio && session.headerButtons.contains(.input) {
                     MonitorKeyAlt(channelID: track.id, name: track.name, state: session.monitorKeyState(track), hold: session.monitorHold, width: k, height: k)
                 }
                 if (track.kind == .audio || track.kind == .midi) && session.headerButtons.contains(.record) {
                     altKey("R", on: live.armed || (track.kind == .midi && session.recordArmed && session.selectedChannelID == track.id), color: Analog.recordRed, name: "Record arm", size: k) {
-                        session.select(track.id); session.toggleRecord()
+                        if session.switchTapAllowed(track.id, kind: .arm) { session.select(track.id); session.toggleRecord() }
                     }
                     // A clear gap round R: a touch that misses S or M never arms recording.
                     .padding(.horizontal, 4)
+                    // Audio tracks: slide from here to arm (or disarm) every audio track passed.
+                    .switchSwipe(.arm, channel: track.id)
                 }
                 if track.stackKind == .summing && session.headerButtons.contains(.record) {
                     altKey("R", on: session.stackArmed(track.id), color: Analog.recordRed, name: "Arm every track in \(track.name)", size: k) { session.toggleStackArm(track.id) }

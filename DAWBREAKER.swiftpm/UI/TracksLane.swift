@@ -16,6 +16,9 @@ struct TrackLaneView: View {
     let onRename: (Region) -> Void
     @EnvironmentObject var session: Session
     @State private var pencilPreview: (Double, Double)? = nil
+    /// Pencil hover (trackpad, mouse, Pencil): the snapped bar where a tap would put a new
+    /// one-bar region, drawn faint until the tap.
+    @State private var pencilHover: Double? = nil
 
     /// The beat at `x` (never before the song start: the shaded space before bar 1 is empty).
     private func beat(at x: CGFloat) -> Double { max(0, BeatMap(startBeat: startBeat, pointsPerBeat: pointsPerBeat).beat(at: x)) }
@@ -93,6 +96,14 @@ struct TrackLaneView: View {
                 // Where the pointer is, so the menu's Create … Region lands on the clicked bar.
                 .onContinuousHover { phase in
                     if case .active(let p) = phase { session.arrangeMenuBeat = beat(at: p.x) }
+                    // Only the snapped start is kept: the ghost moves bar by bar (or grid step
+                    // by step), not on every pointer move.
+                    let next: Double? = {
+                        guard case .active(let p) = phase, session.activeTool(.tracks) == .pencil,
+                              track.kind == .midi || track.kind == .audio else { return nil }
+                        return session.snapBeat(beat(at: p.x))
+                    }()
+                    if next != pencilHover { pencilHover = next }
                 }
                 .dawContextMenu { ArrangementMenu(trackID: track.id) }
                 .simultaneousGesture(SpatialTapGesture().onEnded { e in
@@ -127,6 +138,13 @@ struct TrackLaneView: View {
                     .allowsHitTesting(false)
             }
             marqueeOverlay
+            if pencilPreview == nil, let start = pencilHover, session.activeTool(.tracks) == .pencil {
+                RoundedRectangle(cornerRadius: 3).fill(Hardware.accent.opacity(0.12))
+                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.accent.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                    .frame(width: max(4, CGFloat(session.beatsPerBar * pointsPerBeat)))
+                    .offset(x: CGFloat((start - startBeat) * pointsPerBeat))
+                    .allowsHitTesting(false)
+            }
             if let pending = pencilPreview {
                 RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.accent, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                     .frame(width: max(4, CGFloat((pending.1 - pending.0) * pointsPerBeat)))

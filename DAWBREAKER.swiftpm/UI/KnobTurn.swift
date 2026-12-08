@@ -453,3 +453,28 @@ extension View {
                             onBegin: onBegin, onChange: onChange, onEnd: onEnd))
     }
 }
+
+/// A trackpad, mouse or Pencil pointer resting over a control: its face shows the value it
+/// shows while turning, so a value can be read without touching it (custom stock face knobs;
+/// VirtualKnob has its own). Sets the flag only when it changes.
+struct KnobHover: ViewModifier {
+    @Binding var on: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .onContinuousHover { phase in
+                let over: Bool
+                switch phase {
+                case .active: over = true
+                case .ended: over = false
+                }
+                if on != over { on = over }
+            }
+            .onDisappear { if on { on = false } }
+    }
+}
+
+extension View {
+    /// Sets `on` while a pointer rests over this view.
+    func knobHover(_ on: Binding<Bool>) -> some View { modifier(KnobHover(on: on)) }
+}

@@ -345,6 +345,7 @@ struct GearKnob: View {
     let begin: () -> Void
     let end: () -> Void
     @State private var editing = false
+    @State private var hovering = false
 
     private var normalized: Double { spec.normalized(live.value) }
 
@@ -363,6 +364,7 @@ struct GearKnob: View {
             .frame(width: diameter + 12, height: diameter + 12)
             .contentShape(Rectangle())
             // A virtual knob: click / touch and slide up / down, Shift for fine, double-tap for the default.
+            .knobHover($hovering)
             .knobTurn(value: normalized, travel: 160,
                       onBegin: { editing = true; begin() },
                       onChange: { set(spec.denormalized($0)) },
@@ -375,9 +377,9 @@ struct GearKnob: View {
                 let step = (spec.maximum - spec.minimum) / 50
                 begin(); set(spec.clamped(live.value + (dir == .increment ? step : -step))); end()
             }
-            Text(editing ? spec.formatted(live.value) : spec.label)
+            Text(editing || hovering ? spec.formatted(live.value) : spec.label)
                 .font(.system(size: 7.5, weight: .heavy)).kerning(0.6)
-                .foregroundStyle(editing ? style.accent : style.print)
+                .foregroundStyle(editing || hovering ? style.accent : style.print)
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .frame(width: diameter + 22, height: 10)
         }

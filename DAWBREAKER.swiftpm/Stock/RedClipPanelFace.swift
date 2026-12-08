@@ -223,6 +223,7 @@ private struct RCPanelKnob: View {
     @ObservedObject var params: RCParamStore
     let knob: RCPanelKnobSpec
     @State private var turning = false
+    @State private var hovering = false
 
     private var binding: Binding<Float> {
         switch knob.target {
@@ -260,7 +261,7 @@ private struct RCPanelKnob: View {
             // A knob with its own value window on the panel (INPUT, CEILING, OUTPUT, WET, DRY)
             // shows its value there only: no second tag (Tyrone: no doubled values).
             if !hasReadout {
-                KnobValueTag(text: text, active: turning, fontSize: 26)
+                KnobValueTag(text: text, active: turning, fontSize: 26, hovered: hovering)
                     .position(x: knob.x, y: turning ? knob.y - knob.r - 34 : knob.y + knob.r + 22)
             }
         }
@@ -282,6 +283,7 @@ private struct RCPanelKnob: View {
             }
         }
         .contentShape(Circle().inset(by: -12))
+        .knobHover($hovering)
         // A virtual knob on the printed 270° arc: click / touch and slide up / down, Shift for fine,
         // double-tap for the default (KnobTurn). ~245 points of drag cover the whole sweep.
         .knobTurn(value: (angle + RCPanelLayout.sweep) / (2 * RCPanelLayout.sweep),

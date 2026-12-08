@@ -368,6 +368,7 @@ struct PanelKnob: View {
 
     @State private var lastDetent: Int?
     @State private var turning = false
+    @State private var hovered = false
 
     init(engine: AudioEngineHost, spec: PanelKnobSpec) {
         self.engine = engine
@@ -436,6 +437,15 @@ struct PanelKnob: View {
         .frame(width: CGFloat(MS26PointerRule.knobGrip(radius: spec.radius) * 2),
                height: CGFloat(MS26PointerRule.knobGrip(radius: spec.radius) * 2))
         .contentShape(Circle())
+        // A pointer resting on the knob puts its value on the screen, as a turn does.
+        .onContinuousHover { phase in
+            if case .active = phase, !hovered {
+                hovered = true
+                engine.showReadout(spec.label + "  " + displayValue)
+            } else if case .ended = phase {
+                hovered = false
+            }
+        }
         // A virtual knob (KnobTurn) that clicks between notches. One gesture handles both turning
         // and double-tap reset (a separate onTapGesture(count: 2) never fires underneath a
         // minimumDistance-0 drag). Up or right turns it up, or round it in circular mode; a slow

@@ -18,6 +18,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Sections 6 and 7 completed
+
+- R swipe, momentary M / S, hover values on custom face knobs, app-wide three-finger undo / redo taps, Pencil hover in Tracks and automation lanes (see the requirement rows). Checks: solo (41), twofingertap (20), plus every check covering the touched files. Not measurable on Linux: the gestures on glass, hover on the iPad.
+
 ### MS26 CPU (section 18)
 
 - The voice loop now works out each oscillator's pulse-width divisions (0.5 / PW, 0.5 / (1 − PW), 1 / PW, 1 / (1 − PW)) once per 16-sample stretch while the width holds still (no PW glide, no cord into PWM turned up), and only per sample while it moves; a cord destination (PWM A / B, DRIVE, AMP, PAN) whose cords are all at zero skips its per-sample sum. Same expressions, same order: the output is bit-identical. Source: `Stock/MS26/MSMS26VoiceLanes.swift` (`MS26PulseLanes`, `MS26SourceStage.steady`, `MS26VoiceLanes.any`), `Stock/MS26/MSMS26DSP.swift`. Checked by hashing every sample of every factory patch (701) plus INIT before and after: all identical. An 8-note chord: INIT 0.96 → 0.78 %, Silk Chords 1.14 → 0.97 %, Choir Glow 1.18 → 1.11 %; mean over all factory patches 1.16 → 1.04 %. **The 0.25 % goal is not met.** Why: the cost is per group of four voices (one note alone costs 0.34–0.49 %, the same as four), and the group's loop is oscillators, two saturating filters and the amplifier on every sample, already four voices per instruction. Getting to a quarter needs changes that alter the sound (control rate, cheaper saturation, fewer filter stages). Measured on the Linux x86 box only; the iPad's ARM cores have twice the vector registers, so its figure may be lower, unmeasured.
@@ -755,29 +759,29 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Implicit (solo) mute shown, synchronized flashing | Built, Device | Batch 5; headers, Mixer, Fader window, sequencer lanes |
 | Solo Safe, Exclusive Solo | Built, Device | Batch 5; Exclusive Solo is also in track and mixer strip touch menus |
 | Multiple solos | Built | `Project.soloedChannels()` |
-| Swipe across M/S/R | Partial, Device | Batch 5: header and mixer M/S coded; R missing, mixer swipe needs iPad test |
+| Swipe across M/S/R | Built, Device | Headers and mixer M/S; R (audio tracks only, frozen and switched-off passed over, inputs enabled once at the end, refused microphone takes the arms back) in `Model/SwitchSwipe.swift`; tools/solo covers the arm rules |
 | Record-arm indicators | Built | headers and mixer |
 | Double-tap reset, Shift fine drag | Built | knobs and faders (dawbreaker-virtual-knobs) |
 | Option-click reset | Built, Device | Batch 8: knobs, faders, sliders, inspector values, clip gain |
-| Value tooltips | Partial, Device | `VirtualKnob` now shows its value on pointer/Pencil hover where it has no fixed readout; custom stock face controls still need review |
+| Value tooltips | Built, Device | `.knobHover` (UI/KnobTurn.swift) on the custom face knobs: vintage touch layer (EQ faces, Console E) tags the control under the pointer, vintage compressors, approved and hardware faces, gear faces, Red Clip panel, MS26 panel (its screen readout); `KnobValueTag(hovered:)` shows even with Show Knob Values off. FaceDial faces, PRISM and Red Clip plate print values always |
 | A/B and previous-state compare | Built, Device | Batch 6; every plug-in window; banks per session |
 | MIDI Learn | Built | Settings › MIDI and controller learn (midiLearnRegressions) |
 | Peak hold, tap to reset | Built | mixer meters (LayerNeedles, AltSegmentMeter) |
-| Momentary controls, global FX bypass | Partial | Batch 7: FX key (latch + momentary hold); other momentary keys missing |
+| Momentary controls, global FX bypass | Built, Device | FX key; M and S keys (headers and mixer): held 0.35 s still = momentary, no undo step (`MomentaryHold`, `Session.switchKeyPressing`); a slide after a hold swipes nothing |
 
 ### 7. Gestures
 | Item | Status | Gap |
 |---|---|---|
 | Horizontal pinch, vertical pinch for height, two-finger scroll | Built, Device | |
-| Two-finger tap undo, three-finger tap redo | Partial | Two-finger undo in the piano roll and three-finger redo in Tracks and the piano roll; other editors and iPad system-gesture arbitration need verification |
+| Two-finger tap undo, three-finger tap redo | Built, Device | Per the owner's choice: three-finger tap = undo, three-finger double tap = redo, app-wide (UI/UndoTapTracker.swift on the window, never claims touches); two fingers stay the context menu. Rules `UndoTapRule` / `UndoTapSequence` (tools/twofingertap) |
 | Edge auto-scroll while editing | Built | EdgeScroller |
 | Double-tap ruler for cycle around selection | Built, Device | Bar-number row, marquee or selected clips, one undo |
 | Double-tap fader to unity | Built | |
 | Option-drag duplicate clips | Built | Clip drags and plug-in slot drops both use Session.copyHeld (Shift or Option); device check pending |
 | ⌘ secondary tool, restored on release | Built, Device | a68bfc5 |
-| Pencil hover previews | Partial, Device | Piano-roll Pencil note preview is coded; other editors and iPad hover behavior remain to verify |
+| Pencil hover previews | Built, Device | Piano roll note; Tracks lane one-bar region ghost (`TrackLaneView.pencilHover`); automation lane ghost point (`AutomationGhost`). No other editor has a Pencil tool |
 | Multi-touch faders | Device | |
-| Plug-in drag-copy between channels | Partial | slot copy/move exists (pluginSlotDrop) |
+| Plug-in drag-copy between channels | Built, Device | Mixer and Quick Track slots: drag to another strip moves, Shift or ⌥ held at release copies (with live settings, AUv3 state too), one undo (`Session.dropPluginSlot`, UI/MixerPluginSlots.swift) |
 
 ### 9. Audio editing and arrangement
 | Item | Status | Gap |

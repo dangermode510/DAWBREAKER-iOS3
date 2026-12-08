@@ -527,6 +527,7 @@ private struct FaceKnobView: View {
     let begin: () -> Void
     let end: () -> Void
     @State private var turning = false
+    @State private var hovering = false
 
     /// SYNC lit and the key holds the note value: the knob walks the note values 1 … last.
     private var stepSyncCount: Int? {
@@ -611,12 +612,13 @@ private struct FaceKnobView: View {
             return c.y + r * top + 2 + tagFont * 0.72
         }()
         if showsTag {
-            KnobValueTag(text: valueText, active: turning, fontSize: tagFont)
+            KnobValueTag(text: valueText, active: turning, fontSize: tagFont, hovered: hovering)
                 .position(x: c.x, y: turning ? c.y - r - max(12, r * 0.5) : restY)
         }
         // A virtual knob: vertical or circular drag round the printed knob, slow for fine,
         // double-tap for the default (KnobTurn). The art itself is unchanged.
         Circle().fill(Color.white.opacity(0.001)).frame(width: max(44, r * 2.3), height: max(44, r * 2.3)).position(c)
+            .knobHover($hovering)
             .knobTurn(value: turnValue, travel: 220, center: c,
                       onBegin: { turning = true; begin() },
                       onChange: { n in

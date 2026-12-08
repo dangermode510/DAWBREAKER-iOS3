@@ -212,7 +212,7 @@ struct VirtualKnob: View {
                 // fixed value slot used by some compact knobs stays their only readout.
                 .overlay(alignment: .top) {
                     if label == nil && (turning || hovering) && turningTag {
-                        KnobValueTag(text: valueText, active: turning, fontSize: max(8, min(11, diameter * 0.3)))
+                        KnobValueTag(text: valueText, active: turning, fontSize: max(8, min(11, diameter * 0.3)), hovered: hovering)
                             .offset(y: -max(14, diameter * 0.45))
                             .allowsHitTesting(false)
                     }

@@ -4,7 +4,7 @@
 #                             exclusiveSolo;
 #   Model/TrackStacks.swift   stackMuteSolo, stackAncestorIDs;
 #   UI/ChannelIndicators.swift IndicationPhase.phase (the one blink every flashing key reads);
-#   Model/SwitchSwipe.swift   SwitchSwipeKind, SwitchSwipeRun, applySwipe (swipe across M / S).
+#   Model/SwitchSwipe.swift   SwitchSwipeKind, SwitchSwipeRun, applySwipe (swipe across M / S / R).
 # Routing comes from a small table in the test (resolvedRouting is replaced by it), so the rules
 # are checked on known signal paths: a track sending to an aux, a track into a summing stack.
 # Usage: tools/solo/check.sh [path/to/swiftc]
@@ -17,7 +17,8 @@ trap 'rm -rf "$work"' EXIT
 {
   echo "import Foundation"
   echo "enum OutputDestination: Equatable { case stereo, channel(UUID), none }"
-  echo "struct Track { var id = UUID(); var name = \"\"; var mute = false; var solo = false; var soloSafe = false; var stackParentID: UUID? = nil }"
+  echo "enum TrackKind { case audio, midi, aux }"
+  echo "struct Track { var id = UUID(); var name = \"\"; var mute = false; var solo = false; var soloSafe = false; var stackParentID: UUID? = nil; var kind = TrackKind.audio; var recordArmed = false; var frozenClipID: UUID? = nil }"
   echo "struct Project {"
   echo "    var tracks: [Track] = [], buses: [Track] = [], master = Track(name: \"MASTER\")"
   echo "    var routes: [UUID: OutputDestination] = [:], sends: [UUID: [UUID]] = [:]"
@@ -44,6 +45,7 @@ trap 'rm -rf "$work"' EXIT
   echo "}"
   awk '/^enum SwitchSwipeKind/,/^}$/' "$app/Model/SwitchSwipe.swift"
   awk '/^struct SwitchSwipeRun/,/^}$/' "$app/Model/SwitchSwipe.swift"
+  awk '/^struct MomentaryHold/,/^}$/' "$app/Model/SwitchSwipe.swift"
   echo "extension Project {"
   echo "    @discardableResult"
   awk '/^    mutating func applySwipe\(/,/^    }$/' "$app/Model/SwitchSwipe.swift"
@@ -53,7 +55,7 @@ trap 'rm -rf "$work"' EXIT
   awk '/^    static func phase\(at date: Date\)/,/^    }$/' "$app/UI/ChannelIndicators.swift"
   echo "}"
 } > "$work/model.swift"
-for f in soloedChannels implicitlyMutedChannels exclusiveSolo stackMuteSolo "static func phase" "enum SwitchSwipeKind" "struct SwitchSwipeRun" applySwipe; do
+for f in soloedChannels implicitlyMutedChannels exclusiveSolo stackMuteSolo "static func phase" "enum SwitchSwipeKind" "struct SwitchSwipeRun" "struct MomentaryHold" applySwipe; do
   grep -q "$f" "$work/model.swift" || { echo "solo: could not lift $f"; exit 1; }
 done
 cat > "$work/main.swift" <<'SWIFT'
@@ -131,6 +133,23 @@ var off = SwitchSwipeRun(kind: .solo, start: ta[3], current: true)
 check(!off.turnOn && q.applySwipe(off, to: ta[3]) && !q.tracks[3].solo, "a swipe from a lit S unsolos")
 check(off.reach(ta[0]) && !q.applySwipe(off, to: ta[0]), "unsoloing a key that is not soloed changes nothing")
 check(!q.applySwipe(off, to: UUID()), "an unknown channel changes nothing")
+
+// Swipe across R: audio tracks arm (each once, set not toggled); MIDI and frozen tracks are passed over.
+var r = Project(tracks: [Track(name: "V1"), Track(name: "V2", recordArmed: true), Track(name: "KEYS", kind: .midi),
+                         Track(name: "FROZEN", frozenClipID: UUID()), Track(name: "V3")])
+let tr = r.tracks.map(\.id)
+var arm = SwitchSwipeRun(kind: .arm, start: tr[0], current: false)
+check(arm.turnOn && r.applySwipe(arm, to: tr[0]) && r.tracks[0].recordArmed, "a swipe from an unarmed R arms its audio track")
+check(arm.reach(tr[1]) && !r.applySwipe(arm, to: tr[1]) && r.tracks[1].recordArmed, "an armed track stays armed")
+check(arm.reach(tr[2]) && !r.applySwipe(arm, to: tr[2]) && !r.tracks[2].recordArmed, "a MIDI track's R is passed over")
+check(arm.reach(tr[3]) && !r.applySwipe(arm, to: tr[3]) && !r.tracks[3].recordArmed, "a frozen track is passed over")
+check(arm.reach(tr[4]) && r.applySwipe(arm, to: tr[4]) && r.tracks[4].recordArmed, "the next audio track passed is armed")
+check(!r.tracks.contains { $0.mute || $0.solo }, "an R swipe leaves mutes and solos alone")
+var disarm = SwitchSwipeRun(kind: .arm, start: tr[1], current: true)
+check(!disarm.turnOn && r.applySwipe(disarm, to: tr[1]) && !r.tracks[1].recordArmed, "a swipe from a lit R disarms")
+check(MomentaryHold.holds(.mute) && MomentaryHold.holds(.solo) && !MomentaryHold.holds(.arm), "M and S hold (momentary); R never does")
+check(MomentaryHold.holdSeconds == 0.35, "a hold starts after 0.35 s, as the FX key")
+check(SwitchSwipeKind.arm.undoLabel(true) == "Swipe Arm" && SwitchSwipeKind.arm.undoLabel(false) == "Swipe Disarm", "R swipe undo names")
 
 print("solo: \(passed) passed, \(failed.count) failed")
 for f in failed { print("FAIL \(f)") }

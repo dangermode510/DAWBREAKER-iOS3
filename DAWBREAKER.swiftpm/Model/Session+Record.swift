@@ -145,6 +145,25 @@ extension Session {
         edit(on ? "Arm" : "Disarm") { p in for id in ids { p.update(id) { $0.recordArmed = on } } }
     }
 
+    /// After a swipe across audio tracks' R keys: inputs go live for what it armed (asking for
+    /// the microphone the first time; refused, the swipe's arms are taken back), or the record
+    /// loop stops once nothing is left armed.
+    func armSwipeEnded(turnOn: Bool, tracks: [UUID]) {
+        guard turnOn else { stopRecordLoopIfIdle(); flash("RECORD OFF"); return }
+        let armed = project.tracks.filter { tracks.contains($0.id) && $0.recordArmed }
+        guard !armed.isEmpty else { return }
+        let message = armed.count == 1 ? "\(armed[0].name): ARMED — INPUT LIVE, PRESS RECORD"
+                                       : "\(armed.count) TRACKS ARMED — INPUT LIVE, PRESS RECORD"
+        if engine.inputEnabled { startRecordLoop(); flash(message); return }
+        engine.enableInput { [weak self] ok in
+            guard let self else { return }
+            if ok { self.startRecordLoop(); self.flash(message); return }
+            let ids = armed.map(\.id)
+            self.edit("Disarm") { p in for id in ids { p.update(id) { $0.recordArmed = false } } }
+            self.flash("MICROPHONE ACCESS DENIED — ALLOW IT IN SETTINGS")
+        }
+    }
+
     private func startRecordLoop() {
         guard recordTimer == nil else { return }
         recordTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
