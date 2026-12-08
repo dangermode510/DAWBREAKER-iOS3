@@ -450,5 +450,47 @@ do {
     line(pct < 2, String(format: "CPU as it loads (ASSIST + MAXIMIZER, TRUE PEAK): %.2f %% of one core", pct))
 }
 
+do {
+    // Insta-Master: the whole song measured, then FINISHER set from it (as it loads, and with
+    // DYNAMICS and EXCITER also on) lands on the LOUDNESS TARGET, run for real; a song already
+    // louder gets no gain; silence gets nothing.
+    func master(_ x: ([Float], [Float]), _ set: [String: Double]) -> Finisher.InstaMaster? {
+        var values = Finisher.ix.defaults
+        for (k, v) in set { values[Finisher.ix[k]] = v }
+        return x.0.withUnsafeBufferPointer { l in x.1.withUnsafeBufferPointer { r in
+            let heard = Finisher.hear(left: l.baseAddress!, right: r.baseAddress!, frames: x.0.count, sampleRate: rate)
+            return Finisher.instaMaster(heard, values: values, left: l.baseAddress!, right: r.baseAddress!, frames: x.0.count, sampleRate: rate)
+        } }
+    }
+    func integratedLUFS(_ y: ([Float], [Float])) -> Double {
+        y.0.withUnsafeBufferPointer { l in y.1.withUnsafeBufferPointer { r in
+            Finisher.dynamics(of: Finisher.envelope(left: l.baseAddress!, right: r.baseAddress!, frames: y.0.count, sampleRate: rate)).lufs } }
+    }
+    let quiet = song(seconds: 20, level: 0.12)
+    for (target, aim, extra) in [(1, -14.0, [String: Double]()), (2, -11.0, [:]), (0, -16.0, [:]),
+                                 (3, -9.0, ["finisher.dyn.on": 1, "finisher.exc.on": 1])] {
+        var set = extra
+        set["finisher.target"] = Double(target)
+        let t0 = DispatchTime.now().uptimeNanoseconds
+        guard let m = master(quiet, set) else { line(false, "INSTA-MASTER \(aim) LUFS: no settings"); continue }
+        let seconds = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e9
+        for i in 0..<6 { set["finisher.eq\(i + 1)"] = m.eq[i] }
+        set["finisher.gain"] = m.gain; set["finisher.input"] = m.input; set["finisher.lufs"] = m.aimLUFS
+        let y = run(set, quiet)
+        let out = integratedLUFS(y)
+        let peak = 20 * log10(Double(max(y.0.map(abs).max() ?? 0, y.1.map(abs).max() ?? 0)))
+        let modules = extra.isEmpty ? "" : " (DYNAMICS + EXCITER on)"
+        line(abs(out - aim) <= 0.5,
+             String(format: "INSTA-MASTER %.0f LUFS%@: gain %+.1f dB, input %+.1f dB, FINISHER gives %.2f LUFS (target ±0.5); worked out in %.1f s for 20 s of song",
+                    aim, modules, m.gain, m.input, out, seconds))
+        line(peak <= -0.95, String(format: "INSTA-MASTER %.0f LUFS: peak %.2f dBFS under CEILING -1 dB", aim, peak))
+    }
+    let loud = song(seconds: 20, level: 0.9)
+    let m = master(loud, ["finisher.target": 0, "finisher.glue": 0])
+    line(m?.gain == 0, String(format: "INSTA-MASTER: a song already at -15.7 LUFS aimed at -16 gets no gain (gain %+.1f dB)", m?.gain ?? .nan))
+    let silent = ([Float](repeating: 0, count: Int(rate * 5)), [Float](repeating: 0, count: Int(rate * 5)))
+    line(master(silent, ["finisher.target": 1]) == nil, "INSTA-MASTER: a silent song gets no settings")
+}
+
 print(failures == 0 ? "FINISHER: all lines pass" : "FINISHER: \(failures) line(s) fail")
 exit(failures == 0 ? 0 : 1)

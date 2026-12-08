@@ -278,7 +278,7 @@ enum GetStartedText {
           text: "Every channel has a built-in console strip (EQ, gate and compressor). It starts off; turn it on with its ON key and fold it away when you don't need it. CONSOLE E, the same strip with its hardware face, is also an Audio FX of its own.",
           spot: .mixerWindow, panels: .mixer),
         S(id: "mixer.master", chapter: .mixer, title: "The master and Insta-Master",
-          text: "The Stereo Out strip is the whole mix. In Quick Track, the master's row has the Insta-Master button: it analyzes your song and puts FINISHER on the master with its EQ, glue, width and loudness set for it. Open FINISHER to hear and change every setting. LUFS METER last on the master checks the loudness for streaming.",
+          text: "The Stereo Out strip is the whole mix. In Quick Track, the master's row has the Insta-Master button: it listens to the whole song, puts FINISHER last on the master with its tone and loudness set for it, and opens FINISHER on ASSIST to change any setting. Press it again to listen again. LUFS METER last on the master checks the loudness for streaming.",
           spot: .pluginsWindow, panels: .plugins),
         S(id: "mixer.copy", chapter: .mixer, title: "Copying strips",
           text: "The strip menu has Copy Channel Strip Setting and Paste; Shift-drag a strip onto another track to copy its whole chain. Plug-ins copy with ⌘C and paste with ⌘V onto the selected track.",

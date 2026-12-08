@@ -9,7 +9,8 @@ import UIKit
 //   Track   + MIDI FX │ instrument │ Audio FX cards … + Audio FX
 //   Sends   Send 1 → Aux n cards (level knob, bus picker) … + Send n; tap a send's name to
 //           show that aux (its send on the left, its Audio FX on the right) with ‹ back
-//   Output  the Stereo Out channel: its Audio FX … + Audio FX, and Mastering
+//   Output  the Stereo Out channel: its Audio FX … + Audio FX, and Insta-Master (the Master track
+//           only, here or with the Stereo Out track selected: Model/Session+InstaMaster.swift)
 // Quick Track Audio FX are the regular audio plug-ins (AUv3 effects, any stock plug-in without a 500-series face);
 // only plug-ins with a 500-series face (Console E and Red Clip included) live in the Efx Rack, opened from the Mixer or the EFX RACK key here.
 // The sound runs Quick Track Audio FX first, then the Efx Rack (the Efx Rack first with Route
@@ -40,7 +41,7 @@ struct QuickTrackArea: View {
                 if let aux = session.quickAuxID, let bus = session.project.track(aux) {
                     QuickAuxView(bus: bus, editing: editing)
                 } else if session.pluginTab == 2 {
-                    QuickChainRow(channel: session.project.master, editing: editing, showMastering: true)
+                    QuickChainRow(channel: session.project.master, editing: editing)
                 } else if let id = session.selectedChannelID, let t = session.project.track(id), !t.canHostPlugins {
                     // A Folder Stack's main (own words).
                     Text("Select a track which can host plug-ins.").font(.system(size: 15)).foregroundStyle(Hardware.textSecondary)
@@ -49,7 +50,7 @@ struct QuickTrackArea: View {
                     if session.pluginTab == 1 && (t.kind == .audio || t.kind == .midi) {
                         QuickSendsRow(track: t)
                     } else {
-                        QuickChainRow(channel: t, editing: editing, showMastering: false)
+                        QuickChainRow(channel: t, editing: editing)
                     }
                 } else {
                     Text("Select a track").font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
@@ -209,7 +210,6 @@ private struct QuickChainRow: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let channel: Track
     let editing: Bool
-    let showMastering: Bool
     @EnvironmentObject var session: Session
     /// Each section's own header drag (MIDI FX cards move among MIDI FX, Audio FX among Audio FX).
     @StateObject private var midiReorder = TrackReorderBox()
@@ -258,16 +258,8 @@ private struct QuickChainRow: View {
                     }
                 }
                 QuickAddTile(title: "Audio FX", kind: .audioEffect, channelID: id)
-                if showMastering {
-                    Button { session.openMastering() } label: {
-                        VStack(spacing: 8) {
-                            Image(systemName: "wand.and.stars").font(.system(size: 22, weight: .light)).foregroundStyle(Hardware.textPrimary)
-                            Text("Mastering").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
-                        }
-                        .frame(width: 96, height: 104)
-                        .modifier(QuickTileLook())
-                        .contentShape(Rectangle())
-                    }.buttonStyle(.plain)
+                if channel.kind == .master {
+                    QuickInstaMasterTile()
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
@@ -397,11 +389,37 @@ private struct QuickChainRow: View {
     }
 }
 
-/// A tile (+, Mastering, Efx Rack) is a soft raised plate.
+/// A tile (+, Insta-Master, Efx Rack) is a soft raised plate.
 private struct QuickTileLook: ViewModifier {
     var lit = false
     func body(content: Content) -> some View {
         content.quickPlate(lit: lit)
+    }
+}
+
+/// The Master track's Insta-Master key: masters the song with FINISHER (Model/Session+InstaMaster.swift).
+/// While it listens the key shows the render's progress and does nothing more.
+private struct QuickInstaMasterTile: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        let listening = session.renderJob?.title.hasPrefix("INSTA-MASTER") == true
+        Button { session.instaMaster() } label: {
+            VStack(spacing: 8) {
+                Image(systemName: "wand.and.stars").font(.system(size: 22, weight: .light))
+                    .foregroundStyle(listening ? Hardware.capAmber : Hardware.textPrimary)
+                Text("Insta-Master").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(width: 96, height: 104)
+            .modifier(QuickTileLook(lit: listening))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(listening)
+        .accessibilityLabel("Insta-Master")
+        .accessibilityHint("Listens to the whole song and sets FINISHER on the master")
     }
 }
 
@@ -1196,7 +1214,7 @@ private struct QuickAuxView: View {
                     .padding(.leading, 16)
                 QuickDivider().padding(.horizontal, 12)
             }
-            QuickChainRow(channel: bus, editing: editing, showMastering: false)
+            QuickChainRow(channel: bus, editing: editing)
         }
         .transition(.move(edge: .trailing).combined(with: .opacity))
     }

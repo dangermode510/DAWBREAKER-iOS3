@@ -132,7 +132,7 @@ enum SelfTest {
         "B: Quick Track slides up; one size, no drag bar; swipe its header down to hide it",
         "Quick Track › Track: + MIDI FX / Instrument / Audio FX menus (search, Recent, Danger Audio, Audio Units by developer); cards slide in",
         "Quick Track › Sends: + Send → Create New Bus shows the aux (‹ back); Bus picker; Remove Send; knob shows dB while turning",
-        "Quick Track › Output: Stereo Out Audio FX and Mastering",
+        "Quick Track › Output (and the Stereo Out track): Audio FX and Insta-Master; Insta-Master listens to the whole song, puts FINISHER last on the master, sets it and opens it on ASSIST",
         "Mixer: tracks and faders only; EFX RACK n/8 docks the rack in the Plug-ins window above the Mixer (no floating window): drag its bar to resize, ≡ fills the screen, ✕ closes",
         "Fader dock: green ring on the pan knob shows how far left / right",
         "Old project with an AUv3 effect in its rack: it moves to Quick Track Audio FX and still sounds",

@@ -5,7 +5,7 @@ import CoreGraphics
 import Foundation
 import UIKit
 
-// MARK: - Session: Quick Track (B): recent plug-ins, quick add, the Efx rack and mastering shortcuts
+// MARK: - Session: Quick Track (B): recent plug-ins, quick add, the Efx rack
 
 extension Session {
     // MARK: Quick Track (B)
@@ -66,18 +66,5 @@ extension Session {
     /// (no floating window), in Quick Track's place; ✕ brings Quick Track back.
     func openEfxRack(_ channelID: UUID) {
         openRack(channelID)
-    }
-
-    /// Output › Mastering: the master's MASTER module (glue, width, air, limiter) in its Efx
-    /// Rack; added the first time, then opened.
-    func openMastering() {
-        let masterID = project.master.id
-        if let existing = project.master.rack.quickLoaded.first(where: { slot in
-            slot.source.internalTypeID == Series500Stock.typeID &&
-                Series500InsertState.decoded(slot.auState).bays.contains { $0?.source.internalTypeID == "danger.master" }
-        }) {
-            openPluginWindow(existing.instanceID); return
-        }
-        _ = loadEffect(typeID: "danger.master", channelID: masterID, into: nil)
     }
 }

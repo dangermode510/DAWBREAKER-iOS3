@@ -137,6 +137,16 @@ private struct FinisherFace: View {
         }
         .modifier(SampleImport(instance: instance, importing: $importing))
         .modifier(SampleDrop(instance: instance))
+        // Insta-Master shows ASSIST, where its settings are, whether the window opens with it or
+        // was already open (its status line changes with the result).
+        .onAppear(perform: showRequestedPage)
+        .onReceive(instance.model.$status) { _ in showRequestedPage() }
+    }
+
+    private func showRequestedPage() {
+        guard instance.cache[Session.finisherOpenPageKey] as? String == "assist" else { return }
+        instance.cache[Session.finisherOpenPageKey] = nil
+        page = .assist
     }
 }
 
