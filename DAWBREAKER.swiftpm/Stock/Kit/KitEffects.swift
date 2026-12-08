@@ -5,13 +5,15 @@ import SwiftUI
 //
 // DSP in Engine/Kit/EQDSP.swift, TimeFXDSP.swift, DynamicsFXDSP.swift, PitchLineDSP.swift, DefuseDSP.swift, TimebombDSP.swift,
 // LufsMeterDSP.swift, ScannerDSP.swift, BunkerDSP.swift, BlastRadiusDSP.swift, ShrapnelDSP.swift, DetonatorDSP.swift,
-// WiretapDSP.swift, SwingShiftDSP.swift and OutpostDSP.swift (with OutboardIO.swift).
+// WiretapDSP.swift, SwingShiftDSP.swift, OutpostDSP.swift (with OutboardIO.swift) and ModFXDSP.swift
+// (FLANGER, PHASER, ENSEMBLE).
 // Each is a regular stock Audio FX (Quick Track's Audio FX slots, its own window), never
 // 500-series. TRUEPHASE EQ, MIRROR EQ and FINISHER draw their own face (UI/EffectFaces.swift);
 // QUADPRESS, HALO, TAPGRID and MANGLE draw theirs in UI/EffectFacesMore.swift, PITCHLINE in
 // UI/EffectFacesPitch.swift, DEFUSE in UI/EffectFacesDefuse.swift, TIMEBOMB in UI/EffectFacesTimebomb.swift, LUFS METER,
 // SCANNER and BUNKER in UI/EffectFacesUtility.swift, BLAST RADIUS, SHRAPNEL and DETONATOR in UI/EffectFacesMotion.swift,
-// WIRETAP, SWINGSHIFT and OUTPOST in UI/EffectFacesVoice.swift; SUPER SAMPLER (SuperSamplerDSP.swift) in
+// WIRETAP, SWINGSHIFT and OUTPOST in UI/EffectFacesVoice.swift; FLANGER, PHASER and ENSEMBLE in
+// UI/EffectFacesModFX.swift; SUPER SAMPLER (SuperSamplerDSP.swift) in
 // UI/EffectFacesSuperSampler.swift; SHAPESHIFT (ShapeshiftDSP.swift) in UI/EffectFacesShapeshift.swift; the Vintage EQ family
 // (Stock/Kit/VintageEQStock.swift) in UI/VintageEQFaces.swift; the vintage compressors (OPTO, FET,
 // VCA, RED COMP, BUS COMP; Stock/Kit/VintageCompressors.swift) in UI/VintageCompFaces.swift. Only OFFSET
@@ -20,7 +22,7 @@ import SwiftUI
 enum KitEffects {
     static let all: [KitDefinition] = {
         let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust, fracture, motionPad, phantom, memory, afterlife, impact, pulse, resonance, scorch, hush, lockstep, spectralPress,
-                                     levelMeter, exciter, chorus, lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
+                                     levelMeter, exciter, chorus, flanger, phaser, ensemble, lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
                                      outpost, ConsoleEChannel.definition] + VintageEQStock.all + StudioFXSuite.all + VintageCompressors.all
         // The main-thread parameter writer must know every original stock ID,
         // including the separate full-window versions of existing rack DSP.
@@ -813,6 +815,53 @@ enum KitEffects {
                               effect: { StockChorusDSP() })
         d.accent = Color(red: 0.66, green: 0.50, blue: 1.0)
         d.face = { InstrumentFaces.stockChorus($0) }
+        return d
+    }()
+
+    // MARK: FLANGER, PHASER, ENSEMBLE (Engine/Kit/ModFXDSP.swift)
+
+    static let flanger: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.stockflanger", name: "FLANGER",
+                              subtitle: "Swept short delay with feedback · comb sweeps, jet and hollow flange",
+                              kind: .audioEffect, category: .modulation,
+                              tags: ["flanger", "flange", "jet", "comb", "sweep", "modulation", "feedback", "through", "tape", "whoosh", "stereo"],
+                              params: StockFlanger.params,
+                              sections: [KitSection("SWEEP", [.big("flanger.rate"), .toggle("flanger.sync"), .stepKnob("flanger.division"), .keys("flanger.shape")]),
+                                         KitSection("COMB", [.knob("flanger.delay"), .big("flanger.depth"), .knob("flanger.feedback"), .toggle("flanger.invert")]),
+                                         KitSection("OUTPUT", [.knob("flanger.stereo"), .knob("flanger.highcut"), .big("flanger.mix"), .knob("flanger.output")])],
+                              effect: { StockFlangerDSP() })
+        d.accent = Color(red: 0.88, green: 0.36, blue: 1.0)
+        d.face = { InstrumentFaces.stockFlanger($0) }
+        return d
+    }()
+
+    static let phaser: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.stockphaser", name: "PHASER",
+                              subtitle: "Swept all-pass stages · 2 to 12 stages, resonant feedback",
+                              kind: .audioEffect, category: .modulation,
+                              tags: ["phaser", "phase", "all-pass", "allpass", "notch", "sweep", "swirl", "modulation", "feedback", "stages", "stereo"],
+                              params: StockPhaser.params,
+                              sections: [KitSection("SWEEP", [.big("phaser.rate"), .toggle("phaser.sync"), .stepKnob("phaser.division"), .keys("phaser.shape")]),
+                                         KitSection("STAGES", [.keys("phaser.stages"), .knob("phaser.centre"), .big("phaser.depth"), .knob("phaser.feedback")]),
+                                         KitSection("OUTPUT", [.knob("phaser.stereo"), .big("phaser.mix"), .knob("phaser.output")])],
+                              effect: { StockPhaserDSP() })
+        d.accent = Color(red: 0.80, green: 0.95, blue: 0.20)
+        d.face = { InstrumentFaces.stockPhaser($0) }
+        return d
+    }()
+
+    static let ensemble: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.stockensemble", name: "ENSEMBLE",
+                              subtitle: "Multi-voice chorus ensemble · 2 to 6 voices, slow sweep and shimmer",
+                              kind: .audioEffect, category: .modulation,
+                              tags: ["ensemble", "chorus", "strings", "bbd", "bucket brigade", "voices", "shimmer", "lush", "wide", "modulation", "stereo", "dimension"],
+                              params: StockEnsemble.params,
+                              sections: [KitSection("VOICES", [.knob("ensemble.voices"), .knob("ensemble.spread"), .keys("ensemble.character")]),
+                                         KitSection("MOTION", [.big("ensemble.rate"), .knob("ensemble.depth"), .knob("ensemble.shimmerrate"), .knob("ensemble.shimmer")]),
+                                         KitSection("OUTPUT", [.knob("ensemble.tone"), .big("ensemble.mix"), .knob("ensemble.output")])],
+                              effect: { StockEnsembleDSP() })
+        d.accent = Color(red: 0.20, green: 0.86, blue: 0.98)
+        d.face = { InstrumentFaces.stockEnsemble($0) }
         return d
     }()
 

@@ -72,6 +72,7 @@ enum KitParamCatalog {
         "danger.lufsmeter": LufsMeter.params, "danger.scanner": Scanner.params, "danger.bunker": Bunker.params,
         "danger.blastradius": BlastRadius.params, "danger.shrapnel": Shrapnel.params, "danger.detonator": Detonator.params,
         "danger.wiretap": Wiretap.params, "danger.swingshift": SwingShift.params,
+        StockFlanger.typeID: StockFlanger.params, StockPhaser.typeID: StockPhaser.params, StockEnsemble.typeID: StockEnsemble.params,
         "danger.outpost": Outpost.params,
         "danger.spectra": Spectra.params, "danger.grain": Grain.params, "danger.volt": Volt.params, "danger.vector": Vector.params,
         "danger.chamber": Chamber.params,

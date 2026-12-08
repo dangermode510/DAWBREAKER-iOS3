@@ -38,20 +38,22 @@ enum SpatialLook {
     static func paneOpacity(_ p: ColorPalette) -> Double {
         // The lighter graphite pane needs more pigment over white timeline content.
         let darkOpacity = p.id == .graphite ? 0.76 : 0.66
-        return p.solidGlass ? 1 : (p.isLight ? 0.60 : darkOpacity)
+        return p.solidGlass ? 1 : (p.glassmorph ? GlassLook.paneOpacity : p.isLight ? 0.60 : darkOpacity)
     }
     /// A knob's groove lets more through.
-    static func wellOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.50 : 0.58) }
+    static func wellOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.glassmorph ? GlassLook.wellOpacity : p.isLight ? 0.50 : 0.58) }
     /// A floating window: clearly see-through (2026-11-14: windows have an opacity look), so
     /// the arrangement behind shows through the frame, the title bar and the gaps round the
     /// controls; the plates and keys inside are panes of their own, so labels stay readable.
-    static func windowOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.56 : 0.58) }
+    static func windowOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.glassmorph ? GlassLook.windowOpacity : p.isLight ? 0.56 : 0.58) }
     /// The Tracks area, toolbar, mixer and editors over the backdrop (`Hardware.workspace`).
-    static let workspaceOpacity = 0.32
+    /// Glass lets more of its vivid backdrop through (`GlassLook.workspaceOpacity`).
+    static func workspaceOpacity(_ p: ColorPalette) -> Double { p.glassmorph ? GlassLook.workspaceOpacity : 0.32 }
 
     /// The wide soft shadow under a floating pane.
     static func shade(_ p: ColorPalette) -> Color {
-        Color.black.opacity(p.isLight ? (p.tone == .white ? 0.14 : 0.22) : 0.55)
+        if p.glassmorph { return GlassLook.shade }
+        return Color.black.opacity(p.isLight ? (p.tone == .white ? 0.14 : 0.22) : 0.55)
     }
 
     /// The thin light rim: brightest along the top edge, nearly gone at the sides, a faint
@@ -62,6 +64,7 @@ enum SpatialLook {
             let edge = p.isLight ? Color.black.opacity(0.45) : Color.white.opacity(0.55)
             return LinearGradient(colors: [edge, edge], startPoint: .top, endPoint: .bottom)
         }
+        if p.glassmorph { return GlassLook.rim }
         return LinearGradient(stops: [
             .init(color: Color.white.opacity(p.isLight ? 0.95 : 0.30), location: 0),
             .init(color: Color.white.opacity(p.isLight ? 0.35 : 0.07), location: 0.45),
@@ -89,14 +92,32 @@ enum SpatialLook {
 
     /// The sheen across the top of a big pane or window (over its frost).
     static func sheen(_ p: ColorPalette) -> LinearGradient {
-        LinearGradient(colors: [Color.white.opacity(p.isLight ? 0.30 : 0.07), Color.white.opacity(0)],
+        if p.glassmorph { return GlassLook.sheen }
+        return LinearGradient(colors: [Color.white.opacity(p.isLight ? 0.30 : 0.07), Color.white.opacity(0)],
                        startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35))
     }
 
     /// The frost's light: glass is a touch brighter than what it floats over, most at the top.
     static func glow(_ p: ColorPalette) -> LinearGradient {
-        LinearGradient(colors: [Color.white.opacity(p.isLight ? 0.40 : 0.11), Color.white.opacity(p.isLight ? 0.10 : 0.035)],
+        if p.glassmorph { return GlassLook.glow }
+        return LinearGradient(colors: [Color.white.opacity(p.isLight ? 0.40 : 0.11), Color.white.opacity(p.isLight ? 0.10 : 0.035)],
                        startPoint: .top, endPoint: .bottom)
+    }
+}
+
+extension SpatialLook {
+    /// Spatial's backdrop: dark navy at the foot to light blue at the top (the softly lit look
+    /// the theme first shipped with). Dark tone: deep navy to a clear light blue; Grey and White:
+    /// the same family lifted, so dark text on their panes keeps its contrast. One static
+    /// gradient layer: no geometry reader, no clock; it redraws only with the palette or theme.
+    static let navyRGB = PaletteRGB(hex: 0x081530), midNavyRGB = PaletteRGB(hex: 0x173A73), lightBlueRGB = PaletteRGB(hex: 0x6FB6FF)
+
+    static func backdrop(_ p: ColorPalette) -> LinearGradient {
+        let lift: Double = p.tone == .white ? 0.72 : p.tone == .grey ? 0.45 : 0
+        let stops = [lightBlueRGB, midNavyRGB, navyRGB].map { $0.lighter(lift).color }
+        return LinearGradient(stops: [.init(color: stops[0], location: 0), .init(color: stops[1], location: 0.55),
+                                      .init(color: stops[2], location: 1)],
+                              startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }
 
@@ -148,6 +169,7 @@ struct SpatialBar: View {
         let p = palette
         Rectangle()
             .fill(SpatialLook.frost(fill, opacity: SpatialLook.paneOpacity(p)))
+            .background(GlassBlurPane(palette: p, shape: Rectangle()))
             .overlay { Rectangle().fill(SpatialLook.sheen(p)) }
             .overlay(alignment: .top) {
                 Rectangle().fill(Color.white.opacity(p.isLight ? 0.85 : 0.16)).frame(height: 1)
@@ -158,16 +180,24 @@ struct SpatialBar: View {
     }
 }
 
-/// A single solid workspace fill: no full-screen gradient layers or geometry reader.
+/// What the workspace sits on: Spatial's navy to light blue gradient, Glass's vivid field,
+/// Precision Dark's plain surround. Static (no clock, no geometry reader): it redraws only when
+/// the palette or theme changes. Reduce Transparency: the panes over it are solid anyway.
 struct ShellBackdrop: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
 
     var body: some View {
         let p = paletteWatch
-        (p.spatial
-            ? (p.isLight ? Color(white: 0.76) : Color(white: 0.16))
-            : Hardware.surround)
-            .allowsHitTesting(false)
+        Group {
+            if p.glassmorph {
+                GlassLook.backdrop
+            } else if p.spatial {
+                Rectangle().fill(SpatialLook.backdrop(p))
+            } else {
+                Hardware.surround
+            }
+        }
+        .allowsHitTesting(false)
     }
 }
 
@@ -184,6 +214,7 @@ private struct WindowBodyFill: View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
         if paletteWatch.spatial {
             shape.fill(SpatialLook.sheen(paletteWatch))
+                .background(GlassBlurPane(palette: paletteWatch, shape: shape))
         } else {
             shape.fill(paletteWatch.popover)
         }
@@ -297,6 +328,7 @@ private struct SidePanelCardShape: ViewModifier {
         let p = paletteWatch
         let shape = RoundedRectangle(cornerRadius: SidePanelCard.corner, style: .continuous)
         content
+            .background(GlassBlurPane(palette: p, shape: shape))
             .clipShape(shape)
             .contentShape(shape)
             .overlay {

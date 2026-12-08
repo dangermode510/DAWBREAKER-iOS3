@@ -659,6 +659,8 @@ enum KitSelfTest {
          ("LEVEL METER", { LevelMeterDSP() }, LevelMeter.ix),
          ("EXCITER", { StockExciterDSP() }, StockExciter.ix),
          ("CHORUS", { StockChorusDSP() }, StockChorus.ix),
+         ("FLANGER", { StockFlangerDSP() }, StockFlanger.ix), ("PHASER", { StockPhaserDSP() }, StockPhaser.ix),
+         ("ENSEMBLE", { StockEnsembleDSP() }, StockEnsemble.ix),
          ("BPM COUNTER", { StudioBPMDSP() }, StudioAnalyzers.bpmParamsIndex),
          ("CORRELATION", { StudioCorrelationDSP() }, StudioAnalyzers.correlationParamsIndex),
          ("PHASE DISTORTION", { StudioPhaseDistortionDSP() }, KitIndex(StudioPhaseDistortion.params)),

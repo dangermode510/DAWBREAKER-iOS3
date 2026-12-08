@@ -188,6 +188,119 @@ enum FactoryChains {
         vocal("vox.gospel", "Gospel Vocal · Open & Powerful", "Natural dynamic rise, smooth opto and open hall.", [
             vocalEQ(70, -1, 1.5, 2), consoleEQ(0, 0, 1), fet(28, 25, 2, 4), opto(33, 54), ess(7000, -23, 5), space(1, 2.8, 42, 17)])
     ]
+    // MARK: Signature vocal styles (2026-12-08)
+    //
+    // Eighteen lead-vocal sounds heard on current hip-hop, R&B and pop records, each named for the
+    // sound (never a person or a record). Every one is built from the stock vintage units: a
+    // VINTAGE TUBE, CONSOLE or GRAPHIC EQ for tone, the FET / OPTO / VCA / RED COMP compressors in
+    // series, the de-esser, then the colour, modulation (FLANGER, PHASER, ENSEMBLE), delays (TAPE
+    // DELAY, STEREO DELAY) and HALO reverb the style is known for. PITCHLINE sits first where the
+    // style is tuned. Library › Audio Patches › Factory › VOCALS · SIGNATURE.
+
+    /// VINTAGE TUBE EQ: program low (frequency step 0 20 Hz … 3 100 Hz; boost and attenuate
+    /// together for the dip-and-push low end), program high (step 0 3k … 6 16 kHz; BANDWIDTH 0
+    /// sharp … 10 broad), high attenuation (0 5k, 1 10k, 2 20 kHz) and the midrange partner's high
+    /// peak (0 1.5k … 4 5 kHz) and dip (0 200 Hz … 10 7 kHz).
+    private static func tubeEQ(low: Int = 3, boost: Double = 0, atten: Double = 0, high: Int = 4, air: Double = 0, width: Double = 5,
+                               cutAt: Int = 1, cut: Double = 0, peakAt: Int = 2, peak: Double = 0, dipAt: Int = 1, dip: Double = 0) -> FactoryChain.Module {
+        m("danger.studiotubeeq", nil, ["vtube.in": 1, "vtube.lowfreq": Double(low), "vtube.lowboost": boost, "vtube.lowatten": atten,
+                                       "vtube.highfreq": Double(high), "vtube.highboost": air, "vtube.bandwidth": width,
+                                       "vtube.attensel": Double(cutAt), "vtube.highatten": cut, "vtube.midin": 1,
+                                       "vtube.peakhighfreq": Double(peakAt), "vtube.peakhigh": peak, "vtube.dipfreq": Double(dipAt), "vtube.dip": dip])
+    }
+    /// VINTAGE CONSOLE EQ: HIGH PASS step (0 off, 1 50, 2 80, 3 160, 4 300 Hz), LOW step (0 off,
+    /// 1 35, 2 60, 3 110, 4 220 Hz), MID step (0 off, 1 360, 2 700, 3 1.6k, 4 3.2k, 5 4.8k, 6 7.2 kHz), HF 12 kHz shelf.
+    private static func console(hpf: Int, lowAt: Int = 0, low: Double = 0, midAt: Int = 0, mid: Double = 0, hf: Double = 0) -> FactoryChain.Module {
+        m("danger.studioconsoleeq", nil, ["vconsole.eq": 1, "vconsole.hpf": Double(hpf), "vconsole.lowfreq": Double(lowAt), "vconsole.low": low,
+                                          "vconsole.midfreq": Double(midAt), "vconsole.mid": mid, "vconsole.hf": hf])
+    }
+    /// VINTAGE GRAPHIC EQ: dB by band (0 31 Hz, 1 63, 2 125, 3 250, 4 500, 5 1k, 6 2k, 7 4k, 8 8k, 9 16 kHz).
+    private static func graphic(_ bands: [Int: Double]) -> FactoryChain.Module {
+        var v: [String: Double] = ["vgraphic.in": 1, "vgraphic.analog": 1]
+        for (b, db) in bands { v["vgraphic.band\(b)"] = db }
+        return m("danger.studiographiceq", nil, v)
+    }
+    /// VCA: THRESHOLD in mV (lower = more reduction), COMPRESSION dial position (2 = 2:1, 3 = 3:1, 4 = 4:1), OUTPUT GAIN dB.
+    private static func vca(_ thresholdMV: Double, _ ratio: Double, _ output: Double) -> FactoryChain.Module {
+        m("danger.vca", nil, ["vca.threshold": thresholdMV, "vca.ratio": ratio, "vca.output": output])
+    }
+    private static func flange(rate: Double, depth: Double, feedback: Double, mix: Double, delay: Double = 1.5) -> FactoryChain.Module {
+        m("danger.stockflanger", nil, ["flanger.rate": rate, "flanger.depth": depth, "flanger.feedback": feedback, "flanger.mix": mix,
+                                       "flanger.delay": delay, "flanger.highcut": 8000])
+    }
+    /// PHASER: STAGES step (0 = 2 … 5 = 12 stages).
+    private static func phase(stages: Int, rate: Double, depth: Double, feedback: Double, mix: Double) -> FactoryChain.Module {
+        m("danger.stockphaser", nil, ["phaser.stages": Double(stages), "phaser.rate": rate, "phaser.depth": depth,
+                                      "phaser.feedback": feedback, "phaser.mix": mix])
+    }
+    /// ENSEMBLE: CHARACTER 0 clean, 1 bucket brigade.
+    private static func ensemble(_ voices: Int, depth: Double, shimmer: Double, mix: Double, bbd: Bool = false, spread: Double = 80) -> FactoryChain.Module {
+        m("danger.stockensemble", nil, ["ensemble.voices": Double(voices), "ensemble.depth": depth, "ensemble.shimmer": shimmer,
+                                        "ensemble.mix": mix, "ensemble.character": bbd ? 1 : 0, "ensemble.spread": spread])
+    }
+    private static func signature(_ id: String, _ name: String, _ note: String, _ modules: [FactoryChain.Module]) -> FactoryChain {
+        chain("vox.sig." + id, "VOCALS · SIGNATURE", "Signature · " + name, note, modules)
+    }
+
+    /// HALO rooms: 0 ROOM, 1 HALL, 2 CHAMBER, 3 PLATE, 4 CATHEDRAL, 5 BLOOM, 6 SMOOTH, 7 DARK.
+    /// TAPE DELAY SYNC: 5 1/8, 6 1/8D, 8 1/4, 9 1/4D. FET RATIO: 0 4:1, 1 8:1, 14 all buttons in.
+    static let signatureStyles: [FactoryChain] = [
+        signature("rage", "Rage Bell Lead", "Instant hard tune, console bite at 3.2 kHz, a FET with every ratio button in for pinned grit, parallel saturation and a short dark room.", [
+            tune(0, 100, 0), console(hpf: 3, midAt: 4, mid: 4, hf: 3), fet(38, 22, 6, 7, 14), color(5.5, 0.25), ess(6200, -28, 9),
+            stereo(125, 250, 1.5, 0.08), space(7, 1.3, 12, 9, high: 6000)]),
+        signature("bounce", "Bright Melodic Bounce", "Fast tuning, tube air on top with the low end tucked, FET into opto, bright stereo throws and a short plate.", [
+            tune(2, 100, 4), tubeEQ(low: 3, boost: 1.5, atten: 2, high: 5, air: 5, width: 4), fet(33, 25, 5, 6, 1), opto(30, 52),
+            ess(7400, -27, 8), stereo(180, 270, 2.2, 0.12), space(3, 1.6, 25, 11)]),
+        signature("pocket", "Nasal Melody Pocket", "Medium tuning, console midrange push at 1.6 kHz for the nasal edge, opto then FET, warm tape slap and a small room.", [
+            tune(8, 100, 10), console(hpf: 3, lowAt: 3, low: -2, midAt: 3, mid: 4, hf: 1.5), opto(36, 54), fet(30, 25, 4, 6),
+            ess(6800, -26, 7), tape(150, 18, 9), space(0, 0.8, 15, 7)]),
+        signature("elastic", "Elastic Falsetto Throws", "Fast tuning that lets the cracks through, tube presence at 4 kHz, an aggressive FET, a slow phaser swirl and wide stereo throws into a hall.", [
+            tune(4, 100, 8), tubeEQ(high: 4, air: 4, width: 5, peakAt: 3, peak: 3), fet(35, 24, 6, 7, 1), ess(7000, -26, 8),
+            phase(stages: 1, rate: 0.3, depth: 40, feedback: 20, mix: 25), stereo(250, 375, 3, 0.16), space(1, 2.4, 30, 14)]),
+        signature("silk", "Silk Pop R&B Lead", "Natural tuning, tube air at 12 kHz, the classic FET into opto pair, a clean two-voice ensemble for width, eighth-note tape echo and a plate.", [
+            tune(30, 90, 30), tubeEQ(low: 3, boost: 1, atten: 1.5, high: 5, air: 4, width: 5), fet(29, 26, 3, 5), opto(36, 55),
+            ess(7400, -25, 6), ensemble(2, depth: 20, shimmer: 10, mix: 18), tape(250, 20, 8, sync: 5), space(3, 1.8, 30, 11)]),
+        signature("haze", "Dark Trapsoul Haze", "Gentle tuning, a graphic EQ curve that darkens the top and thins the lows, opto then VCA, long dotted tape repeats and a dark hall.", [
+            tune(25, 90, 25), graphic([0: -6, 1: -3, 3: -2, 6: 1.5, 8: -3, 9: -6]), opto(40, 55), vca(60, 3, 2), ess(6500, -24, 6),
+            tape(380, 30, 14, sync: 6), space(7, 3.2, 35, 18, high: 4200)]),
+        signature("warmsoul", "Warm Lo-Fi Soul", "Untuned and warm: tube low boost and high cut, smooth opto, tape-style saturation, a bucket-brigade ensemble, tape echo and a chamber.", [
+            tubeEQ(low: 2, boost: 3, atten: 2, high: 3, air: 2, width: 7, cutAt: 0, cut: 3), opto(38, 55), color(3.5, 0.22), ess(6600, -24, 5),
+            ensemble(3, depth: 30, shimmer: 15, mix: 22, bbd: true), tape(170, 22, 10), space(2, 1.6, 28, 12, high: 6500)]),
+        signature("float", "Airy Trapsoul Float", "Soft tuning, a lot of tube air at 16 kHz, opto leveling, a wide clean ensemble, stereo echoes and a long hall.", [
+            tune(40, 88, 40), tubeEQ(low: 3, atten: 3, high: 6, air: 6, width: 3), opto(34, 54), ess(8000, -25, 7),
+            ensemble(4, depth: 35, shimmer: 20, mix: 25, spread: 100), stereo(270, 410, 2.5, 0.12), space(1, 3.2, 45, 17)]),
+        signature("breathy", "Breathy Alt-R&B Layers", "Light tuning, console low-mid scoop and 12 kHz air for the breath, opto into the red compressor, a clean ensemble, soft tape echo and a plate.", [
+            tune(55, 85, 50), console(hpf: 2, midAt: 2, mid: -2, hf: 4), opto(32, 53), red(-10, 1, 1.5), ess(7800, -25, 6),
+            ensemble(3, depth: 25, shimmer: 15, mix: 20), tape(130, 15, 7), space(3, 2.4, 40, 13)]),
+        signature("storyteller", "Dynamic Storyteller", "Untuned and up front: console EQ for chest and diction, VCA into FET so every line stays level, a quick tape slap and a very short room.", [
+            console(hpf: 3, lowAt: 3, low: 1, midAt: 3, mid: 2.5, hf: 2), vca(150, 4, 3), fet(30, 25, 4, 5), ess(6600, -25, 7),
+            tape(90, 8, 5), space(0, 0.5, 10, 4)]),
+        signature("anthem", "Anthem Hype Host", "A shouted host tag: console presence and top, a FET with every button in, heavy saturation, big stereo echoes and a hall.", [
+            console(hpf: 3, midAt: 4, mid: 5, hf: 4), fet(40, 22, 6, 6, 14), color(4.5, 0.3), ess(6400, -27, 8),
+            stereo(375, 500, 3.5, 0.2), space(1, 2.8, 20, 16)]),
+        signature("diva", "Island Pop Diva", "Firm pop tuning, tube air and a 3 kHz presence peak, FET then opto, stereo echoes and a plate.", [
+            tune(15, 98, 18), tubeEQ(low: 3, atten: 2, high: 5, air: 4.5, width: 4, peakAt: 2, peak: 2), fet(32, 25, 4, 6, 1), opto(32, 53),
+            ess(7400, -27, 7), stereo(250, 375, 2, 0.1), space(3, 1.9, 32, 12)]),
+        signature("noir", "Cinematic Vintage Noir", "Untuned and dark: tube low boost with the top rolled off, opto into the red compressor, quarter-note tape echo, a dark ensemble and a long cathedral.", [
+            tubeEQ(low: 2, boost: 2.5, high: 3, air: 1.5, width: 6, cutAt: 1, cut: 4), opto(42, 56), red(-12, 1, 2), ess(6400, -24, 5),
+            tape(420, 35, 16, sync: 8), ensemble(2, depth: 20, shimmer: 8, mix: 15, bbd: true), space(4, 5.5, 40, 26, high: 5200)]),
+        signature("lyricist", "Raw Lyricist Center", "Untuned and natural: console EQ for warmth and clarity, opto into a light FET, and only a short room.", [
+            console(hpf: 2, lowAt: 2, low: 1.5, midAt: 3, mid: 2, hf: 1), opto(34, 53), fet(28, 25, 3, 5), ess(6300, -24, 6),
+            space(0, 0.45, 10, 4)]),
+        signature("psychedelic", "Psychedelic Auto Haze", "Hard tune, console bite, a fast FET, saturation, a slow jet flanger, long stereo echoes and a blooming reverb.", [
+            tune(0, 100, 0), console(hpf: 3, midAt: 4, mid: 3, hf: 2.5), fet(36, 23, 6, 7, 1), color(4.5, 0.25), ess(6400, -27, 8),
+            flange(rate: 0.15, depth: 60, feedback: 50, mix: 30, delay: 2), stereo(375, 500, 3.8, 0.22), space(5, 4.5, 30, 22, high: 6000)]),
+        signature("moody", "Dark Moody Melodic", "Gentle tuning, a graphic EQ that warms the low mids and darkens the top, opto then VCA, eighth-note tape echo and a small dark room.", [
+            tune(30, 90, 30), graphic([0: -8, 1: -2, 2: 2, 4: -2, 6: 1, 8: -2, 9: -5]), opto(36, 54), vca(100, 2, 1), ess(6200, -25, 6),
+            tape(250, 18, 6, sync: 5), space(7, 2, 25, 9, high: 5000)]),
+        signature("doubles", "Wide Pop-Trap Doubles", "Quick tuning, tube air, FET into opto, a wide four-voice ensemble for a doubled sound, stereo echoes and a plate.", [
+            tune(10, 100, 12), tubeEQ(low: 3, atten: 2, high: 4, air: 3.5, width: 5), fet(33, 25, 5, 6, 1), opto(32, 53), ess(7000, -26, 7),
+            ensemble(4, depth: 30, shimmer: 20, mix: 30, spread: 100), stereo(250, 375, 2.5, 0.12), space(3, 2.2, 30, 13)]),
+        signature("neon", "Neon Falsetto Echo", "Tuned falsetto with tube air, FET into opto, an eighties bucket-brigade ensemble, dotted tape echo and a big hall.", [
+            tune(12, 95, 15), tubeEQ(low: 3, atten: 2.5, high: 5, air: 5, width: 4), fet(31, 25, 4, 6, 1), opto(33, 53), ess(7600, -26, 7),
+            ensemble(3, depth: 35, shimmer: 25, mix: 25, bbd: true), tape(375, 40, 18, sync: 6), space(1, 3.6, 35, 20)]),
+    ]
+
     // Factory Audio Patches only — these never enter the 500-series chain list.
     private static func crush(_ bits: Double, _ rate: Double, _ wet: Double) -> FactoryChain.Module {
         m("danger.studiobitcrusher", nil, ["crush.bits": bits, "crush.rate": rate], wet: wet)
@@ -480,9 +593,9 @@ enum FactoryChains {
 
     /// Library › Audio Patches › Factory: the chains made for a track (the mix bus, master and
     /// send chains stay Efx Rack chains only).
-    static let audioPatchFolders = ["VOCALS", "VOCALS · MAIN", "VOCALS · AD-LIBS", "VOCALS · CREATIVE", "DRUMS", "BASS", "GUITAR & KEYS", "LO-FI & CREATIVE", "PODCAST & VOICE"]
+    static let audioPatchFolders = ["VOCALS", "VOCALS · SIGNATURE", "VOCALS · MAIN", "VOCALS · AD-LIBS", "VOCALS · CREATIVE", "DRUMS", "BASS", "GUITAR & KEYS", "LO-FI & CREATIVE", "PODCAST & VOICE"]
     static var audioPatchChains: [FactoryChain] {
-        stockVocals + stockVocalExpansion + all.filter { audioPatchFolders.contains($0.folder) && $0.folder != "VOCALS" && $0.id != "voice.over" } + [stockVoiceOver]
+        stockVocals + signatureStyles + stockVocalExpansion + all.filter { audioPatchFolders.contains($0.folder) && $0.folder != "VOCALS" && $0.id != "voice.over" } + [stockVoiceOver]
     }
     static func chain(id: String) -> FactoryChain? { all.first { $0.id == id } }
 

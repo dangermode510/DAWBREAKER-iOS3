@@ -263,6 +263,7 @@ enum PluginDSPSelfTest {
                            "TIMEBOMB": Timebomb.typeID, "SCANNER": "danger.scanner", "BUNKER": "danger.bunker",
                            "BLAST RADIUS": "danger.blastradius", "SHRAPNEL": "danger.shrapnel", "DETONATOR": "danger.detonator",
                            "WIRETAP": "danger.wiretap", "SWINGSHIFT": "danger.swingshift",
+                           "FLANGER": StockFlanger.typeID, "PHASER": StockPhaser.typeID, "ENSEMBLE": StockEnsemble.typeID,
                            "OPTO": "danger.opto", "FET": "danger.fet", "VCA": "danger.vca", "RED COMP": "danger.redcomp",
                            "BUS COMP": "danger.buscomp"]
         // LUFS METER is left out: it only measures (its controls change the readings, never the

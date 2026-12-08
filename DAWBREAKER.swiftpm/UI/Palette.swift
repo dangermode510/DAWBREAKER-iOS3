@@ -154,6 +154,9 @@ struct ColorPalette: Equatable {
     /// Spatial's surfaces (UI/SpatialShell.swift): keys, panels and bars drawn as layered glass.
     /// Never set on `ColorPalette.face` (500-series faces never change).
     var spatial = false
+    /// Glass (glassmorphism, UI/GlassShell.swift): the glass kit over a vivid backdrop with a real
+    /// background blur behind the big panes. Always set together with `spatial`.
+    var glassmorph = false
     /// Spatial with Reduce Transparency or Increase Contrast on (iPad Settings › Accessibility):
     /// the glass is drawn solid, nothing shows through it (SpatialLook).
     var solidGlass = false
@@ -211,7 +214,25 @@ struct ColorPalette: Equatable {
             p.solidGlass = UIAccessibility.isReduceTransparencyEnabled || UIAccessibility.isDarkerSystemColorsEnabled
             p.strongEdges = UIAccessibility.isDarkerSystemColorsEnabled
             return p
+        case .glassmorphism:
+            var p = glass(id)
+            p.solidGlass = UIAccessibility.isReduceTransparencyEnabled || UIAccessibility.isDarkerSystemColorsEnabled
+            p.strongEdges = UIAccessibility.isDarkerSystemColorsEnabled
+            return p
         }
+    }
+
+    /// Glass: deep indigo glass roles (dark, so every solid use stays readable with white text)
+    /// over a vivid backdrop, white text, and a saturated accent per palette (Studio Black electric
+    /// cyan, Graphite hot orange, Midnight Blue neon green, Red hot pink). Never pastel.
+    static func glass(_ id: PaletteID) -> ColorPalette {
+        var p = ColorPalette(id: id, canvasRGB: .init(hex: 0x0D0628), panelRGB: .init(hex: 0x170C3E), popoverRGB: .init(hex: 0x1E1150),
+                             controlRGB: .init(hex: 0x2A1A66), wellRGB: .init(hex: 0x07031A), accentRGB: GlassLook.accentRGB(id),
+                             tone: .dark, textPrimaryRGB: .init(hex: 0xFFFFFF), textSecondaryRGB: .init(hex: 0xD9D3F5),
+                             accentInkRGB: .init(hex: 0x0A0B0D))
+        p.spatial = true
+        p.glassmorph = true
+        return p
     }
 
     /// Precision Dark: deep charcoal canvas (#121212), obsidian panels (#181818), slate
@@ -615,6 +636,8 @@ struct ColorPalettePicker: View {
                 .fixedSize(horizontal: false, vertical: true)
             Text(store.theme == .precision
                  ? "In Precision Dark the palette picks the neon accent: Studio Black cyan, Graphite amber, Midnight Blue emerald, Red a bright red. Track and region colours stay as the project sets them."
+                 : store.theme == .glassmorphism
+                 ? "In Glass the palette picks the vivid accent: Studio Black electric cyan, Graphite hot orange, Midnight Blue neon green, Red hot pink. Track and region colours stay as the project sets them."
                  : "Changes every window at once. Track and region colours stay as the project sets them.")
                 .font(.system(size: 11)).foregroundStyle(p.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -625,7 +648,8 @@ struct ColorPalettePicker: View {
 
     @ViewBuilder private var cards: some View {
         // Precision Dark: the same three, drawn as that theme shows them (the palette picks its neon accent).
-        let candidates = store.theme == .precision ? PaletteID.allCases.map { ColorPalette.precision($0) } : ColorPalette.all
+        let candidates: [ColorPalette] = store.theme == .precision ? PaletteID.allCases.map { ColorPalette.precision($0) }
+            : store.theme == .glassmorphism ? PaletteID.allCases.map { ColorPalette.glass($0) } : ColorPalette.all
         ForEach(candidates, id: \.id) { candidate in
             PalettePreviewCard(candidate: candidate, selected: store.paletteID == candidate.id, current: store.palette) {
                 store.select(candidate.id)
@@ -802,6 +826,29 @@ enum PaletteSelfTest {
                     if PaletteRGB.contrast(p.textPrimaryRGB, pane) < 7 { f.append("Palette \(label): primary text below 7:1 on a pane over a window") }
                     if PaletteRGB.contrast(p.textPrimaryRGB, key) < 4.5 { f.append("Palette \(label): primary text below 4.5:1 on a key over a window") }
                 }
+            }
+        }
+        // Glass over the brightest colours of its own backdrop (the blur only mixes them, so a
+        // flat stop is the worst case): a side pane straight over the backdrop, and a pane or key
+        // on a floating window. White text must hold 7:1 on panes and 4.5:1 on keys.
+        for id in PaletteID.allCases {
+            let p = ColorPalette.glass(id)
+            let label = "\(id.name) Glass"
+            for behind in GlassLook.backdropStops {
+                let pane = behind.mixed(with: p.panelRGB, SpatialLook.paneOpacity(p))
+                let window = behind.mixed(with: p.popoverRGB, SpatialLook.windowOpacity(p))
+                let windowPane = window.mixed(with: p.panelRGB, SpatialLook.paneOpacity(p))
+                let key = window.mixed(with: p.controlRGB, SpatialLook.paneOpacity(p))
+                if PaletteRGB.contrast(p.textPrimaryRGB, pane) < 7 { f.append("Palette \(label): primary text below 7:1 on a side pane") }
+                if PaletteRGB.contrast(p.textSecondaryRGB, pane) < 4.5 { f.append("Palette \(label): secondary text below 4.5:1 on a side pane") }
+                if PaletteRGB.contrast(p.textPrimaryRGB, windowPane) < 7 { f.append("Palette \(label): primary text below 7:1 on a pane over a window") }
+                if PaletteRGB.contrast(p.textPrimaryRGB, key) < 4.5 { f.append("Palette \(label): primary text below 4.5:1 on a key over a window") }
+            }
+            if PaletteRGB.contrast(p.accentInkRGB, p.accentRGB) < 7 { f.append("Palette \(label): accent ink below 7:1") }
+            if PaletteRGB.contrast(p.accentRGB, p.canvasRGB) < 7 { f.append("Palette \(label): the accent must pop (7:1 on the canvas)") }
+            if GlassLook.isPastel(p.accentRGB) { f.append("Palette \(label): the accent must be vivid, not pastel") }
+            for tone in AltTone.allCases where ColorPalette.shell(id, tone: tone, theme: .glassmorphism).tone != .dark {
+                f.append("Palette: Glass must ignore the \(tone.name) tone")
             }
         }
         // Faces never follow the tone: `face` is always the dark palette.

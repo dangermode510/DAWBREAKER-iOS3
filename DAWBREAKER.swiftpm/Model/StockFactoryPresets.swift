@@ -369,7 +369,7 @@ enum StockFactoryPresets {
             ("Side Only Smoothing", ["defuse.mode": 4, "defuse.depth": 6, "defuse.sharp": 50, "defuse.select": 40, "defuse.low": 800]),
             ("Harsh Bus Smoothing", ["defuse.mode": 2, "defuse.depth": 4, "defuse.sharp": 40, "defuse.select": 50, "defuse.low": 2000,
                                      "defuse.high": 10_000]),
-        ]) + timebomb + newEffects + vintageCompressors + superSampler + shapeshift + dust + fracture + motionPad + phantom + memory + afterlife + impact + pulse + resonance + scorch + hush + lockstep + spectralPress
+        ]) + timebomb + newEffects + modulationFX + vintageCompressors + superSampler + shapeshift + dust + fracture + motionPad + phantom + memory + afterlife + impact + pulse + resonance + scorch + hush + lockstep + spectralPress
 
     /// SUPER SAMPLER (2026-12-01): 100 presets in seven folders. Each names only what differs from
     /// the defaults (RATE on at 16 kHz with anti-alias, sinc and reconstruction; every other stage off).
@@ -609,6 +609,37 @@ enum StockFactoryPresets {
                                 "buscomp.mix": 40]),
             ("Room Glue", ["buscomp.threshold": -6, "buscomp.ratio": 1, "buscomp.attack": 2, "buscomp.release": 4, "buscomp.makeup": 3,
                            "buscomp.hpf": 150]),
+        ])
+
+    /// FLANGER, PHASER and ENSEMBLE (2026-12-08). Division indexes are TempoSync.names
+    /// (2 = 1 BAR, 4 = 1/2, 7 = 1/4, 10 = 1/8).
+    static let modulationFX: [StockFactoryPreset] =
+        set("danger.stockflanger", "Flanger", [
+            ("Jet Sweep", ["flanger.rate": 0.15, "flanger.depth": 85, "flanger.delay": 2, "flanger.feedback": 75]),
+            ("Hollow Flange", ["flanger.invert": 1, "flanger.feedback": -70, "flanger.depth": 70, "flanger.rate": 0.25]),
+            ("Tape Flange", ["flanger.shape": 0, "flanger.rate": 0.08, "flanger.depth": 60, "flanger.delay": 1, "flanger.feedback": 20, "flanger.highcut": 9000]),
+            ("Metallic Comb", ["flanger.rate": 0.5, "flanger.depth": 35, "flanger.delay": 0.8, "flanger.feedback": 90]),
+            ("Synced Bar Sweep", ["flanger.sync": 1, "flanger.division": 2, "flanger.depth": 80, "flanger.feedback": 60]),
+            ("Wide Stereo Shimmer", ["flanger.stereo": 180, "flanger.rate": 0.6, "flanger.depth": 50, "flanger.feedback": 30, "flanger.mix": 60]),
+            ("Vocal Throw Flange", ["flanger.rate": 0.2, "flanger.depth": 70, "flanger.delay": 2.5, "flanger.feedback": 55, "flanger.mix": 45, "flanger.highcut": 8000]),
+            ("Drum Bus Whoosh", ["flanger.sync": 1, "flanger.division": 1, "flanger.depth": 90, "flanger.feedback": 80, "flanger.mix": 70]),
+        ]) + set("danger.stockphaser", "Phaser", [
+            ("Classic Four Stage", ["phaser.stages": 1, "phaser.rate": 0.4, "phaser.depth": 70, "phaser.feedback": 30]),
+            ("Slow Swirl", ["phaser.stages": 2, "phaser.rate": 0.12, "phaser.depth": 85, "phaser.feedback": 50, "phaser.stereo": 120]),
+            ("Resonant Twelve", ["phaser.stages": 5, "phaser.rate": 0.3, "phaser.depth": 80, "phaser.feedback": 75]),
+            ("Two Stage Wobble", ["phaser.stages": 0, "phaser.rate": 2.5, "phaser.depth": 50, "phaser.feedback": 0]),
+            ("Synced Eighths", ["phaser.sync": 1, "phaser.division": 10, "phaser.stages": 3, "phaser.depth": 60, "phaser.feedback": 40]),
+            ("Keys Phase", ["phaser.stages": 1, "phaser.rate": 0.6, "phaser.depth": 55, "phaser.centre": 900, "phaser.feedback": 20, "phaser.mix": 70]),
+            ("Vocal Haze", ["phaser.stages": 2, "phaser.rate": 0.2, "phaser.depth": 60, "phaser.centre": 1200, "phaser.feedback": 25, "phaser.mix": 40]),
+            ("Negative Throat", ["phaser.stages": 3, "phaser.rate": 0.35, "phaser.depth": 75, "phaser.feedback": -65]),
+        ]) + set("danger.stockensemble", "Ensemble", [
+            ("Lush Strings", ["ensemble.voices": 6, "ensemble.rate": 0.5, "ensemble.depth": 60, "ensemble.shimmer": 35, "ensemble.mix": 70]),
+            ("Wide Pad", ["ensemble.voices": 4, "ensemble.rate": 0.3, "ensemble.depth": 50, "ensemble.spread": 100, "ensemble.mix": 60]),
+            ("Clean Doubler", ["ensemble.voices": 2, "ensemble.character": 0, "ensemble.depth": 25, "ensemble.shimmer": 10, "ensemble.mix": 40]),
+            ("Vintage Bucket", ["ensemble.voices": 3, "ensemble.character": 1, "ensemble.tone": 6000, "ensemble.depth": 65, "ensemble.shimmer": 40]),
+            ("Vocal Thickener", ["ensemble.voices": 3, "ensemble.character": 0, "ensemble.depth": 30, "ensemble.shimmer": 15, "ensemble.spread": 70, "ensemble.mix": 30]),
+            ("Shimmer Keys", ["ensemble.voices": 4, "ensemble.shimmerrate": 7, "ensemble.shimmer": 60, "ensemble.depth": 40, "ensemble.mix": 55]),
+            ("Dark Choir", ["ensemble.voices": 6, "ensemble.character": 1, "ensemble.tone": 4000, "ensemble.depth": 70, "ensemble.mix": 65]),
         ])
 
     /// LUFS METER, SCANNER, BUNKER, BLAST RADIUS, SHRAPNEL and DETONATOR (2026-11-18).

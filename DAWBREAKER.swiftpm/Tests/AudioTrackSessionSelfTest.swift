@@ -111,7 +111,18 @@ import Foundation
               expansion.filter { $0.folder == "VOCALS · AD-LIBS" }.count == 15 &&
               expansion.filter { $0.folder == "VOCALS · CREATIVE" }.count == 25,
               "R AUDIO TRACK: exactly 100 expansion patches with the requested genre split")
-        for chain in vocalPatches {
+        // The signature styles: eighteen, each built from a vintage EQ, a vintage compressor, the
+        // de-esser and a reverb or delay, in their own folder.
+        let signature = FactoryChains.signatureStyles
+        let vintageEQ: Set<String> = ["danger.studiotubeeq", "danger.studioconsoleeq", "danger.studiographiceq"]
+        let vintageComp: Set<String> = ["danger.fet", "danger.opto", "danger.vca", "danger.redcomp", "danger.buscomp"]
+        let space: Set<String> = ["danger.halo", "danger.studiotapedelay", "danger.studiostereodelay"]
+        check(signature.count == 18 && Set(signature.map(\.id)).count == 18 && signature.allSatisfy { $0.folder == "VOCALS · SIGNATURE" }
+              && signature.allSatisfy { c in c.modules.contains { vintageEQ.contains($0.typeID) } && c.modules.contains { vintageComp.contains($0.typeID) }
+                  && c.modules.contains { $0.typeID == "danger.studiodeesser" } && c.modules.contains { space.contains($0.typeID) } }
+              && FactoryChains.audioPatchChains.filter { $0.folder == "VOCALS · SIGNATURE" }.count == 18,
+              "R AUDIO TRACK: 18 signature vocal styles, each a vintage EQ, a vintage compressor, de-esser and space")
+        for chain in vocalPatches + signature {
             let rack = chain.audioPatch.rack
             check(rack.efxLoaded.isEmpty && rack.quickLoaded.count == chain.modules.count,
                   "R AUDIO TRACK: \(chain.name) uses standalone Audio FX only, no missing slots")
