@@ -53,7 +53,7 @@ struct PunchRulerView: View {
         let px0 = map.x(transport.punchInBeats)
         let px1 = map.x(transport.punchOutBeats)
         ZStack(alignment: .topLeading) {
-            Rectangle().fill(Hardware.rail)
+            Rectangle().fill(Hardware.rulerFill)
             PunchRunUpLayer(drag: session.loopDrag, map: map, width: width, height: h,
                             beatsPerBar: beatsPerBar, transport: transport)
                 .allowsHitTesting(false)

@@ -95,11 +95,33 @@ struct LibraryPageFill: View {
 extension View {
     /// A Library list row: 14 pt side padding, a fixed height, `Hardware.listRow` (or
     /// `fill`) behind it and a hairline under it from the text's edge. The whole row takes touches.
+    /// Spatial: the row is its own glass plate (`LibraryRowPlate`) on the see-through list, with
+    /// `fill` (a selection tint) over it.
     func libraryRow(height: CGFloat, fill: Color = Hardware.listRow) -> some View {
         padding(.horizontal, 14).frame(height: height)
-            .background(fill)
-            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 46) }
+            .background(LibraryRowPlate(fill: fill))
             .contentShape(Rectangle())
+    }
+}
+
+/// What sits behind a Library row. Spatial (2026-12-08): a rounded glass plate (the panel at
+/// `SpatialLook.plateOpacity` and the glass rim; no extra light, so the text keeps its contrast) with a 2 pt gap above and below,
+/// so the open folder's list is see-through between rows and its text stays readable on the thin
+/// frost. Precision Dark and Reduce Transparency: `fill` and a hairline from the text's edge.
+struct LibraryRowPlate: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let fill: Color
+
+    var body: some View {
+        if paletteWatch.spatial && !paletteWatch.solidGlass {
+            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+            shape.fill(paletteWatch.panel.opacity(SpatialLook.plateOpacity(paletteWatch)))
+                .overlay { shape.fill(fill) }
+                .overlay { shape.strokeBorder(SpatialLook.rim(paletteWatch), lineWidth: 1) }
+                .padding(.vertical, 2).padding(.horizontal, 6)
+        } else {
+            fill.overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 46) }
+        }
     }
 }
 

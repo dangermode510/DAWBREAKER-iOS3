@@ -18,8 +18,9 @@ import UIKit
 // workspace behind everything is a softly lit backdrop under one frosted veil (`ShellBackdrop`,
 // 2026-12-08): the Tracks area, its toolbar and the gutters round the side cards draw nothing of
 // their own, so the arrangement, the toolbar, the Library and the Fader window all sit on the
-// same background. The side cards and track headers are light glass panes on that veil
-// (`cardOpacity`); Library rows are see-through. Floating windows are frosted panes with a wide
+// same background: the thin frost, edged by the side cards' light rims. Text that sits on it gets
+// its own glass plate (`plateOpacity`: Library rows, track headers, the search field), so the
+// background between plates stays see-through. Floating windows are frosted panes with a wide
 // shade.
 //
 // Cheap on purpose (100+ tracks, ProMotion, iPad): nothing here blurs live content. A real
@@ -51,16 +52,16 @@ enum SpatialLook {
     /// the arrangement behind shows through the frame, the title bar and the gaps round the
     /// controls; the plates and keys inside are panes of their own, so labels stay readable.
     static func windowOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.56 : 0.58) }
-    /// The one frosted veil over the backdrop (2026-12-08): the canvas colour at this cover,
-    /// painted once by `ShellBackdrop`. The Tracks area, its toolbar, the mixer, the editors and
-    /// the gutters round the side cards add nothing of their own, so they are one background.
-    /// Graphite's lighter canvas needs a little more to keep white text readable.
-    static func veilOpacity(_ p: ColorPalette) -> Double { p.id == .graphite && !p.isLight ? 0.46 : 0.36 }
-    /// A light glass pane on the veil: the Library / Inspector card, the Fader window, the track
-    /// headers, Quick Track, Play Surfaces. Library rows sit straight on it (no fill of their own).
-    /// Held by PaletteSelfTest: white text stays readable on it where the Library list starts,
+    /// The one thin frost over the backdrop (2026-12-08): the canvas colour at this cover, painted
+    /// once by `ShellBackdrop`. The Library / Inspector card, the Fader window, the toolbar, the
+    /// ruler, the Tracks area, the mixer, the editors and the gutters add nothing of their own, so
+    /// they are one background (the Library's thin frost everywhere). Graphite's lighter canvas
+    /// needs a little more.
+    static func veilOpacity(_ p: ColorPalette) -> Double { p.id == .graphite && !p.isLight ? 0.42 : 0.32 }
+    /// A glass plate for text on the thin frost: a Library row, a track header, the search field.
+    /// Held by PaletteSelfTest: white text on a row stays readable where the Library list starts,
     /// near the backdrop's brightest corner.
-    static func cardOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.30 : p.id == .graphite ? 0.42 : 0.36) }
+    static func plateOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.30 : p.id == .graphite ? 0.48 : 0.42) }
     /// What the work areas draw in Spatial: next to nothing (the veil is under them), but not
     /// zero, so an area's background still takes touches.
     static let touchableClear = 0.001
@@ -323,9 +324,9 @@ extension View {
 
 /// The Library / Inspector slot and the Fader window as rounded cards (2026-11-19): a gutter of
 /// backdrop round them, continuous corners, the glass rim (Precision Dark: a hairline). Spatial
-/// (2026-12-08): the card is a light glass pane (`Hardware.sidePanel`, the frost's light, a sheen)
-/// on the shared veil, so the gutter and the Tracks area beside it are the same background. The
-/// gutter sits outside the panel's own width, so nothing inside narrows or moves.
+/// (2026-12-08): inside the rim is the same thin frost as the gutter, the toolbar and the Tracks
+/// area (`ShellBackdrop`'s veil); only the rim marks the card. The gutter sits outside the
+/// panel's own width, so nothing inside narrows or moves.
 enum SidePanelCard {
     static let corner: CGFloat = 14
     static let gutter: CGFloat = Session.sideGutter
@@ -339,13 +340,6 @@ private struct SidePanelCardShape: ViewModifier {
         let p = paletteWatch
         let shape = RoundedRectangle(cornerRadius: SidePanelCard.corner, style: .continuous)
         content
-            .background {
-                if p.spatial {
-                    shape.fill(Hardware.sidePanel)
-                        .overlay { shape.fill(SpatialLook.glow(p)) }
-                        .overlay { shape.fill(SpatialLook.sheen(p)) }
-                }
-            }
             .clipShape(shape)
             .contentShape(shape)
             .overlay {

@@ -689,6 +689,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Precision Dark is the default theme for new installs (picked themes stay picked; saved Spatial-family IDs open in Spatial). Next build
 - Spatial backdrop back to a dark navy to light blue gradient (one static layer; lifted for Grey and White). Next build
 - Spatial: one shared frosted background behind the Tracks area, its toolbar, the Library and the Fader window (the backdrop under one veil; the work areas and gutters draw nothing of their own), so they read as one surface. Next build
+- Spatial seamless thin frost: Library / Inspector card, Fader window, toolbar, header strip, ruler, track list area and gutters all the same see-through frost (only rims mark the cards); glass search field; Library rows and track headers as glass plates. Next build
 - Spatial more see-through: Library / Inspector card and Fader window are light glass panes on the shared background; keys and plates clearer (60 % on the dark palettes). Readability self-test on the side cards near the backdrop's brightest corner. Next build
 - Spatial Library: open folders' lists, Sample Folders, Plug-in Presets, MIDI Files and the page list see-through on the card's glass (no black block), accordion folders with frosted glass headers, the sample player a frosted strip. Next build
 - Spatial track headers as light glass panes (frost, sheen, light rim) on the shared background; the header column draws no panel of its own. Next build

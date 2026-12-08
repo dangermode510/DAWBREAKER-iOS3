@@ -37,7 +37,21 @@ struct LibrarySearchField: View {
             if let filtersOpen { SoundFilterKey(open: filtersOpen) }
         }
         .padding(.horizontal, 14).frame(height: 46)
-        .neuInset(paletteWatch.control, corner: AltShell.corner, depth: 2)
+        .background { field }
+    }
+
+    /// Spatial: a glass field (a plate of the panel colour, the frost's light, the glass rim) on the
+    /// thin frost, like the rows under it; elsewhere and under Reduce Transparency the recessed well.
+    @ViewBuilder private var field: some View {
+        let shape = RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous)
+        if paletteWatch.spatial && !paletteWatch.solidGlass {
+            shape.fill(paletteWatch.panel.opacity(SpatialLook.plateOpacity(paletteWatch)))
+                .overlay { shape.fill(SpatialLook.glow(paletteWatch)) }
+                .overlay { shape.strokeBorder(SpatialLook.rim(paletteWatch), lineWidth: 1) }
+                .allowsHitTesting(false)
+        } else {
+            Color.clear.neuInset(paletteWatch.control, corner: AltShell.corner, depth: 2)
+        }
     }
 }
 
@@ -190,8 +204,7 @@ struct LibraryResultRow: View {
         }
         .padding(.leading, LibraryIndent.of(depth))
         .padding(.horizontal, 14).frame(height: 56)
-        .background(selected ? Hardware.accent.opacity(0.18) : Color.clear)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 54) }
+        .background(LibraryRowPlate(fill: selected ? Hardware.accent.opacity(0.18) : Color.clear))
         .contentShape(Rectangle())
     }
 
