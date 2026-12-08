@@ -116,6 +116,9 @@ final class Session: ObservableObject {
     var midiControlLast: [MIDIControlKey: Double] = [:]
     /// A controller move in progress: the undo step closes a moment after it stops.
     var midiGestureEnd: DispatchWorkItem? = nil
+    /// Control surfaces: their setup, bank, knob assignment and what each was last sent
+    /// (Model/Session+ControlSurfaces.swift).
+    let surfaceHub = ControlSurfaceHub()
     /// The Editors pane (E): the Piano Roll Editor for the selected MIDI track.
     /// Opening the Editors pane brings the piano roll up with its velocity lane folded (its
     /// fold arrow unfolds it for as long as the pane stays open), and the pop-up windows slide
@@ -549,6 +552,7 @@ final class Session: ObservableObject {
         rebuildLives()
         wireSettings()
         guard engine.ownsAudioDevice else { return }
+        startControlSurfaces()
         // A modifier released while the app was in the background never reports its key-up.
         modifierReset = NotificationCenter.default.addObserver(forName: Notification.Name("UIApplicationWillResignActiveNotification"),
                                                                object: nil, queue: .main) { [weak self] _ in

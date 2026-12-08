@@ -116,3 +116,21 @@ meq-?5
 case:API ?-?5[0-9]{2}[AB]?
 urei
 focusrite
+mackie
+case:HUI
+euphonix
+eucon
+case:Avid
+tascam
+jl ?cooper
+frontier design
+tranzport
+motor ?mix
+cm labs
+m-audio
+icontrol
+radikal
+sac-2k
+microkontrol
+kontrol ?49
+fadermaster

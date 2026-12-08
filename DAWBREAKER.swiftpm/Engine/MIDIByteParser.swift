@@ -21,9 +21,9 @@ struct MIDIByteParser {
     private var systemRemaining = 0
     private var inSysEx = false
     /// The SysEx message being read, kept only while it is short enough to be a transport
-    /// command (longer ones, such as patch dumps, are skipped as before).
+    /// command or a control surface's message (longer ones, such as patch dumps, are skipped).
     private var sysexBytes: [UInt8] = []
-    static let sysexKeep = 16
+    static let sysexKeep = 64
 
     private var systemStatus: UInt8 = 0
     private var systemData: [UInt8] = []

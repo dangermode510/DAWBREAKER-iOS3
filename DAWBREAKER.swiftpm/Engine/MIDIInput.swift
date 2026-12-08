@@ -66,6 +66,8 @@ final class MIDIInput: ObservableObject {
     let controlRouter = MIDIControlRouter()
     /// A keyboard's transport buttons (MMC, the transport CC map, learned buttons).
     let transportRouter = TransportButtonRouter()
+    /// Control surfaces (Model/ControlSurfaces.swift): a surface's port is decoded there first.
+    let surfaceRouter = ControlSurfaceRouter()
 
     /// Main thread. Ports switched off in Settings › App › MIDI › In/Out (by name).
     func setDisabledSources(_ names: Set<String>) {
@@ -243,6 +245,7 @@ final class MIDIInput: ObservableObject {
         }
         let remote = self.remote
         let port = sourcePortsByRef[source] ?? MIDIPortIDs.onScreen
+        let sourceName = sourceNamesByRef[source]
         var messages: [MIDIMessage] = []
         var system: [(MIDIMessage, UInt64)] = []
         var sysex: [[UInt8]] = []
@@ -263,6 +266,12 @@ final class MIDIInput: ObservableObject {
         parserLock.unlock()
         if let follower = clockFollower {
             for (m, stamp) in system { follower.handle(status: m.status, data1: m.data1, data2: m.data2, timeStamp: stamp) }
+        }
+        // A control surface's port: its faders, buttons and SysEx are the surface's; only what it
+        // plays on purpose goes on.
+        if let sourceName, surfaceRouter.owns(sourceName) {
+            messages = surfaceRouter.take(port: sourceName, messages: messages, sysex: sysex)
+            sysex = []
         }
         // Transport buttons: MIDI Machine Control, and Start / Continue / Stop bytes learned onto a key.
         for bytes in sysex { transportRouter.take(sysex: bytes) }

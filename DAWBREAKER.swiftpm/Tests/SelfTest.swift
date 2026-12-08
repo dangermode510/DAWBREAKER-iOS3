@@ -553,6 +553,7 @@ enum SelfTest {
             Stage("rollJoinSession") { check in rollJoinSessionRegressions(check) },
             Stage("midiLearn") { check in midiLearnRegressions(check) },
             Stage("transportButton") { check in transportButtonRegressions(check) },
+            Stage("controlSurface") { check in controlSurfaceRegressions(check) },
             Stage("libraryPages") { check in libraryPagesRegressions(check) },
             Stage("auv3Preset") { check in auv3PresetRegressions(check) },
             Stage("punch") { check in punchRegressions(check) },

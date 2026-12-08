@@ -6,7 +6,17 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-08): control surfaces
+
+- **Settings › MIDI › Control Surfaces.** Press ADD and pick the unit; pick the MIDI port it sends on (the first free one is picked for you) and, if its lights and motors use another port, its MIDI Out. Each surface can be switched off or removed, and shows whether it has answered.
+- **Supported units:** 8-fader mixer controllers and their extenders (the common mixer protocol, with the handshake answered), console-protocol controllers (full size and compact), 8-fader motor boxes and large fader controllers in their console mode, digital mixing desks through their Remote layer's console emulation (one surface per remote port), 24-fader controllers in native mode, 32-channel mini desks, 32-knob encoder units, 8 × 8 grid controllers (all three generations), pad keyboards in native mode, a Recording Light, and any other MIDI controller by learning each control once.
+- **What they do:** faders, mute, solo, record arm and select per strip; motor faders, lights, LED rings, track names, values, bar / beat timecode and level meters follow the song. Banks of 8 follow the mixer (tracks, then aux buses); extenders and console units take the next 8 each. Knobs switch between Pan, each Send, the selected track's Plug-in (8 parameters a page, 32 on the encoder unit; Channel ◀ ▶ picks the plug-in, Bank ◀ ▶ the page) and Input Trim; a knob's push centres or resets it. Flip puts the knob's job on the fader. Transport, Cycle, Metronome, Undo (Shift: Redo), Save, Label Punch, Capture, automation modes for the selected track, cursor keys, Zoom and the jog wheel (Scrub: quarter beats) work as on screen. A hand on a touch fader holds it still and makes the whole move one undo step.
+- **Grids:** a Mixer page (select, arm, solo, mute rows over live meters), Volume and Pan pages (tap a height), and a Keys page that plays the selected instrument in the song's key and scale, rows a fourth apart, ▲ ▼ for octaves. The side buttons are Play, Stop, Record, Cycle, Metronome, Undo, Capture and Go to Start.
+- **Learned controllers:** LEARN beside each control (faders, knobs, strip buttons, transport, cursor keys, jog, master fader) and move it on the unit; relative knobs are recognised. Lights and motor faders are sent back on each control's own message. Controls not learned still play as before.
+- Surfaces that connect over Ethernet through their maker's desktop software can't connect to an iPad, so they are not listed. A wireless single-fader remote that needs its maker's computer driver only works if the iPad sees it as a MIDI port (add it as a learned controller).
+- Checks on Linux: controlsurfaces (new: every protocol's bytes in and out, the handshake answer, the router, about 35 ns a MIDI message and 0.01 % of one core for a 24-strip surface's frames), transportbuttons, midikeys, stepinput, frame, uicalls, names. Not yet built for iPad or tried with any of the hardware.
+
+## What changed (date): short title".
 
 ## What changed (2026-12-08): Step Sequencer steps hop when they play
 
