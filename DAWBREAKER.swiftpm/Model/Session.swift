@@ -1023,6 +1023,8 @@ final class Session: ObservableObject {
     @Published var renameTrackRequest: UUID? = nil
     /// The clip the Spectral Edit window is open on (Model/Session+SpectralEdit.swift).
     @Published var spectralEditRequest: SpectralEditRequest? = nil
+    /// The Comp Takes window (Model/SwipeComp.swift, Editors/CompTakesView.swift).
+    @Published var compTakesRequest: CompTakesRequest? = nil
     /// Track menu › Save Patch: the tracks waiting for a patch name (Model/TrackSelection.swift).
     @Published var savePatchTracksRequest: [UUID]? = nil
     @Published var regionClipboard: ClipboardRegion? = nil

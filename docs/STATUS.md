@@ -6,7 +6,12 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-08): swipe comping for audio take folders
+
+- **Comp Takes… (an audio take folder's clip menu, under Flatten).** A window with every take of the folder as a row, each drawn over the whole folder. The stretches of a row that play are lit; the rest is dimmed. Swipe across a row and that stretch plays that take, snapped to the grid: the folder is cut where the swipe starts and ends, the pieces inside switch to the swiped take, and neighbouring pieces that now play the same take join back into one. Tap a row and the piece under your finger plays that take. Every piece keeps all the takes, lined up, so the comp can be changed again anywhere. Each swipe is one undo step (UNDO in the window, ⌘Z, or a three-finger tap). The folder's outer fades stay at its outer edges.
+- Checks on Linux: tools/swipecomp (new: cuts at the swipe edges, the swiped take inside, joins back to one piece, every take's audio lined up across cuts, clamping to the folder, refused swipes leave the song untouched). Not yet built for iPad or seen on a device.
+
+## What changed (date)".
 
 ## What changed (2026-12-08): Precision Dark default, Glass theme, FLANGER, PHASER, ENSEMBLE, signature vocal styles
 

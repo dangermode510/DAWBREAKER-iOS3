@@ -806,5 +806,6 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - **Swipe across R** (audio tracks arm or disarm in one swipe, headers and mixer, one undo). Next build
 - **Momentary M / S** (hold 0.35 s: on only while held, no undo step). Next build
 - **Values on hover** on plug-in face knobs (vintage faces, Console E, Red Clip, MS26 screen, hardware, gear and approved faces; VirtualKnob with Show Knob Values off). Next build
+- **Comp Takes… swipe comping** on audio take folders: swipe a take row to play it there, tap for a whole piece; one undo step per swipe. Next build
 - **Three-finger tap undo, three-finger double-tap redo**, app-wide (window tracker); piano roll two-finger undo removed. Next build
 - **Pencil hover previews** in Tracks lanes (one-bar ghost) and automation lanes (ghost point). Next build

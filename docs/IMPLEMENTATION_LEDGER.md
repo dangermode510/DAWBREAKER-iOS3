@@ -786,7 +786,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 ### 9. Audio editing and arrangement
 | Item | Status | Gap |
 |---|---|---|
-| Take folders, quick swipe comping | Partial | take folders exist (Flashback cycle takes, AudioTakesChords); swipe comping to check |
+| Take folders, quick swipe comping | Built | `Model/SwipeComp.swift` (cut, switch and rejoin rules; one undo step), `Editors/CompTakesView.swift` (Comp Takes… window: take rows, lit playing stretches, swipe and tap); `tools/swipecomp` 30 checks |
 | Transient detection | Built | ChopSlicer onsets, StretchEngine transients |
 | Non-destructive elastic audio | Built | Follow Tempo / StretchEngine (flex) |
 | Audio to MIDI (pitched, drums) | Partial | Low-only pre-snare false-kick failure fixed in `Engine/AudioToMIDI.swift`; existing `R EXTRACT DRUMS` cannot run here without Apple Accelerate; verify on Apple SDK/device |

@@ -352,6 +352,9 @@ struct TakeFolderMenuItems: View {
         Divider()
         Button(role: .destructive) { session.deleteActiveTake(regionID: region.id, trackID: trackID) } label: { Text("Delete Active Take") }
         Button("Flatten") { session.flattenTakeFolder(regionID: region.id, trackID: trackID) }
+        if region.kind == .audio && region.isTakeFolder {
+            Button("Comp Takes…") { session.openCompTakes(regionID: region.id, trackID: trackID) }
+        }
         if region.isMIDITakeFolder {
             Button("Unpack to Regions") { session.unpackMIDITakes(regionID: region.id, trackID: trackID) }
         }

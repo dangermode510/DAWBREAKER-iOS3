@@ -417,6 +417,8 @@ struct RootView: View {
         .modifier(SaveVersionAlert())
         // An audio clip's menu › Spectral Edit… (Editors/SpectralEditorView.swift).
         .modifier(SpectralEditSheet())
+        // An audio take folder's menu › Comp Takes… (Editors/CompTakesView.swift).
+        .modifier(CompTakesSheet())
         // ⌘J on audio regions from several tracks (Model/Session+JoinRegions.swift).
         .alert("Join regions from \(session.joinMixdownAsk?.tracks ?? 0) tracks", isPresented: Binding(get: { session.joinMixdownAsk != nil }, set: { if !$0 { session.joinMixdownAsk = nil } })) {
             Button("Mono Mixdown") { session.answerJoinMixdown(mono: true) }
