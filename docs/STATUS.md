@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-08): exports render in the background
+
+- **Export Mix**, stems and mix versions, and immersive exports no longer cover the screen. A small card at the top shows the export's progress (with Cancel for stems), and the song stays open for editing: clips, notes, automation, the mixer, markers, undo.
+- What is exported is the song as it was when Export was pressed. Edits made meanwhile are kept and are heard as soon as the export is done. A playhead moved meanwhile is where the transport goes when it's done.
+- While an export renders, play, record and plug-in controls wait (a message says so), open plug-in windows show their faces dimmed, live notes from keys and controllers are not heard, and another song can't be opened.
+- Freeze, Bounce in Place, Join and Commit still cover the screen while they render, because what they make replaces parts of the song.
+- iPad check: start Export Mix on a long song, then move clips, change a fader and undo while it runs; press Space and turn a plug-in knob (both should say they wait); when it finishes, check the file sounds like the song before the edits and the song now plays with them.
+
 ## What changed (2026-12-08): scale fold and range fold in MIDI Transform
 
 - The piano roll's MIDI Transform panel has two new switches. **Fold to scale** moves every note to the nearest note in the song's key (shown beside the switch). **Fold into range** moves notes that fall outside a Lowest and Highest key by octaves, so they keep their note names; useful for keeping a bass line or a chord part in one register.

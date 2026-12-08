@@ -438,8 +438,9 @@ struct KeyHost: UIViewRepresentable {
                 windowShortcut(ShortcutCustomizing.quantizeChord)
                 return
             }
-            // A background render (Freeze / Bounce / Join) owns the transport and the graph.
-            if let session, session.renderJob != nil {
+            // A render that holds the screen (Freeze / Bounce / Join) owns the keys too. An
+            // export leaves them working.
+            if let session, session.renderJob?.background == false {
                 // Esc: the progress card's Cancel (a Freeze stops and leaves the track as it was).
                 if presses.contains(where: { $0.key?.keyCode == .keyboardEscape }) { session.cancelRender() }
                 super.pressesBegan(presses, with: event); return
@@ -479,7 +480,7 @@ struct KeyHost: UIViewRepresentable {
         /// the GameController copy keeps the notes playing. `held` makes a note sound once
         /// whichever copy comes first; the octave keys go through the one-press gate.
         private func typingKeyDown(_ code: UIKeyboardHIDUsage, source: Source) -> Bool {
-            guard typingActive, let session, session.renderJob == nil else { return false }
+            guard typingActive, let session, session.renderJob?.background != false else { return false }
             if let offset = Self.whites[code] ?? Self.blacks[code] {
                 guard held[code] == nil else { return true }
                 let pitch = min(127, max(0, (octave + 1) * 12 + offset))
@@ -541,7 +542,7 @@ struct KeyHost: UIViewRepresentable {
         /// press; a pad plays once (held).
         @discardableResult
         private func padKeyDown(_ hid: Int, modified: Bool, source: Source) -> Bool {
-            guard padsActive || breaKingActive, let session, session.renderJob == nil else { return false }
+            guard padsActive || breaKingActive, let session, session.renderJob?.background != false else { return false }
             if let first = window?.firstResponderView, first is UITextField || first is UITextView { return false }
             if breaKingActive {
                 // BreaKing's 12 pads into the focused track's MIDI input (plays and records);

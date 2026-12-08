@@ -152,6 +152,33 @@ struct PluginWindowView: View {
         }
         // Spatial: nothing behind the face, so the window's frosted glass shows through.
         .background(paletteWatch.spatial ? Color.clear : paletteWatch.canvas)
+        // An export plays this plug-in: its face waits under a veil (its title row still closes it).
+        .overlay {
+            if session.renderJob?.background == true {
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: fullScreen ? Self.headerHeight : 0).allowsHitTesting(false)
+                    ExportWaitVeil(text: "PLUG-IN CONTROLS COME BACK WHEN THE EXPORT IS DONE")
+                }
+                .transition(.opacity)
+            }
+        }
+    }
+}
+
+/// Over a plug-in's face while an export renders it: the face shows dimmed and takes no touches,
+/// so nothing turned now lands part way through the file (Engine/RenderHold.swift).
+struct ExportWaitVeil: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let text: String
+    var body: some View {
+        ZStack {
+            paletteWatch.canvas.opacity(0.8)
+            Text(text).font(Hardware.label(11)).kerning(1.2).multilineTextAlignment(.center)
+                .foregroundStyle(Hardware.textPrimary).padding(16)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {}
+        .accessibilityElement(children: .combine)
     }
 }
 

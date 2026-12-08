@@ -261,15 +261,23 @@ struct RootView: View {
         // Settings › General › Smoothness › Lag Finder (off by default): where each second goes.
         .overlay(alignment: .topTrailing) { LagFinderLayer() }
         .onAppear { LagFinder.shared.set(AppSettings.shared.lagFinder, session: session) }
-        // Freeze / Bounce / Join / Export Mix render in the background: the screen keeps moving
-        // and this card shows how far it is. It takes the touches meanwhile, because an edit
-        // mid-render would change what is being rendered.
+        // Freeze / Bounce / Join render with this card over the screen: it takes the touches
+        // meanwhile, because an edit mid-render would change the song being rendered. An export
+        // shows a small card at the top instead and the song stays editable (Engine/RenderHold.swift).
         .overlay {
             ZStack {
-                if let job = session.renderJob { RenderProgressCard(job: job, cancel: { session.cancelRender() }) }
+                if let job = session.renderJob, !job.background { RenderProgressCard(job: job, cancel: { session.cancelRender() }) }
             }
-            .motion(.modal, open: session.renderJob != nil)
+            .motion(.modal, open: session.renderJob.map { !$0.background } ?? false)
         }
+        .overlay(alignment: .top) {
+            if let job = session.renderJob, job.background {
+                ExportProgressChip(job: job, cancel: { session.cancelRender() })
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.32, dampingFraction: 0.9), value: session.renderJob?.background == true)
         .overlay(alignment: .bottom) {
             // Learn MIDI keeps its line up while it listens (⌘L ends it).
             if let m = session.midiLearnOn ? session.learnStatus : session.transientMessage {
@@ -831,6 +839,43 @@ struct PieWedge: Shape {
 }
 
 /// The card over the screen while a Freeze / Bounce / Join / mix bounce renders in the background.
+/// An export rendering while the song stays editable: title, a thin bar, percent and (stems)
+/// Cancel, in one row at the top. Takes touches only on itself.
+struct ExportProgressChip: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let job: Session.RenderJob
+    let cancel: () -> Void
+    var body: some View {
+        let p = min(max(job.progress, 0), 1)
+        HStack(spacing: 12) {
+            Text(job.title.uppercased()).font(Hardware.label(11)).kerning(1.2).foregroundStyle(Hardware.textPrimary)
+                .lineLimit(1).minimumScaleFactor(0.7)
+            ProgressView(value: p).progressViewStyle(.linear).tint(Hardware.accent).frame(width: 140)
+            Text("\(Int((p * 100).rounded())) %").font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Hardware.textSecondary).frame(width: 44, alignment: .trailing)
+            if job.cancellable {
+                Button(action: cancel) {
+                    Text(job.cancelling ? "CANCELLING" : "CANCEL").font(Hardware.label(11)).kerning(1.2)
+                        .foregroundStyle(job.cancelling ? Hardware.textSecondary : Hardware.textPrimary)
+                        .frame(width: 96, height: 30)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.control))
+                        .contentShape(Rectangle().inset(by: -7))
+                }
+                .buttonStyle(.plain)
+                .shellKeyPress()
+                .disabled(job.cancelling)
+                .accessibilityLabel(job.cancelling ? "Cancelling" : "Cancel export")
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 44)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Hardware.popover))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Hardware.textSecondary.opacity(0.18)))
+        .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
+        .accessibilityElement(children: .contain)
+    }
+}
+
 struct RenderProgressCard: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let job: Session.RenderJob

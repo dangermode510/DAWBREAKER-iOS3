@@ -100,6 +100,7 @@ final class ProjectsDeck: ObservableObject {
     func dub(_ format: DubFormat, target: URL? = nil, completion: @escaping (URL?) -> Void) {
         guard let session else { completion(nil); return }
         guard !dubbing else { say("STILL DUBBING — ONE AT A TIME"); completion(nil); return }
+        guard session.renderJob == nil else { say("WAIT — AN EXPORT IS STILL RENDERING"); completion(nil); return }
         let url = target ?? projectURL ?? session.store.url(for: session.project)
         guard let picked = readSong(url) else { say("DUB FAILED — THE PROJECT FILE COULD NOT BE READ"); completion(nil); return }
         guard Session.renderSeconds(of: picked) != nil else { say("NOTHING TO DUB — THE SONG IS EMPTY"); completion(nil); return }

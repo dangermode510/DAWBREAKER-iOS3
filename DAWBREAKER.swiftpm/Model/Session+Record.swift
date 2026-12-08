@@ -90,6 +90,7 @@ extension Session {
     /// R: arm / disarm recording on the selected MIDI track. Notes are captured while the
     /// transport plays; audio-track recording arrives in Milestone 4.
     func toggleRecord() {
+        if waitsForExport("RECORDING") { return }
         guard let id = selectedChannelID, let t = project.track(id) else { flash("SELECT A TRACK TO RECORD"); return }
         guard t.kind == .midi || t.kind == .audio else { flash("SELECT A MIDI OR AUDIO TRACK"); return }
         // A frozen track plays its render: it can't take a recording until it is unfrozen.

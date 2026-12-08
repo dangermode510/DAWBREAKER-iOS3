@@ -23,6 +23,7 @@ extension Session {
     /// Open Version: that version becomes the song. The song as it was is saved first (and so
     /// kept as a backup); every plug-in is loaded again from the version's own settings.
     func openVersion(_ v: ProjectVersion) {
+        if waitsForExport("OPENING A VERSION") { return }
         let loaded: Project
         do { loaded = try store.loadVersion(v) } catch {
             flash("VERSION DID NOT OPEN — \(error.localizedDescription.uppercased())"); return

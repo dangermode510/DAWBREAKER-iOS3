@@ -15,6 +15,7 @@ extension Session {
     /// one, else empty; `template` picks another one by name ("" = empty). Named `name`, else the first free
     /// "Untitled" name, so it never saves over another song. No undo step.
     func newProject(named name: String? = nil, template: String? = nil) {
+        if waitsForExport("A NEW SONG") { return }
         saveBeforeLeaving()
         let title = name ?? ProjectRename.firstFree(takenStems: store.projectStems())
         startSong(newSong(named: title, template: template))

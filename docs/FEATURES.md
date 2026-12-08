@@ -1,3 +1,6 @@
+## Exports render in the background
+- **Next build:** Engine/RenderHold.swift (pure: newest song, messages in order capped at 4,096, last playhead move, play / record dropped). Engine/AudioEngine.swift: `apply` holds during an offline render, `applyNow` for the render's own project and the end, `post` holds screen messages (renderOwnPost lets the engine's own apply through), the render's end replays held messages, applies the held song and locates to a held playhead. Session.RenderJob.background (Export Mix, export sets, immersive); beginRender / endRender block live notes; waitsForExport on play, record, plug-in parameters, open / new song / version; autosave waits. UI: ExportProgressChip (RootView, top), ExportWaitVeil over plug-in faces; keys keep working (Shortcuts, KeyHost). Freeze / Bounce in Place / Join / Commit keep the full-screen card. tools/renderhold.
+
 ## MIDI Transform scale fold and range fold
 - **Next build:** Model/MIDITransform.swift MIDIPitchFold (toScale through MusicScale.snap, intoRange by octaves, narrow range to the nearer edge); MIDITransform.scaleMask / foldRange applied after the transpose. Editors/MIDITransformPanel.swift: Fold to scale (song key), Fold into range (Lowest / Highest). tools/miditransform fold lines.
 

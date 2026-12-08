@@ -90,6 +90,8 @@ extension Session {
 
     /// Opens a saved song (the one on the deck is saved first), or its newer autosave.
     func open(_ url: URL) {
+        // The export plays this song: another one can't take its place until the file is done.
+        if waitsForExport("OPENING A SONG") { return }
         saveBeforeLeaving()
         do {
             startSong(try store.loadLatest(url))
@@ -233,7 +235,7 @@ extension Session {
 
     private func autosaveDue() {
         switch autosave.due(dragging: gestureBefore != nil || liveEditBase != nil, songChanged: project != lastWritten,
-                            playing: isTransportPlaying) {
+                            playing: isTransportPlaying || engine.offlineRenderActive) {
         case .wait: armAutosave()
         case .nothing: break
         case .write: writeAutosave(wait: false)

@@ -253,6 +253,8 @@ extension Session {
 
     /// `keyFollow: false`: the follow rule's own writes (they never count as a hand pick).
     func setParameter(instance: UUID, _ id: ParameterID, value: Double, keyFollow: Bool = true) {
+        // The render plays these plug-ins: a change now would land part way through the file.
+        if waitsForExport("PLUG-IN CONTROL") { return }
         if let channel = channelHolding(instance: instance), let track = project.track(channel),
            let child = series500Child(instance, in: track), let runtimeID = child.runtimeID,
            let rack = engine.series500Owner(ofChild: runtimeID), let parent = rack.ownerID {

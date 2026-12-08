@@ -276,7 +276,7 @@ struct ShortcutLayer: View {
         // Reserve Quick Quantize before the focus-dependent and preview-specific shortcuts.
         // Never edit a background song or another active preview without a valid target.
         if s.name == WindowSpace.quantizeShortcut {
-            guard !showOpen, !showSettings, session.renderJob == nil else { return }
+            guard !showOpen, !showSettings, session.renderJob?.background != false else { return }
             if session.quickQuantizeOpen {
                 if session.popUpsHidden { session.popUpsHidden = false; session.raiseFloatingWindow(.quantize) }
                 else { session.acceptQuickQuantize() }
@@ -302,8 +302,9 @@ struct ShortcutLayer: View {
             default: break
             }
         }
-        // A Freeze / Bounce / Join renders in the background; keys wait until it is done.
-        if session.renderJob != nil { return }
+        // A Freeze / Bounce / Join holds the screen; keys wait until it is done. An export
+        // leaves the song editable (play and record say they wait).
+        if session.renderJob?.background == false { return }
         // The ⌘S window is open: the transport and the window keys (E, P, X, Shift-V…) still
         // work, ⌘S accepts, ⌘W closes it; edits (Undo, note and clip edits) wait, so none can
         // land in the middle of its preview.

@@ -145,7 +145,7 @@ extension Session {
         } catch {
             flash("EXPORT FAILED — \(error.localizedDescription.uppercased())"); completion(nil); return
         }
-        guard beginRender("EXPORTING \(options.kind.label.uppercased()) — RENDERING") else { job.cancel(); completion(nil); return }
+        guard beginRender("EXPORTING \(options.kind.label.uppercased()) — RENDERING", background: true) else { job.cancel(); completion(nil); return }
         bounceProgress = 0
         engine.renderImmersive(job, frames: Int64(seconds * engine.sampleRate), progress: { [weak self] p in self?.renderProgress(p) }) { [weak self] result in
             self?.exportFinished(result, completion: completion)

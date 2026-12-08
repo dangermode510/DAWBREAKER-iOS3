@@ -1180,6 +1180,21 @@ final class AudioEngine {
     /// Main thread. Turn the project into a snapshot, reusing nodes for UUIDs that already
     /// exist, prepare any new processors, and hand it to the audio thread.
     func apply(_ project: Project) {
+        // A render owns the graph: the newest song waits for its end (Engine/RenderHold.swift).
+        if offlineRenderActive { renderHold.hold(project: project); return }
+        applyNow(project)
+    }
+
+    /// Main thread: what is held while an offline render runs (Engine/RenderHold.swift).
+    private var renderHold = RenderHold<Project, EngineMessage>()
+    /// True while the engine applies a song itself during a render (the render's own project, or
+    /// the held one at its end): that apply's messages go straight to the graph.
+    private var renderOwnPost = false
+
+    /// `apply` without the render hold: the render's own project, and the held one at its end.
+    private func applyNow(_ project: Project) {
+        renderOwnPost = true
+        defer { renderOwnPost = false }
         let rebuildAll = rebuildProcessorsOnNextApply
         rebuildProcessorsOnNextApply = false
         if rebuildAll {
@@ -2076,7 +2091,17 @@ final class AudioEngine {
     /// finds the lock busy, which only delays the change by one block.
     func post(_ message: EngineMessage) {
         // An offline render owns the transport; a stray Space or locate would move it mid-render.
-        if offlineRenderActive, message.isTransport { return }
+        if offlineRenderActive, message.isTransport, renderOwnPost { return }
+        // Anything else from the screen waits for the render's end (an export goes on while the
+        // song is edited): a playhead move is remembered, play / record are dropped.
+        if offlineRenderActive, !renderOwnPost {
+            switch message {
+            case .locate(let beats): renderHold.hold(message, .position(beats: beats))
+            case .returnToStart: renderHold.hold(message, .position(beats: 0))
+            default: renderHold.hold(message, message.isTransport ? .drop : .hold)
+            }
+            return
+        }
         enqueue(message)
     }
 
@@ -2492,7 +2517,7 @@ final class AudioEngine {
         // deadline (RED CLIP's 4x oversampling) report that path's latency, so the graph is
         // applied again to compensate it. `finish` puts the live path back.
         RenderContext.offline = true
-        if let renderProject { apply(renderProject) } else if let p = lastAppliedProject { applyInternal(p, rebuildingAll: false) }
+        if let renderProject { applyNow(renderProject) } else if let p = lastAppliedProject { applyNow(p) }
         // Follow Tempo stretches and note-edit renders still running: wait for them, so the render hears the audio
         // on the grid, not the unstretched clip (Engine/FlexCache.swift).
         waitForFlex { [weak self] in
@@ -2510,7 +2535,7 @@ final class AudioEngine {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             guard let self else { return }
             if self.flex.isRendering || self.noteTune.isRendering { self.waitForFlex(body); return }
-            if let p = self.lastAppliedProject { self.applyInternal(p, rebuildingAll: false) }
+            if let p = self.lastAppliedProject { self.applyNow(p) }
             body()
         }
     }
@@ -2529,8 +2554,13 @@ final class AudioEngine {
             self.enqueue(.stop)
             self.enqueue(.songEndStops(true))
             RenderContext.offline = false
-            if let liveProject { self.apply(liveProject) } else if let p = self.lastAppliedProject { self.applyInternal(p, rebuildingAll: false) }
-            self.enqueue(.locate(beats: resumeBeats))
+            // The song as it is now: edited while an export ran (held), else as it was before.
+            // Messages first, then the song: its apply sends every value that differs from what
+            // the graph has, so an older held move never outlives a later edit (an Undo).
+            let held = self.renderHold.release()
+            for m in held.messages { self.enqueue(m) }
+            if let p = held.project ?? liveProject ?? self.lastAppliedProject { self.applyNow(p) }
+            self.enqueue(.locate(beats: held.position ?? resumeBeats))
             if wasPlaying { self.enqueue(.play) }
             self.offlineRenderActive = false
             self.ensureRunning()

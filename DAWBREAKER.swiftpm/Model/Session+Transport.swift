@@ -83,6 +83,7 @@ extension Session {
     /// Play (Space). With Cycle on, playback always restarts from the cycle's first bar; with
     /// Cycle off it resumes where it paused. A take's count-in position is left alone.
     func play() {
+        if waitsForExport("PLAYBACK") { return }
         engine.ensureRunning()
         let tr = project.transport
         // At or past the Song End marker (Cycle off): playback starts again from bar 1.

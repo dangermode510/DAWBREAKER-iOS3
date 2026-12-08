@@ -18,6 +18,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Background export (section 16)
+
+- Export Mix, export sets (stems, mix versions) and immersive exports render while the song stays editable. The render still runs through the live graph with the device paused (AUv3s can't be run twice), so everything the screen would send it waits: `AudioEngine.apply` keeps only the newest song, `post` keeps mixer / tempo / cycle messages in order (playhead moves become where the transport goes back to; play and record are dropped), and the render's end replays the messages then applies the held song, whose apply sends every value that differs from the graph. Things that reach the graph without `apply` / `post` are refused with a message while a render runs: play, record, plug-in parameters (open plug-in faces, AUv3 views included, sit under a veil), live notes (MIDI input blocked), opening or starting another song; autosave waits. Freeze, Bounce in Place, Join and Commit keep the full-screen card: their results replace parts of the song, so editing it underneath them is not offered. Source: `Engine/RenderHold.swift`, `Engine/AudioEngine.swift`, `Model/Session+Export.swift`, `UI/RootView.swift` (`ExportProgressChip`), `UI/PluginWindowView.swift` (`ExportWaitVeil`). `tools/renderhold` (12 lines + 22 source rules) passed. Not measurable on Linux: the iPad export itself with edits during it, and the veil over an AUv3's own view.
+
 ### MIDI Transform scale fold and range fold
 
 - The MIDI Transform panel has two folds, applied after Pitch in the same undo step. **Fold to scale** moves each note to the nearest note of the song's key (Scale Lock's rule: ties go down). **Fold into range** moves notes outside a lowest-to-highest range by octaves, so each keeps its note name; a range under an octave sends what can't fit to its nearer edge. Source: `Model/MIDITransform.swift` (`MIDIPitchFold`, `MIDITransform.scaleMask` / `foldRange` / `pitch`), `Editors/MIDITransformPanel.swift`. `tools/miditransform` now compiles the real `MusicScale` and passed its scale-fold, transpose-then-fold, range-fold, name-kept, narrow-range, combined and selection lines. The panel needs an iPad check.
@@ -866,7 +870,7 @@ Partial (Batches 9–10, 25): engine, model, saving, undo, the Modulation window
 | Command palette, custom shortcuts | Built (Batch 31) |
 | Automatic crossfades | Built (Batch 32) |
 | Sample tags and filters, similar-sample search | Built (Batch 33) |
-| Background bounce | Not built: renders hold the screen so the song can't change under them |
+| Background bounce | Built (exports): Export Mix, stems and immersive render while the song is edited; Freeze / Bounce in Place / Join / Commit keep the full-screen card (their results replace parts of the song) |
 
 ### 17. Engine and performance audit
 | Item | Status | Evidence / gap |

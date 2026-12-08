@@ -17,22 +17,34 @@ extension Session {
         return project
     }
 
-    /// The render running in the background (Bounce, Dub, Freeze, Bounce in Place, Join): its
-    /// title and 0…1 progress, for the progress card. Nil when nothing renders. While it runs the
-    /// card covers the screen (an edit mid-render would change what is being rendered).
-    /// `cancellable`: the card shows a Cancel key (Freeze). `cancelling`: it was pressed and the
-    /// render is stopping.
+    /// The render running in the background (Export Mix, stems, Freeze, Bounce in Place, Join):
+    /// its title and 0…1 progress. Nil when nothing renders. `background` (exports): a small
+    /// card at the top and the song stays editable; what is edited reaches the sound when the
+    /// render is done (Engine/RenderHold.swift), and play, record and plug-in controls wait.
+    /// Otherwise (renders that change the song) the card covers the screen. `cancellable`: the
+    /// card shows a Cancel key. `cancelling`: it was pressed and the render is stopping.
     struct RenderJob: Equatable {
         var title: String
         var progress: Double
         var cancellable = false
         var cancelling = false
+        var background = false
     }
 
     /// Starts a render job's card; the engine's progress updates it; `endRender` removes it.
-    func beginRender(_ title: String, cancellable: Bool = false) -> Bool {
+    /// Live notes (keys, pads, controllers) are held off the graph until the render is done.
+    func beginRender(_ title: String, cancellable: Bool = false, background: Bool = false) -> Bool {
         guard renderJob == nil, !engine.offlineRenderActive else { flash("WAIT — STILL RENDERING"); return false }
-        renderJob = RenderJob(title: title, progress: 0, cancellable: cancellable)
+        renderJob = RenderJob(title: title, progress: 0, cancellable: cancellable, background: background)
+        engine.midiInput.setNotesBlocked(true)
+        return true
+    }
+
+    /// An export renders in the background: play, record and plug-in controls wait for it.
+    /// True (with the reason shown) when `what` has to wait.
+    func waitsForExport(_ what: String) -> Bool {
+        guard engine.offlineRenderActive || renderJob != nil else { return false }
+        flash("\(what) WAITS FOR THE \(renderJob?.background == false ? "RENDER" : "EXPORT") TO FINISH")
         return true
     }
 
@@ -49,7 +61,11 @@ extension Session {
         if bounceProgress != nil { bounceProgress = p }
     }
 
-    func endRender() { renderJob = nil; bounceProgress = nil }
+    func endRender() {
+        renderJob = nil
+        bounceProgress = nil
+        engine.midiInput.setNotesBlocked(projectsPageShowing)
+    }
 
     // MARK: Export Mix (WAV first, MP3, and the other formats)
 
@@ -93,13 +109,13 @@ extension Session {
         let out = bounceFileURL(suffix: format.fileSuffix)
         let wav = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).wav")
         let title = project.name
-        guard beginRender("EXPORTING \(format.label) — RENDERING") else { completion(nil); return }
+        guard beginRender("EXPORTING \(format.label) — RENDERING", background: true) else { completion(nil); return }
         bounceProgress = 0
         engine.bounce(to: wav, frames: frames, progress: { [weak self] p in self?.renderProgress(p) }) { [weak self] ok in
             guard let self else { return }
             guard ok else { self.endRender(); self.flash("EXPORT FAILED — THE MIX DID NOT RENDER"); completion(nil); return }
             // Keep the card up while the file is written (MP3 encoding takes a few seconds).
-            self.renderJob = RenderJob(title: "EXPORTING \(format.label) — WRITING", progress: 0)
+            self.renderJob = RenderJob(title: "EXPORTING \(format.label) — WRITING", progress: 0, background: true)
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 var lastPercent = -1
                 let result: Result<URL, Error> = Result {

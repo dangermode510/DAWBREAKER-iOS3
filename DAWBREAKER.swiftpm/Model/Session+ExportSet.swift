@@ -20,7 +20,7 @@ extension Session {
         do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) } catch {
             flash("EXPORT FAILED — \(error.localizedDescription.uppercased())"); completion(nil); return
         }
-        guard beginRender(ExportSetRun.title(0, of: renders.count, part: renders[0].part), cancellable: true) else { completion(nil); return }
+        guard beginRender(ExportSetRun.title(0, of: renders.count, part: renders[0].part), cancellable: true, background: true) else { completion(nil); return }
         bounceProgress = 0
         let run = ExportSetRun(renders: renders, formats: formats, options: options, folder: folder, song: live.name,
                                frames: Int64(seconds * engine.sampleRate), live: live)
