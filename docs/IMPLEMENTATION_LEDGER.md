@@ -18,6 +18,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Spectral editing (section 9)
+
+- An audio clip's menu › Spectral Edit… opens a spectrogram of the part of the file the clip plays (log frequency 30 Hz to Nyquist, 72 dB shown, the faces' dark palette). A box dragged on it is applied with CUT, −12 dB, −6 dB, +6 dB or KEEP ONLY: each channel goes through a 2048-point STFT (hop 512, square-root Hann analysis and synthesis, which add back to the input exactly), each bin is scaled by the box's weight (raised-cosine edges, 10 ms and a sixth of an octave), and only the box's time plus one frame each side is rebuilt; everything else is copied. The result is a new file that only that clip plays, one undo step. Source: `Model/SpectralEdit.swift`, `Model/Session+SpectralEdit.swift`, `Editors/SpectralEditorView.swift`, `UI/AudioClipMenu.swift`. `tools/spectraledit` passed 24 measured lines (0 dB box returns the input within 1e-5; CUT takes a 5 kHz tone in the box down more than 60 dB and leaves a 200 Hz tone within 0.1 dB; −6 dB measures −6 ± 0.2 dB; KEEP ONLY; no edge jump; file ends; spectrogram rows) and its wiring rules; a 10 s stereo box takes 79 ms on the Linux box. Not checked on Linux: the window itself (SwiftUI) and the drag feel; the picture's colours.
+
 ### Background export (section 16)
 
 - Export Mix, export sets (stems, mix versions) and immersive exports render while the song stays editable. The render still runs through the live graph with the device paused (AUv3s can't be run twice), so everything the screen would send it waits: `AudioEngine.apply` keeps only the newest song, `post` keeps mixer / tempo / cycle messages in order (playhead moves become where the transport goes back to; play and record are dropped), and the render's end replays the messages then applies the held song, whose apply sends every value that differs from the graph. Things that reach the graph without `apply` / `post` are refused with a message while a render runs: play, record, plug-in parameters (open plug-in faces, AUv3 views included, sit under a veil), live notes (MIDI input blocked), opening or starting another song; autosave waits. Freeze, Bounce in Place, Join and Commit keep the full-screen card: their results replace parts of the song, so editing it underneath them is not offered. Source: `Engine/RenderHold.swift`, `Engine/AudioEngine.swift`, `Model/Session+Export.swift`, `UI/RootView.swift` (`ExportProgressChip`), `UI/PluginWindowView.swift` (`ExportWaitVeil`). `tools/renderhold` (12 lines + 22 source rules) passed. Not measurable on Linux: the iPad export itself with edits during it, and the veil over an AUv3's own view.
@@ -779,7 +783,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Non-destructive elastic audio | Built | Follow Tempo / StretchEngine (flex) |
 | Audio to MIDI (pitched, drums) | Partial | Low-only pre-snare false-kick failure fixed in `Engine/AudioToMIDI.swift`; existing `R EXTRACT DRUMS` cannot run here without Apple Accelerate; verify on Apple SDK/device |
 | Strip Silence | Built | b3b4e18 |
-| Spectral editing | Missing | |
+| Spectral editing | Built | Spectral Edit… on audio clips (tools/spectraledit) |
 | Arrangement markers, section rearrangement | Partial | Named undoable markers and equal-length section exchange are built; arbitrary section moves and iPad menu validation remain |
 | Automatic crossfades, non-destructive fades | Built | fades; automatic crossfade on overlap (Batch 32) |
 | Zero-crossing editing | Partial | Q-Sampler only |

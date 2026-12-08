@@ -1021,6 +1021,8 @@ final class Session: ObservableObject {
     /// A track rename asked for from its menu (the Tracks area shows the name box).
     @Published var clipPlacementRequest: ClipPlacement.Request?
     @Published var renameTrackRequest: UUID? = nil
+    /// The clip the Spectral Edit window is open on (Model/Session+SpectralEdit.swift).
+    @Published var spectralEditRequest: SpectralEditRequest? = nil
     /// Track menu › Save Patch: the tracks waiting for a patch name (Model/TrackSelection.swift).
     @Published var savePatchTracksRequest: [UUID]? = nil
     @Published var regionClipboard: ClipboardRegion? = nil

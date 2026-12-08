@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-08): Spectral Edit
+
+- An audio clip's menu has **Spectral Edit…**. It shows the part of the file the clip plays as a picture of its sound: time across, frequency up (30 Hz at the bottom to the top of the file, with lines at 50 Hz, 100 Hz, 1 kHz, 10 kHz and so on), brighter where it is louder.
+- Drag across the picture to draw a box around a sound, such as a cough, a squeak, a ringing note or hum under one word. The box's times and frequencies read out at the top. Tap the picture to clear it.
+- Then choose **CUT** (the box goes silent), **−12 dB** or **−6 dB** (quieter), **+6 dB** (louder) or **KEEP ONLY** (in the box's time, everything outside its frequencies goes silent). The box's edges are soft, so nothing clicks. Everything outside the box stays exactly as it was.
+- Each change writes a new audio file that only this clip plays (other clips of the same recording keep their sound) and is one undo step: UNDO in the window, ⌘Z or a three-finger tap. The picture redraws from the new audio.
+- iPad check: box a high squeak in a vocal and CUT it, then undo; box a low hum under a phrase and try −12 dB; check the clip sounds the same everywhere outside the box.
+
 ## What changed (2026-12-08): exports render in the background
 
 - **Export Mix**, stems and mix versions, and immersive exports no longer cover the screen. A small card at the top shows the export's progress (with Cancel for stems), and the song stays open for editing: clips, notes, automation, the mixer, markers, undo.

@@ -48,6 +48,11 @@ struct AudioClipMenuItems: View {
             Button { session.normalizeAudio(regionID: regionID, trackID: trackID) } label: { Label("Normalize Audio", systemImage: "speaker.wave.3") }
             Button { session.changeClipGain(regionID: regionID, trackID: trackID, by: nil) } label: { Label("Reset Gain (0 dB)", systemImage: "arrow.counterclockwise") }
         } label: { Label(title(String(format: "Gain (%+.1f dB)", region?.gainDecibels ?? 0)), systemImage: "speaker.wave.2") }
+        // Spectral Edit…: the clip as a picture of its frequencies; a box drawn on it is cut, turned
+        // down or up, or kept alone (Editors/SpectralEditorView.swift). This clip only.
+        Button { session.openSpectralEditor(regionID: regionID, trackID: trackID) } label: {
+            Label("Spectral Edit…", systemImage: "waveform.path.ecg.rectangle")
+        }
         // Strip Silence… (Ctrl-X): the quiet parts cut out, previewed first (UI/StripSilenceWindow.swift).
         Button { session.openStripSilence(regionID: regionID, trackID: trackID) } label: {
             Label(title("Strip Silence…"), systemImage: "waveform.badge.minus")
