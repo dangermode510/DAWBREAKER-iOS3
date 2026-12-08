@@ -8,6 +8,16 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-08): Q-Sampler Hot Cues and live cue marking
+
+- **HOT CUES** is a new panel under Q-Sampler's waveform. Switch it on with its power key for 16 cue pads, laid out the way their typing keys sit: **Z X C V** on the bottom row, then **A S D F**, **Q W E R**, and **1 2 3 4** on top. While the Q-Sampler window is in front, those keys play the pads too.
+- **Mark cues while the sample plays:** press **Live** to play the whole sample from the start marker, then tap an empty pad (or press its key) at the moment you want. The cue drops where the playhead is, the sound keeps playing, and the same point becomes a slice marker. Slice Mode switches to Manual, so slicing again never wipes your markers. You can also drop cues while a set pad is playing.
+- **Play from a cue:** a set pad plays the sample from its cue to the end marker, at the sample's own pitch, the moment it is pressed. The next pad cuts it, so you can jump around the sample. **Stop** ends whatever is playing.
+- **Pads record:** each pad is a note, Hot Cue 1 on **Cue Key** (C6 out of the box) and the next 15 keys up, so pads go into a take on the sampler's track and play back from the clip. A key without a cue plays the sample as usual.
+- **Edit cues:** each cue shows on the waveform as a line with a flag carrying its key. Drag the flag to move the cue (Snap keeps it on a zero crossing). Touch and hold the flag to clear the cue, or two-finger tap or right-click a pad for Clear Hot Cue and Clear All Cues. Clearing a cue keeps its slice marker. Cues save with the song and empty when a new sound loads.
+- Checks: R QS HOT CUES (`tools/qshotcues/check.sh`) runs the real voice engine. A cue plays up from its point at the root's pitch and stops at the end marker without looping, the next pad cuts the last, LIVE plays from the start marker and Stop ends it, and the playhead that cues drop on follows the newest voice.
+- iPad check: load a loop, switch on HOT CUES, press Live and tap four empty pads in time with the beat. Then play Z X C V and listen for each jump. Arm the track, record pad presses, and play the take back.
+
 ## What changed (2026-12-08): Spectral Edit
 
 - An audio clip's menu has **Spectral Edit…**. It shows the part of the file the clip plays as a picture of its sound: time across, frequency up (30 Hz at the bottom to the top of the file, with lines at 50 Hz, 100 Hz, 1 kHz, 10 kHz and so on), brighter where it is louder.

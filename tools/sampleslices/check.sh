@@ -30,7 +30,7 @@ status=0
 "$work/check" || status=1
 cd "$app"
 rule() { grep -qF "$2" "$1" || { echo "  FAIL $3 ($1)"; status=1; }; }
-rule Stock/QuickSamplerStock.swift "sliceReversed: reversed)" "the runtime carries each slice's reverse to the voice"
+rule Stock/QuickSamplerStock.swift "sliceReversed: reversed, " "the runtime carries each slice's reverse to the voice"
 rule Stock/QuickSamplerStock.swift "key.2 != runtimeKey.2" "a reverse change republishes the runtime"
 rule Engine/QuickSamplerDSP.swift "d(.reversedSlices, &reversedSlices)" "REVERSE SLICE opens with the song"
 rule UI/QuickSamplerFace.swift 'Menu("Reverse Slice")' "the face has Reverse Slice"

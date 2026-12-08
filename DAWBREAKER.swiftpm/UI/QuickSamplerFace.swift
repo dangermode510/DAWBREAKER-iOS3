@@ -12,12 +12,14 @@ import UniformTypeIdentifiers
 //   ┌ waveform: start / end markers, fade handles (top corners), loop band, slice markers ┐
 //   Root Key · Playback Forward / Reverse · Loop · Crossfade · Follow Tempo · Speed
 //   (Slice: Mode, Sensitivity / Division / Slices, Start Key, Gate; Recorder: Record, Arm, Threshold)
+//   Hot Cues: 16 pads on Z X C V / A S D F / Q W E R / 1 2 3 4, LIVE, Cue Key
 //   LFO 1 | LFO 2 | Mod Matrix          Pitch
 //   Filter                               Amp
 //
 // Every knob is a virtual knob (VirtualKnob + KnobTurn). Drag a marker to move it (Snap keeps
 // it on a zero crossing); in Slice mode double-tap the waveform to add a slice and
-// touch-and-hold a slice marker to remove it. Drop a sound from the Library on the waveform
+// touch-and-hold a slice marker to remove it (a Hot Cue's flag first, when one is that close;
+// a cue's flag drags like a marker). Drop a sound from the Library on the waveform
 // to replace the sample. Nothing here sits over anything else: the playheads and the
 // marker labels are drawn inside the waveform and take no touches.
 //
@@ -54,6 +56,7 @@ struct QuickSamplerFace: View {
                 }
                 .onChange(of: sampler.sample.map { ObjectIdentifier($0) }) { _ in window = QSWaveWindow(); waveGain = 1 }
                 QSRegionRow(sampler: sampler)
+                QSHotCuePanel(sampler: sampler)
                 if sampler.patch.originalTempo > 0 || sampler.patch.detectedKeyLabel != nil {
                     HStack(spacing: 12) {
                         if sampler.patch.originalTempo > 0 { Text(QSFormat.bpm(sampler.patch.originalTempo)) }
@@ -465,7 +468,7 @@ private struct QSWaveform: View {
     @State private var pointer = PointerSpot()
     @State private var pinchOwner = PinchOwner()
 
-    enum Handle: Equatable { case start, end, fadeIn, fadeOut, loopStart, loopEnd, slice(Int) }
+    enum Handle: Equatable { case start, end, fadeIn, fadeOut, loopStart, loopEnd, slice(Int), cue(Int) }
 
     var body: some View {
         GeometryReader { geo in
@@ -586,6 +589,13 @@ private struct QSWaveform: View {
                 candidates.append((.slice(i), abs(p.x - x(s, w))))
             }
         }
+        // Hot Cue flags hang along the bottom; a press low on the waveform picks them first.
+        let flagTop = QSMarkersLayer.cueFlagTop(height: size.height, patch: pt)
+        if pt.hotCuesOn && p.y > flagTop - 4 && p.y < flagTop + QSMarkersLayer.cueFlagHeight + 4 {
+            for (i, c) in pt.hotCues.enumerated() where QSHotCues.isSet(c) {
+                candidates.append((.cue(i), abs(p.x - x(c, w)) - 0.5))
+            }
+        }
         if pt.loop != .off && (pt.mode == .classic || pt.mode == .recorder) && p.y > size.height - 34 {
             candidates.append((.loopStart, abs(p.x - x(pt.loopStart, w))))
             candidates.append((.loopEnd, abs(p.x - x(pt.loopEnd, w))))
@@ -630,6 +640,9 @@ private struct QSWaveform: View {
                 let lo = i > 0 ? p.slices[i - 1] + 0.0005 : p.start
                 let hi = i + 1 < p.slices.count ? p.slices[i + 1] - 0.0005 : p.end
                 p.slices[i] = min(max(sampler.snapped(f), lo), hi)
+            case .cue(let i):
+                guard p.hotCues.indices.contains(i) else { return }
+                p.hotCues[i] = min(max(sampler.snapped(f), p.start), p.end - 0.0005)
             }
         }
     }
@@ -646,6 +659,7 @@ private struct QSWaveform: View {
         case .loopStart: sampler.parameterReadout?("LOOP START", at(p.loopStart))
         case .loopEnd: sampler.parameterReadout?("LOOP END", at(p.loopEnd))
         case .slice(let i): sampler.parameterReadout?("SLICE \(i + 1)", p.slices.indices.contains(i) ? at(p.slices[i]) : "")
+        case .cue(let i): sampler.parameterReadout?("HOT CUE \(i + 1) · \(QSHotCuePanel.padKey(i))", p.hotCues.indices.contains(i) ? at(p.hotCues[i]) : "")
         }
     }
 
@@ -660,6 +674,12 @@ private struct QSWaveform: View {
 
     private func removeSlice(near px: CGFloat, width: CGFloat) {
         let p = sampler.patch
+        // A Hot Cue's flag that close goes first (its slice marker stays).
+        if p.hotCuesOn, width > 0, let near = QSHotCues.nearest(p.hotCues, to: fraction(px, width)),
+           abs(x(p.hotCues[near.pad], width) - px) < 24 {
+            sampler.clearCue(pad: near.pad)
+            return
+        }
         guard p.mode == .slice, width > 0 else { return }
         guard let i = p.slices.indices.filter({ p.slices[$0] > p.start + 1e-6 })
                 .min(by: { abs(x(p.slices[$0], width) - px) < abs(x(p.slices[$1], width) - px) }),
@@ -725,8 +745,15 @@ private struct QSWaveDrawing: View {
     }
 }
 
-/// Start / end (dimming outside), fade ramps, the loop band and slice lines.
+/// Start / end (dimming outside), fade ramps, the loop band, slice lines and Hot Cue flags.
 private struct QSMarkersLayer: View {
+    /// A Hot Cue flag's height (along the waveform's bottom edge).
+    static let cueFlagHeight: CGFloat = 16
+    /// The top of the Hot Cue flags: on the bottom edge, or just above the loop band when it shows.
+    static func cueFlagTop(height h: CGFloat, patch p: QSPatch) -> CGFloat {
+        let loopBand = p.loop != .off && (p.mode == .classic || p.mode == .recorder)
+        return (loopBand ? h - 16 : h) - cueFlagHeight - 2
+    }
     @PaletteWatch() private var paletteWatch: ColorPalette
     let patch: QSPatch
     let dragging: QSWaveform.Handle?
@@ -770,6 +797,22 @@ private struct QSMarkersLayer: View {
                     let key = QSHeader.sliceKey(p, i) + (p.sliceReversed(s) ? " ◀" : "")
                     ctx.draw(Text(key).font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(p.sliceReversed(s) ? Hardware.Face.accent : Hardware.Face.textPrimary),
                              at: CGPoint(x: x + 4, y: 22), anchor: .leading)
+                }
+            }
+            // Hot Cues: a line and a flag with the pad's key along the bottom.
+            if p.hotCuesOn {
+                let fh = QSMarkersLayer.cueFlagHeight
+                let top = QSMarkersLayer.cueFlagTop(height: h, patch: p)
+                for (i, c) in p.hotCues.enumerated() where QSHotCues.isSet(c) {
+                    let x = window.x(c, width: w)
+                    guard x > -24, x < w + 2 else { continue }
+                    let lit = dragging == .cue(i)
+                    let tint = lit ? Hardware.Face.textPrimary : Hardware.Face.accent
+                    ctx.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: h)), with: .color(tint.opacity(0.9)))
+                    let flag = CGRect(x: x, y: top, width: 20, height: fh)
+                    ctx.fill(Path(roundedRect: flag, cornerRadius: 3), with: .color(tint))
+                    ctx.draw(Text(QSHotCuePanel.padKey(i)).font(.system(size: 10, weight: .heavy, design: .monospaced)).foregroundColor(Hardware.Face.accentInk),
+                             at: CGPoint(x: flag.midX, y: flag.midY))
                 }
             }
             // Start / end markers with their handles.
@@ -904,6 +947,134 @@ struct QSWaveWindow: Equatable {
         guard width > 0, frames > 0, span > 0 else { return [] }
         let n = Double(frames)
         return [WaveSegment(x0: 0, x1: width, frame0: lo * n, framesPerPoint: span * n / width)]
+    }
+}
+
+// MARK: - Hot Cues
+
+/// HOT CUES: sixteen pads laid out as their keys sit (Z X C V on the bottom row, 1 2 3 4 on top;
+/// Model/PadKeys.swift). LIVE plays the whole sample; while anything plays, an empty pad drops
+/// its cue (and a slice marker) where the playhead is, and the sound carries on. A set pad plays
+/// from its cue on to the end marker, and the next pad cuts it. Two-finger tap or right-click a
+/// pad to clear it. The rules are `QSHotCues` (Engine/QuickSamplerDSP.swift).
+struct QSHotCuePanel: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @SessionRef private var session: Session
+    @ObservedObject var sampler: QuickSamplerInstance
+
+    /// Rows top to bottom (pad indices): 1 2 3 4 / Q W E R / A S D F / Z X C V.
+    static let rows: [[Int]] = [[12, 13, 14, 15], [8, 9, 10, 11], [4, 5, 6, 7], [0, 1, 2, 3]]
+    static func padKey(_ pad: Int) -> String { PadKeys.padLetters.indices.contains(pad) ? PadKeys.padLetters[pad] : "" }
+
+    var body: some View {
+        let p = sampler.patch
+        QSPanel(title: "Hot Cues", power: p.hotCuesOn, onPower: {
+            sampler.update("Hot Cues", { $0.hotCuesOn ? "ON" : "OFF" }) { $0.hotCuesOn.toggle() }
+        }) {
+            if p.hotCuesOn {
+                HStack(alignment: .top, spacing: 14) {
+                    VStack(spacing: 6) {
+                        ForEach(QSHotCuePanel.rows, id: \.self) { row in
+                            HStack(spacing: 6) {
+                                ForEach(row, id: \.self) { pad in
+                                    QSCuePad(sampler: sampler, pad: pad, cue: p.hotCues[pad], playing: sampler.deckPad == pad)
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: 360)
+                    controls(p)
+                }
+            } else {
+                Text("Turn on for 16 cue pads on Z X C V · A S D F · Q W E R · 1 2 3 4")
+                    .font(.system(size: 11)).foregroundStyle(Hardware.Face.textSecondary)
+            }
+        }
+    }
+
+    @ViewBuilder private func controls(_ p: QSPatch) -> some View {
+        let live = sampler.deckPad != nil
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .bottom, spacing: 8) {
+                QSKey(title: live ? "Stop" : "Live", on: live, width: 72) { sampler.toggleLive() }
+                    .accessibilityLabel(live ? "Stop the sample" : "Live: play the sample to drop cues")
+                    .disabled(sampler.sample == nil)
+                QSStepper(caption: "Cue Key", value: NoteName.of(p.cueStartKey),
+                          minus: { sampler.update("Cue Key", { NoteName.of($0.cueStartKey) }) { $0.cueStartKey -= 1 } },
+                          plus: { sampler.update("Cue Key", { NoteName.of($0.cueStartKey) }) { $0.cueStartKey += 1 } })
+            }
+            Button { sampler.clearAllCues() } label: {
+                Text("Clear All Cues").font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.Face.textPrimary)
+                    .padding(.horizontal, 10).frame(height: 28)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.Face.control))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!p.hotCues.contains(where: QSHotCues.isSet))
+            Text("Live plays the sample. Tap an empty pad while it plays to drop a cue and a slice marker there; the sound keeps going. A set pad plays from its cue.")
+                .font(.system(size: 11)).foregroundStyle(Hardware.Face.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: 260, alignment: .leading)
+    }
+}
+
+/// One Hot Cue pad: its key, its number and where its cue sits; lit while it plays. It plays on
+/// the press, not the lift.
+private struct QSCuePad: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @SessionRef private var session: Session
+    @ObservedObject var sampler: QuickSamplerInstance
+    let pad: Int
+    let cue: Double
+    let playing: Bool
+    /// A two-finger trackpad / mouse scroll passing over never plays a pad (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
+    @State private var held: PadPress? = nil
+    @State private var down = false
+
+    var body: some View {
+        let set = QSHotCues.isSet(cue)
+        let fill = playing ? Hardware.Face.accent : (set ? Hardware.Face.accent.opacity(0.22) : Hardware.Face.control)
+        let ink = playing ? Hardware.Face.accentInk : (set ? Hardware.Face.textPrimary : Hardware.Face.textSecondary)
+        VStack(spacing: 2) {
+            HStack(spacing: 0) {
+                Text(QSHotCuePanel.padKey(pad)).font(.system(size: 13, weight: .heavy, design: .monospaced))
+                Spacer(minLength: 2)
+                Text("\(pad + 1)").font(.system(size: 9, weight: .bold, design: .monospaced)).opacity(0.7)
+            }
+            Text(set ? QSFormat.time(cue * Double(sampler.sample?.frames ?? 0) / max(sampler.currentSampleRate, 1)) : "—")
+                .font(.system(size: 9, weight: .medium, design: .monospaced))
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .foregroundStyle(ink)
+        .padding(.horizontal, 7)
+        .frame(maxWidth: .infinity, minHeight: 42)
+        .background(RoundedRectangle(cornerRadius: 6).fill(fill))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(set && !playing ? Hardware.Face.accent : Color.clear, lineWidth: 1))
+        .scaleEffect(down ? 0.95 : 1)
+        .animation(.easeOut(duration: 0.1), value: down)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { g in
+                guard pressGate.admit(g.startLocation), !down else { return }
+                down = true
+                held = session.hotCuePress(sampler, pad: pad)
+            }
+            .onEnded { g in
+                _ = pressGate.end(g.startLocation)
+                down = false
+                if let held { session.hotCueRelease(sampler, held) }
+                held = nil
+            })
+        .dawContextMenu {
+            Button("Clear Hot Cue \(pad + 1)") { sampler.clearCue(pad: pad) }.disabled(!set)
+            Button("Clear All Cues") { sampler.clearAllCues() }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Hot Cue \(pad + 1), key \(QSHotCuePanel.padKey(pad)), \(set ? "set" : "empty")")
+        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -1347,6 +1518,12 @@ private struct QSKeyMap: View {
 
     private func text(_ p: QSPatch) -> String {
         guard p.sampleFile != nil else { return "No sample loaded" }
+        let modeText = self.modeText(p)
+        guard p.hotCuesOn else { return modeText }
+        return modeText + " · Hot Cues 1–16 on \(NoteName.of(p.cueStartKey))–\(NoteName.of(p.cueStartKey + QSHotCues.count - 1))"
+    }
+
+    private func modeText(_ p: QSPatch) -> String {
         switch p.mode {
         case .slice:
             let n = p.sliceStarts.count

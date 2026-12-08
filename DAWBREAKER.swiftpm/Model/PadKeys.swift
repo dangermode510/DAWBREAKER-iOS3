@@ -3,13 +3,14 @@ import Foundation
 
 // MARK: - Pads on the typing keyboard (pure rules)
 //
-// While a Q-Sampler in SLICE with Map to Keys is the front plug-in window, sixteen keys play its
-// slices, laid out like a pad grid (slice 1 bottom left):
+// While a Q-Sampler with HOT CUES on (its Hot Cue pads 1–16), or in SLICE with Map to Keys (its
+// slices), is the front plug-in window, sixteen keys play it, laid out like a pad grid (pad 1
+// bottom left, as the face's Hot Cue pads sit):
 //
-//      1  2  3  4        slices 13 14 15 16
-//      Q  W  E  R        slices  9 10 11 12
-//      A  S  D  F        slices  5  6  7  8
-//      Z  X  C  V        slices  1  2  3  4
+//      1  2  3  4        pads   13 14 15 16
+//      Q  W  E  R        pads    9 10 11 12
+//      A  S  D  F        pads    5  6  7  8
+//      Z  X  C  V        pads    1  2  3  4
 //
 // Those keys stand aside from their usual shortcuts (C Cycle, R Record, X Mixer…) only while the
 // window is in front; every other key keeps its shortcut, and Space is always Play / Stop. With

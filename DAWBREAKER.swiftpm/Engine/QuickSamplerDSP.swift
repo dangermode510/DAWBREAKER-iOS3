@@ -171,6 +171,14 @@ struct QSPatch: Codable, Equatable {
     var equalPowerCrossfade = false
     var sliceGate = false                   // off: each slice plays through (one shot)
 
+    // Hot Cues (QSHotCues): sixteen pads, each a point in the sample it plays from.
+    var hotCuesOn = false
+    /// Per pad (pad 1 first, `QSHotCues.count` of them): where it plays from (a fraction of
+    /// the file), or `QSHotCues.empty`.
+    var hotCues: [Double] = QSHotCues.none
+    /// Pad 1's note (pad 2 the next key up…); C6 by default, above the slices' keys.
+    var cueStartKey: Int = QSHotCues.defaultStartKey
+
     // Pitch
     var coarse: Double = 0                  // semitones -24 … 24
     var fine: Double = 0                    // cents -50 … 50
@@ -224,6 +232,8 @@ struct QSPatch: Codable, Equatable {
         sliceCount = min(max(sliceCount, 2), QSPatch.maxSlices)
         slices = Array(slices.filter { $0.isFinite && $0 >= 0 && $0 < 1 }.sorted().prefix(QSPatch.maxSlices))
         sliceStartKey = min(max(sliceStartKey, 0), 127)
+        hotCues = QSHotCues.sanitized(hotCues)
+        cueStartKey = min(max(cueStartKey, 0), 127 - QSHotCues.count + 1)
         c(&coarse, -24, 24, 0); coarse = coarse.rounded()
         c(&fine, -50, 50, 0)
         c(&glide, 0, 5, 0)
@@ -288,6 +298,7 @@ extension QSPatch {
         d(.sliceCount, &sliceCount); d(.slices, &slices); d(.sliceStartKey, &sliceStartKey); d(.sliceGate, &sliceGate)
         d(.mapToKeys, &mapToKeys); d(.reversedSlices, &reversedSlices); d(.displayUnits, &displayUnits); d(.displayStereo, &displayStereo)
         d(.equalPowerCrossfade, &equalPowerCrossfade)
+        d(.hotCuesOn, &hotCuesOn); d(.hotCues, &hotCues); d(.cueStartKey, &cueStartKey)
         d(.coarse, &coarse); d(.fine, &fine); d(.glide, &glide); d(.pitchEnvDepth, &pitchEnvDepth)
         d(.pitchEnvTime, &pitchEnvTime); d(.bendRange, &bendRange); d(.keyTracking, &keyTracking)
         d(.filterOn, &filterOn); d(.filterType, &filterType); d(.cutoff, &cutoff); d(.resonance, &resonance)
@@ -454,6 +465,8 @@ struct QSParams {
     var sliceStartKey = 24
     var sliceGate = false
     var sliceFadeFrames = 0
+    var cuesOn = false
+    var cueStartKey = QSHotCues.defaultStartKey
     var coarse = 0.0, fine = 0.0, glide = 0.0
     var pitchEnvDepth = 0.0, pitchEnvTime = 0.1, bendRange = 2.0
     var keyTracking = true
@@ -543,6 +556,7 @@ struct QSParams {
         equalPowerCrossfade = p.equalPowerCrossfade
         sliceStartKey = p.sliceStartKey; sliceGate = p.sliceGate
         sliceFadeFrames = 64
+        cuesOn = p.hotCuesOn; cueStartKey = p.cueStartKey
         coarse = p.coarse; fine = p.fine; glide = p.glide
         pitchEnvDepth = p.pitchEnvDepth; pitchEnvTime = p.pitchEnvTime; bendRange = p.bendRange
         keyTracking = p.keyTracking
@@ -564,11 +578,14 @@ final class QSRuntime {
     let sliceFrames: [Int]
     /// Per slice (same order): it plays backwards.
     let sliceReversed: [Bool]
+    /// Per Hot Cue pad: the frame it plays from, or -1 for an empty pad.
+    let cueFrames: [Int]
 
-    init(buffer: ClipBuffer?, sliceFrames: [Int], sliceReversed: [Bool] = []) {
+    init(buffer: ClipBuffer?, sliceFrames: [Int], sliceReversed: [Bool] = [], cueFrames: [Int] = []) {
         self.buffer = buffer
         self.sliceFrames = sliceFrames
         self.sliceReversed = sliceReversed
+        self.cueFrames = cueFrames
     }
 }
 
@@ -709,6 +726,7 @@ private struct QSVoice {
     var volumeMod = 1.0
     var panMod = 0.0
     var fadeFrames = 0            // slice declick fade
+    var deck = false              // a Hot Cue or the LIVE pass: plays on to the end marker, one at a time
     // The last control-rate inputs and what they gave (same input, same result, so the maths is
     // skipped while a knob or the pan holds still): the pitch, the filter's tan, the pan law.
     var lastSemis = Double.nan
@@ -826,6 +844,10 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
     private var pendingRuntime: QSRuntime? = nil
     private var pendingVersion: UInt64 = 0
     private var panicRequested = false
+    /// Pads played on the face straight into this sampler, and LIVE (`QSDirect`), waiting for
+    /// the next block. Fixed capacity: never grows on either thread.
+    private var pendingDirect: [Int] = []
+    private var directScratch: [Int] = []
     /// Which parameters have automation lanes (main thread writes under the lock).
     private var pendingAutomated = [Bool](repeating: false, count: QSAuto.allCases.count)
     private var automatedVersion: UInt64 = 0
@@ -870,8 +892,12 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
     /// Notes sounding right now (bit per MIDI note, two words), for the face's keyboard.
     private(set) var activeLow: UInt64 = 0
     private(set) var activeHigh: UInt64 = 0
+    /// A Hot Cue or the LIVE pass is sounding (written at the end of each block).
+    private(set) var deckSounding = false
 
     init() {
+        pendingDirect.reserveCapacity(QSDirect.capacity)
+        directScratch.reserveCapacity(QSDirect.capacity)
         voices = .allocate(capacity: QuickSamplerEngine.maxVoices + QuickSamplerEngine.spareVoices)
         voices.initialize(repeating: QSVoice(), count: QuickSamplerEngine.maxVoices + QuickSamplerEngine.spareVoices)
         glideTrack = .allocate(capacity: QuickSamplerEngine.glideCapacity)
@@ -915,6 +941,15 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
     /// Main thread. Every voice stops at the next block.
     func panic() { lock.withLock { panicRequested = true } }
 
+    /// Main thread. A note played straight into this sampler (a face pad on a track the MIDI
+    /// isn't going to), or LIVE starting / stopping (`QSDirect`); heard at the next block.
+    func direct(_ event: Int) {
+        lock.withLock {
+            guard pendingDirect.count < QSDirect.capacity else { return }
+            pendingDirect.append(event)
+        }
+    }
+
     /// Main thread: the instance re-decodes its sample when the engine's rate changes.
     var onPrepare: ((Double) -> Void)?
 
@@ -955,6 +990,10 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                 autoDirty = true
             }
             if panicRequested { panicRequested = false; allNotesOff() }
+            if !pendingDirect.isEmpty {
+                directScratch.append(contentsOf: pendingDirect)
+                pendingDirect.removeAll(keepingCapacity: true)
+            }
             lock.unlock()
         }
         if autoDirty {
@@ -964,6 +1003,8 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                 if let a = QSAuto(rawValue: i) { params.apply(a, autoValues[i]) }
             }
         }
+        for event in directScratch { handleDirect(event) }
+        directScratch.removeAll(keepingCapacity: true)
         var done = 0
         var e = 0
         while done < n {
@@ -981,11 +1022,14 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
 
     private func publishTelemetry() {
         var low: UInt64 = 0, high: UInt64 = 0
+        var deck = false
         for i in 0..<voiceCount where voices[i].active {
             let v = voices[i]
+            if v.deck && v.kill == 0 { deck = true }
             if v.note < 64 { low |= (1 << UInt64(v.note)) } else if v.note < 128 { high |= (1 << UInt64(v.note - 64)) }
         }
         activeLow = low; activeHigh = high
+        deckSounding = deck
         publishHeads(frames: runtime?.buffer?.frames ?? 0)
     }
 
@@ -1008,7 +1052,7 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
             let v = voices[pick]
             let n = Double(frames)
             var lo = Double(v.regionStart), hi = Double(v.regionEnd)
-            if looping, v.pos >= Double(p.loopStartFrame), v.pos <= Double(p.loopEndFrame) {
+            if looping, !v.deck, v.pos >= Double(p.loopStartFrame), v.pos <= Double(p.loopEndFrame) {
                 lo = Double(p.loopStartFrame); hi = Double(p.loopEndFrame)
             }
             var bright = 1.0
@@ -1056,9 +1100,47 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         return Double(rng % 1_000_000) / 500_000 - 1
     }
 
+    /// A face pad or LIVE (`QSDirect`).
+    private func handleDirect(_ event: Int) {
+        switch QSDirect.decode(event) {
+        case .note(let note, let velocity, true): noteOn(note, velocity: velocity)
+        case .note(let note, _, false): noteOff(note)
+        case .liveStart:
+            guard let buffer = runtime?.buffer, buffer.frames > 1 else { return }
+            // On the root key, so key-tracked filtering and modulation hear it as the sample itself.
+            playDeck(from: params.startFrame, note: params.rootKey, velocity: 1, buffer: buffer)
+        case .deckStop: chokeDeck()
+        }
+    }
+
+    /// Every Hot Cue / LIVE voice fades out (4 ms).
+    private func chokeDeck() {
+        let fade = max(Int(sampleRate * 0.004), 1)
+        for i in 0..<voiceCount where voices[i].active && voices[i].deck && voices[i].kill == 0 {
+            voices[i].kill = fade; voices[i].killLength = fade
+        }
+    }
+
+    /// A Hot Cue (or LIVE from the start marker): the sample from `from` on to the end marker,
+    /// forward, at the root key's pitch, as a one shot. One plays at a time: the last one cuts.
+    private func playDeck(from: Int, note: Int, velocity: Double, buffer: ClipBuffer) {
+        let p = params
+        let start = min(max(from, 0), max(buffer.frames - 2, 0))
+        let end = start < p.endFrame - 1 ? p.endFrame : buffer.frames
+        chokeDeck()
+        startVoice(note: note, velocity: velocity, regionStart: start, regionEnd: end, base: 0,
+                   oneShot: true, reverse: false, deck: true, buffer: buffer)
+    }
+
     private func noteOn(_ note: Int, velocity: Double) {
         guard let buffer = runtime?.buffer, buffer.frames > 1 else { return }
         let p = params
+        // A Hot Cue pad's key (an empty pad's key plays as any other key).
+        if p.cuesOn, let pad = QSHotCues.pad(forNote: note, startKey: p.cueStartKey),
+           let cues = runtime?.cueFrames, pad < cues.count, cues[pad] >= 0 {
+            playDeck(from: cues[pad], note: note, velocity: velocity, buffer: buffer)
+            return
+        }
         var regionStart = p.startFrame, regionEnd = p.endFrame
         var base = Double(note - p.rootKey)
         var oneShot = p.mode == .oneShot
@@ -1074,7 +1156,14 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
             // REVERSE SLICE (per slice) and the global REVERSE flip each other.
             if let r = runtime?.sliceReversed, index < r.count, r[index] { reverse.toggle() }
         }
-        regionEnd = min(regionEnd, buffer.frames)
+        startVoice(note: note, velocity: velocity, regionStart: regionStart, regionEnd: regionEnd, base: base,
+                   oneShot: oneShot, reverse: reverse, deck: false, buffer: buffer)
+    }
+
+    private func startVoice(note: Int, velocity: Double, regionStart: Int, regionEnd rawEnd: Int, base: Double,
+                            oneShot: Bool, reverse: Bool, deck: Bool, buffer: ClipBuffer) {
+        let p = params
+        let regionEnd = min(rawEnd, buffer.frames)
         guard regionEnd - regionStart > 1 else { return }
 
         // Voice limit: the oldest sounding voices fade out quickly to make room.
@@ -1112,11 +1201,14 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         v.regionEnd = regionEnd
         v.basePitch = p.keyTracking ? base : 0
         v.random = nextRandom()
-        v.fadeFrames = p.mode == .slice ? p.sliceFadeFrames : 0
-        // Glide from the last note played.
-        let pitchNow = Double(note)
-        if p.glide > 0, let last = lastNotePitch, p.keyTracking, p.mode != .slice { v.glide = last - pitchNow }
-        lastNotePitch = pitchNow
+        v.deck = deck
+        v.fadeFrames = p.mode == .slice || deck ? p.sliceFadeFrames : 0
+        // Glide from the last note played (not into or out of a Hot Cue: those play at the root).
+        if !deck {
+            let pitchNow = Double(note)
+            if p.glide > 0, let last = lastNotePitch, p.keyTracking, p.mode != .slice { v.glide = last - pitchNow }
+            lastNotePitch = pitchNow
+        }
         // Sample Start modulation (velocity, random, key, mod wheel… at note-on only).
         let startShift = noteOnStartShift(p, voice: v)
         let length = Double(regionEnd - regionStart)
@@ -1333,9 +1425,11 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                 let driveGain = 1 + v.drive * 8
                 let driveNorm = v.drive > 0 ? 1 / tanh(driveGain) : 1
                 // Region fades (start / end markers): which apply is fixed for the stretch.
-                let fin = p.mode == .slice ? 0 : p.fadeInFrames
-                let fout = p.mode == .slice ? v.fadeFrames : p.fadeOutFrames
-                let fadesOut = fout > 0 && (p.loop == .off || p.mode == .slice || p.mode == .oneShot)
+                // Slices and Hot Cues only declick their ends.
+                let short = p.mode == .slice || v.deck
+                let fin = short ? 0 : p.fadeInFrames
+                let fout = short ? v.fadeFrames : p.fadeOutFrames
+                let fadesOut = fout > 0 && (p.loop == .off || short || p.mode == .oneShot)
 
                 var i = f
                 while i < chunkEnd {
@@ -1443,7 +1537,7 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
 
     /// Wraps a voice at its loop points, or reports that it ran off its region (false).
     @inline(__always) private func advanceBounds(_ v: inout QSVoice, _ p: QSParams) -> Bool {
-        let looping = p.loop != .off && p.mode != .slice && p.mode != .oneShot
+        let looping = p.loop != .off && p.mode != .slice && p.mode != .oneShot && !v.deck
         if looping {
             let ls = Double(p.loopStartFrame), le = Double(p.loopEndFrame)
             let len = le - ls
@@ -1616,6 +1710,112 @@ extension QSAuto {
         case .mod3Amount: mod(2)
         case .mod4Amount: mod(3)
         }
+    }
+}
+
+// MARK: - Hot Cues (pure rules, R QS HOT CUES)
+//
+// Sixteen pads, each a point in the sample. A set pad plays the sample from its point on to the
+// end marker, forward, at the root key's pitch, and the next pad (or LIVE) cuts it, so tapping
+// pads jumps around the sample. Pad n plays on key `cueStartKey + n` (C6 up by default, above
+// the slices' keys), so pads record as notes and a clip plays them back; an empty pad's key plays
+// as any other key. LIVE plays the whole sample from the start marker; while anything plays, an
+// empty pad drops its cue where the playhead is, without stopping the sound, and the same point
+// becomes a slice marker (Slice Mode goes to Manual so slicing again never wipes it).
+
+enum QSHotCues {
+    static let count = 16
+    static let empty = -1.0
+    static let none = [Double](repeating: empty, count: count)
+    /// C6 (NoteName: 48 = C3).
+    static let defaultStartKey = 84
+    /// The face's "pad" for the LIVE pass (`QuickSamplerInstance.deckPad`).
+    static let livePad = -1
+
+    static func isSet(_ cue: Double) -> Bool { cue >= 0 }
+
+    /// Always `count` entries; anything not a point in the file is an empty pad.
+    static func sanitized(_ cues: [Double]) -> [Double] {
+        (0..<count).map { i in
+            guard i < cues.count, cues[i].isFinite, cues[i] >= 0, cues[i] < 1 else { return empty }
+            return cues[i]
+        }
+    }
+
+    /// The pad a note plays, if it is one of the pads' keys.
+    static func pad(forNote note: Int, startKey: Int) -> Int? {
+        let i = note - startKey
+        return i >= 0 && i < count ? i : nil
+    }
+
+    /// Each pad's frame in a buffer of `frames` (-1 = empty), kept inside the start / end markers.
+    static func frames(_ cues: [Double], frames n: Int, start: Double, end: Double) -> [Int] {
+        guard n > 2 else { return Array(repeating: -1, count: count) }
+        let lo = Int((min(max(start, 0), 1) * Double(n)).rounded())
+        let hi = max(lo, Int((min(max(end, 0), 1) * Double(n)).rounded()) - 2)
+        return sanitized(cues).map { c in
+            guard isSet(c) else { return -1 }
+            return min(max(Int((c * Double(n)).rounded()), lo), hi)
+        }
+    }
+
+    /// Drops pad `pad`'s cue at `fraction` (snapped by the caller) and a slice marker on the same
+    /// point. False when the pad is already set or the point is outside the start / end markers.
+    @discardableResult
+    static func drop(_ p: inout QSPatch, pad: Int, at fraction: Double) -> Bool {
+        guard pad >= 0, pad < count, fraction.isFinite, fraction >= p.start, fraction < p.end else { return false }
+        p.hotCues = sanitized(p.hotCues)
+        guard !isSet(p.hotCues[pad]) else { return false }
+        p.hotCues[pad] = fraction
+        if fraction > p.start + 1e-6, p.slices.count < QSPatch.maxSlices,
+           !p.slices.contains(where: { abs($0 - fraction) < 0.001 }) {
+            p.slices.append(fraction)
+            p.slices.sort()
+            p.sliceMode = .manual
+        }
+        return true
+    }
+
+    /// Empties pad `pad` (its slice marker stays).
+    static func clear(_ p: inout QSPatch, pad: Int) {
+        p.hotCues = sanitized(p.hotCues)
+        guard pad >= 0, pad < count else { return }
+        p.hotCues[pad] = empty
+    }
+
+    /// The set pad whose cue is nearest `fraction`, with its distance.
+    static func nearest(_ cues: [Double], to fraction: Double) -> (pad: Int, distance: Double)? {
+        sanitized(cues).enumerated().filter { isSet($0.element) }
+            .map { (pad: $0.offset, distance: abs($0.element - fraction)) }
+            .min { $0.distance < $1.distance }
+    }
+
+    /// Where the playhead is now: the newest sounding voice, run on from its block. nil when
+    /// nothing sounds (no block written within `QSPlayheadLines.stale`).
+    static func playhead(_ heads: [QSPlayheads.Head], stamp: Double, blockSeconds: Double, now: Double) -> Double? {
+        guard let newest = heads.first, QSPlayheadLines.live(count: heads.count, stamp: stamp, now: now) else { return nil }
+        return newest.at(now - stamp, limit: blockSeconds * 2)
+    }
+}
+
+/// Events the face hands the engine straight (`QuickSamplerEngine.direct`), as one word each.
+enum QSDirect: Equatable {
+    case note(Int, Double, Bool)        // note, velocity 0 … 1, on
+    case liveStart
+    case deckStop
+
+    static let capacity = 32
+
+    static func noteEvent(_ note: Int, velocity: Int, on: Bool) -> Int {
+        min(max(note, 0), 127) | (min(max(velocity, 0), 127) << 8) | ((on ? 1 : 0) << 16)
+    }
+    static let live = 1 << 20
+    static let stop = 2 << 20
+
+    static func decode(_ e: Int) -> QSDirect {
+        if e == live { return .liveStart }
+        if e == stop { return .deckStop }
+        return .note(e & 0x7F, Double((e >> 8) & 0x7F) / 127, (e >> 16) & 1 == 1)
     }
 }
 

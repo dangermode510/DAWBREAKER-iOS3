@@ -19,9 +19,11 @@ import UIKit
 //   can take the keyboard (picking a preset in it) without this view ever losing first responder,
 //   and then only the GameController keyboard still hears the keys.
 //
-// While a Q-Sampler in SLICE with Map to Keys is the front plug-in window, its 16 pad keys
-// (Z X C V / A S D F / Q W E R / 1 2 3 4, Model/PadKeys.swift) play its slices and stand aside from
-// their shortcuts; with musical typing on, the typing keyboard's other note keys do nothing.
+// While a Q-Sampler with HOT CUES on, or in SLICE with Map to Keys, is the front plug-in window, its
+// 16 pad keys (Z X C V / A S D F / Q W E R / 1 2 3 4, Model/PadKeys.swift) play its Hot Cues (or
+// slices) and stand aside from their shortcuts; with musical typing on, the typing keyboard's
+// other note keys do nothing. An empty Hot Cue key drops a cue at the playhead
+// (Model/Session+PadKeys.swift).
 // Space is Play / Stop on every screen: the
 // GameController keyboard path sees it whatever has the keyboard, and the window's root view
 // controller carries a Space key command too, for when something else in the window (a plug-in
@@ -560,6 +562,11 @@ struct KeyHost: UIViewRepresentable {
             guard let local = PadKeys.padHID[hid] else {
                 return typingActive && PadKeys.typingHID.contains(hid)
             }
+            if sampler.patch.hotCuesOn {
+                // Hot Cues: a set pad plays its cue, an empty one drops a cue at the playhead.
+                if padsHeld[hid] == nil { padsHeld[hid] = session.hotCuePress(sampler, pad: local) ?? PadPress(note: -1) }
+                return true
+            }
             let note = sampler.patch.sliceStartKey + local
             if padsHeld[hid] == nil && note <= 127 && local < sampler.patch.sliceStarts.count {
                 session.liveNoteOn(note, velocity: session.noteVelocity)
@@ -572,12 +579,12 @@ struct KeyHost: UIViewRepresentable {
         @discardableResult
         private func padKeyUp(_ hid: Int) -> Bool {
             guard let press = padsHeld.removeValue(forKey: hid) else { return false }
-            session?.liveNoteOff(press.note)
+            if press.note >= 0 { session?.liveNoteOff(press.note) }      // -1: an empty Hot Cue pad
             return true
         }
 
         private func releasePads() {
-            for (_, press) in padsHeld { session?.liveNoteOff(press.note) }
+            for (_, press) in padsHeld where press.note >= 0 { session?.liveNoteOff(press.note) }
             padsHeld.removeAll()
         }
     }

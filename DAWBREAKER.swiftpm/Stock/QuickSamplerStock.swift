@@ -128,7 +128,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     /// What plays: the sample, or its Follow Tempo copy.
     private var playing: ClipBuffer? = nil
     private var runtime: QSRuntime? = nil
-    private var runtimeKey: (ObjectIdentifier?, [Double], [Bool]) = (nil, [], [])
+    private var runtimeKey: (ObjectIdentifier?, [Double], [Bool], [Int]) = (nil, [], [], [])
     /// Runtimes the audio thread may still hold for a moment; released here, not there.
     private var retired: [QSRuntime] = []
     private var loadGeneration = 0
@@ -174,6 +174,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         if let cameBackWatch { NotificationCenter.default.removeObserver(cameBackWatch) }
         tempoTimer?.invalidate()
         recordTimer?.invalidate()
+        deckWatch?.invalidate()
         if recording { QuickSamplerHost.engine?.samplerTap.enabled = false }
     }
 
@@ -651,8 +652,9 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         let frames = playing?.frames ?? 0
         let starts = patch.sliceStarts
         let reversed = starts.map { patch.sliceReversed($0) }
-        let key = (playing.map { ObjectIdentifier($0) }, starts, reversed)
-        if runtime == nil || key.0 != runtimeKey.0 || key.1 != runtimeKey.1 || key.2 != runtimeKey.2 {
+        let cues = QSHotCues.frames(patch.hotCues, frames: frames, start: patch.start, end: patch.end)
+        let key = (playing.map { ObjectIdentifier($0) }, starts, reversed, cues)
+        if runtime == nil || key.0 != runtimeKey.0 || key.1 != runtimeKey.1 || key.2 != runtimeKey.2 || key.3 != runtimeKey.3 {
             if let old = runtime {
                 retired.append(old)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
@@ -661,7 +663,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
                 }
             }
             runtime = QSRuntime(buffer: playing, sliceFrames: starts.map { min(max(Int(($0 * Double(frames)).rounded()), 0), max(frames - 1, 0)) },
-                                sliceReversed: reversed)
+                                sliceReversed: reversed, cueFrames: cues)
             runtimeKey = key
         }
         engine.publish(QSParams(patch, frames: frames), runtime: runtime)
@@ -746,6 +748,62 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         try file.write(from: buffer)
     }
 
+    // MARK: Hot Cues (rules in Engine/QuickSamplerDSP.swift, `QSHotCues`)
+
+    /// The pad playing now (LIVE = `QSHotCues.livePad`), for the face's lights; nil when quiet.
+    @Published private(set) var deckPad: Int? = nil
+    private var deckSince = 0.0
+    private var deckWatch: Timer? = nil
+
+    /// Where the playhead is now (the newest sounding voice), or nil when nothing sounds.
+    var livePlayhead: Double? {
+        let h = engine.heads
+        return QSHotCues.playhead(h.read(), stamp: h.stamp, blockSeconds: h.blockSeconds, now: QSPlayheads.now())
+    }
+
+    /// An empty pad pressed while the sample plays: its cue (and a slice marker) lands where the
+    /// playhead is, and the sound carries on. False when nothing plays or the pad is set.
+    @discardableResult
+    func dropCue(pad: Int) -> Bool {
+        guard sample != nil, let at = livePlayhead else { return false }
+        let f = snapped(at)
+        var p = patch
+        guard QSHotCues.drop(&p, pad: pad, at: f) else { return false }
+        update("Hot Cue \(pad + 1)", { QSFormat.time(($0.hotCues[pad]) * Double(self.sample?.frames ?? 0) / max(self.sampleRate, 1)) }) { $0 = p }
+        return true
+    }
+
+    func clearCue(pad: Int) { update("Clear Hot Cue") { QSHotCues.clear(&$0, pad: pad) } }
+    func clearAllCues() { update("Clear Hot Cues") { $0.hotCues = QSHotCues.none } }
+
+    /// LIVE: the whole sample from the start marker (pads drop cues while it plays); again stops it.
+    func toggleLive() {
+        guard sample != nil else { return }
+        if deckPad != nil {
+            engine.direct(QSDirect.stop)
+            deckPad = nil
+        } else {
+            engine.direct(QSDirect.live)
+            deckPlaying(QSHotCues.livePad)
+        }
+    }
+
+    /// A pad (or LIVE) started: lit until the engine says its voice has ended.
+    func deckPlaying(_ pad: Int) {
+        deckPad = pad
+        deckSince = QSPlayheads.now()
+        guard deckWatch == nil else { return }
+        deckWatch = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] t in
+            guard let self else { t.invalidate(); return }
+            // A short grace: the first block may not have rendered yet.
+            if QSPlayheads.now() - self.deckSince > 0.2 && !self.engine.deckSounding {
+                self.deckPad = nil
+                t.invalidate()
+                self.deckWatch = nil
+            }
+        }
+    }
+
     // MARK: Display
 
     /// One playhead per sounding voice (read each frame by the waveform's playhead layer).
@@ -804,6 +862,7 @@ extension QSPatch {
         start = 0; end = 1; fadeIn = 0; fadeOut = 0; reverse = false; followTempo = false
         loop = .off; loopStart = 0; loopEnd = 1; loopCrossfade = 0
         slices = []
+        hotCues = QSHotCues.none
         rootKey = NoteName.sampleRoot; rootCents = 0; sliceStartKey = 24
         originalTempo = QuickSamplerHost.tempo(fromName: name) ?? 0
     }
