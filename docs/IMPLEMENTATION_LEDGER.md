@@ -18,6 +18,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### MIDI Transform scale fold and range fold
+
+- The MIDI Transform panel has two folds, applied after Pitch in the same undo step. **Fold to scale** moves each note to the nearest note of the song's key (Scale Lock's rule: ties go down). **Fold into range** moves notes outside a lowest-to-highest range by octaves, so each keeps its note name; a range under an octave sends what can't fit to its nearer edge. Source: `Model/MIDITransform.swift` (`MIDIPitchFold`, `MIDITransform.scaleMask` / `foldRange` / `pitch`), `Editors/MIDITransformPanel.swift`. `tools/miditransform` now compiles the real `MusicScale` and passed its scale-fold, transpose-then-fold, range-fold, name-kept, narrow-range, combined and selection lines. The panel needs an iPad check.
+
 ### AUv3 MIDI scheduling and recorded-note playback repair
 
 - AUv3 MIDI FX and instruments now receive events at the unit's absolute render sample time plus each event's block offset. The prior code added offsets to `AUEventSampleTimeImmediate`, which is a sentinel and could schedule events outside the intended block. A bounded, allocation-free ordering pass puts mixed live, clip, controller, and articulation messages in sample order before MIDI FX and instrument delivery. Sources: `Engine/AUv3Host.swift`, `Engine/AudioGraph.swift`, `Engine/MidiTrackPlayer.swift`.
@@ -793,7 +797,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Strum | Built | Strum & Expression |
 | Humanize | Built | |
 | Probability, ratchet, conditional trigs | Partial | Piano-roll chance, per-hit velocity ramp, ratchet and pass conditions built; hardware audition pending |
-| MIDI Transform, scale fold, velocity curves | Partial | MIDI Transform batch edit and first-to-last velocity curves built; scale fold remains missing |
+| MIDI Transform, scale fold, velocity curves | Built | batch edit, velocity curves, scale fold and range fold (tools/miditransform) |
 
 ### 11. Creative stock plug-ins
 | Plug-in | Status | Notes |

@@ -32,6 +32,24 @@ struct MIDIVelocityCurve: Equatable {
     }
 }
 
+/// Pitch folding, after the transpose: every note into a scale, then into a range of keys.
+enum MIDIPitchFold {
+    /// The nearest scale note (`mask`: bit i = pitch class i; ties go down, as Scale Lock).
+    static func toScale(_ pitch: Int, mask: UInt16) -> Int { MusicScale.snap(pitch, mask: mask) }
+
+    /// A note outside `range` moves by whole octaves to the nearest octave inside it, so its
+    /// note name stays. A range under an octave wide has no room for every note name: what
+    /// doesn't fit goes to the nearest edge.
+    static func intoRange(_ pitch: Int, _ range: ClosedRange<Int>) -> Int {
+        var p = pitch
+        while p < range.lowerBound { p += 12 }
+        while p > range.upperBound { p -= 12 }
+        if range.contains(p) { return p }
+        // Stepped over the range (narrower than an octave): p is under it, p + 12 over it.
+        return range.lowerBound - p <= p + 12 - range.upperBound ? range.lowerBound : range.upperBound
+    }
+}
+
 /// One batch edit of MIDI notes. Timing is in 960 PPQ ticks so triplet offsets stay exact;
 /// the project keeps its existing beat positions and note identities.
 struct MIDITransform: Equatable {
@@ -40,15 +58,27 @@ struct MIDITransform: Equatable {
     var durationPercent = 100
     var velocityOffset = 0
     var velocityCurve: MIDIVelocityCurve?
+    /// Scale fold: the scale's notes (bit i = pitch class i); 0 = off.
+    var scaleMask: UInt16 = 0
+    /// Range fold: notes outside it move by octaves into it; nil = off.
+    var foldRange: ClosedRange<Int>?
 
     var isIdentity: Bool {
         semitones == 0 && timingTicks == 0 && durationPercent == 100
-            && velocityOffset == 0 && velocityCurve == nil
+            && velocityOffset == 0 && velocityCurve == nil && scaleMask == 0 && foldRange == nil
+    }
+
+    /// Transpose, then the scale, then the range (an octave move keeps a note in the scale).
+    func pitch(_ p: Int) -> Int {
+        var x = min(127, max(0, p + semitones))
+        if scaleMask != 0 { x = MIDIPitchFold.toScale(x, mask: scaleMask) }
+        if let r = foldRange { x = MIDIPitchFold.intoRange(x, r) }
+        return min(127, max(0, x))
     }
 
     func applying(to note: MidiNote, curvePosition: Double = 0) -> MidiNote {
         var result = note
-        result.pitch = min(127, max(0, note.pitch + semitones))
+        result.pitch = pitch(note.pitch)
         result.startBeats = max(0, note.startBeats + Double(timingTicks) / 960)
         result.lengthBeats = max(1.0 / 960, note.lengthBeats * Double(durationPercent) / 100)
         let baseVelocity = velocityCurve?.velocity(at: curvePosition) ?? note.velocity

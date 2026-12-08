@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-08): scale fold and range fold in MIDI Transform
+
+- The piano roll's MIDI Transform panel has two new switches. **Fold to scale** moves every note to the nearest note in the song's key (shown beside the switch). **Fold into range** moves notes that fall outside a Lowest and Highest key by octaves, so they keep their note names; useful for keeping a bass line or a chord part in one register.
+- Both work on the selected notes, or every note in the clip when none is selected, after Pitch, and Apply makes them one undo step together with the panel's other changes.
+- iPad check: open MIDI Transform on a chromatic run, switch on Fold to scale and Apply; then fold a wide melody into C2 to C4 and check every note keeps its name.
+
 ## What changed (2026-12-03)
 
 - Tap Clip Gain in Tracks or the audio editor to work directly on a selected waveform. The fader stays visible when the clip starts at the left of the screen. Clip and note edges follow the drag and snap when released.

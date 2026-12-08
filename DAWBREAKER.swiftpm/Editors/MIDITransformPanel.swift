@@ -14,12 +14,19 @@ struct MIDITransformPanel: View {
     @State private var curveStart = 100
     @State private var curveEnd = 70
     @State private var curveShape: MIDIVelocityCurve.Shape = .linear
+    @State private var foldScale = false
+    @State private var foldRange = false
+    @State private var rangeLow = 48
+    @State private var rangeHigh = 72
 
     private var preparedTransform: MIDITransform {
         var edit = transform
         edit.velocityCurve = curveEnabled ? MIDIVelocityCurve(start: curveStart, end: curveEnd, shape: curveShape) : nil
+        edit.scaleMask = foldScale ? session.project.key.highlightMask : 0
+        edit.foldRange = foldRange ? min(rangeLow, rangeHigh)...max(rangeLow, rangeHigh) : nil
         return edit
     }
+
 
     private var targetCount: Int {
         let notes = session.rollRegion(regionID, trackID: trackID)?.notes ?? []
@@ -55,6 +62,17 @@ struct MIDITransformPanel: View {
                         }
                         .pickerStyle(.menu)
                         Text("Notes at the same beat share a velocity. Offset is applied after the curve.")
+                            .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                    }
+                    Divider()
+                    Toggle("Fold to scale (\(session.project.key.label))", isOn: $foldScale)
+                    Toggle("Fold into range", isOn: $foldRange)
+                    if foldRange {
+                        Stepper("Lowest  \(NoteName.of(rangeLow))", value: $rangeLow, in: 0...127)
+                        Stepper("Highest  \(NoteName.of(rangeHigh))", value: $rangeHigh, in: 0...127)
+                    }
+                    if foldScale || foldRange {
+                        Text("Scale fold moves each note to the nearest note in the song's key. Range fold moves notes outside the range by octaves, so they keep their names.")
                             .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                     }
                     Text("960 ticks = one beat. Timing moves note starts; duration scales each note.")

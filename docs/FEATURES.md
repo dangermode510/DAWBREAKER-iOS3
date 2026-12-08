@@ -1,3 +1,6 @@
+## MIDI Transform scale fold and range fold
+- **Next build:** Model/MIDITransform.swift MIDIPitchFold (toScale through MusicScale.snap, intoRange by octaves, narrow range to the nearer edge); MIDITransform.scaleMask / foldRange applied after the transpose. Editors/MIDITransformPanel.swift: Fold to scale (song key), Fold into range (Lowest / Highest). tools/miditransform fold lines.
+
 ## Live clip edits and note repeats
 
 - **Next build.** Touch-activated gain fader, live waveform and clip/note trim previews, exact spot placement, audio slip, adjacent shuffle and double-tap selection cycle. Piano-roll per-hit probability, ratchet rate, velocity ramp and cycle conditions, plus retrospective MIDI overdub. Details and device status in [the implementation ledger](IMPLEMENTATION_LEDGER.md).
