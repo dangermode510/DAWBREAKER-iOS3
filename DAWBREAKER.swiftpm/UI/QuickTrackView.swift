@@ -532,12 +532,12 @@ struct QuickPluginMenu: View {
                     let recents = (session.recentPlugins[kind] ?? []).filter { kind != .audioEffect || Rack.zone(for: $0) == .quick }
                     if !recents.isEmpty {
                         Section("Recent") {
-                            ForEach(recents, id: \.self) { s in row(s.displayName, detail: s.companyName) { onPick(s) } }
+                            ForEach(recents, id: \.self) { s in row(s.displayName, detail: s.companyName, blurb: blurb(s)) { onPick(s) } }
                         }
                     }
                     if kind == .midiEffect {
                         Section("Danger Audio") {
-                            ForEach(dangerItems, id: \.name) { item in row(item.name, detail: item.detail) { onPick(item.source) } }
+                            ForEach(dangerItems, id: \.name) { item in row(item.name, detail: item.detail, blurb: item.blurb) { onPick(item.source) } }
                         }
                     } else {
                         // Danger Audio by category (Synthesizer, Drums … / EQ, Dynamics …), each
@@ -556,7 +556,7 @@ struct QuickPluginMenu: View {
                         ForEach(companies) { company in
                             NavigationLink {
                                 List {
-                                    ForEach(company.plugins) { p in row(p.component.name, detail: nil) { onPick(.auv3(p.component)) } }
+                                    ForEach(company.plugins) { p in row(p.component.name, detail: nil, blurb: PluginBlurb.tags(p.tags)) { onPick(.auv3(p.component)) } }
                                 }
                                 .navigationTitle(company.name)
                                 .navigationBarTitleDisplayMode(.inline)
@@ -567,7 +567,7 @@ struct QuickPluginMenu: View {
                     Section("Results") {
                         let hits = searchHits
                         if hits.isEmpty { Text("No matches").foregroundStyle(.secondary) }
-                        ForEach(hits, id: \.id) { h in row(h.name, detail: h.detail) { onPick(h.source) } }
+                        ForEach(hits, id: \.id) { h in row(h.name, detail: h.detail, blurb: h.blurb) { onPick(h.source) } }
                     }
                 }
             }
@@ -584,9 +584,12 @@ struct QuickPluginMenu: View {
         let name: String; let detail: String?; let source: PluginSource
         /// The words search also matches (the catalog's tags and subtitle).
         var tags: [String] = []
+        /// What it does, under the name (Catalog/PluginBlurbs.swift).
+        var blurb: String? = nil
         var id: String { source.internalTypeID ?? "\(name)|\(detail ?? "")" }
         func matches(_ q: String) -> Bool {
-            name.lowercased().contains(q) || (detail ?? "").lowercased().contains(q) || tags.contains { $0.lowercased().contains(q) }
+            name.lowercased().contains(q) || (detail ?? "").lowercased().contains(q) || (blurb ?? "").lowercased().contains(q)
+                || tags.contains { $0.lowercased().contains(q) }
         }
     }
 
@@ -596,13 +599,14 @@ struct QuickPluginMenu: View {
     }
 
     private func stockItem(_ d: StockEntry) -> Item {
-        Item(name: d.displayName, detail: d.subtitle, source: d.source, tags: d.searchTags)
+        Item(name: d.displayName, detail: nil, source: d.source, tags: d.searchTags + [d.subtitle],
+             blurb: PluginBlurb.text(d.source.internalTypeID) ?? d.subtitle)
     }
 
     /// One category's plug-ins: name with what it is underneath.
     private func folderPage(_ title: String, items: [Item]) -> some View {
         List {
-            ForEach(items, id: \.id) { item in subtitleRow(item.name, subtitle: item.detail) { onPick(item.source) } }
+            ForEach(items, id: \.id) { item in row(item.name, detail: item.detail, blurb: item.blurb) { onPick(item.source) } }
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
@@ -617,17 +621,6 @@ struct QuickPluginMenu: View {
         }
     }
 
-    private func subtitleRow(_ name: String, subtitle: String?, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name).foregroundStyle(.primary)
-                if let subtitle { Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-    }
-
     /// Danger Audio's own: MIDI FX by their full names (ARP = Arpeggiator …), stock instruments.
     /// Audio FX: stock plug-ins that are not 500-series (PRISM EQ); picking one loads it into
     /// this track's Audio FX and opens it. The 500-series modules stay in the Efx Rack.
@@ -637,12 +630,14 @@ struct QuickPluginMenu: View {
             // Every one is a stock MIDI FX with its own face; the detail gives its name on the face.
             return MidiEffectCatalog.all.map {
                 Item(name: QuickPluginMenu.standardName($0.category), detail: $0.displayName + " · STOCK",
-                     source: .internalModule(typeID: $0.typeID))
+                     source: .internalModule(typeID: $0.typeID), tags: $0.searchTags + [$0.subtitle],
+                     blurb: PluginBlurb.text($0.typeID) ?? $0.subtitle)
             }
         case .instrument, .audioEffect:
             // Search results show the category folder each one lives in.
             return stockFolders.flatMap { f in f.items.map {
-                Item(name: $0.displayName, detail: f.title, source: $0.source, tags: $0.searchTags + [$0.subtitle, f.title])
+                Item(name: $0.displayName, detail: f.title, source: $0.source, tags: $0.searchTags + [$0.subtitle, f.title],
+                     blurb: PluginBlurb.text($0.source.internalTypeID) ?? $0.subtitle)
             } }
         }
     }
@@ -670,21 +665,37 @@ struct QuickPluginMenu: View {
         for c in companies {
             for p in c.plugins where !listed.contains(.auv3(p.component))
                 && (p.component.name.lowercased().contains(q) || c.name.lowercased().contains(q)) {
-                out.append(Item(name: p.component.name, detail: c.name, source: .auv3(p.component)))
+                out.append(Item(name: p.component.name, detail: c.name, source: .auv3(p.component), blurb: PluginBlurb.tags(p.tags)))
             }
         }
         return out
     }
 
-    private func row(_ name: String, detail: String?, action: @escaping () -> Void) -> some View {
+    /// A plug-in row: its name with what it does underneath (up to two lines), and where it
+    /// comes from on the right.
+    private func row(_ name: String, detail: String?, blurb: String?, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack {
-                Text(name).foregroundStyle(.primary)
-                Spacer()
-                if let detail { Text(detail).font(.system(size: 12)).foregroundStyle(.secondary) }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).foregroundStyle(.primary).lineLimit(1)
+                    if let blurb, !blurb.isEmpty {
+                        Text(blurb).font(.system(size: 12)).foregroundStyle(.secondary)
+                            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 4)
+                if let detail { Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).layoutPriority(-1) }
             }
             .contentShape(Rectangle())
         }
+    }
+
+    /// A recent pick's line: a Danger Audio plug-in's description; nothing for an Audio Unit.
+    private func blurb(_ s: PluginSource) -> String? {
+        if let typeID = s.internalTypeID {
+            return PluginBlurb.text(typeID) ?? MidiEffectCatalog.byType[typeID]?.subtitle ?? StockCatalog.descriptor(for: typeID)?.subtitle
+        }
+        return nil
     }
 }
 

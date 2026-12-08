@@ -1,3 +1,5 @@
+## Plain descriptions under Audio FX and MIDI FX tiles
+- **Next build:** Catalog/PluginBlurbs.swift (PluginBlurb.table: one plain line per Danger Audio Audio FX and MIDI FX, max 54 characters; PluginBlurb.tags for other developers' Audio Units from AVAudioUnitComponent.allTagNames, now kept on InstalledPlugin.tags). UI/NewTrackCarouselView.swift: CarouselApp.blurb, Audio FX tiles 40 pt taller with a fixed three-line description slot (instrument carousel unchanged). UI/QuickTrackView.swift: QuickPluginMenu rows show the line under the name (MIDI FX, instruments, recents, search, Audio Units). UI/EffectBrowserView.swift: PluginListView rows use it, two lines; search matches it. Tests/PluginBlurbsSelfTest.swift (R PLUGIN BLURBS), tools/pluginblurbs.
 ## Q-Sampler Video Links field
 - **Next build:** UI/QuickSamplerFace.swift QSVideoLinkField (header, after the sample menu: paste, Return or ↓, spinner, failures in the top display) and QSLinkLoader (shared with the Import Link sheet: per-video saved copy, direct media links to WAV).
 

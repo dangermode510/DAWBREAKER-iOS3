@@ -615,6 +615,7 @@ enum SelfTest {
             Stage("Cycle") { check in CycleSelfTest.run(check) },
             Stage("LibrarySearch") { check in LibrarySearchSelfTest.run(check) },
             Stage("PluginFolders") { check in PluginFoldersSelfTest.run(check) },
+            Stage("PluginBlurbs") { check in PluginBlurbsSelfTest.run(check) },
             Stage("LibraryAccordion") { check in LibraryAccordionSelfTest.run(check) },
             Stage("ToolbarOrder") { check in ToolbarOrderSelfTest.run(check) },
             Stage("SoundNameTags") { check in SoundNameTagsSelfTest.run(check) },

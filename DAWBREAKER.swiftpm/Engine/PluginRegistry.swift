@@ -17,6 +17,8 @@ struct InstalledPlugin: Identifiable, Hashable {
     let component: AUv3Component
     let kind: PluginKind
     let isSandboxSafe: Bool
+    /// The tags its maker gave it ("Delay", "Reverb"): the line under its tile (Catalog/PluginBlurbs.swift).
+    var tags: [String] = []
 }
 
 struct PluginCompany: Identifiable {
@@ -112,7 +114,7 @@ final class PluginRegistry: ObservableObject {
                     let comp = AUv3Component(type: d.componentType, subType: d.componentSubType, manufacturer: d.componentManufacturer,
                                              name: c.name, manufacturerName: c.manufacturerName, version: UInt32(truncatingIfNeeded: c.version))
                     if foundIcons[comp.fourCharCodes] == nil, let img = c.icon { foundIcons[comp.fourCharCodes] = img }
-                    byKind[kind, default: []].append(InstalledPlugin(component: comp, kind: kind, isSandboxSafe: c.isSandboxSafe))
+                    byKind[kind, default: []].append(InstalledPlugin(component: comp, kind: kind, isSandboxSafe: c.isSandboxSafe, tags: c.allTagNames))
                 }
             }
         }

@@ -131,7 +131,7 @@ struct PluginListView: View {
         // Built in, and the Danger Audio apps with a category (DangerAudioApp): every one of this kind
         // that matches, by category.
         let builtIn = StockCatalog.entries(kind, registry: registry).filter { d in
-            inCategory(d) && (matches(d.displayName) || matches(d.subtitle) || d.searchTags.contains { matches($0) })
+            inCategory(d) && (matches(d.displayName) || matches(d.subtitle) || matches(PluginBlurb.text(d.source.internalTypeID) ?? "") || d.searchTags.contains { matches($0) })
         }
         // Danger Audio's other apps still hosted as AUv3s (not compiled in, no category yet).
         let stockAU = StockCatalog.otherApps(kind, registry: registry).filter { matches($0.component.name) }
@@ -146,7 +146,7 @@ struct PluginListView: View {
             }
             : []
         let readyMidi: [MidiProcessorDescriptor] = kind == .midiEffect
-            ? MidiEffectCatalog.all.filter { (midiCategory == nil || $0.category == midiCategory) && matches($0.displayName) }
+            ? MidiEffectCatalog.all.filter { (midiCategory == nil || $0.category == midiCategory) && (matches($0.displayName) || matches(PluginBlurb.text($0.typeID) ?? "")) }
             : []
         let showsStock = !(isAudio && series500Only)
         if showsStock && kind != .midiEffect {
@@ -154,7 +154,7 @@ struct PluginListView: View {
             ForEach(regularFolders, id: \.key) { folder in
                 pluginFolder(LibraryFolderKey.pluginCategory(kindKey, folder.key), title: folder.title, count: folder.items.count) {
                     ForEach(folder.items, id: \.id) { d in
-                        pluginRow(d.source, name: d.displayName, subtitle: d.subtitle,
+                        pluginRow(d.source, name: d.displayName, subtitle: PluginBlurb.text(d.source.internalTypeID) ?? d.subtitle,
                                   tag: isAudio ? "STOCK · AUDIO FX" : "STOCK · INSTRUMENT")
                     }
                 }
@@ -184,7 +184,7 @@ struct PluginListView: View {
             // Every Danger Audio MIDI FX is a stock one with its own face.
             sectionHeader("STOCK MIDI FX — DANGER AUDIO", color: Hardware.amberInk)
             ForEach(readyMidi, id: \.typeID) { d in
-                pluginRow(.internalModule(typeID: d.typeID), name: d.displayName, subtitle: d.subtitle, tag: "STOCK · MIDI FX")
+                pluginRow(.internalModule(typeID: d.typeID), name: d.displayName, subtitle: PluginBlurb.text(d.typeID) ?? d.subtitle, tag: "STOCK · MIDI FX")
             }
             stockAURows(stockAU)
             if readyMidi.isEmpty && stockAU.isEmpty { nothingMatches }
@@ -263,7 +263,7 @@ struct PluginListView: View {
             pluginFolder(LibraryFolderKey.pluginCompany(kindKey, company.name), title: company.name, tint: Hardware.accent, count: company.plugins.count) {
                 ForEach(company.plugins) { plugin in
                     Button { onPick(.auv3(plugin.component)) } label: {
-                        row(name: plugin.component.name, subtitle: company.name, tag: "AUv3", enabled: true)
+                        row(name: plugin.component.name, subtitle: PluginBlurb.tags(plugin.tags) ?? company.name, tag: "AUv3", enabled: true)
                     }
                     .buttonStyle(.plain)
                     .onDrag { DragPayload(kind: .plugin, source: .auv3(plugin.component), pluginKind: kind).itemProvider }
@@ -292,7 +292,8 @@ struct PluginListView: View {
                 Text(name).font(.system(size: 13, weight: .bold, design: .monospaced))
                     .foregroundStyle(enabled ? Hardware.textPrimary : Hardware.textSecondary)
                     .lineLimit(1)
-                Text(subtitle).font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+                Text(subtitle).font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
             EngravedLabel(text: tag, size: 8, color: Hardware.textSecondary)

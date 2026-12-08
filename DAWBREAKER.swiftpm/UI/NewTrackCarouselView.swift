@@ -40,12 +40,15 @@ struct CarouselApp: Identifiable {
     let source: PluginSource
     let art: Art
     let searchKeywords: String
+    /// What it does, in plain words (Catalog/PluginBlurbs.swift); nil = the developer's name shows.
+    let blurb: String?
 
     init(entry: StockEntry) {
         id = entry.id
         name = entry.displayName
         source = entry.source
-        searchKeywords = ([entry.subtitle, entry.folderTitle] + entry.searchTags).joined(separator: " ")
+        blurb = PluginBlurb.text(entry.source.internalTypeID) ?? entry.subtitle
+        searchKeywords = ([blurb ?? "", entry.subtitle, entry.folderTitle] + entry.searchTags).joined(separator: " ")
         switch entry {
         case .builtIn(let d):
             if let category = d.category {
@@ -61,7 +64,8 @@ struct CarouselApp: Identifiable {
     init(plugin: InstalledPlugin) {
         id = plugin.id
         name = plugin.component.name
-        searchKeywords = ""
+        blurb = PluginBlurb.tags(plugin.tags)
+        searchKeywords = blurb ?? ""
         source = .auv3(plugin.component)
         art = .auv3(id: plugin.id)
     }
@@ -133,6 +137,12 @@ struct NewTrackInstrumentCarousel: View {
 
     static let cardWidth: CGFloat = 112
     static let cardHeight: CGFloat = 150
+    /// Audio FX tiles also say what the effect does: three short lines under the name.
+    static let blurbHeight: CGFloat = 40
+    static let blurbLines = 3
+
+    /// The plate's height: an Audio FX tile is taller by its description's fixed slot.
+    private var plateHeight: CGFloat { kind == .audioEffect ? Self.cardHeight + Self.blurbHeight : Self.cardHeight }
     static let gap: CGFloat = 12
     static let iconSize: CGFloat = 72
     static let headerHeight: CGFloat = 18
@@ -159,7 +169,7 @@ struct NewTrackInstrumentCarousel: View {
                         .padding(.vertical, 8)
                         .feedsScrollBars(x: bar, y: nil)
                     }
-                    .frame(height: Self.headerHeight + 4 + Self.cardHeight + 16)
+                    .frame(height: Self.headerHeight + 4 + plateHeight + 16)
                     .overlay { if found?.isEmpty == true { noMatch } }
                     ShownScrollBar(box: bar, axis: .horizontal)
                         .frame(height: ShownScrollBar.thickness)
@@ -200,6 +210,7 @@ struct NewTrackInstrumentCarousel: View {
             plate(selected: picked?.d == d, header: AnyView(Color.clear)) {
                 FolderIconTile(apps: Array(dev.apps.prefix(4)), registry: registry, size: Self.iconSize)
                 caption(dev.name, sub: "\(dev.apps.count) \(kind == .audioEffect ? "FX" : "APPS")", subIsTag: true)
+                if kind == .audioEffect { blurbSlot(nil) }
             } tap: {
                 Motion.run(.folder) { open = NewTrackCarousel.toggled(open: open, tapped: d) }
             }
@@ -211,10 +222,12 @@ struct NewTrackInstrumentCarousel: View {
             plate(selected: on, header: searching ? AnyView(Color.clear) : header(d, a)) {
                 PluginIconTile(art: app.art, name: app.name, registry: registry, size: Self.iconSize)
                 caption(app.name, sub: dev.name, subIsTag: false)
+                if kind == .audioEffect { blurbSlot(app.blurb) }
             } tap: {
                 pick(app.source)
             }
             .accessibilityLabel("\(app.name), \(dev.name)")
+            .accessibilityHint(kind == .audioEffect ? (app.blurb ?? "") : "")
             .accessibilityAddTraits(on ? .isSelected : [])
         }
     }
@@ -250,13 +263,25 @@ struct NewTrackInstrumentCarousel: View {
             header.frame(width: Self.cardWidth, height: Self.headerHeight)
             VStack(spacing: 7) { content() }
                 .padding(.top, 12)
-                .frame(width: Self.cardWidth, height: Self.cardHeight, alignment: .top)
+                .frame(width: Self.cardWidth, height: plateHeight, alignment: .top)
                 .background(NewTrackCarouselStyle.card(selected: selected))
                 .contentShape(RoundedRectangle(cornerRadius: NewTrackCarouselStyle.cardCorner, style: .continuous))
                 .onTapGesture(perform: tap)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isButton)
         }
+    }
+
+    /// What the effect does, in its own fixed slot under the name and developer, so every tile
+    /// lines up whether the text takes one line or three. Empty for a developer's folder and for
+    /// an Audio Unit whose maker gave it no tags.
+    private func blurbSlot(_ text: String?) -> some View {
+        Text(text ?? "")
+            .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
+            .multilineTextAlignment(.center).lineLimit(Self.blurbLines).truncationMode(.tail)
+            .lineSpacing(0)
+            .frame(width: Self.cardWidth - 14, height: Self.blurbHeight, alignment: .top)
+            .accessibilityHidden(true)
     }
 
     private func caption(_ name: String, sub: String, subIsTag: Bool) -> some View {

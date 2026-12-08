@@ -6,7 +6,17 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-08): Video Links field in Q-Sampler
+prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+
+## What changed (2026-12-08): every Audio FX and MIDI FX says what it does
+
+- **Audio FX tiles** (Quick Track and mixer + and Replace…) now carry a short plain description under the name and developer: what the effect does to the sound, such as "Puts singing in tune, live or note by note" for PITCHLINE or "Makes quiet parts quieter for more contrast" for EXPANDER. Every tile keeps the same height, so the row lines up whether the text takes one line or three. Search finds effects by these words too ("tune", "wider", "noise").
+- **The MIDI FX menu** shows the same kind of line under each one: "Plays held notes one after another, in time" for the Arpeggiator, "One key plays a whole chord" for Chord, and so on. The Library's plug-in pages and the instrument menu's category pages show it too.
+- **Other developers' Audio Units** show the tags their maker gave them (for example "Delay · Reverb"), since an Audio Unit carries no description of its own; one with no tags shows its developer, as before.
+- Every Danger Audio Audio FX (83) and MIDI FX (8) has a line; the app's self-test (R PLUGIN BLURBS) fails if a new one is added without one. The 500-series modules in the Efx Rack browser keep their own short subtitles.
+- Checks on Linux: tools/pluginblurbs (new). Not yet built for iPad or seen on a device.
+
+## What changed (2026-12-08): Video Links field in Q-Sampler
 
 - **VIDEO LINKS** sits in Q-Sampler's header, beside the sample menu. Paste a link and press Return or ↓: its audio loads into this Q-Sampler, analyzed for BPM and key and sliced, the same as Import Video / Media Link… (which stays in the sample menu). A spinner shows while it downloads; a link that can't load says why in the top display and stays in the field to fix. The same video twice loads from the copy already saved.
 - The CPU check's PRESS reference now uses the detector's 5 ms mean-square window, as PRESS itself does: it matches exactly (0.0000 dB), PRESS 0.13 % of a core. Link import keeps the bundled video extractor, as chosen.
