@@ -705,6 +705,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Open: /8 time signatures (the ruler, grid and metronome count quarter-note beats). Open
 - Window buttons and edit-bar icons as small bare glyphs; bottom window bar flush on the edge. TestFlight, c5e29f9, 64a798a, a1b0c08
 - Get Started: one-time guided tour of the screen, workflows and every stock plug-in. TestFlight, be1eb95
+- Get Started brought up to date: Arranging and Automation and Modulation chapters, steps for everything added since, stale steps rewritten (window keys, themes, tools, 500 RACK insert, Projects page, Insta-Master). Next build
 - New app icon. TestFlight, 86999be
 - No other companies' names anywhere in the app. TestFlight, fc0501c
 - Glass theme. Removed, 7ba9fea (saved Glass opens as Spatial)

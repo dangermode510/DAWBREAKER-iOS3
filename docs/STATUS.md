@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-08): the Get Started tour covers everything new
+
+- **Get Started** (Settings › General › Get Started, or Get Started… in the project menu) now walks through what has been added since it was first written. Two new chapters: **Arranging** (markers and moving sections, the Chord Track and Follow Chords, Grid / Slip / Spot drags and zero-crossing edits, fades and automatic crossfades, Strip Silence and Join, Bounce in Place and Commit to Editable Audio) and **Automation and Modulation** (lane shapes, TOUCH / LATCH / WRITE / TRIM, the Modulation window).
+- New steps in the other chapters: the floating window keys, the command palette (⌘K) and your own shortcuts, three-finger undo, knob values and ⌥-click reset, the FX key with Solo All and Mute All, swipe and hold on M, S and R, Clip Gain, the Song End flag, Comp Takes, Step Input, Quick Quantize and MIDI Transform folds, Spectral Edit, Pattern / Song with ON / OFF and HALF TIME, A/B compare, Library filters and Find Similar Sounds, mixer groups, VCA and snapshots, Insta-Master on the master, Smoothness, versions, templates, stems and background export.
+- Steps that described things the app no longer has were rewritten: the bottom bar (now the window keys), the themes (Precision Dark, Spatial, Glass), the tools (Clip Gain in Paint's place), the 500 RACK insert, the Projects page and the Mastering card. The plug-in words for BreaKing, Q-Sampler (HOT CUES) and PITCHLINE (one screen) are brought up to date, and the plainer Audio FX got plain words.
+- Checks on Linux: tools/getstarted (every chapter has steps in order, every step fits the card, every ringed spot is marked, every stock plug-in has its words). Not yet built for iPad.
+
 ## What changed (2026-12-08): every Audio FX and MIDI FX says what it does
 
 - **Audio FX tiles** (Quick Track and mixer + and Replace…) now carry a short plain description under the name and developer: what the effect does to the sound, such as "Puts singing in tune, live or note by note" for PITCHLINE or "Makes quiet parts quieter for more contrast" for EXPANDER. Every tile keeps the same height, so the row lines up whether the text takes one line or three. Search finds effects by these words too ("tune", "wider", "noise").
