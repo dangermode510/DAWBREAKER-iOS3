@@ -8,6 +8,11 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-08): MS26 uses less CPU
+
+- MS26 plays a chord on about 10 to 20 % less CPU, with exactly the same sound: an 8-note chord now takes about 0.8 to 1.1 % of one core. The pulse-width maths is worked out once while the width holds still, and patch cords turned down to zero no longer cost anything.
+- iPad check: play an 8-note chord on a heavy pad and compare the MS26 CPU readout with the last build.
+
 ## What changed (2026-12-08): Q-Sampler Hot Cues and live cue marking
 
 - **HOT CUES** is a new panel under Q-Sampler's waveform. Switch it on with its power key for 16 cue pads, laid out the way their typing keys sit: **Z X C V** on the bottom row, then **A S D F**, **Q W E R**, and **1 2 3 4** on top. While the Q-Sampler window is in front, those keys play the pads too.

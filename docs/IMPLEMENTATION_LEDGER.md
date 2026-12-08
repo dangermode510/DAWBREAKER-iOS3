@@ -18,6 +18,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### MS26 CPU (section 18)
+
+- The voice loop now works out each oscillator's pulse-width divisions (0.5 / PW, 0.5 / (1 − PW), 1 / PW, 1 / (1 − PW)) once per 16-sample stretch while the width holds still (no PW glide, no cord into PWM turned up), and only per sample while it moves; a cord destination (PWM A / B, DRIVE, AMP, PAN) whose cords are all at zero skips its per-sample sum. Same expressions, same order: the output is bit-identical. Source: `Stock/MS26/MSMS26VoiceLanes.swift` (`MS26PulseLanes`, `MS26SourceStage.steady`, `MS26VoiceLanes.any`), `Stock/MS26/MSMS26DSP.swift`. Checked by hashing every sample of every factory patch (701) plus INIT before and after: all identical. An 8-note chord: INIT 0.96 → 0.78 %, Silk Chords 1.14 → 0.97 %, Choir Glow 1.18 → 1.11 %; mean over all factory patches 1.16 → 1.04 %. **The 0.25 % goal is not met.** Why: the cost is per group of four voices (one note alone costs 0.34–0.49 %, the same as four), and the group's loop is oscillators, two saturating filters and the amplifier on every sample, already four voices per instruction. Getting to a quarter needs changes that alter the sound (control rate, cheaper saturation, fewer filter stages). Measured on the Linux x86 box only; the iPad's ARM cores have twice the vector registers, so its figure may be lower, unmeasured.
+
 ### Spectral editing (section 9)
 
 - An audio clip's menu › Spectral Edit… opens a spectrogram of the part of the file the clip plays (log frequency 30 Hz to Nyquist, 72 dB shown, the faces' dark palette). A box dragged on it is applied with CUT, −12 dB, −6 dB, +6 dB or KEEP ONLY: each channel goes through a 2048-point STFT (hop 512, square-root Hann analysis and synthesis, which add back to the input exactly), each bin is scaled by the box's weight (raised-cosine edges, 10 ms and a sixth of an octave), and only the box's time plus one frame each side is rebuilt; everything else is copied. The result is a new file that only that clip plays, one undo step. Source: `Model/SpectralEdit.swift`, `Model/Session+SpectralEdit.swift`, `Editors/SpectralEditorView.swift`, `UI/AudioClipMenu.swift`. `tools/spectraledit` passed 24 measured lines (0 dB box returns the input within 1e-5; CUT takes a 5 kHz tone in the box down more than 60 dB and leaves a 200 Hz tone within 0.1 dB; −6 dB measures −6 ± 0.2 dB; KEEP ONLY; no edge jump; file ends; spectrogram rows) and its wiring rules; a 10 s stereo box takes 79 ms on the Linux box. Not checked on Linux: the window itself (SwiftUI) and the drag feel; the picture's colours.
@@ -945,7 +949,7 @@ Not run: tools/knobtaper (knobs unchanged). Nothing here ran on an iPad.
 | Engine memory, 100 tracks × 10 plug-ins + 100 clips | 12.4 MB | Linux, tools/memory |
 | 1,000 plug-ins on 1,000 tracks (100 playing) | 9.60 % of one core; 900 asleep 2.41 % | Linux, tools/cpu |
 | Highest stock effect averages | INVERSE 1.09 %, RED CLIP 4× 1.47 %, IR ROOM 1.04 % (peak block 2.04 %, over the 2 % line) | Linux, tools/cpu |
-| MS26, 8-note chord | 0.96–1.16 % (peak 1.51 %) | Linux, tools/cpu |
+| MS26, 8-note chord | 0.78–1.11 % (peak 1.45 %); one note 0.34–0.49 % (was 0.96–1.16 %, same output) | Linux, tools/cpu |
 | Region reads, 100 tracks | 0.16 % (vector) vs 1.25 % (per sample) | Linux, tools/perf |
 | Waveform redraw, 20 stereo regions × 2732 px | 0.69–4.06 ms by zoom | Linux, tools/waveform |
 | Diagnostic breadcrumb write | 0.55–0.78 ms per stage | Linux, tools/diagnostics |

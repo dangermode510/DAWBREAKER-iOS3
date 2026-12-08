@@ -77,24 +77,40 @@ typealias MS26LaneMask = SIMD4<Int32>
     return (a * a * a + b * b * b) * (1.0 / 3.0)
 }
 
-/// One oscillator wave, four voices at a time: phase `t` (0...1), `dt` the phase step, `pw`
-/// already within 0.05 ... 0.95. `everyWave`: PW also shapes the saw and the wavetables.
+/// One oscillator wave, four voices at a time: phase `t` (0...1), `dt` the phase step, `pw` the
+/// pulse width (already within 0.05 ... 0.95) with its reciprocals. `everyWave`: PW also shapes
+/// the saw and the wavetables.
 protocol MS26LaneWave {
-    static func sample(t: MS26Lanes, dt: MS26Lanes, inverseDt: MS26Lanes, pw: MS26Lanes, everyWave: Bool) -> MS26Lanes
+    static func sample(t: MS26Lanes, dt: MS26Lanes, inverseDt: MS26Lanes, pw: MS26PulseLanes, everyWave: Bool) -> MS26Lanes
+}
+
+/// A pulse width and the divisions the waves take of it, worked out once per stretch while the
+/// width holds still and per sample only while it moves (the same values either way).
+struct MS26PulseLanes {
+    let width, halfOverWidth, halfOverRest, overWidth, overRest: MS26Lanes
+
+    @inline(__always)
+    init(_ width: MS26Lanes) {
+        self.width = width
+        halfOverWidth = 0.5 / width
+        halfOverRest = 0.5 / (1 - width)
+        overWidth = 1 / width
+        overRest = 1 / (1 - width)
+    }
 }
 
 enum MS26SawLanes: MS26LaneWave {
     @inline(__always)
-    static func sample(t: MS26Lanes, dt: MS26Lanes, inverseDt: MS26Lanes, pw: MS26Lanes, everyWave: Bool) -> MS26Lanes {
+    static func sample(t: MS26Lanes, dt: MS26Lanes, inverseDt: MS26Lanes, pw: MS26PulseLanes, everyWave: Bool) -> MS26Lanes {
         2 * MS26WaveLanes.warped(t, pw, everyWave) - 1 - laneBLEP(t, inverseDt)
     }
 }
 
 enum MS26SquareLanes: MS26LaneWave {
     @inline(__always)
-    static func sample(t: MS26Lanes, dt: MS26Lanes, inverseDt: MS26Lanes, pw: MS26Lanes, everyWave: Bool) -> MS26Lanes {
-        let shifted = laneWrap(t - pw + 1)
-        let level: MS26Lanes = 1 - 2 * laneStep(t - pw)
+    static func sample(t: MS26Lanes, dt: MS26Lanes, inverseDt: MS26Lanes, pw: MS26PulseLanes, everyWave: Bool) -> MS26Lanes {
+        let shifted = laneWrap(t - pw.width + 1)
+        let level: MS26Lanes = 1 - 2 * laneStep(t - pw.width)
         return level + laneBLEP(t, inverseDt) - laneBLEP(shifted, inverseDt)
     }
 }
@@ -103,12 +119,12 @@ enum MS26TriangleLanes: MS26LaneWave {
     /// Up from -1 to +1 over the first PW of the cycle, back down over the rest; the slope turns
     /// by 2 / (PW x (1 - PW)) at each corner and polyBLAMP rounds both.
     @inline(__always)
-    static func sample(t: MS26Lanes, dt: MS26Lanes, inverseDt: MS26Lanes, pw: MS26Lanes, everyWave: Bool) -> MS26Lanes {
-        let up = 1 / pw
-        let down = 1 / (1 - pw)
+    static func sample(t: MS26Lanes, dt: MS26Lanes, inverseDt: MS26Lanes, pw: MS26PulseLanes, everyWave: Bool) -> MS26Lanes {
+        let up = pw.overWidth
+        let down = pw.overRest
         let rising: MS26Lanes = 2 * t * up - 1
-        let falling: MS26Lanes = 1 - 2 * (t - pw) * down
-        let shifted = laneWrap(t - pw + 1)
+        let falling: MS26Lanes = 1 - 2 * (t - pw.width) * down
+        let shifted = laneWrap(t - pw.width + 1)
         let corners: MS26Lanes = laneBLAMP(t, inverseDt) - laneBLAMP(shifted, inverseDt)
         return laneMin(rising, falling) + up * down * dt * corners
     }
@@ -116,14 +132,14 @@ enum MS26TriangleLanes: MS26LaneWave {
 
 enum MS26ArcLanes: MS26LaneWave {
     @inline(__always)
-    static func sample(t: MS26Lanes, dt: MS26Lanes, inverseDt: MS26Lanes, pw: MS26Lanes, everyWave: Bool) -> MS26Lanes {
+    static func sample(t: MS26Lanes, dt: MS26Lanes, inverseDt: MS26Lanes, pw: MS26PulseLanes, everyWave: Bool) -> MS26Lanes {
         MS26WaveLanes.table(MS26WavetableBank.arcFloats, MS26WaveLanes.warped(t, pw, everyWave))
     }
 }
 
 enum MS26EdgeLanes: MS26LaneWave {
     @inline(__always)
-    static func sample(t: MS26Lanes, dt: MS26Lanes, inverseDt: MS26Lanes, pw: MS26Lanes, everyWave: Bool) -> MS26Lanes {
+    static func sample(t: MS26Lanes, dt: MS26Lanes, inverseDt: MS26Lanes, pw: MS26PulseLanes, everyWave: Bool) -> MS26Lanes {
         MS26WaveLanes.table(MS26WavetableBank.edgeFloats, MS26WaveLanes.warped(t, pw, everyWave))
     }
 }
@@ -131,7 +147,7 @@ enum MS26EdgeLanes: MS26LaneWave {
 enum MS26WaveLanes {
     /// One sample of `wave` (the single-oscillator path; the voices' loop is specialised per wave).
     static func sample(_ wave: OscWave, t: MS26Lanes, dt: MS26Lanes, inverseDt: MS26Lanes,
-                       pw: MS26Lanes, everyWave: Bool) -> MS26Lanes {
+                       pw: MS26PulseLanes, everyWave: Bool) -> MS26Lanes {
         switch wave {
         case .saw: return MS26SawLanes.sample(t: t, dt: dt, inverseDt: inverseDt, pw: pw, everyWave: everyWave)
         case .square: return MS26SquareLanes.sample(t: t, dt: dt, inverseDt: inverseDt, pw: pw, everyWave: everyWave)
@@ -144,11 +160,11 @@ enum MS26WaveLanes {
     /// PW on a saw or wavetable: the first PW of the cycle plays the first half of the wave, the
     /// rest the second half. PW 50% is the plain wave, exactly.
     @inline(__always)
-    static func warped(_ t: MS26Lanes, _ pw: MS26Lanes, _ everyWave: Bool) -> MS26Lanes {
+    static func warped(_ t: MS26Lanes, _ pw: MS26PulseLanes, _ everyWave: Bool) -> MS26Lanes {
         guard everyWave else { return t }
-        let first: MS26Lanes = t * (0.5 / pw)
-        let second: MS26Lanes = 0.5 + (t - pw) * (0.5 / (1 - pw))
-        return first + laneStep(t - pw) * (second - first)
+        let first: MS26Lanes = t * pw.halfOverWidth
+        let second: MS26Lanes = 0.5 + (t - pw.width) * pw.halfOverRest
+        return first + laneStep(t - pw.width) * (second - first)
     }
 
     /// The wavetable at `t` (0...1), linearly interpolated. The whole part of the position comes
@@ -349,6 +365,12 @@ enum MS26VoiceLanes {
 
     /// What four cords into one destination add up to.
     @inline(__always)
+    /// Whether any cord into one destination is turned up in any lane (a cord at zero adds exactly
+    /// nothing, so a destination with none skips its sum).
+    static func any(_ c: (MS26Lanes, MS26Lanes, MS26Lanes, MS26Lanes)) -> Bool {
+        c.0 != .zero || c.1 != .zero || c.2 != .zero || c.3 != .zero
+    }
+
     static func sum(_ c: (MS26Lanes, MS26Lanes, MS26Lanes, MS26Lanes),
                             _ a: MS26Lanes, _ b: MS26Lanes, _ n: MS26Lanes, _ f: MS26Lanes) -> MS26Lanes {
         var total = c.0 * a
@@ -422,7 +444,9 @@ struct MS26SourceStage<A: MS26LaneWave, B: MS26LaneWave> {
     let dt1, dt2, inverseDt1, inverseDt2, pwAStep, pwBStep, driveStep: MS26Lanes
     let level1, level2, ringLevel, noiseLevel, extLevel: MS26Lanes
     let cordsPWMA, cordsPWMB, cordsDrive: (MS26Lanes, MS26Lanes, MS26Lanes, MS26Lanes)
-    let everyWave, noiseWave1, ring2, noiseOn, cordsOn, driveOn, extOn: Bool
+    let everyWave, noiseWave1, ring2, noiseOn, cordsOn, cordsDriveOn, driveOn, extOn: Bool
+    /// Each pulse width with its divisions, kept for the whole stretch while nothing moves it.
+    let steadyA, steadyB: MS26PulseLanes?
 
     @inline(__always)
     init(_ g: MS26LaneGroup) {
@@ -434,11 +458,32 @@ struct MS26SourceStage<A: MS26LaneWave, B: MS26LaneWave> {
         cordsPWMA = g.cords.pwmA; cordsPWMB = g.cords.pwmB; cordsDrive = g.cords.drive
         everyWave = g.everyWave; noiseWave1 = g.noiseWave1; ring2 = g.ring2
         noiseOn = g.noiseOn; cordsOn = g.cordsOn; driveOn = g.driveOn; extOn = g.espOn
+        cordsDriveOn = g.cordsOn && MS26VoiceLanes.any(g.cords.drive)
+        steadyA = Self.steady(g.pwA, g.pwAStep, g.cordsOn ? g.cords.pwmA : nil)
+        steadyB = Self.steady(g.pwB, g.pwBStep, g.cordsOn ? g.cords.pwmB : nil)
     }
 
     @inline(__always)
     func store(into g: inout MS26LaneGroup) {
         g.phase1 = phase1; g.phase2 = phase2; g.lastA = lastA; g.lastB = lastB; g.noise = noiseState
+    }
+
+    /// The stretch's pulse width when it holds still: no glide, and no cord turned up into PWM
+    /// (a cord at zero adds exactly nothing).
+    private static func steady(_ width: MS26Lanes, _ step: MS26Lanes,
+                               _ cords: (MS26Lanes, MS26Lanes, MS26Lanes, MS26Lanes)?) -> MS26PulseLanes? {
+        guard step == .zero else { return nil }
+        if let c = cords, MS26VoiceLanes.any(c) { return nil }
+        return MS26PulseLanes(laneClamp(width, 0.05, 0.95))
+    }
+
+    /// A moving pulse width this sample; cords into PWM hear the oscillators' previous sample.
+    @inline(__always)
+    private func pulse(_ width: MS26Lanes, _ cords: (MS26Lanes, MS26Lanes, MS26Lanes, MS26Lanes),
+                       _ noise: MS26Lanes, _ feedback: MS26Lanes) -> MS26PulseLanes {
+        var width = width
+        if cordsOn { width += MS26VoiceLanes.sum(cords, lastA, lastB, noise, feedback) }
+        return MS26PulseLanes(laneClamp(width, 0.05, 0.95))
     }
 
     @inline(__always)
@@ -456,16 +501,10 @@ struct MS26SourceStage<A: MS26LaneWave, B: MS26LaneWave> {
         }
         pwA += pwAStep
         pwB += pwBStep
-        var pulseA = pwA, pulseB = pwB
-        if cordsOn {
-            // Cords into PWM hear the oscillators' previous sample.
-            pulseA += MS26VoiceLanes.sum(cordsPWMA, lastA, lastB, noise, feedback)
-            pulseB += MS26VoiceLanes.sum(cordsPWMB, lastA, lastB, noise, feedback)
-        }
-        pulseA = laneClamp(pulseA, 0.05, 0.95)
-        pulseB = laneClamp(pulseB, 0.05, 0.95)
         phase1 = laneWrap(phase1 + dt1)
         phase2 = laneWrap(phase2 + dt2)
+        let pulseA = steadyA ?? pulse(pwA, cordsPWMA, noise, feedback)
+        let pulseB = steadyB ?? pulse(pwB, cordsPWMB, noise, feedback)
         let a = A.sample(t: phase1, dt: dt1, inverseDt: inverseDt1, pw: pulseA, everyWave: everyWave)
         let b = B.sample(t: phase2, dt: dt2, inverseDt: inverseDt2, pw: pulseB, everyWave: everyWave)
         let vco1 = noiseWave1 ? noise : a
@@ -481,7 +520,7 @@ struct MS26SourceStage<A: MS26LaneWave, B: MS26LaneWave> {
         if driveOn {
             drive += driveStep
             var amount = drive
-            if cordsOn { amount += MS26VoiceLanes.sum(cordsDrive, vco1, vco2, noise, feedback) }
+            if cordsDriveOn { amount += MS26VoiceLanes.sum(cordsDrive, vco1, vco2, noise, feedback) }
             amount = laneClamp(amount, 0, 1.5)
             let push: MS26Lanes = 1 + amount * 6
             let makeup: MS26Lanes = 0.92 + 0.08 / (1 + amount)
@@ -537,7 +576,7 @@ struct MS26OutputStage {
     let ampStep, panStep, fadeStep, gain, velocity: MS26Lanes
     let listenTarget, listenGlide, espGain, followScale, followAttack, followRelease: MS26Lanes
     let cordsAmp, cordsPan: (MS26Lanes, MS26Lanes, MS26Lanes, MS26Lanes)
-    let cordsOn, fadeOn, espOn: Bool
+    let cordsAmpOn, cordsPanOn, fadeOn, espOn: Bool
 
     @inline(__always)
     init(_ g: MS26LaneGroup) {
@@ -546,7 +585,9 @@ struct MS26OutputStage {
         listenTarget = g.listenTarget; listenGlide = g.listenGlide; espGain = g.espGain
         followScale = g.followScale; followAttack = g.followAttack; followRelease = g.followRelease
         cordsAmp = g.cords.amp; cordsPan = g.cords.pan
-        cordsOn = g.cordsOn; fadeOn = g.fadeOn; espOn = g.espOn
+        cordsAmpOn = g.cordsOn && MS26VoiceLanes.any(g.cords.amp)
+        cordsPanOn = g.cordsOn && MS26VoiceLanes.any(g.cords.pan)
+        fadeOn = g.fadeOn; espOn = g.espOn
     }
 
     @inline(__always)
@@ -559,7 +600,7 @@ struct MS26OutputStage {
                        _ left: UnsafeMutablePointer<MS26Lanes>, _ right: UnsafeMutablePointer<MS26Lanes>, _ panOn: Bool) {
         amp += ampStep
         var level = amp
-        if cordsOn { level += MS26VoiceLanes.sum(cordsAmp, s.vco1, s.vco2, s.noise, feedback) }
+        if cordsAmpOn { level += MS26VoiceLanes.sum(cordsAmp, s.vco1, s.vco2, s.noise, feedback) }
         level = laneClamp(level, 0, 1)
         var voiceGain = gain
         if fadeOn {
@@ -581,7 +622,7 @@ struct MS26OutputStage {
         if panOn {
             pan += panStep
             var position = pan
-            if cordsOn { position += MS26VoiceLanes.sum(cordsPan, s.vco1, s.vco2, s.noise, feedback) }
+            if cordsPanOn { position += MS26VoiceLanes.sum(cordsPan, s.vco1, s.vco2, s.noise, feedback) }
             position = laneClamp(position, -1, 1)
             left.pointee = output * laneMin(MS26Lanes(repeating: 1), 1 - position)
             right.pointee = output * laneMin(MS26Lanes(repeating: 1), 1 + position)

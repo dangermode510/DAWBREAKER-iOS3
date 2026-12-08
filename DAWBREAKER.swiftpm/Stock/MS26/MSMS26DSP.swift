@@ -352,7 +352,7 @@ struct Oscillator {
         if phase >= 1.0 { phase -= 1.0 }
         let step = MS26Lanes(repeating: Float(dt))
         let value = MS26WaveLanes.sample(wave, t: MS26Lanes(repeating: Float(phase)), dt: step, inverseDt: 1 / step,
-                                        pw: MS26Lanes(repeating: Float(clamp(pulseWidth, 0.05, 0.95))),
+                                        pw: MS26PulseLanes(MS26Lanes(repeating: Float(clamp(pulseWidth, 0.05, 0.95)))),
                                         everyWave: shapesEveryWave)
         return Double(value[0])
     }

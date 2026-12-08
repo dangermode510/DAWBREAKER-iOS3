@@ -550,6 +550,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 ## Stock instruments
 
 - **MS26** semi-modular synth fully built in, every preset in the Library, OUTPUT 10 on every patch, Tilt off, own CPU readout, chords at about a third of the CPU. TestFlight, fc601af, 27c38a9, a73a323
+- **MS26 lighter voices**: pulse-width maths once per stretch while it holds still, zero cords skipped; 8-note chord 0.78–1.11 % (was 0.96–1.16 %), same output. Next build
 - **Q-SAMPLER**: Classic, One Shot, Slice, Recorder; a playhead per voice, zoom, undo and automation, VELOCITY starts at 100. TestFlight, 5b383b7, 0cc6c29, cddabaa, b342f22
 - Q-Sampler playheads: every note runs a thin light line through the waveform at its own speed (pitch, Follow Tempo, Reverse), from its start to where it stops, one per sounding voice, newest brightest, fading with the release; drawn on animation layers by its own display link, full rate only while a voice sounds. Next build, 06d7fa1
 - Quick Sampler renamed Q-Sampler everywhere it shows (Library, track names, menus, drop choices, undo names, docs). Next build, 06d7fa1
