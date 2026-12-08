@@ -31,6 +31,12 @@ check(AppStateConvert.rack500(rack(faders: "[0,-6,0]"), freeBays: 8, known: know
 check(AppStateConvert.rack500(rack(), freeBays: 1, known: known) == nil, "R BUILT-IN APPS: no room in the bays keeps the app")
 check(AppStateConvert.rack500(rack(), freeBays: 8, known: { $0 == "danger.press" }) == nil, "R BUILT-IN APPS: unknown module keeps the app")
 check(AppStateConvert.rack500(rack(#","muted":true"#), freeBays: 8, known: known)?[0].bypassed == true, "R BUILT-IN APPS: muted module out of circuit")
+// The rack app's own JSON: values as a flat [id, value, …] list (no keyed conformance there).
+let flat = #"{"slots":[{"typeID":"danger.press","parameters":["press.threshold",-9,"press.ratio",4],"dryWet":1}],"bayDecibels":[0],"inputDecibels":0,"outputDecibels":0}"#
+let fm = AppStateConvert.rack500(plist(["dawbreaker500.rack": Data(flat.utf8)]), freeBays: 8, known: known)
+check(fm?.first?.parameters[ParameterID("press.threshold")] == -9 && fm?.first?.parameters[ParameterID("press.ratio")] == 4,
+      "R BUILT-IN APPS: the rack app's flat parameter list reads (got \(String(describing: fm?.first?.parameters)))")
+check(pjson.hasPrefix("{"), "R BUILT-IN APPS: DAWBREAKER writes parameter values as a JSON object, as the app does")
 _ = params; params = [:]
 
 print(failures == 0 ? "builtinapps: all checks passed" : "builtinapps: \(failures) FAILED")

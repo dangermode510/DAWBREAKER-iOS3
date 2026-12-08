@@ -57,12 +57,25 @@ enum AppStateConvert {
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             typeID = try c.decode(String.self, forKey: .typeID)
-            parameters = try c.decodeIfPresent(ParameterValues.self, forKey: .parameters) ?? [:]
+            parameters = Self.parameters(in: c)
             dryWet = try c.decodeIfPresent(Double.self, forKey: .dryWet) ?? 1
             bypassed = try c.decodeIfPresent(Bool.self, forKey: .bypassed) ?? false
             muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
             soloed = try c.decodeIfPresent(Bool.self, forKey: .soloed) ?? false
             stockState = try c.decodeIfPresent(Data.self, forKey: .stockState)
+        }
+
+        /// DAWBREAKER saves parameter values as a JSON object ("press.threshold": -12); the rack
+        /// app writes the flat list ["press.threshold", -12, …]. Both read; anything else is empty.
+        private static func parameters(in c: KeyedDecodingContainer<CodingKeys>) -> ParameterValues {
+            if let keyed = try? c.decodeIfPresent(ParameterValues.self, forKey: .parameters) { return keyed }
+            guard var list = try? c.nestedUnkeyedContainer(forKey: .parameters) else { return [:] }
+            var out = ParameterValues()
+            while !list.isAtEnd {
+                guard let id = try? list.decode(String.self), let value = try? list.decode(Double.self) else { break }
+                out[ParameterID(rawValue: id)] = value
+            }
+            return out
         }
     }
 

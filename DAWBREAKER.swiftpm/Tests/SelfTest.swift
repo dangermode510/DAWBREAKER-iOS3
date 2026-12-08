@@ -901,7 +901,9 @@ enum SelfTest {
             aud.audition.push(pitch: 61, velocity: 0); aud.audition.push(pitch: 62, velocity: 90); aud.audition.push(pitch: 64, velocity: 90)
             let next = aud.process(frames: frames, host: recHost, plan: .empty, incoming: inbox, incomingCount: 0, out: out, capacity: 64)
             let events = (0..<next).map { (Int(out[$0].b0 & 0xF0), Int(out[$0].b1)) }
-            check(events.map(\.0) == [0x80, 0x90, 0x80, 0x90] && events.map(\.1) == [61, 62, 64, 64],
+            // Same-frame releases go before new notes (MidiTrackPlayer's event order): 61 and 64 stop,
+            // then 62 and the retriggered 64 sound.
+            check(events.map(\.0) == [0x80, 0x80, 0x90, 0x90] && events.map(\.1) == [61, 64, 62, 64],
                   "R ROLL AUDITION: the old pitch must stop and a pitch played again must retrigger (got \(events))")
             let off = aud.panic(out: out, capacity: 64)
             check(Set((0..<off).filter { out[$0].b0 & 0xF0 == 0x80 }.map { Int(out[$0].b1) }) == [62, 64],
@@ -2238,6 +2240,11 @@ enum SelfTest {
             let dock = UIView(frame: CGRect(x: 0, y: 400, width: 1000, height: 300)); dock.clipsToBounds = true
             let roll = UIView(frame: CGRect(x: 0, y: 0, width: 1000, height: 500))
             window.addSubview(dock); dock.addSubview(roll)
+            // The app's own shields and fences are in its window's coordinates (the Settings
+            // window this run is started from registers one): this stand-alone window has none.
+            let keptShields = GestureShields.frames, keptFences = LaneFences.frames
+            GestureShields.frames = [:]; LaneFences.frames = [:]
+            defer { GestureShields.frames = keptShields; LaneFences.frames = keptFences }
             check(RollGestures.covers(roll, CGPoint(x: 200, y: 100)) && !RollGestures.covers(roll, CGPoint(x: 200, y: 350))
                   && !RollGestures.covers(roll, CGPoint(x: 1200, y: 100)),
                   "R ROLL TWO-FINGER: the roll's window-level recognizers must take touches on the visible roll only")

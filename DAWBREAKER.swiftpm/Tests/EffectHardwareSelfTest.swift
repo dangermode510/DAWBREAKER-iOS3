@@ -119,10 +119,11 @@ import Foundation
         // PRISM EQ opens: loading it opens its window, with a running instance, even on a
         // track whose plug-ins were left unloaded.
         do {
+            // Red Clip is an ordinary stock Audio FX insert now (its face opens in its own window
+            // like PRISM's); a 500-series module goes into a 500 RACK insert and opens no window.
             check(Session.opensWindowOnLoad(.internalModule(typeID: PrismEQStock.descriptor.typeID))
-                  && !Session.opensWindowOnLoad(.internalModule(typeID: RedClipStock.descriptor.typeID))
                   && !Session.opensWindowOnLoad(.internalModule(typeID: "danger.press")),
-                  "R PRISM EQ: it must open its window when loaded (Red Clip shows in the bay)")
+                  "R PRISM EQ: it must open its window when loaded (a 500-series module goes in a 500 RACK)")
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-FX-\(UUID().uuidString)", isDirectory: true)
             defer { try? FileManager.default.removeItem(at: folder) }
             let s = Session(engine: AudioEngine(), store: ProjectStore(root: folder))

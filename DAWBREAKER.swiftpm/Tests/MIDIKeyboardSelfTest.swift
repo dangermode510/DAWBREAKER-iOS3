@@ -190,12 +190,17 @@ enum MIDIKeyboardSelfTest {
         check(retriggered.map { $0.status & 0xF0 } == [0x90, 0x80, 0x90, 0x80]
               && retriggered[1].beat == retriggered[2].beat,
               "R MIDI RECORD: a repeated pitch closes the first onset before the second")
+        // The count-in and no-take checks below play the controllers again (the retrigger check
+        // above reused the inbox for its notes).
+        inbox[0] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0xB0, b1: 64, b2: 127, port: 1)
+        inbox[1] = AUv3Unit.MIDIEventBytes(sampleOffset: 240, length: 3, b0: 0xB0, b1: 1, b2: 90, port: 1)
+        inbox[2] = AUv3Unit.MIDIEventBytes(sampleOffset: 240, length: 3, b0: 0xE0, b1: 0, b2: 0x50, port: 1)
         // During the count-in, moves are kept on the first beat; not recording: nothing kept.
         var countIn = host(beat: 2, frame: 48_000, recording: true)
         countIn.recordFromBeat = 4
         n = rec.process(frames: frames, host: countIn, plan: .empty, incoming: inbox, incomingCount: 1, out: out, capacity: 256)
         recorded = []; rec.recordRing.drain { recorded.append($0) }
-        check(recorded.count == 1 && recorded[0].beat == 4, "R MIDI CONTROLS: a pedal pressed in the count-in is down from the first beat")
+        check(recorded.count == 1 && recorded[0].beat == 4, "R MIDI CONTROLS: a pedal pressed in the count-in is down from the first beat (got \(recorded.map { ($0.beat, $0.status, $0.data1, $0.data2) }))")
         n = rec.process(frames: frames, host: host(beat: 6, frame: 144_000 + 480), plan: .empty, incoming: inbox, incomingCount: 3, out: out, capacity: 256)
         recorded = []; rec.recordRing.drain { recorded.append($0) }
         check(recorded.isEmpty, "R MIDI CONTROLS: nothing is recorded without a take")

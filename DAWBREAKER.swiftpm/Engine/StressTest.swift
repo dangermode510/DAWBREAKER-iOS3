@@ -230,8 +230,7 @@ enum EngineStressTest {
         }
         // The quiet tracks' regions start after the measured section, but they can play during
         // warmup. Wait until their latest end, then the engine's two-second silence wait plus
-        // the longest installed effect tail. FIELD currently outlasts ECHO, so a fixed five
-        // seconds left four effects awake and made the freeze stress assertion fail.
+        // the longest installed effect tail (then the settle below).
         var longestTail = 0.0
         if thousand {
             for entry in tracks {
@@ -242,6 +241,18 @@ enum EngineStressTest {
         }
         let warmupSeconds = thousand ? Double(songFrames * 5) / sampleRate + 2 + longestTail + 0.25 : 1
         for _ in 0..<Int(ceil(warmupSeconds * sampleRate / Double(blockFrames))) { renderBlock() }
+        // A slot sleeps after its output has been silent (−120 dB) for the wait, and an echo's
+        // repeats ring well past its delay time (ECHO at 35 % feedback: about 7 s), so the quiet
+        // tracks may still be ringing here. Keep rendering until they have all gone to sleep, at
+        // most 20 s more: a plug-in that never sleeps still shows up as awake.
+        if thousand {
+            let quietSlots = tracks.filter { t in !t.regions.isEmpty && t.regions.allSatisfy { $0.startFrames >= songFrames * 4 } }
+                .flatMap { $0.slots.compactMap { $0 } }
+            var extra = 0
+            while quietSlots.contains(where: { !$0.isAsleep }) && extra < Int(20 * sampleRate) {
+                renderBlock(); extra += blockFrames
+            }
+        }
         position = 0
         // Measure each render's wall time independently of the optional output observer.
         // This is an offline benchmark, not instrumentation on the live audio callback.

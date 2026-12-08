@@ -17,6 +17,19 @@ import AudioToolbox
 // and recovered, its full state written verbatim.
 
 enum ProjectRecallSelfTest {
+    /// For a failure message: whether the plug-in was still loaded, and where two saved states
+    /// part (their sizes, the first differing byte and the text around it).
+    static func why(loaded: Bool, _ a: Data?, _ b: Data?) -> String {
+        var out = loaded ? "still loaded; " : ""
+        guard let a, let b else { return out + "state \(a == nil ? "missing" : "present") vs \(b == nil ? "missing" : "present")" }
+        out += "\(a.count) vs \(b.count) bytes"
+        guard let i = zip(a, b).enumerated().first(where: { $0.element.0 != $0.element.1 })?.offset ?? (a.count == b.count ? nil : min(a.count, b.count)) else {
+            return out + ", same"
+        }
+        let near = { (d: Data) in String(decoding: d[max(0, i - 24)..<min(d.count, i + 24)], as: UTF8.self) }
+        return out + ", first difference at \(i): …\(near(a))… vs …\(near(b))…"
+    }
+
     static func run(_ check: (Bool, String) -> Void) {
         // The view: a round trip keeps every field; an old song (no view) and a view missing
         // fields open with the defaults.
@@ -201,16 +214,18 @@ enum ProjectRecallSelfTest {
         guard let synthMove2 = faceMove(synth, 0.22) else { check(false, "R PROJECT RECALL: MS26 must move again"); return }
         let setTo = s.engine.stockInstance(for: synth)?.stateData()
         s.setTracksOff([t.id], off: true)
-        check(s.engine.stockInstance(for: synth) == nil && s.songToWrite().track(t.id)?.instrument?.auState == setTo,
-              "R PROJECT RECALL: a track switched off saves its plug-ins as they were set")
+        let offState = s.songToWrite().track(t.id)?.instrument?.auState
+        check(s.engine.stockInstance(for: synth) == nil && offState == setTo,
+              "R PROJECT RECALL: a track switched off saves its plug-ins as they were set (got \(ProjectRecallSelfTest.why(loaded: s.engine.stockInstance(for: synth) != nil, offState, setTo)))")
         s.setTracksOff([t.id], off: false)
         check(faceValue(s, synth, synthMove2.0) == synthMove2.1, "R PROJECT RECALL: a track switched on again plays its plug-ins as they were set")
 
         // Duplicating, copying and patches take the plug-ins as they are now, not as last saved.
         s.duplicateTracks([t.id], withContent: false)
         let copy = s.project.tracks.last
-        check(copy?.id != t.id && copy?.instrument?.auState == s.songToWrite().track(t.id)?.instrument?.auState,
-              "R PROJECT RECALL: a duplicated track sounds like the original does now")
+        let originalNow = s.songToWrite().track(t.id)?.instrument?.auState
+        check(copy?.id != t.id && copy?.instrument?.auState == originalNow,
+              "R PROJECT RECALL: a duplicated track sounds like the original does now (got \(ProjectRecallSelfTest.why(loaded: true, copy?.instrument?.auState, originalNow)))")
 
         // The app going to the background saves the song with everything.
         s.setPan(t.id, -0.25)
@@ -248,11 +263,16 @@ enum ProjectRecallSelfTest {
         let track = Track(name: "AUV3", kind: .audio)
         s.edit("AUv3 track") { $0.tracks.append(track) }
         s.select(track.id)
-        guard s.loadEffect(.auv3(delay), channelID: track.id, into: nil) == nil,
-              let id = s.project.track(track.id)?.rack.quickLoaded.first?.instanceID,
-              let unit = ready(s, id), let tree = unit.audioUnit?.parameterTree,
+        let loadError = s.loadEffect(.auv3(delay), channelID: track.id, into: nil)
+        let id = s.project.track(track.id)?.rack.quickLoaded.first?.instanceID
+        let unit = id.flatMap { ready(s, $0) }
+        let tree = unit?.audioUnit?.parameterTree
+        guard loadError == nil, let id, let unit, let tree,
               let param = tree.allParameters.first(where: { $0.maxValue > $0.minValue && $0.flags.contains(.flag_IsWritable) }) else {
-            check(false, "R PROJECT RECALL AUV3: Apple's AUDelay must load as an Audio FX with a writable parameter"); return
+            let got = loadError.map { "load refused: \($0)" } ?? (id == nil ? "no Audio FX slot"
+                : unit == nil ? "never ready (\(id.flatMap { s.engine.unit(for: $0) }.map { "\($0.state)" } ?? "no unit"))"
+                : tree == nil ? "no parameter tree" : "\(tree?.allParameters.count ?? 0) parameters, none writable with a range")
+            check(false, "R PROJECT RECALL AUV3: Apple's AUDelay must load as an Audio FX with a writable parameter (got \(got))"); return
         }
         // Set on the plug-in's own parameter tree, as its own view does: the host is not asked.
         func ownView(_ u: AUv3Unit, _ fraction: Float) -> AUValue {

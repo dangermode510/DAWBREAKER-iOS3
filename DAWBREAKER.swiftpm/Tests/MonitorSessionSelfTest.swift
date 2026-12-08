@@ -144,15 +144,22 @@ private final class MonitorLatencyTestProcessor: AudioProcessor {
         s.engine.apply(s.project)
         check(entry(midi)?.liveShift == true && entry(midi)?.compOutput == nil,
               "R MONITOR: an unarmed keyboard target must not wait in a compensation delay line")
+        // What the next failure needs to say: which path kept its insert, and the insert's latency.
+        func why() -> String {
+            let latency = { (id: UUID) in tuneOn(id).flatMap { s.engine.uiSnapshot?.slot($0)?.processor.latencySamples } ?? -1 }
+            return "got track \(tuneOn(midi).map(s.engine.lowLatencyBypassed.contains) ?? false) (\(latency(midi)) samples), "
+                + "master \(tuneOn(s.project.master.id).map(s.engine.lowLatencyBypassed.contains) ?? false) (\(latency(s.project.master.id)) samples), "
+                + "audio \(tuneOn(audio).map(s.engine.lowLatencyBypassed.contains) ?? false)"
+        }
         check(tuneOn(midi).map(s.engine.lowLatencyBypassed.contains) == true
               && tuneOn(s.project.master.id).map(s.engine.lowLatencyBypassed.contains) == true,
-              "R MONITOR: live MIDI must bypass high-latency inserts on its own and master paths without audio monitoring")
+              "R MONITOR: live MIDI must bypass high-latency inserts on its own and master paths without audio monitoring (\(why()))")
         s.engine.lowLatencyMode = false
         s.engine.apply(s.project)
         check(tuneOn(midi).map(s.engine.lowLatencyBypassed.contains) == true
               && tuneOn(s.project.master.id).map(s.engine.lowLatencyBypassed.contains) == true
               && tuneOn(audio).map(s.engine.lowLatencyBypassed.contains) == false,
-              "R MIDI LATENCY: live keyboard and master bypass high-latency inserts even with Low Latency Mode off; audio input does not")
+              "R MIDI LATENCY: live keyboard and master bypass high-latency inserts even with Low Latency Mode off; audio input does not (\(why()))")
         s.select(audio)
         check(entry(midi)?.liveShift == false && s.engine.lowLatencyBypassed.isEmpty,
               "R MONITOR: changing selection away from MIDI restores normal compensation and inserts")

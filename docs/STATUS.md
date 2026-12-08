@@ -6,7 +6,15 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-08): modulation on the 500-series and vintage hardware faces
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-08): fixes from the build 238 Full Diagnostics run
+
+- **Old songs with the 500 RACK app's plug-in** now open with its modules in a native 500 RACK insert, knobs and all. The app writes each module's knobs as a flat list, which DAWBREAKER could not read, so the whole rack was left as the old plug-in; both layouts read now.
+- **16-bit exports** clamp an over to the top 16-bit step with plain comparisons, so a sample above full scale (or a broken one) can never wrap.
+- **Full Diagnostics** checks brought up to date with the app as it is: the count-in pedal and the retrigger order (a release on the same moment as a new note comes first), a floating FX rack needing a 500 RACK on its track, PRISM EQ and Red Clip opening their own windows, a copied channel strip carrying an old rack bay inside a 500 RACK insert, the piano roll's window gestures tested without the Settings window's own shield, and the 1,000-track tests waiting until every quiet ECHO has stopped ringing (its repeats last about 7 s at 35 % feedback, longer than the fixed wait).
+- The checks still under investigation (a track switched off or duplicated keeping its MS26 state, the delay plug-in in the recall test, live MIDI bypassing slow inserts) now report what they saw, so the next run says where they differ.
+- Checks on Linux: tools/builtinapps (now reads parameters the way the app does, plus the rack app's flat list), tools/midikeys. Not yet built for iPad; the device-only checks need the next Full Diagnostics run.
+
+## What changed (2026-12-08): modulation on the 500-series and vintage hardware faces
 
 - **Every knob on the 500-series modules** (in the Efx Rack and inside a 500 RACK), **the VINTAGE TUBE, GRAPHIC and CONSOLE EQs' knobs, selectors and faders, and the vintage compressors' knobs** now work with the modulation router like every other knob: two-finger tap or right-click one for its Modulate menu (connect a modulator of its track, a new LFO, take a route off, open the Modulation window), drag a modulator's name from the Modulation window onto it to connect it, and a modulated control shows the ring with its reach and a dot moving with the value. The faces' art is unchanged: the ring appears only while a control is modulated. CONNECT works as before. Switches are never modulated.
 - Checks on Linux: tools/modulation (8 new wiring rules for the three face families). Not yet built for iPad or seen on a device; dragging a modulator between windows is untested on a device.

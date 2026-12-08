@@ -121,6 +121,9 @@ import Foundation
         // The floating FX rack: one window per track that opened it, each in its own place.
         let wasFloating = s.rackFloating, keptRackDefault = s.rackDefaultFrame
         s.setRackFloating(true)
+        // The FX rack is opt-in: a track only has one once a rack was put on it (an older song's
+        // bays count). Without it, openRack shows Quick Track instead.
+        s.edit("PW rack") { $0.update(other.id) { $0.rack.series500Installed = true } }
         s.openRack(other.id)
         let rackPlace = CGRect(x: 300, y: 100, width: 700, height: 420)
         s.setRackWindowFrame(other.id, rackPlace)

@@ -159,7 +159,8 @@ struct TPDFDither {
         let top: Float = 32_767.0 / 32_768
         for i in 0..<count {
             let v = samples[i] + (uniform() + uniform()) * TPDFDither.lsb
-            samples[i] = min(max(v, -1), top)
+            // Plain compares, not min/max: a NaN or an over must land on a 16-bit step, never wrap.
+            samples[i] = v >= top ? top : (v > -1 ? v : -1)
         }
     }
 }

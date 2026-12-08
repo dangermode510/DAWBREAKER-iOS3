@@ -76,9 +76,15 @@ import Foundation
         // A channel strip Shift-dragged onto another track: plug-ins, trim; not the clipboard.
         let clipboardBefore = s.canPasteChannelStrip
         s.copyChannelStrip(from: a.id, to: b.id)
+        // A's TRIM sits in an old-style rack bay: a copied strip carries it inside a 500 RACK
+        // insert (ChannelStripSetting.apply › promoteLegacy500), its settings kept.
+        let strip = track(b.id)?.rack.loaded.first
+        let bay = Series500InsertState.decoded(strip?.auState).bays[0]
         check(track(b.id)?.rack.loaded.count == 1 && track(b.id)?.inputTrimDecibels == 3
-              && track(b.id)?.rack.loaded.first?.parameters[TrimProcessor.P.input] == 4,
-              "R COPY DRAG: a channel strip Shift-dragged onto another track must copy its plug-ins and settings")
+              && strip?.source == PluginSource.internalModule(typeID: Series500Stock.typeID)
+              && bay?.source == fx && bay?.parameters[TrimProcessor.P.input] == 4
+              && bay?.instanceID != track(a.id)?.rack.slots[0]?.instanceID,
+              "R COPY DRAG: a channel strip Shift-dragged onto another track must copy its plug-ins and settings (got \(strip?.displayName ?? "nothing"), bay \(bay?.displayName ?? "empty"))")
         check(s.canPasteChannelStrip == clipboardBefore, "R COPY DRAG: a channel strip drag must leave the Copy / Paste clipboard alone")
         check((s.project.tracks.map(\.id).firstIndex(of: a.id) ?? .max) < (s.project.tracks.map(\.id).firstIndex(of: b.id) ?? .min),
               "R COPY DRAG: copying a channel strip must not move the track")

@@ -57,7 +57,8 @@ import Foundation
               "R EXPORT: 16-bit dither must stay within two steps and average to nothing")
         var hot: [Float] = [1.5, -1.5]
         hot.withUnsafeMutableBufferPointer { dither.apply($0.baseAddress!, count: 2) }
-        check(hot[0] < 1 && hot[1] >= -1, "R EXPORT: 16-bit export must clamp overs, not wrap")
+        check(hot[0] < 1 && hot[0] > 0.99 && hot[1] >= -1 && hot[1] < -0.99,
+              "R EXPORT: 16-bit export must clamp overs, not wrap (got \(hot))")
 
         // MP3 frames: one second of a tone at 44.1 kHz, 128 kbps.
         if let mp3 = try? MP3Encoder(sampleRate: 44_100, bitrate: 128) {
