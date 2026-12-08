@@ -847,10 +847,18 @@ private struct QSMarkersLayer: View {
                     ctx.fill(Path(roundedRect: flag, cornerRadius: 3), with: .color(tint))
                     ctx.draw(Text(QSHotCuePanel.padKey(i)).font(font).foregroundColor(lit ? Hardware.Face.glass : look.ink),
                              at: CGPoint(x: flag.midX, y: flag.midY))
-                    // The picked pad's name beside its flag.
+                    // The picked pad's name beside its flag, cut off before the END flag (or the
+                    // view's edge) so a long name never runs over it.
                     if i == selected, !p.cuePads[i].name.isEmpty {
-                        ctx.draw(Text(p.cuePads[i].name).font(.system(size: 10, weight: .semibold)).foregroundColor(Hardware.Face.textPrimary),
-                                 at: CGPoint(x: flag.maxX + 4, y: flag.midY), anchor: .leading)
+                        let stop = QSHotCues.end(of: p, pad: i).map { window.x($0, width: w) - 30 } ?? w
+                        let room = CGRect(x: flag.maxX + 4, y: flag.minY, width: min(stop, w) - flag.maxX - 8, height: flag.height)
+                        if room.width > 12 {
+                            ctx.drawLayer { layer in
+                                layer.clip(to: Path(room))
+                                layer.draw(Text(p.cuePads[i].name).font(.system(size: 10, weight: .semibold)).foregroundColor(Hardware.Face.textPrimary),
+                                           at: CGPoint(x: room.minX, y: room.midY), anchor: .leading)
+                            }
+                        }
                     }
                 }
             }
@@ -1055,7 +1063,7 @@ struct QSHotCuePanel: View {
             TextField("Pad name", text: $newName)
             Button("Rename") {
                 if let pad = renaming {
-                    let name = newName
+                    let name = NameText.oneLine(newName)    // one line, at most 100 characters, like every rename
                     sampler.setPad(pad, "Pad \(pad + 1) Name", { $0.name.isEmpty ? "Pad \(pad + 1)" : $0.name }) { $0.name = name }
                 }
                 renaming = nil
@@ -1092,14 +1100,31 @@ struct QSHotCuePanel: View {
     }
 }
 
-/// A pad's colours: its own (a track colour, white ink) or the face's accent.
+/// A pad's colours: its own (a track colour) or the face's accent. On a track colour the ink is
+/// white or near-black, whichever reads better on that colour (amber, orange and the light
+/// spectrum shades take dark letters).
 struct QSPadLook {
     let fill: Color
     let ink: Color
 
     init(_ p: QSPatch, pad: Int) {
         let raw = p.cuePads.indices.contains(pad) ? p.cuePads[pad].color : ""
-        if let c = TrackColor(rawValue: raw) { fill = c.color; ink = .white } else { fill = Hardware.Face.accent; ink = Hardware.Face.accentInk }
+        if let c = TrackColor(rawValue: raw) {
+            fill = c.color
+            ink = QSPadLook.readableInk(on: c.color)
+        } else {
+            fill = Hardware.Face.accent; ink = Hardware.Face.accentInk
+        }
+    }
+
+    /// White or `SwitchInk.dark`, whichever has the higher WCAG contrast on `fill`.
+    static func readableInk(on fill: Color) -> Color {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard UIColor(fill).getRed(&r, green: &g, blue: &b, alpha: &a) else { return .white }
+        let bg = PaletteRGB(r: Double(r), g: Double(g), b: Double(b))
+        let white = PaletteRGB.contrast(bg, PaletteRGB(r: 1, g: 1, b: 1))
+        let dark = PaletteRGB.contrast(bg, PaletteRGB(r: 0.04, g: 0.04, b: 0.05))
+        return dark > white ? SwitchInk.dark : .white
     }
 }
 

@@ -27,8 +27,19 @@ Owner-directed standing rules. Apply to every DAWBREAKER assignment, across sess
 
 ## Required design and code skills
 The owner's design and code skills are installed in `.agents/skills/` (original upstream revisions and licenses in
-`.agents/skills/SOURCES.md`; never edit them in place). Read and apply each one that fits the task
-before writing or reviewing code, and name the skills applied in the commit body:
+`.agents/skills/SOURCES.md`; never edit them in place). They are mandatory: read and apply each one
+that fits the task before writing or reviewing code, review the finished UI, animation or gesture work
+against the same skills and fix what they flag, and name the skills applied in the commit body.
+
+The ten required skills, by name and folder: Impeccable (`impeccable`), Apple Design (`apple-design`),
+Animation Performance (`animation-performance`), Design Review (`ui-review`), Gestures (`gestures`),
+Ask Emil (`ask-emil`), Break UI (`break-ui`), Choreograph (`choreograph`), Animate (`animate`) and
+SwiftUI (`write-swift`, the publisher's Swift and SwiftUI skill). `emil-design-eng` ships with them and
+is applied with every UI change.
+
+To update a skill, copy the publisher's complete directory at a new revision, record the revision in
+`SOURCES.md` and in `tools/skills/check.sh`, and run `tools/skills/check.sh` (it compares every file's
+Git blob ID and mode with the publisher's tree and fails on any edited, missing or extra file).
 
 | Task | Skills to apply |
 |---|---|

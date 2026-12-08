@@ -26,9 +26,10 @@ first: it maps every file to its job and holds the rules that keep the app fast 
   notes, titled `## What changed (date)`. Neutral wording; never quote, paraphrase or name the
   person who asked for a change. The same goes for docs and code comments.
 - Never upload to TestFlight or the App Store without the owner's explicit approval.
-- Always load and apply the saved design and code skills on all DAWBREAKER work: impeccable,
-  ui-review, apple-design, emil-design-eng, gestures, animation-performance, break-ui, animate,
-  choreograph and write-swift.
+- Always load and apply the design and code skills installed in `.agents/skills/` on all DAWBREAKER
+  work (see `AGENTS.md`, "Required design and code skills"): impeccable, ui-review, apple-design,
+  emil-design-eng, gestures, animation-performance, break-ui, ask-emil, animate, choreograph and
+  write-swift. `tools/skills/check.sh` verifies they are the publishers' originals.
 
 ## Checks before every push
 

@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-08): readable coloured pads, tidy pad names
+
+- **Pad letters stay readable in every colour.** A Hot Cue pad, its flag and its END flag pick white or near-black letters, whichever reads better on the pad's colour: amber, orange and the light shades now take dark letters instead of white.
+- **Pad names are one line.** Rename Pad turns line breaks and tabs into spaces and keeps at most 100 characters, like every other rename. On the waveform the picked pad's name is cut off before its END flag (or the view's edge) instead of running over it.
+- **Design and code skills.** The design and code skills the project follows are kept in the repository, each one the publisher's original file for file, updated to the latest releases; a new check, tools/skills, compares every file with the publisher's copy.
+- Checks on Linux: skills, qshotcues, qsplayhead, sampleslices, frame, motion, getstarted, trackpad, uicalls, names. Not yet built for iPad or tried on a device.
+
 ## What changed (2026-12-08): edit Q-Sampler's Hot Cue pads
 
 - **Pick a pad to edit it.** Tapping a Hot Cue pad, or pressing its key (Z X C V / A S D F / Q W E R / 1 2 3 4), plays it and picks it: it gets a ring, and the waveform shows only that pad's start flag (its key) and its END flag, with the stretch it plays tinted in its colour. Pick another pad and the flags jump to that pad. Before any pad is picked, every set pad's start shows as before.
