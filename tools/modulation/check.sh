@@ -53,6 +53,14 @@ rule UI/PluginControlViews.swift '.modifier(PluginKnobModulationDrop(session: se
 rule UI/InstrumentFaceKit.swift '.modifier(FaceModulationDrop(modulation: modulation))' "stock face knobs take a dragged modulator"
 rule UI/InstrumentFaceKit.swift 'ModulationRing(session: m.session, channel: m.channel, target: m.target, diameter: size - 8, tint: accent)' "stock face knobs draw the modulation ring"
 rule UI/InstrumentFaceKit.swift 'ModulateMenuItems(session: m.session, channel: m.channel, target: m.target)' "stock face knobs carry the Modulate menu"
+rule UI/ApprovedFaces.swift 'modulation: session.faceModulation(instance: instanceID, parameter: k.id)' "500-series face knobs know their modulation target"
+rule UI/ApprovedFaces.swift '.modifier(KnobModulation(modulation: modulation))' "500-series face knobs carry the Modulate menu and take drops"
+rule UI/ApprovedFaces.swift 'ModulationRing(session: m.session, channel: m.channel, target: m.target, diameter: r * 2' "500-series face knobs draw the modulation ring"
+rule UI/VintageCompFaces.swift '.modifier(KnobModulation(modulation: modulation))' "vintage compressor knobs carry the Modulate menu and take drops"
+rule UI/VintageCompFaces.swift 'ModulationRing(session: m.session' "vintage compressor knobs draw the modulation ring"
+rule UI/VintageEQFaces.swift 'ModulateMenuItems(session: m.session, channel: m.channel, target: m.target)' "vintage EQ controls carry the Modulate menu"
+rule UI/VintageEQFaces.swift 'VintageModulationDrop(session: handle.session' "vintage EQ controls take a dragged modulator"
+rule UI/VintageEQFaces.swift 'ModulationRing(session: m.session' "vintage EQ controls draw the modulation ring"
 cat > "$work/main.swift" <<'SWIFT'
 import Foundation
 var passed = 0, failed: [String] = []

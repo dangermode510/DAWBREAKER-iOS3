@@ -851,7 +851,7 @@ Architecture audit (2026-12-01): every new creative plug-in was checked for a bo
 | Mastering assistant, editable | Built | FINISHER |
 
 ### 13. Universal modulation router
-Partial (Batches 9–10, 25): engine, model, saving, undo, the Modulation window, CONNECT, the knob Modulate menu and rings (host-drawn plug-in knobs) on tracks, auxes and the master; every listed source including SIDECHAIN (another channel's level). Rings, menu and drag-to-connect on stock faces, header, mixer pan and send knobs (Batch 25). The vintage hardware faces take CONNECT only; 500-series faces not checked. Per-plug-in modulation (VECTOR, MS26) unchanged.
+Built (Batches 9–10, 25, and 2026-12-08 for the hardware faces): engine, model, saving, undo, the Modulation window, CONNECT, the knob Modulate menu and rings (host-drawn plug-in knobs) on tracks, auxes and the master; every listed source including SIDECHAIN (another channel's level). Rings, menu and drag-to-connect on stock faces, header, mixer pan and send knobs (Batch 25). The 500-series faces (`ApprovedFaceView`, Efx Rack and 500 RACK bays), the vintage EQs (one touch layer: rings per control, menu at the press point, drops located by point) and the vintage compressors now have rings, the Modulate menu and drops too (`Session.faceModulation`). Per-plug-in modulation (VECTOR, MS26) unchanged.
 
 ### 14. Automation and mixer
 | Item | Status |

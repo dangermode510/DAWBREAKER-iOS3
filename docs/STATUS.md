@@ -6,7 +6,12 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-08): MIDI tracks follow the Chord Track
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-08): modulation on the 500-series and vintage hardware faces
+
+- **Every knob on the 500-series modules** (in the Efx Rack and inside a 500 RACK), **the VINTAGE TUBE, GRAPHIC and CONSOLE EQs' knobs, selectors and faders, and the vintage compressors' knobs** now work with the modulation router like every other knob: two-finger tap or right-click one for its Modulate menu (connect a modulator of its track, a new LFO, take a route off, open the Modulation window), drag a modulator's name from the Modulation window onto it to connect it, and a modulated control shows the ring with its reach and a dot moving with the value. The faces' art is unchanged: the ring appears only while a control is modulated. CONNECT works as before. Switches are never modulated.
+- Checks on Linux: tools/modulation (8 new wiring rules for the three face families). Not yet built for iPad or seen on a device; dragging a modulator between windows is untested on a device.
+
+## What changed (2026-12-08): MIDI tracks follow the Chord Track
 
 - **Follow Chords** (Track Inspector, on a MIDI track, under No Reset): Off, Chord Tones or Roots. A following track plays each note of its clips moved to the nearest pitch that fits the Chord Track's chord at the note's start: Chord Tones for melodies and pads, Roots for bass lines. Ties go down; notes before the first chord play as written. The clips keep their notes; only playback moves them, after the track's Transpose. Change a chord in the ruler's Chord Track and the following tracks play the new chord at once, so a part can be written once and the harmony composed over it. Keys played live aren't moved, and Step Sequencer rows never follow. Saved with the song.
 - Checks on Linux: tools/trackplayback (Follow Chords: nearest tone and root, the chord at the note's start, ties, before the first chord, the plan after Transpose with note-offs on the same pitch, the clip untouched, saving). Not yet built for iPad or seen on a device.

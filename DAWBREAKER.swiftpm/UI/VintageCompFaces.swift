@@ -577,6 +577,7 @@ private struct FetAttenuationPlate: View {
 /// while it turns.
 private struct CompKnobView: View {
     @EnvironmentObject private var face: FaceState
+    @Environment(\.sessionHandle) private var handle
     let spec: CompKnobSpec
     let scale: CGFloat
     @State private var turning = false
@@ -590,6 +591,7 @@ private struct CompKnobView: View {
         let (a0, a1) = spec.scale.sweep
         let travel = (angle - a0) / max(a1 - a0, 1e-9)
         let r = spec.rect
+        let modulation = handle.session?.faceModulation(instance: face.instance.slotInstanceID, parameter: p.id)
         ZStack {
             if let s = spec.shadow {
                 CompImage(name: "\(spec.sprite.replacingOccurrences(of: "_cap", with: ""))_shadow")
@@ -617,6 +619,9 @@ private struct CompKnobView: View {
         .animation(.spring(response: 0.22, dampingFraction: 0.68), value: pulled)
         .animation(spec.stepped ? .spring(response: 0.16, dampingFraction: 0.72) : nil, value: angle)
         .contentShape(Circle())
+        // Modulated: the ring round the cap (only while it is), the Modulate menu and drops.
+        .overlay { if let m = modulation { ModulationRing(session: m.session, channel: m.channel, target: m.target, diameter: min(r.width, r.height), tint: ColorPalette.face.accent) } }
+        .modifier(KnobModulation(modulation: modulation))
         // Console E's weight: a whole sweep takes 450 pt of drag on the screen, whatever size
         // the window is (the travel is counted in screen points, not plate pixels).
         .knobTurn(value: travel, travel: KnobTurn.heavyTravel, screenTravel: true,

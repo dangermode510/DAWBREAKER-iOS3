@@ -100,6 +100,33 @@ extension View {
     }
 }
 
+extension View {
+    /// A face whose one layer takes every touch (the vintage hardware faces): a modulator
+    /// dropped on it connects to the control under the drop point (`target`, nil = blank plate).
+    func modulationDrop(session: Session, channel: UUID, at target: @escaping (CGPoint) -> AutomationTarget?) -> some View {
+        onDrop(of: [UTType.text], isTargeted: nil) { providers, location in
+            guard let t = target(location), let p = providers.first(where: { $0.canLoadObject(ofClass: NSString.self) }) else { return false }
+            _ = p.loadObject(ofClass: NSString.self) { object, _ in
+                guard let text = object as? String, let drag = ModulationDrag.parse(text) else { return }
+                DispatchQueue.main.async {
+                    guard drag.channel == channel else { session.flash("DROP A MODULATOR ON A CONTROL OF ITS OWN CHANNEL"); return }
+                    _ = session.connectModulation(channel, source: drag.source, to: t)
+                }
+            }
+            return true
+        }
+    }
+}
+
+extension Session {
+    /// A plug-in face's control: its ring, Modulate menu and drops, when the plug-in sits on a
+    /// channel (a slot, an instrument, or a module inside a 500 RACK); nil otherwise.
+    func faceModulation(instance: UUID?, parameter: ParameterID) -> FaceModulation? {
+        guard let instance, let channel = channelHolding(instance: instance) else { return nil }
+        return FaceModulation(session: self, channel: channel, target: .parameter(instance: instance, id: parameter))
+    }
+}
+
 /// A channel knob's Modulate menu and dropped modulators (track header, mixer pan, sends),
 /// when it has a target to modulate.
 struct KnobModulation: ViewModifier {

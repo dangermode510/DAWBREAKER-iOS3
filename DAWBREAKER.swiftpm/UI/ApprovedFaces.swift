@@ -425,7 +425,8 @@ struct ApprovedFaceView: View {
                                      contextLive: session.live(instance: instanceID, parameter: ParameterDisplay.context(of: k.id) ?? k.id),
                                      set: { session.setParameter(instance: instanceID, k.id, value: $0) },
                                      setSync: { if let sid = k.sync?.id { session.setParameter(instance: instanceID, sid, value: $0) } },
-                                     begin: { session.beginGesture() }, end: { session.endGesture(label: spec.label) })
+                                     begin: { session.beginGesture() }, end: { session.endGesture(label: spec.label) },
+                                     modulation: session.faceModulation(instance: instanceID, parameter: k.id))
                     }
                 }
                 ForEach(Array(layout.toggles.enumerated()), id: \.offset) { _, t in
@@ -526,6 +527,9 @@ private struct FaceKnobView: View {
     let setSync: (Double) -> Void
     let begin: () -> Void
     let end: () -> Void
+    /// The knob on a channel: its modulation ring, Modulate menu and drops (the art is unchanged;
+    /// the ring shows only while the knob is modulated).
+    var modulation: FaceModulation? = nil
     @State private var turning = false
     @State private var hovering = false
 
@@ -615,9 +619,14 @@ private struct FaceKnobView: View {
             KnobValueTag(text: valueText, active: turning, fontSize: tagFont, hovered: hovering)
                 .position(x: c.x, y: turning ? c.y - r - max(12, r * 0.5) : restY)
         }
+        if let m = modulation {
+            ModulationRing(session: m.session, channel: m.channel, target: m.target, diameter: r * 2, tint: ColorPalette.face.accent)
+                .position(c)
+        }
         // A virtual knob: vertical or circular drag round the printed knob, slow for fine,
         // double-tap for the default (KnobTurn). The art itself is unchanged.
         Circle().fill(Color.white.opacity(0.001)).frame(width: max(44, r * 2.3), height: max(44, r * 2.3)).position(c)
+            .modifier(KnobModulation(modulation: modulation))
             .knobHover($hovering)
             .knobTurn(value: turnValue, travel: 220, center: c,
                       onBegin: { turning = true; begin() },

@@ -121,6 +121,7 @@ struct VintageFaceRoot<Content: View>: View {
 /// (UI/VintageEQControls.swift). Blank plate takes nothing.
 private struct VintageTouchLayer: View {
     @EnvironmentObject private var face: FaceState
+    @Environment(\.sessionHandle) private var handle
     let panel: VintagePanel
     let scale: CGFloat
     @State private var touch: VintageTouch?
@@ -128,6 +129,8 @@ private struct VintageTouchLayer: View {
     @State private var taps = VintageTaps()
     /// The knob, selector or fader a pointer rests on (trackpad, mouse, Pencil).
     @State private var hovered: Int?
+    /// The control a two-finger tap or right-click opened the Modulate menu on.
+    @State private var menuIndex: Int?
 
     var body: some View {
         Color.clear
@@ -150,6 +153,16 @@ private struct VintageTouchLayer: View {
                         .allowsHitTesting(false)
                 }
             }
+            // Modulation: a ring round each modulated control, the Modulate menu of the control
+            // under a two-finger tap or right-click, and modulators dropped on a control.
+            .overlay(alignment: .topLeading) { rings }
+            .dawContextMenu {
+                if let i = menuIndex, let m = modulation(i) { ModulateMenuItems(session: m.session, channel: m.channel, target: m.target) }
+            }
+            .onDAWContextMenuOpen { p in menuIndex = panel.control(at: CGPoint(x: p.x / scale, y: p.y / scale)) }
+            .modifier(VintageModulationDrop(session: handle.session, channel: channel) { p in
+                panel.control(at: CGPoint(x: p.x / scale, y: p.y / scale)).flatMap { modulation($0)?.target }
+            })
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local)
                 .onChanged { g in
                     if !started {
@@ -170,6 +183,42 @@ private struct VintageTouchLayer: View {
             .cursorZone(.parameter)
             .onDisappear { finish() }
             .accessibilityElement(children: .ignore)
+    }
+
+    private var channel: UUID? {
+        face.instance.slotInstanceID.flatMap { id in handle.session?.channelHolding(instance: id) }
+    }
+
+    /// Control `i`'s modulation (knobs, selectors and faders on a channel; never switches).
+    private func modulation(_ i: Int) -> FaceModulation? {
+        guard panel.controls.indices.contains(i) else { return nil }
+        let resolved = panel.controls[i].resolved(face.value)
+        switch resolved.action {
+        case .knob, .selector, .fader: break
+        case .toggle, .choose: return nil
+        }
+        return handle.session?.faceModulation(instance: face.instance.slotInstanceID, parameter: face.spec(resolved.id).id)
+    }
+
+    /// Rings round the modulated controls (ModulationRing draws nothing on the others).
+    @ViewBuilder
+    private var rings: some View {
+        if channel != nil {
+            ForEach(panel.controls.indices, id: \.self) { i in
+                if let m = modulation(i) {
+                    let hit = panel.controls[i].hit
+                    let d: CGFloat = {
+                        switch hit {
+                        case let .disc(_, r): return r * 2
+                        case let .ring(_, _, outer): return outer * 2
+                        case let .box(r): return min(r.width, r.height)
+                        }
+                    }()
+                    ModulationRing(session: m.session, channel: m.channel, target: m.target, diameter: d * scale, tint: ColorPalette.face.accent)
+                        .position(x: hit.target.x * scale, y: hit.target.y * scale)
+                }
+            }
+        }
     }
 
     /// The tag for control `i`: its value in its units, just above the part (screen points).
@@ -213,6 +262,16 @@ private struct VintageTouchLayer: View {
         }
         touch = nil
         started = false
+    }
+}
+
+/// Modulators dropped on the face connect to the control under the drop (on a channel only).
+private struct VintageModulationDrop: ViewModifier {
+    let session: Session?
+    let channel: UUID?
+    let target: (CGPoint) -> AutomationTarget?
+    func body(content: Content) -> some View {
+        if let session, let channel { content.modulationDrop(session: session, channel: channel, at: target) } else { content }
     }
 }
 
