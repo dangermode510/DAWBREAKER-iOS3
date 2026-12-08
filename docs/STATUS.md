@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-08): Step Sequencer steps hop when they play
+
+- **Lit steps hop.** While the song plays, every lit step in the Step Sequencer window gives a small hop the moment the playhead plays it: the key lifts a few points out of its well, brightens, and settles back with a soft shade under it, all in about a quarter of a second. Each lane hops on its own hits, so a pattern reads as a little dance across the lanes.
+- **In time with the sound.** A swung step hops when it sounds, not on the grid; HALF TIME, any tempo and the cycle are followed. When the transport stops, nothing is left in the air.
+- Only lanes that are playing their steps hop: a lane whose arrangement clips play instead, or a sequencer with its steps switched off, stays still. With Reduce Motion on, a played key brightens without moving.
+- Checks on Linux: beatseq (new R SEQ HOP lines: the hop's shape and length, only lit steps, the last step finishing its hop after the loop comes round, no hop for a step from before play started, swing, fast tempos), trackpad, stepinput, velocity, crossfade, midikeys, miditakes, motion, cliptrim, regionquantize, midifile, swipecomp, trackplayback, zerocross, uicalls, names. No audio change, so no CPU check. Not yet built for iPad or tried on a device.
 ## What changed (2026-12-08): VCA strips in the mixer and VCA automation
 
 - **VCA strips.** Every mixer group with its VCA switched on (mixer header › GROUPS) now has its own strip in the Mixer, between the track strips and the master: the group's name in its colour with VCA under it, how many channels it holds, the automation mode of its lane, an M key that silences the group, the fader and its level. Three strips show side by side; more scroll sideways. The fader works like a channel fader: double-tap or ⌥-click for 0 dB, and a drag is one undo step. The GROUPS panel keeps its own VCA fader, and both move together.

@@ -1,3 +1,5 @@
+## Step Sequencer keys hop when played
+- **Next build:** Model/BeatGrid.swift BeatHop (lift curve: up in 30 % of 0.26 s, eased back down, 5 pt; hops: the lit steps still in the air from the pattern position, swing, tempo and loop start), LaneSource.playsSteps. Editors/BeatSequencerView.swift BeatLaneHops (one Canvas over each lane's keys, inside the lane's scroll leaf; watches only the song position; well, shade, lifted key; Reduce Motion brightens without moving), BeatSequencerView.hopSpan shared with the ruler. Tests/BeatGridSelfTest.swift R SEQ HOP (tools/beatseq).
 ## Hot Cue pad ink and names
 - **Next build:** UI/QuickSamplerFace.swift: QSPadLook.readableInk (white or SwitchInk.dark by WCAG contrast on the pad colour; pads, start and END flags), Rename Pad goes through NameText.oneLine, the picked pad's name on the waveform is clipped before its END flag. .agents/skills updated to the publishers' latest releases (SOURCES.md), tools/skills/check.sh verifies every file's blob ID and mode.
 ## Q-Sampler Hot Cue pad editing

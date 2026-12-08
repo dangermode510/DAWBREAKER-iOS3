@@ -456,9 +456,7 @@ struct BeatSequencerView: View {
     // MARK: Ruler
 
     private func ruler(settings s: BeatSequencer, rows: [Track], view: BeatViewport, paint: BeatPaint) -> some View {
-        let tr = session.project.transport
-        let span = BeatGrid.auditionSpan(cycleOn: tr.loopEnabled, cycleStart: tr.loopStartBeats, cycleEnd: tr.loopEndBeats,
-                                         songEnd: session.project.songEndBeats)
+        let span = hopSpan
         let hint = view.barsShown == 4 ? "SHRINK THE WINDOW FOR 2 BARS"
             : (view.contentWidth > view.width + 0.5 ? "STRETCH THE WINDOW FOR 4 BARS · 2 FINGERS SIDEWAYS FOR BARS 3–4" : "STRETCH THE WINDOW FOR 4 BARS")
         return HStack(spacing: 0) {
@@ -520,7 +518,8 @@ struct BeatSequencerView: View {
             HStack(spacing: 0) {
                 laneHeader(row, selected: selected, color: color, source: source)
                     .frame(width: Self.headerWidth, height: Self.laneRowHeight)
-                laneKeys(row, steps: steps, settings: s, available: available, color: color, paint: paint)
+                laneKeys(row, steps: steps, settings: s, available: available, color: color, paint: paint,
+                         hops: source.playsSteps && !s.stepsOff)
                     .frame(width: available, height: Self.laneRowHeight - 6)
                     // Step Input's cursor: the step the next key goes into.
                     .overlay { if session.stepInputOn { StepCursorColumn(box: session.stepInput, scroll: scroll, mainID: mainID, available: available) } }
@@ -555,8 +554,9 @@ struct BeatSequencerView: View {
 
     /// A lane's keys: the only part of the lane a sideways scroll redraws (BeatScrolled).
     private func laneKeys(_ row: Track, steps: [BeatStep], settings s: BeatSequencer, available: CGFloat,
-                          color: Color, paint: BeatPaint) -> some View {
-        BeatScrolled(scroll: scroll, available: available) { view in
+                          color: Color, paint: BeatPaint, hops: Bool) -> some View {
+        let span: (start: Double, end: Double)? = hops ? hopSpan : nil
+        return BeatScrolled(scroll: scroll, available: available) { view in
             BeatLaneKeys(steps: steps, view: view, patternSteps: s.steps, height: Self.laneRowHeight, color: color, paint: paint, fingers: scroll,
                          onPaint: { idx, on in
                              session.setSequencerSteps(mainID: mainID, rowID: row.id, steps: idx, on: on, velocity: session.noteVelocity, live: true)
@@ -565,7 +565,23 @@ struct BeatSequencerView: View {
                          onAudition: { session.auditionAddedStep(row.id) },
                          onEnd: { label in session.commitSequencerGesture(label) },
                          onTakeBack: { session.cancelLiveEdit() })
+            // The lit steps hop as the playhead plays them (only where the lane plays its steps).
+            .overlay {
+                if let span {
+                    BeatLaneHops(position: clock.position, steps: steps, view: view, settings: s, span: span, color: color, paint: paint)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
         }
+    }
+
+    /// Where the sequencer loops in the song (the cycle, else bar 1 to the song's end): the
+    /// ruler's line and the hops read the pattern position from it.
+    private var hopSpan: (start: Double, end: Double) {
+        let tr = session.project.transport
+        return BeatGrid.auditionSpan(cycleOn: tr.loopEnabled, cycleStart: tr.loopStartBeats, cycleEnd: tr.loopEndBeats,
+                                     songEnd: session.project.songEndBeats)
     }
 
     /// A tap on a lane's name bar or pad: pick the lane and hear its sound.
@@ -1106,6 +1122,56 @@ struct BeatLaneKeys: View {
             onEnd("Note repeat")
         case nil:
             break
+        }
+    }
+}
+
+// MARK: - Hops
+
+/// The lit keys the playhead just played, each lifted out of its well and settling back
+/// (BeatHop: up in 80 ms, down by 260 ms, in time with the sound, swing included). Drawn over
+/// the lane's keys in one small Canvas: the well where the key sat, a soft shade under it, the
+/// key itself higher up. Reduce Motion: the key brightens instead of moving. Only this Canvas
+/// watches the song position, and only while playing does it draw anything.
+struct BeatLaneHops: View {
+    @ObservedObject var position: TransportPositionBox
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let steps: [BeatStep]
+    let view: BeatViewport
+    let settings: BeatSequencer
+    let span: (start: Double, end: Double)
+    let color: Color
+    let paint: BeatPaint
+
+    /// The steps in the air now, and how long ago each played (none while stopped).
+    private func hopping(_ t: TransportTelemetry) -> [(step: Int, ago: Double)] {
+        let s = settings
+        guard t.playing,
+              let at = BeatGrid.position(songBeat: t.positionBeats, start: span.start, end: span.end,
+                                         steps: s.steps, stepBeats: s.playedStepBeats) else { return [] }
+        return BeatHop.hops(at: at, sinceStart: t.positionBeats - span.start, steps: s.steps, stepBeats: s.playedStepBeats,
+                            swing: s.activeSwing, tempo: t.tempo, lit: { i in steps.indices.contains(i) && steps[i].on })
+    }
+
+    var body: some View {
+        let hops = hopping(position.value)
+        Canvas { ctx, size in
+            for hop in hops where view.visibleSteps.contains(hop.step) {
+                let lift = CGFloat(BeatHop.lift(hop.ago))
+                guard lift > 0.001 else { continue }
+                let x = view.x(ofStep: hop.step)
+                let rect = CGRect(x: x + 2.5, y: 6, width: max(2, view.keyWidth - 5), height: size.height - 12)
+                let corner = min(6, rect.width / 3)
+                let up = reduceMotion ? rect : rect.offsetBy(dx: 0, dy: -lift * CGFloat(BeatHop.maxLift))
+                if !reduceMotion {
+                    // The empty well where the key sat, and its shade on it, softer the higher it goes.
+                    ctx.fill(Path(roundedRect: rect.insetBy(dx: -1, dy: -1), cornerRadius: corner + 1), with: .color(paint.well))
+                    ctx.fill(Path(roundedRect: rect.insetBy(dx: 2 * lift, dy: 0).offsetBy(dx: 0, dy: 2), cornerRadius: corner),
+                             with: .color(paint.dark.opacity(0.5 * Double(lift))))
+                }
+                BeatLaneKeys.drawKey(ctx, rect: up, step: steps[hop.step], lightGroup: (hop.step / 4) % 2 == 0, color: color, paint: paint)
+                ctx.fill(Path(roundedRect: up, cornerRadius: corner), with: .color(Color.white.opacity(0.22 * Double(lift))))
+            }
         }
     }
 }

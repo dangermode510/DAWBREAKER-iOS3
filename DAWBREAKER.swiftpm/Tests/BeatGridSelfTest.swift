@@ -184,6 +184,26 @@ enum BeatGridSelfTest {
         check(BeatGrid.position(songBeat: 9, start: 0, end: 64, steps: 32, stepBeats: half.playedStepBeats) == 18
               && BeatGrid.position(songBeat: 17, start: 0, end: 64, steps: 32, stepBeats: half.playedStepBeats) == 2,
               "R SEQ HALF TIME: the ruler moves at half speed and loops after twice the bars")
+        // R SEQ HOP: a lit step hops when the playhead plays it, in time with the sound.
+        check(BeatHop.lift(-0.01) == 0 && BeatHop.lift(0) == 0 && abs(BeatHop.lift(BeatHop.duration * BeatHop.rise) - 1) < 1e-9
+              && BeatHop.lift(BeatHop.duration) == 0 && BeatHop.lift(0.04) > 0.5 && BeatHop.lift(0.2) < 0.4,
+              "R SEQ HOP: a hop rises fast, settles back, and is over in \(BeatHop.duration) s")
+        let litAll: (Int) -> Bool = { _ in true }
+        let at120 = BeatHop.hops(at: 4.5, sinceStart: 100, steps: 16, stepBeats: step, swing: 0, tempo: 120, lit: litAll)
+        check(at120.map(\.step) == [4, 3] && abs(at120[0].ago - 0.0625) < 1e-9 && abs(at120[1].ago - 0.1875) < 1e-9,
+              "R SEQ HOP: at 120 BPM the step just played and the one before hop, each its own time ago")
+        check(BeatHop.hops(at: 4.5, sinceStart: 100, steps: 16, stepBeats: step, swing: 0, tempo: 120, lit: { $0 == 3 }).map(\.step) == [3],
+              "R SEQ HOP: only lit steps hop")
+        check(BeatHop.hops(at: 0.2, sinceStart: 100, steps: 16, stepBeats: step, swing: 0, tempo: 120, lit: litAll).map(\.step) == [0, 15],
+              "R SEQ HOP: the pattern's last step still finishes its hop after the loop comes round")
+        check(BeatHop.hops(at: 0.2, sinceStart: 0.05, steps: 16, stepBeats: step, swing: 0, tempo: 120, lit: litAll).map(\.step) == [0],
+              "R SEQ HOP: a step from before play started never hops")
+        let swungHop = BeatHop.hops(at: 1.2, sinceStart: 100, steps: 16, stepBeats: step, swing: 0.5, tempo: 120, lit: { $0 == 1 })
+        check(swungHop.isEmpty && BeatHop.hops(at: 1.6, sinceStart: 100, steps: 16, stepBeats: step, swing: 0.5, tempo: 120, lit: { $0 == 1 }).map(\.step) == [1],
+              "R SEQ HOP: a swung step hops when it sounds, late, not on the grid")
+        check(BeatHop.hops(at: 9, sinceStart: 100, steps: 16, stepBeats: step, swing: 0, tempo: 400, lit: litAll).count == 7
+              && BeatHop.hops(at: 9, sinceStart: 100, steps: 16, stepBeats: step, swing: 0, tempo: 400, lit: litAll).allSatisfy { $0.ago < BeatHop.duration },
+              "R SEQ HOP: at fast tempos only the hops still in the air are drawn")
         let slowClip = BeatGrid.clip(name: "KICK", notes: [note(0), note(12)], settings: half, at: 16)
         check(slowClip.lengthBeats == 16 && slowClip.notes.map(\.startBeats) == [0, 6] && slowClip.swingStep == 0.5,
               "R SEQ HALF TIME: PIANO ROLL makes the clip as it plays: twice the bars, notes on 1/8s")

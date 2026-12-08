@@ -281,6 +281,9 @@ enum LaneSource: Equatable {
     /// The lamp is off: no steps (Song Mode with no clips, or Pattern Mode).
     case off
 
+    /// The lane's steps play (its lit keys hop as the playhead plays them).
+    var playsSteps: Bool { self == .pattern || self == .override }
+
     /// The short reason the lane shows in its name bar (nil = nothing to explain).
     var reason: String? {
         switch self {
@@ -384,6 +387,54 @@ enum GrooveSwing {
         if t <= 1e-12 { return beat }
         let w = t < step ? t * (step + late) / step : (step + late) + (t - step) * (step - late) / step
         return base + w
+    }
+}
+
+/// The hop a lit step gives in the sequencer window when the playhead plays it: the key lifts
+/// out of its well fast and settles back (Editors/BeatSequencerView.swift › BeatLaneHops). Pure
+/// timing, read from the song position each frame, so it lands with the sound (swing included)
+/// and stops dead when the transport stops. Self-contained (tools/beatseq checks it on Linux).
+enum BeatHop {
+    /// One hop, in seconds: up in the first `rise` of it, eased back down in the rest.
+    static let duration = 0.26
+    static let rise = 0.3
+    /// The highest a key lifts, in points (never past its well's edge).
+    static let maxLift = 5.0
+
+    /// How far up a key is (0…1) `t` seconds after its step played: 0 before and after the hop.
+    static func lift(_ t: Double) -> Double {
+        guard t >= 0, t < duration else { return 0 }
+        let p = t / duration
+        if p < rise {
+            let u = 1 - p / rise
+            return 1 - u * u
+        }
+        let u = (p - rise) / (1 - rise)
+        return 1 - u * u * (3 - 2 * u)
+    }
+
+    /// The steps hopping now, and how long ago each played (seconds). `at`: where the song is
+    /// in the looping pattern, in steps (BeatGrid.position); `sinceStart`: beats since the loop
+    /// began, so a step from before the playhead got there never hops; `swing`: the played swing.
+    static func hops(at: Double, sinceStart: Double, steps: Int, stepBeats: Double, swing: Double,
+                     tempo: Double, lit: (Int) -> Bool) -> [(step: Int, ago: Double)] {
+        guard steps > 0, stepBeats > 0, tempo > 0, at >= 0 else { return [] }
+        let secondsPerBeat = 60 / tempo
+        let reach = duration / secondsPerBeat
+        let now = at * stepBeats
+        let pattern = Double(steps) * stepBeats
+        let back = min(steps, Int((reach / stepBeats).rounded(.up)) + 1)
+        let here = Int(at.rounded(.down))
+        var out: [(step: Int, ago: Double)] = []
+        for raw in stride(from: here, to: here - back, by: -1) {
+            let k = ((raw % steps) + steps) % steps
+            guard lit(k) else { continue }
+            let loops = Double((raw - k) / steps)
+            let ago = now - (GrooveSwing.warp(Double(k) * stepBeats, amount: swing, step: stepBeats) + loops * pattern)
+            guard ago >= 0, ago < reach, ago <= sinceStart + 1e-9 else { continue }
+            out.append((k, ago * secondsPerBeat))
+        }
+        return out
     }
 }
 
