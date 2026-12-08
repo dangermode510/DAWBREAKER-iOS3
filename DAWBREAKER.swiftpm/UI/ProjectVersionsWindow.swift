@@ -40,7 +40,7 @@ struct ProjectVersionsWindow: View {
                     Button("Save Version…") { isPresented = false; session.savingVersion = true }
                         .font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                         .frame(height: 40).padding(.horizontal, 16)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.control))
+                        .neuRaised(Hardware.control, corner: 8, depth: 2)
                         .buttonStyle(.plain)
                     Spacer()
                     Button("Done") { isPresented = false }
@@ -71,7 +71,7 @@ struct ProjectVersionsWindow: View {
                 Button("Open") { opening = v }
                     .font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                     .frame(width: 72, height: 32)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(Hardware.control))
+                    .neuRaised(Hardware.control, corner: 7, depth: 2)
                     .buttonStyle(.plain)
                 Button(role: .destructive) {
                     session.deleteVersion(v)

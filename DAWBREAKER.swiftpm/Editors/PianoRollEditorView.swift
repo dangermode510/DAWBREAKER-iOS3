@@ -52,7 +52,7 @@ struct EditorPaneView: View {
                 Text(showing ? "CLOSE STEP SEQUENCER" : "OPEN STEP SEQUENCER").font(.system(size: 12, weight: .bold)).kerning(0.5)
                     .foregroundStyle(Hardware.textPrimary)
                     .padding(.horizontal, 16).frame(height: 36)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(Hardware.control))
+                    .neuRaised(Hardware.control, corner: 7, depth: 2)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

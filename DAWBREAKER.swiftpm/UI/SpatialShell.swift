@@ -15,8 +15,12 @@ import UIKit
 //   lit      a lit key lifts and glows: its colour, a soft halo in that colour, a bright rim.
 //
 // Bars (top bar, window title bars, dock bars) are glass strips with a light top edge; the
-// workspace behind everything is a softly lit backdrop (`ShellBackdrop`), so what sits behind
-// a pane shows faintly through it. Floating windows are frosted panes with a wide shade.
+// workspace behind everything is a softly lit backdrop under one frosted veil (`ShellBackdrop`,
+// 2026-12-08): the Tracks area, its toolbar and the gutters round the side cards draw nothing of
+// their own, so the arrangement, the toolbar, the Library and the Fader window all sit on the
+// same background. The side cards and track headers are light glass panes on that veil
+// (`cardOpacity`); Library rows are see-through. Floating windows are frosted panes with a wide
+// shade.
 //
 // Cheap on purpose (100+ tracks, ProMotion, iPad): nothing here blurs live content. A real
 // backdrop blur has to be worked out again on every frame something moves underneath (the
@@ -34,25 +38,35 @@ enum SpatialLook {
     // drawn solid, so nothing behind shows through; same shapes, rims and shades.
 
     /// How much of a raised pane's colour covers what is behind it (2026-11-19: clearer glass
-    /// on every pane and page; labels sit on their own keys and plates, so they stay readable).
+    /// on every pane and page; 2026-12-08 clearer again, as far as text on a pane over a window
+    /// over white keeps 7:1 (PaletteSelfTest); labels sit on their own keys and plates).
     static func paneOpacity(_ p: ColorPalette) -> Double {
         // The lighter graphite pane needs more pigment over white timeline content.
-        let darkOpacity = p.id == .graphite ? 0.76 : 0.66
-        return p.solidGlass ? 1 : (p.glassmorph ? GlassLook.paneOpacity : p.isLight ? 0.60 : darkOpacity)
+        let darkOpacity = p.id == .graphite ? 0.76 : 0.60
+        return p.solidGlass ? 1 : (p.isLight ? 0.60 : darkOpacity)
     }
     /// A knob's groove lets more through.
-    static func wellOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.glassmorph ? GlassLook.wellOpacity : p.isLight ? 0.50 : 0.58) }
+    static func wellOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.50 : 0.58) }
     /// A floating window: clearly see-through (2026-11-14: windows have an opacity look), so
     /// the arrangement behind shows through the frame, the title bar and the gaps round the
     /// controls; the plates and keys inside are panes of their own, so labels stay readable.
-    static func windowOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.glassmorph ? GlassLook.windowOpacity : p.isLight ? 0.56 : 0.58) }
-    /// The Tracks area, toolbar, mixer and editors over the backdrop (`Hardware.workspace`).
-    /// Glass lets more of its vivid backdrop through (`GlassLook.workspaceOpacity`).
-    static func workspaceOpacity(_ p: ColorPalette) -> Double { p.glassmorph ? GlassLook.workspaceOpacity : 0.32 }
+    static func windowOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.56 : 0.58) }
+    /// The one frosted veil over the backdrop (2026-12-08): the canvas colour at this cover,
+    /// painted once by `ShellBackdrop`. The Tracks area, its toolbar, the mixer, the editors and
+    /// the gutters round the side cards add nothing of their own, so they are one background.
+    /// Graphite's lighter canvas needs a little more to keep white text readable.
+    static func veilOpacity(_ p: ColorPalette) -> Double { p.id == .graphite && !p.isLight ? 0.46 : 0.36 }
+    /// A light glass pane on the veil: the Library / Inspector card, the Fader window, the track
+    /// headers, Quick Track, Play Surfaces. Library rows sit straight on it (no fill of their own).
+    /// Held by PaletteSelfTest: white text stays readable on it where the Library list starts,
+    /// near the backdrop's brightest corner.
+    static func cardOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.30 : p.id == .graphite ? 0.42 : 0.36) }
+    /// What the work areas draw in Spatial: next to nothing (the veil is under them), but not
+    /// zero, so an area's background still takes touches.
+    static let touchableClear = 0.001
 
     /// The wide soft shadow under a floating pane.
     static func shade(_ p: ColorPalette) -> Color {
-        if p.glassmorph { return GlassLook.shade }
         return Color.black.opacity(p.isLight ? (p.tone == .white ? 0.14 : 0.22) : 0.55)
     }
 
@@ -64,7 +78,6 @@ enum SpatialLook {
             let edge = p.isLight ? Color.black.opacity(0.45) : Color.white.opacity(0.55)
             return LinearGradient(colors: [edge, edge], startPoint: .top, endPoint: .bottom)
         }
-        if p.glassmorph { return GlassLook.rim }
         return LinearGradient(stops: [
             .init(color: Color.white.opacity(p.isLight ? 0.95 : 0.30), location: 0),
             .init(color: Color.white.opacity(p.isLight ? 0.35 : 0.07), location: 0.45),
@@ -92,14 +105,12 @@ enum SpatialLook {
 
     /// The sheen across the top of a big pane or window (over its frost).
     static func sheen(_ p: ColorPalette) -> LinearGradient {
-        if p.glassmorph { return GlassLook.sheen }
         return LinearGradient(colors: [Color.white.opacity(p.isLight ? 0.30 : 0.07), Color.white.opacity(0)],
                        startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35))
     }
 
     /// The frost's light: glass is a touch brighter than what it floats over, most at the top.
     static func glow(_ p: ColorPalette) -> LinearGradient {
-        if p.glassmorph { return GlassLook.glow }
         return LinearGradient(colors: [Color.white.opacity(p.isLight ? 0.40 : 0.11), Color.white.opacity(p.isLight ? 0.10 : 0.035)],
                        startPoint: .top, endPoint: .bottom)
     }
@@ -169,7 +180,6 @@ struct SpatialBar: View {
         let p = palette
         Rectangle()
             .fill(SpatialLook.frost(fill, opacity: SpatialLook.paneOpacity(p)))
-            .background(GlassBlurPane(palette: p, shape: Rectangle()))
             .overlay { Rectangle().fill(SpatialLook.sheen(p)) }
             .overlay(alignment: .top) {
                 Rectangle().fill(Color.white.opacity(p.isLight ? 0.85 : 0.16)).frame(height: 1)
@@ -180,19 +190,19 @@ struct SpatialBar: View {
     }
 }
 
-/// What the workspace sits on: Spatial's navy to light blue gradient, Glass's vivid field,
-/// Precision Dark's plain surround. Static (no clock, no geometry reader): it redraws only when
-/// the palette or theme changes. Reduce Transparency: the panes over it are solid anyway.
+/// What the workspace sits on: Spatial's navy to light blue gradient under its one frosted veil
+/// (the background the Tracks area, toolbar, Library and Fader window share), Precision Dark's
+/// plain surround. Static (no clock, no geometry reader): it redraws only when the palette or
+/// theme changes. Reduce Transparency: the work areas and panes over it are solid anyway.
 struct ShellBackdrop: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
 
     var body: some View {
         let p = paletteWatch
         Group {
-            if p.glassmorph {
-                GlassLook.backdrop
-            } else if p.spatial {
+            if p.spatial {
                 Rectangle().fill(SpatialLook.backdrop(p))
+                    .overlay { Rectangle().fill(p.canvas.opacity(SpatialLook.veilOpacity(p))) }
             } else {
                 Hardware.surround
             }
@@ -214,7 +224,6 @@ private struct WindowBodyFill: View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
         if paletteWatch.spatial {
             shape.fill(SpatialLook.sheen(paletteWatch))
-                .background(GlassBlurPane(palette: paletteWatch, shape: shape))
         } else {
             shape.fill(paletteWatch.popover)
         }
@@ -313,8 +322,10 @@ extension View {
 // MARK: - Side panels
 
 /// The Library / Inspector slot and the Fader window as rounded cards (2026-11-19): a gutter of
-/// backdrop round them, continuous corners, the glass rim (Precision Dark: a hairline). The gutter
-/// sits outside the panel's own width, so nothing inside narrows or moves.
+/// backdrop round them, continuous corners, the glass rim (Precision Dark: a hairline). Spatial
+/// (2026-12-08): the card is a light glass pane (`Hardware.sidePanel`, the frost's light, a sheen)
+/// on the shared veil, so the gutter and the Tracks area beside it are the same background. The
+/// gutter sits outside the panel's own width, so nothing inside narrows or moves.
 enum SidePanelCard {
     static let corner: CGFloat = 14
     static let gutter: CGFloat = Session.sideGutter
@@ -328,7 +339,13 @@ private struct SidePanelCardShape: ViewModifier {
         let p = paletteWatch
         let shape = RoundedRectangle(cornerRadius: SidePanelCard.corner, style: .continuous)
         content
-            .background(GlassBlurPane(palette: p, shape: shape))
+            .background {
+                if p.spatial {
+                    shape.fill(Hardware.sidePanel)
+                        .overlay { shape.fill(SpatialLook.glow(p)) }
+                        .overlay { shape.fill(SpatialLook.sheen(p)) }
+                }
+            }
             .clipShape(shape)
             .contentShape(shape)
             .overlay {

@@ -209,18 +209,19 @@ struct SampleFoldersView: View {
                         Text(picking ? (picked.isEmpty ? "DONE" : "\(picked.count) PICKED") : "SELECT").font(Hardware.label(9)).kerning(1)
                             .foregroundStyle(picking ? Hardware.accentInk : Hardware.textPrimary)
                             .padding(.horizontal, 8).frame(height: 24)
-                            .background(RoundedRectangle(cornerRadius: 4).fill(picking ? Hardware.accent : Hardware.control))
+                            .neuKey(on: picking, fill: Hardware.control, onFill: Hardware.accent, corner: 6, depth: 2)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .shellKeyPress()
                     .accessibilityLabel(picking ? "Done picking sounds" : "Select several sounds")
                     .accessibilityValue(picked.isEmpty ? "" : "\(picked.count) picked")
                 }
                 Button { showPicker = true } label: {
                     HStack(spacing: 4) { Image(systemName: "plus"); Text("ADD FOLDER") }.font(Hardware.label(9)).kerning(1)
                         .foregroundStyle(Hardware.onAccent).padding(.horizontal, 8).frame(height: 24)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.accent))
-                }.buttonStyle(.plain)
+                        .neuKey(on: true, fill: Hardware.control, onFill: Hardware.accent, corner: 6, depth: 2)
+                        .contentShape(Rectangle())
+                }.shellKeyPress()
             }
             .padding(10)
             Rectangle().fill(Hardware.hairline).frame(height: 1)
@@ -357,7 +358,7 @@ struct SampleFoldersView: View {
                 }
             }
             .padding(.leading, LibraryIndent.of(depth))
-            .libraryRow(height: 36, fill: selected || isPicked ? Hardware.accent.opacity(0.18) : Hardware.panel)
+            .libraryRow(height: 36, fill: selected || isPicked ? Hardware.accent.opacity(0.18) : Hardware.listRow)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected || isPicked ? .isSelected : [])
@@ -596,9 +597,10 @@ struct SamplePreviewPanel: View {
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(preview.isPlaying ? Hardware.accentInk : Hardware.textPrimary)
                         .frame(width: 44, height: 44)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(preview.isPlaying ? Hardware.accent : Hardware.panelLight))
+                        .neuKey(on: preview.isPlaying, fill: Hardware.panelLight, onFill: Hardware.accent, corner: 6, depth: 2)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .shellKeyPress()
                 .disabled(preview.phase != .ready)
                 .accessibilityLabel(preview.isPlaying ? "Stop preview" : "Play preview")
                 VStack(alignment: .leading, spacing: 2) {
@@ -629,7 +631,16 @@ struct SamplePreviewPanel: View {
             }
         }
         .padding(10)
-        .background(Hardware.panel)
+        .background {
+            // Spatial: a frosted strip on the card's glass (the frost's light and a light top
+            // edge), so the player is glass like the rest of the Library; else the panel.
+            if paletteWatch.spatial && !paletteWatch.solidGlass {
+                Rectangle().fill(SpatialLook.glow(paletteWatch))
+                    .overlay(alignment: .top) { Rectangle().fill(SpatialLook.rim(paletteWatch)).frame(height: 1) }
+            } else {
+                Hardware.panel
+            }
+        }
     }
 
     /// The sound row's icon: downloading / failed show on the row the user tapped.

@@ -8,6 +8,17 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-08): Spatial is frosted glass everywhere
+
+- **One background.** In the Spatial theme the Tracks area, its toolbar, the Library and the Fader window now sit on the same background: the navy to light blue backdrop under one frosted veil. The work areas and the gaps round the side cards no longer paint their own darker layers, so the arrangement, toolbar and side panels blend into one surface.
+- **More see-through.** The Library / Inspector card and the Fader window are light glass panes on that background (a thin frost, the glass's light, a sheen and the light rim). Keys and plates let more through too. Text stays readable: a new launch self-test checks white text on a side card near the backdrop's brightest corner, where the Library list starts.
+- **Library.** Open folders no longer show a black block: their lists (Sample Folders, Plug-in Presets, MIDI Files and every other page) are see-through on the card's glass, with hairlines between rows. Folders open as accordion sections under frosted glass headers. The sample player at the foot is a frosted strip, and its play key is a glass key.
+- **Track headers** are light glass panes with a sheen and a light rim; the selected track's pane is a step brighter. The column behind them draws nothing of its own.
+- **Glass keys.** SELECT, ADD FOLDER, READ AGAIN, the toolbar section keys (Navigate, View, Snap, Scale, Tools) and the keys on the export, template, versions, render and immersive cards are glass keys that sink when pressed, like the rest of the shell.
+- **The Glass theme is removed.** Settings › Appearance lists Precision Dark and Spatial. A saved Glass choice opens in Spatial.
+- Everything stays painted glass: no live blur anywhere (it cost frames before), so scrolling, the playhead and meters redraw nothing extra. Under Reduce Transparency or Increase Contrast every pane and work area is drawn solid as before. Precision Dark is unchanged apart from the keys listed above, which now use its key surface.
+- Checks on Linux: theme (new lines for the shared background, see-through rows, glass cards and headers, Glass gone), uicalls, names, and the checks that build the changed files. Not yet built for iPad or tried on a device; frame rate is measured on the iPad (Settings › General › Smoothness).
+
 ## What changed (2026-12-08): Insta-Master masters the song with FINISHER
 
 - **Insta-Master** replaces the Mastering card. It sits only on the Master track: in Quick Track's Output row, and in Quick Track when the Stereo Out track is selected. One press masters the whole song with FINISHER, the way a mastering assistant should; the old card's 500 RACK insert with the MASTER module is no longer added.

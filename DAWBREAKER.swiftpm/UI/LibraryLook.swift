@@ -93,9 +93,9 @@ struct LibraryPageFill: View {
 }
 
 extension View {
-    /// A Library list row: 14 pt side padding, a fixed height, the panel (or
+    /// A Library list row: 14 pt side padding, a fixed height, `Hardware.listRow` (or
     /// `fill`) behind it and a hairline under it from the text's edge. The whole row takes touches.
-    func libraryRow(height: CGFloat, fill: Color = Hardware.panel) -> some View {
+    func libraryRow(height: CGFloat, fill: Color = Hardware.listRow) -> some View {
         padding(.horizontal, 14).frame(height: height)
             .background(fill)
             .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 46) }

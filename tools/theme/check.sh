@@ -1,15 +1,15 @@
 #!/bin/sh
-# Shell themes (Precision Dark / Spatial / Glass) and the Library look, on Linux (no Xcode):
+# Shell themes (Precision Dark / Spatial) and the Library look, on Linux (no Xcode):
 #   1. every Swift file this area touches parses (swiftc -parse);
 #   2. the ShellTheme enum, lifted out of UI/ShellTheme.swift, runs its rules (IDs, order, Precision
-#      Dark the default, saved "classic", "alternate" (the old soft look) and "glass" IDs from older
-#      builds open as Spatial);
-#   3. Spatial's glass is painted, never a live blur. The only system material in the app is the
-#      Glass theme's (2026-12-08, glassmorphism asked for a real background blur): it lives in
-#      UI/GlassShell.swift alone, only behind the big panes, and only while Glass is picked
-#      without Reduce Transparency. None of the old 2026-11 Glass theme's views; Spatial's shadows
-#      are shape-style (one pass); 500-series faces keep the soft look; Library pages use the
-#      shared rounded folder header;
+#      Dark the default, saved "classic", "alternate" (the old soft look), "glass" and
+#      "glassmorphism" (both Glass themes, removed) IDs from older builds open as Spatial);
+#   3. Spatial's glass is painted, never a live blur: no system material anywhere in the app and
+#      none of either Glass theme's code. One frosted veil over the backdrop is the background the
+#      Tracks area, toolbar, Library and Fader window share; side cards and track headers are
+#      light glass panes on it; Library rows are see-through. Spatial's shadows are shape-style
+#      (one pass); 500-series faces keep the soft look; Library pages use the shared rounded
+#      folder header;
 #   4. Precision Dark stays the Alternate layout drawn another way: faces keep the soft look,
 #      no view-modifier shadows, the telemetry rests, the master tap only copies while listened to,
 #      and the value being changed has its own fixed HUD slot in the top bar (no overlay).
@@ -24,9 +24,9 @@ ok() { pass=$((pass + 1)); }
 bad() { fail=$((fail + 1)); echo "  FAIL $1"; }
 
 # 1. Syntax
-for f in UI/LibraryLook.swift UI/ShellTheme.swift UI/Neumorphism.swift UI/SpatialShell.swift UI/GlassShell.swift UI/Palette.swift UI/PrecisionShell.swift UI/VirtualKnob.swift UI/EffectBrowserView.swift \
+for f in UI/LibraryLook.swift UI/ShellTheme.swift UI/Neumorphism.swift UI/SpatialShell.swift UI/Palette.swift UI/PrecisionShell.swift UI/VirtualKnob.swift UI/EffectBrowserView.swift \
          UI/AUv3FolderView.swift UI/LibrarySearchView.swift UI/LibraryPages.swift UI/SampleFoldersView.swift \
-         UI/LibraryInternalFolders.swift UI/TrackInspectorPanel.swift UI/QuickTrackView.swift UI/RootView.swift UI/AltShell.swift UI/AltLCD.swift UI/AltLCDModel.swift UI/MixerView.swift Tests/SelfTest.swift; do
+         UI/LibraryInternalFolders.swift UI/TracksHeaderRow.swift UI/Hardware.swift UI/TrackInspectorPanel.swift UI/QuickTrackView.swift UI/RootView.swift UI/AltShell.swift UI/AltLCD.swift UI/AltLCDModel.swift UI/MixerView.swift Tests/SelfTest.swift; do
   if "$swiftc" -parse "$app/$f" > "$work/parse.log" 2>&1; then ok; else bad "$f does not parse"; head -20 "$work/parse.log"; fi
 done
 
@@ -39,9 +39,11 @@ cat > "$work/main.swift" <<'SWIFT'
 import Foundation
 var passed = 0, failed: [String] = []
 func check(_ c: Bool, _ m: String) { if c { passed += 1 } else { failed.append(m) } }
-check(ShellTheme.allCases == [.precision, .spatial, .glassmorphism], "picker order Precision Dark, Spatial, Glass")
-check(ShellTheme.resolve("spatial") == .spatial && ShellTheme.resolve("precision") == .precision && ShellTheme.resolve("glassmorphism") == .glassmorphism, "IDs round-trip")
-check(ShellTheme.spatial.name == "Spatial" && ShellTheme.precision.name == "Precision Dark" && ShellTheme.glassmorphism.name == "Glass", "the picker names Precision Dark, Spatial, Glass")
+check(ShellTheme.allCases == [.precision, .spatial], "picker order Precision Dark, Spatial (Glass removed)")
+check(ShellTheme.resolve("spatial") == .spatial && ShellTheme.resolve("precision") == .precision, "IDs round-trip")
+check(ShellTheme.spatial.name == "Spatial" && ShellTheme.precision.name == "Precision Dark", "the picker names Precision Dark, Spatial")
+check(!ShellTheme.allCases.map(\.name).contains("Glass"), "no theme is called Glass any more")
+check(ShellTheme.resolve("glassmorphism") == .spatial, "a saved Glass theme (removed 2026-12-08) opens as Spatial")
 check(ShellTheme.resolve("classic") == .spatial, "a saved Classic theme (removed) opens as Spatial")
 check(!ShellTheme.allCases.map(\.name).contains("Classic"), "no theme is called Classic any more")
 check(ShellTheme.resolve("alternate") == .spatial, "a saved Alternate (the old soft look) opens as Spatial")
@@ -52,11 +54,8 @@ check(!ShellTheme.allCases.map(\.name).contains("Alternate"), "no theme is calle
 ShellTheme.current = .spatial
 check(ShellTheme.isSpatial, "Spatial draws the layout in glass")
 check(!ShellTheme.isPrecision, "Spatial is not Precision Dark")
-check(!ShellTheme.isGlassmorphism, "Spatial is not Glass")
-ShellTheme.current = .glassmorphism
-check(ShellTheme.isSpatial && ShellTheme.isGlassmorphism && !ShellTheme.isPrecision, "Glass draws the layout with the glass kit and its blur")
 ShellTheme.current = .precision
-check(ShellTheme.isPrecision && !ShellTheme.isSpatial && !ShellTheme.isGlassmorphism, "Precision Dark draws the same layout, no glass")
+check(ShellTheme.isPrecision && !ShellTheme.isSpatial, "Precision Dark draws the same layout, no glass")
 print("theme rules: \(passed) passed, \(failed.count) failed")
 for f in failed { print("  FAIL " + f) }
 if !failed.isEmpty { exit(1) }
@@ -71,19 +70,26 @@ echo 'import Foundation; let f = AltBarFitSelfTest.failures(); for m in f { prin
 "$swiftc" "$app/UI/AltLCDModel.swift" "$work/barsrc/main.swift" -o "$work/bar" 2> "$work/build.log" || { cat "$work/build.log"; exit 1; }
 if "$work/bar"; then ok; else bad "control bar fit / LCD rules"; fi
 
-# 3. Spatial: painted glass, never a live blur; the old Glass theme stays removed; Library look
+# 3. Spatial: painted glass, never a live blur; both Glass themes stay removed; Library look
 cd "$app"
 [ ! -f UI/Glass.swift ] && ok || bad "UI/Glass.swift must stay deleted"
-n=$(grep -rln "\.glassEffect(\|\.ultraThinMaterial\|\.thinMaterial\|\.regularMaterial\|\.thickMaterial\|\.ultraThickMaterial\|UIBlurEffect\|UIVisualEffectView\|isGlass\b\|GlassPane\b\|GlassCap\|GlassSheet\|GlassWallpaper\|LibraryPaneBackground\|onWallpaper" --include=*.swift . | grep -v "^./UI/GlassShell.swift$" | wc -l)
-[ "$n" -eq 0 ] && ok || bad "a live blur / material or old Glass theme code is outside UI/GlassShell.swift ($n files)"
-n=$(grep -c "ultraThinMaterial" UI/GlassShell.swift || true)
-[ "$n" -eq 1 ] && ok || bad "Glass blurs through one material use, GlassBlurPane ($n)"
-grep -q "static func blurs(_ p: ColorPalette) -> Bool { p.glassmorph && !p.solidGlass }" UI/GlassShell.swift && ok || bad "Glass blurs only while picked and without Reduce Transparency"
-grep -q "if GlassLook.blurs(palette) {" UI/GlassShell.swift && ok || bad "GlassBlurPane draws nothing outside Glass"
-n=$(grep -c "GlassBlurPane(palette:" UI/SpatialShell.swift || true)
-[ "$n" -eq 3 ] && ok || bad "Glass blurs exactly the big panes: bars, floating windows, side panels ($n of 3)"
-grep -q "GlassBlurPane" UI/Neumorphism.swift && bad "keys and plates stay painted glass (no blur per key)" || ok
-grep -q "case glass *$\|case alternate" UI/ShellTheme.swift && bad "ShellTheme has no glass or alternate case" || ok
+[ ! -f UI/GlassShell.swift ] && ok || bad "UI/GlassShell.swift (the Glass theme, removed 2026-12-08) must stay deleted"
+n=$(grep -rln "\.glassEffect(\|\.ultraThinMaterial\|\.thinMaterial\|\.regularMaterial\|\.thickMaterial\|\.ultraThickMaterial\|UIBlurEffect\|UIVisualEffectView\|isGlass\|GlassPane\b\|GlassCap\|GlassSheet\|GlassWallpaper\|LibraryPaneBackground\|onWallpaper\|GlassLook\|GlassBlurPane\|glassmorph\b" --include=*.swift . | wc -l)
+[ "$n" -eq 0 ] && ok || bad "no live blur / material and no Glass theme code anywhere ($n files)"
+grep -q "case glass\|case alternate" UI/ShellTheme.swift && bad "ShellTheme has no glass, glassmorphism or alternate case" || ok
+# One shared background: the veil is painted once behind everything; the work areas and the
+# header column draw (next to) nothing over it; side cards and headers are light glass on it.
+grep -q "Rectangle().fill(SpatialLook.backdrop(p))" UI/SpatialShell.swift && grep -q "fill(p.canvas.opacity(SpatialLook.veilOpacity(p)))" UI/SpatialShell.swift && ok || bad "ShellBackdrop paints the backdrop and the one shared veil"
+grep -q "canvas.opacity(SpatialLook.touchableClear) : ColorPalette.current.canvas" UI/Hardware.swift && ok || bad "the work areas draw nothing over the veil in Spatial (solid under Reduce Transparency)"
+grep -q "static var headerColumn: Color { ColorPalette.current.spatial ? workspace : sidePanel }" UI/Hardware.swift && ok || bad "the track header column is the shared background in Spatial"
+grep -q ".background(Hardware.headerColumn)" UI/TracksAreaView.swift && ok || bad "the Tracks area draws its header column with headerColumn"
+grep -q "panel.opacity(SpatialLook.cardOpacity(ColorPalette.current))" UI/Hardware.swift && ok || bad "side cards are light glass on the veil"
+grep -q "SpatialLook.cardOpacity(paletteWatch)" UI/TracksHeaderRow.swift && ok || bad "track headers are light glass panes like the side cards"
+grep -q "shape.fill(Hardware.sidePanel)" UI/SpatialShell.swift && ok || bad "the side card draws its own glass behind its page"
+grep -q "func libraryRow(height: CGFloat, fill: Color = Hardware.listRow)" UI/LibraryLook.swift && ok || bad "Library rows are see-through in Spatial (listRow)"
+n=$(grep -n "libraryRow(height: [0-9]*, fill: .*Hardware.panel)" UI/*.swift | wc -l)
+[ "$n" -eq 0 ] && ok || bad "no Library row paints the solid panel ($n)"
+grep -q "\.blur(\|ultraThinMaterial" UI/LibraryLook.swift UI/TracksHeaderRow.swift && bad "the new glass is painted (no blur)" || ok
 grep -q "\.blur(" UI/SpatialShell.swift && bad "Spatial paints its frost (no .blur)" || ok
 grep -q "\.shadow(color" UI/SpatialShell.swift && bad "Spatial's shadows are shape-style (no .shadow view modifier)" || ok
 grep -q "TimelineView\|RestingTimeline\|DisplayClock" UI/SpatialShell.swift && bad "Spatial's glass and backdrop never redraw with the clock" || ok
@@ -100,9 +106,9 @@ grep -q "var face: ColorPalette = make(" UI/Palette.swift && ok || bad "the 500-
 grep -q "p.solidGlass = UIAccessibility.isReduceTransparencyEnabled || UIAccessibility.isDarkerSystemColorsEnabled" UI/Palette.swift && ok || bad "Spatial reads Reduce Transparency / Increase Contrast"
 grep -q "reduceTransparencyStatusDidChangeNotification, UIAccessibility.darkerSystemColorsStatusDidChangeNotification" UI/Palette.swift && ok || bad "Spatial redraws when Reduce Transparency / Increase Contrast change"
 n=$(grep -c "p.solidGlass ? 1 :" UI/SpatialShell.swift || true)
-[ "$n" -eq 3 ] && ok || bad "panes, grooves and windows are solid under Reduce Transparency ($n of 3)"
+[ "$n" -eq 4 ] && ok || bad "panes, grooves, windows and cards are solid under Reduce Transparency ($n of 4)"
 grep -q "if p.strongEdges {" UI/SpatialShell.swift && ok || bad "Increase Contrast gives the glass a clear edge"
-grep -q "spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.canvas.opacity(SpatialLook.workspaceOpacity(ColorPalette.current))" UI/Hardware.swift && ok || bad "the workspace is solid under Reduce Transparency"
+grep -q "spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.canvas.opacity(SpatialLook.touchableClear)" UI/Hardware.swift && ok || bad "the workspace is solid under Reduce Transparency"
 # Shell keys sink on touch (ShellKeyPress) in both themes.
 grep -q "func shellKeyPress() -> some View { buttonStyle(ShellKeyPress()) }" UI/AltShell.swift && ok || bad "shellKeyPress: shell keys sink on touch"
 n=$(grep -rn "\.shellKeyPress()" --include=*.swift UI Editors | wc -l)

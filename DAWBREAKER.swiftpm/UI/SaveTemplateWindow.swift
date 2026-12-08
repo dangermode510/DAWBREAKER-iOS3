@@ -66,7 +66,7 @@ struct SaveTemplateWindow: View {
                     Button("Cancel") { isPresented = false }
                         .font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                         .frame(width: 96, height: 40)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.control))
+                        .neuRaised(Hardware.control, corner: 8, depth: 2)
                         .buttonStyle(.plain)
                         .keyboardShortcut(.cancelAction)
                     Button(action: save) {

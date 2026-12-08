@@ -545,7 +545,7 @@ struct DockDragBar: View {
                         .foregroundStyle(Hardware.textPrimary)
                         .padding(.horizontal, 8)
                         .frame(height: 18)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.control))
+                        .neuRaised(Hardware.control, corner: 6, depth: 2)
                         .contentShape(Rectangle().inset(by: -8))
                     }
                     .buttonStyle(.plain)
@@ -559,7 +559,7 @@ struct DockDragBar: View {
                     Button(action: onFloat) {
                         Image(systemName: "macwindow.on.rectangle").font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                             .frame(width: 44, height: 18)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.control))
+                            .neuRaised(Hardware.control, corner: 6, depth: 2)
                             .contentShape(Rectangle().inset(by: -10))
                     }
                     .buttonStyle(.plain)
@@ -589,7 +589,7 @@ struct DockDragBar: View {
                 Button(action: onClose) {
                     Image(systemName: "xmark").font(.system(size: 12, weight: .heavy)).foregroundStyle(Hardware.textPrimary)
                         .frame(width: 52, height: 18)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.control))
+                        .neuRaised(Hardware.control, corner: 4, depth: 2)
                         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Hardware.shade(0.6), lineWidth: 1))
                         .contentShape(Rectangle().inset(by: -10))
                 }
@@ -866,7 +866,7 @@ struct ExportProgressChip: View {
                     Text(job.cancelling ? "CANCELLING" : "CANCEL").font(Hardware.label(11)).kerning(1.2)
                         .foregroundStyle(job.cancelling ? Hardware.textSecondary : Hardware.textPrimary)
                         .frame(width: 96, height: 30)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.control))
+                        .neuRaised(Hardware.control, corner: 6, depth: 2)
                         .contentShape(Rectangle().inset(by: -7))
                 }
                 .buttonStyle(.plain)
@@ -908,7 +908,7 @@ struct RenderProgressCard: View {
                         Text(job.cancelling ? "CANCELLING" : "CANCEL").font(Hardware.label(12)).kerning(1.5)
                             .foregroundStyle(job.cancelling ? Hardware.textSecondary : Hardware.textPrimary)
                             .frame(width: 120, height: 40)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.control))
+                            .neuRaised(Hardware.control, corner: 8, depth: 2)
                             .contentShape(Rectangle())
                     }
                     .shellKeyPress()

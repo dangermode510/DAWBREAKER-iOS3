@@ -97,7 +97,7 @@ struct ImmersiveWindow: View {
                 Button { session.resetImmersivePlacement(id) } label: {
                     Text("RESET 3D POSITION").font(Hardware.label(11)).kerning(1).foregroundStyle(Hardware.textPrimary)
                         .frame(maxWidth: .infinity).frame(height: 34)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(Hardware.control))
+                        .neuRaised(Hardware.control, corner: 7, depth: 2)
                 }
                 .buttonStyle(.plain)
             }
@@ -144,7 +144,7 @@ struct ImmersiveWindow: View {
                     Button { session.recenterHead() } label: {
                         Text("RECENTER").font(Hardware.label(11)).kerning(1).foregroundStyle(Hardware.textPrimary)
                             .frame(width: 92, height: 32)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(Hardware.control))
+                            .neuRaised(Hardware.control, corner: 7, depth: 2)
                     }
                     .buttonStyle(.plain)
                     .disabled(!app.immersiveHeadTracking)
@@ -407,7 +407,7 @@ private struct ImmersiveMetersBody: View {
                     Button { session.resetLoudness() } label: {
                         Text("RESET").font(Hardware.label(10)).kerning(1).foregroundStyle(Hardware.textPrimary)
                             .frame(width: 64, height: 28)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.control))
+                            .neuRaised(Hardware.control, corner: 6, depth: 2)
                     }
                     .buttonStyle(.plain)
                 }

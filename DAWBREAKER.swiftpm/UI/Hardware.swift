@@ -14,17 +14,25 @@ enum Hardware {
     // app-owned screen reads these, so Settings › Appearance › Color Palette recolours all of
     // them. Never write a literal grey for a surface; pick the role.
     static var surround: Color { ColorPalette.current.canvas }      // the workspace behind everything
-    /// The side cards (Library / Inspector, Fader window), the track headers, Quick Track, Play
-    /// Surfaces and the Settings sidebar. Spatial: a frosted pane over the backdrop.
-    static var sidePanel: Color { ColorPalette.current.spatial ? ColorPalette.current.panel.opacity(SpatialLook.paneOpacity(ColorPalette.current)) : ColorPalette.current.panel }
+    /// The side cards (Library / Inspector, Fader window), Quick Track, Play Surfaces and the
+    /// Settings sidebar. Spatial: a light glass pane on the shared veil (`SpatialLook.cardOpacity`).
+    static var sidePanel: Color { ColorPalette.current.spatial ? ColorPalette.current.panel.opacity(SpatialLook.cardOpacity(ColorPalette.current)) : ColorPalette.current.panel }
     /// The big work areas (Tracks area, its toolbar, the mixer, the piano roll, the docked rack).
-    /// Precision Dark: the canvas. Spatial: the canvas mostly see-through, so the softly lit
-    /// backdrop (`ShellBackdrop`) glows behind them; still hit-testable.
-    static var workspace: Color { ColorPalette.current.spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.canvas.opacity(SpatialLook.workspaceOpacity(ColorPalette.current)) : ColorPalette.current.canvas }
+    /// Precision Dark: the canvas. Spatial: nothing to see (the veil `ShellBackdrop` paints is the
+    /// one background they share with the Library and the Fader window); still hit-testable.
+    /// Reduce Transparency: the solid canvas.
+    static var workspace: Color { ColorPalette.current.spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.canvas.opacity(SpatialLook.touchableClear) : ColorPalette.current.canvas }
+    /// The column behind the track headers. Spatial: the shared background (each header is its
+    /// own glass pane); Precision Dark: the side panel colour.
+    static var headerColumn: Color { ColorPalette.current.spatial ? workspace : sidePanel }
     /// Shared chrome for the toolbar and adjacent panel gutters; Spatial uses the same
     /// translucent neutral workspace surface throughout.
     static var arrangementChrome: Color { workspace }
     static var panel: Color { ColorPalette.current.panel }          // strips, docks, side panels
+    /// A Library list row (and an open folder's list under its header). Spatial: see-through, so
+    /// the rows sit straight on the card's glass (2026-12-08: open folders no longer show a solid
+    /// block); Precision Dark and Reduce Transparency: the panel.
+    static var listRow: Color { ColorPalette.current.spatial && !ColorPalette.current.solidGlass ? .clear : ColorPalette.current.panel }
     static var panelLight: Color { ColorPalette.current.control }   // raised keys, rows, caps
     static var strip: Color { ColorPalette.current.panelRaised }    // a strip a step above the panel
     static var rail: Color { ColorPalette.current.well }            // recessed wells: lanes, slots

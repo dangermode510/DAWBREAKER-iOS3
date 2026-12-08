@@ -87,7 +87,7 @@ enum GetStartedText {
           text: "With a hardware keyboard, musical typing turns the letter keys into a piano for the selected track. While it is on, plain letters play notes instead of running shortcuts. While the piano roll has the key focus ⌘T splits notes instead; its TYPING key turns typing on and off there.",
           spot: .typing, panels: .closed, keys: "⌘T"),
         S(id: "screen.settings", chapter: .screen, title: "Settings",
-          text: "App Settings (audio devices, latency, MIDI, appearance, keyboard shortcuts, the self-test) and Project Settings (tempo, metronome, recording). Appearance picks the theme: Precision Dark (the default), Spatial or Glass, and its colours. View holds the cursor shapes, track colours, automatic crossfades and zero-crossing edits.",
+          text: "App Settings (audio devices, latency, MIDI, appearance, keyboard shortcuts, the self-test) and Project Settings (tempo, metronome, recording). Appearance picks the theme: Precision Dark (the default) or Spatial, and its colours. View holds the cursor shapes, track colours, automatic crossfades and zero-crossing edits.",
           spot: .settings, panels: .closed, keys: "⌘,"),
         S(id: "screen.bottombar", chapter: .screen, title: "The window keys",
           text: "Seven round keys float at the bottom: Library, Inspector and Fader on the left, Editors, Plug-ins and Mixer in the middle, Play Surfaces on the right. Each opens or closes its window and stays lit while it is open. Press its letter on a keyboard and the key shows for a moment; the keys rise above Quick Track and the Mixer while those are open.",

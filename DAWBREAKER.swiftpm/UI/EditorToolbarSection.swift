@@ -54,7 +54,7 @@ struct EditorToolbarSection<Content: View>: View {
         .foregroundStyle(Hardware.textPrimary)
         .padding(.horizontal, 7)
         .frame(height: 30)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.control))
+        .neuRaised(Hardware.control, corner: 6, depth: 2)
         .contentShape(Rectangle())
     }
 

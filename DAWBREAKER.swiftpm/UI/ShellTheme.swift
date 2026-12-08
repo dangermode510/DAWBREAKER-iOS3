@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - Shell theme (Settings › App Settings › Appearance › Theme)
 //
-// Three looks for the same app, picked in Settings and kept on this iPad for every project:
+// Two looks for the same app, picked in Settings and kept on this iPad for every project:
 //
 //   Precision   Precision Dark, the default (2026-12-08; first built 2026-11-11): the layout
 //               from the 2026-11-04 mockups (one top bar with the transport in the middle, a
@@ -18,28 +18,26 @@ import SwiftUI
 //   Spatial     the same layout drawn as layered glass (UI/SpatialShell.swift): translucent
 //               frosted panels and keys floating over a dark navy to light blue backdrop, wide
 //               soft shadows, thin light rims, lit keys that lift and glow, knobs with glowing
-//               value arcs. The glass is painted (no live blur).
-//   Glass       glassmorphism (2026-12-08, UI/GlassShell.swift): the Spatial glass kit over a
-//               vivid backdrop, with a real background blur behind the big panes (side panels,
-//               floating windows, bars), semi-transparent light borders and saturated accents.
+//               value arcs. The glass is painted (no live blur). One frosted veil over the
+//               backdrop is shared by the Tracks area, its toolbar, the Library and the Fader
+//               window, so they read as one surface (2026-12-08).
 //
 // Saved IDs from older builds: "alternate" (the soft look, 2026-11-04 … 2026-11-14), "glass"
-// (2026-11-08 … 2026-11-09) and "classic" (the console shell, removed 2026-11-18) all open as
+// (2026-11-08 … 2026-11-09), "glassmorphism" (the vivid blurred Glass theme, 2026-12-08, removed
+// the same day) and "classic" (the console shell, removed 2026-11-18) all open as
 // Spatial, the theme that replaced them. Nothing saved (a new install) or an unknown ID opens in
 // the default, Precision Dark.
 //
 // Every theme uses the same colour palette roles (UI/Palette.swift), so Studio Black /
-// Graphite / Midnight Blue / Red recolour any of them (in Precision Dark and Glass they pick the
-// accent; their surfaces are always their own, whatever the tone). The theme never touches the
+// Graphite / Midnight Blue / Red recolour any of them (in Precision Dark they pick the
+// accent; its surfaces are always its own, whatever the tone). The theme never touches the
 // project or the engine: switching it is not an undo step and every window keeps its state. The
 // plug-in 500-series faces (and anything inside `.pluginFace()`) are the same in every theme; the
-// stock plug-in faces follow the shell (Spatial and Glass draw their plates, keys and knob caps
-// in glass).
+// stock plug-in faces follow the shell (Spatial draws their plates, keys and knob caps in glass).
 //
 // How a view follows it: every app-owned view already carries `@PaletteWatch()`, which now
 // re-evaluates on a theme change too; a view that draws differently in Precision Dark branches
-// on `paletteWatch.hud` / `PrecisionHUD.isOn`, glass on `paletteWatch.spatial` (Spatial and
-// Glass) and the blur and vivid backdrop on `paletteWatch.glassmorph` (Glass only).
+// on `paletteWatch.hud` / `PrecisionHUD.isOn`, glass on `paletteWatch.spatial`.
 
 /// The shell's text sizes, in every theme: six steps, and nothing a shell label shows is smaller
 /// than `floor` (9 pt). New shell text picks a step. Plug-in faces, the 500-series, the LCD bar's
@@ -57,7 +55,6 @@ enum ShellType {
 enum ShellTheme: String, CaseIterable, Identifiable, Codable {
     case precision
     case spatial
-    case glassmorphism
 
     var id: String { rawValue }
 
@@ -65,15 +62,13 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .precision: return "Precision Dark"
         case .spatial: return "Spatial"
-        case .glassmorphism: return "Glass"
         }
     }
 
     var summary: String {
         switch self {
         case .precision: return "The default: charcoal HUD, vector rings, live analyser, neon accents."
-        case .spatial: return "Floating glass panels over a navy to light blue backdrop, glowing keys."
-        case .glassmorphism: return "Frosted glass with a real background blur, light edges, vivid colours."
+        case .spatial: return "Frosted glass panels over a navy to light blue backdrop, glowing keys."
         }
     }
 
@@ -83,11 +78,8 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
     /// The theme every view reads. Written only by `PaletteStore` on the main thread.
     static var current: ShellTheme = ShellTheme.loadSaved()
 
-    /// True while the layout is drawn with the glass kit (UI/SpatialShell.swift): Spatial and Glass.
-    static var isSpatial: Bool { current == .spatial || current == .glassmorphism }
-
-    /// True while Glass draws the glass kit with a real blur over its vivid backdrop (UI/GlassShell.swift).
-    static var isGlassmorphism: Bool { current == .glassmorphism }
+    /// True while the layout is drawn with the glass kit (UI/SpatialShell.swift).
+    static var isSpatial: Bool { current == .spatial }
 
     /// True while Precision Dark draws the Alternate layout (UI/PrecisionShell.swift).
     static var isPrecision: Bool { current == .precision }
@@ -95,11 +87,11 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
     /// The theme a new install starts in (2026-12-08: Precision Dark).
     static let standard: ShellTheme = .precision
 
-    /// The soft "alternate" look was replaced by Spatial (2026-11-14), the old Glass theme was
-    /// the same layout in glass and Classic was removed (2026-11-18): all three saved IDs open as
+    /// The soft "alternate" look was replaced by Spatial (2026-11-14), both Glass themes were
+    /// the same layout in glass and Classic was removed (2026-11-18): all four saved IDs open as
     /// Spatial. A missing ID (nothing picked yet) or an unknown one (a corrupted preference) is
     /// the default, Precision Dark. A theme someone picked stays picked.
-    static let legacySpatialIDs: Set<String> = ["alternate", "glass", "classic"]
+    static let legacySpatialIDs: Set<String> = ["alternate", "glass", "glassmorphism", "classic"]
 
     static func resolve(_ raw: String?) -> ShellTheme {
         guard let raw else { return standard }
@@ -135,15 +127,10 @@ struct ShellThemePicker: View {
             Text("Changes the look of every window at once. Your project, the plug-in faces and the colour palette stay as they are.")
                 .font(.system(size: 11)).foregroundStyle(p.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            // Precision Dark and Glass always draw their own surfaces: no tone to pick.
+            // Precision Dark always draws its own surfaces: no tone to pick.
             switch store.theme {
             case .precision:
                 Text("Precision Dark always draws charcoal, obsidian and slate (#121212 to #1E1E1E). The Color Palette below picks its neon accent.")
-                    .font(.system(size: 11)).foregroundStyle(p.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 6)
-            case .glassmorphism:
-                Text("Glass always draws frosted panes with a real background blur over a vivid backdrop. The Color Palette below picks its accent. Reduce Transparency in iPad Settings turns the blur off.")
                     .font(.system(size: 11)).foregroundStyle(p.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 6)
@@ -331,12 +318,10 @@ private struct ShellThemeMiniature: View {
         .accessibilityHidden(true)
     }
 
-    /// Each theme's miniature sits on its own backdrop: Spatial's navy to light blue, Glass's
-    /// vivid colour field, Precision Dark's plain canvas.
+    /// Each theme's miniature sits on its own backdrop: Spatial's navy to light blue, Precision
+    /// Dark's plain canvas.
     @ViewBuilder private func backdrop(glass: Bool) -> some View {
-        if palette.glassmorph {
-            GlassLook.backdrop
-        } else if glass {
+        if glass {
             SpatialLook.backdrop(palette)
         } else {
             palette.canvas
@@ -426,9 +411,9 @@ enum ShellThemeSelfTest {
         if ShellTheme.resolve("classic") != .spatial { f.append("Theme: a saved Classic theme (removed) must open as Spatial") }
         if ShellTheme.resolve("alternate") != .spatial { f.append("Theme: a saved Alternate (soft) theme must open as Spatial") }
         if ShellTheme.resolve("glass") != .spatial { f.append("Theme: a saved Glass theme from 2026-11 must open as Spatial") }
-        if ShellTheme.allCases != [.precision, .spatial, .glassmorphism] { f.append("Theme: the picker lists Precision Dark, Spatial and Glass, in that order") }
+        if ShellTheme.allCases != [.precision, .spatial] { f.append("Theme: the picker lists Precision Dark and Spatial, in that order") }
         if ShellTheme.resolve("precision") != .precision { f.append("Theme: Precision Dark's ID must round-trip") }
-        if ShellTheme.resolve("glassmorphism") != .glassmorphism { f.append("Theme: Glass's ID must round-trip") }
+        if ShellTheme.resolve("glassmorphism") != .spatial { f.append("Theme: a saved Glass theme (removed 2026-12-08) must open as Spatial") }
         // Selecting a theme saves it, publishes it and moves the token every view reads;
         // selecting it back restores everything. It never touches the palette.
         let store = PaletteStore.shared
@@ -443,11 +428,6 @@ enum ShellThemeSelfTest {
         if !ShellTheme.isSpatial || ShellTheme.isPrecision { f.append("Theme: selecting Spatial must move ShellTheme.current") }
         if !ColorPalette.current.spatial || ColorPalette.current.hud { f.append("Theme: Spatial must draw glass (and no HUD)") }
         if ColorPalette.face.spatial { f.append("Theme: plug-in faces read the plain dark palette, never glass") }
-        if ColorPalette.current.glassmorph { f.append("Theme: Spatial is painted glass, never the blurred Glass look") }
-        store.selectTheme(.glassmorphism)
-        if !ShellTheme.isGlassmorphism || !ShellTheme.isSpatial || ShellTheme.isPrecision { f.append("Theme: selecting Glass must move ShellTheme.current") }
-        if !ColorPalette.current.spatial || !ColorPalette.current.glassmorph || ColorPalette.current.hud || ColorPalette.current.isLight { f.append("Theme: Glass must draw dark glass with blur (and no HUD)") }
-        if ColorPalette.face.spatial || ColorPalette.face.glassmorph { f.append("Theme: plug-in faces never draw Glass") }
         store.selectTheme(.precision)
         if !ShellTheme.isPrecision || ShellTheme.isSpatial { f.append("Theme: selecting Precision Dark must move ShellTheme.current") }
         if ColorPalette.current.spatial { f.append("Theme: Precision Dark draws no glass") }

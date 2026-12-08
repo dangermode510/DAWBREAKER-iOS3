@@ -391,7 +391,7 @@ struct ImportedSoundsPage: View {
                     Spacer()
                     LibraryAnalysisReadout(url: url, nameTempo: kind == .loops ? ImportedSounds.tempo(inName: link.name) : nil)
                 }
-                .libraryRow(height: 36, fill: selected ? Hardware.accent.opacity(0.18) : Hardware.panel)
+                .libraryRow(height: 36, fill: selected ? Hardware.accent.opacity(0.18) : Hardware.listRow)
             }
             .buttonStyle(.plain)
             .accessibilityHint("Linked where it lives. Tap to preview. Drag onto a track or an editor to add it.")
@@ -405,7 +405,7 @@ struct ImportedSoundsPage: View {
                 Text(SampleReferenceRules.offlineLabel(volume: link.volume)).font(.system(size: 10, weight: .bold, design: .monospaced))
                     .foregroundStyle(Hardware.ledRed).lineLimit(1)
             }
-            .libraryRow(height: 36, fill: Hardware.panel)
+            .libraryRow(height: 36, fill: Hardware.listRow)
             .dawContextMenu { linkMenu(link, url: nil) }
         }
     }
@@ -437,7 +437,7 @@ struct ImportedSoundsPage: View {
                 LibraryAnalysisReadout(url: url, nameTempo: bpm)
             }
             .padding(.leading, LibraryIndent.of(depth))
-            .libraryRow(height: 36, fill: selected ? Hardware.accent.opacity(0.18) : Hardware.panel)
+            .libraryRow(height: 36, fill: selected ? Hardware.accent.opacity(0.18) : Hardware.listRow)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -546,10 +546,10 @@ struct PluginPresetsPage: View {
             Button { catalog.rescan(session: session) } label: {
                 Text("READ AGAIN").font(Hardware.label(9)).kerning(1).foregroundStyle(Hardware.textPrimary)
                     .padding(.horizontal, 8).frame(height: 24)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.control))
+                    .neuKey(on: false, fill: Hardware.control, onFill: Hardware.accent, corner: 6, depth: 2)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .shellKeyPress()
             .disabled(catalog.reading != nil)
             .accessibilityLabel("Read every AUv3's presets again")
         }
@@ -869,7 +869,7 @@ struct MIDIFilesPage: View {
             Spacer()
             Text(details[url] ?? "").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
         }
-        .libraryRow(height: 36, fill: Hardware.panel)
+        .libraryRow(height: 36, fill: Hardware.listRow)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityHint("Drag onto the Tracks area to add it: Import Tempo or Match Project Tempo.")

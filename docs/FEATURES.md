@@ -684,7 +684,11 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 
 - Precision Dark is the default theme for new installs (picked themes stay picked; saved Spatial-family IDs open in Spatial). Next build
 - Spatial backdrop back to a dark navy to light blue gradient (one static layer; lifted for Grey and White). Next build
-- Glass theme (glassmorphism): frosted panes over a vivid violet / magenta / electric blue / orange backdrop, real background blur behind the side panels, Fader window, floating windows and bars (UI/GlassShell.swift, the app's only live blur), semi-transparent light borders, saturated accent per palette, solid under Reduce Transparency / Increase Contrast. Next build
+- Spatial: one shared frosted background behind the Tracks area, its toolbar, the Library and the Fader window (the backdrop under one veil; the work areas and gutters draw nothing of their own), so they read as one surface. Next build
+- Spatial more see-through: Library / Inspector card and Fader window are light glass panes on the shared background; keys and plates clearer (60 % on the dark palettes). Readability self-test on the side cards near the backdrop's brightest corner. Next build
+- Spatial Library: open folders' lists, Sample Folders, Plug-in Presets, MIDI Files and the page list see-through on the card's glass (no black block), accordion folders with frosted glass headers, the sample player a frosted strip. Next build
+- Spatial track headers as light glass panes (frost, sheen, light rim) on the shared background; the header column draws no panel of its own. Next build
+- Glass keys for SELECT, ADD FOLDER, READ AGAIN, the sample player's play key, the toolbar section keys (Navigate, View, Snap, Scale, Tools) and the keys on the export, template, versions, render and immersive cards. Next build
 - Two looks: Spatial (Dark, Grey, White), the default, and Precision Dark; Classic removed, a saved Classic choice opens in Spatial. TestFlight, c656503, d832e3d, 23e3baf; Classic removed Next build, 309b36e
 - Spatial windows clearly see-through (plug-in windows, Efx Rack, Step Sequencer, Strum & Expression at 72 %, plug-in faces with nothing behind them). Next build, 728ab40
 - Spatial theme replaces the soft (neumorphic) look: frosted see-through panels, keys and bars floating over a softly lit backdrop, wide soft shadows, thin light rims, lit keys that lift and glow, knobs with glowing value arcs, frosted floating windows; stock plug-in faces follow it, 500-series faces unchanged; painted glass (no live blur). Saved Alternate opens as Spatial. Next build, a751f19
@@ -711,6 +715,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - New app icon. TestFlight, 86999be
 - No other companies' names anywhere in the app. TestFlight, fc0501c
 - Glass theme. Removed, 7ba9fea (saved Glass opens as Spatial)
+- Glass theme (glassmorphism, vivid backdrop with real blur). Removed, next build (a saved Glass choice opens in Spatial)
 - Soft (neumorphic) Alternate theme. Removed, a751f19 (replaced by Spatial; Classic keeps its soft keys)
 - Red as its own theme card or a palette. Open
 - Shell keys sink when touched and lift when let go (Spatial and Precision Dark; Classic and plug-in faces keep their own press). Next build, 39ff5bc
