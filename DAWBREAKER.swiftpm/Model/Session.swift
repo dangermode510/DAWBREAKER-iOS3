@@ -159,6 +159,8 @@ final class Session: ObservableObject {
     /// arrangement). Both start on Smart (`.line`, the grid that follows the zoom): every new
     /// song, and every editor (`SnapValue.smartDefault`).
     @Published var arrangeSnap: SnapValue = SnapValue.smartDefault
+    /// Tracks area Snap menu › Drag: Grid, Slip or Spot (Model/DragEditMode.swift).
+    @Published var dragEditMode: DragEditMode = .grid
     /// Stereo Out shown as a track at the bottom of the Tracks area (+ menu).
     @Published var showMasterTrack = false
     @Published var editorSnap: SnapValue = SnapValue.smartDefault

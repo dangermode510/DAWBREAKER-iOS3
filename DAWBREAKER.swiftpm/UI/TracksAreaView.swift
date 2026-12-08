@@ -117,7 +117,7 @@ struct TracksAreaView: View {
         }
         .onChange(of: session.clipPlacementRequest) { request in
             guard let request, let r = session.project.track(request.track)?.region(request.region) else { return }
-            placementText = String(request.field == .spot ? r.startBeats : r.offsetBeats)
+            placementText = String(request.suggested ?? (request.field == .spot ? r.startBeats : r.offsetBeats))
         }
         .alert("Region name", isPresented: $showRename) {
             TextField("Name", text: $renameText)
@@ -250,6 +250,16 @@ struct TracksAreaView: View {
                         SnapMenuItems(selection: $session.arrangeSnap, includeMain: false) { v in
                             v.readout(beatsPerBar: session.beatsPerBar, lineBeats: session.arrangementLineBeats)
                         }
+                        Section("Drag") {
+                            ForEach(DragEditMode.allCases) { mode in
+                                Button { session.dragEditMode = mode } label: {
+                                    if session.dragEditMode == mode { MenuCheckedLabel(mode.rawValue) } else { Text(mode.rawValue) }
+                                }
+                            }
+                        }
+                        Section("Audio Edits") {
+                            ZeroCrossingMenuItem()
+                        }
                     } label: {
                         AltDropdownFace(text: snapLabel, width: compact ? 112 : 150)
                     }
@@ -277,6 +287,8 @@ struct TracksAreaView: View {
     private var snapLabel: String {
         // Smart snap follows both pinch and zoom-key changes: Bar / 1/4 / 1/16...
         // A manually chosen fixed resolution (Step, Beat, Bar) stays fixed.
+        if session.dragEditMode == .slip { return "Slip" }
+        if session.dragEditMode == .spot { return "Spot " + session.arrangementSnapReadout }
         switch session.arrangeSnap {
         case .line: return "Smart " + session.arrangementSnapReadout
         case .cell: return "Fine " + session.arrangementSnapReadout
@@ -894,4 +906,16 @@ private struct ArrangePageReader<Content: View>: View {
     @ObservedObject var page: ArrangePageBox
     @ViewBuilder let content: (ArrangePage) -> Content
     var body: some View { content(page.value) }
+}
+
+/// Snap menu › Audio Edits › Snap to Zero Crossings: watches only the settings it shows, so the
+/// Tracks area doesn't redraw for other settings.
+private struct ZeroCrossingMenuItem: View {
+    @ObservedObject private var app = AppSettings.shared
+
+    var body: some View {
+        Button { app.snapToZeroCrossings.toggle() } label: {
+            if app.snapToZeroCrossings { MenuCheckedLabel("Snap to Zero Crossings") } else { Text("Snap to Zero Crossings") }
+        }
+    }
 }

@@ -25,6 +25,7 @@ struct ProjectViewState: Codable, Equatable {
     var automationLanes: [UUID: AutomationTarget] = [:]
     var metronomeOn = false
     var arrangeSnap: SnapValue = SnapValue.smartDefault
+    var dragEditMode: DragEditMode = .grid
     var editorSnap: SnapValue = SnapValue.smartDefault
     var editorPointsPerBeat: Double = 48
     var editorRowHeight: Double = 16
@@ -63,6 +64,7 @@ struct ProjectViewState: Codable, Equatable {
         automationLanes = read(.automationLanes, d.automationLanes)
         metronomeOn = read(.metronomeOn, d.metronomeOn)
         arrangeSnap = read(.arrangeSnap, d.arrangeSnap)
+        dragEditMode = read(.dragEditMode, d.dragEditMode)
         editorSnap = read(.editorSnap, d.editorSnap)
         editorPointsPerBeat = read(.editorPointsPerBeat, d.editorPointsPerBeat)
         editorRowHeight = read(.editorRowHeight, d.editorRowHeight)

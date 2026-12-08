@@ -197,7 +197,7 @@ extension Session {
     private func groupDelta(_ origins: [UUID: (track: UUID, region: Region)], anchor: UUID, toBeat: Double) -> Double {
         guard let a = origins[anchor] else { return 0 }
         let earliest = origins.values.map { $0.region.startBeats }.min() ?? 0
-        return max(snapBeat(toBeat) - a.region.startBeats, -earliest)
+        return max(dragBeat(toBeat) - a.region.startBeats, -earliest)
     }
 
     /// `rows` tracks up / down for every region, or nil when any would land off the list or on
@@ -267,8 +267,8 @@ extension Session {
     func trimRegionGroup(_ origins: [UUID: (track: UUID, region: Region)], anchor: UUID,
                          leftEdgeTo: Double? = nil, rightEdgeTo: Double? = nil, commit: Bool) {
         guard let a = origins[anchor]?.region else { return }
-        let leftDelta = leftEdgeTo.map { snapBeat($0) - a.startBeats }
-        let rightDelta = rightEdgeTo.map { snapBeat($0) - a.endBeats }
+        let leftDelta = leftEdgeTo.map { zeroCrossingEdge(dragBeat($0), of: a) - a.startBeats }
+        let rightDelta = rightEdgeTo.map { zeroCrossingEdge(dragBeat($0), of: a) - a.endBeats }
         let apply: (inout Project) -> Void = { p in
             for (id, o) in origins {
                 p.update(o.track) { $0.update(region: id) { r in

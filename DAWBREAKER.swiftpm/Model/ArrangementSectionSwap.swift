@@ -1,9 +1,9 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Exchange two marker sections without moving the rest of the arrangement
+// MARK: - Rearrange marker sections (swap two, or move one anywhere) without moving the rest
 
-extension ArrangementSectionSwap {
+extension SectionRearrangement {
     /// Splitting clips at each boundary must leave a legal piece. Check before opening the
     /// project's single undo step, so an edit never partly moves a crowded track.
     func canIsolate(_ track: Track) -> Bool {
@@ -31,8 +31,7 @@ extension ArrangementSectionSwap {
         }
         for i in track.regions.indices {
             let r = track.regions[i]
-            if (first.contains(r.startBeats) && r.endBeats <= first.upperBound + 1e-9) ||
-                (second.contains(r.startBeats) && r.endBeats <= second.upperBound + 1e-9) {
+            if parts.contains(where: { $0.contains(r.startBeats) && r.endBeats <= $0.upperBound + 1e-9 }) {
                 track.regions[i].startBeats = moved(r.startBeats)
             }
         }
@@ -43,8 +42,8 @@ extension ArrangementSectionSwap {
         for i in track.automation.indices {
             let old = track.automation[i]
             guard !old.points.isEmpty else { continue }
-            var points = old.points.filter { !first.contains($0.beat) && !second.contains($0.beat) }
-            for source in [first, second] {
+            var points = old.points.filter { p in !parts.contains { $0.contains(p.beat) } }
+            for source in parts {
                 let targetStart = moved(source.lowerBound)
                 let shift = targetStart - source.lowerBound
                 for point in old.points where source.contains(point.beat) {
@@ -77,21 +76,38 @@ extension Session {
                                                 markers: project.arrangementMarkers, songEnd: project.songEndBeats) else {
             flash("SECTIONS MUST HAVE THE SAME LENGTH"); return
         }
-        let channels = project.tracks + project.buses + [project.master]
-        guard channels.allSatisfy(swap.canIsolate) else { flash("A CLIP IS TOO CLOSE TO A SECTION EDGE TO SPLIT"); return }
-        guard !project.tracks.contains(where: { $0.frozenClipID != nil && $0.regions.contains { swap.first.overlaps($0.startBeats..<$0.endBeats) || swap.second.overlaps($0.startBeats..<$0.endBeats) } }) else {
-            flash("UNFREEZE TRACKS BEFORE SWAPPING THEIR SECTIONS"); return
+        rearrangeSections(swap, label: "Swap Sections", verb: "SWAPPING")
+    }
+
+    /// Move Section To (a marker's menu): the section goes where `target`'s section starts (nil:
+    /// to the song end); the sections between slide over by its length. Any lengths.
+    func moveArrangementSection(_ source: UUID, before target: UUID?) {
+        guard let move = ArrangementSectionMove(source: source, before: target,
+                                                markers: project.arrangementMarkers, songEnd: project.songEndBeats) else {
+            flash("THE SECTION IS ALREADY THERE"); return
         }
-        edit("Swap Sections") { project in
-            for i in project.tracks.indices { swap.apply(to: &project.tracks[i]) }
-            for i in project.buses.indices { swap.apply(to: &project.buses[i]) }
-            swap.apply(to: &project.master)
+        rearrangeSections(move, label: "Move Section", verb: "MOVING")
+    }
+
+    /// Every track, aux and the master cut at the edges, clips, automation, markers and chords
+    /// moved: one undo step. Refused (nothing changed) when a cut would leave a sliver or a
+    /// frozen track has clips in a moving part.
+    private func rearrangeSections(_ plan: SectionRearrangement, label: String, verb: String) {
+        let channels = project.tracks + project.buses + [project.master]
+        guard channels.allSatisfy(plan.canIsolate) else { flash("A CLIP IS TOO CLOSE TO A SECTION EDGE TO SPLIT"); return }
+        guard !project.tracks.contains(where: { t in t.frozenClipID != nil && t.regions.contains { r in plan.parts.contains { $0.overlaps(r.startBeats..<r.endBeats) } } }) else {
+            flash("UNFREEZE TRACKS BEFORE \(verb) THEIR SECTIONS"); return
+        }
+        edit(label) { project in
+            for i in project.tracks.indices { plan.apply(to: &project.tracks[i]) }
+            for i in project.buses.indices { plan.apply(to: &project.buses[i]) }
+            plan.apply(to: &project.master)
             for i in project.arrangementMarkers.indices {
-                project.arrangementMarkers[i].beat = swap.moved(project.arrangementMarkers[i].beat)
+                project.arrangementMarkers[i].beat = plan.moved(project.arrangementMarkers[i].beat)
             }
             project.arrangementMarkers.sort { $0.beat < $1.beat }
             for i in project.chordTrack.indices {
-                project.chordTrack[i].beat = swap.moved(project.chordTrack[i].beat)
+                project.chordTrack[i].beat = plan.moved(project.chordTrack[i].beat)
             }
             project.chordTrack.sort { $0.beat < $1.beat }
         }

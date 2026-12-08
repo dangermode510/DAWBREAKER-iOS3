@@ -56,3 +56,62 @@ struct ArrangementSectionSwap {
 
     var edges: [Double] { [first.lowerBound, first.upperBound, second.lowerBound, second.upperBound] }
 }
+
+extension ArrangementSectionSwap: SectionRearrangement {
+    var parts: [Range<Double>] { [first, second] }
+}
+
+/// A rearrangement of marker sections: the stretches of song that move (`parts`, each moving as
+/// one block), where every beat inside them goes (`moved`), and where clips are cut first
+/// (`edges`). Nothing outside the parts moves; the song end stays.
+protocol SectionRearrangement {
+    var parts: [Range<Double>] { get }
+    var edges: [Double] { get }
+    func moved(_ beat: Double) -> Double
+}
+
+/// One section (named by its marker) moved to start where another marker's section starts, or
+/// to end at the song end. Sections of any length: the sections between slide over by its
+/// length, so the stretch from the earlier of the two places to the later is rotated and
+/// nothing outside it moves.
+struct ArrangementSectionMove: SectionRearrangement {
+    /// The section that moves.
+    let section: Range<Double>
+    /// Where it goes: its new start (moving earlier) or its new end (moving later).
+    let destination: Double
+
+    /// `before` nil = to the song end.
+    init?(source: UUID, before target: UUID?, markers: [ArrangementMarker], songEnd: Double) {
+        guard songEnd.isFinite, songEnd > 0, source != target else { return nil }
+        let ordered = markers.sorted { $0.beat == $1.beat ? $0.id.uuidString < $1.id.uuidString : $0.beat < $1.beat }
+        guard let i = ordered.firstIndex(where: { $0.id == source }) else { return nil }
+        let start = ordered[i].beat
+        let end = i + 1 < ordered.count ? ordered[i + 1].beat : songEnd
+        guard start.isFinite, end.isFinite, start >= 0, end <= songEnd, end > start else { return nil }
+        let d: Double
+        if let target {
+            guard let t = ordered.first(where: { $0.id == target }), t.beat.isFinite, t.beat >= 0, t.beat <= songEnd else { return nil }
+            d = t.beat
+        } else {
+            d = songEnd
+        }
+        // Already there: before its own next marker, or at its own start.
+        guard d < start - 1e-9 || d > end + 1e-9 else { return nil }
+        section = start..<end
+        destination = d
+    }
+
+    private var later: Bool { destination > section.upperBound }
+    private var length: Double { section.upperBound - section.lowerBound }
+
+    /// The sections the moving one passes over.
+    var between: Range<Double> { later ? section.upperBound..<destination : destination..<section.lowerBound }
+    var parts: [Range<Double>] { [section, between] }
+    var edges: [Double] { [section.lowerBound, section.upperBound, destination] }
+
+    func moved(_ beat: Double) -> Double {
+        if section.contains(beat) { return later ? beat + destination - section.upperBound : beat - (section.lowerBound - destination) }
+        if between.contains(beat) { return later ? beat - length : beat + length }
+        return beat
+    }
+}

@@ -789,15 +789,15 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Take folders, quick swipe comping | Built | `Model/SwipeComp.swift` (cut, switch and rejoin rules; one undo step), `Editors/CompTakesView.swift` (Comp Takes… window: take rows, lit playing stretches, swipe and tap); `tools/swipecomp` 30 checks |
 | Transient detection | Built | ChopSlicer onsets, StretchEngine transients |
 | Non-destructive elastic audio | Built | Follow Tempo / StretchEngine (flex) |
-| Audio to MIDI (pitched, drums) | Partial | Low-only pre-snare false-kick failure fixed in `Engine/AudioToMIDI.swift`; existing `R EXTRACT DRUMS` cannot run here without Apple Accelerate; verify on Apple SDK/device |
+| Audio to MIDI (pitched, drums) | Built | `Engine/AudioToMIDI.swift` + `Engine/DrumOnsetClassifier.swift`; `tools/audiotomidi` runs the in-app R EXTRACT NOTES / R EXTRACT DRUMS signals on Linux (window and multiply added to `tools/cpu/vdsp_shim.swift`): triad, following F, kick-snare-kick-snare 36 38 36 38 on the beat, 3 of 3 pass |
 | Strip Silence | Built | b3b4e18 |
 | Spectral editing | Built | Spectral Edit… on audio clips (tools/spectraledit) |
-| Arrangement markers, section rearrangement | Partial | Named undoable markers and equal-length section exchange are built; arbitrary section moves and iPad menu validation remain |
+| Arrangement markers, section rearrangement | Built | Named undoable markers, equal-length swap and Move Section To (any length, before any section or to the end; `ArrangementSectionMove`, shared `SectionRearrangement` apply); `tools/arrangementmarkers`. iPad menu not yet seen on a device |
 | Automatic crossfades, non-destructive fades | Built | fades; automatic crossfade on overlap (Batch 32) |
-| Zero-crossing editing | Partial | Q-Sampler only |
+| Zero-crossing editing | Built | Q-Sampler slices, plus Snap to Zero Crossings for audio clip cuts and trims (`Model/ClipZeroCrossing.swift`); `tools/zerocross` |
 | Freeze, Bounce in Place | Built | dawbreaker-track-freeze, BounceInPlace |
-| Flatten, Commit | Partial | Commit to Editable Audio in track actions, one undoable edit; flattening plugin/instrument state remains missing |
-| Slip, shuffle, spot | Partial | Spot in beats or frames, adjacent shuffle and non-looping audio source slip; full drag editing modes remain open |
+| Flatten, Commit | Built | Commit to Editable Audio flattens exactly what the render holds (`Model/TrackFlatten.swift`: instrument, MIDI FX, strip and the committed Audio FX; later FX stay on Commit Through, all stay on Source Only); frozen tracks commit their freeze render; `tools/trackflatten` |
+| Slip, shuffle, spot | Built | Drag modes Grid / Slip / Spot (`Model/DragEditMode.swift`, Snap menu, saved with the view); Spot Position… in beats or frames, Slip Content…, adjacent shuffle. Ripple-style shuffle dragging excluded by decision |
 | Groove extraction | Built, Device | MIDI notes and offline audio transients extract to the pool; iPad onset and menu validation pending |
 
 ### 10. MIDI
@@ -897,7 +897,7 @@ Partial (Batches 9–10, 25): engine, model, saving, undo, the Modulation window
 | Cached multi-resolution waveforms | Built | tools/waveform: redraw of 20 stereo regions across 2732 px 0.7–4.1 ms |
 | Mixer meters | Built | CALayer meters (dawbreaker-layer-meters); tools/meters |
 | Bounded caches, buffer reuse, streaming | Built | tools/memory: 100 tracks × 10 plug-ins + 100 clips = 12.4 MB engine; one scratch per render thread; read-ahead of clip pages |
-| Ownership cycles | Partial | no automated cycle check; observers use `[weak self]` where reviewed |
+| Ownership cycles | Built | `tools/cycles`: every source scanned for stored closures keeping self, links/timers aimed at self never invalidated, strong delegates; the scan must catch all 4 leaks in its fixture; app: 0 findings over 959 files |
 | Damaged project data | Built | Batch 35: a file that fails to decode opens its newest readable backup |
 | Plug-in failure recovery | Built, Device | AUv3 load and render errors show FAILED on the slot (`Engine/AUv3Host.swift`); focus fence for out-of-process views; real AUv3s only on the iPad |
 | Missing media | Built | OFFLINE clips, Relink / Copy into Project (samplereference, fileloading) |

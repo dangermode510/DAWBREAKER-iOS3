@@ -212,6 +212,26 @@ struct RulerView: View {
                         }
                     }
                 }
+                // Move Section To: before any other section (not its own next one), or to the end.
+                let places = ordered.enumerated().compactMap { item -> ArrangementMarker? in
+                    item.element.id != id && item.offset != sourceIndex + 1 ? item.element : nil
+                }
+                if !places.isEmpty || sourceIndex + 1 < ordered.count {
+                    Menu("Move Section To") {
+                        ForEach(0..<((places.count + 15) / 16), id: \.self) { group in
+                            Menu("BEFORE \(group * 16 + 1)–\(min((group + 1) * 16, places.count))") {
+                                ForEach(Array(places.dropFirst(group * 16).prefix(16))) { target in
+                                    Button("Before \(target.name) · BAR \(Int(target.beat / beatsPerBar) + 1)") {
+                                        session.moveArrangementSection(id, before: target.id)
+                                    }
+                                }
+                            }
+                        }
+                        if sourceIndex + 1 < ordered.count {
+                            Button("To the End") { session.moveArrangementSection(id, before: nil) }
+                        }
+                    }
+                }
                 Button("Remove Marker", role: .destructive) { session.removeArrangementMarker(id) }
             } else {
                 Button("Add Marker Here") { session.addArrangementMarker(at: markerMenuBeat) }

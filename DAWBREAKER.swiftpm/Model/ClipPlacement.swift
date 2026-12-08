@@ -8,6 +8,10 @@ enum ClipPlacement {
         let field: Field
         let track: UUID
         let region: UUID
+        /// Spot after a drag (Model/DragEditMode.swift): the other selected clips, moved the
+        /// same distance, and the dropped place to fill in.
+        var group: [UUID] = []
+        var suggested: Double? = nil
     }
 
     /// Beats from the song or source start. A frame suffix enters an exact sample position

@@ -503,7 +503,7 @@ struct RegionView: View {
         let now = middleDrag(g)
         let target = now.beat
         if dragMode == .copy {
-            dragDX = CGFloat((session.snapBeat(target) - region.startBeats) * pointsPerBeat)
+            dragDX = CGFloat((session.dragBeat(target) - region.startBeats) * pointsPerBeat)
             dragDY = laneDY(now)
             if let group { session.regionGroupDrag = RegionGroupDrag(ids: Set(group.keys), dx: dragDX, dy: dragDY, copy: true) }
         } else if dragMode == .move {
@@ -808,7 +808,10 @@ struct RegionView: View {
                 case .move:
                     let target = now.beat
                     let rows = session.laneRows(from: track.id, y: now.laneY)
-                    if let group {
+                    if session.dragEditMode == .spot {
+                        // Spot: back where it was; type the exact place (in time only).
+                        session.spotAfterDrag(anchor: region.id, trackID: track.id, group: group.map { Array($0.keys) } ?? [], droppedAt: target)
+                    } else if let group {
                         session.moveRegionGroup(group, anchor: region.id, toBeat: target, rows: rows, commit: true)
                     } else if rows != 0 {
                         session.moveRegion(region.id, fromTrack: track.id, rows: rows, toBeat: target)

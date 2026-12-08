@@ -874,6 +874,11 @@ struct AppViewPane: View {
                     SettingsChoice(options: AutoCrossfade.choices, selected: app.autoCrossfadeMs, label: AutoCrossfade.label) { app.autoCrossfadeMs = $0 }
                 }
             }
+            SettingsSection(header: "Audio Edits", footer: "Snap to Zero Crossings: a cut or trimmed edge of an audio clip moves from the grid line to the nearest point within 10 ms where the sound crosses zero, so it starts and stops without a click. Clips that follow the tempo stay on the grid. Also in the Tracks area's Snap menu, with the Drag modes: Grid lands on the snap, Slip lands exactly where you let go, Spot opens Spot Position… with the dropped place filled in.") {
+                SettingsRow(title: "Snap to Zero Crossings", last: true) {
+                    SettingsChoice(options: [true, false], selected: app.snapToZeroCrossings, label: { $0 ? "On" : "Off" }) { app.snapToZeroCrossings = $0 }
+                }
+            }
             SettingsSection(header: "Grid Lines", footer: "Background: the grid is behind the regions. Foreground: it is drawn over them, so it shows through every region.") {
                 SettingsRow(title: "Placement", last: true) {
                     SettingsChoice(options: GridPlacement.allCases, selected: app.gridPlacement, label: \.rawValue) { app.gridPlacement = $0; session.appSettingsChanged() }

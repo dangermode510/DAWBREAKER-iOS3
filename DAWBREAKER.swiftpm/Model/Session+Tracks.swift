@@ -149,7 +149,27 @@ extension Session {
     /// Renders selected source tracks to editable regions, using the same cancellable offline
     /// render and one undoable project change as Freeze.
     func commitTracksToAudio(_ ids: [UUID]) {
-        renderTracks(ids, committingToAudio: true)
+        // A frozen track commits its freeze render at once; the rest render first.
+        let frozen = ids.filter { project.track($0)?.frozenClipID != nil }
+        if !frozen.isEmpty { commitFrozenTracks(frozen) }
+        let rest = ids.filter { !frozen.contains($0) }
+        if !rest.isEmpty { renderTracks(rest, committingToAudio: true) }
+    }
+
+    /// Frozen tracks: their freeze renders become their regions, one undo step, no new render.
+    private func commitFrozenTracks(_ ids: [UUID]) {
+        let jobs: [(UUID, Region, String)] = ids.compactMap { id in
+            guard let t = project.track(id), let clipID = t.frozenClipID,
+                  let clip = project.audioClips.first(where: { $0.id == clipID }) else { return nil }
+            let length = Double(clip.frames) / max(clip.sampleRate, 1) * project.tempo / 60
+            return (id, Region(kind: .audio, name: "\(t.name) COMMIT", startBeats: 0, lengthBeats: length, audioClipID: clipID), t.name)
+        }
+        guard !jobs.isEmpty else { return }
+        for (id, _, _) in jobs { engine.deferredPluginTracks.remove(id) }
+        edit(jobs.count == 1 ? "Commit \(jobs[0].2) to Audio" : "Commit \(jobs.count) tracks to Audio") { p in
+            for (id, region, _) in jobs { p.update(id) { $0.flattenToAudio(region) } }
+        }
+        flash(jobs.count == 1 ? "\(jobs[0].2) COMMITTED TO AUDIO" : "\(jobs.count) TRACKS COMMITTED TO AUDIO")
     }
 
     private func renderTracks(_ ids: [UUID], committingToAudio: Bool) {
@@ -234,29 +254,8 @@ extension Session {
                     let region = Region(kind: .audio, name: "\(t.name) COMMIT", startBeats: 0,
                                         lengthBeats: length, audioClipID: clipID)
                     p.audioClips.append(clip)
-                    p.update(trackID) { t in
-                        t.kind = .audio
-                        t.instrument = nil
-                        t.midiRack = MidiRack()
-                        t.rack = Rack()
-                        t.console = ChannelConsole.newChannel
-                        t.inputTrimDecibels = 0
-                        t.regions = [region]
-                        t.automation.removeAll { lane in
-                            if case .parameter = lane.target { return true }
-                            if case .dryWet = lane.target { return true }
-                            return false
-                        }
-                        t.modulation.routes.removeAll { route in
-                            if case .parameter = route.target { return true }
-                            if case .dryWet = route.target { return true }
-                            return false
-                        }
-                        t.frozenClipID = nil
-                        t.freezeThrough = nil
-                        t.recordArmed = false
-                        t.testSignal = nil
-                    }
+                    // Only what the render holds leaves the track (Model/TrackFlatten.swift).
+                    p.update(trackID) { $0.flattenToAudio(region) }
                 }
                 self.flash("\(t.name) COMMITTED TO AUDIO")
                 completion(.frozen, t.name)

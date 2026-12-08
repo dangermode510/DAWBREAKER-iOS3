@@ -173,7 +173,7 @@ extension Session {
     }
 
     func moveRegion(_ id: UUID, trackID: UUID, toBeat: Double, commit: Bool) {
-        let start = snapBeat(toBeat)
+        let start = dragBeat(toBeat)
         if commit {
             edit("Move region") { $0.update(trackID) { $0.update(region: id) { $0.startBeats = start } } }
         } else {
@@ -196,7 +196,7 @@ extension Session {
         }
         let target = shown[to].id
         var moved = region
-        moved.startBeats = snapBeat(toBeat)
+        moved.startBeats = dragBeat(toBeat)
         edit("Move region") { p in
             p.update(trackID) { $0.regions.removeAll { $0.id == id } }
             p.update(target) { $0.regions.append(moved) }
@@ -225,12 +225,17 @@ extension Session {
     func placeClip(_ request: ClipPlacement.Request, text: String) {
         guard let value = placementBeat(request, text: text),
               let original = project.track(request.track)?.region(request.region) else { return }
+        // Spot after a drag of a selection: the others move the same distance.
+        let delta = value - original.startBeats
+        let others = request.field == .spot ? regionOrigins(Set(request.group)) : [:]
+        let othersEnd = others.values.map { $0.region.endBeats + delta }.max() ?? 0
         edit(request.field.rawValue) { p in
             p.update(request.track) { t in t.update(region: request.region) { r in
                 if request.field == .spot { r.startBeats = value } else { r.offsetBeats = value }
             } }
             if request.field == .spot {
-                p.lengthBars = SongEnd.grown(bars: p.lengthBars, toCover: value + original.lengthBeats,
+                for (id, o) in others { p.update(o.track) { $0.update(region: id) { $0.startBeats = max(0, o.region.startBeats + delta) } } }
+                p.lengthBars = SongEnd.grown(bars: p.lengthBars, toCover: max(value + original.lengthBeats, othersEnd),
                                              beatsPerBar: p.timeSignature.beatsPerBar)
             }
         }
@@ -252,9 +257,15 @@ extension Session {
     /// Trim: drag the start (left) or end (right) edge. The content stays where it was.
     func trimRegion(_ id: UUID, trackID: UUID, leftEdgeTo: Double? = nil, rightEdgeTo: Double? = nil, commit: Bool) {
         // Snap first: snapBeat reads `project`, which must not happen inside project.update.
-        let left = leftEdgeTo.map { commit ? snapBeat($0) : $0 }
-        let right = rightEdgeTo.map { commit ? snapBeat($0) : $0 }
         let original = liveEditBase?.track(trackID)?.region(id) ?? project.track(trackID)?.region(id)
+        // On release: the drag mode's landing, then an audio edge to a zero crossing (if set).
+        func land(_ x: Double) -> Double {
+            guard commit else { return x }
+            let b = dragBeat(x)
+            return original.map { zeroCrossingEdge(b, of: $0) } ?? b
+        }
+        let left = leftEdgeTo.map(land)
+        let right = rightEdgeTo.map(land)
         func apply(_ r: inout Region) {
             if let original { r = original }
             if let x = left { r = r.trimmingStart(to: x) }
@@ -322,8 +333,9 @@ extension Session {
     /// edges, so the section becomes its own region(s), and select the section's region.
     func isolateMarquee(_ m: MarqueeRange) {
         guard m.end > m.start else { return }
+        let cuts = m.tracks.map { ($0, zeroCrossingCut(m.start, trackID: $0), zeroCrossingCut(m.end, trackID: $0)) }
         edit("Split at selection") { p in
-            for id in m.tracks { p.update(id) { t in t.split(at: m.start); t.split(at: m.end) } }
+            for (id, a, b) in cuts { p.update(id) { t in t.split(at: a); t.split(at: b) } }
         }
         if let first = m.tracks.first, let r = project.track(first)?.regions.first(where: { abs($0.startBeats - m.start) < 1e-6 }) {
             selectedRegionID = r.id
@@ -340,7 +352,7 @@ extension Session {
         guard shown.indices.contains(to), shown[to].kind == shown[from].kind else {
             flash("A COPY CAN ONLY GO ON A TRACK OF THE SAME KIND"); return
         }
-        let start = snapBeat(toBeat)
+        let start = dragBeat(toBeat)
         guard start != copy.startBeats || rows != 0 else { return }   // dropped where it started: nothing to copy
         copy.id = UUID()
         copy.startBeats = start
@@ -393,7 +405,8 @@ extension Session {
     func scissorsBeat(_ beat: Double) -> Double { snapBeat(beat) }
 
     func splitRegion(trackID: UUID, atBeat: Double) {
-        let cut = scissorsBeat(atBeat)          // snap first: never read `project` inside an edit
+        // Snap (and zero crossing) first: never read `project` inside an edit.
+        let cut = zeroCrossingCut(scissorsBeat(atBeat), trackID: trackID)
         edit("Split region") { $0.update(trackID) { $0.split(at: cut) } }
     }
 

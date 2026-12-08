@@ -34,4 +34,5 @@ grep -Fq 'map.x(marker.beat)' "$app/UI/TracksRuler.swift"
 grep -Fq 'ArrangementMarkerSelfTest.run' "$app/Tests/SelfTest.swift"
 grep -Fq 'arrangementSectionRegressions(check)' "$app/Tests/SelfTest.swift"
 grep -Fq 'session.swapArrangementSections' "$app/UI/TracksRuler.swift"
+grep -Fq 'session.moveArrangementSection' "$app/UI/TracksRuler.swift"
 echo 'arrangementmarkers wiring: passed'

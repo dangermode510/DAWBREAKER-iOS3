@@ -131,3 +131,16 @@ func vDSP_zvma(_ a: UnsafePointer<DSPSplitComplex>, _ sa: vDSP_Stride, _ b: Unsa
         w.realp[k] = r; w.imagp[k] = i
     }
 }
+
+// Audio to MIDI (Engine/AudioToMIDI.swift, tools/audiotomidi): the window and the multiply.
+let vDSP_HANN_NORM: Int32 = 2
+let vDSP_HANN_DENORM: Int32 = 0
+/// Same as vDSP: w[n] = W · 0.5 · (1 − cos(2πn / N)), W = 0.8165 normalized, 1 denormalized.
+func vDSP_hann_window(_ c: UnsafeMutablePointer<Float>, _ n: vDSP_Length, _ flag: Int32) {
+    let w: Double = flag & vDSP_HANN_NORM != 0 ? 0.8165 : 1
+    for i in 0..<Int(n) { c[i] = Float(w * 0.5 * (1 - cos(2 * Double.pi * Double(i) / Double(n)))) }
+}
+func vDSP_vmul(_ a: UnsafePointer<Float>, _ sa: vDSP_Stride, _ b: UnsafePointer<Float>, _ sb: vDSP_Stride,
+               _ c: UnsafeMutablePointer<Float>, _ sc: vDSP_Stride, _ n: vDSP_Length) {
+    for i in 0..<Int(n) { c[i * sc] = a[i * sa] * b[i * sb] }
+}

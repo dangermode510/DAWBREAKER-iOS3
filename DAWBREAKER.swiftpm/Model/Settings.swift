@@ -506,6 +506,8 @@ final class AppSettings: ObservableObject {
     @Published var cmdReadout: Bool { didSet { save("cmdReadout", cmdReadout); CmdReadout.shared.on = cmdReadout } }
     /// Settings › General › Smoothness › Lag Finder (UI/LagFinder.swift): off by default.
     @Published var lagFinder: Bool { didSet { save("lagFinder", lagFinder) } }
+    /// Settings › App › View › Audio Edits (Model/ClipZeroCrossing.swift): off by default.
+    @Published var snapToZeroCrossings: Bool { didSet { save("snapToZeroCrossings", snapToZeroCrossings) } }
     // Export (Export Mix window, the Projects deck's DUB): WAV 24-bit at the project rate by default.
     @Published var exportOptions: ExportOptions {
         didSet { if let data = try? JSONEncoder().encode(exportOptions) { save("exportOptions", data) } }
@@ -584,6 +586,7 @@ final class AppSettings: ObservableObject {
         contextualToolSwitching = bool("contextualToolSwitching", true)
         cmdReadout = bool("cmdReadout", false)
         lagFinder = bool("lagFinder", false)
+        snapToZeroCrossings = bool("snapToZeroCrossings", false)
         exportOptions = (d.data(forKey: AppSettings.prefix + "exportOptions")).flatMap { try? JSONDecoder().decode(ExportOptions.self, from: $0) } ?? ExportOptions()
         autoCrossfadeMs = min(max(double("autoCrossfadeMs", 0), 0), 50)
         shortcutOverrides = (d.data(forKey: AppSettings.prefix + "shortcutOverrides")).flatMap { try? JSONDecoder().decode([String: KeyChord].self, from: $0) } ?? [:]

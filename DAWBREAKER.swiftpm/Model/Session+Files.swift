@@ -141,6 +141,7 @@ extension Session {
         v.automationLanes = automationTarget
         v.metronomeOn = metronomeOn
         v.arrangeSnap = arrangeSnap
+        v.dragEditMode = dragEditMode
         v.editorSnap = editorSnap
         v.editorPointsPerBeat = editorPointsPerBeat
         v.editorRowHeight = editorRowHeight
@@ -169,6 +170,7 @@ extension Session {
         if audioEditor.snap != SnapValue.smartDefault { audioEditor.snap = SnapValue.smartDefault }
         guard let v = saved else {
             arrangeSnap = SnapValue.smartDefault
+            dragEditMode = .grid
             editorSnap = SnapValue.smartDefault
             select(project.tracks.first?.id)
             engine.post(.returnToStart)
@@ -181,6 +183,7 @@ extension Session {
         automationTarget = v.automationLanes
         if metronomeOn != v.metronomeOn { metronomeOn = v.metronomeOn; engine.setMetronome(v.metronomeOn) }
         arrangeSnap = v.arrangeSnap
+        dragEditMode = v.dragEditMode
         editorSnap = v.editorSnap
         editorPointsPerBeat = v.editorPointsPerBeat
         editorRowHeight = v.editorRowHeight

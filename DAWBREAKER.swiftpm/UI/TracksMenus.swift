@@ -261,7 +261,7 @@ struct TrackMenu: View {
                 Label((track.frozenClipID != nil ? "Unfreeze" : "Freeze") + (many ? " Selected Tracks" : ""), systemImage: "snowflake")
             }
         }
-        if track.kind == .audio || track.kind == .midi, track.frozenClipID == nil {
+        if track.kind == .audio || track.kind == .midi {
             Button {
                 session.commitTracksToAudio(ids)
             } label: {

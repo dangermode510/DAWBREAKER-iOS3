@@ -335,7 +335,7 @@ extension Session {
 
     /// Split tool: cut the region under `beat` there (snapped).
     func audioSplit(_ trackID: UUID, at beat: Double) {
-        let cut = audioSnap(beat)
+        let cut = zeroCrossingCut(audioSnap(beat), trackID: trackID)
         edit("Split region") { $0.update(trackID) { $0.split(at: cut) } }
     }
 
@@ -556,18 +556,21 @@ extension Session {
     func audioSplitAtPlayhead(_ trackID: UUID) {
         let ph = playheadBeats
         guard project.track(trackID)?.regions.contains(where: { $0.startBeats < ph && $0.endBeats > ph }) == true else { flash("NO REGION UNDER THE PLAYHEAD"); return }
-        edit("Split at playhead") { $0.update(trackID) { $0.split(at: ph) } }
+        let cut = zeroCrossingCut(ph, trackID: trackID)
+        edit("Split at playhead") { $0.update(trackID) { $0.split(at: cut) } }
     }
 
     func audioSplitAtLocators(_ trackID: UUID) {
         let tr = project.transport
         guard tr.loopEndBeats > tr.loopStartBeats else { return }
-        edit("Split at locators") { $0.update(trackID) { t in t.split(at: tr.loopStartBeats); t.split(at: tr.loopEndBeats) } }
+        let a = zeroCrossingCut(tr.loopStartBeats, trackID: trackID), b = zeroCrossingCut(tr.loopEndBeats, trackID: trackID)
+        edit("Split at locators") { $0.update(trackID) { t in t.split(at: a); t.split(at: b) } }
     }
 
     func audioSplitAtRange(_ trackID: UUID) {
         guard let r = audioEditor.range else { flash("DRAW A RANGE IN SELECT MODE FIRST"); return }
-        edit("Split at selection") { $0.update(trackID) { t in t.split(at: r.lowerBound); t.split(at: r.upperBound) } }
+        let a = zeroCrossingCut(r.lowerBound, trackID: trackID), b = zeroCrossingCut(r.upperBound, trackID: trackID)
+        edit("Split at selection") { $0.update(trackID) { t in t.split(at: a); t.split(at: b) } }
         audioEditor.selection = Set(project.track(trackID)?.regions.filter { $0.startBeats >= r.lowerBound - 1e-6 && $0.endBeats <= r.upperBound + 1e-6 }.map(\.id) ?? [])
         audioEditor.range = nil
     }
