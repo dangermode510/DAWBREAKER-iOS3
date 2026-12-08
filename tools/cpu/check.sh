@@ -135,7 +135,8 @@ if only == nil || only == "PRESS" {
     let m = PressModule(descriptor: PressModule.descriptor)
     m.prepare(sampleRate: 48000, maximumFrames: n)
     for spec in PressModule.descriptor.parameters { m.setParameter(spec.id, value: spec.defaultValue) }
-    var env = DAWEnvelopeFollower(); env.set(attack: 0.0005, release: 0.0005, sampleRate: 48000)
+    // The detector's 5 ms mean-square window (PRESS averages over a waveform, 521801c).
+    var env = DAWEnvelopeFollower(); env.set(attack: 0.005, release: 0.005, sampleRate: 48000)
     var gr = GainSmoother(); gr.set(attack: 0.003, release: 0.15, sampleRate: 48000)
     var gc = GainComputer(); gc.thresholdDB = -18; gc.ratio = 4; gc.kneeDB = 10
     let l = UnsafeMutablePointer<Float>.allocate(capacity: n), r = UnsafeMutablePointer<Float>.allocate(capacity: n)

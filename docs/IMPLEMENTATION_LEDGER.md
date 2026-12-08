@@ -876,7 +876,7 @@ Built (Batches 9–10, 25, and 2026-12-08 for the hardware faces): engine, model
 |---|---|
 | Q-Sampler slicing (transient, manual), zero crossing, reverse, Follow Tempo, BPM and key | Built |
 | Drag slices to MIDI, normalise, optimise (Trim Silence), reverse per slice, sixteen typing keys, C1 chromatic default | Built (Batch 28) |
-| Link import | Waiting on the owner's choice (the bundled video-page extractor breaks the names rule and that site's terms) |
+| Link import | Built: Q-Sampler IMPORT LINK (Engine/SampleVideoSource.swift, the bundled extractor in Vendor/); kept as it is by the owner's choice on 2026-12-08 |
 | Velocity layers, round robin, choke, per-pad pitch/env, kit classification, drum short names | Built (BreaKing; short names Batch 28) |
 | Per-pad independent outputs | Built for BreaKing (Batch 29); Q-Sampler slices share one output |
 | Offline stem separation | Built (HTDemucs, off the audio thread) |

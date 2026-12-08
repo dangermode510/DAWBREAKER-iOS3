@@ -351,6 +351,7 @@ private struct QSHeader: View {
                 .contentShape(Rectangle())
             }
             Spacer(minLength: 8)
+            QSVideoLinkField(sampler: sampler)
             // MIDI: drag the slices out as a MIDI file onto a track (or tap: a region on this track).
             if p.mode == .slice, sampler.sample != nil {
                 Button { session.slicesToMIDIRegion(sampler) } label: {
@@ -1648,14 +1649,11 @@ private struct QSLinkImport: View {
             let sound: SampleLinkImport.Sound
             switch request.source {
             case .lookup(let id):
-                if let cached = SampleLinkImport.remembered(id) {
-                    sound = cached
-                } else {
-                    sound = try await SampleVideoSource.shared.download(id)
-                    created = sound
-                }
+                let got = try await QSLinkLoader.sound(videoID: id)
+                sound = got.sound
+                if got.temporary { created = sound }
             case .link(let url):
-                sound = try await SampleLinkImport.download(url, forceWAV: true)
+                sound = try await QSLinkLoader.sound(direct: url)
                 created = sound
             case .file(let url):
                 sound = try await SampleLinkImport.wav(from: url, name: url.deletingPathExtension().lastPathComponent)
@@ -1676,6 +1674,99 @@ private struct QSLinkImport: View {
             dismiss()
         } catch let problem {
             if !Task.isCancelled, job?.id == request.id { error = problem.localizedDescription }
+        }
+    }
+}
+
+// MARK: - Video Links (the header's field and the Import Link sheet share one loader)
+
+/// A pasted link to a sound file ready to load: a video page's audio (kept per video, so the
+/// same link twice downloads once), or a direct media file converted to WAV.
+private enum QSLinkLoader {
+    /// `temporary`: the file was made for this load (removed if the load doesn't happen).
+    @MainActor static func sound(videoID id: String) async throws -> (sound: SampleLinkImport.Sound, temporary: Bool) {
+        if let cached = SampleLinkImport.remembered(id) { return (cached, false) }
+        return (try await SampleVideoSource.shared.download(id), true)
+    }
+
+    @MainActor static func sound(direct url: URL) async throws -> SampleLinkImport.Sound {
+        try await SampleLinkImport.download(url, forceWAV: true)
+    }
+}
+
+/// The header's Video Links field: paste a link, Return or ↓ loads its audio into this
+/// Q-Sampler (analyzed and sliced as the Import Link sheet does). Busy: a spinner in place of
+/// ↓ and the field locked; a failure says why in the top display and keeps the link to fix.
+private struct QSVideoLinkField: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @SessionRef private var session: Session
+    @ObservedObject var sampler: QuickSamplerInstance
+    @State private var link = ""
+    @State private var busy = false
+    @FocusState private var focused: Bool
+
+    private var ready: Bool { !busy && SampleLink.url(link) != nil }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("VIDEO LINKS").font(.system(size: 8, weight: .bold)).kerning(0.8)
+                .foregroundStyle(Hardware.Face.textSecondary).fixedSize()
+            TextField("Paste a link", text: $link)
+                .font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.Face.textPrimary)
+                .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                .submitLabel(.go).focused($focused)
+                .onSubmit { load() }
+                .disabled(busy)
+            ZStack {
+                if busy {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Button { load() } label: {
+                        Image(systemName: "arrow.down.circle.fill").font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(ready ? Hardware.Face.accent : Hardware.Face.textSecondary)
+                            .frame(width: 30, height: 30).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!ready)
+                    .accessibilityLabel("Load the video link's audio")
+                }
+            }
+            .frame(width: 30, height: 30)
+        }
+        .padding(.leading, 10).padding(.trailing, 2)
+        .frame(minWidth: 180, idealWidth: 280, maxWidth: 300, minHeight: 30)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.Face.control))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(focused ? Hardware.Face.accent : Color.clear, lineWidth: 1))
+    }
+
+    private func load() {
+        guard ready, let url = SampleLink.url(link) else { return }
+        focused = false
+        busy = true
+        let previousFile = sampler.patch.sampleFile
+        Task { @MainActor in
+            defer { busy = false }
+            do {
+                let id = SampleLink.videoID(url)
+                let sound: SampleLinkImport.Sound
+                var temporary = true
+                if let id {
+                    let got = try await QSLinkLoader.sound(videoID: id)
+                    sound = got.sound; temporary = got.temporary
+                } else {
+                    sound = try await QSLinkLoader.sound(direct: url)
+                }
+                // Another sample went in meanwhile: that one stays, this download goes.
+                guard sampler.patch.sampleFile == previousFile else {
+                    if temporary { try? FileManager.default.removeItem(at: sound.url) }
+                    return
+                }
+                if let id { SampleLinkImport.remember(sound, for: id) }
+                sampler.loadLinkedSample(fileName: sound.file, name: sound.name)
+                link = ""
+            } catch {
+                session.flash("VIDEO LINK: \(error.localizedDescription.uppercased())")
+            }
         }
     }
 }

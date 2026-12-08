@@ -1,3 +1,6 @@
+## Q-Sampler Video Links field
+- **Next build:** UI/QuickSamplerFace.swift QSVideoLinkField (header, after the sample menu: paste, Return or ↓, spinner, failures in the top display) and QSLinkLoader (shared with the Import Link sheet: per-video saved copy, direct media links to WAV).
+
 ## Build 238 Full Diagnostics fixes
 - **Next build:** Model/AppStateConvert.swift RackModule reads parameter values as a JSON object or the rack app's flat [id, value, …] list (500 RACK app songs convert again); Engine/DubEncoder.swift TPDFDither clamps with plain compares; Engine/StressTest.swift settles until every quiet slot sleeps (20 s cap); test expectations updated (Tests/MIDIKeyboardSelfTest, SelfTest, PluginWindowSessionSelfTest, EffectHardwareSelfTest, CopyDragSessionSelfTest); ProjectRecall / Monitor checks report what they saw. tools/builtinapps.
 

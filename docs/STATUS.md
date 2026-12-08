@@ -6,7 +6,13 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-08): fixes from the build 238 Full Diagnostics run
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-08): Video Links field in Q-Sampler
+
+- **VIDEO LINKS** sits in Q-Sampler's header, beside the sample menu. Paste a link and press Return or ↓: its audio loads into this Q-Sampler, analyzed for BPM and key and sliced, the same as Import Video / Media Link… (which stays in the sample menu). A spinner shows while it downloads; a link that can't load says why in the top display and stays in the field to fix. The same video twice loads from the copy already saved.
+- The CPU check's PRESS reference now uses the detector's 5 ms mean-square window, as PRESS itself does: it matches exactly (0.0000 dB), PRESS 0.13 % of a core. Link import keeps the bundled video extractor, as chosen.
+- Checks on Linux: tools/uicalls, frame, motion, qshotcues, qsplayhead, sampleslices, getstarted, trackpad. Not yet built for iPad.
+
+## What changed (2026-12-08): fixes from the build 238 Full Diagnostics run
 
 - **Old songs with the 500 RACK app's plug-in** now open with its modules in a native 500 RACK insert, knobs and all. The app writes each module's knobs as a flat list, which DAWBREAKER could not read, so the whole rack was left as the old plug-in; both layouts read now.
 - **16-bit exports** clamp an over to the top 16-bit step with plain comparisons, so a sample above full scale (or a broken one) can never wrap.
