@@ -573,8 +573,7 @@ struct BrowserPanel: View {
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
             }
             .padding(.horizontal, 14).frame(height: 40)
-            .background(Hardware.listRow)
-            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 46) }
+            .background(LibraryRowPlate(fill: Hardware.listRow))
         }
         .buttonStyle(.plain)
     }

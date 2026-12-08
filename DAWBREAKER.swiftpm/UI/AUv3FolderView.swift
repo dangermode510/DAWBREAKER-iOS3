@@ -81,8 +81,8 @@ struct AUv3FolderView: View {
                 Spacer()
                 Text("AUv3").font(Hardware.label(7)).foregroundStyle(Hardware.textSecondary)
             }
-            .padding(.leading, 18).padding(.trailing, 14).frame(height: 44).background(Color.clear)
-            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 18) }
+            .padding(.leading, 18).padding(.trailing, 14).frame(height: 44)
+            .background(LibraryRowPlate(fill: .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

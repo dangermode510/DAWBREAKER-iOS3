@@ -70,7 +70,7 @@ struct RulerView: View {
         let barStep = RulerBars.step(pointsPerBar: Double(ppb) * beatsPerBar)
         let numbered = map.lines(step: beatsPerBar * Double(barStep), width: width + 40)
         ZStack(alignment: .topLeading) {
-            Rectangle().fill(Hardware.rail)
+            Rectangle().fill(Hardware.rulerFill)
             // Before bar 1 (only after a zoom near the song start): shaded, no numbers.
             if startBeat < 0 {
                 Rectangle().fill(Color.black.opacity(0.22))
@@ -117,7 +117,7 @@ struct RulerView: View {
             if chordH > 0 {
                 // The global chord guide uses the same beat map as the clips and bar ticks.
                 // Only visible names become views; the project holds at most 256 events.
-                Rectangle().fill(Hardware.rail.opacity(0.7))
+                Rectangle().fill(Hardware.rulerFill.opacity(0.7))
                     .frame(width: width, height: chordH).offset(y: cycleH)
                     .allowsHitTesting(false)
                 ForEach(session.project.chordTrack.filter { map.x($0.beat) >= -40 && map.x($0.beat) < width }) { chord in

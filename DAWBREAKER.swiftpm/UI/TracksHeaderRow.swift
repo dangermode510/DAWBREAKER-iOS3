@@ -116,11 +116,11 @@ struct TrackHeaderRow: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background {
             if paletteWatch.spatial {
-                // A light glass pane on the shared background (2026-12-08): the side cards' cover,
-                // the frost's light, a sheen and the rim; the selected track a step lighter.
+                // A glass plate on the thin frost (2026-12-08), like the Library rows: the frost's
+                // light, a sheen and the rim; the selected track a step lighter.
                 let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
                 let fill = selected ? Hardware.control : Hardware.panel
-                shape.fill(SpatialLook.frost(fill, opacity: SpatialLook.cardOpacity(paletteWatch) + (selected ? 0.12 : 0)))
+                shape.fill(SpatialLook.frost(fill, opacity: SpatialLook.plateOpacity(paletteWatch) + (selected ? 0.12 : 0)))
                     .overlay { shape.fill(SpatialLook.glow(paletteWatch)) }
                     .overlay { shape.fill(SpatialLook.sheen(paletteWatch)) }
                     .overlay { shape.strokeBorder(SpatialLook.rim(paletteWatch), lineWidth: 1) }
