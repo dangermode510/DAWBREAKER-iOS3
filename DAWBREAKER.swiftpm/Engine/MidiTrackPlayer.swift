@@ -128,7 +128,9 @@ final class MidiPlan {
     /// content to fill its length; every note is clipped to the region it sits in.
     /// `shape`: the track's Inspector playback parameters (Model/TrackPlayback.swift): notes a
     /// limit keeps out are left out, the rest transposed and offset, everything moved by Delay.
-    static func build(regions: [Region], shape: MidiShape = .neutral) -> MidiPlan {
+    /// `follow`: Follow Chords (Model/ChordFollow.swift): each note as played moved to fit the
+    /// chord at its start (after the shape's transposition).
+    static func build(regions: [Region], shape: MidiShape = .neutral, follow: ChordFollowMap? = nil) -> MidiPlan {
         var events: [Event] = []
         var controls: [Control] = []
         let delay = shape.delayBeats
@@ -154,7 +156,8 @@ final class MidiPlan {
                     let on = q(GrooveSwing.warp(r.startBeats + repeatStart + s, amount: r.swing, step: r.swingStep) + regionDelay)
                     let off = q(GrooveSwing.warp(r.startBeats + repeatStart + e, amount: r.swing, step: r.swingStep) + regionDelay)
                     let chance = n.chance.map { UInt8(max(0, min(100, ($0 * 100).rounded()))) } ?? 100
-                    guard let played = shape.note(pitch: max(0, min(127, n.pitch)), velocity: max(1, min(127, n.velocity))) else { continue }
+                    guard var played = shape.note(pitch: max(0, min(127, n.pitch)), velocity: max(1, min(127, n.velocity))) else { continue }
+                    if let follow { played.pitch = follow.pitch(played.pitch, at: r.startBeats + repeatStart + s) }
                     let every = max(n.repeatEvery ?? 1, 1)
                     let pass = min(max(1, n.repeatPass ?? 1), every) - 1
                     let phase = UInt8((UInt(pass) + UInt(every) - repetition % UInt(every)) % UInt(every))

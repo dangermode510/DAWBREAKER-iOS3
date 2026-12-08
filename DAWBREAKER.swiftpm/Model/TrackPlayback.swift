@@ -30,6 +30,8 @@ struct TrackPlayback: Codable, Equatable {
     var delayMs: Double = 0
     var noTranspose = false
     var noReset = false
+    /// Follow Chords (Model/ChordFollow.swift): the regions' notes follow the Chord Track.
+    var chordFollow: ChordFollow = .off
 
     static let transposeRange = -96...96
     static let velocityRange = -99...99
@@ -51,6 +53,7 @@ struct TrackPlayback: Codable, Equatable {
         delayMs = ((try? c.decodeIfPresent(Double.self, forKey: .delayMs)) ?? nil).map { max(-500, min(500, $0)) } ?? 0
         noTranspose = (try? c.decodeIfPresent(Bool.self, forKey: .noTranspose)) ?? false
         noReset = (try? c.decodeIfPresent(Bool.self, forKey: .noReset)) ?? false
+        chordFollow = (try? c.decodeIfPresent(ChordFollow.self, forKey: .chordFollow)) ?? .off
     }
 
     /// Every value where it does nothing.

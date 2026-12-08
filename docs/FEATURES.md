@@ -806,6 +806,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - **Swipe across R** (audio tracks arm or disarm in one swipe, headers and mixer, one undo). Next build
 - **Momentary M / S** (hold 0.35 s: on only while held, no undo step). Next build
 - **Values on hover** on plug-in face knobs (vintage faces, Console E, Red Clip, MS26 screen, hardware, gear and approved faces; VirtualKnob with Show Knob Values off). Next build
+- **Follow Chords** (Track Inspector): MIDI tracks follow the Chord Track live (Chord Tones / Roots). Next build
 - **Snap to Zero Crossings** for audio cuts and trims (Settings and Snap menu). Next build
 - **Grid / Slip / Spot drag modes** in the Tracks area Snap menu. Next build
 - **Move Section To** any place (marker menu), any section length. Next build

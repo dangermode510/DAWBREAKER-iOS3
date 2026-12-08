@@ -34,7 +34,7 @@ awk '/^extension Session \{/{exit}
 "$SWIFTC" -O -wmo -swift-version 5 -module-name MemoryCheck -I "$here/cmalloc" -o "$W/memcheck" \
   "$here/../dspsession/stubs.swift" "$here/../dspsession/atomics_shim.swift" "$here/../cpu/vdsp_shim.swift" "$here/main.swift" "$A/Tests/MemorySelfTest.swift" \
   "$W/buf.swift" "$W/Spectral.swift" "$W/FFTConvolver.swift" "$W/RenderWorkers.swift" "$W/RenderAhead.swift" "$W/MidiActivity.swift" "$W/model.swift" "$W/key.swift" \
-  "$W/stockp.swift" "$W/tuneset.swift" "$W/SendModes.swift" "$W/MidiControls.swift" "$W/MidiTrackPlayer.swift" "$A/Model/TrackPlayback.swift" "$W/InternalMIDI.swift" \
+  "$W/stockp.swift" "$W/tuneset.swift" "$W/SendModes.swift" "$W/MidiControls.swift" "$W/MidiTrackPlayer.swift" "$A/Model/TrackPlayback.swift" "$A/Model/ChordFollow.swift" "$W/InternalMIDI.swift" \
   "$A"/Catalog/Modules/ApprovedModules.swift "$A"/Catalog/Modules/DynamicsModules.swift "$A"/Catalog/Modules/MidiModules.swift \
   "$A"/Catalog/Modules/ModuleBase.swift "$A"/Catalog/Modules/PitchModules.swift "$A"/Engine/PitchCorrection.swift "$A"/Catalog/Modules/TimeModules.swift \
   "$A"/Catalog/Modules/ToneModules.swift "$A"/Catalog/Modules/VisualModules.swift "$A"/Catalog/Modules/FXKit.swift "$A"/Catalog/Modules/FXKit2.swift "$A"/Catalog/Modules/FXAmps.swift "$A"/Catalog/Modules/FXDelay.swift "$A"/Catalog/Modules/FXDrive.swift "$A"/Catalog/Modules/FXFilters.swift "$A"/Catalog/Modules/FXModulation.swift "$A"/Catalog/Modules/FXModulation2.swift "$A"/Catalog/Modules/FXReverb.swift "$A"/Catalog/Modules/FXStrips.swift "$A"/Catalog/Modules/ModuleClock.swift "$A"/Catalog/Modules/ParameterDisplay.swift \

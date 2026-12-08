@@ -78,12 +78,13 @@ if !failed.isEmpty { exit(1) }
 SWIFT
 "$swiftc" -O "$work/stubs.swift" "$work/lifted.swift" "$app/Model/MIDIInputRouting.swift" "$app/Model/MidiControls.swift" \
   "$app/Model/Scales.swift" "$app/Model/PunchRecording.swift" "$app/Engine/Flashback.swift" "$app/Engine/MidiTrackPlayer.swift" \
-  "$app/Model/TrackPlayback.swift" "$app/Tests/TrackPlaybackSelfTest.swift" "$work/main.swift" -o "$work/trackplayback"
+  "$app/Model/TrackPlayback.swift" "$app/Model/ChordFollow.swift" "$app/Tests/TrackPlaybackSelfTest.swift" "$work/main.swift" -o "$work/trackplayback"
 "$work/trackplayback"
 
 fail=0
 rule() { if ! grep -q "$2" "$app/$1"; then echo "  FAIL $3"; fail=1; fi; }
-rule Engine/AudioEngine.swift 'MidiPlan.build(regions: trackRegions, shape: shape)' "regions must play through the track's shape"
+rule Engine/AudioEngine.swift 'MidiPlan.build(regions: trackRegions, shape: shape, follow: follow)' "regions must play through the track's shape and Follow Chords"
+rule Engine/AudioEngine.swift 'cached.follow == follow' "a chord change must rebuild a following track's plan"
 rule Engine/AudioEngine.swift 'cached.shape == shape' "a changed shape must rebuild the plan"
 rule Engine/AudioEngine.swift 'p.shape = shape' "live keys must play through the track's shape"
 rule Model/Session+Tracks.swift 'playback != after.playback' "a frozen track's playback parameters must be locked"

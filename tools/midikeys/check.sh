@@ -79,6 +79,6 @@ if pct > 2 { print("  FAIL over 2 % of a core"); failed.append("cpu") }
 if !failed.isEmpty { exit(1) }
 SWIFT
 "$swiftc" -O "$work/stubs.swift" "$work/lifted.swift" "$app/Model/MIDIInputRouting.swift" "$app/Model/MidiControls.swift" \
-  "$app/Model/Scales.swift" "$app/Model/PunchRecording.swift" "$app/Engine/Flashback.swift" "$app/Engine/MidiTrackPlayer.swift" "$app/Model/TrackPlayback.swift" \
+  "$app/Model/Scales.swift" "$app/Model/PunchRecording.swift" "$app/Engine/Flashback.swift" "$app/Engine/MidiTrackPlayer.swift" "$app/Model/TrackPlayback.swift" "$app/Model/ChordFollow.swift" \
   "$app/Tests/MIDIKeyboardSelfTest.swift" "$work/main.swift" -o "$work/midikeys"
 "$work/midikeys"

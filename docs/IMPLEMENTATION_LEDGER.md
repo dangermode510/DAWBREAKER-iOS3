@@ -809,7 +809,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Groove Pool | Built, Device | MIDI templates persist with the project and apply as one undoable edit; menu needs iPad validation |
 | Ghost notes from other tracks | Built | `Session+GhostNotes.swift` |
 | Chord detection and labels | Built | `Engine/ChordDetection.swift`, audio editor chords |
-| Global Chord Track | Partial | `Model/ChordTrack.swift`, `Model/ChordProgressions.swift`, `Model/Session+ChordTrack.swift`, `UI/TracksRuler.swift`: saved bounded song-wide chord events with existing chord shapes, ruler editing, undo/redo, six key-relative progressions, section-swap following, and editable MIDI creation. `Tests/ChordTrackSelfTest.swift` covers recall, boundaries, edit history, patterns, and MIDI generation. Live follow-chord composition remains. |
+| Global Chord Track | Built | `Model/ChordTrack.swift`, `Model/ChordProgressions.swift`, `Model/Session+ChordTrack.swift`, `UI/TracksRuler.swift`: saved bounded song-wide chord events with existing chord shapes, ruler editing, undo/redo, six key-relative progressions, section-swap following, and editable MIDI creation. `Tests/ChordTrackSelfTest.swift` covers recall, boundaries, edit history, patterns, and MIDI generation. Live follow-chord composition: Track Inspector › Follow Chords (Off / Chord Tones / Roots), `Model/ChordFollow.swift`, applied in `MidiPlan.build` and rebuilt on any chord change; R CHORD FOLLOW in `Tests/TrackPlaybackSelfTest.swift` (tools/trackplayback). |
 | Strum | Built | Strum & Expression |
 | Humanize | Built | |
 | Probability, ratchet, conditional trigs | Partial | Piano-roll chance, per-hit velocity ramp, ratchet and pass conditions built; hardware audition pending |

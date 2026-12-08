@@ -12,6 +12,39 @@ enum TrackPlaybackSelfTest {
         shape(check)
         plan(check)
         player(check)
+        chordFollow(check)
+    }
+
+    /// Follow Chords (Model/ChordFollow.swift): notes moved as they play to fit the Chord Track.
+    private static func chordFollow(_ check: (Bool, String) -> Void) {
+        // C major from beat 0, A minor from beat 4, G7 from beat 8.
+        let chords: [(beat: Double, root: Int, classes: [Int])] = [(4, 9, [0, 3, 7]), (0, 0, [0, 4, 7]), (8, 7, [0, 4, 7, 10])]
+        check(ChordFollowMap(mode: .off, chords: chords) == nil && ChordFollowMap(mode: .chordTones, chords: []) == nil,
+              "R CHORD FOLLOW: Off, or no chords, leaves the plan alone")
+        guard let tones = ChordFollowMap(mode: .chordTones, chords: chords),
+              let roots = ChordFollowMap(mode: .roots, chords: chords) else { check(false, "R CHORD FOLLOW: map refused"); return }
+        check(tones.pitch(62, at: 1) == 60 && tones.pitch(65, at: 1) == 64 && tones.pitch(66, at: 1) == 67 && tones.pitch(64, at: 1) == 64,
+              "R CHORD FOLLOW: Chord Tones moves to the nearest C major tone, a tie goes down, a fit stays")
+        check(tones.pitch(62, at: 5) == 60 && tones.pitch(66, at: 5) == 64 && tones.pitch(70, at: 9) == 71 && tones.pitch(74, at: 9) == 74 && tones.pitch(66, at: 9) == 65,
+              "R CHORD FOLLOW: the chord at the note's start counts (A minor at 4, G7 at 8)")
+        check(roots.pitch(40, at: 1) == 36 && roots.pitch(40, at: 5) == 45 && roots.pitch(40, at: 9) == 43,
+              "R CHORD FOLLOW: Roots moves a bass note to the nearest root")
+        check(ChordFollowMap(mode: .chordTones, chords: [(2, 0, [0, 4, 7])])?.pitch(61, at: 1) == 61 && tones.pitch(127, at: 1) == 127 && tones.pitch(0, at: 1) == 0,
+              "R CHORD FOLLOW: notes before the first chord play as written; pitches stay in 0 … 127")
+        var r = Region(kind: .midi, name: "FOLLOW", startBeats: 0, lengthBeats: 12)
+        for b in [1.0, 5.0, 9.0] { r.notes.append(MidiNote(pitch: 62, startBeats: b, lengthBeats: 0.5, velocity: 100)) }
+        r.notes.append(MidiNote(pitch: 62, startBeats: 3.5, lengthBeats: 1.0, velocity: 100))   // starts in C, rings into A minor
+        var pb = TrackPlayback(); pb.transpose = 12
+        let plan = MidiPlan.build(regions: [r], shape: pb.shape(songTranspose: 0, ignoresSong: false, tempo: 120), follow: tones)
+        let ons = plan.events.filter { $0.velocity > 0 }.map { Int($0.pitch) }
+        let offs = plan.events.filter { $0.velocity == 0 }.map { Int($0.pitch) }
+        check(ons == [72, 72, 72, 74] && offs.sorted() == ons.sorted(),
+              "R CHORD FOLLOW: the plan follows after Transpose, judged at each note's start, its note-off on the same pitch (got \(ons))")
+        check(r.notes.allSatisfy { $0.pitch == 62 }, "R CHORD FOLLOW: the region's notes never change")
+        var saved = TrackPlayback(); saved.chordFollow = .roots
+        let back = (try? JSONEncoder().encode(saved)).flatMap { try? JSONDecoder().decode(TrackPlayback.self, from: $0) }
+        check(back?.chordFollow == .roots && (try? JSONDecoder().decode(TrackPlayback.self, from: Data("{}".utf8)))?.chordFollow == .off,
+              "R CHORD FOLLOW: saved with the song; an older song opens with Off")
     }
 
     private static func shape(_ check: (Bool, String) -> Void) {

@@ -43,7 +43,7 @@ SWIFT
 cp "$here/main.swift" "$work/main.swift"
 "$swiftc" -O "$work/stubs.swift" "$work/lifted.swift" "$app/Model/MIDIInputRouting.swift" "$app/Model/MidiControls.swift" \
   "$app/Model/Scales.swift" "$app/Model/PunchRecording.swift" "$app/Engine/Flashback.swift" "$app/Engine/MidiTrackPlayer.swift" \
-  "$app/Model/TrackPlayback.swift" "$app/Model/RegionQuantize.swift" "$app/Model/Crossfades.swift" "$work/main.swift" -o "$work/crossfade"
+  "$app/Model/TrackPlayback.swift" "$app/Model/ChordFollow.swift" "$app/Model/RegionQuantize.swift" "$app/Model/Crossfades.swift" "$work/main.swift" -o "$work/crossfade"
 "$work/crossfade"
 
 fail=0

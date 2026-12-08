@@ -6,7 +6,12 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-08): zero-crossing edits, Grid / Slip / Spot drags, move any section, cleaner Commit to Audio
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-08): MIDI tracks follow the Chord Track
+
+- **Follow Chords** (Track Inspector, on a MIDI track, under No Reset): Off, Chord Tones or Roots. A following track plays each note of its clips moved to the nearest pitch that fits the Chord Track's chord at the note's start: Chord Tones for melodies and pads, Roots for bass lines. Ties go down; notes before the first chord play as written. The clips keep their notes; only playback moves them, after the track's Transpose. Change a chord in the ruler's Chord Track and the following tracks play the new chord at once, so a part can be written once and the harmony composed over it. Keys played live aren't moved, and Step Sequencer rows never follow. Saved with the song.
+- Checks on Linux: tools/trackplayback (Follow Chords: nearest tone and root, the chord at the note's start, ties, before the first chord, the plan after Transpose with note-offs on the same pitch, the clip untouched, saving). Not yet built for iPad or seen on a device.
+
+## What changed (2026-12-08): zero-crossing edits, Grid / Slip / Spot drags, move any section, cleaner Commit to Audio
 
 - **Snap to Zero Crossings** (Settings › App › View › Audio Edits, or the Tracks area's Snap menu › Audio Edits). On, a cut of an audio clip (Scissors, Split at Playhead, at Locators, at Selection, a Marquee cut) and a trimmed clip edge move from the grid line to the nearest point within 10 ms where the sound crosses zero, so the new edge starts and stops without a click. Clips that follow the tempo stay on the grid. Off by default.
 - **Drag modes** (the Tracks area's Snap menu › Drag). Grid: dragged clips, trimmed edges and Shift-drag copies land on the snap, as before. Slip: they land exactly where you let go, whatever the snap. Spot: a dragged clip goes back where it was and Spot Position… opens with the place you dropped it filled in; type the exact beat or sample frame (such as 48000f) and Apply moves it, with every selected clip the same distance, as one undo step. The Snap key reads Slip or Spot while those are on. Saved with the song.

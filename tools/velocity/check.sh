@@ -75,7 +75,7 @@ if !failed.isEmpty { exit(1) }
 SWIFT
 "$swiftc" -O "$work/stubs.swift" "$work/lifted.swift" "$app/Model/MIDIInputRouting.swift" "$app/Model/MidiControls.swift" \
   "$app/Model/Scales.swift" "$app/Model/PunchRecording.swift" "$app/Engine/Flashback.swift" "$app/Engine/MidiTrackPlayer.swift" \
-  "$app/Model/TrackPlayback.swift" "$app/Model/NoteVelocity.swift" "$app/Tests/VelocityParitySelfTest.swift" "$work/main.swift" -o "$work/velocity"
+  "$app/Model/TrackPlayback.swift" "$app/Model/ChordFollow.swift" "$app/Model/NoteVelocity.swift" "$app/Tests/VelocityParitySelfTest.swift" "$work/main.swift" -o "$work/velocity"
 "$work/velocity"
 
 fail=0

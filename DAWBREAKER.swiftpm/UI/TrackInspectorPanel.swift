@@ -457,6 +457,23 @@ struct TrackInspectorPanel: View {
                     .accessibilityHint("Stop leaves the sustain pedal, pitch bend and pressure as they are")
             }
         }
+        // Follow Chords: the regions' notes play moved to fit the Chord Track (Model/ChordFollow.swift).
+        row("Follow Chords") {
+            if track.kind == .midi && !session.project.isPadTrack(track.id) {
+                Menu {
+                    ForEach(ChordFollow.allCases) { mode in
+                        Button { session.setTrackPlayback(track.id, "Follow Chords") { $0.chordFollow = mode } } label: {
+                            MenuCheckedRowLabel(checked: track.playback.chordFollow == mode) { Text(mode.rawValue) }
+                        }
+                    }
+                } label: {
+                    pickerKey(track.playback.chordFollow.rawValue, lit: track.playback.chordFollow != .off)
+                }
+                .accessibilityHint(session.project.chordTrack.isEmpty ? "Add chords to the Chord Track in the ruler first" : "Notes play moved to fit the Chord Track")
+            } else {
+                value("—")
+            }
+        }
     }
 
     /// A playback row's control on a MIDI track; "—" elsewhere (they shape notes).

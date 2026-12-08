@@ -1232,7 +1232,7 @@ final class AudioEngine {
     /// offline render skips and the metronome / takes are moved by.
     private(set) var compensationFrames = 0
     /// Main thread: each MIDI track's last plan and the regions it was built from.
-    private var midiPlanCache: [UUID: (regions: [Region], shape: MidiShape, plan: MidiPlan)] = [:]
+    private var midiPlanCache: [UUID: (regions: [Region], shape: MidiShape, follow: ChordFollowMap?, plan: MidiPlan)] = [:]
 
     /// The project the last snapshot was built from (Follow Tempo re-applies it when a stretch lands mid-render).
     private(set) var lastAppliedProject: Project?
@@ -1255,6 +1255,8 @@ final class AudioEngine {
         anyArmedAudio = project.tracks.contains { $0.kind == .audio && $0.recordArmed }
         var instrumentIDs: [UUID: UUID] = [:]   // channel -> instrument instance
         let routing = project.signalRouting()
+        // Follow Chords: the Chord Track's chords as the following tracks' plans read them.
+        let chordFollowChords = project.chordTrack.compactMap { e in e.shape.map { (beat: e.beat, root: e.root, classes: $0.classes) } }
 
         // Immersive projects (Engine/ImmersiveBus.swift): a 3D panner for every channel that plays
         // into the master, reused by ID (its glide carries on); changes go through the mailbox.
@@ -1641,11 +1643,13 @@ final class AudioEngine {
                 p.shape = shape
                 // Unchanged regions keep their plan: no rebuild on every edit elsewhere in a big
                 // project, and the player keeps its place (a new plan makes it search again).
-                if let cached = midiPlanCache[track.id], cached.regions == trackRegions, cached.shape == shape {
+                // Follow Chords (Model/ChordFollow.swift): a chord change rebuilds the plan.
+                let follow = project.isPadTrack(track.id) ? nil : ChordFollowMap(mode: track.playback.chordFollow, chords: chordFollowChords)
+                if let cached = midiPlanCache[track.id], cached.regions == trackRegions, cached.shape == shape, cached.follow == follow {
                     plan = cached.plan
                 } else {
-                    let built = MidiPlan.build(regions: trackRegions, shape: shape)
-                    midiPlanCache[track.id] = (trackRegions, shape, built)
+                    let built = MidiPlan.build(regions: trackRegions, shape: shape, follow: follow)
+                    midiPlanCache[track.id] = (trackRegions, shape, follow, built)
                     plan = built
                 }
                 player = p
