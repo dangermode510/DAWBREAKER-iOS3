@@ -15,8 +15,9 @@ enum Hardware {
     // them. Never write a literal grey for a surface; pick the role.
     static var surround: Color { ColorPalette.current.canvas }      // the workspace behind everything
     /// The side cards (Library / Inspector, Fader window), Quick Track, Play Surfaces and the
-    /// Settings sidebar. Spatial: a light glass pane on the shared veil (`SpatialLook.cardOpacity`).
-    static var sidePanel: Color { ColorPalette.current.spatial ? ColorPalette.current.panel.opacity(SpatialLook.cardOpacity(ColorPalette.current)) : ColorPalette.current.panel }
+    /// Settings sidebar. Spatial: the thin frost under it shows straight through (still takes
+    /// touches); Reduce Transparency: the solid panel.
+    static var sidePanel: Color { ColorPalette.current.spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.panel.opacity(SpatialLook.touchableClear) : ColorPalette.current.panel }
     /// The big work areas (Tracks area, its toolbar, the mixer, the piano roll, the docked rack).
     /// Precision Dark: the canvas. Spatial: nothing to see (the veil `ShellBackdrop` paints is the
     /// one background they share with the Library and the Fader window); still hit-testable.
@@ -29,9 +30,12 @@ enum Hardware {
     /// translucent neutral workspace surface throughout.
     static var arrangementChrome: Color { workspace }
     static var panel: Color { ColorPalette.current.panel }          // strips, docks, side panels
-    /// A Library list row (and an open folder's list under its header). Spatial: see-through, so
-    /// the rows sit straight on the card's glass (2026-12-08: open folders no longer show a solid
-    /// block); Precision Dark and Reduce Transparency: the panel.
+    /// What a Library list row is filled with (an open folder's list under its header). Spatial:
+    /// nothing (`libraryRow` draws the row's own glass plate on the thin frost, 2026-12-08: open
+    /// folders no longer show a solid block); Precision Dark and Reduce Transparency: the panel.
+    /// The ruler and other recessed strips of the Tracks area: the well (`rail`); Spatial: the
+    /// thin frost, like the side cards, so the ruler is not a black band between toolbar and lanes.
+    static var rulerFill: Color { ColorPalette.current.spatial && !ColorPalette.current.solidGlass ? sidePanel : rail }
     static var listRow: Color { ColorPalette.current.spatial && !ColorPalette.current.solidGlass ? .clear : ColorPalette.current.panel }
     static var panelLight: Color { ColorPalette.current.control }   // raised keys, rows, caps
     static var strip: Color { ColorPalette.current.panelRaised }    // a strip a step above the panel
@@ -537,7 +541,25 @@ struct BrushedMetal: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     var dark = false
     var body: some View {
-        NeuBar(fill: dark ? paletteWatch.barBottom : paletteWatch.panel)
+        // Spatial: the strips over the headers and the audio editor are the same thin frost as
+        // the side cards (2026-12-08), not a darker bar, so they run on from the Library seamlessly.
+        if paletteWatch.spatial && !paletteWatch.solidGlass {
+            GlassBand()
+        } else {
+            NeuBar(fill: dark ? paletteWatch.barBottom : paletteWatch.panel)
+        }
+    }
+}
+
+/// A full-width strip in Spatial: the thin frost under it shows through (the same background as
+/// the Library and Fader window), a hairline along its foot: the toolbar, the strip over the track
+/// headers, the audio editor's strip. Precision Dark and Reduce Transparency never draw it (their
+/// own bar instead).
+struct GlassBand: View {
+    var body: some View {
+        Rectangle().fill(Hardware.sidePanel)
+            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
+            .allowsHitTesting(false)
     }
 }
 

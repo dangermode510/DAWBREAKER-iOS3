@@ -1,0 +1,2 @@
+# Same as the publisher: Windows launchers check out with CRLF, stored with LF.
+*.cmd text eol=crlf

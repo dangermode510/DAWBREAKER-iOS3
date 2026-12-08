@@ -805,10 +805,10 @@ enum PaletteSelfTest {
                 }
             }
         }
-        // Spatial's shared background (2026-12-08): the backdrop under its veil, then a side card
-        // (the Library's see-through rows sit straight on it) or a track header. Checked near the
-        // backdrop's brightest corner, where the Library list starts (15 % and 20 % along the
-        // diagonal; the very corner is the card's title, large text).
+        // Spatial's shared background (2026-12-08): the backdrop under its thin frost, then a glass
+        // plate (a Library row, a track header, the search field). Checked near the backdrop's
+        // brightest corner, where the Library list starts (15 % and 20 % along the diagonal; the
+        // very corner is the card's title, large text).
         for id in PaletteID.allCases {
             for tone in AltTone.allCases {
                 var p = ColorPalette.make(id, tone: tone); p.spatial = true
@@ -817,9 +817,9 @@ enum PaletteSelfTest {
                 let top = SpatialLook.lightBlueRGB.lighter(lift), mid = SpatialLook.midNavyRGB.lighter(lift)
                 for (along, secondary) in [(0.15, false), (0.20, true)] {
                     let behind = top.mixed(with: mid, along / 0.55).mixed(with: p.canvasRGB, SpatialLook.veilOpacity(p))
-                    let card = behind.mixed(with: p.panelRGB, SpatialLook.cardOpacity(p))
-                    if PaletteRGB.contrast(p.textPrimaryRGB, card) < 7 { f.append("Palette \(label): primary text below 7:1 on a side card") }
-                    if secondary && PaletteRGB.contrast(p.textSecondaryRGB, card) < 4.5 { f.append("Palette \(label): secondary text below 4.5:1 on a side card") }
+                    let plate = behind.mixed(with: p.panelRGB, SpatialLook.plateOpacity(p))
+                    if PaletteRGB.contrast(p.textPrimaryRGB, plate) < 7 { f.append("Palette \(label): primary text below 7:1 on a Library row") }
+                    if secondary && PaletteRGB.contrast(p.textSecondaryRGB, plate) < 4.5 { f.append("Palette \(label): secondary text below 4.5:1 on a Library row") }
                 }
             }
         }

@@ -193,7 +193,9 @@ struct TracksAreaView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: Self.altToolbarHeight)
-        .background(Hardware.arrangementChrome)
+        // Spatial: the same thin frost as the Library and the Fader window (GlassBand; the
+        // arrangement chrome elsewhere).
+        .background { if paletteWatch.spatial && !paletteWatch.solidGlass { GlassBand() } else { Hardware.arrangementChrome } }
     }
 
     /// The sections in their kept order: hold a header and drag it sideways to move its section
@@ -776,7 +778,7 @@ private struct HeaderWidthToggle: View {
 
     var body: some View {
         ZStack {
-            Rectangle().fill(Hardware.rail)
+            Rectangle().fill(Hardware.rulerFill)
             Capsule().fill(Hardware.textSecondary).frame(width: 4, height: 44)
         }
         .frame(width: 12)

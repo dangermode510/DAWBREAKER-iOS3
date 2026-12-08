@@ -24,7 +24,7 @@ ok() { pass=$((pass + 1)); }
 bad() { fail=$((fail + 1)); echo "  FAIL $1"; }
 
 # 1. Syntax
-for f in UI/LibraryLook.swift UI/ShellTheme.swift UI/Neumorphism.swift UI/SpatialShell.swift UI/Palette.swift UI/PrecisionShell.swift UI/VirtualKnob.swift UI/EffectBrowserView.swift \
+for f in UI/LibraryLook.swift UI/TracksRuler.swift UI/PunchRuler.swift UI/AUv3FolderView.swift UI/ShellTheme.swift UI/Neumorphism.swift UI/SpatialShell.swift UI/Palette.swift UI/PrecisionShell.swift UI/VirtualKnob.swift UI/EffectBrowserView.swift \
          UI/AUv3FolderView.swift UI/LibrarySearchView.swift UI/LibraryPages.swift UI/SampleFoldersView.swift \
          UI/LibraryInternalFolders.swift UI/TracksHeaderRow.swift UI/Hardware.swift UI/TrackInspectorPanel.swift UI/QuickTrackView.swift UI/RootView.swift UI/AltShell.swift UI/AltLCD.swift UI/AltLCDModel.swift UI/MixerView.swift Tests/SelfTest.swift; do
   if "$swiftc" -parse "$app/$f" > "$work/parse.log" 2>&1; then ok; else bad "$f does not parse"; head -20 "$work/parse.log"; fi
@@ -83,9 +83,15 @@ grep -q "Rectangle().fill(SpatialLook.backdrop(p))" UI/SpatialShell.swift && gre
 grep -q "canvas.opacity(SpatialLook.touchableClear) : ColorPalette.current.canvas" UI/Hardware.swift && ok || bad "the work areas draw nothing over the veil in Spatial (solid under Reduce Transparency)"
 grep -q "static var headerColumn: Color { ColorPalette.current.spatial ? workspace : sidePanel }" UI/Hardware.swift && ok || bad "the track header column is the shared background in Spatial"
 grep -q ".background(Hardware.headerColumn)" UI/TracksAreaView.swift && ok || bad "the Tracks area draws its header column with headerColumn"
-grep -q "panel.opacity(SpatialLook.cardOpacity(ColorPalette.current))" UI/Hardware.swift && ok || bad "side cards are light glass on the veil"
-grep -q "SpatialLook.cardOpacity(paletteWatch)" UI/TracksHeaderRow.swift && ok || bad "track headers are light glass panes like the side cards"
-grep -q "shape.fill(Hardware.sidePanel)" UI/SpatialShell.swift && ok || bad "the side card draws its own glass behind its page"
+grep -q "ColorPalette.current.panel.opacity(SpatialLook.touchableClear) : ColorPalette.current.panel" UI/Hardware.swift && ok || bad "side cards are the same thin frost as the toolbar and Tracks area"
+grep -q "SpatialLook.plateOpacity(paletteWatch)" UI/TracksHeaderRow.swift && ok || bad "track headers are glass plates like the Library rows"
+grep -q "shape.fill(paletteWatch.panel.opacity(SpatialLook.plateOpacity(paletteWatch)))" UI/LibraryLook.swift && ok || bad "Library rows are glass plates on the see-through list"
+grep -q "SpatialLook.plateOpacity(paletteWatch)" UI/LibrarySearchView.swift && ok || bad "the Library search field is glass in Spatial"
+grep -q "static var rulerFill: Color { ColorPalette.current.spatial && !ColorPalette.current.solidGlass ? sidePanel : rail }" UI/Hardware.swift && ok || bad "the ruler is the thin frost in Spatial"
+n=$(grep -c "Rectangle().fill(Hardware.rulerFill" UI/TracksRuler.swift UI/PunchRuler.swift UI/TracksAreaView.swift | awk -F: '{s+=$2} END {print s}')
+[ "$n" -eq 4 ] && ok || bad "ruler, chord guide, punch ruler and header grip draw rulerFill ($n of 4)"
+grep -q "if paletteWatch.spatial && !paletteWatch.solidGlass { GlassBand() } else { Hardware.arrangementChrome }" UI/TracksAreaView.swift && ok || bad "the toolbar is the thin frost in Spatial"
+awk '/^struct BrushedMetal/,/^}/' UI/Hardware.swift | grep -q "GlassBand()" && ok || bad "the strips over the headers and the audio editor are the thin frost in Spatial"
 grep -q "func libraryRow(height: CGFloat, fill: Color = Hardware.listRow)" UI/LibraryLook.swift && ok || bad "Library rows are see-through in Spatial (listRow)"
 n=$(grep -n "libraryRow(height: [0-9]*, fill: .*Hardware.panel)" UI/*.swift | wc -l)
 [ "$n" -eq 0 ] && ok || bad "no Library row paints the solid panel ($n)"

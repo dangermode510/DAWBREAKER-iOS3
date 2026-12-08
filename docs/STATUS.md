@@ -17,6 +17,13 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
 - The VCA's top is now +6 dB, the same as every channel fader, so the strip uses the same fader. A group saved above +6 dB opens at +6 dB.
 - Checks on Linux: tools/vcaautomation (new: the lane plays on every member from the first channel in that channel's mode, stops with mode Off, the lane switched off or the VCA hidden, moves to the next member when the first leaves or is deleted, strays and a deleted group's lane go, other lanes stay, the dB law, saving, and the engine, fader, group-edit and mixer wiring), plus the checks that build the changed files. Not yet built for iPad or tried on a device.
 
+## What changed (2026-12-08): readable coloured pads, tidy pad names
+
+- **Pad letters stay readable in every colour.** A Hot Cue pad, its flag and its END flag pick white or near-black letters, whichever reads better on the pad's colour: amber, orange and the light shades now take dark letters instead of white.
+- **Pad names are one line.** Rename Pad turns line breaks and tabs into spaces and keeps at most 100 characters, like every other rename. On the waveform the picked pad's name is cut off before its END flag (or the view's edge) instead of running over it.
+- **Design and code skills.** The design and code skills the project follows are kept in the repository, each one the publisher's original file for file, updated to the latest releases; a new check, tools/skills, compares every file with the publisher's copy.
+- Checks on Linux: skills, qshotcues, qsplayhead, sampleslices, frame, motion, getstarted, trackpad, uicalls, names. Not yet built for iPad or tried on a device.
+
 ## What changed (2026-12-08): edit Q-Sampler's Hot Cue pads
 
 - **Pick a pad to edit it.** Tapping a Hot Cue pad, or pressing its key (Z X C V / A S D F / Q W E R / 1 2 3 4), plays it and picks it: it gets a ring, and the waveform shows only that pad's start flag (its key) and its END flag, with the stretch it plays tinted in its colour. Pick another pad and the flags jump to that pad. Before any pad is picked, every set pad's start shows as before.
@@ -25,6 +32,15 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
 - **The pad menu** (two-finger tap or right-click a pad): Rename…, Color, Playback Trigger / Hold, Pitch, Filter, Attack, Release, Delete Pad, Clear All Cues. A named pad shows its name on the pad and beside its flag; a coloured pad lights in its colour. Deleting a pad puts its settings back to new (its slice marker stays).
 - Pad settings save with the song; songs saved before open with every pad on the new settings.
 - Checks on Linux: tools/qshotcues (new lines: a pad's own end, start and end kept in order and inside the markers, arrow nudges that Snap never holds still, settings kept in range and saved, delete and Clear All, a pad stops at its own end, plays at its own pitch, RELEASE fades a Trigger pad's end, Hold releases on the lift while Trigger plays on, the low-pass and high-pass cut), qsplayhead, sampleslices, plugindsp (RESONANCE song key line fails on main too), dspsession, factorypresets, memory, cursor, frame, floatingnav, getstarted, importlimits, keyfocus, motion, quickquantize, rollkeys, samplereference, trackpad, shortcuts, velocity, cpu, uicalls, names. A pad voice costs about 0.1 % of one core with its filter and pitch on (0.08 % without). Not yet built for iPad or tried on a device.
+## What changed (2026-12-08): Spatial's thin frost runs seamlessly across the screen
+
+- In the Spatial theme the Library / Inspector card, the Fader window, the toolbar, the strip over the track headers, the ruler, the track list area and the gaps between them are now one surface: the same thin frost over the navy to light blue backdrop. Nothing paints a second darker layer, so there are no dark grey or black bands left between the side panels and the arrangement. The cards are marked only by their light rims.
+- The ruler is no longer a black strip: bar numbers and ticks sit on the thin frost. The punch ruler, chord guide and the header width grip follow it. The audio editor's top strip does too.
+- The Library's search field is a glass field with a light rim instead of a dark well.
+- Library rows (open folders, search results, AUv3 lists, every page's list) are rounded glass plates with gaps between them, so the list is see-through around each row and the names stay readable near the backdrop's brightest corner. Track headers are glass plates of the same kind. The launch self-test checks text on a row there.
+- Reduce Transparency or Increase Contrast still draws everything solid. Precision Dark is unchanged.
+- Checks on Linux: theme (new lines for each of the above), uicalls, names and the checks that build the changed files. Not yet built for iPad or tried on a device.
+
 ## What changed (2026-12-08): Spatial is frosted glass everywhere
 
 - **One background.** In the Spatial theme the Tracks area, its toolbar, the Library and the Fader window now sit on the same background: the navy to light blue backdrop under one frosted veil. The work areas and the gaps round the side cards no longer paint their own darker layers, so the arrangement, toolbar and side panels blend into one surface.
