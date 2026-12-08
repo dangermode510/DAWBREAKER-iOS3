@@ -86,7 +86,7 @@ struct CompTakesView: View {
     }
 
     private func barLabel(_ beat: Double) -> String {
-        let bpb = max(Double(session.project.beatsPerBar), 1)
+        let bpb = max(Double(session.project.timeSignature.beatsPerBar), 1)
         let bar = Int((beat / bpb).rounded(.down)) + 1
         let b = beat - Double(bar - 1) * bpb
         return String(format: "%d.%.2f", bar, b + 1)

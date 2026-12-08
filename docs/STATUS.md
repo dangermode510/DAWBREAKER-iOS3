@@ -12,6 +12,7 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-08):
 - **16-bit exports** clamp an over to the top 16-bit step with plain comparisons, so a sample above full scale (or a broken one) can never wrap.
 - **Full Diagnostics** checks brought up to date with the app as it is: the count-in pedal and the retrigger order (a release on the same moment as a new note comes first), a floating FX rack needing a 500 RACK on its track, PRISM EQ and Red Clip opening their own windows, a copied channel strip carrying an old rack bay inside a 500 RACK insert, the piano roll's window gestures tested without the Settings window's own shield, and the 1,000-track tests waiting until every quiet ECHO has stopped ringing (its repeats last about 7 s at 35 % feedback, longer than the fixed wait).
 - The checks still under investigation (a track switched off or duplicated keeping its MS26 state, the delay plug-in in the recall test, live MIDI bypassing slow inserts) now report what they saw, so the next run says where they differ.
+- The iPad build compiles again: the Comp Takes window read the song's bar length from the wrong place.
 - Checks on Linux: tools/builtinapps (now reads parameters the way the app does, plus the rack app's flat list), tools/midikeys. Not yet built for iPad; the device-only checks need the next Full Diagnostics run.
 
 ## What changed (2026-12-08): modulation on the 500-series and vintage hardware faces
