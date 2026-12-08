@@ -167,7 +167,8 @@ or a device report is cited. Linux checks compile only the sources they list.
 - 0.238.0 (source 7d490a0): 7,017 of 7,033 passed in 29.0 s at 44.1 kHz; 16 failed. A previous run had stopped at stage 90 (LibrarySearch); this run completed that stage, and no crash log came with the stop.
 - Fixed in code: BUILT-IN APPS (reproduced on Linux once tools/builtinapps took ParameterID's keyed-JSON conformance as the app has it: `"parameters":[]` failed the whole rack; RackModule now reads both layouts). PERF / FREEZE (measured on Linux: ECHO's slot sleeps 9.1 s after its input stops, the stress warmup allowed 4.45 s; the warmup now settles until every quiet slot sleeps, 20 s cap, so a slot that never sleeps still fails). EXPORT clamp rewritten without min/max; not reproducible on Linux, the check now prints the values.
 - Stale expectations updated: ROLL AUDITION (release-first order from 7d490a0), MIDI CONTROLS count-in (the retrigger check reused the inbox), TRACK WINDOWS (FX rack opt-in since d7cc17f), PRISM EQ (Red Clip opens its window since 1734505), COPY DRAG (promoteLegacy500 wraps bays), ROLL TWO-FINGER (global shield frames from the Settings window).
-- Still open, now reporting detail: PROJECT RECALL off / duplicate / AUV3, MONITOR and MIDI LATENCY live MIDI bypass. They need the next device run.
+- PROJECT RECALL duplicate: the check read the song's last track (VOX) instead of the copy, which goes right below the original; fixed.
+- Still open, now reporting detail: PROJECT RECALL off / AUV3, MONITOR and MIDI LATENCY live MIDI bypass. They need the next device run.
 
 ### Q-Sampler slice diagnostic
 
@@ -758,7 +759,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 |---|---|---|
 | Cursor-anchored continuous zoom, shared viewport | Built, Device | `Model/Timeline.swift` (BeatMap, ZoomLock), `UI/TracksAreaView.swift`; R TIMELINE, R CLIP ZOOM; feel and frame pacing need the iPad |
 | Touch pinch anchored to the gesture | Built, Device | `TracksGestures` via `ZoomLock.step` |
-| Full Diagnostics crash | Partial | Build 234 completed, 67 checks failed; investigate recurrence and retest fixes |
+| Full Diagnostics crash | Device | Build 238 completed (16 of 7,033 failed; build 234 had 67). 11 fixed in 61cb9e9 and the duplicate-track check (it read the last track, not the copy); the rest report what they saw and need the next device run |
 
 ### 6. Buttons and controls
 | Item | Status | Gap |

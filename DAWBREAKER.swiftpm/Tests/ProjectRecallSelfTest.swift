@@ -222,7 +222,8 @@ enum ProjectRecallSelfTest {
 
         // Duplicating, copying and patches take the plug-ins as they are now, not as last saved.
         s.duplicateTracks([t.id], withContent: false)
-        let copy = s.project.tracks.last
+        // The copy goes right below the original (the VOX track stays last).
+        let copy = s.project.tracks.firstIndex { $0.id == t.id }.flatMap { s.project.tracks.indices.contains($0 + 1) ? s.project.tracks[$0 + 1] : nil }
         let originalNow = s.songToWrite().track(t.id)?.instrument?.auState
         check(copy?.id != t.id && copy?.instrument?.auState == originalNow,
               "R PROJECT RECALL: a duplicated track sounds like the original does now (got \(ProjectRecallSelfTest.why(loaded: true, copy?.instrument?.auState, originalNow)))")
