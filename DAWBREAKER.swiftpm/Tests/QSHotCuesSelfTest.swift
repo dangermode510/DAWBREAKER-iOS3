@@ -10,6 +10,10 @@ import Foundation
 // root's pitch to the end marker and stops there (no loop); the next pad cuts the last; an empty
 // pad's key plays as any other key; LIVE plays from the start marker and Stop ends it; the
 // playhead the face drops cues on is the newest voice's, and nothing once the sound has stopped.
+// Editing a pad (`QSPadSettings`): its own end (the end marker until set), start / end moves kept
+// in order and inside the markers, arrow nudges that Snap never holds still, delete and Clear All
+// putting its settings back, saved with the patch; and in the engine a pad stops at its own end,
+// plays at its own pitch, Hold releases on the lift while Trigger plays on, and its filter cuts.
 
 enum QSHotCuesSelfTest {
     static func failures() -> [String] {
@@ -19,6 +23,7 @@ enum QSHotCuesSelfTest {
         var p = QSPatch()
         if p.hotCues.count != QSHotCues.count || p.hotCues.contains(where: QSHotCues.isSet) { f.append("a new patch has 16 empty pads") }
         if p.hotCuesOn { f.append("HOT CUES starts off") }
+        if p.cuePads != QSPadSettings.none || p.cuePads.count != 16 { f.append("a new patch has 16 pads with new settings") }
         if p.cueStartKey != 84 { f.append("Cue Key starts on C6 (84), above the slices' keys") }
         p.hotCues = [0.5, .nan, 2]
         p.sanitize()
@@ -46,6 +51,63 @@ enum QSHotCuesSelfTest {
         if let data = try? JSONEncoder().encode(d), let back = try? JSONDecoder().decode(QSPatch.self, from: data) {
             if back.hotCues != d.hotCues || !back.hotCuesOn || back.cueStartKey != d.cueStartKey { f.append("Hot Cues save with the patch") }
         } else { f.append("the patch encodes") }
+
+        // Editing a pad: its end, moves, nudges, delete, save.
+        var e2 = QSPatch()
+        e2.start = 0.1; e2.end = 0.9
+        e2.hotCues = QSHotCues.sanitized([0.3, 0.5])
+        e2.sanitize()
+        if QSHotCues.end(of: e2, pad: 0) != 0.9 || QSHotCues.end(of: e2, pad: 2) != nil { f.append("a pad ends at the end marker until its end is set; an empty pad has none") }
+        if !QSHotCues.move(&e2, pad: 0, edge: .end, to: 0.4) || e2.cuePads[0].end != 0.4 || QSHotCues.end(of: e2, pad: 0) != 0.4 { f.append("a pad's end moves") }
+        QSHotCues.move(&e2, pad: 0, edge: .start, to: 0.6)
+        if !(e2.hotCues[0] < 0.4 && e2.hotCues[0] >= 0.4 - QSPadSettings.shortest - 1e-12) { f.append("a pad's start stays before its end (\(e2.hotCues[0]))") }
+        QSHotCues.move(&e2, pad: 0, edge: .start, to: 0.0)
+        if e2.hotCues[0] != 0.1 { f.append("a pad's start stays inside the start marker (\(e2.hotCues[0]))") }
+        QSHotCues.move(&e2, pad: 0, edge: .end, to: 0.05)
+        if e2.cuePads[0].end <= e2.hotCues[0] { f.append("a pad's end stays after its start") }
+        QSHotCues.move(&e2, pad: 0, edge: .end, to: 0.99)
+        if e2.cuePads[0].end != 0.9 { f.append("a pad's end stays inside the end marker (\(e2.cuePads[0].end))") }
+        if QSHotCues.move(&e2, pad: 3, edge: .start, to: 0.5) { f.append("an empty pad has no markers to move") }
+        e2.end = 0.7
+        e2.sanitize()
+        if QSHotCues.end(of: e2, pad: 0) != 0.7 { f.append("an end past the end marker plays to the end marker") }
+        // Nudges: a step each way; Snap only when it still moves the marker that way.
+        if QSHotCues.nudged(from: 0.5, steps: 1, step: 0.01, snap: { _ in 0.5 }) != 0.51 { f.append("Snap never holds a nudged marker still") }
+        if QSHotCues.nudged(from: 0.5, steps: -1, step: 0.01, snap: { _ in 0.488 }) != 0.488 { f.append("a nudge lands on the zero crossing that way") }
+        if QSHotCues.nudged(from: 0.5, steps: 1, step: 0.01, snap: { _ in 0.49 }) != 0.51 { f.append("Snap never moves a nudge backwards") }
+        // Settings kept in range, saved, put back by delete and Clear All.
+        e2.cuePads[1].name = "  Vocal chop one two three four five six  "
+        e2.cuePads[1].pitch = 40.4; e2.cuePads[1].filter = -3; e2.cuePads[1].attack = -1; e2.cuePads[1].release = .nan
+        e2.cuePads[1].color = "teal"; e2.cuePads[1].hold = true
+        e2.sanitize()
+        let s1 = e2.cuePads[1]
+        if s1.name != "Vocal chop one two three" || s1.pitch != 24 || s1.filter != -1 || s1.attack != 0.0001 || s1.release != 0.02 {
+            f.append("a pad's settings stay in range (\(s1))")
+        }
+        if let data = try? JSONEncoder().encode(e2), let back = try? JSONDecoder().decode(QSPatch.self, from: data) {
+            if back.cuePads != e2.cuePads { f.append("pad settings save with the patch") }
+        } else { f.append("the patch with pads encodes") }
+        if let old = try? JSONDecoder().decode(QSPatch.self, from: Data("{\"hotCuesOn\":true}".utf8)), old.cuePads != QSPadSettings.none {
+            f.append("a song saved before pad settings opens with new ones")
+        }
+        QSHotCues.clear(&e2, pad: 1)
+        if e2.cuePads[1] != QSPadSettings() { f.append("deleting a pad puts its settings back") }
+        e2.cuePads[0].color = "red"
+        QSHotCues.clearAll(&e2)
+        if e2.cuePads != QSPadSettings.none || e2.hotCues.contains(where: QSHotCues.isSet) { f.append("Clear All empties every pad and its settings") }
+        if QSPadSettings.filter(0).mode != 0 || QSPadSettings.filter(-1).mode != 1 || abs(QSPadSettings.filter(-1).hz - 80) > 0.01
+            || QSPadSettings.filter(1).mode != 2 || abs(QSPadSettings.filter(1).hz - 8_000) > 0.01 || QSPadSettings.filter(-0.005).mode != 0 {
+            f.append("FILTER: low-pass down to 80 Hz left, high-pass up to 8 kHz right, off in the middle")
+        }
+        // As the voices play it.
+        var e3 = QSPatch()
+        e3.hotCues = QSHotCues.sanitized([0.5, 0.2])
+        e3.cuePads[0].end = 0.6; e3.cuePads[0].pitch = 12; e3.cuePads[0].fine = 50
+        e3.sanitize()
+        let plays = QSHotCues.plays(e3, frames: 1_000)
+        if plays[0].start != 500 || plays[0].end != 600 || plays[0].pitch != 12.5 || plays[1].end != -1 || plays[2].start != -1 {
+            f.append("each pad's frames, end and pitch reach the voices (\(plays.prefix(3)))")
+        }
 
         // Keys and frames.
         if QSHotCues.pad(forNote: 84, startKey: 84) != 0 || QSHotCues.pad(forNote: 99, startKey: 84) != 15
@@ -108,6 +170,61 @@ enum QSHotCuesSelfTest {
             f.append("no playhead once the sound has stopped")
         }
 
+        // A pad stops at its own end, plays at its own pitch.
+        var pe = e
+        pe.hotCues = QSHotCues.sanitized([0.5, 0.2, 0.2, 0.2])
+        pe.cuePads[0].end = 0.6; pe.cuePads[0].release = 0.001     // the shortest fade into its end
+        pe.cuePads[1].pitch = 12
+        pe.cuePads[2].hold = true; pe.cuePads[2].release = 0.001
+        pe.cuePads[3].hold = false; pe.cuePads[3].release = 0.001
+        pe.sanitize()
+        rig.publish(pe)
+        let own = rig.run(note: 84, blocks: 30)
+        if (own.max() ?? 1) > 0.601 || (own.max() ?? 0) < 0.58 { f.append("a pad stops at its own end (peak \(own.max() ?? -1))") }
+        if rig.engine.deckSounding { f.append("a pad's voice ends at its own end") }
+        var faded = pe
+        faded.cuePads[0].release = 0.02     // Trigger: the release fades into the pad's end (at most half the pad)
+        rig.publish(faded)
+        let fadedOut = rig.run(note: 84, blocks: 30)
+        if (fadedOut.max() ?? 1) > 0.56 { f.append("a Trigger pad's release fades into its end (peak \(fadedOut.max() ?? -1))") }
+        rig.publish(pe)
+        let up = rig.run(note: 85, blocks: 2)
+        let upSteps = zip(up.dropFirst(100), up.dropFirst(101)).map { $1 - $0 }
+        if let st = upSteps.first, abs(st - 2 / Float(n)) > 4e-5 { f.append("a pad plays at its own pitch (step \(st), wants \(2 / Float(n)))") }
+        _ = rig.run(note: nil, blocks: 30)
+        // Hold releases on the lift; Trigger plays on.
+        _ = rig.run(note: 86, blocks: 2)
+        let lifted = rig.run(note: nil, off: 86, blocks: 2)
+        if rig.engine.deckSounding || (lifted.suffix(64).map(abs).max() ?? 1) > 1e-3 { f.append("a Hold pad releases on the lift") }
+        _ = rig.run(note: 87, blocks: 2)
+        _ = rig.run(note: nil, off: 87, blocks: 2)
+        if !rig.engine.deckSounding { f.append("a Trigger pad plays on after the lift") }
+        rig.engine.direct(QSDirect.stop)
+        _ = rig.run(note: nil, blocks: 2)
+
+        // A pad's filter: deep low-pass on a Nyquist buzz, deep high-pass on a steady level.
+        let buzz = Rig(n: n) { i in i % 2 == 0 ? 0.5 : -0.5 }
+        defer { buzz.free() }
+        var fe = QSPatch()
+        fe.ampEnv.attack = 0; fe.hotCuesOn = true
+        fe.hotCues = QSHotCues.sanitized([0.1, 0.1])
+        fe.cuePads[1].filter = -1
+        fe.sanitize()
+        buzz.publish(fe)
+        let dry = buzz.run(note: 84, blocks: 6).suffix(256).map(abs).max() ?? 0
+        buzz.engine.direct(QSDirect.stop); _ = buzz.run(note: nil, blocks: 2)
+        let wet = buzz.run(note: 85, blocks: 6).suffix(256).map(abs).max() ?? 1
+        if !(dry > 0.4 && wet < dry * 0.01) { f.append("a pad's low-pass cuts the top (\(dry) → \(wet))") }
+        buzz.engine.direct(QSDirect.stop); _ = buzz.run(note: nil, blocks: 2)
+        let level = Rig(n: n) { _ in 0.5 }
+        defer { level.free() }
+        fe.cuePads[1].filter = 1
+        level.publish(fe)
+        let flat = level.run(note: 84, blocks: 6).suffix(256).map(abs).max() ?? 0
+        level.engine.direct(QSDirect.stop); _ = level.run(note: nil, blocks: 2)
+        let cut = level.run(note: 85, blocks: 6).suffix(256).map(abs).max() ?? 1
+        if !(flat > 0.4 && cut < flat * 0.05) { f.append("a pad's high-pass cuts the bottom (\(flat) → \(cut))") }
+
         // Hot Cues off: the pads' keys are plain keys.
         e.hotCuesOn = false
         rig.publish(e)
@@ -127,10 +244,11 @@ enum QSHotCuesSelfTest {
         let l: UnsafeMutablePointer<Float>, r: UnsafeMutablePointer<Float>
         let ol: UnsafeMutablePointer<Float>, or: UnsafeMutablePointer<Float>
 
-        init(n: Int) {
+        /// A rising ramp, or `fill`'s samples.
+        init(n: Int, fill: ((Int) -> Float)? = nil) {
             self.n = n
             l = .allocate(capacity: n); r = .allocate(capacity: n)
-            for i in 0..<n { l[i] = Float(i) / Float(n); r[i] = l[i] }
+            for i in 0..<n { l[i] = fill?(i) ?? Float(i) / Float(n); r[i] = l[i] }
             buffer = ClipBuffer(frames: n, left: l, right: r)
             ol = .allocate(capacity: block); or = .allocate(capacity: block)
             engine.prepare(sampleRate: 48_000, maximumFrames: block, clock: HostClockBox())
@@ -138,16 +256,15 @@ enum QSHotCuesSelfTest {
         func free() { ol.deallocate(); or.deallocate() }
 
         func publish(_ p: QSPatch) {
-            let cues = QSHotCues.frames(p.hotCues, frames: n, start: p.start, end: p.end)
-            engine.publish(QSParams(p, frames: n), runtime: QSRuntime(buffer: buffer, sliceFrames: [0], cueFrames: cues))
+            engine.publish(QSParams(p, frames: n), runtime: QSRuntime(buffer: buffer, sliceFrames: [0], pads: QSHotCues.plays(p, frames: n)))
         }
 
-        /// The left channel over `blocks` blocks, `note` struck at the first frame.
-        func run(note: Int?, blocks: Int) -> [Float] {
+        /// The left channel over `blocks` blocks, `note` struck (or `off` lifted) at the first frame.
+        func run(note: Int?, off: Int? = nil, blocks: Int) -> [Float] {
             var out: [Float] = []
-            let events = [AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: UInt8(note ?? 0), b2: 127)]
+            let events = [AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: off != nil ? 0x80 : 0x90, b1: UInt8(off ?? note ?? 0), b2: off != nil ? 0 : 127)]
             for b in 0..<blocks {
-                let count = b == 0 && note != nil ? 1 : 0
+                let count = b == 0 && (note != nil || off != nil) ? 1 : 0
                 events.withUnsafeBufferPointer { engine.render(StereoBlock(left: ol, right: or, frames: block), midi: $0.baseAddress!, midiCount: count) }
                 for i in 0..<block { out.append(ol[i]) }
             }

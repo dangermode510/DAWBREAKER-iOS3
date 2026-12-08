@@ -305,6 +305,7 @@ struct KeyHost: UIViewRepresentable {
             let mappable = KeyHost.input(for: s.key).map { KeyHost.gcInputs.contains($0.lowercased()) } ?? false
             guard gate.allow(s.name, source: source, now: ProcessInfo.processInfo.systemUptime,
                              gameControllerCanSee: mappable, repeats: KeyHost.repeatable(s)) else { return }
+            if padArrow(s) { return }       // a held Hot Cue pad's marker, not the arrow's shortcut
             if s.modifiers.isEmpty, !notesBlocked,
                let input = KeyHost.input(for: s.key)?.lowercased() {
                 FloatingNavVisibility.shared.keyDown(input)
@@ -564,7 +565,7 @@ struct KeyHost: UIViewRepresentable {
             }
             if sampler.patch.hotCuesOn {
                 // Hot Cues: a set pad plays its cue, an empty one drops a cue at the playhead.
-                if padsHeld[hid] == nil { padsHeld[hid] = session.hotCuePress(sampler, pad: local) ?? PadPress(note: -1) }
+                if padsHeld[hid] == nil { padsHeld[hid] = session.hotCuePress(sampler, pad: local) ?? PadPress(note: -1, pad: local) }
                 return true
             }
             let note = sampler.patch.sliceStartKey + local
@@ -579,13 +580,31 @@ struct KeyHost: UIViewRepresentable {
         @discardableResult
         private func padKeyUp(_ hid: Int) -> Bool {
             guard let press = padsHeld.removeValue(forKey: hid) else { return false }
-            if press.note >= 0 { session?.liveNoteOff(press.note) }      // -1: an empty Hot Cue pad
+            release(press)
             return true
         }
 
         private func releasePads() {
-            for (_, press) in padsHeld where press.note >= 0 { session?.liveNoteOff(press.note) }
+            for (_, press) in padsHeld { release(press) }
             padsHeld.removeAll()
+        }
+
+        /// A Hot Cue pad's press goes back to its sampler (a Hold pad releases, held nudges end);
+        /// any other pad's note ends (-1: an empty Hot Cue pad).
+        private func release(_ press: PadPress) {
+            if let sampler = press.sampler { session?.hotCueRelease(sampler, press); return }
+            if press.note >= 0 { session?.liveNoteOff(press.note) }
+        }
+
+        /// ← / → (start) or ⇧← / ⇧→ (end) while a set Hot Cue pad's key is held: that pad's
+        /// marker moves (Q-Sampler, `nudgePad`) instead of the arrow's shortcut. True when taken.
+        private func padArrow(_ s: Shortcut) -> Bool {
+            guard padsActive, s.modifiers.isEmpty || s.modifiers == .shift, let input = KeyHost.input(for: s.key),
+                  input == UIKeyCommand.inputLeftArrow || input == UIKeyCommand.inputRightArrow else { return false }
+            guard let press = padsHeld.values.first(where: { $0.sampler != nil && $0.pad >= 0 }),
+                  let sampler = press.sampler, sampler.patch.hotCuesOn else { return false }
+            return sampler.nudgePad(press.pad, s.modifiers == .shift ? .end : .start,
+                                    steps: input == UIKeyCommand.inputLeftArrow ? -1 : 1)
         }
     }
 

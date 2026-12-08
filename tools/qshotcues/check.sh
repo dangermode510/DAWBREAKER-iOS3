@@ -3,8 +3,9 @@
 # (Engine/QuickSamplerDSP.swift) and runs R QS HOT CUES (Tests/QSHotCuesSelfTest.swift): 16 empty
 # pads saved with the patch, a dropped cue is a slice marker too, pads on Cue Key and up, a set
 # pad plays from its cue at the root's pitch to the end marker without looping, the next pad cuts
-# the last, an empty pad's key plays as any key, LIVE and Stop, the playhead cues drop on. Then
-# checks the face, typing keys and session wiring.
+# the last, an empty pad's key plays as any key, LIVE and Stop, the playhead cues drop on; editing a
+# pad: its own end, moves and arrow nudges, delete / Clear All, its pitch, filter, Trigger / Hold.
+# Then checks the face, typing keys and session wiring.
 # Usage: tools/qshotcues/check.sh [path/to/swiftc]
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -30,9 +31,9 @@ status=0
 "$work/check" || status=1
 cd "$app"
 rule() { grep -qF "$2" "$1" || { echo "  FAIL $3 ($1)"; status=1; }; }
-rule Stock/QuickSamplerStock.swift "cueFrames: cues)" "the runtime carries each pad's cue to the voice"
+rule Stock/QuickSamplerStock.swift "pads: pads)" "the runtime carries each pad to the voice"
 rule Stock/QuickSamplerStock.swift "key.3 != runtimeKey.3" "a cue change republishes the runtime"
-rule Stock/QuickSamplerStock.swift "hotCues = QSHotCues.none" "a new sound empties the pads"
+rule Stock/QuickSamplerStock.swift "QSHotCues.clearAll(&self)" "a new sound empties the pads"
 rule Engine/QuickSamplerDSP.swift "d(.hotCuesOn, &hotCuesOn); d(.hotCues, &hotCues); d(.cueStartKey, &cueStartKey)" "Hot Cues open with the song"
 rule UI/QuickSamplerFace.swift "QSHotCuePanel(sampler: sampler)" "the face shows the Hot Cues panel"
 rule UI/QuickSamplerFace.swift "held = session.hotCuePress(sampler, pad: pad)" "a face pad plays on the press"
@@ -41,4 +42,11 @@ rule UI/QuickSamplerFace.swift "case .cue(let i):" "a cue's flag drags on the wa
 rule UI/KeyHost.swift "session.hotCuePress(sampler, pad: local)" "Z X C V / A S D F / Q W E R / 1 2 3 4 play the pads"
 rule Model/Session+PadKeys.swift "sampler.patch.hotCuesOn ||" "HOT CUES gives the sampler the pad keys"
 rule Model/Session+PadKeys.swift "liveNoteOn(note, velocity: noteVelocity)" "pads record on the sampler's own track"
+rule UI/QuickSamplerFace.swift "case .cueEnd(let i): sampler.movePad(i, .end, to: f)" "the picked pad's end flag drags on the waveform"
+rule UI/QuickSamplerFace.swift "QSMarkersLayer.shownPads(pt, selected: sampler.selectedPad)" "only the picked pad's flags take a press"
+rule UI/QuickSamplerFace.swift "QSPadEditor(sampler: sampler, pad: pad, onRename: rename)" "the picked pad's editor shows beside the pads"
+rule UI/QuickSamplerFace.swift ".dawContextMenu { QSPadMenu(sampler: sampler, pad: pad, onRename: onRename) }" "a pad's menu: rename, colour, playback, pitch, filter, attack, release, delete"
+rule UI/KeyHost.swift "if padArrow(s) { return }" "a held pad's key with the arrows moves its markers"
+rule UI/KeyHost.swift "if let sampler = press.sampler { session?.hotCueRelease(sampler, press); return }" "a pad key's lift goes back to its sampler (Hold releases)"
+rule Model/Session+PadKeys.swift "sampler.selectedPad = pad" "pressing a pad picks it"
 exit $status

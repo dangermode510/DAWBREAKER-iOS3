@@ -12,10 +12,15 @@ import Foundation
 // where the MIDI goes, so it records, else straight into the sampler. An empty pad drops its cue
 // at the playhead while the sample plays, and plays nothing, so the sound carries on.
 
-/// A pad key held down: the note it plays, and whether it went straight into the sampler.
+/// A pad key held down: the note it plays (-1: none), whether it went straight into the
+/// sampler, and which Hot Cue pad it is (-1: not one), so ← / → while it is held move that pad's
+/// markers (UI/KeyHost.swift).
 struct PadPress {
     let note: Int
     var direct = false
+    var pad = -1
+    /// The Q-Sampler a Hot Cue pad's press went to (its release goes back there).
+    weak var sampler: QuickSamplerInstance? = nil
 }
 
 extension Session {
@@ -35,29 +40,33 @@ extension Session {
         return (armed ?? selectedChannelID) == track
     }
 
-    /// Hot Cue pad `pad` pressed: the note it plays (release it with `hotCueRelease`), or nil
+    /// Hot Cue pad `pad` pressed (release it with `hotCueRelease`): the note it plays, or note -1
     /// when it was empty (a cue dropped at the playhead, or nothing playing to drop one on).
     func hotCuePress(_ sampler: QuickSamplerInstance, pad: Int) -> PadPress? {
         let p = sampler.patch
         guard pad >= 0, pad < QSHotCues.count else { return nil }
+        sampler.selectedPad = pad          // its start and end markers show on the waveform
         guard QSHotCues.isSet(p.hotCues[pad]) else {
             if !sampler.dropCue(pad: pad) {
                 flash(sampler.sample == nil ? "LOAD A SAMPLE FIRST" : "PRESS LIVE OR PLAY A PAD, THEN TAP AN EMPTY PAD TO DROP A CUE")
             }
-            return nil
+            return PadPress(note: -1, pad: pad, sampler: sampler)
         }
         let note = p.cueStartKey + pad
         sampler.deckPlaying(pad)
         if let track = track(holding: sampler), padKeysRecord(track) {
             liveNoteOn(note, velocity: noteVelocity)
-            return PadPress(note: note)
+            return PadPress(note: note, pad: pad, sampler: sampler)
         }
         sampler.engine.direct(QSDirect.noteEvent(note, velocity: noteVelocity, on: true))
-        return PadPress(note: note, direct: true)
+        return PadPress(note: note, direct: true, pad: pad, sampler: sampler)
     }
 
-    /// The pad's finger or key came up (the cue plays on; this only closes its note).
+    /// The pad's finger or key came up: its note closes (a Trigger pad plays on, a Hold pad
+    /// releases), and the arrow nudges made while it was held become one undo step.
     func hotCueRelease(_ sampler: QuickSamplerInstance, _ press: PadPress) {
+        sampler.endPadNudge()
+        guard press.note >= 0 else { return }
         if press.direct { sampler.engine.direct(QSDirect.noteEvent(press.note, velocity: 0, on: false)) } else { liveNoteOff(press.note) }
     }
 }

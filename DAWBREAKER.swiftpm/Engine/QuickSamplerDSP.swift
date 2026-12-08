@@ -178,6 +178,8 @@ struct QSPatch: Codable, Equatable {
     var hotCues: [Double] = QSHotCues.none
     /// Pad 1's note (pad 2 the next key up…); C6 by default, above the slices' keys.
     var cueStartKey: Int = QSHotCues.defaultStartKey
+    /// Per pad (same order as `hotCues`): where it ends, its name, colour and sound (QSPadSettings).
+    var cuePads: [QSPadSettings] = QSPadSettings.none
 
     // Pitch
     var coarse: Double = 0                  // semitones -24 … 24
@@ -234,6 +236,7 @@ struct QSPatch: Codable, Equatable {
         sliceStartKey = min(max(sliceStartKey, 0), 127)
         hotCues = QSHotCues.sanitized(hotCues)
         cueStartKey = min(max(cueStartKey, 0), 127 - QSHotCues.count + 1)
+        cuePads = QSPadSettings.sanitized(cuePads, cues: hotCues)
         c(&coarse, -24, 24, 0); coarse = coarse.rounded()
         c(&fine, -50, 50, 0)
         c(&glide, 0, 5, 0)
@@ -298,7 +301,7 @@ extension QSPatch {
         d(.sliceCount, &sliceCount); d(.slices, &slices); d(.sliceStartKey, &sliceStartKey); d(.sliceGate, &sliceGate)
         d(.mapToKeys, &mapToKeys); d(.reversedSlices, &reversedSlices); d(.displayUnits, &displayUnits); d(.displayStereo, &displayStereo)
         d(.equalPowerCrossfade, &equalPowerCrossfade)
-        d(.hotCuesOn, &hotCuesOn); d(.hotCues, &hotCues); d(.cueStartKey, &cueStartKey)
+        d(.hotCuesOn, &hotCuesOn); d(.hotCues, &hotCues); d(.cueStartKey, &cueStartKey); d(.cuePads, &cuePads)
         d(.coarse, &coarse); d(.fine, &fine); d(.glide, &glide); d(.pitchEnvDepth, &pitchEnvDepth)
         d(.pitchEnvTime, &pitchEnvTime); d(.bendRange, &bendRange); d(.keyTracking, &keyTracking)
         d(.filterOn, &filterOn); d(.filterType, &filterType); d(.cutoff, &cutoff); d(.resonance, &resonance)
@@ -578,14 +581,14 @@ final class QSRuntime {
     let sliceFrames: [Int]
     /// Per slice (same order): it plays backwards.
     let sliceReversed: [Bool]
-    /// Per Hot Cue pad: the frame it plays from, or -1 for an empty pad.
-    let cueFrames: [Int]
+    /// Per Hot Cue pad: where it plays from and to and how it sounds (start -1: an empty pad).
+    let pads: [QSPadPlay]
 
-    init(buffer: ClipBuffer?, sliceFrames: [Int], sliceReversed: [Bool] = [], cueFrames: [Int] = []) {
+    init(buffer: ClipBuffer?, sliceFrames: [Int], sliceReversed: [Bool] = [], pads: [QSPadPlay] = []) {
         self.buffer = buffer
         self.sliceFrames = sliceFrames
         self.sliceReversed = sliceReversed
-        self.cueFrames = cueFrames
+        self.pads = pads
     }
 }
 
@@ -727,6 +730,14 @@ private struct QSVoice {
     var panMod = 0.0
     var fadeFrames = 0            // slice declick fade
     var deck = false              // a Hot Cue or the LIVE pass: plays on to the end marker, one at a time
+    // A Hot Cue pad's own sound (QSPadSettings): its attack / release in place of the AMP
+    // envelope, and its one-knob filter (12 dB, fixed for the note: coefficients worked out once).
+    var padSound = false
+    var padEnv = QSEnvelope()
+    var padSteps = QSEnvState.Steps()
+    var padFilter = 0             // 0 off, 1 low-pass, 2 high-pass
+    var pfA1 = 0.0, pfA2 = 0.0, pfA3 = 0.0
+    var pfL1 = 0.0, pfL2 = 0.0, pfR1 = 0.0, pfR2 = 0.0
     // The last control-rate inputs and what they gave (same input, same result, so the maths is
     // skipped while a knob or the pan holds still): the pitch, the filter's tan, the pan law.
     var lastSemis = Double.nan
@@ -1121,15 +1132,17 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         }
     }
 
-    /// A Hot Cue (or LIVE from the start marker): the sample from `from` on to the end marker,
-    /// forward, at the root key's pitch, as a one shot. One plays at a time: the last one cuts.
-    private func playDeck(from: Int, note: Int, velocity: Double, buffer: ClipBuffer) {
+    /// A Hot Cue (or LIVE from the start marker): the sample from `from` on to the pad's end (the
+    /// end marker when it has none), forward, at the root key's pitch plus the pad's own, as a one
+    /// shot (Trigger) or while held (Hold). One plays at a time: the last one cuts.
+    private func playDeck(from: Int, note: Int, velocity: Double, buffer: ClipBuffer, pad: QSPadPlay? = nil) {
         let p = params
         let start = min(max(from, 0), max(buffer.frames - 2, 0))
-        let end = start < p.endFrame - 1 ? p.endFrame : buffer.frames
+        var end = start < p.endFrame - 1 ? p.endFrame : buffer.frames
+        if let pad, pad.end > start + 1 { end = min(pad.end, end) }
         chokeDeck()
         startVoice(note: note, velocity: velocity, regionStart: start, regionEnd: end, base: 0,
-                   oneShot: true, reverse: false, deck: true, buffer: buffer)
+                   oneShot: !(pad?.hold ?? false), reverse: false, deck: true, buffer: buffer, pad: pad)
     }
 
     private func noteOn(_ note: Int, velocity: Double) {
@@ -1137,8 +1150,8 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         let p = params
         // A Hot Cue pad's key (an empty pad's key plays as any other key).
         if p.cuesOn, let pad = QSHotCues.pad(forNote: note, startKey: p.cueStartKey),
-           let cues = runtime?.cueFrames, pad < cues.count, cues[pad] >= 0 {
-            playDeck(from: cues[pad], note: note, velocity: velocity, buffer: buffer)
+           let pads = runtime?.pads, pad < pads.count, pads[pad].start >= 0 {
+            playDeck(from: pads[pad].start, note: note, velocity: velocity, buffer: buffer, pad: pads[pad])
             return
         }
         var regionStart = p.startFrame, regionEnd = p.endFrame
@@ -1161,7 +1174,7 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
     }
 
     private func startVoice(note: Int, velocity: Double, regionStart: Int, regionEnd rawEnd: Int, base: Double,
-                            oneShot: Bool, reverse: Bool, deck: Bool, buffer: ClipBuffer) {
+                            oneShot: Bool, reverse: Bool, deck: Bool, buffer: ClipBuffer, pad: QSPadPlay? = nil) {
         let p = params
         let regionEnd = min(rawEnd, buffer.frames)
         guard regionEnd - regionStart > 1 else { return }
@@ -1203,6 +1216,7 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         v.random = nextRandom()
         v.deck = deck
         v.fadeFrames = p.mode == .slice || deck ? p.sliceFadeFrames : 0
+        if let pad { setPadSound(&v, pad, length: regionEnd - regionStart) }
         // Glide from the last note played (not into or out of a Hot Cue: those play at the root).
         if !deck {
             let pitchNow = Double(note)
@@ -1228,6 +1242,26 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         if !p.lfo1.poly && p.lfo1.keyTrigger && !anyGate() { monoPhase1 = p.lfo1.phase / 360; monoTime = 0 }
         if !p.lfo2.poly && p.lfo2.keyTrigger && !anyGate() { monoPhase2 = p.lfo2.phase / 360; monoTime = 0 }
         voices[slot] = v
+    }
+
+    /// A Hot Cue pad's own sound on its voice: its pitch (whatever Key Tracking says), its
+    /// attack / release, its filter's coefficients, and (Trigger) its release as the fade into
+    /// its end, at most half the pad.
+    private func setPadSound(_ v: inout QSVoice, _ pad: QSPadPlay, length: Int) {
+        v.padSound = true
+        v.basePitch = pad.pitch
+        v.padEnv = QSEnvelope(attack: pad.attack, decay: 0.3, sustain: 1, release: pad.release)
+        v.padSteps = QSEnvState.Steps(v.padEnv, 1 / sampleRate)
+        if !pad.hold {
+            v.fadeFrames = max(v.fadeFrames, min(Int(pad.release * sampleRate), length / 2))
+        }
+        let f = QSPadSettings.filter(pad.filter)
+        v.padFilter = f.mode
+        if f.mode != 0 {
+            let g = tan(Double.pi * min(f.hz, sampleRate * 0.45) / sampleRate)
+            let k = 1.4142
+            v.pfA1 = 1 / (1 + g * (g + k)); v.pfA2 = g * v.pfA1; v.pfA3 = g * v.pfA2
+        }
     }
 
     private func anyGate() -> Bool {
@@ -1422,6 +1456,9 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                 let dLevel = (level1 - level0) * steps
                 var ampEnv = p.ampEnv, filterEnv = p.filterEnv
                 ampEnv.sustain = g1.ampSustain; filterEnv.sustain = g1.filterSustain
+                // A Hot Cue pad plays on its own attack / release.
+                let voiceSteps = v.padSound ? v.padSteps : ampSteps
+                if v.padSound { ampEnv = v.padEnv }
                 let driveGain = 1 + v.drive * 8
                 let driveNorm = v.drive > 0 ? 1 / tanh(driveGain) : 1
                 // Region fades (start / end markers): which apply is fixed for the stretch.
@@ -1434,7 +1471,7 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                 var i = f
                 while i < chunkEnd {
                     // Envelopes.
-                    let a = v.amp.next(ampEnv, dt, ampSteps)
+                    let a = v.amp.next(ampEnv, dt, voiceSteps)
                     _ = v.fenv.next(filterEnv, dt, filterSteps)
                     gl += dl; gr += dr; level += dLevel
                     if v.amp.stage == 0 && !v.gate && !v.oneShot { v.active = false; break }
@@ -1489,6 +1526,16 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                             sl = Float(svf(Double(sl), &v.filter.c1, &v.filter.c2, b1, b2, b3, k2, p.filterType, first: false))
                             sr = Float(svf(Double(sr), &v.filter.d1, &v.filter.d2, b1, b2, b3, k2, p.filterType, first: false))
                         }
+                    }
+
+                    // A Hot Cue pad's own filter (12 dB, after the sampler's).
+                    if v.padFilter != 0 {
+                        let x = Double(sl), y = Double(sr)
+                        let l3 = x - v.pfL2, l1 = v.pfA1 * v.pfL1 + v.pfA2 * l3, l2 = v.pfL2 + v.pfA2 * v.pfL1 + v.pfA3 * l3
+                        v.pfL1 = 2 * l1 - v.pfL1; v.pfL2 = 2 * l2 - v.pfL2
+                        let r3 = y - v.pfR2, r1 = v.pfA1 * v.pfR1 + v.pfA2 * r3, r2 = v.pfR2 + v.pfA2 * v.pfR1 + v.pfA3 * r3
+                        v.pfR1 = 2 * r1 - v.pfR1; v.pfR2 = 2 * r2 - v.pfR2
+                        if v.padFilter == 1 { sl = Float(l2); sr = Float(r2) } else { sl = Float(x - 1.4142 * l1 - l2); sr = Float(y - 1.4142 * r1 - r2) }
                     }
 
                     var gain = Float(a * v.volumeMod) * level * fade
@@ -1776,18 +1823,82 @@ enum QSHotCues {
         return true
     }
 
-    /// Empties pad `pad` (its slice marker stays).
+    /// Empties pad `pad` and puts its settings back (its slice marker stays).
     static func clear(_ p: inout QSPatch, pad: Int) {
         p.hotCues = sanitized(p.hotCues)
         guard pad >= 0, pad < count else { return }
         p.hotCues[pad] = empty
+        if p.cuePads.indices.contains(pad) { p.cuePads[pad] = QSPadSettings() }
     }
 
-    /// The set pad whose cue is nearest `fraction`, with its distance.
-    static func nearest(_ cues: [Double], to fraction: Double) -> (pad: Int, distance: Double)? {
-        sanitized(cues).enumerated().filter { isSet($0.element) }
-            .map { (pad: $0.offset, distance: abs($0.element - fraction)) }
-            .min { $0.distance < $1.distance }
+    /// Every pad empty, every pad's settings back to new.
+    static func clearAll(_ p: inout QSPatch) {
+        p.hotCues = none
+        p.cuePads = QSPadSettings.none
+    }
+
+    /// A pad's two markers: where it plays from, and where it stops.
+    enum Edge: Equatable { case start, end }
+
+    /// Where set pad `pad` stops: its own end, or the end marker when it has none (or its own
+    /// lies past the end marker). nil for an empty pad.
+    static func end(of p: QSPatch, pad: Int) -> Double? {
+        guard p.hotCues.indices.contains(pad), isSet(p.hotCues[pad]) else { return nil }
+        let own = p.cuePads.indices.contains(pad) ? p.cuePads[pad].end : empty
+        return isSet(own) ? min(own, p.end) : p.end
+    }
+
+    /// Moves one of set pad `pad`'s markers to `fraction`: the start stays inside the start / end
+    /// markers and short of the pad's end, the end after its start and inside the end marker.
+    /// False when the pad is empty or nothing moved.
+    @discardableResult
+    static func move(_ p: inout QSPatch, pad: Int, edge: Edge, to fraction: Double) -> Bool {
+        guard fraction.isFinite, let stop = end(of: p, pad: pad) else { return false }
+        p.cuePads = QSPadSettings.sanitized(p.cuePads, cues: p.hotCues)
+        let gap = QSPadSettings.shortest
+        switch edge {
+        case .start:
+            let to = min(max(fraction, p.start), stop - gap)
+            guard to != p.hotCues[pad], to >= p.start else { return false }
+            p.hotCues[pad] = to
+        case .end:
+            let to = min(max(fraction, p.hotCues[pad] + gap), p.end)
+            guard to != p.cuePads[pad].end, to > p.hotCues[pad] else { return false }
+            p.cuePads[pad].end = to
+        }
+        return true
+    }
+
+    /// Where an arrow-key nudge of `steps` (± whole steps of `step`, a fraction) takes a pad's
+    /// marker from `from`: `snap` (zero crossings) is used only when it still moves the marker the
+    /// way the arrow points, so Snap never holds a marker on the crossing it already sits on.
+    static func nudged(from: Double, steps: Int, step: Double, snap: (Double) -> Double) -> Double {
+        let raw = from + Double(steps) * max(step, 1e-9)
+        let snapped = snap(raw)
+        return (snapped - from) * Double(steps) > 0 ? snapped : raw
+    }
+
+    /// Each pad as the voices play it: frames in a buffer of `n` (start -1 = empty; end -1 = the
+    /// end marker, read when the pad plays so automation of the end marker moves it), its pitch,
+    /// filter, attack, release and Trigger / Hold.
+    static func plays(_ p: QSPatch, frames n: Int) -> [QSPadPlay] {
+        let starts = frames(p.hotCues, frames: n, start: p.start, end: p.end)
+        let settings = QSPadSettings.sanitized(p.cuePads, cues: p.hotCues)
+        let hi = Int((min(max(p.end, 0), 1) * Double(n)).rounded())
+        return (0..<count).map { i in
+            let s = settings[i]
+            var play = QSPadPlay()
+            play.start = starts[i]
+            if starts[i] >= 0, isSet(s.end) {
+                play.end = min(max(Int((s.end * Double(n)).rounded()), starts[i] + 2), max(hi, starts[i] + 2))
+            }
+            play.pitch = s.pitch + s.fine / 100
+            play.filter = s.filter
+            play.attack = s.attack
+            play.release = s.release
+            play.hold = s.hold
+            return play
+        }
     }
 
     /// Where the playhead is now: the newest sounding voice, run on from its block. nil when
@@ -1796,6 +1907,83 @@ enum QSHotCues {
         guard let newest = heads.first, QSPlayheadLines.live(count: heads.count, stamp: stamp, now: now) else { return nil }
         return newest.at(now - stamp, limit: blockSeconds * 2)
     }
+}
+
+/// One Hot Cue pad's own settings beside its cue (`QSPatch.cuePads`): where it ends, its name
+/// and colour, and how it sounds. Pitch, filter, attack and release are the pad's own, on top of
+/// the sampler's PITCH and FILTER; attack and release replace the AMP envelope for the pad.
+struct QSPadSettings: Codable, Equatable {
+    /// Where the pad stops (a fraction of the file), or `QSHotCues.empty`: at the end marker.
+    var end: Double = QSHotCues.empty
+    /// Shown on the pad and its flag; empty: the pad's key.
+    var name = ""
+    /// A track colour's saved name ("blue", "spectrum-12"); empty: the face's own colour.
+    var color = ""
+    var pitch: Double = 0           // semitones -24 … 24, whole
+    var fine: Double = 0            // cents -50 … 50
+    /// One knob: below 0 a low-pass closing from 20 kHz to 80 Hz, above 0 a high-pass opening
+    /// from 20 Hz to 8 kHz, 0 (the middle) off.
+    var filter: Double = 0
+    var attack: Double = 0.0005     // seconds 0.0001 … 2 (as the AMP envelope's: 0.5 ms is a clean start)
+    var release: Double = 0.02      // seconds 0.001 … 5
+    /// Hold: plays while the pad (or its key) is held and releases on the lift. Off (Trigger):
+    /// plays through to its end; the release fades its end in.
+    var hold = false
+
+    static let none = [QSPadSettings](repeating: QSPadSettings(), count: QSHotCues.count)
+    /// The least a pad can be long (a fraction of the file), as the start / end markers.
+    static let shortest = 0.0005
+    static let longestName = 24
+    /// FILTER's dead middle: closer to 0 than this, no filter.
+    static let filterOff = 0.01
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func d<T: Decodable>(_ key: CodingKeys, _ value: inout T) { if let v = try? c.decode(T.self, forKey: key) { value = v } }
+        d(.end, &end); d(.name, &name); d(.color, &color); d(.pitch, &pitch); d(.fine, &fine)
+        d(.filter, &filter); d(.attack, &attack); d(.release, &release); d(.hold, &hold)
+    }
+
+    /// Always `QSHotCues.count` pads, every value in range; an end not after its pad's cue (or on
+    /// an empty pad) goes back to the end marker.
+    static func sanitized(_ pads: [QSPadSettings], cues: [Double]) -> [QSPadSettings] {
+        func c(_ v: Double, _ lo: Double, _ hi: Double, _ d: Double) -> Double { v.isFinite ? min(max(v, lo), hi) : d }
+        let cues = QSHotCues.sanitized(cues)
+        return (0..<QSHotCues.count).map { i in
+            var s = i < pads.count ? pads[i] : QSPadSettings()
+            let cue = cues[i]
+            if !(s.end.isFinite && QSHotCues.isSet(cue) && s.end >= cue + shortest * 0.5 && s.end <= 1) { s.end = QSHotCues.empty }
+            s.name = String(s.name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(longestName))
+            s.pitch = c(s.pitch, -24, 24, 0).rounded()
+            s.fine = c(s.fine, -50, 50, 0)
+            s.filter = c(s.filter, -1, 1, 0)
+            s.attack = c(s.attack, 0.0001, 2, 0.0005)
+            s.release = c(s.release, 0.001, 5, 0.02)
+            return s
+        }
+    }
+
+    /// FILTER as the voice runs it: 0 off, 1 low-pass, 2 high-pass, and the cutoff in Hz.
+    static func filter(_ amount: Double) -> (mode: Int, hz: Double) {
+        let a = amount.isFinite ? min(max(amount, -1), 1) : 0
+        if a <= -filterOff { return (1, 20_000 * pow(80.0 / 20_000, -a)) }
+        if a >= filterOff { return (2, 20 * pow(8_000.0 / 20, a)) }
+        return (0, 20_000)
+    }
+}
+
+/// A Hot Cue pad as the audio thread plays it (`QSRuntime.pads`, from `QSHotCues.plays`).
+struct QSPadPlay: Equatable {
+    var start = -1                  // frame; -1: an empty pad
+    var end = -1                    // frame; -1: the end marker
+    var pitch = 0.0                 // semitones
+    var filter = 0.0
+    var attack = 0.0005
+    var release = 0.02
+    var hold = false
 }
 
 /// Events the face hands the engine straight (`QuickSamplerEngine.direct`), as one word each.
