@@ -362,6 +362,8 @@ final class ChannelNode {
         var testSignal: TestSignal? = nil
         var regionGateOpen = true
         var vcaGain = 1.0
+        /// A VCA lane drove the gain at the last apply: when it stops, the fader's level goes back.
+        var vcaAutomated = false
     }
     var applied = Applied()
 
@@ -1302,7 +1304,14 @@ final class AutomationPlan {
         /// A hosted AUv3's parameter (instrument, Audio FX or MIDI FX) by address.
         case unit(AUv3Unit, UInt64)
         /// The 3D panner (immersive projects): the channel's `ImmersivePanNode`.
-        case immersive(ImmersivePanNode, ImmersiveAxis) }
+        case immersive(ImmersivePanNode, ImmersiveAxis)
+        /// The channel's mixer-group VCA (dB; off at `floor` and below, or while the VCA is muted).
+        case vca(floor: Double, muted: Bool) }
+
+    /// A VCA lane's dB as the strip's VCA gain (the same law as the VCA fader, Model/MixGroups.swift).
+    @inline(__always) static func vcaGain(_ decibels: Double, floor: Double, muted: Bool) -> Float {
+        muted || decibels <= floor ? 0 : Float(Gain.linear(fromDecibels: decibels))
+    }
     struct Lane {
         let target: Target
         let beats: [Double]
@@ -1352,7 +1361,7 @@ final class AutomationPlan {
             case .instrument(let inst, let id): if let v = changed(i, beat) { inst.setAutomatedValue(id, v) }
             case .unit(let u, let address): if let v = changed(i, beat) { u.setAutomatedParameter(address, v) }
             case .dryWet(let s): if let v = changed(i, beat) { s.dryWet.set(v) }
-            case .fader, .pan, .send, .immersive: break
+            case .fader, .pan, .send, .immersive, .vca: break
             }
         }
     }
@@ -1365,6 +1374,7 @@ final class AutomationPlan {
             case .pan: if let v = changed(i, beat) { node.pan.set(v) }
             case .send(let k): if let v = changed(i, beat), k >= 0 && k < node.sendCapacity { node.sends[k].set(v) }
             case .immersive(let pan, let axis): if let v = changed(i, beat) { pan.target.set(axis, v) }
+            case .vca(let floor, let muted): if let v = changed(i, beat) { node.vcaGain = AutomationPlan.vcaGain(v, floor: floor, muted: muted) }
             case .slot, .instrument, .unit, .dryWet: break
             }
         }

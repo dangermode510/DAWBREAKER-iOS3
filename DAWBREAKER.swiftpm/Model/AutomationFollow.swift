@@ -55,6 +55,7 @@ extension Session {
                 let crossTrack = m.fromTrack != m.toTrack
                 if crossTrack, case .parameter = lane.target { continue }
                 if crossTrack, case .dryWet = lane.target { continue }
+                if crossTrack, lane.target.isVCA { continue }     // a group's VCA lane stays on its first channel
                 let inside = lane.points.filter { $0.beat >= m.start && $0.beat < m.end && !takenIDs.contains($0.id) }
                 guard !inside.isEmpty else { continue }
                 takenIDs.formUnion(inside.map(\.id))

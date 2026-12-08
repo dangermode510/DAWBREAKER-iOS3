@@ -1354,6 +1354,10 @@ final class AudioEngine {
             let gateOpen = project.regionGateOpen(track)
             // Mixer groups: the group VCA's gain after the fader (Model/MixGroups.swift).
             let vca = project.vcaGain(track.id)
+            // Its group's VCA lane (Model/VCAAutomation.swift), unless that lane is being written.
+            let vcaLane = project.vcaLane(for: track.id).flatMap { v in
+                suspendedAutomation.contains(AutomationPassKey(channel: v.holder, target: v.lane.target)) ? nil : v
+            }
             if isNew {
                 n.trim.set(Gain.linear(fromDecibels: track.inputTrimDecibels))
                 n.fader.set(Gain.linear(fromDecibels: track.faderDecibels))
@@ -1384,7 +1388,7 @@ final class AudioEngine {
                 if a.mute != muteSolo.mute { post(.channelMute(n, muteSolo.mute)) }
                 if a.solo != muteSolo.solo { post(.channelSolo(n, muteSolo.solo)) }
                 if a.regionGateOpen != gateOpen { post(.regionGate(n, open: gateOpen)) }
-                if a.vcaGain != vca { post(.channelVCA(n, gain: vca)) }
+                if a.vcaGain != vca || (a.vcaAutomated && vcaLane == nil) { post(.channelVCA(n, gain: vca)) }
                 if a.testSignal != track.testSignal {
                     let tone = track.testSignal ?? TestSignal()
                     post(.testTone(n, enabled: track.testSignal != nil, frequencyHz: tone.frequencyHz, levelDecibels: tone.levelDecibels))
@@ -1406,7 +1410,7 @@ final class AudioEngine {
             n.appliedConsole = deskValues
             n.applied = ChannelNode.Applied(trimDecibels: track.inputTrimDecibels, faderDecibels: track.faderDecibels,
                                             pan: track.pan, stereoPan: track.panMode == .stereoPan, stereoWidth: track.stereoWidth, sends: sends, sendModes: modes, mute: muteSolo.mute, solo: muteSolo.solo,
-                                            testSignal: track.testSignal, regionGateOpen: gateOpen, vcaGain: vca)
+                                            testSignal: track.testSignal, regionGateOpen: gateOpen, vcaGain: vca, vcaAutomated: vcaLane != nil)
             n.chainBypassed = track.rack.chainBypassed
             // Articulation switch (Settings › App › MIDI): the key the instrument should be on.
             let articulationKey = track.articulation?.currentKey ?? -1
@@ -1683,6 +1687,8 @@ final class AudioEngine {
                     return nil
                 case .immersive(let axis):
                     return panFor[track.id].map { .immersive($0, axis) }
+                case .vca:
+                    return nil      // played from the group's lane below, on every member
                 }
             }
             // Automation lanes → a plan the audio thread can walk.
@@ -1699,6 +1705,13 @@ final class AudioEngine {
                         autoLaneModels.append(lane.target)
                     }
                 }
+            }
+            // The group's VCA lane plays on every member, in the first channel's mode.
+            if let v = vcaLane {
+                let pts = v.lane.sorted
+                autoLanes.append(AutomationPlan.Lane(target: .vca(floor: MixGroups.vcaFloor, muted: v.group.vcaMute),
+                                                     beats: pts.map(\.beat), values: pts.map(\.value), curves: pts.map(\.playCurve)))
+                autoLaneModels.append(v.lane.target)
             }
             let automation: AutomationPlan? = autoLanes.isEmpty ? nil : AutomationPlan(lanes: autoLanes)
             // Modulation (Engine/ModulationPlan.swift): the routes whose targets are here.

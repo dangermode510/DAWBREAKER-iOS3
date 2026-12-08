@@ -58,6 +58,14 @@ struct AltMixerView: View {
                         NeuSurface(style: .raised, fill: paletteWatch.panel, corner: 12, depth: Neu.panelDepth)
                             .padding(6)
                     )
+                    // Groups with a VCA: their strips, before the master (UI/MixerVCAStrips.swift).
+                    let vcas: [MixGroup] = returns ? [] : session.project.mixGroups.filter(\.vca)
+                    if !vcas.isEmpty {
+                        MixerMasterScroll(railHeight: railHeight) {
+                            MixerVCAStrips(groups: vcas, height: stripHeight)
+                        }
+                        .frame(width: MixerVCAStrips.width(count: vcas.count) + 12 + ShownScrollBar.room)
+                    }
                     MixerMasterScroll(railHeight: railHeight) {
                         AltMasterSection(state: session.mixerStrip(master), slotRows: masterRows, monoCheck: session.monoCheck,
                                          meterPoint: session.meterPoint, live: session.live(master.id), meter: clock.meter(master.id))

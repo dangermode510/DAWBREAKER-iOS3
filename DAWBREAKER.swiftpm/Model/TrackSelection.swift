@@ -132,6 +132,7 @@ extension Session {
             default: break
             }
         }
+        t.automation.removeAll { $0.target.isVCA }        // a group's VCA lane stays on its first channel
         if withContent {
             for k in t.regions.indices {
                 t.regions[k].id = UUID()
@@ -178,9 +179,11 @@ extension Session {
         let gone = Set(project.withStackContents(ids))
         guard !gone.isEmpty else { return }
         edit(gone.count == 1 ? "Remove track" : "Delete \(gone.count) tracks") { p in
-            p.tracks.removeAll { gone.contains($0.id) }
-            p.normalizeStacks()
-            p.pruneMixGroups()
+            p.keepingVCALanes { q in
+                q.tracks.removeAll { gone.contains($0.id) }
+                q.normalizeStacks()
+                q.pruneMixGroups()
+            }
         }
         selectedTrackIDs = []
         if let sel = selectedChannelID, gone.contains(sel) { select(project.tracks.first?.id) }

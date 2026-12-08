@@ -20,8 +20,12 @@ enum AutomationTarget: Codable, Hashable {
     /// The 3D panner in an immersive project (Model/Immersive.swift): left / right, front / back,
     /// height, size, spread, LFE send.
     case immersive(ImmersiveAxis)
+    /// A mixer group's VCA level in dB (Model/MixGroups.swift). The lane sits on the group's
+    /// first channel and plays for every member (Model/VCAAutomation.swift).
+    case vca(group: UUID)
 
     var isImmersive: Bool { if case .immersive = self { return true }; return false }
+    var isVCA: Bool { if case .vca = self { return true }; return false }
 
     var shortLabel: String {
         switch self {
@@ -31,6 +35,7 @@ enum AutomationTarget: Codable, Hashable {
         case .parameter(_, let id): return id.rawValue.uppercased()
         case .dryWet: return "DRY/WET"
         case .immersive(let a): return a.label
+        case .vca: return "VCA"
         }
     }
 
@@ -42,6 +47,7 @@ enum AutomationTarget: Codable, Hashable {
         case .send: return 0...1
         case .dryWet: return 0...1
         case .immersive(let a): return a.range
+        case .vca: return MixGroups.vcaFloor...MixGroups.vcaCeiling
         case .parameter(let instance, let id):
             if let found = track.rack.slot(withInstance: instance), let spec = found.slot.automationSpec(id) { return spec.minimum...spec.maximum }
             if let found = track.midiRack.slot(withInstance: instance), let spec = found.slot.midiDescriptor?.spec(id) { return spec.minimum...spec.maximum }

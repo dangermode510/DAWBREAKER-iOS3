@@ -125,10 +125,17 @@ struct MixSnapshot: Codable, Equatable, Identifiable {
 }
 
 enum MixGroups {
-    /// The VCA fader's range (dB): its bottom is off.
+    /// The VCA fader's range (dB): its bottom is off; its top matches every channel fader's, so
+    /// the mixer's VCA strip uses the same fader.
     static let vcaFloor = -90.0
-    static let vcaCeiling = 12.0
+    static let vcaCeiling = 6.0
     static func clampedVCA(_ db: Double) -> Double { min(vcaCeiling, max(vcaFloor, db.isFinite ? db : 0)) }
+
+    /// A VCA level as gain: off at the bottom and when muted (its automation lane plays the same law).
+    static func vcaGain(decibels: Double, muted: Bool) -> Double {
+        if muted || decibels <= vcaFloor { return 0 }
+        return pow(10, decibels / 20)
+    }
 
     /// A fader's range (dB), as Session.setFader holds it.
     static let faderFloor = -120.0
@@ -272,6 +279,7 @@ enum MixGroupsSelfTest {
         // VCA: 1 without one, the level in dB, off at the bottom and when muted.
         var v = MixGroup(name: "V")
         if v.vcaGain != 1 { f.append("no VCA, no gain") }
+        if MixGroups.vcaCeiling != MixGroups.faderCeiling { f.append("the VCA's top matches a channel fader's") }
         v.vca = true; v.vcaDecibels = -6
         if abs(v.vcaGain - 0.501187) > 1e-5 { f.append("the VCA's gain follows its dB (\(v.vcaGain))") }
         v.vcaMute = true

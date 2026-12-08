@@ -27,8 +27,10 @@ extension Session {
         var g = MixGroup(name: MixGroups.freshName("Group", taken: project.mixGroups.map(\.name)))
         g.color = project.track(ids[0])?.color ?? .blue
         edit("New Group") { p in
-            p.mixGroups.append(g)
-            p.setMixGroup(ids, g.id)
+            p.keepingVCALanes { q in
+                q.mixGroups.append(g)
+                q.setMixGroup(ids, g.id)
+            }
         }
         showReadout(ids[0], "Group", g.name.uppercased())
         return g.id
@@ -37,7 +39,7 @@ extension Session {
     /// Puts channels into a group, or out of any (nil).
     func setMixGroup(_ channels: [UUID], _ groupID: UUID?) {
         let name = groupID.flatMap { id in project.mixGroups.first { $0.id == id }?.name }
-        edit(name.map { "Add to \($0)" } ?? "Remove from Group") { $0.setMixGroup(channels, groupID) }
+        edit(name.map { "Add to \($0)" } ?? "Remove from Group") { p in p.keepingVCALanes { $0.setMixGroup(channels, groupID) } }
     }
 
     func renameMixGroup(_ groupID: UUID, _ name: String) {
@@ -66,6 +68,11 @@ extension Session {
         let v = MixGroups.clampedVCA(decibels)
         project.mixGroups[i].vcaDecibels = v
         applyVCAGains(groupID)
+        // Its lane sits on the group's first channel and records in that channel's mode.
+        if let holder = project.vcaLaneHolder(groupID) {
+            if midiLearnOn { learnTouched(.channel(holder, .vca(group: groupID))) }
+            latch(holder, .vca(group: groupID), v)
+        }
         gesture.touched()
         flash("\(project.mixGroups[i].name.uppercased()) VCA  " + (v <= MixGroups.vcaFloor ? "-∞" : PanReadout.decibels(v)))
     }
@@ -75,7 +82,10 @@ extension Session {
     }
 
     func deleteMixGroup(_ groupID: UUID) {
-        edit("Delete Group") { $0.mixGroups.removeAll { $0.id == groupID } }
+        edit("Delete Group") { p in
+            p.mixGroups.removeAll { $0.id == groupID }
+            p.tidyVCALanes()          // its VCA lane goes with it (Model/VCAAutomation.swift)
+        }
     }
 
     private func editGroup(_ groupID: UUID, _ label: String, _ change: @escaping (inout MixGroup) -> Void) {

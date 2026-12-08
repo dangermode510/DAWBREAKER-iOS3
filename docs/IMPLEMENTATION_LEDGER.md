@@ -18,6 +18,19 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### VCA automation and VCA strips (section 14, 2026-12-08)
+- The last open part of section 14. `AutomationTarget.vca(group:)`: the lane sits on the group's
+  first channel and follows its mode; the engine adds it to every member's plan as
+  `AutomationPlan.Target.vca`, which sets `ChannelNode.vcaGain` on the audio thread (same law as
+  the VCA fader, no allocation, rides the existing 10 ms mute/solo glide). The VCA fader latches
+  the lane (Touch / Latch / Write / Trim); a pass suspends it like any other lane.
+  `Applied.vcaAutomated` gives the fader's level back when the lane stops. Lanes follow the group
+  through joins, leaves, track and aux deletes (`keepingVCALanes`), go with a deleted group, and a
+  duplicated track leaves them behind. MIDI Learn reaches the VCA.
+- Mixer: a VCA strip per group with its VCA on (UI/MixerVCAStrips.swift), between the track
+  strips and the master. VCA range is now −90 … +6 dB to match the channel fader the strip uses.
+- Model/VCAAutomation.swift (R VCA AUTOMATION), tools/vcaautomation. Never compiled for iPad.
+
 ### Sections 6 and 7 completed
 
 - R swipe, momentary M / S, hover values on custom face knobs, app-wide three-finger undo / redo taps, Pencil hover in Tracks and automation lanes (see the requirement rows). Checks: solo (41), twofingertap (20), plus every check covering the touched files. Not measurable on Linux: the gestures on glass, hover on the iPad.
@@ -342,8 +355,7 @@ or a device report is cited. Linux checks compile only the sources they list.
   snapshots of the whole mix with one-step recall. Model/MixGroups.swift (pure rules, R MIX
   GROUPS), Model/Session+MixGroups.swift, UI/MixGroupsPanel.swift, tools/mixgroups.
 - The VCA rides the mute/solo smoother (10 ms), so it is click-free and costs nothing extra per
-  sample. Not built: VCA automation lanes (the VCA level is not a lane target yet) and a VCA
-  strip in the mixer itself (its fader lives in the GROUPS panel).
+  sample. VCA automation lanes and a VCA strip in the mixer followed on 2026-12-08 ("VCA automation and VCA strips").
 - Plug-in drag-copy between channels was already built (Shift-drag, Model/CopyDrag.swift).
 - Never compiled for iPad; the panel's layout and the strip label are untested on a device.
 
@@ -866,7 +878,7 @@ Built (Batches 9–10, 25, and 2026-12-08 for the hardware faces): engine, model
 |---|---|
 | Read / Touch / Latch / Write / Trim | Built (Batch 26: `AutomationMode`, `AutomationWrite`) |
 | Linear, exponential and S-curves | Built (Batch 26: bends plus S segments, Shape › menu) |
-| VCA groups, mixer snapshots, group editing | Built (Batch 27); VCA automation lanes and a VCA strip not built |
+| VCA groups, mixer snapshots, group editing | Built (Batch 27; VCA automation lanes and VCA strips: "VCA automation and VCA strips") |
 | Plug-in drag-copy | Built (Shift-drag, Model/CopyDrag.swift) |
 | Folder and summing stacks | Built (track stacks) |
 | Pre/post-fader sends, sidechain, PDC | Built (send modes, sidechain keys, LatencySelfTest) |

@@ -141,6 +141,8 @@ extension Session {
     /// Console E), which their lanes play back (AudioEngine's automation plan).
     func automationTargets(_ track: Track) -> [AutomationTarget] {
         var out = track.automationTargets
+        // A group's VCA, on its first channel (Model/VCAAutomation.swift).
+        if let g = project.mixGroup(of: track.id), g.vca, project.vcaLaneHolder(g.id) == track.id { out.insert(.vca(group: g.id), at: 2) }
         var have = Set(out)
         var instances = track.midiRack.loaded.map(\.instanceID) + track.rack.loaded.map(\.instanceID)
         if let inst = track.instrument { instances.insert(inst.instanceID, at: 0) }
@@ -173,6 +175,8 @@ extension Session {
             }
         case .dryWet(let instance):
             if let child = series500Child(instance, in: track) { return "\(child.saved.displayName) · Dry/Wet" }
+        case .vca(let group):
+            return (project.mixGroups.first { $0.id == group }?.name.uppercased() ?? "GROUP") + " VCA"
         default:
             break
         }

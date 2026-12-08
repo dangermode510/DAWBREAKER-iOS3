@@ -182,7 +182,7 @@ final class ModulationPlan {
         case .instrument(let inst, let id): inst.setAutomatedValue(id, v)
         case .unit(let u, let address): u.setAutomatedParameter(address, v)
         case .dryWet(let s): s.dryWet.set(v)
-        case .fader, .pan, .send, .immersive: break
+        case .fader, .pan, .send, .immersive, .vca: break
         }
     }
 
@@ -192,6 +192,7 @@ final class ModulationPlan {
         case .pan: node.pan.set(v)
         case .send(let k): if k >= 0 && k < node.sendCapacity { node.sends[k].set(v) }
         case .immersive(let pan, let axis): pan.target.set(axis, v)
+        case .vca(let floor, let muted): node.vcaGain = AutomationPlan.vcaGain(v, floor: floor, muted: muted)
         case .slot, .instrument, .unit, .dryWet: break
         }
     }

@@ -8,6 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-08): VCA strips in the mixer and VCA automation
+
+- **VCA strips.** Every mixer group with its VCA switched on (mixer header › GROUPS) now has its own strip in the Mixer, between the track strips and the master: the group's name in its colour with VCA under it, how many channels it holds, the automation mode of its lane, an M key that silences the group, the fader and its level. Three strips show side by side; more scroll sideways. The fader works like a channel fader: double-tap or ⌥-click for 0 dB, and a drag is one undo step. The GROUPS panel keeps its own VCA fader, and both move together.
+- **VCA automation.** A group's VCA level has its own automation lane. It sits on the group's first channel: open that channel's lane menu and pick *GROUP NAME* VCA. Draw it like a volume lane (points, curves, Shape ›, Copy Curve To). It plays on every channel in the group after their own faders, so each channel's own volume automation keeps playing as it is. The lane follows the first channel's automation mode: in Touch, Latch, Write or Trim, moving the VCA fader while the song plays writes the lane; the mode key on the VCA strip sets it. When the lane stops playing (mode Off, lane switched off, VCA hidden) the group goes back to the VCA fader's own level.
+- The lane stays with the group: if the first channel leaves the group or is deleted, the next channel takes the lane. Deleting the group deletes its lane. A duplicated track does not copy it.
+- A VCA can be learned to a MIDI controller (Learn MIDI, then move the VCA fader).
+- The VCA's top is now +6 dB, the same as every channel fader, so the strip uses the same fader. A group saved above +6 dB opens at +6 dB.
+- Checks on Linux: tools/vcaautomation (new: the lane plays on every member from the first channel in that channel's mode, stops with mode Off, the lane switched off or the VCA hidden, moves to the next member when the first leaves or is deleted, strays and a deleted group's lane go, other lanes stay, the dB law, saving, and the engine, fader, group-edit and mixer wiring), plus the checks that build the changed files. Not yet built for iPad or tried on a device.
+
 ## What changed (2026-12-08): edit Q-Sampler's Hot Cue pads
 
 - **Pick a pad to edit it.** Tapping a Hot Cue pad, or pressing its key (Z X C V / A S D F / Q W E R / 1 2 3 4), plays it and picks it: it gets a ring, and the waveform shows only that pad's start flag (its key) and its END flag, with the stretch it plays tinted in its colour. Pick another pad and the flags jump to that pad. Before any pad is picked, every set pad's start shows as before.

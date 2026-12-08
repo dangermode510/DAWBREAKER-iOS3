@@ -79,6 +79,7 @@ extension Session {
     func removeSendBus(_ busID: UUID) {
         guard let index = project.buses.firstIndex(where: { $0.id == busID }) else { return }
         edit("Remove aux") { p in
+            let vcaLanes = p.vcaLanesByGroup()
             p.buses.remove(at: index)
             func shift(_ t: inout Track) {
                 if t.sendLevels.count > index { t.sendLevels.remove(at: index) }
@@ -91,6 +92,9 @@ extension Session {
             for i in p.buses.indices { shift(&p.buses[i]) }
             // Channels that played into this aux go back to their default output.
             p.normalizeOutputs()
+            // It leaves its mixer group; a VCA lane it held goes to the group's next channel.
+            p.pruneMixGroups()
+            p.tidyVCALanes(carrying: vcaLanes)
         }
         if selectedChannelID == busID { select(project.tracks.first?.id) }
     }

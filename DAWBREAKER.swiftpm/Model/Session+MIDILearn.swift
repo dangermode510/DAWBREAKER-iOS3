@@ -190,6 +190,9 @@ extension Session {
         case .immersive(let axis):
             return .spec(ParameterSpec(id: ParameterID("learn.3d.\(axis.label)"), label: axis.label,
                                        minimum: axis.range.lowerBound, maximum: axis.range.upperBound, defaultValue: 0, unit: .none))
+        case .vca(let group):
+            guard project.mixGroups.contains(where: { $0.id == group }) else { return nil }
+            return .fader
         case .parameter(let instance, let id):
             if instance == channel { return consoleSpec(id).map { .spec($0) } }
             if let f = track.rack.slot(withInstance: instance), let s = f.slot.automationSpec(id) { return .spec(s) }
@@ -221,6 +224,7 @@ extension Session {
         case .send(let i): return track.sendLevels.indices.contains(i) ? track.sendLevels[i] : 0
         case .dryWet(let instance): return track.rack.slot(withInstance: instance)?.slot.dryWet ?? series500Child(instance, in: track)?.saved.dryWet
         case .immersive(let axis): return track.immersive.value(axis)
+        case .vca(let group): return project.mixGroups.first { $0.id == group }?.vcaDecibels
         case .parameter(let instance, let id):
             if instance == channel { return track.console[id] ?? consoleSpec(id)?.defaultValue }
             if let f = track.rack.slot(withInstance: instance), let v = f.slot.baseValue(id) { return v }
@@ -313,6 +317,7 @@ extension Session {
         case .send(let i): setSend(channel, index: i, level: value)
         case .dryWet(let instance): setDryWet(instance: instance, value)
         case .immersive(let axis): setImmersive(channel, axis, value)
+        case .vca(let group): setVCALevel(group, decibels: value)
         case .parameter(let instance, let id):
             // Plug-ins and the console: as the face would move it (Model/Session+PluginControls.swift).
             if instance == channel { setParameter(instance: instance, id, value: value) } else { setPluginControl(instance, id, value) }
