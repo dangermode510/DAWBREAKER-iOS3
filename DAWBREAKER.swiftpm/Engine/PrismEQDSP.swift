@@ -1252,6 +1252,8 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
     /// The stock catalog's type (Stock/PrismEQStock.swift).
     static let stockTypeID = "danger.prismeq"
     let typeID = PrismEQProcessor.stockTypeID
+    /// The open face's live input (UI/PluginWebFace.swift); nil where no face can open.
+    let faceTap: FaceInputTap?
     let mailbox = PrismMailbox()
     let tap = PrismAnalyzerTap()
 
@@ -1349,7 +1351,8 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
     /// Samples processed since the last reset (LINEAR PHASE's movement delay line).
     private var clock = 0
 
-    init() {
+    init(faceTap: FaceInputTap? = nil) {
+        self.faceTap = faceTap
         let n = Self.bands, m = PrismEQMath.maxSections
         target = .allocate(capacity: n); target.initialize(repeating: PrismBand(), count: n)
         running = .allocate(capacity: n); running.initialize(repeating: PrismBand(), count: n)
@@ -1429,6 +1432,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
         self.sampleRate = sampleRate > 0 ? sampleRate : 48_000
+        faceTap?.sampleRate = self.sampleRate
         tap.setSampleRate(self.sampleRate)
         if maximumFrames > preCapacity {
             preScratch.deallocate()
@@ -1553,6 +1557,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
     func process(_ block: StereoBlock) {
         let frames = block.frames
         guard frames > 0 else { keyL = nil; keyR = nil; return }
+        faceTap?.writeInput(block)
         let stage = runningSpectral ? spectralStage : nil
         let received = mailbox.exchange(seen: &seen, bands: target, globals: &mailGlobals, automated: automatedMask,
                                         dynamic: dynamicGain, values: autoValues, linear: &linear, spectral: &spectralStage,

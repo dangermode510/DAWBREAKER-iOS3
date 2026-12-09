@@ -46,7 +46,6 @@ enum KitEffects {
                               tags: ["eq", "linear phase", "linear", "phase", "mastering", "equalizer", "parametric", "fir"],
                               params: TruePhaseEQ.params, sections: sections, effect: { TruePhaseDSP() })
         d.accent = Color(red: 0.45, green: 0.80, blue: 0.95)
-        d.face = { InstrumentFaces.truePhase($0) }
         d.onChange = { inst in
             let v = inst.playingValues
             let rate = inst.sampleRate
@@ -71,7 +70,6 @@ enum KitEffects {
                               effect: { MirrorDSP() })
         d.accent = Color(red: 0.75, green: 0.62, blue: 0.98)
         d.takesAudio = true
-        d.face = { InstrumentFaces.mirror($0) }
         d.onImport = { inst, file, name in
             inst.model.status = "Reading \(name)…"
             let rate = inst.sampleRate
@@ -131,7 +129,6 @@ enum KitEffects {
                               tags: ["multiband", "multi band", "compressor", "4 band", "four band", "expander", "dynamics", "mastering"],
                               params: QuadPress.params, sections: sections, effect: { QuadPressDSP() })
         d.accent = Color(red: 0.98, green: 0.55, blue: 0.35)
-        d.face = { InstrumentFaces.quadPress($0) }
         return d
     }()
 
@@ -149,7 +146,6 @@ enum KitEffects {
                                          KitSection("OUTPUT", [.knob("halo.lowcut"), .knob("halo.highcut"), .toggle("halo.freeze"), .big("halo.mix")])],
                               effect: { HaloDSP() })
         d.accent = Color(red: 0.98, green: 0.45, blue: 0.75)
-        d.face = { InstrumentFaces.halo($0) }
         return d
     }()
 
@@ -165,7 +161,6 @@ enum KitEffects {
                                          KitSection("OUTPUT", [.knob("tapgrid.lowcut"), .knob("tapgrid.highcut"), .big("tapgrid.mix")])],
                               effect: { TapGridDSP() })
         d.accent = Color(red: 0.40, green: 0.90, blue: 0.60)
-        d.face = { InstrumentFaces.tapGrid($0) }
         return d
     }()
 
@@ -181,7 +176,6 @@ enum KitEffects {
                                          KitSection("CHANNELS", [.toggle("offset.link"), .toggle("offset.swap"), .knob("offset.output")])],
                               effect: { OffsetDSP() })
         d.accent = Color(red: 0.85, green: 0.85, blue: 0.40)
-        d.face = { StudioFXFace.present($0, category: .utility) }
         d.onChange = { inst in
             // LINK: the other side follows the side that moved.
             let l = inst.model.value("offset.left"), r = inst.model.value("offset.right")
@@ -210,7 +204,6 @@ enum KitEffects {
                                          KitSection("OUTPUT", [.keys("mangle.order"), .knob("mangle.mix"), .big("mangle.output")])],
                               effect: { MangleDSP() })
         d.accent = Color(red: 0.98, green: 0.35, blue: 0.30)
-        d.face = { InstrumentFaces.mangle($0) }
         return d
     }()
 
@@ -256,7 +249,6 @@ enum KitEffects {
                                                                .toggle("finisher.on")])],
                               effect: { FinisherDSP() })
         d.accent = Color(red: 0.95, green: 0.80, blue: 0.35)
-        d.face = { InstrumentFaces.finisher($0) }
         d.takesAudio = true
         // IMAGER's vectorscope reads the output (StereoFieldRing, written only while it is on screen).
         d.stereoField = true
@@ -361,7 +353,6 @@ enum KitEffects {
                               effect: { PitchLineDSP() })
         d.accent = Color(red: 0.95, green: 0.20, blue: 0.27)
         d.migrate = PitchLine.migrate
-        d.face = { InstrumentFaces.pitchLine($0) }
         return d
     }()
 
@@ -376,7 +367,6 @@ enum KitEffects {
                                          KitSection("OUTPUT", [.knob("vform.mix"), .knob("vform.output")])],
                               effect: { VocalFormantDSP() })
         d.accent = Color(red: 0.75, green: 0.57, blue: 1)
-        d.face = { InstrumentFaces.vocalFormant($0) }
         return d
     }()
 
@@ -394,7 +384,6 @@ enum KitEffects {
                                          KitSection("OUTPUT", [.keys("defuse.mode"), .toggle("defuse.delta"), .big("defuse.mix")])],
                               effect: { DefuseDSP() })
         d.accent = Color(red: 0.70, green: 0.95, blue: 0.25)
-        d.face = { InstrumentFaces.defuse($0) }
         return d
     }()
 
@@ -422,7 +411,6 @@ enum KitEffects {
                                                                .big("ss.output")])],
                               effect: { SuperSamplerDSP() })
         d.accent = Color(red: 0.10, green: 0.80, blue: 0.95)
-        d.face = { InstrumentFaces.superSampler($0) }
         return d
     }()
 
@@ -446,7 +434,6 @@ enum KitEffects {
                               effect: { DustDSP() })
         d.accent = Color(red: 0.86, green: 0.78, blue: 0.56)
         d.takesAudio = true
-        d.face = { InstrumentFaces.dust($0) }
         d.onImport = { inst, file, name in
             inst.model.setMany("Import Sound") { v, x in
                 x.strings["file"] = file
@@ -473,7 +460,6 @@ enum KitEffects {
                                          KitSection("OUTPUT", [.knob("fr.smooth"), .big("fr.mix"), .knob("fr.output")])],
                               effect: { FractureDSP() })
         d.accent = Color(red: 0.80, green: 0.35, blue: 1.0)
-        d.face = { InstrumentFaces.fracture($0) }
         // The four patterns (factory or the song's own) go to the audio as one program, only when they change.
         d.onChange = { inst in
             let numbers = inst.model.extras.numbers
@@ -505,7 +491,6 @@ enum KitEffects {
                                          KitSection("OUTPUT", [.big("mem.mix"), .knob("mem.output")])],
                               effect: { MemoryDSP() })
         d.accent = Color(red: 0.96, green: 0.66, blue: 0.70)
-        d.face = { InstrumentFaces.memory($0) }
         return d
     }()
 
@@ -528,7 +513,6 @@ enum KitEffects {
                                          KitSection("OUTPUT", [.knob("al.width"), .big("al.mix"), .knob("al.output")])],
                               effect: { AfterlifeDSP() })
         d.accent = Color(red: 1.0, green: 0.92, blue: 0.66)
-        d.face = { InstrumentFaces.afterlife($0) }
         return d
     }()
 
@@ -550,7 +534,6 @@ enum KitEffects {
                                          KitSection("OUTPUT", [.toggle("im.auto"), .big("im.mix"), .knob("im.output")])],
                               effect: { ImpactDSP() })
         d.accent = Color(red: 0.92, green: 1.0, blue: 0.30)
-        d.face = { InstrumentFaces.impact($0) }
         return d
     }()
 
@@ -568,7 +551,6 @@ enum KitEffects {
                                          KitSection("OUTPUT", [.toggle("sp.delta"), .big("sp.mix"), .knob("sp.output")])],
                               effect: { SpectralPressDSP() })
         d.accent = Color(red: 0.72, green: 1.0, blue: 0.65)
-        d.face = { InstrumentFaces.spectralPress($0) }
         return d
     }()
 
@@ -583,7 +565,6 @@ enum KitEffects {
                               sections: [KitSection("ALIGN", [.big("ls.delay"), .knob("ls.rotate"), .toggle("ls.invert")])],
                               effect: { LockstepDSP() })
         d.accent = Color(red: 0.30, green: 0.96, blue: 0.36)
-        d.face = { InstrumentFaces.lockstep($0) }
         return d
     }()
 
@@ -601,7 +582,6 @@ enum KitEffects {
                                          KitSection("OUTPUT", [.knob("hush.smooth"), .knob("hush.output")])],
                               effect: { HushDSP() })
         d.accent = Color(red: 0.48, green: 0.92, blue: 0.84)
-        d.face = { InstrumentFaces.hush($0) }
         return d
     }()
 
@@ -620,7 +600,6 @@ enum KitEffects {
                                      "harmonics", "warmth", "density", "exciter", "mastering", "bass"],
                               params: Scorch.params, sections: sections, effect: { ScorchDSP() })
         d.accent = Color(red: 1.0, green: 0.48, blue: 0.30)
-        d.face = { InstrumentFaces.scorch($0) }
         return d
     }()
 
@@ -641,7 +620,6 @@ enum KitEffects {
                                          KitSection("OUTPUT", [.big("rs.mix"), .knob("rs.output")])],
                               effect: { ResonanceDSP() })
         d.accent = Color(red: 1.0, green: 0.76, blue: 0.62)
-        d.face = { InstrumentFaces.resonance($0) }
         return d
     }()
 
@@ -664,7 +642,6 @@ enum KitEffects {
                                          KitSection("OUTPUT", [.big("pu.mix"), .knob("pu.output")])],
                               effect: { PulseDSP() })
         d.accent = Color(red: 1.0, green: 0.48, blue: 0.56)
-        d.face = { InstrumentFaces.pulse($0) }
         d.onChange = { inst in PulseWork.update(inst) }
         return d
     }()
@@ -685,7 +662,6 @@ enum KitEffects {
                                          KitSection("OUTPUT", [.big("ph.mix"), .knob("ph.output")])],
                               effect: { PhantomDSP() })
         d.accent = Color(red: 0.66, green: 1.0, blue: 0.92)
-        d.face = { InstrumentFaces.phantom($0) }
         return d
     }()
 
@@ -705,7 +681,6 @@ enum KitEffects {
                                                                .knob("mp.output")])],
                               effect: { MotionPadDSP() })
         d.accent = Color(red: 1.0, green: 0.45, blue: 0.26)
-        d.face = { InstrumentFaces.motionPad($0) }
         d.onChange = { inst in MotionPadWork.update(inst) }
         return d
     }()
@@ -729,7 +704,6 @@ enum KitEffects {
                                      "doubler", "thicken", "octave", "gender", "character", "robot", "whisper", "key", "scale", "choir", "stack"],
                               params: Shapeshift.params, sections: sections, effect: { ShapeshiftDSP() })
         d.accent = Color(red: 1.00, green: 0.42, blue: 0.66)
-        d.face = { InstrumentFaces.shapeshift($0) }
         return d
     }()
 
@@ -748,7 +722,6 @@ enum KitEffects {
                                                                .big("timebomb.volmix")])],
                               effect: { TimebombDSP() })
         d.accent = Color(red: 1.0, green: 0.36, blue: 0.84)
-        d.face = { InstrumentFaces.timebomb($0) }
         // Every slot's two patterns (factory or the slot's own) go to the audio as one program.
         d.onChange = { inst in
             let model = inst.model
@@ -774,7 +747,6 @@ enum KitEffects {
                               sections: [KitSection("DISPLAY", [.keys("levelmeter.mode"), .keys("levelmeter.range")])],
                               effect: { LevelMeterDSP() })
         d.accent = Color(red: 0.30, green: 0.88, blue: 0.70)
-        d.face = { InstrumentFaces.levelMeter($0) }
         return d
     }()
 
@@ -794,7 +766,6 @@ enum KitEffects {
                               ],
                               effect: { StockExciterDSP() })
         d.accent = Color(red: 0.38, green: 0.80, blue: 1.0)
-        d.face = { InstrumentFaces.stockExciter($0) }
         return d
     }()
 
@@ -814,7 +785,6 @@ enum KitEffects {
                               ],
                               effect: { StockChorusDSP() })
         d.accent = Color(red: 0.66, green: 0.50, blue: 1.0)
-        d.face = { InstrumentFaces.stockChorus($0) }
         return d
     }()
 
@@ -831,7 +801,6 @@ enum KitEffects {
                                          KitSection("OUTPUT", [.knob("flanger.stereo"), .knob("flanger.highcut"), .big("flanger.mix"), .knob("flanger.output")])],
                               effect: { StockFlangerDSP() })
         d.accent = Color(red: 0.88, green: 0.36, blue: 1.0)
-        d.face = { InstrumentFaces.stockFlanger($0) }
         return d
     }()
 
@@ -846,7 +815,6 @@ enum KitEffects {
                                          KitSection("OUTPUT", [.knob("phaser.stereo"), .big("phaser.mix"), .knob("phaser.output")])],
                               effect: { StockPhaserDSP() })
         d.accent = Color(red: 0.80, green: 0.95, blue: 0.20)
-        d.face = { InstrumentFaces.stockPhaser($0) }
         return d
     }()
 
@@ -861,7 +829,6 @@ enum KitEffects {
                                          KitSection("OUTPUT", [.knob("ensemble.tone"), .big("ensemble.mix"), .knob("ensemble.output")])],
                               effect: { StockEnsembleDSP() })
         d.accent = Color(red: 0.20, green: 0.86, blue: 0.98)
-        d.face = { InstrumentFaces.stockEnsemble($0) }
         return d
     }()
 
@@ -877,7 +844,6 @@ enum KitEffects {
                                          KitSection("MEASURE", [.toggle("lufs.pause"), .toggle("lufs.autoreset")])],
                               effect: { LufsMeterDSP() })
         d.accent = Color(red: 0.40, green: 1.0, blue: 0.62)
-        d.face = { InstrumentFaces.lufsMeter($0) }
         return d
     }()
 
@@ -894,7 +860,6 @@ enum KitEffects {
                                          KitSection("LINE", [.knob("scanner.tone"), .knob("scanner.output")])],
                               effect: { ScannerDSP() })
         d.accent = Color(red: 1.0, green: 0.64, blue: 0.22)
-        d.face = { InstrumentFaces.scanner($0) }
         return d
     }()
 
@@ -911,7 +876,6 @@ enum KitEffects {
                                          KitSection("OUTPUT", [.big("bunker.sub"), .knob("bunker.dry")])],
                               effect: { BunkerDSP() })
         d.accent = Color(red: 0.66, green: 0.50, blue: 1.0)
-        d.face = { InstrumentFaces.bunker($0) }
         return d
     }()
 
@@ -928,7 +892,6 @@ enum KitEffects {
                               tags: ["stereo", "imager", "width", "wide", "widen", "multiband", "mid side", "mono", "bass mono", "correlation", "spread"],
                               params: BlastRadius.params, sections: sections, effect: { BlastRadiusDSP() })
         d.accent = Color(red: 1.0, green: 0.86, blue: 0.24)
-        d.face = { InstrumentFaces.blastRadius($0) }
         return d
     }()
 
@@ -945,7 +908,6 @@ enum KitEffects {
                                          KitSection("OUTPUT", [.knob("shrapnel.mix")])],
                               effect: { ShrapnelDSP() })
         d.accent = Color(red: 0.68, green: 0.78, blue: 1.0)
-        d.face = { InstrumentFaces.shrapnel($0) }
         return d
     }()
 
@@ -964,7 +926,6 @@ enum KitEffects {
                               tags: ["step", "sequencer", "step fx", "filter", "drive", "pan", "gate", "trance gate", "rhythm", "pattern", "chop", "tempo"],
                               params: Detonator.params, sections: sections, effect: { DetonatorDSP() })
         d.accent = Color(red: 1.0, green: 0.38, blue: 0.14)
-        d.face = { InstrumentFaces.detonator($0) }
         return d
     }()
     // MARK: WIRETAP
@@ -980,7 +941,6 @@ enum KitEffects {
                                          KitSection("OUTPUT", [.knob("wiretap.spread"), .knob("wiretap.mix"), .knob("wiretap.output")])],
                               effect: { WiretapDSP() })
         d.accent = Color(red: 1.0, green: 0.32, blue: 0.62)
-        d.face = { InstrumentFaces.wiretap($0) }
         return d
     }()
 
@@ -997,7 +957,6 @@ enum KitEffects {
                                          KitSection("OUTPUT", [.knob("swing.mix")])],
                               effect: { SwingShiftDSP() })
         d.accent = Color(red: 0.30, green: 0.86, blue: 1.0)
-        d.face = { InstrumentFaces.swingShift($0) }
         return d
     }()
 
@@ -1014,7 +973,6 @@ enum KitEffects {
                                          KitSection("OUTPUT", [.knob("outpost.mix")])],
                               effect: { OutpostDSP() })
         d.accent = Color(red: 0.62, green: 0.90, blue: 0.30)
-        d.face = { InstrumentFaces.outpost($0) }
         d.onChange = { inst in
             // The pairs it uses open on the interface; a new LATENCY re-times the song (delay compensation).
             guard let dsp = inst.processor?.dsp as? OutpostDSP else { return }

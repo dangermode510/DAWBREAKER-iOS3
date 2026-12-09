@@ -299,7 +299,9 @@ final class PrismEQRegistry {
 
 final class PrismEQInstance: StockInstance, StockProjectState {
     let model: PrismEQModel
-    let processor = PrismEQProcessor()
+    /// The open face's live input.
+    let faceTap = KitFaceTap()
+    lazy var processor = PrismEQProcessor(faceTap: faceTap)
     private let readout = StockReadoutCoalescer()
     var parameterReadout: ((String, String) -> Void)? {
         get { readout.output }
@@ -363,8 +365,9 @@ final class PrismEQInstance: StockInstance, StockProjectState {
         model.replace(patch)
     }
 
+    /// The approved face, drawn by its approved code (UI/PluginWebFace.swift).
     @MainActor func makeFace() -> AnyView {
-        AnyView(PrismEQFace(model: model, processor: processor, instanceID: instanceID).environment(\.spatialFX, true))
+        AnyView(PluginWebFace(PrismEQStock.descriptor.displayName) { PrismFaceSource(self) })
     }
 }
 

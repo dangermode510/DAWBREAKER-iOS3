@@ -41,6 +41,13 @@ check(bind.fromFace(bind.specs["FREEZE"]!, 0.7) == 1, "toggle")
 let ranges = bind.ranges { $0.defaultValue }
 check((ranges["SPACE"] as? [String: Any])?["o"] as? [String] == ["A","B","C","D","E","F","G","H"], "choice names")
 check(PluginFaceWire.json(ranges) != "{}", "ranges are JSON")
+// A knob on a stepped parameter of the same name (DOWNSHIFT's FADE IN): bound, steps and names.
+let fades = ParameterSpec.steps("t.fade", label: "FADE IN", names: ["OFF", "1 BAR", "2 BARS"], defaultIndex: 0)
+let knobOnSteps = PluginFaceBinding([PluginFaceControl(kind: "k", label: "FADE IN", lo: 0, hi: 2000)], [fades])
+check(knobOnSteps.specs["FADE IN"]?.id == fades.id, "a knob binds a stepped parameter of its own name")
+check(((knobOnSteps.ranges { $0.defaultValue })["FADE IN"] as? [String: Any])?["o"] as? [String] == ["OFF", "1 BAR", "2 BARS"], "the knob reads the step names")
+check(knobOnSteps.fromFace(fades, 1.4) == 1, "the knob lands on a step")
+check(PluginFaceBinding([PluginFaceControl(kind: "k", label: "SPEED", lo: 0, hi: 2000)], [fades]).specs.isEmpty, "a knob never takes a stepped parameter by a guess")
 // The page holds every file, in order, and a script can't close its own tag.
 let page = PluginFaceDesigns.page { name in name == "dbface_f3" ? "//dbface_f3 a</script>b" : "//" + name }
 check(page != nil && page!.contains("a<\\/script>b"), "script text escaped")

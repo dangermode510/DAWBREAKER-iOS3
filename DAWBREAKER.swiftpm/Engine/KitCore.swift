@@ -174,13 +174,15 @@ protocol StockLiveOutputs: AnyObject {
 /// What an effect takes in and what its slot puts out, kept only while a face shows it. The rings
 /// are made and dropped on the main thread; the audio thread only tries the lock, so it never
 /// waits, and with no face open it finds no rings and does nothing.
-final class KitFaceTap {
+final class KitFaceTap: FaceInputTap {
     struct Rings {
         let input: StereoFieldRing
         let output: StereoFieldRing
     }
     private let lock = RealtimeLock()
     private var rings: Rings?
+    /// The rate the rings are written at (set in the owner's `prepare`, main thread).
+    var sampleRate = 48_000.0
     /// Main thread: the faces showing this effect.
     private var faces = 0
 

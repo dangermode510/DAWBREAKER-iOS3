@@ -18,6 +18,15 @@ struct StereoBlock {
     let frames: Int
 }
 
+/// Where a built-in processor offers its input to its open face (Engine/KitCore.swift's
+/// `KitFaceTap`). The audio thread only offers; with no face open the tap does nothing.
+protocol FaceInputTap: AnyObject {
+    /// Main thread, from `prepare`.
+    var sampleRate: Double { get set }
+    /// Audio thread: never waits, never allocates.
+    func writeInput(_ block: StereoBlock)
+}
+
 protocol AudioProcessor: AnyObject {
     /// Which catalog entry made this (stable, saved in the project).
     var typeID: String { get }

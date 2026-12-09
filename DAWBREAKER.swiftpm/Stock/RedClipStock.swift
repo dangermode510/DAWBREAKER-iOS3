@@ -63,15 +63,17 @@ final class RedClipInstance: StockInstance {
         }
     }
 
+    /// The approved face, drawn by its approved code (UI/PluginWebFace.swift). The 500-series
+    /// Red Clip panel and the Red Clip app keep their own art.
     @MainActor func makeFace() -> AnyView {
-        // The stock plug-in window uses the approved hybrid Spatial face.
-        // The separate 500-series Red Clip panel and AUv3 app keep their art.
-        AnyView(RedClipStockHybridFace(face: face, params: face.params).environment(\.spatialFX, true))
+        AnyView(PluginWebFace(RedClipStock.descriptor.displayName) { RedClipFaceSource(self) })
     }
 }
 
 /// The DAW-side processor: owns the DSP, reads the shared parameter memory the face writes.
 final class RedClipProcessor: AudioProcessor {
+    /// The open face's live input (UI/PluginWebFace.swift).
+    let faceTap = KitFaceTap()
     let typeID = RedClipStock.descriptor.typeID
     private let shared: SharedState
     private var dsp: ClipDSP?
@@ -93,6 +95,7 @@ final class RedClipProcessor: AudioProcessor {
     static let offlineOversampling = 2
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
+        faceTap.sampleRate = sampleRate
         dsp = ClipDSP(sampleRate: sampleRate, shared: shared)
         dsp?.songTime = -1
         dsp?.timelineFrame = -1
@@ -109,6 +112,7 @@ final class RedClipProcessor: AudioProcessor {
     }
 
     func process(_ block: StereoBlock) {
+        faceTap.writeInput(block)
         guard let dsp, shared.power.value != 0 else { return }   // POWER off: dry passes untouched
         dsp.oversamplingOverride = RenderContext.offline ? RedClipProcessor.offlineOversampling : -1
         let l = block.left, r = block.right

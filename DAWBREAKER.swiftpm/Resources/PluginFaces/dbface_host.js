@@ -42,7 +42,16 @@ let F=null,cv=null,ch=document.createElement('canvas'),fs=1,k=1,dirty=true,fresh
 let sent=[];const bound={},scale={};let held=-1,gesture=0;
 const inv=(p,v)=>p.k==='s'?v/Math.max(1,p.o.length-1):p.k==='t'?(v>=.5?1:0):p.lg?Math.log(Math.max(v,1e-9)/p.lo)/Math.log(p.hi/p.lo):(v-p.lo)/((p.hi-p.lo)||1);
 function size(){const vw=innerWidth,vh=innerHeight;fs=Math.min(vw/W,vh/H);const d=Math.min(devicePixelRatio||1,3);cv.width=Math.round(W*fs*d);cv.height=Math.round(H*fs*d);cv.style.width=W*fs+'px';cv.style.height=H*fs+'px';cv.style.left=(vw-W*fs)/2+'px';cv.style.top=(vh-H*fs)/2+'px';k=cv.width/W;ch=document.createElement('canvas');if(F)F.stale=true;dirty=true}
-function sendChanges(){if(!F)return;for(let j=0;j<F.P.length;j++){const n=F.n[j];if(n===sent[j])continue;sent[j]=n;const p=F.P[j];if(bound[p.l])post({t:'set',l:p.l,v:val(p,n)/(scale[p.l]||1)})}
+/* a knob on a stepped parameter (DOWNSHIFT's FADE IN) reads the step's own name */
+const show0=show;show=function(p,n){return p.nm?p.nm[Math.round(val(p,n))]:show0(p,n)};
+
+/* ---- a face whose whole state is the plug-in's (PRISM EQ's bands and modes) ---- */
+const EK=['phase','res','chr','an','ares','spd','arg','tlt','rng','piano','gq','ag','inv','solo'],KN=['ATTACK','RELEASE','SCALE','OUTPUT','PAN'];
+let stOK=false,stSent='';
+function stGet(){const E=F.E,o={bands:E.bands.map(b=>Object.assign({},b)),k:{}};for(const x of EK)o[x]=E[x]??null;for(const l of KN)if(F.ix[l]!=null)o.k[l]=F.g(l);return o}
+function stSend(){if(!stOK||!F||!F.E)return;const o=stGet(),t=JSON.stringify(o);if(t===stSent)return;stSent=t;if(gesture)post({t:'state',e:o})}
+let tempo=0,beat0=null;
+function sendChanges(){if(!F)return;stSend();for(let j=0;j<F.P.length;j++){const n=F.n[j];if(n===sent[j])continue;sent[j]=n;const p=F.P[j];if(bound[p.l])post({t:'set',l:p.l,v:val(p,n)/(scale[p.l]||1)})}
   const w=F.wet;if(w!=null&&w!==sent.wet){sent.wet=w;post({t:'wet',v:w})}if(F.off!==sent.off){sent.off=F.off;post({t:'off',v:!!F.off})}}
 window.__dbf={
  open(name,real){F=FACES.find(f=>f.name===name);if(!F){post({t:'error',m:'no face '+name});return}
@@ -50,13 +59,22 @@ window.__dbf={
   post({t:'params',p:F.P.map(p=>({k:p.k,l:p.l,lo:p.lo,hi:p.hi,n:p.o?p.o.length:null}))});},
  /* real: {label:{lo,hi,d,v,o,sc,lg}} for the labels the plug-in has */
  bind(real){for(const[l,r]of Object.entries(real)){const j=F.ix[l];if(j==null)continue;const p=F.P[j];bound[l]=1;scale[l]=r.sc||1;
-   if(p.k==='k'){p.lo=r.lo*(r.sc||1);p.hi=r.hi*(r.sc||1);p.lg=!!(p.lg&&p.lo>0);}
+   if(p.k==='k'){p.lo=r.lo*(r.sc||1);p.hi=r.hi*(r.sc||1);p.lg=!!(p.lg&&p.lo>0);if(r.o){p.nm=r.o;p.lg=false;p.u='int'}}
    else if(p.k==='s'&&r.o&&r.o.length!==p.o.length)p.o=r.o;
    p.d=Math.min(1,Math.max(0,inv(p,r.d*(r.sc||1))));F.n[j]=Math.min(1,Math.max(0,inv(p,r.v*(r.sc||1))));sent[j]=F.n[j]}
   F.stale=true;dirty=true;post({t:'bound',n:Object.keys(bound).length,of:F.P.length});},
  /* the plug-in's values now (preset, automation, undo); a control under the finger keeps its own */
  values(vs){for(const[l,v]of Object.entries(vs)){const j=F.ix[l];if(j==null||j===held)continue;const n=Math.min(1,Math.max(0,inv(F.P[j],v*(scale[l]||1))));if(Math.abs(n-F.n[j])>1e-6){F.n[j]=n;sent[j]=n;F.stale=true;dirty=true}}},
  slot(off,wet){if(F.off!==off){F.off=off;sent.off=off;F.stale=true;dirty=true}if(wet!=null&&F.wet!==wet){F.wet=wet;sent.wet=wet;F.stale=true;dirty=true}},
+ /* PRISM EQ: the plug-in's bands, modes and output knobs (UI/PluginFaceSources.swift) */
+ state(e){if(!F||!F.E)return;const E=F.E;if(e.bands)E.bands=e.bands.map(b=>Object.assign({},b));for(const x of EK)if(x in e)E[x]=e[x]==null?undefined:e[x];
+  if(E.sel>=E.bands.length)E.sel=-1;E.multi=E.multi.filter(i=>i<E.bands.length);
+  if(e.k)for(const[l,v]of Object.entries(e.k)){const j=F.ix[l];if(j!=null)F.n[j]=Math.min(1,Math.max(0,inv(F.P[j],v)))}
+  F.ver++;if(F.st)F.st.cf=null;stOK=true;F.stale=true;dirty=true;paint(F,cv,ch,k);stSent=JSON.stringify(stGet())},
+ /* the song's tempo: the faces' beat-timed drawing runs at it instead of the demo's */
+ tempo(b){tempo=b>0?b:0},
+ /* a MIDI FX has no sound: its face's clock runs on n silent sample pairs */
+ idle(n){ingest(new Float32Array(2*n));fresh=true},
  feed(s){ingest(b64f(s));fresh=true},
  ingest(f32){ingest(f32);fresh=true}
 };
@@ -65,7 +83,7 @@ window.__dbf={
 let dr=null;const pts=new Map();let last={};
 const xy=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/fs,(e.clientY-r.top)/fs]},inr=(p,x,y,w,h)=>p[0]>=x&&p[0]<=x+w&&p[1]>=y&&p[1]<=y+h,snap=F=>{F.hist.push(F.sp?fSave(F):[...F.n]);F.hist.length>50&&F.hist.shift()};
 const slide=(F,q)=>{const n=cl((q[0]-1033)/98);if(dr.m==='wet')F.wet=n;else F.n[dr.m]=n};
-const begin=()=>{if(!gesture++)post({t:'begin'})},end=()=>{sendChanges();if(gesture&&!--gesture)post({t:'end'})};
+const begin=()=>{if(!gesture++)post({t:'begin'})},end=()=>{if(stOK){try{paint(F,cv,ch,k)}catch(e){}}sendChanges();if(gesture&&!--gesture)post({t:'end'})};
 function down(e){if(!F)return;const p=xy(e);cv.setPointerCapture(e.pointerId);F.stale=true;dirty=true;begin();
  const q=[p[0]*SW/W,p[1]*SW/W],mu=F.menu;if(mu){F.menu=null;const z=mu.hit.find(z=>inr(q,z.x,z.y,z.w,z.h));if(z){snap(F);z.fn();F.dirty=true}return}
  pts.set(e.pointerId,[e.clientX,e.clientY]);if(dr&&dr.pt&&dr.pt.ptr.pinch&&pts.size===2){const a=[...pts.values()];snap(F);dr.pn={d:Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]),st:{}};F.st.dr=null;return}
@@ -89,7 +107,7 @@ function wheel(e){const h=F&&F.hits&&F.hits.find(z=>z.ptr&&z.ptr.pinch);if(h){be
 
 /* ---- drawing ---- */
 function frame(){requestAnimationFrame(frame);if(!F)return;
- if(fresh){fresh=false;S.upd(total/SR);F.gq=null;F.gr=null;if(F.st){F.st.tk=null;F.st.pk0=null}dirty=true}
+ if(fresh){fresh=false;S.upd(total/SR);if(tempo)S.b=S.t*tempo/60;F.gq=null;F.gr=null;if(F.st){F.st.tk=null;F.st.pk0=null}dirty=true}
  if(!dirty)return;dirty=false;try{paint(F,cv,ch,k)}catch(e){post({t:'error',m:F.name+': '+e.message})}sendChanges()}
 addEventListener('DOMContentLoaded',()=>{cv=document.getElementById('fc');size();addEventListener('resize',size);
  cv.addEventListener('pointerdown',down);cv.addEventListener('pointermove',move);cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);cv.addEventListener('wheel',wheel,{passive:false});

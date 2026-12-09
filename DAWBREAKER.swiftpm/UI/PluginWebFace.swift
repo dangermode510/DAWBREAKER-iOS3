@@ -9,7 +9,9 @@ import WebKit
 // The face is drawn by its approved code, unchanged, in a web view (Model/PluginFaceBridge.swift,
 // Resources/PluginFaces). This side feeds it the slot's input at 32 kHz once a frame, ties its
 // controls to the plug-in's parameters (one undo step per touch), shows preset, automation and
-// undo changes on it, and runs its power key and Dry / wet slider on the slot itself.
+// undo changes on it, and runs its power key and Dry / wet slider on the slot itself. What it
+// drives is a `PluginFaceSource` (UI/PluginFaceSources.swift): a kit effect, PRISM EQ, DOWNSHIFT,
+// RED CLIP or a MIDI FX.
 
 extension PluginFaceDesigns {
     /// The faces' fixed canvas: the window keeps its 5 : 3 shape and the face fills it.
@@ -17,6 +19,10 @@ extension PluginFaceDesigns {
 
     /// A stock Audio FX with an approved face.
     static func has(_ d: KitDefinition) -> Bool { d.kind == .audioEffect && has(name: d.name) }
+
+    /// A built-in Audio FX or MIDI FX with an approved face (CONSOLE E keeps its hardware plate).
+    static func has(_ d: StockDescriptor) -> Bool { d.kind == .audioEffect && has(name: d.displayName) }
+    static func has(_ d: MidiProcessorDescriptor) -> Bool { has(name: d.displayName) }
 
     /// The page, read from the bundle once.
     static let bundledPage: String? = page { name in
@@ -29,21 +35,28 @@ extension PluginFaceDesigns {
 
 struct PluginWebFace: View {
     @EnvironmentObject private var session: Session
-    let instance: KitInstance
+    let name: String
+    /// Makes what the face drives, once, when the face first shows.
+    let make: @MainActor () -> PluginFaceSource
+
+    init(_ name: String, make: @escaping @MainActor () -> PluginFaceSource) {
+        self.name = name
+        self.make = make
+    }
 
     var body: some View {
-        PluginWebFaceView(instance: instance, session: session)
+        PluginWebFaceView(make: make, session: session)
             .background(Color(red: 0.05, green: 0.07, blue: 0.10))
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(instance.definition.name)
+            .accessibilityLabel(name)
     }
 }
 
 private struct PluginWebFaceView: UIViewRepresentable {
-    let instance: KitInstance
+    let make: @MainActor () -> PluginFaceSource
     let session: Session
 
-    func makeCoordinator() -> PluginWebFaceLink { PluginWebFaceLink(instance: instance, session: session) }
+    func makeCoordinator() -> PluginWebFaceLink { PluginWebFaceLink(source: make(), session: session) }
     func makeUIView(context: Context) -> WKWebView { context.coordinator.makeView() }
     func updateUIView(_ view: WKWebView, context: Context) {}
     static func dismantleUIView(_ view: WKWebView, coordinator: PluginWebFaceLink) { coordinator.stop() }
@@ -60,11 +73,11 @@ private final class PluginWebFaceRelay: NSObject, WKScriptMessageHandler {
 
 @MainActor
 final class PluginWebFaceLink: NSObject {
-    private let instance: KitInstance
+    private let source: PluginFaceSource
     private weak var session: Session?
     private var web: WKWebView?
     private var link: CADisplayLink?
-    private var rings: KitFaceTap.Rings?
+    private var input: StereoFieldRing?
     private var mark = -1
     private var resampler: PluginFaceResampler
     private let scratch: UnsafeMutablePointer<Float>
@@ -73,14 +86,18 @@ final class PluginWebFaceLink: NSObject {
     private var lastSent: [String: Double] = [:]
     private var valuesDirty = true
     private var slotSent: (off: Bool, wet: Double)?
+    private var tempoSent = 0.0
     private var changes: AnyCancellable?
     private var feeding = false
+    private var touching = false
+    private var lastFrame: CFTimeInterval = 0
+    private var idleCarry = 0.0
     private var tick = 0
 
-    init(instance: KitInstance, session: Session) {
-        self.instance = instance
+    init(source: PluginFaceSource, session: Session) {
+        self.source = source
         self.session = session
-        resampler = PluginFaceResampler(from: instance.sampleRate)
+        resampler = PluginFaceResampler(from: source.faceRate)
         scratch = .allocate(capacity: 2 * StereoFieldRing.capacity)
         scratch.initialize(repeating: 0, count: 2 * StereoFieldRing.capacity)
         super.init()
@@ -108,8 +125,9 @@ final class PluginWebFaceLink: NSObject {
         link?.invalidate()
         link = nil
         changes = nil
-        if rings != nil { instance.mailbox.faceTap.close() }
-        rings = nil
+        if input != nil { source.faceTap?.close() }
+        input = nil
+        if touching { source.faceEnd(); touching = false }
         web?.configuration.userContentController.removeScriptMessageHandler(forName: "dbface")
         web = nil
     }
@@ -120,13 +138,16 @@ final class PluginWebFaceLink: NSObject {
         guard let m = body as? [String: Any], let t = m["t"] as? String else { return }
         switch t {
         case "ready":
-            run("__dbf.open(\(PluginFaceWire.json([instance.definition.name]).dropFirst().dropLast()))")
+            run("__dbf.open(\(PluginFaceWire.json([source.faceName]).dropFirst().dropLast()))")
         case "params":
             bind(PluginFaceControl.list(m["p"]))
         case "begin":
-            instance.model.beginGesture()
+            touching = true
+            source.faceBegin()
         case "end":
-            instance.model.endGesture()
+            touching = false
+            source.faceEnd()
+            valuesDirty = true
             // A touch on the page can leave the web view holding the keyboard: hand it back.
             web?.endEditing(true)
             PluginKeyboard.mayHaveTaken()
@@ -135,32 +156,44 @@ final class PluginWebFaceLink: NSObject {
                   let b = binding, let s = b.specs[l] else { return }
             let x = b.fromFace(s, v)
             lastSent[l] = b.toFace(s, x)
-            instance.model.set(s.id.rawValue, x)
+            source.faceSet(s, x)
+        case "state":
+            // Only a touch changes a whole-state face; anything else is the face settling.
+            guard touching, let e = m["e"] as? [String: Any] else { return }
+            source.faceApply(e)
         case "wet":
             guard let v = (m["v"] as? NSNumber)?.doubleValue, let id = slotID else { return }
             slotSent?.wet = v
             session?.setDryWet(instance: id, v)
         case "off":
-            guard let v = m["v"] as? Bool, let id = slotID, let session,
-                  let c = session.project.allChannels.first(where: { $0.rack.slot(withInstance: id) != nil }),
-                  let f = c.rack.slot(withInstance: id), f.slot.bypassed != v else { return }
+            guard let v = m["v"] as? Bool, let id = slotID, let session else { return }
             slotSent?.off = v
-            session.setBypass(channelID: c.id, at: f.index, v)
+            for c in session.project.allChannels {
+                if let f = c.rack.slot(withInstance: id) {
+                    if f.slot.bypassed != v { session.setBypass(channelID: c.id, at: f.index, v) }
+                    return
+                }
+                if let f = c.midiRack.slot(withInstance: id) {
+                    if f.slot.bypassed != v { session.setMidiBypass(channelID: c.id, at: f.index, v) }
+                    return
+                }
+            }
         default:
             break
         }
     }
 
     private func bind(_ controls: [PluginFaceControl]) {
-        let specs = instance.definition.params.map(\.spec)
-        let b = PluginFaceBinding(controls, specs)
+        let b = PluginFaceBinding(controls, source.faceSpecs)
         binding = b
-        let ranges = b.ranges { [instance] s in Self.value(instance, s) }
-        for (l, s) in b.specs { lastSent[l] = b.toFace(s, Self.value(instance, s)) }
+        let ranges = b.ranges { [source] s in source.faceValue(s) }
+        for (l, s) in b.specs { lastSent[l] = b.toFace(s, source.faceValue(s)) }
         run("__dbf.bind(\(PluginFaceWire.json(ranges)))")
-        changes = instance.model.objectWillChange.sink { [weak self] _ in self?.valuesDirty = true }
-        if rings == nil { rings = instance.mailbox.faceTap.open() }
+        if let state = source.faceState { run("__dbf.state(\(PluginFaceWire.json(state)))") }
+        changes = source.faceChanges.sink { [weak self] _ in self?.valuesDirty = true }
+        if input == nil { input = source.faceTap?.open().input }
         pushSlot()
+        pushTempo()
         let l = CADisplayLink(target: self, selector: #selector(frame))
         l.add(to: .main, forMode: .common)
         link = l
@@ -168,16 +201,20 @@ final class PluginWebFaceLink: NSObject {
 
     // MARK: Each frame
 
-    @objc private func frame() {
+    @objc private func frame(_ l: CADisplayLink) {
         tick += 1
-        feed()
-        if valuesDirty || instance.mailbox.anyAutomated { pushValues() }
-        if tick % 6 == 0 { pushSlot() }
+        if input != nil { feed() } else { idle(l.timestamp) }
+        if !touching, valuesDirty || source.faceAutomated { pushValues() }
+        if tick % 6 == 0 {
+            source.faceTick()
+            pushSlot()
+            pushTempo()
+        }
     }
 
     /// The slot's new input, at 32 kHz, into the face's sound buffer.
     private func feed() {
-        guard let input = rings?.input, !feeding else { return }
+        guard let input, !feeding else { return }
         let n = input.copyNew(since: &mark, into: scratch, maxPairs: StereoFieldRing.capacity)
         guard n > 0 else { return }
         out.removeAll(keepingCapacity: true)
@@ -189,13 +226,25 @@ final class PluginWebFaceLink: NSObject {
         }
     }
 
+    /// A MIDI FX has no sound: its face's clock moves on with real time.
+    private func idle(_ now: CFTimeInterval) {
+        defer { lastFrame = now }
+        guard lastFrame > 0 else { return }
+        idleCarry += min(max(now - lastFrame, 0), 0.1) * PluginFaceResampler.rate
+        let n = Int(idleCarry)
+        guard n > 0 else { return }
+        idleCarry -= Double(n)
+        run("__dbf.idle(\(n))")
+    }
+
     /// Values that changed outside the face (presets, automation, undo, another control).
     private func pushValues() {
         valuesDirty = false
+        if let state = source.faceState { run("__dbf.state(\(PluginFaceWire.json(state)))") }
         guard let b = binding else { return }
         var changed: [String: Double] = [:]
         for (l, s) in b.specs {
-            let v = b.toFace(s, Self.value(instance, s))
+            let v = b.toFace(s, source.faceValue(s))
             if lastSent[l] != v { lastSent[l] = v; changed[l] = v }
         }
         if !changed.isEmpty { run("__dbf.values(\(PluginFaceWire.json(changed)))") }
@@ -203,25 +252,27 @@ final class PluginWebFaceLink: NSObject {
 
     /// The slot's power and Dry / wet, on the face's own power key and slider.
     private func pushSlot() {
-        guard let id = slotID, let session,
-              let f = session.project.allChannels.lazy.compactMap({ $0.rack.slot(withInstance: id) }).first else { return }
-        let now = (off: f.slot.bypassed, wet: f.slot.dryWet)
+        guard let id = slotID, let session else { return }
+        var now: (off: Bool, wet: Double)?
+        for c in session.project.allChannels {
+            if let f = c.rack.slot(withInstance: id) { now = (f.slot.bypassed, f.slot.dryWet); break }
+            if let f = c.midiRack.slot(withInstance: id) { now = (f.slot.bypassed, 1); break }
+        }
+        guard let now else { return }
         if let s = slotSent, s.off == now.off, s.wet == now.wet { return }
         slotSent = now
         run("__dbf.slot(\(now.off),\(now.wet))")
     }
 
-    private var slotID: UUID? { session?.engine.stockInstanceID(of: instance) }
+    /// The song's tempo, so the faces' beat-timed drawing keeps the song's time.
+    private func pushTempo() {
+        let t = ModuleClock.tempo
+        guard t > 0, t != tempoSent else { return }
+        tempoSent = t
+        run("__dbf.tempo(\(t))")
+    }
+
+    private var slotID: UUID? { session.flatMap { source.faceSlot(in: $0) } }
 
     private func run(_ js: String) { web?.evaluateJavaScript(js, completionHandler: nil) }
-
-    /// The value the plug-in plays now: automated where a lane drives it, else its own.
-    private nonisolated static func value(_ instance: KitInstance, _ s: ParameterSpec) -> Double {
-        let i = instance.definition.i(s.id.rawValue)
-        if instance.mailbox.anyAutomated {
-            let a = instance.mailbox.automatedNow()
-            if i < a.count, !a[i].isNaN { return a[i] }
-        }
-        return instance.model.values[i]
-    }
 }

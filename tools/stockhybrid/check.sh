@@ -35,7 +35,7 @@ check 'has UI/EffectFacesMore.swift ".stockHybridWell("' "effect custom wells mu
 
 check 'has UI/PrismEQFace.swift "StockHybridBackdrop(accent:"' "PRISM EQ must use the hybrid stock shell"
 check 'has UI/DownshiftFace.swift "StockHybridBackdrop(accent:"' "DOWNSHIFT must use the hybrid stock shell"
-check 'has Stock/RedClipStock.swift "RedClipStockHybridFace(face:"' "stock Red Clip window must use hybrid face"
+check 'has Stock/RedClipStock.swift "RedClipFaceSource(self)"' "the stock Red Clip window must open on its approved face"
 check 'has UI/RedClipStockHybridFace.swift "PlateWaveScreen(shared:"' "Red Clip must retain real waveform"
 check 'has UI/RedClipStockHybridFace.swift "parameter: .alchemy"' "Red Clip color engine remains editable"
 check 'has UI/RedClipStockHybridFace.swift "segments(.goldMode"' "Red Clip Modern/Classic gold modes remain editable"

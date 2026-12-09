@@ -460,6 +460,8 @@ struct DownshiftAllpass {
 // MARK: - The processor
 
 final class DownshiftProcessor: AudioProcessor {
+    /// The open face's live input (UI/PluginWebFace.swift); nil where no face can open.
+    let faceTap: FaceInputTap?
     var transportClock = ModuleClock.host
     static let stockTypeID = "danger.downshift"
     let typeID = DownshiftProcessor.stockTypeID
@@ -552,7 +554,8 @@ final class DownshiftProcessor: AudioProcessor {
     private var lastBin = -1
     private var peakL: Float = 0, peakR: Float = 0
 
-    init() {
+    init(faceTap: FaceInputTap? = nil) {
+        self.faceTap = faceTap
         automatedMask = .allocate(capacity: DownshiftParam.count); automatedMask.initialize(repeating: false, count: DownshiftParam.count)
         autoValues = .allocate(capacity: DownshiftParam.count); autoValues.initialize(repeating: .nan, count: DownshiftParam.count)
         inBins = .allocate(capacity: DownshiftLiveView.bins); inBins.initialize(repeating: 0, count: DownshiftLiveView.bins)
@@ -583,6 +586,7 @@ final class DownshiftProcessor: AudioProcessor {
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
         self.sampleRate = sampleRate > 0 ? sampleRate : 48_000
+        faceTap?.sampleRate = self.sampleRate
         freeSpares()
         let wanted = DownshiftMath.historyFrames(tempo: max(20, transportClock?.tempo ?? 120), beatsPerBar: transportClock?.beatsPerBar ?? 4,
                                                  sampleRate: self.sampleRate)
@@ -787,6 +791,7 @@ final class DownshiftProcessor: AudioProcessor {
     func process(_ block: StereoBlock) {
         let n = block.frames
         guard n > 0 else { return }
+        faceTap?.writeInput(block)
         if mailbox.exchange(seen: &seen, patch: &mailPatch, mask: automatedMask, values: UnsafePointer(autoValues),
                             input: UnsafePointer(inBins), output: UnsafePointer(outBins),
                             phase: Float(viewPhase), amount: Float(amount)) || automationMoved {

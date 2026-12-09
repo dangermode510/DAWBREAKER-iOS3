@@ -240,7 +240,10 @@ struct PluginFaceBinding {
     }
 
     static func score(_ m: PluginFaceControl, _ a: ParameterSpec) -> Double {
-        // Same kind always: a choice control can't drive a knob's range, nor a knob a switch.
+        // A knob of the same name on a stepped parameter (DOWNSHIFT's FADE IN): the knob turns
+        // through the steps and reads each step's name (dbface_host.js).
+        if m.kind == "k", kind(a) == "s", squashed(m.label) == squashed(a.label) { return 90 }
+        // Otherwise the same kind always: a choice control can't drive a knob's range, nor a knob a switch.
         guard m.kind == kind(a) else { return 0 }
         if squashed(m.label) == squashed(a.label) { return 100 }
         let mine = words(m.label)

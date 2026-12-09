@@ -3,8 +3,10 @@
 #   1. the approved files are byte for byte the approved set (approved.sha256);
 #   2. the app's list of faces is the approved page's list, less CONSOLE E (it keeps its hardware plate);
 #   3. the bridge: the 32 kHz feed, the base64 samples, binding controls to parameters, the page;
+#      PRISM EQ's face state ↔ its patch (Model/PluginFacePrism.swift);
 #   4. the side by side: every face drawn as the approved page draws it and by the app's host from
-#      the same sound, compared pixel by pixel (needs node + playwright; PLUGINFACES_PIXELS=0 skips).
+#      the same sound, compared pixel by pixel, and what the host page does beyond drawing (PRISM EQ's
+#      state, stepped knobs, the MIDI FX clock, tempo, power) (needs node + playwright; PLUGINFACES_PIXELS=0 skips).
 # Usage: tools/pluginfaces/check.sh [path/to/swiftc]
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -23,8 +25,13 @@ node "$here/names.js" "$faces" | grep -vx "CONSOLE E" | sort > "$work/approved.t
 sed -n '/static let names: Set<String> = \[/,/\]/p' "$app/Model/PluginFaceBridge.swift" | grep -o '"[^"]*"' | tr -d '"' | sort > "$work/app.txt"
 if diff "$work/approved.txt" "$work/app.txt" > "$work/names.diff"; then echo "face list: $(wc -l < "$work/app.txt") faces, CONSOLE E on its plate"
 else echo "FAIL: face list differs from the approved page (< approved, > app)"; cat "$work/names.diff"; fail=1; fi
-grep -q 'PluginFaceDesigns.has(definition) { return AnyView(PluginWebFace(instance: self)) }' "$app/Stock/Kit/KitPlugin.swift" \
+grep -q 'PluginFaceDesigns.has(definition) { return AnyView(PluginWebFace(definition.name) { KitFaceSource(self) }) }' "$app/Stock/Kit/KitPlugin.swift" \
     || { echo "FAIL: stock Audio FX don't open on the approved face"; fail=1; }
+for f in "PrismEQStock:PrismFaceSource" "DownshiftStock:DownshiftFaceSource" "RedClipStock:RedClipFaceSource"; do
+    grep -q "AnyView(PluginWebFace(.*{ ${f#*:}(self) })" "$app/Stock/${f%:*}.swift" || { echo "FAIL: ${f%:*} doesn't open on its approved face"; fail=1; }
+done
+grep -q 'PluginWebFace(midiModule.displayName) { MidiFaceSource(' "$app/UI/PluginWindowView.swift" \
+    || { echo "FAIL: the MIDI FX don't open on their approved faces"; fail=1; }
 if grep -rqE 'SpatialFXMockup|title: "CLASSIC"|"NEW FACE"|showClassic' "$app" --include=*.swift; then echo "FAIL: the old mock-up face or its CLASSIC / NEW FACE keys are back"; fail=1; fi
 grep -q 'd.face = { InstrumentFaces.consoleEChannel($0) }' "$app/Stock/ConsoleE/ConsoleEChannelStock.swift" \
     && ! grep -q 'ConsoleEFaces' "$app/UI/ConsoleEFace.swift" \
@@ -35,6 +42,32 @@ cp "$here/bridge_main.swift" "$work/main.swift"
 "$swiftc" -swift-version 5 "$app/Catalog/ParameterMap.swift" "$here/bridge_stubs.swift" "$app/Model/PluginFaceBridge.swift" \
     "$work/main.swift" -o "$work/bridge" 2>&1 | grep -E 'error' && fail=1
 "$work/bridge" || fail=1
+mkdir "$work/prism"
+cp "$here/prism_main.swift" "$work/prism/main.swift"
+cat > "$work/prism/stubs.swift" <<'STUB'
+import Foundation
+final class RealtimeLock {
+    private let l = NSLock()
+    func lock() { l.lock() }
+    func unlock() { l.unlock() }
+    func tryLock() -> Bool { l.try() }
+    func withLock<T>(_ body: () throws -> T) rethrows -> T { l.lock(); defer { l.unlock() }; return try body() }
+}
+final class SampleBuffer {
+    let capacity: Int
+    let pointer: UnsafeMutablePointer<Float>
+    init(capacity: Int) { self.capacity = max(capacity, 1); pointer = .allocate(capacity: self.capacity); pointer.initialize(repeating: 0, count: self.capacity) }
+    deinit { pointer.deallocate() }
+}
+enum PanReadout { static func text(_ v: Double) -> String { String(v) } }
+struct ModuleTelemetry { var peakLeft: Float = 0, peakRight: Float = 0, gainReductionDecibels: Float = 0, readout: Float = 0 }
+STUB
+sh "$here/../paramdisplay/lift.sh" "$app" clock > "$work/prism/paramdisplay.swift"
+"$swiftc" -swift-version 5 -module-name PrismFace -o "$work/prism/check" "$work/prism/stubs.swift" "$work/prism/main.swift" \
+    "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/prism/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" \
+    "$app/Engine/PrismEQDSP.swift" "$app/Engine/PrismLinearPhase.swift" "$app/Engine/PrismSpectral.swift" "$app/Engine/Sidechain.swift" \
+    "$app/Model/AudioTrackInput.swift" "$app/Model/PluginFacePrism.swift" 2>&1 | grep -E 'error' && fail=1
+"$work/prism/check" || fail=1
 
 # 4
 if [ "${PLUGINFACES_PIXELS:-1}" != 0 ]; then
@@ -46,6 +79,7 @@ if [ "${PLUGINFACES_PIXELS:-1}" != 0 ]; then
          if (v > lim || /ERROR/) { print "FAIL: " $0; bad=1 } }
          END { exit bad }' "$work/diff.txt" || fail=1
     tail -1 "$work/diff.txt"
+    NODE_PATH=${NODE_PATH:-$(npm root -g)} node "$here/behave.js" "$faces" || fail=1
 fi
 
 [ "$fail" = 0 ] && echo "pluginfaces: passed" || { echo "pluginfaces: FAILED"; exit 1; }

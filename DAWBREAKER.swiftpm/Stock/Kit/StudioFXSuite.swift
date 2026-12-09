@@ -97,7 +97,6 @@ enum StudioFXSuite {
                               effect: { StudioFXBridge(source: desc) })
         d.accent = StudioFXFace.accent(for: entry.category).dark
         d.stereoField = entry.stereoField
-        d.face = { StudioFXFace.present($0, category: entry.category) }
         return d
     }
 
@@ -108,7 +107,6 @@ enum StudioFXSuite {
                               kind: .audioEffect, category: category, tags: tags,
                               params: params, sections: sections, effect: makeDSP)
         d.accent = StudioFXFace.accent(for: category).dark
-        d.face = { StudioFXFace.present($0, category: category) }
         return d
     }
 

@@ -133,9 +133,19 @@ extension Session {
                                                  room: floatingRoom(in: bounds), plates: plates))
     }
 
-    /// The faceplate a plug-in's face is drawn on (vintage EQs and compressors): its window
-    /// takes the plate's shape. nil for every other plug-in.
-    func pluginPlate(_ instanceID: UUID) -> WindowPlate? { stockDescriptor(for: instanceID)?.plate }
+    /// The faceplate a plug-in's face is drawn on (vintage EQs and compressors, CONSOLE E, and the
+    /// approved faces' fixed 5 : 3 canvas): its window takes the plate's shape. nil for the rest.
+    func pluginPlate(_ instanceID: UUID) -> WindowPlate? {
+        if let d = stockDescriptor(for: instanceID) {
+            return PluginFaceDesigns.has(d) ? PluginFaceDesigns.plate : d.plate
+        }
+        for c in project.allChannels {
+            if let d = c.midiRack.slot(withInstance: instanceID)?.slot.midiDescriptor {
+                return PluginFaceDesigns.has(d) ? PluginFaceDesigns.plate : nil
+            }
+        }
+        return nil
+    }
 
     /// A window moved or resized by hand keeps that frame (until ▦ Tile). A plate window keeps
     /// the plate's shape whatever nudged it (dock clearance, Quick Track).

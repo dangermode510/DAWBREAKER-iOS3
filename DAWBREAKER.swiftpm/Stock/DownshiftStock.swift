@@ -79,7 +79,9 @@ final class DownshiftModel: ObservableObject {
 
 final class DownshiftInstance: StockInstance, StockProjectState {
     let model = DownshiftModel()
-    let processor = DownshiftProcessor()
+    /// The open face's live input.
+    let faceTap = KitFaceTap()
+    lazy var processor = DownshiftProcessor(faceTap: faceTap)
     private let readout = StockReadoutCoalescer()
     var parameterReadout: ((String, String) -> Void)? {
         get { readout.output }
@@ -132,8 +134,9 @@ final class DownshiftInstance: StockInstance, StockProjectState {
         model.replace(p)
     }
 
+    /// The approved face, drawn by its approved code (UI/PluginWebFace.swift).
     @MainActor func makeFace() -> AnyView {
-        AnyView(DownshiftFace(model: model, mailbox: processor.mailbox).environment(\.spatialFX, true))
+        AnyView(PluginWebFace(DownshiftStock.descriptor.displayName) { DownshiftFaceSource(self) })
     }
 }
 

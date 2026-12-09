@@ -8,6 +8,29 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-09): PRISM EQ, DOWNSHIFT, RED CLIP and the MIDI FX on their approved faces
+
+- PRISM EQ, DOWNSHIFT, RED CLIP and the eight MIDI FX (ARPEGGIATOR, CHORD, CONTROL, REPEAT,
+  GROOVE, KEYMAP, VELOCITY, REMAP) now open on their approved faces, drawn by the approved
+  designs' own code like the other stock plug-ins. Every stock Audio FX except the vintage EQs,
+  the vintage compressors and CONSOLE E (which keep their hardware faceplates), and every MIDI
+  FX, now has its approved face.
+- PRISM EQ: the bands on the display are the EQ's real bands. Adding, dragging, deleting, shape,
+  slope, placement, Dynamic / Spectral / Resonance, key, SOLO, PHASE, RESOLUTION, CHARACTER,
+  the analyzer menu, GAIN-Q, AUTO GAIN, Ø and the ATTACK, RELEASE, SCALE, OUTPUT and PAN knobs
+  all change the EQ, one undo step per touch, and presets, undo and automation show on the face.
+  Each band keeps its automation lanes when others are added or deleted.
+- DOWNSHIFT and RED CLIP draw their real input; RED CLIP's RED, RED MODE, FIRE and UNITY GAIN
+  drive its color engine, and its switches drive the real switches.
+- The MIDI FX faces animate on the song's clock; their power key turns the MIDI FX on and off.
+- Every face's beat-timed drawing (delay taps, step lights, arpeggio lanes) runs at the song's
+  tempo.
+- Still face-only on these faces: what the design shows as a demo of other parts of the app
+  (PRISM EQ's list of other PRISM EQs and its sidechain menu names, EQ MATCH's learned curve).
+- Checks: pluginfaces (now also PRISM EQ's state both ways and the page's touch, clock, tempo and
+  power handling in a browser), prism, downshift, cpu, stockhybrid, trackwindows,
+  plugincontrols, uicalls, names. Not yet built for iPad.
+
 ## What changed (2026-12-09): Caps Lock turns the typing keyboard on and off
 
 - Caps Lock is now the one switch for the typing keyboard: press it once and the letter keys
