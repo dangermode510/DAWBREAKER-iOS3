@@ -68,6 +68,15 @@ enum DeviceRoute {
 
     /// Waits before each retry of a pass that could not finish (device not ready, start failed).
     /// nil = give up until the next notification, Play or the display clock's watchdog.
+    /// Whether the play-and-record session may open Bluetooth's headset (call) profile. Only the
+    /// stereo profile is always allowed: with the call profile allowed iOS prefers it for any
+    /// headset that has a mic, and Bluetooth playback drops to mono, narrow-band call audio the
+    /// moment the input turns on. So it is opened only while the input is on and Settings ›
+    /// Audio › Bluetooth Headset Mic asks for it.
+    static func allowsBluetoothCallProfile(inputEnabled: Bool, headsetMic: Bool) -> Bool {
+        inputEnabled && headsetMic
+    }
+
     static func retryDelay(attempt: Int) -> Double? {
         let waits = [0.1, 0.25, 0.5, 1.0, 2.0, 4.0]
         return attempt >= 0 && attempt < waits.count ? waits[attempt] : nil

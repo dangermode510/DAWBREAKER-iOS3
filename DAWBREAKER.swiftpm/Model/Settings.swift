@@ -438,6 +438,9 @@ final class AppSettings: ObservableObject {
     @Published var autoselectAudioDevices: Bool { didSet { save("autoselectAudioDevices", autoselectAudioDevices) } }
     /// The input port's UID picked while Autoselect is off ("" = the system's choice).
     @Published var preferredInputUID: String { didSet { save("preferredInputUID", preferredInputUID) } }
+    /// A Bluetooth headset's mic may be picked as the input. Off: Bluetooth always plays in full
+    /// stereo quality (iOS turns playback into call audio while a headset mic is in use).
+    @Published var bluetoothHeadsetMic: Bool { didSet { save("bluetoothHeadsetMic", bluetoothHeadsetMic) } }
     /// Built-in microphone: "<data source ID>|<polar pattern raw value>" ("" = system default).
     @Published var microphoneOrientation: String { didSet { save("microphoneOrientation", microphoneOrientation) } }
     /// Settings › App › Audio › Input Gain in dB, −30 … +30 (0 dB = the input as it arrives).
@@ -547,6 +550,7 @@ final class AppSettings: ObservableObject {
         getStartedStep = string("getStartedStep", "")
         sampleImportMode = SampleImportMode(rawValue: string("sampleImportMode", "")) ?? .standard
         autoselectAudioDevices = bool("autoselectAudioDevices", true)
+        bluetoothHeadsetMic = bool("bluetoothHeadsetMic", false)
         preferredInputUID = string("preferredInputUID", "")
         microphoneOrientation = string("microphoneOrientation", "")
         inputGainDB = min(max(double("inputGainDB", 0), Self.inputGainRange.lowerBound), Self.inputGainRange.upperBound)

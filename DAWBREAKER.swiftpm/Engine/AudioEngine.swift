@@ -320,6 +320,8 @@ final class AudioEngine {
     // Device input: the sink node fills `inputRing`; render pops one block into inputL/R.
     private var sinkNode: AVAudioSinkNode?
     private(set) var inputEnabled = false
+    /// A Bluetooth headset's mic may be the input (call quality playback while it is used).
+    private(set) var bluetoothHeadsetMic = false
     let inputRing = InputRing(capacity: 1 << 15)
     /// Recorded input while the transport records (the session drains this to a file).
     let recordRing = InputRing(capacity: 1 << 19)
@@ -735,12 +737,18 @@ final class AudioEngine {
         let session = AVAudioSession.sharedInstance()
         do {
             if inputEnabled {
-                #if compiler(>=6.2)
-                let headset: AVAudioSession.CategoryOptions = .allowBluetoothHFP
-                #else
-                let headset: AVAudioSession.CategoryOptions = .allowBluetooth
-                #endif
-                try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, headset, .allowBluetoothA2DP])
+                // Bluetooth plays in stereo (A2DP) at full quality. The headset (call) profile is
+                // allowed only when Bluetooth Headset Mic is on: iOS prefers it over stereo for any
+                // headset with a mic, and it turns the playback into mono, narrow-band call audio.
+                var options: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetoothA2DP]
+                if DeviceRoute.allowsBluetoothCallProfile(inputEnabled: true, headsetMic: bluetoothHeadsetMic) {
+                    #if compiler(>=6.2)
+                    options.insert(.allowBluetoothHFP)
+                    #else
+                    options.insert(.allowBluetooth)
+                    #endif
+                }
+                try session.setCategory(.playAndRecord, mode: .default, options: options)
             } else {
                 try session.setCategory(.playback, mode: .default, options: [])
             }
@@ -759,6 +767,17 @@ final class AudioEngine {
         metronome.prepare(sampleRate: sampleRate)
         for p in previews.values { p.prepare(sampleRate: sampleRate) }
         refreshHealth()
+    }
+
+    /// Settings › App › Audio › Bluetooth Headset Mic (off by default). Main thread. With the
+    /// input on, the session is set up again and the device restarts in the next pass.
+    func setBluetoothHeadsetMic(_ on: Bool) {
+        guard on != bluetoothHeadsetMic else { return }
+        bluetoothHeadsetMic = on
+        guard ownsAudioDevice, inputEnabled, sourceNode != nil, !offlineRenderActive else { return }
+        avEngine.stop()
+        configureSession()
+        deviceChanged()
     }
 
     /// Main thread. Turns the microphone / interface input on (asks permission the first time),

@@ -214,7 +214,7 @@ struct AppAudioPane: View {
     }
 
     @ViewBuilder private var devices: some View {
-        SettingsSection(footer: "When on, DAWBREAKER picks the input by itself: a USB mic or interface as soon as it is plugged in, the iPad Microphone when it is pulled out (a Bluetooth mic only when nothing else is connected). Picking an input here or in a track's Input menu turns it off.") {
+        SettingsSection(footer: "When on, DAWBREAKER picks the input by itself: a USB mic or interface as soon as it is plugged in, the iPad Microphone when it is pulled out (a Bluetooth headset mic only when Bluetooth Headset Mic is on and nothing else is connected). Picking an input here or in a track's Input menu turns it off.") {
             SettingsRow(title: "Autoselect Audio Devices", last: true) { SettingsSwitch(isOn: session.appBinding(\.autoselectAudioDevices, devices: true)) }
         }
         SettingsSection(footer: session.engine.inputEnabled ? nil : "The input is off. Turn it on to list the inputs and the microphone choices (iOS asks for microphone access once).") {
@@ -240,6 +240,9 @@ struct AppAudioPane: View {
                     RoutePickerButton().frame(width: 44, height: 44)
                 }
             }
+        }
+        SettingsSection(footer: "Off: Bluetooth headphones and speakers always play in full stereo quality, and recording uses the iPad Microphone or a wired input. On: a Bluetooth headset's mic can be the input, but while it is, iOS plays Bluetooth audio in mono call quality.") {
+            SettingsRow(title: "Bluetooth Headset Mic", last: true) { SettingsSwitch(isOn: session.appBinding(\.bluetoothHeadsetMic, devices: true)) }
         }
         SettingsSection(header: "iPad Microphone", footer: "Set the desired microphone orientation.") {
             let options = AudioDevices.microphoneOptions()

@@ -8,6 +8,20 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-09): Bluetooth headphones sound the same as wired
+
+- Songs played through Bluetooth headphones, earbuds or speakers now sound the same as through
+  wired headphones. Before, once the audio input was on (any audio track, recording, monitoring
+  or the sampler's recorder), iOS switched a Bluetooth headset that has a mic to its call mode:
+  mono, cut-down highs and lows, telephone quality.
+- Bluetooth now always plays in full stereo quality, and recording uses the iPad Microphone or a
+  wired mic or interface.
+- To record through a Bluetooth headset's own mic, turn on Settings › Audio › Devices ›
+  Bluetooth Headset Mic and pick it as the input. While that mic is in use iOS plays Bluetooth
+  in call quality; turn the switch off to get full quality back.
+- Bluetooth still adds output delay: use wired audio for playing and monitoring in time.
+- Not yet built for iPad.
+
 ## What changed (2026-12-09): no more crackling from the 64-sample buffer
 
 - Selecting a MIDI instrument track no longer drops the audio buffer to 64 samples on its own.

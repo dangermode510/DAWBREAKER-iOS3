@@ -10,6 +10,12 @@ import Foundation
 enum DeviceRouteSelfTest {
     static func run(_ check: (Bool, String) -> Void) {
         // Rates.
+        check(!DeviceRoute.allowsBluetoothCallProfile(inputEnabled: true, headsetMic: false)
+              && !DeviceRoute.allowsBluetoothCallProfile(inputEnabled: false, headsetMic: true)
+              && !DeviceRoute.allowsBluetoothCallProfile(inputEnabled: false, headsetMic: false),
+              "R DEVICES: Bluetooth playback stays full stereo quality unless the headset mic is asked for")
+        check(DeviceRoute.allowsBluetoothCallProfile(inputEnabled: true, headsetMic: true),
+              "R DEVICES: Bluetooth Headset Mic on opens the headset's mic")
         check(DeviceRoute.usableRate(0) == nil && DeviceRoute.usableRate(.nan) == nil && DeviceRoute.usableRate(-48000) == nil,
               "R DEVICES: a dongle reporting 0 Hz (or nonsense) while it settles must not be used")
         check(DeviceRoute.usableRate(44100) == 44100 && DeviceRoute.usableRate(48000) == 48000 && DeviceRoute.usableRate(192_000) == 192_000,

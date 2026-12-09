@@ -84,6 +84,7 @@ extension Session {
         let app = AppSettings.shared
         engine.softwareMonitoring = app.softwareMonitoring
         if devices && engine.ownsAudioDevice {
+            engine.setBluetoothHeadsetMic(app.bluetoothHeadsetMic)
             AudioDevices.applyInput(autoselect: app.autoselectAudioDevices, uid: app.preferredInputUID)
             if !app.microphoneOrientation.isEmpty { AudioDevices.applyMicrophone(app.microphoneOrientation) }
             applyInputGain()
