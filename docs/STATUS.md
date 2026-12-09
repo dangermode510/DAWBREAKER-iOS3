@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-09): band screens drag both ways
+
+- COLOR GLOW, SCORCH and BLAST RADIUS: on the Bands screen, drag a band line sideways to move that
+  crossover, or drag up and down between the lines to set that band's amount (COLOR GLOW's and
+  SCORCH's DRIVE, BLAST RADIUS's WIDTH). The knobs follow.
+- Checks: the plug-in face test drags COLOR GLOW's lines and bands and paints FRACTURE with finger
+  touches. Not yet built for iPad.
+
 ## What changed (2026-12-09): plug-in face keys, menus and drawings work
 
 - PRISM EQ: the Instances key opens a page of its own in the plug-in's window, listing every PRISM EQ

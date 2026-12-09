@@ -144,8 +144,8 @@ function putMirror(j){const m=MIR.find(m=>m.F===F&&m.j===j);if(m){m.put(F,val(F.
    the crossovers on a bands display and the frequency lines on a spectrum drag sideways, DOWNSHIFT's
    gear stick slots into each gear, SWINGSHIFT's swung row moves the off-beat, TAPGRID's pads pick
    a tap (and add taps up to it). */
-const BX={l:32},LINES={'QUADPRESS':[['Bands',['X1','X2','X3'],{...BX,tab:'qb'}]],'SCORCH':[['Bands',['CROSSOVER 1','CROSSOVER 2','CROSSOVER 3'],BX]],
- 'BLAST RADIUS':[['Bands',['CROSSOVER 1','CROSSOVER 2','CROSSOVER 3'],BX]],'COLOR GLOW':[['Bands',['LOW XOVER','HIGH XOVER'],BX]],'MULTIPRESSOR':[['Crossovers',['LOW X','HIGH X'],BX]],
+const BX={l:32},LINES={'QUADPRESS':[['Bands',['X1','X2','X3'],{...BX,tab:'qb'}]],'SCORCH':[['Bands',['CROSSOVER 1','CROSSOVER 2','CROSSOVER 3'],{...BX,amt:b=>'DRIVE '+(b+1)}]],
+ 'BLAST RADIUS':[['Bands',['CROSSOVER 1','CROSSOVER 2','CROSSOVER 3'],{...BX,amt:b=>'WIDTH '+(b+1)}]],'COLOR GLOW':[['Bands',['LOW XOVER','HIGH XOVER'],{...BX,amt:b=>['LOW','MID','HIGH'][b]+' DRIVE'}]],'MULTIPRESSOR':[['Crossovers',['LOW X','HIGH X'],BX]],
  'FINISHER':[['Bands',['DX1','DX2','DX3'],{...BX,pg:1,t0:'Bands'}],['Bands',['EX1','EX2','EX3'],{...BX,pg:2}],['Width',['IX1','IX2','IX3'],{...BX,pg:3,t0:'Width'}]],'DEFUSE':[['Resonances',['FOCUS LOW','FOCUS HIGH']]],'DOWNSHIFT':[['Band',['BAND LOW','BAND HIGH']]],
  /* SUPER SAMPLER's spectrum is cut at half the sample rate: the cut follows the finger */
  'SUPER SAMPLER':[['Spectrum',['RATE'],{k:2}]]};
@@ -154,11 +154,13 @@ const setV=(F,l,v)=>{const j=F.ix[l];if(j!=null)F.n[j]=Math.min(1,Math.max(0,inv
    several, each stays between its neighbours. A press between lines picks that band (tab). pg: on
    that page only; t0: only while the screen shows its first view (the bands, not their history). */
 function hzPtr(labs,o={}){const L=o.l??34,R=o.r??8,k=o.k||1,PX=(x,w)=>{const pw=w-12-L-R;return[(x-6-L)/pw,pw]},at=(F,l)=>hzU(F.g(l)/k);
- return{down(F,x,y,w,h){F.st.xo=null;if(o.t0&&F.tab[o.t0])return;const[u,pw]=PX(x,w);let b=-1,bd=labs.length>1?26:1e9;labs.forEach((l,i)=>{const d=Math.abs(at(F,l)-u)*pw;if(d<bd){bd=d;b=i}});F.st.xo=b;
-   if(b<0&&o.tab){let t=0;while(t<labs.length&&u>at(F,labs[t]))t++;F.tab[o.tab]=t;F.stale=true}else this.move(F,x,y,w,h)},
-  move(F,x,y,w,h){const b=F.st.xo;if(b==null||b<0)return;const[u]=PX(x,w),p=F.P[F.ix[labs[b]]],gap=1.08;
+ return{down(F,x,y,w,h){F.st.xo=null;F.st.av=null;if(o.t0&&F.tab[o.t0])return;const[u,pw]=PX(x,w);let b=-1,bd=labs.length>1?26:1e9;labs.forEach((l,i)=>{const d=Math.abs(at(F,l)-u)*pw;if(d<bd){bd=d;b=i}});F.st.xo=b;
+   if(b<0&&o.tab){let t=0;while(t<labs.length&&u>at(F,labs[t]))t++;F.tab[o.tab]=t;F.stale=true}
+   /* between the lines: up and down sets that band's amount (COLOR GLOW's DRIVE, SCORCH's DRIVE, BLAST RADIUS's WIDTH) */
+   else if(b<0&&o.amt){let t=0;while(t<labs.length&&u>at(F,labs[t]))t++;const j=F.ix[o.amt(t)];if(j!=null)F.st.av={j,y0:y,n0:F.n[j],h:Math.max(40,h-30)}}else this.move(F,x,y,w,h)},
+  move(F,x,y,w,h){const a=F.st.av;if(a&&F.st.xo<0){F.n[a.j]=Math.min(1,Math.max(0,a.n0+(a.y0-y)/a.h));return}const b=F.st.xo;if(b==null||b<0)return;const[u]=PX(x,w),p=F.P[F.ix[labs[b]]],gap=1.08;
    let f=uHz(Math.min(1,Math.max(0,u)))*k;if(b>0)f=Math.max(f,F.g(labs[b-1])*gap);if(b<labs.length-1)f=Math.min(f,F.g(labs[b+1])/gap);setV(F,labs[b],Math.min(p.hi,Math.max(p.lo,f)))},
-  up(F){F.st.xo=null}}}
+  up(F){F.st.xo=null;F.st.av=null}}}
 /* SWINGSHIFT: sideways on the swung row moves the off-beat (SWING, straight at 50 %) */
 const swingPtr={down(F,x,y,w,h){this.move(F,x,y,w,h)},move(F,x,y,w,h){const pw=w-12-60-8,u=(x-6-60)/pw,n=(F.g('GRID')?4:2)*4,r=u*n/2-Math.floor(u*n/2),p=F.P[F.ix.SWING];setV(F,'SWING',Math.min(p.hi,Math.max(p.lo,r*100)))},up(){}};
 const gearPtr={down(F,x,y,w,h){this.move(F,x,y,w,h)},move(F,x,y,w,h){const W0=w-12,H0=h-12,X=x-6,Y=y-6,y1=H0*.36,py=y1+10,ph=H0-py-6,

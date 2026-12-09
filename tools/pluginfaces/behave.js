@@ -152,4 +152,16 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   ok(changed(r0,r1)===1,'FRACTURE touch: a finger tap changes one step '+r0+' → '+r1);
   ok(changed(r1,r2)>=8,'FRACTURE touch: a finger drag paints across the steps '+r1+' → '+r2);
   ok(!errs.length,'FRACTURE touch: no script errors '+errs[0]);await ctx.close()}
+ // COLOR GLOW with finger touches: each band line follows the finger; up and down between the lines sets that band's DRIVE
+ {const ctx=await b.newContext({viewport:{width:1250,height:750},hasTouch:true,isMobile:true}),p=await ctx.newPage(),errs=[];p.on('pageerror',e=>errs.push(e.message));
+  await p.setContent(html.replace('canvas{position:absolute}','canvas{position:absolute;touch-action:none}'));await p.waitForFunction(()=>__posts.some(m=>m.t==='ready'));
+  await p.evaluate(()=>{__dbf.open('COLOR GLOW');__dbf.bind({'LOW XOVER':{lo:60,hi:600,d:200,v:200,sc:1,lg:true},'HIGH XOVER':{lo:1500,hi:12000,d:4000,v:4000,sc:1,lg:true},'MID DRIVE':{lo:0,hi:10,d:5,v:5,sc:1,lg:false}});__posts.length=0});await p.waitForTimeout(100);
+  const L=await p.evaluate(()=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW,F=FACES.find(f=>f.name==='COLOR GLOW'),i=F.items.find(i=>i.t==='s'&&i.title==='Bands'),pw=i.w-12-32-8,X=f=>r.left+(i.x+6+32+hzU(f)*pw)*k;return{lo:X(F.g('LOW XOVER')),hi:X(F.g('HIGH XOVER')),at500:X(500),y:r.top+(i.y+i.h/2)*k}});
+  const cdp=await ctx.newCDPSession(p),T=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
+  await T('touchStart',L.lo,L.y);for(let i=1;i<=12;i++)await T('touchMove',L.lo+(L.at500-L.lo)*i/12,L.y);await T('touchEnd');
+  const mid=(L.at500+L.hi)/2;await T('touchStart',mid,L.y);for(let i=1;i<=8;i++)await T('touchMove',mid,L.y-i*8);await T('touchEnd');await p.waitForTimeout(60);
+  const r=await p.evaluate(()=>{const F=FACES.find(f=>f.name==='COLOR GLOW');return{lo:F.g('LOW XOVER'),hi:F.g('HIGH XOVER'),md:F.g('MID DRIVE'),sent:[...new Set(__posts.filter(m=>m.t==='set').map(m=>m.l))]}});
+  ok(Math.abs(r.lo-500)<15&&Math.abs(r.hi-4000)<1,'COLOR GLOW touch: the low band line lands under the finger at 500 Hz '+JSON.stringify(r));
+  ok(r.md>5.5&&r.sent.includes('MID DRIVE')&&r.sent.includes('LOW XOVER'),'COLOR GLOW touch: dragging up in the middle band raises MID DRIVE '+JSON.stringify(r));
+  ok(!errs.length,'COLOR GLOW touch: no script errors '+errs[0]);await ctx.close()}
  await b.close();console.log('pluginfaces host: '+(bad?bad+' failed':'passed'));process.exit(bad?1:0)})();
