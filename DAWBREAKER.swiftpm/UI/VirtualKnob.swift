@@ -80,11 +80,13 @@ struct VirtualKnobDial: View {
     var body: some View {
         if spatialFX {
             SpatialFXKnobArt(normalized: normalized, origin: origin, diameter: VirtualKnobDial.frame(diameter), accent: fill, turning: turning)
-        } else if paletteWatch.hud && !onFace {
-            vector
         } else {
-            flat
+            standard
         }
+    }
+
+    @ViewBuilder private var standard: some View {
+        if paletteWatch.hud && !onFace { vector } else { flat }
     }
 
     /// Precision Dark: the vector ring.
