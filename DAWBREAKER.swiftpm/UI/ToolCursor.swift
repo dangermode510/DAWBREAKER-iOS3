@@ -154,6 +154,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     func touchBeganWithoutPointer() { pointerDeparted() }
 
     private func pointerDeparted() {
+        lastMoveAt = nil
         FloatingNavVisibility.shared.moved(nil)
         lastLocation = nil
         hideEditorGlyph()
@@ -250,6 +251,9 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         }
     }
 
+    /// Where the window's hover watcher last saw the pointer, and the modifier keys it carried.
+    private var lastMoveAt: CGPoint? = nil
+    private var lastMoveFlags: Int = 0
     /// Where the pointer was last seen (window points), for the floating-window test.
     private var lastLocation: CGPoint? = nil
     /// The region identifier handed out last.
@@ -353,6 +357,12 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
             return
         }
         let p = g.location(in: nil)
+        // Content scrolling under a resting pointer can report "moves" to the same spot: nothing
+        // changed for the window, so nothing is worked out again.
+        guard PointerMoveRule.isMove(state: g.state == .began ? .began : .changed, to: p, from: lastMoveAt,
+                                     flags: g.modifierFlags.rawValue, lastFlags: lastMoveFlags) else { return }
+        lastMoveAt = p
+        lastMoveFlags = g.modifierFlags.rawValue
         FloatingNavVisibility.shared.moved(p)
         let mixerBefore = overMixer(lastLocation)
         lastLocation = p
@@ -595,6 +605,14 @@ final class PressDownTracker: UIGestureRecognizer {
     }
     override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
     override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+}
+
+/// Whether a hover report is a real pointer move worth working on. Pure, checked by tools/mixer.
+enum PointerMoveRule {
+    enum Phase { case began, changed }
+    static func isMove(state: Phase, to p: CGPoint, from last: CGPoint?, flags: Int, lastFlags: Int) -> Bool {
+        state == .began || p != last || flags != lastFlags
+    }
 }
 
 /// Sees the pointer move over the whole window (trackpad / mouse hover, nothing pressed) so the

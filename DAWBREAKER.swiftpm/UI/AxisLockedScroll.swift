@@ -94,14 +94,14 @@ extension View {
         if #available(iOS 16.4, *) { scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical]) } else { self }
     }
 
-    /// Put on a scroll view's content full of keys: no pointer hover effects inside. With a
-    /// trackpad the pointer stays put while two fingers scroll, so every key, switch and knob that
-    /// slides under it would light up and fade again, one after another, all through the scroll
-    /// (a finger on the glass has no pointer, so touch scrolls never paid for this).
-    /// iPadOS 17 and later.
-    @ViewBuilder func noPointerHover() -> some View {
-        if #available(iOS 17.0, *) { hoverEffectDisabled() } else { self }
-    }
+    /// Put on a scroll view's content full of keys: no pointer hover inside, and none at all while a
+    /// trackpad or mouse scrolls it. The pointer stays put while two fingers scroll, so every key,
+    /// switch, knob and fader that slides under it was hit-tested for hover, claimed and dropped a
+    /// cursor shape and lit up, one after another, on every frame of the scroll and its coast (a
+    /// finger on the glass has no pointer, so touch scrolls never paid for this). While such a
+    /// scroll moves, the content takes no hit tests (the scroll view's own pan is UIKit's and keeps
+    /// going); once it has settled, the control under the pointer is found once.
+    func noPointerHover() -> some View { modifier(PointerScrollRest()) }
 
     /// Put on the content of a `ScrollView([.horizontal, .vertical])`: each scroll moves on one axis only.
     /// `viewport`: told which part of the content is on screen as it scrolls (the mixer's meters).
@@ -248,6 +248,114 @@ private struct AxisLockProbe: UIViewRepresentable {
         private func report(_ s: UIScrollView) {
             ScrollMotion.moved(.mixer)
             viewport?.scrolled(minX: Double(s.contentOffset.x), width: Double(s.bounds.width))
+        }
+    }
+}
+
+// MARK: - Hover rests while a pointer scroll moves
+
+/// When a trackpad / mouse scroll of a scroll view has settled. Pure, checked by tools/mixer.
+enum PointerScrollRestRule {
+    /// How often a lifted scroll is looked at again until its coast has ended (s).
+    static let recheck: Double = 0.08
+
+    /// The content may take hit tests (hover) again: no pan under way and no coast.
+    static func settled(panActive: Bool, decelerating: Bool) -> Bool { !panActive && !decelerating }
+
+    /// Whether a pan that starts is a pointer scroll (no finger on the glass).
+    static func isPointer(touches: Int) -> Bool { touches == 0 }
+}
+
+/// On while a pointer scroll moves the content (published twice a scroll: start and settle).
+final class PointerScrollBox: ObservableObject {
+    @Published private(set) var sliding = false
+    func set(_ on: Bool) { if sliding != on { sliding = on } }
+}
+
+private struct PointerScrollRest: ViewModifier {
+    @StateObject private var box = PointerScrollBox()
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(HoverEffectsOff())
+            .background(PointerScrollRestProbe(box: box).frame(width: 0, height: 0).allowsHitTesting(false))
+            .modifier(PointerScrollHitGate(box: box))
+    }
+}
+
+/// Only this wrapper watches the box: the content inside is passed through, never rebuilt.
+private struct PointerScrollHitGate: ViewModifier {
+    @ObservedObject var box: PointerScrollBox
+    func body(content: Content) -> some View { content.allowsHitTesting(!box.sliding) }
+}
+
+private struct HoverEffectsOff: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) { content.hoverEffectDisabled() } else { content }
+    }
+}
+
+/// Watches the enclosing UIScrollView's pan: a pointer scroll turns the box on at its first step;
+/// after it lifts the box goes off once the coast has ended (checked every `recheck` seconds,
+/// only while a coast runs; nothing runs per frame).
+private struct PointerScrollRestProbe: UIViewRepresentable {
+    let box: PointerScrollBox
+    func makeCoordinator() -> Coordinator { Coordinator(box: box) }
+    func makeUIView(context: Context) -> EnclosingScrollProbe { EnclosingScrollProbe(follower: context.coordinator) }
+    func updateUIView(_ v: EnclosingScrollProbe, context: Context) {}
+    static func dismantleUIView(_ v: EnclosingScrollProbe, coordinator: Coordinator) { coordinator.detach() }
+
+    final class Coordinator: NSObject, EnclosingScrollFollower {
+        private weak var box: PointerScrollBox?
+        private weak var scroll: UIScrollView?
+        private var pointer = false
+        private var checkPending = false
+
+        init(box: PointerScrollBox) { self.box = box }
+
+        func attach(_ s: UIScrollView) {
+            guard s !== scroll else { return }
+            detach()
+            scroll = s
+            s.panGestureRecognizer.addTarget(self, action: #selector(panned(_:)))
+        }
+
+        func detach() {
+            scroll?.panGestureRecognizer.removeTarget(self, action: #selector(panned(_:)))
+            scroll = nil
+            pointer = false
+            box?.set(false)
+        }
+
+        @objc private func panned(_ g: UIPanGestureRecognizer) {
+            if g.state == .began { pointer = PointerScrollRestRule.isPointer(touches: g.numberOfTouches) }
+            guard pointer else {
+                // A finger on the glass: hover was never the cost, and a coast it stopped is over.
+                if g.state == .began { box?.set(false) }
+                return
+            }
+            switch g.state {
+            case .began, .changed: box?.set(true)
+            default: settleLater()
+            }
+        }
+
+        private func settleLater() {
+            guard !checkPending else { return }
+            checkPending = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + PointerScrollRestRule.recheck) { [weak self] in
+                guard let self else { return }
+                self.checkPending = false
+                guard let s = self.scroll else { self.box?.set(false); return }
+                let state = s.panGestureRecognizer.state
+                let panActive = state == .began || state == .changed
+                if PointerScrollRestRule.settled(panActive: panActive, decelerating: s.isDecelerating) {
+                    self.box?.set(false)
+                } else if !panActive {
+                    self.settleLater()
+                }
+                // A new pan under way: its own lift looks again.
+            }
         }
     }
 }

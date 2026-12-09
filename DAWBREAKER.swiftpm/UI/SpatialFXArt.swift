@@ -88,6 +88,8 @@ struct DownshiftGearGate: View {
     let gear: Int
     let pick: (Int) -> Void
     @State private var drag: CGPoint?
+    /// A two-finger trackpad scroll passing over never moves the gear (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
 
     private static let accent = SpatialFXTint.copper.color
 
@@ -138,11 +140,13 @@ struct DownshiftGearGate: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { v in
+                    guard pressGate.admit(v.startLocation) else { return }
                     guard v.translation != .zero || drag != nil else { return }
                     drag = CGPoint(x: min(max(v.location.x, 0), s.width), y: min(max(v.location.y, 0), s.height))
                 }
                 .onEnded { v in
                     drag = nil
+                    guard pressGate.end(v.startLocation) else { return }
                     let near = slots.indices.min { hypot(slots[$0].x - v.location.x, slots[$0].y - v.location.y) < hypot(slots[$1].x - v.location.x, slots[$1].y - v.location.y) } ?? gear
                     if near != gear { pick(near) }
                 })

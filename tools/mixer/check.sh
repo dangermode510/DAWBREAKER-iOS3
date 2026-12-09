@@ -191,6 +191,36 @@ grep -Fq 's.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in self
 grep -q 'update(from: s)' "$app/UI/ShownScrollBar.swift" || { echo "  FAIL direct scrollbar dragging must update its thumb immediately"; fail=1; }
 n=$(grep -c "\.noPointerHover()" "$app/UI/MixerStripParts.swift" || true)
 [ "$n" -ge 2 ] || { echo "  FAIL the strip row and master scroll must have no pointer hover effects ($n of 2)"; fail=1; }
+# R POINTER REST: a trackpad / mouse scroll slides the strips under a resting pointer. While it
+# (and its coast) moves, the content takes no hit tests, so no knob, key or fader under the pointer
+# is hovered, claimed and dropped frame after frame; a finger pan or a settled coast lets hover back.
+# The window's hover watcher skips reports that carry no move.
+{
+  echo "import Foundation"
+  awk '/^enum PointerScrollRestRule/,/^}/' "$app/UI/AxisLockedScroll.swift"
+  awk '/^enum PointerMoveRule/,/^}/' "$app/UI/ToolCursor.swift"
+  cat <<'SWIFT'
+var bad = 0
+func expect(_ ok: Bool, _ m: String) { if !ok { bad += 1; print("  FAIL " + m) } }
+expect(PointerScrollRestRule.isPointer(touches: 0), "a pan with no touch on the glass is a pointer scroll")
+expect(!PointerScrollRestRule.isPointer(touches: 2), "a two-finger pan on the glass is not a pointer scroll")
+expect(!PointerScrollRestRule.settled(panActive: true, decelerating: false), "hover stays off while the fingers scroll")
+expect(!PointerScrollRestRule.settled(panActive: false, decelerating: true), "hover stays off through the coast")
+expect(PointerScrollRestRule.settled(panActive: false, decelerating: false), "hover comes back once the scroll settles")
+expect(PointerScrollRestRule.recheck > 0 && PointerScrollRestRule.recheck <= 0.1, "a settled coast lets hover back within 0.1 s")
+let p = CGPoint(x: 100, y: 80)
+expect(!PointerMoveRule.isMove(state: .changed, to: p, from: p, flags: 0, lastFlags: 0), "a hover report at the same spot with the same keys is no move")
+expect(PointerMoveRule.isMove(state: .changed, to: CGPoint(x: 101, y: 80), from: p, flags: 0, lastFlags: 0), "a real pointer move is worked on")
+expect(PointerMoveRule.isMove(state: .changed, to: p, from: p, flags: 1 << 20, lastFlags: 0), "a modifier change at the same spot is worked on")
+expect(PointerMoveRule.isMove(state: .began, to: p, from: p, flags: 0, lastFlags: 0), "the pointer arriving is always worked on")
+print("mixer pointer rest: \(bad == 0 ? "pass" : "FAIL")")
+exit(bad == 0 ? 0 : 1)
+SWIFT
+} > "$work/rest.swift"
+"$swiftc" "$work/rest.swift" -o "$work/rest" && "$work/rest" || fail=1
+grep -q 'func noPointerHover() -> some View { modifier(PointerScrollRest()) }' "$app/UI/AxisLockedScroll.swift" || { echo "  FAIL noPointerHover must rest hover while a pointer scroll moves"; fail=1; }
+grep -q 'content.allowsHitTesting(!box.sliding)' "$app/UI/AxisLockedScroll.swift" || { echo "  FAIL a sliding pointer scroll must switch the content's hit tests off"; fail=1; }
+grep -q 'guard PointerMoveRule.isMove(' "$app/UI/ToolCursor.swift" || { echo "  FAIL the window hover watcher must skip reports that carry no move"; fail=1; }
 # A drag across strips (plug-in slot, clip tile) redraws the boxes it touches, never every strip:
 # no strip part may watch the shared drag object itself.
 ! grep -q "@ObservedObject private var cross = MixerSlotDrag.shared" "$app/UI/MixerPluginSlots.swift" || { echo "  FAIL plug-in slot boxes must watch their own SlotDragWatch, not the shared drag"; fail=1; }

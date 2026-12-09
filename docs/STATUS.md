@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-09): smoother trackpad scrolling in the Mixer
+
+- **Two-finger trackpad and mouse scrolling in the Mixer** no longer makes the strips skip. The pointer rests while the strips slide under it, and every knob, key and fader passing beneath it used to react to the pointer frame after frame (working out a pointer shape, then letting it go). While a trackpad or mouse scroll moves the strips, and through its coast, the controls now ignore the pointer; once the scroll settles the control under the pointer reacts again. The master strip's own scroll works the same way. Touch scrolling is unchanged.
+- The window's pointer watcher skips reports where the pointer has not moved.
+- **DOWNSHIFT:** a trackpad scroll passing over the gear gate no longer changes the gear.
+- Checks on Linux: tools/mixer (new R POINTER REST lines and source rules), tools/trackpad, tools/cursor, tools/wheel, tools/floatingnav, tools/frame, tools/consoleinput, tools/uicalls, tools/names. Not yet built for iPad or tried on a device.
+
 ## What changed (2026-12-09): PRISM EQ's new layout
 
 - **PRISM EQ is laid out like the other Spatial faces.** Top to bottom: phase, resolution, latency, character and sidechain; the tools (analyzer, freeze, piano, sketch, grab, EQ match, instances, A/B, auto gain, gain-Q, display range, More); the display with a column beside it holding the band count, **band movement** (how far each dynamic band is moving right now) and ATTACK, RELEASE, SCALE, OUTPUT, PAN and polarity; EQ MATCH while it is open; the band chips with ADD BAND always at the right; and the selected band's editor.

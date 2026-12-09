@@ -1,3 +1,5 @@
+## Smooth Mixer trackpad scrolling
+- **Next build:** UI/AxisLockedScroll.swift `noPointerHover()` is now `PointerScrollRest`: a pointer pan (no touches) on the enclosing UIScrollView turns `PointerScrollBox.sliding` on, the content's `allowsHitTesting` goes off (no hover, cursor claims or hover tags on strips sliding under the resting pointer), and it comes back once `PointerScrollRestRule.settled` (no pan, no coast; rechecked every 0.08 s only while a coast runs). Mixer strip row + master scroll. UI/ToolCursor.swift `PointerMoveRule`: the window hover watcher skips reports with no move. UI/SpatialFXArt.swift DOWNSHIFT gear gate gets a PressGate. tools/mixer R POINTER REST.
 ## PRISM EQ Spatial layout
 - **Next build:** UI/PrismEQFace.swift: mode and tools bars on top (display range and More in the tools bar), side column (PrismHeader: name, PrismMovement band movement, dynamics timing, scale, output, pan, polarity), EQ MATCH above the chips, ADD BAND fixed at the right, lit-key toggles, DENSITY always shown.
 ## CONSOLE E Basic and Advanced screens, DOWNSHIFT gear gate, FLANGER turbine
