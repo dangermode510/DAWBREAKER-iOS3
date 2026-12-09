@@ -24,7 +24,8 @@ import UIKit
 // tile. Danger Audio's built-in instruments get a tile in their own colour with their
 // category's picture.
 //
-// Both instrument and Audio FX carousels use the same lightweight Spatial glass surfaces.
+// Create New Track and the MIDI FX, instrument and Audio FX menus (UI/QuickTrackView.swift,
+// PluginCarouselPicker) share this carousel and its glass surfaces.
 
 /// One instrument the carousel offers.
 struct CarouselApp: Identifiable {
@@ -59,6 +60,16 @@ struct CarouselApp: Identifiable {
         case .app(let c, _):
             art = .auv3(id: c.fourCharCodes)
         }
+    }
+
+    /// A built-in MIDI FX: its name on the face, what it does, its category's picture and colour.
+    init(midi d: MidiProcessorDescriptor) {
+        id = d.typeID
+        name = d.displayName
+        source = .internalModule(typeID: d.typeID)
+        blurb = PluginBlurb.text(d.typeID) ?? d.subtitle
+        searchKeywords = ([blurb ?? "", d.subtitle, QuickPluginMenu.standardName(d.category)] + d.searchTags).joined(separator: " ")
+        art = .stock(symbol: Self.midiIcon(d.category), accent: Self.midiColor(d.category))
     }
 
     init(plugin: InstalledPlugin) {
@@ -101,6 +112,37 @@ struct CarouselApp: Identifiable {
         return Color(red: Double(rgb >> 16) / 255, green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255)
     }
 
+    /// A MIDI FX category's tile colour (one each).
+    static func midiColor(_ category: MidiEffectCategory) -> Color {
+        let rgb: UInt32
+        switch category {
+        case .arpeggiator: rgb = 0x2C6FD6
+        case .chordTrigger: rgb = 0x8A3FC8
+        case .modifier: rgb = 0x4E6577
+        case .modulator: rgb = 0xA02B83
+        case .noteRepeater: rgb = 0x00808F
+        case .randomizer: rgb = 0xB45A06
+        case .scripter: rgb = 0x3F7A2E
+        case .transposer: rgb = 0x1F8A64
+        case .velocityProcessor: rgb = 0xB92531
+        }
+        return Color(red: Double(rgb >> 16) / 255, green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255)
+    }
+
+    static func midiIcon(_ category: MidiEffectCategory) -> String {
+        switch category {
+        case .arpeggiator: return "arrow.up.forward"
+        case .chordTrigger: return "music.note.list"
+        case .modifier: return "slider.horizontal.3"
+        case .modulator: return "waveform"
+        case .noteRepeater: return "repeat"
+        case .randomizer: return "dice"
+        case .scripter: return "chevron.left.forwardslash.chevron.right"
+        case .transposer: return "arrow.up.arrow.down"
+        case .velocityProcessor: return "speedometer"
+        }
+    }
+
     static func effectIcon(_ category: EffectCategory) -> String {
         switch category {
         case .eq, .filter: return "waveform.path"
@@ -125,8 +167,10 @@ struct NewTrackInstrumentCarousel: View {
     var kind: PluginKind = .instrument
     let pick: (PluginSource) -> Void
 
-    private var itemName: String { kind == .audioEffect ? "effect" : "instrument" }
-    private var itemPlural: String { kind == .audioEffect ? "audio effects" : "instruments" }
+    private var itemName: String { kind == .audioEffect ? "effect" : kind == .midiEffect ? "MIDI effect" : "instrument" }
+    private var itemPlural: String { kind == .audioEffect ? "audio effects" : kind == .midiEffect ? "MIDI effects" : "instruments" }
+    /// Effect tiles also say what the effect does (instruments show only the developer).
+    private var showsBlurb: Bool { kind != .instrument }
 
     /// The developer split into its apps (one at a time).
     @State private var open: Int? = nil
@@ -137,12 +181,12 @@ struct NewTrackInstrumentCarousel: View {
 
     static let cardWidth: CGFloat = 112
     static let cardHeight: CGFloat = 150
-    /// Audio FX tiles also say what the effect does: three short lines under the name.
+    /// Effect tiles (Audio FX, MIDI FX) also say what the effect does: three short lines under the name.
     static let blurbHeight: CGFloat = 40
     static let blurbLines = 3
 
-    /// The plate's height: an Audio FX tile is taller by its description's fixed slot.
-    private var plateHeight: CGFloat { kind == .audioEffect ? Self.cardHeight + Self.blurbHeight : Self.cardHeight }
+    /// The plate's height: an effect tile is taller by its description's fixed slot.
+    private var plateHeight: CGFloat { showsBlurb ? Self.cardHeight + Self.blurbHeight : Self.cardHeight }
     static let gap: CGFloat = 12
     static let iconSize: CGFloat = 72
     static let headerHeight: CGFloat = 18
@@ -150,7 +194,7 @@ struct NewTrackInstrumentCarousel: View {
     var body: some View {
         let counts = developers.map(\.apps.count)
         let found = query.isEmpty ? nil
-            : NewTrackCarousel.search(query, in: searchCache.names(developers: developers.map(\.name), apps: developers.map { $0.apps.map(\.name) }, keywords: kind == .audioEffect ? developers.map { $0.apps.map(\.searchKeywords) } : []))
+            : NewTrackCarousel.search(query, in: searchCache.names(developers: developers.map(\.name), apps: developers.map { $0.apps.map(\.name) }, keywords: showsBlurb ? developers.map { $0.apps.map(\.searchKeywords) } : []))
         let cards = found ?? NewTrackCarousel.cards(appCounts: counts, open: open)
         let picked = pickedApp
         ScrollViewReader { proxy in
@@ -209,8 +253,8 @@ struct NewTrackInstrumentCarousel: View {
             let dev = developers[d]
             plate(selected: picked?.d == d, header: AnyView(Color.clear)) {
                 FolderIconTile(apps: Array(dev.apps.prefix(4)), registry: registry, size: Self.iconSize)
-                caption(dev.name, sub: "\(dev.apps.count) \(kind == .audioEffect ? "FX" : "APPS")", subIsTag: true)
-                if kind == .audioEffect { blurbSlot(nil) }
+                caption(dev.name, sub: "\(dev.apps.count) \(showsBlurb ? "FX" : "APPS")", subIsTag: true)
+                if showsBlurb { blurbSlot(nil) }
             } tap: {
                 Motion.run(.folder) { open = NewTrackCarousel.toggled(open: open, tapped: d) }
             }
@@ -222,12 +266,12 @@ struct NewTrackInstrumentCarousel: View {
             plate(selected: on, header: searching ? AnyView(Color.clear) : header(d, a)) {
                 PluginIconTile(art: app.art, name: app.name, registry: registry, size: Self.iconSize)
                 caption(app.name, sub: dev.name, subIsTag: false)
-                if kind == .audioEffect { blurbSlot(app.blurb) }
+                if showsBlurb { blurbSlot(app.blurb) }
             } tap: {
                 pick(app.source)
             }
             .accessibilityLabel("\(app.name), \(dev.name)")
-            .accessibilityHint(kind == .audioEffect ? (app.blurb ?? "") : "")
+            .accessibilityHint(showsBlurb ? (app.blurb ?? "") : "")
             .accessibilityAddTraits(on ? .isSelected : [])
         }
     }
@@ -329,7 +373,7 @@ struct NewTrackInstrumentCarousel: View {
     private func searchField(first: NewTrackCarousel.Card?) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
-            TextField(kind == .audioEffect ? "Search effects or developers" : "Search", text: $query)
+            TextField(showsBlurb ? "Search effects or developers" : "Search", text: $query)
                 .textFieldStyle(.plain).font(.system(size: 13)).foregroundStyle(Hardware.textPrimary)
                 .autocorrectionDisabled().textInputAutocapitalization(.never)
                 .submitLabel(.done)
@@ -494,9 +538,21 @@ enum NewTrackCarouselStyle {
     static var cardCorner: CGFloat { 14 }
     static var wellCorner: CGFloat { 14 }
 
-    private static func glass(_ fill: Color, corner: CGFloat, inset: Bool = false, selected: Bool = false) -> some View {
+    /// How much of a surface's colour covers what is behind it. Spatial (2026-12-09): the menus
+    /// themselves are see-through (`MenuGlass`), so the well is a faint recess and the cards and
+    /// keys are glass plates like the Library rows, clearly showing the work behind; the accent
+    /// Create key stays strong. Reduce Transparency: solid. Precision Dark: as before.
+    private static func cover(inset: Bool, strong: Bool) -> Double {
+        let p = ColorPalette.current
+        if p.solidGlass { return 1 }
+        if strong { return 0.76 }
+        if p.spatial { return inset ? 0.20 : SpatialLook.plateOpacity(p) }
+        return inset ? 0.56 : 0.76
+    }
+
+    private static func glass(_ fill: Color, corner: CGFloat, inset: Bool = false, selected: Bool = false, strong: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
-        return shape.fill(fill.opacity(inset ? 0.56 : 0.76))
+        return shape.fill(fill.opacity(cover(inset: inset, strong: strong)))
             .overlay {
                 shape.fill(LinearGradient(colors: [Color.white.opacity(inset ? 0.025 : 0.12), .clear, Color.black.opacity(0.08)],
                                           startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -522,5 +578,5 @@ enum NewTrackCarouselStyle {
     static func key() -> some View { glass(Hardware.popover, corner: 7) }
     static func field() -> some View { glass(Hardware.panel, corner: 8, inset: true) }
     static func tag() -> some View { glass(Hardware.panel, corner: 8, inset: true) }
-    static func createKey() -> some View { glass(Hardware.accent, corner: 12, selected: true) }
+    static func createKey() -> some View { glass(Hardware.accent, corner: 12, selected: true, strong: true) }
 }

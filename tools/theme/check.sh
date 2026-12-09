@@ -113,7 +113,7 @@ grep -q "var face: ColorPalette = make(" UI/Palette.swift && ok || bad "the 500-
 grep -q "p.solidGlass = UIAccessibility.isReduceTransparencyEnabled || UIAccessibility.isDarkerSystemColorsEnabled" UI/Palette.swift && ok || bad "Spatial reads Reduce Transparency / Increase Contrast"
 grep -q "reduceTransparencyStatusDidChangeNotification, UIAccessibility.darkerSystemColorsStatusDidChangeNotification" UI/Palette.swift && ok || bad "Spatial redraws when Reduce Transparency / Increase Contrast change"
 n=$(grep -c "p.solidGlass ? 1 :" UI/SpatialShell.swift || true)
-[ "$n" -eq 4 ] && ok || bad "panes, grooves, windows and cards are solid under Reduce Transparency ($n of 4)"
+[ "$n" -eq 5 ] && ok || bad "panes, grooves, windows, menus and cards are solid under Reduce Transparency ($n of 5)"
 grep -q "if p.strongEdges {" UI/SpatialShell.swift && ok || bad "Increase Contrast gives the glass a clear edge"
 grep -q "spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.canvas.opacity(SpatialLook.touchableClear)" UI/Hardware.swift && ok || bad "the workspace is solid under Reduce Transparency"
 # Shell keys sink on touch (ShellKeyPress) in both themes.

@@ -54,16 +54,34 @@ need UI/NewTrackCarouselView.swift "NewTrackCarousel.search(query" "the carousel
 need UI/NewTrackCarouselView.swift "searchField(first: found?.first)" "the search field must sit on the A to Z row"
 need UI/NewTrackCarouselView.swift "pick(developers\[d\].apps\[a\].source)" "Return in the search field must pick the first result"
 need Engine/PluginRegistry.swift "c.icon" "the registry must read each AUv3's icon"
-need UI/QuickTrackView.swift "AudioFXCarouselPicker(registry: session.plugins" "Audio FX uses the app-owned picker"
-need UI/QuickTrackView.swift "kind: .audioEffect)" "Audio FX uses the shared developer carousel"
-need UI/QuickTrackView.swift "registry.audioEffects.map" "the effect picker lists installed Audio Units by developer"
+need UI/QuickTrackView.swift "PluginCarouselPicker(registry: session.plugins, kind: kind" "MIDI FX, instruments and Audio FX all open the carousel menu"
+need UI/QuickTrackView.swift "NewTrackInstrumentCarousel(registry: registry, developers: developers, selected: nil, kind: kind)" "the plug-in menus use the shared developer carousel"
+need UI/QuickTrackView.swift "case .audioEffect: return registry.audioEffects" "the effect menu lists installed Audio Units by developer"
+need UI/QuickTrackView.swift "case .instrument: return registry.instruments" "the instrument menu lists installed instruments by developer"
+need UI/QuickTrackView.swift "case .midiEffect: return registry.midiEffects" "the MIDI FX menu lists installed MIDI effects by developer"
+need UI/QuickTrackView.swift "MidiEffectCatalog.all.map { (app: CarouselApp(midi:" "the MIDI FX menu lists Danger Audio's MIDI FX"
 need UI/QuickTrackView.swift "Rack.zone(for:" "the effect picker preserves slot compatibility"
+need UI/QuickTrackView.swift ".menuGlass()" "the plug-in menus are frosted glass"
+need UI/NewTrackPanel.swift ".menuGlass()" "Create New Track is frosted glass"
+need UI/TrackRoutingMenu.swift ".menuGlass()" "the Output menu is frosted glass"
+need UI/QuickTrackView.swift "paletteScene(background: false)" "the plug-in menus must not paint a solid canvas behind their glass"
+need UI/FaderDock.swift "paletteScene(background: false)" "the Output menu must not paint a solid canvas behind its glass"
+awk '/^struct QuickPluginMenu/,/^\/\/ MARK: A plug-in card/' "$app/UI/QuickTrackView.swift" | grep -q "List {\|NavigationStack" \
+  && { echo "  FAIL the old list menu is back for a plug-in kind"; fail=1; }
 python3 - "$app" <<'PYTEST' || fail=1
 import pathlib, re, sys
 app = pathlib.Path(sys.argv[1])
 catalog = (app / "Catalog/EffectCatalog.swift").read_text().split("enum EffectCategory:", 1)[1].split("\n}", 1)[0]
+midi = (app / "Catalog/EffectCatalog.swift").read_text().split("enum MidiEffectCategory:", 1)[1].split("\n}", 1)[0]
 ui = (app / "UI/NewTrackCarouselView.swift").read_text()
-colors = dict(re.findall(r"case \.(\w+): rgb = (0x[0-9A-F]{6})", ui))
+fx_ui = ui.split("static func effectColor", 1)[1].split("static func effectIcon", 1)[0].split("static func midiColor", 1)[0]
+midi_ui = ui.split("static func midiColor", 1)[1].split("static func midiIcon", 1)[0]
+midi_colors = dict(re.findall(r"case \.(\w+): rgb = (0x[0-9A-F]{6})", midi_ui))
+assert set(midi_colors) == set(re.findall(r"case (\w+) =", midi)), "every MIDI FX category needs a tile colour"
+assert len(set(midi_colors.values())) == len(midi_colors), "MIDI FX tile colours must differ"
+assert "Self.midiIcon(d.category), accent: Self.midiColor(d.category)" in ui
+print(f"carousel: {len(midi_colors)} MIDI FX types with distinct tile colours")
+colors = dict(re.findall(r"case \.(\w+): rgb = (0x[0-9A-F]{6})", fx_ui))
 assert set(colors) == set(re.findall(r"case (\w+) =", catalog))
 assert len(set(colors.values())) == len(colors)
 assert "Self.effectIcon(category), accent: Self.effectColor(category)" in ui

@@ -263,7 +263,7 @@ private struct PluginSlotRow: View {
                 pick = nil
             }
             .sessionScene(session)
-            .paletteScene()
+            .paletteScene(background: false)   // the menu draws its own glass
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(kind.addTitle) \(position + 1), \(item.name)\(item.bypassed ? ", bypassed" : "")\(item.recordsHere ? ", MIDI recorded here" : "")")
@@ -348,7 +348,7 @@ private struct PluginAddRow: View {
                 open = false
             }
             .sessionScene(session)
-            .paletteScene()
+            .paletteScene(background: false)   // the menu draws its own glass
         }
     }
 }
@@ -393,7 +393,7 @@ private struct PluginInstrumentRow: View {
                         replacing = false
                     }
                     .sessionScene(session)
-                    .paletteScene()
+                    .paletteScene(background: false)   // the menu draws its own glass
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Instrument, \(inst.name)")

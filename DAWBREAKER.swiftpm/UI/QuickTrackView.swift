@@ -515,276 +515,152 @@ private struct QuickAddTile: View {
                 open = false
             }
             .sessionScene(session)
-            .paletteScene()
+            .paletteScene(background: false)   // the menu draws its own glass
         }
     }
 }
 
-/// The + menu: search, RECENT, Danger Audio by category folder (500-series as its own Efx Rack
-/// group in Audio FX), then Audio Units by developer (drill in).
+/// The + menu for MIDI FX, instruments and Audio FX: one developer carousel (Danger Audio first,
+/// then each Audio Unit developer), category keys, the search on the A to Z row and RECENT, on
+/// the menu's frosted glass. Used for Add, Replace and Add Plug-in Before from the Quick Track
+/// cards and the mixer slots; `onPick` makes the edit at the slot that opened it.
 struct QuickPluginMenu: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
     let kind: PluginKind
     let onPick: (PluginSource) -> Void
     @EnvironmentObject var session: Session
-    @State private var query = ""
-
-    private var title: String {
-        switch kind { case .midiEffect: return "MIDI FX"; case .instrument: return "Instrument"; case .audioEffect: return "Audio FX" }
-    }
 
     var body: some View {
-        Group {
-            if kind == .audioEffect {
-                AudioFXCarouselPicker(registry: session.plugins, recents: session.recentPlugins[kind] ?? [], pick: onPick)
-            } else {
-                legacyMenu
-            }
-        }
+        PluginCarouselPicker(registry: session.plugins, kind: kind, recents: session.recentPlugins[kind] ?? [], pick: onPick)
     }
 
-    private var legacyMenu: some View {
-        NavigationStack {
-            List {
-                if query.isEmpty {
-                    let recents = (session.recentPlugins[kind] ?? []).filter { kind != .audioEffect || Rack.zone(for: $0) == .quick }
-                    if !recents.isEmpty {
-                        Section("Recent") {
-                            ForEach(recents, id: \.self) { s in row(s.displayName, detail: s.companyName, blurb: blurb(s)) { onPick(s) } }
-                        }
-                    }
-                    if kind == .midiEffect {
-                        Section("Danger Audio") {
-                            ForEach(dangerItems, id: \.name) { item in row(item.name, detail: item.detail, blurb: item.blurb) { onPick(item.source) } }
-                        }
-                    } else {
-                        // Danger Audio by category (Synthesizer, Drums … / EQ, Dynamics …), each
-                        // a folder to drill into like a developer below; Audio FX ends with the
-                        // 500-series modules as their own Efx Rack group.
-                        Section(kind == .instrument ? "Danger Audio Instruments" : "Danger Audio Effects") {
-                            ForEach(stockFolders, id: \.key) { folder in
-                                NavigationLink {
-                                    folderPage(folder.title, items: folder.items.map(stockItem))
-                                } label: { folderLabel(folder.title, count: folder.items.count) }
-                            }
-                        }
-                    }
-                    Section("Audio Units") {
-                        if companies.isEmpty { Text("None found on this iPad").foregroundStyle(.secondary) }
-                        ForEach(companies) { company in
-                            NavigationLink {
-                                List {
-                                    ForEach(company.plugins) { p in row(p.component.name, detail: nil, blurb: PluginBlurb.tags(p.tags)) { onPick(.auv3(p.component)) } }
-                                }
-                                .navigationTitle(company.name)
-                                .navigationBarTitleDisplayMode(.inline)
-                            } label: { Text(company.name) }
-                        }
-                    }
-                } else {
-                    Section("Results") {
-                        let hits = searchHits
-                        if hits.isEmpty { Text("No matches").foregroundStyle(.secondary) }
-                        ForEach(hits, id: \.id) { h in row(h.name, detail: h.detail, blurb: h.blurb) { onPick(h.source) } }
-                    }
-                }
-            }
-            .listStyle(.insetGrouped)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-        }
-        .frame(width: 340, height: 540)
-        .background(Hardware.popover.ignoresSafeArea())   // menus and popovers: the popover role
-    }
-
-    private struct Item {
-        let name: String; let detail: String?; let source: PluginSource
-        /// The words search also matches (the catalog's tags and subtitle).
-        var tags: [String] = []
-        /// What it does, under the name (Catalog/PluginBlurbs.swift).
-        var blurb: String? = nil
-        var id: String { source.internalTypeID ?? "\(name)|\(detail ?? "")" }
-        func matches(_ q: String) -> Bool {
-            name.lowercased().contains(q) || (detail ?? "").lowercased().contains(q) || (blurb ?? "").lowercased().contains(q)
-                || tags.contains { $0.lowercased().contains(q) }
-        }
-    }
-
-    /// Stock instruments, or stock Audio FX that are not 500-series, by category folder.
-    private var stockFolders: [PluginFolder<StockEntry>] {
-        StockCatalog.folders(kind, registry: session.plugins) { kind != .audioEffect || Rack.zone(for: $0.source) == .quick }
-    }
-
-    private func stockItem(_ d: StockEntry) -> Item {
-        Item(name: d.displayName, detail: nil, source: d.source, tags: d.searchTags + [d.subtitle],
-             blurb: PluginBlurb.text(d.source.internalTypeID) ?? d.subtitle)
-    }
-
-    /// One category's plug-ins: name with what it is underneath.
-    private func folderPage(_ title: String, items: [Item]) -> some View {
-        List {
-            ForEach(items, id: \.id) { item in row(item.name, detail: item.detail, blurb: item.blurb) { onPick(item.source) } }
-        }
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func folderLabel(_ title: String, count: Int) -> some View {
-        HStack {
-            Image(systemName: "folder").foregroundStyle(.secondary)
-            Text(title)
-            Spacer()
-            Text("\(count)").font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
-        }
-    }
-
-    /// Danger Audio's own: MIDI FX by their full names (ARP = Arpeggiator …), stock instruments.
-    /// Audio FX: stock plug-ins that are not 500-series (PRISM EQ); picking one loads it into
-    /// this track's Audio FX and opens it. The 500-series modules stay in the Efx Rack.
-    private var dangerItems: [Item] {
-        switch kind {
-        case .midiEffect:
-            // Every one is a stock MIDI FX with its own face; the detail gives its name on the face.
-            return MidiEffectCatalog.all.map {
-                Item(name: QuickPluginMenu.standardName($0.category), detail: $0.displayName + " · STOCK",
-                     source: .internalModule(typeID: $0.typeID), tags: $0.searchTags + [$0.subtitle],
-                     blurb: PluginBlurb.text($0.typeID) ?? $0.subtitle)
-            }
-        case .instrument, .audioEffect:
-            // Search results show the category folder each one lives in.
-            return stockFolders.flatMap { f in f.items.map {
-                Item(name: $0.displayName, detail: f.title, source: $0.source, tags: $0.searchTags + [$0.subtitle, f.title],
-                     blurb: PluginBlurb.text($0.source.internalTypeID) ?? $0.subtitle)
-            } }
-        }
-    }
-
+    /// A MIDI FX category's name in plain words ("Velocity Processor").
     static func standardName(_ c: MidiEffectCategory) -> String {
         c.rawValue.lowercased().split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
     }
-
-    private var companies: [PluginCompany] {
-        switch kind {
-        case .midiEffect: return session.plugins.midiEffects
-        case .instrument: return session.plugins.instruments
-        case .audioEffect: return session.plugins.audioEffects
-        }
-    }
-
-    /// Danger Audio first (names that start with the search, then any other match), then the
-    /// Audio Units.
-    private var searchHits: [Item] {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !q.isEmpty else { return [] }
-        let danger = dangerItems.filter { $0.matches(q) }
-        var out = danger.filter { $0.name.lowercased().hasPrefix(q) } + danger.filter { !$0.name.lowercased().hasPrefix(q) }
-        let listed = Set(danger.map(\.source))   // a Danger Audio app's AUv3 is already in its folder
-        for c in companies {
-            for p in c.plugins where !listed.contains(.auv3(p.component))
-                && (p.component.name.lowercased().contains(q) || c.name.lowercased().contains(q)) {
-                out.append(Item(name: p.component.name, detail: c.name, source: .auv3(p.component), blurb: PluginBlurb.tags(p.tags)))
-            }
-        }
-        return out
-    }
-
-    /// A plug-in row: its name with what it does underneath (up to two lines), and where it
-    /// comes from on the right.
-    private func row(_ name: String, detail: String?, blurb: String?, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name).foregroundStyle(.primary).lineLimit(1)
-                    if let blurb, !blurb.isEmpty {
-                        Text(blurb).font(.system(size: 12)).foregroundStyle(.secondary)
-                            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Spacer(minLength: 4)
-                if let detail { Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).layoutPriority(-1) }
-            }
-            .contentShape(Rectangle())
-        }
-    }
-
-    /// A recent pick's line: a Danger Audio plug-in's description; nothing for an Audio Unit.
-    private func blurb(_ s: PluginSource) -> String? {
-        if let typeID = s.internalTypeID {
-            return PluginBlurb.text(typeID) ?? MidiEffectCatalog.byType[typeID]?.subtitle ?? StockCatalog.descriptor(for: typeID)?.subtitle
-        }
-        return nil
-    }
 }
 
-// MARK: Audio FX — shared app-owned developer browser
-// Used for Add, Replace and Insert Before from both mixer and Quick Track.
-// The original onPick callback still performs the exact edit at the original slot.
-private struct AudioFXCarouselPicker: View {
+// MARK: The plug-in carousel menu (MIDI FX, instruments, Audio FX)
+// Audio FX lists only the Quick Track zone (the 500-series stay in the Efx Rack), so a pick
+// always fits the slot that opened the menu.
+private struct PluginCarouselPicker: View {
     @PaletteWatch() private var palette: ColorPalette
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var registry: PluginRegistry
+    let kind: PluginKind
     let recents: [PluginSource]
     let pick: (PluginSource) -> Void
-    @State private var category: EffectCategory? = nil
+    /// The category key that narrows the row to Danger Audio's own (nil = All).
+    @State private var category: String? = nil
 
-    private var stock: [StockEntry] {
-        StockCatalog.entries(.audioEffect, registry: registry).filter { Rack.zone(for: $0.source) == .quick }
+    /// One category key: its folder name and, for Audio FX, its tile colour.
+    private struct Chip: Hashable { let key: String; let title: String; let dot: Color? }
+
+    /// Danger Audio's own for this kind, each with the category it is filed under.
+    private var stock: [(app: CarouselApp, key: String?)] {
+        switch kind {
+        case .audioEffect:
+            return StockCatalog.entries(.audioEffect, registry: registry)
+                .filter { Rack.zone(for: $0.source) == .quick }
+                .map { (app: CarouselApp(entry: $0), key: $0.category?.rawValue) }
+        case .instrument:
+            return StockCatalog.entries(.instrument, registry: registry).map { (app: CarouselApp(entry: $0), key: $0.instrumentCategory?.rawValue) }
+        case .midiEffect:
+            return MidiEffectCatalog.all.map { (app: CarouselApp(midi: $0), key: $0.category.rawValue) }
+        }
+    }
+
+    private var companies: [PluginCompany] {
+        switch kind {
+        case .audioEffect: return registry.audioEffects
+        case .instrument: return registry.instruments
+        case .midiEffect: return registry.midiEffects
+        }
     }
 
     private var developers: [NewTrackCarousel.Developer<CarouselApp>] {
         let entries = stock
-        let owned = Set(entries.map(\.source))
-        let own = entries.filter { category == nil || $0.category == category }.map(CarouselApp.init(entry:))
+        let owned = Set(entries.map { $0.app.source })   // a Danger Audio app's AUv3 is already in its card
+        let own = entries.filter { category == nil || $0.key == category }.map { $0.app }
         let others: [NewTrackCarousel.Developer<CarouselApp>] = category == nil
-            ? registry.audioEffects.map { company in
+            ? companies.map { company in
                 NewTrackCarousel.Developer(name: company.name, apps: company.plugins.filter { !owned.contains(.auv3($0.component)) }.map(CarouselApp.init(plugin:)))
             } : []
         return NewTrackCarousel.developers(own: own, others: others)
     }
 
-    private var availableCategories: [EffectCategory] {
-        let present = Set(stock.compactMap(\.category))
-        return EffectCategory.allCases.filter { present.contains($0) }
+    /// The category keys in folder order, only those Danger Audio has something in.
+    private var chips: [Chip] {
+        let present = Set(stock.compactMap { $0.key })
+        switch kind {
+        case .audioEffect:
+            return EffectCategory.allCases.filter { present.contains($0.rawValue) }
+                .map { Chip(key: $0.rawValue, title: $0.rawValue.capitalized, dot: CarouselApp.effectColor($0)) }
+        case .instrument:
+            return InstrumentCategory.allCases.filter { present.contains($0.rawValue) }
+                .map { Chip(key: $0.rawValue, title: $0.title, dot: nil) }
+        case .midiEffect:
+            return MidiEffectCategory.allCases.filter { present.contains($0.rawValue) }
+                .map { Chip(key: $0.rawValue, title: QuickPluginMenu.standardName($0), dot: CarouselApp.midiColor($0)) }
+        }
     }
 
-    private var recentEffects: [PluginSource] {
-        let available = Set(stock.map(\.source) + registry.audioEffects.flatMap { $0.plugins.map { PluginSource.auv3($0.component) } })
-        return Array(recents.filter { Rack.zone(for: $0) == .quick && available.contains($0) }.prefix(8))
+    private var recentPicks: [PluginSource] {
+        let available = Set(stock.map { $0.app.source } + companies.flatMap { $0.plugins.map { PluginSource.auv3($0.component) } })
+        return Array(recents.filter { (kind != .audioEffect || Rack.zone(for: $0) == .quick) && available.contains($0) }.prefix(8))
+    }
+
+    private var title: String {
+        switch kind { case .midiEffect: return "MIDI FX"; case .instrument: return "Instruments"; case .audioEffect: return "Audio FX" }
+    }
+
+    private var subtitle: String {
+        switch kind {
+        case .midiEffect: return "Stock & installed MIDI effects"
+        case .instrument: return "Stock & installed instruments"
+        case .audioEffect: return "Stock & installed Audio Units"
+        }
+    }
+
+    private var footer: String {
+        let noun = kind == .instrument ? "an instrument" : "an effect"
+        let plural = kind == .instrument ? "instruments" : kind == .midiEffect ? "MIDI effects" : "effects"
+        return category == nil ? "Choose a developer or search for \(noun)." : "Stock \(plural) · choose All to browse Audio Units."
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Audio FX").font(.system(size: 19, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
-                    Text("Stock & installed Audio Units").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
+                    Text(title).font(.system(size: 19, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                    Text(subtitle).font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
                 }
                 Spacer()
                 Button { dismiss() } label: {
                     Image(systemName: "xmark").font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Hardware.textPrimary).frame(width: 36, height: 36)
                         .background(NewTrackCarouselStyle.key())
-                }.buttonStyle(.plain).accessibilityLabel("Close Audio FX")
+                }.buttonStyle(.plain).accessibilityLabel("Close \(title)")
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
-                    categoryKey("All", value: nil)
-                    ForEach(availableCategories, id: \.self) { c in
-                        categoryKey(c.rawValue.capitalized, value: c)
+            let keys = chips
+            if keys.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        chipKey(nil)
+                        ForEach(keys, id: \.self) { chipKey($0) }
                     }
                 }
             }
-            NewTrackInstrumentCarousel(registry: registry, developers: developers, selected: nil, kind: .audioEffect) { source in
+            NewTrackInstrumentCarousel(registry: registry, developers: developers, selected: nil, kind: kind) { source in
                 pick(source)
             }
             .id(category)
-            if category == nil && !recentEffects.isEmpty {
+            let recent = category == nil ? recentPicks : []
+            if !recent.isEmpty {
                 Text("RECENT").font(Hardware.label(11)).foregroundStyle(Hardware.textSecondary)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(recentEffects, id: \.self) { source in
+                        ForEach(recent, id: \.self) { source in
                             Button { pick(source) } label: {
                                 Text(source.displayName).font(.system(size: 13, weight: .medium))
                                     .foregroundStyle(Hardware.textPrimary)
@@ -795,28 +671,27 @@ private struct AudioFXCarouselPicker: View {
                     }
                 }
             }
-            Text(category == nil ? "Choose a developer or search for an effect." : "Stock effects · choose All to browse Audio Units.")
-                .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+            Text(footer).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
         }
         .padding(16)
         .frame(width: sizeClass == .compact ? 340 : 660)
-        .background(Hardware.popover)
+        .menuGlass()
     }
 
-    private func categoryKey(_ title: String, value: EffectCategory?) -> some View {
-        Button { category = value } label: {
+    /// All (nil) or one category.
+    private func chipKey(_ chip: Chip?) -> some View {
+        let on = category == chip?.key
+        return Button { category = chip?.key } label: {
             HStack(spacing: 5) {
-                if let value {
-                    Circle().fill(CarouselApp.effectColor(value)).frame(width: 9, height: 9)
-                }
-                Text(title).font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(category == value ? Hardware.accent : Hardware.textPrimary)
+                if let dot = chip?.dot { Circle().fill(dot).frame(width: 9, height: 9) }
+                Text(chip?.title ?? "All").font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(on ? Hardware.accent : Hardware.textPrimary)
             }
-                .padding(.horizontal, 12).frame(height: 34)
-                .background(NewTrackCarouselStyle.card(selected: category == value))
+            .padding(.horizontal, 12).frame(height: 34)
+            .background(NewTrackCarouselStyle.card(selected: on))
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(category == value ? .isSelected : [])
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -949,7 +824,7 @@ private struct QuickCard: View {
                     pick = nil
                 }
                 .sessionScene(session)
-                .paletteScene()
+                .paletteScene(background: false)   // the menu draws its own glass
             }
         }
     }

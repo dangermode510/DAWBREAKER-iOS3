@@ -34,15 +34,18 @@ struct TrackRoutingMenu: View {
             Group {
                 if let track = session.project.track(channelID) {
                     List {
-                        if query.trimmingCharacters(in: .whitespaces).isEmpty {
-                            Section("Fader Display") {
-                                Toggle("Multiband MIDI Previews", isOn: $multibandMIDI)
-                                Toggle("Multiband Audio Previews", isOn: $multibandAudio)
+                        Group {
+                            if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                                Section("Fader Display") {
+                                    Toggle("Multiband MIDI Previews", isOn: $multibandMIDI)
+                                    Toggle("Multiband Audio Previews", isOn: $multibandAudio)
+                                }
+                                mainPage(track)
+                            } else {
+                                searchResults(track)
                             }
-                            mainPage(track)
-                        } else {
-                            searchResults(track)
                         }
+                        .menuRows()
                     }
                     .listStyle(.insetGrouped)
                     .scrollContentBackground(.hidden)
@@ -50,13 +53,12 @@ struct TrackRoutingMenu: View {
                     Text("Select a track").foregroundStyle(Hardware.textSecondary)
                 }
             }
-            .background(Hardware.popover)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
             .navigationTitle("Output")
             .navigationBarTitleDisplayMode(.inline)
         }
         .frame(width: 340, height: 480)
-        .background(Hardware.popover.ignoresSafeArea())
+        .menuGlass()
     }
 
     // MARK: State
@@ -129,11 +131,10 @@ struct TrackRoutingMenu: View {
 
     private var outputPage: some View {
         List {
-            Section { stereoRow }
+            Section { stereoRow }.menuRows()
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(Hardware.popover)
         .navigationTitle("Output")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -152,27 +153,29 @@ struct TrackRoutingMenu: View {
             } footer: {
                 Text("After a MIDI FX, the take is what that plug-in plays (an arpeggio, a chord). The regions play into the chain after it.")
             }
+            .menuRows()
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(Hardware.popover)
         .navigationTitle("Record MIDI")
         .navigationBarTitleDisplayMode(.inline)
     }
 
     private var busPage: some View {
         List {
-            Section {
-                ForEach(session.project.routingBuses) { bus in busRow(bus) }
-                if session.project.routingBuses.isEmpty {
-                    Text("No buses yet").foregroundStyle(Hardware.textSecondary)
+            Group {
+                Section {
+                    ForEach(session.project.routingBuses) { bus in busRow(bus) }
+                    if session.project.routingBuses.isEmpty {
+                        Text("No buses yet").foregroundStyle(Hardware.textSecondary)
+                    }
                 }
+                Section { newBusRow }
             }
-            Section { newBusRow }
+            .menuRows()
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(Hardware.popover)
         .navigationTitle("Bus")
         .navigationBarTitleDisplayMode(.inline)
     }

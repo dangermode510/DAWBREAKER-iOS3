@@ -71,7 +71,7 @@ struct FaderDock: View {
                 .popover(isPresented: $showRouting, arrowEdge: .leading) {
                     TrackRoutingMenu(channelID: channelID) { showRouting = false }
                         .sessionScene(session)
-                        .paletteScene()
+                        .paletteScene(background: false)   // the menu draws its own glass
                 }
                 .padding(.top, 14)
                 Text(live.name).font(.system(size: 8, weight: .bold)).foregroundStyle(lit ? Hardware.capBlue : Hardware.creamInk).lineLimit(1).frame(width: 56)

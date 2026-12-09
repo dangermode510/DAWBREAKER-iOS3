@@ -25,7 +25,7 @@ struct NewTrackButton<Label: View>: View {
             .popover(isPresented: $open, arrowEdge: .leading) {
                 NewTrackPanel { open = false }
                     .sessionScene(session)
-                    .paletteScene()
+                    .paletteScene(background: false)   // the menu draws its own glass
             }
     }
 }
@@ -52,7 +52,7 @@ struct NewTrackPanel: View {
             }
         }
         .frame(width: Self.width)
-        .background(Hardware.popover.ignoresSafeArea())
+        .menuGlass()
         .onChange(of: options) { changed in changed.save() }
     }
 

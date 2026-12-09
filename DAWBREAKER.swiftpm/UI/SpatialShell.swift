@@ -52,6 +52,10 @@ enum SpatialLook {
     /// the arrangement behind shows through the frame, the title bar and the gaps round the
     /// controls; the plates and keys inside are panes of their own, so labels stay readable.
     static func windowOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.56 : 0.58) }
+    /// A menu or popover (the plug-in carousels, Output, the card menus): clearer than a window
+    /// (2026-12-09), so the arrangement shows through the menu's own body; its cards, keys and
+    /// rows are glass of their own on top, so their labels stay readable.
+    static func menuOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.46 : p.id == .graphite ? 0.62 : 0.50) }
     /// The one thin frost over the backdrop (2026-12-08): the canvas colour at this cover, painted
     /// once by `ShellBackdrop`. The Library / Inspector card, the Fader window, the toolbar, the
     /// ruler, the Tracks area, the mixer, the editors and the gutters add nothing of their own, so
@@ -370,4 +374,53 @@ extension VirtualKnobStyle {
         if turning { return AnyShapeStyle(fill) }
         return p.spatial ? AnyShapeStyle(SpatialLook.rim(p)) : AnyShapeStyle(p.divider)
     }
+}
+
+/// A menu's body (what `.menuGlass()` puts behind a popover): in Spatial the popover colour at
+/// the menu cover, lighter at the top, with the sheen, so the work behind shows through the
+/// whole popover, its arrow included. Precision Dark and Reduce Transparency: the solid popover
+/// colour. Painted, never blurred; static (no clock).
+struct MenuGlass: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+
+    var body: some View {
+        let p = paletteWatch
+        if p.spatial && !p.solidGlass {
+            Rectangle()
+                .fill(SpatialLook.frost(p.popover, opacity: SpatialLook.menuOpacity(p)))
+                .overlay { Rectangle().fill(SpatialLook.sheen(p)) }
+        } else {
+            Rectangle().fill(p.popover)
+        }
+    }
+}
+
+extension View {
+    /// Frosted glass for a popover's whole body. iPadOS 16.4 and later replace the system's own
+    /// solid popover backing with `MenuGlass`; before that the glass is painted inside it.
+    @ViewBuilder func menuGlass() -> some View {
+        if #available(iOS 16.4, *) {
+            presentationBackground { MenuGlass() }
+        } else {
+            background(MenuGlass().ignoresSafeArea())
+        }
+    }
+}
+
+/// A menu list's rows in Spatial: glass plates (the panel colour at the plate cover) instead of
+/// the system's solid grouped rows, so the frosted menu shows between and through them.
+/// Precision Dark and Reduce Transparency keep the system rows.
+private struct MenuRows: ViewModifier {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+
+    func body(content: Content) -> some View {
+        let p = paletteWatch
+        let plate: Color? = p.spatial && !p.solidGlass ? p.panel.opacity(SpatialLook.plateOpacity(p)) : nil
+        return content.listRowBackground(plate)
+    }
+}
+
+extension View {
+    /// Glass rows for a `List` inside a frosted menu (apply to its sections).
+    func menuRows() -> some View { modifier(MenuRows()) }
 }

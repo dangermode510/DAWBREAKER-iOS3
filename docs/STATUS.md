@@ -8,6 +8,17 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-09): plug-in menus are frosted glass carousels
+
+- The MIDI FX, Instruments and Audio FX menus (the + tiles and Replace / Add Plug-in Before on
+  Quick Track cards and mixer slots) are now all the same carousel: one card per developer,
+  Danger Audio first, folders that split into their plug-ins, the A to Z row with Search, category
+  keys and RECENT. MIDI FX cards say what each one does, like Audio FX.
+- In the Spatial theme those menus, the Output menu and Create New Track are frosted glass: the
+  arrangement shows through the menu, and the cards, keys and rows are lighter glass plates on it.
+  Precision Dark and Reduce Transparency keep solid menus. The glass is painted, not blurred, so
+  it costs nothing extra while the song plays. Not yet built for iPad.
+
 ## What changed (2026-12-09): the old plug-in faces are gone
 
 - The faces the stock Audio FX and MIDI FX had before their approved faces are deleted from the
