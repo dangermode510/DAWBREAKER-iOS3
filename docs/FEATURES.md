@@ -1,3 +1,5 @@
+## DOWNSHIFT Spatial layout; vectorscope key corners
+- **Next build:** UI/DownshiftFace.swift (DSSpeed + DSSpeedTrace, gear gate under it, Original / Slowed / Band displays, LOOP and GEAR knobs in the plate), UI/SpatialFXArt.swift (gear gate `readout`), UI/StereoFieldScope.swift (end keys rounded to the frame).
 ## Vectorscope view keys never covered
 - **Next build:** Engine/StereoFieldTap.swift StereoScopeLayout: keys 36–50 pt wide by the scope's width; the mode title (StereoScopeLayout.titleWidth 104 pt) centred level with the keys only when it clears them and the meter, else on a line under the keys (field top 28 pt below the keys). UI/StereoFieldScope.swift places the title at that width. tools/stereofield/render.sh takes SCOPE_W / SCOPE_H.
 ## Smooth Mixer trackpad scrolling

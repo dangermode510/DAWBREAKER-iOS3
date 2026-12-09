@@ -252,6 +252,11 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         keysFrame.frame = layout.keysFrame
         for (i, key) in keys.enumerated() {
             key.frame = layout.keys[i]
+            // The lit key follows the frame's rounded ends, so its fill never pokes past them.
+            key.layer.cornerRadius = i == 0 || i == keys.count - 1 ? keysFrame.cornerRadius : 0
+            key.layer.maskedCorners = i == 0 ? [.layerMinXMinYCorner, .layerMinXMaxYCorner]
+                : [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
+            key.clipsToBounds = true
             let r = CGRect(origin: .zero, size: layout.keys[i].size).insetBy(dx: 10, dy: 5)
             let icon = StereoScopeLayout.icon(StereoScopeMode(rawValue: i) ?? .level, in: r)
             let p = CGMutablePath()

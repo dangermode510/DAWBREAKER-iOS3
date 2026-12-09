@@ -4,14 +4,13 @@ import SwiftUI
 
 // MARK: - DOWNSHIFT's face (the plug-in window)
 //
-// DAWBREAKER's own flat plug-in face (dark in every palette and Alternate tone via
-// `.pluginFace()`), top to bottom:
+// The Spatial face (UI/SpatialFX.swift), top to bottom:
 //
-//   DOWNSHIFT · HALF-TIME                  GEAR  1.5× | 2× | 4×                 [ POWER ]
-//   LOOP  1/16 | 1/8T | 1/8 | 1/4 | 1/2 | 1 BAR | 2 BARS | 4 BARS | 8 BARS | ALL
-//   ┌ the loop: what came in (thin) and what plays slowed (filled), the loop's playhead ┐
-//   │ IN  █ SLOWED                                                       EFFECT 100 %
-//   FADE IN   FADE OUT  |  SMOOTH  PERC | SUSTAIN | SWELL | FX  |  BAND ───[▮====▮]─── 🎧  |  MIX
+//   DOWNSHIFT · HALF-TIME                                                        [ POWER ]
+//   ┌ Speed: the speed as it runs, 50 %, −12 semitones ┐  ┌ Original: what came into the loop ┐
+//   │                                                   │  ├ Slowed: what plays, the playhead   ┤
+//   └ the gear gate: 1.5× / 2× / 4×                     ┘  └ Band: what gets slowed             ┘
+//   LOOP  GEAR  FADE IN  FADE OUT | SMOOTH  PERC | SUSTAIN | SWELL | FX | BAND ─[▮==▮]─ SOLO | MIX
 //
 // Every knob is a virtual knob (VirtualKnob + KnobTurn); the band's two handles drag along a
 // log frequency scale. One knob turn or drag is one undo step. The POWER key's ring shows how
@@ -53,6 +52,7 @@ struct DownshiftFace: View {
     let mailbox: DownshiftMailbox
     @StateObject private var live = DownshiftLive()
     @StateObject private var automated = DownshiftAutomated()
+    @StateObject private var speed = DSSpeedTrace()
     private let tick = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
 
     init(model: DownshiftModel, mailbox: DownshiftMailbox) {
@@ -64,18 +64,23 @@ struct DownshiftFace: View {
         // The patch as it plays: the face's settings with automated values over them.
         let p = DownshiftParam.applying(automated.values, to: model.patch)
         ScrollView(.vertical) {
-            VStack(spacing: 12) {
+            VStack(spacing: 10) {
                 DSHeader(model: model, live: live, patch: p)
                     .stockHybridPlate(paletteWatch.panel, corner: 10)
-                DSLoopRow(model: model, patch: p)
-                HStack(spacing: 12) {
-                    DSLoopDisplay(live: live, patch: p)
-                        .frame(height: 166)
-                        .padding(6)
-                        .stockHybridWell(paletteWatch.well, corner: 10)
-                    DownshiftGearGate(gear: p.gear) { i in model.set("GEAR") { $0.gear = i } }
-                        .frame(width: 250, height: 178)
+                HStack(spacing: 10) {
+                    VStack(spacing: 10) {
+                        SpatialFXWell(title: "Speed") { DSSpeed(live: live, speed: speed, patch: p) }
+                        DownshiftGearGate(gear: p.gear, readout: false) { i in model.set("GEAR") { $0.gear = i } }
+                            .frame(height: 190)
+                    }
+                    .frame(width: 330)
+                    VStack(spacing: 10) {
+                        SpatialFXWell(title: "Original") { DSLoopDisplay(live: live, patch: p, slowed: false) }
+                        SpatialFXWell(title: "Slowed") { DSLoopDisplay(live: live, patch: p, slowed: true) }
+                        SpatialFXWell(title: "Band") { DSBandPicture(patch: p) }
+                    }
                 }
+                .frame(height: 430)
                 DSControls(model: model, patch: p)
             }
             .padding(14)
@@ -91,6 +96,8 @@ struct DownshiftFace: View {
             let v = mailbox.read()
             live.take(v)
             automated.take(v.automated)
+            let p = DownshiftParam.applying(automated.values, to: model.patch)
+            speed.take(1 - Double(min(max(v.amount, 0), 1)) * (1 - DownshiftMath.rate(p.gear)))
         }
     }
 }
@@ -110,13 +117,6 @@ private struct DSHeader: View {
                     .foregroundStyle(Hardware.Face.textPrimary)
                 Text("HALF-TIME · \(DownshiftMath.gears[patch.gear].name) · \(DownshiftMath.loops[patch.loop].name)")
                     .font(.system(size: 9, weight: .bold)).kerning(1).foregroundStyle(Hardware.Face.textSecondary)
-            }
-            Spacer(minLength: 8)
-            VStack(spacing: 4) {
-                DSCaption("GEAR")
-                DSSegments(options: DownshiftMath.gears.map(\.name), selected: patch.gear, minWidth: 54, height: 34, fontSize: 15) { i in
-                    model.set("GEAR") { $0.gear = i }
-                }
             }
             Spacer(minLength: 8)
             DSPowerKey(model: model, live: live, on: patch.power)
@@ -152,23 +152,6 @@ private struct DSPowerKey: View {
     }
 }
 
-// MARK: - LOOP
-
-private struct DSLoopRow: View {
-    @ObservedObject var model: DownshiftModel
-    let patch: DownshiftPatch
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            DSCaption("LOOP")
-            DSSegments(options: DownshiftMath.loops.map(\.name), selected: patch.loop, minWidth: 0, height: 34, fontSize: 12,
-                       fill: true) { i in
-                model.set("LOOP") { $0.loop = i }
-            }
-        }
-    }
-}
-
 // MARK: - The loop display
 
 /// The current loop, left to right: what came into the band (thin bars) and what plays
@@ -177,6 +160,8 @@ private struct DSLoopDisplay: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var live: DownshiftLive
     let patch: DownshiftPatch
+    /// The slowed lane (filled bars, the playhead); else what came in.
+    let slowed: Bool
 
     var body: some View {
         let accent = SpatialFXTint.copper.color, dim = Hardware.Face.textSecondary, band = Hardware.ledGreen
@@ -190,29 +175,137 @@ private struct DSLoopDisplay: View {
                 ctx.fill(Path(CGRect(x: 0, y: 4, width: size.width * used, height: size.height - 8)), with: .color(band.opacity(0.08)))
                 for i in 0..<n {
                     let x = CGFloat(i) * w
-                    let o = CGFloat(min(live.output[i], 1)) * h, inp = CGFloat(min(live.input[i], 1)) * h
-                    ctx.fill(Path(CGRect(x: x + 1, y: mid - o, width: max(w - 2, 1), height: max(o * 2, 1))),
-                             with: .color(accent.opacity(0.35 + 0.65 * amount)))
-                    ctx.fill(Path(CGRect(x: x + w / 2 - 0.5, y: mid - inp, width: 1, height: max(inp * 2, 1))), with: .color(dim.opacity(0.8)))
+                    if slowed {
+                        let o = CGFloat(min(live.output[i], 1)) * h
+                        ctx.fill(Path(CGRect(x: x + 1, y: mid - o, width: max(w - 2, 1), height: max(o * 2, 1))),
+                                 with: .color(accent.opacity(0.35 + 0.65 * amount)))
+                    } else {
+                        let inp = CGFloat(min(live.input[i], 1)) * h
+                        ctx.fill(Path(CGRect(x: x + 1, y: mid - inp, width: max(w - 2, 1), height: max(inp * 2, 1))),
+                                 with: .color(dim.opacity(0.55)))
+                    }
                 }
                 // The loop's playhead.
                 let px = CGFloat(min(max(live.phase, 0), 1)) * size.width
                 ctx.fill(Path(CGRect(x: px - 1, y: 0, width: 2, height: size.height)), with: .color(Hardware.Face.textPrimary))
             }
-            .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.Face.well))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            // The legend sits under the display, not on it.
-            HStack(spacing: 10) {
-                Text("│ IN").foregroundStyle(dim)
-                Text("█ SLOWED").foregroundStyle(accent)
-                Spacer()
-                Text(String(format: "EFFECT %.0f %%", amount * 100)).foregroundStyle(dim)
+            if slowed {
+                // The legend sits under the display, not on it.
+                HStack(spacing: 10) {
+                    Text(DownshiftMath.loops[patch.loop].name + " loop").foregroundStyle(dim)
+                    Spacer()
+                    Text(String(format: "EFFECT %.0f %%", amount * 100)).foregroundStyle(dim)
+                }
+                .font(.system(size: 9, weight: .bold)).kerning(0.8)
+                .frame(height: 12)
             }
-            .font(.system(size: 9, weight: .bold)).kerning(0.8)
-            .frame(height: 12)
         }
         .accessibilityElement()
-        .accessibilityLabel("Loop display")
+        .accessibilityLabel(slowed ? "Slowed loop" : "Original loop")
+    }
+}
+
+// MARK: - Speed and band pictures
+
+/// The speed as the audio runs it (the gear, faded in and out), kept while it changes.
+final class DSSpeedTrace: ObservableObject {
+    static let length = 220
+    @Published private(set) var values: [Double] = []
+
+    func take(_ v: Double) {
+        // Held steady: nothing to add, nothing redraws.
+        if let last = values.last, abs(last - v) < 0.0005, values.count >= 2 { return }
+        values.append(v)
+        if values.count > DSSpeedTrace.length { values.removeFirst(values.count - DSSpeedTrace.length) }
+    }
+}
+
+private struct DSSpeed: View {
+    @ObservedObject var live: DownshiftLive
+    @ObservedObject var speed: DSSpeedTrace
+    let patch: DownshiftPatch
+
+    var body: some View {
+        let now = speed.values.last ?? DownshiftMath.rate(patch.gear)
+        let accent = SpatialFXTint.copper.color
+        let trace = speed.values
+        ZStack(alignment: .topLeading) {
+            Canvas { c, s in
+                for k in 1..<4 {
+                    let y = s.height * CGFloat(k) / 4
+                    c.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: s.width, y: y)) },
+                             with: .color(SpatialFX.grid), lineWidth: 1)
+                }
+                guard trace.count > 1 else { return }
+                var line = Path()
+                for (i, v) in trace.enumerated() {
+                    let x = s.width - CGFloat(trace.count - 1 - i) / CGFloat(DSSpeedTrace.length) * s.width
+                    let pt = CGPoint(x: x, y: s.height - CGFloat(v) * s.height * 0.85)
+                    if i == 0 { line.move(to: pt) } else { line.addLine(to: pt) }
+                }
+                var body = line
+                body.addLine(to: CGPoint(x: s.width, y: s.height))
+                body.addLine(to: CGPoint(x: s.width - CGFloat(trace.count - 1) / CGFloat(DSSpeedTrace.length) * s.width, y: s.height))
+                body.closeSubpath()
+                c.fill(body, with: .color(accent.opacity(0.15)))
+                c.stroke(line, with: .color(accent), lineWidth: 2)
+            }
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("\(Int((now * 100).rounded()))%").font(.system(size: 34, weight: .bold)).monospacedDigit()
+                        .foregroundStyle(SpatialFX.ink)
+                    Text("speed").font(.system(size: 12, weight: .semibold)).foregroundStyle(SpatialFX.dim)
+                }
+                Spacer()
+                Text(String(format: "%.0f semitones", 12 * log2(max(now, 0.01))).replacingOccurrences(of: "-", with: "−"))
+                    .font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                    .foregroundStyle(SpatialFXTint.ice.color)
+            }
+            .padding(.horizontal, 6)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Speed")
+        .accessibilityValue("\(Int((now * 100).rounded())) percent")
+    }
+}
+
+/// What gets slowed: the band between BAND's two handles on a 20 Hz to 20 kHz scale.
+private struct DSBandPicture: View {
+    let patch: DownshiftPatch
+
+    var body: some View {
+        let lo = log(DownshiftMath.bandMin), hi = log(DownshiftMath.bandMax)
+        let low = patch.bandLow, high = patch.bandHigh
+        Canvas { c, s in
+            func x(_ f: Double) -> CGFloat { CGFloat((log(f) - lo) / (hi - lo)) * s.width }
+            let foot = s.height - 14
+            for (f, name) in [(100.0, "100"), (1000.0, "1k"), (10_000.0, "10k")] {
+                c.stroke(Path { $0.move(to: CGPoint(x: x(f), y: 0)); $0.addLine(to: CGPoint(x: x(f), y: foot)) },
+                         with: .color(SpatialFX.grid), lineWidth: 1)
+                SpatialFXDraw.label(c, name, x(f), s.height - 6, .center, size: 9)
+            }
+            // The band's response: flat inside, falling 12 dB per octave past each handle.
+            var curve = Path()
+            for k in 0...160 {
+                let f = exp(lo + Double(k) / 160 * (hi - lo))
+                var d = 0.0
+                if f < low { d -= 12 * log2(low / f) }
+                if f > high { d -= 12 * log2(f / high) }
+                let pt = CGPoint(x: CGFloat(k) / 160 * s.width, y: 8 + CGFloat(min(-d, 36) / 36) * (foot - 8))
+                if k == 0 { curve.move(to: pt) } else { curve.addLine(to: pt) }
+            }
+            var fill = curve
+            fill.addLine(to: CGPoint(x: s.width, y: foot))
+            fill.addLine(to: CGPoint(x: 0, y: foot))
+            fill.closeSubpath()
+            c.fill(fill, with: .color(SpatialFXTint.copper.color.opacity(0.18)))
+            c.stroke(curve, with: .color(SpatialFXTint.copper.color), lineWidth: 2)
+            SpatialFXDraw.label(c, DownshiftMath.lowText(low) + " – " + DownshiftMath.highText(high), s.width - 4, 10, .trailing,
+                                size: 11, color: SpatialFX.ink, weight: .semibold)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Band")
+        .accessibilityValue(DownshiftMath.lowText(low) + " to " + DownshiftMath.highText(high))
     }
 }
 
@@ -225,6 +318,13 @@ private struct DSControls: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
+            DSStepKnob(label: "LOOP", names: DownshiftMath.loops.map(\.name), index: patch.loop) { i in
+                model.set("LOOP") { $0.loop = i }
+            }
+            DSStepKnob(label: "GEAR", names: DownshiftMath.gears.map(\.name), index: patch.gear) { i in
+                model.set("GEAR") { $0.gear = i }
+            }
+            DSDivider()
             DSStepKnob(label: "FADE IN", names: DownshiftMath.fades.map(\.name), index: patch.fadeIn) { i in
                 model.set("FADE IN") { $0.fadeIn = i }
             }

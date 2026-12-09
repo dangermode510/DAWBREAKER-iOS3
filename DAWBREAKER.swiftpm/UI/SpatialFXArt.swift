@@ -86,6 +86,8 @@ private struct ConsoleEAdvancedKeyArt: View {
 /// one; the knob springs into its slot. The speed and the pitch drop are printed beside it.
 struct DownshiftGearGate: View {
     let gear: Int
+    /// Print the speed and the pitch drop in the gate's corner (off where the face shows them).
+    var readout = true
     let pick: (Int) -> Void
     @State private var drag: CGPoint?
     /// A two-finger trackpad scroll passing over never moves the gear (UI/ToolCursor.swift).
@@ -123,15 +125,17 @@ struct DownshiftGearGate: View {
                                             color: i == gear ? DownshiftGearGate.accent : SpatialFX.dim, weight: .bold)
                     }
                 }
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("\(Int((rate * 100).rounded()))% speed")
-                    Text(String(format: "%.0f semitones", 12 * log2(rate)).replacingOccurrences(of: "-", with: "−"))
-                        .foregroundStyle(DownshiftGearGate.accent)
+                if readout {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("\(Int((rate * 100).rounded()))% speed")
+                        Text(String(format: "%.0f semitones", 12 * log2(rate)).replacingOccurrences(of: "-", with: "−"))
+                            .foregroundStyle(DownshiftGearGate.accent)
+                    }
+                    .font(.system(size: 12, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(SpatialFX.ink)
+                    .padding(10)
                 }
-                .font(.system(size: 12, weight: .semibold))
-                .monospacedDigit()
-                .foregroundStyle(SpatialFX.ink)
-                .padding(10)
                 SpatialFXKnobArt(normalized: 0.5, origin: 0.5, diameter: 50, accent: DownshiftGearGate.accent, turning: drag != nil)
                     .position(knob)
                     .animation(drag == nil ? .spring(response: 0.32, dampingFraction: 0.72) : nil, value: knob)
