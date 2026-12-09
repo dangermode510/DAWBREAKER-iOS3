@@ -77,8 +77,10 @@ struct DownshiftFace: View {
             .padding(14)
         }
         .stillWhileKnobsTurn()
-        .background(StockHybridBackdrop(accent: paletteWatch.accent))
+        .background(StockHybridBackdrop(accent: SpatialFXTint.copper.color))
         .environment(\.pluginFace, false)
+        .environment(\.spatialFX, true)
+        .environment(\.colorScheme, .dark)
         .environmentObject(model)
         .onDisappear { model.endGesture() }
         .onReceive(tick) { _ in
@@ -128,14 +130,14 @@ private struct DSPowerKey: View {
     var body: some View {
         Button { model.set("POWER") { $0.power.toggle() } } label: {
             ZStack {
-                Circle().fill(on ? Hardware.Face.accent : Hardware.Face.control)
+                Circle().fill(on ? SpatialFXTint.copper.color : Hardware.Face.control)
                 Circle().stroke(Hardware.Face.well, lineWidth: 4).padding(2)
                 Circle().trim(from: 0, to: CGFloat(min(max(live.amount, 0), 1)))
-                    .stroke(on ? Hardware.Face.accentInk : Hardware.Face.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    .stroke(on ? SpatialFX.onAccent : SpatialFXTint.copper.color, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .padding(2)
                 Image(systemName: "power").font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(on ? Hardware.Face.accentInk : Hardware.Face.textPrimary)
+                    .foregroundStyle(on ? SpatialFX.onAccent : Hardware.Face.textPrimary)
             }
             .frame(width: 58, height: 58)
             .contentShape(Circle())
@@ -173,7 +175,7 @@ private struct DSLoopDisplay: View {
     let patch: DownshiftPatch
 
     var body: some View {
-        let accent = Hardware.Face.accent, dim = Hardware.Face.textSecondary, band = Hardware.ledGreen
+        let accent = SpatialFXTint.copper.color, dim = Hardware.Face.textSecondary, band = Hardware.ledGreen
         let amount = Double(min(max(live.amount, 0), 1))
         VStack(spacing: 4) {
             Canvas { ctx, size in
@@ -295,7 +297,7 @@ private struct DSBandSlider: View {
                     }
                     for (hx, i) in [(xl, 0), (xh, 1)] {
                         let r = CGRect(x: hx - 6, y: trackY - 13, width: 12, height: 26)
-                        ctx.fill(Path(roundedRect: r, cornerRadius: 3), with: .color(dragging == i ? Hardware.Face.accent : Hardware.Face.textPrimary))
+                        ctx.fill(Path(roundedRect: r, cornerRadius: 3), with: .color(dragging == i ? SpatialFXTint.copper.color : Hardware.Face.textPrimary))
                     }
                 }
             }
@@ -354,10 +356,10 @@ private struct DSSegments: View {
                 let on = i == selected
                 Button { onSelect(i) } label: {
                     Text(options[i]).font(.system(size: fontSize, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
-                        .foregroundStyle(on ? Hardware.Face.accentInk : Hardware.Face.textPrimary)
+                        .foregroundStyle(on ? SpatialFX.onAccent : Hardware.Face.textPrimary)
                         .padding(.horizontal, 6)
                         .frame(minWidth: minWidth, maxWidth: fill ? .infinity : nil, minHeight: height)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(on ? Hardware.Face.accent : Hardware.Face.control))
+                        .background(RoundedRectangle(cornerRadius: 5).fill(on ? SpatialFXTint.copper.color : Hardware.Face.control))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -380,10 +382,10 @@ private struct DSKey: View {
                 Image(systemName: icon).font(.system(size: 11, weight: .bold))
                 Text(title).font(.system(size: 10, weight: .bold))
             }
-            .foregroundStyle(on ? Hardware.Face.accentInk : Hardware.Face.textPrimary)
+            .foregroundStyle(on ? SpatialFX.onAccent : Hardware.Face.textPrimary)
             .padding(.horizontal, 8)
             .frame(minHeight: 26)
-            .background(RoundedRectangle(cornerRadius: 5).fill(on ? Hardware.Face.accent : Hardware.Face.control))
+            .background(RoundedRectangle(cornerRadius: 5).fill(on ? SpatialFXTint.copper.color : Hardware.Face.control))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -413,7 +415,7 @@ private struct DSKnob: View {
     var body: some View {
         VirtualKnob(normalized: norm(value), onChange: { set(denorm($0)) },
                     label: label, valueText: format(value), name: label,
-                    cap: Hardware.Face.control, fill: Hardware.Face.accent, diameter: diameter,
+                    cap: Hardware.Face.control, fill: SpatialFXTint.copper.color, diameter: diameter,
                     defaultNormalized: norm(defaultValue),
                     onBegin: { model.beginGesture() }, onEnd: { model.endGesture() })
             .frame(minWidth: 64)
@@ -433,7 +435,7 @@ private struct DSStepKnob: View {
         let last = Double(max(names.count - 1, 1))
         VirtualKnob(normalized: Double(index) / last, onChange: { set(Int(($0 * last).rounded())) },
                     label: label, valueText: names[min(max(index, 0), names.count - 1)], name: label,
-                    cap: Hardware.Face.control, fill: Hardware.Face.accent, diameter: 40,
+                    cap: Hardware.Face.control, fill: SpatialFXTint.copper.color, diameter: 40,
                     ticks: VirtualKnobStyle.tickCount(steps: names.count),
                     defaultNormalized: 0,
                     onBegin: { model.beginGesture() }, onEnd: { model.endGesture() })

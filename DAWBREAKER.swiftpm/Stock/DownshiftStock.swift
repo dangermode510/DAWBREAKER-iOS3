@@ -133,7 +133,7 @@ final class DownshiftInstance: StockInstance, StockProjectState {
     }
 
     @MainActor func makeFace() -> AnyView {
-        AnyView(DownshiftFace(model: model, mailbox: processor.mailbox))
+        AnyView(DownshiftFace(model: model, mailbox: processor.mailbox).environment(\.spatialFX, true))
     }
 }
 

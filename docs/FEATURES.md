@@ -1,3 +1,5 @@
+## Spatial faces for the stock Audio FX and MIDI FX
+- **Next build:** UI/SpatialFX.swift (the look, the `spatialFX` environment value, accents and live columns per plug-in), UI/SpatialFXFeed.swift + UI/SpatialFXScreens.swift (live spectrum, waveform, spectrogram, gain reduction, levels, correlation, in / out, scope), UI/SpatialFXFaces.swift (dynamics, distortion, delay, imaging, metering and utility faces; CONSOLE E on three pages); Engine/KitCore.swift KitFaceTap feeds an open face.
 ## Selected track headers highlighted
 - **Next build:** UI/TrackFocusViews.swift FocusInk.wash (accent 0.28 focused / 0.15 other selected) and FocusInk.outline (accent 0.9 / 0.4); UI/TracksHeaderRow.swift lays both over the header (Spatial plate: wash under the glow and sheen, 1.5 pt outline over the rim; Precision Dark: wash over the lifted row, 1 pt outline). tools/theme line.
 ## Control surfaces

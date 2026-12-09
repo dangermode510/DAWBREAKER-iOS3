@@ -169,9 +169,61 @@ protocol StockLiveOutputs: AnyObject {
     func outputsRouted(_ outputs: Set<Int>, auxes: [(id: String, name: String)])
 }
 
+// MARK: The face's live sound
+
+/// What an effect takes in and what its slot puts out, kept only while a face shows it. The rings
+/// are made and dropped on the main thread; the audio thread only tries the lock, so it never
+/// waits, and with no face open it finds no rings and does nothing.
+final class KitFaceTap {
+    struct Rings {
+        let input: StereoFieldRing
+        let output: StereoFieldRing
+    }
+    private let lock = RealtimeLock()
+    private var rings: Rings?
+    /// Main thread: the faces showing this effect.
+    private var faces = 0
+
+    /// Main thread: a face opens.
+    func open() -> Rings {
+        faces += 1
+        if let rings { return rings }
+        let made = Rings(input: StereoFieldRing(), output: StereoFieldRing())
+        made.input.startWatching()
+        made.output.startWatching()
+        lock.withLock { rings = made }
+        return made
+    }
+
+    /// Main thread: a face closes; the last one drops the rings (released here, never by the audio).
+    func close() {
+        faces = max(0, faces - 1)
+        guard faces == 0 else { return }
+        let old = rings
+        lock.withLock { rings = nil }
+        withExtendedLifetime(old) {}
+    }
+
+    /// Audio thread.
+    @inline(__always) func writeInput(_ block: StereoBlock) {
+        guard lock.tryLock() else { return }
+        rings?.input.write(block.left, block.right, frames: block.frames)
+        lock.unlock()
+    }
+
+    /// Audio thread.
+    @inline(__always) func writeOutput(_ block: StereoBlock) {
+        guard lock.tryLock() else { return }
+        rings?.output.write(block.left, block.right, frames: block.frames)
+        lock.unlock()
+    }
+}
+
 // MARK: Mailbox
 
 final class KitMailbox {
+    /// The open face's live sound (UI/SpatialFXFeed.swift).
+    let faceTap = KitFaceTap()
     let count: Int
     private let lock = RealtimeLock()
     // Main side (under the lock).
@@ -531,6 +583,7 @@ final class KitEffectProcessor: AudioProcessor, SidechainReceiver, NoteListening
     }
 
     func process(_ block: StereoBlock) {
+        mailbox.faceTap.writeInput(block)
         let dsp = self.dsp
         let v = mailbox.pull { dsp.take($0) }
         if mailbox.moving {
@@ -567,6 +620,7 @@ final class KitEffectProcessor: AudioProcessor, SidechainReceiver, NoteListening
 
     func observeSlotOutput(_ block: StereoBlock) {
         stereoField?.write(block.left, block.right, frames: block.frames)
+        mailbox.faceTap.writeOutput(block)
     }
 
     func publishTelemetry(into slot: inout ModuleTelemetry) {

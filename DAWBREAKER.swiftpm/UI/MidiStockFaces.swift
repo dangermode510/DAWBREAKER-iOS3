@@ -50,14 +50,14 @@ enum MidiStockFaces {
 
 /// One accent per MIDI FX; no other stock plug-in uses these.
 extension FaceAccent {
-    static let arpeggio = FaceAccent(light: Color(red: 0.04, green: 0.55, blue: 0.66), dark: Color(red: 0.22, green: 0.84, blue: 0.95))
-    static let midiChord = FaceAccent(light: Color(red: 0.72, green: 0.50, blue: 0.02), dark: Color(red: 1.00, green: 0.78, blue: 0.24))
-    static let midiControl = FaceAccent(light: Color(red: 0.47, green: 0.25, blue: 0.85), dark: Color(red: 0.70, green: 0.55, blue: 1.00))
-    static let midiRepeat = FaceAccent(light: Color(red: 0.80, green: 0.10, blue: 0.48), dark: Color(red: 1.00, green: 0.36, blue: 0.70))
-    static let midiGroove = FaceAccent(light: Color(red: 0.85, green: 0.38, blue: 0.05), dark: Color(red: 1.00, green: 0.58, blue: 0.22))
-    static let midiKeymap = FaceAccent(light: Color(red: 0.05, green: 0.56, blue: 0.40), dark: Color(red: 0.25, green: 0.92, blue: 0.66))
-    static let midiVelocity = FaceAccent(light: Color(red: 0.78, green: 0.16, blue: 0.16), dark: Color(red: 1.00, green: 0.42, blue: 0.38))
-    static let midiRemap = FaceAccent(light: Color(red: 0.14, green: 0.36, blue: 0.86), dark: Color(red: 0.42, green: 0.64, blue: 1.00))
+    static let arpeggio = FaceAccent(light: Color(red: 0.04, green: 0.55, blue: 0.66), dark: SpatialFXTint.ice.color)
+    static let midiChord = FaceAccent(light: Color(red: 0.72, green: 0.50, blue: 0.02), dark: SpatialFXTint.leaf.color)
+    static let midiControl = FaceAccent(light: Color(red: 0.47, green: 0.25, blue: 0.85), dark: SpatialFXTint.slate.color)
+    static let midiRepeat = FaceAccent(light: Color(red: 0.80, green: 0.10, blue: 0.48), dark: SpatialFXTint.brick.color)
+    static let midiGroove = FaceAccent(light: Color(red: 0.85, green: 0.38, blue: 0.05), dark: SpatialFXTint.copper.color)
+    static let midiKeymap = FaceAccent(light: Color(red: 0.05, green: 0.56, blue: 0.40), dark: SpatialFXTint.sage.color)
+    static let midiVelocity = FaceAccent(light: Color(red: 0.78, green: 0.16, blue: 0.16), dark: SpatialFXTint.amber.color)
+    static let midiRemap = FaceAccent(light: Color(red: 0.14, green: 0.36, blue: 0.86), dark: SpatialFXTint.teal.color)
 }
 
 // MARK: Context
@@ -148,9 +148,11 @@ struct MidiStockFaceRoot<Content: View>: View {
             content().padding(KitFaceLayout.gap)
         }
         .environmentObject(context)
-        .environment(\.faceAccent, accent.color(palette))
-        .environment(\.pluginFace, false)          // follows the shell's palette and theme
-        .background(StockHybridBackdrop(accent: accent.color(palette)))
+        .background(StockHybridBackdrop(accent: accent.dark))
+        .environment(\.faceAccent, accent.dark)
+        .environment(\.pluginFace, false)
+        .environment(\.spatialFX, true)            // the Spatial look (UI/SpatialFX.swift)
+        .environment(\.colorScheme, .dark)
     }
 }
 

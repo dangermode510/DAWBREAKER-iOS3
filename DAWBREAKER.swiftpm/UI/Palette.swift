@@ -438,8 +438,10 @@ final class PaletteStore: ObservableObject {
 @propertyWrapper
 struct PaletteWatch: DynamicProperty {
     @ObservedObject private var store = PaletteStore.shared
+    /// A stock effect's Spatial face is dark in every palette and tone (UI/SpatialFX.swift).
+    @Environment(\.spatialFX) private var spatialFX
     init() {}
-    var wrappedValue: ColorPalette { _ = store.paletteID; _ = store.theme; _ = store.altTone; return ColorPalette.current }
+    var wrappedValue: ColorPalette { _ = store.paletteID; _ = store.theme; _ = store.altTone; return spatialFX ? ColorPalette.face : ColorPalette.current }
 }
 
 // MARK: - Plug-in faces keep the dark palette

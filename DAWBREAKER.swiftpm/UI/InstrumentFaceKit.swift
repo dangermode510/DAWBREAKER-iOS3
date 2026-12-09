@@ -284,17 +284,40 @@ struct InstrumentFaceRoot<Content: View>: View {
     let accent: FaceAccent
     let design: CGSize
     let content: () -> Content
+    private let instance: KitInstance
     private let tick = Timer.publish(every: 1.0 / 15.0, on: .main, in: .common).autoconnect()
 
     /// `design`: the face's canvas (most faces 1020 × 680; MIRROR EQ is wider than tall).
     init(instance: KitInstance, accent: FaceAccent, design: CGSize = KitFaceLayout.canvas, @ViewBuilder content: @escaping () -> Content) {
         _face = StateObject(wrappedValue: FaceState(instance))
+        self.instance = instance
         self.accent = accent
         self.design = design
         self.content = content
     }
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if instance.definition.kind == .audioEffect { spatial } else { hybrid }
+    }
+
+    /// A stock Audio FX: the Spatial look, with its live column (UI/SpatialFX.swift).
+    private var spatial: some View {
+        let look = SpatialFX.look(instance.definition.typeID)
+        return SpatialFXFrame(instance: instance, design: design, look: look) {
+            content()
+                .padding(KitFaceLayout.gap)
+        }
+        .environmentObject(face)
+        .background(StockHybridBackdrop(accent: look.tint.color))
+        .environment(\.faceAccent, look.tint.color)
+        .environment(\.pluginFace, false)
+        .environment(\.spatialFX, true)
+        .environment(\.colorScheme, .dark)
+        .onReceive(tick) { _ in face.pollAutomation() }
+        .onDisappear { face.end() }
+    }
+
+    private var hybrid: some View {
         FaceCanvas(design: design) {
             content()
                 .padding(KitFaceLayout.gap)
@@ -630,11 +653,21 @@ struct FaceDial: View {
     let accent: Color
     let turning: Bool
     var title: String? = nil
+    @Environment(\.spatialFX) private var spatialFX
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if spatialFX {
+            SpatialFXDial(normalized: normalized, origin: origin, size: size, value: value, unit: unit, title: title,
+                          accent: accent, turning: turning)
+        } else {
+            hybrid
+        }
+    }
+
+    private var hybrid: some View {
         let ring = max(2.5, size * 0.055)
         let capD = size - ring * 2 - max(4, size * 0.055)
-        ZStack {
+        return ZStack {
             KnobArc(from: 0, to: 1)
                 .stroke(palette.textPrimary.opacity(palette.isLight ? 0.13 : 0.2), style: StrokeStyle(lineWidth: ring, lineCap: .round))
                 .frame(width: size - ring, height: size - ring)
@@ -843,6 +876,7 @@ enum FaceKeyLook {
 /// The surface behind a face key: raised when off, pressed in and lit when on.
 struct FaceKeySurface: View {
     @PaletteWatch() private var palette: ColorPalette
+    @Environment(\.spatialFX) private var spatialFX
     let on: Bool
     let accent: Color
     var corner: CGFloat = 8
@@ -854,7 +888,7 @@ struct FaceKeySurface: View {
             StockHybridSurface(fill: on ? palette.well : palette.control,
                                corner: corner, selected: on, accent: accent)
             if on {
-                shape.fill(look == .solid ? accent.opacity(0.81) : accent.opacity(0.16))
+                shape.fill(look == .solid ? accent.opacity(spatialFX ? 0.95 : 0.81) : accent.opacity(0.16))
                     .transition(.opacity)
                 shape.strokeBorder(accent.opacity(look == .solid ? 0.8 : 0.68), lineWidth: 1)
                     .transition(.opacity)
@@ -873,13 +907,14 @@ extension View {
 }
 
 /// The ink on a key: white on a solid accent, the accent's ink on a tint, else the text colour.
-private func faceKeyInk(on: Bool, look: FaceKeyLook, palette: ColorPalette) -> Color {
-    on && look == .solid ? Color.white : palette.textPrimary
+private func faceKeyInk(on: Bool, look: FaceKeyLook, palette: ColorPalette, spatial: Bool) -> Color {
+    on && look == .solid ? (spatial ? SpatialFX.onAccent : Color.white) : palette.textPrimary
 }
 
 /// A step parameter as a row (or column) of keys, the lit one with a lamp.
 struct FaceKeys: View {
     @EnvironmentObject private var face: FaceState
+    @Environment(\.spatialFX) private var spatialFX
     @PaletteWatch() private var palette: ColorPalette
     @Environment(\.faceAccent) private var accent
     let id: String
@@ -921,7 +956,7 @@ struct FaceKeys: View {
                 }
                 Text(title)
                     .font(.system(size: fontSize, weight: .bold))
-                    .foregroundStyle(faceKeyInk(on: on, look: look, palette: palette))
+                    .foregroundStyle(faceKeyInk(on: on, look: look, palette: palette, spatial: spatialFX))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
             }
@@ -939,6 +974,7 @@ struct FaceKeys: View {
 /// An on / off parameter as two keys, OFF and ON.
 struct FaceOnOff: View {
     @EnvironmentObject private var face: FaceState
+    @Environment(\.spatialFX) private var spatialFX
     @PaletteWatch() private var palette: ColorPalette
     @Environment(\.faceAccent) private var accent
     let id: String
@@ -975,7 +1011,7 @@ struct FaceOnOff: View {
                 }
                 Text(title)
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(faceKeyInk(on: shows, look: look, palette: palette))
+                    .foregroundStyle(faceKeyInk(on: shows, look: look, palette: palette, spatial: spatialFX))
             }
             .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
             .faceKey(on: shows, accent: accent, look: look)

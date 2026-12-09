@@ -8,6 +8,16 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-09): Spatial faces for the stock Audio FX and MIDI FX
+
+- **A new look.** Every stock Audio FX and MIDI FX opens in smoked glass with machined metal knobs, dark display wells and one muted accent colour, in every palette. The vintage EQs and compressors, the instruments and the 500-series keep their own faces.
+- **Live displays.** Most Audio FX now have a live column beside their controls: the spectrum before and after, a scrolling waveform, the stereo field (Polar Level, Polar Sample, Lissajous), a spectrogram, gain reduction, levels or correlation, whichever suits the effect. They draw what really goes in and comes out, and rest when the sound stops.
+- **Bigger pictures for the simpler effects.** The compressors, limiters, gates and de-esser show the waveform with the gain reduction over it and the input against the output; the distortions show what they do to the wave; the delays show where every repeat falls and how loud it is; the tuner, tempo, correlation, gain, test tone and sample delay effects have pictures of their own. Every control is on one plate with nothing to scroll.
+- **CONSOLE E** has its whole channel strip on three pages (Equaliser and filters, Dynamics, Input and output) with its own level, compressor, gate and overload meters.
+- **MULTI-TAP DESIGNER and I/O** open the full tap editor and the hardware insert view.
+- Every parameter, preset, automation lane, undo step, modulation and MIDI assignment works as before, and no sound changes. PRISM EQ, FINISHER, PITCHLINE, TIMEBOMB, FRACTURE, PULSE, DETONATOR and the other editors keep all their features.
+- Checks: uicalls, names, stockhybrid, idlemotion. The face's live sound is copied only while a face is open and the audio thread only tries its lock.
+
 ## What changed (2026-12-09): selected track headers are highlighted
 
 - **A selected track lights up.** Its whole header now takes a wash of the palette's accent colour with an accent outline, on top of the accent bar at its left edge, so the selection reads at a glance across the Tracks area. The focused track (the first one picked) is lit brightest; the other selected tracks are lit more softly. Works in Spatial and Precision Dark, in every palette and tone; the track name stays readable on the highlight (at least 5.8:1 contrast in every palette).

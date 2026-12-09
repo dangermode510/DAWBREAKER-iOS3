@@ -40,9 +40,26 @@ enum StockHybrid {
 /// under each individual control. Never sample, blur or re-render the DAW beneath.
 struct StockHybridBackdrop: View {
     @PaletteWatch() private var palette: ColorPalette
+    @Environment(\.spatialFX) private var spatialFX
     let accent: Color
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if spatialFX { spatial } else { hybrid }
+    }
+
+    /// Smoked glass over a steel-blue field (UI/SpatialFX.swift).
+    private var spatial: some View {
+        Rectangle()
+            .fill(LinearGradient(colors: [StockHybrid.tone(0x353D47), StockHybrid.tone(0x22282F), StockHybrid.tone(0x14181D)],
+                                 startPoint: .top, endPoint: .bottom))
+            .overlay(Rectangle().fill(RadialGradient(colors: [StockHybrid.tone(0x8FA6BC).opacity(0.22), Color.clear],
+                                                     center: .topLeading, startRadius: 0, endRadius: 700)))
+            .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.28)).frame(height: 1) }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    private var hybrid: some View {
         Rectangle()
             .fill(LinearGradient(
                 colors: palette.isLight
@@ -77,8 +94,32 @@ struct StockHybridSurface: View {
     var inset = false
     var selected = false
     var accent: Color = .clear
+    @Environment(\.spatialFX) private var spatialFX
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if spatialFX { spatial } else { hybrid }
+    }
+
+    /// A smoked pane (or a pressed-in well), lit along its top edge.
+    private var spatial: some View {
+        let shape = RoundedRectangle(cornerRadius: min(corner, inset ? 8 : 11), style: .continuous)
+        let tones: [Color] = inset
+            ? [Color.black.opacity(0.55), Color.black.opacity(0.35)]
+            : [Color.white.opacity(0.13), Color.white.opacity(0.045)]
+        return shape
+            .fill(LinearGradient(colors: tones, startPoint: .top, endPoint: .bottom))
+            .overlay { if selected { shape.fill(accent.opacity(0.3)) } }
+            .overlay {
+                shape.strokeBorder(LinearGradient(colors: inset ? [Color.black.opacity(0.7), Color.white.opacity(0.14)]
+                                                                : [Color.white.opacity(0.32), Color.white.opacity(0.07)],
+                                                  startPoint: .top, endPoint: .bottom), lineWidth: 1)
+            }
+            .overlay { if selected { shape.strokeBorder(accent.opacity(0.85), lineWidth: 1.2) } }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    private var hybrid: some View {
         let shape = RoundedRectangle(cornerRadius: min(corner, inset ? 7 : 9), style: .continuous)
         let tones: [Color] = palette.isLight
             ? (inset
@@ -87,7 +128,7 @@ struct StockHybridSurface: View {
             : (inset
                ? [StockHybrid.tone(0x0B0E13), StockHybrid.tone(0x131920)]
                : [StockHybrid.tone(0x383E46), StockHybrid.tone(0x242930), StockHybrid.tone(0x171B21)])
-        shape
+        return shape
             .fill(LinearGradient(colors: tones, startPoint: .top, endPoint: .bottom))
             .overlay {
                 // A single optical reflection, not a soft raised pillow.

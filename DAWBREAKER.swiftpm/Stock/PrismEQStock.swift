@@ -364,7 +364,7 @@ final class PrismEQInstance: StockInstance, StockProjectState {
     }
 
     @MainActor func makeFace() -> AnyView {
-        AnyView(PrismEQFace(model: model, processor: processor, instanceID: instanceID))
+        AnyView(PrismEQFace(model: model, processor: processor, instanceID: instanceID).environment(\.spatialFX, true))
     }
 }
 

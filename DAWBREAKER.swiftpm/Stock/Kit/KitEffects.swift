@@ -181,7 +181,7 @@ enum KitEffects {
                                          KitSection("CHANNELS", [.toggle("offset.link"), .toggle("offset.swap"), .knob("offset.output")])],
                               effect: { OffsetDSP() })
         d.accent = Color(red: 0.85, green: 0.85, blue: 0.40)
-        d.display = KitDisplay(height: 64) { AnyView(OffsetDisplay(instance: $0)) }
+        d.face = { StudioFXFace.present($0, category: .utility) }
         d.onChange = { inst in
             // LINK: the other side follows the side that moved.
             let l = inst.model.value("offset.left"), r = inst.model.value("offset.right")
@@ -1028,34 +1028,4 @@ enum KitEffects {
         }
         return d
     }()
-}
-
-// MARK: - Displays
-
-/// OFFSET: each side's delay in samples and milliseconds.
-private struct OffsetDisplay: View {
-    @PaletteWatch() private var palette: ColorPalette
-    let instance: KitInstance
-    @ObservedObject private var model: KitModel
-
-    init(instance: KitInstance) {
-        self.instance = instance
-        _model = ObservedObject(wrappedValue: instance.model)
-    }
-
-    var body: some View {
-        let rate = instance.sampleRate
-        HStack {
-            ForEach(["left", "right"], id: \.self) { side in
-                let s = model.value("offset.\(side)")
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(side.uppercased()).font(Hardware.label(9)).foregroundStyle(palette.textSecondary)
-                    Text(String(format: "%.0f samples · %.2f ms · %.1f cm", s, s / rate * 1000, s / rate * 34_300))
-                        .font(Hardware.readout(13)).foregroundStyle(palette.textPrimary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .padding(.horizontal, 8)
-    }
 }

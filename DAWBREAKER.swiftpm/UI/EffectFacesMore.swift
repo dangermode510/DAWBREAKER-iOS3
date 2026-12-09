@@ -495,7 +495,7 @@ private struct TapGridFace: View {
     var body: some View {
         let sel = selected
         VStack(spacing: KitFaceLayout.gap) {
-            FaceHeader("TAPGRID", "\(TapGrid.maxTaps)-tap delay",
+            FaceHeader(instance.definition.name, "\(TapGrid.maxTaps)-tap delay",
                        status: "TAP \(sel) SELECTED   ·   DRAG SIDEWAYS = TIME, UP / DOWN = LEVEL, TAP = SELECT", lamp: true)
             FacePlate(padding: 10, fit: false) {
                 VStack(spacing: 8) {

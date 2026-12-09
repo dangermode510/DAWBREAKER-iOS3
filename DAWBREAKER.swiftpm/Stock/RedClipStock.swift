@@ -66,7 +66,7 @@ final class RedClipInstance: StockInstance {
     @MainActor func makeFace() -> AnyView {
         // The stock plug-in window uses the approved hybrid Spatial face.
         // The separate 500-series Red Clip panel and AUv3 app keep their art.
-        AnyView(RedClipStockHybridFace(face: face, params: face.params))
+        AnyView(RedClipStockHybridFace(face: face, params: face.params).environment(\.spatialFX, true))
     }
 }
 

@@ -75,8 +75,16 @@ struct VirtualKnobDial: View {
 
     static func frame(_ diameter: CGFloat) -> CGFloat { diameter + 8 }
 
+    @Environment(\.spatialFX) private var spatialFX
+
     var body: some View {
-        if paletteWatch.hud && !onFace { vector } else { flat }
+        if spatialFX {
+            SpatialFXKnobArt(normalized: normalized, origin: origin, diameter: VirtualKnobDial.frame(diameter), accent: fill, turning: turning)
+        } else if paletteWatch.hud && !onFace {
+            vector
+        } else {
+            flat
+        }
     }
 
     /// Precision Dark: the vector ring.

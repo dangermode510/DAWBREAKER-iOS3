@@ -47,18 +47,15 @@ struct PrismGeometry {
 
 enum PrismPalette {
     static let colors: [Color] = [
-        Color(red: 0.98, green: 0.62, blue: 0.20), Color(red: 0.30, green: 0.80, blue: 0.95),
-        Color(red: 0.62, green: 0.90, blue: 0.35), Color(red: 0.95, green: 0.38, blue: 0.55),
-        Color(red: 0.70, green: 0.55, blue: 0.98), Color(red: 0.98, green: 0.86, blue: 0.30),
-        Color(red: 0.35, green: 0.95, blue: 0.75), Color(red: 0.98, green: 0.45, blue: 0.30),
-        Color(red: 0.45, green: 0.60, blue: 1.00), Color(red: 0.90, green: 0.55, blue: 0.90),
-        Color(red: 0.75, green: 0.85, blue: 0.50), Color(red: 0.55, green: 0.85, blue: 0.98)
+        SpatialFXTint(0xD39A5E).color, SpatialFXTint(0x8FBDD0).color, SpatialFXTint(0xA9C48D).color, SpatialFXTint(0xD27F78).color,
+        SpatialFXTint(0xB3A5C9).color, SpatialFXTint(0xDCC57F).color, SpatialFXTint(0x86BFAE).color, SpatialFXTint(0xCF8A6C).color,
+        SpatialFXTint(0x8FA6D0).color, SpatialFXTint(0xC79AB8).color, SpatialFXTint(0xBFC79A).color, SpatialFXTint(0x9CC4D6).color
     ]
     static func color(_ band: Int) -> Color { colors[band % colors.count] }
-    static let background = Color(red: 0.055, green: 0.06, blue: 0.075)
+    static let background = Color(red: 0.02, green: 0.028, blue: 0.038)
     static let grid = Color.white.opacity(0.07)
     static let gridText = Color.white.opacity(0.35)
-    static let curve = Color(red: 0.96, green: 0.94, blue: 0.88)
+    static let curve = Color.white
     static let key = Color(red: 1.0, green: 0.55, blue: 0.15)
     static let collision = Color(red: 1.0, green: 0.22, blue: 0.22)
     /// Other instances' spectra.
@@ -329,8 +326,10 @@ struct PrismEQFace: View {
                 PrismBandEditor(model: model, keyLive: spectrum.keyLive)
             }
         }
-        .background(StockHybridBackdrop(accent: palette.accent))
+        .background(StockHybridBackdrop(accent: SpatialFXTint.ice.color))
         .environment(\.pluginFace, false)
+        .environment(\.spatialFX, true)
+        .environment(\.colorScheme, .dark)
         .environment(\.prismGesture, { [model] began in if began { model.beginGesture() } else { model.endGesture() } })
         .onDisappear { model.endGesture(); match.learning = false }
         .onReceive(tick) { _ in refresh() }
@@ -1645,7 +1644,7 @@ struct PrismDial: View {
     let logarithmic: Bool
     let defaultValue: Double
     let format: (Double) -> String
-    var color: Color = Hardware.amber
+    var color: Color = SpatialFXTint.ice.color
     let onChange: (Double) -> Void
     @Environment(\.prismGesture) private var gesture
     @State private var valueEntry = ""
@@ -1679,16 +1678,9 @@ struct PrismDial: View {
     var body: some View {
         let t = norm(value)
         VStack(spacing: 3) {
-            ZStack {
-                Circle().fill(Hardware.Art.glass)
-                Circle().trim(from: 0.125, to: 0.875).stroke(Color.white.opacity(0.12), style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .rotationEffect(.degrees(90))
-                Circle().trim(from: 0.125, to: 0.125 + 0.75 * t).stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .rotationEffect(.degrees(90))
-                Capsule().fill(Hardware.cream).frame(width: 2.5, height: 12).offset(y: -9)
-                    .rotationEffect(.degrees(-135 + 270 * t))
-            }
-            .frame(width: 44, height: 44)
+            SpatialFXKnobArt(normalized: t, origin: range.lowerBound < 0 && range.upperBound > 0 ? norm(0) : 0,
+                             diameter: 48, accent: color, turning: false)
+            .frame(width: 48, height: 48)
             .contentShape(Rectangle())
             // A virtual knob: click / touch and slide up / down, Shift for fine, double-tap for the default.
             .knobTurn(value: t, travel: 220,
@@ -1739,7 +1731,7 @@ private struct PrismSegment: View {
                         Text(options[k]).font(Hardware.label(9))
                             .foregroundStyle(k == selected ? Color.black.opacity(0.85) : Hardware.cream)
                             .frame(minWidth: 26).padding(.horizontal, 5).padding(.vertical, 5)
-                            .background(RoundedRectangle(cornerRadius: 3).fill(k == selected ? Hardware.amber : Hardware.Art.glass))
+                            .background(RoundedRectangle(cornerRadius: 3).fill(k == selected ? SpatialFXTint.ice.color : Hardware.Art.glass))
                     }
                     .buttonStyle(.plain)
                 }

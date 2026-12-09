@@ -98,7 +98,7 @@ struct RedClipStockHybridFace: View {
                         } else {
                             HStack {
                                 Image(systemName: "link")
-                                    .foregroundStyle(palette.accent)
+                                    .foregroundStyle(SpatialFXTint.red.color)
                                 Text("LINKED MIX. TURN ON UNLINK MIX FOR SEPARATE DRY / WET CONTROLS.")
                                     .font(.system(size: 11, weight: .medium))
                                     .foregroundStyle(palette.textSecondary)
@@ -114,9 +114,11 @@ struct RedClipStockHybridFace: View {
             }
             .padding(KitFaceLayout.gap)
         }
+        .background(StockHybridBackdrop(accent: SpatialFXTint.red.color))
         .environment(\.pluginFace, false)
-        .environment(\.faceAccent, palette.accent)
-        .background(StockHybridBackdrop(accent: palette.accent))
+        .environment(\.faceAccent, SpatialFXTint.red.color)
+        .environment(\.spatialFX, true)
+        .environment(\.colorScheme, .dark)
         .onReceive(sync) { _ in params.syncFromShared() }
     }
 
@@ -125,9 +127,9 @@ struct RedClipStockHybridFace: View {
             Button { face.setPowered(!face.isPowered) } label: {
                 Image(systemName: "power")
                     .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(face.isPowered ? palette.accent : palette.textDisabled)
+                    .foregroundStyle(face.isPowered ? SpatialFXTint.red.color : palette.textDisabled)
                     .frame(width: 50, height: 44)
-                    .stockHybridKey(on: face.isPowered, accent: palette.accent, fill: palette.control)
+                    .stockHybridKey(on: face.isPowered, accent: SpatialFXTint.red.color, fill: palette.control)
             }
             .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 1) {
@@ -148,9 +150,9 @@ struct RedClipStockHybridFace: View {
                 Image(systemName: "chevron.right").frame(width: 40, height: 40)
             }
             Button { params.selectSlot(b: false) } label: { Text("A").frame(width: 34, height: 38) }
-                .stockHybridKey(on: !params.onB, accent: palette.accent, fill: palette.control)
+                .stockHybridKey(on: !params.onB, accent: SpatialFXTint.red.color, fill: palette.control)
             Button { params.selectSlot(b: true) } label: { Text("B").frame(width: 34, height: 38) }
-                .stockHybridKey(on: params.onB, accent: palette.accent, fill: palette.control)
+                .stockHybridKey(on: params.onB, accent: SpatialFXTint.red.color, fill: palette.control)
         }
         .foregroundStyle(palette.textPrimary)
         .buttonStyle(.plain)
@@ -199,7 +201,7 @@ struct RedClipStockHybridFace: View {
         GeometryReader { g in
             Capsule().fill(palette.well)
                 .overlay(alignment: .leading) {
-                    Capsule().fill(level >= 1 ? Hardware.ledRed : palette.accent)
+                    Capsule().fill(level >= 1 ? Hardware.ledRed : SpatialFXTint.red.color)
                         .frame(width: g.size.width * CGFloat(min(1, max(0, level))))
                 }
         }
@@ -215,7 +217,7 @@ struct RedClipStockHybridFace: View {
                         .foregroundStyle(palette.textPrimary)
                         .frame(maxWidth: .infinity, minHeight: 36)
                         .stockHybridKey(on: Int(params[param].rounded()) == i,
-                                        accent: palette.accent, fill: palette.control)
+                                        accent: SpatialFXTint.red.color, fill: palette.control)
                 }
                 .buttonStyle(.plain)
             }
@@ -228,7 +230,7 @@ struct RedClipStockHybridFace: View {
             Text(label).font(.system(size: 10.5, weight: .semibold))
                 .foregroundStyle(palette.textPrimary)
                 .frame(maxWidth: .infinity, minHeight: 36)
-                .stockHybridKey(on: enabled, accent: palette.accent, fill: palette.control)
+                .stockHybridKey(on: enabled, accent: SpatialFXTint.red.color, fill: palette.control)
         }
         .buttonStyle(.plain)
     }
@@ -252,7 +254,7 @@ private struct RedClipHybridKnob: View {
                 .foregroundStyle(palette.textSecondary)
             FaceDial(normalized: normalized, origin: 0, size: 80,
                      value: RedClipStock.text(parameter, v),
-                     unit: nil, accent: palette.accent, turning: turning)
+                     unit: nil, accent: SpatialFXTint.red.color, turning: turning)
                 .frame(minWidth: 92, minHeight: 92)
                 .contentShape(Rectangle())
                 .knobTurn(value: normalized,

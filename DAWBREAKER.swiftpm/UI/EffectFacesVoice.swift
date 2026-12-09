@@ -385,7 +385,7 @@ private struct OutpostFace: View {
         let send = Outpost.sends[min(max(face.index("outpost.send"), 0), Outpost.sends.count - 1)]
         let ret = Outpost.returns[min(max(face.index("outpost.return"), 0), Outpost.returns.count - 1)]
         VStack(spacing: KitFaceLayout.gap) {
-            FaceHeader("OUTPOST", "Hardware insert", status: status(state, send: send, ret: ret), lamp: state == Outpost.PingState.listening) {
+            FaceHeader(instance.definition.name, "Hardware insert", status: status(state, send: send, ret: ret), lamp: state == Outpost.PingState.listening) {
                 FaceActionKey(title: "PING", symbol: "dot.radiowaves.left.and.right", width: 120) {
                     applied = -1
                     instance.hand(Outpost.Ping())
