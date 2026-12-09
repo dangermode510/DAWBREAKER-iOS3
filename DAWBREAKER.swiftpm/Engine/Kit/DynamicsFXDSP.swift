@@ -169,8 +169,35 @@ enum Mangle {
     static let shapes = ["SINE", "TRI", "SQUARE", "SAW", "RANDOM"]
     static let divisions = ["4 BARS", "2 BARS", "1 BAR", "1/2", "1/4", "1/8", "1/16", "1/32"]
     static let divisionBeats: [Double] = [16, 8, 4, 2, 1, 0.5, 0.25, 0.125]
+    static let stageNames = ["DRIVE", "FILTER", "SQUASH", "THUMP"]
+    /// ORDER: every order of the four stages. 0 = DRIVE › FILTER › SQUASH › THUMP, 1 = FILTER first,
+    /// then the other 22 in sequence.
+    static let orderNames: [String] = (0..<24).map { k in
+        let o = stageOrder(k)
+        return [o.0, o.1, o.2, o.3].map { stageNames[$0] }.joined(separator: " › ")
+    }
+    /// The stages of ORDER `k` (0 DRIVE, 1 FILTER, 2 SQUASH, 3 THUMP), first to last. No arrays: the
+    /// audio thread calls it once a block.
+    @inline(__always) static func stageOrder(_ k: Int) -> (Int, Int, Int, Int) {
+        let k = min(max(k, 0), 23)
+        // Lexicographic rank: 0 → 0, 1 → 6 (FILTER › DRIVE › …), 2…6 → 1…5, the rest as they are.
+        let r = k == 0 ? 0 : k == 1 ? 6 : k <= 6 ? k - 1 : k
+        var used = 0
+        let a = take(r / 6, &used), b = take(r % 6 / 2, &used), c = take(r % 2, &used), d = take(0, &used)
+        return (a, b, c, d)
+    }
+    /// The `skip`-th stage not yet used.
+    @inline(__always) private static func take(_ skip: Int, _ used: inout Int) -> Int {
+        var skip = skip, s = 0
+        while true {
+            if used & (1 << s) == 0 { if skip == 0 { break }; skip -= 1 }
+            s += 1
+        }
+        used |= 1 << s
+        return s
+    }
     static let params: [KitParam] = [
-        .steps("mangle.order", "ORDER", ["DRIVE › FILTER", "FILTER › DRIVE"], 0),
+        .steps("mangle.order", "ORDER", orderNames, 0),
         .steps("mangle.drive", "DRIVE TYPE", drives, 0),
         .knob("mangle.amount", "DRIVE", 0, 100, 35, .percent),
         .knob("mangle.tone", "TONE", 1000, 20000, 9000, .hertz, log: true),
@@ -267,7 +294,7 @@ final class MangleDSP: KitEffectDSP {
             ? TempoSync.hz(tempo: ModuleClock.tempo, beats: Mangle.divisionBeats[min(max(v.int(Mangle.lfoDiv), 0), Mangle.divisionBeats.count - 1)])
             : v[Mangle.lfoRate]
         lfo.set(rateHz: hz, sampleRate: rate)
-        let driveFirst = v.int(Mangle.order) == 0
+        let order = Mangle.stageOrder(v.int(Mangle.order))
         let type = v.int(Mangle.drive)
         let n = block.frames
         amountRamp.set(v.f(Mangle.amount) / 100); amountRamp.begin(frames: n)
@@ -290,23 +317,26 @@ final class MangleDSP: KitEffectDSP {
             let cut = max(20, min(baseCut * powf(2, oct), sr * 0.45))
             if i & 15 == 0 { svf[0].set(cutoff: cut, resonance: reso, sampleRate: sr); svf[1].set(cutoff: cut, resonance: reso, sampleRate: sr); cutoffNow = cut }
             var xl = dryL, xr = dryR
-            if driveFirst {
-                xl = tone[0].process(Mangle.shape(xl, type: type, amount: amount, held: &held.0, count: &counts.0))
-                xr = tone[1].process(Mangle.shape(xr, type: type, amount: amount, held: &held.1, count: &counts.1))
-                xl = svf[0].process(xl, mode); xr = svf[1].process(xr, mode)
-            } else {
-                xl = svf[0].process(xl, mode); xr = svf[1].process(xr, mode)
-                xl = tone[0].process(Mangle.shape(xl, type: type, amount: amount, held: &held.0, count: &counts.0))
-                xr = tone[1].process(Mangle.shape(xr, type: type, amount: amount, held: &held.1, count: &counts.1))
+            // The four stages in ORDER: each one hears what the stages before it made.
+            for step in 0..<4 {
+                switch step == 0 ? order.0 : step == 1 ? order.1 : step == 2 ? order.2 : order.3 {
+                case 0:
+                    xl = tone[0].process(Mangle.shape(xl, type: type, amount: amount, held: &held.0, count: &counts.0))
+                    xr = tone[1].process(Mangle.shape(xr, type: type, amount: amount, held: &held.1, count: &counts.1))
+                    xl = dc.0.process(xl); xr = dc.1.process(xr)
+                case 1:
+                    xl = svf[0].process(xl, mode); xr = svf[1].process(xr, mode)
+                case 2:
+                    if squash > 0 {
+                        let g = comp.gain(level: max(abs(xl), abs(xr)), thresholdDB: -6 - squash * 30, ratio: 1 + squash * 9, kneeDB: 4)
+                        let makeup = KitMath.dbGain(squash * 12)
+                        xl *= g * makeup; xr *= g * makeup
+                        red = min(red, comp.reductionDB)
+                    }
+                default:
+                    xl = thumpEQ.l.process(xl); xr = thumpEQ.r.process(xr)
+                }
             }
-            xl = dc.0.process(xl); xr = dc.1.process(xr)
-            if squash > 0 {
-                let g = comp.gain(level: max(abs(xl), abs(xr)), thresholdDB: -6 - squash * 30, ratio: 1 + squash * 9, kneeDB: 4)
-                let makeup = KitMath.dbGain(squash * 12)
-                xl *= g * makeup; xr *= g * makeup
-                red = min(red, comp.reductionDB)
-            }
-            xl = thumpEQ.l.process(xl); xr = thumpEQ.r.process(xr)
             block.left[i] = (dryL * (1 - mix) + xl * mix) * out
             block.right[i] = (dryR * (1 - mix) + xr * mix) * out
         }

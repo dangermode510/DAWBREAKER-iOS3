@@ -8,6 +8,17 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-09): MANGLE's rooms reorder
+
+- MANGLE: press and hold a room (Drive, Filter, Squash or Thump) on the main screen, then drag it
+  along the chain. The other rooms slide out of its way, and letting go plays the sound through the
+  rooms in their new order. ORDER on the More controls page lists all 24 orders and follows the
+  rooms. A quick drag without the hold leaves the order alone.
+- Filter and Thump are both filters: when they sit side by side, swapping just those two sounds the
+  same. Every other change of order changes the sound.
+- Checks: the kit test renders all 24 orders; the plug-in face test holds and drags a room with a
+  finger. Not yet built for iPad.
+
 ## What changed (2026-12-09): band screens drag both ways
 
 - COLOR GLOW, SCORCH and BLAST RADIUS: on the Bands screen, drag a band line sideways to move that

@@ -366,6 +366,37 @@ enum KitSelfTest {
                     check(sane(l, limit: 6), "R KIT: MANGLE \(Mangle.drives[t]) / \(Mangle.modes[m]) bounded")
                 }
             }
+            // ORDER: all 24 orders of DRIVE, FILTER, SQUASH and THUMP, each a different sound.
+            let names = Mangle.orderNames
+            check(names.count == 24 && Set(names).count == 24 && names[0] == "DRIVE › FILTER › SQUASH › THUMP"
+                  && names[1] == "FILTER › DRIVE › SQUASH › THUMP", "R KIT: MANGLE ORDER lists all 24 orders, the first two as before")
+            var renders: [[Float]] = []
+            for k in 0..<24 {
+                let (l, _) = runEffect(MangleDSP(), Mangle.ix, ["mangle.order": Double(k), "mangle.drive": 2, "mangle.amount": 60, "mangle.mode": 0,
+                                                               "mangle.cutoff": 1500, "mangle.reso": 70, "mangle.squash": 80, "mangle.thump": 12],
+                                       seconds: 0.2, signal: { i in
+                    // Loud bursts of a low tone plus a bright one, quiet between: every stage has work.
+                    let t = Double(i) / rate, env = i % 4800 < 900 ? 1.0 : 0.2
+                    let x = Float(env * (0.5 * sin(2 * .pi * 80 * t) + 0.4 * sin(2 * .pi * 2500 * t))); return (x, x) })
+                check(sane(l, limit: 6), "R KIT: MANGLE order \(names[k]) bounded")
+                renders.append(Array(l[4800...]))
+            }
+            // FILTER and THUMP are both plain filters: side by side, either one first is the same sound
+            // (rounding aside). Every other change of order must change it.
+            func swapsFilterThump(_ a: Int, _ b: Int) -> Bool {
+                let x = Mangle.stageOrder(a), y = Mangle.stageOrder(b)
+                let p = [x.0, x.1, x.2, x.3], q = [y.0, y.1, y.2, y.3]
+                let d = (0..<4).filter { p[$0] != q[$0] }
+                return d.count == 2 && d[1] == d[0] + 1 && Set([p[d[0]], p[d[1]]]) == [1, 3] && p[d[0]] == q[d[1]]
+            }
+            var alike: [String] = []
+            for a in 0..<24 {
+                for b in (a + 1)..<24 {
+                    let same = zip(renders[a], renders[b]).map({ abs($0 - $1) }).max() ?? 0 < 1e-3
+                    if same && !swapsFilterThump(a, b) { alike.append(names[a] + " = " + names[b]) }
+                }
+            }
+            check(alike.isEmpty, "R KIT: MANGLE every ORDER changes the sound (\(alike.count) pairs alike: \(alike.joined(separator: "; ")))")
         }
         // FINISHER: the limiter holds its ceiling; LISTEN measures loudness.
         do {

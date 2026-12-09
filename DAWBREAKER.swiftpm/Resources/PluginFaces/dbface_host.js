@@ -180,8 +180,38 @@ const schrome0=schrome;schrome=function(F,c,k){schrome0(F,c,k);
  if(F.name==='TIMEBOMB'){const it=F.items.find(it=>it.t==='s'&&it.title==='Scratch'),h=it&&F.hits.find(z=>z.ptr&&z.x===it.x&&z.y===it.y);
   if(h){const o=h.ptr,jog=()=>post({t:'act',a:'JOG',v:Math.max(0,-(F.st.jog||0)/TAU*[1,2,4,8][F.g('LENGTH')]/2)});
    h.ptr=o.__w||(o.__w={down(F,...a){o.down(F,...a);jog()},move(F,...a){o.move(F,...a);jog()},up(F,...a){o.up(F,...a);post({t:'act',a:'JOG',v:-1})}})}}
+ if(F.name==='MANGLE'&&F.ix.ORDER!=null){const it=F.items.find(it=>it.t==='s'&&it.title==='Drive, filter, squash, thump');if(it)add(it,mgPtr)}
  /* FINISHER's Import reference key (drawn by the page's chrome, with no touch of its own) */
  if(F.right&&F.name==='FINISHER')F.hits.push({x:26+1198-204,y:66,w:204,h:32,ns:1,fn:()=>post({t:'act',a:'IMPORT AUDIO'})})};
+
+/* MANGLE: press and hold a room (Drive, Filter, Squash, Thump) and drag it along the chain. The
+   rooms slide out of its way; letting go sets ORDER to that order, so the sound goes through the
+   rooms as they stand. ORDER's names ("DRIVE › FILTER › …") say each order; a room a name leaves
+   out keeps its place after the named ones. */
+const MG_COL=['#b48e7f','#9eab81','#92a5b1','#c9895c'],MG_N=['DRIVE','FILTER','SQUASH','THUMP'],MG_HOLD=280;
+const mgOrders=F=>{const j=F.ix.ORDER;return(F.P[j].o||[]).map(nm=>{const o=String(nm).toUpperCase().split('›').map(t=>MG_N.indexOf(t.trim())).filter(i=>i>=0);for(let i=0;i<4;i++)if(!o.includes(i))o.push(i);return o})};
+const mgOrder=F=>{const os=mgOrders(F);return os[Math.round(F.n[F.ix.ORDER]*(os.length-1))]||[0,1,2,3]};
+const mgLive=(F,m,cw)=>{const o=mgOrder(F).filter(s=>s!==m.s);o.splice(Math.max(0,Math.min(3,Math.floor((m.x-m.off+cw/2)/cw))),0,m.s);return o};
+const mgPtr={down(F,x,y,w,h){const cw=(w-12)/4,X=x-6,pos=F.st.mgp||[0,1,2,3].map(s=>mgOrder(F).indexOf(s));let s=pos.findIndex(p=>X>=p*cw&&X<(p+1)*cw);if(s<0)return;
+  F.st.mg={s,t0:performance.now(),x0:X,x:X,off:X-pos[s]*cw}},
+ move(F,x,y,w,h){const m=F.st.mg;if(!m)return;m.x=x-6;if(performance.now()-m.t0<MG_HOLD&&Math.abs(m.x-m.x0)>10)F.st.mg=null},
+ up(F,x,y,w,h){const m=F.st.mg;F.st.mg=null;if(!m||performance.now()-m.t0<MG_HOLD)return;const o=mgLive(F,m,(w-12)/4).join(),os=mgOrders(F),i=os.findIndex(q=>q.join()===o);
+  if(i>=0){F.n[F.ix.ORDER]=os.length>1?i/(os.length-1):0;F.stale=true}}};
+{const MF=FACES.find(f=>f.name==='MANGLE');if(MF){const d0=MF.draw0;MF.draw0=(g,w,h,F)=>{
+ const st=F.st,cw=w/4,ord=F.ix.ORDER!=null?mgOrder(F):[0,1,2,3],m=st.mg,lift=!!m&&performance.now()-m.t0>=MG_HOLD,live=lift?mgLive(F,m,cw):ord,
+  pos=st.mgp||(st.mgp=[0,1,2,3].map(s=>ord.indexOf(s)));let moving=false;
+ for(let s=0;s<4;s++){if(lift&&s===m.s){pos[s]=(m.x-m.off)/cw;continue}const d=live.indexOf(s)-pos[s];if(Math.abs(d)>.003){pos[s]+=d*.3;moving=true}else pos[s]=live.indexOf(s)}
+ if(!lift&&!moving&&ord.every((s,i)=>s===i)){d0(g,w,h,F);return}
+ const tri=b=>[[b*cw-10,h/2-12],[b*cw+12,h/2],[b*cw-10,h/2+12]],wide=b=>[[b*cw-13,h/2-16],[b*cw+16,h/2],[b*cw-13,h/2+16]],path=q=>{g.moveTo(q[0][0],q[0][1]);g.lineTo(q[1][0],q[1][1]);g.lineTo(q[2][0],q[2][1]);g.closePath()};
+ const room=(s,lifted)=>{const x=pos[s]*cw;g.save();
+  if(lifted){const cx=x+cw/2;g.translate(cx,h/2);g.scale(1.04,1.04);g.translate(-cx,-h/2);g.save();g.shadowColor='rgba(0,0,0,.55)';g.shadowBlur=26;g.shadowOffsetY=10;g.fillStyle='#161514';g.fillRect(x+4,4,cw-8,h-8);g.restore()}
+  g.beginPath();g.rect(x,0,cw,h);g.clip();g.translate(x-s*cw,0);
+  /* the room's own halves of the arrows stay out: the arrows between the rooms are drawn on top */
+  const own=[s,s+1].filter(b=>b>0&&b<4);g.save();g.beginPath();g.rect(s*cw+4,4,cw-8,h-8);g.clip();g.beginPath();own.forEach(b=>path(wide(b)));g.fillStyle=g.strokeStyle=M('#161514',MG_COL[s],.1);g.lineWidth=3;g.fill();g.stroke();g.restore();
+  g.beginPath();g.rect(s*cw,0,cw,h);g.clip();g.beginPath();g.rect(s*cw,0,cw,h);own.forEach(b=>path(wide(b)));g.clip('evenodd');d0(g,w,h,F);g.restore()};
+ for(let s=0;s<4;s++)if(!(lift&&s===m.s))room(s,false);
+ for(let b=1;b<4;b++)pg(g,tri(b),'#fff');
+ if(lift)room(m.s,true)}}}
 
 /* ---- touch: the approved page's full-screen handlers, the canvas upright ---- */
 let dr=null;const pts=new Map();let last={};

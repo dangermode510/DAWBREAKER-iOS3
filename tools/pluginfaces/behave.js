@@ -164,4 +164,21 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   ok(Math.abs(r.lo-500)<15&&Math.abs(r.hi-4000)<1,'COLOR GLOW touch: the low band line lands under the finger at 500 Hz '+JSON.stringify(r));
   ok(r.md>5.5&&r.sent.includes('MID DRIVE')&&r.sent.includes('LOW XOVER'),'COLOR GLOW touch: dragging up in the middle band raises MID DRIVE '+JSON.stringify(r));
   ok(!errs.length,'COLOR GLOW touch: no script errors '+errs[0]);await ctx.close()}
+ // MANGLE: hold a room and drag it along the chain; letting go sets ORDER to the order shown. A quick drag does nothing.
+ {const ctx=await b.newContext({viewport:{width:1250,height:750},hasTouch:true,isMobile:true}),p=await ctx.newPage(),errs=[];p.on('pageerror',e=>errs.push(e.message));
+  await p.setContent(html.replace('canvas{position:absolute}','canvas{position:absolute;touch-action:none}'));await p.waitForFunction(()=>__posts.some(m=>m.t==='ready'));
+  const N=['DRIVE','FILTER','SQUASH','THUMP'],perms=[];(function P(a,r){if(!r.length){perms.push(a);return}r.forEach((x,i)=>P([...a,x],r.filter((_,j)=>j!==i)))})([],[0,1,2,3]);
+  const names=Array.from({length:24},(_,k)=>perms[k===0?0:k===1?6:k<=6?k-1:k].map(i=>N[i]).join(' › '));
+  await p.evaluate(names=>{__dbf.open('MANGLE');__dbf.bind({ORDER:{lo:0,hi:23,d:0,v:0,sc:1,lg:false,o:names}});__posts.length=0},names);
+  const tick=async n=>{for(let i=0;i<n;i++){await p.evaluate(()=>__dbf.idle(256));await p.waitForTimeout(16)}};await tick(3);
+  const it=await p.evaluate(()=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW,F=FACES.find(f=>f.name==='MANGLE'),i=F.items.find(i=>i.t==='s'&&i.title==='Drive, filter, squash, thump');return{x:r.left+(i.x+6)*k,y:r.top+(i.y+(i.ty||6))*k,w:(i.w-12)*k,h:i.h*k}});
+  const cdp=await ctx.newCDPSession(p),T=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]}),cw=it.w/4,y=it.y+it.h*.4;
+  const sets=()=>p.evaluate(()=>__posts.filter(m=>m.t==='set'&&m.l==='ORDER').map(m=>m.v));
+  await T('touchStart',it.x+cw*.5,y);for(let i=1;i<=10;i++){await T('touchMove',it.x+cw*.5+i*cw*.21,y);await tick(1)}await T('touchEnd');await tick(3);
+  const quick=await sets();
+  await T('touchStart',it.x+cw*.5,y);await tick(22);for(let i=1;i<=20;i++){await T('touchMove',it.x+cw*.5+i*cw*2.1/20,y);await tick(1)}await T('touchEnd');await tick(3);
+  const held=await sets();
+  ok(!quick.length,'MANGLE: a quick drag on the rooms leaves ORDER alone '+JSON.stringify(quick));
+  ok(held.length===1&&names[held[0]]==='FILTER › SQUASH › DRIVE › THUMP','MANGLE: holding Drive and dragging it two rooms on sets ORDER to '+(names[held[0]]||JSON.stringify(held)));
+  ok(!errs.length,'MANGLE reorder: no script errors '+errs[0]);await ctx.close()}
  await b.close();console.log('pluginfaces host: '+(bad?bad+' failed':'passed'));process.exit(bad?1:0)})();
