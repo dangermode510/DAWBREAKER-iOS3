@@ -32,6 +32,57 @@ enum PluginFaceDesigns {
 
     static func has(name: String) -> Bool { names.contains(name.uppercased()) }
 
+    /// Face controls whose name alone can't find their parameter: a face label → the parameter's id.
+    /// The face names a band or lane by number (FINISHER's CT1, SCORCH's SOLO 2), where the plug-in
+    /// repeats the same label in every band, or it uses a shorter name. tools/pluginfaces/audit.sh
+    /// lists every face control left with no parameter.
+    static func pins(_ face: String) -> [String: String] {
+        var p: [String: String] = [:]
+        switch face.uppercased() {
+        case "FINISHER":
+            let dyn = ["D ON": "on", "D SOLO": "solo", "CT": "cthr", "CR": "cratio", "CA": "catt", "CL": "crel", "CK": "cknee",
+                       "LT": "lthr", "LR": "lratio", "LA": "latt", "LL": "lrel", "LK": "lknee", "PAR": "par", "BG": "gain"]
+            let exc = ["E ON": "on", "E SOLO": "solo", "EA": "amount", "EM": "mix", "ET": "type"]
+            let img = ["I ON": "on", "I SOLO": "solo", "IW": "width"]
+            for b in 1...4 {
+                for (f, id) in dyn { p["\(f)\(b)"] = "finisher.dyn.\(id)\(b)" }
+                for (f, id) in exc { p["\(f)\(b)"] = "finisher.exc.\(id)\(b)" }
+                for (f, id) in img { p["\(f)\(b)"] = "finisher.img.\(id)\(b)" }
+            }
+            for x in 1...3 {
+                p["DX\(x)"] = "finisher.dyn.x\(x)"
+                p["EX\(x)"] = "finisher.exc.x\(x)"
+                p["IX\(x)"] = "finisher.img.x\(x)"
+            }
+        case "SCORCH":
+            for b in 1...4 { for f in ["DRIVE", "TYPE", "LEVEL", "SOLO"] { p["\(f) \(b)"] = "scorch.\(f.lowercased())\(b)" } }
+        case "BLAST RADIUS":
+            for b in 1...4 { for f in ["WIDTH", "GAIN", "SOLO"] { p["\(f) \(b)"] = "blast.\(f.lowercased())\(b)" } }
+        case "DETONATOR":
+            for lane in ["FILTER", "DRIVE", "PAN", "GATE"] {
+                let l = lane.lowercased()
+                p[lane] = "det.\(l).on"
+                for f in ["LENGTH", "RATE", "GLIDE"] { p["\(lane) \(f)"] = "det.\(l).\(f.lowercased())" }
+                for k in 1...16 { p["\(lane) STEP \(k)"] = "det.\(l).s\(k)" }
+            }
+        case "PITCHLINE":
+            p["LEARN VOICE"] = "pitchline.learn"
+            for k in 0..<12 { p["BYP\(k)"] = "pitchline.bypass\(k)" }
+        case "QUADPRESS":
+            for x in 1...3 { p["X\(x)"] = "quadpress.x\(x)" }
+        case "GAIN":
+            p["GAIN"] = "trim.input"
+        case "SUPER SAMPLER":
+            p["RATE ON"] = "ss.rs.on"; p["RATE"] = "ss.rate"
+            p["BITS ON"] = "ss.bc.on"
+            p["DRIVE ON"] = "ss.drv.on"; p["DRIVE"] = "ss.drv.drive"
+            p["NOISE ON"] = "ss.noise.on"
+        default:
+            break
+        }
+        return p
+    }
+
     /// The approved page's files in the order it loads them, then the app's host.
     static let files = ["engine", "f1", "f2", "f3", "sp", "f4", "f5", "f6", "f7", "f8", "host"]
 
@@ -143,10 +194,27 @@ struct PluginFaceBinding {
     /// on a face that reads in percent).
     let scale: [String: Double]
 
-    init(_ controls: [PluginFaceControl], _ all: [ParameterSpec]) {
-        var pairs: [(score: Double, m: Int, a: Int)] = []
+    init(_ controls: [PluginFaceControl], _ all: [ParameterSpec], pins: [String: String] = [:]) {
+        var specs: [String: ParameterSpec] = [:]
+        var scale: [String: Double] = [:]
+        var usedA = Set<Int>(), usedM = Set<Int>()
+        func take(_ mi: Int, _ ai: Int) {
+            usedA.insert(ai)
+            usedM.insert(mi)
+            let m = controls[mi], a = all[ai]
+            specs[m.label] = a
+            // A 0…1 percent or a −1…1 pan, on a face that reads in percent (TAPGRID's tap PAN ±100).
+            let unitScale = (a.unit == .percent || a.unit == .pan) && a.maximum <= 1.0001 && (m.hi ?? 0) > 1.5
+            scale[m.label] = unitScale ? 100 : 1
+        }
+        // Pinned controls first: they never go to the name match.
         for (mi, m) in controls.enumerated() {
-            for (ai, a) in all.enumerated() {
+            guard let id = pins[m.label], let ai = all.firstIndex(where: { $0.id.rawValue == id }), !usedA.contains(ai) else { continue }
+            take(mi, ai)
+        }
+        var pairs: [(score: Double, m: Int, a: Int)] = []
+        for (mi, m) in controls.enumerated() where !usedM.contains(mi) {
+            for (ai, a) in all.enumerated() where !usedA.contains(ai) {
                 let s = Self.score(m, a)
                 guard s >= 4 else { continue }
                 let order = abs(Double(mi) / Double(max(controls.count, 1)) - Double(ai) / Double(max(all.count, 1)))
@@ -154,16 +222,7 @@ struct PluginFaceBinding {
             }
         }
         pairs.sort { $0.score > $1.score }
-        var specs: [String: ParameterSpec] = [:]
-        var scale: [String: Double] = [:]
-        var usedA = Set<Int>(), usedM = Set<Int>()
-        for p in pairs where !usedA.contains(p.a) && !usedM.contains(p.m) {
-            usedA.insert(p.a)
-            usedM.insert(p.m)
-            let m = controls[p.m], a = all[p.a]
-            specs[m.label] = a
-            scale[m.label] = a.unit == .percent && a.maximum <= 1.0001 && (m.hi ?? 0) > 1.5 ? 100 : 1
-        }
+        for p in pairs where !usedA.contains(p.a) && !usedM.contains(p.m) { take(p.m, p.a) }
         self.specs = specs
         self.scale = scale
     }

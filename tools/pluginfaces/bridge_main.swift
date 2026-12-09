@@ -48,6 +48,13 @@ check(knobOnSteps.specs["FADE IN"]?.id == fades.id, "a knob binds a stepped para
 check(((knobOnSteps.ranges { $0.defaultValue })["FADE IN"] as? [String: Any])?["o"] as? [String] == ["OFF", "1 BAR", "2 BARS"], "the knob reads the step names")
 check(knobOnSteps.fromFace(fades, 1.4) == 1, "the knob lands on a step")
 check(PluginFaceBinding([PluginFaceControl(kind: "k", label: "SPEED", lo: 0, hi: 2000)], [fades]).specs.isEmpty, "a knob never takes a stepped parameter by a guess")
+// Pins come before the name match: SCORCH's SOLO 2 is the second band's SOLO, whatever the order.
+let solos = (1...4).map { ParameterSpec(id: ParameterID("scorch.solo\($0)"), label: "SOLO", minimum: 0, maximum: 1, defaultValue: 0, unit: .toggle) }
+let pinned = PluginFaceBinding((1...4).map { PluginFaceControl(kind: "t", label: "SOLO \($0)") }, solos.reversed(), pins: PluginFaceDesigns.pins("SCORCH"))
+check((1...4).allSatisfy { pinned.specs["SOLO \($0)"]?.id.rawValue == "scorch.solo\($0)" }, "pinned band controls")
+// A −1…1 pan on a face that reads ±100 is scaled like a 0…1 percent.
+let pan = PluginFaceBinding([PluginFaceControl(kind: "k", label: "T1 PAN", lo: -100, hi: 100)], [ParameterSpec(id: "t.pan1", label: "T1 PAN", minimum: -1, maximum: 1, defaultValue: 0, unit: .pan)])
+check(pan.scale["T1 PAN"] == 100, "pan read in percent")
 // The page holds every file, in order, and a script can't close its own tag.
 let page = PluginFaceDesigns.page { name in name == "dbface_f3" ? "//dbface_f3 a</script>b" : "//" + name }
 check(page != nil && page!.contains("a<\\/script>b"), "script text escaped")

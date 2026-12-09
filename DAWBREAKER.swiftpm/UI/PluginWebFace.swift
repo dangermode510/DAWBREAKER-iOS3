@@ -184,7 +184,7 @@ final class PluginWebFaceLink: NSObject {
     }
 
     private func bind(_ controls: [PluginFaceControl]) {
-        let b = PluginFaceBinding(controls, source.faceSpecs)
+        let b = PluginFaceBinding(controls, source.faceSpecs, pins: PluginFaceDesigns.pins(source.faceName))
         binding = b
         let ranges = b.ranges { [source] s in source.faceValue(s) }
         for (l, s) in b.specs { lastSent[l] = b.toFace(s, source.faceValue(s)) }

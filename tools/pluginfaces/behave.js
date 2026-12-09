@@ -51,6 +51,41 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   const n2=await p.evaluate(()=>FACES.find(f=>f.name==='PRISM EQ').E.bands.length);
   ok(n2===2,'PRISM EQ: a second tap elsewhere adds a second band (got '+n2+')');
   ok(!errs.length,'PRISM EQ taps: no script errors '+errs[0]);await p.close()}
+ // screens that set parameters: DOWNSHIFT's gear stick, a crossover, TAPGRID's pads and tap panel, DETONATOR's steps
+ {const{p,errs}=await page();
+  const open=async(n,bind)=>{await p.evaluate(([n,bind])=>{__dbf.open(n);__dbf.bind(bind);window.__last=n;__posts.length=0},[n,bind]);await p.waitForTimeout(80)};
+  const box=pick=>p.evaluate(pick=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW,F=FACES.find(f=>f.name===window.__last);const it=F.items.find(it=>it.t==='s'&&(pick===''?!it.title&&!it.tabs:it.title===pick));return{x:r.left+it.x*k,y:r.top+it.y*k,w:it.w,h:it.h,ty:it.ty||6,k}},pick);
+  const drag=async pts=>{await p.mouse.move(pts[0][0],pts[0][1]);await p.mouse.down();for(const q of pts.slice(1))await p.mouse.move(q[0],q[1],{steps:4});await p.mouse.up();await p.waitForTimeout(40)};
+  const sets=l=>p.evaluate(l=>__posts.filter(m=>m.t==='set'&&m.l===l).map(m=>m.v),l);
+  // DOWNSHIFT: from 1.5× (top slot) across the gate and down into 4× (right slot)
+  await open('DOWNSHIFT',{GEAR:{lo:0,hi:2,d:1,v:0,sc:1,lg:false,o:['1.5×','2×','4×']}});
+  {const b=await box(''),W0=b.w-12,H0=b.h-12,y1=H0*.36,py=y1+10,ph=H0-py-6,at=(x,y)=>[b.x+(6+x)*b.k,b.y+(6+y)*b.k];
+   await drag([at(W0/2,py+ph*.2),at(W0/2,py+ph/2),at(W0/2+W0*.28,py+ph/2),at(W0/2+W0*.28,py+ph*.8)]);
+   const g=await sets('GEAR');ok(g.length&&g[g.length-1]===2,'DOWNSHIFT: dragging the gear stick into the 4× slot sets GEAR '+JSON.stringify(g))}
+  // QUADPRESS: drag the middle crossover to the right
+  await open('QUADPRESS',{X1:{lo:30,hi:1000,d:120,v:120,sc:1,lg:true},X2:{lo:150,hi:6000,d:1000,v:1000,sc:1,lg:true},X3:{lo:1000,hi:16000,d:5000,v:5000,sc:1,lg:true}});
+  {const b=await box('Bands'),pw=b.w-12-40,x=hzU=>b.x+(6+32+hzU*pw)*b.k,u=await p.evaluate(()=>hzU(1000)),y=b.y+b.h*.5*b.k;
+   await drag([[x(u),y],[x(u)+60*b.k,y]]);const v=await sets('X2');
+   ok(v.length&&v[v.length-1]>1300&&v[v.length-1]<5000,'QUADPRESS: dragging a crossover moves it (X2 '+JSON.stringify(v.slice(-1))+')');
+   await p.mouse.click(x(.95),y);const qb=await p.evaluate(()=>FACES.find(f=>f.name==='QUADPRESS').tab.qb);
+   ok(qb===3,'QUADPRESS: tapping a band picks it in the panel (got '+qb+')')}
+  // TAPGRID: tap the third pad, then turn the panel's LEVEL: the third tap's level moves
+  const tb={TAPS:{lo:1,hi:26,d:4,v:4,sc:1,lg:false},TAP:{lo:1,hi:26,d:1,v:1,sc:1,lg:false}};for(let t=1;t<=26;t++)tb['T'+t+' LEVEL']={lo:-60,hi:6,d:-3,v:-3*t,sc:1,lg:false};
+  await open('TAPGRID',tb);
+  {const b=await box('Taps'),W0=b.w-12,cw=(W0-4)/13,hh=(b.h-b.ty-6)/2-4;await p.mouse.click(b.x+(6+2+cw*2.5)*b.k,b.y+(b.ty+2+hh/2)*b.k);await p.waitForTimeout(40);
+   const tap=await sets('TAP');ok(tap.length&&tap[tap.length-1]===3,'TAPGRID: tapping a pad picks that tap '+JSON.stringify(tap));
+   const shown=await p.evaluate(()=>{const F=FACES.find(f=>f.name==='TAPGRID');return F.g('LEVEL')});ok(Math.abs(shown+9)<.01,'TAPGRID: the panel LEVEL shows the picked tap\'s level (got '+shown+')');
+   await p.evaluate(()=>{const F=FACES.find(f=>f.name==='TAPGRID');F.stale=true});await p.waitForTimeout(40);
+   const kb=await p.evaluate(()=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW,F=FACES.find(f=>f.name==='TAPGRID'),h=F.hits.find(z=>z.j===F.ix.LEVEL);return h&&{x:r.left+(h.x+h.w/2)*k,y:r.top+(h.y+h.h/2)*k}});
+   ok(!!kb,'TAPGRID: the panel has a LEVEL knob');if(kb){await drag([[kb.x,kb.y],[kb.x,kb.y-80]]);const lv=await sets('T3 LEVEL');ok(lv.length&&lv[lv.length-1]>-9,'TAPGRID: turning LEVEL sets the picked tap\'s level '+JSON.stringify(lv.slice(-1)))}}
+  // DETONATOR: the plug-in's steps reach the lanes; drawing a step sends it
+  const db={};for(const l of['FILTER','DRIVE','PAN','GATE'])for(let i=1;i<=16;i++)db[l+' STEP '+i]={lo:l==='PAN'?-100:0,hi:100,d:0,v:l==='FILTER'&&i===3?60:0,sc:1,lg:false};
+  await open('DETONATOR',db);
+  {const s3=await p.evaluate(()=>FACES.find(f=>f.name==='DETONATOR').E.s[0][2]);ok(Math.abs(s3-.6)<1e-6,'DETONATOR: the plug-in\'s steps reach the lanes (got '+s3+')');
+   const b=await box('Drag to set steps. Tap a lane’s name to turn it on.'),iw=b.w-12,ih=b.h-34,cw=(iw-84-4)/16,x=b.x+(6+84+cw*2.5)*b.k;
+   await drag([[x,b.y+(28+ih/4*.5)*b.k],[x,b.y+(28+10)*b.k]]);const v=await sets('FILTER STEP 3');ok(v.length&&v[v.length-1]>90,'DETONATOR: drawing a step sends it '+JSON.stringify(v.slice(-1)));
+   await p.evaluate(()=>__dbf.values({'PAN STEP 2':-40}));const pn=await p.evaluate(()=>FACES.find(f=>f.name==='DETONATOR').E.s[2][1]);ok(Math.abs(pn+.4)<1e-6,'DETONATOR: a step changed by the plug-in shows on the lane (got '+pn+')')}
+  ok(!errs.length,'screens: no script errors '+errs[0]);await p.close()}
  // every face: a press, drag and release on each of its touch areas runs without a script error
  {const{p,errs}=await page();const names=await p.evaluate(()=>FACES.map(f=>f.name));const bad1=[];let swept=0;
   for(const n of names){await p.evaluate(n=>{__dbf.open(n);window.__last=n;__dbf.idle(320)},n);await p.waitForTimeout(40);

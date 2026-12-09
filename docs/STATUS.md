@@ -8,6 +8,24 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-09): every control on the plug-in faces reaches the sound
+
+- Controls that moved on the face but changed nothing now change the sound: FINISHER's per-band
+  Dynamics, Exciter and Imager controls and its crossovers, SCORCH's and BLAST RADIUS's band
+  controls and solos, PITCHLINE's note bypass keys and LEARN VOICE, QUADPRESS's three crossovers,
+  SUPER SAMPLER's RATE, BITS, DRIVE and NOISE switches and its DRIVE knob, and GAIN's GAIN knob.
+- DETONATOR: the steps drawn on the lanes are the plug-in's steps, both ways (presets, undo and
+  automation show on the lanes).
+- TAPGRID: tap a pad to pick that tap (a pad past the last tap adds taps up to it); the panel's
+  LEVEL, PAN, TONE and PITCH edit the picked tap. Tap PAN reads −100 to 100.
+- Drag on the displays: the crossover lines on QUADPRESS, SCORCH, BLAST RADIUS, MULTIPRESSOR,
+  COLOR GLOW and FINISHER's Dynamics, Exciter and Imager pages (tap between lines on QUADPRESS to
+  pick that band); DEFUSE's focus lines; DOWNSHIFT's band edges and its gear stick, which slots
+  into each gear through the gate; SUPER SAMPLER's sample-rate cut; SWINGSHIFT's swung beat.
+- Checks: tools/pluginfaces/audit.sh lists any face control left with no parameter; pluginfaces
+  drags the gear stick, a crossover, TAPGRID's pads and LEVEL, and DETONATOR's steps for real.
+  Not yet built for iPad.
+
 ## What changed (2026-12-09): Bluetooth headphones sound the same as wired
 
 - Songs played through Bluetooth headphones, earbuds or speakers now sound the same as through

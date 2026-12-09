@@ -51,20 +51,22 @@ let stOK=false,stSent='';
 function stGet(){const E=F.E,o={bands:E.bands.map(b=>Object.assign({},b)),k:{}};for(const x of EK)o[x]=E[x]??null;for(const l of KN)if(F.ix[l]!=null)o.k[l]=F.g(l);return o}
 function stSend(){if(!stOK||!F||!F.E)return;const o=stGet(),t=JSON.stringify(o);if(t===stSent)return;stSent=t;if(gesture)post({t:'state',e:o})}
 let tempo=0,beat0=null;
-function sendChanges(){if(!F)return;stSend();for(let j=0;j<F.P.length;j++){const n=F.n[j];if(n===sent[j])continue;sent[j]=n;const p=F.P[j];if(bound[p.l])post({t:'set',l:p.l,v:val(p,n)/(scale[p.l]||1)})}
+function sendChanges(){if(!F)return;syncWired();stSend();for(let j=0;j<F.P.length;j++){const n=F.n[j];if(n===sent[j])continue;sent[j]=n;const p=F.P[j];if(bound[p.l])post({t:'set',l:p.l,v:val(p,n)/(scale[p.l]||1)})}
   const w=F.wet;if(w!=null&&w!==sent.wet){sent.wet=w;post({t:'wet',v:w})}if(F.off!==sent.off){sent.off=F.off;post({t:'off',v:!!F.off})}}
 window.__dbf={
  open(name,real){F=FACES.find(f=>f.name===name);if(!F){post({t:'error',m:'no face '+name});return}
   if(F.name==='BPM COUNTER')bpmFace(F);
+  wire(F);
   post({t:'params',p:F.P.map(p=>({k:p.k,l:p.l,lo:p.lo,hi:p.hi,n:p.o?p.o.length:null}))});},
  /* real: {label:{lo,hi,d,v,o,sc,lg}} for the labels the plug-in has */
  bind(real){for(const[l,r]of Object.entries(real)){const j=F.ix[l];if(j==null)continue;const p=F.P[j];bound[l]=1;scale[l]=r.sc||1;
    if(p.k==='k'){p.lo=r.lo*(r.sc||1);p.hi=r.hi*(r.sc||1);p.lg=!!(p.lg&&p.lo>0);if(r.o){p.nm=r.o;p.lg=false;p.u='int'}}
    else if(p.k==='s'&&r.o&&r.o.length!==p.o.length)p.o=r.o;
    p.d=Math.min(1,Math.max(0,inv(p,r.d*(r.sc||1))));F.n[j]=Math.min(1,Math.max(0,inv(p,r.v*(r.sc||1))));sent[j]=F.n[j]}
+  for(const m of MIR)if(m.F===F&&bound[F.P[m.j].l])putMirror(m.j);
   F.stale=true;dirty=true;post({t:'bound',n:Object.keys(bound).length,of:F.P.length});},
  /* the plug-in's values now (preset, automation, undo); a control under the finger keeps its own */
- values(vs){for(const[l,v]of Object.entries(vs)){const j=F.ix[l];if(j==null||j===held)continue;const n=Math.min(1,Math.max(0,inv(F.P[j],v*(scale[l]||1))));if(Math.abs(n-F.n[j])>1e-6){F.n[j]=n;sent[j]=n;F.stale=true;dirty=true}}},
+ values(vs){for(const[l,v]of Object.entries(vs)){const j=F.ix[l];if(j==null||j===held)continue;const n=Math.min(1,Math.max(0,inv(F.P[j],v*(scale[l]||1))));if(Math.abs(n-F.n[j])>1e-6){F.n[j]=n;sent[j]=n;putMirror(j);F.stale=true;dirty=true}}},
  slot(off,wet){if(F.off!==off){F.off=off;sent.off=off;F.stale=true;dirty=true}if(wet!=null&&F.wet!==wet){F.wet=wet;sent.wet=wet;F.stale=true;dirty=true}},
  /* PRISM EQ: the plug-in's bands, modes and output knobs (UI/PluginFaceSources.swift) */
  state(e){if(!F||!F.E)return;const E=F.E;if(e.bands)E.bands=e.bands.map(b=>Object.assign({},b));for(const x of EK)if(x in e)E[x]=e[x]==null?undefined:e[x];
@@ -78,6 +80,61 @@ window.__dbf={
  feed(s){ingest(b64f(s));fresh=true},
  ingest(f32){ingest(f32);fresh=true}
 };
+
+
+/* ---- controls the design keeps in its own state, tied to real parameters ----
+   mirrors: a parameter the face draws from its own state (DETONATOR's steps live in F.E.s); the
+   face gets a hidden control of the parameter's name so it binds, and the two are kept in step.
+   proxies: one panel control that edits whichever parameter is picked (TAPGRID's LEVEL, PAN, TONE
+   and PITCH edit the selected tap's). Both only run once the plug-in has bound the parameter. */
+const MIR=[],PRX=[];
+function mirror(F,l,lo,hi,get,put){const p={k:'k',l,lo,hi,u:'',lg:false,d:0};F.P.push(p);const j=F.P.length-1;F.ix[l]=j;p.d=Math.min(1,Math.max(0,inv(p,get(F))));F.n[j]=p.d;MIR.push({F,j,get,put})}
+function proxy(F,l,target){const j=F.ix[l];if(j!=null)PRX.push({F,j,target,last:null,tl:null})}
+function wire(F){if(F.wired)return;F.wired=1;
+ if(F.name==='DETONATOR')['FILTER','DRIVE','PAN','GATE'].forEach((l,r)=>{for(let i=0;i<16;i++)mirror(F,l+' STEP '+(i+1),r===2?-100:0,100,F=>F.E.s[r][i]*100,(F,v)=>{F.E.s[r][i]=v/100})});
+ if(F.name==='TAPGRID'||F.name==='MULTI-TAP DESIGNER'){const sel=F=>Math.max(1,Math.min(Math.round(F.g('TAPS')),Math.round(F.g('TAP'))));for(const l of['LEVEL','PAN','TONE','PITCH'])proxy(F,l,F=>'T'+sel(F)+' '+l)}}
+function syncWired(){if(!F)return;
+ for(const m of MIR){if(m.F!==F||!bound[F.P[m.j].l])continue;const n=Math.min(1,Math.max(0,inv(F.P[m.j],m.get(F))));if(Math.abs(n-F.n[m.j])>1e-9)F.n[m.j]=n}
+ for(const m of PRX){if(m.F!==F)continue;const tl=m.target(F),tj=F.ix[tl];if(tj==null||!bound[tl])continue;const P=F.P[m.j],T=F.P[tj];
+  if(m.last!=null&&m.tl===tl&&F.n[m.j]!==m.last)F.n[tj]=Math.min(1,Math.max(0,inv(T,val(P,F.n[m.j]))));
+  else F.n[m.j]=Math.min(1,Math.max(0,inv(P,val(T,F.n[tj]))));m.last=F.n[m.j];m.tl=tl}}
+function putMirror(j){const m=MIR.find(m=>m.F===F&&m.j===j);if(m){m.put(F,val(F.P[j],F.n[j]));F.ver=(F.ver||0)+1}}
+
+/* ---- screen parts the design draws as the plug-in's settings, made to answer touch ----
+   Added after the face lays itself out (schrome), to the screens that have no touch of their own:
+   the crossovers on a bands display and the frequency lines on a spectrum drag sideways, DOWNSHIFT's
+   gear stick slots into each gear, SWINGSHIFT's swung row moves the off-beat, TAPGRID's pads pick
+   a tap (and add taps up to it). */
+const BX={l:32},LINES={'QUADPRESS':[['Bands',['X1','X2','X3'],{...BX,tab:'qb'}]],'SCORCH':[['Bands',['CROSSOVER 1','CROSSOVER 2','CROSSOVER 3'],BX]],
+ 'BLAST RADIUS':[['Bands',['CROSSOVER 1','CROSSOVER 2','CROSSOVER 3'],BX]],'COLOR GLOW':[['Bands',['LOW XOVER','HIGH XOVER'],BX]],'MULTIPRESSOR':[['Crossovers',['LOW X','HIGH X'],BX]],
+ 'FINISHER':[['Bands',['DX1','DX2','DX3'],{...BX,pg:1,t0:'Bands'}],['Bands',['EX1','EX2','EX3'],{...BX,pg:2}],['Width',['IX1','IX2','IX3'],{...BX,pg:3,t0:'Width'}]],'DEFUSE':[['Resonances',['FOCUS LOW','FOCUS HIGH']]],'DOWNSHIFT':[['Band',['BAND LOW','BAND HIGH']]],
+ /* SUPER SAMPLER's spectrum is cut at half the sample rate: the cut follows the finger */
+ 'SUPER SAMPLER':[['Spectrum',['RATE'],{k:2}]]};
+const setV=(F,l,v)=>{const j=F.ix[l];if(j!=null)F.n[j]=Math.min(1,Math.max(0,inv(F.P[j],v)))};
+/* lines on a frequency display: the nearest one (within reach) follows the finger sideways; with
+   several, each stays between its neighbours. A press between lines picks that band (tab). pg: on
+   that page only; t0: only while the screen shows its first view (the bands, not their history). */
+function hzPtr(labs,o={}){const L=o.l??34,R=o.r??8,k=o.k||1,PX=(x,w)=>{const pw=w-12-L-R;return[(x-6-L)/pw,pw]},at=(F,l)=>hzU(F.g(l)/k);
+ return{down(F,x,y,w,h){F.st.xo=null;if(o.t0&&F.tab[o.t0])return;const[u,pw]=PX(x,w);let b=-1,bd=labs.length>1?26:1e9;labs.forEach((l,i)=>{const d=Math.abs(at(F,l)-u)*pw;if(d<bd){bd=d;b=i}});F.st.xo=b;
+   if(b<0&&o.tab){let t=0;while(t<labs.length&&u>at(F,labs[t]))t++;F.tab[o.tab]=t;F.stale=true}else this.move(F,x,y,w,h)},
+  move(F,x,y,w,h){const b=F.st.xo;if(b==null||b<0)return;const[u]=PX(x,w),p=F.P[F.ix[labs[b]]],gap=1.08;
+   let f=uHz(Math.min(1,Math.max(0,u)))*k;if(b>0)f=Math.max(f,F.g(labs[b-1])*gap);if(b<labs.length-1)f=Math.min(f,F.g(labs[b+1])/gap);setV(F,labs[b],Math.min(p.hi,Math.max(p.lo,f)))},
+  up(F){F.st.xo=null}}}
+/* SWINGSHIFT: sideways on the swung row moves the off-beat (SWING, straight at 50 %) */
+const swingPtr={down(F,x,y,w,h){this.move(F,x,y,w,h)},move(F,x,y,w,h){const pw=w-12-60-8,u=(x-6-60)/pw,n=(F.g('GRID')?4:2)*4,r=u*n/2-Math.floor(u*n/2),p=F.P[F.ix.SWING];setV(F,'SWING',Math.min(p.hi,Math.max(p.lo,r*100)))},up(){}};
+const gearPtr={down(F,x,y,w,h){this.move(F,x,y,w,h)},move(F,x,y,w,h){const W0=w-12,H0=h-12,X=x-6,Y=y-6,y1=H0*.36,py=y1+10,ph=H0-py-6,
+  P0=[[W0/2,py+ph*.2],[W0/2-W0*.28,py+ph*.8],[W0/2+W0*.28,py+ph*.8]],mid=py+ph/2;
+  /* the stick moves along the gate: across the middle, then up or down a slot */
+  let g=-1;if(Math.abs(Y-mid)>ph*.12){let bd=1e9;P0.forEach((q,i)=>{const d=Math.abs(q[0]-X)+(Y<mid===(i===0)?0:1e6);if(d<bd){bd=d;g=i}})}
+  if(g>=0&&Math.abs(P0[g][0]-X)<W0*.16){const j=F.ix.GEAR;F.n[j]=g/(F.P[j].o.length-1)}},up(){}};
+const padPtr=ty=>({down(F,x,y,w,h){const W0=w-12,H0=h-ty-6,cw=(W0-4)/13,hh=H0/2-4,X=x-6,Y=y-6,i=Math.floor((X-2)/cw)+13*(Y>2+hh+3?1:0);if(i<0||i>25)return;
+  if(i+1>Math.round(F.g('TAPS')))setV(F,'TAPS',i+1);setV(F,'TAP',i+1)},move(){},up(){}});
+const schrome0=schrome;schrome=function(F,c,k){schrome0(F,c,k);
+ const add=(it,ptr)=>{if(!F.hits.some(h=>h.x===it.x&&h.y===it.y&&(h.ptr||h.sd)))F.hits.push({x:it.x,y:it.y,w:it.w,h:it.h,ns:1,ptr})};
+ for(const[t,labs,o={}]of LINES[F.name]||[])if((o.pg??(F.pg||0))===(F.pg||0)&&labs.every(l=>F.ix[l]!=null))for(const it of F.items)if(it.t==='s'&&it.title===t)add(it,hzPtr(labs,o));
+ if(F.name==='SWINGSHIFT'&&F.ix.SWING!=null){const it=F.items.find(it=>it.t==='s'&&it.title==='Straight and swung');if(it)add(it,swingPtr)}
+ if(F.name==='DOWNSHIFT'&&F.ix.GEAR!=null){const it=F.items.find(it=>it.t==='s'&&!it.title&&!it.tabs);if(it)add(it,gearPtr)}
+ if(F.name==='TAPGRID'){const it=F.items.find(it=>it.t==='s'&&it.title==='Taps');if(it)add(it,padPtr(it.ty||6))}};
 
 /* ---- touch: the approved page's full-screen handlers, the canvas upright ---- */
 let dr=null;const pts=new Map();let last={};
@@ -116,7 +173,7 @@ function wheel(e){const h=F&&F.hits&&F.hits.find(z=>z.ptr&&z.ptr.pinch);if(h){be
 /* ---- drawing ---- */
 function frame(){requestAnimationFrame(frame);if(!F)return;
  if(fresh){fresh=false;S.upd(total/SR);if(tempo)S.b=S.t*tempo/60;F.gq=null;F.gr=null;if(F.st){F.st.tk=null;F.st.pk0=null}dirty=true}
- if(!dirty)return;dirty=false;try{paint(F,cv,ch,k)}catch(e){post({t:'error',m:F.name+': '+e.message})}sendChanges()}
+ if(!dirty)return;dirty=false;syncWired();try{paint(F,cv,ch,k)}catch(e){post({t:'error',m:F.name+': '+e.message})}sendChanges()}
 addEventListener('DOMContentLoaded',()=>{cv=document.getElementById('fc');size();addEventListener('resize',size);
  cv.addEventListener('pointerdown',down);cv.addEventListener('pointermove',move);cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);cv.addEventListener('wheel',wheel,{passive:false});
  requestAnimationFrame(frame);post({t:'ready'})});
