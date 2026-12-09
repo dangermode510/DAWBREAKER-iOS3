@@ -120,9 +120,15 @@ final class ControlSurfaceOutput {
         buffer.withUnsafeMutableBytes { raw in
             let list = raw.baseAddress!.assumingMemoryBound(to: MIDIPacketList.self)
             var packet = MIDIPacketListInit(list)
+            // Swift imports MIDIPacketListAdd as non-optional, so a full list can't be detected
+            // from its result: count the bytes here instead (list header, then per packet its
+            // time stamp, length, data and up to 4 bytes of alignment padding).
+            var used = MemoryLayout<UInt32>.size
             for m in messages where !m.isEmpty {
-                guard let next = MIDIPacketListAdd(list, raw.count, packet, 0, m.count, m) else { break }
-                packet = next
+                let need = MemoryLayout<MIDITimeStamp>.size + MemoryLayout<UInt16>.size + m.count + 4
+                guard used + need <= raw.count else { break }
+                packet = MIDIPacketListAdd(list, raw.count, packet, 0, m.count, m)
+                used += need
             }
             MIDISend(port, dest, list)
         }
