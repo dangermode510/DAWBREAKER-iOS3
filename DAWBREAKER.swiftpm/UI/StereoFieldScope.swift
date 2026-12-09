@@ -246,7 +246,7 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         for (t, y) in zip(meterLabels, [layout.meterTop + 6, mid, layout.meterBottom - 6]) {
             t.frame = CGRect(x: layout.meterX + 11, y: y - 9, width: 26, height: 18)
         }
-        place(title, at: layout.title, width: 200)
+        place(title, at: layout.title, width: StereoScopeLayout.titleWidth)
         place(leftLabel, at: layout.leftLabel, width: 20)
         place(rightLabel, at: layout.rightLabel, width: 20)
         keysFrame.frame = layout.keysFrame

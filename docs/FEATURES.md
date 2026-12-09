@@ -1,3 +1,5 @@
+## Vectorscope view keys never covered
+- **Next build:** Engine/StereoFieldTap.swift StereoScopeLayout: keys 36–50 pt wide by the scope's width; the mode title (StereoScopeLayout.titleWidth 104 pt) centred level with the keys only when it clears them and the meter, else on a line under the keys (field top 28 pt below the keys). UI/StereoFieldScope.swift places the title at that width. tools/stereofield/render.sh takes SCOPE_W / SCOPE_H.
 ## Smooth Mixer trackpad scrolling
 - **Next build:** UI/AxisLockedScroll.swift `noPointerHover()` is now `PointerScrollRest`: a pointer pan (no touches) on the enclosing UIScrollView turns `PointerScrollBox.sliding` on, the content's `allowsHitTesting` goes off (no hover, cursor claims or hover tags on strips sliding under the resting pointer), and it comes back once `PointerScrollRestRule.settled` (no pan, no coast; rechecked every 0.08 s only while a coast runs). Mixer strip row + master scroll. UI/ToolCursor.swift `PointerMoveRule`: the window hover watcher skips reports with no move. UI/SpatialFXArt.swift DOWNSHIFT gear gate gets a PressGate. tools/mixer R POINTER REST.
 ## PRISM EQ Spatial layout

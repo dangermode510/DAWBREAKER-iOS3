@@ -11,7 +11,8 @@ import Foundation
 let out = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "."
 let kind = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "stereo"
 let rate = 48_000.0, frame = 800, frames = 90
-let size = CGSize(width: 760, height: 380)
+let env = ProcessInfo.processInfo.environment
+let size = CGSize(width: Double(env["SCOPE_W"] ?? "") ?? 760, height: Double(env["SCOPE_H"] ?? "") ?? 380)
 
 var seed: UInt64 = 0x5EED
 func white() -> Float {

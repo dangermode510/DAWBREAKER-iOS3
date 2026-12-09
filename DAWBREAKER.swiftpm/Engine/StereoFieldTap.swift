@@ -443,19 +443,39 @@ struct StereoScopeLayout {
         max(1, min(screen, (Self.maxPixels / max(dotArea.width * dotArea.height, 1)).squareRoot()))
     }
 
+    /// Room for the longest mode name ("Polar Sample", 14 pt semibold) and the gap kept around it.
+    static let titleWidth: CGFloat = 104
+    static let titleGap: CGFloat = 8
+    /// The mode keys never shrink below this (an icon and its margins).
+    static let minKeyWidth: CGFloat = 36
+
     init(size: CGSize, mode: StereoScopeMode) {
         self.size = size
         self.mode = mode
         let w = size.width, h = size.height
-        let key = CGSize(width: 50, height: 32)
+        // The keys keep their full width down to a narrow screen, then share what is left.
+        let key = CGSize(width: max(Self.minKeyWidth, min(50, (w - 20) / 3)), height: 32)
         keysFrame = CGRect(x: 10, y: 6, width: key.width * 3, height: key.height)
         keys = (0..<3).map { CGRect(x: 10 + CGFloat($0) * key.width, y: 6, width: key.width, height: key.height) }
         meterX = w - 34
-        let top: CGFloat = 44, floorY = h - 20
-        meterTop = top - 2; meterBottom = floorY
         let fieldMinX: CGFloat = 26, fieldMaxX = meterX - 26
         let midX = (fieldMinX + fieldMaxX) / 2
-        title = CGPoint(x: midX, y: keysFrame.midY)
+        // The mode's name sits centred on the field, level with the keys, when it fits there
+        // clear of the keys and the meter; slid right of the keys when the centre would touch
+        // them; on its own line under the keys (the field a line lower) when the row is too narrow.
+        let besideMin = keysFrame.maxX + Self.titleGap + Self.titleWidth / 2
+        let besideMax = meterX - Self.titleGap - Self.titleWidth / 2
+        let top: CGFloat
+        if besideMin <= besideMax {
+            title = CGPoint(x: min(max(midX, besideMin), besideMax), y: keysFrame.midY)
+            top = 44
+        } else {
+            title = CGPoint(x: min(max(midX, 10 + Self.titleWidth / 2), max(10 + Self.titleWidth / 2, w - 10 - Self.titleWidth / 2)),
+                            y: keysFrame.maxY + 12)
+            top = keysFrame.maxY + 28
+        }
+        let floorY = h - 20
+        meterTop = top - 2; meterBottom = floorY
         if mode == .lissajous {
             let half = max(1, min((floorY - top) / 2, (fieldMaxX - fieldMinX) / 2))
             centre = CGPoint(x: midX, y: floorY - half)

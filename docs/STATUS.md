@@ -15,6 +15,11 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
 - The model loads only while stems are split and is let go after. Sounds split before this update are split again the next time their stems are asked for. Split time grows with overlap: expect a few minutes for a 3-minute song at 8. The app download grows by about 457 MB.
 - Checks: the separation around the network equals the training code's own separation at overlap 8 (largest difference 0.0007 % of the vocal's peak on a 16-second test mix; vocal 12.8 dB SDR against the clean voice); 16-bit precision holds (no overflow, 0.2 % difference); tools/vocalmodel, autoanalysis, uicalls, names. No audio-thread change, so no CPU check. Not yet built for iPad or tried on a device.
 
+## What changed (2026-12-09): vectorscope view keys never covered
+
+- **Stereo field scopes** (STEREO SPREAD, FINISHER's IMAGER page and the Stereo field screen on the stock effect faces): the three view keys (Polar Level, Polar Sample, Lissajous) are always shown whole. The view's name used to sit centred over the field and covered the third key whenever the scope was narrow. It now sits beside the keys when there is room, and on its own line under them when there isn't, with the field drawn a line lower. On very narrow scopes the keys share the width instead of running off.
+- Checks on Linux: tools/stereofield (layout drawn at 260, 420 and 760 pt wide), tools/scopefeed, tools/uicalls, tools/names. Not yet built for iPad or tried on a device.
+
 ## What changed (2026-12-09): smoother trackpad scrolling in the Mixer
 
 - **Two-finger trackpad and mouse scrolling in the Mixer** no longer makes the strips skip. The pointer rests while the strips slide under it, and every knob, key and fader passing beneath it used to react to the pointer frame after frame (working out a pointer shape, then letting it go). While a trackpad or mouse scroll moves the strips, and through its coast, the controls now ignore the pointer; once the scroll settles the control under the pointer reacts again. The master strip's own scroll works the same way. Touch scrolling is unchanged.
