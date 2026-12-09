@@ -41,9 +41,9 @@ extension Session {
         engine.prunePlayers(keeping: Set(project.tracks.filter { $0.kind == .midi }.map(\.id)))
     }
 
-    /// True while letter keys are piano keys: only while Caps Lock has turned the typing keyboard
-    /// on, never because a Play Surface is open. Notes go to the selected track; the next Caps
-    /// Lock press gives every letter shortcut back straight away.
+    /// True while letter keys are piano keys: only while the Caps Lock light is on, never because
+    /// a Play Surface is open. Notes go to the selected track; turning Caps Lock off gives every
+    /// letter shortcut back straight away.
     var typingOwnsKeys: Bool { editorTypingOn }
 
     /// A TYPING key on screen was pressed: it only shows the state, Caps Lock is the switch.

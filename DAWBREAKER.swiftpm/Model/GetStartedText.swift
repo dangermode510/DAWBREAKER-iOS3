@@ -84,7 +84,7 @@ enum GetStartedText {
           text: "Tap for the click; hold for the count-in length and the metronome options. A small lamp shows the count-in is on.",
           spot: .metronome, panels: .closed, keys: "K · Shift-K"),
         S(id: "screen.typing", chapter: .screen, title: "Musical typing",
-          text: "With a hardware keyboard, musical typing turns the letter keys into a piano for the selected track. Caps Lock is its one switch: press it to turn typing on, press it again to turn it off; the TYPING lamp shows which. While it is on, plain letters play notes instead of running shortcuts. Opening a Play Surface leaves it as it is.",
+          text: "With a hardware keyboard, musical typing turns the letter keys into a piano for the selected track. Caps Lock is its one switch: typing is on while the Caps Lock light is on and off while it is off; the TYPING lamp shows the same. While it is on, plain letters play notes instead of running shortcuts. Opening a Play Surface leaves it as it is.",
           spot: .typing, panels: .closed, keys: "Caps Lock"),
         S(id: "screen.settings", chapter: .screen, title: "Settings",
           text: "App Settings (audio devices, latency, MIDI, appearance, keyboard shortcuts, the self-test) and Project Settings (tempo, metronome, recording). Appearance picks the theme: Precision Dark (the default) or Spatial, and its colours. View holds the cursor shapes, track colours, automatic crossfades and zero-crossing edits.",

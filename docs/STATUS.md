@@ -81,9 +81,9 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
 
 ## What changed (2026-12-09): Caps Lock turns the typing keyboard on and off
 
-- Caps Lock is now the one switch for the typing keyboard: press it once and the letter keys
-  play notes, press it again and they are shortcuts again. If Caps Lock is already on when the
-  app opens, typing comes on with the first key.
+- Caps Lock is now the one switch for the typing keyboard: while the Caps Lock light is on the
+  letter keys play notes and the TYPING lamp is lit; with the light off they are shortcuts and
+  the lamp is dark. Typing follows the light itself, so the two can never end up opposite.
 - Opening a Play Surface no longer turns the typing keyboard on.
 - ⌘T no longer switches typing (in the piano roll it still splits notes at the playhead). The
   TYPING keys in the top bar and the piano roll header show whether typing is on; pressing one

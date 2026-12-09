@@ -329,7 +329,7 @@ final class Session: ObservableObject {
     @Published var velocityLaneFolded = true
 
     /// Musical typing: the letter keys play notes. Caps Lock is its only switch (UI/KeyHost.swift):
-    /// each press turns it on or off. Off by default so E / X / B / P and the other view keys keep
+    /// on exactly while the Caps Lock light is on. Off by default so E / X / B / P and the other view keys keep
     /// opening and closing windows; opening a Play Surface leaves it as it is.
     @Published var editorTypingOn = false
     /// Step Input (Step Recording, the Capture key's menu): keys enter notes one step at a time
