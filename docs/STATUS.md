@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-09): CONSOLE E Basic and Advanced, DOWNSHIFT gear gate, FLANGER turbine
+
+- **CONSOLE E opens on its hardware faceplate again**, exactly as before. Press **ADVANCED** (the key in the empty panel under OVERLOAD) for the Advanced screen: every control on three pages (Equaliser and filters, Dynamics, Input and output) with a live waveform, spectrum, stereo field and the strip's level, compressor, gate and overload meters. **BASIC** at the top turns back. The window keeps the plate's shape on both screens.
+- **DOWNSHIFT has a gear gate** beside the loop display: 1.5× at the top, 2× and 4× at the foot. Tap a gear or drag the knob into one; it springs into its slot. The speed and the pitch drop are shown with it. The GEAR keys in the header still work.
+- **FLANGER has a turbine** beside the comb display: the blades turn at the sweep rate (or the tempo's when synced), the comb's notches sweep through as rings as deep as the feedback, and the rim flares with the output. It rests when the sound stops.
+- No sound, parameter, preset or automation changes.
+- Checks: uicalls, names, idlemotion, stockhybrid. Not yet built for iPad.
+
 ## What changed (2026-12-09): Spatial faces for the stock Audio FX and MIDI FX
 
 - **A new look.** Every stock Audio FX and MIDI FX opens in smoked glass with machined metal knobs, dark display wells and one muted accent colour, in every palette. The vintage EQs and compressors, the instruments and the 500-series keep their own faces.

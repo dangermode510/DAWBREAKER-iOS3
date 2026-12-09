@@ -354,9 +354,11 @@ enum SpatialFXEchoes {
 
 // MARK: CONSOLE E
 
-/// The channel strip on three pages, every control the strip has.
+/// CONSOLE E's Advanced screen: the whole strip on three pages, with live displays and the
+/// strip's own meters, in the plate's shape. BASIC turns back to the hardware plate.
 struct SpatialFXConsoleFace: View {
     let instance: KitInstance
+    let basic: () -> Void
     @State private var page = 0
 
     private static let pages: [(String, [String])] = [
@@ -368,13 +370,21 @@ struct SpatialFXConsoleFace: View {
     var body: some View {
         let d = instance.definition
         VStack(spacing: KitFaceLayout.gap) {
-            FaceHeader(d.name, "Channel strip", status: "")
+            FaceHeader(d.name, "Channel strip, advanced", status: "") {
+                FaceActionKey(title: "BASIC", symbol: "rectangle.portrait", width: 130) { basic() }
+            }
             HStack(spacing: KitFaceLayout.gap) {
                 SpatialFXDisplayView(kind: .wave)
                 SpatialFXConsoleMeters()
                     .frame(width: 300)
             }
-            .frame(maxHeight: .infinity)
+            .frame(height: 290)
+            HStack(spacing: KitFaceLayout.gap) {
+                SpatialFXDisplayView(kind: .spectrum)
+                SpatialFXDisplayView(kind: .field)
+                    .frame(width: 300)
+            }
+            .frame(height: 290)
             HStack(spacing: 7) {
                 ForEach(SpatialFXConsoleFace.pages.indices, id: \.self) { i in
                     SpatialFXPageKey(title: SpatialFXConsoleFace.pages[i].0, on: i == page) { page = i }
@@ -383,10 +393,10 @@ struct SpatialFXConsoleFace: View {
             .frame(height: 38)
             VStack(spacing: KitFaceLayout.gap) {
                 ForEach(SpatialFXConsoleFace.pages[page].1, id: \.self) { name in
-                    SpatialFXControlPlate(title: name.capitalized, specs: specs(name), perRow: 9)
+                    SpatialFXControlPlate(title: name.capitalized, specs: specs(name), perRow: 8)
                 }
             }
-            .frame(height: 400)
+            .frame(maxHeight: .infinity)
         }
     }
 

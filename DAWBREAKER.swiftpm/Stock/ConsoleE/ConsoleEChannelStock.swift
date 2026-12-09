@@ -30,11 +30,8 @@ extension ConsoleEChannel {
                               ],
                               effect: { ConsoleEChannelDSP() })
         d.accent = Color(red: 0.86, green: 0.78, blue: 0.55)
-        d.face = { i in
-            AnyView(InstrumentFaceRoot(instance: i, accent: .consoleEChannel, design: CGSize(width: 1020, height: 760)) {
-                SpatialFXConsoleFace(instance: i)
-            })
-        }
+        d.face = { InstrumentFaces.consoleEChannel($0) }
+        d.plate = WindowPlate(size: ConsoleEFaceArt.size, openWidth: ConsoleEFaceArt.openWidth)
         return d
     }()
 }

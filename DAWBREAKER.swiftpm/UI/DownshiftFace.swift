@@ -68,10 +68,14 @@ struct DownshiftFace: View {
                 DSHeader(model: model, live: live, patch: p)
                     .stockHybridPlate(paletteWatch.panel, corner: 10)
                 DSLoopRow(model: model, patch: p)
-                DSLoopDisplay(live: live, patch: p)
-                    .frame(height: 166)
-                    .padding(6)
-                    .stockHybridWell(paletteWatch.well, corner: 10)
+                HStack(spacing: 12) {
+                    DSLoopDisplay(live: live, patch: p)
+                        .frame(height: 166)
+                        .padding(6)
+                        .stockHybridWell(paletteWatch.well, corner: 10)
+                    DownshiftGearGate(gear: p.gear) { i in model.set("GEAR") { $0.gear = i } }
+                        .frame(width: 250, height: 178)
+                }
                 DSControls(model: model, patch: p)
             }
             .padding(14)

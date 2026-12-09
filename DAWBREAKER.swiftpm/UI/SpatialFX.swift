@@ -106,7 +106,7 @@ enum SpatialFX {
         add("truephase", .pewter, [.wave, .meters])
         add("mirror", .teal, [.wave, .field])
         add("defuse", .sage, [.gram, .wave])
-        add("consoleechannel", .amber, [.spectrum, .reduction, .field])
+        add("consoleechannel", .amber, [])
         // Dynamics
         add("studioadaptivelimiter", .sage, [.spectrum, .field])
         add("studiocompressor", .ice, [.spectrum, .reduction, .meters])

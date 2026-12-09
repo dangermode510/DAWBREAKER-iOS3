@@ -1,3 +1,5 @@
+## CONSOLE E Basic and Advanced screens, DOWNSHIFT gear gate, FLANGER turbine
+- **Next build:** UI/SpatialFXArt.swift (ConsoleEFaces: hardware plate with ADVANCED, Spatial pages with BASIC; DownshiftGearGate; FlangerTurbine), UI/ConsoleEFace.swift consoleEHardware, Stock/ConsoleE/ConsoleEChannelStock.swift plate restored.
 ## Spatial faces for the stock Audio FX and MIDI FX
 - **Next build:** UI/SpatialFX.swift (the look, the `spatialFX` environment value, accents and live columns per plug-in), UI/SpatialFXFeed.swift + UI/SpatialFXScreens.swift (live spectrum, waveform, spectrogram, gain reduction, levels, correlation, in / out, scope), UI/SpatialFXFaces.swift (dynamics, distortion, delay, imaging, metering and utility faces; CONSOLE E on three pages); Engine/KitCore.swift KitFaceTap feeds an open face.
 ## Selected track headers highlighted

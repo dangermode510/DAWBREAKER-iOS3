@@ -19,7 +19,13 @@ extension FaceAccent {
 }
 
 extension InstrumentFaces {
+    /// The hardware plate, with ADVANCED for the Spatial pages (UI/SpatialFXArt.swift).
     @MainActor static func consoleEChannel(_ i: KitInstance) -> AnyView {
+        AnyView(ConsoleEFaces(instance: i))
+    }
+
+    /// The hardware plate alone.
+    @MainActor static func consoleEHardware(_ i: KitInstance) -> AnyView {
         let art = VintageArt(plate: ConsoleEFaceArt.plate, size: ConsoleEFaceArt.size, parts: [:], meters: [:])
         return AnyView(VintageFaceRoot(instance: i, art: art, panel: ConsoleEFaceArt.panel, accent: .consoleEChannel) { s in
             ConsoleEChannelFace(instance: i, s: s)

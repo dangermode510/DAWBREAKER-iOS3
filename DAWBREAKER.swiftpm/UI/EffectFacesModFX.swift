@@ -91,9 +91,16 @@ private struct FlangerFace: View {
                     FaceLatch("flanger.invert", title: "INVERT", width: 104, height: 32)
                 }
             }
-            FlangerScreen(left: meters.values.first ?? 1, right: meters.values.count > 1 ? meters.values[1] : 1,
-                          feedback: face.value("flanger.feedback") / 100, invert: face.on("flanger.invert"))
-                .frame(maxHeight: .infinity)
+            HStack(spacing: KitFaceLayout.gap) {
+                FlangerTurbine(rate: sync ? TempoSync.hz(tempo: ModuleClock.tempo, division: face.index("flanger.division")) : face.value("flanger.rate"),
+                               depth: face.value("flanger.depth") / 100,
+                               delay: face.spec("flanger.delay").normalized(face.value("flanger.delay")),
+                               feedback: face.value("flanger.feedback") / 100)
+                    .aspectRatio(1, contentMode: .fit)
+                FlangerScreen(left: meters.values.first ?? 1, right: meters.values.count > 1 ? meters.values[1] : 1,
+                              feedback: face.value("flanger.feedback") / 100, invert: face.on("flanger.invert"))
+            }
+            .frame(maxHeight: .infinity)
             HStack(spacing: KitFaceLayout.gap) {
                 FacePlate("SWEEP", titleSize: 17, padding: 10) {
                     HStack(alignment: .top, spacing: 8) {
