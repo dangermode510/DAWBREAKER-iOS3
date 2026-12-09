@@ -243,6 +243,8 @@ final class AudioAnalysisCenter: ObservableObject {
             if analysis?.version != FileAnalysis.currentVersion { analysis = nil }
             // Stems whose files were removed (Clear, or by hand) are split again.
             if let set = analysis?.stems, !self.stemsExist(set, hash: hash) { analysis?.stems = nil }
+            // Stems split before the vocal model came (or by an older one) are split again.
+            if let set = analysis?.stems, let tag = VocalStemsAI.tag, set.vocalModel != tag { analysis?.stems = nil }
             switch job.work {
             case .detect:
                 if analysis == nil { analysis = Self.detect(url) }
@@ -403,6 +405,10 @@ final class AudioAnalysisCenter: ObservableObject {
             return true
         }
 
+        // With the vocal model, the stems take the first part of the bar and the vocal pass the rest.
+        let vocalPass = VocalStemsAI.tag != nil
+        let stemShare = vocalPass ? 0.3 : 1.0
+        let stemProgress: (Double) -> Void = { progress($0 * stemShare) }
         var names: [String] = []
         var byAI = false
         var ok = false
@@ -413,7 +419,7 @@ final class AudioAnalysisCenter: ObservableObject {
             let all = sources + ["INSTRUMENTAL"]
             let urls = all.map { temp.appendingPathComponent("\($0).wav") }
             if let done = DemucsStems.separate(left: source.left, right: source.right, count: source.frames,
-                                               outputs: outs, to: urls, progress: progress, keepGoing: keepGoing) {
+                                               outputs: outs, to: urls, progress: stemProgress, keepGoing: keepGoing) {
                 ok = done; byAI = true; names = all
             }
         }
@@ -423,8 +429,29 @@ final class AudioAnalysisCenter: ObservableObject {
             let all = stems.map(\.name) + ["INSTRUMENTAL"]
             let urls = all.map { temp.appendingPathComponent("\($0).wav") }
             ok = StemSeparator.separate(left: source.left, right: source.right, count: source.frames, sampleRate: rate,
-                                        outputs: outs, to: urls, progress: progress, keepGoing: keepGoing)
+                                        outputs: outs, to: urls, progress: stemProgress, keepGoing: keepGoing)
             names = all
+        }
+        // VOCALS and INSTRUMENTAL again from the vocal model (Engine/VocalSeparatorAI.swift), over
+        // the stem splitter's. If it can't run, the splitter's stay.
+        var vocalModel: String? = nil
+        if ok, vocalPass, !isCancelled(path) {
+            let v = VocalStemsAI.separate(left: source.left, right: source.right, count: source.frames,
+                                          vocalsURL: temp.appendingPathComponent("VOCALS.fv4.wav"),
+                                          instrumentalURL: temp.appendingPathComponent("INSTRUMENTAL.fv4.wav"),
+                                          progress: { progress(stemShare + $0 * (1 - stemShare)) }, keepGoing: keepGoing)
+            if v == true {
+                let fm = FileManager.default
+                for name in ["VOCALS", "INSTRUMENTAL"] {
+                    let target = temp.appendingPathComponent("\(name).wav")
+                    try? fm.removeItem(at: target)
+                    try? fm.moveItem(at: temp.appendingPathComponent("\(name).fv4.wav"), to: target)
+                }
+                vocalModel = VocalStemsAI.tag
+            } else {
+                for name in ["VOCALS", "INSTRUMENTAL"] { try? FileManager.default.removeItem(at: temp.appendingPathComponent("\(name).fv4.wav")) }
+                if v == false { ok = false }                     // stopped or couldn't write
+            }
         }
         guard ok, !isCancelled(path) else { try? FileManager.default.removeItem(at: temp); return nil }
         try? FileManager.default.removeItem(at: dir)
@@ -433,6 +460,7 @@ final class AudioAnalysisCenter: ObservableObject {
         let bytes = files.reduce(Int64(0)) { sum, f in
             sum + ((try? FileManager.default.attributesOfItem(atPath: dir.appendingPathComponent(f).path)[.size] as? NSNumber)?.int64Value ?? 0)
         }
-        return StemSet(names: names, files: files, sampleRate: rate, frames: Int64(source.frames), byAI: byAI, bytes: bytes)
+        return StemSet(names: names, files: files, sampleRate: rate, frames: Int64(source.frames), byAI: byAI, bytes: bytes,
+                       vocalModel: vocalModel)
     }
 }

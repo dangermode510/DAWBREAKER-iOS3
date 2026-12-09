@@ -91,6 +91,9 @@ struct StemSet: Codable, Equatable {
     /// Made by the stem model (else the signal-processing splitter).
     var byAI: Bool
     var bytes: Int64
+    /// The vocal model whose VOCALS and INSTRUMENTAL these are (VocalStemsAI.tag); nil when they
+    /// came from the stem splitter. A set made without the current vocal model is split again.
+    var vocalModel: String? = nil
 
     /// The file for a stem name, if this set has it.
     func file(_ name: String) -> String? { names.firstIndex(of: name).map { files[$0] } }

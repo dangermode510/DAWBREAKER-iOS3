@@ -269,6 +269,10 @@ import Foundation
         check(DemucsStems.crossfade(5).map { ($0 * 3).rounded() } == [1, 2, 3, 2, 1], "R AI STEMS: segment cross-fade must be Demucs' triangle")
         check(DemucsStems.loader.isBundled, "R AI STEMS: the HTDemucs model files must be in the app (Resources/AIModels)")
         check(abs(DemucsStems.window[1024] - 0.5) < 1e-6 && DemucsStems.window[0] == 0, "R AI STEMS: the STFT window must be torch's periodic Hann")
+        // Vocal model (Engine/VocalSeparatorAI.swift): bundled in five parts, overlap 8 unless changed.
+        check(VocalStemsAI.loader.isBundled && VocalStemsAI.loader.weightNames.count == 5,
+              "R AI VOCALS: the FV4 vocal model files must be in the app (Resources/AIModels, five weight parts)")
+        check(VocalSplit.defaultOverlap == 8 && VocalSplit.overlapChoices.contains(8), "R AI VOCALS: vocal separation overlap defaults to 8")
 
         // Placing: notes land on a new MIDI track under the source, in beats from the region start.
         let sf = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-SelfTest-\(UUID().uuidString)", isDirectory: true)

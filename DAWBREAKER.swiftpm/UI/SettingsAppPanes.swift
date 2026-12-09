@@ -804,7 +804,10 @@ struct AppAIModelsPane: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @AppStorage(DemucsStems.enabledKey) private var useAI = true
     @State private var demucsStatus = DemucsStems.loader.statusText
+    @State private var vocalStatus = VocalStemsAI.loader.statusText
     @State private var showLicense = false
+    @State private var showVocalLicense = false
+    @AppStorage(VocalSplit.overlapKey) private var vocalOverlap = VocalSplit.defaultOverlap
     @AppStorage(AutoStems.key) private var autoStems = AutoStems.onRequest.rawValue
     @ObservedObject private var analysis = AudioAnalysisCenter.shared
 
@@ -824,7 +827,7 @@ struct AppAIModelsPane: View {
                         .disabled(analysis.stemCacheBytes == 0)
                 }
             }
-            SettingsSection(header: "Stem Separation", footer: "HTDemucs (6 stems: vocals, drums, bass, guitar, piano, other), on the Neural Engine, offline. It loads only while stems are split (Stem Separation in the audio region menu, or Split in Background above) and is let go after. Use AI Models on: it does the split; off, or if the model can't load, the signal-processing splitter runs (no piano stem). It is the app's only AI model.") {
+            SettingsSection(header: "Stem Separation", footer: "HTDemucs (6 stems: vocals, drums, bass, guitar, piano, other), on the Neural Engine, offline. It loads only while stems are split (Stem Separation in the audio region menu, or Split in Background above) and is let go after. Use AI Models on: it does the split; off, or if the model can't load, the signal-processing splitter runs (no piano stem).") {
                 SettingsRow(title: "Use AI Models") { SettingsSwitch(isOn: $useAI) }
                 SettingsRow(title: "HTDemucs 6-Stem", subtitle: DemucsStems.loader.isBundled ? demucsStatus : "Model not in this build") { EmptyView() }
                 SettingsRow(title: "Licence", subtitle: "MIT License · Copyright Meta Platforms, Inc.", last: true) {
@@ -832,21 +835,41 @@ struct AppAIModelsPane: View {
                 }
             }
             // Drops down under the section and slides back up (UI/Motion.swift).
-            if showLicense {
-                Text(Self.licenseText).font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
-                    .textSelection(.enabled)
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Hardware.control))
-                    .transition(.folderDrop)
+            if showLicense { licenseCard(Self.licenseText) }
+            SettingsSection(header: "Vocal Separation", footer: "VOCALS and INSTRUMENTAL come from Mel-Band RoFormer with the FV4 vocal weights, the cleaner vocal model; the other stems still come from the 6-stem model. Vocal Overlap is how many times each moment is separated and averaged: 8 (default) is the clean setting, 16 is a little smoother and twice as slow, 2 is quick. Changing it applies to the next split; Clear Saved Stems to split a sound again.") {
+                SettingsRow(title: "Mel-Band RoFormer FV4", subtitle: VocalStemsAI.loader.isBundled ? vocalStatus : "Model not in this build") { EmptyView() }
+                SettingsRow(title: "Vocal Overlap") {
+                    SettingsChoice(options: VocalSplit.overlapChoices, selected: VocalSplit.overlapChoices.contains(vocalOverlap) ? vocalOverlap : VocalSplit.defaultOverlap,
+                                   label: { $0 == VocalSplit.defaultOverlap ? "\($0) (default)" : "\($0)" }) { vocalOverlap = $0 }
+                }
+                SettingsRow(title: "Weights", subtitle: "FV4 vocal weights · where they come from", last: true) {
+                    Button(showVocalLicense ? "Hide" : "Show") { Motion.run(.folder) { showVocalLicense.toggle() } }.buttonStyle(.plain).foregroundStyle(Hardware.accent)
+                }
             }
+            if showVocalLicense { licenseCard(Self.vocalLicenseText) }
         }
-        .onAppear { demucsStatus = DemucsStems.loader.statusText }
+        .onAppear { demucsStatus = DemucsStems.loader.statusText; vocalStatus = VocalStemsAI.loader.statusText }
+    }
+
+    private func licenseCard(_ text: String) -> some View {
+        Text(text).font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
+            .textSelection(.enabled)
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Hardware.control))
+            .transition(.folderDrop)
     }
 
     static var licenseText: String {
         guard let url = AIModelLoader.bundledFile("HTDemucs6-LICENSE", "txt"), let s = try? String(contentsOf: url) else {
             return "HTDemucs, Copyright (c) Meta Platforms, Inc. and affiliates. MIT License."
+        }
+        return s
+    }
+
+    static var vocalLicenseText: String {
+        guard let url = AIModelLoader.bundledFile("VocalFV4-LICENSE", "txt"), let s = try? String(contentsOf: url) else {
+            return "FV4 vocal weights for Mel-Band RoFormer. Published without a licence."
         }
         return s
     }

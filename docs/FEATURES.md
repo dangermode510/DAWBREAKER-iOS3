@@ -472,6 +472,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Time-stretch, Fit to Tempo, Follow Tempo and slicing on the audio right-click menu. TestFlight, 56f40d0, 1f5b122
 - Audio region menu: Tempo Detect, Pitch Detection, Stem Separation, Extract Notes, Extract Drums. TestFlight, c8317e6, 0cb455f
 - On-device stem separation (6 stems) on the Neural Engine. TestFlight, f2358fd
+- VOCALS and INSTRUMENTAL from a dedicated vocal model (Mel-Band RoFormer, FV4 vocal weights) at overlap 8; Settings › AI Models › Vocal Overlap (2 / 4 / 8 / 16). Next build, COMMIT
 - The stem model loads only while stems are split (region menu, Split in Background) and is let go after; KARATE SAMPLER no longer splits every new sound by itself. Next build, 99fbdc9
 - AI note detection model for Extract Notes and Pitch Detection (both now signal processing only). Removed, cdaa803
 - Pitch, note and tempo detection on incoming audio. TestFlight, 9957ba1

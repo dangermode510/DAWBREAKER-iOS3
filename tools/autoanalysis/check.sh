@@ -20,7 +20,7 @@ bad() { fail=$((fail + 1)); echo "  FAIL $1"; }
 
 # 1. Syntax
 for f in Model/AutoAnalysis.swift Model/AudioAnalysisCenter.swift Model/Session+AutoAnalysis.swift Engine/ScaleDetect.swift \
-         Engine/AudioAnalysis.swift Engine/StemSeparator.swift Engine/StemSeparatorAI.swift Model/ClipAnalysis.swift \
+         Engine/AudioAnalysis.swift Engine/StemSeparator.swift Engine/StemSeparatorAI.swift Engine/VocalSeparatorAI.swift Engine/VocalSeparation.swift Model/ClipAnalysis.swift \
          Model/AudioExtraction.swift Model/Session+Files.swift Model/LibraryFavorites.swift Model/Settings.swift \
          UI/AutoAnalysisViews.swift UI/LibraryPages.swift UI/TracksRegionView.swift UI/SettingsAppPanes.swift \
          UI/SettingsProjectPanes.swift Tests/AutoAnalysisSelfTest.swift; do
@@ -51,8 +51,8 @@ if has Model/Session+AutoAnalysis.swift 'AudioAnalysisCenter.shared.stems(for: u
 if grep -q 'DemucsStems.separate\|StemSeparator.separate' "$app/Model/AudioExtraction.swift"; then bad "AudioExtraction must not split stems itself any more"; else ok; fi
 if has Model/AudioAnalysisCenter.swift 'qos: .utility' && ! grep -q 'DispatchQueue.main.async {[^}]*detect(' "$app/Model/AudioAnalysisCenter.swift"; then ok; else bad "analysis runs on its utility queue"; fi
 if has Model/AudioAnalysisCenter.swift 'keepGoing: keepGoing'; then ok; else bad "splits must be pausable and cancellable"; fi
-# The stem model loads only while stems are split, never at launch, import or analysis.
-if [ "$(grep -rl 'loader\.model(' "$app" --include=*.swift | sed "s#$app/##")" = "Engine/StemSeparatorAI.swift" ]; then ok; else bad "only Stem Separation may load the AI model"; fi
+# The stem and vocal models load only while stems are split, never at launch, import or analysis.
+if [ "$(grep -rl 'loader\.model(' "$app" --include=*.swift | sed "s#$app/##" | sort | tr '\n' ' ')" = "Engine/StemSeparatorAI.swift Engine/VocalSeparatorAI.swift " ]; then ok; else bad "only Stem Separation may load the AI models"; fi
 if has Engine/StemSeparatorAI.swift 'defer { loader.unload(); cpuLoader.unload() }'; then ok; else bad "the AI model must be let go after each split"; fi
 if has UI/AutoAnalysisViews.swift '@ObservedObject private var center = AudioAnalysisCenter.shared' && ! grep -q 'EnvironmentObject var session' "$app/UI/AutoAnalysisViews.swift"; then ok; else bad "readouts watch only the analysis center"; fi
 if has Model/AutoAnalysis.swift '?? .onRequest'; then ok; else bad "Automatic Stems defaults to Only When Asked"; fi

@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-09): cleaner vocals from Stem Separation
+
+- **A dedicated vocal model.** Stem Separation's VOCALS and INSTRUMENTAL now come from Mel-Band RoFormer with the FV4 vocal weights, on the Neural Engine, offline. The vocal carries far less drum and music bleed, so acapellas and instrumentals come out cleaner. DRUMS, BASS, GUITAR, PIANO and OTHER still come from the 6-stem model.
+- **Overlap 8 by default.** Each moment of the song is separated eight times in overlapping 8-second chunks and the results are averaged, for the smoothest vocal. Settings › App › AI Models › Vocal Overlap changes it (2 is quick, 16 a little smoother and twice as slow); it applies to the next split.
+- The model loads only while stems are split and is let go after. Sounds split before this update are split again the next time their stems are asked for. Split time grows with overlap: expect a few minutes for a 3-minute song at 8. The app download grows by about 457 MB.
+- Checks: the separation around the network equals the training code's own separation at overlap 8 (largest difference 0.0007 % of the vocal's peak on a 16-second test mix; vocal 12.8 dB SDR against the clean voice); 16-bit precision holds (no overflow, 0.2 % difference); tools/vocalmodel, autoanalysis, uicalls, names. No audio-thread change, so no CPU check. Not yet built for iPad or tried on a device.
+
 ## What changed (2026-12-09): smoother trackpad scrolling in the Mixer
 
 - **Two-finger trackpad and mouse scrolling in the Mixer** no longer makes the strips skip. The pointer rests while the strips slide under it, and every knob, key and fader passing beneath it used to react to the pointer frame after frame (working out a pointer shape, then letting it go). While a trackpad or mouse scroll moves the strips, and through its coast, the controls now ignore the pointer; once the scroll settles the control under the pointer reacts again. The master strip's own scroll works the same way. Touch scrolling is unchanged.
