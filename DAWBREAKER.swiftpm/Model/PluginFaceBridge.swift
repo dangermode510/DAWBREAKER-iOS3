@@ -32,6 +32,16 @@ enum PluginFaceDesigns {
 
     static func has(name: String) -> Bool { names.contains(name.uppercased()) }
 
+    /// The face's sidechain menu: the control that picks which track keys the plug-in. Not a
+    /// parameter: the slot's sidechain source (UI/PluginWebFace.swift lists the song's tracks in it).
+    static func sidechainMenu(_ face: String) -> String? {
+        switch face.uppercased() {
+        case "PULSE", "WIRETAP": return "SIDECHAIN"
+        case "LOCKSTEP": return "KEY"
+        default: return nil
+        }
+    }
+
     /// Face controls whose name alone can't find their parameter: a face label → the parameter's id.
     /// The face names a band or lane by number (FINISHER's CT1, SCORCH's SOLO 2), where the plug-in
     /// repeats the same label in every band, or it uses a shorter name. tools/pluginfaces/audit.sh

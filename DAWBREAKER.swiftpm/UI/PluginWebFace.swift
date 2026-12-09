@@ -52,6 +52,24 @@ struct PluginWebFace: View {
     }
 }
 
+/// A stock Audio FX on its approved face. A face with IMPORT AUDIO (MIRROR EQ, DUST, FINISHER)
+/// opens the file picker from it and takes sounds dropped from the Library, as the plug-in's
+/// own import does (UI/InstrumentFacesSamplers.swift).
+struct KitWebFace: View {
+    let instance: KitInstance
+    @State private var importing = false
+
+    var body: some View {
+        PluginWebFace(instance.definition.name) { [instance] in
+            let s = KitFaceSource(instance)
+            s.onImport = { importing = true }
+            return s
+        }
+        .modifier(SampleImport(instance: instance, importing: $importing))
+        .modifier(SampleDrop(instance: instance))
+    }
+}
+
 private struct PluginWebFaceView: UIViewRepresentable {
     let make: @MainActor () -> PluginFaceSource
     let session: Session
@@ -93,6 +111,14 @@ final class PluginWebFaceLink: NSObject {
     private var lastFrame: CFTimeInterval = 0
     private var idleCarry = 0.0
     private var tick = 0
+    /// The face's sidechain menu (PULSE's and WIRETAP's SIDECHAIN, LOCKSTEP's KEY): its label, the
+    /// channels it lists (nil = None) and what it last showed.
+    private var keyLabel: String?
+    private var keyChannels: [UUID?] = []
+    private var keySent = ""
+    /// What the face was last given from the song's extras, and its note line.
+    private var extrasSent: [String: [Double]] = [:]
+    private var noteSent: String?
 
     init(source: PluginFaceSource, session: Session) {
         self.source = source
@@ -157,6 +183,22 @@ final class PluginWebFaceLink: NSObject {
             let x = b.fromFace(s, v)
             lastSent[l] = b.toFace(s, x)
             source.faceSet(s, x)
+        case "act":
+            // A key on the face that does something once (RESET, PING, ANALYZE).
+            guard let a = m["a"] as? String else { return }
+            source.faceAct(a, (m["v"] as? NSNumber)?.doubleValue ?? 0)
+        case "extras":
+            // A line drawn or a pattern painted: saved inside the touch (one undo step).
+            guard let x = m["x"] as? [String: Any] else { return }
+            var keys: [String: [Double]] = [:]
+            for (k, v) in x { if let a = v as? [NSNumber] { keys[k] = a.map(\.doubleValue) } }
+            guard !keys.isEmpty else { return }
+            for (k, v) in keys { extrasSent[k] = v }
+            source.faceApplyExtras(keys)
+        case "key":
+            guard let i = (m["i"] as? NSNumber)?.intValue, keyChannels.indices.contains(i), let id = slotID, let session else { return }
+            session.setSidechainSource(instance: id, keyChannels[i])
+            keySent = ""
         case "state":
             // Only a touch changes a whole-state face; anything else is the face settling.
             guard touching, let e = m["e"] as? [String: Any] else { return }
@@ -186,10 +228,12 @@ final class PluginWebFaceLink: NSObject {
     private func bind(_ controls: [PluginFaceControl]) {
         let b = PluginFaceBinding(controls, source.faceSpecs, pins: PluginFaceDesigns.pins(source.faceName))
         binding = b
+        keyLabel = PluginFaceDesigns.sidechainMenu(source.faceName).flatMap { l in controls.contains { $0.label == l && $0.kind == "s" } ? l : nil }
         let ranges = b.ranges { [source] s in source.faceValue(s) }
         for (l, s) in b.specs { lastSent[l] = b.toFace(s, source.faceValue(s)) }
         run("__dbf.bind(\(PluginFaceWire.json(ranges)))")
         if let state = source.faceState { run("__dbf.state(\(PluginFaceWire.json(state)))") }
+        pushExtras()
         changes = source.faceChanges.sink { [weak self] _ in self?.valuesDirty = true }
         if input == nil { input = source.faceTap?.open().input }
         pushSlot()
@@ -247,6 +291,7 @@ final class PluginWebFaceLink: NSObject {
     private func pushValues() {
         valuesDirty = false
         if let state = source.faceState { run("__dbf.state(\(PluginFaceWire.json(state)))") }
+        pushExtras()
         guard let b = binding else { return }
         var changed: [String: Double] = [:]
         for (l, s) in b.specs {
@@ -254,6 +299,22 @@ final class PluginWebFaceLink: NSObject {
             if lastSent[l] != v { lastSent[l] = v; changed[l] = v }
         }
         if !changed.isEmpty { run("__dbf.values(\(PluginFaceWire.json(changed)))") }
+    }
+
+    /// The song's side of what the face draws (TIMEBOMB's lines, FRACTURE's patterns, PULSE's
+    /// curves): only the keys that changed. And the face's note line.
+    private func pushExtras() {
+        if let x = source.faceExtras {
+            let changed = x.filter { extrasSent[$0.key] != $0.value }
+            if !changed.isEmpty {
+                for (k, v) in changed { extrasSent[k] = v }
+                run("__dbf.extras(\(PluginFaceWire.json(changed)))")
+            }
+        }
+        if let note = source.faceNote, note != noteSent {
+            noteSent = note
+            run("__dbf.note(\(PluginFaceWire.json([note]).dropFirst().dropLast()))")
+        }
     }
 
     /// The slot's power and Dry / wet, on the face's own power key and slider.
@@ -264,10 +325,25 @@ final class PluginWebFaceLink: NSObject {
             if let f = c.rack.slot(withInstance: id) { now = (f.slot.bypassed, f.slot.dryWet); break }
             if let f = c.midiRack.slot(withInstance: id) { now = (f.slot.bypassed, 1); break }
         }
+        if let keyLabel { pushKeys(keyLabel, id, session) }
         guard let now else { return }
         if let s = slotSent, s.off == now.off, s.wet == now.wet { return }
         slotSent = now
         run("__dbf.slot(\(now.off),\(now.wet))")
+    }
+
+    /// The face's sidechain menu lists the song's tracks and auxes (None first) and shows the
+    /// slot's key; picking one keys the slot from it (Session+Rack, one undo step).
+    private func pushKeys(_ label: String, _ id: UUID, _ session: Session) {
+        let choices = session.sidechainChoices(instance: id)
+        let now = session.sidechainSource(instance: id)
+        let names = ["None"] + choices.map(\.name)
+        let index = now.flatMap { s in choices.firstIndex { $0.id == s } }.map { $0 + 1 } ?? 0
+        let sent = names.joined(separator: "\n") + "|\(index)"
+        guard sent != keySent else { return }
+        keySent = sent
+        keyChannels = [nil] + choices.map(\.id)
+        run("__dbf.keys(\(PluginFaceWire.json([label]).dropFirst().dropLast()),\(PluginFaceWire.json(names)),\(index))")
     }
 
     /// The song's tempo, so the faces' beat-timed drawing keeps the song's time.

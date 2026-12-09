@@ -367,7 +367,7 @@ final class PrismEQInstance: StockInstance, StockProjectState {
 
     /// The approved face, drawn by its approved code (UI/PluginWebFace.swift).
     @MainActor func makeFace() -> AnyView {
-        AnyView(PluginWebFace(PrismEQStock.descriptor.displayName) { PrismFaceSource(self) })
+        AnyView(PrismWebFace(instance: self))
     }
 }
 

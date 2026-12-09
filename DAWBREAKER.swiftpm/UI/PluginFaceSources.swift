@@ -31,6 +31,14 @@ protocol PluginFaceSource: AnyObject {
     func faceApply(_ state: [String: Any])
     /// About ten times a second.
     func faceTick()
+    /// A key on the face that does something once: RESET, PING, ANALYZE, IMPORT AUDIO; TIMEBOMB's
+    /// JOG with how far back it is turned (beats, below 0 when let go). dbface_host.js `ACT`.
+    func faceAct(_ name: String, _ value: Double)
+    /// What the face draws that the song keeps in the plug-in's extras (Model/PluginFaceExtras.swift).
+    var faceExtras: [String: [Double]]? { get }
+    func faceApplyExtras(_ x: [String: [Double]])
+    /// A line of text the face shows for the plug-in (FINISHER's reference name).
+    var faceNote: String? { get }
 }
 
 extension PluginFaceSource {
@@ -38,13 +46,32 @@ extension PluginFaceSource {
     var faceState: [String: Any]? { nil }
     func faceApply(_ state: [String: Any]) {}
     func faceTick() {}
+    func faceAct(_ name: String, _ value: Double) {}
+    var faceExtras: [String: [Double]]? { nil }
+    func faceApplyExtras(_ x: [String: [Double]]) {}
+    var faceNote: String? { nil }
 }
 
 // MARK: Kit Audio FX
 
 final class KitFaceSource: PluginFaceSource {
     let instance: KitInstance
-    init(_ instance: KitInstance) { self.instance = instance }
+    /// LOCKSTEP: the last seconds of both tracks, kept by the DSP for ANALYZE.
+    private var capture: LockstepCapture?
+    private var analysing = false
+    /// OUTPOST / I/O: a PING sent; the latency it measures is written once it is heard.
+    private var pinged = false
+    /// IMPORT AUDIO (MIRROR EQ's and FINISHER's reference, DUST's sound): the window's file picker.
+    var onImport: (() -> Void)?
+
+    init(_ instance: KitInstance) {
+        self.instance = instance
+        if instance.definition.typeID == "danger.lockstep" {
+            let c = LockstepCapture()
+            instance.hand(c)
+            capture = c
+        }
+    }
 
     var faceName: String { instance.definition.name }
     var faceSpecs: [ParameterSpec] { instance.definition.params.map(\.spec) }
@@ -66,6 +93,81 @@ final class KitFaceSource: PluginFaceSource {
     func faceBegin() { instance.model.beginGesture() }
     func faceEnd() { instance.model.endGesture() }
     func faceSlot(in session: Session) -> UUID? { session.engine.stockInstanceID(of: instance) }
+
+    func faceAct(_ name: String, _ value: Double) {
+        switch (instance.definition.typeID, name) {
+        case ("danger.lufsmeter", "RESET"):
+            instance.hand(LufsMeter.Reset())
+        case ("danger.levelmeter", "RESET PEAK · CLIP"):
+            instance.hand(LevelMeter.Reset())
+        case ("danger.outpost", "PING"), ("danger.studioio", "PING"):
+            pinged = true
+            instance.hand(Outpost.Ping())
+        case ("danger.lockstep", "ANALYZE"):
+            analyse()
+        case (_, "IMPORT AUDIO"):
+            if instance.definition.takesAudio { onImport?() }
+        case (Timebomb.typeID, "JOG"):
+            // The scratch wheel: how far back the finger has turned it, while it is held.
+            guard let dsp = instance.processor?.dsp as? TimebombDSP else { return }
+            dsp.jog[0] = max(value, 0)
+            dsp.jog[1] = value >= 0 ? 1 : 0
+        default:
+            break
+        }
+    }
+
+    var faceExtras: [String: [Double]]? {
+        let m = instance.model
+        return PluginFaceExtras.read(instance.definition.typeID, value: { m.value($0) }, extras: m.extras)
+    }
+
+    /// A line drawn or a pattern painted on the face: saved in the song inside the touch (one undo step).
+    func faceApplyExtras(_ x: [String: [Double]]) {
+        let d = instance.definition
+        instance.model.setMany("\(d.name.capitalized) Edit") { values, extras in
+            PluginFaceExtras.write(d.typeID, x, index: { id in d.params.firstIndex { $0.spec.id.rawValue == id } }, values: &values, extras: &extras)
+        }
+    }
+
+    var faceNote: String? {
+        guard instance.definition.typeID == "danger.finisher" else { return nil }
+        return instance.model.extras.strings["referenceName"] ?? "No reference"
+    }
+
+    /// OUTPOST / I/O: when the PING comes back, its round trip becomes LATENCY (one undo step).
+    func faceTick() {
+        guard pinged else { return }
+        let state = instance.mailbox.meters[Outpost.Meter.ping]
+        if state == Outpost.PingState.failed { pinged = false; return }
+        let heard = instance.mailbox.meters[Outpost.Meter.measured]
+        guard state == Outpost.PingState.heard, heard > 0 else { return }
+        pinged = false
+        instance.model.set("outpost.latency", Double(heard))
+    }
+
+    /// LOCKSTEP: finds the delay, polarity and phase turn between the two tracks from the last
+    /// seconds played, off the main thread, and sets DELAY, INVERT and ROTATE as one undo step.
+    private func analyse() {
+        guard let capture, !analysing else { return }
+        let rate = instance.sampleRate
+        let (track, key) = capture.read(LockstepCapture.size)
+        guard track.count >= Int(rate) else { return }
+        analysing = true
+        let model = instance.model, d = instance.definition
+        DispatchQueue.global(qos: .userInitiated).async {
+            let f = Lockstep.analyse(track: track, key: key, rate: rate)
+            DispatchQueue.main.async { [weak self] in
+                self?.analysing = false
+                guard let f else { return }
+                model.setMany("Analyze Alignment") { values, _ in
+                    values[d.i("ls.delay")] = f.delayMs
+                    values[d.i("ls.invert")] = f.invert ? 1 : 0
+                    values[d.i("ls.rotate")] = f.rotateDegrees
+                }
+            }
+        }
+    }
 }
 
 // MARK: DOWNSHIFT
@@ -139,7 +241,13 @@ final class RedClipFaceSource: PluginFaceSource {
 
 final class PrismFaceSource: PluginFaceSource {
     let instance: PrismEQInstance
+    /// The face's Instances key: the window turns to the song's PRISM EQs (UI/PrismInstancesPage.swift).
+    var onInstances: (() -> Void)?
     init(_ instance: PrismEQInstance) { self.instance = instance }
+
+    func faceAct(_ name: String, _ value: Double) {
+        if name == "INSTANCES" { onInstances?() }
+    }
 
     var faceName: String { PrismEQStock.descriptor.displayName }
     /// Every band, mode and knob goes through the face's state object, none by label.

@@ -51,7 +51,7 @@ let stOK=false,stSent='';
 function stGet(){const E=F.E,o={bands:E.bands.map(b=>Object.assign({},b)),k:{}};for(const x of EK)o[x]=E[x]??null;for(const l of KN)if(F.ix[l]!=null)o.k[l]=F.g(l);return o}
 function stSend(){if(!stOK||!F||!F.E)return;const o=stGet(),t=JSON.stringify(o);if(t===stSent)return;stSent=t;if(gesture)post({t:'state',e:o})}
 let tempo=0,beat0=null;
-function sendChanges(){if(!F)return;syncWired();stSend();for(let j=0;j<F.P.length;j++){const n=F.n[j];if(n===sent[j])continue;sent[j]=n;const p=F.P[j];if(bound[p.l])post({t:'set',l:p.l,v:val(p,n)/(scale[p.l]||1)})}
+function sendChanges(){if(!F)return;syncWired();stSend();for(let j=0;j<F.P.length;j++){const n=F.n[j];if(n===sent[j])continue;sent[j]=n;const p=F.P[j];if(bound[p.l])post({t:'set',l:p.l,v:val(p,n)/(scale[p.l]||1)});else if(j===keyJ)post({t:'key',i:val(p,n)})}
   const w=F.wet;if(w!=null&&w!==sent.wet){sent.wet=w;post({t:'wet',v:w})}if(F.off!==sent.off){sent.off=F.off;post({t:'off',v:!!F.off})}}
 window.__dbf={
  open(name,real){F=FACES.find(f=>f.name===name);if(!F){post({t:'error',m:'no face '+name});return}
@@ -75,6 +75,12 @@ window.__dbf={
   F.ver++;if(F.st)F.st.cf=null;stOK=true;F.stale=true;dirty=true;paint(F,cv,ch,k);stSent=JSON.stringify(stGet())},
  /* the song's tempo: the faces' beat-timed drawing runs at it instead of the demo's */
  tempo(b){tempo=b>0?b:0},
+ /* what the face draws that the song keeps (Model/PluginFaceExtras.swift); only the keys that changed */
+ extras(x){const X=F&&EXT[F.name];if(!X||!F.E)return;X.set(F,x);for(const[k,v]of Object.entries(x))exSent[k]=JSON.stringify(v);exOK=true;F.ver=(F.ver||0)+1;F.stale=true;dirty=true},
+ /* the face's note line (FINISHER: the reference it learned from) */
+ note(t){if(F&&F.right){F.right=[F.right[0],t];F.stale=true;dirty=true}},
+ /* the sidechain menu: the song's tracks and auxes (None first) and the one the slot keys from */
+ keys(l,names,i){const j=F.ix[l];if(j==null)return;const p=F.P[j];p.o=names;F.n[j]=names.length>1?i/(names.length-1):0;sent[j]=F.n[j];keyJ=j;F.stale=true;dirty=true},
  /* a MIDI FX has no sound: its face's clock runs on n silent sample pairs */
  idle(n){ingest(new Float32Array(2*n));fresh=true},
  feed(s){ingest(b64f(s));fresh=true},
@@ -89,11 +95,44 @@ window.__dbf={
    and PITCH edit the selected tap's). Both only run once the plug-in has bound the parameter. */
 const MIR=[],PRX=[];
 function mirror(F,l,lo,hi,get,put){const p={k:'k',l,lo,hi,u:'',lg:false,d:0};F.P.push(p);const j=F.P.length-1;F.ix[l]=j;p.d=Math.min(1,Math.max(0,inv(p,get(F))));F.n[j]=p.d;MIR.push({F,j,get,put})}
+function hidden(F,l,lo,hi){const p={k:'k',l,lo,hi,u:'',lg:false,d:0};F.P.push(p);F.ix[l]=F.P.length-1;F.n.push(0)}
 function proxy(F,l,target){const j=F.ix[l];if(j!=null)PRX.push({F,j,target,last:null,tl:null})}
-function wire(F){if(F.wired)return;F.wired=1;
+function wire(F){if(F.wired)return;F.wired=1;acts(F);
+ /* TIMEBOMB's PATTERN picks the shown slot's factory TIME or VOLUME pattern (SLOT n TIME / VOLUME) */
+ if(F.name==='TIMEBOMB'){for(let s=1;s<=12;s++)for(const k of['TIME','VOLUME'])hidden(F,'SLOT '+s+' '+k,0,36);proxy(F,'PATTERN',F=>'SLOT '+(F.g('SLOT')+1)+' '+(F.tab.tb?'VOLUME':'TIME'))}
  if(F.name==='DETONATOR')['FILTER','DRIVE','PAN','GATE'].forEach((l,r)=>{for(let i=0;i<16;i++)mirror(F,l+' STEP '+(i+1),r===2?-100:0,100,F=>F.E.s[r][i]*100,(F,v)=>{F.E.s[r][i]=v/100})});
  if(F.name==='TAPGRID'||F.name==='MULTI-TAP DESIGNER'){const sel=F=>Math.max(1,Math.min(Math.round(F.g('TAPS')),Math.round(F.g('TAP'))));for(const l of['LEVEL','PAN','TONE','PITCH'])proxy(F,l,F=>'T'+sel(F)+' '+l)}}
+/* keys that do something once in the plug-in: the face's own part (a meter's drawn history
+   cleared) still runs where it is honest; the design's stand-ins (a made-up ping time, a made-up
+   alignment) never do: the plug-in measures and its parameters come back as values. */
+const ACT={'LUFS METER':{RESET:1},'LEVEL METER':{'RESET PEAK · CLIP':1},'OUTPOST':{PING:0},'I/O':{PING:0},'LOCKSTEP':{ANALYZE:0},
+ 'MIRROR EQ':{'IMPORT AUDIO':1},'DUST':{'IMPORT AUDIO':0},'FRACTURE':{CLEAR:2,RANDOM:2},'TIMEBOMB':{CLEAR:2}};
+/* 2: the face's own edit of what it draws (FRACTURE's CLEAR and RANDOM, TIMEBOMB's CLEAR), saved like a drawn one */
+function acts(F){for(const[l,keep]of Object.entries(ACT[F.name]||{})){const j=F.ix[l];if(j==null)continue;const p=F.P[j],own=p.act;
+ p.act=keep===2?F=>{own&&own(F);F.ver=(F.ver||0)+1;extrasNow(F)}:F=>{if(keep&&own)own(F);post({t:'act',a:l})}}}
+
+/* ---- what the face draws that the song keeps (Model/PluginFaceExtras.swift): FRACTURE's patterns,
+   PULSE's drawn curves, TIMEBOMB's lines. The song's come in with __dbf.extras; a touch that edits
+   them sends the keys it changed when it ends. */
+const chunk=(a,n)=>{const o=[];for(let i=0;i+n<=a.length;i+=n)o.push(a.slice(i,i+n));return o};
+const PLN=['VOLUME','PAN','FILTER','PITCH'];
+/* PULSE plays a drawn curve as up to 32 points: the face's own points when they are all straight, else the curve read at 32 places */
+const pulsePts=l=>l.length<=32&&l.every(q=>!q[3])?l.flatMap(q=>[q[0],q[1]]):Array.from({length:32},(_,k)=>[k/31,cl(cev(l,k/31))]).flat();
+const EXT={
+ FRACTURE:{get:F=>Object.fromEntries(F.E.p.map((p,q)=>['p'+q,p.flatMap(c=>[c.m,c.c,c.r])])),
+  set:(F,x)=>{for(let q=0;q<4;q++){const a=x['p'+q];if(a&&a.length===48)F.E.p[q]=chunk(a,3).map(([m,c,r])=>({m,c,r}))}}},
+ PULSE:{get:F=>{const o={};PLN.forEach((l,i)=>{if(F.g(l+' SHAPE')===0){o['l'+i]=F.E.l[i].flat();o['pts'+i]=pulsePts(F.E.l[i])}});return o},
+  set:(F,x)=>{PLN.forEach((l,i)=>{const a=x['l'+i];if(a&&F.g(l+' SHAPE')===0)F.E.l[i]=chunk(a,4)})}},
+ TIMEBOMB:{get:F=>{const o={};for(let s=0;s<12;s++){o['t'+s]=F.E.t[s].flat();o['v'+s]=F.E.v[s].flat()}return o},
+  set:(F,x)=>{for(let s=0;s<12;s++){if(x['t'+s])F.E.t[s]=chunk(x['t'+s],4);if(x['v'+s])F.E.v[s]=chunk(x['v'+s],4)}F.E.pt=Math.round(F.g('PATTERN'))}}};
+let exSent={},exTouch=false,exOK=false;
+function extrasNow(F){const X=EXT[F.name];if(!X||!exOK||!F.E)return;const x=X.get(F),out={};let n=0;for(const[k,v]of Object.entries(x)){const t=JSON.stringify(v);if(exSent[k]!==t){exSent[k]=t;out[k]=v;n++}}if(n)post({t:'extras',x:out})}
+/* the sidechain menu lists the song's tracks (UI/PluginWebFace.swift); a pick keys the slot */
+let keyJ=-1;
 function syncWired(){if(!F)return;
+ /* PRISM EQ's Instances key: the app opens its own page of the song's PRISM EQs instead of the
+    design's list over the graph. */
+ if(F.name==='PRISM EQ'&&F.E&&F.E.inst){F.E.inst=0;post({t:'act',a:'INSTANCES',v:1})}
  for(const m of MIR){if(m.F!==F||!bound[F.P[m.j].l])continue;const n=Math.min(1,Math.max(0,inv(F.P[m.j],m.get(F))));if(Math.abs(n-F.n[m.j])>1e-9)F.n[m.j]=n}
  for(const m of PRX){if(m.F!==F)continue;const tl=m.target(F),tj=F.ix[tl];if(tj==null||!bound[tl])continue;const P=F.P[m.j],T=F.P[tj];
   if(m.last!=null&&m.tl===tl&&F.n[m.j]!==m.last)F.n[tj]=Math.min(1,Math.max(0,inv(T,val(P,F.n[m.j]))));
@@ -134,7 +173,13 @@ const schrome0=schrome;schrome=function(F,c,k){schrome0(F,c,k);
  for(const[t,labs,o={}]of LINES[F.name]||[])if((o.pg??(F.pg||0))===(F.pg||0)&&labs.every(l=>F.ix[l]!=null))for(const it of F.items)if(it.t==='s'&&it.title===t)add(it,hzPtr(labs,o));
  if(F.name==='SWINGSHIFT'&&F.ix.SWING!=null){const it=F.items.find(it=>it.t==='s'&&it.title==='Straight and swung');if(it)add(it,swingPtr)}
  if(F.name==='DOWNSHIFT'&&F.ix.GEAR!=null){const it=F.items.find(it=>it.t==='s'&&!it.title&&!it.tabs);if(it)add(it,gearPtr)}
- if(F.name==='TAPGRID'){const it=F.items.find(it=>it.t==='s'&&it.title==='Taps');if(it)add(it,padPtr(it.ty||6))}};
+ if(F.name==='TAPGRID'){const it=F.items.find(it=>it.t==='s'&&it.title==='Taps');if(it)add(it,padPtr(it.ty||6))}
+ /* TIMEBOMB's scratch wheel turns the sound back while it is held (how far, in beats, as the face shows it) */
+ if(F.name==='TIMEBOMB'){const it=F.items.find(it=>it.t==='s'&&it.title==='Scratch'),h=it&&F.hits.find(z=>z.ptr&&z.x===it.x&&z.y===it.y);
+  if(h){const o=h.ptr,jog=()=>post({t:'act',a:'JOG',v:Math.max(0,-(F.st.jog||0)/TAU*[1,2,4,8][F.g('LENGTH')]/2)});
+   h.ptr=o.__w||(o.__w={down(F,...a){o.down(F,...a);jog()},move(F,...a){o.move(F,...a);jog()},up(F,...a){o.up(F,...a);post({t:'act',a:'JOG',v:-1})}})}}
+ /* FINISHER's Import reference key (drawn by the page's chrome, with no touch of its own) */
+ if(F.right&&F.name==='FINISHER')F.hits.push({x:26+1198-204,y:66,w:204,h:32,ns:1,fn:()=>post({t:'act',a:'IMPORT AUDIO'})})};
 
 /* ---- touch: the approved page's full-screen handlers, the canvas upright ---- */
 let dr=null;const pts=new Map();let last={};
@@ -148,12 +193,14 @@ CanvasRenderingContext2D.prototype.fillText=function(t,...a){return fillText0.ca
 const oneTap=F=>{const k=F.st&&F.st.dr;if(F.name==='PRISM EQ'&&k&&k.la&&Math.hypot(k.la[2]-k.la[0],k.la[3]-k.la[1])<=8)F.st.lt={t:performance.now(),x:k.la[0],y:k.la[1]}};
 const xy=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/fs,(e.clientY-r.top)/fs]},inr=(p,x,y,w,h)=>p[0]>=x&&p[0]<=x+w&&p[1]>=y&&p[1]<=y+h,snap=F=>{F.hist.push(F.sp?fSave(F):[...F.n]);F.hist.length>50&&F.hist.shift()};
 const slide=(F,q)=>{const n=cl((q[0]-1033)/98);if(dr.m==='wet')F.wet=n;else F.n[dr.m]=n};
-const begin=()=>{if(!gesture++)post({t:'begin'})},end=()=>{if(stOK){try{paint(F,cv,ch,k)}catch(e){}}sendChanges();if(gesture&&!--gesture)post({t:'end'})};
+const begin=()=>{if(!gesture++)post({t:'begin'})},end=()=>{if(stOK){try{paint(F,cv,ch,k)}catch(e){}}sendChanges();if(exTouch){exTouch=false;extrasNow(F)}if(gesture&&!--gesture)post({t:'end'})};
 function down(e){if(!F)return;const p=xy(e);cv.setPointerCapture(e.pointerId);F.stale=true;dirty=true;begin();
- const q=[p[0]*SW/W,p[1]*SW/W],mu=F.menu;if(mu){F.menu=null;const z=mu.hit.find(z=>inr(q,z.x,z.y,z.w,z.h));if(z){snap(F);z.fn();F.dirty=true}return}
+ const q=[p[0]*SW/W,p[1]*SW/W],mu=F.menu;if(mu){F.menu=null;const z=mu.hit.find(z=>inr(q,z.x,z.y,z.w,z.h));if(z){snap(F);exTouch=!!EXT[F.name];z.fn();F.dirty=true}return}
  pts.set(e.pointerId,[e.clientX,e.clientY]);if(dr&&dr.pt&&dr.pt.ptr.pinch&&pts.size===2){const a=[...pts.values()];snap(F);dr.pn={d:Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]),st:{}};F.st.dr=null;return}
  const h=[...F.hits].reverse().find(z=>inr(q,z.x,z.y,z.w,z.h));if(!h)return;if(!h.ns)snap(F);
- if(h.ptr){dr={pt:h};h.ptr.down(F,q[0]-h.x,q[1]-h.y,h.w,h.h);return}
+ /* a face control of the face's own (TIMEBOMB's SHAPE) edits what it draws; PATTERN only picks a factory line */
+ if(EXT[F.name]&&h.j!=null&&!bound[F.P[h.j].l]&&F.P[h.j].l!=='PATTERN')exTouch=true;
+ if(h.ptr){dr={pt:h};exTouch=!!EXT[F.name];h.ptr.down(F,q[0]-h.x,q[1]-h.y,h.w,h.h);return}
  if(h.fn){h.fn();if(!h.ns&&!h.keep)F.dirty=true;return}
  F.dirty=true;if(h.drag!=null){dr={sl:h,m:h.drag};held=h.drag==='wet'?-1:h.drag;slide(F,q);return}
  if(h.sd){dr={sd:h,p:q,n:[...F.n]};return}

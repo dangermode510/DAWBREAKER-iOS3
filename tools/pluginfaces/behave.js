@@ -51,6 +51,16 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   const n2=await p.evaluate(()=>FACES.find(f=>f.name==='PRISM EQ').E.bands.length);
   ok(n2===2,'PRISM EQ: a second tap elsewhere adds a second band (got '+n2+')');
   ok(!errs.length,'PRISM EQ taps: no script errors '+errs[0]);await p.close()}
+ // PRISM EQ: the Instances key asks the app for its own page; the design's list never covers the graph
+ {const{p,errs}=await page();await p.evaluate(()=>{const ft=CanvasRenderingContext2D.prototype.fillText;window.__txt={};CanvasRenderingContext2D.prototype.fillText=function(s,x,y,...r){if(s==='Instances'){const m=this.getTransform().transformPoint(new DOMPoint(x,y)),w=this.measureText(s).width*this.getTransform().a;window.__txt[s]={x:m.x+(this.textAlign==='center'?0:this.textAlign==='right'?-w/2:w/2),y:m.y-4*this.getTransform().d,c:this.canvas.id}}return ft.call(this,s,x,y,...r)};
+   __dbf.open('PRISM EQ');__dbf.state({bands:[],phase:0,res:1,chr:0,an:3,ares:2,spd:3,arg:1,tlt:3,rng:12,piano:0,gq:0,ag:0,inv:0,solo:null,k:{ATTACK:15,RELEASE:150,SCALE:100,OUTPUT:0,PAN:0}})});
+  await p.waitForTimeout(120);
+  const at=await p.evaluate(()=>{const t=window.__txt.Instances,cv=document.getElementById('fc'),r=cv.getBoundingClientRect();if(!t)return null;const own=t.c==='fc'?cv:null,sc=r.width/cv.width;return{x:r.left+t.x*sc,y:r.top+t.y*sc}});
+  await p.evaluate(()=>{__posts.length=0});
+  if(at){await p.mouse.click(at.x,at.y);await p.waitForTimeout(80)}
+  const r=await p.evaluate(()=>({a:__posts.filter(m=>m.t==='act').map(m=>m.a),inst:FACES.find(f=>f.name==='PRISM EQ').E.inst}));
+  ok(at&&r.a.includes('INSTANCES')&&!r.inst,'PRISM EQ: the Instances key opens the app\'s own page, not the list over the graph '+JSON.stringify({at:!!at,...r}));
+  ok(!errs.length,'PRISM EQ Instances: no script errors '+errs[0]);await p.close()}
  // screens that set parameters: DOWNSHIFT's gear stick, a crossover, TAPGRID's pads and tap panel, DETONATOR's steps
  {const{p,errs}=await page();
   const open=async(n,bind)=>{await p.evaluate(([n,bind])=>{__dbf.open(n);__dbf.bind(bind);window.__last=n;__posts.length=0},[n,bind]);await p.waitForTimeout(80)};
@@ -85,6 +95,43 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
    const b=await box('Drag to set steps. Tap a lane’s name to turn it on.'),iw=b.w-12,ih=b.h-34,cw=(iw-84-4)/16,x=b.x+(6+84+cw*2.5)*b.k;
    await drag([[x,b.y+(28+ih/4*.5)*b.k],[x,b.y+(28+10)*b.k]]);const v=await sets('FILTER STEP 3');ok(v.length&&v[v.length-1]>90,'DETONATOR: drawing a step sends it '+JSON.stringify(v.slice(-1)));
    await p.evaluate(()=>__dbf.values({'PAN STEP 2':-40}));const pn=await p.evaluate(()=>FACES.find(f=>f.name==='DETONATOR').E.s[2][1]);ok(Math.abs(pn+.4)<1e-6,'DETONATOR: a step changed by the plug-in shows on the lane (got '+pn+')')}
+  // keys that act once reach the plug-in (and the design's made-up results never do); the sidechain menu lists the tracks
+  const press=async l=>{await p.evaluate(()=>{FACES.find(f=>f.name===window.__last).stale=true});await p.waitForTimeout(40);
+   const at=await p.evaluate(l=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW,F=FACES.find(f=>f.name===window.__last),h=F.hits.find(z=>z.j===F.ix[l]);return h&&{x:r.left+(h.x+h.w/2)*k,y:r.top+(h.y+h.h/2)*k}},l);
+   if(at){await p.mouse.click(at.x,at.y);await p.waitForTimeout(80);await p.evaluate(()=>{FACES.find(f=>f.name===window.__last).stale=true});await p.waitForTimeout(60)}return !!at};
+  const acts=()=>p.evaluate(()=>__posts.filter(m=>m.t==='act').map(m=>m.a));
+  await open('LOCKSTEP',{DELAY:{lo:-10,hi:10,d:0,v:0,sc:1,lg:false}});
+  {const pr=await press('ANALYZE'),a=await acts(),d=await sets('DELAY');ok(pr&&a.includes('ANALYZE')&&!d.length,'LOCKSTEP: ANALYZE asks the plug-in and sets no made-up delay '+JSON.stringify({a,d}))
+   await p.evaluate(()=>__dbf.keys('KEY',['None','Kick','Bass'],2));const o=await p.evaluate(()=>{const F=FACES.find(f=>f.name==='LOCKSTEP');return F.P[F.ix.KEY].o.join('/')+' '+F.g('KEY')});
+   ok(o==='None/Kick/Bass 2','LOCKSTEP: the KEY menu lists the song\'s tracks and shows the slot\'s key ('+o+')');
+   await p.evaluate(()=>{const F=FACES.find(f=>f.name==='LOCKSTEP');__dbf.slot(false,1);F.n[F.ix.KEY]=.5;F.stale=true});await p.mouse.move(1,1);await p.mouse.down();await p.mouse.up();
+   const k=await p.evaluate(()=>__posts.filter(m=>m.t==='key').map(m=>m.i));ok(k.length&&k[k.length-1]===1,'LOCKSTEP: picking a track in KEY keys the slot from it '+JSON.stringify(k))}
+  for(const[n,l]of[['LUFS METER','RESET'],['LEVEL METER','RESET PEAK · CLIP'],['OUTPOST','PING'],['I/O','PING']]){await open(n,{LATENCY:{lo:0,hi:19200,d:0,v:0,sc:1,lg:false}});const pr=await press(l),a=await acts(),lat=await sets('LATENCY');ok(pr&&a.includes(l)&&!lat.length,n+': '+l+' reaches the plug-in '+JSON.stringify(a))}
+  // what the face draws that the song keeps: in from the song, out when a touch edits it
+  const extras=()=>p.evaluate(()=>__posts.filter(m=>m.t==='extras').map(m=>m.x));
+  const item=async t=>{const b=await box(t);return(u,v,l=0,top=0)=>[b.x+(6+l+u*(b.w-12-l))*b.k,b.y+(top+(1-v)*(b.h-top-6))*b.k]};
+  await open('FRACTURE',{});
+  {const steps=Array.from({length:16},(_,i)=>[i===0?3:0,100,1]).flat();await p.evaluate(x=>__dbf.extras(x),{p0:steps,p1:steps,p2:steps,p3:steps});
+   const m0=await p.evaluate(()=>FACES.find(f=>f.name==='FRACTURE').E.p[0][0].m);ok(m0===3,'FRACTURE: the song\'s patterns reach the face (step 1 move '+m0+')');
+   const b=await box('Paint moves, drag chances, tap ratchets'),iw=b.w-12,ih=b.h-34,cw=(iw-66)/16;await p.mouse.click(b.x+(72+cw*2.5)*b.k,b.y+(28+ih*.2)*b.k);await p.waitForTimeout(40);
+   const x=await extras();ok(x.length===1&&x[0].p0&&x[0].p0[6]===1&&!x[0].p1,'FRACTURE: painting a step saves that pattern only '+JSON.stringify(x.map(Object.keys)))}
+  await open('TIMEBOMB',{SLOT:{lo:0,hi:11,d:0,v:0,sc:1,lg:false,o:Array.from({length:12},(_,i)=>String(i+1))},'SLOT 1 TIME':{lo:0,hi:36,d:0,v:0,sc:1,lg:false},'SLOT 1 VOLUME':{lo:0,hi:36,d:0,v:7,sc:1,lg:false}});
+  {const t0=[0,0,0,0,.5,.5,0,0,1,0,0,0],x0={};for(let s=0;s<12;s++){x0['t'+s]=t0;x0['v'+s]=[0,1,0,0,1,1,0,0]}await p.evaluate(x=>__dbf.extras(x),x0);
+   const n=await p.evaluate(()=>FACES.find(f=>f.name==='TIMEBOMB').E.t[0].length);ok(n===3,'TIMEBOMB: the song\'s lines reach the face ('+n+' nodes)');
+   const at=await item('Double-tap adds a point, double-tap a point removes it');await p.evaluate(()=>{const F=FACES.find(f=>f.name==='TIMEBOMB');F.tab.tb=0;F.stale=true});await p.waitForTimeout(40);
+   const b=await box('Double-tap adds a point, double-tap a point removes it'),P=(u,v)=>[b.x+(6+44+u*(b.w-12-44))*b.k,b.y+(34+(1-v)*(b.h-34-6))*b.k];
+   await drag([P(.5,.5),P(.5,.8)]);const x=await extras();ok(x.length===1&&x[0].t0&&Math.abs(x[0].t0[5]-.8)<.05&&Object.keys(x[0]).length===1,'TIMEBOMB: moving a point saves that line only '+JSON.stringify(x.map(Object.keys)));
+   await p.evaluate(()=>{const F=FACES.find(f=>f.name==='TIMEBOMB');F.tab.tb=1;F.stale=true;__dbf.idle(32)});await p.waitForTimeout(60);const pat=await p.evaluate(()=>FACES.find(f=>f.name==='TIMEBOMB').g('PATTERN'));
+   ok(pat===7,'TIMEBOMB: PATTERN shows the slot\'s factory VOLUME pattern (got '+pat+')');
+   const s=await box('Scratch'),c=[s.x+s.w/2*s.k,s.y+s.h/2*s.k],r=Math.min(s.w,s.h)*.3*s.k;await drag([[c[0]+r,c[1]],[c[0],c[1]-r],[c[0]-r,c[1]]]);
+   const jog=await p.evaluate(()=>__posts.filter(m=>m.t==='act'&&m.a==='JOG').map(m=>m.v));ok(jog.length>1&&jog.some(v=>v>0)&&jog[jog.length-1]===-1,'TIMEBOMB: the scratch wheel turns the sound back while held, then lets go '+JSON.stringify(jog.slice(-3).map(v=>+v.toFixed(2))))}
+  await open('PULSE',{'VOLUME SHAPE':{lo:0,hi:11,d:1,v:0,sc:1,lg:false,o:['DRAWN','DUCK','PUMP','GATE','STUTTER','RAMP UP','RAMP DOWN','TRIANGLE','SINE','SWELL','BOUNCE','STAIRS']}});
+  {await p.evaluate(()=>__dbf.extras({l0:[0,0,0,0,.5,.5,0,0,1,1,0,0]}));await p.waitForTimeout(40);const b=await box('Draw the curve'),P=(u,v)=>[b.x+(6+u*(b.w-12))*b.k,b.y+(34+(1-v)*(b.h-34-6))*b.k];
+   await drag([P(.5,.5),P(.5,.2)]);const x=await extras();ok(x.length===1&&x[0].l0&&x[0].pts0&&x[0].pts0.length===6&&Math.abs(x[0].pts0[3]-.2)<.05,'PULSE: drawing the curve saves it with the points it plays '+JSON.stringify(x[0]&&x[0].pts0))}
+  // FINISHER's Import reference key asks for a file
+  await open('FINISHER',{});await p.evaluate(()=>{const F=FACES.find(f=>f.name==='FINISHER');__dbf.note('mix.wav');F.stale=true});await p.waitForTimeout(40);
+  {const at=await p.evaluate(()=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW;return{x:r.left+(26+1198-102)*k,y:r.top+82*k,nt:FACES.find(f=>f.name==='FINISHER').right[1]}});await p.mouse.click(at.x,at.y);await p.waitForTimeout(40);
+   const a=await acts();ok(a.includes('IMPORT AUDIO')&&at.nt==='mix.wav','FINISHER: Import reference asks for a file and the face names the reference '+JSON.stringify({a,nt:at.nt}))}
   ok(!errs.length,'screens: no script errors '+errs[0]);await p.close()}
  // every face: a press, drag and release on each of its touch areas runs without a script error
  {const{p,errs}=await page();const names=await p.evaluate(()=>FACES.map(f=>f.name));const bad1=[];let swept=0;

@@ -105,4 +105,17 @@ enum PluginFacePrism {
     }
     private static func int(_ a: Any?) -> Int? { num(a).map { Int($0.rounded()) } }
     private static func bool(_ a: Any?) -> Bool? { num(a).map { $0 >= 0.5 } }
+
+    /// The whole EQ's static curve in dB at `count` frequencies from 20 Hz to 20 kHz (log spaced):
+    /// every used, switched-on band at its gain × SCALE, plus OUTPUT. The Instances page draws it.
+    static func response(_ patch: PrismPatch, count: Int = 96, sampleRate: Double = 48_000) -> [Double] {
+        let n = max(count, 2)
+        let freqs = (0..<n).map { 20 * pow(1000, Double($0) / Double(n - 1)) }
+        var sum = [Double](repeating: patch.outputGain, count: n)
+        for b in patch.bands where b.used && b.enabled {
+            let c = PrismEQMath.curve(b, gainDB: PrismEQMath.staticGain(b, scale: patch.gainScale), frequencies: freqs, sampleRate: sampleRate)
+            for k in 0..<n { sum[k] += c[k] }
+        }
+        return sum
+    }
 }

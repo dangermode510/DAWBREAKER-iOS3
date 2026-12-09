@@ -64,6 +64,16 @@ e = s; e["bands"] = rows
 let (held, _) = PluginFacePrism.patch(wire(e), over: p)
 expect(held.bands[0].frequency <= PrismBand.maxFrequency, "frequency held inside 10 Hz to 30 kHz")
 
+// 6. the Instances page's curve: flat when nothing is on, a bell's gain at its frequency, OUTPUT added
+var flat = PrismPatch(); flat.outputGain = 0
+expect(PluginFacePrism.response(flat).allSatisfy { abs($0) < 1e-9 }, "Instances curve: flat with no band")
+var bell = PrismPatch(); bell.bands[0].used = true; bell.bands[0].shape = .bell; bell.bands[0].frequency = 632.456; bell.bands[0].gain = 6
+bell.bands[0].q = 1; bell.gainScale = 50; bell.outputGain = -2
+let rc = PluginFacePrism.response(bell, count: 97)
+expect(abs(rc[48] - 1) < 0.05 && abs(rc[0] + 2) < 0.05, "Instances curve: bell at half SCALE plus OUTPUT (peak \(rc[48]), floor \(rc[0]))")
+bell.bands[0].enabled = false
+expect(PluginFacePrism.response(bell).allSatisfy { abs($0 + 2) < 1e-9 }, "Instances curve: a switched-off band is left out")
+
 for f in failed { print("  FAIL " + f) }
 print("pluginfaces prism: \(failed.isEmpty ? "passed" : "\(failed.count) failed")")
 exit(failed.isEmpty ? 0 : 1)

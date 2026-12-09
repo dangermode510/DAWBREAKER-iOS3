@@ -117,17 +117,20 @@ struct TimebombPattern: Equatable {
         case .line:
             return t
         case .curve:
-            // Bend up (positive) holds back and rushes at the end; bend down rushes, then settles.
+            // Bend up (positive) holds back and rushes at the end; bend down rushes, then settles
+            // (t^(1/k), the line the face draws for it).
             let k = 1 + 5 * abs(amount)
-            return amount >= 0 ? pow(t, k) : 1 - pow(1 - t, k)
+            return amount >= 0 ? pow(t, k) : pow(t, 1 / k)
         case .sCurve:
             let k = 1 + 5 * abs(amount)
             let u = t < 0.5 ? 2 * t : 2 - 2 * t
             let half = amount >= 0 ? pow(u, k) : 1 - pow(1 - u, k)
             return t < 0.5 ? 0.5 * half : 1 - 0.5 * half
         case .stairs:
+            // n levels from the start to the end, the last one reached for the segment's last 1/n
+            // (the stairs the face draws).
             let n = Double(stairs(amount))
-            return t >= 1 ? 1 : (t * n).rounded(.down) / n
+            return min((t * n).rounded(.down) / (n - 1), 1)
         case .hold:
             return t >= 1 ? 1 : 0
         }

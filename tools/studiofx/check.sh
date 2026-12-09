@@ -27,7 +27,7 @@ rule 'grep -qF "KitParamCatalog.register(typeID:" "$kit"' 'register stock parame
 rule 'grep -qF "KitParamCatalog.index(for:" "$stock"' 'new stock knobs save and restore'
 rule 'grep -qF "StudioFXBridge: KitEffectDSP, KitSidechainDSP" "$suite"' 'standalone stock DSP preserves sidechains'
 # Every studio effect opens on its approved face (tools/pluginfaces checks the faces themselves).
-rule 'grep -qF "PluginFaceDesigns.has(definition) { return AnyView(PluginWebFace(" "$APP/Stock/Kit/KitPlugin.swift"' 'each bridge opens on its approved face'
+rule 'grep -qF "PluginFaceDesigns.has(definition) { return AnyView(KitWebFace(instance: self))" "$APP/Stock/Kit/KitPlugin.swift" && grep -qF "PluginWebFace(instance.definition.name) {" "$APP/UI/PluginWebFace.swift"' 'each bridge opens on its approved face'
 for n in $(grep -oE 'name: "[^"]+"' "$suite" | sed 's/name: //; s/"//g' | tr ' ' '_') BPM_COUNTER CORRELATION_METER I/O PHASE_DISTORTION MULTI-TAP_DESIGNER SAMPLE_DELAY LEVEL_METER EXCITER CHORUS; do
   rule "grep -qF '\"$(echo "$n" | tr '_' ' ')\"' \"\$faces\"" "$(echo "$n" | tr '_' ' ') has an approved face"
 done

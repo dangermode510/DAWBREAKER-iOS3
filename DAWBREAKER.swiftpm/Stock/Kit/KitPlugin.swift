@@ -349,7 +349,7 @@ final class KitInstance: StockInstance, StockProjectState, StockNotesPage {
 
     @MainActor func makeFace() -> AnyView {
         // The approved face, drawn by its approved code (UI/PluginWebFace.swift).
-        if PluginFaceDesigns.has(definition) { return AnyView(PluginWebFace(definition.name) { KitFaceSource(self) }) }
+        if PluginFaceDesigns.has(definition) { return AnyView(KitWebFace(instance: self)) }
         if let face = definition.face { return face(self) }
         return AnyView(KitFace(instance: self))
     }

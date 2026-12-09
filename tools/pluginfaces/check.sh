@@ -25,9 +25,12 @@ node "$here/names.js" "$faces" | grep -vx "CONSOLE E" | sort > "$work/approved.t
 sed -n '/static let names: Set<String> = \[/,/\]/p' "$app/Model/PluginFaceBridge.swift" | grep -o '"[^"]*"' | tr -d '"' | sort > "$work/app.txt"
 if diff "$work/approved.txt" "$work/app.txt" > "$work/names.diff"; then echo "face list: $(wc -l < "$work/app.txt") faces, CONSOLE E on its plate"
 else echo "FAIL: face list differs from the approved page (< approved, > app)"; cat "$work/names.diff"; fail=1; fi
-grep -q 'PluginFaceDesigns.has(definition) { return AnyView(PluginWebFace(definition.name) { KitFaceSource(self) }) }' "$app/Stock/Kit/KitPlugin.swift" \
+grep -q 'PluginFaceDesigns.has(definition) { return AnyView(KitWebFace(instance: self)) }' "$app/Stock/Kit/KitPlugin.swift" \
+    && grep -q 'PluginWebFace(instance.definition.name) {' "$app/UI/PluginWebFace.swift" \
     || { echo "FAIL: stock Audio FX don't open on the approved face"; fail=1; }
-for f in "PrismEQStock:PrismFaceSource" "DownshiftStock:DownshiftFaceSource" "RedClipStock:RedClipFaceSource"; do
+grep -q 'AnyView(PrismWebFace(instance: self))' "$app/Stock/PrismEQStock.swift" && grep -q 'PluginWebFace(PrismEQStock.descriptor.displayName) {' "$app/UI/PrismInstancesPage.swift" \
+    || { echo "FAIL: PRISM EQ doesn't open on its approved face"; fail=1; }
+for f in "DownshiftStock:DownshiftFaceSource" "RedClipStock:RedClipFaceSource"; do
     grep -q "AnyView(PluginWebFace(.*{ ${f#*:}(self) })" "$app/Stock/${f%:*}.swift" || { echo "FAIL: ${f%:*} doesn't open on its approved face"; fail=1; }
 done
 grep -q 'PluginWebFace(midiModule.displayName) { MidiFaceSource(' "$app/UI/PluginWindowView.swift" \
@@ -42,6 +45,19 @@ cp "$here/bridge_main.swift" "$work/main.swift"
 "$swiftc" -swift-version 5 "$app/Catalog/ParameterMap.swift" "$here/bridge_stubs.swift" "$app/Model/PluginFaceBridge.swift" \
     "$work/main.swift" -o "$work/bridge" 2>&1 | grep -E 'error' && fail=1
 "$work/bridge" || fail=1
+# What FRACTURE, PULSE and TIMEBOMB's faces draw, saved in the plug-ins' extras and read back
+# (Model/PluginFaceExtras.swift with the kit sources, as tools/timebomb/check.sh compiles them).
+mkdir "$work/extras"
+sh "$here/../paramdisplay/lift.sh" "$app" > "$work/extras/paramdisplay.swift"
+sed -n "/^cat > \"\$work\/stubs.swift\" <<'SWIFT'$/,/^SWIFT$/p" "$here/../kit/check.sh" | sed '1d;$d' > "$work/extras/stubs.swift"
+awk '/^extension MusicalKey \{/{skip=1} !skip{print} skip&&/^}$/{skip=0}' "$app/Model/Scales.swift" > "$work/extras/Scales.swift"
+cp "$here/extras_main.swift" "$work/extras/main.swift"
+"$swiftc" -O -wmo -swift-version 5 -module-name FaceExtras -o "$work/extras/check" "$work/extras/stubs.swift" "$work/extras/main.swift" \
+    "$app/Model/PluginFaceExtras.swift" "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/extras/paramdisplay.swift" \
+    "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PitchCorrection.swift" \
+    "$work/extras/Scales.swift" "$app/Engine/VectorOps.swift" "$app"/Engine/Kit/*.swift "$app/Engine/NoteName.swift" "$app/Engine/ImmersiveLoudnessMeter.swift" \
+    "$app/Tests/KitSelfTest.swift" 2>&1 | grep -E 'error' && fail=1
+"$work/extras/check" || fail=1
 mkdir "$work/prism"
 cp "$here/prism_main.swift" "$work/prism/main.swift"
 cat > "$work/prism/stubs.swift" <<'STUB'

@@ -8,6 +8,25 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-09): plug-in face keys, menus and drawings work
+
+- PRISM EQ: the Instances key opens a page of its own in the plug-in's window, listing every PRISM EQ
+  in the song with its track, slot, band count and curve. Open brings that one's window up; the
+  PRISM EQ key at the top goes back to the EQ.
+- Keys that do one thing now do it: LUFS METER's RESET, LEVEL METER's RESET PEAK · CLIP, OUTPOST's
+  and I/O's PING (the measured latency shows on the face), LOCKSTEP's ANALYZE (sets DELAY, INVERT
+  and ROTATE from the two signals), and IMPORT AUDIO on MIRROR EQ, DUST and FINISHER (the file
+  picker opens; sounds dragged from the Library land too).
+- Sidechain menus list the song's tracks: PULSE's and WIRETAP's SIDECHAIN and LOCKSTEP's KEY.
+- What is drawn on a face is what plays and is saved with the song: FRACTURE's painted patterns,
+  PULSE's curves and TIMEBOMB's TIME and VOLUME lines in all 12 slots, one undo step a touch.
+  TIMEBOMB's PATTERN shows the slot's pattern, and its platter scratches the sound.
+- TIMEBOMB plays exactly the line its face draws: down-bent curves and STAIRS follow the drawn
+  shape (the factory patterns that use them sound slightly different).
+- Checks: tools/pluginfaces round-trips what each face draws through the saved song and measures
+  every TIMEBOMB factory pattern face against plug-in (no difference); the browser test presses the
+  new keys and the Instances key for real. Not yet built for iPad.
+
 ## What changed (2026-12-09): every control on the plug-in faces reaches the sound
 
 - Controls that moved on the face but changed nothing now change the sound: FINISHER's per-band
