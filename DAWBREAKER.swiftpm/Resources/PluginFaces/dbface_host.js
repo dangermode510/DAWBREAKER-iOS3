@@ -81,6 +81,14 @@ window.__dbf={
 
 /* ---- touch: the approved page's full-screen handlers, the canvas upright ---- */
 let dr=null;const pts=new Map();let last={};
+/* the approved page hands its undo snapshot to the faces' own touch code (index.html: window.__snap=snap) */
+window.__snap=F=>snap(F);
+/* PRISM EQ: one tap on the display adds a band (the design asks for two). The tap is handed to the
+   face's own double-tap code, so the band lands exactly as the design places it; its hints say so. */
+const ONE_TAP={'Double-tap to add a band':'Tap to add a band','Tap a band to edit it, or double-tap the display to add one':'Tap a band to edit it, or tap the display to add one'};
+const fillText0=CanvasRenderingContext2D.prototype.fillText;
+CanvasRenderingContext2D.prototype.fillText=function(t,...a){return fillText0.call(this,ONE_TAP[t]||t,...a)};
+const oneTap=F=>{const k=F.st&&F.st.dr;if(F.name==='PRISM EQ'&&k&&k.la&&Math.hypot(k.la[2]-k.la[0],k.la[3]-k.la[1])<=8)F.st.lt={t:performance.now(),x:k.la[0],y:k.la[1]}};
 const xy=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/fs,(e.clientY-r.top)/fs]},inr=(p,x,y,w,h)=>p[0]>=x&&p[0]<=x+w&&p[1]>=y&&p[1]<=y+h,snap=F=>{F.hist.push(F.sp?fSave(F):[...F.n]);F.hist.length>50&&F.hist.shift()};
 const slide=(F,q)=>{const n=cl((q[0]-1033)/98);if(dr.m==='wet')F.wet=n;else F.n[dr.m]=n};
 const begin=()=>{if(!gesture++)post({t:'begin'})},end=()=>{if(stOK){try{paint(F,cv,ch,k)}catch(e){}}sendChanges();if(gesture&&!--gesture)post({t:'end'})};
@@ -101,7 +109,7 @@ function move(e){if(!dr||!F)return;const p=xy(e);
  else if(dr.s){const[a,b]=F.xy;if(a!=null)F.n[a]=cl(dr.n[a]+(p[0]-dr.p[0])/F.s.w);F.n[b]=cl(dr.n[b]-(p[1]-dr.p[1])/F.s.h)}
  else F.n[dr.j]=cl(dr.n+(dr.h?(p[0]-dr.p[0])/260:(dr.p[1]-p[1]+(p[0]-dr.p[0])*.4)/230));
  F.stale=true;dirty=true;sendChanges()}
-function up(e){pts.delete(e.pointerId);if(dr&&dr.pt&&F){if(!dr.pn){const p=xy(e),z=dr.pt;z.ptr.up(F,p[0]*SW/W-z.x,p[1]*SW/W-z.y,z.w,z.h);F.stale=true;dirty=true}if(pts.size){return}}
+function up(e){pts.delete(e.pointerId);if(dr&&dr.pt&&F){if(!dr.pn){const p=xy(e),z=dr.pt;oneTap(F);z.ptr.up(F,p[0]*SW/W-z.x,p[1]*SW/W-z.y,z.w,z.h);F.stale=true;dirty=true}if(pts.size){return}}
  dr=null;held=-1;end()}
 function wheel(e){const h=F&&F.hits&&F.hits.find(z=>z.ptr&&z.ptr.pinch);if(h){begin();h.ptr.pinch(F,Math.exp(-e.deltaY*.002),{});F.stale=true;dirty=true;end();e.preventDefault()}}
 

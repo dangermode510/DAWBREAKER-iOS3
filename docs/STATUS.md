@@ -19,6 +19,17 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
   Precision Dark and Reduce Transparency keep solid menus. The glass is painted, not blurred, so
   it costs nothing extra while the song plays. Not yet built for iPad.
 
+## What changed (2026-12-09): PRISM EQ adds a band with one tap; drag displays respond
+
+- PRISM EQ: one tap on an empty part of the display adds a band there (it took two before), and
+  the display's hints say so. Tapping a band still selects it, and dragging still moves it.
+- Fixed: on the approved faces, pressing a display you can draw or drag on did nothing (PRISM
+  EQ's bands, DETONATOR, FRACTURE, PULSE, TIMEBOMB and MULTI-TAP DESIGNER's editors). The face's
+  undo step for that touch was missing from the app's page, so the touch stopped before it
+  changed anything.
+- Checks: pluginfaces now taps PRISM EQ's display for real and presses, drags, taps and
+  double-taps every face's touch areas, failing on any script error.
+
 ## What changed (2026-12-09): the old plug-in faces are gone
 
 - The faces the stock Audio FX and MIDI FX had before their approved faces are deleted from the

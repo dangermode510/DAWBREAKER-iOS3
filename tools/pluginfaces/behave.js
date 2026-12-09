@@ -4,7 +4,7 @@
 const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
 const [,,DIR]=process.argv;
 const order=['engine','f1','f2','f3','sp','f4','f5','f6','f7','f8','host'];
-const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position:absolute}</style></head><body><canvas id="fc"></canvas><script>window.__posts=[];window.webkit={messageHandlers:{dbface:{postMessage:m=>window.__posts.push(JSON.parse(JSON.stringify(m)))}}}<\/script>${order.map(f=>'<script>'+fs.readFileSync(path.join(DIR,'dbface_'+f+'.js'),'utf8')+'<\/script>').join('')}</body></html>`;
+const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position:absolute}</style></head><body><canvas id="fc"></canvas><script>window.__posts=[];window.__last=null;window.webkit={messageHandlers:{dbface:{postMessage:m=>window.__posts.push(JSON.parse(JSON.stringify(m)))}}}<\/script>${order.map(f=>'<script>'+fs.readFileSync(path.join(DIR,'dbface_'+f+'.js'),'utf8')+'<\/script>').join('')}</body></html>`;
 (async()=>{const b=await chromium.launch();let bad=0;
  const page=async()=>{const p=await b.newPage({viewport:{width:1000,height:600}});const errs=[];p.on('pageerror',e=>errs.push(e.message));
   await p.setContent(html);await p.waitForFunction(()=>__posts.some(m=>m.t==='ready'));return{p,errs}};
@@ -40,4 +40,21 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   ok(Math.abs(r.clock.b-r.clock.t*1.5)<1e-6,'beat-timed drawing runs at the song\'s tempo');
   ok(r.off.length===1&&r.off[0]===false,'the face\'s power key reaches the slot '+JSON.stringify(r.off));
   ok(!errs.length,'no script errors '+errs[0]);await p.close()}
+ // PRISM EQ: one real tap on an empty display adds one band, inside the touch, sent with its frequency
+ {const{p,errs}=await page();await p.evaluate(()=>{__dbf.open('PRISM EQ');__dbf.state({bands:[],phase:0,res:1,chr:0,an:3,ares:2,spd:3,arg:1,tlt:3,rng:12,piano:0,gq:0,ag:0,inv:0,solo:null,k:{ATTACK:15,RELEASE:150,SCALE:100,OUTPUT:0,PAN:0}});__posts.length=0});
+  await p.waitForTimeout(100);
+  const at=await p.evaluate(()=>{const F=FACES.find(f=>f.name==='PRISM EQ'),h=F.hits.find(z=>z.ptr),r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW;return{x:r.left+(h.x+h.w*.4)*k,y:r.top+(h.y+h.h*.3)*k}});
+  await p.mouse.click(at.x,at.y);await p.waitForTimeout(50);
+  const r=await p.evaluate(()=>{const F=FACES.find(f=>f.name==='PRISM EQ');const st=__posts.filter(m=>m.t==='state').pop();return{n:F.E.bands.length,sent:st&&st.e.bands.length,order:__posts.map(m=>m.t).join(',')}});
+  ok(r.n===1&&r.sent===1,'PRISM EQ: one tap adds one band and sends it '+JSON.stringify(r));
+  await p.mouse.click(at.x+200,at.y+40);await p.waitForTimeout(50);
+  const n2=await p.evaluate(()=>FACES.find(f=>f.name==='PRISM EQ').E.bands.length);
+  ok(n2===2,'PRISM EQ: a second tap elsewhere adds a second band (got '+n2+')');
+  ok(!errs.length,'PRISM EQ taps: no script errors '+errs[0]);await p.close()}
+ // every face: a press, drag and release on each of its touch areas runs without a script error
+ {const{p,errs}=await page();const names=await p.evaluate(()=>FACES.map(f=>f.name));const bad1=[];let swept=0;
+  for(const n of names){await p.evaluate(n=>{__dbf.open(n);window.__last=n;__dbf.idle(320)},n);await p.waitForTimeout(40);
+   const spots=await p.evaluate(()=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW;const F=FACES.find(f=>f.name===window.__last);return(F&&F.hits||[]).filter(z=>z.ptr||z.sd).slice(0,3).map(h=>({x:r.left+(h.x+h.w/2)*k,y:r.top+(h.y+h.h/2)*k}))});
+   swept+=spots.length;for(const s of spots){const before=errs.length;await p.mouse.move(s.x,s.y);await p.mouse.down();await p.mouse.move(s.x+30,s.y-20,{steps:3});await p.mouse.up();await p.mouse.click(s.x,s.y);await p.mouse.dblclick(s.x+10,s.y+10);if(errs.length>before)bad1.push(n+': '+errs[errs.length-1])}}
+  ok(swept>=10,'touch sweep reached the faces (areas: '+swept+')');ok(!bad1.length,'touch areas run without script errors: '+bad1.slice(0,3).join(' | '));await p.close()}
  await b.close();console.log('pluginfaces host: '+(bad?bad+' failed':'passed'));process.exit(bad?1:0)})();
