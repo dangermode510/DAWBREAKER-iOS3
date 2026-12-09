@@ -866,3 +866,4 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Floating navigation keys and reveal handles hide under pop-up windows, never on top. Next build
 - Approved Spatial layouts for 70 stock audio plug-ins as generic plates (c2e1c09). Removed: replaced by the approved faces' own drawing code (below)
 - Caps Lock is the typing keyboard's only on / off switch (each press, either keyboard path, once); opening a Play Surface no longer turns typing on; ⌘T no longer switches it; the TYPING keys are lamps that name Caps Lock when pressed. Next build
+- Live MIDI follows Low Latency Mode (off: the Settings buffer, nothing bypassed; no automatic 64-sample drop on a selected MIDI track); plug-in faces at most 60 fps and idle while unseen. Next build

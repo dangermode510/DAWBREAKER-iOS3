@@ -12,8 +12,8 @@ import Foundation
 //     first time), so an I key works on an unarmed track too;
 //   * the output route decides the hold (iPad speaker = held unless Monitor Through Speaker);
 //   * the howl detector's trip mutes monitoring at once and puts up Monitor Again / Keep Off;
-//   * a live MIDI instrument always asks for the 64-sample buffer; Low Latency Mode does so
-//     for audio monitoring too;
+//   * Low Latency Mode on: a live MIDI instrument and heard audio input ask for the 64-sample
+//     buffer; off (the default), the user's buffer stays whatever is played;
 //   * the round trip is sent to the engine so takes land on time.
 
 extension Session {

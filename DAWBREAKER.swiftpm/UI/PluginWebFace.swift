@@ -195,6 +195,9 @@ final class PluginWebFaceLink: NSObject {
         pushSlot()
         pushTempo()
         let l = CADisplayLink(target: self, selector: #selector(frame))
+        // 60 a second at most: on a 120 Hz screen every face would otherwise feed its page and
+        // redraw twice as often, CPU taken from the plug-ins playing.
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         l.add(to: .main, forMode: .common)
         link = l
     }
@@ -202,6 +205,9 @@ final class PluginWebFaceLink: NSObject {
     // MARK: Each frame
 
     @objc private func frame(_ l: CADisplayLink) {
+        // A face nobody can see (its window hidden, moved off screen or closed) does no work; the
+        // sound it missed is skipped on its return (the feed takes only the newest).
+        guard let web, web.window != nil, !web.isHidden, web.alpha > 0.01 else { lastFrame = 0; return }
         tick += 1
         if input != nil { feed() } else { idle(l.timestamp) }
         if !touching, valuesDirty || source.faceAutomated { pushValues() }

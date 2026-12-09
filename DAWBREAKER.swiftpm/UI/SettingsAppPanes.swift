@@ -348,7 +348,7 @@ struct AppAudioPane: View {
             }
         }
         SettingsSection(header: "Low Latency Mode",
-                        footer: "A live MIDI instrument always requests up to \(LowLatency.monitoringBufferFrames) samples and bypasses high-latency plug-ins on its route. This switch gives monitored audio input the same protection. Bypassed effects show LOW LATENCY BYP and return when the live route ends. Use wired audio for responsive playing; Bluetooth and AirPlay add output delay.") {
+                        footer: "On: while you play a MIDI instrument or hear a monitored input, the buffer drops to \(LowLatency.monitoringBufferFrames) samples and plug-ins over the limit on that route are bypassed (they show LOW LATENCY BYP and return when the live route ends). Off: everything plays at the buffer size above, nothing bypassed. Heavy outside instruments may crackle at \(LowLatency.monitoringBufferFrames) samples. Use wired audio for responsive playing; Bluetooth and AirPlay add output delay.") {
             SettingsRow(title: "Low Latency Mode") { SettingsSwitch(isOn: session.appBinding(\.lowLatencyMode)) }
             SettingsRow(title: "Limit", last: true) {
                 SettingsChoice(options: [1.0, 3.0, 5.0, 10.0, 20.0], selected: app.lowLatencyLimitMilliseconds,

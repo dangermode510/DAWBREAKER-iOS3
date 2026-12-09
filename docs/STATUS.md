@@ -8,6 +8,21 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-09): no more crackling from the 64-sample buffer
+
+- Selecting a MIDI instrument track no longer drops the audio buffer to 64 samples on its own.
+  At 64 samples every plug-in is called 750 times a second with 1.3 ms to answer each time, and
+  a heavy outside synth (several unison voices, its own reverb, an arpeggiator feeding it) misses
+  that deadline again and again: the top bar's DSP reading went past 90 % with hundreds of missed
+  buffers, heard as crackling.
+- Low Latency Mode (Settings › Audio, and the key beside the display) now decides this for MIDI
+  as it already did for audio input. Off, the default: everything plays at the buffer size chosen
+  in Settings (256 samples unless changed) and no plug-in is bypassed. On: while a MIDI
+  instrument is played or an input is heard, the buffer drops to 64 samples and plug-ins over the
+  latency limit on that route are bypassed, as before.
+- Plug-in faces redraw at most 60 times a second, and a face whose window is hidden or off screen
+  does no work at all, leaving more of the iPad for the plug-ins playing.
+- Not yet built for iPad.
 ## What changed (2026-12-09): plug-in menus are frosted glass carousels
 
 - The MIDI FX, Instruments and Audio FX menus (the + tiles and Replace / Add Plug-in Before on

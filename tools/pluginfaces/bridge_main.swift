@@ -18,7 +18,7 @@ check(worst < 0.01, "resampled sine error \(worst)")
 // Base64 round trip.
 let b = PluginFaceWire.base64([1, -0.5, 0.25])
 let d = Data(base64Encoded: b)!
-check(d.count == 12 && d.withUnsafeBytes { $0.load(fromByteOffset: 4, as: Float.self) } == -0.5, "base64 floats")
+check(d.count == 12 && d.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 4, as: Float.self) } == -0.5, "base64 floats")
 // Binding: by name, kind, range, choices; percent scaling; steps from 0.
 let specs = [
     ParameterSpec(id: "x.decay", label: "DECAY", minimum: 0.2, maximum: 30, defaultValue: 2.4, unit: .none, taper: .logarithmic),

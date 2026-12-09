@@ -1277,9 +1277,9 @@ final class AudioEngine {
         }
         immersivePans = panFor
 
-        // Input monitoring (Model/InputMonitoring.swift). A live MIDI instrument always gets
-        // the short path; Low Latency Mode grants the same to heard audio input. Plug-ins over
-        // the limit on either path (track, auxes / stacks, master) are bypassed.
+        // Input monitoring (Model/InputMonitoring.swift). With Low Latency Mode on, a live MIDI
+        // instrument and heard audio input get the short path, and plug-ins over the limit on
+        // either path (track, auxes / stacks, master) are bypassed. Off, nothing is bypassed.
         let monitoredIndices = project.tracks.indices.filter { i in
             let t = project.tracks[i]
             return InputMonitoring.wantsInput(isAudio: t.kind == .audio, mode: t.monitor, armed: t.recordArmed,
