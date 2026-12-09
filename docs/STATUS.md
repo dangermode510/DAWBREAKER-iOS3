@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-09): floating keys stay behind pop-up windows
+
+- The floating navigation keys and their small reveal handles no longer draw over a plug-in or
+  other pop-up window. A key group that a window overlaps hides and takes no touches until the
+  window moves away or closes. The guided tour still shows its keys.
+
 ## What changed (2026-12-09): DOWNSHIFT's Spatial layout, vectorscope keys
 
 - **DOWNSHIFT is laid out like its approved design.** On the left, **Speed** draws the speed as it runs (the gear, faded in and out) with the percentage and the pitch drop in semitones, over the **gear gate** (1.5×, 2×, 4×: tap one or drag the knob into it). On the right, three displays: **Original** (what came into the loop), **Slowed** (what plays, with the playhead, the loop length and how far the effect is in) and **Band** (what gets slowed, 20 Hz to 20 kHz). Along the foot: LOOP, GEAR, FADE IN, FADE OUT, SMOOTH with its four modes, the BAND handles with SOLO, and MIX. POWER and its fade ring stay in the header. Every control, preset and automation lane works as before.

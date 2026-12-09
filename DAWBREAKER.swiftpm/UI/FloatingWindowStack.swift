@@ -39,9 +39,16 @@ private struct FloatingWindowFocus: ViewModifier {
     @EnvironmentObject private var session: Session
     let id: FloatingWindowID
 
+    /// Records the window's frame, and tells the floating navigation keys (UI/AltShell.swift)
+    /// so a group a window covers hides: the keys and their handles never draw over a window.
+    static func mark(_ id: FloatingWindowID, _ frame: CGRect?) {
+        FloatingWindowFrames.set(id, frame)
+        FloatingNavVisibility.shared.windows(Array(FloatingWindowFrames.frames.values))
+    }
+
     func body(content: Content) -> some View {
         content
-            .background(GestureShieldMark(active: true, id: id, set: FloatingWindowFrames.set))
+            .background(GestureShieldMark(active: true, id: id, set: Self.mark))
             // The window-level touch probe handles presses; this also catches taps delivered
             // through a plug-in's controls or surface, without consuming their own gestures.
             .simultaneousGesture(TapGesture().onEnded {

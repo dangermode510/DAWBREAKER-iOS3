@@ -778,7 +778,10 @@ final class FloatingNavVisibility: ObservableObject {
     enum Group: CaseIterable { case left, center, right }
     @Published private(set) var hovered: Set<Group> = []
     @Published private(set) var held: Set<String> = []
+    /// Groups a pop-up window overlaps: hidden, so the keys and handles sit behind windows.
+    @Published private(set) var covered: Set<Group> = []
     private var frames: [Group: CGRect] = [:]
+    private var windowFrames: [CGRect] = []
     private var point: CGPoint?
     static let keys: Set<String> = ["y", "i", "v", "e", "b", "x", "p"]
 
@@ -795,6 +798,16 @@ final class FloatingNavVisibility: ObservableObject {
             point.map { frame.insetBy(dx: -18, dy: -18).contains($0) } == true ? group : nil
         })
         if next != hovered { hovered = next }
+        let under = Set(frames.compactMap { group, frame in
+            windowFrames.contains { $0.intersects(frame) } ? group : nil
+        })
+        if under != covered { covered = under }
+    }
+    /// Where the pop-up windows are now (UI/FloatingWindowStack.swift), in global points.
+    func windows(_ rects: [CGRect]) {
+        guard rects != windowFrames else { return }
+        windowFrames = rects
+        resolve()
     }
     /// A key shown by its letter stays this long after the letter comes up.
     static let keyLinger: Double = 0.5
@@ -964,7 +977,12 @@ struct AltViewBar: View {
     }
 
     private func groupVisible(_ group: FloatingNavVisibility.Group) -> Bool {
-        tourSpotShown != nil || touchGroup == group || visibility.hovered.contains(group)
+        tourSpotShown != nil || (!visibility.covered.contains(group) && (touchGroup == group || visibility.hovered.contains(group)))
+    }
+
+    /// A pop-up window overlaps the group: nothing of it draws or takes touches (the tour aside).
+    private func underWindow(_ group: FloatingNavVisibility.Group) -> Bool {
+        tourSpotShown == nil && visibility.covered.contains(group)
     }
 
     // Touch-only access: a small handle, not a transparent full-width hit target.
@@ -972,7 +990,7 @@ struct AltViewBar: View {
     // Hover and keyboard release have no idle timeout.
     @ViewBuilder private func revealHandle(_ group: FloatingNavVisibility.Group) -> some View {
         let keys: Set<String> = group == .left ? ["y", "i", "v"] : (group == .center ? ["e", "b", "x"] : ["p"])
-        if !groupVisible(group) && visibility.held.isDisjoint(with: keys) {
+        if !underWindow(group) && !groupVisible(group) && visibility.held.isDisjoint(with: keys) {
             Button {
                 touchExpiry?.cancel()
                 touchGroup = group
@@ -993,7 +1011,7 @@ struct AltViewBar: View {
 
     private func key(_ icon: String, shortcut: String, group: FloatingNavVisibility.Group, lit: Bool, name: String, diameter: CGFloat,
                      spot: TourSpot, action: @escaping () -> Void) -> some View {
-        let visible = groupVisible(group) || visibility.held.contains(shortcut)
+        let visible = groupVisible(group) || (!underWindow(group) && visibility.held.contains(shortcut))
         return Button {
             action()
             touchExpiry?.cancel()
