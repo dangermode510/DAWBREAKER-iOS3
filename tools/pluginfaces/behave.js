@@ -139,4 +139,17 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
    const spots=await p.evaluate(()=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW;const F=FACES.find(f=>f.name===window.__last);return(F&&F.hits||[]).filter(z=>z.ptr||z.sd).slice(0,3).map(h=>({x:r.left+(h.x+h.w/2)*k,y:r.top+(h.y+h.h/2)*k}))});
    swept+=spots.length;for(const s of spots){const before=errs.length;await p.mouse.move(s.x,s.y);await p.mouse.down();await p.mouse.move(s.x+30,s.y-20,{steps:3});await p.mouse.up();await p.mouse.click(s.x,s.y);await p.mouse.dblclick(s.x+10,s.y+10);if(errs.length>before)bad1.push(n+': '+errs[errs.length-1])}}
   ok(swept>=10,'touch sweep reached the faces (areas: '+swept+')');ok(!bad1.length,'touch areas run without script errors: '+bad1.slice(0,3).join(' | '));await p.close()}
+ // FRACTURE with finger touches (the iPad's input, canvas touch-action none as in the app's page): a tap changes a step, a drag paints across steps
+ {const ctx=await b.newContext({viewport:{width:1000,height:600},hasTouch:true,isMobile:true}),p=await ctx.newPage(),errs=[];p.on('pageerror',e=>errs.push(e.message));
+  await p.setContent(html.replace('canvas{position:absolute}','canvas{position:absolute;touch-action:none}'));await p.waitForFunction(()=>__posts.some(m=>m.t==='ready'));
+  await p.evaluate(()=>{__dbf.open('FRACTURE');__dbf.bind({})});await p.waitForTimeout(100);
+  const it=await p.evaluate(()=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW,F=FACES.find(f=>f.name==='FRACTURE'),i=F.items.find(i=>i.t==='s'&&/^Paint/.test(i.title||''));return{x:r.left+i.x*k,y:r.top+i.y*k,w:i.w*k,h:i.h*k}});
+  const row=()=>p.evaluate(()=>FACES.find(f=>f.name==='FRACTURE').E.p[0].slice(0,16).map(z=>z.m).join(','));
+  const cdp=await ctx.newCDPSession(p),T=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
+  const r0=await row();await T('touchStart',it.x+it.w*.3,it.y+it.h*.3);await T('touchEnd');await p.waitForTimeout(50);const r1=await row();
+  await T('touchStart',it.x+it.w*.15,it.y+it.h*.25);for(let i=1;i<=40;i++)await T('touchMove',it.x+it.w*(.15+i*.0175),it.y+it.h*.25);await T('touchEnd');await p.waitForTimeout(50);const r2=await row();
+  const changed=(a,b)=>a.split(',').filter((v,i)=>v!==b.split(',')[i]).length;
+  ok(changed(r0,r1)===1,'FRACTURE touch: a finger tap changes one step '+r0+' → '+r1);
+  ok(changed(r1,r2)>=8,'FRACTURE touch: a finger drag paints across the steps '+r1+' → '+r2);
+  ok(!errs.length,'FRACTURE touch: no script errors '+errs[0]);await ctx.close()}
  await b.close();console.log('pluginfaces host: '+(bad?bad+' failed':'passed'));process.exit(bad?1:0)})();
