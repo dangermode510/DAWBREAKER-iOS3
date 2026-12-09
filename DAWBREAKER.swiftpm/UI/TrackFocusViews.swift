@@ -4,7 +4,8 @@ import SwiftUI
 // MARK: - Track focus on screen (Model/TrackFocus.swift)
 //
 //   FocusInk          the selection edge: full accent on the focused track, a dimmer accent on
-//                     the other selected tracks (headers and mixer strips, both themes).
+//                     the other selected tracks (headers and mixer strips, both themes), and the
+//                     accent wash that lights a selected track header from edge to edge.
 //   TrackIconMenu     a header's track icon: the track menu, or Select Track when the Tracks
 //                     area shows only one track.
 //   TrackSearchKey    the magnifying glass above the track headers and its search panel.
@@ -13,6 +14,20 @@ enum FocusInk {
     static func edge(selected: Bool, focused: Bool, accent: Color) -> Color {
         focused ? accent : selected ? accent.opacity(0.45) : .clear
     }
+
+    /// The highlight across a selected track header: an accent wash over the whole row, strongest
+    /// on the focused track, so a selection reads at a glance and not only by the edge bar.
+    static func wash(selected: Bool, focused: Bool, accent: Color) -> Color {
+        focused ? accent.opacity(washFocused) : selected ? accent.opacity(washSelected) : .clear
+    }
+
+    /// The outline round a selected track header (same weights as the edge).
+    static func outline(selected: Bool, focused: Bool, accent: Color) -> Color {
+        focused ? accent.opacity(0.9) : selected ? accent.opacity(0.4) : .clear
+    }
+
+    static let washFocused = 0.28
+    static let washSelected = 0.15
 }
 
 /// A track header's icon. A tap opens the track menu (on every selected track), or, when only

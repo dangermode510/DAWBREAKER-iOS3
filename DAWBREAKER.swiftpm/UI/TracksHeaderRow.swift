@@ -117,17 +117,24 @@ struct TrackHeaderRow: View {
         .background {
             if paletteWatch.spatial {
                 // A glass plate on the thin frost (2026-12-08), like the Library rows: the frost's
-                // light, a sheen and the rim; the selected track a step lighter.
+                // light, a sheen and the rim. A selected track is highlighted: a step lighter, an
+                // accent wash across the whole plate and an accent outline (FocusInk).
                 let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
                 let fill = selected ? Hardware.control : Hardware.panel
                 shape.fill(SpatialLook.frost(fill, opacity: SpatialLook.plateOpacity(paletteWatch) + (selected ? 0.12 : 0)))
+                    .overlay { shape.fill(FocusInk.wash(selected: selected, focused: focused, accent: Hardware.accent)) }
                     .overlay { shape.fill(SpatialLook.glow(paletteWatch)) }
                     .overlay { shape.fill(SpatialLook.sheen(paletteWatch)) }
                     .overlay { shape.strokeBorder(SpatialLook.rim(paletteWatch), lineWidth: 1) }
+                    .overlay { shape.strokeBorder(FocusInk.outline(selected: selected, focused: focused, accent: Hardware.accent), lineWidth: 1.5) }
                     .padding(.vertical, 1)
                     .allowsHitTesting(false)
             } else {
+                // Precision Dark: the selected row lifts and takes the same accent wash; an accent
+                // line inside its top and bottom edges keeps neighbouring selected rows apart.
                 (selected ? Hardware.control.opacity(focused ? 0.55 : 0.3) : Hardware.panel)
+                    .overlay { FocusInk.wash(selected: selected, focused: focused, accent: Hardware.accent) }
+                    .overlay { Rectangle().strokeBorder(FocusInk.outline(selected: selected, focused: focused, accent: Hardware.accent), lineWidth: 1) }
                     .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
             }
         }

@@ -6,7 +6,14 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-08): control surfaces
+prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+
+## What changed (2026-12-09): selected track headers are highlighted
+
+- **A selected track lights up.** Its whole header now takes a wash of the palette's accent colour with an accent outline, on top of the accent bar at its left edge, so the selection reads at a glance across the Tracks area. The focused track (the first one picked) is lit brightest; the other selected tracks are lit more softly. Works in Spatial and Precision Dark, in every palette and tone; the track name stays readable on the highlight (at least 5.8:1 contrast in every palette).
+- Checks on Linux: theme (new line: the header highlight), trackfocus, headerknobs, motion, contextmenu, bounceinplace, uicalls, names. No audio change, so no CPU check. Not yet built for iPad or tried on a device.
+
+## What changed (2026-12-08): control surfaces
 
 - **Settings › MIDI › Control Surfaces.** Press ADD and pick the unit; pick the MIDI port it sends on (the first free one is picked for you) and, if its lights and motors use another port, its MIDI Out. Each surface can be switched off or removed, and shows whether it has answered.
 - **Supported units:** 8-fader mixer controllers and their extenders (the common mixer protocol, with the handshake answered), console-protocol controllers (full size and compact), 8-fader motor boxes and large fader controllers in their console mode, digital mixing desks through their Remote layer's console emulation (one surface per remote port), 24-fader controllers in native mode, 32-channel mini desks, 32-knob encoder units, 8 × 8 grid controllers (all three generations), pad keyboards in native mode, a Recording Light, and any other MIDI controller by learning each control once.
@@ -15,8 +22,6 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-08):
 - **Learned controllers:** LEARN beside each control (faders, knobs, strip buttons, transport, cursor keys, jog, master fader) and move it on the unit; relative knobs are recognised. Lights and motor faders are sent back on each control's own message. Controls not learned still play as before.
 - Surfaces that connect over Ethernet through their maker's desktop software can't connect to an iPad, so they are not listed. A wireless single-fader remote that needs its maker's computer driver only works if the iPad sees it as a MIDI port (add it as a learned controller).
 - Checks on Linux: controlsurfaces (new: every protocol's bytes in and out, the handshake answer, the router, about 35 ns a MIDI message and 0.01 % of one core for a 24-strip surface's frames), transportbuttons, midikeys, stepinput, frame, uicalls, names. Build 243 stopped on the surface MIDI send (a full packet list can't be read from the add call's result on the iPad); it now counts the bytes itself and holds anything past 64 KB for the next frame. Not yet built for iPad again or tried with any of the hardware.
-
-## What changed (date): short title".
 
 ## What changed (2026-12-08): Step Sequencer steps hop when they play
 

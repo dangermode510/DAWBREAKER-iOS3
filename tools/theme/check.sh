@@ -85,6 +85,7 @@ grep -q "static var headerColumn: Color { ColorPalette.current.spatial ? workspa
 grep -q ".background(Hardware.headerColumn)" UI/TracksAreaView.swift && ok || bad "the Tracks area draws its header column with headerColumn"
 grep -q "ColorPalette.current.panel.opacity(SpatialLook.touchableClear) : ColorPalette.current.panel" UI/Hardware.swift && ok || bad "side cards are the same thin frost as the toolbar and Tracks area"
 grep -q "SpatialLook.plateOpacity(paletteWatch)" UI/TracksHeaderRow.swift && ok || bad "track headers are glass plates like the Library rows"
+grep -q "FocusInk.wash(selected: selected, focused: focused" UI/TracksHeaderRow.swift && ok || bad "a selected track header is highlighted across the whole row (FocusInk.wash)"
 grep -q "shape.fill(paletteWatch.panel.opacity(SpatialLook.plateOpacity(paletteWatch)))" UI/LibraryLook.swift && ok || bad "Library rows are glass plates on the see-through list"
 grep -q "SpatialLook.plateOpacity(paletteWatch)" UI/LibrarySearchView.swift && ok || bad "the Library search field is glass in Spatial"
 grep -q "static var rulerFill: Color { ColorPalette.current.spatial && !ColorPalette.current.solidGlass ? sidePanel : rail }" UI/Hardware.swift && ok || bad "the ruler is the thin frost in Spatial"
