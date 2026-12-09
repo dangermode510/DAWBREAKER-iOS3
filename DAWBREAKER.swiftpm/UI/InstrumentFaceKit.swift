@@ -283,20 +283,16 @@ struct InstrumentFaceRoot<Content: View>: View {
     @StateObject private var face: FaceState
     let accent: FaceAccent
     let design: CGSize
-    /// false: no live column (the approved layouts draw their own displays, UI/SpatialFXMockupFace.swift).
-    let live: Bool
     let content: () -> Content
     private let instance: KitInstance
     private let tick = Timer.publish(every: 1.0 / 15.0, on: .main, in: .common).autoconnect()
 
     /// `design`: the face's canvas (most faces 1020 × 680; MIRROR EQ is wider than tall).
-    init(instance: KitInstance, accent: FaceAccent, design: CGSize = KitFaceLayout.canvas, live: Bool = true,
-         @ViewBuilder content: @escaping () -> Content) {
+    init(instance: KitInstance, accent: FaceAccent, design: CGSize = KitFaceLayout.canvas, @ViewBuilder content: @escaping () -> Content) {
         _face = StateObject(wrappedValue: FaceState(instance))
         self.instance = instance
         self.accent = accent
         self.design = design
-        self.live = live
         self.content = content
     }
 
@@ -306,8 +302,7 @@ struct InstrumentFaceRoot<Content: View>: View {
 
     /// A stock Audio FX: the Spatial look, with its live column (UI/SpatialFX.swift).
     private var spatial: some View {
-        let base = SpatialFX.look(instance.definition.typeID)
-        let look = live ? base : SpatialFXLook(tint: base.tint, displays: [])
+        let look = SpatialFX.look(instance.definition.typeID)
         return SpatialFXFrame(instance: instance, design: design, look: look) {
             content()
                 .padding(KitFaceLayout.gap)

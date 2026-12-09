@@ -591,6 +591,8 @@ final class AudioEngine {
 
     /// The built-in plug-in behind a slot, for its face and state saving.
     func stockInstance(for instanceID: UUID) -> StockInstance? { stockInstances[instanceID] }
+    /// The slot ID a stock instance plays in (its face's power key and Dry / wet act on the slot).
+    func stockInstanceID(of instance: StockInstance) -> UUID? { stockInstances.first { $0.value === instance }?.key }
 
     /// Main-thread face lookup, never a render callback.
     func series500Owner(ofChild id: UUID) -> Series500InsertInstance? {

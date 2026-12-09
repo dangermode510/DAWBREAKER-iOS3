@@ -139,7 +139,8 @@ final class KitDefinition {
             ),
             instrumentCategory: instrumentCategory
         )
-        d.plate = plate
+        // An approved face (Resources/PluginFaces) is drawn on its fixed 5 : 3 canvas.
+        d.plate = PluginFaceDesigns.has(self) ? PluginFaceDesigns.plate : plate
         if let routes = auxRoutes { d.auxOutputs = { routes(KitState.decoded($0)?.extras ?? KitExtras()) } }
         return d
     }
@@ -347,10 +348,8 @@ final class KitInstance: StockInstance, StockProjectState, StockNotesPage {
     }
 
     @MainActor func makeFace() -> AnyView {
-        // The approved layout, with the previous face a key away (UI/SpatialFXMockupFace.swift).
-        if let mock = SpatialFXMockups.layout(for: definition) {
-            return AnyView(SpatialFXMockupFaces(instance: self, mock: mock, classic: definition.face))
-        }
+        // The approved face, drawn by its approved code (UI/PluginWebFace.swift).
+        if PluginFaceDesigns.has(definition) { return AnyView(PluginWebFace(instance: self)) }
         if let face = definition.face { return face(self) }
         return AnyView(KitFace(instance: self))
     }

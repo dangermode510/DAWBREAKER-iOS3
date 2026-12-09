@@ -1,3 +1,5 @@
+## Approved plug-in faces, drawn by their own code
+- **Next build:** Resources/PluginFaces (the approved page's files, unchanged, sha256 in tools/pluginfaces/approved.sha256, + dbface_host.js: live 32 kHz input in place of the demo loop, controls re-ranged to the real ParameterSpecs and synced both ways, the page's touch handling, BPM COUNTER's detector on the live input), Model/PluginFaceBridge.swift (face list, page, PluginFaceResampler, PluginFaceBinding), UI/PluginWebFace.swift (WKWebView per face, KitFaceTap input, one undo per touch, slot bypass and dry / wet), KitInstance.makeFace + 5 : 3 window plate for the 70 kit Audio FX. CLASSIC / NEW FACE and UI/SpatialFXMockup* removed. CONSOLE E on its hardware plate alone (ConsoleEFaces / SpatialFXConsoleFace removed). tools/pluginfaces. Open: PRISM EQ, DOWNSHIFT, RED CLIP, 8 MIDI FX.
 ## DOWNSHIFT Spatial layout; vectorscope key corners
 - **Next build:** UI/DownshiftFace.swift (DSSpeed + DSSpeedTrace, gear gate under it, Original / Slowed / Band displays, LOOP and GEAR knobs in the plate), UI/SpatialFXArt.swift (gear gate `readout`), UI/StereoFieldScope.swift (end keys rounded to the frame).
 ## Vectorscope view keys never covered
@@ -857,5 +859,5 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - **Three-finger tap undo, three-finger double-tap redo**, app-wide (window tracker); piano roll two-finger undo removed. Next build
 - **Pencil hover previews** in Tracks lanes (one-bar ghost) and automation lanes (ghost point). Next build
 - Floating navigation keys and reveal handles hide under pop-up windows, never on top. Next build
-- Approved Spatial layouts for 70 stock audio plug-ins (pages, live displays, control plates; MORE for unplaced controls; CLASSIC for the previous face). Next build
+- Approved Spatial layouts for 70 stock audio plug-ins as generic plates (c2e1c09). Removed: replaced by the approved faces' own drawing code (below)
 - Caps Lock is the typing keyboard's only on / off switch (each press, either keyboard path, once); opening a Play Surface no longer turns typing on; ⌘T no longer switches it; the TYPING keys are lamps that name Caps Lock when pressed. Next build

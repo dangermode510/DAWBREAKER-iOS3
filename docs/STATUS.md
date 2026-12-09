@@ -18,19 +18,23 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
   TYPING keys in the top bar and the piano roll header show whether typing is on; pressing one
   reminds you that Caps Lock is the switch.
 
-## What changed (2026-12-09): the approved faces for 70 stock plug-ins
+## What changed (2026-12-09): the approved faces, exactly as designed
 
-- 70 stock audio plug-ins now open on their approved layout: the same pages, rows and columns of
-  live displays (spectrum, waveform, spectrogram, gain reduction, levels, transfer curve,
-  oscilloscope and the vectorscope with Polar Sample, Polar Level and Lissajous) and plates of
-  controls. FINISHER has its five pages (Assist, Dynamics, Exciter, Imager, Maximizer) with
-  per-band keys on Dynamics and Imager; FLANGER keeps its turbine.
-- Every control on these faces drives the plug-in's real parameter (one parameter map; presets,
-  automation and undo work as before). Any parameter a layout doesn't place is under MORE.
-- CLASSIC shows the previous face with every editor it had (draggable EQ points, sample loading,
-  pads, step and tap grids); NEW FACE comes back. The choice is kept while the plug-in is open.
-- Not changed: PRISM EQ, DOWNSHIFT and CONSOLE E (already on their approved layouts), RED CLIP's
-  own faceplate, the MIDI FX, and the vintage EQ and compressor faces.
+- 70 stock Audio FX now open on their approved faces, drawn by the approved designs' own drawing
+  code, so every layout, size, gap, knob, key, screen, label and colour is the design itself. A
+  side-by-side check renders each face from the approved page and from the app on the same sound:
+  81 faces match with 0.000 % of pixels different; BPM COUNTER differs by 0.5 %, only where it
+  shows the tempo it hears instead of the design's fixed sample numbers.
+- The screens draw the slot's real input (spectrum, spectrogram, waveform, scope, vectorscope,
+  gain reduction, levels) instead of the design's demo loop. BPM COUNTER shows the tempo it hears.
+- Each control drives the plug-in's real parameter over its real range: presets, automation and
+  undo show on the face, and one touch is one undo step. The header's power key bypasses the slot
+  and its Dry / wet slider is the slot's dry / wet. Default resets, A / B compares, Undo steps back.
+- The CLASSIC and NEW FACE keys are gone: each plug-in has one face.
+- CONSOLE E is back on its hardware faceplate alone (the ADVANCED screen is gone).
+- Still on their previous faces in this build: PRISM EQ, DOWNSHIFT, RED CLIP and the eight MIDI FX.
+- Checks: pluginfaces (approved files unchanged, face list, bridge, 82-face pixel comparison),
+  uicalls, names. Not yet built for iPad.
 
 ## What changed (2026-12-09): floating keys stay behind pop-up windows
 
