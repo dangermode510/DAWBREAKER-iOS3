@@ -111,6 +111,6 @@ extension Session {
         }
     }
 
-    /// Set on the FINISHER instance so its face opens on that page (UI/EffectFacesFinisher.swift).
+    /// Set on the FINISHER instance: the page Insta-Master last worked on.
     static let finisherOpenPageKey = "openPage"
 }

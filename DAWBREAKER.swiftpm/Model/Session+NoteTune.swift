@@ -82,9 +82,9 @@ extension Session {
     /// The slot instance edits its track's notes (TUNE, PITCHLINE).
     func hasNotesPage(_ instanceID: UUID) -> Bool { slotTypeID(instanceID).map(Session.notesPageTypeIDs.contains) ?? false }
 
-    /// The window's bar carries NOTES ⇄ FACE: TUNE only. PITCHLINE edits the notes on its face's
-    /// own screen (LIVE · NOTES), so its window has no second page.
-    func hasNotesBarKey(_ instanceID: UUID) -> Bool { isTune(instanceID) }
+    /// The window's bar carries NOTES ⇄ FACE: TUNE, and PITCHLINE (its approved face draws the
+    /// live correction; the notes are edited on the NOTES page).
+    func hasNotesBarKey(_ instanceID: UUID) -> Bool { hasNotesPage(instanceID) }
 
     /// NOTES ⇄ FACE on TUNE's window.
     func toggleTuneNotes(_ instanceID: UUID) {

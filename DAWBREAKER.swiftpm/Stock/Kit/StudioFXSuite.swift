@@ -95,7 +95,7 @@ enum StudioFXSuite {
                               kind: .audioEffect, category: entry.category, tags: entry.tags,
                               params: params, sections: sections,
                               effect: { StudioFXBridge(source: desc) })
-        d.accent = StudioFXFace.accent(for: entry.category).dark
+        d.accent = StudioFXAccent.of( entry.category).dark
         d.stereoField = entry.stereoField
         return d
     }
@@ -106,7 +106,7 @@ enum StudioFXSuite {
         let d = KitDefinition(typeID: "danger.studio" + slug, name: name, subtitle: subtitle,
                               kind: .audioEffect, category: category, tags: tags,
                               params: params, sections: sections, effect: makeDSP)
-        d.accent = StudioFXFace.accent(for: category).dark
+        d.accent = StudioFXAccent.of( category).dark
         return d
     }
 
@@ -218,5 +218,29 @@ final class StudioFXBridge: KitEffectDSP, KitSidechainDSP {
         out[4] = reading.referenceHz
         out[5] = reading.readout
         out[6] = reading.effectiveWet
+    }
+}
+
+/// Each studio effect's accent, by category (the Library tile and the slot).
+enum StudioFXAccent {
+    static func of(_ category: EffectCategory) -> FaceAccent {
+        switch category {
+        case .metering: return FaceAccent(light: Color(red: 0.07, green: 0.60, blue: 0.43),
+                                          dark: Color(red: 0.32, green: 0.97, blue: 0.72))
+        case .imaging: return FaceAccent(light: Color(red: 0.19, green: 0.46, blue: 0.82),
+                                         dark: Color(red: 0.40, green: 0.79, blue: 1.0))
+        case .utility: return FaceAccent(light: Color(red: 0.47, green: 0.40, blue: 0.12),
+                                         dark: Color(red: 0.99, green: 0.79, blue: 0.30))
+        case .eq: return FaceAccent(light: Color(red: 0.47, green: 0.27, blue: 0.77),
+                                    dark: Color(red: 0.77, green: 0.56, blue: 1.0))
+        case .dynamics: return FaceAccent(light: Color(red: 0.09, green: 0.45, blue: 0.73),
+                                          dark: Color(red: 0.38, green: 0.77, blue: 1.0))
+        case .distortion: return FaceAccent(light: Color(red: 0.67, green: 0.28, blue: 0.16),
+                                            dark: Color(red: 1.0, green: 0.54, blue: 0.38))
+        case .delay: return FaceAccent(light: Color(red: 0.18, green: 0.48, blue: 0.63),
+                                       dark: Color(red: 0.33, green: 0.87, blue: 0.96))
+        default: return FaceAccent(light: Color(red: 0.48, green: 0.31, blue: 0.69),
+                                    dark: Color(red: 0.72, green: 0.58, blue: 0.94))
+        }
     }
 }

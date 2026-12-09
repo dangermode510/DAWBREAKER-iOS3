@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - Internal MIDI FX (green slots)
 //
-// Every one is a stock MIDI FX with its own Spatial face (UI/MidiStockFaces*.swift); none is a
+// Every one is a stock MIDI FX with its approved face (UI/PluginWebFace.swift); none is a
 // 500-series module. ARPEGGIATOR, CHORD (chord trigger), CONTROL (LFO → CC modulator), REPEAT (note
 // repeater), GROOVE (randomizer), KEYMAP (transposer / scale), VELOCITY (velocity processor),
 // REMAP (modifier: one controller turned into another, offset and scaled).
@@ -96,7 +96,7 @@ final class ArpModule: MidiModuleBase {
         .steps("arp.mode", label: "MODE", names: ["UP", "DOWN", "UP DOWN", "RANDOM", "AS PLAYED"], defaultIndex: 0),
         .steps("arp.octaves", label: "OCTAVES", names: ["1", "2", "3", "4"], defaultIndex: 0),
         .pct("arp.gate", "GATE", 60, 5, 100), .toggle("arp.latch", label: "LATCH")]
-    /// The stock ARPEGGIATOR (UI/MidiStockFacesNotes.swift).
+    /// The stock ARPEGGIATOR.
     static let descriptor: MidiProcessorDescriptor = MidiProcessorDescriptor(
         typeID: "danger.arpstock", displayName: "ARPEGGIATOR", subtitle: "Arpeggiator: plays held notes one at a time, in time",
         category: .arpeggiator, searchTags: ["arp", "arpeggiator", "sequence", "stock"],

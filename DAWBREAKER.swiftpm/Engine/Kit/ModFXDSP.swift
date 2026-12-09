@@ -7,7 +7,7 @@ import Foundation
 // a 500-series module's DSP or a reskin of CHORUS / SCANNER). Shared here: the LFO (`ModLFO`,
 // free or locked to a TempoSync note value), the dry/wet law (MixLaw: MIX 100 % = dry and wet in
 // equal parts, the deepest comb or notches) and OUTPUT. No latency, no allocation, no locks;
-// every knob glides over one block. Faces in UI/EffectFacesModFX.swift, checked by
+// every knob glides over one block. Faces: their approved faces (UI/PluginWebFace.swift), checked by
 // tools/modfx/check.sh (tools/modfx/audit.swift).
 //
 //   FLANGER   one short swept delay per side (0.1–10 ms centre, swept up to three octaves

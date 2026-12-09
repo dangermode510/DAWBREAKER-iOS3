@@ -20,30 +20,15 @@ check 'has UI/InstrumentFaceKit.swift ".stockHybridPlate(palette.panel"' "stock 
 check 'has UI/InstrumentFaceKit.swift "StockHybridDialCap(active:"' "stock dials must be metallic"
 check 'has UI/InstrumentFaceKit.swift "StockHybridSurface(fill:"' "stock buttons must be hybrid"
 check 'has UI/InstrumentFaceScreens.swift "StockHybridScreenSurface(accent:"' "real waveform screens must keep a dark glass surface"
-check 'has UI/MidiStockFaces.swift "StockHybridBackdrop(accent:"' "stock MIDI FX must use hybrid face root"
 check 'has UI/KitFace.swift "StockHybridBackdrop(accent:"' "generic stock effects must be hybrid"
 check 'has UI/KitFace.swift "FaceDial(normalized:"' "generic stock knob must use the same metal dial"
-check 'has UI/StudioFXFaces.swift "InstrumentFaceRoot(instance:"' "new 31 stock FX inherit the hybrid surface"
-check 'has UI/EffectFacesEveryday.swift "InstrumentFaceRoot(instance:"' "Level Meter, Exciter and Chorus inherit hybrid UI"
-check 'has UI/EffectFacesFinisher.swift "InstrumentFaceRoot(instance:"' "FINISHER inherits the hybrid surface"
 
 check 'has UI/InstrumentFacesSamplers.swift ".stockHybridWell("' "granular sampler must use glass telemetry well"
-check 'has UI/EffectFacesPitch.swift "StockHybridSurface(fill:"' "pitch keyboard must use glass keys"
 check 'has UI/InstrumentFacesSynths.swift ".stockHybridWell("' "synth custom wells must be glass"
-check 'has UI/EffectFacesTimebomb.swift ".stockHybridPlate("' "pattern controls must be hybrid"
-check 'has UI/EffectFacesMore.swift ".stockHybridWell("' "effect custom wells must be glass"
 
-check 'has UI/PrismEQFace.swift "StockHybridBackdrop(accent:"' "PRISM EQ must use the hybrid stock shell"
-check 'has UI/DownshiftFace.swift "StockHybridBackdrop(accent:"' "DOWNSHIFT must use the hybrid stock shell"
+# The stock Audio FX and MIDI FX are drawn by their approved faces (tools/pluginfaces); these
+# rules cover the instruments and the shared parts they still use.
 check 'has Stock/RedClipStock.swift "RedClipFaceSource(self)"' "the stock Red Clip window must open on its approved face"
-check 'has UI/RedClipStockHybridFace.swift "PlateWaveScreen(shared:"' "Red Clip must retain real waveform"
-check 'has UI/RedClipStockHybridFace.swift "parameter: .alchemy"' "Red Clip color engine remains editable"
-check 'has UI/RedClipStockHybridFace.swift "segments(.goldMode"' "Red Clip Modern/Classic gold modes remain editable"
-check 'has UI/RedClipStockHybridFace.swift "segments(.boxTone"' "Red Clip box-tone modes remain editable"
-check 'has UI/RedClipStockHybridFace.swift "toggle(\"UNITY\", .unity)"' "Red Clip Unity option remains editable"
-check 'has UI/RedClipStockHybridFace.swift "if params.mixUnlinked {"' "Red Clip independent mixer respects link mode"
-check 'has UI/RedClipStockHybridFace.swift "parameter: .dry"' "Red Clip independent dry level remains editable"
-check 'has UI/RedClipStockHybridFace.swift "parameter: .wet"' "Red Clip independent wet level remains editable"
 check 'has UI/RackDrawerView.swift "RedClipPanelFace("' "500-series Red Clip art must be preserved"
 check 'has Stock/RedClipPanelFace.swift "ApprovedFaces.image("' "the printed Red Clip rack face must be unchanged"
 
@@ -60,10 +45,8 @@ check '! grep -Eq "CADisplayLink|Timer\\.publish|TimelineView|UIVisualEffectView
 if command -v swiftc >/dev/null 2>&1; then
   for f in \
     UI/StockFaceHybrid.swift UI/InstrumentFaceKit.swift UI/InstrumentFaceScreens.swift \
-    UI/MidiStockFaces.swift UI/KitFace.swift UI/EffectFaces.swift UI/EffectFacesFinisher.swift UI/EffectFacesVoice.swift \
-    UI/EffectFacesTimebomb.swift UI/InstrumentFacesSynths.swift UI/InstrumentFacesSamplers.swift \
-    UI/EffectFacesPitch.swift UI/EffectFacesMore.swift UI/RedClipStockHybridFace.swift \
-    UI/PrismEQFace.swift UI/DownshiftFace.swift Stock/RedClipStock.swift; do
+    UI/KitFace.swift UI/InstrumentFacesSynths.swift UI/InstrumentFacesSamplers.swift \
+    UI/StockFXAccents.swift Stock/RedClipStock.swift; do
     swiftc -frontend -parse "$app/$f" >/dev/null
     count=$((count + 1))
   done

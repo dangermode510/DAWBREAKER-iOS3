@@ -13,7 +13,7 @@ rule() { if eval "$1"; then ok; else bad "$2"; fi; }
 
 suite="$APP/Stock/Kit/StudioFXSuite.swift"
 kit="$APP/Stock/Kit/KitEffects.swift"
-faces="$APP/UI/StudioFXFaces.swift"
+faces="$APP/Model/PluginFaceBridge.swift"
 stock="$APP/Engine/StockStateWriter.swift"
 tests="$APP/Tests/SelfTest.swift"
 dsp="$APP/Engine/Kit/StudioExtrasDSP.swift"
@@ -26,12 +26,11 @@ rule 'grep -qF "StudioFXSuite.all" "$kit"' 'stock catalog includes full suite'
 rule 'grep -qF "KitParamCatalog.register(typeID:" "$kit"' 'register stock parameter maps'
 rule 'grep -qF "KitParamCatalog.index(for:" "$stock"' 'new stock knobs save and restore'
 rule 'grep -qF "StudioFXBridge: KitEffectDSP, KitSidechainDSP" "$suite"' 'standalone stock DSP preserves sidechains'
-rule 'grep -qF "d.face = { StudioFXFace.present" "$suite"' 'each bridge gets a full-size stock face'
-rule 'grep -qF "d.face = { InstrumentFaces.levelMeter" "$kit"' 'Level Meter has its own face'
-rule 'grep -qF "d.face = { InstrumentFaces.stockExciter" "$kit"' 'Exciter has its own face'
-rule 'grep -qF "d.face = { InstrumentFaces.stockChorus" "$kit"' 'Chorus has its own face'
-rule 'grep -qF "InstrumentFaces.tapGrid(instance)" "$faces"' 'multi-tap designer opens the tap editor'
-rule 'grep -qF "TapGrid.maxTaps" "$APP/UI/EffectFacesMore.swift"' '26-tap selector matches the DSP'
+# Every studio effect opens on its approved face (tools/pluginfaces checks the faces themselves).
+rule 'grep -qF "PluginFaceDesigns.has(definition) { return AnyView(PluginWebFace(" "$APP/Stock/Kit/KitPlugin.swift"' 'each bridge opens on its approved face'
+for n in $(grep -oE 'name: "[^"]+"' "$suite" | sed 's/name: //; s/"//g' | tr ' ' '_') BPM_COUNTER CORRELATION_METER I/O PHASE_DISTORTION MULTI-TAP_DESIGNER SAMPLE_DELAY LEVEL_METER EXCITER CHORUS; do
+  rule "grep -qF '\"$(echo "$n" | tr '_' ' ')\"' \"\$faces\"" "$(echo "$n" | tr '_' ' ') has an approved face"
+done
 rule 'grep -qF "VintageEQStock.all" "$kit"' 'stock catalog includes the Vintage EQ family'
 rule 'grep -qF "danger.studiographiceq" "$APP/Stock/Kit/VintageEQStock.swift"' 'Vintage EQs keep the saved type IDs'
 rule 'grep -qF "StudioCorrelationDSP" "$dsp"' 'correlation reads transparent audio'
@@ -40,19 +39,18 @@ rule 'grep -qF "VintageGraphicEQDSP" "$APP/Engine/VintageEQDSP.swift"' 'graphic 
 rule 'grep -qF "var sleepsWhenSilent: Bool" "$APP/Engine/KitCore.swift"' 'test tone / I/O are not skipped on silence'
 rule 'grep -qF "R STOCK: 31 additional screenshot stock effects" "$tests"' 'self-tests verify standalone insert identities'
 rule 'grep -qF "studioEffects(check)" "$APP/Tests/KitSelfTest.swift"' 'new DSP regressions included'
-rule '! grep -E "CADisplayLink|Timer.scheduledTimer|TimelineView" "$faces" >/dev/null' 'no new animated polling loop'
 rule '! grep -E "DispatchQueue|NSLock|malloc|\\.allocate\\(" "$dsp" >/dev/null' 'DSP analyzers add no locks or render-time allocations'
 
 for f in \
   "$APP/Stock/Kit/StudioFXSuite.swift" \
   "$APP/Stock/Kit/KitEffects.swift" \
   "$APP/Stock/Kit/VintageEQStock.swift" \
-  "$APP/UI/StudioFXFaces.swift" \
+  "$APP/UI/PluginWebFace.swift" \
   "$APP/UI/VintageEQFaces.swift" \
   "$APP/UI/VintageEQArt.swift" \
   "$APP/UI/VintageEQControls.swift" \
   "$APP/Engine/VintageEQDSP.swift" \
-  "$APP/UI/EffectFacesEveryday.swift" \
+  "$APP/UI/PluginFaceSources.swift" \
   "$APP/Engine/Kit/EverydayFXDSP.swift" \
   "$APP/Engine/Kit/StudioExtrasDSP.swift" \
   "$APP/Engine/KitCore.swift" \

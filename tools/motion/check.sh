@@ -100,7 +100,7 @@ old=$(grep -rn "withAnimation(.easeOut(duration: 0.1[58]))\|withAnimation(.easeI
 
 # Plug-in faces and the 500-series never use the shell's moves.
 faces=$(grep -ln "[^A-Za-z]Motion\.\|\.folderDrop\|DropDown(\|\.floatingWindow\|\.modalCard" UI/ApprovedFaces*.swift UI/ModuleFace500.swift UI/GearFaces.swift \
-        UI/InstrumentFace*.swift UI/PrismEQFace.swift UI/DownshiftFace.swift UI/KitFace.swift UI/QuickSamplerFace.swift 2>/dev/null | wc -l)
+        UI/InstrumentFace*.swift UI/PluginWebFace.swift UI/PluginFaceSources.swift UI/KitFace.swift UI/QuickSamplerFace.swift 2>/dev/null | wc -l)
 [ "$faces" -eq 0 ] && ok || bad "plug-in faces must not use the shell motion ($faces files)"
 stock=$(grep -rln "[^A-Za-z]Motion\.\|\.folderDrop\|DropDown(" Stock 2>/dev/null | wc -l)
 [ "$stock" -eq 0 ] && ok || bad "Stock/ untouched"

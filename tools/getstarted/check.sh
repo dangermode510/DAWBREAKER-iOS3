@@ -114,8 +114,8 @@ has UI/ShellBars.swift 'Button("Get Started…")' 1 "the project menu starts it"
 has Tests/SelfTest.swift "getStartedRegressions(check)" 1 "the self-test runs R GET STARTED"
 perframe=$(grep -c "TimelineView\|repeatForever\|CADisplayLink\|Timer\.\|\.shadow(" UI/GetStartedViews.swift || true)
 [ "$perframe" -eq 0 ] && ok || bad "UI/GetStartedViews.swift must not animate from a timer or use the shadow modifier"
-faces=$(grep -ln "tourSpot" UI/ApprovedFaces*.swift UI/ModuleFace500.swift UI/GearFaces.swift UI/InstrumentFace*.swift UI/PrismEQFace.swift \
-        UI/DownshiftFace.swift UI/KitFace.swift UI/QuickSamplerFace.swift 2>/dev/null | wc -l)
+faces=$(grep -ln "tourSpot" UI/ApprovedFaces*.swift UI/ModuleFace500.swift UI/GearFaces.swift UI/InstrumentFace*.swift UI/PluginWebFace.swift \
+        UI/PluginFaceSources.swift UI/KitFace.swift UI/QuickSamplerFace.swift 2>/dev/null | wc -l)
 [ "$faces" -eq 0 ] && ok || bad "plug-in faces are never marked or changed"
 stock=$(grep -rln "tourSpot\|GetStarted" Stock 2>/dev/null | wc -l)
 [ "$stock" -eq 0 ] && ok || bad "Stock/ untouched"

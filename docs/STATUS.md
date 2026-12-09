@@ -8,6 +8,17 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-09): the old plug-in faces are gone
+
+- The faces the stock Audio FX and MIDI FX had before their approved faces are deleted from the
+  app: 38 face files and about 2,000 more lines of old face parts. Each of those plug-ins now has
+  exactly one face, its approved one. The vintage EQs, the vintage compressors and CONSOLE E keep
+  their hardware faceplates; the instruments keep their own faces.
+- PITCHLINE's window has the NOTES ⇄ FACE key again (like TUNE's): its approved face draws the
+  live correction, and the NOTES page edits the recorded notes.
+- Checks that tested the old faces now test the approved ones (stockhybrid, studiofx,
+  projectkey, stereofield, getstarted, motion). Not yet built for iPad.
+
 ## What changed (2026-12-09): PRISM EQ, DOWNSHIFT, RED CLIP and the MIDI FX on their approved faces
 
 - PRISM EQ, DOWNSHIFT, RED CLIP and the eight MIDI FX (ARPEGGIATOR, CHORD, CONTROL, REPEAT,

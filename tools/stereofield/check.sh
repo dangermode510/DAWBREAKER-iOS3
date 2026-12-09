@@ -321,7 +321,6 @@ SWIFT
 fail=0
 rule() { if eval "$1"; then :; else echo "FAIL R STEREO FIELD: $2"; fail=1; fi; }
 scope="$app/UI/StereoFieldScope.swift"
-faces="$app/UI/StudioFXFaces.swift"
 suite="$app/Stock/Kit/StudioFXSuite.swift"
 core="$app/Engine/KitCore.swift"
 rule '[ $(grep -c "stereoField: true" "$suite") -eq 1 ] && grep "stereoField: true" "$suite" | grep -q "slug: \"stereospread\"\|\"spread\"" ' "only STEREO SPREAD keeps a stereo field ring in the suite"
@@ -333,9 +332,7 @@ rule '! grep -qE "Canvas|TimelineView|@Published|ObservableObject|Timer" "$scope
 rule '[ $(grep -c "CATransaction.setDisableActions(true)" "$scope") -ge 3 ]' "layer changes run with implicit animation off"
 rule 'grep -q "ring.stopWatching()" "$scope" && grep -q "ring.startWatching()" "$scope" && grep -q "window != nil, !isHidden, sceneActive" "$scope"' "the copy runs only while the field is on screen"
 rule 'grep -q "restRange" "$scope" && grep -q "DisplayClock.screenHz" "$scope"' "the field uses a capped active display rate and rests without sound"
-rule 'grep -q "field ? 0..<0 : 0..<7" "$faces"' "STEREO SPREAD's face reads no per-frame meter row"
-rule 'grep -q "StereoFieldScope(ring: stereoField)" "$faces"' "the face shows the field"
-rule 'grep -q "d.stereoField = true" "$app/Stock/Kit/KitEffects.swift" && grep -q "StereoFieldScope(ring: ring)" "$app/UI/EffectFacesFinisher.swift"' "FINISHER's IMAGER page shows the same field"
+rule 'grep -q "d.stereoField = true" "$app/Stock/Kit/KitEffects.swift"' "FINISHER feeds the stereo field"
 rule 'grep -q "scenePhase != .background" "$scope"' "an inactive scene (Stage Manager, a screenshot) keeps the field running"
 rule 'grep -q "\"Polar Level\", \"Polar Sample\", \"Lissajous\"" "$app/Engine/StereoFieldTap.swift" && grep -q "StereoScopeMode.allCases" "$scope"' "all three scope modes are exposed, one key each"
 rule 'grep -q "shape.clear()" "$scope" && grep -q "#selector(clearPeaks)" "$scope"' "a tap clears POLAR LEVEL's outline"

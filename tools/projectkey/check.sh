@@ -213,8 +213,8 @@ rule Model/Session+PluginControls.swift 'keyFollowHandEdit(instance: instance, t
 rule Engine/Kit/PitchLineDSP.swift '.toggle("pitchline.songkey", "FOLLOW PROJECT KEY", on: true)' "PITCHLINE must follow the project's key by default"
 rule Catalog/Modules/PitchModules.swift '.toggle("tune.followkey", label: "SONG KEY", defaultOn: true)' "TUNE must follow the project's key by default"
 rule Catalog/Modules/MidiModules.swift '.toggle("keymap.follow", label: "PROJECT KEY", defaultOn: true)' "KEYMAP must follow the project's key by default"
-rule UI/EffectFacesPitch.swift 'FaceLatch("pitchline.songkey", title: "FOLLOW PROJECT KEY"' "PITCHLINE's face must show the follow switch"
-rule UI/MidiStockFacesShape.swift 'MidiLatch(id: "keymap.follow"' "KEYMAP's face must show the follow switch"
+rule Engine/Kit/PitchLineDSP.swift '.toggle("pitchline.songkey", "FOLLOW PROJECT KEY", on: true)' "PITCHLINE's face must show the follow switch (its approved face's FOLLOW PROJECT KEY binds it by name)"
+rule Catalog/Modules/MidiModules.swift 'label: "PROJECT KEY"' "KEYMAP's face must show the follow switch (its approved face's PROJECT KEY binds it by name)"
 # The plug-ins list their scales in the project's order, so a SCALE value is a project scale.
 for f in Engine/Kit/PitchLineDSP.swift Catalog/Modules/PitchModules.swift Catalog/Modules/MidiModules.swift; do
   rule "$f" 'MusicScale.all.map' "$f must list its scales from MusicScale.all"

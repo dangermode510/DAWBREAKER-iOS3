@@ -87,13 +87,8 @@ import Foundation
             check(face?.notesInstanceID == slot.instanceID && s.isPitchLine(slot.instanceID) && !s.isTune(slot.instanceID),
                   "R NOTE TUNE PAGE: PITCHLINE's face knows its slot (its screen edits the notes)")
             check(s.noteTuneChannel(slot.instanceID)?.id == singer.id, "R NOTE TUNE PAGE: PITCHLINE's screen finds its track")
-            check(s.hasNotesPage(slot.instanceID) && !s.hasNotesBarKey(slot.instanceID),
-                  "R NOTE TUNE PAGE: PITCHLINE's window has no second page (LIVE · NOTES is on the face)")
-            check(PitchLineView.follow(recording: true, hasRecordings: true, current: .notes) == .live
-                  && PitchLineView.follow(recording: false, hasRecordings: true, current: .live) == .notes
-                  && PitchLineView.follow(recording: false, hasRecordings: false, current: .live) == .live
-                  && PitchLineView.follow(recording: false, hasRecordings: false, current: .notes) == .notes,
-                  "R PITCHLINE SCREEN: LIVE while the track records, NOTES once it has a recording, else as chosen")
+            check(s.hasNotesPage(slot.instanceID) && s.hasNotesBarKey(slot.instanceID),
+                  "R NOTE TUNE PAGE: PITCHLINE's window has NOTES ⇄ FACE (its approved face draws the live correction)")
         } else {
             check(false, "R NOTE TUNE PAGE: PITCHLINE must load onto an audio track")
         }

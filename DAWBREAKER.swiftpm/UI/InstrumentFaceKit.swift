@@ -1143,40 +1143,6 @@ struct FaceMenu: View {
     }
 }
 
-/// ‹ value › : steps a whole number one at a time.
-struct FaceStepper: View {
-    @PaletteWatch() private var palette: ColorPalette
-    let text: String
-    let back: () -> Void
-    let next: () -> Void
-
-    var body: some View {
-        HStack(spacing: 4) {
-            arrow("chevron.left", "Previous", back)
-            Text(text)
-                .font(.system(size: 12, weight: .bold))
-                .monospacedDigit()
-                .foregroundStyle(palette.textPrimary)
-                .frame(minWidth: 66, minHeight: 28)
-                .stockHybridWell(palette.well, corner: 6)
-            arrow("chevron.right", "Next", next)
-        }
-    }
-
-    private func arrow(_ symbol: String, _ name: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 11, weight: .heavy))
-                .foregroundStyle(palette.textPrimary)
-                .frame(width: 30, height: 28)
-                .stockHybridPlate(palette.control, corner: 6)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(name)
-    }
-}
-
 /// A key that runs an action (IMPORT AUDIO, REMOVE).
 struct FaceActionKey: View {
     @PaletteWatch() private var palette: ColorPalette
@@ -1432,45 +1398,6 @@ struct FaceSelector: View {
 }
 
 // MARK: Hits (pads and zones light when they play)
-
-/// The newest note the instrument started, and for a moment after, which one to light.
-final class FaceHits: ObservableObject {
-    @Published private(set) var flash: Int?
-    @Published private(set) var note = -1
-    @Published private(set) var velocity: Float = 0
-    @Published private(set) var sounding = false
-    private weak var instance: KitInstance?
-    private var timer: Timer?
-    private var count: Float = -1
-    private var at = Date.distantPast
-
-    init(_ instance: KitInstance) {
-        self.instance = instance
-        let t = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in self?.tick() }
-        RunLoop.main.add(t, forMode: .common)
-        timer = t
-    }
-    deinit { timer?.invalidate() }
-
-    private func tick() {
-        guard let m = instance?.mailbox.meters else { return }
-        let c = m[KitFaceMeters.notes]
-        let now = Date()
-        if count < 0 { count = c }
-        if c != count {
-            count = c
-            at = now
-            let n = Int(m[KitFaceMeters.lastNote])
-            let v = m[KitFaceMeters.lastVelocity]
-            if n != note { note = n }
-            if v != velocity { velocity = v }
-        }
-        let lit: Int? = now.timeIntervalSince(at) < 0.22 ? note : nil
-        if lit != flash { flash = lit }
-        let s = m[KitFaceMeters.voices] > 0
-        if s != sounding { sounding = s }
-    }
-}
 
 // MARK: Shared blocks
 

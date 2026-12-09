@@ -8,16 +8,11 @@ import SwiftUI
 // WiretapDSP.swift, SwingShiftDSP.swift, OutpostDSP.swift (with OutboardIO.swift) and ModFXDSP.swift
 // (FLANGER, PHASER, ENSEMBLE).
 // Each is a regular stock Audio FX (Quick Track's Audio FX slots, its own window), never
-// 500-series. TRUEPHASE EQ, MIRROR EQ and FINISHER draw their own face (UI/EffectFaces.swift);
-// QUADPRESS, HALO, TAPGRID and MANGLE draw theirs in UI/EffectFacesMore.swift, PITCHLINE in
-// UI/EffectFacesPitch.swift, DEFUSE in UI/EffectFacesDefuse.swift, TIMEBOMB in UI/EffectFacesTimebomb.swift, LUFS METER,
-// SCANNER and BUNKER in UI/EffectFacesUtility.swift, BLAST RADIUS, SHRAPNEL and DETONATOR in UI/EffectFacesMotion.swift,
-// WIRETAP, SWINGSHIFT and OUTPOST in UI/EffectFacesVoice.swift; FLANGER, PHASER and ENSEMBLE in
-// UI/EffectFacesModFX.swift; SUPER SAMPLER (SuperSamplerDSP.swift) in
-// UI/EffectFacesSuperSampler.swift; SHAPESHIFT (ShapeshiftDSP.swift) in UI/EffectFacesShapeshift.swift; the Vintage EQ family
-// (Stock/Kit/VintageEQStock.swift) in UI/VintageEQFaces.swift; the vintage compressors (OPTO, FET,
-// VCA, RED COMP, BUS COMP; Stock/Kit/VintageCompressors.swift) in UI/VintageCompFaces.swift. Only OFFSET
-// still uses KitFace (with its display).
+// 500-series. Each opens on its approved face, drawn by the approved design's own code
+// (UI/PluginWebFace.swift, Resources/PluginFaces). Only the Vintage EQ family
+// (Stock/Kit/VintageEQStock.swift, UI/VintageEQFaces.swift) and the vintage compressors (OPTO,
+// FET, VCA, RED COMP, BUS COMP; Stock/Kit/VintageCompressors.swift, UI/VintageCompFaces.swift)
+// keep their hardware faceplates.
 
 enum KitEffects {
     static let all: [KitDefinition] = {
