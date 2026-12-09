@@ -302,11 +302,13 @@ struct PrismEQFace: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            PrismHeader(model: model)
-                .stockHybridPlate(palette.panel, corner: 10)
+        // Top to bottom: modes, tools, the display with the output column beside it, EQ MATCH
+        // (while open), the band chips and the selected band's editor.
+        VStack(spacing: 8) {
             PrismModeBar(model: model, spectrum: spectrum, sampleRate: processor.tap.sampleRate, instanceID: instanceID)
+                .stockHybridPlate(palette.panel, corner: 10)
             PrismToolsBar(model: model, spectrum: spectrum, hasInstances: instanceID != nil)
+                .stockHybridPlate(palette.panel, corner: 10)
             HStack(spacing: 8) {
                 PrismDisplayColumn(model: model, spectrum: spectrum, match: match, sampleRate: processor.tap.sampleRate)
                     .stockHybridWell(palette.well, corner: 12)
@@ -314,18 +316,24 @@ struct PrismEQFace: View {
                     PrismInstancesPanel(model: model, spectrum: spectrum, me: instanceID)
                         .frame(width: 220)
                 }
+                PrismHeader(model: model, spectrum: spectrum)
+                    .frame(width: 200)
+                    .stockHybridPlate(palette.panel, corner: 10)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.horizontal, 10)
-            PrismBandChips(model: model)
             if model.matchOpen {
                 PrismMatchPanel(model: model, match: match, spectrum: spectrum, me: instanceID)
-            } else if model.selection.count > 1 {
+                    .stockHybridPlate(palette.panel, corner: 10)
+            }
+            PrismBandChips(model: model)
+                .stockHybridPlate(palette.panel, corner: 10)
+            if model.selection.count > 1 {
                 PrismGroupEditor(model: model)
             } else {
                 PrismBandEditor(model: model, keyLive: spectrum.keyLive)
             }
         }
+        .padding(10)
         .background(StockHybridBackdrop(accent: SpatialFXTint.ice.color))
         .environment(\.pluginFace, false)
         .environment(\.spatialFX, true)
@@ -354,51 +362,88 @@ struct PrismEQFace: View {
     }
 }
 
-// MARK: Header: display range, dynamics timing, scale, output, pan, polarity
+// MARK: The column beside the display: name, band movement, dynamics timing, scale, output, pan, polarity
 
 private struct PrismHeader: View {
     @ObservedObject var model: PrismEQModel
+    @ObservedObject var spectrum: PrismSpectrum
 
     var body: some View {
         let p = model.patch
-        HStack(spacing: 12) {
+        VStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("PRISM EQ").font(.system(size: 17, weight: .heavy, design: .monospaced)).foregroundStyle(Hardware.cream).kerning(2)
                 EngravedLabel(text: "\(model.usedBands.count) / \(PrismPatch.bandCount) BANDS", size: 8, color: Hardware.dim)
             }
-            PrismSegment(title: "RANGE", options: PrismEQModel.rangeLabels, selected: PrismPatch.displayRanges.firstIndex(of: p.displayRange) ?? 2) { v in
-                model.update { $0.displayRange = PrismPatch.displayRanges[v] }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            PrismMovement(model: model, spectrum: spectrum)
+                .frame(maxHeight: .infinity)
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                PrismDial(label: "ATTACK", value: p.attackMs, range: 0.5...500, logarithmic: true, defaultValue: 15,
+                          format: { String(format: $0 < 10 ? "%.1f ms" : "%.0f ms", $0) }, color: SpatialFXTint.ice.color) { v in
+                    model.update { $0.attackMs = v }
+                    model.report?("ATTACK", String(format: "%.1f ms", v))
+                }
+                PrismDial(label: "RELEASE", value: p.releaseMs, range: 5...5000, logarithmic: true, defaultValue: 150,
+                          format: { String(format: "%.0f ms", $0) }, color: SpatialFXTint.ice.color) { v in
+                    model.update { $0.releaseMs = v }
+                    model.report?("RELEASE", String(format: "%.0f ms", v))
+                }
+                PrismDial(label: "SCALE", value: p.gainScale, range: 0...200, logarithmic: false, defaultValue: 100,
+                          format: { String(format: "%.0f %%", $0) }, color: SpatialFXTint.ice.color) { v in
+                    model.update { $0.gainScale = v }
+                    model.report?("SCALE", String(format: "%.0f %%", v))
+                }
+                PrismDial(label: "OUTPUT", value: p.outputGain, range: -24...24, logarithmic: false, defaultValue: 0,
+                          format: { PrismEQModel.db($0) }, color: SpatialFXTint.ice.color) { v in
+                    model.update { $0.outputGain = v }
+                    model.report?("OUTPUT", PrismEQModel.db(v))
+                }
+                PrismDial(label: "PAN", value: p.outputPan, range: -1...1, logarithmic: false, defaultValue: 0,
+                          format: PrismEQModel.pan, color: SpatialFXTint.ice.color) { v in
+                    model.update { $0.outputPan = v }
+                    model.report?("PAN", PrismEQModel.pan(v))
+                }
+                PrismPolarityButton(model: model)
             }
-            Spacer(minLength: 4)
-            PrismDial(label: "ATTACK", value: p.attackMs, range: 0.5...500, logarithmic: true, defaultValue: 15,
-                      format: { String(format: $0 < 10 ? "%.1f ms" : "%.0f ms", $0) }, color: Hardware.dim) { v in
-                model.update { $0.attackMs = v }
-                model.report?("ATTACK", String(format: "%.1f ms", v))
-            }
-            PrismDial(label: "RELEASE", value: p.releaseMs, range: 5...5000, logarithmic: true, defaultValue: 150,
-                      format: { String(format: "%.0f ms", $0) }, color: Hardware.dim) { v in
-                model.update { $0.releaseMs = v }
-                model.report?("RELEASE", String(format: "%.0f ms", v))
-            }
-            PrismDial(label: "SCALE", value: p.gainScale, range: 0...200, logarithmic: false, defaultValue: 100,
-                      format: { String(format: "%.0f %%", $0) }, color: Hardware.amber) { v in
-                model.update { $0.gainScale = v }
-                model.report?("SCALE", String(format: "%.0f %%", v))
-            }
-            PrismDial(label: "OUTPUT", value: p.outputGain, range: -24...24, logarithmic: false, defaultValue: 0,
-                      format: { PrismEQModel.db($0) }, color: Hardware.amber) { v in
-                model.update { $0.outputGain = v }
-                model.report?("OUTPUT", PrismEQModel.db(v))
-            }
-            PrismDial(label: "PAN", value: p.outputPan, range: -1...1, logarithmic: false, defaultValue: 0,
-                      format: PrismEQModel.pan, color: Hardware.amber) { v in
-                model.update { $0.outputPan = v }
-                model.report?("PAN", PrismEQModel.pan(v))
-            }
-            PrismPolarityButton(model: model)
-            PrismMoreMenu(model: model)
         }
-        .padding(.horizontal, 12).padding(.vertical, 6)
+        .padding(10)
+    }
+}
+
+/// How far each dynamic band is moving right now (dB, from the audio), one bar per band.
+private struct PrismMovement: View {
+    @ObservedObject var model: PrismEQModel
+    @ObservedObject var spectrum: PrismSpectrum
+
+    var body: some View {
+        let bands = model.usedBands.filter { model.patch.bands[$0].dynamic && model.patch.bands[$0].shape.hasGain }
+        let gains = spectrum.dynamicGains
+        VStack(alignment: .leading, spacing: 4) {
+            EngravedLabel(text: "BAND MOVEMENT", size: 7, color: Hardware.dim)
+            Canvas { c, s in
+                let mid = s.height / 2
+                c.stroke(Path { $0.move(to: CGPoint(x: 0, y: mid)); $0.addLine(to: CGPoint(x: s.width, y: mid)) },
+                         with: .color(Color.white.opacity(0.18)), lineWidth: 1)
+                guard !bands.isEmpty else { return }
+                let w = s.width / CGFloat(bands.count)
+                for (k, i) in bands.enumerated() {
+                    let g = gains.indices.contains(i) ? CGFloat(gains[i]) : 0
+                    let h = min(abs(g) / 24, 1) * (mid - 2)
+                    let r = CGRect(x: CGFloat(k) * w + 3, y: g > 0 ? mid - h : mid, width: max(w - 6, 2), height: max(h, 1))
+                    c.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(PrismPalette.color(i)))
+                }
+            }
+            .padding(6)
+            .background(RoundedRectangle(cornerRadius: 8).fill(PrismPalette.background))
+            .overlay(alignment: .center) {
+                if bands.isEmpty {
+                    Text("No dynamic bands").font(.system(size: 11)).foregroundStyle(Hardware.dim)
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Band movement")
     }
 }
 
@@ -415,7 +460,7 @@ private struct PrismPolarityButton: View {
                 Text("Ø").font(.system(size: 18, weight: .heavy, design: .rounded))
                     .foregroundStyle(on ? Color.black.opacity(0.85) : Hardware.cream)
                     .frame(width: 36, height: 36)
-                    .background(Circle().fill(on ? Hardware.amber : Hardware.Art.glass))
+                    .background(Circle().fill(on ? SpatialFXTint.ice.color : Hardware.Art.glass))
                 EngravedLabel(text: "POLARITY", size: 7, color: Hardware.dim)
             }
         }
@@ -511,7 +556,7 @@ private struct PrismModeBar: View {
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 4)
-        .frame(height: 44)
+        .frame(height: 52)
     }
 }
 
@@ -575,38 +620,52 @@ private struct PrismToolsBar: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 PrismAnalyzerMenu(model: model)
-                PrismToggle(title: "FREEZE", on: model.frozen, color: Hardware.amber) { model.frozen.toggle() }
-                PrismToggle(title: "PIANO", on: p.piano, color: Hardware.amber) {
+                PrismToggle(title: "FREEZE", on: model.frozen, color: SpatialFXTint.ice.color) { model.frozen.toggle() }
+                PrismToggle(title: "PIANO", on: p.piano, color: SpatialFXTint.ice.color) {
                     model.update(label: "EQ piano display") { $0.piano.toggle() }
                 }
                 Divider().frame(height: 22).overlay(Hardware.seam)
-                PrismToggle(title: "SKETCH", on: model.tool == .sketch, color: Hardware.amber) { setTool(.sketch) }
-                PrismToggle(title: "GRAB", on: model.tool == .grab, color: Hardware.amber) { setTool(.grab) }
-                PrismToggle(title: "EQ MATCH", on: model.matchOpen, color: Hardware.amber) {
+                PrismToggle(title: "SKETCH", on: model.tool == .sketch, color: SpatialFXTint.ice.color) { setTool(.sketch) }
+                PrismToggle(title: "GRAB", on: model.tool == .grab, color: SpatialFXTint.ice.color) { setTool(.grab) }
+                PrismToggle(title: "EQ MATCH", on: model.matchOpen, color: SpatialFXTint.ice.color) {
                     model.matchOpen.toggle()
                     if model.matchOpen { model.tool = .edit }
                 }
                 if hasInstances {
-                    PrismToggle(title: "INSTANCES", on: model.showInstances, color: Hardware.amber) { model.showInstances.toggle() }
+                    PrismToggle(title: "INSTANCES", on: model.showInstances, color: SpatialFXTint.ice.color) { model.showInstances.toggle() }
                 }
                 Divider().frame(height: 22).overlay(Hardware.seam)
                 PrismSegment(title: nil, options: ["A", "B"], selected: p.compareB ? 1 : 0) { v in
                     if (v == 1) != p.compareB { model.swapAB() }
                 }
-                PrismToggle(title: p.compareB ? "B → A" : "A → B", on: false, color: Hardware.amber) { model.copyToOtherSide() }
+                PrismToggle(title: p.compareB ? "B → A" : "A → B", on: false, color: SpatialFXTint.ice.color) { model.copyToOtherSide() }
                 Divider().frame(height: 22).overlay(Hardware.seam)
                 PrismToggle(title: p.autoGain ? "AUTO GAIN " + PrismEQModel.db(Double(spectrum.autoGain)) : "AUTO GAIN",
-                            on: p.autoGain, color: Hardware.amber) {
+                            on: p.autoGain, color: SpatialFXTint.ice.color) {
                     model.update(label: "EQ auto gain") { $0.autoGain.toggle() }
                 }
-                PrismToggle(title: "GAIN-Q", on: p.gainQ, color: Hardware.amber) {
+                PrismToggle(title: "GAIN-Q", on: p.gainQ, color: SpatialFXTint.ice.color) {
                     model.update(label: "EQ gain-Q") { $0.gainQ.toggle() }
                     model.report?("GAIN-Q", model.patch.gainQ ? "ON (Q RISES WITH GAIN)" : "OFF")
                 }
+                Menu {
+                    ForEach(PrismPatch.displayRanges.indices, id: \.self) { k in
+                        Button(PrismEQModel.rangeLabels[k]) { model.update { $0.displayRange = PrismPatch.displayRanges[k] } }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("RANGE " + (PrismPatch.displayRanges.firstIndex(of: p.displayRange).map { PrismEQModel.rangeLabels[$0] } ?? ""))
+                            .font(Hardware.label(9)).foregroundStyle(Hardware.cream)
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.dim)
+                    }
+                    .padding(.horizontal, 9).padding(.vertical, 7)
+                    .faceKey(on: false, accent: SpatialFXTint.ice.color, corner: 6, look: .solid)
+                }
+                PrismMoreMenu(model: model)
             }
-            .padding(.horizontal, 12).padding(.vertical, 4)
+            .padding(.horizontal, 10).padding(.vertical, 5)
         }
-        .frame(height: 36)
+        .frame(height: 44)
     }
 }
 
@@ -1280,33 +1339,36 @@ private struct PrismBandChips: View {
     @ObservedObject var model: PrismEQModel
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(model.usedBands, id: \.self) { i in chip(i) }
-                Button {
-                    // A new bell where the existing bands leave the most room.
-                    let used = model.usedBands.map { log2(model.patch.bands[$0].frequency) }.sorted()
-                    var f = 1000.0
-                    if !used.isEmpty {
-                        let edges = [log2(30.0)] + used + [log2(16_000.0)]
-                        var best = (gap: 0.0, at: log2(1000.0))
-                        for k in 0..<(edges.count - 1) where edges[k + 1] - edges[k] > best.gap {
-                            best = (edges[k + 1] - edges[k], (edges[k] + edges[k + 1]) / 2)
-                        }
-                        f = exp2(best.at)
-                    }
-                    model.addBand(frequency: min(max(f, 100), 8000), gain: 0)
-                } label: {
-                    Label("ADD BAND", systemImage: "plus").font(Hardware.label(10)).foregroundStyle(Hardware.cream)
-                        .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(RoundedRectangle(cornerRadius: 5).strokeBorder(Hardware.dim, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+        HStack(spacing: 6) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(model.usedBands, id: \.self) { i in chip(i) }
                 }
-                .buttonStyle(.plain)
-                .disabled(model.usedBands.count >= PrismPatch.bandCount)
+                .padding(.leading, 10).padding(.vertical, 6)
             }
-            .padding(.horizontal, 12).padding(.vertical, 6)
+            Button {
+                // A new bell where the existing bands leave the most room.
+                let used = model.usedBands.map { log2(model.patch.bands[$0].frequency) }.sorted()
+                var f = 1000.0
+                if !used.isEmpty {
+                    let edges = [log2(30.0)] + used + [log2(16_000.0)]
+                    var best = (gap: 0.0, at: log2(1000.0))
+                    for k in 0..<(edges.count - 1) where edges[k + 1] - edges[k] > best.gap {
+                        best = (edges[k + 1] - edges[k], (edges[k] + edges[k + 1]) / 2)
+                    }
+                    f = exp2(best.at)
+                }
+                model.addBand(frequency: min(max(f, 100), 8000), gain: 0)
+            } label: {
+                Label("ADD BAND", systemImage: "plus").font(Hardware.label(10)).foregroundStyle(Hardware.cream)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 5).strokeBorder(Hardware.dim, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+            }
+            .buttonStyle(.plain)
+            .disabled(model.usedBands.count >= PrismPatch.bandCount)
+            .padding(.trailing, 10)
         }
-        .frame(height: 42)
+        .frame(height: 44)
     }
 
     private func chip(_ i: Int) -> some View {
@@ -1363,9 +1425,9 @@ private struct PrismGroupEditor: View {
             button("DELETE", "trash", Hardware.ledRed) { model.removeBands(group) }
         }
         .padding(.horizontal, 14)
-        .frame(height: 104)
+        .frame(height: 124)
         .frame(maxWidth: .infinity)
-        .background(Hardware.Art.panel)
+        .stockHybridPlate(Hardware.Art.panel, corner: 10)
     }
 }
 
@@ -1419,9 +1481,9 @@ private struct PrismMatchPanel: View {
             }
             PrismSegment(title: "SMOOTH", options: PrismMatchState.smoothings, selected: match.smoothing) { match.smoothing = $0 }
             PrismDial(label: "AMOUNT", value: match.amount, range: 0...200, logarithmic: false, defaultValue: 100,
-                      format: { String(format: "%.0f %%", $0) }, color: Hardware.amber) { match.amount = $0 }
+                      format: { String(format: "%.0f %%", $0) }, color: SpatialFXTint.ice.color) { match.amount = $0 }
             PrismDial(label: "BANDS", value: match.bands, range: 1...24, logarithmic: false, defaultValue: 8,
-                      format: { String(Int($0.rounded())) }, color: Hardware.amber) { match.bands = $0.rounded() }
+                      format: { String(Int($0.rounded())) }, color: SpatialFXTint.ice.color) { match.bands = $0.rounded() }
             PrismSegment(title: "PUT IN", options: ["FREE SLOTS", "REPLACE ALL"], selected: match.replace ? 1 : 0) { match.replace = $0 == 1 }
             Spacer(minLength: 4)
             Button { match.apply(to: model) } label: {
@@ -1440,9 +1502,8 @@ private struct PrismMatchPanel: View {
             .buttonStyle(.plain)
         }
         .padding(.horizontal, 14)
-        .frame(height: 104)
+        .frame(height: 92)
         .frame(maxWidth: .infinity)
-        .background(Hardware.Art.panel)
     }
 }
 
@@ -1465,9 +1526,9 @@ private struct PrismBandEditor: View {
                 .padding(.horizontal, 14)
             }
         }
-        .frame(height: 104)
+        .frame(height: 124)
         .frame(maxWidth: .infinity)
-        .background(Hardware.Art.panel)
+        .stockHybridPlate(Hardware.Art.panel, corner: 10)
     }
 
     private func menuLabel(_ text: String) -> some View {
@@ -1566,14 +1627,14 @@ private struct PrismDynamicsControls: View {
         let dim = b.dynamic ? 1.0 : 0.45
         HStack(spacing: 14) {
             VStack(spacing: 6) {
-                PrismToggle(title: "DYNAMIC", on: b.dynamic, color: Hardware.amber) { model.setBand(i, "DYN") { $0.dynamic.toggle() } }
-                PrismToggle(title: "SPECTRAL", on: b.dynamic && b.spectral, color: Hardware.amber) {
+                PrismToggle(title: "DYNAMIC", on: b.dynamic, color: SpatialFXTint.ice.color) { model.setBand(i, "DYN") { $0.dynamic.toggle() } }
+                PrismToggle(title: "SPECTRAL", on: b.dynamic && b.spectral, color: SpatialFXTint.ice.color) {
                     model.setBand(i, "SPECTRAL") {
                         if $0.dynamic && $0.spectral { $0.spectral = false; $0.resonance = false }
                         else { $0.dynamic = true; $0.spectral = true }
                     }
                 }
-                PrismToggle(title: "RESONANCE", on: b.spectralDynamic && b.resonance, color: Hardware.amber) {
+                PrismToggle(title: "RESONANCE", on: b.spectralDynamic && b.resonance, color: SpatialFXTint.ice.color) {
                     model.setBand(i, "RESONANCE") {
                         let enable = !($0.dynamic && $0.spectral && $0.resonance)
                         $0.resonance = enable
@@ -1601,13 +1662,13 @@ private struct PrismDynamicsControls: View {
                 model.setBand(i, "RANGE") { $0.dynamicRange = v }
             }
             .opacity(dim)
-            if b.resonance && b.spectral {
-                PrismDial(label: "DENSITY", value: b.spectralDensity, range: 0...100, logarithmic: false, defaultValue: 50,
-                          format: { String(format: "%.0f%%", $0) }, color: Hardware.amber) { v in
-                    model.setBand(i, "DENSITY") { $0.spectralDensity = v }
-                }
-                .opacity(dim)
+            // DENSITY only works in RESONANCE; it stays in its place, dimmed, the rest of the time.
+            PrismDial(label: "DENSITY", value: b.spectralDensity, range: 0...100, logarithmic: false, defaultValue: 50,
+                      format: { String(format: "%.0f%%", $0) }, color: SpatialFXTint.ice.color) { v in
+                model.setBand(i, "DENSITY") { $0.spectralDensity = v }
             }
+            .opacity(b.resonance && b.spectral ? 1 : 0.4)
+            .disabled(!(b.resonance && b.spectral))
         }
     }
 }
@@ -1747,14 +1808,14 @@ private struct PrismToggle: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
-                Circle().fill(on ? color : color.opacity(0.15)).frame(width: 8, height: 8)
-                Text(title).font(Hardware.label(9)).foregroundStyle(Hardware.cream)
-            }
-            .padding(.horizontal, 8).padding(.vertical, 5)
-            .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.Art.glass))
+            Text(title).font(Hardware.label(9))
+                .foregroundStyle(on ? SpatialFX.onAccent : Hardware.cream)
+                .lineLimit(1)
+                .padding(.horizontal, 10).padding(.vertical, 7)
+                .faceKey(on: on, accent: color, corner: 6, look: .solid)
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

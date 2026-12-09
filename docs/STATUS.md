@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-09): PRISM EQ's new layout
+
+- **PRISM EQ is laid out like the other Spatial faces.** Top to bottom: phase, resolution, latency, character and sidechain; the tools (analyzer, freeze, piano, sketch, grab, EQ match, instances, A/B, auto gain, gain-Q, display range, More); the display with a column beside it holding the band count, **band movement** (how far each dynamic band is moving right now) and ATTACK, RELEASE, SCALE, OUTPUT, PAN and polarity; EQ MATCH while it is open; the band chips with ADD BAND always at the right; and the selected band's editor.
+- Every feature works as before: 24 bands, every shape and slope, stereo / left / right / mid / side, dynamic, spectral and resonance modes with their key, threshold, range and density, hold-to-solo, the gestures on the display, presets and automation. DENSITY now stays in its place, dimmed, when RESONANCE is off.
+- Tool and band switches are lit keys.
+- Checks: uicalls, names, stockhybrid, idlemotion. Not yet built for iPad.
+
 ## What changed (2026-12-09): CONSOLE E Basic and Advanced, DOWNSHIFT gear gate, FLANGER turbine
 
 - **CONSOLE E opens on its hardware faceplate again**, exactly as before. Press **ADVANCED** (the key in the empty panel under OVERLOAD) for the Advanced screen: every control on three pages (Equaliser and filters, Dynamics, Input and output) with a live waveform, spectrum, stereo field and the strip's level, compressor, gate and overload meters. **BASIC** at the top turns back. The window keeps the plate's shape on both screens.

@@ -1,3 +1,5 @@
+## PRISM EQ Spatial layout
+- **Next build:** UI/PrismEQFace.swift: mode and tools bars on top (display range and More in the tools bar), side column (PrismHeader: name, PrismMovement band movement, dynamics timing, scale, output, pan, polarity), EQ MATCH above the chips, ADD BAND fixed at the right, lit-key toggles, DENSITY always shown.
 ## CONSOLE E Basic and Advanced screens, DOWNSHIFT gear gate, FLANGER turbine
 - **Next build:** UI/SpatialFXArt.swift (ConsoleEFaces: hardware plate with ADVANCED, Spatial pages with BASIC; DownshiftGearGate; FlangerTurbine), UI/ConsoleEFace.swift consoleEHardware, Stock/ConsoleE/ConsoleEChannelStock.swift plate restored.
 ## Spatial faces for the stock Audio FX and MIDI FX
