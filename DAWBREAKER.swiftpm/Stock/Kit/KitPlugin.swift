@@ -347,6 +347,10 @@ final class KitInstance: StockInstance, StockProjectState, StockNotesPage {
     }
 
     @MainActor func makeFace() -> AnyView {
+        // The approved layout, with the previous face a key away (UI/SpatialFXMockupFace.swift).
+        if let mock = SpatialFXMockups.layout(for: definition) {
+            return AnyView(SpatialFXMockupFaces(instance: self, mock: mock, classic: definition.face))
+        }
         if let face = definition.face { return face(self) }
         return AnyView(KitFace(instance: self))
     }

@@ -8,6 +8,20 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-09): the approved faces for 70 stock plug-ins
+
+- 70 stock audio plug-ins now open on their approved layout: the same pages, rows and columns of
+  live displays (spectrum, waveform, spectrogram, gain reduction, levels, transfer curve,
+  oscilloscope and the vectorscope with Polar Sample, Polar Level and Lissajous) and plates of
+  controls. FINISHER has its five pages (Assist, Dynamics, Exciter, Imager, Maximizer) with
+  per-band keys on Dynamics and Imager; FLANGER keeps its turbine.
+- Every control on these faces drives the plug-in's real parameter (one parameter map; presets,
+  automation and undo work as before). Any parameter a layout doesn't place is under MORE.
+- CLASSIC shows the previous face with every editor it had (draggable EQ points, sample loading,
+  pads, step and tap grids); NEW FACE comes back. The choice is kept while the plug-in is open.
+- Not changed: PRISM EQ, DOWNSHIFT and CONSOLE E (already on their approved layouts), RED CLIP's
+  own faceplate, the MIDI FX, and the vintage EQ and compressor faces.
+
 ## What changed (2026-12-09): floating keys stay behind pop-up windows
 
 - The floating navigation keys and their small reveal handles no longer draw over a plug-in or

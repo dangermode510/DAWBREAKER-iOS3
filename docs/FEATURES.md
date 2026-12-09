@@ -857,3 +857,4 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - **Three-finger tap undo, three-finger double-tap redo**, app-wide (window tracker); piano roll two-finger undo removed. Next build
 - **Pencil hover previews** in Tracks lanes (one-bar ghost) and automation lanes (ghost point). Next build
 - Floating navigation keys and reveal handles hide under pop-up windows, never on top. Next build
+- Approved Spatial layouts for 70 stock audio plug-ins (pages, live displays, control plates; MORE for unplaced controls; CLASSIC for the previous face). Next build
