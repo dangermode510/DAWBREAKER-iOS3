@@ -8,6 +8,16 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-09): Caps Lock turns the typing keyboard on and off
+
+- Caps Lock is now the one switch for the typing keyboard: press it once and the letter keys
+  play notes, press it again and they are shortcuts again. If Caps Lock is already on when the
+  app opens, typing comes on with the first key.
+- Opening a Play Surface no longer turns the typing keyboard on.
+- ⌘T no longer switches typing (in the piano roll it still splits notes at the playhead). The
+  TYPING keys in the top bar and the piano roll header show whether typing is on; pressing one
+  reminds you that Caps Lock is the switch.
+
 ## What changed (2026-12-09): the approved faces for 70 stock plug-ins
 
 - 70 stock audio plug-ins now open on their approved layout: the same pages, rows and columns of

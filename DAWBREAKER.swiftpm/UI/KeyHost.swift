@@ -8,9 +8,10 @@ import UIKit
 // One UIKit responder owns the hardware keyboard. It sits behind the whole window, becomes
 // first responder whenever nothing else (a text field) has the keyboard, and:
 //   • publishes the ShortcutTable as UIKeyCommands (reliable on iPadOS, unlike hidden buttons);
-//   • while the Play Surface is open, or the editor's TYPING is on for a MIDI track, turns
-//     its keys into notes (key down = note on, key up = note off); only those keys' shortcuts
-//     stand aside (Shortcut.typingKeys), every other shortcut keeps working.
+//   • while musical typing is on, turns its keys into notes (key down = note on, key up = note
+//     off); only those keys' shortcuts stand aside (Shortcut.typingKeys), every other shortcut
+//     keeps working. Caps Lock is typing's only switch: each press turns it on or off, from
+//     either keyboard path, once (the gate); an open Play Surface never turns it on.
 //
 //   A S D F G H J K L ; '   white keys from C          W E   T Y U   O   black keys
 //   (P, R, C, B, I, M, V, Shift-V, Space, Return, Delete, arrows and ⌘ keys are never notes)
@@ -352,6 +353,10 @@ struct KeyHost: UIViewRepresentable {
                     DispatchQueue.main.async { self.session?.setOptionHeld(held) }
                     return
                 }
+                if keyCode == .capsLock {
+                    if pressed { DispatchQueue.main.async { self.capsLockPressed(source: .gameController) } }
+                    return
+                }
                 if !pressed {
                     DispatchQueue.main.async {
                         if let input = KeyHost.gcInput[Int(keyCode.rawValue)] { FloatingNavVisibility.shared.keyUp(input) }
@@ -396,6 +401,42 @@ struct KeyHost: UIViewRepresentable {
             fireOnce(s, source: .gameController)
         }
 
+        // MARK: Caps Lock: typing on / off
+
+        /// The first plain key press after launch has read the Caps Lock light: typing follows it
+        /// from then on by counting presses (a lock already on when the app opened turns typing
+        /// on with the first key). Only ever turns typing on: with the iPad's Caps Lock set to
+        /// switch languages the light never comes on, and the presses still switch typing.
+        private var capsLightRead = false
+
+        /// Caps Lock went down: typing turns on or off. Both keyboard paths call this; the gate
+        /// lets one copy of the press through. Also while a text field has the keys, so typing
+        /// and the light stay together.
+        private func capsLockPressed(source: Source) {
+            capsLightRead = true
+            guard gate.allow("Caps Lock typing", source: source, now: ProcessInfo.processInfo.systemUptime,
+                             gameControllerCanSee: true, repeats: false), let session else { return }
+            session.editorTypingOn.toggle()
+        }
+
+        /// UIKit path: Caps Lock presses switch typing and go no further; the rest come back.
+        private func takeCapsLock(_ presses: Set<UIPress>) -> Set<UIPress> {
+            var rest = presses
+            for press in presses {
+                guard let key = press.key else { continue }
+                if key.keyCode == .keyboardCapsLock {
+                    rest.remove(press)
+                    capsLockPressed(source: .press)
+                } else if !capsLightRead {
+                    capsLightRead = true
+                    if key.modifierFlags.contains(.alphaShift), let session, !session.editorTypingOn {
+                        session.editorTypingOn = true
+                    }
+                }
+            }
+            return rest
+        }
+
         // MARK: Musical typing
 
         private static let whites: [UIKeyboardHIDUsage: Int] = [
@@ -428,6 +469,8 @@ struct KeyHost: UIViewRepresentable {
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
             lastKeyTime = ProcessInfo.processInfo.systemUptime
             trackModifiers(presses, down: true)
+            let presses = takeCapsLock(presses)
+            if presses.isEmpty { return }
             if let session, session.shortcutCapture != nil {
                 for press in presses {
                     guard let key = press.key, let chord = KeyHost.chord(of: key) else { continue }
@@ -515,6 +558,9 @@ struct KeyHost: UIViewRepresentable {
         }
 
         private func keysUp(_ presses: Set<UIPress>, with event: UIPressesEvent?, cancelled: Bool) {
+            // Caps Lock's own press stopped here (takeCapsLock); its release goes no further either.
+            let presses = presses.filter { $0.key?.keyCode != .keyboardCapsLock }
+            if presses.isEmpty { return }
             trackModifiers(presses, down: false, cancelled: cancelled)
             for press in presses {
                 if let code = press.key?.keyCode, let input = KeyHost.gcInput[code.rawValue] { FloatingNavVisibility.shared.keyUp(input) }

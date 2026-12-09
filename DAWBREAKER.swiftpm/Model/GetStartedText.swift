@@ -22,7 +22,7 @@ enum GetStartedText {
         case .arrange: return arrange
         case .plugins: return plugins
         case .instruments: return [S(id: "instruments.intro", chapter: .instruments, title: "The stock instruments",
-            text: "Every instrument below is built in and plays on a MIDI track. Each step says what it is and how to play it; Try it adds a new track with that instrument, selected, with its card in Quick Track. Tap the card's name row to open its own panel. Play it from Play Surfaces (P), a MIDI keyboard or musical typing (⌘T).",
+            text: "Every instrument below is built in and plays on a MIDI track. Each step says what it is and how to play it; Try it adds a new track with that instrument, selected, with its card in Quick Track. Tap the card's name row to open its own panel. Play it from Play Surfaces (P), a MIDI keyboard or musical typing (Caps Lock).",
             spot: .pluginsKey, panels: .plugins, keys: "B")]
         case .midiFX: return [S(id: "midifx.intro", chapter: .midiFX, title: "The stock MIDI FX",
             text: "MIDI FX change the notes before they reach the instrument: arpeggios, chords, repeats, random feel, transposing. They sit left of the instrument card in Quick Track and run top to bottom. Select a MIDI track first, then Try it adds the MIDI FX to it.",
@@ -84,8 +84,8 @@ enum GetStartedText {
           text: "Tap for the click; hold for the count-in length and the metronome options. A small lamp shows the count-in is on.",
           spot: .metronome, panels: .closed, keys: "K · Shift-K"),
         S(id: "screen.typing", chapter: .screen, title: "Musical typing",
-          text: "With a hardware keyboard, musical typing turns the letter keys into a piano for the selected track. While it is on, plain letters play notes instead of running shortcuts. While the piano roll has the key focus ⌘T splits notes instead; its TYPING key turns typing on and off there.",
-          spot: .typing, panels: .closed, keys: "⌘T"),
+          text: "With a hardware keyboard, musical typing turns the letter keys into a piano for the selected track. Caps Lock is its one switch: press it to turn typing on, press it again to turn it off; the TYPING lamp shows which. While it is on, plain letters play notes instead of running shortcuts. Opening a Play Surface leaves it as it is.",
+          spot: .typing, panels: .closed, keys: "Caps Lock"),
         S(id: "screen.settings", chapter: .screen, title: "Settings",
           text: "App Settings (audio devices, latency, MIDI, appearance, keyboard shortcuts, the self-test) and Project Settings (tempo, metronome, recording). Appearance picks the theme: Precision Dark (the default) or Spatial, and its colours. View holds the cursor shapes, track colours, automatic crossfades and zero-crossing edits.",
           spot: .settings, panels: .closed, keys: "⌘,"),

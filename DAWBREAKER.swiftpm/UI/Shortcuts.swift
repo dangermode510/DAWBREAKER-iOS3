@@ -104,8 +104,8 @@ struct Shortcut: Identifiable {
 }
 
 enum ShortcutTable {
-    /// A piano roll key may share its key with an app-wide one (⌘T: Split Notes at Playhead in the
-    /// roll, Musical Typing everywhere else). The key is published once, under the app-wide row;
+    /// A piano roll key may share its key with an app-wide one (a change in Settings › Keyboard
+    /// Shortcuts can give the roll's row an app-wide row's keys). The key is published once, under the app-wide row;
     /// `resolve` hands the press to the roll's row while the piano roll has the key focus.
     static var published: [Shortcut] {
         let rows = all
@@ -154,7 +154,6 @@ enum ShortcutTable {
         Shortcut(.transport, "Back to Arrangement", "b", .shift, label: "Shift-B"),
         Shortcut(.transport, "Metronome On / Off", "k", label: "K"),
         Shortcut(.transport, "Count In On / Off", "k", .shift, label: "Shift-K"),
-        Shortcut(.transport, "Musical Typing On / Off", "t", .command, label: "⌘T"),
         Shortcut(.transport, "Mixer", "x", label: "X"),
         Shortcut(.transport, "Plug-in area (track quick access)", "b", label: "B"),
         Shortcut(.transport, "Fader (Inspector channel strip)", "v", label: "V"),
@@ -271,7 +270,7 @@ struct ShortcutLayer: View {
     }
 
     private func perform(_ pressed: Shortcut) {
-        // A key the roll shares with an app-wide shortcut (⌘T) is the roll's while it has the key focus.
+        // A key the roll shares with an app-wide shortcut is the roll's while it has the key focus.
         let s = ShortcutTable.resolve(pressed, rollFocused: session.keyFocus == .editor && editingRegion != nil)
         // Reserve Quick Quantize before the focus-dependent and preview-specific shortcuts.
         // Never edit a background song or another active preview without a valid target.
@@ -353,7 +352,6 @@ struct ShortcutLayer: View {
         case "Back to Arrangement": session.backToArrangement()
         case "Metronome On / Off": session.toggleMetronome()
         case "Count In On / Off": session.toggleCountIn()
-        case "Musical Typing On / Off": session.editorTypingOn.toggle()
         case "Solo (selected track)": if let id = session.selectedChannelID { session.setSolo(id, !(session.project.track(id)?.solo ?? false)) }
         case "Solo Off (all tracks)": session.clearAllSolos()
         case "Mute / Unmute (all tracks)": session.toggleMuteAll()

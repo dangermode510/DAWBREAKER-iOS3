@@ -8,7 +8,7 @@ import Foundation
 // this iPad (AppSettings.shortcutOverrides, by the shortcut's name) and the key commands are
 // published again at once (UI/KeyHost.swift). Rules:
 // - A shortcut's keys can't be another's (piano roll shortcuts may share keys with app-wide
-//   ones, as ⌘T does: the roll's runs while the roll has the key focus), and can't be a lone
+//   ones: the roll's runs while the roll has the key focus), and can't be a lone
 //   modifier.
 // - Command-Q is always handled inside the app. Its default command is Quick Quantize.
 // - Plain letters are allowed; like the built-in ones they stand aside while the letters play

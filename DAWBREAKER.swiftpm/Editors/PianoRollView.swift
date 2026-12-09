@@ -531,7 +531,7 @@ struct PianoRollView: View {
                     Text(MIDIValueDisplay.current.text(session.noteVelocity)).font(.system(size: 11).monospacedDigit()).foregroundStyle(Hardware.textPrimary)
                         .lineLimit(1).frame(width: 34)
                 }
-                Button { session.editorTypingOn.toggle() } label: {
+                Button { session.typingKeyHint() } label: {
                     AltKeyFace(lit: session.editorTypingOn, width: 60, height: 32) {
                         VStack(spacing: 1) {
                             Image(systemName: "keyboard").font(.system(size: 13, weight: .semibold))
@@ -542,6 +542,7 @@ struct PianoRollView: View {
                 .shellKeyPress()
                 .accessibilityLabel("Musical typing")
                 .accessibilityValue(session.editorTypingOn ? "On" : "Off")
+                .accessibilityHint("Caps Lock turns it on and off")
                 altIcon("minus.magnifyingglass", on: false, name: "Zoom out", label: "Zoom −") { zoomKey(1 / 1.25) }
                 altIcon("plus.magnifyingglass", on: false, name: "Zoom in", label: "Zoom +") { zoomKey(1.25) }
                 if let region {

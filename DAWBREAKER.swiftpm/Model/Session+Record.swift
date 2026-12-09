@@ -41,12 +41,15 @@ extension Session {
         engine.prunePlayers(keeping: Set(project.tracks.filter { $0.kind == .midi }.map(\.id)))
     }
 
-    /// True while letter keys are piano keys: the Play Surface is open, or the editor's typing
-    /// keyboard is on for a MIDI track. All plain-letter shortcuts stand aside then.
-    /// Musical typing owns the letter keys while the Play Surface is open or TYPING is on
-    /// (piano roll header, top bar or ⌘T). Notes go to the selected track; turning TYPING off gives every
-    /// letter shortcut back straight away.
-    var typingOwnsKeys: Bool { playSurfaceOpen || editorTypingOn }
+    /// True while letter keys are piano keys: only while Caps Lock has turned the typing keyboard
+    /// on, never because a Play Surface is open. Notes go to the selected track; the next Caps
+    /// Lock press gives every letter shortcut back straight away.
+    var typingOwnsKeys: Bool { editorTypingOn }
+
+    /// A TYPING key on screen was pressed: it only shows the state, Caps Lock is the switch.
+    func typingKeyHint() {
+        flash(editorTypingOn ? "TYPING KEYBOARD ON — CAPS LOCK TURNS IT OFF" : "PRESS CAPS LOCK FOR THE TYPING KEYBOARD")
+    }
 
     func rebuildLives() {
         // Immersive: which channels are placed in the room (one routing pass for them all).

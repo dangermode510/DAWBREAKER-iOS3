@@ -610,11 +610,11 @@ struct AltTopBar: View {
         }
     }
 
-    /// Musical typing (⌘T): letters play notes on the selected track; off = shortcuts. TYPING
-    /// over a lamp, like the console.
+    /// Musical typing: letters play notes on the selected track; off = shortcuts. TYPING over a
+    /// lamp, like the console. The lamp shows the state; Caps Lock is the switch.
     private var typingKey: some View {
         let on = session.editorTypingOn
-        return Button { session.editorTypingOn.toggle() } label: {
+        return Button { session.typingKeyHint() } label: {
             AltKeyFace(width: CGFloat(AltBarFit.width(.typing)), height: Self.keyHeight) {
                 VStack(spacing: 4) {
                     Text("TYPING").font(.system(size: ShellType.floor, weight: .bold)).kerning(0.6).lineLimit(1).fixedSize()
@@ -625,6 +625,7 @@ struct AltTopBar: View {
         .shellKeyPress()
         .accessibilityLabel("Musical typing")
         .accessibilityValue(on ? "On" : "Off")
+        .accessibilityHint("Caps Lock turns it on and off")
         .tourSpot(.typing)
     }
 
@@ -700,8 +701,8 @@ struct AltTopBar: View {
             Menu("Metronome Options") { metronomeItems }
         }
         if hidden.contains(.typing) {
-            Button { session.editorTypingOn.toggle() } label: {
-                if session.editorTypingOn { MenuCheckedLabel("Musical Typing") } else { Text("Musical Typing") }
+            Button { session.typingKeyHint() } label: {
+                if session.editorTypingOn { MenuCheckedLabel("Musical Typing (Caps Lock)") } else { Text("Musical Typing (Caps Lock)") }
             }
         }
     }

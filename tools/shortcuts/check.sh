@@ -27,7 +27,7 @@ check(KeyChord(key: "x", modifiers: KeyChord.control).label == "Ctrl-X" && KeyCh
 let defaults: [(name: String, chord: KeyChord)] = [
     ("Play / Stop", KeyChord(key: "space", modifiers: 0)),
     ("Mixer", KeyChord(key: "x", modifiers: 0)),
-    ("Musical Typing On / Off", KeyChord(key: "t", modifiers: KeyChord.command)),
+    ("An app-wide ⌘T row", KeyChord(key: "t", modifiers: KeyChord.command)),
     ("Split Notes at Playhead (piano roll)", KeyChord(key: "t", modifiers: KeyChord.command)),
     ("Quick Quantize (piano roll)", KeyChord(key: "q", modifiers: KeyChord.command)),
     ("Save Project", cmdS),
