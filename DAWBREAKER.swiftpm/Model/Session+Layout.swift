@@ -247,8 +247,8 @@ extension Session {
     // what is left in proportion. The B strip shrinks only if nothing else can.
     static let tracksMinimum = CGFloat(TracksAreaFit.minimumArea)
 
-    /// A dock's drag bar (title, grip, ✕): slim, so the windows under it get the height.
-    static let dockBarHeight: CGFloat = 24
+    /// A dock's drag bar (title, grip, ✕): firm enough to grab and hit ✕ on, still small beside the windows.
+    static let dockBarHeight: CGFloat = 32
 
     /// The height a dock wants (the Mixer includes the FX rack drawer above its strips).
     func preferredHeight(_ d: Dock) -> CGFloat {

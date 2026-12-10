@@ -115,8 +115,9 @@ struct NewTrackPanel: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, minHeight: 140, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Hardware.panel))
-        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        // The same glass card as the developer cards below it (UI/NewTrackCarouselView.swift).
+        .background(NewTrackCarouselStyle.card(selected: false))
+        .contentShape(RoundedRectangle(cornerRadius: NewTrackCarouselStyle.cardCorner, style: .continuous))
         .onTapGesture { create(type) }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isButton)
@@ -144,7 +145,7 @@ struct NewTrackPanel: View {
                 .foregroundStyle(Hardware.textPrimary)
                 .padding(.horizontal, 10)
                 .frame(width: 96, height: 32)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Hardware.popover))
+                .background(NewTrackCarouselStyle.field())
                 .accessibilityLabel("Number of Tracks")
             stepKey("plus", 1)
         }
@@ -428,7 +429,7 @@ struct NewTrackPanel: View {
 
     private func group<C: View>(@ViewBuilder _ content: () -> C) -> some View {
         VStack(spacing: 0) { content() }
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Hardware.panel))
+            .background(NewTrackCarouselStyle.card(selected: false))
     }
 
     private var divider: some View {

@@ -52,14 +52,14 @@ struct PlaySurfaceView: View {
                     .foregroundStyle(Hardware.textPrimary).frame(width: 34)
                 stepKey("plus") { lowestOctave = min(7, lowestOctave + 1) }
             }
-            .padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
+            .padding(3).neuRaised(Hardware.control, corner: 6, depth: 2)
             HStack(spacing: 2) {
                 stepKey("minus") { octaves = max(1, octaves - 1) }
                 Text("\(octaves) OCT").font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundStyle(Hardware.textPrimary).frame(width: 44)
                 stepKey("plus") { octaves = min(4, octaves + 1) }
             }
-            .padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
+            .padding(3).neuRaised(Hardware.control, corner: 6, depth: 2)
             HStack(spacing: 6) {
                 EngravedLabel(text: "VEL", size: 9, color: Hardware.textSecondary)
                 Slider(value: Binding(get: { Double(session.noteVelocity) }, set: { session.noteVelocity = Int($0) }), in: 1...127)
@@ -69,7 +69,7 @@ struct PlaySurfaceView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 36)
-        .background(Hardware.surround)
+        .background(DockBarFill(palette: paletteWatch))
     }
 
     /// Scale Lock's own row (2026-11-05): the lock, the key / scale drop-down, and the
@@ -81,7 +81,7 @@ struct PlaySurfaceView: View {
                 Text("SCALE LOCK").font(Hardware.label(9)).kerning(1)
                     .foregroundStyle(key.scaleLock ? Hardware.onAccent : Hardware.textPrimary)
                     .padding(.horizontal, 8).frame(height: 26)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(key.scaleLock ? Hardware.accent : Hardware.rail))
+                    .neuKey(on: key.scaleLock, fill: Hardware.control, onFill: Hardware.accent, corner: 4, depth: 2)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -95,7 +95,7 @@ struct PlaySurfaceView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 34)
-        .background(Hardware.surround)
+        .background(DockBarFill(palette: paletteWatch))
     }
 
     /// The key and scale drop-down: Key › and Scale › pages, then the lock and its options.
@@ -128,7 +128,7 @@ struct PlaySurfaceView: View {
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textSecondary)
             }
             .padding(.horizontal, 8).frame(width: 170, height: 26, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.rail))
+            .neuRaised(Hardware.control, corner: 4, depth: 2)
             .contentShape(Rectangle())
         }
         .accessibilityLabel("Key and scale")

@@ -531,10 +531,13 @@ struct DockDragBar: View {
     var onFullScreen: (() -> Void)? = nil
     /// The docked FX rack: lift it out into its floating window.
     var onFloat: (() -> Void)? = nil
+    /// The keys on the bar (✕, full screen, float, back): 6 pt clear of the bar's top and foot.
+    static let keyHeight: CGFloat = Session.dockBarHeight - 12
     var body: some View {
         ZStack {
-            // One flat fill (the canvas), sentence-case title.
-            paletteWatch.canvas
+            // Spatial: a glass strip like the Library rows and track headers (the frost shows
+            // through it); Precision Dark and Reduce Transparency: the flat canvas.
+            DockBarFill(palette: paletteWatch)
             HStack {
                 if let onBack, let backTitle {
                     Button(action: onBack) {
@@ -544,7 +547,7 @@ struct DockDragBar: View {
                         }
                         .foregroundStyle(Hardware.textPrimary)
                         .padding(.horizontal, 8)
-                        .frame(height: 18)
+                        .frame(height: Self.keyHeight)
                         .neuRaised(Hardware.control, corner: 6, depth: 2)
                         .contentShape(Rectangle().inset(by: -8))
                     }
@@ -558,7 +561,7 @@ struct DockDragBar: View {
                 if let onFloat {
                     Button(action: onFloat) {
                         Image(systemName: "macwindow.on.rectangle").font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.textPrimary)
-                            .frame(width: 44, height: 18)
+                            .frame(width: 44, height: Self.keyHeight)
                             .neuRaised(Hardware.control, corner: 6, depth: 2)
                             .contentShape(Rectangle().inset(by: -10))
                     }
@@ -574,9 +577,8 @@ struct DockDragBar: View {
                             Capsule().frame(width: 18, height: 2)
                         }
                         .foregroundStyle(isFull ? Hardware.accentInk : Hardware.textPrimary)
-                        .frame(width: 44, height: 18)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(isFull ? Hardware.accent : Hardware.control))
-                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(isFull ? Hardware.accent : Hardware.shade(0.6), lineWidth: 1))
+                        .frame(width: 44, height: Self.keyHeight)
+                        .neuKey(on: isFull, fill: Hardware.control, onFill: Hardware.accent, corner: 4, depth: 2)
                         // Slim key, finger-sized touch: the hit area reaches 10 pt past it.
                         .contentShape(Rectangle().inset(by: -10))
                     }
@@ -587,8 +589,8 @@ struct DockDragBar: View {
                 }
                 // Close: a real finger-sized key, not a speck.
                 Button(action: onClose) {
-                    Image(systemName: "xmark").font(.system(size: 12, weight: .heavy)).foregroundStyle(Hardware.textPrimary)
-                        .frame(width: 52, height: 18)
+                    Image(systemName: "xmark").font(.system(size: 13, weight: .heavy)).foregroundStyle(Hardware.textPrimary)
+                        .frame(width: 56, height: Self.keyHeight)
                         .neuRaised(Hardware.control, corner: 4, depth: 2)
                         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Hardware.shade(0.6), lineWidth: 1))
                         .contentShape(Rectangle().inset(by: -10))
@@ -599,13 +601,30 @@ struct DockDragBar: View {
             }
             Capsule().fill(Hardware.wash(0.45)).frame(width: 52, height: 4).allowsHitTesting(false)
         }
-        .frame(height: Session.dockBarHeight)      // slim (24 pt) so the windows get the room
+        .frame(height: Session.dockBarHeight)      // 32 pt: a firm grip and a full-size ✕, still small beside the windows
         .overlay(alignment: .top) { Rectangle().fill(Hardware.wash(0.08)).frame(height: 1) }
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.edge).frame(height: 1) }
         .contentShape(Rectangle().inset(by: -8))
         .borderDrag(gate: pressGate, press: press, vertical: true, began: onBegin, moved: onDrag)
         .onTapGesture(count: 2) { onClose() }
         .accessibilityLabel("\(title) resize bar; double-tap to close")
+    }
+}
+
+/// A dock bar's strip. Spatial: a glass plate (the panel colour at the plate cover, a sheen and a
+/// light top edge), so the frost under it shows through like the Library rows. Precision Dark
+/// and Reduce Transparency: the flat canvas.
+struct DockBarFill: View {
+    let palette: ColorPalette
+    var body: some View {
+        let p = palette
+        if p.spatial && !p.solidGlass {
+            Rectangle().fill(p.panel.opacity(SpatialLook.plateOpacity(p)))
+                .overlay { Rectangle().fill(SpatialLook.sheen(p)) }
+                .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(p.isLight ? 0.70 : 0.16)).frame(height: 1) }
+        } else {
+            p.canvas
+        }
     }
 }
 

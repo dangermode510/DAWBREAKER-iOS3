@@ -758,6 +758,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Red as its own theme card or a palette. Open
 - Shell keys sink when touched and lift when let go (Spatial and Precision Dark; Classic and plug-in faces keep their own press). Next build, 39ff5bc
 - Reduce Transparency or Increase Contrast draws Spatial solid; Increase Contrast adds a clear edge. Next build, 39ff5bc
+- Spatial glass on the docked windows' bars (32 pt tall, bigger ✕; `DockBarFill`, `DockDragBar.keyHeight` in UI/RootView.swift, `Session.dockBarHeight`), the Play Surfaces rows and keys, and Create New Track's MIDI / Audio / Sequencer cards and rows (`NewTrackCarouselStyle`). Next build
 - Smallest shell text 9 pt, six text sizes for the shell (9, 11, 13, 15, 17, 22 pt). Next build, 39ff5bc
 - Nothing moves at rest: FM, AM and LFO screens move with the sound; lamps breathe on the system's animation layer. Next build, 39ff5bc
 - Editor playheads, master arc VU needles and Classic VU needles drawn on animation layers; true-peak window redraws only when it changes. Next build, 39ff5bc

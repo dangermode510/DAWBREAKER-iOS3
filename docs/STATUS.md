@@ -6,7 +6,18 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-10): window bars, Play Surfaces and Create New Track in Spatial glass
+
+- The bars across the top of the docked windows (Editor, Mixer, Quick Track, Play Surfaces) are
+  glass strips in Spatial, like the Library rows, instead of solid black. They are taller (32 pt),
+  with a bigger ✕ key, so they are easier to grab and close.
+- Play Surfaces: the KEYBOARD and SCALE LOCK rows are glass strips too, and their octave, range,
+  key / scale and SCALE LOCK keys are glass keys instead of black boxes.
+- Create New Track: the MIDI, Audio and Sequencer cards, the Number of Tracks row and the
+  Patches / Stereo Out rows use the same glass cards as the developer cards below them.
+- Precision Dark and Reduce Transparency keep their solid look. Not yet built for iPad.
+
+## What changed (date): short title".
 
 ## What changed (2026-12-09): MANGLE's rooms reorder
 
