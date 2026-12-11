@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-11): PRISM EQ band Shape and Slope menus work
+
+- PRISM EQ: picking a shape from a band's Shape menu (Bell, Low shelf, High shelf, Low cut,
+  High cut, Notch, Band pass, Tilt, Flat tilt, All pass) now changes the band, its curve and its
+  sound. Picking a slope from a cut's Slope menu (6 dB/oct to Brickwall) works the same way.
+  Before, the pick was lost and the band stayed as it was.
+- Each pick is one undo step. Not yet built for iPad.
+
 ## What changed (2026-12-11): the same sound on every input and output
 
 - The app now asks iOS for its least-processing audio mode on every route. iOS no longer applies
@@ -48,8 +56,6 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
 - Create New Track: the MIDI, Audio and Sequencer cards, the Number of Tracks row and the
   Patches / Stereo Out rows use the same glass cards as the developer cards below them.
 - Precision Dark and Reduce Transparency keep their solid look. Not yet built for iPad.
-
-## What changed (date): short title".
 
 ## What changed (2026-12-09): MANGLE's rooms reorder
 

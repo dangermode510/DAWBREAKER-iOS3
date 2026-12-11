@@ -51,6 +51,24 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   const n2=await p.evaluate(()=>FACES.find(f=>f.name==='PRISM EQ').E.bands.length);
   ok(n2===2,'PRISM EQ: a second tap elsewhere adds a second band (got '+n2+')');
   ok(!errs.length,'PRISM EQ taps: no script errors '+errs[0]);await p.close()}
+ // PRISM EQ: the band's Shape and Slope menus apply what is picked, though the app sends its state
+ // back between the tap that opens the menu and the tap that picks (it does after every touch)
+ {const{p,errs}=await page();const st0=sh=>({bands:[{s:5,used:1,on:1,sh,f:1000,g:3,q:1,sl:24,pl:0,dy:0,rg:-6,th:-30,ex:0,sp:0,rs:0,dn:50}],phase:0,res:1,chr:0,an:3,ares:2,spd:3,arg:1,tlt:3,rng:12,piano:0,gq:0,ag:0,inv:0,solo:null,k:{ATTACK:15,RELEASE:150,SCALE:100,OUTPUT:0,PAN:0}});
+  await p.evaluate(s=>{__dbf.open('PRISM EQ');__dbf.state(s);FACES.find(f=>f.name==='PRISM EQ').E.sel=0},st0(0));await p.waitForTimeout(100);
+  const key=async(w,row)=>p.evaluate(([w,row])=>{const F=FACES.find(f=>f.name==='PRISM EQ'),r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW;
+   const h=F.hits.filter(z=>z.ns&&z.w===134&&z.h===36)[w];return h&&{x:r.left+(h.x+h.w/2)*k,y:r.top+(h.y+h.h/2)*k}},[w,row]);
+  const item=async row=>p.evaluate(row=>{const F=FACES.find(f=>f.name==='PRISM EQ'),r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW,z=F.menu&&F.menu.hit&&F.menu.hit[row];
+   return z&&{x:r.left+(z.x+z.w/2)*k,y:r.top+(z.y+z.h/2)*k}},row);
+  const sent=()=>p.evaluate(()=>{const m=__posts.filter(m=>m.t==='state').pop();return m&&m.e.bands[0]});
+  const pickIn=async(w,row,back)=>{const a=await key(w);if(!a)return'no menu key';await p.mouse.click(a.x,a.y);await p.waitForTimeout(60);
+   await p.evaluate(s=>__dbf.state(s),back);await p.waitForTimeout(60);const z=await item(row);if(!z)return'no menu';await p.mouse.click(z.x,z.y);await p.waitForTimeout(60);return''};
+  for(let sh=1;sh<10;sh++){await p.evaluate(s=>{__dbf.state(s);__posts.length=0},st0(0));await p.waitForTimeout(40);
+   const e=await pickIn(0,sh,st0(0)),b=await sent(),f=await p.evaluate(()=>FACES.find(f=>f.name==='PRISM EQ').E.bands[0].sh);
+   ok(!e&&b&&b.sh===sh&&b.s===5&&f===sh,'PRISM EQ: Shape menu picks shape '+sh+' '+JSON.stringify({e,sent:b&&b.sh,face:f}))}
+  await p.evaluate(s=>{__dbf.state(s);__posts.length=0},st0(3));await p.waitForTimeout(40);
+  const e=await pickIn(1,8,st0(3)),b=await sent();
+  ok(!e&&b&&b.sl===192&&b.sh===3,'PRISM EQ: Slope menu picks Brickwall '+JSON.stringify({e,sl:b&&b.sl}));
+  ok(!errs.length,'PRISM EQ band menus: no script errors '+errs[0]);await p.close()}
  // PRISM EQ: the Instances key asks the app for its own page; the design's list never covers the graph
  {const{p,errs}=await page();await p.evaluate(()=>{const ft=CanvasRenderingContext2D.prototype.fillText;window.__txt={};CanvasRenderingContext2D.prototype.fillText=function(s,x,y,...r){if(s==='Instances'){const m=this.getTransform().transformPoint(new DOMPoint(x,y)),w=this.measureText(s).width*this.getTransform().a;window.__txt[s]={x:m.x+(this.textAlign==='center'?0:this.textAlign==='right'?-w/2:w/2),y:m.y-4*this.getTransform().d,c:this.canvas.id}}return ft.call(this,s,x,y,...r)};
    __dbf.open('PRISM EQ');__dbf.state({bands:[],phase:0,res:1,chr:0,an:3,ares:2,spd:3,arg:1,tlt:3,rng:12,piano:0,gq:0,ag:0,inv:0,solo:null,k:{ATTACK:15,RELEASE:150,SCALE:100,OUTPUT:0,PAN:0}})});
