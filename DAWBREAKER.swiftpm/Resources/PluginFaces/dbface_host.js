@@ -69,7 +69,10 @@ window.__dbf={
  values(vs){for(const[l,v]of Object.entries(vs)){const j=F.ix[l];if(j==null||j===held)continue;const n=Math.min(1,Math.max(0,inv(F.P[j],v*(scale[l]||1))));if(Math.abs(n-F.n[j])>1e-6){F.n[j]=n;sent[j]=n;putMirror(j);F.stale=true;dirty=true}}},
  slot(off,wet){if(F.off!==off){F.off=off;sent.off=off;F.stale=true;dirty=true}if(wet!=null&&F.wet!==wet){F.wet=wet;sent.wet=wet;F.stale=true;dirty=true}},
  /* PRISM EQ: the plug-in's bands, modes and output knobs (UI/PluginFaceSources.swift) */
- state(e){if(!F||!F.E)return;const E=F.E;if(e.bands)E.bands=e.bands.map(b=>Object.assign({},b));for(const x of EK)if(x in e)E[x]=e[x]==null?undefined:e[x];
+ /* A band keeps its object (matched by slot) when the app's state comes back: an open Shape or
+    Slope menu holds the band it opened on, and the app sends the state after every touch. */
+ state(e){if(!F||!F.E)return;const E=F.E;if(e.bands){const was=new Map(E.bands.filter(b=>b.s!=null).map(b=>[b.s,b]));
+   E.bands=e.bands.map(b=>{const o=was.get(b.s);was.delete(b.s);if(!o)return Object.assign({},b);for(const x of Object.keys(o))delete o[x];return Object.assign(o,b)})}for(const x of EK)if(x in e)E[x]=e[x]==null?undefined:e[x];
   if(E.sel>=E.bands.length)E.sel=-1;E.multi=E.multi.filter(i=>i<E.bands.length);
   if(e.k)for(const[l,v]of Object.entries(e.k)){const j=F.ix[l];if(j!=null)F.n[j]=Math.min(1,Math.max(0,inv(F.P[j],v)))}
   F.ver++;if(F.st)F.st.cf=null;stOK=true;F.stale=true;dirty=true;paint(F,cv,ch,k);stSent=JSON.stringify(stGet())},

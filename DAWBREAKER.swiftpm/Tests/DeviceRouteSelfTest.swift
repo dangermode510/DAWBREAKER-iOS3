@@ -10,12 +10,17 @@ import Foundation
 enum DeviceRouteSelfTest {
     static func run(_ check: (Bool, String) -> Void) {
         // Rates.
-        check(!DeviceRoute.allowsBluetoothCallProfile(inputEnabled: true, headsetMic: false)
-              && !DeviceRoute.allowsBluetoothCallProfile(inputEnabled: false, headsetMic: true)
-              && !DeviceRoute.allowsBluetoothCallProfile(inputEnabled: false, headsetMic: false),
+        let plain = DeviceRoute.sessionPlan(inputEnabled: true, headsetMic: false, builtInStereoMic: false)
+        check(!plain.bluetoothCallProfile
+              && !DeviceRoute.sessionPlan(inputEnabled: false, headsetMic: true, builtInStereoMic: false).bluetoothCallProfile,
               "R DEVICES: Bluetooth playback stays full stereo quality unless the headset mic is asked for")
-        check(DeviceRoute.allowsBluetoothCallProfile(inputEnabled: true, headsetMic: true),
+        check(DeviceRoute.sessionPlan(inputEnabled: true, headsetMic: true, builtInStereoMic: false).bluetoothCallProfile,
               "R DEVICES: Bluetooth Headset Mic on opens the headset's mic")
+        check(plain.measurementMode && DeviceRoute.sessionPlan(inputEnabled: false, headsetMic: false, builtInStereoMic: true).measurementMode
+              && DeviceRoute.sessionPlan(inputEnabled: true, headsetMic: true, builtInStereoMic: false).measurementMode,
+              "R DEVICES: every input and output runs without iOS's own processing (same sound everywhere)")
+        check(!DeviceRoute.sessionPlan(inputEnabled: true, headsetMic: false, builtInStereoMic: true).measurementMode,
+              "R DEVICES: the iPad Microphone's Stereo pattern keeps iOS's standard mode (stereo capture needs it)")
         check(DeviceRoute.usableRate(0) == nil && DeviceRoute.usableRate(.nan) == nil && DeviceRoute.usableRate(-48000) == nil,
               "R DEVICES: a dongle reporting 0 Hz (or nonsense) while it settles must not be used")
         check(DeviceRoute.usableRate(44100) == 44100 && DeviceRoute.usableRate(48000) == 48000 && DeviceRoute.usableRate(192_000) == 192_000,

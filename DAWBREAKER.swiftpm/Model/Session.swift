@@ -42,7 +42,9 @@ final class Session: ObservableObject {
     /// Every change arms an autosave (Model/Session+Files.swift › projectChanged).
     var project: Project { didSet { projectChanged() } }   // set only by Session (Model/Session*.swift)
     @Published var structureVersion = 0   // set only by Session (Model/Session*.swift)
-    @Published var selectedChannelID: UUID? { didSet { if let id = selectedChannelID { windowTrackID = id } } }
+    @Published var selectedChannelID: UUID? { didSet { if let id = selectedChannelID, !holdsTrackWindows { windowTrackID = id } } }
+    /// Set only inside `select(_:bringWindows:)`: the focus moves, the windows stay with the track they show.
+    private var holdsTrackWindows = false
     /// The track whose windows show (Model/Session+TrackWindows.swift): the focused track, kept
     /// while nothing is selected.
     var windowTrackID: UUID? { didSet { if windowTrackID != oldValue { followSequencerWindow() } } }   // set only by Session (Model/Session*.swift)
@@ -783,15 +785,19 @@ final class Session: ObservableObject {
         structureVersion += 1
     }
 
-    func select(_ channelID: UUID?) {
+    /// `bringWindows` false: clips picked together across tracks move the focus without popping
+    /// up that track's windows (Model/TrackWindows.swift, `regionPickShowsWindows`).
+    func select(_ channelID: UUID?, bringWindows: Bool = true) {
         // A multi-track selection stays while the focus moves inside it; anything else ends it.
         if let channelID, selectedTrackIDs.contains(channelID) {} else if !selectedTrackIDs.isEmpty { selectedTrackIDs = [] }
+        holdsTrackWindows = !bringWindows
         selectedChannelID = channelID
+        holdsTrackWindows = false
         if let channelID { loadDeferredPlugins(channelID) }
         // Every track keeps its own windows: the focused track's plug-in windows, floating FX
         // rack and Step Sequencer window show, the others are put away (Model/Session+TrackWindows.swift).
         if let channelID {
-            showTrackWindows(of: channelID)
+            if bringWindows { showTrackWindows(of: channelID) }
             // The Editors pane follows the selected track too (Model/SelectionLinks.swift).
             followEditor(to: channelID)
         }
@@ -1010,9 +1016,6 @@ final class Session: ObservableObject {
     /// Flashback Capture: lights the Capture key (Model/Session+Flashback.swift).
     let flashbackLive = FlashbackLive()
     var flashbackTimer: Timer?
-    /// Flashback Capture: the last audio track that had the focus (its input settings and lane
-    /// take captured audio when no audio track is selected or armed).
-    var flashbackAudioTrackID: UUID?
     /// Flashback Capture: volume, pan and plug-in moves made while playing (Record Automation
     /// with MIDI Regions writes them with the captured MIDI).
     var flashbackMoves = FlashbackMoveHistory<AutomationTarget>()

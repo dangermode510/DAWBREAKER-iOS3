@@ -6,7 +6,9 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-11): MIDI files play from the Library; rows no longer cut off
+prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+
+## What changed (2026-12-11): MIDI files play from the Library; rows no longer cut off
 
 - Library › MIDI Files: every factory pattern and every MIDI file of your own has a Play key on
   the right of its row. With a MIDI track selected, Play loops the file on that track's own
@@ -26,6 +28,69 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-11):
 - Notes land on their exact sample, as a region's do (0.002 % of one core for a dense pattern).
   Checks: tools/midipreview. Not yet built for iPad.
 
+## What changed (2026-12-11): mute every selected clip; no pop-ups when picking clips across tracks
+
+- Mute Region (region menu, Inspector) now mutes or unmutes every selected clip, audio and MIDI, on
+  every track, in one undo step; the menu reads Mute Regions when several are picked. Control-M in
+  the Tracks area does the same for the selection (it mutes them all when any still plays, and
+  unmutes them when all are muted); in the piano roll Control-M still mutes notes.
+- With Select Track on Region Selection on, picking clips together across tracks (Shift-click, the
+  selection box, dragging the selection) no longer pops up each track's plug-in, FX rack and Step
+  Sequencer windows. The windows stay as they were; a plain tap on one clip brings its track's
+  windows as before. Not yet built for iPad.
+
+## What changed (2026-12-11): track header keys and selecting kept apart
+
+- Tapping a track header near its top or bottom edge now selects that track. The M, S, I, R and
+  Freeze keys reach 44 pt tall only where the row has room, and always leave a band of plain
+  header above and below them (8 pt on standard rows, 4 pt on the shortest). Before, on rows
+  shorter than 44 pt their touch spilled past the row, so a tap at the edge of one track could
+  mute or solo the track next to it.
+- On short rows the keys are drawn a little smaller (down to 24 pt on the 32 pt row) to keep that
+  band; standard and tall rows look the same as before.
+- Pinching the track headers to resize the tracks, or a two-finger scroll over them, never presses
+  a key, starts an M / S swipe or holds M / S momentarily, even when a finger lands on one.
+- Checks: R HEADER HIT in the app's self-test and tools/headerhit on Linux (every row height from
+  32 to 200 pt). Not yet built for iPad.
+
+## What changed (2026-12-11): PRISM EQ band Shape and Slope menus work
+
+- PRISM EQ: picking a shape from a band's Shape menu (Bell, Low shelf, High shelf, Low cut,
+  High cut, Notch, Band pass, Tilt, Flat tilt, All pass) now changes the band, its curve and its
+  sound. Picking a slope from a cut's Slope menu (6 dB/oct to Brickwall) works the same way.
+  Before, the pick was lost and the band stayed as it was.
+- Each pick is one undo step. Not yet built for iPad.
+
+## What changed (2026-12-11): the same sound on every input and output
+
+- The app now asks iOS for its least-processing audio mode on every route. iOS no longer applies
+  automatic level riding, EQ or noise shaping to the iPad Microphone or a headset mic, so they
+  record as plainly as a USB mic or interface, and iOS adds none of its own processing to
+  the output.
+- The audio setup no longer changes when the input turns on (adding or arming an audio track,
+  monitoring, recording). Before, the mix could shift mid-song on the speaker or Bluetooth
+  at that moment.
+- Bluetooth keeps playing in full stereo quality (see Bluetooth Headset Mic in Settings › Audio).
+- The iPad Microphone set to a Stereo pattern still records in stereo: that one choice keeps iOS's
+  standard mode, because stereo capture from the built-in mics needs it.
+- What stays different is the hardware itself: each pair of headphones, speaker and mic has its
+  own sound, Bluetooth compresses audio on the way to the earbuds and adds delay, and iOS keeps
+  a separate volume for each output.
+- Not yet built for iPad.
+
+## What changed (2026-12-11): Capture Recording takes only the selected tracks
+
+- Capture Recording (Shift-R, the Capture key) now writes only to the track you have selected.
+  Notes played on other MIDI tracks stay where they are and can be captured later by selecting
+  that track. Armed tracks that are not selected are left alone.
+- Select several tracks (Shift-tap or Select mode) to capture each of them at once: every selected
+  MIDI track gets its own new notes and every selected audio track gets the input. All the MIDI
+  lands in one undo step.
+- The Capture key turns red only when a selected track has something to capture. With nothing
+  selected, it says to select the track first.
+- Checks: the Capture Recording tests pick tracks from a selection that leaves a played track out.
+  Not yet built for iPad.
+
 ## What changed (2026-12-10): window bars, Play Surfaces and Create New Track in Spatial glass
 
 - The bars across the top of the docked windows (Editor, Mixer, Quick Track, Play Surfaces) are
@@ -36,8 +101,6 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-11):
 - Create New Track: the MIDI, Audio and Sequencer cards, the Number of Tracks row and the
   Patches / Stereo Out rows use the same glass cards as the developer cards below them.
 - Precision Dark and Reduce Transparency keep their solid look. Not yet built for iPad.
-
-## What changed (date): short title".
 
 ## What changed (2026-12-09): MANGLE's rooms reorder
 

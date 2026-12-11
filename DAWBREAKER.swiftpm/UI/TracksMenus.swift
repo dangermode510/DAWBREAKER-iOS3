@@ -139,7 +139,9 @@ struct RegionMenu: View {
             } label: { Label("Take Folder (\(region.activeTake + 1) of \(region.takeCount))", systemImage: "square.stack") }
         }
         Button { session.setRegionMuted(region.id, trackID: track.id, !region.muted) } label: {
-            Label(region.muted ? "Unmute Region" : "Mute Region", systemImage: region.muted ? "speaker.wave.2" : "speaker.slash")
+            // Several clips picked: the whole selection, audio and MIDI, on every track.
+            let noun = session.groupSelection(containing: region.id) == nil ? "Region" : "Regions"
+            Label((region.muted ? "Unmute " : "Mute ") + noun, systemImage: region.muted ? "speaker.wave.2" : "speaker.slash")
         }
         if region.kind == .audio {
             Menu {

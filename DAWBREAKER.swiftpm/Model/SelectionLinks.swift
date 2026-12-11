@@ -25,10 +25,33 @@ extension Session {
         selectedRegionID = first
     }
 
-    /// A region on `trackID` was picked (tap, drag, rubber band).
-    func selectTrackForRegion(_ trackID: UUID) {
-        guard AppSettings.shared.selectTrackOnRegionSelection, selectedChannelID != trackID else { return }
-        select(trackID)
+    /// A region on `trackID` was picked (tap, drag, rubber band). `bringWindows` false when the
+    /// pick is part of clips picked together across tracks: the focus moves, no window pops up.
+    /// A later plain pick on the same track brings its windows then.
+    func selectTrackForRegion(_ trackID: UUID, bringWindows: Bool = true) {
+        guard AppSettings.shared.selectTrackOnRegionSelection else { return }
+        if selectedChannelID == trackID, !bringWindows || windowTrackID == trackID { return }
+        select(trackID, bringWindows: bringWindows)
+    }
+
+    /// Whether picking `regionID` brings its track's windows: only when the clips selected once
+    /// the pick lands sit on one track. `adding`: a Shift-click / Select-mode tap that adds the
+    /// clip to what is already picked.
+    func regionPickBringsWindows(_ regionID: UUID, adding: Bool) -> Bool {
+        var picked = groupSelection(containing: regionID) ?? [regionID]
+        if adding {
+            picked.formUnion(selectedRegionIDs)
+            if let one = selectedRegionID { picked.insert(one) }
+        }
+        return regionPickShowsWindows(picked)
+    }
+
+    /// The selected clips `picked` sit on one track (or none): a pick may bring that track's windows.
+    func regionPickShowsWindows(_ picked: Set<UUID>) -> Bool {
+        guard picked.count > 1 else { return true }
+        var owner: [UUID: UUID] = [:]
+        for t in project.tracks { for r in t.regions where picked.contains(r.id) { owner[r.id] = t.id } }
+        return TrackWindows.regionPickShowsWindows(picked: picked) { owner[$0] }
     }
 
     /// The track the Editors pane shows: the picked region's track, else the selected track.

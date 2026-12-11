@@ -103,6 +103,11 @@ enum AudioDevices {
         return microphoneOptions().first { $0.id.hasPrefix("\(ds.dataSourceID)|") && !$0.id.hasSuffix("|" + AVAudioSession.PolarPattern.stereo.rawValue) }?.id
     }
 
+    /// True when a saved microphone choice ("<data source>|<pattern>") is a Stereo one.
+    static func isStereoPattern(_ id: String) -> Bool {
+        id.hasSuffix("|" + AVAudioSession.PolarPattern.stereo.rawValue)
+    }
+
     /// Picks the built-in microphone and pattern ("<data source>|<pattern>"). Main thread.
     @discardableResult
     static func applyMicrophone(_ id: String) -> Bool {

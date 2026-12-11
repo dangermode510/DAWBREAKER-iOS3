@@ -322,6 +322,8 @@ final class AudioEngine {
     private(set) var inputEnabled = false
     /// A Bluetooth headset's mic may be the input (call quality playback while it is used).
     private(set) var bluetoothHeadsetMic = false
+    /// The iPad Microphone is set to a Stereo pattern (keeps iOS's standard session mode).
+    private(set) var builtInStereoMic = false
     let inputRing = InputRing(capacity: 1 << 15)
     /// Recorded input while the transport records (the session drains this to a file).
     let recordRing = InputRing(capacity: 1 << 19)
@@ -738,21 +740,24 @@ final class AudioEngine {
         guard ownsAudioDevice else { return }
         let session = AVAudioSession.sharedInstance()
         do {
-            if inputEnabled {
-                // Bluetooth plays in stereo (A2DP) at full quality. The headset (call) profile is
-                // allowed only when Bluetooth Headset Mic is on: iOS prefers it over stereo for any
-                // headset with a mic, and it turns the playback into mono, narrow-band call audio.
-                var options: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetoothA2DP]
-                if DeviceRoute.allowsBluetoothCallProfile(inputEnabled: true, headsetMic: bluetoothHeadsetMic) {
-                    #if compiler(>=6.2)
-                    options.insert(.allowBluetoothHFP)
-                    #else
-                    options.insert(.allowBluetooth)
-                    #endif
-                }
+            // One session for every input and output (Engine/DeviceRoute.swift › sessionPlan):
+            // play-and-record whether the input is on or not, iOS's least-processing mode, and
+            // Bluetooth in stereo at full quality (its call profile only with Bluetooth Headset Mic).
+            let plan = DeviceRoute.sessionPlan(inputEnabled: inputEnabled, headsetMic: bluetoothHeadsetMic,
+                                               builtInStereoMic: builtInStereoMic)
+            var options: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetoothA2DP]
+            if plan.bluetoothCallProfile {
+                #if compiler(>=6.2)
+                options.insert(.allowBluetoothHFP)
+                #else
+                options.insert(.allowBluetooth)
+                #endif
+            }
+            do {
+                try session.setCategory(.playAndRecord, mode: plan.measurementMode ? .measurement : .default, options: options)
+            } catch {
+                // A route that refuses the least-processing mode still gets sound.
                 try session.setCategory(.playAndRecord, mode: .default, options: options)
-            } else {
-                try session.setCategory(.playback, mode: .default, options: [])
             }
             try session.setPreferredSampleRate(requestedSampleRate)
             try session.setActive(true)
@@ -771,11 +776,14 @@ final class AudioEngine {
         refreshHealth()
     }
 
-    /// Settings › App › Audio › Bluetooth Headset Mic (off by default). Main thread. With the
-    /// input on, the session is set up again and the device restarts in the next pass.
-    func setBluetoothHeadsetMic(_ on: Bool) {
-        guard on != bluetoothHeadsetMic else { return }
-        bluetoothHeadsetMic = on
+    /// Settings › App › Audio: Bluetooth Headset Mic (off by default) and whether the iPad
+    /// Microphone is set to a Stereo pattern, the two choices that change the session. Main
+    /// thread. With the input on, the session is set up again and the device restarts in the
+    /// next pass.
+    func setSessionChoices(headsetMic: Bool, builtInStereoMic: Bool) {
+        guard headsetMic != bluetoothHeadsetMic || builtInStereoMic != self.builtInStereoMic else { return }
+        bluetoothHeadsetMic = headsetMic
+        self.builtInStereoMic = builtInStereoMic
         guard ownsAudioDevice, inputEnabled, sourceNode != nil, !offlineRenderActive else { return }
         avEngine.stop()
         configureSession()

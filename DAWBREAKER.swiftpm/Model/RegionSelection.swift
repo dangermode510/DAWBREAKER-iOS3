@@ -121,7 +121,9 @@ extension Session {
         selectedRegionIDs = all
         selectedRegionID = single
         if let first = hits.first, let t = project.tracks.first(where: { $0.region(first) != nil }) {
-            selectTrackForRegion(t.id)      // Settings › App › General › Select Track on Region Selection
+            // Settings › App › General › Select Track on Region Selection; a box across tracks
+            // pops up no windows (Model/TrackWindows.swift).
+            selectTrackForRegion(t.id, bringWindows: regionPickShowsWindows(all))
         }
     }
 

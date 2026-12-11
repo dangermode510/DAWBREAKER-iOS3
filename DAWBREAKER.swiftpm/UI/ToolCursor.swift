@@ -479,7 +479,18 @@ enum PressDown {
     static private(set) var swiped = false
     fileprivate static func begin(_ k: EditDragRule.Kind) { kind = k; downAt = ProcessInfo.processInfo.systemUptime; swiped = false }
     fileprivate static func markSwiped() { swiped = true }
-    fileprivate static func clear() { kind = nil; swiped = false; multiTouched = false }
+    fileprivate static func clear() {
+        if multiTouched { multiTouchLiftedAt = ProcessInfo.processInfo.systemUptime }
+        kind = nil; swiped = false; multiTouched = false
+    }
+    /// When the last press that had two fingers down ended (uptime seconds).
+    static private(set) var multiTouchLiftedAt: TimeInterval = -1_000
+    /// May a track header key act now? Never during a two-finger press (a pinch resizing the
+    /// tracks, a scroll) nor just after one (Model/HeaderHitZones.swift).
+    static var headerKeyMayAct: Bool {
+        HeaderHit.keyMayAct(multiTouched: multiTouched,
+                            sinceMultiTouchLift: ProcessInfo.processInfo.systemUptime - multiTouchLiftedAt)
+    }
     static var heldFor: Double { ProcessInfo.processInfo.systemUptime - downAt }
 
     /// May a clip drag start now? Click and drag (trackpad / mouse), Pencil press and drag, or a

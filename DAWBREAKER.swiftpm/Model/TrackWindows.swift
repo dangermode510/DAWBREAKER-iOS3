@@ -79,4 +79,18 @@ struct TrackWindows: Codable, Equatable {
         w.sequencerFrames = sequencerFrames.filter { trackExists($0.key) }
         return w
     }
+
+    /// A clip picked in the Tracks area (tap, Shift-click, drag, selection box) brings its
+    /// track's windows only when every picked clip sits on that one track. Clips picked
+    /// together across tracks leave the windows as they are: none pops up, none goes away.
+    /// `picked`: the clips selected once the pick lands; `trackOf`: the track holding a clip.
+    static func regionPickShowsWindows(picked: Set<UUID>, trackOf: (UUID) -> UUID?) -> Bool {
+        var first: UUID?
+        for id in picked {
+            guard let t = trackOf(id) else { continue }
+            if let f = first, f != t { return false }
+            first = t
+        }
+        return true
+    }
 }
