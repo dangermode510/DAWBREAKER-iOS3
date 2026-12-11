@@ -1,5 +1,8 @@
 ## Track header keys and selecting kept apart
 - **Next build:** Model/HeaderHitZones.swift `HeaderHit` (band 4–8 pt above and below the keys, `keySize` shrinks keys on short rows to ≥ 18 pt, `touchHeight` ≤ 44 pt and inside the row, `keyMayAct` refuses keys during and 0.3 s after a two-finger press); UI/ToolCursor.swift `PressDown.multiTouchLiftedAt` / `headerKeyMayAct`; UI/TracksHeaderRow.swift header keys (`AltSwitchKey.touch`, `MonitorKeyAlt.touchHeight` / `mayAct`); UI/SwitchSwipeGesture.swift swipe and momentary hold refuse a pinch. Tests/HeaderHitSelfTest.swift (R HEADER HIT), tools/headerhit.
+
+## Same sound on every input and output
+- **Next build:** Engine/DeviceRoute.swift `sessionPlan(inputEnabled:headsetMic:builtInStereoMic:)` → `SessionPlan` (`measurementMode`, `bluetoothCallProfile`); Engine/AudioEngine.swift `configureSession` is play-and-record always (the `.playback` session for input off is gone), `.measurement` mode (falls back to `.default` if refused), `.default` only while the input is on with the iPad Microphone on a Stereo pattern; `setSessionChoices(headsetMic:builtInStereoMic:)` replaces `setBluetoothHeadsetMic`; `AudioDevices.isStereoPattern`. tools/devices.
 ## Bluetooth plays in full stereo quality
 - **Next build:** Engine/AudioEngine.swift `configureSession` opens only the stereo Bluetooth profile (`.allowBluetoothA2DP`); the headset call profile (`.allowBluetoothHFP`) is added only when `DeviceRoute.allowsBluetoothCallProfile(inputEnabled:headsetMic:)` says so (input on and Settings › Audio › Devices › Bluetooth Headset Mic on, `AppSettings.bluetoothHeadsetMic`, default off). `AudioEngine.setBluetoothHeadsetMic` sets the session up again and restarts the device in a device pass. tools/devices.
 ## Plug-in menus as frosted glass carousels
@@ -13,6 +16,7 @@
 - **Next build:** PRISM EQ, DOWNSHIFT, RED CLIP and the 8 MIDI FX on their approved faces: UI/PluginFaceSources.swift (PluginFaceSource per kind: kit, DOWNSHIFT, RED CLIP with the face's RED / RED MODE / FIRE / UNITY GAIN names, PRISM EQ, MIDI FX), Model/PluginFacePrism.swift (PRISM EQ face state ↔ PrismPatch, bands keep their slots), FaceInputTap (Engine/AudioProcessor.swift) on PRISM EQ / DOWNSHIFT / RED CLIP processors, dbface_host.js `state` / `tempo` / `idle` and knob-on-steps names, Session.pluginPlate 5 : 3 for every approved face, old kit `d.face` hooks removed. Open: PRISM EQ's graph overlay of other instances and its sidechain menu show the design's names.
 - **Next build:** Old Audio FX / MIDI FX faces deleted: UI/EffectFaces*.swift, MidiStockFaces*.swift, PrismEQFace, DownshiftFace, RedClipStockHybridFace, StudioFXFaces, SpatialFXFaces, SpatialFXArt (38 files) and the old face parts left in InstrumentFaceKit / FaceSpectrum; UI/StockFXAccents.swift keeps PITCHLINE's accent and FaceMeterRow; StudioFXAccent (Stock/Kit/StudioFXSuite.swift). PITCHLINE window NOTES ⇄ FACE (Session.hasNotesBarKey). KitFace stays as the unused fallback in KitInstance.makeFace.
 - **Next build:** dbface_host.js: `window.__snap` (the approved page's undo hook the faces' drag code calls; its absence stopped every drag display), PRISM EQ one tap adds a band (handed to the face's double-tap code; hint text swapped at fillText). tools/pluginfaces/behave.js real-tap + every-face touch sweep.
+- **Next build:** PRISM EQ band Shape / Slope menus apply the pick: dbface_host.js `__dbf.state` keeps each band's object (matched by slot `s`) when the app sends its state back after a touch, so the menu, which holds the band it opened on, edits the live band (was editing a discarded copy). tools/pluginfaces/behave.js picks all 10 shapes and Brickwall with a state push between open and pick.
 ## DOWNSHIFT Spatial layout; vectorscope key corners
 - **Next build:** UI/DownshiftFace.swift (DSSpeed + DSSpeedTrace, gear gate under it, Original / Slowed / Band displays, LOOP and GEAR knobs in the plate), UI/SpatialFXArt.swift (gear gate `readout`), UI/StereoFieldScope.swift (end keys rounded to the frame).
 ## Vectorscope view keys never covered
@@ -345,6 +349,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 **Recording**
 
 - Flashback Capture (Shift-R) with its key beside Record: MIDI and audio, one take per cycle pass, mixer moves captured as automation. TestFlight, 96db379, a922849, a0168e8
+- Capture Recording writes only to the selected track(s): each selected MIDI track its own new notes, each selected audio track the input; never an unselected or merely armed track. Next build
 - Step Input (Step Recording, the Capture key's menu): keys enter notes into the piano roll or steps into the Step Sequencer while stopped, cursor moves one step; step size 1/1 … 1/32 and triplets; REST / → / pedal skip, BACK / ←, Delete takes back; chords. Next build
 - Input monitoring, Low Latency Mode and on-time takes. TestFlight, df2ac98
 - Audio takes and folders, comp by split. TestFlight, c2e2a59

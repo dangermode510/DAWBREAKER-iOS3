@@ -246,6 +246,23 @@ enum FlashbackCapture {
     static let audioLeadSeconds = 0.1
     static let audioTailSeconds = 0.25
 
+    /// What a track is to Capture Recording.
+    enum TrackRole { case midi, audio, other }
+
+    /// The tracks a capture writes to.
+    struct Targets<ID: Hashable>: Equatable {
+        var midi: [ID]
+        var audio: [ID]
+        var isEmpty: Bool { midi.isEmpty && audio.isEmpty }
+    }
+
+    /// Capture Recording works on the selected tracks only, in track order: the MIDI tracks
+    /// among them take their own new notes, the audio tracks among them take the input. A track
+    /// that is not selected is never written to, armed or not, however recent its notes.
+    static func targets<ID: Hashable>(selected: [ID], role: (ID) -> TrackRole) -> Targets<ID> {
+        Targets(midi: selected.filter { role($0) == .midi }, audio: selected.filter { role($0) == .audio })
+    }
+
     struct Note: Equatable {
         var pitch: Int
         var start: Double      // song beats
