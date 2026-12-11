@@ -93,8 +93,9 @@ enum PluginFaceDesigns {
         return p
     }
 
-    /// The approved page's files in the order it loads them, then the app's host.
-    static let files = ["engine", "f1", "f2", "f3", "sp", "f4", "f5", "f6", "f7", "f8", "host"]
+    /// The approved page's files in the order it loads them, then the faces rebuilt since (made
+    /// from the same building blocks, FORMANT), then the app's host.
+    static let files = ["engine", "f1", "f2", "f3", "sp", "f4", "f5", "f6", "f7", "f8", "rebuilt", "host"]
 
     /// The page a face runs in: every file inline, so nothing depends on how the bundle lays out
     /// its folders. Read once; nil if a file is missing from the bundle.

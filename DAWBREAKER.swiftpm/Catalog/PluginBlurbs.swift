@@ -104,7 +104,7 @@ enum PluginBlurb {
         // Pitch
         "danger.downshift": "Plays the audio at half or quarter speed",
         "danger.pitchline": "Puts singing in tune, live or note by note",
-        "danger.vocalformant": "Makes a voice sound bigger or smaller",
+        "danger.vocalformant": "Reshapes a voice bigger, smaller, darker or brighter",
         "danger.phantom": "Freezes a moment into a held, ghostly pad",
         "danger.shapeshift": "Changes a voice: pitch, character, harmonies",
         "danger.bunker": "Adds an octave below for deeper bass",

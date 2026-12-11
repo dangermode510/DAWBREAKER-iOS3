@@ -4,7 +4,7 @@
 #   2. the app's list of faces is the approved page's list, less CONSOLE E (it keeps its hardware plate);
 #   3. the bridge: the 32 kHz feed, the base64 samples, binding controls to parameters, the page;
 #      PRISM EQ's face state ↔ its patch (Model/PluginFacePrism.swift);
-#   4. the side by side: every face drawn as the approved page draws it and by the app's host from
+#   4. the side by side (faces rebuilt since approval, dbface_rebuilt.js REBUILT, are new designs and named, not compared): every face drawn as the approved page draws it and by the app's host from
 #      the same sound, compared pixel by pixel, and what the host page does beyond drawing (PRISM EQ's
 #      state, stepped knobs, the MIDI FX clock, tempo, power) (needs node + playwright; PLUGINFACES_PIXELS=0 skips).
 # Usage: tools/pluginfaces/check.sh [path/to/swiftc]
@@ -89,6 +89,7 @@ sh "$here/../paramdisplay/lift.sh" "$app" clock > "$work/prism/paramdisplay.swif
 if [ "${PLUGINFACES_PIXELS:-1}" != 0 ]; then
     NODE_PATH=${NODE_PATH:-$(npm root -g)} node "$here/compare.js" "$faces" "$faces" "$work/pixels" > "$work/compare.log" 2>&1 \
         || { echo "FAIL: side-by-side render"; tail -5 "$work/compare.log"; fail=1; }
+    grep 'rebuilt since approval' "$work/compare.log" || true
     python3 -I "$here/diff.py" "$work/pixels" > "$work/diff.txt" || fail=1
     # BPM COUNTER: the approved page printed its demo tempo as text; the app prints the live one.
     awk '/pixels differ/ { name=$0; sub(/ +[0-9.]+ % pixels differ.*/, "", name); v=$(NF-3)+0; lim=(name=="BPM COUNTER")?1.0:0.001
