@@ -102,6 +102,14 @@ extension View {
             .background(LibraryRowPlate(fill: fill))
             .contentShape(Rectangle())
     }
+
+    /// A Library list row that grows with its text (lines that wrap, larger text sizes): at
+    /// least `minHeight`, `vertical` padding above and below the content, otherwise as `libraryRow(height:)`.
+    func libraryRow(minHeight: CGFloat, vertical: CGFloat, fill: Color = Hardware.listRow) -> some View {
+        padding(.horizontal, 14).padding(.vertical, vertical).frame(minHeight: minHeight)
+            .background(LibraryRowPlate(fill: fill))
+            .contentShape(Rectangle())
+    }
 }
 
 /// What sits behind a Library row. Spatial (2026-12-08): a rounded glass plate (the panel at

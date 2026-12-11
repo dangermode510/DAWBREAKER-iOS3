@@ -6,7 +6,27 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-10): window bars, Play Surfaces and Create New Track in Spatial glass
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-11): MIDI files play from the Library; rows no longer cut off
+
+- Library › MIDI Files: every factory pattern and every MIDI file of your own has a Play key on
+  the right of its row. With a MIDI track selected, Play loops the file on that track's own
+  instrument, through its MIDI FX and channel strip, at the project tempo. Press it again (Stop)
+  to end it. While the song plays, the file plays in time with the bars, so it can be tried
+  against the arrangement; with the song stopped it plays from its first bar. Nothing is added to
+  the song or recorded.
+- Picking another MIDI track moves the file to that track's instrument; picking an audio track,
+  leaving MIDI Files or closing the Library stops it. With no MIDI track selected the Play keys
+  are dimmed, and a press says to pick one.
+- In the Library's search results and Favorites, a tap on a MIDI file plays it the same way
+  (tap again to stop); dragging it onto the tracks works as before.
+- The rows no longer run past the Library's right edge: the name, the chords (wrapping onto a
+  second line when long) and the key · tempo · length line each have their own line beside the
+  Play key, and the row grows to fit. Your own files show their key, tempo, meter and tracks
+  under the name. The note at the top of the page is no longer cut short.
+- Notes land on their exact sample, as a region's do (0.002 % of one core for a dense pattern).
+  Checks: tools/midipreview. Not yet built for iPad.
+
+## What changed (2026-12-10): window bars, Play Surfaces and Create New Track in Spatial glass
 
 - The bars across the top of the docked windows (Editor, Mixer, Quick Track, Play Surfaces) are
   glass strips in Spatial, like the Library rows, instead of solid black. They are taller (32 pt),

@@ -46,7 +46,9 @@ struct LibraryImportBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(note).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).lineLimit(2)
+            // Up to three lines, growing the bar rather than cutting the note short.
+            Text(note).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: action) {
                 HStack(spacing: 4) { Image(systemName: "square.and.arrow.down"); Text("IMPORT FROM FILES") }.font(Hardware.label(9)).kerning(1)
@@ -796,7 +798,8 @@ extension Session {
 /// Library › MIDI Files: the factory patterns (UI/MIDIPatternFolders.swift) over the MIDI files
 /// kept for later (dropped on the Library from outside the app, or picked with IMPORT FROM FILES),
 /// in Documents/MIDI Files. Drag one onto the Tracks area: Import Tempo / Match Project Tempo
-/// (Model/Session+MIDIFileDrop.swift).
+/// (Model/Session+MIDIFileDrop.swift). Each row's Play key loops the file on the selected MIDI
+/// track's instrument (Model/LibraryMIDIPreview.swift).
 struct MIDIFilesPage: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
@@ -807,7 +810,7 @@ struct MIDIFilesPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            LibraryImportBar(note: "Factory patterns and MIDI files kept for later. Drop .mid files here from anywhere, or import them from Files; drag one onto the tracks.") { picking = true }
+            LibraryImportBar(note: "Play hears one on the selected MIDI track. Drag one onto the tracks; drop .mid files here to keep them.") { picking = true }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     // 1,700 chord progressions, melodies, basslines and full loops in genre
@@ -863,15 +866,11 @@ struct MIDIFilesPage: View {
     }
 
     private func row(_ url: URL) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "music.note.list").foregroundStyle(Hardware.capBlue).frame(width: 22)
-            Text(url.deletingPathExtension().lastPathComponent).font(.system(size: 13)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-            Spacer()
-            Text(details[url] ?? "").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
-        }
-        .libraryRow(height: 36, fill: Hardware.listRow)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+        // Name over its details (key · tempo · meter · tracks) and the Play key: the details no
+        // longer share the name's line, so neither is cut at the row's edge.
+        MIDIFileRowLayout(icon: "music.note.list", title: url.deletingPathExtension().lastPathComponent,
+                          details: details[url] ?? "", url: url)
+        .accessibilityElement(children: .contain)
         .accessibilityHint("Drag onto the Tracks area to add it: Import Tempo or Match Project Tempo.")
         .dawContextMenu {
             FavoriteMenuButton(id: LibraryFavorites.midiFileID(url))

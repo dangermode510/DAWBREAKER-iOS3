@@ -258,6 +258,78 @@ final class AuditionRing {
     }
 }
 
+/// A MIDI file the Library plays on a track's instrument (Library › MIDI Files › Play): every
+/// note-on and note-off in beats from the file's start, in [0, `lengthBeats`), sorted with
+/// note-offs before note-ons on the same beat, so a note that ends where the loop starts again
+/// releases before the next one sounds. Immutable once built (main thread).
+final class MIDIPreviewClip {
+    struct Event: Equatable {
+        let beat: Double
+        let pitch: UInt8
+        let velocity: UInt8      // 0 = note off
+    }
+    let events: [Event]
+    /// The loop: the file's length rounded up to whole bars.
+    let lengthBeats: Double
+
+    /// `notes`: (pitch, start, length, velocity) in beats. A note past the loop end is cut there;
+    /// its note-off lands on beat 0 of the next pass (before that pass's note-ons).
+    init(notes: [(pitch: Int, start: Double, length: Double, velocity: Int)], lengthBeats: Double) {
+        let length = max(lengthBeats, 1)
+        func q(_ b: Double) -> Double { (b * 1e9).rounded() / 1e9 }
+        var out: [Event] = []
+        out.reserveCapacity(notes.count * 2)
+        for n in notes {
+            let s = q(n.start)
+            guard s >= 0, s < length, n.length > 0 else { continue }
+            let e = q(min(n.start + n.length, length))
+            let pitch = UInt8(max(0, min(127, n.pitch)))
+            out.append(Event(beat: s, pitch: pitch, velocity: UInt8(max(1, min(127, n.velocity)))))
+            out.append(Event(beat: e >= length ? 0 : e, pitch: pitch, velocity: 0))
+        }
+        events = out.sorted { $0.beat < $1.beat || ($0.beat == $1.beat && $0.velocity < $1.velocity) }
+        self.lengthBeats = length
+    }
+}
+
+/// Hands a `MIDIPreviewClip` to a track's player (main → whichever thread renders the track).
+/// The main thread keeps every clip the player could still be reading alive, so a clip is never
+/// released on the audio thread; the audio thread only try-locks, and picks a change up next
+/// block if it can't get the lock.
+final class MIDIPreviewSlot {
+    private let lock = RealtimeLock()
+    /// Main thread: what the player should play next (nil = stop), and whether that is news.
+    private var pending: MIDIPreviewClip? = nil
+    private var hasNews = false
+    /// The clip the player took last (written by the render thread under the lock).
+    private var taken: ObjectIdentifier? = nil
+    /// Main thread: every clip handed over that the player could still be holding.
+    private var kept: [MIDIPreviewClip] = []
+
+    /// Main thread. Play `clip` from its start (nil stops it).
+    func set(_ clip: MIDIPreviewClip?) {
+        lock.withLock {
+            pending = clip
+            hasNews = true
+            if let clip, !kept.contains(where: { $0 === clip }) { kept.append(clip) }
+            // A clip neither waiting nor being played can't be picked up any more: let it go here.
+            kept.removeAll { $0 !== pending && ObjectIdentifier($0) != taken }
+        }
+    }
+
+    /// Render thread. A new clip (or a stop) since the last call: `body` gets it, unretained
+    /// past the call (the main thread keeps it alive while it is the one taken).
+    @inline(__always) func take(_ body: (MIDIPreviewClip?) -> Void) {
+        guard lock.tryLock() else { return }
+        if hasNews {
+            hasNews = false
+            taken = pending.map(ObjectIdentifier.init)
+            body(pending)
+        }
+        lock.unlock()
+    }
+}
+
 final class MidiTrackPlayer {
     /// Swapped with the snapshot (main thread writes before the snapshot is handed over).
     var plan: MidiPlan = .empty
@@ -316,6 +388,17 @@ final class MidiTrackPlayer {
     let audition = AuditionRing()
     /// The pitch each auditioned note sounds (after the shape), -1 = not held.
     private var auditionHeld = [Int16](repeating: -1, count: 128)
+    /// Library › MIDI Files › Play: the file the Library plays on this track's instrument.
+    let preview = MIDIPreviewSlot()
+    /// The clip being played (unretained: the slot's main-thread side keeps it alive while it is
+    /// the one taken), the next event, where the next block should start in the clip, the frames
+    /// it has played while the transport is stopped, and the pitch each held note sounds (-1 = not held).
+    private var previewClip: Unmanaged<MIDIPreviewClip>? = nil
+    private var previewCursor = 0
+    private var previewNext = -1.0
+    private var previewFrames: Int64 = 0
+    private var previewWasPlaying = false
+    private var previewHeld = [Int16](repeating: -1, count: 128)
     /// Label Punch: pitches (after Scale Lock) whose recorded note-on is still waiting for its
     /// note-off. Only these get one, and punch out ends whatever is still held.
     private var punchHeld = [Bool](repeating: false, count: 128)
@@ -607,6 +690,8 @@ final class MidiTrackPlayer {
             }
         }
 
+        playPreview(frames: frames, host: host, framesPerBeat: framesPerBeat, out: out, &n, capacity: capacity)
+
         // The plan.
         if !host.playing || framesPerBeat <= 0 {
             if wasPlaying { releasePlan(out, &n, capacity: capacity, frame: 0, reset: !shape.noReset) }
@@ -845,9 +930,89 @@ final class MidiTrackPlayer {
         }
     }
 
+    /// Audio thread. The Library's MIDI file preview for this block (`MIDIPreviewSlot`), at the
+    /// project tempo, through the track's shape like an audition, never recorded or captured.
+    /// While the song plays it is locked to the bars (clip beat = song beat modulo its length,
+    /// so it plays in time with the song, the same on a render-ahead worker as live); stopped,
+    /// it runs from its own start on a frame count. Either way it loops until stopped.
+    /// Sample-accurate: each event lands on its own frame in the block.
+    @inline(__always)
+    private func playPreview(frames: Int, host: HostTiming, framesPerBeat fpb: Double,
+                             out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int) {
+        preview.take { clip in
+            releasePreview(out, &n, capacity: capacity, frame: 0)
+            previewClip = clip.map { Unmanaged.passUnretained($0) }
+            previewFrames = 0
+            previewNext = -1
+            previewWasPlaying = host.playing
+        }
+        guard let clip = previewClip?.takeUnretainedValue(), fpb > 0 else { return }
+        let length = clip.lengthBeats
+        // Stopping starts the stopped clock from the clip's top again; play locks it to the bars.
+        if host.playing != previewWasPlaying { previewWasPlaying = host.playing; previewFrames = 0 }
+        let raw = host.playing ? host.beat : Double(previewFrames) / fpb
+        var b0 = raw - (raw / length).rounded(.down) * length
+        if b0 >= length { b0 = 0 }
+        if !host.playing { previewFrames += Int64(frames) }
+        let events = clip.events
+        if abs(b0 - previewNext) > 1e-6 {
+            // Started, located, looped by the song, or played / stopped: what sounds stops, and
+            // the clip picks up at the first event from here.
+            if previewNext >= 0 { releasePreview(out, &n, capacity: capacity, frame: 0) }
+            previewCursor = MidiTrackPlayer.firstPreview(in: events, atOrAfter: b0)
+        }
+        var left = Double(frames) / fpb        // beats still to play in this block
+        var at = 0.0                           // frames into the block where `b0` sits
+        while left > 1e-12 {
+            let end = min(b0 + left, length)
+            while previewCursor < events.count && events[previewCursor].beat < end {
+                let e = events[previewCursor]
+                previewCursor += 1
+                // A whole frame a hair short in floating point is that frame, not the one before.
+                let frame = min(frames - 1, max(0, Int((at + (e.beat - b0) * fpb + 1e-6).rounded(.down))))
+                let p = Int(e.pitch)
+                if e.velocity > 0 {
+                    if previewHeld[p] >= 0 { emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(previewHeld[p]), 0) }
+                    if let played = shape.note(pitch: p, velocity: Int(e.velocity)) {
+                        emit(out, &n, capacity: capacity, frame: frame, 0x90, UInt8(played.pitch), UInt8(played.velocity))
+                        previewHeld[p] = Int16(played.pitch)
+                    } else {
+                        previewHeld[p] = -1
+                    }
+                } else if previewHeld[p] >= 0 {
+                    emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(previewHeld[p]), 0)
+                    previewHeld[p] = -1
+                }
+            }
+            let used = end - b0
+            left -= used
+            at += used * fpb
+            if end >= length { b0 = 0; previewCursor = 0 } else { b0 = end }
+        }
+        previewNext = b0
+    }
+
+    /// Audio thread. Every note the preview holds, off.
+    @inline(__always) private func releasePreview(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int) {
+        for p in 0..<128 where previewHeld[p] >= 0 {
+            emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(previewHeld[p]), 0)
+            previewHeld[p] = -1
+        }
+    }
+
+    @inline(__always) private static func firstPreview(in events: [MIDIPreviewClip.Event], atOrAfter beat: Double) -> Int {
+        var lo = 0, hi = events.count
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if events[mid].beat < beat { lo = mid + 1 } else { hi = mid }
+        }
+        return lo
+    }
+
     /// Audio thread. Everything off (track removed from the MIDI target, instrument swapped).
     @inline(__always) func panic(out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
         var n = 0
+        releasePreview(out, &n, capacity: capacity, frame: 0)
         releasePlan(out, &n, capacity: capacity, frame: 0)
         releaseLive(out, &n, capacity: capacity, frame: 0)
         for p in 0..<128 where auditionHeld[p] >= 0 {

@@ -422,15 +422,25 @@ struct BrowserPanel: View {
             return true
         }
         // Library search (Model/LibrarySearch.swift): one index for every page.
-        .onAppear { LibraryIndex.shared.prepare(session: session); LibraryIndex.shared.search(query) }
+        .onAppear {
+            LibraryIndex.shared.prepare(session: session); LibraryIndex.shared.search(query)
+            LibraryMIDIPreview.shared.refreshTarget(session)
+        }
         .onChange(of: query) { q in LibraryIndex.shared.search(q) }
         .onChange(of: registry.totalCount) { _ in LibraryIndex.shared.refreshPlugins(registry) }
         .onChange(of: registry.lastScan) { _ in LibraryIndex.shared.refreshPlugins(registry) }
         .onChange(of: session.patchListVersion) { _ in LibraryIndex.shared.refreshSaved(session: session) }
-        .onChange(of: page) { p in if p != .sampleFolders { folderStart = nil } }
+        .onChange(of: page) { p in
+            if p != .sampleFolders { folderStart = nil }
+            // Library › MIDI Files › Play (Model/LibraryMIDIPreview.swift) stops when the page goes.
+            LibraryMIDIPreview.shared.stop(session)
+        }
+        .onDisappear { LibraryMIDIPreview.shared.stop(session) }
         // On a patch page, picking another kind of track turns to its patches (an audio
         // track's Library is Audio Patches, a software instrument track's Instrument Patches).
         .onChange(of: session.selectedChannelID) { id in
+            // A MIDI file playing moves to the newly picked MIDI track's instrument, or stops.
+            LibraryMIDIPreview.shared.selectionChanged(session)
             guard let p = page, let kind = id.flatMap({ session.project.track($0)?.kind }),
                   let next = Page.patchPage(p, for: kind), next != p else { return }
             Motion.run(.page) { page = next }

@@ -124,7 +124,22 @@ enum MIDIPatternLibrary {
         }
     }
 
-    static func url(_ pattern: MIDIPattern) -> URL? { resourceURL(pattern.file) }
+    /// The pattern's file. The build puts every pattern beside the index, so once the index's
+    /// folder is known (looked up once) this is a path join, cheap enough for a row to call.
+    static func url(_ pattern: MIDIPattern) -> URL? {
+        if folderOverride == nil, let folder = indexFolder { return folder.appendingPathComponent(pattern.file) }
+        return resourceURL(pattern.file)
+    }
+    private static let indexFolder: URL? = resourceURL("MIDIPatterns.json")?.deletingLastPathComponent()
+
+    /// The factory pattern a file URL is (a file beside the index, by name), nil for any other
+    /// file (one of your own with the same name included).
+    static func pattern(file url: URL) -> MIDIPattern? {
+        guard let folder = folderOverride ?? indexFolder,
+              url.deletingLastPathComponent().standardizedFileURL == folder.standardizedFileURL else { return nil }
+        let name = url.lastPathComponent
+        return all.first { ($0.file as NSString).lastPathComponent == name }
+    }
 
     /// A Library item id (search, Favorites) that is a factory pattern: never deleted.
     static func isFactory(_ itemID: String) -> Bool { itemID.hasPrefix(favoritePrefix) }

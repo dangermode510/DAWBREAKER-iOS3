@@ -170,6 +170,8 @@ struct LibraryResultRow: View {
     var depth: Int = 0
     /// Tags › New Tag… asked for this sound's id.
     @State private var taggingID: String? = nil
+    /// Library › MIDI Files › Play: a MIDI file's tap loops it on the selected MIDI track.
+    @ObservedObject private var midiPreview = LibraryMIDIPreview.shared
 
     @ViewBuilder var body: some View {
         let base = Button { use(item) } label: { rowLabel(item) }
@@ -186,8 +188,11 @@ struct LibraryResultRow: View {
 
     private func rowLabel(_ item: LibraryItem) -> some View {
         let playingURL: URL? = { if case .sound(let url, _) = item.action { return url } else { return nil } }()
-        let selected = playingURL != nil && preview.fileURL == playingURL
-        let icon = selected ? SamplePreviewPanel.rowIcon(preview.phase, playing: preview.isPlaying) : item.icon
+        let midiURL: URL? = { if case .midiFile(let url) = item.action { return url } else { return nil } }()
+        let midiPlaying = midiURL != nil && midiPreview.playing == midiURL
+        let selected = (playingURL != nil && preview.fileURL == playingURL) || midiPlaying
+        let icon = midiPlaying ? "stop.fill"
+            : (selected ? SamplePreviewPanel.rowIcon(preview.phase, playing: preview.isPlaying) : item.icon)
         return HStack(spacing: 12) {
             Image(systemName: icon).font(.system(size: 17))
                 .foregroundStyle(selected ? Hardware.accent : Hardware.textPrimary)
@@ -213,7 +218,7 @@ struct LibraryResultRow: View {
         case .plugin: return "Tap to add. Drag onto a track or an editor."
         case .sound: return "Tap to preview. Drag onto a track or an editor to add it."
         case .folder: return "Tap to open. Drag onto a track or an editor to add every sound in it."
-        case .midiFile: return "Drag onto the Tracks area: Import Tempo or Match Project Tempo."
+        case .midiFile: return "Tap to play it on the selected MIDI track's instrument, again to stop. Drag onto the Tracks area: Import Tempo or Match Project Tempo."
         case .kit: return "Tap to load on the selected sequencer, or a new Step Sequencer. Drag onto a track header for a Sequencer Stack."
         case .pattern: return "Tap to load on the selected sequencer, or a new Step Sequencer."
         case .channelPatch: return "Tap to load onto the selected tracks."
@@ -228,7 +233,7 @@ struct LibraryResultRow: View {
         case .plugin(let source, let kind): session.libraryAddPlugin(source, kind: kind)
         case .sound(let url, let scope): preview.select(url, scope: scope)
         case .folder(let f): openFolder(f)
-        case .midiFile: session.flash("DRAG ONTO THE TRACKS AREA")
+        case .midiFile(let url): midiPreview.toggle(url, session: session)
         case .kit(let id): session.libraryLoadKit(id)
         case .pattern(let name): session.libraryLoadPattern(name)
         case .channelPatch(let patch): session.loadPatchOntoSelectedTracks(patch)
