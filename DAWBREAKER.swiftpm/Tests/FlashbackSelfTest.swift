@@ -148,6 +148,16 @@ enum FlashbackSelfTest {
         for k in 0..<20 { mh.record(track: trk, target: "VOL", value: Double(k), beat: Double(k), run: 5, lap: 0) }
         check(mh.moves(track: trk, run: 5).count == 16 && mh.moves(track: trk, run: 5).first?.value == 4, "R FLASHBACK: the move history keeps the newest moves")
 
+        // Capture Recording writes to the selected tracks only.
+        let roles: [String: FlashbackCapture.TrackRole] = ["keys": .midi, "bass": .midi, "vox": .audio, "gtr": .audio, "bus": .other]
+        let role = { (id: String) in roles[id] ?? .other }
+        let one = FlashbackCapture.targets(selected: ["keys"], role: role)
+        check(one == .init(midi: ["keys"], audio: []), "R FLASHBACK: one MIDI track selected, only it is captured (bass with notes is left alone)")
+        let mixed = FlashbackCapture.targets(selected: ["keys", "vox", "bus"], role: role)
+        check(mixed == .init(midi: ["keys"], audio: ["vox"]), "R FLASHBACK: several selected tracks, each MIDI and audio one among them is captured, no others")
+        check(FlashbackCapture.targets(selected: ["vox"], role: role).midi.isEmpty, "R FLASHBACK: an audio track selected takes no MIDI from other tracks")
+        check(FlashbackCapture.targets(selected: [String](), role: role).isEmpty, "R FLASHBACK: nothing selected, nothing captured")
+
         // MIDI history: oldest overwritten, order kept.
         let mring = FlashbackMIDIRing(capacity: 16)
         for i in 0..<20 { mring.push(beat: Double(i), clock: Int64(i), run: 0, playing: true, status: 0x90, pitch: 60, velocity: 1) }

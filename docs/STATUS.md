@@ -6,7 +6,20 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-10): window bars, Play Surfaces and Create New Track in Spatial glass
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-11): Capture Recording takes only the selected tracks
+
+- Capture Recording (Shift-R, the Capture key) now writes only to the track you have selected.
+  Notes played on other MIDI tracks stay where they are and can be captured later by selecting
+  that track. Armed tracks that are not selected are left alone.
+- Select several tracks (Shift-tap or Select mode) to capture each of them at once: every selected
+  MIDI track gets its own new notes and every selected audio track gets the input. All the MIDI
+  lands in one undo step.
+- The Capture key turns red only when a selected track has something to capture. With nothing
+  selected, it says to select the track first.
+- Checks: the Capture Recording tests pick tracks from a selection that leaves a played track out.
+  Not yet built for iPad.
+
+## What changed (2026-12-10): window bars, Play Surfaces and Create New Track in Spatial glass
 
 - The bars across the top of the docked windows (Editor, Mixer, Quick Track, Play Surfaces) are
   glass strips in Spatial, like the Library rows, instead of solid black. They are taller (32 pt),

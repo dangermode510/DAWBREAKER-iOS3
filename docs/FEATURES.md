@@ -343,6 +343,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 **Recording**
 
 - Flashback Capture (Shift-R) with its key beside Record: MIDI and audio, one take per cycle pass, mixer moves captured as automation. TestFlight, 96db379, a922849, a0168e8
+- Capture Recording writes only to the selected track(s): each selected MIDI track its own new notes, each selected audio track the input; never an unselected or merely armed track. Next build
 - Step Input (Step Recording, the Capture key's menu): keys enter notes into the piano roll or steps into the Step Sequencer while stopped, cursor moves one step; step size 1/1 … 1/32 and triplets; REST / → / pedal skip, BACK / ←, Delete takes back; chords. Next build
 - Input monitoring, Low Latency Mode and on-time takes. TestFlight, df2ac98
 - Audio takes and folders, comp by split. TestFlight, c2e2a59

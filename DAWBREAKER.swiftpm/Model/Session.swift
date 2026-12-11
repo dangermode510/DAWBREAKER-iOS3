@@ -1010,9 +1010,6 @@ final class Session: ObservableObject {
     /// Flashback Capture: lights the Capture key (Model/Session+Flashback.swift).
     let flashbackLive = FlashbackLive()
     var flashbackTimer: Timer?
-    /// Flashback Capture: the last audio track that had the focus (its input settings and lane
-    /// take captured audio when no audio track is selected or armed).
-    var flashbackAudioTrackID: UUID?
     /// Flashback Capture: volume, pan and plug-in moves made while playing (Record Automation
     /// with MIDI Regions writes them with the captured MIDI).
     var flashbackMoves = FlashbackMoveHistory<AutomationTarget>()
