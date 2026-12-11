@@ -6,7 +6,23 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-10): window bars, Play Surfaces and Create New Track in Spatial glass
+prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+
+## What changed (2026-12-11): track header keys and selecting kept apart
+
+- Tapping a track header near its top or bottom edge now selects that track. The M, S, I, R and
+  Freeze keys reach 44 pt tall only where the row has room, and always leave a band of plain
+  header above and below them (8 pt on standard rows, 4 pt on the shortest). Before, on rows
+  shorter than 44 pt their touch spilled past the row, so a tap at the edge of one track could
+  mute or solo the track next to it.
+- On short rows the keys are drawn a little smaller (down to 24 pt on the 32 pt row) to keep that
+  band; standard and tall rows look the same as before.
+- Pinching the track headers to resize the tracks, or a two-finger scroll over them, never presses
+  a key, starts an M / S swipe or holds M / S momentarily, even when a finger lands on one.
+- Checks: R HEADER HIT in the app's self-test and tools/headerhit on Linux (every row height from
+  32 to 200 pt). Not yet built for iPad.
+
+## What changed (2026-12-10): window bars, Play Surfaces and Create New Track in Spatial glass
 
 - The bars across the top of the docked windows (Editor, Mixer, Quick Track, Play Surfaces) are
   glass strips in Spatial, like the Library rows, instead of solid black. They are taller (32 pt),
@@ -16,8 +32,6 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-10):
 - Create New Track: the MIDI, Audio and Sequencer cards, the Number of Tracks row and the
   Patches / Stereo Out rows use the same glass cards as the developer cards below them.
 - Precision Dark and Reduce Transparency keep their solid look. Not yet built for iPad.
-
-## What changed (date): short title".
 
 ## What changed (2026-12-09): MANGLE's rooms reorder
 

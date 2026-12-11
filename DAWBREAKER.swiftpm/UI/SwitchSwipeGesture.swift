@@ -46,7 +46,9 @@ private struct SwitchSwipeGesture: ViewModifier {
             DragGesture(minimumDistance: 10, coordinateSpace: .named(SwitchSwipeSpace.headers))
                 .onChanged { g in
                     // A two-finger trackpad scroll over the headers presses nothing: never a swipe.
-                    guard PressDown.grabMayStart(started: session.switchSwipe.run != nil) else { return }
+                    // Nor is a pinch resizing the tracks that one finger started on a key.
+                    let started = session.switchSwipe.run != nil
+                    guard PressDown.grabMayStart(started: started), started || PressDown.headerKeyMayAct else { return }
                     session.swipeSwitch(kind, from: channelID, over: session.arrangeHeaderTrack(atY: g.location.y))
                 }
                 .onEnded { _ in session.endSwitchSwipe() }
@@ -102,6 +104,8 @@ private struct MomentaryHoldGesture: ViewModifier {
                     .updating($pressing) { value, state, _ in state = value }
             )
             .onChange(of: pressing) { down in
+                // A finger of a pinch or a two-finger scroll resting on the key is no hold.
+                guard !down || PressDown.headerKeyMayAct else { return }
                 session.switchKeyPressing(kind, channel: channelID, down: down)
             }
             .onDisappear { session.switchKeyPressing(kind, channel: channelID, down: false) }

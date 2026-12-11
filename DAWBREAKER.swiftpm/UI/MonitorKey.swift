@@ -63,15 +63,25 @@ struct MonitorKeyAlt: View {
     var height: CGFloat = 26
     var corner: CGFloat = 5
     var fontSize: CGFloat = 13
+    /// How tall the touch reaches (nil: the drawn key). Track headers pass the same reach as
+    /// their other keys (Model/HeaderHitZones.swift).
+    var touchHeight: CGFloat? = nil
+    /// Whether a tap may act now (track headers: never on a pinch or two-finger scroll).
+    var mayAct: () -> Bool = { true }
     @SessionRef private var session: Session
 
+    private var reach: CGFloat { max(0, ((touchHeight ?? height) - height) / 2) }
+
     var body: some View {
-        Button { session.toggleInputMonitoring(channelID) } label: {
+        Button { if mayAct() { session.toggleInputMonitoring(channelID) } } label: {
             AltKeyFace(lit: MonitorKeyLook.lit(state), tint: MonitorKeyLook.color(state), width: width, height: height, corner: corner, whiteInk: true) {
                 Text("I").font(.system(size: fontSize, weight: .semibold))
             }
             .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
                 .strokeBorder(state == .held ? Analog.vocalAmber : Color.clear, lineWidth: 1.5))
+            .padding(.vertical, reach)
+            .contentShape(Rectangle())
+            .padding(.vertical, -reach)
         }
         .shellKeyPress()
         .accessibilityLabel("Input monitoring, \(name)")

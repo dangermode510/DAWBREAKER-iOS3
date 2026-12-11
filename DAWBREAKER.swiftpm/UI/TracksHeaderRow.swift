@@ -40,7 +40,12 @@ struct TrackHeaderRow: View {
         // Narrow header with five keys (M S I R ❄): 24 pt keys and closer spacing, so the keys
         // and the name both fit beside the icon (every row the same, so the keys line up).
         let tight = !wide && keyCount >= 5
-        let k: CGFloat = tight ? 24 : 26
+        // Keys and selecting kept apart (Model/HeaderHitZones.swift): a short row draws its keys
+        // smaller and their touch stops short of the row's edges, so a band of plain header
+        // above and below them always selects the track.
+        let row = Double(track.laneHeight)
+        let k = CGFloat(HeaderHit.keySize(tight ? 24 : 26, row: row))
+        let touch = CGFloat(HeaderHit.touchHeight(key: Double(k), row: row))
         return HStack(spacing: tight ? 6 : 8) {
             // The selected track: an accent bar on the leading edge and a lifted row (dimmer on
             // the selected tracks that are not the focused one).
@@ -53,7 +58,7 @@ struct TrackHeaderRow: View {
                 .opacity(dim)
             HStack(spacing: tight ? 3 : 4) {
                 if session.headerButtons.contains(.mute) {
-                    altKey("M", on: live.mute, color: Analog.audioBlue, name: "Mute", size: k) {
+                    altKey("M", on: live.mute, color: Analog.audioBlue, name: "Mute", size: k, touch: touch) {
                         if session.switchTapAllowed(track.id, kind: .mute) { session.setMute(track.id, !live.mute) }
                     }
                         .implicitMute(live.implicitMute && !live.mute, color: Analog.audioBlue, corner: 5)
@@ -62,7 +67,7 @@ struct TrackHeaderRow: View {
                         .momentaryHold(.mute, channel: track.id)
                 }
                 if session.headerButtons.contains(.solo) {
-                    altKey("S", on: live.solo, color: Analog.vocalAmber, name: "Solo", size: k) {
+                    altKey("S", on: live.solo, color: Analog.vocalAmber, name: "Solo", size: k, touch: touch) {
                         if session.switchTapAllowed(track.id, kind: .solo) { session.pressSolo(track.id) }
                     }
                         .soloSafeMark(live.soloSafe, color: Hardware.textPrimary)
@@ -70,10 +75,11 @@ struct TrackHeaderRow: View {
                         .momentaryHold(.solo, channel: track.id)
                 }
                 if track.kind == .audio && session.headerButtons.contains(.input) {
-                    MonitorKeyAlt(channelID: track.id, name: track.name, state: session.monitorKeyState(track), hold: session.monitorHold, width: k, height: k)
+                    MonitorKeyAlt(channelID: track.id, name: track.name, state: session.monitorKeyState(track), hold: session.monitorHold, width: k, height: k,
+                                  touchHeight: touch, mayAct: { PressDown.headerKeyMayAct })
                 }
                 if (track.kind == .audio || track.kind == .midi) && session.headerButtons.contains(.record) {
-                    altKey("R", on: live.armed || (track.kind == .midi && session.recordArmed && session.selectedChannelID == track.id), color: Analog.recordRed, name: "Record arm", size: k) {
+                    altKey("R", on: live.armed || (track.kind == .midi && session.recordArmed && session.selectedChannelID == track.id), color: Analog.recordRed, name: "Record arm", size: k, touch: touch) {
                         if session.switchTapAllowed(track.id, kind: .arm) { session.select(track.id); session.toggleRecord() }
                     }
                     // A clear gap round R: a touch that misses S or M never arms recording.
@@ -82,11 +88,11 @@ struct TrackHeaderRow: View {
                     .switchSwipe(.arm, channel: track.id)
                 }
                 if track.stackKind == .summing && session.headerButtons.contains(.record) {
-                    altKey("R", on: session.stackArmed(track.id), color: Analog.recordRed, name: "Arm every track in \(track.name)", size: k) { session.toggleStackArm(track.id) }
+                    altKey("R", on: session.stackArmed(track.id), color: Analog.recordRed, name: "Arm every track in \(track.name)", size: k, touch: touch) { session.toggleStackArm(track.id) }
                         .padding(.horizontal, 4)
                 }
                 if (track.kind == .audio || track.kind == .midi) && session.headerButtons.contains(.freeze) {
-                    altKey("F", on: track.frozenClipID != nil, color: Analog.audioBlue, name: track.frozenClipID != nil ? "Unfreeze \(track.name)" : "Freeze \(track.name)", size: k, symbol: "snowflake") { session.toggleFreeze(track.id) }
+                    altKey("F", on: track.frozenClipID != nil, color: Analog.audioBlue, name: track.frozenClipID != nil ? "Unfreeze \(track.name)" : "Freeze \(track.name)", size: k, touch: touch, symbol: "snowflake") { session.toggleFreeze(track.id) }
                 }
             }
             .opacity(dim)
@@ -172,8 +178,12 @@ struct TrackHeaderRow: View {
         }
     }
 
-    private func altKey(_ t: String, on: Bool, color: Color, name: String, size: CGFloat = 26, symbol: String? = nil, action: @escaping () -> Void) -> some View {
-        AltSwitchKey(title: t, on: on, color: color, name: name, size: size, symbol: symbol, action: action)
+    /// A header key. It never acts on a pinch resizing the tracks or a two-finger scroll that
+    /// happened to start on it (Model/HeaderHitZones.swift).
+    private func altKey(_ t: String, on: Bool, color: Color, name: String, size: CGFloat, touch: CGFloat, symbol: String? = nil, action: @escaping () -> Void) -> some View {
+        AltSwitchKey(title: t, on: on, color: color, name: name, size: size, touch: touch, symbol: symbol) {
+            if PressDown.headerKeyMayAct { action() }
+        }
     }
 
     // MARK: Track On/Off (Model/TrackPower.swift)
@@ -224,12 +234,14 @@ struct AltSwitchKey: View {
     let color: Color
     let name: String
     var size: CGFloat = 26
+    /// How tall the touch reaches: 44 pt by default (DESIGN_RULES: 44 pt targets); a track
+    /// header passes less on short rows so the touch stays inside its row
+    /// (Model/HeaderHitZones.swift). The layout keeps the drawn size, so rows do not grow.
+    var touch: CGFloat = CGFloat(HeaderHit.reach)
     /// A drawn symbol in place of the letter (Freeze's snowflake).
     var symbol: String? = nil
     let action: () -> Void
-    /// The touch reaches 44 pt tall whatever the key's drawn size (DESIGN_RULES: 44 pt
-    /// targets); the layout keeps the drawn size, so short rows do not grow.
-    private var reach: CGFloat { max(0, (44 - size) / 2) }
+    private var reach: CGFloat { max(0, (touch - size) / 2) }
     var body: some View {
         Button(action: action) {
             Group {

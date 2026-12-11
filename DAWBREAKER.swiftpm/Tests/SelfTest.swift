@@ -2257,6 +2257,8 @@ enum SelfTest {
             WindowIsolationSelfTest.run(check)
             // Menus open on a two-finger tap or right-click only; header controls never lift the track.
             ContextMenuTouchSelfTest.run(check)
+            // Header keys stay inside their row; a pinch on the headers never presses a key.
+            HeaderHitSelfTest.run(check)
             let liveShields = GestureShields.frames          // a rack restored at launch must not count here
             GestureShields.frames = [:]
             let rack = UUID()
