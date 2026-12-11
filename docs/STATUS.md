@@ -8,6 +8,24 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-11): FORMANT rebuilt as a vocal formant shifter
+
+- FORMANT is a new plug-in: it reshapes a voice and leaves the pitch exactly where it was sung.
+  Its face is one big pad. Drag the dot up for a smaller, younger voice and down for a bigger,
+  deeper one (SHIFT, ±12 semitones, to the hundredth). Drag right to brighten the upper formants
+  and air, left to warm the chest (TILT, ±100 %). A press puts the dot under your finger, and
+  a double-tap centres it. The SHIFT and TILT knobs below do the same things for fine moves.
+- DRIVE adds warm grit to the shifted voice, MIX (also the Dry / wet slider) blends with the dry
+  voice, and OUTPUT trims the result.
+- The Vocal envelope screen draws the voice's shape coming in (dashed) and going out (lit), with
+  F1, F2 and F3 marked where they land. The Output screen shows what comes out.
+- How it works: the whole spectral envelope is measured and moved, then put back on the
+  unchanged voice, so breaths and S sounds move naturally with it. It adds one window of latency
+  (21 ms at 48 kHz), which the app compensates. At rest it is a clean wire and does no work.
+- CPU with every stage on: 1.14 % of one core on the Linux build box, where DEFUSE reads 1.41 %.
+  The old knobs (FORMANT, CONSONANTS) are gone, so songs that used them open at the new defaults.
+  Not yet built for iPad.
+
 ## What changed (2026-12-11): mute every selected clip; no pop-ups when picking clips across tracks
 
 - Mute Region (region menu, Inspector) now mutes or unmutes every selected clip, audio and MIDI, on

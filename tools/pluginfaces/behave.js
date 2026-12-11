@@ -3,7 +3,7 @@
 // Usage: node behave.js <dir of the dbface_*.js set>
 const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
 const [,,DIR]=process.argv;
-const order=['engine','f1','f2','f3','sp','f4','f5','f6','f7','f8','host'];
+const order=['engine','f1','f2','f3','sp','f4','f5','f6','f7','f8','rebuilt','host'];
 const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position:absolute}</style></head><body><canvas id="fc"></canvas><script>window.__posts=[];window.__last=null;window.webkit={messageHandlers:{dbface:{postMessage:m=>window.__posts.push(JSON.parse(JSON.stringify(m)))}}}<\/script>${order.map(f=>'<script>'+fs.readFileSync(path.join(DIR,'dbface_'+f+'.js'),'utf8')+'<\/script>').join('')}</body></html>`;
 (async()=>{const b=await chromium.launch();let bad=0;
  const page=async()=>{const p=await b.newPage({viewport:{width:1000,height:600}});const errs=[];p.on('pageerror',e=>errs.push(e.message));
@@ -199,4 +199,22 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   ok(!quick.length,'MANGLE: a quick drag on the rooms leaves ORDER alone '+JSON.stringify(quick));
   ok(held.length===1&&names[held[0]]==='FILTER › SQUASH › DRIVE › THUMP','MANGLE: holding Drive and dragging it two rooms on sets ORDER to '+(names[held[0]]||JSON.stringify(held)));
   ok(!errs.length,'MANGLE reorder: no script errors '+errs[0]);await ctx.close()}
+ // FORMANT: the XY pad. A press puts SHIFT and TILT under the finger, a drag follows it, a double-tap centres both.
+ {const ctx=await b.newContext({viewport:{width:1250,height:750},hasTouch:true,isMobile:true}),p=await ctx.newPage(),errs=[];p.on('pageerror',e=>errs.push(e.message));
+  await p.setContent(html.replace('canvas{position:absolute}','canvas{position:absolute;touch-action:none}'));await p.waitForFunction(()=>__posts.some(m=>m.t==='ready'));
+  await p.evaluate(()=>{__dbf.open('FORMANT');__dbf.bind({SHIFT:{lo:-12,hi:12,d:0,v:0,sc:1,lg:false},TILT:{lo:-100,hi:100,d:0,v:0,sc:1,lg:false}});__posts.length=0});
+  const tick=async n=>{for(let i=0;i<n;i++){await p.evaluate(()=>__dbf.idle(256));await p.waitForTimeout(16)}};await tick(3);
+  const it=await p.evaluate(()=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW,F=FACES.find(f=>f.name==='FORMANT'),i=F.items.find(i=>i.t==='s'&&i.title==='Shift and tilt'),m=24;
+   return{x:r.left+(i.x+6+m)*k,y:r.top+(i.y+i.ty+m)*k,w:(i.w-12-2*m)*k,h:(i.h-i.ty-6-2*m)*k}});
+  const cdp=await ctx.newCDPSession(p),T=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
+  const vals=()=>p.evaluate(()=>{const F=FACES.find(f=>f.name==='FORMANT');return{shift:F.g('SHIFT'),tilt:F.g('TILT'),sent:[...new Set(__posts.filter(m=>m.t==='set').map(m=>m.l))]}});
+  await T('touchStart',it.x+it.w*.75,it.y+it.h*.25);await T('touchEnd');await tick(3);const press=await vals();
+  await p.waitForTimeout(400);
+  await T('touchStart',it.x+it.w*.75,it.y+it.h*.25);for(let i=1;i<=10;i++){await T('touchMove',it.x+it.w*(.75-.06*i),it.y+it.h*(.25+.06*i));await tick(1)}await T('touchEnd');await tick(3);const drag=await vals();
+  await p.waitForTimeout(400);
+  await T('touchStart',it.x+it.w*.3,it.y+it.h*.6);await T('touchEnd');await p.waitForTimeout(90);await T('touchStart',it.x+it.w*.3,it.y+it.h*.6);await T('touchEnd');await tick(3);const twice=await vals();
+  ok(Math.abs(press.shift-6)<.3&&Math.abs(press.tilt-50)<2&&press.sent.includes('SHIFT')&&press.sent.includes('TILT'),'FORMANT: a press puts SHIFT +6 st and TILT 50 % under the finger '+JSON.stringify(press));
+  ok(Math.abs(drag.shift+8.4)<.4&&Math.abs(drag.tilt+70)<3,'FORMANT: a drag follows the finger to SHIFT −8.4 st, TILT −70 % '+JSON.stringify(drag));
+  ok(Math.abs(twice.shift)<1e-6&&Math.abs(twice.tilt)<1e-6,'FORMANT: a double-tap centres the pad '+JSON.stringify(twice));
+  ok(!errs.length,'FORMANT pad: no script errors '+errs[0]);await ctx.close()}
  await b.close();console.log('pluginfaces host: '+(bad?bad+' failed':'passed'));process.exit(bad?1:0)})();

@@ -608,6 +608,17 @@ enum KitSelfTest {
             }
             out.append((name, Date().timeIntervalSince(t0) / seconds * 100))
         }
+        // FORMANT with every stage on (its defaults run no FFT at all).
+        if only == nil || only == "FORMANT ON" {
+            let t0 = Date()
+            _ = runEffect(VocalFormantDSP(), VocalFormant.ix, ["formant.shift": 7, "formant.tilt": 40, "formant.drive": 60, "formant.mix": 80],
+                          seconds: seconds) { _ in
+                rng = rng &* 1_664_525 &+ 1_013_904_223
+                let x = Float(Int32(bitPattern: rng)) / Float(Int32.max) * 0.3
+                return (x, x)
+            }
+            out.append(("FORMANT ON", Date().timeIntervalSince(t0) / seconds * 100))
+        }
         // PITCHLINE at 192 kHz: four times the samples of 48 kHz, every mode.
         for mode in 0..<PitchLine.modes.count {
             let name = "PITCHLINE \(["LIVE", "LOW", "HQ"][mode]) 192k"
@@ -705,46 +716,88 @@ enum KitSelfTest {
          ("BUS COMP", { CompBusDSP() }, CompBus.ix)]
     }
 
-    /// FORMANT: no look-ahead, neutral transparency, active output and pitch preservation.
+    /// FORMANT: at rest a wire delayed by its latency; SHIFT moves the formants and not the pitch;
+    /// TILT brightens or darkens; DRIVE saturates; every rate stays finite.
     static func vocalFormant(_ check: (Bool, String) -> Void) {
         let d = VocalFormantDSP()
         d.prepare(sampleRate: rate, maximumFrames: block)
-        check(d.latencySamples == 0, "R FORMANT: zero added samples of latency")
+        let lat = d.latencySamples
+        check(lat == 1024, "R FORMANT: latency is one window (\(lat) samples at 48 kHz)")
+        // A 200 Hz voice with formants at 800 Hz and 1.8 kHz.
         let source: (Int) -> (Float, Float) = { i in
             let phase = 2 * Double.pi * 200 * Double(i) / rate
             var x: Double = 0
-            for h in 1...24 {
+            for h in 1...40 {
                 let f = Double(h * 200)
-                let envelope = 0.10 + exp(-pow((f - 800) / 350, 2)) + 0.7 * exp(-pow((f - 1800) / 500, 2))
-                x += sin(phase * Double(h)) * envelope / Double(h)
+                let envelope = 0.03 + exp(-pow((f - 800) / 250, 2)) + 0.7 * exp(-pow((f - 1800) / 350, 2))
+                x += sin(phase * Double(h)) * envelope
             }
-            let y = Float(x * 0.25)
-            return (y, y)
+            let y = Float(x * 0.12)
+            return (y, y * 0.9)
         }
-        let neutral = runEffect(VocalFormantDSP(), VocalFormant.ix, seconds: 0.15, signal: source).0
-        check(neutral.enumerated().allSatisfy { $0.element == source($0.offset).0 }, "R FORMANT: neutral is a bit-exact wire")
-        let dry = runEffect(VocalFormantDSP(), VocalFormant.ix, ["vform.shift": 8, "vform.mix": 0], seconds: 0.15, signal: source).0
-        check(dry.enumerated().allSatisfy { $0.element == source($0.offset).0 }, "R FORMANT: MIX 0 is a bit-exact wire")
+        let delayed: (Int) -> (Float, Float) = { $0 < lat ? (0, 0) : source($0 - lat) }
+        let wire = runEffect(VocalFormantDSP(), VocalFormant.ix, seconds: 0.2, signal: source)
+        check(wire.0.indices.allSatisfy { wire.0[$0] == delayed($0).0 && wire.1[$0] == delayed($0).1 },
+              "R FORMANT: at rest it is a bit-exact wire, delayed by its latency")
+        let dry = runEffect(VocalFormantDSP(), VocalFormant.ix, ["formant.shift": 8, "formant.mix": 0], seconds: 0.2, signal: source)
+        check(dry.0.indices.allSatisfy { dry.0[$0] == delayed($0).0 }, "R FORMANT: MIX 0 is a bit-exact delayed wire")
+        // Harmonic levels over the last 0.2 s (Goertzel at each harmonic of 200 Hz).
+        func harmonics(_ x: [Float]) -> [Double] {
+            let tail = x.suffix(9_600)
+            return (1...40).map { h -> Double in
+                let w = 2 * Double.pi * Double(h * 200) / rate
+                var re = 0.0, im = 0.0, t = 0.0
+                for v in tail { re += Double(v) * cos(w * t); im -= Double(v) * sin(w * t); t += 1 }
+                return sqrt(re * re + im * im)
+            }
+        }
+        func centroid(_ a: [Double]) -> Double {
+            let sum = a.reduce(0, +)
+            return sum > 0 ? a.enumerated().reduce(0) { $0 + Double($1.offset + 1) * 200 * $1.element } / sum : 0
+        }
+        func strongest(_ a: [Double], below hz: Double) -> Double {
+            var best = 0, level = -1.0
+            for (k, v) in a.enumerated() where Double(k + 1) * 200 < hz && v > level { best = k; level = v }
+            return Double(best + 1) * 200
+        }
+        let base = harmonics(runEffect(VocalFormantDSP(), VocalFormant.ix, seconds: 0.8, signal: source).0)
+        let c0 = centroid(base), f1 = strongest(base, below: 1300)
         for shift in [-12.0, -6, 6, 12] {
-            let wet = runEffect(VocalFormantDSP(), VocalFormant.ix, ["vform.shift": shift, "vform.protect": 0], seconds: 0.6, signal: source).0
-            let tail = wet.suffix(9_600)
-            let diff = wet.enumerated().dropFirst(4_800).reduce(Float(0)) { $0 + abs($1.element - source($1.offset).0) }
-            check(sane(wet) && rms(tail) > 0.001 && diff > 0.1, "R FORMANT: active shift changes timbre and stays bounded (\(shift))")
-            // Periodicity at the original 200 Hz, independently of the changed spectral envelope.
+            let out = runEffect(VocalFormantDSP(), VocalFormant.ix, ["formant.shift": shift], seconds: 0.8, signal: source).0
+            let h = harmonics(out)
+            let c = centroid(h), peak = strongest(h, below: shift > 0 ? 2400 : 1300)
+            let want = f1 * pow(2, shift / 12)
+            check(sane(out) && rms(out.suffix(9_600)) > 0.01 && (shift > 0 ? c > c0 * 1.12 : c < c0 * 0.88),
+                  "R FORMANT: SHIFT \(shift) moves the voice's centre (\(Int(c0)) → \(Int(c)) Hz)")
+            check(abs(log2(peak / want)) < 0.3, "R FORMANT: SHIFT \(shift) moves the first formant (\(Int(f1)) → \(Int(peak)) Hz, wanted \(Int(want)))")
+            // The pitch stays: the output repeats every 200 Hz period, as the input did.
             let period = Int(rate / 200)
-            var cross: Double = 0, a: Double = 0, b: Double = 0
-            for i in 9_600..<(wet.count - period) {
-                let x = Double(wet[i]), y = Double(wet[i + period])
+            var cross = 0.0, a = 0.0, b = 0.0
+            for i in (out.count - 9_600)..<(out.count - period) {
+                let x = Double(out[i]), y = Double(out[i + period])
                 cross += x * y; a += x * x; b += y * y
             }
-            check(cross / max(1e-12, sqrt(a * b)) > 0.8, "R FORMANT: original pitch periodicity remains (\(shift))")
+            check(cross / max(1e-12, sqrt(a * b)) > 0.9, "R FORMANT: SHIFT \(shift) keeps the pitch")
         }
+        let bright = harmonics(runEffect(VocalFormantDSP(), VocalFormant.ix, ["formant.tilt": 100], seconds: 0.8, signal: source).0)
+        let dark = harmonics(runEffect(VocalFormantDSP(), VocalFormant.ix, ["formant.tilt": -100], seconds: 0.8, signal: source).0)
+        check(centroid(bright) > c0 * 1.1 && centroid(dark) < c0 * 0.9,
+              "R FORMANT: TILT brightens and darkens (\(Int(centroid(dark))) · \(Int(c0)) · \(Int(centroid(bright))) Hz)")
+        let driven = runEffect(VocalFormantDSP(), VocalFormant.ix, ["formant.drive": 100], seconds: 0.4, signal: source).0
+        let diff = driven.indices.dropFirst(lat).reduce(Float(0)) { $0 + abs(driven[$1] - delayed($1).0) }
+        check(sane(driven, limit: 1.5) && diff > 1, "R FORMANT: DRIVE saturates and stays bounded")
+        // A move while it plays: no jump bigger than the signal's own steps.
+        let moved = runEffect(VocalFormantDSP(), VocalFormant.ix, seconds: 0.8, change: (0.3, ["formant.shift": 9, "formant.tilt": -60]), signal: source).0
+        let step = zip(moved.dropFirst(), moved).map { abs($0 - $1) }.max() ?? 9
+        let ownStep = (1..<9_600).map { abs(source($0).0 - source($0 - 1).0) }.max() ?? 0
+        check(sane(moved) && step < ownStep * 2.5, "R FORMANT: turning it on mid-play has no click (step \(step), signal \(ownStep))")
         for sr in [44_100.0, 96_000.0, 192_000.0] {
-            let active = runEffect(VocalFormantDSP(), VocalFormant.ix, ["vform.shift": 12], seconds: 0.15, sampleRate: sr) { i in
+            let active = runEffect(VocalFormantDSP(), VocalFormant.ix, ["formant.shift": 12, "formant.tilt": 100, "formant.drive": 50],
+                                   seconds: 0.3, sampleRate: sr) { i in
                 let x = Float(sin(2 * Double.pi * 220 * Double(i) / sr)) * 0.2
                 return (x, x)
             }.0
-            check(sane(active), "R FORMANT: finite output at \(sr) Hz")
+            check(sane(active) && rms(active.suffix(2_000)) > 0.005, "R FORMANT: sound out at \(Int(sr)) Hz")
         }
     }
 
