@@ -8,6 +8,17 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-11): mute every selected clip; no pop-ups when picking clips across tracks
+
+- Mute Region (region menu, Inspector) now mutes or unmutes every selected clip, audio and MIDI, on
+  every track, in one undo step; the menu reads Mute Regions when several are picked. Control-M in
+  the Tracks area does the same for the selection (it mutes them all when any still plays, and
+  unmutes them when all are muted); in the piano roll Control-M still mutes notes.
+- With Select Track on Region Selection on, picking clips together across tracks (Shift-click, the
+  selection box, dragging the selection) no longer pops up each track's plug-in, FX rack and Step
+  Sequencer windows. The windows stay as they were; a plain tap on one clip brings its track's
+  windows as before. Not yet built for iPad.
+
 ## What changed (2026-12-11): track header keys and selecting kept apart
 
 - Tapping a track header near its top or bottom edge now selects that track. The M, S, I, R and

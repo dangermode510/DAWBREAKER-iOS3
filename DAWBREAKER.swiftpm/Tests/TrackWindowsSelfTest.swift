@@ -27,6 +27,14 @@ enum TrackWindowsSelfTest {
               "R TRACK WINDOWS: a track with no windows open shows none")
         check(w.shownRack(focus: t2) == t2 && w.shownRack(focus: t1) == nil,
               "R TRACK WINDOWS: the floating FX rack shows only on the track that opened it")
+        let c1 = UUID(), c2 = UUID(), c3 = UUID()
+        let clipTrack: (UUID) -> UUID? = { [c1: t1, c2: t1, c3: t2][$0] }
+        check(TrackWindows.regionPickShowsWindows(picked: [c1], trackOf: clipTrack)
+              && TrackWindows.regionPickShowsWindows(picked: [c1, c2], trackOf: clipTrack),
+              "R TRACK WINDOWS: clips picked on one track bring that track's windows")
+        check(!TrackWindows.regionPickShowsWindows(picked: [c1, c3], trackOf: clipTrack)
+              && !TrackWindows.regionPickShowsWindows(picked: [c2, c1, c3], trackOf: clipTrack),
+              "R TRACK WINDOWS: clips picked together across tracks pop up no windows")
         let mainOf: (UUID) -> UUID? = { $0 == t1 || $0 == lane ? t1 : nil }
         check(w.shownSequencer(focus: lane, sequencerOf: mainOf) == t1 && w.shownSequencer(focus: t2, sequencerOf: mainOf) == nil,
               "R TRACK WINDOWS: a Step Sequencer window shows while its main or one of its lanes is focused")

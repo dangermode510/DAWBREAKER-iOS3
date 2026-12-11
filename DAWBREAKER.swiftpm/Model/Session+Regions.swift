@@ -421,8 +421,30 @@ extension Session {
         if selectedRegionID == id { selectedRegionID = nil }
     }
 
+    /// Region menu › Mute Region, the Inspector's Mute row: every selected clip (audio and MIDI,
+    /// on any track) when `id` is one of several picked, else just it. One undo step.
     func setRegionMuted(_ id: UUID, trackID: UUID, _ muted: Bool) {
-        edit(muted ? "Mute region" : "Unmute region") { $0.update(trackID) { $0.update(region: id) { $0.muted = muted } } }
+        setRegionsMuted(groupSelection(containing: id) ?? [id], muted)
+    }
+
+    /// ⌃M in the Tracks area: mutes every selected clip, or unmutes them when all are muted.
+    func toggleMuteSelectedRegions() {
+        let ids = selectedRegionIDs.isEmpty ? Set(selectedRegionID.map { [$0] } ?? []) : selectedRegionIDs
+        let picked = project.tracks.flatMap { $0.regions.filter { ids.contains($0.id) } }
+        guard !picked.isEmpty else { flash("SELECT CLIPS TO MUTE (⌃M)"); return }
+        setRegionsMuted(ids, !picked.allSatisfy(\.muted))
+    }
+
+    /// Sets `muted` on every clip in `ids`, on whatever track it sits; one undo step.
+    private func setRegionsMuted(_ ids: Set<UUID>, _ muted: Bool) {
+        let tracks = project.tracks.filter { $0.regions.contains { ids.contains($0.id) } }.map(\.id)
+        guard !tracks.isEmpty else { return }
+        edit((muted ? "Mute " : "Unmute ") + (ids.count > 1 ? "Regions" : "Region")) { p in
+            for id in tracks {
+                p.update(id) { t in for i in t.regions.indices where ids.contains(t.regions[i].id) { t.regions[i].muted = muted } }
+            }
+        }
+        if ids.count > 1 { flash("\(ids.count) REGIONS \(muted ? "MUTED" : "UNMUTED")") }
     }
 
     func setRegionColor(_ regionID: UUID, trackID: UUID, _ color: TrackColor?) {

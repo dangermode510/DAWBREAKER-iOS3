@@ -201,6 +201,7 @@ enum ShortcutTable {
         Shortcut(.editing, "Join Selected Regions (across tracks: mono or stereo mixdown)", "j", .command, label: "Cmd-J"),
         Shortcut(.editing, "Join Selected Notes (piano roll)", "j", .command, label: "Cmd-J"),
         Shortcut(.editing, "Strip Silence (selected audio clips)", "x", .control, label: "Ctrl-X"),
+        Shortcut(.editing, "Mute / Unmute Selected Clips", "m", .control, label: "Ctrl-M"),
         Shortcut(.editing, "Mute / Unmute Selected Notes (piano roll)", "m", .control, label: "Ctrl-M"),
         Shortcut(.editing, "Repeat Notes (piano roll)", "r", .command, label: "Cmd-R"),
         Shortcut(.editing, "Quick Quantize (piano roll)", "q", .command, label: "Cmd-Q"),
@@ -450,6 +451,8 @@ struct ShortcutLayer: View {
         // ⌘J outside the piano roll: the selected regions (Model/Session+JoinRegions.swift).
         case "Join Selected Regions (across tracks: mono or stereo mixdown)": session.joinSelectedRegions()
         case "Strip Silence (selected audio clips)": session.openStripSilence()
+        // ⌃M outside the piano roll: every selected clip, audio and MIDI, on any track.
+        case "Mute / Unmute Selected Clips": session.toggleMuteSelectedRegions()
         case "Mute / Unmute Selected Notes (piano roll)":
             if let (rid, tid) = editingRegion { session.toggleMuteSelectedNotes(regionID: rid, trackID: tid) }
             else { session.flash("OPEN THE PIANO ROLL (E) TO MUTE NOTES") }

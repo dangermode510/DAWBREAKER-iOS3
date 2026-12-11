@@ -274,10 +274,15 @@ struct RegionView: View {
                     session.selectedRegionIDs.remove(region.id)
                     return
                 }
-                // Select mode keeps the track selection (and its focus) while regions are picked.
-                if !session.trackSelectMode { session.selectTrackForRegion(track.id) }
                 // Shift-click (or a tap in Select mode) adds the region to the selection or takes it out.
-                if session.shiftHeld || session.trackSelectMode, session.activeTrackTool == .pointer, session.activeTool(.tracks) == .pointer {
+                let adding = (session.shiftHeld || session.trackSelectMode) && session.activeTrackTool == .pointer
+                    && session.activeTool(.tracks) == .pointer
+                // Select mode keeps the track selection (and its focus) while regions are picked.
+                // Clips picked together across tracks pop up no windows.
+                if !session.trackSelectMode {
+                    session.selectTrackForRegion(track.id, bringWindows: session.regionPickBringsWindows(region.id, adding: adding))
+                }
+                if adding {
                     session.toggleRegionInSelection(region.id)
                 } else {
                     session.selectRegionForDirectHit(region.id)
@@ -672,7 +677,7 @@ struct RegionView: View {
                 if dragMode == .none {
                     if session.activeTool(.tracks) == .eraser { takenBack = true; return }
                     handMovesAtStart = session.arrangeScroll.handMoves
-                    session.selectTrackForRegion(track.id)
+                    session.selectTrackForRegion(track.id, bringWindows: session.regionPickBringsWindows(region.id, adding: false))
                     // A drag picks just the hit clip (or keeps an explicit selection it belongs to): Shift-drag on a
                     // region that isn't picked copies that region, not the old selection with it.
                     // A Shift-click (no drag) still adds it to the selection or takes it out.
