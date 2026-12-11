@@ -66,17 +66,30 @@ enum DeviceRoute {
         !passScheduled && !passRunning && !mediaResetPending && !graphEditNeeded
     }
 
-    /// Waits before each retry of a pass that could not finish (device not ready, start failed).
-    /// nil = give up until the next notification, Play or the display clock's watchdog.
-    /// Whether the play-and-record session may open Bluetooth's headset (call) profile. Only the
-    /// stereo profile is always allowed: with the call profile allowed iOS prefers it for any
-    /// headset that has a mic, and Bluetooth playback drops to mono, narrow-band call audio the
-    /// moment the input turns on. So it is opened only while the input is on and Settings ›
-    /// Audio › Bluetooth Headset Mic asks for it.
-    static func allowsBluetoothCallProfile(inputEnabled: Bool, headsetMic: Bool) -> Bool {
-        inputEnabled && headsetMic
+    /// How the app's one audio session is set up, the same for every input and output so the
+    /// song sounds the same on all of them. The category is play-and-record always, input on or
+    /// off: switching category when the input turned on changed how iOS treated the speaker and
+    /// Bluetooth mid-song.
+    struct SessionPlan: Equatable {
+        /// iOS's least-processing mode: no automatic gain, EQ or noise shaping on the iPad's own
+        /// mic or a headset mic (USB interfaces get none anyway), none on the output either.
+        let measurementMode: Bool
+        /// Bluetooth's headset (call) profile. iOS prefers it over stereo for any headset with a
+        /// mic, and it turns Bluetooth playback into mono, narrow-band call audio, so it opens only
+        /// while the input is on and Settings › Audio › Bluetooth Headset Mic asks for it.
+        let bluetoothCallProfile: Bool
     }
 
+    /// The session for the input state and the two Settings choices that need iOS's help:
+    /// Bluetooth Headset Mic, and the iPad Microphone set to a Stereo pattern (stereo capture
+    /// from the built-in mics is iOS processing itself, so that choice keeps iOS's standard mode).
+    static func sessionPlan(inputEnabled: Bool, headsetMic: Bool, builtInStereoMic: Bool) -> SessionPlan {
+        SessionPlan(measurementMode: !(inputEnabled && builtInStereoMic),
+                    bluetoothCallProfile: inputEnabled && headsetMic)
+    }
+
+    /// Waits before each retry of a pass that could not finish (device not ready, start failed).
+    /// nil = give up until the next notification, Play or the display clock's watchdog.
     static func retryDelay(attempt: Int) -> Double? {
         let waits = [0.1, 0.25, 0.5, 1.0, 2.0, 4.0]
         return attempt >= 0 && attempt < waits.count ? waits[attempt] : nil

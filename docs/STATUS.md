@@ -19,6 +19,23 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-11):
 - Checks: the Capture Recording tests pick tracks from a selection that leaves a played track out.
   Not yet built for iPad.
 
+## What changed (2026-12-11): the same sound on every input and output
+
+- The app now asks iOS for its least-processing audio mode on every route. iOS no longer applies
+  automatic level riding, EQ or noise shaping to the iPad Microphone or a headset mic, so they
+  record as plainly as a USB mic or interface, and iOS adds none of its own processing to
+  the output.
+- The audio setup no longer changes when the input turns on (adding or arming an audio track,
+  monitoring, recording). Before, the mix could shift mid-song on the speaker or Bluetooth
+  at that moment.
+- Bluetooth keeps playing in full stereo quality (see Bluetooth Headset Mic in Settings › Audio).
+- The iPad Microphone set to a Stereo pattern still records in stereo: that one choice keeps iOS's
+  standard mode, because stereo capture from the built-in mics needs it.
+- What stays different is the hardware itself: each pair of headphones, speaker and mic has its
+  own sound, Bluetooth compresses audio on the way to the earbuds and adds delay, and iOS keeps
+  a separate volume for each output.
+- Not yet built for iPad.
+
 ## What changed (2026-12-10): window bars, Play Surfaces and Create New Track in Spatial glass
 
 - The bars across the top of the docked windows (Editor, Mixer, Quick Track, Play Surfaces) are
