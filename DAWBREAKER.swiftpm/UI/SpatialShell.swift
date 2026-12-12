@@ -44,28 +44,28 @@ enum SpatialLook {
     static func paneOpacity(_ p: ColorPalette) -> Double {
         // The lighter graphite pane needs more pigment over white timeline content.
         let darkOpacity = p.id == .graphite ? 0.76 : 0.60
-        return p.solidGlass ? 1 : (p.isLight ? 0.60 : darkOpacity)
+        return p.solidGlass ? 1 : (p.glassmorphism ? 0.76 : (p.isLight ? 0.60 : darkOpacity))
     }
     /// A knob's groove lets more through.
-    static func wellOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.50 : 0.58) }
+    static func wellOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.glassmorphism ? 0.70 : (p.isLight ? 0.50 : 0.58)) }
     /// A floating window: clearly see-through (2026-11-14: windows have an opacity look), so
     /// the arrangement behind shows through the frame, the title bar and the gaps round the
     /// controls; the plates and keys inside are panes of their own, so labels stay readable.
-    static func windowOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.56 : 0.58) }
+    static func windowOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.glassmorphism ? 0.72 : (p.isLight ? 0.56 : 0.58)) }
     /// A menu or popover (the plug-in carousels, Output, the card menus): clearer than a window
     /// (2026-12-09), so the arrangement shows through the menu's own body; its cards, keys and
     /// rows are glass of their own on top, so their labels stay readable.
-    static func menuOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.46 : p.id == .graphite ? 0.62 : 0.50) }
+    static func menuOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.glassmorphism ? 0.72 : (p.isLight ? 0.46 : p.id == .graphite ? 0.62 : 0.50)) }
     /// The one thin frost over the backdrop (2026-12-08): the canvas colour at this cover, painted
     /// once by `ShellBackdrop`. The Library / Inspector card, the Fader window, the toolbar, the
     /// ruler, the Tracks area, the mixer, the editors and the gutters add nothing of their own, so
     /// they are one background (the Library's thin frost everywhere). Graphite's lighter canvas
     /// needs a little more.
-    static func veilOpacity(_ p: ColorPalette) -> Double { p.id == .graphite && !p.isLight ? 0.42 : 0.32 }
+    static func veilOpacity(_ p: ColorPalette) -> Double { p.glassmorphism ? 0.44 : (p.id == .graphite && !p.isLight ? 0.42 : 0.32) }
     /// A glass plate for text on the thin frost: a Library row, a track header, the search field.
     /// Held by PaletteSelfTest: white text on a row stays readable where the Library list starts,
     /// near the backdrop's brightest corner.
-    static func plateOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.30 : p.id == .graphite ? 0.48 : 0.42) }
+    static func plateOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.glassmorphism ? 0.60 : (p.isLight ? 0.30 : p.id == .graphite ? 0.48 : 0.42)) }
     /// What the work areas draw in Spatial: next to nothing (the veil is under them), but not
     /// zero, so an area's background still takes touches.
     static let touchableClear = 0.001
@@ -84,7 +84,7 @@ enum SpatialLook {
             return LinearGradient(colors: [edge, edge], startPoint: .top, endPoint: .bottom)
         }
         return LinearGradient(stops: [
-            .init(color: Color.white.opacity(p.isLight ? 0.95 : 0.30), location: 0),
+            .init(color: Color.white.opacity(p.isLight ? 0.95 : (p.glassmorphism ? 0.62 : 0.30)), location: 0),
             .init(color: Color.white.opacity(p.isLight ? 0.35 : 0.07), location: 0.45),
             .init(color: Color.white.opacity(p.isLight ? 0.25 : 0.04), location: 0.8),
             .init(color: Color.white.opacity(p.isLight ? 0.55 : 0.12), location: 1),
@@ -129,6 +129,13 @@ extension SpatialLook {
     static let navyRGB = PaletteRGB(hex: 0x081530), midNavyRGB = PaletteRGB(hex: 0x173A73), lightBlueRGB = PaletteRGB(hex: 0x6FB6FF)
 
     static func backdrop(_ p: ColorPalette) -> LinearGradient {
+        if p.glassmorphism {
+            // A fixed saturated field keeps the translucent layers legible without a live blur.
+            return LinearGradient(stops: [.init(color: PaletteRGB(hex: 0x168EFF).color, location: 0),
+                                          .init(color: PaletteRGB(hex: 0x1647B6).color, location: 0.55),
+                                          .init(color: PaletteRGB(hex: 0x110B37).color, location: 1)],
+                                  startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
         let lift: Double = p.tone == .white ? 0.72 : p.tone == .grey ? 0.45 : 0
         let stops = [lightBlueRGB, midNavyRGB, navyRGB].map { $0.lighter(lift).color }
         return LinearGradient(stops: [.init(color: stops[0], location: 0), .init(color: stops[1], location: 0.55),

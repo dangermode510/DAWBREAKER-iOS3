@@ -1,11 +1,10 @@
 #!/bin/sh
-# Shell themes (Precision Dark / Spatial) and the Library look, on Linux (no Xcode):
+# Shell themes (Precision Dark / Spatial / Glassmorphism) and the Library look, on Linux (no Xcode):
 #   1. every Swift file this area touches parses (swiftc -parse);
 #   2. the ShellTheme enum, lifted out of UI/ShellTheme.swift, runs its rules (IDs, order, Precision
-#      Dark the default, saved "classic", "alternate" (the old soft look), "glass" and
-#      "glassmorphism" (both Glass themes, removed) IDs from older builds open as Spatial);
-#   3. Spatial's glass is painted, never a live blur: no system material anywhere in the app and
-#      none of either Glass theme's code. One frosted veil over the backdrop is the background the
+#      Dark the default, saved "classic", "alternate" and "glass" open as Spatial, while
+#      saved "glassmorphism" IDs reopen the separate glass theme);
+#   3. Spatial and Glassmorphism share a painted glass kit without a live blur. One frosted veil over the backdrop is the background the
 #      Tracks area, toolbar, Library and Fader window share; side cards and track headers are
 #      light glass panes on it; Library rows are see-through. Spatial's shadows are shape-style
 #      (one pass); 500-series faces keep the soft look; Library pages use the shared rounded
@@ -39,11 +38,11 @@ cat > "$work/main.swift" <<'SWIFT'
 import Foundation
 var passed = 0, failed: [String] = []
 func check(_ c: Bool, _ m: String) { if c { passed += 1 } else { failed.append(m) } }
-check(ShellTheme.allCases == [.precision, .spatial], "picker order Precision Dark, Spatial (Glass removed)")
+check(ShellTheme.allCases == [.precision, .spatial, .glassmorphism], "picker order Precision Dark, Spatial, Glassmorphism")
 check(ShellTheme.resolve("spatial") == .spatial && ShellTheme.resolve("precision") == .precision, "IDs round-trip")
 check(ShellTheme.spatial.name == "Spatial" && ShellTheme.precision.name == "Precision Dark", "the picker names Precision Dark, Spatial")
-check(!ShellTheme.allCases.map(\.name).contains("Glass"), "no theme is called Glass any more")
-check(ShellTheme.resolve("glassmorphism") == .spatial, "a saved Glass theme (removed 2026-12-08) opens as Spatial")
+check(ShellTheme.glassmorphism.name == "Glassmorphism", "the alternate glass theme has its own picker name")
+check(ShellTheme.resolve("glassmorphism") == .glassmorphism, "a saved Glassmorphism choice reopens")
 check(ShellTheme.resolve("classic") == .spatial, "a saved Classic theme (removed) opens as Spatial")
 check(!ShellTheme.allCases.map(\.name).contains("Classic"), "no theme is called Classic any more")
 check(ShellTheme.resolve("alternate") == .spatial, "a saved Alternate (the old soft look) opens as Spatial")
@@ -54,6 +53,8 @@ check(!ShellTheme.allCases.map(\.name).contains("Alternate"), "no theme is calle
 ShellTheme.current = .spatial
 check(ShellTheme.isSpatial, "Spatial draws the layout in glass")
 check(!ShellTheme.isPrecision, "Spatial is not Precision Dark")
+ShellTheme.current = .glassmorphism
+check(ShellTheme.isSpatial && !ShellTheme.isPrecision, "Glassmorphism shares the glass layout")
 ShellTheme.current = .precision
 check(ShellTheme.isPrecision && !ShellTheme.isSpatial, "Precision Dark draws the same layout, no glass")
 print("theme rules: \(passed) passed, \(failed.count) failed")
@@ -70,13 +71,13 @@ echo 'import Foundation; let f = AltBarFitSelfTest.failures(); for m in f { prin
 "$swiftc" "$app/UI/AltLCDModel.swift" "$work/barsrc/main.swift" -o "$work/bar" 2> "$work/build.log" || { cat "$work/build.log"; exit 1; }
 if "$work/bar"; then ok; else bad "control bar fit / LCD rules"; fi
 
-# 3. Spatial: painted glass, never a live blur; both Glass themes stay removed; Library look
+# 3. Spatial and Glassmorphism: painted glass, never a live blur; Library look
 cd "$app"
 [ ! -f UI/Glass.swift ] && ok || bad "UI/Glass.swift must stay deleted"
-[ ! -f UI/GlassShell.swift ] && ok || bad "UI/GlassShell.swift (the Glass theme, removed 2026-12-08) must stay deleted"
+[ ! -f UI/GlassShell.swift ] && ok || bad "UI/GlassShell.swift must stay consolidated into SpatialShell.swift"
 n=$(grep -rln "\.glassEffect(\|\.ultraThinMaterial\|\.thinMaterial\|\.regularMaterial\|\.thickMaterial\|\.ultraThickMaterial\|UIBlurEffect\|UIVisualEffectView\|isGlass\|GlassPane\b\|GlassCap\|GlassSheet\|GlassWallpaper\|LibraryPaneBackground\|onWallpaper\|GlassLook\|GlassBlurPane\|glassmorph\b" --include=*.swift . | wc -l)
-[ "$n" -eq 0 ] && ok || bad "no live blur / material and no Glass theme code anywhere ($n files)"
-grep -q "case glass\|case alternate" UI/ShellTheme.swift && bad "ShellTheme has no glass, glassmorphism or alternate case" || ok
+[ "$n" -eq 0 ] && ok || bad "no live blur / material or duplicate Glass shell code ($n files)"
+grep -q "case alternate" UI/ShellTheme.swift && bad "ShellTheme has no retired alternate case" || ok
 # One shared background: the veil is painted once behind everything; the work areas and the
 # header column draw (next to) nothing over it; side cards and headers are light glass on it.
 grep -q "Rectangle().fill(SpatialLook.backdrop(p))" UI/SpatialShell.swift && grep -q "fill(p.canvas.opacity(SpatialLook.veilOpacity(p)))" UI/SpatialShell.swift && ok || bad "ShellBackdrop paints the backdrop and the one shared veil"

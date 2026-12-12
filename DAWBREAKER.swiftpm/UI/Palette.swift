@@ -154,6 +154,8 @@ struct ColorPalette: Equatable {
     /// Spatial's surfaces (UI/SpatialShell.swift): keys, panels and bars drawn as layered glass.
     /// Never set on `ColorPalette.face` (500-series faces never change).
     var spatial = false
+    /// Alternate saturated glass treatment; shares Spatial's surface geometry and hit targets.
+    var glassmorphism = false
     /// Spatial with Reduce Transparency or Increase Contrast on (iPad Settings › Accessibility):
     /// the glass is drawn solid, nothing shows through it (SpatialLook).
     var solidGlass = false
@@ -208,6 +210,13 @@ struct ColorPalette: Equatable {
         case .spatial:
             var p = make(id, tone: tone)
             p.spatial = true
+            p.solidGlass = UIAccessibility.isReduceTransparencyEnabled || UIAccessibility.isDarkerSystemColorsEnabled
+            p.strongEdges = UIAccessibility.isDarkerSystemColorsEnabled
+            return p
+        case .glassmorphism:
+            var p = make(id)
+            p.spatial = true
+            p.glassmorphism = true
             p.solidGlass = UIAccessibility.isReduceTransparencyEnabled || UIAccessibility.isDarkerSystemColorsEnabled
             p.strongEdges = UIAccessibility.isDarkerSystemColorsEnabled
             return p
@@ -836,6 +845,8 @@ enum PaletteSelfTest {
             }
             var glass = ColorPalette.make(id, tone: .white); glass.spatial = true
             if ColorPalette.shell(id, tone: .white, theme: .spatial) != glass { f.append("Palette: Spatial must keep the tone and draw glass") }
+            let alternate = ColorPalette.shell(id, tone: .dark, theme: .glassmorphism)
+            if !alternate.spatial || !alternate.glassmorphism || alternate.hud || alternate.isLight { f.append("Palette: Glassmorphism uses the distinct dark glass treatment") }
             if p.isLight || !p.hud { f.append("Palette: Precision Dark \(id.name) must be dark with hairline edges") }
             for (name, s) in [("canvas", p.canvasRGB), ("panel", p.panelRGB), ("popover", p.popoverRGB), ("control", p.controlRGB)] {
                 if s.luminance < PaletteRGB(hex: 0x121212).luminance - 1e-9 || s.luminance > PaletteRGB(hex: 0x1E1E1E).luminance + 1e-9 {
