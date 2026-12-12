@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - Shell theme (Settings › App Settings › Appearance › Theme)
 //
-// Three looks for the same app, picked in Settings and kept on this iPad for every project:
+// Two looks for the same app, picked in Settings and kept on this iPad for every project:
 //
 //   Precision   Precision Dark, the default (2026-12-08; first built 2026-11-11): the layout
 //               from the 2026-11-04 mockups (one top bar with the transport in the middle, a
@@ -21,13 +21,12 @@ import SwiftUI
 //               value arcs. The glass is painted (no live blur). One frosted veil over the
 //               backdrop is shared by the Tracks area, its toolbar, the Library and the Fader
 //               window, so they read as one surface (2026-12-08).
-//   Glassmorphism shares Spatial's efficient frosted surfaces and touch geometry, with stronger
-//               glass edges over a vivid blue field. It is a separate saved choice.
 //
 // Saved IDs from older builds: "alternate" (the soft look, 2026-11-04 … 2026-11-14), "glass"
-// (2026-11-08 … 2026-11-09) and "classic" (the console shell, removed 2026-11-18) open as
-// Spatial. A saved "glassmorphism" choice reopens the separate theme. Nothing saved (a new
-// install) or an unknown ID opens in the default, Precision Dark.
+// (2026-11-08 … 2026-11-09), "glassmorphism" (the vivid blurred Glass theme, 2026-12-08, removed
+// the same day) and "classic" (the console shell, removed 2026-11-18) all open as
+// Spatial, the theme that replaced them. Nothing saved (a new install) or an unknown ID opens in
+// the default, Precision Dark.
 //
 // Every theme uses the same colour palette roles (UI/Palette.swift), so Studio Black /
 // Graphite / Midnight Blue / Red recolour any of them (in Precision Dark they pick the
@@ -56,7 +55,6 @@ enum ShellType {
 enum ShellTheme: String, CaseIterable, Identifiable, Codable {
     case precision
     case spatial
-    case glassmorphism
 
     var id: String { rawValue }
 
@@ -64,7 +62,6 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .precision: return "Precision Dark"
         case .spatial: return "Spatial"
-        case .glassmorphism: return "Glassmorphism"
         }
     }
 
@@ -72,7 +69,6 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .precision: return "The default: charcoal HUD, vector rings, live analyser, neon accents."
         case .spatial: return "Frosted glass panels over a navy to light blue backdrop, glowing keys."
-        case .glassmorphism: return "Luminous frosted panes over a vivid blue backdrop."
         }
     }
 
@@ -83,7 +79,7 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
     static var current: ShellTheme = ShellTheme.loadSaved()
 
     /// True while the layout is drawn with the glass kit (UI/SpatialShell.swift).
-    static var isSpatial: Bool { current == .spatial || current == .glassmorphism }
+    static var isSpatial: Bool { current == .spatial }
 
     /// True while Precision Dark draws the Alternate layout (UI/PrecisionShell.swift).
     static var isPrecision: Bool { current == .precision }
@@ -91,10 +87,11 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
     /// The theme a new install starts in (2026-12-08: Precision Dark).
     static let standard: ShellTheme = .precision
 
-    /// The retired Alternate, early Glass and Classic IDs open as Spatial. A saved
-    /// Glassmorphism ID opens its own theme. A missing ID or an unknown one is
+    /// The soft "alternate" look was replaced by Spatial (2026-11-14), both Glass themes were
+    /// the same layout in glass and Classic was removed (2026-11-18): all four saved IDs open as
+    /// Spatial. A missing ID (nothing picked yet) or an unknown one (a corrupted preference) is
     /// the default, Precision Dark. A theme someone picked stays picked.
-    static let legacySpatialIDs: Set<String> = ["alternate", "glass", "classic"]
+    static let legacySpatialIDs: Set<String> = ["alternate", "glass", "glassmorphism", "classic"]
 
     static func resolve(_ raw: String?) -> ShellTheme {
         guard let raw else { return standard }
@@ -109,7 +106,7 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
 
 // MARK: - Settings › Appearance › Theme
 
-/// Three named cards, each a miniature of the shell in that theme, drawn in the current palette.
+/// Two named cards, each a miniature of the shell in that theme, drawn in the current palette.
 struct ShellThemePicker: View {
     @ObservedObject private var store = PaletteStore.shared
     @FocusState private var focused: ShellTheme?
@@ -139,11 +136,6 @@ struct ShellThemePicker: View {
                     .padding(.top, 6)
             case .spatial:
                 AltTonePicker()
-                    .padding(.top, 6)
-            case .glassmorphism:
-                Text("Glassmorphism uses dark frosted panes and vivid accents. The Color Palette changes its accent.")
-                    .font(.system(size: 11)).foregroundStyle(p.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 6)
             }
         }
@@ -237,7 +229,7 @@ private struct ShellThemeCard: View {
                     .clipShape(RoundedRectangle(cornerRadius: 5))
                 HStack(spacing: 6) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(theme.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(palette.textPrimary).lineLimit(1).minimumScaleFactor(0.75)
+                        Text(theme.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(palette.textPrimary).lineLimit(1)
                         Text(theme.summary).font(.system(size: 10)).foregroundStyle(palette.textSecondary).lineLimit(1).minimumScaleFactor(0.7)
                     }
                     Spacer(minLength: 0)
@@ -419,9 +411,9 @@ enum ShellThemeSelfTest {
         if ShellTheme.resolve("classic") != .spatial { f.append("Theme: a saved Classic theme (removed) must open as Spatial") }
         if ShellTheme.resolve("alternate") != .spatial { f.append("Theme: a saved Alternate (soft) theme must open as Spatial") }
         if ShellTheme.resolve("glass") != .spatial { f.append("Theme: a saved Glass theme from 2026-11 must open as Spatial") }
-        if ShellTheme.allCases != [.precision, .spatial, .glassmorphism] { f.append("Theme: the picker lists Precision Dark, Spatial and Glassmorphism") }
+        if ShellTheme.allCases != [.precision, .spatial] { f.append("Theme: the picker lists Precision Dark and Spatial, in that order") }
         if ShellTheme.resolve("precision") != .precision { f.append("Theme: Precision Dark's ID must round-trip") }
-        if ShellTheme.resolve("glassmorphism") != .glassmorphism { f.append("Theme: a saved Glassmorphism theme must reopen as Glassmorphism") }
+        if ShellTheme.resolve("glassmorphism") != .spatial { f.append("Theme: a saved Glass theme (removed 2026-12-08) must open as Spatial") }
         // Selecting a theme saves it, publishes it and moves the token every view reads;
         // selecting it back restores everything. It never touches the palette.
         let store = PaletteStore.shared
@@ -435,8 +427,6 @@ enum ShellThemeSelfTest {
         store.selectTheme(.spatial)
         if !ShellTheme.isSpatial || ShellTheme.isPrecision { f.append("Theme: selecting Spatial must move ShellTheme.current") }
         if !ColorPalette.current.spatial || ColorPalette.current.hud { f.append("Theme: Spatial must draw glass (and no HUD)") }
-        store.selectTheme(.glassmorphism)
-        if !ColorPalette.current.spatial || !ColorPalette.current.glassmorphism || ColorPalette.current.hud { f.append("Theme: Glassmorphism must draw its own frosted glass treatment") }
         if ColorPalette.face.spatial { f.append("Theme: plug-in faces read the plain dark palette, never glass") }
         store.selectTheme(.precision)
         if !ShellTheme.isPrecision || ShellTheme.isSpatial { f.append("Theme: selecting Precision Dark must move ShellTheme.current") }

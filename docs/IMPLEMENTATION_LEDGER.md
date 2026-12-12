@@ -28,19 +28,6 @@ or a device report is cited. Linux checks compile only the sources they list.
   boundaries, edit propagation, explicit ends, recall and voice stopping at the next cue.
   The owner requested to run tests personally; the check was added but not executed here.
 
-### Separate Glassmorphism theme restored (2026-12-12)
-- The 18 signature vocal chains and the FLANGER, PHASER and ENSEMBLE processors were already on
-  `main`; this batch does not duplicate them. Precision Dark remains the default, and Spatial
-  retains its navy to light blue backdrop.
-- A saved `glassmorphism` choice now reopens a separate third theme. It uses Spatial's shared
-  frosted surface geometry with stronger pane coverage and light borders over a fixed vivid blue
-  gradient. It avoids a live backdrop blur to keep rendering cost bounded. Sources:
-  `UI/ShellTheme.swift`, `UI/Palette.swift`, `UI/SpatialShell.swift`; regression rules:
-  `tools/theme/check.sh`, `ShellThemeSelfTest`, `PaletteSelfTest`.
-- Source diff review is complete. Swift parsing, Apple compilation, rendering performance and
-  on-device contrast remain unverified in this Linux workspace because `swiftc` and Xcode are
-  unavailable here; the owner handles physical iPad testing.
-
 ### VCA automation and VCA strips (section 14, 2026-12-08)
 - The last open part of section 14. `AutomationTarget.vca(group:)`: the lane sits on the group's
   first channel and follows its mode; the engine adds it to every member's plan as
