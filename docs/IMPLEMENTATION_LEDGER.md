@@ -18,6 +18,16 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Q-Sampler Hot Cue default boundaries (2026-12-12)
+- An unset Hot Cue end now follows the next cue in sample order; the last cue follows the sample
+  end marker. Explicit pad ends keep their own positions. Cue additions, moves and clears derive
+  new default boundaries without rewriting saved pad settings. The editor's end caption and
+  waveform flag use the same computed stop as the playback table. Sources:
+  `Engine/QuickSamplerDSP.swift`, `UI/QuickSamplerFace.swift`.
+- Regression source: `Tests/QSHotCuesSelfTest.swift` covers out-of-order pad assignments, frame
+  boundaries, edit propagation, explicit ends, recall and voice stopping at the next cue.
+  The owner requested to run tests personally; the check was added but not executed here.
+
 ### Separate Glassmorphism theme restored (2026-12-12)
 - The 18 signature vocal chains and the FLANGER, PHASER and ENSEMBLE processors were already on
   `main`; this batch does not duplicate them. Precision Dark remains the default, and Spatial

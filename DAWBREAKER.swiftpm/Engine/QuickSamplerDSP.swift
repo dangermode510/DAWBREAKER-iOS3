@@ -1762,9 +1762,10 @@ extension QSAuto {
 
 // MARK: - Hot Cues (pure rules, R QS HOT CUES)
 //
-// Sixteen pads, each a point in the sample. A set pad plays the sample from its point on to the
-// end marker, forward, at the root key's pitch, and the next pad (or LIVE) cuts it, so tapping
-// pads jumps around the sample. Pad n plays on key `cueStartKey + n` (C6 up by default, above
+// Sixteen pads, each a point in the sample. A set pad plays from its point to the next cue in
+// sample order (or the end marker for the last cue), unless its end was set by hand. The next
+// pad (or LIVE) cuts it, so tapping pads jumps around the sample. Pad n plays on key
+// `cueStartKey + n` (C6 up by default, above
 // the slices' keys), so pads record as notes and a clip plays them back; an empty pad's key plays
 // as any other key. LIVE plays the whole sample from the start marker; while anything plays, an
 // empty pad drops its cue where the playhead is, without stopping the sound, and the same point
@@ -1840,12 +1841,18 @@ enum QSHotCues {
     /// A pad's two markers: where it plays from, and where it stops.
     enum Edge: Equatable { case start, end }
 
-    /// Where set pad `pad` stops: its own end, or the end marker when it has none (or its own
-    /// lies past the end marker). nil for an empty pad.
+    /// Where set pad `pad` stops: its explicit end takes priority. An unset end follows the
+    /// nearest later cue in sample order, falling back to the sample's end marker. This is
+    /// derived rather than saved, so adding, moving or clearing a cue updates neighboring pads.
+    /// nil for an empty pad.
     static func end(of p: QSPatch, pad: Int) -> Double? {
         guard p.hotCues.indices.contains(pad), isSet(p.hotCues[pad]) else { return nil }
         let own = p.cuePads.indices.contains(pad) ? p.cuePads[pad].end : empty
-        return isSet(own) ? min(own, p.end) : p.end
+        if isSet(own) { return min(own, p.end) }
+        let start = max(p.hotCues[pad], p.start)
+        var stop = p.end
+        for cue in p.hotCues where cue.isFinite && cue > start && cue < stop { stop = cue }
+        return stop
     }
 
     /// Moves one of set pad `pad`'s markers to `fraction`: the start stays inside the start / end
@@ -1879,7 +1886,7 @@ enum QSHotCues {
     }
 
     /// Each pad as the voices play it: frames in a buffer of `n` (start -1 = empty; end -1 = the
-    /// end marker, read when the pad plays so automation of the end marker moves it), its pitch,
+    /// end marker for the final cue, read when the pad plays so automation can move it), its pitch,
     /// filter, attack, release and Trigger / Hold.
     static func plays(_ p: QSPatch, frames n: Int) -> [QSPadPlay] {
         let starts = frames(p.hotCues, frames: n, start: p.start, end: p.end)
@@ -1889,8 +1896,8 @@ enum QSHotCues {
             let s = settings[i]
             var play = QSPadPlay()
             play.start = starts[i]
-            if starts[i] >= 0, isSet(s.end) {
-                play.end = min(max(Int((s.end * Double(n)).rounded()), starts[i] + 2), max(hi, starts[i] + 2))
+            if starts[i] >= 0, let stop = end(of: p, pad: i), isSet(s.end) || stop < p.end {
+                play.end = min(max(Int((stop * Double(n)).rounded()), starts[i] + 2), max(hi, starts[i] + 2))
             }
             play.pitch = s.pitch + s.fine / 100
             play.filter = s.filter
@@ -1913,7 +1920,8 @@ enum QSHotCues {
 /// and colour, and how it sounds. Pitch, filter, attack and release are the pad's own, on top of
 /// the sampler's PITCH and FILTER; attack and release replace the AMP envelope for the pad.
 struct QSPadSettings: Codable, Equatable {
-    /// Where the pad stops (a fraction of the file), or `QSHotCues.empty`: at the end marker.
+    /// Where the pad stops (a fraction of the file), or `QSHotCues.empty`: at the next cue,
+    /// falling back to the end marker for the final cue.
     var end: Double = QSHotCues.empty
     /// Shown on the pad and its flag; empty: the pad's key.
     var name = ""
@@ -1978,7 +1986,7 @@ struct QSPadSettings: Codable, Equatable {
 /// A Hot Cue pad as the audio thread plays it (`QSRuntime.pads`, from `QSHotCues.plays`).
 struct QSPadPlay: Equatable {
     var start = -1                  // frame; -1: an empty pad
-    var end = -1                    // frame; -1: the end marker
+    var end = -1                    // frame; -1: the end marker (final cue without a manual end)
     var pitch = 0.0                 // semitones
     var filter = 0.0
     var attack = 0.0005

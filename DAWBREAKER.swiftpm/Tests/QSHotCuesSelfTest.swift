@@ -7,10 +7,10 @@ import Foundation
 // on an empty pad is also a slice marker (Slice Mode goes to Manual), never on a set pad or
 // outside the start / end markers; pads map to keys from Cue Key; cue frames stay inside the
 // markers. The real voice engine on a rising ramp: a set pad's key plays from its cue up at the
-// root's pitch to the end marker and stops there (no loop); the next pad cuts the last; an empty
-// pad's key plays as any other key; LIVE plays from the start marker and Stop ends it; the
+// root's pitch to the next cue (or the end marker for the last cue) and stops there (no loop);
+// the next pad cuts the last; an empty pad's key plays as any other key; LIVE plays from the
 // playhead the face drops cues on is the newest voice's, and nothing once the sound has stopped.
-// Editing a pad (`QSPadSettings`): its own end (the end marker until set), start / end moves kept
+// Editing a pad (`QSPadSettings`): its own end (the next cue until set), start / end moves kept
 // in order and inside the markers, arrow nudges that Snap never holds still, delete and Clear All
 // putting its settings back, saved with the patch; and in the engine a pad stops at its own end,
 // plays at its own pitch, Hold releases on the lift while Trigger plays on, and its filter cuts.
@@ -57,7 +57,9 @@ enum QSHotCuesSelfTest {
         e2.start = 0.1; e2.end = 0.9
         e2.hotCues = QSHotCues.sanitized([0.3, 0.5])
         e2.sanitize()
-        if QSHotCues.end(of: e2, pad: 0) != 0.9 || QSHotCues.end(of: e2, pad: 2) != nil { f.append("a pad ends at the end marker until its end is set; an empty pad has none") }
+        if QSHotCues.end(of: e2, pad: 0) != 0.5 || QSHotCues.end(of: e2, pad: 1) != 0.9 || QSHotCues.end(of: e2, pad: 2) != nil {
+            f.append("an unset pad ends at the next cue, the final pad at the end marker; an empty pad has none")
+        }
         if !QSHotCues.move(&e2, pad: 0, edge: .end, to: 0.4) || e2.cuePads[0].end != 0.4 || QSHotCues.end(of: e2, pad: 0) != 0.4 { f.append("a pad's end moves") }
         QSHotCues.move(&e2, pad: 0, edge: .start, to: 0.6)
         if !(e2.hotCues[0] < 0.4 && e2.hotCues[0] >= 0.4 - QSPadSettings.shortest - 1e-12) { f.append("a pad's start stays before its end (\(e2.hotCues[0]))") }
@@ -71,6 +73,35 @@ enum QSHotCuesSelfTest {
         e2.end = 0.7
         e2.sanitize()
         if QSHotCues.end(of: e2, pad: 0) != 0.7 { f.append("an end past the end marker plays to the end marker") }
+        // Cue order is temporal, independent of pad number. Unset ends follow edits, while a
+        // manually placed end keeps its saved position even when another cue is added.
+        var ordered = QSPatch()
+        ordered.start = 0.1; ordered.end = 0.9
+        ordered.hotCues = QSHotCues.sanitized([0.6, 0.2, 0.4])
+        ordered.sanitize()
+        if QSHotCues.end(of: ordered, pad: 0) != 0.9 || QSHotCues.end(of: ordered, pad: 1) != 0.4 || QSHotCues.end(of: ordered, pad: 2) != 0.6 {
+            f.append("default ends follow the next cue in time, not the next pad number")
+        }
+        let initialPlays = QSHotCues.plays(ordered, frames: 1_000)
+        if initialPlays[0].end != -1 || initialPlays[1].end != 400 || initialPlays[2].end != 600 {
+            f.append("playback frames match the automatic next-cue ends")
+        }
+        if !QSHotCues.drop(&ordered, pad: 3, at: 0.3) || QSHotCues.end(of: ordered, pad: 1) != 0.3 {
+            f.append("dropping a cue shortens the preceding unset pad")
+        }
+        QSHotCues.clear(&ordered, pad: 3)
+        if QSHotCues.end(of: ordered, pad: 1) != 0.4 { f.append("clearing a cue restores the next automatic end") }
+        if !QSHotCues.move(&ordered, pad: 2, edge: .start, to: 0.5) || QSHotCues.end(of: ordered, pad: 1) != 0.5 {
+            f.append("moving a cue updates the preceding unset pad")
+        }
+        if !QSHotCues.move(&ordered, pad: 1, edge: .end, to: 0.7) || QSHotCues.end(of: ordered, pad: 1) != 0.7 {
+            f.append("a manual end takes priority over the next cue")
+        }
+        if let data = try? JSONEncoder().encode(ordered), let recalled = try? JSONDecoder().decode(QSPatch.self, from: data) {
+            if QSHotCues.end(of: recalled, pad: 1) != 0.7 || QSHotCues.end(of: recalled, pad: 2) != 0.6 {
+                f.append("manual and automatic cue ends survive project recall")
+            }
+        } else { f.append("cue end settings encode and decode") }
         // Nudges: a step each way; Snap only when it still moves the marker that way.
         if QSHotCues.nudged(from: 0.5, steps: 1, step: 0.01, snap: { _ in 0.5 }) != 0.51 { f.append("Snap never holds a nudged marker still") }
         if QSHotCues.nudged(from: 0.5, steps: -1, step: 0.01, snap: { _ in 0.488 }) != 0.488 { f.append("a nudge lands on the zero crossing that way") }
@@ -105,7 +136,7 @@ enum QSHotCuesSelfTest {
         e3.cuePads[0].end = 0.6; e3.cuePads[0].pitch = 12; e3.cuePads[0].fine = 50
         e3.sanitize()
         let plays = QSHotCues.plays(e3, frames: 1_000)
-        if plays[0].start != 500 || plays[0].end != 600 || plays[0].pitch != 12.5 || plays[1].end != -1 || plays[2].start != -1 {
+        if plays[0].start != 500 || plays[0].end != 600 || plays[0].pitch != 12.5 || plays[1].end != 500 || plays[2].start != -1 {
             f.append("each pad's frames, end and pitch reach the voices (\(plays.prefix(3)))")
         }
 
@@ -132,6 +163,7 @@ enum QSHotCuesSelfTest {
         e.ampEnv.attack = 0; e.ampEnv.release = 0
         e.hotCuesOn = true
         e.hotCues = QSHotCues.sanitized([0.5, 0.8])
+        e.cuePads[0].release = 0.001
         rig.publish(e)
         let cue1 = rig.run(note: 84, blocks: 4)
         if !(rises(Array(cue1.dropFirst(80))) && (cue1.dropFirst(80).first ?? 0) >= 0.5 && (cue1.dropFirst(80).first ?? 1) < 0.56) {
@@ -139,8 +171,11 @@ enum QSHotCuesSelfTest {
         }
         let steps = zip(cue1.dropFirst(100), cue1.dropFirst(101)).map { $1 - $0 }
         if let s = steps.first, abs(s - 1 / Float(n)) > 2e-5 { f.append("a cue plays at the root's pitch (step \(s))") }
-        _ = rig.run(note: nil, blocks: 20)
-        if rig.engine.deckSounding { f.append("a cue stops at the end marker and never loops") }
+        let cueTail = rig.run(note: nil, blocks: 20)
+        let cuePeak = max(cue1.max() ?? 0, cueTail.max() ?? 0)
+        if cuePeak <= 0.75 || cuePeak >= 0.801 || rig.engine.deckSounding {
+            f.append("an unset cue ends at the next cue, not at the sample end (peak \(cuePeak))")
+        }
 
         // The next pad cuts the last.
         _ = rig.run(note: 84, blocks: 1)

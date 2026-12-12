@@ -1226,10 +1226,11 @@ private struct QSPadEditor: View {
                 }
             }
             if let stop = QSHotCues.end(of: p, pad: pad) {
+                let endCaption = QSHotCues.isSet(s.end) ? "End" : (stop < p.end ? "End · next cue" : "End · end marker")
                 HStack(alignment: .bottom, spacing: 10) {
                     QSStepper(caption: "Start", value: sampler.seconds(p.hotCues[pad]),
                               minus: { nudge(.start, -1) }, plus: { nudge(.start, 1) })
-                    QSStepper(caption: QSHotCues.isSet(s.end) ? "End" : "End · end marker", value: sampler.seconds(stop),
+                    QSStepper(caption: endCaption, value: sampler.seconds(stop),
                               minus: { nudge(.end, -1) }, plus: { nudge(.end, 1) })
                     VStack(spacing: 3) {
                         Text("PLAYBACK").font(.system(size: 8, weight: .bold)).kerning(0.8).foregroundStyle(Hardware.Face.textSecondary)

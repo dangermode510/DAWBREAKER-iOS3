@@ -2,7 +2,7 @@
 # Q-Sampler's Hot Cues on Linux (no Xcode): compiles the real voice engine
 # (Engine/QuickSamplerDSP.swift) and runs R QS HOT CUES (Tests/QSHotCuesSelfTest.swift): 16 empty
 # pads saved with the patch, a dropped cue is a slice marker too, pads on Cue Key and up, a set
-# pad plays from its cue at the root's pitch to the end marker without looping, the next pad cuts
+# pad plays from its cue at the root's pitch to the next cue (or final end marker) without looping, the next pad cuts
 # the last, an empty pad's key plays as any key, LIVE and Stop, the playhead cues drop on; editing a
 # pad: its own end, moves and arrow nudges, delete / Clear All, its pitch, filter, Trigger / Hold.
 # Then checks the face, typing keys and session wiring.
@@ -45,6 +45,7 @@ rule Model/Session+PadKeys.swift "liveNoteOn(note, velocity: noteVelocity)" "pad
 rule UI/QuickSamplerFace.swift "case .cueEnd(let i): sampler.movePad(i, .end, to: f)" "the picked pad's end flag drags on the waveform"
 rule UI/QuickSamplerFace.swift "QSMarkersLayer.shownPads(pt, selected: sampler.selectedPad)" "only the picked pad's flags take a press"
 rule UI/QuickSamplerFace.swift "QSPadEditor(sampler: sampler, pad: pad, onRename: rename)" "the picked pad's editor shows beside the pads"
+rule UI/QuickSamplerFace.swift "End · next cue" "the editor labels an automatic next-cue boundary"
 rule UI/QuickSamplerFace.swift ".dawContextMenu { QSPadMenu(sampler: sampler, pad: pad, onRename: onRename) }" "a pad's menu: rename, colour, playback, pitch, filter, attack, release, delete"
 rule UI/KeyHost.swift "if padArrow(s) { return }" "a held pad's key with the arrows moves its markers"
 rule UI/KeyHost.swift "if let sampler = press.sampler { session?.hotCueRelease(sampler, press); return }" "a pad key's lift goes back to its sampler (Hold releases)"
