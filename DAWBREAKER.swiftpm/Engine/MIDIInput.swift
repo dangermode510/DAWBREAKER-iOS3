@@ -222,6 +222,7 @@ final class MIDIInput: ObservableObject {
             // A keyboard unplugged while keys (or the pedal, or the bend wheel) were down never
             // sends their release: pedal up, bend centred, all notes off on every channel.
             for (b0, b1, b2) in MIDIInputRouting.releaseMessages() { push(status: b0, data1: b1, data2: b2) }
+            DispatchQueue.main.async { [weak self] in self?.controlRouter.sourcesDisconnected?() }
         }
         DispatchQueue.main.async { [weak self] in
             self?.sourceNames = names

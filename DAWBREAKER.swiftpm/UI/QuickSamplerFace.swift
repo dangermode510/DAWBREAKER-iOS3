@@ -1027,6 +1027,11 @@ struct QSHotCuePanel: View {
     var body: some View {
         let p = sampler.patch
         QSPanel(title: "Hot Cues", power: p.hotCuesOn, onPower: {
+            if p.hotCuesOn,
+               let trackID = session.track(holding: sampler),
+               session.hotCueMIDILearn?.instance == session.project.track(trackID)?.instrument?.instanceID {
+                session.toggleHotCueMIDILearn(sampler)
+            }
             sampler.update("Hot Cues", { $0.hotCuesOn ? "ON" : "OFF" }) { $0.hotCuesOn.toggle() }
         }) {
             if p.hotCuesOn {
@@ -1081,6 +1086,8 @@ struct QSHotCuePanel: View {
 
     @ViewBuilder private func controls(_ p: QSPatch) -> some View {
         let live = sampler.deckPad != nil
+        let learning = session.hotCueMIDILearn
+        let isLearning = learning != nil && session.track(holding: sampler).flatMap { session.project.track($0)?.instrument?.instanceID } == learning?.instance
         HStack(alignment: .bottom, spacing: 8) {
             QSKey(title: live ? "Stop" : "Live", on: live, width: 72) { sampler.toggleLive() }
                 .accessibilityLabel(live ? "Stop the sample" : "Live: play the sample to drop cues")
@@ -1088,6 +1095,11 @@ struct QSHotCuePanel: View {
             QSStepper(caption: "Cue Key", value: NoteName.of(p.cueStartKey),
                       minus: { sampler.update("Cue Key", { NoteName.of($0.cueStartKey) }) { $0.cueStartKey -= 1 } },
                       plus: { sampler.update("Cue Key", { NoteName.of($0.cueStartKey) }) { $0.cueStartKey += 1 } })
+            QSKey(title: isLearning ? "Cancel Learn" : "Learn MIDI", on: isLearning) {
+                session.toggleHotCueMIDILearn(sampler)
+            }
+            .accessibilityLabel(isLearning ? "Cancel Hot Cue MIDI pad learning" : "Learn 12 MIDI controller pads for Hot Cues")
+            .disabled(session.track(holding: sampler) == nil)
             Button { sampler.clearAllCues() } label: {
                 Text("Clear All Cues").font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.Face.textPrimary)
                     .padding(.horizontal, 10).frame(height: 28)
@@ -1096,6 +1108,11 @@ struct QSHotCuePanel: View {
             }
             .buttonStyle(.plain)
             .disabled(!p.hotCues.contains(where: QSHotCues.isSet))
+        }
+        if isLearning, let learning {
+            Text("Press controller pad \(learning.keys.count + 1) of \(learning.pads.count) for Hot Cue \(learning.pads[learning.keys.count] + 1). Press Cancel Learn to stop.")
+                .font(.system(size: 11)).foregroundStyle(Hardware.Face.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -1156,6 +1173,7 @@ enum QSPadChoices {
 /// The menu on a pad (two-finger tap / right-click): rename, colour, Trigger / Hold, pitch,
 /// filter, attack and release, delete.
 private struct QSPadMenu: View {
+    @SessionRef private var session: Session
     @ObservedObject var sampler: QuickSamplerInstance
     let pad: Int
     let onRename: (Int) -> Void
@@ -1165,6 +1183,10 @@ private struct QSPadMenu: View {
         let s = p.cuePads.indices.contains(pad) ? p.cuePads[pad] : QSPadSettings()
         let set = p.hotCues.indices.contains(pad) && QSHotCues.isSet(p.hotCues[pad])
         let n = "Pad \(pad + 1)"
+        Button { session.toggleHotCueMIDILearn(sampler, pad: pad) } label: {
+            Label("Learn MIDI for \(n)", systemImage: "pianokeys")
+        }
+        .disabled(session.track(holding: sampler) == nil)
         Button { onRename(pad) } label: { Label("Rename…", systemImage: "character.cursor.ibeam") }
         Menu { QSPadMenuColors(sampler: sampler, pad: pad) } label: { Label("Color", systemImage: "paintpalette") }
         Menu {

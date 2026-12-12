@@ -73,14 +73,41 @@ enum LearnTarget: Codable, Hashable {
     case mute(UUID)
     case solo(UUID)
     case arm(UUID)
+    /// A Q-Sampler instrument instance and its zero-based Hot Cue pad.
+    case hotCue(UUID, Int)
     case command(LearnCommand)
 
     var isCommand: Bool { if case .command = self { return true }; return false }
     var channelID: UUID? {
         switch self {
         case .channel(let id, _), .mute(let id), .solo(let id), .arm(let id): return id
-        case .command: return nil
+        case .hotCue, .command: return nil
         }
+    }
+}
+
+/// Temporary capture state. Twelve note or CC pads are committed after the last press.
+struct HotCueMIDILearn {
+    let instance: UUID
+    let pads: [Int]
+    var keys: [MIDIControlKey] = []
+    static let padCount = 12
+
+    init(instance: UUID, pads: [Int] = Array(0..<12)) {
+        self.instance = instance
+        self.pads = pads
+    }
+
+    mutating func capture(_ event: MIDIControlEvent) -> Bool {
+        let pressed: Bool
+        switch event.key.control {
+        case .note: pressed = event.isNoteOn
+        case .cc: pressed = event.value >= 0.5
+        case .pitchBend: pressed = false
+        }
+        guard pressed, !keys.contains(event.key), keys.count < pads.count else { return false }
+        keys.append(event.key)
+        return true
     }
 }
 

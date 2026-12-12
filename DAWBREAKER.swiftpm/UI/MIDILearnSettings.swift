@@ -24,7 +24,7 @@ struct MIDIAssignmentsPane: View {
                 }
             }
             SettingsSection(header: "Controller Assignments",
-                            footer: "Absolute: the control's position is the target's. Relative: for endless encoders (1–63 turn up, 65–127 turn down). Toggle: each press of a button or pad flips the target, or steps to its next choice. From / To set the part of the travel the control covers; From above To turns it around. Assignments to tracks and plug-ins are saved with the project; transport ones work in every project.") {
+                            footer: "Absolute: the control's position is the target's. Relative: for endless encoders (1–63 turn up, 65–127 turn down). Toggle: each press flips the target or steps to its next choice. Hot Cue pads are momentary. From / To set the part of the travel the control covers; From above To turns it around. Track and plug-in assignments are saved with the project; transport ones work in every project.") {
                 TableHeader(columns: [("Control", 150), ("Drives", nil), ("Mode", 230), ("From – To", 150), ("", 44)])
                 if list.isEmpty {
                     SettingsRow(title: "No assignments yet", last: true) { EmptyView() }
@@ -43,21 +43,28 @@ struct MIDIAssignmentsPane: View {
                     .frame(width: 150, alignment: .leading)
                 Text(session.learnLabel(a.target)).font(.system(size: 13)).foregroundStyle(Hardware.textPrimary)
                     .lineLimit(2).minimumScaleFactor(0.8).frame(maxWidth: .infinity, alignment: .leading)
-                SettingsChoice(options: LearnValueMode.allCases, selected: a.mode, label: \.rawValue) { m in
-                    session.setMIDIAssignment(a.id) { $0.mode = m }
-                }
-                .frame(width: 230)
-                HStack(spacing: 4) {
-                    SettingsNumber(value: Int((a.minimum * 100).rounded()), range: 0...100, width: 44) { v in
-                        session.setMIDIAssignment(a.id) { $0.minimum = Double(v) / 100 }
+                if case .hotCue = a.target {
+                    Text("Momentary").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
+                        .frame(width: 230, alignment: .leading)
+                    Text("—").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
+                        .frame(width: 150, alignment: .leading)
+                } else {
+                    SettingsChoice(options: LearnValueMode.allCases, selected: a.mode, label: \.rawValue) { m in
+                        session.setMIDIAssignment(a.id) { $0.mode = m }
                     }
-                    Text("–").foregroundStyle(Hardware.textSecondary)
-                    SettingsNumber(value: Int((a.maximum * 100).rounded()), range: 0...100, width: 44) { v in
-                        session.setMIDIAssignment(a.id) { $0.maximum = Double(v) / 100 }
+                    .frame(width: 230)
+                    HStack(spacing: 4) {
+                        SettingsNumber(value: Int((a.minimum * 100).rounded()), range: 0...100, width: 44) { v in
+                            session.setMIDIAssignment(a.id) { $0.minimum = Double(v) / 100 }
+                        }
+                        Text("–").foregroundStyle(Hardware.textSecondary)
+                        SettingsNumber(value: Int((a.maximum * 100).rounded()), range: 0...100, width: 44) { v in
+                            session.setMIDIAssignment(a.id) { $0.maximum = Double(v) / 100 }
+                        }
+                        Text("%").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                     }
-                    Text("%").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                    .frame(width: 150)
                 }
-                .frame(width: 150)
                 HardwareKey(title: "✕", width: 36, height: 28) { session.removeMIDIAssignment(a.id) }
                     .frame(width: 44)
             }

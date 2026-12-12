@@ -17,6 +17,8 @@ final class MIDIControlRouter {
     private var scheduled = false
     /// Main thread: the messages taken since the last call, in order.
     var deliver: (([MIDIControlEvent]) -> Void)?
+    /// Main thread: release any cue notes held by a controller that was unplugged.
+    var sourcesDisconnected: (() -> Void)?
 
     /// Main thread. Learn on / off and the controls that have assignments.
     func configure(learning: Bool, assigned: Set<MIDIControlKey>) {

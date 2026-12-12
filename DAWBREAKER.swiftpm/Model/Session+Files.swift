@@ -112,6 +112,8 @@ extension Session {
     /// track windows where they were left, and the view it was left in (else the first track
     /// focused, the playhead at the start).
     func startSong(_ p: Project) {
+        releaseHeldHotCueMIDIControls()
+        hotCueMIDILearn = nil
         history.clear()
         clipLocator.reset()      // the last song's referenced files close; this one's are looked up by commit
         selectedNoteIDs = []

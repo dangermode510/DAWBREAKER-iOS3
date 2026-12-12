@@ -19,6 +19,8 @@ struct PadPress {
     let note: Int
     var direct = false
     var pad = -1
+    /// The MIDI target at note-on; a later focus change must not send note-off to another track.
+    var trackID: UUID? = nil
     /// The Q-Sampler a Hot Cue pad's press went to (its release goes back there).
     weak var sampler: QuickSamplerInstance? = nil
 }
@@ -42,7 +44,7 @@ extension Session {
 
     /// Hot Cue pad `pad` pressed (release it with `hotCueRelease`): the note it plays, or note -1
     /// when it was empty (a cue dropped at the playhead, or nothing playing to drop one on).
-    func hotCuePress(_ sampler: QuickSamplerInstance, pad: Int) -> PadPress? {
+    func hotCuePress(_ sampler: QuickSamplerInstance, pad: Int, velocity: Int? = nil) -> PadPress? {
         let p = sampler.patch
         guard pad >= 0, pad < QSHotCues.count else { return nil }
         sampler.selectedPad = pad          // its start and end markers show on the waveform
@@ -53,12 +55,13 @@ extension Session {
             return PadPress(note: -1, pad: pad, sampler: sampler)
         }
         let note = p.cueStartKey + pad
+        let strength = velocity ?? noteVelocity
         sampler.deckPlaying(pad)
         if let track = track(holding: sampler), padKeysRecord(track) {
-            liveNoteOn(note, velocity: noteVelocity)
-            return PadPress(note: note, pad: pad, sampler: sampler)
+            liveNoteOn(note, velocity: strength)
+            return PadPress(note: note, pad: pad, trackID: track, sampler: sampler)
         }
-        sampler.engine.direct(QSDirect.noteEvent(note, velocity: noteVelocity, on: true))
+        sampler.engine.direct(QSDirect.noteEvent(note, velocity: strength, on: true))
         return PadPress(note: note, direct: true, pad: pad, sampler: sampler)
     }
 
@@ -67,6 +70,10 @@ extension Session {
     func hotCueRelease(_ sampler: QuickSamplerInstance, _ press: PadPress) {
         sampler.endPadNudge()
         guard press.note >= 0 else { return }
-        if press.direct { sampler.engine.direct(QSDirect.noteEvent(press.note, velocity: 0, on: false)) } else { liveNoteOff(press.note) }
+        if press.direct || (press.trackID != nil && press.trackID != engine.liveMIDITarget) {
+            sampler.engine.direct(QSDirect.noteEvent(press.note, velocity: 0, on: false))
+        } else {
+            liveNoteOff(press.note)
+        }
     }
 }

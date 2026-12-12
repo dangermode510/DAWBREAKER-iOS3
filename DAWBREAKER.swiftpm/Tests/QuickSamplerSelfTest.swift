@@ -233,6 +233,38 @@ extension SelfTest {
             s.select(id)
             let qs = s.engine.stockInstance(for: inst.instanceID) as? QuickSamplerInstance
             check(qs != nil, "R Q-SAMPLER: the track's instrument must be a Q-Sampler")
+            if let qs {
+                qs.update("Hot Cues", { $0.hotCuesOn ? "ON" : "OFF" }) { $0.hotCuesOn = true }
+                s.toggleHotCueMIDILearn(qs)
+                for n in 36..<48 {
+                    if let event = MIDILearnRules.event(status: 0x99, data1: UInt8(n), data2: 100) {
+                        s.midiControlEvents([event])
+                    }
+                }
+                check(s.hotCueMIDILearn == nil && s.project.midiAssignments.count == 12,
+                      "R Q-SAMPLER: twelve controller pads learn as one Hot Cue mapping")
+                s.undo()
+                check(s.project.midiAssignments.isEmpty, "R Q-SAMPLER: undo removes all twelve Hot Cue mappings together")
+                s.redo()
+                check(s.project.midiAssignments.count == 12, "R Q-SAMPLER: redo restores all twelve Hot Cue mappings")
+                s.toggleHotCueMIDILearn(qs, pad: 5)
+                if let replacement = MIDILearnRules.event(status: 0x99, data1: 50, data2: 100) {
+                    s.midiControlEvents([replacement])
+                    check(s.project.midiAssignments.count == 12 &&
+                          s.project.midiAssignments.contains(where: { $0.key == replacement.key && $0.target == .hotCue(inst.instanceID, 5) }),
+                          "R Q-SAMPLER: relearning one pad preserves the other eleven")
+                    s.undo()
+                    check(s.project.midiAssignments.contains(where: { $0.key.control == .note(41) && $0.target == .hotCue(inst.instanceID, 5) }),
+                          "R Q-SAMPLER: undo restores the previous MIDI control for one pad")
+                    s.redo()
+                }
+                if let on = MIDILearnRules.event(status: 0x99, data1: 36, data2: 100),
+                   let off = MIDILearnRules.event(status: 0x89, data1: 36, data2: 0) {
+                    s.midiControlEvents([on, off])
+                    check(qs.selectedPad == 0 && s.heldHotCueMIDIControls.isEmpty,
+                          "R Q-SAMPLER: mapped note selects its Hot Cue and note-off releases it")
+                }
+            }
             qs?.update("Cutoff", { QSAuto.cutoff.spec.formatted($0.cutoff) }) { $0.filterOn = true; $0.cutoff = 500 }
             check(QuickSamplerStock.patch(from: s.project.track(id)?.instrument?.auState).cutoff == 500,
                   "R Q-SAMPLER: a face edit must reach the project (saved, undoable)")

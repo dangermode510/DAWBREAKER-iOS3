@@ -107,6 +107,10 @@ final class Session: ObservableObject {
     @Published var learnTarget: LearnTarget? = nil
     /// Learn's line in the toast while it is on.
     @Published var learnStatus = ""
+    /// Q-Sampler Hot Cues: the 12 controller pads being learned in order.
+    @Published var hotCueMIDILearn: HotCueMIDILearn? = nil
+    /// Mapped pad presses keep their original sampler until the matching release.
+    var heldHotCueMIDIControls: [MIDIControlKey: PadPress] = [:]
     /// Transport assignments (app-wide, every project).
     var midiCommandAssignments: [MIDIAssignment] = MIDILearnStore.load()
     /// A keyboard's transport buttons: which message presses which control-bar key (app-wide,
@@ -545,6 +549,7 @@ final class Session: ObservableObject {
             self?.pluginStateTouched()
         }
         engine.midiInput.controlRouter.deliver = { [weak self] events in self?.midiControlEvents(events) }
+        engine.midiInput.controlRouter.sourcesDisconnected = { [weak self] in self?.releaseHeldHotCueMIDIControls() }
         engine.midiInput.transportRouter.deliver = { [weak self] d in self?.transportButtonDelivered(d) }
         refreshTransportRouter()
         pushMIDITarget(reapply: false)
@@ -772,6 +777,8 @@ final class Session: ObservableObject {
         // One key for the song: plug-ins that follow it take the project's key (Model/ProjectKeyFollow.swift).
         var newProject = newProject
         ProjectKeyFollow.apply(to: &newProject)
+        let assignmentsChanged = project.midiAssignments != newProject.midiAssignments
+        if assignmentsChanged { releaseHeldHotCueMIDIControls() }
         project = newProject
         prunePlayers()
         applySettingsToEngine()
