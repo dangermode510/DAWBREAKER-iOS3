@@ -40,7 +40,8 @@ struct SpacesPlan {
         var s = [PrismSection](repeating: .identity, count: 12)
         var crossfeed = 0.0
         func bell(_ i: Int, _ hz: Double, _ q: Double, _ dB: Double) {
-            guard hz < maxHz, abs(dB) > 0.005 else { return }
+            guard hz < maxHz else { return }
+            if abs(dB) <= 0.005 { s[i] = .identity; return }
             s[i] = VintageAnalog.reciprocalBell(hz, q: q, gainDB: dB, sampleRate: fs)
         }
         switch settings.room {
@@ -72,12 +73,19 @@ struct SpacesPlan {
         case .humanLinear:
             break
         }
-        if let measurement = settings.selectedMeasurement {
-            // Broad, bounded reciprocal EQ approximates the imported measured response. This
-            // does not claim to replace an individualized HRTF or a full FIR calibration.
-            for (i, hz) in [70.0, 170, 430, 1100, 2800, 7000].enumerated() where hz < maxHz {
-                let dB = measurement.correction(at: hz)
-                bell(i + 5, hz, 0.7, dB)
+        if settings.selectedCatalogProfile != nil || settings.selectedMeasurement != nil {
+            // Broad reciprocal EQ fits the measured magnitude difference. Its IIR phase follows
+            // that EQ; the source catalog contains no independent measured phase to invert.
+            let centers = [70.0, 170, 430, 1100, 2800, 7000]
+            var gains = [Double](repeating: 0, count: centers.count)
+            for _ in 0..<4 {
+                for (i, hz) in centers.enumerated() where hz < maxHz {
+                    let warped = tan(.pi * hz / fs)
+                    let fitted = (5..<11).reduce(0.0) { $0 + s[$1].magnitudeDB(tanW: warped) }
+                    let residual = settings.correction(at: hz) - fitted
+                    gains[i] = min(12, max(-12, gains[i] + residual))
+                    bell(i + 5, hz, 0.9, gains[i])
+                }
             }
         }
         if 10_000 < maxHz {

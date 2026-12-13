@@ -1,0 +1,21 @@
+Spaces response catalog provenance
+=================================
+
+Source: AutoEq, https://github.com/jaakkopasanen/AutoEq
+Revision: 7ae0f56d53074872b028649617a22bbb4232feb7
+Measurement collection: measurements/oratory1990/data
+Targets: targets/Harman over-ear 2018.csv,
+         targets/Harman over-ear 2018 without bass.csv,
+         targets/oratory1990 optimum hifi over-ear.csv,
+         targets/Harman in-ear 2019.csv,
+         targets/Harman in-ear 2019 without bass.csv,
+         targets/oratory1990 in-ear.csv
+Source collection copyright: Jaakko Pasanen and the original measurement contributors.
+The AutoEq repository distributes this collection with its MIT LICENSE, copied beside this file.
+The catalog preserves all 736 distinct model/variant names and response shapes, resampled to
+128 log-spaced frequency points and rounded to 0.1 dB by tools/spaces/build_catalog.py.
+
+These are frequency-response measurements, not individually measured phase responses or
+room impulse responses. DAWBREAKER has not independently verified measurement rig calibration,
+ISO/IEC/ITU compliance, fit or seal on any user's headphones, or the suitability of any model
+profile for an AirPods adaptive-EQ state. The app must not claim those qualifications.

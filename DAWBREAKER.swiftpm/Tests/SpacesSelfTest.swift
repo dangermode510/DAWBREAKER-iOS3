@@ -3,6 +3,35 @@ import Foundation
 
 enum SpacesSelfTest {
     static func run(_ check: (Bool, String) -> Void) {
+        let catalog = SpacesCatalog.shared
+        check(catalog.version == 1 && catalog.profiles.count > 666 &&
+              Set(catalog.profiles.map(\.id)).count == catalog.profiles.count,
+              "R SPACES: bundled measurements have more than 666 unique model variants")
+        if let model = catalog.profiles.first(where: { $0.kind == "over-ear" && !$0.rig.isEmpty }) {
+            check(model.db10.count == SpacesCatalog.gridCount &&
+                  abs(catalog.correction(input: model, target: .harman, simulation: nil, at: 1000)) < 0.01,
+                  "R SPACES: catalog targets and source normalize at 1 kHz")
+            check(abs(catalog.correction(input: model, target: .flat, simulation: model, at: 80)) < 0.01,
+                  "R SPACES: simulating the selected model cancels its own response")
+            var routed = SpacesSettings()
+            routed.selectedCatalogID = model.id
+            routed.catalogOutputUID = "not-the-current-output"
+            check(routed.selectedCatalogProfile == nil,
+                  "R SPACES: a catalog correction is inactive on another output route")
+            routed.catalogOutputUID = nil
+            routed.targetID = SpacesTarget.harman.rawValue
+            if let otherRig = catalog.profiles.first(where: { $0.kind == model.kind && $0.rig != model.rig }) {
+                routed.simulatedCatalogID = otherRig.id
+                check(routed.simulatedCatalogProfile == nil,
+                      "R SPACES: model simulation refuses a different measurement rig")
+            }
+            let savedCatalog = (try? JSONEncoder().encode(routed)).flatMap {
+                try? JSONDecoder().decode(SpacesSettings.self, from: $0)
+            }
+            check(savedCatalog == routed, "R SPACES: model, target and comparison recall")
+        } else {
+            check(false, "R SPACES: catalog includes a sourced over-ear model with a rig")
+        }
         let lines = (0..<32).map { index in
             let hz = 30 * pow(2, Double(index) * 0.29)
             return "\(hz),\(hz < 200 ? 4.0 : 0.0)"

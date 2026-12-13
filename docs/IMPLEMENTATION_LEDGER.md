@@ -18,6 +18,27 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Spaces model catalog, targets and comparison (2026-12-13)
+- Added a searchable listening-model picker opened from Spaces' dropdown. It ships 736 distinct
+  over-ear, in-ear and earbud model/variant response profiles from the pinned AutoEq `oratory1990`
+  collection. The generated 128-point response table is 0.1 dB quantized, 20 Hz–20 kHz; its
+  source revision, target files and MIT notice are bundled beside it. The build script is
+  `tools/spaces/build_catalog.py`. Source rig labels are preserved in the picker. The catalog
+  is loaded on demand, never in the audio callback.
+- A chosen model corrects toward Neutral Reference, Harman or Studio Reference curves supplied for
+  that measurement category. A second measured model from the same source rig can be selected
+  as a simulation target. The six-band reciprocal EQ is fitted against the response difference
+  on the control thread, with the existing bank crossfade on the live monitor output. The picker
+  also accepts an imported headphone or monitor CSV. Built-in model correction is tied to the
+  selected output route; it does not follow an unrelated output device.
+- The source provides magnitude responses but no individual phase curves. The IIR correction is
+  minimum phase; independent measured-phase inversion is not implemented. DAWBREAKER has not
+  verified the source's ISO/IEC/ITU compliance, individual fit or seal, or AirPods Pro adaptive
+  EQ states. There are no measured speaker profiles in this collection; the original six Spaces
+  scenes remain translation checks. Regression source: `Tests/SpacesSelfTest.swift` covers catalog
+  count and IDs, response normalization, self-simulation, route affinity and existing correction
+  tests. Apple compilation, device listening and Full Diagnostics remain with the owner.
+
 ### Spaces live monitoring and six faceplates (2026-12-13)
 - Added a control-room processor after the live stereo master and metronome. It is absent from
   `renderOffline`, so bounce and export cannot print the translation curve. The six original

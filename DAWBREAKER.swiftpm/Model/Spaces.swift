@@ -92,9 +92,39 @@ struct SpacesSettings: Codable, Equatable {
     var brightnessDB = 0.0
     var selectedMeasurementID: String? = nil
     var measurements: [SpacesMeasurement] = []
+    /// Optional fields preserve decoding of Spaces settings written before the model catalog.
+    var selectedCatalogID: String? = nil
+    var catalogOutputUID: String? = nil
+    var targetID: String? = nil
+    var simulatedCatalogID: String? = nil
+
+    var target: SpacesTarget { SpacesTarget(rawValue: targetID ?? "") ?? .flat }
+
+    var selectedCatalogProfile: SpacesCatalogProfile? {
+        guard selectedCatalogID != nil,
+              catalogOutputUID == nil || catalogOutputUID == AudioDevices.currentOutputUID else { return nil }
+        return SpacesCatalog.shared.profile(selectedCatalogID)
+    }
+
+    var simulatedCatalogProfile: SpacesCatalogProfile? {
+        guard let input = selectedCatalogProfile,
+              let candidate = SpacesCatalog.shared.profile(simulatedCatalogID),
+              candidate.kind == input.kind, !candidate.rig.isEmpty,
+              candidate.rig == input.rig else { return nil }
+        return candidate
+    }
 
     var selectedMeasurement: SpacesMeasurement? {
-        measurements.first { $0.id == selectedMeasurementID &&
+        guard selectedCatalogID == nil else { return nil }
+        return measurements.first { $0.id == selectedMeasurementID &&
             ($0.outputUID == nil || $0.outputUID == AudioDevices.currentOutputUID) }
+    }
+
+    func correction(at hz: Double) -> Double {
+        if let input = selectedCatalogProfile {
+            return SpacesCatalog.shared.correction(input: input, target: target,
+                                                    simulation: simulatedCatalogProfile, at: hz)
+        }
+        return selectedMeasurement?.correction(at: hz) ?? 0
     }
 }

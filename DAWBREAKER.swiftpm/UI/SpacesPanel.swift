@@ -10,6 +10,8 @@ struct SpacesPanel: View {
     @ObservedObject private var app = AppSettings.shared
     @State private var importing = false
     @State private var importError: String?
+    @State private var browsingModel = false
+    @State private var browsingSimulation = false
 
     private var value: SpacesSettings { app.spaces }
 
@@ -68,49 +70,7 @@ struct SpacesPanel: View {
                             .accessibilityLabel("Brightness above 10 kilohertz")
                     }
                     Divider()
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("HEADPHONE CORRECTION")
-                            .font(.system(size: 12, weight: .bold, design: .monospaced))
-                        Text("Import a measured frequency response for your exact headphones, ear tips and output route. AirPods adaptive EQ stays under iOS control. No calibration is applied until you choose a measurement.")
-                            .font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
-                        Text("CURRENT OUTPUT · \(AudioDevices.currentOutputName)")
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Hardware.textSecondary)
-                        HStack {
-                            Text(value.selectedMeasurement?.name ?? (value.selectedMeasurementID == nil ? "No measurement selected" : "Measurement inactive on this output"))
-                                .font(.system(size: 14)).lineLimit(1)
-                            Spacer()
-                            Button("IMPORT CSV") { importing = true }
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(Hardware.accent)
-                        }
-                        ForEach(value.measurements) { measurement in
-                            HStack {
-                                Button {
-                                    session.spacesChanged { $0.selectedMeasurementID = measurement.id }
-                                } label: {
-                                    HStack {
-                                        Image(systemName: value.selectedMeasurementID == measurement.id ? "checkmark.circle.fill" : "circle")
-                                        Text(measurement.name).lineLimit(1)
-                                    }
-                                }.buttonStyle(.plain)
-                                Spacer()
-                                Button(role: .destructive) {
-                                    session.spacesChanged { state in
-                                        state.measurements.removeAll { $0.id == measurement.id }
-                                        if state.selectedMeasurementID == measurement.id { state.selectedMeasurementID = nil }
-                                    }
-                                    app.persistSpacesMeasurements()
-                                } label: { Image(systemName: "trash") }
-                                    .accessibilityLabel("Remove \(measurement.name)")
-                            }
-                        }
-                        if value.selectedMeasurementID != nil {
-                            Button("DISABLE CORRECTION") {
-                                session.spacesChanged { $0.selectedMeasurementID = nil }
-                            }.font(.system(size: 12, weight: .bold)).foregroundStyle(Hardware.textSecondary)
-                        }
-                    }
+                    correctionControls
                     Text("LIVE MONITOR ONLY · NEVER PRINTED TO BOUNCE OR EXPORT")
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundStyle(Hardware.textSecondary)
@@ -136,6 +96,8 @@ struct SpacesPanel: View {
                         if state.measurements.count >= 16 { state.measurements.removeFirst() }
                         state.measurements.append(measurement)
                         state.selectedMeasurementID = measurement.id
+                        state.selectedCatalogID = nil
+                        state.simulatedCatalogID = nil
                     }
                     app.persistSpacesMeasurements()
                 } catch { importError = error.localizedDescription }
@@ -143,6 +105,184 @@ struct SpacesPanel: View {
             .alert("Measurement could not be imported", isPresented: Binding(
                 get: { importError != nil }, set: { if !$0 { importError = nil } }
             )) { Button("OK", role: .cancel) { importError = nil } } message: { Text(importError ?? "") }
+            .sheet(isPresented: $browsingModel) {
+                SpacesProfileBrowser(kind: nil, rig: nil) { profile in
+                    session.spacesChanged { state in
+                        state.selectedCatalogID = profile.id
+                        state.catalogOutputUID = AudioDevices.currentOutputUID
+                        state.selectedMeasurementID = nil
+                        state.simulatedCatalogID = nil
+                    }
+                }
+            }
+            .sheet(isPresented: $browsingSimulation) {
+                if let selected = value.selectedCatalogProfile {
+                    SpacesProfileBrowser(kind: selected.kind, rig: selected.rig) { profile in
+                        session.spacesChanged { $0.simulatedCatalogID = profile.id }
+                    }
+                } else {
+                    Text("Select a listening model on this output first.")
+                        .padding()
+                }
+            }
+        }
+    }
+
+    private var correctionControls: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("HEADPHONE CORRECTION")
+                .font(.system(size: 12, weight: .bold, design: .monospaced))
+            Text("Choose your listening model or import a measurement of your exact pair, ear tips and output route. AirPods adaptive EQ stays under iOS control.")
+                .font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
+            Text("CURRENT OUTPUT · \(AudioDevices.currentOutputName)")
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(Hardware.textSecondary)
+            Menu {
+                Button("No headphone correction") {
+                    session.spacesChanged { state in
+                        state.selectedCatalogID = nil
+                        state.selectedMeasurementID = nil
+                        state.simulatedCatalogID = nil
+                    }
+                }
+                if !SpacesCatalog.shared.profiles.isEmpty {
+                    Button("Browse \(SpacesCatalog.shared.profiles.count) built-in models…") { browsingModel = true }
+                }
+                if !value.measurements.isEmpty {
+                    Divider()
+                    ForEach(value.measurements) { measurement in
+                        Button(measurement.name) {
+                            session.spacesChanged { state in
+                                state.selectedCatalogID = nil
+                                state.selectedMeasurementID = measurement.id
+                                state.simulatedCatalogID = nil
+                            }
+                        }
+                    }
+                }
+                Divider()
+                Button("Import measured CSV…") { importing = true }
+            } label: {
+                HStack {
+                    Text(selectedModelName).lineLimit(1)
+                    Spacer()
+                    Image(systemName: "chevron.up.chevron.down")
+                }
+                .font(.system(size: 14, weight: .semibold))
+                .padding(12)
+                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+            }
+            .accessibilityLabel("Listening headphone or monitor model")
+            if let selected = value.selectedCatalogProfile {
+                Menu {
+                    ForEach(SpacesTarget.allCases, id: \.self) { target in
+                        Button(target.title) {
+                            session.spacesChanged { state in
+                                state.targetID = target.rawValue
+                                state.simulatedCatalogID = nil
+                            }
+                        }
+                    }
+                } label: {
+                    selectionRow("CORRECTION TARGET",
+                                 value.simulatedCatalogProfile == nil ? value.target.title : "Simulation overrides")
+                }
+                if !selected.rig.isEmpty {
+                    Menu {
+                        Button("No model simulation") {
+                            session.spacesChanged { $0.simulatedCatalogID = nil }
+                        }
+                        Button("Browse measured models…") { browsingSimulation = true }
+                    } label: {
+                        selectionRow("SIMULATE ANOTHER MODEL",
+                                     value.simulatedCatalogProfile?.name ?? "Off")
+                    }
+                }
+            } else if value.selectedMeasurement != nil {
+                Text("Imported CSV correction uses a flat 1 kHz reference. Built-in targets and model simulation require a catalog model measured on the same fixture.")
+                    .font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
+            }
+            if value.selectedMeasurementID != nil {
+                Button(role: .destructive) {
+                    session.spacesChanged { state in
+                        state.measurements.removeAll { $0.id == state.selectedMeasurementID }
+                        state.selectedMeasurementID = nil
+                    }
+                    app.persistSpacesMeasurements()
+                } label: { Text("REMOVE SELECTED IMPORT") }
+                    .font(.system(size: 11, weight: .bold))
+            }
+            Text("\(SpacesCatalog.shared.profiles.count) AutoEq measurement profiles · source: oratory1990 · rig, standards and individual fit not independently verified · minimum-phase EQ")
+                .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+        }
+    }
+
+    private var selectedModelName: String {
+        if let model = value.selectedCatalogProfile { return model.name }
+        if let measurement = value.selectedMeasurement { return measurement.name }
+        if value.selectedCatalogID != nil || value.selectedMeasurementID != nil {
+            return "Correction inactive on this output"
+        }
+        return "Select headphones or monitors"
+    }
+
+    private func selectionRow(_ title: String, _ choice: String) -> some View {
+        HStack(spacing: 8) {
+            Text(title).font(.system(size: 11, weight: .bold, design: .monospaced))
+            Spacer(minLength: 4)
+            Text(choice).font(.system(size: 13)).lineLimit(1)
+            Image(systemName: "chevron.up.chevron.down").font(.system(size: 10))
+        }
+        .padding(12)
+        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+private struct SpacesProfileBrowser: View {
+    let kind: String?
+    let rig: String?
+    let onPick: (SpacesCatalogProfile) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    private var matches: [SpacesCatalogProfile] {
+        SpacesCatalog.shared.profiles.filter { profile in
+            (kind == nil || profile.kind == kind) &&
+            (rig == nil || profile.rig == rig) &&
+            (query.isEmpty || profile.name.localizedCaseInsensitiveContains(query))
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if matches.isEmpty {
+                    Text("No measured models match this search.")
+                        .foregroundStyle(Hardware.textSecondary)
+                }
+                ForEach(matches) { profile in
+                    Button {
+                        onPick(profile)
+                        dismiss()
+                    } label: {
+                        HStack {
+                            Text(profile.name).lineLimit(2)
+                            Spacer(minLength: 12)
+                            Text(profile.rig.isEmpty ? profile.kindTitle : "\(profile.kindTitle) · \(profile.rig)")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(Hardware.textSecondary)
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(Hardware.textPrimary)
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Color(red: 0.055, green: 0.075, blue: 0.12))
+            .searchable(text: $query, prompt: "Search measured models")
+            .navigationTitle(kind == nil ? "Listening Model" : "Simulate Model")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("Cancel") { dismiss() } } }
         }
     }
 }
