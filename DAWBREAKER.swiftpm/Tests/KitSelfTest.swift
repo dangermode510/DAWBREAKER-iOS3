@@ -170,6 +170,38 @@ enum KitSelfTest {
         big.withUnsafeBufferPointer { bp in ring.write(bp.baseAddress!, bp.baseAddress!, frames: 9000) }
         check(ring.readNew(since: &mark).count == KitScopeRing.size, "R KIT FACES: more than the ring holds = the newest ring's worth")
 
+        // The comparison face must receive two independent streams from one effect slot.
+        let tap = KitFaceTap()
+        let first = tap.open(), second = tap.open()
+        check(first.input === second.input && first.output === second.output,
+              "R KIT FACES: two windows share one slot's pre/post tap")
+        var tapL = [Float](repeating: 0.25, count: block)
+        var tapR = [Float](repeating: -0.25, count: block)
+        var postL = [Float](repeating: 0.5, count: block)
+        var postR = [Float](repeating: -0.5, count: block)
+        let copied = UnsafeMutablePointer<Float>.allocate(capacity: 2 * block)
+        defer { copied.deallocate() }
+        var preMark = -1, postMark = -1
+        check(first.input.copyNew(since: &preMark, into: copied, maxPairs: block) == 0
+              && first.output.copyNew(since: &postMark, into: copied, maxPairs: block) == 0,
+              "R KIT FACES: pre/post streams attach without stale audio")
+        tapL.withUnsafeMutableBufferPointer { left in tapR.withUnsafeMutableBufferPointer { right in
+            tap.writeInput(StereoBlock(left: left.baseAddress!, right: right.baseAddress!, frames: block))
+        } }
+        postL.withUnsafeMutableBufferPointer { left in postR.withUnsafeMutableBufferPointer { right in
+            tap.writeOutput(StereoBlock(left: left.baseAddress!, right: right.baseAddress!, frames: block))
+        } }
+        let preCount = first.input.copyNew(since: &preMark, into: copied, maxPairs: block)
+        check(preCount == block && copied[0] == 0.25 && copied[1] == -0.25,
+              "R KIT FACES: pre spectrum reads the unprocessed stereo samples")
+        let postCount = first.output.copyNew(since: &postMark, into: copied, maxPairs: block)
+        check(postCount == block && copied[0] == 0.5 && copied[1] == -0.5,
+              "R KIT FACES: post spectrum reads only the processed stereo samples")
+        tap.close()
+        check(second.output.copyNew(since: &postMark, into: copied, maxPairs: block) == 0,
+              "R KIT FACES: closing one window keeps the other attached")
+        tap.close()
+
         // Note telemetry through the host: keyswitches are not notes.
         let host = KitSynthHost(index: Hornline.ix, dsp: HornlineSynth(), mailbox: KitMailbox(values: Hornline.ix.defaults))
         let clock = HostClockBox()

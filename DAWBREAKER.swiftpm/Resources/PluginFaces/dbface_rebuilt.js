@@ -63,3 +63,21 @@ sface('FORMANT','#bf91ff','#7fd6d0','Vocal formant and pitch shifter','SHIFT,-12
  {idea:'Pitch and formant movement are independent. Link follows the pitched voice; Robot snaps a tracked note to the chromatic grid.'});
 {const F=FACES.find(f=>f.name==='FORMANT');if(F)F.P[F.ix.SHIFT].fine=1}
 }
+
+/* SUPER SAMPLER: the existing main and filter pages remain intact. This comparison reads the
+   slot's actual pre/post taps; a modeled filter curve cannot describe bit depth, jitter or drive. */
+page('SUPER SAMPLER','Spectrum',F=>C([1,Sc('Input and output spectrum',(g,w,h,F)=>{
+ const post=window.__dbf.postSpectrum(),at=u=>{const x=cl(u)*(post.length-1),i=x|0;return mix(post[i],post[Math.min(post.length-1,i+1)],x-i)};
+ plot(g,w,h,{l:34,r:14,t:34,b:22},(pw,ph)=>{
+  for(let i=0;i<=6;i++){const y=i*ph/6;sg(g,0,y,pw,y,GRD,1)}
+  aHz(g,pw,ph);
+  clip(g,pw,ph,()=>{
+   const n=Math.max(128,Math.round(pw/3));
+   g.setLineDash([6,4]);pl(g,n,u=>[u*pw,ph-S.at(u)*ph],'rgba(255,255,255,.72)',1.6);g.setLineDash([]);
+   pl(g,n,u=>[u*pw,ph-at(u)*ph],F.a,2.5);
+  });
+  T(g,'Relative level',0,-18,11,DIM);
+  sg(g,pw-240,-18,pw-218,-18,'rgba(255,255,255,.72)',1.6);T(g,'Input',pw-210,-18,12,INK);
+  sg(g,pw-118,-18,pw-96,-18,F.a,2.5);T(g,'Output',pw-88,-18,12,INK);
+ });
+})]));

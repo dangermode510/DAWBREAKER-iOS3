@@ -21,6 +21,29 @@ function ingest(f32){const n=f32.length>>1;for(let i=0;i<n;i++){const p=total%LE
   if(q%HOP===0){const h=((q===0?LEN:q)/HOP)-1;if(h<NH)hopE(h)}}}
 function b64f(s){const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new Float32Array(u.buffer)}
 
+/* SUPER SAMPLER's output tap. A fixed 2048-sample window and the engine's existing FFT give
+   the same frequency and dB scale as the input spectrum. The transform runs only while its
+   comparison page is visible, and only after new output arrived. */
+let postWave=null,postBins=null;
+let postWrite=0,postRevision=0,postComputed=-1;
+function postSpectrum(){
+ if(!postWave)return null;
+ if(postComputed===postRevision)return postBins;
+ postComputed=postRevision;
+ for(let i=0;i<NF;i++){
+  re[rv[i]]=postWave[(postWrite+i)&(NF-1)]*win[i];im[rv[i]]=0;
+ }
+ fft();
+ for(let b=0;b<NS;b++){
+  const lo=uHz(b/NS)/SR*NF,hi=uHz((b+1)/NS)/SR*NF;
+  const a0=Math.floor(lo),a1=Math.max(a0+1,Math.ceil(hi));let m=0;
+  for(let i=a0;i<=a1&&i<NF/2;i++)m=Math.max(m,re[i]*re[i]+im[i]*im[i]);
+  const d=10*Math.log10(m/(NF*NF/16)+1e-10)+(b/NS)*22;
+  postBins[b]=cl((d+66)/66);
+ }
+ return postBins;
+}
+
 /* ---- BPM COUNTER: the approved page worked its tempo out once, from the demo loop, and printed
    it. Here the same detector (onsets against a running level, then the same autocorrelation over
    60–200 BPM) runs on the live input twice a second, and the same drawing shows what it finds. */
@@ -55,6 +78,7 @@ function sendChanges(){if(!F)return;syncWired();stSend();for(let j=0;j<F.P.lengt
   const w=F.wet;if(w!=null&&w!==sent.wet){sent.wet=w;post({t:'wet',v:w})}if(F.off!==sent.off){sent.off=F.off;post({t:'off',v:!!F.off})}}
 window.__dbf={
  open(name,real){F=FACES.find(f=>f.name===name);if(!F){post({t:'error',m:'no face '+name});return}
+  if(F.name==='SUPER SAMPLER'){postWave=new Float32Array(NF);postBins=new Float32Array(NS)}
   if(F.name==='BPM COUNTER')bpmFace(F);
   wire(F);
   post({t:'params',p:F.P.map(p=>({k:p.k,l:p.l,lo:p.lo,hi:p.hi,n:p.o?p.o.length:null}))});},
@@ -87,6 +111,10 @@ window.__dbf={
  /* a MIDI FX has no sound: its face's clock runs on n silent sample pairs */
  idle(n){ingest(new Float32Array(2*n));fresh=true},
  feed(s){ingest(b64f(s));fresh=true},
+ output(s){if(!F||F.name!=='SUPER SAMPLER')return;const a=b64f(s);
+  for(let i=0;i+1<a.length;i+=2)postWave[postWrite++&(NF-1)]=(a[i]+a[i+1])*.5;
+  postRevision++},
+ postSpectrum(){return postSpectrum()},
  ingest(f32){ingest(f32);fresh=true}
 };
 

@@ -9,6 +9,21 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
  const page=async()=>{const p=await b.newPage({viewport:{width:1000,height:600}});const errs=[];p.on('pageerror',e=>errs.push(e.message));
   await p.setContent(html);await p.waitForFunction(()=>__posts.some(m=>m.t==='ready'));return{p,errs}};
  const ok=(c,m)=>{if(!c){bad++;console.log('  FAIL '+m)}};
+ // SUPER SAMPLER: the pre and post spectra must follow separate audio streams.
+ {const{p,errs}=await page();const r=await p.evaluate(async()=>{
+   __dbf.open('SUPER SAMPLER');const F=FACES.find(f=>f.name==='SUPER SAMPLER');
+   F.pg=F.pages.findIndex(x=>x.t==='Spectrum');
+   const tone=hz=>{const a=new Float32Array(8192);for(let i=0;i<4096;i++){
+     const s=.5*Math.sin(2*Math.PI*hz*i/32000);a[2*i]=s;a[2*i+1]=s;
+   }const u=new Uint8Array(a.buffer);let b='';for(const x of u)b+=String.fromCharCode(x);return btoa(b)};
+   __dbf.output(tone(2000));__dbf.feed(tone(1000));
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   const post=__dbf.postSpectrum(),bin=hz=>Math.min(127,Math.round(hzU(hz)*128));
+   return{page:F.pg,pre1:S.at(hzU(1000)),pre2:S.at(hzU(2000)),post1:post[bin(1000)],post2:post[bin(2000)]};
+  });
+  ok(r.page>=0&&r.pre1>r.pre2+.1&&r.post2>r.post1+.1,
+     'SUPER SAMPLER: separate pre/post tones appear at their own frequencies '+JSON.stringify(r));
+  ok(!errs.length,'SUPER SAMPLER spectrum: no script errors '+errs[0]);await p.close()}
  // PRISM EQ
  {const{p,errs}=await page();const r=await p.evaluate(()=>{__dbf.open('PRISM EQ');const F=FACES.find(f=>f.name==='PRISM EQ');
    const band=(s,f,g)=>({s,used:1,on:1,sh:0,f,g,q:1,sl:24,pl:0,dy:0,rg:-6,th:-30,ex:0,sp:0,rs:0,dn:50});

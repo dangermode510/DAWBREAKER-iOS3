@@ -96,10 +96,14 @@ final class PluginWebFaceLink: NSObject {
     private var web: WKWebView?
     private var link: CADisplayLink?
     private var input: StereoFieldRing?
+    private var output: StereoFieldRing?
     private var mark = -1
+    private var outputMark = -1
     private var resampler: PluginFaceResampler
+    private var outputResampler: PluginFaceResampler
     private let scratch: UnsafeMutablePointer<Float>
     private var out: [Float] = []
+    private var outputSamples: [Float] = []
     private var binding: PluginFaceBinding?
     private var lastSent: [String: Double] = [:]
     private var valuesDirty = true
@@ -124,6 +128,7 @@ final class PluginWebFaceLink: NSObject {
         self.source = source
         self.session = session
         resampler = PluginFaceResampler(from: source.faceRate)
+        outputResampler = PluginFaceResampler(from: source.faceRate)
         scratch = .allocate(capacity: 2 * StereoFieldRing.capacity)
         scratch.initialize(repeating: 0, count: 2 * StereoFieldRing.capacity)
         super.init()
@@ -153,6 +158,7 @@ final class PluginWebFaceLink: NSObject {
         changes = nil
         if input != nil { source.faceTap?.close() }
         input = nil
+        output = nil
         if touching { source.faceEnd(); touching = false }
         web?.configuration.userContentController.removeScriptMessageHandler(forName: "dbface")
         web = nil
@@ -235,7 +241,12 @@ final class PluginWebFaceLink: NSObject {
         if let state = source.faceState { run("__dbf.state(\(PluginFaceWire.json(state)))") }
         pushExtras()
         changes = source.faceChanges.sink { [weak self] _ in self?.valuesDirty = true }
-        if input == nil { input = source.faceTap?.open().input }
+        if input == nil, let rings = source.faceTap?.open() {
+            input = rings.input
+            // SUPER SAMPLER compares the slot's actual input and output; both rings belong to
+            // this one open, so stop() closes the tap only once.
+            if source.faceName == "SUPER SAMPLER" { output = rings.output }
+        }
         pushSlot()
         pushTempo()
         let l = CADisplayLink(target: self, selector: #selector(frame))
@@ -270,8 +281,20 @@ final class PluginWebFaceLink: NSObject {
         out.removeAll(keepingCapacity: true)
         resampler.push(scratch, count: n, into: &out)
         guard !out.isEmpty else { return }
+        var script = ""
+        if let output {
+            let count = output.copyNew(since: &outputMark, into: scratch, maxPairs: StereoFieldRing.capacity)
+            if count > 0 {
+                outputSamples.removeAll(keepingCapacity: true)
+                outputResampler.push(scratch, count: count, into: &outputSamples)
+                if !outputSamples.isEmpty {
+                    script = "__dbf.output('\(PluginFaceWire.base64(outputSamples))');"
+                }
+            }
+        }
+        script += "__dbf.feed('\(PluginFaceWire.base64(out))')"
         feeding = true
-        web?.evaluateJavaScript("__dbf.feed('\(PluginFaceWire.base64(out))')") { [weak self] _, _ in
+        web?.evaluateJavaScript(script) { [weak self] _, _ in
             self?.feeding = false
         }
     }

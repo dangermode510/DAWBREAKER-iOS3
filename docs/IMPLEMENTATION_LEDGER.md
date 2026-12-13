@@ -18,6 +18,17 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### SUPER SAMPLER pre/post spectrum (2026-12-13)
+- The face's new Spectrum page compares the effect slot's real input and output streams on
+  one frequency grid. `PluginWebFaceLink` reads the existing two rings from one tap opening,
+  resamples each independently to the face rate, and sends both in one ordered script call.
+  The output spectrum uses a fixed 2048-sample window and the face engine's FFT; it computes
+  only while that page is drawn and new output is available. The established main and filter
+  pages remain. Sources: `UI/PluginWebFace.swift`, `Resources/PluginFaces/dbface_host.js`,
+  `Resources/PluginFaces/dbface_rebuilt.js`. Regression source: `Tests/KitSelfTest.swift`
+  checks pre/post isolation and shared tap ownership. The owner is running tests; this batch
+  has source review only. Apple compilation and device visualization remain unverified.
+
 ### FORMANT pitch, link and robot (2026-12-13)
 - FORMANT now adds an independent ±24 semitone PITCH control using the existing pitch-synchronous
   shifter and tracker, LINK to move its cepstral formant envelope with the changed pitch, and
@@ -895,7 +906,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 ### 11. Creative stock plug-ins
 | Plug-in | Status | Notes |
 |---|---|---|
-| SUPER SAMPLER | Built | Batch 3; A/B, modulation router and input-vs-output spectrum still open; Device for feel |
+| SUPER SAMPLER | Partial | Batch 3 and pre/post spectrum batch; A/B and modulation router compatibility remain open; Device for feel |
 | DUST | Built | Batch 11; Audio FX with sample import, not a MIDI instrument; Device for feel |
 | SHAPESHIFT | Built | Batch 4; downward formant moves land short; A/B and modulation router open; Device for real voices |
 | FRACTURE | Built | Batch 12; own step engine (TIMEBOMB's time line can't carry chance, ratchet, pitch, filter); Device for feel |
