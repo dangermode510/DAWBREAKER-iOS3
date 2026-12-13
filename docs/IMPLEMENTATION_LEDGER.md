@@ -18,6 +18,25 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### FORMANT pitch, link and robot (2026-12-13)
+- FORMANT now adds an independent ±24 semitone PITCH control using the existing pitch-synchronous
+  shifter and tracker, LINK to move its cepstral formant envelope with the changed pitch, and
+  ROBOT to snap tracked notes to the nearest chromatic semitone. The original SHIFT and TILT
+  remain separate. The original dry path and pitched/formant path share the reported window plus
+  shifter latency. Pitch tracking rests when neither pitch nor robot is active; buffers are
+  prepared outside rendering. Sources: `Engine/Kit/FormantDSP.swift`, `Stock/Kit/KitEffects.swift`,
+  `Resources/PluginFaces/dbface_rebuilt.js`. Regression source: `Tests/KitSelfTest.swift`.
+- The source and JavaScript syntax were reviewed, but the owner requested to execute tests
+  personally. Audible quality, on-device latency and Apple compilation remain unverified.
+
+### Offline polyphonic onset restoration (2026-12-13)
+- The existing phase vocoder now restores a short original-speed attack around each mapped
+  transient after overlap normalization. A shared stereo crossfade preserves left/right balance;
+  the original sample remains unmodified. This path runs only during offline rendering.
+  Source: `Engine/StretchEngine.swift`. Regression source: `Tests/FlexSelfTest.swift` checks
+  a stretched stereo impulse at its mapped sample. The regression was added but not run at
+  the owner's request. Comparative quality against other DAWs remains unmeasured.
+
 ### Q-Sampler pad learn, time controls, horizontal FX wheel and stereo meters (2026-12-13)
 - Hot Cue MIDI learn now waits for an onscreen target pad, binds that pad to the next controller
   note or CC press, saves each pairing in its own undo step, and stays in learn mode until exited.

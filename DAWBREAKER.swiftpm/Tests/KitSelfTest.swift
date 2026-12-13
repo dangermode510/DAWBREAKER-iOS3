@@ -716,13 +716,14 @@ enum KitSelfTest {
          ("BUS COMP", { CompBusDSP() }, CompBus.ix)]
     }
 
-    /// FORMANT: at rest a wire delayed by its latency; SHIFT moves the formants and not the pitch;
-    /// TILT brightens or darkens; DRIVE saturates; every rate stays finite.
+    /// FORMANT: independent pitch/formant movement, LINK and ROBOT, aligned dry path,
+    /// SHIFT, TILT and DRIVE; every rate stays finite.
     static func vocalFormant(_ check: (Bool, String) -> Void) {
         let d = VocalFormantDSP()
         d.prepare(sampleRate: rate, maximumFrames: block)
         let lat = d.latencySamples
-        check(lat == 1024, "R FORMANT: latency is one window (\(lat) samples at 48 kHz)")
+        check(lat == VocalFormant.latency(sampleRate: rate) && lat == 1024 + PitchLineShifter.baseDelay(rate) - 1,
+              "R FORMANT: latency includes the window and pitch shifter (\(lat) samples at 48 kHz)")
         // A 200 Hz voice with formants at 800 Hz and 1.8 kHz.
         let source: (Int) -> (Float, Float) = { i in
             let phase = 2 * Double.pi * 200 * Double(i) / rate
@@ -741,6 +742,21 @@ enum KitSelfTest {
               "R FORMANT: at rest it is a bit-exact wire, delayed by its latency")
         let dry = runEffect(VocalFormantDSP(), VocalFormant.ix, ["formant.shift": 8, "formant.mix": 0], seconds: 0.2, signal: source)
         check(dry.0.indices.allSatisfy { dry.0[$0] == delayed($0).0 }, "R FORMANT: MIX 0 is a bit-exact delayed wire")
+        let raised = runEffect(VocalFormantDSP(), VocalFormant.ix, ["formant.pitch": 12], seconds: 1,
+                               signal: sine(220)).0
+        check(sane(raised) && abs(pitchOf(raised) - 440) < 12,
+              "R FORMANT: PITCH raises the voice without requiring a formant shift")
+        let robot = runEffect(VocalFormantDSP(), VocalFormant.ix, ["formant.robot": 1], seconds: 1,
+                              signal: sine(223)).0
+        check(sane(robot) && abs(pitchOf(robot) - 220) < 6,
+              "R FORMANT: ROBOT snaps a tracked voice toward its nearest chromatic note")
+        let linked = runEffect(VocalFormantDSP(), VocalFormant.ix,
+                               ["formant.pitch": 7, "formant.link": 1], seconds: 0.8, signal: source).0
+        let unlinked = runEffect(VocalFormantDSP(), VocalFormant.ix,
+                                 ["formant.pitch": 7], seconds: 0.8, signal: source).0
+        let linkDifference = zip(linked.suffix(9_600), unlinked.suffix(9_600)).reduce(0.0) { $0 + Double(abs($1.0 - $1.1)) }
+        check(sane(linked) && linkDifference > 1,
+              "R FORMANT: LINK moves the formant envelope with pitch; off keeps it independent")
         // Harmonic levels over the last 0.2 s (Goertzel at each harmonic of 200 Hz).
         func harmonics(_ x: [Float]) -> [Double] {
             let tail = x.suffix(9_600)

@@ -355,11 +355,12 @@ enum KitEffects {
 
     static let vocalFormant: KitDefinition = {
         let d = KitDefinition(typeID: "danger.vocalformant", name: "FORMANT",
-                              subtitle: "Vocal formant shifter · shift and tilt the voice, the pitch stays", kind: .audioEffect, category: .pitch,
+                              subtitle: "Vocal pitch and formants · independent, linked or robotic", kind: .audioEffect, category: .pitch,
                               tags: ["formant", "formant shift", "formant shifter", "vocal", "voice", "timbre", "character", "gender",
                                      "chipmunk", "deep voice", "throat", "tilt", "xy pad", "drive", "saturation", "modern vocal"],
                               params: VocalFormant.params,
-                              sections: [KitSection("VOICE", [.big("formant.shift"), .big("formant.tilt")]),
+                              sections: [KitSection("VOICE", [.big("formant.pitch"), .big("formant.shift"),
+                                                             .toggle("formant.link"), .toggle("formant.robot"), .big("formant.tilt")]),
                                          KitSection("OUTPUT", [.knob("formant.drive"), .knob("formant.mix"), .knob("formant.output")])],
                               effect: { VocalFormantDSP() })
         d.accent = Color(red: 0.75, green: 0.57, blue: 1)

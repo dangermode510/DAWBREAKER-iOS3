@@ -659,8 +659,46 @@ enum StretchEngine {
             let g = 1 / max(norm[i], 0.25)
             outLeft[i] *= g; outRight[i] *= g
         }
+        restoreAttacks(left: left, right: right, frames: frames, sampleRate: sampleRate,
+                       timeline: timeline, marks: resets, outLeft: outLeft, outRight: outRight)
         progress(1)
         return true
+    }
+
+    /// A long FFT window spreads a sharp attack across neighbouring output frames even after
+    /// phase reset. Restore a brief original-speed onset at each mapped transient, with the
+    /// same crossfade for both channels. This is offline only and never edits source audio.
+    private static func restoreAttacks(left: UnsafePointer<Float>, right: UnsafePointer<Float>, frames: Int,
+                                       sampleRate: Double, timeline: StretchTimeline, marks: [Int],
+                                       outLeft: UnsafeMutablePointer<Float>, outRight: UnsafeMutablePointer<Float>) {
+        guard !marks.isEmpty else { return }
+        let pre = max(1, Int((sampleRate * 0.003).rounded()))
+        let attack = max(1, Int((sampleRate * 0.006).rounded()))
+        let maxTail = max(1, Int((sampleRate * 0.018).rounded()))
+        var previousTarget = -pre - attack
+        for (index, mark) in marks.enumerated() {
+            let target = Int(timeline.target(atSource: Double(mark)).rounded())
+            guard target - previousTarget >= pre + attack else { continue }
+            let next = index + 1 < marks.count
+                ? Int(timeline.target(atSource: Double(marks[index + 1])).rounded()) : timeline.targetLength
+            guard next - target > attack + 2 else { continue }
+            let tail = min(maxTail, next - target - attack - 1)
+            for relative in -pre..<(attack + tail) {
+                let output = target + relative, source = mark + relative
+                guard output >= 0, output < timeline.targetLength, source >= 0, source < frames else { continue }
+                let weight: Float
+                if relative < 0 {
+                    weight = Float(0.5 - 0.5 * cos(Double.pi * Double(relative + pre) / Double(pre)))
+                } else if relative < attack {
+                    weight = 1
+                } else {
+                    weight = Float(0.5 + 0.5 * cos(Double.pi * Double(relative - attack) / Double(tail)))
+                }
+                outLeft[output] += (left[source] - outLeft[output]) * weight
+                outRight[output] += (right[source] - outRight[output]) * weight
+            }
+            previousTarget = target
+        }
     }
 }
 

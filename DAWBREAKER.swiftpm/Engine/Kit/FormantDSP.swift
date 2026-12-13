@@ -1,14 +1,17 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - FORMANT: vocal formant shifter (stock Audio FX)
+// MARK: - FORMANT: vocal pitch and formant shifter (stock Audio FX)
 //
 // A voice is a buzz (the pitch and its harmonics) shaped by the throat and mouth: the spectral
 // envelope, whose peaks are the formants. FORMANT lifts that envelope off the sound, moves it,
-// and lays it back on the same buzz, so the voice gets smaller or bigger, brighter or darker,
-// while the notes stay exactly where they were sung.
+// and lays it back on the pitched or original voice. PITCH changes the notes separately from
+// SHIFT, which changes the vowel shape.
 //
 //   SHIFT   −12 … +12 st   the whole envelope up (smaller, younger) or down (bigger, deeper).
+//   PITCH   −24 … +24 st   pitch-synchronous note movement, independent of SHIFT.
+//   LINK                    moves the formant envelope with PITCH for natural transposition.
+//   ROBOT                   snaps the tracked voice to the nearest chromatic note.
 //   TILT    −100 … +100 %  the envelope's balance: up brightens the upper formants and air,
 //                          down warms the chest; ±7.2 dB at ±3 octaves from 1 kHz, ±12 dB at most.
 //   DRIVE   0 … 100 %      warm saturation on the shifted voice, up to 20 dB into the curve.
@@ -21,14 +24,15 @@ import Foundation
 //   1. The envelope (every second hop, ~11 ms): the mono spectrum's log magnitude, its cepstrum (one inverse FFT), liftered
 //      to the first 1.4 ms of quefrency with a cosine edge (a voice's pitch period is longer, so
 //      the harmonics drop out and the formants stay), and back (one forward FFT).
-//   2. The moved envelope: each bin reads the envelope at its frequency ÷ 2^(SHIFT / 12).
+//   2. The moved envelope: each bin reads the envelope at its frequency ÷ 2^(SHIFT / 12),
+//      optionally adding the smoothed pitch movement when LINK is on.
 //   3. Each bin's gain is moved envelope − envelope + TILT (in log), held within −30 … +24 dB,
-//      and the same gain goes on L and R, so the stereo image and the pitch are untouched.
-// Then one inverse FFT and overlap-add. Latency = N (the slot delays the dry path by it and the
-// app compensates). The dry path inside is the input delayed by N, so MIX blends in time.
+//      and the same gain goes on L and R, preserving the stereo image.
+// Then one inverse FFT and overlap-add. Latency = N + the pitch shifter's resting delay;
+// the dry input and pitched reference are delayed to match for MIX and stage crossfades.
 //
-// With SHIFT and TILT at 0 no FFT runs at all: the spectral stage is the delayed input, and with
-// DRIVE 0 and MIX or the stage at rest the output is the input, delayed, bit for bit. Turning the
+// With SHIFT and TILT at 0 and LINK off no FFT runs: the spectral stage is the pitched input.
+// With PITCH, ROBOT and DRIVE also off the output is the input, delayed, bit for bit. Turning the
 // stage on warms its frames for one window before fading in over 20 ms, so it never clicks.
 // Allocation happens in `prepare` (main thread). Nothing in `process` allocates.
 
@@ -38,14 +42,21 @@ enum VocalFormant {
         .knob("formant.tilt", "TILT", -100, 100, 0, .percent),
         .knob("formant.drive", "DRIVE", 0, 100, 0, .percent),
         .knob("formant.mix", "MIX", 0, 100, 100, .percent),
-        .knob("formant.output", "OUTPUT", -12, 12, 0, .decibels)
+        .knob("formant.output", "OUTPUT", -12, 12, 0, .decibels),
+        // Appended to keep older saved value arrays aligned with SHIFT/TILT/DRIVE/MIX/OUTPUT.
+        .knob("formant.pitch", "PITCH", -24, 24, 0),
+        .toggle("formant.link", "LINK"),
+        .toggle("formant.robot", "ROBOT")
     ]
     static let ix = KitIndex(params)
     static let shift = ix["formant.shift"], tilt = ix["formant.tilt"], drive = ix["formant.drive"]
+    static let pitch = ix["formant.pitch"], link = ix["formant.link"], robot = ix["formant.robot"]
     static let mix = ix["formant.mix"], output = ix["formant.output"]
 
     static func fftSize(sampleRate: Double) -> Int { sampleRate <= 50_000 ? 1024 : sampleRate <= 100_000 ? 2048 : 4096 }
-    static func latency(sampleRate: Double) -> Int { fftSize(sampleRate: sampleRate) }
+    static func latency(sampleRate: Double) -> Int {
+        fftSize(sampleRate: sampleRate) + PitchLineShifter.baseDelay(sampleRate) - 1
+    }
     static let overlap = 4
     /// The lifter: quefrencies kept for the envelope (seconds).
     static let lifterSeconds = 0.0014
@@ -88,9 +99,20 @@ final class VocalFormantDSP: KitEffectDSP {
     /// Per bin: octaves from the tilt pivot. Per quefrency: the lifter's weight.
     private var octaves: UnsafeMutablePointer<Float>!, lifter: UnsafeMutablePointer<Float>!
     private var lifterLength = 0
-    /// The input delayed by N: the dry path.
+    /// The original input delayed by the reported latency: the dry path.
     private var dryL: UnsafeMutablePointer<Float>!, dryR: UnsafeMutablePointer<Float>!
     private var dryAt = 0
+    /// The pitched path's dry reference, N samples behind the pitch shifter.
+    private var pitchedL: UnsafeMutablePointer<Float>!, pitchedR: UnsafeMutablePointer<Float>!
+    private var pitchedAt = 0
+    private var tracker = PitchLineTracker()
+    private var shifter = PitchLineShifter()
+    private var pitchRatio: Float = 1
+    private var linkedPitch: Float = 0
+    private var tracking = false
+    private var lastRobotHz: Float = -1
+    private var robotCorrection: Float = 0
+    private var robotRatio: Float = 1
     private var fill = 0
     private var madeTilt = Float.nan
 
@@ -116,7 +138,7 @@ final class VocalFormantDSP: KitEffectDSP {
     private func free() {
         guard prepared else { return }
         for p in [window, frameL, frameR, inL, inR, outL, outR, accL, accR, zRe, zIm, cRe, cIm,
-                  aR, aI, bR, bI, env, tiltLog, octaves, lifter, dryL, dryR] { p?.deallocate() }
+                  aR, aI, bR, bI, env, tiltLog, octaves, lifter, dryL, dryR, pitchedL, pitchedR] { p?.deallocate() }
         prepared = false
     }
 
@@ -147,7 +169,10 @@ final class VocalFormantDSP: KitEffectDSP {
             let t = Double(q) <= flat ? 0 : (Double(q) - flat) / (Double(lifterLength) - flat)
             lifter[q] = Float(0.5 + 0.5 * cos(Double.pi * min(t, 1)))
         }
-        dryL = buf(n); dryR = buf(n)
+        dryL = buf(latencySamples); dryR = buf(latencySamples)
+        pitchedL = buf(n); pitchedR = buf(n)
+        tracker.prepare(sampleRate: sampleRate)
+        shifter.prepare(sampleRate: sampleRate)
         hopCoef = Float(1 - exp(-Double(hop) / (0.02 * sampleRate)))
         glide = Float(1 - exp(-1 / (ControlGlide.seconds * sampleRate)))
         stageGlide = Float(1 - exp(-1 / (0.02 * sampleRate)))
@@ -157,9 +182,12 @@ final class VocalFormantDSP: KitEffectDSP {
 
     func reset() {
         guard prepared else { return }
-        for p in [frameL, frameR, accL, accR, dryL, dryR] { p!.update(repeating: 0, count: n) }
+        for p in [frameL, frameR, accL, accR, pitchedL, pitchedR] { p!.update(repeating: 0, count: n) }
+        dryL.update(repeating: 0, count: latencySamples); dryR.update(repeating: 0, count: latencySamples)
         for p in [inL, inR, outL, outR] { p!.update(repeating: 0, count: hop) }
-        dryAt = 0; fill = 0
+        dryAt = 0; pitchedAt = 0; fill = 0
+        tracker.reset(); shifter.reset(); tracking = false; pitchRatio = 1; linkedPitch = 0
+        lastRobotHz = -1; robotCorrection = 0; robotRatio = 1
         running = false; warmed = 0; envelopeAge = 0; stage = 0; stageTarget = 0
         shift = 0; tilt = 0; madeTilt = .nan
         wet = 1; drive = 0; gain = 1
@@ -178,16 +206,20 @@ final class VocalFormantDSP: KitEffectDSP {
     func process(_ block: StereoBlock, _ v: KitValues) {
         guard prepared, block.frames > 0 else { return }
         let targetShift = min(max(v.f(VocalFormant.shift), -12), 12)
+        let targetPitch = min(max(v.f(VocalFormant.pitch), -24), 24)
+        let linked = v.on(VocalFormant.link), robot = v.on(VocalFormant.robot)
+        let baseRatio = powf(2, targetPitch / 12)
+        let needsTracking = abs(targetPitch) > 0.0005 || robot
         let targetTilt = min(max(v.f(VocalFormant.tilt), -100), 100)
         let targetWet = MixLaw.wet(v.f(VocalFormant.mix) / 100)
         let targetDrive = min(max(v.f(VocalFormant.drive) / 100, 0), 1)
         let targetGain = powf(10, min(max(v.f(VocalFormant.output), -12), 12) / 20)
         if fresh { wet = targetWet; drive = targetDrive; gain = targetGain; fresh = false }
-        let wantsStage = abs(targetShift) > 0.0005 || abs(targetTilt) > 0.005
+        let wantsStage = abs(targetShift) > 0.0005 || abs(targetTilt) > 0.005 || (linked && (abs(targetPitch) > 0.0005 || robot))
         if wantsStage && !running {
             // Start from where the settings are; the stage fades in once its frames are full.
             running = true; warmed = 0
-            shift = targetShift; tilt = targetTilt
+            shift = targetShift + (linked ? targetPitch : 0); tilt = targetTilt
         }
         stageTarget = wantsStage && warmed >= VocalFormant.overlap ? 1 : 0
         var inPeak: Float = 0, outPeak: Float = 0
@@ -197,12 +229,35 @@ final class VocalFormantDSP: KitEffectDSP {
             let m = min(hop - fill, frames - i)
             for k in 0..<m {
                 let x = block.left[i + k], y = block.right[i + k]
-                inL[fill + k] = x; inR[fill + k] = y
+                if needsTracking {
+                    if !tracking { tracker.reset(); tracking = true }
+                    tracker.push((x + y) * 0.5)
+                } else { tracking = false }
+                let hz = tracking ? tracker.hz : 0
+                if hz != lastRobotHz {
+                    lastRobotHz = hz
+                    if hz > 0 {
+                        let note = 69 + 12 * log2f(hz / 440)
+                        robotCorrection = note.rounded() - note
+                        robotRatio = powf(2, robotCorrection / 12)
+                    } else { robotCorrection = 0; robotRatio = 1 }
+                }
+                let desiredPitch = targetPitch + (robot ? robotCorrection : 0)
+                let desiredRatio = baseRatio * (robot ? robotRatio : 1)
+                pitchRatio += (desiredRatio - pitchRatio) * glide
+                linkedPitch += (desiredPitch - linkedPitch) * glide
+                shifter.ratio = pitchRatio
+                let period = hz > 0 ? Float(sampleRate) / hz : 0
+                let (px, py) = shifter.process(x, y, period: period)
+                inL[fill + k] = px; inR[fill + k] = py
                 inPeak = max(inPeak, max(abs(x), abs(y)))
-                // The dry path: the input N samples ago.
+                // Dry stays at the original pitch; both paths report the same total latency.
                 let dl = dryL[dryAt], dr = dryR[dryAt]
                 dryL[dryAt] = x; dryR[dryAt] = y
-                dryAt = dryAt + 1 == n ? 0 : dryAt + 1
+                dryAt = dryAt + 1 == latencySamples ? 0 : dryAt + 1
+                let pl = pitchedL[pitchedAt], pr = pitchedR[pitchedAt]
+                pitchedL[pitchedAt] = px; pitchedR[pitchedAt] = py
+                pitchedAt = pitchedAt + 1 == n ? 0 : pitchedAt + 1
                 stage += (stageTarget - stage) * stageGlide
                 if abs(stageTarget - stage) < 1e-6 { stage = stageTarget }
                 wet += (targetWet - wet) * glide
@@ -211,8 +266,8 @@ final class VocalFormantDSP: KitEffectDSP {
                 if abs(targetWet - wet) < 1e-7 { wet = targetWet }
                 if abs(targetDrive - drive) < 1e-7 { drive = targetDrive }
                 if abs(targetGain - gain) < 1e-7 { gain = targetGain }
-                var sl = dl, sr = dr
-                if stage > 0 { sl += (outL[fill + k] - dl) * stage; sr += (outR[fill + k] - dr) * stage }
+                var sl = pl, sr = pr
+                if stage > 0 { sl += (outL[fill + k] - pl) * stage; sr += (outR[fill + k] - pr) * stage }
                 if drive > 0 { (sl, sr) = saturate(sl, sr) }
                 var yl = dl, yr = dr
                 if wet != 0 { yl += (sl - dl) * wet; yr += (sr - dr) * wet }
@@ -225,7 +280,7 @@ final class VocalFormantDSP: KitEffectDSP {
             i += m
             if fill == hop {
                 fill = 0
-                runHop(targetShift: targetShift, targetTilt: targetTilt, wantsStage: wantsStage)
+                runHop(targetShift: targetShift + (linked ? linkedPitch : 0), targetTilt: targetTilt, wantsStage: wantsStage)
             }
         }
         peakIn = inPeak; peakOut = outPeak

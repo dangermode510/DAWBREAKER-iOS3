@@ -155,6 +155,25 @@ enum FlexSelfTest {
                   "R POLYPHONIC: ×\(f) must keep A3, C4, E4 at their levels (got \(on.map { String(format: "%.2f", $0) }), between \(String(format: "%.3f", off)))")
         }
 
+        // The long polyphonic FFT may smear a hit before or after its target. A mapped
+        // attack uses the original stereo samples at its onset, then returns to the vocoder.
+        do {
+            var l = [Float](repeating: 0, count: 22_050), r = l
+            l[10_000] = 1; r[10_000] = 0.4
+            let timeline = StretchTimeline.uniform(sourceLength: l.count, factor: 2)
+            var outL = [Float](repeating: 0, count: timeline.targetLength), outR = outL
+            l.withUnsafeBufferPointer { lp in r.withUnsafeBufferPointer { rp in
+                outL.withUnsafeMutableBufferPointer { a in outR.withUnsafeMutableBufferPointer { b in
+                    _ = StretchEngine.render(left: lp.baseAddress!, right: rp.baseAddress!, frames: l.count,
+                                             sampleRate: rate, timeline: timeline, mode: .polyphonic,
+                                             transients: [10_000], outLeft: a.baseAddress!, outRight: b.baseAddress!)
+                } }
+            } }
+            check(abs(outL[20_000] - 1) < 1e-5 && abs(outR[20_000] - 0.4) < 1e-5
+                  && outL.allSatisfy(\.isFinite) && outR.allSatisfy(\.isFinite),
+                  "R POLYPHONIC: restored transient lands at the mapped sample with its stereo balance")
+        }
+
         // Stereo holds: a left-only and a right-only note stay on their own sides.
         do {
             let l = tone([220], seconds: 1.5, amp: 0.2), r = tone([330], seconds: 1.5, amp: 0.2)

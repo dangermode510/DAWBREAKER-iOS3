@@ -11,7 +11,7 @@ const REBUILT=['FORMANT'];
    Up = smaller voice (SHIFT +), down = bigger (SHIFT −); right = brighter (TILT +), left = warmer.
    Press anywhere on the pad and the dot jumps there and follows the finger; double-tap centres it.
    The envelope screen draws the live input's envelope and where FORMANT moves it, with the same
-   law as the plug-in (Engine/Kit/FormantDSP.swift): the shift in octaves, TILT ±2.4 dB an octave
+   law as the plug-in (Engine/Kit/FormantDSP.swift): SHIFT plus linked PITCH, TILT ±2.4 dB an octave
    from 1 kHz, never past ±12 dB. */
 {
 const FM_PAD='Shift and tilt',FM_M=24,FM_TAP=320;
@@ -48,8 +48,8 @@ const fmPad=(g,w,h,F)=>{const st=F.st,m=FM_M,pw=w-2*m,ph=h-2*m,u=F.n[F.ix.TILT],
  T(g,'Tilt',w-m+4-58,m-12,12,DIM,'right');T(g,show(F.P[F.ix.TILT],u),w-m+4,m-12,13,INK,'right',700)};
 /* the envelope: the voice's shape coming in (dashed) and going out (lit), F1–F3 marked where they land */
 const fmEnvScreen=(g,w,h,F)=>plot(g,w,h,{l:34,b:20},(pw,ph)=>{aDb(g,pw,ph,0,-72,12);aHz(g,pw,ph);
- const du=F.g('SHIFT')/12/Math.log2(16000/30),lift=10,Y=d=>cl(-d/78,0,1.02)*ph,n=Math.round(pw/4);
- const cache=F.st.fmc||(F.st.fmc=new Float32Array(n+1));for(let i=0;i<=n;i++)cache[i]=fmEnv(i/n,10)+lift;
+ const du=(F.g('SHIFT')+(F.g('LINK')?F.g('PITCH'):0))/12/Math.log2(16000/30),lift=10,Y=d=>cl(-d/78,0,1.02)*ph,n=Math.max(1,Math.round(pw/4));
+ const cache=F.st.fmc&&F.st.fmc.length===n+1?F.st.fmc:(F.st.fmc=new Float32Array(n+1));for(let i=0;i<=n;i++)cache[i]=fmEnv(i/n,10)+lift;
  const at=u=>{const x=cl(u)*n,i=Math.min(n-1,x|0);return mix(cache[i],cache[i+1],x-i)};
  const out=u=>at(u-du)+fmTilt(F,uHz(u));
  clip(g,pw,ph,()=>{pl(g,n,u=>[u*pw,Y(xs(u))],'rgba(255,255,255,.18)',1,ph,'rgba(255,255,255,.045)');
@@ -57,9 +57,9 @@ const fmEnvScreen=(g,w,h,F)=>plot(g,w,h,{l:34,b:20},(pw,ph)=>{aDb(g,pw,ph,0,-72,
   pl(g,n,u=>[u*pw,Y(out(u))],null,0,ph,gv(g,0,ph,A(F.a,.42),A(F.a,.12),A(F.a,.02)));pl(g,n,u=>[u*pw,Y(out(u))],F.a,2.4);
   [[500,'F1'],[1500,'F2'],[2500,'F3']].forEach(([hz,l])=>{const u0=hzU(hz),u1=u0+du;if(u1<0||u1>1)return;const y0=Y(at(u0)),y1=Y(out(u1));
    sg(g,u0*pw,y0,u1*pw,y1,A(F.b,.7),1.2);ci(g,u0*pw,y0,3.5,'#fff');ci(g,u1*pw,y1,6.5,'#0a0d11',F.a,2);T(g,l,u1*pw,y1-15,12,INK,'center')})})});
-sface('FORMANT','#bf91ff','#7fd6d0','Vocal formant shifter','SHIFT,-12,12,0,st;TILT,-100,100,0,%;DRIVE,0,100,0,%;MIX,0,100,100,%;OUTPUT,-12,12,0,dB',
+sface('FORMANT','#bf91ff','#7fd6d0','Vocal formant and pitch shifter','SHIFT,-12,12,0,st;TILT,-100,100,0,%;DRIVE,0,100,0,%;MIX,0,100,100,%;OUTPUT,-12,12,0,dB;PITCH,-24,24,0,st;LINK?0;ROBOT?0',
  F=>C([1,R([1.25,Sc(FM_PAD,fmPad,{ptr:fmPtr})],[1,C([1.25,Sc('Vocal envelope',fmEnvScreen)],[1,Sc('Output',WAVE({sec:3}))])])],
-      [150,R([2.2,Pl('Voice',['SHIFT','TILT'],{big:36})],[1.2,Pl('Colour',['DRIVE'],{big:36})],[2.2,Pl('',['MIX','OUTPUT'],{big:36})])]),
- {idea:'One pad for the voice: drag up to make it smaller, down to make it bigger, right to brighten, left to warm. The envelope shows the formants moving; the pitch never does.'});
+      [150,R([2,Pl('Pitch',['PITCH','LINK','ROBOT'],{big:34})],[2,Pl('Formant',['SHIFT','TILT'],{big:34})],[1,Pl('Colour',['DRIVE'],{big:34})],[1.8,Pl('',['MIX','OUTPUT'],{big:34})])]),
+ {idea:'Pitch and formant movement are independent. Link follows the pitched voice; Robot snaps a tracked note to the chromatic grid.'});
 {const F=FACES.find(f=>f.name==='FORMANT');if(F)F.P[F.ix.SHIFT].fine=1}
 }
