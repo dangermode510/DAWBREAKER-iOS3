@@ -224,8 +224,20 @@ extension SelfTest {
 
         // Save / restore, and older saves with missing fields.
         var full = QSPatch(); full.mode = .slice; full.slices = [0, 0.5]; full.mods[2].target = .cutoff; full.lfo2.sync = true
+        full.followTempo = true; full.originalTempo = 93; full.speed = 3
+        full.hotCuesOn = true; full.hotCues[0] = 0.25; full.cuePads[0].time.speed = 0.75
         if let d = QuickSamplerStock.encode(full), let back = try? JSONDecoder().decode(QSPatch.self, from: d) {
             check(back == full, "R Q-SAMPLER: the patch must round-trip through the project")
+            let reopened = QuickSamplerInstance()
+            reopened.restore(d)
+            check(reopened.patch == full && reopened.stateData().flatMap { try? JSONDecoder().decode(QSPatch.self, from: $0) } == full,
+                  "R QS RECALL: Follow Tempo, speed and cue stretch settings survive instance restoration")
+            let diagnostic = reopened.recallDiagnostic(saved: full)
+            check(diagnostic["savedSettingsMatchLive"] as? Bool == true && diagnostic["sourceFrames"] as? Int == 0,
+                  "R QS RECALL: diagnostics distinguish matching settings from a source that has not loaded")
+            reopened.restore(Data("{".utf8))
+            check(reopened.patch == QSPatch() && reopened.status != nil,
+                  "R QS RECALL: corrupt saved settings cannot leave another project's sound active silently")
         } else { check(false, "R Q-SAMPLER: the patch must encode") }
         let partial = try? JSONDecoder().decode(QSPatch.self, from: Data("{\"rootKey\":30}".utf8))
         check(partial?.rootKey == 30 && partial?.mods.count == QSPatch.modSlots, "R Q-SAMPLER: a save missing fields must open with defaults")
@@ -247,6 +259,30 @@ extension SelfTest {
         let wav = folder.appendingPathComponent("Fat Kick.wav")
         let tone = (0..<4800).map { Float(0.5 * sin(2 * Double.pi * 55 * Double($0) / 48_000)) }
         try? QuickSamplerInstance.writeWAV(left: tone, right: tone, rate: 48_000, to: wav)
+        // A partial render left by an interrupted launch cannot be reused as a playable sound.
+        if let cache = QSStretchCache.destination(source: wav, rate: 0.5) {
+            let otherRate = QSStretchCache.destination(source: wav, rate: 0.75)
+            check(otherRate != cache, "R QS RECALL: tempo ratio changes the stretch cache identity")
+            try? Data([0, 1, 2, 3]).write(to: cache)
+            check(!QSStretchCache.valid(cache, source: wav, rate: 0.5), "R QS RECALL: an incomplete stretch is rejected")
+            let repaired = QSStretchCache.loadOrRender(source: wav, rate: 0.5, engineRate: 48_000)
+            check(repaired?.frames == 9600 && QSStretchCache.valid(cache, source: wav, rate: 0.5),
+                  "R QS RECALL: an interrupted cache is replaced with a complete pitch-preserving render")
+            if let repaired, repaired.frames >= 8400 {
+                let samples = (0..<repaired.frames).map { repaired.left[$0] }
+                check(samples.allSatisfy { $0.isFinite } && qsRMS(samples[1200..<8400]) > 0.03,
+                      "R QS RECALL: a repaired stretch contains finite audible samples")
+            } else { check(false, "R QS RECALL: repaired sound must be long enough to measure") }
+            let reopened = QSStretchCache.loadOrRender(source: wav, rate: 0.5, engineRate: 48_000)
+            check(reopened?.frames == repaired?.frames, "R QS RECALL: reopening uses the same complete sound")
+            let attributes = try? FileManager.default.attributesOfItem(atPath: wav.path)
+            let originalModified = attributes?[.modificationDate] as? Date
+            let changed = Date(timeIntervalSince1970: (originalModified?.timeIntervalSince1970 ?? 0) + 60)
+            try? FileManager.default.setAttributes([.modificationDate: changed], ofItemAtPath: wav.path)
+            check(QSStretchCache.destination(source: wav, rate: 0.5) != cache,
+                  "R QS RECALL: changing the source invalidates its old stretch cache")
+            try? FileManager.default.removeItem(at: cache)
+        } else { check(false, "R QS RECALL: source revision must produce a stretch cache identity") }
         let payload = DragPayload(kind: .sample, fileURL: wav)
         let plain = Track(name: "PLAIN", kind: .audio)
         s.edit("QS drop target") { $0.tracks.append(plain) }

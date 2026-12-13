@@ -85,6 +85,21 @@ struct AppGeneralPane: View {
                             ]
                             if let revision = BuildInfo.sourceCommit { payload["sourceCommit"] = revision }
                             if let interrupted { payload["previousRunInterrupted"] = interrupted }
+                            // Read only when diagnostics is requested; no sampler monitoring timer.
+                            payload["qSamplerRecall"] = session.project.tracks.compactMap { track -> [String: Any]? in
+                                guard let instrument = track.instrument,
+                                      instrument.source.internalTypeID == QuickSamplerStock.typeID else { return nil }
+                                let saved = instrument.auState.flatMap { try? JSONDecoder().decode(QSPatch.self, from: $0) }
+                                var item: [String: Any] = ["track": track.name, "instrumentID": instrument.instanceID.uuidString]
+                                if let live = session.engine.stockInstance(for: instrument.instanceID) as? QuickSamplerInstance {
+                                    item["liveInstanceLoaded"] = true
+                                    item.merge(live.recallDiagnostic(saved: saved)) { _, new in new }
+                                } else {
+                                    item["liveInstanceLoaded"] = false
+                                    item["savedSettingsAvailable"] = saved != nil
+                                }
+                                return item
+                            }
                             if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) {
                                 diagnosticJSON = String(data: data, encoding: .utf8)
                             }

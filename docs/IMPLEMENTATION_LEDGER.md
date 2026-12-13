@@ -18,6 +18,11 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Q Sampler project recall and Follow Tempo audio (2026-12-13)
+- Traced saved `QSPatch` decoding through sample load, tempo render and voice publication. The patch decoder already preserves saved pitch, cue and speed settings; the weak path was the disposable Follow Tempo audio. Its cache name used only a sample filename and ratio, accepted any existing file and allowed overlapping writes. A reopened project could therefore decode a partial or obsolete stretch.
+- `Stock/QuickSamplerStock.swift` now keys stretch copies by source path, size, modification time, ratio and cache version; validates frame count, rate and channel format; renders into a temporary file and publishes it only after validation. A serial worker and one outstanding job per sampler prevent overlapping writes. Sample/tempo changes invalidate old jobs; a failed render keeps the original sound and avoids repeated render attempts. Corrupt patch data resets that instance and shows an error instead of retaining another project's sound. The stretch cache prunes old copies toward 512 MiB after a render, retaining the current file, and idle/missing samples do not start a tempo timer. No file work was added to the audio callback.
+- `UI/SettingsAppPanes.swift` adds a read-on-demand `qSamplerRecall` record to the exported Full Diagnostics JSON. It lists saved/live settings agreement, source and playback frames, engine rate, song and source tempos, requested/applied stretch ratios, and any load/render status for each loaded Q Sampler. `Tests/QuickSamplerSelfTest.swift` adds diagnostic and recall checks for saved Follow Tempo/cue settings, incomplete cache rejection, finished render audio/length, cache reuse and source revision invalidation. Tests were added but not executed here per the owner's test handoff; Apple compilation and old-project listening remain device work. No DSP quality benchmark was measured.
+
 ### Spaces model catalog, targets and comparison (2026-12-13)
 - Added a searchable listening-model picker opened from Spaces' dropdown. It ships 736 distinct
   over-ear, in-ear and earbud model/variant response profiles from the pinned AutoEq `oratory1990`

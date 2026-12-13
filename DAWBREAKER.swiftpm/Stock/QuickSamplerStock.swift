@@ -94,6 +94,66 @@ enum QuickSamplerHost {
     }
 }
 
+/// Follow Tempo files are disposable. Include the source revision and algorithm version so a
+/// reopened song never inherits an older render made for another source or stretch engine.
+enum QSStretchCache {
+    private static let version = "v2"
+
+    static func destination(source: URL, rate: Double) -> URL? {
+        guard rate.isFinite, ((1.0 / 32.0)...32.0).contains(rate),
+              let attributes = try? FileManager.default.attributesOfItem(atPath: source.path),
+              let bytes = attributes[.size] as? NSNumber,
+              let modified = attributes[.modificationDate] as? Date else { return nil }
+        let identity = "\(version)|\(source.standardizedFileURL.path)|\(bytes.int64Value)|\(modified.timeIntervalSince1970.bitPattern)|\(Int((rate * 10_000).rounded()))"
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        for byte in identity.utf8 { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
+        return QuickSamplerHost.stretchFolder.appendingPathComponent(String(hash, radix: 16) + ".caf")
+    }
+
+    /// A cache hit must be a finished render, with the source's format and exact target length.
+    static func valid(_ target: URL, source: URL, rate: Double) -> Bool {
+        guard let input = try? AVAudioFile(forReading: source),
+              let output = try? AVAudioFile(forReading: target),
+              input.length > 0, output.length > 0 else { return false }
+        let factor = 1 / min(max(rate, 1.0 / 32), 32)
+        let expected = StretchTimeline.uniform(sourceLength: Int(input.length), factor: factor).targetLength
+        return output.length == Int64(expected)
+            && output.processingFormat.sampleRate == input.processingFormat.sampleRate
+            && output.processingFormat.channelCount == input.processingFormat.channelCount
+    }
+
+    /// Render beside the destination and publish only a complete file. An interrupted render
+    /// leaves its temporary file behind, never a cache hit for the next project load.
+    static func loadOrRender(source: URL, rate: Double, engineRate: Double) -> ClipBuffer? {
+        guard let target = destination(source: source, rate: rate) else { return nil }
+        if valid(target, source: source, rate: rate), let buffer = AudioClipStore.decode(target, to: engineRate) { return buffer }
+        try? FileManager.default.removeItem(at: target)
+        let temporary = target.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".caf")
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        guard (try? TimeStretch.render(source, to: temporary, rate: rate)) != nil,
+              valid(temporary, source: source, rate: rate),
+              let buffer = AudioClipStore.decode(temporary, to: engineRate) else { return nil }
+        do { try FileManager.default.moveItem(at: temporary, to: target) } catch { return nil }
+        prune(keeping: target)
+        return buffer
+    }
+
+    /// Stretch copies are rebuildable. Keep the cache bounded without touching the live engine.
+    private static func prune(keeping current: URL) {
+        let folder = current.deletingLastPathComponent()
+        guard let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey]) else { return }
+        let entries = files.compactMap { url -> (URL, Int64, Date)? in
+            guard url.pathExtension == "caf", let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+                  let size = values.fileSize else { return nil }
+            return (url, Int64(size), values.contentModificationDate ?? .distantPast)
+        }.sorted { $0.2 < $1.2 }
+        var bytes = entries.reduce(Int64(0)) { $0 + $1.1 }
+        for (url, size, _) in entries where bytes > 512 * 1024 * 1024 && url != current {
+            do { try FileManager.default.removeItem(at: url); bytes -= size } catch { continue }
+        }
+    }
+}
+
 final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableObject {
     let engine = QuickSamplerEngine()
 
@@ -135,6 +195,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     // One shared serial worker, one running and at most one pending slice request per sampler.
     // Never scan a complete sample while a knob or marker is moving.
     private static let analysisQueue = DispatchQueue(label: "DAWBREAKER.QSamplerAnalysis", qos: .utility)
+    private static let stretchQueue = DispatchQueue(label: "DAWBREAKER.QSamplerStretch", qos: .utility)
     private struct SliceJob {
         let patch: QSPatch
         let sample: ClipBuffer
@@ -148,7 +209,10 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     private var pendingSlice: SliceJob?
     private var sliceAfterGesture = false
     private var stretchGeneration = 0
+    private var stretchRunning = false
+    private var stretchingFor: (file: String, rate: Double)? = nil
     private var stretchedFor: (file: String, rate: Double)? = nil
+    private var failedStretch: (file: String, rate: Double)? = nil
     private var tempoTimer: Timer? = nil
     private var recordTimer: Timer? = nil
     private var recordedL: [Float] = []
@@ -184,8 +248,12 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     func stateData() -> Data? { QuickSamplerStock.encode(patch) }
 
     func restore(_ data: Data) {
-        guard let p = try? JSONDecoder().decode(QSPatch.self, from: data) else { return }
         synced = data
+        guard let p = try? JSONDecoder().decode(QSPatch.self, from: data) else {
+            apply(QSPatch())
+            status = "Saved Q-Sampler settings could not be read"
+            return
+        }
         apply(p)
     }
 
@@ -210,7 +278,11 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         guard data != synced else { return }
         synced = data
         if let data {
-            guard let p = try? JSONDecoder().decode(QSPatch.self, from: data) else { return }
+            guard let p = try? JSONDecoder().decode(QSPatch.self, from: data) else {
+                apply(QSPatch())
+                status = "Saved Q-Sampler settings could not be read"
+                return
+            }
             apply(p)
         } else {
             // Undone back to before the first edit of a sampler added empty (+ › Instrument).
@@ -369,6 +441,25 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     /// The engine's rate (sample positions → seconds on the face).
     var currentSampleRate: Double { sampleRate }
 
+    /// Captured only by Settings › Full Diagnostics, after the test stages. This lets an old
+    /// project's report distinguish a changed saved patch, a missing source and a bad stretch.
+    func recallDiagnostic(saved: QSPatch?) -> [String: Any] {
+        ["sampleFile": patch.sampleFile ?? "",
+         "savedSettingsAvailable": saved != nil,
+         "savedSettingsMatchLive": saved == patch,
+         "sourceFrames": sample?.frames ?? 0,
+         "playbackFrames": playing?.frames ?? 0,
+         "engineSampleRateHz": sampleRate,
+         "hostTempoBPM": hostTempo,
+         "sourceTempoBPM": patch.originalTempo,
+         "followTempo": patch.followTempo,
+         "speedIndex": patch.speed,
+         "requestedStretchRatio": wantedStretch ?? 1,
+         "appliedStretchRatio": stretchedFor?.rate ?? 1,
+         "stretchRendering": stretchRunning,
+         "status": status ?? "ready"]
+    }
+
     /// Takes a file in (Files, a Library drop; referenced or copied, QuickSamplerHost.importFile)
     /// and loads it. `scope`: its Sample Folder's bookmark.
     @discardableResult
@@ -380,6 +471,10 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
 
     private func loadSample() {
         loadGeneration += 1
+        stretchGeneration += 1
+        stretchedFor = nil
+        failedStretch = nil
+        tempoTimer?.invalidate(); tempoTimer = nil
         sliceRevision += 1
         pendingSlice = nil
         sliceAfterGesture = false
@@ -387,6 +482,8 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         guard let file = patch.sampleFile else {
             sample = nil; playing = nil; status = nil; publish(); return
         }
+        // Never let an old project's previous sample keep sounding during an asynchronous load.
+        sample = nil; playing = nil; publish()
         let rate = sampleRate
         let initial = patch
         status = "Loading…"
@@ -600,11 +697,13 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     private var wantedStretch: Double? {
         guard patch.followTempo, patch.originalTempo > 0 else { return nil }
         let r = hostTempo / patch.originalTempo * QSSpeed.value(patch.speed)
-        return abs(r - 1) < 0.002 ? nil : r
+        guard r.isFinite, r > 0 else { return nil }
+        let supported = min(max(r, 1.0 / 32), 32)
+        return abs(supported - 1) < 0.002 ? nil : supported
     }
 
     private func updateTempoWatch() {
-        if patch.followTempo {
+        if patch.followTempo && sample != nil && patch.originalTempo > 0 {
             guard tempoTimer == nil else { return }
             tempoTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.tempoTick() }
         } else {
@@ -615,33 +714,52 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     private func tempoTick() {
         guard patch.followTempo, let file = patch.sampleFile else { return }
         let want = wantedStretch ?? 1
-        let have = stretchedFor?.file == file ? stretchedFor!.rate : 1
+        if let stretchingFor, stretchingFor.file == file {
+            if abs(want - stretchingFor.rate) > 0.002 { refreshPlaying() }
+            return
+        }
+        let have = stretchedFor?.file == file ? (stretchedFor?.rate ?? 1) : 1
+        if let failedStretch, failedStretch.file == file, abs(want - failedStretch.rate) < 0.002 { return }
         if abs(want - have) > 0.002 { refreshPlaying() }
     }
 
     /// Picks what plays (the sample or a stretched copy) and publishes.
     private func refreshPlaying() {
-        guard let sample, let file = patch.sampleFile else { playing = nil; publish(); return }
+        guard let sample, let file = patch.sampleFile else {
+            stretchGeneration += 1; playing = nil; stretchedFor = nil; publish(); return
+        }
         guard let rate = wantedStretch else {
-            playing = sample; stretchedFor = nil; publish(); return
+            stretchGeneration += 1; playing = sample; stretchedFor = nil; failedStretch = nil; status = nil; publish(); return
         }
         if let s = stretchedFor, s.file == file, abs(s.rate - rate) < 0.002 { publish(); return }
+        if let failedStretch, failedStretch.file == file, abs(failedStretch.rate - rate) < 0.002 { return }
         stretchGeneration += 1
+        if playing !== sample { playing = sample; stretchedFor = nil; publish() }
+        // One render per instance. A changed tempo or sample invalidates the result; the
+        // completion starts only the latest requested render. This bounds memory and file work.
+        guard !stretchRunning else { return }
+        stretchRunning = true
+        stretchingFor = (file, rate)
         let generation = stretchGeneration
-        let target = QuickSamplerHost.stretchFolder.appendingPathComponent("\(file)-\(Int(rate * 10_000)).caf")
         let engineRate = sampleRate
         status = "Following tempo…"
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            var buffer: ClipBuffer? = nil
-            if FileManager.default.fileExists(atPath: target.path)
-                || (try? TimeStretch.render(QuickSamplerHost.fileURL(file), to: target, rate: rate)) != nil {
-                buffer = AudioClipStore.decode(target, to: engineRate)
-            }
+        Self.stretchQueue.async { [weak self] in
+            let source = QuickSamplerHost.fileURL(file)
+            let buffer = QSStretchCache.loadOrRender(source: source, rate: rate, engineRate: engineRate)
             DispatchQueue.main.async {
-                guard let self, self.stretchGeneration == generation else { return }
-                self.status = buffer == nil ? "Couldn't follow tempo" : nil
+                guard let self else { return }
+                self.stretchRunning = false
+                self.stretchingFor = nil
+                guard self.stretchGeneration == generation,
+                      self.patch.sampleFile == file,
+                      abs((self.wantedStretch ?? 1) - rate) < 0.002 else {
+                    if self.sample != nil { self.refreshPlaying() }
+                    return
+                }
+                self.status = buffer == nil ? "Tempo stretch failed — playing original" : nil
                 self.playing = buffer ?? sample
                 self.stretchedFor = buffer == nil ? nil : (file, rate)
+                self.failedStretch = buffer == nil ? (file, rate) : nil
                 self.publish()
             }
         }
