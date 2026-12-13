@@ -23,6 +23,14 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   });
   ok(r.page>=0&&r.pre1>r.pre2+.1&&r.post2>r.post1+.1,
      'SUPER SAMPLER: separate pre/post tones appear at their own frequencies '+JSON.stringify(r));
+  const ab=await p.evaluate(()=>{__posts.length=0;__dbf.compare(true);
+   const fc=document.getElementById('fc'),r=fc.getBoundingClientRect(),k=r.width/SW;
+   const ev=t=>fc.dispatchEvent(new PointerEvent(t,{pointerId:3,clientX:r.left+824*k,clientY:r.top+39*k,bubbles:true}));
+   ev('pointerdown');ev('pointerup');return{onB:FACES.find(f=>f.name==='SUPER SAMPLER').ab,
+    messages:__posts.map(x=>x.t)};
+  });
+  ok(ab.onB===true&&ab.messages.filter(x=>x==='compare').length===1&&!ab.messages.includes('set'),
+     'SUPER SAMPLER: face A/B asks the session to swap its bank '+JSON.stringify(ab));
   ok(!errs.length,'SUPER SAMPLER spectrum: no script errors '+errs[0]);await p.close()}
  // PRISM EQ
  {const{p,errs}=await page();const r=await p.evaluate(()=>{__dbf.open('PRISM EQ');const F=FACES.find(f=>f.name==='PRISM EQ');

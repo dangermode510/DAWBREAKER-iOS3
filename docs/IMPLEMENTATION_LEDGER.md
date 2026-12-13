@@ -18,6 +18,15 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Plugin face A/B bank unification (2026-12-13)
+- The spatial face's A/B key now invokes the same session bank as the native plug-in window bar.
+  The face lamp follows that bank when either key is used. This removes the face's competing,
+  unsaved local A/B state and uses the established plugin-state undo step. Sources:
+  `UI/PluginWebFace.swift`, `Resources/PluginFaces/dbface_host.js`. Regression source:
+  `tools/pluginfaces/behave.js` checks that pressing the face posts a bank swap without local
+  parameter edits. JavaScript syntax and diff review passed; browser, Apple and device checks
+  remain with the owner.
+
 ### SUPER SAMPLER pre/post spectrum (2026-12-13)
 - The face's new Spectrum page compares the effect slot's real input and output streams on
   one frequency grid. `PluginWebFaceLink` reads the existing two rings from one tap opening,
@@ -906,9 +915,9 @@ or a device report is cited. Linux checks compile only the sources they list.
 ### 11. Creative stock plug-ins
 | Plug-in | Status | Notes |
 |---|---|---|
-| SUPER SAMPLER | Partial | Batch 3 and pre/post spectrum batch; A/B and modulation router compatibility remain open; Device for feel |
+| SUPER SAMPLER | Device | Batch 3, pre/post spectrum and unified A/B face; global modulation router covers stock controls; new regression checks, device feel and Apple build pending |
 | DUST | Built | Batch 11; Audio FX with sample import, not a MIDI instrument; Device for feel |
-| SHAPESHIFT | Built | Batch 4; downward formant moves land short; A/B and modulation router open; Device for real voices |
+| SHAPESHIFT | Partial | Batch 4; generic A/B and modulation router apply, but downward formant moves still land short; Device for real voices |
 | FRACTURE | Built | Batch 12; own step engine (TIMEBOMB's time line can't carry chance, ratchet, pitch, filter); Device for feel |
 | MOTION (as MOTION PAD) | Built | Batch 14; one touch point; Device for feel |
 | PHANTOM | Built | Batch 15; each side worked on its own; Device for feel |

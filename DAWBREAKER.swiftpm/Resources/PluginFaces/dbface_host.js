@@ -92,6 +92,7 @@ window.__dbf={
  /* the plug-in's values now (preset, automation, undo); a control under the finger keeps its own */
  values(vs){for(const[l,v]of Object.entries(vs)){const j=F.ix[l];if(j==null||j===held)continue;const n=Math.min(1,Math.max(0,inv(F.P[j],v*(scale[l]||1))));if(Math.abs(n-F.n[j])>1e-6){F.n[j]=n;sent[j]=n;putMirror(j);F.stale=true;dirty=true}}},
  slot(off,wet){if(F.off!==off){F.off=off;sent.off=off;F.stale=true;dirty=true}if(wet!=null&&F.wet!==wet){F.wet=wet;sent.wet=wet;F.stale=true;dirty=true}},
+ compare(onB){if(F&&F.ab!==onB){F.ab=onB;F.stale=true;dirty=true}},
  /* PRISM EQ: the plug-in's bands, modes and output knobs (UI/PluginFaceSources.swift) */
  /* A band keeps its object (matched by slot) when the app's state comes back: an open Shape or
     Slope menu holds the band it opened on, and the app sends the state after every touch. */
@@ -257,8 +258,13 @@ const oneTap=F=>{const k=F.st&&F.st.dr;if(F.name==='PRISM EQ'&&k&&k.la&&Math.hyp
 const xy=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/fs,(e.clientY-r.top)/fs]},inr=(p,x,y,w,h)=>p[0]>=x&&p[0]<=x+w&&p[1]>=y&&p[1]<=y+h,snap=F=>{F.hist.push(F.sp?fSave(F):[...F.n]);F.hist.length>50&&F.hist.shift()};
 const slide=(F,q)=>{const n=cl((q[0]-1033)/98);if(dr.m==='wet')F.wet=n;else F.n[dr.m]=n};
 const begin=()=>{if(!gesture++)post({t:'begin'})},end=()=>{if(stOK){try{paint(F,cv,ch,k)}catch(e){}}sendChanges();if(exTouch){exTouch=false;extrasNow(F)}if(gesture&&!--gesture)post({t:'end'})};
-function down(e){if(!F)return;const p=xy(e);cv.setPointerCapture(e.pointerId);F.stale=true;dirty=true;begin();
- const q=[p[0]*SW/W,p[1]*SW/W],mu=F.menu;if(mu){F.menu=null;const z=mu.hit.find(z=>inr(q,z.x,z.y,z.w,z.h));if(z){snap(F);exTouch=!!EXT[F.name];z.fn();F.dirty=true}return}
+function down(e){if(!F)return;const p=xy(e);cv.setPointerCapture(e.pointerId);F.stale=true;dirty=true;
+ const q=[p[0]*SW/W,p[1]*SW/W],mu=F.menu;
+ /* The approved spatial face has its own A/B drawing. Its hit goes to the same session bank as
+    the native window bar, before a parameter gesture begins; the bank owns its undo step. */
+ if(F.sp&&!mu&&inr(q,776,14,96,50)){post({t:'compare'});return}
+ begin();
+ if(mu){F.menu=null;const z=mu.hit.find(z=>inr(q,z.x,z.y,z.w,z.h));if(z){snap(F);exTouch=!!EXT[F.name];z.fn();F.dirty=true}return}
  pts.set(e.pointerId,[e.clientX,e.clientY]);if(dr&&dr.pt&&dr.pt.ptr.pinch&&pts.size===2){const a=[...pts.values()];snap(F);dr.pn={d:Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]),st:{}};F.st.dr=null;return}
  const h=[...F.hits].reverse().find(z=>inr(q,z.x,z.y,z.w,z.h));if(!h)return;if(!h.ns)snap(F);
  /* a face control of the face's own (TIMEBOMB's SHAPE) edits what it draws; PATTERN only picks a factory line */

@@ -108,6 +108,7 @@ final class PluginWebFaceLink: NSObject {
     private var lastSent: [String: Double] = [:]
     private var valuesDirty = true
     private var slotSent: (off: Bool, wet: Double)?
+    private var compareSent: Bool?
     private var tempoSent = 0.0
     private var changes: AnyCancellable?
     private var feeding = false
@@ -193,6 +194,11 @@ final class PluginWebFaceLink: NSObject {
             // A key on the face that does something once (RESET, PING, ANALYZE).
             guard let a = m["a"] as? String else { return }
             source.faceAct(a, (m["v"] as? NSNumber)?.doubleValue ?? 0)
+        case "compare":
+            guard let id = slotID, let session else { return }
+            session.toggleCompareAB(instance: id)
+            valuesDirty = true
+            pushCompare(id, session)
         case "extras":
             // A line drawn or a pattern painted: saved inside the touch (one undo step).
             guard let x = m["x"] as? [String: Any] else { return }
@@ -343,6 +349,7 @@ final class PluginWebFaceLink: NSObject {
     /// The slot's power and Dry / wet, on the face's own power key and slider.
     private func pushSlot() {
         guard let id = slotID, let session else { return }
+        pushCompare(id, session)
         var now: (off: Bool, wet: Double)?
         for c in session.project.allChannels {
             if let f = c.rack.slot(withInstance: id) { now = (f.slot.bypassed, f.slot.dryWet); break }
@@ -353,6 +360,14 @@ final class PluginWebFaceLink: NSObject {
         if let s = slotSent, s.off == now.off, s.wet == now.wet { return }
         slotSent = now
         run("__dbf.slot(\(now.off),\(now.wet))")
+    }
+
+    /// The face's A/B lamp reflects the same bank as the plug-in window bar.
+    private func pushCompare(_ id: UUID, _ session: Session) {
+        let onB = session.pluginCompare[id]?.onB == true
+        guard compareSent != onB else { return }
+        compareSent = onB
+        run("__dbf.compare(\(onB))")
     }
 
     /// The face's sidechain menu lists the song's tracks and auxes (None first) and shows the
