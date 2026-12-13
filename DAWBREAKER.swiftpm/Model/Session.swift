@@ -554,6 +554,7 @@ final class Session: ObservableObject {
         refreshTransportRouter()
         pushMIDITarget(reapply: false)
         engine.apply(project)
+        engine.setSpaces(AppSettings.shared.spaces)
         scanWatch = plugins.$lastScan.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in
             self?.engine.retryUnavailablePlugins()
         }

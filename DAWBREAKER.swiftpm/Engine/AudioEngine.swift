@@ -74,6 +74,12 @@ final class AudioEngine {
     private var monitorLevel = SmoothedValue(0.9)
     /// Audio thread. The master's MONO check (live output only; offline renders stay stereo).
     private var monoMonitor = false
+    /// Listening-only translation. Never enters the project graph or renderOffline.
+    private let spacesMonitor = SpacesMonitor()
+    /// Main-thread deduplication: unrelated Settings edits do not restart a scene crossfade.
+    private var spacesLastSettings: SpacesSettings?
+    private var spacesLastRate = 0.0
+    private var spacesLastOutputUID: String?
 
     // Telemetry publish (guarded by telemetryLock).
     private let telemetryLock = RealtimeLock()
@@ -458,6 +464,15 @@ final class AudioEngine {
     }
 
     func setMetronome(_ on: Bool) { post(.metronome(on)) }
+    /// Main thread: build coefficients off the render thread, then send one inline value command.
+    func setSpaces(_ settings: SpacesSettings) {
+        let outputUID = AudioDevices.currentOutputUID
+        guard spacesLastSettings != settings || spacesLastRate != sampleRate || spacesLastOutputUID != outputUID else { return }
+        spacesLastSettings = settings
+        spacesLastRate = sampleRate
+        spacesLastOutputUID = outputUID
+        post(.spaces(SpacesPlan.make(settings, sampleRate: sampleRate)))
+    }
     func setMetronomeConfig(_ c: MetronomeConfig) {
         post(.metronomeConfig(c))
         configureOutputChannels(forClickPair: c.outputPair)
@@ -770,6 +785,7 @@ final class AudioEngine {
             health.statusText = "Audio session: \(error.localizedDescription)"
         }
         sampleRate = session.sampleRate > 0 ? session.sampleRate : 48000
+        setSpaces(AppSettings.shared.spaces)
         monitorGain.configure(smoothingSeconds: 0.01, sampleRate: sampleRate)
         metronome.prepare(sampleRate: sampleRate)
         for p in previews.values { p.prepare(sampleRate: sampleRate) }
@@ -1123,6 +1139,7 @@ final class AudioEngine {
             inputMissing = DeviceRoute.inputMissing(inputEnabled: true, inputChannels: Int(f.channelCount), inputRate: f.sampleRate)
         }
         if started && !inputMissing { deviceRetries = 0 } else { retryDeviceChange() }
+        setSpaces(AppSettings.shared.spaces)
         refreshHealth()
     }
 
@@ -2112,6 +2129,7 @@ final class AudioEngine {
         case songEndStops(Bool)
         case monitorLevel(Double)
         case monitorMono(Bool)
+        case spaces(SpacesPlan)
         /// Input monitoring (Model/InputMonitoring.swift): the session's gate (false = held), the
         /// howl detector on / off, letting monitoring back after a howl, the take offset.
         case monitorGate(Bool)
@@ -2276,6 +2294,8 @@ final class AudioEngine {
             monitorLevel.set(v)
         case let .monitorMono(on):
             monoMonitor = on
+        case let .spaces(plan):
+            spacesMonitor.set(plan, sampleRate: sampleRate)
         case let .monitorGate(open):
             monitorGateOpen = open
         case let .feedbackDetection(on):
@@ -2413,6 +2433,9 @@ final class AudioEngine {
                         workers: workers, aheadOn: aheadOn)
             if let workers { blockWaitTicks &+= workers.lastWaitTicks }
             renderMetronome(frames: n, buffers: buffers, offset: offset)
+            if snap.immersive == nil {
+                spacesMonitor.render(outL + offset, outR + offset, frames: n, sampleRate: sampleRate)
+            }
             midiClock.audioBlock(hostTime: hostTime &+ UInt64(Double(offset) / max(sampleRate, 1) * MIDIClockOutput.hostPerSecond),
                                  frames: n, sampleRate: sampleRate, tempo: tempo, positionFrames: positionFrames, playing: playing)
             advanceTransport(frames: n)

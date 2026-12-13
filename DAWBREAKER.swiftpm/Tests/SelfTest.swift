@@ -547,6 +547,7 @@ enum SelfTest {
             Stage("stockFactoryPreset") { check in stockFactoryPresetRegressions(check) },
             Stage("moduleFactoryPreset") { check in moduleFactoryPresetRegressions(check) },
             Stage("DeviceRoute") { check in DeviceRouteSelfTest.run(check) },
+            Stage("Spaces") { check in SpacesSelfTest.run(check) },
             Stage("MixerFolder") { check in MixerFolderSelfTest.run(check) },
             Stage("GhostNotes") { check in GhostNotesSelfTest.run(check) },
             Stage("RollJoin") { check in RollJoinSelfTest.run(check) },

@@ -18,6 +18,29 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Spaces live monitoring and six faceplates (2026-12-13)
+- Added a control-room processor after the live stereo master and metronome. It is absent from
+  `renderOffline`, so bounce and export cannot print the translation curve. The six original
+  translation checks are Professional Studio, Club, Car Stereo, Bluetooth Boombox, Cellphone
+  and Human Linear. Each has its own static SwiftUI faceplate. The mixer MON section and Audio
+  Settings open the same panel. Brightness adjusts a shelf above 10 kHz.
+- The processor reuses `VintageChain` and `PrismSection`, with twelve preallocated sections per
+  bank and a 20 ms crossfade for room, correction and bypass changes. Filter coefficients and
+  headroom are calculated outside the audio callback. No project track gains a default insert.
+  A measured headphone response can be imported as a bounded CSV and is tied to the current
+  output UID; changing outputs stops applying that correction until the matching route returns.
+  The preference record is saved separately from up to sixteen measurements, so dragging the
+  brightness control never re-encodes the measurement collection.
+  No invented AirPods Pro 1/2/3 calibration or Slate room response is included. Apple's adaptive
+  EQ is controlled by iOS. These EQ and crossfeed checks are **not** measured acoustic room or
+  individualized HRTF simulations; that fidelity remains open pending licensed measurements or
+  user-provided impulse responses.
+- Sources: `Model/Spaces.swift`, `Model/Settings.swift`, `Model/Session+Settings.swift`,
+  `Engine/SpacesMonitor.swift`, `Engine/AudioEngine.swift`, `Engine/AudioDevices.swift`,
+  `UI/SpacesPanel.swift`, `UI/AltMixer.swift`, `UI/SettingsAppPanes.swift`. Regression source:
+  `Tests/SpacesSelfTest.swift` (CSV validation, correction, persistence, scene response,
+  activation and bypass). Source review only; owner is running Apple and device tests.
+
 ### Plugin face A/B bank unification (2026-12-13)
 - The spatial face's A/B key now invokes the same session bank as the native plug-in window bar.
   The face lamp follows that bank when either key is used. This removes the face's competing,

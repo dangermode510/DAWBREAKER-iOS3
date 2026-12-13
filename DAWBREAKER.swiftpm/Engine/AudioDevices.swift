@@ -54,6 +54,9 @@ enum AudioDevices {
         session.currentRoute.outputs.map(\.portName).joined(separator: " + ").nonEmpty ?? "None"
     }
 
+    /// Stable route identity for a user-supplied Spaces headphone measurement.
+    static var currentOutputUID: String? { session.currentRoute.outputs.first?.uid }
+
     /// Hardware output channels (2 on the iPad's speaker, more on a multi-channel interface).
     static var outputChannels: Int { max(2, session.outputNumberOfChannels) }
 

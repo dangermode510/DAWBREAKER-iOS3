@@ -82,6 +82,7 @@ extension Session {
     /// for the input, microphone and gain again; other settings leave the route alone.
     func appSettingsChanged(devices: Bool = false) {
         let app = AppSettings.shared
+        engine.setSpaces(app.spaces)
         engine.softwareMonitoring = app.softwareMonitoring
         if devices && engine.ownsAudioDevice {
             engine.setSessionChoices(headsetMic: app.bluetoothHeadsetMic,
@@ -97,6 +98,15 @@ extension Session {
         syncInputMonitoring()
         settingsVersion += 1
         structureVersion += 1
+    }
+
+    /// A listening preference changes without rebuilding the song graph or creating project undo.
+    func spacesChanged(_ change: (inout SpacesSettings) -> Void) {
+        var settings = AppSettings.shared.spaces
+        change(&settings)
+        AppSettings.shared.spaces = settings
+        engine.setSpaces(settings)
+        settingsVersion += 1
     }
 
     /// Settings › App › Audio › Input Gain (−30 … +30 dB). The interface's own gain, where iOS

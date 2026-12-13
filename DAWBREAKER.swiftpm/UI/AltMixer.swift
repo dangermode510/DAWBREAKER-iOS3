@@ -391,6 +391,8 @@ private struct AltMasterSection: View, Equatable {
     @SessionRef private var session: Session
     @State private var monitor: Double = 0.9
     @State private var dim = false
+    @State private var showSpaces = false
+    @ObservedObject private var spacesSettings = AppSettings.shared
     @State private var stripPrompt: MixerStripPrompt? = nil
 
     static let width: CGFloat = 380
@@ -459,6 +461,14 @@ private struct AltMasterSection: View, Equatable {
     private var monitorColumn: some View {
         VStack(spacing: 10) {
             Text("MON").font(.system(size: 19, weight: .bold)).foregroundStyle(paletteWatch.textPrimary).frame(height: 30)
+            Button { showSpaces = true } label: {
+                AltKeyFace(lit: spacesSettings.spaces.enabled, width: 130, height: 30, corner: 6) {
+                    Text("SPACES").font(.system(size: 12, weight: .semibold))
+                }
+            }
+            .shellKeyPress()
+            .accessibilityLabel("Open Spaces monitoring")
+            .sheet(isPresented: $showSpaces) { SpacesPanel().environmentObject(session) }
             HStack(spacing: 8) {
                 Button { session.setMonoCheck(!monoCheck) } label: {
                     AltKeyFace(lit: monoCheck, width: 66, height: 30, corner: 6) { Text("MONO").font(.system(size: 12, weight: .semibold)) }

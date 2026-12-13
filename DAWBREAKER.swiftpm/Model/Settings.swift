@@ -451,6 +451,16 @@ final class AppSettings: ObservableObject {
     @Published var defaultInstrumentPatch: String { didSet { save("defaultInstrumentPatch", defaultInstrumentPatch) } }
     // Audio › General
     @Published var softwareMonitoring: Bool { didSet { save("softwareMonitoring", softwareMonitoring) } }
+    /// Control room output only; stored on this device, never inside a song.
+    @Published var spaces: SpacesSettings {
+        didSet {
+            // A brightness drag saves only the small preference record, never a large collection
+            // of measured response points on every slider step.
+            var preferences = spaces
+            preferences.measurements = []
+            if let data = try? JSONEncoder().encode(preferences) { save("spaces", data) }
+        }
+    }
     // Audio › Input Monitoring (Model/InputMonitoring.swift)
     /// Monitor even when the output is the iPad's own speaker (off: monitoring is held there).
     @Published var monitorThroughSpeaker: Bool { didSet { save("monitorThroughSpeaker", monitorThroughSpeaker) } }
@@ -557,6 +567,11 @@ final class AppSettings: ObservableObject {
         defaultAudioPatch = string("defaultAudioPatch", "")
         defaultInstrumentPatch = string("defaultInstrumentPatch", "")
         softwareMonitoring = bool("softwareMonitoring", true)
+        var loadedSpaces = (d.data(forKey: AppSettings.prefix + "spaces"))
+            .flatMap { try? JSONDecoder().decode(SpacesSettings.self, from: $0) } ?? SpacesSettings()
+        loadedSpaces.measurements = (d.data(forKey: AppSettings.prefix + "spacesMeasurements"))
+            .flatMap { try? JSONDecoder().decode([SpacesMeasurement].self, from: $0) } ?? loadedSpaces.measurements
+        spaces = loadedSpaces
         monitorThroughSpeaker = bool("monitorThroughSpeaker", false)
         feedbackProtection = bool("feedbackProtection", true)
         lowLatencyMode = bool("lowLatencyMode", false)
@@ -599,9 +614,17 @@ final class AppSettings: ObservableObject {
         immersiveHeadTracking = bool("immersiveHeadTracking", false)
         immersiveExport = (d.data(forKey: AppSettings.prefix + "immersiveExport")).flatMap { try? JSONDecoder().decode(ImmersiveExportOptions.self, from: $0) } ?? ImmersiveExportOptions()
         chordAssist = (d.data(forKey: AppSettings.prefix + "chordAssist")).flatMap { try? JSONDecoder().decode(ChordAssistOptions.self, from: $0) } ?? ChordAssistOptions()
+        if d.data(forKey: AppSettings.prefix + "spacesMeasurements") == nil && !spaces.measurements.isEmpty {
+            persistSpacesMeasurements()
+        }
     }
 
     private func save(_ key: String, _ value: Any) { d.set(value, forKey: AppSettings.prefix + key) }
+
+    /// Called only after importing or deleting a Spaces measurement, not on every control move.
+    func persistSpacesMeasurements() {
+        if let data = try? JSONEncoder().encode(spaces.measurements) { save("spacesMeasurements", data) }
+    }
 
     /// The articulation remote for a track: each setting from the app or the track, per its scope.
     func remote(for track: Track?) -> ArticulationRemote {

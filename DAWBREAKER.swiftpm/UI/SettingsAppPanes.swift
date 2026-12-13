@@ -203,6 +203,7 @@ struct AppAudioPane: View {
     @ObservedObject private var app = AppSettings.shared
     @State private var tab = "Devices"
     @State private var bufferChoice = AudioEngine.defaultBufferFrames
+    @State private var showSpaces = false
 
     var body: some View {
         let _ = session.settingsVersion
@@ -211,6 +212,7 @@ struct AppAudioPane: View {
             if tab == "Devices" { devices } else { general }
         }
         .onAppear { bufferChoice = session.engine.preferredBufferFrames }
+        .sheet(isPresented: $showSpaces) { SpacesPanel().environmentObject(session) }
     }
 
     @ViewBuilder private var devices: some View {
@@ -295,6 +297,12 @@ struct AppAudioPane: View {
             SettingsRow(title: "Software Monitoring", last: true) { SettingsSwitch(isOn: session.appBinding(\.softwareMonitoring)) }
         }
         inputMonitoringRows
+        SettingsSection(header: "Spaces", footer: "Listening translation on the live output. Spaces is automatically absent from bounce and export. Room curves are original translation checks, not measured room models; import your own headphone measurement for correction.") {
+            SettingsRow(title: "Monitor Translation", last: true) {
+                Button("OPEN SPACES") { showSpaces = true }
+                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.accent)
+            }
+        }
         immersiveRows
         delayCompensationRows
         recordingLatencyRows
