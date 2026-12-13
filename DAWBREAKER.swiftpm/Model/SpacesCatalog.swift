@@ -39,7 +39,13 @@ struct SpacesCatalog: Decodable {
 
     static let gridCount = 128
     static let shared: SpacesCatalog = {
-        guard let url = Bundle.module.url(forResource: "SpacesProfiles", withExtension: "json"),
+        // SwiftPM packages Resources separately. The generated Xcode app copies them into the app bundle.
+        #if SWIFT_PACKAGE
+        let bundle = Bundle.module
+        #else
+        let bundle = Bundle.main
+        #endif
+        guard let url = bundle.url(forResource: "SpacesProfiles", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let catalog = try? JSONDecoder().decode(SpacesCatalog.self, from: data),
               catalog.version == 1, catalog.profiles.count > 666,
