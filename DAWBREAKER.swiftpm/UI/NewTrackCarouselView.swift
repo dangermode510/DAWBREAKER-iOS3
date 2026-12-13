@@ -212,6 +212,7 @@ struct NewTrackInstrumentCarousel: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .feedsScrollBars(x: bar, y: nil)
+                        .horizontalMouseWheel()
                     }
                     .frame(height: Self.headerHeight + 4 + plateHeight + 16)
                     .overlay { if found?.isEmpty == true { noMatch } }
@@ -433,6 +434,7 @@ struct NewTrackInstrumentCarousel: View {
                 }
             }
             .padding(.horizontal, 4).padding(.vertical, 4)
+            .horizontalMouseWheel()
         }
     }
 }

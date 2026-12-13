@@ -169,7 +169,7 @@ struct DockFader: View {
                 IvoryCap(width: 30, height: capH)
                     .offset(y: travel * (1 - pos))
                 // Meter, to the right
-                HStack { Spacer(); MeterLEDBar(meter: meter, side: .louder, segments: 20, width: 3).frame(height: h) }
+                HStack { Spacer(); MeterLEDStereoBar(meter: meter, segments: 20).frame(height: h) }
                     .frame(width: 52)
             }
             .frame(width: geo.size.width)

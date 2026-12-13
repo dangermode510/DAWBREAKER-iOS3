@@ -22,7 +22,10 @@ extension SelfTest {
         let rate = 48_000.0, block = 128
         let e = QuickSamplerEngine()
         e.prepare(sampleRate: rate, maximumFrames: block, clock: HostClockBox())
-        e.publish(QSParams(p, frames: buffer.frames), runtime: QSRuntime(buffer: buffer, sliceFrames: slices))
+        e.publish(QSParams(p, frames: buffer.frames),
+                  runtime: QSRuntime(buffer: buffer, sliceFrames: slices,
+                                     slicePads: p.sliceStarts.map { p.slicePad(at: $0) },
+                                     pads: QSHotCues.plays(p, frames: buffer.frames)))
         let l = UnsafeMutablePointer<Float>.allocate(capacity: block), r = UnsafeMutablePointer<Float>.allocate(capacity: block)
         defer { l.deallocate(); r.deallocate() }
         var out: [Float] = []
@@ -127,6 +130,25 @@ extension SelfTest {
         o = qsRender(p, buffer: sine, notes: [(0, root), (6000, -root)], frames: 24_000)
         check(qsRMS(o[18_000..<24_000]) < 0.001, "R Q-SAMPLER: Classic must stop after note-off and the release")
 
+        // Per-cue pitch is independent of duration by default; Tape retains the original
+        // linked behavior. Speed is independent of pitch in the grain modes.
+        var timed = QSPatch()
+        timed.hotCuesOn = true; timed.hotCues[0] = 0
+        timed.cuePads[0].pitch = 12
+        o = qsRender(timed, buffer: sine, notes: [(0, timed.cueStartKey)], frames: 60_000)
+        check(abs(qsHz(o[12_000..<36_000]) - 440) < 40 && qsRMS(o[30_000..<36_000]) > 0.05,
+              "R QS STRETCH: Hot Cue octave-up keeps the original duration")
+        check(qsRMS(o[52_000..<58_000]) < 0.001,
+              "R QS STRETCH: pitch-locked Hot Cue stops at its original end")
+        timed.cuePads[0].time.speed = 0.5
+        o = qsRender(timed, buffer: sine, notes: [(0, timed.cueStartKey)], frames: 72_000)
+        check(qsRMS(o[54_000..<66_000]) > 0.05,
+              "R QS STRETCH: half-speed Hot Cue remains audible beyond its original duration")
+        timed.cuePads[0].time.mode = .tape; timed.cuePads[0].time.speed = 1
+        o = qsRender(timed, buffer: sine, notes: [(0, timed.cueStartKey)], frames: 36_000)
+        check(qsRMS(o[28_000..<34_000]) < 0.001,
+              "R QS STRETCH: Tape mode retains pitch-linked speed")
+
         var edited = QSPatch()
         edited.mode = .recorder; edited.start = 0.3; edited.end = 0.6; edited.fadeIn = 0.2; edited.fadeOut = 0.1
         edited.reverse = true; edited.followTempo = true; edited.loop = .forward; edited.loopStart = 0.4; edited.loopCrossfade = 0.2
@@ -168,6 +190,22 @@ extension SelfTest {
               "R Q-SAMPLER: manual slicing begins at C1 and preserves user cuts")
         check(QSPatch.decoded(manual.encodedSorted()) == manual,
               "R Q-SAMPLER: manual cuts, key mapping, crossfade and display settings round-trip")
+        var sliceTime = QSPatch(); sliceTime.mode = .slice; sliceTime.slices = [0.5]
+        var firstSlice = QSSlicePadSettings(start: 0); firstSlice.pitch = 12
+        sliceTime.slicePads = [firstSlice]
+        o = qsRender(sliceTime, buffer: sine, slices: [0, 24_000], notes: [(0, sliceTime.sliceStartKey)], frames: 30_000)
+        check(abs(qsHz(o[8_000..<18_000]) - 440) < 40 && qsRMS(o[12_000..<18_000]) > 0.05,
+              "R QS STRETCH: a slice pitches up without shortening its region")
+        var secondSlice = QSSlicePadSettings(start: 0.5); secondSlice.time.speed = 0.5
+        sliceTime.slicePads.append(secondSlice)
+        sliceTime.slices[0] = 0.6
+        sliceTime.moveSliceStart(from: 0.5, to: 0.6)
+        sliceTime.sanitize()
+        check(sliceTime.slicePad(at: 0.6).time.speed == 0.5 && sliceTime.slicePad(at: 0).pitch == 12,
+              "R QS STRETCH: moving a slice marker keeps that slice's independent timing")
+        let sliceSaved = sliceTime.encodedSorted().flatMap { QSPatch.decoded($0) }
+        check(sliceSaved?.slicePad(at: 0.6).time.speed == 0.5,
+              "R QS STRETCH: per-slice timing survives a project round-trip")
         var sp = QSPatch(); sp.mode = .slice; sp.sliceMode = .transient
         let slices = QSSlicer.slices(sp, buffer: hits, sampleRate: 48_000)
         check(slices.count == 4, "R Q-SAMPLER: transient slicing must find the four hits (found \(slices.count))")
@@ -236,17 +274,24 @@ extension SelfTest {
             if let qs {
                 qs.update("Hot Cues", { $0.hotCuesOn ? "ON" : "OFF" }) { $0.hotCuesOn = true }
                 s.toggleHotCueMIDILearn(qs)
+                let emptyBefore = s.project.midiAssignments.count
+                if let ignored = MIDILearnRules.event(status: 0x99, data1: 36, data2: 100) {
+                    s.midiControlEvents([ignored])
+                }
+                check(s.project.midiAssignments.count == emptyBefore,
+                      "R Q-SAMPLER: MIDI learn requires an onscreen target first")
                 for n in 36..<48 {
+                    s.selectHotCueMIDITarget(qs, pad: n - 36)
                     if let event = MIDILearnRules.event(status: 0x99, data1: UInt8(n), data2: 100) {
                         s.midiControlEvents([event])
                     }
                 }
-                check(s.hotCueMIDILearn == nil && s.project.midiAssignments.count == 12,
-                      "R Q-SAMPLER: twelve controller pads learn as one Hot Cue mapping")
+                check(s.hotCueMIDILearn?.targetPad == nil && s.project.midiAssignments.count == 12,
+                      "R Q-SAMPLER: chosen pads map individually and learn stays open")
                 s.undo()
-                check(s.project.midiAssignments.isEmpty, "R Q-SAMPLER: undo removes all twelve Hot Cue mappings together")
+                check(s.project.midiAssignments.count == 11, "R Q-SAMPLER: undo removes only the last Hot Cue mapping")
                 s.redo()
-                check(s.project.midiAssignments.count == 12, "R Q-SAMPLER: redo restores all twelve Hot Cue mappings")
+                check(s.project.midiAssignments.count == 12, "R Q-SAMPLER: redo restores the last Hot Cue mapping")
                 s.toggleHotCueMIDILearn(qs, pad: 5)
                 if let replacement = MIDILearnRules.event(status: 0x99, data1: 50, data2: 100) {
                     s.midiControlEvents([replacement])
@@ -258,6 +303,7 @@ extension SelfTest {
                           "R Q-SAMPLER: undo restores the previous MIDI control for one pad")
                     s.redo()
                 }
+                s.toggleHotCueMIDILearn(qs)
                 if let on = MIDILearnRules.event(status: 0x99, data1: 36, data2: 100),
                    let off = MIDILearnRules.event(status: 0x89, data1: 36, data2: 0) {
                     s.midiControlEvents([on, off])

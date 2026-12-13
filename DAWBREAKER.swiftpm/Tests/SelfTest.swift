@@ -688,7 +688,10 @@ enum SelfTest {
         let m = ChannelMeter()
         var t = ChannelTelemetry()
         t.peakLeft = 0.5; t.prePeakLeft = 0.5
+        t.peakRight = 0.125; t.prePeakRight = 0.125
         m.apply(t, dt: 1.0 / 60, fresh: true)
+        check(m.leftDecibels > m.rightDecibels + 10 && m.holdLeft > m.holdRight + 10,
+              "R STEREO METER: left and right retain separate signal and peak-hold levels in one channel")
         check(abs(m.peakHoldDecibels - Gain.decibels(fromLinear: 0.5)) < 0.01 && !m.clipped,
               "R FADER PEAK: the peak indicator must show the loudest peak")
         t.peakLeft = 0.1; t.prePeakLeft = 0.1
@@ -3181,6 +3184,10 @@ enum SelfTest {
                                               minOffset: .zero, maxOffset: CGPoint(x: 1000, y: 200))
             check(sw == CGPoint(x: 140, y: 50) && edge == CGPoint(x: 0, y: 50),
                   "R TRACKPAD: the mixer's Command-swipe must move the strips sideways, inside the content")
+            check(HorizontalMouseWheel.offset(100, travel: -24, minimum: 0, maximum: 300) == 124
+                  && HorizontalMouseWheel.offset(5, travel: 30, minimum: 0, maximum: 300) == 0
+                  && HorizontalMouseWheel.offset(295, travel: -30, minimum: 0, maximum: 300) == 300,
+                  "R CAROUSEL: each mouse-wheel notch scrolls horizontally and stays inside the row")
             // Automation points: group move keeps its shape inside the range, draw replaces what it crosses.
             let p1 = AutomationPoint(beat: 1, value: 0.2), p2 = AutomationPoint(beat: 3, value: 0.9)
             let mv = AutomationEdit.moved([p1, p2], dBeat: -5, dValue: 0.5, range: 0...1)

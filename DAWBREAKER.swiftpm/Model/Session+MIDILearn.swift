@@ -30,59 +30,68 @@ extension Session {
 
     /// After every commit (and Learn on / off): which controls the MIDI thread hands over.
     func refreshMIDIControlRouter() {
+        let cueKeys = Set(project.midiAssignments.compactMap { assignment -> MIDIControlKey? in
+            if case .hotCue = assignment.target { return assignment.key }
+            return nil
+        })
         engine.midiInput.controlRouter.configure(learning: midiLearnOn || hotCueMIDILearn != nil,
-                                                 assigned: Set(allMIDIAssignments.map(\.key)))
+                                                 assigned: Set(allMIDIAssignments.map(\.key)),
+                                                 beforeSurface: cueKeys)
     }
 
-    /// Learn the first twelve Hot Cues in pad-number order from twelve distinct controller pads.
-    /// Nothing is saved until all twelve are captured, so Cancel leaves the project untouched.
+    /// Enter or leave Hot Cue learn. The onscreen pad is picked before its controller pad.
     func toggleHotCueMIDILearn(_ sampler: QuickSamplerInstance, pad: Int? = nil) {
         guard let trackID = track(holding: sampler),
               let instance = project.track(trackID)?.instrument?.instanceID else { return }
         if let pad, !(0..<QSHotCues.count).contains(pad) { return }
         if hotCueMIDILearn?.instance == instance {
-            hotCueMIDILearn = nil
+            if let pad { hotCueMIDILearn?.targetPad = pad; sampler.selectedPad = pad }
+            else { hotCueMIDILearn = nil }
         } else {
             if midiLearnOn { toggleMIDILearn() }
-            hotCueMIDILearn = HotCueMIDILearn(instance: instance, pads: pad.map { [$0] } ?? Array(0..<HotCueMIDILearn.padCount))
+            hotCueMIDILearn = HotCueMIDILearn(instance: instance, targetPad: pad)
+            if let pad { sampler.selectedPad = pad }
         }
         refreshMIDIControlRouter()
     }
 
+    func selectHotCueMIDITarget(_ sampler: QuickSamplerInstance, pad: Int) {
+        guard (0..<QSHotCues.count).contains(pad),
+              let instance = hotCueMIDILearn?.instance,
+              let trackID = track(holding: sampler),
+              project.track(trackID)?.instrument?.instanceID == instance else { return }
+        hotCueMIDILearn?.targetPad = pad
+        sampler.selectedPad = pad
+    }
+
     private func captureHotCueMIDI(_ events: [MIDIControlEvent]) {
-        guard var learning = hotCueMIDILearn else { return }
+        guard let learning = hotCueMIDILearn, let pad = learning.targetPad else { return }
         for event in events {
+            guard let key = learning.capture(event) else { continue }
             // Global transport bindings live outside the project and cannot be part of
             // this project's undo step. Leave them assigned to their existing command.
-            if (event.isNoteOn || event.value >= 0.5) && midiCommandAssignments.contains(where: { $0.key == event.key }) {
+            if midiCommandAssignments.contains(where: { $0.key == key }) {
                 flash("THAT PAD CONTROLS TRANSPORT · CHOOSE ANOTHER MIDI PAD")
                 continue
             }
-            guard learning.capture(event) else { continue }
-            if learning.keys.count == learning.pads.count { break }
-        }
-        guard learning.keys.count == learning.pads.count else {
-            hotCueMIDILearn = learning
-            return
-        }
-        hotCueMIDILearn = nil
-        let instance = learning.instance
-        guard let channel = channelHolding(instance: instance),
-              project.track(channel)?.instrument?.instanceID == instance,
-              engine.stockInstance(for: instance) is QuickSamplerInstance else {
-            refreshMIDIControlRouter()
-            flash("Q-SAMPLER WAS REMOVED · MIDI LEARN CANCELLED")
-            return
-        }
-        let keys = learning.keys
-        edit("Learn Hot Cue MIDI Pads") { project in
-            for (pad, key) in zip(learning.pads, keys) {
+            let instance = learning.instance
+            guard let channel = channelHolding(instance: instance),
+                  project.track(channel)?.instrument?.instanceID == instance,
+                  engine.stockInstance(for: instance) is QuickSamplerInstance else {
+                hotCueMIDILearn = nil
+                refreshMIDIControlRouter()
+                flash("Q-SAMPLER WAS REMOVED · MIDI LEARN CANCELLED")
+                return
+            }
+            edit("Learn Hot Cue MIDI Pad") { project in
                 project.midiAssignments = MIDILearnRules.learn(project.midiAssignments, key: key,
                                                                target: .hotCue(instance, pad), mode: .toggle)
             }
+            hotCueMIDILearn?.targetPad = nil
+            refreshMIDIControlRouter()
+            flash("HOT CUE \(pad + 1) MAPPED TO \(key.label) · SELECT ANOTHER PAD OR EXIT LEARN")
+            return
         }
-        refreshMIDIControlRouter()
-        flash("\(keys.count) HOT CUE \(keys.count == 1 ? "PAD" : "PADS") MAPPED · SAVED WITH PROJECT")
     }
 
     // MARK: The control touched last (called by every setter while Learn is on)

@@ -18,6 +18,34 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Q-Sampler pad learn, time controls, horizontal FX wheel and stereo meters (2026-12-13)
+- Hot Cue MIDI learn now waits for an onscreen target pad, binds that pad to the next controller
+  note or CC press, saves each pairing in its own undo step, and stays in learn mode until exited.
+  Mapped pads have a green indicator; the selected unmapped pad keeps a white line. Any of the
+  sixteen onscreen cues can be selected. Learn input reaches the selected pad before an enabled
+  control surface can consume its message; ordinary input keeps its previous surface priority.
+  Undo/redo also refreshes the input router when assignments change. Sources:
+  `Engine/MIDIInput.swift`, `Engine/MIDIControlRouter.swift`, `Model/MIDILearn.swift`,
+  `Model/Session+MIDILearn.swift`, `Model/Session.swift`, `UI/QuickSamplerFace.swift`. Regression source:
+  `Tests/MIDILearnSelfTest.swift`, `Tests/QuickSamplerSelfTest.swift`.
+- Hot Cues and slices have saved, independent pitch and speed settings. Auto, Drums, Tonal and
+  Texture use bounded, overlapping grains; Tape retains linked pitch and speed. Slice settings
+  follow a moved marker and clear with a changed sample. Sources: `Engine/QuickSamplerDSP.swift`,
+  `Stock/QuickSamplerStock.swift`, `UI/QuickSamplerFace.swift`; regression source:
+  `Tests/QuickSamplerSelfTest.swift`. This is a real-time sampler stretch path, **not** a claim of
+  superior offline quality. A measured offline quality comparison remains open.
+- The Audio FX picker, its categories and recents, and the shared plug-in carousel accept
+  vertical mouse-wheel notches as horizontal travel. Touch and trackpad scrolling retain their
+  native path. Source: `UI/HorizontalMouseWheel.swift`, `UI/NewTrackCarouselView.swift`,
+  `UI/QuickTrackView.swift`; regression source: `Tests/SelfTest.swift`.
+- The digital level display and the Alternate mixer meter now show separate left/right signals
+  in one meter track. The Fader dock meter has separate L/R ladders in one well. Sources:
+  `Resources/PluginFaces/dbface_f3.js`, `UI/LayerMeters.swift`, `UI/FaderDock.swift`;
+  regression source: `Tests/SelfTest.swift`.
+- The owner requested to execute tests personally. These new checks were added but **not run**.
+  Apple compilation, hardware MIDI learning, wheel direction and meter appearance require an
+  iPad build and device check.
+
 ### Q-Sampler Hot Cue default boundaries (2026-12-12)
 - An unset Hot Cue end now follows the next cue in sample order; the last cue follows the sample
   end marker. Explicit pad ends keep their own positions. Cue additions, moves and clears derive

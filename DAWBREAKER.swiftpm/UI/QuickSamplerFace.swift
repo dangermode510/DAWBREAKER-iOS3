@@ -57,6 +57,7 @@ struct QuickSamplerFace: View {
                 .onChange(of: sampler.sample.map { ObjectIdentifier($0) }) { _ in window = QSWaveWindow(); waveGain = 1 }
                 .onChange(of: window) { sampler.viewSpan = $0.span }       // a pad's arrow nudge follows the zoom
                 QSRegionRow(sampler: sampler)
+                if sampler.patch.mode == .slice { QSSliceTimePanel(sampler: sampler) }
                 QSHotCuePanel(sampler: sampler)
                 if sampler.patch.originalTempo > 0 || sampler.patch.detectedKeyLabel != nil {
                     HStack(spacing: 12) {
@@ -621,6 +622,10 @@ private struct QSWaveform: View {
                 dragStartPatch = sampler.patch
                 sampler.beginGesture()     // the whole drag is one undo step
                 if case .cue(let i)? = dragging { sampler.selectedPad = i }
+                if case .slice(let i)? = dragging, sampler.patch.slices.indices.contains(i) {
+                    let start = sampler.patch.slices[i]
+                    sampler.selectedSlice = sampler.patch.sliceStarts.firstIndex { abs($0 - start) < 1e-9 } ?? 0
+                }
             } else if window.isZoomed {
                 panFrom = window
             }
@@ -641,7 +646,11 @@ private struct QSWaveform: View {
         sampler.update { p in
             let region = max(p.end - p.start, 0.0005)
             switch h {
-            case .start: p.start = min(sampler.snapped(f), p.end - 0.0005)
+            case .start:
+                let old = p.start
+                p.start = min(sampler.snapped(f), p.end - 0.0005)
+                let next = p.start
+                p.moveSliceStart(from: old, to: next)
             case .end: p.end = max(sampler.snapped(f), p.start + 0.0005)
             case .fadeIn: p.fadeIn = min(max((f - p.start) / region, 0), 1 - p.fadeOut)
             case .fadeOut: p.fadeOut = min(max((p.end - f) / region, 0), 1 - p.fadeIn)
@@ -651,7 +660,10 @@ private struct QSWaveform: View {
                 guard p.slices.indices.contains(i) else { return }
                 let lo = i > 0 ? p.slices[i - 1] + 0.0005 : p.start
                 let hi = i + 1 < p.slices.count ? p.slices[i + 1] - 0.0005 : p.end
+                let old = p.slices[i]
                 p.slices[i] = min(max(sampler.snapped(f), lo), hi)
+                let next = p.slices[i]
+                p.moveSliceStart(from: old, to: next)
             case .cue, .cueEnd: break      // the pad's own rules (movePad), above
             }
         }
@@ -999,6 +1011,65 @@ struct QSWaveWindow: Equatable {
 
 // MARK: - Hot Cues
 
+/// The same independent timing controls for a slice and a Hot Cue pad.
+private struct QSPadTimeControls: View {
+    let time: QSTimeSettings
+    let setMode: (QSTimeMode) -> Void
+    let setSpeed: (Double) -> Void
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 10) {
+            QSMenuKey(caption: "Stretch", value: time.mode.title, width: 186) {
+                ForEach(QSTimeMode.allCases, id: \.self) { mode in
+                    Button { setMode(mode) } label: {
+                        if time.mode == mode { MenuCheckedLabel(mode.title) } else { Text(mode.title) }
+                    }
+                }
+            }
+            QSKnob(label: "Speed", value: time.speed, range: 0.25...4, defaultValue: 1,
+                   log: true, format: { String(format: "%.2f×", $0) }, set: setSpeed)
+        }
+    }
+}
+
+/// Slice settings follow the slice's start marker when another marker is inserted.
+private struct QSSliceTimePanel: View {
+    @ObservedObject var sampler: QuickSamplerInstance
+
+    var body: some View {
+        let p = sampler.patch
+        let starts = p.sliceStarts
+        let index = min(max(sampler.selectedSlice, 0), starts.count - 1)
+        let start = starts[index]
+        let setting = p.slicePad(at: start)
+        let name = "Slice \(index + 1)"
+        QSPanel(title: "Slice Time & Pitch") {
+            HStack(alignment: .bottom, spacing: 10) {
+                QSMenuKey(caption: "Slice", value: "\(index + 1) · \(QSHeader.sliceKey(p, index))", width: 122) {
+                    ForEach(Array(starts.enumerated()), id: \.offset) { i, _ in
+                        Button("Slice \(i + 1) · \(QSHeader.sliceKey(p, i))") { sampler.selectedSlice = i }
+                    }
+                }
+                QSKnob(label: "Pitch", value: setting.pitch, range: -24...24, defaultValue: 0,
+                       bipolar: true, whole: true, format: QSPadChoices.pitch) { value in
+                    sampler.setSlicePad(start: start, name + " Pitch") { $0.pitch = value }
+                }
+                QSKnob(label: "Fine", value: setting.fine, range: -50...50, defaultValue: 0,
+                       bipolar: true, format: QSPadChoices.fine) { value in
+                    sampler.setSlicePad(start: start, name + " Fine") { $0.fine = value }
+                }
+                QSPadTimeControls(time: setting.time, setMode: { mode in
+                    sampler.setSlicePad(start: start, name + " Stretch") { $0.time.mode = mode }
+                }, setSpeed: { value in
+                    sampler.setSlicePad(start: start, name + " Speed") { $0.time.speed = value }
+                })
+            }
+            Text("Auto keeps pitch steady as speed changes. Drums, Tonal and Texture use different grain lengths. Tape links pitch and speed.")
+                .font(.system(size: 11)).foregroundStyle(Hardware.Face.textSecondary)
+        }
+    }
+}
+
 /// HOT CUES: sixteen pads laid out as their keys sit (Z X C V on the bottom row, 1 2 3 4 on top;
 /// Model/PadKeys.swift). LIVE plays the whole sample; while anything plays, an empty pad drops
 /// its cue (and a slice marker) where the playhead is, and the sound carries on. A set pad plays
@@ -1009,7 +1080,7 @@ struct QSWaveWindow: Equatable {
 /// `QSPadSettings` (Engine/QuickSamplerDSP.swift).
 struct QSHotCuePanel: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
-    @SessionRef private var session: Session
+    @EnvironmentObject private var session: Session
     @ObservedObject var sampler: QuickSamplerInstance
     /// The pad being renamed (the Rename Pad box), and the name typed so far.
     @State private var renaming: Int? = nil
@@ -1026,6 +1097,8 @@ struct QSHotCuePanel: View {
 
     var body: some View {
         let p = sampler.patch
+        let instrumentID = session.track(holding: sampler).flatMap { session.project.track($0)?.instrument?.instanceID }
+        let learning = instrumentID != nil && session.hotCueMIDILearn?.instance == instrumentID
         QSPanel(title: "Hot Cues", power: p.hotCuesOn, onPower: {
             if p.hotCuesOn,
                let trackID = session.track(holding: sampler),
@@ -1041,7 +1114,11 @@ struct QSHotCuePanel: View {
                             HStack(spacing: 6) {
                                 ForEach(row, id: \.self) { pad in
                                     QSCuePad(sampler: sampler, pad: pad, patch: p, playing: sampler.deckPad == pad,
-                                             selected: sampler.selectedPad == pad, onRename: rename)
+                                             selected: sampler.selectedPad == pad,
+                                             learning: learning,
+                                             learnTarget: learning && session.hotCueMIDILearn?.targetPad == pad,
+                                             mapped: instrumentID.map { id in session.project.midiAssignments.contains { $0.target == .hotCue(id, pad) } } ?? false,
+                                             onRename: rename)
                                 }
                             }
                         }
@@ -1095,10 +1172,10 @@ struct QSHotCuePanel: View {
             QSStepper(caption: "Cue Key", value: NoteName.of(p.cueStartKey),
                       minus: { sampler.update("Cue Key", { NoteName.of($0.cueStartKey) }) { $0.cueStartKey -= 1 } },
                       plus: { sampler.update("Cue Key", { NoteName.of($0.cueStartKey) }) { $0.cueStartKey += 1 } })
-            QSKey(title: isLearning ? "Cancel Learn" : "Learn MIDI", on: isLearning) {
+            QSKey(title: isLearning ? "Exit Learn MIDI" : "Learn MIDI", on: isLearning) {
                 session.toggleHotCueMIDILearn(sampler)
             }
-            .accessibilityLabel(isLearning ? "Cancel Hot Cue MIDI pad learning" : "Learn 12 MIDI controller pads for Hot Cues")
+            .accessibilityLabel(isLearning ? "Exit Hot Cue MIDI learn" : "Learn MIDI controller pads for Hot Cues")
             .disabled(session.track(holding: sampler) == nil)
             Button { sampler.clearAllCues() } label: {
                 Text("Clear All Cues").font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.Face.textPrimary)
@@ -1110,7 +1187,8 @@ struct QSHotCuePanel: View {
             .disabled(!p.hotCues.contains(where: QSHotCues.isSet))
         }
         if isLearning, let learning {
-            Text("Press controller pad \(learning.keys.count + 1) of \(learning.pads.count) for Hot Cue \(learning.pads[learning.keys.count] + 1). Press Cancel Learn to stop.")
+            Text(learning.targetPad.map { "Hot Cue \($0 + 1) selected · press its MIDI controller pad." }
+                 ?? "Choose an onscreen Hot Cue pad, then press its MIDI controller pad. Repeat or Exit Learn MIDI.")
                 .font(.system(size: 11)).foregroundStyle(Hardware.Face.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -1284,6 +1362,11 @@ private struct QSPadEditor: View {
                     sampler.setPad(pad, n + " Release", { QSFormat.time($0.release) }) { $0.release = v }
                 }
             }
+            QSPadTimeControls(time: s.time, setMode: { mode in
+                sampler.setPad(pad, n + " Stretch", { $0.time.mode.title }) { $0.time.mode = mode }
+            }, setSpeed: { value in
+                sampler.setPad(pad, n + " Speed", { String(format: "%.2f×", $0.time.speed) }) { $0.time.speed = value }
+            })
             Text("Drag the pad's flags on the waveform, or hold its key with ← → to move the start and ⇧← ⇧→ the end. Trigger plays to the end (Release fades it out); Hold plays while held.")
                 .font(.system(size: 11)).foregroundStyle(Hardware.Face.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1329,6 +1412,9 @@ private struct QSCuePad: View {
     let patch: QSPatch
     let playing: Bool
     let selected: Bool
+    let learning: Bool
+    let learnTarget: Bool
+    let mapped: Bool
     let onRename: (Int) -> Void
     /// A two-finger trackpad / mouse scroll passing over never plays a pad (UI/ToolCursor.swift).
     @State private var pressGate = PressGate()
@@ -1358,7 +1444,11 @@ private struct QSCuePad: View {
         .frame(maxWidth: .infinity, minHeight: 42)
         .background(RoundedRectangle(cornerRadius: 6).fill(fill))
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(set && !playing ? look.fill : Color.clear, lineWidth: 1))
-        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(selected ? Hardware.Face.textPrimary : Color.clear, lineWidth: 2).padding(-2))
+        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(learnTarget || selected ? (mapped ? Color.green : Hardware.Face.textPrimary) : Color.clear, lineWidth: 2).padding(-2))
+        .overlay(alignment: .bottom) {
+            Capsule().fill(mapped ? Color.green : Hardware.Face.textPrimary.opacity(0.75))
+                .frame(height: 2).padding(.horizontal, 8).padding(.bottom, 2)
+        }
         .scaleEffect(down ? 0.95 : 1)
         .animation(.easeOut(duration: 0.1), value: down)
         .contentShape(Rectangle())
@@ -1366,7 +1456,8 @@ private struct QSCuePad: View {
             .onChanged { g in
                 guard pressGate.admit(g.startLocation), !down else { return }
                 down = true
-                held = session.hotCuePress(sampler, pad: pad)
+                if learning { session.selectHotCueMIDITarget(sampler, pad: pad) }
+                else { held = session.hotCuePress(sampler, pad: pad) }
             }
             .onEnded { g in
                 _ = pressGate.end(g.startLocation)
@@ -1377,7 +1468,7 @@ private struct QSCuePad: View {
         .onDAWContextMenuOpen { _ in sampler.selectedPad = pad }
         .dawContextMenu { QSPadMenu(sampler: sampler, pad: pad, onRename: onRename) }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Hot Cue \(pad + 1), key \(QSHotCuePanel.padKey(pad))\(name.isEmpty ? "" : ", " + name), \(set ? "set" : "empty")\(selected ? ", picked" : "")")
+        .accessibilityLabel("Hot Cue \(pad + 1), key \(QSHotCuePanel.padKey(pad))\(name.isEmpty ? "" : ", " + name), \(set ? "set" : "empty")\(mapped ? ", MIDI mapped" : "")\(selected ? ", picked" : "")")
         .accessibilityAddTraits(.isButton)
     }
 }

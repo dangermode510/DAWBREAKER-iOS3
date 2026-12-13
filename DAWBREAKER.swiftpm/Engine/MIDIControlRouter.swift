@@ -13,6 +13,7 @@ final class MIDIControlRouter {
     private let lock = NSLock()
     private var learning = false
     private var assigned = Set<MIDIControlKey>()
+    private var beforeSurface = Set<MIDIControlKey>()
     private var queue: [MIDIControlEvent] = []
     private var scheduled = false
     /// Main thread: the messages taken since the last call, in order.
@@ -21,15 +22,24 @@ final class MIDIControlRouter {
     var sourcesDisconnected: (() -> Void)?
 
     /// Main thread. Learn on / off and the controls that have assignments.
-    func configure(learning: Bool, assigned: Set<MIDIControlKey>) {
-        lock.lock(); self.learning = learning; self.assigned = assigned; lock.unlock()
+    func configure(learning: Bool, assigned: Set<MIDIControlKey>, beforeSurface: Set<MIDIControlKey> = []) {
+        lock.lock()
+        self.learning = learning; self.assigned = assigned; self.beforeSurface = beforeSurface
+        lock.unlock()
+    }
+
+    var needsBeforeSurface: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return learning || !beforeSurface.isEmpty
     }
 
     /// MIDI thread. True when the message is Learn's (it must not reach an instrument).
-    func take(status: UInt8, data1: UInt8, data2: UInt8) -> Bool {
+    func take(status: UInt8, data1: UInt8, data2: UInt8, beforeSurfaceOnly: Bool = false) -> Bool {
         guard let e = MIDILearnRules.event(status: status, data1: data1, data2: data2) else { return false }
         lock.lock()
-        guard learning || assigned.contains(e.key) else { lock.unlock(); return false }
+        guard learning || (beforeSurfaceOnly ? beforeSurface.contains(e.key) : assigned.contains(e.key)) else {
+            lock.unlock(); return false
+        }
         if queue.count < 2048 { queue.append(e) }
         let schedule = !scheduled
         scheduled = true

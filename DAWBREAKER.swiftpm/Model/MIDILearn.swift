@@ -86,28 +86,24 @@ enum LearnTarget: Codable, Hashable {
     }
 }
 
-/// Temporary capture state. Twelve note or CC pads are committed after the last press.
+/// A Hot Cue learn session stays open so the musician can pair several pads in any order.
+/// Only the currently selected onscreen pad may capture a controller press.
 struct HotCueMIDILearn {
     let instance: UUID
-    let pads: [Int]
-    var keys: [MIDIControlKey] = []
-    static let padCount = 12
+    var targetPad: Int?
 
-    init(instance: UUID, pads: [Int] = Array(0..<12)) {
+    init(instance: UUID, targetPad: Int? = nil) {
         self.instance = instance
-        self.pads = pads
+        self.targetPad = targetPad
     }
 
-    mutating func capture(_ event: MIDIControlEvent) -> Bool {
-        let pressed: Bool
+    func capture(_ event: MIDIControlEvent) -> MIDIControlKey? {
+        guard targetPad != nil else { return nil }
         switch event.key.control {
-        case .note: pressed = event.isNoteOn
-        case .cc: pressed = event.value >= 0.5
-        case .pitchBend: pressed = false
+        case .note: return event.isNoteOn ? event.key : nil
+        case .cc: return event.value >= 0.5 ? event.key : nil
+        case .pitchBend: return nil
         }
-        guard pressed, !keys.contains(event.key), keys.count < pads.count else { return false }
-        keys.append(event.key)
-        return true
     }
 }
 

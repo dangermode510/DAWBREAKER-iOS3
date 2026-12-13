@@ -47,35 +47,48 @@ enum MIDILearnSelfTest {
         check(MIDILearnRules.coalesce([a, b], modes: [k1: .absolute]) == [b], "R MIDI LEARN: a fast knob applies only its last value per turn")
         check(MIDILearnRules.coalesce([a, b], modes: [k1: .relative]).count == 2, "R MIDI LEARN: relative ticks all count")
 
-        // Twelve-pad Hot Cue capture ignores releases and repeated pads; each note and
-        // channel remains distinct, and the final assignments survive project encoding.
+        // A Hot Cue learn session ignores input until an onscreen target is selected.
         var cueLearn = HotCueMIDILearn(instance: UUID())
+        if let first = MIDILearnRules.event(status: 0x99, data1: 36, data2: 96) {
+            check(cueLearn.capture(first) == nil, "R MIDI LEARN: Hot Cue ignores controller input before choosing a target")
+            let router = MIDIControlRouter()
+            router.configure(learning: false, assigned: [first.key])
+            check(!router.take(status: 0x99, data1: 36, data2: 96, beforeSurfaceOnly: true),
+                  "R MIDI LEARN: an assigned control still reaches its surface before learn is on")
+            router.configure(learning: true, assigned: [first.key])
+            check(router.take(status: 0x99, data1: 36, data2: 96, beforeSurfaceOnly: true),
+                  "R MIDI LEARN: the selected target receives its controller before a surface consumes it")
+            router.configure(learning: false, assigned: [first.key], beforeSurface: [first.key])
+            check(router.take(status: 0x99, data1: 36, data2: 96, beforeSurfaceOnly: true),
+                  "R MIDI LEARN: a saved Hot Cue pad still takes priority over its control surface")
+        }
+        var cueAssignments: [MIDIAssignment] = []
         for n in 36..<48 {
             guard let press = MIDILearnRules.event(status: 0x99, data1: UInt8(n), data2: 96),
                   let release = MIDILearnRules.event(status: 0x89, data1: UInt8(n), data2: 0) else {
                 check(false, "R MIDI LEARN: controller note events decode")
                 break
             }
-            check(cueLearn.capture(press), "R MIDI LEARN: Hot Cue accepts controller pad \(n - 35)")
-            check(!cueLearn.capture(press), "R MIDI LEARN: repeated controller pad is ignored")
-            check(!cueLearn.capture(release), "R MIDI LEARN: Hot Cue ignores note-off")
+            let pad = n - 36
+            cueLearn.targetPad = pad
+            check(cueLearn.capture(press) == press.key, "R MIDI LEARN: selected Hot Cue accepts its controller pad")
+            check(cueLearn.capture(release) == nil, "R MIDI LEARN: Hot Cue ignores note-off")
+            cueAssignments = MIDILearnRules.learn(cueAssignments, key: press.key,
+                                                 target: .hotCue(cueLearn.instance, pad), mode: .toggle)
+            cueLearn.targetPad = nil
+            check(cueLearn.capture(press) == nil, "R MIDI LEARN: another pad must be selected before another capture")
         }
         if let ccPad = MIDILearnRules.event(status: 0xB9, data1: 20, data2: 127),
            let ccUp = MIDILearnRules.event(status: 0xB9, data1: 20, data2: 0) {
-            var ccLearn = HotCueMIDILearn(instance: UUID())
-            check(ccLearn.capture(ccPad) && !ccLearn.capture(ccUp),
+            let ccLearn = HotCueMIDILearn(instance: UUID(), targetPad: 5)
+            check(ccLearn.capture(ccPad) == ccPad.key && ccLearn.capture(ccUp) == nil,
                   "R MIDI LEARN: a CC pad learns on press and ignores release")
         }
-        check(cueLearn.keys.count == 12, "R MIDI LEARN: twelve distinct pads complete Hot Cue learning")
+        check(cueAssignments.count == 12, "R MIDI LEARN: any twelve chosen pads can be mapped")
         if let single = MIDILearnRules.event(status: 0x99, data1: 50, data2: 96) {
-            var onePad = HotCueMIDILearn(instance: UUID(), pads: [5])
-            check(onePad.capture(single) && onePad.keys.count == onePad.pads.count && onePad.pads == [5],
-                  "R MIDI LEARN: one Hot Cue can be relearned without relearning twelve")
-        }
-        var cueAssignments: [MIDIAssignment] = []
-        for (pad, key) in cueLearn.keys.enumerated() {
-            cueAssignments = MIDILearnRules.learn(cueAssignments, key: key,
-                                                 target: .hotCue(cueLearn.instance, pad), mode: .toggle)
+            let onePad = HotCueMIDILearn(instance: UUID(), targetPad: 5)
+            check(onePad.capture(single) == single.key && onePad.targetPad == 5,
+                  "R MIDI LEARN: one Hot Cue can be relearned without relearning all pads")
         }
         let encoded = try? JSONEncoder().encode(cueAssignments)
         let decoded = encoded.flatMap { try? JSONDecoder().decode([MIDIAssignment].self, from: $0) }

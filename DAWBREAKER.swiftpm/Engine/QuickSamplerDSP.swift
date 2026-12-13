@@ -166,6 +166,9 @@ struct QSPatch: Codable, Equatable {
     /// Slices that play backwards, by their start (a fraction, as in `slices`): a slice split in
     /// two keeps it on its first part; slicing again clears it. Global REVERSE flips them too.
     var reversedSlices: [Double] = []
+    /// Per-slice pitch and time, keyed by the slice's start so inserting a marker does not
+    /// move another slice's settings to the wrong sound.
+    var slicePads: [QSSlicePadSettings] = []
     var displayUnits = QSDisplayUnits.seconds
     var displayStereo = true
     var equalPowerCrossfade = false
@@ -233,6 +236,9 @@ struct QSPatch: Codable, Equatable {
         sliceDivision = min(max(sliceDivision, 0), QSDivision.beats.count - 1)
         sliceCount = min(max(sliceCount, 2), QSPatch.maxSlices)
         slices = Array(slices.filter { $0.isFinite && $0 >= 0 && $0 < 1 }.sorted().prefix(QSPatch.maxSlices))
+        slicePads = Array(slicePads.filter { s in s.start.isFinite && sliceStarts.contains { abs($0 - s.start) < 1e-9 } }
+            .prefix(QSPatch.maxSlices))
+        for i in slicePads.indices { slicePads[i].sanitize() }
         sliceStartKey = min(max(sliceStartKey, 0), 127)
         hotCues = QSHotCues.sanitized(hotCues)
         cueStartKey = min(max(cueStartKey, 0), 127 - QSHotCues.count + 1)
@@ -277,6 +283,17 @@ struct QSPatch: Codable, Equatable {
     /// Does the slice starting at `start` play backwards (before the global REVERSE)?
     func sliceReversed(_ start: Double) -> Bool { reversedSlices.contains { abs($0 - start) < 1e-9 } }
 
+    func slicePad(at start: Double) -> QSSlicePadSettings {
+        slicePads.first { abs($0.start - start) < 1e-9 } ?? QSSlicePadSettings(start: start)
+    }
+
+    /// A marker drag carries the sound settings and reverse state with that slice.
+    mutating func moveSliceStart(from old: Double, to new: Double) {
+        guard old != new else { return }
+        for i in slicePads.indices where abs(slicePads[i].start - old) < 1e-9 { slicePads[i].start = new }
+        for i in reversedSlices.indices where abs(reversedSlices[i] - old) < 1e-9 { reversedSlices[i] = new }
+    }
+
     /// REVERSE SLICE: flips the slice starting at `start`; entries for slices gone are dropped.
     mutating func toggleSliceReverse(_ start: Double) {
         let starts = sliceStarts
@@ -299,7 +316,8 @@ extension QSPatch {
         d(.followTempo, &followTempo); d(.originalTempo, &originalTempo); d(.speed, &speed)
         d(.sliceMode, &sliceMode); d(.sliceSensitivity, &sliceSensitivity); d(.sliceDivision, &sliceDivision)
         d(.sliceCount, &sliceCount); d(.slices, &slices); d(.sliceStartKey, &sliceStartKey); d(.sliceGate, &sliceGate)
-        d(.mapToKeys, &mapToKeys); d(.reversedSlices, &reversedSlices); d(.displayUnits, &displayUnits); d(.displayStereo, &displayStereo)
+        d(.mapToKeys, &mapToKeys); d(.reversedSlices, &reversedSlices); d(.slicePads, &slicePads)
+        d(.displayUnits, &displayUnits); d(.displayStereo, &displayStereo)
         d(.equalPowerCrossfade, &equalPowerCrossfade)
         d(.hotCuesOn, &hotCuesOn); d(.hotCues, &hotCues); d(.cueStartKey, &cueStartKey); d(.cuePads, &cuePads)
         d(.coarse, &coarse); d(.fine, &fine); d(.glide, &glide); d(.pitchEnvDepth, &pitchEnvDepth)
@@ -581,13 +599,17 @@ final class QSRuntime {
     let sliceFrames: [Int]
     /// Per slice (same order): it plays backwards.
     let sliceReversed: [Bool]
+    /// Per-slice pitch/time settings, in the same order as `sliceFrames`.
+    let slicePads: [QSSlicePadSettings]
     /// Per Hot Cue pad: where it plays from and to and how it sounds (start -1: an empty pad).
     let pads: [QSPadPlay]
 
-    init(buffer: ClipBuffer?, sliceFrames: [Int], sliceReversed: [Bool] = [], pads: [QSPadPlay] = []) {
+    init(buffer: ClipBuffer?, sliceFrames: [Int], sliceReversed: [Bool] = [],
+         slicePads: [QSSlicePadSettings] = [], pads: [QSPadPlay] = []) {
         self.buffer = buffer
         self.sliceFrames = sliceFrames
         self.sliceReversed = sliceReversed
+        self.slicePads = slicePads
         self.pads = pads
     }
 }
@@ -723,6 +745,10 @@ private struct QSVoice {
     var kill = 0                  // samples left of a steal fade (0 = none)
     var killLength = 1
     var increment = 1.0
+    var timeMode: QSTimeMode = .tape
+    var timeSpeed = 1.0
+    var grainFrames = 0
+    var grainPhase = 0.25
     var cutoffHz = 20_000.0
     var resonance = 0.0
     var drive = 0.0
@@ -846,6 +872,7 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
     static let maxVoices = 32
     private static let spareVoices = 8
     private static let controlInterval = 16
+    private static let grainWindowSize = 1024
     /// Stretches `glideTrack` holds: a 16,384-frame span (longer ones keep the last entry).
     fileprivate static let glideCapacity = 1025
 
@@ -873,6 +900,12 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
     private var autoDirty = false
     private var params = QSParams()
     private var runtime: QSRuntime? = nil
+    /// Prepared with the instrument, never computed or allocated in the render callback.
+    private let grainWindow: [Float] = (0..<QuickSamplerEngine.grainWindowSize).map { i in
+        let phase = Double(i) / Double(QuickSamplerEngine.grainWindowSize)
+        let s = sin(Double.pi * phase)
+        return Float(s * s)
+    }
     private var version: UInt64 = 0
     private let voices: UnsafeMutablePointer<QSVoice>
     private let voiceCount = QuickSamplerEngine.maxVoices + QuickSamplerEngine.spareVoices
@@ -1069,7 +1102,8 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
             var bright = 1.0
             if v.kill > 0 { bright = Double(v.kill) / Double(max(v.killLength, 1)) }
             else if v.amp.stage == 4 { bright = min(1, max(0.2, v.amp.level)) }
-            heads.write(count, fraction: v.pos / n, perSecond: v.increment * v.dir * sampleRate / n,
+            let travel = v.timeMode == .tape ? v.increment * v.timeSpeed : v.timeSpeed
+            heads.write(count, fraction: v.pos / n, perSecond: travel * v.dir * sampleRate / n,
                         lo: lo / n, hi: hi / n, brightness: bright)
             count += 1
         }
@@ -1158,6 +1192,7 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         var base = Double(note - p.rootKey)
         var oneShot = p.mode == .oneShot
         var reverse = p.reverse
+        var sliceSound: QSSlicePadSettings? = nil
         if p.mode == .slice {
             guard let slices = runtime?.sliceFrames, !slices.isEmpty else { return }
             let index = note - p.sliceStartKey
@@ -1166,15 +1201,17 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
             regionEnd = index + 1 < slices.count ? slices[index + 1] : p.endFrame
             base = 0
             oneShot = !p.sliceGate
+            if let settings = runtime?.slicePads, index < settings.count { sliceSound = settings[index] }
             // REVERSE SLICE (per slice) and the global REVERSE flip each other.
             if let r = runtime?.sliceReversed, index < r.count, r[index] { reverse.toggle() }
         }
         startVoice(note: note, velocity: velocity, regionStart: regionStart, regionEnd: regionEnd, base: base,
-                   oneShot: oneShot, reverse: reverse, deck: false, buffer: buffer)
+                   oneShot: oneShot, reverse: reverse, deck: false, buffer: buffer, slice: sliceSound)
     }
 
     private func startVoice(note: Int, velocity: Double, regionStart: Int, regionEnd rawEnd: Int, base: Double,
-                            oneShot: Bool, reverse: Bool, deck: Bool, buffer: ClipBuffer, pad: QSPadPlay? = nil) {
+                            oneShot: Bool, reverse: Bool, deck: Bool, buffer: ClipBuffer,
+                            pad: QSPadPlay? = nil, slice: QSSlicePadSettings? = nil) {
         let p = params
         let regionEnd = min(rawEnd, buffer.frames)
         guard regionEnd - regionStart > 1 else { return }
@@ -1217,6 +1254,12 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         v.deck = deck
         v.fadeFrames = p.mode == .slice || deck ? p.sliceFadeFrames : 0
         if let pad { setPadSound(&v, pad, length: regionEnd - regionStart) }
+        if let slice {
+            v.basePitch += slice.pitch + slice.fine / 100
+            v.timeMode = slice.time.mode
+            v.timeSpeed = slice.time.speed
+            v.grainFrames = slice.time.mode.grainFrames(rate: sampleRate, regionLength: regionEnd - regionStart)
+        }
         // Glide from the last note played (not into or out of a Hot Cue: those play at the root).
         if !deck {
             let pitchNow = Double(note)
@@ -1250,6 +1293,9 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
     private func setPadSound(_ v: inout QSVoice, _ pad: QSPadPlay, length: Int) {
         v.padSound = true
         v.basePitch = pad.pitch
+        v.timeMode = pad.time.mode
+        v.timeSpeed = pad.time.speed
+        v.grainFrames = pad.time.mode.grainFrames(rate: sampleRate, regionLength: length)
         v.padEnv = QSEnvelope(attack: pad.attack, decay: 0.3, sustain: 1, release: pad.release)
         v.padSteps = QSEnvState.Steps(v.padEnv, 1 / sampleRate)
         if !pad.hold {
@@ -1478,11 +1524,26 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
 
                     // Read the sample (4-point Hermite).
                     let pos = v.pos
-                    let i0 = Int(pos)
-                    let frac = Float(pos - Double(i0))
-                    let xm = clampIndex(i0 - 1, last), x0 = clampIndex(i0, last), x1 = clampIndex(i0 + 1, last), x2 = clampIndex(i0 + 2, last)
-                    var sl = hermite(L[xm], L[x0], L[x1], L[x2], frac)
-                    var sr = hermite(R[xm], R[x0], R[x1], R[x2], frac)
+                    var sl: Float, sr: Float
+                    if v.grainFrames > 0 && abs(v.increment - v.timeSpeed) > 0.0001 {
+                        let phaseA = v.grainPhase
+                        let phaseB = phaseA < 0.5 ? phaseA + 0.5 : phaseA - 0.5
+                        let drift = (v.increment - v.timeSpeed) * Double(v.grainFrames) * v.dir
+                        let a = pos + drift * (phaseA - 0.5)
+                        let b = pos + drift * (phaseB - 0.5)
+                        let lo = v.regionStart, hi = min(v.regionEnd - 1, last)
+                        let weight = grainWindow[min(Int(phaseA * Double(Self.grainWindowSize)), Self.grainWindowSize - 1)]
+                        sl = grainRead(L, a, lo: lo, hi: hi) * weight + grainRead(L, b, lo: lo, hi: hi) * (1 - weight)
+                        sr = grainRead(R, a, lo: lo, hi: hi) * weight + grainRead(R, b, lo: lo, hi: hi) * (1 - weight)
+                        v.grainPhase += 1 / Double(v.grainFrames)
+                        if v.grainPhase >= 1 { v.grainPhase -= 1 }
+                    } else {
+                        let i0 = Int(pos)
+                        let frac = Float(pos - Double(i0))
+                        let xm = clampIndex(i0 - 1, last), x0 = clampIndex(i0, last), x1 = clampIndex(i0 + 1, last), x2 = clampIndex(i0 + 2, last)
+                        sl = hermite(L[xm], L[x0], L[x1], L[x2], frac)
+                        sr = hermite(R[xm], R[x0], R[x1], R[x2], frac)
+                    }
 
                     // Forward-loop crossfade: blend in the audio one loop earlier near the loop end.
                     if p.loop == .forward && p.loopCrossfadeFrames > 0 && v.dir > 0 {
@@ -1548,7 +1609,7 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                     block.right[i] += sr * gain * gr
 
                     // Advance and handle the region / loop ends.
-                    v.pos += v.increment * v.dir
+                    v.pos += (v.timeMode == .tape ? v.increment * v.timeSpeed : v.timeSpeed) * v.dir
                     if !advanceBounds(&v, p) { v.active = false; break }
                     v.time += dt
                     i += 1
@@ -1601,6 +1662,16 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
     }
 
     @inline(__always) private func clampIndex(_ x: Int, _ last: Int) -> Int { min(max(x, 0), last) }
+
+    /// Hermite read confined to this cue/slice: a grain never leaks into its neighbour.
+    @inline(__always) private func grainRead(_ source: UnsafeMutablePointer<Float>, _ position: Double,
+                                             lo: Int, hi: Int) -> Float {
+        let position = min(max(position, Double(lo)), Double(hi))
+        let i = Int(position)
+        let fraction = Float(position - Double(i))
+        return hermite(source[min(max(i - 1, lo), hi)], source[i],
+                       source[min(i + 1, hi)], source[min(i + 2, hi)], fraction)
+    }
 
     /// Equal-power pan gains for `angle` (0 … π/2), kept on the voice while the angle holds.
     @inline(__always) private func panLaw(_ angle: Double, _ v: inout QSVoice) -> (Float, Float) {
@@ -1900,6 +1971,7 @@ enum QSHotCues {
                 play.end = min(max(Int((stop * Double(n)).rounded()), starts[i] + 2), max(hi, starts[i] + 2))
             }
             play.pitch = s.pitch + s.fine / 100
+            play.time = s.time
             play.filter = s.filter
             play.attack = s.attack
             play.release = s.release
@@ -1916,6 +1988,56 @@ enum QSHotCues {
     }
 }
 
+/// How one pad advances through its source while pitching the grains independently.
+/// Tape retains the sampler's original linked pitch/speed behavior.
+enum QSTimeMode: String, Codable, CaseIterable {
+    case auto, drums, tonal, texture, tape
+
+    var title: String {
+        switch self {
+        case .auto: return "Auto"
+        case .drums: return "Drums · short grains"
+        case .tonal: return "Tonal · medium grains"
+        case .texture: return "Texture · long grains"
+        case .tape: return "Tape · pitch follows speed"
+        }
+    }
+
+    /// 0 for Tape. Short grains keep transients sharper; long grains smooth sustained sound.
+    func grainFrames(rate: Double, regionLength: Int) -> Int {
+        let seconds: Double
+        switch self {
+        case .auto: seconds = Double(regionLength) / rate < 0.25 ? 0.018 : 0.05
+        case .drums: seconds = 0.018
+        case .tonal: seconds = 0.05
+        case .texture: seconds = 0.09
+        case .tape: return 0
+        }
+        return max(8, min(Int(rate * seconds), max(8, regionLength / 2)))
+    }
+}
+
+struct QSTimeSettings: Codable, Equatable {
+    var mode: QSTimeMode = .auto
+    /// Fraction of normal duration's inverse, 0.25× … 4×.
+    var speed: Double = 1
+
+    mutating func sanitize() { speed = speed.isFinite ? min(max(speed, 0.25), 4) : 1 }
+}
+
+struct QSSlicePadSettings: Codable, Equatable {
+    var start: Double
+    var pitch: Double = 0
+    var fine: Double = 0
+    var time = QSTimeSettings()
+
+    mutating func sanitize() {
+        pitch = pitch.isFinite ? min(max(pitch.rounded(), -24), 24) : 0
+        fine = fine.isFinite ? min(max(fine, -50), 50) : 0
+        time.sanitize()
+    }
+}
+
 /// One Hot Cue pad's own settings beside its cue (`QSPatch.cuePads`): where it ends, its name
 /// and colour, and how it sounds. Pitch, filter, attack and release are the pad's own, on top of
 /// the sampler's PITCH and FILTER; attack and release replace the AMP envelope for the pad.
@@ -1929,6 +2051,7 @@ struct QSPadSettings: Codable, Equatable {
     var color = ""
     var pitch: Double = 0           // semitones -24 … 24, whole
     var fine: Double = 0            // cents -50 … 50
+    var time = QSTimeSettings()
     /// One knob: below 0 a low-pass closing from 20 kHz to 80 Hz, above 0 a high-pass opening
     /// from 20 Hz to 8 kHz, 0 (the middle) off.
     var filter: Double = 0
@@ -1951,7 +2074,7 @@ struct QSPadSettings: Codable, Equatable {
         self.init()
         let c = try decoder.container(keyedBy: CodingKeys.self)
         func d<T: Decodable>(_ key: CodingKeys, _ value: inout T) { if let v = try? c.decode(T.self, forKey: key) { value = v } }
-        d(.end, &end); d(.name, &name); d(.color, &color); d(.pitch, &pitch); d(.fine, &fine)
+        d(.end, &end); d(.name, &name); d(.color, &color); d(.pitch, &pitch); d(.fine, &fine); d(.time, &time)
         d(.filter, &filter); d(.attack, &attack); d(.release, &release); d(.hold, &hold)
     }
 
@@ -1967,6 +2090,7 @@ struct QSPadSettings: Codable, Equatable {
             s.name = String(s.name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(longestName))
             s.pitch = c(s.pitch, -24, 24, 0).rounded()
             s.fine = c(s.fine, -50, 50, 0)
+            s.time.sanitize()
             s.filter = c(s.filter, -1, 1, 0)
             s.attack = c(s.attack, 0.0001, 2, 0.0005)
             s.release = c(s.release, 0.001, 5, 0.02)
@@ -1988,6 +2112,7 @@ struct QSPadPlay: Equatable {
     var start = -1                  // frame; -1: an empty pad
     var end = -1                    // frame; -1: the end marker (final cue without a manual end)
     var pitch = 0.0                 // semitones
+    var time = QSTimeSettings()
     var filter = 0.0
     var attack = 0.0005
     var release = 0.02

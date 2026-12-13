@@ -649,6 +649,7 @@ private struct PluginCarouselPicker: View {
                         chipKey(nil)
                         ForEach(keys, id: \.self) { chipKey($0) }
                     }
+                    .horizontalMouseWheel()
                 }
             }
             NewTrackInstrumentCarousel(registry: registry, developers: developers, selected: nil, kind: kind) { source in
@@ -669,6 +670,7 @@ private struct PluginCarouselPicker: View {
                             }.buttonStyle(.plain)
                         }
                     }
+                    .horizontalMouseWheel()
                 }
             }
             Text(footer).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)

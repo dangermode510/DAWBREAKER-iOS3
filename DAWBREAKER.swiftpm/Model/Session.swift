@@ -780,6 +780,7 @@ final class Session: ObservableObject {
         let assignmentsChanged = project.midiAssignments != newProject.midiAssignments
         if assignmentsChanged { releaseHeldHotCueMIDIControls() }
         project = newProject
+        if assignmentsChanged { refreshMIDIControlRouter() }
         prunePlayers()
         applySettingsToEngine()
         loadNeededDeferredPlugins()

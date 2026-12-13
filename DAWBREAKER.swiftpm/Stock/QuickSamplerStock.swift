@@ -128,7 +128,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     /// What plays: the sample, or its Follow Tempo copy.
     private var playing: ClipBuffer? = nil
     private var runtime: QSRuntime? = nil
-    private var runtimeKey: (ObjectIdentifier?, [Double], [Bool], [QSPadPlay]) = (nil, [], [], [])
+    private var runtimeKey: (ObjectIdentifier?, [Double], [Bool], [QSSlicePadSettings], [QSPadPlay]) = (nil, [], [], [], [])
     /// Runtimes the audio thread may still hold for a moment; released here, not there.
     private var retired: [QSRuntime] = []
     private var loadGeneration = 0
@@ -361,6 +361,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         patch.sampleName = ""
         patch.detectedKeyLabel = nil
         patch.slices = []
+        patch.slicePads = []
         loadSample()
         reportEdit(from: old, label: "Q-Sampler Remove Sample")
     }
@@ -652,9 +653,10 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         let frames = playing?.frames ?? 0
         let starts = patch.sliceStarts
         let reversed = starts.map { patch.sliceReversed($0) }
+        let slicePads = starts.map { patch.slicePad(at: $0) }
         let pads = QSHotCues.plays(patch, frames: frames)
-        let key = (playing.map { ObjectIdentifier($0) }, starts, reversed, pads)
-        if runtime == nil || key.0 != runtimeKey.0 || key.1 != runtimeKey.1 || key.2 != runtimeKey.2 || key.3 != runtimeKey.3 {
+        let key = (playing.map { ObjectIdentifier($0) }, starts, reversed, slicePads, pads)
+        if runtime == nil || key.0 != runtimeKey.0 || key.1 != runtimeKey.1 || key.2 != runtimeKey.2 || key.3 != runtimeKey.3 || key.4 != runtimeKey.4 {
             if let old = runtime {
                 retired.append(old)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
@@ -663,7 +665,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
                 }
             }
             runtime = QSRuntime(buffer: playing, sliceFrames: starts.map { min(max(Int(($0 * Double(frames)).rounded()), 0), max(frames - 1, 0)) },
-                                sliceReversed: reversed, pads: pads)
+                                sliceReversed: reversed, slicePads: slicePads, pads: pads)
             runtimeKey = key
         }
         engine.publish(QSParams(patch, frames: frames), runtime: runtime)
@@ -784,6 +786,8 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     /// The pad whose start and end markers the waveform shows (a tap, a key or a dropped cue
     /// picks it). Not saved and not undone: it is where the hands are, not part of the sound.
     @Published var selectedPad: Int? = nil
+    /// Slice whose independent pitch and time settings are open in the face.
+    @Published var selectedSlice = 0
     /// How much of the sample the waveform shows (a fraction), kept by the face: a pad's arrow
     /// nudge is a 400th of it, so the further in, the finer.
     var viewSpan = 1.0
@@ -803,6 +807,18 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         update(name, shown) { p in
             p.cuePads = QSPadSettings.sanitized(p.cuePads, cues: p.hotCues)
             body(&p.cuePads[pad])
+        }
+    }
+
+    /// One slice's pitch/time edit; its start marker remains its identity when a slice splits.
+    func setSlicePad(start: Double, _ label: String, _ change: (inout QSSlicePadSettings) -> Void) {
+        update(label) { p in
+            guard p.sliceStarts.contains(where: { abs($0 - start) < 1e-9 }) else { return }
+            var setting = p.slicePad(at: start)
+            change(&setting)
+            setting.sanitize()
+            p.slicePads.removeAll { abs($0.start - start) < 1e-9 }
+            if setting != QSSlicePadSettings(start: start) { p.slicePads.append(setting) }
         }
     }
 
@@ -923,6 +939,7 @@ extension QSPatch {
         start = 0; end = 1; fadeIn = 0; fadeOut = 0; reverse = false; followTempo = false
         loop = .off; loopStart = 0; loopEnd = 1; loopCrossfade = 0
         slices = []
+        slicePads = []
         QSHotCues.clearAll(&self)
         rootKey = NoteName.sampleRoot; rootCents = 0; sliceStartKey = 24
         originalTempo = QuickSamplerHost.tempo(fromName: name) ?? 0

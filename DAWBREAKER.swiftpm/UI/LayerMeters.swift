@@ -92,28 +92,28 @@ final class SegmentLadderView: LayerMeterView {
     private var lit: [Bool] = []
     /// Every segment's opacity is set on the next render (new layers or a new size).
     private var dirty = true
-    private var shownLevel = -90.0
+    private var shownLeft = -90.0, shownRight = -90.0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isAccessibilityElement = true
-        accessibilityLabel = "Level"
+        accessibilityLabel = "Stereo level"
         rebuild()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     override var accessibilityValue: String? {
-        get { String(format: "%.0f dB", shownLevel) }
+        get { String(format: "Left %.0f dB, right %.0f dB", shownLeft, shownRight) }
         set {}
     }
 
     private func rebuild() {
         cells.forEach { $0.removeFromSuperlayer() }
         let n = max(segments, 1)
-        cells = (0..<n).map { _ in LayerMeterView.plainLayer(nil, corner: 1) }
+        cells = (0..<(n * 2)).map { _ in LayerMeterView.plainLayer(nil, corner: 1) }
         cells.forEach { layer.addSublayer($0) }
-        lit = Array(repeating: true, count: n)
+        lit = Array(repeating: true, count: n * 2)
         dirty = true
         recolor()
         setNeedsLayout()
@@ -121,9 +121,9 @@ final class SegmentLadderView: LayerMeterView {
 
     private func recolor() {
         guard colors.count == 3 else { return }
-        let n = cells.count
+        let n = max(segments, 1)
         for (i, c) in cells.enumerated() {
-            let mid = (Double(i) + 0.5) / Double(n)
+            let mid = (Double(i % n) + 0.5) / Double(n)
             c.backgroundColor = colors[SegmentLadderView.zone(atFraction: mid)]
         }
     }
@@ -136,27 +136,33 @@ final class SegmentLadderView: LayerMeterView {
     }
 
     override func layoutLayers(_ size: CGSize) {
-        let n = cells.count, gap: CGFloat = 2
+        let n = max(segments, 1), gap: CGFloat = 2, split: CGFloat = 2
         let segH = max(1, (size.height - gap * CGFloat(n - 1)) / CGFloat(n))
         for (i, c) in cells.enumerated() {
-            // Segment 0 is the bottom one.
-            c.frame = CGRect(x: 0, y: CGFloat(n - 1 - i) * (segH + gap), width: size.width, height: segH)
+            // Both channels share one calibrated track; L is the left half, R the right.
+            c.frame = CGRect(x: i < n ? 0 : (size.width + split) / 2,
+                             y: CGFloat(n - 1 - i % n) * (segH + gap),
+                             width: max(1, (size.width - split) / 2), height: segH)
         }
         dirty = true
     }
 
     override func render(_ meter: ChannelMeter) {
-        let level = max(meter.leftDecibels, meter.rightDecibels)
-        shownLevel = level
-        let litFraction = AltMeterScale.fraction(level)
-        let holdFraction = AltMeterScale.fraction(max(meter.holdLeft, meter.holdRight))
-        let n = cells.count
-        for i in 0..<n {
-            let on = AltSegmentMeter.segmentLit(i, of: n, litFraction: litFraction)
-                || AltSegmentMeter.segmentHolds(i, of: n, holdFraction: holdFraction)
-            if on != lit[i] || dirty {
-                lit[i] = on
-                cells[i].opacity = on ? 1 : 0.13
+        shownLeft = meter.leftDecibels; shownRight = meter.rightDecibels
+        let n = max(segments, 1)
+        for side in 0..<2 {
+            let level = side == 0 ? meter.leftDecibels : meter.rightDecibels
+            let held = side == 0 ? meter.holdLeft : meter.holdRight
+            let litFraction = AltMeterScale.fraction(level)
+            let holdFraction = AltMeterScale.fraction(held)
+            for i in 0..<n {
+                let index = side * n + i
+                let on = AltSegmentMeter.segmentLit(i, of: n, litFraction: litFraction)
+                    || AltSegmentMeter.segmentHolds(i, of: n, holdFraction: holdFraction)
+                if on != lit[index] || dirty {
+                    lit[index] = on
+                    cells[index].opacity = on ? 1 : 0.13
+                }
             }
         }
         dirty = false
@@ -262,6 +268,24 @@ struct MeterLEDLadder: View {
             .frame(width: width)
             .padding(LEDBar.inset)
             .background(RoundedRectangle(cornerRadius: 2).fill(paletteWatch.well))
+    }
+}
+
+/// L and R are independent narrow ladders in one shared meter well.
+struct MeterLEDStereoBar: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let meter: ChannelMeter
+    var segments = 20
+
+    var body: some View {
+        HStack(spacing: 1) {
+            LEDLadderLayers(meter: meter, side: .left, segments: segments, scale: nil).frame(width: 3)
+            LEDLadderLayers(meter: meter, side: .right, segments: segments, scale: nil).frame(width: 3)
+        }
+        .padding(LEDBar.inset)
+        .background(RoundedRectangle(cornerRadius: 2).fill(paletteWatch.well))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Stereo level, left and right")
     }
 }
 

@@ -268,6 +268,12 @@ final class MIDIInput: ObservableObject {
         if let follower = clockFollower {
             for (m, stamp) in system { follower.handle(status: m.status, data1: m.data1, data2: m.data2, timeStamp: stamp) }
         }
+        // Learn and saved Hot Cue pads take only their own messages before a configured
+        // control surface can consume them. Other surface controls retain their normal route.
+        if controlRouter.needsBeforeSurface {
+            messages = messages.filter { !controlRouter.take(status: $0.status, data1: $0.data1,
+                                                             data2: $0.data2, beforeSurfaceOnly: true) }
+        }
         // A control surface's port: its faders, buttons and SysEx are the surface's; only what it
         // plays on purpose goes on.
         if let sourceName, surfaceRouter.owns(sourceName) {
