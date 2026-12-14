@@ -57,8 +57,8 @@ import Foundation
         // Moved by hand, then TILE.
         let moved = CGRect(x: 40, y: 40, width: 500, height: 320)
         s.setPluginWindowFrame(a1, moved)
-        let kept = s.pluginPlate(a1).map { PluginWindowLayout.fitted(moved, $0, in: ws) } ?? moved
-        check(s.pluginWindowLayout(in: ws).frames[a1] == kept, "R PLUG-IN WINDOWS: a window moved by hand stays where it was put, preserving a faceplate's aspect ratio")
+        let keptFrame = s.pluginPlate(a1).map { PluginWindowLayout.fitted(moved, $0, in: ws) } ?? moved
+        check(s.pluginWindowLayout(in: ws).frames[a1] == keptFrame, "R PLUG-IN WINDOWS: a window moved by hand stays where it was put, preserving a faceplate's aspect ratio")
         s.tilePluginWindows()
         check(s.pluginWindowLayout(in: ws).frames[a1] == layout.frames[a1], "R PLUG-IN WINDOWS: TILE puts it back in its grid cell")
         s.setPluginWindowFrame(a1, moved)

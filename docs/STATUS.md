@@ -8,6 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-14): iPad build fixes
+
+- System Audio Units use the default iOS hosting mode; external AUv3 extensions keep their
+  isolated process. This removes an unsupported loading option from the iPad build.
+- The plug-in window self-test uses distinct names for a single saved frame and a track's
+  saved frames, removing a duplicate declaration without changing either check.
+- Manual check pending on iPad: load a system effect and an external AUv3, confirm they reach
+  READY and pass audio, then run the plug-in window self-tests. The iOS archive requires Xcode.
+
 ## What changed (2026-12-11): MIDI files play from the Library; rows no longer cut off
 
 - Library › MIDI Files: every factory pattern and every MIDI file of your own has a Play key on
