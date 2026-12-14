@@ -185,9 +185,28 @@ enum FlexSelfTest {
                                              mode: .polyphonic, transients: [], outLeft: a.baseAddress!, outRight: b.baseAddress!)
                 } }
             } }
-            let leak = max(level(oL, at: 330) / level(oL, at: 220), level(oR, at: 220) / level(oR, at: 330))
-            check(leak < 0.02 && level(oL, at: 220) / level(l, at: 220) > 0.8,
-                  "R POLYPHONIC: stereo must stay apart (leak \(String(format: "%.3f", leak)))")
+            // An off-frequency DFT bin also sees a tone's own phase-vocoder sidebands;
+            // it cannot measure channel leakage. Drive one side with silence and measure
+            // the signal that actually appears on that silent side instead.
+            let silence = [Float](repeating: 0, count: l.count)
+            func sideLeak(_ source: [Float], activeLeft: Bool) -> Double {
+                var heard = [Float](repeating: 0, count: tl.targetLength)
+                var silent = heard
+                let inputL = activeLeft ? source : silence, inputR = activeLeft ? silence : source
+                inputL.withUnsafeBufferPointer { lp in inputR.withUnsafeBufferPointer { rp in
+                    heard.withUnsafeMutableBufferPointer { hp in silent.withUnsafeMutableBufferPointer { sp in
+                        _ = StretchEngine.render(left: lp.baseAddress!, right: rp.baseAddress!, frames: source.count,
+                                                 sampleRate: rate, timeline: tl, mode: .polyphonic, transients: [],
+                                                 outLeft: activeLeft ? hp.baseAddress! : sp.baseAddress!,
+                                                 outRight: activeLeft ? sp.baseAddress! : hp.baseAddress!)
+                    } }
+                } }
+                return rms(silent) / max(rms(heard), 1e-12)
+            }
+            let leak = max(sideLeak(l, activeLeft: true), sideLeak(r, activeLeft: false))
+            check(leak < 1e-4 && level(oL, at: 220) / level(l, at: 220) > 0.8
+                  && level(oR, at: 330) / level(r, at: 330) > 0.8,
+                  "R POLYPHONIC: stereo must stay apart (channel leak \(String(format: "%.6f", leak)))")
         }
 
         // Varispeed: pitch follows.

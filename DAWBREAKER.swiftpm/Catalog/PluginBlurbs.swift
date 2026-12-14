@@ -127,6 +127,7 @@ enum PluginBlurb {
         "danger.consoleechannel": "A whole mixing-desk channel: EQ, comp, gate",
         "danger.series500": "Eight slots for 500-series effects modules",
         "danger.offset": "Fixes timing or phase between left and right",
+        "danger.spaces": "Checks how your mix translates to rooms and speakers",
         "danger.lockstep": "Lines a track up in time with another",
         "danger.hush": "Removes background noise and room sound",
         "danger.outpost": "Sends the track out to outboard gear and back",

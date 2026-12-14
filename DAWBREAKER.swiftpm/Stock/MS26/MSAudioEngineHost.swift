@@ -1613,7 +1613,9 @@ final class AudioEngineHost: ObservableObject {
         let state = PluginState(values: patch.values, initialValues: patch.initialValues, cables: patch.cables,
                                 sequencer: patch.sequencer, presetID: patchIdentity.id, presetName: patchIdentity.name,
                                 polyphonic: isPolyphonic, hostSync: hostSync, sequencerRunning: sequencerRunning)
-        return try? JSONEncoder().encode(state)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return try? encoder.encode(state)
     }
 
     /// Main thread. Returns false if the data isn't an MS26 state.

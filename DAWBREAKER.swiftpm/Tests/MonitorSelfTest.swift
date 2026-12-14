@@ -90,12 +90,12 @@ enum MonitorSelfTest {
         let midiPath = LowLatency.livePaths(audioMonitoring: false, liveMIDI: true, lowLatencyMode: false)
         let audioPath = LowLatency.livePaths(audioMonitoring: true, liveMIDI: false, lowLatencyMode: false)
         let midiFast = LowLatency.livePaths(audioMonitoring: false, liveMIDI: true, lowLatencyMode: true)
-        check(!midiPath.midi && !midiPath.audio && !audioPath.audio && midiFast.midi && !midiFast.audio
+        check(midiPath.midi && !midiPath.audio && !audioPath.audio && midiFast.midi && !midiFast.audio
               && LowLatency.liveBufferFrames(preferred: 256, audioMonitoring: false, liveMIDI: true, lowLatencyMode: false) == 256
               && LowLatency.liveBufferFrames(preferred: 256, audioMonitoring: false, liveMIDI: true, lowLatencyMode: true) == 64
               && LowLatency.liveBufferFrames(preferred: 256, audioMonitoring: true, liveMIDI: false, lowLatencyMode: false) == 256
               && LowLatency.liveBufferFrames(preferred: 128, audioMonitoring: false, liveMIDI: false, lowLatencyMode: true) == 128,
-              "R MIDI LATENCY: with Low Latency Mode off a live keyboard plays at the user's buffer (no 64-sample drop, no plug-in bypass); on, it gets the fast buffer like monitored audio")
+              "R MIDI LATENCY: a live keyboard bypasses high-latency inserts at either buffer size; Low Latency Mode alone requests the fast buffer")
         let liveIDs = [UUID(), UUID(), UUID()]
         check(LowLatency.liveMIDIIndices(target: liveIDs[1], ids: liveIDs, isMIDI: [true, true, false], roots: [0, 0, 2]) == [0, 1],
               "R MONITOR: an unarmed selected MIDI receiver and its Internal MIDI root must both stay live")

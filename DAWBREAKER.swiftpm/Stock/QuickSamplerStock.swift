@@ -250,11 +250,18 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     func restore(_ data: Data) {
         synced = data
         guard let p = try? JSONDecoder().decode(QSPatch.self, from: data) else {
-            apply(QSPatch())
-            status = "Saved Q-Sampler settings could not be read"
+            resetInvalidState()
             return
         }
         apply(p)
+    }
+
+    /// A damaged save must release the old project's sample and voices. Do not carry its
+    /// detected tempo into the empty patch as the normal same-file edit path does.
+    private func resetInvalidState() {
+        patch = QSPatch()
+        loadSample()
+        status = "Saved Q-Sampler settings could not be read"
     }
 
     /// Shows and plays a whole patch (restore, undo, redo).
@@ -279,10 +286,12 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         synced = data
         if let data {
             guard let p = try? JSONDecoder().decode(QSPatch.self, from: data) else {
-                apply(QSPatch())
-                status = "Saved Q-Sampler settings could not be read"
+                resetInvalidState()
                 return
             }
+            // JSON object key order is not state. Graph rebuilds (including track focus)
+            // must not republish an unchanged sample or interrupt sounding voices.
+            guard p != patch else { return }
             apply(p)
         } else {
             // Undone back to before the first edit of a sampler added empty (+ › Instrument).

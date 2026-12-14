@@ -224,7 +224,8 @@ import Foundation
         var sends = 0
         let sub = meter.objectWillChange.sink { _ in sends += 1 }
         var t = ChannelTelemetry()
-        t.peakLeft = 0.5; t.peakRight = 0.4; t.sumSquares = 10; t.sumSquaresLeft = 6; t.sumSquaresRight = 4; t.sampleCount = 512; t.active = true
+        t.peakLeft = 0.5; t.peakRight = 0.4; t.prePeakLeft = 0.5; t.prePeakRight = 0.4
+        t.sumSquares = 10; t.sumSquaresLeft = 6; t.sumSquaresRight = 4; t.sampleCount = 512; t.active = true
         meter.apply(t, dt: 1.0 / 60, fresh: true)
         check(sends == 1 && meter.leftDecibels > -7 && meter.isActive, "R PERF: a meter tick must publish once, with every reading")
         sends = 0

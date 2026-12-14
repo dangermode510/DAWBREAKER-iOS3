@@ -138,7 +138,12 @@ final class AUv3Unit {
         setState(.loading)
         lock.withLock { lastRenderFailure = noErr; mainInputNotPulled = false }
         let desc = component.description
-        AUAudioUnit.instantiate(with: desc, options: [.loadOutOfProcess]) { [weak self] unit, error in
+        // Apple's system Audio Units (including AUDelay) are hosted in process. Asking iOS
+        // to launch them as extensions can leave the slot in LOADING indefinitely. Third-party
+        // AUv3 extensions keep their isolated process as before.
+        let options: AudioComponentInstantiationOptions = component.manufacturer == kAudioUnitManufacturer_Apple
+            ? [.loadInProcess] : [.loadOutOfProcess]
+        AUAudioUnit.instantiate(with: desc, options: options) { [weak self] unit, error in
           // The completion may arrive on any queue; everything below is main-thread work.
           DispatchQueue.main.async {
             guard let self else { return }

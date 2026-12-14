@@ -808,7 +808,9 @@ final class Session: ObservableObject {
         if let channelID {
             if bringWindows { showTrackWindows(of: channelID) }
             // The Editors pane follows the selected track too (Model/SelectionLinks.swift).
-            followEditor(to: channelID)
+            // A cross-track region pick changes focus before its region is added to the
+            // selection. Clearing the old editor region here would discard that selection.
+            if bringWindows { followEditor(to: channelID) }
         }
         pushMIDITarget()
     }

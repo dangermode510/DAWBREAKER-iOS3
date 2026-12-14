@@ -170,13 +170,12 @@ enum LowLatency {
     /// The I/O buffer while something monitors (the smallest the engine offers).
     static let monitoringBufferFrames = 64
 
-    /// Low Latency Mode decides both live paths: with it on, a played MIDI instrument and heard
-    /// audio input get the short buffer and lose plug-ins over the limit; with it off (the
-    /// default) nothing changes on its own and everything plays at the user's buffer. A
-    /// 64-sample buffer is 750 calls a second into every outside plug-in, each with 1.3 ms to
-    /// answer: a heavy outside synth misses that deadline over and over (crackling).
+    /// A live MIDI instrument always avoids high-latency inserts on its route. Low Latency
+    /// Mode additionally opts monitored audio into that bypass and requests the short I/O
+    /// buffer. Keeping these choices separate avoids forcing outside synths to render 750
+    /// times a second merely because a keyboard is selected.
     static func livePaths(audioMonitoring: Bool, liveMIDI: Bool, lowLatencyMode: Bool) -> (audio: Bool, midi: Bool) {
-        (audioMonitoring && lowLatencyMode, liveMIDI && lowLatencyMode)
+        (audioMonitoring && lowLatencyMode, liveMIDI)
     }
 
     static func liveBufferFrames(preferred: Int, audioMonitoring: Bool, liveMIDI: Bool, lowLatencyMode: Bool) -> Int {

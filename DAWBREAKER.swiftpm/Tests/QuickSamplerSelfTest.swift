@@ -232,11 +232,16 @@ extension SelfTest {
             reopened.restore(d)
             check(reopened.patch == full && reopened.stateData().flatMap { try? JSONDecoder().decode(QSPatch.self, from: $0) } == full,
                   "R QS RECALL: Follow Tempo, speed and cue stretch settings survive instance restoration")
+            var equivalentState = d
+            equivalentState.append(contentsOf: " ".utf8)
+            reopened.projectStateChanged(equivalentState)
+            check(reopened.patch == full,
+                  "R QS RECALL: equivalent JSON settings are unchanged across a graph rebuild")
             let diagnostic = reopened.recallDiagnostic(saved: full)
             check(diagnostic["savedSettingsMatchLive"] as? Bool == true && diagnostic["sourceFrames"] as? Int == 0,
                   "R QS RECALL: diagnostics distinguish matching settings from a source that has not loaded")
             reopened.restore(Data("{".utf8))
-            check(reopened.patch == QSPatch() && reopened.status != nil,
+            check(reopened.patch == QSPatch() && reopened.status != nil && reopened.sample == nil,
                   "R QS RECALL: corrupt saved settings cannot leave another project's sound active silently")
         } else { check(false, "R Q-SAMPLER: the patch must encode") }
         let partial = try? JSONDecoder().decode(QSPatch.self, from: Data("{\"rootKey\":30}".utf8))

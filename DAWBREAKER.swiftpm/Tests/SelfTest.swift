@@ -699,7 +699,7 @@ enum SelfTest {
         for _ in 0..<200 { m.apply(t, dt: 1.0 / 60, fresh: true) }
         check(abs(m.peakHoldDecibels - Gain.decibels(fromLinear: 0.5)) < 0.01,
               "R FADER PEAK: the held peak must not fall back on its own")
-        t.peakRight = 1.2; t.prePeakRight = 1.2; t.clipped = true
+        t.peakRight = 1.2; t.prePeakRight = 1.2; t.clipped = true; t.preClipped = true
         m.apply(t, dt: 1.0 / 60, fresh: true)
         check(m.clipped && DockScope.isOver(clipped: m.clipped, peakDecibels: m.peakHoldDecibels) && m.peakHoldDecibels > 0,
               "R FADER PEAK: a clip must light the clip light")
