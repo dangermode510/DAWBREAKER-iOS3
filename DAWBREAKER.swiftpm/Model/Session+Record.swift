@@ -261,6 +261,11 @@ extension Session {
         // in the same block, so nothing can land between them and clip the first click.
         let countBeats = Int(countIn.lengthBeats(beatsPerBar: project.timeSignature.beatsPerBar))
         engine.ensureRunning()
+        // A take may start before a monitoring or route notification refreshes the device's
+        // reported buffer. Capture the current output-only MIDI offset for this take.
+        let recordingSettings = AppSettings.shared
+        engine.refreshRecordLatency(offsetMilliseconds: recordingSettings.recordingOffsetMilliseconds,
+                                    compensate: recordingSettings.compensateRecordingLatency)
         engine.post(.startTake(beats: start, countInBeats: countBeats))
         takeInProgress = true
         pushMIDITarget()

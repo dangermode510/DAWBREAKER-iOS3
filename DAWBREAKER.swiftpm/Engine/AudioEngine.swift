@@ -297,8 +297,11 @@ final class AudioEngine {
     private var monitorR: UnsafeMutablePointer<Float>
     /// Audio thread: frames every recorded take is moved earlier (RecordLatency.frames).
     private var recordLatencyFrames: Int64 = 0
+    /// Output-only shift for MIDI performed against the audible mix (no microphone path).
+    private var midiRecordLatencyFrames: Int64 = 0
     /// Main thread: the value last sent (Settings shows it).
     private(set) var recordLatencyFramesApplied: Int64 = 0
+    private(set) var midiRecordLatencyFramesApplied: Int64 = 0
     /// Settings › Project › General › Only load plug-ins needed for project playback: tracks whose
     /// plug-ins are not loaded yet (no regions, not selected, not armed, or frozen). Main thread.
     var deferredPluginTracks: Set<UUID> = []
@@ -858,17 +861,22 @@ final class AudioEngine {
         return (inputEnabled ? s.inputLatency : 0, s.outputLatency, s.ioBufferDuration)
     }
 
-    /// Recording latency compensation: every take is moved earlier by the round trip (plus the
-    /// user's offset). Called when the route, the buffer or the offset changes.
+    /// Recording latency compensation: audio takes use the input/output round trip; live MIDI
+    /// uses the output path. Called when the route, the buffer or the offset changes.
     func refreshRecordLatency(offsetMilliseconds: Double, compensate: Bool) {
         let r = latencyReport
         let frames = compensate
             ? RecordLatency.frames(inputLatency: r.input, outputLatency: r.output, ioBuffer: r.buffer, sampleRate: sampleRate,
                                    offsetMilliseconds: offsetMilliseconds)
             : max(0, Int64((offsetMilliseconds / 1000 * sampleRate).rounded()))
-        guard frames != recordLatencyFramesApplied else { return }
+        let midiFrames = compensate
+            ? RecordLatency.midiFrames(outputLatency: r.output, ioBuffer: r.buffer, sampleRate: sampleRate,
+                                       offsetMilliseconds: offsetMilliseconds)
+            : max(0, Int64((offsetMilliseconds / 1000 * sampleRate).rounded()))
+        guard frames != recordLatencyFramesApplied || midiFrames != midiRecordLatencyFramesApplied else { return }
         recordLatencyFramesApplied = frames
-        post(.recordLatency(frames))
+        midiRecordLatencyFramesApplied = midiFrames
+        post(.recordLatency(audio: frames, midi: midiFrames))
     }
 
     /// The output ports in use (raw port types, for MonitorRoute.classify).
@@ -2135,7 +2143,7 @@ final class AudioEngine {
         case monitorGate(Bool)
         case feedbackDetection(Bool)
         case feedbackReset
-        case recordLatency(Int64)
+        case recordLatency(audio: Int64, midi: Int64)
         /// The mix's total compensation delay (Model/DelayCompensation.swift).
         case compensation(Int64)
         /// Immersive (Engine/ImmersiveBus.swift): a channel's 3D placement, the monitoring choice,
@@ -2304,8 +2312,9 @@ final class AudioEngine {
         case .feedbackReset:
             feedbackMuted = false
             feedbackDetector.reset()
-        case let .recordLatency(frames):
-            recordLatencyFrames = max(0, frames)
+        case let .recordLatency(audio, midi):
+            recordLatencyFrames = max(0, audio)
+            midiRecordLatencyFrames = max(0, midi)
         case let .compensation(frames):
             compensationDelayFrames = max(0, frames)
             clickDelay.setDelay(Int(min(frames, Int64(VariableDelay.capacity - 1))))
@@ -2798,7 +2807,8 @@ final class AudioEngine {
                           frame: positionFrames, clock: clockFrames, run: transportRun, lap: cycleLap,
                           punchInBeat: punchEnabled ? Double(punchInFrames) / max(sampleRate, 1) * tempo / 60 : -Double.infinity,
                           punchOutBeat: punchEnabled ? Double(punchOutFrames) / max(sampleRate, 1) * tempo / 60 : Double.infinity,
-                          liveShiftBeats: Double(compensationDelayFrames) / max(sampleRate, 1) * tempo / 60)
+                          liveShiftBeats: Double(compensationDelayFrames) / max(sampleRate, 1) * tempo / 60,
+                          midiInputShiftBeats: Double(midiRecordLatencyFrames) / max(sampleRate, 1) * tempo / 60)
     }
 
     /// Audio thread. The metronome's clicks in this block (Bar / Group / Beat / Division, from

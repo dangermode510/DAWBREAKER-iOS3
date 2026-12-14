@@ -241,6 +241,16 @@ enum RecordLatency {
         return max(0, Int64((seconds * sampleRate).rounded()))
     }
 
+    /// A key played against the audible mix enters through CoreMIDI, not the microphone.
+    /// Move its recorded event back by the output path only. MIDI's buffer-quantization
+    /// jitter is below one block; adding the microphone's input latency would overcorrect.
+    static func midiFrames(outputLatency: Double, ioBuffer: Double, sampleRate: Double,
+                           offsetMilliseconds: Double = 0) -> Int64 {
+        let seconds = max(0, outputLatency) + max(0, ioBuffer) + offsetMilliseconds / 1000
+        guard seconds.isFinite, sampleRate.isFinite, sampleRate > 0 else { return 0 }
+        return max(0, Int64((seconds * sampleRate).rounded()))
+    }
+
     /// The round trip in milliseconds (what Settings shows as the monitoring delay).
     static func roundTripMilliseconds(inputLatency: Double, outputLatency: Double, ioBuffer: Double) -> Double {
         (max(0, inputLatency) + max(0, outputLatency) + 2 * max(0, ioBuffer)) * 1000

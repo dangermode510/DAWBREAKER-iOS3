@@ -35,6 +35,9 @@ struct HostTiming {
     /// Plug-in delay compensation: the mix is heard this many beats late, so live notes (played
     /// along with it) are recorded and captured this much earlier.
     var liveShiftBeats: Double = 0
+    /// The output route and buffer heard by a performer. Only an external or on-screen key
+    /// needs this shift; MIDI forwarded from another track is already on the song clock.
+    var midiInputShiftBeats: Double = 0
 }
 
 /// AUv3 MIDI events are scheduled against the same absolute sample clock as the next render.
@@ -448,6 +451,8 @@ final class MidiTrackPlayer {
     func playLive(frames: Int, host: HostTiming, incoming: UnsafePointer<AUv3Unit.MIDIEventBytes>, incomingCount: Int,
                   out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int, fromTrack: Bool, record: Bool) -> Int {
         var n = 0
+        var captureHost = host
+        if fromTrack { captureHost.midiInputShiftBeats = 0 }
         // Internal MIDI In (Model/InternalMIDI.swift): `incoming` is another track's MIDI. Scale
         // Lock still fits and rejects it, but Map to Whites is a keyboard layout: the source's
         // notes are real pitches (and its live keys were already mapped there), so not again.
@@ -472,7 +477,7 @@ final class MidiTrackPlayer {
                 // Record the matching release at the retrigger frame. Otherwise the main-thread
                 // take dictionary overwrites this pitch's first onset and the old note vanishes.
                 if record && liveMap[pressed] >= 0 {
-                    capture(0x80, UInt8(liveMap[pressed]), 0, frame: frame, host: host, framesPerBeat: fpb)
+                    capture(0x80, UInt8(liveMap[pressed]), 0, frame: frame, host: captureHost, framesPerBeat: fpb)
                 }
                 // Scale Lock fits the note like Fit to Scale: a tie goes to the side not already
                 // sounding, then the melody's direction from the last key, then down.
@@ -492,7 +497,7 @@ final class MidiTrackPlayer {
                 } else {
                     liveOut[pressed] = -1
                 }
-                if record { capture(0x90, UInt8(sounded), e.b2, frame: frame, host: host, framesPerBeat: fpb) }
+                if record { capture(0x90, UInt8(sounded), e.b2, frame: frame, host: captureHost, framesPerBeat: fpb) }
             case 0x80, 0x90:
                 let pressed = Int(e.b1)
                 if liveMap[pressed] == MidiTrackPlayer.rejected { liveMap[pressed] = -1; continue }
@@ -504,7 +509,7 @@ final class MidiTrackPlayer {
                 liveMap[pressed] = -1
                 liveOut[pressed] = -1
                 if outPitch >= 0 { emit(out, &n, capacity: capacity, frame: frame, 0x80 | channel, UInt8(outPitch), 0) }
-                if record { capture(0x80, UInt8(sounded), 0, frame: frame, host: host, framesPerBeat: fpb) }
+                if record { capture(0x80, UInt8(sounded), 0, frame: frame, host: captureHost, framesPerBeat: fpb) }
             case 0xA0:                           // key pressure follows the key's note; none for a rejected key
                 let held = liveMap[Int(e.b1)]
                 if held == MidiTrackPlayer.rejected { continue }
@@ -514,12 +519,12 @@ final class MidiTrackPlayer {
                     emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)
                 }
             case 0xB0 where e.b1 == 123 || e.b1 == 120:
-                if record { capture(e.b0, e.b1, e.b2, frame: frame, host: host, framesPerBeat: fpb) }
+                if record { capture(e.b0, e.b1, e.b2, frame: frame, host: captureHost, framesPerBeat: fpb) }
                 releaseLive(out, &n, capacity: capacity, frame: frame)
                 emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)
             default:
                 emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)   // CC, bend, pressure pass through
-                if record { capture(e.b0, e.b1, e.b2, frame: frame, host: host, framesPerBeat: fpb) }
+                if record { capture(e.b0, e.b1, e.b2, frame: frame, host: captureHost, framesPerBeat: fpb) }
             }
         }
         if record { closePunch(frames: frames, host: host, framesPerBeat: fpb) }
@@ -529,15 +534,17 @@ final class MidiTrackPlayer {
     /// Audio thread. Record MIDI to Track Here: what the MIDI FX up to the record point put out
     /// this block is the take (and Flashback Capture's), by the same rules as played keys.
     @inline(__always)
-    func captureTapped(_ events: UnsafePointer<AUv3Unit.MIDIEventBytes>, count: Int, frames: Int, host: HostTiming) {
+    func captureTapped(_ events: UnsafePointer<AUv3Unit.MIDIEventBytes>, count: Int, frames: Int, host: HostTiming, fromTrack: Bool = false) {
         let fpb = MidiTrackPlayer.framesPerBeat(host)
+        var captureHost = host
+        if fromTrack { captureHost.midiInputShiftBeats = 0 }
         for i in 0..<count {
             let e = events[i]
             guard e.length > 0 else { continue }
             let kind = e.b0 & 0xF0
-            if kind == 0x90 && e.b2 > 0 { capture(0x90, e.b1, e.b2, frame: Int(e.sampleOffset), host: host, framesPerBeat: fpb) }
-            else if kind == 0x80 || kind == 0x90 { capture(0x80, e.b1, 0, frame: Int(e.sampleOffset), host: host, framesPerBeat: fpb) }
-            else if kind != 0xA0 { capture(e.b0, e.b1, e.b2, frame: Int(e.sampleOffset), host: host, framesPerBeat: fpb) }
+            if kind == 0x90 && e.b2 > 0 { capture(0x90, e.b1, e.b2, frame: Int(e.sampleOffset), host: captureHost, framesPerBeat: fpb) }
+            else if kind == 0x80 || kind == 0x90 { capture(0x80, e.b1, 0, frame: Int(e.sampleOffset), host: captureHost, framesPerBeat: fpb) }
+            else if kind != 0xA0 { capture(e.b0, e.b1, e.b2, frame: Int(e.sampleOffset), host: captureHost, framesPerBeat: fpb) }
         }
         closePunch(frames: frames, host: host, framesPerBeat: fpb)
     }
@@ -546,7 +553,8 @@ final class MidiTrackPlayer {
     /// Flashback Capture (while not): a note-on, a note-off (0x80) or a controller.
     @inline(__always)
     private func capture(_ status: UInt8, _ d1: UInt8, _ d2: UInt8, frame: Int, host: HostTiming, framesPerBeat: Double) {
-        let at = host.beat + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0) - host.liveShiftBeats
+        let at = host.beat + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0)
+            - host.liveShiftBeats - (host.playing ? host.midiInputShiftBeats : 0)
         let kind = status & 0xF0
         if kind == 0x90 {
             // Notes played up to one beat early (a hair before the downbeat at the end of the

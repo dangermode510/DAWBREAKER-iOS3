@@ -128,6 +128,12 @@ enum MonitorSelfTest {
               "R MONITOR: a take must never move later than where it was heard")
         check(abs(RecordLatency.roundTripMilliseconds(inputLatency: 0.002, outputLatency: 0.003, ioBuffer: 0.001) - 7) < 1e-9,
               "R MONITOR: the round trip shown in Settings must be in + out + two buffers")
+        let midi = RecordLatency.midiFrames(outputLatency: 0.003, ioBuffer: 128.0 / 48_000, sampleRate: 48_000)
+        check(midi == 144 + 128 && midi < f,
+              "R MIDI RECORD LATENCY: keys use output latency and one buffer, never microphone input latency (got \(midi))")
+        check(RecordLatency.midiFrames(outputLatency: 0.003, ioBuffer: 0, sampleRate: 48_000, offsetMilliseconds: 1) == 192
+              && RecordLatency.midiFrames(outputLatency: 0, ioBuffer: 0, sampleRate: 48_000, offsetMilliseconds: -50) == 0,
+              "R MIDI RECORD LATENCY: the user offset is applied and never moves a take forward")
 
         // The input ring never lags more than the kept backlog.
         let ring = InputRing(capacity: 4096)

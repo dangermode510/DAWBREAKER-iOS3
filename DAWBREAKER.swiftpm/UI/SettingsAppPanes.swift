@@ -76,6 +76,8 @@ struct AppGeneralPane: View {
                                 "ioBufferDurationSeconds": audio.ioBufferDuration,
                                 "inputLatencySeconds": audio.inputLatency,
                                 "outputLatencySeconds": audio.outputLatency,
+                                "midiRecordCompensationFrames": session.engine.midiRecordLatencyFramesApplied,
+                                "audioRecordCompensationFrames": session.engine.recordLatencyFramesApplied,
                                 "testDurationSeconds": ProcessInfo.processInfo.systemUptime - start,
                                 "passed": report.passed,
                                 "total": report.total,
@@ -403,10 +405,15 @@ struct AppAudioPane: View {
         let app = AppSettings.shared
         let r = session.engine.latencyReport
         let roundTrip = RecordLatency.roundTripMilliseconds(inputLatency: r.input, outputLatency: r.output, ioBuffer: r.buffer)
+        let midiOutput = (max(0, r.output) + max(0, r.buffer)) * 1000
         SettingsSection(header: "Recording Latency",
-                        footer: "What you play against what you hear reaches DAWBREAKER one round trip late. Compensation moves every take earlier by the round trip iOS reports, so it lands where you heard it. Offset adds to it (+ earlier, − later) if a device reports its delay wrongly.") {
-            SettingsRow(title: "Round Trip (Reported)") {
+                        footer: "Compensation moves takes earlier to match what you heard. Audio uses the input and output round trip; MIDI uses output latency and one buffer. Offset adjusts both (+ earlier, − later) if a device reports latency incorrectly.") {
+            SettingsRow(title: "Audio Round Trip") {
                 Text(String(format: "%.1f ms  ·  in %.1f  ·  out %.1f  ·  buffer %.1f × 2", roundTrip, r.input * 1000, r.output * 1000, r.buffer * 1000))
+                    .font(Hardware.readout(12)).foregroundStyle(Hardware.textSecondary).lineLimit(1).minimumScaleFactor(0.6)
+            }
+            SettingsRow(title: "MIDI Output Path") {
+                Text(String(format: "%.1f ms  ·  out %.1f  ·  buffer %.1f", midiOutput, r.output * 1000, r.buffer * 1000))
                     .font(Hardware.readout(12)).foregroundStyle(Hardware.textSecondary).lineLimit(1).minimumScaleFactor(0.6)
             }
             SettingsRow(title: "Compensate Recording Latency") { SettingsSwitch(isOn: session.appBinding(\.compensateRecordingLatency)) }

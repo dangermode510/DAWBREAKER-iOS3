@@ -666,7 +666,7 @@ final class ChannelNode {
             let (tapped, tappedCount) = runMidiStages(entry.midiStages[..<split], events: UnsafePointer(scratch.midiLive), count: live,
                                                       block: block, frames: frames, host: host, drainInto: scratch.midiLive,
                                                       drainCapacity: ChannelNode.midiScratchCapacity, scratch: scratch)
-            if !ownNotes { player.captureTapped(tapped, count: tappedCount, frames: frames, host: host) }
+            if !ownNotes { player.captureTapped(tapped, count: tappedCount, frames: frames, host: host, fromTrack: midiSource != nil) }
             let copied = min(tappedCount, ChannelNode.rollEventCapacity)
             for i in 0..<copied { rollEvents[i] = tapped[i] }
             inCount = player.playPlan(frames: frames, host: host, plan: entry.plan ?? .empty, out: rollEvents, from: copied,
@@ -1535,8 +1535,8 @@ struct ChannelEntry {
     /// The auxes this channel sends to (turned up, given a send slot or automated); nil = every
     /// aux (a hand-built graph). Sends that are off cost nothing, however many auxes there are.
     var sendBuses: [Int]? = nil
-    /// A live track (never delayed by compensation): its live MIDI is recorded earlier by the
-    /// mix's delay (`HostTiming.liveShiftBeats`); every other track's player gets no shift.
+    /// A live track (never delayed by compensation): performed MIDI is recorded earlier by
+    /// the mix's delay and the device output path; every other track's player gets no shift.
     var liveShift = false
     /// A built-in instrument's extra outputs (OUT 2 …): after the track's strip
     /// each routed output is added into its aux (a multi-output instrument: those sounds skip the
@@ -1789,7 +1789,10 @@ final class GraphSnapshot {
                 forThis = target == n.id || t.keyboardAliases.contains(target)
             }
             var host = a.host
-            if !t.liveShift { host.liveShiftBeats = 0 }
+            if !t.liveShift {
+                host.liveShiftBeats = 0
+                host.midiInputShiftBeats = 0
+            }
             n.renderSource(entry: t, frames: frames, playing: a.playing, host: host, positionFrames: a.positionFrames,
                            midi: a.midi, midiCount: a.midiCount, midiIsForThisTrack: forThis,
                            inputL: a.inputL, inputR: a.inputR, monitorInput: a.monitorInput,

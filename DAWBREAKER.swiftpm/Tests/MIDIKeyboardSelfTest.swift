@@ -205,6 +205,41 @@ enum MIDIKeyboardSelfTest {
         recorded = []; rec.recordRing.drain { recorded.append($0) }
         check(recorded.isEmpty, "R MIDI CONTROLS: nothing is recorded without a take")
 
+        // A performer plays against the mix as heard. Output latency and PDC move the saved
+        // note earlier together; an Internal MIDI source keeps its song-clock position.
+        var timing = host(beat: 4, frame: 96_000, recording: true)
+        timing.liveShiftBeats = 0.25
+        timing.midiInputShiftBeats = 0.01
+        inbox[0] = AUv3Unit.MIDIEventBytes(sampleOffset: 240, length: 3, b0: 0x90, b1: 60, b2: 100, port: 1)
+        inbox[1] = AUv3Unit.MIDIEventBytes(sampleOffset: 360, length: 3, b0: 0x80, b1: 60, b2: 0, port: 1)
+        let playedKeys = MidiTrackPlayer()
+        _ = playedKeys.process(frames: frames, host: timing, plan: .empty, incoming: inbox, incomingCount: 2, out: out, capacity: 256)
+        var aligned: [BeatEventRing.Item] = []
+        playedKeys.recordRing.drain { aligned.append($0) }
+        check(aligned.count == 2 && abs(aligned[0].beat - 3.75) < 1e-9 && abs(aligned[1].beat - 3.755) < 1e-9,
+              "R MIDI RECORD LATENCY: live note onset and release land where the heard mix was")
+        if aligned.count == 2 {
+            var replayRegion = Region(kind: .midi, name: "TIMING", startBeats: 0, lengthBeats: 8)
+            replayRegion.notes = [MidiNote(pitch: 60, startBeats: aligned[0].beat,
+                                           lengthBeats: max(MidiNote.minimumLengthBeats, aligned[1].beat - aligned[0].beat), velocity: 100)]
+            let replay = MidiTrackPlayer()
+            let replayHost = host(beat: 3.75, frame: 90_000)
+            let count = replay.process(frames: frames, host: replayHost, plan: MidiPlan.build(regions: [replayRegion]),
+                                       incoming: inbox, incomingCount: 0, out: out, capacity: 256)
+            check(count >= 1 && out[0].b0 & 0xF0 == 0x90 && out[0].sampleOffset == 0,
+                  "R MIDI RECORD LATENCY: the saved note replays on the beat heard during recording")
+        }
+        let forwarded = MidiTrackPlayer()
+        _ = forwarded.process(frames: frames, host: timing, plan: .empty, incoming: inbox, incomingCount: 2, out: out, capacity: 256, fromTrack: true)
+        aligned = []; forwarded.recordRing.drain { aligned.append($0) }
+        check(aligned.count == 2 && abs(aligned[0].beat - 3.76) < 1e-9,
+              "R MIDI RECORD LATENCY: Internal MIDI is not shifted by the hardware output route")
+        let afterFX = MidiTrackPlayer()
+        afterFX.captureTapped(UnsafePointer(inbox), count: 2, frames: frames, host: timing)
+        aligned = []; afterFX.recordRing.drain { aligned.append($0) }
+        check(aligned.count == 2 && abs(aligned[0].beat - 3.75) < 1e-9,
+              "R MIDI RECORD LATENCY: Record MIDI to Track Here uses the same alignment")
+
         // An instrument's own notes (BreaKing's LOOP hits): recorded on the song's beat with no live
         // shift, the count-in left out, nothing without a take, Flashback untouched; the keys that
         // start the loop are not recorded (process with record: false).
