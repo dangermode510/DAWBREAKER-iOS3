@@ -7,6 +7,12 @@ enum SpacesSelfTest {
         check(catalog.version == 1 && catalog.profiles.count > 666 &&
               Set(catalog.profiles.map(\.id)).count == catalog.profiles.count,
               "R SPACES: bundled measurements have more than 666 unique model variants")
+        check(SpacesBundleResources.url("SpacesProfiles", extension: "json") != nil &&
+              SpacesBundleResources.url("SpacesScenes", extension: "png") != nil,
+              "R SPACES: model catalog and environment artwork are present in the app bundle")
+        check(catalog.profiles.contains { $0.brand == "Apple" && $0.kind == "earbud" } &&
+              catalog.profiles.contains { $0.brand == "Bowers & Wilkins" },
+              "R SPACES: headphone categories and compound brand groups are available")
         if let model = catalog.profiles.first(where: { $0.kind == "over-ear" && !$0.rig.isEmpty }) {
             check(model.db10.count == SpacesCatalog.gridCount &&
                   abs(catalog.correction(input: model, target: .harman, simulation: nil, at: 1000)) < 0.01,
@@ -43,6 +49,11 @@ enum SpacesSelfTest {
         check(measured.points.count == 32 && measured.correction(at: 70) < -3.5 &&
               abs(measured.correction(at: 1000)) < 0.01,
               "R SPACES: measurement interpolation and relative correction")
+        var studioMonitor = measured
+        studioMonitor.kind = "monitor"
+        let recalledMonitor = (try? JSONEncoder().encode(studioMonitor))
+            .flatMap { try? JSONDecoder().decode(SpacesMeasurement.self, from: $0) }
+        check(recalledMonitor?.kind == "monitor", "R SPACES: imported monitor category survives recall")
         check((try? SpacesMeasurement.parse("Hz,dB\n100,3\n", name: "Bad")) == nil,
               "R SPACES: short measurements cannot become calibration")
 
@@ -54,6 +65,21 @@ enum SpacesSelfTest {
         let encoded = try? JSONEncoder().encode(settings)
         let roundTrip = encoded.flatMap { try? JSONDecoder().decode(SpacesSettings.self, from: $0) }
         check(roundTrip == settings, "R SPACES: room and measured correction survive recall")
+
+        // The master Audio FX owns its own state. A selected measurement must survive a project
+        // round trip even when the current listening route is different from the saved route.
+        let pluginModel = KitModel(KitEffects.spaces)
+        SpacesPluginState.update(settings, model: pluginModel)
+        let pluginData = pluginModel.state.encoded()
+        let loadedModel = KitModel(KitEffects.spaces)
+        loadedModel.replace(KitState.decoded(pluginData))
+        let recalledInsert = SpacesPluginState.settings(model: loadedModel)
+        check(recalledInsert.room == .club && recalledInsert.measurements == [measured] &&
+              recalledInsert.selectedMeasurementID == measured.id,
+              "R SPACES INSERT: room and measured correction restore from the master Audio FX state")
+        check(StockCatalog.descriptor(for: SpacesFX.typeID)?.kind == .audioEffect &&
+              StockFactoryPresets.presets(for: SpacesFX.typeID).count == SpacesRoom.allCases.count,
+              "R SPACES INSERT: the audio effect and its six playback-space presets are discoverable")
 
         let rate = 48_000.0
         func gain(_ plan: SpacesPlan, at hz: Double) -> Double {
@@ -89,5 +115,28 @@ enum SpacesSelfTest {
         monitor.render(l.pointer, r.pointer, frames: 2048, sampleRate: rate)
         check(l.pointer[0] == 0.25 && r.pointer[0] == -0.25,
               "R SPACES: disabling restores a bit-identical wire")
+
+        // Export Bypass is a parameter on the insert. The user may turn it off to deliberately
+        // print the monitoring curve, while its default keeps the offline bounce bit identical.
+        let insert = SpacesFXDSP()
+        insert.prepare(sampleRate: rate, maximumFrames: 2048)
+        insert.take(SpacesFX.PreparedPlan(phone))
+        var values = SpacesFX.params.map(\.spec.defaultValue)
+        values[SpacesFX.autoBypass] = 1
+        let wasOffline = RenderContext.offline
+        RenderContext.offline = true
+        values.withUnsafeBufferPointer { buffer in
+            guard let base = buffer.baseAddress else { return }
+            insert.process(StereoBlock(left: l.pointer, right: r.pointer, frames: 2048), KitValues(base: base))
+        }
+        check(l.pointer[0] == 0.25 && r.pointer[0] == -0.25,
+              "R SPACES INSERT: export bypass keeps the master bounce dry")
+        RenderContext.offline = wasOffline
+        values.withUnsafeBufferPointer { buffer in
+            guard let base = buffer.baseAddress else { return }
+            insert.process(StereoBlock(left: l.pointer, right: r.pointer, frames: 2048), KitValues(base: base))
+        }
+        check(abs(l.pointer[2047] - 0.25) > 0.02,
+              "R SPACES INSERT: the master insert changes the live monitor sound")
     }
 }

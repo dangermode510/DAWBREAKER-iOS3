@@ -22,6 +22,13 @@ extension SelfTest {
                 case "danger.prismeq": spec = prismExtras.contains(id) ? .toggle(ParameterID(id), label: id) : PrismParam.spec(ParameterID(id))
                 case "danger.downshift": spec = DownshiftParam.spec(ParameterID(id))
                 case "danger.quicksampler": spec = QSAuto.byID[id] != nil ? qsSpecs.first { $0.id.rawValue == id } : nil
+                case SpacesRoom.effectTypeID:
+                    switch id {
+                    case "spaces.room": spec = KitParam.steps(id, id, SpacesRoom.allCases.map(\.title)).spec
+                    case "spaces.brightness": spec = KitParam.knob(id, id, -6, 6, 0, .decibels).spec
+                    case "spaces.enabled", "spaces.autoBypass": spec = .toggle(ParameterID(id), label: id)
+                    default: spec = nil
+                    }
                 default: spec = KitParamCatalog.byType[p.typeID]?.params.first { $0.spec.id.rawValue == id }?.spec
                 }
                 if id == "prismeq.character" { if !(0...2).contains(v) { bad.append("\(p.name) \(id)") }; continue }
@@ -31,7 +38,7 @@ extension SelfTest {
         }
         check(bad.isEmpty, "R FACTORY PRESETS: every value is a real parameter in range" + (bad.isEmpty ? "" : " — " + bad.prefix(6).joined(separator: "; ")))
         let types = Set(all.map(\.typeID))
-        let expected = Set(KitParamCatalog.byType.keys).union(["danger.prismeq", "danger.downshift", "danger.quicksampler"])
+        let expected = Set(KitParamCatalog.byType.keys).union(["danger.prismeq", "danger.downshift", "danger.quicksampler", SpacesRoom.effectTypeID])
         check(types == expected, "R FACTORY PRESETS: every stock plug-in without presets of its own has some (missing \(expected.subtracting(types).sorted()))")
         check(Set(all.map(\.id)).count == all.count, "R FACTORY PRESETS: names are unique per plug-in")
         // TIMEBOMB presets fill slots with factory patterns (a misspelt name is −1: out of range above).

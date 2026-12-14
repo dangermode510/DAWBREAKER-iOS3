@@ -29,7 +29,13 @@ struct StockFactoryPreset: Hashable, Identifiable {
 }
 
 enum StockFactoryPresets {
-    static let all: [StockFactoryPreset] = prism + downshift + quickSampler + kitEffects + kitInstruments
+    static let all: [StockFactoryPreset] = prism + downshift + quickSampler + spaces + kitEffects + kitInstruments
+
+    static let spaces: [StockFactoryPreset] = SpacesRoom.allCases.enumerated().map { index, room in
+        StockFactoryPreset(typeID: SpacesRoom.effectTypeID, name: room.title, folder: "Playback Spaces",
+                           values: ["spaces.room": Double(index), "spaces.brightness": 0,
+                                    "spaces.enabled": 1, "spaces.autoBypass": 1])
+    }
 
     static func presets(for typeID: String) -> [StockFactoryPreset] { all.filter { $0.typeID == typeID } }
 

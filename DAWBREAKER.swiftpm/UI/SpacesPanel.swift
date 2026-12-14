@@ -1,19 +1,43 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 import UniformTypeIdentifiers
+import UIKit
 
-/// A listening-room control surface. Faceplates use static SwiftUI shapes; there is no display
-/// link or meter polling when this sheet is closed.
+/// The control-room monitor and the project-owned Audio FX insert share one control surface.
+/// Scene art is static; there is no display link or meter polling while the panel is closed.
 struct SpacesPanel: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var session: Session
     @ObservedObject private var app = AppSettings.shared
+    @ObservedObject private var pluginModel: KitModel
+    private let pluginInstance: KitInstance?
     @State private var importing = false
+    @State private var importingKind = "headphone"
     @State private var importError: String?
     @State private var browsingModel = false
     @State private var browsingSimulation = false
 
-    private var value: SpacesSettings { app.spaces }
+    init(instance: KitInstance? = nil) {
+        pluginInstance = instance
+        _pluginModel = ObservedObject(wrappedValue: instance?.model ?? KitModel(KitEffects.spaces))
+    }
+
+    private var value: SpacesSettings {
+        guard let pluginInstance else { return app.spaces }
+        return (pluginInstance.cache["spaces.settings"] as? SpacesSettings)
+            ?? SpacesPluginState.settings(model: pluginModel)
+    }
+
+    private func update(_ change: (inout SpacesSettings) -> Void) {
+        if pluginInstance != nil {
+            var settings = value
+            change(&settings)
+            SpacesPluginState.update(settings, model: pluginModel)
+        } else {
+            session.spacesChanged(change)
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -29,11 +53,16 @@ struct SpacesPanel: View {
                             HStack(spacing: 9) {
                                 ForEach(SpacesRoom.allCases, id: \.self) { room in
                                     Button {
-                                        session.spacesChanged { $0.room = room }
+                                        if pluginInstance != nil {
+                                            pluginModel.set("spaces.room", Double(SpacesRoom.allCases.firstIndex(of: room) ?? 0))
+                                        } else {
+                                            update { $0.room = room }
+                                        }
                                     } label: {
                                         Text(room.title).font(.system(size: 13, weight: .semibold))
                                             .foregroundStyle(value.room == room ? Color.white : Hardware.textPrimary)
                                             .padding(.horizontal, 14).padding(.vertical, 10)
+                                            .frame(minHeight: 44)
                                             .background(value.room == room ? SpacesFaceplate.accent(room) : Color.white.opacity(0.07),
                                                         in: RoundedRectangle(cornerRadius: 10))
                                     }
@@ -50,8 +79,11 @@ struct SpacesPanel: View {
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
                         Spacer()
                         Toggle("Monitor Through Spaces", isOn: Binding(
-                            get: { app.spaces.enabled },
-                            set: { on in session.spacesChanged { $0.enabled = on } }
+                            get: { value.enabled },
+                            set: { on in
+                                if pluginInstance != nil { pluginModel.set("spaces.enabled", on ? 1 : 0) }
+                                else { update { $0.enabled = on } }
+                            }
                         )).labelsHidden().tint(SpacesFaceplate.accent(value.room))
                     }
                     Divider()
@@ -63,25 +95,46 @@ struct SpacesPanel: View {
                             Text(String(format: "%+.1f dB", value.brightnessDB))
                                 .font(.system(size: 12, design: .monospaced))
                         }
-                        Slider(value: Binding(get: { app.spaces.brightnessDB },
-                                              set: { db in session.spacesChanged { $0.brightnessDB = db } }),
-                               in: -6...6, step: 0.1)
+                        Slider(value: Binding(get: { value.brightnessDB },
+                                              set: { db in
+                                                  if pluginInstance != nil { pluginModel.set("spaces.brightness", db) }
+                                                  else { update { $0.brightnessDB = db } }
+                                              }),
+                               in: -6...6, step: 0.1, onEditingChanged: { editing in
+                                   guard pluginInstance != nil else { return }
+                                   if editing { pluginModel.beginGesture() } else { pluginModel.endGesture() }
+                               })
                             .tint(SpacesFaceplate.accent(value.room))
                             .accessibilityLabel("Brightness above 10 kilohertz")
                     }
                     Divider()
                     correctionControls
-                    Text("LIVE MONITOR ONLY · NEVER PRINTED TO BOUNCE OR EXPORT")
+                    if pluginInstance != nil {
+                        Toggle("Auto bypass on export", isOn: Binding(
+                            get: { pluginModel.value("spaces.autoBypass") >= 0.5 },
+                            set: { pluginModel.set("spaces.autoBypass", $0 ? 1 : 0) }
+                        ))
+                        .tint(SpacesFaceplate.accent(value.room))
+                    }
+                    Text(pluginInstance == nil ? "LIVE MONITOR ONLY · NEVER PRINTED TO BOUNCE OR EXPORT"
+                         : (pluginModel.value("spaces.autoBypass") >= 0.5
+                            ? "AUDIO FX INSERT · BYPASSED ON EXPORT"
+                            : "AUDIO FX INSERT · PROCESSED SOUND WILL BE EXPORTED"))
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundStyle(Hardware.textSecondary)
                 }
                 .padding(22)
             }
-            .background(Color(red: 0.055, green: 0.075, blue: 0.12))
+            .background(paletteWatch.panel)
             .foregroundStyle(Hardware.textPrimary)
             .navigationTitle("SPACES")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("Done") { dismiss() } } }
+            .toolbar {
+                if pluginInstance == nil {
+                    ToolbarItem(placement: .navigationBarTrailing) { Button("Done") { dismiss() } }
+                }
+            }
+            .paletteScene()
             .fileImporter(isPresented: $importing, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
                 do {
                     let url = try result.get()
@@ -92,34 +145,42 @@ struct SpacesPanel: View {
                     let text = try String(contentsOf: url, encoding: .utf8)
                     var measurement = try SpacesMeasurement.parse(text, name: url.deletingPathExtension().lastPathComponent)
                     measurement.outputUID = AudioDevices.currentOutputUID
-                    session.spacesChanged { state in
+                    measurement.kind = importingKind
+                    update { state in
                         if state.measurements.count >= 16 { state.measurements.removeFirst() }
                         state.measurements.append(measurement)
                         state.selectedMeasurementID = measurement.id
                         state.selectedCatalogID = nil
                         state.simulatedCatalogID = nil
                     }
-                    app.persistSpacesMeasurements()
+                    if pluginInstance == nil { app.persistSpacesMeasurements() }
                 } catch { importError = error.localizedDescription }
             }
             .alert("Measurement could not be imported", isPresented: Binding(
                 get: { importError != nil }, set: { if !$0 { importError = nil } }
             )) { Button("OK", role: .cancel) { importError = nil } } message: { Text(importError ?? "") }
             .sheet(isPresented: $browsingModel) {
-                SpacesProfileBrowser(kind: nil, rig: nil) { profile in
-                    session.spacesChanged { state in
+                SpacesProfileBrowser(kind: nil, rig: nil, measurements: value.measurements,
+                                     onPick: { profile in
+                    update { state in
                         state.selectedCatalogID = profile.id
                         state.catalogOutputUID = AudioDevices.currentOutputUID
                         state.selectedMeasurementID = nil
                         state.simulatedCatalogID = nil
                     }
-                }
+                }, onPickMeasurement: { measurement in
+                    update { state in
+                        state.selectedCatalogID = nil
+                        state.selectedMeasurementID = measurement.id
+                        state.simulatedCatalogID = nil
+                    }
+                })
             }
             .sheet(isPresented: $browsingSimulation) {
                 if let selected = value.selectedCatalogProfile {
-                    SpacesProfileBrowser(kind: selected.kind, rig: selected.rig) { profile in
-                        session.spacesChanged { $0.simulatedCatalogID = profile.id }
-                    }
+                    SpacesProfileBrowser(kind: selected.kind, rig: selected.rig, measurements: [], onPick: { profile in
+                        update { $0.simulatedCatalogID = profile.id }
+                    }, onPickMeasurement: { _ in })
                 } else {
                     Text("Select a listening model on this output first.")
                         .padding()
@@ -130,54 +191,49 @@ struct SpacesPanel: View {
 
     private var correctionControls: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("HEADPHONE CORRECTION")
+            Text("LISTENING DEVICE CORRECTION")
                 .font(.system(size: 12, weight: .bold, design: .monospaced))
-            Text("Choose your listening model or import a measurement of your exact pair, ear tips and output route. AirPods adaptive EQ stays under iOS control.")
+            Text("Choose a measured headphone model or import a measurement of your headphones or monitors on this output route. AirPods adaptive EQ stays under iOS control.")
                 .font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
             Text("CURRENT OUTPUT · \(AudioDevices.currentOutputName)")
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                 .foregroundStyle(Hardware.textSecondary)
-            Menu {
-                Button("No headphone correction") {
-                    session.spacesChanged { state in
-                        state.selectedCatalogID = nil
-                        state.selectedMeasurementID = nil
-                        state.simulatedCatalogID = nil
-                    }
-                }
-                if !SpacesCatalog.shared.profiles.isEmpty {
-                    Button("Browse \(SpacesCatalog.shared.profiles.count) built-in models…") { browsingModel = true }
-                }
-                if !value.measurements.isEmpty {
-                    Divider()
-                    ForEach(value.measurements) { measurement in
-                        Button(measurement.name) {
-                            session.spacesChanged { state in
-                                state.selectedCatalogID = nil
-                                state.selectedMeasurementID = measurement.id
-                                state.simulatedCatalogID = nil
-                            }
-                        }
-                    }
-                }
-                Divider()
-                Button("Import measured CSV…") { importing = true }
-            } label: {
+            Button { browsingModel = true } label: {
                 HStack {
                     Text(selectedModelName).lineLimit(1)
                     Spacer()
-                    Image(systemName: "chevron.up.chevron.down")
+                    Image(systemName: "chevron.right")
                 }
                 .font(.system(size: 14, weight: .semibold))
                 .padding(12)
+                .frame(minHeight: 44)
                 .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
             }
+            .buttonStyle(.plain)
             .accessibilityLabel("Listening headphone or monitor model")
+            HStack(spacing: 12) {
+                Menu("Import measurement…") {
+                    Button("Over-ear headphones") { importingKind = "over-ear"; importing = true }
+                    Button("In-ear headphones") { importingKind = "in-ear"; importing = true }
+                    Button("Earbuds") { importingKind = "earbud"; importing = true }
+                    Button("Studio monitors") { importingKind = "monitor"; importing = true }
+                }
+                if value.selectedCatalogID != nil || value.selectedMeasurementID != nil {
+                    Button("Clear") {
+                        update { state in
+                            state.selectedCatalogID = nil
+                            state.selectedMeasurementID = nil
+                            state.simulatedCatalogID = nil
+                        }
+                    }
+                }
+            }
+            .font(.system(size: 12, weight: .semibold))
             if let selected = value.selectedCatalogProfile {
                 Menu {
                     ForEach(SpacesTarget.allCases, id: \.self) { target in
                         Button(target.title) {
-                            session.spacesChanged { state in
+                            update { state in
                                 state.targetID = target.rawValue
                                 state.simulatedCatalogID = nil
                             }
@@ -190,7 +246,7 @@ struct SpacesPanel: View {
                 if !selected.rig.isEmpty {
                     Menu {
                         Button("No model simulation") {
-                            session.spacesChanged { $0.simulatedCatalogID = nil }
+                            update { $0.simulatedCatalogID = nil }
                         }
                         Button("Browse measured models…") { browsingSimulation = true }
                     } label: {
@@ -204,15 +260,15 @@ struct SpacesPanel: View {
             }
             if value.selectedMeasurementID != nil {
                 Button(role: .destructive) {
-                    session.spacesChanged { state in
+                    update { state in
                         state.measurements.removeAll { $0.id == state.selectedMeasurementID }
                         state.selectedMeasurementID = nil
                     }
-                    app.persistSpacesMeasurements()
+                    if pluginInstance == nil { app.persistSpacesMeasurements() }
                 } label: { Text("REMOVE SELECTED IMPORT") }
                     .font(.system(size: 11, weight: .bold))
             }
-            Text("\(SpacesCatalog.shared.profiles.count) AutoEq measurement profiles · source: oratory1990 · rig, standards and individual fit not independently verified · minimum-phase EQ")
+            Text("\(SpacesCatalog.shared.profiles.count) bundled headphone measurements · source: AutoEq / oratory1990. Add a measured monitor CSV for speaker correction. Rig, standards and individual fit are not independently verified.")
                 .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
         }
     }
@@ -234,62 +290,186 @@ struct SpacesPanel: View {
             Image(systemName: "chevron.up.chevron.down").font(.system(size: 10))
         }
         .padding(12)
+        .frame(minHeight: 44)
         .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
     }
 }
 
+private enum SpacesDeviceFilter: String, CaseIterable, Identifiable {
+    case all, overEar, inEar, earbuds, monitors
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .all: return "All"
+        case .overEar: return "Over-ear"
+        case .inEar: return "In-ear"
+        case .earbuds: return "Earbuds"
+        case .monitors: return "Monitors"
+        }
+    }
+    func includes(_ kind: String) -> Bool {
+        switch self {
+        case .all: return true
+        case .overEar: return kind == "over-ear"
+        case .inEar: return kind == "in-ear"
+        case .earbuds: return kind == "earbud"
+        case .monitors: return kind == "monitor"
+        }
+    }
+}
+
 private struct SpacesProfileBrowser: View {
+    private struct ProfileGroup: Identifiable {
+        let id: String
+        let profiles: [SpacesCatalogProfile]
+    }
+    private struct MeasurementGroup: Identifiable {
+        let id: String
+        let measurements: [SpacesMeasurement]
+    }
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let kind: String?
     let rig: String?
+    let measurements: [SpacesMeasurement]
     let onPick: (SpacesCatalogProfile) -> Void
+    let onPickMeasurement: (SpacesMeasurement) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
+    @State private var category: SpacesDeviceFilter = .all
+    @State private var selectedBrand: String? = nil
 
-    private var matches: [SpacesCatalogProfile] {
+    private var candidates: [SpacesCatalogProfile] {
         SpacesCatalog.shared.profiles.filter { profile in
             (kind == nil || profile.kind == kind) &&
             (rig == nil || profile.rig == rig) &&
+            (kind != nil || category.includes(profile.kind))
+        }
+    }
+    private var importedCandidates: [SpacesMeasurement] {
+        guard kind == nil else { return [] }
+        return measurements.filter { measurement in
+            guard let importedKind = measurement.kind, importedKind != "headphone" else { return category == .all }
+            return category.includes(importedKind)
+        }
+    }
+    private var brands: [String] {
+        Array(Set(candidates.map(\.brand) + importedCandidates.map(Self.importedBrand))).sorted()
+    }
+    private var profileGroups: [ProfileGroup] {
+        let matches = candidates.filter { profile in
+            (selectedBrand == nil || profile.brand == selectedBrand) &&
             (query.isEmpty || profile.name.localizedCaseInsensitiveContains(query))
         }
+        return Dictionary(grouping: matches, by: \.brand).map { ProfileGroup(id: $0.key, profiles: $0.value) }
+            .sorted { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
+    }
+    private var measurementGroups: [MeasurementGroup] {
+        let matches = importedCandidates.filter { measurement in
+            (selectedBrand == nil || Self.importedBrand(measurement) == selectedBrand) &&
+            (query.isEmpty || measurement.name.localizedCaseInsensitiveContains(query))
+        }
+        return Dictionary(grouping: matches, by: Self.importedBrand).map { MeasurementGroup(id: $0.key, measurements: $0.value) }
+            .sorted { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
+    }
+    private static func importedBrand(_ measurement: SpacesMeasurement) -> String {
+        String(measurement.name.split(separator: " ").first ?? "Imported")
     }
 
     var body: some View {
         NavigationStack {
             List {
-                if matches.isEmpty {
-                    Text("No measured models match this search.")
-                        .foregroundStyle(Hardware.textSecondary)
-                }
-                ForEach(matches) { profile in
-                    Button {
-                        onPick(profile)
-                        dismiss()
+                Section {
+                    if kind == nil {
+                        Picker("Category", selection: $category) {
+                            ForEach(SpacesDeviceFilter.allCases) { option in Text(option.title).tag(option) }
+                        }
+                        .pickerStyle(.segmented)
+                        .onChange(of: category) { _ in selectedBrand = nil }
+                    }
+                    Menu {
+                        Button("All brands") { selectedBrand = nil }
+                        ForEach(brands, id: \.self) { brand in
+                            Button(brand) { selectedBrand = brand }
+                        }
                     } label: {
                         HStack {
-                            Text(profile.name).lineLimit(2)
-                            Spacer(minLength: 12)
-                            Text(profile.rig.isEmpty ? profile.kindTitle : "\(profile.kindTitle) · \(profile.rig)")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(Hardware.textSecondary)
-                                .lineLimit(1)
+                            Text(selectedBrand ?? "All brands")
+                            Spacer()
+                            Image(systemName: "chevron.up.chevron.down")
                         }
-                        .foregroundStyle(Hardware.textPrimary)
+                        .frame(minHeight: 44)
+                    }
+                }
+                if profileGroups.isEmpty && measurementGroups.isEmpty {
+                    Text(category == .monitors && kind == nil
+                         ? "No monitor measurements imported. Use Import measurement in Spaces to add one."
+                         : (SpacesCatalog.shared.profiles.isEmpty
+                            ? "Bundled model catalog unavailable in this build. Import a measured CSV in Spaces."
+                            : "No measured models match these filters."))
+                        .foregroundStyle(Hardware.textSecondary)
+                }
+                ForEach(profileGroups) { group in
+                    Section(group.id) {
+                        ForEach(group.profiles) { profile in
+                            Button {
+                                onPick(profile)
+                                dismiss()
+                            } label: {
+                                HStack {
+                                    Text(profile.name).lineLimit(2)
+                                    Spacer(minLength: 12)
+                                    Text(profile.kindTitle)
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(Hardware.textSecondary)
+                                }
+                                .foregroundStyle(Hardware.textPrimary)
+                            }
+                        }
+                    }
+                }
+                ForEach(measurementGroups) { group in
+                    Section("\(group.id) · imported") {
+                        ForEach(group.measurements) { measurement in
+                            Button {
+                                onPickMeasurement(measurement)
+                                dismiss()
+                            } label: {
+                                HStack {
+                                    Text(measurement.name).lineLimit(2)
+                                    Spacer(minLength: 12)
+                                    Text(measurement.kind == "monitor" ? "Monitor" : "Headphone")
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(Hardware.textSecondary)
+                                }
+                                .foregroundStyle(Hardware.textPrimary)
+                            }
+                        }
                     }
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Color(red: 0.055, green: 0.075, blue: 0.12))
+            .background(paletteWatch.panel)
             .searchable(text: $query, prompt: "Search measured models")
             .navigationTitle(kind == nil ? "Listening Model" : "Simulate Model")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("Cancel") { dismiss() } } }
+            .paletteScene()
         }
     }
 }
 
-/// Six different faceplates, each composed from simple static shapes. No copied vendor art.
+/// One generated photographic atlas. Only the chosen scene is laid out; its crop has no timer,
+/// effect shader or background redraw. The text and controls remain DAWBREAKER's own UI.
 private struct SpacesFaceplate: View {
     let room: SpacesRoom
+
+    private static let sceneImage: Image = {
+        if let url = SpacesBundleResources.url("SpacesScenes", extension: "png"),
+           let art = UIImage(contentsOfFile: url.path) {
+            return Image(uiImage: art)
+        }
+        return Image("SpacesScenes")
+    }()
 
     static func accent(_ room: SpacesRoom) -> Color {
         switch room {
@@ -302,101 +482,58 @@ private struct SpacesFaceplate: View {
         }
     }
 
+    private var tile: (column: CGFloat, row: CGFloat) {
+        switch room {
+        case .studio: return (0, 0)
+        case .club: return (1, 0)
+        case .car: return (2, 0)
+        case .boombox: return (0, 1)
+        case .cellphone: return (1, 1)
+        case .humanLinear: return (2, 1)
+        }
+    }
+
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 22)
-                .fill(LinearGradient(colors: [Color(red: 0.13, green: 0.19, blue: 0.31),
-                                              Color(red: 0.045, green: 0.065, blue: 0.12)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-            RoundedRectangle(cornerRadius: 22)
-                .strokeBorder(.white.opacity(0.18), lineWidth: 1)
-            Circle().fill(Self.accent(room).opacity(0.17)).frame(width: 220, height: 220).blur(radius: 45)
-                .offset(x: 100, y: -55)
-            scene
+        GeometryReader { geometry in
+            // Every source tile is 2:1. Cover the face without stretching the room or
+            // revealing a neighboring tile at narrow and wide plug-in window sizes.
+            // The car's two door speakers must remain in view even in a narrow window.
+            let tileWidth = room == .car ? geometry.size.width
+                                         : max(geometry.size.width, geometry.size.height * 2)
+            let tileHeight = tileWidth / 2
+            Self.sceneImage
+                .resizable()
+                .interpolation(.high)
+                .frame(width: tileWidth * 3, height: tileHeight * 2, alignment: .topLeading)
+                .offset(x: -tile.column * tileWidth - (tileWidth - geometry.size.width) / 2,
+                        y: -tile.row * tileHeight - (tileHeight - geometry.size.height) / 2)
+                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
+                .clipped()
+        }
+        .background(Color(red: 0.025, green: 0.045, blue: 0.075))
+        .overlay {
+            LinearGradient(colors: [.black.opacity(0.56), .clear, .black.opacity(0.55)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+        .overlay {
             VStack {
                 HStack {
                     Text("SPACES / \(room.title.uppercased())")
                         .font(.system(size: 11, weight: .bold, design: .monospaced)).tracking(1)
-                    Spacer()
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                    Spacer(minLength: 8)
                     Image(systemName: "waveform")
                 }
-                Spacer()
+                Spacer(minLength: 4)
                 HStack {
                     RoundedRectangle(cornerRadius: 1).fill(Self.accent(room)).frame(width: 40, height: 3)
-                    Spacer()
+                    Spacer(minLength: 8)
                     Text("DANGER AUDIO").font(.system(size: 9, weight: .bold, design: .monospaced))
                 }
             }
-            .foregroundStyle(.white.opacity(0.85)).padding(20)
+            .foregroundStyle(.white).padding(20)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 22))
-    }
-
-    @ViewBuilder private var scene: some View {
-        switch room {
-        case .studio:
-            VStack(spacing: 4) {
-                HStack(spacing: 22) {
-                    speaker(size: 50)
-                    RoundedRectangle(cornerRadius: 8).fill(.black.opacity(0.55))
-                        .frame(width: 84, height: 48).overlay(Image(systemName: "waveform.path").foregroundStyle(Self.accent(room)))
-                    speaker(size: 50)
-                }
-                RoundedRectangle(cornerRadius: 9).fill(.white.opacity(0.14)).frame(width: 228, height: 52)
-                    .overlay(HStack(spacing: 8) {
-                        ForEach(0..<10, id: \.self) { _ in Capsule().fill(Self.accent(room).opacity(0.7)).frame(width: 2, height: 24) }
-                    })
-            }.offset(y: 18)
-        case .club:
-            VStack(spacing: 8) {
-                HStack(alignment: .bottom, spacing: 26) {
-                    speaker(size: 54)
-                    Image(systemName: "sparkles").font(.system(size: 64))
-                        .foregroundStyle(Self.accent(room).opacity(0.7))
-                    speaker(size: 54)
-                }
-                RoundedRectangle(cornerRadius: 3).fill(Self.accent(room).opacity(0.6)).frame(width: 224, height: 8)
-            }.offset(y: 18)
-        case .car:
-            ZStack {
-                RoundedRectangle(cornerRadius: 42).strokeBorder(.white.opacity(0.32), lineWidth: 6)
-                    .frame(width: 230, height: 135)
-                Image(systemName: "car.fill").font(.system(size: 112)).foregroundStyle(Self.accent(room))
-                    .shadow(color: Self.accent(room).opacity(0.4), radius: 15)
-            }.offset(y: 12)
-        case .boombox:
-            RoundedRectangle(cornerRadius: 18).fill(.white.opacity(0.15)).frame(width: 230, height: 135)
-                .overlay(HStack(spacing: 20) { speaker(size: 70); speaker(size: 70) })
-                .overlay(alignment: .top) { Capsule().fill(Self.accent(room)).frame(width: 75, height: 6).offset(y: 9) }
-                .offset(y: 15)
-        case .cellphone:
-            RoundedRectangle(cornerRadius: 23).strokeBorder(.white.opacity(0.7), lineWidth: 5)
-                .frame(width: 95, height: 161)
-                .overlay(VStack {
-                    Capsule().fill(.white.opacity(0.6)).frame(width: 24, height: 3)
-                    Spacer()
-                    Image(systemName: "waveform").font(.system(size: 30)).foregroundStyle(Self.accent(room))
-                    Spacer()
-                    Circle().strokeBorder(.white.opacity(0.5), lineWidth: 2).frame(width: 11, height: 11)
-                }.padding(11))
-                .offset(y: 14)
-        case .humanLinear:
-            ZStack {
-                Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1).frame(width: 150, height: 150)
-                Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1).frame(width: 95, height: 95)
-                Rectangle().fill(Self.accent(room)).frame(width: 220, height: 2)
-                Image(systemName: "waveform.path.ecg").font(.system(size: 95))
-                    .foregroundStyle(Self.accent(room))
-            }.offset(y: 14)
-        }
-    }
-
-    private func speaker(size: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: 8).fill(.black.opacity(0.65)).frame(width: size, height: size * 1.2)
-            .overlay(VStack(spacing: 5) {
-                Circle().fill(Self.accent(room)).frame(width: size * 0.16)
-                Circle().strokeBorder(.white.opacity(0.65), lineWidth: 2).frame(width: size * 0.52)
-            })
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.25), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.2), lineWidth: 1))
     }
 }

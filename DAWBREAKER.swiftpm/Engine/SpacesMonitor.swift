@@ -107,8 +107,8 @@ struct SpacesPlan {
     }
 }
 
-/// Runs only on the live device output. Both banks and scratch buffers are allocated at engine
-/// construction; scene, calibration and bypass changes crossfade without locks or allocations.
+/// Shared by the live device monitor and the optional Spaces Audio FX. Both banks and scratch
+/// buffers are allocated at construction; scene, calibration and bypass changes crossfade.
 final class SpacesMonitor {
     private let a = VintageChain(12), b = VintageChain(12)
     private let oldL = SampleBuffer(capacity: AudioEngine.maximumFrames)

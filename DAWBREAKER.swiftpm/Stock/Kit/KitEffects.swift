@@ -16,7 +16,7 @@ import SwiftUI
 
 enum KitEffects {
     static let all: [KitDefinition] = {
-        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust, fracture, motionPad, phantom, memory, afterlife, impact, pulse, resonance, scorch, hush, lockstep, spectralPress,
+        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, spaces, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust, fracture, motionPad, phantom, memory, afterlife, impact, pulse, resonance, scorch, hush, lockstep, spectralPress,
                                      levelMeter, exciter, chorus, flanger, phaser, ensemble, lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
                                      outpost, ConsoleEChannel.definition] + VintageEQStock.all + StudioFXSuite.all + VintageCompressors.all
         // The main-thread parameter writer must know every original stock ID,
@@ -124,6 +124,28 @@ enum KitEffects {
                               tags: ["multiband", "multi band", "compressor", "4 band", "four band", "expander", "dynamics", "mastering"],
                               params: QuadPress.params, sections: sections, effect: { QuadPressDSP() })
         d.accent = Color(red: 0.98, green: 0.55, blue: 0.35)
+        return d
+    }()
+
+    // MARK: SPACES
+
+    static let spaces: KitDefinition = {
+        let d = KitDefinition(typeID: SpacesFX.typeID, name: "SPACES",
+                              subtitle: "Monitoring translation · six spaces, headphone correction and model comparison",
+                              kind: .audioEffect, category: .utility,
+                              tags: ["spaces", "monitor", "master", "club", "car", "boombox", "cellphone", "headphones", "translation", "calibration"],
+                              params: SpacesFX.params,
+                              sections: [KitSection("SPACE", [.stepKnob("spaces.room"), .toggle("spaces.enabled")]),
+                                         KitSection("OUTPUT", [.knob("spaces.brightness"), .toggle("spaces.autoBypass")])],
+                              effect: { SpacesFXDSP() })
+        d.accent = Color(red: 0.12, green: 0.60, blue: 0.95)
+        d.face = { instance in AnyView(SpacesPanel(instance: instance)) }
+        d.onChange = { instance in
+            let settings = SpacesPluginState.settings(values: instance.playingValues, extras: instance.model.extras)
+            instance.cache["spaces.settings"] = settings
+            let plan = SpacesPlan.make(settings, sampleRate: instance.sampleRate)
+            instance.hand(SpacesFX.PreparedPlan(plan))
+        }
         return d
     }()
 

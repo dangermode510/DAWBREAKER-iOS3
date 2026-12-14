@@ -10,6 +10,12 @@ import UIKit
 extension Session {
     // MARK: Settings
 
+    /// The project-owned monitoring insert, if the Stereo Out master has one.
+    var masterSpacesInstanceID: UUID? {
+        project.master.rack.slots.compactMap { $0 }
+            .first { $0.source.internalTypeID == SpacesFX.typeID }?.instanceID
+    }
+
     /// Changes Settings › Project. Saved with the project, not an undo step; the engine,
     /// metronome, tuning and MIDI clock follow at once.
     func updateSettings(_ change: (inout ProjectSettings) -> Void) {

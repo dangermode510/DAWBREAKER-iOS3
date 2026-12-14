@@ -461,8 +461,11 @@ private struct AltMasterSection: View, Equatable {
     private var monitorColumn: some View {
         VStack(spacing: 10) {
             Text("MON").font(.system(size: 19, weight: .bold)).foregroundStyle(paletteWatch.textPrimary).frame(height: 30)
-            Button { showSpaces = true } label: {
-                AltKeyFace(lit: spacesSettings.spaces.enabled, width: 130, height: 30, corner: 6) {
+            Button {
+                if let instanceID = session.masterSpacesInstanceID { session.openPluginWindow(instanceID) }
+                else { showSpaces = true }
+            } label: {
+                AltKeyFace(lit: session.masterSpacesInstanceID != nil || spacesSettings.spaces.enabled, width: 130, height: 30, corner: 6) {
                     Text("SPACES").font(.system(size: 12, weight: .semibold))
                 }
             }

@@ -1566,6 +1566,8 @@ final class GraphSnapshot {
     let tracks: [ChannelEntry]
     let buses: [ChannelEntry]       // the auxes (up to eight): send k plays into aux k
     let master: ChannelEntry
+    /// The Audio FX insert replaces the legacy post-master monitor stage when both are enabled.
+    let masterHasSpaces: Bool
     let maximumFrames: Int
     /// Routing (Model/TrackRouting.swift, Model/TrackStacks.swift), one entry per channel over
     /// tracks then buses (index i < tracks.count is a track, else bus i − tracks.count): where
@@ -1660,6 +1662,9 @@ final class GraphSnapshot {
         }
         let all = tracks + buses + [master]
         allEntries = all
+        masterHasSpaces = master.slots.contains {
+            ($0?.processor as? KitEffectProcessor)?.typeID == SpacesFX.typeID
+        }
         let auxCount = buses.count
         sendLists = (tracks + buses).map { e in
             let room = min(auxCount, e.sendBank?.capacity ?? e.node.sendCapacity)

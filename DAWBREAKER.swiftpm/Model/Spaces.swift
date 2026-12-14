@@ -1,33 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-/// Spaces belongs to the listening device, not a song or an Audio FX rack. Its processing is
-/// applied after the live master and is absent from every offline render and export.
-enum SpacesRoom: String, CaseIterable, Codable, Hashable {
-    case studio, club, car, boombox, cellphone, humanLinear
-
-    var title: String {
-        switch self {
-        case .studio: return "Professional Studio"
-        case .club: return "Club"
-        case .car: return "Car Stereo"
-        case .boombox: return "Bluetooth Boombox"
-        case .cellphone: return "Cellphone"
-        case .humanLinear: return "Human Linear"
-        }
-    }
-
-    var use: String {
-        switch self {
-        case .studio: return "Balance, EQ and stereo placement"
-        case .club: return "Sub bass and kick translation"
-        case .car: return "Mid bass and vocal edge"
-        case .boombox: return "Portable speaker punch and width"
-        case .cellphone: return "Vocal and melody audibility"
-        case .humanLinear: return "Uncolored reference"
-        }
-    }
-}
+/// Settings shared by the device monitor and the project-owned Audio FX insert.
 
 struct SpacesMeasurementPoint: Codable, Equatable {
     var hz: Double
@@ -42,6 +16,8 @@ struct SpacesMeasurement: Codable, Equatable, Identifiable {
     var name: String
     var outputUID: String? = nil
     var points: [SpacesMeasurementPoint]
+    /// nil is a headphone import from an older saved project.
+    var kind: String? = nil
 
     enum ImportError: Error, LocalizedError {
         case invalid

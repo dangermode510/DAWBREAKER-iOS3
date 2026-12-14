@@ -2442,7 +2442,7 @@ final class AudioEngine {
                         workers: workers, aheadOn: aheadOn)
             if let workers { blockWaitTicks &+= workers.lastWaitTicks }
             renderMetronome(frames: n, buffers: buffers, offset: offset)
-            if snap.immersive == nil {
+            if snap.immersive == nil && !snap.masterHasSpaces {
                 spacesMonitor.render(outL + offset, outR + offset, frames: n, sampleRate: sampleRate)
             }
             midiClock.audioBlock(hostTime: hostTime &+ UInt64(Double(offset) / max(sampleRate, 1) * MIDIClockOutput.hostPerSecond),

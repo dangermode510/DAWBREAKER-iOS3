@@ -314,9 +314,12 @@ struct AppAudioPane: View {
             SettingsRow(title: "Software Monitoring", last: true) { SettingsSwitch(isOn: session.appBinding(\.softwareMonitoring)) }
         }
         inputMonitoringRows
-        SettingsSection(header: "Spaces", footer: "Listening translation on the live output. Spaces is automatically absent from bounce and export. Room curves are original translation checks, not measured room models; import your own headphone measurement for correction.") {
+        SettingsSection(header: "Spaces", footer: "Use the Spaces Audio FX on Stereo Out for project-owned monitoring. Its Export Bypass is on by default. The separate live monitor is absent from export. Room curves are translation checks; import a measured headphone response for correction.") {
             SettingsRow(title: "Monitor Translation", last: true) {
-                Button("OPEN SPACES") { showSpaces = true }
+                Button("OPEN SPACES") {
+                    if let instanceID = session.masterSpacesInstanceID { session.openPluginWindow(instanceID) }
+                    else { showSpaces = true }
+                }
                     .font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.accent)
             }
         }

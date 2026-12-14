@@ -367,6 +367,7 @@ enum GetStartedText {
         "danger.mirror": "Learn the tone of a reference track, then the curve shapes your track toward it. AMOUNT sets how far, SMOOTH evens out the curve, the limits keep the extremes alone.",
         "danger.quadpress": "Four bands, each with its own compressor or expander. Set the crossovers, then control each band separately: tame a boomy low end without touching the vocal.",
         "danger.halo": "An algorithmic reverb whose decay can be set per frequency: short lows and long, bright highs, or the other way round. Use it on an aux with a send.",
+        "danger.spaces": "Insert SPACES on Stereo Out to check the mix in a studio, club, car, boombox, cellphone or neutral reference scene. Choose a measured headphone model for correction. Export Bypass keeps the translation curve out of a bounce unless you turn it off.",
         "danger.tapgrid": "A delay with up to 26 taps, each with its own tone, pitch and pan, synced to the tempo. Draw rhythms in the taps and add FEEDBACK for echoes.",
         "danger.offset": "Delays the left and right channels separately by a few samples, flips phase and swaps sides: fix timing between mics or widen a sound.",
         "danger.mangle": "Drive, filter, squash and thump in one box: start subtle for warmth, push it for destroyed drums.",
