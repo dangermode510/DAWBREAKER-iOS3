@@ -211,6 +211,12 @@ import Foundation
         check(p.tracks.allSatisfy { snap2.channel($0.id) === snap.channel($0.id) }, "R PERF: a rebuild must reuse every channel node")
         let planAfter = snap2.tracks.first { $0.node.id == midiID }?.plan
         check(planBefore != nil && planBefore === planAfter, "R PERF: an unchanged MIDI track must keep its plan")
+        let playerBefore = snap2.tracks.first { $0.node.id == midiID }?.player
+        engine.setLiveMIDITarget(midiID)
+        engine.apply(p)
+        let focused = engine.uiSnapshot?.tracks.first { $0.node.id == midiID }
+        check(playerBefore != nil && focused?.player === playerBefore && focused?.plan === planAfter,
+              "R MIDI CONTINUITY: changing keyboard focus keeps the playing track's MIDI voice and event cursor")
         p.tracks[1].regions = [Region(kind: .midi, name: "N", startBeats: 0, lengthBeats: 4)]
         p.tracks[1].regions[0].notes = [MidiNote(pitch: 60, startBeats: 0, lengthBeats: 1, velocity: 100)]
         engine.apply(p)
