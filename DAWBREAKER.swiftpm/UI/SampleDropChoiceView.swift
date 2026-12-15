@@ -30,7 +30,8 @@ struct SampleDropChoiceView: View {
         }
         .padding(16)
         .frame(width: 340)
-        .background(Hardware.popover)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
     }
 
     private var choices: some View {
@@ -101,7 +102,7 @@ struct DropChoiceRow: View {
             }
             .padding(.horizontal, 10)
             .frame(height: 50)
-            .background(RoundedRectangle(cornerRadius: 9).fill(Hardware.panelLight.opacity(0.6)))
+            .background(RoundedRectangle(cornerRadius: 9).fill(Hardware.panelLight.opacity(0.28)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
