@@ -222,6 +222,7 @@ private struct AltStrip: View, Equatable {
         }
         .padding(.horizontal, 10).padding(.vertical, 10)
         .frame(width: AltMixerView.stripWidth)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.045)))
         .overlay(alignment: .trailing) { Rectangle().fill(paletteWatch.divider).frame(width: 1) }
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(FocusInk.edge(selected: state.selected, focused: state.focused, accent: paletteWatch.accent), lineWidth: 2).padding(1).allowsHitTesting(false))
         // A bounced source stays visible for later reactivation, but every
@@ -417,7 +418,8 @@ private struct AltMasterSection: View, Equatable {
                 .padding(.bottom, 4)
             }
             .padding(10)
-            .neuInset(paletteWatch.well, corner: 12)
+            .background(RoundedRectangle(cornerRadius: 12).fill(LinearGradient(colors: [Color.white.opacity(0.12), Color.black.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing)))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.18), lineWidth: 1).allowsHitTesting(false))
             Rectangle().fill(paletteWatch.divider).frame(height: 1)
             HStack(alignment: .top, spacing: 0) {
                 masterColumn
