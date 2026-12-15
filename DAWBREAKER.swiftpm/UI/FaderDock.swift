@@ -43,7 +43,7 @@ struct FaderDock: View {
         }
         .frame(maxHeight: .infinity)
         // Match the arrangement toolbar, including the outer gutter in RootView.
-        .background(Hardware.arrangementChrome)
+        .background(Hardware.arrangementChrome.opacity(0.42))
     }
 
     private struct DockBody: View {
@@ -125,7 +125,7 @@ struct FaderDock: View {
                 Text(StripLevel.text(live.faderDecibels) + " dB")
                     .font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundStyle(Analog.cream)
                     .lineLimit(1).minimumScaleFactor(0.8)
-                    .frame(width: 50, height: 18).background(RoundedRectangle(cornerRadius: 2).fill(Color.black.opacity(0.85)))
+                    .frame(width: 50, height: 18).background(RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(0.09)))
                     .padding(.bottom, 14)
             }
             .frame(maxWidth: .infinity)
@@ -152,7 +152,7 @@ struct DockFader: View {
             ZStack(alignment: .top) {
                 // Recessed inset (palette well), crisp flat scale ticks
                 RoundedRectangle(cornerRadius: 3)
-                    .fill(Hardware.rail)
+                    .fill(LinearGradient(colors: [Color.white.opacity(0.10), Color.black.opacity(0.16)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: 30)
                     .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.shade(0.6)))
                 // Scale ticks
@@ -164,7 +164,7 @@ struct DockFader: View {
                 }
                 .frame(width: 30, height: h - 12).padding(.top, 6)
                 // Recessed slot
-                Capsule().fill(Hardware.edge).frame(width: 5, height: h - 16).padding(.top, 8)
+                Capsule().fill(Color.black.opacity(0.24)).frame(width: 5, height: h - 16).padding(.top, 8)
                 // Cap
                 IvoryCap(width: 30, height: capH)
                     .offset(y: travel * (1 - pos))
