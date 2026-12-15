@@ -166,7 +166,11 @@ struct DockFader: View {
                 // Recessed slot
                 Capsule().fill(Color.black.opacity(0.24)).frame(width: 5, height: h - 16).padding(.top, 8)
                 // Cap
-                IvoryCap(width: 30, height: capH)
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(LinearGradient(colors: [Color.white.opacity(0.32), Color.white.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+                    .overlay(Rectangle().fill(Hardware.textPrimary).frame(height: 2).padding(.horizontal, 4))
+                    .frame(width: 30, height: capH)
                     .offset(y: travel * (1 - pos))
                 // Meter, to the right
                 HStack { Spacer(); MeterLEDStereoBar(meter: meter, segments: 20).frame(height: h) }
