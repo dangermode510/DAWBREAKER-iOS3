@@ -309,7 +309,9 @@ struct ClipTile: View {
             session.openClipInEditor(trackID: trackID, regionID: c.regionID)
         } label: {
             ZStack {
-                RoundedRectangle(cornerRadius: 2).fill(Hardware.shade(0.88))
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(LinearGradient(colors: [Color.white.opacity(0.12), Color.black.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
                 // A clip drag: the held tile and the tile under the finger show it on their own edge.
                 switch state {
                 case .idle: EmptyView()
