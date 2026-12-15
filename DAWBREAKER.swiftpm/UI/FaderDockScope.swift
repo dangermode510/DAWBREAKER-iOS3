@@ -167,9 +167,9 @@ private struct DockScopeMotion: View {
 
     var body: some View {
         let beat = max(0, position.value.positionBeats)
-        let rail = Hardware.rail
+        let rail = Color.white.opacity(0.07)
         let line = Hardware.accent
-        let edge = Hardware.shade(0.6)
+        let edge = Color.white.opacity(0.20)
         let under = items.first { beat >= $0.region.startBeats && beat < $0.region.endBeats }?.region
         let label = (selected ? items.first?.region.name : under?.name) ?? (items.isEmpty ? "NO CLIP" : "")
 
@@ -255,7 +255,7 @@ struct DockPeakLight: View {
             .font(.system(size: 10, weight: .bold, design: .monospaced))
             .foregroundStyle(over ? Color.white : Analog.cream)
             .frame(width: 50, height: 18)
-            .background(RoundedRectangle(cornerRadius: 2).fill(over ? Hardware.ledRed : Color.black.opacity(0.85)))
+            .background(RoundedRectangle(cornerRadius: 2).fill(over ? Hardware.ledRed : Color.white.opacity(0.09)))
             .contentShape(Rectangle())
             .onTapGesture { meter.resetClip() }
             .accessibilityElement()
