@@ -431,10 +431,10 @@ struct TracksAreaView: View {
                 })
             })
             .popover(item: Binding(get: { session.sampleDropChoice }, set: { session.sampleDropChoice = $0 }),
-                     attachmentAnchor: .rect(.rect(CGRect(origin: session.sampleDropChoice?.point ?? .zero, size: CGSize(width: 1, height: 1)))),
+                     attachmentAnchor: .rect(.rect(CGRect(x: min(max(0, session.sampleDropChoice?.point.x ?? 0), max(0, geo.size.width - 1)), y: min(max(0, session.sampleDropChoice?.point.y ?? 0), max(0, geo.size.height - 1)), width: 1, height: 1))),
                      arrowEdge: .leading) { choice in
                 SampleDropChoiceView(choice: choice, session: session)
-                    .paletteScene()
+                    .paletteScene(background: false)
             }
             // A MIDI file dropped on a header: Import Tempo / Match Project Tempo there.
             .background(Color.clear.midiFileDropChoice(.headers))
