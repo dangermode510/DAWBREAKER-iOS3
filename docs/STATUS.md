@@ -8,6 +8,11 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-15): Chase Notes, and stacked notes no longer cut each other off
+
+- **Chase Notes** is in Settings › App › Recording, on by default. Press Play, or move the playhead, while a note is still held and that note plays — the same as starting in the middle of it. Turn Chase Notes off and only notes that begin within 50 ms of the playhead are picked up, as before.
+- Two clips on the same pitch at once: the shorter note ending no longer silences the longer one. The longer note keeps sounding until it ends. A new note of that pitch still retriggers, so the attack is heard.
+
 ## What changed (2026-12-14): iPad build fixes
 
 - System Audio Units use the default iOS hosting mode; external AUv3 extensions keep their

@@ -627,6 +627,10 @@ struct AppRecordingPane: View {
                     SettingsChoice(options: MIDIOverlapMode.cycleOffCases, selected: app.overlapCycleOff, label: \.rawValue) { app.overlapCycleOff = $0; session.appSettingsChanged() }
                 }
             }
+            SettingsSection(header: "Chase",
+                            footer: "On: press Play or locate while a note is still held and that note plays, the way it does when you start in the middle of it. Off: only notes that begin within 50 ms of the playhead are picked up.") {
+                SettingsRow(title: "Chase Notes", last: true) { SettingsSwitch(isOn: session.appBinding(\.chaseNotes)) }
+            }
             SettingsSection(header: "Flashback Capture",
                             footer: "Shift-R or the Capture key turns what you just played into regions. With Cycle on, each pass becomes a take in a take folder. MIDI in Stop Mode on: notes played while stopped keep their timing. Off: they all land on the playhead, one tick long.") {
                 SettingsRow(title: "Flashback Capture MIDI in Stop Mode", last: true) { SettingsSwitch(isOn: session.appBinding(\.flashbackStopModeTiming)) }

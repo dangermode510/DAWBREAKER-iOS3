@@ -1701,6 +1701,8 @@ final class AudioEngine {
                 let shape = track.playback.shape(songTranspose: project.songTranspose, ignoresSong: project.isPadTrack(track.id),
                                                  tempo: project.tempo)
                 p.shape = shape
+                // Settings › App › Recording › Chase Notes. Written here, read on the next jump.
+                p.chaseNotes = AppSettings.shared.chaseNotes
                 // Unchanged regions keep their plan: no rebuild on every edit elsewhere in a big
                 // project, and the player keeps its place (a new plan makes it search again).
                 // Follow Chords (Model/ChordFollow.swift): a chord change rebuilds the plan.

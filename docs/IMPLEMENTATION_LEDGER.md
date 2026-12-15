@@ -18,6 +18,11 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Chase Notes and stacked same-pitch playback (2026-12-15)
+- Restored `Engine/MidiTrackPlayer.swift` and `Model/Settings.swift` after they were replaced by stubs. Overlapping notes of one pitch are reference-counted: a note-off is sent only when the last one ends, so a shorter stacked clip no longer silences a longer one. A new note of that pitch still retriggers.
+- `AppSettings.chaseNotes` (default on) is applied to each MIDI player when the graph is built. On start or locate, every note still held at the playhead is played. Off keeps the 50 ms early-note window. The switch is Settings › App › Recording › Chase Notes.
+- Not compiled here: this environment has no Swift toolchain. iPad playback of a stacked same-pitch pair, and Play in the middle of a held note with Chase on and off, still need a device check.
+
 ### Build 260 diagnostic repair and MIDI continuity (2026-12-14)
 - The owner supplied build 260 Full Diagnostics from commit `7458e49e`: 7,717 of 7,733 checks passed, with 16 assertions failing. `Model/Session.swift` now retains a region selection while focus changes during a cross-track pick; the existing cross-track window and grouped mute assertions cover the selection and its single undo step.
 - `Model/InputMonitoring.swift` routes live MIDI around high-latency inserts even when Low Latency Mode is off. The short hardware buffer remains opt-in. `Stock/QuickSamplerStock.swift` ignores semantically unchanged project state during graph rebuilds and fully clears an old sample when saved settings are corrupt. `Stock/MS26/MSAudioEngineHost.swift` writes deterministic key order for state snapshots. These paths have in-app regression assertions in the monitor, Q-Sampler and project recall suites.
