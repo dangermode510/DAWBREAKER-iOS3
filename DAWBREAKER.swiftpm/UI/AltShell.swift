@@ -1066,7 +1066,8 @@ struct AltFader: View {
             let pos = CGFloat(LongFader.position(forDecibels: decibels))
             let hud = paletteWatch.hud
             ZStack(alignment: .top) {
-                NeuCapsule(style: .inset, fill: paletteWatch.well)
+                Capsule().fill(Color.black.opacity(0.24))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
                     .frame(width: hud ? 4 : 8)
                     .padding(.vertical, 6)
                     .frame(maxWidth: .infinity)
@@ -1076,7 +1077,8 @@ struct AltFader: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .padding(.bottom, 6)
                 }
-                NeuSurface(style: .raised, fill: paletteWatch.control, corner: 9)
+                RoundedRectangle(cornerRadius: 9).fill(LinearGradient(colors: [Color.white.opacity(0.32), Color.white.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
                     .overlay(Capsule().fill(hud ? paletteWatch.accent : paletteWatch.textPrimary).frame(width: AltFader.capWidth * 0.56, height: hud ? 2 : 3))
                     .frame(width: AltFader.capWidth, height: AltFader.capHeight)
                     .offset(y: travel * (1 - pos))
