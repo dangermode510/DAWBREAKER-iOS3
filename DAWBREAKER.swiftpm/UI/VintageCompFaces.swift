@@ -548,6 +548,7 @@ private struct FetAttenuationPlate: View {
                     }
                 }
                 blended.draw(in: patch)
+                // Match the replacement metal to the surrounding plate before printing legends.
                 for degrees in stride(from: -160, through: 160, by: 20) {
                     let a = CGFloat(degrees) * .pi / 180
                     let point = CGPoint(x: x + 115 * sin(a), y: center.y - 115 * cos(a))
@@ -564,9 +565,9 @@ private struct FetAttenuationPlate: View {
     }()
     var body: some View {
         if let image = Self.corrected {
-            Image(uiImage: image).resizable().interpolation(.high)
+            Image(uiImage: image).resizable().interpolation(.high).brightness(-0.10)
         } else {
-            CompImage(name: "vcomp_fet_plate")
+            CompImage(name: "vcomp_fet_plate").brightness(-0.10)
         }
     }
 }
@@ -593,7 +594,7 @@ private struct CompKnobView: View {
         let r = spec.rect
         let modulation = handle.session?.faceModulation(instance: face.instance.slotInstanceID, parameter: p.id)
         ZStack {
-            if let s = spec.shadow {
+            if let s = spec.shadow, spec.id != "fet.input", spec.id != "fet.output" {
                 CompImage(name: "\(spec.sprite.replacingOccurrences(of: "_cap", with: ""))_shadow")
                     .frame(width: s.width, height: s.height)
                     .position(x: s.midX - r.minX, y: s.midY - r.minY)
@@ -708,7 +709,7 @@ private struct CompButtonView: View {
                     .blendMode(.screen)
                     .allowsHitTesting(false)
             }
-            CompImage(name: lit ? spec.lit : spec.dark)
+            CompImage(name: lit ? (spec.id == "fet.ratio" ? "vcomp_fet_ratio_4_on" : spec.id == "fet.meter" ? "vcomp_fet_meter_gr_on" : spec.lit) : spec.dark)
                 .frame(width: r.width, height: r.height)
                 .scaleEffect(pressed ? 0.965 : 1)
                 .brightness(pressed ? -0.06 : 0)
