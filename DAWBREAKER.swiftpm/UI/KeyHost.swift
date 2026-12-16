@@ -54,7 +54,8 @@ struct KeyHost: UIViewRepresentable {
         let blocked = session.projectsPageShowing
         v.quietTypingChange = blocked != v.notesBlocked
         v.notesBlocked = blocked
-        v.chordTypingActive = session.playSurfaceOpen && !session.popUpsHidden && session.playSurfaceChordTyping && !blocked
+        v.surfaceExpressionActive = session.playSurfaceOpen && !session.popUpsHidden && !blocked
+        v.chordTypingActive = v.surfaceExpressionActive && session.playSurfaceChordTyping
         v.typingActive = session.typingOwnsKeys && !blocked
         v.quietTypingChange = false
         let breaKing = session.breaKingPadsOwnKeys && !blocked
@@ -76,6 +77,14 @@ struct KeyHost: UIViewRepresentable {
                 }
             }
         }
+        var surfaceExpressionActive = false {
+            didSet {
+                guard surfaceExpressionActive != oldValue else { return }
+                if !surfaceExpressionActive { releaseExpressionKeys() }
+                refreshKeyCommands()
+            }
+        }
+        private var expressionKeys: Set<UIKeyboardHIDUsage> = []
         var chordTypingActive = false {
             didSet {
                 guard chordTypingActive != oldValue else { return }
@@ -293,6 +302,9 @@ struct KeyHost: UIViewRepresentable {
 
         private func typingTakes(_ s: Shortcut) -> Bool {
             guard typingActive, s.modifiers.isEmpty else { return false }
+            if surfaceExpressionActive, let input = KeyHost.input(for: s.key),
+               [UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow,
+                UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow].contains(input) { return true }
             if chordTypingActive, let input = KeyHost.input(for: s.key)?.lowercased() {
                 return SurfaceChordTyping.inputs.contains(input) || input == "z" || input == "x"
             }
@@ -413,6 +425,7 @@ struct KeyHost: UIViewRepresentable {
             if padKeyDown(Int(keyCode.rawValue), modified: !mods.isEmpty, source: .gameController) { return }
             if mods.intersection([.command, .option, .control]).isEmpty,
                let usage = UIKeyboardHIDUsage(rawValue: Int(keyCode.rawValue)),
+               !(mods.contains(.shift) && Self.expressionArrowKeys.contains(usage)),
                typingKeyDown(usage, source: .gameController) { return }
             guard let input = KeyHost.gcInput[Int(keyCode.rawValue)] else { return }
             guard let s = ShortcutTable.published.first(where: { sc in
@@ -522,6 +535,7 @@ struct KeyHost: UIViewRepresentable {
             var handled = false
             for press in pending {
                 guard let key = press.key, key.modifierFlags.intersection([.command, .control, .alternate]).isEmpty else { continue }
+                if key.modifierFlags.contains(.shift) && Self.expressionArrowKeys.contains(key.keyCode) { continue }
                 if typingKeyDown(key.keyCode, source: .press) { handled = true }
             }
             if !handled { super.pressesBegan(pending, with: event) }
@@ -534,6 +548,19 @@ struct KeyHost: UIViewRepresentable {
         /// whichever copy comes first; the octave keys go through the one-press gate.
         private func typingKeyDown(_ code: UIKeyboardHIDUsage, source: Source) -> Bool {
             guard typingActive, let session, session.renderJob?.background != false else { return false }
+            if surfaceExpressionActive && Self.expressionArrowKeys.contains(code) {
+                // Raw UIKit and GameController may deliver the same physical press.
+                guard expressionKeys.insert(code).inserted else { return true }
+                switch code {
+                case .keyboardUpArrow, .keyboardDownArrow: updatePitchFromKeys()
+                case .keyboardLeftArrow:
+                    session.setPlaySurfaceModulation(session.playSurfaceExpression.modulation - 8)
+                case .keyboardRightArrow:
+                    session.setPlaySurfaceModulation(session.playSurfaceExpression.modulation + 8)
+                default: break
+                }
+                return true
+            }
             if chordTypingActive, let input = KeyHost.gcInput[code.rawValue],
                SurfaceChordTyping.inputs.contains(input) {
                 guard held[code] == nil else { return true }
@@ -570,6 +597,10 @@ struct KeyHost: UIViewRepresentable {
         /// A musical-typing key came up: its note ends (true when it was one sounding).
         @discardableResult
         private func typingKeyUp(_ code: UIKeyboardHIDUsage) -> Bool {
+            if expressionKeys.remove(code) != nil {
+                if code == .keyboardUpArrow || code == .keyboardDownArrow { updatePitchFromKeys() }
+                return true
+            }
             guard let pitches = held.removeValue(forKey: code) else { return false }
             for pitch in pitches {
                 let count = heldPitchCounts[pitch, default: 1] - 1
@@ -617,7 +648,23 @@ struct KeyHost: UIViewRepresentable {
             }
         }
 
+        private static let expressionArrowKeys: Set<UIKeyboardHIDUsage> = [
+            .keyboardUpArrow, .keyboardDownArrow, .keyboardLeftArrow, .keyboardRightArrow
+        ]
+
+        private func updatePitchFromKeys() {
+            let up = expressionKeys.contains(.keyboardUpArrow)
+            let down = expressionKeys.contains(.keyboardDownArrow)
+            session?.setPlaySurfacePitch(up == down ? 8192 : (up ? 16383 : 0))
+        }
+
+        private func releaseExpressionKeys() {
+            expressionKeys.removeAll(keepingCapacity: true)
+            session?.resetPlaySurfaceExpression()
+        }
+
         private func releaseAll() {
+            releaseExpressionKeys()
             for pitch in heldPitchCounts.keys { session?.liveNoteOff(pitch) }
             held.removeAll(keepingCapacity: true)
             heldPitchCounts.removeAll(keepingCapacity: true)
