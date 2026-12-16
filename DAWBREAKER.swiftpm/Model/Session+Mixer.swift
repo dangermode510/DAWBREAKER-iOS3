@@ -53,13 +53,22 @@ extension Session {
             trackOff: p.trackIsOff(t.id),
             soloSafe: t.soloSafe, implicitMute: lookup.implicitMute.contains(t.id),
             modRoutes: t.modulation.routes.map { "\($0.id)\($0.target)\($0.depth)\($0.bipolar)\($0.invert)\($0.curve)" }.joined(separator: ";"),
-            group: p.mixGroup(of: t.id)?.name ?? "", groupColor: p.mixGroup(of: t.id)?.color)
+            group: p.mixGroup(of: t.id)?.name ?? "", groupColor: p.mixGroup(of: t.id)?.color,
+            midiPlaybackSpans: t.kind == .midi && t.stackKind == nil
+                ? t.regions.filter { $0.kind == .midi && !$0.muted && $0.notes.contains(where: { !$0.isMuted }) }
+                    .map { MixerClipSpan(regionID: $0.id, startBeats: $0.startBeats, endBeats: $0.endBeats) }
+                    .sorted { $0.startBeats > $1.startBeats } : [],
+            midiPlaybackEnabled: !p.stackMuteSolo(t).mute && !lookup.implicitMute.contains(t.id) && !p.trackIsOff(t.id))
     }
 
     /// The clip tile: the selected region when it is on this track, else the track's last one.
     private func mixerClip(_ t: Track) -> MixerClipPreview? {
         guard t.kind == .audio || t.kind == .midi, t.stackKind == nil else { return nil }
         guard let r = selectedRegionID.flatMap(t.region) ?? t.regions.max(by: { $0.startBeats < $1.startBeats }) else { return nil }
+        return mixerClipPreview(r)
+    }
+
+    func mixerClipPreview(_ r: Region) -> MixerClipPreview {
         let midi = r.kind == .midi
         return MixerClipPreview(regionID: r.id, name: r.name, isMIDI: midi, startBeats: r.startBeats, lengthBeats: r.lengthBeats,
                                 notes: midi ? r.playbackNotes.prefix(MixerClipPreview.noteLimit).map { MixerClipNote(start: $0.startBeats, length: $0.lengthBeats, pitch: $0.pitch) } : [],
