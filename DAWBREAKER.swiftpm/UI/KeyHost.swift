@@ -378,7 +378,7 @@ struct KeyHost: UIViewRepresentable {
             func down(_ codes: [GCKeyCode]) -> Bool { codes.contains { keyboard.button(forKeyCode: $0)?.isPressed == true } }
             if down([.leftGUI, .rightGUI]), !down([.leftShift, .rightShift, .leftAlt, .rightAlt, .leftControl, .rightControl]),
                KeyHost.gcInput[Int(keyCode.rawValue)] == "q" {
-                if session?.shortcutCapture == nil { windowShortcut(ShortcutCustomizing.quantizeChord, source: .gameController) }
+                // Command-Q remains swallowed; Control-Q is routed through normal shortcut matching.
                 return
             }
             if let first = window?.firstResponderView,
@@ -467,7 +467,6 @@ struct KeyHost: UIViewRepresentable {
             }
             // Consume even if the normal app-event or key-command path missed it.
             if presses.contains(where: { $0.key.map { CommandQGuard.isReserved($0) } ?? false }) {
-                windowShortcut(ShortcutCustomizing.quantizeChord)
                 return
             }
             // A render that holds the screen (Freeze / Bounce / Join) owns the keys too. An
@@ -753,7 +752,7 @@ enum WindowSpace {
         MainMenuQuit.remove()      // after SwiftUI has set up its own menu: the removal is the last word
         guard let root = window.rootViewController else { return }
         add(" ", [], #selector(UIResponder.dawbreakerWindowSpace(_:)), to: root)
-        add("q", .command, #selector(UIResponder.dawbreakerWindowQuantize(_:)), to: root)
+        add("q", .control, #selector(UIResponder.dawbreakerWindowQuantize(_:)), to: root)
     }
 
     @MainActor private static func add(_ input: String, _ flags: UIKeyModifierFlags, _ action: Selector, to root: UIViewController) {
