@@ -102,6 +102,28 @@ enum TrackPlaybackSelfTest {
         func host(_ beat: Double, _ frame: Int64, playing: Bool = true) -> HostTiming {
             HostTiming(tempo: 120, beat: beat, playing: playing, recording: false, sampleRate: 48000, valid: true, frame: frame)
         }
+        // Full chord voicings must survive even the strictest single-note scale lock.
+        let chordPlayer = MidiTrackPlayer()
+        chordPlayer.scaleMask = UInt16(1) << 0
+        chordPlayer.mapToWhites = true
+        chordPlayer.rejectOut = true
+        let pitches: [UInt8] = [60, 64, 67, 71]
+        for (i, pitch) in pitches.enumerated() {
+            inbox[i] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: pitch, b2: 100, port: MIDIPortIDs.chordSurface)
+        }
+        let chordCount = chordPlayer.playLive(frames: 256, host: host(0, 0, playing: false), incoming: inbox,
+                                              incomingCount: pitches.count, out: out, capacity: 256, fromTrack: false, record: false)
+        check(chordCount == pitches.count && (0..<chordCount).map { out[$0].b1 } == pitches
+              && (0..<chordCount).allSatisfy { out[$0].b0 == 0x90 && out[$0].sampleOffset == 0 },
+              "R CHORD SURFACE: a full major seventh reaches the instrument at one sample offset, even with Scale Lock")
+        for (i, pitch) in pitches.enumerated() {
+            inbox[i] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x80, b1: pitch, b2: 0, port: MIDIPortIDs.chordSurface)
+        }
+        let releaseCount = chordPlayer.playLive(frames: 256, host: host(0, 256, playing: false), incoming: inbox,
+                                                incomingCount: pitches.count, out: out, capacity: 256, fromTrack: false, record: false)
+        check(releaseCount == pitches.count && (0..<releaseCount).map { out[$0].b1 } == pitches
+              && (0..<releaseCount).allSatisfy { out[$0].b0 == 0x80 },
+              "R CHORD SURFACE: releasing a chord releases every pitch")
         let p = MidiTrackPlayer()
         var pb = TrackPlayback(); pb.transpose = 5; pb.velocity = 7; pb.setVelocityLimit(low: 20)
         p.shape = pb.shape(songTranspose: 0, ignoresSong: false, tempo: 120)
