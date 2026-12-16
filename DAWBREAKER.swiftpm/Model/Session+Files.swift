@@ -171,6 +171,7 @@ extension Session {
     func restoreProjectView(_ saved: ProjectViewState?) {
         if audioEditor.snap != SnapValue.smartDefault { audioEditor.snap = SnapValue.smartDefault }
         guard let v = saved else {
+            arrangeScroll.set(BeatMap(startBeat: 0, pointsPerBeat: ZoomGrid.initialPointsPerBeat))
             arrangeSnap = SnapValue.smartDefault
             dragEditMode = .grid
             editorSnap = SnapValue.smartDefault
