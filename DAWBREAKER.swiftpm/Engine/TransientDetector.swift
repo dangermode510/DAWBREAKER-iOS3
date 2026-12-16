@@ -33,7 +33,8 @@ enum TransientDetector {
         guard count > 4 else { return [] }
 
         var mono = [Float](repeating: 0, count: frames)
-        if let right { for i in 0..<frames { mono[i] = 0.5 * (left[i] + right[i]) } }
+        // Retain stereo energy even for opposed or unrelated channels.
+        if let right { for i in 0..<frames { mono[i] = max(abs(left[i]), abs(right[i])) } }
         else { for i in 0..<frames { mono[i] = left[i] } }
         var peak: Float = 0
         for x in mono { peak = max(peak, abs(x)) }
@@ -55,14 +56,20 @@ enum TransientDetector {
             let a = j * hop
             var energy = 0.0
             for i in 0..<size {
-                let x = a + i < frames ? mono[a + i] : 0
-                re[i] = x * window[i]; im[i] = 0
-                energy += Double(x * x)
+                let x = a + i < frames ? left[a + i] : 0
+                let y = a + i < frames ? (right?[a + i] ?? 0) : 0
+                re[i] = x * window[i]; im[i] = y * window[i]
+                energy += Double(x * x + y * y)
             }
             fft.forward(&re, &im)
             var flux = 0.0
             for k in 1..<bins {
-                let m = logf(1 + gamma * (re[k] * re[k] + im[k] * im[k]).squareRoot() * norm)
+                // Unpack the two real FFTs; sum power, not phase, before measuring flux.
+                let mirror = size - k
+                let lr = 0.5 * (re[k] + re[mirror]), li = 0.5 * (im[k] - im[mirror])
+                let rr = 0.5 * (im[k] + im[mirror]), ri = 0.5 * (re[mirror] - re[k])
+                let magnitude = (lr * lr + li * li + rr * rr + ri * ri).squareRoot()
+                let m = logf(1 + gamma * magnitude * norm)
                 mag[k] = m
                 let rise = m - prevMag[k]
                 if rise > 0 { flux += Double(rise) }
@@ -73,7 +80,7 @@ enum TransientDetector {
         }
         // Scale-free: against the mean flux of the frames that have any.
         let active = onset.filter { $0 > 0 }
-        guard !active.isEmpty else { return [] }
+        guard !active.isEmpty, (active.max() ?? 0) > 0.001 else { return [] }
         let meanFlux = active.reduce(0, +) / Double(active.count)
         for j in 0..<count { onset[j] /= meanFlux }
         if cancelled() { return [] }
