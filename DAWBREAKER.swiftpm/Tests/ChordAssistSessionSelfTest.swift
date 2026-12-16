@@ -12,6 +12,32 @@ import Foundation
 
 @MainActor extension SelfTest {
     static func chordAssistSessionRegressions(_ check: (Bool, String) -> Void) {
+        let keyboardRows = SurfaceChordTyping.keys
+        check(keyboardRows.count == 3 && keyboardRows.allSatisfy { $0.count == 12 }
+              && SurfaceChordTyping.inputs.count == 36 && !SurfaceChordTyping.inputs.contains("p"),
+              "R CHORD TYPING: 36 unique chord keys; P remains the floating window toggle")
+        let seventhRows = SurfaceChordTyping.grid(tonic: 0, fifths: false, quality: "7", rows: 3, custom: [])
+        check(seventhRows.count == 3 && seventhRows[0][0].pitches(octave: 3, bass: 0) == [48, 52, 55, 58]
+              && seventhRows[1][0].pitches(octave: 3, bass: 0) == [48, 51, 55, 58]
+              && seventhRows[2][0].pitches(octave: 3, bass: -12) == [36, 48, 52, 55, 59],
+              "R CHORD TYPING: C7, Cm7 and Cmaj7 play exact voicings with optional bass")
+        let suite = "DAWBREAKER.ChordTypingTest.\(UUID().uuidString)"
+        if let prefs = UserDefaults(suiteName: suite) {
+            defer { prefs.removePersistentDomain(forName: suite) }
+            prefs.set(false, forKey: "DAWBREAKER.ChordSurface.fifths")
+            prefs.set("Sus", forKey: "DAWBREAKER.ChordSurface.quality")
+            prefs.set(6, forKey: "DAWBREAKER.ChordSurface.rows")
+            check(SurfaceChordTyping.chord(input: "1", bank: 0, projectRoot: 0, defaults: prefs)?.shapeID == ChordShape.sevenSus4.id
+                  && SurfaceChordTyping.chord(input: "q", bank: 0, projectRoot: 0, defaults: prefs)?.shapeID == ChordShape.sus4.id
+                  && SurfaceChordTyping.chord(input: "a", bank: 0, projectRoot: 0, defaults: prefs)?.shapeID == ChordShape.sus2.id,
+                  "R CHORD TYPING: number, QWERTY and home rows follow the active chord mode")
+            prefs.set(try? JSONEncoder().encode([SurfaceChord(root: 5, shapeID: ChordShape.minor7.id)]),
+                      forKey: "DAWBREAKER.ChordSurface.custom")
+            check(SurfaceChordTyping.chord(input: "1", bank: 2, projectRoot: 0, defaults: prefs)?.root == 5
+                  && SurfaceChordTyping.chord(input: "2", bank: 2, projectRoot: 0, defaults: prefs) == nil,
+                  "R CHORD TYPING: custom bank plays learned chords only")
+        }
+
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-CA-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let s = Session(engine: AudioEngine(), store: ProjectStore(root: folder))
