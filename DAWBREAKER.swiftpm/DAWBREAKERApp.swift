@@ -153,14 +153,13 @@ enum CommandQGuard {
     /// key-down opens or closes Quick Quantize. Its key-up and repeats are swallowed with it.
     static func take(_ event: UIEvent) -> Bool {
         guard let presses = event as? UIPressesEvent else { return false }
-        var isCommandQ = false, down = false
+        var isCommandQ = false
         for p in presses.allPresses {
             guard let key = p.key, isReserved(key) else { continue }
             isCommandQ = true
-            if p.phase == .began { down = true }
         }
         guard isCommandQ else { return false }
-        if down { WindowSpace.host?.windowShortcut(ShortcutCustomizing.quantizeChord) }
+        // Command-Q is intentionally consumed without invoking Quick Quantize.
         return true
     }
 }
