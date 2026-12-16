@@ -222,6 +222,7 @@ struct PlaySurfaceView: View {
 
     /// One line on what the keys do right now.
     private func scaleLockHint(_ key: MusicalKey) -> String {
+        if session.playSurfaceChordTyping { return "Chord strips play exact voicings; Scale Lock applies to piano keys." }
         guard key.scaleLock else { return "Scale Lock off: every key plays its own note." }
         if key.mapToWhites { return "White keys play \(key.rootName) \(key.scale.name) in order; black keys are silent." }
         if key.rejectOut { return "Notes outside \(key.rootName) \(key.scale.name) are not played or recorded." }
@@ -611,12 +612,16 @@ private struct PlayChordSurface: View {
         if chordTrackInput {
             session.setChord(at: session.playheadBeats, root: chord.root, shapeID: chord.shapeID)
         }
-        sounding = chord.pitches(octave: octave, bass: bass)
-        for p in sounding { session.liveNoteOn(p, velocity: session.noteVelocity) }
+        let pitches = chord.pitches(octave: octave, bass: bass)
+        if session.liveChordOn(pitches, velocity: session.noteVelocity) {
+            sounding = pitches
+        } else {
+            active = nil
+        }
     }
 
     private func release() {
-        for p in sounding { session.liveNoteOff(p) }
+        session.liveChordOff(sounding)
         sounding.removeAll(keepingCapacity: true)
         active = nil
     }
