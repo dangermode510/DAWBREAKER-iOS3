@@ -88,7 +88,23 @@ extension Session {
             let before = gestureBefore ?? project
             gestureBefore = nil
             var copy = project
-            updateRollRegion(&copy, regionID: regionID, trackID: trackID) { change(&$0.notes) }
+            updateRollRegion(&copy, regionID: regionID, trackID: trackID) { region in
+                let original = Dictionary(region.notes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                change(&region.notes)
+                let changed = Set(region.notes.filter { original[$0.id] != $0 }.map(\.id))
+                guard !changed.isEmpty else { return }
+                let groups = Dictionary(grouping: region.notes.indices, by: { region.notes[$0].pitch })
+                for indices in groups.values {
+                    let ordered = indices.sorted { region.notes[$0].startBeats < region.notes[$1].startBeats }
+                    for (left, right) in zip(ordered, ordered.dropFirst()) {
+                        let a = region.notes[left], b = region.notes[right]
+                        let gap = b.startBeats - a.startBeats
+                        if gap > 0 && a.lengthBeats > gap && (changed.contains(a.id) || changed.contains(b.id)) {
+                            region.notes[left].lengthBeats = gap
+                        }
+                    }
+                }
+            }
             if copy != before {
                 history.push(before, label: label)
                 self.commit(copy)
@@ -99,7 +115,23 @@ extension Session {
         } else {
             if gestureBefore == nil { gestureBefore = project }
             var copy = project
-            updateRollRegion(&copy, regionID: regionID, trackID: trackID) { change(&$0.notes) }
+            updateRollRegion(&copy, regionID: regionID, trackID: trackID) { region in
+                let original = Dictionary(region.notes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                change(&region.notes)
+                let changed = Set(region.notes.filter { original[$0.id] != $0 }.map(\.id))
+                guard !changed.isEmpty else { return }
+                let groups = Dictionary(grouping: region.notes.indices, by: { region.notes[$0].pitch })
+                for indices in groups.values {
+                    let ordered = indices.sorted { region.notes[$0].startBeats < region.notes[$1].startBeats }
+                    for (left, right) in zip(ordered, ordered.dropFirst()) {
+                        let a = region.notes[left], b = region.notes[right]
+                        let gap = b.startBeats - a.startBeats
+                        if gap > 0 && a.lengthBeats > gap && (changed.contains(a.id) || changed.contains(b.id)) {
+                            region.notes[left].lengthBeats = gap
+                        }
+                    }
+                }
+            }
             project = copy
             gesture.touched()
         }
