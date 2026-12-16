@@ -24,7 +24,31 @@ import Foundation
         let suite = "DAWBREAKER.ChordTypingTest.\(UUID().uuidString)"
         if let prefs = UserDefaults(suiteName: suite) {
             defer { prefs.removePersistentDomain(forName: suite) }
-            prefs.set(false, forKey: "DAWBREAKER.ChordSurface.fifths")
+            // An old installation's saved fifths/root preferences must not override Scale Degree.
+            prefs.set(true, forKey: "DAWBREAKER.ChordSurface.fifths")
+            prefs.set(8, forKey: "DAWBREAKER.ChordSurface.root")
+            let degreeKeys = SurfaceChordTyping.keys
+            for tonic in 0..<12 {
+                for quality in ["Triad", "7", "Sus", "Dim", "Alt"] {
+                    prefs.set(quality, forKey: "DAWBREAKER.ChordSurface.quality")
+                    let grid = SurfaceChordTyping.grid(tonic: tonic, quality: quality, rows: 3, custom: [])
+                    let expected = (0..<12).map { (tonic + $0) % 12 }
+                    let correct = grid.count == 3 && grid.allSatisfy { $0.map(\.root) == expected }
+                    let mapped = correct && degreeKeys.enumerated().allSatisfy { row, keys in
+                        keys.enumerated().allSatisfy { col, input in
+                            SurfaceChordTyping.chord(input: input, bank: 0, projectRoot: tonic, defaults: prefs) == grid[row][col]
+                        }
+                    }
+                    check(correct && mapped, "R CHORD TYPING: default degrees follow tonic \(tonic), mode \(quality), across all rows")
+                }
+            }
+            prefs.set(SurfaceChordLayout.circleOfFifths.rawValue, forKey: "DAWBREAKER.ChordSurface.layout")
+            check(SurfaceChordTyping.chord(input: "7", bank: 0, projectRoot: 2, defaults: prefs)?.root == 8,
+                  "R CHORD TYPING: fifths layout retains its fixed center root")
+            prefs.set(SurfaceChordLayout.chromatic.rawValue, forKey: "DAWBREAKER.ChordSurface.layout")
+            check(SurfaceChordTyping.chord(input: "1", bank: 0, projectRoot: 2, defaults: prefs)?.root == 0,
+                  "R CHORD TYPING: chromatic layout retains fixed C through B")
+            prefs.removeObject(forKey: "DAWBREAKER.ChordSurface.layout")
             prefs.set("Sus", forKey: "DAWBREAKER.ChordSurface.quality")
             prefs.set(6, forKey: "DAWBREAKER.ChordSurface.rows")
             check(SurfaceChordTyping.chord(input: "1", bank: 0, projectRoot: 0, defaults: prefs)?.shapeID == ChordShape.sevenSus4.id
