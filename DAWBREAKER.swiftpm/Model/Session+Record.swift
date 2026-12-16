@@ -37,6 +37,26 @@ extension Session {
         engine.midiInput.push(status: 0x80, data1: UInt8(max(0, min(127, pitch))), data2: 0)
     }
 
+    /// Live controllers share the MIDI input path with hardware controllers and recorded notes.
+    func setPlaySurfacePitch(_ value: Int) {
+        let v = min(16383, max(0, value))
+        guard playSurfaceExpression.pitch != v else { return }
+        playSurfaceExpression.pitch = v
+        engine.midiInput.push(status: 0xE0, data1: UInt8(v & 127), data2: UInt8((v >> 7) & 127))
+    }
+
+    func setPlaySurfaceModulation(_ value: Int) {
+        let v = min(127, max(0, value))
+        guard playSurfaceExpression.modulation != v else { return }
+        playSurfaceExpression.modulation = v
+        engine.midiInput.push(status: 0xB0, data1: 1, data2: UInt8(v))
+    }
+
+    func resetPlaySurfaceExpression() {
+        setPlaySurfacePitch(8192)
+        setPlaySurfaceModulation(0)
+    }
+
     func prunePlayers() {
         engine.prunePlayers(keeping: Set(project.tracks.filter { $0.kind == .midi }.map(\.id)))
     }
