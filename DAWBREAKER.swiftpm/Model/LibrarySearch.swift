@@ -267,7 +267,7 @@ final class LibraryIndex: ObservableObject {
         for p in MIDIPatternLibrary.all {
             guard let url = MIDIPatternLibrary.url(p) else { continue }
             items.append(LibraryItem(id: p.favoriteID, group: .midiFiles, title: p.title,
-                                     subtitle: ["\(p.genre) \(p.part)", p.key, "\(p.bpm) BPM", p.chordLine].joined(separator: " · "),
+                                     subtitle: p.browserMetadata,
                                      icon: p.icon, keywords: MIDIPatternLibrary.keywords(p), action: .midiFile(url)))
         }
         for url in MIDIFileLibrary.files() {
