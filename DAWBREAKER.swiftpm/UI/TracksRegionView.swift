@@ -133,7 +133,7 @@ struct RegionView: View {
                 // Rich pigment with the original subtle translucency for active clips.
                 // Keep quiet-state dimming and selection outlines; no white sheen.
                 shape
-                    .fill(LinearGradient(colors: [tint.opacity(region.muted || heldQuiet ? 0.16 : 0.42), tint.darker(0.22).opacity(region.muted || heldQuiet ? 0.10 : 0.24)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .fill(LinearGradient(colors: [tint.opacity(region.muted || heldQuiet ? 0.16 : (region.kind == .midi ? 1 : 0.42)), tint.darker(0.22).opacity(region.muted || heldQuiet ? 0.10 : (region.kind == .midi ? 1 : 0.24))], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .overlay(shape.strokeBorder(isSelected ? Hardware.textPrimary : tint.opacity(0.78), lineWidth: isSelected ? 2 : 1))
                 content(height: h, lo: lo, width: sw)
                 VStack(alignment: .leading, spacing: 0) {
