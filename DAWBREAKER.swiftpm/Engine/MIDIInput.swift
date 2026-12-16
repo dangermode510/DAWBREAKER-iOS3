@@ -329,6 +329,38 @@ final class MIDIInput: ObservableObject {
         enqueue(status: status, data1: data1, data2: data2, port: port)
     }
 
+    /// Control/UI thread: enqueue the complete voicing under one lock, so the audio
+    /// callback cannot observe only the first note of a chord between individual pushes.
+    @discardableResult
+    func pushChord(_ pitches: [Int], velocity: Int, on: Bool) -> Bool {
+        let notes = Array(Set(pitches.filter { (0...127).contains($0) })).sorted()
+        guard !notes.isEmpty else { return true }
+        let status: UInt8 = on ? 0x90 : 0x80
+        let v = on ? UInt8(max(1, min(127, velocity))) : 0
+        let queued = ringLock.withLock { () -> Bool in
+            guard (!notesBlocked || !on), ringCapacity - ringCount >= notes.count else { return false }
+            for pitch in notes {
+                var event = AUv3Unit.MIDIEventBytes()
+                event.length = 3
+                event.b0 = status; event.b1 = UInt8(pitch); event.b2 = v
+                event.port = MIDIPortIDs.chordSurface
+                ring[(ringHead + ringCount) % ringCapacity] = event
+                ringCount += 1
+            }
+            return true
+        }
+        guard queued else { return false }
+        for pitch in notes { heldKeys.note(status: status, data1: UInt8(pitch), data2: v) }
+        if stepTapOn.load(ordering: .relaxed) {
+            DispatchQueue.main.async { [weak self] in
+                for pitch in notes where StepInput.listens(status: status, data1: UInt8(pitch)) {
+                    self?.stepSink?(status, UInt8(pitch), v)
+                }
+            }
+        }
+        return true
+    }
+
     private func enqueue(status: UInt8, data1: UInt8, data2: UInt8, port: UInt8) {
         let command = status & 0xF0
         let length = (command == 0xC0 || command == 0xD0) ? 2 : 3
