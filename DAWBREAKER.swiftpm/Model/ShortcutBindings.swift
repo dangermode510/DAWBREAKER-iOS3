@@ -56,7 +56,7 @@ struct KeyChord: Codable, Equatable, Hashable {
 
 enum ShortcutCustomizing {
     /// The physical chord claimed by the app even when the user unassigns it.
-    static let quantizeChord = KeyChord(key: "q", modifiers: KeyChord.command)
+    static let quantizeChord = KeyChord(key: "q", modifiers: KeyChord.control)
 
     static func isRollOnly(_ name: String) -> Bool { name.hasSuffix("(piano roll)") }
 
