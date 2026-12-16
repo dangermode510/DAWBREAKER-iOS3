@@ -200,7 +200,9 @@ struct LibraryResultRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).font(.system(size: 17, weight: selected ? .semibold : .regular))
                     .foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                Text(item.subtitle).font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+                Text(item.subtitle).font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
+                    .lineLimit(MIDIPatternLibrary.isFactory(item.id) ? nil : 1)
+                    .fixedSize(horizontal: false, vertical: MIDIPatternLibrary.isFactory(item.id))
             }
             Spacer(minLength: 0)
             if case .folder = item.action {
