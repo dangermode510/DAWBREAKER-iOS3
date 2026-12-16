@@ -130,6 +130,7 @@ extension Session {
 
     func togglePlaySurface() {
         playSurfaceOpen.toggle()
+        if playSurfaceOpen { popUpsHidden = false; raiseFloatingWindow(.playSurface) }
         flash(playSurfaceOpen ? "PLAY SURFACE" : "PLAY SURFACE CLOSED")
     }
 
