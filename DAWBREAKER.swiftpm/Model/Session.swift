@@ -43,6 +43,8 @@ final class Session: ObservableObject {
     var project: Project { didSet { projectChanged() } }   // set only by Session (Model/Session*.swift)
     @Published var structureVersion = 0   // set only by Session (Model/Session*.swift)
     @Published var selectedChannelID: UUID? { didSet { if let id = selectedChannelID, !holdsTrackWindows { windowTrackID = id } } }
+    /// Exact channel set held by the global Solo Clear / Recall key; retained between presses.
+    var soloRecallIDs: Set<UUID> = []
     /// Set only inside `select(_:bringWindows:)`: the focus moves, the windows stay with the track they show.
     private var holdsTrackWindows = false
     /// The track whose windows show (Model/Session+TrackWindows.swift): the focused track, kept
