@@ -468,7 +468,7 @@ struct DSPLoadLamp: View {
         let color: Color = health.dspPeak >= 0.9 || pct >= 70 ? Analog.recordRed : pct >= 40 ? Analog.vocalAmber : Analog.midiGreen
         VStack(spacing: 2) {
             Text(String(format: pct < 10 ? "DSP %.1f%%" : "DSP %.0f%%", pct)).font(.system(size: 9, weight: .semibold, design: .monospaced)).foregroundStyle(color)
-            Text(health.dspOverloads > 0 ? "\(health.bufferFrames) · \(health.dspOverloads)✕" : "\(health.bufferFrames) FR")
+            Text(health.bufferFrames == health.requestedBufferFrames ? "\(health.bufferFrames) FR" : "\(health.bufferFrames)/\(health.requestedBufferFrames) FR")
                 .font(.system(size: ShellType.floor, weight: .semibold, design: .monospaced)).foregroundStyle(health.dspOverloads > 0 ? Analog.recordRed : Hardware.ink.opacity(0.6))
         }
         .frame(width: 62, height: 44)
