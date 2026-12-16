@@ -94,7 +94,7 @@ struct FaderDock: View {
                         .foregroundStyle(Analog.engraving).frame(minWidth: 24)
                 } else {
                     ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
-                              color: Color(red: 0.78, green: 0.78, blue: 0.76), size: 34,
+                              color: Color(red: 0.78, green: 0.78, blue: 0.76), size: 17,
                               onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
                               name: "Pan", arc: PanArc.green, format: { PanReadout.text($0 * 2 - 1) })
                         // The pan ring: the knob's own value arc, green, from the top (centre) to
@@ -146,8 +146,8 @@ struct DockFader: View {
     var body: some View {
         GeometryReader { geo in
             let h = geo.size.height
-            let capH: CGFloat = 46
-            let travel = h - capH
+            let capH: CGFloat = 23
+            let travel = max(1, h - capH)
             let pos = CGFloat(LongFader.position(forDecibels: decibels))
             ZStack(alignment: .top) {
                 // Recessed inset (palette well), crisp flat scale ticks
@@ -170,7 +170,7 @@ struct DockFader: View {
                     .fill(LinearGradient(colors: [Color.white.opacity(0.32), Color.white.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
                     .overlay(Rectangle().fill(Hardware.textPrimary).frame(height: 2).padding(.horizontal, 4))
-                    .frame(width: 30, height: capH)
+                    .frame(width: 15, height: capH)
                     .offset(y: travel * (1 - pos))
                 // Meter, to the right
                 HStack { Spacer(); MeterLEDStereoBar(meter: meter, segments: 20).frame(height: h) }
