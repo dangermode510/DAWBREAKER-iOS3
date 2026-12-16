@@ -597,9 +597,53 @@ final class AudioEngine {
         health.statusText = "Paused in the background"
     }
     func resumeFromBackground() {
-        guard suspendedForBackground else { return }
+        guard ownsAudioDevice else { return }
+        let wasSuspended = suspendedForBackground
         suspendedForBackground = false
-        deviceChanged()   // from the foreground notification: never edits the graph in it
+        guard !offlineRenderActive, sourceNode != nil else { return }
+        // Even when Run in Background is on, another app may have interrupted us.
+        // Reclaim the session on foreground activation, without stopping a running graph.
+        reclaimAudioFocus()
+        if wasSuspended || !avEngine.isRunning { deviceChanged() }
+    }
+
+    /// Main/control thread only. Reapply focus when the device preference changes.
+    func syncAudioFocus() {
+        guard ownsAudioDevice, sourceNode != nil, !suspendedForBackground, !offlineRenderActive else { return }
+        let session = AVAudioSession.sharedInstance()
+        if session.category != .playAndRecord ||
+            session.categoryOptions.contains(.mixWithOthers) == AppSettings.shared.exclusiveAudioFocus {
+            reclaimAudioFocus()
+        }
+    }
+
+    private func reclaimAudioFocus() {
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try applyAudioFocusCategoryIfNeeded(session)
+            try session.setActive(true)
+        } catch {
+            health.statusText = "Audio focus: \(error.localizedDescription)"
+            deviceChanged()
+        }
+    }
+
+    private func applyAudioFocusCategoryIfNeeded(_ session: AVAudioSession) throws {
+        let exclusive = AppSettings.shared.exclusiveAudioFocus
+        guard session.category != .playAndRecord ||
+                session.categoryOptions.contains(.mixWithOthers) == exclusive else { return }
+        var options = session.categoryOptions
+        options.remove([.mixWithOthers, .duckOthers, .interruptSpokenAudioAndMixWithOthers])
+        options.insert(.defaultToSpeaker)
+        options.insert(.allowBluetoothA2DP)
+        if !exclusive { options.insert(.mixWithOthers) }
+        let plan = DeviceRoute.sessionPlan(inputEnabled: inputEnabled, headsetMic: bluetoothHeadsetMic,
+                                           builtInStereoMic: builtInStereoMic)
+        do {
+            try session.setCategory(.playAndRecord, mode: plan.measurementMode ? .measurement : .default, options: options)
+        } catch {
+            try session.setCategory(.playAndRecord, mode: .default, options: options)
+        }
     }
     func setRecording(_ on: Bool) { post(.record(on)) }
 
@@ -764,6 +808,7 @@ final class AudioEngine {
             let plan = DeviceRoute.sessionPlan(inputEnabled: inputEnabled, headsetMic: bluetoothHeadsetMic,
                                                builtInStereoMic: builtInStereoMic)
             var options: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetoothA2DP]
+            if !AppSettings.shared.exclusiveAudioFocus { options.insert(.mixWithOthers) }
             if plan.bluetoothCallProfile {
                 #if compiler(>=6.2)
                 options.insert(.allowBluetoothHFP)
@@ -1156,7 +1201,9 @@ final class AudioEngine {
     private func startDevice() -> Bool {
         guard ownsAudioDevice else { return false }
         do {
-            try AVAudioSession.sharedInstance().setActive(true)
+            let session = AVAudioSession.sharedInstance()
+            try applyAudioFocusCategoryIfNeeded(session)
+            try session.setActive(true)
             try avEngine.start()
             health.running = true
             health.statusText = "Running"
