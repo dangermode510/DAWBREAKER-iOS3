@@ -450,6 +450,8 @@ final class AppSettings: ObservableObject {
     @Published var defaultAudioPatch: String { didSet { save("defaultAudioPatch", defaultAudioPatch) } }
     @Published var defaultInstrumentPatch: String { didSet { save("defaultInstrumentPatch", defaultInstrumentPatch) } }
     // Audio › General
+    /// Request non-mixing audio focus; opt out for reference audio in other apps.
+    @Published var exclusiveAudioFocus: Bool { didSet { save("exclusiveAudioFocus", exclusiveAudioFocus) } }
     @Published var softwareMonitoring: Bool { didSet { save("softwareMonitoring", softwareMonitoring) } }
     /// Control room output only; stored on this device, never inside a song.
     @Published var spaces: SpacesSettings {
@@ -569,6 +571,7 @@ final class AppSettings: ObservableObject {
         inputGainDB = min(max(double("inputGainDB", 0), Self.inputGainRange.lowerBound), Self.inputGainRange.upperBound)
         defaultAudioPatch = string("defaultAudioPatch", "")
         defaultInstrumentPatch = string("defaultInstrumentPatch", "")
+        exclusiveAudioFocus = bool("exclusiveAudioFocus", true)
         softwareMonitoring = bool("softwareMonitoring", true)
         var loadedSpaces = (d.data(forKey: AppSettings.prefix + "spaces"))
             .flatMap { try? JSONDecoder().decode(SpacesSettings.self, from: $0) } ?? SpacesSettings()
