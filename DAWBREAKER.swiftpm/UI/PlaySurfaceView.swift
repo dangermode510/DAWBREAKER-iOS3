@@ -1,5 +1,55 @@
 import SwiftUI
 
+// A native workspace window; opening P never changes the arrangement's layout.
+struct PlaySurfaceLayer: View {
+    @EnvironmentObject private var session: Session
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @State private var savedFrame: CGRect?
+    private let minimum = CGSize(width: 340, height: 220)
+
+    var body: some View {
+        GeometryReader { geo in
+            if session.playSurfaceOpen && !session.popUpsHidden {
+                let w = min(1040, max(340, geo.size.width - 60))
+                let h = min(380, max(220, geo.size.height * 0.6))
+                let initial = CGRect(x: (geo.size.width - w) / 2, y: geo.size.height - h - 32, width: w, height: h)
+                let frame = WindowFrames.clamp(savedFrame ?? initial, in: geo.size, minimum: minimum)
+                FloatingWindowFrame(frame: frame,
+                                    handles: WindowHandles(titleHeight: 32, edge: 8, bottom: 8, grip: .mark, name: "Play Surface"),
+                                    dragged: { WindowFrames.dragged($0, handle: $1, by: $2, in: geo.size, minimum: minimum) },
+                                    ended: { savedFrame = $0 }) { f, mover in
+                    VStack(spacing: 0) {
+                        HStack(spacing: 8) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "pianokeys")
+                                Text("Play Surface").font(.system(size: 13, weight: .semibold))
+                                Spacer(minLength: 0)
+                            }
+                            .foregroundStyle(paletteWatch.textPrimary)
+                            .contentShape(Rectangle())
+                            .gesture(mover.gesture(.move))
+                            Button { session.playSurfaceOpen = false } label: {
+                                Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).frame(width: 28, height: 28)
+                            }.buttonStyle(.plain).accessibilityLabel("Close Play Surface")
+                        }
+                        .padding(.horizontal, 10).frame(height: 32)
+                        .background(DockBarFill(palette: paletteWatch))
+                        PlaySurfaceView().padding(.horizontal, 8).padding(.bottom, 8)
+                    }
+                    .frame(width: f.width, height: f.height)
+                    .windowBody(corner: 10)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Neu.rim(paletteWatch), lineWidth: 1).allowsHitTesting(false))
+                    .shieldsGestures()
+                    .floatingWindow(.window(.playSurface))
+                    .tourSpot(.playSurfaceWindow)
+                    .windowShade(corner: 10)
+                }
+            }
+        }
+    }
+}
+
 /// Play Surfaces (P): an on-screen keyboard for the selected MIDI track. Notes go into the
 /// MIDI input ring like a hardware keyboard's, so Scale Lock (with its key / scale menu and the
 /// Map to Whites and Reject Out options), recording and the MIDI FX chain all apply — and the track's instrument is what sounds. While it is open, the hardware
