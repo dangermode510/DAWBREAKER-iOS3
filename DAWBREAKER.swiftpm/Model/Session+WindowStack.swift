@@ -47,6 +47,7 @@ extension Session {
         if stripSilenceOpen { shown.insert(.stripSilence) }
         if bounceInPlaceOpen { shown.insert(.bounceInPlace) }
         if modulationOpen { shown.insert(.modulation) }
+        if playSurfaceOpen { shown.insert(.playSurface) }
         if !pluginWindowsTucked && !shownPluginWindows.isEmpty { shown.insert(.plugins) }
         return shown
     }
