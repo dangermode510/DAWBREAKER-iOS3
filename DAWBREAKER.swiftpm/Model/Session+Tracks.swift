@@ -421,13 +421,42 @@ extension Session {
         showReadout(first, "Solo Safe", on ? "ON" : "OFF")
     }
 
-    /// Any channel soloed: the Tracks area's Solo All key lights (global Solo button).
+    /// Any channel soloed: the global Solo Clear / Recall key lights.
     var anySolo: Bool { project.allChannels.contains { $0.solo } }
 
-    /// Solo off on every track, bus and the master in one undo step (Solo All key, Ctrl-Opt-Cmd-S).
+    /// A saved solo set can be recalled after Clear, so the key remains active while unlit.
+    var canRecallSolo: Bool {
+        !soloRecallIDs.isDisjoint(with: Set(project.allChannels.map(\.id)))
+    }
+
+    /// Logic-style global Solo Clear / Recall (Ctrl-Opt-Cmd-S): first press snapshots the exact
+    /// soloed channels and clears them; the next restores only that snapshot. The snapshot stays
+    /// available so repeated presses alternate between the same set and silence. Tracks, buses
+    /// and master are treated uniformly; deleted channels are pruned when recalled.
     func clearAllSolos() {
-        guard anySolo else { return }
-        edit("Solo Off All") { p in for t in p.allChannels where t.solo { p.update(t.id) { $0.solo = false } } }
+        let channels = project.allChannels
+        if channels.contains(where: \.solo) {
+            soloRecallIDs = Set(channels.filter(\.solo).map(\.id))
+            edit("Clear Solo") { p in
+                for channel in p.allChannels where channel.solo {
+                    p.update(channel.id) { $0.solo = false }
+                }
+            }
+            return
+        }
+
+        let liveIDs = Set(channels.map(\.id))
+        soloRecallIDs.formIntersection(liveIDs)
+        guard !soloRecallIDs.isEmpty else { return }
+        let recalledIDs = soloRecallIDs
+        edit("Recall Solo") { p in
+            for channel in p.allChannels {
+                let shouldSolo = recalledIDs.contains(channel.id)
+                if channel.solo != shouldSolo {
+                    p.update(channel.id) { $0.solo = shouldSolo }
+                }
+            }
+        }
     }
 
     /// Any channel muted: the Tracks area's Mute All key lights.
