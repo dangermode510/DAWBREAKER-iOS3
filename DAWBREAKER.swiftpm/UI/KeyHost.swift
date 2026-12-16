@@ -54,6 +54,7 @@ struct KeyHost: UIViewRepresentable {
         let blocked = session.projectsPageShowing
         v.quietTypingChange = blocked != v.notesBlocked
         v.notesBlocked = blocked
+        v.chordTypingActive = session.playSurfaceOpen && !session.popUpsHidden && session.playSurfaceChordTyping && !blocked
         v.typingActive = session.typingOwnsKeys && !blocked
         v.quietTypingChange = false
         let breaKing = session.breaKingPadsOwnKeys && !blocked
@@ -73,6 +74,13 @@ struct KeyHost: UIViewRepresentable {
                 if !quietTypingChange {
                     session?.flash(typingActive ? "TYPING KEYBOARD ON — A S D F… PLAY NOTES" : "TYPING KEYBOARD OFF")
                 }
+            }
+        }
+        var chordTypingActive = false {
+            didSet {
+                guard chordTypingActive != oldValue else { return }
+                releaseAll()
+                refreshKeyCommands()
             }
         }
         /// The Projects page is up: typing and pad keys all stand aside.
@@ -107,7 +115,8 @@ struct KeyHost: UIViewRepresentable {
                 self.takeKeyboard(again: true)
             }
         }
-        private var held: [UIKeyboardHIDUsage: Int] = [:]
+        private var held: [UIKeyboardHIDUsage: [Int]] = [:]
+        private var heldPitchCounts: [Int: Int] = [:]
         private var octave = 4
         private var observers: [NSObjectProtocol] = []
 
@@ -133,6 +142,9 @@ struct KeyHost: UIViewRepresentable {
                     self?.refreshKeyCommands()
                     UIMenuSystem.main.setNeedsRebuild()
                 })
+                observers.append(c.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                    self?.releaseAll()
+                })
                 for name in [UITextField.textDidEndEditingNotification, UITextView.textDidEndEditingNotification,
                              UIResponder.keyboardDidHideNotification, UIApplication.didBecomeActiveNotification] {
                     observers.append(c.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.reclaimIfNeeded() })
@@ -153,6 +165,7 @@ struct KeyHost: UIViewRepresentable {
             super.willMove(toWindow: newWindow)
             reclaimTimer?.invalidate()
             reclaimTimer = nil
+            if newWindow == nil { releaseAll() }
             if newWindow != nil {
                 reclaimTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in self?.reclaimIfNeeded() }
             }
@@ -245,7 +258,7 @@ struct KeyHost: UIViewRepresentable {
             var out: [UIKeyCommand] = []
             // While the typing keyboard plays notes only its own keys stand aside; every other
             // shortcut always works.
-            for s in ShortcutTable.published where !(typingActive && s.isTypingKey) && !padTakes(s) {
+            for s in ShortcutTable.published where !typingTakes(s) && !padTakes(s) {
                 guard let input = KeyHost.input(for: s.key) else { continue }
                 var flags: UIKeyModifierFlags = []
                 if s.modifiers.contains(.command) { flags.insert(.command) }
@@ -262,7 +275,7 @@ struct KeyHost: UIViewRepresentable {
 
         @objc private func fire(_ cmd: UIKeyCommand) {
             guard let s = ShortcutTable.all.first(where: { $0.name == cmd.title }) else { return }
-            if typingActive && s.isTypingKey { return }     // a stale cached command: that key is a note now
+            if typingTakes(s) { return }     // a stale cached command: that key is a note now
             if padTakes(s) { return }                        // a stale cached command: that key is a pad now
             fireOnce(s, source: .keyCommand)
         }
@@ -276,6 +289,14 @@ struct KeyHost: UIViewRepresentable {
             }
             guard let shortcut = ShortcutTable.published.first(where: { $0.chord == chord }) else { return }
             fireOnce(shortcut, source: source)
+        }
+
+        private func typingTakes(_ s: Shortcut) -> Bool {
+            guard typingActive, s.modifiers.isEmpty else { return false }
+            if chordTypingActive, let input = KeyHost.input(for: s.key)?.lowercased() {
+                return SurfaceChordTyping.inputs.contains(input) || input == "z" || input == "x"
+            }
+            return s.isTypingKey
         }
 
         /// Does this shortcut stand aside because a pad has its key?
@@ -295,6 +316,7 @@ struct KeyHost: UIViewRepresentable {
         private var lastQuantizeTime: TimeInterval = -.infinity
         private func fireOnce(_ s: Shortcut, source: Source) {
             if session?.shortcutCapture != nil { return }       // Change is waiting for keys
+            if typingTakes(s) { return }
             if s.chord == ShortcutCustomizing.quantizeChord {
                 let now = ProcessInfo.processInfo.systemUptime
                 guard now - lastQuantizeTime >= 0.15 else { return }
@@ -396,7 +418,7 @@ struct KeyHost: UIViewRepresentable {
             guard let s = ShortcutTable.published.first(where: { sc in
                 KeyHost.input(for: sc.key)?.lowercased() == input && sc.modifiers == mods
             }) else { return }
-            if typingActive && s.isTypingKey { return }   // a typing note now
+            if typingTakes(s) { return }   // a typing note now
             fireOnce(s, source: .gameController)
         }
 
@@ -512,11 +534,20 @@ struct KeyHost: UIViewRepresentable {
         /// whichever copy comes first; the octave keys go through the one-press gate.
         private func typingKeyDown(_ code: UIKeyboardHIDUsage, source: Source) -> Bool {
             guard typingActive, let session, session.renderJob?.background != false else { return false }
-            if let offset = Self.whites[code] ?? Self.blacks[code] {
+            if chordTypingActive, let input = KeyHost.gcInput[code.rawValue],
+               SurfaceChordTyping.inputs.contains(input) {
                 guard held[code] == nil else { return true }
-                let pitch = min(127, max(0, (octave + 1) * 12 + offset))
-                held[code] = pitch
-                session.liveNoteOn(pitch, velocity: session.noteVelocity)   // the VEL slider's value
+                let chord = SurfaceChordTyping.chord(input: input, bank: session.playSurfaceTypingBank,
+                                                     projectRoot: session.project.key.root)
+                let bass = UserDefaults.standard.integer(forKey: "DAWBREAKER.ChordSurface.bass")
+                hold(code, pitches: chord?.pitches(octave: session.playSurfaceTypingOctave, bass: bass) ?? [])
+                return true
+            }
+            if !chordTypingActive, let offset = Self.whites[code] ?? Self.blacks[code] {
+                guard held[code] == nil else { return true }
+                let base = session.playSurfaceOpen ? session.playSurfaceTypingOctave : octave
+                let pitch = min(127, max(0, (base + 1) * 12 + offset))
+                hold(code, pitches: [pitch])
                 return true
             }
             guard code == .keyboardZ || code == .keyboardX else { return false }
@@ -524,8 +555,14 @@ struct KeyHost: UIViewRepresentable {
             let now = ProcessInfo.processInfo.systemUptime
             if gate.allow(up ? "Typing octave up" : "Typing octave down", source: source, now: now,
                           gameControllerCanSee: true, repeats: false) {
-                octave = up ? min(8, octave + 1) : max(-1, octave - 1)
-                session.flash("TYPING OCTAVE C\(octave)")
+                if session.playSurfaceOpen {
+                    let current = session.playSurfaceTypingOctave
+                    session.playSurfaceTypingOctave = min(7, max(-1, current + (up ? 1 : -1)))
+                    session.flash("TYPING OCTAVE C\(session.playSurfaceTypingOctave)")
+                } else {
+                    octave = up ? min(8, octave + 1) : max(-1, octave - 1)
+                    session.flash("TYPING OCTAVE C\(octave)")
+                }
             }
             return true
         }
@@ -533,8 +570,14 @@ struct KeyHost: UIViewRepresentable {
         /// A musical-typing key came up: its note ends (true when it was one sounding).
         @discardableResult
         private func typingKeyUp(_ code: UIKeyboardHIDUsage) -> Bool {
-            guard let pitch = held.removeValue(forKey: code) else { return false }
-            session?.liveNoteOff(pitch)
+            guard let pitches = held.removeValue(forKey: code) else { return false }
+            for pitch in pitches {
+                let count = heldPitchCounts[pitch, default: 1] - 1
+                if count <= 0 {
+                    heldPitchCounts[pitch] = nil
+                    session?.liveNoteOff(pitch)
+                } else { heldPitchCounts[pitch] = count }
+            }
             return true
         }
 
@@ -564,9 +607,20 @@ struct KeyHost: UIViewRepresentable {
             keysUp(presses, with: event, cancelled: true)
         }
 
+        private func hold(_ code: UIKeyboardHIDUsage, pitches: [Int]) {
+            let notes = Array(Set(pitches)).sorted()
+            held[code] = notes
+            for pitch in notes {
+                let count = heldPitchCounts[pitch, default: 0]
+                heldPitchCounts[pitch] = count + 1
+                if count == 0 { session?.liveNoteOn(pitch, velocity: session?.noteVelocity ?? 100) }
+            }
+        }
+
         private func releaseAll() {
-            for (_, pitch) in held { session?.liveNoteOff(pitch) }
-            held.removeAll()
+            for pitch in heldPitchCounts.keys { session?.liveNoteOff(pitch) }
+            held.removeAll(keepingCapacity: true)
+            heldPitchCounts.removeAll(keepingCapacity: true)
         }
 
         // MARK: Pad keys
