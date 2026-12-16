@@ -308,6 +308,10 @@ struct ClipTile: View {
     let clip: MixerClipPreview?
     /// An armed audio track: while a take records, the tile shows it coming in (UI/LiveTakeViews.swift).
     var armedAudio = false
+    var midiPlaybackSpans: [MixerClipSpan] = []
+    var midiPlaybackEnabled = true
+    @Environment(\.meterShown) private var viewport
+    @State private var playingClip: MixerClipPreview?
     @SessionRef private var session: Session
     // DisplayClock itself does not publish; its TransportPositionBox updates the
     // Core Animation line only, never the whole mixer strip or clip preview.
@@ -317,10 +321,32 @@ struct ClipTile: View {
         // Only this tile's own look (MixerClipDrag.watch): a clip drag redraws the held tile and
         // the one under the finger, never every strip.
         let look = MixerClipDrag.shared.watch(track: trackID, kind: kind)
-        Watching(look) { tile(look.state) }
+        Watching(look) { tile(look.state, clip: playingClip ?? clip) }
+            .onReceive(clock.position.$value) { updatePlayingClip($0) }
+            .onChange(of: midiPlaybackSpans) { _ in updatePlayingClip(clock.position.value, force: true) }
+            .onChange(of: midiPlaybackEnabled) { _ in updatePlayingClip(clock.position.value, force: true) }
+            .onReceive(viewport.$on) { on in
+                if on { updatePlayingClip(clock.position.value, force: true, visible: true) }
+                else if playingClip != nil { playingClip = nil }
+            }
+            .onChange(of: clip) { _ in updatePlayingClip(clock.position.value, force: true) }
     }
 
-    private func tile(_ state: MixerClipTileState) -> some View {
+    /// Only region changes publish view state; the existing CA clock moves the white line.
+    /// A muted/solo-suppressed track or a gap has no moving preview.
+    private func updatePlayingClip(_ t: TransportTelemetry, force: Bool = false, visible: Bool? = nil) {
+        guard visible ?? viewport.on, kind == .midi, midiPlaybackEnabled, t.playing else {
+            if playingClip != nil { playingClip = nil }
+            return
+        }
+        let beat = t.positionBeats
+        let id = midiPlaybackSpans.first(where: { $0.contains(beat) })?.regionID
+        guard force || id != playingClip?.regionID else { return }
+        let next = id.flatMap { session.project.track(trackID)?.region($0) }.map { session.mixerClipPreview($0) }
+        if next != playingClip { playingClip = next }
+    }
+
+    private func tile(_ state: MixerClipTileState, clip: MixerClipPreview?) -> some View {
         Button {
             guard !MixerClipDrag.shared.tapBlocked, let c = clip else { return }
             session.openClipInEditor(trackID: trackID, regionID: c.regionID)
@@ -343,11 +369,9 @@ struct ClipTile: View {
                 } else if let c = clip {
                     picture(c)
                         .overlay {
-                            if c.isMIDI {
-                                // Same transport-driven playhead implementation as
-                                // the piano roll/audio editor, now above the preview.
-                                // The notes remain static; only the line/head travels
-                                // through the region, including after seek or loop.
+                            if c.isMIDI && midiPlaybackEnabled && playingClip?.regionID == c.regionID {
+                                // Independent channel, current playing region; no selection dependency.
+                                // The notes remain static; only the line travels through the region.
                                 LayerPlayhead(position: clock.position,
                                               scrollBeats: c.startBeats,
                                               pointsPerBeat: 1,
