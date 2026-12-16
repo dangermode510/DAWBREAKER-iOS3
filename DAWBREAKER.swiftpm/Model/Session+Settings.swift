@@ -90,6 +90,7 @@ extension Session {
         let app = AppSettings.shared
         engine.setSpaces(app.spaces)
         engine.softwareMonitoring = app.softwareMonitoring
+        engine.syncAudioFocus()
         if devices && engine.ownsAudioDevice {
             engine.setSessionChoices(headsetMic: app.bluetoothHeadsetMic,
                                      builtInStereoMic: AudioDevices.isStereoPattern(app.microphoneOrientation))
@@ -200,7 +201,7 @@ extension Session {
             guard !AppSettings.shared.runInBackground, !self.takeInProgress else { return }
             self.engine.suspendForBackground()
         }
-        foregroundWatch = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification,
+        foregroundWatch = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification,
                                                                  object: nil, queue: .main) { [weak self] _ in
             self?.engine.resumeFromBackground()
             // A drive plugged in while away: its offline clips come back (Model/Session+SampleReference.swift).
