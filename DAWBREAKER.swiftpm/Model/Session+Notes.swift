@@ -638,6 +638,7 @@ extension Session {
                                        swingGrid: b.swingGrid, songOffset: b.songOffset)
         // In place by ID: never adds, removes or redraws a note, however often a control moves.
         updateNotes(regionID: b.regionID, trackID: b.trackID, commit: false) { $0 = NoteExpression.inPlace(out, onto: $0) }
+        engine.apply(project)
     }
 
     /// Accept: the previewed notes stay, as one undo step ("Strum / Expression").
@@ -653,6 +654,7 @@ extension Session {
     func cancelExpression() {
         if let b = expressionBase, gestureBefore != nil {
             updateNotes(regionID: b.regionID, trackID: b.trackID, commit: false) { $0 = NoteExpression.inPlace(b.notes, onto: $0) }
+            engine.apply(project)
             updateNotes(regionID: b.regionID, trackID: b.trackID, commit: true) { _ in }
         }
         expressionBase = nil
