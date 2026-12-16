@@ -25,7 +25,7 @@ struct MIDIInputFilter: Equatable {
 
     /// An event from `p` with status byte `status` reaches the track.
     @inline(__always) func accepts(port p: UInt8, status: UInt8) -> Bool {
-        if p == MIDIPortIDs.onScreen { return true }
+        if p == MIDIPortIDs.onScreen || p == MIDIPortIDs.chordSurface { return true }
         if port != 0 && p != port { return false }
         if channel != 0 && status < 0xF0 && (status & 0x0F) + 1 != channel { return false }
         return true
@@ -37,14 +37,16 @@ struct MIDIInputFilter: Equatable {
 struct MIDIPortIDs {
     /// The iPad's own keys and the engine's own messages (All Notes Off on unplug).
     static let onScreen: UInt8 = 0
+    /// Reserved internal source: complete, already-voiced chords, not raw piano keys.
+    static let chordSurface: UInt8 = 254
     private(set) var byName: [String: UInt8] = [:]
     private var next: UInt8 = 1
 
-    /// The device's number, made now if it has none. After 254 names the last number is shared.
+    /// The device's number, made now if it has none. After 253 names the last hardware number is shared.
     mutating func id(for name: String) -> UInt8 {
         if let id = byName[name] { return id }
         let id = next
-        if next < 255 { next += 1 }
+        if next < Self.chordSurface - 1 { next += 1 }
         byName[name] = id
         return id
     }
