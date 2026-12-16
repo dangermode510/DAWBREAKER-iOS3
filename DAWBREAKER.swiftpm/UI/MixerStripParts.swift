@@ -31,6 +31,8 @@ final class MixerViewportBox: ObservableObject {
     private var cells: [UUID: MixerStripCell] = [:]
     private var eager = true
     private var lead = 0.0, pitch = 0.0
+    private var pendingViewport: (minX: Double, width: Double)?
+    private var viewportUpdateQueued = false
 
     /// The strip's cell (made the first time it is asked for: built at once in a lazy row or
     /// among the first strips on screen, else built later by `warmNext`).
@@ -63,11 +65,26 @@ final class MixerViewportBox: ObservableObject {
 
     /// The scroll view's offset and width (UI/AxisLockedScroll.swift).
     func scrolled(minX: Double, width: Double) {
+        // UIKit can report several offsets during one layout pass. Coalesce them before
+        // publishing cell changes so a fling cannot repeatedly construct intermediate strips.
+        pendingViewport = (minX, width)
+        guard !viewportUpdateQueued else { return }
+        viewportUpdateQueued = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.viewportUpdateQueued = false
+            guard let pending = self.pendingViewport else { return }
+            self.pendingViewport = nil
+            self.applyViewport(minX: pending.minX, width: pending.width)
+        }
+    }
+
+    private func applyViewport(minX: Double, width: Double) {
         let c = plan.scrolled(minX: minX, width: width)
         guard !c.isEmpty else { return }
-        for i in c.meterOn where i < ids.count { cells[ids[i]]?.meters.set(true) }
         for i in c.meterOff where i < ids.count { cells[ids[i]]?.meters.set(false) }
         for i in c.build where i < ids.count { cells[ids[i]]?.build() }
+        for i in c.meterOn where i < ids.count { cells[ids[i]]?.meters.set(true) }
     }
 
     /// Builds the next strip ahead of time; false once every strip is built.
