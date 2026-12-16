@@ -411,33 +411,33 @@ struct TracksAreaView: View {
                 // clipped() hides what overflows but SwiftUI still hit-tests it; the content shape
                 // keeps headers scrolled above the area from taking the ruler's or toolbar's taps.
                 .clipped().contentShape(Rectangle()).dawMenuClip()
-            }
-            // Dragging a track to the top / bottom edge scrolls the tracks (edge auto-scroll).
-            .background(GeometryReader { g in
-                Color.clear
-                    .onAppear { registerReorderHost(g.frame(in: .global), height: g.size.height + rulerHeight(fit), ruler: rulerHeight(fit)) }
-                    .onChange(of: g.frame(in: .global)) { f in registerReorderHost(f, height: g.size.height + rulerHeight(fit), ruler: rulerHeight(fit)) }
-            })
-            // Library drops on the headers (Model/HeaderDrop.swift), each header its own cell
-            // (it lights while a drag is over it): sounds open "Create new track with…" (Quick
-            // Sampler / Sequencer Stack / Add to SEQ n / Replace Sound / Cancel) at the drop point;
-            // an instrument replaces a MIDI track's instrument, else makes a new track.
-            .onDrop(of: FileDrop.types, delegate: HeaderCellDrop(target: $headerDropTarget,
-                                                                 track: { headerTrack(atY: $0.y + CGFloat(session.scrollY)) }) { providers, location, id in
-                FileDrop.take(providers, payload: { payload in
-                    session.headerDrop(payload, onTrack: id, at: location)
-                }, files: { urls in
-                    session.headerDropFiles(urls, onTrack: id, at: location)
+                // Dragging a track to the top / bottom edge scrolls the tracks (edge auto-scroll).
+                .background(GeometryReader { g in
+                    Color.clear
+                        .onAppear { registerReorderHost(g.frame(in: .global), height: g.size.height + rulerHeight(fit), ruler: rulerHeight(fit)) }
+                        .onChange(of: g.frame(in: .global)) { f in registerReorderHost(f, height: g.size.height + rulerHeight(fit), ruler: rulerHeight(fit)) }
                 })
-            })
-            .popover(item: Binding(get: { session.sampleDropChoice }, set: { session.sampleDropChoice = $0 }),
-                     attachmentAnchor: .rect(.rect(CGRect(x: min(max(0, session.sampleDropChoice?.point.x ?? 0), max(0, geo.size.width - 1)), y: min(max(0, session.sampleDropChoice?.point.y ?? 0), max(0, geo.size.height - 1)), width: 1, height: 1))),
-                     arrowEdge: .leading) { choice in
-                SampleDropChoiceView(choice: choice, session: session)
-                    .paletteScene(background: false)
+                // Library drops on the headers (Model/HeaderDrop.swift), each header its own cell
+                // (it lights while a drag is over it): sounds open "Create new track with…" (Quick
+                // Sampler / Sequencer Stack / Add to SEQ n / Replace Sound / Cancel) at the drop point;
+                // an instrument replaces a MIDI track's instrument, else makes a new track.
+                .onDrop(of: FileDrop.types, delegate: HeaderCellDrop(target: $headerDropTarget,
+                                                                     track: { headerTrack(atY: $0.y + CGFloat(session.scrollY)) }) { providers, location, id in
+                    FileDrop.take(providers, payload: { payload in
+                        session.headerDrop(payload, onTrack: id, at: location)
+                    }, files: { urls in
+                        session.headerDropFiles(urls, onTrack: id, at: location)
+                    })
+                })
+                .popover(item: Binding(get: { session.sampleDropChoice }, set: { session.sampleDropChoice = $0 }),
+                         attachmentAnchor: .rect(.rect(CGRect(x: min(max(0, session.sampleDropChoice?.point.x ?? 0), max(0, geo.size.width - 1)), y: min(max(0, session.sampleDropChoice?.point.y ?? 0), max(0, geo.size.height - 1)), width: 1, height: 1))),
+                         arrowEdge: .leading) { choice in
+                    SampleDropChoiceView(choice: choice, session: session)
+                        .paletteScene(background: false)
+                }
+                // A MIDI file dropped on a header: Import Tempo / Match Project Tempo there.
+                .background(Color.clear.midiFileDropChoice(.headers))
             }
-            // A MIDI file dropped on a header: Import Tempo / Match Project Tempo there.
-            .background(Color.clear.midiFileDropChoice(.headers))
         }
         .background(Hardware.headerColumn)
     }
