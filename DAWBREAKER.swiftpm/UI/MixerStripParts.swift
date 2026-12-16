@@ -351,9 +351,8 @@ struct ClipTile: View {
                                 LayerPlayhead(position: clock.position,
                                               scrollBeats: c.startBeats,
                                               pointsPerBeat: 1,
-                                              lineWidth: 1.5,
-                                              color: Hardware.accent,
-                                              head: (color: Hardware.accent, top: 0),
+                                              lineWidth: 1,
+                                              color: .white,
                                               clipLengthBeats: max(c.lengthBeats, 0.25))
                                     .allowsHitTesting(false)
                             }
