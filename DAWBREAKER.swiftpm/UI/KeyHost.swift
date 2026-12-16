@@ -567,6 +567,7 @@ struct KeyHost: UIViewRepresentable {
                 let chord = SurfaceChordTyping.chord(input: input, bank: session.playSurfaceTypingBank,
                                                      projectRoot: session.project.key.root)
                 let bass = UserDefaults.standard.integer(forKey: "DAWBREAKER.ChordSurface.bass")
+                session.playSurfaceHeldChordInputs.insert(input.lowercased())
                 hold(code, pitches: chord?.pitches(octave: session.playSurfaceTypingOctave, bass: bass) ?? [], chord: true)
                 return true
             }
@@ -602,6 +603,9 @@ struct KeyHost: UIViewRepresentable {
                 return true
             }
             guard let pitches = held.removeValue(forKey: code) else { return false }
+            if chordTypingActive, let input = KeyHost.gcInput[code.rawValue] {
+                session?.playSurfaceHeldChordInputs.remove(input.lowercased())
+            }
             var released: [Int] = []
             for pitch in pitches {
                 let count = heldPitchCounts[pitch, default: 1] - 1
@@ -670,6 +674,7 @@ struct KeyHost: UIViewRepresentable {
 
         private func releaseAll() {
             releaseExpressionKeys()
+            session?.playSurfaceHeldChordInputs.removeAll()
             for pitch in heldPitchCounts.keys { session?.liveNoteOff(pitch) }
             held.removeAll(keepingCapacity: true)
             heldPitchCounts.removeAll(keepingCapacity: true)
