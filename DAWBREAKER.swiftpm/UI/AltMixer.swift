@@ -19,7 +19,7 @@ struct AltMixerView: View {
     @AppStorage(MIDIPreviewColors.mixerKey) private var multibandMIDI = true
     @AppStorage(MIDIPreviewColors.mixerAudioKey) private var multibandAudio = true
     @State private var swipeTargets = MixerSwipeTargets()
-    static let stripWidth: CGFloat = 164
+    static let stripWidth: CGFloat = 114.8
     /// The folder bands over the strips (UI/MixerFolderRail.swift).
     static let rail = MixerRailStyle(level: 8, gap: 4, bridge: 0, inset: 8)
 
@@ -123,8 +123,8 @@ struct AltMixerView: View {
 // MARK: - A strip
 
 private struct AltStrip: View, Equatable {
-    /// M S I R share the strip's width: 4 × 32 + 3 × 4 = 140 of its 144 pt inside.
-    static let keyWidth: CGFloat = 32
+    /// Four controls fit the compact strip without widening its layout.
+    static let keyWidth: CGFloat = 23
     static let minimumHeight: CGFloat = 670
     let state: MixerStripState
     /// The MIDI FX / instrument / Audio FX slot rows every strip in this mixer shows.
@@ -151,7 +151,9 @@ private struct AltStrip: View, Equatable {
             namePlate
             // The clip preview (tap: open it in its editor).
             if state.hasClipTile {
-                ClipTile(trackID: id, kind: state.kind, color: state.color, clip: state.clip, armedAudio: state.armed && state.kind == .audio).frame(height: 34)
+                ClipTile(trackID: id, kind: state.kind, color: state.color, clip: state.clip,
+                         armedAudio: state.armed && state.kind == .audio,
+                         midiPlaybackSpans: state.midiPlaybackSpans, midiPlaybackEnabled: state.midiPlaybackEnabled).frame(height: 34)
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
             // The plug-in slots: MIDI FX, the instrument, Audio FX (UI/MixerPluginSlots.swift),
@@ -220,7 +222,7 @@ private struct AltStrip: View, Equatable {
                 // The foot moves the track too (name tile is at the bottom).
                 .modifier(AltStripHandle(id: id, prompt: $stripPrompt))
         }
-        .padding(.horizontal, 10).padding(.vertical, 10)
+        .padding(.horizontal, 5).padding(.vertical, 10)
         .frame(width: AltMixerView.stripWidth)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.045)))
         .overlay(alignment: .trailing) { Rectangle().fill(paletteWatch.divider).frame(width: 1) }
@@ -312,7 +314,7 @@ private struct AltStrip: View, Equatable {
                 HStack(spacing: 8) {
                     // The aux's own name (Bus n when it has none), not a bare B1.
                     Text(send.name.isEmpty ? "Bus \(b + 1)" : send.name).font(.system(size: 13, weight: .medium)).foregroundStyle(paletteWatch.textPrimary)
-                        .lineLimit(1).minimumScaleFactor(0.6).frame(width: 52, alignment: .leading)
+                        .lineLimit(1).minimumScaleFactor(0.6).frame(width: 28, alignment: .leading)
                     AltHSlider(value: level,
                                onChange: { session.setSend(id, index: b, level: $0) },
                                name: "Send to \(send.name.isEmpty ? "Bus \(b + 1)" : send.name)", valueText: SendLevel.text,
