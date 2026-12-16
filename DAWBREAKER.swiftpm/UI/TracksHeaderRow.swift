@@ -261,19 +261,19 @@ struct AltSwitchKey: View {
     }
 }
 
-/// The global Solo button, in the Tracks area's header bar beside +: lit
-/// amber while any track, bus or the master is soloed; a tap turns solo off everywhere (one
-/// undo step). With nothing soloed it is dim and does nothing.
+/// Global Solo Clear / Recall: amber while solo is active; remains available after Clear
+/// so the exact previously soloed channels can be recalled with the next press.
 struct SoloAllKey: View {
     let anySolo: Bool
+    let canRecall: Bool
     let height: CGFloat
     let action: () -> Void
     var body: some View {
-        GlobalSwitchKey(title: "S", lit: anySolo, color: Analog.vocalAmber, name: "Solo Off All",
-                        active: anySolo, height: height, action: action)
+        GlobalSwitchKey(title: "S", lit: anySolo, color: Analog.vocalAmber,
+                        name: anySolo ? "Clear Solo" : "Recall Solo",
+                        active: anySolo || canRecall, height: height, action: action)
     }
 }
-
 /// The global Mute button, just left of Solo All (M then S, as on every header): lit blue while
 /// any track, bus or the master is muted, and a tap then unmutes everything; unlit, a tap mutes
 /// every track. One undo step either way. Dim only when the song has no tracks.
