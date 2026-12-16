@@ -17,6 +17,9 @@ import Foundation
 /// least `minimumSpacing` points apart, from 4 bars down to 1/128 of a BEAT (user's call:
 /// four times finer than the 1/128 note).
 enum ZoomGrid {
+    /// Initial Tracks zoom: Line (Smart) resolves to 1/16 note; Cell (Fine) to 1/32.
+    /// Both continue to follow the visible zoom after the user changes it.
+    static let initialPointsPerBeat = 56.0
     static let finest = 1.0 / 128         // beats
     static let minimumSpacing = 14.0      // points between grid lines
     static func lineBeats(pointsPerBeat ppb: Double, beatsPerBar: Double) -> Double {
