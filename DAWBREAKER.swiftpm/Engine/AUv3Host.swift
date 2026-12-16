@@ -138,14 +138,9 @@ final class AUv3Unit {
         setState(.loading)
         lock.withLock { lastRenderFailure = noErr; mainInputNotPulled = false }
         let desc = component.description
-        // System Audio Units use the default hosting mode on iOS; loadInProcess is unavailable.
-        // Asking iOS to launch them as extensions can leave the slot in LOADING indefinitely.
-        // Third-party AUv3 extensions keep their isolated process as before.
-        let options: AudioComponentInstantiationOptions = component.manufacturer == kAudioUnitManufacturer_Apple
-            ? [] : [.loadOutOfProcess]
-        AUAudioUnit.instantiate(with: desc, options: options) { [weak self] unit, error in
-          // The completion may arrive on any queue; everything below is main-thread work.
-          DispatchQueue.main.async {
+        // Apple's system effects are local Audio Units, not third-party extensions.
+        // Prepare them synchronously on the control thread; extension completion remains async.
+        let finish: (AUAudioUnit?, Error?) -> Void = { [weak self] unit, error in
             guard let self else { return }
             guard let unit else {
                 if installed { self.setState(.failed(error?.localizedDescription ?? "could not load")) }
@@ -210,7 +205,14 @@ final class AUv3Unit {
             } catch {
                 self.setState(.failed(error.localizedDescription))
             }
-          }
+        }
+        if component.manufacturer == kAudioUnitManufacturer_Apple {
+            do { finish(try AUAudioUnit(componentDescription: desc, options: []), nil) }
+            catch { finish(nil, error) }
+        } else {
+            AUAudioUnit.instantiate(with: desc, options: [.loadOutOfProcess]) { unit, error in
+                DispatchQueue.main.async { finish(unit, error) }
+            }
         }
     }
 
