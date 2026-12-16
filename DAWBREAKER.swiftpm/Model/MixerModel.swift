@@ -258,10 +258,10 @@ struct MixerScrollPlan {
         } else {
             let old = shown
             shown = r
-            for i in MixerScrollPlan.span(old, r) {
-                let was = old?.contains(i) ?? false, now = r?.contains(i) ?? false
-                if was != now { now ? c.meterOn.append(i) : c.meterOff.append(i) }
-            }
+            // A large scrollbar jump must touch only the previous and new viewport,
+            // not every intervening track.
+            if let old { for i in old where !(r?.contains(i) ?? false) { c.meterOff.append(i) } }
+            if let r { for i in r where !(old?.contains(i) ?? false) { c.meterOn.append(i) } }
         }
         if let r { for i in r where !built[i] { built[i] = true; c.build.append(i) } }
         return c
@@ -275,11 +275,6 @@ struct MixerScrollPlan {
         return i
     }
 
-    /// Every index in either range (the only strips a scroll can change).
-    private static func span(_ a: ClosedRange<Int>?, _ b: ClosedRange<Int>?) -> Range<Int> {
-        let lo = min(a?.lowerBound ?? .max, b?.lowerBound ?? .max), hi = max(a?.upperBound ?? -1, b?.upperBound ?? -1)
-        return lo <= hi ? lo..<(hi + 1) : 0..<0
-    }
 }
 
 // MARK: - Mixer warm-up (no strip is ever built mid-scroll)
