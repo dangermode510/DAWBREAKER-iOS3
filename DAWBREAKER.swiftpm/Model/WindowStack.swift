@@ -16,7 +16,7 @@ import Foundation
 enum FloatingWindowKind: String, CaseIterable, Sendable {
     case sequencer, rack, expression, quantize, stripSilence, plugins
     case bounceInPlace
-    case modulation
+    case modulation, playSurface
 }
 
 /// One window on screen: a single window of a kind, or one plug-in's window.
@@ -35,7 +35,7 @@ enum FloatingWindowID: Hashable, Sendable {
 struct WindowStack: Equatable, Sendable {
     /// Back to front. Before anything is pressed: the order the layers always had (the
     /// sequencer under the rack, so a lane's Audio FX… shows over it; plug-ins on top).
-    private(set) var order: [FloatingWindowKind] = [.sequencer, .rack, .expression, .quantize, .stripSilence, .bounceInPlace, .modulation, .plugins]
+    private(set) var order: [FloatingWindowKind] = [.sequencer, .rack, .expression, .quantize, .stripSilence, .bounceInPlace, .modulation, .playSurface, .plugins]
 
     /// `kind` goes on top. False when it already was (nothing to redraw).
     @discardableResult
