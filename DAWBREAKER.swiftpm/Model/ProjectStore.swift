@@ -432,6 +432,65 @@ final class ProjectStore {
         for i in p.tracks.indices { repair(&p.tracks[i]) }
         for i in p.buses.indices { repair(&p.buses[i]) }
         repair(&p.master)
+
+        // DSP instances are project-global identities, not merely unique inside one rack.
+        // AudioEngine reuses SlotNodes, AUv3 units and stock instances by this ID. A copied
+        // or older/corrupt project with the same ID on two channels would therefore make both
+        // channels drive the SAME processor state: moving one channel's Gain control could
+        // change every track that accidentally shared the identity.
+        var seenPluginIDs = Set<UUID>()
+        var repairedIdentityCount = 0
+        func repairIdentities(_ track: inout Track) {
+            var remapped: [UUID: UUID] = [:]
+            func unique(_ old: UUID) -> UUID {
+                guard !seenPluginIDs.insert(old).inserted else {
+                    var fresh = UUID()
+                    while !seenPluginIDs.insert(fresh).inserted { fresh = UUID() }
+                    remapped[old] = fresh
+                    repairedIdentityCount += 1
+                    return fresh
+                }
+                return old
+            }
+            if var instrument = track.instrument {
+                instrument.instanceID = unique(instrument.instanceID)
+                track.instrument = instrument
+            }
+            for i in track.rack.slots.indices {
+                guard var slot = track.rack.slots[i] else { continue }
+                slot.instanceID = unique(slot.instanceID)
+                track.rack.slots[i] = slot
+            }
+            let oldRecordAfter = track.midiRack.recordAfter
+            for i in track.midiRack.slots.indices {
+                guard var slot = track.midiRack.slots[i] else { continue }
+                slot.instanceID = unique(slot.instanceID)
+                track.midiRack.slots[i] = slot
+            }
+            if let oldRecordAfter, let newID = remapped[oldRecordAfter] {
+                track.midiRack.recordAfter = newID
+            }
+            for i in track.automation.indices {
+                switch track.automation[i].target {
+                case .parameter(let instance, let parameter):
+                    if let newID = remapped[instance] {
+                        track.automation[i].target = .parameter(instance: newID, id: parameter)
+                    }
+                case .dryWet(let instance):
+                    if let newID = remapped[instance] {
+                        track.automation[i].target = .dryWet(instance: newID)
+                    }
+                default: break
+                }
+            }
+        }
+        for i in p.tracks.indices { repairIdentities(&p.tracks[i]) }
+        for i in p.buses.indices { repairIdentities(&p.buses[i]) }
+        repairIdentities(&p.master)
+        if repairedIdentityCount > 0 {
+            NSLog("DAWBREAKER: repaired %ld duplicate plug-in instance ID(s); each channel now owns independent DSP state", repairedIdentityCount)
+        }
+
         p.migrateLanePatterns()
         p.formatVersion = Project.currentFormatVersion
         return p
