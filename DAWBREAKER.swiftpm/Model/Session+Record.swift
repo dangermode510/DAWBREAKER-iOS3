@@ -37,6 +37,19 @@ extension Session {
         engine.midiInput.push(status: 0x80, data1: UInt8(max(0, min(127, pitch))), data2: 0)
     }
 
+    /// Chord strips are already voiced; preserve all their notes as a single input batch.
+    @discardableResult
+    func liveChordOn(_ pitches: [Int], velocity: Int) -> Bool {
+        engine.midiInput.pushChord(pitches, velocity: velocity, on: true)
+    }
+
+    func liveChordOff(_ pitches: [Int]) {
+        if !engine.midiInput.pushChord(pitches, velocity: 0, on: false) {
+            // Under queue pressure, fall back to the ordinary release path.
+            for pitch in pitches { liveNoteOff(pitch) }
+        }
+    }
+
     /// Live controllers share the MIDI input path with hardware controllers and recorded notes.
     func setPlaySurfacePitch(_ value: Int) {
         let v = min(16383, max(0, value))
