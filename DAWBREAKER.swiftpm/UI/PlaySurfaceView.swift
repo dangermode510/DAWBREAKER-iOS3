@@ -105,6 +105,7 @@ struct PlaySurfaceView: View {
         }
         .background(Hardware.sidePanel)
         .overlay(alignment: .top) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
+        .onChange(of: session.selectedChannelID) { _ in session.resetPlaySurfaceExpression() }
         .onDisappear { session.resetPlaySurfaceExpression() }
     }
 
