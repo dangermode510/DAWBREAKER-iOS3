@@ -487,7 +487,7 @@ private struct PlayChordSurface: View {
                             ctx.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(fill))
                             let keyRow = session.playSurfaceTypingBank == 2
                                 ? (row == min(6, max(1, rows)) ? 0 : -1)
-                                : row - session.playSurfaceTypingBank * 3
+                                : row
                             let key = session.playSurfaceChordTyping && SurfaceChordTyping.keys.indices.contains(keyRow)
                                 ? SurfaceChordTyping.keys[keyRow][col].uppercased() : ""
                             let label = key.isEmpty ? chord.label : "\(key) · \(chord.label)"
@@ -550,7 +550,6 @@ private struct PlayChordSurface: View {
             Menu {
                 Menu("Typing Rows") {
                     Button("1–3") { session.playSurfaceTypingBank = 0 }
-                    Button("4–6") { session.playSurfaceTypingBank = 1 }
                     Button("Custom Chords") { session.playSurfaceTypingBank = 2 }
                 }
                 Menu("Rows") { ForEach(1...6, id: \.self) { n in Button("\(n)") { rows = n; session.playSurfaceTypingBank = 0 } } }
@@ -657,9 +656,9 @@ enum SurfaceChordTyping {
     // P stays the global Play Surface toggle. Backslash replaces its chord slot;
     // slash completes the home row. All rows have twelve physical keys.
     static let keys: [[String]] = [
+        Array("1234567890-=").map(String.init),
         Array("qwertyuio\\[]").map(String.init),
-        Array("asdfghjkl;'/").map(String.init),
-        Array("1234567890-=").map(String.init)
+        Array("asdfghjkl;'/").map(String.init)
     ]
     static let inputs = Set(keys.flatMap { $0 })
 
@@ -696,7 +695,7 @@ enum SurfaceChordTyping {
         let chords = grid(tonic: layout == .circleOfFifths && fixedRoot >= 0 ? fixedRoot : projectRoot,
                           layout: layout, quality: quality, rows: rows, custom: custom)
         if bank == 2 && (custom.isEmpty || row != 0) { return nil }
-        let index = bank == 2 ? min(6, max(1, rows)) : bank * 3 + row
+        let index = bank == 2 ? min(6, max(1, rows)) : row
         guard chords.indices.contains(index), chords[index].indices.contains(col) else { return nil }
         return chords[index][col]
     }
