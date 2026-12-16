@@ -1055,8 +1055,8 @@ struct AltFader: View {
     var onBegin: () -> Void = {}
     var onEnd: () -> Void = {}
     var name = "Fader"
-    static let capHeight: CGFloat = 52
-    static let capWidth: CGFloat = 52
+    static let capHeight: CGFloat = 26
+    static let capWidth: CGFloat = 26
     @State private var dragStart: Double? = nil
 
     var body: some View {
@@ -1097,7 +1097,7 @@ struct AltFader: View {
             .onTapGesture(count: 2) { onBegin(); decibels = 0; onEnd() }
             .optionClickReset { onBegin(); decibels = 0; onEnd() }
         }
-        .frame(width: AltFader.capWidth + 4)
+        .frame(width: max(44, AltFader.capWidth + 4))
         .accessibilityElement()
         .accessibilityLabel(name)
         .accessibilityValue(decibels <= -119 ? "minus infinity" : String(format: "%.1f dB", decibels))
