@@ -477,7 +477,7 @@ private struct PlayChordSurface: View {
                             let key = session.playSurfaceChordTyping && SurfaceChordTyping.keys.indices.contains(keyRow)
                                 ? SurfaceChordTyping.keys[keyRow][col].uppercased() : ""
                             let label = key.isEmpty ? chord.label : "\(key) · \(chord.label)"
-                            ctx.draw(Text(label).font(.system(size: max(7, min(12, cellH * 0.48)), weight: .medium)).foregroundStyle(ink),
+                            ctx.draw(Text(label).font(.system(size: max(7, min(12, cellH * 0.48)), weight: .medium)).foregroundColor(ink),
                                      at: CGPoint(x: rect.midX, y: rect.midY))
                         }
                     }
