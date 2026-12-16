@@ -13,6 +13,17 @@ import Foundation
 @MainActor extension SelfTest {
     static func mixerRegressions(_ check: (Bool, String) -> Void) {
         MixerSelfTest.run(check)
+        let first = MixerClipSpan(regionID: UUID(), startBeats: 0, endBeats: 8)
+        let second = MixerClipSpan(regionID: UUID(), startBeats: 16, endBeats: 24)
+        let overlap = MixerClipSpan(regionID: UUID(), startBeats: 4, endBeats: 6)
+        let spans = [second, overlap, first]
+        check(MixerClipSpan.active(at: 2, in: spans) == first
+              && MixerClipSpan.active(at: 4, in: spans) == overlap
+              && MixerClipSpan.active(at: 6, in: spans) == first
+              && MixerClipSpan.active(at: 8, in: spans) == nil
+              && MixerClipSpan.active(at: 16, in: spans) == second,
+              "R MIXER PLAYHEAD: independent clip selection across overlaps, gaps, seeks and boundaries")
+
         // Live, from this session's use (Settings › General › Smoothness): no mixer frame may
         // take over 50 ms. Skipped until the mixer has been scrolled since the last reset.
         if let t = FrameWatchBox.current?.tally, t.shown[FrameArea.mixer.rawValue] > 0 {
