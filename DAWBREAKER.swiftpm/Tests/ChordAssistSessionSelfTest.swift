@@ -14,7 +14,8 @@ import Foundation
     static func chordAssistSessionRegressions(_ check: (Bool, String) -> Void) {
         let keyboardRows = SurfaceChordTyping.keys
         check(keyboardRows.count == 3 && keyboardRows.allSatisfy { $0.count == 12 }
-              && SurfaceChordTyping.inputs.count == 36 && !SurfaceChordTyping.inputs.contains("p"),
+              && SurfaceChordTyping.inputs.count == 36 && !SurfaceChordTyping.inputs.contains("p")
+              && keyboardRows[0].first == "q" && keyboardRows[1].first == "a" && keyboardRows[2].first == "1",
               "R CHORD TYPING: 36 unique chord keys; P remains the floating window toggle")
         let seventhRows = SurfaceChordTyping.grid(tonic: 0, fifths: false, quality: "7", rows: 3, custom: [])
         check(seventhRows.count == 3 && seventhRows[0][0].pitches(octave: 3, bass: 0) == [48, 52, 55, 58]
@@ -43,22 +44,22 @@ import Foundation
                 }
             }
             prefs.set(SurfaceChordLayout.circleOfFifths.rawValue, forKey: "DAWBREAKER.ChordSurface.layout")
-            check(SurfaceChordTyping.chord(input: "7", bank: 0, projectRoot: 2, defaults: prefs)?.root == 8,
+            check(SurfaceChordTyping.chord(input: "u", bank: 0, projectRoot: 2, defaults: prefs)?.root == 8,
                   "R CHORD TYPING: fifths layout retains its fixed center root")
             prefs.set(SurfaceChordLayout.chromatic.rawValue, forKey: "DAWBREAKER.ChordSurface.layout")
-            check(SurfaceChordTyping.chord(input: "1", bank: 0, projectRoot: 2, defaults: prefs)?.root == 0,
+            check(SurfaceChordTyping.chord(input: "q", bank: 0, projectRoot: 2, defaults: prefs)?.root == 0,
                   "R CHORD TYPING: chromatic layout retains fixed C through B")
             prefs.removeObject(forKey: "DAWBREAKER.ChordSurface.layout")
             prefs.set("Sus", forKey: "DAWBREAKER.ChordSurface.quality")
             prefs.set(6, forKey: "DAWBREAKER.ChordSurface.rows")
-            check(SurfaceChordTyping.chord(input: "1", bank: 0, projectRoot: 0, defaults: prefs)?.shapeID == ChordShape.sevenSus4.id
-                  && SurfaceChordTyping.chord(input: "q", bank: 0, projectRoot: 0, defaults: prefs)?.shapeID == ChordShape.sus4.id
-                  && SurfaceChordTyping.chord(input: "a", bank: 0, projectRoot: 0, defaults: prefs)?.shapeID == ChordShape.sus2.id,
-                  "R CHORD TYPING: number, QWERTY and home rows follow the active chord mode")
+            check(SurfaceChordTyping.chord(input: "q", bank: 0, projectRoot: 0, defaults: prefs)?.shapeID == ChordShape.sevenSus4.id
+                  && SurfaceChordTyping.chord(input: "a", bank: 0, projectRoot: 0, defaults: prefs)?.shapeID == ChordShape.sus4.id
+                  && SurfaceChordTyping.chord(input: "1", bank: 0, projectRoot: 0, defaults: prefs)?.shapeID == ChordShape.sus2.id,
+                  "R CHORD TYPING: QWERTY, home and number rows follow the active chord mode")
             prefs.set(try? JSONEncoder().encode([SurfaceChord(root: 5, shapeID: ChordShape.minor7.id)]),
                       forKey: "DAWBREAKER.ChordSurface.custom")
-            check(SurfaceChordTyping.chord(input: "1", bank: 2, projectRoot: 0, defaults: prefs)?.root == 5
-                  && SurfaceChordTyping.chord(input: "2", bank: 2, projectRoot: 0, defaults: prefs) == nil,
+            check(SurfaceChordTyping.chord(input: "q", bank: 2, projectRoot: 0, defaults: prefs)?.root == 5
+                  && SurfaceChordTyping.chord(input: "w", bank: 2, projectRoot: 0, defaults: prefs) == nil,
                   "R CHORD TYPING: custom bank plays learned chords only")
         }
 
