@@ -313,6 +313,9 @@ struct AppAudioPane: View {
         SettingsSection(footer: "Audio tracks play their input through the track's plug-ins, sends and fader: the I key on a track header or mixer strip (ON always, AUTO while the track is armed). Turn it off when you listen through the interface's own direct monitoring.") {
             SettingsRow(title: "Software Monitoring", last: true) { SettingsSwitch(isOn: session.appBinding(\.softwareMonitoring)) }
         }
+        SettingsSection(footer: "On: DAWBREAKER requests exclusive audio focus when opened or brought forward. Off: other apps may play alongside it. Calls and system interruptions still take priority.") {
+            SettingsRow(title: "Exclusive Audio Focus", last: true) { SettingsSwitch(isOn: session.appBinding(\.exclusiveAudioFocus)) }
+        }
         inputMonitoringRows
         SettingsSection(header: "Spaces", footer: "Use the Spaces Audio FX on Stereo Out for project-owned monitoring. Its Export Bypass is on by default. The separate live monitor is absent from export. Room curves are translation checks; import a measured headphone response for correction.") {
             SettingsRow(title: "Monitor Translation", last: true) {
