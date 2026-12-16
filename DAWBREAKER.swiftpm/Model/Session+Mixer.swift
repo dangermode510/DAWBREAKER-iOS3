@@ -58,7 +58,7 @@ extension Session {
                 ? t.regions.filter { $0.kind == .midi && !$0.muted && $0.notes.contains(where: { !$0.isMuted }) }
                     .map { MixerClipSpan(regionID: $0.id, startBeats: $0.startBeats, endBeats: $0.endBeats) }
                     .sorted { $0.startBeats > $1.startBeats } : [],
-            midiPlaybackEnabled: !p.stackMuteSolo(t).mute && !lookup.implicitMute.contains(t.id) && !p.trackIsOff(t.id))
+            midiPlaybackEnabled: !p.master.mute && !t.mute && !lookup.stackMuted.contains(t.id) && !lookup.implicitMute.contains(t.id) && !p.trackIsOff(t.id))
     }
 
     /// The clip tile: the selected region when it is on this track, else the track's last one.
@@ -82,6 +82,7 @@ extension Session {
 struct MixerStripLookup {
     var busIndex: [UUID: Int] = [:]
     var stackTrackCount: [UUID: Int] = [:]
+    var stackMuted: Set<UUID> = []
     /// Channels silenced only by another channel's solo (their M keys flash).
     var implicitMute: Set<UUID> = []
 
@@ -91,6 +92,7 @@ struct MixerStripLookup {
         for (i, b) in p.buses.enumerated() where busIndex[b.id] == nil { busIndex[b.id] = i }
         // Each track counts once for every stack above it (Project.stackAncestorIDs: the parent
         // chain through the first track of each id, cut at a loop or a missing parent).
+        let muted = Set(p.tracks.filter(\.mute).map(\.id))
         var parent: [UUID: UUID?] = [:]
         parent.reserveCapacity(p.tracks.count)
         for t in p.tracks where parent[t.id] == nil { parent[t.id] = .some(t.stackParentID) }
@@ -101,6 +103,7 @@ struct MixerStripLookup {
             var current = parent[t.id] ?? nil
             while let a = current, !seen.contains(a), let up = parent[a] {
                 stackTrackCount[a, default: 0] += 1
+                if muted.contains(a) { stackMuted.insert(t.id) }
                 seen.append(a)
                 current = up
             }
