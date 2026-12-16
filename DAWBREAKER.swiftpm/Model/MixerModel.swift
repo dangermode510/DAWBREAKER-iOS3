@@ -51,6 +51,15 @@ struct MixerClipPreview: Equatable {
     var audioReady: Bool
 }
 
+/// Lightweight transport lookup, prepared only when the project changes.
+struct MixerClipSpan: Equatable {
+    let regionID: UUID
+    let startBeats: Double
+    let endBeats: Double
+
+    func contains(_ beat: Double) -> Bool { beat >= startBeats && beat < endBeats }
+}
+
 struct MixerStripState: Equatable {
     var id: UUID
     var kind: TrackKind
@@ -102,6 +111,8 @@ struct MixerStripState: Equatable {
     /// The mixer group the channel is in (Model/MixGroups.swift): its name ("" = none) and colour.
     var group = ""
     var groupColor: TrackColor? = nil
+    var midiPlaybackSpans: [MixerClipSpan] = []
+    var midiPlaybackEnabled = true
 
     var isBus: Bool { kind == .bus }
     /// An aux return (stack mains are buses too, but sit among the tracks).
