@@ -1007,6 +1007,7 @@ struct AppAppearancePane: View {
                 ColorPalettePicker()
                     .padding(14)
                     .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Hardware.control))
+                BackdropColorSettings()
             }
         }
     }
@@ -1019,6 +1020,24 @@ struct AppShortcutsPane: View {
     var body: some View {
         SettingsSection(header: "Keyboard Shortcuts", footer: "With a hardware keyboard attached. Hold or tap ⌥ for the tool pie and pick a tool; hold ⌘ to use it, let go to return to the Pointer. Shift-drag copies (regions, notes, automation points, plug-ins and channel strips onto other tracks; keep Shift down until the drag ends), as ⌥-drag does; Shift-click another automation parameter copies the curve onto it. The Shift key in the control bar does the same by touch: hold it, or double-tap to latch it. ⌥-scroll still zooms.") {
             ShortcutListView().padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+
+private struct BackdropColorSettings: View {
+    @AppStorage("DAWBREAKER.BackdropHue") private var hue = 0.60
+    @AppStorage("DAWBREAKER.CustomBackdrop") private var custom = false
+    var body: some View {
+        SettingsSection(header: "Workspace Background", footer: "Changes the shared workspace backdrop without changing track colors or analog plugin faces.") {
+            SettingsRow(title: "Custom Background") { SettingsSwitch(isOn: $custom) }
+            HStack(spacing: 12) {
+                Circle().fill(Color(hue: hue, saturation: 0.85, brightness: 0.8)).frame(width: 26, height: 26)
+                Slider(value: Binding(get: { hue }, set: { hue = $0; custom = true }), in: 0...1)
+                    .tint(Color(hue: hue, saturation: 0.85, brightness: 0.8))
+                    .accessibilityLabel("Background hue")
+                Button("Reset") { hue = 0.60; custom = false }.buttonStyle(.plain)
+            }.padding(.horizontal, 12).padding(.vertical, 8)
         }
     }
 }
