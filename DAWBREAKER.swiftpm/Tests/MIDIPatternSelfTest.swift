@@ -17,6 +17,23 @@ enum MIDIPatternSelfTest {
     static func run(_ check: (Bool, String) -> Void) {
         if let folder { MIDIPatternLibrary.folderOverride = folder }
         let all = MIDIPatternLibrary.all
+        check(MIDIPatternDegrees.shortKey("A minor") == "Am"
+              && MIDIPatternDegrees.shortKey("Eb dorian") == "Eb Dorian",
+              "R MIDI PATTERNS: compact key labels retain the scale mode")
+        check(MIDIPatternDegrees.line(key: "A minor", progression: "Am | G | F") == "1-7-6"
+              && MIDIPatternDegrees.line(key: "C major", progression: "C | F | Em") == "1-4-3"
+              && MIDIPatternDegrees.line(key: "F# minor", progression: "F#m | A | E | D") == "1-3-7-6",
+              "R MIDI PATTERNS: numeric degrees are relative to the declared tonic and mode")
+        check(MIDIPatternDegrees.line(key: "C minor", progression: "Cm | . | Abmaj7/G | Cm9 | G7sus4 G7b9") == "1-6-1-5"
+              && MIDIPatternDegrees.line(key: "C major", progression: "C | Bb | F#7") == "1-♭7-♯4"
+              && MIDIPatternDegrees.line(key: "Eb dorian", progression: "Ebm9 | Ab13 | Gbmaj7#11") == "1-4-3"
+              && MIDIPatternDegrees.line(key: "A harmonic minor", progression: "Am | G#dim | G") == "1-7-♭7",
+              "R MIDI PATTERNS: slash bass, holds, recurring roots, chromatic roots and modes preserve root order")
+        let missingDegrees = all.filter { $0.degreeLine.isEmpty }
+        check(!all.isEmpty && missingDegrees.isEmpty,
+              "R MIDI PATTERNS: every factory pattern has an ordered degree label (\(missingDegrees.count) missing)")
+        check(all.allSatisfy { $0.browserMetadata.hasSuffix("\($0.bpm) BPM") },
+              "R MIDI PATTERNS: factory metadata shows the original tempo")
         check(all.count == 1706, "R MIDI PATTERNS: 1,706 factory patterns listed (\(all.count))")
         let ownerPatterns = all.filter { $0.style == "Owner progressions" }
         check(ownerPatterns.count == 6 && Set(ownerPatterns.map(\.title)).count == 6,
