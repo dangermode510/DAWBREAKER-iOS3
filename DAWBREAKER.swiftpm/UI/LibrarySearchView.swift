@@ -210,7 +210,9 @@ struct LibraryResultRow: View {
             }
         }
         .padding(.leading, LibraryIndent.of(depth))
-        .padding(.horizontal, 14).frame(height: 56)
+        .padding(.horizontal, 14)
+        .padding(.vertical, MIDIPatternLibrary.isFactory(item.id) ? 6 : 0)
+        .frame(minHeight: 56, maxHeight: MIDIPatternLibrary.isFactory(item.id) ? nil : 56)
         .background(LibraryRowPlate(fill: selected ? Hardware.accent.opacity(0.18) : Color.clear))
         .contentShape(Rectangle())
     }
