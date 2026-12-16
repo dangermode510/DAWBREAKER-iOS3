@@ -57,7 +57,7 @@ struct PlaySurfaceLayer: View {
 struct PlaySurfaceView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
-    @State private var lowestOctave = 3            // C3 at the left edge
+    private var lowestOctave: Int { session.playSurfaceTypingOctave }
     @State private var octaves = 2
     private var velocity: Int { session.noteVelocity }
 
@@ -105,10 +105,10 @@ struct PlaySurfaceView: View {
             }
             Spacer()
             HStack(spacing: 2) {
-                stepKey("minus") { lowestOctave = max(-1, lowestOctave - 1) }
+                stepKey("minus") { session.playSurfaceTypingOctave = max(-1, lowestOctave - 1) }
                 Text("C\(lowestOctave)").font(.system(size: 12, weight: .medium, design: .monospaced))
                     .foregroundStyle(Hardware.textPrimary).frame(width: 34)
-                stepKey("plus") { lowestOctave = min(7, lowestOctave + 1) }
+                stepKey("plus") { session.playSurfaceTypingOctave = min(7, lowestOctave + 1) }
             }
             .padding(3).neuRaised(Hardware.control, corner: 6, depth: 2)
             HStack(spacing: 2) {
@@ -397,7 +397,7 @@ private struct PlayKeyboard: UIViewRepresentable {
 // MARK: - Chord performance surface
 // One gesture owns the entire grid, so sliding between strips releases the previous
 // voicing and triggers the next. No transport polling or audio-thread UI work.
-private struct SurfaceChord: Codable, Equatable, Hashable {
+struct SurfaceChord: Codable, Equatable, Hashable {
     var root: Int
     var shapeID: String
     var inversion: Int = 0
@@ -444,24 +444,9 @@ private struct PlayChordSurface: View {
         if !list.contains(chord), list.count < 12 { list.append(chord); save(list) }
         lastCustom = chord
     }
-    private var tonic: Int { fixedRoot >= 0 ? fixedRoot : session.project.key.root }
-    private var roots: [Int] {
-        fifths ? (0..<12).map { (tonic + ($0 - 6) * 7 + 84) % 12 } : Array(0..<12)
-    }
-    private var shapes: [ChordShape] {
-        switch quality {
-        case "7": return [.major7, .minor7, .dominant7, .diminished7, .halfDiminished7, .minorMajor7]
-        case "Sus": return [.sus2, .sus4, .sevenSus4, .add9, .minorAdd9, .power]
-        case "Dim": return [.diminished, .halfDiminished7, .diminished7, .minor, .flat5, .minor7]
-        case "Alt": return [.augmented, .altered, .flat9, .sharp9, .major9, .minor9]
-        default: return [.major, .minor, .power, .sus2, .sus4, .diminished]
-        }
-    }
     private var grid: [[SurfaceChord]] {
-        let predefined = shapes.prefix(min(6, max(1, rows))).map { shape in
-            roots.map { SurfaceChord(root: $0, shapeID: shape.id) }
-        }
-        return custom.isEmpty ? predefined : predefined + [custom]
+        SurfaceChordTyping.grid(tonic: fixedRoot >= 0 ? fixedRoot : session.project.key.root,
+                                fifths: fifths, quality: quality, rows: rows, custom: custom)
     }
 
     var body: some View {
@@ -486,7 +471,11 @@ private struct PlayChordSurface: View {
                             let fill = lit ? paletteWatch.accent : (black ? Color(white: 0.24) : Color(white: 0.76))
                             let ink: Color = lit ? Hardware.onAccent : (black ? .white : .black)
                             ctx.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(fill))
-                            ctx.draw(Text(chord.label).font(.system(size: max(7, min(12, cellH * 0.48)), weight: .medium)).foregroundStyle(ink),
+                            let keyRow = row - session.playSurfaceTypingBank * 3
+                            let key = session.playSurfaceChordTyping && SurfaceChordTyping.keys.indices.contains(keyRow)
+                                ? SurfaceChordTyping.keys[keyRow][col].uppercased() : ""
+                            let label = key.isEmpty ? chord.label : "\(key) · \(chord.label)"
+                            ctx.draw(Text(label).font(.system(size: max(7, min(12, cellH * 0.48)), weight: .medium)).foregroundStyle(ink),
                                      at: CGPoint(x: rect.midX, y: rect.midY))
                         }
                     }
@@ -516,6 +505,13 @@ private struct PlayChordSurface: View {
 
     private var controls: some View {
         HStack(spacing: 5) {
+            Button { session.playSurfaceChordTyping.toggle() } label: {
+                Text(session.playSurfaceChordTyping ? "CHORDS" : "KEYS")
+                    .font(.system(size: 10, weight: .semibold))
+                    .padding(.horizontal, 6).frame(height: 24)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(session.playSurfaceChordTyping ? paletteWatch.accent : Hardware.control))
+                    .foregroundStyle(session.playSurfaceChordTyping ? Hardware.onAccent : Hardware.textPrimary)
+            }.buttonStyle(.plain).accessibilityLabel("Typing keyboard chord mode")
             ForEach(["7", "Sus", "Dim", "Alt"], id: \.self) { type in
                 Button { release(); quality = quality == type ? "Triad" : type } label: {
                     Text(type).font(.system(size: 11, weight: .semibold))
@@ -529,7 +525,12 @@ private struct PlayChordSurface: View {
                 Image(systemName: "music.note.list").foregroundStyle(chordTrackInput ? paletteWatch.accent : Hardware.textPrimary)
             }.buttonStyle(.plain).accessibilityLabel("Chord Track Input")
             Menu {
-                Menu("Rows") { ForEach(1...6, id: \.self) { n in Button("\(n)") { rows = n } } }
+                Menu("Typing Rows") {
+                    Button("1–3") { session.playSurfaceTypingBank = 0 }
+                    Button("4–6") { session.playSurfaceTypingBank = 1 }
+                    Button("7 (Custom)") { session.playSurfaceTypingBank = 2 }
+                }
+                Menu("Rows") { ForEach(1...6, id: \.self) { n in Button("\(n)") { rows = n; session.playSurfaceTypingBank = 0 } } }
                 Menu("Bass") {
                     Button("Off") { bass = 0 }
                     Button("-12") { bass = -12 }
@@ -592,5 +593,50 @@ private struct PlayChordSurface: View {
         for p in sounding { session.liveNoteOff(p) }
         sounding.removeAll(keepingCapacity: true)
         active = nil
+    }
+}
+
+
+/// One layout shared by the visible strips and both hardware keyboard input paths.
+enum SurfaceChordTyping {
+    // P stays the global Play Surface toggle. Backslash replaces its chord slot;
+    // slash completes the home row. All rows have twelve physical keys.
+    static let keys: [[String]] = [
+        Array("1234567890-=").map(String.init),
+        Array("qwertyuio\\[]").map(String.init),
+        Array("asdfghjkl;'/").map(String.init)
+    ]
+    static let inputs = Set(keys.flatMap { $0 })
+
+    static func grid(tonic: Int, fifths: Bool, quality: String, rows: Int, custom: [SurfaceChord]) -> [[SurfaceChord]] {
+        let roots = fifths ? (0..<12).map { (tonic + ($0 - 6) * 7 + 84) % 12 } : Array(0..<12)
+        let shapes: [ChordShape]
+        switch quality {
+        case "7": shapes = [.dominant7, .minor7, .major7, .diminished7, .halfDiminished7, .minorMajor7]
+        case "Sus": shapes = [.sevenSus4, .sus4, .sus2, .add9, .minorAdd9, .power]
+        case "Dim": shapes = [.diminished, .halfDiminished7, .diminished7, .minor, .flat5, .minor7]
+        case "Alt": shapes = [.augmented, .altered, .flat9, .sharp9, .major9, .minor9]
+        default: shapes = [.major, .minor, .power, .sus2, .sus4, .diminished]
+        }
+        let predefined = shapes.prefix(min(6, max(1, rows))).map { shape in
+            roots.map { SurfaceChord(root: $0, shapeID: shape.id) }
+        }
+        return custom.isEmpty ? predefined : predefined + [Array(custom.prefix(12))]
+    }
+
+    static func chord(input: String, bank: Int, projectRoot: Int, defaults: UserDefaults = .standard) -> SurfaceChord? {
+        guard let row = keys.firstIndex(where: { $0.contains(input) }),
+              let col = keys[row].firstIndex(of: input) else { return nil }
+        let fixedRoot = defaults.object(forKey: "DAWBREAKER.ChordSurface.root") as? Int ?? -1
+        let fifths = defaults.object(forKey: "DAWBREAKER.ChordSurface.fifths") as? Bool ?? true
+        let quality = defaults.string(forKey: "DAWBREAKER.ChordSurface.quality") ?? "Triad"
+        let rows = defaults.object(forKey: "DAWBREAKER.ChordSurface.rows") as? Int ?? 3
+        let custom = defaults.data(forKey: "DAWBREAKER.ChordSurface.custom")
+            .flatMap { try? JSONDecoder().decode([SurfaceChord].self, from: $0) } ?? []
+        let chords = grid(tonic: fixedRoot >= 0 ? fixedRoot : projectRoot, fifths: fifths,
+                          quality: quality, rows: rows, custom: custom)
+        let index = bank * 3 + row
+        guard chords.indices.contains(index), chords[index].indices.contains(col) else { return nil }
+        return chords[index][col]
     }
 }
