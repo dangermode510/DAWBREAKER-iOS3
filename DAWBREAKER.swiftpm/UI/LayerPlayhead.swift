@@ -309,7 +309,11 @@ final class PlayheadLineView: UIView {
         let actual = overrideBeat ?? scrub?.shown(engine: t.positionBeats) ?? t.positionBeats
         let beat = look.clampAtZero ? max(0, actual) : actual
         let scale = look.clipLengthBeats.flatMap { $0 > 0 ? Double(bounds.width) / $0 : nil } ?? look.pointsPerBeat
-        let x = CGFloat((beat - look.scrollBeats) * scale)
+        // A preview outside its clip range parks at the nearest edge rather than disappearing.
+        let localBeat = beat - look.scrollBeats
+        let shownBeat = look.clipLengthBeats.map { min(max(0, localBeat), $0) } ?? localBeat
+        let rawX = CGFloat(shownBeat * scale)
+        let x = look.clipLengthBeats == nil ? rawX : min(rawX, max(0, bounds.width - look.lineWidth))
         let tolerance: CGFloat = look.arrange ? 1 : (look.headColor == nil || look.clipLengthBeats != nil ? 0 : 6)
         guard x.isFinite, x >= -tolerance, x <= bounds.width + (look.arrange ? 14 : tolerance) else { hide(); return }
         if visibleOnly && t.playing && !visibleInWindow() { return }
