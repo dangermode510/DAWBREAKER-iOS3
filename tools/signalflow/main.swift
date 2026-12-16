@@ -9,8 +9,8 @@ let cl = UnsafeMutablePointer<Float>.allocate(capacity: n), cr = UnsafeMutablePo
 cl.initialize(repeating: 0.5, count: n); cr.initialize(repeating: 0.5, count: n)
 let level = ClipBuffer(frames: n, left: cl, right: cr)
 func node(_ kind: TrackKind) -> ChannelNode { let c = ChannelNode(id: UUID(), kind: kind, maximumFrames: AudioEngine.maximumFrames); c.configureSmoothing(sampleRate: rate); return c }
-func entry(_ c: ChannelNode, playing: Bool) -> ChannelEntry {
-    ChannelEntry(node: c, slots: [], midiStages: [], instrument: nil, stockInstrument: nil, inputMonitor: false, automation: nil,
+func entry(_ c: ChannelNode, playing: Bool, slots: [SlotNode?] = []) -> ChannelEntry {
+    ChannelEntry(node: c, slots: slots, midiStages: [], instrument: nil, stockInstrument: nil, inputMonitor: false, automation: nil,
                  player: nil, plan: nil, preview: nil,
                  regions: playing ? [RegionPlay(startFrames: 0, endFrames: Int64(n), offsetFrames: 0, looped: false, gain: 1, buffer: level, contentFrames: Int64(n), startBeats: 0, offsetBeats: 0, lengthBeats: 0)] : [])
 }
@@ -73,5 +73,41 @@ do {
     check(near(outL[frames - 1], 0.5 + 0.25), "a send to aux 18 of 20 reaches the master (\(outL[frames - 1]))")
     check(snap.sendLists[0] == [17], "only the send that is turned up is visited")
 }
+// Each track owns an ordered, independent insert chain. Two serial −6 dB TRIM inserts
+// attenuate only track 0; track 1 remains at unity. This catches shared SlotNode / processor
+// state and accidental application of one channel's rack to the whole project.
+do {
+    func trimSlot(_ db: Double) -> SlotNode {
+        let processor = TrimProcessor()
+        processor.prepare(sampleRate: rate, maximumFrames: AudioEngine.maximumFrames)
+        processor.setParameter(TrimProcessor.P.input, value: db)
+        let slot = SlotNode(instanceID: UUID(), processor: processor, correlated: true, maximumFrames: AudioEngine.maximumFrames)
+        slot.configureSmoothing(sampleRate: rate)
+        return slot
+    }
+    let affected = node(.audio), untouched = node(.audio)
+    let first = trimSlot(-6), second = trimSlot(-6)
+    let snap = GraphSnapshot(generation: 1,
+                             tracks: [entry(affected, playing: true, slots: [first, second]),
+                                      entry(untouched, playing: true)],
+                             buses: [], master: entry(node(.master), playing: false),
+                             maximumFrames: AudioEngine.maximumFrames,
+                             trackTargets: [-1, -1], renderOrder: [0, 1], stackMains: [false, false])
+    let outL = UnsafeMutablePointer<Float>.allocate(capacity: frames), outR = UnsafeMutablePointer<Float>.allocate(capacity: frames)
+    let inL = UnsafeMutablePointer<Float>.allocate(capacity: frames); inL.initialize(repeating: 0, count: frames)
+    let midi = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 1); midi.initialize(to: AUv3Unit.MIDIEventBytes())
+    var monitor = SmoothedValue(1)
+    var pos: Int64 = 0
+    for _ in 0..<60 {
+        var h = HostTiming(); h.tempo = 120; h.beat = Double(pos) / rate * 2; h.playing = true; h.sampleRate = rate; h.valid = true; h.frame = pos
+        snap.render(frames: frames, playing: true, host: h, positionFrames: pos, monitorLevel: &monitor, midi: midi, midiCount: 0, midiTarget: nil,
+                    inputL: inL, inputR: inL, outL: outL, outR: outR)
+        pos += Int64(frames)
+    }
+    let expected = 0.5 * Float(pow(10, -12.0 / 20.0)) + 0.5
+    check(near(outL[frames - 1], expected) && near(outR[frames - 1], expected),
+          "track insert chain: two −6 dB inserts attenuate only their own track; untouched track remains unity (\(outL[frames - 1]), expected \(expected))")
+}
+
 print(failures == 0 ? "signal flow: all passed" : "signal flow: \(failures) failed")
 if failures > 0 { exit(1) }
