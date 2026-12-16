@@ -1743,12 +1743,22 @@ enum SelfTest {
         s.deleteUnusedTracks()
         check(emptyCopies > 0 && !s.project.tracks.contains { $0.regions.isEmpty }, "R MENUS: Delete Unused Tracks must remove every track with no regions")
 
-        // Solo All key (Tracks area header bar): lit while anything is soloed; a tap clears every solo.
+        // Global Solo Clear / Recall snapshots the exact channels and alternates clear / restore.
         if let a = s.project.tracks.first?.id, let b = s.project.buses.first?.id ?? s.project.tracks.last?.id {
             s.setSolo(a, true); s.setSolo(b, true)
+            let expected = Set([a, b])
             let lit = s.anySolo
             s.clearAllSolos()
-            check(lit && !s.anySolo && !s.project.allChannels.contains { $0.solo }, "R SOLO ALL: the Solo All key must light while any channel is soloed and turn every solo off")
+            let cleared = !s.anySolo && !s.project.allChannels.contains { $0.solo } && s.canRecallSolo
+            s.clearAllSolos()
+            let restored = Set(s.project.allChannels.filter(\.solo).map(\.id)) == expected
+            s.clearAllSolos()
+            let clearedAgain = !s.anySolo && s.canRecallSolo
+            s.clearAllSolos()
+            let restoredAgain = Set(s.project.allChannels.filter(\.solo).map(\.id)) == expected
+            check(lit && cleared && restored && clearedAgain && restoredAgain,
+                  "R SOLO RECALL: global Solo must alternate exact clear and recall without losing its snapshot")
+            s.clearAllSolos()
         }
 
         // Mute All key: unlit mutes every track (buses and master stay open); lit unmutes every
