@@ -58,6 +58,21 @@ struct MixerClipSpan: Equatable {
     let endBeats: Double
 
     func contains(_ beat: Double) -> Bool { beat >= startBeats && beat < endBeats }
+
+    /// Spans are sorted by descending start. Skip every future clip in O(log n).
+    /// If clips overlap, the most recently started unmuted clip wins.
+    static func active(at beat: Double, in spans: [MixerClipSpan]) -> MixerClipSpan? {
+        var lo = 0, hi = spans.count
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2
+            if spans[mid].startBeats > beat { lo = mid + 1 } else { hi = mid }
+        }
+        while lo < spans.count {
+            if spans[lo].contains(beat) { return spans[lo] }
+            lo += 1
+        }
+        return nil
+    }
 }
 
 struct MixerStripState: Equatable {
