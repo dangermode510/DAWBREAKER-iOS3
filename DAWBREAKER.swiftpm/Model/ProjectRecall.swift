@@ -15,7 +15,7 @@ import Foundation
 /// zoom and which panes were open. View state: never an undo step; captured into every save and
 /// autosave, put back when the song opens or is recovered.
 struct ProjectViewState: Codable, Equatable {
-    var tracksPointsPerBeat: Double = 24
+    var tracksPointsPerBeat: Double = ZoomGrid.initialPointsPerBeat
     var tracksScrollBeats: Double = 0
     var tracksScrollY: Double = 0
     var playheadBeats: Double = 0
