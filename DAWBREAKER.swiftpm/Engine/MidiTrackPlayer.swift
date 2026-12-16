@@ -487,9 +487,14 @@ final class MidiTrackPlayer {
                 // sounding, then the melody's direction from the last key, then down.
                 let previous = lastPressed >= 0 ? lastPressed : nil
                 lastPressed = pressed
-                guard let sounded = MusicScale.liveNote(pressed, mask: scaleMask, root: scaleRoot,
-                                                        mapToWhites: whites, rejectOut: rejectOut,
-                                                        previous: previous, sounding: { p in liveSounding(p, except: pressed) }) else {
+                // Chord strips have already chosen their exact pitches, including borrowed
+                // and altered tones. Scale Lock/Map to Whites must not collapse the voicing.
+                let mapped: Int? = !fromTrack && e.port == MIDIPortIDs.chordSurface
+                    ? pressed
+                    : MusicScale.liveNote(pressed, mask: scaleMask, root: scaleRoot,
+                                          mapToWhites: whites, rejectOut: rejectOut,
+                                          previous: previous, sounding: { p in liveSounding(p, except: pressed) })
+                guard let sounded = mapped else {
                     liveMap[pressed] = MidiTrackPlayer.rejected
                     continue
                 }
