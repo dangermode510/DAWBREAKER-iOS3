@@ -471,7 +471,9 @@ private struct PlayChordSurface: View {
                             let fill = lit ? paletteWatch.accent : (black ? Color(white: 0.24) : Color(white: 0.76))
                             let ink: Color = lit ? Hardware.onAccent : (black ? .white : .black)
                             ctx.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(fill))
-                            let keyRow = row - session.playSurfaceTypingBank * 3
+                            let keyRow = session.playSurfaceTypingBank == 2
+                                ? (row == min(6, max(1, rows)) ? 0 : -1)
+                                : row - session.playSurfaceTypingBank * 3
                             let key = session.playSurfaceChordTyping && SurfaceChordTyping.keys.indices.contains(keyRow)
                                 ? SurfaceChordTyping.keys[keyRow][col].uppercased() : ""
                             let label = key.isEmpty ? chord.label : "\(key) · \(chord.label)"
@@ -528,7 +530,7 @@ private struct PlayChordSurface: View {
                 Menu("Typing Rows") {
                     Button("1–3") { session.playSurfaceTypingBank = 0 }
                     Button("4–6") { session.playSurfaceTypingBank = 1 }
-                    Button("7 (Custom)") { session.playSurfaceTypingBank = 2 }
+                    Button("Custom Chords") { session.playSurfaceTypingBank = 2 }
                 }
                 Menu("Rows") { ForEach(1...6, id: \.self) { n in Button("\(n)") { rows = n; session.playSurfaceTypingBank = 0 } } }
                 Menu("Bass") {
@@ -635,7 +637,8 @@ enum SurfaceChordTyping {
             .flatMap { try? JSONDecoder().decode([SurfaceChord].self, from: $0) } ?? []
         let chords = grid(tonic: fixedRoot >= 0 ? fixedRoot : projectRoot, fifths: fifths,
                           quality: quality, rows: rows, custom: custom)
-        let index = bank * 3 + row
+        if bank == 2 && (custom.isEmpty || row != 0) { return nil }
+        let index = bank == 2 ? min(6, max(1, rows)) : bank * 3 + row
         guard chords.indices.contains(index), chords[index].indices.contains(col) else { return nil }
         return chords[index][col]
     }
