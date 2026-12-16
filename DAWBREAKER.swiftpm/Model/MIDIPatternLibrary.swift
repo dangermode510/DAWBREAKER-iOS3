@@ -40,7 +40,19 @@ struct MIDIPattern: Codable, Equatable, Identifiable {
         return out.joined(separator: " · ")
     }
 
-    /// The chords as one line: "Cm9 · Abmaj7 · Fm9 · G7b9".
+    /// A compact key and scale label, e.g. Am, Db, Eb Dorian.
+    var shortKey: String { MIDIPatternDegrees.shortKey(key) }
+
+    /// Root movement in the catalogue's actual key/mode. Never use the unique chord
+    /// list here: it discards recurring roots and their order.
+    var degreeLine: String { MIDIPatternDegrees.line(key: key, progression: progression) ?? "" }
+
+    /// Visible metadata only; chord symbols remain in the source for playback/search.
+    var browserMetadata: String {
+        [shortKey, degreeLine, "\(bpm) BPM"].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// Kept for consumers of the original chord metadata.
     var chordLine: String { chords.joined(separator: " · ") }
 
     /// The Library row's symbol for the part.
@@ -55,6 +67,83 @@ struct MIDIPattern: Codable, Equatable, Identifiable {
 
     /// Favourites id: by pattern, not by path (the app's folder moves between installs).
     var favoriteID: String { MIDIPatternLibrary.favoritePrefix + id }
+}
+
+/// Pure catalogue formatting. Scale degrees are 1...7 relative to the declared mode,
+/// not chromatic keyboard positions. Accidentals denote roots outside that mode.
+enum MIDIPatternDegrees {
+    private static func splitKey(_ key: String) -> (tonic: String, mode: String)? {
+        let pieces = key.split(maxSplits: 1, whereSeparator: { $0.isWhitespace })
+        guard pieces.count == 2 else { return nil }
+        return (String(pieces[0]), String(pieces[1]).lowercased())
+    }
+
+    static func shortKey(_ key: String) -> String {
+        guard let k = splitKey(key) else { return key }
+        switch k.mode {
+        case "major": return k.tonic
+        case "minor": return k.tonic + "m"
+        default: return k.tonic + " " + k.mode.capitalized
+        }
+    }
+
+    /// Read only the chord's leading root, never its slash bass or quality.
+    private static func pitchClass(_ symbol: String) -> Int? {
+        guard let first = symbol.first else { return nil }
+        let base: Int
+        switch first {
+        case "C": base = 0
+        case "D": base = 2
+        case "E": base = 4
+        case "F": base = 5
+        case "G": base = 7
+        case "A": base = 9
+        case "B": base = 11
+        default: return nil
+        }
+        var pc = base
+        for ch in symbol.dropFirst() {
+            if ch == "#" || ch == "♯" { pc += 1 }
+            else if ch == "b" || ch == "♭" { pc -= 1 }
+            else { break }
+        }
+        return (pc % 12 + 12) % 12
+    }
+
+    private static func referenceScale(_ mode: String) -> [Int]? {
+        // Blues/pentatonic roots use the seven-degree parent scale, not a renumbered
+        // five/six-note scale. All other factory modes use the app's scale definitions.
+        let id: String
+        switch mode {
+        case "major blues", "major pentatonic": id = "major"
+        case "blues", "minor pentatonic": id = "minor"
+        default: id = mode.replacingOccurrences(of: " ", with: "-")
+        }
+        guard let scale = MusicScale.all.first(where: { $0.id == id }), scale.degrees.count == 7 else { return nil }
+        return scale.degrees
+    }
+
+    static func line(key: String, progression: String?) -> String? {
+        guard let k = splitKey(key), let tonic = pitchClass(k.tonic),
+              let scale = referenceScale(k.mode), let progression else { return nil }
+        // Conventional chromatic degree spelling, adjusted to the actual mode below.
+        let chromaticDegree = [0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6]
+        var result: [String] = []
+        var previous: Int? = nil
+        for token in progression.split(whereSeparator: { $0.isWhitespace || $0 == "|" }) {
+            if token == "." { continue } // hold the previous harmony
+            guard let root = pitchClass(String(token)) else { return nil }
+            if previous == root { continue } // a new voicing of the same root is not new root movement
+            previous = root
+            let offset = (root - tonic + 12) % 12
+            let degree = scale.firstIndex(of: offset) ?? chromaticDegree[offset]
+            let alteration = offset - scale[degree]
+            let prefix = alteration < 0 ? String(repeating: "♭", count: -alteration)
+                : String(repeating: "♯", count: alteration)
+            result.append(prefix + String(degree + 1))
+        }
+        return result.isEmpty ? nil : result.joined(separator: "-")
+    }
 }
 
 enum MIDIPatternLibrary {
@@ -148,6 +237,8 @@ enum MIDIPatternLibrary {
     /// Search words for a pattern: genre, part, style, key, tempo and every chord.
     static func keywords(_ p: MIDIPattern) -> [String] {
         ["midi", "pattern", "factory", p.genre.lowercased(), p.part.lowercased(), p.style.lowercased(),
-         p.key.lowercased(), "\(p.bpm) bpm"] + p.chords.map { $0.lowercased() }
+         p.key.lowercased(), p.shortKey.lowercased(), "\(p.bpm) bpm",
+         p.degreeLine, p.degreeLine.replacingOccurrences(of: "♭", with: "b").replacingOccurrences(of: "♯", with: "#")]
+            + p.chords.map { $0.lowercased() }
     }
 }
