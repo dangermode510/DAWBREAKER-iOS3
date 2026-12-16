@@ -159,6 +159,8 @@ final class Session: ObservableObject {
     @Published var playSurfaceChordTyping = true
     @Published var playSurfaceTypingBank = 0
     @Published var playSurfaceTypingOctave = 3
+    /// Physical chord-typing keys currently held; drives the matching on-screen chord-pad ink.
+    @Published var playSurfaceHeldChordInputs: Set<String> = []
     let playSurfaceExpression = PlaySurfaceExpression()
     /// The Projects page (the tapes) is up. It is only for picking and making songs: no MIDI
     /// keyboard, typing key or pad plays an instrument behind it, and whatever was sounding stops
