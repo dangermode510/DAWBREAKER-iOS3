@@ -58,9 +58,9 @@ struct KeyHost: UIViewRepresentable {
         v.chordTypingActive = v.surfaceExpressionActive && session.playSurfaceChordTyping
         v.typingActive = session.typingOwnsKeys && !blocked
         v.quietTypingChange = false
-        let breaKing = session.breaKingPadsOwnKeys && !blocked
+        let breaKing = session.breaKingPadsOwnKeys && !blocked && !(v.chordTypingActive && v.typingActive)
         v.breaKingActive = breaKing
-        v.padsActive = !breaKing && !blocked && session.quickSamplerWithKeys != nil
+        v.padsActive = !breaKing && !blocked && !(v.chordTypingActive && v.typingActive) && session.quickSamplerWithKeys != nil
         v.reclaimIfNeeded()
     }
 
@@ -567,7 +567,7 @@ struct KeyHost: UIViewRepresentable {
                 let chord = SurfaceChordTyping.chord(input: input, bank: session.playSurfaceTypingBank,
                                                      projectRoot: session.project.key.root)
                 let bass = UserDefaults.standard.integer(forKey: "DAWBREAKER.ChordSurface.bass")
-                hold(code, pitches: chord?.pitches(octave: session.playSurfaceTypingOctave, bass: bass) ?? [])
+                hold(code, pitches: chord?.pitches(octave: session.playSurfaceTypingOctave, bass: bass) ?? [], chord: true)
                 return true
             }
             if !chordTypingActive, let offset = Self.whites[code] ?? Self.blacks[code] {
@@ -602,13 +602,16 @@ struct KeyHost: UIViewRepresentable {
                 return true
             }
             guard let pitches = held.removeValue(forKey: code) else { return false }
+            var released: [Int] = []
             for pitch in pitches {
                 let count = heldPitchCounts[pitch, default: 1] - 1
                 if count <= 0 {
                     heldPitchCounts[pitch] = nil
-                    session?.liveNoteOff(pitch)
+                    released.append(pitch)
                 } else { heldPitchCounts[pitch] = count }
             }
+            if chordTypingActive { session?.liveChordOff(released) }
+            else { for pitch in released { session?.liveNoteOff(pitch) } }
             return true
         }
 
@@ -638,14 +641,16 @@ struct KeyHost: UIViewRepresentable {
             keysUp(presses, with: event, cancelled: true)
         }
 
-        private func hold(_ code: UIKeyboardHIDUsage, pitches: [Int]) {
+        private func hold(_ code: UIKeyboardHIDUsage, pitches: [Int], chord: Bool = false) {
             let notes = Array(Set(pitches)).sorted()
-            held[code] = notes
-            for pitch in notes {
-                let count = heldPitchCounts[pitch, default: 0]
-                heldPitchCounts[pitch] = count + 1
-                if count == 0 { session?.liveNoteOn(pitch, velocity: session?.noteVelocity ?? 100) }
+            let newNotes = notes.filter { heldPitchCounts[$0, default: 0] == 0 }
+            if chord {
+                guard session?.liveChordOn(newNotes, velocity: session?.noteVelocity ?? 100) == true else { return }
+            } else {
+                for pitch in newNotes { session?.liveNoteOn(pitch, velocity: session?.noteVelocity ?? 100) }
             }
+            held[code] = notes
+            for pitch in notes { heldPitchCounts[pitch, default: 0] += 1 }
         }
 
         private static let expressionArrowKeys: Set<UIKeyboardHIDUsage> = [
