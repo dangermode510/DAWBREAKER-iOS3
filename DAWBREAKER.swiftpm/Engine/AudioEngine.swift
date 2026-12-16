@@ -1345,6 +1345,7 @@ final class AudioEngine {
         let liveMIDI = LowLatency.liveMIDIIndices(target: liveMIDITarget, ids: project.tracks.map(\.id),
                                                    isMIDI: project.tracks.map { $0.kind == .midi }, roots: midiRoots)
         var lowLatencyChannels = Set<UUID>()
+        var liveMIDIChannels = Set<UUID>()
         let livePaths = LowLatency.livePaths(audioMonitoring: monitoringWanted && !monitorHeld,
                                              liveMIDI: !liveMIDI.isEmpty, lowLatencyMode: lowLatencyMode)
         if livePaths.audio || livePaths.midi {
@@ -1355,6 +1356,11 @@ final class AudioEngine {
                                                 trackCount: project.tracks.count)
             for c in path.channels where c < channels.count { lowLatencyChannels.insert(channels[c].id) }
             if path.master { lowLatencyChannels.insert(project.master.id) }
+            // Keep the MIDI route's ceiling independent of the audio monitoring preference.
+            let midiPath = LowLatency.monitoredPath(monitored: liveMIDI.sorted(), targets: routing.targets, sends: sendLists,
+                                                    trackCount: project.tracks.count)
+            for c in midiPath.channels where c < channels.count { liveMIDIChannels.insert(channels[c].id) }
+            if midiPath.master { liveMIDIChannels.insert(project.master.id) }
         }
         let lowLatencyLimit = lowLatencyLimitMilliseconds
         var bypassedForLatency = Set<UUID>()
@@ -1564,7 +1570,7 @@ final class AudioEngine {
                 // Low Latency Mode: over the limit on the monitored path = bypassed while monitoring
                 // (the project keeps the slot as it was; the rack says why it is out).
                 let latencyBypass = lowLatencyChannels.contains(track.id)
-                    && LowLatency.bypasses(latencySamples: sn.processor.latencySamples, limitMilliseconds: lowLatencyLimit, sampleRate: sampleRate)
+                    && LowLatency.bypasses(latencySamples: sn.processor.latencySamples, limitMilliseconds: liveMIDIChannels.contains(track.id) ? min(lowLatencyLimit, LowLatency.defaultLimitMilliseconds) : lowLatencyLimit, sampleRate: sampleRate)
                 if latencyBypass && !effectiveBypass { bypassedForLatency.insert(slot.instanceID) }
                 let finalBypass = effectiveBypass || latencyBypass || globalFXBypass
                 if reused {
