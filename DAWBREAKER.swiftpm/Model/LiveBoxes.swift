@@ -127,7 +127,7 @@ final class ArrangeScroll: ObservableObject {
     private var batchingViewport = false
     @Published var beats: Double = 0 { didSet { if beats != oldValue { viewportChanged() } } }
     @Published var y: Double = 0 { didSet { if y != oldValue { viewportChanged() } } }
-    @Published var pointsPerBeat: Double = 24 { didSet { if pointsPerBeat != oldValue { viewportChanged() } } }
+    @Published var pointsPerBeat: Double = ZoomGrid.initialPointsPerBeat { didSet { if pointsPerBeat != oldValue { viewportChanged() } } }
     private func viewportChanged() {
         guard !batchingViewport else { return }
         page.follow(beats: beats, y: y, pointsPerBeat: pointsPerBeat)
@@ -181,7 +181,7 @@ final class TrackRevealBox: ObservableObject {
 /// The Tracks area's scroll rounded to pages (Model/Timeline.swift › ArrangePage). Published
 /// only when the page changes, or on a zoom step.
 final class ArrangePageBox: ObservableObject {
-    @Published private(set) var value = ArrangePage(beats: 0, y: 0, pointsPerBeat: 24)
+    @Published private(set) var value = ArrangePage(beats: 0, y: 0, pointsPerBeat: ZoomGrid.initialPointsPerBeat)
     func follow(beats: Double, y: Double, pointsPerBeat: Double) {
         let next = ArrangePage(beats: beats, y: y, pointsPerBeat: pointsPerBeat)
         if next != value { value = next }
