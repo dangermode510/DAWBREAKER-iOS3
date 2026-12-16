@@ -311,7 +311,7 @@ struct ClipTile: View {
     var midiPlaybackSpans: [MixerClipSpan] = []
     var midiPlaybackEnabled = true
     @Environment(\.meterShown) private var viewport
-    @State private var playingClip: MixerClipPreview?
+    @State private var playingClip: MixerClipPreview? = nil
     @SessionRef private var session: Session
     // DisplayClock itself does not publish; its TransportPositionBox updates the
     // Core Animation line only, never the whole mixer strip or clip preview.
@@ -322,7 +322,7 @@ struct ClipTile: View {
         // the one under the finger, never every strip.
         let look = MixerClipDrag.shared.watch(track: trackID, kind: kind)
         Watching(look) { tile(look.state, clip: playingClip ?? clip) }
-            .onReceive(clock.position.$value) { updatePlayingClip($0) }
+            .onReceive(clock.playheadPosition.$value) { updatePlayingClip($0) }
             .onChange(of: midiPlaybackSpans) { _ in updatePlayingClip(clock.position.value, force: true) }
             .onChange(of: midiPlaybackEnabled) { _ in updatePlayingClip(clock.position.value, force: true) }
             .onReceive(viewport.$on) { on in
