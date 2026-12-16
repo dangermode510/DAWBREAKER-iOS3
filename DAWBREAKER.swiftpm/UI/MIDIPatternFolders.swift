@@ -40,12 +40,11 @@ struct MIDIPatternRow: View {
     var depth = 1
 
     var body: some View {
-        // Name, then the chords (up to two lines), then key · tempo · length on a line of
-        // their own: nothing sits beside the text, so nothing is cut at the row's right edge.
-        MIDIFileRowLayout(icon: pattern.icon, title: pattern.title, lines: [pattern.chordLine],
-                          details: pattern.details, url: MIDIPatternLibrary.url(pattern), depth: depth)
+        // Keep the original name; show compact key, ordered degrees and tempo only.
+        MIDIFileRowLayout(icon: pattern.icon, title: pattern.title, lines: [pattern.browserMetadata],
+                          details: "", url: MIDIPatternLibrary.url(pattern), depth: depth, wrapMetadata: true)
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("\(pattern.title), \(pattern.genre) \(pattern.part.lowercased()), \(pattern.key), \(pattern.bpm) BPM, \(pattern.bars) bars. Chords \(pattern.chords.joined(separator: ", ")).")
+            .accessibilityLabel("\(pattern.title), \(pattern.genre) \(pattern.part.lowercased()), \(pattern.key), degrees \(pattern.degreeLine), \(pattern.bpm) BPM.")
             .accessibilityHint("Drag onto the Tracks area to add it: Import Tempo or Match Project Tempo.")
             .dawContextMenu {
                 FavoriteMenuButton(id: pattern.favoriteID)
@@ -70,6 +69,7 @@ struct MIDIFileRowLayout: View {
     let details: String
     let url: URL?
     var depth = 0
+    var wrapMetadata = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -80,7 +80,7 @@ struct MIDIFileRowLayout: View {
                     .lineLimit(2).truncationMode(.middle).fixedSize(horizontal: false, vertical: true)
                 ForEach(lines.filter { !$0.isEmpty }, id: \.self) { line in
                     Text(line).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(wrapMetadata ? nil : 2).fixedSize(horizontal: false, vertical: true)
                 }
                 if !details.isEmpty {
                     Text(details).font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
