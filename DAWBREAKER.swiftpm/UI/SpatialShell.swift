@@ -201,11 +201,20 @@ struct SpatialBar: View {
 /// theme changes. Reduce Transparency: the work areas and panes over it are solid anyway.
 struct ShellBackdrop: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
+    @AppStorage("DAWBREAKER.BackdropHue") private var hue = 0.60
+    @AppStorage("DAWBREAKER.CustomBackdrop") private var custom = false
 
     var body: some View {
         let p = paletteWatch
         Group {
-            if p.spatial {
+            if custom && !p.solidGlass {
+                let light = p.isLight
+                LinearGradient(colors: [Color(hue: hue, saturation: light ? 0.34 : 0.76, brightness: light ? 0.96 : 0.72),
+                                        Color(hue: hue, saturation: light ? 0.42 : 0.84, brightness: light ? 0.76 : 0.30),
+                                        Color(hue: hue, saturation: light ? 0.48 : 0.88, brightness: light ? 0.60 : 0.12)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .overlay { Rectangle().fill(p.canvas.opacity(p.spatial ? SpatialLook.veilOpacity(p) : 0.2)) }
+            } else if p.spatial {
                 Rectangle().fill(SpatialLook.backdrop(p))
                     .overlay { Rectangle().fill(p.canvas.opacity(SpatialLook.veilOpacity(p))) }
             } else {
