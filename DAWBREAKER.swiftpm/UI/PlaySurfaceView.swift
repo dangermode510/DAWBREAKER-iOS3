@@ -482,8 +482,15 @@ private struct PlayChordSurface: View {
                             let rect = CGRect(x: x + 1, y: y + 1, width: max(0, cellW - 2), height: max(0, cellH - 2))
                             let black = [1, 3, 6, 8, 10].contains(chord.root)
                             let lit = active?.root == chord.root && active?.shapeID == chord.shapeID
-                            let fill = lit ? paletteWatch.accent : (black ? Color(white: 0.24) : Color(white: 0.76))
-                            let ink: Color = lit ? Hardware.onAccent : (black ? .white : .black)
+                            let keyRow = session.playSurfaceTypingBank == 2
+                                ? (row == min(6, max(1, rows)) ? 0 : -1)
+                                : row
+                            let typingKey = session.playSurfaceChordTyping && SurfaceChordTyping.keys.indices.contains(keyRow)
+                                ? SurfaceChordTyping.keys[keyRow][col].lowercased() : ""
+                            let hardwareHeld = !typingKey.isEmpty && session.playSurfaceHeldChordInputs.contains(typingKey)
+                            let padLit = lit || hardwareHeld
+                            let fill = padLit ? paletteWatch.accent : (black ? Color(white: 0.24) : Color(white: 0.76))
+                            let ink: Color = padLit ? Hardware.onAccent : (black ? .white : .black)
                             ctx.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(fill))
                             let keyRow = session.playSurfaceTypingBank == 2
                                 ? (row == min(6, max(1, rows)) ? 0 : -1)
