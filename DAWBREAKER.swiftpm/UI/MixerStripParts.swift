@@ -340,7 +340,7 @@ struct ClipTile: View {
             return
         }
         let beat = t.positionBeats
-        let id = midiPlaybackSpans.first(where: { $0.contains(beat) })?.regionID
+        let id = MixerClipSpan.active(at: beat, in: midiPlaybackSpans)?.regionID
         guard force || id != playingClip?.regionID else { return }
         let next = id.flatMap { session.project.track(trackID)?.region($0) }.map { session.mixerClipPreview($0) }
         if next != playingClip { playingClip = next }
