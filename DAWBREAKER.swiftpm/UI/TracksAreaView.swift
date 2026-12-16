@@ -332,7 +332,7 @@ struct TracksAreaView: View {
                 // Mute all tracks, or unmute everything while anything is muted (global Mute).
                 MuteAllKey(anyMute: session.anyMute, hasTracks: !session.project.tracks.isEmpty, height: fit.strip ? 22 : 26) { session.toggleMuteAll() }
                 // Solo off on every track; lit while anything is soloed (global Solo).
-                SoloAllKey(anySolo: session.anySolo, height: fit.strip ? 22 : 26) { session.clearAllSolos() }
+                SoloAllKey(anySolo: session.anySolo, canRecall: session.canRecallSolo, height: fit.strip ? 22 : 26) { session.clearAllSolos() }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 12)
