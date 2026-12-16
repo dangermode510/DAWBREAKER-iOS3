@@ -918,6 +918,46 @@ extension Session {
     /// first one placed). One undo step.
     /// ROLL on a lane that is off with a clip out makes nothing: it opens that clip.
     /// `rowID`: that lane only (ROLL, NEW). `focus`: the toolbar's picked lane, opened if it got a clip.
+    /// Capture independent copies of the active patterns into the selected cycle.
+    /// Existing clips are never overwritten; the take is one undoable edit.
+    func recordSequencerPatterns(mainID: UUID) {
+        guard let s = project.track(mainID)?.sequencer else { return }
+        let tr = project.transport
+        let start = tr.loopEnabled ? tr.loopStartBeats : 0
+        let length = tr.loopEnabled ? tr.loopEndBeats - start : s.patternLengthBeats
+        guard length > 0 else { return }
+        var clips: [UUID: Region] = [:]
+        for row in project.sequencerRows(mainID) {
+            guard BeatGrid.lanePlaysSteps(row.seqLane, regions: row.regions, mode: project.editLaneMode(mainID)) else { continue }
+            let notes = Project.lanePattern(row, settings: s)
+            guard !notes.isEmpty else { continue }
+            guard !row.regions.contains(where: { $0.kind == .midi && $0.startBeats < start + length && $0.endBeats > start }) else {
+                flash("CHOOSE AN EMPTY RECORDING RANGE")
+                return
+            }
+            var clip = BeatGrid.clip(name: row.name, notes: notes, settings: s, at: start)
+            clip.lengthBeats = length
+            clip.looped = true
+            clip.loopLengthBeats = s.patternLengthBeats
+            clips[row.id] = clip
+        }
+        guard !clips.isEmpty else { flash("LIGHT SOME STEPS FIRST"); return }
+        let captured = clips
+        edit("Record sequencer patterns") { p in
+            for (id, clip) in captured {
+                p.update(id) { t in
+                    t.regions.append(clip)
+                    var lane = t.seqLane ?? BeatLane()
+                    lane.clipIDs = (lane.clipIDs ?? []) + [clip.id]
+                    lane.overrides = false
+                    t.seqLane = lane
+                }
+            }
+        }
+        growSong(to: start + length)
+        flash("SEQUENCER PATTERNS RECORDED")
+    }
+
     func placeSequencerClips(mainID: UUID, rowID: UUID? = nil, focus: UUID? = nil) {
         guard let main = project.track(mainID), let s = main.sequencer else { return }
         if let rowID, let row = project.track(rowID), let lane = row.seqLane, let clip = lane.newestClip(in: row.regions),
