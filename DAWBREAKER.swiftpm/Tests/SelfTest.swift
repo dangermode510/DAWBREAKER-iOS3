@@ -386,6 +386,27 @@ enum SelfTest {
             check(false, "project encode/decode threw: \(error)")
         }
 
+        // A malformed/legacy session must never let two channels reuse one DSP identity.
+        // This is the exact failure mode that can make a Gain insert on one track affect another.
+        var sharedIdentityProject = Project.new(name: "SharedDSPIdentity")
+        sharedIdentityProject.tracks = [Track(name: "GAIN SOURCE", kind: .audio), Track(name: "OTHER TRACK", kind: .audio)]
+        let sharedGain = RackSlot(source: .internalModule(typeID: TrimProcessor.descriptor.typeID),
+                                  parameters: TrimProcessor.descriptor.defaults)
+        sharedIdentityProject.tracks[0].rack.slots[Rack.slotCount] = sharedGain
+        sharedIdentityProject.tracks[1].rack.slots[Rack.slotCount] = sharedGain
+        sharedIdentityProject.tracks[1].automation = [
+            AutomationLane(target: .parameter(instance: sharedGain.instanceID, id: TrimProcessor.P.input))
+        ]
+        if let isolated = try? ProjectStore.migrate(sharedIdentityProject),
+           let firstID = isolated.tracks[0].rack.slots[Rack.slotCount]?.instanceID,
+           let secondID = isolated.tracks[1].rack.slots[Rack.slotCount]?.instanceID {
+            check(firstID != secondID, "R DSP ISOLATION: identical plug-in IDs on separate tracks must be repaired to independent instances")
+            check(isolated.tracks[1].automation.first?.target == .parameter(instance: secondID, id: TrimProcessor.P.input),
+                  "R DSP ISOLATION: automation must follow the repaired plug-in identity on its own track")
+        } else {
+            check(false, "R DSP ISOLATION: a project with duplicate plug-in IDs must still open")
+        }
+
         // The old Step Sequencer MIDI FX was removed (2026-11-06): an old project that used it
         // opens with its MIDI regions kept and the MIDI FX slot left empty. BreaKing
         // ("danger.breakboss") is built in: its instrument opens as BreaKing.
