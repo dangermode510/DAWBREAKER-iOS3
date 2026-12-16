@@ -204,6 +204,10 @@ extension Session {
     func recordButton() {
         learnTouched(.command(.record))
         if takeInProgress { stop(); return }
+        if let id = selectedChannelID, let mainID = project.sequencerMainID(for: id) {
+            recordSequencerPatterns(mainID: mainID)
+            return
+        }
         guard let id = selectedChannelID, let t = project.track(id), t.kind == .midi || t.kind == .audio else {
             flash("SELECT A MIDI OR AUDIO TRACK TO RECORD"); return
         }
