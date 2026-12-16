@@ -68,13 +68,21 @@ struct PlaySurfaceView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            ScrollView(.horizontal, showsIndicators: false) { header.fixedSize(horizontal: true, vertical: false) }
             Rectangle().fill(Hardware.hairline).frame(height: 1)
-            scaleLockBar
+            ScrollView(.horizontal, showsIndicators: false) { scaleLockBar.fixedSize(horizontal: true, vertical: false) }
             if midiTrackID != nil {
-                PlayKeyboard(session: session, lowestPitch: 12 * (lowestOctave + 1), octaves: octaves, velocity: velocity,
-                             key: session.project.key)
-                    .padding(8)
+                GeometryReader { geo in
+                    VStack(spacing: 4) {
+                        PlayChordSurface(octave: lowestOctave)
+                            .frame(height: max(0, geo.size.height * 0.57))
+                        PlayKeyboard(session: session, lowestPitch: 12 * (lowestOctave + 1),
+                                     octaves: min(octaves, 9 - lowestOctave), velocity: velocity,
+                                     key: session.project.key)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+                .padding(8)
             } else {
                 VStack(spacing: 8) {
                     EngravedLabel(text: "PLAY SURFACE", size: 11, color: Hardware.textSecondary)
@@ -382,5 +390,207 @@ private struct PlayKeyboard: UIViewRepresentable {
             for (p, _) in downCount { session?.liveNoteOff(p) }
             held.removeAll(); downCount.removeAll(); setNeedsDisplay()
         }
+    }
+}
+
+
+// MARK: - Chord performance surface
+// One gesture owns the entire grid, so sliding between strips releases the previous
+// voicing and triggers the next. No transport polling or audio-thread UI work.
+private struct SurfaceChord: Codable, Equatable, Hashable {
+    var root: Int
+    var shapeID: String
+    var inversion: Int = 0
+    var shape: ChordShape? { ChordShape.all.first { $0.id == shapeID } }
+    var label: String { MusicalKey.noteNames[(root % 12 + 12) % 12] + (shape?.symbol ?? "") }
+
+    func pitches(octave: Int, bass: Int) -> [Int] {
+        guard let shape else { return [] }
+        let base = 12 * (octave + 1) + root
+        var notes = shape.tones.map { base + $0 }.sorted()
+        guard !notes.isEmpty else { return [] }
+        for _ in 0..<max(0, min(2, inversion)) { notes.append(notes.removeFirst() + 12); notes.sort() }
+        for _ in 0..<max(0, min(2, -inversion)) { notes.insert(notes.removeLast() - 12, at: 0); notes.sort() }
+        if bass != 0 { notes.append(base + bass) }
+        return Array(Set(notes.filter { (0...127).contains($0) })).sorted()
+    }
+}
+
+private struct PlayChordSurface: View {
+    @EnvironmentObject private var session: Session
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let octave: Int
+    @AppStorage("DAWBREAKER.ChordSurface.custom") private var stored = Data()
+    @AppStorage("DAWBREAKER.ChordSurface.rows") private var rows = 3
+    @AppStorage("DAWBREAKER.ChordSurface.fifths") private var fifths = true
+    @AppStorage("DAWBREAKER.ChordSurface.root") private var fixedRoot = -1
+    @AppStorage("DAWBREAKER.ChordSurface.bass") private var bass = 0
+    @AppStorage("DAWBREAKER.ChordSurface.quality") private var quality = "Triad"
+    @State private var learning = false
+    @State private var chordTrackInput = false
+    @State private var lastCustom: SurfaceChord?
+    @State private var active: SurfaceChord?
+    @State private var sounding: [Int] = []
+    @GestureState private var touching = false
+
+    private var custom: [SurfaceChord] {
+        (try? JSONDecoder().decode([SurfaceChord].self, from: stored)) ?? []
+    }
+    private func save(_ chords: [SurfaceChord]) {
+        if let data = try? JSONEncoder().encode(Array(chords.prefix(12))) { stored = data }
+    }
+    private func learn(_ chord: SurfaceChord) {
+        var list = custom
+        if !list.contains(chord), list.count < 12 { list.append(chord); save(list) }
+        lastCustom = chord
+    }
+    private var tonic: Int { fixedRoot >= 0 ? fixedRoot : session.project.key.root }
+    private var roots: [Int] {
+        fifths ? (0..<12).map { (tonic + ($0 - 6) * 7 + 84) % 12 } : Array(0..<12)
+    }
+    private var shapes: [ChordShape] {
+        switch quality {
+        case "7": return [.major7, .minor7, .dominant7, .diminished7, .halfDiminished7, .minorMajor7]
+        case "Sus": return [.sus2, .sus4, .sevenSus4, .add9, .minorAdd9, .power]
+        case "Dim": return [.diminished, .halfDiminished7, .diminished7, .minor, .flat5, .minor7]
+        case "Alt": return [.augmented, .altered, .flat9, .sharp9, .major9, .minor9]
+        default: return [.major, .minor, .power, .sus2, .sus4, .diminished]
+        }
+    }
+    private var grid: [[SurfaceChord]] {
+        let predefined = shapes.prefix(min(6, max(1, rows))).map { shape in
+            roots.map { SurfaceChord(root: $0, shapeID: shape.id) }
+        }
+        return custom.isEmpty ? predefined : predefined + [custom]
+    }
+
+    var body: some View {
+        VStack(spacing: 3) {
+            controls
+            GeometryReader { geo in
+                let vertical = geo.size.width < 500
+                let chords = grid
+                let columns = vertical ? chords.count : 12
+                let lines = vertical ? 12 : chords.count
+                let cellW = geo.size.width / CGFloat(max(1, columns))
+                let cellH = geo.size.height / CGFloat(max(1, lines))
+                Canvas { ctx, _ in
+                    for row in chords.indices {
+                        for col in chords[row].indices {
+                            let chord = chords[row][col]
+                            let x = CGFloat(vertical ? row : col) * cellW
+                            let y = CGFloat(vertical ? col : row) * cellH
+                            let rect = CGRect(x: x + 1, y: y + 1, width: max(0, cellW - 2), height: max(0, cellH - 2))
+                            let black = [1, 3, 6, 8, 10].contains(chord.root)
+                            let lit = active?.root == chord.root && active?.shapeID == chord.shapeID
+                            let fill = lit ? paletteWatch.accent : (black ? Color(white: 0.24) : Color(white: 0.76))
+                            let ink: Color = lit ? Hardware.onAccent : (black ? .white : .black)
+                            ctx.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(fill))
+                            ctx.draw(Text(chord.label).font(.system(size: max(7, min(12, cellH * 0.48)), weight: .medium)).foregroundStyle(ink),
+                                     at: CGPoint(x: rect.midX, y: rect.midY))
+                        }
+                    }
+                }
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .updating($touching) { _, state, _ in state = true }
+                    .onChanged { value in
+                        let point = value.location
+                        guard cellW > 0, cellH > 0, point.x >= 0, point.y >= 0,
+                              point.x < geo.size.width, point.y < geo.size.height else { release(); return }
+                        let x = Int(point.x / cellW), y = Int(point.y / cellH)
+                        let row = vertical ? x : y, col = vertical ? y : x
+                        guard chords.indices.contains(row), chords[row].indices.contains(col) else { release(); return }
+                        var chord = chords[row][col]
+                        let part = vertical ? 1 - (point.y / cellH - CGFloat(y)) : point.x / cellW - CGFloat(x)
+                        chord.inversion += part < 0.28 ? -1 : part > 0.72 ? 1 : 0
+                        press(chord, customRow: row >= min(6, max(1, rows)))
+                    }
+                    .onEnded { _ in release() })
+            }
+        }
+        .onChange(of: touching) { if !$0 { release() } }
+        .onChange(of: session.selectedChannelID) { _ in release() }
+        .onDisappear { release() }
+    }
+
+    private var controls: some View {
+        HStack(spacing: 5) {
+            ForEach(["7", "Sus", "Dim", "Alt"], id: \.self) { type in
+                Button { release(); quality = quality == type ? "Triad" : type } label: {
+                    Text(type).font(.system(size: 11, weight: .semibold))
+                        .padding(.horizontal, 8).frame(height: 24)
+                        .background(RoundedRectangle(cornerRadius: 4).fill(quality == type ? paletteWatch.accent : Hardware.control))
+                        .foregroundStyle(quality == type ? Hardware.onAccent : Hardware.textPrimary)
+                }.buttonStyle(.plain)
+            }
+            Spacer(minLength: 0)
+            Button { chordTrackInput.toggle() } label: {
+                Image(systemName: "music.note.list").foregroundStyle(chordTrackInput ? paletteWatch.accent : Hardware.textPrimary)
+            }.buttonStyle(.plain).accessibilityLabel("Chord Track Input")
+            Menu {
+                Menu("Rows") { ForEach(1...6, id: \.self) { n in Button("\(n)") { rows = n } } }
+                Menu("Bass") {
+                    Button("Off") { bass = 0 }
+                    Button("-12") { bass = -12 }
+                    Button("-24") { bass = -24 }
+                }
+                Menu("Layout") {
+                    Button("Circle of Fifths") { fifths = true }
+                    Button("Chromatic") { fifths = false }
+                }
+                Menu("Root") {
+                    Button("Auto") { fixedRoot = -1 }
+                    ForEach(0..<12, id: \.self) { n in Button(ChordSpelling.flats[n]) { fixedRoot = n } }
+                }
+                Button(learning ? "Stop Learning" : "Learn Chords") { learning.toggle() }
+                Button("Define Chords from Chord Track") {
+                    var list: [SurfaceChord] = []
+                    for event in session.project.chordTrack {
+                        let chord = SurfaceChord(root: event.root, shapeID: event.shapeID)
+                        if !list.contains(chord) { list.append(chord) }
+                    }
+                    save(list)
+                }
+                Button("Define Chords from Key") {
+                    let key = session.project.key
+                    let mask = key.mask
+                    let roots = (0..<12).map { (key.root + $0 * 7) % 12 }
+                    var list: [SurfaceChord] = []
+                    for root in roots where (mask & (UInt16(1) << UInt16(root))) != 0 {
+                        if let shape = [ChordShape.major, .minor, .diminished, .augmented].first(where: { shape in
+                            shape.classes.allSatisfy { (mask & (UInt16(1) << UInt16((root + $0) % 12))) != 0 }
+                        }) { list.append(SurfaceChord(root: root, shapeID: shape.id)) }
+                    }
+                    save(list)
+                }
+                Button("Delete Last Pressed Custom Chord", role: .destructive) {
+                    if let lastCustom { save(custom.filter { $0 != lastCustom }) }
+                }
+                Button("Delete All Custom Chords", role: .destructive) { save([]); lastCustom = nil }
+            } label: {
+                Image(systemName: learning ? "plus.circle.fill" : "ellipsis").font(.system(size: 15, weight: .bold))
+                    .frame(width: 32, height: 24)
+            }.accessibilityLabel("Chord Strip Options")
+        }
+    }
+
+    private func press(_ chord: SurfaceChord, customRow: Bool) {
+        guard active != chord else { return }
+        release()
+        active = chord
+        if customRow { lastCustom = chord }
+        if learning || session.optionHeld { learn(chord) }
+        if chordTrackInput {
+            session.setChord(at: session.playheadBeats, root: chord.root, shapeID: chord.shapeID)
+        }
+        sounding = chord.pitches(octave: octave, bass: bass)
+        for p in sounding { session.liveNoteOn(p, velocity: session.noteVelocity) }
+    }
+
+    private func release() {
+        for p in sounding { session.liveNoteOff(p) }
+        sounding.removeAll(keepingCapacity: true)
+        active = nil
     }
 }
