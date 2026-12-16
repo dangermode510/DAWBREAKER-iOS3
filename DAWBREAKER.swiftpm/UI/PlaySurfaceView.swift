@@ -422,7 +422,7 @@ private struct PlayChordSurface: View {
     let octave: Int
     @AppStorage("DAWBREAKER.ChordSurface.custom") private var stored = Data()
     @AppStorage("DAWBREAKER.ChordSurface.rows") private var rows = 3
-    @AppStorage("DAWBREAKER.ChordSurface.fifths") private var fifths = true
+    @AppStorage("DAWBREAKER.ChordSurface.layout") private var layout = SurfaceChordLayout.scaleDegree
     @AppStorage("DAWBREAKER.ChordSurface.root") private var fixedRoot = -1
     @AppStorage("DAWBREAKER.ChordSurface.bass") private var bass = 0
     @AppStorage("DAWBREAKER.ChordSurface.quality") private var quality = "Triad"
@@ -445,8 +445,8 @@ private struct PlayChordSurface: View {
         lastCustom = chord
     }
     private var grid: [[SurfaceChord]] {
-        SurfaceChordTyping.grid(tonic: fixedRoot >= 0 ? fixedRoot : session.project.key.root,
-                                fifths: fifths, quality: quality, rows: rows, custom: custom)
+        SurfaceChordTyping.grid(tonic: layout == .circleOfFifths && fixedRoot >= 0 ? fixedRoot : session.project.key.root,
+                                layout: layout, quality: quality, rows: rows, custom: custom)
     }
 
     var body: some View {
@@ -539,13 +539,17 @@ private struct PlayChordSurface: View {
                     Button("-24") { bass = -24 }
                 }
                 Menu("Layout") {
-                    Button("Circle of Fifths") { fifths = true }
-                    Button("Chromatic") { fifths = false }
+                    Picker("Layout", selection: $layout) {
+                        ForEach(SurfaceChordLayout.allCases, id: \.self) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
                 }
                 Menu("Root") {
                     Button("Auto") { fixedRoot = -1 }
                     ForEach(0..<12, id: \.self) { n in Button(ChordSpelling.flats[n]) { fixedRoot = n } }
                 }
+                .disabled(layout != .circleOfFifths)
                 Button(learning ? "Stop Learning" : "Learn Chords") { learning.toggle() }
                 Button("Define Chords from Chord Track") {
                     var list: [SurfaceChord] = []
@@ -599,6 +603,30 @@ private struct PlayChordSurface: View {
 }
 
 
+/// Scale Degree is tonic-relative chromatic order (all twelve pitch classes),
+/// not a seven-note diatonic scale. Existing installations default to this mode
+/// too: the old Boolean preference is intentionally not read.
+enum SurfaceChordLayout: String, CaseIterable {
+    case scaleDegree, circleOfFifths, chromatic
+
+    var title: String {
+        switch self {
+        case .scaleDegree: return "Scale Degree"
+        case .circleOfFifths: return "Circle of Fifths"
+        case .chromatic: return "Chromatic"
+        }
+    }
+
+    func roots(tonic: Int) -> [Int] {
+        let root = ((tonic % 12) + 12) % 12
+        switch self {
+        case .scaleDegree: return (0..<12).map { (root + $0) % 12 }
+        case .circleOfFifths: return (0..<12).map { (root + ($0 - 6) * 7 + 84) % 12 }
+        case .chromatic: return Array(0..<12)
+        }
+    }
+}
+
 /// One layout shared by the visible strips and both hardware keyboard input paths.
 enum SurfaceChordTyping {
     // P stays the global Play Surface toggle. Backslash replaces its chord slot;
@@ -611,7 +639,11 @@ enum SurfaceChordTyping {
     static let inputs = Set(keys.flatMap { $0 })
 
     static func grid(tonic: Int, fifths: Bool, quality: String, rows: Int, custom: [SurfaceChord]) -> [[SurfaceChord]] {
-        let roots = fifths ? (0..<12).map { (tonic + ($0 - 6) * 7 + 84) % 12 } : Array(0..<12)
+        grid(tonic: tonic, layout: fifths ? .circleOfFifths : .chromatic, quality: quality, rows: rows, custom: custom)
+    }
+
+    static func grid(tonic: Int, layout: SurfaceChordLayout = .scaleDegree, quality: String, rows: Int, custom: [SurfaceChord]) -> [[SurfaceChord]] {
+        let roots = layout.roots(tonic: tonic)
         let shapes: [ChordShape]
         switch quality {
         case "7": shapes = [.dominant7, .minor7, .major7, .diminished7, .halfDiminished7, .minorMajor7]
@@ -630,13 +662,14 @@ enum SurfaceChordTyping {
         guard let row = keys.firstIndex(where: { $0.contains(input) }),
               let col = keys[row].firstIndex(of: input) else { return nil }
         let fixedRoot = defaults.object(forKey: "DAWBREAKER.ChordSurface.root") as? Int ?? -1
-        let fifths = defaults.object(forKey: "DAWBREAKER.ChordSurface.fifths") as? Bool ?? true
+        let layout = defaults.string(forKey: "DAWBREAKER.ChordSurface.layout")
+            .flatMap(SurfaceChordLayout.init(rawValue:)) ?? .scaleDegree
         let quality = defaults.string(forKey: "DAWBREAKER.ChordSurface.quality") ?? "Triad"
         let rows = defaults.object(forKey: "DAWBREAKER.ChordSurface.rows") as? Int ?? 3
         let custom = defaults.data(forKey: "DAWBREAKER.ChordSurface.custom")
             .flatMap { try? JSONDecoder().decode([SurfaceChord].self, from: $0) } ?? []
-        let chords = grid(tonic: fixedRoot >= 0 ? fixedRoot : projectRoot, fifths: fifths,
-                          quality: quality, rows: rows, custom: custom)
+        let chords = grid(tonic: layout == .circleOfFifths && fixedRoot >= 0 ? fixedRoot : projectRoot,
+                          layout: layout, quality: quality, rows: rows, custom: custom)
         if bank == 2 && (custom.isEmpty || row != 0) { return nil }
         let index = bank == 2 ? min(6, max(1, rows)) : bank * 3 + row
         guard chords.indices.contains(index), chords[index].indices.contains(col) else { return nil }
