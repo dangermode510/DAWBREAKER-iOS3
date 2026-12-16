@@ -49,8 +49,8 @@ struct RootView: View {
         }
         return FloatingControlClearance.bottom(
             homeInset: homeInset,
-            playSurfaceHeight: session.playSurfaceOpen ? session.playSurfaceHeight(screen: windowHeight) : 0,
-            dockBarHeight: session.playSurfaceOpen ? Session.dockBarHeight : 0,
+            playSurfaceHeight: 0,
+            dockBarHeight: 0,
             quickTrackHeight: dockHeight)
     }
 
@@ -213,22 +213,7 @@ struct RootView: View {
             // The tour card still docks normally; the floating navigation doesn't
             // reserve a bar or change the height of any editor, mixer or track.
             GetStartedDock(guide: session.getStarted)
-            // Play Surfaces remains a real, playable dock. The floating circles
-            // move above its title/keys instead of blocking touch notes.
-            // (364 pt alone, ~31 % of the screen while another window is open).
-            if session.playSurfaceOpen {
-                VStack(spacing: 0) {
-                    dockBar(title: "PLAY SURFACES", height: $session.playHeight,
-                           shown: { Double(session.playSurfaceHeight(screen: windowHeight)) },
-                           close: { session.playSurfaceOpen = false },
-                           maxHeight: min(520, Double(session.playSurfaceCap(screen: windowHeight))))
-                    PlaySurfaceView().frame(height: session.playSurfaceHeight(screen: windowHeight)).clipped().dawMenuClip().contentShape(Rectangle())
-                }
-                .tourSpot(.playSurfaceWindow)
-                .transition(.dockWindow)
-            }
         }
-        .motion(.dock, open: session.playSurfaceOpen)
         // Full bleed to the home-indicator edge, even with no docks open. The
         // floating controls aren't a layout child and don't shrink the Tracks area.
         .ignoresSafeArea(.container, edges: .bottom)
