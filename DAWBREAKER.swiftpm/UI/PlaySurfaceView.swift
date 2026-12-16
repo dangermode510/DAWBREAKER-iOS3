@@ -1,4 +1,11 @@
 import SwiftUI
+import Combine
+
+/// Isolated controller values: changing a wheel redraws only the expression rail.
+final class PlaySurfaceExpression: ObservableObject {
+    @Published var pitch = 8192
+    @Published var modulation = 0
+}
 
 // A native workspace window; opening P never changes the arrangement's layout.
 struct PlaySurfaceLayer: View {
@@ -73,13 +80,17 @@ struct PlaySurfaceView: View {
             ScrollView(.horizontal, showsIndicators: false) { scaleLockBar.fixedSize(horizontal: true, vertical: false) }
             if midiTrackID != nil {
                 GeometryReader { geo in
-                    VStack(spacing: 4) {
-                        PlayChordSurface(octave: lowestOctave)
-                            .frame(height: max(0, geo.size.height * 0.57))
-                        PlayKeyboard(session: session, lowestPitch: 12 * (lowestOctave + 1),
-                                     octaves: min(octaves, 9 - lowestOctave), velocity: velocity,
-                                     key: session.project.key)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    HStack(spacing: 6) {
+                        PlaySurfaceExpressionRail(session: session, expression: session.playSurfaceExpression)
+                            .frame(width: 42)
+                        VStack(spacing: 4) {
+                            PlayChordSurface(octave: lowestOctave)
+                                .frame(height: max(0, geo.size.height * 0.57))
+                            PlayKeyboard(session: session, lowestPitch: 12 * (lowestOctave + 1),
+                                         octaves: min(octaves, 9 - lowestOctave), velocity: velocity,
+                                         key: session.project.key)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
                     }
                 }
                 .padding(8)
@@ -94,6 +105,7 @@ struct PlaySurfaceView: View {
         }
         .background(Hardware.sidePanel)
         .overlay(alignment: .top) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
+        .onDisappear { session.resetPlaySurfaceExpression() }
     }
 
     private var header: some View {
@@ -524,8 +536,15 @@ private struct PlayChordSurface: View {
             }
             Spacer(minLength: 0)
             Button { chordTrackInput.toggle() } label: {
-                Image(systemName: "music.note.list").foregroundStyle(chordTrackInput ? paletteWatch.accent : Hardware.textPrimary)
-            }.buttonStyle(.plain).accessibilityLabel("Chord Track Input")
+                HStack(spacing: 3) {
+                    Image(systemName: "music.note.list")
+                    Text("Chord Track").font(.system(size: 10, weight: .medium)).lineLimit(1)
+                }
+                .foregroundStyle(chordTrackInput ? paletteWatch.accent : Hardware.textPrimary)
+            }.buttonStyle(.plain)
+                .accessibilityLabel("Chord Track Input")
+                .accessibilityValue(chordTrackInput ? "On" : "Off")
+                .accessibilityHint("When on, playing a strip writes its chord to the Chord Track at the playhead")
             Menu {
                 Menu("Typing Rows") {
                     Button("1–3") { session.playSurfaceTypingBank = 0 }
@@ -632,9 +651,9 @@ enum SurfaceChordTyping {
     // P stays the global Play Surface toggle. Backslash replaces its chord slot;
     // slash completes the home row. All rows have twelve physical keys.
     static let keys: [[String]] = [
-        Array("1234567890-=").map(String.init),
         Array("qwertyuio\\[]").map(String.init),
-        Array("asdfghjkl;'/").map(String.init)
+        Array("asdfghjkl;'/").map(String.init),
+        Array("1234567890-=").map(String.init)
     ]
     static let inputs = Set(keys.flatMap { $0 })
 
@@ -674,5 +693,49 @@ enum SurfaceChordTyping {
         let index = bank == 2 ? min(6, max(1, rows)) : bank * 3 + row
         guard chords.indices.contains(index), chords[index].indices.contains(col) else { return nil }
         return chords[index][col]
+    }
+}
+
+
+// The pitch wheel is spring-loaded; the modulation wheel retains its position.
+// Both are actual MIDI controllers, not visual-only controls.
+private struct PlaySurfaceExpressionRail: View {
+    let session: Session
+    @ObservedObject var expression: PlaySurfaceExpression
+
+    var body: some View {
+        VStack(spacing: 5) {
+            wheel("MOD", value: Double(expression.modulation) / 127, color: Hardware.capAmber,
+                  changed: { session.setPlaySurfaceModulation(Int(($0 * 127).rounded())) }, ended: {})
+            wheel("PITCH", value: Double(expression.pitch) / 16383, color: Hardware.accent,
+                  changed: { session.setPlaySurfacePitch(Int(($0 * 16383).rounded())) },
+                  ended: { session.setPlaySurfacePitch(8192) })
+        }
+    }
+
+    private func wheel(_ name: String, value: Double, color: Color,
+                       changed: @escaping (Double) -> Void, ended: @escaping () -> Void) -> some View {
+        VStack(spacing: 2) {
+            Text(name).font(.system(size: 9, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+            GeometryReader { geo in
+                let travel = max(1, geo.size.height - 8)
+                ZStack(alignment: .top) {
+                    RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.82))
+                    Capsule().fill(color).frame(width: 22, height: 3)
+                        .offset(y: 3 + CGFloat(1 - value) * travel)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                    .onChanged { g in changed(min(1, max(0, 1 - Double((g.location.y - 4) / travel)))) }
+                    .onEnded { _ in ended() })
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name == "MOD" ? "Modulation wheel" : "Pitch bend wheel")
+        .accessibilityValue("\(Int((value * 100).rounded())) percent")
+        .accessibilityAdjustableAction { direction in
+            changed(min(1, max(0, value + (direction == .increment ? 0.0625 : -0.0625))))
+        }
     }
 }
