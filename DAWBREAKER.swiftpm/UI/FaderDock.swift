@@ -146,7 +146,7 @@ struct DockFader: View {
     var body: some View {
         GeometryReader { geo in
             let h = geo.size.height
-            let capH: CGFloat = 23
+            let capH = AltFader.capHeight
             let travel = max(1, h - capH)
             let pos = CGFloat(LongFader.position(forDecibels: decibels))
             ZStack(alignment: .top) {
@@ -166,11 +166,12 @@ struct DockFader: View {
                 // Recessed slot
                 Capsule().fill(Color.black.opacity(0.24)).frame(width: 5, height: h - 16).padding(.top, 8)
                 // Cap
-                RoundedRectangle(cornerRadius: 5)
+                RoundedRectangle(cornerRadius: 9)
                     .fill(LinearGradient(colors: [Color.white.opacity(0.32), Color.white.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
-                    .overlay(Rectangle().fill(Hardware.textPrimary).frame(height: 2).padding(.horizontal, 4))
-                    .frame(width: 15, height: capH)
+                    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+                    .overlay(Capsule().fill(paletteWatch.hud ? paletteWatch.accent : paletteWatch.textPrimary)
+                        .frame(width: AltFader.capWidth * 0.56, height: paletteWatch.hud ? 2 : 3))
+                    .frame(width: AltFader.capWidth, height: capH)
                     .offset(y: travel * (1 - pos))
                 // Meter, to the right
                 HStack { Spacer(); MeterLEDStereoBar(meter: meter, segments: 20).frame(height: h) }
