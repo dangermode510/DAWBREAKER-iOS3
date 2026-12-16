@@ -204,7 +204,7 @@ enum ShortcutTable {
         Shortcut(.editing, "Mute / Unmute Selected Clips", "m", .control, label: "Ctrl-M"),
         Shortcut(.editing, "Mute / Unmute Selected Notes (piano roll)", "m", .control, label: "Ctrl-M"),
         Shortcut(.editing, "Repeat Notes (piano roll)", "r", .command, label: "Cmd-R"),
-        Shortcut(.editing, "Quick Quantize (piano roll)", "q", .command, label: "Cmd-Q"),
+        Shortcut(.editing, "Quick Quantize (piano roll)", "q", .control, label: "Ctrl-Q"),
         Shortcut(.editing, "Strum & Expression (piano roll)", "s", .command, label: "Cmd-S"),
         Shortcut(.editing, "Save Project", "s", [.command, .shift], label: "Shift-Cmd-S"),
         Shortcut(.editing, "New Project", "n", .command, label: "Cmd-N"),
