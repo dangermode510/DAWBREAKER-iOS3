@@ -15,6 +15,37 @@ struct TrackInspectorPanel: View {
     @State private var regionQuantizeOpen = true
     @State private var regionDetailsOpen = false
     @State private var inspectorGainOrigins: [UUID: (track: UUID, decibels: Double)]? = nil
+    @State private var pinnedRegionID: UUID? = nil
+    @State private var pinnedTrackID: UUID? = nil
+
+    /// A pinned Inspector follows its original target rather than subsequent selections.
+    private var inspectedRegionTarget: (track: Track, region: Region)? {
+        if let id = pinnedRegionID {
+            for track in session.project.tracks {
+                if let region = track.region(id) { return (track, region) }
+            }
+            return nil
+        }
+        return session.inspectedRegion
+    }
+
+    private var inspectedTrackTarget: Track? {
+        if let id = pinnedTrackID { return session.project.track(id) }
+        return session.selectedChannelID.flatMap { session.project.track($0) }
+    }
+
+    private var inspectorPinned: Bool { pinnedRegionID != nil || pinnedTrackID != nil }
+
+    private func toggleInspectorPin() {
+        if inspectorPinned {
+            pinnedRegionID = nil
+            pinnedTrackID = nil
+        } else if session.inspectorPage == .region, let target = session.inspectedRegion {
+            pinnedRegionID = target.region.id
+        } else if let track = inspectedTrackTarget {
+            pinnedTrackID = track.id
+        }
+    }
 
     // Redraws on drag steps too (Model/GestureBox.swift).
     var body: some View { Watching(session.gesture) { gestureBody } }
@@ -24,7 +55,8 @@ struct TrackInspectorPanel: View {
             header
             if session.inspectorPage == .region {
                 regionPage
-            } else if let id = session.selectedChannelID, let track = session.project.track(id) {
+            } else if let track = inspectedTrackTarget {
+                let id = track.id
                 ScrollView {
                     VStack(spacing: 0) {
                         section("General", open: $generalOpen) { general(track) }
@@ -52,7 +84,7 @@ struct TrackInspectorPanel: View {
 
     private var header: some View {
         // Several tracks selected: the Inspector edits only the focused one (the first picked).
-        let focused = session.selectedChannelID.flatMap { session.project.track($0)?.name } ?? "—"
+        let focused = inspectedTrackTarget?.name ?? "—"
         let many = session.selectedTrackIDs.count
         let name = many > 1 ? "\(focused) · focused of \(many) selected" : focused
         return HStack(spacing: 10) {
@@ -76,11 +108,20 @@ struct TrackInspectorPanel: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Inspector page: \(session.inspectorPage.rawValue)")
-                Text(session.inspectorPage == .region ? (session.inspectedRegion.map { $0.region.name.isEmpty ? $0.track.name : $0.region.name } ?? "No region picked") : name)
+                Text(session.inspectorPage == .region ? (inspectedRegionTarget.map { $0.region.name.isEmpty ? $0.track.name : $0.region.name } ?? "No region picked") : name)
                     .font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
             }
             Spacer()
-            Image(systemName: "pin").font(.system(size: 14)).foregroundStyle(Hardware.textSecondary)
+            Button(action: toggleInspectorPin) {
+                Image(systemName: inspectorPinned ? "pin.fill" : "pin")
+                    .font(.system(size: 14))
+                    .foregroundStyle(inspectorPinned ? paletteWatch.accent : Hardware.textSecondary)
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!inspectorPinned && (session.inspectorPage == .region ? session.inspectedRegion == nil : inspectedTrackTarget == nil))
+            .accessibilityLabel(inspectorPinned ? "Unpin Inspector" : "Pin Inspector")
         }
         .padding(.horizontal, 14).frame(height: 58)
     }
@@ -91,7 +132,7 @@ struct TrackInspectorPanel: View {
     /// Dynamics, Gate Time, Delay; for audio Gain), Quantize (MIDI: the grid and every Q-value),
     /// Details (write into the notes, reset). With several regions selected the rows act on all.
     @ViewBuilder private var regionPage: some View {
-        if let picked = session.inspectedRegion {
+        if let picked = inspectedRegionTarget {
             let track = picked.track, region = picked.region
             ScrollView {
                 VStack(spacing: 0) {
