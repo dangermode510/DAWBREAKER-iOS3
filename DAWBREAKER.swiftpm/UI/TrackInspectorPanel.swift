@@ -232,9 +232,21 @@ struct TrackInspectorPanel: View {
                 }
             }
             row("Smart Tempo") {
-                actionKey("Sync to Project", enabled: session.regionProgress(for: region) == nil) {
-                    session.fitToTempo(regionID: region.id, trackID: track.id)
+                Menu {
+                    Button("Detect File Tempo") {
+                        session.runClipAction(.tempoDetect, regionID: region.id, trackID: track.id)
+                    }
+                    Divider()
+                    Button("Sync Audio to Project") {
+                        session.runClipAction(.matchTrackTempo, regionID: region.id, trackID: track.id)
+                    }
+                    Button("Sync Project to Audio") {
+                        session.runClipAction(.trackMatch, regionID: region.id, trackID: track.id)
+                    }
+                } label: {
+                    pickerKey("Tempo Options…", lit: region.followTempo)
                 }
+                .disabled(session.audioClip(for: region) == nil || session.regionProgress(for: region) != nil)
             }
             row("Stretch Mode") {
                 Menu {
