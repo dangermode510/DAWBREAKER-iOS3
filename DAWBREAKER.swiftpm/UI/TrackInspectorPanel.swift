@@ -266,10 +266,10 @@ struct TrackInspectorPanel: View {
                     }
                     Divider()
                     Button("Sync Audio to Project") {
-                        session.runClipAction(.matchTrackTempo, regionID: region.id, trackID: track.id)
+                        session.fitToTempo(regionID: region.id, trackID: track.id)
                     }
                     Button("Sync Project to Audio") {
-                        session.runClipAction(.trackMatch, regionID: region.id, trackID: track.id)
+                        session.tempoSyncFromAudio(regionID: region.id, trackID: track.id)
                     }
                 } label: {
                     pickerKey("Tempo Options…", lit: region.followTempo)
