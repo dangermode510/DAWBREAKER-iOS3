@@ -649,7 +649,18 @@ struct KeyHost: UIViewRepresentable {
             let notes = Array(Set(pitches)).sorted()
             let newNotes = notes.filter { heldPitchCounts[$0, default: 0] == 0 }
             if chord {
-                guard session?.liveChordOn(newNotes, velocity: session?.noteVelocity ?? 100) == true else { return }
+                // Retrigger shared pitches at the new chord boundary. Transfer ownership
+                // so releasing an older key cannot terminate the newly sounding notes.
+                let shared = notes.filter { heldPitchCounts[$0, default: 0] > 0 }
+                if !shared.isEmpty {
+                    session?.liveChordOff(shared)
+                    let sharedSet = Set(shared)
+                    for key in Array(held.keys) {
+                        held[key]?.removeAll { sharedSet.contains($0) }
+                    }
+                    for pitch in shared { heldPitchCounts[pitch] = nil }
+                }
+                guard session?.liveChordOn(notes, velocity: session?.noteVelocity ?? 100) == true else { return }
             } else {
                 for pitch in newNotes { session?.liveNoteOn(pitch, velocity: session?.noteVelocity ?? 100) }
             }
