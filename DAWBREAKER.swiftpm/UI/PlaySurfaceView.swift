@@ -415,13 +415,14 @@ struct SurfaceChord: Codable, Equatable, Hashable {
     var root: Int
     var shapeID: String
     var inversion: Int = 0
+    var scaleTones: [Int]? = nil
     var shape: ChordShape? { ChordShape.all.first { $0.id == shapeID } }
-    var label: String { MusicalKey.noteNames[(root % 12 + 12) % 12] + (shape?.symbol ?? "") }
+    var label: String { MusicalKey.noteNames[(root % 12 + 12) % 12] + (scaleTones != nil ? " [" + scaleTones!.map(String.init).joined(separator: ",") + "]" : (shape?.symbol ?? "")) }
 
     func pitches(octave: Int, bass: Int) -> [Int] {
-        guard let shape else { return [] }
+        guard let tones = scaleTones ?? shape?.tones else { return [] }
         let base = 12 * (octave + 1) + root
-        var notes = shape.tones.map { base + $0 }.sorted()
+        var notes = tones.map { base + $0 }.sorted()
         guard !notes.isEmpty else { return [] }
         for _ in 0..<max(0, min(2, inversion)) { notes.append(notes.removeFirst() + 12); notes.sort() }
         for _ in 0..<max(0, min(2, -inversion)) { notes.insert(notes.removeLast() - 12, at: 0); notes.sort() }
@@ -460,7 +461,7 @@ private struct PlayChordSurface: View {
     }
     private var grid: [[SurfaceChord]] {
         SurfaceChordTyping.grid(tonic: layout == .circleOfFifths && fixedRoot >= 0 ? fixedRoot : session.project.key.root,
-                                layout: layout, quality: quality, rows: rows, custom: custom)
+                                layout: layout, quality: quality, rows: rows, custom: custom, scale: session.project.key.scale)
     }
 
     var body: some View {
@@ -678,7 +679,41 @@ enum SurfaceChordTyping {
         grid(tonic: tonic, layout: fifths ? .circleOfFifths : .chromatic, quality: quality, rows: rows, custom: custom)
     }
 
-    static func grid(tonic: Int, layout: SurfaceChordLayout = .scaleDegree, quality: String, rows: Int, custom: [SurfaceChord]) -> [[SurfaceChord]] {
+    static func grid(tonic: Int, layout: SurfaceChordLayout = .scaleDegree, quality: String, rows: Int, custom: [SurfaceChord], scale: MusicScale? = nil) -> [[SurfaceChord]] {
+        if layout == .scaleDegree, let scale {
+            let degrees = scale.degrees
+            let count = min(6, max(1, rows))
+            let predefined = (0..<count).map { row in
+                degrees.indices.map { degree -> SurfaceChord in
+                    let root = (tonic + degrees[degree] + 12) % 12
+                    func interval(_ step: Int) -> Int {
+                        let index = degree + step
+                        return degrees[index % degrees.count] + 12 * (index / degrees.count) - degrees[degree]
+                    }
+                    let triad = [0, interval(2), interval(4)]
+                    let seventh = triad + [interval(6)]
+                    var tones = row == 1 ? seventh : triad
+                    if row == count - 1 {
+                        let candidates: [ChordShape]
+                        switch quality {
+                        case "7": tones = seventh; candidates = []
+                        case "Sus": candidates = [.sus4, .sus2]
+                        case "Dim": candidates = [.diminished, .halfDiminished7, .diminished7]
+                        case "Alt": candidates = [.altered, .augmented, .flat9, .sharp9]
+                        default: candidates = []
+                        }
+                        if let shape = candidates.first(where: { shape in
+                            shape.tones.allSatisfy { scale.degrees.contains((degrees[degree] + $0) % 12) }
+                        }) { tones = shape.tones }
+                    }
+                    if let shape = ChordShape.all.first(where: { $0.tones.sorted() == tones.sorted() }) {
+                        return SurfaceChord(root: root, shapeID: shape.id)
+                    }
+                    return SurfaceChord(root: root, shapeID: "", scaleTones: tones)
+                }
+            }
+            return custom.isEmpty ? predefined : predefined + [Array(custom.prefix(12))]
+        }
         let roots = layout.roots(tonic: tonic)
         var shapes = Array([ChordShape.major, .minor, .power, .sus2, .sus4, .diminished].prefix(min(6, max(1, rows))))
         switch quality {
@@ -694,7 +729,7 @@ enum SurfaceChordTyping {
         return custom.isEmpty ? predefined : predefined + [Array(custom.prefix(12))]
     }
 
-    static func chord(input: String, bank: Int, projectRoot: Int, defaults: UserDefaults = .standard) -> SurfaceChord? {
+    static func chord(input: String, bank: Int, projectRoot: Int, defaults: UserDefaults = .standard, scale: MusicScale? = nil) -> SurfaceChord? {
         guard let row = keys.firstIndex(where: { $0.contains(input) }),
               let col = keys[row].firstIndex(of: input) else { return nil }
         let fixedRoot = defaults.object(forKey: "DAWBREAKER.ChordSurface.root") as? Int ?? -1
@@ -705,7 +740,7 @@ enum SurfaceChordTyping {
         let custom = defaults.data(forKey: "DAWBREAKER.ChordSurface.custom")
             .flatMap { try? JSONDecoder().decode([SurfaceChord].self, from: $0) } ?? []
         let chords = grid(tonic: layout == .circleOfFifths && fixedRoot >= 0 ? fixedRoot : projectRoot,
-                          layout: layout, quality: quality, rows: rows, custom: custom)
+                          layout: layout, quality: quality, rows: rows, custom: custom, scale: scale)
         if bank == 2 && (custom.isEmpty || row != 0) { return nil }
         let index = bank == 2 ? min(6, max(1, rows)) : row
         guard chords.indices.contains(index), chords[index].indices.contains(col) else { return nil }
