@@ -565,7 +565,7 @@ struct KeyHost: UIViewRepresentable {
                SurfaceChordTyping.inputs.contains(input) {
                 guard held[code] == nil else { return true }
                 let chord = SurfaceChordTyping.chord(input: input, bank: session.playSurfaceTypingBank,
-                                                     projectRoot: session.project.key.root)
+                                                     projectRoot: session.project.key.root, scale: session.project.key.scale)
                 let bass = UserDefaults.standard.integer(forKey: "DAWBREAKER.ChordSurface.bass")
                 session.playSurfaceHeldChordInputs.insert(input.lowercased())
                 hold(code, pitches: chord?.pitches(octave: session.playSurfaceTypingOctave, bass: bass) ?? [], chord: true)
