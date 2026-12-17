@@ -109,7 +109,10 @@ struct AudioFlexMenuItems: View {
     private struct Grid: Hashable { let name: String; let beats: Double }       // beats < 0: one bar
     private static let sliceGrids = [Grid(name: "1 Bar", beats: -1), Grid(name: "1 Beat", beats: 1),
                                      Grid(name: "1/8 Note", beats: 0.5), Grid(name: "1/16 Note", beats: 0.25)]
-    private static let quantizeGrids = [Grid(name: "1 Beat", beats: 1), Grid(name: "1/8 Note", beats: 0.5), Grid(name: "1/16 Note", beats: 0.25)]
+    private static let quantizeGrids = [Grid(name: "1 Beat", beats: 1), Grid(name: "1/8 Note", beats: 0.5),
+                                        Grid(name: "1/8 Triplet", beats: 1.0 / 3.0), Grid(name: "1/16 Note", beats: 0.25),
+                                        Grid(name: "1/16 Triplet", beats: 1.0 / 6.0), Grid(name: "1/32 Note", beats: 0.125),
+                                        Grid(name: "1/64 Note", beats: 0.0625)]
 
     var body: some View {
         let region = session.project.track(trackID)?.region(regionID)
