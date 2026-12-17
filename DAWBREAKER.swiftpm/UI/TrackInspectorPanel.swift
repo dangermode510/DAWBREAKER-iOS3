@@ -14,6 +14,7 @@ struct TrackInspectorPanel: View {
     @State private var regionGeneralOpen = true
     @State private var regionQuantizeOpen = true
     @State private var regionDetailsOpen = false
+    @State private var inspectorGainOrigins: [UUID: (track: UUID, decibels: Double)]? = nil
 
     // Redraws on drag steps too (Model/GestureBox.swift).
     var body: some View { Watching(session.gesture) { gestureBody } }
@@ -153,8 +154,19 @@ struct TrackInspectorPanel: View {
                 InspectorValueKey(value: now, range: Int(ClipGain.range.lowerBound)...Int(ClipGain.range.upperBound), defaultValue: 0,
                                   text: { $0 == now ? ClipGain.text(region.gainDecibels) : ClipGain.text(Double($0)) },
                                   set: { v, live in
-                                      guard !live else { return }
-                                      session.changeClipGain(regionID: region.id, trackID: track.id, by: Double(v) - region.gainDecibels)
+                                      if live {
+                                          if inspectorGainOrigins == nil {
+                                              inspectorGainOrigins = session.clipGainOrigins(regionID: region.id, trackID: track.id)
+                                          }
+                                          guard let origins = inspectorGainOrigins, let initial = origins[region.id]?.decibels else { return }
+                                          session.setClipGain(origins, delta: Double(v) - initial, anchor: region.id, commit: false)
+                                      } else if let origins = inspectorGainOrigins {
+                                          inspectorGainOrigins = nil
+                                          guard let initial = origins[region.id]?.decibels else { return }
+                                          session.setClipGain(origins, delta: Double(v) - initial, anchor: region.id, commit: true)
+                                      } else {
+                                          session.changeClipGain(regionID: region.id, trackID: track.id, by: Double(v) - region.gainDecibels)
+                                      }
                                   }, pointsPerStep: 6, minWidth: 80)
             }
             row("Transpose") {
