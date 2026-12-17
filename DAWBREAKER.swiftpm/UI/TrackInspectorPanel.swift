@@ -187,28 +187,32 @@ struct TrackInspectorPanel: View {
             regionValue(track, region, "Gate Time", p.gateTime, RegionParameters.gateTimeRange, 100, RegionParameters.percent, pointsPerStep: 2) { $0.gateTime = $1 }
             regionValue(track, region, "Delay", p.delayTicks, RegionParameters.delayRange, 0, { RegionParameters.ticks($0) + " ticks" }, pointsPerStep: 1) { $0.delayTicks = $1 }
         } else {
-            // Clip gain in whole-dB steps over the clip's range (Model/ClipGain.swift); the exact
-            // value shows while it is untouched (the badge and the Clip Gain tool set tenths).
-            // One undo step per change.
+            // Match the clip gain tool's 0.1 dB precision. InspectorValueKey uses Int,
+            // so represent tenths of a decibel and convert only at the model boundary.
+            // Live updates share the clip tool's per-region origin and commit one undo step.
             row("Clip Gain") {
-                let now = Int(region.gainDecibels.rounded())
-                InspectorValueKey(value: now, range: Int(ClipGain.range.lowerBound)...Int(ClipGain.range.upperBound), defaultValue: 0,
-                                  text: { $0 == now ? ClipGain.text(region.gainDecibels) : ClipGain.text(Double($0)) },
+                let now = Int((region.gainDecibels * 10).rounded())
+                InspectorValueKey(value: now,
+                                  range: Int(ClipGain.range.lowerBound * 10)...Int(ClipGain.range.upperBound * 10),
+                                  defaultValue: 0,
+                                  text: { ClipGain.text(Double($0) / 10) },
                                   set: { v, live in
+                                      let target = Double(v) / 10
                                       if live {
                                           if inspectorGainOrigins == nil {
                                               inspectorGainOrigins = session.clipGainOrigins(regionID: region.id, trackID: track.id)
                                           }
-                                          guard let origins = inspectorGainOrigins, let initial = origins[region.id]?.decibels else { return }
-                                          session.setClipGain(origins, delta: Double(v) - initial, anchor: region.id, commit: false)
+                                          guard let origins = inspectorGainOrigins,
+                                                let initial = origins[region.id]?.decibels else { return }
+                                          session.setClipGain(origins, delta: target - initial, anchor: region.id, commit: false)
                                       } else if let origins = inspectorGainOrigins {
                                           inspectorGainOrigins = nil
                                           guard let initial = origins[region.id]?.decibels else { return }
-                                          session.setClipGain(origins, delta: Double(v) - initial, anchor: region.id, commit: true)
+                                          session.setClipGain(origins, delta: target - initial, anchor: region.id, commit: true)
                                       } else {
-                                          session.changeClipGain(regionID: region.id, trackID: track.id, by: Double(v) - region.gainDecibels)
+                                          session.changeClipGain(regionID: region.id, trackID: track.id, by: target - region.gainDecibels)
                                       }
-                                  }, pointsPerStep: 6, minWidth: 80)
+                                  }, pointsPerStep: 2, minWidth: 80)
             }
             row("Transpose") {
                 Menu {
