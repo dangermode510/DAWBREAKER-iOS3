@@ -310,7 +310,7 @@ extension Session {
     // MARK: Warp markers
 
     /// Quantize Slices to Grid: each hit pinned to the nearest `grid` line (turns Follow Tempo on).
-    func quantizeSlices(regionID: UUID, trackID: UUID, grid: Double) {
+    func quantizeSlices(regionID: UUID, trackID: UUID, grid: Double, strength: Int? = nil, swing: Int? = nil) {
         guard flexAllowed() else { return }
         withTransients(regionID: regionID, trackID: trackID) { [weak self] seconds in
             guard let self, let r = self.project.track(trackID)?.region(regionID) else { return }
@@ -319,13 +319,20 @@ extension Session {
             let source = r.followsTempo ? r.sourceTempo : tempo
             // A content beat on the song's grid: the file's start sits at song beat start − offset.
             let gridOffset = r.offsetBeats - r.startBeats
-            let markers = FlexTimeMap.quantized(transients: seconds, sourceTempo: source, grid: grid, gridOffset: gridOffset)
+            let amount = min(100, max(0, strength ?? r.audioQuantizeStrength))
+            let groove = min(75, max(50, swing ?? r.audioQuantizeSwing))
+            let markers = FlexTimeMap.quantized(transients: seconds, sourceTempo: source, grid: grid,
+                                                gridOffset: gridOffset, strength: Double(amount) / 100,
+                                                swing: Double(groove) / 100)
             self.edit("Quantize Slices") { p in
                 p.update(trackID) { track in
                     track.update(region: regionID) { x in
                         x.followTempo = true
                         x.sourceTempo = source
                         x.warpMarkers = markers
+                        x.audioQuantizeGrid = grid
+                        x.audioQuantizeStrength = amount
+                        x.audioQuantizeSwing = groove
                     }
                 }
             }
