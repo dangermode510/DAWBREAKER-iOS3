@@ -167,6 +167,9 @@ final class AudioEngine {
     /// follows the tempo), so its waveform is drawn from what is heard.
     private(set) var regionPlayBuffers: [UUID: ClipBuffer] = [:]
     private var nextRegionPlayBuffers: [UUID: ClipBuffer] = [:]
+    /// Per-region non-destructive transpose cache. A region owns its result so two regions that
+    /// reference the same AudioClip can carry different pitch offsets without leaking state.
+    private var audioTransposeBuffers: [UUID: (clipID: UUID, semitones: Int, buffer: ClipBuffer)] = [:]
 
     /// The samples a region plays: its stretch when ready, else its clip.
     func playBuffer(for region: Region) -> ClipBuffer? {
@@ -188,6 +191,30 @@ final class AudioEngine {
             raw = b.buffer
             tuned = b.doc       // the notes this render really has (the last one, while a newer edit renders)
         }
+        // Absolute region transpose is applied to this region's playback buffer only. The source
+        // clip is immutable and the generated buffer has the same frame count, so region duration
+        // and playback speed do not change. Zero is identity and drops the region's cached render.
+        if region.kind == .audio {
+            let semitones = min(24, max(-24, region.audioTransposeSemitones))
+            if semitones == 0 {
+                audioTransposeBuffers[region.id] = nil
+            } else if let cached = audioTransposeBuffers[region.id],
+                      cached.clipID == clipID, cached.semitones == semitones {
+                raw = cached.buffer
+            } else {
+                let shifted = AudioClipEdits.pitchShifted(left: raw.left, right: raw.right, frames: raw.frames,
+                                                          sampleRate: sampleRate, semitones: semitones)
+                let n = min(raw.frames, min(shifted.left.count, shifted.right.count))
+                let l = UnsafeMutablePointer<Float>.allocate(capacity: n)
+                let r = UnsafeMutablePointer<Float>.allocate(capacity: n)
+                shifted.left.withUnsafeBufferPointer { if let p = $0.baseAddress { l.update(from: p, count: n) } }
+                shifted.right.withUnsafeBufferPointer { if let p = $0.baseAddress { r.update(from: p, count: n) } }
+                let b = ClipBuffer.keeping(frames: n, left: l, right: r)
+                audioTransposeBuffers[region.id] = (clipID, semitones, b)
+                raw = b
+            }
+        }
+
         guard region.kind == .audio, region.followTempo, region.sourceTempo > 0, project.settings.flexMode.flexOn,
               let clip else { return raw }
         let map = FlexTimeMap(sourceTempo: region.sourceTempo, markers: region.warpMarkers)
