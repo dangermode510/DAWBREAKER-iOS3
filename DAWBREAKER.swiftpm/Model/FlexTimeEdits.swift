@@ -310,6 +310,29 @@ extension Session {
     // MARK: Warp markers
 
     /// Quantize Slices to Grid: each hit pinned to the nearest `grid` line (turns Follow Tempo on).
+    /// Store Inspector quantization settings even when no transients have been detected.
+    /// Re-quantize existing slices only; never start an unexpected analysis during a knob drag.
+    func setAudioQuantizeSettings(regionID: UUID, trackID: UUID,
+                                  strength: Int? = nil, swing: Int? = nil) {
+        guard let region = project.track(trackID)?.region(regionID), region.kind == .audio else { return }
+        let amount = min(100, max(0, strength ?? region.audioQuantizeStrength))
+        let groove = min(75, max(50, swing ?? region.audioQuantizeSwing))
+        guard amount != region.audioQuantizeStrength || groove != region.audioQuantizeSwing else { return }
+        edit("Audio Quantization Settings") { p in
+            p.update(trackID) { track in
+                track.update(region: regionID) { r in
+                    r.audioQuantizeStrength = amount
+                    r.audioQuantizeSwing = groove
+                }
+            }
+        }
+        if !region.warpMarkers.isEmpty,
+           let clip = audioClip(for: region), let transients = clip.transients, !transients.isEmpty {
+            quantizeSlices(regionID: regionID, trackID: trackID, grid: region.audioQuantizeGrid,
+                           strength: amount, swing: groove)
+        }
+    }
+
     func quantizeSlices(regionID: UUID, trackID: UUID, grid: Double, strength: Int? = nil, swing: Int? = nil) {
         guard flexAllowed() else { return }
         withTransients(regionID: regionID, trackID: trackID) { [weak self] seconds in
@@ -340,8 +363,6 @@ extension Session {
         }
     }
 
-    /// Restore the audio region's original timing and quantize defaults in one undo step.
-    /// This does not touch the source audio or the region's other Flex settings.
     /// Playback-only delay: independent of region placement, source samples and project tempo.
     func setAudioRegionDelay(regionID: UUID, trackID: UUID, milliseconds: Int, live: Bool = false) {
         guard project.track(trackID)?.region(regionID)?.kind == .audio else { return }
@@ -360,6 +381,7 @@ extension Session {
         }
     }
 
+    /// Restore the original timing and quantize defaults in one undo step.
     func resetAudioQuantization(regionID: UUID, trackID: UUID) {
         guard project.track(trackID)?.region(regionID)?.kind == .audio else { return }
         edit("Reset Audio Quantization") { p in
