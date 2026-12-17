@@ -318,18 +318,27 @@ extension Session {
         let amount = min(100, max(0, strength ?? region.audioQuantizeStrength))
         let groove = min(75, max(50, swing ?? region.audioQuantizeSwing))
         guard amount != region.audioQuantizeStrength || groove != region.audioQuantizeSwing else { return }
+        // Calculate from cached transients only. One edit covers the settings and any warp
+        // update so a single Undo restores both.
+        var updatedMarkers: [WarpMarker]? = nil
+        if !region.warpMarkers.isEmpty,
+           let clip = audioClip(for: region), let transients = clip.transients, !transients.isEmpty {
+            let source = region.followsTempo ? region.sourceTempo : project.tempo
+            updatedMarkers = FlexTimeMap.quantized(transients: transients, sourceTempo: source,
+                                                   grid: region.audioQuantizeGrid,
+                                                   gridOffset: region.offsetBeats - region.startBeats,
+                                                   strength: Double(amount) / 100,
+                                                   swing: Double(groove) / 100)
+        }
+        let markers = updatedMarkers
         edit("Audio Quantization Settings") { p in
             p.update(trackID) { track in
                 track.update(region: regionID) { r in
                     r.audioQuantizeStrength = amount
                     r.audioQuantizeSwing = groove
+                    if let markers { r.warpMarkers = markers }
                 }
             }
-        }
-        if !region.warpMarkers.isEmpty,
-           let clip = audioClip(for: region), let transients = clip.transients, !transients.isEmpty {
-            quantizeSlices(regionID: regionID, trackID: trackID, grid: region.audioQuantizeGrid,
-                           strength: amount, swing: groove)
         }
     }
 
