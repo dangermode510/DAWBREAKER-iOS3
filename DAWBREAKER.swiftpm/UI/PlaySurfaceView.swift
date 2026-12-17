@@ -124,6 +124,7 @@ struct PlaySurfaceView: View {
                 stepKey("plus") { session.playSurfaceTypingOctave = min(7, lowestOctave + 1) }
             }
             .padding(3).neuRaised(Hardware.control, corner: 6, depth: 2)
+            keyboardRange
             HStack(spacing: 2) {
                 stepKey("minus") { octaves = max(1, octaves - 1) }
                 Text("\(octaves) OCT").font(.system(size: 11, weight: .medium, design: .monospaced))
@@ -141,6 +142,34 @@ struct PlaySurfaceView: View {
         .padding(.horizontal, 10)
         .frame(height: 36)
         .background(DockBarFill(palette: paletteWatch))
+    }
+
+    private var keyboardRange: some View {
+        HStack(spacing: 4) {
+            stepKey("chevron.left") { session.playSurfaceTypingOctave = max(-1, lowestOctave - 1) }
+            GeometryReader { geo in
+                let unit = geo.size.width / 10
+                let span = min(octaves, 9 - lowestOctave)
+                Canvas { ctx, size in
+                    let w = size.width / 70
+                    for i in 0..<70 {
+                        let rect = CGRect(x: CGFloat(i) * w, y: 0, width: max(0, w - 0.5), height: size.height)
+                        ctx.fill(Path(rect), with: .color(.white.opacity(0.85)))
+                        if [0, 1, 3, 4, 5].contains(i % 7) {
+                            ctx.fill(Path(CGRect(x: CGFloat(i + 1) * w - w * 0.3, y: 0, width: w * 0.6, height: size.height * 0.6)), with: .color(.black))
+                        }
+                    }
+                    ctx.fill(Path(CGRect(x: CGFloat(lowestOctave + 1) * unit, y: 0, width: CGFloat(span) * unit, height: size.height)), with: .color(Hardware.accent.opacity(0.55)))
+                }
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+                    let target = Int((g.location.x / max(1, unit) - CGFloat(span) / 2).rounded()) - 1
+                    session.playSurfaceTypingOctave = max(-1, min(7, target))
+                })
+            }.frame(width: 180, height: 20)
+            stepKey("chevron.right") { session.playSurfaceTypingOctave = min(7, lowestOctave + 1) }
+        }
+        .accessibilityLabel("Keyboard range")
     }
 
     /// Scale Lock's own row (2026-11-05): the lock, the key / scale drop-down, and the
@@ -684,8 +713,9 @@ enum SurfaceChordTyping {
             let degrees = scale.degrees
             let count = min(6, max(1, rows))
             let predefined = (0..<count).map { row in
-                degrees.indices.map { degree -> SurfaceChord in
-                    let root = (tonic + degrees[degree] + 12) % 12
+                (0..<12).map { column -> SurfaceChord in
+                    let degree = column % degrees.count
+                    let root = tonic + degrees[degree] + 12 * (column / degrees.count)
                     func interval(_ step: Int) -> Int {
                         let index = degree + step
                         return degrees[index % degrees.count] + 12 * (index / degrees.count) - degrees[degree]
