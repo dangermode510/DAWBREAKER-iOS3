@@ -167,7 +167,13 @@ extension Session {
             }
             return
         }
-        guard !analyzingClipIDs.contains(clip.id) else { flash("STILL ANALYSING \(clip.name.uppercased())"); return }
+        guard !analyzingClipIDs.contains(clip.id) else {
+            flash("STILL ANALYSING \(clip.name.uppercased())")
+            // A concurrent request must still complete its callback. Without this, callers
+            // can remain in a waiting state indefinitely after the duplicate request.
+            done(clip.detectedTempo, clip.detectedKey, clip.detectedPitch)
+            return
+        }
         analyzingClipIDs.insert(clip.id)
         clipJobs[clip.id] = ClipJob(title: title, fraction: 0)
         let clipID = clip.id
@@ -258,7 +264,8 @@ extension Session {
                 p.key.scaleLock = true
             }
         }
-        if matchProject { showReadout(nil, "Key · Scale Lock", key.label) } else { flash("KEY: \(key.label)") }
+        // Keep the final result visible after the background job clears its progress state.
+        showReadout(nil, matchProject ? "Key · Scale Lock" : "Detected Key", key.label)
     }
 
     func trackMatch(_ tempo: Double, clipID: UUID, regionID: UUID, trackID: UUID) {
