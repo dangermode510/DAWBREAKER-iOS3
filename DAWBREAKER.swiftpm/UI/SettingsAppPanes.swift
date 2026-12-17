@@ -88,6 +88,32 @@ struct AppGeneralPane: View {
                             if let revision = BuildInfo.sourceCommit { payload["sourceCommit"] = revision }
                             if let interrupted { payload["previousRunInterrupted"] = interrupted }
                             // Read only when diagnostics is requested; no sampler monitoring timer.
+                            if let graph = session.engine.uiSnapshot {
+                                var ids = Set<UUID>()
+                                var processors = Set<ObjectIdentifier>()
+                                var issues: [String] = []
+                                let channels: [[String: Any]] = graph.allEntries.map { entry in
+                                    let slots: [[String: Any]] = entry.slots.enumerated().compactMap { index, slot in
+                                        guard let slot else { return nil }
+                                        if !ids.insert(slot.instanceID).inserted { issues.append("Duplicate slot: " + slot.instanceID.uuidString) }
+                                        if !processors.insert(ObjectIdentifier(slot.processor)).inserted { issues.append("Shared processor: " + slot.instanceID.uuidString) }
+                                        return ["index": index, "instanceID": slot.instanceID.uuidString]
+                                    }
+                                    return ["channelID": entry.node.id.uuidString, "slots": slots,
+                                            "inputMonitor": entry.inputMonitor, "liveShift": entry.liveShift,
+                                            "outputCompensated": entry.compOutput != nil, "renderAhead": entry.ahead != nil]
+                                }
+                                payload["audioGraph"] = [
+                                    "generation": graph.generation, "channels": channels,
+                                    "trackTargets": graph.trackTargets, "renderOrder": graph.renderOrder,
+                                    "sendLists": graph.sendLists, "midiSources": graph.midiSources,
+                                    "selectedChannelID": session.selectedChannelID?.uuidString ?? "",
+                                    "liveMIDITarget": session.engine.liveMIDITarget?.uuidString ?? "",
+                                    "lowLatencyMode": session.engine.lowLatencyMode,
+                                    "lowLatencyBypassed": session.engine.lowLatencyBypassed.map { $0.uuidString }.sorted(),
+                                    "ownershipIssues": issues
+                                ] as [String: Any]
+                            }
                             payload["qSamplerRecall"] = session.project.tracks.compactMap { track -> [String: Any]? in
                                 guard let instrument = track.instrument,
                                       instrument.source.internalTypeID == QuickSamplerStock.typeID else { return nil }
