@@ -169,7 +169,7 @@ final class AudioEngine {
     private var nextRegionPlayBuffers: [UUID: ClipBuffer] = [:]
     /// Per-region non-destructive transpose cache. A region owns its result so two regions that
     /// reference the same AudioClip can carry different pitch offsets without leaking state.
-    private var audioTransposeBuffers: [UUID: (clipID: UUID, semitones: Int, buffer: ClipBuffer)] = [:]
+    private var audioTransposeBuffers: [UUID: (clipID: UUID, source: ObjectIdentifier, semitones: Int, buffer: ClipBuffer)] = [:]
 
     /// The samples a region plays: its stretch when ready, else its clip.
     func playBuffer(for region: Region) -> ClipBuffer? {
@@ -199,7 +199,7 @@ final class AudioEngine {
             if semitones == 0 {
                 audioTransposeBuffers[region.id] = nil
             } else if let cached = audioTransposeBuffers[region.id],
-                      cached.clipID == clipID, cached.semitones == semitones {
+                      cached.clipID == clipID, cached.source == ObjectIdentifier(raw), cached.semitones == semitones {
                 raw = cached.buffer
             } else {
                 let shifted = AudioClipEdits.pitchShifted(left: raw.left, right: raw.right, frames: raw.frames,
@@ -210,7 +210,7 @@ final class AudioEngine {
                 shifted.left.withUnsafeBufferPointer { if let p = $0.baseAddress { l.update(from: p, count: n) } }
                 shifted.right.withUnsafeBufferPointer { if let p = $0.baseAddress { r.update(from: p, count: n) } }
                 let b = ClipBuffer.keeping(frames: n, left: l, right: r)
-                audioTransposeBuffers[region.id] = (clipID, semitones, b)
+                audioTransposeBuffers[region.id] = (clipID, ObjectIdentifier(raw), semitones, b)
                 raw = b
             }
         }
