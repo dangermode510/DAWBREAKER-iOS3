@@ -86,14 +86,14 @@ extension Session {
     /// window's secondary (⌘) tool, whatever the main tool is (MomentaryToolRule, Model/CursorRules.swift). In the
     /// Tracks area the toolbar's Scissors mode counts as the main tool too.
     func activeTool(_ w: ToolWindow) -> EditTool {
-        guard cmdHeld else { return tool(w) }
+        guard cmdHeld || PressDown.secondaryWindow == w else { return tool(w) }
         let main: EditTool = w == .tracks && trackTool == .split ? .scissors : tool(w)
         return MomentaryToolRule.tool(main: main, secondary: cmdTool(w), cmdHeld: true)
     }
 
     /// The Tracks toolbar mode (Loop / Scissors / Stretch) a click uses right now: ⌘ held hands
     /// the click to the secondary tool, so the toolbar mode stands aside.
-    var activeTrackTool: TrackTool { MomentaryToolRule.trackTool(trackTool, cmdHeld: cmdHeld) }
+    var activeTrackTool: TrackTool { MomentaryToolRule.trackTool(trackTool, cmdHeld: cmdHeld || PressDown.secondaryWindow == .tracks) }
 
     /// Make `t` window `w`'s pointer tool (the pie, the piano roll's tool keys). A tool other
     /// than the Pointer also becomes the ⌘-click alternate for when the Pointer is back. In
