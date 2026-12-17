@@ -1720,9 +1720,14 @@ final class AudioEngine {
                 let buffer = region.kind == .audio ? regionBuffer(region, project: project) : nil
                 if region.kind == .audio && buffer == nil { continue }
                 if let buffer { nextRegionPlayBuffers[region.id] = buffer }
+                // Delay only audio playback, never MIDI or the arrangement's visual position.
+                // Both bounds move together so the region's audible duration is unchanged.
+                let audioDelayFrames = region.kind == .audio
+                    ? Int64(Double(region.audioDelayMilliseconds) * sampleRate / 1000.0)
+                    : 0
                 plays.append(RegionPlay(
-                    startFrames: Int64(region.startBeats * framesPerBeat),
-                    endFrames: Int64(region.endBeats * framesPerBeat),
+                    startFrames: Int64(region.startBeats * framesPerBeat) + audioDelayFrames,
+                    endFrames: Int64(region.endBeats * framesPerBeat) + audioDelayFrames,
                     offsetFrames: Int64(region.offsetBeats * framesPerBeat),
                     looped: region.looped,
                     gain: Gain.linear(fromDecibels: Float(region.gainDecibels)),
