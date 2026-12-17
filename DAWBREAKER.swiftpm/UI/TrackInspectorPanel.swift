@@ -254,13 +254,19 @@ struct TrackInspectorPanel: View {
             }
             row("Transpose") {
                 Menu {
+                    Button("Reset to 0") {
+                        session.setAudioRegionTranspose(regionID: region.id, trackID: track.id, semitones: 0)
+                    }
+                    Divider()
                     ForEach(Array(-24 ... 24).filter { $0 != 0 }, id: \.self) { semitones in
                         Button(RegionParameters.signed(semitones) + " st") {
-                            session.transposeClip(regionID: region.id, trackID: track.id, semitones: semitones)
+                            session.setAudioRegionTranspose(regionID: region.id, trackID: track.id, semitones: semitones)
                         }
                     }
-                } label: { pickerKey("Shift…", lit: false) }
-                .disabled(session.regionProgress(for: region) != nil)
+                } label: {
+                    pickerKey((region.audioTransposeSemitones == 0 ? "0" : RegionParameters.signed(region.audioTransposeSemitones)) + " st",
+                              lit: region.audioTransposeSemitones != 0)
+                }
             }
             row("Reverse") {
                 checkKey(session.audioClip(for: region)?.reversedFrom != nil) {
