@@ -171,7 +171,7 @@ struct TrackInspectorPanel: View {
                                     Button("1/16 Triplet") { session.quantizeSlices(regionID: region.id, trackID: track.id, grid: 1.0 / 6.0) }
                                     Button("1/32 Note") { session.quantizeSlices(regionID: region.id, trackID: track.id, grid: 0.125) }
                                     Button("1/64 Note") { session.quantizeSlices(regionID: region.id, trackID: track.id, grid: 0.0625) }
-                                } label: { pickerKey("Grid…", lit: !region.warpMarkers.isEmpty) }
+                                } label: { pickerKey(audioQuantizeDivisionLabel(region.audioQuantizeGrid), lit: !region.warpMarkers.isEmpty) }
                             }
                         }
                         section("Audio Analysis", open: $inputAnalysisOpen) { audioAnalysis(track, region) }
@@ -303,6 +303,16 @@ struct TrackInspectorPanel: View {
                 session.runClipAction(.tempoDetect, regionID: region.id, trackID: track.id)
             }
         }
+    }
+
+    /// Read the persisted division rather than showing a generic Grid label after recall.
+    private func audioQuantizeDivisionLabel(_ beats: Double) -> String {
+        let divisions: [(Double, String)] = [
+            (1, "1/4 Note"), (0.5, "1/8 Note"), (1.0 / 3.0, "1/8 Triplet"),
+            (0.25, "1/16 Note"), (1.0 / 6.0, "1/16 Triplet"),
+            (0.125, "1/32 Note"), (0.0625, "1/64 Note")
+        ]
+        return divisions.first { abs($0.0 - beats) < 0.000001 }?.1 ?? "Grid…"
     }
 
     @ViewBuilder
