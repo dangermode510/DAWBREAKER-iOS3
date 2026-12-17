@@ -13,6 +13,7 @@ import Foundation
 extension Session {
     /// A tap on a track header in the Tracks area.
     func selectTrackFromHeader(_ id: UUID) {
+        inspectorPage = .track
         select(id)
         guard let t = project.track(id) else { return }
         guard AppSettings.shared.selectRegionsOnTrackSelection else {
@@ -29,6 +30,7 @@ extension Session {
     /// pick is part of clips picked together across tracks: the focus moves, no window pops up.
     /// A later plain pick on the same track brings its windows then.
     func selectTrackForRegion(_ trackID: UUID, bringWindows: Bool = true) {
+        inspectorPage = .region
         guard AppSettings.shared.selectTrackOnRegionSelection else { return }
         if selectedChannelID == trackID, !bringWindows || windowTrackID == trackID { return }
         select(trackID, bringWindows: bringWindows)
