@@ -253,22 +253,32 @@ extension Session {
         flash(changes.count == 1 ? "MIDI REVERSED" : "\(changes.count) MIDI CLIPS REVERSED")
     }
 
-    func transposeClip(regionID: UUID, trackID: UUID, semitones: Int) {
-        guard semitones != 0 else { return }
-        for t in audioMenuTargets(regionID: regionID, trackID: trackID) {
-            renderNewClip(for: t.region, trackID: t.track, title: "TRANSPOSE \(semitones > 0 ? "+" : "")\(semitones)",
-                          name: { AudioClipEdits.transposedName($0.name, by: semitones) }) { b, rate, progress in
-                AudioClipEdits.pitchShifted(left: b.left, right: b.right, frames: b.frames, sampleRate: rate,
-                                            semitones: semitones, progress: progress)
-            } adopt: { clip, made, _ in
-                made.detectedTempo = clip.detectedTempo
-                made.detectedKey = clip.detectedKey.map { AudioClipEdits.transposed($0, by: semitones) }
-                made.detectedPitch = clip.detectedPitch.map { DetectedPitch(midi: $0.midi + semitones, cents: $0.cents, hz: $0.hz * pow(2, Double(semitones) / 12)) }
-                made.transients = clip.transients
-                made.transientSensitivity = clip.transientSensitivity
-                return { _ in }
+    /// Absolute, non-destructive transpose for audio regions. The value is always measured from
+    /// the source pitch: +7 followed by +12 is +12, never +19. Zero is a true reset. The source
+    /// AudioClip and every timing/flex field stay untouched; Session.edit supplies undo/redo.
+    func setAudioRegionTranspose(regionID: UUID, trackID: UUID, semitones: Int) {
+        let value = min(24, max(-24, semitones))
+        let targets = audioMenuTargets(regionID: regionID, trackID: trackID)
+        guard !targets.isEmpty else { return }
+        let tracks = Set(targets.map(\.track))
+        let ids = Set(targets.map(\.region.id))
+        guard targets.contains(where: { $0.region.audioTransposeSemitones != value }) else { return }
+        edit(value == 0 ? "Reset Audio Transpose" : "Audio Transpose") { p in
+            for id in tracks {
+                p.update(id) { t in
+                    for i in t.regions.indices where ids.contains(t.regions[i].id) {
+                        t.regions[i].audioTransposeSemitones = value
+                    }
+                }
             }
         }
+        flash(value == 0 ? "TRANSPOSE 0 st" : "TRANSPOSE \(value > 0 ? "+" : "")\(value) st")
+    }
+
+    /// Compatibility entry point for older menus. Its argument is now an absolute value rather
+    /// than a cumulative render request.
+    func transposeClip(regionID: UUID, trackID: UUID, semitones: Int) {
+        setAudioRegionTranspose(regionID: regionID, trackID: trackID, semitones: semitones)
     }
 
     /// Renders a new file from the region's clip on a background queue (`work` gets the clip's
