@@ -173,6 +173,14 @@ struct TrackInspectorPanel: View {
                                     Button("1/64 Note") { session.quantizeSlices(regionID: region.id, trackID: track.id, grid: 0.0625) }
                                 } label: { pickerKey(audioQuantizeDivisionLabel(region.audioQuantizeGrid), lit: !region.warpMarkers.isEmpty) }
                             }
+                            row("Reset Quantize") {
+                                actionKey("Reset", enabled: !region.warpMarkers.isEmpty ||
+                                          region.audioQuantizeStrength != 100 ||
+                                          region.audioQuantizeSwing != 50 ||
+                                          abs(region.audioQuantizeGrid - 0.25) > 0.000001) {
+                                    session.resetAudioQuantization(regionID: region.id, trackID: track.id)
+                                }
+                            }
                         }
                         section("Audio Analysis", open: $inputAnalysisOpen) { audioAnalysis(track, region) }
                     }
