@@ -65,7 +65,7 @@ struct AppGeneralPane: View {
                             selfTestStage = nil
                             let audio = AVAudioSession.sharedInstance()
                             var payload: [String: Any] = [
-                                "schemaVersion": 2,
+                                "schemaVersion": 3,
                                 "build": BuildInfo.label,
                                 "timestamp": ISO8601DateFormatter().string(from: Date()),
                                 "deviceModel": UIDevice.current.model,
@@ -82,6 +82,8 @@ struct AppGeneralPane: View {
                                 "passed": report.passed,
                                 "total": report.total,
                                 "failures": report.failures,
+                                "failureTraces": report.failureTraces,
+                                "stageTimings": report.stageTimings,
                                 "manualChecks": SelfTest.manualChecks,
                                 "liveMonitoring": "not measured"
                             ]
