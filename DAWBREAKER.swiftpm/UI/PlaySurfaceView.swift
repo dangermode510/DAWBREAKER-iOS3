@@ -478,7 +478,7 @@ private struct PlayChordSurface: View {
                         for col in chords[row].indices {
                             let chord = chords[row][col]
                             let x = CGFloat(vertical ? row : col) * cellW
-                            let y = CGFloat(vertical ? col : row) * cellH
+                            let y = CGFloat(vertical ? col : SurfaceChordTyping.displayRow(row, count: chords.count, predefined: min(6, max(1, rows)))) * cellH
                             let rect = CGRect(x: x + 1, y: y + 1, width: max(0, cellW - 2), height: max(0, cellH - 2))
                             let black = [1, 3, 6, 8, 10].contains(chord.root)
                             let lit = active?.root == chord.root && active?.shapeID == chord.shapeID
@@ -507,7 +507,7 @@ private struct PlayChordSurface: View {
                         guard cellW > 0, cellH > 0, point.x >= 0, point.y >= 0,
                               point.x < geo.size.width, point.y < geo.size.height else { release(); return }
                         let x = Int(point.x / cellW), y = Int(point.y / cellH)
-                        let row = vertical ? x : y, col = vertical ? y : x
+                        let row = vertical ? x : SurfaceChordTyping.logicalRow(y, count: chords.count, predefined: min(6, max(1, rows))), col = vertical ? y : x
                         guard chords.indices.contains(row), chords[row].indices.contains(col) else { release(); return }
                         var chord = chords[row][col]
                         let part = vertical ? 1 - (point.y / cellH - CGFloat(y)) : point.x / cellW - CGFloat(x)
@@ -664,6 +664,15 @@ enum SurfaceChordTyping {
         Array("1234567890-=").map(String.init)
     ]
     static let inputs = Set(keys.flatMap { $0 })
+
+    static func displayRow(_ row: Int, count: Int, predefined: Int) -> Int {
+        guard predefined > 1, row < predefined, row < count else { return row }
+        return row == predefined - 1 ? 0 : row + 1
+    }
+    static func logicalRow(_ row: Int, count: Int, predefined: Int) -> Int {
+        guard predefined > 1, row < predefined, row < count else { return row }
+        return row == 0 ? predefined - 1 : row - 1
+    }
 
     static func grid(tonic: Int, fifths: Bool, quality: String, rows: Int, custom: [SurfaceChord]) -> [[SurfaceChord]] {
         grid(tonic: tonic, layout: fifths ? .circleOfFifths : .chromatic, quality: quality, rows: rows, custom: custom)
