@@ -659,9 +659,9 @@ enum SurfaceChordTyping {
     // P stays the global Play Surface toggle. Backslash replaces its chord slot;
     // slash completes the home row. All rows have twelve physical keys.
     static let keys: [[String]] = [
-        Array("1234567890-=").map(String.init),
         Array("qwertyuio\\[]").map(String.init),
-        Array("asdfghjkl;'/").map(String.init)
+        Array("asdfghjkl;'/").map(String.init),
+        Array("1234567890-=").map(String.init)
     ]
     static let inputs = Set(keys.flatMap { $0 })
 
@@ -671,15 +671,15 @@ enum SurfaceChordTyping {
 
     static func grid(tonic: Int, layout: SurfaceChordLayout = .scaleDegree, quality: String, rows: Int, custom: [SurfaceChord]) -> [[SurfaceChord]] {
         let roots = layout.roots(tonic: tonic)
-        let shapes: [ChordShape]
+        var shapes = Array([ChordShape.major, .minor, .power, .sus2, .sus4, .diminished].prefix(min(6, max(1, rows))))
         switch quality {
-        case "7": shapes = [.dominant7, .minor7, .major7, .diminished7, .halfDiminished7, .minorMajor7]
-        case "Sus": shapes = [.sevenSus4, .sus4, .sus2, .add9, .minorAdd9, .power]
-        case "Dim": shapes = [.diminished, .halfDiminished7, .diminished7, .minor, .flat5, .minor7]
-        case "Alt": shapes = [.augmented, .altered, .flat9, .sharp9, .major9, .minor9]
-        default: shapes = [.major, .minor, .power, .sus2, .sus4, .diminished]
+        case "7": shapes[shapes.count - 1] = .dominant7
+        case "Sus": shapes[shapes.count - 1] = .sus4
+        case "Dim": shapes[shapes.count - 1] = .diminished
+        case "Alt": shapes[shapes.count - 1] = .altered
+        default: break
         }
-        let predefined = shapes.prefix(min(6, max(1, rows))).map { shape in
+        let predefined = shapes.map { shape in
             roots.map { SurfaceChord(root: $0, shapeID: shape.id) }
         }
         return custom.isEmpty ? predefined : predefined + [Array(custom.prefix(12))]
