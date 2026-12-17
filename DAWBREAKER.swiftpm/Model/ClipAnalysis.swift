@@ -123,7 +123,7 @@ extension Session {
         let wantsKey = action == .keyDetect || action == .detectAndMatch
         let wantsPitch = action == .pitchDetect
         flash("\(action.rawValue.uppercased())…")
-        detect(clip, title: action.rawValue.uppercased(), tempo: wantsTempo, key: wantsKey, pitch: wantsPitch) { [weak self] tempo, key, pitch in
+        detect(clip, title: action.rawValue.uppercased(), tempo: wantsTempo, key: wantsKey, pitch: wantsPitch, askedAutoAnalysis: wantsKey) { [weak self] tempo, key, pitch in
             guard let self else { return }
             switch action {
             case .tempoDetect:
