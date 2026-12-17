@@ -340,6 +340,23 @@ extension Session {
         }
     }
 
+    /// Restore the audio region's original timing and quantize defaults in one undo step.
+    /// This does not touch the source audio or the region's other Flex settings.
+    func resetAudioQuantization(regionID: UUID, trackID: UUID) {
+        guard project.track(trackID)?.region(regionID)?.kind == .audio else { return }
+        edit("Reset Audio Quantization") { p in
+            p.update(trackID) { track in
+                track.update(region: regionID) { region in
+                    region.warpMarkers = []
+                    region.audioQuantizeGrid = 0.25
+                    region.audioQuantizeStrength = 100
+                    region.audioQuantizeSwing = 50
+                }
+            }
+        }
+        flash("AUDIO QUANTIZATION RESET")
+    }
+
     func clearWarpMarkers(regionID: UUID, trackID: UUID) {
         let targets = flexTargets(regionID: regionID, trackID: trackID)
         edit("Clear Warp Markers") { p in
