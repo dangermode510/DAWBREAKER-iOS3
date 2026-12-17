@@ -249,10 +249,12 @@ struct TrackInspectorPanel: View {
     @ViewBuilder
     private func audioAnalysis(_ track: Track, _ region: Region) -> some View {
         let clip = session.audioClip(for: region)
-        row("Detected Key") { value(clip?.detectedKey?.label ?? "Not detected") }
+        let analysis = session.regionProgress(for: region)
+        row("Detected Key") { value(clip?.detectedKey?.label ?? (analysis != nil ? "Analyzing…" : "Not detected")) }
         row("File Tempo") { value(clip?.detectedTempo.map { Session.tempoText($0) } ?? "—") }
         row("Key Detect") {
-            actionKey("Detect", enabled: clip != nil && session.regionProgress(for: region) == nil) {
+            actionKey(analysis != nil ? "Analyzing…" : (clip?.detectedKey != nil ? "Detect Again" : "Detect"),
+                      enabled: clip != nil && analysis == nil) {
                 session.runClipAction(.keyDetect, regionID: region.id, trackID: track.id)
             }
         }
