@@ -250,10 +250,8 @@ struct TrackInspectorPanel: View {
                 InspectorValueKey(value: region.audioDelayMilliseconds, range: -500...500,
                                   defaultValue: 0, text: { "\($0) ms" },
                                   set: { v, live in
-                                      if !live {
-                                          session.setAudioRegionDelay(regionID: region.id, trackID: track.id,
-                                                                      milliseconds: v)
-                                      }
+                                      session.setAudioRegionDelay(regionID: region.id, trackID: track.id,
+                                                                  milliseconds: v, live: live)
                                   }, pointsPerStep: 1, minWidth: 80)
             }
             row("Transpose") {
