@@ -99,6 +99,15 @@ struct TrackInspectorPanel: View {
                         section("Quantize", open: $regionQuantizeOpen) { regionQuantize(track, region) }
                         section("Details", open: $regionDetailsOpen) { regionDetails(track, region) }
                     } else {
+                        section("Quantize", open: $regionQuantizeOpen) {
+                            row("Quantize Slices") {
+                                Menu {
+                                    Button("1/4 Note") { session.quantizeSlices(regionID: region.id, trackID: track.id, grid: 1) }
+                                    Button("1/8 Note") { session.quantizeSlices(regionID: region.id, trackID: track.id, grid: 0.5) }
+                                    Button("1/16 Note") { session.quantizeSlices(regionID: region.id, trackID: track.id, grid: 0.25) }
+                                } label: { pickerKey("Grid…", lit: !region.warpMarkers.isEmpty) }
+                            }
+                        }
                         section("Audio Analysis", open: $inputAnalysisOpen) { audioAnalysis(track, region) }
                     }
                 }
@@ -164,9 +173,14 @@ struct TrackInspectorPanel: View {
                 }
                 .disabled(session.regionProgress(for: region) != nil)
             }
-            row("Smart Tempo") {
+            row("Flex / Follow Tempo") {
                 checkKey(region.followTempo) {
                     session.setFollowTempo(regionID: region.id, trackID: track.id, on: !region.followTempo)
+                }
+            }
+            row("Smart Tempo") {
+                actionKey("Sync to Project", enabled: session.regionProgress(for: region) == nil) {
+                    session.fitToTempo(regionID: region.id, trackID: track.id)
                 }
             }
             row("Stretch Mode") {
@@ -182,7 +196,7 @@ struct TrackInspectorPanel: View {
     @ViewBuilder
     private func audioAnalysis(_ track: Track, _ region: Region) -> some View {
         let clip = session.audioClip(for: region)
-        row("Detected Key") { value(clip?.detectedKey?.label ?? "—") }
+        row("Detected Key") { value(clip?.detectedKey?.label ?? "Not detected") }
         row("File Tempo") { value(clip?.detectedTempo.map { Session.tempoText($0) } ?? "—") }
         row("Key Detect") {
             actionKey("Detect", enabled: clip != nil && session.regionProgress(for: region) == nil) {
