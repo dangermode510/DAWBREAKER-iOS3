@@ -146,7 +146,11 @@ struct TrackInspectorPanel: View {
                                 Menu {
                                     Button("1/4 Note") { session.quantizeSlices(regionID: region.id, trackID: track.id, grid: 1) }
                                     Button("1/8 Note") { session.quantizeSlices(regionID: region.id, trackID: track.id, grid: 0.5) }
+                                    Button("1/8 Triplet") { session.quantizeSlices(regionID: region.id, trackID: track.id, grid: 1.0 / 3.0) }
                                     Button("1/16 Note") { session.quantizeSlices(regionID: region.id, trackID: track.id, grid: 0.25) }
+                                    Button("1/16 Triplet") { session.quantizeSlices(regionID: region.id, trackID: track.id, grid: 1.0 / 6.0) }
+                                    Button("1/32 Note") { session.quantizeSlices(regionID: region.id, trackID: track.id, grid: 0.125) }
+                                    Button("1/64 Note") { session.quantizeSlices(regionID: region.id, trackID: track.id, grid: 0.0625) }
                                 } label: { pickerKey("Grid…", lit: !region.warpMarkers.isEmpty) }
                             }
                         }
