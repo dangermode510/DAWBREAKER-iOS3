@@ -138,6 +138,9 @@ struct Region: Codable, Equatable, Identifiable {
     var audioQuantizeGrid: Double = 0.25
     /// Playback-only audio offset in milliseconds; the region stays at its arrangement position.
     var audioDelayMilliseconds = 0
+    /// Audio regions: absolute, non-destructive pitch offset from the original source.
+    /// 0 is identity. This is deliberately independent of Fine Tune, Flex, tempo and playback speed.
+    var audioTransposeSemitones = 0
     /// MIDI regions: swing at playback, the fraction of a 1/16 every off 16th plays late (0 … 0.5;
     /// 0 = straight). The notes stay on the grid (the piano roll shows them there); the step
     /// sequencer's SWING sets it on its lanes' regions (Model/BeatGrid.swift, GrooveSwing).
@@ -486,6 +489,7 @@ extension Region {
         audioQuantizeSwing = min(75, max(50, (try? c.decodeIfPresent(Int.self, forKey: .audioQuantizeSwing)) ?? 50))
         audioQuantizeGrid = max(1.0 / 64, (try? c.decodeIfPresent(Double.self, forKey: .audioQuantizeGrid)) ?? 0.25)
         audioDelayMilliseconds = min(500, max(-500, (try? c.decodeIfPresent(Int.self, forKey: .audioDelayMilliseconds)) ?? 0))
+        audioTransposeSemitones = min(24, max(-24, (try? c.decodeIfPresent(Int.self, forKey: .audioTransposeSemitones)) ?? 0))
         swing = min(0.5, max(0, (try? c.decodeIfPresent(Double.self, forKey: .swing)) ?? 0))
         swingStep = min(1, max(1.0 / 64, (try? c.decodeIfPresent(Double.self, forKey: .swingStep)) ?? 0.25))
         params = ((try? c.decodeIfPresent(RegionParameters.self, forKey: .params)) ?? nil) ?? RegionParameters()
