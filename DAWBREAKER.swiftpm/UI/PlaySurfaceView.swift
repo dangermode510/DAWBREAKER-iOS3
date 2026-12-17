@@ -492,11 +492,7 @@ private struct PlayChordSurface: View {
                             let fill = padLit ? paletteWatch.accent : (black ? Color(white: 0.24) : Color(white: 0.76))
                             let ink: Color = padLit ? Hardware.onAccent : (black ? .white : .black)
                             ctx.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(fill))
-                            let keyRow = session.playSurfaceTypingBank == 2
-                                ? (row == min(6, max(1, rows)) ? 0 : -1)
-                                : row
-                            let key = session.playSurfaceChordTyping && SurfaceChordTyping.keys.indices.contains(keyRow)
-                                ? SurfaceChordTyping.keys[keyRow][col].uppercased() : ""
+                            let key = typingKey.uppercased()
                             let label = key.isEmpty ? chord.label : "\(key) · \(chord.label)"
                             ctx.draw(Text(label).font(.system(size: max(7, min(12, cellH * 0.48)), weight: .medium)).foregroundColor(ink),
                                      at: CGPoint(x: rect.midX, y: rect.midY))
