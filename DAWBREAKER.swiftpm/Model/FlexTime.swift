@@ -81,7 +81,7 @@ struct FlexTimeMap: Equatable {
     /// (`strength` 0 … 1 of the way). `gridOffset` is a content beat that lies on the song's grid
     /// (the region's start in the file need not). Two hits on one line: the nearer one wins.
     static func quantized(transients: [Double], sourceTempo: Double, grid: Double, gridOffset: Double = 0,
-                          strength: Double = 1) -> [WarpMarker] {
+                          strength: Double = 1, swing: Double = 0.5) -> [WarpMarker] {
         let base = FlexTimeMap(sourceTempo: sourceTempo)
         let g = max(grid, 1.0 / 64)
         var phase = gridOffset.truncatingRemainder(dividingBy: g)
@@ -90,7 +90,9 @@ struct FlexTimeMap: Equatable {
         for s in transients where s > 0 {
             let b = base.beat(atSeconds: s)
             let line = Int(((b - phase) / g).rounded())
-            let onGrid = phase + Double(line) * g
+            // Delay alternating subdivisions to the requested swing ratio.
+            let swingOffset = (line % 2 == 0) ? 0 : g * 2 * (min(0.75, max(0.5, swing)) - 0.5)
+            let onGrid = phase + Double(line) * g + swingOffset
             guard onGrid > 1e-9 else { continue }
             let target = b + (onGrid - b) * min(max(strength, 0), 1)
             let d = abs(onGrid - b)
