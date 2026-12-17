@@ -102,6 +102,9 @@ private struct QuickTrackHeader: View {
     @Binding var editing: Bool
     @EnvironmentObject var session: Session
     @State private var pull: CGFloat = 0
+    @State private var patchName = ""
+    @State private var patchChannelID: UUID?
+    @State private var savePatchPrompt = false
 
     var body: some View {
         let auxMode = session.quickAuxID != nil
@@ -173,6 +176,13 @@ private struct QuickTrackHeader: View {
                     .background { NeuSurface(style: .raised, fill: paletteWatch.control, corner: AltShell.corner, depth: 2) }
                 }
                 Menu {
+                    if !auxMode, !onOutput, let track {
+                        Button {
+                            patchChannelID = track.id
+                            patchName = track.name
+                            savePatchPrompt = true
+                        } label: { Label("Save Patch", systemImage: "square.and.arrow.down") }
+                    }
                     Button { Motion.run(.dock) { session.pluginAreaOpen = false } } label: {
                         Label("Hide Quick Track", systemImage: "chevron.down")
                     }
@@ -200,6 +210,14 @@ private struct QuickTrackHeader: View {
                 }
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { pull = 0 }
             })
+        .alert("Save Patch", isPresented: $savePatchPrompt) {
+            TextField("Patch name", text: $patchName)
+            Button("Cancel", role: .cancel) { patchChannelID = nil }
+            Button("Save") {
+                if let id = patchChannelID { session.savePatch(id, name: patchName) }
+                patchChannelID = nil
+            }
+        } message: { Text("Save this track’s instrument and effects to the user library.") }
         .accessibilityHint("Swipe down to hide Quick Track")
     }
 }
