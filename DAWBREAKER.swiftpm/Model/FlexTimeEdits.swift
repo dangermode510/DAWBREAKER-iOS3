@@ -343,14 +343,20 @@ extension Session {
     /// Restore the audio region's original timing and quantize defaults in one undo step.
     /// This does not touch the source audio or the region's other Flex settings.
     /// Playback-only delay: independent of region placement, source samples and project tempo.
-    func setAudioRegionDelay(regionID: UUID, trackID: UUID, milliseconds: Int) {
+    func setAudioRegionDelay(regionID: UUID, trackID: UUID, milliseconds: Int, live: Bool = false) {
         guard project.track(trackID)?.region(regionID)?.kind == .audio else { return }
         let value = min(500, max(-500, milliseconds))
-        guard project.track(trackID)?.region(regionID)?.audioDelayMilliseconds != value else { return }
-        edit("Audio Region Delay") { p in
+        let apply: (inout Project) -> Void = { p in
             p.update(trackID) { track in
                 track.update(region: regionID) { $0.audioDelayMilliseconds = value }
             }
+        }
+        // Always commit the final drag value, even when it equals the latest live preview:
+        // edit() captures the undo boundary; liveEdit() deliberately does not.
+        if live {
+            liveEdit(apply)
+        } else {
+            edit("Audio Region Delay", apply)
         }
     }
 
