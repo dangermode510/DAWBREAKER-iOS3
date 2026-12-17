@@ -35,8 +35,10 @@ struct AudioClipMenuItems: View {
             else { Label(title("Reverse Audio"), systemImage: "arrow.uturn.backward") }
         }
         Menu {
+            Button("Reset to 0") { session.setAudioRegionTranspose(regionID: regionID, trackID: trackID, semitones: 0) }
+            Divider()
             ForEach(AudioClipEdits.transposeSteps, id: \.self) { st in
-                Button(AudioClipEdits.transposeLabel(st)) { session.transposeClip(regionID: regionID, trackID: trackID, semitones: st) }
+                Button(AudioClipEdits.transposeLabel(st)) { session.setAudioRegionTranspose(regionID: regionID, trackID: trackID, semitones: st) }
             }
         } label: { Label(title("Transpose"), systemImage: "arrow.up.arrow.down") }
         Menu {
