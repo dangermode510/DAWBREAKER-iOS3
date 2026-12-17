@@ -342,6 +342,18 @@ extension Session {
 
     /// Restore the audio region's original timing and quantize defaults in one undo step.
     /// This does not touch the source audio or the region's other Flex settings.
+    /// Playback-only delay: independent of region placement, source samples and project tempo.
+    func setAudioRegionDelay(regionID: UUID, trackID: UUID, milliseconds: Int) {
+        guard project.track(trackID)?.region(regionID)?.kind == .audio else { return }
+        let value = min(500, max(-500, milliseconds))
+        guard project.track(trackID)?.region(regionID)?.audioDelayMilliseconds != value else { return }
+        edit("Audio Region Delay") { p in
+            p.update(trackID) { track in
+                track.update(region: regionID) { $0.audioDelayMilliseconds = value }
+            }
+        }
+    }
+
     func resetAudioQuantization(regionID: UUID, trackID: UUID) {
         guard project.track(trackID)?.region(regionID)?.kind == .audio else { return }
         edit("Reset Audio Quantization") { p in
