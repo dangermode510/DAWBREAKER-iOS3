@@ -147,8 +147,7 @@ struct TrackInspectorPanel: View {
                                                   defaultValue: 100, text: { "\($0)%" },
                                                   set: { v, live in
                                                       if !live {
-                                                          session.quantizeSlices(regionID: region.id, trackID: track.id,
-                                                                                 grid: region.audioQuantizeGrid, strength: v)
+                                                          session.setAudioQuantizeSettings(regionID: region.id, trackID: track.id, strength: v)
                                                       }
                                                   }, minWidth: 80)
                             }
@@ -157,8 +156,7 @@ struct TrackInspectorPanel: View {
                                                   defaultValue: 50, text: { "\($0)%" },
                                                   set: { v, live in
                                                       if !live {
-                                                          session.quantizeSlices(regionID: region.id, trackID: track.id,
-                                                                                 grid: region.audioQuantizeGrid, swing: v)
+                                                          session.setAudioQuantizeSettings(regionID: region.id, trackID: track.id, swing: v)
                                                       }
                                                   }, minWidth: 80)
                             }
