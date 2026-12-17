@@ -142,6 +142,26 @@ struct TrackInspectorPanel: View {
                         section("Details", open: $regionDetailsOpen) { regionDetails(track, region) }
                     } else {
                         section("Quantize", open: $regionQuantizeOpen) {
+                            row("Q-Strength") {
+                                InspectorValueKey(value: region.audioQuantizeStrength, range: 0...100,
+                                                  defaultValue: 100, text: { "\($0)%" },
+                                                  set: { v, live in
+                                                      if !live {
+                                                          session.quantizeSlices(regionID: region.id, trackID: track.id,
+                                                                                 grid: region.audioQuantizeGrid, strength: v)
+                                                      }
+                                                  }, minWidth: 80)
+                            }
+                            row("Q-Swing") {
+                                InspectorValueKey(value: region.audioQuantizeSwing, range: 50...75,
+                                                  defaultValue: 50, text: { "\($0)%" },
+                                                  set: { v, live in
+                                                      if !live {
+                                                          session.quantizeSlices(regionID: region.id, trackID: track.id,
+                                                                                 grid: region.audioQuantizeGrid, swing: v)
+                                                      }
+                                                  }, minWidth: 80)
+                            }
                             row("Quantize Slices") {
                                 Menu {
                                     Button("1/4 Note") { session.quantizeSlices(regionID: region.id, trackID: track.id, grid: 1) }
