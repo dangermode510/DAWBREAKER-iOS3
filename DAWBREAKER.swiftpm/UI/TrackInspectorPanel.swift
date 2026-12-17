@@ -98,6 +98,8 @@ struct TrackInspectorPanel: View {
                     if region.kind == .midi {
                         section("Quantize", open: $regionQuantizeOpen) { regionQuantize(track, region) }
                         section("Details", open: $regionDetailsOpen) { regionDetails(track, region) }
+                    } else {
+                        section("Audio Analysis", open: $inputAnalysisOpen) { audioAnalysis(track, region) }
                     }
                 }
                 .padding(.horizontal, LibraryLook.inset).padding(.top, 6)
@@ -145,6 +147,51 @@ struct TrackInspectorPanel: View {
                                       guard !live else { return }
                                       session.changeClipGain(regionID: region.id, trackID: track.id, by: Double(v) - region.gainDecibels)
                                   }, pointsPerStep: 6, minWidth: 80)
+            }
+            row("Transpose") {
+                Menu {
+                    ForEach(Array(-24 ... 24).filter { $0 != 0 }, id: \.self) { semitones in
+                        Button(RegionParameters.signed(semitones) + " st") {
+                            session.transposeClip(regionID: region.id, trackID: track.id, semitones: semitones)
+                        }
+                    }
+                } label: { pickerKey("Shift…", lit: false) }
+                .disabled(session.regionProgress(for: region) != nil)
+            }
+            row("Reverse") {
+                checkKey(session.audioClip(for: region)?.reversedFrom != nil) {
+                    session.reverseClip(regionID: region.id, trackID: track.id)
+                }
+                .disabled(session.regionProgress(for: region) != nil)
+            }
+            row("Smart Tempo") {
+                checkKey(region.followTempo) {
+                    session.setFollowTempo(regionID: region.id, trackID: track.id, on: !region.followTempo)
+                }
+            }
+            row("Stretch Mode") {
+                Menu {
+                    ForEach(StretchMode.allCases) { mode in
+                        Button(mode.label) { session.setStretchMode(regionID: region.id, trackID: track.id, mode) }
+                    }
+                } label: { pickerKey(region.stretchMode.label, lit: region.followTempo) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func audioAnalysis(_ track: Track, _ region: Region) -> some View {
+        let clip = session.audioClip(for: region)
+        row("Detected Key") { value(clip?.detectedKey?.label ?? "—") }
+        row("File Tempo") { value(clip?.detectedTempo.map { Session.tempoText($0) } ?? "—") }
+        row("Key Detect") {
+            actionKey("Detect", enabled: clip != nil && session.regionProgress(for: region) == nil) {
+                session.runClipAction(.keyDetect, regionID: region.id, trackID: track.id)
+            }
+        }
+        row("Tempo Detect") {
+            actionKey("Detect", enabled: clip != nil && session.regionProgress(for: region) == nil) {
+                session.runClipAction(.tempoDetect, regionID: region.id, trackID: track.id)
             }
         }
     }
