@@ -450,6 +450,11 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
 /// pointer, which moved clips and notes along with the scroll. Every drag that edits (clips,
 /// notes, audio regions) checks this when it starts: no press down = a scroll, never an edit.
 enum PressDown {
+    static private(set) var secondaryWindow: ToolWindow?
+    fileprivate static func setSecondaryWindow(_ window: ToolWindow?) {
+        secondaryWindow = window
+        ToolCursor.refresh()
+    }
     static private(set) var count = 0
     static var isDown: Bool { count > 0 }
     /// Pure rule for a drag's first step: an edit only when something is pressed (R PRESS DOWN).
@@ -559,6 +564,34 @@ final class PressDownTracker: UIGestureRecognizer {
     /// The first touch of the sequence and where it went down (window points).
     private weak var first: UITouch?
     private var firstAt: CGPoint = .zero
+    private var secondaryHold: DispatchWorkItem?
+    private func cancelSecondaryHold() {
+        secondaryHold?.cancel()
+        secondaryHold = nil
+        if PressDown.secondaryWindow != nil { PressDown.setSecondaryWindow(nil) }
+    }
+    private func scheduleSecondaryHold(_ touch: UITouch) {
+        guard touch.type == .direct, let session = ToolCursor.shared.watchedSession,
+              session.toolBubble == nil, GestureShields.covering(firstAt).isEmpty,
+              let area = KeyFocusArea.touched(firstAt, frames: KeyFocusFrames.frames, open: session.keyFocusAreas) else { return }
+        let window: ToolWindow
+        switch area {
+        case .tracks: window = .tracks
+        case .editor:
+            guard session.selectedChannelID.flatMap({ session.project.track($0) })?.kind != .audio else { return }
+            window = .pianoRoll
+        case .mixer: return
+        }
+        let work = DispatchWorkItem { [weak self, weak touch, weak session] in
+            guard let self, let touch, let session, self.first === touch,
+                  self.touches.count == 1, !PressDown.swiped, session.toolBubble == nil,
+                  hypot(touch.location(in: nil).x - self.firstAt.x, touch.location(in: nil).y - self.firstAt.y) <= 6 else { return }
+            PressDown.setSecondaryWindow(window)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+        secondaryHold = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+    }
 
     override init(target: Any?, action: Selector?) {
         super.init(target: target, action: action)
@@ -574,10 +607,12 @@ final class PressDownTracker: UIGestureRecognizer {
             first = f
             firstAt = f.location(in: nil)
             PressDown.begin(PressDown.kind(of: f))
+            if t.count == 1 { scheduleSecondaryHold(f) }
             if PressDown.kind == .pointer { ToolCursor.shared.pressBegan() }
             else { ToolCursor.shared.touchBeganWithoutPointer() }
         }
         touches.formUnion(t)
+        if touches.count > 1 && PressDown.secondaryWindow == nil { cancelSecondaryHold() }
         PressDown.set(touches.count)
     }
     override func touchesMoved(_ t: Set<UITouch>, with event: UIEvent) {
@@ -591,6 +626,7 @@ final class PressDownTracker: UIGestureRecognizer {
     override func touchesEnded(_ t: Set<UITouch>, with event: UIEvent) { lift(t) }
     override func touchesCancelled(_ t: Set<UITouch>, with event: UIEvent) { lift(t) }
     private func lift(_ t: Set<UITouch>) {
+        if let first, t.contains(first) { cancelSecondaryHold() }
         touches.subtract(t)
         PressDown.set(touches.count)
         if touches.isEmpty {
@@ -602,6 +638,7 @@ final class PressDownTracker: UIGestureRecognizer {
     /// scene becomes inactive. A knob's pending scroll lock must be released in
     /// EVERY reset path, not only after an ordinary finger lift.
     func clearForInterruption() {
+        cancelSecondaryHold()
         touches.removeAll()
         PressDown.set(0)
         PressDown.clear()
