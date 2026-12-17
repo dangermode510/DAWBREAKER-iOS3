@@ -15,6 +15,8 @@ enum SelfTest {
     struct Report {
         var passed = 0
         var failures: [String] = []
+        var failureTraces: [[String: String]] = []
+        var stageTimings: [[String: String]] = []
         var total: Int { passed + failures.count }
         var summary: String { failures.isEmpty ? "ALL \(total) CHECKS PASSED" : "\(failures.count) OF \(total) CHECKS FAILED" }
     }
@@ -31,11 +33,22 @@ enum SelfTest {
         var report = Report()
         func run(_ stage: Stage, index: Int, of count: Int) {
             DiagnosticTrail.mark(stage: stage.name, index: index, of: count)
+            let started = ProcessInfo.processInfo.systemUptime
+            var assertion = 0
             autoreleasepool {
                 stage.run { condition, message in
-                    if condition { self.report.passed += 1 } else { self.report.failures.append(message) }
+                    assertion += 1
+                    if condition { self.report.passed += 1 } else {
+                        self.report.failures.append(message)
+                        self.report.failureTraces.append([
+                            "stage": stage.name, "assertion": String(assertion),
+                            "message": message, "thread": Thread.isMainThread ? "main" : "background",
+                            "elapsedMilliseconds": String((ProcessInfo.processInfo.systemUptime - started) * 1000)
+                        ])
+                    }
                 }
             }
+            report.stageTimings.append(["stage": stage.name, "milliseconds": String((ProcessInfo.processInfo.systemUptime - started) * 1000)])
         }
     }
 
@@ -211,6 +224,34 @@ enum SelfTest {
 
     /// The checks before the regression list: rack rules, slots, save / restore, the
     /// parameter map, a rendered tone, palettes and meters.
+    /// Compare JSON structure, not dictionary ordering. Report paths only: project data
+    /// may contain private file paths or opaque plug-in state.
+    private static func differingJSONPaths(_ lhs: Any, _ rhs: Any, path: String = "$", limit: Int = 32) -> [String] {
+        guard limit > 0 else { return [] }
+        if let a = lhs as? [String: Any], let b = rhs as? [String: Any] {
+            var result: [String] = []
+            for key in Set(a.keys).union(b.keys).sorted() {
+                let next = path + "." + key
+                if let x = a[key], let y = b[key] {
+                    result += differingJSONPaths(x, y, path: next, limit: limit - result.count)
+                } else { result.append(next) }
+                if result.count >= limit { break }
+            }
+            return result
+        }
+        if let a = lhs as? [Any], let b = rhs as? [Any] {
+            if a.count != b.count { return [path + ".count"] }
+            var result: [String] = []
+            for i in a.indices {
+                result += differingJSONPaths(a[i], b[i], path: path + "[" + String(i) + "]", limit: limit - result.count)
+                if result.count >= limit { break }
+            }
+            return result
+        }
+        if let a = lhs as? NSObject, let b = rhs as? NSObject, a.isEqual(b) { return [] }
+        return [path]
+    }
+
     @MainActor static func coreChecks(_ check: (Bool, String) -> Void) {
 
         // Regression: both clip kinds use the same page-to-live viewport mapping.
@@ -374,8 +415,21 @@ enum SelfTest {
         project.tracks[1].testSignal = TestSignal(frequencyHz: 440, levelDecibels: -12)
         do {
             let data = try JSONEncoder().encode(project)
-            let back = try ProjectStore.migrate(try JSONDecoder().decode(Project.self, from: data))
-            check(back == project, "project must survive a JSON round-trip unchanged")
+            let decoded = try JSONDecoder().decode(Project.self, from: data)
+            let back = try ProjectStore.migrate(decoded)
+            var trace = ""
+            if back != project {
+                let stage = decoded == project ? "migration" : "decode"
+                do {
+                    let before = try JSONSerialization.jsonObject(with: data)
+                    let after = try JSONSerialization.jsonObject(with: JSONEncoder().encode(decoded == project ? back : decoded))
+                    let paths = differingJSONPaths(before, after)
+                    trace = " | first divergent stage: " + stage + " | differing JSON paths: " + (paths.isEmpty ? "none (inspect nonserialized state)" : paths.joined(separator: ", "))
+                } catch {
+                    trace = " | first divergent stage: " + stage + " | comparison failed: " + String(describing: error)
+                }
+            }
+            check(back == project, "project must survive a JSON round-trip unchanged" + trace)
             let native = back.tracks[0].rack.quickLoaded.first { $0.source.internalTypeID == Series500Stock.typeID }
             let nested = Series500InsertState.decoded(native?.auState)
             check(native != nil && nested.bays[0]?.parameters[TrimProcessor.P.input] == -6
