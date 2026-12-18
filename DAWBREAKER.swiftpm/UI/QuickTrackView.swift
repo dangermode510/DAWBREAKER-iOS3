@@ -769,11 +769,11 @@ private struct QuickCard: View {
                 Text(name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                 Spacer(minLength: 0)
             }
-            // The header (power, name, the space after it): tap it to open the plug-in, drag it
+            // The header (power, name, the space after it): tap it to open or close the plug-in, drag it
             // sideways to move the card. The tap sits on the header itself because the drag's
             // touch-down grip claims the touch before the card's own tap below can see it.
             .contentShape(Rectangle())
-            .onTapGesture { onOpen() }
+            .onTapGesture { session.togglePluginWindow(instance) }
             .chainUnitGrip(grip)
             if folded {
                 // Folded: the header alone (it keeps the finger's drag, so it never leaves).
@@ -808,7 +808,9 @@ private struct QuickCard: View {
             }
         }
         .contentShape(RoundedRectangle(cornerRadius: 10))
-        .onTapGesture { onOpen() }
+        // A tap opens the plug-in's window; a tap while it shows closes it. The menu's Open
+        // only ever opens.
+        .onTapGesture { session.togglePluginWindow(instance) }
         .dawContextMenu {
             // The row across the top: Copy · Paste · Remove.
             ControlGroup {

@@ -8,6 +8,10 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-18): Tap a Quick Track card again to close its plug-in
+
+In Quick Track, tapping a card opens that plug-in's window, and tapping the same card again closes it. This works on instrument, MIDI FX and Audio FX cards; other open windows stay where they are. If the window is tucked to an edge tab or hidden with Shift-V, a tap brings it back instead of closing it. Open in the card's menu still only opens.
+
 ## What changed (2026-12-18): Editing a PRISM EQ band
 
 Tap the graph to place a band, then use its floating controls to choose a shape or drag Frequency, Gain and Q. For Low cut or High cut, drag the slope slider to see the curve change as you move. The controls keep the drag even if your finger moves off the card.

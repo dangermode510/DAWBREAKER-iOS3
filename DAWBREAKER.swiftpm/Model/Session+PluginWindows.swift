@@ -62,6 +62,22 @@ extension Session {
         raiseFloatingWindow(.plugins)
     }
 
+    /// The plug-in's window is on screen: open among the focused track's windows, not tucked to
+    /// an edge tab and not hidden with the other pop-ups (Shift-V).
+    func pluginWindowShowing(_ instanceID: UUID) -> Bool {
+        !pluginWindowsTucked && !popUpsHidden && shownPluginWindows.contains(instanceID)
+    }
+
+    /// A tap on a Quick Track card: the first opens the plug-in's window, a tap while it shows
+    /// closes it. A window that is open but away (tucked, hidden, or on another track) opens.
+    func togglePluginWindow(_ instanceID: UUID) {
+        if pluginWindowShowing(instanceID) {
+            closePluginWindow(instanceID)
+        } else {
+            openPluginWindow(instanceID)
+        }
+    }
+
     func closePluginWindow(_ instanceID: UUID) {
         if pluginWindowFullScreen && fullScreenPluginWindow == instanceID { pluginWindowFullScreen = false }
         openPluginWindows.removeAll { $0 == instanceID }

@@ -1,3 +1,7 @@
+## Quick Track card tap toggles its plug-in window
+
+- **Next build:** a tap on a Quick Track card (header or body; instrument, MIDI FX, Audio FX) opens its plug-in window, a second tap closes it (`Session.togglePluginWindow`, `Session.pluginWindowShowing` in Model/Session+PluginWindows.swift). A window that is open but tucked, hidden by Shift-V or on another track opens instead. The card menu's Open only opens. Self-test lines in Tests/PluginWindowSessionSelfTest.swift (R PLUG-IN WINDOWS). iPad check pending.
+
 ## PRISM EQ band controls
 
 - **Next build.** The graph, selected-band card and open menu each handle their own touches. Band edits refresh the response curve with the transport stopped. Browser regression coverage exercises the controls at their painted positions at two window sizes. Physical iPad verification is pending.

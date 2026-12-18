@@ -53,6 +53,18 @@ import Foundation
         // Opening an open one brings it to the front; nothing new opens.
         s.openPluginWindow(m)
         check(s.openPluginWindows.count == 3 && s.openPluginWindows.last == m, "R PLUG-IN WINDOWS: opening an open plug-in brings its window to the front")
+        // A Quick Track card tap toggles: a second tap closes that window only, a third reopens it.
+        s.togglePluginWindow(a2)
+        check(!s.openPluginWindows.contains(a2) && s.shownPluginWindows.count == 2,
+              "R PLUG-IN WINDOWS: a second tap on a card closes its plug-in window, the others stay")
+        s.togglePluginWindow(a2)
+        check(s.shownPluginWindows.contains(a2) && s.openPluginWindows.last == a2,
+              "R PLUG-IN WINDOWS: tapping the card again opens its window again")
+        s.pluginWindowsTucked = true
+        s.togglePluginWindow(a2)
+        check(s.shownPluginWindows.contains(a2) && !s.pluginWindowsTucked,
+              "R PLUG-IN WINDOWS: a card tap with its window tucked brings it back, never closes it")
+        s.openPluginWindow(m)
 
         // Moved by hand, then TILE.
         let moved = CGRect(x: 40, y: 40, width: 500, height: 320)
