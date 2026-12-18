@@ -1195,3 +1195,4 @@ Still open and intentionally not marked complete:
 - Prioritized PRISM HUD hit regions over the graph gesture so HUD toggles and menu buttons cannot fall through and create another band.
 - Positioned the selected-band HUD below its node and bounded its context menu to a readable dropdown width.
 - Hid the extra lower analyzer/tilt overlays from the primary graph so they are no longer mistaken for additional bands.
+- Follow-up interaction repair: PRISM HUD hits are prioritized over the graph layer, pointer-backed controls are explicitly marked as HUD controls, node dragging tracks the pointer directly, and slope is now an interactive inline slider.
