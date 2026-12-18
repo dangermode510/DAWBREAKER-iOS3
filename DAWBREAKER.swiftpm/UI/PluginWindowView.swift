@@ -19,7 +19,6 @@ struct PluginWindowView: View {
     var chrome: Chrome = .floating
     private var fullScreen: Bool { chrome == .fullScreen }
     @EnvironmentObject var session: Session
-    @State private var showsEditor = false
 
     /// The title row (name · maker · ⤢ · ‹ PLUG-INS): slim, so the plug-in's face gets the
     /// height. Its keys are 28 pt tall with a touch area 6 pt larger all round.
@@ -104,21 +103,7 @@ struct PluginWindowView: View {
                 // The floating window's bar has no room for the AUv3's state: it shows here.
                 HStack { Spacer(); PluginStateBadge(unit: unit) }.padding(6)
             }
-            if stock != nil || module != nil || midiModule != nil {
-                HStack {
-                    Spacer()
-                    Button(showsEditor ? "HUD CONTROLS" : "EDITOR") { showsEditor.toggle() }
-                        .font(Hardware.label(11)).foregroundStyle(Hardware.textPrimary)
-                        .padding(.horizontal, 18).frame(minHeight: 44)
-                        .background(NewTrackCarouselStyle.parameterHUD())
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(showsEditor ? "Show glass HUD controls" : "Show specialized plugin editor")
-                }.padding(8)
-            }
-            if !showsEditor, (stock != nil || module != nil || midiModule != nil),
-               !(session.hasNotesBarKey(instanceID) && session.tuneNotesPages.contains(instanceID)) {
-                PluginHUDControls(instanceID: instanceID)
-            } else if session.hasNotesBarKey(instanceID) && session.tuneNotesPages.contains(instanceID) {
+            if session.hasNotesBarKey(instanceID) && session.tuneNotesPages.contains(instanceID) {
                 // The NOTES page of TUNE (Editors/TuneNoteEditorView.swift); FACE on the bar goes back.
                 TuneNoteEditorView(instanceID: instanceID)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

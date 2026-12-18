@@ -1,6 +1,6 @@
-## 2026-12-18 — Floating oval plugin HUD controls
+## 2026-12-18 — Contextual PRISM band HUD
 
-Built-in plugin parameter windows use floating oval glass cards, sharing `NewTrackCarouselStyle.parameterHUD()` with the carousel/Add FX material implementation. Parameter controls retain their existing bindings, automation, modulation, MIDI learn and undo paths. Specialized graphical editors remain available through EDITOR. This supersedes the fixed-face default below for host plugin parameter windows; integrated mixer controls and editor artwork remain intact.
+PRISM EQ keeps its analyzer graph as the primary editing surface. A selected band may show one contextual oval glass card, using the same material language as the carousel/Add FX surface; the card expands only when dynamic or spectral context is active. Other plug-in windows retain their existing front-panel controls and specialized editors. Parameter bindings, automation, modulation, MIDI learn and undo paths remain unchanged.
 
 Use semantic palette roles and the shared Reduce Transparency policy, native scrolling and lazy card construction. Keep per-parameter observation; no decorative animation, polling or per-card display clocks. Verify long labels, zero/many controls, narrow/full-screen windows, accessibility and iPad frame pacing before visual sign-off.
 

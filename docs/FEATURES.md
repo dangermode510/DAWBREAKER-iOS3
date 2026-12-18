@@ -4,7 +4,7 @@
 ## Glass plugin HUD controls and diagnostic repairs
 - **Next build:** MIDI variation playback now carries note probability, conditional pass and ratchet metadata through `MidiPlan` into the real-time player. `tools/trackplayback` passes 31/31; device audition remains pending.
 - **Next build:** Source verification passed SUPER SAMPLER, modulation, sample references, project recall and export/project packaging. Device validation remains required for AUv3 recall, external media, mixer pacing and plugin feel.
-- **Next build:** UI/PluginControlViews.swift `PluginHUDControls`, UI/PluginWindowView.swift and UI/NewTrackCarouselView.swift expose built-in plugin parameters on searchable oval glass cards, with specialized editors retained. Native visual/touch verification pending.
+- **Current UI correction:** the generic `PluginHUDControls` experiment was removed. Existing plug-in front panels are restored; PRISM EQ alone uses a selected-band oval glass HUD over the analyzer graph, expanding for dynamic/spectral context. Native visual/touch verification pending.
 - **Next build:** Model/ProjectStore.swift preserves unique IDs and repairs duplicate IDs; Model/Session+Regions.swift selection-aware mute; UI/PlaySurfaceView.swift Seventh/Suspended typing rows. Executable source regressions in tools/pluginidentity, tools/clipmute and tools/chordtyping. Full device diagnostics and mixer performance verification pending.
 
 ## FORMANT vocal formant shifter (rebuilt)

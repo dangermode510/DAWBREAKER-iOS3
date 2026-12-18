@@ -1184,3 +1184,8 @@ Still open and intentionally not marked complete:
 - Monitoring round-trip latency below 10 ms is not demonstrated by the supplied report: its 1024-frame I/O buffer is 21.33 ms before other latency is included.
 - The supplied Build 276 report remains the baseline until the owner runs the full suite after commit `df2bfa4`: 7,797/7,817 passed and 20 failed.
 - Additional source checks in this reconciliation: SUPER SAMPLER passed its full anti-aliasing, resampling, quantization, filter, distortion, latency and CPU audit; `tools/supersampler/check.sh` measured 0.53% defaults and 1.47% all-on. Sample references passed 28/28. Project recall passed 14/14 plus source rules and autosave CPU; its harness was corrected to include the production `ZoomGrid` dependency. Export sets and project packages passed all checks.
+### Build 276 UI correction — contextual PRISM band HUD
+
+- Reverted the generic floating parameter HUD from `UI/PluginWindowView.swift`, `UI/PluginControlViews.swift`, and `UI/NewTrackCarouselView.swift`; other plug-ins are back on their prior front-panel/editor path.
+- Updated `Resources/PluginFaces/dbface_f7.js`: the analyzer graph remains primary, the old separate editor row is removed, and only the selected PRISM band receives an in-graph oval glass HUD. The HUD exposes band enable, shape, slope, frequency, gain, Q, contextual dynamic/spectral/resonance toggles, threshold, range and density, plus a context menu.
+- Static face checks and device visual verification remain required; no claim of iPad rendering verification is made here.
