@@ -424,7 +424,8 @@ extension Session {
     /// Region menu › Mute Region, the Inspector's Mute row: every selected clip (audio and MIDI,
     /// on any track) when `id` is one of several picked, else just it. One undo step.
     func setRegionMuted(_ id: UUID, trackID: UUID, _ muted: Bool) {
-        setRegionsMuted([id], muted)
+        guard project.track(trackID)?.region(id) != nil else { return }
+        setRegionsMuted(selectedRegionIDs.contains(id) ? selectedRegionIDs : [id], muted)
     }
 
     /// ⌃M in the Tracks area: mutes every selected clip, or unmutes them when all are muted.

@@ -259,7 +259,7 @@ do {
 do {
     let x = vowel(180, frames: N)
     let sung = sungEnvelope(x, f0: 180, from: 30_000)
-    for semis in [5.0, -5.0, 9.0] {
+    for semis in [-12.0, -9.0, -5.0, 5.0, 9.0, 12.0] {
         let r = pow(2, semis / 12)
         let (y, _) = run(["shape.formant": semis], frames: N) { (x[$0], x[$0]) }
         let got = heldPitch(y, from: 12_000)
@@ -267,8 +267,8 @@ do {
         let movedC = cents(out, centre(f0: got) { sung($0 / r) }), keptC = cents(out, centre(f0: got, sung))
         let moved = envelopeError(y, f0: got, from: 30_000, model: { sung($0 / r) })
         let stay = envelopeError(y, f0: got, from: 30_000, model: sung)
-        line(abs(cents(got, 180)) < 3 && abs(movedC) < 250 && abs(movedC) < abs(keptC) && moved < stay,
-             String(format: "FORMANT %+.0f: pitch %+.1f cents (limit 3); formant centre %+.0f cents from the moved formants' (limit ±250), %+.0f from the sung; shape %.1f dB from the envelope moved, %.1f from it kept",
+        line(abs(cents(got, 180)) < 3 && abs(movedC) < 200 && abs(movedC) < abs(keptC) && moved < stay,
+             String(format: "FORMANT %+.0f: pitch %+.1f cents (limit 3); formant centre %+.0f cents from the moved formants' (limit ±200), %+.0f from the sung; shape %.1f dB from the envelope moved, %.1f from it kept",
                     semis, cents(got, 180), movedC, keptC, moved, stay))
     }
 }

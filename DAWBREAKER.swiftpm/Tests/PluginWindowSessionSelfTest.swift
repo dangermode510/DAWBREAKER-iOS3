@@ -302,6 +302,10 @@ import Foundation
               "R CLIP MUTE: Mute on one clip of a selection mutes every picked clip, audio and MIDI, in one undo step")
         s.undo()
         check(!muted(keys.id, m1.id) && !muted(keys.id, m2.id) && !muted(vox.id, a1.id), "R CLIP MUTE: one undo unmutes them all")
+        s.redo()
+        check(muted(keys.id, m1.id) && muted(keys.id, m2.id) && muted(vox.id, a1.id),
+              "R CLIP MUTE: one redo restores the full audio and MIDI selection's mute")
+        s.undo()
         // ⌃M: mixed → all muted; all muted → all unmuted.
         s.setRegionMuted(m1.id, trackID: keys.id, true)
         check(muted(keys.id, m1.id) && muted(keys.id, m2.id), "R CLIP MUTE: the Inspector's Mute row acts on the selection too")

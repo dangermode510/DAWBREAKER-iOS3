@@ -1129,3 +1129,42 @@ Not run: tools/knobtaper (knobs unchanged). Nothing here ran on an iPad.
 | SUPER SAMPLER | 0.53 % defaults, 1.41 % everything on | Linux, tools/supersampler |
 | SHAPESHIFT | 0.54 % lead, 1.35 % two harmonies, 1.47 % everything on | Linux, tools/shapeshift |
 | PRISM EQ 24 bands | 1.06–1.41 % of one core (budget table), 1.42–1.89 % measured | Linux, tools/prism |
+
+
+## Build 276 follow-up: identity, selection, chord modes and glass HUDs
+
+The supplied device run completed 7,817 checks in 26.818 seconds: 7,797 passed, 20 failed. Duplicate pasted reports represent one run. The first round-trip divergence was migration at `tracks[0].rack.slots[8].instanceID`.
+
+Implemented:
+- `Model/ProjectStore.swift`: corrected reversed Set insertion guard; unique identities stay intact, repeated identities receive new IDs and their channel's parameter/dry-wet automation and MIDI record tap follow. `tools/pluginidentity/check.sh` executes the production repair block with serializable fixtures: unique recall, four channels including bus/master, three plugin kinds, automation, record tap and idempotence.
+- `Model/Session+Regions.swift`: selected target mutes the selection; stale track/region target refuses mutation. `tools/clipmute/check.sh` executes the production entry points and checks multi-track mutation, single transaction/snapshot restoration, Inspector path, toggle, unselected target and stale target.
+- `UI/PlaySurfaceView.swift`: mode-specific chord rows, covered by `tools/chordtyping/check.sh` executing production types (exact seventh voicings, optional bass, suspended typing rows and all tonic/mode root layouts).
+- `UI/PluginControlViews.swift`, `PluginWindowView.swift`, `NewTrackCarouselView.swift`: native lazy HUD grid with individually observed parameter controls, shared oval carousel glass, search, live readouts, existing setter/undo/modulation paths and specialized Editor access. No new animation or display timer. Native compilation, visual inspection and touch performance are unverified.
+- `AGENTS.md`: records the glass HUD design requirement. Existing upstream skills remain installed and unchanged; prior integrity check passed.
+
+Design review (source only):
+| Before | After | Reason |
+|---|---|---|
+| Fixed plugin artwork was the default parameter surface | Searchable oval glass cards; specialized Editor remains accessible | Consistent control presentation without removing graphical editing |
+| Generic choice and toggle targets were 30/24 pt high | Value-showing controls use 44 pt targets | Touch access |
+| Labels had one line | HUD labels allow two centered lines; accessibility retains full names | Long parameter labels |
+| Material could diverge from Add FX | Calls shared carousel material and transparency policy | Palette/accessibility consistency |
+
+Remaining: run all 7,817 device checks again, investigate any remaining recall failures, profile the 219 ms mixer stalls on hardware, validate HUDs at narrow/full-screen sizes with long labels and large parameter sets, and finish the expansion items still classified incomplete or requiring hardware elsewhere in this ledger. This batch does not establish that all 22 sections are complete.
+
+
+SHAPESHIFT source batch: `Engine/Kit/PitchLineEngine.swift` uses eight-point Lagrange interpolation of the even autocorrelation sequence, four padded measured lags, and a measured-path noise floor of 0.0001. Direct prediction retains 0.001. No render allocation or blocking was added. `tools/shapeshift/audit.swift` adds ±12 and −9 formant settings and tightens the old 250-cent centroid tolerance to 200 cents. A trial 150-cent criterion failed at the octave extremes (152 and 181 cents); this is not claimed as 150-cent accuracy. A lower 0.00001 floor was rejected because linked-mode accuracy regressed.
+
+Executed Linux evidence for this batch:
+- Plugin identity: 16 assertions passed using the production repair block.
+- Clip mute: 7 assertions passed using production mutation entry points and undo snapshots; native undo/redo regressions added but not run here.
+- Chord typing: 66 assertions passed using production chord types, including all 12 tonics and five mode root layouts.
+- Plugin controls: 14 passed, 0 failed; reading 2,000 parameters 1.50 ms, card selection 0.127 ms, grouping 0.24 ms on this Linux host.
+- SHAPESHIFT: passed. Measured formant-centre errors at −12/−9/−5/+5/+9/+12: +152/+38/+91/−4/+74/+181 cents. The −5 baseline was +209 cents. Pitch error at these settings rounds to 0.0 cents. Lead CPU 0.62%, two harmonies 0.91%, all voices 1.56% of one core. Synthetic measurements, not iPad or natural-vocal listening results.
+- Swift syntax parsing of affected UI files passed. This is not Apple SDK type-checking or compilation.
+- UI-call audit: 936 files, zero errors; naming audit passed after removing two pre-existing prohibited comparison names from comments.
+- Upstream skill integrity passed; skill files unchanged. Applied Write Swift, Impeccable, Apple Design, Design Engineering, Design Review, Gestures and Break UI guidance. No new animations were introduced.
+
+- General CPU suite: passed after restoring the omitted MS26 test layout from the sparse checkout. Example measurements: Console E 0.964% average / 1.33% p99 block share; Red Clip 4x 1.359% / 2.33%; MS26 eight-note INIT 0.592% / 1.96%, idle 0.002%. These are host measurements, not device acceptance measurements.
+- No source files removed. Added six test files under `tools/pluginidentity/`, `tools/clipmute/`, `tools/chordtyping/`. Added device assertions in `Tests/SelfTest.swift` and `Tests/PluginWindowSessionSelfTest.swift`. Two comment-only naming fixes in `Model/Session+Tracks.swift` and `UI/TracksAreaView.swift` make the required naming audit pass.
+- Apple compilation/TestFlight and physical-device tests were not executed in this Linux environment. The configured main-push build pipeline is separate from the local evidence above.

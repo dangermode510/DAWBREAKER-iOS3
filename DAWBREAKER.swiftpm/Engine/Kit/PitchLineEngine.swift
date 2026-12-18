@@ -893,7 +893,7 @@ final class LPCPredictor {
         lagWindow = (0...order).map { k in exp(-0.5 * pow(2 * Double.pi * 80 * Double(k) / sampleRate, 2)) }
         widen = pow(0.985, 48_000 / sampleRate)
         r = .allocate(capacity: order + 1); work = .allocate(capacity: order + 1); next = .allocate(capacity: order + 1)
-        measuredLags = Int((Float(order) * max(1, fastestSpeed)).rounded(.up)) + 3
+        measuredLags = Int((Float(order) * max(1, fastestSpeed)).rounded(.up)) + 4
         measured = .allocate(capacity: measuredLags + 1); measured.initialize(repeating: 0, count: measuredLags + 1)
         prepared = true
         reset()
@@ -945,28 +945,36 @@ final class LPCPredictor {
 
     /// The prediction of the measured window read at `speed`, from its autocorrelation alone: the
     /// voice read `speed` times faster has, at lag k, the autocorrelation the voice has at lag
-    /// k · speed (its spectrum scaled by `speed`, nothing folded). Cubic between whole lags.
-    /// At speed 1 the same as `predict(speed: 1, …)` on the same window. Call after `measure`.
+    /// k · speed. Eight-point interpolation keeps the fractional lags accurate enough for
+    /// downward moves: a low-order cubic can make their covariance cease to be positive.
+    /// Call after `measure`; the measured path uses a lower regularization floor.
     func predictMeasured(speed: Float, into taps: UnsafeMutablePointer<Float>) -> Double? {
-        let s = Double(min(max(speed, 0.25), Float(measuredLags - 3) / Float(order)))
+        let s = Double(min(max(speed, 0.25), Float(measuredLags - 4) / Float(order)))
         for lag in 0...order {
             let at = Double(lag) * s
             let i = Int(at), f = at - Double(i)
             if f == 0 { r[lag] = measured[i]; continue }
-            let y0 = measured[max(i - 1, 0)], y1 = measured[i], y2 = measured[i + 1], y3 = measured[i + 2]
-            // Catmull–Rom through the four nearest lags.
-            r[lag] = y1 + 0.5 * f * (y2 - (i == 0 ? y2 : y0) + f * (2 * (i == 0 ? y2 : y0) - 5 * y1 + 4 * y2 - y3 + f * (3 * (y1 - y2) + y3 - (i == 0 ? y2 : y0))))
+            var value = 0.0
+            for offset in -3...4 {
+                var weight = 1.0
+                for other in -3...4 where other != offset {
+                    weight *= (f - Double(other)) / Double(offset - other)
+                }
+                // Autocorrelation is even, including across lag zero.
+                value += weight * measured[abs(i + offset)]
+            }
+            r[lag] = value
         }
-        return solve(into: taps)
+        return solve(into: taps, noiseFloor: 0.0001)
     }
 
     /// Levinson–Durbin on `r` (lag window, white-noise floor, bandwidth widening).
-    private func solve(into taps: UnsafeMutablePointer<Float>) -> Double? {
+    private func solve(into taps: UnsafeMutablePointer<Float>, noiseFloor: Double = 0.001) -> Double? {
         let n = windowLength
         guard r[0] > 1e-9 * Double(n) else { return nil }
-        // A floor of white noise 30 dB down and a lag window (about 80 Hz): the envelope stays
+        // A regularizing white-noise floor and a lag window (about 80 Hz): the envelope stays
         // smooth over single harmonics, so a pure tone never makes a needle-sharp colouring filter.
-        r[0] *= 1.001
+        r[0] *= 1 + noiseFloor
         for lag in 1...order { r[lag] *= lagWindow[lag] }
         var err = r[0]
         for i in 0...order { work[i] = 0 }

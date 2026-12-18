@@ -20,6 +20,7 @@ Owner-directed standing rules. Apply to every DAWBREAKER assignment, across sess
 - Diagnostics belong in Settings, disabled by default, with no added continuous work when off. Provide exportable evidence; distinguish actual measurements from unavailable metrics.
 
 ## Design and delivery
+- Built-in plug-in parameter controls use floating oval HUD cards with the shared carousel/Add FX glass material. Keep specialized editors available for graphical editing and preserve DSP, parameter ranges, automation and undo behavior during this redesign.
 - Preserve approved spatial frosted glass, neutral greys, saturated functional colors (no pastels), original LCD transport, toolbar chevrons, fader clip previews and calibrated dB markings. Consult approved references and existing design rules; do not redesign unrelated elements.
 - Owner handles physical iPad testing, Codemagic and TestFlight when local Apple build tools are unavailable. Continue all feasible coding and static review rather than stopping solely for lack of Xcode.
 - Do not promise compile success or runtime correctness without evidence. Clearly separate source implementation, static review, compilation and on-device validation.

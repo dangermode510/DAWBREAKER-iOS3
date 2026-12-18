@@ -8,6 +8,16 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-18): Glass plugin controls and project identity repair
+
+- Built-in plugin windows open with searchable parameter controls on floating oval glass cards using the Add FX carousel material. EDITOR opens the specialized interface for graphical, sample and spectral editing. Parameter bindings, modulation menus and undo transactions remain shared with the existing controls. Validate layout, Reduce Transparency, touch, accessibility and recall on iPad before release.
+- Project migration preserves unique plugin identities and repairs duplicates across tracks, buses and master. Automation and MIDI recording taps follow repaired identities. This corrects the reversed identity check behind migration changes during recall.
+- Mute from a selected clip's menu or Inspector now affects the entire audio/MIDI selection in one undo transaction. An unselected target affects only itself.
+- Seventh and Suspended chord modes supply their intended voicings across the typing rows. Scale-aware chord construction remains separate.
+- SHAPESHIFT uses more accurate fractional-lag interpolation for downward formant moves. Synthetic tests now cover ±12 semitones; vocal listening on iPad remains required.
+- Build 276's device report remains the baseline: 7,797/7,817 passed, 20 failures, 13 mixer frames over 50 ms (219 ms longest). The full device suite has not been rerun; AUv3 recall and mixer frame pacing are not certified by the Linux checks.
+
+
 ## What changed (2026-12-15): Chase Notes, and stacked notes no longer cut each other off
 
 - **Chase Notes** is in Settings › App › Recording, on by default. Press Play, or move the playhead, while a note is still held and that note plays — the same as starting in the middle of it. Turn Chase Notes off and only notes that begin within 50 ms of the playhead are picked up, as before.

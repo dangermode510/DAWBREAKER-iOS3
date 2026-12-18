@@ -455,8 +455,12 @@ enum SelfTest {
            let firstID = isolated.tracks[0].rack.slots[Rack.slotCount]?.instanceID,
            let secondID = isolated.tracks[1].rack.slots[Rack.slotCount]?.instanceID {
             check(firstID != secondID, "R DSP ISOLATION: identical plug-in IDs on separate tracks must be repaired to independent instances")
+            check(firstID == sharedGain.instanceID,
+                  "R DSP ISOLATION: the first owner must retain its original plug-in identity")
             check(isolated.tracks[1].automation.first?.target == .parameter(instance: secondID, id: TrimProcessor.P.input),
                   "R DSP ISOLATION: automation must follow the repaired plug-in identity on its own track")
+            check((try? ProjectStore.migrate(isolated)) == isolated,
+                  "R DSP ISOLATION: opening a repaired project again must not change any identity")
         } else {
             check(false, "R DSP ISOLATION: a project with duplicate plug-in IDs must still open")
         }

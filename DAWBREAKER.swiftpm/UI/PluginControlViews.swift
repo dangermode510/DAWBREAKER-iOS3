@@ -25,6 +25,47 @@ struct PluginControlCell: View {
     }
 }
 
+/// Native controls retain their individual value observation and gesture transactions.
+struct PluginHUDControls: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject var session: Session
+    let instanceID: UUID
+    @State private var query = ""
+
+    var body: some View {
+        let specs = session.pluginControlSpecs(instanceID)
+        let shown = specs.filter { query.isEmpty || $0.label.localizedCaseInsensitiveContains(query) }
+        let tint = session.pluginWindowKind(instanceID)?.tint ?? Hardware.capBlue
+        VStack(spacing: 12) {
+            TextField("Search controls", text: $query)
+                .textFieldStyle(.plain)
+                .foregroundStyle(Hardware.textPrimary)
+                .autocorrectionDisabled().textInputAutocapitalization(.never)
+                .padding(14).background(NewTrackCarouselStyle.parameterHUD())
+                .accessibilityLabel("Search plugin controls")
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 156), spacing: 16)], spacing: 16) {
+                    ForEach(shown, id: \.id) { spec in
+                        PluginControlCell(instance: instanceID, spec: spec, tint: tint,
+                                          diameter: 48, width: 120, showsValue: true)
+                            .padding(.vertical, 18).frame(maxWidth: .infinity)
+                            .background {
+                                NewTrackCarouselStyle.parameterHUD()
+                                    .shadow(color: Hardware.shade(0.18), radius: 6, x: 0, y: 4)
+                            }
+                    }
+                }
+                if shown.isEmpty {
+                    Text(query.isEmpty ? "Use Editor for this plug-in's controls." : "No matching controls")
+                        .foregroundStyle(Hardware.textSecondary).padding()
+                }
+            }
+            .stillWhileKnobsTurn()
+        }
+        .padding(16)
+    }
+}
+
 private struct PluginControlBody: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
@@ -44,7 +85,7 @@ private struct PluginControlBody: View {
     var body: some View {
         VStack(spacing: 4) {
             Text(PluginControls.title(spec.label)).font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
-                .lineLimit(1).frame(width: width)
+                .lineLimit(showsValue ? 2 : 1).multilineTextAlignment(.center).frame(width: width)
             if spec.unit == .steps {
                 Menu {
                     ForEach(Array(spec.stepNames.enumerated()), id: \.offset) { i, n in
@@ -57,14 +98,15 @@ private struct PluginControlBody: View {
                             .font(.system(size: 11, weight: .medium)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                         Image(systemName: "chevron.up.chevron.down").font(.system(size: 7)).foregroundStyle(Hardware.textSecondary)
                     }
-                    .frame(width: width, height: 30)
+                    .frame(width: width, height: showsValue ? 44 : 30)
                 }
+                .accessibilityLabel(PluginControls.title(spec.label))
             } else if spec.unit == .toggle {
                 let on = live.value >= 0.5
                 Button { begin(); set(on ? spec.minimum : spec.maximum); end() } label: {
                     Text(on ? "On" : "Off").font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(on ? Color.black.opacity(0.85) : Hardware.textPrimary)
-                        .frame(width: 40, height: 24)
+                        .frame(width: showsValue ? 60 : 40, height: showsValue ? 44 : 24)
                         .background {
                             NeuSurface(style: on ? .lit : .raised, fill: on ? tint : paletteWatch.control, corner: 6, depth: 1.5)
                         }

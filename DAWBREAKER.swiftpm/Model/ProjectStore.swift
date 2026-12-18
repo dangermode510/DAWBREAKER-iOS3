@@ -443,7 +443,7 @@ final class ProjectStore {
         func repairIdentities(_ track: inout Track) {
             var remapped: [UUID: UUID] = [:]
             func unique(_ old: UUID) -> UUID {
-                guard !seenPluginIDs.insert(old).inserted else {
+                guard seenPluginIDs.insert(old).inserted else {
                     var fresh = UUID()
                     while !seenPluginIDs.insert(fresh).inserted { fresh = UUID() }
                     remapped[old] = fresh

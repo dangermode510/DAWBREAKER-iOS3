@@ -745,14 +745,15 @@ enum SurfaceChordTyping {
             return custom.isEmpty ? predefined : predefined + [Array(custom.prefix(12))]
         }
         let roots = layout.roots(tonic: tonic)
-        var shapes = Array([ChordShape.major, .minor, .power, .sus2, .sus4, .diminished].prefix(min(6, max(1, rows))))
+        var shapes: [ChordShape]
         switch quality {
-        case "7": shapes[shapes.count - 1] = .dominant7
-        case "Sus": shapes[shapes.count - 1] = .sus4
-        case "Dim": shapes[shapes.count - 1] = .diminished
-        case "Alt": shapes[shapes.count - 1] = .altered
-        default: break
+        case "7": shapes = [.dominant7, .minor7, .major7, .major, .minor, .power]
+        case "Sus": shapes = [.sevenSus4, .sus4, .sus2, .major, .minor, .power]
+        case "Dim": shapes = [.diminished, .halfDiminished7, .diminished7, .major, .minor, .power]
+        case "Alt": shapes = [.altered, .augmented, .flat9, .sharp9, .minor, .power]
+        default: shapes = [.major, .minor, .power, .sus2, .sus4, .diminished]
         }
+        shapes = Array(shapes.prefix(min(6, max(1, rows))))
         let predefined = shapes.map { shape in
             roots.map { SurfaceChord(root: $0, shapeID: shape.id) }
         }

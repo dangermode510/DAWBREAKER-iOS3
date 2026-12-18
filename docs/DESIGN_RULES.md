@@ -1,3 +1,9 @@
+## 2026-12-18 — Floating oval plugin HUD controls
+
+Built-in plugin parameter windows use floating oval glass cards, sharing `NewTrackCarouselStyle.parameterHUD()` with the carousel/Add FX material implementation. Parameter controls retain their existing bindings, automation, modulation, MIDI learn and undo paths. Specialized graphical editors remain available through EDITOR. This supersedes the fixed-face default below for host plugin parameter windows; integrated mixer controls and editor artwork remain intact.
+
+Use semantic palette roles and the shared Reduce Transparency policy, native scrolling and lazy card construction. Keep per-parameter observation; no decorative animation, polling or per-card display clocks. Verify long labels, zero/many controls, narrow/full-screen windows, accessibility and iPad frame pacing before visual sign-off.
+
 ## 2026-11-24 — Stock plug-in hybrid Spatial skin (approved direction)
 
 All stock instrument, MIDI and Audio FX window faces use the common `UI/StockFaceHybrid.swift` visual foundation, combined with existing `InstrumentFaceKit` controls: **thin translucent-looking smoked glass, sharp borders, restrained specular edges, readable telemetry wells, brushed/dark-metal cap treatment on interactive knobs, original per-plug-in accent colours, and subtle depth.** No raised, swollen, ceramic or pillow-like neumorphism. The reference is the approved hybrid glass + tactile-metal treatment, not a copy of another app's panel.

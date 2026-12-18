@@ -331,7 +331,7 @@ struct TracksAreaView: View {
                 FXBypassKey(height: fit.strip ? 22 : 26)
                 // Mute all tracks, or unmute everything while anything is muted (global Mute).
                 MuteAllKey(anyMute: session.anyMute, hasTracks: !session.project.tracks.isEmpty, height: fit.strip ? 22 : 26) { session.toggleMuteAll() }
-                // Logic-style global Solo Clear / Recall; active again after clearing so the saved set can return.
+                // Global Solo Clear / Recall; active again after clearing so the saved set can return.
                 SoloAllKey(anySolo: session.anySolo, canRecall: session.canRecallSolo, height: fit.strip ? 22 : 26) { session.clearAllSolos() }
                 Spacer(minLength: 0)
             }

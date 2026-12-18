@@ -429,7 +429,7 @@ extension Session {
         !soloRecallIDs.isDisjoint(with: Set(project.allChannels.map(\.id)))
     }
 
-    /// Logic-style global Solo Clear / Recall (Ctrl-Opt-Cmd-S): first press snapshots the exact
+    /// Global Solo Clear / Recall (Ctrl-Opt-Cmd-S): first press snapshots the exact
     /// soloed channels and clears them; the next restores only that snapshot. The snapshot stays
     /// available so repeated presses alternate between the same set and silence. Tracks, buses
     /// and master are treated uniformly; deleted channels are pruned when recalled.

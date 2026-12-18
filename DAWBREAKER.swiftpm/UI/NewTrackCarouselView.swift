@@ -573,6 +573,11 @@ enum NewTrackCarouselStyle {
         glass(Hardware.popover, corner: cardCorner, selected: selected)
     }
 
+    /// Oval parameter cards share the Add FX material and accessibility opacity policy.
+    static func parameterHUD() -> some View {
+        glass(Hardware.popover, corner: 1000)
+    }
+
     static func well(corner: CGFloat? = nil) -> some View {
         glass(Hardware.panel, corner: corner ?? wellCorner, inset: true)
     }
