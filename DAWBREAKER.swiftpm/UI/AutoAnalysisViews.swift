@@ -4,8 +4,9 @@ import SwiftUI
 // MARK: - Automatic analysis readouts
 //
 //   AutoAnalysisBar          on an audio region: the background work on its file ("BPM · KEY",
-//                            "STEMS 40 %", "STEMS PAUSED" while the song plays), drawn like the
-//                            region menu's progress bar, inside the region's bottom edge
+//                            "STEMS 40 %", "STEMS PAUSED" while the song plays; a cycle
+//                            excerpt's split too), drawn like the region menu's progress bar,
+//                            inside the region's bottom edge
 //   LibraryAnalysisReadout   on a Library Loops / Samples row, in its own slot at the right:
 //                            "F DOR · 124 BPM" once known, the work while it runs; asks for the
 //                            analysis of a sound imported before this existed when its row shows
@@ -17,7 +18,7 @@ struct AutoAnalysisBar: View {
     let width: CGFloat
 
     var body: some View {
-        if let s = center.status[AudioAnalysisCenter.key(url)] {
+        if let s = center.shownStatus(url) {
             ClipProgressBar(progress: RegionProgress(title: s.title, fraction: s.fraction), width: width)
         }
     }

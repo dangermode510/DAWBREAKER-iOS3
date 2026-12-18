@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
+import AVFoundation
 
 // MARK: - Session: automatic analysis of audio put in the arrangement, and stems from the cache
 //
@@ -76,26 +77,91 @@ extension Session {
 
     // MARK: Stem Separation from the cache
 
-    /// Region menu › Stem Separation: the clip's file is split once (or was already) and the
-    /// chosen stems become tracks under the source, each region a copy of the source region (same
-    /// place, trim, loop, fades, gain and Follow Tempo) playing its stem. One undo step.
+    /// Region menu › Stem Separation: the chosen stems become tracks in a Folder Stack under the
+    /// source (one stem a track; a single stem goes straight under it), each region a copy of the
+    /// source region (same place, trim, fades, gain and Follow Tempo) playing its stem. With Cycle
+    /// on over part of the clip, only that part is split and the stems cover just the cycle
+    /// (Model/StemCycle.swift); else the whole file is split once and reused. One undo step.
     func separateStems(regionID: UUID, trackID: UUID, choice: StemChoice = .allStems) {
         guard let track = project.track(trackID), let region = track.region(regionID), let clip = audioClip(for: region) else {
             flash("PICK AN AUDIO REGION"); return
         }
         guard !stemRegionsWaiting.contains(regionID) else { flash("STILL WORKING ON \(region.name.uppercased())"); return }
         let url = clipFileURL(clip)
+        let transport = project.transport
+        let cycle = StemCycle.cut(region, cycleOn: transport.loopEnabled, start: transport.loopStartBeats, end: transport.loopEndBeats)
+        let bounds: (start: Double, end: Double)? = cycle.inCycle ? (transport.loopStartBeats, transport.loopEndBeats) : nil
+        let map = project.settings.flexMode.flexOn ? region.flexMap(projectTempo: project.tempo) : FlexTimeMap(sourceTempo: project.tempo)
+        let center = AudioAnalysisCenter.shared
+        let wholeCached = center.result(for: url)?.stems != nil
+        let span = cycle.inCycle && !wholeCached
+            ? StemCycle.excerpt(cycle.region, map: map, fileSeconds: Double(clip.frames) / max(clip.sampleRate, 1)) : nil
         stemRegionsWaiting.insert(regionID)
-        if AudioAnalysisCenter.shared.isSplitting(url) || AudioAnalysisCenter.shared.result(for: url)?.stems == nil {
-            flash("STEM SEPARATION…")
+
+        guard let span else {
+            // The whole file: from the cache, or split now and kept for next time.
+            if center.isSplitting(url) || !wholeCached { flash(cycle.inCycle ? "STEM SEPARATION · CYCLE…" : "STEM SEPARATION…") }
+            AudioAnalysisCenter.shared.stems(for: url) { [weak self] set, folder in
+                guard let self else { return }
+                self.stemRegionsWaiting.remove(regionID)
+                guard let set, let folder else { self.flash("STEM SEPARATION FAILED"); return }
+                guard let region = self.project.track(trackID)?.region(regionID) else { return }      // deleted meanwhile
+                let part = bounds.flatMap { AudioClipEdits.trimmed(region, toStart: $0.start, end: $0.end) } ?? region
+                self.placeCachedStems(set, folder: folder, source: clip, stemRegion: part, marks: clip.transients,
+                                      trackID: trackID, sourceRegionID: regionID, cycle: bounds, choice: choice)
+            }
+            return
         }
-        AudioAnalysisCenter.shared.stems(for: url) { [weak self] set, folder in
-            guard let self else { return }
-            self.stemRegionsWaiting.remove(regionID)
-            guard let set, let folder else { self.flash("STEM SEPARATION FAILED"); return }
-            guard let region = self.project.track(trackID)?.region(regionID) else { return }      // deleted meanwhile
-            self.placeCachedStems(set, folder: folder, source: clip, region: region, trackID: trackID, choice: choice)
+
+        // Only the cycle: its excerpt of the file is written, split, then thrown away (its stems
+        // stay in the cache under its content, so the same cycle again is instant).
+        flash("STEM SEPARATION · CYCLE…")
+        let excerptURL = Self.stemExcerptURL(clipID: clip.id, span: span)
+        let stemRegion = StemCycle.excerptRegion(cycle.region, from: span.from, map: map)
+        let marks = StemCycle.excerptMarks(clip.transients, from: span.from, to: span.to)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let written = Self.writeExcerpt(of: url, from: span.from, to: span.to, into: excerptURL)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard written else {
+                    self.stemRegionsWaiting.remove(regionID)
+                    self.flash("STEM SEPARATION FAILED"); return
+                }
+                center.stems(for: excerptURL, shownOn: url) { [weak self] set, folder in
+                    try? FileManager.default.removeItem(at: excerptURL)
+                    guard let self else { return }
+                    self.stemRegionsWaiting.remove(regionID)
+                    guard let set, let folder else { self.flash("STEM SEPARATION FAILED"); return }
+                    guard self.project.track(trackID)?.region(regionID) != nil else { return }        // deleted meanwhile
+                    self.placeCachedStems(set, folder: folder, source: clip, stemRegion: stemRegion, marks: marks,
+                                          trackID: trackID, sourceRegionID: regionID, cycle: bounds, choice: choice)
+                }
+            }
         }
+    }
+
+    /// Where a cycle excerpt is written while it is split: named by clip and span, so the same
+    /// cycle asked twice at once is one file.
+    private static func stemExcerptURL(clipID: UUID, span: (from: Double, to: Double)) -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("StemCycle", isDirectory: true)
+        let ms = { (s: Double) in Int((s * 1000).rounded()) }
+        return dir.appendingPathComponent("\(clipID.uuidString)-\(ms(span.from))-\(ms(span.to)).wav")
+    }
+
+    /// File seconds `from…to` of `source`, at its own rate, as a stereo WAV (background queue).
+    private static func writeExcerpt(of source: URL, from: Double, to: Double, into url: URL) -> Bool {
+        guard let file = try? AVAudioFile(forReading: source) else { return false }
+        let format = file.processingFormat
+        let rate = format.sampleRate
+        let first = AVAudioFramePosition(max(0, from * rate))
+        let count = min(AVAudioFramePosition(max(0, (to - from) * rate)), file.length - first)
+        guard count > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)) else { return false }
+        file.framePosition = first
+        guard (try? file.read(into: buffer, frameCount: AVAudioFrameCount(count))) != nil,
+              let data = buffer.floatChannelData, buffer.frameLength > 0 else { return false }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let right = format.channelCount > 1 ? data[1] : data[0]
+        return StereoWav.write(left: data[0], right: right, count: Int(buffer.frameLength), sampleRate: rate, to: url)
     }
 
     /// Which cached stems a choice uses, with the track name each gets.
@@ -113,7 +179,10 @@ extension Session {
         }
     }
 
-    private func placeCachedStems(_ set: StemSet, folder: URL, source: AudioClip, region: Region, trackID: UUID, choice: StemChoice) {
+    /// `stemRegion`: the region every stem gets (its clip swapped in); `marks`: the stems' slice
+    /// markers; `cycle`: the cycle when only its part was split.
+    private func placeCachedStems(_ set: StemSet, folder: URL, source: AudioClip, stemRegion: Region, marks: [Double]?,
+                                  trackID: UUID, sourceRegionID: UUID, cycle: (start: Double, end: Double)?, choice: StemChoice) {
         let picks = Self.stemPicks(choice, in: set)
         guard !picks.isEmpty else { flash("STEM SEPARATION FAILED"); return }
         let audioFolder = store.audioFolder
@@ -131,26 +200,40 @@ extension Session {
                     ids.forEach { try? FileManager.default.removeItem(at: audioFolder.appendingPathComponent("\($0.uuidString).wav")) }
                     self.flash("STEM SEPARATION FAILED"); return
                 }
-                self.addStemTracks(picks: picks, ids: ids, set: set, source: source, region: region, trackID: trackID, choice: choice)
+                self.addStemTracks(picks: picks, ids: ids, set: set, source: source, stemRegion: stemRegion, marks: marks,
+                                   trackID: trackID, sourceRegionID: sourceRegionID, cycle: cycle, choice: choice)
             }
         }
     }
 
     private func addStemTracks(picks: [(file: String, name: String)], ids: [UUID], set: StemSet, source: AudioClip,
-                               region: Region, trackID: UUID, choice: StemChoice) {
-        let sourceName = project.track(trackID)?.name ?? region.name
+                               stemRegion: Region, marks: [Double]?, trackID: UUID, sourceRegionID: UUID,
+                               cycle: (start: Double, end: Double)?, choice: StemChoice) {
+        guard let sourceTrack = project.track(trackID) else { return }
+        let sourceName = sourceTrack.name
         var clips: [AudioClip] = []
         var tracks: [Track] = []
+        // Two stems or more: in their own Folder Stack, where the source sat.
+        var folder: Track? = nil
+        if picks.count > 1 {
+            var main = Track(name: "\(sourceName) STEMS", kind: .bus)
+            main.stackKind = .folder
+            main.stackParentID = sourceTrack.stackParentID
+            main.color = .violet
+            main.icon = "folder"
+            folder = main
+        }
         for (i, p) in picks.enumerated() {
-            var clip = AudioClip(id: ids[i], name: "\(region.name) \(p.name)", fileName: "\(ids[i].uuidString).wav",
+            var clip = AudioClip(id: ids[i], name: "\(stemRegion.name) \(p.name)", fileName: "\(ids[i].uuidString).wav",
                                  sampleRate: set.sampleRate, frames: set.frames, channels: 2,
                                  detectedTempo: source.detectedTempo, detectedKey: source.detectedKey)
-            // Same times as the source file, so its slice markers fit the stem too.
-            clip.transients = source.transients
+            // Same times as the split audio, so its slice markers fit the stem too.
+            clip.transients = marks
             clip.transientSensitivity = source.transientSensitivity
             var t = Track(name: "\(sourceName) \(p.name)", kind: .audio)
             t.color = Self.stemColor(p.name)
-            var r = region
+            t.stackParentID = folder?.id ?? sourceTrack.stackParentID
+            var r = stemRegion
             r.id = UUID()
             r.name = clip.name
             r.audioClipID = clip.id
@@ -161,18 +244,32 @@ extension Session {
             clips.append(clip)
             tracks.append(t)
         }
+        let added = (folder.map { [$0] } ?? []) + tracks
         edit("Stem Separation") { p in
             p.audioClips.append(contentsOf: clips)
-            if choice.mutesOriginal { p.update(trackID) { $0.update(region: region.id) { $0.muted = true } } }
+            if choice.mutesOriginal {
+                p.update(trackID) { t in
+                    guard let i = t.regions.firstIndex(where: { $0.id == sourceRegionID }) else { return }
+                    if let c = cycle {
+                        // Only the part the stems replace goes quiet: the original is cut at the cycle edges.
+                        t.regions.replaceSubrange(i...i, with: StemCycle.mutedPieces(t.regions[i], start: c.start, end: c.end))
+                    } else {
+                        t.regions[i].muted = true
+                    }
+                }
+            }
             let at = (p.tracks.firstIndex { $0.id == trackID } ?? (p.tracks.count - 1)) + 1
-            p.tracks.insert(contentsOf: tracks, at: min(at, p.tracks.count))
+            p.tracks.insert(contentsOf: added, at: min(at, p.tracks.count))
+            p.normalizeStacks()
         }
         let how = set.byAI ? " (AI)" : ""
+        let part = cycle == nil ? "" : " · CYCLE"
+        let place = folder.map { "IN \($0.name.uppercased())" } ?? "UNDER \(sourceName.uppercased())"
         if case .single(.piano) = choice, !set.byAI {
-            flash("PIANO NEEDS THE AI MODEL: GAVE OTHER INSTRUMENTS UNDER \(sourceName.uppercased())")
+            flash("PIANO NEEDS THE AI MODEL: GAVE OTHER INSTRUMENTS\(part) UNDER \(sourceName.uppercased())")
         } else {
-            flash(choice.mutesOriginal ? "\(tracks.count) STEMS\(how) UNDER \(sourceName.uppercased()) · ORIGINAL MUTED"
-                                       : "\(picks.map(\.name).joined(separator: " + "))\(how) UNDER \(sourceName.uppercased())")
+            flash(choice.mutesOriginal ? "\(tracks.count) STEMS\(how)\(part) \(place) · ORIGINAL MUTED"
+                                       : "\(picks.map(\.name).joined(separator: " + "))\(how)\(part) \(place)")
         }
     }
 

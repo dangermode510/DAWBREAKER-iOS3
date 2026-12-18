@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-18): Stem Separation splits just the cycle
+
+- With Cycle on over part of an audio clip, Stem Separation splits only the bars inside the cycle, so a short section is ready in a fraction of the time. Cycle off, or a cycle that doesn't touch the clip, splits the whole clip as before.
+- The stems land in a new Folder Stack named after the track, one stem a track, right under the source. A single stem still goes straight under the source track.
+- All Stems and Vocals + Instrumental mute only the part they replace: the original clip is cut at the cycle edges and just the middle piece is muted, so the rest of the song still plays.
+- The clip's progress bar shows the split while it runs. Splitting the same cycle again reuses the stems already made.
+
 ## What changed (2026-12-18): Tap a Quick Track card again to close its plug-in
 
 In Quick Track, tapping a card opens that plug-in's window, and tapping the same card again closes it. This works on instrument, MIDI FX and Audio FX cards; other open windows stay where they are. If the window is tucked to an edge tab or hidden with Shift-V, a tap brings it back instead of closing it. Open in the card's menu still only opens.

@@ -39,6 +39,8 @@ final class AudioAnalysisCenter: ObservableObject {
     @Published private(set) var status: [String: Status] = [:]
     /// Bumped when a result lands, for views that read `result(for:)`.
     @Published private(set) var resultsVersion = 0
+    /// A clip's file → the excerpt of it being split for it (`stems(for:shownOn:done:)`).
+    @Published private var shownAs: [String: String] = [:]
 
     /// Stems kept up to this many bytes (oldest used dropped first). Tempo and key always stay.
     static let stemCacheCap: Int64 = 4 << 30
@@ -158,6 +160,23 @@ final class AudioAnalysisCenter: ObservableObject {
         queue.add(path, .stems, urgent: true)
         if status[path] == nil { status[path] = Status(phase: .waiting) }
         pump()
+    }
+
+    /// The same, for a file made only to be split (Stem Separation's cycle excerpt): its
+    /// progress shows on the clip it was cut from (`shownOn`) until `done`.
+    func stems(for url: URL, shownOn: URL, done: @escaping (StemSet?, URL?) -> Void) {
+        let shown = Self.key(shownOn)
+        shownAs[shown] = Self.key(url)
+        stems(for: url) { [weak self] set, folder in
+            self?.shownAs[shown] = nil
+            done(set, folder)
+        }
+    }
+
+    /// What a clip's readout shows: its own file's work, else the work on an excerpt of it.
+    func shownStatus(_ url: URL) -> Status? {
+        let path = Self.key(url)
+        return status[path] ?? shownAs[path].flatMap { status[$0] }
     }
 
     /// Is a split of this file waiting or running?

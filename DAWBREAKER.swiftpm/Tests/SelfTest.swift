@@ -689,6 +689,7 @@ enum SelfTest {
             Stage("Downshift") { check in DownshiftSelfTest.run(check) },
             Stage("Kit") { check in KitSelfTest.run(check) },
             Stage("ClipMenu") { check in ClipMenuSelfTest.run(check) },
+            Stage("StemCycle") { check in StemCycleSelfTest.run(check) },
             Stage("kitRegistry") { check in kitRegistryRegressions(check) },
             Stage("Timeline") { check in TimelineSelfTest.run(check) },
             Stage("SongEnd") { check in SongEndSelfTest.run(check) },
