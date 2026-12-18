@@ -15,6 +15,7 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
 - Source checks also passed SUPER SAMPLER, sample references, project recall and export/project packaging. The project-recall check harness now includes the production zoom-grid dependency so its 14 recall assertions and source rules execute instead of failing during setup.
 
 - The generic floating-control experiment has been reverted: non-PRISM plug-ins keep their previous front-panel controls and specialized editors. PRISM EQ now keeps its analyzer graph as the primary surface and shows a shared carousel/Add FX glass HUD only for the selected band, with contextual dynamic/spectral controls. Validate layout, Reduce Transparency, touch, accessibility and recall on iPad before release.
+- PRISM interaction follow-up: HUD hit regions now take precedence over graph gestures, the HUD sits below the selected node, its context menu is bounded, and the ambiguous lower analyzer/tilt overlays are hidden.
 - Project migration preserves unique plugin identities and repairs duplicates across tracks, buses and master. Automation and MIDI recording taps follow repaired identities. This corrects the reversed identity check behind migration changes during recall.
 - Mute from a selected clip's menu or Inspector now affects the entire audio/MIDI selection in one undo transaction. An unselected target affects only itself.
 - Seventh and Suspended chord modes supply their intended voicings across the typing rows. Scale-aware chord construction remains separate.

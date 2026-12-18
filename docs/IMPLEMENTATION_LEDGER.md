@@ -1189,3 +1189,9 @@ Still open and intentionally not marked complete:
 - Reverted the generic floating parameter HUD from `UI/PluginWindowView.swift`, `UI/PluginControlViews.swift`, and `UI/NewTrackCarouselView.swift`; other plug-ins are back on their prior front-panel/editor path.
 - Updated `Resources/PluginFaces/dbface_f7.js`: the analyzer graph remains primary, the old separate editor row is removed, and only the selected PRISM band receives an in-graph oval glass HUD. The HUD exposes band enable, shape, slope, frequency, gain, Q, contextual dynamic/spectral/resonance toggles, threshold, range and density, plus a context menu.
 - Static face checks and device visual verification remain required; no claim of iPad rendering verification is made here.
+
+### PRISM interaction correction
+
+- Prioritized PRISM HUD hit regions over the graph gesture so HUD toggles and menu buttons cannot fall through and create another band.
+- Positioned the selected-band HUD below its node and bounded its context menu to a readable dropdown width.
+- Hid the extra lower analyzer/tilt overlays from the primary graph so they are no longer mistaken for additional bands.

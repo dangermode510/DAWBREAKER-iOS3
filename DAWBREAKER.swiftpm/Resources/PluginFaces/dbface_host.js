@@ -266,7 +266,7 @@ function down(e){if(!F)return;const p=xy(e);cv.setPointerCapture(e.pointerId);F.
  begin();
  if(mu){F.menu=null;const z=mu.hit.find(z=>inr(q,z.x,z.y,z.w,z.h));if(z){snap(F);exTouch=!!EXT[F.name];z.fn();F.dirty=true}return}
  pts.set(e.pointerId,[e.clientX,e.clientY]);if(dr&&dr.pt&&dr.pt.ptr.pinch&&pts.size===2){const a=[...pts.values()];snap(F);dr.pn={d:Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]),st:{}};F.st.dr=null;return}
- const h=[...F.hits].reverse().find(z=>inr(q,z.x,z.y,z.w,z.h));if(!h)return;if(!h.ns)snap(F);
+ const hc=F.name==='PRISM EQ'&&[...F.hits].reverse().find(z=>!z.ptr&&inr(q,z.x,z.y,z.w,z.h));const h=hc||[...F.hits].reverse().find(z=>inr(q,z.x,z.y,z.w,z.h));if(!h)return;
  /* a face control of the face's own (TIMEBOMB's SHAPE) edits what it draws; PATTERN only picks a factory line */
  if(EXT[F.name]&&h.j!=null&&!bound[F.P[h.j].l]&&F.P[h.j].l!=='PATTERN')exTouch=true;
  if(h.ptr){dr={pt:h};exTouch=!!EXT[F.name];h.ptr.down(F,q[0]-h.x,q[1]-h.y,h.w,h.h);return}
