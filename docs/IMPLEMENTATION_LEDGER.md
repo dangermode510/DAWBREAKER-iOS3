@@ -981,7 +981,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Global Chord Track | Built | `Model/ChordTrack.swift`, `Model/ChordProgressions.swift`, `Model/Session+ChordTrack.swift`, `UI/TracksRuler.swift`: saved bounded song-wide chord events with existing chord shapes, ruler editing, undo/redo, six key-relative progressions, section-swap following, and editable MIDI creation. `Tests/ChordTrackSelfTest.swift` covers recall, boundaries, edit history, patterns, and MIDI generation. Live follow-chord composition: Track Inspector › Follow Chords (Off / Chord Tones / Roots), `Model/ChordFollow.swift`, applied in `MidiPlan.build` and rebuilt on any chord change; R CHORD FOLLOW in `Tests/TrackPlaybackSelfTest.swift` (tools/trackplayback). |
 | Strum | Built | Strum & Expression |
 | Humanize | Built | |
-| Probability, ratchet, conditional trigs | Partial | Piano-roll chance, per-hit velocity ramp, ratchet and pass conditions built; hardware audition pending |
+| Probability, ratchet, conditional trigs | Built, Device | Piano-roll chance, per-hit velocity ramp, ratchet and pass conditions are carried through `MidiPlan` into the real-time player; `tools/trackplayback` now covers all three paths (31/31) and `tools/fracture` covers step chance/ratchet (all lines pass). Hardware audition remains pending |
 | MIDI Transform, scale fold, velocity curves | Built | batch edit, velocity curves, scale fold and range fold (tools/miditransform) |
 
 ### 11. Creative stock plug-ins
@@ -989,7 +989,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 |---|---|---|
 | SUPER SAMPLER | Device | Batch 3, pre/post spectrum and unified A/B face; global modulation router covers stock controls; new regression checks, device feel and Apple build pending |
 | DUST | Built | Batch 11; Audio FX with sample import, not a MIDI instrument; Device for feel |
-| SHAPESHIFT | Partial | Batch 4; generic A/B and modulation router apply, but downward formant moves still land short; Device for real voices |
+| SHAPESHIFT | Partial, Device | Expanded synthetic audit covers −12, −9, −5, +5, +9 and +12 semitones and passes pitch/finite/CPU checks; extreme formant-centre error remains 152–181 cents, so natural-voice and octave-range tuning remain open |
 | FRACTURE | Built | Batch 12; own step engine (TIMEBOMB's time line can't carry chance, ratchet, pitch, filter); Device for feel |
 | MOTION (as MOTION PAD) | Built | Batch 14; one touch point; Device for feel |
 | PHANTOM | Built | Batch 15; each side worked on its own; Device for feel |
@@ -1168,3 +1168,19 @@ Executed Linux evidence for this batch:
 - General CPU suite: passed after restoring the omitted MS26 test layout from the sparse checkout. Example measurements: Console E 0.964% average / 1.33% p99 block share; Red Clip 4x 1.359% / 2.33%; MS26 eight-note INIT 0.592% / 1.96%, idle 0.002%. These are host measurements, not device acceptance measurements.
 - No source files removed. Added six test files under `tools/pluginidentity/`, `tools/clipmute/`, `tools/chordtyping/`. Added device assertions in `Tests/SelfTest.swift` and `Tests/PluginWindowSessionSelfTest.swift`. Two comment-only naming fixes in `Model/Session+Tracks.swift` and `UI/TracksAreaView.swift` make the required naming audit pass.
 - Apple compilation/TestFlight and physical-device tests were not executed in this Linux environment. The configured main-push build pipeline is separate from the local evidence above.
+
+## Expansion reconciliation: source-complete areas and remaining device work
+
+This pass audited the ledger's remaining `Partial`, `Missing` and `Device` rows against the current source and executable Linux checks.
+
+Verified in this pass:
+- Advanced editing, arrangement, mixing/mastering, modulation, sampling and project/media rows remain implemented in source; no new missing source subsystem was found in the ledger table.
+- MIDI variation playback is source-complete: `MidiPlan` preserves probability, conditional pass and ratchet metadata, and `MidiTrackPlayer` consumes it without audio-thread allocation. `tools/trackplayback/check.sh` passed 31/31 plus its shaped-track CPU run at 0.0016% of one core. `tools/fracture/check.sh` passed every DSP, persistence and CPU line. `tools/miditransform/check.sh` passed selection, four edits, velocity curves, scale/range folds, bounds, identity and persistence. `tools/beatseq/check.sh` passed 104 checks.
+- Universal modulation passed 98 checks, including 16 sources and 64 routes, at 0.037% CPU in `tools/modulation/check.sh`.
+- SHAPESHIFT passed the expanded synthetic audit across six formant shifts and its CPU target in `tools/shapeshift/check.sh`; it remains Partial because measured extreme formant-centre error is 152–181 cents and real-vocal behavior is not verified.
+
+Still open and intentionally not marked complete:
+- Full Diagnostics, multi-touch faders, SUPER SAMPLER device feel, SHAPESHIFT natural-vocal/octave tuning, external-drive/iCloud media behavior, AUv3 recall, route changes, frame pacing and mixer stall profiling require Apple hardware or Codemagic.
+- Monitoring round-trip latency below 10 ms is not demonstrated by the supplied report: its 1024-frame I/O buffer is 21.33 ms before other latency is included.
+- The supplied Build 276 report remains the baseline until the owner runs the full suite after commit `df2bfa4`: 7,797/7,817 passed and 20 failed.
+- Additional source checks in this reconciliation: SUPER SAMPLER passed its full anti-aliasing, resampling, quantization, filter, distortion, latency and CPU audit; `tools/supersampler/check.sh` measured 0.53% defaults and 1.47% all-on. Sample references passed 28/28. Project recall passed 14/14 plus source rules and autosave CPU; its harness was corrected to include the production `ZoomGrid` dependency. Export sets and project packages passed all checks.

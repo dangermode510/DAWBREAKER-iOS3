@@ -93,6 +93,28 @@ enum TrackPlaybackSelfTest {
         var early = TrackPlayback(); early.delayMs = -500
         let e = MidiPlan.build(regions: [r], shape: early.shape(songTranspose: 0, ignoresSong: false, tempo: 120))
         check(e.events.first.map { abs($0.beat - 0) < 1e-9 } == true, "R TRACK PLAYBACK: a negative Delay plays early, never before the song start")
+
+        // Per-note probability, ratchet expansion and conditional passes are authored on the
+        // note but consumed by the immutable plan/player boundary. Keep this source regression
+        // beside the other plan-shaping checks so a future renderer cannot silently drop them.
+        var variations = Region(kind: .midi, name: "Variations", startBeats: 0, lengthBeats: 4)
+        var chance = MidiNote(pitch: 60, startBeats: 0, lengthBeats: 0.25, velocity: 100)
+        chance.chance = 0
+        var conditional = MidiNote(pitch: 62, startBeats: 1, lengthBeats: 0.25, velocity: 100)
+        conditional.repeatEvery = 2
+        conditional.repeatPass = 2
+        var ratchet = MidiNote(pitch: 64, startBeats: 2, lengthBeats: 0.25, velocity: 100)
+        ratchet.ratchetBeats = 1.0 / 16
+        ratchet.ratchetEndLevel = 0.25
+        variations.notes = [chance, conditional, ratchet]
+        let variationPlan = MidiPlan.build(regions: [variations])
+        let ons = variationPlan.events.filter { $0.velocity > 0 }
+        check(ons.contains { $0.pitch == 60 && $0.chance == 0 },
+              "R MIDI VARIATIONS: zero-probability notes remain explicit in the immutable plan")
+        check(ons.contains { $0.pitch == 62 && $0.every == 2 && $0.phase == 1 },
+              "R MIDI VARIATIONS: conditional pass is encoded on the note event")
+        check(ons.filter { $0.pitch == 64 }.count == 4 && ons.filter { $0.pitch == 64 }.allSatisfy { $0.chance == 100 },
+              "R MIDI VARIATIONS: ratchet expands one note into four planned hits")
     }
 
     private static func player(_ check: (Bool, String) -> Void) {

@@ -10,6 +10,10 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
 
 ## What changed (2026-12-18): Glass plugin controls and project identity repair
 
+- MIDI variation playback now has explicit regression coverage for probability, conditional passes and ratchet expansion. The source path passes 31/31 track-playback checks, FRACTURE's full DSP audit, 104 step-sequencer checks and 98 modulation checks.
+- The expansion ledger was reconciled against executable source checks. Advanced editing, MIDI foundations, modulation, mastering, sampling and project/media source rows are implemented; remaining rows requiring iPad or Codemagic evidence stay marked Device or Partial.
+- Source checks also passed SUPER SAMPLER, sample references, project recall and export/project packaging. The project-recall check harness now includes the production zoom-grid dependency so its 14 recall assertions and source rules execute instead of failing during setup.
+
 - Built-in plugin windows open with searchable parameter controls on floating oval glass cards using the Add FX carousel material. EDITOR opens the specialized interface for graphical, sample and spectral editing. Parameter bindings, modulation menus and undo transactions remain shared with the existing controls. Validate layout, Reduce Transparency, touch, accessibility and recall on iPad before release.
 - Project migration preserves unique plugin identities and repairs duplicates across tracks, buses and master. Automation and MIDI recording taps follow repaired identities. This corrects the reversed identity check behind migration changes during recall.
 - Mute from a selected clip's menu or Inspector now affects the entire audio/MIDI selection in one undo transaction. An unselected target affects only itself.
