@@ -89,7 +89,13 @@ struct PrismBand: Codable, Equatable {
     /// Optional manually targeted resonance mode within the existing spectral stage.
     /// Old patches keep their ordinary spectral response.
     var resonance = false
+    /// DENSITY: how finely a spectral band reacts. 100 % = every frequency on its own; lower
+    /// values let neighbouring frequencies share one level, so the band moves in wider groups.
+    /// In RESONANCE it sets how narrow a ringing peak must be to be caught.
     var spectralDensity = 50.0
+    /// How fast this band's dynamics react and let go (whole-band and spectral).
+    var attackMs = 15.0
+    var releaseMs = 150.0
 
     init() {}
 
@@ -116,6 +122,8 @@ struct PrismBand: Codable, Equatable {
         spectral = try c.decodeIfPresent(Bool.self, forKey: .spectral) ?? d.spectral
         resonance = try c.decodeIfPresent(Bool.self, forKey: .resonance) ?? d.resonance
         spectralDensity = try c.decodeIfPresent(Double.self, forKey: .spectralDensity) ?? d.spectralDensity
+        attackMs = try c.decodeIfPresent(Double.self, forKey: .attackMs) ?? d.attackMs
+        releaseMs = try c.decodeIfPresent(Double.self, forKey: .releaseMs) ?? d.releaseMs
         sanitize()
     }
 
@@ -129,6 +137,8 @@ struct PrismBand: Codable, Equatable {
         dynamicRange = min(max(fin(dynamicRange, -6), -24), 24)
         threshold = min(max(fin(threshold, -30), -80), 0)
         spectralDensity = min(max(fin(spectralDensity, 50), 0), 100)
+        attackMs = min(max(fin(attackMs, 15), 0.5), 500)
+        releaseMs = min(max(fin(releaseMs, 150), 5), 5000)
         if resonance { dynamicRange = -abs(dynamicRange) }
     }
 
@@ -144,8 +154,6 @@ struct PrismPatch: Codable, Equatable {
     var bands = [PrismBand](repeating: PrismBand(), count: PrismPatch.bandCount)
     var outputGain = 0.0          // dB, −24 … +24
     var gainScale = 100.0         // % applied to every band's gain, 0 … 200
-    var attackMs = 15.0           // dynamic bands
-    var releaseMs = 150.0
     var analyzer = 3              // 0 off, 1 pre, 2 post, 3 pre + post
     var displayRange = 12.0       // ± dB shown
     /// PHASE: false = ZERO LATENCY (minimum phase), true = LINEAR PHASE.
@@ -228,8 +236,6 @@ struct PrismPatch: Codable, Equatable {
         bands = b
         outputGain = try c.decodeIfPresent(Double.self, forKey: .outputGain) ?? d.outputGain
         gainScale = try c.decodeIfPresent(Double.self, forKey: .gainScale) ?? d.gainScale
-        attackMs = try c.decodeIfPresent(Double.self, forKey: .attackMs) ?? d.attackMs
-        releaseMs = try c.decodeIfPresent(Double.self, forKey: .releaseMs) ?? d.releaseMs
         analyzer = try c.decodeIfPresent(Int.self, forKey: .analyzer) ?? d.analyzer
         displayRange = try c.decodeIfPresent(Double.self, forKey: .displayRange) ?? d.displayRange
         linearPhase = try c.decodeIfPresent(Bool.self, forKey: .linearPhase) ?? d.linearPhase
@@ -255,8 +261,6 @@ struct PrismPatch: Codable, Equatable {
         for i in bands.indices { bands[i].sanitize() }
         outputGain = min(max(fin(outputGain, 0), -24), 24)
         gainScale = min(max(fin(gainScale, 100), 0), 200)
-        attackMs = min(max(fin(attackMs, 15), 0.5), 500)
-        releaseMs = min(max(fin(releaseMs, 150), 5), 5000)
         analyzer = min(max(analyzer, 0), 3)
         displayRange = Self.displayRanges.contains(displayRange) ? displayRange : 12
         resolution = min(max(resolution, 0), PrismLinear.resolutions.count - 1)
@@ -1013,8 +1017,6 @@ enum PrismParam {
 struct PrismGlobals {
     var outputDB: Double = 0
     var gainScale: Double = 100
-    var attackMs: Double = 15
-    var releaseMs: Double = 150
     var soloBand = -1
     var analyzerPre = true
     var analyzerPost = true
@@ -1079,8 +1081,6 @@ final class PrismMailbox {
             for i in 0..<PrismPatch.bandCount { bands[i] = i < patch.bands.count ? patch.bands[i] : PrismBand() }
             globals.outputDB = patch.outputGain
             globals.gainScale = patch.gainScale
-            globals.attackMs = patch.attackMs
-            globals.releaseMs = patch.releaseMs
             globals.soloBand = solo ?? -1
             globals.analyzerPre = patch.analyzer == 1 || patch.analyzer == 3
             globals.analyzerPost = patch.analyzer >= 2
@@ -1308,8 +1308,9 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
     /// asks for (the same except in LINEAR PHASE, where it is applied one latency later).
     private let dynamicGain: UnsafeMutablePointer<Float>
     private let detectGain: UnsafeMutablePointer<Float>
-    private var attackCoef: Float = 0.99
-    private var releaseCoef: Float = 0.999
+    /// Each band's detector attack and release coefficients (from its ATTACK / RELEASE).
+    private let attackCoef: UnsafeMutablePointer<Float>
+    private let releaseCoef: UnsafeMutablePointer<Float>
     // CHARACTER: a DC blocker per band and channel after the band's colour (WARM is asymmetric).
     private let dcIn: UnsafeMutablePointer<Float>       // bands × 2
     private let dcOut: UnsafeMutablePointer<Float>      // bands × 2
@@ -1372,6 +1373,8 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         envelope = .allocate(capacity: n); envelope.initialize(repeating: 0, count: n)
         dynamicGain = .allocate(capacity: n); dynamicGain.initialize(repeating: 0, count: n)
         detectGain = .allocate(capacity: n); detectGain.initialize(repeating: 0, count: n)
+        attackCoef = .allocate(capacity: n); attackCoef.initialize(repeating: 0.99, count: n)
+        releaseCoef = .allocate(capacity: n); releaseCoef.initialize(repeating: 0.999, count: n)
         dcIn = .allocate(capacity: n * 2); dcIn.initialize(repeating: 0, count: n * 2)
         dcOut = .allocate(capacity: n * 2); dcOut.initialize(repeating: 0, count: n * 2)
         colorL = .allocate(capacity: Self.subBlock); colorL.initialize(repeating: 0, count: Self.subBlock)
@@ -1393,6 +1396,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         needsDesign.deallocate(); live.deallocate(); targetLogF.deallocate(); targetLogQ.deallocate(); designedGain.deallocate()
         sections.deallocate(); sectionCount.deallocate(); lanes.deallocate()
         detector.deallocate(); detectorLanes.deallocate(); envelope.deallocate(); dynamicGain.deallocate(); detectGain.deallocate()
+        attackCoef.deallocate(); releaseCoef.deallocate()
         dcIn.deallocate(); dcOut.deallocate(); colorL.deallocate(); colorR.deallocate(); work.deallocate(); autoScratch.deallocate()
         preScratch.deallocate()
         automatedMask.deallocate(); autoValues.deallocate()
@@ -1496,9 +1500,13 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         return t
     }
 
+    /// Every band's detector times from its own ATTACK / RELEASE (after `running` changes).
     private func updateDetectorTimes() {
-        attackCoef = Float(exp(-1 / (max(globals.attackMs, 0.5) * 0.001 * sampleRate)))
-        releaseCoef = Float(exp(-1 / (max(globals.releaseMs, 5) * 0.001 * sampleRate)))
+        for b in 0..<Self.bands {
+            let t = running[b]
+            attackCoef[b] = Float(exp(-1 / (max(t.attackMs, 0.5) * 0.001 * sampleRate)))
+            releaseCoef[b] = Float(exp(-1 / (max(t.releaseMs, 5) * 0.001 * sampleRate)))
+        }
     }
 
     private func snap(_ b: Int, _ t: PrismBand) {
@@ -1519,7 +1527,6 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         if !asc.isNaN { globals.gainScale = asc }
         if !ap.isNaN { globals.pan = ap }
         if globals.options != oldOptions || globals.gainScale != oldScale { autoGainDirty = true }
-        updateDetectorTimes()
         for b in 0..<Self.bands {
             let t = effectiveBand(b), r = running[b]
             if t.used != r.used || t.shape != r.shape || t.slope != r.slope || t.placement != r.placement
@@ -1540,6 +1547,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
             running[b] = t
             needsDesign[b] = true
         }
+        updateDetectorTimes()
         linearChanged = true
     }
 
@@ -1664,8 +1672,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
             }
         }
         if runningSpectral, let spectralStage {
-            spectralStage.process(L, R, keyL: keyL, keyR: keyR, frames: frames, bands: running, options: globals.options,
-                                  attackMs: globals.attackMs, releaseMs: globals.releaseMs)
+            spectralStage.process(L, R, keyL: keyL, keyR: keyR, frames: frames, bands: running, options: globals.options)
             for b in 0..<Self.bands where running[b].spectralDynamic { dynamicGain[b] = spectralStage.movement(band: b) }
             var s = 0
             while s < frames {
@@ -1825,7 +1832,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
                                                _ kl: UnsafePointer<Float>?, _ kr: UnsafePointer<Float>?, _ n: Int, delayed: Bool) {
         let det = detector[b]
         var env = envelope[b]
-        let att = attackCoef, rel = releaseCoef
+        let att = attackCoef[b], rel = releaseCoef[b]
         @inline(__always) func follow(_ level: Float) {
             env = level > env ? level + att * (env - level) : level + rel * (env - level)
         }

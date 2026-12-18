@@ -69,7 +69,7 @@ function size(){const vw=innerWidth,vh=innerHeight;fs=Math.min(vw/W,vh/H);const 
 const show0=show;show=function(p,n){return p.nm?p.nm[Math.round(val(p,n))]:show0(p,n)};
 
 /* ---- a face whose whole state is the plug-in's (PRISM EQ's bands and modes) ---- */
-const EK=['phase','res','chr','an','ares','spd','arg','tlt','rng','piano','gq','ag','inv','solo'],KN=['ATTACK','RELEASE','SCALE','OUTPUT','PAN'];
+const EK=['phase','res','chr','an','ares','spd','arg','tlt','rng','piano','gq','ag','inv','solo'],KN=['SCALE','OUTPUT','PAN'];
 let stOK=false,stSent='';
 function stGet(){
  const E=F.E;
@@ -278,12 +278,6 @@ function frontHit(hits,point) {
 }
 /* the approved page hands its undo snapshot to the faces' own touch code (index.html: window.__snap=snap) */
 window.__snap=F=>snap(F);
-/* PRISM EQ: one tap on the display adds a band (the design asks for two). The tap is handed to the
-   face's own double-tap code, so the band lands exactly as the design places it; its hints say so. */
-const ONE_TAP={'Double-tap to add a band':'Tap to add a band','Tap a band to edit it, or double-tap the display to add one':'Tap a band to edit it, or tap the display to add one'};
-const fillText0=CanvasRenderingContext2D.prototype.fillText;
-CanvasRenderingContext2D.prototype.fillText=function(t,...a){return fillText0.call(this,ONE_TAP[t]||t,...a)};
-const oneTap=F=>{const k=F.st&&F.st.dr;if(F.name==='PRISM EQ'&&k&&k.la&&Math.hypot(k.la[2]-k.la[0],k.la[3]-k.la[1])<=8)F.st.lt={t:performance.now(),x:k.la[0],y:k.la[1]}};
 const xy=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/fs,(e.clientY-r.top)/fs]},inr=(p,x,y,w,h)=>p[0]>=x&&p[0]<=x+w&&p[1]>=y&&p[1]<=y+h,snap=F=>{F.hist.push(F.sp?fSave(F):[...F.n]);F.hist.length>50&&F.hist.shift()};
 const slide=(F,q)=>{const n=cl((q[0]-1033)/98);if(dr.m==='wet')F.wet=n;else F.n[dr.m]=n};
 const begin=()=>{if(!gesture++)post({t:'begin'})},end=()=>{if(stOK){try{paint(F,cv,ch,k)}catch(e){}}sendChanges();if(exTouch){exTouch=false;extrasNow(F)}if(gesture&&!--gesture)post({t:'end'})};
@@ -326,7 +320,6 @@ function up(e){
      if(e.type==='pointercancel' && F.name==='PRISM EQ')F.st.dr=null;
      else {
        const p=xy(e),target=dr.pt;
-       if(!onHUD)oneTap(F);
        target.ptr.up(F,p[0]*SW/W-target.x,p[1]*SW/W-target.y,target.w,target.h);
      }
      F.stale=true;

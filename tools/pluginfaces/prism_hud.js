@@ -33,6 +33,8 @@ async function prismHUD(page, viewport) {
     return page.evaluate(label => window.drawnText[label], label);
   };
   const click = ({x, y}) => page.mouse.click(x, y);
+  // A band is added by a double tap on the display; a single tap closes the HUD.
+  const doubleTap = ({x, y}) => page.mouse.dblclick(x, y);
   const state = () => page.evaluate(() => __posts.filter(m => m.t === 'state').at(-1)?.e);
   const tap = async label => click(await painted(label));
   const drag = async (p, dx, dy, during) => {
@@ -48,6 +50,9 @@ async function prismHUD(page, viewport) {
     return {x: r.left + (graph.x + graph.w * .4) * k, y: r.top + (graph.y + graph.h * .35) * k};
   });
   await click(graphPoint);
+  assert.equal((await state())?.bands?.length ?? 0, 0, 'a single tap must not add a band');
+  await page.waitForTimeout(400);
+  await doubleTap(graphPoint);
   const initial = await state();
   assert.equal(initial.bands.length, 1);
   assert.equal(initial.bands[0].s, 0, 'new band receives the first free patch slot');
@@ -72,14 +77,35 @@ async function prismHUD(page, viewport) {
     assert.equal(after.bands[0].s, 0);
     await page.waitForFunction(() => !FACES.find(f => f.name === 'PRISM EQ').menu);
   }
-  await tap('More');
-  await tap('Make dynamic');
+  // Dynamic and Spectral sit on the compact HUD; turning one on opens the dynamics row.
+  const isPainted = label => page.evaluate(label => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(!!window.drawnText[label])))), label);
+  assert.equal(await isPainted('ATTACK'), false, 'compact HUD must not show the dynamics row');
+  await tap('Dynamic');
+  assert.deepEqual((await state()).bands.map(b=>[b.dy,b.sp]),[[1,0]]);
+  for (const [label, key] of [['THRESH','th'], ['RANGE','rg'], ['ATTACK','at'], ['RELEASE','re']]) {
+    const before = await state();
+    await drag(await painted(label), 0, -36);
+    const after = await state();
+    assert.equal(after.bands.length, 1, label + ' drag fell through');
+    assert.ok(after.bands[0][key] > before.bands[0][key], label + ' must change the band ('+before.bands[0][key]+' → '+after.bands[0][key]+')');
+  }
   await tap('Spectral');
+  assert.deepEqual((await state()).bands.map(b=>[b.dy,b.sp]),[[1,1]]);
+  {
+    const before = await state();
+    await drag(await painted('DENSITY'), 0, -36);
+    assert.ok((await state()).bands[0].dn > before.bands[0].dn, 'DENSITY must change the band');
+  }
   await tap('Resonance');
   const modes = (await state()).bands;
   assert.deepEqual(modes.map(b=>[b.s,b.dy,b.sp,b.rs]),[[0,1,1,1]]);
+  await tap('«');
+  assert.equal(await isPainted('ATTACK'), false, '« must close the dynamics row');
+  await tap('»');
+  await painted('ATTACK');
   await tap('Dynamic');
   assert.equal((await state()).bands[0].dy,0);
+  assert.equal(await isPainted('ATTACK'), false, 'turning dynamics off closes the row');
   for (const [label, key] of [['FREQ','f'], ['GAIN','g'], ['Q','q']]) {
     const before = await state();
     const p = await painted(label);
@@ -131,12 +157,18 @@ async function prismHUD(page, viewport) {
   });
   assert.equal(counts[0], counts[1]);
   const empty = {x:graphPoint.x - 120*scale, y:graphPoint.y-75*scale};
+  // With the HUD open, a tap on the graph only closes it; the next tap adds a band.
   await click(empty);
+  assert.equal(await isPainted('BAND 1'), false, 'a tap on the graph must close the HUD');
+  assert.equal((await state()).bands.length,1,'closing the HUD must not add a band');
+  await page.waitForTimeout(400);
+  await doubleTap(empty);
   assert.equal((await state()).bands.length,2,'graph should accept a new touch after slider cancellation');
   // The native patch returns bands in slot order, including a new one inserted into a gap.
   const sparse = {...initial,bands:[{...initial.bands[0],s:5}]};
   await page.evaluate(s=>__dbf.state(s),sparse);
-  await click(empty);
+  await page.waitForTimeout(400);
+  await doubleTap(empty);
   const withNewBand = await state();
   assert.deepEqual(withNewBand.bands.map(b=>b.s),[5,0]);
   await tap('Bell');

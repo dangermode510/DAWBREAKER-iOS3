@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-18): PRISM EQ dynamic and spectral controls on the band card
+
+- The selected band's floating card now has **Dynamic** and **Spectral** keys next to its name (on bands that have a gain). Turning either on opens a second row under the card with that band's **THRESH**, **RANGE**, **ATTACK** and **RELEASE**, plus **DENSITY** in Spectral mode and the **Resonance** key.
+- The **»** key opens the dynamics row and **«** closes it again; turning Dynamic off closes it too.
+- **ATTACK** and **RELEASE** now belong to each band, so a fast band and a slow band can sit in the same EQ. They left the knobs beside the meters, which keep SCALE, OUTPUT, PAN and Ø.
+- **DENSITY** now works in plain Spectral mode: 100 % lets every frequency in the band move on its own, lower values let neighbouring frequencies move together for a smoother, broader response. In Resonance it still sets how narrow a ringing peak must be to be caught.
+- A single tap on an empty part of the graph closes the band card. A quick double tap adds a band.
+
 ## What changed (2026-12-18): Stem Separation splits just the cycle
 
 - With Cycle on over part of an audio clip, Stem Separation splits only the bars inside the cycle, so a short section is ready in a fraction of the time. Cycle off, or a cycle that doesn't touch the clip, splits the whole clip as before.

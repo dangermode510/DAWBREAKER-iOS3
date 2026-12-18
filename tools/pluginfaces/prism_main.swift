@@ -14,12 +14,13 @@ var b = PrismBand(); b.used = true; b.shape = .lowCut; b.frequency = 34; b.slope
 p.bands[0] = b
 b = PrismBand(); b.used = true; b.frequency = 330; b.gain = -2; b.q = 1.2; b.dynamic = true; b.dynamicRange = -9; b.threshold = -34
 b.placement = .mid; b.spectral = true; b.resonance = true; b.spectralDensity = 45; b.externalKey = true
+b.attackMs = 40; b.releaseMs = 900
 p.bands[5] = b
 b = PrismBand(); b.used = true; b.shape = .highShelf; b.frequency = 10_500; b.gain = 3; b.enabled = false
 p.bands[9] = b
 p.linearPhase = true; p.resolution = 3; p.character = 0; p.analyzer = 2; p.analyzerRange = 2; p.analyzerTilt = 4
 p.displayRange = 24; p.piano = true; p.gainQ = true; p.autoGain = true; p.invert = true
-p.attackMs = 40; p.releaseMs = 900; p.gainScale = 150; p.outputGain = -3.5; p.outputPan = -0.25
+p.gainScale = 150; p.outputGain = -3.5; p.outputPan = -0.25
 p.sanitize()
 
 // 1. round trip: same patch, same slots, same solo
@@ -51,11 +52,18 @@ expect(added.bands.filter(\.used).count == 4, "four bands after one is added")
 
 // 4. modes and knobs
 var m = s
-m["phase"] = 1; m["k"] = ["ATTACK": 5.0, "RELEASE": 50.0, "SCALE": 80.0, "OUTPUT": 6.0, "PAN": 50.0]
+m["phase"] = 1; m["k"] = ["SCALE": 80.0, "OUTPUT": 6.0, "PAN": 50.0]
 let (moded, _) = PluginFacePrism.patch(wire(m), over: p)
 expect(!moded.linearPhase && moded.naturalPhase, "PHASE: NATURAL")
-expect(moded.attackMs == 5 && moded.releaseMs == 50 && moded.gainScale == 80 && moded.outputGain == 6 && abs(moded.outputPan - 0.5) < 1e-9,
-       "ATTACK, RELEASE, SCALE, OUTPUT and PAN reach the patch")
+expect(moded.gainScale == 80 && moded.outputGain == 6 && abs(moded.outputPan - 0.5) < 1e-9,
+       "SCALE, OUTPUT and PAN reach the patch")
+var timed = s
+var timedRows = timed["bands"] as! [[String: Any]]
+timedRows[1]["at"] = 3.5; timedRows[1]["re"] = 1200.0
+timed["bands"] = timedRows
+let (timedBack, _) = PluginFacePrism.patch(wire(timed), over: p)
+expect(timedBack.bands[5].attackMs == 3.5 && timedBack.bands[5].releaseMs == 1200 && timedBack.bands[0].attackMs == 15,
+       "each band's ATTACK and RELEASE reach that band only")
 
 // 5. a band dragged past its range is held inside it
 rows = s["bands"] as! [[String: Any]]

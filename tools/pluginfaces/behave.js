@@ -45,7 +45,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
  {const{p,errs}=await page();const r=await p.evaluate(()=>{__dbf.open('PRISM EQ');const F=FACES.find(f=>f.name==='PRISM EQ');
    const band=(s,f,g)=>({s,used:1,on:1,sh:0,f,g,q:1,sl:24,pl:0,dy:0,rg:-6,th:-30,ex:0,sp:0,rs:0,dn:50});
    __posts.length=0;
-   __dbf.state({bands:[band(3,200,4),band(7,5000,-2)],phase:2,res:3,chr:0,an:2,ares:1,spd:1,arg:0,tlt:0,rng:24,piano:0,gq:0,ag:0,inv:1,solo:null,k:{ATTACK:40,RELEASE:500,SCALE:120,OUTPUT:-3,PAN:-50}});
+   __dbf.state({bands:[band(3,200,4),band(7,5000,-2)],phase:2,res:3,chr:0,an:2,ares:1,spd:1,arg:0,tlt:0,rng:24,piano:0,gq:0,ag:0,inv:1,solo:null,k:{SCALE:120,OUTPUT:-3,PAN:-50}});
    const after={n:F.E.bands.length,f:F.E.bands[1].f,phase:F.E.phase,rng:F.E.rng,out:F.g('OUTPUT'),pan:F.g('PAN'),quiet:__posts.filter(m=>m.t==='state').length};
    // a touch: a band moved inside a gesture is posted, with its slot
    const fc=document.getElementById('fc'),ev=(t,x,y)=>fc.dispatchEvent(new PointerEvent(t,{pointerId:1,clientX:x,clientY:y,bubbles:true}));
@@ -72,23 +72,29 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   ok(Math.abs(r.clock.b-r.clock.t*1.5)<1e-6,'beat-timed drawing runs at the song\'s tempo');
   ok(r.off.length===1&&r.off[0]===false,'the face\'s power key reaches the slot '+JSON.stringify(r.off));
   ok(!errs.length,'no script errors '+errs[0]);await p.close()}
- // PRISM EQ: one real tap on an empty display adds one band, inside the touch, sent with its frequency
- {const{p,errs}=await page();await p.evaluate(()=>{__dbf.open('PRISM EQ');__dbf.state({bands:[],phase:0,res:1,chr:0,an:3,ares:2,spd:3,arg:1,tlt:3,rng:12,piano:0,gq:0,ag:0,inv:0,solo:null,k:{ATTACK:15,RELEASE:150,SCALE:100,OUTPUT:0,PAN:0}});__posts.length=0});
+ // PRISM EQ: a single tap on an empty display adds nothing; a double tap adds one band, sent with its frequency;
+ // with a band's HUD open a single tap on the display closes it
+ {const{p,errs}=await page();await p.evaluate(()=>{__dbf.open('PRISM EQ');__dbf.state({bands:[],phase:0,res:1,chr:0,an:3,ares:2,spd:3,arg:1,tlt:3,rng:12,piano:0,gq:0,ag:0,inv:0,solo:null,k:{SCALE:100,OUTPUT:0,PAN:0}});__posts.length=0});
   await p.waitForTimeout(100);
   const at=await p.evaluate(()=>{const F=FACES.find(f=>f.name==='PRISM EQ'),h=F.hits.find(z=>z.ptr),r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW;return{x:r.left+(h.x+h.w*.4)*k,y:r.top+(h.y+h.h*.3)*k}});
-  await p.mouse.click(at.x,at.y);await p.waitForTimeout(50);
+  await p.mouse.click(at.x,at.y);await p.waitForTimeout(400);
+  ok(await p.evaluate(()=>FACES.find(f=>f.name==='PRISM EQ').E.bands.length)===0,'PRISM EQ: a single tap adds no band');
+  await p.mouse.dblclick(at.x,at.y);await p.waitForTimeout(50);
   const r=await p.evaluate(()=>{const F=FACES.find(f=>f.name==='PRISM EQ');const st=__posts.filter(m=>m.t==='state').pop();return{n:F.E.bands.length,sent:st&&st.e.bands.length,order:__posts.map(m=>m.t).join(',')}});
-  ok(r.n===1&&r.sent===1,'PRISM EQ: one tap adds one band and sends it '+JSON.stringify(r));
+  ok(r.n===1&&r.sent===1,'PRISM EQ: a double tap adds one band and sends it '+JSON.stringify(r));
   await p.mouse.click(at.x+200,at.y+40);await p.waitForTimeout(50);
   const afterCard=await p.evaluate(()=>FACES.find(f=>f.name==='PRISM EQ').E.bands.length);
   ok(afterCard===1,'PRISM EQ: tapping the floating card keeps one band');
-  await p.mouse.click(at.x+200,at.y-30);await p.waitForTimeout(50);
+  await p.mouse.click(at.x+200,at.y-30);await p.waitForTimeout(400);
+  const closed=await p.evaluate(()=>{const E=FACES.find(f=>f.name==='PRISM EQ').E;return[E.bands.length,E.sel]});
+  ok(closed[0]===1&&closed[1]===-1,'PRISM EQ: a single tap on the display closes the HUD and adds nothing '+JSON.stringify(closed));
+  await p.mouse.dblclick(at.x+200,at.y-30);await p.waitForTimeout(50);
   const n2=await p.evaluate(()=>FACES.find(f=>f.name==='PRISM EQ').E.bands.length);
-  ok(n2===2,'PRISM EQ: a second tap elsewhere adds a second band (got '+n2+')');
+  ok(n2===2,'PRISM EQ: a double tap elsewhere adds a second band (got '+n2+')');
   ok(!errs.length,'PRISM EQ taps: no script errors '+errs[0]);await p.close()}
  // PRISM EQ: the Instances key asks the app for its own page; the design's list never covers the graph
  {const{p,errs}=await page();await p.evaluate(()=>{const ft=CanvasRenderingContext2D.prototype.fillText;window.__txt={};CanvasRenderingContext2D.prototype.fillText=function(s,x,y,...r){if(s==='Instances'){const m=this.getTransform().transformPoint(new DOMPoint(x,y)),w=this.measureText(s).width*this.getTransform().a;window.__txt[s]={x:m.x+(this.textAlign==='center'?0:this.textAlign==='right'?-w/2:w/2),y:m.y-4*this.getTransform().d,c:this.canvas.id}}return ft.call(this,s,x,y,...r)};
-   __dbf.open('PRISM EQ');__dbf.state({bands:[],phase:0,res:1,chr:0,an:3,ares:2,spd:3,arg:1,tlt:3,rng:12,piano:0,gq:0,ag:0,inv:0,solo:null,k:{ATTACK:15,RELEASE:150,SCALE:100,OUTPUT:0,PAN:0}})});
+   __dbf.open('PRISM EQ');__dbf.state({bands:[],phase:0,res:1,chr:0,an:3,ares:2,spd:3,arg:1,tlt:3,rng:12,piano:0,gq:0,ag:0,inv:0,solo:null,k:{SCALE:100,OUTPUT:0,PAN:0}})});
   await p.waitForTimeout(120);
   const at=await p.evaluate(()=>{const t=window.__txt.Instances,cv=document.getElementById('fc'),r=cv.getBoundingClientRect();if(!t)return null;const own=t.c==='fc'?cv:null,sc=r.width/cv.width;return{x:r.left+t.x*sc,y:r.top+t.y*sc}});
   await p.evaluate(()=>{__posts.length=0});

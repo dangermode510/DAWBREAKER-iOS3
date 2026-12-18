@@ -32,6 +32,11 @@ enum PrismSpectral {
     static let overlap = 4
 
     /// Density narrows the local reference window and increases the required prominence.
+    /// DENSITY → how many bins either side share one level in ordinary spectral mode:
+    /// 100 % = 0 (every bin alone), 50 % = 2, 0 % = 4.
+    @inline(__always) static func densityRadius(_ density: Double) -> Int {
+        Int(((100 - min(max(density, 0), 100)) * 0.04).rounded())
+    }
     static func resonanceRatio(_ density: Double) -> Double {
         pow(2, 0.75 - 0.625 * min(max(density, 0), 100) / 100)
     }
@@ -140,7 +145,7 @@ final class PrismSpectralStage {
 
     /// Audio thread. Runs `frames` samples through the stage (delayed by `n`).
     func process(_ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>, keyL: UnsafePointer<Float>?, keyR: UnsafePointer<Float>?,
-                 frames: Int, bands: UnsafePointer<PrismBand>, options: PrismDesignOptions, attackMs: Double, releaseMs: Double) {
+                 frames: Int, bands: UnsafePointer<PrismBand>, options: PrismDesignOptions) {
         var i = 0
         while i < frames {
             let m = min(hop - fill, frames - i)
@@ -159,7 +164,7 @@ final class PrismSpectralStage {
             fill += m
             i += m
             if fill == hop {
-                runHop(bands: bands, options: options, attackMs: attackMs, releaseMs: releaseMs)
+                runHop(bands: bands, options: options)
                 fill = 0
                 keyThisHop = false
             }
@@ -213,6 +218,26 @@ final class PrismSpectralStage {
         }
     }
 
+    /// DENSITY below 100 %: each bin's level is the power average of the bins within `radius`
+    /// of it (inside the band), so neighbouring frequencies move together. Leaves the amplitude
+    /// level per bin in `resonanceReference`.
+    private func prepareGroups(_ b: Int, _ band: PrismBand, radius: Int, silent: Bool, scale: Float,
+                               _ sR: UnsafeMutablePointer<Float>, _ sI: UnsafeMutablePointer<Float>,
+                               _ tR: UnsafeMutablePointer<Float>, _ tI: UnsafeMutablePointer<Float>) {
+        let low = lo[b], high = hi[b]
+        guard !silent else { (resonanceReference + low).update(repeating: 0, count: high - low + 1); return }
+        let scale2 = scale * scale
+        resonanceSums[low] = 0
+        for k in low...high {
+            resonanceSums[k + 1] = resonanceSums[k] + Double(power(k, band.placement, sR, sI, tR, tI) * scale2)
+        }
+        for k in low...high {
+            let a = max(low, k - radius), z = min(high, k + radius)
+            let mean = (resonanceSums[z + 1] - resonanceSums[a]) / Double(z - a + 1)
+            resonanceReference[k] = Float(max(mean, 0)).squareRoot()
+        }
+    }
+
     private func prepareResonance(_ b: Int, _ band: PrismBand, silent: Bool, scale: Float,
                                   _ sR: UnsafeMutablePointer<Float>, _ sI: UnsafeMutablePointer<Float>,
                                   _ tR: UnsafeMutablePointer<Float>, _ tI: UnsafeMutablePointer<Float>) {
@@ -257,7 +282,7 @@ final class PrismSpectralStage {
         }
     }
 
-    private func runHop(bands: UnsafePointer<PrismBand>, options: PrismDesignOptions, attackMs: Double, releaseMs: Double) {
+    private func runHop(bands: UnsafePointer<PrismBand>, options: PrismDesignOptions) {
         // Slide the frames and append this hop.
         let keep = n - hop
         @inline(__always) func slide(_ frame: UnsafeMutablePointer<Float>, _ input: UnsafeMutablePointer<Float>) {
@@ -282,8 +307,6 @@ final class PrismSpectralStage {
             for b in 0..<PrismPatch.bandCount { weighed[b] = PrismBand() }
         }
         let hopSeconds = Double(hop) / sampleRate
-        let att = Float(exp(-hopSeconds / max(attackMs * 0.001, hopSeconds * 0.25)))
-        let rel = Float(exp(-hopSeconds / max(releaseMs * 0.001, hopSeconds * 0.25)))
         let toAmp = 4 / Float(n)
         curvePointer.update(repeating: 0, count: bins)
         for b in 0..<PrismPatch.bandCount {
@@ -315,7 +338,12 @@ final class PrismSpectralStage {
             let sign: Float = band.dynamicRange < 0 ? -1 : 1
             let base = b * bins
             var most: Float = 0
+            // The band's own ATTACK / RELEASE, per hop.
+            let att = Float(exp(-hopSeconds / max(band.attackMs * 0.001, hopSeconds * 0.25)))
+            let rel = Float(exp(-hopSeconds / max(band.releaseMs * 0.001, hopSeconds * 0.25)))
+            let group = band.resonance ? 0 : PrismSpectral.densityRadius(band.spectralDensity)
             if band.resonance { prepareResonance(b, band, silent: silentKey, scale: toAmp, sR, sI, tR, tI) }
+            else if group > 0 { prepareGroups(b, band, radius: group, silent: silentKey, scale: toAmp, sR, sI, tR, tI) }
             for k in lo[b]...hi[b] {
                 let move: Float
                 if band.resonance {
@@ -332,6 +360,8 @@ final class PrismSpectralStage {
                 let level: Float
                 if silentKey {
                     level = 0
+                } else if group > 0 {
+                    level = resonanceReference[k]
                 } else {
                     switch band.placement {
                     case .stereo:

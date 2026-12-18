@@ -5,8 +5,8 @@ import Foundation
 //
 // PRISM EQ's approved face keeps its bands and modes in one object of its own (`F.E` in
 // Resources/PluginFaces/dbface_f7.js): a list of the bands in use, the PHASE / RESOLUTION /
-// CHARACTER keys, the analyzer menu, GAIN-Q, AUTO GAIN, Ø, SOLO and the ATTACK / RELEASE / SCALE
-// / OUTPUT / PAN knobs. This turns a `PrismPatch` into that object and back (dbface_host.js
+// CHARACTER keys, the analyzer menu, GAIN-Q, AUTO GAIN, Ø, SOLO and the SCALE / OUTPUT / PAN
+// knobs. Each band carries its own dynamics (THRESH, RANGE, ATTACK, RELEASE, DENSITY). This turns a `PrismPatch` into that object and back (dbface_host.js
 // `__dbf.state`). Each band carries `s`, its slot in the patch, so a band keeps its automation
 // lanes while others are added or deleted. What only the face keeps (selection, tool, freeze,
 // the EQ MATCH panel) stays on the face.
@@ -22,7 +22,8 @@ enum PluginFacePrism {
                 "s": slot, "used": 1, "on": b.enabled ? 1 : 0, "sh": b.shape.rawValue,
                 "f": b.frequency, "g": b.gain, "q": b.q, "sl": b.slope, "pl": b.placement.rawValue,
                 "dy": b.dynamic ? 1 : 0, "rg": b.dynamicRange, "th": b.threshold, "ex": b.externalKey ? 1 : 0,
-                "sp": b.spectral ? 1 : 0, "rs": b.resonance ? 1 : 0, "dn": b.spectralDensity
+                "sp": b.spectral ? 1 : 0, "rs": b.resonance ? 1 : 0, "dn": b.spectralDensity,
+                "at": b.attackMs, "re": b.releaseMs
             ])
         }
         return [
@@ -31,7 +32,7 @@ enum PluginFacePrism {
             "an": p.analyzer, "ares": p.analyzerResolution, "spd": p.analyzerSpeed, "arg": p.analyzerRange,
             "tlt": p.analyzerTilt, "rng": p.displayRange, "piano": p.piano ? 1 : 0,
             "gq": p.gainQ ? 1 : 0, "ag": p.autoGain ? 1 : 0, "inv": p.invert ? 1 : 0, "solo": soloAt,
-            "k": ["ATTACK": p.attackMs, "RELEASE": p.releaseMs, "SCALE": p.gainScale,
+            "k": ["SCALE": p.gainScale,
                   "OUTPUT": p.outputGain, "PAN": p.outputPan * 100]
         ]
     }
@@ -70,6 +71,8 @@ enum PluginFacePrism {
             if let v = bool(r["sp"]) { b.spectral = v }
             if let v = bool(r["rs"]) { b.resonance = v }
             if let v = num(r["dn"]) { b.spectralDensity = v }
+            if let v = num(r["at"]) { b.attackMs = v }
+            if let v = num(r["re"]) { b.releaseMs = v }
             bands[slot] = b
             if soloRow == i { solo = slot }
         }
@@ -88,8 +91,6 @@ enum PluginFacePrism {
         if let v = bool(e["ag"]) { p.autoGain = v }
         if let v = bool(e["inv"]) { p.invert = v }
         if let k = e["k"] as? [String: Any] {
-            if let v = num(k["ATTACK"]) { p.attackMs = v }
-            if let v = num(k["RELEASE"]) { p.releaseMs = v }
             if let v = num(k["SCALE"]) { p.gainScale = v }
             if let v = num(k["OUTPUT"]) { p.outputGain = v }
             if let v = num(k["PAN"]) { p.outputPan = v / 100 }
