@@ -8,6 +8,10 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-18): Editing a PRISM EQ band
+
+Tap the graph to place a band, then use its floating controls to choose a shape or drag Frequency, Gain and Q. For Low cut or High cut, drag the slope slider to see the curve change as you move. The controls keep the drag even if your finger moves off the card.
+
 ## What changed (2026-12-18): Glass plugin controls and project identity repair
 
 - MIDI variation playback now has explicit regression coverage for probability, conditional passes and ratchet expansion. The source path passes 31/31 track-playback checks, FRACTURE's full DSP audit, 104 step-sequencer checks and 98 modulation checks.

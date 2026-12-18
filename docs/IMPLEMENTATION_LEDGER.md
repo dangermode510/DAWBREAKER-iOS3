@@ -1196,3 +1196,13 @@ Still open and intentionally not marked complete:
 - Positioned the selected-band HUD below its node and bounded its context menu to a readable dropdown width.
 - Hid the extra lower analyzer/tilt overlays from the primary graph so they are no longer mistaken for additional bands.
 - Follow-up interaction repair: PRISM HUD hits are prioritized over the graph layer, pointer-backed controls are explicitly marked as HUD controls, node dragging tracks the pointer directly, and slope is now an interactive inline slider.
+
+### PRISM band editing at the displayed control positions
+
+The earlier hit-priority change still missed the visible card. In `Resources/PluginFaces/dbface_f7.js`, card controls now draw and register their targets in the same face coordinates. Each paint replaces the card’s targets. Band edits invalidate the response curves even between audio frames. In `dbface_host.js`, an open menu owns the press, and a drag that starts on the card stays there through release or cancellation. The face assigns new bands their patch slot and retains selection when the app returns slots in a different order.
+
+`tools/pluginfaces/prism_hud.js` drives the production canvas and pointer handlers through `behave.js --prism-hud` at 1000 × 600 and 760 × 520. The previous version missed the painted Shape menu at both sizes. Coverage includes all ten shapes, node tracking, Frequency/Gain/Q drags, dynamic and spectral toggles, cut slope, touches from a second finger, cancellation and patch-slot ordering. The tests inspect the messages sent to the host and the number of bands after each edit. Native touch and trackpad verification in the iPad build remains open.
+
+The final browser behavior run passed all PRISM assertions. Three SUPER SAMPLER assertions still fail (spectrum peaks, A/B message, synthetic pointer capture). The wider plug-in face check also reports mismatches against the recorded `dbface_f3.js` and `dbface_f7.js` hashes and the SUPER SAMPLER pixel comparison. The Swift face bridge, PRISM patch bridge and extras checks passed.
+
+`tools/prism/check.sh` passed 153 checks on Linux. Its heaviest measured case used 1.89% of one core for 24 bands in Natural mode. This measures the DSP and excludes UI rendering and iPad hardware.

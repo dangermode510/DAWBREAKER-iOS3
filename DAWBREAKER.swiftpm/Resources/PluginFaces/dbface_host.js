@@ -71,7 +71,23 @@ const show0=show;show=function(p,n){return p.nm?p.nm[Math.round(val(p,n))]:show0
 /* ---- a face whose whole state is the plug-in's (PRISM EQ's bands and modes) ---- */
 const EK=['phase','res','chr','an','ares','spd','arg','tlt','rng','piano','gq','ag','inv','solo'],KN=['ATTACK','RELEASE','SCALE','OUTPUT','PAN'];
 let stOK=false,stSent='';
-function stGet(){const E=F.E,o={bands:E.bands.map(b=>Object.assign({},b)),k:{}};for(const x of EK)o[x]=E[x]??null;for(const l of KN)if(F.ix[l]!=null)o.k[l]=F.g(l);return o}
+function stGet(){
+ const E=F.E;
+ // Use the patch writer's first-free slot before a newly drawn band can open a menu.
+ if(E.bands.some(b=>b.s==null)){
+   const used=new Set(E.bands.map(b=>b.s));
+   let slot=0;
+   for(const band of E.bands){
+     if(band.s!=null)continue;
+     while(used.has(slot))slot++;
+     band.s=slot++;
+   }
+ }
+ const state={bands:E.bands.map(b=>({...b})),k:{}};
+ for(const key of EK)state[key]=E[key]??null;
+ for(const label of KN)if(F.ix[label]!=null)state.k[label]=F.g(label);
+ return state;
+}
 function stSend(){if(!stOK||!F||!F.E)return;const o=stGet(),t=JSON.stringify(o);if(t===stSent)return;stSent=t;if(gesture)post({t:'state',e:o})}
 let tempo=0,beat0=null;
 function sendChanges(){if(!F)return;syncWired();stSend();for(let j=0;j<F.P.length;j++){const n=F.n[j];if(n===sent[j])continue;sent[j]=n;const p=F.P[j];if(bound[p.l])post({t:'set',l:p.l,v:val(p,n)/(scale[p.l]||1)});else if(j===keyJ)post({t:'key',i:val(p,n)})}
@@ -96,8 +112,14 @@ window.__dbf={
  /* PRISM EQ: the plug-in's bands, modes and output knobs (UI/PluginFaceSources.swift) */
  /* A band keeps its object (matched by slot) when the app's state comes back: an open Shape or
     Slope menu holds the band it opened on, and the app sends the state after every touch. */
- state(e){if(!F||!F.E)return;const E=F.E;if(e.bands){const was=new Map(E.bands.filter(b=>b.s!=null).map(b=>[b.s,b]));
-   E.bands=e.bands.map(b=>{const o=was.get(b.s);was.delete(b.s);if(!o)return Object.assign({},b);for(const x of Object.keys(o))delete o[x];return Object.assign(o,b)})}for(const x of EK)if(x in e)E[x]=e[x]==null?undefined:e[x];
+ state(e){if(!F||!F.E)return;const E=F.E;if(e.bands){
+   const selected=E.bands[E.sel],multi=E.multi.map(i=>E.bands[i]);
+   const was=new Map(E.bands.filter(b=>b.s!=null).map(b=>[b.s,b]));
+   E.bands=e.bands.map(b=>{const o=was.get(b.s);was.delete(b.s);if(!o)return Object.assign({},b);for(const x of Object.keys(o))delete o[x];return Object.assign(o,b)});
+   E.sel=E.bands.indexOf(selected);
+   E.multi=multi.map(b=>E.bands.indexOf(b)).filter(i=>i>=0);
+   if(selected && E.sel<0)F.menu=null;
+ }for(const x of EK)if(x in e)E[x]=e[x]==null?undefined:e[x];
   if(E.sel>=E.bands.length)E.sel=-1;E.multi=E.multi.filter(i=>i<E.bands.length);
   if(e.k)for(const[l,v]of Object.entries(e.k)){const j=F.ix[l];if(j!=null)F.n[j]=Math.min(1,Math.max(0,inv(F.P[j],v)))}
   F.ver++;if(F.st)F.st.cf=null;stOK=true;F.stale=true;dirty=true;paint(F,cv,ch,k);stSent=JSON.stringify(stGet())},
@@ -247,6 +269,13 @@ const mgPtr={down(F,x,y,w,h){const cw=(w-12)/4,X=x-6,pos=F.st.mgp||[0,1,2,3].map
 
 /* ---- touch: the approved page's full-screen handlers, the canvas upright ---- */
 let dr=null;const pts=new Map();let last={};
+let hudPointer = null;
+function frontHit(hits,point) {
+ for(let i=(hits?.length||0)-1;i>=0;i--){
+   const hit=hits[i];
+   if(inr(point,hit.x,hit.y,hit.w,hit.h))return hit;
+ }
+}
 /* the approved page hands its undo snapshot to the faces' own touch code (index.html: window.__snap=snap) */
 window.__snap=F=>snap(F);
 /* PRISM EQ: one tap on the display adds a band (the design asks for two). The tap is handed to the
@@ -258,15 +287,20 @@ const oneTap=F=>{const k=F.st&&F.st.dr;if(F.name==='PRISM EQ'&&k&&k.la&&Math.hyp
 const xy=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/fs,(e.clientY-r.top)/fs]},inr=(p,x,y,w,h)=>p[0]>=x&&p[0]<=x+w&&p[1]>=y&&p[1]<=y+h,snap=F=>{F.hist.push(F.sp?fSave(F):[...F.n]);F.hist.length>50&&F.hist.shift()};
 const slide=(F,q)=>{const n=cl((q[0]-1033)/98);if(dr.m==='wet')F.wet=n;else F.n[dr.m]=n};
 const begin=()=>{if(!gesture++)post({t:'begin'})},end=()=>{if(stOK){try{paint(F,cv,ch,k)}catch(e){}}sendChanges();if(exTouch){exTouch=false;extrasNow(F)}if(gesture&&!--gesture)post({t:'end'})};
-function down(e){if(!F)return;const p=xy(e);cv.setPointerCapture(e.pointerId);F.stale=true;dirty=true;
+function down(e){if(!F || hudPointer !== null)return;const p=xy(e);F.stale=true;dirty=true;
  const q=[p[0]*SW/W,p[1]*SW/W],mu=F.menu;
+ const hud = frontHit(F.hudHits,q);
+ if (hud && pts.size) return;
+ cv.setPointerCapture(e.pointerId);
  /* The approved spatial face has its own A/B drawing. Its hit goes to the same session bank as
     the native window bar, before a parameter gesture begins; the bank owns its undo step. */
  if(F.sp&&!mu&&inr(q,776,14,96,50)){post({t:'compare'});return}
  begin();
- if(mu){F.menu=null;const z=mu.hit.find(z=>inr(q,z.x,z.y,z.w,z.h));if(z){snap(F);exTouch=!!EXT[F.name];z.fn();F.dirty=true}return}
+ if(mu){hudPointer=e.pointerId;F.menu=null;const z=frontHit(mu.hit,q);if(z){snap(F);exTouch=!!EXT[F.name];z.fn();F.dirty=true}return}
+ if(hud)hudPointer=e.pointerId;
  pts.set(e.pointerId,[e.clientX,e.clientY]);if(dr&&dr.pt&&dr.pt.ptr.pinch&&pts.size===2){const a=[...pts.values()];snap(F);dr.pn={d:Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]),st:{}};F.st.dr=null;return}
- const hc=F.name==='PRISM EQ'&&[...F.hits].reverse().find(z=>(!z.ptr||z.hud)&&inr(q,z.x,z.y,z.w,z.h));const h=hc||[...F.hits].reverse().find(z=>inr(q,z.x,z.y,z.w,z.h));if(!h)return;
+ const h=hud||frontHit(F.hits,q);if(!h)return;
+ if(hud&&!h.ns)snap(F);
  /* a face control of the face's own (TIMEBOMB's SHAPE) edits what it draws; PATTERN only picks a factory line */
  if(EXT[F.name]&&h.j!=null&&!bound[F.P[h.j].l]&&F.P[h.j].l!=='PATTERN')exTouch=true;
  if(h.ptr){dr={pt:h};exTouch=!!EXT[F.name];h.ptr.down(F,q[0]-h.x,q[1]-h.y,h.w,h.h);return}
@@ -275,16 +309,38 @@ function down(e){if(!F)return;const p=xy(e);cv.setPointerCapture(e.pointerId);F.
  if(h.sd){dr={sd:h,p:q,n:[...F.n]};return}
  const r=F.P[h.j];if(r.k==='t')F.n[h.j]=+!(F.n[h.j]>.5);else if(r.k==='s'){const m=r.o.length,c=Math.round(F.n[h.j]*(m-1));F.hist.pop();if(m<3){snap(F);F.n[h.j]=+!c}else F.menu={x:h.x,y:h.y+h.h/2+24,w:h.w,cols:m>12?[0,1].map(z=>r.o.slice(z*Math.ceil(m/2),(z+1)*Math.ceil(m/2)).map((t,i)=>{const k=i+z*Math.ceil(m/2);return{t,on:k===c,fn:()=>F.n[h.j]=k/(m-1)}})):[r.o.map((t,i)=>({t,on:i===c,fn:()=>F.n[h.j]=i/(m-1)}))]}}
  else{const now=performance.now();if(last.j===h.j&&now-last.t<320)F.n[h.j]=r.d;last={j:h.j,t:now};held=h.j;dr={j:h.j,p,n:F.n[h.j]}}}
-function move(e){if(!dr||!F)return;const p=xy(e);
+function move(e){if(!dr||!F||!pts.has(e.pointerId))return;const p=xy(e);
  if(dr.pt){pts.has(e.pointerId)&&pts.set(e.pointerId,[e.clientX,e.clientY]);if(dr.pn){if(pts.size===2){const a=[...pts.values()];dr.pt.ptr.pinch(F,Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1])/dr.pn.d,dr.pn.st)}}else{const z=dr.pt;z.ptr.move(F,p[0]*SW/W-z.x,p[1]*SW/W-z.y,z.w,z.h)}}
  else if(dr.sl)slide(F,[p[0]*SW/W,0]);
  else if(dr.sd){const q=[p[0]*SW/W,p[1]*SW/W],z=dr.sd;z.sd(F,dr.n,q[0]-dr.p[0],q[1]-dr.p[1],z.w,z.h,{x:(dr.p[0]-z.x)/z.w,y:(dr.p[1]-z.y)/z.h})}
  else if(dr.s){const[a,b]=F.xy;if(a!=null)F.n[a]=cl(dr.n[a]+(p[0]-dr.p[0])/F.s.w);F.n[b]=cl(dr.n[b]-(p[1]-dr.p[1])/F.s.h)}
  else F.n[dr.j]=cl(dr.n+(dr.h?(p[0]-dr.p[0])/260:(dr.p[1]-p[1]+(p[0]-dr.p[0])*.4)/230));
  F.stale=true;dirty=true;sendChanges()}
-function up(e){pts.delete(e.pointerId);if(dr&&dr.pt&&F){if(!dr.pn){const p=xy(e),z=dr.pt;oneTap(F);z.ptr.up(F,p[0]*SW/W-z.x,p[1]*SW/W-z.y,z.w,z.h);F.stale=true;dirty=true}if(pts.size){return}}
- dr=null;held=-1;end()}
-function wheel(e){const h=F&&F.hits&&F.hits.find(z=>z.ptr&&z.ptr.pinch);if(h){begin();h.ptr.pinch(F,Math.exp(-e.deltaY*.002),{});F.stale=true;dirty=true;end();e.preventDefault()}}
+function up(e){
+ const onHUD = hudPointer === e.pointerId;
+ if(!onHUD && !pts.has(e.pointerId))return;
+ if(onHUD)hudPointer=null;
+ pts.delete(e.pointerId);
+ if(dr&&dr.pt&&F){
+   if(!dr.pn){
+     if(e.type==='pointercancel' && F.name==='PRISM EQ')F.st.dr=null;
+     else {
+       const p=xy(e),target=dr.pt;
+       if(!onHUD)oneTap(F);
+       target.ptr.up(F,p[0]*SW/W-target.x,p[1]*SW/W-target.y,target.w,target.h);
+     }
+     F.stale=true;
+     dirty=true;
+   }
+   if(pts.size){end();return}
+ }
+ dr=null;
+ held=-1;
+ end();
+}
+function wheel(e){if(!F)return;const q=xy(e).map(v=>v*SW/W);
+ if (F.name==='PRISM EQ' && (F.menu || frontHit(F.hudHits,q)))return;
+ const h=F.hits?.find(z=>z.ptr&&z.ptr.pinch&&(F.name!=='PRISM EQ'||inr(q,z.x,z.y,z.w,z.h)));if(h){begin();h.ptr.pinch(F,Math.exp(-e.deltaY*.002),{});F.stale=true;dirty=true;end();e.preventDefault()}}
 
 /* ---- drawing ---- */
 function frame(){requestAnimationFrame(frame);if(!F)return;

@@ -8,7 +8,7 @@ const mag=(b,g,f,gq)=>{const w=f/b.f,Q=b.sh===0&&gq?b.q*(1+Math.abs(g)/12):b.q,w
 const sg_=(F,b)=>G_(b.sh)?b.g*F.g('SCALE')/100:b.g;
 const N=300,us=Float32Array.from({length:N},(_,i)=>i/(N-1)),fr=Array.from(us,u=>uHz(u)),raw=i=>xs(us[i])-us[i]*20;
 /* one display frame: levels, dynamics, spectral movement, totals */
-function calc(F){const E=F.E,st=F.st;if(st.cf===S.f)return st;st.cf=S.f;xspec();const z=()=>new Float32Array(N);st.env=st.env||{};st.dm=st.dm||{};st.tot=z();st.live=z();st.mv=z();st.cur=[];st.smv=false;const A0=1-Math.exp(-16/F.g('ATTACK')),R0=1-Math.exp(-16/F.g('RELEASE'));
+function calc(F){const E=F.E,st=F.st;if(st.cf===S.f&&st.curveVersion===F.ver)return st;st.cf=S.f;st.curveVersion=F.ver;xspec();const z=()=>new Float32Array(N);st.env=st.env||{};st.dm=st.dm||{};st.tot=z();st.live=z();st.mv=z();st.cur=[];st.smv=false;const A0=1-Math.exp(-16/F.g('ATTACK')),R0=1-Math.exp(-16/F.g('RELEASE'));
  const keyLv=i=>E.sc?raw(i)-(fr[i]>180?(Math.log2(fr[i]/180))*24:0)+4:-120;
  E.bands.forEach((b,q)=>{const g=sg_(F,b),c=Float32Array.from(fr,f=>mag(b,g,f,E.gq));st.cur[q]=c;st.dm[q]=st.dm[q]||0;if(!b.on){st.dm[q]=0;return}for(let i=0;i<N;i++){st.tot[i]+=c[i];st.live[i]+=c[i]}
   if(b.dy&&G_(b.sh)&&!b.sp){let lv=-120;for(let i=0;i<N;i++){const d=Math.abs(Math.log2(fr[i]/b.f));if(d<.7/Math.sqrt(b.q))lv=Math.max(lv,b.ex?keyLv(i):raw(i)+c[i]*0)}const t=Math.sign(b.rg)*Math.min(Math.abs(b.rg),Math.max(0,lv-b.th)*.5),k=Math.abs(t)>Math.abs(st.dm[q])?A0:R0;st.dm[q]+=(t-st.dm[q])*k;const lc=Float32Array.from(fr,f=>mag(b,g+st.dm[q],f,E.gq));b.__=0;st.lc=st.lc||{};st.lc[q]=lc;for(let i=0;i<N;i++)st.live[i]+=lc[i]-c[i]}else st.dm[q]=0;
@@ -24,8 +24,6 @@ function DISP(g,w,h,F){const E=F.E,s=calc(F),G=geo(F,w,h),R_=E.rng;
  g.save();g.translate(G.l,0);aHz(g,G.pw,G.ph);g.restore();for(let k=-3;k<=3;k++){const d=k*R_/3,y=G.y(d);sg(g,G.l,y,G.l+G.pw,y,k?GRD:GR2);T(g,d>0?'+'+d:d,G.l+G.pw+5,y,11.5,SA,'left',500)}const fl=[-60,-96,-120][E.arg];for(let d=0;d>=fl;d-=E.arg?24:12)T(g,d,G.l-5,G.sy(d),11,DIM,'right',500);
  g.save();g.beginPath();g.rect(G.l,0,G.pw,G.ph);g.clip();const P=(a,c,lw,fill)=>pl(g,N-1,(u,i)=>[G.l+us[i]*G.pw,G.sy(a[i]+tl(F,i))],c,lw,G.ph,fill);
  if(E.inst)OTH.forEach((n,q)=>{if(!E.ov[q])return;const o=i=>raw(i)-Math.abs(us[i]-[.62,.12,.45][q])*38-4+Math.sin(i*.5+q)*2;pl(g,N-1,(u,i)=>[G.l+us[i]*G.pw,G.sy(o(i)+tl(F,i))],A(['#c79ab8','#d39a5e','#a9c48d'][q],.75),1.2);for(let i=0;i<N;i++)if(Math.abs(o(i)-s.post[i])<4&&s.post[i]>-58)bx(g,G.l+us[i]*G.pw,G.ph-6,G.pw/N+1,5,'#ff5a48')});
-const slopeHUD=(g,F,x,y,w,h,b)=>{well(g,x,y,w,h,8);const n=SLP.length,idx=()=>SLP.indexOf(b.sl),set=(F,xx)=>{b.sl=SLP[cl(Math.round((xx/w)*(n-1)),0,n-1)];F.ver++;F.dirty=true};for(let i=0;i<n;i++)T(g,SLP[i]===192?'Brick':SLP[i],x+(i+.5)*w/n,y+h/2+4,Math.min(10,w/n-3),i===idx()?INK:DIM,'center',700);const xx=x+(idx()+.5)*w/n;ci(g,xx,y+h/2,6,F.a);F.hits.push({x,y,w,h,ns:1,hud:1,ptr:{down(F,px){set(F,px)},move(F,px){set(F,px)},up(){}}})};
-const chips=(g,F,x,y,w,h)=>{const E=F.E,n=E.bands.length,av=w-128,cw=Math.min(118,av/Math.max(1,n)),yy=y+2,H=32;E.bands.forEach((b,i)=>{const X_=x+8+i*cw,sel=E.sel===i||E.multi.includes(i);key(g,X_,yy,cw-5,H,'',false,F.a);if(sel)rr(g,X_,yy,cw-5,H,7,null,pc(i),2);ci(g,X_+16,yy+H/2,9.5,b.on?pc(i):'#4a4e54');T(g,i+1,X_+16,yy+H/2+.5,11.5,'#0b0d10','center',700);if(cw>64)T(g,hz(b.f).replace(' kHz','k').replace(' Hz',''),X_+30,yy+H/2+.5,12,INK);if(cw>98&&b.dy&&G_(b.sh))T(g,b.sp?(b.rs?'Res':'Spec'):'Dyn',X_+cw-12,yy+H/2+.5,11,pc(i),'right');F.hits.push({x:X_,y:yy-5,w:cw-5,h:H+10,ns:1,fn:()=>{E.sel=i;E.multi=[];F.ver++}})});g.setLineDash([4,3]);rr(g,x+w-112,yy,104,H,7,null,'rgba(255,255,255,.4)',1);g.setLineDash([]);T(g,n>=24?'24 of 24':'+ Add band',x+w-60,yy+H/2+.5,13,INK,'center');F.hits.push({x:x+w-112,y:yy-5,w:104,h:H+10,fn:()=>{const e=[Math.log2(40),...E.bands.map(b=>Math.log2(b.f)).sort((a,b)=>a-b),Math.log2(16000)];let bg=0,at=10;for(let k=0;k<e.length-1;k++)if(e[k+1]-e[k]>bg){bg=e[k+1]-e[k];at=(e[k]+e[k+1])/2}add(F,{f:cl(2**at,100,8000),q:1})}})};
 
  /* Analyzer overlays intentionally hidden in the primary graph. */
  if(E.solo!=null&&E.bands[E.solo]){const b=E.bands[E.solo],o=.7/Math.sqrt(b.q),a=G.x(Math.max(30,b.f*2**-o)),c=G.x(Math.min(16000,b.f*2**o));bx(g,G.l,0,a-G.l,G.ph,'rgba(0,0,0,.72)');bx(g,c,0,G.l+G.pw-c,G.ph,'rgba(0,0,0,.72)')}
@@ -34,31 +32,125 @@ const chips=(g,F,x,y,w,h)=>{const E=F.E,n=E.bands.length,av=w-128,cw=Math.min(11
  if(E.mt||s.mt)CV(s.mt,A(SA,.95),1.7,[7,5]);const anyL=s.smv||E.bands.some(b=>b.on&&b.dy&&G_(b.sh));if(E.bands.length){CV(s.tot,`rgba(255,255,255,${anyL?.4:.95})`,anyL?1.3:2.3);if(anyL)CV(s.live,'#fff',2.2)}g.restore();
  if(E.tool===2)peaks(F,G).forEach(i=>{const x=G.l+us[i]*G.pw,y=G.sy(s.post[i]+tl(F,i));pg(g,[[x,y-3],[x-7,y-15],[x+7,y-15]],SA);T(g,nn(fr[i]),x,y-24,11.5,SA,'center')});
  E.bands.forEach((b,q)=>{const[x,y]=npt(F,b,G),sel=E.sel===q||E.multi.includes(q),r=sel?13:11,c=pc(q);if(x<G.l-4||x>G.l+G.pw+4)return;if(b.dy&&G_(b.sh)&&b.on){const y2=G.y(sg_(F,b)+b.rg);sg(g,x-9,y2,x+9,y2,A(c,.9),2);if(!b.sp){g.lineCap='round';sg(g,x,y,x,G.y(sg_(F,b)+s.dm[q]),c,5);g.lineCap='butt'}}ci(g,x,y,r,b.on?c:'#4a4e54',sel?'#fff':'rgba(0,0,0,.6)',sel?2:1);T(g,q+1,x,y+.5,12,'#0b0d10','center',700);if(b.pl)T(g,PLC[b.pl],x+r+4,y-r,11.5,c);if(b.dy&&G_(b.sh))T(g,b.sp?(b.rs?'Res':'Spec'):'Dyn',x,y+r+9,10.5,c,'center');if(E.piano&&E.sel===q)T(g,nn(b.f),x,y-r-9,12,SA,'center');if(E.solo===q)T(g,'Solo',x,y-r-9,12,SA,'center')});
- if(!E.bands.length){T(g,['Double-tap to add a band','Draw a curve to make bands','Drag a marked peak to make a band'][E.tool],w/2,G.ph/2-30,17,INK,'center');T(g,'Drag a node to move it, drag empty space to select several, pinch for Q',w/2,G.ph/2-8,13,DIM,'center')}else if(E.tool)T(g,['','Sketch: draw a curve','Grab: drag a marked peak'][E.tool],G.l+10,14,12.5,SA);
- if(E.sel>=0&&E.bands[E.sel]){bandHUD(g,F,G,w,h);const b=E.bands[E.sel];if(CUT(b.sh)){const hw=Math.min(560,w-24),hh=b.dy&&G_(b.sh)?154:106,[nx,ny]=npt(F,b,G),hx=cl(nx-hw/2,8,w-hw-8),hy=cl(ny+24,8,Math.max(8,G.ph-hh-8));slopeHUD(g,F,hx+390,hy+40,112,28,b)}}
+ if(!E.bands.length){T(g,['Tap to add a band','Draw a curve to make bands','Drag a marked peak to make a band'][E.tool],w/2,G.ph/2-30,17,INK,'center');T(g,'Drag a node to move it, drag empty space to select several, pinch for Q',w/2,G.ph/2-8,13,DIM,'center')}else if(E.tool)T(g,['','Sketch: draw a curve','Grab: drag a marked peak'][E.tool],G.l+10,14,12.5,SA);
  if(E.frz)T(g,'Frozen',G.l+G.pw-8,14,12.5,SA,'right');const k=s.dr;if(k&&k.sk&&k.sk.length>1)pl(g,k.sk.length-1,(u,i)=>k.sk[i],SA,2.4);if(k&&k.la){const[x0,y0,x1,y1]=k.la;rr(g,Math.min(x0,x1),Math.min(y0,y1),Math.abs(x1-x0),Math.abs(y1-y0),3,'rgba(255,255,255,.06)');g.setLineDash([5,4]);rr(g,Math.min(x0,x1),Math.min(y0,y1),Math.abs(x1-x0),Math.abs(y1-y0),3,null,'rgba(255,255,255,.7)',1);g.setLineDash([])}
  if(E.piano){const y=h-28,sel=E.bands[E.sel],sm=sel?Math.round(69+12*Math.log2(sel.f/440)):-1,X=m=>G.x(440*2**((m-69)/12));for(let m=23;m<120;m++)if(![1,3,6,8,10].includes(m%12)){const a=Math.max(G.l,X(m-.6)),c=Math.min(G.l+G.pw,X(m+.6));if(c>a)rr(g,a,y,c-a-1,26,[0,0,2,2],m===sm?pc(E.sel):'#d9dce0');if(m%12===0&&X(m)>G.l+8&&X(m)<G.l+G.pw)T(g,'C'+(m/12-1),X(m),y+20,9,'#14171b','center')}for(let m=23;m<120;m++)if([1,3,6,8,10].includes(m%12)){const a=X(m-.42),c=X(m+.42);if(a>G.l&&c<G.l+G.pw)rr(g,a,y,c-a,15,[0,0,2,2],m===sm?pc(E.sel):'#14171b')}}
  if(E.inst){const x=G.l+G.pw-206,y=26;rr(g,x,y,196,38+OTH.length*34,9,'rgba(20,23,28,.94)','rgba(255,255,255,.25)');T(g,'Other Prism EQs',x+12,y+17,12.5,INK);T(g,'red = clash',x+184,y+17,11,'#ff8a7c','right',500);OTH.forEach((n,q)=>{const yy=y+32+q*34;key(g,x+8,yy,124,28,n,!!E.ov[q],F.a,12.5);key(g,x+138,yy,50,28,'Open',false,F.a,12)})}
- if(s.msg&&S.real-s.msgT<1.8){rr(g,w/2-130,G.ph-40,260,30,9,'rgba(0,0,0,.8)','rgba(255,255,255,.2)');T(g,s.msg,w/2,G.ph-24.5,13,INK,'center')}}
+ if(s.msg&&S.real-s.msgT<1.8){rr(g,w/2-130,G.ph-40,260,30,9,'rgba(0,0,0,.8)','rgba(255,255,255,.2)');T(g,s.msg,w/2,G.ph-24.5,13,INK,'center')}
+ drawBandHUD(g,F,G,w);
+}
 const say=(F,t)=>{F.st.msg=t;F.st.msgT=S.real};
 const hit=(F,x,y,G)=>{let b=-1,bd=26;F.E.bands.forEach((q,i)=>{const p=npt(F,q,G),d=Math.hypot(p[0]-x,p[1]-y);if(d<bd){bd=d;b=i}});return b},add=(F,o)=>{if(F.E.bands.length>=24){say(F,'All 24 bands are in use');return -1}F.E.bands.push(nb(o));F.E.sel=F.E.bands.length-1;F.E.multi=[];F.ver++;return F.E.sel};
 /* fit bells to a drawn or learned curve */
 const fit=(tg,max)=>{const r=Float32Array.from(tg),out=[];for(let k=0;k<max;k++){let m=0,mi=0;for(let i=0;i<N;i++)if(Math.abs(r[i])>m){m=Math.abs(r[i]);mi=i}if(m<.6)break;const g=r[mi];let a=mi,c=mi;while(a>0&&r[a]*g>0&&Math.abs(r[a])>m/2)a--;while(c<N-1&&r[c]*g>0&&Math.abs(r[c])>m/2)c++;const oc=Math.max(.15,(c-a)/N*9.06),b=nb({f:fr[mi],g:cl(g,-36,36),q:cl(1.4/oc,.2,12)});out.push(b);for(let i=0;i<N;i++)r[i]-=mag(b,b.g,fr[i])}return out};
 const ptr={down(F,x,y,w,h){x-=6;y-=6;const E=F.E,G=geo(F,w-12,h-12),s=F.st;if(E.inst){const px=G.l+G.pw-206;for(let q=0;q<OTH.length;q++)if(x>px&&x<px+196&&y>58+q*34&&y<90+q*34){if(x<px+134)E.ov[q]=+!E.ov[q];else say(F,OTH[q]+': opens its own window in the app');s.dr={no:1};return}}if(E.tool===1){s.dr={sk:[[x,y]],x,y};return}let i=hit(F,x,y,G);if(i<0&&E.tool===2){const p=peaks(F,G).find(k=>Math.abs(G.l+us[k]*G.pw-x)<26);if(p!=null){__snap(F);i=add(F,{f:fr[p],g:0,q:2})}}if(i<0){s.dr={la:[x,y,x,y],x,y};return}__snap(F);if(!E.multi.includes(i)){E.sel=i;E.multi=[];F.ver++}s.dr={i,x,y,o:E.bands.map(b=>({...b}))}},
- move(F,x,y,w,h){x-=6;y-=6;const E=F.E,s=F.st,k=s.dr,G=geo(F,w-12,h-12);if(!k||k.no)return;if(k.sk){k.sk.push([x,y]);return}if(k.la){k.la[2]=x;k.la[3]=y;return}if(Math.hypot(x-k.x,y-k.y)<3)return;k.mv=1;F.dirty=true;const o=k.o[k.i],sc=Math.max(.01,F.g('SCALE')/100),ids=E.multi.includes(k.i)?E.multi:[k.i];let nf=G.f(G.x(o.f)+x-k.x);if(E.piano)nf=snapN(nf);const oc=nf/o.f,dg=(G.d(y)-G.d(k.y))/sc,qf=2**(-(y-k.y)/70);for(const i of ids){const b=E.bands[i],p=k.o[i];b.f=cl(p.f*oc,10,30000);if(G_(b.sh))b.g=cl(p.g+dg,-36,36);else b.q=cl(p.q*qf,.1,40)}F.ver++},
+ move(F,x,y,w,h){x-=6;y-=6;const E=F.E,s=F.st,k=s.dr,G=geo(F,w-12,h-12);if(!k||k.no)return;if(k.sk){k.sk.push([x,y]);return}if(k.la){k.la[2]=x;k.la[3]=y;return}if(Math.hypot(x-k.x,y-k.y)<1)return;k.mv=1;F.dirty=true;const o=k.o[k.i],sc=Math.max(.01,F.g('SCALE')/100),ids=E.multi.includes(k.i)?E.multi:[k.i];let nf=G.f(x);if(E.piano)nf=snapN(nf);const oc=nf/o.f,dg=G_(o.sh)?G.d(y)/sc-o.g:(G.d(y)-G.d(k.y))/sc,qf=2**(-(y-k.y)/70);for(const i of ids){const b=E.bands[i],p=k.o[i];b.f=cl(i===k.i?nf:p.f*oc,10,30000);if(G_(b.sh))b.g=cl(p.g+dg,-36,36);else b.q=cl(p.q*qf,.1,40)}F.ver++},
  up(F,x,y,w,h){x-=6;y-=6;const E=F.E,s=F.st,k=s.dr,G=geo(F,w-12,h-12);s.dr=null;if(!k||k.no)return;if(k.sk&&k.sk.length>6){__snap(F);const t=new Float32Array(N),p=k.sk.slice().sort((a,b)=>a[0]-b[0]);for(let i=0;i<N;i++){const X_=G.l+us[i]*G.pw;if(X_<p[0][0]||X_>p[p.length-1][0])continue;let j=p.findIndex(z=>z[0]>=X_);j=Math.max(0,j);t[i]=G.d(p[j][1])}const f=fit(t,Math.min(8,24-E.bands.length));f.forEach(b=>E.bands.push(b));E.sel=E.bands.length-1;F.ver++;F.dirty=true;say(F,f.length+' bands from your sketch');return}if(k.la&&Math.hypot(k.la[2]-k.la[0],k.la[3]-k.la[1])>8){const[a,b,c,d]=k.la,ins=E.bands.map((q,i)=>i).filter(i=>{const p=npt(F,E.bands[i],G);return p[0]>Math.min(a,c)&&p[0]<Math.max(a,c)&&p[1]>Math.min(b,d)&&p[1]<Math.max(b,d)});E.multi=ins.length>1?ins:[];E.sel=ins.length?ins[0]:-1;F.ver++;return}if(k.mv)return;const now=performance.now(),i=hit(F,x,y,G);if(s.lt&&now-s.lt.t<350&&Math.hypot(s.lt.x-x,s.lt.y-y)<30){s.lt=null;__snap(F);if(i>=0)E.bands[i].on=+!E.bands[i].on;else{let f=G.f(x);if(E.piano)f=snapN(f);add(F,{f,g:cl(G.d(y)/Math.max(.01,F.g('SCALE')/100),-36,36),q:1})}F.dirty=true;F.ver++;return}s.lt={t:now,x,y};if(i<0&&E.tool!==1){E.sel=-1;E.multi=[];F.ver++}},
  pinch(F,r,st){const b=F.E.bands[F.E.sel];if(!b)return;b.q=cl((st.q=st.q||b.q)*r,.1,40);F.ver++;F.dirty=true}};
-/* Keep the selected node under the pointer; the stock delta path drifts when the HUD is present. */
-ptr.move=function(F,x,y,w,h){x-=6;y-=6;const E=F.E,s=F.st,k=s.dr,G=geo(F,w-12,h-12);if(!k||k.no)return;if(k.sk){k.sk.push([x,y]);return}if(k.la){k.la[2]=x;k.la[3]=y;return}if(Math.hypot(x-k.x,y-k.y)<1)return;k.mv=1;F.dirty=true;const o=k.o[k.i],sc=Math.max(.01,F.g('SCALE')/100),ids=E.multi.includes(k.i)?E.multi:[k.i];let nf=G.f(x);if(E.piano)nf=snapN(nf);const oc=nf/o.f,dg=(G.d(y)-G.d(k.y))/sc,qf=2**(-(y-k.y)/70);for(const i of ids){const b=E.bands[i],p=k.o[i];b.f=cl(i===k.i?nf:p.f*oc,10,30000);if(G_(b.sh))b.g=cl(p.g+dg,-36,36);else b.q=cl(p.q*qf,.1,40)}F.ver++};
 /* small glass controls */
 const tk=(g,F,x,y,w,h,t,on,fn,ns,c)=>{key(g,x,y,w,h,t,!!on,c||F.a,12.5);F.hits.push({x,y:y-4,w,h:h+8,fn,ns})},seg=(g,F,x,y,w,h,opts,sel,fn,dis)=>{g.save();if(dis)g.globalAlpha=.4;well(g,x,y,w,h,8);const cw=w/opts.length;opts.forEach((o,i)=>{if(i===sel)key(g,x+i*cw+2,y+2,cw-4,h-4,o,true,F.a,12.5);else{g.font=`600 12.5px ${SF}`;T(g,o,x+(i+.5)*cw,y+h/2+.5,Math.min(12.5,12.5*(cw-6)/g.measureText(o).width),DIM,'center')}if(!dis)F.hits.push({x:x+i*cw,y:y-5,w:cw,h:h+10,fn:()=>fn(i)})});g.restore()},mn=(g,F,x,y,w,h,t,cols)=>{key(g,x,y,w,h,'',false,F.a);g.font=`600 12.5px ${SF}`;T(g,t,x+10,y+h/2+.5,Math.min(12.5,12.5*(w-32)/g.measureText(t).width),INK);pl(g,2,(u,i)=>[x+w-18+i*4,y+h/2+(i===1?2.5:-1.5)],DIM,1.5);F.hits.push({x,y:y-4,w,h:h+8,ns:1,fn:()=>{F.menu={x,y:y+h+4,w,cols:cols()}}})},lab=(g,t,x,y,al)=>T(g,t,x,y,11,DIM,al||'left',600),dial=(g,F,l,x,y,w,h,nm,dim)=>{g.save();if(dim)g.globalAlpha=.4;const q={j:F.ix[l],x,y,w,h,big:25};sctl(g,F,q,nm);F.hits.push(q);g.restore()};
 const pick=(a,sel,fn,hd,ic)=>[...(hd?[{h:hd}]:[]),...a.map((t,i)=>({t:''+t,on:i===sel,fn:()=>fn(i),ic}))];
-function sync(F){const E=F.E;if(E.sel>=E.bands.length)E.sel=-1;const b=E.bands[E.sel],k=E.sel+'|'+F.ver,m=[['FREQ','f'],['GAIN','g'],['Q','q'],['THRESH','th'],['DYN RANGE','rg'],['DENSITY','dn']];if(!b){F.sk=k;return}if(F.sk!==k){F.sk=k;m.forEach(([l,p])=>{const q=F.P[F.ix[l]];F.n[F.ix[l]]=cl(q.lg?Math.log(b[p]/q.lo)/Math.log(q.hi/q.lo):(b[p]-q.lo)/(q.hi-q.lo))})}else m.forEach(([l,p])=>{b[p]=F.g(l)});if(b.rs&&b.rg>0){b.rg=-b.rg;F.ver++}}
+function sync(F){const E=F.E;if(E.sel>=E.bands.length)E.sel=-1;const b=E.bands[E.sel],k=E.sel+'|'+F.ver,m=[['FREQ','f'],['GAIN','g'],['Q','q'],['THRESH','th'],['DYN RANGE','rg'],['DENSITY','dn']];if(!b){F.sk=k;return}if(F.sk!==k){F.sk=k;m.forEach(([l,p])=>{const q=F.P[F.ix[l]];F.n[F.ix[l]]=cl(q.lg?Math.log(b[p]/q.lo)/Math.log(q.hi/q.lo):(b[p]-q.lo)/(q.hi-q.lo))})}else {
+  let edited=false;
+  for(const [label,param] of m){
+    const value=F.g(label);
+    if(Math.abs(b[param]-value)>1e-8){b[param]=value;edited=true}
+  }
+  if(edited){F.ver++;F.sk=E.sel+'|'+F.ver}
+}if(b.rs&&b.rg>0){b.rg=-b.rg;F.ver++}}
 const lat=E=>{const n=(E.phase===2?[1024,2048,4096,8192][E.res]:0)+(E.bands.some(b=>b.on&&b.dy&&b.sp&&G_(b.sh))?1024:0);return n+' samples, '+Math.round(n/48)+' ms'};
 const modeBar=(g,F,x,y,w,h)=>{const E=F.E,yy=y+14,H=28;lab(g,'Phase',x+12,y+4);seg(g,F,x+12,yy,282,H,PHASE,E.phase,i=>{E.phase=i});lab(g,'Resolution',x+306,y+4);seg(g,F,x+306,yy,236,H,RES,E.res,i=>{E.res=i},E.phase!==2);lab(g,'Latency',x+556,y+4);T(g,lat(E),x+556,yy+14,13,INK);lab(g,'Character',x+722,y+4);g.save();seg(g,F,x+722,yy,196,H,CHR,E.chr,i=>{E.chr=i},E.phase===2);g.restore();const u=E.bands.some(b=>b.dy&&b.ex);lab(g,u?(E.sc?'Sidechain, keys the Ext bands':'Sidechain, Ext bands hear nothing'):'Sidechain, set a band’s key to Ext',x+932,y+4);mn(g,F,x+932,yy,w-944,H,INS[E.sc],()=>[pick(INS,E.sc,i=>{E.sc=i},'Listen to')]);if(E.sc){const v=cl(S.bd[0]*1.5);rr(g,x+w-70,yy+11,34,6,3,A('#e0894f',.9))}};
 const toolBar=(g,F,x,y,w,h)=>{const E=F.E,yy=y+3,H=30;let cx=x+8;const t=(l,ww,on,fn,ns)=>{tk(g,F,cx,yy,ww,H,l,on,fn,ns);cx+=ww+6};mn(g,F,cx,yy,168,H,'Analyzer: '+AM_[E.an].toLowerCase(),()=>[[...pick(AM_,E.an,i=>E.an=i,'Show'),...pick(RES,E.ares,i=>E.ares=i,'Resolution')],[...pick(SPD,E.spd,i=>E.spd=i,'Speed'),...pick(ARG,E.arg,i=>E.arg=i,'Range')],pick(TLT,E.tlt,i=>E.tlt=i,'Tilt, dB per octave')]);cx+=174;t('Freeze',68,E.frz,()=>E.frz=+!E.frz,1);t('Piano',62,E.piano,()=>E.piano=+!E.piano);t('Sketch',68,E.tool===1,()=>E.tool=E.tool===1?0:1,1);t('Grab',60,E.tool===2,()=>E.tool=E.tool===2?0:2,1);t('EQ Match',84,E.match,()=>{E.match=+!E.match;F.st.mf=0},1);t('Instances',86,E.inst,()=>E.inst=+!E.inst,1);cx+=14;t(F.ab?'Copy B to A':'Copy A to B',102,0,()=>{F.alt=fSave(F);say(F,F.ab?'Copied B to A':'Copied A to B')},1);t(E.ag?'Auto gain '+sd(F.st.auto||0):'Auto gain',122,E.ag,()=>E.ag=+!E.ag);t('Gain-Q',72,E.gq,()=>E.gq=+!E.gq);mn(g,F,cx,yy,96,H,'±'+E.rng+' dB',()=>[pick(RNG.map(r=>'±'+r+' dB'),RNG.indexOf(E.rng),i=>E.rng=RNG[i],'Display range')]);cx+=102;mn(g,F,cx,yy,x+w-cx-8,H,'More',()=>[[{t:'Invert every band’s gain',fn:()=>{E.bands.forEach(b=>b.g=-b.g);F.ver++}},{t:'Flat (remove every band)',fn:()=>{E.bands=[];E.sel=-1;E.multi=[];F.ver++}},{t:'Starter: low cut, presence, air',fn:()=>{E.bands=[nb({sh:3,f:80,sl:12}),nb({f:3200,g:2,q:.9}),nb({sh:2,f:11000,g:2.5})];E.sel=1;E.multi=[];F.ver++}}]])};
 const chips=(g,F,x,y,w,h)=>{const E=F.E,n=E.bands.length,av=w-128,cw=Math.min(118,av/Math.max(1,n)),yy=y+2,H=32;E.bands.forEach((b,i)=>{const X_=x+8+i*cw,sel=E.sel===i||E.multi.includes(i);key(g,X_,yy,cw-5,H,'',false,F.a);if(sel)rr(g,X_,yy,cw-5,H,7,null,pc(i),2);ci(g,X_+16,yy+H/2,9.5,b.on?pc(i):'#4a4e54');T(g,i+1,X_+16,yy+H/2+.5,11.5,'#0b0d10','center',700);if(cw>64)T(g,hz(b.f).replace(' kHz','k').replace(' Hz',''),X_+30,yy+H/2+.5,12,INK);if(cw>98&&b.dy&&G_(b.sh))T(g,b.sp?(b.rs?'Res':'Spec'):'Dyn',X_+cw-12,yy+H/2+.5,11,pc(i),'right');F.hits.push({x:X_,y:yy-5,w:cw-5,h:H+10,ns:1,fn:()=>{E.sel=i;E.multi=[];F.ver++}})});g.setLineDash([4,3]);rr(g,x+w-112,yy,104,H,7,null,'rgba(255,255,255,.4)',1);g.setLineDash([]);T(g,n>=24?'24 of 24':'+ Add band',x+w-60,yy+H/2+.5,13,INK,'center');F.hits.push({x:x+w-112,y:yy-5,w:104,h:H+10,fn:()=>{const e=[Math.log2(40),...E.bands.map(b=>Math.log2(b.f)).sort((a,b)=>a-b),Math.log2(16000)];let bg=0,at=10;for(let k=0;k<e.length-1;k++)if(e[k+1]-e[k]>bg){bg=e[k+1]-e[k];at=(e[k]+e[k+1])/2}add(F,{f:cl(2**at,100,8000),q:1})}})};
- const bandHUD=(g,F,G,w,h)=>{const E=F.E,b=E.bands[E.sel];if(!b)return;const c=pc(E.sel),hg=G_(b.sh),expanded=!!(b.dy&&hg),hudW=Math.min(560,w-24),hudH=expanded?154:106,[nx,ny]=npt(F,b,G),hx=cl(nx-hudW/2,8,w-hudW-8),hy=cl(ny+24,8,Math.max(8,G.ph-hudH-8));g.save();rr(g,hx,hy,hudW,hudH,18,'rgba(28,31,38,.92)','rgba(255,255,255,.28)',1);rr(g,hx+1,hy+1,hudW-2,hudH-2,17,null,A(c,.32),1);F.hits.push({x:hx,y:hy,w:hudW,h:hudH,ns:1,fn:()=>{}});T(g,'BAND '+(E.sel+1),hx+14,hy+19,11,DIM,'left',700);tk(g,F,hx+hudW-82,hy+8,68,24,b.on?'On':'Off',b.on,()=>{b.on=+!b.on;F.ver++});key(g,hx+hudW-164,hy+8,72,24,'More',false,F.a,12);F.hits.push({x:hx+hudW-164,y:hy+4,w:72,h:32,ns:1,fn:()=>{const cols=[[{t:'Disable',fn:()=>{b.on=0;F.ver++}},{t:'Invert Gain',fn:()=>{b.g=-b.g;F.ver++}},{t:b.dy?'Disable Dynamic':'Make Dynamic',fn:()=>{b.dy=+!b.dy;if(!b.dy){b.sp=0;b.rs=0}F.ver++}},{t:b.sp?'Disable Spectral':'Make Spectral',fn:()=>{b.dy=1;b.sp=+!b.sp;if(!b.sp)b.rs=0;F.ver++}},{t:'Delete',fn:()=>{E.bands.splice(E.sel,1);E.sel=-1;F.ver++}}]];F.menu={x:cl(hx+hudW-228,8,w-236),y:hy+36,w:220,cols}}});let y=hy+32;dial(g,F,'FREQ',hx+10,y,84,expanded?58:50,'FREQ');dial(g,F,'GAIN',hx+96,y,84,expanded?58:50,'GAIN',!hg);dial(g,F,'Q',hx+182,y,84,expanded?58:50,CUT(b.sh)?'RESO':'Q');mn(g,F,hx+272,y+8,112,28,SHP[b.sh],()=>[pick(SHP,b.sh,i=>{b.sh=i;F.ver++},'Shape',1)]);mn(g,F,hx+390,y+8,112,28,CUT(b.sh)?(b.sl===192?'Brickwall':b.sl+' dB'):'Slope',()=>[pick(SLP.map(s=>s===192?'Brickwall':s+' dB/oct'),SLP.indexOf(b.sl),i=>{b.sl=SLP[i];F.ver++},'Slope')]);if(expanded){const yy=hy+96;tk(g,F,hx+10,yy,88,28,'Dynamic',b.dy,()=>{b.dy=+!b.dy;if(!b.dy){b.sp=0;b.rs=0}F.ver++});tk(g,F,hx+104,yy,88,28,'Spectral',b.sp,b.dy?()=>{b.sp=+!b.sp;if(!b.sp)b.rs=0;F.ver++}:()=>0,!b.dy);tk(g,F,hx+198,yy,88,28,'Resonance',b.rs,b.sp?()=>{b.rs=+!b.rs;F.ver++}:()=>0,!b.sp);dial(g,F,'THRESH',hx+294,hy+91,78,55,'THRESH',!b.dy||!hg);dial(g,F,'DYN RANGE',hx+374,hy+91,78,55,'RANGE',!b.dy||!hg);dial(g,F,'DENSITY',hx+454,hy+91,78,55,'DENSITY',!(b.dy&&b.sp&&b.rs&&hg))}g.restore()};
-const edLive=(g,w,h,F)=>{const E=F.E,b=E.bands[E.sel];if(!b||E.multi.length>1||!b.dy||!G_(b.sh))return;const s=calc(F),v=b.sp?(s['m'+E.sel]||[]).reduce((a,x)=>Math.abs(x)>Math.abs(a)?x:a,0):s.dm[E.sel]||0;T(g,sd(v)+' dB',670,h-14,15,pc(E.sel),'center',700)};
+// The graph draws in plot-local units. Paint every HUD control and record its
+// target in face units, using the plot origin from the same layout pass.
+function drawBandHUD(g,F,G,width) {
+  const hits = F.hudHits || (F.hudHits = []);
+  hits.length = 0;
+  const E = F.E, band = E.bands[E.sel];
+  if (!band) return;
+  const plot = F.items.find(item => item.fn === DISP);
+  const ox = plot.x + 6, oy = plot.y + (plot.ty || 6);
+  const [nodeX,nodeY] = npt(F,band,G);
+  const dynamic = G_(band.sh) && band.dy;
+  const w = 560, h = dynamic ? 222 : 126;
+  const x = ox + cl(nodeX - w / 2, 8, width - w - 8);
+  const below = nodeY + 24;
+  const y = oy + cl(below + h <= G.ph - 8 ? below : nodeY - 24 - h, 8, G.ph - h - 8);
+  g.save();
+  g.translate(-ox,-oy);
+  const tint = pc(E.sel);
+  rr(g,x,y,w,h,18,'rgba(28,31,38,.92)','rgba(255,255,255,.28)',1);
+  rr(g,x+1,y+1,w-2,h-2,17,null,A(tint,.32),1);
+  hits.push({x,y,w,h,ns:1,fn() {}}); // Card padding consumes a press too.
+  const button = (dx,dy,width,text,on,action,ns=false) => {
+    key(g,x+dx,y+dy,width,36,text,on,tint,13);
+    hits.push({x:x+dx,y:y+dy,w:width,h:36,ns,fn:action});
+  };
+  const menu = (dx,dy,width,text,items) => {
+    button(dx,dy,width,text,false,() => {
+      F.menu = {x:x+dx, y:y+dy+38, w:width, cols:[items()]};
+    },true);
+    const arrowX=x+dx+width-13, arrowY=y+dy+17;
+    pl(g,2,(_,i)=>[arrowX+i*3,arrowY+(i===1?3:0)],DIM,1.5);
+  };
+  const knob = (label,caption,dx,dy) => {
+    const target = {x:x+dx,y:y+dy,w:82,h:78,big:20,j:F.ix[label]};
+    sctl(g,F,target,caption);
+    hits.push(target);
+  };
+  const toggleDynamics = () => {
+    band.dy = +!band.dy;
+    if (!band.dy) { band.sp = 0; band.rs = 0; }
+    F.ver++;
+  };
+  const toggleSpectral = () => {
+    band.sp = +!(band.sp && band.dy);
+    band.dy = 1;
+    if (!band.sp) band.rs = 0;
+    F.ver++;
+  };
+  T(g,'BAND '+(E.sel+1),x+16,y+24,13,DIM,'left',700);
+  button(456,6,90,band.on?'On':'Off',!!band.on,() => { band.on = +!band.on; F.ver++; });
+  menu(358,6,90,'More',() => [
+    ...(G_(band.sh) ? [
+      {t:'Invert gain',fn:() => { band.g = -band.g; F.ver++; }},
+      {t:band.dy?'Disable dynamic':'Make dynamic',fn:toggleDynamics},
+      {t:band.dy && band.sp?'Disable spectral':'Make spectral',fn:toggleSpectral}
+    ] : []),
+    {t:'Delete band',fn:() => { E.bands.splice(E.sel,1); E.sel = -1; E.multi = []; F.ver++; }}
+  ]);
+  knob('FREQ','FREQ',10,44);
+  if (G_(band.sh)) knob('GAIN','GAIN',96,44);
+  knob('Q',CUT(band.sh)?'RESO':'Q',182,44);
+  menu(268,58,120,SHP[band.sh],() => pick(SHP,band.sh,i => { band.sh = i; F.ver++; },'Shape',1));
+  if (CUT(band.sh)) {
+    const left = x+406, top = y+55, track = 132, pad = 8;
+    const label = band.sl === 192 ? 'Brickwall' : band.sl+' dB/oct';
+    T(g,label,left+track/2,top+7,13,INK,'center',600);
+    const index = SLP.indexOf(band.sl);
+    const thumb = left+pad+(track-2*pad)*index/(SLP.length-1);
+    well(g,left+pad,top+24,track-2*pad,6,3);
+    ci(g,thumb,top+27,9,tint);
+    const setSlope = (_,localX) => {
+      const step = Math.round(cl((localX-pad)/(track-2*pad))*(SLP.length-1));
+      if (band.sl !== SLP[step]) { band.sl = SLP[step]; F.ver++; F.dirty = true; }
+    };
+    hits.push({x:left,y:top-4,w:track,h:54,ptr:{down:setSlope,move:setSlope,up:setSlope}});
+  }
+  if (dynamic) {
+    button(14,132,100,'Dynamic',true,toggleDynamics);
+    button(14,174,100,'Spectral',!!band.sp,toggleSpectral);
+    if (band.sp) button(120,174,104,'Resonance',!!band.rs,() => {
+      band.rs = +!band.rs;
+      if (band.rs) band.rg = -Math.abs(band.rg);
+      F.ver++;
+    });
+    knob('THRESH','THRESH',238,136);
+    knob('DYN RANGE','RANGE',332,136);
+    if (band.sp && band.rs) knob('DENSITY','DENSITY',430,136);
+  }
+  g.restore();
+}
 const matchBar=(g,F,x,y,w,h)=>{const E=F.E,ms=['Sidechain',...OTH.map(o=>o+' (Prism EQ)')];lab(g,'Match to',x+14,y+12);mn(g,F,x+14,y+22,190,32,ms[E.mref],()=>[pick(ms,E.mref,i=>{E.mref=i;F.st.mf=0},'Reference')]);T(g,E.mref===0&&!E.sc?'no sidechain key yet':'play both to learn',x+14,y+68,11.5,DIM,'left',500);tk(g,F,x+216,y+22,94,32,E.mln?'Learning':'Learn',E.mln,()=>E.mln=+!E.mln,1,'#e0685a');lab(g,'Smooth',x+324,y+12);seg(g,F,x+324,y+22,214,32,SMO,E.msm,i=>E.msm=i);dial(g,F,'AMOUNT',x+544,y-8,88,h+10,'AMOUNT');dial(g,F,'BANDS',x+632,y-8,88,h+10,'BANDS');lab(g,'Put in',x+730,y+12);seg(g,F,x+730,y+22,212,32,['Free slots','Replace all'],E.mrep,i=>E.mrep=i);tk(g,F,x+954,y+22,118,32,'Apply',!!F.st.mt,()=>{if(!F.st.mt){say(F,'Press Learn first');return}const n=E.mrep?24:24-E.bands.length,f=fit(F.st.mt,Math.min(n,Math.round(F.g('BANDS'))));if(E.mrep)E.bands=[];f.forEach(b=>E.bands.push(b));E.sel=-1;E.match=0;E.mln=0;F.ver++;say(F,f.length+' bands matched')});tk(g,F,x+1082,y+22,w-1094,32,'Clear',0,()=>{F.st.mf=0;F.st.mt=null},1)};
 sface('PRISM EQ',IC,SA,'24-band dynamic and spectral EQ','FREQ,10,30000,1000,Hz,L;GAIN,-36,36,0,dB;Q,0.1,40,0.707,,L;THRESH,-80,0,-30,dB;DYN RANGE,-24,24,-6,dB;DENSITY,0,100,50,%;ATTACK,0.5,500,15,ms,L;RELEASE,5,5000,150,ms,L;SCALE,0,200,100,%;OUTPUT,-24,24,0,dB;PAN,-100,100,0,;AMOUNT,0,200,100,%;BANDS,1,24,8,int',F=>{sync(F);const E=F.E;return C([54,Pl('',null,{extra:modeBar})],[44,Pl('',null,{extra:toolBar})],[1,R([1,Sc('',DISP,{ptr})],[164,C(...(E.match?[]:[[1,Sc('',MET2)]]),[E.match?1:236,Pl('',['ATTACK','RELEASE','SCALE','OUTPUT','PAN'],{cols:2,big:18,extra:(g,F,x,y,w,h)=>{tk(g,F,x+w/2+10,y+h*5/6-17,w/2-20,34,'Ø',E.inv,()=>E.inv=+!E.inv);}})])])],...(E.match?[[92,Pl('',null,{extra:matchBar})]]:[]),[44,Pl('',null,{extra:chips})])},{E:fresh(),ver:0,fresh,idea:'Everything the app’s Prism EQ does: 24 bands, dynamic, spectral and resonance modes, sidechain key, three phase modes, EQ Match, Sketch, Grab, piano and the other-instances view.'})}

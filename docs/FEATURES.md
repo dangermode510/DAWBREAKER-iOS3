@@ -1,3 +1,7 @@
+## PRISM EQ band controls
+
+- **Next build.** The graph, selected-band card and open menu each handle their own touches. Band edits refresh the response curve with the transport stopped. Browser regression coverage exercises the controls at their painted positions at two window sizes. Physical iPad verification is pending.
+
 ## SHAPESHIFT formant interpolation
 - **Next build:** Engine/Kit/PitchLineEngine.swift uses even-covariance eight-point interpolation and a 40 dB regularization floor in the measured LPC path. Direct PITCHLINE prediction retains its prior floor. tools/shapeshift covers −12, −9, −5, +5, +9 and +12 semitones with a 200-cent formant-centre tolerance (previously 250 at three settings); measured extreme error remains 181 cents. Real vocal listening remains pending.
 

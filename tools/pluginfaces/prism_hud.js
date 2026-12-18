@@ -1,0 +1,147 @@
+// Exercise the same canvas, WK message bridge and pointer handlers as the shipped face.
+// Locate controls by their painted text, independently of the host's hit rectangles.
+const assert = require('node:assert/strict');
+
+async function prismHUD(page, viewport) {
+  await page.setViewportSize(viewport);
+  await page.evaluate(() => {
+    const prototype = CanvasRenderingContext2D.prototype;
+    const fillText = prototype.fillText;
+    const drawImage = prototype.drawImage;
+    window.drawnText = {};
+    prototype.drawImage = function(...args) {
+      if (this.canvas.id === 'fc') window.drawnText = {};
+      return drawImage.apply(this, args);
+    };
+    prototype.fillText = function(text, x, y, ...rest) {
+      if (this.canvas.id === 'fc') {
+        const point = this.getTransform().transformPoint(new DOMPoint(x, y));
+        const rect = this.canvas.getBoundingClientRect();
+        window.drawnText[text] = {
+          x: rect.left + point.x * rect.width / this.canvas.width,
+          y: rect.top + point.y * rect.height / this.canvas.height
+        };
+      }
+      return fillText.call(this, text, x, y, ...rest);
+    };
+    __dbf.open('PRISM EQ');
+    __dbf.state({bands: [], rng: 12, phase: 0, k: {SCALE: 100}});
+  });
+  const painted = async label => {
+    try { await page.waitForFunction(label => !!window.drawnText[label], label, {timeout: 2500}); }
+    catch { throw Error('Missing painted '+label+' among '+await page.evaluate(() => Object.keys(window.drawnText).join(' / '))); }
+    return page.evaluate(label => window.drawnText[label], label);
+  };
+  const click = ({x, y}) => page.mouse.click(x, y);
+  const state = () => page.evaluate(() => __posts.filter(m => m.t === 'state').at(-1)?.e);
+  const tap = async label => click(await painted(label));
+  const drag = async (p, dx, dy, during) => {
+    await page.mouse.move(p.x, p.y);
+    await page.mouse.down();
+    await page.mouse.move(p.x + dx, p.y + dy, {steps: 5});
+    if (during) await during();
+    await page.mouse.up();
+  };
+  const graphPoint = await page.evaluate(() => {
+    const graph = FACES.find(f => f.name === 'PRISM EQ').hits.find(h => h.ptr);
+    const r = document.querySelector('#fc').getBoundingClientRect(), k = r.width / SW;
+    return {x: r.left + (graph.x + graph.w * .4) * k, y: r.top + (graph.y + graph.h * .35) * k};
+  });
+  await click(graphPoint);
+  const initial = await state();
+  assert.equal(initial.bands.length, 1);
+  assert.equal(initial.bands[0].s, 0, 'new band receives the first free patch slot');
+  await page.evaluate(s => __dbf.state(s), initial);
+  const node = await painted('1');
+  const grab = {x:node.x+4,y:node.y-3};
+  await drag(grab, 30, -12);
+  const moved = await painted('1');
+  assert.ok(Math.hypot(moved.x-grab.x-30,moved.y-grab.y+12)<2, 'band node must follow the cursor');
+  await tap('On');
+  assert.deepEqual((await state()).bands.map(b=>b.on),[0]);
+  await tap('Off');
+  for (const [shape, name] of ['Low shelf','High shelf','Low cut','High cut','Notch','Band pass','Tilt','Flat tilt','All pass','Bell'].entries()) {
+    const before = await state();
+    const current = ['Bell','Low shelf','High shelf','Low cut','High cut','Notch','Band pass','Tilt','Flat tilt','All pass'][before.bands[0].sh];
+    await tap(current);
+    await page.evaluate(s => { window.drawnText = {}; __dbf.state(s); }, before);
+    await tap(name);
+    const after = await state();
+    assert.equal(after.bands.length, 1, 'HUD taps created an extra band');
+    assert.equal(after.bands[0].sh, (shape + 1) % 10, 'Shape menu did not select ' + name);
+    assert.equal(after.bands[0].s, 0);
+    await page.waitForFunction(() => !FACES.find(f => f.name === 'PRISM EQ').menu);
+  }
+  await tap('More');
+  await tap('Make dynamic');
+  await tap('Spectral');
+  await tap('Resonance');
+  const modes = (await state()).bands;
+  assert.deepEqual(modes.map(b=>[b.s,b.dy,b.sp,b.rs]),[[0,1,1,1]]);
+  await tap('Dynamic');
+  assert.equal((await state()).bands[0].dy,0);
+  for (const [label, key] of [['FREQ','f'], ['GAIN','g'], ['Q','q']]) {
+    const before = await state();
+    const p = await painted(label);
+    await drag(p, 0, -36);
+    const after = await state();
+    assert.equal(after.bands.length, 1, label + ' drag fell through');
+    assert.ok(after.bands[0][key] > before.bands[0][key], label + ' drag did not change the band');
+  }
+  await tap('Bell');
+  await tap('Low cut');
+  const start = await painted('24 dB/oct');
+  const curve = () => page.evaluate(() => Array.from(FACES.find(f=>f.name==='PRISM EQ').st.tot));
+  const shallow = await curve();
+  const scale = await page.evaluate(() => document.querySelector('#fc').getBoundingClientRect().width / SW);
+  await drag({x: start.x, y: start.y + 12 * scale}, 120 * scale, 0, async () => {
+    const during = await state();
+    assert.equal(during.bands[0].sl, 192, 'slope must reach the audio bridge before release');
+    assert.equal(during.bands.length, 1);
+    await page.waitForFunction(previous => FACES.find(f=>f.name==='PRISM EQ').st.tot.some((v,i)=>Math.abs(v-previous[i])>1),shallow);
+  });
+  const end = await painted('Brickwall');
+  await drag({x: end.x, y: end.y + 12 * scale}, -120 * scale, 0);
+  assert.equal((await state()).bands[0].sl, 6);
+  const finger = await page.context().newCDPSession(page);
+  const touch = (type,points) => finger.send('Input.dispatchTouchEvent',{type,touchPoints:points});
+  const slider = await painted('6 dB/oct');
+  const point = {x:slider.x-58*scale,y:slider.y+12*scale,id:1};
+  const second = {...graphPoint,id:2};
+  await touch('touchStart',[point]);
+  await touch('touchStart',[point,second]);
+  await touch('touchMove',[{...point,x:slider.x},second]);
+  await touch('touchEnd',[second]);
+  await touch('touchMove',[{...point,x:slider.x+80*scale}]);
+  await touch('touchCancel',[]);
+  const touched = await state();
+  assert.equal(touched.bands.length,1,'second touch fell through the HUD');
+  assert.equal(touched.bands[0].sl,192,'captured slider must continue after second finger lifts');
+  const order = await page.evaluate(() => __posts.map(m=>m.t));
+  assert.equal(order.filter(t=>t==='begin').length,order.filter(t=>t==='end').length,'unclosed edit gesture');
+  await finger.detach();
+  // Silent repaints must neither accumulate old HUD targets nor cover old graph positions.
+  const counts = await page.evaluate(() => {
+    const f = FACES.find(f => f.name === 'PRISM EQ');
+    const c = document.querySelector('#fc'), ch = f.chk;
+    const count = () => f.hits.length + (f.hudHits?.length || 0);
+    const old = count();
+    for(let i = 0; i < 30; i++) paint(f, c, ch, c.width / W);
+    return [old, count()];
+  });
+  assert.equal(counts[0], counts[1]);
+  const empty = {x:graphPoint.x - 120*scale, y:graphPoint.y-75*scale};
+  await click(empty);
+  assert.equal((await state()).bands.length,2,'graph should accept a new touch after slider cancellation');
+  // The native patch returns bands in slot order, including a new one inserted into a gap.
+  const sparse = {...initial,bands:[{...initial.bands[0],s:5}]};
+  await page.evaluate(s=>__dbf.state(s),sparse);
+  await click(empty);
+  const withNewBand = await state();
+  assert.deepEqual(withNewBand.bands.map(b=>b.s),[5,0]);
+  await tap('Bell');
+  await page.evaluate(s=>__dbf.state(s),{...withNewBand,bands:[...withNewBand.bands].reverse()});
+  await tap('High cut');
+  assert.deepEqual((await state()).bands.map(b=>[b.s,b.sh]),[[0,4],[5,0]],'menu follows selected band after patch sorts slots');
+}
+module.exports = prismHUD;
