@@ -101,8 +101,10 @@ final class Session: ObservableObject {
     /// Every track's open windows and where they were left (Model/TrackWindows.swift); only the
     /// focused track's show (Model/Session+TrackWindows.swift). Saved with the song.
     @Published var trackWindows = TrackWindows() { didSet { if trackWindows != oldValue { trackWindowsChanged() } } }
-    /// Short status line for shortcuts that reach features not built yet.
+    /// The line in the notice pill at the top of the screen (`flash`, UI/NoticePill.swift).
     @Published var transientMessage: String? = nil
+    /// Counts `flash` calls, so only the latest line's timer takes the pill down.
+    var transientSerial = 0
     /// Learn MIDI (⌘L) is listening (Model/Session+MIDILearn.swift).
     @Published var midiLearnOn = false
     /// The control touched last while Learn is on: the next controller moved drives it.

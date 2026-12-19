@@ -584,6 +584,10 @@ enum SelfTest {
         // R MOTION: open / close motion (UI/Motion.swift): timings, curves, Reduce Motion.
         let motionFailures = MotionSelfTest.failures()
         check(motionFailures.isEmpty, "R MOTION: " + motionFailures.joined(separator: "; "))
+        // R NOTICE: the notice pill at the top (UI/NoticePill.swift): hold time, place under the
+        // export chip, width limits, the arrival spring, Reduce Motion.
+        let noticeFailures = NoticePillSelfTest.failures()
+        check(noticeFailures.isEmpty, "R NOTICE: " + noticeFailures.joined(separator: "; "))
         do {
             // The mixer's ladder (drawn in one Canvas now): same lit / hold rules as the 40 views it replaced.
             let full = AltMeterScale.fraction(0)

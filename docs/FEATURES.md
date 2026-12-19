@@ -1,3 +1,7 @@
+## Notices as a live pill from the top
+
+- **Next build:** every `session.flash(…)` line and Learn MIDI's prompts show in `NoticePillLayer` (UI/NoticePill.swift), a top overlay in UI/RootView.swift that replaced the bottom toast: drops in on a spring (`NoticePillSpec`), a new line morphs the same pill, sits under ExportProgressChip during a background export, pass-through touches, VoiceOver announcement, Reduce Motion fade. `Session.transientSerial` makes only the latest line's 2.5 s timer clear it. R NOTICE self-test; `tools/noticepill/check.sh` (16 / 16). Untested on iPad.
+
 ## Settings peek while dragging a colour slider
 
 - **Next build:** dragging the Workspace Background hue slider fades the Settings window and scrim out (`SettingsWindow.peek`, `\.settingsPeek` environment binding set from the slider's `onEditingChanged`, `SettingsPeek.hiddenOpacity` keeps the slider tracking, `.motion(.window, open:)`); release fades it back. iPad check pending.

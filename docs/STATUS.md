@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-19): Notices drop in from the top as a live pill
+
+- The short lines the app shows after an action (SAVED, NOTHING TO PASTE, a tool's name, Learn MIDI's prompts and the rest) now drop in from the top of the screen as a pill, on a soft spring, instead of sitting as a flat bar near the bottom.
+- The pill is live: a new line while it is up keeps the same pill, the words cross-fade and the pill grows or shrinks to fit. Each new line gives it the full 2.5 seconds again; showing the same line twice no longer cuts the second one short.
+- While a background export is running, the pill sits just under the export's progress chip.
+- The pill never blocks a tap on what is under it. VoiceOver reads each new line, and with Reduce Motion on the pill fades in and out instead of moving.
+
 ## What changed (2026-12-19): Settings steps aside while you pick a background color
 
 - In Settings › App › Appearance › Workspace Background, dragging the hue slider fades the Settings window and its dimming away, so the new color shows live across the whole app. Lift your finger and Settings fades straight back.

@@ -263,18 +263,12 @@ struct RootView: View {
             }
         }
         .animation(.spring(response: 0.32, dampingFraction: 0.9), value: session.renderJob?.background == true)
-        .overlay(alignment: .bottom) {
-            // Learn MIDI keeps its line up while it listens (⌘L ends it).
-            if let m = session.midiLearnOn ? session.learnStatus : session.transientMessage {
-                Text(m).font(Hardware.label(10)).kerning(1).foregroundStyle(Hardware.accentInk)
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.accent))
-                    // Toasts clear the floating buttons and the keyboard below them.
-                    .padding(.bottom, floatingControlsClearance + AltViewBar.height + 8)
-                    .ignoresSafeArea(.container, edges: .bottom)
-                    .allowsHitTesting(false)      // a toast never eats a tap on what is under it
-                    .transition(.opacity)
-            }
+        // Notices drop in from the top as one live pill (UI/NoticePill.swift); Learn MIDI keeps
+        // its line up while it listens (⌘L ends it).
+        .overlay(alignment: .top) {
+            NoticePillLayer(message: session.midiLearnOn ? (session.learnStatus.isEmpty ? nil : session.learnStatus) : session.transientMessage,
+                            exportChipShowing: session.renderJob?.background == true)
+                .equatable()
         }
         // The tool pie: centred on the pointer when ⌥ is held or tapped, or where two fingers were held.
         // A transient popup: while it is open, a tap / click outside it closes it.

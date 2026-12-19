@@ -423,10 +423,16 @@ extension Session {
 
     // MARK: Control bar readout: the value being changed shows in the top display
 
+    /// Shows `message` in the notice pill at the top (UI/NoticePill.swift). A line shown again,
+    /// or a new one while the pill is up, starts the hold time again: only the latest line's
+    /// timer takes the pill down.
     func flash(_ message: String) {
         transientMessage = message
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
-            if self?.transientMessage == message { self?.transientMessage = nil }
+        transientSerial &+= 1
+        let serial = transientSerial
+        DispatchQueue.main.asyncAfter(deadline: .now() + NoticePillSpec.hold) { [weak self] in
+            guard let self, self.transientSerial == serial else { return }
+            self.transientMessage = nil
         }
     }
 
