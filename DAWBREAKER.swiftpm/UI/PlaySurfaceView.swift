@@ -465,11 +465,12 @@ private struct PlayChordSurface: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let octave: Int
     @AppStorage("DAWBREAKER.ChordSurface.custom") private var stored = Data()
-    @AppStorage("DAWBREAKER.ChordSurface.rows") private var rows = 3
     @AppStorage("DAWBREAKER.ChordSurface.layout") private var layout = SurfaceChordLayout.scaleDegree
     @AppStorage("DAWBREAKER.ChordSurface.root") private var fixedRoot = -1
     @AppStorage("DAWBREAKER.ChordSurface.bass") private var bass = 0
-    @AppStorage("DAWBREAKER.ChordSurface.quality") private var quality = "Triad"
+    @AppStorage(SurfaceChordTyping.picksKey) private var storedPicks = ""
+    @AppStorage(SurfaceChordTyping.oldestKey) private var oldestPick = 0
+    @AppStorage(SurfaceChordTyping.fourRowsKey) private var fourRows = false
     @State private var learning = false
     @State private var chordTrackInput = false
     @State private var lastCustom: SurfaceChord?
@@ -488,9 +489,12 @@ private struct PlayChordSurface: View {
         if !list.contains(chord), list.count < 12 { list.append(chord); save(list) }
         lastCustom = chord
     }
+    private var picks: [SurfaceChordTyping.Row] { SurfaceChordTyping.picks(storedPicks) }
+    private var rowTypes: [SurfaceChordTyping.Row] { SurfaceChordTyping.rows(picks: picks, fourRows: fourRows) }
     private var grid: [[SurfaceChord]] {
-        SurfaceChordTyping.grid(tonic: layout == .circleOfFifths && fixedRoot >= 0 ? fixedRoot : session.project.key.root,
-                                layout: layout, quality: quality, rows: rows, custom: custom, scale: session.project.key.scale)
+        let key = session.project.key
+        return SurfaceChordTyping.grid(tonic: layout == .circleOfFifths && fixedRoot >= 0 ? fixedRoot : key.root,
+                                       keyRoot: key.root, layout: layout, rows: rowTypes, custom: custom, scale: key.scale)
     }
 
     var body: some View {
@@ -499,6 +503,7 @@ private struct PlayChordSurface: View {
             GeometryReader { geo in
                 let vertical = geo.size.width < 500
                 let chords = grid
+                let predefined = rowTypes.count
                 let columns = vertical ? chords.count : 12
                 let lines = vertical ? 12 : chords.count
                 let cellW = geo.size.width / CGFloat(max(1, columns))
@@ -508,13 +513,13 @@ private struct PlayChordSurface: View {
                         for col in chords[row].indices {
                             let chord = chords[row][col]
                             let x = CGFloat(vertical ? row : col) * cellW
-                            let y = CGFloat(vertical ? col : SurfaceChordTyping.displayRow(row, count: chords.count, predefined: min(6, max(1, rows)))) * cellH
+                            let y = CGFloat(vertical ? col : row) * cellH
                             let rect = CGRect(x: x + 1, y: y + 1, width: max(0, cellW - 2), height: max(0, cellH - 2))
                             let black = [1, 3, 6, 8, 10].contains(chord.root)
                             let lit = active?.root == chord.root && active?.shapeID == chord.shapeID
                             let keyRow = session.playSurfaceTypingBank == 2
-                                ? (row == min(6, max(1, rows)) ? 0 : -1)
-                                : row
+                                ? (row == predefined ? 0 : -1)
+                                : (row < predefined ? row : -1)
                             let typingKey = session.playSurfaceChordTyping && SurfaceChordTyping.keys.indices.contains(keyRow)
                                 ? SurfaceChordTyping.keys[keyRow][col].lowercased() : ""
                             let hardwareHeld = !typingKey.isEmpty && session.playSurfaceHeldChordInputs.contains(typingKey)
@@ -537,12 +542,12 @@ private struct PlayChordSurface: View {
                         guard cellW > 0, cellH > 0, point.x >= 0, point.y >= 0,
                               point.x < geo.size.width, point.y < geo.size.height else { release(); return }
                         let x = Int(point.x / cellW), y = Int(point.y / cellH)
-                        let row = vertical ? x : SurfaceChordTyping.logicalRow(y, count: chords.count, predefined: min(6, max(1, rows))), col = vertical ? y : x
+                        let row = vertical ? x : y, col = vertical ? y : x
                         guard chords.indices.contains(row), chords[row].indices.contains(col) else { release(); return }
                         var chord = chords[row][col]
                         let part = vertical ? 1 - (point.y / cellH - CGFloat(y)) : point.x / cellW - CGFloat(x)
                         chord.inversion += part < 0.28 ? -1 : part > 0.72 ? 1 : 0
-                        press(chord, customRow: row >= min(6, max(1, rows)))
+                        press(chord, customRow: row >= predefined)
                     }
                     .onEnded { _ in release() })
             }
@@ -561,14 +566,43 @@ private struct PlayChordSurface: View {
                     .background(RoundedRectangle(cornerRadius: 4).fill(session.playSurfaceChordTyping ? paletteWatch.accent : Hardware.control))
                     .foregroundStyle(session.playSurfaceChordTyping ? Hardware.onAccent : Hardware.textPrimary)
             }.buttonStyle(.plain).accessibilityLabel("Typing keyboard chord mode")
-            ForEach(["7", "Sus", "Dim", "Alt"], id: \.self) { type in
-                Button { release(); quality = quality == type ? "Triad" : type } label: {
-                    Text(type).font(.system(size: 11, weight: .semibold))
-                        .padding(.horizontal, 8).frame(height: 24)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(quality == type ? paletteWatch.accent : Hardware.control))
-                        .foregroundStyle(quality == type ? Hardware.onAccent : Hardware.textPrimary)
-                }.buttonStyle(.plain)
+            ForEach(SurfaceChordTyping.Row.optional, id: \.self) { type in
+                let slot = rowTypes.firstIndex(of: type)
+                Button {
+                    release()
+                    let next = SurfaceChordTyping.toggle(type, picks: picks, oldest: oldestPick, fourRows: fourRows)
+                    storedPicks = SurfaceChordTyping.store(next.picks)
+                    oldestPick = next.oldest
+                } label: {
+                    HStack(spacing: 3) {
+                        Text(type.title).font(.system(size: 11, weight: .semibold))
+                        // With two optional rows, a lit type names the row it fills.
+                        if fourRows, let slot {
+                            Text("\(slot + 1)").font(.system(size: 9, weight: .bold, design: .monospaced)).opacity(0.75)
+                        }
+                    }
+                    .padding(.horizontal, 8).frame(height: 24)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(slot != nil ? paletteWatch.accent : Hardware.control))
+                    .foregroundStyle(slot != nil ? Hardware.onAccent : Hardware.textPrimary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(type.title) chord row")
+                .accessibilityValue(slot.map { "Row \($0 + 1)" } ?? "Off")
             }
+            Button {
+                release()
+                fourRows.toggle()
+                storedPicks = SurfaceChordTyping.store(SurfaceChordTyping.setFourRows(fourRows, picks: picks))
+                oldestPick = 0
+            } label: {
+                Text("4 Rows").font(.system(size: 11, weight: .semibold))
+                    .padding(.horizontal, 8).frame(height: 24)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(fourRows ? paletteWatch.accent : Hardware.control))
+                    .foregroundStyle(fourRows ? Hardware.onAccent : Hardware.textPrimary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Second optional chord row")
+            .accessibilityValue(fourRows ? "On" : "Off")
             Spacer(minLength: 0)
             Button { chordTrackInput.toggle() } label: {
                 HStack(spacing: 3) {
@@ -582,10 +616,9 @@ private struct PlayChordSurface: View {
                 .accessibilityHint("When on, playing a strip writes its chord to the Chord Track at the playhead")
             Menu {
                 Menu("Typing Rows") {
-                    Button("1–3") { session.playSurfaceTypingBank = 0 }
+                    Button("Chord Rows") { session.playSurfaceTypingBank = 0 }
                     Button("Custom Chords") { session.playSurfaceTypingBank = 2 }
                 }
-                Menu("Rows") { ForEach(1...6, id: \.self) { n in Button("\(n)") { rows = n; session.playSurfaceTypingBank = 0 } } }
                 Menu("Bass") {
                     Button("Off") { bass = 0 }
                     Button("-12") { bass = -12 }
@@ -685,78 +718,144 @@ enum SurfaceChordLayout: String, CaseIterable {
 }
 
 /// One layout shared by the visible strips and both hardware keyboard input paths.
+/// Rows, top to bottom: triads in the song's key and scale, sevenths, then up to two optional
+/// rows (Sus, Dim, Alt), never the same type twice; learned custom chords come last.
 enum SurfaceChordTyping {
+    /// What a row of strips plays.
+    enum Row: String, CaseIterable {
+        case triad, seventh, sus, dim, alt
+
+        /// The types an optional row can hold, in key order.
+        static let optional: [Row] = [.sus, .dim, .alt]
+
+        var title: String {
+            switch self {
+            case .triad: return "Triads"
+            case .seventh: return "7ths"
+            case .sus: return "Sus"
+            case .dim: return "Dim"
+            case .alt: return "Alt"
+            }
+        }
+
+        /// Shapes tried in order for an optional row (the first that suits the column wins).
+        var candidates: [ChordShape] {
+            switch self {
+            case .triad, .seventh: return []
+            case .sus: return [.sus4, .sus2, .sevenSus4]
+            case .dim: return [.diminished, .halfDiminished7, .diminished7]
+            case .alt: return [.altered, .augmented, .flat9, .sharp9]
+            }
+        }
+    }
+
+    static let picksKey = "DAWBREAKER.ChordSurface.optionalRows"
+    static let oldestKey = "DAWBREAKER.ChordSurface.optionalOldest"
+    static let fourRowsKey = "DAWBREAKER.ChordSurface.fourRows"
+
     // P stays the global Play Surface toggle. Backslash replaces its chord slot;
-    // slash completes the home row. All rows have twelve physical keys.
+    // slash completes the home row. All rows have twelve physical keys, in the order the
+    // strips are stacked: number row = triads, QWERTY = sevenths, home row = optional row.
     static let keys: [[String]] = [
+        Array("1234567890-=").map(String.init),
         Array("qwertyuio\\[]").map(String.init),
-        Array("asdfghjkl;'/").map(String.init),
-        Array("1234567890-=").map(String.init)
+        Array("asdfghjkl;'/").map(String.init)
     ]
     static let inputs = Set(keys.flatMap { $0 })
 
-    static func displayRow(_ row: Int, count: Int, predefined: Int) -> Int {
-        guard predefined > 1, row < predefined, row < count else { return row }
-        return row == predefined - 1 ? 0 : row + 1
+    /// Saved optional picks, in row order ("Sus,Dim" = row 3 Sus, row 4 Dim). Unknown names and
+    /// repeats are dropped, so a type never shows twice.
+    static func picks(_ stored: String) -> [Row] {
+        var out: [Row] = []
+        for name in stored.split(separator: ",") {
+            if let row = Row(rawValue: String(name)), Row.optional.contains(row), !out.contains(row) { out.append(row) }
+        }
+        return Array(out.prefix(2))
     }
-    static func logicalRow(_ row: Int, count: Int, predefined: Int) -> Int {
-        guard predefined > 1, row < predefined, row < count else { return row }
-        return row == 0 ? predefined - 1 : row - 1
+    static func store(_ picks: [Row]) -> String { picks.map(\.rawValue).joined(separator: ",") }
+
+    /// Every row on the surface: triads, sevenths, then one optional row (two with the
+    /// fourth row on).
+    static func rows(picks: [Row], fourRows: Bool) -> [Row] {
+        [.triad, .seventh] + picks.prefix(fourRows ? 2 : 1)
     }
 
-    static func grid(tonic: Int, fifths: Bool, quality: String, rows: Int, custom: [SurfaceChord]) -> [[SurfaceChord]] {
-        grid(tonic: tonic, layout: fifths ? .circleOfFifths : .chromatic, quality: quality, rows: rows, custom: custom)
+    /// A Sus / Dim / Alt key was tapped. A lit type goes off. An unlit type fills a free optional
+    /// row, or takes over the row picked longest ago; the other row stays where it is.
+    static func toggle(_ type: Row, picks: [Row], oldest: Int, fourRows: Bool) -> (picks: [Row], oldest: Int) {
+        var list = Array(picks.prefix(fourRows ? 2 : 1))
+        if let index = list.firstIndex(of: type) {
+            list.remove(at: index)
+            return (list, 0)
+        }
+        if list.count < (fourRows ? 2 : 1) {
+            list.append(type)
+            return (list, 0)
+        }
+        let slot = fourRows ? min(1, max(0, oldest)) : 0
+        list[slot] = type
+        return (list, fourRows ? 1 - slot : 0)
     }
 
-    static func grid(tonic: Int, layout: SurfaceChordLayout = .scaleDegree, quality: String, rows: Int, custom: [SurfaceChord], scale: MusicScale? = nil) -> [[SurfaceChord]] {
-        if layout == .scaleDegree, let scale {
-            let degrees = scale.degrees
-            let count = min(6, max(1, rows))
-            let predefined = (0..<count).map { row in
-                (0..<12).map { column -> SurfaceChord in
-                    let degree = column % degrees.count
-                    let root = tonic + degrees[degree] + 12 * (column / degrees.count)
-                    func interval(_ step: Int) -> Int {
-                        let index = degree + step
-                        return degrees[index % degrees.count] + 12 * (index / degrees.count) - degrees[degree]
-                    }
-                    let triad = [0, interval(2), interval(4)]
-                    let seventh = triad + [interval(6)]
-                    var tones = row == 1 ? seventh : triad
-                    if row == count - 1 {
-                        let candidates: [ChordShape]
-                        switch quality {
-                        case "7": tones = seventh; candidates = []
-                        case "Sus": candidates = [.sus4, .sus2]
-                        case "Dim": candidates = [.diminished, .halfDiminished7, .diminished7]
-                        case "Alt": candidates = [.altered, .augmented, .flat9, .sharp9]
-                        default: candidates = []
-                        }
-                        if let shape = candidates.first(where: { shape in
-                            shape.tones.allSatisfy { scale.degrees.contains((degrees[degree] + $0) % 12) }
-                        }) { tones = shape.tones }
-                    }
-                    if let shape = ChordShape.all.first(where: { $0.tones.sorted() == tones.sorted() }) {
-                        return SurfaceChord(root: root, shapeID: shape.id)
-                    }
-                    return SurfaceChord(root: root, shapeID: "", scaleTones: tones)
-                }
+    /// The fourth-row key: on fills the second optional row (and the first, if empty) with
+    /// types not already showing; off keeps row 3 and drops row 4.
+    static func setFourRows(_ on: Bool, picks: [Row]) -> [Row] {
+        guard on else { return Array(picks.prefix(1)) }
+        var list = Array(picks.prefix(2))
+        for type in Row.optional where list.count < 2 && !list.contains(type) { list.append(type) }
+        return list
+    }
+
+    /// The chord a strip plays: `offset` semitones above the key's root (12 and up = next
+    /// octave), built from the scale where the root is in it.
+    static func chord(offset: Int, keyRoot: Int, row: Row, degrees: [Int]) -> SurfaceChord {
+        let pc = ((offset % 12) + 12) % 12
+        let triad: [Int], seventh: [Int]
+        if let degree = degrees.firstIndex(of: pc) {
+            func interval(_ step: Int) -> Int {
+                let index = degree + step
+                return degrees[index % degrees.count] + 12 * (index / degrees.count) - degrees[degree]
             }
-            return custom.isEmpty ? predefined : predefined + [Array(custom.prefix(12))]
+            triad = [0, interval(2), interval(4)]
+            seventh = triad + [interval(6)]
+        } else {
+            triad = ChordShape.major.tones
+            seventh = ChordShape.dominant7.tones
         }
-        let roots = layout.roots(tonic: tonic)
-        var shapes: [ChordShape]
-        switch quality {
-        case "7": shapes = [.dominant7, .minor7, .major7, .major, .minor, .power]
-        case "Sus": shapes = [.sevenSus4, .sus4, .sus2, .major, .minor, .power]
-        case "Dim": shapes = [.diminished, .halfDiminished7, .diminished7, .major, .minor, .power]
-        case "Alt": shapes = [.altered, .augmented, .flat9, .sharp9, .minor, .power]
-        default: shapes = [.major, .minor, .power, .sus2, .sus4, .diminished]
+        var tones: [Int]
+        switch row {
+        case .triad: tones = triad
+        case .seventh: tones = seventh
+        case .sus, .dim, .alt:
+            // Never the same chord as the triad or seventh above it: first a shape that stays
+            // in the scale, then any shape of the type.
+            let taken = [Set(triad.map { $0 % 12 }), Set(seventh.map { $0 % 12 })]
+            let fresh = row.candidates.filter { !taken.contains(Set($0.classes)) }
+            let inScale = fresh.first { shape in shape.tones.allSatisfy { degrees.contains((pc + $0) % 12) } }
+            tones = (inScale ?? fresh.first ?? row.candidates[0]).tones
         }
-        shapes = Array(shapes.prefix(min(6, max(1, rows))))
-        let predefined = shapes.map { shape in
-            roots.map { SurfaceChord(root: $0, shapeID: shape.id) }
+        let root = keyRoot + offset
+        if let shape = ChordShape.all.first(where: { $0.tones.sorted() == tones.sorted() }) {
+            return SurfaceChord(root: root, shapeID: shape.id)
         }
+        return SurfaceChord(root: root, shapeID: "", scaleTones: tones)
+    }
+
+    static let majorDegrees = [0, 2, 4, 5, 7, 9, 11]
+
+    /// The strips, one array per row. `tonic` picks the layout's roots (Circle of Fifths may fix
+    /// it); `keyRoot` and `scale` decide each chord's quality.
+    static func grid(tonic: Int, keyRoot: Int? = nil, layout: SurfaceChordLayout = .scaleDegree, rows: [Row],
+                     custom: [SurfaceChord], scale: MusicScale? = nil) -> [[SurfaceChord]] {
+        let key = ((keyRoot ?? tonic) % 12 + 12) % 12
+        let degrees = scale?.degrees ?? majorDegrees
+        let offsets: [Int]
+        if layout == .scaleDegree {
+            offsets = (0..<12).map { degrees[$0 % degrees.count] + 12 * ($0 / degrees.count) }
+        } else {
+            offsets = layout.roots(tonic: tonic).map { ($0 - key + 12) % 12 }
+        }
+        let predefined = rows.map { row in offsets.map { chord(offset: $0, keyRoot: key, row: row, degrees: degrees) } }
         return custom.isEmpty ? predefined : predefined + [Array(custom.prefix(12))]
     }
 
@@ -766,19 +865,21 @@ enum SurfaceChordTyping {
         let fixedRoot = defaults.object(forKey: "DAWBREAKER.ChordSurface.root") as? Int ?? -1
         let layout = defaults.string(forKey: "DAWBREAKER.ChordSurface.layout")
             .flatMap(SurfaceChordLayout.init(rawValue:)) ?? .scaleDegree
-        let quality = defaults.string(forKey: "DAWBREAKER.ChordSurface.quality") ?? "Triad"
-        let rows = defaults.object(forKey: "DAWBREAKER.ChordSurface.rows") as? Int ?? 3
+        let rows = self.rows(picks: picks(defaults.string(forKey: picksKey) ?? ""),
+                             fourRows: defaults.bool(forKey: fourRowsKey))
         let custom = defaults.data(forKey: "DAWBREAKER.ChordSurface.custom")
             .flatMap { try? JSONDecoder().decode([SurfaceChord].self, from: $0) } ?? []
         let chords = grid(tonic: layout == .circleOfFifths && fixedRoot >= 0 ? fixedRoot : projectRoot,
-                          layout: layout, quality: quality, rows: rows, custom: custom, scale: scale)
+                          keyRoot: projectRoot, layout: layout, rows: rows, custom: custom, scale: scale)
+        // Custom bank: learned chords on the number row. Otherwise each key row plays its own
+        // strip row; the home row is silent until an optional row is picked.
         if bank == 2 && (custom.isEmpty || row != 0) { return nil }
-        let index = bank == 2 ? min(6, max(1, rows)) : row
-        guard chords.indices.contains(index), chords[index].indices.contains(col) else { return nil }
+        let index = bank == 2 ? rows.count : row
+        guard bank == 2 || index < rows.count,
+              chords.indices.contains(index), chords[index].indices.contains(col) else { return nil }
         return chords[index][col]
     }
 }
-
 
 // The pitch wheel is spring-loaded; the modulation wheel retains its position.
 // Both are actual MIDI controllers, not visual-only controls.

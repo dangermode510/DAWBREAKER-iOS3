@@ -8,6 +8,17 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-19): Play Surface chord rows in key order
+
+- The chord strips now stack the way the typing keyboard does. The top row, played by the number keys 1 to =, is triads in the song's key and scale. The second row, on Q to ], is the same chords as sevenths.
+- **Sus**, **Dim** and **Alt** add an optional third row, played by A to /. Tap the lit one again to take the row away. Each optional chord is never the same as the triad or seventh above it: where the key has no suitable shape, the row plays the type anyway, out of key.
+- **4 Rows**, next to Alt, adds a fourth row with a second optional type, never the same as the third row's. Each lit key shows the row it fills (3 or 4); tapping a third type replaces the row picked longest ago. The fourth row is played by touch.
+- The **7** key and the Rows menu are gone: sevenths are always on the second row. Learned custom chords sit under the chord rows, and **Typing Rows › Custom Chords** puts them on the number keys.
+
+## Play Surface chord rows
+
+- **Next build:** UI/PlaySurfaceView.swift `SurfaceChordTyping`: `Row` (triad, seventh, sus, dim, alt), `rows(picks:fourRows:)`, `toggle` (lit off; free row; else the older row, tracked by `optionalOldest`), `setFourRows`, `chord(offset:keyRoot:row:degrees:)` (diatonic triad / seventh where the root is in the scale, major / dominant 7 where not; optional rows skip any shape equal to that column's triad or seventh, in-scale shape first). Keys row 0 = number row, 1 = QWERTY, 2 = home row; strips drawn in row order (displayRow / logicalRow remap removed). Prefs `DAWBREAKER.ChordSurface.optionalRows` / `optionalOldest` / `fourRows` replace `quality` and `rows`. Circle of Fifths and Chromatic layouts use the same row types. tools/chordtyping/check.sh (every scale × key × optional pair, picking rules, key mapping) and R CHORD TYPING lines in Tests/ChordAssistSessionSelfTest.swift. Untested on iPad.
+
 ## What changed (2026-12-19): 8,000 new factory chord loops
 
 - **Library › MIDI Files › Factory Patterns** now holds 8,000 chord loops, 100 in each of 80 genres, from Afro House, Afrobeats and Alternative R&B to UK Garage and Video Game Score. Every earlier factory pattern is gone.
