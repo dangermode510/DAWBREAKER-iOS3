@@ -6,7 +6,7 @@ import Foundation
 // PRISM EQ's approved face keeps its bands and modes in one object of its own (`F.E` in
 // Resources/PluginFaces/dbface_f7.js): a list of the bands in use, the PHASE / RESOLUTION /
 // CHARACTER keys, the analyzer menu, GAIN-Q, AUTO GAIN, Ø, SOLO and the SCALE / OUTPUT / PAN
-// knobs. Each band carries its own dynamics (THRESH, RANGE, ATTACK, RELEASE, DENSITY). This turns a `PrismPatch` into that object and back (dbface_host.js
+// knobs. Each band carries its own dynamics (THRESH, RANGE, ATTACK, RELEASE, DENSITY, TILT). This turns a `PrismPatch` into that object and back (dbface_host.js
 // `__dbf.state`). Each band carries `s`, its slot in the patch, so a band keeps its automation
 // lanes while others are added or deleted. What only the face keeps (selection, tool, freeze,
 // the EQ MATCH panel) stays on the face.
@@ -23,7 +23,7 @@ enum PluginFacePrism {
                 "f": b.frequency, "g": b.gain, "q": b.q, "sl": b.slope, "pl": b.placement.rawValue,
                 "dy": b.dynamic ? 1 : 0, "rg": b.dynamicRange, "th": b.threshold, "ex": b.externalKey ? 1 : 0,
                 "sp": b.spectral ? 1 : 0, "rs": b.resonance ? 1 : 0, "dn": b.spectralDensity,
-                "at": b.attackMs, "re": b.releaseMs
+                "at": b.attackMs, "re": b.releaseMs, "tl": b.spectralTilt ? 1 : 0
             ])
         }
         return [
@@ -73,6 +73,7 @@ enum PluginFacePrism {
             if let v = num(r["dn"]) { b.spectralDensity = v }
             if let v = num(r["at"]) { b.attackMs = v }
             if let v = num(r["re"]) { b.releaseMs = v }
+            if let v = bool(r["tl"]) { b.spectralTilt = v }
             bands[slot] = b
             if soloRow == i { solo = slot }
         }

@@ -82,21 +82,39 @@ async function prismHUD(page, viewport) {
   assert.equal(await isPainted('ATTACK'), false, 'compact HUD must not show the dynamics row');
   await tap('Dynamic');
   assert.deepEqual((await state()).bands.map(b=>[b.dy,b.sp]),[[1,0]]);
-  for (const [label, key] of [['THRESH','th'], ['RANGE','rg'], ['ATTACK','at'], ['RELEASE','re']]) {
+  for (const [label, key] of [['THRESH','th'], ['ATTACK','at'], ['RELEASE','re']]) {
     const before = await state();
     await drag(await painted(label), 0, -36);
     const after = await state();
     assert.equal(after.bands.length, 1, label + ' drag fell through');
     assert.ok(after.bands[0][key] > before.bands[0][key], label + ' must change the band ('+before.bands[0][key]+' → '+after.bands[0][key]+')');
   }
+  // RANGE is the ring around GAIN: a press on the ring sets RANGE, the knob itself still sets GAIN.
+  {
+    const ring = await page.evaluate(() => {
+      const f = FACES.find(f => f.name === 'PRISM EQ'), h = f.hudHits.find(z => z.ptr && z.w === 76);
+      const r = document.querySelector('#fc').getBoundingClientRect(), k = r.width / SW;
+      return {x: r.left + (h.x + 38) * k, top: r.top + (h.y + 34 - 33) * k, mid: r.top + (h.y + 34) * k};
+    });
+    const before = await state();
+    await drag({x: ring.x, y: ring.top}, 0, 30);
+    const after = await state();
+    assert.ok(after.bands[0].rg < before.bands[0].rg && after.bands[0].g === before.bands[0].g, 'the ring must set RANGE only '+JSON.stringify([before.bands[0].rg,after.bands[0].rg,before.bands[0].g,after.bands[0].g,ring]));
+    await drag({x: ring.x, y: ring.mid}, 0, -20);
+    const gain = await state();
+    assert.ok(gain.bands[0].g > after.bands[0].g && gain.bands[0].rg === after.bands[0].rg, 'the knob inside the ring must set GAIN only');
+  }
   await tap('Spectral');
-  assert.deepEqual((await state()).bands.map(b=>[b.dy,b.sp]),[[1,1]]);
+  assert.deepEqual((await state()).bands.map(b=>[b.dy,b.sp,b.tl]),[[1,1,1]]);
   {
     const before = await state();
-    await drag(await painted('DENSITY'), 0, -36);
-    assert.ok((await state()).bands[0].dn > before.bands[0].dn, 'DENSITY must change the band');
+    await drag(await painted('DENSITY 50%'), 40, 0);
+    assert.ok((await state()).bands[0].dn > before.bands[0].dn, 'DENSITY slider must change the band');
   }
-  await tap('Resonance');
+  await tap('Tilt');
+  assert.equal((await state()).bands[0].tl, 0, 'Tilt key turns the spectral tilt off');
+  await tap('More');
+  await tap('Resonance mode: off');
   const modes = (await state()).bands;
   assert.deepEqual(modes.map(b=>[b.s,b.dy,b.sp,b.rs]),[[0,1,1,1]]);
   await tap('«');

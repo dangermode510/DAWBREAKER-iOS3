@@ -89,13 +89,16 @@ struct PrismBand: Codable, Equatable {
     /// Optional manually targeted resonance mode within the existing spectral stage.
     /// Old patches keep their ordinary spectral response.
     var resonance = false
-    /// DENSITY: how finely a spectral band reacts. 100 % = every frequency on its own; lower
-    /// values let neighbouring frequencies share one level, so the band moves in wider groups.
+    /// DENSITY: how selective a spectral band is. 100 % = every frequency on its own, narrow and
+    /// specific; lower values let a loud frequency trigger a wider range around it.
     /// In RESONANCE it sets how narrow a ringing peak must be to be caught.
     var spectralDensity = 50.0
     /// How fast this band's dynamics react and let go (whole-band and spectral).
     var attackMs = 15.0
     var releaseMs = 150.0
+    /// SPECTRAL TILT: the detector hears the input tilted up 3 dB per octave (0 dB at 1 kHz), so
+    /// highs trigger a little sooner than lows, as a full mix's falling spectrum needs. On by default.
+    var spectralTilt = true
 
     init() {}
 
@@ -124,6 +127,7 @@ struct PrismBand: Codable, Equatable {
         spectralDensity = try c.decodeIfPresent(Double.self, forKey: .spectralDensity) ?? d.spectralDensity
         attackMs = try c.decodeIfPresent(Double.self, forKey: .attackMs) ?? d.attackMs
         releaseMs = try c.decodeIfPresent(Double.self, forKey: .releaseMs) ?? d.releaseMs
+        spectralTilt = try c.decodeIfPresent(Bool.self, forKey: .spectralTilt) ?? d.spectralTilt
         sanitize()
     }
 
@@ -218,7 +222,7 @@ struct PrismPatch: Codable, Equatable {
     /// Samples this patch delays the audio by at `sampleRate`.
     func latency(sampleRate: Double) -> Int {
         (linearPhase ? PrismLinear.latency(resolution: resolution, sampleRate: sampleRate) : 0)
-            + (usesSpectral ? PrismSpectral.latency(sampleRate: sampleRate) : 0)
+            + (usesSpectral ? PrismSpectral.latency(sampleRate: sampleRate, resolution: resolution) : 0)
     }
 
     /// How the bands are designed for this patch (ZERO LATENCY / NATURAL, GAIN-Q).
@@ -1109,9 +1113,10 @@ final class PrismMailbox {
     }
 
     /// Main thread: the same for the spectral stage.
-    func ensureSpectralStage(sampleRate: Double) {
-        if let s = spectralStage, s.sampleRate == sampleRate { return }
-        let s = PrismSpectralStage(sampleRate: sampleRate)
+    func ensureSpectralStage(sampleRate: Double, resolution: Int) {
+        let size = PrismSpectral.fftSize(sampleRate: sampleRate, resolution: resolution)
+        if let s = spectralStage, s.sampleRate == sampleRate, s.n == size { return }
+        let s = PrismSpectralStage(sampleRate: sampleRate, resolution: resolution)
         lock.withLock {
             if let old = spectralStage { retiredStages.append(old) }
             spectralStage = s
@@ -1422,7 +1427,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
     func publish(_ patch: PrismPatch, solo: Int?) {
         lastPatch = patch
         if patch.linearPhase { mailbox.ensureLinearEngine(sampleRate: sampleRate) }
-        if patch.usesSpectral { mailbox.ensureSpectralStage(sampleRate: sampleRate) }
+        if patch.usesSpectral { mailbox.ensureSpectralStage(sampleRate: sampleRate, resolution: patch.resolution) }
         mailbox.publish(patch, solo: solo)
         updateLatency()
     }
@@ -1451,7 +1456,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         for b in 0..<Self.bands { needsDesign[b] = true }
         // A convolver or stage made at another rate is replaced (main thread, before the audio sees it).
         if lastPatch.linearPhase || mailbox.hasLinearEngine { mailbox.ensureLinearEngine(sampleRate: self.sampleRate) }
-        if lastPatch.usesSpectral || mailbox.hasSpectralStage { mailbox.ensureSpectralStage(sampleRate: self.sampleRate) }
+        if lastPatch.usesSpectral || mailbox.hasSpectralStage { mailbox.ensureSpectralStage(sampleRate: self.sampleRate, resolution: lastPatch.resolution) }
         updateLatency()
         reset()
     }

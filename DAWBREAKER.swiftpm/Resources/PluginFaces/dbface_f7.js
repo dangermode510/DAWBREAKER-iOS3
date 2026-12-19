@@ -1,7 +1,7 @@
 /* PRISM EQ, complete: same features and gestures as the app's */
 {const SHP=['Bell','Low shelf','High shelf','Low cut','High cut','Notch','Band pass','Tilt','Flat tilt','All pass'],SLP=[6,12,18,24,36,48,72,96,192],PLC=['ST','L','R','M','S'],PCOL=['#d39a5e','#8fbdd0','#a9c48d','#d27f78','#b3a5c9','#dcc57f','#86bfae','#cf8a6c','#8fa6d0','#c79ab8','#bfc79a','#9cc4d6'],pc=i=>PCOL[i%12],PHASE=['Zero latency','Natural','Linear'],RES=['Low','Medium','High','Max'],CHR=['Clean','Subtle','Warm'],RNG=[3,6,12,24,30,36],AM_=['Off','Pre','Post','Pre + post'],SPD=['Very slow','Slow','Medium','Fast','Very fast'],ARG=['60 dB','90 dB','120 dB'],TLT=['0','1.5','3','4.5','6'],SMO=['1/12','1/6','1/3','1 oct'],OTH=['Lead vocal','808 bus','Keys'],INS=['None','Input 1','Input 2','Kick','808 bus','Lead vocal'],hz=f=>f>=1000?(f/1000).toFixed(f<10000?2:1)+' kHz':f.toFixed(f<100?1:0)+' Hz',sd=v=>(v>0?'+':'')+v.toFixed(1);
 const G_=s=>s<=2||s===7||s===8,CUT=s=>s===3||s===4;
-const nb=(o)=>({used:1,on:1,sh:0,f:1000,g:0,q:.71,sl:24,pl:0,dy:0,rg:-6,th:-30,ex:0,sp:0,rs:0,dn:50,at:15,re:150,...o});
+const nb=(o)=>({used:1,on:1,sh:0,f:1000,g:0,q:.71,sl:24,pl:0,dy:0,rg:-6,th:-30,ex:0,sp:0,rs:0,dn:50,at:15,re:150,tl:1,...o});
 const fresh=()=>({bands:[nb({sh:3,f:34,sl:24}),nb({f:118,g:3.2,q:1.1}),nb({f:330,g:-2,q:1.2,dy:1,rg:-9,th:-34}),nb({f:900,g:2.2,q:1.4,pl:4}),nb({f:2700,g:0,q:.6,dy:1,sp:1,rg:-12,th:-60}),nb({f:6000,g:1,q:.7,dy:1,sp:1,rs:1,rg:-14,th:-72,dn:45}),nb({sh:2,f:10500,g:3,q:.71})],sel:4,multi:[],phase:0,res:1,chr:0,an:3,ares:2,spd:3,arg:1,tlt:3,rng:12,piano:0,gq:0,ag:0,inv:0,sc:3,tool:0,frz:0,match:0,mref:0,msm:2,mrep:0,mln:0,inst:0,ov:[1,0,0]});
 /* magnitude of one band, in dB */
 const mag=(b,g,f,gq)=>{const w=f/b.f,Q=b.sh===0&&gq?b.q*(1+Math.abs(g)/12):b.q,w2=w*w,L=x=>10*Math.log10(x+1e-12),a=10**(g/40),sA=Math.sqrt(a);switch(b.sh){case 0:{const p=(1-w2)**2;return L((p+(a*w/Q)**2)/(p+(w/(a*Q))**2))}case 1:return 20*Math.log10(a)+L(((a-w2)**2+(sA*w/Q)**2)/((1-a*w2)**2+(sA*w/Q)**2));case 2:return 20*Math.log10(a)+L(((1-a*w2)**2+(sA*w/Q)**2)/((a-w2)**2+(sA*w/Q)**2));case 3:case 4:{const r=b.sh===3?1/w:w;if(b.sl===192)return r>1?-120:0;const n=b.sl/6;return -10*Math.log10(1+r**(2*n))+(n>1?20*Math.log10(Math.max(.2,b.q/.707))*Math.exp(-((Math.log2(w)*2.6)**2)):0)}case 5:return L((1-w2)**2/((1-w2)**2+(w/Q)**2)+1e-4);case 6:return L((w/Q)**2/((1-w2)**2+(w/Q)**2));case 7:return mag({...b,sh:2},2*g,f)-g;case 8:return g*Math.log2(w)/5;default:return 0}};
@@ -11,8 +11,8 @@ const N=300,us=Float32Array.from({length:N},(_,i)=>i/(N-1)),fr=Array.from(us,u=>
 function calc(F){const E=F.E,st=F.st;if(st.cf===S.f&&st.curveVersion===F.ver)return st;st.cf=S.f;st.curveVersion=F.ver;xspec();const z=()=>new Float32Array(N);st.env=st.env||{};st.dm=st.dm||{};st.tot=z();st.live=z();st.mv=z();st.cur=[];st.smv=false;const A0=1-Math.exp(-16/F.g('ATTACK')),R0=1-Math.exp(-16/F.g('RELEASE'));
  const keyLv=i=>E.sc?raw(i)-(fr[i]>180?(Math.log2(fr[i]/180))*24:0)+4:-120;
  E.bands.forEach((b,q)=>{const g=sg_(F,b),c=Float32Array.from(fr,f=>mag(b,g,f,E.gq));st.cur[q]=c;st.dm[q]=st.dm[q]||0;if(!b.on){st.dm[q]=0;return}for(let i=0;i<N;i++){st.tot[i]+=c[i];st.live[i]+=c[i]}
-  if(b.dy&&G_(b.sh)&&!b.sp){let lv=-120;for(let i=0;i<N;i++){const d=Math.abs(Math.log2(fr[i]/b.f));if(d<.7/Math.sqrt(b.q))lv=Math.max(lv,b.ex?keyLv(i):raw(i)+c[i]*0)}const t=Math.sign(b.rg)*Math.min(Math.abs(b.rg),Math.max(0,lv-b.th)*.5),k=Math.abs(t)>Math.abs(st.dm[q])?A0:R0;st.dm[q]+=(t-st.dm[q])*k;const lc=Float32Array.from(fr,f=>mag(b,g+st.dm[q],f,E.gq));b.__=0;st.lc=st.lc||{};st.lc[q]=lc;for(let i=0;i<N;i++)st.live[i]+=lc[i]-c[i]}else st.dm[q]=0;
-  if(b.dy&&G_(b.sh)&&b.sp){st.smv=true;const e=st.env[q]=st.env[q]||new Float32Array(N).fill(-120),m=st['m'+q]=st['m'+q]||z(),rg=b.rg||-.001;for(let i=0;i<N;i++){const l=b.ex?keyLv(i):raw(i);e[i]+=(l-e[i])*(l>e[i]?A0:R0)}const wd=Math.round(6+(1-b.dn/100)*22);for(let i=0;i<N;i++){const wt=cl(mag({...b,q:b.q},rg,fr[i])/rg);let t=0;if(b.rs){let s=0,n=0;for(let k=-wd;k<=wd;k++){if(Math.abs(k)<3)continue;const j=i+k;if(j>=0&&j<N){s+=10**(e[j]/10);n++}}const ref=10*Math.log10(s/n+1e-12);if(e[i]>b.th)t=-Math.min(Math.abs(rg),Math.max(0,e[i]-ref-(1+b.dn*.05))*1.2)}else t=Math.sign(rg)*Math.min(Math.abs(rg),Math.max(0,e[i]-b.th)*.5);m[i]=mix(m[i],t*wt,.5);st.mv[i]+=m[i];st.live[i]+=m[i]}}});
+  if(b.dy&&G_(b.sh)&&!b.sp){let lv=-120;for(let i=0;i<N;i++){const d=Math.abs(Math.log2(fr[i]/b.f));if(d<.7/Math.sqrt(b.q))lv=Math.max(lv,b.ex?keyLv(i):raw(i)+c[i]*0)}st.lv=st.lv||{};st.lv[q]=lv;const t=Math.sign(b.rg)*Math.min(Math.abs(b.rg),Math.max(0,lv-b.th)*.5),k=Math.abs(t)>Math.abs(st.dm[q])?A0:R0;st.dm[q]+=(t-st.dm[q])*k;const lc=Float32Array.from(fr,f=>mag(b,g+st.dm[q],f,E.gq));b.__=0;st.lc=st.lc||{};st.lc[q]=lc;for(let i=0;i<N;i++)st.live[i]+=lc[i]-c[i]}else st.dm[q]=0;
+  if(b.dy&&G_(b.sh)&&b.sp){st.smv=true;const e=st.env[q]=st.env[q]||new Float32Array(N).fill(-120),m=st['m'+q]=st['m'+q]||z(),rg=b.rg||-.001;let top=-120;for(let i=0;i<N;i++){const l=(b.ex?keyLv(i):raw(i))+(b.tl?3*Math.log2(fr[i]/1000):0);e[i]+=(l-e[i])*(l>e[i]?A0:R0);if(Math.abs(Math.log2(fr[i]/b.f))<.7/Math.sqrt(b.q))top=Math.max(top,e[i])}st.lv=st.lv||{};st.lv[q]=top;const wd=Math.round(6+(1-b.dn/100)*22);for(let i=0;i<N;i++){const wt=cl(mag({...b,q:b.q},rg,fr[i])/rg);let t=0;if(b.rs){let s=0,n=0;for(let k=-wd;k<=wd;k++){if(Math.abs(k)<3)continue;const j=i+k;if(j>=0&&j<N){s+=10**(e[j]/10);n++}}const ref=10*Math.log10(s/n+1e-12);if(e[i]>b.th)t=-Math.min(Math.abs(rg),Math.max(0,e[i]-ref-(1+b.dn*.05))*1.2)}else t=Math.sign(rg)*Math.min(Math.abs(rg),Math.max(0,e[i]-b.th)*.5);m[i]=mix(m[i],t*wt,.5);st.mv[i]+=m[i];st.live[i]+=m[i]}}});
  if(E.bands.some(b=>b.sp&&b.dy&&b.on)===false)st.smv=false;let s=0;for(let i=0;i<N;i++)s+=cl(st.live[i],-30,30);st.auto=mix(st.auto||0,E.ag?-s/N*.9:0,.15);st.gain=F.g('OUTPUT')+st.auto;
  const fall=[6,12,24,48,96][E.spd]/60,sm=[6,3,1,0][E.ares],sw=(a,src)=>{for(let i=0;i<N;i++){let d=0;for(let k=-sm;k<=sm;k++)d+=src(cl(i+k,0,N-1));d/=2*sm+1;a[i]=d>a[i]?mix(a[i],d,.6):Math.max(d,a[i]-fall)}};st.pre=st.pre||new Float32Array(N).fill(-120);st.post=st.post||new Float32Array(N).fill(-120);if(!E.frz){sw(st.pre,raw);sw(st.post,i=>raw(i)+st.live[i]+st.gain)}
  const rf=i=>-46-us[i]*16+7*Math.exp(-((us[i]-.2)**2)*30)+5*Math.exp(-((us[i]-.65)**2)*40);if(E.match){st.ma=st.ma||Float32Array.from({length:N},(_,i)=>raw(i));if(E.mln){st.mf=(st.mf||0)+1;for(let i=0;i<N;i++)st.ma[i]=mix(st.ma[i],raw(i),.03)}if(st.mf){const w=[3,6,12,33][E.msm];st.mt=Float32Array.from({length:N},(_,i)=>{let d=0,n=0;for(let k=-w;k<=w;k+=Math.ceil(w/4)){const j=cl(i+k,0,N-1);d+=rf(j)-E.mref*3*Math.sin(us[j]*7)-st.ma[j];n++}return cl(d/n*F.g('AMOUNT')/100,-18,18)});let m=0;for(const v of st.mt)m+=v/N;for(let i=0;i<N;i++)st.mt[i]-=m}}else st.mt=null;return st}
@@ -59,13 +59,14 @@ function sync(F){const E=F.E;if(E.sel>=E.bands.length)E.sel=-1;const b=E.bands[E
   }
   if(edited){F.ver++;F.sk=E.sel+'|'+F.ver}
 }if(b.rs&&b.rg>0){b.rg=-b.rg;F.ver++}}
-const lat=E=>{const n=(E.phase===2?[1024,2048,4096,8192][E.res]:0)+(E.bands.some(b=>b.on&&b.dy&&b.sp&&G_(b.sh))?1024:0);return n+' samples, '+Math.round(n/48)+' ms'};
-const modeBar=(g,F,x,y,w,h)=>{const E=F.E,yy=y+14,H=28;lab(g,'Phase',x+12,y+4);seg(g,F,x+12,yy,282,H,PHASE,E.phase,i=>{E.phase=i});lab(g,'Resolution',x+306,y+4);seg(g,F,x+306,yy,236,H,RES,E.res,i=>{E.res=i},E.phase!==2);lab(g,'Latency',x+556,y+4);T(g,lat(E),x+556,yy+14,13,INK);lab(g,'Character',x+722,y+4);g.save();seg(g,F,x+722,yy,196,H,CHR,E.chr,i=>{E.chr=i},E.phase===2);g.restore();const u=E.bands.some(b=>b.dy&&b.ex);lab(g,u?(E.sc?'Sidechain, keys the Ext bands':'Sidechain, Ext bands hear nothing'):'Sidechain, set a band’s key to Ext',x+932,y+4);mn(g,F,x+932,yy,w-944,H,INS[E.sc],()=>[pick(INS,E.sc,i=>{E.sc=i},'Listen to')]);if(E.sc){const v=cl(S.bd[0]*1.5);rr(g,x+w-70,yy+11,34,6,3,A('#e0894f',.9))}};
+const lat=E=>{const n=(E.phase===2?[1024,2048,4096,8192][E.res]:0)+(E.bands.some(b=>b.on&&b.dy&&b.sp&&G_(b.sh))?[512,1024,2048,2048][E.res]:0);return n+' samples, '+Math.round(n/48)+' ms'};
+const modeBar=(g,F,x,y,w,h)=>{const E=F.E,yy=y+14,H=28;lab(g,'Phase',x+12,y+4);seg(g,F,x+12,yy,282,H,PHASE,E.phase,i=>{E.phase=i});const spx=E.bands.some(b=>b.on&&b.dy&&b.sp&&G_(b.sh));if(spx&&E.phase!==2)lab(g,'Resolution, spectral bands',x+306,y+4);seg(g,F,x+306,yy,236,H,RES,E.res,i=>{E.res=i},E.phase!==2&&!spx);lab(g,'Latency',x+556,y+4);T(g,lat(E),x+556,yy+14,13,INK);lab(g,'Character',x+722,y+4);g.save();seg(g,F,x+722,yy,196,H,CHR,E.chr,i=>{E.chr=i},E.phase===2);g.restore();const u=E.bands.some(b=>b.dy&&b.ex);lab(g,u?(E.sc?'Sidechain, keys the Ext bands':'Sidechain, Ext bands hear nothing'):'Sidechain, set a band’s key to Ext',x+932,y+4);mn(g,F,x+932,yy,w-944,H,INS[E.sc],()=>[pick(INS,E.sc,i=>{E.sc=i},'Listen to')]);if(E.sc){const v=cl(S.bd[0]*1.5);rr(g,x+w-70,yy+11,34,6,3,A('#e0894f',.9))}};
 const toolBar=(g,F,x,y,w,h)=>{const E=F.E,yy=y+3,H=30;let cx=x+8;const t=(l,ww,on,fn,ns)=>{tk(g,F,cx,yy,ww,H,l,on,fn,ns);cx+=ww+6};mn(g,F,cx,yy,168,H,'Analyzer: '+AM_[E.an].toLowerCase(),()=>[[...pick(AM_,E.an,i=>E.an=i,'Show'),...pick(RES,E.ares,i=>E.ares=i,'Resolution')],[...pick(SPD,E.spd,i=>E.spd=i,'Speed'),...pick(ARG,E.arg,i=>E.arg=i,'Range')],pick(TLT,E.tlt,i=>E.tlt=i,'Tilt, dB per octave')]);cx+=174;t('Freeze',68,E.frz,()=>E.frz=+!E.frz,1);t('Piano',62,E.piano,()=>E.piano=+!E.piano);t('Sketch',68,E.tool===1,()=>E.tool=E.tool===1?0:1,1);t('Grab',60,E.tool===2,()=>E.tool=E.tool===2?0:2,1);t('EQ Match',84,E.match,()=>{E.match=+!E.match;F.st.mf=0},1);t('Instances',86,E.inst,()=>E.inst=+!E.inst,1);cx+=14;t(F.ab?'Copy B to A':'Copy A to B',102,0,()=>{F.alt=fSave(F);say(F,F.ab?'Copied B to A':'Copied A to B')},1);t(E.ag?'Auto gain '+sd(F.st.auto||0):'Auto gain',122,E.ag,()=>E.ag=+!E.ag);t('Gain-Q',72,E.gq,()=>E.gq=+!E.gq);mn(g,F,cx,yy,96,H,'±'+E.rng+' dB',()=>[pick(RNG.map(r=>'±'+r+' dB'),RNG.indexOf(E.rng),i=>E.rng=RNG[i],'Display range')]);cx+=102;mn(g,F,cx,yy,x+w-cx-8,H,'More',()=>[[{t:'Invert every band’s gain',fn:()=>{E.bands.forEach(b=>b.g=-b.g);F.ver++}},{t:'Flat (remove every band)',fn:()=>{E.bands=[];E.sel=-1;E.multi=[];F.ver++}},{t:'Starter: low cut, presence, air',fn:()=>{E.bands=[nb({sh:3,f:80,sl:12}),nb({f:3200,g:2,q:.9}),nb({sh:2,f:11000,g:2.5})];E.sel=1;E.multi=[];F.ver++}}]])};
 const chips=(g,F,x,y,w,h)=>{const E=F.E,n=E.bands.length,av=w-128,cw=Math.min(118,av/Math.max(1,n)),yy=y+2,H=32;E.bands.forEach((b,i)=>{const X_=x+8+i*cw,sel=E.sel===i||E.multi.includes(i);key(g,X_,yy,cw-5,H,'',false,F.a);if(sel)rr(g,X_,yy,cw-5,H,7,null,pc(i),2);ci(g,X_+16,yy+H/2,9.5,b.on?pc(i):'#4a4e54');T(g,i+1,X_+16,yy+H/2+.5,11.5,'#0b0d10','center',700);if(cw>64)T(g,hz(b.f).replace(' kHz','k').replace(' Hz',''),X_+30,yy+H/2+.5,12,INK);if(cw>98&&b.dy&&G_(b.sh))T(g,b.sp?(b.rs?'Res':'Spec'):'Dyn',X_+cw-12,yy+H/2+.5,11,pc(i),'right');F.hits.push({x:X_,y:yy-5,w:cw-5,h:H+10,ns:1,fn:()=>{E.sel=i;E.multi=[];F.ver++}})});g.setLineDash([4,3]);rr(g,x+w-112,yy,104,H,7,null,'rgba(255,255,255,.4)',1);g.setLineDash([]);T(g,n>=24?'24 of 24':'+ Add band',x+w-60,yy+H/2+.5,13,INK,'center');F.hits.push({x:x+w-112,y:yy-5,w:104,h:H+10,fn:()=>{const e=[Math.log2(40),...E.bands.map(b=>Math.log2(b.f)).sort((a,b)=>a-b),Math.log2(16000)];let bg=0,at=10;for(let k=0;k<e.length-1;k++)if(e[k+1]-e[k]>bg){bg=e[k+1]-e[k];at=(e[k]+e[k+1])/2}add(F,{f:cl(2**at,100,8000),q:1})}})};
-// The selected band's HUD on the graph. Compact: power, shape, slope, FREQ / GAIN / Q, the
-// Dynamic and Spectral keys and ». Turning a mode on, or », opens the dynamics row under it:
-// THRESH, RANGE, ATTACK, RELEASE and (spectral) DENSITY, all the band's own. « closes it.
+// The selected band's HUD on the graph. Compact: power, shape, slope, FREQ / GAIN / Q and the
+// Dynamic and Spectral keys with ». Turning a mode on, or », opens the dynamics section between
+// GAIN and Q: a THRESH slider beside the band's live level, ATTACK and RELEASE rings and, in
+// Spectral, a DENSITY slider and the Tilt key. RANGE is the ring around GAIN. « closes it.
 // The graph draws in plot-local units. Paint every HUD control and record its
 // target in face units, using the plot origin from the same layout pass.
 function drawBandHUD(g,F,G,width) {
@@ -77,8 +78,8 @@ function drawBandHUD(g,F,G,width) {
   const ox = plot.x + 6, oy = plot.y + (plot.ty || 6);
   const [nodeX,nodeY] = npt(F,band,G);
   const canMove = G_(band.sh), dynamic = canMove && !!band.dy, spectral = dynamic && !!band.sp;
-  const open = canMove && !!E.hx;
-  const w = 560, h = open ? 222 : 126;
+  const open = canMove && !!E.hx, S = open ? 236 : 0, ry = open || dynamic ? 52 : 44;
+  const w = 560 + S, h = open ? 162 : ry + 82;
   const x = ox + cl(nodeX - w / 2, 8, width - w - 8);
   // Under the node, dropped by half the room left beneath it, so the band's curve and its
   // dynamic movement stay in view; above the node when there is no room below.
@@ -90,9 +91,9 @@ function drawBandHUD(g,F,G,width) {
   rr(g,x,y,w,h,18,'rgba(28,31,38,.92)','rgba(255,255,255,.28)',1);
   rr(g,x+1,y+1,w-2,h-2,17,null,A(tint,.32),1);
   hits.push({x,y,w,h,ns:1,fn() {}}); // Card padding consumes a press too.
-  const button = (dx,dy,width,text,on,action,ns=false) => {
-    key(g,x+dx,y+dy,width,36,text,on,tint,13);
-    hits.push({x:x+dx,y:y+dy,w:width,h:36,ns,fn:action});
+  const button = (dx,dy,width,text,on,action,ns=false,height=36,size=13) => {
+    key(g,x+dx,y+dy,width,height,text,on,tint,size);
+    hits.push({x:x+dx,y:y+dy,w:width,h:height,ns,fn:action});
   };
   const menu = (dx,dy,width,text,items) => {
     button(dx,dy,width,text,false,() => {
@@ -101,14 +102,14 @@ function drawBandHUD(g,F,G,width) {
     const arrowX=x+dx+width-13, arrowY=y+dy+17;
     pl(g,2,(_,i)=>[arrowX+i*3,arrowY+(i===1?3:0)],DIM,1.5);
   };
-  const knob = (label,caption,dx,dy,live=true) => {
-    const target = {x:x+dx,y:y+dy,w:82,h:78,big:20,j:F.ix[label]};
+  const control = (target,caption,live=true) => {
     g.save();
     if (!live) g.globalAlpha = .35;
     sctl(g,F,target,caption);
     g.restore();
     if (live) hits.push(target);
   };
+  const knob = (label,caption,dx,dy,live=true) => control({x:x+dx,y:y+dy,w:82,h:78,big:20,j:F.ix[label]},caption,live);
   const toggleDynamics = () => {
     band.dy = +!band.dy;
     if (band.dy) E.hx = 1;
@@ -128,17 +129,22 @@ function drawBandHUD(g,F,G,width) {
     button(190,6,92,'Spectral',spectral,toggleSpectral);
     button(288,6,60,open?'«':'»',open,() => { E.hx = +!E.hx; F.ver++; },true);
   }
-  button(456,6,90,band.on?'On':'Off',!!band.on,() => { band.on = +!band.on; F.ver++; });
-  menu(358,6,90,'More',() => [
+  button(w-104,6,90,band.on?'On':'Off',!!band.on,() => { band.on = +!band.on; F.ver++; });
+  menu(w-202,6,90,'More',() => [
     ...(canMove ? [{t:'Invert gain',fn:() => { band.g = -band.g; F.ver++; }}] : []),
+    ...(spectral ? [{t:band.rs?'Resonance mode: on':'Resonance mode: off',on:!!band.rs,fn:() => {
+      band.rs = +!band.rs;
+      if (band.rs) band.rg = -Math.abs(band.rg);
+      F.ver++;
+    }}] : []),
     {t:'Delete band',fn:() => { E.bands.splice(E.sel,1); E.sel = -1; E.multi = []; F.ver++; }}
   ]);
-  knob('FREQ','FREQ',10,44);
-  if (canMove) knob('GAIN','GAIN',96,44);
-  knob('Q',CUT(band.sh)?'RESO':'Q',182,44);
-  menu(268,58,120,SHP[band.sh],() => pick(SHP,band.sh,i => { band.sh = i; F.ver++; },'Shape',1));
+  knob('FREQ','FREQ',10,ry);
+  if (canMove) knob('GAIN','GAIN',96,ry);
+  knob('Q',CUT(band.sh)?'RESO':'Q',182+S,ry);
+  menu(268+S,ry+14,120,SHP[band.sh],() => pick(SHP,band.sh,i => { band.sh = i; F.ver++; },'Shape',1));
   if (CUT(band.sh)) {
-    const left = x+406, top = y+55, track = 132, pad = 8;
+    const left = x+406+S, top = y+ry+11, track = 132, pad = 8;
     const label = band.sl === 192 ? 'Brickwall' : band.sl+' dB/oct';
     T(g,label,left+track/2,top+7,13,INK,'center',600);
     const index = SLP.indexOf(band.sl);
@@ -151,20 +157,62 @@ function drawBandHUD(g,F,G,width) {
     };
     hits.push({x:left,y:top-4,w:track,h:54,ptr:{down:setSlope,move:setSlope,up:setSlope}});
   }
+  // RANGE: the ring around GAIN. Its arc runs from the gain to where the band can move to.
+  if (dynamic) {
+    const cx = x+137, cy = y+ry+23, R = 33, a0 = Math.PI*.75, sweep = Math.PI*1.5;
+    const at = v => a0 + sweep*cl((v+36)/72);
+    g.beginPath(); g.arc(cx,cy,R,a0,a0+sweep); g.strokeStyle='rgba(255,255,255,.1)'; g.lineWidth=6; g.stroke();
+    const from = at(band.g), to = at(band.g+band.rg);
+    g.beginPath(); g.arc(cx,cy,R,Math.min(from,to),Math.max(from,to)); g.strokeStyle=band.rg<0?'#f0c040':'#7fd6a0'; g.lineWidth=6; g.lineCap='round'; g.stroke(); g.lineCap='butt';
+    const live = F.st.dm && F.st.dm[E.sel];
+    if (live) { const b2 = at(band.g+live); g.beginPath(); g.arc(cx,cy,R,Math.min(from,b2),Math.max(from,b2)); g.strokeStyle='#e0533f'; g.lineWidth=6; g.stroke(); }
+    // A press on the ring sets RANGE; the rest of the knob still sets GAIN.
+    let mode = null, start = null;
+    const press = (_,lx,ly) => {
+      const d = Math.hypot(lx-38,ly-34);
+      mode = d >= 27 && d <= 42 && ly < 52 ? 'range' : 'gain';
+      start = {y:ly,x:lx,g:band.g,rg:band.rg};
+    };
+    const drag = (_,lx,ly) => {
+      if (!start) return;
+      const step = (start.y-ly + (lx-start.x)*.4)/180;
+      if (mode === 'range') band.rg = cl(start.rg + step*48,-24,band.rs?0:24);
+      else band.g = cl(start.g + step*72,-36,36);
+      F.ver++; F.dirty = true;
+    };
+    hits.push({x:cx-38,y:cy-34,w:76,h:106,ptr:{down:press,move:drag,up:(_,lx,ly)=>{drag(_,lx,ly);start=null}}});
+  }
   if (open) {
-    sg(g,x+14,y+128,x+w-14,y+128,'rgba(255,255,255,.12)');
-    T(g,spectral?'SPECTRAL':dynamic?'DYNAMIC':'STATIC',x+16,y+152,12,dynamic?tint:DIM,'left',700);
-    if (spectral) button(10,170,100,'Resonance',!!band.rs,() => {
-      band.rs = +!band.rs;
-      if (band.rs) band.rg = -Math.abs(band.rg);
-      F.ver++;
-    });
-    else T(g,dynamic?'Whole band':'Turn on a mode',x+16,y+174,11.5,DIM,'left',500);
-    knob('THRESH','THRESH',120,136,dynamic);
-    knob('DYN RANGE','RANGE',204,136,dynamic);
-    knob('ATTACK','ATTACK',288,136,dynamic);
-    knob('RELEASE','RELEASE',372,136,dynamic);
-    knob('DENSITY','DENSITY',456,136,spectral);
+    const sx = x+182;
+    sg(g,sx-2,y+ry-4,sx-2,y+h-10,'rgba(255,255,255,.12)');
+    sg(g,sx+S-4,y+ry-4,sx+S-4,y+h-10,'rgba(255,255,255,.12)');
+    // THRESH slider with the band's live level beside it (red over the threshold).
+    const thr = {x:sx+2,y:y+ry-8,w:48,h:112,sl:1,j:F.ix['THRESH']};
+    control(thr,'THRESH',dynamic);
+    const y0 = thr.y+24, y1 = thr.y+thr.h-24, level = F.st.lv ? F.st.lv[E.sel] : null;
+    well(g,sx+52,y0-4,6,y1-y0+8,3);
+    if (dynamic && level != null && level > -80) {
+      const top = mix(y1,y0,cl((level+80)/80)), cut = mix(y1,y0,cl((band.th+80)/80));
+      rr(g,sx+53,top,4,y1-top,2,A(tint,.9));
+      if (top < cut) rr(g,sx+53,top,4,cut-top,2,'#e0533f');
+    }
+    // Top line: RANGE readout, or DENSITY + Tilt in Spectral.
+    if (spectral) {
+      const left = sx+66, track = 104, pad = 6, top = y+ry-2;
+      T(g,'DENSITY '+Math.round(band.dn)+'%',left+track/2,top+6,11.5,DIM,'center',600);
+      well(g,left+pad,top+16,track-2*pad,6,3);
+      ci(g,left+pad+(track-2*pad)*band.dn/100,top+19,8,tint);
+      const setDensity = (_,localX) => {
+        const v = Math.round(cl((localX-pad)/(track-2*pad))*100);
+        if (band.dn !== v) { band.dn = v; F.ver++; F.dirty = true; }
+      };
+      hits.push({x:left,y:top-6,w:track,h:36,ptr:{down:setDensity,move:setDensity,up:setDensity}});
+      button(358,ry-6,54,'Tilt',!!band.tl,() => { band.tl = +!band.tl; F.ver++; },false,26,12);
+    } else {
+      T(g,'RANGE '+(band.rg>0?'+':'')+band.rg.toFixed(1)+' dB',sx+148,y+ry+6,12,dynamic?INK:DIM,'center',600);
+    }
+    control({x:sx+64,y:y+ry+34,w:80,h:66,big:14,j:F.ix['ATTACK']},'ATTACK',dynamic);
+    control({x:sx+148,y:y+ry+34,w:80,h:66,big:14,j:F.ix['RELEASE']},'RELEASE',dynamic);
   }
   g.restore();
 }

@@ -207,6 +207,21 @@ extension SelfTest {
         let specPatch = patch([spec])
         let latency = specPatch.latency(sampleRate: rate)
         check(latency == 1024, "R PRISM SPECTRAL: the stage must report its 1024-sample latency at 48 kHz (got \(latency))")
+        var lowRes = specPatch; lowRes.resolution = 0
+        var highRes = specPatch; highRes.resolution = 2
+        var maxRes = specPatch; maxRes.resolution = 3
+        check(lowRes.latency(sampleRate: rate) == 512 && highRes.latency(sampleRate: rate) == 2048 && maxRes.latency(sampleRate: rate) == 2048,
+              "R PRISM SPECTRAL: RESOLUTION sets the spectral size (LOW 512, HIGH 2048, MAX runs as HIGH)")
+        // SPECTRAL TILT: a 4 kHz tone 3 dB under the threshold triggers with the tilt (+6 dB at two octaves up) and not without it.
+        var tilted = band(.bell, 4000, gain: 0, q: 0.7)
+        tilted.dynamic = true; tilted.spectral = true; tilted.dynamicRange = -12; tilted.threshold = -9
+        var flat = tilted; flat.spectralTilt = false
+        let w4 = 2 * Double.pi * 4000 / rate
+        let tone4: (Int) -> (Float, Float) = { n in let x = 0.25 * Float(sin(w4 * Double(n))); return (x, x) }
+        let withTilt = prismTone(prismRun(patch([tilted]), seconds: 1, input: tone4).left, hz: 4000, from: 30_000, to: 48_000)
+        let noTilt = prismTone(prismRun(patch([flat]), seconds: 1, input: tone4).left, hz: 4000, from: 30_000, to: 48_000)
+        check(withTilt < noTilt - 0.5 && abs(noTilt - 20 * log10(0.25)) < 0.5,
+              "R PRISM SPECTRAL: SPECTRAL TILT lets the highs trigger sooner (tilt \(withTilt), flat \(noTilt))")
         let w1 = 2 * Double.pi * 1000 / rate, w2 = 2 * Double.pi * 1250 / rate
         let two: (Int) -> (Float, Float) = { n in
             let x = 0.5 * Float(sin(w1 * Double(n))) + 0.003 * Float(sin(w2 * Double(n)))

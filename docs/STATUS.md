@@ -8,6 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-18): PRISM EQ band card dynamics laid out for touch
+
+- With Dynamic or Spectral on, the band card opens a dynamics section between GAIN and Q. **THRESH** is a slider with the band's live level beside it, which turns red above the threshold. **ATTACK** and **RELEASE** are rings under it.
+- **RANGE** is now the ring around the GAIN knob. Drag the ring to set how far the band can move, and drag the knob inside to set the gain. The ring shows the range in yellow and the live movement in red.
+- In Spectral mode the section has a **DENSITY** slider. Low values let a loud frequency trigger a wider range around it, and high values keep it narrow and specific.
+- A new **Tilt** key in Spectral mode makes the detector hear the input tilted up 3 dB per octave around 1 kHz, so highs trigger a little sooner than lows. That suits full mixes. It is on for every new spectral band.
+- **Resolution** now also works whenever a band is spectral, in any phase mode: Low halves the spectral window (less latency, good for highs), and High doubles it (finer, more latency). Max runs as High for spectral bands. The latency readout follows.
+- Resonance mode moved to the band card's More menu.
+
 ## What changed (2026-12-18): PRISM EQ dynamic and spectral controls on the band card
 
 - The selected band's floating card now has **Dynamic** and **Spectral** keys next to its name (on bands that have a gain). Turning either on opens a second row under the card with that band's **THRESH**, **RANGE**, **ATTACK** and **RELEASE**, plus **DENSITY** in Spectral mode and the **Resonance** key.

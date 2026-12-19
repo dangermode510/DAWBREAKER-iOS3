@@ -14,7 +14,7 @@ var b = PrismBand(); b.used = true; b.shape = .lowCut; b.frequency = 34; b.slope
 p.bands[0] = b
 b = PrismBand(); b.used = true; b.frequency = 330; b.gain = -2; b.q = 1.2; b.dynamic = true; b.dynamicRange = -9; b.threshold = -34
 b.placement = .mid; b.spectral = true; b.resonance = true; b.spectralDensity = 45; b.externalKey = true
-b.attackMs = 40; b.releaseMs = 900
+b.attackMs = 40; b.releaseMs = 900; b.spectralTilt = false
 p.bands[5] = b
 b = PrismBand(); b.used = true; b.shape = .highShelf; b.frequency = 10_500; b.gain = 3; b.enabled = false
 p.bands[9] = b
