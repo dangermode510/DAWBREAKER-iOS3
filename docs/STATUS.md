@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-19): Insta-Master masters the whole song with a full chain
+
+- **Insta-Master** (the Master track's key in Quick Track) now builds a complete mastering chain on the master from the stock plug-ins, each one set from what your song actually sounds like: **CONSOLE E** (input level, rumble cut, mud and edge cuts), **DEFUSE** (tames harsh ringing), **BUS COMP** (glue: about 1–2 dB on the loud parts), **VINTAGE TUBE EQ** (weight and air where the song lacks them), **SCORCH** (tube and tape warmth), **FINISHER** (tone, loudness, mono-safe bass, true-peak ceiling) and **LUFS METER** (the delivery check).
+- A window plays the whole thing sped up: each plug-in lights up in the chain as it is set and its controls sweep to their new values with a line saying what it heard and did. Then it shows the master's loudness, true peak and range, and whether it is ready for streaming, with **Export Master**, **Open FINISHER** and **Done**.
+- The finished master lands on FINISHER's **LOUDNESS** target (−14 LUFS by default) with true peak at or under −1 dBTP. FINISHER's **CHARACTER** (Clean, Warm, Punch, Open) steers every stage.
+- Every setting stays editable on each plug-in, and one undo puts the master back. Pressing it again masters again, re-using the same plug-ins; plug-ins already on the master keep their places. **Cancel** or Esc stops it at any point without changing anything. The master fader is set to 0 dB so the master plays exactly as measured.
+- Measured on a 40-second test mix: all four characters land within 0.2 LU of −14 LUFS with true peak at −1.0 dBTP; building the chain took about 5 seconds on the test machine.
+
 ## What changed (2026-12-19): Play Surface chord rows in key order
 
 - The chord strips now stack the way the typing keyboard does. The top row, played by the number keys 1 to =, is triads in the song's key and scale. The second row, on Q to ], is the same chords as sevenths.

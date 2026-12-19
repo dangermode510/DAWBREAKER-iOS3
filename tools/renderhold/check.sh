@@ -81,7 +81,7 @@ rule Model/Session+Templates.swift 'if waitsForExport("A NEW SONG") { return }' 
 rule Model/Session+ProjectVersions.swift 'if waitsForExport("OPENING A VERSION") { return }' "a version can't open under an export"
 rule Model/Session+Files.swift 'playing: isTransportPlaying || engine.offlineRenderActive' "autosave waits while a render runs"
 rule UI/RootView.swift 'ExportProgressChip(job: job, cancel: { session.cancelRender() })' "an export shows the small card at the top"
-rule UI/RootView.swift 'if let job = session.renderJob, !job.background { RenderProgressCard(' "only renders that change the song cover the screen"
+rule UI/RootView.swift 'if let job = session.renderJob, !job.background, !session.instaMasterOpen { RenderProgressCard(' "only renders that change the song cover the screen"
 rule UI/PluginWindowView.swift 'ExportWaitVeil(text:' "open plug-in faces wait under a veil"
 rule UI/Shortcuts.swift 'if session.renderJob?.background == false { return }' "keys keep working during an export"
 [ "$fail" = 0 ] && echo "renderhold sources: ok"

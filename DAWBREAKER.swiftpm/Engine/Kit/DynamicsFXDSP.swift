@@ -387,27 +387,13 @@ enum Finisher {
     /// CHARACTER, and the gain into the limiter that reaches the LOUDNESS target.
     static func settings(spectrum: [Double], integratedLUFS: Double, character: Int, target: Int) -> (eq: [Double], gain: Double) {
         guard spectrum.count == MirrorEQ.bands, integratedLUFS > -70 else { return ([0, 0, 0, 0, 0, 0], 0) }
-        let db = spectrum.map { 10 * log10(max($0, 1e-20)) }
-        // A balanced mix falls about 4.5 dB per octave per bin above ~120 Hz and holds below.
-        func targetDB(_ hz: Double) -> Double {
-            var t = -4.5 * log2(max(hz, 120) / 1000)
-            switch character {
-            case 1: t += 1.5 * exp(-pow(log2(hz / 200), 2)) - 1.0 * (hz > 8000 ? 1 : 0)   // WARM: fuller low mids, softer top
-            case 2: t += 1.5 * exp(-pow(log2(hz / 80), 2)) + 1.0 * exp(-pow(log2(hz / 3000), 2))  // PUNCH
-            case 3: t += 2.0 * (hz > 8000 ? 1 : 0) + 0.8 * exp(-pow(log2(hz / 5000), 2))   // OPEN: air
-            default: break
-            }
-            return t
-        }
-        var diffs: [Double] = []
-        for b in 0..<MirrorEQ.bands { diffs.append(db[b] - targetDB(MirrorEQ.bandHz(b))) }
-        let mean = diffs.reduce(0, +) / Double(diffs.count)
+        let diffs = balanceDeviation(spectrum: spectrum, character: character)
         let eq = eqHz.map { f -> Double in
             // Average deviation over an octave around the band.
             var s = 0.0, n = 0.0
             for b in 0..<MirrorEQ.bands {
                 let hz = MirrorEQ.bandHz(b)
-                if abs(log2(hz / f)) <= 0.5 { s += diffs[b] - mean; n += 1 }
+                if abs(log2(hz / f)) <= 0.5 { s += diffs[b]; n += 1 }
             }
             let dev = n > 0 ? s / n : 0
             return max(-6, min(6, (-dev * 0.5 * 2).rounded() / 2))
@@ -416,6 +402,32 @@ enum Finisher {
         let aim = target >= 0 && target < targetLUFS.count ? targetLUFS[target] : -14
         let gain = max(0, min(24, aim - integratedLUFS))
         return (eq, (gain * 2).rounded() / 2)
+    }
+
+    /// The balanced level (dB, relative) at `hz` for a CHARACTER: a balanced mix falls about
+    /// 4.5 dB per octave per bin above ~120 Hz and holds below; each character leans it.
+    static func balanceDB(_ hz: Double, character: Int) -> Double {
+        var t = -4.5 * log2(max(hz, 120) / 1000)
+        switch character {
+        case 1: t += 1.5 * exp(-pow(log2(hz / 200), 2)) - 1.0 * (hz > 8000 ? 1 : 0)   // WARM: fuller low mids, softer top
+        case 2: t += 1.5 * exp(-pow(log2(hz / 80), 2)) + 1.0 * exp(-pow(log2(hz / 3000), 2))  // PUNCH
+        case 3: t += 2.0 * (hz > 8000 ? 1 : 0) + 0.8 * exp(-pow(log2(hz / 5000), 2))   // OPEN: air
+        default: break
+        }
+        return t
+    }
+
+    /// How far each of the `MirrorEQ.bands` bands of a heard spectrum (power per band) sits over
+    /// (+) or under (−) the CHARACTER's balance, in dB, the average deviation taken out (so
+    /// loudness never reads as tone). Insta-Master's chain (Engine/InstaMasterChain.swift) and
+    /// `settings` read the same numbers.
+    static func balanceDeviation(spectrum: [Double], character: Int) -> [Double] {
+        guard spectrum.count == MirrorEQ.bands else { return [Double](repeating: 0, count: MirrorEQ.bands) }
+        let diffs = (0..<MirrorEQ.bands).map { b in
+            10 * log10(max(spectrum[b], 1e-20)) - balanceDB(MirrorEQ.bandHz(b), character: character)
+        }
+        let mean = diffs.reduce(0, +) / Double(diffs.count)
+        return diffs.map { $0 - mean }
     }
 
     /// Integrated loudness (BS.1770 style gating) from 400 ms block mean squares.

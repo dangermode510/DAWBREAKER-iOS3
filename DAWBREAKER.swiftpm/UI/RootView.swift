@@ -251,10 +251,22 @@ struct RootView: View {
         // shows a small card at the top instead and the song stays editable (Engine/RenderHold.swift).
         .overlay {
             ZStack {
-                if let job = session.renderJob, !job.background { RenderProgressCard(job: job, cancel: { session.cancelRender() }) }
+                if let job = session.renderJob, !job.background, !session.instaMasterOpen { RenderProgressCard(job: job, cancel: { session.cancelRender() }) }
             }
             .motion(.modal, open: session.renderJob.map { !$0.background } ?? false)
         }
+        // Insta-Master (UI/InstaMasterWindow.swift): its own card shows the render's progress,
+        // then the chain being built.
+        .overlay {
+            if session.instaMasterOpen {
+                InstaMasterWindow(run: session.instaMasterRun, progress: session.renderJob?.progress ?? 1,
+                                  cancel: { session.cancelRender() },
+                                  openFinisher: { session.openInstaMasterFinisher() },
+                                  export: { session.exportInstaMaster() },
+                                  close: { session.instaMasterOpen = false })
+            }
+        }
+        .motion(.modal, open: session.instaMasterOpen)
         .overlay(alignment: .top) {
             if let job = session.renderJob, job.background {
                 ExportProgressChip(job: job, cancel: { session.cancelRender() })

@@ -679,6 +679,9 @@ final class Session: ObservableObject {
     @Published var templatesVersion = 0
     @Published var bounceProgress: Double? = nil
     @Published var renderJob: RenderJob? = nil
+    /// Insta-Master's window (UI/InstaMasterWindow.swift) and the run it shows (Model/Session+InstaMaster.swift).
+    @Published var instaMasterOpen = false
+    let instaMasterRun = InstaMasterRun()
 
     // MARK: Immersive state (Model/Session+Immersive.swift)
 

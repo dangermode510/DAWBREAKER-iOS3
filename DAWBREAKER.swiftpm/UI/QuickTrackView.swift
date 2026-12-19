@@ -415,7 +415,8 @@ private struct QuickTileLook: ViewModifier {
     }
 }
 
-/// The Master track's Insta-Master key: masters the song with FINISHER (Model/Session+InstaMaster.swift).
+/// The Master track's Insta-Master key: masters the song with a chain of stock plug-ins ending in
+/// FINISHER and LUFS METER (Model/Session+InstaMaster.swift, UI/InstaMasterWindow.swift).
 /// While it listens the key shows the render's progress and does nothing more.
 private struct QuickInstaMasterTile: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -437,7 +438,7 @@ private struct QuickInstaMasterTile: View {
         .buttonStyle(.plain)
         .disabled(listening)
         .accessibilityLabel("Insta-Master")
-        .accessibilityHint("Listens to the whole song and sets FINISHER on the master")
+        .accessibilityHint("Listens to the whole song and builds a mastering chain on the master")
     }
 }
 

@@ -53,6 +53,7 @@ extension Session {
     func cancelRender() {
         guard let job = renderJob, job.cancellable, !job.cancelling else { return }
         renderJob?.cancelling = true
+        instaMasterRun.requestCancel()      // Insta-Master's chain, past its render (Model/Session+InstaMaster.swift)
         engine.cancelOfflineRender()
     }
 
