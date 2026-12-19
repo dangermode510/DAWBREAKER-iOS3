@@ -108,6 +108,9 @@ final class PrismSpectralStage {
     private let tilt2: UnsafeMutablePointer<Float>
     /// AUTO THRESHOLD: each band's slow average bin level (dB).
     private let autoLevel: UnsafeMutablePointer<Float>
+    /// What each band's detector heard in the last hop: its loudest bin inside the band (dB, the
+    /// level its THRESHOLD is set against), for the face's meter.
+    private let heard: UnsafeMutablePointer<Float>
     private var fill = 0
     private var keyThisHop = false
 
@@ -137,6 +140,7 @@ final class PrismSpectralStage {
         curvePointer = buf(bins)
         tilt = buf(bins); tilt2 = buf(bins)
         autoLevel = buf(PrismPatch.bandCount); autoLevel.update(repeating: -60, count: PrismPatch.bandCount)
+        heard = buf(PrismPatch.bandCount); heard.update(repeating: -120, count: PrismPatch.bandCount)
         for k in 0..<bins {
             let hz = max(Double(k) * sampleRate / Double(n), 20)
             let a = pow(10, PrismSpectral.tiltPerOctave * log2(hz / 1000) / 20)
@@ -147,7 +151,7 @@ final class PrismSpectralStage {
 
     deinit {
         for p in [window, frameL, frameR, frameKL, frameKR, inL, inR, inKL, inKR, outL, outR, accL, accR, zRe, zIm,
-                  xl, xlI, xr, xrI, kl, klI, kr, krI, weight, env, moved, curvePointer, tilt, tilt2, autoLevel] { p.deallocate() }
+                  xl, xlI, xr, xrI, kl, klI, kr, krI, weight, env, moved, curvePointer, tilt, tilt2, autoLevel, heard] { p.deallocate() }
         resonancePower.deallocate(); resonanceWant.deallocate(); resonanceReference.deallocate(); resonanceSums.deallocate()
         lo.deallocate(); hi.deallocate()
         weighed.deinitialize(count: PrismPatch.bandCount); weighed.deallocate()
@@ -155,13 +159,14 @@ final class PrismSpectralStage {
     }
 
     /// Bytes this stage holds (the memory check).
-    var memoryBytes: Int { (n * 9 + hop * 6 + bins * 14 + PrismPatch.bandCount * (bins * 2 + 2)) * 4 + (bins + 1) * 8 }
+    var memoryBytes: Int { (n * 9 + hop * 6 + bins * 14 + PrismPatch.bandCount * (bins * 2 + 3)) * 4 + (bins + 1) * 8 }
 
     func reset() {
         for p in [frameL, frameR, frameKL, frameKR, accL, accR] { p.update(repeating: 0, count: n) }
         for p in [inL, inR, inKL, inKR, outL, outR] { p.update(repeating: 0, count: hop) }
         env.update(repeating: 0, count: PrismPatch.bandCount * bins)
         moved.update(repeating: 0, count: PrismPatch.bandCount)
+        heard.update(repeating: -120, count: PrismPatch.bandCount)
         curvePointer.update(repeating: 0, count: bins)
         fill = 0
         keyThisHop = false
@@ -169,6 +174,9 @@ final class PrismSpectralStage {
 
     /// The largest movement band `b` made in the last hop (dB, signed).
     @inline(__always) func movement(band b: Int) -> Float { moved[b] }
+
+    /// What band `b`'s detector heard in the last hop (dB; −120 = nothing).
+    @inline(__always) func level(band b: Int) -> Float { heard[b] }
 
     /// Audio thread. Runs `frames` samples through the stage (delayed by `n`).
     func process(_ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>, keyL: UnsafePointer<Float>?, keyR: UnsafePointer<Float>?,
@@ -198,7 +206,8 @@ final class PrismSpectralStage {
         }
     }
 
-    /// The bins a band covers and how much each moves (its shape at RANGE dB over RANGE).
+    /// The bins a band covers and how much each moves (its shape at RANGE dB over RANGE, the
+    /// deepest point within half a bin either side).
     private func weigh(_ b: Int, _ band: PrismBand, options: PrismDesignOptions) {
         let base = b * bins
         let range = band.resonance ? -abs(band.dynamicRange) : band.dynamicRange
@@ -207,11 +216,20 @@ final class PrismSpectralStage {
         let count = PrismEQMath.design(shape: band.shape, frequency: band.frequency, gainDB: range, q: band.q, slope: band.slope,
                                        sampleRate: sampleRate, into: scratch, options: options)
         var first = -1, last = -1
+        // A bin stands for every frequency within half a bin of it: it takes the band's deepest
+        // point in that span, so a band between two bins (low down, where bins are far apart)
+        // still moves by its full range at its centre.
+        let binHz = sampleRate / Double(n), top = sampleRate * 0.499
         for k in 0..<bins {
-            let t = PrismEQMath.prewarp(Double(k) * sampleRate / Double(n), sampleRate)
-            var dB = 0.0
-            for s in 0..<count { dB += scratch[s].magnitudeDB(tanW: t) }
-            let w = Float(min(max(dB / range, 0), 1))
+            var most = 0.0
+            for edge in [-0.5, 0, 0.5] {
+                let hz = min(max((Double(k) + edge) * binHz, 1), top)
+                let t = PrismEQMath.prewarp(hz, sampleRate)
+                var dB = 0.0
+                for s in 0..<count { dB += scratch[s].magnitudeDB(tanW: t) }
+                most = max(most, dB / range)
+            }
+            let w = Float(min(max(most, 0), 1))
             weight[base + k] = w
             if w > 0.01 { if first < 0 { first = k }; last = k }
         }
@@ -351,7 +369,7 @@ final class PrismSpectralStage {
             let band = bands[b]
             guard band.spectralDynamic else {
                 if weighed[b].used || moved[b] != 0 {
-                    moved[b] = 0
+                    moved[b] = 0; heard[b] = -120
                     (env + b * bins).update(repeating: 0, count: bins)
                     weighed[b] = PrismBand()
                 }
@@ -366,7 +384,7 @@ final class PrismSpectralStage {
                 weigh(b, band, options: options)
             }
             weighed[b] = band
-            guard hi[b] >= lo[b] else { moved[b] = 0; continue }
+            guard hi[b] >= lo[b] else { moved[b] = 0; heard[b] = -120; continue }
             let ext = band.externalKey
             let silentKey = ext && !keyed
             let sR = ext ? kl : xl, sI = ext ? klI : xlI, tR = ext ? kr : xr, tI = ext ? krI : xrI
@@ -378,7 +396,7 @@ final class PrismSpectralStage {
             let span = Float(abs(band.dynamicRange))
             let sign: Float = band.dynamicRange < 0 ? -1 : 1
             let base = b * bins
-            var most: Float = 0
+            var most: Float = 0, loudest: Float = 0
             // The band's own ATTACK / RELEASE, per hop.
             let att = Float(exp(-hopSeconds / max(band.attackMs * 0.001, hopSeconds * 0.25)))
             let rel = Float(exp(-hopSeconds / max(band.releaseMs * 0.001, hopSeconds * 0.25)))
@@ -400,6 +418,7 @@ final class PrismSpectralStage {
                     let coefficient = wanted > previous ? att : rel
                     let cut = wanted + coefficient * (previous - wanted)
                     env[base + k] = cut
+                    if !silentKey && weight[base + k] > 0.5 { loudest = max(loudest, resonancePower[k]) }
                     move = -min(span, cut)
                 } else {
                 var level: Float
@@ -425,7 +444,10 @@ final class PrismSpectralStage {
                 var e = env[base + k]
                 e = level > e ? level + att * (e - level) : level + rel * (e - level)
                 env[base + k] = e
-                if weight[base + k] > 0.5 { levelSum += 20 * log10f(max(e, 1e-6)); levelCount += 1 }
+                if weight[base + k] > 0.5 {
+                    levelSum += 20 * log10f(max(e, 1e-6)); levelCount += 1
+                    loudest = max(loudest, e * e)
+                }
                 guard e > kneeAmp else { continue }
                 move = min(PrismBand.dynamicMove(over: 20 * log10f(e) - thr), span) * sign * weight[base + k]
                 }
@@ -451,6 +473,7 @@ final class PrismSpectralStage {
                 }
             }
             moved[b] = most
+            heard[b] = loudest > 1e-12 ? 10 * log10f(loudest) : -120
             if band.autoThreshold && levelCount > 0 {
                 autoLevel[b] += (max(levelSum / levelCount, -90) - autoLevel[b]) * Float(1 - exp(-hopSeconds / 2))
             }

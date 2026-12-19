@@ -39,8 +39,9 @@ protocol PluginFaceSource: AnyObject {
     func faceApplyExtras(_ x: [String: [Double]])
     /// A line of text the face shows for the plug-in (FINISHER's reference name).
     var faceNote: String? { get }
-    /// A script to run about twenty times a second, while the face wants live data the plug-in
-    /// alone can't give (PRISM EQ's instances panel); nil the rest of the time.
+    /// A script to run about thirty times a second, while the face wants live data the plug-in
+    /// alone can't give (PRISM EQ's measured analyzer and movement, its instances panel); nil
+    /// the rest of the time.
     func faceLive(in session: Session?) -> String?
     /// The face went away (its window closed).
     func faceClosed()
@@ -250,6 +251,8 @@ final class PrismFaceSource: PluginFaceSource {
     let instance: PrismEQInstance
     /// The bottom bar's PRISM EQ key slides up the song's PRISM EQs (UI/PrismInstanceFeed.swift).
     private let others = PrismInstanceFeed()
+    /// The analyzer, movement and side chain menu, measured by the processor (UI/PrismFaceLive.swift).
+    private let live = PrismFaceLive()
     private weak var session: Session?
     init(_ instance: PrismEQInstance) { self.instance = instance }
 
@@ -260,6 +263,8 @@ final class PrismFaceSource: PluginFaceSource {
         case "OPEN INSTANCE":
             let i = Int(value)
             if others.sentIDs.indices.contains(i) { session?.openPluginWindow(others.sentIDs[i]) }
+        case "KEY":
+            live.pickKey(Int(value), slot: session.flatMap { faceSlot(in: $0) }, session: session)
         default:
             break
         }
@@ -267,8 +272,9 @@ final class PrismFaceSource: PluginFaceSource {
 
     func faceLive(in session: Session?) -> String? {
         self.session = session
-        guard let rows = others.rows(current: instance, session: session) else { return nil }
-        return "__dbf.others(\(PluginFaceWire.json(rows)))"
+        var js = live.script(instance, slot: session.flatMap { faceSlot(in: $0) }, session: session)
+        if let rows = others.rows(current: instance, session: session) { js += "__dbf.others(\(PluginFaceWire.json(rows)))" }
+        return js
     }
 
     func faceClosed() { others.watching = false }

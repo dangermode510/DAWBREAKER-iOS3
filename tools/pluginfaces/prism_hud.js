@@ -395,5 +395,36 @@ async function prismHUD(page, viewport) {
   await page.waitForTimeout(500);
   assert.equal(await isPainted('Drums'), false, '✕ slides the panel away');
   assert.ok((await acts()).includes('INSTANCES:0'), 'closing the panel stops the app sending');
+  // The side chain menu lists what the app sends (None, inputs, tracks) and picking one keys the slot.
+  await page.evaluate(() => __dbf.prismKeys(['None', 'Input 1-2', 'Input 1', 'Input 2', 'Kick', 'Lead Vox'], 0));
+  await tap('SC: None');
+  await tap('Kick');
+  assert.ok((await acts()).includes('KEY:4'), 'picking a track in SC keys the slot from it');
+  await page.evaluate(() => __dbf.prismKeys(['None', 'Input 1-2', 'Input 1', 'Input 2', 'Kick', 'Lead Vox'], 4));
+  await painted('SC: Kick');
+  // The analyzer, key, band levels and spectral movement are the processor's, and keep moving on
+  // their own (no sound fed to the page in between).
+  const measured = await face(() => {
+    const F = FACES.find(F => F.name === 'PRISM EQ');
+    __dbf.state({bands: [
+      {s: 0, used: 1, on: 1, sh: 0, f: 100, g: 0, q: 1, sl: 24, pl: 0, dy: 1, rg: -12, th: -30, ex: 1, sp: 1, rs: 0, dn: 50, at: 50, re: 50, tl: 1, au: 0, tf: 0, tlo: 20, thi: 20000},
+      {s: 1, used: 1, on: 1, sh: 0, f: 3000, g: 0, q: 1, sl: 24, pl: 0, dy: 1, rg: -6, th: -30, ex: 0, sp: 0, rs: 0, dn: 50, at: 50, re: 50, tl: 1, au: 0, tf: 0, tlo: 20, thi: 20000}],
+      phase: 0, an: 3, k: {SCALE: 100, OUTPUT: 0, PAN: 0}});
+    const N = 300, flat = v => Array.from({length: N}, () => v);
+    const sm = Array.from({length: N}, (_, i) => i > 40 && i < 80 ? -9 : 0);
+    const out = [];
+    for (const post of [-20, -40]) {
+      for (let k = 0; k < 40; k++) {
+        __dbf.prismLive({pre: flat(-18), post: flat(post), key: flat(-6), dm: {0: -9, 1: -4.5}, lv: {0: -6, 1: -21}, sm, ag: 0});
+        calc(F);
+      }
+      out.push({post: F.st.post[150], pre: F.st.pre[150], lv0: F.st.lv[0], lv1: F.st.lv[1], dm1: F.st.dm[1], mv: F.st.mv[60]});
+    }
+    return out;
+  });
+  assert.ok(Math.abs(measured[0].post + 20) < .5 && Math.abs(measured[1].post + 40) < 1, 'the output analyzer follows the processor without any sound fed to the page '+JSON.stringify(measured));
+  assert.ok(Math.abs(measured[1].pre + 18) < .5, 'the input analyzer is the processor\'s input');
+  assert.deepEqual([measured[1].lv0, measured[1].lv1, measured[1].dm1], [-6, -21, -4.5], 'band levels and movement are the processor\'s');
+  assert.ok(Math.abs(measured[1].mv + 9) < .01, 'the spectral band shows the spectral stage\'s movement');
 }
 module.exports = prismHUD;

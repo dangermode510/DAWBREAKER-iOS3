@@ -96,6 +96,10 @@ function sendChanges(){if(!F)return;syncWired();stSend();for(let j=0;j<F.P.lengt
   const w=F.wet;if(w!=null&&w!==sent.wet){sent.wet=w;post({t:'wet',v:w})}if(F.off!==sent.off){sent.off=F.off;post({t:'off',v:!!F.off})}}
 window.__dbf={
  /* PRISM EQ: the song's PRISM EQs for the instances panel (UI/PrismInstanceFeed.swift) */
+ /* PRISM EQ: what the processor measures (UI/PrismFaceLive.swift): analyzer, key, movement, levels */
+ prismLive(o){if(!F||F.name!=='PRISM EQ'||!F.E)return;o.n=((F.live&&F.live.n)||0)+1;o.at=performance.now();F.live=o;dirty=true},
+ /* PRISM EQ's side chain menu: None, the inputs, the song's tracks and auxes, and the slot's pick */
+ prismKeys(names,i){if(!F||F.name!=='PRISM EQ'||!F.E)return;F.scn=names;F.E.sc=i;F.stale=true;dirty=true},
  others(list){if(F&&F.name==='PRISM EQ'){if(!F.oth||F.oth.length!==list.length)F.stale=true;F.oth=list;dirty=true}},
  open(name,real){F=FACES.find(f=>f.name===name);if(!F){post({t:'error',m:'no face '+name});return}
   if(F.name==='SUPER SAMPLER'){postWave=new Float32Array(NF);postBins=new Float32Array(NS)}

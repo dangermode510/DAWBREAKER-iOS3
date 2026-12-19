@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-19): PRISM EQ side chain picker and a measured analyzer
+
+- The **SC** menu on PRISM EQ's bottom bar now picks the real side chain: **None**, **Input 1-2**, **Input 1**, **Input 2**, or any track or aux in the song. Bands set to **Ext** listen to it, in Dynamic and Spectral mode alike. Before, the menu only showed example names and never connected a key, so Ext bands heard nothing.
+- The analyzer, the side chain trace (orange), each band's movement and the level meter beside THRESH now show what the EQ actually measures, including the spectral stage's movement at each frequency. They keep moving in Spectral mode, and the analyzer reads true dBFS, so a full-scale sine sits at 0 dB.
+- Spectral bands low down (where the analysis is coarse) now move by their full range at their centre: a 60 Hz band set to −12 dB pulls a 60 Hz bass down by 11.7 dB at Resolution High, where it used to stop at 9.7 dB.
+
 ## What changed (2026-12-19): Insta-Master masters the whole song with a full chain
 
 - **Insta-Master** (the Master track's key in Quick Track) now builds a complete mastering chain on the master from the stock plug-ins, each one set from what your song actually sounds like: **CONSOLE E** (input level, rumble cut, mud and edge cuts), **DEFUSE** (tames harsh ringing), **BUS COMP** (glue: about 1–2 dB on the loud parts), **VINTAGE TUBE EQ** (weight and air where the song lacks them), **SCORCH** (tube and tape warmth), **FINISHER** (tone, loudness, mono-safe bass, true-peak ceiling) and **LUFS METER** (the delivery check).

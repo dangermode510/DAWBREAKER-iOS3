@@ -269,6 +269,43 @@ extension SelfTest {
         let unkeyed = prismSineGain(patch([keyed]), hz: 1000, amplitude: 0.5, seconds: 1.2)
         check(keyedOut.left < -6 && abs(unkeyed.left) < 0.5,
               "R PRISM SPECTRAL: a KEY EXT band must move with the key, not its input (keyed \(keyedOut.left), own loud input \(unkeyed.left))")
+        // The face's meter and movement come from the processor: a KEY EXT spectral band reports what
+        // its key brings (dB) and how far it moved; with the key gone it hears nothing.
+        do {
+            let wasOffline = RenderContext.offline
+            RenderContext.offline = true
+            defer { RenderContext.offline = wasOffline }
+            let p = PrismEQProcessor()
+            p.prepare(sampleRate: rate, maximumFrames: 128)
+            p.publish(patch([keyed]), solo: nil)
+            let l = UnsafeMutablePointer<Float>.allocate(capacity: 128), r = UnsafeMutablePointer<Float>.allocate(capacity: 128)
+            let kl = UnsafeMutablePointer<Float>.allocate(capacity: 128)
+            defer { l.deallocate(); r.deallocate(); kl.deallocate() }
+            func play(blocks: Int, key: Bool, from start: Int) {
+                for b in 0..<blocks {
+                    for i in 0..<128 {
+                        let n = start + b * 128 + i
+                        l[i] = Float(0.05 * sin(2 * Double.pi * 1000 * Double(n) / rate)); r[i] = l[i]
+                        kl[i] = Float(0.5 * sin(2 * Double.pi * 1000 * Double(n) / rate))
+                    }
+                    if key { p.setSidechain(left: kl, right: kl, frames: 128) }
+                    p.process(StereoBlock(left: l, right: r, frames: 128))
+                }
+            }
+            play(blocks: 300, key: true, from: 0)
+            let heard = p.mailbox.readLevels()[0], moved = p.mailbox.readDynamicGains()[0]
+            check(abs(heard - 20 * log10f(0.5)) < 3 && moved < -6,
+                  "R PRISM SPECTRAL: the face reads the key's level and the band's movement from the processor (heard \(heard) dB, moved \(moved) dB)")
+            play(blocks: 300, key: false, from: 300 * 128)
+            check(p.mailbox.readLevels()[0] < -90, "R PRISM SPECTRAL: with the key gone the band hears nothing (\(p.mailbox.readLevels()[0]) dB)")
+        }
+        // A low band between two FFT bins still moves by its full range at its centre (RESOLUTION HIGH).
+        var between = spec
+        between.frequency = 60; between.q = 1; between.threshold = -40; between.dynamicRange = -12; between.spectralTilt = false
+        let lowOut = prismRun(patch([between], { $0.resolution = 2 }), seconds: 2, input: { n in
+            let x = Float(0.25 * sin(2 * Double.pi * 60 * Double(n) / rate)); return (x, x) })
+        let lowDepth = prismTone(lowOut.left, hz: 60, from: 48_000, to: 96_000) - 20 * log10(0.25)
+        check(lowDepth < -10.5, "R PRISM SPECTRAL: a 60 Hz band reaches its range at its centre (moved \(lowDepth) dB of -12)")
         // RESONANCE: no extra latency, no whole-spectrum auto band creation, and no boost.
         var res = spec
         res.resonance = true; res.spectralDensity = 50; res.frequency = 3000; res.q = 3; res.threshold = -40

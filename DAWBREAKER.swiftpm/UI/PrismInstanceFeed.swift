@@ -4,7 +4,7 @@ import Foundation
 // MARK: - The song's PRISM EQs for the face's instances panel
 //
 // While a PRISM EQ face has its instances panel up (the bottom bar's PRISM EQ key), this keeps
-// every instance's input tap open and, about twenty times a second, hands the face each one's
+// every instance's input tap open and, about thirty times a second, hands the face each one's
 // track, slot, bands and a 96-point log spectrum of its input (20 Hz…20 kHz, dB). The face adds
 // each one's own curve to show what it sends on, and glows red where the picked one piles up on
 // another (dbface_f7.js `drawInstances`). Everything stops, taps closed, when the panel closes or
@@ -13,6 +13,8 @@ import Foundation
 @MainActor
 final class PrismInstanceFeed {
     static let points = 96
+    /// 20 Hz…20 kHz on a log scale.
+    private static let grid = (0..<points).map { KitCurve.logHz($0, of: points) }
     private static let window = 2048
 
     @MainActor private final class Tap {
@@ -101,16 +103,8 @@ final class PrismInstanceFeed {
         }
         var win = [Float](repeating: 0, count: Self.window)
         for i in 0..<Self.window { win[i] = t.mono[(t.at + i) % Self.window] * hann[i] }
-        let mags = fft.magnitudes(win), size = Double(fft.n), top = mags.count - 1
-        let bin = { (hz: Double) in min(top, max(1, Int(hz / max(rate, 1) * size))) }
-        return (0..<Self.points).map { p in
-            // The loudest FFT bin between this point and the next (half a step each side).
-            let lo = bin(KitCurve.logHz(p, of: Self.points) * pow(1000, -0.5 / Double(Self.points - 1)))
-            let hi = max(lo, bin(KitCurve.logHz(p, of: Self.points) * pow(1000, 0.5 / Double(Self.points - 1))))
-            var m: Float = 0
-            for k in lo...hi { m = max(m, mags[k]) }
-            let db = 20 * log10(Double(max(m / Float(fft.n) * 4, 1e-6)))
-            return (db * 10).rounded() / 10
-        }
+        let scale = 4 / Float(fft.n)
+        let dB = fft.magnitudes(win).map { 20 * log10(max($0 * scale, 1e-6)) }
+        return PrismFaceLive.onGrid(dB, binHz: rate / Double(fft.n), signed: false, frequencies: Self.grid)
     }
 }

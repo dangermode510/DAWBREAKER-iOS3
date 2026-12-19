@@ -1081,6 +1081,9 @@ final class PrismMailbox {
     private let automated: UnsafeMutablePointer<Bool>
     /// Live dynamic movement (dB) of every band, written by the audio thread.
     private let dynamicGain: UnsafeMutablePointer<Float>
+    /// What every dynamic band's detector hears now (dB, the level its THRESHOLD is set against),
+    /// written by the audio thread; −120 for a band that isn't dynamic.
+    private let levels: UnsafeMutablePointer<Float>
     /// The automated values the audio thread runs with (NaN = none), written by the audio thread.
     private let automatedValues: UnsafeMutablePointer<Double>
     /// The spectral stage's live movement per FFT bin (dB), and how many bins are live (0 = none).
@@ -1103,6 +1106,8 @@ final class PrismMailbox {
         automated.initialize(repeating: false, count: PrismParam.count)
         dynamicGain = .allocate(capacity: PrismPatch.bandCount)
         dynamicGain.initialize(repeating: 0, count: PrismPatch.bandCount)
+        levels = .allocate(capacity: PrismPatch.bandCount)
+        levels.initialize(repeating: -120, count: PrismPatch.bandCount)
         automatedValues = .allocate(capacity: PrismParam.count)
         automatedValues.initialize(repeating: .nan, count: PrismParam.count)
         spectralCurve = .allocate(capacity: PrismSpectral.maxBins)
@@ -1113,6 +1118,7 @@ final class PrismMailbox {
         bands.deinitialize(count: PrismPatch.bandCount); bands.deallocate()
         automated.deallocate()
         dynamicGain.deallocate()
+        levels.deallocate()
         automatedValues.deallocate()
         spectralCurve.deallocate()
     }
@@ -1181,6 +1187,11 @@ final class PrismMailbox {
         lock.withLock { Array(UnsafeBufferPointer(start: dynamicGain, count: PrismPatch.bandCount)) }
     }
 
+    /// Main thread: what each band's detector hears now (dB; −120 = not dynamic).
+    func readLevels() -> [Float] {
+        lock.withLock { Array(UnsafeBufferPointer(start: levels, count: PrismPatch.bandCount)) }
+    }
+
     /// Main thread: the automated value of every parameter (NaN = not automated).
     func readAutomatedValues() -> [Double] {
         lock.withLock { Array(UnsafeBufferPointer(start: automatedValues, count: PrismParam.count)) }
@@ -1197,7 +1208,7 @@ final class PrismMailbox {
     /// Audio thread. Copies new settings when there are any; writes the readback. Never waits.
     @inline(__always) func exchange(seen: inout UInt64, bands out: UnsafeMutablePointer<PrismBand>,
                                     globals g: inout PrismGlobals, automated mask: UnsafeMutablePointer<Bool>,
-                                    dynamic: UnsafePointer<Float>, values: UnsafePointer<Double>,
+                                    dynamic: UnsafePointer<Float>, levels heard: UnsafePointer<Float>, values: UnsafePointer<Double>,
                                     linear: inout PrismLinearEngine?, spectral: inout PrismSpectralStage?,
                                     curve: UnsafePointer<Float>?, curveBins: Int, autoGain: Float) -> Bool {
         guard lock.tryLock() else { return false }
@@ -1212,6 +1223,7 @@ final class PrismMailbox {
             changed = true
         }
         dynamicGain.update(from: dynamic, count: PrismPatch.bandCount)
+        levels.update(from: heard, count: PrismPatch.bandCount)
         automatedValues.update(from: values, count: PrismParam.count)
         if let curve, curveBins > 0 {
             spectralCurve.update(from: curve, count: min(curveBins, PrismSpectral.maxBins))
@@ -1357,6 +1369,8 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
     /// asks for (the same except in LINEAR PHASE, where it is applied one latency later).
     private let dynamicGain: UnsafeMutablePointer<Float>
     private let detectGain: UnsafeMutablePointer<Float>
+    /// What each dynamic band's detector hears (dB), for the face's threshold meter.
+    private let heard: UnsafeMutablePointer<Float>
     /// Each band's detector attack and release coefficients (from its ATTACK / RELEASE).
     private let attackCoef: UnsafeMutablePointer<Float>
     private let releaseCoef: UnsafeMutablePointer<Float>
@@ -1427,6 +1441,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         envelope = .allocate(capacity: n); envelope.initialize(repeating: 0, count: n)
         dynamicGain = .allocate(capacity: n); dynamicGain.initialize(repeating: 0, count: n)
         detectGain = .allocate(capacity: n); detectGain.initialize(repeating: 0, count: n)
+        heard = .allocate(capacity: n); heard.initialize(repeating: -120, count: n)
         attackCoef = .allocate(capacity: n); attackCoef.initialize(repeating: 0.99, count: n)
         releaseCoef = .allocate(capacity: n); releaseCoef.initialize(repeating: 0.999, count: n)
         dcIn = .allocate(capacity: n * 2); dcIn.initialize(repeating: 0, count: n * 2)
@@ -1450,7 +1465,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         needsDesign.deallocate(); live.deallocate(); targetLogF.deallocate(); targetLogQ.deallocate(); designedGain.deallocate()
         sections.deallocate(); sectionCount.deallocate(); lanes.deallocate()
         detector.deallocate(); detectorLanes.deallocate(); detector2.deallocate(); detectorLanes2.deallocate(); autoLevel.deallocate()
-        envelope.deallocate(); dynamicGain.deallocate(); detectGain.deallocate()
+        envelope.deallocate(); dynamicGain.deallocate(); detectGain.deallocate(); heard.deallocate()
         attackCoef.deallocate(); releaseCoef.deallocate()
         dcIn.deallocate(); dcOut.deallocate(); colorL.deallocate(); colorR.deallocate(); work.deallocate(); autoScratch.deallocate()
         preScratch.deallocate()
@@ -1463,9 +1478,9 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         let n = Self.bands, m = PrismEQMath.maxSections
         var bytes = 2 * n * MemoryLayout<PrismBand>.stride + n * m * MemoryLayout<PrismSection>.stride
             + n * m * 2 * MemoryLayout<PrismSection.Lane>.stride + n * (MemoryLayout<PrismSection>.stride + 2 * MemoryLayout<PrismSection.Lane>.stride)
-            + n * (3 * 8 + 2 + 8) + n * 4 * 4 + n * 2 * 2 * 4 + 2 * Self.subBlock * 4 + m * MemoryLayout<PrismSection>.stride
+            + n * (3 * 8 + 2 + 8) + n * 5 * 4 + n * 2 * 2 * 4 + 2 * Self.subBlock * 4 + m * MemoryLayout<PrismSection>.stride
             + 2 * PrismParam.count * 9 + preCapacity * 4 + 3 * PrismAnalyzerTap.size * 4
-        bytes += PrismSpectral.maxBins * 4 + PrismPatch.bandCount * MemoryLayout<PrismBand>.stride + PrismParam.count * 10   // mailbox
+        bytes += PrismSpectral.maxBins * 4 + PrismPatch.bandCount * 4 + PrismPatch.bandCount * MemoryLayout<PrismBand>.stride + PrismParam.count * 10   // mailbox
         if let linear { bytes += linear.memoryBytes }
         if let spectralStage { bytes += spectralStage.memoryBytes }
         return bytes
@@ -1519,6 +1534,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         autoLevel.update(repeating: -60, count: n)
         envelope.update(repeating: 0, count: n)
         dynamicGain.update(repeating: 0, count: n)
+        heard.update(repeating: -120, count: n)
         detectGain.update(repeating: 0, count: n)
         dcIn.update(repeating: 0, count: n * 2); dcOut.update(repeating: 0, count: n * 2)
         soloL = PrismSection.Lane(); soloR = PrismSection.Lane()
@@ -1596,7 +1612,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
                 }
             }
             if t.dynamic != r.dynamic || t.externalKey != r.externalKey || t.spectral != r.spectral {
-                envelope[b] = 0; dynamicGain[b] = 0; detectGain[b] = 0; autoLevel[b] = -60
+                envelope[b] = 0; dynamicGain[b] = 0; detectGain[b] = 0; autoLevel[b] = -60; heard[b] = -120
                 (detectorLanes + b * 2).update(repeating: PrismSection.Lane(), count: 2)
                 (detectorLanes2 + b * 2).update(repeating: PrismSection.Lane(), count: 2)
             }
@@ -1627,7 +1643,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         faceTap?.writeInput(block)
         let stage = runningSpectral ? spectralStage : nil
         let received = mailbox.exchange(seen: &seen, bands: target, globals: &mailGlobals, automated: automatedMask,
-                                        dynamic: dynamicGain, values: autoValues, linear: &linear, spectral: &spectralStage,
+                                        dynamic: dynamicGain, levels: heard, values: autoValues, linear: &linear, spectral: &spectralStage,
                                         curve: stage?.curvePointer, curveBins: stage?.bins ?? 0, autoGain: Float(globals.autoGain ? autoGainDB : 0))
         if received {
             // A lane that went away hands the parameter back to the face.
@@ -1732,7 +1748,10 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         }
         if runningSpectral, let spectralStage {
             spectralStage.process(L, R, keyL: keyL, keyR: keyR, frames: frames, bands: running, options: globals.options)
-            for b in 0..<Self.bands where running[b].spectralDynamic { dynamicGain[b] = spectralStage.movement(band: b) }
+            for b in 0..<Self.bands where running[b].spectralDynamic {
+                dynamicGain[b] = spectralStage.movement(band: b)
+                heard[b] = spectralStage.level(band: b)
+            }
             var s = 0
             while s < frames {
                 let n = min(Self.subBlock, frames - s)
@@ -1878,6 +1897,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
     @inline(__always) private func updateDynamicGain(_ b: Int, _ t: PrismBand, _ env: Float, frames: Int, delayed: Bool) {
         envelope[b] = env
         let levelDB = env > 1e-6 ? 20 * log10f(env) : -120
+        heard[b] = levelDB
         var threshold = Float(t.threshold)
         if t.autoThreshold {
             // AUTO: the threshold rides 3 dB over the band's own trigger level averaged over ~2 s,
