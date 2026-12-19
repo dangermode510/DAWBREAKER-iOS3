@@ -19,6 +19,10 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
 
 - In Settings › App › Appearance › Workspace Background, dragging the hue slider fades the Settings window and its dimming away, so the new color shows live across the whole app. Lift your finger and Settings fades straight back.
 
+## What changed (2026-12-18): PRISM EQ band menu with stereo placement
+
+Right-click or Control-click a band's node (or its card), or tap it with two fingers, to open the band's menu. Pick **Stereo**, **Left**, **Right**, **Mid** or **Side** to choose which part of the stereo image the band works on; the node shows L, R, M or S. The same menu turns the band off or on, switches Dynamic and Spectral, and deletes the band.
+
 ## What changed (2026-12-18): PRISM EQ band card dynamics laid out for touch
 
 - With Dynamic or Spectral on, the band card opens a dynamics section between GAIN and Q. **THRESH** is a slider with the band's live level beside it, which turns red above the threshold. **ATTACK** and **RELEASE** are rings under it.

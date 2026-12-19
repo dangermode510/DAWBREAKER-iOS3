@@ -331,6 +331,18 @@ function up(e){
  held=-1;
  end();
 }
+/* A face's context menu (PRISM EQ's band menu, F.ctx): right-click or Control-click with a pointer,
+   or a two-finger tap on the screen (both fingers down within 0.3 s, lifted within 0.5 s, still). */
+const tap2={ids:new Map(),t:0,q:null,moved:false,armed:false};
+function ctxAt(q){if(!F||!F.ctx)return false;if(F.st)F.st.dr=null;F.menu=null;begin();const ok=F.ctx(F,q[0],q[1]);F.stale=true;dirty=true;end();return ok}
+function ctxDown(e){if(!F||!F.ctx)return false;const p=xy(e),q=[p[0]*SW/W,p[1]*SW/W];
+ if(e.pointerType!=='touch'&&(e.button===2||e.ctrlKey)){e.preventDefault();ctxAt(q);return true}
+ if(e.pointerType==='touch'){const now=performance.now();if(!tap2.ids.size){tap2.t=now;tap2.q=q;tap2.moved=false;tap2.armed=false}
+  tap2.ids.set(e.pointerId,[e.clientX,e.clientY]);tap2.armed=tap2.ids.size===2&&now-tap2.t<300}
+ return false}
+function ctxMove(e){const a=tap2.ids.get(e.pointerId);if(a&&Math.hypot(e.clientX-a[0],e.clientY-a[1])>12)tap2.moved=true}
+function ctxUp(e){if(!tap2.ids.has(e.pointerId))return;tap2.ids.delete(e.pointerId);if(tap2.ids.size)return;
+ if(e.type==='pointerup'&&tap2.armed&&!tap2.moved&&performance.now()-tap2.t<500)ctxAt(tap2.q);tap2.armed=false}
 function wheel(e){if(!F)return;const q=xy(e).map(v=>v*SW/W);
  if (F.name==='PRISM EQ' && (F.menu || frontHit(F.hudHits,q)))return;
  const h=F.hits?.find(z=>z.ptr&&z.ptr.pinch&&(F.name!=='PRISM EQ'||inr(q,z.x,z.y,z.w,z.h)));if(h){begin();h.ptr.pinch(F,Math.exp(-e.deltaY*.002),{});F.stale=true;dirty=true;end();e.preventDefault()}}
@@ -340,6 +352,6 @@ function frame(){requestAnimationFrame(frame);if(!F)return;
  if(fresh){fresh=false;S.upd(total/SR);if(tempo)S.b=S.t*tempo/60;F.gq=null;F.gr=null;if(F.st){F.st.tk=null;F.st.pk0=null}dirty=true}
  if(!dirty)return;dirty=false;syncWired();try{paint(F,cv,ch,k)}catch(e){post({t:'error',m:F.name+': '+e.message})}sendChanges()}
 addEventListener('DOMContentLoaded',()=>{cv=document.getElementById('fc');size();addEventListener('resize',size);
- cv.addEventListener('pointerdown',down);cv.addEventListener('pointermove',move);cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);cv.addEventListener('wheel',wheel,{passive:false});
+ cv.addEventListener('pointerdown',e=>{if(!ctxDown(e))down(e)});cv.addEventListener('pointermove',e=>{ctxMove(e);move(e)});cv.addEventListener('pointerup',e=>{up(e);ctxUp(e)});cv.addEventListener('pointercancel',e=>{up(e);ctxUp(e)});cv.addEventListener('contextmenu',e=>e.preventDefault());cv.addEventListener('wheel',wheel,{passive:false});
  requestAnimationFrame(frame);post({t:'ready'})});
 })();

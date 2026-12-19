@@ -20,7 +20,7 @@ const geo=(F,w,h)=>{const l=36,r=36,ph=h-18-(F.E.piano?30:0),pw=w-l-r,R_=F.E.rng
 const npt=(F,b,G)=>[G.x(b.f),G.y(G_(b.sh)?sg_(F,b):0)],snapN=f=>440*2**(Math.round(12*Math.log2(f/440))/12),nn=f=>{const m=Math.round(69+12*Math.log2(f/440));return NN[((m%12)+12)%12]+(Math.floor(m/12)-1)};
 const peaks=(F,G)=>{const a=F.st.post,c=[];for(let i=6;i<N-6;i++){let p=1;for(let k=1;k<6;k++)if(a[i]<a[i-k]||a[i]<a[i+k])p=0;if(p)c.push([a[i]+us[i]*20,i])}return c.sort((x,y)=>y[0]-x[0]).slice(0,9).map(q=>q[1])};
 const tl=(F,i)=>Math.log2(fr[i]/1000)*[0,1.5,3,4.5,6][F.E.tlt];
-function DISP(g,w,h,F){const E=F.E,s=calc(F),G=geo(F,w,h),R_=E.rng;
+function DISP(g,w,h,F){const E=F.E,s=calc(F),G=geo(F,w,h),R_=E.rng;F.lastG=G;
  g.save();g.translate(G.l,0);aHz(g,G.pw,G.ph);g.restore();for(let k=-3;k<=3;k++){const d=k*R_/3,y=G.y(d);sg(g,G.l,y,G.l+G.pw,y,k?GRD:GR2);T(g,d>0?'+'+d:d,G.l+G.pw+5,y,11.5,SA,'left',500)}const fl=[-60,-96,-120][E.arg];for(let d=0;d>=fl;d-=E.arg?24:12)T(g,d,G.l-5,G.sy(d),11,DIM,'right',500);
  g.save();g.beginPath();g.rect(G.l,0,G.pw,G.ph);g.clip();const P=(a,c,lw,fill)=>pl(g,N-1,(u,i)=>[G.l+us[i]*G.pw,G.sy(a[i]+tl(F,i))],c,lw,G.ph,fill);
  if(E.inst)OTH.forEach((n,q)=>{if(!E.ov[q])return;const o=i=>raw(i)-Math.abs(us[i]-[.62,.12,.45][q])*38-4+Math.sin(i*.5+q)*2;pl(g,N-1,(u,i)=>[G.l+us[i]*G.pw,G.sy(o(i)+tl(F,i))],A(['#c79ab8','#d39a5e','#a9c48d'][q],.75),1.2);for(let i=0;i<N;i++)if(Math.abs(o(i)-s.post[i])<4&&s.post[i]>-58)bx(g,G.l+us[i]*G.pw,G.ph-6,G.pw/N+1,5,'#ff5a48')});
@@ -72,6 +72,7 @@ const chips=(g,F,x,y,w,h)=>{const E=F.E,n=E.bands.length,av=w-128,cw=Math.min(11
 function drawBandHUD(g,F,G,width) {
   const hits = F.hudHits || (F.hudHits = []);
   hits.length = 0;
+  F.hudRect = null;
   const E = F.E, band = E.bands[E.sel];
   if (!band) return;
   const plot = F.items.find(item => item.fn === DISP);
@@ -90,6 +91,7 @@ function drawBandHUD(g,F,G,width) {
   const tint = pc(E.sel);
   rr(g,x,y,w,h,18,'rgba(28,31,38,.92)','rgba(255,255,255,.28)',1);
   rr(g,x+1,y+1,w-2,h-2,17,null,A(tint,.32),1);
+  F.hudRect = {x,y,w,h};
   hits.push({x,y,w,h,ns:1,fn() {}}); // Card padding consumes a press too.
   const button = (dx,dy,width,text,on,action,ns=false,height=36,size=13) => {
     key(g,x+dx,y+dy,width,height,text,on,tint,size);
@@ -216,5 +218,25 @@ function drawBandHUD(g,F,G,width) {
   }
   g.restore();
 }
+// Right-click, Control-click or a two-finger tap (dbface_host.js) on a band's node or on its card:
+// the band's menu, with its stereo placement first. Face units in; false when nothing is there.
+const PLN=['Stereo','Left','Right','Mid','Side'];
+function bandMenu(F,qx,qy) {
+  const E=F.E, plot=F.items&&F.items.find(item=>item.fn===DISP), G=F.lastG;
+  if(!plot||!G)return false;
+  const r=F.hudRect, onCard=r&&qx>=r.x&&qx<=r.x+r.w&&qy>=r.y&&qy<=r.y+r.h;
+  const i=onCard?E.sel:hit(F,qx-plot.x-6,qy-plot.y-(plot.ty||6),G);
+  const b=E.bands[i];
+  if(!b)return false;
+  if(!onCard){E.sel=i;E.multi=[];}
+  const items=[...pick(PLN,b.pl,k=>{b.pl=k;F.ver++},'Band '+(i+1)+' placement'),
+    {h:'Band '+(i+1)},
+    {t:b.on?'Turn off':'Turn on',fn:()=>{b.on=+!b.on;F.ver++}},
+    ...(G_(b.sh)?[{t:b.dy?'Dynamic: on':'Dynamic: off',on:!!b.dy,fn:()=>{b.dy=+!b.dy;if(b.dy)E.hx=1;else{b.sp=0;b.rs=0}F.ver++}},
+      {t:b.dy&&b.sp?'Spectral: on':'Spectral: off',on:!!(b.dy&&b.sp),fn:()=>{b.sp=+!(b.sp&&b.dy);b.dy=1;if(b.sp)E.hx=1;else b.rs=0;F.ver++}}]:[]),
+    {t:'Delete band',fn:()=>{E.bands.splice(i,1);E.sel=-1;E.multi=[];F.ver++}}];
+  F.menu={x:qx,y:qy+8,w:190,cols:[items]};F.ver++;
+  return true;
+}
 const matchBar=(g,F,x,y,w,h)=>{const E=F.E,ms=['Sidechain',...OTH.map(o=>o+' (Prism EQ)')];lab(g,'Match to',x+14,y+12);mn(g,F,x+14,y+22,190,32,ms[E.mref],()=>[pick(ms,E.mref,i=>{E.mref=i;F.st.mf=0},'Reference')]);T(g,E.mref===0&&!E.sc?'no sidechain key yet':'play both to learn',x+14,y+68,11.5,DIM,'left',500);tk(g,F,x+216,y+22,94,32,E.mln?'Learning':'Learn',E.mln,()=>E.mln=+!E.mln,1,'#e0685a');lab(g,'Smooth',x+324,y+12);seg(g,F,x+324,y+22,214,32,SMO,E.msm,i=>E.msm=i);dial(g,F,'AMOUNT',x+544,y-8,88,h+10,'AMOUNT');dial(g,F,'BANDS',x+632,y-8,88,h+10,'BANDS');lab(g,'Put in',x+730,y+12);seg(g,F,x+730,y+22,212,32,['Free slots','Replace all'],E.mrep,i=>E.mrep=i);tk(g,F,x+954,y+22,118,32,'Apply',!!F.st.mt,()=>{if(!F.st.mt){say(F,'Press Learn first');return}const n=E.mrep?24:24-E.bands.length,f=fit(F.st.mt,Math.min(n,Math.round(F.g('BANDS'))));if(E.mrep)E.bands=[];f.forEach(b=>E.bands.push(b));E.sel=-1;E.match=0;E.mln=0;F.ver++;say(F,f.length+' bands matched')});tk(g,F,x+1082,y+22,w-1094,32,'Clear',0,()=>{F.st.mf=0;F.st.mt=null},1)};
-sface('PRISM EQ',IC,SA,'24-band dynamic and spectral EQ','FREQ,10,30000,1000,Hz,L;GAIN,-36,36,0,dB;Q,0.1,40,0.707,,L;THRESH,-80,0,-30,dB;DYN RANGE,-24,24,-6,dB;DENSITY,0,100,50,%;ATTACK,0.5,500,15,ms,L;RELEASE,5,5000,150,ms,L;SCALE,0,200,100,%;OUTPUT,-24,24,0,dB;PAN,-100,100,0,;AMOUNT,0,200,100,%;BANDS,1,24,8,int',F=>{sync(F);const E=F.E;return C([54,Pl('',null,{extra:modeBar})],[44,Pl('',null,{extra:toolBar})],[1,R([1,Sc('',DISP,{ptr})],[164,C(...(E.match?[]:[[1,Sc('',MET2)]]),[E.match?1:236,Pl('',['SCALE','OUTPUT','PAN'],{cols:2,big:18,extra:(g,F,x,y,w,h)=>{tk(g,F,x+w/2+10,y+h*3/4-17,w/2-20,34,'Ø',E.inv,()=>E.inv=+!E.inv);}})])])],...(E.match?[[92,Pl('',null,{extra:matchBar})]]:[]),[44,Pl('',null,{extra:chips})])},{E:fresh(),ver:0,fresh,idea:'Everything the app’s Prism EQ does: 24 bands, dynamic, spectral and resonance modes, sidechain key, three phase modes, EQ Match, Sketch, Grab, piano and the other-instances view.'})}
+sface('PRISM EQ',IC,SA,'24-band dynamic and spectral EQ','FREQ,10,30000,1000,Hz,L;GAIN,-36,36,0,dB;Q,0.1,40,0.707,,L;THRESH,-80,0,-30,dB;DYN RANGE,-24,24,-6,dB;DENSITY,0,100,50,%;ATTACK,0.5,500,15,ms,L;RELEASE,5,5000,150,ms,L;SCALE,0,200,100,%;OUTPUT,-24,24,0,dB;PAN,-100,100,0,;AMOUNT,0,200,100,%;BANDS,1,24,8,int',F=>{sync(F);const E=F.E;return C([54,Pl('',null,{extra:modeBar})],[44,Pl('',null,{extra:toolBar})],[1,R([1,Sc('',DISP,{ptr})],[164,C(...(E.match?[]:[[1,Sc('',MET2)]]),[E.match?1:236,Pl('',['SCALE','OUTPUT','PAN'],{cols:2,big:18,extra:(g,F,x,y,w,h)=>{tk(g,F,x+w/2+10,y+h*3/4-17,w/2-20,34,'Ø',E.inv,()=>E.inv=+!E.inv);}})])])],...(E.match?[[92,Pl('',null,{extra:matchBar})]]:[]),[44,Pl('',null,{extra:chips})])},{E:fresh(),ver:0,fresh,ctx:bandMenu,idea:'Everything the app’s Prism EQ does: 24 bands, dynamic, spectral and resonance modes, sidechain key, three phase modes, EQ Match, Sketch, Grab, piano and the other-instances view.'})}

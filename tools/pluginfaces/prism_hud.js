@@ -193,5 +193,31 @@ async function prismHUD(page, viewport) {
   await page.evaluate(s=>__dbf.state(s),{...withNewBand,bands:[...withNewBand.bands].reverse()});
   await tap('High cut');
   assert.deepEqual((await state()).bands.map(b=>[b.s,b.sh]),[[0,4],[5,0]],'menu follows selected band after patch sorts slots');
+  // Right-click on a band's node opens its menu with the stereo placements.
+  const nodeOf = slot => page.evaluate(slot => {
+    const f = FACES.find(f => f.name === 'PRISM EQ'), i = f.E.bands.findIndex(b => b.s === slot);
+    const plot = f.hits.find(h => h.ptr && h.ptr.pinch);   // the graph's own touch area
+    const [x, y] = [f.lastG.x(f.E.bands[i].f), f.lastG.y(0)];
+    const r = document.querySelector('#fc').getBoundingClientRect(), k = r.width / SW;
+    const G_ = b => b.sh <= 2 || b.sh === 7 || b.sh === 8;
+    const yy = G_(f.E.bands[i]) ? f.lastG.y(f.E.bands[i].g * f.g('SCALE') / 100) : f.lastG.y(0);
+    return {x: r.left + (plot.x + 6 + x) * k, y: r.top + (plot.y + 6 + yy) * k};
+  }, slot);
+  const bell = await nodeOf(5);
+  await page.mouse.click(bell.x, bell.y, {button: 'right'});
+  await tap('Left');
+  assert.deepEqual((await state()).bands.map(b=>[b.s,b.pl]),[[0,0],[5,1]],'right-click menu sets the band placement');
+  // A two-finger tap on a node opens the same menu.
+  const fingers = await page.context().newCDPSession(page);
+  const t = (type,points) => fingers.send('Input.dispatchTouchEvent',{type,touchPoints:points});
+  const at = await nodeOf(5);
+  await t('touchStart',[{x:at.x,y:at.y,id:1}]);
+  await t('touchStart',[{x:at.x,y:at.y,id:1},{x:at.x+40,y:at.y,id:2}]);
+  await t('touchEnd',[{x:at.x,y:at.y,id:1}]);
+  await t('touchEnd',[]);
+  await fingers.detach();
+  await tap('Mid');
+  assert.deepEqual((await state()).bands.map(b=>[b.s,b.pl]),[[0,0],[5,3]],'two-finger tap menu sets the band placement');
+  assert.equal((await state()).bands.length, 2, 'the menu adds no band');
 }
 module.exports = prismHUD;
