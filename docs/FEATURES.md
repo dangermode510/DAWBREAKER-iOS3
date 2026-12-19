@@ -4,6 +4,7 @@
 
 ## PRISM EQ band controls
 
+- **Next build:** analyzer pre / post spectra + sidechain key line drawn again on the graph (dbface_f7.js DISP; they had been removed with the card rework); the band card drops by half the free space under its node.
 - **Next build:** band card Dynamic / Spectral keys + » / « dynamics row (THRESH, RANGE, ATTACK, RELEASE, DENSITY, Resonance) in Resources/PluginFaces/dbface_f7.js; per-band `attackMs` / `releaseMs` in `PrismBand` (patch-wide ATTACK / RELEASE removed), per-band detector coefficients in Engine/PrismEQDSP.swift; spectral DENSITY groups neighbouring bins (`PrismSpectral.densityRadius`, 0–4 bins); single tap on the graph closes the card, double tap adds a band (one-tap add removed from dbface_host.js). Checks: tools/pluginfaces/prism_hud.js, behave.js, prism_main.swift.
 - **Next build.** The graph, selected-band card and open menu each handle their own touches. Band edits refresh the response curve with the transport stopped. Browser regression coverage exercises the controls at their painted positions at two window sizes. Physical iPad verification is pending.
 

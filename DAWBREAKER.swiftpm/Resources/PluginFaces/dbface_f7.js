@@ -25,7 +25,8 @@ function DISP(g,w,h,F){const E=F.E,s=calc(F),G=geo(F,w,h),R_=E.rng;
  g.save();g.beginPath();g.rect(G.l,0,G.pw,G.ph);g.clip();const P=(a,c,lw,fill)=>pl(g,N-1,(u,i)=>[G.l+us[i]*G.pw,G.sy(a[i]+tl(F,i))],c,lw,G.ph,fill);
  if(E.inst)OTH.forEach((n,q)=>{if(!E.ov[q])return;const o=i=>raw(i)-Math.abs(us[i]-[.62,.12,.45][q])*38-4+Math.sin(i*.5+q)*2;pl(g,N-1,(u,i)=>[G.l+us[i]*G.pw,G.sy(o(i)+tl(F,i))],A(['#c79ab8','#d39a5e','#a9c48d'][q],.75),1.2);for(let i=0;i<N;i++)if(Math.abs(o(i)-s.post[i])<4&&s.post[i]>-58)bx(g,G.l+us[i]*G.pw,G.ph-6,G.pw/N+1,5,'#ff5a48')});
 
- /* Analyzer overlays intentionally hidden in the primary graph. */
+ /* the analyzer: pre (soft white) and post (accent) spectra, and the sidechain key when an Ext band listens to it */
+ if(E.an===1||E.an===3)P(s.pre,'rgba(255,255,255,.25)',1,'rgba(255,255,255,.07)');if(E.an>=2)P(s.post,A(F.a,.8),1.2,gv(g,0,G.ph,A(F.a,.42),A(F.a,.04)));if(E.sc&&E.an&&E.bands.some(b=>b.dy&&b.ex)){pl(g,N-1,(u,i)=>[G.l+us[i]*G.pw,G.sy(raw(i)-(fr[i]>180?Math.log2(fr[i]/180)*24:0)+4+tl(F,i))],A('#e0894f',.85),1.3)}
  if(E.solo!=null&&E.bands[E.solo]){const b=E.bands[E.solo],o=.7/Math.sqrt(b.q),a=G.x(Math.max(30,b.f*2**-o)),c=G.x(Math.min(16000,b.f*2**o));bx(g,G.l,0,a-G.l,G.ph,'rgba(0,0,0,.72)');bx(g,c,0,G.l+G.pw-c,G.ph,'rgba(0,0,0,.72)')}
  const CV=(a,c,lw,ds,fill)=>{g.setLineDash(ds||[]);pl(g,N-1,(u,i)=>[G.l+us[i]*G.pw,G.y(cl(a[i],-R_*2,R_*2))],c,lw,G.y(0),fill);g.setLineDash([])};
  E.bands.forEach((b,q)=>{if(!b.on)return;const sel=E.sel===q||E.multi.includes(q);if(b.dy&&G_(b.sh)){const gg=sg_(F,b),lim=Float32Array.from(fr,f=>mag(b,gg+b.rg,f,E.gq));g.beginPath();for(let i=0;i<N;i++)g.lineTo(G.l+us[i]*G.pw,G.y(s.cur[q][i]));for(let i=N-1;i>=0;i--)g.lineTo(G.l+us[i]*G.pw,G.y(lim[i]));g.closePath();g.fillStyle=A(pc(q),sel?.16:.07);g.fill()}CV(s.cur[q],A(pc(q),sel?.95:.5),sel?1.7:1,b.pl?[6,4]:null,E.sel===q?A(pc(q),.16):null);if(b.dy&&G_(b.sh)&&!b.sp&&s.lc&&s.lc[q])CV(s.lc[q],A(pc(q),.95),1.6);if(b.dy&&b.sp&&G_(b.sh)&&s['m'+q]){const m=s['m'+q];g.beginPath();for(let i=0;i<N;i++)g.lineTo(G.l+us[i]*G.pw,G.y(s.cur[q][i]+m[i]));for(let i=N-1;i>=0;i--)g.lineTo(G.l+us[i]*G.pw,G.y(s.cur[q][i]));g.closePath();g.fillStyle=A(pc(q),.5);g.fill()}});
@@ -79,8 +80,10 @@ function drawBandHUD(g,F,G,width) {
   const open = canMove && !!E.hx;
   const w = 560, h = open ? 222 : 126;
   const x = ox + cl(nodeX - w / 2, 8, width - w - 8);
-  const below = nodeY + 24;
-  const y = oy + cl(below + h <= G.ph - 8 ? below : nodeY - 24 - h, 8, G.ph - h - 8);
+  // Under the node, dropped by half the room left beneath it, so the band's curve and its
+  // dynamic movement stay in view; above the node when there is no room below.
+  const below = nodeY + 24, room = G.ph - 8 - h - below;
+  const y = oy + cl(room >= 0 ? below + room * .5 : nodeY - 24 - h, 8, G.ph - h - 8);
   g.save();
   g.translate(-ox,-oy);
   const tint = pc(E.sel);

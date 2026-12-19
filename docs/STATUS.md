@@ -15,6 +15,8 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
 - **ATTACK** and **RELEASE** now belong to each band, so a fast band and a slow band can sit in the same EQ. They left the knobs beside the meters, which keep SCALE, OUTPUT, PAN and Ø.
 - **DENSITY** now works in plain Spectral mode: 100 % lets every frequency in the band move on its own, lower values let neighbouring frequencies move together for a smoother, broader response. In Resonance it still sets how narrow a ringing peak must be to be caught.
 - A single tap on an empty part of the graph closes the band card. A quick double tap adds a band.
+- The pre and post analyzer is back on the graph: the input spectrum in soft white, the output in the accent colour, and the sidechain key in orange when a band listens to it. The Analyzer menu picks which ones show.
+- The band card sits lower, dropped by half the room under it, so the band's curve and its dynamic movement stay in view.
 
 ## What changed (2026-12-18): Stem Separation splits just the cycle
 
