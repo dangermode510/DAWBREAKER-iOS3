@@ -5,8 +5,8 @@ func check(_ value: Bool, _ message: String) {
 typealias Row = SurfaceChordTyping.Row
 let major = MusicScale(degrees: [0, 2, 4, 5, 7, 9, 11])
 let minor = MusicScale(degrees: [0, 2, 3, 5, 7, 8, 10])
-check(SurfaceChordTyping.keys[0].first == "1" && SurfaceChordTyping.keys[1].first == "q" && SurfaceChordTyping.keys[2].first == "a",
-      "number row = triads, QWERTY = sevenths, home row = optional row")
+check(SurfaceChordTyping.keys.map { $0.joined() } == ["1234567890-=", "qwertyuio\\[]", "asdfghjkl;'", "zxcvbnm,./"],
+      "number row = triads, QWERTY = sevenths, home row = row 3, Z to / = row 4")
 check(SurfaceChordTyping.rows(picks: [], fourRows: false) == [.triad, .seventh], "no optional row until Sus, Dim or Alt is picked")
 let c = SurfaceChordTyping.grid(tonic: 0, rows: [.triad, .seventh, .sus, .dim], custom: [], scale: major)
 check(c[0].prefix(7).map(\.shapeID) == ["maj", "min", "min", "maj", "maj", "min", "dim"], "triads follow C major")
@@ -61,13 +61,26 @@ check(SurfaceChordTyping.chord(input: "a", bank: 0, projectRoot: 0, defaults: pr
       "home row plays the optional row")
 for tonic in 0..<12 {
     let g = SurfaceChordTyping.grid(tonic: tonic, rows: [.triad, .seventh, .sus], custom: [], scale: minor)
-    let mapped = SurfaceChordTyping.keys.enumerated().allSatisfy { row, keys in
+    let mapped = SurfaceChordTyping.keys.prefix(3).enumerated().allSatisfy { row, keys in
         keys.enumerated().allSatisfy { col, input in
             SurfaceChordTyping.chord(input: input, bank: 0, projectRoot: tonic, defaults: prefs, scale: minor) == g[row][col]
         }
     }
     check(mapped, "every typing key plays the strip it is printed on (tonic \(tonic))")
 }
+check(!SurfaceChordTyping.takes("z", defaults: prefs) && !SurfaceChordTyping.takes("m", defaults: prefs)
+      && SurfaceChordTyping.chord(input: "z", bank: 0, projectRoot: 0, defaults: prefs, scale: major) == nil,
+      "Z to / keep their own jobs while row 4 is hidden")
+prefs.set(true, forKey: SurfaceChordTyping.fourRowsKey)
+check(["z", "x", "c", "v", "b", "n", "m", ",", ".", "/"].allSatisfy { SurfaceChordTyping.takes($0, defaults: prefs) },
+      "4 Rows puts row 4 on Z to /")
+let row4 = SurfaceChordTyping.grid(tonic: 0, rows: [.triad, .seventh, .sus, .dim], custom: [], scale: major)[3]
+check(SurfaceChordTyping.keys[3].enumerated().allSatisfy { col, input in
+          SurfaceChordTyping.chord(input: input, bank: 0, projectRoot: 0, defaults: prefs, scale: major) == row4[col] },
+      "Z to / play the fourth row's strips")
+check(SurfaceChordTyping.key(row: 2, column: 11) == "" && SurfaceChordTyping.key(row: 3, column: 10) == ""
+      && SurfaceChordTyping.key(row: 3, column: 9) == "/", "strips past the short rows show no key")
+prefs.set(false, forKey: SurfaceChordTyping.fourRowsKey)
 prefs.set(SurfaceChordLayout.circleOfFifths.rawValue, forKey: "DAWBREAKER.ChordSurface.layout")
 prefs.set(8, forKey: "DAWBREAKER.ChordSurface.root")
 check(SurfaceChordTyping.chord(input: "7", bank: 0, projectRoot: 2, defaults: prefs, scale: major).map { $0.root % 12 } == 8,

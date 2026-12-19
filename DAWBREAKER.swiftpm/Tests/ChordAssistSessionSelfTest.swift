@@ -13,10 +13,10 @@ import Foundation
 @MainActor extension SelfTest {
     static func chordAssistSessionRegressions(_ check: (Bool, String) -> Void) {
         let keyboardRows = SurfaceChordTyping.keys
-        check(keyboardRows.count == 3 && keyboardRows.allSatisfy { $0.count == 12 }
-              && SurfaceChordTyping.inputs.count == 36 && !SurfaceChordTyping.inputs.contains("p")
-              && keyboardRows[0].first == "1" && keyboardRows[1].first == "q" && keyboardRows[2].first == "a",
-              "R CHORD TYPING: number row = triads, QWERTY = sevenths, home row = optional row; P stays the window toggle")
+        check(keyboardRows.map(\.count) == [12, 12, 11, 10]
+              && SurfaceChordTyping.inputs.count == 35 && !SurfaceChordTyping.inputs.contains("p")
+              && keyboardRows[0].first == "1" && keyboardRows[1].first == "q" && keyboardRows[2].first == "a" && keyboardRows[3].first == "z",
+              "R CHORD TYPING: number row = triads, QWERTY = sevenths, home row = row 3, Z to / = row 4; P stays the window toggle")
         let major = MusicScale.all[0]
         let rows = SurfaceChordTyping.grid(tonic: 0, rows: [.triad, .seventh, .sus, .dim], custom: [], scale: major)
         check(rows.count == 4 && rows[0][0].pitches(octave: 3, bass: 0) == [48, 52, 55]
@@ -43,13 +43,22 @@ import Foundation
             prefs.set("sus", forKey: SurfaceChordTyping.picksKey)
             for tonic in 0..<12 {
                 let grid = SurfaceChordTyping.grid(tonic: tonic, rows: [.triad, .seventh, .sus], custom: [], scale: major)
-                let mapped = keyboardRows.enumerated().allSatisfy { row, keys in
+                let mapped = keyboardRows.prefix(3).enumerated().allSatisfy { row, keys in
                     keys.enumerated().allSatisfy { col, input in
                         SurfaceChordTyping.chord(input: input, bank: 0, projectRoot: tonic, defaults: prefs, scale: major) == grid[row][col]
                     }
                 }
                 check(mapped, "R CHORD TYPING: every key plays the strip it is printed on, tonic \(tonic)")
             }
+            check(!SurfaceChordTyping.takes("z", defaults: prefs), "R CHORD TYPING: Z stays the octave key while row 4 is hidden")
+            prefs.set("sus,dim", forKey: SurfaceChordTyping.picksKey)
+            prefs.set(true, forKey: SurfaceChordTyping.fourRowsKey)
+            let row4 = SurfaceChordTyping.grid(tonic: 0, rows: [.triad, .seventh, .sus, .dim], custom: [], scale: major)[3]
+            check(keyboardRows[3].enumerated().allSatisfy { col, input in
+                      SurfaceChordTyping.takes(input, defaults: prefs)
+                          && SurfaceChordTyping.chord(input: input, bank: 0, projectRoot: 0, defaults: prefs, scale: major) == row4[col]
+                  }, "R CHORD TYPING: with 4 Rows, Z to / play the fourth row")
+            prefs.set(false, forKey: SurfaceChordTyping.fourRowsKey)
             prefs.set(try? JSONEncoder().encode([SurfaceChord(root: 5, shapeID: ChordShape.minor7.id)]),
                       forKey: "DAWBREAKER.ChordSurface.custom")
             check(SurfaceChordTyping.chord(input: "1", bank: 2, projectRoot: 0, defaults: prefs)?.root == 5

@@ -520,8 +520,7 @@ private struct PlayChordSurface: View {
                             let keyRow = session.playSurfaceTypingBank == 2
                                 ? (row == predefined ? 0 : -1)
                                 : (row < predefined ? row : -1)
-                            let typingKey = session.playSurfaceChordTyping && SurfaceChordTyping.keys.indices.contains(keyRow)
-                                ? SurfaceChordTyping.keys[keyRow][col].lowercased() : ""
+                            let typingKey = session.playSurfaceChordTyping ? SurfaceChordTyping.key(row: keyRow, column: col) : ""
                             let hardwareHeld = !typingKey.isEmpty && session.playSurfaceHeldChordInputs.contains(typingKey)
                             let padLit = lit || hardwareHeld
                             let fill = padLit ? paletteWatch.accent : (black ? Color(white: 0.24) : Color(white: 0.76))
@@ -753,15 +752,32 @@ enum SurfaceChordTyping {
     static let oldestKey = "DAWBREAKER.ChordSurface.optionalOldest"
     static let fourRowsKey = "DAWBREAKER.ChordSurface.fourRows"
 
-    // P stays the global Play Surface toggle. Backslash replaces its chord slot;
-    // slash completes the home row. All rows have twelve physical keys, in the order the
-    // strips are stacked: number row = triads, QWERTY = sevenths, home row = optional row.
+    // P stays the global Play Surface toggle; backslash replaces its chord slot. Rows run in
+    // the order the strips are stacked: number row = triads, QWERTY = sevenths, home row = first
+    // optional row, Z to / = second optional row. The home row has 11 keys and the bottom row 10;
+    // the strips past them play by touch.
     static let keys: [[String]] = [
         Array("1234567890-=").map(String.init),
         Array("qwertyuio\\[]").map(String.init),
-        Array("asdfghjkl;'/").map(String.init)
+        Array("asdfghjkl;'").map(String.init),
+        Array("zxcvbnm,./").map(String.init)
     ]
-    static let inputs = Set(keys.flatMap { $0 })
+    /// Keys chord typing always owns (the first three rows).
+    static let inputs = Set(keys.prefix(3).flatMap { $0 })
+
+    /// The typing key printed on a strip, "" when it has none.
+    static func key(row: Int, column: Int) -> String {
+        guard keys.indices.contains(row), keys[row].indices.contains(column) else { return "" }
+        return keys[row][column]
+    }
+
+    /// Does chord typing take this key? The Z to / row only while a fourth strip row shows;
+    /// otherwise Z / X stay the octave keys and the rest keep their shortcuts.
+    static func takes(_ input: String, defaults: UserDefaults = .standard) -> Bool {
+        if inputs.contains(input) { return true }
+        guard keys[3].contains(input) else { return false }
+        return rows(picks: picks(defaults.string(forKey: picksKey) ?? ""), fourRows: defaults.bool(forKey: fourRowsKey)).count == 4
+    }
 
     /// Saved optional picks, in row order ("Sus,Dim" = row 3 Sus, row 4 Dim). Unknown names and
     /// repeats are dropped, so a type never shows twice.

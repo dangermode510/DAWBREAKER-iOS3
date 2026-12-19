@@ -497,7 +497,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 
 - Any class-compliant MIDI keyboard, per-track MIDI input and channel, recorded pedal and wheels, Network MIDI switch. TestFlight, 4219765
 - Play Surface lights the keys being played; Scale Lock with key / scale menu, Map to Whites, Reject Out. TestFlight, 7ba45fa, b88f58b
-- Play Surface chord rows: number row = triads in the key and scale, QWERTY = sevenths, home row = Sus / Dim / Alt optional row; 4 Rows adds a second optional row, never the same type twice. Next build, c2cbfc9f
+- Play Surface chord rows: number row = triads in the key and scale, QWERTY = sevenths, home row = Sus / Dim / Alt optional row; 4 Rows adds a second optional row on Z to /, never the same type twice. Next build, c2cbfc9f
 - Learn MIDI (Command-L): control anything from a hardware controller. TestFlight, 3afde39
 - Keyboard transport buttons press the control bar's keys: rewind, forward, stop, play, record (MIDI Machine Control or controllers 115–119 out of the box); any button, pad or key can be learned onto them or onto Capture Recording in Settings › MIDI › Transport Buttons. Next build, 2ffaa56
 - Internal MIDI In and MIDI Out Channel in the Track Inspector. TestFlight, 6fa6002

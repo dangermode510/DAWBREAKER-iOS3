@@ -306,7 +306,7 @@ struct KeyHost: UIViewRepresentable {
                [UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow,
                 UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow].contains(input) { return true }
             if chordTypingActive, let input = KeyHost.input(for: s.key)?.lowercased() {
-                return SurfaceChordTyping.inputs.contains(input) || input == "z" || input == "x"
+                return SurfaceChordTyping.takes(input) || input == "z" || input == "x"
             }
             return s.isTypingKey
         }
@@ -562,7 +562,7 @@ struct KeyHost: UIViewRepresentable {
                 return true
             }
             if chordTypingActive, let input = KeyHost.gcInput[code.rawValue],
-               SurfaceChordTyping.inputs.contains(input) {
+               SurfaceChordTyping.takes(input) {
                 guard held[code] == nil else { return true }
                 let chord = SurfaceChordTyping.chord(input: input, bank: session.playSurfaceTypingBank,
                                                      projectRoot: session.project.key.root, scale: session.project.key.scale)
