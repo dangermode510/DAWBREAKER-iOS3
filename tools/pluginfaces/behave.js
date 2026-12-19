@@ -92,16 +92,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   const n2=await p.evaluate(()=>FACES.find(f=>f.name==='PRISM EQ').E.bands.length);
   ok(n2===2,'PRISM EQ: a double tap elsewhere adds a second band (got '+n2+')');
   ok(!errs.length,'PRISM EQ taps: no script errors '+errs[0]);await p.close()}
- // PRISM EQ: the Instances key asks the app for its own page; the design's list never covers the graph
- {const{p,errs}=await page();await p.evaluate(()=>{const ft=CanvasRenderingContext2D.prototype.fillText;window.__txt={};CanvasRenderingContext2D.prototype.fillText=function(s,x,y,...r){if(s==='Instances'){const m=this.getTransform().transformPoint(new DOMPoint(x,y)),w=this.measureText(s).width*this.getTransform().a;window.__txt[s]={x:m.x+(this.textAlign==='center'?0:this.textAlign==='right'?-w/2:w/2),y:m.y-4*this.getTransform().d,c:this.canvas.id}}return ft.call(this,s,x,y,...r)};
-   __dbf.open('PRISM EQ');__dbf.state({bands:[],phase:0,res:1,chr:0,an:3,ares:2,spd:3,arg:1,tlt:3,rng:12,piano:0,gq:0,ag:0,inv:0,solo:null,k:{SCALE:100,OUTPUT:0,PAN:0}})});
-  await p.waitForTimeout(120);
-  const at=await p.evaluate(()=>{const t=window.__txt.Instances,cv=document.getElementById('fc'),r=cv.getBoundingClientRect();if(!t)return null;const own=t.c==='fc'?cv:null,sc=r.width/cv.width;return{x:r.left+t.x*sc,y:r.top+t.y*sc}});
-  await p.evaluate(()=>{__posts.length=0});
-  if(at){await p.mouse.click(at.x,at.y);await p.waitForTimeout(80)}
-  const r=await p.evaluate(()=>({a:__posts.filter(m=>m.t==='act').map(m=>m.a),inst:FACES.find(f=>f.name==='PRISM EQ').E.inst}));
-  ok(at&&r.a.includes('INSTANCES')&&!r.inst,'PRISM EQ: the Instances key opens the app\'s own page, not the list over the graph '+JSON.stringify({at:!!at,...r}));
-  ok(!errs.length,'PRISM EQ Instances: no script errors '+errs[0]);await p.close()}
+ // PRISM EQ's instances panel (bottom bar key, slide-up list, Open, the app's feed): tools/pluginfaces/prism_hud.js
  // screens that set parameters: DOWNSHIFT's gear stick, a crossover, TAPGRID's pads and tap panel, DETONATOR's steps
  {const{p,errs}=await page();
   const open=async(n,bind)=>{await p.evaluate(([n,bind])=>{__dbf.open(n);__dbf.bind(bind);window.__last=n;__posts.length=0},[n,bind]);await p.waitForTimeout(80)};

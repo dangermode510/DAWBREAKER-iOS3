@@ -7,6 +7,8 @@
    - handles touch exactly as the approved page's full-screen view does. */
 (function(){
 const post=m=>{try{window.webkit.messageHandlers.dbface.postMessage(m)}catch(e){}};
+/* for a face's own code (PRISM EQ's instances panel): a message to the app, and one more repaint */
+window.__dbfPost=post;window.__dbfRepaint=()=>{dirty=true};
 window.onerror=(msg,src,line)=>{post({t:'error',m:String(msg)+' @'+line});};
 
 /* ---- live sound in place of the demo loop ---- */
@@ -93,6 +95,8 @@ let tempo=0,beat0=null;
 function sendChanges(){if(!F)return;syncWired();stSend();for(let j=0;j<F.P.length;j++){const n=F.n[j];if(n===sent[j])continue;sent[j]=n;const p=F.P[j];if(bound[p.l])post({t:'set',l:p.l,v:val(p,n)/(scale[p.l]||1)});else if(j===keyJ)post({t:'key',i:val(p,n)})}
   const w=F.wet;if(w!=null&&w!==sent.wet){sent.wet=w;post({t:'wet',v:w})}if(F.off!==sent.off){sent.off=F.off;post({t:'off',v:!!F.off})}}
 window.__dbf={
+ /* PRISM EQ: the song's PRISM EQs for the instances panel (UI/PrismInstanceFeed.swift) */
+ others(list){if(F&&F.name==='PRISM EQ'){if(!F.oth||F.oth.length!==list.length)F.stale=true;F.oth=list;dirty=true}},
  open(name,real){F=FACES.find(f=>f.name===name);if(!F){post({t:'error',m:'no face '+name});return}
   if(F.name==='SUPER SAMPLER'){postWave=new Float32Array(NF);postBins=new Float32Array(NS)}
   if(F.name==='BPM COUNTER')bpmFace(F);
@@ -184,9 +188,8 @@ function extrasNow(F){const X=EXT[F.name];if(!X||!exOK||!F.E)return;const x=X.ge
 /* the sidechain menu lists the song's tracks (UI/PluginWebFace.swift); a pick keys the slot */
 let keyJ=-1;
 function syncWired(){if(!F)return;
- /* PRISM EQ's Instances key: the app opens its own page of the song's PRISM EQs instead of the
-    design's list over the graph. */
- if(F.name==='PRISM EQ'&&F.E&&F.E.inst){F.E.inst=0;post({t:'act',a:'INSTANCES',v:1})}
+ /* PRISM EQ's instances panel: the app sends the song's PRISM EQs (__dbf.others) while it is open */
+ if(F.name==='PRISM EQ'&&F.E&&!!F.E.inst!==!!F.instSent){F.instSent=!!F.E.inst;post({t:'act',a:'INSTANCES',v:F.instSent?1:0})}
  for(const m of MIR){if(m.F!==F||!bound[F.P[m.j].l])continue;const n=Math.min(1,Math.max(0,inv(F.P[m.j],m.get(F))));if(Math.abs(n-F.n[m.j])>1e-9)F.n[m.j]=n}
  for(const m of PRX){if(m.F!==F)continue;const tl=m.target(F),tj=F.ix[tl];if(tj==null||!bound[tl])continue;const P=F.P[m.j],T=F.P[tj];
   if(m.last!=null&&m.tl===tl&&F.n[m.j]!==m.last)F.n[tj]=Math.min(1,Math.max(0,inv(T,val(P,F.n[m.j]))));
@@ -224,7 +227,17 @@ const gearPtr={down(F,x,y,w,h){this.move(F,x,y,w,h)},move(F,x,y,w,h){const W0=w-
   if(g>=0&&Math.abs(P0[g][0]-X)<W0*.16){const j=F.ix.GEAR;F.n[j]=g/(F.P[j].o.length-1)}},up(){}};
 const padPtr=ty=>({down(F,x,y,w,h){const W0=w-12,H0=h-ty-6,cw=(W0-4)/13,hh=H0/2-4,X=x-6,Y=y-6,i=Math.floor((X-2)/cw)+13*(Y>2+hh+3?1:0);if(i<0||i>25)return;
   if(i+1>Math.round(F.g('TAPS')))setV(F,'TAPS',i+1);setV(F,'TAP',i+1)},move(){},up(){}});
-const schrome0=schrome;schrome=function(F,c,k){schrome0(F,c,k);
+/* A face with `bare` set (PRISM EQ) has no title strip: no name, preset, A / B, Undo, Dry / wet
+   or power (the window bar has them), and its layout starts at the top of the panel. */
+function schromeBare(F,c,k){const g=c.getContext('2d');g.setTransform(k*W/SW,0,0,k*W/SW,0,0);g.clearRect(0,0,SW,SH);F.hits=[];F.items=[];
+ bx(g,0,0,SW,SH,gv(g,0,SH,'#5d7287','#2a3846','#0d131a'));bx(g,0,0,SW,SH,gr(g,SW*.2,0,700,'rgba(210,225,240,.22)','rgba(210,225,240,0)'));
+ g.save();g.shadowColor='rgba(0,0,0,.6)';g.shadowBlur=30;g.shadowOffsetY=12;rr(g,12,10,SW-24,SH-24,20,'rgba(22,25,30,.86)');g.restore();rr(g,12,10,SW-24,SH-24,20,gv(g,10,320,'rgba(255,255,255,.10)','rgba(255,255,255,0)'));g.beginPath();g.roundRect(12.5,10.5,SW-25,SH-25,20);g.strokeStyle=gv(g,10,SH,'rgba(255,255,255,.5)','rgba(255,255,255,.09)','rgba(255,255,255,.2)');g.lineWidth=1.2;g.stroke();
+ const top=22,L=F.pages?F.pages[F.pg||0].l(F):F.lay(F);place(F,L,26,top,1198,SH-24-top);
+ for(const it of F.items){if(it.t==='s'){well(g,it.x,it.y,it.w,it.h,10);it.ty=0;if(it.title||it.tabs){it.ty=28;if(!it.tabs)T(g,it.title||'',it.x+13,it.y+16,12,DIM,'left',600);if(it.tabs){const id=it.id||it.title;g.font=`600 12px ${SF}`;let tx2=it.x+it.w-8;const cur=F.tab[id]||0;for(let i=it.tabs.length-1;i>=0;i--){g.font=`600 12px ${SF}`;const tw=g.measureText(it.tabs[i]).width+20;tx2-=tw+4;key(g,tx2,it.y+5,tw,24,it.tabs[i],i===cur,F.a,12);F.hits.push({x:tx2-2,y:it.y-2,w:tw+4,h:38,ns:1,fn:()=>F.tab[id]=i})}it.ty=34;g.font=`600 12px ${SF}`;if(it.title&&it.x+13+g.measureText(it.title).width<tx2-6)T(g,it.title,it.x+13,it.y+17,12,DIM,'left',600)}}if(it.ptr)F.hits.push({x:it.x,y:it.y,w:it.w,h:it.h,ns:1,ptr:it.ptr});if(it.drag)F.hits.push({x:it.x,y:it.y+it.ty,w:it.w,h:it.h-it.ty,sd:it.drag})}
+  else{pane(g,it.x,it.y,it.w,it.h,10);let y=it.y+4,h=it.h-8;if(it.title){T(g,it.title,it.x+13,it.y+15,12,INK,'left',700);y+=20;h-=20}if(it.keys){const id=it.id,kw=(it.w-16)/it.keys.length;it.keys.forEach((t,i)=>{key(g,it.x+8+i*kw,y+2,kw-5,28,t,(F.tab[id]||0)===i,F.a,12.5);F.hits.push({x:it.x+8+i*kw,y:y-4,w:kw,h:40,ns:1,fn:()=>F.tab[id]=i})});y+=36;h-=36}
+   if(it.labs){const cols=it.cols||it.labs.length,rows=Math.ceil(it.labs.length/cols),cw=(it.w-12)/cols,ch=h/rows;it.labs.forEach((s,i)=>{const[a,b]=LB(s);const j=F.ix[a];if(j==null){if(a)console.error(F.name,'no param',a);return}const q={j,x:it.x+6+cw*(i%cols),y:y+ch*Math.floor(i/cols),w:cw,h:ch,big:it.big,sl:it.sl,vert:it.vert};const done=sctl(g,F,q,b);if(!done)F.hits.push(q)})}
+   if(it.extra)it.extra(g,F,it.x,y,it.w,h)}}}
+const schrome0=schrome;schrome=function(F,c,k){if(F.bare)schromeBare(F,c,k);else schrome0(F,c,k);
  const add=(it,ptr)=>{if(!F.hits.some(h=>h.x===it.x&&h.y===it.y&&(h.ptr||h.sd)))F.hits.push({x:it.x,y:it.y,w:it.w,h:it.h,ns:1,ptr})};
  for(const[t,labs,o={}]of LINES[F.name]||[])if((o.pg??(F.pg||0))===(F.pg||0)&&labs.every(l=>F.ix[l]!=null))for(const it of F.items)if(it.t==='s'&&it.title===t)add(it,hzPtr(labs,o));
  if(F.name==='SWINGSHIFT'&&F.ix.SWING!=null){const it=F.items.find(it=>it.t==='s'&&it.title==='Straight and swung');if(it)add(it,swingPtr)}

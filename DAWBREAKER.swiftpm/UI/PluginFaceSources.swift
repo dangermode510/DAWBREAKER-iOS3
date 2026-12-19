@@ -39,6 +39,11 @@ protocol PluginFaceSource: AnyObject {
     func faceApplyExtras(_ x: [String: [Double]])
     /// A line of text the face shows for the plug-in (FINISHER's reference name).
     var faceNote: String? { get }
+    /// A script to run about twenty times a second, while the face wants live data the plug-in
+    /// alone can't give (PRISM EQ's instances panel); nil the rest of the time.
+    func faceLive(in session: Session?) -> String?
+    /// The face went away (its window closed).
+    func faceClosed()
 }
 
 extension PluginFaceSource {
@@ -50,6 +55,8 @@ extension PluginFaceSource {
     var faceExtras: [String: [Double]]? { nil }
     func faceApplyExtras(_ x: [String: [Double]]) {}
     var faceNote: String? { nil }
+    func faceLive(in session: Session?) -> String? { nil }
+    func faceClosed() {}
 }
 
 // MARK: Kit Audio FX
@@ -241,13 +248,30 @@ final class RedClipFaceSource: PluginFaceSource {
 
 final class PrismFaceSource: PluginFaceSource {
     let instance: PrismEQInstance
-    /// The face's Instances key: the window turns to the song's PRISM EQs (UI/PrismInstancesPage.swift).
-    var onInstances: (() -> Void)?
+    /// The bottom bar's PRISM EQ key slides up the song's PRISM EQs (UI/PrismInstanceFeed.swift).
+    private let others = PrismInstanceFeed()
+    private weak var session: Session?
     init(_ instance: PrismEQInstance) { self.instance = instance }
 
     func faceAct(_ name: String, _ value: Double) {
-        if name == "INSTANCES" { onInstances?() }
+        switch name {
+        case "INSTANCES":
+            others.watching = value > 0
+        case "OPEN INSTANCE":
+            let i = Int(value)
+            if others.sentIDs.indices.contains(i) { session?.openPluginWindow(others.sentIDs[i]) }
+        default:
+            break
+        }
     }
+
+    func faceLive(in session: Session?) -> String? {
+        self.session = session
+        guard let rows = others.rows(current: instance, session: session) else { return nil }
+        return "__dbf.others(\(PluginFaceWire.json(rows)))"
+    }
+
+    func faceClosed() { others.watching = false }
 
     var faceName: String { PrismEQStock.descriptor.displayName }
     /// Every band, mode and knob goes through the face's state object, none by label.

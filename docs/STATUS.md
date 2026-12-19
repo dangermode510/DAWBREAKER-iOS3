@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-19): PRISM EQ is all graph, with a slim bar underneath
+
+- The top rows are gone: no title, preset, A / B, Undo, Dry / wet or power on the face (the plug-in window's own bar has them), and no meters or SCALE / OUTPUT / PAN panel on the right. The graph fills the space, and the band chips row has gone too (tap a node, or step bands with ‹ › on the card).
+- One slim bar under the graph holds everything else: **Phase** (with the latency and, where it applies, Resolution), **Character**, **Analyzer** (show, freeze, resolution, speed, range, tilt), **Tools** (Piano, Sketch, Grab, EQ Match), **PRISM EQ (n)**, the display range, the side chain, **More** (Auto gain, Gain-Q, Copy A to B, invert, flat, starter) and the output key.
+- The output key shows the scale and output level. Tap it for a panel over the graph's bottom right with the **OUTPUT** knob, **SCALE** and **PAN** sliders, **Polarity** and **Auto gain**.
+- **PRISM EQ (n)** slides a panel up over the graph with every PRISM EQ in the song: its track and slot, its analyzer moving live, its curve and bands, and **Open** to bring that one's window up. Tap one to pick it: its analyzer glows red wherever it and another instance are both loud at the same frequencies.
 ## What changed (2026-12-19): Cleaner, fuller PITCHLINE and FORMANT vocals
 
 - **PITCHLINE** no longer turns grainy on big moves. With FORMANT on, a fifth up was audibly rougher than the voice that went in and an octave up was harsh; both now measure as clean as the dry voice. Big moves down no longer buzz on every pulse of the voice.

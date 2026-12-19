@@ -13,7 +13,20 @@ async function prismHUD(page, viewport) {
       if (this.canvas.id === 'fc') window.drawnText = {};
       return drawImage.apply(this, args);
     };
+    // The face's fixed parts (the bottom bar) are drawn once into the chrome canvas, kept apart.
+    window.chromeText = {};
+    const isChrome = c => !c.isConnected && c.width === document.querySelector('#fc').width && c.height === document.querySelector('#fc').height;
+    const clearRect = prototype.clearRect;
+    prototype.clearRect = function(...args) {
+      if (isChrome(this.canvas)) window.chromeText = {};
+      return clearRect.apply(this, args);
+    };
     prototype.fillText = function(text, x, y, ...rest) {
+      if (isChrome(this.canvas)) {
+        const point = this.getTransform().transformPoint(new DOMPoint(x, y));
+        const rect = document.querySelector('#fc').getBoundingClientRect();
+        window.chromeText[text] = {x: rect.left + point.x * rect.width / this.canvas.width, y: rect.top + point.y * rect.height / this.canvas.height};
+      }
       if (this.canvas.id === 'fc') {
         const point = this.getTransform().transformPoint(new DOMPoint(x, y));
         const rect = this.canvas.getBoundingClientRect();
@@ -28,9 +41,9 @@ async function prismHUD(page, viewport) {
     __dbf.state({bands: [], rng: 12, phase: 0, k: {SCALE: 100}});
   });
   const painted = async label => {
-    try { await page.waitForFunction(label => !!window.drawnText[label], label, {timeout: 2500}); }
-    catch { throw Error('Missing painted '+label+' among '+await page.evaluate(() => Object.keys(window.drawnText).join(' / '))); }
-    return page.evaluate(label => window.drawnText[label], label);
+    try { await page.waitForFunction(label => !!(window.drawnText[label] || window.chromeText[label]), label, {timeout: 2500}); }
+    catch { throw Error('Missing painted '+label+' among '+await page.evaluate(() => Object.keys(window.drawnText).concat(Object.keys(window.chromeText)).join(' / '))); }
+    return page.evaluate(label => window.drawnText[label] || window.chromeText[label], label);
   };
   const click = ({x, y}) => page.mouse.click(x, y);
   // A band is added by a double tap on the display; a single tap closes the HUD.
@@ -150,7 +163,7 @@ async function prismHUD(page, viewport) {
   }
   // The right-click menu also offers Band / Free.
   {
-    const p = (await handles()).node;
+    const p = await painted('BAND 1');   // the band's own card opens the same menu
     await page.mouse.click(p.x, p.y, {button: 'right'});
     await painted('Band 1 trigger');
     await tap('Band');
@@ -183,8 +196,8 @@ async function prismHUD(page, viewport) {
     const on = (await state()).bands[0];
     assert.ok(on.dy === 1 && on.rg < -1, 'dragging the range handle down makes the band dynamic '+JSON.stringify([on.dy,on.rg]));
     await page.keyboard.down('Alt');
-    const n = await painted('1');
-    await page.mouse.move(n.x, n.y);
+    const n = (await handles()).range;   // over the graph, the selected band
+    await page.mouse.move(n.x + 40, n.y + 20);
     await page.mouse.wheel(0, -8000);
     await page.waitForTimeout(100);
     assert.equal((await state()).bands[0].rg, 30, 'range stops at +30 dB');
@@ -319,12 +332,12 @@ async function prismHUD(page, viewport) {
   await click(await spot(2000, 0));
   await page.waitForTimeout(400);
   assert.equal(await page.evaluate(() => FACES.find(F => F.name === 'PRISM EQ').E.bands.length), 1, 'a tap on the curve must not add a band');
-  await drag(await spot(2000, 0), 0, -40);
+  await drag(await spot(2000, 0), 0, (await spot(2000, 5)).y - (await spot(2000, 0)).y);
   {
     const b = (await state()).bands;
     assert.equal(b.length, 2, 'dragging the curve makes a band');
     const made = b.find(x => x.s !== 0);
-    assert.ok(made.g > 2 && made.sh === 0 && Math.abs(Math.log2(made.f / 2000)) < .1, 'the new band follows the drag up from where the curve was pressed '+JSON.stringify([made.g, made.sh, made.f]));
+    assert.ok(made.g > 4 && made.sh === 0 && Math.abs(Math.log2(made.f / 2000)) < .1, 'the new band follows the drag up from where the curve was pressed '+JSON.stringify([made.g, made.sh, made.f]));
   }
   // A tap on a band's coloured area selects it; nothing is added.
   await reset([{...flat, s:0, sh:0, f:1000, g:10, q:1}, {...flat, s:1, sh:0, f:6000, g:-8, q:1}]);
@@ -343,5 +356,44 @@ async function prismHUD(page, viewport) {
   await page.mouse.move((await spot(150, 7)).x, (await spot(150, 7)).y);
   await page.waitForTimeout(100);
   assert.ok(await page.evaluate(() => !!FACES.find(F => F.name === 'PRISM EQ').st.hv), 'pointer hover previews a band');
+
+  // The slim bottom bar: phase menu.
+  await tap('Zero latency');
+  await tap('Natural');
+  assert.equal((await state()).phase, 1, 'the phase menu picks Natural');
+  // Output key: OUTPUT knob, SCALE and PAN sliders, polarity, over the graph's bottom right.
+  const face = fn => page.evaluate(fn);
+  assert.equal(await isPainted('Ø Polarity'), false, 'the output panel starts closed');
+  await tap('100%  ·  0.0 dB');
+  await painted('Ø Polarity');
+  {
+    const before = await face(() => FACES.find(F => F.name === 'PRISM EQ').g('OUTPUT'));
+    await drag(await painted('OUTPUT'), 0, -40);
+    assert.ok(await face(() => FACES.find(F => F.name === 'PRISM EQ').g('OUTPUT')) > before, 'the OUTPUT knob turns');
+    const scale = await face(() => FACES.find(F => F.name === 'PRISM EQ').g('SCALE'));
+    await drag(await painted('SCALE'), 0, -30);
+    assert.notEqual(await face(() => FACES.find(F => F.name === 'PRISM EQ').g('SCALE')), scale, 'the SCALE slider moves');
+  }
+  await tap('Ø Polarity');
+  assert.equal((await state()).inv, 1, 'Polarity flips the output');
+  await tap('✕ Close');
+  assert.equal(await isPainted('Ø Polarity'), false, 'Close hides the output panel');
+  // Instances slide up from the bottom bar; the app sends the song's PRISM EQs while it is open.
+  const acts = () => page.evaluate(() => __posts.filter(m => m.t === 'act').map(m => m.a + ':' + m.v));
+  await tap('PRISM EQ (3)');
+  await painted('Instances');
+  await page.waitForTimeout(600);   // the panel finishes sliding up
+  assert.ok((await acts()).includes('INSTANCES:1'), 'opening the panel asks the app for the instances');
+  await page.evaluate(() => __dbf.others([
+    {name:'Drums', place:'Audio FX 2', cur:1, rng:12, bands:[{used:1,on:1,sh:0,f:100,g:4,q:1}], spec:Array.from({length:96},(_,i)=>-30-i*.2)},
+    {name:'Bass', place:'Audio FX 1', rng:12, bands:[{used:1,on:1,sh:0,f:80,g:3,q:1}], spec:Array.from({length:96},(_,i)=>-28-i*.3)}]));
+  await painted('Drums');
+  await painted('PRISM EQ (2)');
+  await tap('Open');
+  assert.ok((await acts()).includes('OPEN INSTANCE:1'), 'Open asks the app for that instance\'s window');
+  await tap('✕');
+  await page.waitForTimeout(500);
+  assert.equal(await isPainted('Drums'), false, '✕ slides the panel away');
+  assert.ok((await acts()).includes('INSTANCES:0'), 'closing the panel stops the app sending');
 }
 module.exports = prismHUD;

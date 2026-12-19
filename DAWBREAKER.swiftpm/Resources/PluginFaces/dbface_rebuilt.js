@@ -5,7 +5,8 @@
    touched and kept in step with its plug-in exactly like the approved ones. tools/pluginfaces
    checks the approved files are unchanged and leaves the faces named in REBUILT out of the
    side-by-side with the approved page (they are new designs, not copies of it). */
-const REBUILT=['FORMANT'];
+// PRISM EQ: its graph-first layout (slim bottom bar, output and instances panels) replaced the approved one.
+const REBUILT=['FORMANT','PRISM EQ'];
 
 /* ---- FORMANT: vocal formant shifter. SHIFT and TILT on one XY pad ----
    Up = smaller voice (SHIFT +), down = bigger (SHIFT −); right = brighter (TILT +), left = warmer.

@@ -158,6 +158,7 @@ final class PluginWebFaceLink: NSObject {
         link = nil
         changes = nil
         if input != nil { source.faceTap?.close() }
+        source.faceClosed()
         input = nil
         output = nil
         if touching { source.faceEnd(); touching = false }
@@ -272,6 +273,7 @@ final class PluginWebFaceLink: NSObject {
         tick += 1
         if input != nil { feed() } else { idle(l.timestamp) }
         if !touching, valuesDirty || source.faceAutomated { pushValues() }
+        if tick % 3 == 0, let js = source.faceLive(in: session) { run(js) }
         if tick % 6 == 0 {
             source.faceTick()
             pushSlot()

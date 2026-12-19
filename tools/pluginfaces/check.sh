@@ -28,7 +28,7 @@ else echo "FAIL: face list differs from the approved page (< approved, > app)"; 
 grep -q 'PluginFaceDesigns.has(definition) { return AnyView(KitWebFace(instance: self)) }' "$app/Stock/Kit/KitPlugin.swift" \
     && grep -q 'PluginWebFace(instance.definition.name) {' "$app/UI/PluginWebFace.swift" \
     || { echo "FAIL: stock Audio FX don't open on the approved face"; fail=1; }
-grep -q 'AnyView(PrismWebFace(instance: self))' "$app/Stock/PrismEQStock.swift" && grep -q 'PluginWebFace(PrismEQStock.descriptor.displayName) {' "$app/UI/PrismInstancesPage.swift" \
+grep -q 'AnyView(PrismWebFace(instance: self))' "$app/Stock/PrismEQStock.swift" && grep -q 'PluginWebFace(PrismEQStock.descriptor.displayName) {' "$app/UI/PrismWebFace.swift" \
     || { echo "FAIL: PRISM EQ doesn't open on its approved face"; fail=1; }
 for f in "DownshiftStock:DownshiftFaceSource" "RedClipStock:RedClipFaceSource"; do
     grep -q "AnyView(PluginWebFace(.*{ ${f#*:}(self) })" "$app/Stock/${f%:*}.swift" || { echo "FAIL: ${f%:*} doesn't open on its approved face"; fail=1; }
