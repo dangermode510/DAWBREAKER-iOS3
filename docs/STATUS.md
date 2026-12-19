@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-19): PRISM EQ band card along the foot of the graph
+
+- The selected band's card now sits along the bottom of the graph, under its node, so the curve and its movement stay in view. It holds three rings, **FREQ**, **GAIN** and **Q**; the shape and the stereo placement are drop-downs, and **‹ ›** step to the previous or next band (**✕** closes the card). For cut filters the slope shows under the shape: drag it sideways to step through the slopes, or tap it for the list.
+- **Dynamic**, **Spectral** and **»** sit above the rings. The dynamics section opens between GAIN and Q, with **A** on top of the threshold slider. A Free band's side-chain daggers sit just above the card.
+- To add a band, press the overall curve and drag it up or down; a tap on the curve adds nothing. Double-tap the background to add a band there. With a mouse or trackpad, a faint dashed curve shows the band a double tap would make where the pointer is: shelves at the far ends, a bell in between.
+- Tap a band's dot or its coloured area to select it. With several bands selected, dragging one scales all their gains together.
+
 ## What changed (2026-12-19): PRISM EQ dynamic range, triggering and side-chain cuts
 
 - A Bell or Shelf band's dynamic range now runs from −30 to +30 dB. A selected band shows small arrows under its node on the graph: drag them up or down to set the range. Any range other than zero makes the band dynamic, and a range brought back to zero turns dynamics off. Option + mouse wheel over a node sets its range too.

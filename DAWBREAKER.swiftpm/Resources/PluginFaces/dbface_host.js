@@ -344,6 +344,8 @@ function ctxDown(e){if(!F||!F.ctx)return false;const p=xy(e),q=[p[0]*SW/W,p[1]*S
 function ctxMove(e){const a=tap2.ids.get(e.pointerId);if(a&&Math.hypot(e.clientX-a[0],e.clientY-a[1])>12)tap2.moved=true}
 function ctxUp(e){if(!tap2.ids.has(e.pointerId))return;tap2.ids.delete(e.pointerId);if(tap2.ids.size)return;
  if(e.type==='pointerup'&&tap2.armed&&!tap2.moved&&performance.now()-tap2.t<500)ctxAt(tap2.q);tap2.armed=false}
+/* PRISM EQ: a mouse or trackpad pointer hovering over the graph (no button) previews a new band */
+function hoverAt(e,gone){if(!F||!F.hover||e.pointerType==='touch'||(!gone&&e.buttons))return;const q=gone?[null,null]:xy(e).map(v=>v*SW/W);if(F.hover(F,q[0],q[1])){F.stale=true;dirty=true}}
 function wheel(e){if(!F)return;const q=xy(e).map(v=>v*SW/W);
  /* PRISM EQ: Alt (Option) + wheel sets the range of the band under the pointer or the selected one */
  if (F.name==='PRISM EQ' && e.altKey && !F.menu && F.altWheel){begin();const ok=F.altWheel(F,q[0],q[1],e.deltaY);if(ok){F.stale=true;dirty=true;e.preventDefault()}end();if(ok)return}
@@ -355,6 +357,6 @@ function frame(){requestAnimationFrame(frame);if(!F)return;
  if(fresh){fresh=false;S.upd(total/SR);if(tempo)S.b=S.t*tempo/60;F.gq=null;F.gr=null;if(F.st){F.st.tk=null;F.st.pk0=null}dirty=true}
  if(!dirty)return;dirty=false;syncWired();try{paint(F,cv,ch,k)}catch(e){post({t:'error',m:F.name+': '+e.message})}sendChanges()}
 addEventListener('DOMContentLoaded',()=>{cv=document.getElementById('fc');size();addEventListener('resize',size);
- cv.addEventListener('pointerdown',e=>{if(!ctxDown(e))down(e)});cv.addEventListener('pointermove',e=>{ctxMove(e);move(e)});cv.addEventListener('pointerup',e=>{up(e);ctxUp(e)});cv.addEventListener('pointercancel',e=>{up(e);ctxUp(e)});cv.addEventListener('contextmenu',e=>e.preventDefault());cv.addEventListener('wheel',wheel,{passive:false});
+ cv.addEventListener('pointerdown',e=>{if(!ctxDown(e))down(e)});cv.addEventListener('pointermove',e=>{ctxMove(e);move(e);hoverAt(e)});cv.addEventListener('pointerleave',e=>hoverAt(e,true));cv.addEventListener('pointerup',e=>{up(e);ctxUp(e)});cv.addEventListener('pointercancel',e=>{up(e);ctxUp(e)});cv.addEventListener('contextmenu',e=>e.preventDefault());cv.addEventListener('wheel',wheel,{passive:false});
  requestAnimationFrame(frame);post({t:'ready'})});
 })();

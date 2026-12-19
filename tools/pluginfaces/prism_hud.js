@@ -92,9 +92,9 @@ async function prismHUD(page, viewport) {
   // RANGE is the ring around GAIN: a press on the ring sets RANGE, the knob itself still sets GAIN.
   {
     const ring = await page.evaluate(() => {
-      const f = FACES.find(f => f.name === 'PRISM EQ'), h = f.hudHits.find(z => z.ptr && z.w === 76);
+      const f = FACES.find(f => f.name === 'PRISM EQ'), h = f.hudHits.find(z => z.ptr && z.w === 82);
       const r = document.querySelector('#fc').getBoundingClientRect(), k = r.width / SW;
-      return {x: r.left + (h.x + 38) * k, top: r.top + (h.y + 34 - 33) * k, mid: r.top + (h.y + 34) * k};
+      return {x: r.left + (h.x + 41) * k, top: r.top + (h.y + 37 - 33) * k, mid: r.top + (h.y + 37) * k};
     });
     const before = await state();
     await drag({x: ring.x, y: ring.top}, 0, 30);
@@ -109,7 +109,7 @@ async function prismHUD(page, viewport) {
     const f = FACES.find(f => f.name === 'PRISM EQ'), h = bandHandles(f, f.lastG);
     const plot = f.hits.find(z => z.ptr && z.ptr.pinch), r = document.querySelector('#fc').getBoundingClientRect(), k = r.width / SW;
     const px = x => r.left + (plot.x + 6 + x) * k, py = y => r.top + (plot.y + 6 + y) * k;
-    return h && {range: {x: px(h.nx), y: py(h.ry)}, node: {x: px(h.nx), y: py(h.ry)}, lo: h.fy != null && {x: px(h.lo), y: py(h.fy)}, hi: h.fy != null && {x: px(h.hi), y: py(h.fy)}};
+    return h && {range: {x: px(h.nx), y: py(h.ry)}, node: {x: px(h.nx), y: py(h.ny)}, lo: h.fy != null && {x: px(h.lo), y: py(h.fy)}, hi: h.fy != null && {x: px(h.hi), y: py(h.fy)}};
   });
   // A: auto threshold. Ext: the band listens to the side-chain input.
   await tap('A');
@@ -150,8 +150,8 @@ async function prismHUD(page, viewport) {
   }
   // The right-click menu also offers Band / Free.
   {
-    const p = (await handles()).range;
-    await page.mouse.click(p.x, p.y - 40, {button: 'right'});
+    const p = (await handles()).node;
+    await page.mouse.click(p.x, p.y, {button: 'right'});
     await painted('Band 1 trigger');
     await tap('Band');
     assert.equal((await state()).bands[0].tf, 0, 'right-click menu sets Band triggering');
@@ -293,5 +293,55 @@ async function prismHUD(page, viewport) {
   await tap('Mid');
   assert.deepEqual((await state()).bands.map(b=>[b.s,b.pl]),[[0,0],[5,3]],'two-finger tap menu sets the band placement');
   assert.equal((await state()).bands.length, 2, 'the menu adds no band');
+  // The card's drop-downs and band picker.
+  await tap('Mid');
+  await tap('Side');
+  assert.deepEqual((await state()).bands.map(b=>[b.s,b.pl]),[[0,0],[5,4]],'placement drop-down sets the band placement');
+  const sel = () => page.evaluate(() => FACES.find(f => f.name === 'PRISM EQ').E.sel);
+  const before = await sel();
+  await tap('›');
+  assert.notEqual(await sel(), before, '› picks the next band');
+  await tap('✕');
+  assert.equal(await sel(), -1, '✕ closes the card');
+  // Graph: page pixels of a frequency and gain.
+  const spot = (f, dB) => page.evaluate(([f, dB]) => {
+    const F = FACES.find(F => F.name === 'PRISM EQ'), G = F.lastG, plot = F.hits.find(z => z.ptr && z.ptr.pinch);
+    const r = document.querySelector('#fc').getBoundingClientRect(), k = r.width / SW;
+    return {x: r.left + (plot.x + 6 + G.x(f)) * k, y: r.top + (plot.y + 6 + G.y(dB)) * k};
+  }, [f, dB]);
+  const reset = async bands => {
+    await page.evaluate(bands => { __dbf.state({bands, rng: 12, phase: 0, k: {SCALE: 100}}); const F = FACES.find(F => F.name === 'PRISM EQ'); F.E.sel = -1; F.E.multi = []; F.ver++; }, bands);
+    await page.waitForTimeout(150);
+  };
+  const flat = {used:1,on:1,sh:1,f:60,g:0,q:.71,sl:24,pl:0,dy:0,rg:0,th:-30,ex:0,sp:0,rs:0,dn:50,at:50,re:50,tl:1,au:0,tf:0,tlo:20,thi:20000};
+  await reset([{...flat, s:0}]);
+  // A tap on the overall curve adds nothing; dragging it up makes a band.
+  await click(await spot(2000, 0));
+  await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(() => FACES.find(F => F.name === 'PRISM EQ').E.bands.length), 1, 'a tap on the curve must not add a band');
+  await drag(await spot(2000, 0), 0, -40);
+  {
+    const b = (await state()).bands;
+    assert.equal(b.length, 2, 'dragging the curve makes a band');
+    const made = b.find(x => x.s !== 0);
+    assert.ok(made.g > 2 && made.sh === 0 && Math.abs(Math.log2(made.f / 2000)) < .1, 'the new band follows the drag up from where the curve was pressed '+JSON.stringify([made.g, made.sh, made.f]));
+  }
+  // A tap on a band's coloured area selects it; nothing is added.
+  await reset([{...flat, s:0, sh:0, f:1000, g:10, q:1}, {...flat, s:1, sh:0, f:6000, g:-8, q:1}]);
+  await click(await spot(1000, 4));
+  assert.equal(await sel(), 0, 'a tap on the band\'s coloured area selects it');
+  assert.equal(await page.evaluate(() => FACES.find(F => F.name === 'PRISM EQ').E.bands.length), 2);
+  // Several selected bands: dragging one scales their gains together.
+  await page.evaluate(() => { const F = FACES.find(F => F.name === 'PRISM EQ'); F.E.sel = 0; F.E.multi = [0, 1]; F.ver++; });
+  await page.waitForTimeout(100);
+  await drag(await spot(1000, 10), 0, (await spot(1000, 5)).y - (await spot(1000, 10)).y);
+  {
+    const [a, b] = (await state()).bands.sort((p, q) => p.s - q.s);
+    assert.ok(Math.abs(a.g - 5) < .6 && Math.abs(b.g / a.g + .8) < .02, 'gains scale together '+JSON.stringify([a.g, b.g]));
+  }
+  // Hover over empty graph shows where a new band would go.
+  await page.mouse.move((await spot(150, 7)).x, (await spot(150, 7)).y);
+  await page.waitForTimeout(100);
+  assert.ok(await page.evaluate(() => !!FACES.find(F => F.name === 'PRISM EQ').st.hv), 'pointer hover previews a band');
 }
 module.exports = prismHUD;
