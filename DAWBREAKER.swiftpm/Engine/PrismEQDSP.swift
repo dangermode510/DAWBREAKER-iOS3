@@ -64,6 +64,28 @@ struct PrismBand: Codable, Equatable {
     static let minQ = 0.1, maxQ = 40.0
     /// Band gain limit (±36 dB), matching the widest display range.
     static let maxGain = 36.0
+    /// Dynamic RANGE limit (±30 dB).
+    static let maxRange = 30.0
+
+    /// The band's attack and release in ms: 50 % is automatic for its frequency (about three
+    /// cycles to react, a slower let-go), each 50 % away scales it ten times.
+    var attackMs: Double {
+        let auto = min(max(3000 / frequency, 1), 100)
+        return min(max(auto * pow(10, (attack - 50) / 50), 0.1), 1000)
+    }
+    var releaseMs: Double {
+        let auto = min(max(8 * min(max(3000 / frequency, 1), 100) + 40, 40), 600)
+        return min(max(auto * pow(10, (release - 50) / 50), 5), 6000)
+    }
+    /// The threshold's soft knee (dB): the 2:1 movement eases in from half of it under the threshold.
+    static let knee: Float = 6
+    /// dB over the threshold → dB of movement (2:1, soft knee), before RANGE.
+    @inline(__always) static func dynamicMove(over x: Float) -> Float {
+        let h = knee / 2
+        if x <= -h { return 0 }
+        if x < h { return (x + h) * (x + h) / (4 * knee) }
+        return x * 0.5
+    }
 
     /// The band exists (a node on the display).
     var used = false
@@ -93,9 +115,18 @@ struct PrismBand: Codable, Equatable {
     /// specific; lower values let a loud frequency trigger a wider range around it.
     /// In RESONANCE it sets how narrow a ringing peak must be to be caught.
     var spectralDensity = 50.0
-    /// How fast this band's dynamics react and let go (whole-band and spectral).
-    var attackMs = 15.0
-    var releaseMs = 150.0
+    /// How fast this band's dynamics react and let go (whole-band and spectral), in %: 50 % is
+    /// the band's automatic time for its frequency, lower is faster (0 % = a tenth), higher is
+    /// slower (100 % = ten times). See `attackMs` / `releaseMs`.
+    var attack = 50.0
+    var release = 50.0
+    /// THRESHOLD at its top (A): the threshold follows the band's own trigger level.
+    var autoThreshold = false
+    /// TRIGGERING: BAND listens to the band's own range; FREE listens between `triggerLow` and
+    /// `triggerHigh` (12 dB/oct cuts), on the input or the side chain.
+    var triggerFree = false
+    var triggerLow = 20.0
+    var triggerHigh = 20_000.0
     /// SPECTRAL TILT: the detector hears the input tilted up 3 dB per octave (0 dB at 1 kHz), so
     /// highs trigger a little sooner than lows, as a full mix's falling spectrum needs. On by default.
     var spectralTilt = true
@@ -125,8 +156,12 @@ struct PrismBand: Codable, Equatable {
         spectral = try c.decodeIfPresent(Bool.self, forKey: .spectral) ?? d.spectral
         resonance = try c.decodeIfPresent(Bool.self, forKey: .resonance) ?? d.resonance
         spectralDensity = try c.decodeIfPresent(Double.self, forKey: .spectralDensity) ?? d.spectralDensity
-        attackMs = try c.decodeIfPresent(Double.self, forKey: .attackMs) ?? d.attackMs
-        releaseMs = try c.decodeIfPresent(Double.self, forKey: .releaseMs) ?? d.releaseMs
+        attack = try c.decodeIfPresent(Double.self, forKey: .attack) ?? d.attack
+        release = try c.decodeIfPresent(Double.self, forKey: .release) ?? d.release
+        autoThreshold = try c.decodeIfPresent(Bool.self, forKey: .autoThreshold) ?? d.autoThreshold
+        triggerFree = try c.decodeIfPresent(Bool.self, forKey: .triggerFree) ?? d.triggerFree
+        triggerLow = try c.decodeIfPresent(Double.self, forKey: .triggerLow) ?? d.triggerLow
+        triggerHigh = try c.decodeIfPresent(Double.self, forKey: .triggerHigh) ?? d.triggerHigh
         spectralTilt = try c.decodeIfPresent(Bool.self, forKey: .spectralTilt) ?? d.spectralTilt
         sanitize()
     }
@@ -138,11 +173,14 @@ struct PrismBand: Codable, Equatable {
         gain = min(max(fin(gain, 0), -Self.maxGain), Self.maxGain)
         q = min(max(fin(q, 0.707), Self.minQ), Self.maxQ)
         if !Self.slopes.contains(slope) { slope = Self.slopes.min { abs($0 - slope) < abs($1 - slope) } ?? 24 }
-        dynamicRange = min(max(fin(dynamicRange, -6), -24), 24)
+        dynamicRange = min(max(fin(dynamicRange, -6), -Self.maxRange), Self.maxRange)
         threshold = min(max(fin(threshold, -30), -80), 0)
         spectralDensity = min(max(fin(spectralDensity, 50), 0), 100)
-        attackMs = min(max(fin(attackMs, 15), 0.5), 500)
-        releaseMs = min(max(fin(releaseMs, 150), 5), 5000)
+        attack = min(max(fin(attack, 50), 0), 100)
+        release = min(max(fin(release, 50), 0), 100)
+        triggerLow = min(max(fin(triggerLow, 20), Self.minFrequency), Self.maxFrequency)
+        triggerHigh = min(max(fin(triggerHigh, 20_000), Self.minFrequency), Self.maxFrequency)
+        if triggerHigh < triggerLow * 1.1 { triggerHigh = min(triggerLow * 1.1, Self.maxFrequency); triggerLow = triggerHigh / 1.1 }
         if resonance { dynamicRange = -abs(dynamicRange) }
     }
 
@@ -876,7 +914,7 @@ enum PrismParam {
         case .dyn:
             return .toggle(id, label: "\(band) DYNAMIC")
         case .range:
-            return ParameterSpec(id: id, label: "\(band) RANGE", minimum: -24, maximum: 24, defaultValue: -6, unit: .decibels)
+            return ParameterSpec(id: id, label: "\(band) RANGE", minimum: -30, maximum: 30, defaultValue: -6, unit: .decibels)
         case .thresh:
             return ParameterSpec(id: id, label: "\(band) THRESHOLD", minimum: -80, maximum: 0, defaultValue: -30, unit: .decibels)
         case .key:
@@ -897,7 +935,7 @@ enum PrismParam {
         case .shape: return min(max(v.rounded(), 0), Double(PrismShape.allCases.count - 1))
         case .slope: return min(max(v.rounded(), 0), Double(PrismBand.slopes.count - 1))
         case .place: return min(max(v.rounded(), 0), Double(PrismPlacement.allCases.count - 1))
-        case .range: return min(max(v, -24), 24)
+        case .range: return min(max(v, -30), 30)
         case .thresh: return min(max(v, -80), 0)
         }
     }
@@ -1308,6 +1346,12 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
     // Dynamic EQ detector per band: a band-pass at the band's frequency and an envelope.
     private let detector: UnsafeMutablePointer<PrismSection>
     private let detectorLanes: UnsafeMutablePointer<PrismSection.Lane>   // bands × 2
+    // TRIGGERING FREE: the detector is a high-pass at the band's low cut (`detector`) then a
+    // low-pass at its high cut (`detector2`); BAND uses `detector` alone (a band-pass).
+    private let detector2: UnsafeMutablePointer<PrismSection>
+    private let detectorLanes2: UnsafeMutablePointer<PrismSection.Lane>  // bands × 2
+    /// AUTO THRESHOLD: each band's slow average trigger level (dB).
+    private let autoLevel: UnsafeMutablePointer<Float>
     private let envelope: UnsafeMutablePointer<Float>
     /// The movement the audio applies now (readback, gain reduction), and what the detector
     /// asks for (the same except in LINEAR PHASE, where it is applied one latency later).
@@ -1325,6 +1369,8 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
     // Solo (audition): a band-pass on the output at the soloed band.
     private var solo = PrismSection.identity
     private var soloL = PrismSection.Lane(), soloR = PrismSection.Lane()
+    private var solo2 = PrismSection.identity
+    private var solo2L = PrismSection.Lane(), solo2R = PrismSection.Lane()
     private var soloActive = -1
     private var output = SmoothedValue(1)
     private var panL = SmoothedValue(1)
@@ -1375,6 +1421,9 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         lanes = .allocate(capacity: n * m * 2); lanes.initialize(repeating: PrismSection.Lane(), count: n * m * 2)
         detector = .allocate(capacity: n); detector.initialize(repeating: .identity, count: n)
         detectorLanes = .allocate(capacity: n * 2); detectorLanes.initialize(repeating: PrismSection.Lane(), count: n * 2)
+        detector2 = .allocate(capacity: n); detector2.initialize(repeating: .identity, count: n)
+        detectorLanes2 = .allocate(capacity: n * 2); detectorLanes2.initialize(repeating: PrismSection.Lane(), count: n * 2)
+        autoLevel = .allocate(capacity: n); autoLevel.initialize(repeating: -60, count: n)
         envelope = .allocate(capacity: n); envelope.initialize(repeating: 0, count: n)
         dynamicGain = .allocate(capacity: n); dynamicGain.initialize(repeating: 0, count: n)
         detectGain = .allocate(capacity: n); detectGain.initialize(repeating: 0, count: n)
@@ -1400,7 +1449,8 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         curLogF.deallocate(); curGain.deallocate(); curLogQ.deallocate()
         needsDesign.deallocate(); live.deallocate(); targetLogF.deallocate(); targetLogQ.deallocate(); designedGain.deallocate()
         sections.deallocate(); sectionCount.deallocate(); lanes.deallocate()
-        detector.deallocate(); detectorLanes.deallocate(); envelope.deallocate(); dynamicGain.deallocate(); detectGain.deallocate()
+        detector.deallocate(); detectorLanes.deallocate(); detector2.deallocate(); detectorLanes2.deallocate(); autoLevel.deallocate()
+        envelope.deallocate(); dynamicGain.deallocate(); detectGain.deallocate()
         attackCoef.deallocate(); releaseCoef.deallocate()
         dcIn.deallocate(); dcOut.deallocate(); colorL.deallocate(); colorR.deallocate(); work.deallocate(); autoScratch.deallocate()
         preScratch.deallocate()
@@ -1465,6 +1515,8 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         let n = Self.bands
         lanes.update(repeating: PrismSection.Lane(), count: n * PrismEQMath.maxSections * 2)
         detectorLanes.update(repeating: PrismSection.Lane(), count: n * 2)
+        detectorLanes2.update(repeating: PrismSection.Lane(), count: n * 2)
+        autoLevel.update(repeating: -60, count: n)
         envelope.update(repeating: 0, count: n)
         dynamicGain.update(repeating: 0, count: n)
         detectGain.update(repeating: 0, count: n)
@@ -1544,8 +1596,9 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
                 }
             }
             if t.dynamic != r.dynamic || t.externalKey != r.externalKey || t.spectral != r.spectral {
-                envelope[b] = 0; dynamicGain[b] = 0; detectGain[b] = 0
+                envelope[b] = 0; dynamicGain[b] = 0; detectGain[b] = 0; autoLevel[b] = -60
                 (detectorLanes + b * 2).update(repeating: PrismSection.Lane(), count: 2)
+                (detectorLanes2 + b * 2).update(repeating: PrismSection.Lane(), count: 2)
             }
             if t != r { autoGainDirty = true }
             targetLogF[b] = log2(t.frequency); targetLogQ[b] = log2(t.q)
@@ -1560,6 +1613,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         let m = PrismEQMath.maxSections
         (lanes + b * m * 2).update(repeating: PrismSection.Lane(), count: m * 2)
         (detectorLanes + b * 2).update(repeating: PrismSection.Lane(), count: 2)
+        (detectorLanes2 + b * 2).update(repeating: PrismSection.Lane(), count: 2)
         dcIn[b * 2] = 0; dcIn[b * 2 + 1] = 0; dcOut[b * 2] = 0; dcOut[b * 2 + 1] = 0
     }
 
@@ -1767,11 +1821,21 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
                                                  sampleRate: sampleRate, into: sections + b * PrismEQMath.maxSections,
                                                  options: options)
             designedGain[b] = curGain[b]
-            if dyn && tuned {
-                let tw = PrismEQMath.prewarp(f, sampleRate), k = 1 / max(q, 0.3)
-                detector[b] = .second(g: tw, k: k, m0: 0, m1: k, m2: 0)
-            }
+            if dyn && tuned { designDetector(b, t, frequency: f, q: q) }
             needsDesign[b] = false
+        }
+    }
+
+    /// The detector's filters: BAND = a band-pass at the band; FREE = 12 dB/oct high-pass at the
+    /// low cut, then 12 dB/oct low-pass at the high cut.
+    @inline(__always) private func designDetector(_ b: Int, _ t: PrismBand, frequency f: Double, q: Double) {
+        if t.triggerFree {
+            let r = 2.0.squareRoot(), top = sampleRate * 0.45
+            detector[b] = .second(g: PrismEQMath.prewarp(min(t.triggerLow, top), sampleRate), k: r, m0: 1, m1: -r, m2: -1)
+            detector2[b] = .second(g: PrismEQMath.prewarp(min(t.triggerHigh, top), sampleRate), k: r, m0: 0, m1: 0, m2: 1)
+        } else {
+            let k = 1 / max(q, 0.3)
+            detector[b] = .second(g: PrismEQMath.prewarp(f, sampleRate), k: k, m0: 0, m1: k, m2: 0)
         }
     }
 
@@ -1788,8 +1852,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
             curLogQ[b] = abs(v - tq) < 1e-4 ? tq : v; moved = true
         }
         if moved {
-            let tw = PrismEQMath.prewarp(exp2(curLogF[b]), sampleRate), k = 1 / max(exp2(curLogQ[b]), 0.3)
-            detector[b] = .second(g: tw, k: k, m0: 0, m1: k, m2: 0)
+            designDetector(b, t, frequency: exp2(curLogF[b]), q: exp2(curLogQ[b]))
             needsDesign[b] = false
             curGain[b] = .nan        // the movement filter is redesigned too
         }
@@ -1812,12 +1875,19 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
     }
 
     /// Above the threshold the gain moves at 2:1 until it reaches the range.
-    @inline(__always) private func updateDynamicGain(_ b: Int, _ t: PrismBand, _ env: Float, delayed: Bool) {
+    @inline(__always) private func updateDynamicGain(_ b: Int, _ t: PrismBand, _ env: Float, frames: Int, delayed: Bool) {
         envelope[b] = env
         let levelDB = env > 1e-6 ? 20 * log10f(env) : -120
-        let over = max(0, levelDB - Float(t.threshold))
+        var threshold = Float(t.threshold)
+        if t.autoThreshold {
+            // AUTO: the threshold rides 3 dB over the band's own trigger level averaged over ~2 s,
+            // so only what stands out of it moves the band.
+            let c = 1 - expf(-Float(frames) / Float(2 * sampleRate))
+            autoLevel[b] += (max(levelDB, -90) - autoLevel[b]) * c
+            threshold = autoLevel[b] + 3
+        }
         let span = Float(abs(t.dynamicRange))
-        let move = min(over * 0.5, span)
+        let move = min(PrismBand.dynamicMove(over: levelDB - threshold), span)
         let g = t.dynamicRange < 0 ? -move : move
         detectGain[b] = g
         if !delayed { dynamicGain[b] = g }
@@ -1835,25 +1905,27 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
     /// The dynamic detector over `n` samples (in LINEAR PHASE it is all that runs before the FIR).
     @inline(__always) private func runDetector(_ b: Int, _ t: PrismBand, _ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>,
                                                _ kl: UnsafePointer<Float>?, _ kr: UnsafePointer<Float>?, _ n: Int, delayed: Bool) {
-        let det = detector[b]
+        let det = detector[b], det2 = detector2[b], free = t.triggerFree
         var env = envelope[b]
         let att = attackCoef[b], rel = releaseCoef[b]
         @inline(__always) func follow(_ level: Float) {
             env = level > env ? level + att * (env - level) : level + rel * (env - level)
         }
+        @inline(__always) func hear(_ x: Float, _ lane: Int) -> Float {
+            let y = det.tick(x, &detectorLanes[lane])
+            return free ? det2.tick(y, &detectorLanes2[lane]) : y
+        }
         for i in 0..<n {
             let (l, r) = keySample(t, L[i], R[i], kl, kr, i)
             switch t.placement {
-            case .stereo:
-                let dl = det.tick(l, &detectorLanes[b * 2]), dr = det.tick(r, &detectorLanes[b * 2 + 1])
-                follow(max(abs(dl), abs(dr)))
-            case .left: follow(abs(det.tick(l, &detectorLanes[b * 2])))
-            case .right: follow(abs(det.tick(r, &detectorLanes[b * 2])))
-            case .mid: follow(abs(det.tick(0.5 * (l + r), &detectorLanes[b * 2])))
-            case .side: follow(abs(det.tick(0.5 * (l - r), &detectorLanes[b * 2])))
+            case .stereo: follow(max(abs(hear(l, b * 2)), abs(hear(r, b * 2 + 1))))
+            case .left: follow(abs(hear(l, b * 2)))
+            case .right: follow(abs(hear(r, b * 2)))
+            case .mid: follow(abs(hear(0.5 * (l + r), b * 2)))
+            case .side: follow(abs(hear(0.5 * (l - r), b * 2)))
             }
         }
-        updateDynamicGain(b, t, env, delayed: delayed)
+        updateDynamicGain(b, t, env, frames: n, delayed: delayed)
     }
 
     /// CHARACTER: the band's own contribution (output − input) through a soft saturator, so a band
@@ -1979,7 +2051,18 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         let t = running[b]
         if soloActive != b {
             soloActive = b
-            soloL = PrismSection.Lane(); soloR = PrismSection.Lane()
+            soloL = PrismSection.Lane(); soloR = PrismSection.Lane(); solo2L = PrismSection.Lane(); solo2R = PrismSection.Lane()
+        }
+        if t.dynamic && t.triggerFree {
+            // Listening to a FREE band plays what its detector hears: the low and high cuts.
+            let r = 2.0.squareRoot(), top = sampleRate * 0.45
+            solo = .second(g: PrismEQMath.prewarp(min(t.triggerLow, top), sampleRate), k: r, m0: 1, m1: -r, m2: -1)
+            solo2 = .second(g: PrismEQMath.prewarp(min(t.triggerHigh, top), sampleRate), k: r, m0: 0, m1: 0, m2: 1)
+            for i in 0..<n {
+                L[i] = solo2.tick(solo.tick(L[i], &soloL), &solo2L)
+                R[i] = solo2.tick(solo.tick(R[i], &soloR), &solo2R)
+            }
+            return
         }
         let f = exp2(curLogF[b])
         let q: Double

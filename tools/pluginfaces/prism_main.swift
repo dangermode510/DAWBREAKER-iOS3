@@ -14,7 +14,8 @@ var b = PrismBand(); b.used = true; b.shape = .lowCut; b.frequency = 34; b.slope
 p.bands[0] = b
 b = PrismBand(); b.used = true; b.frequency = 330; b.gain = -2; b.q = 1.2; b.dynamic = true; b.dynamicRange = -9; b.threshold = -34
 b.placement = .mid; b.spectral = true; b.resonance = true; b.spectralDensity = 45; b.externalKey = true
-b.attackMs = 40; b.releaseMs = 900; b.spectralTilt = false
+b.attack = 40; b.release = 90; b.spectralTilt = false
+b.autoThreshold = true; b.triggerFree = true; b.triggerLow = 150; b.triggerHigh = 4_000
 p.bands[5] = b
 b = PrismBand(); b.used = true; b.shape = .highShelf; b.frequency = 10_500; b.gain = 3; b.enabled = false
 p.bands[9] = b
@@ -59,11 +60,12 @@ expect(moded.gainScale == 80 && moded.outputGain == 6 && abs(moded.outputPan - 0
        "SCALE, OUTPUT and PAN reach the patch")
 var timed = s
 var timedRows = timed["bands"] as! [[String: Any]]
-timedRows[1]["at"] = 3.5; timedRows[1]["re"] = 1200.0
+timedRows[1]["at"] = 12.0; timedRows[1]["re"] = 80.0; timedRows[1]["tlo"] = 300.0; timedRows[1]["tf"] = 0
 timed["bands"] = timedRows
 let (timedBack, _) = PluginFacePrism.patch(wire(timed), over: p)
-expect(timedBack.bands[5].attackMs == 3.5 && timedBack.bands[5].releaseMs == 1200 && timedBack.bands[0].attackMs == 15,
-       "each band's ATTACK and RELEASE reach that band only")
+expect(timedBack.bands[5].attack == 12 && timedBack.bands[5].release == 80 && timedBack.bands[5].triggerLow == 300
+       && !timedBack.bands[5].triggerFree && timedBack.bands[0].attack == 50,
+       "each band's ATTACK, RELEASE and TRIGGERING reach that band only")
 
 // 5. a band dragged past its range is held inside it
 rows = s["bands"] as! [[String: Any]]

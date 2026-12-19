@@ -15,8 +15,10 @@ import Foundation
 //      the louder side, L, R, mid, side), from the band's own input or the sidechain (KEY EXT).
 //      SPECTRAL TILT adds 3 dB per octave around 1 kHz; DENSITY under 100 % lets each bin take
 //      the loudest level near it, so a peak triggers a wider range.
-//   2. A per-bin envelope with the band's ATTACK and RELEASE (at the hop rate).
-//   3. Over the threshold, the bin moves at 2:1 up to the band's RANGE, weighted by where the bin
+//   2. A per-bin envelope with the band's ATTACK and RELEASE (at the hop rate). TRIGGERING FREE
+//      fades the level under the band's low cut and over its high cut (12 dB/oct).
+//   3. Over the threshold (soft knee; AUTO = 6 dB over the band's average bin level), the bin
+//      moves at 2:1 up to the band's RANGE, weighted by where the bin
 //      sits in the band: weight = the band's own shape at RANGE dB, divided by RANGE (1 at the
 //      centre, falling to 0 outside), so the movement has the band's shape.
 // Optional RESONANCE mode: compare each bin with surrounding power, excluding its Hann main
@@ -104,6 +106,8 @@ final class PrismSpectralStage {
     /// SPECTRAL TILT per bin, as an amplitude factor (and its square for powers).
     private let tilt: UnsafeMutablePointer<Float>
     private let tilt2: UnsafeMutablePointer<Float>
+    /// AUTO THRESHOLD: each band's slow average bin level (dB).
+    private let autoLevel: UnsafeMutablePointer<Float>
     private var fill = 0
     private var keyThisHop = false
 
@@ -132,6 +136,7 @@ final class PrismSpectralStage {
         resonanceSums.initialize(repeating: 0, count: bins + 1)
         curvePointer = buf(bins)
         tilt = buf(bins); tilt2 = buf(bins)
+        autoLevel = buf(PrismPatch.bandCount); autoLevel.update(repeating: -60, count: PrismPatch.bandCount)
         for k in 0..<bins {
             let hz = max(Double(k) * sampleRate / Double(n), 20)
             let a = pow(10, PrismSpectral.tiltPerOctave * log2(hz / 1000) / 20)
@@ -142,7 +147,7 @@ final class PrismSpectralStage {
 
     deinit {
         for p in [window, frameL, frameR, frameKL, frameKR, inL, inR, inKL, inKR, outL, outR, accL, accR, zRe, zIm,
-                  xl, xlI, xr, xrI, kl, klI, kr, krI, weight, env, moved, curvePointer, tilt, tilt2] { p.deallocate() }
+                  xl, xlI, xr, xrI, kl, klI, kr, krI, weight, env, moved, curvePointer, tilt, tilt2, autoLevel] { p.deallocate() }
         resonancePower.deallocate(); resonanceWant.deallocate(); resonanceReference.deallocate(); resonanceSums.deallocate()
         lo.deallocate(); hi.deallocate()
         weighed.deinitialize(count: PrismPatch.bandCount); weighed.deallocate()
@@ -150,7 +155,7 @@ final class PrismSpectralStage {
     }
 
     /// Bytes this stage holds (the memory check).
-    var memoryBytes: Int { (n * 9 + hop * 6 + bins * 14 + PrismPatch.bandCount * (bins * 2 + 1)) * 4 + (bins + 1) * 8 }
+    var memoryBytes: Int { (n * 9 + hop * 6 + bins * 14 + PrismPatch.bandCount * (bins * 2 + 2)) * 4 + (bins + 1) * 8 }
 
     func reset() {
         for p in [frameL, frameR, frameKL, frameKR, accL, accR] { p.update(repeating: 0, count: n) }
@@ -240,6 +245,15 @@ final class PrismSpectralStage {
         }
     }
 
+    /// TRIGGERING FREE: how much of bin `k` the detector hears (12 dB/oct under the low cut and
+    /// over the high cut), as an amplitude factor.
+    @inline(__always) private func freeWeight(_ k: Int, _ band: PrismBand) -> Float {
+        let hz = max(Double(k) * sampleRate / Double(n), 1)
+        let low = min(1, (hz / band.triggerLow) * (hz / band.triggerLow))
+        let high = min(1, (band.triggerHigh / hz) * (band.triggerHigh / hz))
+        return Float(low * high)
+    }
+
     /// DENSITY below 100 %: each bin takes the loudest level within `radius` bins of it (inside
     /// the band), so a peak triggers a wider range around itself. A tone keeps its true level.
     /// Leaves the amplitude level per bin in `resonanceReference` (`resonancePower` is scratch).
@@ -251,7 +265,8 @@ final class PrismSpectralStage {
         let scale2 = scale * scale
         for k in low...high {
             let p = power(k, band.placement, sR, sI, tR, tI) * scale2
-            resonancePower[k] = band.spectralTilt ? p * tilt2[k] : p
+            let f = band.triggerFree ? freeWeight(k, band) : 1
+            resonancePower[k] = (band.spectralTilt ? p * tilt2[k] : p) * f * f
         }
         for k in low...high {
             var most: Float = 0
@@ -272,7 +287,8 @@ final class PrismSpectralStage {
         let end = min(bins - 1, max(Int(ceil(Double(high) * ratio)), high + 6))
         let scale2 = scale * scale
         for k in start...end {
-            resonancePower[k] = power(k, band.placement, sR, sI, tR, tI) * scale2 * (band.spectralTilt ? tilt2[k] : 1)
+            let f = band.triggerFree ? freeWeight(k, band) : 1
+            resonancePower[k] = power(k, band.placement, sR, sI, tR, tI) * scale2 * (band.spectralTilt ? tilt2[k] : 1) * f * f
         }
         // Two bounded prefix-sum passes: exclude the main lobe, then limit extreme
         // neighbours so a strong ring cannot hide the next ring.
@@ -354,8 +370,11 @@ final class PrismSpectralStage {
             let ext = band.externalKey
             let silentKey = ext && !keyed
             let sR = ext ? kl : xl, sI = ext ? klI : xlI, tR = ext ? kr : xr, tI = ext ? krI : xrI
-            let thr = Float(band.threshold)
-            let thrAmp = Float(pow(10, band.threshold / 20))
+            // AUTO THRESHOLD: 6 dB over the band's average bin level (~2 s), so only what stands out moves.
+            let thr = band.autoThreshold ? autoLevel[b] + 6 : Float(band.threshold)
+            let knee = thr - PrismBand.knee / 2
+            let kneeAmp = powf(10, knee / 20)
+            var levelSum: Float = 0, levelCount: Float = 0
             let span = Float(abs(band.dynamicRange))
             let sign: Float = band.dynamicRange < 0 ? -1 : 1
             let base = b * bins
@@ -364,7 +383,11 @@ final class PrismSpectralStage {
             let att = Float(exp(-hopSeconds / max(band.attackMs * 0.001, hopSeconds * 0.25)))
             let rel = Float(exp(-hopSeconds / max(band.releaseMs * 0.001, hopSeconds * 0.25)))
             let group = band.resonance ? 0 : PrismSpectral.densityRadius(band.spectralDensity)
-            if band.resonance { prepareResonance(b, band, silent: silentKey, scale: toAmp, sR, sI, tR, tI) }
+            if band.resonance {
+                var heard = band
+                heard.threshold = Double(thr)
+                prepareResonance(b, heard, silent: silentKey, scale: toAmp, sR, sI, tR, tI)
+            }
             else if group > 0 { prepareGroups(b, band, radius: group, silent: silentKey, scale: toAmp, sR, sI, tR, tI) }
             for k in lo[b]...hi[b] {
                 let move: Float
@@ -397,12 +420,14 @@ final class PrismSpectralStage {
                         level = (mr * mr + mi * mi).squareRoot() * toAmp
                     }
                     if band.spectralTilt { level *= tilt[k] }
+                    if band.triggerFree { level *= freeWeight(k, band) }
                 }
                 var e = env[base + k]
                 e = level > e ? level + att * (e - level) : level + rel * (e - level)
                 env[base + k] = e
-                guard e > thrAmp else { continue }
-                move = min((20 * log10f(e) - thr) * 0.5, span) * sign * weight[base + k]
+                if weight[base + k] > 0.5 { levelSum += 20 * log10f(max(e, 1e-6)); levelCount += 1 }
+                guard e > kneeAmp else { continue }
+                move = min(PrismBand.dynamicMove(over: 20 * log10f(e) - thr), span) * sign * weight[base + k]
                 }
                 if abs(move) < 0.001 { continue }
                 if abs(move) > abs(most) { most = move }
@@ -426,6 +451,9 @@ final class PrismSpectralStage {
                 }
             }
             moved[b] = most
+            if band.autoThreshold && levelCount > 0 {
+                autoLevel[b] += (max(levelSum / levelCount, -90) - autoLevel[b]) * Float(1 - exp(-hopSeconds / 2))
+            }
         }
         // Back to one complex spectrum (W = Y_L + i·Y_R and its mirror), one inverse FFT.
         let half = n / 2

@@ -6,7 +6,8 @@ import Foundation
 // PRISM EQ's approved face keeps its bands and modes in one object of its own (`F.E` in
 // Resources/PluginFaces/dbface_f7.js): a list of the bands in use, the PHASE / RESOLUTION /
 // CHARACTER keys, the analyzer menu, GAIN-Q, AUTO GAIN, Ø, SOLO and the SCALE / OUTPUT / PAN
-// knobs. Each band carries its own dynamics (THRESH, RANGE, ATTACK, RELEASE, DENSITY, TILT). This turns a `PrismPatch` into that object and back (dbface_host.js
+// knobs. Each band carries its own dynamics (THRESH or AUTO, RANGE, ATTACK, RELEASE,
+// DENSITY, TILT, BAND / FREE triggering with its low and high cuts). This turns a `PrismPatch` into that object and back (dbface_host.js
 // `__dbf.state`). Each band carries `s`, its slot in the patch, so a band keeps its automation
 // lanes while others are added or deleted. What only the face keeps (selection, tool, freeze,
 // the EQ MATCH panel) stays on the face.
@@ -23,7 +24,8 @@ enum PluginFacePrism {
                 "f": b.frequency, "g": b.gain, "q": b.q, "sl": b.slope, "pl": b.placement.rawValue,
                 "dy": b.dynamic ? 1 : 0, "rg": b.dynamicRange, "th": b.threshold, "ex": b.externalKey ? 1 : 0,
                 "sp": b.spectral ? 1 : 0, "rs": b.resonance ? 1 : 0, "dn": b.spectralDensity,
-                "at": b.attackMs, "re": b.releaseMs, "tl": b.spectralTilt ? 1 : 0
+                "at": b.attack, "re": b.release, "au": b.autoThreshold ? 1 : 0,
+                "tf": b.triggerFree ? 1 : 0, "tlo": b.triggerLow, "thi": b.triggerHigh, "tl": b.spectralTilt ? 1 : 0
             ])
         }
         return [
@@ -71,8 +73,12 @@ enum PluginFacePrism {
             if let v = bool(r["sp"]) { b.spectral = v }
             if let v = bool(r["rs"]) { b.resonance = v }
             if let v = num(r["dn"]) { b.spectralDensity = v }
-            if let v = num(r["at"]) { b.attackMs = v }
-            if let v = num(r["re"]) { b.releaseMs = v }
+            if let v = num(r["at"]) { b.attack = v }
+            if let v = num(r["re"]) { b.release = v }
+            if let v = bool(r["au"]) { b.autoThreshold = v }
+            if let v = bool(r["tf"]) { b.triggerFree = v }
+            if let v = num(r["tlo"]) { b.triggerLow = v }
+            if let v = num(r["thi"]) { b.triggerHigh = v }
             if let v = bool(r["tl"]) { b.spectralTilt = v }
             bands[slot] = b
             if soloRow == i { solo = slot }

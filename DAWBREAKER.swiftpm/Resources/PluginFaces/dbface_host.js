@@ -297,7 +297,8 @@ function down(e){if(!F || hudPointer !== null)return;const p=xy(e);F.stale=true;
  if(hud&&!h.ns)snap(F);
  /* a face control of the face's own (TIMEBOMB's SHAPE) edits what it draws; PATTERN only picks a factory line */
  if(EXT[F.name]&&h.j!=null&&!bound[F.P[h.j].l]&&F.P[h.j].l!=='PATTERN')exTouch=true;
- if(h.ptr){dr={pt:h};exTouch=!!EXT[F.name];h.ptr.down(F,q[0]-h.x,q[1]-h.y,h.w,h.h);return}
+ /* sent on the press itself: a hold control (PRISM EQ's Listen) must act while held */
+ if(h.ptr){dr={pt:h};exTouch=!!EXT[F.name];h.ptr.down(F,q[0]-h.x,q[1]-h.y,h.w,h.h);sendChanges();return}
  if(h.fn){h.fn();if(!h.ns&&!h.keep)F.dirty=true;return}
  F.dirty=true;if(h.drag!=null){dr={sl:h,m:h.drag};held=h.drag==='wet'?-1:h.drag;slide(F,q);return}
  if(h.sd){dr={sd:h,p:q,n:[...F.n]};return}
@@ -344,6 +345,8 @@ function ctxMove(e){const a=tap2.ids.get(e.pointerId);if(a&&Math.hypot(e.clientX
 function ctxUp(e){if(!tap2.ids.has(e.pointerId))return;tap2.ids.delete(e.pointerId);if(tap2.ids.size)return;
  if(e.type==='pointerup'&&tap2.armed&&!tap2.moved&&performance.now()-tap2.t<500)ctxAt(tap2.q);tap2.armed=false}
 function wheel(e){if(!F)return;const q=xy(e).map(v=>v*SW/W);
+ /* PRISM EQ: Alt (Option) + wheel sets the range of the band under the pointer or the selected one */
+ if (F.name==='PRISM EQ' && e.altKey && !F.menu && F.altWheel){begin();const ok=F.altWheel(F,q[0],q[1],e.deltaY);if(ok){F.stale=true;dirty=true;e.preventDefault()}end();if(ok)return}
  if (F.name==='PRISM EQ' && (F.menu || frontHit(F.hudHits,q)))return;
  const h=F.hits?.find(z=>z.ptr&&z.ptr.pinch&&(F.name!=='PRISM EQ'||inr(q,z.x,z.y,z.w,z.h)));if(h){begin();h.ptr.pinch(F,Math.exp(-e.deltaY*.002),{});F.stale=true;dirty=true;end();e.preventDefault()}}
 

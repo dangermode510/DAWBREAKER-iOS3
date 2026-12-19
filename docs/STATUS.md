@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-19): PRISM EQ dynamic range, triggering and side-chain cuts
+
+- A Bell or Shelf band's dynamic range now runs from −30 to +30 dB. A selected band shows small arrows under its node on the graph: drag them up or down to set the range. Any range other than zero makes the band dynamic, and a range brought back to zero turns dynamics off. Option + mouse wheel over a node sets its range too.
+- **ATTACK** and **RELEASE** are now percentages. 50 % follows the band's frequency automatically (fast for highs, slower for lows); lower is faster and higher is slower.
+- The threshold has a soft knee. **A** next to the threshold slider makes the threshold follow the band's own level, so only peaks above its usual level move it.
+- The **Band** drop-down picks what the detector listens to: **Band** listens to the band's own range, **Free** shows two daggers along the foot of the graph that set the detector's low and high cuts. Dragging a dagger shows its frequency. The same choice is in the band's right-click menu.
+- **Ext** makes the band listen to the side-chain input, still through Band or Free. Hold **Listen** to hear what the detector hears.
+
 ## What changed (2026-12-19): Notices drop in from the top as a live pill
 
 - The short lines the app shows after an action (SAVED, NOTHING TO PASTE, a tool's name, Learn MIDI's prompts and the rest) now drop in from the top of the screen as a pill, on a soft spring, instead of sitting as a flat bar near the bottom.

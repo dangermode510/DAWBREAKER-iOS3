@@ -222,6 +222,25 @@ extension SelfTest {
         let noTilt = prismTone(prismRun(patch([flat]), seconds: 1, input: tone4).left, hz: 4000, from: 30_000, to: 48_000)
         check(withTilt < noTilt - 0.5 && abs(noTilt - 20 * log10(0.25)) < 0.5,
               "R PRISM SPECTRAL: SPECTRAL TILT lets the highs trigger sooner (tilt \(withTilt), flat \(noTilt))")
+        // DYNAMIC: RANGE reaches ±30 dB; TRIGGERING FREE listens only between its cuts; AUTO THRESHOLD follows the level.
+        var widest = band(.bell, 1000, gain: 0, q: 1); widest.dynamic = true; widest.dynamicRange = -40; widest.sanitize()
+        check(widest.dynamicRange == -30, "R PRISM DYNAMIC: RANGE goes to -30 dB (got \(widest.dynamicRange))")
+        let w1k = 2 * Double.pi * 1000 / rate
+        let tone1k: (Int) -> (Float, Float) = { n in let x = 0.5 * Float(sin(w1k * Double(n))); return (x, x) }
+        var byBand = band(.bell, 1000, gain: 0, q: 1); byBand.dynamic = true; byBand.dynamicRange = -12; byBand.threshold = -20
+        var byFree = byBand; byFree.triggerFree = true; byFree.triggerLow = 4000; byFree.triggerHigh = 8000
+        var byAuto = byBand; byAuto.autoThreshold = true
+        let heardBand = prismTone(prismRun(patch([byBand]), seconds: 1, input: tone1k).left, hz: 1000, from: 30_000, to: 48_000)
+        let heardFree = prismTone(prismRun(patch([byFree]), seconds: 1, input: tone1k).left, hz: 1000, from: 30_000, to: 48_000)
+        let heardAuto = prismTone(prismRun(patch([byAuto]), seconds: 8, input: tone1k).left, hz: 1000, from: 330_000, to: 380_000)
+        let input1k = 20 * log10(0.5)
+        check(heardBand < input1k - 5 && abs(heardFree - input1k) < 1,
+              "R PRISM DYNAMIC: BAND triggers on its own range, FREE 4–8 kHz ignores a 1 kHz tone (band \(heardBand), free \(heardFree))")
+        check(abs(heardAuto - input1k) < 1,
+              "R PRISM DYNAMIC: AUTO THRESHOLD settles over a steady level, leaving it untouched (got \(heardAuto), input \(input1k))")
+        var quick = byBand; quick.attack = 0; var slow = byBand; slow.attack = 100
+        check(quick.attackMs < byBand.attackMs / 5 && slow.attackMs > byBand.attackMs * 5 && abs(byBand.attackMs - 3) < 0.01,
+              "R PRISM DYNAMIC: ATTACK 50 % is the band's automatic time, 0 % ten times faster, 100 % ten times slower")
         let w1 = 2 * Double.pi * 1000 / rate, w2 = 2 * Double.pi * 1250 / rate
         let two: (Int) -> (Float, Float) = { n in
             let x = 0.5 * Float(sin(w1 * Double(n))) + 0.003 * Float(sin(w2 * Double(n)))

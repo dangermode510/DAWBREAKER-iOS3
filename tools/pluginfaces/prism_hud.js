@@ -104,6 +104,58 @@ async function prismHUD(page, viewport) {
     const gain = await state();
     assert.ok(gain.bands[0].g > after.bands[0].g && gain.bands[0].rg === after.bands[0].rg, 'the knob inside the ring must set GAIN only');
   }
+  // Graph handles of the selected band, in page pixels.
+  const handles = () => page.evaluate(() => {
+    const f = FACES.find(f => f.name === 'PRISM EQ'), h = bandHandles(f, f.lastG);
+    const plot = f.hits.find(z => z.ptr && z.ptr.pinch), r = document.querySelector('#fc').getBoundingClientRect(), k = r.width / SW;
+    const px = x => r.left + (plot.x + 6 + x) * k, py = y => r.top + (plot.y + 6 + y) * k;
+    return h && {range: {x: px(h.nx), y: py(h.ry)}, node: {x: px(h.nx), y: py(h.ry)}, lo: h.fy != null && {x: px(h.lo), y: py(h.fy)}, hi: h.fy != null && {x: px(h.hi), y: py(h.fy)}};
+  });
+  // A: auto threshold. Ext: the band listens to the side-chain input.
+  await tap('A');
+  assert.equal((await state()).bands[0].au, 1, 'A turns the auto threshold on');
+  await painted('Auto');
+  await tap('A');
+  assert.equal((await state()).bands[0].au, 0, 'A again turns it off');
+  await tap('Ext');
+  assert.equal((await state()).bands[0].ex, 1, 'Ext switches detection to the side chain');
+  await tap('Ext');
+  assert.equal((await state()).bands[0].ex, 0);
+  // Listen solos the detector only while it is held.
+  {
+    const p = await painted('Listen');
+    await page.mouse.move(p.x, p.y);
+    await page.mouse.down();
+    assert.equal((await state()).solo, 0, 'holding Listen solos the band\'s trigger');
+    await page.mouse.up();
+    assert.equal((await state()).solo ?? null, null, 'letting go of Listen ends the solo');
+  }
+  // Trigger drop-down: Band → Free shows the side-chain daggers along the foot of the graph.
+  assert.equal((await handles()).lo, false, 'Band triggering has no daggers');
+  await tap('Band');
+  await painted('Trigger');
+  await tap('Free');
+  assert.equal((await state()).bands[0].tf, 1, 'the Trigger menu picks Free');
+  {
+    const h = await handles(), before = (await state()).bands[0];
+    assert.ok(h.lo && h.hi, 'Free triggering shows the low and high daggers');
+    let tip = null;
+    await drag(h.hi, -120, 0, async () => { tip = await page.evaluate(() => Object.keys(window.drawnText).find(t => t.includes('side chain high frequency'))); });
+    const after = (await state()).bands[0];
+    assert.ok(after.thi < before.thi && after.tlo === before.tlo, 'the high dagger sets the high cut only');
+    assert.match(tip || '', /^Band 1 side chain high frequency: [0-9.]+ Hz$/, 'dragging a dagger shows its frequency');
+    await drag((await handles()).lo, 80, 0);
+    const lo = (await state()).bands[0];
+    assert.ok(lo.tlo > after.tlo && lo.thi === after.thi && lo.thi >= lo.tlo * 1.1, 'the low dagger sets the low cut only');
+  }
+  // The right-click menu also offers Band / Free.
+  {
+    const p = (await handles()).range;
+    await page.mouse.click(p.x, p.y - 40, {button: 'right'});
+    await painted('Band 1 trigger');
+    await tap('Band');
+    assert.equal((await state()).bands[0].tf, 0, 'right-click menu sets Band triggering');
+  }
   await tap('Spectral');
   assert.deepEqual((await state()).bands.map(b=>[b.dy,b.sp,b.tl]),[[1,1,1]]);
   {
@@ -124,6 +176,28 @@ async function prismHUD(page, viewport) {
   await tap('Dynamic');
   assert.equal((await state()).bands[0].dy,0);
   assert.equal(await isPainted('ATTACK'), false, 'turning dynamics off closes the row');
+  // The range handle under the node: a non-zero range makes the band dynamic, zero turns it off.
+  {
+    const h = await handles();
+    await drag(h.range, 0, 60);
+    const on = (await state()).bands[0];
+    assert.ok(on.dy === 1 && on.rg < -1, 'dragging the range handle down makes the band dynamic '+JSON.stringify([on.dy,on.rg]));
+    await page.keyboard.down('Alt');
+    const n = await painted('1');
+    await page.mouse.move(n.x, n.y);
+    await page.mouse.wheel(0, -8000);
+    await page.waitForTimeout(100);
+    assert.equal((await state()).bands[0].rg, 30, 'range stops at +30 dB');
+    await page.mouse.wheel(0, 500);
+    await page.waitForTimeout(100);
+    await page.keyboard.up('Alt');
+    const wheel = (await state()).bands[0];
+    assert.ok(Math.abs(wheel.rg - 25) < .01 && wheel.dy === 1, 'Alt + wheel sets the range '+wheel.rg);
+    await page.evaluate(() => { const f = FACES.find(f => f.name === 'PRISM EQ'); f.E.bands[0].rg = 0.1; f.ver++; });
+    await drag((await handles()).range, 0, 1);
+    const off = (await state()).bands[0];
+    assert.ok(off.dy === 0 && off.rg === 0, 'a range back at zero turns the band off '+JSON.stringify([off.dy,off.rg]));
+  }
   for (const [label, key] of [['FREQ','f'], ['GAIN','g'], ['Q','q']]) {
     const before = await state();
     const p = await painted(label);

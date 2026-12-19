@@ -134,7 +134,7 @@ extension SelfTest {
         let partial = #"{"bands":[{"used":true,"shape":0,"frequency":99999,"gain":80}],"outputGain":3}"#
         if let p = try? JSONDecoder().decode(PrismPatch.self, from: Data(partial.utf8)) {
             check(p.bands.count == PrismPatch.bandCount && p.bands[0].frequency == PrismBand.maxFrequency && p.bands[0].gain == PrismBand.maxGain
-                  && p.outputGain == 3 && p.bands[0].attackMs == 15 && p.bands[0].releaseMs == 150, "R PRISM EQ: older or partial patches must load with defaults and clamped values")
+                  && p.outputGain == 3 && p.bands[0].attack == 50 && p.bands[0].release == 50 && !p.bands[0].triggerFree, "R PRISM EQ: older or partial patches must load with defaults and clamped values")
         } else {
             check(false, "R PRISM EQ: a partial patch must decode")
         }
