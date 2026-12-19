@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-19): Cleaner, fuller PITCHLINE and FORMANT vocals
+
+- **PITCHLINE** no longer turns grainy on big moves. With FORMANT on, a fifth up was audibly rougher than the voice that went in and an octave up was harsh; both now measure as clean as the dry voice. Big moves down no longer buzz on every pulse of the voice.
+- PITCHLINE keeps the top end of the voice steady while it corrects, where before the highs dulled and fluttered slightly as the pitch moved.
+- **FORMANT**'s **PITCH** now changes only the notes: the voice keeps its size and vowels, a fifth or an octave either way, where before it went small and thin going up and big and boomy going down. Turn on **LINK** for the classic transposed sound, where the voice's character rides with the notes.
+- **SHIFT** moves the formants more precisely, keeps the chest of the voice when shifting up, and leaves consonants and breaths alone, so an "s" no longer turns harsh. **ROBOT** keeps the singer's tone while it snaps the notes.
+- FORMANT now uses about 1.7 % of one core with every stage on, up from 1.15 %.
+
 ## What changed (2026-12-19): PRISM EQ band card along the foot of the graph
 
 - The selected band's card now sits along the bottom of the graph, under its node, so the curve and its movement stay in view. It holds three rings, **FREQ**, **GAIN** and **Q**; the shape and the stereo placement are drop-downs, and **‹ ›** step to the previous or next band (**✕** closes the card). For cut filters the slope shows under the shape: drag it sideways to step through the slopes, or tap it for the list.

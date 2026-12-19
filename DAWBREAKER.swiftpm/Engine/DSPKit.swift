@@ -231,6 +231,24 @@ final class DelayLine {
         if i1 < 0 { i1 += capacity }
         return buffer[i0] + (buffer[i1] - buffer[i0]) * frac
     }
+    /// Read `delay` samples back with 4-point Hermite interpolation: a read head that moves
+    /// (a pitch shifter) keeps its top end and adds no flutter as the fraction sweeps, where
+    /// linear interpolation dulls the highs by a varying amount and roughens the sound.
+    @inline(__always) func readCubic(_ delay: Float) -> Float {
+        let d = max(2, min(delay, Float(capacity - 3)))
+        let i = Int(d)
+        let t = d - Float(i)
+        var i0 = write - i
+        if i0 < 0 { i0 += capacity }
+        var ip = i0 + 1; if ip >= capacity { ip -= capacity }
+        var i1 = i0 - 1; if i1 < 0 { i1 += capacity }
+        var i2 = i1 - 1; if i2 < 0 { i2 += capacity }
+        let ym = buffer[ip], y0 = buffer[i0], y1 = buffer[i1], y2 = buffer[i2]
+        let c1 = 0.5 * (y1 - ym)
+        let c2 = ym - 2.5 * y0 + 2 * y1 - 0.5 * y2
+        let c3 = 0.5 * (y2 - ym) + 1.5 * (y0 - y1)
+        return ((c3 * t + c2) * t + c1) * t + y0
+    }
     @inline(__always) func readInt(_ delay: Int) -> Float {
         var i0 = write - max(1, min(delay, capacity - 1))
         if i0 < 0 { i0 += capacity }

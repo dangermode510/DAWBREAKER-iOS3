@@ -10,7 +10,8 @@ import Foundation
 //
 //   SHIFT   −12 … +12 st   the whole envelope up (smaller, younger) or down (bigger, deeper).
 //   PITCH   −24 … +24 st   pitch-synchronous note movement, independent of SHIFT.
-//   LINK                    moves the formant envelope with PITCH for natural transposition.
+//   LINK                    lets the formants ride with PITCH (higher notes, a smaller voice; the
+//                          classic transposed sound). Off, PITCH keeps the singer's formants.
 //   ROBOT                   snaps the tracked voice to the nearest chromatic note.
 //   TILT    −100 … +100 %  the envelope's balance: up brightens the upper formants and air,
 //                          down warms the chest; ±7.2 dB at ±3 octaves from 1 kHz, ±12 dB at most.
@@ -21,18 +22,23 @@ import Foundation
 // How it runs (audio thread): a short-time Fourier transform, N = 1024 at 44.1 / 48 kHz (2048 at
 // 88.2 / 96, 4096 above), Hann windows in and out, hops of N / 4; L and R ride one complex FFT.
 // Every hop:
-//   1. The envelope (every second hop, ~11 ms): the mono spectrum's log magnitude, its cepstrum (one inverse FFT), liftered
-//      to the first 1.4 ms of quefrency with a cosine edge (a voice's pitch period is longer, so
-//      the harmonics drop out and the formants stay), and back (one forward FFT).
-//   2. The moved envelope: each bin reads the envelope at its frequency ÷ 2^(SHIFT / 12),
-//      optionally adding the smoothed pitch movement when LINK is on.
-//   3. Each bin's gain is moved envelope − envelope + TILT (in log), held within −30 … +24 dB,
-//      and the same gain goes on L and R, preserving the stereo image.
+//   1. The envelope (every second hop, ~11 ms), measured on the voice as sung (before the pitch
+//      shifter, where the harmonics are as close together as the singer made them): its log
+//      magnitude, each bin raised to the loudest within half a harmonic spacing and the bins
+//      under the fundamental held at its level (the envelope rides the harmonic peaks instead of
+//      sagging between them), its cepstrum (one inverse FFT), liftered to 60 % of the sung period
+//      (1.4 – 3 ms, 1.4 ms with no pitch heard) with a cosine edge, and back (one forward FFT).
+//   2. Where the formants should be and where they are: the envelope read at f ÷ 2^(SHIFT / 12)
+//      (plus PITCH when LINK is on) and at f ÷ 2^(PITCH moved / 12), as the shifter carried the
+//      formants with the notes. Neither read goes under the sung fundamental, and through
+//      consonants and breaths (no pitch heard) SHIFT eases out over ~10 ms.
+//   3. Each bin's gain is wanted envelope − present envelope + TILT (in log), held within
+//      −30 … +30 dB, and the same gain goes on L and R, preserving the stereo image.
 // Then one inverse FFT and overlap-add. Latency = N + the pitch shifter's resting delay;
 // the dry input and pitched reference are delayed to match for MIX and stage crossfades.
 //
-// With SHIFT and TILT at 0 and LINK off no FFT runs: the spectral stage is the pitched input.
-// With PITCH, ROBOT and DRIVE also off the output is the input, delayed, bit for bit. Turning the
+// With SHIFT and TILT at 0 and PITCH and ROBOT off (or LINK on) no FFT runs: the spectral stage is
+// the pitched input. With DRIVE also off the output is the input, delayed, bit for bit. Turning the
 // stage on warms its frames for one window before fading in over 20 ms, so it never clicks.
 // Allocation happens in `prepare` (main thread). Nothing in `process` allocates.
 
@@ -58,12 +64,14 @@ enum VocalFormant {
         fftSize(sampleRate: sampleRate) + PitchLineShifter.baseDelay(sampleRate) - 1
     }
     static let overlap = 4
-    /// The lifter: quefrencies kept for the envelope (seconds).
-    static let lifterSeconds = 0.0014
+    /// The lifter: quefrencies kept for the envelope (seconds) without a pitch, and the most with one.
+    static let lifterSeconds = 0.0014, longestLifterSeconds = 0.003
     /// TILT at ±100 %: dB per octave from the 1 kHz pivot, and the most it gives or takes.
     static let tiltSlopeDB = 2.4, tiltLimitDB = 12.0, tiltPivotHz = 1000.0
+    /// The envelope's floor while no pitch is heard (a breath, a consonant).
+    static let unpitchedFloorHz = 90.0
     /// How far a bin's gain may go (dB).
-    static let gainFloorDB = -30.0, gainCeilingDB = 24.0
+    static let gainFloorDB = -30.0, gainCeilingDB = 30.0
     /// DRIVE at 100 %: the gain into the curve (dB).
     static let driveMaxDB: Float = 20
     /// The level that keeps its loudness through the drive curve (a −10 dBFS peak).
@@ -88,6 +96,8 @@ final class VocalFormantDSP: KitEffectDSP {
     private var window: UnsafeMutablePointer<Float>!
     private var frameL: UnsafeMutablePointer<Float>!, frameR: UnsafeMutablePointer<Float>!
     private var inL: UnsafeMutablePointer<Float>!, inR: UnsafeMutablePointer<Float>!
+    /// The voice as sung (mono, before the pitch shifter): the envelope is measured from it.
+    private var frameM: UnsafeMutablePointer<Float>!, inM: UnsafeMutablePointer<Float>!
     private var outL: UnsafeMutablePointer<Float>!, outR: UnsafeMutablePointer<Float>!
     private var accL: UnsafeMutablePointer<Float>!, accR: UnsafeMutablePointer<Float>!
     private var zRe: UnsafeMutablePointer<Float>!, zIm: UnsafeMutablePointer<Float>!
@@ -96,9 +106,9 @@ final class VocalFormantDSP: KitEffectDSP {
     private var bR: UnsafeMutablePointer<Float>!, bI: UnsafeMutablePointer<Float>!
     /// Per bin: the envelope (natural log) and TILT's gain (natural log) for `madeTilt`.
     private var env: UnsafeMutablePointer<Float>!, tiltLog: UnsafeMutablePointer<Float>!
-    /// Per bin: octaves from the tilt pivot. Per quefrency: the lifter's weight.
-    private var octaves: UnsafeMutablePointer<Float>!, lifter: UnsafeMutablePointer<Float>!
-    private var lifterLength = 0
+    /// Per bin: octaves from the tilt pivot.
+    private var octaves: UnsafeMutablePointer<Float>!
+    private var lifterLength = 0, longestLifter = 0
     /// The original input delayed by the reported latency: the dry path.
     private var dryL: UnsafeMutablePointer<Float>!, dryR: UnsafeMutablePointer<Float>!
     private var dryAt = 0
@@ -123,6 +133,10 @@ final class VocalFormantDSP: KitEffectDSP {
     private var running = false, warmed = 0
     /// Hops since the envelope was last measured (it is measured every second hop).
     private var envelopeAge = 0
+    /// The bin under which the envelope is held (the sung fundamental).
+    private var envelopeFloor: Float = 1
+    /// 1 while a pitch is heard, gliding to 0 through consonants and breaths (per hop).
+    private var voicing: Float = 0, voicingCoef: Float = 0.4
     private var stage: Float = 0, stageTarget: Float = 0
     // Sample-rate state.
     private var glide: Float = 0.01, stageGlide: Float = 0.001
@@ -137,8 +151,8 @@ final class VocalFormantDSP: KitEffectDSP {
 
     private func free() {
         guard prepared else { return }
-        for p in [window, frameL, frameR, inL, inR, outL, outR, accL, accR, zRe, zIm, cRe, cIm,
-                  aR, aI, bR, bI, env, tiltLog, octaves, lifter, dryL, dryR, pitchedL, pitchedR] { p?.deallocate() }
+        for p in [window, frameL, frameR, frameM, inL, inR, inM, outL, outR, accL, accR, zRe, zIm, cRe, cIm,
+                  aR, aI, bR, bI, env, tiltLog, octaves, dryL, dryR, pitchedL, pitchedR] { p?.deallocate() }
         prepared = false
     }
 
@@ -152,9 +166,9 @@ final class VocalFormantDSP: KitEffectDSP {
         func buf(_ c: Int) -> UnsafeMutablePointer<Float> { let p = UnsafeMutablePointer<Float>.allocate(capacity: c); p.initialize(repeating: 0, count: c); return p }
         window = buf(n)
         for j in 0..<n { window[j] = 0.5 - 0.5 * Float(cos(2 * Double.pi * Double(j) / Double(n))) }
-        frameL = buf(n); frameR = buf(n); accL = buf(n); accR = buf(n)
+        frameL = buf(n); frameR = buf(n); frameM = buf(n); accL = buf(n); accR = buf(n)
         zRe = buf(n); zIm = buf(n); cRe = buf(n); cIm = buf(n)
-        inL = buf(hop); inR = buf(hop); outL = buf(hop); outR = buf(hop)
+        inL = buf(hop); inR = buf(hop); inM = buf(hop); outL = buf(hop); outR = buf(hop)
         aR = buf(bins); aI = buf(bins); bR = buf(bins); bI = buf(bins)
         env = buf(bins); tiltLog = buf(bins); octaves = buf(bins)
         for k in 0..<bins {
@@ -162,18 +176,13 @@ final class VocalFormantDSP: KitEffectDSP {
             octaves[k] = Float(log2(hz / VocalFormant.tiltPivotHz))
         }
         lifterLength = max(8, Int((VocalFormant.lifterSeconds * sampleRate).rounded()))
-        lifter = buf(lifterLength)
-        // Flat for the first 60 %, then a cosine down to nothing (no ringing from a hard cut).
-        let flat = Double(lifterLength) * 0.6
-        for q in 0..<lifterLength {
-            let t = Double(q) <= flat ? 0 : (Double(q) - flat) / (Double(lifterLength) - flat)
-            lifter[q] = Float(0.5 + 0.5 * cos(Double.pi * min(t, 1)))
-        }
+        longestLifter = max(8, Int((VocalFormant.longestLifterSeconds * sampleRate).rounded()))
         dryL = buf(latencySamples); dryR = buf(latencySamples)
         pitchedL = buf(n); pitchedR = buf(n)
         tracker.prepare(sampleRate: sampleRate)
         shifter.prepare(sampleRate: sampleRate)
         hopCoef = Float(1 - exp(-Double(hop) / (0.02 * sampleRate)))
+        voicingCoef = Float(1 - exp(-Double(hop) / (0.01 * sampleRate)))
         glide = Float(1 - exp(-1 / (ControlGlide.seconds * sampleRate)))
         stageGlide = Float(1 - exp(-1 / (0.02 * sampleRate)))
         prepared = true
@@ -182,13 +191,13 @@ final class VocalFormantDSP: KitEffectDSP {
 
     func reset() {
         guard prepared else { return }
-        for p in [frameL, frameR, accL, accR, pitchedL, pitchedR] { p!.update(repeating: 0, count: n) }
+        for p in [frameL, frameR, frameM, accL, accR, pitchedL, pitchedR] { p!.update(repeating: 0, count: n) }
         dryL.update(repeating: 0, count: latencySamples); dryR.update(repeating: 0, count: latencySamples)
-        for p in [inL, inR, outL, outR] { p!.update(repeating: 0, count: hop) }
+        for p in [inL, inR, inM, outL, outR] { p!.update(repeating: 0, count: hop) }
         dryAt = 0; pitchedAt = 0; fill = 0
         tracker.reset(); shifter.reset(); tracking = false; pitchRatio = 1; linkedPitch = 0
         lastRobotHz = -1; robotCorrection = 0; robotRatio = 1
-        running = false; warmed = 0; envelopeAge = 0; stage = 0; stageTarget = 0
+        running = false; warmed = 0; envelopeAge = 0; stage = 0; stageTarget = 0; voicing = 0
         shift = 0; tilt = 0; madeTilt = .nan
         wet = 1; drive = 0; gain = 1
         peakIn = 0; peakOut = 0
@@ -215,7 +224,12 @@ final class VocalFormantDSP: KitEffectDSP {
         let targetDrive = min(max(v.f(VocalFormant.drive) / 100, 0), 1)
         let targetGain = powf(10, min(max(v.f(VocalFormant.output), -12), 12) / 20)
         if fresh { wet = targetWet; drive = targetDrive; gain = targetGain; fresh = false }
-        let wantsStage = abs(targetShift) > 0.0005 || abs(targetTilt) > 0.005 || (linked && (abs(targetPitch) > 0.0005 || robot))
+        // The shifter reads the voice faster or slower, which moves its formants with the notes.
+        // Unless LINK is on, the spectral stage moves them back by the same amount, so PITCH
+        // changes the notes and leaves the voice's size and vowels as sung.
+        let keepFormants = !linked && needsTracking
+        let wantsStage = abs(targetShift) > 0.0005 || abs(targetTilt) > 0.005 || keepFormants
+        shifter.bandLimited = needsTracking
         if wantsStage && !running {
             // Start from where the settings are; the stage fades in once its frames are full.
             running = true; warmed = 0
@@ -229,7 +243,7 @@ final class VocalFormantDSP: KitEffectDSP {
             let m = min(hop - fill, frames - i)
             for k in 0..<m {
                 let x = block.left[i + k], y = block.right[i + k]
-                if needsTracking {
+                if needsTracking || running {
                     if !tracking { tracker.reset(); tracking = true }
                     tracker.push((x + y) * 0.5)
                 } else { tracking = false }
@@ -242,14 +256,14 @@ final class VocalFormantDSP: KitEffectDSP {
                         robotRatio = powf(2, robotCorrection / 12)
                     } else { robotCorrection = 0; robotRatio = 1 }
                 }
-                let desiredPitch = targetPitch + (robot ? robotCorrection : 0)
+                let desiredPitch = needsTracking ? targetPitch + (robot ? robotCorrection : 0) : 0
                 let desiredRatio = baseRatio * (robot ? robotRatio : 1)
                 pitchRatio += (desiredRatio - pitchRatio) * glide
                 linkedPitch += (desiredPitch - linkedPitch) * glide
                 shifter.ratio = pitchRatio
                 let period = hz > 0 ? Float(sampleRate) / hz : 0
                 let (px, py) = shifter.process(x, y, period: period)
-                inL[fill + k] = px; inR[fill + k] = py
+                inL[fill + k] = px; inR[fill + k] = py; inM[fill + k] = (x + y) * 0.5
                 inPeak = max(inPeak, max(abs(x), abs(y)))
                 // Dry stays at the original pitch; both paths report the same total latency.
                 let dl = dryL[dryAt], dr = dryR[dryAt]
@@ -280,7 +294,8 @@ final class VocalFormantDSP: KitEffectDSP {
             i += m
             if fill == hop {
                 fill = 0
-                runHop(targetShift: targetShift + (linked ? linkedPitch : 0), targetTilt: targetTilt, wantsStage: wantsStage)
+                runHop(targetShift: targetShift + (linked ? linkedPitch : 0), moved: needsTracking ? linkedPitch : 0,
+                       linkedTarget: linked, targetTilt: targetTilt, wantsStage: wantsStage)
             }
         }
         peakIn = inPeak; peakOut = outPeak
@@ -300,10 +315,14 @@ final class VocalFormantDSP: KitEffectDSP {
 
     // MARK: Hop
 
-    private func runHop(targetShift: Float, targetTilt: Float, wantsStage: Bool) {
+    /// One hop. `targetShift` is where the formants should sit (SHIFT, plus PITCH when LINK is
+    /// on), `moved` how far the shifter has moved the notes (semitones), which moved the formants
+    /// by as much.
+    private func runHop(targetShift: Float, moved: Float, linkedTarget: Bool, targetTilt: Float, wantsStage: Bool) {
         let keep = n - hop
         frameL.update(from: frameL + hop, count: keep); (frameL + keep).update(from: inL, count: hop)
         frameR.update(from: frameR + hop, count: keep); (frameR + keep).update(from: inR, count: hop)
+        frameM.update(from: frameM + hop, count: keep); (frameM + keep).update(from: inM, count: hop)
         guard running else { return }
         if !wantsStage && stage == 0 {
             // At rest: stop the FFTs; the next start warms its overlap-add again.
@@ -318,6 +337,13 @@ final class VocalFormantDSP: KitEffectDSP {
         if abs(targetShift - shift) < 1e-4 { shift = targetShift }
         if abs(targetTilt - tilt) < 1e-3 { tilt = targetTilt }
 
+        // The envelope every second hop (~11 ms at 48 kHz: faster than a vowel changes), and
+        // always on a stage's first hop. It is measured on the voice as sung, where the
+        // harmonics are as close as the singer made them: an octave up, they are twice as far
+        // apart and the envelope between them can no longer be told from the harmonics.
+        if warmed == 1 || envelopeAge >= 1 { envelope(); envelopeAge = 0 } else { envelopeAge += 1 }
+        if tilt != madeTilt { makeTilt() }
+
         for j in 0..<n { zRe[j] = frameL[j] * window[j]; zIm[j] = frameR[j] * window[j] }
         fft.transform(zRe, zIm, inverse: false)
         let half = n / 2
@@ -327,21 +353,23 @@ final class VocalFormantDSP: KitEffectDSP {
             aR[k] = 0.5 * (xr + yr); aI[k] = 0.5 * (xi + yi)
             bR[k] = 0.5 * (xi - yi); bI[k] = -0.5 * (xr - yr)
         }
-        // The envelope every second hop (~11 ms at 48 kHz: faster than a vowel changes), and
-        // always on a stage's first hop.
-        if warmed == 1 || envelopeAge >= 1 { envelope(); envelopeAge = 0 } else { envelopeAge += 1 }
-        if tilt != madeTilt { makeTilt() }
 
-        // The moved envelope over the envelope, plus TILT, as a gain on each bin.
-        let ratio = powf(2, -shift / 12)
+        // Each bin: where the formants should be over where they are now, plus TILT. The sung
+        // envelope read at f ÷ 2^(shift / 12) is the wanted one; read at f ÷ 2^(moved / 12) it is
+        // the one the shifter left. Below the sung fundamental the envelope is only a guess
+        // (nothing was sung there), so neither read goes under it: a shift up or a note down
+        // keeps the voice's chest instead of thinning it.
+        // SHIFT moves a sung sound's formants; an unpitched one (s, sh, t, a breath) keeps its
+        // own colour, as a smaller or bigger singer's consonants barely change: moving them up
+        // measured up to 9 dB hotter on a real "s" (harsh), down dulls them. The move eases in
+        // and out with the voice over about 10 ms.
+        voicing += ((tracker.hz > 0 ? 1 : 0) - voicing) * voicingCoef
+        let formantShift = shift - (shift - (linkedTarget ? moved : 0)) * (1 - voicing)
+        let want = powf(2, -formantShift / 12), now = powf(2, -moved / 12)
+        let floorBin = max(envelopeFloor, 1)
         let lo = Float(VocalFormant.gainFloorDB * 0.115_129_25), hi = Float(VocalFormant.gainCeilingDB * 0.115_129_25)
-        let last = bins - 1
         for k in 0..<bins {
-            let src = Float(k) * ratio
-            let s = Int(src)
-            let moved: Float
-            if s >= last { moved = env[last] } else { let f = src - Float(s); moved = env[s] + (env[s + 1] - env[s]) * f }
-            let g = expf(min(max(moved - env[k] + tiltLog[k], lo), hi))
+            let g = expf(min(max(envelope(at: max(Float(k) * want, floorBin)) - envelope(at: max(Float(k) * now, floorBin)) + tiltLog[k], lo), hi))
             aR[k] *= g; aI[k] *= g; bR[k] *= g; bI[k] *= g
         }
 
@@ -361,26 +389,60 @@ final class VocalFormantDSP: KitEffectDSP {
         (accL + keep).update(repeating: 0, count: hop); (accR + keep).update(repeating: 0, count: hop)
     }
 
-    /// The mono spectrum's smooth log-magnitude envelope into `env` (cepstral lifter).
+    /// The envelope at a fractional bin (natural log), held at the top bin.
+    @inline(__always) private func envelope(at position: Float) -> Float {
+        let last = bins - 1
+        let s = Int(position)
+        if s >= last { return env[last] }
+        return env[s] + (env[s + 1] - env[s]) * (position - Float(s))
+    }
+
+    /// The sung voice's smooth log-magnitude envelope into `env` (cepstral lifter), and the bin
+    /// of its fundamental into `envelopeFloor`.
     private func envelope() {
         let half = n / 2
-        for k in 0..<bins {
-            let mr = aR[k] + bR[k], mi = aI[k] + bI[k]
-            cRe[k] = 0.5 * logf(mr * mr + mi * mi + 1e-12)     // ln |M|, M = L + R
-            cIm[k] = 0
+        for j in 0..<n { cRe[j] = frameM[j] * window[j]; cIm[j] = 0 }
+        fft.transform(cRe, cIm, inverse: false)
+        for k in 0..<bins { cIm[k] = 0.5 * logf(cRe[k] * cRe[k] + cIm[k] * cIm[k] + 1e-12) }
+        // A cepstrum of the bare log spectrum averages the harmonics with the gaps between them,
+        // so the envelope sags wherever the harmonics are far apart and under the fundamental.
+        // With a pitch heard, each bin first takes the loudest within half a harmonic spacing (the
+        // envelope rides the harmonic peaks) and the bins under the fundamental take its level.
+        let hz = tracker.hz
+        let spacing = hz > 0 ? hz * Float(n) / Float(sampleRate) : 0
+        let reach = Int(spacing * 0.5)
+        if reach >= 1 {
+            let fundamental = min(Int(spacing.rounded()), bins - 1)
+            for k in 0..<bins {
+                var top = cIm[k]
+                for j in max(0, k - reach)...min(bins - 1, k + reach) where cIm[j] > top { top = cIm[j] }
+                cRe[k] = top
+            }
+            for k in 0..<fundamental { cRe[k] = cRe[fundamental] }
+        } else {
+            for k in 0..<bins { cRe[k] = cIm[k] }
         }
+        for k in 0..<bins { cIm[k] = 0 }
         for k in 1..<half { cRe[n - k] = cRe[k]; cIm[n - k] = 0 }
         fft.transform(cRe, cIm, inverse: true)
-        // Keep the low quefrencies (both ends of the even cepstrum), drop the rest.
-        let q = min(lifterLength, half)
-        cRe[0] *= lifter[0]; cIm[0] = 0
+        // Keep the low quefrencies (both ends of the even cepstrum), drop the rest. The lifter
+        // reaches 60 % of the sung period, up to 3 ms: as sharp as the harmonics allow (a 1.4 ms
+        // lifter blurs the envelope over about 700 Hz, so a moved formant comes out smeared and
+        // a deep gap between two formants barely moves), never long enough for the harmonics to
+        // ride on the envelope as a comb. Without a pitch it keeps 1.4 ms.
+        let q = min(half, hz > 0 ? min(max(8, Int(Float(sampleRate) / hz * 0.6)), longestLifter) : lifterLength)
+        let flat = Float(q) * 0.6
+        cIm[0] = 0
         for t in 1..<q {
-            cRe[t] *= lifter[t]; cRe[n - t] *= lifter[t]
+            let x = Float(t) <= flat ? 0 : (Float(t) - flat) / (Float(q) - flat)
+            let w = 0.5 + 0.5 * cosf(.pi * min(x, 1))
+            cRe[t] *= w; cRe[n - t] *= w
             cIm[t] = 0; cIm[n - t] = 0
         }
         if q <= n - q { for t in q...(n - q) { cRe[t] = 0; cIm[t] = 0 } }
         fft.transform(cRe, cIm, inverse: false)
         for k in 0..<bins { env[k] = cRe[k] }
+        envelopeFloor = hz > 0 ? hz * Float(n) / Float(sampleRate) : Float(VocalFormant.unpitchedFloorHz * Double(n) / sampleRate)
     }
 
     private func makeTilt() {

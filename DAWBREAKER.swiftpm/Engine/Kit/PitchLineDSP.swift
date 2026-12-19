@@ -237,6 +237,7 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
         self.sampleRate = sampleRate
         corrector.prepare(sampleRate: sampleRate)
         shifter.prepare(sampleRate: sampleRate)
+        shifter.bandLimited = true
         schedule.prepare(hopSize: corrector.hopSize)
         let longest = PitchLine.lookAheadSeconds(2) + 0.005
         aheadL.prepare(maxSeconds: longest, sampleRate: sampleRate)

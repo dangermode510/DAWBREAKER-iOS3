@@ -526,9 +526,26 @@ struct PitchLineTracker {
 /// corrected, which is the delay it reports. No block of its own: it works sample by sample at
 /// any I/O buffer, 64 samples included. The look-ahead MODEs feed it audio that has waited for
 /// the tracker, and splice with longer fades.
+///
+/// Reading faster than the sound was written folds everything above half the sample rate ÷ the
+/// read speed back down into the voice as inharmonic hash. A voice barely reaches there, but its
+/// whitened excitation (FORMANT keep) is flat to the top, so a fifth up measured 7 dB rougher and
+/// an octave 18 dB. `bandLimited` runs the input through a 4th-order low-pass just under that
+/// limit first when reading faster (faded in over the first semitone up; 10.8 kHz at 48 kHz an
+/// octave up), and the head reads with
+/// 4-point interpolation, which keeps the top end steady where linear interpolation dulls it by
+/// an amount that changes as the read point sweeps.
 struct PitchLineShifter {
     let lineL = DelayLine(), lineR = DelayLine()
     private var head = PeriodHead()
+    /// Low-pass the input under the folding point of the read speed (see above).
+    var bandLimited = false
+    private var guardL = ShifterGuard(), guardR = ShifterGuard()
+    private var guardCoef = ShifterGuard.Coefficients()
+    private var guardCountdown = 0
+    /// How much of the low-pass is heard: none at or under the written speed (nothing folds,
+    /// the sound passes untouched), all of it from a semitone up.
+    private var guardWeight: Float = 0
     var baseDelay: Int { head.baseDelay }
     /// Read speed (1 = unshifted); the engine moves it sample by sample.
     var ratio: Float = 1
@@ -539,7 +556,10 @@ struct PitchLineShifter {
         head.prepare(sampleRate: sampleRate)
         reset()
     }
-    mutating func reset() { lineL.reset(); lineR.reset(); head.reset(); ratio = 1; quiet = 0 }
+    mutating func reset() {
+        lineL.reset(); lineR.reset(); head.reset(); ratio = 1; quiet = 0
+        guardL = ShifterGuard(); guardR = ShifterGuard(); guardCoef = ShifterGuard.Coefficients(); guardCountdown = 0; guardWeight = 0
+    }
     /// LIVE and LOW LATENCY fade a splice over half a period (at most 1.5 ms); HIGH QUALITY over
     /// a whole one (at most 4 ms): smoother still where the voice changes from period to period.
     mutating func setFades(smooth: Bool) { head.setFades(smooth: smooth) }
@@ -548,16 +568,76 @@ struct PitchLineShifter {
 
     /// One stereo sample. `period` is the sung period in samples (0 = none found).
     @inline(__always) mutating func process(_ l: Float, _ r: Float, period: Float) -> (Float, Float) {
-        lineL.push(l); lineR.push(r)
+        if bandLimited {
+            // The cutoff follows the read speed, re-checked every 32 samples (a ramp is smooth).
+            if guardCountdown == 0 {
+                guardCountdown = 32
+                guardCoef.aim(cutoff: ShifterGuard.cutoff(ratio: ratio))
+                guardWeight = ShifterGuard.weight(ratio: ratio)
+            }
+            guardCountdown -= 1
+            if guardWeight > 0 {
+                let fl = guardL.run(l, guardCoef), fr = guardR.run(r, guardCoef)
+                lineL.push(l + (fl - l) * guardWeight); lineR.push(r + (fr - r) * guardWeight)
+            } else {
+                // Resting: nothing to fold. The filter starts from silence when the speed rises,
+                // where its share is still nearly nothing.
+                guardL = ShifterGuard(); guardR = ShifterGuard()
+                lineL.push(l); lineR.push(r)
+            }
+        } else {
+            lineL.push(l); lineR.push(r)
+        }
         // Silence: the head goes home (nothing to hear, so no fade needed).
         if abs(l) + abs(r) < 1e-5 { quiet += 1 } else { quiet = 0 }
         let at = head.step(ratio: ratio, period: period, silent: quiet > 256)
-        var outL = lineL.read(at.delay), outR = lineR.read(at.delay)
+        var outL = lineL.readCubic(at.delay), outR = lineR.readCubic(at.delay)
         if at.fading {
-            outL = outL * (1 - at.weight) + lineL.read(at.from) * at.weight
-            outR = outR * (1 - at.weight) + lineR.read(at.from) * at.weight
+            outL = outL * (1 - at.weight) + lineL.readCubic(at.from) * at.weight
+            outR = outR * (1 - at.weight) + lineR.readCubic(at.from) * at.weight
         }
         return (outL, outR)
+    }
+}
+
+/// `PitchLineShifter`'s band limit: a 4th-order Butterworth low-pass (two biquads, transposed
+/// direct form II) for one channel. Allocation-free.
+struct ShifterGuard {
+    struct Coefficients {
+        var a = (b0: Float(1), b1: Float(0), b2: Float(0), a1: Float(0), a2: Float(0))
+        var b = (b0: Float(1), b1: Float(0), b2: Float(0), a1: Float(0), a2: Float(0))
+        /// The cutoff the coefficients were made for (share of the sample rate; 0 = none yet).
+        private(set) var made: Float = 0
+        /// New coefficients only when the cutoff moved more than 1 %.
+        mutating func aim(cutoff: Float) {
+            guard made == 0 || abs(cutoff - made) > made * 0.01 else { return }
+            made = cutoff
+            a = Coefficients.section(cutoff, q: 0.541_196_1)
+            b = Coefficients.section(cutoff, q: 1.306_563)
+        }
+        static func section(_ cutoff: Float, q: Float) -> (b0: Float, b1: Float, b2: Float, a1: Float, a2: Float) {
+            let w = 2 * Float.pi * cutoff, c = cosf(w), alpha = sinf(w) / (2 * q)
+            let a0 = 1 + alpha
+            let b0 = (1 - c) * 0.5 / a0
+            return (b0, 2 * b0, b0, -2 * c / a0, (1 - alpha) / a0)
+        }
+    }
+    private var s1: Float = 0, s2: Float = 0, t1: Float = 0, t2: Float = 0
+
+    /// Just under the folding point of a read speed (share of the sample rate).
+    static func cutoff(ratio: Float) -> Float { 0.45 / max(ratio, 1) }
+    /// The low-pass's share by read speed: 0 at or under 1, all of it a semitone up (a small
+    /// correction folds nothing a voice has; the change is gradual, so it never clicks).
+    static func weight(ratio: Float) -> Float { min(max((ratio - 1) / 0.059_463, 0), 1) }
+
+    @inline(__always) mutating func run(_ x: Float, _ k: Coefficients) -> Float {
+        let y = k.a.b0 * x + s1
+        s1 = k.a.b1 * x - k.a.a1 * y + s2
+        s2 = k.a.b2 * x - k.a.a2 * y
+        let z = k.b.b0 * y + t1
+        t1 = k.b.b1 * y - k.b.a1 * z + t2
+        t2 = k.b.b2 * y - k.b.a2 * z
+        return z
     }
 }
 
@@ -722,10 +802,15 @@ final class FormantLPC {
     private var samplesIn = 0
     /// Level match: the voice going in and the coloured voice coming out (mean squares over
     /// about 30 ms; peaks with a 50 ms release going in, 5 ms coming out). The coloured voice
-    /// keeps the singer's loudness and never peaks above 1.5 times what went in (a note's first
-    /// envelope can be sharp).
+    /// keeps the singer's loudness and is guarded from peaking far above what went in (a note's
+    /// first envelope can be sharp).
     private var meanIn: Float = 0, meanOut: Float = 0, peakIn: Float = 0, peakOut: Float = 0
     private var meanCoef: Float = 0.001, peakRelease: Float = 0.9996, limitRelease: Float = 0.996
+    /// The peak guard's gain and how fast it moves down and back up.
+    private var guardGain: Float = 1, guardAttack: Float = 0.04, guardRelease: Float = 0.0004
+    /// How far the coloured voice may peak over the voice going in: the smoothed guard's level
+    /// and the hard limit over it.
+    static let peakCeiling: Float = 1.5, hardCeiling: Float = 1.8
     /// Past inputs (whitening) and past outputs (colouring) per side, newest first from `pos`:
     /// each written twice (at pos and pos + order) so the newest `order` are always in one run.
     private var pastInL: UnsafeMutablePointer<Float> = .allocate(capacity: 1), pastInR: UnsafeMutablePointer<Float> = .allocate(capacity: 1)
@@ -751,6 +836,8 @@ final class FormantLPC {
         meanCoef = Float(1 - exp(-1 / (0.03 * sampleRate)))
         peakRelease = Float(exp(-1 / (0.05 * sampleRate)))
         limitRelease = Float(exp(-1 / (0.005 * sampleRate)))
+        guardAttack = Float(1 - exp(-1 / (0.0005 * sampleRate)))
+        guardRelease = Float(1 - exp(-1 / (0.05 * sampleRate)))
         whitenTaps = .allocate(capacity: order); whitenTaps.initialize(repeating: 0, count: order)
         colourTaps = .allocate(capacity: order * FormantLPC.history); colourTaps.initialize(repeating: 0, count: order * FormantLPC.history)
         colourGain = .allocate(capacity: FormantLPC.history); colourGain.initialize(repeating: 1, count: FormantLPC.history)
@@ -770,7 +857,7 @@ final class FormantLPC {
         for p in [pastInL, pastInR, pastOutL, pastOutR] { p.update(repeating: 0, count: 2 * order) }
         setStart.update(repeating: 0, count: FormantLPC.history)
         posIn = 0; posOut = 0; newest = 0; colourSet = 0; samplesIn = 0
-        meanIn = 0; meanOut = 0; peakIn = 0; peakOut = 0
+        meanIn = 0; meanOut = 0; peakIn = 0; peakOut = 0; guardGain = 1
     }
 
     /// The sound going into the shifter (mono), one sample. Re-analyses once per hop.
@@ -815,12 +902,23 @@ final class FormantLPC {
         pastOutL[posOut] = yl; pastOutR[posOut] = yr
         pastOutL[posOut + order] = yl; pastOutR[posOut + order] = yr
         // The level heard leaves out what the peak limit takes off (a sharp first envelope).
-        let mono = min(abs(yl + yr) * 0.5, peakIn * 1.5)
+        let mono = min(abs(yl + yr) * 0.5, peakIn * FormantLPC.hardCeiling)
         meanOut += (mono * mono - meanOut) * meanCoef
         peakOut = max(abs(yl + yr) * 0.5, peakOut * limitRelease)
-        var gain = meanOut > 1e-12 ? min(max((meanIn / meanOut).squareRoot(), 0.5), 2) : 1
-        if peakOut * gain > peakIn * 1.5 { gain = peakIn * 1.5 / max(peakOut, 1e-9) }
-        return (yl * gain, yr * gain)
+        let gain = meanOut > 1e-12 ? min(max((meanIn / meanOut).squareRoot(), 0.5), 2) : 1
+        // The guard against a sharp first envelope rides a smoothed gain (0.5 ms down, 50 ms
+        // back up). Clamped sample by sample, it cut into every pulse of a voice moved well down
+        // (its pulses are further apart, so each one peaks higher) and buzzed: an octave down
+        // measured a burst of hash on a third of all 2 ms stretches.
+        let ceiling = peakOut * gain > peakIn * FormantLPC.peakCeiling ? peakIn * FormantLPC.peakCeiling / max(peakOut * gain, 1e-9) : 1
+        guardGain += (ceiling - guardGain) * (ceiling < guardGain ? guardAttack : guardRelease)
+        var level = gain * guardGain
+        // What the smoothed guard is too slow for (the very first peak of a note) is still held
+        // under a hard limit, a little above the guard so it only meets that peak.
+        let hard = peakIn * FormantLPC.hardCeiling
+        let top = max(abs(yl), abs(yr)) * level
+        if top > hard { level *= hard / top }
+        return (yl * level, yr * level)
     }
 
     /// One analysis: the whitening filter from the window as heard, the colouring filter from the

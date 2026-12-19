@@ -638,7 +638,12 @@ func run() {
     require(flexPull.allSatisfy { $0 > 38 }, "FLEX TUNE stops correcting a held note: \(flexPull)")
     let flexDepth = flexSteps.map { depth(["pitchline.flex": Double($0)], mode: 2) }
     report("FLEX TUNE vibrato kept (of ±45 c), HQ, " + flexSteps.map(String.init).joined(separator: "/"), flexDepth.map { f($0) }.joined(separator: " / "))
-    require(zip(flexDepth[2...], flexDepth[2...].dropFirst()).allSatisfy { $1 > $0 } && flexDepth.last! > 35,
+    // Each step keeps more of the vibrato, until all of it is kept (from about 50 %): there the
+    // reading may only wobble by the pitch reader's own few thousandths of a cent.
+    let flexRises = zip(flexDepth[2...], flexDepth[2...].dropFirst()).allSatisfy { (a: Double, b: Double) -> Bool in
+        b > a || (a > 40 && b > a - 0.05)
+    }
+    require(flexRises && flexDepth.last! > 35,
             "FLEX TUNE does not leave wide moves: \(flexDepth)")
     // Every knob keeps the note on pitch. The vibrato melody (notes sung up to 40 c off, scooped,
     // ±45 c vibrato) through HIGH QUALITY hard tune: each held note's centre (the median of its
