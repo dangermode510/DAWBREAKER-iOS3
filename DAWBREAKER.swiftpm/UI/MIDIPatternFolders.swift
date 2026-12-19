@@ -3,9 +3,10 @@ import SwiftUI
 
 // MARK: - Library › MIDI Files › Factory Patterns
 //
-// The 1,706 factory MIDI patterns (Model/MIDIPatternLibrary.swift), one folder per genre that
-// opens in place (UI/LibraryAccordion.swift, remembered), and inside it one folder each for the
-// chord progressions, melodies, basslines and full loops. Each row has its chords under the name,
+// The factory MIDI patterns (Model/MIDIPatternLibrary.swift), one folder per genre (A to Z) that
+// opens in place (UI/LibraryAccordion.swift, remembered). A genre with one kind of pattern (every
+// genre of the current pack: chord loops) lists its rows straight inside; a genre with several
+// opens into one folder each for the chord progressions, melodies, basslines and full loops. Each row has its chords under the name,
 // its key, tempo and length under those, and a Play key on the right that loops the pattern on the
 // selected MIDI track's instrument (Model/LibraryMIDIPreview.swift). A row drags onto the Tracks
 // area like any MIDI file: Import Tempo / Match Project Tempo (Model/Session+MIDIFileDrop.swift).
@@ -20,13 +21,17 @@ struct MIDIPatternFolders: View {
             LibraryAccordion(key: LibraryFolderKey.midiPatterns(genre)) { open in
                 LibraryFolderLabel(title: genre, icon: "folder", count: groups.reduce(0) { $0 + $1.patterns.count }, open: open)
             } content: {
-                // Each part is its own folder (over 100 patterns a genre): rows are made only
-                // while their folder is open.
-                ForEach(groups) { group in
-                    LibraryAccordion(key: LibraryFolderKey.midiPatterns(genre + "/" + group.part)) { open in
-                        LibraryFolderLabel(title: group.title, icon: "folder", count: group.patterns.count, open: open, depth: 1)
-                    } content: {
-                        ForEach(group.patterns) { MIDIPatternRow(pattern: $0, depth: 2) }
+                // One part: its rows sit in the genre folder (made only while it is open).
+                // Several: each part is its own folder, its rows made only while that is open.
+                if groups.count == 1, let only = groups.first {
+                    ForEach(only.patterns) { MIDIPatternRow(pattern: $0, depth: 1) }
+                } else {
+                    ForEach(groups) { group in
+                        LibraryAccordion(key: LibraryFolderKey.midiPatterns(genre + "/" + group.part)) { open in
+                            LibraryFolderLabel(title: group.title, icon: "folder", count: group.patterns.count, open: open, depth: 1)
+                        } content: {
+                            ForEach(group.patterns) { MIDIPatternRow(pattern: $0, depth: 2) }
+                        }
                     }
                 }
             }

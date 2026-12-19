@@ -3,9 +3,8 @@ import Foundation
 
 // MARK: - Self-test: the factory MIDI patterns (R MIDI PATTERNS)
 //
-// Model/MIDIPatternLibrary.swift and Resources/MIDIPatterns: the index decodes, there are 1,706
-// patterns over 15 genres (at least 113 each), every genre has chords, melodies, basslines and a full loop, and the
-// app's own reader (Model/MIDIFile.swift) opens every file with the listed tempo, meter, parts and
+// Model/MIDIPatternLibrary.swift and Resources/MIDIPatterns: the index decodes, there are 8,000
+// chord loops over 80 genres (100 each, listed A to Z), and the app's own reader (Model/MIDIFile.swift) opens every file with the listed tempo, meter, parts and
 // length. Placing one with Match Project Tempo gives clips of the pattern's whole bars, and the
 // placed clips get a key tag (Model/MidiKeyDetect.swift).
 // Pure Foundation: tools/midipatterns/check.sh runs these lines on Linux.
@@ -34,20 +33,15 @@ enum MIDIPatternSelfTest {
               "R MIDI PATTERNS: every factory pattern has an ordered degree label (\(missingDegrees.count) missing)")
         check(all.allSatisfy { $0.browserMetadata.hasSuffix("\($0.bpm) BPM") },
               "R MIDI PATTERNS: factory metadata shows the original tempo")
-        check(all.count == 1706, "R MIDI PATTERNS: 1,706 factory patterns listed (\(all.count))")
-        let ownerPatterns = all.filter { $0.style == "Owner progressions" }
-        check(ownerPatterns.count == 6 && Set(ownerPatterns.map(\.title)).count == 6,
-              "R MIDI PATTERNS: six distinct owner progressions are playable")
-        for g in MIDIPatternLibrary.genres {
-            let n = all.filter { $0.genre == g }.count
-            check(n >= 113, "R MIDI PATTERNS: \(g) has at least 113 patterns (\(n))")
-        }
-        check(MIDIPatternLibrary.genres.count == 15, "R MIDI PATTERNS: 15 genres")
+        check(all.count == 8000, "R MIDI PATTERNS: 8,000 factory patterns listed (\(all.count))")
+        let genres = MIDIPatternLibrary.genres
+        check(genres.count == 80, "R MIDI PATTERNS: 80 genres (\(genres.count))")
+        check(genres == genres.sorted { $0.lowercased() < $1.lowercased() }, "R MIDI PATTERNS: genres listed A to Z")
+        let thin = genres.filter { g in MIDIPatternLibrary.patterns(genre: g).map(\.patterns.count).reduce(0, +) != 100 }
+        check(thin.isEmpty, "R MIDI PATTERNS: every genre holds 100 patterns (\(thin.prefix(3).joined(separator: ", ")))")
+        check(genres.allSatisfy { MIDIPatternLibrary.patterns(genre: $0).map(\.part) == ["Chords"] },
+              "R MIDI PATTERNS: every genre is one folder of chord loops (no empty part folders)")
         check(Set(all.map(\.id)).count == all.count, "R MIDI PATTERNS: pattern ids are unique")
-        for g in MIDIPatternLibrary.genres {
-            let parts = Set(MIDIPatternLibrary.patterns(genre: g).map(\.part))
-            check(parts == Set(MIDIPatternLibrary.parts), "R MIDI PATTERNS: \(g) has chords, melodies, basslines and a full loop")
-        }
         var opened = 0, keyed = 0
         var problems: [String] = []
         for p in all {

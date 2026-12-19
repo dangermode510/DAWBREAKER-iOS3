@@ -813,8 +813,7 @@ struct MIDIFilesPage: View {
             LibraryImportBar(note: "Play hears one on the selected MIDI track. Drag one onto the tracks; drop .mid files here to keep them.") { picking = true }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    // 1,700 chord progressions, melodies, basslines and full loops in genre
-                    // folders (UI/MIDIPatternFolders.swift).
+                    // The factory chord loops in genre folders (UI/MIDIPatternFolders.swift).
                     sectionTitle("FACTORY PATTERNS · \(MIDIPatternLibrary.all.count)")
                     MIDIPatternFolders()
                     sectionTitle("YOUR MIDI FILES")

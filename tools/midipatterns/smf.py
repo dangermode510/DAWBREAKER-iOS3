@@ -1,7 +1,7 @@
-"""A small Standard MIDI File writer and reader (format 1, 480 PPQ) for the factory patterns.
+"""A small Standard MIDI File reader and the two encoders the factory-pattern import needs.
 
-Written by hand so the build needs nothing beyond Python 3. The reader exists only to check the
-files after they are written (hung notes, overlaps, lengths)."""
+Written by hand so the tools need nothing beyond Python 3. `read` checks the files (hung notes,
+overlaps, lengths); `vlq` and `meta` re-encode a track name when import_pack.py renames one."""
 
 import struct
 
@@ -19,44 +19,6 @@ def vlq(n):
 
 def meta(kind, data):
     return b"\xff" + bytes([kind]) + vlq(len(data)) + data
-
-
-def track_chunk(events, end_tick):
-    """events: (tick, order, bytes); order puts note-offs before note-ons at the same tick."""
-    body = b""
-    last = 0
-    for tick, _, data in sorted(events, key=lambda e: (e[0], e[1])):
-        assert tick >= last, "events out of order"
-        body += vlq(tick - last) + data
-        last = tick
-    assert end_tick >= last, "a note runs past the end of the pattern"
-    body += vlq(end_tick - last) + meta(0x2F, b"")
-    return b"MTrk" + struct.pack(">I", len(body)) + body
-
-
-def write(path, name, bpm, beats_per_bar, key_sig, bars, parts):
-    """parts: list of dicts {name, channel, program, notes: [(start, dur, pitch, vel)]} in ticks."""
-    end = bars * beats_per_bar * PPQ
-    conductor = [
-        (0, 0, meta(0x03, name.encode("utf-8"))),
-        (0, 1, meta(0x51, struct.pack(">I", round(60_000_000 / bpm))[1:])),
-        (0, 2, meta(0x58, bytes([beats_per_bar, 2, 24, 8]))),
-        (0, 3, meta(0x59, struct.pack(">bB", key_sig[0], key_sig[1]))),
-    ]
-    chunks = [track_chunk(conductor, end)]
-    for part in parts:
-        ch = part["channel"]
-        ev = [(0, 0, meta(0x03, part["name"].encode("utf-8"))),
-              (0, 1, bytes([0xC0 | ch, part["program"]]))]
-        for start, dur, pitch, vel in part["notes"]:
-            ev.append((start, 3, bytes([0x90 | ch, pitch, vel])))
-            ev.append((start + dur, 2, bytes([0x80 | ch, pitch, 0])))
-        chunks.append(track_chunk(ev, end))
-    header = b"MThd" + struct.pack(">IHHH", 6, 1, len(chunks), PPQ)
-    data = header + b"".join(chunks)
-    with open(path, "wb") as f:
-        f.write(data)
-    return data
 
 
 def read(data):

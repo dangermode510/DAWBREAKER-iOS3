@@ -3,11 +3,9 @@ import Foundation
 
 // MARK: - Factory MIDI patterns (Library › MIDI Files › Factory Patterns)
 //
-// 1,706 Standard MIDI Files that ship inside the app (Resources/MIDIPatterns), written by
-// tools/midipatterns/build_patterns.py: chord progressions, melodies, basslines and full loops
-// (chords + bass + melody) across 15 genres: a first set written out note for note, 100 more
-// per genre from the templates in expansion.py, and six owner-supplied Roman numeral shapes.
-// MIDIPatterns.json lists them with their genre, part,
+// 8,000 Standard MIDI Files that ship inside the app (Resources/MIDIPatterns): 4 and 8 bar
+// chord loops, 100 in each of 80 genres, copied in from a pattern pack by
+// tools/midipatterns/import_pack.py. MIDIPatterns.json lists them with their genre, part,
 // key, tempo, length and chords. A pattern drags onto the Tracks area like any MIDI file
 // (DragPayload .midiFile with its file URL): Import Tempo / Match Project Tempo, one undo step.
 // The files are read-only: they can be favourited but not deleted.
@@ -17,18 +15,18 @@ struct MIDIPattern: Codable, Equatable, Identifiable {
     let id: String
     let title: String
     let genre: String
-    /// "Chords", "Melody", "Bass" or "Full Loop".
+    /// "Chords", "Melody", "Bass" or "Full Loop" (the current pack is all "Chords").
     let part: String
-    /// The feel or sub-genre ("Bossa", "Gqom", "Swung 16ths, laid back" …).
+    /// The feel or sub-genre ("Chord loop" for every pattern in the current pack).
     let style: String
     /// Tonic and mode as a player says it: "C minor", "Eb dorian", "C# harmonic minor".
     let key: String
     let bpm: Int
     let bars: Int
     let beatsPerBar: Int
-    /// The chord symbols in the order they first play (Cm9, Abmaj7#11, G7alt, F/G …).
+    /// The chord symbols in the order they play (Dbmaj9, Bbm7, Cm7b5(add9) …).
     let chords: [String]
-    /// The chords bar by bar: "Cm9 | Abmaj7 | Fm9 | G7b9" (two in a bar share it: "Bmaj7 Db9").
+    /// The chords in playing order, "|" between changes: "Dbmaj9 | Bbm7 | Ebm7" (a "." holds).
     var progression: String? = nil
     let tracks: [String]
     let file: String
@@ -204,14 +202,17 @@ enum MIDIPatternLibrary {
         }
     }
 
-    /// A genre's patterns, part by part (Chords, Melody, Bass, Full Loop).
-    static func patterns(genre: String) -> [Group] {
-        let mine = all.filter { $0.genre == genre }
-        return parts.compactMap { part in
-            let list = mine.filter { $0.part == part }
-            return list.isEmpty ? nil : Group(part: part, patterns: list)
+    /// A genre's patterns, part by part (Chords, Melody, Bass, Full Loop). Grouped once: the
+    /// Library's folder list asks for every genre on each redraw, and there are 8,000 patterns.
+    static func patterns(genre: String) -> [Group] { byGenre[genre] ?? [] }
+
+    private static let byGenre: [String: [Group]] = {
+        let mine = Dictionary(grouping: all, by: \.genre)
+        return mine.mapValues { list in
+            let byPart = Dictionary(grouping: list, by: \.part)
+            return parts.compactMap { part in byPart[part].map { Group(part: part, patterns: $0) } }
         }
-    }
+    }()
 
     /// The pattern's file. The build puts every pattern beside the index, so once the index's
     /// folder is known (looked up once) this is a path join, cheap enough for a row to call.

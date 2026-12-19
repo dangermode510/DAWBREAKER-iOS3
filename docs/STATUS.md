@@ -8,6 +8,17 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-19): 8,000 new factory chord loops
+
+- **Library › MIDI Files › Factory Patterns** now holds 8,000 chord loops, 100 in each of 80 genres, from Afro House, Afrobeats and Alternative R&B to UK Garage and Video Game Score. Every earlier factory pattern is gone.
+- Genres are listed A to Z. Open a genre and its 100 loops are right there, with no part folders in between.
+- Each loop is 4 or 8 bars in 4/4, in its own key (major, minor or dorian) and tempo, shown under its name with the chord movement as scale degrees.
+- Drag a loop onto the tracks as before (Import Tempo or Match Project Tempo), press its Play key to hear it on the selected track's instrument, or find it in search by genre, key, tempo or chord.
+
+## Factory chord loops (8,000)
+
+- **Next build:** Resources/MIDIPatterns now holds the 8,000-file chord pack only (flat, one track per file named as its title) plus MIDIPatterns.json version 2 (part "Chords", style "Chord loop", progression = the pack's chord list in playing order). The 1,706 old patterns, their generator (catalogue.py, expansion.py, build_patterns.py, parts.py, theory.py) and its note-level checks are removed; tools/midipatterns/import_pack.py imports a pack (renames the two genres the naming rule refuses to Sixties Soul and Classical, in folder, title, file name and track name). `MIDIPatternLibrary.patterns(genre:)` groups once instead of filtering every pattern per genre on each redraw; a genre with one part lists its rows straight in the genre folder. tools/midipatterns/check.sh: check.py (folder and index hold the same files, 80 × 100, A to Z, every file read back with tempo, 4/4, track name, no hung or overlapping notes, whole bars, no two files with the same notes) and R MIDI PATTERNS through the app's reader (13 / 13, every placed loop gets a key tag at the 95 % bar). Covering checks pass except failures that are the same on unchanged main (motion, theme, frame, names on Resources/SpacesProfiles.json). Known in the pack: in about 38 % of the loops that could be matched note for note, a chord's notes differ from its listed symbol (usually a diatonic flat 9 or flat 13 where the symbol says natural); the notes are as supplied, only the chord names in search are affected. Untested on iPad.
+
 ## What changed (2026-12-19): PRISM EQ is all graph, with a slim bar underneath
 
 - The top rows are gone: no title, preset, A / B, Undo, Dry / wet or power on the face (the plug-in window's own bar has them), and no meters or SCALE / OUTPUT / PAN panel on the right. The graph fills the space, and the band chips row has gone too (tap a node, or step bands with ‹ › on the card).
