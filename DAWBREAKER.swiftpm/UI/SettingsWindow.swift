@@ -69,6 +69,9 @@ struct SettingsWindow: View {
     @State private var tab: SettingsTab = .project
     @State private var appPage: AppSettingsPage = .general
     @State private var projectPage: ProjectSettingsPage = .general
+    /// True while a colour slider is dragged: the window and its scrim step aside so the
+    /// colour shows live on the whole app, and come back on release (`SettingsPeek`).
+    @State private var peek = false
 
     var body: some View {
         GeometryReader { g in
@@ -101,6 +104,11 @@ struct SettingsWindow: View {
             .frame(width: g.size.width, height: g.size.height)
             // Its scrim and window keep every scroll: nothing behind moves (UI/GestureShield.swift).
             .shieldsGestures()
+            .environment(\.settingsPeek, $peek)
+            // Not 0: a fully transparent view stops taking touches, and the slider being
+            // dragged must keep its drag until the finger lifts.
+            .opacity(peek ? SettingsPeek.hiddenOpacity : 1)
+            .motion(.window, open: !peek)
         }
         .ignoresSafeArea()
         // Opened at a page (the metronome menu's Metronome Settings…).
@@ -241,5 +249,24 @@ private struct SidebarRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+// MARK: - Peek while picking a colour
+
+/// A colour slider in Settings sets `settingsPeek` while it is dragged (`onEditingChanged`):
+/// the Settings window fades out so the change shows on the workspace, and fades back when
+/// the finger lifts.
+enum SettingsPeek {
+    /// Invisible, but still hit-testable so the dragged slider keeps tracking.
+    static let hiddenOpacity = 0.001
+}
+
+private struct SettingsPeekKey: EnvironmentKey { static let defaultValue: Binding<Bool> = .constant(false) }
+
+extension EnvironmentValues {
+    var settingsPeek: Binding<Bool> {
+        get { self[SettingsPeekKey.self] }
+        set { self[SettingsPeekKey.self] = newValue }
     }
 }

@@ -8,6 +8,10 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-19): Settings steps aside while you pick a background color
+
+- In Settings › App › Appearance › Workspace Background, dragging the hue slider fades the Settings window and its dimming away, so the new color shows live across the whole app. Lift your finger and Settings fades straight back.
+
 ## What changed (2026-12-18): PRISM EQ band card dynamics laid out for touch
 
 - With Dynamic or Spectral on, the band card opens a dynamics section between GAIN and Q. **THRESH** is a slider with the band's live level beside it, which turns red above the threshold. **ATTACK** and **RELEASE** are rings under it.

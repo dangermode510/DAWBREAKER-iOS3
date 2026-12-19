@@ -1056,12 +1056,14 @@ struct AppShortcutsPane: View {
 private struct BackdropColorSettings: View {
     @AppStorage("DAWBREAKER.BackdropHue") private var hue = 0.60
     @AppStorage("DAWBREAKER.CustomBackdrop") private var custom = false
+    @Environment(\.settingsPeek) private var peek
     var body: some View {
-        SettingsSection(header: "Workspace Background", footer: "Changes the shared workspace backdrop without changing track colors or analog plugin faces.") {
+        SettingsSection(header: "Workspace Background", footer: "Changes the shared workspace backdrop without changing track colors or analog plugin faces. Settings fades out while you drag the hue, so the color shows on the whole app.") {
             SettingsRow(title: "Custom Background") { SettingsSwitch(isOn: $custom) }
             HStack(spacing: 12) {
                 Circle().fill(Color(hue: hue, saturation: 0.85, brightness: 0.8)).frame(width: 26, height: 26)
-                Slider(value: Binding(get: { hue }, set: { hue = $0; custom = true }), in: 0...1)
+                Slider(value: Binding(get: { hue }, set: { hue = $0; custom = true }), in: 0...1,
+                       onEditingChanged: { peek.wrappedValue = $0 })
                     .tint(Color(hue: hue, saturation: 0.85, brightness: 0.8))
                     .accessibilityLabel("Background hue")
                 Button("Reset") { hue = 0.60; custom = false }.buttonStyle(.plain)

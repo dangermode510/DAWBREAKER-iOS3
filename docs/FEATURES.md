@@ -1,3 +1,7 @@
+## Settings peek while dragging a colour slider
+
+- **Next build:** dragging the Workspace Background hue slider fades the Settings window and scrim out (`SettingsWindow.peek`, `\.settingsPeek` environment binding set from the slider's `onEditingChanged`, `SettingsPeek.hiddenOpacity` keeps the slider tracking, `.motion(.window, open:)`); release fades it back. iPad check pending.
+
 ## Quick Track card tap toggles its plug-in window
 
 - **Next build:** a tap on a Quick Track card (header or body; instrument, MIDI FX, Audio FX) opens its plug-in window, a second tap closes it (`Session.togglePluginWindow`, `Session.pluginWindowShowing` in Model/Session+PluginWindows.swift). A window that is open but tucked, hidden by Shift-V or on another track opens instead. The card menu's Open only opens. Self-test lines in Tests/PluginWindowSessionSelfTest.swift (R PLUG-IN WINDOWS). iPad check pending.
