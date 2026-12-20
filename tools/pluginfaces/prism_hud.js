@@ -154,7 +154,7 @@ async function prismHUD(page, viewport) {
   // Listen solos the detector only while it is held.
   {
     const p = await painted('Listen');
-    await page.mouse.move(p.x, p.y - 14);
+    await page.mouse.move(p.x, p.y);
     await page.mouse.down();
     assert.equal((await state()).solo, 0, 'holding Listen solos the band\'s trigger');
     await page.mouse.up();

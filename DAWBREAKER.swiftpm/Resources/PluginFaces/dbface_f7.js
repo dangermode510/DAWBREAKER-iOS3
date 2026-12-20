@@ -78,7 +78,7 @@ const lat=E=>{const n=(E.phase===2?[1024,2048,4096,8192][E.res]:0)+(E.bands.some
 // The slim bar under the graph: phase, character, analyzer, tools, instances, range, sidechain,
 // more, and the output key that opens the output panel.
 const bottomBar=(g,F,x,y,w,h)=>{
-  const E=F.E,yy=y+(h-30)/2,H=30;let cx=x+6;
+  const E=F.E,yy=y+(h-24)/2,H=24;let cx=x+6;
   const menu=(t,ww,cols)=>{mn(g,F,cx,yy,ww,H,t,cols);cx+=ww+6};
   const spx=E.bands.some(b=>b.on&&b.dy&&b.sp&&G_(b.sh)),resOK=E.phase===2||spx;
   menu(PHASE[E.phase],150,()=>[[...pick(PHASE,E.phase,i=>{E.phase=i},'Phase · latency '+lat(E)),
@@ -328,7 +328,7 @@ function drawBandHUD(g,F,G,width) {
   const [nodeX] = npt(F,band,G);
   const canMove = G_(band.sh), cut = CUT(band.sh), dynamic = canMove && !!band.dy, spectral = dynamic && !!band.sp;
   const L = 350, TH = dynamic ? 88 : 0, w = L + TH;
-  const h = 34 + 92 + 38 + (dynamic ? 52 : 0) + (spectral ? 46 : 0) + 6;
+  const h = 26 + 92 + 38 + (dynamic ? 52 : 0) + (spectral ? 46 : 0) + 6;
   const x = ox + cl(nodeX - w / 2, 8, width - w - 8), y = oy + G.ph - h - 8;
   g.save();
   g.translate(-ox,-oy);
@@ -338,26 +338,26 @@ function drawBandHUD(g,F,G,width) {
   g.beginPath();g.roundRect(x+.5,y+.5,w-1,h-1,14);g.strokeStyle='rgba(255,255,255,.22)';g.lineWidth=1;g.stroke();
   F.hudRect = {x,y,w,h};
   hits.push({x,y,w,h,ns:1,fn() {}}); // Card padding consumes a press too.
-  const icon = (bx,by,draw,action,ns=true,ptr) => { draw(bx+14,by+13); hits.push(ptr?{x:bx,y:by,w:28,h:26,ns,ptr}:{x:bx,y:by,w:28,h:26,ns,fn:action}); };
+  const icon = (bx,by,draw,action,ns=true,ptr) => { draw(bx+14,by+12); hits.push(ptr?{x:bx,y:by,w:28,h:24,ns,ptr}:{x:bx,y:by,w:28,h:24,ns,fn:action}); };
   // Header.
-  ar(g,x+22,y+18,6.5,-Math.PI*.3,Math.PI*1.3,band.on?tint:DIM,1.8);sg(g,x+22,y+10.5,x+22,y+18,band.on?tint:DIM,1.8);
-  hits.push({x:x+8,y:y+4,w:28,h:28,fn:() => { band.on = +!band.on; F.ver++; }});
-  T(g,band.on?'On':'Off',x+22,y+31,1,'rgba(0,0,0,0)','center');   // the power key's name, for touch tests and voice control
-  T(g,'Band '+(E.sel+1),x+42,y+18,13.5,INK,'left',700);
-  g.font=`700 13.5px ${SF}`;const sx0=x+42+g.measureText('Band '+(E.sel+1)).width+10;
-  const shape={x:sx0,y:y+7,w:84,h:22};
-  rr(g,shape.x,shape.y,shape.w,shape.h,6,'rgba(255,255,255,.07)');T(g,SHP[band.sh],shape.x+9,shape.y+11.5,12.5,INK,'left',600);pl(g,2,(_,i)=>[shape.x+shape.w-15+i*3.5,shape.y+10+(i===1?3:0)],DIM,1.4);
+  ar(g,x+22,y+13.5,6,-Math.PI*.3,Math.PI*1.3,band.on?tint:DIM,1.8);sg(g,x+22,y+6.5,x+22,y+13.5,band.on?tint:DIM,1.8);
+  hits.push({x:x+8,y:y+1,w:28,h:24,fn:() => { band.on = +!band.on; F.ver++; }});
+  T(g,band.on?'On':'Off',x+22,y+13,1,'rgba(0,0,0,0)','center');   // the power key's name, for touch tests and voice control
+  T(g,'Band '+(E.sel+1),x+42,y+13.5,12.5,INK,'left',700);
+  g.font=`700 12.5px ${SF}`;const sx0=x+42+g.measureText('Band '+(E.sel+1)).width+10;
+  const shape={x:sx0,y:y+4,w:84,h:18};
+  rr(g,shape.x,shape.y,shape.w,shape.h,5,'rgba(255,255,255,.07)');T(g,SHP[band.sh],shape.x+9,shape.y+9.5,11.5,INK,'left',600);pl(g,2,(_,i)=>[shape.x+shape.w-15+i*3.5,shape.y+8+(i===1?3:0)],DIM,1.4);
   hits.push({...shape,ns:true,fn:() => { F.menu = {x:shape.x, y:shape.y+shape.h+2, w:150, cols:[pick(SHP,band.sh,i => { band.sh = i; F.ver++; },'Shape',1)]}; }});
   const rx = x + w - 12;
-  icon(rx-26,y+5,(cx,cy)=>T(g,'✕',cx,cy,14,DIM,'center',500),() => { E.sel = -1; E.multi = []; F.ver++; });
-  icon(rx-52,y+5,(cx,cy)=>{rr(g,cx-5,cy-4,10,11,2,null,DIM,1.5);sg(g,cx-7,cy-5,cx+7,cy-5,DIM,1.5);sg(g,cx-2,cy-8,cx+2,cy-8,DIM,1.5)},() => { E.bands.splice(E.sel,1); E.sel = -1; E.multi = []; F.ver++; });
-  T(g,'Delete band',rx-38,y+31,1,'rgba(0,0,0,0)','center');
+  icon(rx-26,y+1,(cx,cy)=>T(g,'✕',cx,cy,14,DIM,'center',500),() => { E.sel = -1; E.multi = []; F.ver++; });
+  icon(rx-52,y+1,(cx,cy)=>{rr(g,cx-5,cy-4,10,11,2,null,DIM,1.5);sg(g,cx-7,cy-5,cx+7,cy-5,DIM,1.5);sg(g,cx-2,cy-8,cx+2,cy-8,DIM,1.5)},() => { E.bands.splice(E.sel,1); E.sel = -1; E.multi = []; F.ver++; });
+  T(g,'Delete band',rx-38,y+13,1,'rgba(0,0,0,0)','center');
   const hear = on => () => { E.solo = on ? E.sel : null; F.ver++; F.dirty = true; };
-  icon(rx-78,y+5,(cx,cy)=>{const c=E.solo===E.sel?tint:DIM;ar(g,cx,cy+1,6,Math.PI,0,c,1.6);rr(g,cx-7.5,cy,3.5,6,1.5,c);rr(g,cx+4,cy,3.5,6,1.5,c)},null,1,{down:hear(true),move() {},up:hear(false)});
-  T(g,'Listen',rx-64,y+31,1,'rgba(0,0,0,0)','center');
+  icon(rx-78,y+1,(cx,cy)=>{const c=E.solo===E.sel?tint:DIM;ar(g,cx,cy+1,6,Math.PI,0,c,1.6);rr(g,cx-7.5,cy,3.5,6,1.5,c);rr(g,cx+4,cy,3.5,6,1.5,c)},null,1,{down:hear(true),move() {},up:hear(false)});
+  T(g,'Listen',rx-64,y+13,1,'rgba(0,0,0,0)','center');
   // More: a list that opens to the left of its key.
-  const more = {x:rx-78-64,y:y+7,w:60,h:22};
-  rr(g,more.x,more.y,more.w,more.h,6,'rgba(255,255,255,.07)');pl(g,2,(_,i)=>[more.x+13+(i===1?-3.5:0),more.y+7+i*4],INK,1.5);T(g,'More',more.x+20,more.y+11.5,12,INK,'left',600);
+  const more = {x:rx-78-64,y:y+4,w:60,h:18};
+  rr(g,more.x,more.y,more.w,more.h,5,'rgba(255,255,255,.07)');pl(g,2,(_,i)=>[more.x+13+(i===1?-3.5:0),more.y+5+i*4],INK,1.5);T(g,'More',more.x+20,more.y+9.5,11.5,INK,'left',600);
   const order = E.bands.map((_,i) => i).sort((a,b) => E.bands[a].f - E.bands[b].f), at = order.indexOf(E.sel);
   const step = d => () => { E.sel = order[(at+d+order.length)%order.length]; E.multi = []; F.ver++; };
   hits.push({...more,ns:true,fn:() => {
@@ -379,13 +379,13 @@ function drawBandHUD(g,F,G,width) {
         }}] : [])];
     F.menu = {x:more.x-206, y:more.y, w:200, cols:[items]};
   }});
-  sg(g,x+12,y+34,x+w-12,y+34,'rgba(255,255,255,.1)',1);
+  sg(g,x+12,y+26,x+w-12,y+26,'rgba(255,255,255,.1)',1);
   // Rings.
-  const cw = (L-24)/3, ry = y+34+56, R = 25;
+  const cw = (L-24)/3, ry = y+26+56, R = 25;
   const ringAt = (i,label,caption,unitless) => {
     const j=F.ix[label],p=F.P[j],n=F.n[j],cx=x+12+cw*(i+.5),s=String(show(p,n)),m=s.match(/^(.*?[\d.]+)\s*([^\d\s].*)?$/);
     prismRing(g,F,cx,ry,R,n,tint,caption,m?m[1]:s,m&&!unitless?m[2]||'':'',label==='GAIN');
-    hits.push({x:cx-cw/2,y:y+36,w:cw,h:88,j});
+    hits.push({x:cx-cw/2,y:y+28,w:cw,h:88,j});
     return cx;
   };
   ringAt(0,'FREQ','Frequency');
@@ -403,7 +403,7 @@ function drawBandHUD(g,F,G,width) {
   } else if (cut) {
     // A cut's slope: drag it sideways to step through the slopes, tap it for the list.
     const slope = v => v === 192 ? 'Brickwall' : v+' dB/oct';
-    const sx1 = x+12+cw, sy1 = y+36, cx = sx1+cw/2;
+    const sx1 = x+12+cw, sy1 = y+28, cx = sx1+cw/2;
     T(g,'Slope',cx,ry-R-14,12,DIM,'center',500);
     T(g,slope(band.sl),cx,ry,14,INK,'center',700);
     pl(g,2,(_,i)=>[cx-4+i*4,ry+14+(i===1?3:0)],'rgba(255,255,255,.22)',1.4);
@@ -425,7 +425,7 @@ function drawBandHUD(g,F,G,width) {
   }
   ringAt(2,'Q',cut?'Reso':'Q',true);
   // Switches and the stereo placement.
-  const py = y+34+92, pw2 = (L-24-12)/3;
+  const py = y+26+92, pw2 = (L-24-12)/3;
   const pill = (i,text,on,live,action) => {
     const bx = x+12+i*(pw2+6);
     g.save(); if (!live) g.globalAlpha = .35;
@@ -513,4 +513,4 @@ function bandMenu(F,qx,qy) {
   return true;
 }
 const matchBar=(g,F,x,y,w,h)=>{const E=F.E,ms=['Sidechain',...OTH.map(o=>o+' (Prism EQ)')];lab(g,'Match to',x+14,y+12);mn(g,F,x+14,y+22,190,32,ms[E.mref],()=>[pick(ms,E.mref,i=>{E.mref=i;F.st.mf=0},'Reference')]);T(g,E.mref===0&&!E.sc?'no sidechain key yet':'play both to learn',x+14,y+68,11.5,DIM,'left',500);tk(g,F,x+216,y+22,94,32,E.mln?'Learning':'Learn',E.mln,()=>E.mln=+!E.mln,1,'#e0685a');lab(g,'Smooth',x+324,y+12);seg(g,F,x+324,y+22,214,32,SMO,E.msm,i=>E.msm=i);dial(g,F,'AMOUNT',x+544,y-8,88,h+10,'AMOUNT');dial(g,F,'BANDS',x+632,y-8,88,h+10,'BANDS');lab(g,'Put in',x+730,y+12);seg(g,F,x+730,y+22,212,32,['Free slots','Replace all'],E.mrep,i=>E.mrep=i);tk(g,F,x+954,y+22,118,32,'Apply',!!F.st.mt,()=>{if(!F.st.mt){say(F,'Press Learn first');return}const n=E.mrep?24:24-E.bands.length,f=fit(F.st.mt,Math.min(n,Math.round(F.g('BANDS'))));if(E.mrep)E.bands=[];f.forEach(b=>E.bands.push(b));E.sel=-1;E.match=0;E.mln=0;F.ver++;say(F,f.length+' bands matched')});tk(g,F,x+1082,y+22,w-1094,32,'Clear',0,()=>{F.st.mf=0;F.st.mt=null},1)};
-sface('PRISM EQ',IC,SA,'24-band dynamic and spectral EQ','FREQ,10,30000,1000,Hz,L;GAIN,-36,36,0,dB;Q,0.1,40,0.707,,L;THRESH,-80,0,-30,dB;DYN RANGE,-30,30,0,dB;DENSITY,0,100,50,%;ATTACK,0,100,50,%;RELEASE,0,100,50,%;SCALE,0,200,100,%;OUTPUT,-24,24,0,dB;PAN,-100,100,0,;AMOUNT,0,200,100,%;BANDS,1,24,8,int',F=>{sync(F);const E=F.E;return C([1,Sc('',DISP,{ptr})],...(E.match?[[92,Pl('',null,{extra:matchBar})]]:[]),[38,Pl('',null,{extra:bottomBar})])},{E:fresh(),ver:0,fresh,bare:1,ctx:bandMenu,altWheel,hover,idea:'Everything the app’s Prism EQ does: 24 bands, dynamic, spectral and resonance modes, sidechain key, three phase modes, EQ Match, Sketch, Grab, piano and the other-instances view.'})}
+sface('PRISM EQ',IC,SA,'24-band dynamic and spectral EQ','FREQ,10,30000,1000,Hz,L;GAIN,-36,36,0,dB;Q,0.1,40,0.707,,L;THRESH,-80,0,-30,dB;DYN RANGE,-30,30,0,dB;DENSITY,0,100,50,%;ATTACK,0,100,50,%;RELEASE,0,100,50,%;SCALE,0,200,100,%;OUTPUT,-24,24,0,dB;PAN,-100,100,0,;AMOUNT,0,200,100,%;BANDS,1,24,8,int',F=>{sync(F);const E=F.E;return C([1,Sc('',DISP,{ptr})],...(E.match?[[92,Pl('',null,{extra:matchBar})]]:[]),[30,Pl('',null,{extra:bottomBar})])},{E:fresh(),ver:0,fresh,bare:1,ctx:bandMenu,altWheel,hover,idea:'Everything the app’s Prism EQ does: 24 bands, dynamic, spectral and resonance modes, sidechain key, three phase modes, EQ Match, Sketch, Grab, piano and the other-instances view.'})}

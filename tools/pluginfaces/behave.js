@@ -167,7 +167,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
    await drag([P(.5,.5),P(.5,.2)]);const x=await extras();ok(x.length===1&&x[0].l0&&x[0].pts0&&x[0].pts0.length===6&&Math.abs(x[0].pts0[3]-.2)<.05,'PULSE: drawing the curve saves it with the points it plays '+JSON.stringify(x[0]&&x[0].pts0))}
   // FINISHER's Import reference key asks for a file
   await open('FINISHER',{});await p.evaluate(()=>{const F=FACES.find(f=>f.name==='FINISHER');__dbf.note('mix.wav');F.stale=true});await p.waitForTimeout(40);
-  {const at=await p.evaluate(()=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW;return{x:r.left+(26+1198-102)*k,y:r.top+82*k,nt:FACES.find(f=>f.name==='FINISHER').right[1]}});await p.mouse.click(at.x,at.y);await p.waitForTimeout(40);
+  {const at=await p.evaluate(()=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW;const F=FACES.find(f=>f.name==='FINISHER'),h=F.hits.find(z=>z.importKey)||{x:0,y:0,w:0,h:0};return{x:r.left+(h.x+h.w/2)*k,y:r.top+(h.y+h.h/2)*k,nt:F.right[1]}});await p.mouse.click(at.x,at.y);await p.waitForTimeout(40);
    const a=await acts();ok(a.includes('IMPORT AUDIO')&&at.nt==='mix.wav','FINISHER: Import reference asks for a file and the face names the reference '+JSON.stringify({a,nt:at.nt}))}
   ok(!errs.length,'screens: no script errors '+errs[0]);await p.close()}
  // every face: a press, drag and release on each of its touch areas runs without a script error
@@ -192,7 +192,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
     const pick=f=>{const h=(F.hudHits||[]).find(f);return h&&{x:h.x,y:h.y,w:h.w,h:h.h,j:h.j??h.sj}};
     return{g,big:big&&{x:big.x,y:big.y,w:big.w,h:big.h},open:F.hs.hudSec,brand:[...window.__txt].some(t=>/DAWBREAKER/i.test(t)),
      ring:pick(h=>h.j!=null&&F.P[h.j].k==='k'&&h.h>60),pill:pick(h=>h.j!=null&&F.P[h.j].k==='t'),slider:pick(h=>h.sj!=null),
-     more:pick(h=>h.fn&&h.w===64),close:pick(h=>h.fn&&h.w===28&&h.h===24),tabs:F.hits.filter(h=>h.tab).length}});
+     more:pick(h=>h.hudMoreKey),close:pick(h=>h.hudClose),tabs:F.hits.filter(h=>h.tab).length}});
    if(s.brand)faults.push(n+': DAWBREAKER is painted');
    if(!s.g||s.open<0){faults.push(n+': no HUD');continue}
    const{g,big}=s;
@@ -208,7 +208,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
     const m=await p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last),g=F.hs.hudGeo;return{on:F.hs.hudMore,g}});
     if(!m.on||!(m.g.mw>0)||m.g.mx+m.g.mw>m.g.x+1)faults.push(n+': More did not open to the left '+JSON.stringify(m));
     await p.evaluate(()=>{FACES.find(f=>f.name===window.__last).hs.hudMore=0;__dbfRepaint()});await p.waitForTimeout(40)}
-   const c=await p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last),h=F.hudHits.find(h=>h.fn&&h.w===28&&h.h===24);return h&&{x:h.x,y:h.y,w:h.w,h:h.h}});
+   const c=await p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last),h=F.hudHits.find(h=>h.hudClose);return h&&{x:h.x,y:h.y,w:h.w,h:h.h}});
    if(c){const a=await at(c);await p.mouse.click(a.x,a.y);await p.waitForTimeout(40);
     if(await p.evaluate(()=>FACES.find(f=>f.name===window.__last).hs.hudSec)!==-1)faults.push(n+': ✕ did not close the HUD');
     const t=await p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last),tb=F.hits.filter(h=>h.tab),h=tb.find(h=>h.on)||tb[0];return h&&{x:h.x,y:h.y,w:h.w,h:h.h}});

@@ -538,23 +538,23 @@ private struct SpacesHUD: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Button { setEnabled(!enabled) } label: {
-                    Image(systemName: "power").font(.system(size: 14, weight: .semibold))
+                    Image(systemName: "power").font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(enabled ? accent : Hardware.textSecondary)
-                        .frame(width: 30, height: 30)
+                        .frame(width: 28, height: 26)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(enabled ? "Monitoring on" : "Monitoring off")
-                Text("Monitoring").font(.system(size: 14, weight: .bold))
-                Text(room.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Hardware.textSecondary)
+                Text("Monitoring").font(.system(size: 13, weight: .bold))
+                Text(room.title).font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.textSecondary)
                 Spacer(minLength: 8)
                 Button(action: close) {
                     Image(systemName: "xmark").font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Hardware.textSecondary).frame(width: 30, height: 30)
+                        .foregroundStyle(Hardware.textSecondary).frame(width: 28, height: 26)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close controls")
             }
-            .padding(.horizontal, 8).frame(height: 36)
+            .padding(.horizontal, 8).frame(height: 28)
             Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1).padding(.horizontal, 10)
             SpacesBrightnessRing(value: brightness, accent: accent, set: setBrightness, gesture: gesture)
                 .padding(.vertical, 8)

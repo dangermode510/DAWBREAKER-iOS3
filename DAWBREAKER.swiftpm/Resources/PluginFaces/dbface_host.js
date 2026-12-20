@@ -253,7 +253,7 @@ const schrome0=schrome;schrome=function(F,c,k){if(F.bare)schromeBare(F,c,k);else
    h.ptr=o.__w||(o.__w={down(F,...a){o.down(F,...a);jog()},move(F,...a){o.move(F,...a);jog()},up(F,...a){o.up(F,...a);post({t:'act',a:'JOG',v:-1})}})}}
  if(F.name==='MANGLE'&&F.ix.ORDER!=null){const it=F.items.find(it=>it.t==='s'&&it.title==='Drive, filter, squash, thump');if(it)add(it,mgPtr)}
  /* FINISHER's Import reference key (drawn by the page's chrome, with no touch of its own) */
- if(F.right&&F.name==='FINISHER')F.hits.push({x:26+1198-204,y:66,w:204,h:32,ns:1,fn:()=>post({t:'act',a:'IMPORT AUDIO'})})};
+ if(F.right&&F.name==='FINISHER'&&!F.hudFace)F.hits.push({x:26+1198-204,y:66,w:204,h:32,ns:1,fn:()=>post({t:'act',a:'IMPORT AUDIO'})})};
 
 /* MANGLE: press and hold a room (Drive, Filter, Squash, Thump) and drag it along the chain. The
    rooms slide out of its way; letting go sets ORDER to that order, so the sound goes through the
