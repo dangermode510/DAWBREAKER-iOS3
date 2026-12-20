@@ -8,15 +8,17 @@ const T=7.3; // seconds into the loop
 (async()=>{const b=await chromium.launch();
  const A=order.map(f=>fs.readFileSync(path.join(AP,'dbface_'+f+'.js'),'utf8'));
  const B=order.map(f=>fs.readFileSync(path.join(APP,'dbface_'+f+'.js'),'utf8'));
- const host=fs.readFileSync(path.join(APP,'dbface_host.js'),'utf8'),rebuilt=fs.readFileSync(path.join(APP,'dbface_rebuilt.js'),'utf8');
+ const host=fs.readFileSync(path.join(APP,'dbface_host.js'),'utf8'),rebuilt=fs.readFileSync(path.join(APP,'dbface_rebuilt.js'),'utf8'),hud=fs.readFileSync(path.join(APP,'dbface_hud.js'),'utf8');
  // Faces rebuilt after approval (dbface_rebuilt.js REBUILT) are new designs: drawn by the app page, not compared.
  const REB=(rebuilt.match(/const REBUILT=\[([^\]]*)\]/)||[,''])[1].split(',').map(t=>t.trim().replace(/'/g,'')).filter(Boolean);
+ // Faces drawn as HUD faces (dbface_hud.js: all but HUD_SKIP) are new designs too.
+ const SKIP=(hud.match(/const HUD_SKIP=new Set\(\[([^\]]*)\]/)||[,''])[1].split(',').map(t=>t.trim().replace(/'/g,'')).filter(Boolean);
  const css='<style>html,body{margin:0;background:#000}canvas{position:absolute}</style>';
  const pageA=`<!DOCTYPE html><html><head>${css}</head><body><canvas id="fc"></canvas>${A.map(s=>'<script>'+s+'<\/script>').join('')}</body></html>`;
- const pageB=`<!DOCTYPE html><html><head>${css}</head><body><canvas id="fc"></canvas>${B.map(s=>'<script>'+s+'<\/script>').join('')}<script>${rebuilt}<\/script><script>window.__dl=BL.slice();window.__dr=BR.slice();<\/script><script>${host}<\/script></body></html>`;
+ const pageB=`<!DOCTYPE html><html><head>${css}</head><body><canvas id="fc"></canvas>${B.map(s=>'<script>'+s+'<\/script>').join('')}<script>${rebuilt}<\/script><script>${hud}<\/script><script>window.__dl=BL.slice();window.__dr=BR.slice();<\/script><script>${host}<\/script></body></html>`;
  const names=await (async()=>{const p=await b.newPage();await p.setContent(pageA);const n=await p.evaluate(()=>FACES.map(f=>f.name));await p.close();return n})();
  const res=[];
- for(const name of names){if(only.length&&!only.includes(name))continue;if(REB.includes(name)){console.log('rebuilt since approval, not compared: '+name);continue}
+ for(const name of names){if(only.length&&!only.includes(name))continue;if(REB.includes(name)||!SKIP.includes(name)){console.log('rebuilt since approval, not compared: '+name);continue}
   const shot=async(html,setup)=>{const p=await b.newPage({viewport:{width:1000,height:600},deviceScaleFactor:2});const errs=[];p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(m.type()==='error')errs.push(m.text())});
       await p.setContent(html);await p.evaluate(setup,{name,T});const png=await p.evaluate(()=>document.getElementById('fc').toDataURL('image/png'));await p.close();return{png,errs}};
   const a=await shot(pageA,({name,T})=>{const F=FACES.find(f=>f.name===name),c=document.getElementById('fc');c.width=2000;c.height=1200;S.upd(T+LEN/SR);const ch=document.createElement('canvas');paint(F,c,ch,2)});

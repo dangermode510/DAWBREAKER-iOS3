@@ -3,7 +3,7 @@
 // Usage: node behave.js <dir of the dbface_*.js set>
 const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
 const [,,DIR]=process.argv;
-const order=['engine','f1','f2','f3','sp','f4','f5','f6','f7','f8','rebuilt','host'];
+const order=['engine','f1','f2','f3','sp','f4','f5','f6','f7','f8','rebuilt','hud','host'];
 const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position:absolute;touch-action:none}</style></head><body><canvas id="fc"></canvas><script>window.__posts=[];window.__last=null;window.webkit={messageHandlers:{dbface:{postMessage:m=>window.__posts.push(JSON.parse(JSON.stringify(m)))}}}<\/script>${order.map(f=>'<script>'+fs.readFileSync(path.join(DIR,'dbface_'+f+'.js'),'utf8')+'<\/script>').join('')}</body></html>`;
 (async()=>{const b=await chromium.launch();let bad=0;
  const page=async()=>{const p=await b.newPage({viewport:{width:1000,height:600}});const errs=[];p.on('pageerror',e=>errs.push(e.message));
@@ -38,8 +38,10 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
    ev('pointerdown');ev('pointerup');return{onB:FACES.find(f=>f.name==='SUPER SAMPLER').ab,
     messages:__posts.map(x=>x.t)};
   });
-  ok(ab.onB===true&&ab.messages.filter(x=>x==='compare').length===1&&!ab.messages.includes('set'),
-     'SUPER SAMPLER: face A/B asks the session to swap its bank '+JSON.stringify(ab));
+  // HUD faces have no A/B key of their own (the plug-in window's bar has it): the session's A/B
+  // state still reaches the face, and a tap where the old key sat sends no compare.
+  ok(ab.onB===true&&!ab.messages.includes('compare'),
+     'SUPER SAMPLER: A/B lives in the window bar, not on the face '+JSON.stringify(ab));
   ok(!errs.length,'SUPER SAMPLER spectrum: no script errors '+errs[0]);await p.close()}
  // PRISM EQ
  {const{p,errs}=await page();const r=await p.evaluate(()=>{__dbf.open('PRISM EQ');const F=FACES.find(f=>f.name==='PRISM EQ');
@@ -118,8 +120,11 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
    const tap=await sets('TAP');ok(tap.length&&tap[tap.length-1]===3,'TAPGRID: tapping a pad picks that tap '+JSON.stringify(tap));
    const shown=await p.evaluate(()=>{const F=FACES.find(f=>f.name==='TAPGRID');return F.g('LEVEL')});ok(Math.abs(shown+9)<.01,'TAPGRID: the panel LEVEL shows the picked tap\'s level (got '+shown+')');
    await p.evaluate(()=>{const F=FACES.find(f=>f.name==='TAPGRID');F.stale=true});await p.waitForTimeout(40);
-   const kb=await p.evaluate(()=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW,F=FACES.find(f=>f.name==='TAPGRID'),h=F.hits.find(z=>z.j===F.ix.LEVEL);return h&&{x:r.left+(h.x+h.w/2)*k,y:r.top+(h.y+h.h/2)*k}});
-   ok(!!kb,'TAPGRID: the panel has a LEVEL knob');if(kb){await drag([[kb.x,kb.y],[kb.x,kb.y-80]]);const lv=await sets('T3 LEVEL');ok(lv.length&&lv[lv.length-1]>-9,'TAPGRID: turning LEVEL sets the picked tap\'s level '+JSON.stringify(lv.slice(-1)))}}
+   // the tap's controls are the HUD's Tap section: open it from its tab in the slim bar
+   const tt=await p.evaluate(()=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW,h=FACES.find(f=>f.name==='TAPGRID').hits.find(z=>z.tab==='Tap');return h&&{x:r.left+(h.x+h.w/2)*k,y:r.top+(h.y+h.h/2)*k}});
+   ok(!!tt,'TAPGRID: the slim bar has a Tap section tab');if(tt){await p.mouse.click(tt.x,tt.y);await p.waitForTimeout(80)}
+   const kb=await p.evaluate(()=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW,F=FACES.find(f=>f.name==='TAPGRID'),h=F.hits.concat(F.hudHits||[]).find(z=>z.j===F.ix.LEVEL||z.sj===F.ix.LEVEL);return h&&{x:r.left+(h.x+h.w/2)*k,y:r.top+(h.y+h.h/2)*k,slider:h.sj!=null}});
+   ok(!!kb,'TAPGRID: the panel has a LEVEL knob');if(kb){await drag(kb.slider?[[kb.x,kb.y],[kb.x+80,kb.y]]:[[kb.x,kb.y],[kb.x,kb.y-80]]);const lv=await sets('T3 LEVEL');ok(lv.length&&lv[lv.length-1]>-9,'TAPGRID: turning LEVEL sets the picked tap\'s level '+JSON.stringify(lv.slice(-1)))}}
   // DETONATOR: the plug-in's steps reach the lanes; drawing a step sends it
   const db={};for(const l of['FILTER','DRIVE','PAN','GATE'])for(let i=1;i<=16;i++)db[l+' STEP '+i]={lo:l==='PAN'?-100:0,hi:100,d:0,v:l==='FILTER'&&i===3?60:0,sc:1,lg:false};
   await open('DETONATOR',db);
@@ -129,7 +134,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
    await p.evaluate(()=>__dbf.values({'PAN STEP 2':-40}));const pn=await p.evaluate(()=>FACES.find(f=>f.name==='DETONATOR').E.s[2][1]);ok(Math.abs(pn+.4)<1e-6,'DETONATOR: a step changed by the plug-in shows on the lane (got '+pn+')')}
   // keys that act once reach the plug-in (and the design's made-up results never do); the sidechain menu lists the tracks
   const press=async l=>{await p.evaluate(()=>{FACES.find(f=>f.name===window.__last).stale=true});await p.waitForTimeout(40);
-   const at=await p.evaluate(l=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW,F=FACES.find(f=>f.name===window.__last),h=F.hits.find(z=>z.j===F.ix[l]);return h&&{x:r.left+(h.x+h.w/2)*k,y:r.top+(h.y+h.h/2)*k}},l);
+   const at=await p.evaluate(l=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW,F=FACES.find(f=>f.name===window.__last),h=F.hits.concat(F.hudHits||[]).find(z=>z.j===F.ix[l]);return h&&{x:r.left+(h.x+h.w/2)*k,y:r.top+(h.y+h.h/2)*k}},l);
    if(at){await p.mouse.click(at.x,at.y);await p.waitForTimeout(80);await p.evaluate(()=>{FACES.find(f=>f.name===window.__last).stale=true});await p.waitForTimeout(60)}return !!at};
   const acts=()=>p.evaluate(()=>__posts.filter(m=>m.t==='act').map(m=>m.a));
   await open('LOCKSTEP',{DELAY:{lo:-10,hi:10,d:0,v:0,sc:1,lg:false}});
@@ -171,6 +176,55 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
    const spots=await p.evaluate(()=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW;const F=FACES.find(f=>f.name===window.__last);return(F&&F.hits||[]).filter(z=>z.ptr||z.sd).slice(0,3).map(h=>({x:r.left+(h.x+h.w/2)*k,y:r.top+(h.y+h.h/2)*k}))});
    swept+=spots.length;for(const s of spots){const before=errs.length;await p.mouse.move(s.x,s.y);await p.mouse.down();await p.mouse.move(s.x+30,s.y-20,{steps:3});await p.mouse.up();await p.mouse.click(s.x,s.y);await p.mouse.dblclick(s.x+10,s.y+10);if(errs.length>before)bad1.push(n+': '+errs[errs.length-1])}}
   ok(swept>=10,'touch sweep reached the faces (areas: '+swept+')');ok(!bad1.length,'touch areas run without script errors: '+bad1.slice(0,3).join(' | '));await p.close()}
+ // HUD faces (dbface_hud.js): every face but PRISM EQ and CONSOLE E is its screens plus one floating HUD. On each:
+ // the HUD sits at the foot of its screen and inside it, never over the plate's slim bar; nothing says DAWBREAKER;
+ // a ring turns with a drag, a switch flips with a tap, a slider follows the finger; More opens to the HUD's left;
+ // ✕ closes the HUD and its tab in the slim bar opens it again; a tap on the screen moves the HUD under it.
+ {const{p,errs}=await page();
+  await p.evaluate(()=>{const f=CanvasRenderingContext2D.prototype.fillText;window.__txt=new Set();CanvasRenderingContext2D.prototype.fillText=function(t,...a){window.__txt.add(String(t));return f.call(this,t,...a)}});
+  const names=await p.evaluate(()=>FACES.filter(F=>F.sp&&!F.bare&&!HUD_SKIP.has(F.name)).map(F=>F.name));
+  ok(names.length>=78,'HUD faces: '+names.length);
+  const at=(h,dx=.5,dy=.5)=>p.evaluate(([h,dx,dy])=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW;return{x:r.left+(h.x+h.w*dx)*k,y:r.top+(h.y+h.h*dy)*k}},[h,dx,dy]);
+  const faults=[];let rings=0,pills=0,sliders=0,mores=0;
+  for(const n of names){
+   await p.evaluate(n=>{__dbf.open(n);window.__last=n;window.__txt.clear();__dbfRepaint()},n);await p.waitForTimeout(60);
+   const s=await p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last),g=F.hs.hudGeo,big=F.items.filter(i=>i.t==='s').reduce((a,b)=>!a||b.w*b.h>a.w*a.h?b:a,null);
+    const pick=f=>{const h=(F.hudHits||[]).find(f);return h&&{x:h.x,y:h.y,w:h.w,h:h.h,j:h.j??h.sj}};
+    return{g,big:big&&{x:big.x,y:big.y,w:big.w,h:big.h},open:F.hs.hudSec,brand:[...window.__txt].some(t=>/DAWBREAKER/i.test(t)),
+     ring:pick(h=>h.j!=null&&F.P[h.j].k==='k'&&h.h>60),pill:pick(h=>h.j!=null&&F.P[h.j].k==='t'),slider:pick(h=>h.sj!=null),
+     more:pick(h=>h.fn&&h.w===64),close:pick(h=>h.fn&&h.w===28&&h.h===24),tabs:F.hits.filter(h=>h.tab).length}});
+   if(s.brand)faults.push(n+': DAWBREAKER is painted');
+   if(!s.g||s.open<0){faults.push(n+': no HUD');continue}
+   const{g,big}=s;
+   if(g.y+g.h>big.y+big.h-4||g.y+g.h<big.y+big.h-16||g.x<big.x+4||g.x+g.w>big.x+big.w-4)faults.push(n+': HUD not at the foot of its screen '+JSON.stringify({g,big}));
+   if(g.y<48)faults.push(n+': HUD over the slim bar');
+   const val=j=>p.evaluate(j=>FACES.find(f=>f.name===window.__last).n[j],j);
+   if(s.ring){rings++;const a=await at(s.ring,.5,.6),v0=await val(s.ring.j);await p.mouse.move(a.x,a.y);await p.mouse.down();await p.mouse.move(a.x,a.y-50,{steps:4});await p.mouse.up();
+    const v1=await val(s.ring.j);if(v1===v0&&v0<.999)faults.push(n+': ring drag left the value at '+v0)}
+   if(s.slider){sliders++;const a=await at(s.slider,.9,.6);await p.mouse.click(a.x,a.y);const v=await val(s.slider.j);if(v<.7)faults.push(n+': slider did not follow the finger ('+v+')')}
+   if(s.pill){pills++;const v0=await val(s.pill.j),a=await at(s.pill);await p.mouse.click(a.x,a.y);await p.waitForTimeout(30);const v1=await val(s.pill.j);
+    const act=await p.evaluate(j=>!!FACES.find(f=>f.name===window.__last).P[j].act,s.pill.j);if(!act&&(v0>.5)===(v1>.5))faults.push(n+': switch did not flip')}
+   if(s.more){mores++;const a=await at(s.more);await p.mouse.click(a.x,a.y);await p.waitForTimeout(40);
+    const m=await p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last),g=F.hs.hudGeo;return{on:F.hs.hudMore,g}});
+    if(!m.on||!(m.g.mw>0)||m.g.mx+m.g.mw>m.g.x+1)faults.push(n+': More did not open to the left '+JSON.stringify(m));
+    await p.evaluate(()=>{FACES.find(f=>f.name===window.__last).hs.hudMore=0;__dbfRepaint()});await p.waitForTimeout(40)}
+   const c=await p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last),h=F.hudHits.find(h=>h.fn&&h.w===28&&h.h===24);return h&&{x:h.x,y:h.y,w:h.w,h:h.h}});
+   if(c){const a=await at(c);await p.mouse.click(a.x,a.y);await p.waitForTimeout(40);
+    if(await p.evaluate(()=>FACES.find(f=>f.name===window.__last).hs.hudSec)!==-1)faults.push(n+': ✕ did not close the HUD');
+    const t=await p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last),tb=F.hits.filter(h=>h.tab),h=tb.find(h=>h.on)||tb[0];return h&&{x:h.x,y:h.y,w:h.w,h:h.h}});
+    if(t){const b=await at(t);await p.mouse.click(b.x,b.y);await p.waitForTimeout(40);if(await p.evaluate(()=>FACES.find(f=>f.name===window.__last).hs.hudSec)<0)faults.push(n+': its tab did not open the HUD again')}
+    else faults.push(n+': no tab to open the HUD again')}
+   else faults.push(n+': no ✕ on the HUD')}
+  ok(rings>40&&pills>20&&sliders>10&&mores>10,'HUD controls reached: '+JSON.stringify({rings,pills,sliders,mores}));
+  ok(!faults.length,'HUD rules: '+faults.length+' faults: '+faults.slice(0,6).join(' | '));
+  // a tap on a screen moves the HUD under it (ECHO's screen is wide enough to show it)
+  await p.evaluate(()=>{__dbf.open('ECHO');window.__last='ECHO';__dbfRepaint()});await p.waitForTimeout(60);
+  const mv=await p.evaluate(()=>{const F=FACES.find(f=>f.name==='ECHO'),big=F.items.filter(i=>i.t==='s').reduce((a,b)=>!a||b.w*b.h>a.w*a.h?b:a,null);return{big:{x:big.x,y:big.y,w:big.w,h:big.h},g:F.hs.hudGeo}});
+  const tx=mv.big.x+mv.big.w*.2,a=await at({x:tx,y:mv.big.y+20,w:0,h:0});await p.mouse.click(a.x,a.y);await p.waitForTimeout(60);
+  const g2=await p.evaluate(()=>{const F=FACES.find(f=>f.name==='ECHO');__dbfRepaint();return F.hs.hudGeo});
+  await p.waitForTimeout(60);const g3=await p.evaluate(()=>FACES.find(f=>f.name==='ECHO').hs.hudGeo);
+  ok(Math.abs(g3.x+g3.w/2-tx)<Math.abs(mv.g.x+mv.g.w/2-tx)-20,'ECHO: a tap on the screen moves the HUD under it '+JSON.stringify([tx,mv.g.x,g3.x]));
+  ok(!errs.length,'HUD faces: no script errors '+errs[0]);await p.close()}
  // FRACTURE with finger touches (the iPad's input, canvas touch-action none as in the app's page): a tap changes a step, a drag paints across steps
  {const ctx=await b.newContext({viewport:{width:1000,height:600},hasTouch:true,isMobile:true}),p=await ctx.newPage(),errs=[];p.on('pageerror',e=>errs.push(e.message));
   await p.setContent(html.replace('canvas{position:absolute}','canvas{position:absolute;touch-action:none}'));await p.waitForFunction(()=>__posts.some(m=>m.t==='ready'));

@@ -17,6 +17,8 @@ struct SpacesPanel: View {
     @State private var importError: String?
     @State private var browsingModel = false
     @State private var browsingSimulation = false
+    @State private var hudOpen = true
+    @State private var correctionOpen = false
 
     init(instance: KitInstance? = nil) {
         pluginInstance = instance
@@ -43,12 +45,39 @@ struct SpacesPanel: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    SpacesFaceplate(room: value.room)
-                        .frame(height: 250)
-                        .accessibilityLabel("Spaces: \(value.room.title) faceplate")
+                    // The room's scene fills the display; its controls float in one HUD docked at its foot.
+                    ZStack(alignment: .bottom) {
+                        SpacesFaceplate(room: value.room)
+                            .accessibilityLabel("Spaces: \(value.room.title) faceplate")
+                            .onTapGesture { withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { hudOpen = true } }
+                        if hudOpen {
+                            SpacesHUD(room: value.room,
+                                      accent: SpacesFaceplate.accent(value.room),
+                                      enabled: value.enabled,
+                                      setEnabled: { on in
+                                          if pluginInstance != nil { pluginModel.set("spaces.enabled", on ? 1 : 0) }
+                                          else { update { $0.enabled = on } }
+                                      },
+                                      brightness: value.brightnessDB,
+                                      setBrightness: { db in
+                                          if pluginInstance != nil { pluginModel.set("spaces.brightness", db) }
+                                          else { update { $0.brightnessDB = db } }
+                                      },
+                                      gesture: { editing in
+                                          guard pluginInstance != nil else { return }
+                                          if editing { pluginModel.beginGesture() } else { pluginModel.endGesture() }
+                                      },
+                                      correctionActive: value.selectedCatalogProfile != nil || value.selectedMeasurement != nil,
+                                      correctionOpen: $correctionOpen,
+                                      autoBypass: pluginInstance == nil ? nil : pluginModel.value("spaces.autoBypass") >= 0.5,
+                                      setAutoBypass: { pluginModel.set("spaces.autoBypass", $0 ? 1 : 0) },
+                                      close: { withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { hudOpen = false } })
+                                .padding(.bottom, 14)
+                                .transition(.opacity.combined(with: .offset(y: 12)))
+                        }
+                    }
+                    .frame(height: 360)
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("PLAYBACK SPACE").font(.system(size: 11, weight: .bold, design: .monospaced))
-                            .foregroundStyle(Hardware.textSecondary)
                         ScrollView(.horizontal) {
                             HStack(spacing: 9) {
                                 ForEach(SpacesRoom.allCases, id: \.self) { room in
@@ -74,47 +103,9 @@ struct SpacesPanel: View {
                         .scrollIndicators(.hidden)
                         Text(value.room.use).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
                     }
-                    HStack {
-                        Text("MONITOR THROUGH SPACES")
-                            .font(.system(size: 12, weight: .bold, design: .monospaced))
-                        Spacer()
-                        Toggle("Monitor Through Spaces", isOn: Binding(
-                            get: { value.enabled },
-                            set: { on in
-                                if pluginInstance != nil { pluginModel.set("spaces.enabled", on ? 1 : 0) }
-                                else { update { $0.enabled = on } }
-                            }
-                        )).labelsHidden().tint(SpacesFaceplate.accent(value.room))
-                    }
-                    Divider()
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text("BRIGHTNESS ABOVE 10 kHz")
-                                .font(.system(size: 12, weight: .bold, design: .monospaced))
-                            Spacer()
-                            Text(String(format: "%+.1f dB", value.brightnessDB))
-                                .font(.system(size: 12, design: .monospaced))
-                        }
-                        Slider(value: Binding(get: { value.brightnessDB },
-                                              set: { db in
-                                                  if pluginInstance != nil { pluginModel.set("spaces.brightness", db) }
-                                                  else { update { $0.brightnessDB = db } }
-                                              }),
-                               in: -6...6, step: 0.1, onEditingChanged: { editing in
-                                   guard pluginInstance != nil else { return }
-                                   if editing { pluginModel.beginGesture() } else { pluginModel.endGesture() }
-                               })
-                            .tint(SpacesFaceplate.accent(value.room))
-                            .accessibilityLabel("Brightness above 10 kilohertz")
-                    }
-                    Divider()
-                    correctionControls
-                    if pluginInstance != nil {
-                        Toggle("Auto bypass on export", isOn: Binding(
-                            get: { pluginModel.value("spaces.autoBypass") >= 0.5 },
-                            set: { pluginModel.set("spaces.autoBypass", $0 ? 1 : 0) }
-                        ))
-                        .tint(SpacesFaceplate.accent(value.room))
+                    if correctionOpen {
+                        Divider()
+                        correctionControls
                     }
                     Text(pluginInstance == nil ? "LIVE MONITOR ONLY · NEVER PRINTED TO BOUNCE OR EXPORT"
                          : (pluginModel.value("spaces.autoBypass") >= 0.5
@@ -459,7 +450,7 @@ private struct SpacesProfileBrowser: View {
 }
 
 /// One generated photographic atlas. Only the chosen scene is laid out; its crop has no timer,
-/// effect shader or background redraw. The text and controls remain DAWBREAKER's own UI.
+/// effect shader or background redraw. Only the room's name is written on it.
 private struct SpacesFaceplate: View {
     let room: SpacesRoom
 
@@ -515,25 +506,146 @@ private struct SpacesFaceplate: View {
             LinearGradient(colors: [.black.opacity(0.56), .clear, .black.opacity(0.55)],
                            startPoint: .top, endPoint: .bottom)
         }
-        .overlay {
-            VStack {
-                HStack {
-                    Text("SPACES / \(room.title.uppercased())")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced)).tracking(1)
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                    Spacer(minLength: 8)
-                    Image(systemName: "waveform")
-                }
-                Spacer(minLength: 4)
-                HStack {
-                    RoundedRectangle(cornerRadius: 1).fill(Self.accent(room)).frame(width: 40, height: 3)
-                    Spacer(minLength: 8)
-                    Text("DANGER AUDIO").font(.system(size: 9, weight: .bold, design: .monospaced))
-                }
-            }
-            .foregroundStyle(.white).padding(20)
+        .overlay(alignment: .topLeading) {
+            Text(room.title)
+                .font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
+                .padding(.horizontal, 14).padding(.vertical, 10)
         }
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.2), lineWidth: 1))
+    }
+}
+
+/// SPACES' controls in one floating HUD, docked at the foot of the room's scene: power and the room in the
+/// header, BRIGHTNESS above 10 kHz as a flat ring (drag up or across; double tap for 0 dB), and the
+/// Correction and Auto bypass switches. Correction opens the listening-device settings under the scene.
+private struct SpacesHUD: View {
+    @PaletteWatch() private var palette: ColorPalette
+    let room: SpacesRoom
+    let accent: Color
+    let enabled: Bool
+    let setEnabled: (Bool) -> Void
+    let brightness: Double
+    let setBrightness: (Double) -> Void
+    let gesture: (Bool) -> Void
+    let correctionActive: Bool
+    @Binding var correctionOpen: Bool
+    let autoBypass: Bool?
+    let setAutoBypass: (Bool) -> Void
+    let close: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Button { setEnabled(!enabled) } label: {
+                    Image(systemName: "power").font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(enabled ? accent : Hardware.textSecondary)
+                        .frame(width: 30, height: 30)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(enabled ? "Monitoring on" : "Monitoring off")
+                Text("Monitoring").font(.system(size: 14, weight: .bold))
+                Text(room.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Hardware.textSecondary)
+                Spacer(minLength: 8)
+                Button(action: close) {
+                    Image(systemName: "xmark").font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Hardware.textSecondary).frame(width: 30, height: 30)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close controls")
+            }
+            .padding(.horizontal, 8).frame(height: 36)
+            Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1).padding(.horizontal, 10)
+            SpacesBrightnessRing(value: brightness, accent: accent, set: setBrightness, gesture: gesture)
+                .padding(.vertical, 8)
+            HStack(spacing: 6) {
+                SpacesHUDPill(title: "Correction", on: correctionActive || correctionOpen, accent: accent) {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { correctionOpen.toggle() }
+                }
+                if let autoBypass {
+                    SpacesHUDPill(title: "Auto bypass", on: autoBypass, accent: accent) { setAutoBypass(!autoBypass) }
+                }
+            }
+            .padding(.horizontal, 10).padding(.bottom, 10)
+        }
+        .frame(width: 300)
+        .foregroundStyle(Hardware.textPrimary)
+        .background(RoundedRectangle(cornerRadius: 14).fill(palette.panel.opacity(0.96)))
+        .background(RoundedRectangle(cornerRadius: 14).fill(accent.opacity(0.10)))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+        .shadow(color: .black.opacity(0.55), radius: 16, y: 8)
+    }
+}
+
+/// A flat ring for −6…+6 dB, lit from 0 dB to the value.
+private struct SpacesBrightnessRing: View {
+    let value: Double
+    let accent: Color
+    let set: (Double) -> Void
+    let gesture: (Bool) -> Void
+    @State private var start: Double?
+
+    private var unit: Double { (value + 6) / 12 }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text("Brightness").font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.textSecondary)
+            ZStack {
+                Circle().trim(from: 0, to: 0.75).rotation(.degrees(135))
+                    .stroke(Color.white.opacity(0.13), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                Circle().trim(from: min(0.375, unit * 0.75), to: max(0.375, unit * 0.75)).rotation(.degrees(135))
+                    .stroke(accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                Circle().fill(Color.white).frame(width: 8.4, height: 8.4)
+                    .offset(x: 25 * cos(Angle.degrees(135 + 270 * unit).radians),
+                            y: 25 * sin(Angle.degrees(135 + 270 * unit).radians))
+                VStack(spacing: 0) {
+                    Text(String(format: "%+.1f", value)).font(.system(size: 15, weight: .bold)).monospacedDigit()
+                    Text("dB").font(.system(size: 10, weight: .medium)).foregroundStyle(Hardware.textSecondary)
+                }
+            }
+            .frame(width: 50, height: 50)
+            .padding(4)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 1)
+                .onChanged { drag in
+                    if start == nil { start = value; gesture(true) }
+                    let moved = (-drag.translation.height + drag.translation.width * 0.4) / 230 * 12
+                    set(((min(6, max(-6, (start ?? value) + moved))) * 10).rounded() / 10)
+                }
+                .onEnded { _ in start = nil; gesture(false) })
+            .onTapGesture(count: 2) { gesture(true); set(0); gesture(false) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Brightness above 10 kilohertz")
+        .accessibilityValue(String(format: "%+.1f decibels", value))
+        .accessibilityAdjustableAction { direction in
+            set(min(6, max(-6, value + (direction == .increment ? 0.5 : -0.5))))
+        }
+    }
+}
+
+private struct SpacesHUDPill: View {
+    let title: String
+    let on: Bool
+    let accent: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Capsule().fill(on ? accent : Color.white.opacity(0.22)).frame(width: 26, height: 15)
+                    .overlay(alignment: on ? .trailing : .leading) {
+                        Circle().fill(Color.white).frame(width: 11, height: 11).padding(2)
+                    }
+                Text(title).font(.system(size: 12.5, weight: .semibold))
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: 34)
+            .background(RoundedRectangle(cornerRadius: 9).fill(on ? accent.opacity(0.24) : Color.white.opacity(0.07)))
+            .animation(.easeOut(duration: 0.16), value: on)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

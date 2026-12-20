@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-20): plug-in faces are a display plus one floating HUD
+
+- Every stock Audio FX and MIDI FX face (all but CONSOLE E, MS26, BreaKing, the vintage EQs and the vintage compressors) is now its displays plus one floating control panel (HUD) with flat rings, sliders and switches in place of the metal knobs. There is no title strip and no branding on the face; a slim bar at the top holds the face's pages and sections.
+- The HUD docks at the foot of the largest display, inside it, and never covers the top of the display. A tap on a display moves the HUD under that spot. ✕ closes it; tap its tab in the slim bar to bring it back. Controls that don't fit wait behind **More**, which opens to the HUD's left.
+- **PRISM EQ**'s band panel is rebuilt: **Frequency**, **Gain** and **Q** are flat rings; **Dynamic** adds **Range**, **Attack** and **Release** as numbers you drag up or down and a **Threshold** slider on a dB scale (−80 to 0 dB) with the band's live level beside it; the range shows in red inside the Gain ring. **Spectral** adds a **Spectral density** slider with a triangle grabber. Auto threshold, side chain key, trigger Band / Free, Tilt and Resonance mode moved into **More**. The panel sits under the band, at the foot of the graph.
+- **SPACES** keeps its six rooms and their pictures on a bigger display; monitoring power, **Brightness** (a ring, −6 to +6 dB, double tap for 0 dB), **Correction** and **Auto bypass** sit in a HUD at the foot of the room. **Correction** opens the listening-device settings.
+
 ## What changed (2026-12-19): PRISM EQ side chain picker and a measured analyzer
 
 - The **SC** menu on PRISM EQ's bottom bar now picks the real side chain: **None**, **Input 1-2**, **Input 1**, **Input 2**, or any track or aux in the song. Bands set to **Ext** listen to it, in Dynamic and Spectral mode alike. Before, the menu only showed example names and never connected a key, so Ext bands heard nothing.

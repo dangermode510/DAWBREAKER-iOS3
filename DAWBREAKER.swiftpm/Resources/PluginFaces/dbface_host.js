@@ -242,7 +242,7 @@ function schromeBare(F,c,k){const g=c.getContext('2d');g.setTransform(k*W/SW,0,0
    if(it.labs){const cols=it.cols||it.labs.length,rows=Math.ceil(it.labs.length/cols),cw=(it.w-12)/cols,ch=h/rows;it.labs.forEach((s,i)=>{const[a,b]=LB(s);const j=F.ix[a];if(j==null){if(a)console.error(F.name,'no param',a);return}const q={j,x:it.x+6+cw*(i%cols),y:y+ch*Math.floor(i/cols),w:cw,h:ch,big:it.big,sl:it.sl,vert:it.vert};const done=sctl(g,F,q,b);if(!done)F.hits.push(q)})}
    if(it.extra)it.extra(g,F,it.x,y,it.w,h)}}}
 const schrome0=schrome;schrome=function(F,c,k){if(F.bare)schromeBare(F,c,k);else schrome0(F,c,k);
- const add=(it,ptr)=>{if(!F.hits.some(h=>h.x===it.x&&h.y===it.y&&(h.ptr||h.sd)))F.hits.push({x:it.x,y:it.y,w:it.w,h:it.h,ns:1,ptr})};
+ const add=(it,ptr)=>{if(!F.hits.some(h=>h.x===it.x&&h.y===it.y&&(h.ptr||h.sd)&&!h.hudBg))F.hits.push({x:it.x,y:it.y,w:it.w,h:it.h,ns:1,ptr})};
  for(const[t,labs,o={}]of LINES[F.name]||[])if((o.pg??(F.pg||0))===(F.pg||0)&&labs.every(l=>F.ix[l]!=null))for(const it of F.items)if(it.t==='s'&&it.title===t)add(it,hzPtr(labs,o));
  if(F.name==='SWINGSHIFT'&&F.ix.SWING!=null){const it=F.items.find(it=>it.t==='s'&&it.title==='Straight and swung');if(it)add(it,swingPtr)}
  if(F.name==='DOWNSHIFT'&&F.ix.GEAR!=null){const it=F.items.find(it=>it.t==='s'&&!it.title&&!it.tabs);if(it)add(it,gearPtr)}
@@ -305,7 +305,7 @@ function down(e){if(!F || hudPointer !== null)return;const p=xy(e);F.stale=true;
  cv.setPointerCapture(e.pointerId);
  /* The approved spatial face has its own A/B drawing. Its hit goes to the same session bank as
     the native window bar, before a parameter gesture begins; the bank owns its undo step. */
- if(F.sp&&!mu&&inr(q,776,14,96,50)){post({t:'compare'});return}
+ if(F.sp&&!F.hudFace&&!mu&&inr(q,776,14,96,50)){post({t:'compare'});return}
  begin();
  if(mu){hudPointer=e.pointerId;F.menu=null;const z=frontHit(mu.hit,q);if(z){snap(F);exTouch=!!EXT[F.name];z.fn();F.dirty=true}return}
  if(hud)hudPointer=e.pointerId;
