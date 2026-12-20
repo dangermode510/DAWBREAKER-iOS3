@@ -119,7 +119,7 @@ enum GetStartedText {
           text: "The FX key above the track headers takes every Audio FX on every track, aux and the master out of the sound, so you hear the mix dry; tap again to bring them back, or hold it for a quick before and after. Solo All clears every solo, Mute All mutes or unmutes everything in one step.",
           spot: .addTrack, panels: .closed),
         S(id: "tracks.pie", chapter: .tracks, title: "The tool pie",
-          text: "Hold ⌥ (Option) and the tool pie opens at the pointer; let go over a tool and it becomes the ⌘ tool, used for as long as ⌘ is held, whatever the main tool. Without a keyboard, touch and hold with two fingers to open it and pick the main tool.",
+          text: "Tap ⌥ (Option) and the tool pie opens at the pointer; click a tool (or point at it and tap ⌥ again) and it becomes the ⌘ tool, used for as long as ⌘ is held, whatever the main tool. Hold ⌥ and drag regions, notes or plug-ins to copy them. Without a keyboard, touch and hold with two fingers to open it and pick the main tool.",
           spot: .functionButtons, panels: .closed, keys: "⌥ · ⌘"),
         S(id: "tracks.regions", chapter: .tracks, title: "Regions",
           text: "Drag a region to move it, drag its edges to trim, Shift-drag to copy. Scissors splits it. Two-finger tap or right-click a region for its menu: rename, take folders, quantize, reverse, Bounce in Place and more. Delete removes the picked clips on the first press.",
