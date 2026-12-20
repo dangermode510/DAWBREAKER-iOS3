@@ -1,26 +1,20 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - Insta-Master's window: the chain being built, sped up
+// MARK: - Insta-Master's window
 //
-// Opens with the Master track's Insta-Master key (Model/Session+InstaMaster.swift) over the
-// shared scrim. While the song renders, the chain's seven plug-ins wait unlit under a progress
-// line. Each stage, as it is decided, plays for `InstaMasterPace.hold`: its plug-in lights in the
-// chain (the lead), its controls sweep from where they were to where they are set (support, a
-// short uneven stagger) and its line says what was heard and done. Stages decided faster than
-// that queue up and play in order. Then the LUFS METER verdict: loudness, true peak and range of
-// the master as delivered, and the keys OPEN FINISHER, EXPORT MASTER and DONE. Cancel (or Esc)
-// stops it while it works and nothing changes. Reduce Motion: no sweeps, each stage simply shows.
-// Readouts sit in fixed slots so nothing moves as values change.
-
-enum InstaMasterPace {
-    /// How long each stage holds before the next plays.
-    static let hold: Double = 0.75
-    static let reducedHold: Double = 0.4
-    /// The controls' sweep, and when each row starts (shrinking gaps: one wave, not a queue).
-    static let sweep: Double = 0.45
-    static let rowDelays: [Double] = [0, 0.04, 0.07, 0.095, 0.115, 0.13]
-}
+// Opens with the Master track's Insta-Master key (Model/Session+InstaMaster.swift). Three looks:
+//   - listening and choosing: a card over the scrim. The chain's seven plug-ins wait unlit; the
+//     song's render fills the progress line; as each stage is decided its tile marks and its line
+//     says what was heard and done. CANCEL (Esc) stops it and nothing changes.
+//   - the show (Model/InstaMasterShow.swift): the card gives way to a strip at the top, with no
+//     scrim, so the plug-in windows opening below are the picture: the strip's chain lights the
+//     plug-in being worked and its line says what it is doing. The strip holds the touches meanwhile
+//     (a hand on a control would fight the show's); SKIP (Esc) sets everything at once.
+//   - the verdict: the card again, every stage's line, the master's loudness, true peak and range,
+//     and OPEN FINISHER, EXPORT MASTER and DONE.
+// Readouts sit in fixed slots so nothing moves as values change. Reduce Motion: no show (the
+// verdict follows the choosing) and looks swap with a fade.
 
 struct InstaMasterWindow: View {
     @PaletteWatch() private var palette: ColorPalette
@@ -28,44 +22,85 @@ struct InstaMasterWindow: View {
     /// The render's progress (0…1) while it listens.
     let progress: Double
     let cancel: () -> Void
+    let skip: () -> Void
     let openFinisher: () -> Void
     let export: () -> Void
     let close: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// How many stages have played on the window, and when the last one started.
-    @State private var shown = 0
-    @State private var lastStep = Date.distantPast
-
-    private var playing: InstaMasterChain.Stage? { shown > 0 && shown <= run.stages.count ? run.stages[shown - 1] : nil }
-    private var finished: Bool { run.phase == .done && shown >= run.stages.count }
 
     var body: some View {
-        PaletteModalCard {
-            VStack(alignment: .leading, spacing: 16) {
-                header
-                chainRow
-                detail
-                    .frame(height: 176, alignment: .top)
-                footer
-                    .frame(height: 64)
+        ZStack(alignment: .top) {
+            if run.phase == .showing {
+                showStrip
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+            } else {
+                PaletteModalCard {
+                    VStack(alignment: .leading, spacing: 16) {
+                        header
+                        chainRow(tile: InstaMasterTile.Size.card)
+                        detail
+                            .frame(height: 176, alignment: .top)
+                        footer
+                            .frame(height: 64)
+                    }
+                    .frame(width: 760)
+                }
+                .transition(.modalCard)
             }
-            .frame(width: 760)
         }
-        .transition(.modalCard)
-        .task(id: run.stages.count) { await play() }
+        .animation(Motion.animation(.modal), value: run.phase == .showing)
     }
 
-    /// Plays every decided stage not yet shown, one `hold` apart (a stage arriving early waits
-    /// out the one playing; the task restarts as each arrives, so the wait is from `lastStep`).
-    private func play() async {
-        let hold = reduceMotion ? InstaMasterPace.reducedHold : InstaMasterPace.hold
-        while shown < run.stages.count, !Task.isCancelled {
-            let wait = hold - Date().timeIntervalSince(lastStep)
-            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1e9)) }
-            guard !Task.isCancelled, shown < run.stages.count else { return }
-            lastStep = Date()
-            if reduceMotion { shown += 1 } else { withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { shown += 1 } }
+    /// How many tiles are lit, and which one is current.
+    private var lit: Int {
+        switch run.phase {
+        case .listening: return 0
+        case .working: return run.stages.count
+        case .showing: return run.act + 1
+        case .done, .failed: return run.stages.count
         }
+    }
+    private var currentTile: Int? {
+        switch run.phase {
+        case .working: return run.stages.isEmpty ? nil : run.stages.count - 1
+        case .showing: return run.act
+        default: return nil
+        }
+    }
+
+    // MARK: The show's strip
+
+    private var showStrip: some View {
+        ZStack(alignment: .top) {
+            // The touches go nowhere while the plug-ins are worked; the windows show through.
+            Color.clear.contentShape(Rectangle()).onTapGesture {}.ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Image(systemName: "wand.and.stars").font(.system(size: 14, weight: .medium)).foregroundStyle(Hardware.accent)
+                    Text("INSTA-MASTER").font(Hardware.label(12)).kerning(1.5).foregroundStyle(Hardware.textPrimary)
+                    Text(showLine).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
+                        .lineLimit(1).truncationMode(.tail)
+                        .contentTransition(.opacity)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    InstaMasterKey(title: "SKIP", action: skip).keyboardShortcut(.cancelAction)
+                }
+                chainRow(tile: InstaMasterTile.Size.strip)
+            }
+            .padding(.horizontal, 18).padding(.vertical, 12)
+            .frame(width: 720)
+            .background(RoundedRectangle(cornerRadius: 10).fill(palette.popover))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.highlight))
+            .shadow(color: .black.opacity(0.45), radius: 12, y: 5)
+            .padding(.top, 10)
+        }
+        .shieldsGestures(true)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var showLine: String {
+        guard run.stages.indices.contains(run.act) else { return "Setting the chain…" }
+        let stage = run.stages[run.act]
+        return "\(stage.name) · \(stage.note)"
     }
 
     // MARK: Header
@@ -88,57 +123,64 @@ struct InstaMasterWindow: View {
     private var phaseLine: String {
         switch run.phase {
         case .listening: return "Listening to the song… \(Int((min(max(progress, 0), 1) * 100).rounded())) %"
-        case .working: return playing.map { "Setting \($0.name)…" } ?? "Building the chain…"
-        case .done: return finished ? "Mastered" : (playing.map { "Setting \($0.name)…" } ?? "Building the chain…")
+        case .working: return run.stages.last.map { "Choosing \($0.name)…" } ?? "Choosing the chain…"
+        case .showing: return "Setting the plug-ins…"
+        case .done: return "Mastered"
         case .failed(let why): return why.capitalized
         }
     }
 
     // MARK: The chain
 
-    private var chainRow: some View {
+    private func chainRow(tile: InstaMasterTile.Size) -> some View {
         HStack(spacing: 0) {
             ForEach(Array(InstaMasterChain.order.enumerated()), id: \.offset) { i, typeID in
                 if i > 0 {
-                    Rectangle().fill(i < shown ? Hardware.accent : Hardware.hairline)
+                    Rectangle().fill(i < lit ? Hardware.accent : Hardware.hairline)
                         .frame(height: 2).frame(maxWidth: .infinity)
                 }
                 InstaMasterTile(name: InstaMasterRunNames.name(typeID), role: InstaMasterRunNames.role(typeID),
-                          lit: i < shown, current: i == shown - 1 && !finished)
+                                size: tile, lit: i < lit, current: i == currentTile)
             }
         }
+        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.86), value: lit)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Mastering chain, \(shown) of \(InstaMasterChain.order.count) set")
+        .accessibilityLabel("Mastering chain, \(lit) of \(InstaMasterChain.order.count) set")
     }
 
-    // MARK: The stage playing
+    // MARK: What it heard and did
 
     @ViewBuilder private var detail: some View {
-        if let stage = playing {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(stage.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
-                    Text(stage.role).font(Hardware.label(10)).kerning(1).foregroundStyle(Hardware.accent)
-                }
-                Text(stage.note).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                VStack(spacing: 7) {
-                    ForEach(Array(stage.moves.prefix(InstaMasterPace.rowDelays.count).enumerated()), id: \.offset) { k, move in
-                        InstaMasterMoveRow(move: move, delay: InstaMasterPace.rowDelays[k], animate: !reduceMotion)
+        switch run.phase {
+        case .failed:
+            Text("Nothing on the master was changed.").font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
+        case .done, .showing:
+            // Every stage, one line each: the recap of the show.
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(run.stages) { stage in
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(stage.name).font(Hardware.label(10)).foregroundStyle(Hardware.textPrimary)
+                            .lineLimit(1).frame(width: 118, alignment: .leading)
+                        Text(stage.note).font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
+                            .lineLimit(1).truncationMode(.tail)
                     }
+                    .accessibilityElement(children: .combine)
                 }
             }
-            .id(stage.id)
-            .transition(.opacity)
-            .accessibilityElement(children: .combine)
-        } else if case .failed = run.phase {
-            Text("Nothing on the master was changed.").font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
-        } else {
+        case .listening, .working:
             VStack(alignment: .leading, spacing: 10) {
-                Text("The whole song is played through, faster than real time, then each plug-in is set from what it hears.")
-                    .font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
+                if let stage = run.stages.last, run.phase == .working {
+                    Text(stage.note).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .id(stage.id)
+                        .transition(.opacity)
+                } else {
+                    Text("The whole song is played through, faster than real time, and each plug-in is set from what it hears. Then each one opens and you watch it being set.")
+                        .font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
+                }
                 ProgressView(value: min(max(progress, 0), 1)).progressViewStyle(.linear).tint(Hardware.accent)
             }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: run.stages.count)
         }
     }
 
@@ -146,7 +188,7 @@ struct InstaMasterWindow: View {
 
     private var footer: some View {
         HStack(alignment: .center, spacing: 14) {
-            if finished, let v = run.verdict {
+            if run.phase == .done, let v = run.verdict {
                 HStack(spacing: 18) {
                     InstaMasterReadout(label: "LOUDNESS", value: String(format: "%.1f LUFS", v.lufs), ok: v.loudnessOK)
                     InstaMasterReadout(label: "TRUE PEAK", value: String(format: "%.1f dBTP", v.truePeak), ok: v.peakOK)
@@ -154,7 +196,6 @@ struct InstaMasterWindow: View {
                     Text(v.ready ? "READY FOR STREAMING" : "CHECK THE MASTER").font(Hardware.label(11)).kerning(1)
                         .foregroundStyle(v.ready ? Hardware.accent : Hardware.amberInk)
                 }
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6)))
                 Spacer(minLength: 0)
                 InstaMasterKey(title: "OPEN FINISHER", action: openFinisher)
                 InstaMasterKey(title: "EXPORT MASTER", primary: true, action: export)
@@ -167,7 +208,6 @@ struct InstaMasterWindow: View {
                 InstaMasterKey(title: "CANCEL", action: cancel).keyboardShortcut(.cancelAction)
             }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: finished)
     }
 }
 
@@ -198,69 +238,31 @@ enum InstaMasterRunNames {
 }
 
 /// One plug-in of the chain: unlit, lit, or the one being set (lifted with an accent ring).
-private struct InstaMasterTile: View {
+struct InstaMasterTile: View {
+    /// The card's tiles, and the show strip's smaller ones.
+    enum Size { case card, strip }
     @PaletteWatch() private var palette: ColorPalette
     let name: String
     let role: String
+    let size: Size
     let lit: Bool
     let current: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: 4) {
-            Text(role).font(Hardware.label(9)).kerning(1)
+        let card = size == .card
+        VStack(spacing: card ? 4 : 2) {
+            Text(role).font(Hardware.label(card ? 9 : 8)).kerning(1)
                 .foregroundStyle(lit ? Hardware.accent : Hardware.textDisabled)
-            Text(name).font(.system(size: 11, weight: .semibold)).foregroundStyle(lit ? Hardware.textPrimary : Hardware.textDisabled)
+            Text(name).font(.system(size: card ? 11 : 10, weight: .semibold)).foregroundStyle(lit ? Hardware.textPrimary : Hardware.textDisabled)
                 .lineLimit(1).minimumScaleFactor(0.75)
-            Circle().fill(lit ? Hardware.accent : Hardware.hairline).frame(width: 6, height: 6)
+            Circle().fill(lit ? Hardware.accent : Hardware.hairline).frame(width: card ? 6 : 5, height: card ? 6 : 5)
         }
-        .frame(width: 84, height: 62)
+        .frame(width: card ? 84 : 76, height: card ? 62 : 46)
         .background(RoundedRectangle(cornerRadius: 8).fill(lit ? Hardware.wash(0.08) : Hardware.shade(0.06)))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(current ? Hardware.accent : Hardware.hairline, lineWidth: current ? 1.5 : 1))
         .scaleEffect(current && !reduceMotion ? 1.06 : 1)
         .shadow(color: current ? Hardware.accent.opacity(0.35) : .clear, radius: 8)
-    }
-}
-
-/// One control sweeping from where it was to where it is set.
-private struct InstaMasterMoveRow: View {
-    @PaletteWatch() private var palette: ColorPalette
-    let move: InstaMasterChain.Move
-    let delay: Double
-    let animate: Bool
-    @State private var t: Double = 0
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Text(move.label).font(Hardware.label(10)).foregroundStyle(Hardware.textSecondary)
-                .lineLimit(1).minimumScaleFactor(0.7)
-                .frame(width: 150, alignment: .leading)
-            GeometryReader { g in
-                let from = min(max(move.from, 0), 1), to = min(max(move.to, 0), 1)
-                let now = from + (to - from) * t
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Hardware.rail)
-                    // The fill runs from where the control was to where it is going.
-                    Capsule().fill(Hardware.accent)
-                        .frame(width: max(4, g.size.width * abs(now - from)))
-                        .offset(x: g.size.width * min(from, now))
-                    Circle().fill(Hardware.ink).frame(width: 10, height: 10)
-                        .offset(x: g.size.width * now - 5)
-                }
-            }
-            .frame(height: 10)
-            Text(move.text).font(Hardware.readout(12)).foregroundStyle(Hardware.textPrimary)
-                .lineLimit(1).minimumScaleFactor(0.7)
-                .frame(width: 110, alignment: .trailing)
-                .opacity(animate ? min(1, t * 2) : 1)
-        }
-        .frame(height: 18)
-        .onAppear {
-            guard animate else { t = 1; return }
-            withAnimation(.easeOut(duration: InstaMasterPace.sweep).delay(delay)) { t = 1 }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(move.label) \(move.text)")
     }
 }
 

@@ -1,4 +1,5 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Combine
 import Foundation
 import SwiftUI
 
@@ -216,6 +217,22 @@ final class KitModel: ObservableObject {
         onEdit?(.ended, gestureLabel, [])
     }
 
+    /// Values moved from outside with no undo step and nothing saved: Insta-Master's hands on the
+    /// controls (Model/Session+InstaMaster.swift). The face and the sound follow; the song keeps
+    /// what it has, and `replace` with the song's state ends it. The plug-in's own reactions to an
+    /// edit (`KitDefinition.onChange`) don't run: it is a show of the setting already made.
+    func perform(_ v: [Double]) {
+        guard v.count == values.count else { return }
+        let c = v.indices.map { definition.params[$0].spec.clamped(v[$0]) }
+        guard c != values else { return }
+        values = c
+        performed?()
+    }
+    var performed: (() -> Void)?
+    /// The control Insta-Master's hand is on (its parameter ID), nil when none: the face shows
+    /// the page and controls it is on (UI/PluginWebFace.swift).
+    let hand = CurrentValueSubject<String?, Never>(nil)
+
     /// A whole state (restore, undo, redo).
     func replace(_ state: KitState?) {
         values = definition.values(from: state)
@@ -269,6 +286,10 @@ final class KitInstance: StockInstance, StockProjectState, StockNotesPage {
             guard let self else { return }
             self.mailbox.publish(self.model.values)
             self.definition.onChange?(self)
+        }
+        model.performed = { [weak self] in
+            guard let self else { return }
+            self.mailbox.publish(self.model.values)
         }
         model.onEdit = { [weak self] phase, label, changes in
             guard let self, let data = self.model.state.encoded() else { return }

@@ -18,6 +18,23 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
  if (process.argv.includes('--prism-hud')) {
    await b.close(); console.log('PRISM HUD: '+(bad?'failed':'passed')); process.exitCode=bad?1:0; return;
  }
+ // Insta-Master's hand (__dbf.hand): FINISHER turns to the page and HUD section of the control
+ // the hand is on (a control on one page only; one on several stays on the page shown), rings it,
+ // and lets go on null.
+ {const{p,errs}=await page();await p.evaluate(()=>__dbf.open('FINISHER'));
+  await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  const r=await p.evaluate(async()=>{const F=FACES.find(f=>f.name==='FINISHER'),out=[];
+   const labs=it=>!it?[]:(it.t==='r'||it.t==='c')?it.k.flatMap(k=>labs(k[1])):(it.labs||[]).map(s=>LB(s)[0]);
+   const frame=()=>new Promise(res=>requestAnimationFrame(()=>requestAnimationFrame(res)));
+   for(let i=0;i<F.pages.length;i++){const all=labs(F.pages[i].l(F)).filter(l=>F.ix[l]!=null&&F.pages.filter(p=>labs(p.l(F)).includes(l)).length===1);if(!all.length)continue;
+    for(const l of [all[0],all[all.length-1]]){F.pg=(i+1)%F.pages.length;__dbf.hand(l);await frame();
+     const secs=hudSections(F,F.pages[F.pg].l(F)),sec=secs[F.hs.hudSec],j=F.ix[l];
+     const big=F.items.filter(x=>x.t==='s').reduce((a,b)=>!a||b.w*b.h>a.w*a.h?b:a,null);
+     out.push({l,page:F.pg===i,sec:!!sec&&sec.items.some(q=>q.j===j),hand:F.hand===j})}}
+   __dbf.hand(null);await frame();return{out,let:F.hand===-1}});
+  for(const o of r.out){ok(o.page,'FINISHER hand: '+o.l+' turns to its page');ok(o.sec,'FINISHER hand: '+o.l+' opens its section');ok(o.hand,'FINISHER hand: '+o.l+' ringed')}
+  ok(r.out.length>=8,'FINISHER hand: tried on every page ('+r.out.length+' controls)');ok(r.let,'FINISHER hand: lets go');ok(!errs.length,'FINISHER hand: no script errors '+errs[0]);
+  await p.close()}
  // SUPER SAMPLER: the pre and post spectra must follow separate audio streams.
  {const{p,errs}=await page();const r=await p.evaluate(async()=>{
    __dbf.open('SUPER SAMPLER');const F=FACES.find(f=>f.name==='SUPER SAMPLER');

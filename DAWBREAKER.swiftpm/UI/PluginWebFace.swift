@@ -111,6 +111,8 @@ final class PluginWebFaceLink: NSObject {
     private var compareSent: Bool?
     private var tempoSent = 0.0
     private var changes: AnyCancellable?
+    /// Insta-Master's hand on a control (Model/Session+InstaMaster.swift): the face shows it.
+    private var hand: AnyCancellable?
     private var feeding = false
     private var touching = false
     private var lastFrame: CFTimeInterval = 0
@@ -157,6 +159,7 @@ final class PluginWebFaceLink: NSObject {
         link?.invalidate()
         link = nil
         changes = nil
+        hand = nil
         if input != nil { source.faceTap?.close() }
         source.faceClosed()
         input = nil
@@ -248,6 +251,7 @@ final class PluginWebFaceLink: NSObject {
         if let state = source.faceState { run("__dbf.state(\(PluginFaceWire.json(state)))") }
         pushExtras()
         changes = source.faceChanges.sink { [weak self] _ in self?.valuesDirty = true }
+        hand = source.faceHand?.removeDuplicates().sink { [weak self] id in self?.pushHand(id) }
         if input == nil, let rings = source.faceTap?.open() {
             input = rings.input
             // SUPER SAMPLER compares the slot's actual input and output; both rings belong to
@@ -395,6 +399,17 @@ final class PluginWebFaceLink: NSObject {
     }
 
     private var slotID: UUID? { session.flatMap { source.faceSlot(in: $0) } }
+
+    /// The control Insta-Master's hand is on: the face turns to its page and section and marks it
+    /// (`__dbf.hand`, Resources/PluginFaces/dbface_host.js); nil lets go.
+    private func pushHand(_ id: String?) {
+        guard let binding else { return }
+        // Pushed first, so the face never shows the control turned before its value moves.
+        pushValues()
+        let label = id.flatMap { id in binding.specs.filter { $0.value.id.rawValue == id }.map(\.key).min() }
+        let arg = label.map { String(PluginFaceWire.json([$0]).dropFirst().dropLast()) } ?? "null"
+        run("__dbf.hand(\(arg))")
+    }
 
     private func run(_ js: String) { web?.evaluateJavaScript(js, completionHandler: nil) }
 }

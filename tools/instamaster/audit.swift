@@ -46,6 +46,7 @@ func makeMix(seconds: Double = 40) -> (l: UnsafeMutablePointer<Float>, r: Unsafe
 let finisherDefaults = KitIndex(Finisher.params).defaults
 
 print("Insta-Master chain")
+var shown: InstaMasterChain.Result?
 for character in 0..<Finisher.characters.count {
     let mix = makeMix()
     defer { mix.l.deallocate(); mix.r.deallocate() }
@@ -75,6 +76,51 @@ for character in 0..<Finisher.characters.count {
     if character != 1 { check((console["cee.lmf"] ?? 0) < 0, "\(Finisher.characters[character]): CONSOLE E cuts the mud") }
     check(abs((console["cee.line"] ?? 0) - (-18 - result.heardLUFS)) <= 0.5, "\(Finisher.characters[character]): CONSOLE E stages the input to −18 LUFS")
     check((result.finisherValues[FinisherSuite.imgBand(0) + 2]) < 100, "\(Finisher.characters[character]): FINISHER narrows the wide bass")
+    if character == 0 { shown = result }
+}
+
+// The show (Model/InstaMasterPerformance.swift): every plug-in, from its defaults (a new slot) and
+// FINISHER from where it was, is worked to exactly what the chain set, a control at a time.
+if let result = shown {
+    print("\nThe show")
+    var total = 0.0
+    for stage in result.stages {
+        let specs = InstaMasterChain.params(stage.typeID).map(\.spec)
+        let isFinisher = stage.typeID == InstaMasterChain.finisher
+        let to = isFinisher ? result.finisherValues : InstaMasterChain.values(stage.typeID, stage.values)
+        let from = isFinisher ? finisherDefaults : InstaMasterChain.values(stage.typeID, [:])
+        let plan = InstaMasterPerformance(specs: specs, from: from, to: to)
+        let wanted = to.indices.filter { specs[$0].clamped(from[$0]) != specs[$0].clamped(to[$0]) }
+        let length = plan.length, ids = plan.turns.map { specs[$0.index].id.rawValue }
+        total += 0.6 + (plan.turns.isEmpty ? 1.2 : length + 0.55)
+        print(String(format: "  %@: %d controls in %.2f s · ", stage.name, plan.turns.count, length) + ids.joined(separator: " "))
+        check(plan.turns.map(\.index) == wanted, "\(stage.name): turns exactly the controls that change, in the face's order")
+        check(plan.values(at: 0) == plan.from, "\(stage.name): starts where the plug-in was")
+        check(plan.values(at: length) == plan.to && plan.values(at: length + 1) == plan.to, "\(stage.name): ends exactly on the setting")
+        check(length <= InstaMasterPerformance.reach + InstaMasterPerformance.turn + 1e-9, "\(stage.name): worked within \(InstaMasterPerformance.reach + InstaMasterPerformance.turn) s however many controls")
+        // Every knob travels one way only (a hand that overshoots or wobbles reads as a glitch),
+        // every switch clicks once, and every value on the way is one the control can hold.
+        var steady = true, legal = true, onTheHand = true
+        var last = plan.from
+        for f in 1...240 {
+            let t = length * Double(f) / 240, v = plan.values(at: t)
+            for turn in plan.turns {
+                let i = turn.index, s = specs[i]
+                let up = s.normalized(plan.to[i]) >= s.normalized(plan.from[i])
+                let a = s.normalized(last[i]), b = s.normalized(v[i])
+                if up ? b < a - 1e-9 : b > a + 1e-9 { steady = false }
+                if s.clamped(v[i]) != v[i] { legal = false }
+            }
+            if let k = plan.touching(at: t), !(plan.turns.contains { $0.index == k && t >= $0.start }) { onTheHand = false }
+            last = v
+        }
+        check(steady, "\(stage.name): every control moves one way, no overshoot")
+        check(legal, "\(stage.name): every value on the way is one the control can hold")
+        check(onTheHand, "\(stage.name): the hand is on a control it has reached")
+        check(plan.touching(at: length) == nil, "\(stage.name): the hand lets go when the plug-in is set")
+    }
+    print(String(format: "  whole show %.1f s", total))
+    check(total < 30, "the whole show runs under 30 s")
 }
 
 // A stage's latency must not move the song (DEFUSE and SCORCH report latency): the lag where

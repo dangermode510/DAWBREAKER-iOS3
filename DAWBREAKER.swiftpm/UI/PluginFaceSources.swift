@@ -45,6 +45,9 @@ protocol PluginFaceSource: AnyObject {
     func faceLive(in session: Session?) -> String?
     /// The face went away (its window closed).
     func faceClosed()
+    /// The control Insta-Master's hand is on (a parameter ID; nil: none): the face turns to its
+    /// page and marks it. nil for plug-ins Insta-Master never works.
+    var faceHand: AnyPublisher<String?, Never>? { get }
 }
 
 extension PluginFaceSource {
@@ -58,6 +61,7 @@ extension PluginFaceSource {
     var faceNote: String? { nil }
     func faceLive(in session: Session?) -> String? { nil }
     func faceClosed() {}
+    var faceHand: AnyPublisher<String?, Never>? { nil }
 }
 
 // MARK: Kit Audio FX
@@ -87,6 +91,7 @@ final class KitFaceSource: PluginFaceSource {
     var faceRate: Double { instance.sampleRate }
     var faceAutomated: Bool { instance.mailbox.anyAutomated }
     var faceChanges: AnyPublisher<Void, Never> { instance.model.objectWillChange.map { _ in () }.eraseToAnyPublisher() }
+    var faceHand: AnyPublisher<String?, Never>? { instance.model.hand.eraseToAnyPublisher() }
 
     /// The value the plug-in plays now: automated where a lane drives it, else its own.
     func faceValue(_ s: ParameterSpec) -> Double {

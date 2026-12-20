@@ -77,11 +77,15 @@ enum InstaMasterRack {
 /// One Insta-Master press as it happens: the stages as they are decided (worker → main thread),
 /// the verdict, and the Cancel flag the worker reads. Only the window watches it.
 final class InstaMasterRun: ObservableObject {
-    enum Phase: Equatable { case listening, working, done, failed(String) }
+    /// listening: the song renders; working: the chain is decided; showing: the chain is on the
+    /// master and its plug-ins are worked on screen (Model/InstaMasterShow.swift); done: the verdict.
+    enum Phase: Equatable { case listening, working, showing, done, failed(String) }
     @Published private(set) var phase: Phase = .listening
     @Published private(set) var stages: [InstaMasterChain.Stage] = []
     @Published private(set) var verdict: InstaMasterChain.Verdict?
     @Published private(set) var heardLUFS: Double?
+    /// The plug-in the show is working (index into `stages`).
+    @Published private(set) var act = 0
     /// The master's FINISHER once the chain is on (OPEN FINISHER).
     private(set) var finisherID: UUID?
     private let lock = NSLock()
@@ -93,16 +97,20 @@ final class InstaMasterRun: ObservableObject {
 
     func start() {
         lock.lock(); cancelFlag = false; lock.unlock()
-        phase = .listening; stages = []; verdict = nil; heardLUFS = nil; finisherID = nil
+        phase = .listening; stages = []; verdict = nil; heardLUFS = nil; finisherID = nil; act = 0
     }
     func working() { phase = .working }
     func add(_ stage: InstaMasterChain.Stage) { stages.append(stage) }
-    func finish(_ result: InstaMasterChain.Result, finisherID: UUID?) {
+    /// The chain is on the master: the show plays (`showing`), then `finish`.
+    func applied(_ result: InstaMasterChain.Result, finisherID: UUID?) {
         stages = result.stages
         verdict = result.verdict
         heardLUFS = result.heardLUFS
         self.finisherID = finisherID
-        phase = .done
+        act = 0
+        phase = .showing
     }
+    func showing(_ k: Int) { act = k }
+    func finish() { act = stages.count; phase = .done }
     func fail(_ why: String) { phase = .failed(why) }
 }

@@ -255,12 +255,13 @@ struct RootView: View {
             }
             .motion(.modal, open: session.renderJob.map { !$0.background } ?? false)
         }
-        // Insta-Master (UI/InstaMasterWindow.swift): its own card shows the render's progress,
-        // then the chain being built.
+        // Insta-Master (UI/InstaMasterWindow.swift): its own card shows the render's progress and
+        // the chain being chosen, a strip at the top while each plug-in's window is worked, then the verdict.
         .overlay {
             if session.instaMasterOpen {
                 InstaMasterWindow(run: session.instaMasterRun, progress: session.renderJob?.progress ?? 1,
                                   cancel: { session.cancelRender() },
+                                  skip: { session.skipInstaMasterShow() },
                                   openFinisher: { session.openInstaMasterFinisher() },
                                   export: { session.exportInstaMaster() },
                                   close: { session.instaMasterOpen = false })

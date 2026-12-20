@@ -8,6 +8,22 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-20): Insta-Master works the plug-ins in front of you
+
+- After Insta-Master has listened to the song and chosen its settings, it now opens each plug-in of
+  the chain in its own window, in order (CONSOLE E, DEFUSE, BUS COMP, VINTAGE TUBE EQ, SCORCH,
+  FINISHER, LUFS METER), and turns its knobs, flips its switches and moves through its pages to the
+  settings, one control at a time, the way an engineer works a plug-in. The control being worked is
+  ringed on the face, and FINISHER turns to the right page (ASSIST, IMAGER, MAXIMIZER…) for each move.
+- With the song playing, the master is heard changing as each control moves.
+- A strip at the top shows the chain, the plug-in being worked and what it does. SKIP (or Esc) sets
+  everything at once. Then the result card lists what every plug-in did, with the loudness, true
+  peak and range, and OPEN FINISHER, EXPORT MASTER and DONE.
+- The chain is put on the master before the show starts, as one undo step; undoing during the show
+  stops it. Windows that were already open stay open. With Reduce Motion on, the result shows
+  straight away.
+- Untested on iPad.
+
 ## What changed (2026-12-20): plug-in faces are a display plus one floating HUD
 
 - Every stock Audio FX and MIDI FX face (all but CONSOLE E, MS26, BreaKing, the vintage EQs and the vintage compressors) is now its displays plus one floating control panel (HUD) with flat rings, sliders and switches in place of the metal knobs. There is no title strip and no branding on the face; a slim bar at the top holds the face's pages and sections.

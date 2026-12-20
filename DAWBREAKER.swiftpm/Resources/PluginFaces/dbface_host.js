@@ -131,6 +131,13 @@ window.__dbf={
   if(E.sel>=E.bands.length)E.sel=-1;E.multi=E.multi.filter(i=>i<E.bands.length);
   if(e.k)for(const[l,v]of Object.entries(e.k)){const j=F.ix[l];if(j!=null)F.n[j]=Math.min(1,Math.max(0,inv(F.P[j],v)))}
   F.ver++;if(F.st)F.st.cf=null;stOK=true;F.stale=true;dirty=true;paint(F,cv,ch,k);stSent=JSON.stringify(stGet())},
+ /* Insta-Master's hand on a control (UI/PluginWebFace.swift): the face turns to the control's page
+    and HUD section (More opens if it waits there, dbface_hud.js) and rings it; null lets go */
+ hand(l){if(!F)return;const j=l==null?-1:(F.ix[l]??-1);F.hand=j;F.handSeen=null;
+  if(j>=0){const has=it=>!!it&&((it.t==='r'||it.t==='c')?it.k.some(k=>has(k[1])):(it.labs||[]).some(s=>LB(s)[0]===l));
+   if(F.pages){const cur=F.pg||0;if(!has(F.pages[cur].l(F))){const i=F.pages.findIndex(p=>has(p.l(F)));if(i>=0)F.pg=i}}
+   if(typeof hudSections==='function'){const st=F.hs||(F.hs={}),s=hudSections(F,F.pages?F.pages[F.pg||0].l(F):F.lay(F)).findIndex(x=>x.items.some(q=>q.j===j));if(s>=0){st.hudSec=s;st.hudX=null}}}
+  F.stale=true;dirty=true},
  /* the song's tempo: the faces' beat-timed drawing runs at it instead of the demo's */
  tempo(b){tempo=b>0?b:0},
  /* what the face draws that the song keeps (Model/PluginFaceExtras.swift); only the keys that changed */

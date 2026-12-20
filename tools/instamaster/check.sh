@@ -4,6 +4,8 @@
 # the master must land on its loudness target within 1 LU with true peak under the ceiling, every
 # stage must report the controls it set, a stage's latency must not move the song, the tube EQ's
 # boost per step is measured, a silent song is refused, and the whole chain's time is printed.
+# The show (Model/InstaMasterPerformance.swift): each plug-in's controls go from where they were to
+# exactly the setting, one way, a control at a time, in a few seconds a plug-in.
 # Usage: tools/instamaster/check.sh [path/to/swiftc]
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -29,7 +31,7 @@ awk '/^final class Oversampler2x/,/^}/' "$app/Catalog/Modules/FXKit.swift" > "$w
     "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
     "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PitchCorrection.swift" "$work/Scales.swift" "$app/Engine/VectorOps.swift" "$app"/Engine/Kit/*.swift "$app/Engine/NoteName.swift" "$app/Engine/ImmersiveLoudnessMeter.swift" \
     "$app/Engine/VintageEQDSP.swift" "$app/Engine/PrismEQDSP.swift" "$app/Engine/PrismLinearPhase.swift" "$app/Engine/PrismSpectral.swift" \
-    "$app/Engine/Sidechain.swift" "$app/Model/AudioTrackInput.swift" "$app/UI/VintageEQArt.swift" "$app/UI/VintageEQControls.swift" "$app/Engine/InstaMasterChain.swift" \
+    "$app/Engine/Sidechain.swift" "$app/Model/AudioTrackInput.swift" "$app/UI/VintageEQArt.swift" "$app/UI/VintageEQControls.swift" "$app/Engine/InstaMasterChain.swift" "$app/Model/InstaMasterPerformance.swift" \
     "$app/Stock/ConsoleE/ConsoleEChannelDSP.swift" "$app/Stock/ConsoleE/CEChannelStripDSP.swift" "$app/Stock/ConsoleE/CEConsoleParameters.swift" \
     2>&1 | grep -E 'error|warning: (var|imm)' || true
 "$work/check"

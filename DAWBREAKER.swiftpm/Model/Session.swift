@@ -682,6 +682,8 @@ final class Session: ObservableObject {
     /// Insta-Master's window (UI/InstaMasterWindow.swift) and the run it shows (Model/Session+InstaMaster.swift).
     @Published var instaMasterOpen = false
     let instaMasterRun = InstaMasterRun()
+    /// The chain's plug-ins worked on screen one by one (Model/InstaMasterShow.swift); nil when none plays.
+    var instaMasterShow: InstaMasterShow?
 
     // MARK: Immersive state (Model/Session+Immersive.swift)
 
