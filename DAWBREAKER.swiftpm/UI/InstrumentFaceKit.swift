@@ -6,17 +6,15 @@ import Combine
 //
 // SPECTRA, VECTOR, VOLT, MORPHEIND, CHAMBER and HORNLINE each draw their own face
 // (UI/InstrumentFacesSynths.swift, InstrumentFacesSamplers.swift, InstrumentFacesModelled.swift)
-// from the pieces here:
+// on the HUD layout (UI/InstrumentHUD.swift) from the pieces here:
 //
 //   InstrumentFaceRoot   the face's state, accent and theme; lays the face out on its design
 //                        canvas (1020 × 680) and scales it to the window (scrolls when the
 //                        window is much shorter than the face).
 //   FacePlate            a thin smoked-glass section with its title and rim.
-//   FaceHeader           the top bar: accent rule, NAME, subtitle, a live status line.
-//   KitFaceKnob             a parameter on a virtual knob: value arc on the 270° ring, the value
-//                        inside a satin-metal cap, label under (or over) it. Turns with KnobTurn
-//                        (up / down, Shift = fine, double-tap = default) like every knob.
-//   FaceKeys / FaceOnOff / FaceSwitch / FaceLatch / FaceMenu / FaceStepper   keys and choices.
+//   KitFaceKnob          a parameter on a virtual knob: value arc on the 270° ring, the value
+//                        inside, label under (or over) it; flat (no cap) under a HUD face.
+//                        Turns with KnobTurn (up / down, Shift = fine, double-tap = default).
 //   FacePiano            the full-width keyboard (notes from the face, keyswitch keys tinted).
 //
 // Stock faces use the approved hybrid: spatial glass plates and precise metallic
@@ -115,116 +113,6 @@ final class FaceMeterPoll: ObservableObject {
         timer = t
     }
     deinit { timer?.invalidate() }
-}
-
-/// Keeps an object alive for a view without watching it (its changes redraw only the views
-/// that observe it themselves).
-final class FaceHold<T: AnyObject>: ObservableObject {
-    let value: T
-    init(_ value: T) { self.value = value }
-}
-
-/// A status lamp: lit, it breathes with a soft halo. The breathing is a Core Animation loop
-/// that runs on the system's render server (`BreathingHalo`), so a lit lamp costs SwiftUI no
-/// frames; only turning it on or off updates the view.
-struct KitFaceLamp: View {
-    @PaletteWatch() private var palette: ColorPalette
-    @Environment(\.faceAccent) private var accent
-    let on: Bool
-    var size: CGFloat = 8
-
-    var body: some View {
-        ZStack {
-            BreathingHalo(color: UIColor(accent), on: on)
-                .frame(width: size * 2.4, height: size * 2.4)
-            Circle().fill(on ? accent : palette.textDisabled).frame(width: size, height: size)
-        }
-        .frame(width: size * 2.4, height: size * 2.4)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-/// `KitFaceLamp`'s halo: a disc in the lamp's colour that breathes between 12 % at 0.6 size and
-/// 45 % at full size, 0.9 s each way, while lit; unlit it fades out in 0.2 s.
-struct BreathingHalo: UIViewRepresentable {
-    let color: UIColor
-    let on: Bool
-
-    func makeUIView(context: Context) -> BreathingHaloView { BreathingHaloView() }
-    func updateUIView(_ view: BreathingHaloView, context: Context) { view.set(color: color, on: on) }
-}
-
-final class BreathingHaloView: UIView {
-    static let low: Float = 0.12, high: Float = 0.45
-    static let lowScale: CGFloat = 0.6
-    static let breath: CFTimeInterval = 0.9, fadeOut: CFTimeInterval = 0.2
-    private let disc = CALayer()
-    private var lit: Bool?
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        isUserInteractionEnabled = false
-        backgroundColor = .clear
-        disc.opacity = 0
-        layer.addSublayer(disc)
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        disc.bounds = CGRect(origin: .zero, size: bounds.size)
-        disc.position = CGPoint(x: bounds.midX, y: bounds.midY)
-        disc.cornerRadius = min(bounds.width, bounds.height) / 2
-        CATransaction.commit()
-    }
-
-    func set(color: UIColor, on: Bool) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        disc.backgroundColor = color.cgColor
-        CATransaction.commit()
-        guard on != lit else { return }
-        lit = on
-        if on { breathe() } else { fade() }
-    }
-
-    private func breathe() {
-        disc.removeAllAnimations()
-        disc.opacity = Self.low
-        disc.transform = CATransform3DMakeScale(Self.lowScale, Self.lowScale, 1)
-        let opacity = CABasicAnimation(keyPath: "opacity")
-        opacity.fromValue = Self.low
-        opacity.toValue = Self.high
-        let scale = CABasicAnimation(keyPath: "transform.scale")
-        scale.fromValue = Self.lowScale
-        scale.toValue = 1.0
-        let group = CAAnimationGroup()
-        group.animations = [opacity, scale]
-        group.duration = Self.breath
-        group.autoreverses = true
-        group.repeatCount = .infinity
-        group.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        // Kept when the app goes to the background and comes back.
-        group.isRemovedOnCompletion = false
-        disc.add(group, forKey: "breathe")
-    }
-
-    private func fade() {
-        let from = disc.presentation()?.opacity ?? disc.opacity
-        disc.removeAllAnimations()
-        disc.opacity = 0
-        disc.transform = CATransform3DMakeScale(Self.lowScale, Self.lowScale, 1)
-        let out = CABasicAnimation(keyPath: "opacity")
-        out.fromValue = from
-        out.toValue = 0
-        out.duration = Self.fadeOut
-        out.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        disc.add(out, forKey: "fade")
-    }
 }
 
 // MARK: Layout
@@ -460,91 +348,6 @@ private struct FaceFitSize: PreferenceKey {
     }
 }
 
-/// A thin divider line inside a plate.
-struct FaceDivider: View {
-    @PaletteWatch() private var palette: ColorPalette
-    var vertical = true
-    var body: some View {
-        Rectangle()
-            .fill(palette.textPrimary.opacity(0.14))
-            .frame(width: vertical ? 1 : nil, height: vertical ? nil : 1)
-            .padding(vertical ? .vertical : .horizontal, 6)
-    }
-}
-
-/// The top bar: accent rule, NAME and subtitle, then a live status line and any trailing keys.
-struct FaceHeader<Trailing: View>: View {
-    @PaletteWatch() private var palette: ColorPalette
-    @Environment(\.faceAccent) private var accent
-    let name: String
-    let subtitle: String
-    let status: String
-    var lamp: Bool?
-    var rule = true
-    let trailing: () -> Trailing
-
-    init(_ name: String, _ subtitle: String, status: String, lamp: Bool? = nil, rule: Bool = true,
-         @ViewBuilder trailing: @escaping () -> Trailing) {
-        self.name = name
-        self.subtitle = subtitle
-        self.status = status
-        self.lamp = lamp
-        self.rule = rule
-        self.trailing = trailing
-    }
-
-    var body: some View {
-        HStack(spacing: 14) {
-            if rule {
-                Circle()
-                    .strokeBorder(accent.opacity(0.90), lineWidth: 2)
-                    .overlay { Circle().fill(accent).padding(6) }
-                    .frame(width: 24, height: 24)
-                    .accessibilityHidden(true)
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                Text(name)
-                    .font(.system(size: 30, weight: .semibold))
-                    .foregroundStyle(palette.textPrimary)
-                    .lineLimit(1)
-                Text(subtitle.uppercased())
-                    .font(.system(size: 10.5, weight: .medium))
-                    .kerning(1.6)
-                    .foregroundStyle(palette.textPrimary.opacity(0.8))
-                    .lineLimit(1)
-            }
-            .fixedSize()
-            Rectangle().fill(palette.textPrimary.opacity(0.18)).frame(width: 1, height: 34)
-            HStack(spacing: 8) {
-                if let lamp {
-                    KitFaceLamp(on: lamp, size: 8)
-                }
-                Text(status)
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .kerning(1.1)
-                    .foregroundStyle(palette.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-            }
-            .frame(maxWidth: .infinity, alignment: .center)
-            trailing()
-        }
-        .padding(.horizontal, 16)
-        .frame(height: 58)
-        .frame(maxWidth: .infinity)
-        .background(alignment: .bottom) {
-            Rectangle().fill(StockHybrid.rim(palette)).frame(height: 1)
-                .allowsHitTesting(false)
-        }
-    }
-}
-
-extension FaceHeader where Trailing == EmptyView {
-    init(_ name: String, _ subtitle: String, status: String, lamp: Bool? = nil, rule: Bool = true) {
-        self.init(name, subtitle, status: status, lamp: lamp, rule: rule) { EmptyView() }
-    }
-}
-
 // MARK: Value text
 
 /// How a knob writes its value inside its cap: a number and an optional unit line.
@@ -654,14 +457,55 @@ struct FaceDial: View {
     let turning: Bool
     var title: String? = nil
     @Environment(\.spatialFX) private var spatialFX
+    @Environment(\.faceFlatDial) private var flat
 
     @ViewBuilder var body: some View {
-        if spatialFX {
+        if flat {
+            flatDial
+        } else if spatialFX {
             SpatialFXDial(normalized: normalized, origin: origin, size: size, value: value, unit: unit, title: title,
                           accent: accent, turning: turning)
         } else {
             hybrid
         }
+    }
+
+    /// The HUD faces' ring: a flat 270° track, the value arc from its origin, a dot at the value and
+    /// the value written inside; no cap.
+    private var flatDial: some View {
+        let ring: CGFloat = 4
+        return ZStack {
+            KnobArc(from: 0, to: 1)
+                .stroke(palette.textPrimary.opacity(0.13), style: StrokeStyle(lineWidth: ring, lineCap: .round))
+                .frame(width: size - ring, height: size - ring)
+            KnobArc(from: origin, to: normalized)
+                .stroke(accent, style: StrokeStyle(lineWidth: ring, lineCap: .round))
+                .frame(width: size - ring, height: size - ring)
+                .animation(turning ? nil : .easeOut(duration: 0.22), value: normalized)
+            Circle()
+                .fill(palette.textPrimary)
+                .frame(width: ring * 2.1, height: ring * 2.1)
+                .offset(y: -(size - ring) / 2)
+                .rotationEffect(.degrees(KnobTurn.angle(normalized)))
+                .animation(turning ? nil : .easeOut(duration: 0.22), value: normalized)
+            VStack(spacing: 0) {
+                Text(value)
+                    .font(.system(size: max(9, size * (value.count > 4 ? 0.22 : 0.27)), weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                if let unit {
+                    Text(unit)
+                        .font(.system(size: max(7, size * 0.17), weight: .medium))
+                        .foregroundStyle(palette.textSecondary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(width: size * 0.72)
+        }
+        .frame(width: size + 4, height: size + 4)
+        .accessibilityHidden(true)
     }
 
     private var hybrid: some View {
@@ -865,311 +709,6 @@ struct KitFaceKnob: View {
     }
 }
 
-// MARK: Keys
-
-/// How a lit key looks: a soft tint with an accent edge, or filled with the accent.
-enum FaceKeyLook {
-    case tint
-    case solid
-}
-
-/// The surface behind a face key: raised when off, pressed in and lit when on.
-struct FaceKeySurface: View {
-    @PaletteWatch() private var palette: ColorPalette
-    @Environment(\.spatialFX) private var spatialFX
-    let on: Bool
-    let accent: Color
-    var corner: CGFloat = 8
-    var look: FaceKeyLook = .tint
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
-        ZStack {
-            StockHybridSurface(fill: on ? palette.well : palette.control,
-                               corner: corner, selected: on, accent: accent)
-            if on {
-                shape.fill(look == .solid ? accent.opacity(spatialFX ? 0.95 : 0.81) : accent.opacity(0.16))
-                    .transition(.opacity)
-                shape.strokeBorder(accent.opacity(look == .solid ? 0.8 : 0.68), lineWidth: 1)
-                    .transition(.opacity)
-            }
-        }
-        // A key lights and goes out with a short glide, not a jump.
-        .animation(.easeOut(duration: 0.16), value: on)
-    }
-}
-
-extension View {
-    /// A face key's soft surface behind this view's own frame.
-    func faceKey(on: Bool, accent: Color, corner: CGFloat = 8, look: FaceKeyLook = .tint) -> some View {
-        background(FaceKeySurface(on: on, accent: accent, corner: corner, look: look))
-    }
-}
-
-/// The ink on a key: white on a solid accent, the accent's ink on a tint, else the text colour.
-private func faceKeyInk(on: Bool, look: FaceKeyLook, palette: ColorPalette, spatial: Bool) -> Color {
-    on && look == .solid ? (spatial ? SpatialFX.onAccent : Color.white) : palette.textPrimary
-}
-
-/// A step parameter as a row (or column) of keys, the lit one with a lamp.
-struct FaceKeys: View {
-    @EnvironmentObject private var face: FaceState
-    @Environment(\.spatialFX) private var spatialFX
-    @PaletteWatch() private var palette: ColorPalette
-    @Environment(\.faceAccent) private var accent
-    let id: String
-    var names: [String]?
-    var height: CGFloat
-    var fontSize: CGFloat
-    var vertical: Bool
-    var look: FaceKeyLook
-    var lamp: Bool
-
-    init(_ id: String, names: [String]? = nil, height: CGFloat = 28, fontSize: CGFloat = 11, vertical: Bool = false,
-         look: FaceKeyLook = .tint, lamp: Bool = true) {
-        self.id = id
-        self.names = names
-        self.height = height
-        self.fontSize = fontSize
-        self.vertical = vertical
-        self.look = look
-        self.lamp = lamp
-    }
-
-    var body: some View {
-        let spec = face.spec(id)
-        let titles = names ?? spec.stepNames
-        let current = face.index(id)
-        let layout = vertical ? AnyLayout(VStackLayout(spacing: 7)) : AnyLayout(HStackLayout(spacing: 7))
-        layout {
-            ForEach(Array(titles.enumerated()), id: \.offset) { i, title in
-                key(i, title, on: i == current, label: spec.label)
-            }
-        }
-    }
-
-    private func key(_ i: Int, _ title: String, on: Bool, label: String) -> some View {
-        Button { face.tap(id, Double(i)) } label: {
-            HStack(spacing: 6) {
-                if lamp && on {
-                    Circle().fill(look == .solid ? Color.white : accent).frame(width: 7, height: 7)
-                }
-                Text(title)
-                    .font(.system(size: fontSize, weight: .bold))
-                    .foregroundStyle(faceKeyInk(on: on, look: look, palette: palette, spatial: spatialFX))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-            }
-            .padding(.horizontal, 6)
-            .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
-            .faceKey(on: on, accent: accent, look: look)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(label) \(title)")
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-}
-
-/// An on / off parameter as two keys, OFF and ON.
-struct FaceOnOff: View {
-    @EnvironmentObject private var face: FaceState
-    @Environment(\.spatialFX) private var spatialFX
-    @PaletteWatch() private var palette: ColorPalette
-    @Environment(\.faceAccent) private var accent
-    let id: String
-    var vertical: Bool
-    var look: FaceKeyLook
-    var height: CGFloat
-    var lamp: Bool
-
-    init(_ id: String, vertical: Bool = false, look: FaceKeyLook = .tint, height: CGFloat = 28, lamp: Bool = true) {
-        self.id = id
-        self.vertical = vertical
-        self.look = look
-        self.height = height
-        self.lamp = lamp
-    }
-
-    var body: some View {
-        let on = face.on(id)
-        let label = face.spec(id).label
-        let layout = vertical ? AnyLayout(VStackLayout(spacing: 7)) : AnyLayout(HStackLayout(spacing: 7))
-        layout {
-            key("OFF", lit: !on, value: 0, label: label)
-            key("ON", lit: on, value: 1, label: label)
-        }
-    }
-
-    private func key(_ title: String, lit: Bool, value: Double, label: String) -> some View {
-        // With lamps, only ON lights up (OFF's lamp shows it); without them the picked key lights.
-        let shows = lit && (value == 1 || !lamp)
-        return Button { face.tap(id, value) } label: {
-            HStack(spacing: 6) {
-                if lamp {
-                    Circle().fill(lit ? (look == .solid ? Color.white : accent) : palette.textDisabled).frame(width: 7, height: 7)
-                }
-                Text(title)
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(faceKeyInk(on: shows, look: look, palette: palette, spatial: spatialFX))
-            }
-            .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
-            .faceKey(on: shows, accent: accent, look: look)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(label) \(title)")
-        .accessibilityAddTraits(lit ? .isSelected : [])
-    }
-}
-
-/// An on / off parameter as a sliding switch.
-struct FaceSwitch: View {
-    @EnvironmentObject private var face: FaceState
-    @PaletteWatch() private var palette: ColorPalette
-    @Environment(\.faceAccent) private var accent
-    let id: String
-
-    init(_ id: String) { self.id = id }
-
-    var body: some View {
-        let on = face.on(id)
-        Button { face.tap(id, on ? 0 : 1) } label: {
-            ZStack(alignment: on ? .trailing : .leading) {
-                Capsule()
-                    .fill(Color.clear)
-                    .frame(width: 50, height: 26)
-                    .background(Capsule().fill(on ? accent.opacity(0.55) : palette.well)
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.8)))
-                Circle()
-                    .fill(Color.clear)
-                    .frame(width: 22, height: 22)
-                    .background(StockHybridDialCap(active: on, accent: accent))
-                    .padding(2)
-            }
-            .frame(width: 50, height: 26)
-            .animation(.spring(response: 0.26, dampingFraction: 0.72), value: on)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(face.spec(id).label)
-        .accessibilityValue(on ? "On" : "Off")
-    }
-}
-
-/// An on / off parameter as one key with a lamp and its name.
-struct FaceLatch: View {
-    @EnvironmentObject private var face: FaceState
-    @PaletteWatch() private var palette: ColorPalette
-    @Environment(\.faceAccent) private var accent
-    let id: String
-    var title: String?
-    var width: CGFloat
-    var height: CGFloat
-
-    init(_ id: String, title: String? = nil, width: CGFloat = 86, height: CGFloat = 30) {
-        self.id = id
-        self.title = title
-        self.width = width
-        self.height = height
-    }
-
-    var body: some View {
-        let on = face.on(id)
-        let spec = face.spec(id)
-        Button { face.tap(id, on ? 0 : 1) } label: {
-            HStack(spacing: 6) {
-                Circle().fill(on ? accent : palette.textDisabled).frame(width: 7, height: 7)
-                Text(title ?? spec.label)
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(palette.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .frame(width: width, height: height)
-            .faceKey(on: on, accent: accent)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(spec.label)
-        .accessibilityValue(on ? "On" : "Off")
-    }
-}
-
-/// A whole-number parameter as a drop-down (root key, voices, bend range).
-struct FaceMenu: View {
-    @EnvironmentObject private var face: FaceState
-    @PaletteWatch() private var palette: ColorPalette
-    let id: String
-    let text: (Int) -> String
-    var width: CGFloat
-
-    init(_ id: String, width: CGFloat = 100, text: @escaping (Int) -> String = { "\($0)" }) {
-        self.id = id
-        self.width = width
-        self.text = text
-    }
-
-    var body: some View {
-        let spec = face.spec(id)
-        let current = face.index(id)
-        let lo = Int(spec.minimum.rounded()), hi = max(lo, Int(spec.maximum.rounded()))
-        Menu {
-            ForEach(Array(lo...hi), id: \.self) { n in
-                Button { face.tap(id, Double(n)) } label: {
-                    if n == current { Label(text(n), systemImage: "checkmark") } else { Text(text(n)) }
-                }
-            }
-        } label: {
-            HStack(spacing: 8) {
-                Text(text(current))
-                    .font(.system(size: 12, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(palette.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)       // a long name shrinks a little before it is cut
-                Spacer(minLength: 2)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .heavy))
-                    .foregroundStyle(palette.textPrimary)
-            }
-            .padding(.horizontal, 10)
-            .frame(width: width, height: 30)
-            .stockHybridPlate(palette.control, corner: 7)
-            .contentShape(Rectangle())
-        }
-        .accessibilityLabel(spec.label)
-        .accessibilityValue(text(current))
-    }
-}
-
-/// A key that runs an action (IMPORT AUDIO, REMOVE).
-struct FaceActionKey: View {
-    @PaletteWatch() private var palette: ColorPalette
-    let title: String
-    var symbol: String?
-    var width: CGFloat?
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                if let symbol {
-                    Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
-                }
-                Text(title).font(.system(size: 12.5, weight: .bold)).kerning(0.8).lineLimit(1)
-            }
-            .foregroundStyle(palette.textPrimary)
-            .padding(.horizontal, 14)
-            .frame(width: width, height: 34)
-            .stockHybridPlate(palette.control, corner: 9)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title.capitalized)
-    }
-}
-
 // MARK: Keyboard
 
 /// The face's keyboard: white keys across the whole width from `lowest` (a C), black keys over
@@ -1306,173 +845,9 @@ struct FacePiano: View {
 
 // MARK: Selector
 
-/// A step parameter as a pill with its name and a fan of segments over it (the lit one is the
-/// choice). ‹ › step it; tapping the name lists every choice.
-struct FaceSelector: View {
-    @EnvironmentObject private var face: FaceState
-    @PaletteWatch() private var palette: ColorPalette
-    @Environment(\.faceAccent) private var accent
-    let id: String
-    var width: CGFloat
-    var height: CGFloat
-    var arrows: Bool
-    var fontSize: CGFloat
-
-    init(_ id: String, width: CGFloat = 96, height: CGFloat = 46, arrows: Bool = false, fontSize: CGFloat = 11) {
-        self.id = id
-        self.width = width
-        self.height = height
-        self.arrows = arrows
-        self.fontSize = fontSize
-    }
-
-    var body: some View {
-        let spec = face.spec(id)
-        let names = spec.stepNames
-        let current = min(max(face.index(id), 0), max(names.count - 1, 0))
-        let color = accent
-        let dim = palette.textPrimary.opacity(0.16)
-        ZStack(alignment: .bottom) {
-            Canvas { ctx, size in
-                FaceSelector.fan(ctx, size, count: names.count, lit: current, on: color, off: dim)
-            }
-            .allowsHitTesting(false)
-            HStack(spacing: 2) {
-                if arrows { step(-1, current: current, count: names.count, symbol: "arrowtriangle.left.fill") }
-                Menu {
-                    ForEach(Array(names.enumerated()), id: \.offset) { i, name in
-                        Button { face.tap(id, Double(i)) } label: {
-                            if i == current { Label(name, systemImage: "checkmark") } else { Text(name) }
-                        }
-                    }
-                } label: {
-                    Text(names.indices.contains(current) ? names[current] : "")
-                        .font(.system(size: fontSize, weight: .bold))
-                        .foregroundStyle(palette.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .frame(maxWidth: .infinity, minHeight: height * 0.5)
-                        .contentShape(Rectangle())
-                }
-                if arrows { step(1, current: current, count: names.count, symbol: "arrowtriangle.right.fill") }
-            }
-            .padding(.horizontal, 6)
-            .frame(height: height * 0.56)
-            .stockHybridPlate(palette.control, corner: height * 0.28)
-        }
-        .frame(width: width, height: height)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(spec.label)
-        .accessibilityValue(names.indices.contains(current) ? names[current] : "")
-    }
-
-    private func step(_ by: Int, current: Int, count: Int, symbol: String) -> some View {
-        Button {
-            guard count > 0 else { return }
-            face.tap(id, Double((current + by + count) % count))
-        } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(palette.textPrimary)
-                .frame(width: 18, height: height * 0.5)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(by < 0 ? "Previous" : "Next")
-    }
-
-    /// Segments on an arc over the pill, one per choice.
-    static func fan(_ ctx: GraphicsContext, _ size: CGSize, count: Int, lit: Int, on: Color, off: Color) {
-        guard count > 0 else { return }
-        let center = CGPoint(x: size.width / 2, y: size.height * 0.98)
-        let radius = min(size.width * 0.5, size.height * 0.95) - 3
-        let span = 150.0, start = 195.0
-        let each = span / Double(count)
-        for i in 0..<count {
-            let a0 = Angle.degrees(start + Double(i) * each + 1.5), a1 = Angle.degrees(start + Double(i + 1) * each - 1.5)
-            var p = Path()
-            p.addArc(center: center, radius: radius, startAngle: a0, endAngle: a1, clockwise: false)
-            ctx.stroke(p, with: .color(i == lit ? on : off), style: StrokeStyle(lineWidth: max(3, radius * 0.16), lineCap: .butt))
-        }
-    }
-}
-
 // MARK: Hits (pads and zones light when they play)
 
 // MARK: Shared blocks
-
-/// How a face shows LEGATO.
-enum FaceLegatoLook {
-    /// One key with a lamp.
-    case latch
-    /// OFF and ON keys side by side, the title over them.
-    case keys
-    /// OFF over ON, the title over them.
-    case keysVertical
-    /// A sliding switch, the title over it.
-    case toggle
-}
-
-/// The VOICE controls every instrument shares: voices, bend range, glide, legato, volume.
-struct FaceVoiceControls: View {
-    let prefix: String
-    var legato: FaceLegatoLook
-    var menus: Bool
-    var knob: CGFloat
-    var volume: CGFloat
-    var top: Bool
-    var inside: Bool
-    var voicesUnit: String
-    var spacing: CGFloat
-
-    init(_ prefix: String, legato: FaceLegatoLook = .latch, menus: Bool = false, knob: CGFloat = 40, volume: CGFloat = 60,
-         top: Bool = false, inside: Bool = false, voicesUnit: String = "", spacing: CGFloat = 10) {
-        self.prefix = prefix
-        self.legato = legato
-        self.menus = menus
-        self.knob = knob
-        self.volume = volume
-        self.top = top
-        self.inside = inside
-        self.voicesUnit = voicesUnit
-        self.spacing = spacing
-    }
-
-    var body: some View {
-        HStack(spacing: spacing) {
-            if menus {
-                titled("VOICES") { FaceMenu("\(prefix).voices", width: 96) }
-                FaceDivider()
-                titled("BEND RANGE") { FaceMenu("\(prefix).bend", width: 110) { "\($0) st" } }
-                FaceDivider()
-            } else {
-                KitFaceKnob("\(prefix).voices", size: knob, label: "VOICES", top: top, inside: inside, format: .count(voicesUnit))
-                KitFaceKnob("\(prefix).bend", size: knob, label: "BEND RANGE", top: top, inside: inside, format: .count("st"))
-            }
-            KitFaceKnob("\(prefix).glide", size: knob, label: "GLIDE", top: top, inside: inside)
-            if menus || legato != .latch { FaceDivider() }
-            legatoView
-            FaceDivider()
-            KitFaceKnob("\(prefix).volume", size: volume, label: "VOLUME", top: top || menus, inside: inside)
-        }
-    }
-
-    @ViewBuilder private var legatoView: some View {
-        switch legato {
-        case .latch: FaceLatch("\(prefix).mono", title: "LEGATO")
-        case .keys: titled("LEGATO") { FaceOnOff("\(prefix).mono").frame(width: 150) }
-        case .keysVertical: titled("LEGATO") { FaceOnOff("\(prefix).mono", vertical: true, look: .solid, lamp: false).frame(width: 120) }
-        case .toggle: titled("LEGATO") { FaceSwitch("\(prefix).mono") }
-        }
-    }
-
-    private func titled<V: View>(_ title: String, @ViewBuilder _ content: () -> V) -> some View {
-        VStack(spacing: 6) {
-            FaceLabel(title, size: 10.5)
-            content()
-        }
-    }
-}
 
 /// An envelope's SYNC key and the note-value parameters its attack, decay and release take
 /// while it is on.
@@ -1486,82 +861,6 @@ struct FaceEnvSync {
         case 1: return decay
         case 3: return release
         default: return nil
-        }
-    }
-}
-
-/// A plate title with a SYNC key at its right, the same height as a plain title (so the rows
-/// under it line up with the plates beside it).
-struct FaceSyncTitle: View {
-    let title: String
-    let sync: String
-    var size: CGFloat = 14
-
-    init(_ title: String, sync: String, size: CGFloat = 14) {
-        self.title = title
-        self.sync = sync
-        self.size = size
-    }
-
-    var body: some View {
-        HStack(spacing: 6) {
-            FaceTitle(title, size: size)
-            Spacer(minLength: 4)
-            FaceLatch(sync, title: "SYNC", width: 58, height: size + 3)
-        }
-        .frame(height: size + 3)
-    }
-}
-
-/// An envelope's picture over its knobs, the playing note riding the curve.
-struct FaceEnvBlock: View {
-    @EnvironmentObject private var face: FaceState
-    let title: String?
-    let clock: FaceNoteClock
-    let ids: [String]
-    let labels: [String]
-    var extra: [(String, String)]
-    var knob: CGFloat
-    var curve: CGFloat
-    var titleSize: CGFloat
-    var times: FaceFormat
-    var sync: FaceEnvSync?
-
-    /// `ids`: attack, decay, sustain, release. `extra`: (id, label) knobs after them. `sync`: while
-    /// its SYNC key is on, the attack, decay and release knobs pick note values instead (same slots).
-    init(_ title: String?, clock: FaceNoteClock, ids: [String], labels: [String] = ["ATTACK", "DECAY", "SUSTAIN", "RELEASE"],
-         extra: [(String, String)] = [], knob: CGFloat = 36, curve: CGFloat = 32, titleSize: CGFloat = 14, times: FaceFormat = .seconds,
-         sync: FaceEnvSync? = nil) {
-        self.sync = sync
-        self.times = times
-        self.title = title
-        self.clock = clock
-        self.ids = ids
-        self.labels = labels
-        self.extra = extra
-        self.knob = knob
-        self.curve = curve
-        self.titleSize = titleSize
-    }
-
-    var body: some View {
-        let synced = sync.map { face.on($0.toggle) } ?? false
-        VStack(alignment: .leading, spacing: 4) {
-            if let title { FaceTitle(title, size: titleSize) }
-            FaceEnvelopeCurve(clock: clock, a: ids[0], d: ids[1], s: ids[2], r: ids[3], sync: sync)
-                .frame(height: curve)
-                .padding(.horizontal, 4)
-            HStack(alignment: .top, spacing: 4) {
-                ForEach(0..<4, id: \.self) { k in
-                    let id = synced ? (sync?.knob(k) ?? ids[k]) : ids[k]
-                    KitFaceKnob(id, size: knob, label: labels[k], format: k == 2 || synced ? .auto : times, labelSize: 9.5)
-                        .frame(maxWidth: .infinity)
-                }
-                ForEach(Array(extra.enumerated()), id: \.offset) { _, e in
-                    KitFaceKnob(e.0, size: knob, label: e.1, labelSize: 9.5)
-                        .frame(maxWidth: .infinity)
-                }
-            }
         }
     }
 }

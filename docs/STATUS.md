@@ -8,6 +8,26 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-20): Instrument faces with a floating HUD
+
+- **SPECTRA, VECTOR, VOLT, MORPHEIND, HORNLINE and CHAMBER** now look like the effect faces: a slim
+  bar of sections at the top, the instrument's display (perform pad, vector triangle, scope,
+  sample, ribbons) as large as the window allows, and one floating HUD docked at the display's
+  foot with that section's controls, then the keyboard.
+- The HUD holds up to four flat rings or sliders, two drop-downs and four switches. Anything
+  more waits behind **More**, which opens to the HUD's left. Tap the lit section again, or ✕, to
+  hide the HUD and see the whole display.
+- Rings are flat (a thin track, the value arc and a dot, the value written inside). Levels and
+  volumes are horizontal sliders. Rings turn as before (drag, Shift for fine, double-tap for
+  the default); double-tap a slider's name for its default.
+- Envelopes with SYNC show note values while SYNC is on. MORPHEIND's Import audio and the loaded
+  sample's name sit at the right of the section bar.
+- **Q-SAMPLER** keeps its panel layout; its knobs are now flat rings and its panel and LFO bars
+  are slimmer.
+- The SPACES Brightness ring now turns like every other knob (Shift for fine), and a two-finger
+  scroll passing over it, or over a HUD slider, no longer moves it.
+- Untested on iPad.
+
 ## What changed (2026-12-20): Tapping ⌥ and holding ⌥ do different things
 
 - **Tap ⌥** (press and let go quickly) over the Tracks area, the piano roll or the audio editor:

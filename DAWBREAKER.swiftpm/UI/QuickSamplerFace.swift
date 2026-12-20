@@ -16,7 +16,7 @@ import UniformTypeIdentifiers
 //   LFO 1 | LFO 2 | Mod Matrix          Pitch
 //   Filter                               Amp
 //
-// Every knob is a virtual knob (VirtualKnob + KnobTurn). Drag a marker to move it (Snap keeps
+// Every knob is a flat ring (KnobArc + KnobTurn). Drag a marker to move it (Snap keeps
 // it on a zero crossing); in Slice mode double-tap the waveform to add a slice and
 // touch-and-hold a slice marker to remove it (a Hot Cue's flag first, when one is that close;
 // a cue's flag drags like a marker). Drop a sound from the Library on the waveform
@@ -127,24 +127,38 @@ private struct QSKnob: View {
     var body: some View {
         let spec = ParameterSpec(id: ParameterID("qs.knob"), label: label, minimum: range.lowerBound, maximum: range.upperBound,
                                  defaultValue: defaultValue, unit: .none, taper: log ? .logarithmic : .linear)
-        let steps = whole ? Int(range.upperBound - range.lowerBound) + 1 : nil
-        VirtualKnob(normalized: spec.normalized(value),
-                    onChange: { n in
-                        let v = spec.denormalized(n)
-                        set(whole ? v.rounded() : v)
-                    },
-                    label: label.uppercased(),
-                    valueText: format(value),
-                    name: label,
-                    cap: Hardware.Face.control,
-                    fill: Hardware.Face.accent,
-                    diameter: diameter,
-                    origin: bipolar ? 0.5 : 0,
-                    ticks: VirtualKnobStyle.tickCount(steps: steps),
-                    defaultNormalized: spec.normalized(defaultValue),
-                    onBegin: { sampler.beginGesture() },
-                    onEnd: { sampler.endGesture() })
-            .frame(minWidth: 52)
+        let n = spec.normalized(value)
+        let origin = bipolar ? 0.5 : 0
+        let change: (Double) -> Void = { m in
+            let v = spec.denormalized(m)
+            set(whole ? v.rounded() : v)
+        }
+        // Flat ring: a thin track, the value arc from its origin and a dot, nothing raised.
+        VStack(spacing: 3) {
+            Text(label.uppercased()).font(.system(size: 8, weight: .bold)).kerning(0.8)
+                .foregroundStyle(Hardware.Face.textSecondary).lineLimit(1)
+            ZStack {
+                KnobArc(from: 0, to: 1).stroke(Hardware.Face.control, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                KnobArc(from: origin, to: n).stroke(Hardware.Face.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                Circle().fill(Hardware.Face.textPrimary).frame(width: 4, height: 4)
+                    .offset(y: -diameter / 2 + 7)
+                    .rotationEffect(.degrees(KnobTurn.angle(n)))
+            }
+            .frame(width: diameter, height: diameter)
+            .contentShape(Circle())
+            .knobTurn(value: n, onBegin: { sampler.beginGesture() }, onChange: change, onEnd: { sampler.endGesture() },
+                      onDoubleTap: { change(spec.normalized(defaultValue)) })
+            Text(format(value)).font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Hardware.Face.textPrimary).lineLimit(1)
+        }
+        .frame(minWidth: 52)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(format(value))
+        .accessibilityAdjustableAction { dir in
+            let step = whole ? 1 / max(range.upperBound - range.lowerBound, 1) : 0.02
+            change(min(max(n + (dir == .increment ? step : -step), 0), 1))
+        }
     }
 }
 
@@ -250,27 +264,27 @@ private struct QSPanel<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
                 if let power, let onPower {
                     Button(action: onPower) {
                         Image(systemName: "power").font(.system(size: 11, weight: .bold))
                             .foregroundStyle(power ? Hardware.Face.accentInk : Hardware.Face.textSecondary)
-                            .frame(width: 24, height: 24)
+                            .frame(width: 20, height: 20)
                             .background(Circle().fill(power ? Hardware.Face.accent : Hardware.Face.control))
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(title) \(power ? "on" : "off")")
                 }
-                Text(title).font(.system(size: 13, weight: .semibold))
+                Text(title).font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(power == false ? Hardware.Face.textSecondary : Hardware.Face.textPrimary)
                 Spacer(minLength: 0)
             }
             content()
                 .opacity(power == false ? 0.45 : 1)
         }
-        .padding(10)
+        .padding(8)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.Face.strip))
     }
@@ -1614,9 +1628,9 @@ private struct QSModulationPanel: View {
             HStack(spacing: 2) {
                 ForEach(Array(["LFO 1", "LFO 2", "Mod Matrix"].enumerated()), id: \.offset) { i, title in
                     Button { tab = i } label: {
-                        Text(title).font(.system(size: 12, weight: .semibold))
+                        Text(title).font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(tab == i ? Hardware.Face.accentInk : Hardware.Face.textPrimary)
-                            .padding(.horizontal, 12).frame(height: 28)
+                            .padding(.horizontal, 10).frame(height: 22)
                             .background(RoundedRectangle(cornerRadius: 5).fill(tab == i ? Hardware.Face.accent : Color.clear))
                             .contentShape(Rectangle())
                     }
@@ -1631,7 +1645,7 @@ private struct QSModulationPanel: View {
                 QSLFOControls(sampler: sampler, path: tab == 0 ? \QSPatch.lfo1 : \QSPatch.lfo2, name: tab == 0 ? "LFO 1" : "LFO 2")
             }
         }
-        .padding(10)
+        .padding(8)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.Face.strip))
     }

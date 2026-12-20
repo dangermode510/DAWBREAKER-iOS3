@@ -673,6 +673,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Step Sequencer: M and S keys on every lane (the lane track's own Mute and Solo, same as its header and mixer strip; one undo each). Next build, 5b1eb21a
 - Q-Sampler switches to MONO when you pick One Shot and when a sequencer lane loads a sound. Next build, 82ce61b
 - DESK listed under CHANNEL STRIP in the 500 RACK (was under Dynamics). Next build, 82ce61b
+- **Next build:** HUD instrument faces: SPECTRA, VECTOR, VOLT, MORPHEIND, HORNLINE and CHAMBER are a slim section bar, their display as large as the face allows and one floating HUD at the display's foot (flat rings, sliders, switches, drop-downs; the rest behind More, which opens to the left), keyboard below (UI/InstrumentHUD.swift). Q-SAMPLER keeps its panels with flat rings and slimmer panel bars. Untested on iPad.
 - PHASE, STRINGLAB, PADWORK, TINES, ROTARY, POCKET, VOXFORM instruments. Open, planned, not built
 
 ## Stock effects

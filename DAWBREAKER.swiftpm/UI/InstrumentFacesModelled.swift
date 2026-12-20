@@ -26,125 +26,33 @@ extension FaceAccent {
 
 private struct HornlineFace: View {
     @EnvironmentObject private var face: FaceState
-    @PaletteWatch() private var palette: ColorPalette
-    @Environment(\.faceAccent) private var accent
     let instance: KitInstance
-    @StateObject private var meters: FaceMeterPoll
 
-    init(instance: KitInstance) {
-        self.instance = instance
-        _meters = StateObject(wrappedValue: FaceMeterPoll(instance))
-    }
+    private static let sections: [FaceHUDSection] = [
+        FaceHUDSection("Instrument", [
+            .choice("hornline.instrument", "Instrument"), .choice("hornline.artic", "Articulation"),
+            .ring("hornline.players", "Players", .count("")), .ring("hornline.spread", "Tuning spread"),
+            .toggle("hornline.keyswitch", "Keyswitch C1")]),
+        FaceHUDSection("Tone", [.ring("hornline.brightness", "Brightness"), .ring("hornline.breath", "Breath"),
+                                .ring("hornline.growl", "Growl"), .toggle("hornline.mute", "Mute")]),
+        FaceHUDSection("Expression", [.choice("hornline.dynSource", "Dynamics"), .ring("hornline.scoop", "Scoop"),
+                                      .ring("hornline.vibrato", "Vibrato")]),
+        FaceHUDSection("Envelope", [.ring("hornline.attack", "Attack", .seconds), .ring("hornline.release", "Release", .seconds)]),
+        FaceHUDSection("Space", [.ring("hornline.room", "Room")]),
+        .voice("hornline", voicesUnit: "voices"),
+    ]
 
     var body: some View {
-        let horn = Hornline.instruments[min(max(face.index("hornline.instrument"), 0), Hornline.instruments.count - 1)]
         let switching = face.on("hornline.keyswitch")
-        VStack(spacing: KitFaceLayout.gap) {
-            FaceHeader("HORNLINE", "Brass & sax", status: "LIVE:  \(horn)   •   VOICES \(face.index("hornline.voices"))",
-                       lamp: meters.voices > 0)
-            HStack(spacing: KitFaceLayout.gap) {
-                // The display carries no title or writing: only the sound.
-                FacePlate(padding: 8, fit: false) {
-                    FaceStrikeScreen(instance: instance, note: 60, seconds: 2.5, hold: 1.4, columns: 340)
-                }
-                .frame(width: 562)
-                FacePlate("INSTRUMENT", titleSize: 17, padding: 10) {
-                    HStack(alignment: .top, spacing: 10) {
-                        VStack(spacing: 4) {
-                            FaceLabel("INSTRUMENT", size: 10.5)
-                            FaceSelector("hornline.instrument", width: 170, height: 84, arrows: true, fontSize: 13)
-                        }
-                        FaceDivider()
-                        KitFaceKnob("hornline.players", size: 56, label: "PLAYERS", caption: "1 – 6", top: true, format: .count(""))
-                        FaceDivider()
-                        KitFaceKnob("hornline.spread", size: 56, label: "TUNING SPREAD", caption: "0 – 30", top: true)
-                    }
-                }
+        FaceHUDLayout(sections: Self.sections) {
+            // The display carries no title or writing: only the sound.
+            FacePlate(padding: 8, fit: false) {
+                FaceStrikeScreen(instance: instance, note: 60, seconds: 2.5, hold: 1.4, columns: 340)
             }
-            .frame(height: 140)
-            FacePlate(padding: 10) {
-                HStack(spacing: 12) {
-                    FaceTitle("ARTICULATION", size: 16).frame(width: 140, alignment: .leading)
-                    articulations
-                    FaceDivider()
-                    VStack(spacing: 4) {
-                        FaceLabel("KEYSWITCH C1", size: 10.5)
-                        FaceOnOff("hornline.keyswitch", look: .solid, height: 26, lamp: false).frame(width: 150)
-                    }
-                }
-            }
-            .frame(height: 62)
-            HStack(spacing: KitFaceLayout.gap) {
-                FacePlate("TONE", titleSize: 17, padding: 10) {
-                    HStack(alignment: .top, spacing: 6) {
-                        KitFaceKnob("hornline.brightness", size: 56, label: "BRIGHTNESS", top: true).frame(maxWidth: .infinity)
-                        KitFaceKnob("hornline.breath", size: 56, label: "BREATH", top: true).frame(maxWidth: .infinity)
-                        KitFaceKnob("hornline.growl", size: 56, label: "GROWL", top: true).frame(maxWidth: .infinity)
-                        FaceDivider()
-                        VStack(spacing: 6) {
-                            FaceLabel("MUTE", size: 10)
-                            FaceOnOff("hornline.mute", vertical: true, look: .solid, height: 26, lamp: false).frame(width: 64)
-                        }
-                    }
-                }
-                .frame(width: 364)
-                FacePlate("EXPRESSION", titleSize: 17, padding: 10) {
-                    HStack(alignment: .top, spacing: 6) {
-                        VStack(spacing: 6) {
-                            FaceLabel("DYNAMICS", size: 10)
-                            FaceKeys("hornline.dynSource", height: 26, fontSize: 10.5, vertical: true, look: .solid, lamp: false)
-                                .frame(width: 112)
-                        }
-                        FaceDivider()
-                        KitFaceKnob("hornline.scoop", size: 56, label: "SCOOP", top: true).frame(maxWidth: .infinity)
-                        KitFaceKnob("hornline.vibrato", size: 56, label: "VIBRATO", top: true).frame(maxWidth: .infinity)
-                    }
-                }
-                .frame(width: 300)
-                FacePlate("ENVELOPE", titleSize: 17, padding: 10) {
-                    HStack(alignment: .top, spacing: 6) {
-                        KitFaceKnob("hornline.attack", size: 56, label: "ATTACK", top: true, format: .seconds).frame(maxWidth: .infinity)
-                        KitFaceKnob("hornline.release", size: 56, label: "RELEASE", top: true, format: .seconds).frame(maxWidth: .infinity)
-                    }
-                }
-                .frame(width: 186)
-                FacePlate("SPACE", titleSize: 17, padding: 10) {
-                    KitFaceKnob("hornline.room", size: 56, label: "ROOM", top: true)
-                }
-            }
-            .frame(height: 142)
-            FacePlate(padding: 10) {
-                HStack(spacing: 16) {
-                    FaceTitle("VOICE", size: 20).frame(width: 96, alignment: .leading)
-                    FaceVoiceControls("hornline", legato: .keysVertical, knob: 58, volume: 64, top: true, voicesUnit: "voices", spacing: 16)
-                }
-            }
-            .frame(height: 112)
+        } below: {
             FacePiano(instance: instance, lowest: 24, whites: 36,
                       tinted: switching ? KitKeyswitch.first..<(KitKeyswitch.first + Hornline.articulations.count) : nil)
-        }
-    }
-
-    /// One key per articulation; the lit one is what plays now (picked here or by a keyswitch).
-    private var articulations: some View {
-        let playing = meters.playingArticulation
-        let current = playing >= 0 ? playing : face.index("hornline.artic")
-        return HStack(spacing: 7) {
-            ForEach(Array(Hornline.articulations.enumerated()), id: \.offset) { i, name in
-                Button { face.tap("hornline.artic", Double(i)) } label: {
-                    Text(name)
-                        .font(.system(size: 11.5, weight: .bold))
-                        .foregroundStyle(i == current ? Color.white : palette.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(maxWidth: .infinity, minHeight: 34)
-                        .faceKey(on: i == current, accent: accent, look: .solid)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(name)
-                .accessibilityAddTraits(i == current ? .isSelected : [])
-            }
+                .frame(height: 116)
         }
     }
 }
@@ -153,8 +61,6 @@ private struct HornlineFace: View {
 
 private struct ChamberFace: View {
     @EnvironmentObject private var face: FaceState
-    @PaletteWatch() private var palette: ColorPalette
-    @Environment(\.faceAccent) private var accent
     let instance: KitInstance
     @StateObject private var meters: FaceMeterPoll
 
@@ -163,127 +69,36 @@ private struct ChamberFace: View {
         _meters = StateObject(wrappedValue: FaceMeterPoll(instance))
     }
 
+    /// The articulation playing now (picked here or by a keyswitch).
     private var current: Int {
         let playing = meters.playingArticulation
         let i = playing >= 0 ? playing : face.index("chamber.artic")
         return min(max(i, 0), Chamber.articulations.count - 1)
     }
 
+    private static let sections: [FaceHUDSection] = [
+        FaceHUDSection("Section", [.choice("chamber.section", "Section"), .choice("chamber.artic", "Articulation"),
+                                   .toggle("chamber.keyswitch", "Keyswitch C1")]),
+        FaceHUDSection("Players", [.ring("chamber.players", "Players", .count("")), .ring("chamber.spread", "Spread"),
+                                   .ring("chamber.width", "Width")]),
+        FaceHUDSection("Expression", [.choice("chamber.dynSource", "Dynamics"), .ring("chamber.vibrato", "Vibrato"),
+                                      .ring("chamber.vibRate", "Rate")]),
+        FaceHUDSection("Tone", [.ring("chamber.bow", "Bow noise"), .ring("chamber.body", "Body")]),
+        FaceHUDSection("Envelope", [.ring("chamber.attack", "Attack", .seconds), .ring("chamber.release", "Release", .seconds)]),
+        FaceHUDSection("Space", [.ring("chamber.room", "Room")]),
+        .voice("chamber", voicesUnit: "voices"),
+    ]
+
     var body: some View {
-        let section = Chamber.sections[min(max(face.index("chamber.section"), 0), Chamber.sections.count - 1)]
         let switching = face.on("chamber.keyswitch")
-        let artic = Chamber.articulations[current]
-        VStack(spacing: KitFaceLayout.gap) {
-            FaceHeader("CHAMBER", "String ensemble",
-                       status: "PLAYING:  \(artic)   |   SECTION:  \(section)   |   VOICES  \(face.index("chamber.voices"))",
-                       lamp: meters.voices > 0)
-            HStack(spacing: KitFaceLayout.gap) {
-                FacePlate(padding: 8, fit: false) {
-                    ChamberScreen(instance: instance, articulation: artic, switching: switching)
-                }
-                .frame(width: 562)
-                FacePlate("SECTION", titleSize: 17, padding: 10) {
-                    VStack(spacing: 10) {
-                        FaceKeys("chamber.section", height: 34, fontSize: 11.5, look: .solid, lamp: false)
-                        HStack(spacing: 8) {
-                            KitFaceLamp(on: meters.voices > 0, size: 9)
-                            Text(meters.voices > 0 ? "\(section)  ·  \(meters.voices) PLAYING" : "\(section)  ·  READY")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(palette.textSecondary)
-                                .lineLimit(1)
-                                .contentTransition(.numericText())
-                                .animation(.easeOut(duration: 0.15), value: meters.voices)
-                        }
-                    }
-                }
+        FaceHUDLayout(sections: Self.sections) {
+            FacePlate(padding: 8, fit: false) {
+                ChamberScreen(instance: instance, articulation: Chamber.articulations[current], switching: switching)
             }
-            .frame(height: 140)
-            FacePlate(padding: 10) {
-                HStack(spacing: 12) {
-                    FaceTitle("ARTICULATION", size: 16).frame(width: 140, alignment: .leading)
-                    articulations
-                    FaceDivider()
-                    VStack(spacing: 4) {
-                        FaceLabel("KEYSWITCH C1", size: 10.5)
-                        FaceOnOff("chamber.keyswitch", look: .solid, height: 26, lamp: false).frame(width: 150)
-                    }
-                }
-            }
-            .frame(height: 62)
-            HStack(spacing: KitFaceLayout.gap) {
-                FacePlate("PLAYERS", titleSize: 17, padding: 10) {
-                    HStack(alignment: .top, spacing: 6) {
-                        KitFaceKnob("chamber.players", size: 52, label: "PLAYERS", caption: "1 – \(Chamber.maxPlayers)", top: true, format: .count(""))
-                            .frame(maxWidth: .infinity)
-                        KitFaceKnob("chamber.spread", size: 52, label: "SPREAD", caption: "0 – 30", top: true)
-                            .frame(maxWidth: .infinity)
-                        KitFaceKnob("chamber.width", size: 52, label: "WIDTH", top: true).frame(maxWidth: .infinity)
-                    }
-                }
-                .frame(width: 232)
-                FacePlate("EXPRESSION", titleSize: 17, padding: 10) {
-                    HStack(alignment: .top, spacing: 6) {
-                        VStack(spacing: 6) {
-                            FaceLabel("DYNAMICS", size: 10)
-                            FaceKeys("chamber.dynSource", height: 26, fontSize: 10.5, vertical: true, look: .solid, lamp: false)
-                                .frame(width: 104)
-                        }
-                        FaceDivider()
-                        KitFaceKnob("chamber.vibrato", size: 52, label: "VIBRATO", top: true).frame(maxWidth: .infinity)
-                        KitFaceKnob("chamber.vibRate", size: 52, label: "RATE", top: true).frame(maxWidth: .infinity)
-                    }
-                }
-                .frame(width: 290)
-                FacePlate("TONE", titleSize: 17, padding: 10) {
-                    HStack(alignment: .top, spacing: 6) {
-                        KitFaceKnob("chamber.bow", size: 52, label: "BOW NOISE", top: true).frame(maxWidth: .infinity)
-                        KitFaceKnob("chamber.body", size: 52, label: "BODY", top: true).frame(maxWidth: .infinity)
-                    }
-                }
-                .frame(width: 166)
-                FacePlate("ENVELOPE", titleSize: 17, padding: 10) {
-                    HStack(alignment: .top, spacing: 6) {
-                        KitFaceKnob("chamber.attack", size: 52, label: "ATTACK", top: true, format: .seconds).frame(maxWidth: .infinity)
-                        KitFaceKnob("chamber.release", size: 52, label: "RELEASE", top: true, format: .seconds).frame(maxWidth: .infinity)
-                    }
-                }
-                .frame(width: 166)
-                FacePlate("SPACE", titleSize: 17, padding: 10) {
-                    KitFaceKnob("chamber.room", size: 52, label: "ROOM", top: true)
-                }
-            }
-            .frame(height: 142)
-            FacePlate(padding: 10) {
-                HStack(spacing: 16) {
-                    FaceTitle("VOICE", size: 20).frame(width: 96, alignment: .leading)
-                    FaceVoiceControls("chamber", legato: .keys, knob: 58, volume: 64, top: true, voicesUnit: "voices", spacing: 16)
-                }
-            }
-            .frame(height: 112)
+        } below: {
             FacePiano(instance: instance, lowest: 24, whites: 36,
                       tinted: switching ? KitKeyswitch.first..<(KitKeyswitch.first + Chamber.articulations.count) : nil)
-        }
-    }
-
-    /// One key per articulation; the lit one is what plays now (picked here or by a keyswitch).
-    private var articulations: some View {
-        let lit = current
-        return HStack(spacing: 7) {
-            ForEach(Array(Chamber.articulations.enumerated()), id: \.offset) { i, name in
-                Button { face.tap("chamber.artic", Double(i)) } label: {
-                    Text(name)
-                        .font(.system(size: 11.5, weight: .bold))
-                        .foregroundStyle(i == lit ? Color.white : palette.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(maxWidth: .infinity, minHeight: 34)
-                        .faceKey(on: i == lit, accent: accent, look: .solid)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(name)
-                .accessibilityAddTraits(i == lit ? .isSelected : [])
-            }
+                .frame(height: 116)
         }
     }
 }

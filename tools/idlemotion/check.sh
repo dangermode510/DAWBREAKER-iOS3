@@ -1,7 +1,6 @@
 #!/bin/sh
 # Nothing moves on screen for nothing (review fixes, 2026-11-17):
-#   1. no SwiftUI repeatForever loop anywhere (a breathing lamp is a Core Animation loop,
-#      BreathingHalo in UI/InstrumentFaceKit.swift);
+#   1. no SwiftUI repeatForever loop anywhere;
 #   2. no face screen runs its timeline gated by Reduce Motion alone: it moves with the sound
 #      (SignalMotionGate / MotionGate) — only the ROTARY SPEAKER horn's motor turns regardless
 #      of sound, and it too stops drawing while its motor stands still;
@@ -21,8 +20,6 @@ n=$(grep -rln "paused: clock.reduceMotion)" --include=*.swift . | grep -v "UI/Fa
 n=$(grep -c "paused: clock.reduceMotion)" UI/FaceExtras2.swift)
 [ "$n" -eq 0 ] && ok || bad "no FaceExtras2 timeline runs on Reduce Motion alone ($n)"
 awk '/^struct RotaryHorn500/,/^}/' UI/FaceExtras2.swift | grep -q "paused: clock.reduceMotion || hz <= 0)" && ok || bad "the rotary horn runs regardless of sound but pauses while its motor stands still"
-
-grep -q "BreathingHalo(color:" UI/InstrumentFaceKit.swift && ok || bad "KitFaceLamp breathes on a Core Animation layer"
 
 for s in "UI/FaceExtras2.swift:FMScope500" "UI/FaceNewParts.swift:ModScope500" "UI/GearFaces.swift:LFOTraceView"; do
   f=${s%%:*}; t=${s#*:}

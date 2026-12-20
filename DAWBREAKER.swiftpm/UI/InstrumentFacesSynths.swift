@@ -31,164 +31,46 @@ enum InstrumentFaces {
 // MARK: SPECTRA
 
 private struct SpectraFace: View {
-    @EnvironmentObject private var face: FaceState
     let instance: KitInstance
-    /// Held, not watched: only the envelope and LFO pictures redraw as it ticks.
-    @StateObject private var clockHold: FaceHold<FaceNoteClock>
-    private var clock: FaceNoteClock { clockHold.value }
 
-    init(instance: KitInstance) {
-        self.instance = instance
-        _clockHold = StateObject(wrappedValue: FaceHold(FaceNoteClock(instance)))
+    private static func source(_ s: String) -> FaceHUDSection {
+        FaceHUDSection("Source \(s)", [
+            .choice("spectra.engine\(s)", "Engine"),
+            .ring("spectra.tune\(s)", "Tune", .semitones), .ring("spectra.shape\(s)", "Shape"),
+            .ring("spectra.color\(s)", "Color"), .ring("spectra.motion\(s)", "Motion"), .slider("spectra.level\(s)", "Level")])
     }
 
-    private var status: String {
-        let a = Spectra.engines[min(max(face.index("spectra.engineA"), 0), 3)]
-        let b = Spectra.engines[min(max(face.index("spectra.engineB"), 0), 3)]
-        let mode = face.on("spectra.mono") ? "LEGATO" : "POLY"
-        return "\(mode)  ·  \(face.index("spectra.voices")) VOICES  ·  \(a) / \(b)"
-    }
+    private static let sections: [FaceHUDSection] = [
+        source("A"),
+        source("B"),
+        FaceHUDSection("Morph", [
+            .ring("spectra.morph", "Morph"),
+            .either("spectra.morphSync", .ring("spectra.morphDiv", "LFO rate"), .ring("spectra.morphRate", "LFO rate")),
+            .ring("spectra.morphLFO", "LFO amount"), .ring("spectra.morphEnv", "Env depth"),
+            .ring("spectra.pA", "Env attack", .seconds), .ring("spectra.pD", "Env decay", .seconds),
+            .ring("spectra.pS", "Env sustain"), .ring("spectra.pR", "Env release", .seconds),
+            .toggle("spectra.morphSync", "LFO sync")]),
+        FaceHUDSection("Filter", [
+            .choice("spectra.mode", "Type"),
+            .ring("spectra.cutoff", "Cutoff"), .ring("spectra.reso", "Resonance"), .ring("spectra.fEnv", "Env depth"),
+            .ring("spectra.fA", "Env attack", .seconds), .ring("spectra.fD", "Env decay", .seconds),
+            .ring("spectra.fS", "Env sustain"), .ring("spectra.fR", "Env release", .seconds)]),
+        .envelope("Mod envelope", ["spectra.mA", "spectra.mD", "spectra.mS", "spectra.mR"], times: .seconds,
+                  sync: FaceEnvSync(toggle: "spectra.mSync", attack: "spectra.mAdiv", decay: "spectra.mDdiv", release: "spectra.mRdiv"),
+                  extra: [.ring("spectra.envMotion", "› Motion")]),
+        .envelope("Amp envelope", ["spectra.aA", "spectra.aD", "spectra.aS", "spectra.aR"], times: .seconds),
+        FaceHUDSection("LFO", [
+            .either("spectra.lfoSync", .ring("spectra.lfoDiv", "Rate"), .ring("spectra.lfoRate", "Rate")),
+            .ring("spectra.vibrato", "Vibrato"), .toggle("spectra.lfoSync", "Sync")]),
+        FaceHUDSection("Effects", [.ring("spectra.chorus", "Chorus"), .ring("spectra.space", "Space")]),
+        .voice("spectra"),
+    ]
 
     var body: some View {
-        VStack(spacing: KitFaceLayout.gap) {
-            FaceHeader("SPECTRA", "Morphing hybrid synth", status: status)
-            HStack(spacing: KitFaceLayout.gap) {
-                SpectraSourcePanel(source: "A")
-                SpectraPad(instance: instance)
-                    .frame(width: 262)
-                SpectraSourcePanel(source: "B")
-            }
-            .frame(height: 196)
-            HStack(spacing: KitFaceLayout.gap) {
-                morph.frame(width: 512)
-                filter
-            }
-            .frame(height: 150)
-            HStack(spacing: KitFaceLayout.gap) {
-                FacePlate(padding: 8) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        FaceSyncTitle("MOD ENVELOPE", sync: "spectra.mSync")
-                        FaceEnvBlock(nil, clock: clock, ids: ["spectra.mA", "spectra.mD", "spectra.mS", "spectra.mR"],
-                                     extra: [("spectra.envMotion", "› MOTION")], knob: 32, curve: 26,
-                                     sync: FaceEnvSync(toggle: "spectra.mSync", attack: "spectra.mAdiv", decay: "spectra.mDdiv", release: "spectra.mRdiv"))
-                    }
-                }
-                .frame(width: 236)
-                FacePlate("AMP ENVELOPE", titleSize: 14, padding: 8) {
-                    FaceEnvBlock(nil, clock: clock, ids: ["spectra.aA", "spectra.aD", "spectra.aS", "spectra.aR"], knob: 34, curve: 26)
-                }
-                .frame(width: 214)
-                FacePlate(padding: 8) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        FaceSyncTitle("LFO", sync: "spectra.lfoSync")
-                        HStack(alignment: .top, spacing: 6) {
-                            // One slot: the rate in Hz, or the note value while SYNC is on.
-                            if face.on("spectra.lfoSync") {
-                                KitFaceKnob("spectra.lfoDiv", size: 42, label: "LFO RATE", caption: "4 BARS – 1/64", labelSize: 9.5)
-                            } else {
-                                KitFaceKnob("spectra.lfoRate", size: 42, label: "LFO RATE", caption: "0.02 – 20 Hz", labelSize: 9.5)
-                            }
-                            KitFaceKnob("spectra.vibrato", size: 42, label: "VIBRATO", labelSize: 9.5)
-                        }
-                    }
-                }
-                .frame(width: 128)
-                FacePlate("EFFECTS", titleSize: 14, padding: 8) {
-                    HStack(alignment: .top, spacing: 6) {
-                        KitFaceKnob("spectra.chorus", size: 42, label: "CHORUS", labelSize: 9.5)
-                        KitFaceKnob("spectra.space", size: 42, label: "SPACE", labelSize: 9.5)
-                    }
-                }
-                .frame(width: 122)
-                FacePlate("VOICE", titleSize: 14, padding: 8) {
-                    FaceVoiceControls("spectra", knob: 34, volume: 58, voicesUnit: "", spacing: 6)
-                }
-            }
-            .frame(height: 134)
-            FacePiano(instance: instance, lowest: 36, whites: 36)
-        }
-    }
-
-    private var morph: some View {
-        FacePlate(padding: 10) {
-            HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 6) {
-                    FaceTitle("MORPH", size: 15)
-                    KitFaceKnob("spectra.morph", size: 74, label: "MORPH", labelSize: 11)
-                        .frame(maxWidth: .infinity)
-                }
-                .frame(width: 92)
-                FaceDivider()
-                VStack(alignment: .leading, spacing: 2) {
-                    FaceTitle("MORPH ENV", size: 14)
-                    FaceEnvBlock(nil, clock: clock, ids: ["spectra.pA", "spectra.pD", "spectra.pS", "spectra.pR"],
-                                 labels: ["A", "D", "S", "R"], extra: [("spectra.morphEnv", "DEPTH")], knob: 32, curve: 30)
-                }
-                FaceDivider()
-                VStack(alignment: .leading, spacing: 2) {
-                    FaceSyncTitle("MORPH LFO", sync: "spectra.morphSync")
-                    FaceLFOCurve(clock: clock, rate: "spectra.morphRate", depth: "spectra.morphLFO",
-                                 sync: (toggle: "spectra.morphSync", division: "spectra.morphDiv"))
-                        .frame(height: 30)
-                    HStack(alignment: .top, spacing: 4) {
-                        // One slot: the rate in Hz, or the note value while SYNC is on.
-                        KitFaceKnob(face.on("spectra.morphSync") ? "spectra.morphDiv" : "spectra.morphRate", size: 36, label: "RATE", labelSize: 9.5)
-                            .frame(maxWidth: .infinity)
-                        KitFaceKnob("spectra.morphLFO", size: 36, label: "AMOUNT", labelSize: 9.5)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-                .frame(width: 140)
-            }
-        }
-    }
-
-    private var filter: some View {
-        FacePlate(padding: 10) {
-            HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 10) {
-                        FaceTitle("FILTER", size: 15)
-                        FaceKeys("spectra.mode", height: 24, fontSize: 10)
-                    }
-                    HStack(alignment: .top, spacing: 8) {
-                        KitFaceKnob("spectra.cutoff", size: 62, label: "CUTOFF", caption: "30 Hz – 18 kHz")
-                        KitFaceKnob("spectra.reso", size: 52, label: "RESONANCE")
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .frame(width: 200)
-                FaceDivider()
-                VStack(alignment: .leading, spacing: 2) {
-                    FaceTitle("FILTER ENV", size: 14)
-                    FaceEnvBlock(nil, clock: clock, ids: ["spectra.fA", "spectra.fD", "spectra.fS", "spectra.fR"],
-                                 labels: ["A", "D", "S", "R"], extra: [("spectra.fEnv", "DEPTH")], knob: 32, curve: 30)
-                }
-            }
-        }
-    }
-}
-
-/// One of SPECTRA's two sources.
-private struct SpectraSourcePanel: View {
-    let source: String
-
-    var body: some View {
-        FacePlate("SOURCE \(source)", titleSize: 19, padding: 10) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    FaceLabel("ENGINE", size: 11.5)
-                    FaceKeys("spectra.engine\(source)", height: 28, fontSize: 10)
-                }
-                HStack(alignment: .top, spacing: 2) {
-                    KitFaceKnob("spectra.tune\(source)", size: 50, label: "TUNE", caption: "±24 st", format: .semitones)
-                        .frame(maxWidth: .infinity)
-                    KitFaceKnob("spectra.shape\(source)", size: 50, label: "SHAPE").frame(maxWidth: .infinity)
-                    KitFaceKnob("spectra.color\(source)", size: 50, label: "COLOR").frame(maxWidth: .infinity)
-                    KitFaceKnob("spectra.motion\(source)", size: 50, label: "MOTION").frame(maxWidth: .infinity)
-                    KitFaceKnob("spectra.level\(source)", size: 50, label: "LEVEL").frame(maxWidth: .infinity)
-                }
-            }
+        FaceHUDLayout(sections: Self.sections) {
+            SpectraPad(instance: instance)
+        } below: {
+            FacePiano(instance: instance, lowest: 36, whites: 36).frame(height: 116)
         }
     }
 }
@@ -296,130 +178,36 @@ private struct SpectraPad: View {
 // MARK: VECTOR
 
 private struct VectorFace: View {
-    @EnvironmentObject private var face: FaceState
     let instance: KitInstance
-    /// Held, not watched: only the envelope and LFO pictures redraw as it ticks.
-    @StateObject private var clockHold: FaceHold<FaceNoteClock>
-    private var clock: FaceNoteClock { clockHold.value }
 
-    init(instance: KitInstance) {
-        self.instance = instance
-        _clockHold = StateObject(wrappedValue: FaceHold(FaceNoteClock(instance)))
+    private static func osc(_ i: Int) -> FaceHUDSection {
+        FaceHUDSection("Osc \(i)", [.choice("vector.shape\(i)", "Shape"),
+                                    .ring("vector.coarse\(i)", "Tune", .semitones), .ring("vector.fine\(i)", "Fine", .cents)])
     }
 
-    private var status: String {
-        let x = face.value("vector.x"), y = face.value("vector.y")
-        let s = Vector.shares(x: Float(x), y: Float(y))
-        let p = { (v: Float) in "\(Int((v * 100).rounded()))%" }
-        return "LIVE:  OSC1 \(p(s.0))   OSC2 \(p(s.1))   OSC3 \(p(s.2))     |     VECTOR  X \(String(format: "%+.2f", x))   Y \(String(format: "%+.2f", y))"
-    }
+    private static let matrix: [FaceHUDItem] = (1...4).map { m -> FaceHUDItem in .ring("vector.amt\(m)", "Mod \(m)") }
+        + (1...4).flatMap { m -> [FaceHUDItem] in [.choice("vector.src\(m)", "From \(m)"), .choice("vector.dst\(m)", "To \(m)")] }
+
+    private static let sections: [FaceHUDSection] = [
+        osc(1), osc(2), osc(3),
+        FaceHUDSection("Mix", [.ring("vector.ring", "Ring 1×2"), .ring("vector.width", "Pulse width"), .ring("vector.drive", "Drive")]),
+        FaceHUDSection("Motion", [.choice("vector.motion", "Motion"), .ring("vector.motionRate", "Rate"), .ring("vector.motionDepth", "Depth")]),
+        FaceHUDSection("Filters", [
+            .choice("vector.routing", "Filter 1"), .choice("vector.mode2", "Filter 2"),
+            .ring("vector.cut1", "Cutoff 1"), .ring("vector.res1", "Reso 1"), .ring("vector.cut2", "Cutoff 2"), .ring("vector.res2", "Reso 2"),
+            .ring("vector.blend", "Blend"), .ring("vector.fEnv", "Env amount")]),
+        .envelope("Filter envelope", ["vector.fA", "vector.fD", "vector.fS", "vector.fR"], times: .time),
+        .envelope("Amp envelope", ["vector.aA", "vector.aD", "vector.aS", "vector.aR"], times: .time),
+        FaceHUDSection("LFOs", [.ring("vector.lfo1", "LFO 1 rate"), .ring("vector.lfo2", "LFO 2 rate")]),
+        FaceHUDSection("Matrix", matrix),
+        .voice("vector"),
+    ]
 
     var body: some View {
-        VStack(spacing: KitFaceLayout.gap) {
-            FaceHeader("VECTOR", "Three-oscillator vector synth", status: status)
-            HStack(spacing: KitFaceLayout.gap) {
-                VStack(spacing: KitFaceLayout.gap) {
-                    ForEach(1...3, id: \.self) { o in VectorOsc(index: o) }
-                }
-                .frame(width: 338)
-                VectorPad(instance: instance)
-                VStack(spacing: KitFaceLayout.gap) {
-                    FacePlate("MIX", rule: true, titleSize: 15, padding: 8) {
-                        HStack(alignment: .top, spacing: 4) {
-                            KitFaceKnob("vector.ring", size: 40, label: "RING 1×2", top: true).frame(maxWidth: .infinity)
-                            KitFaceKnob("vector.width", size: 40, label: "PULSE WIDTH", top: true).frame(maxWidth: .infinity)
-                            KitFaceKnob("vector.drive", size: 40, label: "DRIVE", top: true).frame(maxWidth: .infinity)
-                        }
-                    }
-                    .frame(height: 82)
-                    FacePlate("VECTOR MOTION", rule: true, titleSize: 15, padding: 8) {
-                        VStack(spacing: 6) {
-                            FaceKeys("vector.motion", height: 26, fontSize: 10)
-                            HStack(spacing: 10) {
-                                FaceLabel("MOTION\nRATE", size: 9.5)
-                                KitFaceKnob("vector.motionRate", size: 40, label: "")
-                                FaceLabel("MOTION\nDEPTH", size: 9.5)
-                                KitFaceKnob("vector.motionDepth", size: 40, label: "")
-                            }
-                        }
-                    }
-                }
-                .frame(width: 318)
-            }
-            .frame(height: 186)
-            HStack(spacing: KitFaceLayout.gap) {
-                FacePlate(padding: 8) {
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            FaceTitle("FILTER 1", size: 15, rule: true)
-                            FaceKeys("vector.routing", height: 26, fontSize: 10)
-                        }
-                        .frame(width: 170)
-                        KitFaceKnob("vector.cut1", size: 44, label: "CUTOFF 1", top: true, labelSize: 9.5)
-                        KitFaceKnob("vector.res1", size: 44, label: "RESO 1", top: true, labelSize: 9.5)
-                    }
-                }
-                .frame(width: 338)
-                FacePlate(padding: 8) {
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            FaceTitle("FILTER 2", size: 15, rule: true)
-                            FaceKeys("vector.mode2", height: 26, fontSize: 10)
-                        }
-                        .frame(width: 300)
-                        KitFaceKnob("vector.cut2", size: 44, label: "CUTOFF 2", top: true, labelSize: 9.5)
-                        KitFaceKnob("vector.res2", size: 44, label: "RESO 2", top: true, labelSize: 9.5)
-                        KitFaceKnob("vector.blend", size: 44, label: "FILTER BLEND", top: true, labelSize: 9.5)
-                        KitFaceKnob("vector.fEnv", size: 44, label: "FILTER ENV", top: true, labelSize: 9.5)
-                    }
-                }
-            }
-            .frame(height: 72)
-            HStack(spacing: KitFaceLayout.gap) {
-                FacePlate("FILTER ENVELOPE", rule: true, titleSize: 14, padding: 8) {
-                    FaceEnvBlock(nil, clock: clock, ids: ["vector.fA", "vector.fD", "vector.fS", "vector.fR"], knob: 36, curve: 16, times: .time)
-                }
-                FacePlate("AMP ENVELOPE", rule: true, titleSize: 14, padding: 8) {
-                    FaceEnvBlock(nil, clock: clock, ids: ["vector.aA", "vector.aD", "vector.aS", "vector.aR"], knob: 36, curve: 16, times: .time)
-                }
-                FacePlate("LFOS", rule: true, titleSize: 14, padding: 8) {
-                    HStack(alignment: .top, spacing: 10) {
-                        KitFaceKnob("vector.lfo1", size: 46, label: "LFO 1 RATE", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                        KitFaceKnob("vector.lfo2", size: 46, label: "LFO 2 RATE", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                    }
-                }
-                .frame(width: 230)
-            }
-            .frame(height: 104)
-            HStack(spacing: KitFaceLayout.gap) {
-                VectorMatrix()
-                    .frame(width: 520)
-                FacePlate("VOICE", rule: true, titleSize: 15, padding: 8) {
-                    FaceVoiceControls("vector", knob: 40, volume: 62, top: true, spacing: 8)
-                }
-            }
-            .frame(height: 130)
-            FacePiano(instance: instance, lowest: 36, whites: 36)
-        }
-    }
-}
-
-/// One of VECTOR's three oscillators.
-private struct VectorOsc: View {
-    let index: Int
-
-    var body: some View {
-        FacePlate(padding: 6) {
-            HStack(spacing: 10) {
-                FaceTitle("OSC \(index)", size: 16, rule: true)
-                    .frame(width: 78, alignment: .leading)
-                VStack(spacing: 1) {
-                    FaceLabel("SHAPE", size: 9)
-                    FaceSelector("vector.shape\(index)", width: 88, height: 32, fontSize: 10)
-                }
-                KitFaceKnob("vector.coarse\(index)", size: 34, label: "TUNE", top: true, format: .semitones, labelSize: 9)
-                KitFaceKnob("vector.fine\(index)", size: 34, label: "FINE", top: true, format: .cents, labelSize: 9)
-            }
+        FaceHUDLayout(sections: Self.sections) {
+            VectorPad(instance: instance)
+        } below: {
+            FacePiano(instance: instance, lowest: 36, whites: 36).frame(height: 116)
         }
     }
 }
@@ -533,44 +321,11 @@ private struct VectorPad: View {
     }
 }
 
-/// VECTOR's four mod slots: FROM, TO, AMOUNT.
-private struct VectorMatrix: View {
-    var body: some View {
-        FacePlate(padding: 8) {
-            VStack(spacing: 2) {
-                HStack(spacing: 8) {
-                    Color.clear.frame(width: 76, height: 1)
-                    FaceLabel("FROM", size: 10.5).frame(maxWidth: .infinity)
-                    FaceLabel("TO", size: 10.5).frame(maxWidth: .infinity)
-                    FaceLabel("AMOUNT", size: 10.5).frame(width: 90)
-                }
-                ForEach(1...4, id: \.self) { s in
-                    HStack(spacing: 8) {
-                        FaceTitle("MOD \(s)", size: 13, rule: true).frame(width: 76, alignment: .leading)
-                        FaceSelector("vector.src\(s)", width: 150, height: 26, fontSize: 9.5).frame(maxWidth: .infinity)
-                        FaceSelector("vector.dst\(s)", width: 150, height: 26, fontSize: 9.5).frame(maxWidth: .infinity)
-                        KitFaceKnob("vector.amt\(s)", size: 26, label: "").frame(width: 90)
-                    }
-                    .frame(height: 27)
-                }
-            }
-        }
-    }
-}
-
 // MARK: VOLT
 
 private struct VoltFace: View {
     @EnvironmentObject private var face: FaceState
-    @PaletteWatch() private var palette: ColorPalette
-    @Environment(\.faceAccent) private var accent
     let instance: KitInstance
-    @StateObject private var meters: FaceMeterPoll
-
-    init(instance: KitInstance) {
-        self.instance = instance
-        _meters = StateObject(wrappedValue: FaceMeterPoll(instance))
-    }
 
     private var engine: String { Volt.engines[min(max(face.index("volt.engine"), 0), Volt.engines.count - 1)] }
 
@@ -581,146 +336,33 @@ private struct VoltFace: View {
         return engine + "  ·  CUTOFF " + parts.value + " " + unit
     }
 
+    private static let sections: [FaceHUDSection] = [
+        FaceHUDSection("Oscillators", [
+            .choice("volt.engine", "Engine"),
+            .ring("volt.shapeA", "Osc A"), .ring("volt.shapeB", "Osc B"),
+            .ring("volt.detune", "Detune", .semitones), .ring("volt.fine", "Fine", .cents),
+            .slider("volt.mix", "Mix"), .ring("volt.width", "Width"), .ring("volt.noise", "Noise")]),
+        FaceHUDSection("Sync, table, FM", [
+            .ring("volt.syncPitch", "Sync pitch", .semitones), .ring("volt.syncEnv", "Sync env", .semitones),
+            .ring("volt.table", "Table pos"), .ring("volt.tableEnv", "Table env"),
+            .ring("volt.fmRatio", "FM ratio"), .ring("volt.fmDepth", "FM depth"), .ring("volt.fmEnv", "FM env")]),
+        FaceHUDSection("Filter", [
+            .choice("volt.mode", "Type"),
+            .ring("volt.cutoff", "Cutoff"), .ring("volt.reso", "Resonance"), .ring("volt.envAmt", "Env amount"), .ring("volt.keyTrack", "Key track")]),
+        .envelope("Filter envelope", ["volt.fA", "volt.fD", "volt.fS", "volt.fR"], times: .time),
+        .envelope("Amp envelope", ["volt.aA", "volt.aD", "volt.aS", "volt.aR"], times: .time, extra: [.ring("volt.velocity", "Velocity")]),
+        FaceHUDSection("LFO", [
+            .ring("volt.lfoShape", "Shape"), .ring("volt.lfoRate", "Rate"), .ring("volt.vibrato", "Vibrato"),
+            .ring("volt.lfoFilter", "› Filter"), .ring("volt.lfoShape2", "› Shape"), .ring("volt.wheel", "Wheel › vibrato")]),
+        FaceHUDSection("Effects", [.ring("volt.chorus", "Chorus")]),
+        .voice("volt"),
+    ]
+
     var body: some View {
-        VStack(spacing: KitFaceLayout.gap) {
-            top.frame(height: 82)
-            HStack(spacing: 12) {
-                Text("ENGINE").font(.system(size: 15, weight: .heavy)).foregroundStyle(palette.textPrimary)
-                FaceKeys("volt.engine", height: 28, fontSize: 11.5, lamp: false)
-                    .frame(width: 470)
-            }
-            .frame(height: 30)
-            HStack(spacing: KitFaceLayout.gap) {
-                oscillators.frame(width: 408)
-                filter.frame(width: 228)
-                VStack(spacing: KitFaceLayout.gap) {
-                    FacePlate("FILTER ENVELOPE", titleSize: 15, padding: 8) {
-                        HStack(alignment: .top, spacing: 4) {
-                            ForEach(Array(["volt.fA", "volt.fD", "volt.fS", "volt.fR"].enumerated()), id: \.offset) { k, id in
-                                KitFaceKnob(id, size: 50, label: ["ATTACK", "DECAY", "SUSTAIN", "RELEASE"][k], top: true,
-                                         format: k == 2 ? .auto : .time).frame(maxWidth: .infinity)
-                            }
-                        }
-                    }
-                    FacePlate("AMP ENVELOPE", titleSize: 15, padding: 8) {
-                        HStack(alignment: .top, spacing: 2) {
-                            ForEach(Array(["volt.aA", "volt.aD", "volt.aS", "volt.aR", "volt.velocity"].enumerated()), id: \.offset) { k, id in
-                                KitFaceKnob(id, size: 46, label: ["ATTACK", "DECAY", "SUSTAIN", "RELEASE", "VELOCITY"][k], top: true,
-                                         format: k == 2 || k == 4 ? .auto : .time).frame(maxWidth: .infinity)
-                            }
-                        }
-                    }
-                }
-            }
-            .frame(height: 300)
-            HStack(spacing: KitFaceLayout.gap) {
-                FacePlate("LFO", titleSize: 15, padding: 8) {
-                    HStack(alignment: .top, spacing: 2) {
-                        KitFaceKnob("volt.lfoShape", size: 46, label: "LFO SHAPE", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                        KitFaceKnob("volt.lfoRate", size: 42, label: "LFO RATE", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                        KitFaceKnob("volt.vibrato", size: 42, label: "VIBRATO", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                        KitFaceKnob("volt.lfoFilter", size: 42, label: "LFO › FILTER", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                        KitFaceKnob("volt.lfoShape2", size: 42, label: "LFO › SHAPE", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                        KitFaceKnob("volt.wheel", size: 42, label: "WHEEL › VIBRATO", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                    }
-                }
-                .frame(width: 452)
-                FacePlate("EFFECTS", titleSize: 15, padding: 8) {
-                    KitFaceKnob("volt.chorus", size: 46, label: "CHORUS", top: true)
-                }
-                .frame(width: 112)
-                FacePlate("VOICE", titleSize: 15, padding: 8) {
-                    FaceVoiceControls("volt", knob: 40, volume: 56, top: true, spacing: 6)
-                }
-            }
-            .frame(height: 118)
-            FacePiano(instance: instance, lowest: 36, whites: 36)
-        }
-    }
-
-    private var top: some View {
-        HStack(spacing: KitFaceLayout.gap) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 10) {
-                    RoundedRectangle(cornerRadius: 2).fill(accent).frame(width: 4, height: 44)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("VOLT").font(.system(size: 36, weight: .black)).foregroundStyle(palette.textPrimary)
-                        Text("CLASSIC SUBTRACTIVE SYNTH").font(.system(size: 11, weight: .semibold)).kerning(1.2)
-                            .foregroundStyle(palette.textPrimary.opacity(0.85))
-                    }
-                }
-                HStack(spacing: 6) {
-                    KitFaceLamp(on: meters.voices > 0, size: 7)
-                    Text("LIVE  |  ENGINE: \(engine)  |  VOICES: \(face.index("volt.voices"))  |  OUTPUT: \(String(format: "%.1f", face.value("volt.volume"))) dB")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(palette.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
-            }
-            .frame(width: 270, alignment: .leading)
+        FaceHUDLayout(sections: Self.sections) {
             FaceScopeScreen(instance: instance, caption: caption, note: 48)
-        }
-    }
-
-    private var oscillators: some View {
-        FacePlate("OSCILLATORS", titleSize: 16, padding: 8) {
-            VStack(spacing: 6) {
-                HStack(alignment: .top, spacing: 4) {
-                    KitFaceKnob("volt.shapeA", size: 54, label: "OSC A", top: true).frame(maxWidth: .infinity)
-                    KitFaceKnob("volt.shapeB", size: 54, label: "OSC B", top: true).frame(maxWidth: .infinity)
-                    KitFaceKnob("volt.detune", size: 48, label: "B TUNE", top: true, format: .semitones).frame(maxWidth: .infinity)
-                    KitFaceKnob("volt.fine", size: 48, label: "B FINE", top: true, format: .cents).frame(maxWidth: .infinity)
-                }
-                HStack(alignment: .top, spacing: 4) {
-                    KitFaceKnob("volt.mix", size: 70, label: "OSC MIX", top: true).frame(maxWidth: .infinity)
-                    KitFaceKnob("volt.width", size: 50, label: "PULSE WIDTH", top: true).frame(maxWidth: .infinity)
-                    KitFaceKnob("volt.noise", size: 50, label: "NOISE", top: true).frame(maxWidth: .infinity)
-                }
-                HStack(alignment: .top, spacing: 6) {
-                    group("SYNC") {
-                        KitFaceKnob("volt.syncPitch", size: 34, label: "SYNC PITCH", top: true, format: .semitones, labelSize: 8)
-                        KitFaceKnob("volt.syncEnv", size: 34, label: "SYNC ENV", top: true, format: .semitones, labelSize: 8)
-                    }
-                    FaceDivider()
-                    group("TABLE") {
-                        KitFaceKnob("volt.table", size: 34, label: "TABLE POS", top: true, labelSize: 8)
-                        KitFaceKnob("volt.tableEnv", size: 34, label: "TABLE ENV", top: true, labelSize: 8)
-                    }
-                    FaceDivider()
-                    group("FM") {
-                        KitFaceKnob("volt.fmRatio", size: 34, label: "FM RATIO", top: true, labelSize: 8)
-                        KitFaceKnob("volt.fmDepth", size: 34, label: "FM DEPTH", top: true, labelSize: 8)
-                        KitFaceKnob("volt.fmEnv", size: 34, label: "FM ENV", top: true, labelSize: 8)
-                    }
-                }
-                .padding(6)
-                .stockHybridWell(palette.well, corner: 10)
-            }
-        }
-    }
-
-    private func group<V: View>(_ title: String, @ViewBuilder _ knobs: () -> V) -> some View {
-        VStack(spacing: 2) {
-            Text(title).font(.system(size: 11.5, weight: .heavy)).foregroundStyle(palette.textPrimary)
-            HStack(alignment: .top, spacing: 2) { knobs() }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private var filter: some View {
-        FacePlate("FILTER", titleSize: 16, padding: 8) {
-            VStack(spacing: 8) {
-                FaceKeys("volt.mode", height: 26, fontSize: 10.5)
-                HStack(alignment: .center, spacing: 4) {
-                    KitFaceKnob("volt.cutoff", size: 82, label: "CUTOFF", top: true).frame(maxWidth: .infinity)
-                    KitFaceKnob("volt.reso", size: 56, label: "RESONANCE", top: true).frame(maxWidth: .infinity)
-                }
-                HStack(alignment: .top, spacing: 4) {
-                    KitFaceKnob("volt.envAmt", size: 56, label: "FILTER ENV", top: true).frame(maxWidth: .infinity)
-                    KitFaceKnob("volt.keyTrack", size: 56, label: "KEY TRACK", top: true).frame(maxWidth: .infinity)
-                }
-            }
+        } below: {
+            FacePiano(instance: instance, lowest: 36, whites: 36).frame(height: 116)
         }
     }
 }

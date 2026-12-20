@@ -18,7 +18,6 @@ check 'has UI/StockFaceHybrid.swift "struct StockHybridBackdrop"' "hybrid stock 
 
 check 'has UI/InstrumentFaceKit.swift ".stockHybridPlate(palette.panel"' "stock plates must be glass"
 check 'has UI/InstrumentFaceKit.swift "StockHybridDialCap(active:"' "stock dials must be metallic"
-check 'has UI/InstrumentFaceKit.swift "StockHybridSurface(fill:"' "stock buttons must be hybrid"
 check 'has UI/InstrumentFaceScreens.swift "StockHybridScreenSurface(accent:"' "real waveform screens must keep a dark glass surface"
 check 'has UI/KitFace.swift "StockHybridBackdrop(accent:"' "generic stock effects must be hybrid"
 check 'has UI/KitFace.swift "FaceDial(normalized:"' "generic stock knob must use the same metal dial"
@@ -46,6 +45,7 @@ if command -v swiftc >/dev/null 2>&1; then
   for f in \
     UI/StockFaceHybrid.swift UI/InstrumentFaceKit.swift UI/InstrumentFaceScreens.swift \
     UI/KitFace.swift UI/InstrumentFacesSynths.swift UI/InstrumentFacesSamplers.swift \
+    UI/InstrumentFacesModelled.swift UI/InstrumentHUD.swift \
     UI/StockFXAccents.swift Stock/RedClipStock.swift; do
     swiftc -frontend -parse "$app/$f" >/dev/null
     count=$((count + 1))

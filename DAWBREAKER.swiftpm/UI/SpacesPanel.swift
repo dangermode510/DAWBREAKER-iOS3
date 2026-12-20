@@ -583,7 +583,6 @@ private struct SpacesBrightnessRing: View {
     let accent: Color
     let set: (Double) -> Void
     let gesture: (Bool) -> Void
-    @State private var start: Double?
 
     private var unit: Double { (value + 6) / 12 }
 
@@ -606,14 +605,11 @@ private struct SpacesBrightnessRing: View {
             .frame(width: 50, height: 50)
             .padding(4)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 1)
-                .onChanged { drag in
-                    if start == nil { start = value; gesture(true) }
-                    let moved = (-drag.translation.height + drag.translation.width * 0.4) / 230 * 12
-                    set(((min(6, max(-6, (start ?? value) + moved))) * 10).rounded() / 10)
-                }
-                .onEnded { _ in start = nil; gesture(false) })
-            .onTapGesture(count: 2) { gesture(true); set(0); gesture(false) }
+            // The same turn as every knob (fine with Shift, a two-finger scroll never grabs it).
+            .knobTurn(value: unit, onBegin: { gesture(true) },
+                      onChange: { n in set(((min(1, max(0, n)) * 12 - 6) * 10).rounded() / 10) },
+                      onEnd: { gesture(false) },
+                      onDoubleTap: { gesture(true); set(0); gesture(false) })
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Brightness above 10 kilohertz")

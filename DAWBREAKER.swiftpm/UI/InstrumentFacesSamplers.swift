@@ -54,122 +54,44 @@ struct SampleDrop: ViewModifier {
 
 private struct GrainFace: View {
     @EnvironmentObject private var face: FaceState
+    @PaletteWatch() private var palette: ColorPalette
     let instance: KitInstance
     @State private var importing = false
 
-    private var file: String { face.model.extras.strings["file"] ?? "" }
-
+    /// The loaded sample's name, on the slim bar beside Import audio.
     private var status: String {
-        if file.isEmpty { return "NO SAMPLE LOADED" }
-        return (face.model.status ?? face.model.extras.strings["name"] ?? "").uppercased()
+        let file = face.model.extras.strings["file"] ?? ""
+        if file.isEmpty { return "No sample loaded" }
+        return face.model.status ?? face.model.extras.strings["name"] ?? ""
     }
+
+    private static let sections: [FaceHUDSection] = [
+        FaceHUDSection("Source", [
+            .choice("grain.mode", "Mode"), .choice("grain.root", "Root", { NoteName.of($0) }),
+            .ring("grain.start", "Start"), .ring("grain.end", "End"), .toggle("grain.loop", "Loop")]),
+        FaceHUDSection("Grains", [
+            .ring("grain.position", "Position"), .ring("grain.scan", "Scan"), .ring("grain.size", "Grain size"),
+            .ring("grain.density", "Density"), .ring("grain.reverse", "Reverse")]),
+        FaceHUDSection("Scatter", [
+            .ring("grain.pitchScatter", "Pitch scatter", .units(1, "st")), .ring("grain.posScatter", "Pos scatter"),
+            .ring("grain.spread", "Stereo spread"), .toggle("grain.keys", "Keys set pitch")]),
+        FaceHUDSection("Filter", [.ring("grain.cutoff", "Cutoff"), .ring("grain.reso", "Resonance")]),
+        .envelope("Amp envelope", ["grain.aA", "grain.aD", "grain.aS", "grain.aR"], times: .time, extra: [.ring("grain.velocity", "Velocity")]),
+        .voice("grain", menus: true),
+    ]
 
     var body: some View {
-        VStack(spacing: KitFaceLayout.gap) {
-            FaceHeader("MORPHEIND", "Sample resynthesis", status: status, lamp: !file.isEmpty) {
-                FaceActionKey(title: "IMPORT AUDIO", symbol: "square.and.arrow.up", width: 178) { importing = true }
-            }
+        FaceHUDLayout(sections: Self.sections,
+                      trailing: AnyView(HStack(spacing: 8) {
+                          Text(status).font(.system(size: 11, weight: .medium)).foregroundStyle(palette.textSecondary).lineLimit(1)
+                          FaceHUDKey(title: "Import audio", symbol: "square.and.arrow.down") { importing = true }
+                      })) {
             GrainWave(instance: instance)
-                .frame(height: 120)
                 .modifier(SampleDrop(instance: instance))
-            HStack(spacing: KitFaceLayout.gap) {
-                source.frame(width: 312)
-                grains.frame(width: 380)
-                scatter
-            }
-            .frame(height: 152)
-            HStack(spacing: KitFaceLayout.gap) {
-                FacePlate(padding: 10) {
-                    HStack(alignment: .top, spacing: 12) {
-                        FaceTitle("FILTER", size: 18)
-                        KitFaceKnob("grain.cutoff", size: 70, label: "CUTOFF", top: true).frame(maxWidth: .infinity)
-                        FaceDivider()
-                        KitFaceKnob("grain.reso", size: 56, label: "RESONANCE", top: true).frame(maxWidth: .infinity)
-                    }
-                }
-                .frame(width: 380)
-                FacePlate(padding: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        FaceTitle("AMP ENVELOPE", size: 18)
-                        HStack(alignment: .top, spacing: 6) {
-                            KitFaceKnob("grain.aA", size: 54, label: "ATTACK", top: true, format: .time).frame(maxWidth: .infinity)
-                            KitFaceKnob("grain.aD", size: 54, label: "DECAY", top: true, format: .time).frame(maxWidth: .infinity)
-                            KitFaceKnob("grain.aS", size: 54, label: "SUSTAIN", top: true).frame(maxWidth: .infinity)
-                            KitFaceKnob("grain.aR", size: 54, label: "RELEASE", top: true, format: .time).frame(maxWidth: .infinity)
-                            FaceDivider()
-                            KitFaceKnob("grain.velocity", size: 54, label: "VELOCITY", top: true).frame(maxWidth: .infinity)
-                        }
-                    }
-                }
-            }
-            .frame(height: 118)
-            FacePlate(padding: 10) {
-                HStack(spacing: 14) {
-                    FaceTitle("VOICE", size: 18).frame(width: 110, alignment: .leading)
-                    FaceVoiceControls("grain", legato: .toggle, menus: true, knob: 46, volume: 52, spacing: 14)
-                }
-            }
-            .frame(height: 80)
-            FacePiano(instance: instance, lowest: 36, whites: 36)
+        } below: {
+            FacePiano(instance: instance, lowest: 36, whites: 36).frame(height: 116)
         }
         .modifier(SampleImport(instance: instance, importing: $importing))
-    }
-
-    private var source: some View {
-        FacePlate("SOURCE", titleSize: 18, padding: 10) {
-            HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 5) {
-                    FaceLabel("MODE", size: 10.5)
-                    FaceKeys("grain.mode", height: 26, fontSize: 10.5, vertical: true)
-                }
-                .frame(width: 100)
-                FaceDivider()
-                VStack(alignment: .leading, spacing: 6) {
-                    FaceLabel("ROOT KEY", size: 10.5)
-                    FaceMenu("grain.root", width: 96) { NoteName.of($0) }
-                    HStack(alignment: .top, spacing: 6) {
-                        KitFaceKnob("grain.start", size: 42, label: "START", top: true, labelSize: 9.5)
-                        KitFaceKnob("grain.end", size: 42, label: "END", top: true, labelSize: 9.5)
-                    }
-                }
-                FaceDivider()
-                VStack(spacing: 8) {
-                    FaceLabel("LOOP", size: 10.5)
-                    FaceSwitch("grain.loop")
-                }
-            }
-        }
-    }
-
-    private var grains: some View {
-        FacePlate("GRAINS", titleSize: 18, padding: 10) {
-            HStack(alignment: .top, spacing: 8) {
-                KitFaceKnob("grain.position", size: 74, label: "POSITION", top: true, labelSize: 10.5)
-                FaceDivider()
-                KitFaceKnob("grain.scan", size: 42, label: "SCAN", caption: "±200%", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                KitFaceKnob("grain.size", size: 42, label: "GRAIN SIZE", caption: "10 – 500 ms", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                KitFaceKnob("grain.density", size: 42, label: "DENSITY", caption: "2 – 120", top: true, labelSize: 9.5)
-                    .frame(maxWidth: .infinity)
-                KitFaceKnob("grain.reverse", size: 42, label: "REVERSE", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-            }
-        }
-    }
-
-    private var scatter: some View {
-        FacePlate("SCATTER", titleSize: 18, padding: 10) {
-            HStack(alignment: .top, spacing: 8) {
-                KitFaceKnob("grain.pitchScatter", size: 46, label: "PITCH SCATTER", caption: "0 – 12 st", top: true,
-                         format: .units(1, "st"), labelSize: 9.5).frame(maxWidth: .infinity)
-                KitFaceKnob("grain.posScatter", size: 46, label: "POS SCATTER", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                KitFaceKnob("grain.spread", size: 46, label: "STEREO SPREAD", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                FaceDivider()
-                VStack(spacing: 8) {
-                    FaceLabel("KEYS SET PITCH", size: 9.5)
-                    FaceSwitch("grain.keys")
-                }
-                .frame(width: 66)
-            }
-        }
     }
 }
 
