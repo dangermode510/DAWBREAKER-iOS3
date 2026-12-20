@@ -8,6 +8,21 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-20): Tapping ⌥ and holding ⌥ do different things
+
+- **Tap ⌥** (press and let go quickly) over the Tracks area, the piano roll or the audio editor:
+  the tool pie opens and stays open. Click a slice, or point at one and tap ⌥ again, to pick the
+  tool that ⌘ gives you.
+- **Hold ⌥** is now only the copy key: ⌥-drag regions, notes, automation points or plug-ins to
+  copy them instead of moving them. Holding ⌥ never opens the tool pie, however long it is held,
+  so there is no need to click quickly and the pie never covers the drag. ⌥-scroll zoom and ⌥
+  shortcuts work the same as before.
+- If a tapped-open pie is on screen and ⌥ is used for a copy drag, the pie closes without
+  picking a tool.
+- **To try on the next build.** Tap ⌥ over the arrangement: the pie opens. Hold ⌥ still for a
+  second, then drag a region: no pie, the region copies. Do the same with notes in the piano roll
+  and a plug-in on another slot.
+
 ## What changed (2026-12-20): Insta-Master works the plug-ins in front of you
 
 - After Insta-Master has listened to the song and chosen its settings, it now opens each plug-in of

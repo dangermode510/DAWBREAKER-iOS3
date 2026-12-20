@@ -1488,6 +1488,8 @@ enum SelfTest {
         check(s.activeTool(.tracks) == .pointer, "R OPTION PIE: letting go of ⌘ must put the Pointer back")
         s.setOptionHeld(true); s.pointerPressed(); s.setOptionHeld(false)
         check(s.toolBubble == nil, "R OPTION PIE: ⌥ with a click or touch (⌥-drag copy) must not open the pie")
+        s.setOptionHeld(true); s.optionDownAt -= 1; s.setOptionHeld(false)
+        check(s.toolBubble == nil, "R OPTION PIE: holding ⌥ (the copy key) must never open the pie")
         s.setOptionHeld(true); s.optionScrolled(); s.setOptionHeld(false)
         check(s.toolBubble == nil, "R OPTION PIE: ⌥ with a trackpad scroll (⌥-scroll zoom) must not open the pie")
         s.setOptionHeld(true); s.keyPressedWithModifier(); s.setOptionHeld(false)

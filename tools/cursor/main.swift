@@ -432,6 +432,30 @@ check(ToolWindowFocus.window(focus: .editor, editorShowsAudio: false) == .pianoR
 check(ToolWindowFocus.window(focus: .mixer, editorShowsAudio: true) == nil, "R TOOL FOCUS: the Mixer has no tools")
 check(ToolWindow.audioEditor.cmdTools.contains(.gain), "R TOOL FOCUS: Clip Gain must be an audio editor ⌘ tool")
 
+// MARK: ⌥ tap vs ⌥ hold (OptionKeyRule)
+
+typealias OK = OptionKeyRule
+check(OK.onRelease(heldFor: 0.1, usedForOther: false, pieOpen: false, stayedPut: true) == .openPie,
+      "R OPTION KEY: a quick ⌥ tap must open the tool pie")
+for held in [0.35, 0.5, 1, 3, 10.0] {
+    check(OK.onRelease(heldFor: held, usedForOther: false, pieOpen: false, stayedPut: true) == .nothing,
+          "R OPTION KEY: holding ⌥ \(held) s must never open the pie (a hold is the copy key)")
+    check(OK.onRelease(heldFor: held, usedForOther: false, pieOpen: true, stayedPut: true) == .nothing,
+          "R OPTION KEY: holding ⌥ \(held) s with the pie open must never pick from it")
+}
+for held in [0.05, 0.2, 2.0] {
+    for put in [false, true] {
+        check(OK.onRelease(heldFor: held, usedForOther: true, pieOpen: false, stayedPut: put) == .nothing,
+              "R OPTION KEY: ⌥ used for a drag copy, scroll or shortcut must not open the pie")
+        check(OK.onRelease(heldFor: held, usedForOther: true, pieOpen: true, stayedPut: put) == .closePie,
+              "R OPTION KEY: an ⌥-drag copy with a tapped-open pie must close it without a pick")
+    }
+}
+check(OK.onRelease(heldFor: 0.1, usedForOther: false, pieOpen: false, stayedPut: false) == .nothing,
+      "R OPTION KEY: ⌥ tapped while the pointer travels must not open the pie")
+check(OK.onRelease(heldFor: 0.1, usedForOther: false, pieOpen: true, stayedPut: false) == .pickHovered,
+      "R OPTION KEY: tapping ⌥ again with the pie open must pick the slice pointed at")
+
 // MARK: ⌘ key state from the event stream (CmdKeyRule)
 
 typealias CP = CmdKeyRule.Phase

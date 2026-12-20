@@ -372,7 +372,7 @@ struct KeyHost: UIViewRepresentable {
             input.keyChangedHandler = { [weak self] keyboard, _, keyCode, pressed in
                 guard let self else { return }
                 DispatchQueue.main.async { self.gate.gameControllerSeen = true; self.lastKeyTime = ProcessInfo.processInfo.systemUptime }
-                // ⌘ held: the picked tool (Session.setCmdHeld). ⌥: the tool pie, ⌥-drag copy,
+                // ⌘ held: the picked tool (Session.setCmdHeld). ⌥ tap: the tool pie; ⌥ hold: ⌥-drag copy,
                 // ⌥-scroll zoom (Session.setOptionHeld).
                 if keyCode == .leftGUI || keyCode == .rightGUI {
                     let held = pressed || keyboard.button(forKeyCode: keyCode == .leftGUI ? .rightGUI : .leftGUI)?.isPressed == true

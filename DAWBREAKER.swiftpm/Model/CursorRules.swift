@@ -580,6 +580,34 @@ enum CmdKeyRule {
     }
 }
 
+// MARK: - ⌥ tap vs ⌥ hold
+
+/// ⌥ has two jobs, told apart by how long it is down (R OPTION KEY):
+/// - a TAP (down and up within `tapLimit`, nothing else done, pointer still) opens the tool pie,
+///   whose pick becomes the window's ⌘ tool; a tap while that pie is open picks the slice the
+///   pointer is on;
+/// - a HOLD is the copy key: ⌥-drag of regions, notes, automation points and plug-ins copies
+///   instead of moving. A hold never opens the pie and never picks from it, however long it
+///   lasts, so there is no wait before a click and the pie never covers the drag.
+enum OptionKeyRule {
+    /// Longest press that still counts as a tap.
+    static let tapLimit: TimeInterval = 0.35
+
+    enum Release: Equatable { case openPie, pickHovered, closePie, nothing }
+
+    /// ⌥ came up after `heldFor` seconds. `usedForOther`: a click, touch, scroll or key happened
+    /// during the press (a copy drag, ⌥-scroll zoom, an ⌥ shortcut). `pieOpen`: a pie opened by
+    /// an earlier ⌥ tap is on screen. `stayedPut`: the pointer didn't travel during the press.
+    static func onRelease(heldFor: TimeInterval, usedForOther: Bool, pieOpen: Bool, stayedPut: Bool) -> Release {
+        let tap = heldFor < tapLimit && !usedForOther
+        if pieOpen {
+            if usedForOther { return .closePie }       // the press was a copy drag: the pie goes
+            return tap ? .pickHovered : .nothing       // a hold leaves the open pie as it was
+        }
+        return tap && stayedPut ? .openPie : .nothing
+    }
+}
+
 // MARK: - Audio editor
 
 enum AudioEditorPointerRule {

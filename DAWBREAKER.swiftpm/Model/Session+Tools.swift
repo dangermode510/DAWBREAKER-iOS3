@@ -177,14 +177,12 @@ extension Session {
         if next != cmdHeld { setCmdHeld(next, fromKey: keyboard == true) }
     }
 
-    /// KeyHost: ⌥ went down or up. ⌥ opens the tool pie over the Tracks area, the piano roll or
-    /// the audio editor, centred on the pointer:
-    /// - held still for a moment: the pie opens; letting go of ⌥ picks the slice the pointer
-    ///   moved toward (the centre picks nothing and closes it);
-    /// - tapped (pressed and let go quickly): the pie opens and stays open; click a slice, or
-    ///   point at one and tap ⌥ again, to pick it.
-    /// ⌥ doing its other jobs never opens the pie: a click or touch while it is down (⌥-drag
-    /// copy), a trackpad scroll (⌥-scroll zoom), another key (⌥ shortcuts) or a moving pointer.
+    /// KeyHost: ⌥ went down or up. A TAP and a HOLD are separate jobs (OptionKeyRule):
+    /// - a quick tap with nothing else done opens the tool pie over the Tracks area, the piano
+    ///   roll or the audio editor, centred on the pointer, and it stays open: click a slice, or
+    ///   point at one and tap ⌥ again, to pick the ⌘ tool;
+    /// - holding ⌥ is the copy key (⌥-drag copies regions, notes, automation points and
+    ///   plug-ins) and ⌥-scroll zoom / ⌥ shortcuts. A hold never opens the pie, however long.
     func setOptionHeld(_ down: Bool) {
         guard down != optionHeld else { return }
         optionHeld = down
@@ -192,19 +190,22 @@ extension Session {
             optionUsedForOther = false
             optionDownAt = ProcessInfo.processInfo.systemUptime
             optionDownPoint = pointerPoint
-            // ⌥ pressed again while a tapped-open pie waits: this press is for the pie.
-            if toolBubble?.touch == false { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + Session.pieHoldDelay) { [weak self] in
-                guard let self, self.optionHeld, self.toolBubble == nil else { return }
-                self.openOptionPie()
-            }
-        } else if let b = toolBubble, !b.touch {
-            // Letting go of ⌥ picks the slice the pointer moved toward as the ⌘ tool.
-            if let t = toolPieHover, b.tools.contains(t) { setCmdTool(t, window: b.window); flashCmdTool(t) }
-            toolBubble = nil
-        } else if ProcessInfo.processInfo.systemUptime - optionDownAt < Session.pieHoldDelay {
-            // A quick ⌥ tap with nothing else done: the pie opens and stays open for a click.
+            return
+        }
+        let pie = toolBubble.map { !$0.touch } ?? false
+        switch OptionKeyRule.onRelease(heldFor: ProcessInfo.processInfo.systemUptime - optionDownAt,
+                                       usedForOther: optionUsedForOther, pieOpen: pie,
+                                       stayedPut: Session.pieWaits(from: optionDownPoint, to: pointerPoint)) {
+        case .openPie:
             openOptionPie()
+        case .pickHovered:
+            // Tapping ⌥ again picks the slice the pointer is on as the ⌘ tool.
+            if let b = toolBubble, let t = toolPieHover, b.tools.contains(t) { setCmdTool(t, window: b.window); flashCmdTool(t) }
+            toolBubble = nil
+        case .closePie:
+            toolBubble = nil
+        case .nothing:
+            break
         }
     }
 
@@ -241,9 +242,6 @@ extension Session {
     /// ToolCursor's press watcher: a click or touch went down anywhere. With ⌥ held it is an
     /// ⌥-click / ⌥-drag (copy), so the pie stays shut for this press.
     func pointerPressed() { optionUsedElsewhere() }
-
-    /// How long ⌥ must be held still before the pie opens; a shorter press is a tap.
-    static let pieHoldDelay: TimeInterval = 0.35
 
     func showTouchToolBubble(_ w: ToolWindow, at point: CGPoint) { toolBubble = ToolBubble(window: w, point: point, touch: true) }
 

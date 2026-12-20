@@ -74,6 +74,7 @@ rule 'grep -q "if !cancelled { session?.setCmdHeld(down) }" "$kh"' "a cancelled 
 rule 'grep -q "keysUp(presses, with: event, cancelled: true)" "$kh"' "pressesCancelled must go through the cancel path"
 rule 'grep -q "guard keyboardReportsCommand, let k = GCKeyboard" "$tc"' "the keyboard's ⌘ state is trusted only once it has reported ⌘"
 rule 'grep -q "guard !optionUsedForOther, let w = toolWindowNow," "$app/Model/Session+Tools.swift"' "the ⌥ pie must open for the hovered editor"
+rule 'grep -q "switch OptionKeyRule.onRelease(" "$app/Model/Session+Tools.swift" && ! grep -rq "pieHoldDelay" "$app"' "⌥ tap opens the pie, ⌥ hold is the copy key: no timer may open the pie on a hold"
 rule 'grep -q "let w = s.pointerWindow else { return nil }" "$tc"' "the pointer's tool shape must be the window under it (what a click there does)"
 rule 'grep -q "MomentaryCursorRule.shown(" "$tc"' "the real iPad pointer must use the same Command tool as the editing action"
 rule 'grep -q "command: session?.cmdHeld == true" "$tc"' "Command must change the actual pointer appearance"
