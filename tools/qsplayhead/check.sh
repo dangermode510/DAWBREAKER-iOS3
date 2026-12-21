@@ -12,5 +12,6 @@ OUT=$(mktemp -d)
 sh "$(dirname "$0")/../paramdisplay/lift.sh" "$APP" clock > "$OUT/paramdisplay.swift"   # what ParameterDisplay reads from the modules
 { echo "import Foundation"; awk '/^extension QSPatch \{/{on=1} on{print} on&&/^}$/{exit}' "$APP/Stock/QuickSamplerStock.swift"; } > "$OUT/takesample.swift"   # QSPatch.takeSample (a new sound = un-edited One Shot)
 { echo "import Foundation"; awk '/^struct QSWaveWindow/{on=1} on{print} on&&/^}$/{exit}' "$APP/UI/QuickSamplerFace.swift"; } > "$OUT/window.swift"
-"$SWIFTC" -O "$APP/Engine/QuickSamplerDSP.swift" "$APP/Catalog/ParameterMap.swift" "$APP/Catalog/Modules/ParameterDisplay.swift" "$OUT/paramdisplay.swift" "$APP/Engine/NoteName.swift" "$APP/Engine/WavePeaks.swift" "$here/stubs.swift" "$OUT/takesample.swift" "$OUT/window.swift" "$here/main.swift" -o "$OUT/qsplayhead"
+sed 's/^import Accelerate$//' "$APP/Engine/FFTConvolver.swift" > "$OUT/FFTConvolver.swift"
+"$SWIFTC" -O "$APP/Engine/QuickSamplerDSP.swift" "$APP/Engine/QSFreeze.swift" "$OUT/FFTConvolver.swift" "$here/../cpu/vdsp_shim.swift" "$APP/Catalog/ParameterMap.swift" "$APP/Catalog/Modules/ParameterDisplay.swift" "$OUT/paramdisplay.swift" "$APP/Engine/NoteName.swift" "$APP/Engine/WavePeaks.swift" "$here/stubs.swift" "$OUT/takesample.swift" "$OUT/window.swift" "$here/main.swift" -o "$OUT/qsplayhead"
 "$OUT/qsplayhead"

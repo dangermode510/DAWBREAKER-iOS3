@@ -8,6 +8,21 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-21): Freeze loop in Q-Sampler
+
+- **Q-Sampler** has a new **Loop** mode, **Freeze**, that holds a sound for as long as the key is
+  down without a loop to hear. Short vocal chops, held strings and 808 tails keep sounding as one
+  steady tone instead of a repeating stutter.
+- The sample plays as normal up to the loop band, melts into the held sound across the band, and
+  from the band's end on only the held sound plays. Move the band's start and end to choose the
+  part of the sound that is held and how long the melt takes. The band reads **FREEZE**.
+- The held sound keeps the sample's pitch and level at the band's end, follows the keys, pitch
+  bend, glide and modulation, and fades with the release when the key comes up. Breath and noise
+  in the sound keep moving; steady notes stay steady. With **Reverse** on, it holds at the band's
+  start.
+- Picking Freeze while the loop still covers the whole sample places the band on the sound's
+  held body for you.
+
 ## What changed (2026-12-21): Locked sync with drum machines, sequencers and grooveboxes
 
 - **Following an external clock no longer drifts.** With Sync Mode set to **External MIDI Clock**

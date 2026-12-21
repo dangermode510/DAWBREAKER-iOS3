@@ -188,7 +188,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     /// What plays: the sample, or its Follow Tempo copy.
     private var playing: ClipBuffer? = nil
     private var runtime: QSRuntime? = nil
-    private var runtimeKey: (ObjectIdentifier?, [Double], [Bool], [QSSlicePadSettings], [QSPadPlay]) = (nil, [], [], [], [])
+    private var runtimeKey: (ObjectIdentifier?, [Double], [Bool], [QSSlicePadSettings], [QSPadPlay], QSFreezeKey?) = (nil, [], [], [], [], nil)
     /// Runtimes the audio thread may still hold for a moment; released here, not there.
     private var retired: [QSRuntime] = []
     private var loadGeneration = 0
@@ -338,6 +338,20 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     }
 
     // MARK: Edits
+
+    /// The Loop menu. A loop that still covers the whole sound starts on the region; Freeze
+    /// starts on the sound's held body instead (QSFreeze.autoLoop), where a hold sounds right.
+    func pickLoop(_ mode: QSLoopMode) {
+        let buffer = playing ?? sample, rate = sampleRate
+        update("Loop", { $0.loop.title }) { p in
+            p.loop = mode
+            guard mode != .off, p.loopEnd - p.loopStart >= 0.999 || (p.loopStart <= p.start && p.loopEnd >= p.end) else { return }
+            p.loopStart = p.start; p.loopEnd = p.end
+            if mode == .freeze, let buffer, let (from, at) = QSFreeze.autoLoop(buffer, start: p.start, end: p.end, rate: rate) {
+                p.loopStart = from; p.loopEnd = at
+            }
+        }
+    }
 
     /// Every face edit: the patch is kept in range, slices follow their settings, the engine
     /// gets the new values, and the control bar shows what moved.
@@ -782,8 +796,11 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         let reversed = starts.map { patch.sliceReversed($0) }
         let slicePads = starts.map { patch.slicePad(at: $0) }
         let pads = QSHotCues.plays(patch, frames: frames)
-        let key = (playing.map { ObjectIdentifier($0) }, starts, reversed, slicePads, pads)
-        if runtime == nil || key.0 != runtimeKey.0 || key.1 != runtimeKey.1 || key.2 != runtimeKey.2 || key.3 != runtimeKey.3 || key.4 != runtimeKey.4 {
+        let params = QSParams(patch, frames: frames)
+        let freezeKey = params.loop == .freeze ? QSFreezeKey(params, rate: sampleRate) : nil
+        let key = (playing.map { ObjectIdentifier($0) }, starts, reversed, slicePads, pads, freezeKey)
+        if runtime == nil || key.0 != runtimeKey.0 || key.1 != runtimeKey.1 || key.2 != runtimeKey.2 || key.3 != runtimeKey.3
+            || key.4 != runtimeKey.4 || key.5 != runtimeKey.5 {
             if let old = runtime {
                 retired.append(old)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
@@ -792,10 +809,11 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
                 }
             }
             runtime = QSRuntime(buffer: playing, sliceFrames: starts.map { min(max(Int(($0 * Double(frames)).rounded()), 0), max(frames - 1, 0)) },
-                                sliceReversed: reversed, slicePads: slicePads, pads: pads)
+                                sliceReversed: reversed, slicePads: slicePads, pads: pads,
+                                freeze: freezeKey.flatMap { k in playing.flatMap { k.voices($0) } })
             runtimeKey = key
         }
-        engine.publish(QSParams(patch, frames: frames), runtime: runtime)
+        engine.publish(params, runtime: runtime)
     }
 
     // MARK: Recorder
