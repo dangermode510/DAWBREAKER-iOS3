@@ -100,9 +100,14 @@ function schromeHud(F,c,k){F.hudFace=1;const g=c.getContext('2d');g.setTransform
     screen too narrow for that, it grows under the HUD's own controls instead */
  const more=!!(st.hudMore&&sp.more.length);hudTween(st,'aMore',more?1:0);
  const nk=sp.more.filter(q=>F.P[q.j].k==='k').length,no=sp.more.length-nk,room=avail-w,side=room>=200;
- const mw=!sp.more.length?0:side?Math.min(room,Math.max(200,Math.min(nk,6)*92+HUD_PAD*2,no?300:0)):w;
+ const xc=Math.max(20,cl((st.hudX!=null?st.hudX:big.x+big.w/2)-w/2,left,right-w));
+ /* the More part takes the room on the HUD's right first, so the HUD's left edge stays put; it is made
+    wider (and the HUD moves left) only as far as it must to stay low: two rows of values and one of switches at most */
+ const want=Math.max(200,Math.min(nk,6)*92+HUD_PAD*2,no?300:0),maxH=Math.min(big.h-20,Math.max(h,HUD_HEAD+HUD_CTL*2+36+HUD_PAD*2)),rowsH=m=>hudMoreRows(F,sp.more,m).reduce((s,r)=>s+r.h,0)+HUD_PAD;
+ let mw=!sp.more.length?0:side?Math.min(room,want,Math.max(200,right-xc-w)):w;
+ while(side&&mw<Math.min(room,want)&&HUD_HEAD+rowsH(mw)+HUD_PAD>maxH)mw=Math.min(room,want,(Math.floor((mw-HUD_PAD*2)/92)+1)*92+HUD_PAD*2);
  const mRows=sp.more.length?hudMoreRows(F,sp.more,mw):[],mh=mRows.reduce((s,r)=>s+r.h,0)+HUD_PAD;
- const xc=Math.max(20,cl((st.hudX!=null?st.hudX:big.x+big.w/2)-w/2,left,right-w)),xo=side?Math.max(20,Math.min(xc,right-w-mw)):xc;
+ const xo=side?Math.max(20,Math.min(xc,right-w-mw)):xc;
  const wo=side?w+mw:w,ho=side?Math.max(h,HUD_HEAD+mh+HUD_PAD):h+mh;
  const X=more?xo:xc,W2=more?wo:w,H=more?ho:h,y=bottom-H;
  const geo={x:X,y,w:W2,h:H,cw:w,ch:h,xc,xo,wo,ho,bottom,side,mx:more?(side?X+w:X):0,my:more?(side?y+HUD_HEAD:y+h):0,mw:more?mw:0,mh:more?mh:0};st.hudGeo=geo;

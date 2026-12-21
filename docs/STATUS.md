@@ -24,8 +24,9 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
 ## What changed (2026-12-21): HUDs slide, More widens them to the right
 
 - **More** no longer opens a separate panel on the left. It widens the same HUD to the right and
-  the extra controls slide in beside the others; tap More again and they slide away. The HUD
-  moves left only when the screen has no room for it to grow. On the instrument faces More works
+  the extra controls slide in beside the others; tap More again and they slide away. The HUD's
+  left edge stays put; it moves left only when the screen has no room for it to grow, and the
+  extra controls never stack more than two rows high. On the instrument faces More works
   the same way.
 - Every ring, slider, switch and menu behind More now responds. Before, they were drawn in the
   More panel but their touch areas were not where they were drawn, so they could not be turned.
