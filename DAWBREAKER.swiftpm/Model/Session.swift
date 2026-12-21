@@ -684,6 +684,8 @@ final class Session: ObservableObject {
     let instaMasterRun = InstaMasterRun()
     /// The chain's plug-ins worked on screen one by one (Model/InstaMasterShow.swift); nil when none plays.
     var instaMasterShow: InstaMasterShow?
+    /// The press whose chain is being decided and put on the master (Model/Session+InstaMaster.swift).
+    var instaMasterBuildNow: InstaMasterBuild?
 
     // MARK: Immersive state (Model/Session+Immersive.swift)
 

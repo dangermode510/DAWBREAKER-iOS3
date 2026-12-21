@@ -4,23 +4,36 @@ import Foundation
 // MARK: - Insta-Master's mastering chain: every stage set from what the song measures
 //
 // The Master track's Insta-Master key (Model/Session+InstaMaster.swift) renders the song once,
-// then builds a whole mastering chain from stock plug-ins on the master, in this order:
+// then builds a mastering chain from the stock plug-ins the song needs, each one only when what
+// the song measures calls for it (a plug-in with nothing to do is left out and the card says why),
+// in this order:
 //
 //   CONSOLE E        channel strip: INPUT (LINE) stages the mix to −18 LUFS so every stage after
 //                    it works at the level it was designed for; a 24 dB/oct high-pass under the
 //                    music (higher when rumble is heard); LMF cuts mud and HMF cuts a broad harsh
 //                    lift, each only when the song sits over the CHARACTER's balance there.
+//                    Left out when the mix already sits within 0.5 dB of −18 LUFS with no rumble,
+//                    mud or edge.
 //   DEFUSE           resonance suppressor: DEPTH from how far single rings stand out of the
 //                    spectrum between 800 Hz and 12 kHz, and how harsh 2–6 kHz is; lows left alone.
+//                    Only when there are rings or harshness to tame (DEPTH over 2.5 dB).
+//   OPTO             leveler, for a song whose loudness swings wide (loudness range over 8 LU):
+//                    PEAK REDUCTION found by running it over the loudest 20 seconds until they get
+//                    1.5–3 dB of smooth optical reduction (more for a wider song), GAIN gives it back.
 //   BUS COMP         glue: 2:1, AUTO release, sidechain filter at 90 Hz; THRESHOLD found by running
 //                    the compressor over the song's loudest 20 seconds until the loud parts get the
 //                    CHARACTER's gain reduction (about 1–2 dB, half for a mix already dense);
-//                    MAKE-UP gives that back.
+//                    MAKE-UP gives that back. Left out for a mix already squashed (loudness range
+//                    under 3 LU and peaks under 8 dB over its loudness).
 //   VINTAGE TUBE EQ  colour: a low shelf boost where the song lacks weight (60 or 100 Hz) and an
 //                    air boost where it lacks top (10 or 12 kHz), boosts only (tube EQ is for lift).
+//                    Only when there is weight or air missing.
+//   EXCITER          for a top still dull after the tube EQ (more than 2 dB under the balance from
+//                    9 to 16 kHz): AIR harmonics above 6.5 kHz (8 kHz for OPEN), more the duller.
 //   SCORCH           saturation: four bands of TUBE (low) and TAPE (above) at the CHARACTER's
 //                    drives, fully wet (its bands sum back as an allpass, so a part-dry blend would
-//                    dip at the crossovers); lighter for a mix already dense.
+//                    dip at the crossovers); lighter for a mix already dense, left out of a dense
+//                    mix with the CLEAN character.
 //   FINISHER         the mastering suite: ASSIST tone and LOUDNESS GAIN as before
 //                    (Engine/Kit/FinisherInstaMaster.swift), landed by running FINISHER itself;
 //                    CEILING at most −1 dBTP with TRUE PEAK on; the IMAGER narrows the low band
@@ -35,9 +48,9 @@ import Foundation
 enum InstaMasterChain {
     static let consoleE = "danger.consoleechannel", defuse = "danger.defuse", busComp = "danger.buscomp"
     static let tubeEQ = "danger.studiotubeeq", scorch = "danger.scorch", finisher = "danger.finisher"
-    static let lufsMeter = "danger.lufsmeter"
-    /// The chain, in the order the master plays it.
-    static let order = [consoleE, defuse, busComp, tubeEQ, scorch, finisher, lufsMeter]
+    static let lufsMeter = "danger.lufsmeter", opto = "danger.opto", exciter = "danger.stockexciter"
+    /// Every plug-in the chain may use, in the order the master plays them.
+    static let order = [consoleE, defuse, opto, busComp, tubeEQ, exciter, scorch, finisher, lufsMeter]
     /// The level CONSOLE E's INPUT stages the mix to (integrated LUFS).
     static let stagingLUFS = -18.0
     /// The slot name the chain's plug-ins carry on the master, so a second press finds them.
@@ -61,8 +74,12 @@ enum InstaMasterChain {
         /// The controls set (full parameter IDs); every other control at its default.
         var values: [String: Double]
         var moves: [Move]
-        /// One plain line: what was heard and what was done.
+        /// One plain line: what was heard and what was done (or, left out, why).
         var note: String
+        /// Its whole value list as it plays (set when it is run).
+        var full: [Double] = []
+        /// False: the song doesn't need it; it is left out of the chain.
+        var needed = true
     }
 
     /// The finished master as LUFS METER reads it.
@@ -79,6 +96,8 @@ enum InstaMasterChain {
 
     struct Result {
         var stages: [Stage]
+        /// The plug-ins the song didn't need, with why.
+        var passed: [Stage]
         /// FINISHER's whole value list as set (every page).
         var finisherValues: [Double]
         var finisher: Finisher.InstaMaster
@@ -94,6 +113,8 @@ enum InstaMasterChain {
         case consoleE: return ConsoleEChannel.params
         case defuse: return Defuse.params
         case busComp: return CompBus.params
+        case opto: return CompOpto.params
+        case exciter: return StockExciter.params
         case tubeEQ: return VintageTubeEQ.params
         case scorch: return Scorch.params
         case finisher: return Finisher.params
@@ -107,6 +128,8 @@ enum InstaMasterChain {
         case consoleE: return ConsoleEChannelDSP()
         case defuse: return DefuseDSP()
         case busComp: return CompBusDSP()
+        case opto: return CompOptoDSP()
+        case exciter: return StockExciterDSP()
         case tubeEQ: return VintageTubeEQDSP()
         case scorch: return ScorchDSP()
         case finisher: return FinisherDSP()
@@ -140,26 +163,33 @@ enum InstaMasterChain {
         let character = Int(finisherValues[Finisher.character].rounded())
         let dry = Finisher.hear(left: left, right: right, frames: frames, sampleRate: sampleRate)
         guard dry.dynamics.lufs > -70, dry.envelope.count >= 40 else { return nil }
-        var stages: [Stage] = []
+        var stages: [Stage] = [], passed: [Stage] = []
+        /// Runs a needed stage over the song and reports it; a stage not needed is noted only.
         func step(_ s: Stage) -> Bool {
-            guard run(s.typeID, values(s.typeID, s.values), left: left, right: right, frames: frames, sampleRate: sampleRate,
+            guard s.needed else { passed.append(s); return !cancelled() }
+            var s = s
+            s.full = values(s.typeID, s.values)
+            guard run(s.typeID, s.full, left: left, right: right, frames: frames, sampleRate: sampleRate,
                       cancelled: cancelled) else { return false }
             stages.append(s); progress(s)
             return !cancelled()
         }
+        func heard() -> Finisher.Heard { Finisher.hear(left: left, right: right, frames: frames, sampleRate: sampleRate) }
 
         // CONSOLE E (from the mix as it came in).
         guard step(consoleStage(dry, character: character)) else { return nil }
         // DEFUSE.
-        let staged = Finisher.hear(left: left, right: right, frames: frames, sampleRate: sampleRate)
-        guard step(defuseStage(staged, character: character)) else { return nil }
+        guard step(defuseStage(heard(), character: character)) else { return nil }
+        // OPTO: its peak reduction found on the loudest part.
+        guard step(optoStage(heard(), character: character, left: left, right: right, frames: frames, sampleRate: sampleRate))
+        else { return nil }
         // BUS COMP: its threshold found on the loudest part.
-        let defused = Finisher.hear(left: left, right: right, frames: frames, sampleRate: sampleRate)
-        guard step(busCompStage(defused, character: character, left: left, right: right, frames: frames, sampleRate: sampleRate)),
-              !cancelled() else { return nil }
-        // VINTAGE TUBE EQ.
-        let glued = Finisher.hear(left: left, right: right, frames: frames, sampleRate: sampleRate)
+        guard step(busCompStage(heard(), mixIn: dry.dynamics, character: character, left: left, right: right, frames: frames, sampleRate: sampleRate))
+        else { return nil }
+        // VINTAGE TUBE EQ, then EXCITER for a top the tube EQ could not lift enough.
+        let glued = heard()
         guard step(tubeStage(glued, character: character, sampleRate: sampleRate)) else { return nil }
+        guard step(exciterStage(heard(), character: character)) else { return nil }
         // SCORCH.
         guard step(scorchStage(glued, character: character)) else { return nil }
 
@@ -186,15 +216,17 @@ enum InstaMasterChain {
         fv[FinisherSuite.assistOn] = 1; fv[FinisherSuite.maxOn] = 1; fv[Finisher.power] = 1
         fv[Finisher.analyze] = 0; fv[FinisherSuite.gainMatch] = 0
         guard run(finisher, fv, left: left, right: right, frames: frames, sampleRate: sampleRate, cancelled: cancelled) else { return nil }
-        let finisherStage = finisherStageOf(fm, before: before, after: fv, lowSide: wide)
+        var finisherStage = finisherStageOf(fm, before: before, after: fv, lowSide: wide)
+        finisherStage.full = fv
         stages.append(finisherStage); progress(finisherStage)
 
         // LUFS METER: the master as delivered.
         let read = meter(left: left, right: right, frames: frames, sampleRate: sampleRate)
         let verdict = Verdict(lufs: read.lufs, truePeak: read.truePeak, range: read.range, aim: fm.aimLUFS, ceiling: fv[Finisher.ceiling])
-        let meterStage = meterStageOf(verdict)
+        var meterStage = meterStageOf(verdict)
+        meterStage.full = values(lufsMeter, meterStage.values)
         stages.append(meterStage); progress(meterStage)
-        return Result(stages: stages, finisherValues: fv, finisher: fm, heardLUFS: dry.dynamics.lufs, verdict: verdict)
+        return Result(stages: stages, passed: passed, finisherValues: fv, finisher: fm, heardLUFS: dry.dynamics.lufs, verdict: verdict)
     }
 
     // MARK: The stages
@@ -254,8 +286,13 @@ enum InstaMasterChain {
             }
         }
         if lmf == 0 && hmf == 0 { notes.append("tone already balanced") }
-        return Stage(typeID: consoleE, name: "CONSOLE E", role: "CHANNEL STRIP", values: v,
-                     moves: moves(consoleE, v, ["cee.line", "cee.hpf", "cee.lmf", "cee.hmf"]), note: notes.joined(separator: " · "))
+        var stage = Stage(typeID: consoleE, name: "CONSOLE E", role: "CHANNEL STRIP", values: v,
+                          moves: moves(consoleE, v, ["cee.line", "cee.hpf", "cee.lmf", "cee.hmf"]), note: notes.joined(separator: " · "))
+        if abs(line) < 0.5 && rumble <= -12 && lmf == 0 && hmf == 0 {
+            stage.needed = false
+            stage.note = "Already at −18 LUFS with no rumble, mud or edge"
+        }
+        return stage
     }
 
     static func defuseStage(_ h: Finisher.Heard, character: Int) -> Stage {
@@ -276,8 +313,10 @@ enum InstaMasterChain {
         let at = top.first.map { hzText($0.hz) } ?? "—"
         let note = depth <= 2.5 ? String(format: "Few rings heard · a light %.1f dB safety touch above 400 Hz", depth)
                                 : String(format: "Rings heard around %@ · tamed up to %.1f dB as they happen", at, depth)
-        return Stage(typeID: defuse, name: "DEFUSE", role: "RESONANCES", values: v,
-                     moves: moves(defuse, v, ["defuse.depth", "defuse.low", "defuse.select"]), note: note)
+        var stage = Stage(typeID: defuse, name: "DEFUSE", role: "RESONANCES", values: v,
+                          moves: moves(defuse, v, ["defuse.depth", "defuse.low", "defuse.select"]), note: note)
+        if depth <= 2.5 { stage.needed = false; stage.note = "No rings or harshness to tame" }
+        return stage
     }
 
     /// The gain reduction (dB) BUS COMP gives the CHARACTER: punchier characters glue more; a
@@ -288,9 +327,14 @@ enum InstaMasterChain {
         return dense ? base / 2 : base
     }
 
-    static func busCompStage(_ h: Finisher.Heard, character: Int, left: UnsafePointer<Float>, right: UnsafePointer<Float>,
+    static func busCompStage(_ h: Finisher.Heard, mixIn: Finisher.Dynamics, character: Int, left: UnsafePointer<Float>, right: UnsafePointer<Float>,
                              frames: Int, sampleRate: Double) -> Stage {
         let target = glueTarget(h.dynamics, character: character)
+        // Squashed as mixed (CONSOLE E's high-pass can lift the peaks of a clipped mix a little).
+        if squashed(mixIn) || squashed(h.dynamics) {
+            return Stage(typeID: busComp, name: "BUS COMP", role: "GLUE", values: [:], moves: [],
+                         note: String(format: "Mix already squashed (range %.1f LU) · no more compression", h.dynamics.lra), needed: false)
+        }
         var v: [String: Double] = ["buscomp.ratio": 0, "buscomp.attack": character == 2 || character == 3 ? 5 : 4,
                                    "buscomp.release": 4, "buscomp.hpf": 90]
         let part = loudest(left: left, right: right, frames: frames, sampleRate: sampleRate, seconds: 20)
@@ -316,6 +360,49 @@ enum InstaMasterChain {
                           got, character == 2 || character == 3 ? "30 ms" : "10 ms")
         return Stage(typeID: busComp, name: "BUS COMP", role: "GLUE", values: v,
                      moves: moves(busComp, v, ["buscomp.threshold", "buscomp.ratio", "buscomp.attack", "buscomp.makeup"]), note: note)
+    }
+
+    /// A mix already squashed: loudness range under 3 LU and peaks under 8 dB over its loudness.
+    static func squashed(_ d: Finisher.Dynamics) -> Bool { d.lra < 3 && d.peakDB - d.lufs < 8 }
+
+    /// OPTO's smooth reduction (dB) on the loud parts of a song whose loudness swings wide.
+    static func levelTarget(_ d: Finisher.Dynamics) -> Double { min(3, 1.5 + max(0, d.lra - 8) * 0.4) }
+
+    static func optoStage(_ h: Finisher.Heard, character: Int, left: UnsafePointer<Float>, right: UnsafePointer<Float>,
+                          frames: Int, sampleRate: Double) -> Stage {
+        var v: [String: Double] = ["opto.mode": 0, "opto.emphasis": 0, "opto.gain": 50, "opto.peak": 0]
+        guard h.dynamics.lra > 8 else {
+            return Stage(typeID: opto, name: "OPTO", role: "LEVELER", values: v, moves: [],
+                         note: String(format: "Loudness range %.1f LU · no leveling needed", h.dynamics.lra), needed: false)
+        }
+        let target = levelTarget(h.dynamics)
+        let part = loudest(left: left, right: right, frames: frames, sampleRate: sampleRate, seconds: 20)
+        func reduction(_ peak: Double) -> Double {
+            var w = v; w["opto.peak"] = peak
+            return gainReduction(opto, values(opto, w), left: left + part.start, right: right + part.start,
+                                 frames: part.frames, settle: part.settle, sampleRate: sampleRate)
+        }
+        // More PEAK REDUCTION, more reduction: halve towards the target.
+        var lo = 0.0, hi = 100.0
+        if reduction(hi) <= target { lo = hi } else {
+            for _ in 0..<7 {
+                let mid = (lo + hi) / 2
+                if reduction(mid) < target { lo = mid } else { hi = mid }
+            }
+        }
+        let peak = ((lo + hi) / 2).rounded()
+        let got = reduction(peak)
+        // GAIN gives the reduction back: its pot is unity at 50 and rises with an audio taper.
+        var g0 = 50.0, g1 = 100.0
+        for _ in 0..<12 {
+            let mid = (g0 + g1) / 2
+            if CompOpto.gainDB(mid) < got { g0 = mid } else { g1 = mid }
+        }
+        v["opto.peak"] = peak
+        v["opto.gain"] = half((g0 + g1) / 2)
+        let note = String(format: "Loudness swings %.1f LU · %.1f dB of smooth optical leveling on the loud parts, given back", h.dynamics.lra, got)
+        return Stage(typeID: opto, name: "OPTO", role: "LEVELER", values: v,
+                     moves: moves(opto, v, ["opto.peak", "opto.gain"]), note: note)
     }
 
     /// The boost (dB) the tube EQ gives a sine at `hz` with `set`, against the EQ left flat:
@@ -383,9 +470,29 @@ enum InstaMasterChain {
                 notes.append(String(format: "air at %.0f kHz %+.1f dB", hz / 1000, got.db))
             }
         }
-        let note = notes.isEmpty ? "Lows and top already full · tube colour only" : "Tube lift: " + notes.joined(separator: " · ")
+        let note = notes.isEmpty ? "Lows and top already full · nothing to lift" : "Tube lift: " + notes.joined(separator: " · ")
         return Stage(typeID: tubeEQ, name: "VINTAGE TUBE EQ", role: "TONE", values: v,
-                     moves: moves(tubeEQ, v, ["vtube.lowboost", "vtube.lowatten", "vtube.highboost"]), note: note)
+                     moves: moves(tubeEQ, v, ["vtube.lowboost", "vtube.lowatten", "vtube.highboost"]), note: note, needed: !notes.isEmpty)
+    }
+
+    /// How far the top (9–16 kHz) sits under the CHARACTER's balance (dB, 0 when it doesn't).
+    static func airDeficit(_ h: Finisher.Heard, character: Int) -> Double {
+        max(0, -mean(deviation(h, character: character), from: 9000, to: 16000))
+    }
+
+    static func exciterStage(_ h: Finisher.Heard, character: Int) -> Stage {
+        let deficit = airDeficit(h, character: character)
+        let hz = character == 3 ? 8000.0 : 6500.0
+        let harmonics = min(max(half(10 + 6 * (deficit - 2)), 10), 40)
+        let v: [String: Double] = ["exciter.color": 1, "exciter.frequency": hz, "exciter.drive": 30,
+                                   "exciter.harmonics": harmonics, "exciter.mix": 100, "exciter.output": 0]
+        guard deficit > 2 else {
+            return Stage(typeID: exciter, name: "EXCITER", role: "AIR", values: v, moves: [],
+                         note: "Top bright enough · no harmonics added", needed: false)
+        }
+        return Stage(typeID: exciter, name: "EXCITER", role: "AIR", values: v,
+                     moves: moves(exciter, v, ["exciter.frequency", "exciter.harmonics", "exciter.mix"]),
+                     note: String(format: "Top still %.1f dB dull · %.0f %% air harmonics above %@", deficit, harmonics, hzText(hz)))
     }
 
     static func scorchStage(_ h: Finisher.Heard, character: Int) -> Stage {
@@ -402,6 +509,10 @@ enum InstaMasterChain {
         }
         let note = String(format: "Tube warmth on the lows (+%.1f dB drive), tape on the mids and top%@",
                           v["scorch.drive1"] ?? 0, dense ? " · lighter, the mix is already dense" : "")
+        if dense && c == 0 {
+            return Stage(typeID: scorch, name: "SCORCH", role: "SATURATION", values: v, moves: [],
+                         note: "Dense mix, CLEAN character · no saturation", needed: false)
+        }
         return Stage(typeID: scorch, name: "SCORCH", role: "SATURATION", values: v,
                      moves: moves(scorch, v, ["scorch.drive1", "scorch.drive2", "scorch.drive3", "scorch.drive4"]), note: note)
     }

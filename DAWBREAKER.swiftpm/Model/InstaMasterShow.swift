@@ -2,10 +2,12 @@
 import Foundation
 import QuartzCore
 
-// MARK: - Insta-Master's show: the plug-ins worked one by one, on screen
+// MARK: - Insta-Master's engineer mode: the plug-ins worked one by one, on screen
 //
-// The chain is already on the master, set and saved in one undo step (Model/Session+InstaMaster.swift),
-// when the show starts. Then, plug-in by plug-in in chain order:
+// Starts the moment Insta-Master has listened to the song (Model/Session+InstaMaster.swift). The
+// chain is decided off the main thread a plug-in at a time; each one goes on the master as it is
+// decided (all of them one undo step) and joins the show here (`add`). Plug-in by plug-in, in
+// chain order:
 //   1. its real window opens (the face the user plays, HUD or hardware plate) and comes to the front;
 //   2. after `lead` (the window lands and its face binds), its controls move from where they were
 //      to where Insta-Master set them, one after another (Model/InstaMasterPerformance.swift). The
@@ -13,9 +15,12 @@ import QuartzCore
 //      follows the controls as they move, so a song playing is heard being mastered;
 //   3. it holds for `settle`, the plug-in is set to exactly the song's state, and its window closes
 //      (one the user had open before stays open).
-// The moves are shown, not made: no undo steps, nothing saved (`KitModel.perform`); the song holds
-// the finished chain the whole time. Anything that changes the chain meanwhile (an undo) ends the
-// show at once and every plug-in goes back to the song's state. Skip does the same on purpose.
+// When the show catches up with the deciding it waits for the next plug-in. A plug-in waiting its
+// turn plays where it started (`add` puts its controls there), so nothing is heard before it is
+// shown. The moves are shown, not made: no undo steps, nothing saved (`KitModel.perform`); the song
+// holds each finished plug-in the whole time. Anything that changes the chain meanwhile (an undo)
+// ends the show at once and every plug-in goes back to the song's state (`undone`). SKIP sets every
+// plug-in to its setting now and the ones still to come as they arrive.
 
 final class InstaMasterShow {
     struct Act {
@@ -38,58 +43,93 @@ final class InstaMasterShow {
     static let patience = 1.5
 
     private weak var session: Session?
-    private let acts: [Act]
+    private var acts: [Act] = []
     private var index = 0
+    private var playing = false
     private var plan: InstaMasterPerformance?
     private var paramIDs: [String] = []
     private var actStart: CFTimeInterval = 0
     private var timer: Timer?
+    private var allIn = false
+    private var skipped = false
+    private var ended = false
     private let finished: () -> Void
+    private let undone: () -> Void
 
-    init(session: Session, acts: [Act], finished: @escaping () -> Void) {
+    init(session: Session, finished: @escaping () -> Void, undone: @escaping () -> Void) {
         self.session = session
-        self.acts = acts
         self.finished = finished
+        self.undone = undone
     }
 
     func start() {
-        guard let session else { return }
-        // Every plug-in starts where it was: what plays before its turn is what played before.
-        for act in acts {
-            guard let inst = session.engine.stockInstance(for: act.instanceID) as? KitInstance else { continue }
-            inst.model.perform(inst.definition.values(from: act.start))
-        }
-        begin(0)
         let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }
 
-    /// Skip, or the chain changed under the show: every plug-in to the song's state, the show's
-    /// windows closed.
+    /// A plug-in decided and on the master: it waits its turn where it started.
+    func add(_ act: Act) {
+        acts.append(act)
+        if skipped { land(act); return }
+        if let inst = session?.engine.stockInstance(for: act.instanceID) as? KitInstance {
+            inst.model.perform(inst.definition.values(from: act.start))
+        }
+    }
+
+    /// Every plug-in has been added: the show ends after the last.
+    func allAdded() {
+        allIn = true
+        if skipped { end() }
+    }
+
+    /// SKIP: every plug-in to the song's state now, the show's windows closed; the rest land as
+    /// they arrive.
     func stop() {
-        guard timer != nil else { return }
+        guard !skipped, !ended else { return }
+        skipped = true
         timer?.invalidate()
         timer = nil
         for k in index..<acts.count { land(acts[k]) }
         index = acts.count
+        session?.instaMasterRun.showing(max(acts.count - 1, 0))
+        if allIn { end() }
+    }
+
+    private func end() {
+        guard !ended else { return }
+        ended = true
+        timer?.invalidate()
+        timer = nil
         finished()
     }
 
     private func begin(_ k: Int) {
         index = k
+        playing = true
         plan = nil
         actStart = CACurrentMediaTime()
-        guard k < acts.count, let session else { return }
+        guard let session else { return }
         session.instaMasterRun.showing(k)
         session.openPluginWindow(acts[k].instanceID)
     }
 
     private func tick() {
-        guard let session, index < acts.count else { stop(); return }
-        let act = acts[index]
+        guard let session, !ended else { return }
         // The song changed the chain (an undo): the show is over.
-        guard let slot = session.project.master.rack.slot(withInstance: act.instanceID), slot.slot.auState == act.saved else { stop(); return }
+        if acts.contains(where: { !holds($0, session) }) {
+            timer?.invalidate()
+            timer = nil
+            ended = true
+            for k in index..<acts.count { land(acts[k]) }
+            undone()
+            return
+        }
+        if !playing {
+            if index < acts.count { begin(index) } else if allIn { end() }
+            return
+        }
+        let act = acts[index]
         let elapsed = CACurrentMediaTime() - actStart
         guard let inst = session.engine.stockInstance(for: act.instanceID) as? KitInstance else {
             if elapsed > Self.patience { next() }
@@ -104,6 +144,10 @@ final class InstaMasterShow {
         if t >= (plan.turns.isEmpty ? Self.look : plan.length + Self.settle) { next() }
     }
 
+    private func holds(_ act: Act, _ session: Session) -> Bool {
+        session.project.master.rack.slot(withInstance: act.instanceID)?.slot.auState == act.saved
+    }
+
     private func makePlan(_ act: Act, _ inst: KitInstance) -> InstaMasterPerformance {
         let d = inst.definition
         let p = InstaMasterPerformance(specs: d.params.map(\.spec), from: d.values(from: act.start), to: d.values(from: act.target))
@@ -112,16 +156,11 @@ final class InstaMasterShow {
         return p
     }
 
+    /// The plug-in on screen is set: the next one plays when it is there.
     private func next() {
         land(acts[index])
-        if index + 1 < acts.count {
-            begin(index + 1)
-        } else {
-            index = acts.count
-            timer?.invalidate()
-            timer = nil
-            finished()
-        }
+        index += 1
+        playing = false
     }
 
     /// One plug-in to exactly the song's state, its hand off, its window closed if the show opened it.
@@ -131,9 +170,7 @@ final class InstaMasterShow {
             inst.model.hand.send(nil)
             // Only if the song still holds what the show played towards; else the song's own state
             // (an undo) has already been put back on the plug-in.
-            if session.project.master.rack.slot(withInstance: act.instanceID)?.slot.auState == act.saved {
-                inst.model.replace(act.target)
-            }
+            if holds(act, session) { inst.model.replace(act.target) }
         }
         if !act.wasOpen { session.closePluginWindow(act.instanceID) }
     }

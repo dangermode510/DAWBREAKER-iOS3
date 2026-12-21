@@ -11,7 +11,12 @@ let rate = 48_000.0
 
 /// A made-up mix, 40 s: a quiet four-on-the-floor kick, a wide detuned bass, a muddy pad
 /// (400 Hz heavy), a hat, and a ringing tone at 3.1 kHz. About −26 LUFS.
-func makeMix(seconds: Double = 40) -> (l: UnsafeMutablePointer<Float>, r: UnsafeMutablePointer<Float>, n: Int) {
+/// Other songs: `dull` (everything through a 2.5 kHz low-pass: no top), `swing` (quiet verses
+/// and loud choruses, 8 s each: a wide loudness range), `squashed` (no ring, hard clipped and
+/// levelled to about −18 LUFS: dense, nothing to tame).
+/// `bright` (a loud hat and shaker: a full top, and a steady level).
+struct Song { var dull = false, swing = false, squashed = false, bright = false, name = "the muddy mix" }
+func makeMix(seconds: Double = 40, _ song: Song = Song()) -> (l: UnsafeMutablePointer<Float>, r: UnsafeMutablePointer<Float>, n: Int) {
     let n = Int(seconds * rate)
     let l = UnsafeMutablePointer<Float>.allocate(capacity: n), r = UnsafeMutablePointer<Float>.allocate(capacity: n)
     var seed: UInt32 = 1
@@ -33,12 +38,28 @@ func makeMix(seconds: Double = 40) -> (l: UnsafeMutablePointer<Float>, r: Unsafe
         // Hat: high-passed noise bursts on the off beat.
         hp = 0.85 * (hp + x - prev); prev = x
         let hatEnv = Float(exp(-Double((i + beat / 2) % beat) / rate * 40))
-        let hat = hp * hatEnv * 0.06
+        let hat = hp * hatEnv * (song.bright ? 0.5 : 0.06) + (song.bright ? hp * 0.05 : 0)
         // Ring.
-        let ring = Float(sin(2 * .pi * 3100 * t)) * 0.025
-        let swell = Float(0.6 + 0.4 * sin(2 * .pi * t / 16))      // some movement in level
+        let ring = song.squashed ? 0 : Float(sin(2 * .pi * 3100 * t)) * 0.025
+        var swell = Float(0.6 + 0.4 * sin(2 * .pi * t / 16))      // some movement in level
+        if song.swing { swell = Int(t / 8) % 2 == 0 ? 0.12 : 1 }
+        if song.squashed || song.bright { swell = 1 }
         l[i] = (kick + bassL + mud + hat + ring) * swell * 0.5
         r[i] = (kick + bassR + mud * 0.9 + hat + ring) * swell * 0.5
+    }
+    if song.dull {
+        // Four poles at 2.5 kHz.
+        let a = Float(1 - exp(-2 * Double.pi * 2500 / rate))
+        for p in [l, r] {
+            var s = [Float](repeating: 0, count: 4)
+            for i in 0..<n {
+                s[0] += a * (p[i] - s[0]); s[1] += a * (s[0] - s[1]); s[2] += a * (s[1] - s[2]); s[3] += a * (s[2] - s[3])
+                p[i] = s[3]
+            }
+        }
+    }
+    if song.squashed {
+        for p in [l, r] { for i in 0..<n { p[i] = tanhf(p[i] * 9) * 0.22 } }
     }
     return (l, r, n)
 }
@@ -65,19 +86,57 @@ for character in 0..<Finisher.characters.count {
     }
     let v = result.verdict
     print(String(format: "    verdict: %.2f LUFS (aim %.0f) · TP %.2f dBTP (ceiling %.1f) · LRA %.1f LU", v.lufs, v.aim, v.truePeak, v.ceiling, v.range))
-    check(reported == InstaMasterChain.order, "\(Finisher.characters[character]): all seven stages, in chain order")
+    check(reported == result.stages.map(\.typeID) && reported.allSatisfy(InstaMasterChain.order.contains)
+          && reported == InstaMasterChain.order.filter(reported.contains),
+          "\(Finisher.characters[character]): every plug-in used reported as decided, in chain order")
+    check(Set(reported).isDisjoint(with: result.passed.map(\.typeID)) && reported.count + result.passed.count == InstaMasterChain.order.count,
+          "\(Finisher.characters[character]): every plug-in of the pool either used or left out with a reason")
+    check(reported.suffix(2) == [InstaMasterChain.finisher, InstaMasterChain.lufsMeter], "\(Finisher.characters[character]): FINISHER and LUFS METER always last")
     check(result.stages.allSatisfy { !$0.moves.isEmpty && !$0.note.isEmpty }, "\(Finisher.characters[character]): every stage shows its moves and a line")
     check(v.loudnessOK, "\(Finisher.characters[character]): lands within 1 LU of the target")
     check(v.peakOK, "\(Finisher.characters[character]): true peak under the ceiling")
     check(v.truePeak <= -1 + 0.05, "\(Finisher.characters[character]): true peak at most −1 dBTP (streaming)")
     check(took < 40, "\(Finisher.characters[character]): the chain takes under a second per second of song")
-    let console = result.stages[0].values
+    let console = result.stages.first { $0.typeID == InstaMasterChain.consoleE }?.values ?? [:]
     // WARM keeps its low mids (its balance leans fuller there); the others cut the mud.
     if character != 1 { check((console["cee.lmf"] ?? 0) < 0, "\(Finisher.characters[character]): CONSOLE E cuts the mud") }
     check(abs((console["cee.line"] ?? 0) - (-18 - result.heardLUFS)) <= 0.5, "\(Finisher.characters[character]): CONSOLE E stages the input to −18 LUFS")
     check((result.finisherValues[FinisherSuite.imgBand(0) + 2]) < 100, "\(Finisher.characters[character]): FINISHER narrows the wide bass")
     if character == 0 { shown = result }
 }
+
+// Each song gets its own chain: what the songs measure decides which plug-ins are used.
+print("\nOne chain per song")
+var chains: [String: [String]] = [:]
+for song in [Song(bright: true, name: "a bright steady mix"), Song(dull: true, swing: true, name: "a dull song with quiet verses"),
+             Song(squashed: true, bright: true, name: "a squashed loud mix")] {
+    let mix = makeMix(song)
+    defer { mix.l.deallocate(); mix.r.deallocate() }
+    let d = Finisher.hear(left: mix.l, right: mix.r, frames: mix.n, sampleRate: rate).dynamics
+    print(String(format: "  %@ (%.1f LUFS, range %.1f LU, peaks %.1f dB over loudness)", song.name, d.lufs, d.lra, d.peakDB - d.lufs))
+    guard let result = InstaMasterChain.master(left: mix.l, right: mix.r, frames: mix.n, sampleRate: rate, finisherValues: finisherDefaults) else {
+        check(false, "\(song.name): mastered"); continue
+    }
+    let used = result.stages.map(\.name)
+    chains[song.name] = used
+    print("  \(song.name): " + used.joined(separator: " → "))
+    for p in result.stages { print("      \(p.name): \(p.note)") }
+    for p in result.passed { print("      left out \(p.name): \(p.note)") }
+    check(result.verdict.ready, "\(song.name): on target with peaks under the ceiling")
+    if song.dull {
+        check(used.contains("OPTO"), "\(song.name): OPTO levels the wide swings")
+        check(used.contains("EXCITER"), "\(song.name): EXCITER adds the missing top")
+    }
+    if song.squashed {
+        check(!used.contains("BUS COMP") && !used.contains("OPTO"), "\(song.name): no more compression on a squashed mix")
+        check(!used.contains("EXCITER"), "\(song.name): no exciter on a bright mix")
+        check(!used.contains("DEFUSE"), "\(song.name): nothing for DEFUSE with no rings")
+    }
+    if song.bright && !song.squashed {
+        check(!used.contains("OPTO") && !used.contains("EXCITER"), "\(song.name): no leveler or exciter: steady, with a full top")
+    }
+}
+check(Set(chains.values.map { $0.joined(separator: ",") }).count == chains.count, "the three songs get three different chains")
 
 // The show (Model/InstaMasterPerformance.swift): every plug-in, from its defaults (a new slot) and
 // FINISHER from where it was, is worked to exactly what the chain set, a control at a time.
@@ -87,7 +146,9 @@ if let result = shown {
     for stage in result.stages {
         let specs = InstaMasterChain.params(stage.typeID).map(\.spec)
         let isFinisher = stage.typeID == InstaMasterChain.finisher
-        let to = isFinisher ? result.finisherValues : InstaMasterChain.values(stage.typeID, stage.values)
+        let to = stage.full
+        check(to == (isFinisher ? result.finisherValues : InstaMasterChain.values(stage.typeID, stage.values)),
+              "\(stage.name): the values put on the master are the ones run over the song")
         let from = isFinisher ? finisherDefaults : InstaMasterChain.values(stage.typeID, [:])
         let plan = InstaMasterPerformance(specs: specs, from: from, to: to)
         let wanted = to.indices.filter { specs[$0].clamped(from[$0]) != specs[$0].clamped(to[$0]) }

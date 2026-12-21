@@ -72,6 +72,24 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
   second, then drag a region: no pie, the region copies. Do the same with notes in the piano roll
   and a plug-in on another slot.
 
+## What changed (2026-12-21): Insta-Master goes straight to engineer mode and picks the plug-ins per song
+
+- One press: Insta-Master listens to the song, then goes straight into engineer mode. There is no
+  list of plug-ins and moves first: each plug-in goes on the master and opens as soon as it is
+  chosen, and its controls are set in front of you while the next one is being chosen. Then the
+  result card shows loudness, true peak and range, with OPEN FINISHER, EXPORT MASTER and DONE.
+- Every song gets its own chain. Insta-Master can use CONSOLE E, DEFUSE, OPTO, BUS COMP,
+  VINTAGE TUBE EQ, EXCITER, SCORCH, FINISHER and LUFS METER, and uses each one only when the song
+  needs it:
+  - OPTO levels a song whose loudness swings wide.
+  - EXCITER adds air harmonics to a top that is still dull after the tube EQ.
+  - BUS COMP stays off a mix that is already squashed.
+  - DEFUSE is only used when there are rings or harshness to tame.
+- The result card lists each plug-in that was used, with what it did, and each one that was left
+  out, with the reason.
+- The whole chain is still one undo step.
+- Untested on iPad.
+
 ## What changed (2026-12-20): Insta-Master works the plug-ins in front of you
 
 - After Insta-Master has listened to the song and chosen its settings, it now opens each plug-in of

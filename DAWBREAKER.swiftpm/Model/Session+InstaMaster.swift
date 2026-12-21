@@ -4,26 +4,24 @@ import UIKit
 
 // MARK: - Session: Insta-Master (the Master track's Quick Track key)
 //
-// One press masters the song with a whole chain of stock plug-ins (Engine/InstaMasterChain.swift):
-//   1. the song is rendered from bar 1 to the Song End marker, faster than real time, with the
-//      chain (and everything after it) left out and the master fader at 0 dB, so the render is
-//      exactly what the chain receives;
-//   2. off the main thread each stage is decided from the song as the stage before leaves it and
-//      run over the render: CONSOLE E, DEFUSE, BUS COMP, VINTAGE TUBE EQ, SCORCH, FINISHER, then
-//      LUFS METER reads the finished master;
-//   3. the chain goes on the master in one undo step "Insta-Master" (Model/InstaMasterRack.swift:
-//      a second press sets the same plug-ins again; the master's own Audio FX keep their places),
-//      with the master fader at 0 dB so the master lands where it was measured;
-//   4. the show (Model/InstaMasterShow.swift): each plug-in's own window opens in chain order and its
-//      knobs, switches and pages move to the settings, a control at a time, as an engineer works
-//      them; the window (UI/InstaMasterWindow.swift) shrinks to a strip above them, then the verdict.
-// Cancel (the window's key or Esc) stops it before step 3 and nothing changes; SKIP during the show
-// jumps every plug-in to its setting. Pressing again listens again with FINISHER's CHARACTER,
-// LOUDNESS TARGET and reference as now set.
+// One press masters the song with the stock plug-ins it needs (Engine/InstaMasterChain.swift):
+//   1. listening: the song is rendered from bar 1 to the Song End marker, faster than real time,
+//      with the chain (and everything after it) left out and the master fader at 0 dB, so the
+//      render is exactly what the chain receives. Cancel (or Esc) here changes nothing;
+//   2. engineer mode, straight after: off the main thread each plug-in is decided from the song as
+//      the one before leaves it (left out when the song doesn't need it) and run over the render;
+//      each one goes on the master the moment it is decided (Model/InstaMasterRack.swift: the first
+//      as the undo step "Insta-Master", master fader 0 dB, the rest joining that step; a second press
+//      sets the same plug-ins again; the master's own Audio FX keep their places) and the show
+//      (Model/InstaMasterShow.swift) opens its window and moves its controls to the setting while
+//      the next is decided. The window (UI/InstaMasterWindow.swift) is a strip above them; SKIP sets
+//      everything at once; an undo stops it all and takes the chain off;
+//   3. the verdict card. Pressing again listens again with FINISHER's CHARACTER, LOUDNESS TARGET and
+//      reference as now set.
 
 extension Session {
     func instaMaster() {
-        guard instaMasterShow == nil else { return }
+        guard instaMasterShow == nil, instaMasterBuildNow == nil else { return }
         guard let seconds = songRenderSeconds() else { flash("INSTA-MASTER NEEDS A SONG — THE SONG IS EMPTY"); return }
         if waitsForExport("INSTA-MASTER") { return }
         let rack = project.master.rack
@@ -55,44 +53,53 @@ extension Session {
                 self.instaMasterStopped(cancelled: self.renderJob?.cancelling == true, why: "THE SONG DID NOT RENDER")
                 return
             }
-            self.renderJob?.title = "INSTA-MASTER — BUILDING THE CHAIN"
-            self.instaMasterRun.working()
-            self.instaMasterBuild(wav: wav, sampleRate: rate, finisherValues: finisherValues, extras: extras)
+            // Listening is over: engineer mode starts now, each plug-in opening as it is decided.
+            self.endRender()
+            self.instaMasterBuild(wav: wav, sampleRate: rate, finisherValues: finisherValues, extras: extras, rack: rack)
         }
     }
 
-    /// Main thread, after the render: decides and runs the chain off the main thread, then puts
-    /// it on the master.
-    private func instaMasterBuild(wav: URL, sampleRate rate: Double, finisherValues: [Double], extras: KitExtras) {
+    /// Main thread, after the render: the show starts at once while the chain is decided off the
+    /// main thread, stage by stage; each stage goes on the master the moment it is decided and its
+    /// window opens when the show reaches it.
+    private func instaMasterBuild(wav: URL, sampleRate rate: Double, finisherValues: [Double], extras: KitExtras, rack: Rack) {
         let run = instaMasterRun
         let refSpectrum = extras.numbers["refSpectrum"], reference = Finisher.Dynamics(extras.numbers["refDynamics"])
+        let build = InstaMasterBuild(rack: rack, extras: extras)
+        // Where each plug-in's controls start in the show: what a reused one plays now.
+        for i in InstaMasterRack.chainIndices(rack) {
+            guard let slot = rack.slots[i], let t = slot.source.internalTypeID else { continue }
+            build.before[t] = (engine.stockInstance(for: slot.instanceID) as? KitInstance)?.model.state ?? KitState.decoded(slot.auState)
+        }
+        instaMasterBuildNow = build
+        run.engineerMode()
+        if !UIAccessibility.isReduceMotionEnabled {
+            let show = InstaMasterShow(session: self, finished: { [weak self] in self?.instaMasterShowEnded() },
+                                       undone: { [weak self] in run.requestCancel(); self?.instaMasterAbandoned() })
+            instaMasterShow = show
+            show.start()
+        }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let buffer = AudioClipStore.decode(wav, to: rate)
             try? FileManager.default.removeItem(at: wav)
-            var decided = 0
             let result = buffer.flatMap { b in
                 InstaMasterChain.master(left: b.left, right: b.right, frames: b.frames, sampleRate: rate, finisherValues: finisherValues,
                                         referenceSpectrum: refSpectrum, reference: reference,
                                         cancelled: { run.cancelRequested },
-                                        progress: { stage in
-                                            decided += 1
-                                            let share = Double(decided) / Double(InstaMasterChain.order.count)
-                                            DispatchQueue.main.async { [weak self] in
-                                                run.add(stage)
-                                                self?.renderProgress(0.8 + 0.2 * share)
-                                            }
-                                        })
+                                        progress: { stage in DispatchQueue.main.async { self?.instaMasterAdd(stage) } })
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                if run.cancelRequested || self.renderJob?.cancelling == true { self.instaMasterStopped(cancelled: true, why: ""); return }
+                if run.cancelRequested { if self.instaMasterBuildNow != nil { self.instaMasterAbandoned() }; return }
                 guard let result else {
-                    self.instaMasterStopped(cancelled: false,
-                                            why: buffer == nil ? "THE RENDER COULD NOT BE READ" : "IT HEARD NOTHING — THE SONG IS SILENT")
+                    self.instaMasterShow?.stop()
+                    self.instaMasterShow = nil
+                    self.instaMasterBuildNow = nil
+                    run.fail(buffer == nil ? "INSTA-MASTER STOPPED — THE RENDER COULD NOT BE READ"
+                                           : "INSTA-MASTER STOPPED — IT HEARD NOTHING — THE SONG IS SILENT")
                     return
                 }
-                self.endRender()
-                self.applyInstaMaster(result, extras: extras)
+                self.instaMasterDecided(result)
             }
         }
     }
@@ -107,38 +114,46 @@ extension Session {
         }
     }
 
-    /// The decided chain onto the master: one undo step, master fader at 0 dB. Then the show
-    /// (Model/InstaMasterShow.swift): each plug-in's window opens and its controls move to it.
-    private func applyInstaMaster(_ result: InstaMasterChain.Result, extras: KitExtras) {
-        let rack = project.master.rack
-        var chain: [RackSlot] = []
-        var acts: [InstaMasterShow.Act] = []
-        var finisherID: UUID?
-        for stage in result.stages {
-            let isFinisher = stage.typeID == InstaMasterChain.finisher
-            let values = isFinisher ? result.finisherValues : InstaMasterChain.values(stage.typeID, stage.values)
-            let state = InstaMasterChain.state(stage.typeID, values, extras: isFinisher ? extras : KitExtras())
-            let reused = InstaMasterRack.reusable(rack, typeID: stage.typeID)
-            var slot = reused ?? RackSlot(source: .internalModule(typeID: stage.typeID), parameters: [:])
-            // Where the show starts its controls: what the plug-in plays now, or its defaults if new.
-            let before = reused.flatMap { (engine.stockInstance(for: $0.instanceID) as? KitInstance)?.model.state }
-                ?? KitState.decoded(reused?.auState)
-                ?? InstaMasterChain.state(stage.typeID, InstaMasterChain.values(stage.typeID, [:]), extras: state.extras)
-            slot.auState = state.encoded()
-            slot.bypassed = false
-            slot.dryWet = 1
-            slot.modulePresetName = InstaMasterChain.slotMark
-            if isFinisher { finisherID = slot.instanceID }
-            chain.append(slot)
-            acts.append(InstaMasterShow.Act(instanceID: slot.instanceID, typeID: stage.typeID, target: state, saved: slot.auState,
-                                            start: before, wasOpen: openPluginWindows.contains(slot.instanceID)))
+    /// One stage decided: onto the master at once (the first as the undo step "Insta-Master", the
+    /// rest joining that same step, so one undo takes the whole chain off), then into the show.
+    private func instaMasterAdd(_ stage: InstaMasterChain.Stage) {
+        guard let build = instaMasterBuildNow, !instaMasterRun.cancelRequested else { return }
+        // An undo since the last stage took the chain off: stop deciding.
+        guard build.intact(project.master.rack) else { instaMasterRun.requestCancel(); instaMasterAbandoned(); return }
+        let isFinisher = stage.typeID == InstaMasterChain.finisher
+        let state = InstaMasterChain.state(stage.typeID, stage.full, extras: isFinisher ? build.extras : KitExtras())
+        let reused = InstaMasterRack.reusable(build.rack, typeID: stage.typeID)
+        var slot = reused ?? RackSlot(source: .internalModule(typeID: stage.typeID), parameters: [:])
+        slot.auState = state.encoded()
+        slot.bypassed = false
+        slot.dryWet = 1
+        slot.modulePresetName = InstaMasterChain.slotMark
+        let wasOpen = openPluginWindows.contains(slot.instanceID)
+        build.chain.append(slot)
+        let rackNow = InstaMasterRack.applied(build.rack, chain: build.chain)
+        if build.chain.count == 1 {
+            edit("Insta-Master") { p in
+                p.master.rack = rackNow
+                p.master.faderDecibels = 0
+                p.master.pan = 0
+            }
+        } else {
+            var p = project
+            p.master.rack = rackNow
+            commit(p)
         }
-        edit("Insta-Master") { p in
-            p.master.rack = InstaMasterRack.applied(p.master.rack, chain: chain)
-            p.master.faderDecibels = 0
-            p.master.pan = 0
-        }
-        instaMasterRun.applied(result, finisherID: finisherID)
+        instaMasterRun.add(stage)
+        let start = build.before[stage.typeID]
+            ?? InstaMasterChain.state(stage.typeID, InstaMasterChain.values(stage.typeID, [:]), extras: state.extras)
+        instaMasterShow?.add(InstaMasterShow.Act(instanceID: slot.instanceID, typeID: stage.typeID, target: state, saved: slot.auState,
+                                                 start: start, wasOpen: wasOpen))
+    }
+
+    /// The whole chain decided: the verdict waits for the show to reach the end.
+    private func instaMasterDecided(_ result: InstaMasterChain.Result) {
+        guard let build = instaMasterBuildNow else { return }
+        let finisherID = build.chain.first { $0.source.internalTypeID == InstaMasterChain.finisher }?.instanceID
+        instaMasterRun.decided(result, finisherID: finisherID)
         // FINISHER's status line says what Insta-Master did.
         if let finisherID, let inst = engine.stockInstance(for: finisherID) as? KitInstance {
             let fm = result.finisher
@@ -146,18 +161,29 @@ extension Session {
             inst.model.status = "Insta-Master · " + String(format: "heard %.1f LUFS · ", result.heardLUFS) + what
                 + String(format: " · gain %+.1f dB · lands %.1f LUFS", fm.gain, result.verdict.lufs)
         }
-        // Reduce Motion: no hands on the controls; the verdict shows at once.
-        guard !UIAccessibility.isReduceMotionEnabled else { instaMasterRun.finish(); return }
-        let show = InstaMasterShow(session: self, acts: acts) { [weak self] in
-            self?.instaMasterShow = nil
-            self?.instaMasterRun.finish()
-        }
-        instaMasterShow = show
-        show.start()
+        if let show = instaMasterShow { show.allAdded() } else { instaMasterShowEnded() }
     }
 
-    /// The window's SKIP key (or Esc) while the plug-ins are worked: every plug-in to its setting at
-    /// once, straight to the verdict. The chain is already on the master either way.
+    /// The show played every plug-in (or was skipped): the verdict, once the chain is all decided.
+    private func instaMasterShowEnded() {
+        instaMasterShow = nil
+        if instaMasterRun.verdict != nil {
+            instaMasterBuildNow = nil
+            instaMasterRun.finish()
+        }
+    }
+
+    /// Stopped by an undo while it worked: the undo has already taken the chain off.
+    private func instaMasterAbandoned() {
+        instaMasterShow?.stop()
+        instaMasterShow = nil
+        instaMasterBuildNow = nil
+        instaMasterOpen = false
+        flash("INSTA-MASTER STOPPED · UNDONE")
+    }
+
+    /// The strip's SKIP key (or Esc) during engineer mode: every plug-in on the master to its
+    /// setting at once; the rest of the chain goes on as it is decided, then the verdict.
     func skipInstaMasterShow() {
         instaMasterShow?.stop()
     }
@@ -172,5 +198,24 @@ extension Session {
     func exportInstaMaster() {
         instaMasterOpen = false
         bounceMix()
+    }
+}
+
+/// One Insta-Master press while its chain is decided (main thread): the master's rack before it,
+/// FINISHER's extras, where the reused plug-ins start, and the chain so far.
+final class InstaMasterBuild {
+    let rack: Rack
+    let extras: KitExtras
+    var before: [String: KitState] = [:]
+    var chain: [RackSlot] = []
+
+    init(rack: Rack, extras: KitExtras) {
+        self.rack = rack
+        self.extras = extras
+    }
+
+    /// The chain so far still on the master as put there (no undo since).
+    func intact(_ master: Rack) -> Bool {
+        chain.allSatisfy { slot in master.slot(withInstance: slot.instanceID)?.slot.auState == slot.auState }
     }
 }
