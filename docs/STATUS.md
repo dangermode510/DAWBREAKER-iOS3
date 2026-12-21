@@ -23,6 +23,20 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
 - No plug-in is ever bypassed or taken out of the sound for latency. Monitored audio and armed MIDI
   tracks still play without the compensation wait.
 
+## What changed (2026-12-21): Learn MIDI straight from a third-party plug-in's own screen
+
+- With **Learn MIDI** on (Command-L), grab any knob, slider or switch in a third-party AUv3 plug-in's
+  own window, then move a knob, fader or pad on your MIDI controller: that controller now drives the
+  plug-in's control. Before, only the host's control cards and generic control list could be learned.
+- The notice at the top names the plug-in and its control (for example **DELAY · TIME**) as soon as
+  the control is grabbed, and **Settings › MIDI › Controller Assignments** lists the new assignment.
+- Plug-ins that mark when a control is grabbed are followed exactly. For the rest, one control moving
+  on its own while the window is open counts; a preset change (many controls at once) and a control
+  that its automation lane is playing back never take over Learn.
+- The learned control drives the plug-in directly: the controller's messages are taken off before the
+  plug-in's own MIDI input, its window follows, Latch automation writes it and each move is one undo
+  step, as for every other learned control. Picking a modulation target works the same way.
+
 ## What changed (2026-12-21): PRISM EQ dynamic and spectral controls slide out to the right
 
 - In **PRISM EQ**, the band card keeps one height. Turning on **Dynamic** slides the dynamics out to

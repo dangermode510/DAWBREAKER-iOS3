@@ -234,6 +234,30 @@ enum MIDILearnRules {
     }
 }
 
+/// Learn from a third-party plug-in's own screen: which reports from its parameter tree mean a
+/// hand grabbed that control (so Learn MIDI and modulation picks follow it), and which are the
+/// plug-in or the song moving it.
+enum PluginGrab {
+    enum Report: Equatable {
+        /// The plug-in marked the start of a hand gesture on one control.
+        case touch
+        /// Controls whose value changed in one main-thread turn (nil: too many to list).
+        case moved(count: Int?)
+    }
+
+    /// - A gesture mark is always a grab.
+    /// - Plug-ins that mark gestures are believed: their plain value changes are never grabs.
+    /// - Otherwise one control changing on its own, with the plug-in's window up and no lane
+    ///   playing that control back, is a grab. Several at once is a preset load.
+    static func isGrab(_ report: Report, marksGestures: Bool, windowShowing: Bool, lanePlaying: Bool) -> Bool {
+        switch report {
+        case .touch: return true
+        case .moved(let count):
+            return count == 1 && !marksGestures && windowShowing && !lanePlaying
+        }
+    }
+}
+
 /// Transport assignments, kept for the whole app (every project).
 enum MIDILearnStore {
     static let key = "DAWBREAKER.App.MIDICommandAssignments"
