@@ -175,8 +175,24 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         lastHostPoint = nil
     }
 
+    /// The drawn glyph stands for the pointer: over an editor, or through a press that began with
+    /// the glyph showing (an editor's hover can end while a click drags across it).
+    private var glyphOwnsPointer: Bool {
+        session?.pointerWindow != nil || (renderedID != nil && CursorEngine.shared.latch.isHeld)
+    }
+
+    /// A trackpad / mouse press moved (PressDownTracker): iPadOS sends no hover while the button
+    /// is down, so the drawn glyph is carried along with the press, a trim, fade or knob turn
+    /// included. Only the layer moves: no claim, hit test or style request per step.
+    func pressMoved(to p: CGPoint) {
+        guard p != lastLocation else { return }
+        lastLocation = p
+        guard renderedID != nil else { return }
+        updateEditorGlyph()
+    }
+
     private func updateEditorGlyph() {
-        guard let window, let p = lastLocation, session?.pointerWindow != nil,
+        guard let window, let p = lastLocation, glyphOwnsPointer,
               session?.toolBubble == nil, !overMixer(p),
               let kind = shown(at: p) else {
             hideEditorGlyph()
@@ -230,7 +246,8 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         }
         // Bind suppression to the actual hit view rather than relying on UIWindow alone.
         // Reuse the interaction; no repeated hit tests at an unchanged point.
-        if shapeChanged || lastHostPoint != p || editorHost?.window !== window {
+        // While pressed the host stays the view the press began on (iPadOS keeps its style).
+        if shapeChanged || (!PressDown.isDown && lastHostPoint != p) || editorHost?.window !== window {
             lastHostPoint = p
             let hit = window.hitTest(p, with: nil)
             let host = hit === window ? nil : hit
@@ -420,7 +437,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     private var lastCustomStyle: (kind: CursorKind, size: CursorStyle, pointer: UIPointerStyle)?
 
     func pointerInteraction(_ interaction: UIPointerInteraction, styleFor region: UIPointerRegion) -> UIPointerStyle? {
-        if renderedID != nil, let p = lastLocation, session?.pointerWindow != nil, !overMixer(p) {
+        if renderedID != nil, let p = lastLocation, glyphOwnsPointer, !overMixer(p) {
             if CmdReadout.shared.on { CmdReadout.shared.log("iPad style: hidden for editor glyph") }
             return UIPointerStyle.hidden()
         }
@@ -616,8 +633,11 @@ final class PressDownTracker: UIGestureRecognizer {
         PressDown.set(touches.count)
     }
     override func touchesMoved(_ t: Set<UITouch>, with event: UIEvent) {
+        guard let f = first, t.contains(f) else { return }
+        // A click-drag: the drawn pointer goes where the iPad pointer goes.
+        if PressDown.kind == .pointer { ToolCursor.shared.pressMoved(to: f.location(in: nil)); return }
         // A finger that slides off before holding is a swipe: it never drags a clip.
-        guard let f = first, t.contains(f), PressDown.kind == .finger, !PressDown.swiped else { return }
+        guard PressDown.kind == .finger, !PressDown.swiped else { return }
         let p = f.location(in: nil)
         if EditDragRule.isSwipe(heldFor: PressDown.heldFor, moved: Double(hypot(p.x - firstAt.x, p.y - firstAt.y))) {
             PressDown.markSwiped()

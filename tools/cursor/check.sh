@@ -42,6 +42,8 @@ rule '! grep -q "addSubview\|UIImageView" "$tc" "$app/UI/CursorEngine.swift"' "c
 rule '! grep -rq "CursorEngine\|ToolCursor" "$app/Engine"' "nothing on the audio side may touch the cursor"
 rule 'grep -q "if PressDown.kind == .pointer { ToolCursor.shared.pressBegan() }" "$tc"' "a trackpad press must hold its shape"
 rule 'grep -q "ToolCursor.shared.pressEnded()" "$tc"' "letting go must free the shape"
+rule 'grep -q "if PressDown.kind == .pointer { ToolCursor.shared.pressMoved(to: f.location(in: nil)); return }" "$tc"' "a click-drag must carry the drawn pointer with it (trim, fade, knob turn)"
+rule 'grep -q "renderedID != nil && CursorEngine.shared.latch.isHeld" "$tc"' "a press that began with the drawn pointer keeps it when the editor hover ends"
 rule 'grep -q "PointerMoveWatcher(target: self, action: #selector(pointerMoved(_:)))" "$tc"' "the window must watch pointer moves so a stuck shape lets go"
 rule '[ $(grep -c "live: true)" "$region" "$grid" "$lane" "$ae" | grep -c ":1") -eq 4 ]' "every editor hover that reports per move must claim live (CursorFreshness)"
 rule 'grep -q "return FixedCursorRule.shown(claim: hovered, tool: shownTool, resizeHandle: ToolCursor.resizePointer)" "$tc"' "Fixed cursor shapes must show the tool, controls and borders (FixedCursorRule)"
