@@ -12,7 +12,7 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
 
 - The Tracks ruler's context menu (chords, markers, Swap Section With, Move Section To) and its
   tick and marker drawing are split into smaller pieces so the iPad compiler can check them; the
-  piano roll's ghost notes use explicit sizes. Nothing looks or works differently.
+  piano roll's note and ghost outlines use explicit sizes. Nothing looks or works differently.
 
 ## What changed (2026-12-21): Freeze loop in Q-Sampler
 

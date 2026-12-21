@@ -126,7 +126,7 @@ struct NoteGrid: View {
     private func lassoHits(_ l: CGRect) -> [MidiNote] {
         region.notes.filter { n in
             let s = region.startBeats + n.startBeats - region.offsetBeats
-            return CGRect(x: x(forBeat: s), y: y(forPitch: n.pitch), width: CGFloat(n.lengthBeats * ppb), height: rowH).intersects(l)
+            return CGRect(x: x(forBeat: s), y: y(forPitch: n.pitch), width: CGFloat(n.lengthBeats * ppb), height: CGFloat(rowH)).intersects(l)
         }
     }
 
@@ -315,7 +315,7 @@ struct NoteGrid: View {
                     let black = RollGeometry.isBlackKey(p)
                     var c = black ? Hardware.wash(0.02) : Hardware.wash(0.05)
                     if inScale { c = p % 12 == root ? Hardware.capAmber.opacity(0.10) : Hardware.wash(0.09) }
-                    ctx.fill(Path(CGRect(x: 0, y: yy, width: sz.width, height: rowH - 0.5)), with: .color(c))
+                    ctx.fill(Path(CGRect(x: 0, y: yy, width: sz.width, height: CGFloat(rowH) - 0.5)), with: .color(c))
                 }
                 // Region bounds shaded; outside is dim (with several clips, the gaps between them too).
                 var lit: CGFloat = 0
@@ -372,7 +372,7 @@ struct NoteGrid: View {
                     for n in clip.playbackNotes {
                         guard let was = stored[n.id], abs(was - n.startBeats) > 1e-6 else { continue }
                         let s = clip.startBeats + n.startBeats - clip.offsetBeats
-                        let r = CGRect(x: x(forBeat: s), y: y(forPitch: n.pitch - clip.params.transpose) + 1, width: max(3, CGFloat(n.lengthBeats * ppb) - 1), height: rowH - 2)
+                        let r = CGRect(x: x(forBeat: s), y: y(forPitch: n.pitch - clip.params.transpose) + 1, width: max(CGFloat(3), CGFloat(n.lengthBeats * ppb) - 1), height: CGFloat(rowH) - 2)
                         guard r.maxX >= 0, r.minX <= sz.width, r.maxY >= rulerHeight, r.minY <= sz.height else { continue }
                         outlines.addRoundedRect(in: r, cornerSize: CGSize(width: 2, height: 2))
                     }
@@ -382,7 +382,7 @@ struct NoteGrid: View {
                     let sel = selected.contains(n.id)
                     if sel { selectedNotes.append(n) }
                     let s = region.startBeats + n.startBeats - region.offsetBeats
-                    let r = CGRect(x: x(forBeat: s), y: y(forPitch: n.pitch) + 1, width: max(3, CGFloat(n.lengthBeats * ppb) - 1), height: rowH - 2)
+                    let r = CGRect(x: x(forBeat: s), y: y(forPitch: n.pitch) + 1, width: max(CGFloat(3), CGFloat(n.lengthBeats * ppb) - 1), height: CGFloat(rowH) - 2)
                     guard r.maxX >= 0, r.minX <= sz.width, r.maxY >= rulerHeight, r.minY <= sz.height else { continue }
                     // Coloured by velocity, soft = purple/blue … hard = red (Model/VelocityColours.swift);
                     // read from the note each draw, so every velocity edit shows at once. Selected:
@@ -445,7 +445,7 @@ struct NoteGrid: View {
                 // preview is visual only; it never edits the region or enters undo history.
                 if let note = hoverNote, case .none = drag {
                     let r = CGRect(x: x(forBeat: note.beat), y: y(forPitch: note.pitch) + 1,
-                                   width: max(3, CGFloat(note.length * ppb) - 1), height: rowH - 2)
+                                   width: max(CGFloat(3), CGFloat(note.length * ppb) - 1), height: CGFloat(rowH) - 2)
                     let outline = Path(roundedRect: r, cornerRadius: 2)
                     ctx.fill(outline, with: .color(Hardware.accent.opacity(0.20)))
                     ctx.stroke(outline, with: .color(Hardware.accent.opacity(0.85)), lineWidth: 1)
@@ -455,7 +455,7 @@ struct NoteGrid: View {
                     let len = session.stampLength(snap: newNoteLength)
                     // Exactly where the lift puts them (Scale Lock fits them the same way).
                     for p in Set(stampNotes(at).map(\.pitch)) {
-                        let r = CGRect(x: x(forBeat: at.beat), y: y(forPitch: p) + 1, width: max(3, CGFloat(len * ppb) - 1), height: rowH - 2)
+                        let r = CGRect(x: x(forBeat: at.beat), y: y(forPitch: p) + 1, width: max(CGFloat(3), CGFloat(len * ppb) - 1), height: CGFloat(rowH) - 2)
                         ctx.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(Hardware.accent.opacity(0.25)))
                         ctx.stroke(Path(roundedRect: r, cornerRadius: 2), with: .color(Hardware.accent), lineWidth: p == at.root ? 1.6 : 1)
                     }
