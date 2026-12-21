@@ -16,7 +16,7 @@ import SwiftUI
 
 enum KitEffects {
     static let all: [KitDefinition] = {
-        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, spaces, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust, fracture, motionPad, phantom, memory, afterlife, impact, pulse, resonance, scorch, hush, lockstep, spectralPress,
+        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, spaces, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust, fracture, motionPad, phantom, memory, afterlife, impact, pulse, resonance, scorch, hush, lockstep, spectralPress, micCheck,
                                      levelMeter, exciter, chorus, flanger, phaser, ensemble, lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
                                      outpost, ConsoleEChannel.definition] + VintageEQStock.all + StudioFXSuite.all + VintageCompressors.all
         // The main-thread parameter writer must know every original stock ID,
@@ -584,6 +584,26 @@ enum KitEffects {
                               sections: [KitSection("ALIGN", [.big("ls.delay"), .knob("ls.rotate"), .toggle("ls.invert")])],
                               effect: { LockstepDSP() })
         d.accent = Color(red: 0.30, green: 0.96, blue: 0.36)
+        return d
+    }()
+
+    // MARK: MIC CHECK
+
+    static let micCheck: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.miccheck", name: "MIC CHECK",
+                              subtitle: "Microphone modeller · 74 large and small mics, distance, axis, tube and iron",
+                              kind: .audioEffect, category: .channelStrip,
+                              tags: ["mic", "microphone", "mic modeller", "mic modeler", "mic emulation", "microphone emulation", "condenser",
+                                     "tube mic", "ribbon", "dynamic", "large diaphragm", "small diaphragm", "proximity", "vocal", "voice",
+                                     "drums", "kick", "snare", "guitar cab", "overheads", "broadcast", "podcast"],
+                              params: MicCheck.params,
+                              sections: [KitSection("MIC", [.stepKnob("miccheck.mic"), .keys("miccheck.pattern")]),
+                                         KitSection("PLACEMENT", [.big("miccheck.distance"), .knob("miccheck.axis"), .keys("miccheck.lowcut")]),
+                                         KitSection("CHARACTER", [.knob("miccheck.drive"), .keys("miccheck.source")]),
+                                         KitSection("OUTPUT", [.knob("miccheck.mix"), .knob("miccheck.output")])],
+                              effect: { MicCheckDSP() })
+        d.accent = SpatialFXTint.rose.color
+        d.face = { MicCheckFaces.face($0) }
         return d
     }()
 

@@ -130,6 +130,7 @@ enum PluginBlurb {
         "danger.spaces": "Checks how your mix translates to rooms and speakers",
         "danger.lockstep": "Lines a track up in time with another",
         "danger.hush": "Removes background noise and room sound",
+        "danger.miccheck": "Makes a take sound like 74 other microphones",
         "danger.outpost": "Sends the track out to outboard gear and back",
         "danger.studiogain": "Volume, pan, phase and mono switches",
         "danger.studiotestoscillator": "Makes a test tone for checking levels",

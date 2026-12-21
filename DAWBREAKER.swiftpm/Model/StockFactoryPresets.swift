@@ -375,7 +375,7 @@ enum StockFactoryPresets {
             ("Side Only Smoothing", ["defuse.mode": 4, "defuse.depth": 6, "defuse.sharp": 50, "defuse.select": 40, "defuse.low": 800]),
             ("Harsh Bus Smoothing", ["defuse.mode": 2, "defuse.depth": 4, "defuse.sharp": 40, "defuse.select": 50, "defuse.low": 2000,
                                      "defuse.high": 10_000]),
-        ]) + timebomb + newEffects + modulationFX + vintageCompressors + superSampler + shapeshift + dust + fracture + motionPad + phantom + memory + afterlife + impact + pulse + resonance + scorch + hush + lockstep + spectralPress
+        ]) + timebomb + newEffects + modulationFX + vintageCompressors + superSampler + shapeshift + dust + fracture + motionPad + phantom + memory + afterlife + impact + pulse + resonance + scorch + hush + lockstep + spectralPress + micCheck
 
     /// SUPER SAMPLER (2026-12-01): 100 presets in seven folders. Each names only what differs from
     /// the defaults (RATE on at 16 kHz with anti-alias, sinc and reconstruction; every other stage off).
@@ -1166,6 +1166,47 @@ enum StockFactoryPresets {
             ("Room Mic to Close Mics", ["ls.delay": -8.7]),
             ("Amp Against DI", ["ls.delay": -1.2, "ls.rotate": -35]),
         ])
+
+    /// MIC CHECK (2026-12-21): the microphone and placement for a job. Each preset names only what
+    /// differs from the defaults (BIG BOTTLE at 15 cm on axis, recorded on a flat mic, DRIVE 10 %).
+    static let micCheck: [StockFactoryPreset] = {
+        func mic(_ name: String) -> Double { Double(MicCheck.models.firstIndex { $0.name == name } ?? 0) }
+        return set(MicCheck.typeID, "Vocals", [
+            ("Big Tube Lead", ["miccheck.mic": mic("BIG BOTTLE"), "miccheck.distance": 12]),
+            ("Glossy Rap Vocal", ["miccheck.mic": mic("HEAT SINK"), "miccheck.distance": 8, "miccheck.drive": 20]),
+            ("Airy Pop Vocal", ["miccheck.mic": mic("SILK TUBE"), "miccheck.distance": 15]),
+            ("Smooth R&B Close", ["miccheck.mic": mic("VELVET TUBE"), "miccheck.distance": 5, "miccheck.lowcut": 1]),
+            ("Dark Ballad", ["miccheck.mic": mic("GRAND TUBE"), "miccheck.distance": 20]),
+            ("Vintage Soul", ["miccheck.mic": mic("WARM HALO"), "miccheck.drive": 45]),
+            ("Studio Standard", ["miccheck.mic": mic("FET STANDARD"), "miccheck.distance": 15]),
+            ("Rock Scream", ["miccheck.mic": mic("WORKHORSE"), "miccheck.distance": 3, "miccheck.drive": 55]),
+        ]) + set(MicCheck.typeID, "Voice and Podcast", [
+            ("Late Night Radio", ["miccheck.mic": mic("RADIO DYNAMIC"), "miccheck.distance": 4]),
+            ("Even Broadcast", ["miccheck.mic": mic("TALK DYNAMIC"), "miccheck.distance": 6]),
+            ("Velvet Narrator", ["miccheck.mic": mic("RIBBON SPEECH"), "miccheck.distance": 10]),
+            ("Phone Take Rescue", ["miccheck.mic": mic("VELVET TUBE"), "miccheck.source": 2]),
+            ("Stage Mic to Studio", ["miccheck.mic": mic("SILK TUBE"), "miccheck.source": 1]),
+        ]) + set(MicCheck.typeID, "Drums", [
+            ("Kick Click", ["miccheck.mic": mic("EGG KICK"), "miccheck.distance": 5]),
+            ("Kick Scoop", ["miccheck.mic": mic("SCOOP KICK"), "miccheck.distance": 8]),
+            ("Snare Crack", ["miccheck.mic": mic("CRACK SNARE"), "miccheck.distance": 4]),
+            ("Workhorse Snare", ["miccheck.mic": mic("WORKHORSE"), "miccheck.distance": 4, "miccheck.axis": 20]),
+            ("Tom Punch", ["miccheck.mic": mic("TOM DYNAMIC"), "miccheck.distance": 5]),
+            ("Clean Overheads", ["miccheck.mic": mic("OVERHEAD PENCIL"), "miccheck.distance": 60, "miccheck.drive": 0]),
+            ("Hats Off Axis", ["miccheck.mic": mic("SHIMMER PENCIL"), "miccheck.distance": 20, "miccheck.axis": 45]),
+        ]) + set(MicCheck.typeID, "Instruments", [
+            ("Guitar Cab Ribbon", ["miccheck.mic": mic("STEEL RIBBON"), "miccheck.distance": 6]),
+            ("Guitar Cab Edge", ["miccheck.mic": mic("FLAT FACE SILVER"), "miccheck.distance": 3, "miccheck.axis": 30]),
+            ("Bass Cab", ["miccheck.mic": mic("PUNCH FET"), "miccheck.distance": 10]),
+            ("Acoustic Guitar", ["miccheck.mic": mic("SMOOTH PENCIL"), "miccheck.distance": 25]),
+            ("Piano Pair Feel", ["miccheck.mic": mic("SQUARE FET VINTAGE"), "miccheck.distance": 30, "miccheck.pattern": 2]),
+            ("Horns", ["miccheck.mic": mic("TWIN RIBBON"), "miccheck.distance": 40]),
+        ]) + set(MicCheck.typeID, "Lo-Fi", [
+            ("Crystal Radio", ["miccheck.mic": mic("CRYSTAL"), "miccheck.drive": 60]),
+            ("Old Broadcast", ["miccheck.mic": mic("BROADCAST TUBE"), "miccheck.drive": 70, "miccheck.lowcut": 2]),
+            ("Through the Foam", ["miccheck.mic": mic("STUDIO DYNAMIC FOAM"), "miccheck.axis": 30]),
+        ])
+    }()
 
     /// HUSH (2026-12-01): voice and dialog clean-up. Each preset names only what differs from the
     /// defaults (DENOISE 12 dB following the noise, SENSITIVITY 0, ADAPT 5 %, DEREVERB off, ROOM

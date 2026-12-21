@@ -55,7 +55,7 @@ enum Taper {
         if rest.hasPrefix(" µs") { v /= 1000 }
         return v * sign
     }
-    static let units = ["%", "dB", "Hz", "ms", "µs", " s", "st", "ct", "oct", ":1", "°", "×", "bit", "Q ", " m", "ips", "rpm", "Ω", "voice", "stage", "taps", "cents", "semitones", "BPM", " /s", "LUFS"]
+    static let units = ["%", "dB", "Hz", "ms", "µs", " s", "st", "ct", "oct", ":1", "°", "×", "bit", "Q ", " m", " cm", "ips", "rpm", "Ω", "voice", "stage", "taps", "cents", "semitones", "BPM", " /s", "LUFS"]
     /// A readout that is a name rather than a quantity (a note value, a vowel, a pan position).
     static func isName(_ text: String) -> Bool {
         text.range(of: #"^(FREE|OFF|OUT|MONO|AUTO|HOLD|C|[LR] ?[0-9]+( %)?|[0-9]+/[0-9]+[TD.]?|[0-9]+ BARS?|1 BAR|[AEIOU](–[AEIOU] [0-9]+%)?)$"#, options: .regularExpression) != nil

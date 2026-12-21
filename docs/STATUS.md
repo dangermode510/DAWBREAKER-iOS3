@@ -6,7 +6,31 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-21): Plug-in windows take any shape; PRISM EQ's More widens its card
+prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+
+## What changed (2026-12-21): Mic Check microphone modeller
+
+- **MIC CHECK** is a new stock Audio FX (Library › INTERNAL › Audio FX › Channel Strip). It makes
+  a take sound as if it had been recorded on another microphone: 74 models, 38 large-diaphragm and
+  36 small-diaphragm, in eight collections (Tube Classics, Broadcast House, Studio Row, FET
+  Standards, City Room, Instrument Classics, Broadcast Instruments, Drum Pack). Each has its own
+  picture, a line on its sound, and its own tone, pattern and body (tube, FET with transformer,
+  clean, dynamic, ribbon, crystal).
+- Pick a mic from the picture grid, the LARGE and SMALL collection rows, or step through them
+  with ‹ ›. The screen draws what the take gets from the chosen mic at the current settings.
+- **Distance** (2–60 cm) brings in the bass build-up of close singing and thins out far away,
+  following each pattern; **Off axis** (0–90°) darkens the top; **Pattern** lets multi-pattern
+  mics play cardioid, omni or figure 8; **Low cut** 75 or 150 Hz.
+- **Recorded on** corrects for the mic the take was really recorded on: a flat mic, a stage
+  dynamic, or a phone or tablet's built-in mic.
+- **Drive** adds the mic's own body: tube warmth, transformer weight or crystal grit, worked at
+  twice the sample rate so it stays clean of aliasing. **Mix** and **Output** finish it.
+- Switching mics while playing cross-fades with no click. 29 presets (Vocals, Voice and Podcast,
+  Drums, Instruments, Lo-Fi). About 0.5 % CPU; 23 samples of delay, compensated.
+- The models are tone shapes built from each type's response, not measurements of real units.
+- Untested on iPad.
+
+## What changed (2026-12-21): Plug-in windows take any shape; PRISM EQ's More widens its card
 
 - **Any window shape.** Windows of the drawn plug-in faces (every stock Audio FX and MIDI FX face
   and PRISM EQ) open at their usual shape, then resize by width or height alone from the left,
@@ -23,8 +47,6 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-21):
 - **PRISM EQ:** the analyzer's 90 dB range (the default) now reaches −90 dB at the foot of the
   graph, labelled every 10 dB (it went to −96 with labels every 24 dB).
 - Untested on iPad.
-
-## What changed (date): short title".
 
 ## What changed (2026-12-21): One tap picks one clip; plug-ins inside a 500 RACK never shared
 

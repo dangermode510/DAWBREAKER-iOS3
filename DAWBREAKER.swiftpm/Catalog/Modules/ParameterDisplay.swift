@@ -351,6 +351,8 @@ enum ParameterDisplay {
         l["ls.rotate"] = { _, v, _ in String(format: "%+.0f°", v) }
         l["ls.delay"] = { _, v, _ in String(format: "%+.2f ms", v) }
         l["hush.decay"] = { _, v, _ in seconds(v) }
+        l["miccheck.distance"] = { _, v, _ in String(format: v < 9.95 ? "%.1f cm" : "%.0f cm", v) }
+        l["miccheck.axis"] = { _, v, _ in String(format: "%.0f°", v) }
         l["rs.voices"] = { _, v, _ in String(format: "%.0f", v.rounded()) }
         l["voxform.formant"] = { _, v, _ in String(format: "%+.1f st", v) }
         l["tuner.reference"] = { _, v, _ in String(format: "%.1f Hz", v) }

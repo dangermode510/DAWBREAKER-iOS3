@@ -134,3 +134,49 @@ sac-2k
 microkontrol
 kontrol ?49
 fadermaster
+# Microphone makers and models (MIC CHECK names its microphones by sound, never by make).
+neumann
+telefunken
+shure
+akg
+sennheiser
+beyerdynamic
+royer
+schoeps
+audix
+electro-?voice
+case:Coles
+blue bottle
+jz microphones
+case:Sony
+melodium
+radio france
+blackbird studios?
+strongroom
+u ?47
+u ?67
+u ?87
+m ?49
+m ?149
+m ?269
+ela ?m ?251
+c ?-?800 ?g
+c ?-?37 ?a
+c ?414
+c ?451
+c ?12 ?vr
+km ?84
+sm ?57
+sm ?7b?
+beta ?52a?
+re ?20
+md ?421
+md ?441
+md ?409
+d ?112
+r ?-?121
+e ?60[49]
+scx ?25a?
+adx ?51
+cmc ?6
+44-?bx

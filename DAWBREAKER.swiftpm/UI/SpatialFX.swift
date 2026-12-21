@@ -175,6 +175,7 @@ enum SpatialFX {
         add("studiotuner", .leaf, [.scope, .spectrum])
         add("studiogain", .copper, [.meters, .field])
         add("hush", .slate, [.gram, .wave])
+        add("miccheck", .rose, [])
         add("studioio", .brick, [.wave, .meters])
         add("lockstep", .ice, [.spectrum, .field])
         add("offset", .copper, [.spectrum, .field])
