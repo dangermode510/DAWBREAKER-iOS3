@@ -27,29 +27,21 @@ func impulse() {
 }
 var failed = false
 func check(_ condition: Bool, _ name: String) {
-    print("\(condition ? "PASS" : "FAIL") R LIVE BYPASS: \(name)")
+    print("\(condition ? "PASS" : "FAIL") R BYPASS ALIGN: \(name)")
     if !condition { failed = true }
 }
 
 slot.setBypassed(true)
 slot.inCircuit.snap()
 impulse()
-check(left[0] == 0 && abs(left[128] - 0.8) < 1e-6 && slot.effectiveLatencySamples == 128,
-      "normal bypass keeps the delayed dry path and reported insert latency")
+check(left[0] == 0 && abs(left[128] - 0.8) < 1e-6,
+      "bypass keeps the delayed dry path")
 
-slot.resetNested()
-slot.setBypassed(true, lowLatency: true)
-slot.inCircuit.snap()
-slot.directMix.snap()
-slot.appliedLowLatencyBypass = true
-impulse()
-check(abs(left[0] - 0.8) < 1e-6 && abs(right[0] + 0.4) < 1e-6 && abs(left[128]) < 1e-6
-      && slot.effectiveLatencySamples == 0,
-      "live bypass sends the first sample directly and reports zero latency")
+check(slot.latencySamples == 128, "a bypassed insert still reports its latency (nothing is ever taken out for delay)")
 
 slot.setBypassed(false)
-check(!slot.directMix.isSettled && slot.directMix.current == 1,
-      "returning to the insert starts a crossfade from direct audio")
+check(!slot.inCircuit.isSettled && slot.inCircuit.current == 0,
+      "returning to the insert starts a crossfade from the aligned dry path")
 left = [Float](repeating: 0.25, count: 256)
 right = [Float](repeating: -0.25, count: 256)
 left.withUnsafeMutableBufferPointer { l in
@@ -58,7 +50,7 @@ left.withUnsafeMutableBufferPointer { l in
     }
 }
 check(left.allSatisfy { $0.isFinite && abs($0) <= 0.25 } && right.allSatisfy { $0.isFinite && abs($0) <= 0.25 }
-      && slot.directMix.current < 1,
+      && slot.inCircuit.current > 0,
       "the return transition stays bounded and advances the fade")
 
 exit(failed ? 1 : 0)

@@ -44,7 +44,6 @@ function DISP(g,w,h,F){const E=F.E,s=calc(F),G=geo(F,w,h),R_=E.rng;F.lastG=G;
  if(E.piano){const y=h-28,sel=E.bands[E.sel],sm=sel?Math.round(69+12*Math.log2(sel.f/440)):-1,X=m=>G.x(440*2**((m-69)/12));for(let m=23;m<120;m++)if(![1,3,6,8,10].includes(m%12)){const a=Math.max(G.l,X(m-.6)),c=Math.min(G.l+G.pw,X(m+.6));if(c>a)rr(g,a,y,c-a-1,26,[0,0,2,2],m===sm?pc(E.sel):'#d9dce0');if(m%12===0&&X(m)>G.l+8&&X(m)<G.l+G.pw)T(g,'C'+(m/12-1),X(m),y+20,9,'#14171b','center')}for(let m=23;m<120;m++)if([1,3,6,8,10].includes(m%12)){const a=X(m-.42),c=X(m+.42);if(a>G.l&&c<G.l+G.pw)rr(g,a,y,c-a,15,[0,0,2,2],m===sm?pc(E.sel):'#14171b')}}
 
  if(s.msg&&S.real-s.msgT<1.8){rr(g,w/2-130,G.ph-40,260,30,9,'rgba(0,0,0,.8)','rgba(255,255,255,.2)');T(g,s.msg,w/2,G.ph-24.5,13,INK,'center')}
- drawLatencyOut(g,F,G,w);
  drawBandHUD(g,F,G,w);
  drawOutputPanel(g,F,G,w);
  drawInstances(g,F,G,w);
@@ -109,11 +108,6 @@ const bottomBar=(g,F,x,y,w,h)=>{
   tk(g,F,cx,yy,ow,H,Math.round(F.g('SCALE'))+'%  ·  '+(o>0?'+':'')+o.toFixed(1)+' dB',!!E.op,()=>{E.op=+!E.op},1);
 };
 // OUTPUT knob, SCALE and PAN sliders, polarity and auto gain, over the graph's bottom right.
-/* the engine has this slot out of the sound while a track is played live (its delay is over the
-   live limit): the picture can't move, so say why (UI/PrismFaceLive.swift sends `out`) */
-function drawLatencyOut(g,F,G,width){const L=F.live,o=L&&L.out;if(!o)return;
- const t='Out while you play live: this EQ adds '+Math.round(o.ms)+' ms'+(o.mode?' (Low Latency Mode)':''),fw=Math.min(width-24,g.measureText?Math.max(360,t.length*7.4):420),x=G.l+(G.pw-fw)/2;
- rr(g,x,10,fw,30,15,'rgba(16,18,23,.92)','rgba(224,137,79,.9)',1.2);T(g,t,x+fw/2,25,13,'#e0894f','center',600)}
 function drawOutputPanel(g,F,G,width){
   const E=F.E,hits=F.hudHits;if(!E.op)return;
   const plot=F.items.find(item=>item.fn===DISP),ox=plot.x+6,oy=plot.y+(plot.ty||6);

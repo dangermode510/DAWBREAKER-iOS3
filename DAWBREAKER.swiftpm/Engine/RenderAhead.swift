@@ -54,7 +54,7 @@ enum FrontChange {
     case parameter(SlotNode, ParameterID, Double)
     case midiParameter(MidiProcessor, ParameterID, Double)
     case dryWet(SlotNode, Double)
-    case bypass(SlotNode, Bool, Bool)
+    case bypass(SlotNode, Bool)
     case trim(Double)
     case regionGate(Bool)
     case console(ParameterID, Double, Bool)

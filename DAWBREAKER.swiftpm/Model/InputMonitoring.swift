@@ -165,17 +165,14 @@ struct FeedbackDetector {
 // MARK: - Low Latency Mode
 
 enum LowLatency {
-    /// The default limit.
-    static let defaultLimitMilliseconds = 5.0
     /// The I/O buffer while something monitors (the smallest the engine offers).
     static let monitoringBufferFrames = 64
 
-    /// A live MIDI instrument always avoids high-latency inserts on its route. Low Latency
-    /// Mode additionally opts monitored audio into that bypass and requests the short I/O
-    /// buffer. Keeping these choices separate avoids forcing outside synths to render 750
-    /// times a second merely because a keyboard is selected.
+    /// Low Latency Mode decides both live paths: on, a played MIDI instrument and heard audio
+    /// input get the short buffer (and TUNE its live path); off (the default), selecting a track
+    /// changes nothing. No plug-in is ever taken out for its delay.
     static func livePaths(audioMonitoring: Bool, liveMIDI: Bool, lowLatencyMode: Bool) -> (audio: Bool, midi: Bool) {
-        (audioMonitoring && lowLatencyMode, liveMIDI)
+        (audioMonitoring && lowLatencyMode, liveMIDI && lowLatencyMode)
     }
 
     static func liveBufferFrames(preferred: Int, audioMonitoring: Bool, liveMIDI: Bool, lowLatencyMode: Bool) -> Int {
@@ -196,12 +193,6 @@ enum LowLatency {
     static func bufferFrames(preferred: Int, monitoring: Bool, lowLatencyMode: Bool) -> Int {
         guard monitoring && lowLatencyMode else { return preferred }
         return min(preferred, monitoringBufferFrames)
-    }
-
-    /// A plug-in on the monitored path is bypassed when its latency is over the limit.
-    static func bypasses(latencySamples: Int, limitMilliseconds: Double, sampleRate: Double) -> Bool {
-        guard latencySamples > 0 else { return false }
-        return Double(latencySamples) > limitMilliseconds / 1000 * sampleRate
     }
 
     /// The channels a monitored input passes through. Channels are numbered like

@@ -90,12 +90,12 @@ enum MonitorSelfTest {
         let midiPath = LowLatency.livePaths(audioMonitoring: false, liveMIDI: true, lowLatencyMode: false)
         let audioPath = LowLatency.livePaths(audioMonitoring: true, liveMIDI: false, lowLatencyMode: false)
         let midiFast = LowLatency.livePaths(audioMonitoring: false, liveMIDI: true, lowLatencyMode: true)
-        check(midiPath.midi && !midiPath.audio && !audioPath.audio && midiFast.midi && !midiFast.audio
+        check(!midiPath.midi && !midiPath.audio && !audioPath.audio && midiFast.midi && !midiFast.audio
               && LowLatency.liveBufferFrames(preferred: 256, audioMonitoring: false, liveMIDI: true, lowLatencyMode: false) == 256
               && LowLatency.liveBufferFrames(preferred: 256, audioMonitoring: false, liveMIDI: true, lowLatencyMode: true) == 64
               && LowLatency.liveBufferFrames(preferred: 256, audioMonitoring: true, liveMIDI: false, lowLatencyMode: false) == 256
               && LowLatency.liveBufferFrames(preferred: 128, audioMonitoring: false, liveMIDI: false, lowLatencyMode: true) == 128,
-              "R MIDI LATENCY: a live keyboard bypasses high-latency inserts at either buffer size; Low Latency Mode alone requests the fast buffer")
+              "R MIDI LATENCY: with Low Latency Mode off a live keyboard plays at the user's buffer; only the mode takes the live path and the 64-sample buffer")
         let liveIDs = [UUID(), UUID(), UUID()]
         check(LowLatency.liveMIDIIndices(target: liveIDs[1], ids: liveIDs, isMIDI: [true, true, false], roots: [0, 0, 2]) == [0, 1],
               "R MONITOR: an unarmed selected MIDI receiver and its Internal MIDI root must both stay live")
@@ -103,10 +103,6 @@ enum MonitorSelfTest {
               && LowLatency.liveMIDIIndices(target: liveIDs[2], ids: liveIDs, isMIDI: [true, true, false], roots: [0, 0, 2]).isEmpty
               && LowLatency.liveMIDIIndices(target: UUID(), ids: liveIDs, isMIDI: [true, true, false], roots: [0, 0, 2]).isEmpty,
               "R MONITOR: only a selected MIDI track enters the live path")
-        check(LowLatency.bypasses(latencySamples: 1024, limitMilliseconds: 5, sampleRate: 48_000)
-              && !LowLatency.bypasses(latencySamples: 240, limitMilliseconds: 5, sampleRate: 48_000)
-              && !LowLatency.bypasses(latencySamples: 0, limitMilliseconds: 0, sampleRate: 48_000),
-              "R MONITOR: a plug-in over the limit (1024 samples > 5 ms) must be bypassed; one at the limit or with none must not")
         // Channels: tracks 0 1 2 (2 = a Summing Stack main), aux 3 (bus 0), aux 4 (bus 1).
         // 0 → stack 2 → master; 0 sends to bus 0 (aux 3) → aux 4 → master. 1 → master, sends to bus 1.
         let path = LowLatency.monitoredPath(monitored: [0], targets: [2, -1, -1, 4, -1], sends: [[0], [1], [], [], []], trackCount: 3)

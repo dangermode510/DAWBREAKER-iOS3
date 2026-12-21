@@ -11,7 +11,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 awk '/^enum GlobalFXBypassRule/,/^}$/' "$app/Model/GlobalFXBypass.swift" > "$work/rule.swift"
 grep -q "latchAfterRelease" "$work/rule.swift" || { echo "fxbypass: could not lift GlobalFXBypassRule"; exit 1; }
-grep -qF 'let finalBypass = effectiveBypass || latencyBypass || globalFXBypass' "$app/Engine/AudioEngine.swift" ||
+grep -qF 'let finalBypass = effectiveBypass || globalFXBypass' "$app/Engine/AudioEngine.swift" ||
   { echo "FAIL the engine must add the global FX bypass to every Audio FX slot's bypass"; exit 1; }
 grep -qF 'engine.globalFXBypass = false' "$app/Model/Session+Files.swift" ||
   { echo "FAIL a song must open with its effects in"; exit 1; }

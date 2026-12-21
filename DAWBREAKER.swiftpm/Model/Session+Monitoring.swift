@@ -37,9 +37,8 @@ extension Session {
     func syncInputMonitoring() {
         let app = AppSettings.shared
         var needsApply = false
-        if engine.lowLatencyMode != app.lowLatencyMode || engine.lowLatencyLimitMilliseconds != app.lowLatencyLimitMilliseconds {
+        if engine.lowLatencyMode != app.lowLatencyMode {
             engine.lowLatencyMode = app.lowLatencyMode
-            engine.lowLatencyLimitMilliseconds = app.lowLatencyLimitMilliseconds
             needsApply = true
         }
         if engine.delayCompensation != app.pluginDelayCompensation {
@@ -88,7 +87,7 @@ extension Session {
             monitorHold = hold
             engine.monitorHeld = hold != nil
             engine.setMonitorGate(open: hold == nil)
-            needsApply = true                     // Low Latency Mode bypasses only while monitoring is heard
+            needsApply = true                     // the live path counts monitoring only while it is heard
             if wanted, let hold { flash(hold.message) } else if wanted && wasHeld { flash("INPUT MONITORING ON — \(route.title.uppercased())") }
         }
         let midiHeard = engine.liveMIDITarget.flatMap { project.track($0)?.kind == .midi ? $0 : nil } != nil

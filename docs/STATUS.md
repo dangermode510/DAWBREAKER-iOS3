@@ -8,6 +8,19 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-21): No plug-in is ever taken out of the sound
+
+- Plug-ins always stay in the sound, whatever their delay, on every track and the master, while
+  you play live or not. Before, a plug-in delaying the sound by more than 5 ms (PRISM EQ in
+  Spectral mode or Linear phase, TUNE, look-ahead limiters) dropped out of the path of the
+  instrument you were playing and of the master, so its analyzer stopped and the sound changed.
+- **Low Latency Mode** (Settings › App › Audio) now only shortens the buffer to 64 samples while
+  you play or monitor. The **Limit** setting is gone.
+- Picking another track no longer rebuilds the mix: with Low Latency Mode off, the sound and the
+  timing of every track stay exactly as they were, with no stutter. With Low Latency Mode on, the
+  instrument you play skips the delay compensation wait so your keys are heard sooner.
+- Untested on iPad.
+
 ## What changed (2026-12-21): HUDs slide, More widens them to the right
 
 - **More** no longer opens a separate panel on the left. It widens the same HUD to the right and
@@ -22,10 +35,6 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
   daggers now glows in the band's colour across the graph. The band card's More list opens to the
   right of its key.
 - Untested on iPad.
-
-## What changed (2026-12-21): PRISM EQ says when it is out while you play live
-
-- While an instrument track is played live, plug-ins that delay the sound by more than the live limit (5 ms) are taken out of that track's path and the master's, so the keys stay tight. PRISM EQ in Spectral mode or Linear phase delays the sound by 10 ms or more, so it drops out there: its analyzer stops and its bands do nothing. The face now shows an orange notice across the top of the graph saying it is out and by how much it delays the sound, and the notice goes as soon as the EQ is back in.
 
 ## What changed (2026-12-20): Instrument faces with a floating HUD
 

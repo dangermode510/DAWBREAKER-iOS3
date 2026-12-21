@@ -23,8 +23,8 @@ private final class MonitorLatencyTestProcessor: AudioProcessor {
     static func monitorRegressions(_ check: (Bool, String) -> Void) {
         MonitorSelfTest.run(check)
 
-        // A normal bypass preserves alignment. An automatic live bypass must instead carry
-        // the input at sample zero, and its compensation plan must report zero insert latency.
+        // A bypass preserves alignment: the dry path keeps the insert's delay, and the slot
+        // still reports it, so delay compensation never shifts when a plug-in is switched out.
         let latencySlot = SlotNode(instanceID: UUID(), processor: MonitorLatencyTestProcessor(), correlated: true, maximumFrames: 256)
         latencySlot.configureSmoothing(sampleRate: 48_000)
         var impulseL = [Float](repeating: 0, count: 256)
@@ -43,17 +43,9 @@ private final class MonitorLatencyTestProcessor: AudioProcessor {
         runImpulse()
         check(impulseL[0] == 0 && abs(impulseL[128] - 0.8) < 1e-6,
               "R MIDI LATENCY: ordinary bypass keeps the insert's latency for aligned playback")
-        latencySlot.resetNested()
-        latencySlot.setBypassed(true, lowLatency: true)
-        latencySlot.inCircuit.snap(); latencySlot.directMix.snap()
-        latencySlot.appliedLowLatencyBypass = true
-        runImpulse()
-        check(abs(impulseL[0] - 0.8) < 1e-6 && abs(impulseR[0] + 0.4) < 1e-6
-              && abs(impulseL[128]) < 1e-6 && latencySlot.effectiveLatencySamples == 0,
-              "R MIDI LATENCY: live bypass carries the first sample directly and reports zero latency")
+        check(latencySlot.latencySamples == 128, "R MIDI LATENCY: a bypassed insert still reports its latency")
         latencySlot.setBypassed(false)
-        check(!latencySlot.directMix.isSettled && latencySlot.directMix.current > 0,
-              "R MIDI LATENCY: leaving direct monitoring crossfades instead of switching instantly")
+        check(!latencySlot.inCircuit.isSettled, "R MIDI LATENCY: returning to the insert crossfades instead of switching instantly")
 
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-MONITOR-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -109,62 +101,51 @@ private final class MonitorLatencyTestProcessor: AudioProcessor {
         let tuneOn = { (id: UUID) in s.project.track(id)?.rack.quickLoaded.first {
             $0.source.internalTypeID == Series500Stock.typeID
         }?.instanceID }
+        // No plug-in is ever taken out for its delay: not on the monitored track, not on the
+        // master, not on a live keyboard's path, with Low Latency Mode on or off.
+        // The session re-reads Low Latency Mode from Settings on every sync, so set it there.
+        let savedMode = AppSettings.shared.lowLatencyMode
+        defer { AppSettings.shared.lowLatencyMode = savedMode }
+        func mode(_ on: Bool) { AppSettings.shared.lowLatencyMode = on; s.engine.lowLatencyMode = on }
+        func allIn() -> Bool {
+            [audio, s.project.master.id, midi].allSatisfy { id in
+                tuneOn(id).flatMap { s.engine.uiSnapshot?.slot($0) }.map { !$0.appliedBypass && $0.latencySamples > 240 } == true
+            }
+        }
         s.select(audio)
         s.engine.monitorHeld = false
-        s.engine.lowLatencyMode = true
-        s.engine.lowLatencyLimitMilliseconds = LowLatency.defaultLimitMilliseconds
+        mode(true)
         s.engine.apply(s.project)
-        let bypassed = s.engine.lowLatencyBypassed
-        check(tuneOn(audio).map(bypassed.contains) == true, "R MONITOR: Low Latency Mode must bypass a plug-in over the limit on the monitored track")
-        check(tuneOn(s.project.master.id).map(bypassed.contains) == true, "R MONITOR: Low Latency Mode must bypass a plug-in over the limit on the master the input reaches")
-        check(tuneOn(midi).map(bypassed.contains) == false, "R MONITOR: a track off the monitored path must keep its plug-ins")
-        if let id = tuneOn(audio) {
-            check(s.engine.uiSnapshot?.slot(id)?.appliedBypass == true
-                  && s.engine.uiSnapshot?.slot(id)?.appliedLowLatencyBypass == true
-                  && s.engine.uiSnapshot?.slot(id)?.effectiveLatencySamples == 0,
-                  "R MONITOR: the live bypass reaches the slot and removes its reported latency")
-        }
-        check(s.project.track(audio)?.rack.quickLoaded.first { $0.source.internalTypeID == Series500Stock.typeID }?.bypassed == false, "R MONITOR: Low Latency Mode must never change the project's own bypass")
+        check(s.engine.monitoringWanted && allIn(), "R MONITOR: Low Latency Mode must keep every plug-in in, whatever its latency")
+        check(s.project.track(audio)?.rack.quickLoaded.first { $0.source.internalTypeID == Series500Stock.typeID }?.bypassed == false,
+              "R MONITOR: Low Latency Mode must never change the project's own bypass")
         s.engine.monitorHeld = true
         s.engine.apply(s.project)
-        check(s.engine.lowLatencyBypassed.isEmpty, "R MONITOR: while monitoring is held nothing is heard, so nothing is bypassed")
+        check(allIn(), "R MONITOR: held monitoring keeps every plug-in in")
         s.engine.monitorHeld = false
-        s.engine.lowLatencyMode = false
+        mode(false)
         s.engine.apply(s.project)
-        check(s.engine.lowLatencyBypassed.isEmpty, "R MONITOR: Low Latency Mode off must bypass nothing")
-        s.engine.lowLatencyMode = true
+        check(allIn(), "R MONITOR: Low Latency Mode off keeps every plug-in in")
         s.setMonitor(audio, .auto)
-        s.engine.monitorHeld = false
         s.engine.apply(s.project)
-        check(s.engine.lowLatencyBypassed.isEmpty && !s.engine.monitoringWanted, "R MONITOR: when monitoring stops every plug-in comes back")
-        if let id = tuneOn(audio) {
-            check(s.engine.uiSnapshot?.slot(id)?.appliedBypass == false, "R MONITOR: the plug-in must be back in the engine once monitoring stops")
-        }
-        s.engine.setLiveMIDITarget(midi)
-        s.engine.apply(s.project)
-        check(entry(midi)?.liveShift == true && entry(midi)?.compOutput == nil,
-              "R MONITOR: an unarmed keyboard target must not wait in a compensation delay line")
-        // What the next failure needs to say: which path kept its insert, and the insert's latency.
-        func why() -> String {
-            let latency = { (id: UUID) in tuneOn(id).flatMap { s.engine.uiSnapshot?.slot($0)?.processor.latencySamples } ?? -1 }
-            return "got track \(tuneOn(midi).map(s.engine.lowLatencyBypassed.contains) ?? false) (\(latency(midi)) samples), "
-                + "master \(tuneOn(s.project.master.id).map(s.engine.lowLatencyBypassed.contains) ?? false) (\(latency(s.project.master.id)) samples), "
-                + "audio \(tuneOn(audio).map(s.engine.lowLatencyBypassed.contains) ?? false)"
-        }
-        check(tuneOn(midi).map(s.engine.lowLatencyBypassed.contains) == true
-              && tuneOn(s.project.master.id).map(s.engine.lowLatencyBypassed.contains) == true,
-              "R MONITOR: live MIDI must bypass high-latency inserts on its own and master paths without audio monitoring (\(why()))")
-        s.engine.lowLatencyMode = false
-        s.engine.apply(s.project)
-        check(tuneOn(midi).map(s.engine.lowLatencyBypassed.contains) == true
-              && tuneOn(s.project.master.id).map(s.engine.lowLatencyBypassed.contains) == true
-              && tuneOn(audio).map(s.engine.lowLatencyBypassed.contains) == false,
-              "R MIDI LATENCY: live keyboard and master bypass high-latency inserts even with Low Latency Mode off; audio input does not (\(why()))")
-        s.select(audio)
-        check(entry(midi)?.liveShift == false && s.engine.lowLatencyBypassed.isEmpty,
-              "R MONITOR: changing selection away from MIDI restores normal compensation and inserts")
+
+        // A selected (unarmed) instrument: with Low Latency Mode off, picking it changes
+        // nothing in the graph, so its timing and sound stay put; with the mode on it plays
+        // live (no compensation wait), still with every plug-in in.
         s.select(midi)
-        check(entry(midi)?.liveShift == true, "R MONITOR: selecting an unarmed MIDI instrument refreshes its live graph")
+        check(entry(midi)?.liveShift == false && allIn(),
+              "R MIDI LATENCY: with Low Latency Mode off, selecting an instrument must not retime it or take plug-ins out")
+        mode(true)
+        s.engine.apply(s.project)
+        check(entry(midi)?.liveShift == true && entry(midi)?.compOutput == nil && allIn(),
+              "R MIDI LATENCY: with Low Latency Mode on, the selected instrument must play live with every plug-in in")
+        s.select(audio)
+        check(entry(midi)?.liveShift == false && allIn(),
+              "R MONITOR: changing selection away from MIDI restores normal compensation")
+        s.select(midi)
+        check(entry(midi)?.liveShift == true, "R MONITOR: with Low Latency Mode on, selecting an instrument refreshes its live graph")
+        mode(false)
+        s.engine.apply(s.project)
 
         // Old projects open with AUTO.
         if let saved = s.project.track(audio), let data = try? JSONEncoder().encode(saved),

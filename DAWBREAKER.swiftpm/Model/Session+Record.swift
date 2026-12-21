@@ -21,7 +21,9 @@ extension Session {
         // Articulation remote keys follow the track the MIDI goes to (Per Track settings).
         engine.midiInput.setArticulationRemote(AppSettings.shared.remote(for: target.flatMap { project.track($0) }))
         refreshMIDIControlRouter()
-        if changed && reapply && (wasMIDI || isMIDI) {
+        // The graph only depends on the keyboard's track with Low Latency Mode on; otherwise a
+        // track switch rebuilds nothing, so the sound never jumps when another track is picked.
+        if changed && reapply && engine.lowLatencyMode && (wasMIDI || isMIDI) {
             engine.apply(project)
             syncInputMonitoring()
         }

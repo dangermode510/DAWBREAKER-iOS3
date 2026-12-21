@@ -22,8 +22,9 @@ mic / interface -> input ring (backlog trimmed to two blocks) -> Input Gain (−
 mic / interface -> record ring (raw, before the gate), timed at song position minus the round trip
 ```
 
-Low Latency Mode bypasses plug-ins over the limit on the monitored path (the track, the auxes
-and stacks it feeds, the master) while monitoring is heard. Model/InputMonitoring.swift.
+Low Latency Mode only shortens the buffer (64 samples) while monitoring is heard or an
+instrument is played, and lets the played instrument skip the compensation wait. No plug-in is
+ever taken out of the sound for its delay. Model/InputMonitoring.swift.
 
 ## Per track (the channel strip; 2026-11-06)
 

@@ -472,7 +472,6 @@ final class AppSettings: ObservableObject {
     /// monitored path bypassed.
     @Published var lowLatencyMode: Bool { didSet { save("lowLatencyMode", lowLatencyMode) } }
     /// Low Latency Mode's limit, ms (default 5).
-    @Published var lowLatencyLimitMilliseconds: Double { didSet { save("lowLatencyLimitMilliseconds", lowLatencyLimitMilliseconds) } }
     /// Plug-in Delay Compensation (Model/DelayCompensation.swift): delay the rest of the mix so
     /// plug-ins with latency (LINEAR PHASE, look-ahead) stay in time.
     @Published var pluginDelayCompensation: Bool { didSet { save("pluginDelayCompensation", pluginDelayCompensation) } }
@@ -581,7 +580,6 @@ final class AppSettings: ObservableObject {
         monitorThroughSpeaker = bool("monitorThroughSpeaker", false)
         feedbackProtection = bool("feedbackProtection", true)
         lowLatencyMode = bool("lowLatencyMode", false)
-        lowLatencyLimitMilliseconds = min(max(double("lowLatencyLimitMilliseconds", LowLatency.defaultLimitMilliseconds), 0), 50)
         pluginDelayCompensation = bool("pluginDelayCompensation", true)
         useAllCores = bool("useAllCores", true)
         compensateRecordingLatency = bool("compensateRecordingLatency", true)

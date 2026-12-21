@@ -439,11 +439,5 @@ async function prismHUD(page, viewport) {
   assert.ok(Math.abs(measured[1].pre + 18) < .5, 'the input analyzer is the processor\'s input');
   assert.deepEqual([measured[1].lv0, measured[1].lv1, measured[1].dm1], [-6, -21, -4.5], 'band levels and movement are the processor\'s');
   assert.ok(Math.abs(measured[1].mv + 9) < .01, 'the spectral band shows the spectral stage\'s movement');
-  // Taken out of the sound while a track is played live: the face says so and why.
-  await face(() => __dbf.prismLive({pre: [], post: [], dm: {}, lv: {}, ag: 0, out: {ms: 21.3, mode: 0}}));
-  await painted('Out while you play live: this EQ adds 21 ms');
-  await face(() => __dbf.prismLive({dm: {}, lv: {}, ag: 0}));
-  await page.waitForTimeout(100);
-  assert.equal(await isPainted('Out while you play live: this EQ adds 21 ms'), false, 'the notice goes once the EQ is back in');
 }
 module.exports = prismHUD;

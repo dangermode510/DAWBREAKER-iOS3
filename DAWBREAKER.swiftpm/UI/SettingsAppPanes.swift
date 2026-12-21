@@ -112,7 +112,6 @@ struct AppGeneralPane: View {
                                     "selectedChannelID": session.selectedChannelID?.uuidString ?? "",
                                     "liveMIDITarget": session.engine.liveMIDITarget?.uuidString ?? "",
                                     "lowLatencyMode": session.engine.lowLatencyMode,
-                                    "lowLatencyBypassed": session.engine.lowLatencyBypassed.map { $0.uuidString }.sorted(),
                                     "ownershipIssues": issues
                                 ] as [String: Any]
                             }
@@ -410,15 +409,8 @@ struct AppAudioPane: View {
             }
         }
         SettingsSection(header: "Low Latency Mode",
-                        footer: "On: while you play a MIDI instrument or hear a monitored input, the buffer drops to \(LowLatency.monitoringBufferFrames) samples and plug-ins over the limit on that route are bypassed (they show LOW LATENCY BYP and return when the live route ends). Off: everything plays at the buffer size above, nothing bypassed. Heavy outside instruments may crackle at \(LowLatency.monitoringBufferFrames) samples. Use wired audio for responsive playing; Bluetooth and AirPlay add output delay.") {
-            SettingsRow(title: "Low Latency Mode") { SettingsSwitch(isOn: session.appBinding(\.lowLatencyMode)) }
-            SettingsRow(title: "Limit", last: true) {
-                SettingsChoice(options: [1.0, 3.0, 5.0, 10.0, 20.0], selected: app.lowLatencyLimitMilliseconds,
-                               label: { String(format: "%.0f ms", $0) }) { v in
-                    app.lowLatencyLimitMilliseconds = v
-                    session.appSettingsChanged()
-                }
-            }
+                        footer: "On: while you play a MIDI instrument or hear a monitored input, the buffer drops to \(LowLatency.monitoringBufferFrames) samples. Off: everything plays at the buffer size above. No plug-in is ever taken out, in either. Heavy outside instruments may crackle at \(LowLatency.monitoringBufferFrames) samples. Use wired audio for responsive playing; Bluetooth and AirPlay add output delay.") {
+            SettingsRow(title: "Low Latency Mode", last: true) { SettingsSwitch(isOn: session.appBinding(\.lowLatencyMode)) }
         }
     }
 

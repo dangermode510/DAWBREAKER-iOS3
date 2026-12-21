@@ -305,9 +305,6 @@ final class AudioEngine {
     var modulationPlans: [UUID: ModulationPlan] = [:]
     /// Main thread. What each plan drives, in its order (its `destValues` index).
     var modulationTargets: [UUID: [AutomationTarget]] = [:]
-    var lowLatencyLimitMilliseconds = LowLatency.defaultLimitMilliseconds
-    /// Main thread. Plug-ins Low Latency Mode has bypassed in the last graph (the rack labels them).
-    private(set) var lowLatencyBypassed: Set<UUID> = []
     /// Main thread. Some track monitors its input in the last graph (before feedback protection).
     private(set) var monitoringWanted = false
     /// Main thread. The I/O buffer Low Latency Mode asked for while monitoring (nil = the user's own).
@@ -1405,9 +1402,9 @@ final class AudioEngine {
         }
         immersivePans = panFor
 
-        // Input monitoring (Model/InputMonitoring.swift). Live MIDI always avoids inserts
-        // over the limit on its route; Low Latency Mode additionally includes monitored
-        // audio and requests the short I/O buffer. Neither choice changes project bypass.
+        // Input monitoring (Model/InputMonitoring.swift). With Low Latency Mode on, a live MIDI
+        // instrument and heard audio input get the short buffer and TUNE its live path; no
+        // plug-in is ever bypassed for its delay.
         let monitoredIndices = project.tracks.indices.filter { i in
             let t = project.tracks[i]
             return InputMonitoring.wantsInput(isAudio: t.kind == .audio, mode: t.monitor, armed: t.recordArmed,
@@ -1419,7 +1416,6 @@ final class AudioEngine {
         let liveMIDI = LowLatency.liveMIDIIndices(target: liveMIDITarget, ids: project.tracks.map(\.id),
                                                    isMIDI: project.tracks.map { $0.kind == .midi }, roots: midiRoots)
         var lowLatencyChannels = Set<UUID>()
-        var liveMIDIChannels = Set<UUID>()
         let livePaths = LowLatency.livePaths(audioMonitoring: monitoringWanted && !monitorHeld,
                                              liveMIDI: !liveMIDI.isEmpty, lowLatencyMode: lowLatencyMode)
         if livePaths.audio || livePaths.midi {
@@ -1430,14 +1426,7 @@ final class AudioEngine {
                                                 trackCount: project.tracks.count)
             for c in path.channels where c < channels.count { lowLatencyChannels.insert(channels[c].id) }
             if path.master { lowLatencyChannels.insert(project.master.id) }
-            // Keep the MIDI route's ceiling independent of the audio monitoring preference.
-            let midiPath = LowLatency.monitoredPath(monitored: liveMIDI.sorted(), targets: routing.targets, sends: sendLists,
-                                                    trackCount: project.tracks.count)
-            for c in midiPath.channels where c < channels.count { liveMIDIChannels.insert(channels[c].id) }
-            if midiPath.master { liveMIDIChannels.insert(project.master.id) }
         }
-        let lowLatencyLimit = lowLatencyLimitMilliseconds
-        var bypassedForLatency = Set<UUID>()
 
         // Sidechain keys (Engine/Sidechain.swift): one tap per channel some slot keys from, reused
         // by ID so a key in flight survives the rebuild. A source that isn't a track or aux is ignored.
@@ -1641,19 +1630,16 @@ final class AudioEngine {
                         saved?[id] ?? slot.stockDescriptor?.automation?.spec(ParameterID(id))?.defaultValue ?? 0
                     })
                 }
-                // Low Latency Mode: over the limit on the monitored path = bypassed while monitoring
-                // (the project keeps the slot as it was; the rack says why it is out).
-                let latencyBypass = lowLatencyChannels.contains(track.id)
-                    && LowLatency.bypasses(latencySamples: sn.processor.latencySamples, limitMilliseconds: liveMIDIChannels.contains(track.id) ? min(lowLatencyLimit, LowLatency.defaultLimitMilliseconds) : lowLatencyLimit, sampleRate: sampleRate)
-                if latencyBypass && !effectiveBypass { bypassedForLatency.insert(slot.instanceID) }
-                let finalBypass = effectiveBypass || latencyBypass || globalFXBypass
+                // No plug-in is ever taken out for its delay, live or not: only the project's own
+                // bypass and the global FX key take a slot out.
+                let finalBypass = effectiveBypass || globalFXBypass
                 if reused {
-                    if sn.appliedBypass != finalBypass || sn.appliedLowLatencyBypass != latencyBypass {
-                        post(.bypass(slot: sn, bypassed: finalBypass, lowLatency: latencyBypass))
+                    if sn.appliedBypass != finalBypass {
+                        post(.bypass(slot: sn, bypassed: finalBypass))
                     }
-                } else if finalBypass != effectiveBypass || latencyBypass {
-                    sn.setBypassed(finalBypass, lowLatency: latencyBypass)
-                    sn.inCircuit.snap(); sn.directMix.snap()     // not visible to the audio thread yet
+                } else if finalBypass != effectiveBypass {
+                    sn.setBypassed(finalBypass)
+                    sn.inCircuit.snap()     // not visible to the audio thread yet
                 }
                 // SONG KEY: TUNE and PITCHLINE follow the project's key (whole-word write).
                 if let follower = sn.processor as? SongKeyFollower ?? (sn.processor as? KitEffectProcessor)?.dsp as? SongKeyFollower {
@@ -1662,7 +1648,6 @@ final class AudioEngine {
                 sn.appliedParameters = slot.parameters
                 sn.appliedDryWet = slot.dryWet
                 sn.appliedBypass = finalBypass
-                sn.appliedLowLatencyBypass = latencyBypass
                 sn.channel = n
                 if let rack = sn.processor as? Series500InsertProcessor {
                     for child in rack.children { child.node.channel = n }
@@ -2015,7 +2000,7 @@ final class AudioEngine {
         // so the mix meets in time. Lines are reused while a connection keeps its length.
         let nt = tracks.count
         let channelEntries = tracks + buses
-        func rackLatency(_ e: ChannelEntry) -> Int { e.slots.reduce(0) { $0 + ($1?.effectiveLatencySamples ?? 0) } }
+        func rackLatency(_ e: ChannelEntry) -> Int { e.slots.reduce(0) { $0 + ($1?.latencySamples ?? 0) } }
         let sendSlots = project.buses.count
         let allChannels = project.tracks + project.buses
         // The sends that sound (turned up or automated): the only ones the audio thread visits,
@@ -2031,7 +2016,12 @@ final class AudioEngine {
             else { buses[c - nt].sendBank = bank; buses[c - nt].sendBuses = usedSends[c] }
         }
         let monitoredSet = Set(monitoredIndices)
-        let live = allChannels.indices.map { i in i < nt && (monitoredSet.contains(i) || liveMIDI.contains(i) || (allChannels[i].kind == .midi && allChannels[i].recordArmed)) }
+        // Live (no compensation wait): heard inputs and armed instruments; the selected
+        // instrument only with Low Latency Mode on, so picking a track never retimes it.
+        let live = allChannels.indices.map { i in
+            i < nt && (monitoredSet.contains(i) || (lowLatencyMode && liveMIDI.contains(i))
+                       || (allChannels[i].kind == .midi && allChannels[i].recordArmed))
+        }
         let plan = delayCompensation
             ? DelayCompensation.plan(rack: channelEntries.map(rackLatency), targets: routing.targets, order: routing.order, sends: usedSends,
                                      trackCount: nt, summing: allChannels.indices.map { $0 >= nt || routing.mains[$0] }, live: live,
@@ -2077,7 +2067,6 @@ final class AudioEngine {
             post(.compensation(Int64(plan.total)))
         }
         generation += 1
-        lowLatencyBypassed = bypassedForLatency
         var immersiveGraph: ImmersiveGraph? = nil
         if project.immersive.enabled {
             let channels = project.tracks + project.buses
@@ -2186,7 +2175,7 @@ final class AudioEngine {
         case parameter(slot: SlotNode, id: ParameterID, value: Double)
         case midiParameter(MidiProcessor, channel: ChannelNode?, id: ParameterID, value: Double)
         case dryWet(slot: SlotNode, value: Double)
-        case bypass(slot: SlotNode, bypassed: Bool, lowLatency: Bool)
+        case bypass(slot: SlotNode, bypassed: Bool)
         case channelTrim(ChannelNode, decibels: Double)
         case channelFader(ChannelNode, decibels: Double)
         /// A group's VCA moved (Model/MixGroups.swift): its gain on one member channel.
@@ -2308,9 +2297,9 @@ final class AudioEngine {
         case let .dryWet(slot, value):
             guard let c = slot.channel else { slot.dryWet.set(value); return true }
             return c.frontChanges.push(.dryWet(slot, value))
-        case let .bypass(slot, bypassed, lowLatency):
-            guard let c = slot.channel else { slot.setBypassed(bypassed, lowLatency: lowLatency); return true }
-            return c.frontChanges.push(.bypass(slot, bypassed, lowLatency))
+        case let .bypass(slot, bypassed):
+            guard let c = slot.channel else { slot.setBypassed(bypassed); return true }
+            return c.frontChanges.push(.bypass(slot, bypassed))
         case let .channelTrim(c, dB):
             return c.frontChanges.push(.trim(Gain.linear(fromDecibels: dB)))
         case let .channelFader(c, dB):

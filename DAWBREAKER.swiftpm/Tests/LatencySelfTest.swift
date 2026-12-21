@@ -141,8 +141,7 @@ import Foundation
         if let (p, out) = impulseResponse("danger.irroom", ["irroom.mix": 100, "irroom.predelay": 0], frames: 1024) {
             let early = out[0..<500].reduce(Float(0)) { $0 + abs($1) }
             check(p.latencySamples == 0 && early > 1e-3, "R LATENCY: IR ROOM must report 0 and answer within the first block (early energy \(early))")
-            check(!LowLatency.bypasses(latencySamples: p.latencySamples, limitMilliseconds: 5, sampleRate: 48_000),
-                  "R LATENCY: Low Latency Mode must keep IR ROOM")
+            check(p.latencySamples <= 240, "R LATENCY: IR ROOM must add no more than 5 ms for live playing")
         } else { check(false, "R LATENCY: IR ROOM missing from the catalog") }
 
         // REEL with WOW and HISS off is a plain delay of exactly what it reports, under 5 ms.
@@ -150,8 +149,7 @@ import Foundation
             let at = loudest(out)
             check(p.latencySamples < 96 && abs(at - p.latencySamples) <= 4,
                   "R LATENCY: REEL must delay by what it reports, under 2 ms (reports \(p.latencySamples), peak at \(at))")
-            check(!LowLatency.bypasses(latencySamples: p.latencySamples, limitMilliseconds: 5, sampleRate: 48_000),
-                  "R LATENCY: Low Latency Mode must keep REEL")
+            check(p.latencySamples <= 240, "R LATENCY: REEL must add no more than 5 ms for live playing")
         } else { check(false, "R LATENCY: REEL missing from the catalog") }
 
         // TUNE with nothing to correct: the shifted path and the MIX blend both land exactly at
@@ -166,7 +164,7 @@ import Foundation
         }
 
         // TUNE's low-latency path (LATENCY LOW): with nothing to correct it is one impulse at
-        // its reported delay, well inside Low Latency Mode's 5 ms, so monitoring keeps it.
+        // its reported delay, well inside 5 ms, so a monitored singer hears it in time.
         let low: (AudioProcessor) -> Void = { ($0 as? TuneModule)?.latencyChoice = 1 }
         for mix in [100.0, 50.0] {
             if let (p, out) = impulseResponse("danger.tune", ["tune.amount": 0, "tune.mix": mix], frames: 1024, configure: low) {
@@ -174,8 +172,7 @@ import Foundation
                 let elsewhere = out.indices.filter { abs($0 - at) > 2 }.map { abs(out[$0]) }.max() ?? 0
                 check(at == p.latencySamples && elsewhere < 0.05,
                       "R LATENCY: TUNE LOW (MIX \(Int(mix))) must answer once, at its reported \(p.latencySamples) (peak at \(at), stray \(elsewhere))")
-                check(!LowLatency.bypasses(latencySamples: p.latencySamples, limitMilliseconds: 5, sampleRate: 48_000),
-                      "R LATENCY: Low Latency Mode must keep TUNE LOW (reports \(p.latencySamples))")
+                check(p.latencySamples <= 240, "R LATENCY: TUNE LOW must add no more than 5 ms (reports \(p.latencySamples))")
             } else { check(false, "R LATENCY: TUNE missing from the catalog") }
         }
         // AUTO follows monitoring: low while the track is monitored with Low Latency Mode on,
