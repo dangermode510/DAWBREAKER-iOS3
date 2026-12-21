@@ -99,12 +99,20 @@ struct SidechainFeed {
     /// A key from the device input: `InputChannels.rawValue` (0 Input 1-2, 1 Input 1 alone,
     /// 2 Input 2 alone); −1 = a channel's key.
     var inputSide = -1
+    /// Delay compensation: the key's wait, when the listening path is later than the key
+    /// (`DelayCompensation.keyDelay`); nil = the key is heard as it comes.
+    var line: SidechainKeyLine? = nil
 
     /// Audio thread: hand the key to the slot's processor for the coming block (Input 1 or 2
-    /// alone is heard in both sides).
+    /// alone is heard in both sides), through its compensation line when it has one.
     @inline(__always) func deliver() {
         let (l, r) = InputChannels.sides(inputSide, left: tap.left.pointer, right: tap.right.pointer)
-        receiver.setSidechain(left: UnsafePointer(l), right: UnsafePointer(r), frames: tap.frames)
+        if let line {
+            let n = line.run(UnsafePointer(l), UnsafePointer(r), frames: tap.frames, serial: tap.serial)
+            receiver.setSidechain(left: UnsafePointer(line.left.pointer), right: UnsafePointer(line.right.pointer), frames: n)
+        } else {
+            receiver.setSidechain(left: UnsafePointer(l), right: UnsafePointer(r), frames: tap.frames)
+        }
     }
 }
 
