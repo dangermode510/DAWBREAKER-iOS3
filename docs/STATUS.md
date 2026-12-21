@@ -34,6 +34,10 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
   mics play cardioid, omni or figure 8; **Low cut** 75 or 150 Hz.
 - **Recorded on** corrects for the mic the take was really recorded on: a flat mic, a stage
   dynamic, or a phone or tablet's built-in mic.
+- The MIC CHECK face fits any window size: the picture column narrows with the window, collection
+  names are never cut short (a long row scrolls sideways), every key has a full-size press area,
+  and a dot marks the collection of the mic playing while another is browsed. Screen labels are
+  brighter.
 - **Drive** adds the mic's own body: tube warmth, transformer weight or crystal grit, worked at
   twice the sample rate so it stays clean of aliasing. **Mix** and **Output** finish it.
 - Switching mics while playing cross-fades with no click. 29 presets (Vocals, Voice and Podcast,

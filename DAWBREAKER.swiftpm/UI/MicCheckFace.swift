@@ -52,7 +52,6 @@ private struct MicPicture: View {
 
 struct MicCheckFace: View {
     @EnvironmentObject private var face: FaceState
-    @PaletteWatch() private var palette: ColorPalette
     /// The collection the pictures show; nil = the playing microphone's.
     @State private var browsing: String?
 
@@ -72,15 +71,20 @@ struct MicCheckFace: View {
     }
 
     var body: some View {
+        let playingCollection = MicCheck.model(micIndex).collection
         FaceHUDLayout(sections: Self.sections) {
-            HStack(spacing: 10) {
-                MicHero(index: micIndex, pattern: face.index("miccheck.pattern"), step: step)
-                    .frame(width: 300)
-                VStack(spacing: 8) {
-                    MicCollectionBar(shown: browsing ?? MicCheck.model(micIndex).collection) { browsing = $0 }
-                    MicCurve(setting: setting)
-                        .frame(height: 150)
-                    MicGrid(collection: browsing ?? MicCheck.model(micIndex).collection, playing: micIndex) { pick($0) }
+            // The picture column takes about a third of the display (200–300 pt), so the
+            // collections, curve and grid keep room at every window size.
+            GeometryReader { geo in
+                HStack(spacing: 10) {
+                    MicHero(index: micIndex, pattern: face.index("miccheck.pattern"), step: step)
+                        .frame(width: min(300, max(200, geo.size.width * 0.34)))
+                    VStack(spacing: 8) {
+                        MicCollectionBar(shown: browsing ?? playingCollection, playing: playingCollection) { browsing = $0 }
+                        MicCurve(setting: setting)
+                            .frame(height: 150)
+                        MicGrid(collection: browsing ?? playingCollection, playing: micIndex) { pick($0) }
+                    }
                 }
             }
         } below: {
@@ -115,7 +119,7 @@ private struct MicHero: View {
                 HStack {
                     Text(m.collection).font(.system(size: 11, weight: .bold)).kerning(1.2).foregroundStyle(accent)
                     Spacer()
-                    Text(m.large ? "LARGE" : "SMALL").font(.system(size: 10, weight: .bold)).kerning(1).foregroundStyle(FaceGlass.ink.opacity(0.55))
+                    Text(m.large ? "LARGE" : "SMALL").font(.system(size: 10, weight: .bold)).kerning(1).foregroundStyle(FaceGlass.ink.opacity(0.7))
                 }
                 ZStack {
                     MicPicture(art: m.art)
@@ -145,7 +149,7 @@ private struct MicHero: View {
     private func arrow(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 15, weight: .bold)).foregroundStyle(FaceGlass.ink.opacity(0.8))
-                .frame(width: 34, height: 44)
+                .frame(width: 44, height: 44)
                 .background(Circle().fill(FaceGlass.ink.opacity(0.08)).frame(width: 30, height: 30))
                 .contentShape(Rectangle())
         }
@@ -160,10 +164,12 @@ private struct MicCollectionBar: View {
     @PaletteWatch() private var palette: ColorPalette
     @Environment(\.faceAccent) private var accent
     let shown: String
+    /// The collection of the microphone playing: marked with a dot while another is browsed.
+    let playing: String
     let pick: (String) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 0) {
             row("LARGE", MicCheck.largeCollections)
             row("SMALL", MicCheck.smallCollections)
         }
@@ -172,24 +178,37 @@ private struct MicCollectionBar: View {
     private func row(_ title: String, _ names: [String]) -> some View {
         HStack(spacing: 5) {
             Text(title).font(.system(size: 10, weight: .bold)).kerning(1).foregroundStyle(palette.textSecondary).frame(width: 44, alignment: .leading)
-            ForEach(names, id: \.self) { name in
-                let lit = name == shown
-                Button { pick(name) } label: {
-                    HStack(spacing: 4) {
-                        Text(name).font(.system(size: 11, weight: lit ? .bold : .semibold)).lineLimit(1)
-                        Text("\(MicCheck.members(name).count)").font(.system(size: 10, weight: .medium)).foregroundStyle(palette.textSecondary)
-                    }
-                    .foregroundStyle(palette.textPrimary)
-                    .padding(.horizontal, 8)
-                    .frame(height: 24)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(lit ? accent.opacity(0.28) : palette.textPrimary.opacity(0.07)))
-                    .contentShape(Rectangle())
+            // Names are never cut short: a row wider than the column scrolls sideways.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 5) {
+                    ForEach(names, id: \.self) { chip($0) }
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(lit ? .isSelected : [])
             }
-            Spacer(minLength: 0)
         }
+    }
+
+    /// Drawn 28 pt tall; the press area is the row's full 44 pt.
+    private func chip(_ name: String) -> some View {
+        let lit = name == shown
+        let holdsPlaying = name == playing && !lit
+        return Button { pick(name) } label: {
+            HStack(spacing: 4) {
+                if holdsPlaying {
+                    Circle().fill(accent).frame(width: 5, height: 5)
+                }
+                Text(name).font(.system(size: 11, weight: lit ? .bold : .semibold)).lineLimit(1).fixedSize()
+                Text("\(MicCheck.members(name).count)").font(.system(size: 10, weight: .medium)).monospacedDigit().foregroundStyle(palette.textSecondary)
+            }
+            .foregroundStyle(palette.textPrimary)
+            .padding(.horizontal, 9)
+            .frame(height: 28)
+            .background(RoundedRectangle(cornerRadius: 7).fill(lit ? accent.opacity(0.28) : palette.textPrimary.opacity(0.07)))
+            .frame(height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(name), \(MicCheck.members(name).count) microphones" + (holdsPlaying ? ", playing microphone here" : ""))
+        .accessibilityAddTraits(lit ? .isSelected : [])
     }
 }
 
@@ -227,11 +246,11 @@ private struct MicCurve: View {
                 ctx.fill(fill, with: .color(accent.opacity(0.16)))
                 ctx.stroke(line, with: .color(accent), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                 for (f, t) in [(100.0, "100"), (1_000.0, "1k"), (10_000.0, "10k")] {
-                    ctx.draw(Text(t).font(.system(size: 9.5, weight: .semibold)).foregroundColor(FaceGlass.ink.opacity(0.45)),
+                    ctx.draw(Text(t).font(.system(size: 9.5, weight: .semibold)).foregroundColor(FaceGlass.ink.opacity(0.62)),
                              at: CGPoint(x: x(f) + 3, y: r.maxY - 5), anchor: .bottomLeading)
                 }
                 for d in [-12.0, 12] {
-                    ctx.draw(Text(String(format: "%+.0f", d)).font(.system(size: 9.5, weight: .semibold)).foregroundColor(FaceGlass.ink.opacity(0.45)),
+                    ctx.draw(Text(String(format: "%+.0f", d)).font(.system(size: 9.5, weight: .semibold)).foregroundColor(FaceGlass.ink.opacity(0.62)),
                              at: CGPoint(x: r.minX + 2, y: y(d) - 2), anchor: .bottomLeading)
                 }
             }
