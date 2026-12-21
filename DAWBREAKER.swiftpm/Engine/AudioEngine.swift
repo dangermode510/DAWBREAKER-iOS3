@@ -748,11 +748,20 @@ final class AudioEngine {
             if case .loading = state { return }
             DispatchQueue.main.async { self?.pluginStateChanged?() }
         }
+        u.latencyChanged = { [weak self] in self?.pluginStateChanged?() }
         u.parameterChanged = { [weak self] name, value in self?.pluginParameterReadout?(instanceID, name, value) }
         u.parametersMoved = { [weak self] moved in self?.pluginParametersMoved?(instanceID, moved) }
         let installed = pluginRegistry?.isInstalled(component) ?? true
         u.load(sampleRate: sampleRate, maximumFrames: AudioEngine.maximumFrames, savedState: state, installed: installed)
         return u
+    }
+
+    /// Main thread, before playback starts: every hosted unit's latency read again; when one
+    /// changed without reporting it, the graph is built again so compensation follows.
+    func refreshPluginLatencies() {
+        var changed = false
+        for u in units.values where u.refreshLatency() { changed = true }
+        if changed { pluginStateChanged?() }
     }
 
     /// Main thread. Forget every MISSING / FAILED unit so the next rebuild asks iOS for it again
@@ -1352,6 +1361,8 @@ final class AudioEngine {
     private let inputKeyTap = SidechainTap(maximumFrames: AudioEngine.maximumFrames)
     /// Main thread: the delay-compensation lines of the last snapshot, by connection.
     private var compensationLines: [String: CompensationDelay] = [:]
+    /// Sidechain keys' compensation delays, by receiving channel and slot position.
+    private var keyLines: [String: SidechainKeyLine] = [:]
     /// Plug-in Delay Compensation (Settings › Audio › General). Off = nothing is delayed.
     var delayCompensation = true
     /// Main thread: how late the master's output is (samples) after compensation; what every
@@ -1993,13 +2004,14 @@ final class AudioEngine {
             let ids = Set(project.tracks.map(\.id))
             for id in midiPlanCache.keys where !ids.contains(id) { midiPlanCache[id] = nil }
         }
-        let master = node(followingOrder: project.master)
+        var master = node(followingOrder: project.master)
 
         // Plug-in delay compensation (Model/DelayCompensation.swift): every connection delayed
         // so the mix meets in time. Lines are reused while a connection keeps its length.
         let nt = tracks.count
         let channelEntries = tracks + buses
-        func rackLatency(_ e: ChannelEntry) -> Int { e.slots.reduce(0) { $0 + ($1?.latencySamples ?? 0) } }
+        // Each channel's own latency: its instrument (AUv3 or built-in) and every plug-in.
+        let ownLatency = channelEntries.map(\.latency)
         let sendSlots = project.buses.count
         let allChannels = project.tracks + project.buses
         // The sends that sound (turned up or automated): the only ones the audio thread visits,
@@ -2022,9 +2034,9 @@ final class AudioEngine {
                        || (allChannels[i].kind == .midi && allChannels[i].recordArmed))
         }
         let plan = delayCompensation
-            ? DelayCompensation.plan(rack: channelEntries.map(rackLatency), targets: routing.targets, order: routing.order, sends: usedSends,
+            ? DelayCompensation.plan(rack: ownLatency, targets: routing.targets, order: routing.order, sends: usedSends,
                                      trackCount: nt, summing: allChannels.indices.map { $0 >= nt || routing.mains[$0] }, live: live,
-                                     masterRack: rackLatency(master), sendSlots: sendSlots)
+                                     masterRack: master.latency, sendSlots: sendSlots)
             : DelayCompensation.Plan.none(channels: channelEntries.count, sends: sendSlots)
         var lines: [String: CompensationDelay] = [:]
         func line(_ key: String, _ samples: Int) -> CompensationDelay? {
@@ -2049,6 +2061,29 @@ final class AudioEngine {
             }
         }
         compensationLines = lines
+        // Sidechain keys wait for the listening slot's path (DelayCompensation.keyDelay), so a
+        // key from a track meets the audio it ducks or shapes on the same sample.
+        var keyLines: [String: SidechainKeyLine] = [:]
+        func timeKeys(_ e: inout ChannelEntry, receiver: Int, id: UUID) {
+            guard delayCompensation, !e.keyFeeds.isEmpty else { return }
+            for i in e.keyFeeds.indices {
+                guard let feed = e.keyFeeds[i], feed.inputSide < 0, feed.sourceIndex >= 0,
+                      DelayCompensation.keyInSameBlock(source: feed.sourceIndex, receiver: receiver, trackCount: nt,
+                                                       order: routing.order, mains: routing.mains) else { continue }
+                let wait = DelayCompensation.keyDelay(plan, source: feed.sourceIndex, receiver: receiver, rack: ownLatency,
+                                                      before: e.sourceLatency + e.slotLatency(before: i))
+                guard wait > 0 else { continue }
+                let key = id.uuidString + ".key\(i)"
+                let kept = rebuildingAll ? nil : self.keyLines[key].flatMap { $0.delay == wait ? $0 : nil }
+                let l = kept ?? SidechainKeyLine(delay: wait, maximumFrames: maxFrames)
+                keyLines[key] = l
+                e.keyFeeds[i]?.line = l
+            }
+        }
+        for c in tracks.indices { timeKeys(&tracks[c], receiver: c, id: allChannels[c].id) }
+        for b in buses.indices { timeKeys(&buses[b], receiver: nt + b, id: allChannels[nt + b].id) }
+        timeKeys(&master, receiver: -1, id: project.master.id)
+        self.keyLines = keyLines
         // Render-ahead: every track but a monitored or record-armed one gets its ahead buffer
         // (the same one as in the last graph, so a track rendering ahead carries on).
         var keptAhead: [UUID: AheadTrack] = [:]
@@ -2752,10 +2787,10 @@ final class AudioEngine {
         let bus = immersiveBus
         bus.mode = job?.options.renderMode ?? .stereo
         bus.sink = job
-        // Plug-in latency: the mix (or the captured track after its plug-ins) comes out this much
-        // late. That much more is rendered and the start is dropped, so the file lines up with the
-        // timeline (Model/DelayCompensation.swift).
-        let skip: Int64 = trackID.map { id in preRack ? 0 : Int64(uiSnapshot?.rackLatency(of: id, through: through) ?? 0) } ?? Int64(compensationFrames)
+        // Plug-in latency: the mix (or the captured track after its instrument and plug-ins) comes
+        // out this much late. That much more is rendered and the start is dropped, so the file
+        // lines up with the timeline (Model/DelayCompensation.swift).
+        let skip: Int64 = trackID.map { id in Int64(uiSnapshot?.captureLatency(of: id, preRack: preRack, through: through) ?? 0) } ?? Int64(compensationFrames)
         // Every core (Use All CPU Cores): the tracks render side by side, block by block, as in
         // live playback, with the same result to the sample (tools/dspsession); a render has no
         // deadline, so they always spread, light song or not. The device is paused, so the

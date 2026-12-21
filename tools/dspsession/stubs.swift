@@ -17,6 +17,7 @@ final class AUv3Unit {
     // its output loud, `renders` counts the calls into it.
     var ready = false, sounding = false, renders = 0
     var tailSeconds = 5.0
+    var latencySamples = 0
     var isReadyForAudio: Bool { ready }
     func scheduleMIDI(sampleOffset: Int, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8, length: Int) {}
     @discardableResult func render(_ block: StereoBlock, withInput: Bool) -> Bool {

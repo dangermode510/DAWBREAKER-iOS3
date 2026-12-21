@@ -36,7 +36,13 @@ final class AUv3Unit {
     private(set) var audioUnit: AUAudioUnit?
     /// Main-thread readable state; the audio thread uses the cached copy below.
     private(set) var state: State = .loading
+    /// Main thread: how late the unit's sound comes out, from its reported `latency`, kept up to
+    /// date while it runs (a look-ahead or quality switch changes it), for delay compensation.
     private(set) var latencySamples = 0
+    /// Main thread: the unit now reports a different latency (the engine builds the graph again).
+    var latencyChanged: (() -> Void)?
+    private var latencyObservation: NSKeyValueObservation?
+    private var latencyRate = 48_000.0
     /// How long the unit may stay silent while it still holds sound (a delay between echoes),
     /// from its reported `tailTime`. Many plug-ins report 0 even with long delays, so at least
     /// `minimumTail`; an unloaded unit or an endless tail counts as `maximumTail`.
@@ -124,6 +130,7 @@ final class AUv3Unit {
     }
 
     deinit {
+        latencyObservation?.invalidate()
         if let token = parameterToken { audioUnit?.parameterTree?.removeParameterObserver(token) }
         audioUnit?.deallocateRenderResources()
         free(outputList.unsafeMutablePointer)
@@ -196,7 +203,13 @@ final class AUv3Unit {
                 for i in 0..<unit.outputBusses.count { unit.outputBusses[i].isEnabled = true }
                 try unit.allocateRenderResources()
                 self.audioUnit = unit
-                self.latencySamples = Int((unit.latency * sampleRate).rounded())
+                self.latencyRate = sampleRate
+                self.latencySamples = AUv3Unit.latencyFrames(unit.latency, sampleRate: sampleRate)
+                // Many units change their latency while they run (look-ahead, oversampling,
+                // linear phase); the change may be reported on any thread.
+                self.latencyObservation = unit.observe(\.latency, options: [.new]) { [weak self] _, _ in
+                    DispatchQueue.main.async { if self?.refreshLatency() == true { self?.latencyChanged?() } }
+                }
                 let tail = unit.tailTime
                 self.tailSeconds = tail.isFinite ? min(AUv3Unit.maximumTail, max(AUv3Unit.minimumTail, tail)) : AUv3Unit.maximumTail
                 self.installBlocks(unit)
@@ -446,6 +459,25 @@ final class AUv3Unit {
             }
         })
     }
+
+    /// Main thread. Reads the unit's latency again; true when it changed. The engine also asks
+    /// before playback starts, for units that change it without saying so.
+    @discardableResult
+    func refreshLatency() -> Bool {
+        guard let unit = audioUnit else { return false }
+        let frames = AUv3Unit.latencyFrames(unit.latency, sampleRate: latencyRate)
+        guard frames != latencySamples else { return false }
+        latencySamples = frames
+        return true
+    }
+
+    /// A reported latency in samples: a nonsense value (negative, not a number) counts as none,
+    /// and anything past `maximumLatency` seconds is held there.
+    static func latencyFrames(_ seconds: Double, sampleRate: Double) -> Int {
+        guard seconds.isFinite, seconds > 0, sampleRate > 0 else { return 0 }
+        return Int((min(seconds, maximumLatency) * sampleRate).rounded())
+    }
+    static let maximumLatency = 2.0
 
     private func setState(_ s: State) {
         state = s

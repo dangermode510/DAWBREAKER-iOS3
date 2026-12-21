@@ -40,7 +40,7 @@ sed 's/^import Accelerate$//' "$app/Catalog/Modules/SpectralModules.swift" > "$w
 # The rack slot (with its sleep) and the buffers it uses, lifted from the engine.
 { echo "import Foundation"; awk '/^final class SampleBuffer/,/^}/; /^final class SampleDelay/,/^}/' "$app/Engine/RealtimeLock.swift"
   awk '/^final class RenderScratch/,/^}/; /^final class SlotNode/,/^}/' "$app/Engine/AudioGraph.swift" "$app/Model/SpacesRoom.swift"
-  echo "final class AUv3Unit { struct MIDIEventBytes { var sampleOffset: Int32 = 0; var length = 0; var b0: UInt8 = 0, b1: UInt8 = 0, b2: UInt8 = 0; var port: UInt8 = 0 } }"
+  echo "final class AUv3Unit { var latencySamples: Int { 0 }; struct MIDIEventBytes { var sampleOffset: Int32 = 0; var length = 0; var b0: UInt8 = 0, b1: UInt8 = 0, b2: UInt8 = 0; var port: UInt8 = 0 } }"
   echo "final class ChannelNode {}   // SlotNode.channel: only the graph sets it"; } > "$work/slot.swift"
 # MusicalKey (TUNE's key), lifted from the project model.
 { echo "import Foundation"; awk '/^struct MusicalKey/,/^}/' "$app/Model/Project.swift"; } > "$work/key.swift"

@@ -1422,6 +1422,19 @@ enum MidiStage {
     case `internal`(MidiProcessor)
 }
 
+/// Plug-in delay compensation (Model/DelayCompensation.swift): a channel's own latency.
+extension ChannelEntry {
+    /// Main thread: the instrument's latency (an AUv3 or built-in one); 0 without one, and on a
+    /// frozen or switched-off track (it has none loaded).
+    var sourceLatency: Int { max(0, instrument?.latencySamples ?? stockInstrument?.latencySamples ?? 0) }
+    /// Main thread: the latency of the slots in front of position `end` (processing order).
+    func slotLatency(before end: Int) -> Int {
+        slots.prefix(max(0, end)).reduce(0) { $0 + ($1?.latencySamples ?? 0) }
+    }
+    /// Main thread: instrument and every plug-in, as the snapshot plays them.
+    var latency: Int { sourceLatency + slotLatency(before: slots.count) }
+}
+
 struct ChannelEntry {
     let node: ChannelNode
     /// Blue slots (audio inserts).
@@ -1826,12 +1839,13 @@ final class GraphSnapshot {
 
     func slot(_ instanceID: UUID) -> SlotNode? { slotsByID[instanceID] }
 
-    /// Main thread: the latency of a channel's plug-ins as this snapshot plays them.
-    /// `through` ≥ 0 (Commit Through): only the plug-ins up to that position.
-    func rackLatency(of channelID: UUID, through: Int = -1) -> Int {
+    /// Main thread: how late a channel's captured sound comes out, as this snapshot plays it:
+    /// its instrument, then (unless `preRack`) its plug-ins. `through` ≥ 0 (Commit Through):
+    /// only the plug-ins up to that position.
+    func captureLatency(of channelID: UUID, preRack: Bool, through: Int = -1) -> Int {
         guard let e = allEntries.first(where: { $0.node.id == channelID }) else { return 0 }
-        let slots = through >= 0 ? Array(e.slots.prefix(through + 1)) : e.slots
-        return slots.reduce(0) { $0 + ($1?.latencySamples ?? 0) }
+        if preRack { return e.sourceLatency }
+        return e.sourceLatency + e.slotLatency(before: through >= 0 ? through + 1 : e.slots.count)
     }
 
     /// Send `k` of channel entry `t` (a track or an aux), through its compensation delay when it has one.

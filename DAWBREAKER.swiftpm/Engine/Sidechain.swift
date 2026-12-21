@@ -24,6 +24,9 @@ final class SidechainTap {
     let right: SampleBuffer
     /// Audio thread: frames in the buffers (the last block captured).
     private(set) var frames = 0
+    /// Audio thread: counts captures, so a key's delay line moves on once per captured block
+    /// however many feeds (a fading rack order keeps two) deliver it.
+    private(set) var serial: UInt32 = 0
 
     init(maximumFrames: Int) {
         left = SampleBuffer(capacity: maximumFrames)
@@ -36,6 +39,54 @@ final class SidechainTap {
         left.pointer.update(from: l, count: c)
         right.pointer.update(from: r, count: c)
         frames = c
+        serial &+= 1
+    }
+}
+
+/// A sidechain key's delay (plug-in delay compensation, `DelayCompensation.keyDelay`): the key
+/// waits for the latency of the listening channel's own path, so it lines up with what the slot
+/// hears. Reused across graph builds while its length holds, so the key never drops out.
+final class SidechainKeyLine {
+    let delay: Int
+    /// The delayed key handed to the slot.
+    let left: SampleBuffer
+    let right: SampleBuffer
+    private let ringL: SampleBuffer
+    private let ringR: SampleBuffer
+    private var write = 0
+    private var frames = 0
+    private var lastSerial: UInt32 = 0
+    private var fed = false
+
+    init(delay: Int, maximumFrames: Int) {
+        self.delay = max(0, delay)
+        left = SampleBuffer(capacity: maximumFrames)
+        right = SampleBuffer(capacity: maximumFrames)
+        ringL = SampleBuffer(capacity: self.delay + 1)
+        ringR = SampleBuffer(capacity: self.delay + 1)
+    }
+
+    /// Audio thread: the tap's block through the line (once per captured block). Returns the
+    /// frames now in `left` / `right`.
+    @inline(__always) func run(_ l: UnsafePointer<Float>, _ r: UnsafePointer<Float>, frames n: Int, serial: UInt32) -> Int {
+        if fed && serial == lastSerial { return frames }
+        fed = true
+        lastSerial = serial
+        let c = min(n, left.capacity), size = ringL.capacity
+        let ol = left.pointer, or = right.pointer, rl = ringL.pointer, rr = ringR.pointer
+        var w = write
+        for i in 0..<c {
+            var rd = w - delay
+            if rd < 0 { rd += size }
+            let a = l[i], b = r[i]
+            ol[i] = rl[rd]; or[i] = rr[rd]
+            rl[w] = a; rr[w] = b
+            w += 1
+            if w == size { w = 0 }
+        }
+        write = w
+        frames = c
+        return c
     }
 }
 

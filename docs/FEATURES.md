@@ -743,6 +743,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - **TRUEPHASE EQ**, **MIRROR EQ**, **QUADPRESS**, **HALO**, **TAPGRID**, **OFFSET**, **MANGLE**, **FINISHER**, each with its own face. TestFlight, 55a14a5, 66ff8c0, 0ec3dd4
 - Stock plug-ins sorted by type, then category, in every list and in Audio FX search. TestFlight, d74744e, b07a518
 - Near-zero latency on stock plug-ins; plug-in delay compensation. TestFlight, 99694bd, 5a85316
+- Plug-in delay compensation counts instrument latency (AUv3 and built-in, `ChannelEntry.latency`), follows an AUv3's latency while it runs (KVO on `latency`, re-read at every play, `AUv3Unit.refreshLatency`), and delays sidechain keys to meet their slot (`DelayCompensation.keyDelay`, `SidechainKeyLine`); Source Only freeze / bounces skip the instrument's latency. Tests: R DELAY COMPENSATION (tools/prism). Next build
 - Every plug-in under 2 % of one core; silent plug-ins sleep; tube amps under half their old CPU. TestFlight, ea7d6d0, d4e1966
 - Factory presets for PRISM, DOWNSHIFT, Q-Sampler and every kit plug-in (159). TestFlight, 675ab1f
 - Commit Through This Effect (freeze up to a chosen effect). TestFlight, 675ab1f

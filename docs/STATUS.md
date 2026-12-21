@@ -8,6 +8,21 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-21): plug-in delay compensation covers instruments, changing AUv3s and sidechain keys
+
+- **Plug-in Delay Compensation** (Settings › Audio, on by default) now counts an instrument's own
+  latency, AUv3 or built-in, beside its Audio FX, so a synth with look-ahead lines up with every
+  other track, aux, send, stack and the master.
+- When an AUv3 changes its latency while it runs (a quality, look-ahead or linear-phase switch, a
+  preset), the mix re-aligns at once; every AUv3's latency is also read again each time playback
+  starts, for plug-ins that change it without saying so.
+- **Sidechain keys** are delayed to meet the audio they shape: a compressor behind a latent plug-in
+  hears its key on the same sample as its own input, on tracks, auxes and the master.
+- Freeze (Source Only) and Bounce in Place skip an instrument's latency too, so renders sit on the
+  grid.
+- No plug-in is ever bypassed or taken out of the sound for latency. Monitored audio and armed MIDI
+  tracks still play without the compensation wait.
+
 ## What changed (2026-12-21): PRISM EQ dynamic and spectral controls slide out to the right
 
 - In **PRISM EQ**, the band card keeps one height. Turning on **Dynamic** slides the dynamics out to

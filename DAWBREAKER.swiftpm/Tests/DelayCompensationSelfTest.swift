@@ -59,5 +59,53 @@ extension SelfTest {
         check(tail && !drained && !v.isBusy, "R DELAY COMPENSATION: the line plays out its tail, then silence costs nothing")
         v.setDelay(3)
         check(v.delay == 3 && !v.isBusy, "R DELAY COMPENSATION: a new length starts the line clean")
+
+        // An instrument's latency counts like a plug-in's: an AUv3 synth (512) on track 0, a
+        // latent bus effect (256) on aux 2 fed by track 1's send; every path meets at the master.
+        let g = DC.plan(rack: [512, 0, 256], targets: [-1, -1, -1], order: [0, 1, 2], sends: [[], [0], []], trackCount: 2,
+                        summing: [false, false, true], live: [false, false, false], masterRack: 0, sendSlots: 1)
+        let synth = 512 + g.output[0], dry1 = g.output[1], wet1 = g.sends[1][0] + 256 + g.output[2]
+        check(synth == 512 && dry1 == 512 && wet1 == 512 && g.total == 512,
+              "R DELAY COMPENSATION: instrument, dry track and send path all reach the master together (synth \(synth), dry \(dry1), wet \(wet1))")
+
+        // Sidechain keys. Track 0 (no latency) keys a compressor in slot 1 of track 1, behind a
+        // 300-sample plug-in: the key waits 300. Keyed from a track with 400: it is already late,
+        // nothing to wait. Keyed into the master behind its own 100: waits masterInput + 100 − 0.
+        let k = DC.plan(rack: [0, 300], targets: [-1, -1], order: [0, 1], sends: [[], []], trackCount: 2,
+                        summing: [false, false], live: [false, false], masterRack: 100, sendSlots: 0)
+        check(DC.keyDelay(k, source: 0, receiver: 1, rack: [0, 300], before: 300) == 300,
+              "R DELAY COMPENSATION: a key waits for the plug-ins in front of the slot it feeds")
+        check(DC.keyDelay(k, source: 1, receiver: 0, rack: [0, 300], before: 0) == 0,
+              "R DELAY COMPENSATION: a key that is already late is left alone")
+        check(DC.keyDelay(k, source: 0, receiver: -1, rack: [0, 300], before: 100) == k.masterInput + 100,
+              "R DELAY COMPENSATION: a key into the master waits for the mix's input and the master's plug-ins in front")
+        check(DC.keyDelay(k, source: 5, receiver: 1, rack: [0, 300], before: 0) == 0, "R DELAY COMPENSATION: a key from nowhere waits for nothing")
+
+        // Same-block keys only: a track's key reaches tracks, auxes and the master; a stack main's
+        // key, or an aux's key into a track, is a block late; an aux reaches later auxes only.
+        let mains = [false, true, false, false]
+        check(DC.keyInSameBlock(source: 0, receiver: 2, trackCount: 2, order: [0, 1, 2, 3], mains: mains)
+              && DC.keyInSameBlock(source: 0, receiver: -1, trackCount: 2, order: [0, 1, 2, 3], mains: mains)
+              && !DC.keyInSameBlock(source: 1, receiver: 0, trackCount: 2, order: [0, 1, 2, 3], mains: mains)
+              && !DC.keyInSameBlock(source: 2, receiver: 0, trackCount: 2, order: [0, 1, 2, 3], mains: mains)
+              && DC.keyInSameBlock(source: 2, receiver: 3, trackCount: 2, order: [0, 1, 2, 3], mains: mains)
+              && !DC.keyInSameBlock(source: 3, receiver: 2, trackCount: 2, order: [0, 1, 2, 3], mains: mains),
+              "R DELAY COMPENSATION: key delays are set only where the key comes from the same block")
+
+        // The key's line: delays exactly, and moves on once per captured block however often it is delivered.
+        let line = SidechainKeyLine(delay: 3, maximumFrames: 8)
+        let src: [Float] = [1, 2, 3, 4, 5, 6, 7, 8]
+        var got: [Float] = []
+        src.withUnsafeBufferPointer { p in
+            _ = line.run(p.baseAddress!, p.baseAddress!, frames: 8, serial: 1)
+            _ = line.run(p.baseAddress!, p.baseAddress!, frames: 8, serial: 1)     // a second feed, same block
+            got = Array(UnsafeBufferPointer(start: line.left.pointer, count: 8))
+        }
+        check(got == [0, 0, 0, 1, 2, 3, 4, 5], "R DELAY COMPENSATION: the key line delays exactly once per block (got \(got))")
+        src.withUnsafeBufferPointer { p in
+            _ = line.run(p.baseAddress!, p.baseAddress!, frames: 8, serial: 2)
+            got = Array(UnsafeBufferPointer(start: line.right.pointer, count: 3))
+        }
+        check(got == [6, 7, 8], "R DELAY COMPENSATION: the key line carries its tail into the next block (got \(got))")
     }
 }

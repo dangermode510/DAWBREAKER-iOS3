@@ -418,7 +418,7 @@ struct AppAudioPane: View {
         let frames = session.engine.compensationFrames
         let rate = max(session.engine.sampleRate, 1)
         SettingsSection(header: "Plug-in Delay Compensation",
-                        footer: "Plug-ins that need time to work (PRISM EQ in Linear Phase, TUNE, RESTORE, look-ahead limiters, some AUv3s) make their track late. Compensation aligns the rest of the mix; the metronome, recordings and bounces follow it. Monitored audio, the selected MIDI instrument and armed MIDI tracks are never delayed by compensation.") {
+                        footer: "Plug-ins and instruments that need time to work (PRISM EQ in Linear Phase, TUNE, RESTORE, look-ahead limiters, many AUv3s) make their track late. Compensation delays everything else on every track, aux, send, stack and the master so the whole mix lines up, follows an AUv3 when its latency changes, and lines sidechain keys up with what they shape. No plug-in is ever taken out to save time. The metronome, recordings and bounces follow it. Monitored audio and armed MIDI tracks are never delayed, nor (with Low Latency Mode on) the instrument being played.") {
             SettingsRow(title: "Plug-in Delay Compensation") { SettingsSwitch(isOn: session.appBinding(\.pluginDelayCompensation)) }
             SettingsRow(title: "Mix Delay Now", last: true) {
                 Text(String(format: "%d samples  ·  %.1f ms", frames, Double(frames) / rate * 1000))

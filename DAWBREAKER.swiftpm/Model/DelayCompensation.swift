@@ -83,6 +83,40 @@ enum DelayCompensation {
         }
         return Plan(output: output, sends: sendDelays, input: input, masterInput: master, total: master + max(0, masterRack))
     }
+
+    /// A sidechain key in time with the slot that hears it. The key leaves its source after the
+    /// source's plug-ins (`input(source) + rack(source)`); the slot hears its own audio after what
+    /// came into its channel and the plug-ins in front of it (`input(receiver) + before`). A key
+    /// that would arrive early waits the difference. One that would arrive late can't be pulled
+    /// earlier, so it is left as it is (0).
+    /// - Parameters:
+    ///   - source: the key's channel (tracks then buses).
+    ///   - receiver: the listening channel, or −1 for the master.
+    ///   - rack: per channel, its own latency (instrument + plug-ins), as given to `plan`.
+    ///   - before: the latency in the receiver ahead of the listening slot (its instrument and the
+    ///     slots before it).
+    static func keyDelay(_ plan: Plan, source: Int, receiver: Int, rack: [Int], before: Int) -> Int {
+        guard source >= 0, source < plan.input.count, source < rack.count, receiver < plan.input.count else { return 0 }
+        let leaves = plan.input[source] + max(0, rack[source])
+        let heard = (receiver < 0 ? plan.masterInput : plan.input[receiver]) + max(0, before)
+        return max(0, heard - leaves)
+    }
+
+    /// True when a key from `source` reaches `receiver` (−1 = master) in the same block, so its
+    /// delay can be exact: a track's key reaches every track (keyed tracks render after their
+    /// sources), every aux and the master; an aux's key reaches the master and the auxes that
+    /// render after it. A stack main's key, or an aux's key to a track, comes a block late
+    /// (Engine/Sidechain.swift) and is left alone.
+    static func keyInSameBlock(source: Int, receiver: Int, trackCount: Int, order: [Int], mains: [Bool]) -> Bool {
+        if receiver < 0 { return true }
+        if source < trackCount {
+            if source < mains.count && mains[source] { return false }
+            return true
+        }
+        if receiver < trackCount { return false }
+        guard let s = order.firstIndex(of: source), let r = order.firstIndex(of: receiver) else { return false }
+        return s < r
+    }
 }
 
 /// A stereo delay whose length can change on the audio thread without allocating (up to

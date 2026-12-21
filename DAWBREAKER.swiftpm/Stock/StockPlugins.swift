@@ -79,10 +79,14 @@ protocol StockInstrument: AnyObject {
     /// Audio thread, right after render: the notes it played by itself in that block
     /// (frame, status 0x90 / 0x80, pitch, velocity).
     func forEachOwnNote(_ visit: (Int, UInt8, UInt8, UInt8) -> Void)
+    /// Main thread: how many samples late its sound comes out (look-ahead, oversampling), for
+    /// plug-in delay compensation. Fixed for a sample rate.
+    var latencySamples: Int { get }
 }
 
 extension StockInstrument {
     var playsOwnNotes: Bool { false }
+    var latencySamples: Int { 0 }
     func forEachOwnNote(_ visit: (Int, UInt8, UInt8, UInt8) -> Void) {}
 }
 

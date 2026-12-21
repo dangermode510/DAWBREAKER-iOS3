@@ -85,6 +85,7 @@ extension Session {
     func play() {
         if waitsForExport("PLAYBACK") { return }
         engine.ensureRunning()
+        engine.refreshPluginLatencies()
         let tr = project.transport
         // At or past the Song End marker (Cycle off): playback starts again from bar 1.
         if !takeInProgress, let from = SongEnd.playStart(position: engine.publishedTransport.positionBeats,
