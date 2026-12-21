@@ -251,13 +251,18 @@ final class RenderWorkers {
     /// A time-constraint (realtime) thread: every buffer period it needs up to most of the
     /// period, finished within the period, like the audio device's own thread.
     static func makeRealtime(port: mach_port_t, bufferSeconds: Double) {
+        makeRealtime(port: port, periodSeconds: bufferSeconds, computationShare: 0.75)
+    }
+
+    /// The same with any period, and the share of it the thread may compute before it must yield.
+    static func makeRealtime(port: mach_port_t, periodSeconds: Double, computationShare: Double) {
         var timebase = mach_timebase_info_data_t()
         mach_timebase_info(&timebase)
         guard timebase.numer > 0 else { return }
         let ticksPerSecond = 1e9 * Double(timebase.denom) / Double(timebase.numer)
-        let period = UInt32(min(Double(UInt32.max), max(1, bufferSeconds * ticksPerSecond)))
+        let period = UInt32(min(Double(UInt32.max), max(1, periodSeconds * ticksPerSecond)))
         var policy = thread_time_constraint_policy_data_t(period: period,
-                                                          computation: max(1, UInt32(Double(period) * 0.75)),
+                                                          computation: max(1, UInt32(Double(period) * computationShare)),
                                                           constraint: period,
                                                           preemptible: 1)
         let count = mach_msg_type_number_t(MemoryLayout<thread_time_constraint_policy_data_t>.size / MemoryLayout<integer_t>.size)

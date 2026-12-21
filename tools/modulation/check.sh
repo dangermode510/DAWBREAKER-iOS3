@@ -15,7 +15,7 @@ import Foundation
 enum AutomationTarget: Codable, Hashable { case volume, pan, send(Int), parameter(instance: UUID, id: String), dryWet(instance: UUID) }
 SWIFT
 # The engine plan must run the sources only for tracks with routes, and before the plug-ins.
-grep -qF 'if let mod = t.modulation {' "$app/Engine/AudioGraph.swift" || { echo "FAIL the graph runs a track's modulation"; exit 1; }
+grep -qF 'if let mod = t.modulation {' "$app/Engine/AudioGraph.swift" "$app/Model/SpacesRoom.swift" || { echo "FAIL the graph runs a track's modulation"; exit 1; }
 grep -qF 'guard !dests.isEmpty || !rest.isEmpty else { modulationPlans[track.id] = nil; modulationTargets[track.id] = nil; return nil }' "$app/Engine/ModulationBuild.swift" ||
   { echo "FAIL a track without routes has no plan"; exit 1; }
 grep -qF 'for r in rack.routes where r.depth != 0' "$app/Engine/ModulationBuild.swift" || { echo "FAIL only routed sources run"; exit 1; }

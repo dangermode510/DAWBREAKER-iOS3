@@ -1622,7 +1622,7 @@ final class GraphSnapshot {
         let all = tracks + buses + [master]
         allEntries = all
         masterHasSpaces = master.slots.contains {
-            ($0?.processor as? KitEffectProcessor)?.typeID == SpacesFX.typeID
+            $0?.processor.typeID == SpacesRoom.effectTypeID
         }
         let auxCount = buses.count
         sendLists = (tracks + buses).map { e in
@@ -1718,12 +1718,26 @@ final class GraphSnapshot {
         let control = n.frontChanges.takeLiveRequest()
         if control { ahead.holdLive(frames: Int(a.host.sampleRate * AheadTrack.liveHoldSeconds)) }
         let served = ahead.serve(into: n.left.pointer, n.right.pointer, args: a, wanted: wanted,
-                                 liveInput: (target && a.midiCount > 0) || control)
+                                 liveNotes: target && a.midiCount > 0, control: control)
         n.telemetry.dspTicks &+= ahead.takeWorkerTicks()
         if served < a.frames {
-            // The rest of the block (all of it, unless the ahead buffer ran short part way) here.
-            if served > 0 { n.renderFront(into: n.left.pointer + served, n.right.pointer + served) }
-            renderFrontBody(ti, a.advanced(by: served), scratch: scratch)
+            // The rest of the block (all of it, unless the ahead buffer ran short part way) here:
+            // first the source frames already made ahead (after a control change), then live.
+            var at = served
+            while at < a.frames {
+                let rest = a.advanced(by: at)
+                n.renderFront(into: n.left.pointer + at, n.right.pointer + at)
+                let replayed = ahead.replaySource(into: n.left.pointer + at, n.right.pointer + at, args: rest)
+                if replayed > 0 {
+                    var part = rest
+                    part.frames = replayed
+                    renderFrontBody(ti, part, scratch: scratch, replayed: true)
+                    at += replayed
+                } else {
+                    renderFrontBody(ti, rest, scratch: scratch)
+                    at = a.frames
+                }
+            }
             n.renderFrontHome()
             if served == 0 { ahead.blendHandBack(n.left.pointer, n.right.pointer, frames: a.frames) }
         }
@@ -1731,22 +1745,29 @@ final class GraphSnapshot {
     }
 
     /// A render-ahead worker: `frames` of track `ti`'s front from `a`, into its chunk buffers
-    /// (already set with `ChannelNode.renderFront(into:)`).
-    func renderFrontAhead(_ ti: Int, _ a: TrackBlockArgs, scratch: RenderScratch) {
-        renderFrontBody(ti, a, scratch: scratch)
+    /// (already set with `ChannelNode.renderFront(into:)`), and its source before the plug-ins
+    /// into `sourceL` / `sourceR` (replayed after a control change: Engine/RenderAhead.swift).
+    func renderFrontAhead(_ ti: Int, _ a: TrackBlockArgs, scratch: RenderScratch,
+                          sourceL: UnsafeMutablePointer<Float>, sourceR: UnsafeMutablePointer<Float>) {
+        renderFrontBody(ti, a, scratch: scratch, sourceTap: (sourceL, sourceR))
     }
 
     /// The track's own part of a block, everything before it meets another channel: its
     /// waiting front changes, automation of its plug-ins, its source (a stack main's input is
     /// already mixed in), the capture taps and its plug-ins. Touches only this track's node,
-    /// entry and slots, and writes where the node's front points.
-    @inline(__always) private func renderFrontBody(_ ti: Int, _ a: TrackBlockArgs, scratch: RenderScratch) {
+    /// entry and slots, and writes where the node's front points. `replayed`: the front already
+    /// holds the source (made ahead), so the instrument or regions don't run again over these
+    /// frames. `sourceTap`: the source is copied there before the plug-ins (render-ahead).
+    @inline(__always) private func renderFrontBody(_ ti: Int, _ a: TrackBlockArgs, scratch: RenderScratch, replayed: Bool = false,
+                                                   sourceTap: (UnsafeMutablePointer<Float>, UnsafeMutablePointer<Float>)? = nil) {
         let t = tracks[ti]
         let n = t.node
         let frames = a.frames
         n.applyFrontChanges()
         if a.playing, let auto = t.automation { auto.applyFront(beat: a.host.beat) }
-        if !stackMains[ti] {
+        if replayed {
+            n.midiOutCount = 0          // its notes were played when the source ran ahead
+        } else if !stackMains[ti] {
             let source = midiSources[ti]
             var forThis = false
             if let target = a.midiTarget, source < 0 {
@@ -1761,6 +1782,10 @@ final class GraphSnapshot {
                            midi: a.midi, midiCount: a.midiCount, midiIsForThisTrack: forThis,
                            inputL: a.inputL, inputR: a.inputR, monitorInput: a.monitorInput,
                            midiSource: source >= 0 ? tracks[source].node : nil, scratch: scratch)
+        }
+        if let (sl, sr) = sourceTap {
+            sl.update(from: n.frontL, count: frames)
+            sr.update(from: n.frontR, count: frames)
         }
         // Modulation: after the source (its notes and level are known), before the plug-ins.
         if let mod = t.modulation {

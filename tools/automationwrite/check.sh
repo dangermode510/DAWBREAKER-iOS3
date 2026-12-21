@@ -17,7 +17,7 @@ work=$(mktemp -d)
 {
   echo "import Foundation"
   echo "enum AutomationTarget: Codable, Hashable { case volume }"
-  awk '/^enum AutomationCurve /,/^}/' "$app/Engine/AudioGraph.swift"
+  awk '/^enum AutomationCurve /,/^}/' "$app/Engine/AudioGraph.swift" "$app/Model/SpacesRoom.swift"
   awk '/^struct AutomationPoint: /,/^}/; /^extension AutomationPoint /,/^}/; /^struct AutomationLane: /,/^}/; /^enum AutomationMode: /,/^}/' "$app/Model/Automation.swift"
   awk '/^struct AutomationPass: /,/^}/; /^enum AutomationWrite /,/^}/; /^enum AutomationWriteSelfTest /,/^}/' "$app/Model/AutomationWriter.swift"
 } > "$work/lifted.swift"

@@ -19,7 +19,7 @@ trap 'rm -rf "$work"' EXIT
 {
   echo "import Foundation"
   awk '/^enum TrackColor/,/^}/' "$app/Model/Project.swift"
-  awk '/^enum AutomationCurve /,/^}/' "$app/Engine/AudioGraph.swift"
+  awk '/^enum AutomationCurve /,/^}/' "$app/Engine/AudioGraph.swift" "$app/Model/SpacesRoom.swift"
   awk '/^struct AutomationPoint: /,/^}/; /^extension AutomationPoint /,/^}/; /^struct AutomationLane: /,/^}/; /^enum AutomationMode: /,/^}/' "$app/Model/Automation.swift"
   cat <<'SWIFT'
 enum AutomationTarget: Codable, Hashable {

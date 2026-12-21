@@ -87,7 +87,7 @@ bad=0
 rule() { if ! eval "$1"; then echo "  FAIL R CLIP GAIN SOURCE: $2"; bad=1; fi; }
 region="$app/UI/TracksRegionView.swift"; slider="$app/UI/ClipGainSliderView.swift"
 rule 'grep -q "gain: Gain.linear(fromDecibels: Float(region.gainDecibels))" "$app/Engine/AudioEngine.swift"' "the engine must play each clip at its gain"
-rule 'grep -q "let g = region.gain" "$app/Engine/AudioGraph.swift"' "the clip's samples must be read at its gain (before the plug-ins and fader)"
+rule 'grep -q "let g = region.gain" "$app/Engine/AudioGraph.swift" "$app/Model/SpacesRoom.swift"' "the clip's samples must be read at its gain (before the plug-ins and fader)"
 rule 'grep -q "gainDecibels: gain, fadeIn: fadeIn, fadeOut: fadeOut" "$app/Model/Session+AudioClipMenu.swift"' "Export Clip must render the clip's gain"
 rule 'grep -q "static let gainRange: ClosedRange<Double> = -48...24" "$app/Model/AudioClipEdits.swift" && grep -q "static let range: ClosedRange<Double> = -48...24" "$app/Model/ClipGain.swift"' "the clip menu and the slider must share one range"
 rule '! grep -hi "badge" "$region" "$app/Model/ClipGain.swift" "$app/Model/CursorRules.swift" | grep -qv OfflineClipBadge' "no clip may carry a gain badge"

@@ -7,7 +7,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 app="$here/../../DAWBREAKER.swiftpm"
 swiftc=${1:-swiftc}
 work=$(mktemp -d)
-{ echo "import Foundation"; awk '/^struct MidiNote: /,/^}/' "$app/Model/Regions.swift"; awk '/^struct AutomationPoint: /,/^}/' "$app/Model/Automation.swift"; awk '/^enum AutomationCurve /,/^}/' "$app/Engine/AudioGraph.swift"; } > "$work/types.swift"
+{ echo "import Foundation"; awk '/^struct MidiNote: /,/^}/' "$app/Model/Regions.swift"; awk '/^struct AutomationPoint: /,/^}/' "$app/Model/Automation.swift"; awk '/^enum AutomationCurve /,/^}/' "$app/Engine/AudioGraph.swift" "$app/Model/SpacesRoom.swift"; } > "$work/types.swift"
 cat > "$work/main.swift" <<'SWIFT'
 import Foundation
 var passed = 0, failed: [String] = []

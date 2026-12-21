@@ -151,3 +151,9 @@ in --+--> [delay = module latency] --> dry --+
 - Parameter changes travel through a fixed-size mailbox and are applied between blocks.
 - Telemetry is published under a try-lock; a busy lock means "keep accumulating maxima",
   never "wait".
+- Render-ahead (Engine/RenderAhead.swift): under load, tracks that aren't played live render
+  ~40 ms ahead on worker threads. A track's source (instrument, regions) never runs twice over
+  the same frames: a control change replays the source already made into the live plug-ins,
+  and a track coming back plays out what is ready first. The ahead workers run on the chunk's
+  period, outside the device's workgroup, so the audio thread and the live render workers
+  always go first; their work counts toward the multi-core switch.

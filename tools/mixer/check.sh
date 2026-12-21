@@ -261,7 +261,7 @@ grep -B3 -A3 "keyFocusArea(.mixer)" "$app/UI/RootView.swift" | grep -q "fencesLa
 
 # No built-in Console E UI or per-channel processor may return.
 [ ! -e "$app/UI/AltConsoleE.swift" ] || { echo 'FAIL obsolete Console E UI'; fail=1; }
-! grep -Eq 'ConsoleEProcessor|channelEActive' "$app/Engine/AudioGraph.swift" || { echo 'FAIL implicit Console E processor'; fail=1; }
+! grep -Eq 'ConsoleEProcessor|channelEActive' "$app/Engine/AudioGraph.swift" "$app/Model/SpacesRoom.swift" || { echo 'FAIL implicit Console E processor'; fail=1; }
 ! grep -Eq 'AltConsoleESection|consoleToggle|consoleDefault' "$app/UI/AltMixer.swift" || { echo 'FAIL obsolete mixer section'; fail=1; }
 # Always-shown scroll bars: the strips' row (both ways) and the master column (up / down). The
 # boxes are @State (a scroll never redraws the scroller), the row's own indicators are off.

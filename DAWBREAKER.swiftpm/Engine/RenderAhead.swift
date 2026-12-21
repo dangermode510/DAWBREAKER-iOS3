@@ -29,18 +29,26 @@ import Darwin
 // Hand-overs:
 //   • A track is handed to the workers after a block it rendered live, one track per block, while
 //     the song plays (stopped, everything renders live: nothing is ahead of a still playhead).
-//   • It comes back (drains) when it becomes the track you play: what was rendered ahead plays
-//     out first (about 40 ms) unless a note arrives, which takes it back at once (with the same
-//     short fade as a control change, below).
+//   • It comes back (drains) when it becomes the track you play, or when the multi-core switch
+//     turns off: what was rendered ahead plays out first (about 40 ms), then it renders live from
+//     exactly the frame the workers stopped at, so its instrument never hears a note twice. Only
+//     a live note on it before that takes it back at once (with the same short fade as below).
 //   • If a worker falls behind, the audio thread waits only for the chunk already being
 //     rendered, then renders the rest itself; the track is offered again a quarter second later.
+//     Whatever the workers had already rendered past that point still plays out first.
 //   • Changes from the screen to a track's plug-ins, trim, console, region gate and test tone go
 //     through the track's `FrontChangeQueue`, applied by whichever thread renders its front next,
-//     so a plug-in is never changed while a worker renders it. A change takes the track back at
-//     once, like a live note: it renders live from that block (the change heard in it) and stays
-//     live until its controls have been still for a second (`liveHoldSeconds`). The first live
-//     block crossfades from what was rendered ahead (`handBackFade` frames), since the plug-ins'
-//     state ran a little ahead. Fader, pan, sends, mute and solo stay on the audio thread.
+//     so a plug-in is never changed while a worker renders it. A change takes the track's
+//     plug-ins back at once: from that block they render live (the change heard in it) and stay
+//     live until the controls have been still for a second (`liveHoldSeconds`). Its source does
+//     NOT go back in time: the instrument (or regions) already made the next ~40 ms, kept in the
+//     source ring, so those frames play from there into the live plug-ins (`replaySource`) and
+//     the instrument carries on live from the frame it had reached. Running the instrument again
+//     over frames it had already played gave every note in them twice and cut the ones held.
+//     The first live block crossfades from what was rendered ahead (`handBackFade` frames),
+//     since the plug-ins' state ran a little ahead. A change to the instrument itself is heard
+//     once the replayed frames are used up. Fader, pan, sends, mute and solo stay on the audio
+//     thread.
 //   • Synced plug-ins read the song position from `HostClockBox`, which keeps one set of values
 //     per rendering thread (`HostClockBox.Lane`), so a worker's plug-ins see the chunk's time.
 //
@@ -141,8 +149,8 @@ struct AheadPosition: Equatable {
 // MARK: One track's ahead buffer
 
 final class AheadTrack {
-    /// Frames the ring holds (about 170 ms at 48 kHz): the lead plus the biggest chunk.
-    static let capacity = 8192
+    /// Frames each ring holds (about 85 ms at 48 kHz): the lead plus the biggest chunk.
+    static let capacity = 4096
     static let chunkCapacity = 128
     /// Frames the hand-back to live crossfades over (about 5 ms at 48 kHz).
     static let handBackFade = 256
@@ -159,6 +167,13 @@ final class AheadTrack {
 
     private let ringL: UnsafeMutablePointer<Float>
     private let ringR: UnsafeMutablePointer<Float>
+    /// The same frames before the track's plug-ins: what its instrument or regions made. A control
+    /// change plays these into the live plug-ins instead of running the source over them again.
+    private let sourceL: UnsafeMutablePointer<Float>
+    private let sourceR: UnsafeMutablePointer<Float>
+    /// The ring's frames are the source the plug-ins play live now (a control change took the
+    /// track's plug-ins back while its source had already run ahead).
+    private var replaying = false
     private let chunks: UnsafeMutablePointer<Chunk>
     /// What the ring held for the block a live change took the track back in (`fadePending`
     /// frames), faded into the live render (`blendHandBack`).
@@ -193,6 +208,10 @@ final class AheadTrack {
         ringR = .allocate(capacity: AheadTrack.capacity)
         ringL.initialize(repeating: 0, count: AheadTrack.capacity)
         ringR.initialize(repeating: 0, count: AheadTrack.capacity)
+        sourceL = .allocate(capacity: AheadTrack.capacity)
+        sourceR = .allocate(capacity: AheadTrack.capacity)
+        sourceL.initialize(repeating: 0, count: AheadTrack.capacity)
+        sourceR.initialize(repeating: 0, count: AheadTrack.capacity)
         chunks = .allocate(capacity: AheadTrack.chunkCapacity)
         chunks.initialize(repeating: Chunk(), count: AheadTrack.chunkCapacity)
         fadeL = .allocate(capacity: AheadTrack.handBackFade)
@@ -203,6 +222,7 @@ final class AheadTrack {
 
     deinit {
         ringL.deallocate(); ringR.deallocate()
+        sourceL.deallocate(); sourceR.deallocate()
         fadeL.deallocate(); fadeR.deallocate()
         chunks.deinitialize(count: AheadTrack.chunkCapacity)
         chunks.deallocate()
@@ -214,19 +234,30 @@ final class AheadTrack {
     // MARK: The audio thread
 
     /// Fills the block from the ring as far as it holds the right frames, and returns how many
-    /// it filled (the caller renders the rest live). `wanted`: the track may stay ahead;
-    /// `liveInput`: notes for it arrived this block, so it must render live now.
+    /// it filled (the caller renders the rest: `replaySource` first, then live). `wanted`: the
+    /// track may stay ahead; `liveNotes`: notes for it arrived this block, so it must render
+    /// live now; `control`: one of its controls moved, so its plug-ins must render live now.
     func serve(into left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>, args a: TrackBlockArgs,
-               wanted: Bool, liveInput: Bool) -> Int {
+               wanted: Bool, liveNotes: Bool, control: Bool) -> Int {
         fadePending = 0
         let m = mode.load(ordering: .acquiring)
-        if m == 0 { return 0 }
-        guard a.aheadOn && a.playing && !liveInput else {
-            if liveInput && a.aheadOn && a.playing { keepForFade(a) }
+        guard a.playing && !liveNotes && !RenderContext.offline else {
+            // Stopped (nothing is ahead of a still playhead), played live or an offline render: drop
+            // what is ahead.
+            if liveNotes && a.playing && (m != 0 || replaying) { keepForFade(a) }
             release()
             return 0
         }
-        if m == 1 && !wanted { mode.store(2, ordering: .sequentiallyConsistent) }
+        if m == 0 { return 0 }
+        if control {
+            // The plug-ins go live this block; the source frames already made are replayed into them.
+            keepForFade(a, keepRing: true)
+            replaying = true
+            return 0
+        }
+        // Not wanted any more (it became the played track, or the multi-core switch went off):
+        // play out what is there, then live from exactly where the workers stopped.
+        if m == 1 && !(wanted && a.aheadOn) { mode.store(2, ordering: .sequentiallyConsistent) }
         var done = 0
         var mismatch = false
         take(into: left, right, a, &done, &mismatch)
@@ -236,10 +267,11 @@ final class AheadTrack {
             take(into: left, right, a, &done, &mismatch)
         }
         if done < a.frames {
-            // Short, or the wrong time: back to live from here.
+            // Short, or the wrong time: no new chunks from here. What a chunk finished meanwhile
+            // still plays; on the wrong time (a tempo change) the rest is dropped.
             takeBack()
             if !mismatch { take(into: left, right, a, &done, &mismatch) }
-            discardRest()
+            if mismatch { discardRest() } else if readChunks != writtenChunks.load(ordering: .acquiring) { mode.store(2, ordering: .sequentiallyConsistent) }
             cooldown = Int(a.host.sampleRate / 4)
         } else if m == 2 && readChunks == writtenChunks.load(ordering: .acquiring) && !busy.load(ordering: .acquiring) {
             // Drained: live from the next block.
@@ -249,23 +281,47 @@ final class AheadTrack {
         return done
     }
 
+    /// After a control change: the source frames the instrument or regions already made for this
+    /// stretch of the block, into `left` / `right` (the track's front, before its plug-ins).
+    /// Returns how many; 0 = none left, the source renders live from here (exactly where it had
+    /// got to). Anything out of time (a locate, a cycle wrap, a tempo change) ends the replay.
+    func replaySource(into left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>, args a: TrackBlockArgs) -> Int {
+        guard replaying else { return 0 }
+        var done = 0, mismatch = false
+        take(into: left, right, a, &done, &mismatch, source: true)
+        if mismatch || readChunks == writtenChunks.load(ordering: .acquiring) {
+            replaying = false
+            discardRest()
+        }
+        return done
+    }
+
     /// Takes the track back at once, dropping what was rendered ahead (a locate, play or stop,
     /// live notes, render-ahead switched off, an offline render).
     func release() {
-        guard mode.load(ordering: .acquiring) != 0 else { return }
+        guard mode.load(ordering: .acquiring) != 0 || replaying else { return }
+        replaying = false
         takeBack()
         discardRest()
     }
 
     /// A live change (a knob, a note) takes the track back this block: the ring's frames for the
-    /// start of the block are kept to crossfade from, and the rest is dropped.
-    private func keepForFade(_ a: TrackBlockArgs) {
+    /// start of the block are kept to crossfade from. `keepRing` (a knob): the rings stay as they
+    /// are, for `replaySource`; otherwise the rest is dropped.
+    private func keepForFade(_ a: TrackBlockArgs, keepRing: Bool = false) {
         takeBack()
+        let saved = (readFrames, readChunks, readOffset)
         var start = a
         start.frames = min(a.frames, AheadTrack.handBackFade)
         var done = 0, mismatch = false
         take(into: fadeL, fadeR, start, &done, &mismatch)
-        discardRest()
+        if keepRing {
+            (readFrames, readChunks, readOffset) = saved
+            takenFrames.store(readFrames, ordering: .releasing)
+            takenChunks.store(readChunks, ordering: .releasing)
+        } else {
+            discardRest()
+        }
         fadePending = done
     }
 
@@ -298,7 +354,7 @@ final class AheadTrack {
     /// (one track per block, not right after it came back).
     func offerHandoff(after a: TrackBlockArgs, renderer: AheadRenderer) {
         if cooldown > 0 { cooldown -= a.frames; return }
-        guard mode.load(ordering: .acquiring) == 0, renderer.takeHandoff() else { return }
+        guard !replaying, mode.load(ordering: .acquiring) == 0, renderer.takeHandoff() else { return }
         discardRest()
         next = AheadPosition(clock: a.host.clock + Int64(a.frames), frame: a.host.frame + Int64(a.frames), run: a.host.run, lap: a.host.lap)
         mode.store(1, ordering: .releasing)
@@ -311,8 +367,9 @@ final class AheadTrack {
     }
 
     /// Copies ring frames that belong exactly where the block is (from `done` on) into it.
+    /// `source`: from the source ring (before the plug-ins) instead of the finished sound.
     private func take(into left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>, _ a: TrackBlockArgs,
-                      _ done: inout Int, _ mismatch: inout Bool) {
+                      _ done: inout Int, _ mismatch: inout Bool, source: Bool = false) {
         let written = writtenChunks.load(ordering: .acquiring)
         while done < a.frames && readChunks < written {
             let c = chunks[readChunks % AheadTrack.chunkCapacity]
@@ -323,7 +380,8 @@ final class AheadTrack {
                 return
             }
             let n = min(a.frames - done, c.frames - readOffset)
-            copyOut(from: readFrames, count: n, into: left + done, right + done)
+            copyOut(from: readFrames, count: n, ringL: source ? sourceL : ringL, ringR: source ? sourceR : ringR,
+                    into: left + done, right + done)
             done += n
             readFrames += n
             readOffset += n
@@ -333,7 +391,8 @@ final class AheadTrack {
         takenChunks.store(readChunks, ordering: .releasing)
     }
 
-    private func copyOut(from start: Int, count n: Int, into l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>) {
+    private func copyOut(from start: Int, count n: Int, ringL: UnsafeMutablePointer<Float>, ringR: UnsafeMutablePointer<Float>,
+                         into l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>) {
         let at = start % AheadTrack.capacity
         let first = min(n, AheadTrack.capacity - at)
         l.update(from: ringL + at, count: first); r.update(from: ringR + at, count: first)
@@ -393,16 +452,18 @@ final class AheadTrack {
         return (at, max(0, n))
     }
 
-    /// The claimed chunk is rendered in `l` / `r`: it goes into the ring and is published.
-    func finishChunk(_ l: UnsafePointer<Float>, _ r: UnsafePointer<Float>, at: AheadPosition, frames n: Int,
-                     transport t: AheadTransport, ticks: UInt64) {
+    /// The claimed chunk is rendered in `l` / `r` (its source, before the plug-ins, in `sl` /
+    /// `sr`): it goes into the rings and is published.
+    func finishChunk(_ l: UnsafePointer<Float>, _ r: UnsafePointer<Float>, source sl: UnsafePointer<Float>, _ sr: UnsafePointer<Float>,
+                     at: AheadPosition, frames n: Int, transport t: AheadTransport, ticks: UInt64) {
         let w = writtenFrames.load(ordering: .relaxed)
         let pos = w % AheadTrack.capacity
         let first = min(n, AheadTrack.capacity - pos)
-        (ringL + pos).update(from: l, count: first); (ringR + pos).update(from: r, count: first)
-        if first < n {
-            ringL.update(from: l + first, count: n - first); ringR.update(from: r + first, count: n - first)
+        func write(_ into: UnsafeMutablePointer<Float>, _ from: UnsafePointer<Float>) {
+            (into + pos).update(from: from, count: first)
+            if first < n { into.update(from: from + first, count: n - first) }
         }
+        write(ringL, l); write(ringR, r); write(sourceL, sl); write(sourceR, sr)
         let c = writtenChunks.load(ordering: .relaxed)
         chunks[c % AheadTrack.chunkCapacity] = Chunk(at: at, frames: n, tempo: t.tempo, recording: t.recording)
         next = AheadPosition(clock: at.clock + Int64(n), frame: at.frame + Int64(n), run: at.run, lap: at.lap)
@@ -426,6 +487,10 @@ final class AheadRenderer {
     private let bufferFrames = ManagedAtomic<Int>(256)
 
     let workerCount: Int
+    /// Clock ticks all workers spent rendering since the audio thread last took them: the
+    /// multi-core switch counts them as the mix's work (left out, the mix looked light as soon
+    /// as the tracks went ahead, the switch went off, every track came back live, and on again).
+    private let workTicks = ManagedAtomic<Int>(0)
     private let wake = DispatchSemaphore(value: 0)
     private let alive = ManagedAtomic<Bool>(true)
     /// One track handed over per block (the first chunk of each must be ready a buffer later).
@@ -444,9 +509,7 @@ final class AheadRenderer {
     #if canImport(Darwin)
     private let portsLock = NSLock()
     private var ports: [mach_port_t] = []
-    private var bufferSeconds = 256.0 / 48_000
-    private var workgroup: AudioWorkgroup? = nil
-    private let workgroupGeneration = ManagedAtomic<Int>(0)
+    private var chunkSeconds = Double(AheadRenderer.bigChunk) / 48_000
     #endif
 
     /// Main thread. `workers` nil = the device's cores − 1, at most 4 (and at most the host
@@ -481,26 +544,26 @@ final class AheadRenderer {
         bufferFrames.store(f, ordering: .relaxed)
         leadFrames.store(min(AheadTrack.capacity - AheadRenderer.bigChunk, max(2048, 4 * f)), ordering: .relaxed)
         #if canImport(Darwin)
+        guard seconds > 0 else { return }
+        let chunk = seconds * Double(max(f, AheadRenderer.bigChunk)) / Double(max(1, frames))
         portsLock.lock()
-        guard seconds > 0, abs(seconds - bufferSeconds) > 1e-6 else { portsLock.unlock(); return }
-        bufferSeconds = seconds
+        guard abs(chunk - chunkSeconds) > 1e-6 else { portsLock.unlock(); return }
+        chunkSeconds = chunk
         let all = ports
         portsLock.unlock()
-        for p in all { RenderWorkers.makeRealtime(port: p, bufferSeconds: seconds) }
+        for p in all { AheadRenderer.schedule(port: p, chunkSeconds: chunk) }
         #endif
     }
 
     #if canImport(Darwin)
-    /// Main thread. The audio device's workgroup: the workers join it like the render workers, so
-    /// the system keeps them on the performance cores.
-    func setWorkgroup(_ group: AudioWorkgroup?) {
-        portsLock.lock()
-        let usable = group.flatMap { $0.isCancelled ? nil : $0 }
-        let current = workgroup.flatMap { $0.isCancelled ? nil : $0 }
-        guard usable?.object !== current?.object || (workgroup != nil && current == nil) else { portsLock.unlock(); return }
-        workgroup = usable
-        portsLock.unlock()
-        workgroupGeneration.wrappingIncrement(ordering: .releasing)
+    /// The workers' scheduling: realtime, but on the chunk's period, not the device buffer's.
+    /// They have the whole lead (~40 ms) to finish a chunk, so the audio thread and the live
+    /// render workers (deadline: one buffer) always go first, and a big chunk never runs past a
+    /// buffer-sized time budget (the system demotes a realtime thread that overruns its budget,
+    /// and a demoted worker is what left the audio thread waiting). They don't join the device's
+    /// workgroup either: that is for threads that must finish inside each buffer.
+    static func schedule(port: mach_port_t, chunkSeconds: Double) {
+        RenderWorkers.makeRealtime(port: port, periodSeconds: chunkSeconds, computationShare: 0.5)
     }
     #endif
 
@@ -527,6 +590,11 @@ final class AheadRenderer {
     func beginBlock(tracks: Int) {
         handoffFree.store(true, ordering: .relaxed)
         for _ in 0..<min(workerCount, tracks) { wake.signal() }
+    }
+
+    /// The audio thread, once a buffer: the workers' rendering time since the last call.
+    @inline(__always) func takeWorkTicks() -> UInt64 {
+        UInt64(max(0, workTicks.exchange(0, ordering: .relaxed)))
     }
 
     @inline(__always) func takeHandoff() -> Bool {
@@ -562,42 +630,37 @@ final class AheadRenderer {
         let port = pthread_mach_thread_np(pthread_self())
         portsLock.lock()
         ports.append(port)
-        let seconds = bufferSeconds
+        let seconds = chunkSeconds
         portsLock.unlock()
-        RenderWorkers.makeRealtime(port: port, bufferSeconds: seconds)
-        let membership = AudioWorkgroup.Membership()
-        var joinedGeneration = 0
+        AheadRenderer.schedule(port: port, chunkSeconds: seconds)
         #endif
         HostClockBox.Lane.adopt(index + 1)
         let scratch = RenderScratch()
         let chunkL = UnsafeMutablePointer<Float>.allocate(capacity: AheadRenderer.bigChunk * 4)
         let chunkR = UnsafeMutablePointer<Float>.allocate(capacity: AheadRenderer.bigChunk * 4)
+        let sourceL = UnsafeMutablePointer<Float>.allocate(capacity: AheadRenderer.bigChunk * 4)
+        let sourceR = UnsafeMutablePointer<Float>.allocate(capacity: AheadRenderer.bigChunk * 4)
         let silence = UnsafeMutablePointer<Float>.allocate(capacity: AheadRenderer.bigChunk * 4)
         silence.initialize(repeating: 0, count: AheadRenderer.bigChunk * 4)
         let noMIDI = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 1)
         noMIDI.initialize(to: AUv3Unit.MIDIEventBytes())
-        defer { chunkL.deallocate(); chunkR.deallocate(); silence.deallocate(); noMIDI.deallocate() }
+        defer {
+            chunkL.deallocate(); chunkR.deallocate(); sourceL.deallocate(); sourceR.deallocate()
+            silence.deallocate(); noMIDI.deallocate()
+        }
         while true {
             wake.wait()
             guard alive.load(ordering: .acquiring) else { return }
-            #if canImport(Darwin)
-            let generation = workgroupGeneration.load(ordering: .acquiring)
-            if generation != joinedGeneration {
-                portsLock.lock()
-                let group = workgroup
-                portsLock.unlock()
-                joinedGeneration = generation
-                membership.join(group)
-            }
-            #endif
             DenormalGuard.flushToZero()
             while alive.load(ordering: .relaxed)
-                    && renderPass(index: index, scratch: scratch, chunkL, chunkR, silence: silence, noMIDI: noMIDI) {}
+                    && renderPass(index: index, scratch: scratch, chunkL, chunkR, source: sourceL, sourceR,
+                                  silence: silence, noMIDI: noMIDI) {}
         }
     }
 
     /// One pass over the tracks rendering ahead: at most one chunk each. false = nothing to do.
     private func renderPass(index: Int, scratch: RenderScratch, _ chunkL: UnsafeMutablePointer<Float>, _ chunkR: UnsafeMutablePointer<Float>,
+                            source sourceL: UnsafeMutablePointer<Float>, _ sourceR: UnsafeMutablePointer<Float>,
                             silence: UnsafeMutablePointer<Float>, noMIDI: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>) -> Bool {
         let bits = snapshotBits.load(ordering: .sequentiallyConsistent)
         guard bits != 0 else { return false }
@@ -633,9 +696,11 @@ final class AheadRenderer {
                                       midiTarget: nil, inputL: silence, inputR: silence, capture: nil, monitorInput: false, aheadOn: true)
             let node = snap.tracks[ti].node
             node.renderFront(into: chunkL, chunkR)
-            snap.renderFrontAhead(ti, args, scratch: scratch)
+            snap.renderFrontAhead(ti, args, scratch: scratch, sourceL: sourceL, sourceR: sourceR)
             node.renderFrontHome()
-            track.finishChunk(chunkL, chunkR, at: at, frames: n, transport: t, ticks: DSPClock.now() &- started)
+            let ticks = DSPClock.now() &- started
+            track.finishChunk(chunkL, chunkR, source: sourceL, sourceR, at: at, frames: n, transport: t, ticks: ticks)
+            workTicks.wrappingIncrement(by: Int(truncatingIfNeeded: ticks), ordering: .relaxed)
             worked = true
         }
         return worked

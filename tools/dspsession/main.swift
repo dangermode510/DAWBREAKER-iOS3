@@ -97,7 +97,7 @@ final class Player {
     var clock: Int64 = 0
     var run: UInt32 = 0
     var target: UUID? = nil
-    let aheadOn: Bool
+    var aheadOn: Bool
     init(_ snap: GraphSnapshot, workers: RenderWorkers?, aheadOn: Bool = false) {
         self.snap = snap; self.workers = workers; self.aheadOn = aheadOn
         inL.initialize(repeating: 0, count: 8192)
@@ -342,6 +342,90 @@ do {
     play(1.5)
     check(stillLive && renderedAhead() == candidates, "it stays live while its controls move, and renders ahead again a second after they stop")
     renderer.stop()
+}
+
+// 6. Hand-backs never play a note twice or drop one. A note list per instrument, in the
+//    instrument's own time (the frames it has rendered when the note arrives), must be the
+//    same with render-ahead as live, through knob moves on tracks rendering ahead, the
+//    multi-core switch turning off and on again, a track becoming the live target and back.
+final class NoteLog: StockInstrument {
+    var rendered: Int64 = 0
+    var notes: [String] = []
+    var phase: Float = 0
+    var level: Float = 0
+    func prepare(sampleRate: Double, maximumFrames: Int, clock: HostClockBox) {}
+    func render(_ block: StereoBlock, midi: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount: Int) {
+        for i in 0..<midiCount {
+            let e = midi[i]
+            if e.b0 & 0xF0 == 0x90 && e.b2 > 0 { notes.append("\(rendered + Int64(e.sampleOffset)):\(e.b1)"); level = 0.2 }
+        }
+        for i in 0..<block.frames {
+            phase += 0.05; if phase > 6.283 { phase -= 6.283 }
+            level *= 0.9995
+            block.left[i] = sinf(phase) * level; block.right[i] = block.left[i]
+        }
+        rendered += Int64(block.frames)
+    }
+    func allNotesOff() {}
+}
+do {
+    func session(ahead: AheadRenderer?) -> (GraphSnapshot, [NoteLog]) {
+        var tracks: [ChannelEntry] = [], logs: [NoteLog] = []
+        for k in 0..<4 {
+            let log = NoteLog(); logs.append(log)
+            let n = node(.midi)
+            var e = ChannelEntry(node: n, slots: [slot("PRESS")], midiStages: [], instrument: nil, stockInstrument: log, inputMonitor: false,
+                                 automation: nil, player: MidiTrackPlayer(), plan: plan(pitch: UInt8(40 + k), every: 0.25 * Double(1 + k % 2), length: 0.2),
+                                 preview: PreviewSynth(), regions: [])
+            if ahead != nil { e.ahead = AheadTrack() }
+            tracks.append(e)
+        }
+        let snap = GraphSnapshot(generation: 1, tracks: tracks, buses: [], master: entry(node(.master)), maximumFrames: AudioEngine.maximumFrames,
+                                 trackTargets: [-1, -1, -1, -1], renderOrder: [0, 1, 2, 3], stackMains: [false, false, false, false], renderAhead: ahead)
+        return (snap, logs)
+    }
+    let renderer = AheadRenderer(clock: HostClockBox(), workers: 3)
+    renderer.setBuffer(frames: frames, seconds: Double(frames) / rate)
+    renderer.setTransport(AheadTransport(sampleRate: rate, tempo: 120))
+    let (aSnap, aLogs) = session(ahead: renderer)
+    renderer.publish(aSnap)
+    let (lSnap, lLogs) = session(ahead: nil)
+    let a = Player(aSnap, workers: nil, aheadOn: true), l = Player(lSnap, workers: nil)
+    var deadline = Date()
+    var blocks = 0, mostAhead = 0
+    func play(_ seconds: Double, _ each: (Int) -> Void = { _ in }) {
+        for b in 0..<Int(seconds * rate) / frames {
+            each(b)
+            a.block(); l.block(); blocks += 1
+            mostAhead = max(mostAhead, aSnap.tracks.filter { $0.ahead?.isAhead == true }.count)
+            deadline += Double(frames) / rate
+            let wait = deadline.timeIntervalSinceNow; if wait > 0 { usleep(UInt32(wait * 1e6)) }
+        }
+    }
+    play(2)
+    let wentAhead = mostAhead
+    // Knob moves on every track now and then (a trim, as a fader-side knob would).
+    play(3) { b in
+        if b % 40 == 7 { for i in 0..<4 { _ = aSnap.tracks[i].node.frontChanges.push(.trim(1)); _ = lSnap.tracks[i].node.frontChanges.push(.trim(1)) } }
+    }
+    play(2)
+    // The multi-core switch goes off for a second, then on again.
+    a.aheadOn = false; play(1); a.aheadOn = true; play(2)
+    // A track becomes the one played live, then not.
+    a.target = aSnap.tracks[1].node.id; l.target = lSnap.tracks[1].node.id; play(1)
+    a.target = nil; l.target = nil; play(2)
+    renderer.stop()
+    var same = true
+    for k in 0..<4 {
+        // What the ahead instrument rendered past the playhead isn't heard yet: compare up to it.
+        let heard = aLogs[k].notes.filter { Int64($0.split(separator: ":")[0])! < lLogs[k].rendered }
+        guard heard != lLogs[k].notes else { continue }
+        same = false
+        let extra = heard.count - lLogs[k].notes.count
+        print("     track \(k + 1): \(heard.count) notes ahead vs \(lLogs[k].notes.count) live (\(extra >= 0 ? "+" : "")\(extra))")
+    }
+    check(wentAhead == 4, "every track went ahead (\(wentAhead) of 4)")
+    check(same, "every note plays once, on its frame, through knob moves, the switch going off and on, and live targets (\(lLogs.map { $0.notes.count }.reduce(0, +)) notes)")
 }
 
 print(failures == 0 ? "dsp session: all checks passed" : "dsp session: \(failures) FAILED")

@@ -59,7 +59,7 @@ SWIFT
   awk '/^final class ClipBuffer/,/^}/' "$app/Engine/AudioClips.swift"
   awk '/^struct RegionPlay/,/^}/' "$app/Engine/AudioClips.swift"
   echo "enum ChannelNode {"
-  awk '/static func mixRegion/{p=1} p{print} p&&/^    }$/{exit}' "$app/Engine/AudioGraph.swift" | sed 's/@inline(__always) static func/static func/'
+  awk '/static func mixRegion/{p=1} p{print} p&&/^    }$/{exit}' "$app/Engine/AudioGraph.swift" "$app/Model/SpacesRoom.swift" | sed 's/@inline(__always) static func/static func/'
   echo "}"
 } > "$work/mix.swift"
 cp "$here/main.swift" "$work/main.swift"

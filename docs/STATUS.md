@@ -8,6 +8,31 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-21): Steady playback in heavy sessions
+
+- **No more doubled or dropped notes under load.** In a heavy session (several instruments, the
+  Step Sequencer, stacked plug-ins, an outside effect) the tracks you aren't playing are worked
+  out about 40 ms ahead on the other cores. When a knob moved on one of those tracks, or the
+  multi-core switch turned off, the track came back to live and its instrument was played the
+  last ~40 ms of notes again: notes sounded twice and held ones were cut. Now a knob move plays
+  the sound the instrument already made into the live plug-ins (the move is still heard at
+  once), and a track coming back plays out what is ready first, so its instrument carries on
+  from exactly where it was. A change to the instrument's own controls on a track that isn't
+  selected is heard once that ~40 ms is used up.
+- **No more crackle bursts every few seconds.** The multi-core switch didn't count the work done
+  ahead, so as soon as tracks went ahead the mix looked light, the switch turned off, every
+  track came back to the audio thread at once, and the switch turned on again two seconds later.
+  It now counts all the work and stays on while the session is heavy.
+- **The audio thread always goes first.** The threads that work ahead now run on their own,
+  longer deadline instead of the device buffer's, and no longer join the device's realtime group,
+  so they never crowd out the audio thread or the threads that must finish each buffer, and a
+  big block can't get them slowed down by the system halfway through.
+- **Same memory:** each track working ahead now keeps its sound both before and after its
+  plug-ins in two buffers half the old size, 64 KB a track as before.
+- Checked on Linux: a 312-note sequence on four tracks with render-ahead played extra notes
+  before and plays every note once, on its exact sample, now, through knob moves, the switch
+  going off and on, and a track becoming the played one. Untested on iPad.
+
 ## What changed (2026-12-21): Quick Track swipes away under your finger
 
 - Swipe Quick Track's header down to hide it: the whole window now follows your finger exactly,

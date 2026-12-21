@@ -1252,7 +1252,6 @@ final class AudioEngine {
         let group = avEngine.isRunning ? AudioWorkgroup.of(outputUnit: avEngine.outputNode.audioUnit) : nil
         renderWorkers?.setWorkgroup(group)
         renderAhead?.setBuffer(frames: frames, seconds: session.ioBufferDuration)
-        renderAhead?.setWorkgroup(group)
         health.renderCores = useAllCores ? 1 + (renderWorkers?.workerCount ?? 0) : 1
         health.renderSpread = isSpreading
         health.requestedBufferFrames = monitoringBufferFrames ?? preferredBufferFrames
@@ -2561,6 +2560,7 @@ final class AudioEngine {
         if let w = renderWorkers {
             workTicks = (wall &- min(wall, blockWaitTicks)) &+ w.takeWorkerTicks()
         }
+        if let ahead = renderAhead { workTicks &+= ahead.takeWorkTicks() }
         blockWaitTicks = 0
         let work = Float(Double(workTicks) * ticksToSeconds / bufferSeconds)
         dspWorkAverage += (work - dspWorkAverage) * 0.02
