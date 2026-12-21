@@ -90,12 +90,28 @@ async function prismHUD(page, viewport) {
     assert.equal(after.bands[0].s, 0);
     await page.waitForFunction(() => !FACES.find(f => f.name === 'PRISM EQ').menu);
   }
-  // Dynamic and Spectral sit on the HUD; turning one on opens the dynamics row and the threshold column.
+  // Dynamic and Spectral sit on the HUD; turning one on slides its controls out to the right of the
+  // card at the same height.
+  const card = () => page.evaluate(() => { const f = FACES.find(f => f.name === 'PRISM EQ'), c = document.querySelector('#fc').getBoundingClientRect(), k = c.width / SW;
+    return {left: c.left + f.hudRect.x * k, base: c.left + (f.hudRect.x + 350) * k, right: c.left + (f.hudRect.x + f.hudRect.w) * k, h: f.hudRect.h, w: f.hudRect.w, menu: !!f.menu}; });
+  const slid = () => page.waitForTimeout(320);   // a part finishes sliding open or shut
+  const plain = await card();
   const isPainted = label => page.evaluate(label => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(!!window.drawnText[label])))), label);
   assert.equal(await isPainted('Attack'), false, 'a plain band\'s HUD must not show the dynamics row');
   assert.equal(await isPainted('Threshold'), false, 'a plain band\'s HUD must not show the threshold');
   await tap('Dynamic');
   assert.deepEqual((await state()).bands.map(b=>[b.dy,b.sp]),[[1,0]]);
+  await slid();
+  {
+    const open = await card();
+    assert.equal(open.h, plain.h, 'Dynamic keeps the card\'s height');
+    assert.ok(open.w > plain.w + 250, 'Dynamic widens the card to the right ('+plain.w+' → '+open.w+')');
+    assert.ok(Math.abs(open.left - plain.left) < 1 || open.right < (await page.evaluate(() => document.querySelector('#fc').getBoundingClientRect().right)), 'the card\'s left edge stays put while there is room');
+    for (const label of ['Threshold', 'Attack', 'Release', 'Range']) {
+      const p = await painted(label);
+      assert.ok(p.x > open.base && p.x < open.right, label + ' sits in the part that slid out to the right');
+    }
+  }
   // RANGE, ATTACK and RELEASE are numbers dragged up and down.
   for (const [label, key, dy, up] of [['Attack','at',-36,true], ['Release','re',-36,true], ['Range','rg',36,false]]) {
     const before = await state();
@@ -107,16 +123,16 @@ async function prismHUD(page, viewport) {
     assert.equal(after.bands[0].g, before.bands[0].g, label + ' must leave the gain alone');
   }
   // THRESHOLD: the vertical slider on its dB scale; a press at a scale mark sets that level.
-  for (const mark of ['−12', '−48']) {
+  for (const mark of ['−24', '−48']) {
     const p = await painted(mark);
     await drag({x: p.x - 30, y: p.y}, 0, 0);
     const th = (await state()).bands[0].th;
     assert.ok(Math.abs(th - Number(mark.replace('−', '-'))) < 1, 'a press at the ' + mark + ' mark sets the threshold there ('+th+')');
   }
   {
-    const p = await painted('−48'), q = await painted('−12'), before = (await state()).bands[0];
+    const p = await painted('−48'), q = await painted('−24'), before = (await state()).bands[0];
     await drag({x: p.x - 30, y: p.y}, 0, q.y - p.y);
-    assert.ok(Math.abs((await state()).bands[0].th + 12) < 1 && (await state()).bands[0].g === before.g, 'dragging up the slider raises the threshold only');
+    assert.ok(Math.abs((await state()).bands[0].th + 24) < 1 && (await state()).bands[0].g === before.g, 'dragging up the slider raises the threshold only');
   }
   // The range is drawn in red inside the GAIN ring.
   assert.ok(await page.evaluate(() => {
@@ -133,7 +149,13 @@ async function prismHUD(page, viewport) {
     const px = x => r.left + (plot.x + 6 + x) * k, py = y => r.top + (plot.y + 6 + y) * k;
     return h && {range: {x: px(h.nx), y: py(h.ry)}, node: {x: px(h.nx), y: py(h.ny)}, lo: h.fy != null && {x: px(h.lo), y: py(h.fy)}, hi: h.fy != null && {x: px(h.hi), y: py(h.fy)}};
   });
-  // The dynamics settings live in More, which widens the band card to the right (no second panel).
+  // The dynamics and spectral switches sit in the parts that slid out to the right.
+  const side = async item => {
+    const p = await painted(item), r = await card();
+    assert.ok(p.x > r.base && p.x < r.right && !r.menu, item + ' sits in the part that slid out to the right');
+    await click(p);
+  };
+  // More widens the band card further to the right (no second panel).
   const more = async item => {
     const open = () => page.evaluate(() => { const f = FACES.find(f => f.name === 'PRISM EQ'); return !!(f.pm && f.pm.open); });
     if (!await open()) { await tap('More'); await page.waitForTimeout(320); }
@@ -144,14 +166,14 @@ async function prismHUD(page, viewport) {
     assert.ok(p.x > r.part && p.x < r.right && !r.menu, 'More\'s controls sit in the card\'s own widened part ('+item+')');
     await click(p);
   };
-  await more('Auto threshold');
+  await side('Auto threshold');
   assert.equal((await state()).bands[0].au, 1, 'Auto threshold turns on');
   await painted('Auto');
-  await more('Auto threshold');
+  await side('Auto threshold');
   assert.equal((await state()).bands[0].au, 0, 'Auto threshold turns off again');
-  await more('Side chain key');
+  await side('Side chain key');
   assert.equal((await state()).bands[0].ex, 1, 'the side chain key switches detection to the side chain');
-  await more('Side chain key');
+  await side('Side chain key');
   assert.equal((await state()).bands[0].ex, 0);
   // Listen solos the detector only while it is held.
   {
@@ -164,8 +186,8 @@ async function prismHUD(page, viewport) {
   }
   // Trigger: Band → Free shows the side-chain daggers along the foot of the graph.
   assert.equal((await handles()).lo, false, 'Band triggering has no daggers');
-  await more('Free');
-  assert.equal((await state()).bands[0].tf, 1, 'More › Trigger picks Free');
+  await side('Trigger: Free');
+  assert.equal((await state()).bands[0].tf, 1, 'Trigger picks Free');
   {
     const h = await handles(), before = (await state()).bands[0];
     assert.ok(h.lo && h.hi, 'Free triggering shows the low and high daggers');
@@ -188,22 +210,30 @@ async function prismHUD(page, viewport) {
   }
   await tap('Spectral');
   assert.deepEqual((await state()).bands.map(b=>[b.dy,b.sp,b.tl]),[[1,1,1]]);
-  await painted('Spectral density');
+  await slid();
+  {
+    const open = await card();
+    assert.equal(open.h, plain.h, 'Spectral keeps the card\'s height');
+    const p = await painted('Spectral density'), a = await painted('Attack');
+    assert.ok(p.x > a.x && p.x < open.right, 'Spectral\'s controls slide out to the right of the dynamics');
+  }
   {
     const before = await state();
     await drag(await painted('DENSITY 50%'), 40, 0);
     assert.ok((await state()).bands[0].dn > before.bands[0].dn, 'DENSITY slider must change the band');
   }
-  await more('Tilt');
-  assert.equal((await state()).bands[0].tl, 0, 'More › Tilt turns the spectral tilt off');
-  await more('Resonance');
+  await side('Tilt');
+  assert.equal((await state()).bands[0].tl, 0, 'Tilt turns the spectral tilt off');
+  await side('Resonance');
   const modes = (await state()).bands;
   assert.deepEqual(modes.map(b=>[b.s,b.dy,b.sp,b.rs]),[[0,1,1,1]]);
   await tap('Dynamic');
   assert.equal((await state()).bands[0].dy,0);
-  assert.equal(await isPainted('Attack'), false, 'turning dynamics off closes the row');
-  assert.equal(await isPainted('Threshold'), false, 'turning dynamics off closes the threshold column');
-  assert.equal(await isPainted('Spectral density'), false, 'turning dynamics off closes the density row');
+  await slid();
+  assert.equal(await isPainted('Attack'), false, 'turning dynamics off slides the dynamics shut');
+  assert.equal(await isPainted('Threshold'), false, 'turning dynamics off slides the threshold shut');
+  assert.equal(await isPainted('Spectral density'), false, 'turning dynamics off slides the spectral part shut');
+  assert.equal((await card()).w, plain.w, 'the card is back to its plain width');
   // The range handle under the node: a non-zero range makes the band dynamic, zero turns it off.
   {
     const h = await handles();

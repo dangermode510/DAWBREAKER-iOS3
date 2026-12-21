@@ -1,10 +1,12 @@
 #!/bin/sh
 # The NOTES page (PITCHLINE's and TUNE's note editor, Editors/TuneNoteEditorView.swift) measured
-# through the real note model and renderer: every inspector knob (PITCH, DRIFT, VIBRATO, FORMANT,
-# LEVEL, LENGTH) swept across its whole travel and rendered, and every toolbar action (SNAP
+# through the real note model and renderer: every note value (PITCH, DRIFT, VIBRATO, FORMANT,
+# LEVEL, LENGTH) swept across its whole travel and rendered, every toolbar action (SNAP
 # OFF / SEMITONE / SCALE and the PITCH · TIME double tap, CORRECT with CENTRE and STRAIGHTEN,
 # QUANTIZE with GRID and STRENGTH, JOIN, SPLIT, RESET, A / B, DETECT AGAIN, the TIME / DRIFT /
-# VIBRATO / FORMANT / LEVEL double taps) done the way the page does it. Each knob must move the
+# VIBRATO / FORMANT / LEVEL double taps) done the way the page does it, and the note HUD (every
+# ring reads back what it sets, Pitch and Time move all picked notes alike, the Pitch ring heard to
+# the cent, ↑ ↓ free / semitone / scale / octave steps, the HUD placed under or beside the notes). Each knob must move the
 # sound from its first step, every step further than the last, and land where its readout says.
 # tools/notespage/audit.swift prints the table and the limits. Usage: tools/notespage/check.sh [swiftc]
 set -e

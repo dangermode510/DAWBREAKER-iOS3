@@ -299,6 +299,26 @@ struct NoteTuneDoc: Codable, Equatable, Hashable {
         return Double(best)
     }
 
+    /// ↑ / ↓ and the HUD's ▲ ▼: each note's centre one step up (`steps` > 0) or down. With `snap`
+    /// a step lands on the next semitone (the next note of `mask`'s scale when it has one), so a
+    /// note sung off pitch lands on a note; without, the note moves exactly a semitone, cents kept.
+    mutating func nudgePitch(_ ids: Set<UUID>, steps: Int, snap: Bool, mask: UInt16 = 0) {
+        guard steps != 0 else { return }
+        update(ids) { n in
+            var p = n.targetPitch
+            for _ in 0..<abs(steps) { p = snap ? NoteTuneDoc.step(from: p, up: steps > 0, mask: mask) : p + (steps > 0 ? 1 : -1) }
+            n.pitchShift = p - n.pitch
+        }
+    }
+
+    /// The next whole note above (below) `p`, in `mask`'s scale when it has notes.
+    static func step(from p: Double, up: Bool, mask: UInt16) -> Double {
+        var q = up ? Int((p + 0.005).rounded(.down)) + 1 : Int((p - 0.005).rounded(.up)) - 1
+        guard mask != 0 else { return Double(q) }
+        for _ in 0..<12 where mask & (1 << UInt16(((q % 12) + 12) % 12)) == 0 { q += up ? 1 : -1 }
+        return Double(q)
+    }
+
     /// Note names for the roll ("C4" = 60).
     static func name(_ midi: Int) -> String {
         let names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
@@ -315,5 +335,101 @@ extension TunedNote {
         gain = min(max(gain, TunedNote.gainRange.lowerBound), TunedNote.gainRange.upperBound)
         stretch = min(max(stretch, TunedNote.stretchRange.lowerBound), TunedNote.stretchRange.upperBound)
         move = min(max(move, -maxMove), maxMove)
+    }
+}
+
+// MARK: - The note HUD's controls (Editors/NoteHUD.swift)
+
+/// One edit a note carries, in the units the HUD shows. Pitch and time move every selected note
+/// by the same amount (a chord stays a chord, a phrase keeps its rhythm); the rest set one value
+/// on all of them.
+enum NoteParam: String, CaseIterable, Identifiable {
+    case pitch = "Pitch", drift = "Drift", vibrato = "Vibrato", level = "Level", formant = "Formant", length = "Length", time = "Time"
+    var id: String { rawValue }
+
+    /// The HUD's own rings, and the ones More adds on the right.
+    static let main: [NoteParam] = [.pitch, .drift, .vibrato, .level]
+    static let more: [NoteParam] = [.formant, .length, .time]
+
+    /// The ring's travel: semitones, 0 … 1.5 / 2 of the movement as sung, dB, semitones, octaves of
+    /// length (0 = as sung), seconds.
+    var range: ClosedRange<Double> {
+        switch self {
+        case .pitch: return -12...12
+        case .drift: return TunedNote.driftRange
+        case .vibrato: return TunedNote.vibratoRange
+        case .level: return TunedNote.gainRange
+        case .formant: return TunedNote.formantRange
+        case .length: return -2...2
+        case .time: return -0.5...0.5
+        }
+    }
+
+    /// The value as detected (a double tap on the ring puts it back).
+    var neutral: Double { self == .drift || self == .vibrato ? 1 : 0 }
+
+    var relative: Bool { self == .pitch || self == .time }
+
+    func value(_ n: TunedNote) -> Double {
+        switch self {
+        case .pitch: return n.pitchShift
+        case .drift: return n.drift
+        case .vibrato: return n.vibrato
+        case .level: return n.gain
+        case .formant: return n.formant
+        case .length: return log2(max(n.stretch, 1e-6))
+        case .time: return n.move
+        }
+    }
+
+    /// `v` written onto note `n` (whose values were `s` when the turn began); a relative control
+    /// moves it by as much as the shown note `p` moves.
+    func apply(_ v: Double, from s: TunedNote, primary p: TunedNote, to n: inout TunedNote) {
+        switch self {
+        case .pitch: n.pitchShift = s.pitchShift + (v - p.pitchShift)
+        case .time: n.move = s.move + (v - p.move)
+        case .drift: n.drift = v
+        case .vibrato: n.vibrato = v
+        case .level: n.gain = v
+        case .formant: n.formant = v
+        case .length: n.stretch = pow(2, v)
+        }
+        n.clampEdits(maxMove: 30)
+    }
+
+    /// What the ring writes inside itself: the number and its unit.
+    func text(_ v: Double) -> (value: String, unit: String) {
+        switch self {
+        case .pitch: return (String(format: "%+.2f", v), "st")
+        case .drift, .vibrato: return ("\(Int((v * 100).rounded()))", "%")
+        case .level: return (String(format: "%+.1f", v), "dB")
+        case .formant: return (String(format: "%+.1f", v), "st")
+        case .length: return ("\(Int((pow(2, v) * 100).rounded()))", "%")
+        case .time: return (String(format: "%+.0f", v * 1000), "ms")
+        }
+    }
+}
+
+/// Where the note HUD goes (Editors/TuneNoteEditorView.swift): just under the picked notes, from
+/// the first one's start; with no room under them, beside them (right, else left) as low as the
+/// area goes. It never covers a picked note while the area has room anywhere under or beside.
+enum NoteHUDPlace {
+    static let gap: CGFloat = 8
+    static let margin: CGFloat = 6
+
+    /// The HUD's top-left corner for notes drawn at `notes` in an area `area` big (nil when none
+    /// of them is on screen).
+    static func origin(notes: [CGRect], hud: CGSize, area: CGSize) -> CGPoint? {
+        let visible = notes.filter { $0.intersects(CGRect(origin: .zero, size: area)) }
+        guard let first = visible.min(by: { $0.minX < $1.minX }) else { return nil }
+        let box = visible.dropFirst().reduce(visible[0]) { $0.union($1) }
+        let maxX = max(margin, area.width - hud.width - margin)
+        let maxY = max(margin, area.height - hud.height - margin)
+        let x = min(max(first.minX, margin), maxX)
+        if box.maxY + gap <= maxY { return CGPoint(x: x, y: box.maxY + gap) }
+        let right = box.maxX + gap, left = box.minX - gap - hud.width
+        if right <= maxX { return CGPoint(x: right, y: maxY) }
+        if left >= margin { return CGPoint(x: left, y: maxY) }
+        return CGPoint(x: x, y: maxY)
     }
 }

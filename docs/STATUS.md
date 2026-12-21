@@ -8,6 +8,35 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-21): PRISM EQ dynamic and spectral controls slide out to the right
+
+- In **PRISM EQ**, the band card keeps one height. Turning on **Dynamic** slides the dynamics out to
+  the right of the card: the **Threshold** slider with its live level, **Range**, **Attack** and
+  **Release**, **Auto threshold**, **Side chain key** and **Trigger** (Band / Free).
+- Turning on **Spectral** slides its part out after that: **Spectral density**, **Tilt** and
+  **Resonance**.
+- **More** slides out last, with the band steps and **Invert gain**. The card's left edge stays
+  where it is unless the graph has no room on the right; every part slides open and shut.
+
+## What changed (2026-12-21): PITCHLINE notes edited one by one, controls in a HUD
+
+- On the **NOTES** page of PITCHLINE (and TUNE), pick notes and change each one on its own: tap a
+  note, Shift-tap to add more, or drag a box round several; a tap on empty space lets them go.
+  Drag picked notes up or down to move their pitch (onto semitones, or the key's scale, while SNAP
+  is on), sideways to move them in time, or by an edge to make them longer or shorter.
+- The picked notes' controls now float in a **HUD** just under them (never over them; beside them
+  near the bottom of the screen), and follow them as they move: the note's name and how many cents
+  off it is, **▼ ▲** a semitone, **To note** (centre on the nearest note), rings for **Pitch** (to
+  the cent), **Drift**, **Vibrato** and **Level**, switches for **Straight** and **No vibrato**,
+  and **Join**, **Split** (at the playhead) and **Reset**. **More** widens the same HUD to the
+  right with **Formant**, **Length** and **Time**. Double-tap a ring for the value as sung; ✕ hides
+  the HUD until the next pick. Pitch and Time move all picked notes alike, so a phrase keeps its
+  shape. The HUD slides open and shut.
+- **Keyboard** on the notes page touched last: ↑ ↓ a semitone (the next snap step), Shift an
+  octave, Option 10 cents; ← → the note before or after (Shift adds it); Option ← → nudge 10 ms;
+  ⌘A picks every note.
+- The knob row under the notes is gone (its controls are in the HUD); JOIN and RESET moved from
+  the toolbar into the HUD.
 ## What changed (2026-12-21): More only widens, bigger HUD keys
 
 - More never makes a plug-in's HUD taller: it widens the same HUD to the right at the same height, and the
