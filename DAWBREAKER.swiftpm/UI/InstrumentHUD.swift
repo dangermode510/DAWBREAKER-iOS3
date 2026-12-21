@@ -3,7 +3,8 @@ import SwiftUI
 
 // The instrument faces' HUD layout: a slim bar of sections, the instrument's display as large as
 // the face allows, one floating HUD docked at the display's foot (flat rings, sliders, switches,
-// menus; what does not fit waits behind More, which opens to the HUD's left), and the keyboard.
+// menus; what does not fit waits behind More, which widens the HUD to the right), and the keyboard.
+// The HUD slides up into place and back down, and More slides open and shut, on one spring.
 
 /// Face dials draw flat (track, value arc, dot, value inside; no raised cap) under a HUD face.
 private struct FaceFlatDialKey: EnvironmentKey { static let defaultValue = false }
@@ -90,6 +91,9 @@ struct FaceHUDLayout<Display: View, Below: View>: View {
     @State private var section = 0
     @State private var open = true
     @State private var more = false
+    /// The width of the display area and of the HUD's own controls (what More widens from).
+    @State private var boxW: CGFloat = 0
+    @State private var mainW: CGFloat = 0
 
     init(sections: [FaceHUDSection], trailing: AnyView? = nil, @ViewBuilder display: () -> Display, @ViewBuilder below: () -> Below) {
         self.sections = sections
@@ -98,7 +102,9 @@ struct FaceHUDLayout<Display: View, Below: View>: View {
         self.below = below()
     }
 
-    private static var motion: Animation { .spring(response: 0.3, dampingFraction: 0.86) }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// One spring for the HUD sliding open and shut and for More; none under Reduce Motion.
+    private var motion: Animation? { reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.86) }
 
     var body: some View {
         VStack(spacing: 6) {
@@ -107,10 +113,20 @@ struct FaceHUDLayout<Display: View, Below: View>: View {
                 display.frame(maxWidth: .infinity, maxHeight: .infinity)
                 if open, sections.indices.contains(section) {
                     hud(sections[section])
+                        // Docked by the centre of its own controls, so More widens it to the right; it
+                        // moves left only as far as the display's edge makes it.
+                        .alignmentGuide(HorizontalAlignment.center) { d in
+                            guard boxW > 0, mainW > 0 else { return d[HorizontalAlignment.center] }
+                            let lead = max(10, min(boxW / 2 - mainW / 2, boxW - 10 - d.width))
+                            return boxW / 2 - lead
+                        }
                         .padding(.bottom, 10)
-                        .transition(.opacity.combined(with: .offset(y: 10)))
+                        .transition(.opacity.combined(with: .offset(y: 22)))
                 }
             }
+            .background(GeometryReader { g in
+                Color.clear.onAppear { boxW = g.size.width }.onChange(of: g.size.width) { boxW = $0 }
+            })
             below
         }
         .environment(\.faceFlatDial, true)
@@ -123,7 +139,7 @@ struct FaceHUDLayout<Display: View, Below: View>: View {
             ForEach(sections.indices, id: \.self) { i in
                 let lit = i == section
                 Button {
-                    withAnimation(Self.motion) {
+                    withAnimation(motion) {
                         if lit { open.toggle() } else { section = i; open = true }
                         more = false
                     }
@@ -152,52 +168,67 @@ struct FaceHUDLayout<Display: View, Below: View>: View {
 
     // MARK: The HUD
 
+    /// One panel: a header across its whole width (name, menus, More, ✕), the section's own controls,
+    /// and, while More is open, the rest of them beside those on the right.
     private func hud(_ sec: FaceHUDSection) -> some View {
         let items = sec.items.map { $0.resolved(face) }
         let knobs = items.filter(\.isContinuous), toggles = items.filter(\.isToggle), menus = items.filter(\.isChoice)
         let rest = Array(knobs.dropFirst(4)) + Array(menus.dropFirst(2)) + Array(toggles.dropFirst(4))
-        return HStack(alignment: .bottom, spacing: 8) {
-            if more && !rest.isEmpty {
-                morePanel(rest).transition(.opacity.combined(with: .offset(x: 12)))
+        return VStack(spacing: 0) {
+            header(sec.title, menus: Array(menus.prefix(2)), hasMore: !rest.isEmpty)
+            rule
+            HStack(alignment: .top, spacing: 0) {
+                controls(knobs: Array(knobs.prefix(4)), toggles: Array(toggles.prefix(4)))
+                    .background(GeometryReader { g in
+                        Color.clear.onAppear { mainW = g.size.width }.onChange(of: g.size.width) { mainW = $0 }
+                    })
+                if more && !rest.isEmpty {
+                    Rectangle().fill(palette.textPrimary.opacity(0.1)).frame(width: 1).padding(.vertical, 10)
+                    moreBody(rest)
+                        .transition(.opacity.combined(with: .offset(x: -24)))
+                }
             }
-            panel(sec.title, knobs: Array(knobs.prefix(4)), toggles: Array(toggles.prefix(4)), menus: Array(menus.prefix(2)),
-                  hasMore: !rest.isEmpty)
         }
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .modifier(FaceHUDGlass())
         .fixedSize()
     }
 
-    private func panel(_ title: String, knobs: [FaceHUDItem], toggles: [FaceHUDItem], menus: [FaceHUDItem], hasMore: Bool) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Text(title).font(.system(size: 12.5, weight: .bold)).foregroundStyle(palette.textPrimary).lineLimit(1)
-                ForEach(menus.indices, id: \.self) { cell(menus[$0]) }
-                Spacer(minLength: 8)
-                if hasMore {
-                    Button { withAnimation(Self.motion) { more.toggle() } } label: {
-                        HStack(spacing: 3) {
-                            Image(systemName: "chevron.left").font(.system(size: 9, weight: .bold))
-                            Text("More").font(.system(size: 11.5, weight: .semibold))
-                        }
-                        .foregroundStyle(palette.textPrimary)
-                        .padding(.horizontal, 8)
-                        .frame(height: 20)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(more ? accent.opacity(0.3) : palette.textPrimary.opacity(0.07)))
+    private func header(_ title: String, menus: [FaceHUDItem], hasMore: Bool) -> some View {
+        HStack(spacing: 8) {
+            Text(title).font(.system(size: 12.5, weight: .bold)).foregroundStyle(palette.textPrimary).lineLimit(1)
+            ForEach(menus.indices, id: \.self) { cell(menus[$0]) }
+            Spacer(minLength: 8)
+            if hasMore {
+                Button { withAnimation(motion) { more.toggle() } } label: {
+                    HStack(spacing: 3) {
+                        // Points the way the HUD slides: right to open, back left to close.
+                        Image(systemName: more ? "chevron.left" : "chevron.right").font(.system(size: 9, weight: .bold))
+                        Text("More").font(.system(size: 11.5, weight: .semibold))
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(more ? "Hide more controls" : "More controls")
-                }
-                Button { withAnimation(Self.motion) { open = false; more = false } } label: {
-                    Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(palette.textSecondary)
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
+                    .foregroundStyle(palette.textPrimary)
+                    .padding(.horizontal, 8)
+                    .frame(height: 20)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(more ? accent.opacity(0.3) : palette.textPrimary.opacity(0.07)))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Close controls")
+                .accessibilityLabel(more ? "Hide more controls" : "More controls")
             }
-            .padding(.horizontal, 10)
-            .frame(height: 28)
-            rule
+            Button { withAnimation(motion) { open = false; more = false } } label: {
+                Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(palette.textSecondary)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close controls")
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 28)
+    }
+
+    private func controls(knobs: [FaceHUDItem], toggles: [FaceHUDItem]) -> some View {
+        VStack(spacing: 0) {
             if !knobs.isEmpty {
                 HStack(alignment: .top, spacing: 0) {
                     ForEach(knobs.indices, id: \.self) { cell(knobs[$0]) }
@@ -215,17 +246,12 @@ struct FaceHUDLayout<Display: View, Below: View>: View {
             }
         }
         .frame(minWidth: 260)
-        .modifier(FaceHUDGlass())
     }
 
-    /// What does not fit in the HUD, beside it on the left: rows of four controls, then menus and switches.
-    private func morePanel(_ items: [FaceHUDItem]) -> some View {
+    /// What does not fit in the HUD's own controls: rows of four values, then menus and switches.
+    private func moreBody(_ items: [FaceHUDItem]) -> some View {
         let knobs = items.filter(\.isContinuous), others = items.filter { !$0.isContinuous }
         return VStack(alignment: .leading, spacing: 0) {
-            Text("More").font(.system(size: 12.5, weight: .bold)).foregroundStyle(palette.textPrimary)
-                .padding(.horizontal, 10)
-                .frame(height: 28)
-            rule
             ForEach(Array(stride(from: 0, to: knobs.count, by: 4)), id: \.self) { start in
                 HStack(alignment: .top, spacing: 0) {
                     ForEach(start..<min(start + 4, knobs.count), id: \.self) { cell(knobs[$0]) }
@@ -243,7 +269,6 @@ struct FaceHUDLayout<Display: View, Below: View>: View {
             Color.clear.frame(height: 10)
         }
         .frame(minWidth: 200, alignment: .leading)
-        .modifier(FaceHUDGlass())
     }
 
     private var rule: some View {

@@ -133,12 +133,12 @@ async function prismHUD(page, viewport) {
     const px = x => r.left + (plot.x + 6 + x) * k, py = y => r.top + (plot.y + 6 + y) * k;
     return h && {range: {x: px(h.nx), y: py(h.ry)}, node: {x: px(h.nx), y: py(h.ny)}, lo: h.fy != null && {x: px(h.lo), y: py(h.fy)}, hi: h.fy != null && {x: px(h.hi), y: py(h.fy)}};
   });
-  // The dynamics settings live in More, which opens to the left of its key.
+  // The dynamics settings live in More, which opens to the right of its key.
   const more = async item => {
     const key = await painted('More');
     await tap('More');
     const p = await painted(item);
-    assert.ok(p.x < key.x, 'More opens to the left ('+item+')');
+    assert.ok(p.x > key.x, 'More opens to the right ('+item+')');
     await click(p);
     await page.waitForFunction(() => !FACES.find(f => f.name === 'PRISM EQ').menu);
   };

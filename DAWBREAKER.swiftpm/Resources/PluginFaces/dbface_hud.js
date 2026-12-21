@@ -6,7 +6,8 @@
    from, so it never covers what it edits from above. It shows a section's menus in its header,
    up to HUD_MAX values as flat rings, sliders or draggable numbers (HUDK), and every switch as a
    pill along its foot. Values past HUD_MAX, and menus past the first two, wait behind More, which
-   opens a second panel to the HUD's left. ✕ puts the HUD away; a section in the bar brings it back.
+   widens the same HUD to the right. The HUD slides up into place and back down, and More slides
+   open and shut. ✕ puts the HUD away; a section in the bar brings it back.
    The faces' own screens, touch and parameters are unchanged: only the chrome and the controls
    are drawn here. */
 /* ring (r), slider (s) or draggable number (n) per control; any control not named is a ring.
@@ -64,8 +65,8 @@ let hudM=null;const hudChipW=(F,q)=>{const p=F.P[q.j];const g=hudM||(hudM=docume
 function hudGlass(g,x,y,w,h,F){g.save();g.shadowColor='rgba(0,0,0,.55)';g.shadowBlur=22;g.shadowOffsetY=8;rr(g,x,y,w,h,14,'rgba(26,30,36,.96)');g.restore();rr(g,x,y,w,h,14,gv(g,y,y+h,A(F.a,.14),'rgba(255,255,255,.02)'));g.beginPath();g.roundRect(x+.5,y+.5,w-1,h-1,14);g.strokeStyle='rgba(255,255,255,.22)';g.lineWidth=1;g.stroke()}
 /* ---- a control's touch: rings and numbers drag up and down (the host's own knob drag, double tap
    resets); a slider follows the finger along its track; a switch flips; a menu opens its list ---- */
-function hudHit(F,q,k,x,y,w,h){if(k==='s'){const x0=x+10,x1=x+w-10,set=lx=>{F.n[q.j]=cl((x+lx-x0)/(x1-x0));F.stale=true};F.hudHits.push({x,y,w,h,sj:q.j,ptr:{down:(_,lx)=>set(lx),move:(_,lx)=>set(lx),up(){}}});return}
- F.hudHits.push({x,y,w,h,j:q.j})}
+function hudHit(F,q,k,x,y,w,h,more){if(k==='s'){const x0=x+10,x1=x+w-10,set=lx=>{F.n[q.j]=cl((x+lx-x0)/(x1-x0));F.stale=true};F.hudHits.push({x,y,w,h,sj:q.j,more,ptr:{down:(_,lx)=>set(lx),move:(_,lx)=>set(lx),up(){}}});return}
+ F.hudHits.push({x,y,w,h,j:q.j,more})}
 /* ---- the chrome ---- */
 function schromeHud(F,c,k){F.hudFace=1;const g=c.getContext('2d');g.setTransform(k*W/SW,0,0,k*W/SW,0,0);g.clearRect(0,0,SW,SH);F.hits=[];F.items=[];F.hudHits=[];const st=F.hs||(F.hs={});
  bx(g,0,0,SW,SH,'#0d1015');rr(g,6,6,SW-12,SH-12,16,'rgba(22,25,30,.96)');g.beginPath();g.roundRect(6.5,6.5,SW-13,SH-13,16);g.strokeStyle='rgba(255,255,255,.12)';g.lineWidth=1;g.stroke();
@@ -83,50 +84,72 @@ function schromeHud(F,c,k){F.hudFace=1;const g=c.getContext('2d');g.setTransform
  const top=6+HUD_BAR+8,S0=hudStrip(L);place(F,S0,16,top,SW-32,SH-16-top);
  for(const it of F.items){if(it.t!=='s')continue;well(g,it.x,it.y,it.w,it.h,10);it.ty=0;if(it.title||it.tabs){it.ty=18;if(!it.tabs)T(g,it.title||'',it.x+11,it.y+10,10.5,DIM,'left',600);if(it.tabs){const id=it.id||it.title;let tx2=it.x+it.w-6;const cur=F.tab[id]||0;for(let i=it.tabs.length-1;i>=0;i--){g.font=`600 10px ${SF}`;const tw=g.measureText(it.tabs[i]).width+14;tx2-=tw+3;key(g,tx2,it.y+2,tw,15,it.tabs[i],i===cur,F.a,10);F.hits.push({x:tx2-2,y:it.y-2,w:tw+4,h:24,ns:1,fn:()=>F.tab[id]=i})}it.ty=19;g.font=`600 10.5px ${SF}`;if(it.title&&it.x+11+g.measureText(it.title).width<tx2-6)T(g,it.title,it.x+11,it.y+10,10.5,DIM,'left',600)}}
   if(it.ptr)F.hits.push({x:it.x,y:it.y,w:it.w,h:it.h,ns:1,ptr:it.ptr});if(it.drag)F.hits.push({x:it.x,y:it.y+it.ty,w:it.w,h:it.h-it.ty,sd:it.drag})}
- /* the HUD */
- const sec=secs[st.hudSec];if(!sec)return;const big=F.items.filter(i=>i.t==='s').reduce((a,b)=>!a||b.w*b.h>a.w*a.h?b:a,null);if(!big)return;
- g.font=`700 12.5px ${SF}`;const nameW=g.measureText(sec.t).width,avail=big.w-20;
+ /* the HUD: it slides up into place and back down when put away (hudTween) */
+ const sec=secs[st.hudSec];hudTween(st,'aOpen',sec?1:0);
+ const big=F.items.filter(i=>i.t==='s').reduce((a,b)=>!a||b.w*b.h>a.w*a.h?b:a,null);
+ if(!sec||!big){if(st.hudDraw&&hudTV(st.aOpen)>.001){const d=st.hudDraw;F.items.push({t:'h',x:0,y:0,w:SW,h:SH,ty:.001,live:g=>{g.translate(-6,-.001);d(g)}})}else st.hudDraw=null;return}
+ g.font=`700 12.5px ${SF}`;const nameW=g.measureText(sec.t).width,avail=big.w-20,left=big.x+10,right=big.x+big.w-10,bottom=big.y+big.h-10;
  const sp=hudSplit(F,sec,avail,34+nameW+12+34);
  /* Insta-Master's hand reached a control behind More: More opens (once per control, so a tap can close it) */
  if(F.hand>=0&&F.handSeen!==F.hand){F.handSeen=F.hand;st.hudMore=+sp.more.some(q=>q.j===F.hand)}
  const kinds=sp.show.map(q=>hudKind(F,q.l)),cw=kinds.map(hudW);
  const menusW=sp.menus.reduce((s,q)=>s+hudChipW(F,q)+6,0);
  const headW=34+nameW+12+menusW+(sp.more.length?70:0)+34,bodyW=cw.reduce((s,w)=>s+w,0)+HUD_PAD*2,footW=Math.min(avail,sp.toggles.length*128+HUD_PAD*2);
- const w=Math.min(Math.max(avail,headW,bodyW),Math.max(Math.min(260,avail),headW,bodyW,footW)),h=HUD_HEAD+(sp.show.length?HUD_CTL:0)+(sp.toggles.length?HUD_FOOT+6:0)+HUD_PAD,more=st.hudMore&&sp.more.length;
- const mw=more?Math.min(560,Math.max(220,sp.more.filter(q=>F.P[q.j].k==='k').length*92+HUD_PAD*2,...sp.more.filter(q=>F.P[q.j].k!=='k').map(()=>220))):0;
- const mRows=more?hudMoreRows(F,sp.more,mw):[],mh=more?HUD_HEAD+mRows.reduce((s,r)=>s+r.h,0)+HUD_PAD:0;
- const ax=st.hudX!=null?st.hudX:big.x+big.w/2,gx=Math.max(20,cl(ax-w/2-(more?(mw+HUD_GAP)/2:0),big.x+10-(more?mw+HUD_GAP:0),big.x+big.w-10-w-(more?mw+HUD_GAP:0))),x=gx+(more?mw+HUD_GAP:0),y=big.y+big.h-h-10;
- const geo={x,y,w,h,mx:gx,mw,mh,my:big.y+big.h-mh-10};st.hudGeo=geo;
- F.hudHits.push({x,y,w,h,ns:1,fn(){}});if(more)F.hudHits.push({x:gx,y:geo.my,w:mw,h:mh,ns:1,fn(){}});
- /* header: power of the page, name, menus, More, ✕ */
- let hx=x+HUD_PAD+24+nameW+12;sp.menus.forEach(q=>{const mwq=hudChipW(F,q);F.hudHits.push({x:hx,y:y+2,w:mwq,h:20,j:q.j});hx+=mwq+6});
- if(sp.more.length)F.hudHits.push({x:x+w-HUD_PAD-30-64,y:y+1,w:64,h:22,ns:1,hudMoreKey:1,fn:()=>{st.hudMore=+!st.hudMore}});
- F.hudHits.push({x:x+w-HUD_PAD-28,y:y+1,w:28,h:22,ns:1,hudClose:1,fn:()=>{st.hudSec=-1;st.hudMore=0}});
- const bx2=x+(w-cw.reduce((s,v)=>s+v,0))/2;let cx=bx2;sp.show.forEach((q,i)=>{hudHit(F,q,kinds[i],cx,y+HUD_HEAD,cw[i],HUD_CTL);cx+=cw[i]});
- const tw=sp.toggles.length?(w-HUD_PAD*2-(sp.toggles.length-1)*6)/sp.toggles.length:0;sp.toggles.forEach((q,i)=>F.hudHits.push({x:x+HUD_PAD+i*(tw+6),y:y+h-HUD_PAD-HUD_FOOT,w:tw,h:HUD_FOOT,j:q.j}));
- if(more)mRows.forEach(r=>r.cells.forEach(c=>{if(F.P[c.q.j].k==='k')hudHit(F,c.q,c.k,c.x,c.y,c.w,c.h);else F.hudHits.push({x:c.x,y:c.y,w:c.w,h:c.h,j:c.q.j})}));
+ const w=Math.min(Math.max(avail,headW,bodyW),Math.max(Math.min(260,avail),headW,bodyW,footW)),h=HUD_HEAD+(sp.show.length?HUD_CTL:0)+(sp.toggles.length?HUD_FOOT+6:0)+HUD_PAD;
+ /* More widens the same HUD to the right (the HUD moves left only as far as the screen makes it); on a
+    screen too narrow for that, it grows under the HUD's own controls instead */
+ const more=!!(st.hudMore&&sp.more.length);hudTween(st,'aMore',more?1:0);
+ const nk=sp.more.filter(q=>F.P[q.j].k==='k').length,no=sp.more.length-nk,room=avail-w,side=room>=200;
+ const mw=!sp.more.length?0:side?Math.min(room,Math.max(200,Math.min(nk,6)*92+HUD_PAD*2,no?300:0)):w;
+ const mRows=sp.more.length?hudMoreRows(F,sp.more,mw):[],mh=mRows.reduce((s,r)=>s+r.h,0)+HUD_PAD;
+ const xc=Math.max(20,cl((st.hudX!=null?st.hudX:big.x+big.w/2)-w/2,left,right-w)),xo=side?Math.max(20,Math.min(xc,right-w-mw)):xc;
+ const wo=side?w+mw:w,ho=side?Math.max(h,HUD_HEAD+mh+HUD_PAD):h+mh;
+ const X=more?xo:xc,W2=more?wo:w,H=more?ho:h,y=bottom-H;
+ const geo={x:X,y,w:W2,h:H,cw:w,ch:h,xc,xo,wo,ho,bottom,side,mx:more?(side?X+w:X):0,my:more?(side?y+HUD_HEAD:y+h):0,mw:more?mw:0,mh:more?mh:0};st.hudGeo=geo;
+ F.hudHits.push({x:X,y,w:W2,h:H,ns:1,fn(){}});
+ /* header: power of the page, name, menus, More, ✕ (More and ✕ ride the HUD's right edge) */
+ let hx=X+HUD_PAD+24+nameW+12;sp.menus.forEach(q=>{const mwq=hudChipW(F,q);F.hudHits.push({x:hx,y:y+2,w:mwq,h:20,j:q.j});hx+=mwq+6});
+ if(sp.more.length)F.hudHits.push({x:X+W2-HUD_PAD-30-64,y:y+1,w:64,h:22,ns:1,hudMoreKey:1,fn:()=>{st.hudMore=+!st.hudMore}});
+ F.hudHits.push({x:X+W2-HUD_PAD-28,y:y+1,w:28,h:22,ns:1,hudClose:1,fn:()=>{st.hudSec=-1;st.hudMore=0}});
+ const bx2=X+(w-cw.reduce((s,v)=>s+v,0))/2;let cx=bx2;sp.show.forEach((q,i)=>{hudHit(F,q,kinds[i],cx,y+HUD_HEAD,cw[i],HUD_CTL);cx+=cw[i]});
+ const tw=sp.toggles.length?(w-HUD_PAD*2-(sp.toggles.length-1)*6)/sp.toggles.length:0;sp.toggles.forEach((q,i)=>F.hudHits.push({x:X+HUD_PAD+i*(tw+6),y:y+h-HUD_PAD-HUD_FOOT,w:tw,h:HUD_FOOT,j:q.j}));
+ /* the controls behind More take touches exactly where they are drawn once it is open */
+ if(more)mRows.forEach(r=>r.cells.forEach(c=>{const cx2=geo.mx+c.dx,cy2=geo.my+c.dy;if(F.P[c.q.j].k==='k')hudHit(F,c.q,c.k,cx2,cy2,c.w,c.h,1);else F.hudHits.push({x:cx2,y:cy2,w:c.w,h:c.h,j:c.q.j,more:1})}));
  /* drawn live over the screens */
- F.items.push({t:'h',x:0,y:0,w:SW,h:SH,ty:.001,live:(g)=>{g.translate(-6,-.001);hudPaint(g,F,sec,sp,kinds,cw,geo,more?mRows:null,tw)}})}
-/* the More panel's rows: values first (rings or sliders), then menus and switches as rows */
-function hudMoreRows(F,qs,mw){const rows=[],st=F.hs||(F.hs={}),g0=st.hudGeo||{};const ks=qs.filter(q=>F.P[q.j].k==='k'),os=qs.filter(q=>F.P[q.j].k!=='k');let y=0;
+ const draw=g=>hudPaint(g,F,sec,sp,kinds,cw,geo,mRows,tw);st.hudDraw=draw;
+ F.items.push({t:'h',x:0,y:0,w:SW,h:SH,ty:.001,live:g=>{g.translate(-6,-.001);draw(g)}})}
+/* the More part's rows, from its own top left: values first (rings, or numbers), then menus and switches two to a row */
+function hudMoreRows(F,qs,mw){const rows=[];const ks=qs.filter(q=>F.P[q.j].k==='k'),os=qs.filter(q=>F.P[q.j].k!=='k');let y=0;
  const per=Math.max(1,Math.floor((mw-HUD_PAD*2)/92));for(let i=0;i<ks.length;i+=per){const r={h:HUD_CTL,cells:ks.slice(i,i+per).map((q,k)=>({q,k:hudKind(F,q.l)==='s'?'r':hudKind(F,q.l),dx:HUD_PAD+k*92,dy:y,w:92,h:HUD_CTL}))};rows.push(r);y+=HUD_CTL}
  const ow=Math.floor((mw-HUD_PAD*2-6)/2);for(let i=0;i<os.length;i+=2){const r={h:36,cells:os.slice(i,i+2).map((q,k)=>({q,dx:HUD_PAD+k*(ow+6),dy:y+3,w:ow,h:30}))};rows.push(r);y+=36}
  return rows}
+/* ---- motion: a value eases to its target over HUD_MS (ease-out); none under Reduce Motion ---- */
+const HUD_MS=(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)?0:260;
+function hudTween(st,k,to){const a=st[k];if(!a){st[k]={from:to,to,t0:0};return}if(a.to!==to){a.from=hudTV(a);a.to=to;a.t0=performance.now()}}
+function hudTV(a){if(!a)return 0;const t=HUD_MS?Math.min(1,(performance.now()-a.t0)/HUD_MS):1;return a.from+(a.to-a.from)*(1-Math.pow(1-t,3))}
+const hudMoving=a=>a&&HUD_MS&&performance.now()-a.t0<HUD_MS;
 /* the control Insta-Master's hand is on: a ring in the plug-in's colour round it */
 function hudHand(g,F,j,x,y,w,h){if(F.hand!==j)return;g.save();rr(g,x+2,y+2,w-4,h-4,10,A(F.a,.12));g.beginPath();g.roundRect(x+2.75,y+2.75,w-5.5,h-5.5,9.5);g.strokeStyle=F.a;g.lineWidth=1.5;g.stroke();g.restore()}
-function hudPaint(g,F,sec,sp,kinds,cw,geo,mRows,tw){const{x,y,w,h}=geo;
- if(mRows){const mx=geo.mx,my=geo.my,mw=geo.mw;hudGlass(g,mx,my,mw,geo.mh,F);T(g,'More',mx+HUD_PAD+2,my+HUD_HEAD/2+2,13,INK,'left',700);
-  mRows.forEach(r=>r.cells.forEach(c=>{c.x=mx+c.dx;c.y=my+HUD_HEAD+c.dy;hudHand(g,F,c.q.j,c.x,c.y,c.w,c.h);const p=F.P[c.q.j];if(p.k==='k'){c.k==='n'?hudNumber(g,F,c.q,c.x,c.y,c.w):hudRing(g,F,c.q,c.x,c.y,c.w)}else if(p.k==='t')hudPill(g,F,c.q,c.x,c.y,c.w,c.h);else{T(g,hudCap(c.q.lab),c.x+2,c.y+15,12,DIM,'left',500);hudChip(g,F,c.q,c.x+c.w-Math.min(150,c.w*.6),c.y+4,Math.min(150,c.w*.6))}}))}
- hudGlass(g,x,y,w,h,F);
+function hudPaint(g,F,sec,sp,kinds,cw,geo,mRows,tw){const st=F.hs,q=hudTV(st.aOpen),m=sp.more.length?hudTV(st.aMore):0;
+ if(hudMoving(st.aOpen)||hudMoving(st.aMore))window.__dbfRepaint();if(q<=.001)return;
+ const{cw:w,ch:h,side}=geo,x=geo.xc+(geo.xo-geo.xc)*m,W2=w+(geo.wo-w)*m,H=h+(geo.ho-h)*m,y=geo.bottom-H;
+ g.save();g.globalAlpha=q;g.translate(0,(1-q)*22);
+ hudGlass(g,x,y,W2,H,F);
+ if(m>.001){g.save();g.beginPath();g.roundRect(x,y,W2,H,14);g.clip();g.globalAlpha=q*m;
+  const mx=side?x+w-(1-m)*24:x,my=side?y+HUD_HEAD:y+h;if(side)sg(g,x+w,y+HUD_HEAD+10,x+w,y+H-12,'rgba(255,255,255,.1)',1);else sg(g,x+HUD_PAD,y+h-4,x+W2-HUD_PAD,y+h-4,'rgba(255,255,255,.1)',1);
+  mRows.forEach(r=>r.cells.forEach(c=>{const cx2=mx+c.dx,cy2=my+c.dy;hudHand(g,F,c.q.j,cx2,cy2,c.w,c.h);const p=F.P[c.q.j];if(p.k==='k'){c.k==='n'?hudNumber(g,F,c.q,cx2,cy2,c.w):hudRing(g,F,c.q,cx2,cy2,c.w)}else if(p.k==='t')hudPill(g,F,c.q,cx2,cy2,c.w,c.h);else{T(g,hudCap(c.q.lab),cx2+2,cy2+15,12,DIM,'left',500);hudChip(g,F,c.q,cx2+c.w-Math.min(150,c.w*.6),cy2+4,Math.min(150,c.w*.6))}}));
+  g.restore()}
  const pw=F.pages&&F.pages[F.pg||0].pw,pj=pw!=null?F.ix[pw]:null,lit=F.off?0:pj==null?1:F.n[pj]>.5;
  ar(g,x+HUD_PAD+8,y+HUD_HEAD/2+1,6,-Math.PI*.3,Math.PI*1.3,lit?F.a:DIM,1.8);sg(g,x+HUD_PAD+8,y+HUD_HEAD/2-6,x+HUD_PAD+8,y+HUD_HEAD/2+1,lit?F.a:DIM,1.8);
  g.font=`700 12.5px ${SF}`;T(g,sec.t,x+HUD_PAD+24,y+HUD_HEAD/2+1,12.5,INK,'left',700);let hx=x+HUD_PAD+24+g.measureText(sec.t).width+12;
  sp.menus.forEach(q=>{const mwq=hudChipW(F,q);hudChip(g,F,q,hx,y+3,mwq);hx+=mwq+6});
- if(sp.more.length){const bx1=x+w-HUD_PAD-30-64,on=!!F.hs.hudMore;rr(g,bx1,y+3,64,18,5,on?A(F.a,.3):'rgba(255,255,255,.07)');pl(g,2,(_,i)=>[bx1+14+(i===1?-3.5:0),y+8+i*4],INK,1.5);T(g,'More',bx1+22,y+12.5,11.5,INK,'left',600)}
- const xx=x+w-HUD_PAD-14,xy=y+HUD_HEAD/2+1;sg(g,xx-5,xy-5,xx+5,xy+5,DIM,1.6);sg(g,xx-5,xy+5,xx+5,xy-5,DIM,1.6);
- sg(g,x+HUD_PAD,y+HUD_HEAD,x+w-HUD_PAD,y+HUD_HEAD,'rgba(255,255,255,.1)',1);
+ /* More: its arrow points the way the HUD will slide (right to open, back left to close) */
+ if(sp.more.length){const bx1=x+W2-HUD_PAD-30-64,on=!!st.hudMore,d=on?-1:1;rr(g,bx1,y+3,64,18,5,on?A(F.a,.3):'rgba(255,255,255,.07)');pl(g,2,(_,i)=>[bx1+11+(i===1?3.5*d:0)+(on?3.5:0),y+8+i*4],INK,1.5);T(g,'More',bx1+22,y+12.5,11.5,INK,'left',600)}
+ const xx=x+W2-HUD_PAD-14,xy=y+HUD_HEAD/2+1;sg(g,xx-5,xy-5,xx+5,xy+5,DIM,1.6);sg(g,xx-5,xy+5,xx+5,xy-5,DIM,1.6);
+ sg(g,x+HUD_PAD,y+HUD_HEAD,x+W2-HUD_PAD,y+HUD_HEAD,'rgba(255,255,255,.1)',1);
  let cx=x+(w-cw.reduce((s,v)=>s+v,0))/2;sp.show.forEach((q,i)=>{const k=kinds[i];hudHand(g,F,q.j,cx,y+HUD_HEAD,cw[i],HUD_CTL);(k==='s'?hudSlider:k==='n'?hudNumber:hudRing)(g,F,q,cx,y+HUD_HEAD,cw[i]);if(i&&k==='s'||i&&kinds[i-1]==='s')sg(g,cx,y+HUD_HEAD+14,cx,y+HUD_HEAD+HUD_CTL-10,'rgba(255,255,255,.08)',1);cx+=cw[i]});
- sp.toggles.forEach((q,i)=>{const px=x+HUD_PAD+i*(tw+6),py=y+h-HUD_PAD-HUD_FOOT;hudPill(g,F,q,px,py,tw,HUD_FOOT);hudHand(g,F,q.j,px-2,py-2,tw+4,HUD_FOOT+4)})}
+ sp.toggles.forEach((q,i)=>{const px=x+HUD_PAD+i*(tw+6),py=y+h-HUD_PAD-HUD_FOOT;hudPill(g,F,q,px,py,tw,HUD_FOOT);hudHand(g,F,q.j,px-2,py-2,tw+4,HUD_FOOT+4)});
+ g.restore()}
 /* a tap on a screen moves the HUD under it (the screen's own touch still runs) */
 /* a press on a screen moves the open HUD under it: screens that take touches keep doing what they do, and
    the HUD's own screen takes a press too when nothing else on it does (the lowest touch area) */

@@ -195,14 +195,15 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   ok(swept>=10,'touch sweep reached the faces (areas: '+swept+')');ok(!bad1.length,'touch areas run without script errors: '+bad1.slice(0,3).join(' | '));await p.close()}
  // HUD faces (dbface_hud.js): every face but PRISM EQ and CONSOLE E is its screens plus one floating HUD. On each:
  // the HUD sits at the foot of its screen and inside it, never over the plate's slim bar; nothing says DAWBREAKER;
- // a ring turns with a drag, a switch flips with a tap, a slider follows the finger; More opens to the HUD's left;
+ // a ring turns with a drag, a switch flips with a tap, a slider follows the finger; More widens the HUD to the
+ // right and every control behind it turns, flips or opens its menu where it is drawn;
  // ✕ closes the HUD and its tab in the slim bar opens it again; a tap on the screen moves the HUD under it.
  {const{p,errs}=await page();
   await p.evaluate(()=>{const f=CanvasRenderingContext2D.prototype.fillText;window.__txt=new Set();CanvasRenderingContext2D.prototype.fillText=function(t,...a){window.__txt.add(String(t));return f.call(this,t,...a)}});
   const names=await p.evaluate(()=>FACES.filter(F=>F.sp&&!F.bare&&!HUD_SKIP.has(F.name)).map(F=>F.name));
   ok(names.length>=78,'HUD faces: '+names.length);
   const at=(h,dx=.5,dy=.5)=>p.evaluate(([h,dx,dy])=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW;return{x:r.left+(h.x+h.w*dx)*k,y:r.top+(h.y+h.h*dy)*k}},[h,dx,dy]);
-  const faults=[];let rings=0,pills=0,sliders=0,mores=0;
+  const faults=[];let rings=0,pills=0,sliders=0,mores=0,moreCtl=0;
   for(const n of names){
    await p.evaluate(n=>{__dbf.open(n);window.__last=n;window.__txt.clear();__dbfRepaint()},n);await p.waitForTimeout(60);
    const s=await p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last),g=F.hs.hudGeo,big=F.items.filter(i=>i.t==='s').reduce((a,b)=>!a||b.w*b.h>a.w*a.h?b:a,null);
@@ -221,9 +222,21 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
    if(s.slider){sliders++;const a=await at(s.slider,.9,.6);await p.mouse.click(a.x,a.y);const v=await val(s.slider.j);if(v<.7)faults.push(n+': slider did not follow the finger ('+v+')')}
    if(s.pill){pills++;const v0=await val(s.pill.j),a=await at(s.pill);await p.mouse.click(a.x,a.y);await p.waitForTimeout(30);const v1=await val(s.pill.j);
     const act=await p.evaluate(j=>!!FACES.find(f=>f.name===window.__last).P[j].act,s.pill.j);if(!act&&(v0>.5)===(v1>.5))faults.push(n+': switch did not flip')}
-   if(s.more){mores++;const a=await at(s.more);await p.mouse.click(a.x,a.y);await p.waitForTimeout(40);
-    const m=await p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last),g=F.hs.hudGeo;return{on:F.hs.hudMore,g}});
-    if(!m.on||!(m.g.mw>0)||m.g.mx+m.g.mw>m.g.x+1)faults.push(n+': More did not open to the left '+JSON.stringify(m));
+   if(s.more){mores++;const a=await at(s.more);await p.mouse.click(a.x,a.y);await p.waitForTimeout(320);
+    const m=await p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last),g=F.hs.hudGeo;return{on:F.hs.hudMore,g,hits:F.hudHits.filter(h=>h.more).map(h=>({x:h.x,y:h.y,w:h.w,h:h.h,j:h.j??h.sj,s:h.sj!=null}))}});
+    const g=m.g;
+    if(!m.on||!(g.mw>0)||(g.side?g.mx<g.x+g.cw-1:g.my<g.y+g.ch-1))faults.push(n+': More did not widen the HUD to the right '+JSON.stringify(g));
+    if(g.side&&g.x<g.xc-1&&g.x+g.w<big.x+big.w-14)faults.push(n+': More moved the HUD left without need');
+    if(g.y+g.h>big.y+big.h-4||g.x<big.x+4||g.x+g.w>big.x+big.w-4)faults.push(n+': More spilled out of the screen '+JSON.stringify({g,big}));
+    if(!m.hits.length)faults.push(n+': nothing to touch behind More');
+    /* every control behind More works where it is drawn: a value turns, a switch flips, a menu opens */
+    for(const h of m.hits){const kind=await p.evaluate(j=>FACES.find(f=>f.name===window.__last).P[j].k,h.j),v0=await val(h.j);moreCtl++;
+     if(kind==='k'){const b=await at(h,.5,.6);await p.mouse.move(b.x,b.y);await p.mouse.down();await p.mouse.move(b.x,b.y+(v0>.5?50:-50),{steps:4});await p.mouse.up();
+      if(await val(h.j)===v0)faults.push(n+': More control '+h.j+' did not turn')}
+     else if(kind==='t'){const b=await at(h);await p.mouse.click(b.x,b.y);await p.waitForTimeout(30);const act=await p.evaluate(j=>!!FACES.find(f=>f.name===window.__last).P[j].act,h.j);
+      if(!act&&(await val(h.j)>.5)===(v0>.5))faults.push(n+': More switch '+h.j+' did not flip')}
+     else{const b=await at(h);await p.mouse.click(b.x,b.y);await p.waitForTimeout(30);const mu=await p.evaluate(()=>!!FACES.find(f=>f.name===window.__last).menu);
+      if(!mu)faults.push(n+': More menu '+h.j+' did not open');await p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last);F.menu=null;__dbfRepaint()});await p.waitForTimeout(30)}}
     await p.evaluate(()=>{FACES.find(f=>f.name===window.__last).hs.hudMore=0;__dbfRepaint()});await p.waitForTimeout(40)}
    const c=await p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last),h=F.hudHits.find(h=>h.hudClose);return h&&{x:h.x,y:h.y,w:h.w,h:h.h}});
    if(c){const a=await at(c);await p.mouse.click(a.x,a.y);await p.waitForTimeout(40);
@@ -232,7 +245,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
     if(t){const b=await at(t);await p.mouse.click(b.x,b.y);await p.waitForTimeout(40);if(await p.evaluate(()=>FACES.find(f=>f.name===window.__last).hs.hudSec)<0)faults.push(n+': its tab did not open the HUD again')}
     else faults.push(n+': no tab to open the HUD again')}
    else faults.push(n+': no ✕ on the HUD')}
-  ok(rings>40&&pills>20&&sliders>10&&mores>10,'HUD controls reached: '+JSON.stringify({rings,pills,sliders,mores}));
+  ok(rings>40&&pills>20&&sliders>10&&mores>10&&moreCtl>40,'HUD controls reached: '+JSON.stringify({rings,pills,sliders,mores,moreCtl}));
   ok(!faults.length,'HUD rules: '+faults.length+' faults: '+faults.slice(0,6).join(' | '));
   // a tap on a screen moves the HUD under it (ECHO's screen is wide enough to show it)
   await p.evaluate(()=>{__dbf.open('ECHO');window.__last='ECHO';__dbfRepaint()});await p.waitForTimeout(60);

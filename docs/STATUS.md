@@ -8,6 +8,21 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-21): HUDs slide, More widens them to the right
+
+- **More** no longer opens a separate panel on the left. It widens the same HUD to the right and
+  the extra controls slide in beside the others; tap More again and they slide away. The HUD
+  moves left only when the screen has no room for it to grow. On the instrument faces More works
+  the same way.
+- Every ring, slider, switch and menu behind More now responds. Before, they were drawn in the
+  More panel but their touch areas were not where they were drawn, so they could not be turned.
+- Every floating HUD slides up into place when opened and slides back down when closed (✕, or
+  tapping its section again). With Reduce Motion on, they appear and go at once.
+- **PRISM EQ:** with a dynamic band set to Free triggering, the side-chain band between the two
+  daggers now glows in the band's colour across the graph. The band card's More list opens to the
+  right of its key.
+- Untested on iPad.
+
 ## What changed (2026-12-21): PRISM EQ says when it is out while you play live
 
 - While an instrument track is played live, plug-ins that delay the sound by more than the live limit (5 ms) are taken out of that track's path and the master's, so the keys stay tight. PRISM EQ in Spectral mode or Linear phase delays the sound by 10 ms or more, so it drops out there: its analyzer stops and its bands do nothing. The face now shows an orange notice across the top of the graph saying it is out and by how much it delays the sound, and the notice goes as soon as the EQ is back in.

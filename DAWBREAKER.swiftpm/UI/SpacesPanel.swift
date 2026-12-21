@@ -73,7 +73,7 @@ struct SpacesPanel: View {
                                       setAutoBypass: { pluginModel.set("spaces.autoBypass", $0 ? 1 : 0) },
                                       close: { withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { hudOpen = false } })
                                 .padding(.bottom, 14)
-                                .transition(.opacity.combined(with: .offset(y: 12)))
+                                .transition(.opacity.combined(with: .offset(y: 22)))
                         }
                     }
                     .frame(height: 360)

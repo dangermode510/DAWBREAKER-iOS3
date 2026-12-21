@@ -224,7 +224,8 @@ function settleRange(b){if(Math.abs(b.rg)<.25){b.rg=0;setDyn(b,false)}else b.dy=
 const hz1=f=>f.toFixed(1)+' Hz';
 // The selected Bell or Shelf band's graph handles: the range handle (under the node until the
 // band is dynamic, then at the far end of its range) and, with Free triggering, the side-chain
-// low and high cuts as two daggers on a bar just above the band's card.
+// low and high cuts as two daggers on a bar just above the band's card, the band between them
+// glowing in the band's colour.
 function bandHandles(F,G){
   const E=F.E,b=E.bands[E.sel];
   if(!b||!G_(b.sh))return null;
@@ -244,11 +245,18 @@ function graphHandles(g,F,G){
     g.beginPath();g.moveTo(h.nx-5,h.ry-2);g.lineTo(h.nx+5,h.ry-2);g.lineTo(h.nx,h.ry-8);g.closePath();g.fill();
     g.beginPath();g.moveTo(h.nx-5,h.ry+2);g.lineTo(h.nx+5,h.ry+2);g.lineTo(h.nx,h.ry+8);g.closePath();g.fill();
     if(h.fy!=null){
-      sg(g,h.lo,h.fy,h.hi,h.fy,A(c,.55),2);
+      // the side-chain band glows in the band's colour: a wash over the frequencies it listens to,
+      // brightest at its bar, and the bar and daggers lit
+      const wash=g.createLinearGradient(0,0,0,h.fy);wash.addColorStop(0,A(c,0));wash.addColorStop(1,A(c,.2));
+      g.fillStyle=wash;g.fillRect(h.lo,0,Math.max(0,h.hi-h.lo),h.fy);
+      sg(g,h.lo,0,h.lo,h.fy,A(c,.35),1);sg(g,h.hi,0,h.hi,h.fy,A(c,.35),1);
+      g.save();g.shadowColor=c;g.shadowBlur=12;
+      sg(g,h.lo,h.fy,h.hi,h.fy,A(c,.9),2.5);
       for(const dx of[h.lo,h.hi]){
-        g.fillStyle=A(c,.95);
+        g.fillStyle=c;
         g.beginPath();g.moveTo(dx-4,h.fy+5);g.lineTo(dx+4,h.fy+5);g.lineTo(dx,h.fy-11);g.closePath();g.fill();
       }
+      g.restore();
     }
   }
   if(s.tip){
@@ -306,7 +314,7 @@ function altWheel(F,qx,qy,dy){
   return true;
 }
 // The selected band's HUD, docked along the foot of the graph under its node (it never sits over
-// the node). Header: power, the band, its shape, More (opens to the left), Listen (hold), delete,
+// the node). Header: power, the band, its shape, More (opens to the right), Listen (hold), delete,
 // close. FREQUENCY, GAIN and Q are flat rings (a cut's GAIN place shows its slope, dragged
 // sideways or tapped for the list). Under them the Dynamic and Spectral switches and the stereo
 // placement. A dynamic band adds RANGE, ATTACK and RELEASE as numbers dragged up and down and the
@@ -361,9 +369,9 @@ function drawBandHUD(g,F,G,width) {
   const hear = on => () => { E.solo = on ? E.sel : null; F.ver++; F.dirty = true; };
   icon(rx-78,y+1,(cx,cy)=>{const c=E.solo===E.sel?tint:DIM;ar(g,cx,cy+1,6,Math.PI,0,c,1.6);rr(g,cx-7.5,cy,3.5,6,1.5,c);rr(g,cx+4,cy,3.5,6,1.5,c)},null,1,{down:hear(true),move() {},up:hear(false)});
   T(g,'Listen',rx-64,y+13,1,'rgba(0,0,0,0)','center');
-  // More: a list that opens to the left of its key.
+  // More: a list that opens to the right of its key.
   const more = {x:rx-78-64,y:y+4,w:60,h:18};
-  rr(g,more.x,more.y,more.w,more.h,5,'rgba(255,255,255,.07)');pl(g,2,(_,i)=>[more.x+13+(i===1?-3.5:0),more.y+5+i*4],INK,1.5);T(g,'More',more.x+20,more.y+9.5,11.5,INK,'left',600);
+  rr(g,more.x,more.y,more.w,more.h,5,'rgba(255,255,255,.07)');pl(g,2,(_,i)=>[more.x+10+(i===1?3.5:0),more.y+5+i*4],INK,1.5);T(g,'More',more.x+20,more.y+9.5,11.5,INK,'left',600);
   const order = E.bands.map((_,i) => i).sort((a,b) => E.bands[a].f - E.bands[b].f), at = order.indexOf(E.sel);
   const step = d => () => { E.sel = order[(at+d+order.length)%order.length]; E.multi = []; F.ver++; };
   hits.push({...more,ns:true,fn:() => {
@@ -383,7 +391,7 @@ function drawBandHUD(g,F,G,width) {
           if (band.rs) band.rg = -Math.abs(band.rg);
           F.ver++;
         }}] : [])];
-    F.menu = {x:more.x-206, y:more.y, w:200, cols:[items]};
+    F.menu = {x:more.x+more.w+6, y:more.y, w:200, cols:[items]};
   }});
   sg(g,x+12,y+26,x+w-12,y+26,'rgba(255,255,255,.1)',1);
   // Rings.
