@@ -117,6 +117,23 @@ extension Session {
         learnTouched(.channel(channel, saved))
     }
 
+    /// A control on a third-party plug-in's own screen was grabbed or moved: Learn MIDI (and a
+    /// modulation pick) take it as the control touched last, as for the host's own controls of it.
+    /// Which reports count is `PluginGrab` (Model/MIDILearn.swift).
+    func auv3ControlReported(_ instance: UUID, address: UInt64, _ report: PluginGrab.Report) {
+        guard midiLearnOn || modulationPick != nil, let unit = auv3Unit(instance),
+              let channel = channelHolding(instance: instance) else { return }
+        let target = AutomationTarget.parameter(instance: instance, id: AUv3Parameter.id(address))
+        var lanePlaying = false
+        if isTransportPlaying, let track = project.track(channel), track.automationMode != .off,
+           let lane = track.lane(for: target) {
+            lanePlaying = lane.enabled && !lane.points.isEmpty
+        }
+        guard PluginGrab.isGrab(report, marksGestures: unit.marksGestures, windowShowing: unit.viewShowing,
+                                lanePlaying: lanePlaying) else { return }
+        learnTouched(target, instance: instance)
+    }
+
     func channelHolding(instance: UUID) -> UUID? {
         if let direct = project.allChannels.first(where: { c in
             c.id == instance || c.rack.slot(withInstance: instance) != nil || c.midiRack.slot(withInstance: instance) != nil

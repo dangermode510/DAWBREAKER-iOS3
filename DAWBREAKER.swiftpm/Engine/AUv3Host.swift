@@ -50,6 +50,13 @@ final class AUv3Unit {
     /// nil = too many to list, look at all of them.
     var parametersMoved: ((Set<AUParameterAddress>?) -> Void)?
     private var parameterToken: AUParameterObserverToken?
+    /// Main thread. One control of the plug-in's own screen was touched or moved on its own
+    /// (Learn MIDI and modulation picks follow it; the rule is `PluginGrab` in Model/MIDILearn.swift).
+    var controlReported: ((AUParameterAddress, PluginGrab.Report) -> Void)?
+    /// Main thread. The plug-in has marked a hand gesture at least once, so its plain value
+    /// changes are not taken as grabs.
+    private(set) var marksGestures = false
+    private var gestureToken: AUParameterObserverToken?
 
     private let lock = RealtimeLock()
     private var renderBlock: AURenderBlock?
@@ -125,6 +132,7 @@ final class AUv3Unit {
 
     deinit {
         if let token = parameterToken { audioUnit?.parameterTree?.removeParameterObserver(token) }
+        if let token = gestureToken { audioUnit?.parameterTree?.removeParameterObserver(token) }
         audioUnit?.deallocateRenderResources()
         free(outputList.unsafeMutablePointer)
     }
@@ -424,6 +432,7 @@ final class AUv3Unit {
         }
         collect(tree.children)
         let writableAddresses = writable
+        observeGestures(unit, writable: writable)
         // The observer can fire from the audio thread. Ignore meters before locking or
         // scheduling any main-thread work; writable controls still coalesce as before.
         parameterToken = tree.token(byAddingParameterObserver: { [weak self, weak tree] address, _ in
@@ -438,11 +447,31 @@ final class AUv3Unit {
                 if (moved?.count ?? 2) > 1, self.viewShowing { PluginKeyboard.mayHaveTaken() }
                 guard let moved, moved.count == 1, let address = moved.first, let p = tree?.parameter(withAddress: address),
                       p.flags.contains(.flag_IsWritable) else { return }     // read-only = a meter, not a control
+                self.controlReported?(address, .moved(count: 1))
                 var v = p.value
                 var text = p.string(fromValue: &v)
                 if text.isEmpty { text = String(format: "%.2f", v) }
                 if let unit = p.unitName, !unit.isEmpty, !text.hasSuffix(unit) { text += " " + unit }
                 self.parameterChanged?(p.displayName.uppercased(), text)
+            }
+        })
+    }
+
+    /// A gesture start (touch) the plug-in marks on one of its writable controls. Plug-ins send
+    /// these from their own screen, not from render, but the block may run on any thread: it
+    /// filters before scheduling anything.
+    private func observeGestures(_ unit: AUAudioUnit, writable: Set<AUParameterAddress>) {
+        guard let tree = unit.parameterTree else { return }
+        gestureToken = tree.token(byAddingParameterAutomationObserver: { [weak self] count, events in
+            for i in 0..<count {
+                let e = events[i]
+                guard e.eventType == .touch, writable.contains(e.address) else { continue }
+                let address = e.address
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.marksGestures = true
+                    self.controlReported?(address, .touch)
+                }
             }
         })
     }

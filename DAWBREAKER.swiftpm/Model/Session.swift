@@ -556,6 +556,9 @@ final class Session: ObservableObject {
             self?.refreshControlLives(instance, only: [id])
             self?.pluginStateTouched()
         }
+        engine.pluginControlReported = { [weak self] instance, address, report in
+            self?.auv3ControlReported(instance, address: address, report)
+        }
         engine.pluginParametersMoved = { [weak self] instance, addresses in
             self?.refreshControlLives(instance, only: addresses.map { Set($0.map(AUv3Parameter.id)) })
             self?.pluginStateTouched()

@@ -143,6 +143,9 @@ final class AudioEngine {
     /// Main thread: an AUv3's parameters moved (instance, addresses; nil = look at all), so the
     /// host's own controls of it follow (Model/Session+PluginControls.swift).
     var pluginParametersMoved: ((UUID, Set<UInt64>?) -> Void)?
+    /// Main thread: one control on an AUv3's own screen was touched or moved on its own
+    /// (instance, address, report), for Learn MIDI and modulation picks.
+    var pluginControlReported: ((UUID, UInt64, PluginGrab.Report) -> Void)?
     private var units: [UUID: AUv3Unit] = [:]
     /// Built-in stock plug-ins by slot instance (main thread owns the dictionary).
     private var stockInstances: [UUID: StockInstance] = [:]
@@ -750,6 +753,7 @@ final class AudioEngine {
         }
         u.parameterChanged = { [weak self] name, value in self?.pluginParameterReadout?(instanceID, name, value) }
         u.parametersMoved = { [weak self] moved in self?.pluginParametersMoved?(instanceID, moved) }
+        u.controlReported = { [weak self] address, report in self?.pluginControlReported?(instanceID, address, report) }
         let installed = pluginRegistry?.isInstalled(component) ?? true
         u.load(sampleRate: sampleRate, maximumFrames: AudioEngine.maximumFrames, savedState: state, installed: installed)
         return u
