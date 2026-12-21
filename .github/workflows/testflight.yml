@@ -1,0 +1,151 @@
+name: DAWBREAKER iPad
+run-name: ${{ inputs.upload && 'TestFlight' || 'Build check' }} · ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Sign and upload this build to TestFlight
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dawbreaker-ios-release
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    if: github.repository == 'tabdanger/DAWBREAKER-iOS' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: macos-26
+    timeout-minutes: 100
+    defaults:
+      run:
+        shell: bash
+    env:
+      BUNDLE_ID: com.tabdnger.dawbreaker
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Check Xcode and prepare XcodeGen
+        run: |
+          xcodebuild -version
+          test "$(xcodebuild -version | awk '/^Xcode / {print int($2)}')" -ge 26
+          command -v xcodegen || brew install xcodegen
+          echo "SIGNING=$RUNNER_TEMP/signing" >> "$GITHUB_ENV"
+
+      - name: Verify Apple access and select next TestFlight build
+        if: inputs.upload
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for field in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            if [[ -z "${!field}" ]]; then echo "::error::Missing Actions secret $field"; exit 1; fi
+          done
+          [[ "$ASC_KEY_ID" =~ ^[A-Z0-9]{10}$ && "$ASC_ISSUER_ID" =~ ^[0-9a-fA-F-]{36}$ ]] || exit 1
+          mkdir -p "$SIGNING"
+          export ASC_KEY_PATH="$SIGNING/AuthKey.p8"
+          trap 'rm -f "$ASC_KEY_PATH"' EXIT
+          printf '%s\n' "$ASC_KEY_P8" | tr -d '\r' > "$ASC_KEY_PATH"
+          unset ASC_KEY_P8
+          openssl pkey -in "$ASC_KEY_PATH" -noout 2>/dev/null || { echo "::error::Invalid ASC_KEY_P8. Use the entire .p8 file text."; exit 1; }
+          # Keep account details and unrelated app names out of public logs.
+          GITHUB_ENV="$SIGNING/checked" python3 codemagic/scripts/asc.py check > "$SIGNING/check.log" 2>&1 || {
+            echo "::error::Check the Apple team key, app record and certificate access."
+            exit 1
+          }
+          export ASC_APP_ID="$(sed -n 's/^ASC_APP_ID=//p' "$SIGNING/checked")"
+          [[ "$ASC_APP_ID" =~ ^[0-9]+$ ]] && grep -qx 'ASC_TOKEN_STYLE=team' "$SIGNING/checked" || exit 1
+          if [[ -z "$APPLE_TEAM_ID" ]]; then APPLE_TEAM_ID=$(python3 codemagic/scripts/asc.py team-id); fi
+          [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || exit 1
+          echo "::add-mask::$APPLE_TEAM_ID"
+          BUILD=$(python3 codemagic/scripts/asc.py next-build 1)
+          [[ "$BUILD" =~ ^[0-9]+$ ]] || exit 1
+          printf 'BUILD=%s\nASC_APP_ID=%s\nAPPLE_TEAM_ID=%s\n' "$BUILD" "$ASC_APP_ID" "$APPLE_TEAM_ID" >> "$GITHUB_ENV"
+
+      - name: Generate the project, release notes and version
+        run: |
+          BUILD="${BUILD:-$GITHUB_RUN_NUMBER}"
+          VERSION=$(python3 xcode/generate.py --version "$BUILD")
+          printf 'BUILD=%s\nVERSION=%s\n' "$BUILD" "$VERSION" >> "$GITHUB_ENV"
+          DAWBREAKER_BUILD="$BUILD" python3 xcode/generate.py
+          python3 codemagic/scripts/whats_new.py xcode/build/app/Resources/WhatsNew.txt "$RUNNER_TEMP/what-to-test.txt"
+          xcodegen generate --spec xcode/project.yml
+
+      - name: Archive and verify the exact commit
+        run: |
+          xcodebuild -project xcode/DAWBREAKER.xcodeproj -scheme DAWBREAKER \
+            -destination 'generic/platform=iOS' -configuration Release \
+            -archivePath "$RUNNER_TEMP/DAWBREAKER.xcarchive" -derivedDataPath "$RUNNER_TEMP/dd" \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            STRIP_INSTALLED_PRODUCT=NO STRIP_SWIFT_SYMBOLS=NO archive \
+            > "$RUNNER_TEMP/archive.log" 2>&1 || {
+              python3 codemagic/scripts/annotate.py "$RUNNER_TEMP/archive.log" Archive
+              tail -40 "$RUNNER_TEMP/archive.log"
+              exit 1
+            }
+          APP="$RUNNER_TEMP/DAWBREAKER.xcarchive/Products/Applications/DAWBREAKER.app"
+          check_info() { test "$(/usr/libexec/PlistBuddy -c "Print $1" "$APP/Info.plist")" = "$2"; }
+          check_info CFBundleIdentifier "$BUNDLE_ID"
+          check_info CFBundleVersion "$BUILD"
+          check_info CFBundleShortVersionString "$VERSION"
+          check_info DAWBREAKERSourceCommit "$GITHUB_SHA"
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          echo "Verified DAWBREAKER $VERSION ($BUILD) at $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Sign with Apple, validate and upload to TestFlight
+        if: inputs.upload
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          export ASC_KEY_PATH="$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          trap 'rm -f "$ASC_KEY_PATH"' EXIT
+          printf '%s\n' "$ASC_KEY_P8" | tr -d '\r' > "$ASC_KEY_PATH"
+          unset ASC_KEY_P8
+          codesign --force --sign - --entitlements xcode/DAWBREAKER.entitlements --timestamp=none "$APP"
+          python3 codemagic/scripts/asc.py capabilities > "$SIGNING/capabilities.log" 2>&1
+          cat > "$SIGNING/ExportOptions.plist" <<EOF
+          <plist version="1.0"><dict>
+          <key>method</key><string>app-store-connect</string>
+          <key>teamID</key><string>$APPLE_TEAM_ID</string>
+          <key>signingStyle</key><string>automatic</string>
+          <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/DAWBREAKER.xcarchive" \
+            -exportOptionsPlist "$SIGNING/ExportOptions.plist" -exportPath "$SIGNING/export" \
+            -allowProvisioningUpdates -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            > "$SIGNING/export.log" 2>&1 || { echo "::error::Apple signing failed. Check cloud signing permission and team membership."; exit 1; }
+          IPA="$SIGNING/export/DAWBREAKER.ipa"
+          unzip -p "$IPA" Payload/DAWBREAKER.app/Info.plist > "$SIGNING/app.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$SIGNING/app.plist")" = "$BUILD"
+          test "$(/usr/libexec/PlistBuddy -c 'Print DAWBREAKERSourceCommit' "$SIGNING/app.plist")" = "$GITHUB_SHA"
+          NEXT=$(python3 codemagic/scripts/asc.py next-build 1)
+          [[ "$NEXT" =~ ^[0-9]+$ && "$BUILD" -ge "$NEXT" ]] || { echo "::error::Build number is stale."; exit 1; }
+          for action in validate-app upload-app; do
+            xcrun altool "--$action" --type ios --file "$IPA" --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" \
+              > "$SIGNING/$action.log" 2>&1 || { echo "::error::Apple $action failed."; exit 1; }
+          done
+          echo "Uploaded $VERSION ($BUILD) to App Store Connect." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean up signing files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/signing"
