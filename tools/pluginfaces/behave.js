@@ -255,6 +255,20 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   await p.waitForTimeout(60);const g3=await p.evaluate(()=>FACES.find(f=>f.name==='ECHO').hs.hudGeo);
   ok(Math.abs(g3.x+g3.w/2-tx)<Math.abs(mv.g.x+mv.g.w/2-tx)-20,'ECHO: a tap on the screen moves the HUD under it '+JSON.stringify([tx,mv.g.x,g3.x]));
   ok(!errs.length,'HUD faces: no script errors '+errs[0]);await p.close()}
+ // Any window shape: a wide or tall window gives every face more room (its screens and PRISM EQ's graph grow
+ // with the window) at the same control size, with nothing outside the window and the HUD still at its foot.
+ {const{p,errs}=await page();const faults=[];
+  for(const[vw,vh]of[[1600,500],[700,800]]){await p.setViewportSize({width:vw,height:vh});await p.waitForTimeout(80);
+   for(const n of['PRISM EQ','SUPER SAMPLER','ECHO','FINISHER','TAPGRID']){await p.evaluate(n=>{__dbf.open(n);__dbfRepaint()},n);await p.waitForTimeout(80);
+    const r=await p.evaluate(()=>{const c=document.getElementById('fc').getBoundingClientRect();return{SW,SH,cw:c.width,ch:c.height}});
+    const it=await p.evaluate(n=>{const F=FACES.find(f=>f.name===n),s=F.items.filter(i=>i.t==='s'),big=s.reduce((a,b)=>!a||b.w*b.h>a.w*a.h?b:a,null),g=F.hs&&F.hs.hudGeo;
+     return{big:big&&{x:big.x,y:big.y,w:big.w,h:big.h},out:s.some(i=>i.x<0||i.y<0||i.x+i.w>SW+1||i.y+i.h>SH+1),g}},n);
+    if(Math.abs(r.cw-vw)>2||Math.abs(r.ch-vh)>2)faults.push(n+' '+vw+'x'+vh+': face does not fill the window '+JSON.stringify(r));
+    if(Math.abs(r.SW/r.SH-vw/vh)>.01)faults.push(n+': layout is not the window\'s shape');
+    if(it.out)faults.push(n+' '+vw+'x'+vh+': a screen spills outside the face');
+    const grow=vw/vh>1.67?it.big.w/r.SW:it.big.h/r.SH;if(!(grow>.45))faults.push(n+' '+vw+'x'+vh+': its main screen did not grow with the window '+grow.toFixed(2));
+    if(it.g&&it.g.y+it.g.h>it.big.y+it.big.h-4)faults.push(n+': HUD left its screen\'s foot')}}
+  ok(!faults.length,'faces take any window shape: '+faults.slice(0,4).join(' | '));ok(!errs.length,'resize: no script errors '+errs[0]);await p.close()}
  // FRACTURE with finger touches (the iPad's input, canvas touch-action none as in the app's page): a tap changes a step, a drag paints across steps
  {const ctx=await b.newContext({viewport:{width:1000,height:600},hasTouch:true,isMobile:true}),p=await ctx.newPage(),errs=[];p.on('pageerror',e=>errs.push(e.message));
   await p.setContent(html.replace('canvas{position:absolute}','canvas{position:absolute;touch-action:none}'));await p.waitForFunction(()=>__posts.some(m=>m.t==='ready'));

@@ -1,6 +1,8 @@
 'use strict';
 /* SPATIAL: smoked glass, sharp rims, dark wells, brushed metal caps. Drawn at 1250 x 750. */
-const SW=1250,SH=750,SF='-apple-system,"SF Pro Text",Inter,system-ui',INK='#e9ecf0',DIM='#9aa2ad',GRD='rgba(255,255,255,.055)',GR2='rgba(255,255,255,.12)';
+/* SW × SH: the face's own size in points, 1250 × 750 at the shape it was drawn for; the host sets it to the
+   window's shape (dbface_host.js size), so a face lays itself out again for any width and height */
+let SW=1250,SH=750;const SF='-apple-system,"SF Pro Text",Inter,system-ui',INK='#e9ecf0',DIM='#9aa2ad',GRD='rgba(255,255,255,.055)',GR2='rgba(255,255,255,.12)';
 const T=(g,s,x,y,z,c,al,wt)=>{g.font=`${wt||600} ${z}px ${SF}`;g.fillStyle=c||INK;g.textAlign=al||'left';g.textBaseline='middle';g.fillText(s,x,y)};
 const HF=64,NFH=Math.floor(LEN/HF),fMx=new Float32Array(NFH),fMn=new Float32Array(NFH),fPk=new Float32Array(NFH),fRm=new Float32Array(NFH),fB=[0,1,2,3].map(()=>new Float32Array(NFH)),fMid=new Float32Array(NFH),fSid=new Float32Array(NFH);
 {const c=[120,700,4000].map(f=>1-Math.exp(-TAU*f/SR)),q=[0,0,0];for(let h=0;h<NFH;h++){let a=-1,b=1,s=0,e=[0,0,0,0],m2=0,s2=0;for(let i=0;i<HF;i++){const l=BL[h*HF+i],r=BR[h*HF+i],x=(l+r)/2,d=(l-r)/2;if(x>a)a=x;if(x<b)b=x;s+=x*x;m2+=x*x;s2+=d*d;for(let k=0;k<3;k++)q[k]+=c[k]*(x-q[k]);const v=[q[0],q[1]-q[0],q[2]-q[1],x-q[2]];for(let k=0;k<4;k++)e[k]=Math.max(e[k],Math.abs(v[k]))}fMx[h]=a;fMn[h]=b;fPk[h]=Math.max(a,-b);fRm[h]=Math.sqrt(s/HF);fMid[h]=m2;fSid[h]=s2;for(let k=0;k<4;k++)fB[k][h]=e[k]}}

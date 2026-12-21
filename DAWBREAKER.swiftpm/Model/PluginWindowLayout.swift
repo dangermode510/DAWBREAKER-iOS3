@@ -63,6 +63,9 @@ struct WindowPlate: Equatable {
     let size: CGSize
     /// The plate's width in points when its window opens.
     let openWidth: CGFloat
+    /// The window opens at the plate's shape but then takes any shape: the face lays itself out
+    /// again for the window's width and height (the drawn plug-in faces). False for printed plates.
+    var anyShape = false
     /// Width over height.
     var aspect: CGFloat { size.width / max(size.height, 1) }
 }
@@ -200,6 +203,7 @@ enum PluginWindowLayout {
     /// Any frame for a plate window: the plate's shape restored from its width (or from its
     /// height, when that is what limits it), then kept inside the workspace.
     static func fitted(_ r: CGRect, _ p: WindowPlate, in bounds: CGSize) -> CGRect {
+        if p.anyShape { return clamp(r, in: bounds) }
         let w = min(r.width, (r.height - titleHeight) * p.aspect)
         let s = plateSize(width: w, p, room: bounds)
         guard bounds.width > 0, bounds.height > 0 else { return CGRect(origin: r.origin, size: s) }
@@ -212,7 +216,7 @@ enum PluginWindowLayout {
     /// and the corner follow the finger across; the bottom edge (and the corner when the finger
     /// went more down than across) follows it down. The edge opposite the handle stays put.
     static func dragged(_ r: CGRect, handle: Handle, by d: CGSize, in bounds: CGSize, plate p: WindowPlate?) -> CGRect {
-        guard let p, handle != .move else { return dragged(r, handle: handle, by: d, in: bounds) }
+        guard let p, !p.anyShape, handle != .move else { return dragged(r, handle: handle, by: d, in: bounds) }
         let byWidth: CGFloat, byHeight = (r.height + d.height - titleHeight) * p.aspect
         switch handle {
         case .left: byWidth = r.width - d.width

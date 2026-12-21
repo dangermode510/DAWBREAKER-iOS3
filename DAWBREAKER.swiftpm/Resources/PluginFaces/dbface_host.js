@@ -66,7 +66,13 @@ function bpmFace(F){const D=()=>bpmLive(F),B=()=>{const d=D();if(!d.bpm)return 0
 let F=null,cv=null,ch=document.createElement('canvas'),fs=1,k=1,dirty=true,fresh=false;
 let sent=[];const bound={},scale={};let held=-1,gesture=0;
 const inv=(p,v)=>p.k==='s'?v/Math.max(1,p.o.length-1):p.k==='t'?(v>=.5?1:0):p.lg?Math.log(Math.max(v,1e-9)/p.lo)/Math.log(p.hi/p.lo):(v-p.lo)/((p.hi-p.lo)||1);
-function size(){const vw=innerWidth,vh=innerHeight;fs=Math.min(vw/W,vh/H);const d=Math.min(devicePixelRatio||1,3);cv.width=Math.round(W*fs*d);cv.height=Math.round(H*fs*d);cv.style.width=W*fs+'px';cv.style.height=H*fs+'px';cv.style.left=(vw-W*fs)/2+'px';cv.style.top=(vh-H*fs)/2+'px';k=cv.width/W;ch=document.createElement('canvas');if(F)F.stale=true;dirty=true}
+/* The face takes the window's whole shape: drawn at the scale that fits 1250 × 750 into the window, with
+   the rest of the width or height given to its layout (SW × SH), so screens and graphs grow and the
+   controls keep their size whichever way the window is dragged. Faces with a fixed shape of their own
+   (F.fixed) keep 1250 × 750 and are fitted inside. */
+function size(){const vw=Math.max(1,innerWidth),vh=Math.max(1,innerHeight),u=Math.min(vw/1250,vh/750),free=!(F&&F.fixed);
+ SW=free?vw/u:1250;SH=free?vh/u:750;const cw=free?vw:1250*u,chh=free?vh:750*u;fs=cw/W;const d=Math.min(devicePixelRatio||1,3);
+ cv.width=Math.round(cw*d);cv.height=Math.round(chh*d);cv.style.width=cw+'px';cv.style.height=chh+'px';cv.style.left=(vw-cw)/2+'px';cv.style.top=(vh-chh)/2+'px';k=cv.width/W;ch=document.createElement('canvas');if(F)F.stale=true;dirty=true}
 /* a knob on a stepped parameter (DOWNSHIFT's FADE IN) reads the step's own name */
 const show0=show;show=function(p,n){return p.nm?p.nm[Math.round(val(p,n))]:show0(p,n)};
 
@@ -102,6 +108,7 @@ window.__dbf={
  prismKeys(names,i){if(!F||F.name!=='PRISM EQ'||!F.E)return;F.scn=names;F.E.sc=i;F.stale=true;dirty=true},
  others(list){if(F&&F.name==='PRISM EQ'){if(!F.oth||F.oth.length!==list.length)F.stale=true;F.oth=list;dirty=true}},
  open(name,real){F=FACES.find(f=>f.name===name);if(!F){post({t:'error',m:'no face '+name});return}
+  if(cv)size();
   if(F.name==='SUPER SAMPLER'){postWave=new Float32Array(NF);postBins=new Float32Array(NS)}
   if(F.name==='BPM COUNTER')bpmFace(F);
   wire(F);
@@ -243,7 +250,7 @@ const padPtr=ty=>({down(F,x,y,w,h){const W0=w-12,H0=h-ty-6,cw=(W0-4)/13,hh=H0/2-
 function schromeBare(F,c,k){const g=c.getContext('2d');g.setTransform(k*W/SW,0,0,k*W/SW,0,0);g.clearRect(0,0,SW,SH);F.hits=[];F.items=[];
  bx(g,0,0,SW,SH,gv(g,0,SH,'#5d7287','#2a3846','#0d131a'));bx(g,0,0,SW,SH,gr(g,SW*.2,0,700,'rgba(210,225,240,.22)','rgba(210,225,240,0)'));
  g.save();g.shadowColor='rgba(0,0,0,.6)';g.shadowBlur=30;g.shadowOffsetY=12;rr(g,12,10,SW-24,SH-24,20,'rgba(22,25,30,.86)');g.restore();rr(g,12,10,SW-24,SH-24,20,gv(g,10,320,'rgba(255,255,255,.10)','rgba(255,255,255,0)'));g.beginPath();g.roundRect(12.5,10.5,SW-25,SH-25,20);g.strokeStyle=gv(g,10,SH,'rgba(255,255,255,.5)','rgba(255,255,255,.09)','rgba(255,255,255,.2)');g.lineWidth=1.2;g.stroke();
- const top=22,L=F.pages?F.pages[F.pg||0].l(F):F.lay(F);place(F,L,26,top,1198,SH-24-top);
+ const top=22,L=F.pages?F.pages[F.pg||0].l(F):F.lay(F);place(F,L,26,top,SW-52,SH-24-top);
  for(const it of F.items){if(it.t==='s'){well(g,it.x,it.y,it.w,it.h,10);it.ty=0;if(it.title||it.tabs){it.ty=28;if(!it.tabs)T(g,it.title||'',it.x+13,it.y+16,12,DIM,'left',600);if(it.tabs){const id=it.id||it.title;g.font=`600 12px ${SF}`;let tx2=it.x+it.w-8;const cur=F.tab[id]||0;for(let i=it.tabs.length-1;i>=0;i--){g.font=`600 12px ${SF}`;const tw=g.measureText(it.tabs[i]).width+20;tx2-=tw+4;key(g,tx2,it.y+5,tw,24,it.tabs[i],i===cur,F.a,12);F.hits.push({x:tx2-2,y:it.y-2,w:tw+4,h:38,ns:1,fn:()=>F.tab[id]=i})}it.ty=34;g.font=`600 12px ${SF}`;if(it.title&&it.x+13+g.measureText(it.title).width<tx2-6)T(g,it.title,it.x+13,it.y+17,12,DIM,'left',600)}}if(it.ptr)F.hits.push({x:it.x,y:it.y,w:it.w,h:it.h,ns:1,ptr:it.ptr});if(it.drag)F.hits.push({x:it.x,y:it.y+it.ty,w:it.w,h:it.h-it.ty,sd:it.drag})}
   else{pane(g,it.x,it.y,it.w,it.h,10);let y=it.y+4,h=it.h-8;if(it.title){T(g,it.title,it.x+13,it.y+15,12,INK,'left',700);y+=20;h-=20}if(it.keys){const id=it.id,kw=(it.w-16)/it.keys.length;it.keys.forEach((t,i)=>{key(g,it.x+8+i*kw,y+2,kw-5,28,t,(F.tab[id]||0)===i,F.a,12.5);F.hits.push({x:it.x+8+i*kw,y:y-4,w:kw,h:40,ns:1,fn:()=>F.tab[id]=i})});y+=36;h-=36}
    if(it.labs){const cols=it.cols||it.labs.length,rows=Math.ceil(it.labs.length/cols),cw=(it.w-12)/cols,ch=h/rows;it.labs.forEach((s,i)=>{const[a,b]=LB(s);const j=F.ix[a];if(j==null){if(a)console.error(F.name,'no param',a);return}const q={j,x:it.x+6+cw*(i%cols),y:y+ch*Math.floor(i/cols),w:cw,h:ch,big:it.big,sl:it.sl,vert:it.vert};const done=sctl(g,F,q,b);if(!done)F.hits.push(q)})}

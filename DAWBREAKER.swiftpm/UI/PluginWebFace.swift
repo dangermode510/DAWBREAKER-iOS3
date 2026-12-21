@@ -14,8 +14,9 @@ import WebKit
 // RED CLIP or a MIDI FX.
 
 extension PluginFaceDesigns {
-    /// The faces' fixed canvas: the window keeps its 5 : 3 shape and the face fills it.
-    static let plate = WindowPlate(size: CGSize(width: 1000, height: 600), openWidth: 1000)
+    /// The faces open at 5 : 3 and then take any shape the window is dragged to: the face lays
+    /// itself out again for the new width and height (dbface_host.js `size`).
+    static let plate = WindowPlate(size: CGSize(width: 1000, height: 600), openWidth: 1000, anyShape: true)
 
     /// A stock Audio FX with an approved face.
     static func has(_ d: KitDefinition) -> Bool { d.kind == .audioEffect && has(name: d.name) }

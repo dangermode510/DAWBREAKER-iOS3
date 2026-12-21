@@ -126,8 +126,10 @@ enum KitFaceLayout {
     static let maxScale: CGFloat = 1.3
 }
 
-/// Lays `content` out at `design` size and scales it uniformly to the room it has. When the
-/// room is much shorter than the face it keeps the width and scrolls instead.
+/// Scales `content` by how `design` fits the room, then lays it out in the whole room at that
+/// scale: a wider or taller window gives the face more room (its display grows, its controls keep
+/// their size) instead of bands round it. When the room is much shorter than the face it keeps the
+/// width and scrolls instead.
 struct FaceCanvas<Content: View>: View {
     let design: CGSize
     let content: () -> Content
@@ -147,21 +149,21 @@ struct FaceCanvas<Content: View>: View {
             let s = min(scrolls ? byWidth : fit, KitFaceLayout.maxScale)
             if scrolls {
                 ScrollView(.vertical, showsIndicators: true) {
-                    scaled(s)
+                    scaled(s, CGSize(width: w / s, height: design.height))
                 }
                 .stillWhileKnobsTurn()
             } else {
-                scaled(s)
+                scaled(s, CGSize(width: w / s, height: h / s))
                     .frame(width: w, height: h)
             }
         }
     }
 
-    private func scaled(_ s: CGFloat) -> some View {
+    private func scaled(_ s: CGFloat, _ room: CGSize) -> some View {
         content()
-            .frame(width: design.width, height: design.height)
+            .frame(width: room.width, height: room.height)
             .scaleEffect(s, anchor: .topLeading)
-            .frame(width: design.width * s, height: design.height * s, alignment: .topLeading)
+            .frame(width: room.width * s, height: room.height * s, alignment: .topLeading)
     }
 }
 

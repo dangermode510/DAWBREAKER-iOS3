@@ -150,7 +150,8 @@ extension Session {
     }
 
     /// The faceplate a plug-in's face is drawn on (vintage EQs and compressors, CONSOLE E, and the
-    /// approved faces' fixed 5 : 3 canvas): its window takes the plate's shape. nil for the rest.
+    /// drawn faces, which open at 5 : 3 and then take any shape): its window opens at the plate's
+    /// shape. nil for the rest.
     func pluginPlate(_ instanceID: UUID) -> WindowPlate? {
         if let d = stockDescriptor(for: instanceID) {
             return PluginFaceDesigns.has(d) ? PluginFaceDesigns.plate : d.plate
@@ -163,10 +164,10 @@ extension Session {
         return nil
     }
 
-    /// A window moved or resized by hand keeps that frame (until ▦ Tile). A plate window keeps
-    /// the plate's shape whatever nudged it (dock clearance, Quick Track).
+    /// A window moved or resized by hand keeps that frame (until ▦ Tile). A printed-plate window
+    /// keeps the plate's shape whatever nudged it (dock clearance, Quick Track).
     func setPluginWindowFrame(_ instanceID: UUID, _ frame: CGRect) {
-        if let p = pluginPlate(instanceID) {
+        if let p = pluginPlate(instanceID), !p.anyShape {
             let w = min(frame.width, (frame.height - PluginWindowLayout.titleHeight) * p.aspect)
             let s = PluginWindowLayout.plateSize(width: w, p, room: CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
             pluginWindowFrames[instanceID] = CGRect(origin: frame.origin, size: s)

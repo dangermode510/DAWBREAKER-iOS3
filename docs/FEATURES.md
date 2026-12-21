@@ -691,6 +691,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Step Sequencer: M and S keys on every lane (the lane track's own Mute and Solo, same as its header and mixer strip; one undo each). Next build, 5b1eb21a
 - Q-Sampler switches to MONO when you pick One Shot and when a sequencer lane loads a sound. Next build, 82ce61b
 - DESK listed under CHANNEL STRIP in the 500 RACK (was under Dynamics). Next build, 82ce61b
+- **Next build:** plug-in windows with drawn faces resize by width or height alone; every drawn face (and the instrument faces) re-lays out for the window's shape at the same control size (dbface_host.js `size`, SW × SH; `WindowPlate.anyShape`; `FaceCanvas`). PRISM EQ: More widens the band card to the right; 90 dB analyzer range reaches −90. Printed plates keep their shape. Untested on iPad.
 - **Next build:** HUD instrument faces: SPECTRA, VECTOR, VOLT, MORPHEIND, HORNLINE and CHAMBER are a slim section bar, their display as large as the face allows and one floating HUD at the display's foot (flat rings, sliders, switches, drop-downs; the rest behind More, which widens the HUD to the right), keyboard below (UI/InstrumentHUD.swift). Q-SAMPLER keeps its panels with flat rings and slimmer panel bars. Untested on iPad.
 - PHASE, STRINGLAB, PADWORK, TINES, ROTARY, POCKET, VOXFORM instruments. Open, planned, not built
 

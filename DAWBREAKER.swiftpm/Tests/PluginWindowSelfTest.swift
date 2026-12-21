@@ -154,5 +154,14 @@ enum PluginWindowSelfTest {
         check(huge.maxY <= ipad.height + 0.01 && shaped(huge, tall), "R PLUG-IN WINDOWS: a faceplate window grows only as far as the workspace allows")
         let nudged = L.fitted(CGRect(x: 900, y: 500, width: 900, height: 200), fet, in: ipad)
         check(shaped(nudged, fet) && CGRect(origin: .zero, size: ipad).contains(nudged), "R PLUG-IN WINDOWS: any frame given to a faceplate window gets the plate's shape back")
+        // A drawn face's window opens at 5 : 3 and then takes any shape: width and height move apart.
+        let drawn = WindowPlate(size: CGSize(width: 1000, height: 600), openWidth: 1000, anyShape: true)
+        let d0 = CGRect(x: 100, y: 100, width: 700, height: 454)
+        let wider = L.dragged(d0, handle: .right, by: CGSize(width: 120, height: 0), in: ipad, plate: drawn)
+        let taller = L.dragged(d0, handle: .bottom, by: CGSize(width: 0, height: 90), in: ipad, plate: drawn)
+        check(wider.width == 820 && wider.height == d0.height && taller.height == 544 && taller.width == d0.width,
+              "R PLUG-IN WINDOWS: a drawn face's window resizes width and height apart (got \(wider), \(taller))")
+        check(L.fitted(CGRect(x: 50, y: 50, width: 900, height: 300), drawn, in: ipad).size == CGSize(width: 900, height: 300),
+              "R PLUG-IN WINDOWS: a drawn face's window keeps the shape it was given")
     }
 }

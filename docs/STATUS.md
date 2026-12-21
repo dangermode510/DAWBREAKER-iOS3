@@ -6,7 +6,25 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-21): Plug-in windows take any shape; PRISM EQ's More widens its card
+
+- **Any window shape.** Windows of the drawn plug-in faces (every stock Audio FX and MIDI FX face
+  and PRISM EQ) open at their usual shape, then resize by width or height alone from the left,
+  right or bottom edge, or freely from the corner. The face lays itself out again for the new
+  shape: screens, meters and PRISM EQ's graph grow into the room, controls and HUDs keep their size
+  and the HUD stays at the foot of its screen. The vintage EQs, the vintage compressors and CONSOLE E
+  keep their printed plate's shape.
+- The instrument faces (SPECTRA, VECTOR, VOLT, MORPHEIND, HORNLINE, CHAMBER) also fill a wider or
+  taller window with more room for their display instead of bands round the face.
+- **PRISM EQ:** More widens the band card to the right instead of opening a list. Band steps,
+  Invert gain, Auto threshold, Side chain key, Trigger (Band / Free), Tilt and Resonance slide in
+  beside the card's controls and slide away on a second tap. The card's left edge stays put unless
+  the graph has no room on the right.
+- **PRISM EQ:** the analyzer's 90 dB range (the default) now reaches −90 dB at the foot of the
+  graph, labelled every 10 dB (it went to −96 with labels every 24 dB).
+- Untested on iPad.
+
+## What changed (date): short title".
 
 ## What changed (2026-12-21): One tap picks one clip; plug-ins inside a 500 RACK never shared
 

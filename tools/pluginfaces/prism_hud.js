@@ -133,23 +133,25 @@ async function prismHUD(page, viewport) {
     const px = x => r.left + (plot.x + 6 + x) * k, py = y => r.top + (plot.y + 6 + y) * k;
     return h && {range: {x: px(h.nx), y: py(h.ry)}, node: {x: px(h.nx), y: py(h.ny)}, lo: h.fy != null && {x: px(h.lo), y: py(h.fy)}, hi: h.fy != null && {x: px(h.hi), y: py(h.fy)}};
   });
-  // The dynamics settings live in More, which opens to the right of its key.
+  // The dynamics settings live in More, which widens the band card to the right (no second panel).
   const more = async item => {
-    const key = await painted('More');
-    await tap('More');
+    const open = () => page.evaluate(() => { const f = FACES.find(f => f.name === 'PRISM EQ'); return !!(f.pm && f.pm.open); });
+    if (!await open()) { await tap('More'); await page.waitForTimeout(320); }
+    assert.ok(await open(), 'More opens the card wider');
     const p = await painted(item);
-    assert.ok(p.x > key.x, 'More opens to the right ('+item+')');
+    const r = await page.evaluate(() => { const f = FACES.find(f => f.name === 'PRISM EQ'), c = document.querySelector('#fc').getBoundingClientRect(), k = c.width / SW, plot = f.items.find(i => i.fn === DISP);
+      return {right: c.left + (f.hudRect.x + f.hudRect.w) * k, part: c.left + (f.hudRect.x + f.hudRect.w - 200) * k, menu: !!f.menu}; });
+    assert.ok(p.x > r.part && p.x < r.right && !r.menu, 'More\'s controls sit in the card\'s own widened part ('+item+')');
     await click(p);
-    await page.waitForFunction(() => !FACES.find(f => f.name === 'PRISM EQ').menu);
   };
-  await more('Auto threshold: off');
+  await more('Auto threshold');
   assert.equal((await state()).bands[0].au, 1, 'Auto threshold turns on');
   await painted('Auto');
-  await more('Auto threshold: on');
+  await more('Auto threshold');
   assert.equal((await state()).bands[0].au, 0, 'Auto threshold turns off again');
-  await more('Side chain key: off');
+  await more('Side chain key');
   assert.equal((await state()).bands[0].ex, 1, 'the side chain key switches detection to the side chain');
-  await more('Side chain key: on');
+  await more('Side chain key');
   assert.equal((await state()).bands[0].ex, 0);
   // Listen solos the detector only while it is held.
   {
@@ -192,9 +194,9 @@ async function prismHUD(page, viewport) {
     await drag(await painted('DENSITY 50%'), 40, 0);
     assert.ok((await state()).bands[0].dn > before.bands[0].dn, 'DENSITY slider must change the band');
   }
-  await more('Tilt: on');
+  await more('Tilt');
   assert.equal((await state()).bands[0].tl, 0, 'More › Tilt turns the spectral tilt off');
-  await more('Resonance mode: off');
+  await more('Resonance');
   const modes = (await state()).bands;
   assert.deepEqual(modes.map(b=>[b.s,b.dy,b.sp,b.rs]),[[0,1,1,1]]);
   await tap('Dynamic');
@@ -325,7 +327,7 @@ async function prismHUD(page, viewport) {
   assert.deepEqual((await state()).bands.map(b=>[b.s,b.pl]),[[0,0],[5,4]],'placement drop-down sets the band placement');
   const sel = () => page.evaluate(() => FACES.find(f => f.name === 'PRISM EQ').E.sel);
   const before = await sel();
-  await more('Next band  ›');
+  await more('Next band ›');
   assert.notEqual(await sel(), before, '› picks the next band');
   await tap('✕');
   assert.equal(await sel(), -1, '✕ closes the card');
