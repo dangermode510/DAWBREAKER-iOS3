@@ -279,6 +279,8 @@ final class Session: ObservableObject {
     @Published var noteTuneProgress: [UUID: Double] = [:]
     /// TUNE instances showing their NOTES page instead of the face (Editors/TuneNoteEditorView.swift).
     @Published var tuneNotesPages: Set<UUID> = []
+    /// The NOTES page touched last takes the arrow keys and ⌘A until another window is touched.
+    var noteKeys: NoteKeyRoute? = nil
     /// Live pitch / note / tempo of the incoming audio (Engine/LiveInputAnalyzer.swift).
     lazy var liveAnalyzer = LiveInputAnalyzer(engine: engine)
     /// The Tracks toolbar's mode. Loop / Split / Text hand the pointer back from a pie tool, so

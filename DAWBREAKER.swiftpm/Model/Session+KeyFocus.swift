@@ -29,6 +29,7 @@ extension Session {
 
     /// A touch in a window, or the window opening: it takes the key focus.
     func setKeyFocus(_ area: KeyFocusArea) {
+        noteKeys = nil      // a NOTES page keeps the keys only until another window is touched
         if keyFocusPick != area { keyFocusPick = area }
     }
 
@@ -45,6 +46,7 @@ extension Session {
     /// Command-A is a one-shot UI selection operation, scoped to the focused window.
     /// No project edits, render work, timers or per-frame scans.
     func selectAllInKeyFocus(atBeat: Double) {
+        if noteKeys?.selectAll() == true { return }
         switch keyFocus {
         case .tracks:
             selectAllRegions(insideCycle: false)
@@ -64,6 +66,8 @@ extension Session {
 
     /// An arrow key (with ⇧ / ⌥) in the window that has the key focus. `atBeat`: the playhead.
     func arrowKey(_ key: ArrowKey, shift: Bool = false, option: Bool = false, atBeat: Double) {
+        // A NOTES page touched last (Editors/TuneNoteEditorView.swift) moves and picks its notes.
+        if noteKeys?.arrow(key, shift, option) == true { return }
         switch keyFocus {
         case .tracks:
             guard !shift && !option else { return }

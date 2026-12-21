@@ -22,15 +22,16 @@ import SwiftUI
 //                             Double-tap: back to the singer's own.
 //              LEVEL          up louder, down quieter. Double-tap: back to 0 dB.
 //              SPLIT          tap a note where it should be cut in two
-//              Every tool but SELECT and SPLIT drags a box on empty space.
-//   Knobs      The selected notes' pitch, drift, vibrato, formant, level and length.
+//              Every tool but SELECT and SPLIT drags a box on empty space; a tap on empty space
+//              lets the notes go. Shift adds to the pick.
+//   HUD        The picked notes' own controls float just under them (Editors/NoteHUD.swift):
+//              pitch to the cent, drift, vibrato, level, formant, length, time, semitone steps,
+//              To note, Straight, No vibrato, Join, Split, Reset.
 //   Keys       UNDO · REDO · SNAP · CORRECT (centre and straighten, by amounts) · QUANTIZE (to
-//              the grid) · JOIN · RESET · A/B (hear the recording as it was) · DETECT AGAIN.
+//              the grid) · A/B (hear the recording as it was) · DETECT AGAIN (the whole track).
+//   Keyboard   (the page touched last) ↑ ↓ a semitone (the next snap step), ⇧ an octave, ⌥ 10
+//              cents; ← → the note before / after (⇧ adds it); ⌥ ← → nudges 10 ms; ⌘A every note.
 // PITCHLINE's NOTES page wears PITCHLINE's crimson; TUNE's keeps the shell's accent.
-// PITCHLINE has no separate page: its face's one screen shows this editor in its `face` look
-// (on the screen's dark glass, glass keys, the tools in one strip, the actions beside the
-// knobs), with PITCHLINE's LIVE · NOTES switch leading the strip and its live pitch drawn over
-// the notes (`overlay`, given where the roll is scrolled to).
 //
 // Two fingers (or the trackpad) scroll; pinch zooms time sideways and the rows up and down.
 // Drags change the screen live and commit one undo step when the finger lifts; the engine then
@@ -74,42 +75,17 @@ extension EnvironmentValues {
     }
 }
 
-/// Where the roll is scrolled and zoomed to: what an overlay needs to draw on the notes.
-struct NoteRollViewport {
-    let scrollBeats: Double
-    let pointsPerBeat: Double
-    /// The pitch at the top row, and each row's height.
-    let topPitch: Double
-    let rowHeight: Double
-
-    func x(_ beat: Double) -> CGFloat { CGFloat((beat - scrollBeats) * pointsPerBeat) }
-    /// The middle of the row of `pitch` (where a note's body is centred).
-    func y(_ pitch: Double) -> CGFloat { CGFloat((topPitch - pitch) * rowHeight) }
-}
-
 struct TuneNoteEditorView: View {
-    /// `page`: the window's NOTES page (TUNE). `face`: inside a plug-in face's screen (PITCHLINE).
-    enum Look { case page, face }
-
     /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
     @State private var pressGate = PressGate()
     let instanceID: UUID
-    let look: Look
-    /// Leads the tool strip (PITCHLINE's LIVE · NOTES switch).
-    let leading: AnyView?
-    /// Drawn over the notes, under the playhead, never touched.
-    let overlay: ((NoteRollViewport) -> AnyView)?
 
-    init(instanceID: UUID, look: Look = .page, leading: AnyView? = nil, overlay: ((NoteRollViewport) -> AnyView)? = nil) {
-        self.instanceID = instanceID
-        self.look = look
-        self.leading = leading
-        self.overlay = overlay
-    }
+    init(instanceID: UUID) { self.instanceID = instanceID }
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Environment(\.floatingWindowShield) private var shieldID
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var tool: NoteTool = .main
     @State private var snap: NoteSnap = .semitone
@@ -129,16 +105,23 @@ struct TuneNoteEditorView: View {
     @State private var quantizeOpen = false
     @State private var quantizeGrid: Double = 0.25
     @State private var quantizeStrength: Double = 1
-    /// Knob turns in progress: the values the selected notes had when the turn began.
-    @State private var knobStart: [NoteRef: TunedNote] = [:]
+    /// A HUD ring turn in progress: the values the selected notes had when it began.
+    @State private var hudStart: [NoteRef: TunedNote] = [:]
+    /// ✕ hid the HUD (it comes back with the next pick); More widened it.
+    @State private var hudHidden = false
+    @State private var hudMore = false
+    /// The HUD's size as last laid out (it starts at its usual size, so it opens in place).
+    @State private var hudSize = CGSize(width: 372, height: 150)
+    /// The arrow keys and ⌘A while this page was touched last (Session.noteKeys).
+    @State private var keys = NoteKeyRoute()
+    /// The notes' area (for bringing a note into view from the keyboard).
+    @State private var gridSize: CGSize = .zero
     /// Two fingers are scrolling or zooming: the first finger's edit is taken back.
     @State private var twoFingers = false
     /// Clips this page already asked to detect (asked once each while it is open).
     @State private var asked: Set<UUID> = []
     /// The clips' loudness, for the notes' bodies (worked out once, not on every frame).
     @State private var loudness = NoteLoudnessCache()
-    /// A note drag holds the face's scroll still (the face scrolls in a short window).
-    @State private var holdsScroll = false
 
     static let keyboardWidth: CGFloat = 46
     static let rulerHeight: CGFloat = 18
@@ -152,10 +135,8 @@ struct TuneNoteEditorView: View {
     }
     /// Writing on an accent fill.
     private var accentInk: Color { session.isPitchLine(instanceID) ? Color.white : paletteWatch.accentInk }
-    /// On a face's dark glass (the same in every theme) rather than the shell's panel.
-    private var onGlass: Bool { look == .face }
-    private var ink: Color { onGlass ? FaceGlass.ink : paletteWatch.textPrimary }
-    private var inkSoft: Color { onGlass ? FaceGlass.ink.opacity(0.62) : paletteWatch.textSecondary }
+    private var ink: Color { paletteWatch.textPrimary }
+    private var inkSoft: Color { paletteWatch.textSecondary }
 
     var body: some View { Watching(session.gesture) { page } }
 
@@ -170,15 +151,16 @@ struct TuneNoteEditorView: View {
                             "Record or drop audio on this track; its notes appear here.")
                 } else {
                     roll(channel: channel, regions: regions)
-                    inspector
                 }
             } else {
                 message("NOTES WORK ON AUDIO TRACKS",
                         "Put PITCHLINE or TUNE on an audio track to see and edit the notes of its recordings.")
             }
         }
-        .background(onGlass ? Color.clear : paletteWatch.panel)
-        .onAppear { detectMissing() }
+        .background(paletteWatch.panel)
+        .onAppear { detectMissing(); takeKeys() }
+        .onDisappear { if session.noteKeys === keys { session.noteKeys = nil } }
+        .onChange(of: selection) { _ in hudHidden = false }
         .onChange(of: session.structureVersion) { _ in detectMissing() }
     }
 
@@ -203,35 +185,7 @@ struct TuneNoteEditorView: View {
 
     // MARK: Toolbar
 
-    @ViewBuilder private var toolbar: some View {
-        if onGlass { glassToolbar } else { pageToolbar }
-    }
-
-    /// The face look: one strip on the glass. The tools show their icon, the chosen one its name
-    /// too; the actions sit beside the knobs (`glassActions`).
-    private var glassToolbar: some View {
-        HStack(spacing: 8) {
-            if let leading { leading }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    divider
-                    key("", icon: "arrow.uturn.backward", on: false, label: "Undo") { session.undo() }
-                    key("", icon: "arrow.uturn.forward", on: false, label: "Redo") { session.redo() }
-                    divider
-                    ForEach(NoteTool.allCases) { t in
-                        key(tool == t ? t.rawValue : "", icon: t.symbol, on: tool == t, label: "\(t.rawValue) tool") { tool = t }
-                    }
-                    divider
-                    snapMenu(short: true)
-                }
-                .padding(.vertical, 6)
-            }
-        }
-        .padding(.horizontal, 10)
-        .frame(height: 44)
-    }
-
-    private func snapMenu(short: Bool) -> some View {
+    private var snapMenu: some View {
         Menu {
             ForEach(NoteSnap.allCases) { s in
                 Button { snap = s } label: {
@@ -239,12 +193,12 @@ struct TuneNoteEditorView: View {
                 }
             }
         } label: {
-            keyFace(short ? (snap == .semitone ? "SEMI" : snap.rawValue) : "SNAP \(snap.rawValue)", icon: "magnet", on: snap != .off)
+            keyFace("SNAP \(snap.rawValue)", icon: "magnet", on: snap != .off)
         }
         .accessibilityLabel("Pitch snap: \(snap.rawValue)")
     }
 
-    private var pageToolbar: some View {
+    private var toolbar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 key("", icon: "arrow.uturn.backward", on: false, label: "Undo") { session.undo() }
@@ -254,7 +208,7 @@ struct TuneNoteEditorView: View {
                     key(t.rawValue, icon: t.symbol, on: tool == t, label: "\(t.rawValue) tool") { tool = t }
                 }
                 divider
-                snapMenu(short: false)
+                snapMenu
                 key("CORRECT", icon: "tuningfork", on: correctOpen, label: "Correct the pitch of the selected notes") {
                     // The panel drops down under the toolbar and slides back up (UI/Motion.swift).
                     Motion.run(.folder) { correctOpen.toggle(); if correctOpen { quantizeOpen = false } }
@@ -262,8 +216,6 @@ struct TuneNoteEditorView: View {
                 key("QUANTIZE", icon: "metronome", on: quantizeOpen, label: "Quantize the selected notes' timing") {
                     Motion.run(.folder) { quantizeOpen.toggle(); if quantizeOpen { correctOpen = false } }
                 }
-                key("JOIN", icon: "link", on: false, label: "Join the selected notes") { join() }
-                key("RESET", icon: "arrow.counterclockwise", on: false, label: "Take every edit off the selected notes") { resetSelected() }
                 divider
                 if let channel {
                     let bypassed = session.noteTuneBypassed(trackID: channel.id)
@@ -285,34 +237,16 @@ struct TuneNoteEditorView: View {
     }
 
     private var divider: some View {
-        Rectangle().fill(onGlass ? FaceGlass.ink.opacity(0.14) : paletteWatch.divider).frame(width: 1, height: 22).padding(.horizontal, 2)
+        Rectangle().fill(paletteWatch.divider).frame(width: 1, height: 22).padding(.horizontal, 2)
     }
 
-    @ViewBuilder private func keyFace(_ title: String, icon: String, on: Bool) -> some View {
-        if onGlass { glassKeyFace(title, icon: icon, on: on) } else { pageKeyFace(title, icon: icon, on: on) }
-    }
-
-    /// A key on the glass: a faint pane, lit with the accent's tint and edge.
-    private func glassKeyFace(_ title: String, icon: String?, on: Bool, size: CGFloat = 10) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
-        return HStack(spacing: 4) {
-            if let icon { Image(systemName: icon).font(.system(size: 11, weight: .bold)) }
-            if !title.isEmpty { Text(title).font(.system(size: size, weight: .heavy)).kerning(0.4).lineLimit(1) }
-        }
-        .foregroundStyle(on ? Color.white : FaceGlass.ink.opacity(0.85))
-        .padding(.horizontal, 8).frame(minWidth: 32).frame(height: 28)
-        .background(shape.fill(on ? accent.opacity(0.32) : FaceGlass.ink.opacity(0.07)))
-        .overlay(shape.strokeBorder(on ? accent : FaceGlass.ink.opacity(0.12), lineWidth: on ? 1.5 : 1))
-        .contentShape(Rectangle())
-    }
-
-    private func pageKeyFace(_ title: String, icon: String?, on: Bool, size: CGFloat = 10, height: CGFloat = 28) -> some View {
+    private func keyFace(_ title: String, icon: String?, on: Bool) -> some View {
         HStack(spacing: 4) {
             if let icon { Image(systemName: icon).font(.system(size: 11, weight: .bold)) }
-            if !title.isEmpty { Text(title).font(.system(size: size, weight: .bold)).kerning(0.4).lineLimit(1) }
+            if !title.isEmpty { Text(title).font(.system(size: 10, weight: .bold)).kerning(0.4).lineLimit(1) }
         }
         .foregroundStyle(on ? accent : paletteWatch.textPrimary)
-        .padding(.horizontal, icon == nil ? 4 : 9).frame(minWidth: 32).frame(height: height)
+        .padding(.horizontal, icon == nil ? 4 : 9).frame(minWidth: 32).frame(height: 28)
         .neuKey(on: on, fill: paletteWatch.control, onFill: paletteWatch.well, corner: 6, depth: 2)
         .contentShape(Rectangle())
     }
@@ -394,12 +328,6 @@ struct TuneNoteEditorView: View {
                         ruler(width: gridW).frame(height: Self.rulerHeight).clipped()
                         ZStack(alignment: .topLeading) {
                             Canvas { ctx, size in draw(&ctx, size: size, regions: regions, items: items, color: channel.color.color) }
-                            if let overlay {
-                                overlay(NoteRollViewport(scrollBeats: scrollBeats, pointsPerBeat: pointsPerBeat,
-                                                         topPitch: topPitch, rowHeight: rowHeight))
-                                    .frame(width: gridW, height: gridH)
-                                    .allowsHitTesting(false)
-                            }
                             TransportReader(clock.position) { t in
                                 let x = CGFloat((t.positionBeats - scrollBeats) * pointsPerBeat)
                                 if x >= 0 && x <= gridW {
@@ -435,12 +363,15 @@ struct TuneNoteEditorView: View {
                         .accessibilityElement()
                         .accessibilityLabel("Notes of \(channel.name)")
                         .accessibilityValue(selection.isEmpty ? "No notes selected" : "\(ParameterDisplay.count(selection.count, "note")) selected")
+                        // Over the notes' touch area, not part of it: the HUD's own controls take its touches.
+                        .overlay(alignment: .topLeading) { hud(items: items, size: CGSize(width: gridW, height: gridH)) }
                     }
                 }
-                .onAppear { placeOnce(items: items, regions: regions, height: gridH) }
+                .onAppear { placeOnce(items: items, regions: regions, height: gridH); gridSize = CGSize(width: gridW, height: gridH) }
+                .onChange(of: geo.size) { _ in gridSize = CGSize(width: gridW, height: gridH) }
                 .onChange(of: items.count) { _ in placeOnce(items: items, regions: regions, height: gridH) }
             }
-            .background(onGlass ? Color.clear : paletteWatch.well)
+            .background(paletteWatch.well)
         }
     }
 
@@ -708,7 +639,7 @@ struct TuneNoteEditorView: View {
                 }
             }
         }
-        .background(onGlass ? FaceGlass.ink.opacity(0.05) : paletteWatch.panelRaised)
+        .background(paletteWatch.panelRaised)
         .contentShape(Rectangle())
         .gesture(SpatialTapGesture(coordinateSpace: .local).onEnded { v in session.locate(beats: beat(v.location.x)) })
         .accessibilityLabel("Bars. Tap to move the playhead")
@@ -729,27 +660,12 @@ struct TuneNoteEditorView: View {
         if drag != nil { session.cancelLiveEdit() }
         drag = nil
         marquee = nil
-        releaseScroll()
-    }
-
-    /// On a face: the scroll it may sit in keeps still while a finger edits the notes (the same
-    /// hold a knob's turn takes, UI/KnobScrollGuard.swift).
-    private func holdScroll() {
-        guard onGlass, !holdsScroll else { return }
-        holdsScroll = true
-        KnobTurnActivity.begin()
-    }
-
-    private func releaseScroll() {
-        guard holdsScroll else { return }
-        holdsScroll = false
-        KnobTurnActivity.end()
     }
 
     private func dragChanged(_ g: DragGesture.Value, items: [NoteItem]) {
         guard !twoFingers else { return }
         if drag == nil {
-            holdScroll()
+            takeKeys()
             let p = g.startLocation
             if let it = hit(p, items: items) {
                 if !selection.contains(it.ref) {
@@ -791,7 +707,7 @@ struct TuneNoteEditorView: View {
     }
 
     private func dragEnded(_ g: DragGesture.Value, items: [NoteItem]) {
-        defer { drag = nil; marquee = nil; releaseScroll() }
+        defer { drag = nil; marquee = nil }
         guard let d = drag, !twoFingers else { return }
         let dx = g.location.x - d.origin.x, dy = g.location.y - d.origin.y
         let tapped = hypot(dx, dy) < 6
@@ -998,136 +914,176 @@ struct TuneNoteEditorView: View {
         session.editNotes(targets(), "Reset Notes") { doc, _, ids in doc.reset(ids) }
     }
 
-    // MARK: Inspector (the selected notes' values, on virtual knobs)
-
-    private var inspector: some View {
-        let notes = currentNotes(selection)
-        let first = primary(notes)
-        let on = first != nil
-        return HStack(spacing: onGlass ? 8 : 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(on ? "\(notes.count) NOTE\(notes.count == 1 ? "" : "S")" : "NO NOTE SELECTED")
-                    .font(Hardware.label(10)).foregroundStyle(paletteWatch.textPrimary)
-                if let f = first {
-                    Text("\(NoteTuneDoc.name(Int(f.targetPitch.rounded()))) \(cents(f.targetPitch))")
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(accent)
-                } else {
-                    Text("Tap a note, or drag a box round several").font(.system(size: 10)).foregroundStyle(paletteWatch.textSecondary)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .frame(width: onGlass ? 104 : 150, alignment: .leading)
-            knob("PITCH", first?.pitchShift ?? 0, range: -12...12, text: { String(format: "%+.2f st", $0) }, on: on, label: "Note Pitch") { s, v, n in
-                n.pitchShift = s.pitchShift + (v - (knobStartValue(\.pitchShift) ?? v))
-            }
-            knob("DRIFT", first?.drift ?? 1, range: TunedNote.driftRange, text: { "\(Int(($0 * 100).rounded())) %" }, on: on, label: "Note Drift") { _, v, n in n.drift = v }
-            knob("VIBRATO", first?.vibrato ?? 1, range: TunedNote.vibratoRange, text: { "\(Int(($0 * 100).rounded())) %" }, on: on, label: "Note Vibrato") { _, v, n in n.vibrato = v }
-            knob("FORMANT", first?.formant ?? 0, range: TunedNote.formantRange, text: { String(format: "%+.1f st", $0) }, on: on, label: "Note Formant") { _, v, n in n.formant = v }
-            knob("LEVEL", first?.gain ?? 0, range: TunedNote.gainRange, text: { String(format: "%+.1f dB", $0) }, on: on, label: "Note Level") { _, v, n in n.gain = v }
-            knob("LENGTH", log2(first?.stretch ?? 1), range: -2...2, text: { "\(Int((pow(2, $0) * 100).rounded())) %" }, on: on, label: "Note Length") { _, v, n in n.stretch = pow(2, v) }
-            Spacer(minLength: 0)
-            if onGlass { glassActions }
-        }
-        .padding(.horizontal, onGlass ? 10 : 12).padding(.vertical, 6)
-        .frame(height: 74)
-        .background(inspectorFill)
-    }
-
-    @ViewBuilder private var inspectorFill: some View {
-        if onGlass {
-            // A tray set into the bottom of the glass: the knobs and keys stand on the face's own
-            // surface, so their writing reads in every tone (the glass stays dark in all of them).
-            // (Its rounded foot runs past the glass's edge, which cuts it square.)
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(paletteWatch.panel)
-                .padding(.horizontal, 4)
-                .padding(.bottom, -12)
-        } else {
-            NeuBar(fill: paletteWatch.panel)
-        }
-    }
-
-    /// The face look's actions, two rows of three beside the knobs (the page has them in its
-    /// toolbar).
-    private var glassActions: some View {
-        let bypassed = channel.map { session.noteTuneBypassed(trackID: $0.id) } ?? false
-        return VStack(spacing: 4) {
-            HStack(spacing: 4) {
-                action("CORRECT", on: correctOpen, label: "Correct the pitch of the selected notes") {
-                    Motion.run(.folder) { correctOpen.toggle(); if correctOpen { quantizeOpen = false } }
-                }
-                action("QUANTIZE", on: quantizeOpen, label: "Quantize the selected notes' timing") {
-                    Motion.run(.folder) { quantizeOpen.toggle(); if quantizeOpen { correctOpen = false } }
-                }
-                action("JOIN", on: false, label: "Join the selected notes") { join() }
-            }
-            HStack(spacing: 4) {
-                action("RESET", on: false, label: "Take every edit off the selected notes") { resetSelected() }
-                action(bypassed ? "A · ORIG" : "B · EDIT", on: bypassed,
-                       label: bypassed ? "Hearing the recording as it was. Tap to hear the edits" : "Hearing the edits. Tap to hear the recording as it was") {
-                    if let channel { session.setNoteTuneBypass(trackID: channel.id, !bypassed) }
-                }
-                action("DETECT", on: false, label: "Find the notes again (edits are cleared)") { detectAgain() }
-            }
-        }
-        .fixedSize()
-    }
-
-    private func action(_ title: String, on: Bool, label: String, run: @escaping () -> Void) -> some View {
-        Button(action: run) { pageKeyFace(title, icon: nil, on: on, size: 8.5, height: 26).frame(width: 60) }
-            .shellKeyPress()
-            .accessibilityLabel(label)
-    }
-
     private func detectAgain() {
         guard let channel else { return }
         for id in Set(session.noteTuneRegions(channel.id).compactMap(\.audioClipID)) { session.detectNotes(clipID: id, again: true) }
         selection.removeAll()
     }
 
-    private func cents(_ p: Double) -> String {
-        let c = Int(((p - p.rounded()) * 100).rounded())
-        return c == 0 ? "±0 ¢" : String(format: "%+d ¢", c)
-    }
+    // MARK: The HUD (Editors/NoteHUD.swift)
 
-    private func knobStartValue(_ key: KeyPath<TunedNote, Double>) -> Double? {
-        primary(knobStart).map { $0[keyPath: key] }
-    }
+    private var hudMotion: Animation? { reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.86) }
 
-    /// The note the inspector shows: the earliest selected one.
+    /// The note the HUD shows: the earliest selected one.
     private func primary(_ notes: [NoteRef: TunedNote]) -> TunedNote? {
-        notes.values.min { a, b in a.targetStart != b.targetStart ? a.targetStart < b.targetStart : a.id.uuidString < b.id.uuidString }
+        notes.min { a, b in
+            a.value.targetStart != b.value.targetStart ? a.value.targetStart < b.value.targetStart : a.key.noteID.uuidString < b.key.noteID.uuidString
+        }?.value
     }
 
-    /// A virtual knob over the selected notes: turning sets the value on every selected note
-    /// (pitch moves them all by the same interval).
-    private func knob(_ title: String, _ value: Double, range: ClosedRange<Double>, text: @escaping (Double) -> String, on: Bool,
-                      label: String, set: @escaping (TunedNote, Double, inout TunedNote) -> Void) -> some View {
-        let lo = range.lowerBound, hi = range.upperBound
-        let norm = min(max((value - lo) / (hi - lo), 0), 1)
-        let defaultValue: Double = {
-            switch title {
-            case "DRIFT", "VIBRATO": return 1
-            default: return 0
+    /// The picked notes' HUD, just under them (beside them when there is no room under; never
+    /// over them), following them as they move; away while none of them is on screen.
+    private func hud(items: [NoteItem], size: CGSize) -> some View {
+        let notes = hudHidden ? [:] : currentNotes(selection)
+        let first = primary(notes)
+        let place = first == nil ? nil
+            : NoteHUDPlace.origin(notes: items.filter { selection.contains($0.ref) }.map { rect($0) }, hud: hudSize, area: size)
+        return ZStack(alignment: .topLeading) {
+            if let first, let place {
+                NoteHUD(note: first, count: notes.count, accent: accent, more: $hudMore, actions: hudActions(count: notes.count))
+                    .background(GeometryReader { g in
+                        Color.clear.onAppear { hudSize = g.size }.onChange(of: g.size) { hudSize = $0 }
+                    })
+                    // A note being dragged shows through it.
+                    .opacity(drag == nil ? 1 : 0.6)
+                    .offset(x: place.x, y: place.y)
+                    .transition(.opacity.combined(with: .offset(y: 12)))
             }
-        }()
-        return VirtualKnob(normalized: norm, onChange: { v in
-            guard on else { return }
-            let value = lo + v * (hi - lo)
-            let start = knobStart.isEmpty ? currentNotes(selection) : knobStart
-            let d = NoteDrag(mode: .value, item: nil, start: start, origin: .zero)
-            write(d, label, live: !knobStart.isEmpty) { s, n in set(s, value, &n) }
-        }, label: title, valueText: on ? text(value) : "—", cap: paletteWatch.control,
-           fill: on ? accent : paletteWatch.textDisabled, diameter: 32,
-           origin: lo < 0 && hi > 0 ? (0 - lo) / (hi - lo) : 0,
-           defaultNormalized: (defaultValue - lo) / (hi - lo),
-           onBegin: { if on { knobStart = currentNotes(selection) } },
-           onEnd: {
-               if on && !knobStart.isEmpty { session.edit(label) { _ in } }
-               knobStart = [:]
-           })
-        .opacity(on ? 1 : 0.5)
-        .allowsHitTesting(on)
+        }
+        .animation(hudMotion, value: place != nil)
+    }
+
+    private func hudActions(count: Int) -> NoteHUDActions {
+        let join: (() -> Void)? = count >= 2 ? { self.join() } : nil
+        let split: (() -> Void)? = count == 1 ? { self.splitAtPlayhead() } : nil
+        return NoteHUDActions(
+            begin: { _ in hudStart = currentNotes(selection) },
+            change: { p, v in turn(p, v) },
+            end: { p in
+                // The turn's live steps become one undo step (`edit` compares with the project
+                // from before the turn).
+                if !hudStart.isEmpty { session.edit("Note \(p.rawValue)") { _ in } }
+                hudStart = [:]
+            },
+            nudge: { nudge($0, snapped: snap != .off) },
+            toNote: { snapSelected(selection) },
+            straight: { on in session.editNotes(grouped(selection), "Note Straight") { doc, _, ids in doc.update(ids) { $0.drift = on ? 0 : 1 } } },
+            noVibrato: { on in session.editNotes(grouped(selection), "Note Vibrato") { doc, _, ids in doc.update(ids) { $0.vibrato = on ? 0 : 1 } } },
+            join: join,
+            split: split,
+            reset: { resetSelected() },
+            close: { hudHidden = true; hudMore = false })
+    }
+
+    /// A HUD ring turned to `v`: every selected note (pitch and time move them all alike).
+    private func turn(_ p: NoteParam, _ v: Double) {
+        let start = hudStart.isEmpty ? currentNotes(selection) : hudStart
+        guard let first = primary(start) else { return }
+        let d = NoteDrag(mode: .value, item: nil, start: start, origin: .zero)
+        write(d, "Note \(p.rawValue)", live: !hudStart.isEmpty) { s, n in p.apply(v, from: s, primary: first, to: &n) }
+    }
+
+    /// The selected notes a semitone (`snapped`: the next snap step) or `steps` of them up or down.
+    private func nudge(_ steps: Int, snapped: Bool) {
+        guard !selection.isEmpty else { return }
+        let mask = scaleMask
+        session.editNotes(grouped(selection), steps > 0 ? "Notes Up" : "Notes Down") { doc, _, ids in
+            doc.nudgePitch(ids, steps: steps, snap: snapped, mask: mask)
+        }
+    }
+
+    private func nudgeCents(_ cents: Double) {
+        session.editNotes(grouped(selection), "Note Pitch") { doc, _, ids in doc.update(ids) { $0.pitchShift += cents / 100 } }
+    }
+
+    private func nudgeTime(_ seconds: Double) {
+        session.editNotes(grouped(selection), "Note Time") { doc, _, ids in doc.update(ids) { $0.move += seconds } }
+    }
+
+    /// The HUD's Split: the picked note cut in two where the playhead crosses it.
+    private func splitAtPlayhead() {
+        guard let channel, let ref = selection.first else { return }
+        let at = clock.transport.positionBeats
+        let items = layout(regions: session.noteTuneRegions(channel.id))
+        guard let it = items.first(where: { $0.ref == ref && at > $0.b0 && at < $0.b1 && at >= $0.lo && at <= $0.hi }) else {
+            session.flash("PUT THE PLAYHEAD ON THE NOTE TO SPLIT IT")
+            return
+        }
+        let n = it.note
+        let f = (at - it.b0) / max(it.b1 - it.b0, 1e-9)
+        let sec = n.start + min(max(f, 0), 1) * n.duration
+        var made: UUID?
+        session.editNotes(clipID: ref.clipID, "Split Note") { doc in made = doc.split(ref.noteID, at: sec) }
+        if made == nil { session.flash("TOO CLOSE TO THE NOTE'S EDGE TO SPLIT") }
+    }
+
+    // MARK: The keyboard (Session.noteKeys: the page touched last)
+
+    private func takeKeys() {
+        keys.arrow = { key, shift, option in arrow(key, shift: shift, option: option) }
+        keys.selectAll = { selectAll() }
+        session.noteKeys = keys
+    }
+
+    /// ↑ ↓ a semitone (the next snap step), ⇧ an octave, ⌥ 10 cents; ← → the note before / after
+    /// (⇧ adds it to the pick), ⌥ ← → 10 ms earlier / later. false: not this page's key now.
+    private func arrow(_ key: ArrowKey, shift: Bool, option: Bool) -> Bool {
+        switch key {
+        case .up, .down:
+            guard !selection.isEmpty else { return false }
+            let up = key == .up
+            if option { nudgeCents(up ? 10 : -10) }
+            else if shift { nudge(up ? 12 : -12, snapped: false) }
+            else { nudge(up ? 1 : -1, snapped: snap != .off) }
+            return true
+        case .left, .right:
+            let forward = key == .right
+            if option {
+                guard !selection.isEmpty else { return false }
+                nudgeTime(forward ? 0.01 : -0.01)
+                return true
+            }
+            return stepPick(forward: forward, adding: shift)
+        }
+    }
+
+    /// The note after (before) the picked ones becomes the pick (is added with ⇧), brought into view.
+    private func stepPick(forward: Bool, adding: Bool) -> Bool {
+        guard let channel else { return false }
+        var firstPass: [NoteRef: NoteItem] = [:]
+        for it in layout(regions: session.noteTuneRegions(channel.id)) where firstPass[it.ref].map({ it.b0 < $0.b0 }) ?? true {
+            firstPass[it.ref] = it
+        }
+        let order = firstPass.values.sorted { $0.b0 != $1.b0 ? $0.b0 < $1.b0 : $0.note.targetPitch < $1.note.targetPitch }
+        guard !order.isEmpty else { return false }
+        let picked = order.indices.filter { selection.contains(order[$0].ref) }
+        let next: Int
+        if let edge = forward ? picked.last : picked.first {
+            next = min(max(edge + (forward ? 1 : -1), 0), order.count - 1)
+        } else {
+            next = forward ? 0 : order.count - 1
+        }
+        let it = order[next]
+        if adding { selection.insert(it.ref) } else { selection = [it.ref] }
+        reveal(it)
+        return true
+    }
+
+    /// Scrolls so the note is on screen (and the HUD's room under it, when there is any).
+    private func reveal(_ it: NoteItem) {
+        let wide = Double(gridSize.width) / pointsPerBeat, tall = Double(gridSize.height) / rowHeight
+        guard wide > 0, tall > 0 else { return }
+        if it.b0 < scrollBeats || it.b0 > scrollBeats + wide * 0.85 { scrollBeats = max(0, it.b0 - wide * 0.15) }
+        let p = it.note.targetPitch
+        if p > topPitch - 1 || p < topPitch - tall * 0.5 {
+            topPitch = min(Self.highestPitch, max(Self.lowestPitch + tall, p + tall * 0.25))
+        }
+    }
+
+    private func selectAll() -> Bool {
+        guard let channel else { return false }
+        selection = Set(layout(regions: session.noteTuneRegions(channel.id)).map(\.ref))
+        return true
     }
 }
 
