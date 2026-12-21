@@ -52,6 +52,18 @@ final class MP3Encoder {
     private var fifoOffset = [0, 0]
     private var previousSubbands = [[Double]](repeating: [Double](repeating: 0, count: 18 * 32), count: 2)
     private var pending = [[Float]](repeating: [], count: 2)
+    private var filterOut = [Double](repeating: 0, count: 64)
+    private var mdctIn = [Double](repeating: 0, count: 36)
+
+    // Quantiser scratch (one encoder runs on one thread at a time), made once: |line|^(3/4) and
+    // sign of both channels, the lines of the gain being tried, and the Huffman cost sums.
+    private var xr34 = [Double](repeating: 0, count: 2 * 576)
+    private var negative = [Bool](repeating: false, count: 2 * 576)
+    private var trial = [Int32](repeating: 0, count: 2 * 576)
+    private var prefix = [Int](repeating: 0, count: MP3Encoder.candidateTable.count * MP3Encoder.prefixStride)
+    private var unitSmall = [Int](repeating: 0, count: MP3Encoder.smallTableCount)
+    private var span = [Int](repeating: -1, count: MP3Encoder.prefixStride * MP3Encoder.prefixStride)
+    private var spanTable = [Int](repeating: 0, count: MP3Encoder.prefixStride * MP3Encoder.prefixStride)
 
     // Output: whole frames are kept until no later frame's main data can still land in them.
     private var output: [UInt8] = []
@@ -180,7 +192,7 @@ final class MP3Encoder {
 
     private struct GranuleCode {
         var bigValues = 0
-        var tables = [0, 0, 0]
+        var tables = (0, 0, 0)
         var region0 = 0
         var region1 = 0
         var count1B = false
@@ -266,7 +278,7 @@ final class MP3Encoder {
                 side.put(gains[gr][ch], 8)
                 side.put(0, 4)                // scalefac_compress
                 side.put(0, 1)                // window_switching_flag: long blocks
-                for t in c.tables { side.put(t, 5) }
+                side.put(c.tables.0, 5); side.put(c.tables.1, 5); side.put(c.tables.2, 5)
                 side.put(c.region0, 4)
                 side.put(c.region1, 3)
                 side.put(0, 1)                // preflag
@@ -342,20 +354,25 @@ final class MP3Encoder {
     private func analyse(_ samples: UnsafeBufferPointer<Float>, at start: Int, channel ch: Int, into out: inout [Double], row: Int) {
         var off = fifoOffset[ch]
         fifo[ch].withUnsafeMutableBufferPointer { x in
-            for i in 0..<32 { x[(off + 31 - i) & 511] = Double(samples[start + i]) }
-            var y = [Double](repeating: 0, count: 64)
-            let c = MP3Encoder.window
-            for i in 0..<64 {
-                var s = 0.0
-                for j in 0..<8 { s += x[(off + i + 64 * j) & 511] * c[i + 64 * j] }
-                y[i] = s
-            }
-            let m = MP3Encoder.matrix
-            for band in 0..<32 {
-                var s = 0.0
-                let base = band * 64
-                for k in 0..<64 { s += m[base + k] * y[k] }
-                out[row * 32 + band] = s
+            filterOut.withUnsafeMutableBufferPointer { y in
+                for i in 0..<32 { x[(off + 31 - i) & 511] = Double(samples[start + i]) }
+                MP3Encoder.window.withUnsafeBufferPointer { c in
+                    for i in 0..<64 {
+                        var s = 0.0
+                        for j in 0..<8 { s += x[(off + i + 64 * j) & 511] * c[i + 64 * j] }
+                        y[i] = s
+                    }
+                }
+                MP3Encoder.matrix.withUnsafeBufferPointer { m in
+                    out.withUnsafeMutableBufferPointer { o in
+                        for band in 0..<32 {
+                            var s = 0.0
+                            let base = band * 64
+                            for k in 0..<64 { s += m[base + k] * y[k] }
+                            o[row * 32 + band] = s
+                        }
+                    }
+                }
             }
         }
         off = (off + 480) & 511
@@ -364,23 +381,27 @@ final class MP3Encoder {
 
     /// 18 previous + 18 current subband samples of each band → 18 lines, then the butterflies.
     private func mdct(previous: [Double], current: [Double], into xr: inout [Double]) {
-        let cosTable = MP3Encoder.mdctTable
-        var input = [Double](repeating: 0, count: 36)
-        for band in 0..<32 {
-            for k in 0..<18 {
-                input[k] = previous[k * 32 + band]
-                input[k + 18] = current[k * 32 + band]
-            }
-            for m in 0..<18 {
-                var s = 0.0
-                for k in 0..<36 { s += input[k] * cosTable[m * 36 + k] }
-                xr[band * 18 + m] = s
-            }
-            if band > 0 {
-                for i in 0..<8 {
-                    let below = xr[(band - 1) * 18 + 17 - i], here = xr[band * 18 + i]
-                    xr[(band - 1) * 18 + 17 - i] = below * MP3Encoder.aliasCS[i] + here * MP3Encoder.aliasCA[i]
-                    xr[band * 18 + i] = here * MP3Encoder.aliasCS[i] - below * MP3Encoder.aliasCA[i]
+        mdctIn.withUnsafeMutableBufferPointer { input in
+            MP3Encoder.mdctTable.withUnsafeBufferPointer { cosTable in
+                xr.withUnsafeMutableBufferPointer { xr in
+                    for band in 0..<32 {
+                        for k in 0..<18 {
+                            input[k] = previous[k * 32 + band]
+                            input[k + 18] = current[k * 32 + band]
+                        }
+                        for m in 0..<18 {
+                            var s = 0.0
+                            for k in 0..<36 { s += input[k] * cosTable[m * 36 + k] }
+                            xr[band * 18 + m] = s
+                        }
+                        if band > 0 {
+                            for i in 0..<8 {
+                                let below = xr[(band - 1) * 18 + 17 - i], here = xr[band * 18 + i]
+                                xr[(band - 1) * 18 + 17 - i] = below * MP3Encoder.aliasCS[i] + here * MP3Encoder.aliasCA[i]
+                                xr[band * 18 + i] = here * MP3Encoder.aliasCS[i] - below * MP3Encoder.aliasCA[i]
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -389,54 +410,74 @@ final class MP3Encoder {
     // MARK: Quantising
 
     /// The finest global gain at which both channels fit `budget` bits (each at most 4095).
+    /// Each gain is tried at most once (`tried`), and a channel that alone overruns the budget
+    /// ends its try: the same gain as trying every channel of every step in full, far sooner.
     private func quantiseGranule(_ xr: [[Double]], budget: Int) -> (gain: Int, ix: [[Int32]], codes: [GranuleCode]) {
-        var xr34 = [[Double]](repeating: [Double](repeating: 0, count: 576), count: 2)
-        var signs = [[Bool]](repeating: [Bool](repeating: false, count: 576), count: 2)
+        let cut = cutoffLine
         var peak = 0.0
-        for ch in 0..<2 {
-            for k in 0..<cutoffLine {
-                let v = xr[ch][k]
-                signs[ch][k] = v < 0
-                let a = abs(v)
-                xr34[ch][k] = (a * a.squareRoot()).squareRoot()    // |v|^(3/4)
-                peak = max(peak, xr34[ch][k])
-            }
-        }
-        func attempt(_ gain: Int) -> (ix: [[Int32]], codes: [GranuleCode])? {
-            let step = pow(2.0, -0.1875 * Double(gain - 210))
-            guard peak * step + 0.4054 < 8207 else { return nil }
-            var ix = [[Int32]](repeating: [Int32](repeating: 0, count: 576), count: 2)
-            var codes = [GranuleCode(), GranuleCode()]
-            for ch in 0..<2 {
-                for k in 0..<cutoffLine {
-                    let q = Int32(xr34[ch][k] * step + 0.4054)
-                    ix[ch][k] = signs[ch][k] ? -q : q
+        xr34.withUnsafeMutableBufferPointer { x34 in
+            negative.withUnsafeMutableBufferPointer { neg in
+                for ch in 0..<2 {
+                    xr[ch].withUnsafeBufferPointer { v in
+                        for k in 0..<cut {
+                            neg[ch * 576 + k] = v[k] < 0
+                            let a = abs(v[k])
+                            let q = (a * a.squareRoot()).squareRoot()    // |v|^(3/4)
+                            x34[ch * 576 + k] = q
+                            peak = max(peak, q)
+                        }
+                    }
                 }
-                codes[ch] = countBits(ix[ch])
-                if codes[ch].bits > 4095 { return nil }
             }
-            return codes[0].bits + codes[1].bits <= budget ? (ix, codes) : nil
         }
-        if peak == 0 {
-            let empty = [[Int32]](repeating: [Int32](repeating: 0, count: 576), count: 2)
-            return (210, empty, [GranuleCode(), GranuleCode()])
+        let silent = [[Int32]](repeating: [Int32](repeating: 0, count: 576), count: 2)
+        if peak == 0 { return (210, silent, [GranuleCode(), GranuleCode()]) }
+        var tried = [Int8](repeating: 0, count: 256)          // 0 not yet, 1 fits, −1 doesn't
+        func fits(_ gain: Int) -> Bool {
+            if tried[gain] == 0 { tried[gain] = quantise(gain, peak: peak, budget: budget) != nil ? 1 : -1 }
+            return tried[gain] == 1
         }
         // Binary search for the smallest gain that fits, then step up if size isn't monotonic.
         var lo = 0, hi = 255
         while lo < hi {
             let mid = (lo + hi) / 2
-            if attempt(mid) != nil { hi = mid } else { lo = mid + 1 }
+            if fits(mid) { hi = mid } else { lo = mid + 1 }
         }
         var gain = lo
-        while gain < 255, attempt(gain) == nil { gain += 1 }
-        let found = attempt(gain) ?? ([[Int32]](repeating: [Int32](repeating: 0, count: 576), count: 2), [GranuleCode(), GranuleCode()])
-        return (gain, found.ix, found.codes)
+        while gain < 255, !fits(gain) { gain += 1 }
+        guard let codes = quantise(gain, peak: peak, budget: budget) else { return (gain, silent, [GranuleCode(), GranuleCode()]) }
+        return (gain, [Array(trial[0..<576]), Array(trial[576..<1152])], [codes.0, codes.1])
+    }
+
+    /// Both channels' lines at `gain` into `trial`, and their coding; nil when they don't fit.
+    private func quantise(_ gain: Int, peak: Double, budget: Int) -> (GranuleCode, GranuleCode)? {
+        let step = pow(2.0, -0.1875 * Double(gain - 210))
+        guard peak * step + 0.4054 < 8207 else { return nil }
+        let cut = cutoffLine
+        var codes = (GranuleCode(), GranuleCode())
+        for ch in 0..<2 {
+            let o = ch * 576
+            xr34.withUnsafeBufferPointer { x34 in
+                negative.withUnsafeBufferPointer { neg in
+                    trial.withUnsafeMutableBufferPointer { ix in
+                        for k in 0..<cut {
+                            let q = Int32(x34[o + k] * step + 0.4054)
+                            ix[o + k] = neg[o + k] ? -q : q
+                        }
+                    }
+                }
+            }
+            let code = trial.withUnsafeBufferPointer { countBits(UnsafeBufferPointer(rebasing: $0[o..<(o + 576)])) }
+            if code.bits > 4095 || code.bits > budget { return nil }
+            if ch == 0 { codes.0 = code } else { codes.1 = code }
+        }
+        return codes.0.bits + codes.1.bits <= budget ? codes : nil
     }
 
     // MARK: Huffman
 
     /// The cheapest coding of one channel's 576 quantised lines (big values, regions, count1).
-    private func countBits(_ ix: [Int32]) -> GranuleCode {
+    private func countBits(_ ix: UnsafeBufferPointer<Int32>) -> GranuleCode {
         var code = GranuleCode()
         let (bigEnd, zeroStart) = MP3Encoder.regionEnds(ix)
         code.bigValues = bigEnd / 2
@@ -444,13 +485,15 @@ final class MP3Encoder {
         // count1: table A (Huffman) or B (4 bits each), plus a sign bit per ±1.
         var bitsA = 0, bitsB = 0
         var q = bigEnd
-        while q < zeroStart {
-            let v = abs(ix[q]), w = abs(ix[q + 1]), x = abs(ix[q + 2]), y = abs(ix[q + 3])
-            let index = Int(v * 8 + w * 4 + x * 2 + y)
-            let signsCount = Int(v + w + x + y)
-            bitsA += Int(MP3Tables.countA.lengths[index]) + signsCount
-            bitsB += 4 + signsCount
-            q += 4
+        MP3Tables.countA.lengths.withUnsafeBufferPointer { countA in
+            while q < zeroStart {
+                let v = abs(ix[q]), w = abs(ix[q + 1]), x = abs(ix[q + 2]), y = abs(ix[q + 3])
+                let index = Int(v * 8 + w * 4 + x * 2 + y)
+                let signsCount = Int(v + w + x + y)
+                bitsA += Int(countA[index]) + signsCount
+                bitsB += 4 + signsCount
+                q += 4
+            }
         }
         code.count1B = bitsB < bitsA
         let count1Bits = min(bitsA, bitsB)
@@ -458,79 +501,106 @@ final class MP3Encoder {
         guard bigEnd > 0 else { code.bits = count1Bits; return code }
 
         // Units: scale factor bands clipped to the big-values end.
-        var units: [(start: Int, end: Int)] = []
-        for s in 0..<22 {
-            let a = sfb[s]
-            if a >= bigEnd { break }
-            units.append((a, min(sfb[s + 1], bigEnd)))
-        }
-        let u = units.count
-        // Per table: prefix sums of bits over units (Int.max / 4 where a unit doesn't fit).
-        let impossible = Int.max / 8
-        var maxes = [Int32](repeating: 0, count: u)
-        var prefix = [[Int]](repeating: [Int](repeating: 0, count: u + 1), count: MP3Encoder.candidates.count)
-        for (n, unit) in units.enumerated() {
-            var m: Int32 = 0
-            for k in unit.start..<unit.end { m = max(m, abs(ix[k])) }
-            maxes[n] = m
-            var cost16 = 0, cost24 = 0, escapes = 0, signsCount = 0
-            var smallCosts = [Int](repeating: 0, count: MP3Encoder.smallTables.count)
-            var k = unit.start
-            while k < unit.end {
-                let x = Int(abs(ix[k])), y = Int(abs(ix[k + 1]))
-                if x != 0 { signsCount += 1 }
-                if y != 0 { signsCount += 1 }
-                let ex = min(x, 15), ey = min(y, 15)
-                if x >= 15 { escapes += 1 }
-                if y >= 15 { escapes += 1 }
-                cost16 += Int(MP3Tables.t16.lengths[ex * 16 + ey])
-                cost24 += Int(MP3Tables.t24.lengths[ex * 16 + ey])
-                for (t, table) in MP3Encoder.smallTables.enumerated() where x < table.xlen && y < table.xlen {
-                    smallCosts[t] += Int(table.lengths[x * table.xlen + y])
+        var u = 0
+        while u < 22 && sfb[u] < bigEnd { u += 1 }
+        // Prefix sums of bits over units for every candidate table, unit by unit (`impossible`
+        // from the first unit a table can't hold).
+        let impossible = MP3Encoder.impossible
+        let stride = MP3Encoder.prefixStride
+        let n16 = MP3Encoder.smallTableCount
+        prefix.withUnsafeMutableBufferPointer { prefix in
+          span.withUnsafeMutableBufferPointer { span in
+            spanTable.withUnsafeMutableBufferPointer { spanTable in
+            unitSmall.withUnsafeMutableBufferPointer { small in
+                MP3Encoder.smallPairLengths.withUnsafeBufferPointer { pairs in
+                    MP3Encoder.escapeLengths.withUnsafeBufferPointer { escape in
+                        MP3Encoder.candidateTable.withUnsafeBufferPointer { cands in
+                            let nc = cands.count
+                            for c in 0..<nc { prefix[c] = 0 }
+                            for n in 0..<u {
+                                let start = sfb[n], end = min(sfb[n + 1], bigEnd)
+                                var m: Int32 = 0
+                                for k in start..<end { m = max(m, abs(ix[k])) }
+                                // Only the small tables that can hold this unit's largest value count.
+                                var first = 0
+                                while first < n16 && Int(m) >= MP3Encoder.smallXlen[first] { first += 1 }
+                                for t in first..<n16 { small[t] = 0 }
+                                var cost16 = 0, cost24 = 0, escapes = 0, signsCount = 0
+                                var k = start
+                                while k < end {
+                                    let x = Int(abs(ix[k])), y = Int(abs(ix[k + 1]))
+                                    if x != 0 { signsCount += 1 }
+                                    if y != 0 { signsCount += 1 }
+                                    let ex = min(x, 15), ey = min(y, 15)
+                                    if x >= 15 { escapes += 1 }
+                                    if y >= 15 { escapes += 1 }
+                                    let pair = ex * 16 + ey
+                                    cost16 += Int(escape[pair])
+                                    cost24 += Int(escape[256 + pair])
+                                    for t in first..<n16 { small[t] += Int(pairs[t * 256 + pair]) }
+                                    k += 2
+                                }
+                                let mi = Int(m)
+                                for c in 0..<cands.count {
+                                    let cand = cands[c]
+                                    let cost: Int
+                                    if mi > cand.limit { cost = impossible } else {
+                                        switch cand.kind {
+                                        case 0: cost = 0
+                                        case 1: cost = small[cand.arg] + signsCount
+                                        case 2: cost = cost16 + escapes * cand.arg + signsCount
+                                        default: cost = cost24 + escapes * cand.arg + signsCount
+                                        }
+                                    }
+                                    prefix[(n + 1) * nc + c] = min(prefix[n * nc + c] + cost, impossible)
+                                }
+                            }
+                            // The cheapest table for units a..<b, worked out once per span (the
+                            // region search below asks for the same spans many times).
+                            for i in 0..<(stride * stride) { span[i] = -1 }
+                            func best(_ a: Int, _ b: Int) -> (bits: Int, table: Int) {
+                                guard b > a else { return (0, 0) }
+                                let at = a * stride + b
+                                if span[at] >= 0 { return (span[at], spanTable[at]) }
+                                var bits = impossible, table = 0
+                                // Sums only grow and stay `impossible` once they reach it, so a span
+                                // end below it means the start is too.
+                                let pa = prefix.baseAddress! + a * nc, pb = prefix.baseAddress! + b * nc
+                                for c in 0..<nc {
+                                    let v = pb[c] - pa[c]
+                                    if pb[c] < impossible && v < bits { bits = v; table = cands[c].number }
+                                }
+                                span[at] = bits; spanTable[at] = table
+                                return (bits, table)
+                            }
+                            var bestBits = impossible
+                            for r0 in 0..<16 {
+                                for r1 in 0..<8 where r0 + r1 + 2 <= 22 {
+                                    let a = min(r0 + 1, u), b = min(r0 + r1 + 2, u)
+                                    let one = best(0, a), two = best(a, b), three = best(b, u)
+                                    let total = one.bits + two.bits + three.bits
+                                    if total < bestBits {
+                                        bestBits = total
+                                        code.region0 = r0; code.region1 = r1
+                                        code.tables = (one.table, two.table, three.table)
+                                    }
+                                    if b == u { break }           // a longer region 1 changes nothing
+                                }
+                                if r0 + 1 >= u { break }
+                            }
+                            code.bits = bestBits + count1Bits
+                        }
+                    }
                 }
-                k += 2
             }
-            for (c, cand) in MP3Encoder.candidates.enumerated() {
-                let cost: Int
-                switch cand.kind {
-                case .zero: cost = m == 0 ? 0 : impossible
-                case .small(let t): cost = Int(m) < MP3Encoder.smallTables[t].xlen ? smallCosts[t] + signsCount : impossible
-                case .escape16(let lb): cost = Int(m) <= 15 + (1 << lb) - 1 ? cost16 + escapes * lb + signsCount : impossible
-                case .escape24(let lb): cost = Int(m) <= 15 + (1 << lb) - 1 ? cost24 + escapes * lb + signsCount : impossible
-                }
-                prefix[c][n + 1] = min(prefix[c][n] + cost, impossible)
             }
+          }
         }
-        func best(_ a: Int, _ b: Int) -> (bits: Int, table: Int) {
-            guard b > a else { return (0, 0) }
-            var bits = impossible, table = 0
-            for (c, cand) in MP3Encoder.candidates.enumerated() {
-                let v = prefix[c][b] - prefix[c][a]
-                if prefix[c][b] < impossible && prefix[c][a] < impossible && v < bits { bits = v; table = cand.number }
-            }
-            return (bits, table)
-        }
-        var bestBits = impossible
-        for r0 in 0..<16 {
-            for r1 in 0..<8 where r0 + r1 + 2 <= 22 {
-                let a = min(r0 + 1, u), b = min(r0 + r1 + 2, u)
-                let one = best(0, a), two = best(a, b), three = best(b, u)
-                let total = one.bits + two.bits + three.bits
-                if total < bestBits {
-                    bestBits = total
-                    code.region0 = r0; code.region1 = r1
-                    code.tables = [one.table, two.table, three.table]
-                }
-                if b == u { break }           // a longer region 1 changes nothing
-            }
-            if r0 + 1 >= u { break }
-        }
-        code.bits = bestBits + count1Bits
         return code
     }
 
     /// Where big values end and where the run of zeros starts (count1 quadruples between them).
-    static func regionEnds(_ ix: [Int32]) -> (bigEnd: Int, zeroStart: Int) {
+    static func regionEnds(_ ix: UnsafeBufferPointer<Int32>) -> (bigEnd: Int, zeroStart: Int) {
         var i = 576
         while i > 1 && ix[i - 1] == 0 && ix[i - 2] == 0 { i -= 2 }
         let zeroStart = i
@@ -542,7 +612,7 @@ final class MP3Encoder {
         let bigEnd = code.bigValues * 2
         let a = min(sfb[code.region0 + 1], bigEnd)
         let b = min(sfb[code.region0 + code.region1 + 2], bigEnd)
-        let regions = [(0, a, code.tables[0]), (a, b, code.tables[1]), (b, bigEnd, code.tables[2])]
+        let regions = [(0, a, code.tables.0), (a, b, code.tables.1), (b, bigEnd, code.tables.2)]
         for (start, end, number) in regions where end > start && number != 0 {
             let (table, linbits) = MP3Encoder.table(number)
             var k = start
@@ -559,7 +629,7 @@ final class MP3Encoder {
             }
         }
         // count1 runs to the last ±1 (the decoder stops when part2_3_length runs out).
-        let zeroStart = MP3Encoder.regionEnds(ix).zeroStart
+        let zeroStart = ix.withUnsafeBufferPointer { MP3Encoder.regionEnds($0).zeroStart }
         var q = bigEnd
         while q < zeroStart {
             let vals = [ix[q], ix[q + 1], ix[q + 2], ix[q + 3]]
@@ -590,6 +660,34 @@ final class MP3Encoder {
         for (i, lb) in linbits24.enumerated() { list.append(Candidate(number: 24 + i, kind: .escape24(lb))) }
         return list
     }()
+
+    /// The candidate tables as plain values for the cost loop: kind 0 zero, 1 small (arg = index
+    /// into `smallTables`), 2 table 16-23 and 3 table 24-31 (arg = linbits); `limit` = the largest
+    /// value the table can code.
+    private struct CandidateCost { let number: Int; let kind: Int; let arg: Int; let limit: Int }
+    private static let candidateTable: [CandidateCost] = candidates.map { cand in
+        switch cand.kind {
+        case .zero: return CandidateCost(number: cand.number, kind: 0, arg: 0, limit: 0)
+        case .small(let t): return CandidateCost(number: cand.number, kind: 1, arg: t, limit: smallTables[t].xlen - 1)
+        case .escape16(let lb): return CandidateCost(number: cand.number, kind: 2, arg: lb, limit: 15 + (1 << lb) - 1)
+        case .escape24(let lb): return CandidateCost(number: cand.number, kind: 3, arg: lb, limit: 15 + (1 << lb) - 1)
+        }
+    }
+    private static let impossible = Int.max / 8
+    private static let prefixStride = 23                            // up to 22 units, plus the 0 before them
+    private static let smallTableCount = smallTables.count
+    /// The small tables' widths, smallest first (the cost loop skips those a unit's peak outgrows).
+    private static let smallXlen = smallTables.map(\.xlen)
+    /// Every small table's code lengths on a 16 × 16 grid (0 outside the table, where it is never used).
+    private static let smallPairLengths: [UInt8] = {
+        var grid = [UInt8](repeating: 0, count: smallTables.count * 256)
+        for (t, table) in smallTables.enumerated() {
+            for x in 0..<table.xlen { for y in 0..<table.xlen { grid[t * 256 + x * 16 + y] = table.lengths[x * table.xlen + y] } }
+        }
+        return grid
+    }()
+    /// Tables 16 and 24's code lengths, one after the other.
+    private static let escapeLengths: [UInt8] = MP3Tables.t16.lengths + MP3Tables.t24.lengths
 
     private static func table(_ number: Int) -> (MP3Tables.Huffman, Int) {
         if number >= 24 { return (MP3Tables.t24, linbits24[number - 24]) }

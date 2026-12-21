@@ -80,6 +80,20 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-21):
   again.
 - Untested on iPad.
 
+## What changed (2026-12-21): Export Mix is much faster
+
+- **Export Mix** (and the Projects page's **DUB**) now renders the song on every core of the
+  iPad at once, the same way playback spreads a heavy mix, and as fast as the iPad can go. A
+  render never waits for real time, and a light song spreads across the cores too.
+- WAV, AIFF, CAF and MP3 at the project's sample rate are written while the song renders, so the
+  file is ready the moment the render ends. Before, a second pass read the whole render back and
+  wrote the file afterwards. Other formats, and exports at another sample rate, still convert
+  after the render.
+- MP3 encoding is about three times faster and writes exactly the same file as before.
+- The sound doesn't change: the file is identical to a one-core render. **Use All CPU Cores**
+  (Settings › App › Audio) off keeps exports on one core too.
+- Untested on iPad.
+
 ## What changed (2026-12-21): Undo history on the Undo key
 
 - Right-click, two-finger tap or Control-click the **Undo** key to see every step you can take

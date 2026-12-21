@@ -2619,10 +2619,13 @@ final class AudioEngine {
     /// thread (the screen keeps moving), then puts the transport back and restarts the device.
     /// `progress` and `completion` arrive on the main thread; completion gets false if the file
     /// could not be written or another render is running.
+    /// `stream` (Export Mix): every block goes straight to the export's own file as it renders
+    /// (Engine/DubEncoder.swift, `ExportStream`) and nothing is written at `url`.
     func bounce(to url: URL, frames totalFrames: Int64, using renderProject: Project? = nil, restore liveProject: Project? = nil,
+                stream: ExportStream? = nil,
                 progress: @escaping (Double) -> Void, completion: @escaping (Bool) -> Void) {
         runOffline(capture: nil, preRack: false, fromBeat: 0, frames: totalFrames, to: url, floatFile: true,
-                   using: renderProject, restore: liveProject, progress: progress, completion: completion)
+                   using: renderProject, restore: liveProject, stream: stream, progress: progress, completion: completion)
     }
 
     /// Main thread. One track's sound, from `fromBeat` for `totalFrames`, into a 24-bit stereo
@@ -2661,7 +2664,7 @@ final class AudioEngine {
 
     private func runOffline(capture trackID: UUID?, preRack: Bool, through: Int = -1, postFader: Bool = false, fromBeat: Double, frames totalFrames: Int64, to url: URL,
                             floatFile: Bool, using renderProject: Project?, restore liveProject: Project?,
-                            immersive job: ImmersiveExportJob? = nil, finished: ((Result<URL, Error>) -> Void)? = nil,
+                            immersive job: ImmersiveExportJob? = nil, stream: ExportStream? = nil, finished: ((Result<URL, Error>) -> Void)? = nil,
                             progress: @escaping (Double) -> Void, completion: @escaping (Bool) -> Void) {
         guard !offlineRenderActive else { completion(false); return }
         offlineCancel.set(false)
@@ -2678,7 +2681,7 @@ final class AudioEngine {
         // on the grid, not the unstretched clip (Engine/FlexCache.swift).
         waitForFlex { [weak self] in
             self?.runOfflineBody(capture: trackID, preRack: preRack, through: through, postFader: postFader, fromBeat: fromBeat, frames: totalFrames, to: url,
-                                 immersive: job, finished: finished,
+                                 immersive: job, stream: stream, finished: finished,
                                  floatFile: floatFile, restore: liveProject, wasPlaying: wasPlaying, resumeBeats: resumeBeats,
                                  progress: progress, completion: completion)
         }
@@ -2697,7 +2700,7 @@ final class AudioEngine {
     }
 
     private func runOfflineBody(capture trackID: UUID?, preRack: Bool, through: Int, postFader: Bool, fromBeat: Double, frames totalFrames: Int64, to url: URL,
-                                immersive job: ImmersiveExportJob?, finished: ((Result<URL, Error>) -> Void)?,
+                                immersive job: ImmersiveExportJob?, stream: ExportStream?, finished: ((Result<URL, Error>) -> Void)?,
                                 floatFile: Bool, restore liveProject: Project?, wasPlaying: Bool, resumeBeats: Double,
                                 progress: @escaping (Double) -> Void, completion: @escaping (Bool) -> Void) {
         // A whole-mix render stops at the Song End marker (its tail rings on); a track's render
@@ -2724,9 +2727,10 @@ final class AudioEngine {
         }
 
         let block = AudioEngine.maximumFrames
-        // An immersive export writes its own file (the job); everything else writes a stereo WAV.
+        // An immersive export writes its own file (the job), Export Mix its stream; everything
+        // else writes a stereo WAV.
         var opened: AVAudioFile? = nil
-        if job == nil {
+        if job == nil && stream == nil {
             opened = try? AVAudioFile(forWriting: url, settings: [
                 AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
                 AVLinearPCMBitDepthKey: floatFile ? 32 : 24, AVLinearPCMIsFloatKey: floatFile, AVLinearPCMIsNonInterleaved: false])
@@ -2734,7 +2738,7 @@ final class AudioEngine {
         guard totalFrames > 0,
               let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(block)),
-              job != nil || opened != nil,
+              job != nil || stream != nil || opened != nil,
               let data = buffer.floatChannelData else {
             job?.cancel()
             finished?(.failure(WaveWriter.WriteError(message: "the render could not start")))
@@ -2752,6 +2756,11 @@ final class AudioEngine {
         // late. That much more is rendered and the start is dropped, so the file lines up with the
         // timeline (Model/DelayCompensation.swift).
         let skip: Int64 = trackID.map { id in preRack ? 0 : Int64(uiSnapshot?.rackLatency(of: id, through: through) ?? 0) } ?? Int64(compensationFrames)
+        // Every core (Use All CPU Cores): the tracks render side by side, block by block, as in
+        // live playback, with the same result to the sample (tools/dspsession); a render has no
+        // deadline, so they always spread, light song or not. The device is paused, so the
+        // render queue is the pool's only caller.
+        let workers = useAllCores ? renderWorkers : nil
         progress(0)
         renderQueue.async { [self] in
             // No realtime deadline here (`RenderContext.offline`, set in runOffline): processors
@@ -2775,15 +2784,17 @@ final class AudioEngine {
                     data[0].update(repeating: 0, count: n); data[1].update(repeating: 0, count: n)
                     renderOffline(frames: n, outL: mixL, outR: mixR,
                                   capture: CaptureTap(channelID: trackID, preRack: preRack, throughSlot: through, postFader: postFader, left: data[0], right: data[1]),
-                                  freeRetired: false)
+                                  freeRetired: false, workers: workers)
                 } else {
-                    renderOffline(frames: n, outL: data[0], outR: data[1], freeRetired: false)
+                    renderOffline(frames: n, outL: data[0], outR: data[1], freeRetired: false, workers: workers)
                 }
                 if let writer, !skipping {
                     buffer.frameLength = AVAudioFrameCount(n)
                     do { try writer.file?.write(from: buffer) } catch { ok = false; break }
                 }
+                if let stream, !skipping { stream.append(left: data[0], right: data[1], count: n) }
                 if let error = job?.error { finished?(.failure(error)); ok = false; break }
+                if stream?.error != nil { ok = false; break }
                 done += Int64(n)
                 let fraction = Double(done) / Double(max(renderTotal, 1))
                 let percent = Int(fraction * 100)
@@ -2812,8 +2823,9 @@ final class AudioEngine {
     /// steps as the realtime path, in blocks of `maximumFrames`.
     /// `freeRetired` false (the background render) leaves old snapshots for the main thread's
     /// display tick to free, so plug-ins are never released off the main thread.
+    /// `workers`: the tracks' fronts on every core (the background render; the sound is the same).
     func renderOffline(frames: Int, outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>, capture: CaptureTap? = nil,
-                       freeRetired: Bool = true) {
+                       freeRetired: Bool = true, workers: RenderWorkers? = nil) {
         immersiveBus.deviceOutCount = 0          // offline: outputs 1-2 (and the export's writer) only
         DenormalGuard.flushToZero()
         var offset = 0
@@ -2827,7 +2839,8 @@ final class AudioEngine {
                             midi: blockMIDI, midiCount: 0, midiTarget: nil,
                             inputL: UnsafePointer(inputL), inputR: UnsafePointer(inputR),
                             outL: outL + offset, outR: outR + offset,
-                            capture: capture.map { CaptureTap(channelID: $0.channelID, preRack: $0.preRack, throughSlot: $0.throughSlot, postFader: $0.postFader, left: $0.left + offset, right: $0.right + offset) })
+                            capture: capture.map { CaptureTap(channelID: $0.channelID, preRack: $0.preRack, throughSlot: $0.throughSlot, postFader: $0.postFader, left: $0.left + offset, right: $0.right + offset) },
+                            workers: workers)
                 advanceTransport(frames: n)
             } else {
                 (outL + offset).update(repeating: 0, count: n)

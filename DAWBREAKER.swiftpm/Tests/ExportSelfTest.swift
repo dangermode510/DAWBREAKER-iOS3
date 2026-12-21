@@ -8,7 +8,8 @@ import Foundation
 // 88.2 / 96 kHz to 44.1 / 48; AIFF never gets float; 16-bit dither stays within two steps and
 // averages to nothing. The MP3 encoder's frames chain from the first header to the end of the
 // file, and the Info frame counts them. A 48 kHz render exported as 16-bit 44.1 kHz WAV and as
-// MP3 reads back (Apple's own decoder for the MP3) at the right rate, length and level.
+// MP3 reads back (Apple's own decoder for the MP3) at the right rate, length and level. Formats
+// written while the mix renders come out byte for byte as rendering first and encoding after.
 
 @MainActor extension SelfTest {
     /// A written file's length and its left channel's peak, read back through Apple's decoder.
@@ -118,6 +119,32 @@ import Foundation
                   && abs(back.peak - 0.5) < 0.05,
                   "R EXPORT: an MP3 export must decode (Apple's decoder) at 48 kHz with the render's length and level")
         } catch { check(false, "R EXPORT: MP3 export failed (\(error.localizedDescription))") }
+
+        // Written while rendering (ExportStream): the render's blocks fed in as the engine hands
+        // them over must give the very same file, byte for byte, as rendering first and encoding after.
+        var wav16Project = ExportOptions()
+        wav16Project.bitDepth = .b16
+        for (name, dub, options) in [("WAV 24-bit", DubFormat.wav, ExportOptions()), ("WAV 16-bit dithered", .wav, wav16Project),
+                                     ("AIFF", .aiff, ExportOptions()), ("MP3", .mp3, mp3)] {
+            check(ExportStream.streams(dub, options: options, projectRate: rate), "R EXPORT: \(name) at the project's rate must be written while rendering")
+            do {
+                let twoPass = try DubEncoder.encode(wav: render, to: folder.appendingPathComponent("two-pass\(dub.fileSuffix)"),
+                                                    format: dub, options: options, title: "Self Test")
+                let stream = try ExportStream(url: folder.appendingPathComponent("stream\(dub.fileSuffix)"), format: dub, options: options,
+                                              rate: rate, title: "Self Test")
+                var at = 0
+                while at < frames {
+                    let n = min(AudioEngine.maximumFrames, frames - at)
+                    stream.append(left: ch[0] + at, right: ch[1] + at, count: n)
+                    at += n
+                }
+                let streamed = try stream.finish()
+                check(FileManager.default.contentsEqual(atPath: twoPass.path, andPath: streamed.path),
+                      "R EXPORT: \(name) written while rendering must match the render-then-encode file byte for byte")
+            } catch { check(false, "R EXPORT: \(name) written while rendering failed (\(error.localizedDescription))") }
+        }
+        check(!ExportStream.streams(.wav, options: wav16, projectRate: rate) && !ExportStream.streams(.m4a, options: ExportOptions(), projectRate: rate),
+              "R EXPORT: a sample-rate change or a compressed format other than MP3 must render first, then convert")
     }
 }
 

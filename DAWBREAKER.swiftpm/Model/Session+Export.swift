@@ -112,9 +112,28 @@ extension Session {
         let title = project.name
         guard beginRender("EXPORTING \(format.label) — RENDERING", background: true) else { completion(nil); return }
         bounceProgress = 0
-        engine.bounce(to: wav, frames: frames, progress: { [weak self] p in self?.renderProgress(p) }) { [weak self] ok in
-            guard let self else { return }
-            guard ok else { self.endRender(); self.flash("EXPORT FAILED — THE MIX DID NOT RENDER"); completion(nil); return }
+        // WAV / AIFF / CAF and MP3 at the project's rate are written while the mix renders (no
+        // second pass); the rest render to a float WAV first, then convert.
+        let stream = ExportStream.streams(format, options: options, projectRate: engine.sampleRate)
+            ? try? ExportStream(url: out, format: format, options: options, rate: engine.sampleRate, title: title) : nil
+        engine.bounce(to: wav, frames: frames, stream: stream, progress: { [weak self] p in self?.renderProgress(p) }) { [weak self] ok in
+            guard let self else { stream?.cancel(); return }
+            guard ok else {
+                let writeError = stream?.error
+                stream?.cancel()
+                if let writeError { self.exportFinished(.failure(writeError), completion: completion); return }
+                self.endRender(); self.flash("EXPORT FAILED — THE MIX DID NOT RENDER"); completion(nil); return
+            }
+            if let stream {
+                DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                    let result = Result { try stream.finish() }
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self else { completion(nil); return }
+                        self.exportFinished(result, completion: completion)
+                    }
+                }
+                return
+            }
             // Keep the card up while the file is written (MP3 encoding takes a few seconds).
             self.renderJob = RenderJob(title: "EXPORTING \(format.label) — WRITING", progress: 0, background: true)
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in

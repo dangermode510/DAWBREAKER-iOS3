@@ -356,7 +356,7 @@ struct AppAudioPane: View {
         immersiveRows
         delayCompensationRows
         recordingLatencyRows
-        SettingsSection(header: "Engine", footer: "The buffer size is the audio I/O block, not the whole microphone-to-headphone delay. Use All CPU Cores renders tracks side by side on every core of this iPad once the mix gets heavy (a light mix stays on one core; the sound is the same either way); turn it off to always render on one core.") {
+        SettingsSection(header: "Engine", footer: "The buffer size is the audio I/O block, not the whole microphone-to-headphone delay. Use All CPU Cores renders tracks side by side on every core of this iPad once the mix gets heavy (a light mix stays on one core) and always while exporting; the sound is the same either way. Turn it off to always render on one core.") {
             SettingsRow(title: "Use All CPU Cores") { SettingsSwitch(isOn: session.appBinding(\.useAllCores)) }
             statusRow("Rendering On", h.renderCores == 1 ? "1 core" : (h.renderSpread ? "\(h.renderCores) cores (heavy mix)" : "1 core (light mix) · up to \(h.renderCores)"))
             statusRow("Status", h.statusText)

@@ -173,6 +173,8 @@ enum DubEncoder {
 
     /// The longest a ringtone may be.
     static let ringtoneSeconds = 40.0
+    /// Frames per write: dither runs over each chunk's left side, then its right.
+    static let chunkFrames: AVAudioFrameCount = 32_768
 
     /// Encodes the rendered `wav` into `url` as `format`, with `options`' bit depth, sample rate,
     /// dither and MP3 bit rate. `title` goes in the MP3's tag. `progress` (any thread) runs 0…1.
@@ -209,11 +211,7 @@ enum DubEncoder {
         var writeURL = url
         switch format {
         case .wav, .caf, .aiff:
-            settings[AVFormatIDKey] = kAudioFormatLinearPCM
-            settings[AVLinearPCMBitDepthKey] = depth.rawValue
-            settings[AVLinearPCMIsFloatKey] = depth == .b32Float
-            settings[AVLinearPCMIsBigEndianKey] = format == .aiff
-            settings[AVLinearPCMIsNonInterleaved] = false
+            settings = pcmSettings(format, depth: depth, rate: rate)
         case .flac:
             settings[AVFormatIDKey] = kAudioFormatFLAC
             settings[AVEncoderBitDepthHintKey] = depth.rawValue
@@ -247,28 +245,172 @@ enum DubEncoder {
         return url
     }
 
+    /// WAV / CAF / AIFF writer settings at `depth` (AIFF big-endian, the others little).
+    static func pcmSettings(_ format: DubFormat, depth: ExportBitDepth, rate: Double) -> [String: Any] {
+        [AVSampleRateKey: rate, AVNumberOfChannelsKey: 2,
+         AVFormatIDKey: kAudioFormatLinearPCM,
+         AVLinearPCMBitDepthKey: depth.rawValue,
+         AVLinearPCMIsFloatKey: depth == .b32Float,
+         AVLinearPCMIsBigEndianKey: format == .aiff,
+         AVLinearPCMIsNonInterleaved: false]
+    }
+
     private static func writeMP3(_ reader: ResampledReader, to url: URL, rate: Int, bitrate: Int, title: String,
                                  progress: (Double) -> Void) throws {
-        let encoder = try MP3Encoder(sampleRate: rate, bitrate: bitrate)
-        guard FileManager.default.createFile(atPath: url.path, contents: nil),
-              let handle = try? FileHandle(forWritingTo: url) else {
-            throw EncodeError(message: "could not create \(url.lastPathComponent)")
-        }
-        defer { try? handle.close() }
-        let tag = MP3Encoder.id3Tag(title: title)
-        try handle.write(contentsOf: Data(tag))
-        try handle.write(contentsOf: Data(count: encoder.infoFrameSize))      // filled in at the end
+        let file = try MP3File(url: url, rate: rate, bitrate: bitrate, title: title)
+        defer { file.close() }
         while let buffer = try reader.next() {
-            guard let ch = buffer.floatChannelData else { continue }
-            let right = buffer.format.channelCount > 1 ? ch[1] : ch[0]
-            let bytes = encoder.encode(left: ch[0], right: right, count: Int(buffer.frameLength))
-            if !bytes.isEmpty { try handle.write(contentsOf: Data(bytes)) }
+            try file.write(buffer)
             progress(reader.fraction)
         }
-        try handle.write(contentsOf: Data(encoder.finish()))
-        try handle.seek(toOffset: UInt64(tag.count))
-        try handle.write(contentsOf: Data(encoder.infoFrame()))
+        try file.finish()
         progress(1)
+    }
+}
+
+/// An .mp3 being written: the ID3 tag, room for the "Info" frame, the frames, then the Info frame
+/// filled in at the end.
+final class MP3File {
+    private let encoder: MP3Encoder
+    private let handle: FileHandle
+    private let tagBytes: Int
+
+    init(url: URL, rate: Int, bitrate: Int, title: String) throws {
+        encoder = try MP3Encoder(sampleRate: rate, bitrate: bitrate)
+        guard FileManager.default.createFile(atPath: url.path, contents: nil),
+              let handle = try? FileHandle(forWritingTo: url) else {
+            throw DubEncoder.EncodeError(message: "could not create \(url.lastPathComponent)")
+        }
+        self.handle = handle
+        let tag = MP3Encoder.id3Tag(title: title)
+        tagBytes = tag.count
+        do {
+            try handle.write(contentsOf: Data(tag))
+            try handle.write(contentsOf: Data(count: encoder.infoFrameSize))      // filled in at the end
+        } catch { try? handle.close(); throw error }
+    }
+
+    /// One buffer of the mix (stereo; a mono buffer is used for both sides).
+    func write(_ buffer: AVAudioPCMBuffer) throws {
+        guard let ch = buffer.floatChannelData else { return }
+        let right = buffer.format.channelCount > 1 ? ch[1] : ch[0]
+        let bytes = encoder.encode(left: ch[0], right: right, count: Int(buffer.frameLength))
+        if !bytes.isEmpty { try handle.write(contentsOf: Data(bytes)) }
+    }
+
+    /// The last frames and the Info frame.
+    func finish() throws {
+        try handle.write(contentsOf: Data(encoder.finish()))
+        try handle.seek(toOffset: UInt64(tagBytes))
+        try handle.write(contentsOf: Data(encoder.infoFrame()))
+    }
+
+    func close() { try? handle.close() }
+}
+
+/// Export Mix's file written while the mix renders, so no second pass over a temporary file
+/// follows the render: each rendered block is gathered into chunks of the size the file writer
+/// above uses (`DubEncoder.chunkFrames`, so dither and every byte come out exactly as that
+/// writer's), and each full chunk is written on the stream's own queue while the next blocks
+/// render. For WAV / AIFF / CAF and MP3 at the project's rate (`streams`); the other formats and
+/// sample-rate changes keep the render-then-encode path.
+final class ExportStream {
+    let url: URL
+    private let format: AVAudioFormat
+    private let queue = DispatchQueue(label: "DAWBREAKER.export-stream", qos: .userInitiated)
+    /// Chunks handed over and not yet written: the render waits when the writer is this far behind.
+    private let room = DispatchSemaphore(value: 8)
+    // The render queue's side.
+    private var filling: AVAudioPCMBuffer?
+    // The stream queue's side.
+    private var pcm: AVAudioFile?
+    private var mp3: MP3File?
+    private var dither: TPDFDither?
+    private let lock = NSLock()
+    private var failure: Error?
+
+    /// Whether `format` with `options` can be written while the mix renders at `projectRate`.
+    static func streams(_ format: DubFormat, options: ExportOptions, projectRate: Double) -> Bool {
+        (format.isPCM || format == .mp3) && options.outputRate(for: format, projectRate: projectRate) == projectRate
+    }
+
+    init(url: URL, format dub: DubFormat, options: ExportOptions, rate: Double, title: String) throws {
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2) else {
+            throw DubEncoder.EncodeError(message: "could not make the export buffers")
+        }
+        self.url = url
+        self.format = format
+        try? FileManager.default.removeItem(at: url)
+        if dub == .mp3 {
+            mp3 = try MP3File(url: url, rate: Int(rate), bitrate: options.mp3Bitrate, title: title)
+        } else {
+            pcm = try AVAudioFile(forWriting: url, settings: DubEncoder.pcmSettings(dub, depth: options.bitDepth(for: dub), rate: rate),
+                                  commonFormat: .pcmFormatFloat32, interleaved: false)
+            dither = options.dithers(dub) ? TPDFDither() : nil
+        }
+    }
+
+    /// The first write that failed (any thread).
+    var error: Error? { lock.lock(); defer { lock.unlock() }; return failure }
+
+    /// The render queue: `count` frames of the mix.
+    func append(left: UnsafePointer<Float>, right: UnsafePointer<Float>, count: Int) {
+        var done = 0
+        while done < count {
+            if filling == nil { filling = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: DubEncoder.chunkFrames) }
+            guard let chunk = filling, let ch = chunk.floatChannelData else { fail(DubEncoder.EncodeError(message: "out of memory")); return }
+            let at = Int(chunk.frameLength)
+            let n = min(count - done, Int(chunk.frameCapacity) - at)
+            (ch[0] + at).update(from: left + done, count: n)
+            (ch[1] + at).update(from: right + done, count: n)
+            chunk.frameLength += AVAudioFrameCount(n)
+            done += n
+            if chunk.frameLength == chunk.frameCapacity { handOver() }
+        }
+    }
+
+    /// After the render (not on the render queue): writes what is left, closes the file and
+    /// returns it, or throws the first error (the file is then deleted).
+    func finish() throws -> URL {
+        handOver()
+        queue.sync {
+            guard error == nil else { return }
+            do { try mp3?.finish() } catch { fail(error) }
+            mp3?.close(); mp3 = nil
+            pcm = nil                                     // closes (and finishes) the file
+        }
+        if let error { try? FileManager.default.removeItem(at: url); throw error }
+        return url
+    }
+
+    /// The render stopped (cancelled or failed): the half-written file goes.
+    func cancel() {
+        filling = nil
+        queue.sync { mp3?.close(); mp3 = nil; pcm = nil }
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    private func handOver() {
+        guard let chunk = filling, chunk.frameLength > 0 else { return }
+        filling = nil
+        room.wait()
+        queue.async { [self] in
+            defer { room.signal() }
+            guard error == nil else { return }
+            do {
+                if let mp3 { try mp3.write(chunk); return }
+                if dither != nil, let ch = chunk.floatChannelData {
+                    for c in 0..<2 { dither!.apply(ch[c], count: Int(chunk.frameLength)) }
+                }
+                try pcm?.write(from: chunk)
+            } catch { fail(error) }
+        }
+    }
+
+    private func fail(_ error: Error) {
+        lock.lock()
+        if failure == nil { failure = error }
+        lock.unlock()
     }
 }
 
@@ -279,7 +421,7 @@ final class ResampledReader {
     private let converter: AVAudioConverter?
     private let inBuffer: AVAudioPCMBuffer
     private let outFormat: AVAudioFormat
-    private static let chunk: AVAudioFrameCount = 32_768
+    private static let chunk = DubEncoder.chunkFrames
     private var chunk: AVAudioFrameCount { ResampledReader.chunk }
     private let limitFrames: AVAudioFramePosition
     private var produced: AVAudioFramePosition = 0
