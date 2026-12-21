@@ -92,7 +92,8 @@ struct StemSet: Codable, Equatable {
     var byAI: Bool
     var bytes: Int64
     /// The vocal model whose VOCALS and INSTRUMENTAL these are (VocalStemsAI.tag); nil when they
-    /// came from the stem splitter. A set made without the current vocal model is split again.
+    /// came from the stem splitter. A set made without the current vocal model gets the vocal pass
+    /// (its other stems are kept).
     var vocalModel: String? = nil
 
     /// The file for a stem name, if this set has it.
@@ -201,7 +202,9 @@ struct AnalysisIndex: Codable, Equatable {
 /// job (the readouts come first and they are quick), the user's own asks (`urgent`) first in each
 /// kind, otherwise first come first served. One job runs at a time.
 struct AnalysisQueue: Equatable {
-    enum Work: String, Equatable { case detect, stems }
+    /// detect: tempo / key / scale; stems: the split; vocals: the vocal model's cleaner VOCALS and
+    /// INSTRUMENTAL over a split that is already on the tracks.
+    enum Work: String, Equatable { case detect, stems, vocals }
     struct Job: Equatable {
         var path: String
         var work: Work
@@ -224,13 +227,24 @@ struct AnalysisQueue: Equatable {
     /// Drops every job for `path` (the file was deleted, or its import was undone).
     mutating func cancel(_ path: String) { jobs.removeAll { $0.path == path } }
 
-    /// The job to run next; stems only when `stemsMayRun` says so for it (urgent or not).
+    /// The job to run next. What the user asked for goes first: their detectors, their splits, then
+    /// the vocal pass on their split; then background tempo / key (the Library asks for every row it
+    /// shows), background splits and vocal passes. Splits and vocal passes run only when
+    /// `stemsMayRun` says so for them (urgent or not).
     func next(stemsMayRun: (Bool) -> Bool) -> Job? {
-        if let j = jobs.first(where: { $0.work == .detect && $0.urgent }) ?? jobs.first(where: { $0.work == .detect }) { return j }
-        if let j = jobs.first(where: { $0.work == .stems && $0.urgent }), stemsMayRun(true) { return j }
-        if let j = jobs.first(where: { $0.work == .stems && !$0.urgent }), stemsMayRun(false) { return j }
+        if let j = jobs.first(where: { $0.work == .detect && $0.urgent }) { return j }
+        if stemsMayRun(true) {
+            if let j = jobs.first(where: { $0.work == .stems && $0.urgent }) ?? jobs.first(where: { $0.work == .vocals && $0.urgent }) { return j }
+        }
+        if let j = jobs.first(where: { $0.work == .detect }) { return j }
+        if stemsMayRun(false) {
+            if let j = jobs.first(where: { $0.work == .stems }) ?? jobs.first(where: { $0.work == .vocals }) { return j }
+        }
         return nil
     }
+
+    /// A split the user asked for is waiting (a running vocal pass makes way for it).
+    var urgentSplitWaiting: Bool { jobs.contains { $0.work == .stems && $0.urgent } }
 
     mutating func remove(_ job: Job) { jobs.removeAll { $0.path == job.path && $0.work == job.work } }
 }

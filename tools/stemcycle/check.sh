@@ -48,7 +48,7 @@ grep -q "StemCycle.cut(region, cycleOn: transport.loopEnabled" "$s" || fail "Ste
 grep -q "StemCycle.excerpt(" "$s" || fail "Stem Separation no longer splits only the cycle's excerpt"
 grep -q "StemCycle.mutedPieces(" "$s" || fail "the original is no longer muted only inside the cycle"
 grep -q "main.stackKind = .folder" "$s" || fail "stems no longer land in a Folder Stack"
-grep -q "center.stems(for: excerptURL, shownOn: url)" "$s" || fail "a cycle split no longer shows its progress on the clip"
+grep -q "center.stems(for: excerptURL, shownOn: url," "$s" || fail "a cycle split no longer shows its progress on the clip"
 grep -q "center.shownStatus(url)" "$app/UI/AutoAnalysisViews.swift" || fail "the clip's progress bar no longer shows a cycle split"
 [ $bad -eq 0 ] && echo "stem cycle sources: ok"
 exit $bad

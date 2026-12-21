@@ -8,6 +8,21 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-21): Stem Separation lands its tracks
+
+- **Stem Separation** (audio region menu) now puts the stems on their own tracks as soon as the
+  six-stem split is done, ready to mute and solo. Before, the tracks waited for the vocal model's
+  second pass as well, which reads every moment of the song eight times and could keep the clip's
+  bar sitting at 30 % for a very long time.
+- The vocal model's pass now runs straight after, with **VOCALS** on the source clip's bar. When it
+  lands, the VOCALS and INSTRUMENTAL tracks switch to its cleaner sound by themselves (no undo
+  step; the tracks, edits and mute/solo stay). Picking only Drums, Bass, Guitar, Piano or Other
+  doesn't wait for it: that pass runs later in the background, when the song is stopped.
+- A split you ask for now goes ahead of the tempo and key readouts the Library works through while
+  you browse; before, it waited behind all of them and showed ANALYSIS WAITING. It also runs on the
+  iPad's fast cores now (background work stays on the slow ones).
+- A vocal pass that is running makes way for a new split you ask for, then carries on.
+
 ## What changed (2026-12-21): iPad build compiles again
 
 - The Tracks ruler's context menu (chords, markers, Swap Section With, Move Section To) and its

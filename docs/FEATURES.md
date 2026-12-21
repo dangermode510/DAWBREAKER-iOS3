@@ -572,6 +572,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Audio region menu: Tempo Detect, Pitch Detection, Stem Separation, Extract Notes, Extract Drums. TestFlight, c8317e6, 0cb455f
 - On-device stem separation (6 stems) on the Neural Engine. TestFlight, f2358fd
 - Stem Separation with Cycle on splits only the part inside the cycle; stems land in a Folder Stack (one stem a track) and the original is muted only inside the cycle. Next build, 4f8ebb7
+- Stem Separation puts its tracks in as soon as the six stems are split; the vocal model's cleaner VOCALS and INSTRUMENTAL replace those two tracks' sound when its pass lands; asked splits go ahead of background tempo / key work and run on the fast cores. Next build
 - VOCALS and INSTRUMENTAL from a dedicated vocal model (Mel-Band RoFormer, FV4 vocal weights) at overlap 8; Settings › AI Models › Vocal Overlap (2 / 4 / 8 / 16). Next build, d6dfaea
 - The stem model loads only while stems are split (region menu, Split in Background) and is let go after; KARATE SAMPLER no longer splits every new sound by itself. Next build, 99fbdc9
 - AI note detection model for Extract Notes and Pitch Detection (both now signal processing only). Removed, cdaa803

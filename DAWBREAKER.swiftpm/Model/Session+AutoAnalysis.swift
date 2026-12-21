@@ -82,6 +82,8 @@ extension Session {
     /// source region (same place, trim, fades, gain and Follow Tempo) playing its stem. With Cycle
     /// on over part of the clip, only that part is split and the stems cover just the cycle
     /// (Model/StemCycle.swift); else the whole file is split once and reused. One undo step.
+    /// The tracks come as soon as the stems are split; the vocal model's cleaner VOCALS and
+    /// INSTRUMENTAL follow in the background and replace those two tracks' sound when they land.
     func separateStems(regionID: UUID, trackID: UUID, choice: StemChoice = .allStems) {
         guard let track = project.track(trackID), let region = track.region(regionID), let clip = audioClip(for: region) else {
             flash("PICK AN AUDIO REGION"); return
@@ -101,14 +103,14 @@ extension Session {
         guard let span else {
             // The whole file: from the cache, or split now and kept for next time.
             if center.isSplitting(url) || !wholeCached { flash(cycle.inCycle ? "STEM SEPARATION · CYCLE…" : "STEM SEPARATION…") }
-            AudioAnalysisCenter.shared.stems(for: url) { [weak self] set, folder in
+            AudioAnalysisCenter.shared.stems(for: url, vocalsAsked: choice.usesVocalPass) { [weak self] set, folder in
                 guard let self else { return }
                 self.stemRegionsWaiting.remove(regionID)
                 guard let set, let folder else { self.flash("STEM SEPARATION FAILED"); return }
                 guard let region = self.project.track(trackID)?.region(regionID) else { return }      // deleted meanwhile
                 let part = bounds.flatMap { AudioClipEdits.trimmed(region, toStart: $0.start, end: $0.end) } ?? region
                 self.placeCachedStems(set, folder: folder, source: clip, stemRegion: part, marks: clip.transients,
-                                      trackID: trackID, sourceRegionID: regionID, cycle: bounds, choice: choice)
+                                      trackID: trackID, sourceRegionID: regionID, cycle: bounds, choice: choice, splitURL: url)
             }
             return
         }
@@ -127,14 +129,21 @@ extension Session {
                     self.stemRegionsWaiting.remove(regionID)
                     self.flash("STEM SEPARATION FAILED"); return
                 }
-                center.stems(for: excerptURL, shownOn: url) { [weak self] set, folder in
-                    try? FileManager.default.removeItem(at: excerptURL)
+                center.stems(for: excerptURL, shownOn: url, vocalsAsked: choice.usesVocalPass) { [weak self] set, folder in
+                    // The excerpt stays until the vocal pass that follows has read it.
+                    let removeExcerpt: () -> Void = { _ = try? FileManager.default.removeItem(at: excerptURL) }
+                    if !choice.usesVocalPass {
+                        center.cancel(excerptURL)                 // no vocal pass on an excerpt nobody needs VOCALS from
+                        removeExcerpt()
+                    } else if !center.whenVocalsImprove(excerptURL, shownOn: url, done: { _, _ in removeExcerpt() }) {
+                        removeExcerpt()
+                    }
                     guard let self else { return }
                     self.stemRegionsWaiting.remove(regionID)
                     guard let set, let folder else { self.flash("STEM SEPARATION FAILED"); return }
                     guard self.project.track(trackID)?.region(regionID) != nil else { return }        // deleted meanwhile
                     self.placeCachedStems(set, folder: folder, source: clip, stemRegion: stemRegion, marks: marks,
-                                          trackID: trackID, sourceRegionID: regionID, cycle: bounds, choice: choice)
+                                          trackID: trackID, sourceRegionID: regionID, cycle: bounds, choice: choice, splitURL: excerptURL)
                 }
             }
         }
@@ -180,9 +189,11 @@ extension Session {
     }
 
     /// `stemRegion`: the region every stem gets (its clip swapped in); `marks`: the stems' slice
-    /// markers; `cycle`: the cycle when only its part was split.
+    /// markers; `cycle`: the cycle when only its part was split; `splitURL`: the file that was split
+    /// (the clip's, or its cycle excerpt), whose vocal pass may follow.
     private func placeCachedStems(_ set: StemSet, folder: URL, source: AudioClip, stemRegion: Region, marks: [Double]?,
-                                  trackID: UUID, sourceRegionID: UUID, cycle: (start: Double, end: Double)?, choice: StemChoice) {
+                                  trackID: UUID, sourceRegionID: UUID, cycle: (start: Double, end: Double)?, choice: StemChoice,
+                                  splitURL: URL) {
         let picks = Self.stemPicks(choice, in: set)
         guard !picks.isEmpty else { flash("STEM SEPARATION FAILED"); return }
         let audioFolder = store.audioFolder
@@ -202,6 +213,7 @@ extension Session {
                 }
                 self.addStemTracks(picks: picks, ids: ids, set: set, source: source, stemRegion: stemRegion, marks: marks,
                                    trackID: trackID, sourceRegionID: sourceRegionID, cycle: cycle, choice: choice)
+                self.awaitBetterVocals(splitURL, set: set, placed: zip(picks, ids).map { p, id in (id: id, file: p.file) })
             }
         }
     }
@@ -270,6 +282,54 @@ extension Session {
         } else {
             flash(choice.mutesOriginal ? "\(tracks.count) STEMS\(how)\(part) \(place) · ORIGINAL MUTED"
                                        : "\(picks.map(\.name).joined(separator: " + "))\(how)\(part) \(place)")
+        }
+    }
+
+    /// The vocal model's pass over `url`'s split, if one is coming: when it lands, the placed VOCALS
+    /// and INSTRUMENTAL clips play its files. Clips deleted, undone or given another file meanwhile
+    /// are left alone.
+    private func awaitBetterVocals(_ url: URL, set: StemSet, placed: [(id: UUID, file: String)]) {
+        let upgraded = Set([set.file("VOCALS"), set.file("INSTRUMENTAL")].compactMap { $0 })
+        let wanted = placed.filter { upgraded.contains($0.file) }
+        guard !wanted.isEmpty else { return }
+        let names = Dictionary(uniqueKeysWithValues: wanted.map { w in
+            (w.id, project.audioClips.first { $0.id == w.id }?.fileName ?? "")
+        })
+        AudioAnalysisCenter.shared.whenVocalsImprove(url) { [weak self] better, folder in
+            guard let self, better != nil, let folder else { return }
+            self.swapInBetterVocals(wanted, from: folder, placedNames: names)
+        }
+    }
+
+    /// Copies the improved stem files into the Audio folder and points the clips at them without
+    /// an undo step (every undo state gets the new file too, like a relinked clip).
+    private func swapInBetterVocals(_ clips: [(id: UUID, file: String)], from folder: URL, placedNames: [UUID: String]) {
+        let audioFolder = store.audioFolder
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let made: [UUID: String] = clips.reduce(into: [:]) { made, c in
+                let name = "\(UUID().uuidString).wav"
+                if (try? FileManager.default.copyItem(at: folder.appendingPathComponent(c.file),
+                                                      to: audioFolder.appendingPathComponent(name))) != nil { made[c.id] = name }
+            }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let live = made.filter { id, _ in
+                    self.project.audioClips.contains { $0.id == id && $0.fileName == placedNames[id] }
+                }
+                for (id, name) in made where live[id] == nil {
+                    try? FileManager.default.removeItem(at: audioFolder.appendingPathComponent(name))
+                }
+                guard !live.isEmpty else { return }
+                live.keys.forEach { self.engine.clips.forget($0) }        // the new file loads in its place
+                self.changeClipsQuietly { p in
+                    for i in p.audioClips.indices {
+                        let id = p.audioClips[i].id
+                        guard let name = live[id], p.audioClips[i].fileName == placedNames[id] else { continue }
+                        p.audioClips[i].fileName = name
+                    }
+                }
+                self.flash(live.count == 1 ? "CLEANER STEM IN: VOCAL MODEL" : "CLEANER VOCALS + INSTRUMENTAL IN: VOCAL MODEL")
+            }
         }
     }
 

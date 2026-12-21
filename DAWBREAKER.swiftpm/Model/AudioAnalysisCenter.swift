@@ -8,10 +8,14 @@ import Foundation
 //                         call it for every sound that comes in); `done` gets the result
 //   stems(url)            the file's split stems: from the cache at once, else split now (ahead
 //                         of anything else waiting); Stem Separation uses it
+//   whenVocalsImprove     the vocal model's pass that follows a split (cleaner VOCALS and
+//                         INSTRUMENTAL), told when it lands so the tracks can play it
 //   result(url) / status  what is known / running now, for the readouts (Library rows, regions)
-// One job runs at a time on a utility-priority queue, never on the audio thread: tempo / key jobs
-// first (decode at 22.05 kHz mono, about a second of work per file), then stem jobs (Neural
-// Engine model, else the signal-processing splitter). Background splits pause while the song
+// One job runs at a time on one queue, never on the audio thread; work the user asked for runs
+// first, at user-initiated priority, the rest at utility priority (AnalysisQueue.next): tempo /
+// key (decode at 22.05 kHz mono, about a second of work per file), stem splits (Neural Engine
+// model, else the signal-processing splitter), then the vocal model's pass over a split; a vocal
+// pass stops and waits again whenever a split the user asked for comes in. Background splits pause while the song
 // plays, while recording, when the iPad is hot or in Low Power Mode (`AnalysisGate`). Results
 // are cached by file content in Application Support/DAWBREAKER/Analysis (index.json + one folder
 // of WAVs per split file), stems kept under a size cap, oldest used dropped first.
@@ -21,7 +25,7 @@ final class AudioAnalysisCenter: ObservableObject {
 
     /// What a readout shows for a file while work is waiting or running.
     struct Status: Equatable {
-        enum Phase: Equatable { case waiting, detecting, splitting, paused }
+        enum Phase: Equatable { case waiting, detecting, splitting, vocals, paused }
         var phase: Phase
         /// 0 … 1 for a split; nil otherwise.
         var fraction: Double?
@@ -30,6 +34,7 @@ final class AudioAnalysisCenter: ObservableObject {
             case .waiting: return "ANALYSIS WAITING"
             case .detecting: return "BPM · KEY"
             case .splitting: return "STEMS"
+            case .vocals: return "VOCALS"
             case .paused: return "STEMS PAUSED"
             }
         }
@@ -54,6 +59,12 @@ final class AudioAnalysisCenter: ObservableObject {
     private var running: AnalysisQueue.Job? = nil
     private var waiters: [String: [(FileAnalysis?) -> Void]] = [:]
     private var stemWaiters: [String: [(StemSet?, URL?) -> Void]] = [:]
+    /// Told when a file's vocal pass ends: the better set, or nil when it didn't run.
+    private var vocalWaiters: [String: [(StemSet?, URL?) -> Void]] = [:]
+    /// Splits whose vocal pass couldn't run this session (not tried again until the app restarts).
+    private var vocalsTried: Set<String> = []
+    /// Files whose asked split places VOCALS or INSTRUMENTAL: their vocal pass is asked work too.
+    private var vocalsWanted: Set<String> = []
     /// Detect jobs asked for by Find Similar (they measure timbre for sounds analysed before it was).
     private var wantsTimbre: Set<String> = []
     /// Sample Folder bookmarks for queued sounds outside the app (main thread).
@@ -66,6 +77,9 @@ final class AudioAnalysisCenter: ObservableObject {
     private let lock = NSLock()
     private var sharedGate = AnalysisGate()
     private var cancelled: Set<String> = []
+    /// Set while a vocal pass runs and a split the user asked for waits: the pass stops at its next
+    /// chunk and is queued again behind it.
+    private var yieldAsked = false
 
     private var gate = AnalysisGate() {
         didSet {
@@ -147,27 +161,62 @@ final class AudioAnalysisCenter: ObservableObject {
     }
 
     /// The file's stems (main thread): at once when split before, else split now, ahead of the
-    /// rest. `done` gets the set and its folder, or nil when the split failed.
-    func stems(for url: URL, done: @escaping (StemSet?, URL?) -> Void) {
+    /// rest. `done` gets the set and its folder, or nil when the split failed. `vocalsAsked`: the
+    /// vocal pass that follows runs as asked work (else in the background, like Split in Background).
+    func stems(for url: URL, vocalsAsked: Bool = true, done: @escaping (StemSet?, URL?) -> Void) {
         let path = Self.key(url)
+        if vocalsAsked { vocalsWanted.insert(path) }
         if let hash = hashIfKnown(url), let set = index.files[hash]?.stems, stemsExist(set, hash: hash) {
             index.files[hash]?.lastUsed = Date().timeIntervalSince1970
             armSave()
+            queueVocals(path, set: set, hash: hash, urgent: vocalsWanted.remove(path) != nil)
             done(set, stemsFolder.appendingPathComponent(hash, isDirectory: true))
+            pump()
             return
         }
         stemWaiters[path, default: []].append(done)
         queue.add(path, .stems, urgent: true)
         if status[path] == nil { status[path] = Status(phase: .waiting) }
+        askRunningVocalsToYield()
         pump()
+    }
+
+    /// After Stem Separation placed `url`'s stems: `done` (main thread) gets the set with the vocal
+    /// model's VOCALS and INSTRUMENTAL once its pass lands (nil if it couldn't run). False when no
+    /// pass is coming (the set has it already, or the model can't run). `shownOn`: the clip a
+    /// cycle excerpt was cut from, which shows the pass's progress.
+    @discardableResult
+    func whenVocalsImprove(_ url: URL, shownOn: URL? = nil, done: @escaping (StemSet?, URL?) -> Void) -> Bool {
+        let path = Self.key(url)
+        guard queue.contains(path, .vocals) || (running?.path == path && running?.work == .vocals) else { return false }
+        let shown = shownOn.map(Self.key)
+        if let shown { shownAs[shown] = path }
+        vocalWaiters[path, default: []].append { [weak self] set, folder in
+            if let shown { self?.shownAs[shown] = nil }
+            done(set, folder)
+        }
+        return true
+    }
+
+    /// Queues the vocal pass for a set made without the current vocal model.
+    private func queueVocals(_ path: String, set: StemSet, hash: String, urgent: Bool) {
+        guard let tag = VocalStemsAI.tag, set.vocalModel != tag, !vocalsTried.contains(hash),
+              !(running?.path == path && running?.work == .vocals) else { return }
+        queue.add(path, .vocals, urgent: urgent)
+        if status[path] == nil { status[path] = Status(phase: .waiting) }
+    }
+
+    private func askRunningVocalsToYield() {
+        guard running?.work == .vocals else { return }
+        lock.lock(); yieldAsked = true; lock.unlock()
     }
 
     /// The same, for a file made only to be split (Stem Separation's cycle excerpt): its
     /// progress shows on the clip it was cut from (`shownOn`) until `done`.
-    func stems(for url: URL, shownOn: URL, done: @escaping (StemSet?, URL?) -> Void) {
+    func stems(for url: URL, shownOn: URL, vocalsAsked: Bool = true, done: @escaping (StemSet?, URL?) -> Void) {
         let shown = Self.key(shownOn)
         shownAs[shown] = Self.key(url)
-        stems(for: url) { [weak self] set, folder in
+        stems(for: url, vocalsAsked: vocalsAsked) { [weak self] set, folder in
             self?.shownAs[shown] = nil
             done(set, folder)
         }
@@ -185,6 +234,12 @@ final class AudioAnalysisCenter: ObservableObject {
         return queue.contains(path, .stems) || (running?.path == path && running?.work == .stems)
     }
 
+    /// Is the vocal pass over this file's split waiting or running?
+    func isImprovingVocals(_ url: URL) -> Bool {
+        let path = Self.key(url)
+        return queue.contains(path, .vocals) || (running?.path == path && running?.work == .vocals)
+    }
+
     /// Drops the file's waiting work and stops a running split of it.
     func cancel(_ url: URL) {
         let path = Self.key(url)
@@ -195,6 +250,9 @@ final class AudioAnalysisCenter: ObservableObject {
         waiters[path] = nil
         stemWaiters[path]?.forEach { $0(nil, nil) }
         stemWaiters[path] = nil
+        vocalWaiters[path]?.forEach { $0(nil, nil) }
+        vocalWaiters[path] = nil
+        vocalsWanted.remove(path)
     }
 
     /// The transport (Session): background splits wait while the song plays or records.
@@ -243,11 +301,19 @@ final class AudioAnalysisCenter: ObservableObject {
         // Already done meanwhile (another path with the same content, an earlier job)?
         if job.work == .detect, let a = result(for: url), a.timbre != nil || !timbreAsked { finishDetect(job.path, a); pump(); return }
         running = job
-        status[job.path] = Status(phase: job.work == .detect ? .detecting : .splitting, fraction: job.work == .stems ? 0 : nil)
+        let phase: Status.Phase
+        switch job.work {
+        case .detect: phase = .detecting
+        case .stems: phase = .splitting
+        case .vocals: phase = .vocals
+        }
+        status[job.path] = Status(phase: phase, fraction: job.work == .detect ? nil : 0)
+        lock.lock(); yieldAsked = false; lock.unlock()
         let knownHash = hashIfKnown(url)
         let cached = knownHash.flatMap { index.files[$0] }
         let stemsFolder = self.stemsFolder
-        worker.async { [weak self] in
+        // What the user asked for runs on the performance cores; background work at utility.
+        worker.async(qos: job.urgent ? .userInitiated : .utility) { [weak self] in
             guard let self else { return }
             let opened = scope.flatMap(Self.openScope)
             defer { opened?.stopAccessingSecurityScopedResource() }
@@ -262,8 +328,6 @@ final class AudioAnalysisCenter: ObservableObject {
             if analysis?.version != FileAnalysis.currentVersion { analysis = nil }
             // Stems whose files were removed (Clear, or by hand) are split again.
             if let set = analysis?.stems, !self.stemsExist(set, hash: hash) { analysis?.stems = nil }
-            // Stems split before the vocal model came (or by an older one) are split again.
-            if let set = analysis?.stems, let tag = VocalStemsAI.tag, set.vocalModel != tag { analysis?.stems = nil }
             switch job.work {
             case .detect:
                 if analysis == nil { analysis = Self.detect(url) }
@@ -273,6 +337,11 @@ final class AudioAnalysisCenter: ObservableObject {
                 if analysis?.stems == nil, var a = analysis {
                     a.stems = self.split(url, hash: hash, folder: stemsFolder, path: job.path, urgent: job.urgent)
                     analysis = a
+                }
+            case .vocals:
+                if let set = analysis?.stems,
+                   let better = self.refineVocals(url, set: set, hash: hash, folder: stemsFolder, path: job.path, urgent: job.urgent) {
+                    analysis?.stems = better
                 }
             }
             analysis?.lastUsed = Date().timeIntervalSince1970
@@ -287,7 +356,11 @@ final class AudioAnalysisCenter: ObservableObject {
 
     private func ended(_ job: AnalysisQueue.Job, hash: String?, stamp: FileStamp?, analysis: FileAnalysis?) {
         running = nil
-        lock.lock(); let wasCancelled = cancelled.remove(job.path) != nil; lock.unlock()
+        lock.lock()
+        let wasCancelled = cancelled.remove(job.path) != nil
+        let yielded = yieldAsked && job.work == .vocals
+        yieldAsked = false
+        lock.unlock()
         if let hash, let stamp, let analysis, !wasCancelled {
             index.paths[job.path] = AnalysisIndex.PathEntry(stamp: stamp, hash: hash)
             // Keep a split made meanwhile under the same content.
@@ -306,17 +379,33 @@ final class AudioAnalysisCenter: ObservableObject {
             if found != nil { finishDetect(job.path, found) }
             let set = found?.stems
             let dir = hash.map { stemsFolder.appendingPathComponent($0, isDirectory: true) }
+            // The vocal pass is queued before the waiters hear, so they can ask to be told when it lands.
+            let asked = vocalsWanted.remove(job.path) != nil && job.urgent
+            if let set, let hash { queueVocals(job.path, set: set, hash: hash, urgent: asked) }
             stemWaiters[job.path]?.forEach { $0(set, set == nil ? nil : dir) }
             stemWaiters[job.path] = nil
+        case .vocals:
+            let set = found?.stems
+            let improved = set != nil && set?.vocalModel == VocalStemsAI.tag
+            if yielded && !wasCancelled && !improved {
+                // Made way for an asked split: back in the queue, its waiters still waiting.
+                queue.add(job.path, .vocals, urgent: job.urgent)
+            } else {
+                if !improved, let hash { vocalsTried.insert(hash) }
+                let dir = hash.map { stemsFolder.appendingPathComponent($0, isDirectory: true) }
+                vocalWaiters[job.path]?.forEach { $0(improved ? set : nil, improved ? dir : nil) }
+                vocalWaiters[job.path] = nil
+            }
         }
-        status[job.path] = queue.contains(job.path, .stems) ? Status(phase: .waiting) : nil
+        let more = queue.contains(job.path, .stems) || queue.contains(job.path, .vocals)
+        status[job.path] = more ? Status(phase: .waiting) : nil
         pump()
     }
 
     private func finishDetect(_ path: String, _ a: FileAnalysis?) {
         waiters[path]?.forEach { $0(a) }
         waiters[path] = nil
-        if !queue.contains(path, .stems) && running?.path != path { status[path] = nil }
+        if !queue.contains(path, .stems) && !queue.contains(path, .vocals) && running?.path != path { status[path] = nil }
     }
 
     private func trimStemCache(keep: Set<String>) {
@@ -388,31 +477,20 @@ final class AudioAnalysisCenter: ObservableObject {
         return SoundTimbre.features(mono.samples, rate: mono.rate, totalSeconds: Double(decoded.frames) / 22050)
     }
 
-    /// Splits the whole file into its stems plus an instrumental, in `folder/<hash>/`. Pauses
-    /// between segments while the gate is shut; stops when the job is cancelled.
-    private func split(_ url: URL, hash: String, folder: URL, path: String, urgent: Bool) -> StemSet? {
-        let rate = DemucsStems.sampleRate
-        guard let source = AudioClipStore.decode(url, to: rate, toFile: true), source.frames > 0 else { return nil }
-        let dir = folder.appendingPathComponent(hash, isDirectory: true)
-        let temp = folder.appendingPathComponent(hash + ".part", isDirectory: true)
-        try? FileManager.default.removeItem(at: temp)
-        try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
-        var lastStep = -1
-        let progress: (Double) -> Void = { [weak self] f in
-            let step = Int(f * 20)
-            guard step != lastStep else { return }
-            lastStep = step
-            DispatchQueue.main.async {
-                guard let self, self.running?.path == path else { return }
-                self.status[path] = Status(phase: .splitting, fraction: f)
-            }
-        }
-        let keepGoing: () -> Bool = { [weak self] in
+    /// The worker's pause / stop / make-way test for a running split or vocal pass, asked between
+    /// segments: false stops the job (cancelled, or a vocal pass making way for an asked split);
+    /// while the gate is shut it waits, the readout saying PAUSED.
+    private func keepGoing(path: String, urgent: Bool, phase: Status.Phase) -> () -> Bool {
+        { [weak self] in
             guard let self else { return false }
             var paused = false
             while true {
                 if self.isCancelled(path) { return false }
-                self.lock.lock(); let open = self.sharedGate.stemsMayRun(urgent: urgent); self.lock.unlock()
+                self.lock.lock()
+                let open = self.sharedGate.stemsMayRun(urgent: urgent)
+                let yields = phase == .vocals && self.yieldAsked
+                self.lock.unlock()
+                if yields { return false }
                 if open { break }
                 if !paused {
                     paused = true
@@ -420,14 +498,38 @@ final class AudioAnalysisCenter: ObservableObject {
                 }
                 Thread.sleep(forTimeInterval: 0.25)
             }
-            if paused { DispatchQueue.main.async { if self.running?.path == path { self.status[path]?.phase = .splitting } } }
+            if paused { DispatchQueue.main.async { if self.running?.path == path { self.status[path]?.phase = phase } } }
             return true
         }
+    }
 
-        // With the vocal model, the stems take the first part of the bar and the vocal pass the rest.
-        let vocalPass = VocalStemsAI.tag != nil
-        let stemShare = vocalPass ? 0.3 : 1.0
-        let stemProgress: (Double) -> Void = { progress($0 * stemShare) }
+    /// The readout's progress for a running job, at most every 5 %.
+    private func progress(path: String, phase: Status.Phase) -> (Double) -> Void {
+        var lastStep = -1
+        return { [weak self] f in
+            let step = Int(f * 20)
+            guard step != lastStep else { return }
+            lastStep = step
+            DispatchQueue.main.async {
+                guard let self, self.running?.path == path else { return }
+                self.status[path] = Status(phase: phase, fraction: f)
+            }
+        }
+    }
+
+    /// Splits the whole file into its stems plus an instrumental, in `folder/<hash>/`: the stem
+    /// model's six (else the signal-processing splitter's five). The vocal model's pass is a job
+    /// of its own after this one (`refineVocals`), so the stems reach the tracks without waiting
+    /// for it. Pauses between segments while the gate is shut; stops when the job is cancelled.
+    private func split(_ url: URL, hash: String, folder: URL, path: String, urgent: Bool) -> StemSet? {
+        let rate = DemucsStems.sampleRate
+        guard let source = AudioClipStore.decode(url, to: rate, toFile: true), source.frames > 0 else { return nil }
+        let dir = folder.appendingPathComponent(hash, isDirectory: true)
+        let temp = folder.appendingPathComponent(hash + ".part", isDirectory: true)
+        try? FileManager.default.removeItem(at: temp)
+        try? FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+        let progress = progress(path: path, phase: .splitting)
+        let keepGoing = keepGoing(path: path, urgent: urgent, phase: .splitting)
         var names: [String] = []
         var byAI = false
         var ok = false
@@ -438,7 +540,7 @@ final class AudioAnalysisCenter: ObservableObject {
             let all = sources + ["INSTRUMENTAL"]
             let urls = all.map { temp.appendingPathComponent("\($0).wav") }
             if let done = DemucsStems.separate(left: source.left, right: source.right, count: source.frames,
-                                               outputs: outs, to: urls, progress: stemProgress, keepGoing: keepGoing) {
+                                               outputs: outs, to: urls, progress: progress, keepGoing: keepGoing) {
                 ok = done; byAI = true; names = all
             }
         }
@@ -448,38 +550,50 @@ final class AudioAnalysisCenter: ObservableObject {
             let all = stems.map(\.name) + ["INSTRUMENTAL"]
             let urls = all.map { temp.appendingPathComponent("\($0).wav") }
             ok = StemSeparator.separate(left: source.left, right: source.right, count: source.frames, sampleRate: rate,
-                                        outputs: outs, to: urls, progress: stemProgress, keepGoing: keepGoing)
+                                        outputs: outs, to: urls, progress: progress, keepGoing: keepGoing)
             names = all
-        }
-        // VOCALS and INSTRUMENTAL again from the vocal model (Engine/VocalSeparatorAI.swift), over
-        // the stem splitter's. If it can't run, the splitter's stay.
-        var vocalModel: String? = nil
-        if ok, vocalPass, !isCancelled(path) {
-            let v = VocalStemsAI.separate(left: source.left, right: source.right, count: source.frames,
-                                          vocalsURL: temp.appendingPathComponent("VOCALS.fv4.wav"),
-                                          instrumentalURL: temp.appendingPathComponent("INSTRUMENTAL.fv4.wav"),
-                                          progress: { progress(stemShare + $0 * (1 - stemShare)) }, keepGoing: keepGoing)
-            if v == true {
-                let fm = FileManager.default
-                for name in ["VOCALS", "INSTRUMENTAL"] {
-                    let target = temp.appendingPathComponent("\(name).wav")
-                    try? fm.removeItem(at: target)
-                    try? fm.moveItem(at: temp.appendingPathComponent("\(name).fv4.wav"), to: target)
-                }
-                vocalModel = VocalStemsAI.tag
-            } else {
-                for name in ["VOCALS", "INSTRUMENTAL"] { try? FileManager.default.removeItem(at: temp.appendingPathComponent("\(name).fv4.wav")) }
-                if v == false { ok = false }                     // stopped or couldn't write
-            }
         }
         guard ok, !isCancelled(path) else { try? FileManager.default.removeItem(at: temp); return nil }
         try? FileManager.default.removeItem(at: dir)
         guard (try? FileManager.default.moveItem(at: temp, to: dir)) != nil else { try? FileManager.default.removeItem(at: temp); return nil }
         let files = names.map { "\($0).wav" }
-        let bytes = files.reduce(Int64(0)) { sum, f in
+        return StemSet(names: names, files: files, sampleRate: rate, frames: Int64(source.frames), byAI: byAI,
+                       bytes: Self.bytes(files, in: dir), vocalModel: nil)
+    }
+
+    /// The vocal model (Engine/VocalSeparatorAI.swift) over a split already made: VOCALS and
+    /// INSTRUMENTAL in `folder/<hash>/` are replaced by its cleaner ones; the other stems stay.
+    /// Nil when it can't run, was stopped, or made way for an asked split (the set is unchanged).
+    private func refineVocals(_ url: URL, set: StemSet, hash: String, folder: URL, path: String, urgent: Bool) -> StemSet? {
+        guard let tag = VocalStemsAI.tag, let vocalsFile = set.file("VOCALS"), let restFile = set.file("INSTRUMENTAL") else { return nil }
+        guard let source = AudioClipStore.decode(url, to: VocalSplit.sampleRate, toFile: true), source.frames > 0 else { return nil }
+        let dir = folder.appendingPathComponent(hash, isDirectory: true)
+        let fm = FileManager.default
+        let newVocals = dir.appendingPathComponent("VOCALS.fv4.wav"), newRest = dir.appendingPathComponent("INSTRUMENTAL.fv4.wav")
+        let done = VocalStemsAI.separate(left: source.left, right: source.right, count: source.frames,
+                                         vocalsURL: newVocals, instrumentalURL: newRest,
+                                         progress: progress(path: path, phase: .vocals),
+                                         keepGoing: keepGoing(path: path, urgent: urgent, phase: .vocals))
+        guard done == true, !isCancelled(path) else {
+            try? fm.removeItem(at: newVocals); try? fm.removeItem(at: newRest)
+            return nil
+        }
+        // Each lands in one rename: a copy reading the old file meanwhile still gets all of it.
+        for (new, old) in [(newVocals, vocalsFile), (newRest, restFile)] {
+            guard (try? fm.replaceItemAt(dir.appendingPathComponent(old), withItemAt: new)) != nil else {
+                try? fm.removeItem(at: newVocals); try? fm.removeItem(at: newRest)
+                return nil
+            }
+        }
+        var better = set
+        better.vocalModel = tag
+        better.bytes = Self.bytes(set.files, in: dir)
+        return better
+    }
+
+    private static func bytes(_ files: [String], in dir: URL) -> Int64 {
+        files.reduce(Int64(0)) { sum, f in
             sum + ((try? FileManager.default.attributesOfItem(atPath: dir.appendingPathComponent(f).path)[.size] as? NSNumber)?.int64Value ?? 0)
         }
-        return StemSet(names: names, files: files, sampleRate: rate, frames: Int64(source.frames), byAI: byAI, bytes: bytes,
-                       vocalModel: vocalModel)
     }
 }

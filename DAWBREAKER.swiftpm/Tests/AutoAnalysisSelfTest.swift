@@ -99,6 +99,19 @@ enum AutoAnalysisSelfTest {
         check(q.next(stemsMayRun: open)?.path == "c", "R AUTO ANALYSIS: Stem Separation on a waiting file moves its split to the front")
         check(q.next(stemsMayRun: { $0 })?.path == "c" && q.next(stemsMayRun: { _ in false }) == nil,
               "R AUTO ANALYSIS: a shut gate holds background splits, an asked split still runs when allowed")
+        var asked = AnalysisQueue()
+        asked.add("lib1", .detect); asked.add("lib2", .detect); asked.add("song", .stems, urgent: true)
+        check(asked.next(stemsMayRun: open)?.path == "song" && asked.urgentSplitWaiting,
+              "R AUTO ANALYSIS: an asked split goes before background tempo / key jobs")
+        asked.remove(AnalysisQueue.Job(path: "song", work: .stems, urgent: true))
+        asked.add("song", .vocals, urgent: true); asked.add("old", .vocals)
+        check(asked.next(stemsMayRun: open)?.path == "song" && asked.next(stemsMayRun: open)?.work == .vocals && !asked.urgentSplitWaiting,
+              "R AUTO ANALYSIS: the vocal pass on an asked split goes next")
+        asked.remove(AnalysisQueue.Job(path: "song", work: .vocals, urgent: true))
+        check(asked.next(stemsMayRun: open)?.path == "lib1", "R AUTO ANALYSIS: then background tempo / key")
+        asked.cancel("lib1"); asked.cancel("lib2")
+        check(asked.next(stemsMayRun: open)?.path == "old" && asked.next(stemsMayRun: { $0 }) == nil,
+              "R AUTO ANALYSIS: background vocal passes last, and only when the gate is open")
         var bg = AnalysisQueue(); bg.add("x", .stems)
         check(bg.next(stemsMayRun: { $0 }) == nil, "R AUTO ANALYSIS: background splits wait while the gate is shut")
         q.cancel("a")

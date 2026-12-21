@@ -47,7 +47,7 @@ if has Model/ClipAnalysis.swift 'self?.autoAnalyse(regionID: rid'; then ok; else
 if has Model/LibraryFavorites.swift 'AudioAnalysisCenter.shared.analyse'; then ok; else bad "Library imports must be analysed"; fi
 if has Model/Session+Files.swift 'autoAnalyseSong()'; then ok; else bad "an opened song must get readouts for its clips"; fi
 if has Model/ClipAnalysis.swift 'AudioAnalysisCenter.shared.analyse(clipFileURL(clip), urgent: true)'; then ok; else bad "the region menu's detectors must read the automatic result first"; fi
-if has Model/Session+AutoAnalysis.swift 'AudioAnalysisCenter.shared.stems(for: url)'; then ok; else bad "Stem Separation must go through the analysis cache"; fi
+if has Model/Session+AutoAnalysis.swift 'AudioAnalysisCenter.shared.stems(for: url,'; then ok; else bad "Stem Separation must go through the analysis cache"; fi
 if grep -q 'DemucsStems.separate\|StemSeparator.separate' "$app/Model/AudioExtraction.swift"; then bad "AudioExtraction must not split stems itself any more"; else ok; fi
 if has Model/AudioAnalysisCenter.swift 'qos: .utility' && ! grep -q 'DispatchQueue.main.async {[^}]*detect(' "$app/Model/AudioAnalysisCenter.swift"; then ok; else bad "analysis runs on its utility queue"; fi
 if has Model/AudioAnalysisCenter.swift 'keepGoing: keepGoing'; then ok; else bad "splits must be pausable and cancellable"; fi

@@ -56,6 +56,10 @@ extension Session {
         var names: [String] { names(ai: false) }
         /// The outputs add back up to the original, so it is muted (else it keeps playing).
         var mutesOriginal: Bool { self == .allStems || self == .vocalsAndInstrumental }
+        /// Places VOCALS or INSTRUMENTAL, so the vocal model's pass that follows the split is waited
+        /// for (else it runs later in the background, for the next time these stems are asked for).
+        var usesVocalPass: Bool { self != .single(.drums) && self != .single(.bass) && self != .single(.guitar)
+            && self != .single(.piano) && self != .single(.other) }
     }
 
     enum ExtractionKind: String {
