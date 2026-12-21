@@ -24,7 +24,7 @@ jobs:
       (github.repository == 'tabdangerbooking/DAWBREAKER-iOS2' || github.repository == 'tabdanger/DAWBREAKER-iOS')
       && github.ref == 'refs/heads/main'
       && (github.triggering_actor == 'tabdangerbooking' || github.triggering_actor == 'tabdanger')
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 100
     defaults:
       run:
