@@ -8,6 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-21): One tap picks one clip; plug-ins inside a 500 RACK never shared
+
+- Tapping one clip of several picked clips now leaves just that clip picked, so Mute, the
+  Inspector and the region menu act on it alone. Pressing a picked clip and dragging still moves
+  every picked clip together; Shift-click still adds or removes clips.
+- A song where two tracks hold copies of the same module inside their 500 RACK (from an old song
+  or a copied track) opens with each module as its own plug-in: turning one never moves the
+  other, and each track's automation stays on its own module.
+- In-app checks: the two R DSP ISOLATION and the R CLIP MUTE failures from build 292 are fixed.
 ## What changed (2026-12-21): Steady playback in heavy sessions
 
 - **No more doubled or dropped notes under load.** In a heavy session (several instruments, the

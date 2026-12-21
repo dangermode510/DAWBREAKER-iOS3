@@ -459,6 +459,9 @@ final class ProjectStore {
             for i in track.rack.slots.indices {
                 guard var slot = track.rack.slots[i] else { continue }
                 slot.instanceID = unique(slot.instanceID)
+                // The modules inside a 500 RACK insert are found by their saved IDs too
+                // (automation, controls, MIDI Learn): no two channels share one either.
+                slot.uniqueNestedModules(unique)
                 track.rack.slots[i] = slot
             }
             let oldRecordAfter = track.midiRack.recordAfter

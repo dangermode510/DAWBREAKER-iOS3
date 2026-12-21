@@ -327,8 +327,12 @@ import Foundation
         check(muted(keys.id, m1.id) && muted(keys.id, m2.id) && muted(vox.id, a1.id), "R CLIP MUTE: ⌃M mutes every picked clip when any plays")
         s.toggleMuteSelectedRegions()
         check(!muted(keys.id, m1.id) && !muted(keys.id, m2.id) && !muted(vox.id, a1.id), "R CLIP MUTE: ⌃M again unmutes them all")
-        // A single clip on its own: just it.
+        // Pressing a picked clip to drag it keeps the group; tapping it leaves just it picked.
         s.selectRegionForDirectHit(m2.id)
+        check(s.groupSelection(containing: m2.id) == [m1.id, m2.id, a1.id], "R CLIP MUTE: pressing a picked clip to drag it keeps the group")
+        s.selectRegionForTap(m2.id)
+        check(s.selectedRegionID == m2.id && s.selectedRegionIDs.isEmpty, "R CLIP MUTE: tapping one clip of a group leaves just it picked")
+        // A single clip on its own: just it.
         s.setRegionMuted(m2.id, trackID: keys.id, true)
         check(muted(keys.id, m2.id) && !muted(keys.id, m1.id) && s.history.undoLabel == "Mute Region", "R CLIP MUTE: one clip picked mutes only it")
     }

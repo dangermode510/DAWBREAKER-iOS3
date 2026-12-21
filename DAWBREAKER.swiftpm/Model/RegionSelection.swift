@@ -156,16 +156,23 @@ extension Session {
         return stack
     }
 
-    /// A plain click/drag acts on ONE clip, even when two recorded takes overlap.
+    /// A press that starts a drag acts on ONE clip, even when two recorded takes overlap.
     /// An explicit multi-selection (marquee, Shift-click or Select All) stays intact
     /// only when the grabbed clip is already part of it, so that dragging it moves
     /// every deliberately selected clip. Overlap in time is NEVER implicit grouping.
     func selectRegionForDirectHit(_ id: UUID) {
-        setKeyFocus(.tracks)
         if selectedRegionIDs.count > 1 && selectedRegionIDs.contains(id) {
+            setKeyFocus(.tracks)
             selectedRegionID = id
             return
         }
+        selectRegionForTap(id)
+    }
+
+    /// A plain tap or click (released without a drag): just that clip, even when it was one of
+    /// several picked. The group only holds while it is being dragged.
+    func selectRegionForTap(_ id: UUID) {
+        setKeyFocus(.tracks)
         selectedRegionIDs = []
         selectedRegionID = id
     }

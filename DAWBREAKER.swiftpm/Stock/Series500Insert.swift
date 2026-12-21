@@ -62,6 +62,23 @@ struct Series500InsertState: Codable, Equatable {
     }
 }
 
+extension RackSlot {
+    /// A 500 RACK insert: each module inside it takes the identity `unique` gives it (project
+    /// migration makes saved IDs unique across every channel). The state is written back only
+    /// when an identity changed, so a clean project opens byte for byte as saved.
+    mutating func uniqueNestedModules(_ unique: (UUID) -> UUID) {
+        guard source.internalTypeID == Series500Stock.typeID else { return }
+        var state = Series500InsertState.decoded(auState)
+        var changed = false
+        for i in state.bays.indices {
+            guard let old = state.bays[i]?.instanceID else { continue }
+            let new = unique(old)
+            if new != old { state.bays[i]?.instanceID = new; changed = true }
+        }
+        if changed { auState = state.encoded() }
+    }
+}
+
 /// Convert old factory chain and patch models at the project boundary. No legacy child
 /// automation or individual sidechain mapping is promised by this conversion.
 extension Rack {

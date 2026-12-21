@@ -279,13 +279,14 @@ struct RegionView: View {
                     && session.activeTool(.tracks) == .pointer
                 // Select mode keeps the track selection (and its focus) while regions are picked.
                 // Clips picked together across tracks pop up no windows.
+                // A plain tap leaves just this clip picked, so its track's windows may come.
                 if !session.trackSelectMode {
-                    session.selectTrackForRegion(track.id, bringWindows: session.regionPickBringsWindows(region.id, adding: adding))
+                    session.selectTrackForRegion(track.id, bringWindows: !adding || session.regionPickBringsWindows(region.id, adding: true))
                 }
                 if adding {
                     session.toggleRegionInSelection(region.id)
                 } else {
-                    session.selectRegionForDirectHit(region.id)
+                    session.selectRegionForTap(region.id)
                 }
                 session.tracksMarquee = nil
                 // Scissors (⌘ tool, touch tool, or the toolbar's split): cut where clicked. With ⌘

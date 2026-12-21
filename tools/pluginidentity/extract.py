@@ -5,7 +5,11 @@ source = pathlib.Path(sys.argv[1]).read_text()
 start = source.index('        var seenPluginIDs = Set<UUID>()')
 end = source.index('        if repairedIdentityCount > 0', start)
 print('''import Foundation
-struct Slot: Codable, Equatable { var instanceID: UUID }
+struct Slot: Codable, Equatable {
+ var instanceID: UUID
+ var nested: [UUID]? = nil   // stands in for a 500 RACK insert's module IDs
+ mutating func uniqueNestedModules(_ unique: (UUID) -> UUID) { nested = nested?.map(unique) }
+}
 enum Target: Codable, Equatable {
  case parameter(instance: UUID, id: String)
  case dryWet(instance: UUID)
@@ -56,4 +60,17 @@ for channel in channels {
 }
 check(fixed.tracks[0] == track, "first owner retains its original identities")
 check(repair(fixed) == fixed, "repeat migration is idempotent")
+// A module inside a 500 RACK insert, copied onto another channel with its automation.
+let module = UUID()
+let rackTrack = Track(rack: Rack(slots: [Slot(instanceID: UUID(), nested: [module])]),
+ automation: [Lane(target: .parameter(instance: module, id: "trim.input"))])
+var copied = rackTrack
+copied.rack.slots[0]!.instanceID = UUID()
+let nestedFixed = repair(Project(tracks: [rackTrack, copied], buses: [], master: Track()))
+let firstModule = nestedFixed.tracks[0].rack.slots[0]!.nested![0]
+let secondModule = nestedFixed.tracks[1].rack.slots[0]!.nested![0]
+check(firstModule == module && secondModule != module, "a module inside a 500 RACK insert is never shared by two channels; the first keeps its identity")
+check(nestedFixed.tracks[1].automation[0].target == .parameter(instance: secondModule, id: "trim.input"),
+      "automation follows the repaired module on its own channel")
+check(repair(nestedFixed) == nestedFixed, "repeat migration of 500 RACK modules is idempotent")
 ''')

@@ -451,9 +451,20 @@ enum SelfTest {
         sharedIdentityProject.tracks[1].automation = [
             AutomationLane(target: .parameter(instance: sharedGain.instanceID, id: TrimProcessor.P.input))
         ]
+        // Gain is a 500-series module: migration moves it into each track's 500 RACK insert, so
+        // its identity is read wherever it lives (its own slot, or its bay inside the insert).
+        func gainID(_ track: Track) -> UUID? {
+            for slot in track.rack.loaded {
+                if slot.source.internalTypeID == TrimProcessor.descriptor.typeID { return slot.instanceID }
+                guard slot.source.internalTypeID == Series500Stock.typeID else { continue }
+                if let bay = Series500InsertState.decoded(slot.auState).bays.compactMap({ $0 })
+                    .first(where: { $0.source.internalTypeID == TrimProcessor.descriptor.typeID }) { return bay.instanceID }
+            }
+            return nil
+        }
         if let isolated = try? ProjectStore.migrate(sharedIdentityProject),
-           let firstID = isolated.tracks[0].rack.slots[Rack.slotCount]?.instanceID,
-           let secondID = isolated.tracks[1].rack.slots[Rack.slotCount]?.instanceID {
+           let firstID = gainID(isolated.tracks[0]),
+           let secondID = gainID(isolated.tracks[1]) {
             check(firstID != secondID, "R DSP ISOLATION: identical plug-in IDs on separate tracks must be repaired to independent instances")
             check(firstID == sharedGain.instanceID,
                   "R DSP ISOLATION: the first owner must retain its original plug-in identity")
