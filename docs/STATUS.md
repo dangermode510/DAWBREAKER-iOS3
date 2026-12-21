@@ -8,6 +8,16 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-21): Quick Track swipes away under your finger
+
+- Swipe Quick Track's header down to hide it: the whole window now follows your finger exactly,
+  instead of only the header creeping along behind it.
+- Let go past about 40 % of its height, or flick it down from anywhere, and it slides away at the
+  speed you threw it. Let go short of that, or flick it back up, and it springs straight back.
+- Pulling it up gives a little and springs back, rather than stopping dead.
+- With Reduce Motion on it fades away or settles back without a spring.
+- Untested on iPad.
+
 ## What changed (2026-12-21): The editing pointer follows every drag
 
 - With a trackpad or mouse, the pointer shape drawn over the Tracks area, piano roll and audio

@@ -1,3 +1,7 @@
+## Quick Track swipe-down follows the finger
+
+- **Next build:** swiping the Quick Track header down moves the whole window 1:1 with the finger (was the header alone at 0.35×), a fifth of the move upward. Release hides it past 40 % of its height or on a downward flick over 500 pt/s (a flick back up keeps it); the slide-out and the snap-back are springs started at the finger's speed, read from its last 50 ms (`SwipeDismiss`, `SwipeVelocity` in Model/SwipeDismiss.swift; `QuickTrackSwipe` in UI/QuickTrackView.swift, offset redrawn alone per move). A drag the system cancels settles back; Reduce Motion uses the dock's fade. R SWIPE self-test; `tools/swipedismiss/check.sh`. Untested on iPad.
+
 ## Undo history list on the Undo key
 
 - **Next build:** right-click, two-finger tap or Control-click on the Undo key opens `UndoHistoryList` (UI/UndoHistoryMenu.swift) in the app-drawn menu panel: every undo step, newest first, 5 rows of 44 pt showing and the rest in a lazy scrolling list, with "UNDO HISTORY · n STEPS" above. A row takes that step and every newer one back as one move (`Session.undo(steps:)`, `UndoHistory.undo(steps:current:)`); each goes onto the redo list on its own, so Redo brings them back one at a time. `UndoHistory` has no step limit any more (was 200); snapshots share the unchanged parts of the song. R UNDO HISTORY self-test; `tools/undohistory/check.sh` (21 / 21, 5,000 steps back at once 0.2 ms). Untested on iPad.

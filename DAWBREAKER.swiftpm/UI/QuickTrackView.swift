@@ -27,6 +27,8 @@ struct QuickTrackArea: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @State private var editing = false
+    /// The swipe-down state, held unobserved: only `QuickTrackSwipeOffset` redraws per move.
+    @State private var swipe = QuickTrackSwipe()
 
     var body: some View {
         let _ = session.structureVersion
@@ -36,7 +38,7 @@ struct QuickTrackArea: View {
         let sourceOff = session.quickAuxID == nil && session.pluginTab != 2
             && session.selectedChannelID.map { session.project.trackIsOff($0) } == true
         VStack(spacing: 0) {
-            QuickTrackHeader(editing: $editing)
+            QuickTrackHeader(editing: $editing, swipe: swipe)
             Group {
                 if let aux = session.quickAuxID, let bus = session.project.track(aux) {
                     QuickAuxView(bus: bus, editing: editing)
@@ -69,8 +71,74 @@ struct QuickTrackArea: View {
         // The Library's look (UI/LibraryLook.swift): the slot's panel, soft raised
         // cards and keys.
         .background { Hardware.sidePanel }
+        // The whole window rides the finger when its header is swiped down (QuickTrackSwipe).
+        .modifier(QuickTrackSwipeOffset(swipe: swipe))
+        .background { GeometryReader { geo in Color.clear.onAppear { swipe.travel = geo.size.height }
+            .onChange(of: geo.size.height) { swipe.travel = $0 } } }
         .onChange(of: session.selectedChannelID) { _ in session.quickAuxID = nil }
     }
+}
+
+// MARK: Swipe the header down to hide Quick Track
+//
+// While the finger is down the whole window IS the finger (1:1 down, a fifth of the move up);
+// on release it leaves if pulled past 40 % of its height or flicked down, else it springs back
+// quickly. Both springs start at the finger's own speed (Model/SwipeDismiss.swift). The offset
+// lives in this object so a move redraws only the offset, never the cards under it.
+
+final class QuickTrackSwipe: ObservableObject {
+    @Published var offset: CGFloat = 0
+    /// The window's height: the distance it travels to leave.
+    var travel: CGFloat = 0
+    var speed = SwipeVelocity()
+    var tracking = false
+
+    func moved(_ g: DragGesture.Value) {
+        if !tracking { tracking = true; speed.reset() }
+        speed.add(time: g.time.timeIntervalSinceReferenceDate, position: g.translation.height)
+        offset = CGFloat(SwipeDismiss.offset(g.translation.height))
+    }
+
+    /// Home again: fast, with a little give (the drag applied force); a fade's settle under
+    /// Reduce Motion. `velocity` is the finger's, in whole moves per second.
+    private func goHome(velocity: Double = 0) {
+        withAnimation(Motion.reduced ? Motion.animation(.dock, closing: true)
+                      : .interpolatingSpring(mass: 1, stiffness: 420, damping: 33, initialVelocity: velocity)) { offset = 0 }
+    }
+
+    /// The drag ended without a release to act on: back home, at rest.
+    func settle() {
+        guard tracking else { return }
+        tracking = false
+        goHome()
+    }
+
+    /// The finger lifted: hide the window (`close`) or spring it back.
+    func released(_ g: DragGesture.Value, close: () -> Void) {
+        guard tracking else { return }
+        tracking = false
+        speed.add(time: g.time.timeIntervalSinceReferenceDate, position: g.translation.height)
+        let v = speed.velocity(at: g.time.timeIntervalSinceReferenceDate)
+        let from = Double(offset)
+        if SwipeDismiss.dismisses(offset: from, velocity: v, travel: Double(travel)) {
+            if Motion.reduced { Motion.run(.dock, close); return }
+            // The window's own slide-out (.dockWindow) runs on this spring at the finger's speed;
+            // the dock column's shared move is set aside for this one close.
+            let distance = max(Double(travel), 1)
+            var t = Transaction(animation: .interpolatingSpring(mass: 1, stiffness: 320, damping: 36,
+                                initialVelocity: SwipeDismiss.springVelocity(max(v, 0), distance: distance)))
+            t.disablesAnimations = true
+            ScrollMotion.animated(seconds: 0.35, kind: MotionSpec.Kind.dock.rawValue)
+            withTransaction(t, close)
+        } else {
+            goHome(velocity: SwipeDismiss.springVelocity(v, distance: -from))
+        }
+    }
+}
+
+private struct QuickTrackSwipeOffset: ViewModifier {
+    @ObservedObject var swipe: QuickTrackSwipe
+    func body(content: Content) -> some View { content.offset(y: swipe.offset) }
 }
 
 /// A Quick Track card or tile: a soft raised plate (pressed in when
@@ -100,8 +168,10 @@ private struct QuickTrackHeader: View {
     @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var editing: Bool
+    /// Held, not observed: the header never redraws while it is swiped.
+    let swipe: QuickTrackSwipe
+    @GestureState private var swiping = false
     @EnvironmentObject var session: Session
-    @State private var pull: CGFloat = 0
     @State private var patchName = ""
     @State private var patchChannelID: UUID?
     @State private var savePatchPrompt = false
@@ -198,18 +268,19 @@ private struct QuickTrackHeader: View {
         .frame(height: 58)
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
         .overlay(alignment: .top) { Rectangle().fill(Hardware.wash(0.06)).frame(height: 1) }
-        .offset(y: max(0, pull) * 0.35)
         .contentShape(Rectangle())
-        // Slide the header down to hide Quick Track (it slides away behind the windows below).
-        .gesture(DragGesture(minimumDistance: 8)
-            .onChanged { g in guard pressGate.admit(g.startLocation) else { return }; pull = g.translation.height }
+        // Swipe the header down to hide Quick Track: the whole window follows the finger and
+        // slides away behind the windows below (QuickTrackSwipe). Global space: the header
+        // itself moves with the finger, so its own space would feed the move back into itself.
+        .gesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
+            .updating($swiping) { _, on, _ in on = true }
+            .onChanged { g in guard pressGate.admit(g.startLocation) else { return }; swipe.moved(g) }
             .onEnded { g in
-                guard pressGate.end(g.startLocation) else { return }
-                if g.translation.height > 34 || g.predictedEndTranslation.height > 90 {
-                    Motion.run(.dock) { session.pluginAreaOpen = false }
-                }
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { pull = 0 }
+                guard pressGate.end(g.startLocation) else { swipe.settle(); return }
+                swipe.released(g) { session.pluginAreaOpen = false }
             })
+        // A drag the system took away ends without `onEnded`: the window still goes home.
+        .onChange(of: swiping) { if !$0 { swipe.settle() } }
         .alert("Save Patch", isPresented: $savePatchPrompt) {
             TextField("Patch name", text: $patchName)
             Button("Cancel", role: .cancel) { patchChannelID = nil }

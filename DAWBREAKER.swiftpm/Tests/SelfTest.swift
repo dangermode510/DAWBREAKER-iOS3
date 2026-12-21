@@ -588,6 +588,10 @@ enum SelfTest {
         // export chip, width limits, the arrival spring, Reduce Motion.
         let noticeFailures = NoticePillSelfTest.failures()
         check(noticeFailures.isEmpty, "R NOTICE: " + noticeFailures.joined(separator: "; "))
+        // R SWIPE: Quick Track's swipe-down (Model/SwipeDismiss.swift): 1:1 follow, distance or
+        // flick, the finger's speed.
+        let swipeFailures = SwipeDismissSelfTest.failures()
+        check(swipeFailures.isEmpty, "R SWIPE: " + swipeFailures.joined(separator: "; "))
         do {
             // The mixer's ladder (drawn in one Canvas now): same lit / hold rules as the 40 views it replaced.
             let full = AltMeterScale.fraction(0)
