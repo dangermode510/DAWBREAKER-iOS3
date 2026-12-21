@@ -8,6 +8,19 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-21): More only widens, bigger HUD keys
+
+- More never makes a plug-in's HUD taller: it widens the same HUD to the right at the same height, and the
+  extra controls slide out from behind the HUD's old right edge. Values and menus join the row of values,
+  switches join the row of switches. When the screen runs out of room the HUD carries on over the
+  neighbouring screen, and on the widest plug-ins sliders turn into rings and the last values move into the
+  switch row as draggable numbers. This covers the drawn plug-in faces and the instrument faces.
+- The HUD's More and ✕ keys are larger (More 80 × 26, ✕ 30 × 26, menus 26 tall, header 36), and their
+  touch areas, like those of the bar's tabs, reach 44 points at the window's default size.
+- DOWNSHIFT: the speed line and the gear gate sit higher on the screen, so the 2× and 4× slots are above
+  the HUD.
+- PITCHLINE: the notes and the correction lane sit higher on the screen, above the HUD.
+- Not yet tried on an iPad.
 ## What changed (2026-12-21): Lighter plug-in windows when several are open
 
 - Opening, closing, tiling or dragging plug-in windows no longer makes every open face lay itself

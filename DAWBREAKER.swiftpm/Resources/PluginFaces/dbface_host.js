@@ -238,7 +238,7 @@ function hzPtr(labs,o={}){const L=o.l??34,R=o.r??8,k=o.k||1,PX=(x,w)=>{const pw=
   up(F){F.st.xo=null;F.st.av=null}}}
 /* SWINGSHIFT: sideways on the swung row moves the off-beat (SWING, straight at 50 %) */
 const swingPtr={down(F,x,y,w,h){this.move(F,x,y,w,h)},move(F,x,y,w,h){const pw=w-12-60-8,u=(x-6-60)/pw,n=(F.g('GRID')?4:2)*4,r=u*n/2-Math.floor(u*n/2),p=F.P[F.ix.SWING];setV(F,'SWING',Math.min(p.hi,Math.max(p.lo,r*100)))},up(){}};
-const gearPtr={down(F,x,y,w,h){this.move(F,x,y,w,h)},move(F,x,y,w,h){const W0=w-12,H0=h-12,X=x-6,Y=y-6,y1=H0*.36,py=y1+10,ph=H0-py-6,
+const gearPtr={down(F,x,y,w,h){this.move(F,x,y,w,h)},move(F,x,y,w,h){const W0=w-12,H0=h-12,X=x-6,Y=y-6,{py,ph}=downshiftRoom(F,H0),
   P0=[[W0/2,py+ph*.2],[W0/2-W0*.28,py+ph*.8],[W0/2+W0*.28,py+ph*.8]],mid=py+ph/2;
   /* the stick moves along the gate: across the middle, then up or down a slot */
   let g=-1;if(Math.abs(Y-mid)>ph*.12){let bd=1e9;P0.forEach((q,i)=>{const d=Math.abs(q[0]-X)+(Y<mid===(i===0)?0:1e6);if(d<bd){bd=d;g=i}})}

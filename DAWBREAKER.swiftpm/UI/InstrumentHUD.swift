@@ -94,6 +94,10 @@ struct FaceHUDLayout<Display: View, Below: View>: View {
     /// The width of the display area and of the HUD's own controls (what More widens from).
     @State private var boxW: CGFloat = 0
     @State private var mainW: CGFloat = 0
+    /// The width the More part takes once open (measured at its full size, so it can slide out from behind the wall).
+    @State private var moreW: CGFloat = 0
+    /// The height of the HUD's own controls: the More part is held to it.
+    @State private var mainH: CGFloat = 0
 
     init(sections: [FaceHUDSection], trailing: AnyView? = nil, @ViewBuilder display: () -> Display, @ViewBuilder below: () -> Below) {
         self.sections = sections
@@ -152,8 +156,8 @@ struct FaceHUDLayout<Display: View, Below: View>: View {
                         Capsule().fill(lit && open ? accent : Color.clear).frame(height: 2)
                     }
                     .padding(.horizontal, 8)
-                    .frame(height: 24)
-                    .contentShape(Rectangle())
+                    .frame(minWidth: 44, minHeight: 24)
+                    .fingerTouch()
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(lit ? .isSelected : [])
@@ -169,7 +173,8 @@ struct FaceHUDLayout<Display: View, Below: View>: View {
     // MARK: The HUD
 
     /// One panel: a header across its whole width (name, menus, More, ✕), the section's own controls,
-    /// and, while More is open, the rest of them beside those on the right.
+    /// and, while More is open, the rest of them beside those on the right at the same height: they come
+    /// out from behind a wall at the HUD's own right edge as the HUD widens.
     private func hud(_ sec: FaceHUDSection) -> some View {
         let items = sec.items.map { $0.resolved(face) }
         let knobs = items.filter(\.isContinuous), toggles = items.filter(\.isToggle), menus = items.filter(\.isChoice)
@@ -180,12 +185,25 @@ struct FaceHUDLayout<Display: View, Below: View>: View {
             HStack(alignment: .top, spacing: 0) {
                 controls(knobs: Array(knobs.prefix(4)), toggles: Array(toggles.prefix(4)))
                     .background(GeometryReader { g in
-                        Color.clear.onAppear { mainW = g.size.width }.onChange(of: g.size.width) { mainW = $0 }
+                        Color.clear.onAppear { mainW = g.size.width; mainH = g.size.height }
+                            .onChange(of: g.size) { mainW = $0.width; mainH = $0.height }
                     })
-                if more && !rest.isEmpty {
-                    Rectangle().fill(palette.textPrimary.opacity(0.1)).frame(width: 1).padding(.vertical, 10)
-                    moreBody(rest)
-                        .transition(.opacity.combined(with: .offset(x: -24)))
+                if !rest.isEmpty {
+                    // The wall: the More part is laid out at its full width and revealed from its right side,
+                    // so its controls ride the opening edge out from under the HUD.
+                    HStack(spacing: 0) {
+                        Rectangle().fill(palette.textPrimary.opacity(0.1)).frame(width: 1).padding(.vertical, 10)
+                        moreBody(rest, lanes: (knobs: !knobs.isEmpty, toggles: !toggles.isEmpty))
+                    }
+                    .fixedSize()
+                    .frame(height: mainH > 0 ? mainH : nil, alignment: .top)
+                    .background(GeometryReader { g in
+                        Color.clear.onAppear { moreW = g.size.width }.onChange(of: g.size.width) { moreW = $0 }
+                    })
+                    .frame(width: more ? moreW : 0, alignment: .trailing)
+                    .clipped()
+                    .allowsHitTesting(more)
+                    .accessibilityHidden(!more)
                 }
             }
         }
@@ -203,28 +221,30 @@ struct FaceHUDLayout<Display: View, Below: View>: View {
                 Button { withAnimation(motion) { more.toggle() } } label: {
                     HStack(spacing: 3) {
                         // Points the way the HUD slides: right to open, back left to close.
-                        Image(systemName: more ? "chevron.left" : "chevron.right").font(.system(size: 9, weight: .bold))
-                        Text("More").font(.system(size: 11.5, weight: .semibold))
+                        Image(systemName: more ? "chevron.left" : "chevron.right").font(.system(size: 10, weight: .bold))
+                        Text("More").font(.system(size: 13, weight: .semibold))
                     }
                     .foregroundStyle(palette.textPrimary)
-                    .padding(.horizontal, 8)
-                    .frame(height: 20)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(more ? accent.opacity(0.3) : palette.textPrimary.opacity(0.07)))
+                    .padding(.horizontal, 10)
+                    .frame(minWidth: 72, minHeight: 26)
+                    .background(RoundedRectangle(cornerRadius: 7).fill(more ? accent.opacity(0.3) : palette.textPrimary.opacity(0.07)))
+                    .fingerTouch()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(more ? "Hide more controls" : "More controls")
             }
             Button { withAnimation(motion) { open = false; more = false } } label: {
-                Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
+                Image(systemName: "xmark").font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(palette.textSecondary)
-                    .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
+                    .frame(width: 30, height: 26)
+                    .background(RoundedRectangle(cornerRadius: 7).fill(palette.textPrimary.opacity(0.06)))
+                    .fingerTouch()
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Close controls")
         }
         .padding(.horizontal, 10)
-        .frame(height: 28)
+        .frame(height: 36)
     }
 
     private func controls(knobs: [FaceHUDItem], toggles: [FaceHUDItem]) -> some View {
@@ -248,27 +268,29 @@ struct FaceHUDLayout<Display: View, Below: View>: View {
         .frame(minWidth: 260)
     }
 
-    /// What does not fit in the HUD's own controls: rows of four values, then menus and switches.
-    private func moreBody(_ items: [FaceHUDItem]) -> some View {
-        let knobs = items.filter(\.isContinuous), others = items.filter { !$0.isContinuous }
+    /// What does not fit in the HUD's own controls, in the HUD's own lanes so it never makes the HUD taller:
+    /// values and menus in the row of values, switches in the row of switches (with no row of values,
+    /// everything shares the switch row; with no switch row, switches join the row of values).
+    private func moreBody(_ items: [FaceHUDItem], lanes: (knobs: Bool, toggles: Bool)) -> some View {
+        let switches = items.filter(\.isToggle), rest = items.filter { !$0.isToggle }
+        let top = lanes.knobs ? (lanes.toggles ? rest : items) : [], foot = lanes.knobs ? (lanes.toggles ? switches : []) : items
         return VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(stride(from: 0, to: knobs.count, by: 4)), id: \.self) { start in
+            if !top.isEmpty {
                 HStack(alignment: .top, spacing: 0) {
-                    ForEach(start..<min(start + 4, knobs.count), id: \.self) { cell(knobs[$0]) }
+                    ForEach(top.indices, id: \.self) { cell(top[$0]) }
                 }
                 .padding(.horizontal, 6)
-                .padding(.top, 8)
+                .padding(.vertical, 8)
             }
-            ForEach(Array(stride(from: 0, to: others.count, by: 3)), id: \.self) { start in
+            if !foot.isEmpty {
                 HStack(spacing: 6) {
-                    ForEach(start..<min(start + 3, others.count), id: \.self) { cell(others[$0]) }
+                    ForEach(foot.indices, id: \.self) { cell(foot[$0]) }
                 }
                 .padding(.horizontal, 10)
-                .padding(.top, 8)
+                .padding(.bottom, 10)
+                .padding(.top, top.isEmpty ? 10 : 0)
             }
-            Color.clear.frame(height: 10)
         }
-        .frame(minWidth: 200, alignment: .leading)
     }
 
     private var rule: some View {
@@ -487,5 +509,27 @@ struct FaceHUDKey: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+private extension View {
+    /// A key's touch area grows to a finger's 44 pt without changing how big it is drawn or laid out.
+    func fingerTouch() -> some View {
+        modifier(FingerTouch())
+    }
+}
+
+private struct FingerTouch: ViewModifier {
+    @State private var size: CGSize = .zero
+
+    func body(content: Content) -> some View {
+        let dx = max(0, (44 - size.width) / 2), dy = max(0, (44 - size.height) / 2)
+        content
+            .background(GeometryReader { g in
+                Color.clear.onAppear { size = g.size }.onChange(of: g.size) { size = $0 }
+            })
+            .padding(.horizontal, dx).padding(.vertical, dy)
+            .contentShape(Rectangle())
+            .padding(.horizontal, -dx).padding(.vertical, -dy)
     }
 }

@@ -212,6 +212,9 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
      ring:pick(h=>h.j!=null&&F.P[h.j].k==='k'&&h.h>60),pill:pick(h=>h.j!=null&&F.P[h.j].k==='t'),slider:pick(h=>h.sj!=null),
      more:pick(h=>h.hudMoreKey),close:pick(h=>h.hudClose),tabs:F.hits.filter(h=>h.tab).length}});
    if(s.brand)faults.push(n+': DAWBREAKER is painted');
+   {const pt=await p.evaluate(()=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW,F=FACES.find(f=>f.name===window.__last);
+     return[...(F.hudHits||[]).filter(h=>h.hudMoreKey||h.hudClose||h.barTab)].map(h=>Math.min(h.w,h.h)*k)});
+    if(pt.some(v=>v<43.5))faults.push(n+': a HUD or bar key is under 44 pt for a finger ('+Math.min(...pt).toFixed(1)+')')}
    if(!s.g||s.open<0){faults.push(n+': no HUD');continue}
    const{g,big}=s;
    if(g.y+g.h>big.y+big.h-4||g.y+g.h<big.y+big.h-16||g.x<big.x+4||g.x+g.w>big.x+big.w-4)faults.push(n+': HUD not at the foot of its screen '+JSON.stringify({g,big}));
@@ -223,11 +226,13 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
    if(s.pill){pills++;const v0=await val(s.pill.j),a=await at(s.pill);await p.mouse.click(a.x,a.y);await p.waitForTimeout(30);const v1=await val(s.pill.j);
     const act=await p.evaluate(j=>!!FACES.find(f=>f.name===window.__last).P[j].act,s.pill.j);if(!act&&(v0>.5)===(v1>.5))faults.push(n+': switch did not flip')}
    if(s.more){mores++;const a=await at(s.more);await p.mouse.click(a.x,a.y);await p.waitForTimeout(320);
-    const m=await p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last),g=F.hs.hudGeo;return{on:F.hs.hudMore,g,hits:F.hudHits.filter(h=>h.more).map(h=>({x:h.x,y:h.y,w:h.w,h:h.h,j:h.j??h.sj,s:h.sj!=null}))}});
+    const m=await p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last),g=F.hs.hudGeo;return{SW,on:F.hs.hudMore,g,hits:F.hudHits.filter(h=>h.more).map(h=>({x:h.x,y:h.y,w:h.w,h:h.h,j:h.j??h.sj,s:h.sj!=null}))}});
     const g=m.g;
-    if(!m.on||!(g.mw>0)||(g.side?g.mx<g.x+g.cw-1:g.my<g.y+g.ch-1))faults.push(n+': More did not widen the HUD to the right '+JSON.stringify(g));
-    if(g.side&&g.x<g.xc-1&&g.x+g.w<big.x+big.w-14)faults.push(n+': More moved the HUD left without need');
-    if(g.y+g.h>big.y+big.h-4||g.x<big.x+4||g.x+g.w>big.x+big.w-4)faults.push(n+': More spilled out of the screen '+JSON.stringify({g,big}));
+    if(!m.on||!(g.mw>0)||g.mx<g.x+g.cw-1||g.w<g.cw+g.mw-1)faults.push(n+': More did not widen the HUD to the right '+JSON.stringify(g));
+    if(g.h!==g.ch||g.y!==s.g.y)faults.push(n+': More made the HUD taller '+JSON.stringify({open:s.g,more:g}));
+    if(g.x<g.xc-1&&g.x+g.w<Math.min(big.x+big.w-14,m.SW-30))faults.push(n+': More moved the HUD left without need');
+    if(g.y+g.h>big.y+big.h-4||g.x<16||g.x+g.w>m.SW-16)faults.push(n+': More spilled out of the plate '+JSON.stringify({g,big}));
+    if(m.hits.some(h=>h.y<g.y-1||h.y+h.h>g.y+g.h+1||h.x<g.x+g.cw-1))faults.push(n+': a control behind More sits outside the part that slid out');
     if(!m.hits.length)faults.push(n+': nothing to touch behind More');
     /* every control behind More works where it is drawn: a value turns, a switch flips, a menu opens */
     for(const h of m.hits){const kind=await p.evaluate(j=>FACES.find(f=>f.name===window.__last).P[j].k,h.j),v0=await val(h.j);moreCtl++;
