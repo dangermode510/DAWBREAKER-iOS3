@@ -19,7 +19,11 @@ concurrency:
 
 jobs:
   archive:
-    if: github.repository == 'tabdanger/DAWBREAKER-iOS' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    # Runs only on main of the release repo, started by the owner account or its linked account.
+    if: >-
+      (github.repository == 'tabdangerbooking/DAWBREAKER-iOS2' || github.repository == 'tabdanger/DAWBREAKER-iOS')
+      && github.ref == 'refs/heads/main'
+      && (github.triggering_actor == 'tabdangerbooking' || github.triggering_actor == 'tabdanger')
     runs-on: macos-26
     timeout-minutes: 100
     defaults:
