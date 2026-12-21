@@ -42,3 +42,19 @@ compiled = len(set(re.findall(r"(?:SwiftCompile|CompileSwift) \S+ \S+ (\S+\.swif
 result = ("SUCCEEDED" if ("BUILD SUCCEEDED" in text or "ARCHIVE SUCCEEDED" in text)
           else ("FAILED" if ("BUILD FAILED" in text or "ARCHIVE FAILED" in text) else "UNKNOWN"))
 print(f"::notice title={esc(title)}::BUILD {result} · {len(errors)} errors · {len(warnings)} warnings · {compiled} Swift files compiled")
+
+# A failure with no error line is a compiler crash or a killed process (out of memory): show the
+# crash lines and the log's last lines, since public logs are the only other place they appear.
+if result != "SUCCEEDED" and not errors:
+    crash = re.compile(r"Stack dump|LLVM ERROR|Segmentation fault|Illegal instruction|Abort trap|"
+                       r"Killed|signal \d+|terminated|out of memory|Assertion failed|"
+                       r"PLEASE submit a bug report|nonzero exit code|While (?:type-checking|evaluating|emitting|SILGen|running pass)", re.I)
+    lines = [l.strip() for l in text.splitlines() if l.strip()]
+    seen_crash = []
+    for line in lines:
+        if crash.search(line) and line not in seen_crash:
+            seen_crash.append(line)
+    for line in seen_crash[:20]:
+        print(f"::error title={esc(title)} crash::{esc(line[:900])}")
+    print(f"::warning title={esc(title)} log tail::{esc(chr(10).join(l[:300] for l in lines[-25:]))}")
+

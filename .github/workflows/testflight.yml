@@ -100,6 +100,7 @@ jobs:
             STRIP_INSTALLED_PRODUCT=NO STRIP_SWIFT_SYMBOLS=NO archive \
             > "$RUNNER_TEMP/archive.log" 2>&1 || {
               python3 codemagic/scripts/annotate.py "$RUNNER_TEMP/archive.log" Archive
+              echo "::warning title=Runner::$(sysctl -n hw.ncpu) cores, $(( $(sysctl -n hw.memsize) / 1073741824 )) GB memory"
               tail -40 "$RUNNER_TEMP/archive.log"
               exit 1
             }
