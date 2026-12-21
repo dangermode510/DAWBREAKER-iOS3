@@ -76,9 +76,75 @@ private struct PluginWebFaceView: UIViewRepresentable {
     let session: Session
 
     func makeCoordinator() -> PluginWebFaceLink { PluginWebFaceLink(source: make(), session: session) }
-    func makeUIView(context: Context) -> WKWebView { context.coordinator.makeView() }
-    func updateUIView(_ view: WKWebView, context: Context) {}
-    static func dismantleUIView(_ view: WKWebView, coordinator: PluginWebFaceLink) { coordinator.stop() }
+    func makeUIView(context: Context) -> PluginFaceHostView { PluginFaceHostView(context.coordinator.makeView()) }
+    func updateUIView(_ view: PluginFaceHostView, context: Context) {}
+    static func dismantleUIView(_ view: PluginFaceHostView, coordinator: PluginWebFaceLink) {
+        view.stop()
+        coordinator.stop()
+    }
+}
+
+/// Holds a face's web view. A window moving into place (opening, the grid re-tiling, a drag)
+/// changes size on every frame of the move; WebKit laying the page out again and the face
+/// making a new canvas for each of those frames, in every open window at once, is far more work
+/// than drawing. So the web view keeps the size it was last laid out at and is stretched over the
+/// window until the size holds still (`PluginFaceResize`, Model/PluginWindowLayout.swift).
+final class PluginFaceHostView: UIView {
+    private let web: WKWebView
+    private var gate = PluginFaceResize()
+    private var wake: DispatchWorkItem?
+
+    init(_ web: WKWebView) {
+        self.web = web
+        super.init(frame: .zero)
+        clipsToBounds = true
+        addSubview(web)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        take(gate.sized(bounds.size, now: CACurrentMediaTime()))
+    }
+
+    func stop() {
+        wake?.cancel()
+        wake = nil
+    }
+
+    private func take(_ step: PluginFaceResize.Step) {
+        switch step {
+        case .apply(let size):
+            stop()
+            web.transform = .identity
+            web.frame = CGRect(origin: .zero, size: size)
+            // The window may have moved on while this frame was laid out.
+            if bounds.size != size { stretch() }
+        case .stretch(let after):
+            stretch()
+            stop()
+            let w = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.take(self.gate.step(now: CACurrentMediaTime()))
+            }
+            wake = w
+            DispatchQueue.main.asyncAfter(deadline: .now() + after, execute: w)
+        case .none:
+            // Back at the laid-out size (a move that returned): no stretch left over.
+            stretch()
+        }
+    }
+
+    /// The last layout drawn over the window's whole frame until the face is laid out again.
+    private func stretch() {
+        guard let laid = gate.laid, laid.width > 0, laid.height > 0, bounds.width > 0, bounds.height > 0 else { return }
+        let sx = bounds.width / laid.width, sy = bounds.height / laid.height
+        web.bounds = CGRect(origin: .zero, size: laid)
+        web.transform = sx == 1 && sy == 1 ? .identity : CGAffineTransform(scaleX: sx, y: sy)
+        web.center = CGPoint(x: bounds.midX, y: bounds.midY)
+    }
 }
 
 /// The script handler holds its target weakly (the web view's controller keeps its handlers).
@@ -119,6 +185,10 @@ final class PluginWebFaceLink: NSObject {
     private var lastFrame: CFTimeInterval = 0
     private var idleCarry = 0.0
     private var tick = 0
+    /// Display frames counted, and how many of them pass between two pieces of work
+    /// (`PluginFacePace`: 1 front window, 2 next, 3 the rest, 0 covered).
+    private var beat = 0
+    private var pace = 1
     /// The face's sidechain menu (PULSE's and WIRETAP's SIDECHAIN, LOCKSTEP's KEY): its label, the
     /// channels it lists (nil = None) and what it last showed.
     private var keyLabel: String?
@@ -275,6 +345,12 @@ final class PluginWebFaceLink: NSObject {
         // A face nobody can see (its window hidden, moved off screen or closed) does no work; the
         // sound it missed is skipped on its return (the feed takes only the newest).
         guard let web, web.window != nil, !web.isHidden, web.alpha > 0.01 else { lastFrame = 0; return }
+        // Several open windows: the front face works every frame, the ones behind it less often,
+        // and one wholly under another window not at all (Model/PluginWindowLayout.swift).
+        if beat % 6 == 0 { pace = facePace() }
+        beat += 1
+        guard pace > 0 else { lastFrame = 0; return }
+        guard beat % pace == 0 else { return }
         tick += 1
         if input != nil { feed() } else { idle(l.timestamp) }
         if !touching, valuesDirty || source.faceAutomated { pushValues() }
@@ -400,6 +476,15 @@ final class PluginWebFaceLink: NSObject {
     }
 
     private var slotID: UUID? { session.flatMap { source.faceSlot(in: $0) } }
+
+    private func facePace() -> Int {
+        guard let session, let id = slotID else { return 1 }
+        let order = session.shownPluginWindows
+        guard order.count > 1 else { return 1 }
+        var frames: [UUID: CGRect] = [:]
+        for u in order { frames[u] = FloatingWindowFrames.frames[.plugin(u)] }
+        return PluginFacePace.every(id, order: order, frames: frames)
+    }
 
     /// The control Insta-Master's hand is on: the face turns to its page and section and marks it
     /// (`__dbf.hand`, Resources/PluginFaces/dbface_host.js); nil lets go.

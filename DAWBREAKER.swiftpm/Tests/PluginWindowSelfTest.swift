@@ -163,5 +163,52 @@ enum PluginWindowSelfTest {
               "R PLUG-IN WINDOWS: a drawn face's window resizes width and height apart (got \(wider), \(taller))")
         check(L.fitted(CGRect(x: 50, y: 50, width: 900, height: 300), drawn, in: ipad).size == CGSize(width: 900, height: 300),
               "R PLUG-IN WINDOWS: a drawn face's window keeps the shape it was given")
+
+        // Drawn faces: the front window works every frame, the ones behind less, covered none.
+        let (fa, fb, fc, fd) = (UUID(), UUID(), UUID(), UUID())
+        let faces = [fa, fb, fc, fd]
+        let side = [fa: CGRect(x: 0, y: 0, width: 300, height: 200), fb: CGRect(x: 310, y: 0, width: 300, height: 200),
+                    fc: CGRect(x: 620, y: 0, width: 300, height: 200), fd: CGRect(x: 930, y: 0, width: 300, height: 200)]
+        let paces = faces.map { PluginFacePace.every($0, order: faces, frames: side) }
+        check(paces == [3, 3, 2, 1], "R FACE PACE: front every frame, next every 2nd, the rest every 3rd (got \(paces))")
+        var covered = side
+        covered[fd] = CGRect(x: -10, y: -10, width: 400, height: 400)
+        check(PluginFacePace.every(fa, order: faces, frames: covered) == 0,
+              "R FACE PACE: a face wholly under a window in front does no work")
+        check(PluginFacePace.every(fd, order: faces, frames: covered) == 1,
+              "R FACE PACE: the front face keeps working whatever it covers")
+        var partly = side
+        partly[fd] = CGRect(x: 100, y: 0, width: 400, height: 400)
+        check(PluginFacePace.every(fa, order: faces, frames: partly) == 3,
+              "R FACE PACE: a face partly showing keeps working")
+        check(PluginFacePace.every(UUID(), order: faces, frames: side) == 1,
+              "R FACE PACE: a face whose window isn't listed works every frame")
+
+        // Drawn faces take a new size once it holds still, not on every frame of a move.
+        var fr = PluginFaceResize()
+        let s0 = CGSize(width: 1000, height: 600)
+        check(fr.sized(s0, now: 0) == PluginFaceResize.Step.apply(s0), "R FACE RESIZE: the first size is laid out at once")
+        check(fr.sized(s0, now: 1) == PluginFaceResize.Step.none, "R FACE RESIZE: the same size again does nothing")
+        var applied = 0, stretched = 0
+        for f in 1..<14 {  // a 0.11 s move at 120 frames a second
+            let t = 2 + Double(f) / 120
+            switch fr.sized(CGSize(width: 1000 - Double(f) * 20, height: 600 - Double(f) * 10), now: t) {
+            case .apply: applied += 1
+            case .stretch: stretched += 1
+            case .none: break
+            }
+        }
+        check(applied == 0 && stretched == 13, "R FACE RESIZE: no layout during a window's move (got \(applied) laid out, \(stretched) stretched)")
+        let end = CGSize(width: 1000 - 13 * 20, height: 600 - 13 * 10)
+        check(fr.step(now: 2 + 13.0 / 120 + 0.05) != PluginFaceResize.Step.apply(end), "R FACE RESIZE: not laid out before the size holds still")
+        check(fr.step(now: 2 + 13.0 / 120 + PluginFaceResize.settle) == PluginFaceResize.Step.apply(end), "R FACE RESIZE: laid out once the size holds still")
+        check(fr.laid == end, "R FACE RESIZE: remembers the size it laid out")
+        var drag = PluginFaceResize()
+        _ = drag.sized(s0, now: 0)
+        var laidDuringDrag = 0
+        for f in 0..<120 {  // a corner dragged for a second, never still
+            if case .apply = drag.sized(CGSize(width: 1000 + Double(f), height: 600), now: 5 + Double(f) / 120) { laidDuringDrag += 1 }
+        }
+        check((4...6).contains(laidDuringDrag), "R FACE RESIZE: a long drag lays out about 5 times a second (got \(laidDuringDrag))")
     }
 }

@@ -322,3 +322,81 @@ enum WindowFrames {
         return clamp(out, in: bounds, minimum: minimum)
     }
 }
+
+// MARK: - How often a drawn face works, and when it takes a new size (pure rules)
+//
+// Every drawn face (UI/PluginWebFace.swift) feeds its page the slot's sound and redraws its
+// whole screen each frame, so several open windows multiply that work. Two rules keep it in hand:
+//
+//   pace      The front plug-in window works every frame (60 a second). The one behind it works
+//             every 2nd frame (30), every other window every 3rd (20). A window wholly covered by
+//             windows in front of it does no work at all until it shows again.
+//   resize    A window that is moving into place (opening, the grid re-tiling, a drag) does not
+//             lay its face out again on every frame of the move: the face is stretched to the
+//             window and laid out once the size has held still for `settle`, or every `most`
+//             while a hand keeps dragging a corner.
+
+enum PluginFacePace {
+    /// Frames per piece of work: 1 = every frame, 2 = every 2nd, 3 = every 3rd; 0 = none (covered).
+    /// `order`: the shown plug-in windows, back to front. `frames`: their frames on screen.
+    static func every(_ id: UUID, order: [UUID], frames: [UUID: CGRect]) -> Int {
+        guard let at = order.lastIndex(of: id) else { return 1 }
+        let front = order.suffix(from: at + 1)
+        if let mine = frames[id], front.contains(where: { frames[$0]?.contains(mine) == true }) { return 0 }
+        switch front.count {
+        case 0: return 1
+        case 1: return 2
+        default: return 3
+        }
+    }
+}
+
+struct PluginFaceResize: Equatable {
+    /// How long a size holds still before the face is laid out for it.
+    static let settle = 0.08
+    /// While the size keeps changing, the longest the face waits before laying out again.
+    static let most = 0.2
+
+    enum Step: Equatable {
+        /// Lay the face out at this size now.
+        case apply(CGSize)
+        /// Stretch the face's last layout over the window; ask again after `after` seconds.
+        case stretch(after: Double)
+        /// Nothing to do.
+        case none
+    }
+
+    /// The size the face was last laid out at (nil = never).
+    private(set) var laid: CGSize?
+    /// The size the window has now.
+    private var wanted: CGSize?
+    /// When the size last changed.
+    private var lastChange = 0.0
+    /// Since when the face has been stretched (the first change after it was laid out, or its
+    /// last layout during a long drag).
+    private var since = 0.0
+
+    /// The window's size is `size` at time `now` (seconds).
+    mutating func sized(_ size: CGSize, now: Double) -> Step {
+        guard size.width > 0, size.height > 0 else { return .none }
+        if size != wanted {
+            if wanted == laid { since = now }
+            wanted = size
+            lastChange = now
+        }
+        return step(now: now)
+    }
+
+    /// The time `now` has come (a timer asked again).
+    mutating func step(now: Double) -> Step {
+        guard let size = wanted, size != laid else { return .none }
+        // The first size, a size that has held still, and a long drag's latest size are laid out.
+        if laid == nil || now - lastChange >= Self.settle || now - since >= Self.most {
+            laid = size
+            since = now
+            return .apply(size)
+        }
+        let wait = min(Self.settle - (now - lastChange), Self.most - (now - since))
+        return .stretch(after: max(wait, 0.005))
+    }
+}

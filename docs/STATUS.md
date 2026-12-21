@@ -8,6 +8,17 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-21): Lighter plug-in windows when several are open
+
+- Opening, closing, tiling or dragging plug-in windows no longer makes every open face lay itself
+  out again on each frame of the move. While a window moves into place its face is stretched over
+  it, and it is laid out once the size holds still (about a tenth of a second after the move ends),
+  or about five times a second while a corner is dragged.
+- With several plug-in windows open, the front window's face draws at full speed (60 a second),
+  the one behind it at 30, and every other one at 20. A face wholly hidden behind another plug-in
+  window stops drawing until it shows again. Pressing a window brings it to the front and back to
+  full speed.
+
 ## What changed (2026-12-21): Mic Check microphone modeller
 
 - **MIC CHECK** is a new stock Audio FX (Library › INTERNAL › Audio FX › Channel Strip). It makes
