@@ -16,8 +16,11 @@ import Foundation
 //      Pattern mode: Start every time Play is pressed, nothing on a jump. Song Position Pointer
 //      mode: SPP + Continue (Start at the clock start), Stop + SPP + Continue on every jump.
 //      Clock Start: nothing is sent before that bar position, and SPP counts from it.
-// IN   Sync Mode › External MIDI Clock: Start / Continue / Stop / SPP drive the transport and
-//      the tempo follows the incoming clock (averaged over a beat).
+//      Clock While Stopped: ticks keep coming at the tempo while the song is stopped (no Start),
+//      for hardware arpeggiators, LFOs and delays that run on clock.
+// PULSE Sync Pulse: a full-scale pulse per beat division on one audio output, in the same
+//      stream as the mix (so no latency to make up), for gear with a pulse sync input.
+// IN   Sync Mode › External MIDI Clock: see MIDIClockFollower below.
 
 final class MIDIClockOutput: ObservableObject {
     static let virtualName = "DAWBREAKER Virtual Out"
@@ -35,12 +38,21 @@ final class MIDIClockOutput: ObservableObject {
     // Audio-thread state.
     private var wasPlaying = false
     private var sentStart = false
-    private var expectedFrame: Int64 = 0
+    private var lastRun: UInt32 = 0
+    private var lastLap: UInt32 = 0
 
     // Set on the main thread, read on the audio thread (whole words).
     private(set) var enabled = false
     private(set) var songPositionMode = true
     private(set) var startBeat: Double = 0
+    private(set) var whileStopped = false
+    /// Sync Pulse: pulses per beat and pulse length (seconds); the engine owns its output.
+    private(set) var pulsesPerBeat = 2
+    private(set) var pulseSeconds = 0.005
+    /// Audio thread: frames since the last tick sent while stopped (0 = the next block's first
+    /// sample gets one).
+    private var idleFrames: Double = 0
+    private var pulses = PulseWriter()
 
     // CoreMIDI (main thread sets up; the sender queue sends).
     private var client = MIDIClientRef()
@@ -91,16 +103,22 @@ final class MIDIClockOutput: ObservableObject {
         }
         names.append(MIDIClockOutput.virtualName)
         if names != destinationNames { destinationNames = names }
-        if let last = lastSettings { configure(last.destinations, mode: last.mode, startBeat: last.startBeat, pdcSeconds: last.pdc) }
+        if let last = lastSettings { configure(last.settings, startBeat: last.startBeat, pdcSeconds: last.pdc) }
     }
 
-    private var lastSettings: (destinations: [String: ClockDestination], mode: ClockMode, startBeat: Double, pdc: Double)?
+    private var lastSettings: (settings: ProjectSettings, startBeat: Double, pdc: Double)?
 
-    /// Main thread. Which destinations get clock, the mode, where the clock starts (beats) and the
-    /// output latency PDC rows add.
-    func configure(_ destinations: [String: ClockDestination], mode: ClockMode, startBeat: Double, pdcSeconds: Double) {
+    /// Main thread. Which destinations get clock, the mode, where the clock starts (beats), the
+    /// output latency PDC rows add, clock while stopped and the sync pulse.
+    func configure(_ settings: ProjectSettings, startBeat: Double, pdcSeconds: Double) {
+        let p = settings.syncPulse
+        pulsesPerBeat = p.perBeat.rawValue
+        pulseSeconds = p.milliseconds / 1000
+        whileStopped = settings.clockWhileStopped
+        self.startBeat = max(0, startBeat)
         guard client != 0 else { return }
-        lastSettings = (destinations, mode, startBeat, pdcSeconds)
+        let destinations = settings.clockDestinations, mode = settings.clockMode
+        lastSettings = (settings, startBeat, pdcSeconds)
         var list: [Target] = []
         for i in 0..<MIDIGetNumberOfDestinations() {
             let e = MIDIGetDestination(i)
@@ -115,7 +133,6 @@ final class MIDIClockOutput: ObservableObject {
         pdcHost = MIDIClockOutput.hostTicks(seconds: max(0, pdcSeconds))
         targetLock.unlock()
         songPositionMode = mode == .songPositionPointer
-        self.startBeat = max(0, startBeat)
         let on = !list.isEmpty
         if on && timer == nil {
             let t = DispatchSource.makeTimerSource(queue: queue)
@@ -150,21 +167,28 @@ final class MIDIClockOutput: ObservableObject {
     }
 
     /// Audio thread, once per rendered sub-block, before the transport advances.
-    @inline(__always) func audioBlock(hostTime: UInt64, frames: Int, sampleRate: Double, tempo: Double, positionFrames: Int64, playing: Bool) {
-        guard enabled, sampleRate > 0, tempo > 0 else { wasPlaying = playing; return }
+    /// A jump is a new transport run (locate, start) or cycle lap; the playhead's small moves
+    /// under an external clock and a tempo change (which rescales the frame) are not.
+    @inline(__always) func audioBlock(hostTime: UInt64, frames: Int, sampleRate: Double, tempo: Double, positionFrames: Int64, playing: Bool,
+                                      run: UInt32, lap: UInt32) {
+        guard enabled, sampleRate > 0, tempo > 0 else { wasPlaying = playing; idleFrames = 0; return }
         let hostPerFrame = MIDIClockOutput.hostPerSecond / sampleRate
         func host(_ frame: Double) -> UInt64 { hostTime &+ UInt64(max(0, frame) * hostPerFrame) }
-        guard playing else {
-            if wasPlaying && sentStart { push(0xFC, at: hostTime) }
-            wasPlaying = false
-            sentStart = false
-            return
-        }
         let framesPerBeat = sampleRate * 60 / tempo
         let framesPerTick = framesPerBeat / 24
+        guard playing else {
+            if wasPlaying && sentStart { push(0xFC, at: hostTime); idleFrames = 0 }
+            wasPlaying = false
+            sentStart = false
+            if whileStopped {
+                // Free-running ticks at the tempo; Play then sends Start and the song's own grid.
+                ClockGrid.freeRun(phase: &idleFrames, spacing: framesPerTick, frames: frames) { at in push(0xF8, at: host(at)) }
+            }
+            return
+        }
         let startFrame = startBeat * framesPerBeat
         let pos = Double(positionFrames)
-        let jumped = wasPlaying && positionFrames != expectedFrame
+        let jumped = wasPlaying && (run != lastRun || lap != lastLap)
         if !wasPlaying || jumped {
             if songPositionMode {
                 if sentStart { push(0xFC, at: hostTime) }
@@ -191,17 +215,25 @@ final class MIDIClockOutput: ObservableObject {
             sentStart = true
         }
         if sentStart {
-            var k = ((pos - startFrame) / framesPerTick).rounded(.up)
-            if k < 0 { k = 0 }
-            while true {
-                let f = startFrame + k * framesPerTick
-                if f >= end { break }
-                push(0xF8, at: host(f - pos))
-                k += 1
+            ClockGrid.forEach(origin: startFrame, spacing: framesPerTick, position: pos, frames: frames) { at in
+                push(0xF8, at: host(at))
             }
         }
         wasPlaying = true
-        expectedFrame = positionFrames + Int64(frames)
+        lastRun = run
+        lastLap = lap
+    }
+
+    /// Audio thread, once per rendered sub-block. Writes the sync pulse into `out` (`frames`
+    /// samples) when Sync Pulse is on; `heardFrame` = the song frame heard at the first sample
+    /// (the playhead less the mix's delay compensation). Pulses start at the Clock Start.
+    @inline(__always) func renderPulse(into out: UnsafeMutablePointer<Float>, frames: Int, sampleRate: Double, tempo: Double,
+                                       heardFrame: Int64, playing: Bool) {
+        guard sampleRate > 0, tempo > 0 else { return }
+        let framesPerBeat = sampleRate * 60 / tempo
+        pulses.write(out, frames: frames, playing: playing, origin: startBeat * framesPerBeat,
+                     spacing: framesPerBeat / Double(max(1, pulsesPerBeat)), position: Double(heardFrame),
+                     pulseFrames: Int(pulseSeconds * sampleRate))
     }
 
     // MARK: Sender queue

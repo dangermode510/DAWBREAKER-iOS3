@@ -8,6 +8,34 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-21): Locked sync with drum machines, sequencers and grooveboxes
+
+- **Following an external clock no longer drifts.** With Sync Mode set to **External MIDI Clock**
+  (Settings › Project › Synchronization), the song now stays locked to the incoming clock for the
+  whole song, not just at the same tempo. Small gaps are closed a few samples at a time, so held
+  notes keep ringing; a big one (a Song Position, a dropped cable) jumps straight back. A fast,
+  slow or jittery clock stays within about a millisecond over five minutes in testing (before, a
+  0.1 BPM difference could drift about 150 ms over three minutes).
+- **The song starts on the clock's first tick, already in time.** The engine starts itself when the
+  clock starts or continues, placed where the clock will be when that sound is heard (the output
+  latency and plug-in delay are made up). Song Position moves the playhead while stopped; the
+  screen's locates wait while the clock is running. New **Offset [ms]** row (−50…+50) shifts the
+  song earlier or later against the clock, for gear with its own delay. With the cycle on, the
+  song loops in time with the clock.
+- **The tempo follows smoothly.** The incoming tempo is read from four beats of ticks, so one late
+  USB packet no longer changes it; the song tempo follows once it moves by 0.05 BPM, and the lock
+  takes up anything smaller.
+- **A tempo change keeps the playhead on its beat.** Moving the tempo while playing (the slider or a
+  following clock) no longer makes the song jump.
+- **Clock While Stopped** (Synchronization › MIDI Clock): MIDI clock keeps ticking at the tempo while
+  the song is stopped, for hardware arpeggiators, LFOs and delays. Play still sends Start.
+- **Sync Pulse** (Synchronization › MIDI Clock): a short full-scale pulse on one audio output, for
+  gear that syncs to pulses: pick the **Output**, the **Rate** (1, 2, 4 or 24 per beat) and the
+  **Pulse Length** (1–30 ms, 5 ms by default). It plays only while the song plays, from the Clock
+  Start, in step with what you hear. The output carries only the pulse; on Output 1 or 2 it takes
+  that side of the mix.
+- Not tested with hardware yet. Checks: R CLOCK SYNC self-test, `tools/clocksync/check.sh`.
+
 ## What changed (2026-12-21): plug-in delay compensation covers instruments, changing AUv3s and sidechain keys
 
 - **Plug-in Delay Compensation** (Settings › Audio, on by default) now counts an instrument's own

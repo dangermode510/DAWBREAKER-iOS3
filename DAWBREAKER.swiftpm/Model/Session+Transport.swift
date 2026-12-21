@@ -113,6 +113,14 @@ extension Session {
     /// The playhead drag is over.
     func endScrub() { playheadScrub.release() }
 
+    /// External MIDI Clock: Start or Continue came in. The engine starts the song on the clock's
+    /// first tick (where the clock says, nothing to locate here); the screen shows it playing.
+    func followExternalStart() {
+        if waitsForExport("PLAYBACK") { return }
+        engine.ensureRunning()
+        noteTransport(true)
+    }
+
     func stop() {
         engine.post(.stop)
         noteTransport(false)

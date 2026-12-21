@@ -132,11 +132,20 @@ struct ProjectSyncPane: View {
         }
     }
 
-    private var general: some View {
-        SettingsSection(footer: "Internal: DAWBREAKER runs its own clock. External MIDI Clock: Start, Stop, Continue, Song Position and the tempo come from a drum machine, sequencer or another app on the MIDI ports turned on in App Settings › MIDI.") {
-            SettingsRow(title: "Sync Mode", last: true) {
-                SettingsChoice(options: SyncMode.allCases, selected: session.project.settings.syncMode, label: \.rawValue) { m in
+    @ViewBuilder private var general: some View {
+        let s = session.project.settings
+        let external = s.syncMode == .midiClock
+        SettingsSection(footer: "Internal: DAWBREAKER runs its own clock. External MIDI Clock: Start, Stop, Continue, Song Position and the tempo come from a drum machine, sequencer or another app on the MIDI ports turned on in App Settings › MIDI. The song starts on the clock's first tick and stays locked to it, with the output latency made up.") {
+            SettingsRow(title: "Sync Mode", last: !external) {
+                SettingsChoice(options: SyncMode.allCases, selected: s.syncMode, label: \.rawValue) { m in
                     session.updateSettings { $0.syncMode = m }
+                }
+            }
+            if external {
+                SettingsRow(title: "Offset [ms]", subtitle: "− plays earlier, + later than the incoming clock", last: true) {
+                    SettingsNumber(value: Int(s.clockOffsetMilliseconds.rounded()),
+                                   range: Int(ProjectSettings.clockOffsetRange.lowerBound)...Int(ProjectSettings.clockOffsetRange.upperBound),
+                                   width: 46) { v in session.updateSettings { $0.clockOffsetMilliseconds = Double(v) } }
                 }
             }
         }
@@ -146,8 +155,11 @@ struct ProjectSyncPane: View {
         let s = session.project.settings
         let bpb = session.project.timeSignature.beatsPerBar
         SettingsSection(header: "Clock", footer: s.clockMode.footer) {
-            SettingsRow(title: "Mode", last: true) {
+            SettingsRow(title: "Mode") {
                 SettingsChoice(options: ClockMode.allCases, selected: s.clockMode, label: \.rawValue) { m in session.updateSettings { $0.clockMode = m } }
+            }
+            SettingsRow(title: "Clock While Stopped", subtitle: "Ticks at the tempo while stopped, for arpeggiators, LFOs and delays", last: true) {
+                SettingsSwitch(isOn: Binding(get: { s.clockWhileStopped }, set: { v in session.updateSettings { $0.clockWhileStopped = v } }))
             }
         }
         SettingsSection(header: "Clock Start", footer: "Where MIDI clock starts (bar, beat, division, tick). Receivers count their first beat from here; Start is sent when the playhead reaches it.") {
@@ -159,6 +171,27 @@ struct ProjectSyncPane: View {
                     SettingsNumber(value: p.division, range: 1...BarPosition.divisionsPerBeat, width: 20) { v in setStart { $0.division = v } }
                     SettingsNumber(value: p.tick, range: 1...BarPosition.ticksPerDivision, width: 34, format: .padded(3)) { v in setStart { $0.tick = v } }
                 }
+            }
+        }
+        syncPulse
+    }
+
+    @ViewBuilder private var syncPulse: some View {
+        let p = session.project.settings.syncPulse
+        let outputs = max(2, AudioDevices.outputChannels)
+        let options = Array(0...max(outputs, p.output))
+        SettingsSection(header: "Sync Pulse", footer: "A short full-scale pulse on one output for gear that syncs to pulses on an audio input. It plays only while the song plays, from the Clock Start, and lines up with what you hear. The output carries only the pulse: on Output 1 or 2 it takes that side of the mix.") {
+            SettingsRow(title: "Output") {
+                SettingsChoice(options: options, selected: p.output, label: { $0 == 0 ? "Off" : "Output \($0)" },
+                               disabled: Array(options.filter { $0 > outputs })) { o in session.updateSettings { $0.syncPulse.output = o } }
+            }
+            SettingsRow(title: "Rate") {
+                SettingsChoice(options: SyncPulse.PulseRate.allCases, selected: p.perBeat, label: \.title) { r in session.updateSettings { $0.syncPulse.perBeat = r } }
+            }
+            SettingsRow(title: "Pulse Length [ms]", last: true) {
+                SettingsNumber(value: Int(p.milliseconds.rounded()),
+                               range: Int(SyncPulse.millisecondsRange.lowerBound)...Int(SyncPulse.millisecondsRange.upperBound),
+                               width: 46) { v in session.updateSettings { $0.syncPulse.milliseconds = Double(v) } }
             }
         }
     }

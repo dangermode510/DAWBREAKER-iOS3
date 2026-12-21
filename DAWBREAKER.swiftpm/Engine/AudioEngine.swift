@@ -338,6 +338,15 @@ final class AudioEngine {
     /// The metronome's output pair (0 = 1-2) and the immersive monitoring's speaker count: the
     /// outputs the device must open (`reconfigureOutputs`).
     private var clickPairWanted = 0
+    /// Sync Pulse output channel (0-based, -1 = off); the device opens every output it needs.
+    private var pulseChannelWanted = -1
+    /// Audio thread: the sync pulse of one callback, written to its output after the mix.
+    private let pulseScratch = UnsafeMutablePointer<Float>.allocate(capacity: AudioEngine.maximumFrames * 4)
+    // Audio thread: External MIDI Clock (`followExternalClock`).
+    private var clockState = ClockFollowState()
+    private var followedRun: UInt32 = 0
+    private var followedLocate: UInt32 = 0
+    private var clockCorrecting = false
     private var immersiveOutputsWanted = 2
 
     // Immersive mixing (Engine/ImmersiveBus.swift). One master bus for the engine's life; the
@@ -440,7 +449,7 @@ final class AudioEngine {
         }
     }
 
-    deinit { blockMIDI.deallocate(); inputL.deallocate(); inputR.deallocate(); monitorL.deallocate(); monitorR.deallocate() }
+    deinit { pulseScratch.deallocate(); blockMIDI.deallocate(); inputL.deallocate(); inputR.deallocate(); monitorL.deallocate(); monitorR.deallocate() }
 
     // MARK: MIDI players (main thread)
 
@@ -571,10 +580,14 @@ final class AudioEngine {
 
     /// Opens every output the click pair or the immersive speakers need (all the interface has),
     /// or goes back to 1-2.
+    private var wantedOutputChannels: Int {
+        DeviceRoute.outputChannels(hardware: AudioDevices.outputChannels, clickPair: clickPairWanted,
+                                   immersiveWanted: max(immersiveOutputsWanted, OutboardIO.shared.outputsWanted, pulseChannelWanted + 1))
+    }
+
     private func reconfigureOutputs() {
         guard ownsAudioDevice else { return }
-        let wanted = DeviceRoute.outputChannels(hardware: AudioDevices.outputChannels, clickPair: clickPairWanted,
-                                                immersiveWanted: max(immersiveOutputsWanted, OutboardIO.shared.outputsWanted))
+        let wanted = wantedOutputChannels
         guard wanted != outputChannels, sourceNode != nil, !offlineRenderActive else { return }
         avEngine.stop()
         if wanted > 2 { try? AVAudioSession.sharedInstance().setPreferredOutputNumberOfChannels(wanted) }
@@ -582,6 +595,14 @@ final class AudioEngine {
         reconnectSourceNode()
         do { try avEngine.start(); health.running = true } catch { health.statusText = "Output change failed: \(error.localizedDescription)" }
         refreshHealth()
+    }
+
+    /// Main thread. Sync Pulse on output `channel` (0-based, -1 = off): opens the interface's
+    /// other outputs when the pulse goes past 1-2.
+    func setPulseOutput(_ channel: Int) {
+        guard channel != pulseChannelWanted else { return }
+        pulseChannelWanted = channel
+        reconfigureOutputs()
     }
 
     // MARK: Immersive monitoring (main thread; Model/Session+Immersive.swift drives these)
@@ -1094,8 +1115,7 @@ final class AudioEngine {
         rebuildProcessorsOnNextApply = true
         pluginStateChanged?()
         if !suspendedForBackground { startDevice() }
-        let wanted = DeviceRoute.outputChannels(hardware: AudioDevices.outputChannels, clickPair: clickPairWanted,
-                                                immersiveWanted: max(immersiveOutputsWanted, OutboardIO.shared.outputsWanted))
+        let wanted = wantedOutputChannels
         if wanted != outputChannels { reconfigureOutputs() }
         refreshHealth()
     }
@@ -1192,8 +1212,7 @@ final class AudioEngine {
             return
         }
         let rateChanged = abs(newRate - sampleRate) > 0.5
-        let channels = DeviceRoute.outputChannels(hardware: AudioDevices.outputChannels, clickPair: clickPairWanted,
-                                                  immersiveWanted: max(immersiveOutputsWanted, OutboardIO.shared.outputsWanted))
+        let channels = wantedOutputChannels
         let channelsChanged = channels != outputChannels
         let sinkStep = plannedSinkStep()
         let graphEdit = rateChanged || channelsChanged || sinkStep != .keep
@@ -2392,13 +2411,24 @@ final class AudioEngine {
             if playing { transportRun &+= 1 }
             playing = false
         case .returnToStart:
+            if clockOwnsPosition { break }
             positionFrames = 0          // always the song start (user: Return = 0:0, cycle or not)
             if playing { transportRun &+= 1 }
         case let .locate(beats):
+            if clockOwnsPosition { break }
             positionFrames = Int64(beats * 60 / tempo * sampleRate)
             if playing { transportRun &+= 1 }
         case let .transportSettings(t, bpb, tr):
-            tempo = max(20, min(400, t))
+            // A new tempo keeps the playhead on the same beat (the song position is kept in
+            // frames, so it is rescaled with it): a tempo slider moved while playing, or the
+            // tempo following an external clock, never makes the song jump.
+            let newTempo = max(20, min(400, t))
+            if newTempo != tempo {
+                let ratio = tempo / newTempo
+                positionFrames = Int64((Double(positionFrames) * ratio).rounded())
+                recordFromFrames = Int64((Double(recordFromFrames) * ratio).rounded())
+            }
+            tempo = newTempo
             beatsPerBar = max(1, bpb)
             loopEnabled = tr.loopEnabled
             loopStartFrames = Int64((tr.loopStartBeats * 60 / tempo * sampleRate).rounded())
@@ -2471,6 +2501,8 @@ final class AudioEngine {
         }
 
         if frameCount > snap.maximumFrames { overruns += 1 }
+        if clockFollower.active { followExternalClock(hostTime: hostTime, frames: frameCount) }
+        let pulseOn = pulseChannelWanted >= 0 && pulseChannelWanted < buffers.count && frameCount <= AudioEngine.maximumFrames * 4
 
         let midiCount = midiInput.drain(into: blockMIDI, capacity: blockMIDICapacity)
         let inFrames = min(frameCount, AudioEngine.maximumFrames * 4)
@@ -2560,7 +2592,12 @@ final class AudioEngine {
                 spacesMonitor.render(outL + offset, outR + offset, frames: n, sampleRate: sampleRate)
             }
             midiClock.audioBlock(hostTime: hostTime &+ UInt64(Double(offset) / max(sampleRate, 1) * MIDIClockOutput.hostPerSecond),
-                                 frames: n, sampleRate: sampleRate, tempo: tempo, positionFrames: positionFrames, playing: playing)
+                                 frames: n, sampleRate: sampleRate, tempo: tempo, positionFrames: positionFrames, playing: playing,
+                                 run: transportRun, lap: cycleLap)
+            if pulseOn {
+                midiClock.renderPulse(into: pulseScratch + offset, frames: n, sampleRate: sampleRate, tempo: tempo,
+                                      heardFrame: positionFrames - compensationDelayFrames, playing: playing)
+            }
             advanceTransport(frames: n)
             clockFrames += Int64(n)
             offset += n
@@ -2568,6 +2605,10 @@ final class AudioEngine {
 
         // OUTPOST's sends out of their pairs (outputs 3-4 and up, when the interface has them).
         outboard.copySends(into: { c in c < buffers.count ? buffers[c].mData?.assumingMemoryBound(to: Float.self) : nil }, frames: frameCount)
+        // Sync Pulse: its output carries only the pulse (on Output 1 or 2 it takes that side of the mix).
+        if pulseOn, let out = buffers[pulseChannelWanted].mData?.assumingMemoryBound(to: Float.self) {
+            out.update(from: pulseScratch, count: frameCount)
+        }
 
         // The screen reads telemetry at most 120 times a second: with small buffers (64 samples
         // is 750 buffers a second) publishing every one is wasted work, so it goes out about
@@ -3157,6 +3198,51 @@ final class AudioEngine {
 
     /// Audio thread. Position advances only while playing; monitoring and tails keep rendering
     /// regardless (the graph renders every block whether or not the transport runs).
+    /// Audio thread. External MIDI Clock owns the song position while its run plays: the
+    /// screen's locates are dropped (Start, Continue and Song Position place the playhead).
+    private var clockOwnsPosition: Bool { clockFollower.active && clockState.running && playing }
+
+    /// Audio thread, once per callback before the render (External MIDI Clock). Moves the
+    /// playhead to a Song Position while stopped; starts the song on the first tick of each new
+    /// run, already where the clock is when this block is heard (output latency, delay
+    /// compensation and the Offset setting made up); then keeps it there (Model/ClockSync.swift,
+    /// ClockLock). Stopping is the screen's: a Stop from the clock or the Stop key.
+    @inline(__always) private func followExternalClock(hostTime: UInt64, frames: Int) {
+        clockFollower.read(into: &clockState)
+        let s = clockState
+        guard sampleRate > 0, tempo > 0 else { return }
+        let framesPerBeat = sampleRate * 60 / tempo
+        if s.located != followedLocate {
+            followedLocate = s.located
+            if !playing { positionFrames = AudioEngine.frame(atBeat: s.locateBeat, framesPerBeat: framesPerBeat) }
+        }
+        let heard = MIDIClockFollower.seconds(hostTime: hostTime) + clockFollower.leadSeconds
+            + Double(compensationDelayFrames) / sampleRate
+        guard let clockBeat = s.beat(at: heard) else { return }
+        let cycling = loopEnabled && loopEndFrames > loopStartFrames
+        let target = ClockLock.folded(beat: clockBeat, loopStart: Double(loopStartFrames) / framesPerBeat,
+                                      loopEnd: Double(loopEndFrames) / framesPerBeat, cycling: cycling) * framesPerBeat
+        if s.run != followedRun {
+            // A new run: play from where the clock is now.
+            followedRun = s.run
+            clockCorrecting = false
+            positionFrames = Int64(target.rounded())
+            transportRun &+= 1
+            playing = true
+            return
+        }
+        guard playing else { return }
+        let error = ClockLock.wrapped(errorFrames: target - Double(positionFrames),
+                                      cycleFrames: cycling ? Double(loopEndFrames - loopStartFrames) : 0)
+        switch ClockLock.step(errorFrames: error, sampleRate: sampleRate, blockFrames: frames, correcting: &clockCorrecting) {
+        case .hold: break
+        case .nudge(let k): positionFrames += k
+        case .jump:
+            positionFrames = Int64(target.rounded())
+            transportRun &+= 1
+        }
+    }
+
     @inline(__always) private func advanceTransport(frames: Int) {
         guard playing else { return }
         positionFrames += Int64(frames)

@@ -372,6 +372,16 @@ final class MidiTrackPlayer {
     /// whole frames: the old beat comparison failed on rounding in about a third of all
     /// blocks, and every failure released the sounding notes (recorded notes cut short).
     private var lastBlockEndFrame = Int64.min
+    /// The beat, transport run and cycle lap where the previous block ended.
+    private var lastBlockEndBeat = 0.0
+    private var lastRun: UInt32 = 0
+    private var lastLap: UInt32 = 0
+    /// A block that starts at most this many frames from where the last one ended, in the same
+    /// run and lap, carries on (no seek, held notes ring on): the external clock lock moves the
+    /// playhead a few samples at a time (ClockLock.maxNudgeFrames, Model/ClockSync.swift), and
+    /// a tempo change rescales the song frame while keeping the beat (so the beat is compared
+    /// too). Locates, starts and cycle wraps change the run or the lap and always seek.
+    static let jumpToleranceFrames: Int64 = 64
     private var wasPlaying = false
     /// Notes the plan has sounding (so stop / seek can release them).
     private var planSounding = [UInt8](repeating: 0, count: 128)
@@ -716,7 +726,10 @@ final class MidiTrackPlayer {
             lastBlockEndFrame = Int64.min
             return n
         }
-        if host.frame != lastBlockEndFrame || !wasPlaying {
+        let continuous = wasPlaying && lastBlockEndFrame != Int64.min && host.run == lastRun && host.lap == lastLap
+            && (abs(host.frame - lastBlockEndFrame) <= MidiTrackPlayer.jumpToleranceFrames
+                || abs(host.beat - lastBlockEndBeat) * framesPerBeat <= Double(MidiTrackPlayer.jumpToleranceFrames))
+        if !continuous {
             // Seek, loop wrap or start: release what was sounding and find the first event at/after b0.
             // The note-offs go out first, at frame 0, so a note that ends on the cycle end and
             // one that starts on the cycle start (same pitch or not) never cancel each other.
@@ -804,6 +817,9 @@ final class MidiTrackPlayer {
             cursor += 1
         }
         lastBlockEndFrame = host.frame + Int64(frames)
+        lastBlockEndBeat = host.beat + Double(frames) / framesPerBeat
+        lastRun = host.run
+        lastLap = host.lap
         return n
     }
 

@@ -75,8 +75,10 @@ extension Session {
         engine.setSampleRate(s.sampleRate.hz)
         engine.setMetronomeConfig(MetronomeConfig.make(s.metronome, beatsPerBar: bpb))
         if engine.ownsAudioDevice { Tuning.apply(s.tuning, root: project.key.root) }
-        engine.midiClock.configure(s.clockDestinations, mode: s.clockMode, startBeat: s.clockStart.beats(beatsPerBar: bpb),
-                                   pdcSeconds: engine.latencyReport.output)
+        let output = engine.latencyReport.output
+        engine.midiClock.configure(s, startBeat: s.clockStart.beats(beatsPerBar: bpb), pdcSeconds: output)
+        engine.setPulseOutput(s.syncPulse.output - 1)
+        engine.clockFollower.leadSeconds = output + s.clockOffsetMilliseconds / 1000
         engine.clockFollower.active = s.syncMode == .midiClock
         if let old, old.syncMode != s.syncMode {
             flash(s.syncMode == .midiClock ? "FOLLOWING EXTERNAL MIDI CLOCK" : "INTERNAL CLOCK")
@@ -129,7 +131,7 @@ extension Session {
     /// a tempo that is played rather than edited).
     private func followExternalTempo(_ bpm: Double) {
         let t = (min(max(bpm, Self.tempoRange.lowerBound), Self.tempoRange.upperBound) * 100).rounded() / 100
-        guard abs(t - project.tempo) >= 0.1 else { return }
+        guard abs(t - project.tempo) >= 0.01 else { return }
         project.tempo = t
         engine.apply(project)
         structureVersion += 1
@@ -168,21 +170,19 @@ extension Session {
     /// Settings › General › Run in Background.
     func wireSettings() {
         let f = engine.clockFollower
+        // The engine starts the song itself on the first tick of a run and keeps it on the clock
+        // (AudioEngine.followExternalClock); the screen only follows.
         f.onStart = { [weak self] in
             guard let self, self.project.settings.syncMode == .midiClock else { return }
-            self.engine.post(.locate(beats: 0)); self.play()
-        }
-        f.onContinue = { [weak self] in
-            guard let self, self.project.settings.syncMode == .midiClock else { return }
-            self.play()
+            self.followExternalStart()
         }
         f.onStop = { [weak self] in
             guard let self, self.project.settings.syncMode == .midiClock else { return }
             self.stop()
         }
-        f.onSongPosition = { [weak self] sixteenths in
+        f.onSongPosition = { [weak self] in
             guard let self, self.project.settings.syncMode == .midiClock else { return }
-            self.engine.post(.locate(beats: Double(sixteenths) / 4))
+            self.engine.ensureRunning()
         }
         f.onTempo = { [weak self] bpm in
             guard let self, self.project.settings.syncMode == .midiClock else { return }

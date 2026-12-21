@@ -141,6 +141,32 @@ struct ClockDestination: Codable, Equatable {
     var pdc = false
 }
 
+/// Settings › Project › Synchronization › Sync Pulse: a click track for gear that syncs to
+/// pulses on an audio input instead of MIDI.
+struct SyncPulse: Codable, Equatable {
+    /// 0 = off, 1 = Output 1, 2 = Output 2 …
+    var output = 0
+    var perBeat: PulseRate = .two
+    var milliseconds: Double = 5
+
+    static let millisecondsRange: ClosedRange<Double> = 1...30
+
+    enum PulseRate: Int, Codable, CaseIterable, Identifiable {
+        case one = 1, two = 2, four = 4, twentyFour = 24
+        var id: Int { rawValue }
+        var title: String { rawValue == 1 ? "1 per Beat" : "\(rawValue) per Beat" }
+    }
+
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        output = max(0, (try? c.decodeIfPresent(Int.self, forKey: .output)) ?? 0)
+        perBeat = (try? c.decodeIfPresent(PulseRate.self, forKey: .perBeat)) ?? .two
+        milliseconds = min(max((try? c.decodeIfPresent(Double.self, forKey: .milliseconds)) ?? 5, SyncPulse.millisecondsRange.lowerBound),
+                           SyncPulse.millisecondsRange.upperBound)
+    }
+}
+
 /// One metronome note event (Bar, Group, Beat, Division).
 struct MetronomeEvent: Codable, Equatable {
     var on: Bool
@@ -246,6 +272,12 @@ struct ProjectSettings: Codable, Equatable {
     var clockDestinations: [String: ClockDestination] = [:]
     var clockMode: ClockMode = .songPositionPointer
     var clockStart = BarPosition()
+    /// MIDI clock keeps ticking at the tempo while the song is stopped.
+    var clockWhileStopped = false
+    var syncPulse = SyncPulse()
+    /// External MIDI Clock: moves the song against the incoming clock, − earlier, + later (ms).
+    var clockOffsetMilliseconds: Double = 0
+    static let clockOffsetRange: ClosedRange<Double> = -50...50
     // Metronome
     var metronome = MetronomeSettings()
     // Tuning
@@ -266,6 +298,10 @@ struct ProjectSettings: Codable, Equatable {
         clockDestinations = (try? c.decodeIfPresent([String: ClockDestination].self, forKey: .clockDestinations)) ?? [:]
         clockMode = (try? c.decodeIfPresent(ClockMode.self, forKey: .clockMode)) ?? d.clockMode
         clockStart = (try? c.decodeIfPresent(BarPosition.self, forKey: .clockStart)) ?? d.clockStart
+        clockWhileStopped = (try? c.decodeIfPresent(Bool.self, forKey: .clockWhileStopped)) ?? d.clockWhileStopped
+        syncPulse = (try? c.decodeIfPresent(SyncPulse.self, forKey: .syncPulse)) ?? d.syncPulse
+        clockOffsetMilliseconds = min(max((try? c.decodeIfPresent(Double.self, forKey: .clockOffsetMilliseconds)) ?? 0,
+                                          ProjectSettings.clockOffsetRange.lowerBound), ProjectSettings.clockOffsetRange.upperBound)
         metronome = (try? c.decodeIfPresent(MetronomeSettings.self, forKey: .metronome)) ?? d.metronome
         tuning = (try? c.decodeIfPresent(TuningSettings.self, forKey: .tuning)) ?? d.tuning
     }
