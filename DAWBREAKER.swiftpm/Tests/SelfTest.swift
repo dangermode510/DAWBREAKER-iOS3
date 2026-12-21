@@ -685,6 +685,7 @@ enum SelfTest {
             Stage("settings") { check in settingsRegressions(check) },
             Stage("projectsDeck") { check in projectsDeckRegressions(check) },
             Stage("ProjectRename") { check in ProjectRenameSelfTest.run(check) },
+            Stage("UndoHistory") { check in UndoHistorySelfTest.run(check) },
             Stage("projectRename") { check in projectRenameRegressions(check) },
             Stage("ProjectTemplate") { check in ProjectTemplateSelfTest.run(check) },
             Stage("projectTemplate") { check in projectTemplateRegressions(check) },

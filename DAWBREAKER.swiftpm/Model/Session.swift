@@ -832,11 +832,16 @@ final class Session: ObservableObject {
         pushMIDITarget()
     }
 
-    func undo() {
+    func undo() { undo(steps: 1) }
+
+    /// Takes back the newest `steps` undo steps as one move (the Undo key's history list,
+    /// UI/UndoHistoryMenu.swift). A plug-in preset load among them puts the plug-ins'
+    /// own states back too.
+    func undo(steps: Int) {
         learnTouched(.command(.undo))
-        let label = history.undoLabel
-        guard let p = history.undo(current: project) else { return }
-        commitKeepingViewState(p, label: label)
+        guard let back = history.undo(steps: steps, current: project) else { return }
+        let label = back.labels.first { $0.hasPrefix(Session.presetLoadLabel) } ?? back.labels.first ?? ""
+        commitKeepingViewState(back.project, label: label)
     }
 
     func redo() {

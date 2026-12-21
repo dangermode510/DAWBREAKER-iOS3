@@ -501,6 +501,9 @@ final class ProjectStore {
 //
 // Whole-project snapshots. A project is small (no audio inside it), so copying it is cheap
 // and every edit — add a module, reorder, a knob gesture, a fader move — is one entry.
+// The history has no step limit: a snapshot shares every part of the song it did not change
+// with its neighbours (copy-on-write), so a step costs about the size of what it changed.
+// The Undo key's context menu lists every step (UI/UndoHistoryMenu.swift).
 
 final class UndoHistory: ObservableObject {
     @Published private(set) var canUndo = false
@@ -510,20 +513,43 @@ final class UndoHistory: ObservableObject {
 
     private var undoStack: [(label: String, project: Project)] = []
     private var redoStack: [(label: String, project: Project)] = []
-    private let limit = 200
 
     func push(_ before: Project, label: String) {
         undoStack.append((label, before))
-        if undoStack.count > limit { undoStack.removeFirst() }
         redoStack.removeAll()
         refresh()
     }
 
+    /// How many steps can be undone.
+    var undoCount: Int { undoStack.count }
+
+    /// The name of an undo step, newest first: 0 is the step the Undo key takes back next.
+    func undoLabel(at stepsBack: Int) -> String {
+        guard stepsBack >= 0, stepsBack < undoStack.count else { return "" }
+        return undoStack[undoStack.count - 1 - stepsBack].label
+    }
+
     func undo(current: Project) -> Project? {
-        guard let entry = undoStack.popLast() else { return nil }
-        redoStack.append((entry.label, current))
+        undo(steps: 1, current: current)?.project
+    }
+
+    /// Takes back the newest `steps` steps at once (clamped to what there is): the song as it
+    /// was before the oldest of them, and their names newest first. Each step goes onto the
+    /// redo list on its own, so Redo brings them back one at a time in order.
+    func undo(steps: Int, current: Project) -> (project: Project, labels: [String])? {
+        let n = min(steps, undoStack.count)
+        guard n > 0 else { return nil }
+        var state = current
+        var labels: [String] = []
+        labels.reserveCapacity(n)
+        for _ in 0..<n {
+            let entry = undoStack.removeLast()
+            redoStack.append((entry.label, state))
+            labels.append(entry.label)
+            state = entry.project
+        }
         refresh()
-        return entry.project
+        return (state, labels)
     }
 
     func redo(current: Project) -> Project? {

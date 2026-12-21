@@ -8,6 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-21): Undo history on the Undo key
+
+- Right-click, two-finger tap or Control-click the **Undo** key to see every step you can take
+  back, newest at the top. Five steps show at once; scroll for the rest.
+- Pick a step to take it and every step after it back in one move. **Redo** brings them back
+  one at a time.
+- Undo no longer stops at 200 steps: the whole session's history is kept.
+- Untested on iPad.
+
 ## What changed (2026-12-21): No plug-in is ever taken out of the sound
 
 - Plug-ins always stay in the sound, whatever their delay, on every track and the master, while

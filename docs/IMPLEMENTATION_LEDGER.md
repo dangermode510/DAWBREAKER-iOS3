@@ -1070,7 +1070,7 @@ Built (Batches 9–10, 25, and 2026-12-08 for the hardware faces): engine, model
 | Damaged project data | Built | Batch 35: a file that fails to decode opens its newest readable backup |
 | Plug-in failure recovery | Built, Device | AUv3 load and render errors show FAILED on the slot (`Engine/AUv3Host.swift`); focus fence for out-of-process views; real AUv3s only on the iPad |
 | Missing media | Built | OFFLINE clips, Relink / Copy into Project (samplereference, fileloading) |
-| Undo / redo | Built | one history of whole-project states, 200 steps (`Model/ProjectStore.swift` › UndoHistory); each feature's check covers its own undo |
+| Undo / redo | Built | one history of whole-project states, no step limit (`Model/ProjectStore.swift` › UndoHistory); right-click the Undo key for the list, a row takes several steps back as one move (UI/UndoHistoryMenu.swift); each feature's check covers its own undo |
 | Diagnostics | Built | Batch 2: Full Diagnostics breadcrumbs, staged run |
 
 ### 18. Acceptance criteria: targets and measurements

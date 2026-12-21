@@ -367,6 +367,8 @@ struct AltTopBar: View {
                 AltIconKey(icon: "arrow.uturn.backward", width: Self.keyWidth, height: Self.keyHeight, iconSize: Self.glyph,
                            name: history.canUndo ? "Undo \(history.undoLabel)" : "Undo") { session.undo() }
                     .disabled(!history.canUndo).opacity(history.canUndo ? 1 : 0.45)
+                    // Right-click / two-finger tap / Control-click: the whole undo history (UI/UndoHistoryMenu.swift).
+                    .dawContextMenu { UndoHistoryList(history: history) }
             }
             if plan.has(.redo) {
                 AltIconKey(icon: "arrow.uturn.forward", width: Self.keyWidth, height: Self.keyHeight, iconSize: Self.glyph,
