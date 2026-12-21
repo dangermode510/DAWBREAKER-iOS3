@@ -92,7 +92,9 @@ jobs:
 
       - name: Archive and verify the exact commit
         run: |
-          xcodebuild -project xcode/DAWBREAKER.xcodeproj -scheme DAWBREAKER \
+          # Two compile jobs at a time keeps the compiler inside the runner's memory. The app is
+          # built the same way (whole-module, full optimisation); only the build takes longer.
+          xcodebuild -project xcode/DAWBREAKER.xcodeproj -scheme DAWBREAKER -jobs 2 \
             -destination 'generic/platform=iOS' -configuration Release \
             -archivePath "$RUNNER_TEMP/DAWBREAKER.xcarchive" -derivedDataPath "$RUNNER_TEMP/dd" \
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
