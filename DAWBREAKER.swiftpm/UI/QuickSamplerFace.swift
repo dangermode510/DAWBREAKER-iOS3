@@ -798,6 +798,14 @@ private struct QSMarkersLayer: View {
         if let s = selected, p.hotCues.indices.contains(s), QSHotCues.isSet(p.hotCues[s]) { return [s] }
         return p.hotCues.indices.filter { QSHotCues.isSet(p.hotCues[$0]) }
     }
+    /// The loop band's label: Freeze melts across the band and holds at its end.
+    static func loopLabel(_ loop: QSLoopMode) -> String {
+        switch loop {
+        case .alternate: return "LOOP ⇄"
+        case .freeze: return "FREEZE"
+        case .off, .forward: return "LOOP →"
+        }
+    }
     @PaletteWatch() private var paletteWatch: ColorPalette
     let patch: QSPatch
     let selected: Int?
@@ -819,7 +827,7 @@ private struct QSMarkersLayer: View {
                 for x in [lx, rx] {
                     ctx.fill(Path(CGRect(x: x - 1, y: 0, width: 2, height: h)), with: .color(Hardware.amber.opacity(0.9)))
                 }
-                ctx.draw(Text(p.loop == .alternate ? "LOOP ⇄" : "LOOP →").font(.system(size: 9, weight: .bold)).foregroundColor(Hardware.amber),
+                ctx.draw(Text(QSMarkersLayer.loopLabel(p.loop)).font(.system(size: 9, weight: .bold)).foregroundColor(Hardware.amber),
                          at: CGPoint(x: (lx + rx) / 2, y: h - 7))
             }
             // Fade ramps from the top corners.
@@ -1518,12 +1526,13 @@ private struct QSRegionRow: View {
                 if p.mode == .classic || p.mode == .recorder {
                     QSMenuKey(caption: "Loop", value: p.loop.title) {
                         ForEach(QSLoopMode.allCases, id: \.rawValue) { m in
-                            Button { sampler.update("Loop", { $0.loop.title }) { $0.loop = m; if $0.loop != .off && $0.loopEnd - $0.loopStart >= 0.999 { $0.loopStart = $0.start; $0.loopEnd = $0.end } } } label: {
+                            Button { sampler.pickLoop(m) } label: {
                                 if p.loop == m { MenuCheckedLabel(m.title) } else { Text(m.title) }
                             }
                         }
                     }
-                    if p.loop != .off {
+                    // Freeze melts across the loop itself: no crossfade knob.
+                    if p.loop.repeats {
                         QSKnob(.loopCrossfade, label: "X-Fade", value: p.loopCrossfade, diameter: 28) { v in sampler.update("Loop Crossfade", { QSAuto.loopCrossfade.spec.formatted($0.loopCrossfade) }) { $0.loopCrossfade = v } }
                     }
                 }

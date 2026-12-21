@@ -30,8 +30,10 @@ enum QSMode: Int, Codable, CaseIterable {
 }
 
 enum QSLoopMode: Int, Codable, CaseIterable {
-    case off, forward, alternate
-    var title: String { ["No Loop", "Forward", "Alternate"][rawValue] }
+    case off, forward, alternate, freeze
+    var title: String { ["No Loop", "Forward", "Alternate", "Freeze"][rawValue] }
+    /// The voice goes round the loop (Forward, Alternate); Freeze holds it instead (QSFreeze).
+    var repeats: Bool { self == .forward || self == .alternate }
 }
 
 enum QSFilterType: Int, Codable, CaseIterable {
@@ -603,14 +605,17 @@ final class QSRuntime {
     let slicePads: [QSSlicePadSettings]
     /// Per Hot Cue pad: where it plays from and to and how it sounds (start -1: an empty pad).
     let pads: [QSPadPlay]
+    /// Freeze: the analysed loop and each voice's frozen stream (nil unless the loop is Freeze).
+    let freeze: QSFreezeVoices?
 
     init(buffer: ClipBuffer?, sliceFrames: [Int], sliceReversed: [Bool] = [],
-         slicePads: [QSSlicePadSettings] = [], pads: [QSPadPlay] = []) {
+         slicePads: [QSSlicePadSettings] = [], pads: [QSPadPlay] = [], freeze: QSFreezeVoices? = nil) {
         self.buffer = buffer
         self.sliceFrames = sliceFrames
         self.sliceReversed = sliceReversed
         self.slicePads = slicePads
         self.pads = pads
+        self.freeze = freeze
     }
 }
 
@@ -871,6 +876,8 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
     static let stockTypeID = "danger.quicksampler"
     static let maxVoices = 32
     private static let spareVoices = 8
+    /// Every voice slot, the spares for steal fades included (a Freeze stream per slot).
+    static let voiceSlots = maxVoices + spareVoices
     private static let controlInterval = 16
     private static let grainWindowSize = 1024
     /// Stretches `glideTrack` holds: a 16,384-frame span (longer ones keep the last entry).
@@ -947,6 +954,7 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         glideTrack = .allocate(capacity: QuickSamplerEngine.glideCapacity)
         glideTrack.initialize(repeating: QSGlide(), count: QuickSamplerEngine.glideCapacity)
         _ = QSAuto.byID      // built here, never first on the audio thread
+        _ = QSFreeze.ffts    // likewise
     }
 
     deinit {
@@ -1085,6 +1093,7 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         var below = UInt64.max      // next voice must be older than this one
         let p = params
         let looping = p.loop != .off && p.mode != .slice && p.mode != .oneShot
+        let freeze = freezeStream(p)
         while count < QSPlayheads.slots, frames > 0 {
             var pick = -1
             var best: UInt64 = 0
@@ -1102,8 +1111,13 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
             var bright = 1.0
             if v.kill > 0 { bright = Double(v.kill) / Double(max(v.killLength, 1)) }
             else if v.amp.stage == 4 { bright = min(1, max(0.2, v.amp.level)) }
-            let travel = v.timeMode == .tape ? v.increment * v.timeSpeed : v.timeSpeed
-            heads.write(count, fraction: v.pos / n, perSecond: travel * v.dir * sampleRate / n,
+            var travel = v.timeMode == .tape ? v.increment * v.timeSpeed : v.timeSpeed
+            var at = v.pos
+            // A frozen voice stands still at the freeze point (LOOP END, or LOOP START reversed).
+            if let freeze, !v.deck, freeze.print.travel(v.pos) >= Double(freeze.print.point) {
+                at = p.reverse ? Double(p.loopStartFrame) : Double(p.loopEndFrame); travel = 0
+            }
+            heads.write(count, fraction: at / n, perSecond: travel * v.dir * sampleRate / n,
                         lo: lo / n, hi: hi / n, brightness: bright)
             count += 1
         }
@@ -1254,6 +1268,7 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         v.deck = deck
         v.fadeFrames = p.mode == .slice || deck ? p.sliceFadeFrames : 0
         if let pad { setPadSound(&v, pad, length: regionEnd - regionStart) }
+        runtime?.freeze?.reset(slot)
         if let slice {
             v.basePitch += slice.pitch + slice.fine / 100
             v.timeMode = slice.time.mode
@@ -1410,6 +1425,7 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         // Envelope steps: fixed for the block (the patch and the rate don't change inside it).
         let ampSteps = QSEnvState.Steps(p.ampEnv, dt), filterSteps = QSEnvState.Steps(p.filterEnv, dt)
 
+        let freeze = freezeStream(p)
         // Mono (shared) LFOs advance once for the whole span.
         let span = Double(to - from) * dt
         let mono1Start = monoPhase1, mono2Start = monoPhase2
@@ -1513,6 +1529,9 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                 let fin = short ? 0 : p.fadeInFrames
                 let fout = short ? v.fadeFrames : p.fadeOutFrames
                 let fadesOut = fout > 0 && (p.loop == .off || short || p.mode == .oneShot)
+                // Freeze (QSFreeze): from LOOP START the voice melts into its frozen stream,
+                // which is all it plays from LOOP END on, for as long as it sounds.
+                let frozen = v.deck ? nil : freeze
 
                 var i = f
                 while i < chunkEnd {
@@ -1524,8 +1543,20 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
 
                     // Read the sample (4-point Hermite).
                     let pos = v.pos
-                    var sl: Float, sr: Float
-                    if v.grainFrames > 0 && abs(v.increment - v.timeSpeed) > 0.0001 {
+                    var sl: Float = 0, sr: Float = 0
+                    var melt: Float = 0               // share of the frozen stream (Freeze)
+                    var still: (Float, Float) = (0, 0)
+                    if let frozen {
+                        let t = frozen.print.travel(pos)
+                        let from = Double(frozen.print.meltStart), at = Double(frozen.print.point)
+                        if t >= from {
+                            still = frozen.read(vi, at: t)
+                            melt = t >= at ? 1 : Float((t - from) / (at - from))
+                        }
+                    }
+                    if melt >= 1 {
+                        sl = still.0; sr = still.1
+                    } else if v.grainFrames > 0 && abs(v.increment - v.timeSpeed) > 0.0001 {
                         let phaseA = v.grainPhase
                         let phaseB = phaseA < 0.5 ? phaseA + 0.5 : phaseA - 0.5
                         let drift = (v.increment - v.timeSpeed) * Double(v.grainFrames) * v.dir
@@ -1541,8 +1572,14 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                         let i0 = Int(pos)
                         let frac = Float(pos - Double(i0))
                         let xm = clampIndex(i0 - 1, last), x0 = clampIndex(i0, last), x1 = clampIndex(i0 + 1, last), x2 = clampIndex(i0 + 2, last)
-                        sl = hermite(L[xm], L[x0], L[x1], L[x2], frac)
-                        sr = hermite(R[xm], R[x0], R[x1], R[x2], frac)
+                        sl = QSHermite.at(L[xm], L[x0], L[x1], L[x2], frac)
+                        sr = QSHermite.at(R[xm], R[x0], R[x1], R[x2], frac)
+                    }
+                    if melt > 0 && melt < 1 {
+                        let a = p.equalPowerCrossfade ? sqrtf(1 - melt) : 1 - melt
+                        let b = p.equalPowerCrossfade ? sqrtf(melt) : melt
+                        sl = sl * a + still.0 * b
+                        sr = sr * a + still.1 * b
                     }
 
                     // Forward-loop crossfade: blend in the audio one loop earlier near the loop end.
@@ -1553,8 +1590,8 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                             let back = pos - Double(p.loopEndFrame - p.loopStartFrame)
                             let j = Int(back), jf = Float(back - Double(j))
                             let j0 = clampIndex(j - 1, last), j1 = clampIndex(j, last), j2 = clampIndex(j + 1, last), j3 = clampIndex(j + 2, last)
-                            let bl = hermite(L[j0], L[j1], L[j2], L[j3], jf)
-                            let br = hermite(R[j0], R[j1], R[j2], R[j3], jf)
+                            let bl = QSHermite.at(L[j0], L[j1], L[j2], L[j3], jf)
+                            let br = QSHermite.at(R[j0], R[j1], R[j2], R[j3], jf)
                             let a = p.equalPowerCrossfade ? sqrtf(max(0, 1 - t)) : 1 - t
                             let b = p.equalPowerCrossfade ? sqrtf(max(0, t)) : t
                             sl = sl * a + bl * b
@@ -1610,7 +1647,8 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
 
                     // Advance and handle the region / loop ends.
                     v.pos += (v.timeMode == .tape ? v.increment * v.timeSpeed : v.timeSpeed) * v.dir
-                    if !advanceBounds(&v, p) { v.active = false; break }
+                    let held = frozen.map { $0.print.travel(v.pos) >= Double($0.print.meltStart) } ?? false
+                    if !held && !advanceBounds(&v, p) { v.active = false; break }
                     v.time += dt
                     i += 1
                 }
@@ -1643,9 +1681,17 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         monoTime += span
     }
 
+    /// The Freeze stream the voices play, when the loop is Freeze and the analysed loop is the
+    /// one playing (a runtime made for the other direction waits for its replacement).
+    @inline(__always) private func freezeStream(_ p: QSParams) -> QSFreezeVoices? {
+        guard p.loop == .freeze, let f = runtime?.freeze, f.print.reverse == p.reverse,
+              f.slots >= voiceCount else { return nil }
+        return f
+    }
+
     /// Wraps a voice at its loop points, or reports that it ran off its region (false).
     @inline(__always) private func advanceBounds(_ v: inout QSVoice, _ p: QSParams) -> Bool {
-        let looping = p.loop != .off && p.mode != .slice && p.mode != .oneShot && !v.deck
+        let looping = p.loop.repeats && p.mode != .slice && p.mode != .oneShot && !v.deck
         if looping {
             let ls = Double(p.loopStartFrame), le = Double(p.loopEndFrame)
             let len = le - ls
@@ -1669,7 +1715,7 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         let position = min(max(position, Double(lo)), Double(hi))
         let i = Int(position)
         let fraction = Float(position - Double(i))
-        return hermite(source[min(max(i - 1, lo), hi)], source[i],
+        return QSHermite.at(source[min(max(i - 1, lo), hi)], source[i],
                        source[min(i + 1, hi)], source[min(i + 2, hi)], fraction)
     }
 
@@ -1677,15 +1723,6 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
     @inline(__always) private func panLaw(_ angle: Double, _ v: inout QSVoice) -> (Float, Float) {
         if angle != v.lastAngle { v.lastAngle = angle; v.lastPanL = Float(cos(angle) * 1.4142); v.lastPanR = Float(sin(angle) * 1.4142) }
         return (v.lastPanL, v.lastPanR)
-    }
-
-    @inline(__always) private func hermite(_ xm: Float, _ x0: Float, _ x1: Float, _ x2: Float, _ t: Float) -> Float {
-        let c = (x1 - xm) * 0.5
-        let v = x0 - x1
-        let w = c + v
-        let a = w + v + (x2 - x0) * 0.5
-        let b = w + a
-        return ((a * t - b) * t + c) * t + x0
     }
 
     /// One TPT state-variable filter step; the first stage gives the filter type's output.

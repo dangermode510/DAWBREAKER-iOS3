@@ -12,6 +12,7 @@ app="$here/../../DAWBREAKER.swiftpm"
 swiftc=${1:-${SWIFTC:-swiftc}}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+sed 's/^import Accelerate$//' "$app/Engine/FFTConvolver.swift" > "$work/FFTConvolver.swift"
 sh "$here/../paramdisplay/lift.sh" "$app" > "$work/paramdisplay.swift"
 sed -n '/cat > "\$work\/stubs.swift"/,/^SWIFT$/p' "$here/../kit/check.sh" | sed '1d;$d' > "$work/stubs.swift"
 sed -n '/^cat >> "\$work\/stubs.swift" <<.SWIFT.$/,/^SWIFT$/p' "$here/../plugindsp/check.sh" | sed '1d;$d' >> "$work/stubs.swift"
@@ -23,7 +24,7 @@ print(f.isEmpty ? "R SAMPLER SLICES: pass" : "R SAMPLER SLICES: \(f.count) FAILE
 exit(f.isEmpty ? 0 : 1)
 SWIFT
 "$swiftc" -swift-version 5 -module-name SliceCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" "$work/paramdisplay.swift" \
-    "$app/Engine/QuickSamplerDSP.swift" "$app/Engine/NoteName.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
+    "$app/Engine/QuickSamplerDSP.swift" "$app/Engine/QSFreeze.swift" "$work/FFTConvolver.swift" "$here/../cpu/vdsp_shim.swift" "$app/Engine/NoteName.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
     "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$app/Tests/QSSlicesSelfTest.swift" > "$work/build.log" 2>&1 \
     || { grep -E "error" "$work/build.log" | head -20; exit 1; }
 status=0

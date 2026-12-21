@@ -43,5 +43,5 @@ awk '/^extension Session \{/{exit}
   "$A/Engine/AudioGraph.swift" "$A/Model/SpacesRoom.swift" "$A/Engine/ModulationPlan.swift" "$A/Engine/ModulationCore.swift" "$A/Model/ModSource.swift" "$A/Engine/VectorOps.swift" "$A/Engine/Telemetry.swift" "$A/Engine/AudioProcessor.swift" \
   "$A/Engine/PreviewSynth.swift" "$A/Engine/Sidechain.swift" "$A/Model/AudioTrackInput.swift" "$A/Engine/ImmersiveBus.swift" "$A/Engine/Tuning.swift" \
   "$A/Engine/DSPKit.swift" "$A/Engine/BinauralRenderer.swift" "$A/Engine/Flashback.swift" "$A/Engine/ImmersiveLoudnessMeter.swift" \
-  "$A/Engine/WavePeaks.swift" "$A/Engine/ClipMemory.swift" "$A/Engine/ClipPrefetch.swift" "$A/Engine/QuickSamplerDSP.swift" "$A/Engine/NoteName.swift" "$A/Engine/PrismEQDSP.swift" "$A/Engine/PrismLinearPhase.swift" "$A/Engine/PrismSpectral.swift" "$A/Engine/DownshiftDSP.swift" "$A/Engine/DSPClock.swift" "$A/Engine/RealtimeCalls.swift"
+  "$A/Engine/WavePeaks.swift" "$A/Engine/ClipMemory.swift" "$A/Engine/ClipPrefetch.swift" "$A/Engine/QuickSamplerDSP.swift" "$A/Engine/QSFreeze.swift" "$A/Engine/NoteName.swift" "$A/Engine/PrismEQDSP.swift" "$A/Engine/PrismLinearPhase.swift" "$A/Engine/PrismSpectral.swift" "$A/Engine/DownshiftDSP.swift" "$A/Engine/DSPClock.swift" "$A/Engine/RealtimeCalls.swift"
 "$W/memcheck"
