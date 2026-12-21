@@ -279,76 +279,106 @@ final class MIDIClockOutput: ObservableObject {
     }
 }
 
-/// Sync Mode › External MIDI Clock: the transport and tempo follow incoming clock.
+/// Sync Mode › External MIDI Clock: the song plays, stops and keeps time with incoming clock.
+///
+/// The MIDI thread logs every tick (ClockTickLog, Model/ClockSync.swift) and keeps a small state
+/// the audio thread copies once a block (`read`, try-lock): the audio thread starts the song on
+/// the first tick of a run and keeps the playhead on the clock (AudioEngine.followExternalClock).
+/// The screen hears Start / Continue / Stop / Song Position and tempo changes on the main thread.
 final class MIDIClockFollower {
     /// Main thread callbacks (set by the session).
     var onStart: (() -> Void)?
-    var onContinue: (() -> Void)?
     var onStop: (() -> Void)?
-    /// Song position in 16th notes from the clock start.
-    var onSongPosition: ((Int) -> Void)?
+    var onSongPosition: (() -> Void)?
     var onTempo: ((Double) -> Void)?
 
-    /// Main thread writes; the MIDI thread reads.
+    /// Main thread writes; the MIDI and audio threads read (whole words).
     var active = false
+    /// How far ahead of now the song is heard: the output latency plus the Offset setting.
+    var leadSeconds: Double = 0
 
-    private let lock = NSLock()
-    private var intervals = [UInt64](repeating: 0, count: 24)
-    private var intervalIndex = 0
-    private var intervalCount = 0
-    private var lastTick: UInt64 = 0
-    private var lastReport: UInt64 = 0
-    private var lastTempo: Double = 0
-    private static let hostPerSecond: Double = {
-        var info = mach_timebase_info_data_t()
-        mach_timebase_info(&info)
-        return 1_000_000_000 * Double(info.denom) / Double(info.numer)
-    }()
+    private let lock = RealtimeLock()
+    private var log = ClockTickLog()
+    private var state = ClockFollowState()
+    // MIDI thread only.
+    private var lastReport: Double = 0
+    private var reportedTempo: Double = 0
+    private var stoppedBeat: Double = 0
+    private var runTicks = 0
+
+    /// A reported tempo has to move at least this far (BPM) before the song tempo follows; the
+    /// playhead lock takes up anything smaller.
+    static let tempoStep = 0.05
+
+    static func seconds(hostTime: UInt64) -> Double { Double(hostTime) / MIDIClockOutput.hostPerSecond }
 
     /// MIDI thread. A system realtime / common message from any input.
     func handle(status: UInt8, data1: UInt8, data2: UInt8, timeStamp: UInt64) {
         guard active else { return }
-        let t = timeStamp != 0 ? timeStamp : mach_absolute_time()
+        let t = MIDIClockFollower.seconds(hostTime: timeStamp != 0 ? timeStamp : mach_absolute_time())
         switch status {
         case 0xF8: tick(at: t)
-        case 0xFA:
-            reset()
+        case 0xFA, 0xFB:
+            // Start: from the song start. Continue: from the last Song Position (or where it stopped).
+            lock.lock()
+            log.reset()
+            state.originBeat = status == 0xFA ? 0 : stoppedBeat
+            state.running = true
+            state.run &+= 1
+            copyLog()
+            lock.unlock()
+            runTicks = 0
             DispatchQueue.main.async { [weak self] in self?.onStart?() }
-        case 0xFB: DispatchQueue.main.async { [weak self] in self?.onContinue?() }
-        case 0xFC: DispatchQueue.main.async { [weak self] in self?.onStop?() }
+        case 0xFC:
+            lock.lock()
+            if state.running { stoppedBeat = state.originBeat + Double(log.ticks) / 24 }
+            state.running = false
+            lock.unlock()
+            DispatchQueue.main.async { [weak self] in self?.onStop?() }
         case 0xF2:
-            let v = Int(data1) | (Int(data2) << 7)
-            DispatchQueue.main.async { [weak self] in self?.onSongPosition?(v) }
+            let beat = Double(Int(data1) | (Int(data2) << 7)) / 4
+            lock.lock()
+            stoppedBeat = beat
+            if !state.running { state.locateBeat = beat; state.located &+= 1 }
+            lock.unlock()
+            DispatchQueue.main.async { [weak self] in self?.onSongPosition?() }
         default: break
         }
     }
 
-    private func reset() {
-        lock.lock(); intervalCount = 0; intervalIndex = 0; lastTick = 0; lock.unlock()
+    private func copyLog() {
+        state.ticks = log.ticks
+        state.lastSeconds = log.lastSeconds
+        state.secondsPerTick = log.secondsPerTick
+        state.fitTick = log.fitTick
+        state.fitSeconds = log.fitSeconds
     }
 
-    private func tick(at t: UInt64) {
+    private func tick(at t: Double) {
         lock.lock()
-        if lastTick != 0 && t > lastTick {
-            intervals[intervalIndex] = t - lastTick
-            intervalIndex = (intervalIndex + 1) % intervals.count
-            intervalCount = min(intervalCount + 1, intervals.count)
-        }
-        lastTick = t
-        var bpm: Double? = nil
-        if intervalCount >= 12 && Double(t &- lastReport) > MIDIClockFollower.hostPerSecond * 0.25 {
-            var sum: UInt64 = 0
-            for i in 0..<intervalCount { sum &+= intervals[i] }
-            let secondsPerTick = Double(sum) / Double(intervalCount) / MIDIClockFollower.hostPerSecond
-            let value = 60 / (secondsPerTick * 24)
-            if value.isFinite, value >= 20, value <= 400, abs(value - lastTempo) >= 0.05 {
-                bpm = (value * 100).rounded() / 100
-                lastTempo = value
-            }
-            lastReport = t
-        }
+        log.add(seconds: t)
+        copyLog()
+        let bpm = log.tempo
+        let stored = log.stored
         lock.unlock()
-        if let bpm { DispatchQueue.main.async { [weak self] in self?.onTempo?(bpm) } }
+        runTicks += 1
+        // The first reading after half a beat (a new run may come at a new tempo), then once the
+        // fit holds two beats, at most once a second and only when it moved by `tempoStep`.
+        let first = reportedTempo == 0 || runTicks == 12
+        guard bpm >= 20, bpm <= 400, stored >= 12, first || (stored >= 48 && t - lastReport >= 1) else { return }
+        guard first || abs(bpm - reportedTempo) >= MIDIClockFollower.tempoStep else { return }
+        lastReport = t
+        reportedTempo = bpm
+        let rounded = (bpm * 100).rounded() / 100
+        DispatchQueue.main.async { [weak self] in self?.onTempo?(rounded) }
+    }
+
+    /// Audio thread. Copies the clock's state into `into`; keeps the last copy if the MIDI
+    /// thread holds the lock this instant.
+    @inline(__always) func read(into copy: inout ClockFollowState) {
+        guard lock.tryLock() else { return }
+        copy = state
+        lock.unlock()
     }
 
     /// The tempo a run of clock intervals (seconds per tick) means. For the self-test.
