@@ -25,7 +25,7 @@ jobs:
       && github.ref == 'refs/heads/main'
       && (github.triggering_actor == 'tabdangerbooking' || github.triggering_actor == 'tabdanger')
     runs-on: macos-15-intel
-    timeout-minutes: 100
+    timeout-minutes: 180
     defaults:
       run:
         shell: bash
