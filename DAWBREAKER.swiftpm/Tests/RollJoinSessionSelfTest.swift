@@ -9,6 +9,9 @@ import Foundation
 // clip edits alone as before. Runs in the app's self-test (needs the session).
 
 @MainActor extension SelfTest {
+    // Not optimised: the Release compiler (Xcode 26.3) crashes in its closure capture pass on this
+    // test's nested helpers. It is a launch self-test, never on the audio path.
+    @_optimize(none)
     static func rollJoinSessionRegressions(_ check: (Bool, String) -> Void) {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-RJ-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
