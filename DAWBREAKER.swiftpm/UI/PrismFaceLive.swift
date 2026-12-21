@@ -63,6 +63,11 @@ final class PrismFaceLive {
         let curve = processor.mailbox.readSpectralCurve()
         if curve.count > 1 { live["sm"] = Self.onGrid(curve, binHz: processor.tap.sampleRate / Double(2 * (curve.count - 1)), signed: true) }
         live["ag"] = patch.autoGain ? (Double(processor.mailbox.readAutoGain()) * 100).rounded() / 100 : 0
+        // Taken out of the sound while a track is played live (its delay is over the live limit).
+        if let slot, let session, session.engine.lowLatencyBypassed.contains(slot) {
+            live["out"] = ["ms": Double(processor.latencySamples) / max(processor.tap.sampleRate, 1) * 1000,
+                           "mode": session.engine.lowLatencyMode ? 1 : 0]
+        }
         var js = "__dbf.prismLive(\(PluginFaceWire.json(live)));"
         if let slot, let session { js += keyMenu(slot, session) }
         return js

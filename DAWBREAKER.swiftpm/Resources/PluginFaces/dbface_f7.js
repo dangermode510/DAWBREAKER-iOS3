@@ -11,7 +11,7 @@ const N=300,us=Float32Array.from({length:N},(_,i)=>i/(N-1)),fr=Array.from(us,u=>
 /* the app's measured picture (UI/PrismFaceLive.swift), while it is fresh; without it (a page on its own) the face draws its own */
 const liveOf=F=>F.live&&performance.now()-F.live.at<600?F.live:null;
 function calc(F){const E=F.E,st=F.st,L=liveOf(F),ck=S.f+'/'+(L?L.n:0);if(st.cf===ck&&st.curveVersion===F.ver)return st;st.cf=ck;st.curveVersion=F.ver;st.L=L;xspec();const z=()=>new Float32Array(N);st.env=st.env||{};st.dm=st.dm||{};st.tot=z();st.live=z();st.mv=z();st.cur=[];st.smv=false;const A0=1-Math.exp(-16/F.g('ATTACK')),R0=1-Math.exp(-16/F.g('RELEASE'));
- const keyLv=L?i=>L.key?L.key[i]:-120:i=>E.sc?raw(i)-(fr[i]>180?(Math.log2(fr[i]/180))*24:0)+4:-120,inL=L&&L.pre?i=>L.pre[i]:raw;
+ const keyLv=L?i=>L.key&&L.key.length?L.key[i]:-120:i=>E.sc?raw(i)-(fr[i]>180?(Math.log2(fr[i]/180))*24:0)+4:-120,inL=L&&L.pre&&L.pre.length?i=>L.pre[i]:raw;
  /* the spectral stage measures one movement per frequency: each spectral band gets its share where bands overlap */
  const spW=L&&L.sm?E.bands.map(b=>b.on&&b.dy&&b.sp&&G_(b.sh)?Float32Array.from(fr,f=>{const r=b.rg||-.001;return cl(mag(b,r,f)/r)}):null):null,spS=spW&&Float32Array.from(fr,(_,i)=>spW.reduce((a,w)=>a+(w?w[i]:0),0));
  E.bands.forEach((b,q)=>{const g=sg_(F,b),c=Float32Array.from(fr,f=>mag(b,g,f,E.gq));st.cur[q]=c;st.dm[q]=st.dm[q]||0;if(!b.on){st.dm[q]=0;return}for(let i=0;i<N;i++){st.tot[i]+=c[i];st.live[i]+=c[i]}
@@ -19,7 +19,7 @@ function calc(F){const E=F.E,st=F.st,L=liveOf(F),ck=S.f+'/'+(L?L.n:0);if(st.cf==
   if(b.dy&&G_(b.sh)&&b.sp&&spW){st.smv=true;const m=st['m'+q]=st['m'+q]||z(),w=spW[q];st.lv=st.lv||{};st.lv[q]=L.lv[b.s]??-120;for(let i=0;i<N;i++){m[i]=spS[i]>0?L.sm[i]*w[i]/spS[i]:0;st.mv[i]+=m[i];st.live[i]+=m[i]}}
   else if(b.dy&&G_(b.sh)&&b.sp){st.smv=true;const e=st.env[q]=st.env[q]||new Float32Array(N).fill(-120),m=st['m'+q]=st['m'+q]||z(),rg=b.rg||-.001;let top=-120;for(let i=0;i<N;i++){const l=(b.ex?keyLv(i):raw(i))+(b.tl?3*Math.log2(fr[i]/1000):0);e[i]+=(l-e[i])*(l>e[i]?A0:R0);if(Math.abs(Math.log2(fr[i]/b.f))<.7/Math.sqrt(b.q))top=Math.max(top,e[i])}st.lv=st.lv||{};st.lv[q]=top;const wd=Math.round(6+(1-b.dn/100)*22);for(let i=0;i<N;i++){const wt=cl(mag({...b,q:b.q},rg,fr[i])/rg);let t=0;if(b.rs){let s=0,n=0;for(let k=-wd;k<=wd;k++){if(Math.abs(k)<3)continue;const j=i+k;if(j>=0&&j<N){s+=10**(e[j]/10);n++}}const ref=10*Math.log10(s/n+1e-12);if(e[i]>b.th)t=-Math.min(Math.abs(rg),Math.max(0,e[i]-ref-(1+b.dn*.05))*1.2)}else t=Math.sign(rg)*Math.min(Math.abs(rg),Math.max(0,e[i]-b.th)*.5);m[i]=mix(m[i],t*wt,.5);st.mv[i]+=m[i];st.live[i]+=m[i]}}});
  if(E.bands.some(b=>b.sp&&b.dy&&b.on)===false)st.smv=false;let s=0;for(let i=0;i<N;i++)s+=cl(st.live[i],-30,30);st.auto=L?L.ag||0:mix(st.auto||0,E.ag?-s/N*.9:0,.15);st.gain=F.g('OUTPUT')+st.auto;
- const fall=[6,12,24,48,96][E.spd]/(L?30:60),sm=[6,3,1,0][E.ares],sw=(a,src)=>{for(let i=0;i<N;i++){let d=0;for(let k=-sm;k<=sm;k++)d+=src(cl(i+k,0,N-1));d/=2*sm+1;a[i]=d>a[i]?mix(a[i],d,.6):Math.max(d,a[i]-fall)}};st.pre=st.pre||new Float32Array(N).fill(-120);st.post=st.post||new Float32Array(N).fill(-120);if(!E.frz&&(!L||st.ln!==L.n)){st.ln=L?L.n:0;sw(st.pre,inL);sw(st.post,L&&L.post?i=>L.post[i]:i=>raw(i)+st.live[i]+st.gain)}
+ const fall=[6,12,24,48,96][E.spd]/(L?30:60),sm=[6,3,1,0][E.ares],sw=(a,src)=>{for(let i=0;i<N;i++){let d=0;for(let k=-sm;k<=sm;k++)d+=src(cl(i+k,0,N-1));d/=2*sm+1;a[i]=d>a[i]?mix(a[i],d,.6):Math.max(d,a[i]-fall)}};st.pre=st.pre||new Float32Array(N).fill(-120);st.post=st.post||new Float32Array(N).fill(-120);if(!E.frz&&(!L||st.ln!==L.n)){st.ln=L?L.n:0;sw(st.pre,inL);sw(st.post,L&&L.post&&L.post.length?i=>L.post[i]:i=>raw(i)+st.live[i]+st.gain)}
  const rf=i=>-46-us[i]*16+7*Math.exp(-((us[i]-.2)**2)*30)+5*Math.exp(-((us[i]-.65)**2)*40);if(E.match){st.ma=st.ma||Float32Array.from({length:N},(_,i)=>raw(i));if(E.mln){st.mf=(st.mf||0)+1;for(let i=0;i<N;i++)st.ma[i]=mix(st.ma[i],raw(i),.03)}if(st.mf){const w=[3,6,12,33][E.msm];st.mt=Float32Array.from({length:N},(_,i)=>{let d=0,n=0;for(let k=-w;k<=w;k+=Math.ceil(w/4)){const j=cl(i+k,0,N-1);d+=rf(j)-E.mref*3*Math.sin(us[j]*7)-st.ma[j];n++}return cl(d/n*F.g('AMOUNT')/100,-18,18)});let m=0;for(const v of st.mt)m+=v/N;for(let i=0;i<N;i++)st.mt[i]-=m}}else st.mt=null;return st}
 const geo=(F,w,h)=>{const l=36,r=36,ph=h-18-(F.E.piano?30:0),pw=w-l-r,R_=F.E.rng;return{l,pw,ph,x:f=>l+hzU(f)*pw,f:x=>uHz((x-l)/pw),y:d=>ph/2-d/R_*(ph/2-8),d:y=>(ph/2-y)/(ph/2-8)*R_,sy:d=>cl((6-d)/(6-[-60,-96,-120][F.E.arg]),0,1.04)*ph}};
 const npt=(F,b,G)=>[G.x(b.f),G.y(G_(b.sh)?sg_(F,b):0)],snapN=f=>440*2**(Math.round(12*Math.log2(f/440))/12),nn=f=>{const m=Math.round(69+12*Math.log2(f/440));return NN[((m%12)+12)%12]+(Math.floor(m/12)-1)};
@@ -44,6 +44,7 @@ function DISP(g,w,h,F){const E=F.E,s=calc(F),G=geo(F,w,h),R_=E.rng;F.lastG=G;
  if(E.piano){const y=h-28,sel=E.bands[E.sel],sm=sel?Math.round(69+12*Math.log2(sel.f/440)):-1,X=m=>G.x(440*2**((m-69)/12));for(let m=23;m<120;m++)if(![1,3,6,8,10].includes(m%12)){const a=Math.max(G.l,X(m-.6)),c=Math.min(G.l+G.pw,X(m+.6));if(c>a)rr(g,a,y,c-a-1,26,[0,0,2,2],m===sm?pc(E.sel):'#d9dce0');if(m%12===0&&X(m)>G.l+8&&X(m)<G.l+G.pw)T(g,'C'+(m/12-1),X(m),y+20,9,'#14171b','center')}for(let m=23;m<120;m++)if([1,3,6,8,10].includes(m%12)){const a=X(m-.42),c=X(m+.42);if(a>G.l&&c<G.l+G.pw)rr(g,a,y,c-a,15,[0,0,2,2],m===sm?pc(E.sel):'#14171b')}}
 
  if(s.msg&&S.real-s.msgT<1.8){rr(g,w/2-130,G.ph-40,260,30,9,'rgba(0,0,0,.8)','rgba(255,255,255,.2)');T(g,s.msg,w/2,G.ph-24.5,13,INK,'center')}
+ drawLatencyOut(g,F,G,w);
  drawBandHUD(g,F,G,w);
  drawOutputPanel(g,F,G,w);
  drawInstances(g,F,G,w);
@@ -108,6 +109,11 @@ const bottomBar=(g,F,x,y,w,h)=>{
   tk(g,F,cx,yy,ow,H,Math.round(F.g('SCALE'))+'%  ·  '+(o>0?'+':'')+o.toFixed(1)+' dB',!!E.op,()=>{E.op=+!E.op},1);
 };
 // OUTPUT knob, SCALE and PAN sliders, polarity and auto gain, over the graph's bottom right.
+/* the engine has this slot out of the sound while a track is played live (its delay is over the
+   live limit): the picture can't move, so say why (UI/PrismFaceLive.swift sends `out`) */
+function drawLatencyOut(g,F,G,width){const L=F.live,o=L&&L.out;if(!o)return;
+ const t='Out while you play live: this EQ adds '+Math.round(o.ms)+' ms'+(o.mode?' (Low Latency Mode)':''),fw=Math.min(width-24,g.measureText?Math.max(360,t.length*7.4):420),x=G.l+(G.pw-fw)/2;
+ rr(g,x,10,fw,30,15,'rgba(16,18,23,.92)','rgba(224,137,79,.9)',1.2);T(g,t,x+fw/2,25,13,'#e0894f','center',600)}
 function drawOutputPanel(g,F,G,width){
   const E=F.E,hits=F.hudHits;if(!E.op)return;
   const plot=F.items.find(item=>item.fn===DISP),ox=plot.x+6,oy=plot.y+(plot.ty||6);

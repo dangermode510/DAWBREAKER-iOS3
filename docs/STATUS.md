@@ -8,6 +8,10 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-21): PRISM EQ says when it is out while you play live
+
+- While an instrument track is played live, plug-ins that delay the sound by more than the live limit (5 ms) are taken out of that track's path and the master's, so the keys stay tight. PRISM EQ in Spectral mode or Linear phase delays the sound by 10 ms or more, so it drops out there: its analyzer stops and its bands do nothing. The face now shows an orange notice across the top of the graph saying it is out and by how much it delays the sound, and the notice goes as soon as the EQ is back in.
+
 ## What changed (2026-12-20): Instrument faces with a floating HUD
 
 - **SPECTRA, VECTOR, VOLT, MORPHEIND, HORNLINE and CHAMBER** now look like the effect faces: a slim
