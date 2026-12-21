@@ -349,7 +349,8 @@ struct NoteGrid: View {
                 }
                 // Ghost notes, each in its track's colour (translucent fill, faint edge).
                 for g in ghosts(from: scrollBeats, to: endBeat) {
-                    let r = CGRect(x: x(forBeat: g.start), y: y(forPitch: g.pitch) + 1, width: max(2, CGFloat((g.end - g.start) * ppb) - 1), height: rowH - 2)
+                    let ghostWidth: CGFloat = max(CGFloat(2), CGFloat((g.end - g.start) * ppb) - 1)
+                    let r = CGRect(x: x(forBeat: g.start), y: y(forPitch: g.pitch) + 1, width: ghostWidth, height: CGFloat(rowH) - 2)
                     let tint = g.color.color
                     let shape = Path(roundedRect: r, cornerRadius: 2)
                     ctx.fill(shape, with: .color(tint.opacity(0.26)))

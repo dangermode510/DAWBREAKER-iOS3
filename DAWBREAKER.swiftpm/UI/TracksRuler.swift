@@ -80,32 +80,7 @@ struct RulerView: View {
             // Ticks at the snap's grid (the same lines the lanes draw, Model/Snap.swift SnapGrid), bars
             // full height in the number row, beats taller than finer divisions. Every line is
             // centred on its exact x, as the grid's are.
-            Canvas { context, size in
-                let lineStep = SnapGrid.drawStep(snap, pointsPerBeat: Double(ppb), beatsPerBar: beatsPerBar)
-                // Numbered bars are every `barStep` bars counted from bar 1 (no set built per frame).
-                let numberedEvery = Double(barStep)
-                // One path per kind of tick, each filled once.
-                var bars = Path(), beats = Path(), fine = Path(), numberedTicks = Path()
-                for b in map.lines(step: lineStep, width: size.width) {
-                    let x = map.x(b)
-                    if BeatMap.lands(b, on: beatsPerBar) {
-                        let bar = (b / beatsPerBar).rounded()
-                        if bar.truncatingRemainder(dividingBy: numberedEvery) == 0 { continue }
-                        bars.addRect(CGRect(x: x - 0.5, y: size.height - 9, width: 1, height: 9))
-                    } else if BeatMap.lands(b, on: 1) {
-                        beats.addRect(CGRect(x: x - 0.5, y: size.height - 7, width: 1, height: 7))
-                    } else {
-                        fine.addRect(CGRect(x: x - 0.5, y: size.height - 4, width: 1, height: 4))
-                    }
-                }
-                context.fill(bars, with: .color(Hardware.textSecondary.opacity(0.6)))
-                context.fill(beats, with: .color(Hardware.textSecondary.opacity(0.45)))
-                context.fill(fine, with: .color(Hardware.textSecondary.opacity(0.3)))
-                for b in numbered {
-                    numberedTicks.addRect(CGRect(x: map.x(b) - 0.5, y: numbersY, width: 1, height: size.height - numbersY))
-                }
-                context.fill(numberedTicks, with: .color(Hardware.textSecondary))
-            }
+            Canvas { context, size in drawTicks(context, size, barStep: barStep, numbered: numbered, numbersY: numbersY) }
             .frame(width: width, height: height)
             .allowsHitTesting(false)
             ForEach(numbered, id: \.self) { b in
@@ -114,35 +89,10 @@ struct RulerView: View {
                     .offset(x: map.x(b) + 4, y: numbersY + 2)
                     .allowsHitTesting(false)
             }
-            if chordH > 0 {
-                // The global chord guide uses the same beat map as the clips and bar ticks.
-                // Only visible names become views; the project holds at most 256 events.
-                Rectangle().fill(Hardware.rulerFill.opacity(0.7))
-                    .frame(width: width, height: chordH).offset(y: cycleH)
-                    .allowsHitTesting(false)
-                ForEach(session.project.chordTrack.filter { map.x($0.beat) >= -40 && map.x($0.beat) < width }) { chord in
-                    Text(chord.name(in: session.project.key))
-                        .font(PrecisionHUD.digits(10))
-                        .foregroundStyle(Hardware.capBlue)
-                        .fixedSize()
-                        .offset(x: map.x(chord.beat) + 3, y: cycleH)
-                        .allowsHitTesting(false)
-                }
-            }
+            if chordH > 0 { chordRow(cycleH: cycleH, chordH: chordH) }
             // Marker flags share BeatMap with the ruler, clips and playhead. Canvas keeps the
             // full project marker list from creating one SwiftUI view per flag during a pinch.
-            Canvas { context, size in
-                var flags = Path()
-                for marker in session.project.arrangementMarkers {
-                    let x = map.x(marker.beat)
-                    guard x >= -6 && x <= size.width + 6 else { continue }
-                    flags.move(to: CGPoint(x: x - 4, y: numbersY))
-                    flags.addLine(to: CGPoint(x: x + 4, y: numbersY))
-                    flags.addLine(to: CGPoint(x: x, y: numbersY + 6))
-                    flags.closeSubpath()
-                }
-                context.fill(flags, with: .color(Hardware.capBlue))
-            }
+            Canvas { context, size in drawMarkerFlags(context, size, numbersY: numbersY) }
             .frame(width: width, height: height)
             .allowsHitTesting(false)
             // Cycle bar (yellow band): drag the body to move it, an end to move that
@@ -150,7 +100,7 @@ struct RulerView: View {
             // (Model/CycleRuler.swift). One gesture for the whole ruler (below), none on the band.
             // Its own small view watching the drag box: a drag step redraws the band alone.
             LocatorBandLayer(drag: session.loopDrag, which: .cycle, map: map, width: width, height: LocatorBandLayer.bandHeight(row: cycleH),
-                             transport: loop, lit: (press?.inCycleRow == true && press?.loc.moved == true) || hoverEnd,
+                             transport: loop, lit: cycleBandLit,
                              fill: Hardware.capAmber, offFill: Hardware.capAmber.opacity(0.28))
                 .offset(y: LocatorBandLayer.inset)
                 .allowsHitTesting(false)
@@ -165,90 +115,7 @@ struct RulerView: View {
             .updating($pressing) { _, live, _ in live = true }
             .onChanged { g in step(g, cycleH: cycleH, x0: x0, x1: x1) }
             .onEnded { g in ended(g) })
-        .dawContextMenu {
-            if !session.project.chordTrack.isEmpty {
-                Menu("Create MIDI from Chord Track") {
-                    Button("Root around C3") { session.createMIDIFromChordTrack(octave: 3) }
-                    Button("Root around C4") { session.createMIDIFromChordTrack(octave: 4) }
-                }
-            }
-            Menu("Insert Chord Progression") {
-                ForEach(ChordProgression.allCases) { pattern in
-                    Button(pattern.rawValue) { session.insertChordProgression(pattern, at: markerMenuBeat) }
-                }
-            }
-            if let chordID = chordMenuID, let chord = session.project.chordTrack.first(where: { $0.id == chordID }) {
-                chordChoices(at: chord.beat, existing: chordID)
-                Button("Remove Chord", role: .destructive) { session.removeChord(chordID) }
-            } else if markerMenuID == nil {
-                chordChoices(at: markerMenuBeat, existing: nil)
-            }
-            if let id = markerMenuID, let marker = session.project.arrangementMarkers.first(where: { $0.id == id }) {
-                Button("Go to \(marker.name)") { session.locate(beats: marker.beat) }
-                Button("Rename Marker…") {
-                    markerToRename = id; markerName = marker.name; showingMarkerRename = true
-                }
-                let ordered = session.project.arrangementMarkers.sorted { $0.beat < $1.beat }
-                let sourceIndex = ordered.firstIndex { $0.id == id } ?? 0
-                let songEnd = session.project.songEndBeats
-                let sourceEnd = sourceIndex + 1 < ordered.count ? ordered[sourceIndex + 1].beat : songEnd
-                let sourceLength = sourceEnd - marker.beat
-                let destinations = ordered.enumerated().compactMap { item -> ArrangementMarker? in
-                    let (index, target) = item
-                    let end = index + 1 < ordered.count ? ordered[index + 1].beat : songEnd
-                    return target.id != id && sourceLength > 0 && end > target.beat
-                        && abs((end - target.beat) - sourceLength) < 1e-7 ? target : nil
-                }
-                if !destinations.isEmpty {
-                    Menu("Swap Section With") {
-                        ForEach(0..<((destinations.count + 15) / 16), id: \.self) { group in
-                            Menu("SECTIONS \(group * 16 + 1)–\(min((group + 1) * 16, destinations.count))") {
-                                ForEach(Array(destinations.dropFirst(group * 16).prefix(16))) { target in
-                                    Button("\(target.name) · BAR \(Int(target.beat / beatsPerBar) + 1)") {
-                                        session.swapArrangementSections(id, with: target.id)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                // Move Section To: before any other section (not its own next one), or to the end.
-                let places = ordered.enumerated().compactMap { item -> ArrangementMarker? in
-                    item.element.id != id && item.offset != sourceIndex + 1 ? item.element : nil
-                }
-                if !places.isEmpty || sourceIndex + 1 < ordered.count {
-                    Menu("Move Section To") {
-                        ForEach(0..<((places.count + 15) / 16), id: \.self) { group in
-                            Menu("BEFORE \(group * 16 + 1)–\(min((group + 1) * 16, places.count))") {
-                                ForEach(Array(places.dropFirst(group * 16).prefix(16))) { target in
-                                    Button("Before \(target.name) · BAR \(Int(target.beat / beatsPerBar) + 1)") {
-                                        session.moveArrangementSection(id, before: target.id)
-                                    }
-                                }
-                            }
-                        }
-                        if sourceIndex + 1 < ordered.count {
-                            Button("To the End") { session.moveArrangementSection(id, before: nil) }
-                        }
-                    }
-                }
-                Button("Remove Marker", role: .destructive) { session.removeArrangementMarker(id) }
-            } else {
-                Button("Add Marker Here") { session.addArrangementMarker(at: markerMenuBeat) }
-                    .disabled(markerMenuBeat >= session.project.songEndBeats || session.project.arrangementMarkers.count >= ArrangementMarker.maximumCount)
-                if !session.project.arrangementMarkers.isEmpty {
-                    Menu("Go to Marker") {
-                        ForEach(0..<((session.project.arrangementMarkers.count + 15) / 16), id: \.self) { group in
-                            Menu("MARKERS \(group * 16 + 1)–\(min((group + 1) * 16, session.project.arrangementMarkers.count))") {
-                                ForEach(Array(session.project.arrangementMarkers.dropFirst(group * 16).prefix(16))) { marker in
-                                    Button(marker.name) { session.locate(beats: marker.beat) }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        .dawContextMenu { rulerMenu }
         .onDAWContextMenuOpen { point in
             let beat = max(0, Double(map.beat(at: point.x)))
             markerMenuBeat = min(session.project.songEndBeats, beat)
@@ -287,6 +154,184 @@ struct RulerView: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { session.toggleLoop() }
         .accessibilityAction(named: "Add Marker at Playhead") { session.addArrangementMarker(at: session.playheadBeats) }
+    }
+
+    /// The ruler's context menu: chords, progressions, markers and section moves.
+    @ViewBuilder private var rulerMenu: some View {
+        if !session.project.chordTrack.isEmpty {
+            Menu("Create MIDI from Chord Track") {
+                Button("Root around C3") { session.createMIDIFromChordTrack(octave: 3) }
+                Button("Root around C4") { session.createMIDIFromChordTrack(octave: 4) }
+            }
+        }
+        Menu("Insert Chord Progression") {
+            ForEach(ChordProgression.allCases) { pattern in
+                Button(pattern.rawValue) { session.insertChordProgression(pattern, at: markerMenuBeat) }
+            }
+        }
+        if let chordID = chordMenuID, let chord = session.project.chordTrack.first(where: { $0.id == chordID }) {
+            chordChoices(at: chord.beat, existing: chordID)
+            Button("Remove Chord", role: .destructive) { session.removeChord(chordID) }
+        } else if markerMenuID == nil {
+            chordChoices(at: markerMenuBeat, existing: nil)
+        }
+        if let id = markerMenuID, let marker = session.project.arrangementMarkers.first(where: { $0.id == id }) {
+            markerMenu(id: id, marker: marker)
+        } else {
+            Button("Add Marker Here") { session.addArrangementMarker(at: markerMenuBeat) }
+                .disabled(markerMenuBeat >= session.project.songEndBeats || session.project.arrangementMarkers.count >= ArrangementMarker.maximumCount)
+            if !session.project.arrangementMarkers.isEmpty {
+                Menu("Go to Marker") {
+                    ForEach(0..<((session.project.arrangementMarkers.count + 15) / 16), id: \.self) { group in
+                        Menu("MARKERS \(group * 16 + 1)–\(min((group + 1) * 16, session.project.arrangementMarkers.count))") {
+                            ForEach(Array(session.project.arrangementMarkers.dropFirst(group * 16).prefix(16))) { marker in
+                                Button(marker.name) { session.locate(beats: marker.beat) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Menu items for the marker under the press: go to, rename, swap, move, remove.
+    @ViewBuilder private func markerMenu(id: UUID, marker: ArrangementMarker) -> some View {
+        Button("Go to \(marker.name)") { session.locate(beats: marker.beat) }
+        Button("Rename Marker…") {
+            markerToRename = id; markerName = marker.name; showingMarkerRename = true
+        }
+        let ordered = session.project.arrangementMarkers.sorted { $0.beat < $1.beat }
+        let sourceIndex = ordered.firstIndex { $0.id == id } ?? 0
+        let songEnd = session.project.songEndBeats
+        let sourceEnd = sourceIndex + 1 < ordered.count ? ordered[sourceIndex + 1].beat : songEnd
+        let sourceLength = sourceEnd - marker.beat
+        let destinations = Self.swapTargets(ordered, source: id, length: sourceLength, songEnd: songEnd)
+        if !destinations.isEmpty {
+            Menu("Swap Section With") {
+                ForEach(0..<((destinations.count + 15) / 16), id: \.self) { group in
+                    Menu("SECTIONS \(group * 16 + 1)–\(min((group + 1) * 16, destinations.count))") {
+                        ForEach(Array(destinations.dropFirst(group * 16).prefix(16))) { target in
+                            Button("\(target.name) · BAR \(Int(target.beat / beatsPerBar) + 1)") {
+                                session.swapArrangementSections(id, with: target.id)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Move Section To: before any other section (not its own next one), or to the end.
+        let places = Self.moveTargets(ordered, source: id, sourceIndex: sourceIndex)
+        if !places.isEmpty || sourceIndex + 1 < ordered.count {
+            Menu("Move Section To") {
+                ForEach(0..<((places.count + 15) / 16), id: \.self) { group in
+                    Menu("BEFORE \(group * 16 + 1)–\(min((group + 1) * 16, places.count))") {
+                        ForEach(Array(places.dropFirst(group * 16).prefix(16))) { target in
+                            Button("Before \(target.name) · BAR \(Int(target.beat / beatsPerBar) + 1)") {
+                                session.moveArrangementSection(id, before: target.id)
+                            }
+                        }
+                    }
+                }
+                if sourceIndex + 1 < ordered.count {
+                    Button("To the End") { session.moveArrangementSection(id, before: nil) }
+                }
+            }
+        }
+        Button("Remove Marker", role: .destructive) { session.removeArrangementMarker(id) }
+    }
+
+    /// Sections the same length as the source section, which it can swap places with.
+    private static func swapTargets(_ ordered: [ArrangementMarker], source: UUID, length: Double, songEnd: Double) -> [ArrangementMarker] {
+        guard length > 0 else { return [] }
+        var result: [ArrangementMarker] = []
+        for (index, target) in ordered.enumerated() where target.id != source {
+            let end: Double = index + 1 < ordered.count ? ordered[index + 1].beat : songEnd
+            let span: Double = end - target.beat
+            if span > 0 && abs(span - length) < 1e-7 { result.append(target) }
+        }
+        return result
+    }
+
+    /// Sections the source can move in front of: any but itself and the one right after it.
+    private static func moveTargets(_ ordered: [ArrangementMarker], source: UUID, sourceIndex: Int) -> [ArrangementMarker] {
+        var result: [ArrangementMarker] = []
+        for (offset, marker) in ordered.enumerated() where marker.id != source && offset != sourceIndex + 1 {
+            result.append(marker)
+        }
+        return result
+    }
+
+    /// The global chord guide row under the cycle band.
+    @ViewBuilder private func chordRow(cycleH: CGFloat, chordH: CGFloat) -> some View {
+        // The global chord guide uses the same beat map as the clips and bar ticks.
+        // Only visible names become views; the project holds at most 256 events.
+        Rectangle().fill(Hardware.rulerFill.opacity(0.7))
+            .frame(width: width, height: chordH).offset(y: cycleH)
+            .allowsHitTesting(false)
+        ForEach(visibleChords) { chord in
+            Text(chord.name(in: session.project.key))
+                .font(PrecisionHUD.digits(10))
+                .foregroundStyle(Hardware.capBlue)
+                .fixedSize()
+                .offset(x: map.x(chord.beat) + 3, y: cycleH)
+                .allowsHitTesting(false)
+        }
+    }
+
+    /// Chord events whose name starts on screen.
+    private var visibleChords: [ChordTrackEvent] {
+        session.project.chordTrack.filter { (event: ChordTrackEvent) -> Bool in
+            let x: CGFloat = map.x(event.beat)
+            return x >= -40 && x < width
+        }
+    }
+
+    /// The cycle band glows while it is being dragged or an end is under the pointer.
+    private var cycleBandLit: Bool {
+        let dragging: Bool = press?.inCycleRow == true && press?.loc.moved == true
+        return dragging || hoverEnd
+    }
+
+    /// Ticks at the snap's grid, and the full-height ticks under the bar numbers.
+    private func drawTicks(_ context: GraphicsContext, _ size: CGSize, barStep: Int, numbered: [Double], numbersY: CGFloat) {
+        let lineStep = SnapGrid.drawStep(snap, pointsPerBeat: Double(map.pointsPerBeat), beatsPerBar: beatsPerBar)
+        // Numbered bars are every `barStep` bars counted from bar 1 (no set built per frame).
+        let numberedEvery = Double(barStep)
+        // One path per kind of tick, each filled once.
+        var bars = Path(), beats = Path(), fine = Path(), numberedTicks = Path()
+        for b in map.lines(step: lineStep, width: size.width) {
+            let x = map.x(b)
+            if BeatMap.lands(b, on: beatsPerBar) {
+                let bar = (b / beatsPerBar).rounded()
+                if bar.truncatingRemainder(dividingBy: numberedEvery) == 0 { continue }
+                bars.addRect(CGRect(x: x - 0.5, y: size.height - 9, width: 1, height: 9))
+            } else if BeatMap.lands(b, on: 1) {
+                beats.addRect(CGRect(x: x - 0.5, y: size.height - 7, width: 1, height: 7))
+            } else {
+                fine.addRect(CGRect(x: x - 0.5, y: size.height - 4, width: 1, height: 4))
+            }
+        }
+        context.fill(bars, with: .color(Hardware.textSecondary.opacity(0.6)))
+        context.fill(beats, with: .color(Hardware.textSecondary.opacity(0.45)))
+        context.fill(fine, with: .color(Hardware.textSecondary.opacity(0.3)))
+        for b in numbered {
+            numberedTicks.addRect(CGRect(x: map.x(b) - 0.5, y: numbersY, width: 1, height: size.height - numbersY))
+        }
+        context.fill(numberedTicks, with: .color(Hardware.textSecondary))
+    }
+
+    /// One flag per arrangement marker, drawn as a single path.
+    private func drawMarkerFlags(_ context: GraphicsContext, _ size: CGSize, numbersY: CGFloat) {
+        var flags = Path()
+        for marker in session.project.arrangementMarkers {
+            let x = map.x(marker.beat)
+            guard x >= -6 && x <= size.width + 6 else { continue }
+            flags.move(to: CGPoint(x: x - 4, y: numbersY))
+            flags.addLine(to: CGPoint(x: x + 4, y: numbersY))
+            flags.addLine(to: CGPoint(x: x, y: numbersY + 6))
+            flags.closeSubpath()
+        }
+        context.fill(flags, with: .color(Hardware.capBlue))
     }
 
     @ViewBuilder private func chordChoices(at beat: Double, existing: UUID?) -> some View {

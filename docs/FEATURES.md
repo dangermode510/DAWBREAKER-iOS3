@@ -406,6 +406,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 
 **Ruler, cycle and punch**
 
+- iPad compile fix: Tracks ruler menu and drawing split into smaller view builders; ghost note sizes typed explicitly. Next build
 - Cycle ruler; drag the band to move it, grab either end; bigger handles. TestFlight, 6e66d81, 2d60413
 - Every cycle lap plays its first notes and becomes its own take. TestFlight, 858f8c5, a922849
 - Label Punch: punch in / out recording with red locators on its own ruler, drawn and dragged like the cycle. TestFlight, f05319f, d6cec6f, bd7e02c

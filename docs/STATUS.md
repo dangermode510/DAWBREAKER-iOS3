@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-21): iPad build compiles again
+
+- The Tracks ruler's context menu (chords, markers, Swap Section With, Move Section To) and its
+  tick and marker drawing are split into smaller pieces so the iPad compiler can check them; the
+  piano roll's ghost notes use explicit sizes. Nothing looks or works differently.
+
 ## What changed (2026-12-21): Locked sync with drum machines, sequencers and grooveboxes
 
 - **Following an external clock no longer drifts.** With Sync Mode set to **External MIDI Clock**
