@@ -335,18 +335,16 @@ function drawBandHUD(g,F,G,width) {
   const ox = plot.x + 6, oy = plot.y + (plot.ty || 6);
   const [nodeX] = npt(F,band,G);
   const canMove = G_(band.sh), cut = CUT(band.sh), dynamic = canMove && !!band.dy, spectral = dynamic && !!band.sp;
-  const L = 350, TH = dynamic ? 88 : 0, base = L + TH;
-  const h0 = 26 + 92 + 38 + (dynamic ? 52 : 0) + (spectral ? 46 : 0) + 6;
-  // More widens this same card to the right (no second panel): band steps, Invert gain and the
-  // dynamics and spectral settings slide in beside the controls; the card's left edge stays put
-  // unless the graph has no room on the right. It slides open and shut (hudTween, dbface_hud.js).
-  const ms = F.pm || (F.pm = {}), MW = 200;
-  const moreRows = 2 + (canMove ? 1 : 0) + (dynamic ? 3 : 0) + (spectral ? 2 : 0);
-  hudTween(ms,'a',ms.open ? 1 : 0);
-  const m = hudTV(ms.a);
-  if (hudMoving(ms.a)) window.__dbfRepaint && window.__dbfRepaint();
-  const w = base + MW * m, h = h0 + Math.max(0, 26 + 8 + moreRows * 34 + 6 - h0) * m;
-  const xc = cl(nodeX - base / 2, 8, width - base - 8), xo = Math.max(8, Math.min(xc, width - base - MW - 8));
+  // One height for every band. Dynamic and Spectral slide their controls out to the right of the
+  // card, More slides out after them; the card's left edge stays put unless the graph has no room
+  // on the right. Each part slides open and shut (hudTween, dbface_hud.js).
+  const L = 350, DW = 300, SPW = 180, MW = 200, h = 26 + 92 + 38 + 6;
+  const ms = F.pm || (F.pm = {}), ds = F.pd || (F.pd = {});
+  hudTween(ms,'a',ms.open ? 1 : 0); hudTween(ds,'d',dynamic ? 1 : 0); hudTween(ds,'s',spectral ? 1 : 0);
+  const m = hudTV(ms.a), dA = hudTV(ds.d), sA = hudTV(ds.s);
+  if ((hudMoving(ms.a) || hudMoving(ds.d) || hudMoving(ds.s)) && window.__dbfRepaint) window.__dbfRepaint();
+  const dx = L, spx = L + DW * dA, base = spx + SPW * sA, w = base + MW * m;
+  const xc = cl(nodeX - L / 2, 8, width - base - 8), xo = Math.max(8, Math.min(xc, width - base - MW - 8));
   const x = ox + xc + (xo - xc) * m, y = oy + G.ph - h - 8;
   g.save();
   g.translate(-ox,-oy);
@@ -379,40 +377,84 @@ function drawBandHUD(g,F,G,width) {
   hits.push({...more,ns:true,fn:() => { ms.open = +!ms.open; F.ver++; window.__dbfRepaint && window.__dbfRepaint(); }});
   const order = E.bands.map((_,i) => i).sort((a,b) => E.bands[a].f - E.bands[b].f), at = order.indexOf(E.sel);
   const step = d2 => () => { E.sel = order[(at+d2+order.length)%order.length]; E.multi = []; F.ver++; };
-  if (m > .001) {
-    const sx = x + base - (1 - m) * 24, sw2 = MW - 18;
-    g.save(); g.beginPath(); g.roundRect(x, y, w, h, 14); g.clip(); g.globalAlpha = m;
-    sg(g,x+base,y+34,x+base,y+h-12,'rgba(255,255,255,.1)',1);
-    let ry2 = y + 34;
-    const live = ms.open && m > .99;
-    const head = t => { T(g,t,sx+8,ry2+12,11,DIM,'left',600); ry2 += 22; };
-    const key = (text,fn,bx,bw) => { rr(g,bx,ry2,bw,28,8,'rgba(255,255,255,.07)'); T(g,text,bx+bw/2,ry2+14.5,12,INK,'center',600); if (live) hits.push({x:bx,y:ry2,w:bw,h:28,fn}); };
-    const sw = (text,on,fn) => {
-      rr(g,sx+8,ry2,sw2,28,8,on?A(tint,.26):'rgba(255,255,255,.07)');
-      rr(g,sx+16,ry2+7,24,14,7,on?tint:'rgba(255,255,255,.22)');ci(g,on?sx+33:sx+23,ry2+14,5,'#fff');
-      T(g,text,sx+48,ry2+14.5,12,INK,'left',600);
-      if (live) hits.push({x:sx+8,y:ry2,w:sw2,h:28,fn});
-      ry2 += 34;
-    };
-    head((E.sel+1)+' of '+E.bands.length);
-    key('‹ Previous',step(-1),sx+8,(sw2-6)/2); key('Next band ›',step(1),sx+8+(sw2+6)/2,(sw2-6)/2); ry2 += 34;
-    if (canMove) { key('Invert gain',() => { band.g = -band.g; F.ver++; },sx+8,sw2); ry2 += 34; }
-    if (dynamic) {
-      sw('Auto threshold',!!band.au,() => { band.au = +!band.au; F.ver++; });
-      sw('Side chain key',!!band.ex,() => { band.ex = +!band.ex; F.ver++; });
-      T(g,'Trigger',sx+8,ry2+14.5,12,DIM,'left',500);
-      const tw2 = (sw2-60)/2;
-      ['Band','Free'].forEach((t,i) => { const bx = sx+68+i*tw2, on = (band.tf?1:0) === i;
-        rr(g,bx,ry2,tw2-2,28,8,on?A(tint,.3):'rgba(255,255,255,.07)'); T(g,t,bx+tw2/2-1,ry2+14.5,12,on?INK:DIM,'center',600);
-        if (live) hits.push({x:bx,y:ry2,w:tw2-2,h:28,fn:() => { band.tf = i; F.ver++; }}); });
-      ry2 += 34;
-    }
-    if (spectral) {
-      sw('Tilt',!!band.tl,() => { band.tl = +!band.tl; F.ver++; });
-      sw('Resonance',!!band.rs,() => { band.rs = +!band.rs; if (band.rs) band.rg = -Math.abs(band.rg); F.ver++; });
-    }
+  // A part that slides out of the card's right side: it eases in from 24 units to the left, fading
+  // up, clipped to the card, with a hairline on its left edge. Its controls answer while it is open.
+  const part = (left,a,draw) => {
+    if (a <= .001) return;
+    g.save(); g.beginPath(); g.roundRect(x, y, w, h, 14); g.clip(); g.globalAlpha = a;
+    sg(g,x+left,y+34,x+left,y+h-12,'rgba(255,255,255,.1)',1);
+    draw(x + left - (1 - a) * 24);
     g.restore();
-  }
+  };
+  // A key that lights in the band's colour while on.
+  const chip = (bx,by,bw,text,on,fn,live,name) => {
+    rr(g,bx,by,bw,28,8,on?A(tint,.3):'rgba(255,255,255,.07)'); T(g,text,bx+bw/2,by+14.5,11.5,on?INK:DIM,'center',600);
+    if (name) T(g,name,bx+bw/2,by+14,1,'rgba(0,0,0,0)','center');
+    if (live) hits.push({x:bx,y:by,w:bw,h:28,fn});
+  };
+  // A switch row: the pill and its name.
+  const toggle = (bx,by,bw,text,on,fn,live) => {
+    rr(g,bx,by,bw,28,8,on?A(tint,.26):'rgba(255,255,255,.07)');
+    rr(g,bx+8,by+7,24,14,7,on?tint:'rgba(255,255,255,.22)');ci(g,on?bx+25:bx+15,by+14,5,'#fff');
+    T(g,text,bx+40,by+14.5,12,INK,'left',600);
+    if (live) hits.push({x:bx,y:by,w:bw,h:28,fn});
+  };
+  // DYNAMIC: the threshold column, then RANGE, ATTACK and RELEASE (numbers dragged up and down,
+  // a double tap resets), the detector switches and the trigger.
+  part(dx,dA,sx => {
+    const TH = 80, tx = sx, auto = !!band.au;
+    T(g,'Threshold',tx+TH/2,y+40,12,DIM,'center',500);
+    T(g,auto?'Auto':(band.th>0?'+':'')+band.th.toFixed(1).replace('-','−')+' dB',tx+TH/2,y+57,13.5,auto?tint:INK,'center',700);
+    const y0 = y+72, y1 = y+h-12, sxl = tx+18, Y = d => mix(y1,y0,cl((d+80)/80));
+    rr(g,sxl-2,y0,4,y1-y0,2,'rgba(255,255,255,.14)');
+    const ty = Y(band.th);
+    if (!auto) rr(g,sxl-2,ty,4,y1-ty,2,tint);
+    for (let d=0; d>=-72; d-=6) { const yy = Y(d), major = d%24===0; sg(g,sxl+8,yy,sxl+(major?15:12),yy,'rgba(255,255,255,'+(major?.4:.2)+')',1); if (major) T(g,(''+d).replace('-','−'),tx+TH-8,yy,11,DIM,'right',500); }
+    const level = F.st.lv ? F.st.lv[E.sel] : null;
+    if (level != null && level > -80) { const top2 = Y(level); rr(g,sxl+4,top2,3,y1-top2,1.5,A(tint,.8)); if (!auto && top2 < ty) rr(g,sxl+4,top2,3,ty-top2,1.5,HUD_RED); }
+    if (!auto) { g.save();g.shadowColor='rgba(0,0,0,.6)';g.shadowBlur=6;g.shadowOffsetY=2;rr(g,sxl-11,ty-3,22,6,3,'#f5f7fa');g.restore(); }
+    const setThr = (_,__,ly) => { if (band.au) return; const v = Math.round(cl((y1-(y0-10+ly))/(y1-y0))*800)/10-80; if (band.th !== v) { band.th = v; F.ver++; F.dirty = true; } };
+    if (dynamic) hits.push({x:tx,y:y0-10,w:TH,h:y1-y0+20,ptr:{down:setThr,move:setThr,up:setThr}});
+    const nx = tx+TH+4, NW = DW-TH-16, nw = NW/3;
+    sg(g,nx-4,y+34,nx-4,y+h-12,'rgba(255,255,255,.06)',1);
+    [['DYN RANGE','Range'],['ATTACK','Attack'],['RELEASE','Release']].forEach(([label,caption],i) => {
+      const j=F.ix[label],p=F.P[j],cx=nx+nw*(i+.5);
+      T(g,caption,cx,y+40,12,DIM,'center',500);
+      let v = String(show(p,F.n[j]));
+      if (label==='DYN RANGE') v = (band.rg>0?'+':band.rg<0?'−':'')+Math.abs(band.rg).toFixed(1)+' dB';
+      T(g,v,cx,y+60,14.5,label==='DYN RANGE'&&band.rg<0?'#ff8a78':INK,'center',700);
+      if (dynamic) hits.push({x:cx-nw/2,y:y+28,w:nw,h:50,j});
+    });
+    const half = (NW-6)/2, by = y+86;
+    chip(nx,by,half,'Auto threshold',auto,() => { band.au = +!band.au; F.ver++; },dynamic);
+    chip(nx+half+6,by,half,'Side chain key',!!band.ex,() => { band.ex = +!band.ex; F.ver++; },dynamic);
+    T(g,'Trigger',nx,y+134.5,12,DIM,'left',500);
+    const tw2 = (NW-56-6)/2;
+    ['Band','Free'].forEach((t,i) => chip(nx+56+i*(tw2+6),y+120,tw2,t,(band.tf?1:0)===i,() => { band.tf = i; F.ver++; },dynamic,'Trigger: '+t));
+  });
+  // SPECTRAL: DENSITY (a horizontal slider with a triangle grabber), Tilt and Resonance.
+  part(spx,sA,sx => {
+    const x0 = sx+12, x1 = sx+SPW-14, ty = y+70;
+    T(g,'Spectral density',x0-2,y+40,12,DIM,'left',500);
+    T(g,Math.round(band.dn)+'%',x1+2,y+40,13.5,INK,'right',700);
+    rr(g,x0,ty-1.5,x1-x0,3,1.5,'rgba(255,255,255,.16)');
+    const kx = x0+(x1-x0)*band.dn/100;
+    rr(g,x0,ty-1.5,kx-x0,3,1.5,tint);
+    pg(g,[[kx-7,ty-12],[kx+7,ty-12],[kx,ty-1]],'#f5f7fa');
+    T(g,'DENSITY '+Math.round(band.dn)+'%',kx,ty-6,1,'rgba(0,0,0,0)','center');   // the grabber's name, for touch tests and voice control
+    const setDensity = (_,lx) => { const v = Math.round(cl((sx+lx-x0)/(x1-x0))*100); if (band.dn !== v) { band.dn = v; F.ver++; F.dirty = true; } };
+    if (spectral) hits.push({x:sx,y:y+52,w:SPW,h:30,ptr:{down:setDensity,move:setDensity,up:setDensity}});
+    toggle(sx+8,y+86,SPW-16,'Tilt',!!band.tl,() => { band.tl = +!band.tl; F.ver++; },spectral);
+    toggle(sx+8,y+120,SPW-16,'Resonance',!!band.rs,() => { band.rs = +!band.rs; if (band.rs) band.rg = -Math.abs(band.rg); F.ver++; },spectral);
+  });
+  // MORE: band steps and Invert gain.
+  part(base,m,sx => {
+    const sw2 = MW - 18, live = ms.open && m > .99;
+    T(g,(E.sel+1)+' of '+E.bands.length,sx+8,y+46,11,DIM,'left',600);
+    chip(sx+8,y+56,(sw2-6)/2,'‹ Previous',false,step(-1),live);
+    chip(sx+8+(sw2+6)/2,y+56,(sw2-6)/2,'Next band ›',false,step(1),live);
+    if (canMove) chip(sx+8,y+90,sw2,'Invert gain',false,() => { band.g = -band.g; F.ver++; },live);
+  });
   sg(g,x+12,y+26,x+w-12,y+26,'rgba(255,255,255,.1)',1);
   // Rings.
   const cw = (L-24)/3, ry = y+26+56, R = 25;
@@ -480,48 +522,6 @@ function drawBandHUD(g,F,G,width) {
     const bx = x+12+2*(pw2+6);
     rr(g,bx,py,pw2,30,9,'rgba(255,255,255,.07)');T(g,PLN[band.pl],bx+pw2/2-6,py+15.5,12.5,INK,'center',600);pl(g,2,(_,i)=>[bx+pw2-17+i*3.5,py+13+(i===1?3:0)],DIM,1.4);
     hits.push({x:bx,y:py,w:pw2,h:30,ns:true,fn:() => { F.menu = {x:bx, y:py+32, w:150, cols:[pick(PLN,band.pl,i => { band.pl = i; F.ver++; },'Stereo placement')]}; }});
-  }
-  if (dynamic) {
-    // RANGE, ATTACK, RELEASE: numbers dragged up and down (a double tap resets).
-    const ny = py+38;
-    sg(g,x+12,ny,x+L-6,ny,'rgba(255,255,255,.1)',1);
-    [['DYN RANGE','Range'],['ATTACK','Attack'],['RELEASE','Release']].forEach(([label,caption],i) => {
-      const j=F.ix[label],p=F.P[j],cx=x+12+cw*(i+.5);
-      T(g,caption,cx,ny+14,12,DIM,'center',500);
-      let v = String(show(p,F.n[j]));
-      if (label==='DYN RANGE') v = (band.rg>0?'+':band.rg<0?'−':'')+Math.abs(band.rg).toFixed(1)+' dB';
-      T(g,v,cx,ny+34,15.5,label==='DYN RANGE'&&band.rg<0?'#ff8a78':INK,'center',700);
-      hits.push({x:cx-cw/2,y:ny+2,w:cw,h:48,j});
-    });
-    // THRESHOLD: the column on the right.
-    const tx = x+L, top = y+40, bot = y+h-14;
-    sg(g,tx-2,y+40,tx-2,y+h-12,'rgba(255,255,255,.1)',1);
-    const auto = !!band.au;
-    T(g,'Threshold',tx+TH/2-2,top+6,12,DIM,'center',500);
-    T(g,auto?'Auto':(band.th>0?'+':'')+band.th.toFixed(1).replace('-','−')+' dB',tx+TH/2-2,top+26,13.5,auto?tint:INK,'center',700);
-    const y0 = top+46, y1 = bot-4, sxl = tx+18, Y = d => mix(y1,y0,cl((d+80)/80));
-    rr(g,sxl-2,y0,4,y1-y0,2,'rgba(255,255,255,.14)');
-    const ty = Y(band.th);
-    if (!auto) rr(g,sxl-2,ty,4,y1-ty,2,tint);
-    for (let d=0; d>=-72; d-=6) { const yy = Y(d), major = d%12===0; sg(g,sxl+8,yy,sxl+(major?15:12),yy,'rgba(255,255,255,'+(major?.4:.2)+')',1); if (major) T(g,(''+d).replace('-','−'),tx+TH-10,yy,11,DIM,'right',500); }
-    const level = F.st.lv ? F.st.lv[E.sel] : null;
-    if (level != null && level > -80) { const top2 = Y(level); rr(g,sxl+4,top2,3,y1-top2,1.5,A(tint,.8)); if (!auto && top2 < ty) rr(g,sxl+4,top2,3,ty-top2,1.5,HUD_RED); }
-    if (!auto) { g.save();g.shadowColor='rgba(0,0,0,.6)';g.shadowBlur=6;g.shadowOffsetY=2;rr(g,sxl-11,ty-3,22,6,3,'#f5f7fa');g.restore(); }
-    const setThr = (_,__,ly) => { if (band.au) return; const v = Math.round(cl((y1-(y0-10+ly))/(y1-y0))*800)/10-80; if (band.th !== v) { band.th = v; F.ver++; F.dirty = true; } };
-    hits.push({x:tx,y:y0-10,w:TH,h:y1-y0+20,ptr:{down:setThr,move:setThr,up:setThr}});
-  }
-  if (spectral) {
-    // DENSITY: a horizontal slider with a triangle grabber.
-    const sy = py+38+52, x0 = x+22, x1 = x+L-16, ty = sy+30;
-    T(g,'Spectral density',x0-2,sy+12,12.5,INK,'left',500);
-    T(g,Math.round(band.dn)+'%',x1+2,sy+12,13.5,INK,'right',700);
-    rr(g,x0,ty-1.5,x1-x0,3,1.5,'rgba(255,255,255,.16)');
-    const kx = x0+(x1-x0)*band.dn/100;
-    rr(g,x0,ty-1.5,kx-x0,3,1.5,tint);
-    pg(g,[[kx-7,ty-12],[kx+7,ty-12],[kx,ty-1]],'#f5f7fa');
-    T(g,'DENSITY '+Math.round(band.dn)+'%',kx,ty-6,1,'rgba(0,0,0,0)','center');   // the grabber's name, for touch tests and voice control
-    const setDensity = (_,lx) => { const v = Math.round(cl((x+lx-x0)/(x1-x0))*100); if (band.dn !== v) { band.dn = v; F.ver++; F.dirty = true; } };
-    hits.push({x,y:sy,w:L,h:44,ptr:{down:setDensity,move:setDensity,up:setDensity}});
   }
   g.restore();
 }

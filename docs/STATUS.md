@@ -8,6 +8,16 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-21): PRISM EQ dynamic and spectral controls slide out to the right
+
+- In **PRISM EQ**, the band card keeps one height. Turning on **Dynamic** slides the dynamics out to
+  the right of the card: the **Threshold** slider with its live level, **Range**, **Attack** and
+  **Release**, **Auto threshold**, **Side chain key** and **Trigger** (Band / Free).
+- Turning on **Spectral** slides its part out after that: **Spectral density**, **Tilt** and
+  **Resonance**.
+- **More** slides out last, with the band steps and **Invert gain**. The card's left edge stays
+  where it is unless the graph has no room on the right; every part slides open and shut.
+
 ## What changed (2026-12-21): PITCHLINE notes edited one by one, controls in a HUD
 
 - On the **NOTES** page of PITCHLINE (and TUNE), pick notes and change each one on its own: tap a
