@@ -63,6 +63,13 @@ struct NoteTuneRegionMap {
     }
 }
 
+/// The keys a NOTES page takes while it was touched last (Session.noteKeys): each answers false
+/// when the key is not the page's now (nothing picked), so the window with the key focus has it.
+final class NoteKeyRoute {
+    var arrow: (ArrowKey, _ shift: Bool, _ option: Bool) -> Bool = { _, _, _ in false }
+    var selectAll: () -> Bool = { false }
+}
+
 extension Session {
     static let tuneTypeID = "danger.tune"
     /// The plug-ins that edit their track's notes: TUNE (a NOTES page) and PITCHLINE (its face's screen).

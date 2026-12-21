@@ -229,6 +229,61 @@ report("Double tap: TIME back / DRIFT straight→sung / VIBRATO flat→sung",
 report("Double tap: FORMANT and LEVEL back to 0", fgBack ? "yes" : "no")
 require(timeBack && driftFlat < sungDrift * 0.3 && driftBack && vibFlat < sungVib * 0.45 && vibBack && fgBack, "double taps")
 
+print("3. Note HUD and keys (Editors/NoteHUD.swift)")
+// Every ring writes what it reads, from its first step to its last, on one note or many.
+var ringMiss: [String] = []
+for p in NoteParam.allCases {
+    let r = p.range
+    for t in [0.0, 0.01, 0.37, 0.5, 1.0] {
+        let v = r.lowerBound + t * (r.upperBound - r.lowerBound)
+        var n = n0
+        p.apply(v, from: n0, primary: n0, to: &n)
+        if abs(p.value(n) - v) > 1e-9 { ringMiss.append("\(p.rawValue) \(v) reads \(p.value(n))") }
+    }
+}
+report("Rings read back what they set (7 rings × 5 places)", ringMiss.isEmpty ? "all" : ringMiss.joined(separator: ", "))
+require(ringMiss.isEmpty, "HUD rings: \(ringMiss)")
+// Pitch and Time move every picked note alike; the rest set one value on all of them.
+var chord = n1; chord.pitchShift = 0.5; chord.move = 0.02
+var moved = chord
+NoteParam.pitch.apply(2, from: chord, primary: n0, to: &moved)
+NoteParam.time.apply(0.05, from: moved, primary: n0, to: &moved)
+var drifted = chord
+NoteParam.drift.apply(0.25, from: chord, primary: n0, to: &drifted)
+report("Pitch +2 / Time +50 ms on a second picked note (was +0.5 st, +20 ms)", "\(f(moved.pitchShift, 2)) st, \(f(moved.move * 1000, 0)) ms; Drift sets \(f(drifted.drift, 2))")
+require(abs(moved.pitchShift - 2.5) < 1e-9 && abs(moved.move - 0.07) < 1e-9 && drifted.drift == 0.25, "HUD relative rings")
+// The Pitch ring lands the note to the cent: +0.37 st heard as +0.37 st.
+let fine = render(edited(0) { NoteParam.pitch.apply(0.37, from: $0, primary: $0, to: &$0) })
+let fineHeard = midi(fine, 0.25, 0.6, near: n0.pitch + 0.37) - n0.pitch
+report("Pitch ring +0.37 st heard as", "\(f(fineHeard * 100, 1)) c")
+require(abs(fineHeard - 0.37) < 0.03, "HUD Pitch +0.37: \(fineHeard)")
+// ↑ ↓ and ▲ ▼: snap off moves exactly a semitone (cents kept); semitone snap lands on the next
+// note; scale snap on the next note of the scale; ⇧ an octave exactly.
+var up = doc; up.nudgePitch([ids[0]], steps: 1, snap: false)
+var upSnap = doc; upSnap.nudgePitch([ids[0]], steps: 1, snap: true)
+var downSnap = doc; downSnap.nudgePitch([ids[0]], steps: -1, snap: true)
+var upScale = doc; upScale.nudgePitch([ids[0]], steps: 1, snap: true, mask: cMinor)
+var oct = doc; oct.nudgePitch([ids[0]], steps: 12, snap: false)
+let ups = [up, upSnap, downSnap, upScale, oct].map { $0.notes[0].targetPitch }
+report("A3 +30 c: ↑ free / ↑ semi / ↓ semi / ↑ C minor (B♭) / ⇧↑", ups.map { f($0, 2) }.joined(separator: " / "))
+require(abs(ups[0] - (n0.pitch + 1)) < 1e-9 && ups[1] == 58 && ups[2] == 57 && ups[3] == 58 && abs(ups[4] - (n0.pitch + 12)) < 1e-9,
+        "nudge: \(ups)")
+let upHeard = midi(render(upSnap), 0.25, 0.6, near: 58)
+report("↑ semi heard at", "\(f(upHeard, 3)) (58)")
+require(abs(upHeard - 58) < 0.05, "↑ heard at \(upHeard)")
+// The HUD sits under the notes; with no room under, beside them; never over a picked note.
+let area = CGSize(width: 800, height: 400), hudBox = CGSize(width: 372, height: 150)
+let mid = CGRect(x: 100, y: 120, width: 80, height: 14)
+let low = CGRect(x: 100, y: 330, width: 80, height: 14)
+let lowRight = CGRect(x: 600, y: 330, width: 150, height: 14)
+let placed = [[mid], [low], [lowRight], [mid, low]].map { NoteHUDPlace.origin(notes: $0, hud: hudBox, area: area)! }
+let covers = zip([[mid], [low], [lowRight], [mid, low]], placed).contains { notes, o in
+    notes.contains { $0.intersects(CGRect(origin: o, size: hudBox)) }
+}
+let gone = NoteHUDPlace.origin(notes: [CGRect(x: 900, y: 10, width: 40, height: 14)], hud: hudBox, area: area)
+report("HUD under / beside right / beside left / under a chord; off screen", placed.map { "(\(Int($0.x)), \(Int($0.y)))" }.joined(separator: " ") + "; \(gone == nil ? "hidden" : "shown")")
+require(!covers && placed[0].y > mid.maxY && placed[1].x > low.maxX && placed[2].x + hudBox.width < lowRight.minX && gone == nil, "HUD place: \(placed)")
+
 print(String(format: "audit took %.0f s", Date().timeIntervalSince(start)))
 if failures.isEmpty { print("notespage: all limits met") } else {
     print("notespage: \(failures.count) limits missed")

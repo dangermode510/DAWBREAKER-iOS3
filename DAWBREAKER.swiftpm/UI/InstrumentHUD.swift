@@ -313,8 +313,9 @@ struct FaceHUDLayout<Display: View, Below: View>: View {
     }
 }
 
-/// The HUD's glass: the panel colour nearly opaque over the display, a hint of the accent, a rim, a shadow.
-private struct FaceHUDGlass: ViewModifier {
+/// The HUD's glass: the panel colour nearly opaque over the display, a hint of the accent, a rim, a
+/// shadow. Shared with the note HUD (Editors/NoteHUD.swift).
+struct FaceHUDGlass: ViewModifier {
     @PaletteWatch() private var palette: ColorPalette
     @Environment(\.faceAccent) private var accent
 
@@ -512,7 +513,7 @@ struct FaceHUDKey: View {
     }
 }
 
-private extension View {
+extension View {
     /// A key's touch area grows to a finger's 44 pt without changing how big it is drawn or laid out.
     func fingerTouch() -> some View {
         modifier(FingerTouch())
