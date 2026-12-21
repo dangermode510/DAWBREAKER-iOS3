@@ -26,10 +26,11 @@ import smf  # noqa: E402
 DEFAULT_OUT = os.path.normpath(os.path.join(here, "..", "..", "DAWBREAKER.swiftpm", "Resources", "MIDIPatterns"))
 INDEX = "MIDIPatterns.json"
 
-# Pack genre → Library genre, where the pack's name can't be used.
+# Pack genre → Library genre, where the pack's name can't be used. The keys are the pack's own
+# folder names, read from the input and never shown in the app.
 GENRE_NAMES = {
-    "Motown": "Sixties Soul",
-    "Classical Inspired": "Classical",
+    "Motown": "Sixties Soul",  # names-check: input folder name, mapped away on import
+    "Classical Inspired": "Classical",  # names-check: input folder name, mapped away on import
 }
 
 
