@@ -650,6 +650,10 @@ struct AppRecordingPane: View {
                     SettingsChoice(options: MIDIOverlapMode.cycleOffCases, selected: app.overlapCycleOff, label: \.rawValue) { app.overlapCycleOff = $0; session.appSettingsChanged() }
                 }
             }
+            SettingsSection(header: "Input Quantize",
+                            footer: "On: each recorded MIDI note starts on the nearest line of the Tracks area's Snap when it is a fixed value (a step, beat or bar setting), its length kept. Line, Cell and (none) keep the timing as played. In the piano roll, Main follows the same snap.") {
+                SettingsRow(title: "Quantize Recorded MIDI to Main Snap", last: true) { SettingsSwitch(isOn: session.appBinding(\.inputQuantize)) }
+            }
             SettingsSection(header: "Chase",
                             footer: "On: press Play or locate while a note is still held and that note plays, the way it does when you start in the middle of it. Off: only notes that begin within 50 ms of the playhead are picked up.") {
                 SettingsRow(title: "Chase Notes", last: true) { SettingsSwitch(isOn: session.appBinding(\.chaseNotes)) }

@@ -491,8 +491,8 @@ struct PianoRollView: View {
                 // Line / Cell follow the zoom: only this menu watches it (Session.rollZoom).
                 Watching(session.rollZoom) {
                     Menu {
-                        SnapMenuItems(selection: $session.editorSnap, includeMain: true) { $0.readout(beatsPerBar: session.beatsPerBar, lineBeats: lineStep) }
-                    } label: { altChip(altSnapLabel, width: 92) }
+                        SnapMenuItems(selection: $session.editorSnap, includeMain: true, lineBeats: lineStep, beatsPerBar: session.beatsPerBar)
+                    } label: { altChip(altSnapLabel, width: 104) }
                     .accessibilityLabel("Snap")
                 }
                 AltKeyMenu(face: false)
@@ -598,8 +598,7 @@ struct PianoRollView: View {
     }
 
     private var altSnapLabel: String {
-        let v = session.editorSnap == .main ? session.arrangeSnap : session.editorSnap
-        return v.followsZoom ? ZoomGrid.label(snapStep, beatsPerBar: session.beatsPerBar) : (session.editorSnap == .main ? "Main" : session.editorSnap.label)
+        session.editorSnap.chip(resolved: session.rollSnapValue, beatsPerBar: session.beatsPerBar, lineBeats: lineStep)
     }
 
     private func altChip(_ text: String, width: CGFloat, lit: Bool = false) -> some View {

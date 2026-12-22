@@ -249,9 +249,8 @@ struct TracksAreaView: View {
                 // changes. Fixed step/beat/bar choices remain deliberately fixed.
                 Watching(session.arrangeScroll) {
                     Menu {
-                        SnapMenuItems(selection: $session.arrangeSnap, includeMain: false) { v in
-                            v.readout(beatsPerBar: session.beatsPerBar, lineBeats: session.arrangementLineBeats)
-                        }
+                        SnapMenuItems(selection: $session.arrangeSnap, includeMain: false,
+                                      lineBeats: session.arrangementLineBeats, beatsPerBar: session.beatsPerBar)
                         Section("Drag") {
                             ForEach(DragEditMode.allCases) { mode in
                                 Button { session.dragEditMode = mode } label: {
@@ -287,15 +286,11 @@ struct TracksAreaView: View {
     }
 
     private var snapLabel: String {
-        // Smart snap follows both pinch and zoom-key changes: Bar / 1/4 / 1/16...
-        // A manually chosen fixed resolution (Step, Beat, Bar) stays fixed.
+        // Line and Cell follow both pinch and zoom-key changes ("Line 1/16", "Cell Bar");
+        // a fixed resolution (Step, Beat, Bar) stays fixed.
         if session.dragEditMode == .slip { return "Slip" }
         if session.dragEditMode == .spot { return "Spot " + session.arrangementSnapReadout }
-        switch session.arrangeSnap {
-        case .line: return "Smart " + session.arrangementSnapReadout
-        case .cell: return "Fine " + session.arrangementSnapReadout
-        default: return session.arrangementSnapReadout
-        }
+        return session.arrangementSnapReadout
     }
 
     /// The Select key's glyph: a dashed square.

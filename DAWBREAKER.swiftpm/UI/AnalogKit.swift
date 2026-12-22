@@ -247,34 +247,33 @@ extension TrackColor {
     }
 }
 
-// MARK: - Snap menu (FL-style list, shared by the arrangement and the piano roll)
+// MARK: - Snap menu (shared by the Tracks area, the piano roll and the audio editor)
 
+/// The snap list in one order everywhere: Main (editors only), Line, Cell, (none), then the fixed
+/// lengths in sections, each fine to coarse, with its note value: Steps, Step Triplets, Beats,
+/// Beat Triplets, Bars. Line and Cell show what the zoom has made them.
 struct SnapMenuItems: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var selection: SnapValue
     let includeMain: Bool
-    /// What Line / Cell come to at the view's current zoom ("1/16"), shown beside them.
-    var adaptiveValue: (SnapValue) -> String? = { _ in nil }
+    /// The grid line the window draws at its zoom, and the bar length (Line / Cell values).
+    let lineBeats: Double
+    let beatsPerBar: Double
 
     var body: some View {
-        if includeMain { item(.main) }
-        Section { ForEach(SnapValue.adaptive) { item($0) } }
-        Section("Steps") { ForEach(SnapValue.steps) { item($0) } }
-        Section("Beats") { ForEach(SnapValue.beats) { item($0) } }
-        Section("Bars") { ForEach(SnapValue.bars) { item($0) } }
+        Section {
+            if includeMain { item(.main, detail: "Tracks snap") }
+            ForEach(SnapValue.adaptive) { v in
+                item(v, detail: v.followsZoom ? ZoomGrid.label(v.beats(beatsPerBar: beatsPerBar, lineBeats: lineBeats), beatsPerBar: beatsPerBar) : nil)
+            }
+        }
+        ForEach(SnapValue.menuGroups) { group in
+            Section(group.title) { ForEach(group.values) { item($0, detail: $0.noteValue) } }
+        }
     }
 
-    private func item(_ v: SnapValue) -> some View {
-        let note = v.followsZoom ? adaptiveValue(v) : v.noteValue
-        // "Line" used to hide the actual smart behavior. Make the two zoom-
-        // sensitive choices explicit; manual step/beat/bar settings stay fixed.
-        let name: String
-        switch v {
-        case .line: name = "Smart (Zoom)"
-        case .cell: name = "Smart Fine (Zoom)"
-        default: name = v.label
-        }
-        let title = note.map { "\(name)  (\($0))" } ?? name
+    private func item(_ v: SnapValue, detail: String?) -> some View {
+        let title = detail.map { "\(v.label)  (\($0))" } ?? v.label
         return Button {
             selection = v
         } label: {

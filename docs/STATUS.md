@@ -8,6 +8,25 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-22): Snap modes and a tidier Snap menu
+
+- Snap now has five kinds of setting, in the same order in every Snap menu (Tracks area, piano
+  roll, audio editor):
+  - **Main** (piano roll and audio editor): follows the Tracks area's Snap.
+  - **Line**: moves and edits land on the nearest grid line; the line gets finer as you zoom in.
+  - **Cell**: the same zoom grid, but an event goes to the start of the cell it falls in. Moving
+    notes, the notes jump as the pointer crosses into the next cell.
+  - **(none)**: free placement.
+  - **Fixed lengths**: steps, beats and bars.
+- The fixed lengths are grouped as Steps, Step Triplets, Beats, Beat Triplets and Bars, each running
+  from finest to coarsest with its note value beside it. 1/4 beat is gone because it was the same
+  length as Step.
+- The Snap key reads what it is doing: "Line 1/16", "Cell Bar", "1/2 step", or "Main Beat" in an
+  editor that follows the Tracks area.
+- New in Settings › App › Recording: **Input Quantize**. With it on, recorded MIDI notes start on
+  the Tracks area's Snap when that Snap is a fixed step, beat or bar value. Note lengths stay as
+  played, and Line, Cell and (none) keep the timing as played.
+
 ## What changed (2026-12-22): Native audio core
 
 - The tube amps, SVT and PRE AMP now run their 2x oversampling in a new native C++ audio core.

@@ -50,6 +50,9 @@ enum CopyDragSelfTest {
         check(NoteDragShift.beats(drag: -5, step: 0.25, earliestStart: 1.62) == -1.62,
               "R COPY DRAG: the group stops at the clip start with its spacing kept")
         check(NoteDragShift.beats(drag: 0.37, step: 0, earliestStart: 0) == 0.37, "R COPY DRAG: with no grid the drag is followed exactly")
+        check(NoteDragShift.beats(drag: 0.2, step: 1, earliestStart: 0, snap: .cell, grab: 2.9) == 1
+              && NoteDragShift.beats(drag: 0.8, step: 1, earliestStart: 0, snap: .cell, grab: 2.1) == 0,
+              "R COPY DRAG: with Cell the notes move as the finger crosses into the next cell")
 
         // Automation from one parameter onto another: same place in the range, same beats.
         let pts = [AutomationPoint(beat: 4, value: 1), AutomationPoint(beat: 0, value: -1), AutomationPoint(beat: 2, value: 0)]
