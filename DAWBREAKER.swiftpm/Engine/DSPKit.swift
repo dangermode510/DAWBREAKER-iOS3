@@ -86,6 +86,41 @@ struct DAWBiquadPair {
     }
 }
 
+/// A fixed chain of stereo biquads (one `DAWBiquadPair` each) that runs a block at a time in the
+/// native core (Native/Filters.cpp: sample by sample through every section, bit-identical to
+/// calling `process` on each in turn). The pairs live side by side in memory allocated once here.
+final class DAWBiquadChain {
+    private let pairs: UnsafeMutablePointer<DAWBiquadPair>
+    let count: Int
+    /// Every section on.
+    let all: UInt
+
+    init(count: Int) {
+        precondition(count > 0 && count <= UInt.bitWidth)
+        pairs = .allocate(capacity: count)
+        pairs.initialize(repeating: DAWBiquadPair(), count: count)
+        self.count = count
+        all = count == UInt.bitWidth ? ~0 : (1 << UInt(count)) - 1
+    }
+    deinit { pairs.deinitialize(count: count); pairs.deallocate() }
+
+    subscript(_ i: Int) -> DAWBiquadPair {
+        unsafeAddress { UnsafePointer(pairs + i) }
+        unsafeMutableAddress { pairs + i }
+    }
+    func reset() { for i in 0..<count { pairs[i].reset() } }
+
+    /// Runs the sections whose bit is set in `mask` (bit 0 = section 0), in order, over `n`
+    /// samples of both channels in place.
+    @inline(__always) func run(_ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>, _ n: Int, mask: UInt) {
+        guard n > 0, mask != 0 else { return }
+        daw_biquad_pair_cascade(pairs, mask, left, right, n)
+    }
+    @inline(__always) func run(_ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>, _ n: Int) {
+        run(left, right, n, mask: all)
+    }
+}
+
 /// A stereo pair of the same filter.
 struct DAWStereoBiquad {
     var l = DAWBiquad(), r = DAWBiquad()

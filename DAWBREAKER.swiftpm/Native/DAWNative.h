@@ -30,6 +30,20 @@ void daw_os2x_upsample(const float *coef, float *ring, long *index,
 void daw_os2x_downsample(const float *coef, float *ring, long *index,
                          const float *in2x, float *y, long count);
 
+/// DAWBiquadPair (Engine/DSPKit.swift): the pairs stored side by side at `pairs` (72 bytes each: a
+/// DAWBiquad, then the SIMD2 history x1 x2 y1 y2) whose bit is set in `mask` (bit 0 = first pair),
+/// one after another in index order, over both channels of `n` samples in place.
+void daw_biquad_pair_cascade(void *pairs, unsigned long mask, float *left, float *right, long n);
+
+/// PrismSection (Engine/PrismEQDSP.swift): `count` sections stored side by side (36 bytes each:
+/// Bool firstOrder, g k a1 a2 a3 m0 m1 m2), one after another over `x` in place. `lanes`: one
+/// PrismSection.Lane (ic1, ic2) per section.
+void daw_svf_cascade(const void *sections, long count, float *x, long n, void *lanes);
+
+/// The same over both channels: `lanesLeft` / `lanesRight` hold each channel's lanes.
+void daw_svf_cascade2(const void *sections, long count, float *left, float *right, long n,
+                      void *lanesLeft, void *lanesRight);
+
 #ifdef __cplusplus
 }
 #endif

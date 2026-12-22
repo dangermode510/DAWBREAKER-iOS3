@@ -503,7 +503,7 @@ final class FinisherDSP: KitEffectDSP {
     /// Gating blocks heard by LISTEN (one every 100 ms: 27 minutes).
     static let maxBlocks = 16_384
     /// ASSIST's six bands, left and right side by side (one SIMD2 a band), in fixed storage.
-    private let eq = KitStore(repeating: DAWBiquadPair(), count: 6)
+    private let eq = DAWBiquadChain(count: 6)
     /// The six band gains (× EQ AMOUNT) and CHARACTER the shelves were last set for (fixed
     /// storage: compared and refreshed without allocating on the audio thread).
     private var eqKey = [Double](repeating: .nan, count: 7)
@@ -541,7 +541,7 @@ final class FinisherDSP: KitEffectDSP {
     private var envCount = 0, envStep = 480, envFrames = 0
     private var envMax: Float = 0, envSum = 0.0, envLevels = 0.0
     private var detector = Finisher.Detector()
-    deinit { blocks.deallocate(); envPeak.deallocate(); envPower.deallocate(); envLevel.deallocate(); dryL.free(); dryR.free(); eq.free() }
+    deinit { blocks.deallocate(); envPeak.deallocate(); envPower.deallocate(); envLevel.deallocate(); dryL.free(); dryR.free() }
     private(set) var blockCount = 0
     private var listenBlocks = KitLoudnessBlocks()
     private var heardFrames = 0
@@ -581,7 +581,7 @@ final class FinisherDSP: KitEffectDSP {
     }
 
     func reset() {
-        for b in 0..<6 { eq[b].reset() }
+        eq.reset()
         glue.reset()
         glueRamp.snap(); widthRamp.snap(); inputRamp.snap(); outputRamp.snap(); matchRamp.snap()
         dynamics.reset(); exciter.reset(); imager.reset(); maximizer.reset()
@@ -700,11 +700,10 @@ final class FinisherDSP: KitEffectDSP {
         // The per-sample state in locals (no exclusive-access check per write), written back after.
         var glueRamp = self.glueRamp, glue = self.glue
         defer { self.glueRamp = glueRamp; self.glue = glue }
+        eq.run(block.left, block.right, block.frames)
         for i in 0..<block.frames {
-            var x = SIMD2(block.left[i], block.right[i])
             let glueAmt = glueRamp.next()
-            for b in 0..<6 { x = eq[b].process(x) }
-            var l = x.x, r = x.y
+            var l = block.left[i], r = block.right[i]
             if glueAmt > 0 {
                 let c = Finisher.glueCurve(glueAmt)
                 let g = glue.gain(level: max(abs(l), abs(r)), thresholdDB: c.threshold, ratio: c.ratio, kneeDB: Finisher.glueKneeDB)
