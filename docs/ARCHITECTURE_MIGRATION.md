@@ -127,14 +127,44 @@ What the audit found in the existing architecture:
   0.1 dB) failed exactly the 12 settings of the four amps that use it (BRITISH TUBE LEAD, FLEXI
   AMP, PRE AMP, SVT CLASSIC); the other 291 module settings stayed identical.
 
+### Stage 3: shared EQ filters (2026-12-22)
+
+- **`Native/Filters.cpp`**: two cascade kernels, run sample by sample through every section
+  with the state in registers (each section's arithmetic unchanged, so bit-identical; a section
+  can start on a sample while the one before it finishes, which the section-at-a-time Swift loop
+  could not overlap).
+  - `daw_svf_cascade` / `daw_svf_cascade2`: PRISM EQ's band sections (`PrismSection`, first- and
+    second-order ZDF). `PrismEQProcessor.runChain` makes one call per band (stereo, left, right,
+    mid or side). The Swift mono `PrismSection.run` is gone; `run2` stays for `VintageEQDSP`
+    (the saturation step's file) and `tick` stays as the reference.
+  - `daw_biquad_pair_cascade`: `DAWBiquadChain` (Engine/DSPKit.swift), a fixed chain of
+    `DAWBiquadPair`s side by side; a bit mask picks the sections that run. Users: SCULPT (flat
+    bands left out by the mask, as before), DESK (HIGH PASS after its one-pole, LOW PASS, four
+    bands, then the gate and compressor per sample), HERITAGE (four bands, then the transformer),
+    FINISHER's ASSIST EQ (six bands). DESK and HERITAGE ran two scalar `DAWBiquad`s per filter
+    before; the pair's lanes do the same arithmetic, so they are bit-identical too.
+- **Proof** (`tools/native/filters.swift`): six signals, uneven blocks, coefficients moving
+  every block, four section masks, 1 to 11 PRISM sections (more than one native pass), against
+  `DAWBiquadPair.process`, `DAWStereoBiquad` and `PrismSection.tick`: all bit-identical. Memory
+  layouts the C++ reads (DAWBiquad 36, DAWBiquadPair 72, PrismSection 36, Lane 8 bytes) checked
+  on both sides (`static_assert`, `MemoryLayout`). Sound lock (`SL_PART="modules stock"`)
+  unchanged.
+- **Timing** (256-frame stereo blocks, % of one core at 48 kHz, same box): 4-band EQ (SCULPT)
+  Swift `SIMD2` 0.096 % → C++ 0.077 % (−20 %); 6-section EQ (DESK, FINISHER) 0.235 % → 0.146 %
+  (−38 %); PRISM EQ 4 stereo bands × 2 sections 0.339 % → 0.227 % (−33 %).
+- `tools/prism/check.sh` now links the native core; R NATIVE fails any check script that compiles
+  `DSPKit.swift` or `PrismEQDSP.swift` without `tools/native/swiftc`.
+- Left for their own steps: the per-sample biquads inside saturating loops (amps, FXDrive, Vintage
+  EQ, MIC CHECK, delays and reverbs), where the filter sits between non-linear stages in one
+  sample loop; they move with those effects' block rewrites.
+
 ## Next steps (in order)
 
 1. **Per-sample oversampling users → block form, then C++**: `FXDrive` (tape, overdrive, edge,
    clipper), `VintageEQDSP` (tube, graphic, console), `SuperSamplerDSP`, `MicCheckDSP`. Each
    needs its waveshaper moved inside a block call. Bit-identity is checked against today's
    Swift.
-2. **Shared filters**: `DAWBiquad` / `DAWBiquadPair` cascades as block kernels (PRISM EQ dynamic
-   bands, SCULPT, Vintage EQ networks). The A/B above suggests about 25 % on these.
+2. ~~**Shared filters**~~ done (Stage 3 above).
 3. **Instrument voices**: MS26 voice lanes (`Stock/MS26/MSMS26VoiceLanes.swift`, ~0.5–0.65 %,
    goal 0.25 %), Q-Sampler voices (LP24 + drive at 2.7 % is the one over the cap).
 4. **Mixer core**: channel strip gain/pan/send sums in `AudioGraph` (block kernels over
