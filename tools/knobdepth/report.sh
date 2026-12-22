@@ -10,6 +10,7 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 app="$here/../../DAWBREAKER.swiftpm"
 swiftc=${SWIFTC:-swiftc}
+case "$swiftc" in */native/swiftc) ;; *) export DAW_SWIFTC="$swiftc"; swiftc="$here/../native/swiftc" ;; esac   # links the native C++ core
 work=$(mktemp -d)
 # The cpu check's stubs and lifted engine pieces.
 sed -n "/cat > \"\$work\/stubs.swift\" <<'SWIFT'/,/^SWIFT\$/p" "$here/../cpu/check.sh" | sed '1d;$d' > "$work/stubs.swift"

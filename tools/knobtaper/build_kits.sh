@@ -5,12 +5,13 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 app="$here/../../DAWBREAKER.swiftpm"
 swiftc=${SWIFTC:-swiftc}
+case "$swiftc" in */native/swiftc) ;; *) export DAW_SWIFTC="$swiftc"; swiftc="$here/../native/swiftc" ;; esac   # links the native C++ core
 work=$1
 sh "$here/../paramdisplay/lift.sh" "$app" > "$work/paramdisplay.swift"
 sed -n "/cat > \"\$work\/stubs.swift\" <<'SWIFT'/,/^SWIFT\$/p" "$here/../kit/check.sh" | sed '1d;$d' | grep -v '^enum PanReadout' > "$work/stubs.swift"
 awk '/^enum PanReadout/,/^}/' "$app/UI/AnalogKit.swift" >> "$work/stubs.swift"   # the real pan readout
 awk '/^extension MusicalKey \{/{skip=1} !skip{print} skip&&/^}$/{skip=0}' "$app/Model/Scales.swift" > "$work/Scales.swift"
-cp "$here/kits_main.swift" "$work/main.swift"
+cp "${KT_MAIN:-$here/kits_main.swift}" "$work/main.swift"
 "$swiftc" -O -wmo -swift-version 5 -module-name KnobTaperKits -o "$work/kits" "$work/stubs.swift" "$work/main.swift" "$here/taper.swift" "$here/../knobdepth/measure.swift" \
     "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
     "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PitchCorrection.swift" "$work/Scales.swift" "$app/Engine/VectorOps.swift" "$app"/Engine/Kit/*.swift \

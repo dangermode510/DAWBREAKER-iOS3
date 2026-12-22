@@ -1,0 +1,701 @@
+LOCK	ms26/INIT	poly	97853275ce7a2611@-8.0 30db3a82cd083d91@-2.4
+LOCK	ms26/1 ANALOG / Copper Sub	poly	4bf464e8d75cd9e5@-7.6 cbc2445b26266575@1.0
+LOCK	ms26/2 ANALOG / Valve Bass	poly	548f7e9d1d95ef35@-6.5 9fa3df514d105bf9@2.3
+LOCK	ms26/3 ANALOG / Iron Floor	poly	6ddebe6711604f71@-6.9 ceed3d605f57e345@2.4
+LOCK	ms26/4 ANALOG / Pulse Weight	poly	126a5699cc0e0fad@-6.9 fbe576e587575159@2.4
+LOCK	ms26/5 ANALOG / Dark Current	poly	0fe4623406697239@-8.6 26fa80d24a52e1cd@1.1
+LOCK	ms26/6 ANALOG / Resonant Low	poly	356dec0f97286981@-7.4 267e124dde609fdd@1.6
+LOCK	ms26/7 ANALOG / Tube Pressure	poly	5d434fde19abd3b1@-6.9 2d048db7b6354fc5@1.9
+LOCK	ms26/8 ANALOG / Brown Wire	poly	0fe5fe5b51a23211@-8.3 98c9a2fd1136fce9@-0.4
+LOCK	ms26/9 ANALOG / Deep Relay	poly	5cb5d7b7531cc23d@-6.5 c8186f0695ebbc89@1.4
+LOCK	ms26/10 ANALOG / Heavy Coil	poly	3123e8a74ec216a5@-7.0 b21f9e75831364ed@1.5
+LOCK	ms26/11 ANALOG / Hot Needle	poly	c20c0d87b424ddcd@-6.6 4ce560938b876969@3.0
+LOCK	ms26/12 ANALOG / Brass Signal	poly	b396192fd5435dd1@-7.5 190590f857549ef1@2.3
+LOCK	ms26/13 ANALOG / Voltage Lead	poly	3fe9a811d020796d@-6.1 b7db2b7add38b089@3.3
+LOCK	ms26/14 ANALOG / Amber Line	poly	156c2af1e8bbac95@-7.5 0bd1d1bce0f2fd29@1.1
+LOCK	ms26/15 ANALOG / Edge Runner	poly	cb1248ee93018d11@-6.7 fb3656d11cbd9e29@3.0
+LOCK	ms26/16 ANALOG / Glass Wire	poly	ac78615b9e9985f1@-6.9 65d2914a7d7f9429@0.3
+LOCK	ms26/17 ANALOG / Burning Rail	poly	956a0338b8e593d1@-6.5 b17d4684a6d866ad@3.0
+LOCK	ms26/18 ANALOG / Arc Pointer	poly	a2979355f6e0a526@-7.0 8082836d40cf3522@2.5
+LOCK	ms26/19 ANALOG / Bright Current	poly	8a587d268a197221@-6.8 b6a87c48d11216fd@2.8
+LOCK	ms26/20 ANALOG / Mono Torch	poly	ebfaefe1ff9330bd@-6.8 c3adb7108bee9499@2.8
+LOCK	ms26/21 ANALOG / Short Circuit	poly	5819bab952172e3d@-11.5 5d122a98c276b89d@1.6
+LOCK	ms26/22 ANALOG / Copper Pluck	poly	e8652146c8d0e7c5@-11.6 1272a89ded86a9b9@2.5
+LOCK	ms26/23 ANALOG / Dry Contact	poly	c63f97d79767408d@-11.6 735b6fc89aad81c9@2.5
+LOCK	ms26/24 ANALOG / Spring Pin	poly	16db156e967a5fa5@-9.5 ce12b007d412e989@2.8
+LOCK	ms26/25 ANALOG / Tiny Relay	poly	25693eff2ecb18f9@-12.7 165e70d49d17efb5@-1.5
+LOCK	ms26/26 ANALOG / Hard Tap	poly	e4dd9c8fe501f6c1@-11.4 5a26fbf980594795@4.3
+LOCK	ms26/27 ANALOG / Muted Wire	poly	55add4b1462d8755@-12.2 4e222c38ecf80c61@-0.5
+LOCK	ms26/28 ANALOG / Pulse Pick	poly	8db4d510dbd66eb9@-11.2 2bda62a080507cb1@4.0
+LOCK	ms26/29 ANALOG / Knock Point	poly	e05f5f5b059b9131@-11.7 03a5b311a185d32d@2.2
+LOCK	ms26/30 ANALOG / Fast Valve	poly	251521b11e13feb9@-11.8 6441b1dcd9848431@-0.1
+LOCK	ms26/31 ANALOG / Dust Keys	poly	6527c816b327d809@-7.7 e5d11863e106e12d@2.7
+LOCK	ms26/32 ANALOG / Warm Contact	poly	ce56f660568f6d61@-13.8 b877c866d4a933ad@-4.3
+LOCK	ms26/33 ANALOG / Brown Ivory	poly	7ea6065af9f93c59@-8.9 328581bfdcee61d1@0.8
+LOCK	ms26/34 ANALOG / Soft Relay	poly	88f93862921f8274@-9.4 169115ac1195e2bf@1.6
+LOCK	ms26/35 ANALOG / Vintage Glass	poly	c0331ac68863996d@-7.9 43044d3f27d491b1@1.0
+LOCK	ms26/36 ANALOG / Round Key	poly	feb6901dd93f8ec1@-6.9 02fe44ab295098e1@3.2
+LOCK	ms26/37 ANALOG / Quiet Circuit	poly	581869b1f7f84e50@-11.1 9c03261ba42550c2@-0.6
+LOCK	ms26/38 ANALOG / Amber Keys	poly	3b30251d418b52ed@-7.3 9adfea9ae1f656dd@2.7
+LOCK	ms26/39 ANALOG / Mellow Plate	poly	263ff86b30594325@-9.4 f23f59d4d0989a35@1.4
+LOCK	ms26/40 ANALOG / Old Current	poly	8623a78b735422c5@-6.9 2c7e0b6f5716d9e9@3.1
+LOCK	ms26/41 ANALOG / Velvet Voltage	poly	a3d701b8cb8d54c0@-12.5 0e993db18e55c7ce@-13.0
+LOCK	ms26/42 ANALOG / Slow Arc	poly	c413c1d3b86de780@-17.3 c273d4ba1e779963@-19.0
+LOCK	ms26/43 ANALOG / Copper Cloud	poly	5222e4a074814b15@-10.8 5547d290257c6f25@-9.8
+LOCK	ms26/44 ANALOG / Warm Machine	poly	664613c72dfa333d@-11.3 f2b87da6ed84404d@-11.5
+LOCK	ms26/45 ANALOG / Night Panel	poly	34dfc53d250b4881@-11.4 109c07998be5eafd@-11.4
+LOCK	ms26/46 ANALOG / Soft Current	poly	e499f7451247cf85@-11.3 1d63b1493ced8079@-12.5
+LOCK	ms26/47 ANALOG / Faded Brass	poly	4a67d3bd923500a9@-13.2 b02588d3df30e635@-12.9
+LOCK	ms26/48 ANALOG / Analog Air	poly	89e3eec580635561@-15.0 84347ae5d344ccd9@-15.0
+LOCK	ms26/49 ANALOG / Low Horizon	poly	a83c08b3388507d9@-11.2 3e53133148131b1d@-15.5
+LOCK	ms26/50 ANALOG / Valve Bloom	poly	bb845652a1a394d1@-20.9 9b5b29081a1814cd@-21.3
+LOCK	ms26/51 ANALOG / Horn Circuit	poly	9e0178f845c28229@-7.2 54fe9b3c92e30941@3.0
+LOCK	ms26/52 ANALOG / Copper Brass	poly	130aa6de09a48801@-7.8 76d232831a6f17b5@0.6
+LOCK	ms26/53 ANALOG / Wide Valve	poly	bb6a9775fd0c373a@-7.6 e41aa27968a163d0@2.2
+LOCK	ms26/54 ANALOG / Burnished Stack	poly	a4f070ea528785e9@-8.4 501575b2f9d453e5@2.7
+LOCK	ms26/55 ANALOG / Vintage Stab	poly	faca004ba0b78a29@-11.8 18cf983a5ab93c79@0.0
+LOCK	ms26/56 ANALOG / Warm Section	poly	07a94a8ee1ca2675@-6.7 1eb3eaa37ff2e341@2.9
+LOCK	ms26/57 ANALOG / Round Horn	poly	56688eed891d614d@-16.1 fcfb928b5dd1d335@-7.4
+LOCK	ms26/58 ANALOG / Power Brass	poly	bca7ad0a269e7e55@-7.3 06c97f813750e415@0.5
+LOCK	ms26/59 ANALOG / Dark Brass	poly	3e8c883ffdeb44b5@-6.5 3c28477485a79cd1@3.6
+LOCK	ms26/60 ANALOG / Tube Ensemble	poly	6db2070870b0414f@-8.0 6765eef50db87d7f@0.0
+LOCK	ms26/61 ANALOG / Clock Drift	poly	0c860d37eca6a13d@-8.2 1c2336f5277b3cbd@1.1
+LOCK	ms26/62 ANALOG / Relay Motion	poly	f6980a38ecdd0b69@-9.1 9077acc4a2b317c0@2.6
+LOCK	ms26/63 ANALOG / Pulse Engine	poly	9b74788298b2f1c1@-7.8 ce7487eb3b440e05@1.8
+LOCK	ms26/64 ANALOG / Rotor Line	poly	b56285100b70de1d@-7.6 09926cd6ad25e815@2.7
+LOCK	ms26/65 ANALOG / Slow Sequence	poly	3b38f289fd1d9ca5@-8.9 28031a64027b60bd@2.5
+LOCK	ms26/66 ANALOG / Voltage Walk	poly	4f79b7aa0291cb50@-8.8 03c4953823300175@-0.7
+LOCK	ms26/67 ANALOG / Mechanical Tide	poly	280d371a5f1bbba9@-6.7 4890f03fc3fbfd51@-2.2
+LOCK	ms26/68 ANALOG / Modular Step	poly	52e025892ab20091@-7.6 6fdbf270d74592f5@2.8
+LOCK	ms26/69 ANALOG / Current Loop	poly	7ac221ba590d330d@-8.1 c2c3d646b9355a59@2.3
+LOCK	ms26/70 ANALOG / Circuit Runner	poly	12f9ed0367259667@-9.4 8093421e25007922@0.8
+LOCK	ms26/71 ANALOG / Iron Drone	poly	4d29b36583a1c50d@-15.8 df261c04b054569d@-14.6
+LOCK	ms26/72 ANALOG / Deep Machine	poly	5c91f55347d7f6cd@-15.0 c949c12ea3d2350d@-13.9
+LOCK	ms26/73 ANALOG / Black Current	poly	2f3f2662ca84905d@-15.1 386ad33a13b1beed@-14.0
+LOCK	ms26/74 ANALOG / Long Coil	poly	09b4ab19c9977969@-15.7 4e257b0c07eecf42@-14.9
+LOCK	ms26/75 ANALOG / Factory Air	poly	eaf7e05cec320011@-19.7 ae8a57c7e384f7cd@-19.9
+LOCK	ms26/76 ANALOG / Static Chamber	poly	a3ad3ecf294bb7fe@-15.7 6b4824fcf62e26d4@-15.1
+LOCK	ms26/77 ANALOG / Heavy Voltage	poly	471b73643584d0f1@-15.3 690a48d6fd2e02bd@-14.1
+LOCK	ms26/78 ANALOG / Dark Relay	poly	ef2939eb6a6f5b35@-15.7 87832291beafc119@-15.1
+LOCK	ms26/79 ANALOG / Rust Horizon	poly	737a2f9053c8dab5@-15.0 f182efa80f0092ad@-13.9
+LOCK	ms26/80 ANALOG / Endless Valve	poly	542c6d1a35547375@-15.6 ef7f42fd8cafbc96@-16.2
+LOCK	ms26/81 ANALOG / Circuit Kick	poly	ebaed18acb3a7699@-14.0 020d200b69b92559@-2.3
+LOCK	ms26/82 ANALOG / Metal Tick	poly	327c3b77a12b1b11@-15.3 543f6a6ab70c8839@-7.8
+LOCK	ms26/83 ANALOG / Noise Snap	poly	53db79f176be7aad@-12.9 bebc39731203cc05@1.7
+LOCK	ms26/84 ANALOG / Relay Hit	poly	5ae7a815954262ad@-11.6 a7a49517eec76009@0.9
+LOCK	ms26/85 ANALOG / Voltage Tom	poly	4c28b977bad85091@-13.0 f117fe0d184f856d@0.2
+LOCK	ms26/86 ANALOG / Dry Click	poly	7e0b0d553f2b249d@-13.5 b454336b32847f79@0.8
+LOCK	ms26/87 ANALOG / Wire Drum	poly	2225eac58e47b2f1@-12.2 65049aaa4594289d@0.7
+LOCK	ms26/88 ANALOG / Pulse Knock	poly	ae1e1c157b81f3fd@-11.6 def46b39788333c1@1.0
+LOCK	ms26/89 ANALOG / Copper Hat	poly	0557626a6eba745e@-19.5 ddec3c00365b5567@-5.0
+LOCK	ms26/90 ANALOG / Analog Perc	poly	d8b70ca40e2d1935@-13.6 9d193cc9774c6c11@0.4
+LOCK	ms26/91 ANALOG / Broken Relay	poly	50c22941b7164262@-5.3 91f4e270084f7cc3@2.6
+LOCK	ms26/92 ANALOG / Radio Arc	poly	859396936202f239@-5.6 cc64fc6aec286f29@2.5
+LOCK	ms26/93 ANALOG / Voltage Dust	poly	f4d3009fe6995fad@-5.8 c852540fb10d179d@2.0
+LOCK	ms26/94 ANALOG / Wire Rain	poly	a4b8233b9c75325d@-5.6 03a7c17c9ff5726d@2.7
+LOCK	ms26/95 ANALOG / Circuit Wind	poly	977a69c897d97e05@-10.4 883bfebd98c6aa4d@-1.6
+LOCK	ms26/96 ANALOG / Static Door	poly	976b9f3eedf1a4bd@-5.9 a7ac63356eac2241@-0.5
+LOCK	ms26/97 ANALOG / Machine Sweep	poly	bd6efc9cae525165@-9.3 ec269c727585523d@-0.8
+LOCK	ms26/98 ANALOG / Coil Burst	poly	da0a15ac2e2c5f55@-4.9 6bfb0e029c6b6919@2.7
+LOCK	ms26/99 ANALOG / Feedback Hall	poly	7193f6aa52cec955@-6.6 4e56c6ae233da129@-4.7
+LOCK	ms26/100 ANALOG / Power Drop	poly	54988784c9fe8f39@-5.3 f9918569f418610d@2.2
+LOCK	ms26/101 WEST COAST / Boulevard Sub	poly	4c2971a0a17af129@-10.1 b2deb245baeeb2fd@-1.6
+LOCK	ms26/102 WEST COAST / Palm Low	poly	1dc48a75049e32b1@-9.4 5af946faf703c03d@-0.6
+LOCK	ms26/103 WEST COAST / Sunset Weight	poly	a1209c1dbe579881@-6.9 065f36934142d5e1@2.4
+LOCK	ms26/104 WEST COAST / Coast Pressure	poly	ef489a47eb99865d@-7.5 558e4da3b0b2ae95@2.3
+LOCK	ms26/105 WEST COAST / Crenshaw Low	poly	bac991049a3d874d@-11.0 f8d326ad985228dd@-1.9
+LOCK	ms26/106 WEST COAST / Pacific Sub	poly	8d140c97c71acc15@-10.6 f2e96be6ce5372c9@-2.4
+LOCK	ms26/107 WEST COAST / Night Cruise	poly	73d25bb53f4156fd@-9.1 eaf8b583d4be4b81@-0.7
+LOCK	ms26/108 WEST COAST / West Low	poly	1a91b2dac2d2370d@-8.4 bc97822e1e3986b1@1.4
+LOCK	ms26/109 WEST COAST / Chrome Trunk	poly	172348a43ad0e1b5@-9.3 bff785566dd92719@-0.4
+LOCK	ms26/110 WEST COAST / Curb Rumble	poly	2ae3b29b3afbeb35@-9.5 37de41ba331361bd@-2.1
+LOCK	ms26/111 WEST COAST / Sunset Glide	poly	70c8e14cfa2aaa1d@-6.0 70602a43c6dd933d@2.8
+LOCK	ms26/112 WEST COAST / Palm Glide	poly	885eb93d6622b0b5@-8.3 cc3bd0b1f609cf91@-0.3
+LOCK	ms26/113 WEST COAST / Chrome Slide	poly	4e0cd0ea96a41379@-5.5 d7813ee0dadc3839@3.2
+LOCK	ms26/114 WEST COAST / Coastline Lead	poly	db48f2e123c697e5@-7.2 ec7921e369e6d9b1@2.4
+LOCK	ms26/115 WEST COAST / Boulevard Bend	poly	2e94a27f3bd647fd@-6.3 e58d31ec18192745@3.3
+LOCK	ms26/116 WEST COAST / Night Rider	poly	5b5e39da689f033a@-7.3 343f6c86c714b2b3@2.6
+LOCK	ms26/117 WEST COAST / Pacific Glide	poly	09b8ce92c39de21d@-6.5 136797d7616ae739@2.7
+LOCK	ms26/118 WEST COAST / Street Light Lead	poly	fbb74d30c644ce99@-5.2 bb81e4856a0b8069@3.1
+LOCK	ms26/119 WEST COAST / Candy Slide	poly	4eb8c4640df881b1@-5.8 7f9b0729811b15b9@2.6
+LOCK	ms26/120 WEST COAST / Lowrider Lead	poly	0b799e0f348d22d9@-6.2 43342a2421ae78c1@2.8
+LOCK	ms26/121 WEST COAST / Coast Whistle	poly	1efbfebf324a43ed@-7.7 cbf9dcec18056521@1.2
+LOCK	ms26/122 WEST COAST / Palm Whistle	poly	b31729e863c5041d@-7.3 672777cd9005cf49@0.7
+LOCK	ms26/123 WEST COAST / Highway Whistle	poly	1bfa7639e71d4a62@-7.3 dd8765b3023ce60e@1.2
+LOCK	ms26/124 WEST COAST / Sunset Tone	poly	2b276f28cb697391@-7.4 0b6bb455ac31b2fd@-1.9
+LOCK	ms26/125 WEST COAST / Airline Lead	poly	d8f5d940b376bb45@-7.7 67ef752d700dbe75@1.3
+LOCK	ms26/126 WEST COAST / Pacific Air	poly	d8728ed4eeab8b48@-6.7 6e8562c36c9b5fd3@2.4
+LOCK	ms26/127 WEST COAST / Bright Coast	poly	8dcb2f6054168025@-6.0 9572963a947d4249@2.4
+LOCK	ms26/128 WEST COAST / Skyline Whistle	poly	c7d442f3f8e8ef39@-7.5 69843d4512ae112d@0.4
+LOCK	ms26/129 WEST COAST / Chrome Air	poly	ef56a56289790025@-8.3 77468dd5f11ed771@-0.3
+LOCK	ms26/130 WEST COAST / West Breeze	poly	af163a8d134dc6b1@-8.0 c1413e82cea74219@-4.6
+LOCK	ms26/131 WEST COAST / Coast Keys	poly	547b041df99182c9@-7.1 8d1361dad45efc79@2.3
+LOCK	ms26/132 WEST COAST / Sunset EP	poly	c5ea4098093270bd@-8.1 f7f02f4ad2c1dd0d@2.0
+LOCK	ms26/133 WEST COAST / Palm Keys	poly	2d86473ba3f81e79@-9.1 81b69874b96b147d@1.6
+LOCK	ms26/134 WEST COAST / Boulevard Chime	poly	2d335357c797359d@-8.3 63b95bd95c7e3355@0.4
+LOCK	ms26/135 WEST COAST / Pacific Keys	poly	81f204d3ef4c3f6a@-8.6 e7d779be7ee3c2bc@2.3
+LOCK	ms26/136 WEST COAST / Warm Cruise	poly	c02e22e423dbfdf9@-9.5 a3dd24fe23e9cdd9@1.5
+LOCK	ms26/137 WEST COAST / Night Keys	poly	aac334c77614b915@-7.0 cc3e2356600949f1@3.0
+LOCK	ms26/138 WEST COAST / Chrome EP	poly	3bf38d9e284280c1@-8.9 974e8f18ebff1fd1@1.6
+LOCK	ms26/139 WEST COAST / Golden Keys	poly	c26a9f5c62ff259d@-6.7 b8b3bd7cf00ead79@3.5
+LOCK	ms26/140 WEST COAST / Street Ivory	poly	4ee1d1e3bc89190d@-9.3 7135de15b4908f59@1.0
+LOCK	ms26/141 WEST COAST / Palm Bell	poly	eb1bdc26766f1531@-5.5 a7f1561803fd2535@1.3
+LOCK	ms26/142 WEST COAST / Sunset Bell	poly	80b442c251c3ff2d@-5.5 fa4f94065fae8211@1.2
+LOCK	ms26/143 WEST COAST / Chrome Bell	poly	47f1b6b7d47b18dd@-4.4 a0b2a78ba93a6e8d@2.9
+LOCK	ms26/144 WEST COAST / Coast Chime	poly	fd634109321c453f@-9.0 11595fd8ce72203f@0.6
+LOCK	ms26/145 WEST COAST / Boulevard Bell	poly	6fbc926017f014d9@-4.8 6d33a8c98dc2f1e1@2.2
+LOCK	ms26/146 WEST COAST / Pacific Bell	poly	f92fc86cd071127e@-6.5 ea14860f6f56d7f3@1.1
+LOCK	ms26/147 WEST COAST / Night Chime	poly	f69c14f19f7f2a41@-5.1 2ec79cecc9ce4af9@2.5
+LOCK	ms26/148 WEST COAST / Golden Bell	poly	1d3bd69576fcaca1@-4.9 a27a9bd4b988a625@2.1
+LOCK	ms26/149 WEST COAST / Street Bell	poly	d5a0cdf06183d95d@-3.7 307014baa21584c5@3.6
+LOCK	ms26/150 WEST COAST / West Glass	poly	41e9c6f5ae13ba35@-10.7 4725108892488bed@-0.3
+LOCK	ms26/151 WEST COAST / Palm Pluck	poly	9574123a4e91c295@-12.6 da8262cd309750a5@1.2
+LOCK	ms26/152 WEST COAST / Sunset Pluck	poly	4b7f28cae525a105@-11.2 85759f2a83c0d199@3.4
+LOCK	ms26/153 WEST COAST / Coast Pick	poly	500b40c8bb490725@-11.8 ef21b0eb5ad3cced@3.6
+LOCK	ms26/154 WEST COAST / Chrome Pluck	poly	916ffcf982d97bb5@-11.8 2cbbcf4516206309@1.9
+LOCK	ms26/155 WEST COAST / Boulevard Pick	poly	b1b2ecf98646e69d@-11.2 5819770a794a580d@2.8
+LOCK	ms26/156 WEST COAST / Pacific Pluck	poly	ae7c76adcd1293f9@-10.5 02bfee3993cfd515@2.5
+LOCK	ms26/157 WEST COAST / Night Pluck	poly	5ec30442bd9c8fd9@-11.9 aeb6cab0e6336849@0.0
+LOCK	ms26/158 WEST COAST / Candy Pick	poly	614f1df3ef1d8d59@-14.1 b6e413d8fcdbf245@-0.4
+LOCK	ms26/159 WEST COAST / Street Pluck	poly	957decdb61dff4c1@-12.6 367efa11f3948279@1.2
+LOCK	ms26/160 WEST COAST / West Snap	poly	1d4127eafcb05621@-11.7 bf3817311648d4bd@1.8
+LOCK	ms26/161 WEST COAST / Pacific Pad	poly	fb363ce99511f9ba@-12.3 cf68cd8427f858ab@-14.0
+LOCK	ms26/162 WEST COAST / Sunset Haze	poly	60b8aa632b772d69@-11.3 4278fdcd41a39da9@-13.2
+LOCK	ms26/163 WEST COAST / Palm Air	poly	c61a7be1cf0f4e51@-15.5 3b7aa61574488c4d@-15.2
+LOCK	ms26/164 WEST COAST / Boulevard Pad	poly	577422144cb14b75@-10.7 c9e2b2a42064beb5@-10.1
+LOCK	ms26/165 WEST COAST / Golden Coast	poly	50e6ca98adb135f1@-12.3 c876de09cb37164d@-11.8
+LOCK	ms26/166 WEST COAST / Night Drive Pad	poly	5a97d4a69ad4d5bd@-12.1 8d2550a7530bf031@-11.7
+LOCK	ms26/167 WEST COAST / Chrome Cloud	poly	74545c3520d4577b@-11.5 2712ac5f3f7a8594@-11.8
+LOCK	ms26/168 WEST COAST / Warm Pacific	poly	041e2324a19f3015@-11.8 24a59302a29b978d@-12.0
+LOCK	ms26/169 WEST COAST / City Glow	poly	8386094795f651e9@-7.5 4241e2db1438009d@-10.4
+LOCK	ms26/170 WEST COAST / West Horizon	poly	933e5eb194b97ee5@-10.7 5286cf04c5656551@-10.7
+LOCK	ms26/171 WEST COAST / Coast Chord	poly	795985a4eeaa9941@-8.7 c180e00c8d2df755@2.8
+LOCK	ms26/172 WEST COAST / Sunset Stab	poly	90e73f9eca294e39@-10.3 50c43bf16a924189@2.2
+LOCK	ms26/173 WEST COAST / Palm Chord	poly	44dbed840f667c25@-8.8 18761c254362c80d@2.8
+LOCK	ms26/174 WEST COAST / Boulevard Stack	poly	dcea297fc16e3b17@-6.8 ac9ed53f3f064093@3.4
+LOCK	ms26/175 WEST COAST / Pacific Stab	poly	4410c22d1f2941bd@-11.4 fba5a3bfc00d9a1d@1.9
+LOCK	ms26/176 WEST COAST / Night Chord	poly	462396c6938cf115@-9.4 9bd960fc6426b07d@1.2
+LOCK	ms26/177 WEST COAST / Chrome Chord	poly	d1caf7a8a117ec05@-8.2 2bd074e14db2d479@2.6
+LOCK	ms26/178 WEST COAST / Golden Stack	poly	c21a1e366ad05b65@-9.1 1f835f0ca9a402fd@0.7
+LOCK	ms26/179 WEST COAST / Street Chord	poly	7ed189bb745218f9@-8.7 3398f8c54a82ad31@1.5
+LOCK	ms26/180 WEST COAST / West Stab	poly	733a36bccd240a29@-11.7 a4c42e21da8832ad@2.7
+LOCK	ms26/181 WEST COAST / Palm Funk	poly	c1d83e44990ba285@-7.5 0727ced49035fc0d@1.7
+LOCK	ms26/182 WEST COAST / Coast Bounce	poly	87873a3cf3c59725@-8.6 a84c2487321a5461@1.6
+LOCK	ms26/183 WEST COAST / Sunset Funk	poly	143fa2fa78a74e8d@-7.3 5be50c7a5425628d@1.7
+LOCK	ms26/184 WEST COAST / Chrome Bass	poly	83187c147e8e0861@-7.3 4d8e50eac4f53bf1@1.6
+LOCK	ms26/185 WEST COAST / Boulevard Funk	poly	f259d2ccbed14695@-7.2 d08d38efdf385d8d@1.4
+LOCK	ms26/186 WEST COAST / Pacific Bounce	poly	79a30703fd3c5465@-8.2 8e063fe289513835@0.5
+LOCK	ms26/187 WEST COAST / Night Funk	poly	36804b572d01ccbd@-8.0 052343803d611cf1@-1.5
+LOCK	ms26/188 WEST COAST / Candy Bass	poly	5d321bab92727cfd@-8.2 900061d298bc7879@1.6
+LOCK	ms26/189 WEST COAST / Street Bounce	poly	9bb8dbc154e6fff9@-7.8 2c228a920b705655@1.2
+LOCK	ms26/190 WEST COAST / West Funk	poly	7c9f248ac23f2bad@-7.6 040f60b0f647ed21@1.7
+LOCK	ms26/191 WEST COAST / Siren Coast	poly	83f59b8edd2a1195@-5.0 5a94ffa927601e9d@2.4
+LOCK	ms26/192 WEST COAST / Street Sweep	poly	31cb328f174eac21@-6.5 0e809eb048eda589@2.6
+LOCK	ms26/193 WEST COAST / Palm Noise	poly	117aa0abb53e4f59@-11.9 795b59979132d687@-0.6
+LOCK	ms26/194 WEST COAST / Boulevard FX	poly	b83398bb7a56d50d@-4.7 75a870f2ab546db9@3.4
+LOCK	ms26/195 WEST COAST / Pacific Drop	poly	200b3491670f1fb9@-5.2 12eaf3ccb9c0a34d@2.2
+LOCK	ms26/196 WEST COAST / Night Siren	poly	cb42f7af59365db1@-5.3 66e386a877264397@3.4
+LOCK	ms26/197 WEST COAST / Chrome Sweep	poly	4841bc3501be2109@-5.8 6fdf48544e70488d@2.9
+LOCK	ms26/198 WEST COAST / City Signal	poly	bbdfa5250016608d@-4.6 b40150983dd71915@3.5
+LOCK	ms26/199 WEST COAST / West Alarm	poly	41aad9f4132203b1@-4.7 2958c8d8841ac851@3.1
+LOCK	ms26/200 WEST COAST / Sunset FX	poly	e5294c68492f0771@-11.4 36791b8601e61bc1@-10.6
+LOCK	ms26/201 TRAP / Long 808	poly	b5205a963cb95e15@-6.6 149b0b3845118fa9@-0.2
+LOCK	ms26/202 TRAP / Dirty 808	poly	d4cbcdde2ae70109@-7.5 af2e212e0b811211@2.4
+LOCK	ms26/203 TRAP / Slide 808	poly	1978cfc4ebff2c91@-7.4 afb4d1b7168a45d5@-0.6
+LOCK	ms26/204 TRAP / Punch 808	poly	03ccb2d5bca51185@-9.4 b3e9f4893415c2a9@-0.4
+LOCK	ms26/205 TRAP / Hollow 808	poly	9af9621d2970e045@-7.9 e4f93dc93eb746dd@0.2
+LOCK	ms26/206 TRAP / Growl 808	poly	8e4d32c3e71d147d@-8.1 95f30b57177d3c7d@-0.1
+LOCK	ms26/207 TRAP / Round 808	poly	75d8b90a28edcead@-7.9 c77d9ddf42c91c35@-0.3
+LOCK	ms26/208 TRAP / Knock 808	poly	4a8d28aeb81ed535@-10.1 25d03f104510b065@-0.6
+LOCK	ms26/209 TRAP / Detroit 808	poly	90f0659a80d29dc9@-8.6 aff9c64057618ad9@1.3
+LOCK	ms26/210 TRAP / Mud 808	poly	be2e527a68a3d3c5@-7.2 94980e8eb877a82d@0.9
+LOCK	ms26/211 TRAP / Ice Lead	poly	33600b8be6e61171@-11.2 b2f8062a142b7441@-1.6
+LOCK	ms26/212 TRAP / Haunted Flute	poly	352d40df5f55e839@-7.4 9fc90286c1151995@0.9
+LOCK	ms26/213 TRAP / Siren Saw	poly	1614506386798179@-12.4 4f5f5c38b9b46911@-3.2
+LOCK	ms26/214 TRAP / Dark Whistle	poly	f3398c73886d454c@-8.2 8ce3266f9fbaed24@1.2
+LOCK	ms26/215 TRAP / Plugg Lead	poly	7945fadd90c35071@-6.9 14ecd174c6cb5c8d@2.6
+LOCK	ms26/216 TRAP / Rage Lead	poly	82e0a76b3bc80851@-5.4 243f9eb6f0d3c7e1@3.3
+LOCK	ms26/217 TRAP / Glass Lead	poly	0d7243fc07246bf5@-6.7 f77dd6ae760be449@3.0
+LOCK	ms26/218 TRAP / Pluto Lead	poly	94f65b585dbdebbc@-7.1 ffefe68838c39d3b@3.0
+LOCK	ms26/219 TRAP / Hypno Lead	poly	71a59cb1365b22ad@-6.1 9a85cd17b8739591@3.4
+LOCK	ms26/220 TRAP / Night Saw	poly	f08234ac6b864999@-6.9 e2fb4d0908ae4d25@2.9
+LOCK	ms26/221 TRAP / Dark Bell	poly	31f447e47a7886c9@-7.5 b758fa8d364b6f45@2.4
+LOCK	ms26/222 TRAP / Music Box	poly	7d3a159463ba9e1d@-10.7 a7cee6148cd653f5@1.8
+LOCK	ms26/223 TRAP / Horror Chime	poly	e2b6719d7a63006a@-8.4 1fdd4fdec4882d7f@1.8
+LOCK	ms26/224 TRAP / Glock Trap	poly	6486b37be6686929@-9.3 aec4d579e14d121d@3.0
+LOCK	ms26/225 TRAP / Crystal Pluck Bell	poly	9e849f0ff79887d9@-5.7 065079b692eac8d9@0.9
+LOCK	ms26/226 TRAP / Lo-Fi Bell	poly	2e4a609dce46f249@-6.7 9a7eb39f6be30995@2.9
+LOCK	ms26/227 TRAP / Toy Bell	poly	e5eb4913c9014621@-11.6 bda7854f84276b05@1.8
+LOCK	ms26/228 TRAP / Ghost Bell	poly	3f24090837e9cd9d@-6.9 fec2c00114d6e798@2.0
+LOCK	ms26/229 TRAP / Ice Bell	poly	81afcb24ef6d00fd@-7.8 df2ac49763c4dd31@0.7
+LOCK	ms26/230 TRAP / Minor Bell	poly	07cca8cffbe2b1e9@-6.4 c50a72d9d4ae9249@1.9
+LOCK	ms26/231 TRAP / Cold Pad	poly	049f789fcbbe0949@-14.1 8a2ef9e44cbf3f8d@-13.7
+LOCK	ms26/232 TRAP / Choir Dark	poly	f74602ebae1332c0@-15.1 ed2ac65e478e9516@-15.4
+LOCK	ms26/233 TRAP / Haze Pad	poly	5fc9eeeda77d1300@-15.5 168d5f719eae610c@-15.7
+LOCK	ms26/234 TRAP / Opium Pad	poly	d82720759cbd2801@-15.7 07992b53888d3ce9@-21.4
+LOCK	ms26/235 TRAP / Fog Strings	poly	d40275aeebdf0d01@-14.8 455200b62dea5505@-15.6
+LOCK	ms26/236 TRAP / Minor Swell	poly	5dbb9d4cdf3223ed@-19.5 2336f47ad3d5d1b1@-19.1
+LOCK	ms26/237 TRAP / Space Trap	poly	d38b614f5657d24f@-15.2 12237481d31216ce@-14.4
+LOCK	ms26/238 TRAP / Velvet Dark	poly	db35b42257877791@-17.3 b7366f600d5f8375@-22.4
+LOCK	ms26/239 TRAP / Abyss Pad	poly	bf2cf038461c9809@-15.4 778d479a31f3c8f9@-13.4
+LOCK	ms26/240 TRAP / Neon Rain	poly	9945887763a427ae@-16.7 351c27403cc4b44f@-17.3
+LOCK	ms26/241 TRAP / Trap Pluck	poly	3fb6aadc4ee0b211@-12.4 e96894a5a52025a5@2.1
+LOCK	ms26/242 TRAP / Arp Zap	poly	9f679db535aaf96d@-13.5 5e5f6d0c29ec6729@-0.4
+LOCK	ms26/243 TRAP / Harp Trap	poly	59605049e7d7214d@-9.3 a884ec7af9993071@1.2
+LOCK	ms26/244 TRAP / Kalimba Cut	poly	60d3e21db6d06031@-11.4 707dbffddca0b8c9@2.6
+LOCK	ms26/245 TRAP / Guitar Loop	poly	18f2bc8ca83c7ef5@-9.9 e9cd938d2534896d@2.9
+LOCK	ms26/246 TRAP / Synth Koto	poly	7ed6d4f10008fec5@-11.8 51ef532abfc08d89@2.3
+LOCK	ms26/247 TRAP / Pizz Trap	poly	57cf69b633f016f5@-11.3 a3edb4a100a22f79@3.1
+LOCK	ms26/248 TRAP / Bounce Pluck	poly	6e05602e4a7bc3a1@-9.9 9114a0bc5eb4f5b1@-1.3
+LOCK	ms26/249 TRAP / Flip Pluck	poly	c819985ddc8ce585@-12.4 00ec62a93e2ae0e1@1.8
+LOCK	ms26/250 TRAP / Late Pluck	poly	e1be1127c9b57778@-12.3 1ff38e1c9e2955a6@-0.1
+LOCK	ms26/251 R&B / Velvet Keys	poly	7e6f8b47db9403e5@-7.3 d91fa2da30d0ae21@2.5
+LOCK	ms26/252 R&B / Tine Keys	poly	f2692b99f549b269@-9.0 563a11367417fead@1.4
+LOCK	ms26/253 R&B / Late Night EP	poly	e7221b30e11ea4eb@-7.2 9aed6d7c8398a70e@2.3
+LOCK	ms26/254 R&B / Soul Organ	poly	68d22af804bff8d5@-6.4 9c3f685580648671@2.3
+LOCK	ms26/255 R&B / Neo Clav	poly	9256ba4f7e17bd95@-9.9 912c778415239831@2.5
+LOCK	ms26/256 R&B / Dusty Keys	poly	7ba0395aac0b6b69@-7.2 69f98e522ab32d51@2.6
+LOCK	ms26/257 R&B / Bright EP	poly	00742e62c2055105@-8.0 0910d5184c8a44a5@2.1
+LOCK	ms26/258 R&B / Wurly Glow	poly	45bde26423277091@-7.0 2fbf36a7ee3e13ad@2.5
+LOCK	ms26/259 R&B / Silk Chords	poly	c2214622277a0b09@-9.3 ede0c3a5202a36ee@0.8
+LOCK	ms26/260 R&B / Quiet Storm Keys	poly	1090a2554bc7fa19@-7.1 e3979c37edeef7f5@1.9
+LOCK	ms26/261 R&B / Warm Bed	poly	323018bc664c7c3d@-9.9 8e99460fec58d97d@-11.2
+LOCK	ms26/262 R&B / Satin Strings	poly	4323ccb1806a5f1e@-10.1 7f2256adfa07690f@-9.7
+LOCK	ms26/263 R&B / Sunset Pad	poly	24ea939a5286ae47@-10.4 cdfc993966e960f7@-15.3
+LOCK	ms26/264 R&B / Honey Pad	poly	143518d7255c8719@-12.6 14b15945e79b0061@-12.3
+LOCK	ms26/265 R&B / Slow Jam Pad	poly	e88898e674b60a4d@-17.5 e5d061ad91306cd9@-18.1
+LOCK	ms26/266 R&B / Choir Glow	poly	8d391d1baa54ce63@-11.9 13ed450f44de5a4c@-10.4
+LOCK	ms26/267 R&B / Airy Pad	poly	541c5b4050291ef1@-10.5 ce14d2c4aeb99305@-12.2
+LOCK	ms26/268 R&B / Mellow Brass Pad	poly	7136250140964279@-8.8 e2eb90c06c7a8ba1@-0.1
+LOCK	ms26/269 R&B / Velour Pad	poly	e076871f95d16079@-13.8 c6da2e3610e71ac5@-12.5
+LOCK	ms26/270 R&B / Dream Pad	poly	4e650f7c5395a2ed@-8.7 49059a622fffe239@-10.9
+LOCK	ms26/271 R&B / Smooth Sub	poly	1ee851d267416259@-8.5 d8feb4dc20ba02e9@0.3
+LOCK	ms26/272 R&B / Neo Soul Bass	poly	a8a4e7d7ead1aa15@-8.1 71b8e50c98d2d801@1.8
+LOCK	ms26/273 R&B / Round Ladder	poly	376883e26d34e061@-7.9 2e2244cc334a0791@1.4
+LOCK	ms26/274 R&B / Slap Synth	poly	a4e15ef6c7b286a9@-10.5 f3ec4c0f68a1b3b5@0.7
+LOCK	ms26/275 R&B / Velvet Sub	poly	5e9be8f3aff619c9@-8.9 a18c6cacd095565d@-0.9
+LOCK	ms26/276 R&B / Funk Glide	poly	01c95347a3aa6795@-8.7 1e2ff3ae0044f53d@1.6
+LOCK	ms26/277 R&B / Pocket Bass	poly	2a3cd01839365671@-14.9 8ce72356425a5345@-5.7
+LOCK	ms26/278 R&B / Mellow Pick	poly	4940bb2bdc8aecbd@-10.4 613a38725ee21cdd@1.5
+LOCK	ms26/279 R&B / Warm Fret	poly	12970cb212d65e19@-8.3 19f061042bf36e41@0.1
+LOCK	ms26/280 R&B / Deep Groove	poly	ab13fd170065d111@-9.0 33cc113dfbb100a9@1.1
+LOCK	ms26/281 R&B / Silk Lead	poly	d9b6a09c196c3f7d@-6.7 2df8195bdd54c339@2.0
+LOCK	ms26/282 R&B / Talkbox Glide	poly	04bee7f2e758ad7d@-6.8 c04aa32b5e380355@2.7
+LOCK	ms26/283 R&B / Smooth Whistle	poly	cc5dea39ab5542ef@-7.0 258e8fc1ceaadad1@1.3
+LOCK	ms26/284 R&B / Soul Saw	poly	ebd64701703cbc8d@-7.0 86e464fd2029a315@1.9
+LOCK	ms26/285 R&B / Mini Lead	poly	3b8e695efd0b0119@-5.3 faeb88f05fe52121@3.2
+LOCK	ms26/286 R&B / Sax Synth	poly	cd6ab03b1b3f58f1@-8.4 d70ae5379e1b123d@2.1
+LOCK	ms26/287 R&B / Croon Lead	poly	ddc6f9201480e8e5@-10.5 bc5953436d9a2101@-1.8
+LOCK	ms26/288 R&B / Glass Glide	poly	fbab013b2dda5881@-9.6 ff5f07085376db1d@-1.6
+LOCK	ms26/289 R&B / Funk Lead	poly	0aa90c038d662121@-4.8 ccb7bbf4eab3ae9d@3.5
+LOCK	ms26/290 R&B / Midnight Lead	poly	645461de4d6acb8c@-7.7 7644d66868fa0ac4@2.3
+LOCK	ms26/291 R&B / Soft Pluck	poly	bd9934a8927f11b9@-9.9 ffedbfb804c64919@1.5
+LOCK	ms26/292 R&B / Neo Harp	poly	7b2b43d090c5ecd9@-8.7 91953a39d9110435@1.7
+LOCK	ms26/293 R&B / Guitar Glow	poly	d528b17d69999161@-10.3 173fc12e0cc41089@1.8
+LOCK	ms26/294 R&B / Marimba Silk	poly	fbb9244c0ca592b9@-12.8 0a00e08f168dc2fd@1.2
+LOCK	ms26/295 R&B / Vibe Pluck	poly	eb41aef8aca9ab5b@-8.1 5f6650a2ce2bb9cd@1.9
+LOCK	ms26/296 R&B / Kalimba Soul	poly	7f5dae9c1d582451@-10.5 aa569da96ea27aa5@0.9
+LOCK	ms26/297 R&B / Chord Stab	poly	484d98e788307e65@-12.0 3d1a0fe7cfcf8f25@1.8
+LOCK	ms26/298 R&B / Dew Drop	poly	5763366d8303cf09@-11.5 76dc3685376f010d@0.9
+LOCK	ms26/299 R&B / Cotton Pluck	poly	5f7b2c12211cb741@-14.4 17d6c8015393be05@-2.8
+LOCK	ms26/300 R&B / Twilight Pluck	poly	99476b18c5afbaa5@-9.6 a6465d35d2e6181d@1.7
+LOCK	ms26/301 ANALOG / Twin Peak Bass	poly	00781d77a7aadca9@-6.8 7d42082ae1a81ec9@1.8
+LOCK	ms26/302 ANALOG / Mono Pocket	poly	add8600e40be88b5@-6.6 be69880e5df4e175@2.2
+LOCK	ms26/303 ANALOG / Acid Relay	poly	b8a58531ac3e7add@-7.3 24b267de33dffdfd@1.7
+LOCK	ms26/304 ANALOG / Rubber Floor	poly	59bc697f7abcb3ad@-7.5 49df103e9435b6a5@1.5
+LOCK	ms26/305 ANALOG / Grit Engine	poly	2939feaffeec10a9@-7.0 b6a07bf1ac98992d@2.2
+LOCK	ms26/306 ANALOG / Wheel Snarl	poly	f76935fb9174468d@-7.9 0c858b71a4c348e1@-2.6
+LOCK	ms26/307 ANALOG / Fat Unison Low	poly	797e3f5bcd4f6256@-8.3 6a10e8f94290d84f@2.2
+LOCK	ms26/308 ANALOG / Ring Bottom	poly	36d8aee01d4f0225@-6.6 d1bc8085d5c35761@2.0
+LOCK	ms26/309 ANALOG / Sequence Low	poly	9255e397415ee0c5@-10.5 f34897cebe862225@-1.9
+LOCK	ms26/310 ANALOG / Pressure Bass	poly	3339b10db79d6ca9@-7.1 30e6e35872cf6ff9@1.7
+LOCK	ms26/311 ANALOG / Scream Line	poly	dc89965340890b41@-7.0 eef7ccc9e2426111@2.4
+LOCK	ms26/312 ANALOG / Sync Torch	poly	3f821b7afc4b556d@-6.5 e9bd76716fa2d7a1@3.1
+LOCK	ms26/313 ANALOG / Pressure Solo	poly	d70e5eff137d7665@-6.7 fffdb8ec2445bb99@3.1
+LOCK	ms26/314 ANALOG / Twin Fifth Lead	poly	cc19046f9e9a497d@-7.1 25e2a7a92f70ed1d@2.6
+LOCK	ms26/315 ANALOG / FM Needle	poly	538a166c053ffd85@-7.4 c1da2f2855cf124d@2.2
+LOCK	ms26/316 ANALOG / Mono Wail	poly	fbf99bb1d19ce4cd@-6.2 a0cc9d395b5a278d@3.4
+LOCK	ms26/317 ANALOG / Talk Lead	poly	436612a263e42535@-6.6 6bf72fdf1c901d3d@-0.1
+LOCK	ms26/318 ANALOG / Edge Of Noise	poly	d1c1d0f3822729e5@-7.4 2a36beb474861ad5@2.1
+LOCK	ms26/319 ANALOG / Velocity Rocket	poly	27b76e3c8b3560dd@-6.2 be1c78389ab9e119@3.0
+LOCK	ms26/320 ANALOG / Cross Wire Lead	poly	0943f2e92a3864c1@-6.7 56299a4032420e79@2.6
+LOCK	ms26/321 ANALOG / Ping Relay	poly	3c53d2a1e7de1a81@-11.6 943462a5fb382da1@3.8
+LOCK	ms26/322 ANALOG / Velvet Pick	poly	e9587198f07adf45@-11.6 96d5737e0e53595d@2.7
+LOCK	ms26/323 ANALOG / FM Tine Pluck	poly	1294cf195db179d9@-9.8 3e160c02678426e9@2.4
+LOCK	ms26/324 ANALOG / Res Drop Pluck	poly	65ec9ffa66cace3d@-11.7 1ba15b2895e808fd@3.6
+LOCK	ms26/325 ANALOG / Stereo Seed	poly	049ec7795ce2f242@-11.1 5a355b2c1a35edc7@3.7
+LOCK	ms26/326 ANALOG / Snap Harp	poly	bce30d3a53a4c664@-9.3 04739a3313eaafd6@1.8
+LOCK	ms26/327 ANALOG / Woody Click	poly	27d79334fe36ba7d@-12.5 3d8a3961c6ea51a1@1.2
+LOCK	ms26/328 ANALOG / Pulse Arp	poly	c982404354cd1bc1@-8.2 a1f05a8549bd5277@3.3
+LOCK	ms26/329 ANALOG / Bent Wire	poly	0b45713914d8a611@-12.3 6b4fed56e57583ad@-2.3
+LOCK	ms26/330 ANALOG / Mallet Circuit	poly	0ca390e9d7957c23@-11.4 8c05e70fe6b0df25@1.2
+LOCK	ms26/331 ANALOG / Tine Signal	poly	e9ee9d4b74a51661@-8.2 d8917515e22155f9@2.3
+LOCK	ms26/332 ANALOG / Poly Room	poly	d8180bd9a9f5e479@-6.4 3e49715737a6eccd@3.3
+LOCK	ms26/333 ANALOG / Clav Contact	poly	50a3995aa1754b31@-10.2 093aeb8a461f0fc9@3.1
+LOCK	ms26/334 ANALOG / Organ Drawbar	poly	5efcb6abe1878439@-7.0 09ba23b5322a4b89@2.4
+LOCK	ms26/335 ANALOG / Felt Piano	poly	b152cd258ed9979d@-8.2 37ccf13ecdddd155@1.8
+LOCK	ms26/336 ANALOG / Wurl Circuit	poly	81dda4752d4c3ca5@-7.2 52206d60e1668f37@2.9
+LOCK	ms26/337 ANALOG / Toy Grand	poly	0e04c8f75b23b8fd@-7.8 afc93a5c3d5b31d1@2.2
+LOCK	ms26/338 ANALOG / Rotary Keys	poly	e431991bb24e1805@-7.2 256b4954ebaa92f4@1.6
+LOCK	ms26/339 ANALOG / Pressure Keys	poly	fb26b51fe4a319b1@-9.3 d2edfa583f6100f1@0.8
+LOCK	ms26/340 ANALOG / Dusty Vibes	poly	fdd942338c20039d@-8.4 2afe064c72a47aad@0.5
+LOCK	ms26/341 ANALOG / Evolving Glass	poly	58667a5fa4141c55@-18.3 a47c37b7a1fe0991@-19.6
+LOCK	ms26/342 ANALOG / Poly Strings	poly	d95d6b2e1a0c401d@-11.9 84090abc34169df5@-15.5
+LOCK	ms26/343 ANALOG / Cloud Drift	poly	83e0d705409ee718@-11.9 11df0a150f9ba3bd@-12.8
+LOCK	ms26/344 ANALOG / Fifth Horizon	poly	fbe51bf4557be85d@-11.1 4cabcf156d2f0675@-11.6
+LOCK	ms26/345 ANALOG / Breathing Choir	poly	b2374a7af416cbf9@-13.5 2659e79ec464da95@-14.4
+LOCK	ms26/346 ANALOG / Pressure Bloom	poly	9b6a01c94484ca51@-13.1 28d17d5dd5e7f0f1@-13.8
+LOCK	ms26/347 ANALOG / Stereo Ether	poly	70aa1cfe914f6498@-10.4 eb4a220249310ce9@-9.4
+LOCK	ms26/348 ANALOG / Ring Haze	poly	04492133591c43ad@-11.1 3bd1e48483f717c1@-12.3
+LOCK	ms26/349 ANALOG / Slow Sweep Pad	poly	2877c9d44e14e459@-15.8 5e2d8b54255a3535@-16.4
+LOCK	ms26/350 ANALOG / Analog Aurora	poly	16b1bd14ef8f2db9@-13.4 34992695e37f543c@-14.3
+LOCK	ms26/351 ANALOG / Swell Section	poly	38ffc09e837f9201@-7.7 06a07ad3b10e3c39@2.1
+LOCK	ms26/352 ANALOG / Bite Brass	poly	73b971600407cf69@-7.6 9abcf5d1685c006d@-0.2
+LOCK	ms26/353 ANALOG / Fanfare Fifths	poly	3c879bebf47c0541@-8.8 5c8bb60395724111@2.6
+LOCK	ms26/354 ANALOG / Pressure Horns	poly	010a94a48ed79831@-7.1 c5a04c389a0d3d2d@2.4
+LOCK	ms26/355 ANALOG / Synth Trumpet	poly	cca8f8f16ee2b2e1@-7.4 3af1d8eb10c51d29@2.3
+LOCK	ms26/356 ANALOG / Low Tuba Stack	poly	6d216ff0ef121825@-6.5 3cb3f1d4dfad4c55@3.5
+LOCK	ms26/357 ANALOG / Stab Horn	poly	cc50872adb7416b9@-10.0 cbb47bf81851d2ad@2.7
+LOCK	ms26/358 ANALOG / Wheel Brass	poly	50266623efdfb4a1@-12.6 34014afa7cbb4621@-4.6
+LOCK	ms26/359 ANALOG / Saw Choir Brass	poly	3a182459351a3078@-7.8 e5ff482296cfb2dc@-0.3
+LOCK	ms26/360 ANALOG / Growl Bone	poly	f4078be9e73e043d@-6.7 53eab8159ba55f85@3.4
+LOCK	ms26/361 ANALOG / Robot Chatter	poly	f47a99b7149edbf9@-7.6 7d1794a04cd9c5ad@-1.1
+LOCK	ms26/362 ANALOG / Twin Clock	poly	78caeedb1cc5f3f1@-6.6 db11e0720421773d@2.9
+LOCK	ms26/363 ANALOG / Step Web	poly	1ebd8bf6b24e16cd@-8.7 f1775ca1227b4cfd@1.5
+LOCK	ms26/364 ANALOG / Gate Machine	poly	c23a93fd597ea2a1@-8.0 efff2da405ec659d@2.7
+LOCK	ms26/365 ANALOG / Random Gates	poly	6edc2fc2e61825a2@-6.7 14bc4813577f4517@2.0
+LOCK	ms26/366 ANALOG / Wobble Factory	poly	8f412ab1aeee3ce9@-6.6 7ee4498ff3a0d8a5@2.6
+LOCK	ms26/367 ANALOG / Pulse Chase	poly	8cad12d75f754166@-7.0 f4d2bf1690319302@2.3
+LOCK	ms26/368 ANALOG / Pan Sequencer	poly	3380b84e34146a63@-8.9 7988135affd50ccd@2.0
+LOCK	ms26/369 ANALOG / Evolving Engine	poly	a2442fbf12416085@-6.1 3bfd1e6fc0071899@-0.8
+LOCK	ms26/370 ANALOG / Crossfire Loop	poly	d0c9016ffd0ac59d@-4.7 25a316dfd5e6a221@3.0
+LOCK	ms26/371 ANALOG / Turbine Hum	poly	84bcc5c88ad39641@-16.9 ac0bf40f67fa4fa5@-20.6
+LOCK	ms26/372 ANALOG / Deep Space Web	poly	1ea686ea65923c71@-16.0 221326febb6c3b29@-16.6
+LOCK	ms26/373 ANALOG / Cathedral Sub	poly	cf8d5cc8b7be5461@-16.3 ae6b4cc3686591bd@-17.2
+LOCK	ms26/374 ANALOG / Ring Monolith	poly	fb11a436322a2a45@-15.0 c7782fbee5308659@-14.8
+LOCK	ms26/375 ANALOG / Random Reactor	poly	d568c9bfcc4f77b8@-16.1 4b1d5e3ef06953c2@-16.6
+LOCK	ms26/376 ANALOG / Pressure Abyss	poly	8681bda5bd0679b5@-15.2 bec941eb095809dd@-18.4
+LOCK	ms26/377 ANALOG / Noise Tide	poly	4f76c94739b2745d@-16.5 bda1cac694486461@-16.0
+LOCK	ms26/378 ANALOG / Detuned Monument	poly	24938d0405e2f242@-16.0 375a4fb223b2f04e@-16.5
+LOCK	ms26/379 ANALOG / Talking Void	poly	31fa62ed81261ce1@-15.6 1c80870e938d6fd5@-15.2
+LOCK	ms26/380 ANALOG / Engine Room	poly	442a4cfd0c64c3f5@-15.6 634dbab465079ab5@-14.7
+LOCK	ms26/381 ANALOG / Kick Circuit	poly	6f8b43d8a69537e5@-13.2 d9503f6812dec711@-0.1
+LOCK	ms26/382 ANALOG / Snare Wire	poly	c5cbfb6b49da8219@-12.2 96d21a4042516921@0.8
+LOCK	ms26/383 ANALOG / Closed Hat	poly	1b1b0822c36402dd@-12.4 319e741a06c0dfed@2.4
+LOCK	ms26/384 ANALOG / Clap Gate	poly	ea0c3e7001ffc72d@-17.1 b1dc2a9bfdde4c01@-3.8
+LOCK	ms26/385 ANALOG / Cowbell 26	poly	81f6e124e565f7a5@-11.2 10d9c5be01059b99@4.6
+LOCK	ms26/386 ANALOG / Laser Tom	poly	1a6a28b5c5c32291@-11.9 2eaefbf41e8d77ad@1.8
+LOCK	ms26/387 ANALOG / Rim Ping	poly	ff410ad9f28e6081@-12.2 3fb6270241188b89@1.8
+LOCK	ms26/388 ANALOG / Metal Clang	poly	7b205f532d76f76d@-11.1 72901a628bd021b1@4.1
+LOCK	ms26/389 ANALOG / Shaker Grain	poly	b264f3c67061a074@-23.3 b2e9c180c6c7ad13@-8.7
+LOCK	ms26/390 ANALOG / Zap Block	poly	1206ba38ece15745@-11.4 9730a845a089c991@3.5
+LOCK	ms26/391 ANALOG / Sci-Fi Chatter	poly	30e85061331b94a7@-5.4 c2b68e60333089c9@2.8
+LOCK	ms26/392 ANALOG / Laser Rain	poly	c65098f74182d098@-6.0 9f3e4f9a7359a595@2.1
+LOCK	ms26/393 ANALOG / Ring Alarm	poly	5a8bf3cb1de61b4d@-4.6 a2a1e02c06025b99@3.0
+LOCK	ms26/394 ANALOG / Wind Tunnel	poly	b1b2b6137444d045@-20.2 79fca0e6a5717e95@-19.4
+LOCK	ms26/395 ANALOG / Robot Voice	poly	2c270faa1b0b87e5@-5.5 f2ff2e46d42c9e01@1.8
+LOCK	ms26/396 ANALOG / Tape Stop	poly	8e788b35aacf90a5@-5.1 103f2777218e86bd@3.3
+LOCK	ms26/397 ANALOG / Bubble Burst	poly	bb7abeebf3831159@-6.0 ca386d12d886e665@2.4
+LOCK	ms26/398 ANALOG / Siren Web	poly	1a0737f353f73fc0@-6.4 6190430e3e86c197@3.4
+LOCK	ms26/399 ANALOG / Static Storm	poly	9ebb0f9c62dd6c05@-4.6 1d0b830edd2f4d55@3.5
+LOCK	ms26/400 ANALOG / Dial Up	poly	8a4a2a66f4821d37@-4.5 97772ed452d645ca@3.5
+LOCK	ms26/401 WEST COAST / Compton Floor	poly	b094438ab05be3fd@-7.3 b9fa3a1a5eb402e5@0.0
+LOCK	ms26/402 WEST COAST / Velvet Rumble	poly	f2f25a8e0058c8b1@-8.2 9e406fe920a7fac9@-0.0
+LOCK	ms26/403 WEST COAST / Ocean Floor	poly	3bf0f9b5d87e4739@-11.6 a86a939a68e30aa5@-2.8
+LOCK	ms26/404 WEST COAST / Hydraulic Sub	poly	1ab43c1bd413715d@-9.1 a839b8d93628dda1@-2.2
+LOCK	ms26/405 WEST COAST / Slow Ride Sub	poly	78c23e0e7fff6301@-10.2 a7789fe12621d895@-0.8
+LOCK	ms26/406 WEST COAST / Gold Chain Low	poly	c837e9dbaf8ae641@-7.9 295992eafb255b29@-0.2
+LOCK	ms26/407 WEST COAST / Bounce Sub	poly	44525eec30a71df1@-9.6 5306c89637d3df11@-2.6
+LOCK	ms26/408 WEST COAST / Trunk Pressure	poly	f65cfab18b21b7bd@-7.5 e4d4aa3ad2cc2df9@1.6
+LOCK	ms26/409 WEST COAST / Pacific Swell Sub	poly	9aba84ba5a401f02@-8.4 4b1a0fd97201083c@-0.7
+LOCK	ms26/410 WEST COAST / Lowrider Sub	poly	32ae32194fbfde75@-10.9 cf4df2db9e3aa729@-2.5
+LOCK	ms26/411 WEST COAST / Talkbox Cruise	poly	eaa641687fe11f61@-6.6 135f894378d902d9@1.0
+LOCK	ms26/412 WEST COAST / Pressure Slide	poly	41fb610adddf8151@-5.4 854fc1601e5790ad@3.5
+LOCK	ms26/413 WEST COAST / Double Glide	poly	0e3592e68617efd5@-7.1 84bd1c0948fa92d9@2.8
+LOCK	ms26/414 WEST COAST / Hydraulic Lead	poly	99ef987a8c46ce59@-5.9 14f4ad2c5aba9a99@2.8
+LOCK	ms26/415 WEST COAST / Venice Saw	poly	1259861529ce72e1@-6.4 a220811bc0f7672d@3.1
+LOCK	ms26/416 WEST COAST / Mob Lead	poly	e19227d6e472db29@-5.9 42bee7cd8a110709@3.0
+LOCK	ms26/417 WEST COAST / Bounce Glide	poly	6864c9659c05dd35@-6.7 50a381c48e659add@2.2
+LOCK	ms26/418 WEST COAST / Dusk Portamento	poly	38a7083ae1d8cde1@-7.2 9639a83b10d50935@2.4
+LOCK	ms26/419 WEST COAST / Gangsta Mini	poly	1f006621e2d42455@-6.7 0e5e94ddfff29e51@1.0
+LOCK	ms26/420 WEST COAST / Hollow Glide	poly	fe4a6d96dfc1f871@-5.4 b921195868215361@3.3
+LOCK	ms26/421 WEST COAST / Pressure Whistle	poly	1efbfebf324a43ed@-7.7 cbf9dcec18056521@1.2
+LOCK	ms26/422 WEST COAST / Twin Whistle	poly	17cda1c087388139@-6.4 9df0772ec6fa4205@2.4
+LOCK	ms26/423 WEST COAST / Breathy Whistle	poly	bb35c6b680492479@-7.8 a74975dba3784b15@1.2
+LOCK	ms26/424 WEST COAST / Wheel Whistle	poly	ae25e585614f1a89@-7.8 10e2f71e3f89fc19@1.2
+LOCK	ms26/425 WEST COAST / Slow Siren Whistle	poly	089cce08e6b18a5d@-6.0 182df41f47d7b3f5@0.4
+LOCK	ms26/426 WEST COAST / Velvet Whistle	poly	b48b2bf3dba548e1@-7.7 fffaa284342804b5@0.5
+LOCK	ms26/427 WEST COAST / Spread Whistle	poly	d1a23b7d1524a48f@-7.7 3af927bc18062994@1.2
+LOCK	ms26/428 WEST COAST / Ghost Whistle	poly	4534643248f6c967@-6.8 a96d63eecbb31dbd@-2.3
+LOCK	ms26/429 WEST COAST / Pulse Whistle	poly	4e0ba84c14d51f45@-6.3 ce6916832e0c75cd@1.6
+LOCK	ms26/430 WEST COAST / Funky Worm	poly	cb822c38584f9701@-7.5 5786d726f65b2789@1.0
+LOCK	ms26/431 WEST COAST / Laid Back EP	poly	60f25a3c76abb569@-8.3 b44ba1e6d6b72add@2.5
+LOCK	ms26/432 WEST COAST / Pacific Tines	poly	04d63d010e86e519@-7.9 521197f610f28785@2.1
+LOCK	ms26/433 WEST COAST / Chrome Organ	poly	7fab61bdbe2ff265@-6.4 5cdd247cfa1a287b@2.7
+LOCK	ms26/434 WEST COAST / Sunday Keys	poly	6f6f110fd3fc5581@-9.4 1bbdfeadf67fbdae@1.5
+LOCK	ms26/435 WEST COAST / Lowdown Wurly	poly	f7f839cf43576fc9@-8.0 f4ca5ed9113ba521@3.0
+LOCK	ms26/436 WEST COAST / Warm Funk Keys	poly	b5ab7047fbbffc8d@-10.5 4ecc3edebfeb8cd9@3.0
+LOCK	ms26/437 WEST COAST / Haze Keys	poly	ae19833285097231@-9.8 d421549223fa5761@1.5
+LOCK	ms26/438 WEST COAST / Gold Vibes	poly	0ab558fffe56d5b0@-8.0 03383aeabb0323b9@0.4
+LOCK	ms26/439 WEST COAST / Pressure Organ	poly	f42dc632791aa829@-7.7 6e86fabe264b0559@1.5
+LOCK	ms26/440 WEST COAST / Boulevard Grand	poly	d2515c4eb281159d@-7.5 63e148a3ff434c2d@1.6
+LOCK	ms26/441 WEST COAST / Palm FM Bell	poly	e8455d58f297b5cd@-5.3 4e20a9d1b5ed0de1@1.2
+LOCK	ms26/442 WEST COAST / Chrome Chimes	poly	8d21875d77929a4d@-5.2 d89bf6e373fa2bb5@1.8
+LOCK	ms26/443 WEST COAST / Velvet Bell	poly	b4fe84923ffb46b9@-4.8 c90af268d0dd9a8d@2.7
+LOCK	ms26/444 WEST COAST / Sunset Glock	poly	0123c2cef728b895@-7.9 331e991b1d23b45d@2.2
+LOCK	ms26/445 WEST COAST / Pressure Bell	poly	e1a0f350072252a1@-5.2 cbd219c8dbb274a5@0.9
+LOCK	ms26/446 WEST COAST / Spread Bells	poly	87c98748f9eb6e08@-6.2 0ab454533b56efab@0.9
+LOCK	ms26/447 WEST COAST / Ring Tower	poly	25ea3341506ad469@-4.4 b3988235ce6afd69@1.6
+LOCK	ms26/448 WEST COAST / Drifting Chime	poly	22be61d32d505f21@-5.7 22ad344a769488a5@1.9
+LOCK	ms26/449 WEST COAST / Hammer Bell	poly	36efb9cdc53680b9@-5.2 28ac8c9df0298cb1@2.2
+LOCK	ms26/450 WEST COAST / Cross Bell	poly	e65ca428d72a5365@-4.4 1a99b2e87863cf1d@1.0
+LOCK	ms26/451 WEST COAST / Palm Arp	poly	90d48f201ee26842@-9.4 e1fe64c6a0de8eec@3.1
+LOCK	ms26/452 WEST COAST / Cruise Pick	poly	c5449ab4a9be2871@-12.1 3b615d0380a5032d@1.9
+LOCK	ms26/453 WEST COAST / Gold Harp	poly	e01cdcf260401efd@-9.1 d31bdabac8e15bd2@2.0
+LOCK	ms26/454 WEST COAST / Funk Pluck	poly	07640cfd84eb5ce9@-11.6 750c3820218b00d9@3.4
+LOCK	ms26/455 WEST COAST / Bounce Pick	poly	b3c407078c16a10d@-11.5 67aa8c390cf61a99@2.9
+LOCK	ms26/456 WEST COAST / Coastal Koto	poly	c22a703a7cb77429@-8.5 bafa452c6692fa61@2.4
+LOCK	ms26/457 WEST COAST / Twin Pick	poly	44a8f7fae77974c1@-11.3 9f2c84b201088639@3.5
+LOCK	ms26/458 WEST COAST / Hazy Pluck	poly	ba47c52b4ca2e045@-9.3 525c8ba88ada73f9@1.9
+LOCK	ms26/459 WEST COAST / Spread Pick	poly	3fcae9eb3fe837fe@-11.8 69f8439de52e87b4@2.4
+LOCK	ms26/460 WEST COAST / Pressure Pluck	poly	26c53acf93d0bf11@-16.6 3b7ee255f7a1625d@-4.7
+LOCK	ms26/461 WEST COAST / Sunset Evolve	poly	325d02b7870f71b9@-11.2 3da9cb1dde007399@-12.3
+LOCK	ms26/462 WEST COAST / Venice Air	poly	adcadc59af8c193d@-10.8 8c00c82b014f4e91@-12.9
+LOCK	ms26/463 WEST COAST / Palm Strings	poly	71f764a9d27a00e1@-6.4 6e727de40965cd45@-4.5
+LOCK	ms26/464 WEST COAST / Pressure Haze	poly	5dd3d4803d1cecd5@-13.1 05a035cd72a533cd@-13.5
+LOCK	ms26/465 WEST COAST / Ocean Spread	poly	7c1d8dd7e3e3e034@-12.9 195deb6f1190b52e@-12.7
+LOCK	ms26/466 WEST COAST / Chrome Choir	poly	80d481623dda34f1@-13.4 07dce2f0dcada721@-13.9
+LOCK	ms26/467 WEST COAST / Golden Hour	poly	848592ffc70f9b9d@-13.8 0a0a88e5678df6b9@-14.5
+LOCK	ms26/468 WEST COAST / Lazy Detune	poly	d8bd2b8d3a326544@-11.1 89e82b8bf7a62123@-12.2
+LOCK	ms26/469 WEST COAST / Night Bloom	poly	7f2195db1bcdb0a9@-11.4 64919a0c183e9155@-12.3
+LOCK	ms26/470 WEST COAST / Hills Pad	poly	fc6177918e21b1d4@-12.2 15b9f2d9bc61609b@-12.7
+LOCK	ms26/471 WEST COAST / Minor Seventh Hit	poly	295e74ae94919f79@-8.8 84c6f94c1329729d@2.4
+LOCK	ms26/472 WEST COAST / Fourth Stack	poly	62895d34300091b9@-9.6 694e8d36528da201@1.7
+LOCK	ms26/473 WEST COAST / Pressure Chord	poly	03a2c81c2e372e39@-8.5 d126118148316e71@1.6
+LOCK	ms26/474 WEST COAST / Organ Fifths	poly	fe780736432fdcb0@-6.0 38ba10a06c9ee525@3.3
+LOCK	ms26/475 WEST COAST / Major Ninth Pad	poly	2b18442fec9f916d@-6.6 2d792ab4b13f40b5@-4.6
+LOCK	ms26/476 WEST COAST / Stab Machine	poly	be9a9edb44da47c5@-11.4 acf2c9805268fb59@3.2
+LOCK	ms26/477 WEST COAST / Detuned Sixth	poly	d457e6ad59cb3474@-9.1 cbb3b556a348e947@1.7
+LOCK	ms26/478 WEST COAST / Gate Chord	poly	37d8a910e0c23fb5@-8.6 30f22307fe1343e9@2.4
+LOCK	ms26/479 WEST COAST / Pulse Fifth Stab	poly	d2267f4a38042aa1@-8.1 1b09aae6ed4e38b9@3.0
+LOCK	ms26/480 WEST COAST / Talking Chord	poly	aa8d4e4749d7f9c1@-9.3 43a1072c7b379999@0.6
+LOCK	ms26/481 WEST COAST / Rubber Funk	poly	f82629d6380b335d@-7.5 9eec1b7db97351e1@1.5
+LOCK	ms26/482 WEST COAST / Zapp Bass	poly	ef3b58d35108094d@-10.7 429f5784138a4931@-1.9
+LOCK	ms26/483 WEST COAST / Pressure Funk	poly	60bc8834103542f9@-7.4 08334f13610bc3e9@1.1
+LOCK	ms26/484 WEST COAST / Pop Bass	poly	3630c66d858cfacd@-8.6 7260dd4ea1f00375@2.0
+LOCK	ms26/485 WEST COAST / Slide Funk	poly	83ce12b58c08b141@-9.3 dd313a9e0d5810c9@1.3
+LOCK	ms26/486 WEST COAST / Envelope Funk Bass	poly	8154096aea574105@-7.6 51a91877e60e18c5@1.3
+LOCK	ms26/487 WEST COAST / Fat Pocket	poly	1193f1594a1fbd88@-8.0 83ae795a3cd3a8e1@1.8
+LOCK	ms26/488 WEST COAST / Bounce Sequencer	poly	afa14a9334d029a5@-7.3 526124a1913403b5@1.9
+LOCK	ms26/489 WEST COAST / Growl Funk	poly	eff3c27e1595cb65@-7.7 4e9e6f73b0e93b49@1.6
+LOCK	ms26/490 WEST COAST / Wheel Funk	poly	07a5b75b0a1ae43d@-7.4 40c7f928bfaeb841@1.7
+LOCK	ms26/491 WEST COAST / Hydraulic Hiss	poly	3cd2c5984d833e3d@-10.4 90c765d8f062d0d9@1.5
+LOCK	ms26/492 WEST COAST / Police Scan	poly	bddea5c6771b8673@-5.6 4a14130dfac600ed@3.4
+LOCK	ms26/493 WEST COAST / Talkbox Siren	poly	1619e5f0bd7df739@-7.8 40cdaa3f849a2ca1@0.4
+LOCK	ms26/494 WEST COAST / Radio Static	poly	557be488a40e55ad@-7.8 3f1582dbe967ff7d@1.9
+LOCK	ms26/495 WEST COAST / Laser Sweep	poly	e177278757733e61@-4.7 b946406ad558a9c1@3.2
+LOCK	ms26/496 WEST COAST / Street Echo	poly	dbd2476a2df47a12@-5.3 121eafe72fe5f78b@2.9
+LOCK	ms26/497 WEST COAST / Drop Top	poly	8b3e45187761df15@-4.8 4c46cc20db669275@2.6
+LOCK	ms26/498 WEST COAST / Low Rider Hop	poly	0488b3a0fef08941@-5.0 1e264b299c15df7f@2.3
+LOCK	ms26/499 WEST COAST / Neon Glitch	poly	4e4ade3c1d2bbd10@-4.9 f09ceb2e1efca991@3.2
+LOCK	ms26/500 WEST COAST / Pacific Wash	poly	823c6452fb3373a5@-17.3 c1e3303950756a21@-18.2
+LOCK	ms26/501 TRAP / Kick Drop 808	poly	86fabda75684687d@-8.3 980b10be2f998e9d@-0.4
+LOCK	ms26/502 TRAP / Velocity 808	poly	915f64dc66b65df5@-6.5 aa1d9604a93924c1@0.5
+LOCK	ms26/503 TRAP / Distorted Glide 808	poly	1b9c4526d65d4b4d@-8.6 1ac72490670ebed9@1.3
+LOCK	ms26/504 TRAP / Pressure 808	poly	aa38159e3b0e0f79@-6.8 aaf133b3e94faa39@-0.2
+LOCK	ms26/505 TRAP / Clipped 808	poly	799631018e6c3461@-9.0 9f8fb86dcbd00cfd@0.9
+LOCK	ms26/506 TRAP / Snap 808	poly	71b0e16d13c8c395@-9.1 ca10db04868583a5@-0.5
+LOCK	ms26/507 TRAP / Growl Stack 808	poly	7bef73c424868ec9@-8.4 6646d09ee80749ed@-0.5
+LOCK	ms26/508 TRAP / Wheel 808	poly	b1b74c4a05e4e3a1@-7.9 e60e3e9dbfac82c1@1.6
+LOCK	ms26/509 TRAP / Sub Thump 808	poly	a9d51e525e14e075@-11.2 1f660a01edc8ce39@-0.3
+LOCK	ms26/510 TRAP / Ringing 808	poly	d824e0bd5ad3db55@-5.4 4b6372760c0037ad@1.9
+LOCK	ms26/511 TRAP / Rage Web	poly	390ce7fd9367b0c1@-6.8 b9113f83e1da3fd3@3.2
+LOCK	ms26/512 TRAP / Pluto Whistle	poly	bdf0c94476171501@-8.0 1732f7330eb0bec9@1.8
+LOCK	ms26/513 TRAP / Dark Flute Lead	poly	9d2dc9d8d450112d@-7.8 a7082a0c142ea1bd@1.4
+LOCK	ms26/514 TRAP / Siren Stack	poly	0b72ce6decedfac5@-11.8 fdbcf3527cf00821@-2.5
+LOCK	ms26/515 TRAP / Hypnotic Pulse	poly	74955fc5ea8c05b9@-6.3 0a6d7888497bbf31@3.3
+LOCK	ms26/516 TRAP / Ice Glide	poly	6e80a86803f3642d@-6.5 dea10f12a9dce475@3.0
+LOCK	ms26/517 TRAP / Plugg Bell Lead	poly	54c3f2c89ff0c911@-9.0 e5e67174a3a8d0d9@2.7
+LOCK	ms26/518 TRAP / Evil Saw	poly	88693f6466bc7a98@-7.2 9754c35afd1a20bb@2.9
+LOCK	ms26/519 TRAP / Synth Brass Trap	poly	3f9c971df7a43139@-6.9 827381b61bd72ca5@2.7
+LOCK	ms26/520 TRAP / Talk Lead Trap	poly	c62c937196f27a31@-9.9 7fd6dcde1e3ab771@-0.4
+LOCK	ms26/521 TRAP / Haunted Chime	poly	05b526eb7e711de1@-5.8 22d2cddd75f615bd@1.7
+LOCK	ms26/522 TRAP / Velvet Glock	poly	56d2d7e821114231@-8.8 ccfefc0f6992cab1@2.4
+LOCK	ms26/523 TRAP / Minor Music Box	poly	65cbbfb1e3be5a39@-6.6 b313e837eee6ef11@2.8
+LOCK	ms26/524 TRAP / Wobble Bell	poly	4f75a650f87fc589@-7.1 5e9f579d0dcd3a09@2.5
+LOCK	ms26/525 TRAP / Ring Ghost	poly	5f8f4d1bf2111859@-7.7 a5511ec0ad627d99@1.9
+LOCK	ms26/526 TRAP / Spread Celesta	poly	57a5a7a532509edf@-6.7 043585330976497a@2.7
+LOCK	ms26/527 TRAP / Dual FM Bell	poly	dcc5a2a5081979e5@-7.2 679f4c0033802a2d@2.1
+LOCK	ms26/528 TRAP / Pressure Chime	poly	6049975daa9b51d9@-7.7 7806cee0a43a30c9@2.4
+LOCK	ms26/529 TRAP / Cross Bell Trap	poly	7bbaa88f94b484c1@-6.4 b0befa2733a2e449@2.6
+LOCK	ms26/530 TRAP / Cold Steel Bell	poly	04e89163cb5b5ea1@-7.6 1482802369674be5@1.9
+LOCK	ms26/531 TRAP / Dark Evolve	poly	435d924c4fc7b999@-15.4 1da3c8b70d11bf35@-15.5
+LOCK	ms26/532 TRAP / Choir Of Ghosts	poly	6a17b4fad68ce099@-13.6 6df1f18263d34d85@-14.8
+LOCK	ms26/533 TRAP / Minor Cloud	poly	3f1a8dfb634c31db@-15.9 6d3bb48b59a84a67@-17.4
+LOCK	ms26/534 TRAP / Pressure Fog	poly	d1f30110a592573d@-14.2 6fbaf94a1d74399d@-14.5
+LOCK	ms26/535 TRAP / Spread Void	poly	ec5406f3b0cd20fa@-17.9 c9ca2d4880104e10@-20.1
+LOCK	ms26/536 TRAP / Talking Shadows	poly	4bf1a8fbe4ad0305@-13.3 5bf8e2cc13f10895@-13.1
+LOCK	ms26/537 TRAP / Slow Sweep Dark	poly	2a667cfc000adb55@-15.1 b2d1617052b77871@-16.0
+LOCK	ms26/538 TRAP / Tape Dream Trap	poly	79ee76ebdcaaa545@-16.4 746bfb21b2018eb1@-15.3
+LOCK	ms26/539 TRAP / Wheel Abyss	poly	86c9edd5e049d1cd@-20.8 6c1d98c70fe5c3d5@-25.0
+LOCK	ms26/540 TRAP / Lunar Strings	poly	bb7fc6d73c447ce9@-13.1 0d3d7364b93093bd@-12.0
+LOCK	ms26/541 TRAP / Gate Arp Trap	poly	8ecc1ef5e63cb700@-10.8 469e403a713afffe@1.4
+LOCK	ms26/542 TRAP / Dark Harp	poly	0a8b97b232dafbe0@-8.5 4436288a1e19219f@2.2
+LOCK	ms26/543 TRAP / Velocity Koto	poly	f5655c84cd8310c5@-10.2 e54c40645f4ab669@3.2
+LOCK	ms26/544 TRAP / Ping Pluck	poly	cd352caad50c0631@-12.1 78918edac7ed0b51@2.2
+LOCK	ms26/545 TRAP / Kalimba Ghost	poly	f9fcc248c1412a19@-9.7 48a35719d21de9e5@2.7
+LOCK	ms26/546 TRAP / Random Pluck	poly	953185de7417c81c@-13.5 b9d65d7d9859d8e5@-1.9
+LOCK	ms26/547 TRAP / Detuned Guitar	poly	dceeb3d53080c5b1@-11.4 1567407611bf379d@3.4
+LOCK	ms26/548 TRAP / Snap Pizz	poly	17793665d9ff8c2d@-11.7 c7c3f859f36b90ed@3.1
+LOCK	ms26/549 TRAP / Stereo Flip	poly	54af091acfc0faf7@-11.8 cdb8615dda8dc0e2@-0.8
+LOCK	ms26/550 TRAP / Res Pluck Trap	poly	676c4327ff592c19@-13.3 fcb28ff1b6e3d119@-1.0
+LOCK	ms26/551 R&B / Neo EP	poly	55a70bee7ff1f541@-7.5 4d598a002473062d@2.2
+LOCK	ms26/552 R&B / Satin Tines	poly	64b85227e18b4001@-6.9 a7402b3b2dad029d@1.9
+LOCK	ms26/553 R&B / Gospel Organ	poly	797b93a77c85f869@-6.5 45c06e25d110fa92@2.5
+LOCK	ms26/554 R&B / Smoky Wurly	poly	9f9de861ffa456c9@-6.4 9a55fb09fa6cd8d9@3.0
+LOCK	ms26/555 R&B / Pressure Keys Soul	poly	cb340f0cc5e9af5d@-8.4 29329ca6e1af5c5d@2.0
+LOCK	ms26/556 R&B / Lo-Fi EP	poly	553f1b056bf5bd91@-8.1 d175dce6f1128895@2.0
+LOCK	ms26/557 R&B / Glass Clav	poly	ae0306d1f24830d9@-10.3 feb482737bab0a91@2.8
+LOCK	ms26/558 R&B / Mellow Grand	poly	11875d4261a55179@-7.3 82821159c6d35525@1.2
+LOCK	ms26/559 R&B / Vibe Keys	poly	06129e7f747e21c4@-8.6 37b401661741290b@0.3
+LOCK	ms26/560 R&B / Ninth Chord Keys	poly	0b3f9e6a7ffab549@-8.5 fdd9501a726d8068@0.5
+LOCK	ms26/561 R&B / Silk Evolve	poly	abba9abdec90d199@-9.7 28de4ff1fae64321@-9.4
+LOCK	ms26/562 R&B / Breathy Choir	poly	3a9c96f883d8a81d@-10.2 e63cdbfe4631eef9@-11.4
+LOCK	ms26/563 R&B / Velvet Strings	poly	ed4a6077699754fd@-8.1 0d8b969f9cbc5f99@-7.7
+LOCK	ms26/564 R&B / Pressure Swell	poly	45b5f5a7b10b6cfd@-9.7 b7eaf48750229571@-11.4
+LOCK	ms26/565 R&B / Wide Satin	poly	fcf9b6b8677ffd9e@-10.1 a9b90d7c62447a37@-10.9
+LOCK	ms26/566 R&B / Major Seven Glow	poly	ae0f2765739a0bf5@-9.9 e9beff215b6d2c8e@-10.5
+LOCK	ms26/567 R&B / Late Night Haze	poly	c01739e5d3540525@-12.8 d566362a4e67e419@-12.2
+LOCK	ms26/568 R&B / Soft Detune Pad	poly	3bfc8270fb138527@-10.5 9d8a16b33fa9979c@-11.1
+LOCK	ms26/569 R&B / Bloom Pad	poly	4fc6717685784e31@-10.5 58ba7411724fece5@-12.3
+LOCK	ms26/570 R&B / Wheel Velvet	poly	04ac84ce4149595d@-10.3 654946c5061543d1@-11.8
+LOCK	ms26/571 R&B / Pocket Velocity	poly	7e6cc8cf9531d675@-8.5 16a99f4a577bb7d5@1.8
+LOCK	ms26/572 R&B / Neo Ladder Glide	poly	03691ad1456e1db1@-8.8 30973583a2219575@1.6
+LOCK	ms26/573 R&B / Pressure Low	poly	630b8ca9bc2c189d@-8.3 62bac8e41b9dfddd@1.3
+LOCK	ms26/574 R&B / Thumb Bass	poly	9ef2143fb4805d99@-9.6 e71e21b48ee771c9@0.0
+LOCK	ms26/575 R&B / Warm Sub Soul	poly	b992b12657ec4a49@-8.2 469f73c8618449c1@1.1
+LOCK	ms26/576 R&B / Fretless Glide	poly	1e921418979233c5@-8.6 5971a8153f4e1085@-0.3
+LOCK	ms26/577 R&B / Round Pocket	poly	c6fa301541f844bd@-9.3 557635d6e3ab5545@1.6
+LOCK	ms26/578 R&B / Velvet Drive Bass	poly	f30288a0cf71ed1d@-8.8 1f8bb03e214bf2c5@1.7
+LOCK	ms26/579 R&B / Slow Jam Bass	poly	34e8ca38c9c93615@-8.4 b0e5812a2e3ffef6@1.6
+LOCK	ms26/580 R&B / Wheel Soul Bass	poly	c0b6984c16a5c795@-7.9 3763a09a95c989ed@-1.4
+LOCK	ms26/581 R&B / Soul Talkbox	poly	f6310d197d8100cd@-6.3 8d226ea47d486db5@3.2
+LOCK	ms26/582 R&B / Pressure Croon	poly	8bf3d457d5169ae5@-10.6 0c7ac7cab3a062fd@-1.8
+LOCK	ms26/583 R&B / Velvet Vibrato	poly	ce53d1d5f9ebd4b5@-7.9 819008694086eb01@2.0
+LOCK	ms26/584 R&B / Breathy Flute	poly	881f632758aae2d5@-7.0 d8a3e4fc690a0879@1.3
+LOCK	ms26/585 R&B / Wheel Soul Lead	poly	c6b80097faf98b19@-6.4 19a9cd4b3d2db6b1@2.5
+LOCK	ms26/586 R&B / Mini Soul Stack	poly	d9763cbf484582f9@-6.7 31c1adfd90d86869@3.0
+LOCK	ms26/587 R&B / Satin Sync	poly	52fab9e054c8f465@-5.1 c83b75c5f38493c9@3.1
+LOCK	ms26/588 R&B / Golden Glide	poly	cd12f8355d9928a1@-7.5 365eebd21eb68971@2.1
+LOCK	ms26/589 R&B / Pulse Serenade	poly	af4e19c892943ca9@-5.8 1e3c482b69b0f529@3.1
+LOCK	ms26/590 R&B / Res Soul Lead	poly	c3d02d50529f65c1@-6.4 197d910ed6455bf1@3.2
+LOCK	ms26/591 R&B / Silk Arp	poly	5faa9a12d192114e@-9.1 8fadb37e63bc2e18@2.0
+LOCK	ms26/592 R&B / Neo Koto	poly	56af280563fd9de9@-10.2 1a9e1789a11a0c95@3.8
+LOCK	ms26/593 R&B / Soft Ping	poly	8f1b3e15aa2e47dd@-9.4 62b5781a81384a69@2.2
+LOCK	ms26/594 R&B / Glass Harp	poly	b9ce6d633456b5d9@-7.8 8079b4f3a07cf11c@1.6
+LOCK	ms26/595 R&B / Bell Pluck Soul	poly	350064cb1a44033d@-9.9 070d674f670ef055@1.1
+LOCK	ms26/596 R&B / Warm Guitar Pick	poly	700a1b31bcbec395@-11.7 e595c982983f45a9@0.3
+LOCK	ms26/597 R&B / Hazy Pluck Soul	poly	89cbe7bddb6175d5@-9.7 19d5de12d86922b5@1.4
+LOCK	ms26/598 R&B / Stereo Stab	poly	e81cfae699cc90fb@-12.0 8bcf8d7df60be789@1.3
+LOCK	ms26/599 R&B / Muted Pick	poly	90beb190bec570b1@-11.9 f38d953a5a2e80e5@2.2
+LOCK	ms26/600 R&B / Pressure Harp	poly	bfee9061c09bc909@-7.9 c72c01d62b5502f5@1.9
+LOCK	ms26/601 PATCH LAB / Four Cord Floor	poly	f62f37f827e6c515@-7.0 83420034e12bb895@-1.3
+LOCK	ms26/602 PATCH LAB / Stack Acid	poly	ac46e6dfce02521d@-7.7 33b4250968c9a9cd@1.5
+LOCK	ms26/603 PATCH LAB / Mult Reese	poly	3c0102dad0692a1d@-7.0 9faa4361d9fb2b15@2.1
+LOCK	ms26/604 PATCH LAB / Velocity Monster	poly	9ff02dc281276971@-6.6 f069cf3185bffab1@0.4
+LOCK	ms26/605 PATCH LAB / Drive Ladder	poly	47a0140586d4c5f9@-6.9 021d23a02b33e241@2.2
+LOCK	ms26/606 PATCH LAB / Growl Web Bass	poly	b442751f2367eebd@-6.9 830cd4e442f685ed@2.0
+LOCK	ms26/607 PATCH LAB / Punch Line Bass	poly	c5002885f8c8d875@-6.9 e5a8b620a137aefd@2.8
+LOCK	ms26/608 PATCH LAB / Wheel Beast	poly	c524892a57f4b8f9@-7.6 d564d2c513b81fc5@1.9
+LOCK	ms26/609 PATCH LAB / Key Mapped Low	poly	e8bd9ada40d328fd@-7.1 d313917cd06c4dd8@-1.2
+LOCK	ms26/610 PATCH LAB / Kick Bass	poly	f1d6f27d78cad681@-9.1 ccb1f3902ec19a9d@1.2
+LOCK	ms26/611 PATCH LAB / Full Web Lead	poly	ecf4e96acdeb5f45@-6.6 1d097c1fe6fac35a@3.1
+LOCK	ms26/612 PATCH LAB / Res Stack Scream	poly	5bd201b87bfe7e01@-7.0 c1bacc8cc67c1859@2.4
+LOCK	ms26/613 PATCH LAB / Vibrato Sync Lead	poly	c89865cb343cb031@-6.5 ab5259487ef95911@2.7
+LOCK	ms26/614 PATCH LAB / Velocity Clang Lead	poly	cac811e2e7b75b39@-7.1 d819c19f5308b83d@2.5
+LOCK	ms26/615 PATCH LAB / Highpass Wire	poly	0fc7d2d338807e45@-7.9 1eede2c4ab41fb71@1.2
+LOCK	ms26/616 PATCH LAB / LFO Mult Lead	poly	9687925482f4a6a4@-6.1 2584f46a5de43704@3.4
+LOCK	ms26/617 PATCH LAB / Wheel Wail	poly	33347135ed5db4a9@-6.6 e61faef897bb0545@2.9
+LOCK	ms26/618 PATCH LAB / Talk Web Lead	poly	d9382cc1e3d0db7d@-6.5 56e70f6e595925e5@-0.1
+LOCK	ms26/619 PATCH LAB / Crossfire Lead	poly	fe514c9b8046acf1@-6.3 a7f442981e385aed@3.1
+LOCK	ms26/620 PATCH LAB / Gate Ping Lead	poly	2c030bc9cb3cdf5d@-7.1 fe030085a5150b85@2.7
+LOCK	ms26/621 PATCH LAB / Quad Bloom	poly	8e8b7d0323ea684d@-12.7 911f0eb4ed9686bd@-14.4
+LOCK	ms26/622 PATCH LAB / ENV Mult Strings	poly	92a418b822e14c9d@-10.9 a0cf7fde038962f9@-10.2
+LOCK	ms26/623 PATCH LAB / Amp Mult Halo	poly	4a3a10ace29ac292@-12.9 ad7aee7505839513@-14.6
+LOCK	ms26/624 PATCH LAB / Crossover Choir	poly	37afa8bc3a90594d@-11.8 315bff980858871d@-12.2
+LOCK	ms26/625 PATCH LAB / PWM Quad Strings	poly	3362644cd5f9e951@-10.3 63d2e33da4f0ee3d@-10.2
+LOCK	ms26/626 PATCH LAB / Air Lift Pad	poly	fc8797d7e7d18345@-11.4 e9435d50ac9ba7e1@-12.0
+LOCK	ms26/627 PATCH LAB / Breath Cathedral	poly	4815b37f8730bbe9@-16.0 b879e746890cafa5@-17.1
+LOCK	ms26/628 PATCH LAB / Highpass Mist	poly	4cf8b380629a6d85@-12.4 004731ada087b92d@-12.2
+LOCK	ms26/629 PATCH LAB / Velocity Strings	poly	7ea2b28710c05ee9@-8.4 ada12524efef5efd@-9.1
+LOCK	ms26/630 PATCH LAB / Wheel Web Pad	poly	49afc4a6fe02480d@-13.7 1dc1563b55f93189@-14.4
+LOCK	ms26/631 PATCH LAB / Double Tap	poly	063ce4cb6fa15de9@-7.7 7408e06d9340156d@-1.6
+LOCK	ms26/632 PATCH LAB / Random Fire	poly	fef082f37c8d0ad3@-6.0 f466851ad5ef67cb@2.8
+LOCK	ms26/633 PATCH LAB / Pulse Train Lab	poly	f8691590298fa8a7@-6.6 7a437dd778c1db61@2.6
+LOCK	ms26/634 PATCH LAB / S&H Chatter Box	poly	f89967c72aaaf839@-6.1 bf6305f979afbec5@2.5
+LOCK	ms26/635 PATCH LAB / Gate Stutter	poly	ca419664449c0d59@-6.3 eb74374923601d01@2.4
+LOCK	ms26/636 PATCH LAB / Random Stepper	poly	00cb15d931564ff9@-6.8 f19476e707e226d4@1.1
+LOCK	ms26/637 PATCH LAB / Pulse Chain	poly	678a7d4be9bc14a3@-6.1 91a51904a3a8d4a3@2.7
+LOCK	ms26/638 PATCH LAB / Robot Choir	poly	8a4fe9ca9b558929@-7.5 748b733f7a61258d@-4.3
+LOCK	ms26/639 PATCH LAB / Seq Trigger Lab	poly	6fb2d26e4bd4a289@-8.2 4b8e8d19445f1969@0.9
+LOCK	ms26/640 PATCH LAB / Growl Bounce	poly	fcb969d985683bf1@-7.7 248f882f105ba6d9@1.8
+LOCK	ms26/641 PATCH LAB / FM Stack Piano	poly	130a6fbf14f11b85@-7.4 b1696784b51ddfc9@2.2
+LOCK	ms26/642 PATCH LAB / Dual FM Clang	poly	c0439b9ae3c33b81@-6.5 8c11c147f49f18d9@2.6
+LOCK	ms26/643 PATCH LAB / Cross FM Organ	poly	d3cc506ef0e3f039@-6.8 4eb8456b255f43fd@2.6
+LOCK	ms26/644 PATCH LAB / Bell Stack Glass	poly	692a58d41abf3825@-6.5 6d8fd5c0f246f1d1@0.6
+LOCK	ms26/645 PATCH LAB / Audio Filter Keys	poly	f11dc49c7e0e161d@-8.2 e77403695b6ba93d@1.3
+LOCK	ms26/646 PATCH LAB / Air Lift Tines	poly	858451f2e8640999@-7.8 4624256ec69f5075@2.4
+LOCK	ms26/647 PATCH LAB / Metal Web	poly	c7a528fa869c4d25@-8.8 76568e8fcd5e0529@1.2
+LOCK	ms26/648 PATCH LAB / FM Marimba	poly	557ce19364c34055@-11.8 a2303e52d86a6935@1.2
+LOCK	ms26/649 PATCH LAB / Cross FM Bell	poly	2b2f64c3973cf391@-6.1 da7763c473f73cb9@0.8
+LOCK	ms26/650 PATCH LAB / Buzz Filter Clav	poly	83dfebcd1a065f99@-10.4 54cfeb34681f2d45@2.9
+LOCK	ms26/651 PATCH LAB / Pressure Web Lead	poly	3e6aeba949af7ed5@-11.3 354463a5d18583a9@-3.4
+LOCK	ms26/652 PATCH LAB / Pressure Bend Horn	poly	7182ee8ddd173df9@-7.2 20806bc1f4837245@2.5
+LOCK	ms26/653 PATCH LAB / Wah Pedal	poly	92909ee45f5f0f25@-6.4 dd64b98f54fccc09@-0.3
+LOCK	ms26/654 PATCH LAB / Breath Controller	poly	0e7afee3ee758c55@-9.8 25d70f27a63e26f9@-0.8
+LOCK	ms26/655 PATCH LAB / Squeeze Box	poly	0eb0f7c050664105@-6.3 7994ae7fb2e9161d@3.3
+LOCK	ms26/656 PATCH LAB / Pressure Cello	poly	3afa6ed6a132aeb5@-11.7 131362c0e793c88d@-5.9
+LOCK	ms26/657 PATCH LAB / Pressure Talker	poly	5ac003b409b63289@-7.4 9573a2ae72c21975@0.2
+LOCK	ms26/658 PATCH LAB / Blown Bottle	poly	233bee0e8b551fa1@-8.1 55e4a0f9db2ca5a9@1.6
+LOCK	ms26/659 PATCH LAB / Vibrato Singer	poly	1275254bf94554c9@-8.0 dfa6ff08f63da4e9@1.9
+LOCK	ms26/660 PATCH LAB / Res Pressure Lead	poly	efae9a3941843ae1@-8.1 296698c4927b8a59@1.8
+LOCK	ms26/661 PATCH LAB / Stereo Spread Pad	poly	50ee7af7fca8c5fc@-10.8 f4ecf5f20325ad45@-11.0
+LOCK	ms26/662 PATCH LAB / Random Field	poly	5a74f67f7d10a5b0@-11.1 166bfa45e7d01bcb@-10.2
+LOCK	ms26/663 PATCH LAB / Detune Galaxy	poly	86a0a9de02b40788@-11.8 cf3d055753cea37a@-12.6
+LOCK	ms26/664 PATCH LAB / Pan Chase Keys	poly	8ace1cd02fd2e412@-7.6 8648b3b96259a424@3.0
+LOCK	ms26/665 PATCH LAB / Key Spread Strings	poly	1438b6d4c9925e07@-10.2 21ac9d85f993800a@-9.3
+LOCK	ms26/666 PATCH LAB / Wide Random Bells	poly	225e9905a8dfa84a@-6.4 9b0dd9d3f5d98daa@1.5
+LOCK	ms26/667 PATCH LAB / Stereo Dust	poly	d0c54df9bc323b5c@-11.9 e4592a6de5d8e4a1@-13.5
+LOCK	ms26/668 PATCH LAB / Cloud Choir	poly	08c7aaaef2f6da91@-11.7 1b219360f34e16ff@-12.6
+LOCK	ms26/669 PATCH LAB / Wheel Sequence Pad	poly	53a0583cb20ea9b5@-12.3 2cde5aaf2d2160c5@-12.0
+LOCK	ms26/670 PATCH LAB / Spread Amp Mult	poly	7479f4cfb786e27a@-7.1 0f615d6f90652872@-5.6
+LOCK	ms26/671 PATCH LAB / Seq Web Machine	poly	7f6721855e8c8ef9@-9.8 42301b649d81cb85@1.0
+LOCK	ms26/672 PATCH LAB / Seq Drive Bass	poly	34e9fb6e810fa0b9@-10.7 6d127af2f21d2c25@0.2
+LOCK	ms26/673 PATCH LAB / Seq Web Arp	poly	889abd15df01bf6d@-9.6 3ef18850e6ace625@2.5
+LOCK	ms26/674 PATCH LAB / Seq Drive Lead	poly	4516eb56d7317d0d@-8.2 7275f523cb7418c9@2.4
+LOCK	ms26/675 PATCH LAB / Pan Chase Seq	poly	d5dcc760f8316233@-8.7 919a1be8859a680d@2.0
+LOCK	ms26/676 PATCH LAB / Crossfire Sequencer	poly	45e45da33d9ea809@-7.8 8f4773dc0824ecb5@2.6
+LOCK	ms26/677 PATCH LAB / Step Ringer	poly	3c891974b91ae109@-7.9 615053275c6a2165@1.7
+LOCK	ms26/678 PATCH LAB / Crossover Sequence	poly	f9430ac0b4b82ebd@-9.3 9fcdc58090c0e9a5@2.2
+LOCK	ms26/679 PATCH LAB / Stacked Sequence	poly	56066f6e51383761@-9.9 4c89cfdaaacb3de9@1.7
+LOCK	ms26/680 PATCH LAB / LFO Mult Sequence	poly	6bed0aff95daef78@-9.0 7a5418b3724c6e16@1.2
+LOCK	ms26/681 PATCH LAB / Lab Kick	poly	360d143551f96221@-12.0 ff595f2486faa771@1.6
+LOCK	ms26/682 PATCH LAB / Lab Snare	poly	22cbfa23768478c1@-12.3 3552420f24850df1@0.9
+LOCK	ms26/683 PATCH LAB / Lab Hat	poly	56f1ee0f2f1045c5@-12.3 3aaa2ca021ec25d1@2.5
+LOCK	ms26/684 PATCH LAB / Lab Clap	poly	4c8f845700b03141@-14.4 c6a0dd375ba25731@0.1
+LOCK	ms26/685 PATCH LAB / Lab Tom	poly	fddfe3eeb570ecc9@-12.1 e423cbd588351591@1.8
+LOCK	ms26/686 PATCH LAB / Lab Rim	poly	50405544c0e34d39@-12.2 9163c4b521a64d79@2.1
+LOCK	ms26/687 PATCH LAB / Lab Cowbell	poly	cd850b98a39214cd@-11.3 3cce85d5b7f994a1@4.9
+LOCK	ms26/688 PATCH LAB / Lab Zap	poly	b4aaa0ea847b41f9@-11.5 f3a395e88c4d772d@2.3
+LOCK	ms26/689 PATCH LAB / Lab Clank	poly	f4ff400f0757faa5@-11.4 9c99027996aae175@3.8
+LOCK	ms26/690 PATCH LAB / Lab Growl Thump	poly	69bf5b7846a89ff1@-12.2 52dea64b865713b5@2.6
+LOCK	ms26/691 PATCH LAB / Evolver One	poly	2b7b65d128cabc09@-15.2 c6ecfb6bd0aec63d@-16.8
+LOCK	ms26/692 PATCH LAB / Full Web Drone	poly	313c5bf80798db0c@-15.9 52ded52725798227@-15.5
+LOCK	ms26/693 PATCH LAB / Tape Planet	poly	bb82c45fa63c9109@-15.8 ce153b0eb6b8cdb5@-16.2
+LOCK	ms26/694 PATCH LAB / Talking Planet	poly	08ce1445c74b7add@-15.5 20dd07739dc47549@-14.4
+LOCK	ms26/695 PATCH LAB / Wobble Planet	poly	dc1f29db50c8cc21@-15.3 7894b0bfad446565@-18.1
+LOCK	ms26/696 PATCH LAB / Growing Static	poly	a5465fe3b2a6ef2d@-15.3 6478c9d7828d6585@-14.2
+LOCK	ms26/697 PATCH LAB / Tape Ghosts	poly	3226aaf0dfbbb2ad@-18.2 a8d85f34d418c4bd@-16.8
+LOCK	ms26/698 PATCH LAB / Wobble Ocean	poly	0199efd6c3d7c021@-16.0 a0f0dd3a3e82355d@-16.3
+LOCK	ms26/699 PATCH LAB / PWM Quad Nebula	poly	a1622461da3c3d15@-15.2 f5c99f23b4115765@-14.6
+LOCK	ms26/700 PATCH LAB / Evolver Two	poly	61fdd2848bc8e7dd@-14.9 30e1065ea059b505@-14.2

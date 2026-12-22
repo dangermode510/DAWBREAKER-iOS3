@@ -15,6 +15,9 @@ and a Metal graphics core, one verified piece at a time. A later session resumes
   Swift code that defined it, bit for bit (floating-point contraction off, same operation
   order), on impulse, silence, sine, sweep, noise and transient signals at uneven block sizes.
   `tools/native/check.sh` proves this. A kernel that would change the sound does not move.
+- **The whole plug-in keeps its sound.** Beyond the kernel test, every stock effect and
+  instrument's output is locked by hash in `tools/soundlock` (below). A port passes only with the
+  reference unchanged; a push that means to change a sound rewrites the reference and says so.
 - **Never slower.** A kernel moves only when the C++ timing is equal or better.
 - **Block calls only.** Swift calls the native core once per block (or per 256-frame chunk),
   never per sample. The memory a kernel works on is allocated once by its Swift owner. The C++
@@ -87,6 +90,43 @@ What the audit found in the existing architecture:
   Note-off ends the note (no stuck note). Each check also has a control that shows the test can
   see a failure.
 
+### Sound lock (2026-12-22)
+
+- **`tools/soundlock`** (R SOUND LOCK): every stock effect's and instrument's output, hashed bit
+  for bit, against `tools/soundlock/reference/*.txt`. Each plug-in is built from the app's own
+  sources the way its other checks build it and driven through its real host (kit mailbox,
+  automation path, voice bank), at its defaults and every control at 27 % and 73 % of its travel.
+  Effects get impulse, sine, exponential sweep, white noise, silence, a stereo pair and
+  transients; instruments a phrase (legato, mod wheel, bend), a range (five velocities, low and
+  high notes, fast repeats on uneven offsets, a chord, all notes off) and, for drum kits, every
+  piece. Everything runs in uneven blocks (256, 31, 256, 128, 1, 200, 64, 256, 97 …) with
+  `AudioRandom.fixedSeed`. Each entry is an FNV-1a hash of the output bits plus the peak level,
+  so a mismatch says which signal moved and by how much.
+- Coverage (1,272 locked settings; the renders take about 35 s, the whole check about 10 minutes
+  with its five builds):
+  `modules` 101 500-series modules (listed and retired); `stock` every kit effect and
+  instrument (FINISHER, PITCHLINE, DEFUSE, the five vintage compressors, SUPER SAMPLER, MIC CHECK
+  and the rest), PRISM EQ (two bands, every band shape with dynamic and spectral bands, linear
+  and natural phase), DOWNSHIFT, Q-Sampler (plain and fully engaged), plus each plug-in DSP
+  self-test rig in its own state; `ms26` INIT and all 700 factory patches on the voice bank;
+  `rcce` RED CLIP at 1x, 2x, 4x and CONSOLE E; `breaking` BreaKing's three sound modes on 16
+  factory kits.
+- `UPDATE=1` renders each part twice and refuses to write a reference unless both runs match,
+  so a lock can't hold an accidental source of chance.
+- Not locked here: the 500 RACK insert itself (a rack of the locked modules), the MIDI FX (no
+  audio), AUv3s, the mixer strip (the mixer step adds its own lock), MS26's sequencer and output
+  stage, OUTPOST's hardware loop (silent without an interface).
+- The hashes are of the Linux build (glibc maths on x86-64). Apple's libm rounds some functions
+  differently, so they lock the code's arithmetic, not the iPad's exact output.
+- Same push: the knob-taper and knob-depth builders, `knobdepth/report.sh` and
+  `pluginfaces/audit.sh` compiled `DSPKit.swift` without the native core since stage 1 (they
+  didn't build); they now link it, and `tools/native/check.sh` checks every script in `tools/`,
+  not only `check.sh` files. The MS26 builder also lacked `MSPointerRule.swift` and the Q-Sampler
+  builder `QSFreeze.swift` (with the FFT it needs).
+- Proof the lock bites: reordering one sum in `Native/Oversampler2x.cpp` (peaks unchanged to
+  0.1 dB) failed exactly the 12 settings of the four amps that use it (BRITISH TUBE LEAD, FLEXI
+  AMP, PRE AMP, SVT CLASSIC); the other 291 module settings stayed identical.
+
 ## Next steps (in order)
 
 1. **Per-sample oversampling users → block form, then C++**: `FXDrive` (tape, overdrive, edge,
@@ -105,8 +145,8 @@ What the audit found in the existing architecture:
    once into persistent pipeline states, instanced quads for notes and clips, redraw only on
    change.
 
-Each step: port, `tools/native/check.sh` bit-identity and timing, the checks that cover the
-file, the iPad build check, then remove the Swift loop the C++ replaced (Swift stays where
+Each step: port, `tools/native/check.sh` bit-identity and timing, `tools/soundlock/check.sh`
+unchanged (`SL_PART=` the families the kernel feeds), the checks that cover the file, the iPad build check, then remove the Swift loop the C++ replaced (Swift stays where
 other code still calls it per sample).
 
 ## Device-only verification still needed
