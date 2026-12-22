@@ -40,8 +40,8 @@ if [ "$face_ids" != "$param_ids" ]; then
   echo "  FAIL faces vs parameters differ:"; diff "$work/face" "$work/param" || true; fail=1
 fi
 for n in $(grep -oE '"vcomp_[a-z0-9_]+"' "$faces" | tr -d '"' | sort -u); do
-  # a meter's dial lit and dim, rendered behind its glass (no glass picture over it)
-  case "$n" in *_vu|*_reduction|*_gain_reduction_vu|*_input_output_vu) for s in dial dim; do
+  # a meter's dial card lit and dim, and the glass over its needle
+  case "$n" in *_vu|*_reduction|*_gain_reduction_vu|*_input_output_vu) for s in dial dim glass; do
       [ -f "$app/Resources/VintageComp/${n}_$s.jpg" ] || [ -f "$app/Resources/VintageComp/${n}_$s.png" ] || { echo "  FAIL missing ${n}_$s"; fail=1; }; done;;
     *) [ -f "$app/Resources/VintageComp/$n.png" ] || [ -f "$app/Resources/VintageComp/$n.jpg" ] || { echo "  FAIL missing $n"; fail=1; };;
   esac
