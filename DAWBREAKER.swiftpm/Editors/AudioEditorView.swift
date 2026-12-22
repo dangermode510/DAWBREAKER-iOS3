@@ -1099,7 +1099,13 @@ private struct AERegionView: View {
             }
             .padding(.horizontal, 6).frame(height: band)
             SpectralWaveHost(buffer: buffer, sampleRate: sampleRate) { mode, spectrum in
-                Canvas { ctx, size in draw(&ctx, size: size, mode: mode, spectrum: spectrum) }
+                ZStack {
+                    MetalDrawing { size in waveDrawing(size: size, mode: mode, spectrum: spectrum) }
+                    // Detected chords' names over the wave (text stays with SwiftUI).
+                    if !region.chords.isEmpty {
+                        Canvas { ctx, size in drawChords(&ctx, size: size) }
+                    }
+                }
             }
                 .padding(.top, band)
             if let progress {
@@ -1114,8 +1120,10 @@ private struct AERegionView: View {
         .allowsHitTesting(false)
     }
 
-    private func draw(_ ctx: inout GraphicsContext, size: CGSize, mode: ClipSpectralMode, spectrum: ClipSpectralData?) {
-        guard let buffer, buffer.frames > 0, size.width > 0 else { return }
+    /// The centre lines, slice markers and waveform (drawn by the GPU, Graphics/MetalCanvas.swift).
+    private func waveDrawing(size: CGSize, mode: ClipSpectralMode, spectrum: ClipSpectralData?) -> DrawList<Color> {
+        var list = DrawList<Color>()
+        guard let buffer, buffer.frames > 0, size.width > 0 else { return list }
         let fpb = sampleRate * 60 / max(tempo, 1)
         let channels = stereo ? 2 : 1
         let chH = size.height / CGFloat(channels)
@@ -1124,15 +1132,18 @@ private struct AERegionView: View {
         let px = 1 / max(displayScale, 1)
         for c in 0..<channels {
             let mid = chH * (CGFloat(c) + 0.5)
-            ctx.fill(Path(CGRect(x: 0, y: mid - px / 2, width: size.width, height: px)), with: .color(Color.white.opacity(0.18)))
+            list.fill(CGRect(x: 0, y: mid - px / 2, width: size.width, height: px), Color.white.opacity(0.18))
         }
         // Slice markers: thin lines, amber where Quantize Slices pinned the hit to the grid.
+        var plain = DrawLayer(Color.white.opacity(0.45)), pinned = DrawLayer(Hardware.amber.opacity(0.9))
         for m in markers {
             let x = CGFloat((m.beat - visibleStart) * pointsPerBeat)
             guard x >= 0, x <= size.width else { continue }
-            ctx.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)),
-                     with: .color(m.warped ? Hardware.amber.opacity(0.9) : Color.white.opacity(0.45)))
+            let line = CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)
+            if m.warped { pinned.rects.append(line) } else { plain.rects.append(line) }
         }
+        list.add(plain)
+        list.add(pinned)
         // The region's own coordinates: x = 0 here is `from` points into the region.
         let segments = WaveLayout.region(width: Double(size.width), from: (visibleStart - region.startBeats) * pointsPerBeat,
                                          fullWidth: region.lengthBeats * pointsPerBeat, offsetBeats: region.offsetBeats,
@@ -1142,11 +1153,11 @@ private struct AERegionView: View {
             WaveLane(channel: stereo ? c : -1, mid: chH * (CGFloat(c) + 0.5), half: chH / 2 - 4)
         }
         // Region gain, fades and the waveform zoom scale the height, like the engine plays it.
-        WaveformPainter.draw(&ctx, buffer: buffer, segments: segments, lanes: lanes, scale: displayScale, color: color, level: Float(gain), mode: mode, spectrum: spectrum) { x in
+        WaveformPainter.add(to: &list, buffer: buffer, segments: segments, lanes: lanes, scale: displayScale, color: color, level: Float(gain), mode: mode, spectrum: spectrum) { x in
             let inRegion = visibleStart + Double(x) / pointsPerBeat - region.startBeats
             return CGFloat(waveZoom * gain * fade(inRegion))
         }
-        drawChords(&ctx, size: size)
+        return list
     }
 
     /// Detected chords: a label where each chord starts (once per pass of a looped region).

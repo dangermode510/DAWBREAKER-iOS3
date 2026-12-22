@@ -10,7 +10,8 @@
 #   5. no `.shadow` modifier on anything that scrolls (Tracks area, piano roll, mixer, Library):
 #      a shadow is drawn offscreen again every frame the view moves;
 #   6. the piano roll and the Tracks area's MIDI clips draw only the notes on screen, the clips
-#      fill their notes in one path, and no row of the keyboard builds an array per frame;
+#      fill their notes in one layer (one GPU draw, Graphics/MetalCanvas.swift), and no row of
+#      the keyboard builds an array per frame;
 #   7. every scroll that matters reports its area and every shell move (panels, docks, windows,
 #      menus) counts as a window animation (Settings › Smoothness counts them).
 # Usage: tools/frame/check.sh [path/to/swiftc]
@@ -73,11 +74,11 @@ shadows=$(grep -ln "\.shadow(" UI/Tracks*.swift Editors/RollNoteGrid.swift Edito
           UI/MixerView.swift UI/AltMixer.swift UI/Mixer*.swift UI/MeterLeaves.swift UI/LibraryPages.swift UI/LibrarySearchView.swift 2>/dev/null || true)
 [ -z "$shadows" ] && ok || { bad "a .shadow on scrolling content:"; echo "$shadows"; }
 
-# 6. Notes on screen only, one path per clip, no arrays per row
+# 6. Notes on screen only, one layer per clip, no arrays per row
 has() { n=$(grep -c -- "$2" "$1" || true); [ "$n" -ge "$3" ] && ok || bad "$4 ($1)"; }
 has Editors/RollNoteGrid.swift "guard r.maxX >= 0, r.minX <= sz.width, r.maxY >= rulerHeight, r.minY <= sz.height else { continue }" 1 "the piano roll skips notes off screen"
-has UI/TracksRegionView.swift "shapes.addRect(rect)" 1 "a MIDI clip adds its notes to one path"
-has UI/TracksRegionView.swift "context.fill(shapes, with: .color(color))" 1 "and fills it once"
+has UI/TracksRegionView.swift "shapes.rects.append(rect)" 1 "a MIDI clip adds its notes to one layer"
+has UI/TracksRegionView.swift "list.add(shapes)" 1 "and draws it once"
 rows=$(grep -rn "\[1, 3, 6, 8, 10\]\.contains" Editors UI || true)
 [ -z "$rows" ] && ok || { bad "an array built per keyboard row (use RollGeometry.isBlackKey):"; echo "$rows"; }
 

@@ -3,7 +3,7 @@
 workflow. Run from the repository root on the build machine, then
 `xcodegen generate --spec xcode/project.yml`.
 
-Copies every Swift file and the native C++ core in Native/ (keeping the folder layout) and the Resources folder into xcode/build/app,
+Copies every Swift file, the native C++ core in Native/ and the Metal shaders in Graphics/ (keeping the folder layout) and the Resources folder into xcode/build/app,
 writes the app's Info.plist (what Swift Playgrounds generates from Package.swift, plus the extra
 keys in DAWBREAKER.swiftpm/Info.plist) and prints the version and build numbers for xcodebuild.
 
@@ -76,7 +76,9 @@ def main():
         for name in files:
             # Native/ is the C++ audio core (C++20, its header is the bridging header).
             native = rel == "Native" and name.endswith((".cpp", ".h"))
-            if (name.endswith(".swift") and name != "Package.swift") or native:
+            # Graphics/*.metal: the shared renderer's shaders, compiled into default.metallib.
+            shaders = name.endswith(".metal")
+            if (name.endswith(".swift") and name != "Package.swift") or native or shaders:
                 target = os.path.join(sources, rel) if rel != "." else sources
                 os.makedirs(target, exist_ok=True)
                 shutil.copyfile(os.path.join(folder, name), os.path.join(target, name))

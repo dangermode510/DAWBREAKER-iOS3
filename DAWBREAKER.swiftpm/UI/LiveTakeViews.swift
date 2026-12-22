@@ -51,48 +51,59 @@ struct LiveTakeLane: View {
     }
 
     private func audioClip(_ wave: LiveTakeWave, tempo: Double) -> some View {
-        Canvas { ctx, size in
-            let x0 = x(wave.startBeat(tempo: tempo)), x1 = x0 + CGFloat(wave.lengthBeats(tempo: tempo) * pointsPerBeat)
-            guard x1 >= 0, x0 <= size.width else { return }
-            band(&ctx, from: x0, to: x1, height: size.height, fill: 0.55)
-            // The waveform under the label, like a finished clip's (RegionWaveformView).
-            let top: CGFloat = 12, h = size.height - top
-            guard h > 4, wave.frames > 0 else { return }
-            let channels = LiveTakeLanes.channels(input: track.audioInput, stereo: wave.stereo, height: Double(h),
-                                                  splitHeight: Double(RegionWaveformView.splitHeight))
-            let laneH = h / CGFloat(channels.count)
-            let framesPerPoint = wave.sampleRate * 60 / max(tempo, 1) / pointsPerBeat
-            // One column per device pixel, like the finished clip (2026-11-14: full detail while
-            // it records), heights through the same detail curve, clip marks at the edges.
-            let px = 1 / max(displayScale, 1)
-            let from = max(0, x0), to = min(size.width, x1)
-            let n = Int(((to - from) / px).rounded(.up))
-            guard n > 0 else { return }
-            let mark = max(px * 2, 1.5)
-            var path = Path(), centre = Path(), clips = Path()
-            for (i, ch) in channels.enumerated() {
-                let mid = top + laneH * (CGFloat(i) + 0.5), half = laneH / 2 - 1
-                centre.addRect(CGRect(x: from, y: mid - px / 2, width: to - from, height: px))
-                for c in 0..<n {
-                    let cx = from + CGFloat(c) * px
-                    let a = Int((Double(cx - x0) * framesPerPoint).rounded(.down))
-                    let b = max(a + 1, Int((Double(cx + px - x0) * framesPerPoint).rounded(.down)))
-                    let s = wave.column(channel: ch, from: a, to: b)
-                    guard !s.isEmpty else { continue }
-                    let yTop = mid - min(half, max(-half, CGFloat(WaveLayout.display(s.hi)) * half))
-                    let yBot = mid - min(half, max(-half, CGFloat(WaveLayout.display(s.lo)) * half))
-                    path.addRect(CGRect(x: cx, y: min(yTop, yBot), width: px, height: max(px, abs(yBot - yTop))))
-                    if max(s.hi, -s.lo) >= WaveLayout.clipLevel {
-                        clips.addRect(CGRect(x: cx, y: mid - half, width: px, height: mark))
-                        clips.addRect(CGRect(x: cx, y: mid + half - mark, width: px, height: mark))
-                    }
-                }
+        let x0 = x(wave.startBeat(tempo: tempo)), x1 = x0 + CGFloat(wave.lengthBeats(tempo: tempo) * pointsPerBeat)
+        return ZStack {
+            Canvas { ctx, size in
+                guard x1 >= 0, x0 <= size.width else { return }
+                band(&ctx, from: x0, to: x1, height: size.height, fill: 0.55)
             }
-            ctx.fill(centre, with: .color(Color.white.opacity(0.35)))
-            ctx.fill(path, with: .color(Color.white.opacity(0.92)))
-            ctx.fill(clips, with: .color(WaveformPainter.clipRed))
+            // The waveform under the label, like a finished clip's (RegionWaveformView), drawn by
+            // the GPU (Graphics/MetalCanvas.swift): it grows every frame while the take records.
+            MetalDrawing { size in liveWave(wave, tempo: tempo, from: x0, to: x1, size: size) }
         }
         .frame(width: width)
+    }
+
+    private func liveWave(_ wave: LiveTakeWave, tempo: Double, from x0: CGFloat, to x1: CGFloat, size: CGSize) -> DrawList<Color> {
+        var list = DrawList<Color>()
+        guard x1 >= 0, x0 <= size.width else { return list }
+        let top: CGFloat = 12, h = size.height - top
+        guard h > 4, wave.frames > 0 else { return list }
+        let channels = LiveTakeLanes.channels(input: track.audioInput, stereo: wave.stereo, height: Double(h),
+                                              splitHeight: Double(RegionWaveformView.splitHeight))
+        let laneH = h / CGFloat(channels.count)
+        let framesPerPoint = wave.sampleRate * 60 / max(tempo, 1) / pointsPerBeat
+        // One column per device pixel, like the finished clip (2026-11-14: full detail while
+        // it records), heights through the same detail curve, clip marks at the edges.
+        let px = 1 / max(displayScale, 1)
+        let from = max(0, x0), to = min(size.width, x1)
+        let n = Int(((to - from) / px).rounded(.up))
+        guard n > 0 else { return list }
+        let mark = max(px * 2, 1.5)
+        var path = DrawLayer(Color.white.opacity(0.92)), centre = DrawLayer(Color.white.opacity(0.35)), clips = DrawLayer(WaveformPainter.clipRed)
+        path.rects.reserveCapacity(n * channels.count)
+        for (i, ch) in channels.enumerated() {
+            let mid = top + laneH * (CGFloat(i) + 0.5), half = laneH / 2 - 1
+            centre.rects.append(CGRect(x: from, y: mid - px / 2, width: to - from, height: px))
+            for c in 0..<n {
+                let cx = from + CGFloat(c) * px
+                let a = Int((Double(cx - x0) * framesPerPoint).rounded(.down))
+                let b = max(a + 1, Int((Double(cx + px - x0) * framesPerPoint).rounded(.down)))
+                let s = wave.column(channel: ch, from: a, to: b)
+                guard !s.isEmpty else { continue }
+                let yTop = mid - min(half, max(-half, CGFloat(WaveLayout.display(s.hi)) * half))
+                let yBot = mid - min(half, max(-half, CGFloat(WaveLayout.display(s.lo)) * half))
+                path.rects.append(CGRect(x: cx, y: min(yTop, yBot), width: px, height: max(px, abs(yBot - yTop))))
+                if max(s.hi, -s.lo) >= WaveLayout.clipLevel {
+                    clips.rects.append(CGRect(x: cx, y: mid - half, width: px, height: mark))
+                    clips.rects.append(CGRect(x: cx, y: mid + half - mark, width: px, height: mark))
+                }
+            }
+        }
+        list.add(centre)
+        list.add(path)
+        list.add(clips)
+        return list
     }
 
     /// The MIDI clip from its first bar to the playhead, and the held keys growing with it, on

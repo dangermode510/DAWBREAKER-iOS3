@@ -899,18 +899,22 @@ struct RegionWaveformView: View {
     static let splitHeight: CGFloat = 56
 
     var body: some View {
-        Canvas { context, size in
+        MetalDrawing { size in
+            var list = DrawList<Color>()
             let full = fullWidth ?? size.width
             // Slice markers under the waveform: thin lines, amber where Quantize pinned a hit to the grid.
             if region.lengthBeats > 0 {
+                var plain = DrawLayer(Color.white.opacity(0.45)), pinned = DrawLayer(Hardware.amber.opacity(0.9))
                 for m in markers {
                     let x = CGFloat((m.beat - region.startBeats) / region.lengthBeats) * full - from
                     guard x + from > 0, x + from < full, x >= -1, x <= size.width + 1 else { continue }
-                    context.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)),
-                                 with: .color(m.warped ? Hardware.amber.opacity(0.9) : Color.white.opacity(0.45)))
+                    let line = CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)
+                    if m.warped { pinned.rects.append(line) } else { plain.rects.append(line) }
                 }
+                list.add(plain)
+                list.add(pinned)
             }
-            guard buffer.frames > 0, size.width > 0, size.height > 0 else { return }
+            guard buffer.frames > 0, size.width > 0, size.height > 0 else { return list }
             // The buffer is at the engine's rate; the song tempo turns beats into its frames.
             let segments = WaveLayout.region(width: Double(size.width), from: Double(from), fullWidth: Double(full),
                                              offsetBeats: region.offsetBeats, lengthBeats: region.lengthBeats, looped: region.looped,
@@ -924,13 +928,14 @@ struct RegionWaveformView: View {
             }
             let px = 1 / max(displayScale, 1)
             for lane in lanes {
-                context.fill(Path(CGRect(x: 0, y: lane.mid - px / 2, width: size.width, height: px)), with: .color(color.opacity(0.35)))
+                list.fill(CGRect(x: 0, y: lane.mid - px / 2, width: size.width, height: px), color.opacity(0.35))
             }
             // At the clip's gain, as it plays (Model/ClipGain.swift): raised, the wave grows and
             // the red marks show where it now reaches full scale.
             let gain = ClipGain.linear(region.gainDecibels)
-            WaveformPainter.draw(&context, buffer: buffer, segments: segments, lanes: lanes, scale: displayScale, color: color,
-                                 level: Float(gain)) { _ in CGFloat(gain) }
+            WaveformPainter.add(to: &list, buffer: buffer, segments: segments, lanes: lanes, scale: displayScale, color: color,
+                                level: Float(gain)) { _ in CGFloat(gain) }
+            return list
         }
         .padding(.top, 12)
     }
@@ -951,18 +956,19 @@ struct MiniNotesView: View {
     var heldPitches: [Int] = []
 
     var body: some View {
-        Canvas { context, size in
+        MetalDrawing { size in
+            var list = DrawList<Color>()
             // Where the notes play (the region's Quantize / Transpose / Gate Time included).
             let notes = region.playbackNotes
-            guard !notes.isEmpty, size.width > 0 else { return }
+            guard !notes.isEmpty, size.width > 0 else { return list }
             let full = fullWidth ?? size.width
-            guard let range = LiveMidiTake.pitchRange(notes.map(\.pitch) + heldPitches) else { return }
+            guard let range = LiveMidiTake.pitchRange(notes.map(\.pitch) + heldPitches) else { return list }
             let lo = range.lo, hi = range.hi
             let rowH = (size.height - 14) / CGFloat(hi - lo)
             let ppb = full / CGFloat(max(region.lengthBeats, 0.001))
             let period = region.looped ? max(region.loopLengthBeats > 0 ? region.loopLengthBeats : region.lengthBeats, Region.minimumLengthBeats) : .infinity
-            // Every note on screen in one path, filled once (one draw for the clip, not one per note).
-            var shapes = Path(), muted = Path()      // muted notes (Ctrl-M in the roll) drawn faint
+            // Every note on screen in one layer, filled once (one draw for the clip, not one per note).
+            var shapes = DrawLayer(color), muted = DrawLayer(color.opacity(0.3))      // muted notes (Ctrl-M in the roll) drawn faint
             var pass = 0.0
             repeat {
                 let windowEnd = min(period, region.lengthBeats - pass)
@@ -973,13 +979,14 @@ struct MiniNotesView: View {
                     let rect = CGRect(x: CGFloat(start + pass) * ppb - from, y: 12 + CGFloat(hi - 1 - n.pitch) * rowH,
                                       width: max(1, CGFloat(len) * ppb), height: max(1, rowH - 1))
                     guard rect.maxX >= 0, rect.minX <= size.width else { continue }
-                    if n.isMuted { muted.addRect(rect) } else { shapes.addRect(rect) }
+                    if n.isMuted { muted.rects.append(rect) } else { shapes.rects.append(rect) }
                 }
                 if period == .infinity { break }
                 pass += period
             } while pass < region.lengthBeats && pass < 10_000
-            context.fill(shapes, with: .color(color))
-            if !muted.isEmpty { context.fill(muted, with: .color(color.opacity(0.3))) }
+            list.add(shapes)
+            list.add(muted)
+            return list
         }
     }
 }
