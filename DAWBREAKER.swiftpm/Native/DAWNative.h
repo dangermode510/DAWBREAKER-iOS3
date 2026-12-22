@@ -22,6 +22,10 @@
 /// Four floats / words side by side (Swift sees SIMD4<Float> / SIMD4<UInt32>).
 typedef float daw_f4 __attribute__((ext_vector_type(4)));
 typedef unsigned int daw_u4 __attribute__((ext_vector_type(4)));
+/// Two floats / doubles side by side: both channels of a stereo pair (Swift sees SIMD2<Float> /
+/// SIMD2<Double>).
+typedef float daw_f2 __attribute__((ext_vector_type(2)));
+typedef double daw_d2 __attribute__((ext_vector_type(2)));
 
 #ifdef __cplusplus
 extern "C" {
@@ -285,6 +289,151 @@ void daw_svf_cascade(const void *sections, long count, float *x, long n, void *l
 void daw_svf_cascade2(const void *sections, long count, float *left, float *right, long n,
                       void *lanesLeft, void *lanesRight);
 
+// MARK: Shared filter state
+
+/// DAWBiquad: coefficients and the direct-form-I state (mono).
+typedef struct { float b0, b1, b2, a1, a2, x1, x2, y1, y2; } daw_biquad;
+
+// MARK: Tube amps (Native/Amps.cpp)
+
+/// A biquad on both channels of a stereo pair: DAWBiquad's coefficients (set by
+/// `DAWBiquad.set`, Engine/DSPKit.swift), then the left/right direct-form-I history.
+typedef struct DAWBiquadLanes {
+    float b0, b1, b2, a1, a2;
+    daw_f2 x1, x2, y1, y2;
+} DAWBiquadLanes;
+
+/// One preamp triode on both channels (TriodeStage, Catalog/Modules/FXKit.swift): coupling
+/// high-pass, gain, the tube's curve with its bias shift, Miller low-pass, DC blocker.
+typedef struct DAWTriode {
+    float hpPole, lpPole, gain, dcPole;
+    daw_f2 hp, lp, dcIn, dcOut, bias, operatingPoint, biasCurve;
+    long exactIn;
+} DAWTriode;
+
+/// The passive three-knob tone stack (ToneStack, FXKit.swift): a third-order section in Double.
+typedef struct DAWToneStack {
+    double b0, b1, b2, b3, a1, a2, a3;
+    daw_d2 z1, z2, z3;
+} DAWToneStack;
+
+/// The 2x-rate half of the tube-amp engine (TubeAmpCore, Catalog/Modules/FXAmps.swift): the
+/// triodes, the tone stack, the push-pull power stage with supply sag, the transformer's top end.
+/// `gainNow` / `topNow`: GAIN and MASTER × drive as they play (negative: take the target at once).
+typedef struct DAWTubeAmp {
+    DAWTriode s1, s2, s3, s4;
+    DAWToneStack stack;
+    DAWBiquadLanes xLP;
+    daw_f2 sagEnv;
+    long stages;
+    float gainPot, topTarget, sagDepth, sagAttack, sagRelease, glide;
+    float gainNow, topNow;
+} DAWTubeAmp;
+
+/// `n` 2x-rate samples of both channels (`wl`, `wr`) through the amp, in place.
+void daw_tube_amp_run(DAWTubeAmp *a, float *wl, float *wr, long n);
+
+/// SVT CLASSIC's 2x-rate engine (SVTClassicModule.Core): input high-pass, two triodes, the
+/// head's six EQ sections, the push-pull stage with sag, the transformer's low-pass.
+typedef struct DAWBassAmp {
+    DAWBiquadLanes inHP;
+    DAWTriode s1, s2;
+    DAWBiquadLanes eq[6];   // bass, mid, treble, ULTRA LO, ULTRA LO scoop, ULTRA HI
+    DAWBiquadLanes xLP;
+    daw_f2 sag;
+    float gainPot, drive, glide;
+    float gainNow, driveNow;
+} DAWBassAmp;
+
+void daw_bass_amp_run(DAWBassAmp *a, float *wl, float *wr, long n);
+
+/// PRE AMP's 2x-rate engine (PreAmpModule.Core): high pass (two sections, when on), impedance
+/// low-pass and low shelf, the source voicing, the input transformer's low saturation, the tube.
+typedef struct DAWPreAmp {
+    DAWBiquadLanes hp1, hp2, imp, impLow, src, xfmrLow;
+    DAWTriode stage;
+    float xfmrAmount, idleSlope, drive, glide;
+    float driveNow;
+    bool hpOn;
+} DAWPreAmp;
+
+void daw_pre_amp_run(DAWPreAmp *a, float *wl, float *wr, long n);
+
+// MARK: Reverb rooms (Native/Reverb.cpp)
+
+/// A delay line's memory (DelayLine, Engine/DSPKit.swift): the ring, the next write position, its
+/// length.
+typedef struct DAWDelay {
+    float *buffer;
+    long write, capacity;
+} DAWDelay;
+
+/// The early reflections (EarlyReflections, Catalog/Modules/FXKit2.swift): a multi-tap line
+/// scaled by the room size (`size` glides to `sizeTarget`).
+typedef struct DAWEarly {
+    DAWDelay line;
+    float fs, size, sizeTarget;
+} DAWEarly;
+
+/// The eight-line feedback-delay-network tail (FDNReverb, FXKit2.swift). `mem`: the lines, then
+/// the four diffusers. `pos`: per line start, length, write position (3 × 8), then per diffuser
+/// start, length, position (3 × 4). `st`: per line the damping state, the low band, the high and
+/// low decay gains, the output and the base length (6 × 8). `size` and `preDelay` glide to their
+/// targets.
+typedef struct DAWFDN {
+    float *mem;
+    long *pos;
+    float *st;
+    DAWDelay pre;
+    float diffusion[4];
+    float fs, modPhase, modRate, modDepth, dampCoef, lowCoef;
+    float size, sizeTarget, preDelay, preDelayTarget;
+    bool freeze;
+} DAWFDN;
+
+/// `n` samples of a stereo input (`left`, `right`) into the room: the early reflections of its
+/// mono sum into `earlyL` / `earlyR` and the tail into `tailL` / `tailR`.
+void daw_room_run(DAWEarly *early, DAWFDN *fdn, const float *left, const float *right,
+                  float *earlyL, float *earlyR, float *tailL, float *tailR, long n);
+
+// MARK: Delays (Native/Delays.cpp)
+
+/// Where a delay line is read for a time a knob sets (CrossfadeTap, Engine/DSPKit.swift): a changed
+/// time crossfades from the old read point (`from`) to the next one (`delay`) over 5 ms.
+typedef struct DAWCrossfadeTap {
+    float delay, from, target, mix, increment;
+    bool primed;
+} DAWCrossfadeTap;
+
+/// A glide's value and target (Glide, Catalog/Modules/FXKit.swift), copied in and out per block.
+typedef struct DAWRamp {
+    float value, target;
+} DAWRamp;
+
+/// DIGITAL DELAY (DigitalDelayModule, Catalog/Modules/FXDelay.swift): two lines read through
+/// crossfading taps, LOW CUT and HIGH CUT in the loop, cross-fed by WIDTH, softly limited.
+typedef struct DAWDigitalDelay {
+    DAWDelay left, right;
+    DAWCrossfadeTap tapLeft, tapRight;
+    DAWBiquadLanes lowCut, highCut;
+    DAWRamp feedback, width, output;
+    float fadeStep;   // a tap's crossfade step (CrossfadeTap.set's increment)
+} DAWDigitalDelay;
+
+void daw_digital_delay_run(DAWDigitalDelay *d, float *left, float *right, long n);
+
+/// TAPE ECHO (TapeEchoUnitModule, FXDelay.swift): one tape loop, the motor's inertia, wow,
+/// flutter and drift on the playback head, record-head saturation, tone, head bump, loop high-pass.
+typedef struct DAWTapeEcho {
+    DAWDelay line;
+    daw_biquad tone, headBump, loopHP;
+    DAWRamp time, feedback, record, wow, flutter, echo, output;
+    float wowPhase, flutterPhase, drift, last, wowStep, flutterStep;
+    unsigned long long noise;   // AudioRandom's state
+} DAWTapeEcho;
+
+void daw_tape_echo_run(DAWTapeEcho *t, float *left, float *right, long n);
+
 // MARK: Mixer channel strip (Native/MixerStrip.cpp)
 
 /// SmoothedValue's state (Engine/AudioProcessor.swift), copied in and out once per block.
@@ -334,8 +483,6 @@ void daw_send_add(const float *l, const float *r, float *tl, float *tr, long fra
 // place: 2 × `frames` samples; the per-frame arrays hold one value per base-rate frame (the
 // glides and ramps the Swift code worked out ahead, so both 2x samples of a frame share it).
 
-/// DAWBiquad: coefficients and the direct-form-I state.
-typedef struct { float b0, b1, b2, a1, a2, x1, x2, y1, y2; } daw_biquad;
 /// DAWOnePole: pole and state.
 typedef struct { float a, z; } daw_onepole;
 /// DCBlocker: last input, last output, pole.

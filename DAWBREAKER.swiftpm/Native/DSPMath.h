@@ -19,6 +19,8 @@ inline long lmin(long x, long y) noexcept { return y < x ? y : x; }
 inline float clampF(float x, float lo, float hi) noexcept { return smin(smax(x, lo), hi); }
 /// The same for Double (MS26's `clamp`).
 inline double clampD(double x, double lo, double hi) noexcept { return dmin(dmax(x, lo), hi); }
+/// Swift's Float.pi: rounded toward zero (0x1.921fb4p+1), not to the nearest float.
+constexpr float pi = 0x1.921fb4p+1f;
 
 /// Shaper.tanhFast.
 inline float tanhFast(float x) noexcept {

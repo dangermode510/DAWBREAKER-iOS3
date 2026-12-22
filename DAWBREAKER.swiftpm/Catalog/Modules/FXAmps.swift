@@ -30,103 +30,62 @@ struct AmpVoice {
     var inputHPHz: Double = 25
 }
 
-/// The tube-amp engine, both channels of the stereo pair side by side in SIMD2 lanes (state and
-/// coefficients; a value, so a block runs it as a local). Coefficients are set from the
-/// module's update().
+/// The tube-amp engine, both channels of the stereo pair side by side. Coefficients are set from
+/// the module's update(). The linear filters before the first tube and after the power stage run
+/// at the base rate (`pre`, `post`: native biquad chains); the tubes, the stack, the power stage
+/// and the transformer's top end at 2x (`amp`, the native engine in Native/Amps.cpp: the
+/// transformer's low-pass near the base rate's top would lose up to 7 dB above 16 kHz at 1x).
 struct TubeAmpCore {
-    typealias Pair = SIMD2<Float>
-    var inHP = DAWBiquadPair(), bright = DAWBiquadPair()
-    var s1 = TriodeStage(), s2 = TriodeStage(), s3 = TriodeStage(), s4 = TriodeStage()
-    var stack = ToneStack()
-    var presence = DAWBiquadPair(), resonance = DAWBiquadPair(), xHP = DAWBiquadPair(), xLP = DAWBiquadPair()
-    var sagEnv = Pair.zero
-    var stages = 2
-    var gainPot: Float = 0.5, masterPot: Float = 0.5, powerDrive: Float = 3, sagAmount: Float = 0.25
-    var sagAttack: Float = 0, sagRelease: Float = 0
-    /// GAIN and MASTER as they play: they follow the knobs per 2x sample (about 0.5 ms), so the
-    /// 16-frame steps of a turn never reach the tubes as a step. Negative: take the knob at once.
-    var gainNow: Float = -1, topNow: Float = -1
+    /// Input high-pass, then the bright cap.
+    let pre = DAWBiquadChain(count: 2)
+    /// Presence, resonance and the transformer's low end (linear, so their order against the 2x
+    /// low-pass does not matter).
+    let post = DAWBiquadChain(count: 3)
+    /// GAIN and MASTER play through `gainNow` / `topNow`: they follow the knobs per 2x sample
+    /// (about 0.5 ms), so the 16-frame steps of a turn never reach the tubes as a step.
+    var amp = DAWTubeAmp(s1: TriodeStage(), s2: TriodeStage(), s3: TriodeStage(), s4: TriodeStage(), stack: ToneStack(),
+                         xLP: DAWBiquadLanes(), sagEnv: .zero, stages: 2, gainPot: 0.5, topTarget: 1.5, sagDepth: 0.125,
+                         sagAttack: 0, sagRelease: 0, glide: TubeAmpCore.potGlide, gainNow: -1, topNow: -1)
     static let potGlide: Float = 0.02
 
     mutating func reset() {
-        inHP.reset(); bright.reset(); s1.reset(); s2.reset(); s3.reset(); s4.reset()
-        stack.reset(); presence.reset(); resonance.reset(); xHP.reset(); xLP.reset(); sagEnv = .zero
-        gainNow = -1; topNow = -1
+        pre.reset(); post.reset()
+        amp.s1.reset(); amp.s2.reset(); amp.s3.reset(); amp.s4.reset(); amp.stack.reset(); amp.xLP.reset()
+        amp.sagEnv = .zero; amp.gainNow = -1; amp.topNow = -1
     }
 
     /// `gain`, `master` 0…1; tone 0…1; presence 0…1.
     mutating func set(_ v: AmpVoice, gain: Float, bass: Float, mid: Float, treble: Float, presenceKnob: Float, master: Float, sampleRate base: Double) {
         let fs = base * 2
-        stages = v.stages
-        // The linear filters before the first tube and after the power stage run at the base
-        // rate (`pre`, `post`); the tubes, the stack and the transformer's top end at 2x (`run`:
-        // its low-pass near the base rate's top would lose up to 7 dB above 16 kHz at 1x).
-        inHP.set(.highpass, frequency: v.inputHPHz, q: 0.707, sampleRate: base)
+        amp.stages = v.stages
+        pre[0].set(.highpass, frequency: v.inputHPHz, q: 0.707, sampleRate: base)
         // Bright cap: full lift at GAIN 0, none at full.
-        bright.set(.highShelf, frequency: 2200, q: 0.6, gainDB: v.brightDB * Double(1 - gain), sampleRate: base)
-        s1.set(gain: v.stageGain.0, couplingHz: v.couplingHz.0, millerHz: v.millerHz.0, sampleRate: fs)
-        s2.set(gain: v.stageGain.1, couplingHz: v.couplingHz.1, millerHz: v.millerHz.1, sampleRate: fs)
-        s3.set(gain: v.stageGain.2, couplingHz: v.couplingHz.2, millerHz: v.millerHz.2, sampleRate: fs)
-        s4.set(gain: v.stageGain.3, couplingHz: v.couplingHz.3, millerHz: v.millerHz.3, sampleRate: fs)
-        stack.set(v.stack, bass: Double(bass), mid: Double(mid), treble: Double(treble), sampleRate: fs)
-        presence.set(.highShelf, frequency: v.presenceHz, q: 0.7, gainDB: Double(presenceKnob) * 10 - 3, sampleRate: base)
-        resonance.set(.lowShelf, frequency: 110, q: 0.8, gainDB: v.resonanceDB, sampleRate: base)
-        xHP.set(.highpass, frequency: v.transformerLowHz, q: 0.6, sampleRate: base)
-        xLP.set(.lowpass, frequency: v.transformerHighHz, q: 0.6, sampleRate: fs)
-        // Audio-taper GAIN: most of the action in the top half, like the pot.
-        gainPot = Float(DialLaw.ampGainPot(Double(gain)))
-        masterPot = Float(DialLaw.ampMasterPot(Double(master)))
-        powerDrive = v.powerDrive
-        sagAmount = v.sag
-        sagAttack = Float(1 - exp(-1 / (0.012 * fs)))
-        sagRelease = Float(1 - exp(-1 / (0.18 * fs)))
+        pre[1].set(.highShelf, frequency: 2200, q: 0.6, gainDB: v.brightDB * Double(1 - gain), sampleRate: base)
+        amp.s1.set(gain: v.stageGain.0, couplingHz: v.couplingHz.0, millerHz: v.millerHz.0, sampleRate: fs)
+        amp.s2.set(gain: v.stageGain.1, couplingHz: v.couplingHz.1, millerHz: v.millerHz.1, sampleRate: fs)
+        amp.s3.set(gain: v.stageGain.2, couplingHz: v.couplingHz.2, millerHz: v.millerHz.2, sampleRate: fs)
+        amp.s4.set(gain: v.stageGain.3, couplingHz: v.couplingHz.3, millerHz: v.millerHz.3, sampleRate: fs)
+        amp.stack.set(v.stack, bass: Double(bass), mid: Double(mid), treble: Double(treble), sampleRate: fs)
+        post[0].set(.highShelf, frequency: v.presenceHz, q: 0.7, gainDB: Double(presenceKnob) * 10 - 3, sampleRate: base)
+        post[1].set(.lowShelf, frequency: 110, q: 0.8, gainDB: v.resonanceDB, sampleRate: base)
+        post[2].set(.highpass, frequency: v.transformerLowHz, q: 0.6, sampleRate: base)
+        amp.xLP.set(.lowpass, frequency: v.transformerHighHz, q: 0.6, sampleRate: fs)
+        // Audio-taper GAIN: most of the action in the top half, like the pot. The power stage is
+        // driven by MASTER × the voice's drive; the supply sags with the load.
+        amp.gainPot = Float(DialLaw.ampGainPot(Double(gain)))
+        amp.topTarget = Float(DialLaw.ampMasterPot(Double(master))) * v.powerDrive
+        amp.sagDepth = v.sag * 0.5
+        amp.sagAttack = Float(1 - exp(-1 / (0.012 * fs)))
+        amp.sagRelease = Float(1 - exp(-1 / (0.18 * fs)))
     }
 
-    /// Base rate, before the 2x path: the input high-pass and the bright cap.
-    @inline(__always) mutating func pre(_ x: Pair) -> Pair { bright.process(inHP.process(x)) }
-    /// Base rate, after it: presence, resonance and the transformer's low end (linear, so
-    /// their order against the 2x low-pass does not matter).
-    @inline(__always) mutating func post(_ y: Pair) -> Pair { xHP.process(resonance.process(presence.process(y))) }
-
-    /// A 2x block (`wl`, `wr`, in place) through the tubes, the stack and the transformer's
-    /// low-pass, one stage at a time over the whole block (in `pairs`): each pass carries only
-    /// its own filter states from sample to sample, so the processor overlaps the curves of
-    /// neighbouring samples instead of waiting on four stages in a row.
-    mutating func run(_ wl: UnsafeMutablePointer<Float>, _ wr: UnsafeMutablePointer<Float>, _ n: Int, pairs: UnsafeMutablePointer<Pair>) {
-        var first = s1
-        let gTarget = gainPot, k = TubeAmpCore.potGlide
-        var g = gainNow < 0 ? gTarget : gainNow
-        for i in 0..<n { g += (gTarget - g) * k; pairs[i] = first.process(Pair(wl[i], wr[i])) * g }
-        s1 = first; gainNow = g
-        if stages > 1 { s2.run(pairs, n) }
-        if stages > 2 { s3.run(pairs, n) }
-        if stages > 3 { s4.run(pairs, n) }
-        var tone = stack, lp = xLP, env = sagEnv
-        let topTarget = masterPot * powerDrive, sagDepth = sagAmount * 0.5, attack = sagAttack, release = Pair(repeating: sagRelease)
-        var top = topNow < 0 ? topTarget : topNow
-        for i in 0..<n {
-            top += (topTarget - top) * k
-            // The tone stack is passive: it loses about 10 dB, which the next stage makes back up.
-            let v = tone.process(pairs[i]) * 3
-            // Power stage: the master sets how hard it is driven; the supply sags with the load.
-            let sagged: Pair = 1 - sagDepth * pointwiseMin(env, Pair(repeating: 1))
-            let y = Tube.pushPull(v * (top * sagged))
-            let load = pointwiseMax(y, -y)
-            let rate = release.replacing(with: attack, where: load .> env)
-            env += (load - env) * rate
-            let out = lp.process(y)
-            wl[i] = out.x; wr[i] = out.y
-        }
-        stack = tone; xLP = lp; sagEnv = env; topNow = top
-    }
-
-    /// A stereo block in place: `pre` at the base rate, `run` at 2x through the two
-    /// oversamplers, `post` at the base rate. `pairs` holds 2 × `Oversampler2x.chunk`.
+    /// A stereo block in place: `pre` at the base rate, the amp at 2x through the two
+    /// oversamplers, `post` at the base rate.
     mutating func process(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, count: Int,
-                          oversamplers osL: Oversampler2x, _ osR: Oversampler2x, pairs: UnsafeMutablePointer<Pair>) {
-        for i in 0..<count { let y = pre(Pair(l[i], r[i])); l[i] = y.x; r[i] = y.y }
-        Oversampler2x.oversampled(osL, l, osR, r, count) { wl, wr, n in run(wl, wr, n, pairs: pairs) }
-        for i in 0..<count { let y = post(Pair(l[i], r[i])); l[i] = y.x; r[i] = y.y }
+                          oversamplers osL: Oversampler2x, _ osR: Oversampler2x) {
+        pre.run(l, r, count)
+        Oversampler2x.oversampled(osL, l, osR, r, count) { wl, wr, n in daw_tube_amp_run(&amp, wl, wr, n) }
+        post.run(l, r, count)
     }
 }
 
@@ -134,8 +93,6 @@ struct TubeAmpCore {
 class TubeAmpModule: FXModule {
     private let osL = Oversampler2x(), osR = Oversampler2x()
     private var core = TubeAmpCore()
-    private let pairs = UnsafeMutablePointer<TubeAmpCore.Pair>.allocate(capacity: 2 * Oversampler2x.chunk)
-    deinit { pairs.deallocate() }
     var outTrim = Glide(1)
     override var latencySamples: Int { Oversampler2x.latency }
     override func reset() { super.reset(); osL.reset(); osR.reset(); core.reset() }
@@ -152,7 +109,7 @@ class TubeAmpModule: FXModule {
         let gi = inGain
         for i in 0..<b.frames { b.left[i] *= gi; b.right[i] *= gi }
         var c = core
-        c.process(b.left, b.right, count: b.frames, oversamplers: osL, osR, pairs: pairs)
+        c.process(b.left, b.right, count: b.frames, oversamplers: osL, osR)
         core = c
         var pk: Float = 0, trim = outTrim, sb = standbyGain
         for i in 0..<b.frames {
@@ -214,9 +171,9 @@ final class FlexiAmpModule: TubeAmpModule {
                      .dial("flexi.treble", "TREBLE", 5), .dial("flexi.presence", "PRESENCE", 5), .dial("flexi.master", "MASTER", 5),
                      .bypass("flexi.bypass")],
         dryWetIsCorrelated: false, make: { FlexiAmpModule(descriptor: FlexiAmpModule.descriptor) })
-    private var cabL = SpeakerModel(), cabR = SpeakerModel()
-    override func prepareFX() { cabL.set(.combo112, sampleRate: sampleRate); cabR.set(.combo112, sampleRate: sampleRate) }
-    override func reset() { super.reset(); cabL.reset(); cabR.reset() }
+    private let cab = SpeakerModel()
+    override func prepareFX() { cab.set(.combo112, sampleRate: sampleRate) }
+    override func reset() { super.reset(); cab.reset() }
     override func update() {
         var v = AmpVoice()
         switch step(I.voice) {
@@ -231,9 +188,7 @@ final class FlexiAmpModule: TubeAmpModule {
     }
     override func renderFX(_ b: StereoBlock) {
         super.renderFX(b)
-        var cl = cabL, cr = cabR
-        for i in 0..<b.frames { b.left[i] = cl.process(b.left[i]); b.right[i] = cr.process(b.right[i]) }
-        cabL = cl; cabR = cr
+        cab.run(b.left, b.right, b.frames)
     }
 }
 
@@ -242,11 +197,13 @@ final class FlexiAmpModule: TubeAmpModule {
 // A cabinet is a band-limited, resonant thing: the box's low resonance, the cone break-up
 // peaks, the steep roll-off above about 5 kHz. Built from biquads per model.
 
-struct SpeakerModel {
+final class SpeakerModel {
     enum Kind { case open112, open212, closed412, bass115, combo112, jazz212, bass810 }
-    var hp = DAWBiquad(), res = DAWBiquad(), mid = DAWBiquad(), peak = DAWBiquad(), lp1 = DAWBiquad(), lp2 = DAWBiquad()
-    mutating func reset() { hp.reset(); res.reset(); mid.reset(); peak.reset(); lp1.reset(); lp2.reset() }
-    mutating func set(_ k: Kind, sampleRate fs: Double) {
+    /// High-pass, box resonance, mid dip, cone peak, two low-passes: both channels, run a block at
+    /// a time in the native core.
+    private let chain = DAWBiquadChain(count: 6)
+    func reset() { chain.reset() }
+    func set(_ k: Kind, sampleRate fs: Double) {
         // (hp Hz, res Hz, res dB, mid Hz, mid dB, peak Hz, peak dB, lp Hz)
         let m: (Double, Double, Double, Double, Double, Double, Double, Double)
         switch k {
@@ -258,16 +215,15 @@ struct SpeakerModel {
         case .jazz212:   m = (70, 100, 2.5, 800, -1.5, 3000, 2, 6500)
         case .bass810:   m = (40, 80, 3, 500, -2, 1500, 2, 4500)
         }
-        hp.set(.highpass, frequency: m.0, q: 0.8, sampleRate: fs)
-        res.set(.peak, frequency: m.1, q: 1.4, gainDB: m.2, sampleRate: fs)
-        mid.set(.peak, frequency: m.3, q: 0.9, gainDB: m.4, sampleRate: fs)
-        peak.set(.peak, frequency: m.5, q: 1.3, gainDB: m.6, sampleRate: fs)
-        lp1.set(.lowpass, frequency: m.7, q: 0.9, sampleRate: fs)
-        lp2.set(.lowpass, frequency: m.7 * 1.25, q: 0.6, sampleRate: fs)
+        chain[0].set(.highpass, frequency: m.0, q: 0.8, sampleRate: fs)
+        chain[1].set(.peak, frequency: m.1, q: 1.4, gainDB: m.2, sampleRate: fs)
+        chain[2].set(.peak, frequency: m.3, q: 0.9, gainDB: m.4, sampleRate: fs)
+        chain[3].set(.peak, frequency: m.5, q: 1.3, gainDB: m.6, sampleRate: fs)
+        chain[4].set(.lowpass, frequency: m.7, q: 0.9, sampleRate: fs)
+        chain[5].set(.lowpass, frequency: m.7 * 1.25, q: 0.6, sampleRate: fs)
     }
-    @inline(__always) mutating func process(_ x: Float) -> Float {
-        lp2.process(lp1.process(peak.process(mid.process(res.process(hp.process(x))))))
-    }
+    /// `n` samples of both channels in place.
+    @inline(__always) func run(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, _ n: Int) { chain.run(l, r, n) }
 }
 
 // MARK: CABINET — a universal guitar cabinet / speaker emulator
@@ -294,7 +250,11 @@ final class CabinetModule: FXModule {
         dryWetIsCorrelated: true, make: { CabinetModule(descriptor: CabinetModule.descriptor) })
 
     // Two speaker slots per side: a CAB change loads the idle slot and crossfades to it.
-    private var spkAL = SpeakerModel(), spkAR = SpeakerModel(), spkBL = SpeakerModel(), spkBR = SpeakerModel()
+    private let spkA = SpeakerModel(), spkB = SpeakerModel()
+    /// Each slot's output for the current stretch of the block (both slots always play).
+    private static let stretch = 256
+    private let slots = UnsafeMutablePointer<Float>.allocate(capacity: 4 * CabinetModule.stretch)
+    deinit { slots.deallocate() }
     private var slotB = false, cabFade = Glide(0)
     // All three mics run all the time; MIC crossfades between them.
     private var micDyn = DAWStereoBiquad(), micCond = DAWStereoBiquad(), micRib = DAWStereoBiquad(), mic2 = DAWStereoBiquad()
@@ -321,7 +281,7 @@ final class CabinetModule: FXModule {
         lastCab = -1
     }
     override func reset() {
-        super.reset(); spkAL.reset(); spkAR.reset(); spkBL.reset(); spkBR.reset()
+        super.reset(); spkA.reset(); spkB.reset()
         micDyn.reset(); micCond.reset(); micRib.reset(); mic2.reset(); pos.reset(); prox.reset(); lc.reset(); hc.reset(); air.reset()
         roomL.reset(); roomR.reset(); offAxis.reset(); roomLP.reset(); cabFade.snap()
     }
@@ -329,11 +289,11 @@ final class CabinetModule: FXModule {
         let fs = sampleRate
         let cab = min(step(I.cab), 3)
         if lastCab < 0 {
-            spkAL.set(Self.kinds[cab], sampleRate: fs); spkAR.set(Self.kinds[cab], sampleRate: fs); slotB = false; cabFade.target = 0; cabFade.snap()
+            spkA.set(Self.kinds[cab], sampleRate: fs); slotB = false; cabFade.target = 0; cabFade.snap()
         } else if cab != lastCab {
             // Load the idle slot fresh and fade over to it.
-            if slotB { spkAL.set(Self.kinds[cab], sampleRate: fs); spkAR.set(Self.kinds[cab], sampleRate: fs); spkAL.reset(); spkAR.reset() }
-            else { spkBL.set(Self.kinds[cab], sampleRate: fs); spkBR.set(Self.kinds[cab], sampleRate: fs); spkBL.reset(); spkBR.reset() }
+            let idle = slotB ? spkA : spkB
+            idle.set(Self.kinds[cab], sampleRate: fs); idle.reset()
             slotB.toggle()
             cabFade.target = slotB ? 1 : 0
         }
@@ -360,33 +320,43 @@ final class CabinetModule: FXModule {
     }
     override func renderFX(_ b: StereoBlock) {
         let offD = Float(sampleRate) * 0.0003 + 1
-        for i in 0..<b.frames {
-            let f = cabFade.next(0.002)
-            let xl = b.left[i], xr = b.right[i]
-            var l = spkAL.process(xl) * (1 - f) + spkBL.process(xl) * f
-            var r = spkAR.process(xr) * (1 - f) + spkBR.process(xr) * f
-            l = prox.l.process(l); r = prox.r.process(r)
-            let a = wDyn.next(0.002), c = wCond.next(0.002), d = wRib.next(0.002)
-            l = micDyn.l.process(l) * a + micCond.l.process(l) * c + micRib.l.process(l) * d
-            r = micDyn.r.process(r) * a + micCond.r.process(r) * c + micRib.r.process(r) * d
-            l = pos.l.process(l); r = pos.r.process(r)
-            // STEREO: the right side from a second mic, off-axis and ~0.3 ms further back.
-            offAxis.push(r)
-            let second = mic2.r.process(offAxis.read(offD))
-            let sm = stereoMix.next(Glide.switchRate)
-            r += (second - r) * sm
-            l = air.l.process(l); r = air.r.process(r)
-            roomL.push(l); roomR.push(r)
-            let ts = tapScale.next(0.0005)
-            var el: Float = 0, er: Float = 0
-            for t in Self.tapsL { el += roomL.read(t.0 * ts) * t.1 }
-            for t in Self.tapsR { er += roomR.read(t.0 * ts) * t.1 }
-            el = roomLP.l.process(el); er = roomLP.r.process(er)
-            let m = roomMix.next()
-            l = l + (el - l * 0.3) * m; r = r + (er - r * 0.3) * m
-            let g = level.next() * polarity.next(0.002) * 1.4
-            b.left[i] = hc.l.process(lc.l.process(l)) * g
-            b.right[i] = hc.r.process(lc.r.process(r)) * g
+        let aL = slots, aR = slots + Self.stretch, bL = slots + 2 * Self.stretch, bR = slots + 3 * Self.stretch
+        var done = 0
+        while done < b.frames {
+            let len = min(Self.stretch, b.frames - done)
+            // Both speaker slots over the stretch in the native core, then the mic chain per sample.
+            aL.update(from: b.left + done, count: len); aR.update(from: b.right + done, count: len)
+            bL.update(from: b.left + done, count: len); bR.update(from: b.right + done, count: len)
+            spkA.run(aL, aR, len); spkB.run(bL, bR, len)
+            for j in 0..<len {
+                let i = done + j
+                let f = cabFade.next(0.002)
+                var l = aL[j] * (1 - f) + bL[j] * f
+                var r = aR[j] * (1 - f) + bR[j] * f
+                l = prox.l.process(l); r = prox.r.process(r)
+                let a = wDyn.next(0.002), c = wCond.next(0.002), d = wRib.next(0.002)
+                l = micDyn.l.process(l) * a + micCond.l.process(l) * c + micRib.l.process(l) * d
+                r = micDyn.r.process(r) * a + micCond.r.process(r) * c + micRib.r.process(r) * d
+                l = pos.l.process(l); r = pos.r.process(r)
+                // STEREO: the right side from a second mic, off-axis and ~0.3 ms further back.
+                offAxis.push(r)
+                let second = mic2.r.process(offAxis.read(offD))
+                let sm = stereoMix.next(Glide.switchRate)
+                r += (second - r) * sm
+                l = air.l.process(l); r = air.r.process(r)
+                roomL.push(l); roomR.push(r)
+                let ts = tapScale.next(0.0005)
+                var el: Float = 0, er: Float = 0
+                for t in Self.tapsL { el += roomL.read(t.0 * ts) * t.1 }
+                for t in Self.tapsR { er += roomR.read(t.0 * ts) * t.1 }
+                el = roomLP.l.process(el); er = roomLP.r.process(er)
+                let m = roomMix.next()
+                l = l + (el - l * 0.3) * m; r = r + (er - r * 0.3) * m
+                let g = level.next() * polarity.next(0.002) * 1.4
+                b.left[i] = hc.l.process(lc.l.process(l)) * g
+                b.right[i] = hc.r.process(lc.r.process(r)) * g
+            }
+            done += len
         }
     }
 }
@@ -410,12 +380,12 @@ final class JazzAmpModule: FXModule {
                      .steps("jazz.mode", label: "CHORUS/VIB", names: ["CHORUS", "VIBRATO"], defaultIndex: 0), .bypass("jazz.bypass")],
         dryWetIsCorrelated: false, make: { JazzAmpModule(descriptor: JazzAmpModule.descriptor) })
 
-    private var bassL = DAWBiquad(), bassR = DAWBiquad(), midL = DAWBiquad(), midR = DAWBiquad(), trebL = DAWBiquad(), trebR = DAWBiquad()
-    private var brightL = DAWBiquad(), brightR = DAWBiquad()
+    /// The active EQ in signal order (bass, mid, treble, BRIGHT), both channels, in the native core.
+    private let eq = DAWBiquadChain(count: 4)
     private let bbdL = BBDLine(), bbdR = BBDLine()
     private var lfo = LFO()
     private var spring = SpringTank()
-    private var cabL = SpeakerModel(), cabR = SpeakerModel()
+    private let cab = SpeakerModel()
     private var volume = Glide(1), depthMs = Glide(0), verb = Glide(0)
     private var vibMix = Glide(0), drive: Float = 1
 
@@ -423,18 +393,18 @@ final class JazzAmpModule: FXModule {
         bbdL.prepare(maxMs: 20, bandwidthHz: 9000, sampleRate: sampleRate); bbdR.prepare(maxMs: 20, bandwidthHz: 9000, sampleRate: sampleRate)
         lfo.shape = .triangle
         spring.prepare(sampleRate: sampleRate)
-        cabL.set(.jazz212, sampleRate: sampleRate); cabR.set(.jazz212, sampleRate: sampleRate)
+        cab.set(.jazz212, sampleRate: sampleRate)
     }
     override func reset() {
-        super.reset(); bassL.reset(); bassR.reset(); midL.reset(); midR.reset(); trebL.reset(); trebR.reset(); brightL.reset(); brightR.reset()
-        bbdL.reset(); bbdR.reset(); lfo.reset(); spring.reset(); cabL.reset(); cabR.reset()
+        super.reset(); eq.reset()
+        bbdL.reset(); bbdR.reset(); lfo.reset(); spring.reset(); cab.reset()
     }
     override func update() {
         let fs = sampleRate
-        bassL.set(.lowShelf, frequency: 120, q: 0.6, gainDB: Double(tenths(p(I.bass)) * 30 - 15), sampleRate: fs); bassR.set(.lowShelf, frequency: 120, q: 0.6, gainDB: Double(tenths(p(I.bass)) * 30 - 15), sampleRate: fs)
-        midL.set(.peak, frequency: 700, q: 0.7, gainDB: Double(tenths(p(I.middle)) * 24 - 12), sampleRate: fs); midR.set(.peak, frequency: 700, q: 0.7, gainDB: Double(tenths(p(I.middle)) * 24 - 12), sampleRate: fs)
-        trebL.set(.highShelf, frequency: 3200, q: 0.6, gainDB: Double(tenths(p(I.treble)) * 30 - 15), sampleRate: fs); trebR.set(.highShelf, frequency: 3200, q: 0.6, gainDB: Double(tenths(p(I.treble)) * 30 - 15), sampleRate: fs)
-        brightL.set(.highShelf, frequency: 2500, q: 0.7, gainDB: on(I.bright) ? 6 : 0, sampleRate: fs); brightR.set(.highShelf, frequency: 2500, q: 0.7, gainDB: on(I.bright) ? 6 : 0, sampleRate: fs)
+        eq[0].set(.lowShelf, frequency: 120, q: 0.6, gainDB: Double(tenths(p(I.bass)) * 30 - 15), sampleRate: fs)
+        eq[1].set(.peak, frequency: 700, q: 0.7, gainDB: Double(tenths(p(I.middle)) * 24 - 12), sampleRate: fs)
+        eq[2].set(.highShelf, frequency: 3200, q: 0.6, gainDB: Double(tenths(p(I.treble)) * 30 - 15), sampleRate: fs)
+        eq[3].set(.highShelf, frequency: 2500, q: 0.7, gainDB: on(I.bright) ? 6 : 0, sampleRate: fs)
         lfo.set(rateHz: 0.1 * pow(80, Double(tenths(p(I.rate)))), sampleRate: fs)   // 0.1 … 8 Hz
         depthMs.target = tenths(p(I.depth)) * 3.2
         verb.target = tenths(p(I.reverb)) * 0.6
@@ -447,11 +417,12 @@ final class JazzAmpModule: FXModule {
         let fs = Float(sampleRate)
         for i in 0..<b.frames {
             let g = volume.next()
-            var l = b.left[i] * g, r = b.right[i] * g
             // Transistor preamp: clean until it hits the rails.
-            l = Shaper.tanhFast(l * drive * 0.7) / 0.7; r = Shaper.tanhFast(r * drive * 0.7) / 0.7
-            l = brightL.process(trebL.process(midL.process(bassL.process(l))))
-            r = brightR.process(trebR.process(midR.process(bassR.process(r))))
+            b.left[i] = Shaper.tanhFast(b.left[i] * g * drive * 0.7) / 0.7; b.right[i] = Shaper.tanhFast(b.right[i] * g * drive * 0.7) / 0.7
+        }
+        eq.run(b.left, b.right, b.frames)
+        for i in 0..<b.frames {
+            var l = b.left[i], r = b.right[i]
             // Reverb sits before the chorus in the circuit.
             let (vl, vr) = spring.process(l + r, mix: verb.next())
             l += vl; r += vr
@@ -464,9 +435,10 @@ final class JazzAmpModule: FXModule {
             let wr = bbdR.process(r, delay: (base + mod * d) * fs / 1000)
             let vm = vibMix.next(0.002)
             l += (wl - l) * vm
-            r = wr
-            b.left[i] = cabL.process(l) * 0.8; b.right[i] = cabR.process(r) * 0.8
+            b.left[i] = l; b.right[i] = wr
         }
+        cab.run(b.left, b.right, b.frames)
+        for i in 0..<b.frames { b.left[i] *= 0.8; b.right[i] *= 0.8 }
     }
 }
 
@@ -522,64 +494,37 @@ final class SVTClassicModule: FXModule {
                      .toggle("svt.ultralo", label: "ULTRA LO"), .toggle("svt.ultrahi", label: "ULTRA HI"), .bypass("svt.bypass")],
         dryWetIsCorrelated: false, make: { SVTClassicModule(descriptor: SVTClassicModule.descriptor) })
 
-    /// The amp, both channels of the stereo pair side by side in SIMD2 lanes (a value, so a
-    /// block runs it as a local).
-    struct Core {
-        typealias Pair = SIMD2<Float>
-        var inHP = DAWBiquadPair(), s1 = TriodeStage(), s2 = TriodeStage()
-        var bass = DAWBiquadPair(), mid = DAWBiquadPair(), treb = DAWBiquadPair(), ulLo = DAWBiquadPair(), ulScoop = DAWBiquadPair(), ulHi = DAWBiquadPair()
-        var xLP = DAWBiquadPair(), sag = Pair.zero
-        var gainPot: Float = 0.5, drive: Float = 1
-        /// GAIN and MASTER as they play (per 2x sample, as in TubeAmpCore). Negative: at once.
-        var gainNow: Float = -1, driveNow: Float = -1
-        mutating func reset() { inHP.reset(); s1.reset(); s2.reset(); bass.reset(); mid.reset(); treb.reset(); ulLo.reset(); ulScoop.reset(); ulHi.reset(); xLP.reset(); sag = .zero; gainNow = -1; driveNow = -1 }
-        /// A 2x block (`wl`, `wr`, in place), a stage at a time over the block (in `pairs`), as
-        /// `TubeAmpCore.run` does.
-        mutating func run(_ wl: UnsafeMutablePointer<Float>, _ wr: UnsafeMutablePointer<Float>, _ n: Int, pairs: UnsafeMutablePointer<Pair>) {
-            var hp = inHP, first = s1
-            let gTarget = gainPot, k = TubeAmpCore.potGlide
-            var g = gainNow < 0 ? gTarget : gainNow
-            for i in 0..<n { g += (gTarget - g) * k; pairs[i] = first.process(hp.process(Pair(wl[i], wr[i]))) * g }
-            inHP = hp; s1 = first; gainNow = g
-            s2.run(pairs, n)
-            var c = self
-            let dTarget = drive
-            var d = driveNow < 0 ? dTarget : driveNow
-            for i in 0..<n {
-                d += (dTarget - d) * k
-                let v = c.ulHi.process(c.ulScoop.process(c.ulLo.process(c.treb.process(c.mid.process(c.bass.process(pairs[i]))))))
-                let sagged: Pair = 1 - 0.25 * pointwiseMin(c.sag, Pair(repeating: 1))
-                let y = Tube.pushPull(v * d * sagged)
-                c.sag += (pointwiseMax(y, -y) - c.sag) * 0.0005
-                let out = c.xLP.process(y)
-                wl[i] = out.x; wr[i] = out.y
-            }
-            c.driveNow = d
-            self = c
-        }
-    }
+    /// The amp at 2x, both channels of the stereo pair side by side: the native engine
+    /// (Native/Amps.cpp). GAIN and MASTER play through `gainNow` / `driveNow` (per 2x sample, as
+    /// in TubeAmpCore; negative: at once).
+    private var core = DAWBassAmp(inHP: DAWBiquadLanes(), s1: TriodeStage(), s2: TriodeStage(),
+                                  eq: (DAWBiquadLanes(), DAWBiquadLanes(), DAWBiquadLanes(), DAWBiquadLanes(), DAWBiquadLanes(), DAWBiquadLanes()),
+                                  xLP: DAWBiquadLanes(), sag: .zero, gainPot: 0.5, drive: 1, glide: TubeAmpCore.potGlide, gainNow: -1, driveNow: -1)
     private let osL = Oversampler2x(), osR = Oversampler2x()
-    private var core = Core()
-    private let pairs = UnsafeMutablePointer<Core.Pair>.allocate(capacity: 2 * Oversampler2x.chunk)
-    deinit { pairs.deallocate() }
-    private var cabL = SpeakerModel(), cabR = SpeakerModel()
+    private let cab = SpeakerModel()
     private var out = Glide(0.5)
-    override func prepareFX() { cabL.set(.bass810, sampleRate: sampleRate); cabR.set(.bass810, sampleRate: sampleRate) }
-    override func reset() { super.reset(); osL.reset(); osR.reset(); core.reset(); cabL.reset(); cabR.reset() }
+    override func prepareFX() { cab.set(.bass810, sampleRate: sampleRate) }
+    override func reset() {
+        super.reset(); osL.reset(); osR.reset(); cab.reset()
+        core.inHP.reset(); core.s1.reset(); core.s2.reset(); core.xLP.reset()
+        core.eq.0.reset(); core.eq.1.reset(); core.eq.2.reset(); core.eq.3.reset(); core.eq.4.reset(); core.eq.5.reset()
+        core.sag = .zero; core.gainNow = -1; core.driveNow = -1
+    }
     override func update() {
         let fs = sampleRate * 2
         let mids: [Double] = [220, 450, 800, 1600, 3000]
         core.inHP.set(.highpass, frequency: 20, q: 0.7, sampleRate: fs)
         core.s1.set(gain: 10, couplingHz: 15, millerHz: 12000, sampleRate: fs)
         core.s2.set(gain: 6, couplingHz: 20, millerHz: 9000, sampleRate: fs)
-        core.bass.set(.lowShelf, frequency: 40, q: 0.6, gainDB: Double(tenths(p(I.bass)) * 30 - 15), sampleRate: fs)
-        core.treb.set(.highShelf, frequency: 5000, q: 0.6, gainDB: Double(tenths(p(I.treble)) * 30 - 15), sampleRate: fs)
-        core.mid.set(.peak, frequency: mids[min(step(I.midFreq), 4)], q: 0.8, gainDB: Double(p(I.midLevel)), sampleRate: fs)
+        // The head's EQ in signal order: bass, mid, treble, then the two switches.
+        core.eq.0.set(.lowShelf, frequency: 40, q: 0.6, gainDB: Double(tenths(p(I.bass)) * 30 - 15), sampleRate: fs)
+        core.eq.1.set(.peak, frequency: mids[min(step(I.midFreq), 4)], q: 0.8, gainDB: Double(p(I.midLevel)), sampleRate: fs)
+        core.eq.2.set(.highShelf, frequency: 5000, q: 0.6, gainDB: Double(tenths(p(I.treble)) * 30 - 15), sampleRate: fs)
         // ULTRA LO: +2 dB at 40 Hz and −10 dB at 500 Hz; ULTRA HI: +9 dB at 8 kHz (the switch's
         // published curves, measured at those frequencies).
-        core.ulLo.set(.peak, frequency: 40, q: 0.7, gainDB: on(I.ultraLo) ? 2 : 0, sampleRate: fs)
-        core.ulScoop.set(.peak, frequency: 500, q: 0.9, gainDB: on(I.ultraLo) ? -10 : 0, sampleRate: fs)
-        core.ulHi.set(.highShelf, frequency: 3500, q: 0.7, gainDB: on(I.ultraHi) ? 9 : 0, sampleRate: fs)
+        core.eq.3.set(.peak, frequency: 40, q: 0.7, gainDB: on(I.ultraLo) ? 2 : 0, sampleRate: fs)
+        core.eq.4.set(.peak, frequency: 500, q: 0.9, gainDB: on(I.ultraLo) ? -10 : 0, sampleRate: fs)
+        core.eq.5.set(.highShelf, frequency: 3500, q: 0.7, gainDB: on(I.ultraHi) ? 9 : 0, sampleRate: fs)
         core.xLP.set(.lowpass, frequency: 9000, q: 0.6, sampleRate: fs)
         let g = tenths(p(I.gain))
         core.gainPot = Float(DialLaw.svtGainPot(Double(g)))
@@ -589,13 +534,8 @@ final class SVTClassicModule: FXModule {
         out.target = 0.108
     }
     override func renderFX(_ b: StereoBlock) {
-        var c = core
-        let pairs = self.pairs
-        Oversampler2x.oversampled(osL, b.left, osR, b.right, b.frames) { wl, wr, n in c.run(wl, wr, n, pairs: pairs) }
-        core = c
-        var cl = cabL, cr = cabR
-        for i in 0..<b.frames { b.left[i] = cl.process(b.left[i]); b.right[i] = cr.process(b.right[i]) }
-        cabL = cl; cabR = cr
+        Oversampler2x.oversampled(osL, b.left, osR, b.right, b.frames) { wl, wr, n in daw_bass_amp_run(&core, wl, wr, n) }
+        cab.run(b.left, b.right, b.frames)
         var pk: Float = 0, o = out
         for i in 0..<b.frames {
             let g = o.next()
@@ -630,37 +570,23 @@ final class PreAmpModule: FXModule {
                      .toggle("pre.pad", label: "PAD"), .toggle("pre.phase", label: "PHASE"), .bypass("pre.bypass")],
         dryWetIsCorrelated: true, make: { PreAmpModule(descriptor: PreAmpModule.descriptor) })
 
-    /// The preamp, both channels of the stereo pair side by side in SIMD2 lanes (a value, so a
-    /// block runs it as a local).
-    struct Core {
-        typealias Pair = SIMD2<Float>
-        var hp1 = DAWBiquadPair(), hp2 = DAWBiquadPair(), imp = DAWBiquadPair(), impLow = DAWBiquadPair(), src = DAWBiquadPair(), xfmrLow = DAWBiquadPair()
-        var stage = TriodeStage()
-        var xfmrAmount: Float = 0
-        var hpOn = false
-        mutating func reset() { hp1.reset(); hp2.reset(); imp.reset(); impLow.reset(); src.reset(); xfmrLow.reset(); stage.reset() }
-        /// One 2x-rate sample of both channels.
-        @inline(__always) mutating func run(_ x: Pair, drive: Float) -> Pair {
-            var v = x
-            if hpOn { v = hp2.process(hp1.process(v)) }
-            v = src.process(impLow.process(imp.process(v)))
-            // Input transformer: the core saturates first in the lows.
-            let lo = xfmrLow.process(v)
-            v += (Shaper.tanhFast(lo * 1.5) / 1.5 - lo) * xfmrAmount
-            return stage.process(v * drive) / (drive * 0.85 * Core.idleSlope)
-        }
-        /// The stage idles nearer grid conduction than the amp stages, so it stays
-        /// second-harmonic however hard DRIVE pushes it; its gain there is the curve's slope.
-        static let operatingPoint: Float = 0.6
-        static let idleSlope: Float = { let t = Shaper.tanhFast(operatingPoint); return 1 - t * t }()
-    }
+    /// The preamp at 2x, both channels of the stereo pair side by side: the native engine
+    /// (Native/Amps.cpp). DRIVE plays through `driveNow`: it follows the knob per 2x sample
+    /// (about 0.5 ms). Negative: at once.
+    private var core = DAWPreAmp(hp1: DAWBiquadLanes(), hp2: DAWBiquadLanes(), imp: DAWBiquadLanes(), impLow: DAWBiquadLanes(),
+                                 src: DAWBiquadLanes(), xfmrLow: DAWBiquadLanes(), stage: TriodeStage(), xfmrAmount: 0,
+                                 idleSlope: PreAmpModule.idleSlope, drive: 1, glide: TubeAmpCore.potGlide, driveNow: -1, hpOn: false)
+    /// The stage idles nearer grid conduction than the amp stages, so it stays second-harmonic
+    /// however hard DRIVE pushes it; its gain there is the curve's slope.
+    static let operatingPoint: Float = 0.6
+    static let idleSlope: Float = { let t = Shaper.tanhFast(operatingPoint); return 1 - t * t }()
     private let osL = Oversampler2x(), osR = Oversampler2x()
-    private var core = Core()
     private var inG = Glide(1), outG = Glide(1)
-    private var drive: Float = 1
-    /// DRIVE as it plays: follows the knob per 2x sample (about 0.5 ms). Negative: at once.
-    private var driveNow: Float = -1
-    override func reset() { super.reset(); osL.reset(); osR.reset(); core.reset(); driveNow = -1 }
+    override func reset() {
+        super.reset(); osL.reset(); osR.reset()
+        core.hp1.reset(); core.hp2.reset(); core.imp.reset(); core.impLow.reset(); core.src.reset(); core.xfmrLow.reset()
+        core.stage.reset(); core.driveNow = -1
+    }
     override func update() {
         let fs = sampleRate * 2
         let hpHz: [Double] = [20, 40, 80, 160, 250]
@@ -680,10 +606,10 @@ final class PreAmpModule: FXModule {
         default: core.src.set(.highShelf, frequency: 3500, q: 0.7, gainDB: 2.5, sampleRate: fs); core.xfmrAmount = 0.2
         }
         core.xfmrLow.set(.lowpass, frequency: 200, q: 0.7, sampleRate: fs)
-        core.stage.set(gain: 1, couplingHz: 8, millerHz: 40000, sampleRate: fs, operatingPoint: Core.operatingPoint)
+        core.stage.set(gain: 1, couplingHz: 8, millerHz: 40000, sampleRate: fs, operatingPoint: Self.operatingPoint)
         // DRIVE on a log scale, 0.05 … 4.3 into the stage: around 3 a line preamp's few tenths of a
         // percent at the operating level, 10 well into the tube's curve.
-        drive = 0.054 * powf(80, tenths(p(I.drive)))
+        core.drive = 0.054 * powf(80, tenths(p(I.drive)))
         let srcGain: Float = src == 2 ? 4 : 0
         inG.target = dbToLin(p(I.inputGain) + srcGain - (on(I.pad) ? 20 : 0)) * (on(I.phase) ? -1 : 1)
         outG.target = dbToLin(p(I.output))
@@ -696,13 +622,7 @@ final class PreAmpModule: FXModule {
             pk = max(pk, abs(b.left[i]), abs(b.right[i]))
         }
         inG = gIn
-        var c = core
-        let dTarget = drive, k = TubeAmpCore.potGlide
-        var d = driveNow < 0 ? dTarget : driveNow
-        Oversampler2x.oversampled(osL, b.left, osR, b.right, b.frames) { wl, wr, n in
-            for i in 0..<n { d += (dTarget - d) * k; let y = c.run(Core.Pair(wl[i], wr[i]), drive: d); wl[i] = y.x; wr[i] = y.y }
-        }
-        core = c; driveNow = d
+        Oversampler2x.oversampled(osL, b.left, osR, b.right, b.frames) { wl, wr, n in daw_pre_amp_run(&core, wl, wr, n) }
         var gOut = outG
         for i in 0..<b.frames { let go = gOut.next(); b.left[i] *= go; b.right[i] *= go }
         outG = gOut
@@ -723,24 +643,36 @@ final class ToneControlModule: FXModule {
         parameters: [.db("tone.bass", "BASS", -12, 12, 0), .db("tone.mid", "MID", -12, 12, 0), .db("tone.treble", "TREBLE", -12, 12, 0),
                      .db("tone.output", "OUTPUT", -18, 12, 0), .toggle("tone.in", label: "TONE IN", defaultOn: true)],
         dryWetIsCorrelated: true, make: { ToneControlModule(descriptor: ToneControlModule.descriptor) })
-    private var bass = DAWStereoBiquad(), mid = DAWStereoBiquad(), treb = DAWStereoBiquad()
+    /// BASS, MID, TREBLE in signal order, both channels, in the native core.
+    private let eq = DAWBiquadChain(count: 3)
     private var out = Glide(1), eqMix = Glide(1)
-    override func reset() { super.reset(); bass.reset(); mid.reset(); treb.reset() }
+    /// The EQ'd signal for the current stretch of the block (TONE IN crossfades to it).
+    private static let stretch = 256
+    private let wet = UnsafeMutablePointer<Float>.allocate(capacity: 2 * ToneControlModule.stretch)
+    deinit { wet.deallocate() }
+    override func reset() { super.reset(); eq.reset() }
     override func update() {
-        bass.set(.lowShelf, frequency: 120, q: 0.5, gainDB: Double(p(I.bass)), sampleRate: sampleRate)
-        mid.set(.peak, frequency: 900, q: 0.6, gainDB: Double(p(I.mid)), sampleRate: sampleRate)
-        treb.set(.highShelf, frequency: 4500, q: 0.5, gainDB: Double(p(I.treble)), sampleRate: sampleRate)
+        eq[0].set(.lowShelf, frequency: 120, q: 0.5, gainDB: Double(p(I.bass)), sampleRate: sampleRate)
+        eq[1].set(.peak, frequency: 900, q: 0.6, gainDB: Double(p(I.mid)), sampleRate: sampleRate)
+        eq[2].set(.highShelf, frequency: 4500, q: 0.5, gainDB: Double(p(I.treble)), sampleRate: sampleRate)
         out.target = dbToLin(p(I.output))
         eqMix.target = on(I.toneIn) ? 1 : 0
     }
     override func renderFX(_ b: StereoBlock) {
-        for i in 0..<b.frames {
-            let g = out.next(), m = eqMix.next(Glide.switchRate)
-            let l = b.left[i], r = b.right[i]
-            let el = treb.l.process(mid.l.process(bass.l.process(l)))
-            let er = treb.r.process(mid.r.process(bass.r.process(r)))
-            b.left[i] = (l + (el - l) * m) * g
-            b.right[i] = (r + (er - r) * m) * g
+        let wl = wet, wr = wet + Self.stretch
+        var done = 0
+        while done < b.frames {
+            let len = min(Self.stretch, b.frames - done)
+            wl.update(from: b.left + done, count: len); wr.update(from: b.right + done, count: len)
+            eq.run(wl, wr, len)
+            for j in 0..<len {
+                let i = done + j
+                let g = out.next(), m = eqMix.next(Glide.switchRate)
+                let l = b.left[i], r = b.right[i]
+                b.left[i] = (l + (wl[j] - l) * m) * g
+                b.right[i] = (r + (wr[j] - r) * m) * g
+            }
+            done += len
         }
     }
 }

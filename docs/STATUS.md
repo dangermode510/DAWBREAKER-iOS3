@@ -15,6 +15,14 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
 - MS26 sounds exactly the same, sample for sample: INIT and all 700 factory patches.
 - It does about 7 to 8 % less work for a held chord; its modulation part does about a fifth less.
 
+## What changed (2026-12-22): Amps, reverbs and delays in the native core
+
+- The tube amps, SVT CLASSIC and PRE AMP now run in the native C++ audio core. They sound exactly
+  the same, sample for sample, and take 37 to 54 % less of the processor.
+- The amp cabinets, JAZZ AMP's tone controls and TONE CONTROL run their filters in the native core.
+- The reverb rooms (early reflections and tail) take about a quarter less of the processor, and
+  DIGITAL DELAY and TAPE ECHO now run in the native core too. All of them sound exactly the same.
+
 ## What changed (2026-12-22): Saturation in the native core
 
 - TAPE CASSETTE, DISTORTION, OVERSCREAM and SAT-X now run their drive stages in the native C++
