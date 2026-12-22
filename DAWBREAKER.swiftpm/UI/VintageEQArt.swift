@@ -6,8 +6,10 @@ import CoreGraphics
 
 // MARK: - The Vintage EQ faces' artwork: where every moving part sits
 //
-// Resources/VintageEQ holds each face's plate (the stationary art with no knob on it) and every
-// moving part as its own picture with a transparent background, cut from the approved renders.
+// Resources/VintageEQ holds each face's plate (the stationary panel with no moving part on it,
+// see-through outside the panel) and every moving part as its own picture with a transparent
+// background, rendered from the hardware model. `rect` and `pivot` are the control's geometry
+// (touch rings, printed scales); where each picture is drawn is in UI/VintagePartArt.swift.
 // Coordinates are the plate's own pixels (top-left origin). A turning part rotates about `pivot`
 // (inside its own picture); `pictured` is the angle its pointer shows in the picture (degrees
 // clockwise from straight up), so the face turns it by (wanted angle − pictured). Shadows stay

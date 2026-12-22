@@ -99,7 +99,6 @@ struct VintageFaceRoot<Content: View>: View {
             let s = max(0.05, min(g.size.width / art.size.width, g.size.height / art.size.height))
             ZStack(alignment: .topLeading) {
                 VintagePicture(name: art.plate)
-                    .overlay { if art.plate.hasPrefix("veq_") { VintageMetalSurface() } }
                     .frame(width: art.size.width * s, height: art.size.height * s)
                     .allowsHitTesting(false)
                 content(s)
@@ -308,8 +307,9 @@ enum VintageInk {
 
 // MARK: Parts
 
-/// A knob or selector: its shadow (fixed: the light does not turn with it) and the part turned
-/// to `angle` about its pivot. Steps snap with a short spring.
+/// A knob or selector: its shadow (fixed: the light does not turn with it) and the whole moving
+/// assembly turned to `angle` about its pivot. The assembly's picture is centred on the pivot and
+/// sized to the real part (VintagePartArt). Steps snap with a short spring.
 private struct VintageTurned: View {
     let part: VintagePart
     let angle: Double
@@ -318,13 +318,15 @@ private struct VintageTurned: View {
 
     var body: some View {
         let turn = angle - part.pictured
+        let art = VintagePartArt.boxes[part.image]
+        let picture = art?.picture ?? part.rect
         ZStack(alignment: .topLeading) {
-            if let shadow = part.shadow { Placed(name: shadow.image, rect: shadow.rect, s: s) }
+            if let shadow = part.shadow { Placed(name: shadow.image, rect: art?.shadow ?? shadow.rect, s: s) }
             VintagePicture(name: part.image)
-                .frame(width: part.rect.width * s, height: part.rect.height * s)
-                .rotationEffect(.degrees(turn), anchor: UnitPoint(x: part.pivot.x / part.rect.width, y: part.pivot.y / part.rect.height))
+                .frame(width: picture.width * s, height: picture.height * s)
+                .rotationEffect(.degrees(turn))
                 .animation(stepped ? .spring(response: 0.16, dampingFraction: 0.62) : nil, value: turn)
-                .position(x: part.rect.midX * s, y: part.rect.midY * s)
+                .position(x: picture.midX * s, y: picture.midY * s)
         }
     }
 }
@@ -548,7 +550,7 @@ private struct VintageGraphicFace: View {
             ForEach(0..<VintagePanels.graphicBandParts.count, id: \.self) { i in
                 let part = art[VintagePanels.graphicBandParts[i]]
                 let x = VintagePanels.graphicX(face.value("vgraphic.band\(i)"), band: i)
-                Placed(name: part.image, rect: part.rect.offsetBy(dx: x - part.center.x, dy: 0), s: s)
+                Placed(name: part.image, rect: (VintagePartArt.boxes[part.image]?.picture ?? part.rect).offsetBy(dx: x - part.center.x, dy: 0), s: s)
             }
             Group {
                 VintageTwoPose(part: art["polarity"], showing: art["polarity"].button(on: face.on("vgraphic.polarity")), s: s)
@@ -647,7 +649,8 @@ private struct VintageConsoleFace: View {
             }
             Group {
                 let fader = art["channel_fader"]
-                Placed(name: fader.image, rect: fader.rect.offsetBy(dx: 0, dy: T.faderY(face.value("vconsole.fader")) - fader.center.y), s: s)
+                Placed(name: fader.image, rect: (VintagePartArt.boxes[fader.image]?.picture ?? fader.rect)
+                    .offsetBy(dx: 0, dy: T.faderY(face.value("vconsole.fader")) - fader.center.y), s: s)
                 VintageTurned(part: art["output"], angle: face.knobAngle("vconsole.output", .sweep(126)), s: s)
                 VintageTwoPose(part: art["eq"], showing: art["eq"].button(on: face.on("vconsole.eq")), s: s)
                 VintageTwoPose(part: art["phase"], showing: art["phase"].button(on: face.on("vconsole.phase")), s: s)
@@ -657,13 +660,15 @@ private struct VintageConsoleFace: View {
         }
     }
 
-    /// The frequency collar round a MID / LOW knob: a ring cut from the knob's own metal, with
-    /// its pointer, turned to the selected frequency.
+    /// The frequency collar round a MID / LOW knob, with its pointer, turned to the selected
+    /// frequency (its picture is centred on the knob's pivot).
     private func collar(_ partID: String, _ angle: Double) -> some View {
         let p = art[partID]
+        let name = "veq_console_\(partID)_collar"
         let r = p.radius + T.collarWidth
-        return VintagePicture(name: "veq_console_\(partID)_collar")
-            .frame(width: r * 2 * s, height: r * 2 * s)
+        let size = VintagePartArt.boxes[name]?.picture.size ?? CGSize(width: r * 2, height: r * 2)
+        return VintagePicture(name: name)
+            .frame(width: size.width * s, height: size.height * s)
             .rotationEffect(.degrees(angle))
             .animation(.spring(response: 0.16, dampingFraction: 0.62), value: angle)
             .position(x: p.center.x * s, y: p.center.y * s)

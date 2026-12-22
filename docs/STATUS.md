@@ -55,6 +55,19 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
 - Works best on one voice or instrument at a time (vocals, leads, bass, horns); chords, choirs and
   drum buses don't break into single notes.
 
+## What changed (2026-12-22): Vintage hardware knobs without outlines
+
+- **VINTAGE TUBE EQ, VINTAGE GRAPHIC EQ, VINTAGE CONSOLE EQ, OPTO, FET, VCA, RED COMP and BUS COMP**
+  have new faceplates and knobs rendered from the hardware models. The light square or ring that
+  showed round some knobs is gone: the old plates carried the outline of the knob that used to be
+  painted there, the knob pictures carried a light fringe and a faint box, and a thin light frame was
+  drawn round every plate. Each knob is now one picture of the whole knob (cap, skirt and pointer
+  turn together about the shaft) over its own contact shadow, which stays put as the light does.
+- Faceplates are see-through outside the panel and through the rack holes.
+- Every control, value, step, default, gesture, automation lane and preset is unchanged, and the
+  sound is unchanged. Buttons, levers, lamps and meter needles keep their own pictures and move on
+  their own.
+
 ## What changed (2026-12-22): Right mouse button as a tool
 
 - **Settings › View › Mouse › Right Mouse Button** sets what the mouse's right button (and a

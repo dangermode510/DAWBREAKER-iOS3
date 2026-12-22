@@ -31,3 +31,14 @@ awk '/^final class Oversampler2x/,/^}/' "$app/Catalog/Modules/FXKit.swift" > "$w
     "$app/Engine/DSPKit.swift" "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PrismEQDSP.swift" "$app/Engine/PrismLinearPhase.swift" "$app/Engine/PrismSpectral.swift" "$app/Engine/Sidechain.swift" "$app/Model/AudioTrackInput.swift" \
     "$app/Engine/VectorOps.swift" "$app/Engine/VintageEQDSP.swift" "$app/UI/VintageEQArt.swift" "$app/UI/VintageEQControls.swift"
 "$work/check"
+
+# Every turned or sliding part (knobs, selectors, collars, fader caps) and every shadow: clear at the
+# edge of its picture (a lit or tinted border reads as a square round the part).
+fail=0
+for n in $(grep -oE 'image: "veq_[a-z0-9_]+", rect: [^)]*\), pivot: [^)]*\), pictured: -?[0-9]+, states: \[:\]' "$app/UI/VintageEQArt.swift" | grep -oE '"veq_[a-z0-9_]+"' | tr -d '"') \
+         $(grep -oE 'VintageSprite\(image: "veq_[a-z0-9_]+_shadow"' "$app/UI/VintageEQArt.swift" | grep -oE 'veq_[a-z0-9_]+') \
+         veq_console_hmf_collar veq_console_lmf_collar; do
+  python3 -I "$here/edge.py" "$app/Resources/VintageEQ/$n.png" || fail=1
+done
+[ "$fail" = 0 ] && echo "vintage EQ part pictures: clear edges"
+exit $fail
