@@ -998,6 +998,32 @@ struct AppViewPane: View {
                     SettingsChoice(options: [true, false], selected: app.cmdReadout, label: { $0 ? "On" : "Off" }) { app.cmdReadout = $0 }
                 }
             }
+            SettingsSection(header: "Mouse", footer: mouseFooter) {
+                SettingsRow(title: "Right Mouse Button", last: app.rightClickMode != .tool) {
+                    SettingsChoice(options: RightClickMode.allCases, selected: app.rightClickMode, label: \.rawValue) { app.rightClickMode = $0 }
+                }
+                if app.rightClickMode == .tool {
+                    rightToolRow("Tracks Area", .tracks, last: false)
+                    rightToolRow("Piano Roll", .pianoRoll, last: false)
+                    rightToolRow("Audio Editor", .audioEditor, last: true)
+                }
+            }
+        }
+    }
+
+    private var mouseFooter: String {
+        "What the mouse's right button (and a trackpad's two-finger click) does in the Tracks area, piano roll and audio editor. "
+            + "Opens Context Menu: the menu of the item under the pointer. "
+            + "Is Assigned to a Tool: while the right button is down it is the tool chosen for that window; click or drag with it, and the left button keeps its own tool. "
+            + "Opens Tool Menu: the tool pie opens at the pointer, and its pick becomes the left button's tool. "
+            + "Over track headers, the mixer, toolbars and plug-in windows the right button always opens menus, and Control-click opens them everywhere."
+    }
+
+    private func rightToolRow(_ title: String, _ w: ToolWindow, last: Bool) -> some View {
+        SettingsRow(title: title, last: last) {
+            SettingsChoice(options: w.pieTools, selected: app.rightClickTool(w), label: { $0.rawValue.capitalized }) {
+                app.setRightClickTool($0, window: w)
+            }
         }
     }
 }

@@ -84,16 +84,24 @@ extension Session {
 
     /// The tool a click / touch uses right now in window `w`: the main tool, or with ⌘ held the
     /// window's secondary (⌘) tool, whatever the main tool is (MomentaryToolRule, Model/CursorRules.swift). In the
-    /// Tracks area the toolbar's Scissors mode counts as the main tool too.
+    /// Tracks area the toolbar's Scissors mode counts as the main tool too. The right mouse button
+    /// held as a tool (Settings › View › Mouse, RightClickRule) wins over both while it is down.
     func activeTool(_ w: ToolWindow) -> EditTool {
+        RightClickRule.tool(in: w, rightHeld: PressDown.rightHeld, normal: keyedTool(w))
+    }
+
+    /// The main tool, or the ⌘ tool while ⌘ (or a finger hold) asks for it.
+    private func keyedTool(_ w: ToolWindow) -> EditTool {
         guard cmdHeld || PressDown.secondaryWindow == w else { return tool(w) }
         let main: EditTool = w == .tracks && trackTool == .split ? .scissors : tool(w)
         return MomentaryToolRule.tool(main: main, secondary: cmdTool(w), cmdHeld: true)
     }
 
-    /// The Tracks toolbar mode (Loop / Scissors / Stretch) a click uses right now: ⌘ held hands
-    /// the click to the secondary tool, so the toolbar mode stands aside.
-    var activeTrackTool: TrackTool { MomentaryToolRule.trackTool(trackTool, cmdHeld: cmdHeld || PressDown.secondaryWindow == .tracks) }
+    /// The Tracks toolbar mode (Loop / Scissors / Stretch) a click uses right now: ⌘ held, or the
+    /// right button held as a tool, hands the click to that tool, so the toolbar mode stands aside.
+    var activeTrackTool: TrackTool {
+        MomentaryToolRule.trackTool(trackTool, cmdHeld: cmdHeld || PressDown.secondaryWindow == .tracks || PressDown.rightHeld?.window == .tracks)
+    }
 
     /// Make `t` window `w`'s pointer tool (the pie, the piano roll's tool keys). A tool other
     /// than the Pointer also becomes the ⌘-click alternate for when the Pointer is back. In

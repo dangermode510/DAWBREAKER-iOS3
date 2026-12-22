@@ -884,6 +884,7 @@ private struct DAWMenuGestureBridge: UIViewRepresentable {
         private weak var attachedTo: UIView?
         private weak var scopeRoot: UIView?
         private var recognizers: [UIGestureRecognizer] = []
+        private weak var rightClick: UIGestureRecognizer?
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
@@ -929,6 +930,7 @@ private struct DAWMenuGestureBridge: UIViewRepresentable {
             root.addGestureRecognizer(click)
             root.addGestureRecognizer(ctrlClick)
             recognizers = [tap, click, ctrlClick]
+            rightClick = click
             attachedTo = root
         }
 
@@ -947,6 +949,9 @@ private struct DAWMenuGestureBridge: UIViewRepresentable {
 
         override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard g.view === attachedTo, !DAWMenuHold.suppressed, let presenter, !presenter.isOpen, owns(g) else { return false }
+            // Settings › View › Mouse: a right-click held as a tool, or one that opened the tool
+            // pie, opens no menu (Control-click still does).
+            if g === rightClick, !PressDown.rightPressOpensMenu { return false }
             return presenter.area(at: g.location(in: self), covering: covering(g)) != nil
         }
 

@@ -500,6 +500,44 @@ for note in [nil, RollNotePart.head, .body, .tail] {
 for edge in [nil, RegionEdge.start, .middle, .end] {
     check(AudioEditorPointerRule.cursor(selectMode: false, tool: .eraser, edge: edge, leftHalf: true, copyHeld: false, cmdHeld: true) == .eraser, "R ERASER: audio editor cursor matches the selected tool")
 }
+// MARK: Right mouse button (Settings › View › Mouse)
+
+let rightWindows: [ToolWindow] = [.tracks, .pianoRoll, .audioEditor]
+for w in rightWindows as [ToolWindow?] + [nil] {
+    for covered in [false, true] {
+        check(RightClickRule.action(mode: .contextMenu, window: w, covered: covered, assigned: .scissors) == .menu,
+              "R RIGHT CLICK: Opens Context Menu must always open the menu")
+    }
+}
+for mode in [RightClickMode.tool, .toolMenu] {
+    check(RightClickRule.action(mode: mode, window: nil, covered: false, assigned: .scissors) == .menu,
+          "R RIGHT CLICK: off the editing windows (headers, mixer, toolbars) a right-click must open the menu in \(mode)")
+    for w in rightWindows {
+        check(RightClickRule.action(mode: mode, window: w, covered: true, assigned: .scissors) == .menu,
+              "R RIGHT CLICK: over a floating window a right-click must open its menu in \(mode)")
+    }
+}
+for w in rightWindows {
+    check(RightClickRule.action(mode: .toolMenu, window: w, covered: false, assigned: nil) == .toolMenu,
+          "R RIGHT CLICK: Opens Tool Menu must open the pie in \(w)")
+    check(w.pieTools.contains(RightClickRule.defaultTool(w)), "R RIGHT CLICK: \(w)'s default right-click tool must be one of its tools")
+    for t in EditTool.allCases {
+        let a = RightClickRule.action(mode: .tool, window: w, covered: false, assigned: t)
+        check(a == .tool(w.pieTools.contains(t) ? t : .pointer),
+              "R RIGHT CLICK: \(w) with \(t) assigned gave \(a)")
+        for main in w.pieTools {
+            check(RightClickRule.tool(in: w, rightHeld: (w, t), normal: main) == t,
+                  "R RIGHT CLICK: the right button held in \(w) must give its tool \(t) over the main \(main)")
+            check(RightClickRule.tool(in: w, rightHeld: nil, normal: main) == main,
+                  "R RIGHT CLICK: with no right button the main tool \(main) must stay")
+            for other in rightWindows where other != w {
+                check(RightClickRule.tool(in: other, rightHeld: (w, t), normal: main) == main,
+                      "R RIGHT CLICK: the right button held in \(w) must not change \(other)'s tool")
+            }
+        }
+    }
+}
+
 // MARK: Shapes
 
 for k in CursorKind.allCases {

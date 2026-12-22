@@ -474,6 +474,18 @@ enum PressDown {
     }
     static private(set) var count = 0
     static var isDown: Bool { count > 0 }
+    /// The right mouse button is down as the window's right-click tool (Settings › View › Mouse,
+    /// RightClickRule): every press reads it through `Session.activeTool`. Nil when it isn't.
+    static private(set) var rightHeld: (window: ToolWindow, tool: EditTool)?
+    /// Whether the last right-button press may open a context menu (UI/DAWMenu.swift reads it
+    /// when the click ends, which can come after the lift cleared `rightHeld`).
+    static private(set) var rightPressOpensMenu = true
+    fileprivate static func setRightHeld(_ r: (window: ToolWindow, tool: EditTool)?) {
+        let changed = (rightHeld == nil) != (r == nil)
+        rightHeld = r
+        if changed { ToolCursor.refresh() }
+    }
+    fileprivate static func rightPressed(opensMenu: Bool) { rightPressOpensMenu = opensMenu }
     /// Pure rule for a drag's first step: an edit only when something is pressed (R PRESS DOWN).
     static func dragIsEdit(pressed: Bool) -> Bool { pressed }
     /// May a knob, slider or fader drag take this step? One already under way carries on; a new
@@ -624,6 +636,7 @@ final class PressDownTracker: UIGestureRecognizer {
             first = f
             firstAt = f.location(in: nil)
             PressDown.begin(PressDown.kind(of: f))
+            if PressDown.kind == .pointer { rightButton(event) }
             if t.count == 1 { scheduleSecondaryHold(f) }
             if PressDown.kind == .pointer { ToolCursor.shared.pressBegan() }
             else { ToolCursor.shared.touchBeganWithoutPointer() }
@@ -632,6 +645,25 @@ final class PressDownTracker: UIGestureRecognizer {
         if touches.count > 1 && PressDown.secondaryWindow == nil { cancelSecondaryHold() }
         PressDown.set(touches.count)
     }
+    /// A click went down: with the right button, Settings › View › Mouse decides what it is
+    /// (RightClickRule) before any press reads its tool or the cursor latches its shape.
+    private func rightButton(_ event: UIEvent) {
+        guard event.buttonMask.contains(.secondary) else { return }
+        guard let session = ToolCursor.shared.watchedSession else { PressDown.rightPressed(opensMenu: true); return }
+        let app = AppSettings.shared
+        let w = session.toolWindowNow
+        let action = RightClickRule.action(mode: app.rightClickMode, window: w,
+                                           covered: !GestureShields.covering(firstAt).isEmpty,
+                                           assigned: w.map { app.rightClickTool($0) })
+        PressDown.rightPressed(opensMenu: action == .menu)
+        switch action {
+        case .menu: break
+        case .tool(let tool): if let w { PressDown.setRightHeld((w, tool)) }
+        case .toolMenu:
+            if let w, session.toolBubble == nil { session.showTouchToolBubble(w, at: session.pointerPoint) }
+        }
+    }
+
     override func touchesMoved(_ t: Set<UITouch>, with event: UIEvent) {
         guard let f = first, t.contains(f) else { return }
         // A click-drag: the drawn pointer goes where the iPad pointer goes.
@@ -659,6 +691,7 @@ final class PressDownTracker: UIGestureRecognizer {
     /// EVERY reset path, not only after an ordinary finger lift.
     func clearForInterruption() {
         cancelSecondaryHold()
+        PressDown.setRightHeld(nil)
         touches.removeAll()
         PressDown.set(0)
         PressDown.clear()

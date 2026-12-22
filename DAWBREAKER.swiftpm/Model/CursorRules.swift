@@ -531,6 +531,47 @@ enum MomentaryCursorRule {
     }
 }
 
+// MARK: - Right mouse button
+
+/// What the mouse's right button (or a trackpad's two-finger click) does in the editing windows
+/// (Settings › View › Mouse). Control-click always opens the context menu, whatever this says.
+enum RightClickMode: String, CaseIterable, Identifiable {
+    /// The item's context menu (UI/DAWMenu.swift), everywhere. The default.
+    case contextMenu = "Opens Context Menu"
+    /// In the Tracks area, piano roll and audio editor the right button IS the window's
+    /// right-click tool while it is down (click and drag with it); elsewhere it opens menus.
+    case tool = "Is Assigned to a Tool"
+    /// In the editing windows a right-click opens the tool pie at the pointer; its pick becomes
+    /// the window's main tool. Elsewhere it opens menus.
+    case toolMenu = "Opens Tool Menu"
+    var id: String { rawValue }
+}
+
+/// One right-button press, decided as it goes down (R RIGHT CLICK). `window`: the editing window
+/// under the pointer (nil over track headers, the mixer, toolbars, panels). `covered`: a floating
+/// window (plug-in, rack, pop-up) is over the press. `assigned`: the window's right-click tool.
+enum RightClickRule {
+    enum Action: Equatable { case menu, tool(EditTool), toolMenu }
+    static func action(mode: RightClickMode, window: ToolWindow?, covered: Bool, assigned: EditTool?) -> Action {
+        guard mode != .contextMenu, let window, !covered else { return .menu }
+        if mode == .toolMenu { return .toolMenu }
+        let t = assigned ?? .pointer
+        return .tool(window.pieTools.contains(t) ? t : .pointer)
+    }
+    /// The right-click tool each window starts with: Scissors where clips are cut, Pencil in the roll.
+    static func defaultTool(_ w: ToolWindow) -> EditTool {
+        switch w {
+        case .tracks, .audioEditor: return .scissors
+        case .pianoRoll: return .pencil
+        }
+    }
+    /// The tool a press uses in window `w`: the right button's tool while it holds `w`, else `normal`.
+    static func tool(in w: ToolWindow, rightHeld: (window: ToolWindow, tool: EditTool)?, normal: EditTool) -> EditTool {
+        guard let r = rightHeld, r.window == w else { return normal }
+        return r.tool
+    }
+}
+
 // MARK: - Tools follow the key focus
 
 /// Which window's tools (the ⌥ pie, the pointer's tool shape, the Tracks area's Clip Gain slider)

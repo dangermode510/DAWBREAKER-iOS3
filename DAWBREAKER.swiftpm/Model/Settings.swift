@@ -555,6 +555,11 @@ final class AppSettings: ObservableObject {
     @Published var cursorStyle: CursorStyle { didSet { save("cursorStyle", cursorStyle.rawValue) } }
     @Published var cursorTransitions: Bool { didSet { save("cursorTransitions", cursorTransitions) } }
     @Published var contextualToolSwitching: Bool { didSet { save("contextualToolSwitching", contextualToolSwitching) } }
+    // View › Mouse: the right button (RightClickRule, Model/CursorRules.swift).
+    @Published var rightClickMode: RightClickMode { didSet { save("rightClickMode", rightClickMode.rawValue) } }
+    @Published var rightClickTracksTool: EditTool { didSet { save("rightClickTracksTool", rightClickTracksTool.rawValue) } }
+    @Published var rightClickRollTool: EditTool { didSet { save("rightClickRollTool", rightClickRollTool.rawValue) } }
+    @Published var rightClickAudioTool: EditTool { didSet { save("rightClickAudioTool", rightClickAudioTool.rawValue) } }
     /// A live readout of where ⌘ goes on this iPad (UI/CmdReadout.swift): off by default.
     @Published var cmdReadout: Bool { didSet { save("cmdReadout", cmdReadout); CmdReadout.shared.on = cmdReadout } }
     /// Settings › General › Smoothness › Lag Finder (UI/LagFinder.swift): off by default.
@@ -645,6 +650,13 @@ final class AppSettings: ObservableObject {
         cursorTransitions = bool("cursorTransitions", true)
         contextualToolSwitching = bool("contextualToolSwitching", true)
         cmdReadout = bool("cmdReadout", false)
+        rightClickMode = RightClickMode(rawValue: string("rightClickMode", "")) ?? .contextMenu
+        func rightTool(_ k: String, _ w: ToolWindow) -> EditTool {
+            EditTool(rawValue: string(k, "")).flatMap { w.pieTools.contains($0) ? $0 : nil } ?? RightClickRule.defaultTool(w)
+        }
+        rightClickTracksTool = rightTool("rightClickTracksTool", .tracks)
+        rightClickRollTool = rightTool("rightClickRollTool", .pianoRoll)
+        rightClickAudioTool = rightTool("rightClickAudioTool", .audioEditor)
         lagFinder = bool("lagFinder", false)
         snapToZeroCrossings = bool("snapToZeroCrossings", false)
         exportOptions = (d.data(forKey: AppSettings.prefix + "exportOptions")).flatMap { try? JSONDecoder().decode(ExportOptions.self, from: $0) } ?? ExportOptions()
@@ -661,6 +673,23 @@ final class AppSettings: ObservableObject {
     }
 
     private func save(_ key: String, _ value: Any) { d.set(value, forKey: AppSettings.prefix + key) }
+
+    /// Window `w`'s right-click tool (View › Mouse).
+    func rightClickTool(_ w: ToolWindow) -> EditTool {
+        switch w {
+        case .tracks: return rightClickTracksTool
+        case .pianoRoll: return rightClickRollTool
+        case .audioEditor: return rightClickAudioTool
+        }
+    }
+    func setRightClickTool(_ t: EditTool, window w: ToolWindow) {
+        guard w.pieTools.contains(t) else { return }
+        switch w {
+        case .tracks: rightClickTracksTool = t
+        case .pianoRoll: rightClickRollTool = t
+        case .audioEditor: rightClickAudioTool = t
+        }
+    }
 
     /// Called only after importing or deleting a Spaces measurement, not on every control move.
     func persistSpacesMeasurements() {

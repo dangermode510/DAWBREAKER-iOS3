@@ -8,6 +8,20 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-22): Right mouse button as a tool
+
+- **Settings › View › Mouse › Right Mouse Button** sets what the mouse's right button (and a
+  trackpad's two-finger click) does in the Tracks area, piano roll and audio editor:
+  - **Opens Context Menu** (the default): the menu of the item under the pointer, as before.
+  - **Is Assigned to a Tool**: while the right button is down it is that window's right-click
+    tool. Click or drag with it; the left button keeps its own tool, and ⌘ keeps the ⌘ tool. Pick
+    the tool for the Tracks Area, Piano Roll and Audio Editor in the rows that appear (Scissors,
+    Pencil and Scissors to start). The pointer takes the tool's shape while the button is down.
+  - **Opens Tool Menu**: a right-click opens the tool pie at the pointer; its pick becomes the
+    left button's tool.
+- Over track headers, the mixer, toolbars and plug-in windows the right button still opens menus,
+  and Control-click opens the context menu everywhere, whatever the setting.
+
 ## What changed (2026-12-21): Stem Separation lands its tracks
 
 - **Stem Separation** (audio region menu) now puts the stems on their own tracks as soon as the
