@@ -8,6 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-22): Native audio core
+
+- The tube amps, SVT and PRE AMP now run their 2x oversampling in a new native C++ audio core.
+  They sound exactly the same, sample for sample, and the oversampling takes about a fifth less
+  of the processor.
+- Every track's sound is now checked for independence on every change: a gain plug-in on one
+  track, the same plug-in on two tracks, selecting a track and live notes never change another
+  track, and a released note always stops.
+
 ## What changed (2026-12-22): Lighter plug-in windows
 
 - Open plug-in windows take much less of the iPad's processor, which leaves more for the audio and

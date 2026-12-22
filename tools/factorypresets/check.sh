@@ -9,6 +9,7 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 app="$here/../../DAWBREAKER.swiftpm"
 swiftc=${1:-${SWIFTC:-swiftc}}
+case "$swiftc" in */native/swiftc) ;; *) export DAW_SWIFTC="$swiftc"; swiftc="$here/../native/swiftc" ;; esac   # links the native C++ core
 work=$(mktemp -d)
 sed 's/^import Accelerate$//' "$app/Engine/FFTConvolver.swift" > "$work/FFTConvolver.swift"
 sh "$(dirname "$0")/../paramdisplay/lift.sh" "$app" > "$work/paramdisplay.swift"   # what ParameterDisplay reads from the modules

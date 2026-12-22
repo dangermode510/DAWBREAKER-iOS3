@@ -1,5 +1,8 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
+#if canImport(DAWNative)
+import DAWNative
+#endif
 
 // MARK: - DSP building blocks shared by the stock 500-series modules
 //
@@ -779,21 +782,19 @@ final class Oversampler2x {
     /// (any length) are upsampled `chunk` frames at a time, `body` runs the two 2x buffers
     /// (both channels in one loop: two independent chains side by side, which the processor
     /// overlaps), and the results are downsampled back in place. Sample for sample the same as
-    /// `upsample` / `downsample`.
+    /// `upsample` / `downsample`, which stay for the effects that oversample one sample at a time.
     static func oversampled(_ a: Oversampler2x, _ xa: UnsafeMutablePointer<Float>, _ b: Oversampler2x, _ xb: UnsafeMutablePointer<Float>,
                             _ count: Int, _ body: (UnsafeMutablePointer<Float>, UnsafeMutablePointer<Float>, Int) -> Void) {
         var done = 0
         while done < count {
             let len = min(chunk, count - done)
-            for i in 0..<len {
-                (a.work[2 * i], a.work[2 * i + 1]) = a.upsample(xa[done + i])
-                (b.work[2 * i], b.work[2 * i + 1]) = b.upsample(xb[done + i])
-            }
+            // The native core (Native/Oversampler2x.cpp): the same filters as `upsample` /
+            // `downsample`, bit-identical, one call per chunk (tools/native/check.sh).
+            daw_os2x_upsample(a.c, a.up, &a.upIdx, xa + done, a.work, len)
+            daw_os2x_upsample(b.c, b.up, &b.upIdx, xb + done, b.work, len)
             body(a.work, b.work, 2 * len)
-            for i in 0..<len {
-                xa[done + i] = a.downsample(a.work[2 * i], a.work[2 * i + 1])
-                xb[done + i] = b.downsample(b.work[2 * i], b.work[2 * i + 1])
-            }
+            daw_os2x_downsample(a.c, a.down, &a.downIdx, a.work, xa + done, len)
+            daw_os2x_downsample(b.c, b.down, &b.downIdx, b.work, xb + done, len)
             done += len
         }
     }

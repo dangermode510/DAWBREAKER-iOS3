@@ -11,7 +11,9 @@ instruments and effects, and the remaining pages follow. See `docs/STATUS.md`.
 
 ## Open it
 
-- On the iPad: open `DAWBREAKER.swiftpm` in Swift Playgrounds and press Run. Landscape,
+- Build with Xcode: the app has a native C++ audio core (`DAWBREAKER.swiftpm/Native`), which
+  Swift Playgrounds can't compile. On a Mac, open `DAWBREAKER.swiftpm` in Xcode; the iPad builds
+  run through `xcode/generate.py` and XcodeGen (`.github/workflows/testflight.yml`). Landscape,
   iPadOS 16 or later.
 - Codemagic builds and uploads it (`codemagic.yaml`): "DAWBREAKER build check" (unsigned compile), "DAWBREAKER TestFlight" (sign + upload, run by hand), "DAWBREAKER check" (App Store Connect status).
   Nothing is uploaded to TestFlight or the App Store without explicit approval.
@@ -19,7 +21,7 @@ instruments and effects, and the remaining pages follow. See `docs/STATUS.md`.
 ## Layout
 
 ```
-DAWBREAKER.swiftpm/     the app (the only thing Swift Playgrounds opens)
+DAWBREAKER.swiftpm/     the app (Swift, plus the C++ audio core in Native/)
   Catalog/              the one parameter map and the effect catalog
   Model/                project value, files, undo, the session edit funnel
   Engine/               realtime audio

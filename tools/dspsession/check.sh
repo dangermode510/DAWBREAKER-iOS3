@@ -12,6 +12,7 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 A="$here/../../DAWBREAKER.swiftpm"
 SWIFTC=${SWIFTC:-swiftc}
+case "$SWIFTC" in */native/swiftc) ;; *) export DAW_SWIFTC="$SWIFTC"; SWIFTC="$here/../native/swiftc" ;; esac   # links the native C++ core
 W=$(mktemp -d)
 { echo "import Foundation"; awk '/^final class SampleBuffer/,/^}/; /^final class SampleDelay/,/^}/' "$A/Engine/RealtimeLock.swift"; } > "$W/buf.swift"
 sed 's/^import Accelerate$//' "$A/Catalog/Modules/SpectralModules.swift" > "$W/Spectral.swift"

@@ -1,7 +1,7 @@
 # The Xcode project Codemagic builds DAWBREAKER from for TestFlight. Generated on the build
 # machine by xcode/generate.py and XcodeGen; nothing here is edited by hand on an iPad.
-# The sources are copies generate.py makes of DAWBREAKER.swiftpm (the only original, the same
-# files Swift Playgrounds runs).
+# The sources are copies generate.py makes of DAWBREAKER.swiftpm (the only original): the Swift
+# files and the native C++ core in Native/.
 name: DAWBREAKER
 options:
   deploymentTarget:
@@ -48,6 +48,13 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: __PresetAccentColor
         TARGETED_DEVICE_FAMILY: "2"
+        # The native audio core (DAWBREAKER.swiftpm/Native, docs/ARCHITECTURE_MIGRATION.md):
+        # C++20 without exceptions or RTTI, its C header bridged into Swift (tools/native/check.sh).
+        SWIFT_OBJC_BRIDGING_HEADER: build/app/Sources/Native/DAWNative.h
+        CLANG_CXX_LANGUAGE_STANDARD: c++20
+        CLANG_CXX_LIBRARY: libc++
+        GCC_ENABLE_CPP_EXCEPTIONS: NO
+        GCC_ENABLE_CPP_RTTI: NO
 schemes:
   DAWBREAKER:
     build:

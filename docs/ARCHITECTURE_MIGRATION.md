@@ -1,0 +1,117 @@
+# Architecture migration: Swift + C++ + Metal
+
+Progress log for moving DAWBREAKER's performance-critical code into a native C++ audio core
+and a Metal graphics core, one verified piece at a time. A later session resumes from
+"Next steps".
+
+## Decisions
+
+- **C++ is the only path. The app no longer builds in Swift Playgrounds** (decided 2026-12-22).
+  Swift Playgrounds on iPad compiles Swift targets only. The app is built with Xcode: the iPad
+  workflow in `.github/workflows/testflight.yml` / `codemagic.yaml` runs `xcode/generate.py` and
+  XcodeGen. The `.swiftpm` still opens in Xcode on a Mac, where `Package.swift` builds
+  `Native/` as the `DAWNative` C++ target.
+- **A kernel moves only when it matches.** Each C++ kernel must give the same samples as the
+  Swift code that defined it, bit for bit (floating-point contraction off, same operation
+  order), on impulse, silence, sine, sweep, noise and transient signals at uneven block sizes.
+  `tools/native/check.sh` proves this. A kernel that would change the sound does not move.
+- **Never slower.** A kernel moves only when the C++ timing is equal or better.
+- **Block calls only.** Swift calls the native core once per block (or per 256-frame chunk),
+  never per sample. The memory a kernel works on is allocated once by its Swift owner. The C++
+  side reads and writes it and never allocates, locks, throws or does I/O (enforced by
+  `tools/native/check.sh`).
+
+## Build wiring
+
+| Piece | What it does |
+|---|---|
+| `DAWBREAKER.swiftpm/Native/DAWNative.h` | The C interface Swift sees. The Xcode build's bridging header. |
+| `DAWBREAKER.swiftpm/Native/*.cpp` | C++20 kernels, `extern "C"` entry points, `#pragma clang fp contract(off)`. |
+| `Package.swift` | `DAWNative` C++ target (C++20, no exceptions or RTTI); `AppModule` depends on it and excludes `Native/`. |
+| `xcode/generate.py` | Copies `Native/*.cpp` and `*.h` into `xcode/build/app/Sources/Native`. |
+| `xcode/project.yml` | `SWIFT_OBJC_BRIDGING_HEADER`, `CLANG_CXX_LANGUAGE_STANDARD: c++20`, libc++, exceptions and RTTI off. |
+| Swift call sites | `#if canImport(DAWNative) import DAWNative #endif` (SwiftPM); in the Xcode build the bridging header makes the functions global. |
+| `tools/native/swiftc` | The Linux checks' compiler wrapper: compiles the C++ core once (cached by source hash) and links it, as Xcode does. Every check that compiles `Engine/DSPKit.swift` uses it (45 checks; `tools/native/check.sh` fails if one doesn't). |
+
+## Audit and baselines (2026-12-22, Linux, 4-core x86 box, Swift 6.0.3, clang 18)
+
+Measured before any change:
+
+- **Render path real-time safety** (`tools/rtaudit`): 101 effects on 20 tracks, 6 sampler voice
+  tracks, 2 sends; 3,000 blocks of 256 frames with parameter changes, bypass, fader, pan, mute,
+  stop and start. **0 heap allocations, 0 waiting locks.** Bypass: 101 effects fade with no
+  click.
+- **CPU** (`tools/cpu`): every stock effect under 2 % of one core. Heaviest peaks: IR ROOM
+  2.02 % (99th-percentile block), RED CLIP 4x 1.59 %, RESTORE 1.16 %, MS26 presets
+  0.47–0.65 % average. 1,000 plug-ins on 1,000 tracks (100 playing): 8.21 % of one core.
+- **Language A/B** on a representative kernel (8-band stereo peaking EQ cascade plus tanh,
+  256-frame blocks), identical output checksum: C++ 38.5 ns/frame, the app's Swift `SIMD2`
+  code 52.6 ns/frame, scalar Swift 85 ns/frame. So C++ is about 27 % faster on this kind of
+  loop on this machine. Apple-silicon numbers come from the device build.
+
+What the audit found in the existing architecture:
+
+- **Audio thread**: `AVAudioSourceNode` render block in `Engine/AudioEngine.swift` renders an
+  immutable `GraphSnapshot` (`Engine/AudioGraph.swift`). A new snapshot is swapped in from the
+  main thread; old ones are parked in `retired` and freed on the main thread once neither the
+  audio thread nor the render-ahead workers use them (deferred reclamation). Control changes
+  reach the audio thread through per-channel lock-free queues (`frontChanges`). `RenderWorkers`
+  spread tracks over cores in the device's audio workgroup (via `dlsym`,
+  `Engine/RealtimeCalls.swift`). `RenderAhead` renders tracks that aren't played live about
+  40 ms ahead.
+- **Track isolation**: every track owns its `ChannelNode` buffers, slot instances and MIDI
+  player. Selection only sets the live MIDI target. This is now proven by `tools/isolation`
+  (below).
+- **DSP**: about 35,000 lines in `Engine/`, 68,000 in `Stock/`, plus the 500-series modules in
+  `Catalog/Modules`. Already allocation-free, raw-pointer and `SIMD2` code, with Accelerate
+  (vDSP) for FFTs and convolution. C++ brings nothing to the vDSP calls. The gains are in
+  scalar and `SIMD2` sample loops (filters, waveshapers, oversampling, voices).
+- **Graphics**: no Metal yet. Meters and scroll bars are on `CALayer`s (no SwiftUI rebuilds),
+  68 SwiftUI `Canvas` views (waveforms, roll, faces). The device baseline (build 276 self-test)
+  had 13 mixer frames over 50 ms, longest 219 ms.
+
+## Done
+
+### Stage 1 (2026-12-22)
+
+- **Native core and build wiring** (table above).
+- **`Oversampler2x` block path → C++** (`Native/Oversampler2x.cpp`). `Oversampler2x.oversampled`
+  (tube amps, SVT, PRE AMP) now upsamples and downsamples each 256-frame chunk in C++.
+  Bit-identical to `upsample` / `downsample` on all six signals. Stereo up and down,
+  256-frame blocks: **Swift 0.138 % → C++ 0.110 % of one core (−20 %)**. `tools/rtaudit` with
+  the native core linked: 0 allocations, 0 waiting locks, same bypass results.
+- **`tools/isolation`** (R TRACK ISOLATION), real mixer graph, all checks bit for bit:
+  +48 dB of gain on one track leaves the others identical. The gain changes the mix by exactly
+  its own track's change. Two instances of the same effect are independent. Selecting any of
+  four tracks leaves the mix identical. A live note reaches only the selected instrument.
+  Note-off ends the note (no stuck note). Each check also has a control that shows the test can
+  see a failure.
+
+## Next steps (in order)
+
+1. **Per-sample oversampling users → block form, then C++**: `FXDrive` (tape, overdrive, edge,
+   clipper), `VintageEQDSP` (tube, graphic, console), `SuperSamplerDSP`, `MicCheckDSP`. Each
+   needs its waveshaper moved inside a block call. Bit-identity is checked against today's
+   Swift.
+2. **Shared filters**: `DAWBiquad` / `DAWBiquadPair` cascades as block kernels (PRISM EQ dynamic
+   bands, SCULPT, Vintage EQ networks). The A/B above suggests about 25 % on these.
+3. **Instrument voices**: MS26 voice lanes (`Stock/MS26/MSMS26VoiceLanes.swift`, ~0.5–0.65 %,
+   goal 0.25 %), Q-Sampler voices (LP24 + drive at 2.7 % is the one over the cap).
+4. **Mixer core**: channel strip gain/pan/send sums in `AudioGraph` (block kernels over
+   `ChannelNode` buffers), then meters.
+5. **Region processing** (time stretch, `StretchEngine`) and pitch (PITCHLINE, `NoteTuneDSP`).
+6. **Metal**: start only where the Lag Finder (Settings › Smoothness) shows a view costing
+   frames on an iPad. Likely first: the waveform lanes and the piano roll grid. Shaders compiled
+   once into persistent pipeline states, instanced quads for notes and clips, redraw only on
+   change.
+
+Each step: port, `tools/native/check.sh` bit-identity and timing, the checks that cover the
+file, the iPad build check, then remove the Swift loop the C++ replaced (Swift stays where
+other code still calls it per sample).
+
+## Device-only verification still needed
+
+- The iPad build compiles the C++ core and bridging header (GitHub Actions "Build check").
+- Apple-silicon timings (Settings › Smoothness › Stress Test) for the tube amps before and after.
+- Buffer sizes 32–1024 and 44.1/48/88.2/96 kHz on hardware: the native kernels have no
+  rate or block-size assumptions beyond the 256-frame chunk the Swift owner already used.
