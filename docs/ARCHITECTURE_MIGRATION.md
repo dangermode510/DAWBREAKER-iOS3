@@ -265,6 +265,10 @@ What the audit found in the existing architecture:
   is in the drive cases), and they must stay libm `tanh` to keep the sound; the iPad's libm is a different implementation and its time is a
   device measurement. MS26 at 0.25 %: the Swift control tick was then 31 % of MS26's
   instructions (moved next, MS26 control code below).
+- **Fixed after the move (2026-12-22, changes the sound lock on purpose)**: a Q-Sampler steal fade
+  that ended partway through a 16-frame stretch left the rest of that stretch at full level (a
+  tick). The voice now stops on the fade's last sample. tools/qsvoices STEAL FADE measures it;
+  NOTCH STEAL and the stock lock's Q-Sampler "engaged high" were re-recorded, nothing else moved.
 
 ### MS26 control code (2026-12-22)
 
