@@ -131,7 +131,9 @@ enum FlexHotSpot: CaseIterable {
         var best: (FlexHotSpot, CGFloat)? = nil
         for s in allCases {
             let c = s.point(in: r)
-            let d = hypot(p.x - c.x, p.y - c.y)
+            // CGFloat throughout (hypot took the Double overload on the iPad build).
+            let dx = p.x - c.x, dy = p.y - c.y
+            let d = (dx * dx + dy * dy).squareRoot()
             if d <= reach, d < (best?.1 ?? .greatestFiniteMagnitude) { best = (s, d) }
         }
         return best?.0
