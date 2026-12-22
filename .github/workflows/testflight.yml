@@ -52,6 +52,10 @@ jobs:
           XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
           if [[ -n "$XCODE" ]]; then sudo xcode-select -s "$XCODE/Contents/Developer"; fi
           xcodebuild -version
+          # Some runner images ship Xcode without the Metal shader compiler; fetch it once.
+          xcrun -f metal >/dev/null 2>&1 && xcrun metal --version >/dev/null 2>&1 \
+            || xcodebuild -downloadComponent MetalToolchain
+          xcrun metal --version
           test "$(xcodebuild -version | awk '/^Xcode / {print int($2)}')" -ge 26
           command -v xcodegen || brew install xcodegen
           echo "SIGNING=$RUNNER_TEMP/signing" >> "$GITHUB_ENV"
