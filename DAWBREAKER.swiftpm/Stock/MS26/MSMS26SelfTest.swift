@@ -2,6 +2,9 @@
 // Built-in stock plug-in: ported from MS26. Renamed types: see Stock/MS26/PORT_NOTES.md.
 import CoreGraphics
 import Foundation
+#if canImport(DAWNative)
+import DAWNative
+#endif
 
 // MARK: - Self-test (runs in Swift Playgrounds / debug builds only)
 //
@@ -56,6 +59,20 @@ enum MS26SelfTest {
             expect(MS26Jack(key: spec.id) != nil, "layout jack \(spec.id) has no MS26Jack case")
         }
         expect(MS26Jack.allCases.count <= 64, "more than 64 jacks: the voice's 64-bit jack masks would overflow")
+        // The native control code (Native/MS26Control.cpp) reads cords by these jack numbers.
+        let nativeJacks: [(MS26Jack, Int)] = [
+            (.hpf, Int(DAW_MS26_HPF)), (.lpf, Int(DAW_MS26_LPF)), (.initialGain, Int(DAW_MS26_INITIAL_GAIN)),
+            (.mgTriangle, Int(DAW_MS26_MG_TRIANGLE)), (.eg1Out, Int(DAW_MS26_EG1_OUT)), (.eg1Trigger, Int(DAW_MS26_EG1_TRIGGER)),
+            (.keyboardCV, Int(DAW_MS26_KEYBOARD_CV)), (.trigger, Int(DAW_MS26_TRIGGER)), (.keyboardTrigger, Int(DAW_MS26_KEYBOARD_TRIGGER)),
+            (.whiteNoise, Int(DAW_MS26_WHITE_NOISE)), (.wheel, Int(DAW_MS26_WHEEL)), (.espAmp, Int(DAW_MS26_ESP_AMP)),
+            (.espEnvelope, Int(DAW_MS26_ESP_ENVELOPE)), (.pwmA, Int(DAW_MS26_PWM_A)), (.pwmB, Int(DAW_MS26_PWM_B)),
+            (.oscAOut, Int(DAW_MS26_OSC_A_OUT)), (.oscBOut, Int(DAW_MS26_OSC_B_OUT)), (.eg2Out, Int(DAW_MS26_EG2_OUT)),
+            (.seqCV, Int(DAW_MS26_SEQ_CV)), (.velocityOut, Int(DAW_MS26_VELOCITY_OUT)), (.aftertouchOut, Int(DAW_MS26_AFTERTOUCH_OUT)),
+            (.randomOut, Int(DAW_MS26_RANDOM_OUT)), (.pitchA, Int(DAW_MS26_PITCH_A)), (.pitchB, Int(DAW_MS26_PITCH_B)),
+            (.hpRes, Int(DAW_MS26_HP_RES)), (.lpRes, Int(DAW_MS26_LP_RES)), (.driveIn, Int(DAW_MS26_DRIVE_IN)), (.panIn, Int(DAW_MS26_PAN_IN))
+        ]
+        expect(MS26Jack.allCases.count == Int(DAW_MS26_JACKS) && nativeJacks.allSatisfy { $0.0.rawValue == $0.1 },
+               "the native MS26 control code's jack numbers (Native/DAWNative.h) don't match MS26Jack")
 
         // 2. Factory presets: 700 of them (ANALOG, WEST COAST, TRAP, R&B, PATCH LAB), unique fixed
         //    IDs, complete and sane values, legal cords, every one patched.

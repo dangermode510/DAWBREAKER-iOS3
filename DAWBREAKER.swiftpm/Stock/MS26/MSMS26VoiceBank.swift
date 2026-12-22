@@ -368,8 +368,8 @@ final class MS26VoiceBank {
         fades = (0..<Self.fadeSlots).map { 1 + Self.polyphony + $0 }
         renderList = .allocate(capacity: Self.poolSize)
         renderList.initialize(repeating: pool, count: Self.poolSize)
-        group = .allocate(capacity: MS26LaneGroup.width)
-        group.initialize(repeating: pool, count: MS26LaneGroup.width)
+        group = .allocate(capacity: MS26VoiceLanes.width)
+        group.initialize(repeating: pool, count: MS26VoiceLanes.width)
         keys.revision = .max          // differs from any real revision: the first block copies
         heard = .allocate(capacity: MS26KeyTable.noteCount)
         heard.initialize(repeating: 0, count: MS26KeyTable.noteCount)
@@ -547,7 +547,7 @@ final class MS26VoiceBank {
                 let shape = renderList[first].pointee.laneShape
                 var members = 0
                 var next = first
-                while next < count && members < MS26LaneGroup.width {
+                while next < count && members < MS26VoiceLanes.width {
                     if taken & (1 << UInt32(next)) == 0 && renderList[next].pointee.laneShape == shape {
                         group[members] = renderList[next]
                         members += 1

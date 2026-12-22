@@ -105,7 +105,7 @@ typedef struct {
 } DAWMS26Cords;
 
 /// MS26: up to four voices' audio-rate state and this stretch's controls, one lane each
-/// (Swift: `MS26LaneGroup`, Stock/MS26/MSMS26VoiceLanes.swift; the control tick fills it).
+/// (Native/MS26Control.cpp builds it for each render call; the control tick fills it).
 typedef struct {
     // Running state.
     daw_f4 phase1, phase2, hp1, hp2, lp1, lp2, lastA, lastB;
@@ -131,6 +131,145 @@ typedef struct {
 /// wavetables.
 void daw_ms26_run(DAWMS26Group *g, long n, const float *arc, const float *edge,
                   double *left, double *right);
+
+// MARK: MS26 voice control (Native/MS26Control.cpp)
+
+/// MS26 patch-bay jack numbers the control code reads (Swift `MS26Jack` raw values; the MS26
+/// self-test checks they match). Each input jack takes up to 4 cords.
+enum {
+    DAW_MS26_JACKS = 50, DAW_MS26_CORDS_PER_INPUT = 4,
+    DAW_MS26_HPF = 3, DAW_MS26_LPF = 4, DAW_MS26_INITIAL_GAIN = 5, DAW_MS26_MG_TRIANGLE = 6,
+    DAW_MS26_EG1_OUT = 11, DAW_MS26_EG1_TRIGGER = 13, DAW_MS26_KEYBOARD_CV = 16, DAW_MS26_TRIGGER = 17,
+    DAW_MS26_KEYBOARD_TRIGGER = 18, DAW_MS26_WHITE_NOISE = 24, DAW_MS26_WHEEL = 25, DAW_MS26_ESP_AMP = 30,
+    DAW_MS26_ESP_ENVELOPE = 33, DAW_MS26_PWM_A = 35, DAW_MS26_PWM_B = 36, DAW_MS26_OSC_A_OUT = 37,
+    DAW_MS26_OSC_B_OUT = 38, DAW_MS26_EG2_OUT = 39, DAW_MS26_SEQ_CV = 40, DAW_MS26_VELOCITY_OUT = 41,
+    DAW_MS26_AFTERTOUCH_OUT = 42, DAW_MS26_RANDOM_OUT = 43, DAW_MS26_PITCH_A = 44, DAW_MS26_PITCH_B = 45,
+    DAW_MS26_HP_RES = 46, DAW_MS26_LP_RES = 47, DAW_MS26_DRIVE_IN = 48, DAW_MS26_PAN_IN = 49
+};
+
+/// MS26 modulation depths (Swift: `MS26Voice.maxPitchModSemitones` and the rest): a full-depth
+/// cord into a PITCH jack moves it this many semitones, into a CUTOFF jack this many octaves;
+/// ENV AMT at 10 opens the low-pass this many octaves at ENV 2's peak.
+enum {
+    DAW_MS26_MAX_PITCH_MOD_SEMITONES = 24, DAW_MS26_MAX_FILTER_MOD_OCTAVES = 4,
+    DAW_MS26_ENVELOPE_FILTER_OCTAVES = 6
+};
+
+/// One MS26 envelope (ENV 1 / ENV 2). `stage`: 0 idle, 1 delay, 2 attack, 3 decay, 4 sustain,
+/// 5 release. Times in seconds, levels 0...1; the rest is worked out from them.
+typedef struct {
+    long stage;
+    double level, sampleRate;
+    double delay, hold, delayRemaining, holdRemaining;
+    double attack, decay, sustain, release;
+    double sustainTime;                 // 30 or more holds the sustain level forever
+    bool loopEnabled, triggerMode, snappy, gateHeld;
+    double cachedAttack, cachedDecay, cachedRelease, cachedRate;
+    bool cachedSnappy;
+    double attackRate, decayRate, releaseRate;
+    double cachedSustainTime, sustainFadeRate;
+    double sustainGlide;                // per sample, while SUSTAIN glides to a moved level
+    long stretchFrames;                 // the stretch the two below were worked out for
+    double sustainFadeStretch, sustainGlideStretch;
+} DAWMS26Env;
+
+/// A filter's coefficients for the four-lane state-variable filter, worked out again only when
+/// its cutoff or resonance moves.
+typedef struct {
+    double cutoff, resonance;
+    float g, k, a1, a2, drive, outputGain;
+} DAWMS26Filter;
+
+/// One MS26 voice: the knob values it plays, its cords, and everything that moves (envelopes,
+/// LFO, glide, smoothing, the audio-rate state lent to a lane while it renders). Owned by the
+/// Swift `MS26Voice` (Stock/MS26/MSMS26DSP.swift), which sets the knobs and cords; the native
+/// core moves it on.
+typedef struct {
+    double sampleRate;
+    DAWMS26Env eg1, eg2;                // ENV 1 (AMP), ENV 2 (MOD)
+    double lfoPhase;
+    unsigned long long noiseState;
+    double targetFreqHz, currentFreqHz;
+    // Knobs.
+    long wave1, wave2;                  // OscWave raw values
+    bool noiseWave1, ring2, everyWave;
+    double vco2DetuneSemis, ringModDepth, noiseLevel;
+    double hpfCutoff, hpfPeak, lpfCutoff, lpfPeak, lfoRateHz;
+    double vco1Level, vco2Level, masterTuneSemis, portamentoTime, vco1Octave, vco2Octave;
+    double masterVolume, initialGain;
+    double vco1PulseWidth, vco2PulseWidth, vco1PWMAmount, vco2PWMAmount;
+    long vco1PWMSource, vco2PWMSource;
+    double mgShape, fmMG, fmEG, hpfMG, hpfEG, lpfMG, lpfEG;
+    double espGain, espThreshold, espAttackCoeff, espReleaseCoeff;
+    double extLevel, keyTrack, filterDrive;
+    long lfoWave;                       // 0 sine, 1 triangle, 2 square, 3 saw
+    double lfoFade, lfoFadeStep;
+    bool lfoRetrig;
+    double followSensitivity, followOutput, followListenGlide;
+    bool followGateOn;
+    double patch[16];                   // the legacy modulation matrix, [source * 4 + destination]
+    bool legacyNoiseModActive, legacyPatchActive;
+    // Cords: [jack * 4 + slot] = source jack (-1 = none) and depth; the audio-rate cords
+    // (destination PWM A, PWM B, DRIVE, AMP, PAN x source OSC A, OSC B, NOISE, ESP OUT).
+    long cordSource[DAW_MS26_JACKS * DAW_MS26_CORDS_PER_INPUT];
+    double cordAmount[DAW_MS26_JACKS * DAW_MS26_CORDS_PER_INPUT];
+    float audioCord[20];
+    bool audioCordsOn, audioCordsNoise;
+    unsigned long long patchedInputs;   // bit n: input jack n has a cord
+    bool anyOutputUsed, usesKeyboardCV, usesWheel, controlNoiseNeeded;
+    bool patchedTrigger, patchedEg1Trigger, patchedPanIn;
+    bool fineControl, routingActive, espProcessingEnabled, noiseAlwaysNeeded;
+    double outputs[DAW_MS26_JACKS];     // every output jack's value as of the last control tick
+    // Performance.
+    bool keyboardGate, previousEG1Gate, previousEG2Gate, active, sounded;
+    bool eg1Loop, eg1TriggerMode, eg2Snappy;
+    double controlWheel, sequencePitchSemis, sequenceFilterMod, sequenceMotion;
+    double midiVelocity, midiPitchBendSemis, midiModWheel, midiAftertouch;
+    // Moving.
+    double espEnvelope, lfoFadeGain, randomHeld, followInputPeak;
+    float followListen, followFeedback;
+    long restrikeStage;                 // FOLLOW GATE: 0 waiting, 1 above THRESHOLD, 2 dipped below
+    double cachedKeyTrackOctaves, cachedTuneSemis, cachedTuneRatio;
+    double cachedGlideTime, cachedGlideStretch;
+    long cachedGlideFrames;
+    // The last argument and result of each 2^x the tick takes (OSC A, OSC B, HP, LP cutoff) and of
+    // KB TRACK's log2: held controls don't work them out again.
+    double exp2Arg[4], exp2Value[4];
+    double keyTrackFrequency, keyTrackLog;
+    double smHPF, smLPF, smHPk, smLPk, smV1, smV2, smMaster, smNoise, smRing, smInit, smDrive;
+    long smoothFrames;
+    double smoothStretch;
+    float phase1, phase2, highState1, highState2, lowState1, lowState2, lastA, lastB;
+    unsigned int laneNoise;
+    DAWMS26Filter hp, lp;
+    float nowPWA, nowPWB, nowDrive, nowAmp, nowPan;
+    float nowHPG, nowHPA1, nowHPA2, nowLPG, nowLPA1, nowLPA2;
+    bool primed;
+    long fadeFrames, fadeLength;        // steal fade: frames left (-1 = not fading) and length
+} DAWMS26Voice;
+
+/// A voice as MS26Voice() starts it.
+void daw_ms26_voice_init(DAWMS26Voice *v);
+/// Every moving part back where a fresh voice starts; knobs, cords and sample rate stay.
+void daw_ms26_voice_restart(DAWMS26Voice *v);
+void daw_ms26_set_sample_rate(DAWMS26Voice *v, double rate);
+/// After `cordSource` / `cordAmount` change: works out which jacks are patched, the audio-rate
+/// cords and the control rate from them.
+void daw_ms26_cords_changed(DAWMS26Voice *v);
+/// Every smoothed control straight to its knob (used while the voice is silent).
+void daw_ms26_snap_smoothing(DAWMS26Voice *v);
+/// Once per render block, after the knobs and cords are set.
+void daw_ms26_prepare_block(DAWMS26Voice *v);
+void daw_ms26_note_on(DAWMS26Voice *v, double freqHz, double velocity);
+/// Another key in legato: the pitch moves, the envelopes don't start again.
+void daw_ms26_retune(DAWMS26Voice *v, double freqHz, double velocity);
+void daw_ms26_note_off(DAWMS26Voice *v);
+
+/// Renders frames [start, end) of `count` voices (1...4, all the same waves and control rate) and
+/// adds them into `left` / `right`: a control tick every `stretch` frames (envelopes, LFO, glide,
+/// cords, pitch, filters), then that stretch's audio four voices at a time (`daw_ms26_run`).
+void daw_ms26_render(DAWMS26Voice *const *voices, long count, long start, long end, long stretch,
+                     bool panOn, const float *arc, const float *edge, double *left, double *right);
 
 /// DAWBiquadPair (Engine/DSPKit.swift): the pairs stored side by side at `pairs` (72 bytes each: a
 /// DAWBiquad, then the SIMD2 history x1 x2 y1 y2) whose bit is set in `mask` (bit 0 = first pair),

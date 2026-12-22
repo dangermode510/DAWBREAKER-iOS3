@@ -11,8 +11,14 @@ namespace daw {
 // Swift's min / max: the operand order decides the result for signed zeros and NaN.
 inline float smin(float x, float y) noexcept { return y < x ? y : x; }
 inline float smax(float x, float y) noexcept { return y >= x ? y : x; }
+// The same for Double and Int (own names, so a float call never picks a double overload).
+inline double dmin(double x, double y) noexcept { return y < x ? y : x; }
+inline double dmax(double x, double y) noexcept { return y >= x ? y : x; }
+inline long lmin(long x, long y) noexcept { return y < x ? y : x; }
 /// clampF (Catalog/Modules/FXKit.swift).
 inline float clampF(float x, float lo, float hi) noexcept { return smin(smax(x, lo), hi); }
+/// The same for Double (MS26's `clamp`).
+inline double clampD(double x, double lo, double hi) noexcept { return dmin(dmax(x, lo), hi); }
 
 /// Shaper.tanhFast.
 inline float tanhFast(float x) noexcept {

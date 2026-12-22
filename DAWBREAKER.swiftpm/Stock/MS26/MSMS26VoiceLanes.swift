@@ -11,9 +11,10 @@ import DAWNative
 // PAN and FOLLOW, for up to four voices side by side in one SIMD4<Float> (one CPU instruction
 // works on all four). That loop runs in the native core (Native/MS26Voices.cpp, `daw_ms26_run`,
 // one call per stretch, the group's memory shared as `DAWMS26Group`); the wave helpers below are
-// the same shapes in Swift for the single `Oscillator` (self-test and tools). Everything slower (envelopes, LFO, glide, pitch, cutoff, patch cords
-// between control signals) runs once per 16-sample stretch in `MS26Voice.controlTick` and hands
-// this loop a start value and a per-sample step for each moving control, so cutoff, PW, DRIVE,
+// the same shapes in Swift for the single `Oscillator` (self-test and tools). Everything slower
+// (envelopes, LFO, glide, pitch, cutoff, patch cords between control signals) runs once per
+// 16-sample stretch in the native control tick (Native/MS26Control.cpp) and hands this loop a
+// start value and a per-sample step for each moving control, so cutoff, PW, DRIVE,
 // AMP and PAN glide smoothly from stretch to stretch instead of stepping.
 //
 // Cords from an audio-rate source (OSC A, OSC B, NOISE, FOLLOW's ESP OUT) into an audio-rate
@@ -192,143 +193,31 @@ enum MS26WaveLanes {
     }
 }
 
-/// Up to four voices' audio-rate state and this stretch's controls, one lane each. Built from
-/// the voices at the start of each render call, handed back at the end. The layout is the native
-/// core's (`DAWMS26Group`, Native/DAWNative.h), which renders it (Native/MS26Voices.cpp).
-typealias MS26LaneGroup = DAWMS26Group
-
-/// The 5 audio-rate destinations x 4 audio-rate sources, one lane per voice.
-typealias MS26AudioCordLanes = DAWMS26Cords
-
-extension DAWMS26Group {
-    static let width = 4
-
-    /// A group at rest: oscillators at a 1 % step, 50 % pulse widths, open filters, no fade.
-    static func fresh() -> DAWMS26Group {
-        var g = DAWMS26Group()
-        g.noise = SIMD4<UInt32>(1, 1, 1, 1)
-        g.dt1 = MS26Lanes(repeating: 0.01); g.dt2 = MS26Lanes(repeating: 0.01)
-        g.inverseDt1 = MS26Lanes(repeating: 100); g.inverseDt2 = MS26Lanes(repeating: 100)
-        g.pwA = MS26Lanes(repeating: 0.5); g.pwB = MS26Lanes(repeating: 0.5)
-        g.fade = MS26Lanes(repeating: 1)
-        g.hpA1 = MS26Lanes(repeating: 1); g.hpK = MS26Lanes(repeating: 2)
-        g.hpDrive = MS26Lanes(repeating: 1); g.hpOut = MS26Lanes(repeating: 1)
-        g.lpA1 = MS26Lanes(repeating: 1); g.lpK = MS26Lanes(repeating: 2)
-        g.lpDrive = MS26Lanes(repeating: 1); g.lpOut = MS26Lanes(repeating: 1)
-        g.espGain = MS26Lanes(repeating: 1)
-        g.wave1 = .saw; g.wave2 = .square
-        return g
-    }
-
-    // The same for every lane of a group (voices are grouped by them).
-    var wave1: OscWave {
-        get { OscWave(rawValue: wave1Index) ?? .saw }
-        set { wave1Index = newValue.rawValue }
-    }
-    var wave2: OscWave {
-        get { OscWave(rawValue: wave2Index) ?? .square }
-        set { wave2Index = newValue.rawValue }
-    }
-}
-
-/// One voice's audio-rate cords, as `MS26Voice.setRouting` works them out.
-struct MS26AudioCords: Equatable {
-    /// [destination * 4 + source]: destinations PWM A, PWM B, DRIVE, AMP, PAN; sources OSC A,
-    /// OSC B, NOISE, ESP OUT.
-    var amounts = [Float](repeating: 0, count: 20)
-    var any = false
-    var usesNoise = false
-
-    static let destinations: [MS26Jack] = [.pwmA, .pwmB, .driveIn, .initialGain, .panIn]
-    static let sources: [MS26Jack] = [.oscAOut, .oscBOut, .whiteNoise, .espAmp]
-
-    static func isAudioSource(_ jack: Int) -> Bool {
-        jack == MS26Jack.oscAOut.rawValue || jack == MS26Jack.oscBOut.rawValue
-            || jack == MS26Jack.whiteNoise.rawValue || jack == MS26Jack.espAmp.rawValue
-    }
-
-    static func isAudioDestination(_ jack: Int) -> Bool {
-        jack == MS26Jack.pwmA.rawValue || jack == MS26Jack.pwmB.rawValue || jack == MS26Jack.driveIn.rawValue
-            || jack == MS26Jack.initialGain.rawValue || jack == MS26Jack.panIn.rawValue
-    }
-
-    /// Recomputed in place (no allocation) from the routing's cord table.
-    mutating func update(from routing: PanelRouting) {
-        var index = 0
-        while index < amounts.count { amounts[index] = 0; index += 1 }
-        any = false
-        usesNoise = false
-        var d = 0
-        while d < Self.destinations.count {
-            let row = Self.destinations[d].rawValue * PanelRouting.cordsPerInput
-            let scale: Float = d < 2 ? 0.45 : 1
-            var slot = 0
-            while slot < PanelRouting.cordsPerInput {
-                let source = routing.sources[row + slot]
-                if source < 0 { break }
-                var s = 0
-                while s < Self.sources.count {
-                    if Self.sources[s].rawValue == source {
-                        amounts[d * 4 + s] += Float(routing.amounts[row + slot]) * scale
-                        any = true
-                        if s == 2 { usesNoise = true }
-                    }
-                    s += 1
-                }
-                slot += 1
-            }
-            d += 1
-        }
-    }
-}
-
 enum MS26VoiceLanes {
+    /// Voices rendered side by side (one SIMD4 lane each).
+    static let width = 4
     /// Control ticks every this many samples (8 for voices whose cords sample the sound into
     /// pitch or a filter, see `MS26Voice.controlStretch`).
     static let subBlock = 16
     static let fineStretch = 8
 
     /// Renders frames `start..<end` of up to four voices (all with the same `laneShape`) and adds
-    /// them into `left` / `right`.
+    /// them into `left` / `right`: one call into the native core for the whole block
+    /// (`daw_ms26_render`: control ticks, then each stretch's audio).
     static func render(_ voices: UnsafePointer<UnsafeMutablePointer<MS26Voice>>, count: Int,
                        start: Int, end: Int, panPatched: Bool,
                        left: UnsafeMutablePointer<Double>, right: UnsafeMutablePointer<Double>) {
         guard end > start, count > 0 else { return }
-        var group = MS26LaneGroup.fresh()
-        let first = voices[0].pointee
-        group.wave1 = first.vco1Wave
-        group.wave2 = first.vco2Wave
-        group.noiseWave1 = first.vco1Noise
-        group.ring2 = first.vco2Ring
-        group.everyWave = first.vco1.shapesEveryWave
-        group.panOn = panPatched
-        var lane = 0
-        while lane < count {
-            voices[lane].pointee.gather(into: &group, lane: lane)
-            lane += 1
+        @inline(__always) func core(_ lane: Int) -> UnsafeMutablePointer<DAWMS26Voice>? {
+            lane < count ? (UnsafeMutableRawPointer(voices[lane]) + MS26Voice.coreOffset).assumingMemoryBound(to: DAWMS26Voice.self) : nil
         }
-        let stretch = first.controlStretch
-        let arc = MS26WavetableBank.arcFloats, edge = MS26WavetableBank.edgeFloats
-        var position = start
-        while position < end {
-            let n = end - position < stretch ? end - position : stretch
-            group.noiseOn = false
-            group.driveOn = false
-            group.fadeOn = false
-            group.espOn = false
-            lane = 0
-            while lane < count {
-                voices[lane].pointee.controlTick(n, &group, lane)
-                lane += 1
+        var cores = (core(0), core(1), core(2), core(3))
+        let stretch = voices[0].pointee.controlStretch
+        withUnsafePointer(to: &cores) { table in
+            table.withMemoryRebound(to: UnsafeMutablePointer<DAWMS26Voice>?.self, capacity: width) { list in
+                daw_ms26_render(list, count, start, end, stretch, panPatched,
+                                MS26WavetableBank.arcFloats, MS26WavetableBank.edgeFloats, left, right)
             }
-            // The native core: n samples of the group, summed into the output.
-            daw_ms26_run(&group, n, arc, edge, left + position, right + position)
-            position += n
-        }
-        lane = 0
-        while lane < count {
-            voices[lane].pointee.scatter(from: group, lane: lane)
-            lane += 1
         }
     }
 }

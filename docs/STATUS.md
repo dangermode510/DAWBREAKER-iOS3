@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-22): MS26's modulation in the native core
+
+- MS26's envelopes, LFO, glide, knob smoothing, patch cords, pitch and filter movement now run in
+  the native C++ audio core together with its voices, one call per group of voices per block.
+- MS26 sounds exactly the same, sample for sample: INIT and all 700 factory patches.
+- It does about 7 to 8 % less work for a held chord; its modulation part does about a fifth less.
+
 ## What changed (2026-12-22): Saturation in the native core
 
 - TAPE CASSETTE, DISTORTION, OVERSCREAM and SAT-X now run their drive stages in the native C++

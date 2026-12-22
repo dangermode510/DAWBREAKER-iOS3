@@ -263,8 +263,54 @@ What the audit found in the existing architecture:
   calls per voice-sample are most of it (over the nine cases, libm `tanh` with its `expm1` is
   2.5 billion instructions beside 6.4 billion for the whole C++ voice loop, and nearly all of it
   is in the drive cases), and they must stay libm `tanh` to keep the sound; the iPad's libm is a different implementation and its time is a
-  device measurement. MS26 at 0.25 %: the Swift control tick (`MS26Voice.controlTick`) is now
-  31 % of MS26's instructions, the next piece to move.
+  device measurement. MS26 at 0.25 %: the Swift control tick was then 31 % of MS26's
+  instructions (moved next, MS26 control code below).
+
+### MS26 control code (2026-12-22)
+
+- **MS26's control tick → C++** (`Native/MS26Control.cpp`). Everything MS26 worked out once per
+  16-sample stretch (8 when a cord samples the sound into pitch or a filter) in Swift now runs in
+  the core: both envelopes (delay, attack, decay, SUS TIME fade, release, hold, loop and trigger
+  modes, SNAP), the LFO (four shapes, FADE, RETRIG, the random hold), glide, the de-zipper on
+  every knob, the patch-bay outputs and every cord sum, the legacy mod matrix, MOD wheel vibrato,
+  KB TRACK, both filters' coefficients, PWM / DRIVE / AMP / PAN ramps, the steal fade and FOLLOW's
+  GATE re-strike. One call per lane group per block, `daw_ms26_render`: gather the voices into
+  the group, tick + `daw_ms26_run` per stretch, scatter back. Swift crosses once per block, not
+  once per voice per stretch.
+- **State**: each voice's state is a C struct, `DAWMS26Voice` (Native/DAWNative.h), held as
+  `MS26Voice.core`. Swift keeps only what the audio never reads per stretch: turning parameters
+  into knob values (`apply(parameters:)`), copying cords in (`setRouting`, then
+  `daw_ms26_cords_changed` works out the patched jacks, audio-rate cords and control rate),
+  and LFO SYNC's tempo maths. Note on / off, legato retune, restart, sample rate, smoothing snap
+  and the per-block envelope rates are single C++ functions the Swift calls. `EnvelopeGenerator`,
+  `MS26FilterCoefficients`, `MS26AudioCords`, the Swift `controlTick`, `gather`, `scatter` and
+  the group set-up are gone. The bank hands voices to the core by `MS26Voice.coreOffset`.
+  Jack numbers the core reads are constants in the header; the MS26 self-test checks them against
+  `MS26Jack`.
+- **Faster without changing a sample**: the four 2^x a tick takes (both oscillators, both cutoffs)
+  and KB TRACK's log2 are remembered with their argument and only worked out again when it moves
+  (a pure memo: same input, same bits). A dead branch went (PWM B's 0.15 base for wave number
+  4, which no oscillator wave has), and so did the voice's two unused `Oscillator` copies.
+- **Sound**: `tools/soundlock` ms26 701 / 701 (INIT and all 700 factory patches) unchanged, before
+  and after merging the saturation step. The core's double min / max / clamp went into
+  `Native/DSPMath.h` under their own names (`dmin`, `dmax`, `lmin`, `clampD`), so no float call
+  can pick a double overload.
+- **CPU**: instructions (callgrind, deterministic), MS26 bank render, 8-note chord in POLY, 3 s x 3:
+
+  | Case | Swift tick | C++ tick |
+  |---|---|---|
+  | INIT | 408 M | 380 M (−7 %) |
+  | INIT + Silk Chords | 885 M | 813 M (−8 %) |
+  | INIT + Choir Glow | 942 M | 872 M (−7 %) |
+
+  On Silk Chords the control part (everything but the audio loop's 535 M) went 350 M → 278 M
+  (−21 %). Wall-clock on this box could not separate the two: pinned, alternating runs swung
+  ±15 % either way (best runs: INIT 0.74 → 0.64 %, Silk Chords 0.87 → 0.85 %, Choir Glow
+  1.03 → 1.04 %), so the instruction counts are the figure. tools/cpu MS26 rows on the final
+  build: INIT 0.63 %, Silk Chords 0.79 %, Choir Glow 0.97 %, Clock Drift 0.79 %.
+- **Not reached**: 0.25 % for MS26. The audio loop (`daw_ms26_run`) is now about 65 % of MS26's
+  instructions, so even a free control tick leaves INIT near 0.45 % here; the next gains are in
+  that loop or in ticking four voices' controls in one vector, and the iPad's own reading.
 
 ### Saturation: tape, drive, clippers, vintage EQs, MIC CHECK (2026-12-22)
 
@@ -306,9 +352,8 @@ What the audit found in the existing architecture:
 1. ~~**Per-sample oversampling users**~~ done (Saturation above), except SUPER SAMPLER, which
    waits for its core's port.
 2. ~~**Shared filters**~~ done (Stage 3 above).
-3. **Instrument voices**: the audio loops are done (instrument voices stage above). Left: MS26's
-   `controlTick` (31 % of its instructions now) and Q-Sampler's control stretch (LFOs, mod
-   matrix, pitch, filter coefficients). Q-Sampler LP24 + drive needs an iPad reading first
+3. **Instrument voices**: the audio loops and MS26's control tick are done (above). Left:
+   Q-Sampler's control stretch (LFOs, mod matrix, pitch, filter coefficients). Q-Sampler LP24 + drive needs an iPad reading first
    (libm `tanh` bound).
 4. **Mixer core**: done for the per-sample strip paths (above). Left: the meters' publish step and
    `CompensationDelay`'s lines.

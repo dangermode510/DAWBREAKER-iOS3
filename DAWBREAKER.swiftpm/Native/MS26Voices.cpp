@@ -1,8 +1,8 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 //
 // MS26's audio-rate voice loop in C++: oscillators, mixer, DRIVE, both filters, the amplifier,
-// FOLLOW and PAN, four voices side by side in one vector (Stock/MS26/MSMS26VoiceLanes.swift owns
-// the voices and their control tick; this runs one control stretch of a group). The same
+// FOLLOW and PAN, four voices side by side in one vector (Native/MS26Control.cpp ticks the
+// voices' controls and calls this for each control stretch of a group). The same
 // arithmetic in the same order as the Swift loop it replaced, lane for lane, so the output is
 // bit-identical (tools/soundlock ms26 part: INIT and every factory patch).
 
