@@ -30,6 +30,14 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-22):
 - A selected track still stands out: a step more tint, the accent wash across the row and the
   accent bar on its leading edge. With Reduce Transparency on, headers are solid.
 
+## What changed (2026-12-22): Edit any track's PRISM EQ from the Instances panel
+
+- In PRISM EQ's Instances panel (the PRISM EQ key on the bottom bar), every node on every row can
+  now be picked and dragged: across for frequency, up and down for gain. A drag on another track's
+  row edits that track's PRISM EQ live, as one undo step, and its own window follows if open.
+- The held node shows its frequency and gain beside it, and stays picked with a white ring after
+  you let go. Cuts, notches and other shapes without gain move across only.
+
 ## What changed (2026-12-22): Step Sequencer edit modes, rows, automation and a new window
 
 - Edit modes on a bar above the lanes: Step On/Off, Velocity, Gate, Note, Octave, Note Repeat,
