@@ -412,6 +412,26 @@ private struct CompImage: View {
     }
 }
 
+/// A still part (button, lever, lamp lens) in a control's rect: its picture where the model puts it
+/// (its own box, which can run past the rect) over its contact shadow (VintagePartArt).
+private struct CompPart: View {
+    let name: String
+    let rect: CGRect
+    var body: some View {
+        let art = VintagePartArt.boxes[name]
+        let picture = art?.picture ?? rect
+        ZStack {
+            if let s = art?.shadow {
+                CompImage(name: name + "_shadow").frame(width: s.width, height: s.height)
+                    .position(x: s.midX - rect.minX, y: s.midY - rect.minY).allowsHitTesting(false)
+            }
+            CompImage(name: name).frame(width: picture.width, height: picture.height)
+                .position(x: picture.midX - rect.minX, y: picture.midY - rect.minY)
+        }
+        .frame(width: rect.width, height: rect.height)
+    }
+}
+
 private struct CompKnobView: View {
     @EnvironmentObject private var face: FaceState
     @Environment(\.sessionHandle) private var handle
@@ -534,8 +554,7 @@ private struct CompButtonView: View {
                     .blendMode(.screen)
                     .allowsHitTesting(false)
             }
-            CompImage(name: lit ? (spec.id == "fet.ratio" ? "vcomp_fet_ratio_4_on" : spec.id == "fet.meter" ? "vcomp_fet_meter_gr_on" : spec.lit) : spec.dark)
-                .frame(width: r.width, height: r.height)
+            CompPart(name: lit ? spec.lit : spec.dark, rect: r)
                 .scaleEffect(pressed ? 0.965 : 1)
                 .brightness(pressed ? -0.06 : 0)
         }
@@ -759,8 +778,7 @@ private struct CompLampView: View {
                     .blendMode(.screen)
                     .opacity(on ? 1 : 0)
             }
-            CompImage(name: on ? spec.on : spec.off)
-                .frame(width: r.width, height: r.height)
+            CompPart(name: on ? spec.on : spec.off, rect: r)
                 .position(x: r.midX, y: r.midY)
         }
         .animation(.easeOut(duration: 0.08), value: on)
@@ -768,8 +786,8 @@ private struct CompLampView: View {
     }
 }
 
-/// A meter: the lit dial (dim when the unit is dark), the needle at the angle the DSP's meter
-/// movement reports, the glass over both. Redraws only itself, 60 times a second at most.
+/// A meter: the dial behind its glass as the model renders it, lit (dim when the unit is dark), the
+/// needle at the angle the DSP's meter movement reports. Redraws only itself, 60 times a second at most.
 private struct CompNeedleView: View {
     @StateObject private var row: FaceMeterRow
     let spec: CompMeterSpec
@@ -785,26 +803,21 @@ private struct CompNeedleView: View {
         let lit = (v.indices.contains(CompMeterSlot.power) ? v[CompMeterSlot.power] : 1) >= 0.5
         let r = spec.rect, n = spec.needleRect
         ZStack(alignment: .topLeading) {
+            CompImage(name: spec.dial + (lit ? "_dial" : "_dim"))
+                .frame(width: r.width, height: r.height)
             if spec.dial == "vcomp_opto_gain_reduction" {
-                OptoVUDial(lit: lit)
-                    .frame(width: r.width, height: r.height)
                 OptoWideNeedle(angle: angle)
                     .fill(spec.needle.gradient)
                     .frame(width: r.width, height: r.height)
             } else {
-                CompImage(name: spec.dial + (lit ? "_dial" : "_dim"))
-                    .frame(width: r.width, height: r.height)
                 CompNeedleShape()
                     .fill(spec.needle.gradient)
                     .frame(width: n.width, height: n.height)
                     .rotationEffect(.degrees(angle))
                     .position(x: n.midX - r.minX, y: n.midY - r.minY)
             }
-            CompImage(name: spec.dial + "_glass")
-                .frame(width: r.width, height: r.height)
         }
         .frame(width: r.width, height: r.height, alignment: .topLeading)
-        .overlay { VintageLens() }
         .clipShape(CompWindowShape(arch: spec.arch))
         .clipped()
         .position(x: r.midX, y: r.midY)
@@ -820,7 +833,6 @@ private struct OptoMeterGeometry {
     var pivot: CGPoint { CGPoint(x: size.width / 2, y: size.height * 127 / 131) }
     var xScale: CGFloat { size.width / 301 * 1.48 }
     var yScale: CGFloat { size.height / 131 * 0.88 }
-    static let arcRadius: CGFloat = 91
     static let tipRadius: CGFloat = 101
 
     func point(_ angle: Double, _ radius: CGFloat, offset: CGFloat = 0) -> CGPoint {
@@ -842,68 +854,6 @@ private struct OptoWideNeedle: Shape {
         path.addLine(to: g.point(angle, -1.5, offset: -2.4))
         path.closeSubpath()
         return path
-    }
-}
-
-/// Original Danger Audio VU dial, shared by all three OPTO meter modes.
-private struct OptoVUDial: View {
-    let lit: Bool
-    var body: some View {
-        Canvas { ctx, size in
-            let bg = Path(CGRect(origin: .zero, size: size))
-            ctx.fill(bg, with: .linearGradient(Gradient(colors: lit
-                ? [Color(red: 0.68, green: 0.40, blue: 0.16), Color(red: 0.99, green: 0.83, blue: 0.52), Color(red: 0.86, green: 0.59, blue: 0.28)]
-                : [Color(white: 0.23), Color(white: 0.43), Color(white: 0.28)]),
-                startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height)))
-            let ink = lit ? Color(red: 0.11, green: 0.08, blue: 0.05) : Color(white: 0.85)
-            let red = lit ? Color(red: 0.52, green: 0.07, blue: 0.06) : Color(red: 0.95, green: 0.52, blue: 0.46)
-            let geometry = OptoMeterGeometry(size: size)
-            let arcRadius = OptoMeterGeometry.arcRadius
-            func point(_ angle: Float, _ radius: CGFloat) -> CGPoint {
-                geometry.point(Double(angle), radius)
-            }
-            // Preserve every calibrated tick, but print only major numerals so the
-            // double-size type remains readable in the original meter aperture.
-            let major: Set<Int> = [-20, -10, -5, 0, 3]
-            for (db, angle) in CompDials.optoMarks {
-                let value = Int(db), color = db > 0 ? red : ink
-                let labelled = major.contains(value)
-                var tick = Path()
-                tick.move(to: point(angle, arcRadius))
-                tick.addLine(to: point(angle, labelled ? OptoMeterGeometry.tipRadius : 97))
-                ctx.stroke(tick, with: .color(color), lineWidth: labelled ? 3.2 : 2.0)
-                if labelled {
-                    let number = db > 0 ? "+\(value)" : value < 0 ? "−\(-value)" : "0"
-                    let radius: CGFloat = value == -20 || value == 3 ? 105 : 116
-                    var labelPoint = point(angle, radius)
-                    // End numerals remain inside the glass even at the extreme angles.
-                    labelPoint.x = min(size.width - 25, max(25, labelPoint.x))
-                    if value == -20 || value == 3 { labelPoint.y += 11 }
-                    ctx.draw(Text(number).font(.system(size: 24, weight: .bold).width(.condensed))
-                        .foregroundColor(color), at: labelPoint)
-                }
-            }
-            for (lo, hi, color) in [(Float(-52), Float(31), ink), (Float(31), Float(61), red)] {
-                var arc = Path(); arc.move(to: point(lo, arcRadius))
-                for i in 1...48 { arc.addLine(to: point(lo + (hi - lo) * Float(i) / 48, arcRadius)) }
-                ctx.stroke(arc, with: .color(color), lineWidth: 3.5)
-            }
-            // The inner percentage scale uses the same coil-voltage calibration.
-            for percent in [20, 40, 60, 80, 100] {
-                let a = CompDials.optoOutput.angle(for: Float(percent) / 100)
-                var tick = Path()
-                tick.move(to: point(a, 76)); tick.addLine(to: point(a, 81))
-                ctx.stroke(tick, with: .color(ink), lineWidth: 1.4)
-                if percent == 20 || percent == 60 || percent == 100 {
-                    ctx.draw(Text("\(percent)").font(.system(size: 18, weight: .semibold).width(.condensed))
-                        .foregroundColor(ink), at: point(a, 63))
-                }
-            }
-            ctx.draw(Text("VU").font(.system(size: 20, weight: .bold)).foregroundColor(ink),
-                     at: CGPoint(x: size.width - 30, y: 18))
-            ctx.draw(Text("DANGER AUDIO").font(.system(size: 26, weight: .heavy).width(.condensed)).foregroundColor(ink),
-                     at: CGPoint(x: size.width / 2, y: size.height - 16))
-        }
     }
 }
 

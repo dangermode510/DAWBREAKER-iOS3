@@ -8,6 +8,20 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-22): Vintage faces in their true colours
+
+- VINTAGE TUBE EQ, VINTAGE GRAPHIC EQ, VINTAGE CONSOLE EQ, OPTO, FET, VCA, RED COMP and BUS COMP
+  are rendered again from the revised hardware models with a plain display curve, so reds, blues,
+  cream enamel, wood and amber meter light keep their full colour, and brushed metal shows its grain.
+  The earlier pictures went through a tone curve that drained colour from every highlight.
+- OPTO's GAIN and PEAK REDUCTION are solid moulded knobs with an inlaid index line, turning as one
+  piece about their shafts.
+- Buttons, levers and lamp lenses come from the models too, each state its own picture with its own
+  shadow; each FET ratio button lights its own lens. Meter dials are rendered behind their glass, lit
+  and dark, and no extra glass layer is laid over them. Lit lamps add only the light the model throws
+  on the plate.
+- Controls, values, automation, presets and sound are unchanged.
+
 ## What changed (2026-12-22): Easier to catch HUD sliders
 
 - The sliders in the floating HUD on SPECTRA, VECTOR, VOLT, MORPHEIND, HORNLINE and CHAMBER take a

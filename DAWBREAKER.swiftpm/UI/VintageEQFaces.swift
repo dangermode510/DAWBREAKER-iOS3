@@ -350,8 +350,23 @@ private struct VintageTwoPose: View {
     let showing: String
     let s: CGFloat
     var body: some View {
-        Placed(name: showing, rect: part.rect, s: s)
+        PlacedPart(name: showing, rect: part.rect, s: s)
             .animation(nil, value: showing)
+    }
+}
+
+/// A still part's picture where the model puts it (its own box, which can run past the control's
+/// rect), over its contact shadow when it casts one (VintagePartArt).
+private struct PlacedPart: View {
+    let name: String
+    let rect: CGRect
+    let s: CGFloat
+    var body: some View {
+        let art = VintagePartArt.boxes[name]
+        ZStack(alignment: .topLeading) {
+            if let shadow = art?.shadow { Placed(name: name + "_shadow", rect: shadow, s: s) }
+            Placed(name: name, rect: art?.picture ?? rect, s: s)
+        }
     }
 }
 
@@ -371,9 +386,10 @@ private struct VintageLamp: View {
     let s: CGFloat
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Placed(name: lit ? (part.states["on"] ?? part.image) : (part.states["off"] ?? part.image), rect: part.rect, s: s)
+            PlacedPart(name: lit ? (part.states["on"] ?? part.image) : (part.states["off"] ?? part.image), rect: part.rect, s: s)
             if lit, let glow = part.glow {
-                Placed(name: glow.image, rect: glow.rect, s: s).blendMode(.screen).opacity(0.9)
+                // The light the lit lens throws on the plate, rendered so a screen blend gives the lit plate.
+                Placed(name: glow.image, rect: glow.rect, s: s).blendMode(.screen)
             }
         }
     }
@@ -418,14 +434,13 @@ private struct VintageScale: View {
 
 // MARK: VU meter
 
-/// One VU meter: the dial, the art's needle turned to where the DSP's movement has it (read once
-/// a frame, resting while still), the glass.
+/// One VU meter: the dial as the model renders it behind its glass, the art's needle turned to
+/// where the DSP's movement has it (read once a frame, resting while still).
 private struct VintageVU: View {
     let instance: KitInstance
     let slot: Int
     let rect: CGRect
     let dial: VintageDial
-    let glass: String
     let s: CGFloat
     @State private var motion = VintageVUMotion()
 
@@ -443,7 +458,6 @@ private struct VintageVU: View {
                     .rotationEffect(.degrees(dial.angle(volts.isFinite ? volts : 0)), anchor: .bottom)
                     .position(x: dial.pivot.x * k, y: dial.pivot.y * k - length / 2)
             }
-            VintagePicture(name: glass).overlay { VintageLens() }.frame(width: rect.width * s, height: rect.height * s)
         }
         .frame(width: rect.width * s, height: rect.height * s, alignment: .topLeading)
         .clipped()
@@ -519,12 +533,10 @@ private struct VintageTubeFace: View {
                 VintageTurned(part: art["program_mains"], angle: face.detentAngle("vtube.mains", T.mainsTravel), s: s, stepped: true)
                 VintageTurned(part: art["program_gain"], angle: face.knobAngle("vtube.gain", T.gainTravel), s: s)
                 if let r = art.meters["mid_vu"] {
-                    VintageVU(instance: instance, slot: VintageTubeEQ.Meter.midNeedle, rect: r, dial: VintageArtwork.tubeMidDial,
-                              glass: "veq_tube_mid_vu_glass", s: s)
+                    VintageVU(instance: instance, slot: VintageTubeEQ.Meter.midNeedle, rect: r, dial: VintageArtwork.tubeMidDial, s: s)
                 }
                 if let r = art.meters["program_vu"] {
-                    VintageVU(instance: instance, slot: VintageTubeEQ.Meter.programNeedle, rect: r, dial: VintageArtwork.tubeProgramDial,
-                              glass: "veq_tube_program_vu_glass", s: s)
+                    VintageVU(instance: instance, slot: VintageTubeEQ.Meter.programNeedle, rect: r, dial: VintageArtwork.tubeProgramDial, s: s)
                 }
             }
         }
@@ -561,10 +573,10 @@ private struct VintageGraphicFace: View {
                 VintageLamp(part: art["meter_lamp"], lit: overload.lit, s: s)
                 readout
                 if let r = art.meters["left_vu"] {
-                    VintageVU(instance: instance, slot: VintageGraphicEQ.Meter.left, rect: r, dial: VintageArtwork.graphicDial, glass: "veq_graphic_left_vu_glass", s: s)
+                    VintageVU(instance: instance, slot: VintageGraphicEQ.Meter.left, rect: r, dial: VintageArtwork.graphicDial, s: s)
                 }
                 if let r = art.meters["right_vu"] {
-                    VintageVU(instance: instance, slot: VintageGraphicEQ.Meter.right, rect: r, dial: VintageArtwork.graphicDial, glass: "veq_graphic_right_vu_glass", s: s)
+                    VintageVU(instance: instance, slot: VintageGraphicEQ.Meter.right, rect: r, dial: VintageArtwork.graphicRightDial, s: s)
                 }
             }
         }

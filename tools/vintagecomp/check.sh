@@ -39,7 +39,8 @@ if [ "$face_ids" != "$param_ids" ]; then
   echo "  FAIL faces vs parameters differ:"; diff "$work/face" "$work/param" || true; fail=1
 fi
 for n in $(grep -oE '"vcomp_[a-z0-9_]+"' "$faces" | tr -d '"' | sort -u); do
-  case "$n" in *_vu|*_reduction|*_gain_reduction_vu|*_input_output_vu) for s in dial dim glass; do
+  # a meter's dial lit and dim, rendered behind its glass (no glass picture over it)
+  case "$n" in *_vu|*_reduction|*_gain_reduction_vu|*_input_output_vu) for s in dial dim; do
       [ -f "$app/Resources/VintageComp/${n}_$s.jpg" ] || [ -f "$app/Resources/VintageComp/${n}_$s.png" ] || { echo "  FAIL missing ${n}_$s"; fail=1; }; done;;
     *) [ -f "$app/Resources/VintageComp/$n.png" ] || [ -f "$app/Resources/VintageComp/$n.jpg" ] || { echo "  FAIL missing $n"; fail=1; };;
   esac
@@ -48,6 +49,18 @@ art="$app/UI/VintagePartArt.swift"
 # Every knob's own picture and its shadow (where it casts one): present, and clear at the edge of the picture (a lit
 # or tinted border reads as a square round the knob).
 for k in $(grep -oE 'knob\("[a-z]+", "[a-z]+\.[a-z]+", "[a-z_]+"' "$faces" | sed -E 's/knob\("([a-z]+)", "[^"]+", "([a-z_]+)"/vcomp_\1_\2/'); do
+  names="$k"
+  grep -qE "\"$k\": VintagePartBox\(.*shadow: CGRect" "$art" && names="$k ${k}_shadow"
+  for n in $names; do
+    f="$app/Resources/VintageComp/$n.png"
+    [ -f "$f" ] || { echo "  FAIL missing $n.png"; fail=1; continue; }
+    python3 -I "$here/../vintageeq/edge.py" "$f" || fail=1
+  done
+  grep -qF "\"$k\": VintagePartBox" "$art" || { echo "  FAIL $k has no place in UI/VintagePartArt.swift"; fail=1; }
+done
+# Every still part rendered from the model (buttons, levers, lamp lenses) and its shadow: present,
+# clear at the edge of its picture.
+for k in $(grep -oE '"vcomp_[a-z0-9_]+": VintagePartBox' "$art" | grep -oE 'vcomp_[a-z0-9_]+'); do
   names="$k"
   grep -qE "\"$k\": VintagePartBox\(.*shadow: CGRect" "$art" && names="$k ${k}_shadow"
   for n in $names; do

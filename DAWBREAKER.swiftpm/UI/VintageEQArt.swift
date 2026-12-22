@@ -66,6 +66,7 @@ enum VintageArtwork {
     static let tubeMidDial = VintageDial(image: "veq_tube_vu_mid", needle: "veq_tube_vu_mid_needle", pivot: CGPoint(x: 123, y: 168), radius: 128, span: 46)
     static let tubeProgramDial = VintageDial(image: "veq_tube_vu_program", needle: "veq_tube_vu_program_needle", pivot: CGPoint(x: 126, y: 171), radius: 130, span: 46)
     static let graphicDial = VintageDial(image: "veq_graphic_vu", needle: "veq_graphic_vu_needle", pivot: CGPoint(x: 164, y: 224), radius: 162, span: 46)
+    static let graphicRightDial = VintageDial(image: "veq_graphic_vu_right", needle: "veq_graphic_vu_needle", pivot: CGPoint(x: 164, y: 224), radius: 162, span: 46)
 
     static let tube: VintageArt = VintageArt(plate: "veq_tube_plate", size: CGSize(width: 1916, height: 821), parts: [
         "mid_in": VintagePart(image: "veq_tube_mid_in", rect: CGRect(x: 29, y: 121, width: 67, height: 83), pivot: CGPoint(x: 33, y: 41), pictured: 0, states: ["alternate": "veq_tube_mid_in_alternate"], shadow: nil, glow: nil),

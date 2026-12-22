@@ -40,5 +40,16 @@ for n in $(grep -oE 'image: "veq_[a-z0-9_]+", rect: [^)]*\), pivot: [^)]*\), pic
          veq_console_hmf_collar veq_console_lmf_collar; do
   python3 -I "$here/edge.py" "$app/Resources/VintageEQ/$n.png" || fail=1
 done
+# Every part rendered from the model (UI/VintagePartArt.swift: buttons, levers, lamp lenses too) and
+# its shadow: present, clear at the edge of its picture.
+art="$app/UI/VintagePartArt.swift"
+for k in $(grep -oE '"veq_[a-z0-9_]+": VintagePartBox' "$art" | grep -oE 'veq_[a-z0-9_]+'); do
+  names="$k"
+  grep -qE "\"$k\": VintagePartBox\(.*shadow: CGRect" "$art" && names="$k ${k}_shadow"
+  for n in $names; do
+    [ -f "$app/Resources/VintageEQ/$n.png" ] || { echo "  FAIL missing $n.png"; fail=1; continue; }
+    python3 -I "$here/edge.py" "$app/Resources/VintageEQ/$n.png" || fail=1
+  done
+done
 [ "$fail" = 0 ] && echo "vintage EQ part pictures: clear edges"
 exit $fail
