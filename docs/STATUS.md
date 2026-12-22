@@ -57,8 +57,9 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
 
 ## What changed (2026-12-22): Vintage buttons light up
 
-- The light-up buttons on the vintage faces now clearly glow when on: FET's RATIO and METER keys,
-  VCA's POWER and METER INPUT / OUTPUT / GAIN CHANGE keys, and VINTAGE CONSOLE EQ's EQ and PHASE
+- FET's RATIO and METER keys light up amber across the whole key when on, as a lamp behind a
+  translucent key.
+- The light-up buttons on the vintage faces now clearly glow when on: VCA's POWER and METER INPUT / OUTPUT / GAIN CHANGE keys, and VINTAGE CONSOLE EQ's EQ and PHASE
   buttons. Each lit state is rendered from its hardware model with its lamp at full strength and
   throws a soft warm glow on the panel round it; off stays dark.
 - RED COMP's meter INPUT / OUTPUT switch has its amber indicator lamp lit in both positions (the
