@@ -434,8 +434,8 @@ private struct VintageScale: View {
 
 // MARK: VU meter
 
-/// One VU meter: the dial as the model renders it behind its glass, the art's needle turned to
-/// where the DSP's movement has it (read once a frame, resting while still).
+/// One VU meter: the dial card drawn from this meter's needle calibration, the art's needle turned to
+/// where the DSP's movement has it (read once a frame, resting while still) with its shadow, the glass.
 private struct VintageVU: View {
     let instance: KitInstance
     let slot: Int
@@ -457,7 +457,9 @@ private struct VintageVU: View {
                     .frame(width: width, height: length)
                     .rotationEffect(.degrees(dial.angle(volts.isFinite ? volts : 0)), anchor: .bottom)
                     .position(x: dial.pivot.x * k, y: dial.pivot.y * k - length / 2)
+                    .shadow(color: .black.opacity(0.3), radius: 1.2 * k, x: 1.4 * k, y: 2.2 * k)
             }
+            VintagePicture(name: dial.image + "_glass").frame(width: rect.width * s, height: rect.height * s)
         }
         .frame(width: rect.width * s, height: rect.height * s, alignment: .topLeading)
         .clipped()

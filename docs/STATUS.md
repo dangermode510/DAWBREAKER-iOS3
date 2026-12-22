@@ -20,6 +20,12 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
   shadow; each FET ratio button lights its own lens. Meter dials are rendered behind their glass, lit
   and dark, and no extra glass layer is laid over them. Lit lamps add only the light the model throws
   on the plate.
+- Every meter (FET, VCA, RED COMP's two, BUS COMP, OPTO and the VINTAGE TUBE and GRAPHIC EQ VUs)
+  has a clean card drawn from its own needle's calibration, so each mark sits exactly where the
+  needle points for that reading, with its red zone, minor ticks and backlight. The compressor
+  needles turn about a pivot below the window, so the scale fills the window as on a real meter.
+  Each needle throws a soft shadow on the card, and a glass layer with the bezel's shade and a
+  reflection lies over both.
 - Controls, values, automation, presets and sound are unchanged.
 
 ## What changed (2026-12-22): Stack fold key and sections that drop from behind
