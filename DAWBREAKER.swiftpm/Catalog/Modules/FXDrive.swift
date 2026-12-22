@@ -1,5 +1,8 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
+#if canImport(DAWNative)
+import DAWNative
+#endif
 
 // MARK: - SATURATION and DISTORTION modules of the new lineup
 
@@ -189,7 +192,6 @@ final class TapeCassetteModule: FXModule {
     private var flutterNoise = AudioRandom(seed: 0x7EE1_0042), hissNoise = AudioRandom(seed: 0x0BAD_C0DE)
     private var flutterLP = DAWOnePole()
     private var inG = Glide(1), drive = Glide(1), outG = Glide(1), wowD = Glide(0), flutD = Glide(0), hiss = Glide(0)
-    private var headroom: Float = 1
     override var latencySamples: Int { Oversampler2x.latency }
     override func prepareFX() {
         dl.prepare(maxSeconds: 0.05, sampleRate: sampleRate); dr.prepare(maxSeconds: 0.05, sampleRate: sampleRate)
@@ -226,32 +228,41 @@ final class TapeCassetteModule: FXModule {
         lp.set(.lowpass, frequency: topNow, q: 0.8, sampleRate: sampleRate)
         lp2.set(.lowpass, frequency: topNow * 1.4, q: 0.6, sampleRate: sampleRate)
     }
-    @inline(__always) private func tape(_ x: Float, _ d: Float, _ pre: inout DAWBiquad, _ de: inout DAWBiquad) -> Float {
-        let v = pre.process(x) * d / headroom
-        // Tape transfer: soft and nearly symmetric (mostly third harmonic, a little second from
-        // the bias).
-        let y = Shaper.tanhFast(v + 0.02 * v * v)
-        return de.process(y * headroom / d)
-    }
+    /// Per-frame SATURATION drive and headroom, read by the 2x tape stage.
+    private let lanes = ChunkLanes(2)
     override func renderFX(_ b: StereoBlock) {
         if abs(topNow - topTarget) > 1 { topNow += (topTarget - topNow) * 0.12; setTop() }
-        for i in 0..<b.frames {
-            let gi = inG.next(), d = drive.next()
-            headroom = headroomG.next()
-            let (a0, a1) = osL.upsample(b.left[i] * gi), (c0, c1) = osR.upsample(b.right[i] * gi)
-            var l = osL.downsample(tape(a0, d, &preEmph.l, &deEmph.l), tape(a1, d, &preEmph.l, &deEmph.l))
-            var r = osR.downsample(tape(c0, d, &preEmph.r, &deEmph.r), tape(c1, d, &preEmph.r, &deEmph.r))
-            // Transport: slow wow and irregular flutter, same for both tracks.
-            let fl = flutterLP.process(flutterNoise.bipolar()) * 8
-            let mod = (wow.next() * 0.7 + wow2.next() * 0.3 + 1) * wowD.next(Glide.delayRate) + (fl + 1) * flutD.next(Glide.delayRate) + 3
-            dl.push(l); dr.push(r)
-            l = dl.read(mod); r = dr.read(mod)
-            l = hp.l.process(lp2.l.process(lp.l.process(bump.l.process(l))))
-            r = hp.r.process(lp2.r.process(lp.r.process(bump.r.process(r))))
-            let h = hiss.next()
-            let g = outG.next()
-            b.left[i] = (l + hissF.l.process(hissNoise.bipolar()) * h) * g
-            b.right[i] = (r + hissF.r.process(hissNoise.bipolar()) * h) * g
+        var done = 0
+        while done < b.frames {
+            let n = min(Oversampler2x.chunk, b.frames - done)
+            let l0 = b.left + done, r0 = b.right + done
+            let push = lanes[0], room = lanes[1]
+            for i in 0..<n {
+                let gi = inG.next()
+                push[i] = drive.next(); room[i] = headroomG.next()
+                l0[i] *= gi; r0[i] *= gi
+            }
+            // The tape, at twice the rate (Native/Saturation.cpp): pre-emphasis, the soft
+            // transfer pushed by SATURATION against the type's headroom, de-emphasis.
+            Oversampler2x.oversampled(osL, l0, osR, r0, n) { wl, wr, _ in
+                daw_tape_2x(&preEmph.l.native, &deEmph.l.native, push, room, wl, n)
+                daw_tape_2x(&preEmph.r.native, &deEmph.r.native, push, room, wr, n)
+            }
+            for i in 0..<n {
+                var l = l0[i], r = r0[i]
+                // Transport: slow wow and irregular flutter, same for both tracks.
+                let fl = flutterLP.process(flutterNoise.bipolar()) * 8
+                let mod = (wow.next() * 0.7 + wow2.next() * 0.3 + 1) * wowD.next(Glide.delayRate) + (fl + 1) * flutD.next(Glide.delayRate) + 3
+                dl.push(l); dr.push(r)
+                l = dl.read(mod); r = dr.read(mod)
+                l = hp.l.process(lp2.l.process(lp.l.process(bump.l.process(l))))
+                r = hp.r.process(lp2.r.process(lp.r.process(bump.r.process(r))))
+                let h = hiss.next()
+                let g = outG.next()
+                l0[i] = (l + hissF.l.process(hissNoise.bipolar()) * h) * g
+                r0[i] = (r + hissF.r.process(hissNoise.bipolar()) * h) * g
+            }
+            done += n
         }
         readoutValue = 1   // the reels turn while the module runs
     }
@@ -344,7 +355,7 @@ final class DistortionModule: FXModule {
         func reset() { os.reset(); inHP.reset(); gbw.reset(); tone.reset(); lc.reset(); hc.reset(); dc.reset() }
     }
     private let chans: [Chan] = [Chan(), Chan()]
-    private var gain: Float = 10, bias: Float = 0, hard = true
+    private var hard = true
     /// DRIVE and BIAS ramp per sample (they set the stage's gain and clipping point).
     private var gainRamp = GainRamp(10), biasRamp = GainRamp(0)
     private var outG = Glide(0.25), fx = Glide(1)
@@ -372,32 +383,37 @@ final class DistortionModule: FXModule {
         outG.target = dbToLin(p(I.output))
         fx.target = on(I.effectIn) ? 1 : 0
     }
-    @inline(__always) private func stage(_ c: Chan, _ x: Float) -> Float {
-        var v = c.gbw.process(c.inHP.highpass(x) * gain)
-        v = clampF(v, -9, 9)                                       // the op-amp's rails
-        let knee: Float = hard ? 0.6 : 1.7                           // silicon vs LED forward voltage
-        let u = (v + bias) / knee
-        let y = hard ? u / powf(1 + powf(abs(u), 5), 0.2) : Shaper.tanhFast(u)
-        return c.tone.process(y * knee)
-    }
+    /// Per-frame DRIVE gain and BIAS for the 2x stage, and the clean input (EFFECT IN off).
+    private let lanes = ChunkLanes(4)
     override func renderFX(_ b: StereoBlock) {
         let lat = Float(Oversampler2x.latency)
         gainRamp.begin(frames: b.frames); biasRamp.begin(frames: b.frames)
-        for i in 0..<b.frames {
-            let g = outG.next(), m = fx.next(Glide.switchRate)
-            gain = gainRamp.next(); bias = biasRamp.next()
-            let cl = chans[0], cr = chans[1]
-            let xl = b.left[i], xr = b.right[i]
-            let (a0, a1) = cl.os.upsample(xl), (c0, c1) = cr.os.upsample(xr)
-            var l = cl.os.downsample(stage(cl, a0), stage(cl, a1))
-            var r = cr.os.downsample(stage(cr, c0), stage(cr, c1))
-            l = cl.dc.process(cl.hc.process(cl.lc.process(l))) * g
-            r = cr.dc.process(cr.hc.process(cr.lc.process(r))) * g
-            // EFFECT IN off: the clean signal, time-aligned with the processed path.
-            cleanL.push(xl); cleanR.push(xr)
-            let dl = cleanL.read(lat + 1), dr = cleanR.read(lat + 1)
-            b.left[i] = dl + (l - dl) * m
-            b.right[i] = dr + (r - dr) * m
+        let cl = chans[0], cr = chans[1]
+        let hard: Int32 = self.hard ? 1 : 0
+        var done = 0
+        while done < b.frames {
+            let n = min(Oversampler2x.chunk, b.frames - done)
+            let l0 = b.left + done, r0 = b.right + done
+            let gain = lanes[0], bias = lanes[1], xl = lanes[2], xr = lanes[3]
+            for i in 0..<n { gain[i] = gainRamp.next(); bias[i] = biasRamp.next() }
+            xl.update(from: l0, count: n); xr.update(from: r0, count: n)
+            // The op-amp stage at twice the rate (Native/Saturation.cpp): input coupling, gain
+            // into the gain-bandwidth pole, the rails, the diodes shifted by BIAS, then TONE.
+            Oversampler2x.oversampled(cl.os, l0, cr.os, r0, n) { wl, wr, _ in
+                daw_distortion_2x(&cl.inHP.native, &cl.gbw.native, &cl.tone.native, gain, bias, hard, wl, n)
+                daw_distortion_2x(&cr.inHP.native, &cr.gbw.native, &cr.tone.native, gain, bias, hard, wr, n)
+            }
+            for i in 0..<n {
+                let g = outG.next(), m = fx.next(Glide.switchRate)
+                let l = cl.dc.process(cl.hc.process(cl.lc.process(l0[i]))) * g
+                let r = cr.dc.process(cr.hc.process(cr.lc.process(r0[i]))) * g
+                // EFFECT IN off: the clean signal, time-aligned with the processed path.
+                cleanL.push(xl[i]); cleanR.push(xr[i])
+                let dl = cleanL.read(lat + 1), dr = cleanR.read(lat + 1)
+                l0[i] = dl + (l - dl) * m
+                r0[i] = dr + (r - dr) * m
+            }
+            done += n
         }
     }
     private let cleanL = DelayLine(), cleanR = DelayLine()
@@ -500,7 +516,7 @@ final class OverscreamModule: FXModule {
         func reset() { os.reset(); hp720.reset(); fbLP.reset(); toneLP.reset(); inHP.reset(); outHP.reset(); clean.reset() }
     }
     private let chans: [Chan] = [Chan(), Chan()]
-    private var gain: Float = 10, gainRamp = GainRamp(10), toneMix = Glide(0.5), level = Glide(1), fx = Glide(1)
+    private var gainRamp = GainRamp(10), toneMix = Glide(0.5), level = Glide(1), fx = Glide(1)
     override func prepareFX() { for c in chans { c.clean.prepare(maxSeconds: 0.01, sampleRate: sampleRate) } }
     override func reset() { super.reset(); for c in chans { c.reset() }; gainRamp.snap() }
     override func update() {
@@ -520,37 +536,44 @@ final class OverscreamModule: FXModule {
         level.target = dbToLin(-30 + tenths(p(I.level)) * 30) * 1.8
         fx.target = on(I.effectIn) ? 1 : 0
     }
-    @inline(__always) private func clipper(_ c: Chan, _ x: Float) -> Float {
-        let v = c.inHP.highpass(x)
-        // Gain only above 720 Hz; diodes in the feedback: the clipped part is the op-amp's excess.
-        let hot = c.hp720.highpass(v) * (gain - 1)
-        let clipped = 0.55 * Shaper.tanhFast(hot / 0.55)
-        return v + c.fbLP.process(clipped)
-    }
+    /// Per-frame DRIVE gain for the 2x clipper, and the clean input (EFFECT IN off).
+    private let lanes = ChunkLanes(3)
     override func renderFX(_ b: StereoBlock) {
         let lat = Float(Oversampler2x.latency)
         var drive: Float = 0
         gainRamp.begin(frames: b.frames)
-        for i in 0..<b.frames {
-            gain = gainRamp.next()
-            let cl = chans[0], cr = chans[1]
-            let xl = b.left[i], xr = b.right[i]
-            let (a0, a1) = cl.os.upsample(xl), (c0, c1) = cr.os.upsample(xr)
-            var l = cl.os.downsample(clipper(cl, a0), clipper(cl, a1))
-            var r = cr.os.downsample(clipper(cr, c0), clipper(cr, c1))
-            drive = max(drive, abs(l))
-            // TONE: dark (low-passed) … bright (the high part lifted), the pedal's blend network.
-            let t = toneMix.next()
-            let lpl = cl.toneLP.process(l), lpr = cr.toneLP.process(r)
-            l = lpl + (l - lpl) * (t * 1.6); r = lpr + (r - lpr) * (t * 1.6)
-            let g = level.next()
-            l = cl.outHP.highpass(l) * g; r = cr.outHP.highpass(r) * g
-            // EFFECT IN: buffered bypass, time-aligned with the processed path.
-            cl.clean.push(xl); cr.clean.push(xr)
-            let m = fx.next(Glide.switchRate)
-            let dl = cl.clean.read(lat + 1), dr = cr.clean.read(lat + 1)
-            b.left[i] = dl + (l - dl) * m
-            b.right[i] = dr + (r - dr) * m
+        let cl = chans[0], cr = chans[1]
+        var done = 0
+        while done < b.frames {
+            let n = min(Oversampler2x.chunk, b.frames - done)
+            let l0 = b.left + done, r0 = b.right + done
+            let gain = lanes[0], xl = lanes[1], xr = lanes[2]
+            for i in 0..<n { gain[i] = gainRamp.next() }
+            xl.update(from: l0, count: n); xr.update(from: r0, count: n)
+            // The clipper at twice the rate (Native/Saturation.cpp): gain only above 720 Hz,
+            // diodes in the feedback (the clipped part is the op-amp's excess), the 51 pF
+            // roll-off, the clean path summed back.
+            Oversampler2x.oversampled(cl.os, l0, cr.os, r0, n) { wl, wr, _ in
+                daw_overscream_2x(&cl.inHP.native, &cl.hp720.native, &cl.fbLP.native, gain, wl, n)
+                daw_overscream_2x(&cr.inHP.native, &cr.hp720.native, &cr.fbLP.native, gain, wr, n)
+            }
+            for i in 0..<n {
+                var l = l0[i], r = r0[i]
+                drive = max(drive, abs(l))
+                // TONE: dark (low-passed) … bright (the high part lifted), the pedal's blend network.
+                let t = toneMix.next()
+                let lpl = cl.toneLP.process(l), lpr = cr.toneLP.process(r)
+                l = lpl + (l - lpl) * (t * 1.6); r = lpr + (r - lpr) * (t * 1.6)
+                let g = level.next()
+                l = cl.outHP.highpass(l) * g; r = cr.outHP.highpass(r) * g
+                // EFFECT IN: buffered bypass, time-aligned with the processed path.
+                cl.clean.push(xl[i]); cr.clean.push(xr[i])
+                let m = fx.next(Glide.switchRate)
+                let dl = cl.clean.read(lat + 1), dr = cr.clean.read(lat + 1)
+                l0[i] = dl + (l - dl) * m
+                r0[i] = dr + (r - dr) * m
+            }
+            done += n
         }
         readoutValue = linToDb(max(drive, 1e-6))
     }
@@ -579,7 +602,20 @@ final class SatXModule: FXModule {
     final class Chan {
         let os = Oversampler2x()
         var x1 = LR4(), x2 = LR4(), ap = LR4Allpass(), dcL = DCBlocker(), dcM = DCBlocker(), dcH = DCBlocker()
+        /// The same filters as the native core reads them, copied in and out around each chunk:
+        /// x1, x2, the allpass (four biquads each), then the low, mid and high DC blockers.
+        private let bq = UnsafeMutablePointer<daw_biquad>.allocate(capacity: 12)
+        private let dc = UnsafeMutablePointer<daw_dcblock>.allocate(capacity: 3)
+        deinit { bq.deallocate(); dc.deallocate() }
         func reset() { os.reset(); x1.reset(); x2.reset(); ap.reset(); dcL.reset(); dcM.reset(); dcH.reset() }
+        /// The three bands at twice the rate (Native/Saturation.cpp), `x2r`: 2 × `n` samples in place.
+        func run(_ x2r: UnsafeMutablePointer<Float>, _ n: Int, _ lanes: ChunkLanes, mode: Int) {
+            x1.save(bq); x2.save(bq + 4); ap.lp.save(bq + 8)
+            dc[0] = dcL.native; dc[1] = dcM.native; dc[2] = dcH.native
+            daw_satx_2x(bq, bq + 4, bq + 8, dc, lanes[0], lanes[1], lanes[2], Int32(mode), SatXModule.tubeBias, SatXModule.tubeBiasLevel, x2r, n)
+            x1.load(bq); x2.load(bq + 4); ap.lp.load(bq + 8)
+            dcL.native = dc[0]; dcM.native = dc[1]; dcH.native = dc[2]
+        }
     }
     private let chans: [Chan] = [Chan(), Chan()]
     private var dLo = Glide(1), dMid = Glide(1), dHi = Glide(1), outG = Glide(1), comp = Glide(1)
@@ -601,34 +637,25 @@ final class SatXModule: FXModule {
         comp.target = on(I.link) ? 1 / (1 + (a + m + h) / 3 * 1.6) : 1
         readoutValue = (a + m + h) / 3
     }
-    @inline(__always) private func shape(_ x: Float, _ d: Float) -> Float {
-        let v = x * d
-        switch mode {
-        // TUBE: a class-A triode biased off centre, so it stays even-harmonic as it is driven
-        // (centred, both sides of the curve flattened alike and it turned odd). 1 / 0.887
-        // restores the small-signal gain the bias point takes.
-        case 0: return (Tube.triode(v + SatXModule.tubeBias) - SatXModule.tubeBiasLevel) * (1 / 0.887) / max(1, d * 0.5)
-        case 1: return Shaper.tape(v * 0.8) / 0.8 / max(1, d * 0.5)
-        default: return v / powf(1 + powf(abs(v), 3.5), 1 / 3.5) / max(1, d * 0.5)
-        }
-    }
-    @inline(__always) private func run(_ c: Chan, _ x: Float, _ a: Float, _ m: Float, _ h: Float) -> Float {
-        let (lo, rest) = c.x1.split(x)
-        let (mi, hi) = c.x2.split(rest)
-        let lo2 = c.ap.process(lo)
-        return c.dcL.process(shape(lo2, a)) + c.dcM.process(shape(mi, m)) + c.dcH.process(shape(hi, h))
-    }
+    /// Per-frame LOW / MID / HIGH drive for the 2x bands, and the output gain.
+    private let lanes = ChunkLanes(4)
+    // The MODE curves (Native/Saturation.cpp): TUBE is a class-A triode biased off centre, so it
+    // stays even-harmonic as it is driven (centred, both sides of the curve flattened alike and
+    // it turned odd), 1 / 0.887 restoring the small-signal gain the bias point takes; TAPE the
+    // soft cubic knee; TRANS a harder odd-harmonic knee. Each tamed by max(1, drive / 2).
     override func renderFX(_ b: StereoBlock) {
-        var pk: Float = 0
-        for i in 0..<b.frames {
-            let a = dLo.next(), m = dMid.next(), h = dHi.next(), g = outG.next() * comp.next()
-            let cl = chans[0], cr = chans[1]
-            let (a0, a1) = cl.os.upsample(b.left[i]), (c0, c1) = cr.os.upsample(b.right[i])
-            let l = cl.os.downsample(run(cl, a0, a, m, h), run(cl, a1, a, m, h)) * g * 1.5
-            let r = cr.os.downsample(run(cr, c0, a, m, h), run(cr, c1, a, m, h)) * g * 1.5
-            b.left[i] = l; b.right[i] = r
-            pk = max(pk, abs(l), abs(r))
+        let cl = chans[0], cr = chans[1]
+        var done = 0
+        while done < b.frames {
+            let n = min(Oversampler2x.chunk, b.frames - done)
+            let l0 = b.left + done, r0 = b.right + done
+            let lo = lanes[0], mid = lanes[1], hi = lanes[2], gain = lanes[3]
+            for i in 0..<n { lo[i] = dLo.next(); mid[i] = dMid.next(); hi[i] = dHi.next(); gain[i] = outG.next() * comp.next() }
+            Oversampler2x.oversampled(cl.os, l0, cr.os, r0, n) { wl, wr, _ in
+                cl.run(wl, n, lanes, mode: mode); cr.run(wr, n, lanes, mode: mode)
+            }
+            for i in 0..<n { l0[i] = l0[i] * gain[i] * 1.5; r0[i] = r0[i] * gain[i] * 1.5 }
+            done += n
         }
-        _ = pk
     }
 }

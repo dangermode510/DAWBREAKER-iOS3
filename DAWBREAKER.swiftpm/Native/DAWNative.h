@@ -188,6 +188,90 @@ void daw_strip_fader_pan(float *l, float *r, long frames, int mode,
 void daw_send_add(const float *l, const float *r, float *tl, float *tr, long frames,
                   DAWGlide *level, float open, const float *ramp, float scale);
 
+// MARK: Saturation stages at the 2x rate (Native/Saturation.cpp)
+//
+// The filters below are DSPKit's structs (Engine/DSPKit.swift), copied in and out once per
+// chunk by their Swift owners (`native`). Each kernel runs one channel's 2x buffer `x2` in
+// place: 2 × `frames` samples; the per-frame arrays hold one value per base-rate frame (the
+// glides and ramps the Swift code worked out ahead, so both 2x samples of a frame share it).
+
+/// DAWBiquad: coefficients and the direct-form-I state.
+typedef struct { float b0, b1, b2, a1, a2, x1, x2, y1, y2; } daw_biquad;
+/// DAWOnePole: pole and state.
+typedef struct { float a, z; } daw_onepole;
+/// DCBlocker: last input, last output, pole.
+typedef struct { float x1, y1, r; } daw_dcblock;
+
+/// TAPE CASSETTE's tape: pre-emphasis, drive / headroom into the soft transfer, de-emphasis.
+void daw_tape_2x(daw_biquad *pre, daw_biquad *de, const float *drive, const float *headroom,
+                 float *x2, long frames);
+
+/// DISTORTION's op-amp stage: input coupling, gain into the gain-bandwidth pole, rails, the
+/// diodes (`hard`: silicon, else LEDs) shifted by `bias`, then TONE.
+void daw_distortion_2x(daw_onepole *inHP, daw_onepole *gbw, daw_onepole *tone,
+                       const float *gain, const float *bias, int hard, float *x2, long frames);
+
+/// OVERSCREAM's clipper: coupling, the 720 Hz leg's gain into the feedback diodes, the 51 pF
+/// roll-off, the clean path summed back.
+void daw_overscream_2x(daw_onepole *inHP, daw_onepole *hp720, daw_onepole *fbLP,
+                       const float *gain, float *x2, long frames);
+
+/// SAT-X's three bands: two LR4 splits (`x1`, `x2`: lp1, lp2, hp1, hp2 each), the low band's
+/// allpass (`ap`: four more), each band's drive into MODE (0 TUBE, 1 TAPE, 2 TRANS), the DC
+/// blockers (`dc`: low, mid, high). TUBE sits at `tubeBias`, `tubeLevel` = the triode there.
+void daw_satx_2x(daw_biquad *x1, daw_biquad *x2f, daw_biquad *ap, daw_dcblock *dc,
+                 const float *lo, const float *mid, const float *hi, int mode, float tubeBias,
+                 float tubeLevel, float *x2, long frames);
+
+// MARK: Vintage EQ circuits and amplifiers (Native/VintageAnalog.cpp)
+//
+// One channel, `count` samples in place. The Swift owners (Engine/VintageEQDSP.swift) keep the
+// state and hand it over a chunk at a time.
+
+/// VintageCircuit: a passive network solved every sample by nodal analysis. `kind` per part:
+/// 0 resistor, 1 capacitor, 2 inductor; `a` / `b` its nodes (0 ground, 1 input). `inverse`
+/// (unknowns²), `fromInput` (unknowns), `conductance` (parts) as rebuilt by Swift; `rhs`
+/// (unknowns) and `solved` (nodes) are scratch; `lastV` / `lastI` (2 × parts) the per-channel
+/// history. Output: Float(voltage on node `out` × `scale`).
+typedef struct {
+    long unknowns, parts;
+    const int *kind, *a, *b;
+    const double *conductance, *inverse, *fromInput;
+    double *rhs, *solved, *lastV, *lastI;
+} daw_circuit;
+void daw_circuit_run(const daw_circuit *c, long channel, long out, double scale, float *x, long count);
+
+/// VintageGraphicNetwork: ten bridged-T bands in one network. Arrays of 10 (`s1`, `s2`: 2 × 10,
+/// per channel); `inSide` the input side's admittance sum.
+void daw_graphic_run(const double *wiper, const double *b0, const double *a1, const double *a2,
+                     double *s1, double *s2, double inSide, long channel, float *x, long count);
+
+/// VintageStage: an amplifier's curve and its coupling.
+typedef struct { float even, odd, ceiling, dc, dcK; } daw_stage;
+/// VintageTransformer: flux saturation, top roll-off, low corner.
+typedef struct { float flux, fluxK, hfState, hfK, dc, dcR, drive, amount; } daw_transformer;
+
+/// x = stage(x).
+void daw_stage_run(daw_stage *st, float *x, long count);
+/// x = transformer(stage(x)).
+void daw_stage_transformer_run(daw_stage *st, daw_transformer *xf, float *x, long count);
+
+// MARK: MIC CHECK's DRIVE (Native/MicDrive.cpp)
+
+/// The drive stage's state, both sides ([0] left, [1] right): last input to the curve and its
+/// integral, the iron's low-pass, the colour's DC blocker; the body's bias and iron (glided to
+/// `bodyBias` / `bodyIron`) and the curve's numbers at that bias.
+typedef struct {
+    float lastU[2], lastF[2], ironZ[2], dcIn[2], dcOut[2];
+    float ironA, dcR, bias, biasF, biasF0, biasSlope, iron, bodyBias, bodyIron, bodyGlide;
+} daw_mic_drive;
+/// The curve's numbers for the bias now; the integral at the last input follows it.
+void daw_mic_shaped(daw_mic_drive *d);
+/// `frames` base-rate frames of both sides at twice the rate (`l2`, `r2`: 2 × `frames`, in
+/// place) through DRIVE with the per-frame `gain`; adds the colour's and the signal's power to
+/// `sumC` / `sumS`.
+void daw_mic_colour(daw_mic_drive *d, const float *gain, float *l2, float *r2, long frames, float *sumC, float *sumS);
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,5 +1,8 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
+#if canImport(DAWNative)
+import DAWNative
+#endif
 
 // MARK: - MIC CHECK: microphone modeller (stock Audio FX, CHANNEL STRIP)
 //
@@ -220,18 +223,17 @@ final class MicCheckDSP: KitEffectDSP {
     /// A plan has been loaded since `prepare` (the first one goes straight in, no fade).
     private var primed = false
     private let watch = KitWatch([MicCheck.mic, MicCheck.source, MicCheck.pattern, MicCheck.distance, MicCheck.axis, MicCheck.lowCut])
-    // The drive stage, per side: last input to the curve and its integral, the iron's low-pass,
-    // the colour's DC blocker.
     // DRIVE runs at twice the rate (`Oversampler2x`, linear phase), the dry held back to match.
     private let overL = Oversampler2x(), overR = Oversampler2x()
     private let dryRing = KitStore(repeating: SIMD2<Float>.zero, count: 32)
     private var dryAt = 0
-    private var lastU = SIMD2<Float>.zero, lastF = SIMD2<Float>.zero
-    private var ironZ = SIMD2<Float>.zero, ironA: Float = 0
-    private var dcIn = SIMD2<Float>.zero, dcOut = SIMD2<Float>.zero, dcR: Float = 0.9987
-    private var bias: Float = 0, biasF: Float = 0, biasF0: Float = 0, biasSlope: Float = 1, iron: Float = 0, heat: Float = 0
-    /// A new body's bias and iron, glided to over ~5 ms (a jump would step the colour).
-    private var bodyBias: Float = 0, bodyIron: Float = 0, bodyGlide: Float = 0.01
+    /// The drive stage, per side (Native/MicDrive.cpp runs it): last input to the curve and its
+    /// integral, the iron's low-pass, the colour's DC blocker; a new body's bias and iron are
+    /// glided to over ~5 ms (a jump would step the colour).
+    private var drive = daw_mic_drive()
+    private var heat: Float = 0
+    /// Per-frame DRIVE gain and the dry input, a chunk at a time.
+    private let lanes = ChunkLanes(3)
     private var driveRamp = GainRamp(0), mixRamp = GainRamp(), outRamp = GainRamp()
     private var inPeak: Float = 0, outPeak: Float = 0, colourPower: Float = 0, signal: Float = 0
     var latencySamples: Int { Oversampler2x.latency }
@@ -241,9 +243,9 @@ final class MicCheckDSP: KitEffectDSP {
     func prepare(sampleRate: Double, maximumFrames: Int) {
         rate = sampleRate
         fadeLength = max(1, Int(0.02 * sampleRate))
-        ironA = DAWOnePole.coefficient(frequency: 120, sampleRate: 2 * sampleRate)
-        dcR = Float(exp(-2 * Double.pi * 10 / (2 * sampleRate)))
-        bodyGlide = Float(1 - exp(-1 / (0.005 * 2 * sampleRate)))
+        drive.ironA = DAWOnePole.coefficient(frequency: 120, sampleRate: 2 * sampleRate)
+        drive.dcR = Float(exp(-2 * Double.pi * 10 / (2 * sampleRate)))
+        drive.bodyGlide = Float(1 - exp(-1 / (0.005 * 2 * sampleRate)))
         watch.forget()
         primed = false
         fadeLeft = 0; pending = nil
@@ -259,8 +261,8 @@ final class MicCheckDSP: KitEffectDSP {
         for i in dryRing.indices { dryRing[i] = .zero }
         for i in history.indices { history[i] = .zero }
         dryAt = 0; historyAt = 0
-        lastU = .zero; ironZ = .zero; dcIn = .zero; dcOut = .zero
-        bias = bodyBias; iron = bodyIron; shaped()
+        drive.lastU = (0, 0); drive.ironZ = (0, 0); drive.dcIn = (0, 0); drive.dcOut = (0, 0)
+        drive.bias = drive.bodyBias; drive.iron = drive.bodyIron; daw_mic_shaped(&drive)
         driveRamp.snap(); mixRamp.snap(); outRamp.snap()
         inPeak = 0; outPeak = 0; colourPower = 0; signal = 0
     }
@@ -284,25 +286,11 @@ final class MicCheckDSP: KitEffectDSP {
     }
 
     /// The model's body: its heat at once (DRIVE's gain glides over the block), its bias and
-    /// iron glided to (`glideBody`); straight in before anything has played.
+    /// iron glided to (by the drive stage); straight in before anything has played.
     private func setBody(_ mic: Int, at once: Bool = false) {
         let b = table.body(min(max(mic, 0), table.count - 1))
-        bodyBias = b.bias; bodyIron = b.iron; heat = b.heatDB
-        if once { bias = bodyBias; iron = bodyIron; shaped() }
-    }
-
-    /// The curve's numbers for the bias now; the integral at the last input follows it.
-    private func shaped() {
-        biasF0 = MicCheck.curve(bias); biasF = MicCheck.integral(bias); biasSlope = 1 - bias * bias
-        lastF = SIMD2(biasedIntegral(lastU.x), biasedIntegral(lastU.y))
-    }
-
-    @inline(__always) private func glideBody() {
-        let db = bodyBias - bias, di = bodyIron - iron
-        if abs(db) < 1e-5 && abs(di) < 1e-5 { bias = bodyBias; iron = bodyIron } else {
-            bias += bodyGlide * db; iron += bodyGlide * di
-        }
-        shaped()
+        drive.bodyBias = b.bias; drive.bodyIron = b.iron; heat = b.heatDB
+        if once { drive.bias = b.bias; drive.iron = b.iron; daw_mic_shaped(&drive) }
     }
 
     /// A new setting: a knob within the same chain (DISTANCE, AXIS) retunes the playing bank;
@@ -329,45 +317,11 @@ final class MicCheckDSP: KitEffectDSP {
         if let p = pending { pending = nil; apply(p, first: false) }
     }
 
-    /// The biased curve's integral: (F(u + b) − F(b) − f(b)·u) / f′(b).
-    @inline(__always) private func biasedIntegral(_ u: Float) -> Float {
-        (MicCheck.integral(u + bias) - biasF - biasF0 * u) / biasSlope
-    }
-    @inline(__always) private func biasedCurve(_ u: Float) -> Float {
-        (MicCheck.curve(u + bias) - biasF0) / biasSlope
-    }
-
-    /// One side's colour: what the curve adds to `u`, half a sample back.
-    @inline(__always) private func bend(_ u: Float, _ prevU: Float, _ prevF: Float) -> (Float, Float) {
-        let fu = biasedIntegral(u), d = u - prevU, mid = 0.5 * (u + prevU)
-        let y = abs(d) > 1e-5 ? (fu - prevF) / d : biasedCurve(mid)
-        return (y - mid, fu)
-    }
-
     @inline(__always) private func chain(_ b: Int, _ x: SIMD2<Float>) -> SIMD2<Float> {
         var y = x
         let base = b * MicCheck.planSlots, n = b == 0 ? used.0 : used.1
         for k in 0..<n { y = banks[base + k].process(y) }
         return y
-    }
-
-    /// One 2x-rate sample through DRIVE: the curve's colour (its integral differenced, so what
-    /// would fold back over the top is held down), scaled back by the gain into it, without DC.
-    @inline(__always) private func colour(_ x: SIMD2<Float>, _ gd: Float, _ sumC: inout Float, _ sumS: inout Float) -> SIMD2<Float> {
-        guard gd > 0 else {
-            if lastU != .zero || dcOut != .zero { lastU = .zero; lastF = .zero; dcIn = .zero; dcOut = .zero; ironZ = .zero }
-            return x
-        }
-        if bias != bodyBias || iron != bodyIron { glideBody() }
-        ironZ = x + ironA * (ironZ - x)
-        let u = gd * (x + iron * ironZ)
-        let (cl, fl) = bend(u.x, lastU.x, lastF.x), (cr, fr) = bend(u.y, lastU.y, lastF.y)
-        lastU = u; lastF = SIMD2(fl, fr)
-        let c = SIMD2(cl, cr) / gd
-        let y = c - dcIn + dcR * dcOut
-        dcIn = c; dcOut = y
-        sumC += y.x * y.x + y.y * y.y; sumS += x.x * x.x + x.y * x.y
-        return x + y
     }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
@@ -386,31 +340,49 @@ final class MicCheckDSP: KitEffectDSP {
         mixRamp.set(MixLaw.wet(v.f(MicCheck.mix) / 100)); mixRamp.begin(frames: n)
         outRamp.set(KitMath.dbGain(v.f(MicCheck.output))); outRamp.begin(frames: n)
         var pin: Float = 0, pout: Float = 0, sumC: Float = 0, sumS: Float = 0
-        for i in 0..<n {
-            let dry = SIMD2(block.left[i], block.right[i])
-            history[historyAt] = dry
-            historyAt = historyAt + 1 == MicCheckDSP.warmLength ? 0 : historyAt + 1
-            var x = chain(cur, dry)
-            if fadeLeft > 0 {
-                // Equal-gain cross-fade: the two banks hear the same take.
-                let t = Float(fadeLength - fadeLeft) / Float(fadeLength)
-                x += t * (chain(1 - cur, dry) - x)
-                fadeLeft -= 1
-                if fadeLeft == 0 { endFade() }
+        let gain = lanes[0], dryL = lanes[1], dryR = lanes[2]
+        var done = 0
+        while done < n {
+            let l0 = block.left + done, r0 = block.right + done
+            // The model's chain, per frame. A fade that ends here can switch the body DRIVE
+            // glides to, so a chunk stops before the frame that ends it (that frame's DRIVE
+            // must see the new body, the ones before it the old).
+            var len = 0
+            while len < min(Oversampler2x.chunk, n - done) {
+                if len > 0 && fadeLeft == 1 { break }
+                let dry = SIMD2(l0[len], r0[len])
+                history[historyAt] = dry
+                historyAt = historyAt + 1 == MicCheckDSP.warmLength ? 0 : historyAt + 1
+                var x = chain(cur, dry)
+                if fadeLeft > 0 {
+                    // Equal-gain cross-fade: the two banks hear the same take.
+                    let t = Float(fadeLength - fadeLeft) / Float(fadeLength)
+                    x += t * (chain(1 - cur, dry) - x)
+                    fadeLeft -= 1
+                    if fadeLeft == 0 { endFade() }
+                }
+                gain[len] = driveRamp.next()
+                dryL[len] = dry.x; dryR[len] = dry.y
+                l0[len] = x.x; r0[len] = x.y
+                len += 1
             }
-            let gd = driveRamp.next()
-            let (l0, l1) = overL.upsample(x.x), (r0, r1) = overR.upsample(x.y)
-            let y0 = colour(SIMD2(l0, r0), gd, &sumC, &sumS), y1 = colour(SIMD2(l1, r1), gd, &sumC, &sumS)
-            x = SIMD2(overL.downsample(y0.x, y1.x), overR.downsample(y0.y, y1.y))
-            // The dry, as late as the wet.
-            dryRing[dryAt] = dry
-            let back = dryRing[(dryAt - Oversampler2x.latency + 32) & 31]
-            dryAt = (dryAt + 1) & 31
-            let m = mixRamp.next(), o = outRamp.next()
-            let out = (back + m * (x - back)) * o
-            block.left[i] = out.x; block.right[i] = out.y
-            pin = max(pin, max(abs(back.x), abs(back.y)))
-            pout = max(pout, max(abs(out.x), abs(out.y)))
+            // DRIVE at twice the rate (Native/MicDrive.cpp).
+            Oversampler2x.oversampled(overL, l0, overR, r0, len) { wl, wr, _ in
+                daw_mic_colour(&drive, gain, wl, wr, len, &sumC, &sumS)
+            }
+            for i in 0..<len {
+                let x = SIMD2(l0[i], r0[i]), dry = SIMD2(dryL[i], dryR[i])
+                // The dry, as late as the wet.
+                dryRing[dryAt] = dry
+                let back = dryRing[(dryAt - Oversampler2x.latency + 32) & 31]
+                dryAt = (dryAt + 1) & 31
+                let m = mixRamp.next(), o = outRamp.next()
+                let out = (back + m * (x - back)) * o
+                l0[i] = out.x; r0[i] = out.y
+                pin = max(pin, max(abs(back.x), abs(back.y)))
+                pout = max(pout, max(abs(out.x), abs(out.y)))
+            }
+            done += len
         }
         let k = 1 - expf(-Float(n) / (0.3 * Float(rate)))
         inPeak = max(pin, inPeak * (1 - k)); outPeak = max(pout, outPeak * (1 - k))

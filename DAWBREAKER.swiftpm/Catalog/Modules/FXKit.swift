@@ -1,5 +1,8 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
+#if canImport(DAWNative)
+import DAWNative
+#endif
 
 // MARK: - Building blocks for the second-generation rack modules (the new faces)
 //
@@ -290,6 +293,9 @@ struct LR4 {
     @inline(__always) mutating func split(_ x: Float) -> (Float, Float) {
         (lp2.process(lp1.process(x)), hp2.process(hp1.process(x)))
     }
+    /// The four filters as the native core reads them (lp1, lp2, hp1, hp2), and back.
+    func save(_ p: UnsafeMutablePointer<daw_biquad>) { p[0] = lp1.native; p[1] = lp2.native; p[2] = hp1.native; p[3] = hp2.native }
+    mutating func load(_ p: UnsafeMutablePointer<daw_biquad>) { lp1.native = p[0]; lp2.native = p[1]; hp1.native = p[2]; hp2.native = p[3] }
 }
 
 /// Phase-compensating allpass for a three-band split: run the low band through the high

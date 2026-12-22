@@ -68,6 +68,12 @@ struct DAWBiquad {
         x2 = x1; x1 = x; y2 = y1; y1 = y
         return y
     }
+
+    /// The filter as the native core's `daw_biquad` (copied in and out once per chunk).
+    var native: daw_biquad {
+        get { daw_biquad(b0: b0, b1: b1, b2: b2, a1: a1, a2: a2, x1: x1, x2: x2, y1: y1, y2: y2) }
+        set { x1 = newValue.x1; x2 = newValue.x2; y1 = newValue.y1; y2 = newValue.y2 }
+    }
 }
 
 /// The same filter on both channels of a stereo pair, side by side in one SIMD2 (one
@@ -143,6 +149,11 @@ struct DAWOnePole {
     @inline(__always) mutating func process(_ x: Float) -> Float { z = x + a * (z - x); return z }
     /// Highpass = input minus lowpass.
     @inline(__always) mutating func highpass(_ x: Float) -> Float { x - process(x) }
+    /// The filter as the native core's `daw_onepole`.
+    var native: daw_onepole {
+        get { daw_onepole(a: a, z: z) }
+        set { z = newValue.z }
+    }
 }
 
 struct DCBlocker {
@@ -164,6 +175,11 @@ struct DCBlocker {
         return y
     }
     mutating func reset() { x1 = 0; y1 = 0 }
+    /// The blocker as the native core's `daw_dcblock`.
+    var native: daw_dcblock {
+        get { daw_dcblock(x1: x1, y1: y1, r: r) }
+        set { x1 = newValue.x1; y1 = newValue.y1 }
+    }
 }
 
 /// Second-harmonic colour (x + c·x²) without the DC step the square leaves when the level
@@ -813,6 +829,17 @@ final class Oversampler2x {
         return y
     }
 
+    /// `count` base-rate samples up to 2 × `count` at twice the rate, in one native call
+    /// (Native/Oversampler2x.cpp): sample for sample `upsample`.
+    func upsample(_ x: UnsafePointer<Float>, into out2x: UnsafeMutablePointer<Float>, _ count: Int) {
+        daw_os2x_upsample(c, up, &upIdx, x, out2x, count)
+    }
+    /// 2 × `count` twice-rate samples back down to `count` (may be the same buffer: each output
+    /// lands behind every input still to be read): sample for sample `downsample`.
+    func downsample(_ in2x: UnsafePointer<Float>, into y: UnsafeMutablePointer<Float>, _ count: Int) {
+        daw_os2x_downsample(c, down, &downIdx, in2x, y, count)
+    }
+
     /// Both channels of a stereo pair through their 2x paths, a block at a time: `xa` / `xb`
     /// (any length) are upsampled `chunk` frames at a time, `body` runs the two 2x buffers
     /// (both channels in one loop: two independent chains side by side, which the processor
@@ -823,14 +850,22 @@ final class Oversampler2x {
         var done = 0
         while done < count {
             let len = min(chunk, count - done)
-            // The native core (Native/Oversampler2x.cpp): the same filters as `upsample` /
-            // `downsample`, bit-identical, one call per chunk (tools/native/check.sh).
-            daw_os2x_upsample(a.c, a.up, &a.upIdx, xa + done, a.work, len)
-            daw_os2x_upsample(b.c, b.up, &b.upIdx, xb + done, b.work, len)
+            a.upsample(xa + done, into: a.work, len); b.upsample(xb + done, into: b.work, len)
             body(a.work, b.work, 2 * len)
-            daw_os2x_downsample(a.c, a.down, &a.downIdx, a.work, xa + done, len)
-            daw_os2x_downsample(b.c, b.down, &b.downIdx, b.work, xb + done, len)
+            a.downsample(a.work, into: xa + done, len); b.downsample(b.work, into: xb + done, len)
             done += len
         }
     }
+}
+
+/// Per-frame values worked out ahead of a block kernel (a glide's or ramp's value at every
+/// frame): `lanes` rows of `Oversampler2x.chunk` floats, allocated once by the owner.
+final class ChunkLanes {
+    private let base: UnsafeMutablePointer<Float>
+    init(_ lanes: Int) {
+        base = .allocate(capacity: lanes * Oversampler2x.chunk)
+        base.initialize(repeating: 0, count: lanes * Oversampler2x.chunk)
+    }
+    deinit { base.deallocate() }
+    @inline(__always) subscript(_ lane: Int) -> UnsafeMutablePointer<Float> { base + lane * Oversampler2x.chunk }
 }

@@ -266,12 +266,45 @@ What the audit found in the existing architecture:
   device measurement. MS26 at 0.25 %: the Swift control tick (`MS26Voice.controlTick`) is now
   31 % of MS26's instructions, the next piece to move.
 
+### Saturation: tape, drive, clippers, vintage EQs, MIC CHECK (2026-12-22)
+
+- **`Native/Saturation.cpp`**: TAPE CASSETTE, DISTORTION, OVERSCREAM and SAT-X run their
+  oversampled body as one block call per channel (`daw_tape_2x`, `daw_distortion_2x`,
+  `daw_overscream_2x`, `daw_satx_2x`). The Swift owners render in chunks of up to 256 frames:
+  gliding knobs are worked out ahead into `ChunkLanes` (Engine/DSPKit.swift), the 2x up and down
+  filters run block-wise (`Oversampler2x.upsample`/`downsample`), and the C++ runs the
+  waveshapers, biquads and DC blockers in between with the same operation order.
+- **`Native/VintageAnalog.cpp`**: VINTAGE TUBE / GRAPHIC / CONSOLE EQ: the nodal circuit solve
+  (`daw_circuit_run`, in Double as before), the graphic network (`daw_graphic_run`), the tube
+  stage and output transformer (`daw_stage_run`, `daw_stage_transformer_run`). The Swift
+  per-sample `tick`s they replace are deleted.
+- **`Native/MicDrive.cpp`**: MIC CHECK's drive body (`daw_mic_colour`): biased curve, iron,
+  DC blocking and the body glide, run per oversampled chunk. A chunk ends before the frame where
+  a body fade finishes, so the body switch lands on the same sample.
+- **`Native/DSPMath.h`**: Swift's `min`/`max`/clamp semantics and the fast tanh, shared.
+- **Proof**: an FNV hash of every rack effect's output (101 effects) and of the three vintage
+  EQs and MIC CHECK at 44.1/48/96 kHz with knobs moving, old tree against new: all bit-identical
+  (a control edit to one tape constant did change the hash). Sound lock
+  (`SL_PART="modules stock"`, 303 + 251 settings) unchanged.
+- **Cost**: tools/cpu timing, best of 4, % of one core: TAPE CASSETTE 1.147 → 0.799, DISTORTION
+  1.652 → 1.015, OVERSCREAM 1.114 → 0.495, SAT-X 1.855 → 1.264. Instruction counts (callgrind,
+  one second of audio, noise-free): VINTAGE TUBE 362.1M → 318.3M (−12 %), GRAPHIC 136.6M → 122.7M
+  (−10 %), CONSOLE 116.9M → 113.6M (−3 %), MIC CHECK 94.48M → 94.32M (−0.2 %).
+- **SUPER SAMPLER stays on its per-sample path**: its block form was bit-identical but measured
+  149.2M against 147.2M instructions (+1.4 %), because its core is still Swift; it moves when
+  that core is ported. Never slower wins.
+- **Checks run**: tools/native, tools/soundlock (`modules stock`), tools/miccheck,
+  tools/supersampler, tools/kit, tools/emulation, tools/vintagecomp, tools/uicalls, tools/names
+  and the other checks compiling the touched files. Failing the same way on plain main, so not
+  from this step: tools/plugindsp (RESONANCE `rs.songkey`), tools/pluginfaces, tools/qshotcues,
+  tools/vintageeq (VINTAGE TUBE every band in over 2 % on main too, 2.2–2.4 %; this step lowers its
+  instruction count 12 %). CPU-timing checks over budget on this loaded box in code this step did
+  not touch: afterlife, dust, finisher, lockstep, modfx, scorch, shapeshift, cpu (RED CLIP 4x).
+
 ## Next steps (in order)
 
-1. **Per-sample oversampling users → block form, then C++**: `FXDrive` (tape, overdrive, edge,
-   clipper), `VintageEQDSP` (tube, graphic, console), `SuperSamplerDSP`, `MicCheckDSP`. Each
-   needs its waveshaper moved inside a block call. Bit-identity is checked against today's
-   Swift.
+1. ~~**Per-sample oversampling users**~~ done (Saturation above), except SUPER SAMPLER, which
+   waits for its core's port.
 2. ~~**Shared filters**~~ done (Stage 3 above).
 3. **Instrument voices**: the audio loops are done (instrument voices stage above). Left: MS26's
    `controlTick` (31 % of its instructions now) and Q-Sampler's control stretch (LFOs, mod

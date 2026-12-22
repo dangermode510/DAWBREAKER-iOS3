@@ -6,13 +6,23 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-22): EQ filters in the native core
+prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+
+## What changed (2026-12-22): Saturation in the native core
+
+- TAPE CASSETTE, DISTORTION, OVERSCREAM and SAT-X now run their drive stages in the native C++
+  audio core, a block at a time. They sound exactly the same, sample for sample, and take about a
+  third to a half less of the processor (DISTORTION, which sometimes went over the 2 % plug-in
+  limit, now sits near 1 %).
+- VINTAGE TUBE EQ, VINTAGE GRAPHIC EQ and VINTAGE CONSOLE EQ run their passive networks,
+  amplifiers and transformers in the native core, and MIC CHECK its DRIVE. All of them sound
+  exactly the same.
+
+## What changed (2026-12-22): EQ filters in the native core
 
 - PRISM EQ's bands, SCULPT, DESK, HERITAGE and FINISHER's ASSIST EQ now run their filters in the
   native C++ audio core. They sound exactly the same, sample for sample, and the filters take
   20 to 38 % less of the processor.
-
-## What changed (date): short title".
 
 ## What changed (2026-12-22): Mixer channel strip in the native audio core
 
