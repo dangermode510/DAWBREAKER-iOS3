@@ -10,7 +10,9 @@
 #                 from AudioRandom.fixedSeed.
 # Parts: modules (101 500-series modules, listed and retired), stock (kit effects and instruments,
 # PRISM EQ, DOWNSHIFT, Q-Sampler, the plug-in DSP self-test's rigs), ms26 (INIT and all factory
-# patches), rcce (RED CLIP at 1x/2x/4x, CONSOLE E), breaking (BreaKing's three sound modes).
+# patches), rcce (RED CLIP at 1x/2x/4x, CONSOLE E), breaking (BreaKing's three sound modes), mixer
+# (the channel strip and summing in the real mixer graph: trim, fader, pan laws, mute, solo, VCA,
+# sends in every mode, aux returns, master; the strip's controls moving on a fixed schedule).
 # A port of a kernel to the native core (or any change meant to keep the sound) must pass this
 # unchanged. A change meant to change a sound updates the reference in the same push and says so.
 # The hashes are of this Linux build (glibc maths, x86-64); the iPad's libm differs, so they are a
@@ -25,7 +27,7 @@ tools="$here/.."
 export SWIFTC=${SWIFTC:-swiftc}
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
-parts=${SL_PART:-modules stock ms26 rcce breaking}
+parts=${SL_PART:-modules stock ms26 rcce breaking mixer}
 status=0
 
 # The program's main: the shared harness, then the part's own main (one file, so the builders
@@ -43,6 +45,9 @@ build() {
              KT_MAIN="$W/$part.swift" sh "$tools/knobtaper/build_ms26.sh" "$W/$part"; prog="$W/$part/ms26" ;;
     rcce)    main "$here/lock_params.swift" "$here/rcce_main.swift"
              KT_MAIN="$W/$part.swift" sh "$tools/knobtaper/build_rcce.sh" "$W/$part"; prog="$W/$part/rcce" ;;
+    mixer)   main "$here/mixer_main.swift"
+             cp "$W/$part.swift" "$W/$part/main.swift"   # top-level code: the file must be main.swift
+             MAIN="$W/$part/main.swift" DSP_OUT="$W/$part/mixer" sh "$tools/dspsession/check.sh" 2>&1 | grep -v warning || true; prog="$W/$part/mixer" ;;
     breaking) main "$here/breaking_main.swift"
              MAIN="$W/$part.swift" OUT_DIR="$W/$part" sh "$tools/breaking/check.sh" "$SWIFTC"; prog="$W/$part/breaking" ;;
     *) echo "FAIL R SOUND LOCK: no part named $part"; exit 1 ;;
@@ -80,7 +85,7 @@ for part in $parts; do
       if (ref[key] == $4) { same++; next }
       split(ref[key], a, " "); m = split($4, b, " "); what = ""
       for (i = 1; i <= m; i++) if (a[i] != b[i]) {
-        name = (part == "ms26" || part == "breaking" || $2 ~ /^rig\//) ? "#" i : ($2 ~ /^kit\/|^stock\/Q-SAMPLER/ && m < 7 ? "script " i : fx[i])
+        name = part == "mixer" ? (i == 1 ? "master output" : "meters") : (part == "ms26" || part == "breaking" || $2 ~ /^rig\//) ? "#" i : ($2 ~ /^kit\/|^stock\/Q-SAMPLER/ && m < 7 ? "script " i : fx[i])
         split(a[i], x, "@"); split(b[i], y, "@")
         what = what sprintf(" %s (peak %s -> %s dBFS)", name, x[2], y[2])
       }

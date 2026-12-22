@@ -114,7 +114,7 @@ What the audit found in the existing architecture:
 - `UPDATE=1` renders each part twice and refuses to write a reference unless both runs match,
   so a lock can't hold an accidental source of chance.
 - Not locked here: the 500 RACK insert itself (a rack of the locked modules), the MIDI FX (no
-  audio), AUv3s, the mixer strip (the mixer step adds its own lock), MS26's sequencer and output
+  audio), AUv3s, the mixer strip (locked by its own part, `mixer`, below), MS26's sequencer and output
   stage, OUTPOST's hardware loop (silent without an interface).
 - The hashes are of the Linux build (glibc maths on x86-64). Apple's libm rounds some functions
   differently, so they lock the code's arithmetic, not the iPad's exact output.
@@ -126,6 +126,52 @@ What the audit found in the existing architecture:
 - Proof the lock bites: reordering one sum in `Native/Oversampler2x.cpp` (peaks unchanged to
   0.1 dB) failed exactly the 12 settings of the four amps that use it (BRITISH TUBE LEAD, FLEXI
   AMP, PRE AMP, SVT CLASSIC); the other 291 module settings stayed identical.
+
+### Mixer channel strip, step 4 (2026-12-22)
+
+- **What moved** (`Native/MixerStrip.cpp`): every per-sample path of `ChannelNode`. Input trim
+  while it glides (`daw_strip_trim`); fader × mute/solo/VCA with the pan law and the pre- and
+  post-fader meters whenever anything moves (`daw_strip_fader_pan`: Balance at rest, Balance
+  gliding, Stereo Pan, pan bypassed for immersive placement; it also writes the per-sample gain the
+  Post Fader sends follow); a send whose level glides or that follows a moving fader
+  (`daw_send_add`). `Engine/NativeMixer.swift` copies the glides (`DAWGlide`, from
+  `SmoothedValue.state`) and the meter sums (`DAWStripMeter`) in and out once per block.
+- **What stayed**: the settled paths (nothing moving: almost every channel, almost always) are
+  whole-block Accelerate calls (`VectorOps`: scale, peak, sum of squares, add, multiply-add). C++
+  brings nothing to those on the iPad, and a fused C++ loop would sum the meters in a different
+  order than vDSP does. The sum into auxes, stack mains and the master is `VectorOps.add` too.
+- **Why it's faster at the same bits**: the glide is a serial recurrence and the libm sines and
+  cosines clobber the float registers, so each 64-sample chunk works its gains out first (only
+  the glides live across the calls), then scales, pans and meters in a second loop (sends and trim
+  vectorise there). Mute settled at exactly 1 and centre pan skip their multiplies: x × 1 is x in
+  IEEE arithmetic. Swift's `Float.pi` is rounded toward zero (`0x1.921fb4p+1`), so the C++ uses
+  that constant, not the nearest float.
+- **Bit-identity** (`tools/native/mixer.swift`): the old Swift loops are frozen there as the
+  reference; on impulse, silence, sine, sweep, noise and transients, in three pan modes, with
+  fader, mute, pan, width and trim targets changing at uneven block boundaries (glides landing
+  mid-block, pan across the centre and past the sides), every output sample, Post Fader ramp,
+  meter sum and glide state matches; sends at a fixed scale and following a fader ramp match.
+  Using the nearest-float π instead fails it at once.
+- **Timings** (Linux x86, 256-frame blocks, every control gliding, % of one core; the Swift side
+  runs on an object like `ChannelNode`): fader automation 0.044 → 0.041 (−7 %), fader and pan
+  0.055 → 0.048 (−13 %), Stereo Pan with pan and width 0.093 → 0.079 (−15 %), gliding Post Fader
+  send 0.016 → 0.014 (−12 %). The check races the two sides in turns, best of seven each; on a
+  busy machine the absolute numbers swing by 20 % or more, but C++ stayed ahead in every run. An earlier one-loop C++ version was 3–8 % slower than Swift on the
+  pan paths; it did not ship.
+- **Mixer sound lock** (`tools/soundlock` part `mixer`, built by the `tools/dspsession` recipe):
+  the real `GraphSnapshot` with six audio tracks (the lock's six sounding signals), two auxes and
+  the master, in the lock's uneven blocks, four scenarios: `rest` (set once), `moving` (fader,
+  pan, trim, sends and mutes moving on a schedule, all three send modes, aux and master faders),
+  `stereo pan` (pan and width moving), `solo and vca` (solo in and out, VCA gains). Each hashes the
+  master output and every channel's meter sums. The reference was written from the code before
+  this step; the new code matches it on all four. With the nearest-float π, `moving` and
+  `stereo pan` fail.
+- **Checks run**: tools/native, tools/soundlock (`mixer`), tools/isolation, tools/sends,
+  tools/mixer, tools/stereofield, tools/mixgroups, tools/vcaautomation, tools/dspsession (alone;
+  it misses its time limit when run beside another check), tools/memory, tools/rtaudit (0
+  allocations, 0 waiting locks), tools/uicalls, tools/names, tools/typenames. tools/cpu fails on
+  RED CLIP 4x at about 2.4–2.5 % average both with and without this change (plain main measured
+  the same day), so that one is not from this step.
 
 ### Stage 3: shared EQ filters (2026-12-22)
 
@@ -157,6 +203,12 @@ What the audit found in the existing architecture:
 - Left for their own steps: the per-sample biquads inside saturating loops (amps, FXDrive, Vintage
   EQ, MIC CHECK, delays and reverbs), where the filter sits between non-linear stages in one
   sample loop; they move with those effects' block rewrites.
+- **Checks run**: tools/native, tools/soundlock (`modules stock mixer`), tools/prism,
+  tools/rtaudit (0 allocations, 0 waiting locks), tools/isolation, tools/emulation, tools/uicalls,
+  tools/names, tools/typenames. Failing the same way on plain main (measured the same day), so not
+  from this step: tools/plugindsp (RESONANCE `rs.songkey` changes nothing), tools/finisher (CPU
+  with every module on: 3.4 % on main, 3.2 % here, limit 2 %), tools/cpu (INVERSE, RESTORE,
+  IR ROOM, RED CLIP 4x over budget on this loaded box).
 
 ## Next steps (in order)
 
@@ -167,8 +219,8 @@ What the audit found in the existing architecture:
 2. ~~**Shared filters**~~ done (Stage 3 above).
 3. **Instrument voices**: MS26 voice lanes (`Stock/MS26/MSMS26VoiceLanes.swift`, ~0.5–0.65 %,
    goal 0.25 %), Q-Sampler voices (LP24 + drive at 2.7 % is the one over the cap).
-4. **Mixer core**: channel strip gain/pan/send sums in `AudioGraph` (block kernels over
-   `ChannelNode` buffers), then meters.
+4. **Mixer core**: done for the per-sample strip paths (above). Left: the meters' publish step and
+   `CompensationDelay`'s lines, if the Lag Finder shows them on an iPad.
 5. **Region processing** (time stretch, `StretchEngine`) and pitch (PITCHLINE, `NoteTuneDSP`).
 6. **Metal**: start only where the Lag Finder (Settings › Smoothness) shows a view costing
    frames on an iPad. Likely first: the waveform lanes and the piano roll grid. Shaders compiled
@@ -182,6 +234,7 @@ other code still calls it per sample).
 ## Device-only verification still needed
 
 - The iPad build compiles the C++ core and bridging header (GitHub Actions "Build check").
-- Apple-silicon timings (Settings › Smoothness › Stress Test) for the tube amps before and after.
+- Apple-silicon timings (Settings › Smoothness › Stress Test) for the tube amps before and after,
+  and for the mixer with fader automation on many tracks.
 - Buffer sizes 32–1024 and 44.1/48/88.2/96 kHz on hardware: the native kernels have no
   rate or block-size assumptions beyond the 256-frame chunk the Swift owner already used.
