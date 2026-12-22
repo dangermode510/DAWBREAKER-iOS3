@@ -6,7 +6,20 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-22): PITCHLINE key and scale in its HUD
+
+- PITCHLINE's HUD now opens on Key: pick the key and the scale from the two menus in its header,
+  every scale the app knows is listed. Under them, a keyboard lights the notes PITCHLINE corrects
+  to; tap a note to leave it as sung (it reads Off), tap again to correct it.
+- Follow project key sits in the same HUD. It is on for a new PITCHLINE; picking a key or scale by
+  hand turns it off and keeps your pick, turning it back on takes the song's key again.
+- The bar above the notes shows the key in force beside the heard note ("Song key" while it
+  follows the song, "Key" when set by hand).
+- Fixed: the face lit the wrong scale's notes on its screen for most scales (it read the scale
+  from a shorter list than the plug-in's). The screen now lights exactly the notes the correction
+  uses.
+
+## What changed (date): short title".
 
 ## What changed (2026-12-22): Flat, see-through track headers
 
