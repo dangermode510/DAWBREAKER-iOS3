@@ -15,6 +15,24 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-22):
 
 ## What changed (date): short title".
 
+## What changed (2026-12-22): Q-Sampler note steals end clean
+
+- When you play more notes than Q-Sampler's VOICES setting, the oldest note fades out over 4 ms
+  to make room. That fade now always ends in silence. Before, when the fade finished partway
+  through one of the engine's 16-sample steps, the rest of that step played the old note at full
+  level again, a short tick on fast chords and rolls. Only the moment a note is stolen sounds
+  different; everything else plays exactly as before.
+
+## What changed (2026-12-22): MS26 voices lighter
+
+- MS26's voices do the same sums in a lighter order: for each short stretch the oscillators and
+  mixer run first, then the filters and amplifier, so the work stays in the processor's registers
+  instead of going back and forth to memory every sample. Patches that use FOLLOW keep the
+  previous path.
+- The voices' sound loop takes about 28 % less time, and MS26 as a whole about a fifth less: an
+  8-note chord on INIT and on the heaviest factory pads, measured on the Linux test machine.
+- MS26 sounds exactly the same, sample for sample: INIT and all 700 factory patches.
+
 ## What changed (2026-12-22): Vintage faces in their true colours
 
 - VINTAGE TUBE EQ, VINTAGE GRAPHIC EQ, VINTAGE CONSOLE EQ, OPTO, FET, VCA, RED COMP and BUS COMP

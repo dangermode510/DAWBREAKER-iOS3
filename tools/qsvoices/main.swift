@@ -126,7 +126,7 @@ let recorded: [String: (uneven: UInt64, even: UInt64)] = [
     "PLAIN": (0xd485cacdefe1d904, 0xd485cacdefe1d904),
     "LUSH XFADE PAN": (0x901af049b4d312a1, 0x901af049b4d312a1),
     "HP24 REVERSE ALT": (0xc938e44e16364503, 0xe7e916e8945a7f2a),
-    "NOTCH STEAL": (0xe6a7d075ef093962, 0x2fa95ea255dd5001),
+    "NOTCH STEAL": (0x169bd59718901c01, 0x39912aa5417f636a),   // steal fade ends silent mid-stretch
     "BP12 ONE SHOT": (0xf93b6143431c1fb6, 0xf93b6143431c1fb6),
     "SLICE GRAIN": (0xf5f62147b4137a85, 0xf5f62147b4137a85),
     "HOT CUE PADS": (0x5e3d202df038d178, 0x5e3d202df038d178),
@@ -146,5 +146,43 @@ for c in cases() {
     print((ok ? "ok   " : "FAIL ") + c.name.padding(toLength: 18, withPad: " ", startingAt: 0)
           + String(format: "%7.3f %% of one core   hashes %016llx %016llx", best, h, h256))
 }
+// A stolen voice fades out over the 4 ms steal fade and then stays silent, wherever in a 16-frame
+// stretch its fade ends. The stolen note's own part of the mix (two renders' difference) over the
+// same note left unstolen gives its gain; once that gain has reached zero it must never come back.
+func renderEvents(_ patch: QSPatch, _ events: [(frame: Int, status: UInt8, note: Int)], frames: Int) -> [Float] {
+    let q = engine(for: Case(name: "", patch: patch, notes: []), block: 256)
+    let l = UnsafeMutablePointer<Float>.allocate(capacity: 256), r = UnsafeMutablePointer<Float>.allocate(capacity: 256)
+    defer { l.deallocate(); r.deallocate() }
+    var out: [Float] = [], ev = [AUv3Unit.MIDIEventBytes](repeating: .init(), count: 8)
+    for start in stride(from: 0, to: frames, by: 256) {
+        var count = 0
+        for e in events where e.frame >= start && e.frame < start + 256 {
+            ev[count] = .init(sampleOffset: Int32(e.frame - start), length: 3, b0: e.status, b1: UInt8(e.note), b2: 100); count += 1
+        }
+        ev.withUnsafeBufferPointer { q.render(StereoBlock(left: l, right: r, frames: 256), midi: $0.baseAddress!, midiCount: count) }
+        out.append(contentsOf: UnsafeBufferPointer(start: l, count: 256))
+    }
+    return out
+}
+var stealP = QSPatch(); stealP.lfo2.on = false; stealP.voices = 2
+var worstBurst: Float = 0
+for offset in 0..<16 {
+    let at = 28_800 + offset, frames = 28_800 + 2_048
+    let both = renderEvents(stealP, [(0, 0x90, 48), (0, 0x90, 60)], frames: frames)
+    let other = renderEvents(stealP, [(0, 0x90, 60)], frames: frames)
+    let stolen = renderEvents(stealP, [(0, 0x90, 48), (0, 0x90, 60), (at, 0x90, 67)], frames: frames)
+    let newOnly = renderEvents(stealP, [(0, 0x90, 60), (at, 0x90, 67)], frames: frames)
+    var faded = false
+    for i in at..<frames {
+        let full = both[i] - other[i]
+        guard abs(full) > 1e-3 else { continue }
+        let gain = abs((stolen[i] - newOnly[i]) / full)
+        if gain < 0.02 { faded = true } else if faded { worstBurst = max(worstBurst, gain) }
+    }
+}
+let stealOK = worstBurst < 0.02
+if !stealOK { failures += 1 }
+print((stealOK ? "ok   " : "FAIL ") + "STEAL FADE".padding(toLength: 18, withPad: " ", startingAt: 0)
+      + String(format: "loudest return after the fade ends: %.3f of full level (16 stretch offsets)", worstBurst))
 print(failures == 0 ? "R QS VOICES: pass" : "R QS VOICES: \(failures) FAILED (the voices' sound changed)")
 exit(failures == 0 ? 0 : 1)

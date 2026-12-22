@@ -206,13 +206,16 @@ extern "C" long daw_qs_voice_run(const DAWQSStretch *sp, DAWQSVoiceState *vp, fl
         }
 
         float gain = float(a * s.volumeMod) * level * fade;
+        bool stolen = false;
         if (v.kill > 0) {
             gain *= float(v.kill) / float(smax(v.killLength, 1L));
             v.kill -= 1;
-            if (v.kill == 0) active = 0;
+            stolen = v.kill == 0;
         }
         outL[i] += sl * gain * gl;
         outR[i] += sr * gain * gr;
+        // A steal fade that ends mid-stretch ends the voice here: the rest of the stretch stays silent.
+        if (stolen) { active = 0; break; }
 
         // Advance and handle the region / loop ends (a frozen voice is held past its melt start).
         v.pos += (s.tape ? s.increment * s.timeSpeed : s.timeSpeed) * v.dir;
