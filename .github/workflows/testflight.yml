@@ -9,6 +9,14 @@ on:
         required: true
         type: boolean
         default: false
+      runner:
+        description: Mac runner (pick the other one when a run waits with no runner)
+        required: true
+        type: choice
+        options:
+          - macos-15-intel
+          - macos-26-intel
+        default: macos-15-intel
 
 permissions:
   contents: read
@@ -24,7 +32,7 @@ jobs:
       (github.repository == 'tabdangerbooking/DAWBREAKER-iOS2' || github.repository == 'tabdanger/DAWBREAKER-iOS')
       && github.ref == 'refs/heads/main'
       && (github.triggering_actor == 'tabdangerbooking' || github.triggering_actor == 'tabdanger')
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 180
     defaults:
       run:
