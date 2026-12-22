@@ -1,5 +1,8 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
+#if canImport(DAWNative)
+import DAWNative
+#endif
 
 // MARK: - The Vintage EQ family: three hardware equalisers, circuit behaviour by circuit behaviour
 //
@@ -174,6 +177,10 @@ final class VintageCircuit {
     private let lastV: KitStore<Double>, lastI: KitStore<Double>
     private var rate = 48000.0
     private var dirty = true
+    /// Each part's kind (0 resistor, 1 capacitor, 2 inductor) and nodes, for the native solve.
+    private let kinds: KitStore<Int32>, nodeA: KitStore<Int32>, nodeB: KitStore<Int32>
+    /// The network as the native core solves it (every pointer allocated once, here).
+    private var native: daw_circuit
 
     init(nodes: Int, parts: [Part]) {
         self.nodes = nodes
@@ -188,10 +195,20 @@ final class VintageCircuit {
         solved = KitStore(repeating: 0, count: nodes)
         lastV = KitStore(repeating: 0, count: parts.count * 2)
         lastI = KitStore(repeating: 0, count: parts.count * 2)
+        kinds = KitStore(repeating: 0, count: parts.count)
+        nodeA = KitStore(repeating: 0, count: parts.count)
+        nodeB = KitStore(repeating: 0, count: parts.count)
+        for (i, p) in parts.enumerated() {
+            kinds[i] = p.kind == .resistor ? 0 : (p.kind == .capacitor ? 1 : 2)
+            nodeA[i] = Int32(p.a); nodeB[i] = Int32(p.b)
+        }
+        native = daw_circuit(unknowns: nodes - 2, parts: parts.count, kind: kinds.base, a: nodeA.base, b: nodeB.base,
+                             conductance: conductance.base, inverse: inverse.base, fromInput: fromInput.base,
+                             rhs: rhs.base, solved: solved.base, lastV: lastV.base, lastI: lastI.base)
     }
     deinit {
         parts.free(); conductance.free(); inverse.free(); fromInput.free(); work.free()
-        rhs.free(); solved.free(); lastV.free(); lastI.free()
+        rhs.free(); solved.free(); lastV.free(); lastI.free(); kinds.free(); nodeA.free(); nodeB.free()
     }
 
     func prepare(sampleRate fs: Double) { rate = fs; dirty = true; reset() }
@@ -250,42 +267,13 @@ final class VintageCircuit {
         for r in 0..<m { for c in 0..<m { inverse[r * m + c] = work[r * w2 + m + c] } }
     }
 
-    // The solve each sample: x = inverse · (fromInput · vin + history currents).
-
-    /// One sample on `channel` (0 or 1): drives the input with `vin` and returns the voltage on
-    /// node `out` (to ground).
-    @inline(__always) func tick(_ vin: Double, channel: Int, out: Int) -> Double {
+    /// `count` samples on `channel` (0 or 1), in place: each drives the input and becomes the
+    /// voltage on node `out` (to ground) times `scale`. The solve each sample,
+    /// x = inverse · (fromInput · vin + history currents), runs in the native core
+    /// (Native/VintageAnalog.cpp).
+    func run(_ x: UnsafeMutablePointer<Float>, _ count: Int, channel: Int, out: Int, scale: Double) {
         if dirty { rebuild() }
-        let m = unknowns, base = channel * parts.count
-        for i in 0..<m { rhs[i] = fromInput[i] * vin }
-        // History currents of the capacitors and inductors.
-        for i in parts.indices {
-            let p = parts[i]
-            if p.kind == .resistor { continue }
-            let g = conductance[i]
-            let h = g * lastV[base + i] + lastI[base + i]
-            // Capacitor: i = g·v − h; inductor: i = g·v + h (current from a to b).
-            let src = p.kind == .capacitor ? h : -h
-            if p.a >= 2 { rhs[p.a - 2] += src }
-            if p.b >= 2 { rhs[p.b - 2] -= src }
-        }
-        solved[0] = 0; solved[1] = vin
-        for r in 0..<m {
-            var acc = 0.0
-            let row = inverse.base + r * m
-            for c in 0..<m { acc += row[c] * rhs[c] }
-            solved[r + 2] = acc
-        }
-        for i in parts.indices {
-            let p = parts[i]
-            if p.kind == .resistor { continue }
-            let g = conductance[i]
-            let v = solved[p.a] - solved[p.b]
-            let h = g * lastV[base + i] + lastI[base + i]
-            lastI[base + i] = p.kind == .capacitor ? g * v - h : g * v + h
-            lastV[base + i] = v
-        }
-        return solved[out]
+        daw_circuit_run(&native, channel, out, scale, x, count)
     }
 
     /// Tests: the analog network's gain at `hz` (complex nodal solve, no discretisation).
@@ -372,20 +360,13 @@ struct VintageTransformer {
     }
     mutating func reset() { flux = 0; hfState = 0; dc = 0 }
 
-    /// One sample in VU volts.
-    @inline(__always) mutating func tick(_ x: Float) -> Float {
-        flux += (x - flux) * fluxK
-        let f = flux * drive
-        // tanh-like soft limit of the flux: f − f³/3 + …, bounded.
-        let sat = f / (1 + abs(f) * (0.5 + 0.5 * abs(f)))
-        var y = x + amount * (sat - f) / max(drive, 1e-6) * 0.9
-        hfState += (y - hfState) * hfK
-        y = hfState
-        // Coupling: a one-pole DC block (the winding's low corner).
-        let o = y - dc
-        dc = y - o * dcR
-        return o
+    /// The transformer as the native core's `daw_transformer`.
+    var native: daw_transformer {
+        get { daw_transformer(flux: flux, fluxK: fluxK, hfState: hfState, hfK: hfK, dc: dc, dcR: dcR, drive: drive, amount: amount) }
+        set { flux = newValue.flux; hfState = newValue.hfState; dc = newValue.dc }
     }
+
+    // One sample (VU volts) per step: Native/VintageAnalog.cpp `transformer`.
 }
 
 /// An amplifier stage's curve: asymmetric (even harmonics) with a soft ceiling at `ceiling` VU
@@ -399,21 +380,13 @@ struct VintageStage {
 
     mutating func prepare(sampleRate fs: Double) { dcK = Float(1 - exp(-2 * Double.pi * 1 / fs)); dc = 0 }
     mutating func reset() { dc = 0 }
-
-    @inline(__always) mutating func tick(_ x: Float) -> Float {
-        var y = x + even * x * x - odd * x * x * x
-        // Soft ceiling (rail): smooth knee above about two thirds of the ceiling.
-        let c = ceiling
-        let a = abs(y)
-        if a > c * 0.66 {
-            let over = (a - c * 0.66) / (c * 0.34)
-            let squash = c * 0.66 + c * 0.34 * over / (1 + over)
-            y = y < 0 ? -squash : squash
-        }
-        // The even term's offset, removed the way a coupling capacitor does.
-        dc += (y - dc) * dcK
-        return y - dc
+    /// The stage as the native core's `daw_stage`.
+    var native: daw_stage {
+        get { daw_stage(even: even, odd: odd, ceiling: ceiling, dc: dc, dcK: dcK) }
+        set { dc = newValue.dc }
     }
+
+    // One sample per step: Native/VintageAnalog.cpp `stage`.
 }
 
 /// A VU meter's needle: full-wave average-responding rectifier driving a damped second-order
@@ -446,13 +419,19 @@ struct VintageVUNeedle {
     var position: Float { x }
 }
 
-/// Two 64-sample work buffers (the dry copy an IN switch blends against).
+/// Two 64-sample work buffers (the dry copy an IN switch blends against) and two of twice the
+/// length (a chunk at twice the rate).
 final class VintageScratch {
     static let size = 64
     let left = UnsafeMutablePointer<Float>.allocate(capacity: VintageScratch.size)
     let right = UnsafeMutablePointer<Float>.allocate(capacity: VintageScratch.size)
-    init() { left.initialize(repeating: 0, count: Self.size); right.initialize(repeating: 0, count: Self.size) }
-    deinit { left.deallocate(); right.deallocate() }
+    let twiceLeft = UnsafeMutablePointer<Float>.allocate(capacity: 2 * VintageScratch.size)
+    let twiceRight = UnsafeMutablePointer<Float>.allocate(capacity: 2 * VintageScratch.size)
+    init() {
+        left.initialize(repeating: 0, count: Self.size); right.initialize(repeating: 0, count: Self.size)
+        twiceLeft.initialize(repeating: 0, count: 2 * Self.size); twiceRight.initialize(repeating: 0, count: 2 * Self.size)
+    }
+    deinit { left.deallocate(); right.deallocate(); twiceLeft.deallocate(); twiceRight.deallocate() }
 }
 
 /// Mains hum and hiss of a tube unit (each unit's own MAINS selector).
@@ -632,6 +611,11 @@ struct VintageTubeAmp {
         stageL = st; stageR = st; xfL = xf; xfR = xf
     }
     mutating func reset() { stageL.reset(); stageR.reset(); xfL.reset(); xfR.reset() }
+    /// Both channels (VU volts) through the stage and the transformer, in place (Native/VintageAnalog.cpp).
+    mutating func run(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, _ n: Int) {
+        daw_stage_transformer_run(&stageL.native, &xfL.native, l, n)
+        daw_stage_transformer_run(&stageR.native, &xfR.native, r, n)
+    }
 }
 
 final class VintageTubeEQDSP: KitEffectDSP {
@@ -709,51 +693,50 @@ final class VintageTubeEQDSP: KitEffectDSP {
             // Program: the passive network (wet) blended with the unequalised signal by IN.
             let out = VintageTubeEQ.Net.out, makeup = VintageTubeEQ.Net.makeup
             if twice {
+                // The dry side, delayed by the oversampler's latency (IN off, and the IN crossfade).
                 let lag = Oversampler2x.latency
                 for i in 0..<m {
-                    let xl = pl[i], xr = pr[i]
-                    let (a0, a1) = osL.upsample(xl), (b0, b1) = osR.upsample(xr)
-                    let ya0 = program.tick(Double(a0), channel: 0, out: out), ya1 = program.tick(Double(a1), channel: 0, out: out)
-                    let yb0 = program.tick(Double(b0), channel: 1, out: out), yb1 = program.tick(Double(b1), channel: 1, out: out)
-                    pl[i] = osL.downsample(Float(ya0 * makeup), Float(ya1 * makeup))
-                    pr[i] = osR.downsample(Float(yb0 * makeup), Float(yb1 * makeup))
-                    // The dry side, delayed by the same latency (IN off, and the IN crossfade).
                     dl[i] = dryDelay[delayAt]; dr[i] = dryDelay[lag + delayAt]
-                    dryDelay[delayAt] = xl; dryDelay[lag + delayAt] = xr
+                    dryDelay[delayAt] = pl[i]; dryDelay[lag + delayAt] = pr[i]
                     delayAt += 1; if delayAt == lag { delayAt = 0 }
                 }
+                let ul = scratch.twiceLeft, ur = scratch.twiceRight
+                osL.upsample(pl, into: ul, m); osR.upsample(pr, into: ur, m)
+                program.run(ul, 2 * m, channel: 0, out: out, scale: makeup)
+                program.run(ur, 2 * m, channel: 1, out: out, scale: makeup)
+                osL.downsample(ul, into: pl, m); osR.downsample(ur, into: pr, m)
             } else {
-                for i in 0..<m {
-                    dl[i] = pl[i]; dr[i] = pr[i]
-                    pl[i] = Float(program.tick(Double(dl[i]), channel: 0, out: out) * makeup)
-                    pr[i] = Float(program.tick(Double(dr[i]), channel: 1, out: out) * makeup)
-                }
+                dl.update(from: pl, count: m); dr.update(from: pr, count: m)
+                program.run(pl, m, channel: 0, out: out, scale: makeup)
+                program.run(pr, m, channel: 1, out: out, scale: makeup)
             }
             for i in 0..<m {
                 let w = progMix.next()
-                var a = (dl[i] + (pl[i] - dl[i]) * w) * VintageLevel.toVU
-                var b = (dr[i] + (pr[i] - dr[i]) * w) * VintageLevel.toVU
-                if humOn { let h = hum.tick(); a += h; b += h }
-                a = progAmp.xfL.tick(progAmp.stageL.tick(a))
-                b = progAmp.xfR.tick(progAmp.stageR.tick(b))
+                pl[i] = (dl[i] + (pl[i] - dl[i]) * w) * VintageLevel.toVU
+                pr[i] = (dr[i] + (pr[i] - dr[i]) * w) * VintageLevel.toVU
+                if humOn { let h = hum.tick(); pl[i] += h; pr[i] += h }
+            }
+            progAmp.run(pl, pr, m)
+            for i in 0..<m {
                 let g = progGain.next()
-                a *= g; b *= g
+                let a = pl[i] * g, b = pr[i] * g
                 // Rectify before combining stereo channels: opposite polarity must not hide signal.
                 _ = progNeedle.tick(0.5 * (abs(a) + abs(b)))
                 pl[i] = a * VintageLevel.fromVU; pr[i] = b * VintageLevel.fromVU
             }
             // Midrange, after the program unit (the usual pairing).
-            for i in 0..<m { dl[i] = pl[i]; dr[i] = pr[i] }
+            dl.update(from: pl, count: m); dr.update(from: pr, count: m)
             mid.run(pl, pr, m)
             for i in 0..<m {
                 let w = midMix.next()
-                var a = (dl[i] + (pl[i] - dl[i]) * w) * VintageLevel.toVU
-                var b = (dr[i] + (pr[i] - dr[i]) * w) * VintageLevel.toVU
-                if midHumOn { let h = midHum.tick(); a += h; b += h }
-                a = midAmp.xfL.tick(midAmp.stageL.tick(a))
-                b = midAmp.xfR.tick(midAmp.stageR.tick(b))
+                pl[i] = (dl[i] + (pl[i] - dl[i]) * w) * VintageLevel.toVU
+                pr[i] = (dr[i] + (pr[i] - dr[i]) * w) * VintageLevel.toVU
+                if midHumOn { let h = midHum.tick(); pl[i] += h; pr[i] += h }
+            }
+            midAmp.run(pl, pr, m)
+            for i in 0..<m {
                 let g = midGain.next()
-                a *= g; b *= g
+                let a = pl[i] * g, b = pr[i] * g
                 _ = midNeedle.tick(0.5 * (abs(a) + abs(b)))
                 pl[i] = a * VintageLevel.fromVU; pr[i] = b * VintageLevel.fromVU
             }
@@ -870,20 +853,9 @@ final class VintageGraphicNetwork {
         inSide = d
     }
 
-    @inline(__always) func tick(_ x: Double, channel: Int) -> Double {
-        let base = channel * Self.count
-        var hist = 0.0
-        for i in 0..<Self.count { hist += (1 - wiper[i]) * s1[base + i] }
-        let v = (x - hist) / inSide
-        var y = v
-        for i in 0..<Self.count {
-            let c = b0[i]
-            let current = c * v + s1[base + i]
-            y += wiper[i] * current
-            s1[base + i] = -a1[i] * current + s2[base + i]
-            s2[base + i] = -c * v - a2[i] * current
-        }
-        return y
+    /// `count` samples on `channel` (0 or 1) through the network, in place (Native/VintageAnalog.cpp).
+    func run(_ x: UnsafeMutablePointer<Float>, _ count: Int, channel: Int) {
+        daw_graphic_run(wiper.base, b0.base, a1.base, a2.base, s1.base, s2.base, inSide, channel, x, count)
     }
 
     /// Tests and the face: the network's analog gain in dB at `hz`.
@@ -955,26 +927,32 @@ final class VintageGraphicEQDSP: KitEffectDSP {
             let m = min(VintageScratch.size, n - start)
             let pl = l + start, pr = r + start
             let dl = scratch.left, dr = scratch.right
+            // The dry side, delayed by the oversampler's latency (IN off, and the IN crossfade).
             let lag = Oversampler2x.latency
             for i in 0..<m {
-                let xl = pl[i], xr = pr[i]
-                let (a0, a1) = osL.upsample(xl), (b0, b1) = osR.upsample(xr)
-                let ya0 = network.tick(Double(a0), channel: 0), ya1 = network.tick(Double(a1), channel: 0)
-                let yb0 = network.tick(Double(b0), channel: 1), yb1 = network.tick(Double(b1), channel: 1)
-                pl[i] = osL.downsample(Float(ya0), Float(ya1))
-                pr[i] = osR.downsample(Float(yb0), Float(yb1))
-                // The dry side, delayed by the same latency (IN off, and the IN crossfade).
                 dl[i] = dryDelay[delayAt]; dr[i] = dryDelay[lag + delayAt]
-                dryDelay[delayAt] = xl; dryDelay[lag + delayAt] = xr
+                dryDelay[delayAt] = pl[i]; dryDelay[lag + delayAt] = pr[i]
                 delayAt += 1; if delayAt == lag { delayAt = 0 }
             }
+            // The network at twice the rate.
+            let ul = scratch.twiceLeft, ur = scratch.twiceRight
+            osL.upsample(pl, into: ul, m); osR.upsample(pr, into: ur, m)
+            network.run(ul, 2 * m, channel: 0); network.run(ur, 2 * m, channel: 1)
+            osL.downsample(ul, into: pl, m); osR.downsample(ur, into: pr, m)
+            // IN's blend (VU volts), then the op-amp and transformer on a copy (ANALOG blends it in).
             for i in 0..<m {
-                let w = mix.next(), c = colour.next(), s = flip.next() * out.next()
-                var a = (dl[i] + (pl[i] - dl[i]) * w) * VintageLevel.toVU
-                var b = (dr[i] + (pr[i] - dr[i]) * w) * VintageLevel.toVU
+                let w = mix.next()
+                pl[i] = (dl[i] + (pl[i] - dl[i]) * w) * VintageLevel.toVU
+                pr[i] = (dr[i] + (pr[i] - dr[i]) * w) * VintageLevel.toVU
+            }
+            dl.update(from: pl, count: m); dr.update(from: pr, count: m)
+            daw_stage_transformer_run(&opL.native, &xfL.native, dl, m)
+            daw_stage_transformer_run(&opR.native, &xfR.native, dr, m)
+            for i in 0..<m {
+                let c = colour.next(), s = flip.next() * out.next()
+                var a = pl[i], b = pr[i]
                 // ANALOG: the op-amp and transformer, blended in (a switch never clicks).
-                let ca = xfL.tick(opL.tick(a)), cb = xfR.tick(opR.tick(b))
-                a += (ca - a) * c; b += (cb - b) * c
+                a += (dl[i] - a) * c; b += (dr[i] - b) * c
                 a *= s; b *= s
                 _ = needleL.tick(a); _ = needleR.tick(b)
                 let ya = a * VintageLevel.fromVU, yb = b * VintageLevel.fromVU
@@ -1158,40 +1136,41 @@ final class VintageConsoleEQDSP: KitEffectDSP {
             // Up to twice the rate; the bypass side (POWER off) delayed by the same latency.
             if twice {
                 for i in 0..<m {
-                    let xl = pl[i], xr = pr[i]
-                    (ul[2 * i], ul[2 * i + 1]) = osL.upsample(xl)
-                    (ur[2 * i], ur[2 * i + 1]) = osR.upsample(xr)
                     dl[i] = dryDelay[delayAt]; dr[i] = dryDelay[lag + delayAt]
-                    dryDelay[delayAt] = xl; dryDelay[lag + delayAt] = xr
+                    dryDelay[delayAt] = pl[i]; dryDelay[lag + delayAt] = pr[i]
                     delayAt += 1; if delayAt == lag { delayAt = 0 }
                 }
+                osL.upsample(pl, into: ul, m); osR.upsample(pr, into: ur, m)
             } else {
                 for i in 0..<m { dl[i] = pl[i]; dr[i] = pr[i]; ul[i] = pl[i]; ur[i] = pr[i] }
             }
             let m2 = k * m
             input.run(ul, ur, m2)
-            // Preamp: gain into the class-A amplifier.
+            // Preamp: gain (and the input-referred hiss) into the class-A amplifier.
             for i in 0..<m2 {
                 let g = i % k == 0 ? pre.next() : pre.value
                 seed = seed &* 1_664_525 &+ 1_013_904_223
                 let h1 = Float(Int32(bitPattern: seed)) / 2_147_483_648
                 seed = seed &* 1_664_525 &+ 1_013_904_223
                 let h2 = Float(Int32(bitPattern: seed)) / 2_147_483_648
-                ul[i] = ampL.tick(ul[i] * VintageLevel.toVU * g + hiss * h1)
-                ur[i] = ampR.tick(ur[i] * VintageLevel.toVU * g + hiss * h2)
+                ul[i] = ul[i] * VintageLevel.toVU * g + hiss * h1
+                ur[i] = ur[i] * VintageLevel.toVU * g + hiss * h2
             }
+            daw_stage_run(&ampL.native, ul, m2); daw_stage_run(&ampR.native, ur, m2)
             // EQ, switched in and out by EQ (the amplifiers stay in the path).
             for i in 0..<m2 { tl[i] = ul[i]; tr[i] = ur[i] }
             eq.run(ul, ur, m2)
             for i in 0..<m2 {
                 let w = i % k == 0 ? eqMix.next() : eqMix.value
-                let a = tl[i] + (ul[i] - tl[i]) * w, b = tr[i] + (ur[i] - tr[i]) * w
-                ul[i] = xfL.tick(outL.tick(a)); ur[i] = xfR.tick(outR.tick(b))
+                ul[i] = tl[i] + (ul[i] - tl[i]) * w; ur[i] = tr[i] + (ur[i] - tr[i]) * w
             }
-            // Back down; fader and output, and POWER's crossfade to the untouched signal.
+            // The output stage and transformer (Native/VintageAnalog.cpp), then back down.
+            daw_stage_transformer_run(&outL.native, &xfL.native, ul, m2)
+            daw_stage_transformer_run(&outR.native, &xfR.native, ur, m2)
+            if twice { osL.downsample(ul, into: ul, m); osR.downsample(ur, into: ur, m) }
+            // Fader and output, and POWER's crossfade to the untouched signal.
             for i in 0..<m {
-                var a = twice ? osL.downsample(ul[2 * i], ul[2 * i + 1]) : ul[i]
-                var b = twice ? osR.downsample(ur[2 * i], ur[2 * i + 1]) : ur[i]
+                var a = ul[i], b = ur[i]
                 let p = post.next(), o = on.next()
                 a = a * VintageLevel.fromVU * p; b = b * VintageLevel.fromVU * p
                 a = dl[i] + (a - dl[i]) * o; b = dr[i] + (b - dr[i]) * o

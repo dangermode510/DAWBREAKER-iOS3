@@ -16,9 +16,16 @@ fail=0
 # as it stands, so the check runs the app's own code without the rest of PRISM EQ.
 { echo 'import Foundation'; awk '/^\/\/ MARK: - One filter section/{on=1} /^struct PrismDesignOptions/{on=0} on' "$A/Engine/PrismEQDSP.swift"; } > "$W/section.swift"
 grep -q 'struct PrismSection' "$W/section.swift" || { echo "FAIL R NATIVE: PrismSection not found in Engine/PrismEQDSP.swift (update this check)"; exit 1; }
-"$SWIFTC" -O -wmo -swift-version 5 -module-name NativeCheck -o "$W/check" "$here/main.swift" "$here/filters.swift" "$W/section.swift" "$here/mixer.swift" "$A/Engine/DSPKit.swift" \
+"$SWIFTC" -O -wmo -swift-version 5 -module-name NativeCheck -o "$W/check" "$here/main.swift" "$here/common.swift" "$here/filters.swift" "$W/section.swift" "$here/mixer.swift" "$A/Engine/DSPKit.swift" \
   "$A/Engine/AudioProcessor.swift" "$A/Engine/Telemetry.swift" "$A/Engine/NativeMixer.swift"
 "$W/check" || fail=1
+# The amps, the reverb rooms and the delays (Native/Amps.cpp, Reverb.cpp, Delays.cpp) need the module sources:
+# built the way the 500-series audit builds them, with this check's shared lines and their checks
+# as its main.
+mkdir -p "$W/modules"
+{ cat "$here/common.swift" "$here/amps.swift" "$here/reverb.swift" "$here/delays.swift"; printf '\nampChecks()\nreverbChecks()\ndelayChecks()\nexit(failures == 0 ? 0 : 1)\n'; } > "$W/modules_main.swift"
+SWIFTC="$SWIFTC" KT_MAIN="$W/modules_main.swift" sh "$here/../knobtaper/build_modules.sh" "$W/modules"
+"$W/modules/modules" || fail=1
 # Build rules: SwiftPM has the C++ target, the Xcode build copies and bridges it.
 grep -q 'name: "DAWNative"' "$A/Package.swift" || { echo "FAIL R NATIVE: Package.swift needs the DAWNative C++ target"; fail=1; }
 grep -q 'SWIFT_OBJC_BRIDGING_HEADER: build/app/Sources/Native/DAWNative.h' "$here/../../xcode/project.yml" || { echo "FAIL R NATIVE: xcode/project.yml must bridge Native/DAWNative.h"; fail=1; }

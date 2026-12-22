@@ -263,8 +263,129 @@ What the audit found in the existing architecture:
   calls per voice-sample are most of it (over the nine cases, libm `tanh` with its `expm1` is
   2.5 billion instructions beside 6.4 billion for the whole C++ voice loop, and nearly all of it
   is in the drive cases), and they must stay libm `tanh` to keep the sound; the iPad's libm is a different implementation and its time is a
-  device measurement. MS26 at 0.25 %: the Swift control tick (`MS26Voice.controlTick`) is now
-  31 % of MS26's instructions, the next piece to move.
+  device measurement. MS26 at 0.25 %: the Swift control tick was then 31 % of MS26's
+  instructions (moved next, MS26 control code below).
+
+### MS26 control code (2026-12-22)
+
+- **MS26's control tick → C++** (`Native/MS26Control.cpp`). Everything MS26 worked out once per
+  16-sample stretch (8 when a cord samples the sound into pitch or a filter) in Swift now runs in
+  the core: both envelopes (delay, attack, decay, SUS TIME fade, release, hold, loop and trigger
+  modes, SNAP), the LFO (four shapes, FADE, RETRIG, the random hold), glide, the de-zipper on
+  every knob, the patch-bay outputs and every cord sum, the legacy mod matrix, MOD wheel vibrato,
+  KB TRACK, both filters' coefficients, PWM / DRIVE / AMP / PAN ramps, the steal fade and FOLLOW's
+  GATE re-strike. One call per lane group per block, `daw_ms26_render`: gather the voices into
+  the group, tick + `daw_ms26_run` per stretch, scatter back. Swift crosses once per block, not
+  once per voice per stretch.
+- **State**: each voice's state is a C struct, `DAWMS26Voice` (Native/DAWNative.h), held as
+  `MS26Voice.core`. Swift keeps only what the audio never reads per stretch: turning parameters
+  into knob values (`apply(parameters:)`), copying cords in (`setRouting`, then
+  `daw_ms26_cords_changed` works out the patched jacks, audio-rate cords and control rate),
+  and LFO SYNC's tempo maths. Note on / off, legato retune, restart, sample rate, smoothing snap
+  and the per-block envelope rates are single C++ functions the Swift calls. `EnvelopeGenerator`,
+  `MS26FilterCoefficients`, `MS26AudioCords`, the Swift `controlTick`, `gather`, `scatter` and
+  the group set-up are gone. The bank hands voices to the core by `MS26Voice.coreOffset`.
+  Jack numbers the core reads are constants in the header; the MS26 self-test checks them against
+  `MS26Jack`.
+- **Faster without changing a sample**: the four 2^x a tick takes (both oscillators, both cutoffs)
+  and KB TRACK's log2 are remembered with their argument and only worked out again when it moves
+  (a pure memo: same input, same bits). A dead branch went (PWM B's 0.15 base for wave number
+  4, which no oscillator wave has), and so did the voice's two unused `Oscillator` copies.
+- **Sound**: `tools/soundlock` ms26 701 / 701 (INIT and all 700 factory patches) unchanged, before
+  and after merging the saturation step. The core's double min / max / clamp went into
+  `Native/DSPMath.h` under their own names (`dmin`, `dmax`, `lmin`, `clampD`), so no float call
+  can pick a double overload.
+- **CPU**: instructions (callgrind, deterministic), MS26 bank render, 8-note chord in POLY, 3 s x 3:
+
+  | Case | Swift tick | C++ tick |
+  |---|---|---|
+  | INIT | 408 M | 380 M (−7 %) |
+  | INIT + Silk Chords | 885 M | 813 M (−8 %) |
+  | INIT + Choir Glow | 942 M | 872 M (−7 %) |
+
+  On Silk Chords the control part (everything but the audio loop's 535 M) went 350 M → 278 M
+  (−21 %). Wall-clock on this box could not separate the two: pinned, alternating runs swung
+  ±15 % either way (best runs: INIT 0.74 → 0.64 %, Silk Chords 0.87 → 0.85 %, Choir Glow
+  1.03 → 1.04 %), so the instruction counts are the figure. tools/cpu MS26 rows on the final
+  build: INIT 0.63 %, Silk Chords 0.79 %, Choir Glow 0.97 %, Clock Drift 0.79 %.
+- **Not reached**: 0.25 % for MS26. The audio loop (`daw_ms26_run`) is now about 65 % of MS26's
+  instructions, so even a free control tick leaves INIT near 0.45 % here; the next gains are in
+  that loop or in ticking four voices' controls in one vector, and the iPad's own reading.
+
+### Saturation: tape, drive, clippers, vintage EQs, MIC CHECK (2026-12-22)
+
+- **`Native/Saturation.cpp`**: TAPE CASSETTE, DISTORTION, OVERSCREAM and SAT-X run their
+  oversampled body as one block call per channel (`daw_tape_2x`, `daw_distortion_2x`,
+  `daw_overscream_2x`, `daw_satx_2x`). The Swift owners render in chunks of up to 256 frames:
+  gliding knobs are worked out ahead into `ChunkLanes` (Engine/DSPKit.swift), the 2x up and down
+  filters run block-wise (`Oversampler2x.upsample`/`downsample`), and the C++ runs the
+  waveshapers, biquads and DC blockers in between with the same operation order.
+- **`Native/VintageAnalog.cpp`**: VINTAGE TUBE / GRAPHIC / CONSOLE EQ: the nodal circuit solve
+  (`daw_circuit_run`, in Double as before), the graphic network (`daw_graphic_run`), the tube
+  stage and output transformer (`daw_stage_run`, `daw_stage_transformer_run`). The Swift
+  per-sample `tick`s they replace are deleted.
+- **`Native/MicDrive.cpp`**: MIC CHECK's drive body (`daw_mic_colour`): biased curve, iron,
+  DC blocking and the body glide, run per oversampled chunk. A chunk ends before the frame where
+  a body fade finishes, so the body switch lands on the same sample.
+- **`Native/DSPMath.h`**: Swift's `min`/`max`/clamp semantics and the fast tanh, shared.
+- **Proof**: an FNV hash of every rack effect's output (101 effects) and of the three vintage
+  EQs and MIC CHECK at 44.1/48/96 kHz with knobs moving, old tree against new: all bit-identical
+  (a control edit to one tape constant did change the hash). Sound lock
+  (`SL_PART="modules stock"`, 303 + 251 settings) unchanged.
+- **Cost**: tools/cpu timing, best of 4, % of one core: TAPE CASSETTE 1.147 → 0.799, DISTORTION
+  1.652 → 1.015, OVERSCREAM 1.114 → 0.495, SAT-X 1.855 → 1.264. Instruction counts (callgrind,
+  one second of audio, noise-free): VINTAGE TUBE 362.1M → 318.3M (−12 %), GRAPHIC 136.6M → 122.7M
+  (−10 %), CONSOLE 116.9M → 113.6M (−3 %), MIC CHECK 94.48M → 94.32M (−0.2 %).
+- **SUPER SAMPLER stays on its per-sample path**: its block form was bit-identical but measured
+  149.2M against 147.2M instructions (+1.4 %), because its core is still Swift; it moves when
+  that core is ported. Never slower wins.
+- **Checks run**: tools/native, tools/soundlock (`modules stock`), tools/miccheck,
+  tools/supersampler, tools/kit, tools/emulation, tools/vintagecomp, tools/uicalls, tools/names
+  and the other checks compiling the touched files. Failing the same way on plain main, so not
+  from this step: tools/plugindsp (RESONANCE `rs.songkey`), tools/pluginfaces, tools/qshotcues,
+  tools/vintageeq (VINTAGE TUBE every band in over 2 % on main too, 2.2–2.4 %; this step lowers its
+  instruction count 12 %). CPU-timing checks over budget on this loaded box in code this step did
+  not touch: afterlife, dust, finisher, lockstep, modfx, scorch, shapeshift, cpu (RED CLIP 4x).
+
+### Amps, cabinets, reverb rooms, delays (2026-12-22)
+
+- **`Native/Amps.cpp`**: the 2x bodies of the tube amps (FLEXI AMP and the other `TubeAmpCore`
+  voices: up to four triodes, the tone stack in Double, crossover low-pass, sag and the power
+  stage), SVT CLASSIC (`daw_bass_amp_run`: input high-pass, two triodes, the six-band EQ, sag) and
+  PRE AMP (`daw_pre_amp_run`). `TriodeStage` and `ToneStack` are now the C structs `DAWTriode` and
+  `DAWToneStack` (typealiases, set from Swift as before). The tube stages run one stage at a time
+  over 256-sample stretches, and every coefficient is held pre-splatted in a vector register: with
+  scalar coefficients clang spilled to the stack and the C++ was 20–40 % slower than the Swift.
+- **Cabinets and tone filters**: the speaker models (`SpeakerModel`, six sections), JAZZ AMP's EQ,
+  the amps' input, bright, presence and resonance filters and TONE CONTROL run through
+  `DAWBiquadChain` (`Native/Filters.cpp`) a block at a time.
+- **`Native/Reverb.cpp`**: the reverb room (`EarlyReflections` + the eight-line `FDNReverb` tail,
+  modulation, damping, freeze, size and pre-delay glides) as `daw_room_run`. `ReverbBase` calls it
+  per 256-frame stretch (one frame at a time while DIGITAL REVERB is switching algorithm, so the
+  switch lands on the same sample).
+- **`Native/Delays.cpp`**: DIGITAL DELAY (`daw_digital_delay_run`: both lines, crossfading taps,
+  cut filters, feedback, width) and TAPE ECHO (`daw_tape_echo_run`: tape loop, head filters,
+  wow, flutter, drift, glides, hiss). `CrossfadeTap` is now the C struct `DAWCrossfadeTap`.
+- **Shared**: `DSPMath.h` (Swift's `min`/`max`, the fast tanh and Swift's `Float.pi`) is used by
+  every new kernel; `daw_biquad` (the mono `DAWBiquad`) is shared with the saturation kernels.
+  The Swift loops these replace are deleted; their old code is frozen as the reference in
+  tools/native (amps.swift, reverb.swift, delays.swift), compared with knobs moving at 44.1, 48 and
+  96 kHz.
+- **Proof**: tools/native all bit-identical; sound lock unchanged: modules 303/303, stock 251/251,
+  rcce 8/8, mixer 4/4. Control edits (one SVT sag constant, the nearest-float pi in the reverb)
+  each broke the lock, so it sees these paths.
+- **Cost** (tools/native, best of seven, % of one core at 48 kHz, Swift → C++): tube amp 1 stage
+  0.55 → 0.35, 2 stages 0.87 → 0.46, 3 stages 1.16 → 0.57, 4 stages 1.43 → 0.68; SVT CLASSIC
+  1.01 → 0.47; PRE AMP 0.69 → 0.43; reverb room 0.49 → 0.38; DIGITAL DELAY 0.128 → 0.093; TAPE
+  ECHO 0.134 → 0.128.
+- **Checks run**: tools/native, tools/soundlock (`modules stock rcce mixer`), tools/cpu,
+  tools/dspsession, tools/rtaudit with the core linked (101 effects: 0 allocations, 0 waiting
+  locks, 0 bypass clicks), glow, latency, memory, retiredmodules, truepeak, instamaster, vintageeq,
+  uicalls, names, typenames. tools/consoleeface cannot run here on plain main either (it needs a
+  git object this clone lacks).
+- **Still Swift**: the cabinet's per-sample microphone chain, JAZZ AMP's spring and bucket-brigade
+  lines, REVERSE, the kit delays (Engine/Kit/TimeFXDSP.swift) and the other `CrossfadeTap` users
+  in the time modules.
 
 ### Metal graphics, step 1: waveforms and clip notes (2026-12-22)
 
@@ -306,22 +427,22 @@ What the audit found in the existing architecture:
 
 ## Next steps (in order)
 
-1. **Per-sample oversampling users → block form, then C++**: `FXDrive` (tape, overdrive, edge,
-   clipper), `VintageEQDSP` (tube, graphic, console), `SuperSamplerDSP`, `MicCheckDSP`. Each
-   needs its waveshaper moved inside a block call. Bit-identity is checked against today's
-   Swift.
-2. ~~**Shared filters**~~ done (Stage 3 above).
-3. **Instrument voices**: the audio loops are done (instrument voices stage above). Left: MS26's
-   `controlTick` (31 % of its instructions now) and Q-Sampler's control stretch (LFOs, mod
-   matrix, pitch, filter coefficients). Q-Sampler LP24 + drive needs an iPad reading first
+1. ~~**Per-sample oversampling users**~~ done (Saturation above), except SUPER SAMPLER, which
+   waits for its core's port.
+2. ~~**Shared filters**~~ done (Stage 3 above), and the filters inside the amps, reverb rooms and
+   delays (above). Left: the kit delays, REVERSE, the cabinet mic chain, JAZZ AMP's spring.
+3. **Instrument voices**: the audio loops and MS26's control tick are done (above). Left:
+   Q-Sampler's control stretch (LFOs, mod matrix, pitch, filter coefficients). Q-Sampler LP24 + drive needs an iPad reading first
    (libm `tanh` bound).
 4. **Mixer core**: done for the per-sample strip paths (above). Left: the meters' publish step and
-   `CompensationDelay`'s lines, if the Lag Finder shows them on an iPad.
+   `CompensationDelay`'s lines.
 5. **Region processing** (time stretch, `StretchEngine`) and pitch (PITCHLINE, `NoteTuneDSP`).
-6. **Metal**: step 1 done (waveforms and clip notes, above). Next on the same renderer: the piano
-   roll's note grid (Editors/RollNoteGrid.swift) and the Tracks-area grid and ruler lines, then
-   the Spatial faces' live displays (UI/SpatialFXScreens.swift). The web plug-in faces need their
-   own plan.
+6. **Metal**: goes ahead without waiting for a device reading (decided 2026-12-22: the Lag
+   Finder reading, Settings › Smoothness, is taken once ALL the architecture work is finished,
+   not before). Step 1 done (waveforms and clip notes, above). Next on the same renderer: the
+   piano roll's note grid (Editors/RollNoteGrid.swift) and the Tracks-area grid and ruler lines,
+   then the Spatial faces' live displays (UI/SpatialFXScreens.swift). The web plug-in faces need
+   their own plan.
 
 Each step: port, `tools/native/check.sh` bit-identity and timing, `tools/soundlock/check.sh`
 unchanged (`SL_PART=` the families the kernel feeds), the checks that cover the file, the iPad build check, then remove the Swift loop the C++ replaced (Swift stays where
@@ -329,6 +450,9 @@ other code still calls it per sample).
 
 ## Device-only verification still needed
 
+Taken once, after ALL the architecture work is finished (no step waits on it):
+
+- The Lag Finder reading (Settings › Smoothness) while playing.
 - Metal drawing (step 1): look at clip waveforms, MIDI clips, the audio editor, a recording take
   and Q-Sampler at several zooms in all themes; Smoothness and Lag Finder while scrolling a song
   with many audio clips.

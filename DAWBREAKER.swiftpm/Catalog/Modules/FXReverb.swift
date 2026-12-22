@@ -16,6 +16,10 @@ class ReverbBase: FXModule {
     private var hc = DAWStereoBiquad(), lc = DAWStereoBiquad()
     private var hcHz: Float = 0, lcHz: Float = 0
     private var wetPeak: Float = 0
+    /// The rooms' output for the current stretch of the block: early left, right, tail left, right.
+    private static let stretch = 256
+    private let room = UnsafeMutablePointer<Float>.allocate(capacity: 4 * ReverbBase.stretch)
+    deinit { room.deallocate() }
     /// Wet level in dB (for REVERB LEVEL meters); set each block.
     private(set) var wetDB: Float = -90
     /// Sizes allowed (× the FDN's base lengths).
@@ -41,6 +45,9 @@ class ReverbBase: FXModule {
     private var reconfigurePending = false
     /// For `shape`: re-run update() at this sample (the render loop does it once `shape` returns).
     final func reconfigure() { reconfigurePending = true }
+    /// True while `shape` may call `reconfigure()` (whose update() can retune the rooms mid-block):
+    /// the rooms then run one sample ahead of `shape` instead of a stretch. Default: never.
+    var mayReconfigure: Bool { false }
     /// Per-sample hook on the wet signal before the filters (gates, reverse windows). `dry` is the
     /// mono input. Default: nothing. Call `reconfigure()`, not update(), from here.
     @inline(__always) func shape(_ l: inout Float, _ r: inout Float, dry: Float) {}
@@ -62,35 +69,44 @@ class ReverbBase: FXModule {
         let fdn = self.fdn, er = self.er
         let outside = externalWet(b)
         var amount = externalAmount
-        for i in 0..<b.frames {
-            let xl = b.left[i], xr = b.right[i], m = (xl + xr) * 0.5
-            let (el, eR) = er.process(m)
-            let (tl, tr) = fdn.process(xl, xr)
-            let e = erLevel.next(), t = tailLevel.next()
-            var wl = el * e + tl * t, wr = eR * e + tr * t
-            if let outside {
-                let a = amount.next(Glide.switchRate)
-                wl += (outside.left[i] - wl) * a; wr += (outside.right[i] - wr) * a
+        let earlyL = room, earlyR = room + Self.stretch, tailL = room + 2 * Self.stretch, tailR = room + 3 * Self.stretch
+        var done = 0
+        while done < b.frames {
+            // The early reflections and the tail over the stretch in the native core (they hear
+            // only the dry input), then the wet mix sample by sample.
+            let len = min(mayReconfigure ? 1 : Self.stretch, b.frames - done)
+            daw_room_run(&er.state, &fdn.state, b.left + done, b.right + done, earlyL, earlyR, tailL, tailR, len)
+            for j in 0..<len {
+                let i = done + j
+                let xl = b.left[i], xr = b.right[i], m = (xl + xr) * 0.5
+                let el = earlyL[j], eR = earlyR[j], tl = tailL[j], tr = tailR[j]
+                let e = erLevel.next(), t = tailLevel.next()
+                var wl = el * e + tl * t, wr = eR * e + tr * t
+                if let outside {
+                    let a = amount.next(Glide.switchRate)
+                    wl += (outside.left[i] - wl) * a; wr += (outside.right[i] - wr) * a
+                }
+                shape(&wl, &wr, dry: m)
+                if reconfigurePending {
+                    // `shape` asked for update() here: run it on this object's state, then carry on.
+                    reconfigurePending = false
+                    self.erLevel = erLevel; self.tailLevel = tailLevel; self.width = width; self.stereo = stereo
+                    self.wetGain = wetGain; self.outG = outG; self.hc = hc; self.lc = lc
+                    update()
+                    erLevel = self.erLevel; tailLevel = self.tailLevel; width = self.width; stereo = self.stereo
+                    wetGain = self.wetGain; outG = self.outG; hc = self.hc; lc = self.lc
+                }
+                wl = hc.l.process(lc.l.process(wl)); wr = hc.r.process(lc.r.process(wr))
+                // WIDTH on the wet: 0 = mono, 1 = as is, 2 = extra wide. STEREO off folds to mono.
+                let w = width.next() * stereo.next(Glide.switchRate)
+                let mid = (wl + wr) * 0.5, side = (wl - wr) * 0.5 * w
+                wl = mid + side; wr = mid - side
+                let g = wetGain.next(), o = outG.next()
+                pk = max(pk, abs(wl), abs(wr))
+                b.left[i] = (xl + wl * g) * o
+                b.right[i] = (xr + wr * g) * o
             }
-            shape(&wl, &wr, dry: m)
-            if reconfigurePending {
-                // `shape` asked for update() here: run it on this object's state, then carry on.
-                reconfigurePending = false
-                self.erLevel = erLevel; self.tailLevel = tailLevel; self.width = width; self.stereo = stereo
-                self.wetGain = wetGain; self.outG = outG; self.hc = hc; self.lc = lc
-                update()
-                erLevel = self.erLevel; tailLevel = self.tailLevel; width = self.width; stereo = self.stereo
-                wetGain = self.wetGain; outG = self.outG; hc = self.hc; lc = self.lc
-            }
-            wl = hc.l.process(lc.l.process(wl)); wr = hc.r.process(lc.r.process(wr))
-            // WIDTH on the wet: 0 = mono, 1 = as is, 2 = extra wide. STEREO off folds to mono.
-            let w = width.next() * stereo.next(Glide.switchRate)
-            let mid = (wl + wr) * 0.5, side = (wl - wr) * 0.5 * w
-            wl = mid + side; wr = mid - side
-            let g = wetGain.next(), o = outG.next()
-            pk = max(pk, abs(wl), abs(wr))
-            b.left[i] = (xl + wl * g) * o
-            b.right[i] = (xr + wr * g) * o
+            done += len
         }
         self.erLevel = erLevel; self.tailLevel = tailLevel; self.width = width; self.stereo = stereo
         self.wetGain = wetGain; self.outG = outG; self.hc = hc; self.lc = lc
@@ -396,6 +412,8 @@ final class DigitalReverbModule: ReverbBase {
         setHighCut(p(I.highCut)); width.target = 1
         outG.target = dbToLin(p(I.output)); wetGain.target = 0.55
     }
+    /// An algorithm change switches the rooms from `shape` once the wet has faded out.
+    override var mayReconfigure: Bool { algo != shown }
     @inline(__always) override func shape(_ l: inout Float, _ r: inout Float, dry: Float) {
         let s = swap.next(0.004)
         if s < 0.0005 && algo != shown { shown = algo; burstLeft = 0; reconfigure() }   // silent now: switch

@@ -19,6 +19,31 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
 - Drawn in one pass per view, with the pictures' working memory kept on the graphics chip itself;
   the shaders are built with the app, never while it runs.
 
+## What changed (2026-12-22): MS26's modulation in the native core
+
+- MS26's envelopes, LFO, glide, knob smoothing, patch cords, pitch and filter movement now run in
+  the native C++ audio core together with its voices, one call per group of voices per block.
+- MS26 sounds exactly the same, sample for sample: INIT and all 700 factory patches.
+- It does about 7 to 8 % less work for a held chord; its modulation part does about a fifth less.
+
+## What changed (2026-12-22): Amps, reverbs and delays in the native core
+
+- The tube amps, SVT CLASSIC and PRE AMP now run in the native C++ audio core. They sound exactly
+  the same, sample for sample, and take 37 to 54 % less of the processor.
+- The amp cabinets, JAZZ AMP's tone controls and TONE CONTROL run their filters in the native core.
+- The reverb rooms (early reflections and tail) take about a quarter less of the processor, and
+  DIGITAL DELAY and TAPE ECHO now run in the native core too. All of them sound exactly the same.
+
+## What changed (2026-12-22): Saturation in the native core
+
+- TAPE CASSETTE, DISTORTION, OVERSCREAM and SAT-X now run their drive stages in the native C++
+  audio core, a block at a time. They sound exactly the same, sample for sample, and take about a
+  third to a half less of the processor (DISTORTION, which sometimes went over the 2 % plug-in
+  limit, now sits near 1 %).
+- VINTAGE TUBE EQ, VINTAGE GRAPHIC EQ and VINTAGE CONSOLE EQ run their passive networks,
+  amplifiers and transformers in the native core, and MIC CHECK its DRIVE. All of them sound
+  exactly the same.
+
 ## What changed (2026-12-22): EQ filters in the native core
 
 - PRISM EQ's bands, SCULPT, DESK, HERITAGE and FINISHER's ASSIST EQ now run their filters in the
