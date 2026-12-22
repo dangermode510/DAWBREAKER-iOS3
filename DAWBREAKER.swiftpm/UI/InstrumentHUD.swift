@@ -374,7 +374,9 @@ struct FaceHUDSlider: View {
                     RoundedRectangle(cornerRadius: 1.5).fill(palette.textPrimary).frame(width: 4, height: 16).offset(x: w * n - 2)
                 }
                 .frame(width: w, height: 22)
-                .contentShape(Rectangle())
+                // The track draws 22 pt tall; the finger gets the gap above it and the cell's padding
+                // below it as well (33 pt), without moving anything in the drawing.
+                .contentShape(Path(CGRect(x: 0, y: -3, width: w, height: 33)))
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { drag in
                         guard pressGate.admit(drag.startLocation) else { return }

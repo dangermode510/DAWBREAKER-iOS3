@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-22): Easier to catch HUD sliders
+
+- The sliders in the floating HUD on SPECTRA, VECTOR, VOLT, MORPHEIND, HORNLINE and CHAMBER take a
+  press across 33 pt instead of only the 22 pt drawn track: the gap above the track and the space
+  below it now catch the finger too. Nothing moves in the drawing.
+
 ## What changed (2026-12-22): Flex Pitch in the audio editor
 
 - **Flex Pitch** edits a recording note by note right in the audio editor. Open the editor on an
