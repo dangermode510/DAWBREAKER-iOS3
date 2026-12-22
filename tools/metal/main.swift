@@ -456,6 +456,14 @@ check(canvas.contains("storageMode = .memoryless"), "the coverage target is memo
 check(!canvas.contains("makeLibrary(source"), "shaders are compiled when the app is built, never at run time")
 check(canvas.contains("inFlight.wait(timeout: .now())"), "the main thread never waits for the GPU to free a buffer")
 check(canvas.contains("static let shared: MetalCore?"), "one device, queue and pipeline pair for the app")
+// The drawing view is a UIView: a stored property named like a UIView or UIResponder member
+// overrides it on the iPad compiler (build 25 failed on `next`), which Linux never sees.
+let inherited = ["next", "layer", "window", "bounds", "frame", "center", "tag", "alpha", "superview", "subviews", "transform"]
+let viewBody = canvas.components(separatedBy: "final class MetalDrawView").last ?? ""
+let clashes = inherited.filter { name in
+    viewBody.range(of: "(?m)^    (private |fileprivate )?(var|let) \(name)\\b", options: .regularExpression) != nil
+}
+check(clashes.isEmpty, "the drawing view declares no property UIKit already has \(clashes)")
 let painter = source("UI/WaveformPainter.swift")
 check(!painter.contains("GraphicsContext") && !painter.contains("Path()"), "the waveform painter only builds layers (no CPU path drawing left)")
 let region = source("UI/TracksRegionView.swift")
