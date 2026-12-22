@@ -104,30 +104,23 @@ struct StackFoldRow<Content: View>: View {
         self.foldable = foldable
         self.content = content
         // A row that appears inside an opening stack starts hidden behind the main.
-        _shown = State(initialValue: place.map { $0.open ? 0 : 1 } ?? 1)
+        _shown = State(initialValue: place?.open == true ? 0 : 1)
     }
 
     var body: some View {
         if foldable {
             content()
                 .padding(.bottom, Self.gap)
-                // Two drives, the lower wins: the press's own transaction moves `target`
-                // (closing slides back from where the rows are), the row's state moves `shown`
-                // (opening rows are new, so only their own state can start them behind the main).
+                // Opening rows are new, so their own state (`shown`) starts them behind the main;
+                // closing is the press's own spring on `target` (Motion.foldStack), one slide.
                 .modifier(StackDrop(shown: shown, target: place?.open == false ? 0 : 1, place: place,
                                     unit: height + Self.gap, reduced: Motion.reduced))
-                .onAppear { follow(place) }
-                .onChange(of: place?.open) { _ in follow(place) }
+                .onAppear {
+                    if place?.open == true && shown < 1 { withAnimation(Motion.stackFold) { shown = 1 } }
+                }
         } else {
             content().padding(.bottom, Self.gap)
         }
-    }
-
-    /// Heads for the place's side with the stack's spring, from wherever the row is now.
-    private func follow(_ place: StackFoldPlace?) {
-        guard let place else { shown = 1; return }
-        let target: Double = place.open ? 1 : 0
-        if shown != target { withAnimation(Motion.stackFold) { shown = target } }
     }
 }
 
