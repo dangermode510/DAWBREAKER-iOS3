@@ -312,6 +312,45 @@ What the audit found in the existing architecture:
   instructions, so even a free control tick leaves INIT near 0.45 % here; the next gains are in
   that loop or in ticking four voices' controls in one vector, and the iPad's own reading.
 
+### MS26 voice loop in two passes (2026-12-22)
+
+- **What was slow**: `runGroup`, the one loop that does oscillators, mixer, DRIVE, both filters,
+  amplifier, FOLLOW and PAN per sample, holds about 45 vectors live. x86 has 16 vector registers,
+  so the compiler spilled about 40 of them to the stack and back every sample; the Apple-silicon
+  build spilled too (17 stack accesses per sample in the arm64 code for INIT). The filter pair
+  itself is bound by its own recurrence (state → next state, about 20 cycles a sample on x86).
+- **`runPlain`** (Native/MS26Voices.cpp): when no lane has FOLLOW on (`espOn` false), nothing
+  after the filters feeds the oscillators, so a stretch (≤ 16 frames) runs as two loops: (1)
+  noise, PWM ramps and audio-rate PWM cords, both oscillators, the mixer, DRIVE with its cords,
+  into `mixedAt[16]` (and OSC A / OSC B / NOISE per sample when AMP or PAN cords read them);
+  (2) both filters, AMP with its cords, the steal fade and PAN. Every expression and its order is
+  the fused loop's; the cords read the held `feedback` exactly as the fused loop does (ESP OUT
+  doesn't move without FOLLOW). `runGroup` stays as it was for FOLLOW.
+- **`addLanes`**: the lanes of four samples are transposed and added lane 0 + 1 + 2 + 3 in floats
+  (the same order as the per-sample sum), converted and added into the doubles; with PAN off the
+  sum is worked out once for both sides.
+- **Sound**: `tools/soundlock` ms26 701 / 701 unchanged. In that run 93 % of stretches took the
+  plain path without cords and 7 % with audio-rate cords; no factory patch in the lock turns
+  FOLLOW on, so the FOLLOW path is the unchanged one.
+- **CPU** (Linux x86 box, noisy VM):
+  - Audio loop alone: a harness links the old and new `MS26Voices.cpp` side by side and runs
+    INIT chord states captured from the bench (16-frame stretches) 4,000 times each, alternating,
+    best run: 55–60 → 41–43 cycles per sample (−26..−29 %), output and state bytes identical.
+  - tools/cpu MS26 rows, 6 alternating runs, median: INIT 0.414 → 0.322 %, Silk Chords
+    0.567 → 0.447 %, Choir Glow 0.649 → 0.500 %, Clock Drift 0.496 → 0.414 % (−17..−23 %).
+    Earlier in the session, with the box quieter, best INIT runs were 0.32 → 0.25 %.
+  - Instructions (callgrind) fell only 8 %: the gain is the stack traffic, which callgrind
+    doesn't weigh.
+  - Apple silicon (llvm-mca, apple-m1 model, arm64 build of the INIT loop): fused loop 161
+    instructions, 17 stack accesses, ~99 modelled cycles per sample; the two loops plus the sum
+    ~156 instructions, 1 stack access, ~69 modelled cycles (about −30 %). A model, not a reading.
+- **Not reached reliably**: 0.25 % for INIT. It touches 0.25 % on this box only when the box is
+  quiet; the typical figure is 0.31–0.32 %. What is left, by size: the control tick (about a third
+  of MS26 now: flat, ~740 instructions per voice per stretch, no single hot spot), then the filter
+  pair's recurrence (latency-bound; only a second group of voices in the same loop can hide it,
+  which needs the bank to hand the core up to 8 same-shape voices, and only chords of 5+ notes
+  gain). The iPad's own MS26 readout is the figure that counts.
+
 ### Saturation: tape, drive, clippers, vintage EQs, MIC CHECK (2026-12-22)
 
 - **`Native/Saturation.cpp`**: TAPE CASSETTE, DISTORTION, OVERSCREAM and SAT-X run their
@@ -431,7 +470,8 @@ What the audit found in the existing architecture:
    waits for its core's port.
 2. ~~**Shared filters**~~ done (Stage 3 above), and the filters inside the amps, reverb rooms and
    delays (above). Left: the kit delays, REVERSE, the cabinet mic chain, JAZZ AMP's spring.
-3. **Instrument voices**: the audio loops and MS26's control tick are done (above). Left:
+3. **Instrument voices**: the audio loops, MS26's control tick and MS26's two-pass loop are done
+   (above). Optional for MS26: two groups in one loop for 5+ note chords, a vector control tick. Left:
    Q-Sampler's control stretch (LFOs, mod matrix, pitch, filter coefficients). Q-Sampler LP24 + drive needs an iPad reading first
    (libm `tanh` bound).
 4. **Mixer core**: done for the per-sample strip paths (above). Left: the meters' publish step and
