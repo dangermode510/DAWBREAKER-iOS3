@@ -1858,7 +1858,9 @@ final class AudioEngine {
             if track.automationMode != .off {
                 // A lane being written right now (Model/Session+AutomationWrite.swift) stands aside:
                 // its control's own value sounds until the pass ends.
-                for lane in track.automation where lane.enabled && !lane.points.isEmpty
+                // A Step Sequencer automation row stands in for its track's own lane while the
+                // steps play (Project.playedAutomation, Model/Session+StepSequencer.swift).
+                for lane in project.playedAutomation(track) where lane.enabled && !lane.points.isEmpty
                     && !suspendedAutomation.contains(AutomationPassKey(channel: track.id, target: lane.target)) {
                     let pts = lane.sorted
                     if let target = planTarget(lane.target) {
@@ -1882,7 +1884,7 @@ final class AudioEngine {
             // copy (undo, redo, paste) and learn which of their parameters have lanes.
             var automatedIDs: [UUID: Set<ParameterID>] = [:]
             if track.automationMode != .off {
-                for lane in track.automation where lane.enabled && !lane.points.isEmpty {
+                for lane in project.playedAutomation(track) where lane.enabled && !lane.points.isEmpty {
                     if case .parameter(let instance, let id) = lane.target { automatedIDs[instance, default: []].insert(id) }
                 }
             }

@@ -175,6 +175,7 @@ struct Region: Codable, Equatable, Identifiable {
                 m.repeatEvery = n.repeatEvery
                 m.repeatPass = n.repeatPass
                 m.chance = n.chance
+                m.channel = n.channel
                 m.muted = n.muted            // a muted note stays muted (and silent) in the joined clip
                 out.append(m)
             }
@@ -350,6 +351,9 @@ struct MidiNote: Codable, Equatable, Identifiable, Hashable {
     /// Muted in the piano roll (Ctrl-M, Model/RollNoteKeys.swift): drawn dimmed, never played.
     /// nil = plays (old songs decode without it, and an unmuted note saves nothing extra).
     var muted: Bool? = nil
+    /// MIDI channel 1–16 the note plays on (nil = 1): the step sequencer's channel per step /
+    /// row / pattern. Old songs decode without it and plain notes save nothing extra.
+    var channel: UInt8? = nil
 
     var endBeats: Double { startBeats + lengthBeats }
     var isMuted: Bool { muted == true }

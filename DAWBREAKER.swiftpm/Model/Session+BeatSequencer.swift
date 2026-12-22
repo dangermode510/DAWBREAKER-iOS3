@@ -73,8 +73,7 @@ extension Project {
         return BeatGrid.lanePlays(regions: t.regions, lane: playingLane(t), mode: laneMode(mainID)) {
             let span = BeatGrid.auditionSpan(cycleOn: transport.loopEnabled, cycleStart: transport.loopStartBeats,
                                              cycleEnd: transport.loopEndBeats, songEnd: songEndBeats)
-            return BeatGrid.auditionRegion(id: t.id, name: t.name, notes: Project.lanePattern(t, settings: s), settings: s,
-                                           start: span.start, end: span.end)
+            return sequencerAudition(t, settings: s, start: span.start, end: span.end)
         }
     }
 
@@ -305,6 +304,7 @@ extension Session {
         guard !rows.isEmpty else { flash("COULDN'T READ THE KIT'S SOUNDS"); return nil }
         insertSeqStack(main: main, rows: rows, label: "New Step Sequencer")
         flash("\(main.name) · \(kit.name) · \(rows.count) LANES")
+        applyDefaultStepTemplate(mainID: main.id)
         return main.id
     }
 
@@ -464,7 +464,7 @@ extension Session {
         let notes = Project.lanePattern(t, settings: s)
         let home = BeatGrid.lanePitch(notes, home: laneRoot(t))
         var lane = t.seqLane ?? BeatLane()
-        lane.pattern = BeatGrid.trimmed(change(notes, home), count: s.steps)
+        lane.pattern = BeatGrid.trimmed(change(notes, home), count: Project.rowSteps(lane, s))
         t.seqLane = lane
     }
 
@@ -678,6 +678,7 @@ extension Session {
     func toggleSequencerHalfTime(mainID: UUID) {
         guard var s = project.track(mainID)?.sequencer else { return }
         s.halfTime.toggle()
+        s.rate = nil            // HALF TIME is the 1/8 rate; a rate picked on the menu gives way to it
         changeSequencer(mainID: mainID, label: s.halfTime ? "Half time on" : "Half time off", settings: s)
         let bars = s.playedBars
         flash(s.halfTime ? "HALF TIME · \(bars) BAR\(bars == 1 ? "" : "S")" : "HALF TIME OFF")

@@ -45,7 +45,7 @@ extension Session {
         guard on != stepInputOn else { return }
         stepInputOn = on
         stepInput.reset()
-        engine.midiInput.setStepTap(on ? { [weak self] status, d1, d2 in self?.stepEvent(status: status, data1: d1, data2: d2) } : nil)
+        engine.midiInput.setStepTap(on || stepSeq.liveRecord || stepSeq.learn != .off ? { [weak self] status, d1, d2 in self?.stepEvent(status: status, data1: d1, data2: d2) } : nil)
         markStepNotesCaptured()
         guard on else { flash("STEP INPUT OFF"); return }
         // Nothing to enter into yet: the selected MIDI track's piano roll opens.
@@ -109,6 +109,8 @@ extension Session {
     // MARK: Events (main thread)
 
     func stepEvent(status: UInt8, data1: UInt8, data2: UInt8) {
+        // The Step Sequencer's live pattern recording and LEARN take keys first.
+        if sequencerLiveEvent(status: status, data1: data1, data2: data2) && !stepInputOn { return }
         guard stepInputOn else { return }
         switch StepInput.event(status: status, data1: data1, data2: data2) {
         case .noteOn(let pitch, let velocity):
@@ -125,8 +127,9 @@ extension Session {
     }
 
     private func stepNoteOn(_ pitch: Int, velocity: Int) {
-        guard stepEntryOpen else { return }
         guard let target = currentStepTarget() else { flash("STEP INPUT · OPEN THE PIANO ROLL OR STEP SEQUENCER"); return }
+        // The Step Sequencer takes steps playing or stopped; the piano roll only while stopped.
+        if case .roll = target, !stepEntryOpen { return }
         syncStepCursor(to: target)
         switch target {
         case .roll(let trackID): enterRollStep(pitch, velocity: velocity, trackID: trackID)

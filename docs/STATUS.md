@@ -8,6 +8,53 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-22): Step Sequencer edit modes, rows, automation and a new window
+
+- Edit modes on a bar above the lanes: Step On/Off, Velocity, Gate, Note, Octave, Note Repeat,
+  Chance, Offset, Tie, Skip, Loop Start, Loop End, Step Rate, Condition and MIDI Channel. In any
+  mode but On/Off the lane shows that value on every step: drag up or down to set it, drag across
+  to draw a straight line through the steps.
+- Lane headers now read, left to right: lamp, subrow chevron, the track's icon, its full name
+  with its sound under it, M, S, VOL, PAN, ROLL and the lane menu. The picked lane takes an accent
+  outline. The separate name bar is gone. Lane colours are the tracks' own colours.
+- The chevron opens a lane's subrows: one row per edit mode you pick (never the same mode twice),
+  each with its own mode menu, rotate, reset and remove.
+- Each lane can run its own length, loop start and end, rate (straight, dotted or triplet),
+  direction (Forward, Backward, Ping-Pong, Pendulum, Wander, Shuffle, Random) and start offset, so
+  lanes of different lengths drift against each other. Each lane shows its own playhead.
+- Pattern lengths from 1 to 64 steps, with a menu of 3-, 4-, 5- and 7-step lengths, any rate, any
+  direction, swing on 8ths or 16ths, legato, mono, transpose and a MIDI channel.
+- Note Repeat goes to 16, with a velocity ramp, curve and timing per step. Steps can play only on
+  some passes (1 of 2, 3 of 4, first, not first, last, not last), be skipped, tie into the next
+  step, sit up to half a step early or late, play an octave up or down and send on their own MIDI
+  channel.
+- Harmony: a pattern key and scale (or the song's), Follow Song Key, Quantize to Scale, No
+  Transpose, and chords from the Chord Track or another track's MIDI chords. Lanes can be drum
+  pieces, fixed notes, melodic, or a chord tone (root, 3rd, 5th, 7th and up) that follows the chords.
+- Automation rows: pick a lane and one of its controls (a controller, pitch bend, pressure, or a
+  mixer, instrument or plug-in parameter) and set it step by step, held or sliding. Each row only
+  ever moves its own lane's track.
+- One kit and pattern strip: kit icon, arrows, kit menu, then pattern icon, arrows, pattern menu.
+  Each menu has its own categories (All, User, Imported Folders, Favorites for kits; All by style,
+  User by folder, Templates, Favorites for patterns) and the arrows step through the category you
+  picked from. Every existing kit and pattern is still there. Save a pattern, a template or a kit;
+  set a template as the default for new sequencers; search patterns in the inspector.
+- The shared velocity lane stays docked under the lanes in the picked lane's colour, folds away
+  with its chevron, and "Unlit steps too" sets a step's velocity before it is lit.
+- Inspector (the sidebar key) with Pattern, Row and Step tabs for every setting the keys don't
+  show; the Step tab edits several picked steps at once (mixed values keep their differences).
+- Page keys: tap to jump to a bar; their menu cuts, copies, pastes or clears that page on every
+  lane. Rotate, randomize and reset act on the picked lane in the current mode; Shorter / Taller
+  lanes on the edit bar.
+- LIVE REC records notes you play into the picked lane while the song plays (quantized to steps
+  or with their offset). LEARN adds lanes for new notes or sets the picked lane's note; moving a
+  control while it is on adds an automation row. Step Input now also works while playing. MIDI OUT
+  turns step previews on or off.
+- Lane menu: duplicate (with the next free sound or note), move, sort, remove unused lanes, add
+  lanes for a note range, copy and paste row settings, and Convert Clip to Pattern (it says what
+  it could not keep, such as notes between steps).
+- Every edit is one undo step and saves with the song.
+
 ## What changed (2026-12-22): Vintage buttons light up
 
 - The light-up buttons on the vintage faces now clearly glow when on: FET's RATIO and METER keys,

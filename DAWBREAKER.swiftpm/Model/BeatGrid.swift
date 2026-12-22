@@ -18,12 +18,12 @@ import Foundation
 // one per lane with steps, each on its own lane at the cycle's first bar, or after that lane's
 // own clips already there (`lanePlaceBeat`); other lanes' clips never move it.
 //
-//   step i          a note starting from a quarter step early to three quarters late of i × 1/16
+//   step i          a note starting within half a step of i × 1/16 (its OFFSET, −49 … +50 %)
 //   note repeats    shorter notes starting inside the same step (pull DOWN on a lit step: 2 … 8)
 //   swing           not written into the notes: the region's `swing` delays every off 16th when it
 //                   plays (`GrooveSwing.warp`), so the piano roll keeps the notes on the grid
 //   humanize        written into the notes: small random moves in velocity and timing
-//   length          16, 32 or 64 steps (1, 2 or 4 bars of 16ths)
+//   length          any 1 … 64 steps (the menu lists the 3-, 4-, 5- and 7-step families)
 //
 // Only Foundation, Region and MidiNote are used here, so tools/beatseq/check.sh compiles it on Linux.
 
@@ -134,8 +134,35 @@ struct BeatSequencer: Codable, Equatable {
     /// The kit and pattern last loaded (shown on the drop-downs).
     var kitID: String? = nil
     var patternName: String? = nil
+    /// The pattern's playback settings (Model/StepSequencerRows.swift). nil = the default
+    /// (1/16, Forward); every one saved only when set, so older songs open and save unchanged.
+    var rate: StepRate? = nil
+    var direction: StepDirection? = nil
+    /// SWING on the off 8ths instead of the off 16ths.
+    var swingEighths: Bool? = nil
+    /// The pattern's key (root 0–11) and scale (Model/Scales.swift id); nil = the project's.
+    var keyRoot: Int? = nil
+    var scaleID: String? = nil
+    /// Follow the project key: melodic and chord rows move with the song's key (on by default).
+    var followKey: Bool? = nil
+    var noTranspose: Bool? = nil
+    var transpose: Int? = nil
+    var scaleQuantize: Bool? = nil
+    var legato: Bool? = nil
+    /// MONO: lighting a step on a pitched row clears the other pitched rows' step there (steps
+    /// already stacked stay until you edit them).
+    var mono: Bool? = nil
+    /// The MIDI channel every step plays on unless a row or step has its own (1–16).
+    var midiChannel: Int? = nil
+    /// Where pitched rows read chords: nil / off, the Chord Track, or a track's MIDI chords.
+    var chordSource: StepChordSource? = nil
+    /// Automation rows: values per step on a lane's controllers or parameters (never notes).
+    var autoRows: [BeatAutoRow]? = nil
 
-    static let stepChoices = [16, 32, 64]
+    /// The pattern length menu: the 3-, 4-, 5- and 7-step families (any 1 … 64 can be typed).
+    static let lengthFamilies: [(title: String, steps: [Int])] = [
+        ("3", [3, 6, 12, 24, 48]), ("4", [4, 8, 16, 32, 64]), ("5", [5, 10, 20, 40]), ("7", [7, 14, 28, 56])
+    ]
     static let maxSteps = 64
     static let stepsPerBar = 16
     static let stepBeats = 0.25
@@ -146,7 +173,11 @@ struct BeatSequencer: Codable, Equatable {
         self.patternStartBeat = max(0, patternStartBeat)
     }
 
-    private enum CodingKeys: String, CodingKey { case steps, patternStartBeat, swing, swingOn, humanize, halfTime, stepsOff, kitID, patternName, nextPlaceBeat, placedCycle }
+    private enum CodingKeys: String, CodingKey {
+        case steps, patternStartBeat, swing, swingOn, humanize, halfTime, stepsOff, kitID, patternName, nextPlaceBeat, placedCycle
+        case rate, direction, swingEighths, keyRoot, scaleID, followKey, noTranspose, transpose, scaleQuantize, legato, mono, midiChannel
+        case chordSource, autoRows
+    }
     /// Projects from before the 2026-11-09 rebuild saved a length in bars (1, 2 or 4).
     private enum LegacyKeys: String, CodingKey { case bars }
 
@@ -171,6 +202,20 @@ struct BeatSequencer: Codable, Equatable {
         patternName = (try? c.decodeIfPresent(String.self, forKey: .patternName)) ?? nil
         nextPlaceBeat = (try? c.decodeIfPresent(Double.self, forKey: .nextPlaceBeat)) ?? nil
         placedCycle = (try? c.decodeIfPresent([Double].self, forKey: .placedCycle)) ?? nil
+        rate = (try? c.decodeIfPresent(StepRate.self, forKey: .rate)) ?? nil
+        direction = (try? c.decodeIfPresent(StepDirection.self, forKey: .direction)) ?? nil
+        swingEighths = (try? c.decodeIfPresent(Bool.self, forKey: .swingEighths)) ?? nil
+        keyRoot = (try? c.decodeIfPresent(Int.self, forKey: .keyRoot)) ?? nil
+        scaleID = (try? c.decodeIfPresent(String.self, forKey: .scaleID)) ?? nil
+        followKey = (try? c.decodeIfPresent(Bool.self, forKey: .followKey)) ?? nil
+        noTranspose = (try? c.decodeIfPresent(Bool.self, forKey: .noTranspose)) ?? nil
+        transpose = (try? c.decodeIfPresent(Int.self, forKey: .transpose)) ?? nil
+        scaleQuantize = (try? c.decodeIfPresent(Bool.self, forKey: .scaleQuantize)) ?? nil
+        legato = (try? c.decodeIfPresent(Bool.self, forKey: .legato)) ?? nil
+        mono = (try? c.decodeIfPresent(Bool.self, forKey: .mono)) ?? nil
+        midiChannel = (try? c.decodeIfPresent(Int.self, forKey: .midiChannel)) ?? nil
+        chordSource = (try? c.decodeIfPresent(StepChordSource.self, forKey: .chordSource)) ?? nil
+        autoRows = (try? c.decodeIfPresent([BeatAutoRow].self, forKey: .autoRows)) ?? nil
     }
 
     func encode(to encoder: Encoder) throws {
@@ -186,16 +231,42 @@ struct BeatSequencer: Codable, Equatable {
         try c.encodeIfPresent(patternName, forKey: .patternName)
         try c.encodeIfPresent(nextPlaceBeat, forKey: .nextPlaceBeat)
         try c.encodeIfPresent(placedCycle, forKey: .placedCycle)
+        try c.encodeIfPresent(rate, forKey: .rate)
+        try c.encodeIfPresent(direction, forKey: .direction)
+        try c.encodeIfPresent(swingEighths, forKey: .swingEighths)
+        try c.encodeIfPresent(keyRoot, forKey: .keyRoot)
+        try c.encodeIfPresent(scaleID, forKey: .scaleID)
+        try c.encodeIfPresent(followKey, forKey: .followKey)
+        try c.encodeIfPresent(noTranspose, forKey: .noTranspose)
+        try c.encodeIfPresent(transpose, forKey: .transpose)
+        try c.encodeIfPresent(scaleQuantize, forKey: .scaleQuantize)
+        try c.encodeIfPresent(legato, forKey: .legato)
+        try c.encodeIfPresent(mono, forKey: .mono)
+        try c.encodeIfPresent(midiChannel, forKey: .midiChannel)
+        try c.encodeIfPresent(chordSource, forKey: .chordSource)
+        if let a = autoRows, !a.isEmpty { try c.encode(a, forKey: .autoRows) }
     }
 
-    /// 16, 32 or 64: the nearest length that holds `s` steps.
-    static func fitSteps(_ s: Int) -> Int { s > 32 ? 64 : (s > 16 ? 32 : 16) }
+    /// Any length from 1 to 64 steps.
+    static func fitSteps(_ s: Int) -> Int { min(maxSteps, max(1, s)) }
+    /// 16, 32 or 64: the length lighting a step past the end grows the pattern to.
+    static func grownSteps(_ s: Int) -> Int { s > 32 ? 64 : (s > 16 ? 32 : 16) }
 
-    var bars: Int { steps / BeatSequencer.stepsPerBar }
+    /// Whole bars the pattern spans, at least 1 (a 12-step pattern spans 1).
+    var bars: Int { max(1, Int((Double(steps) / Double(BeatSequencer.stepsPerBar)).rounded(.up))) }
+    /// The pattern's step rate (1/16 unless set; 1/8 in HALF TIME).
+    var stepRate: StepRate { rate ?? (halfTime ? .eighth : .sixteenth) }
+    /// Whether anything beyond the plain looping pattern is in use (rates, directions, rows'
+    /// own settings, conditions…): the lanes then play through `StepRender`.
+    var usesAdvancedPlayback: Bool {
+        (rate != nil && rate != .sixteenth) || (direction ?? .forward) != .forward || swingEighths == true || legato == true
+            || (transpose ?? 0) != 0 || scaleQuantize == true || chordSource.map { $0 != .off } == true || midiChannel != nil
+            || !(autoRows ?? []).isEmpty
+    }
     /// The bars the pattern fills as it plays (twice `bars` in HALF TIME).
-    var playedBars: Int { bars * (halfTime ? 2 : 1) }
-    /// How long one step plays, in beats: a 1/16, or a 1/8 in HALF TIME.
-    var playedStepBeats: Double { BeatSequencer.stepBeats * (halfTime ? 2 : 1) }
+    var playedBars: Int { max(1, Int((patternLengthBeats / 4 - 1e-9).rounded(.up))) }
+    /// How long one step plays, in beats: the pattern's rate (a 1/16, or a 1/8 in HALF TIME).
+    var playedStepBeats: Double { stepRate.beats }
     /// How long the pattern plays before it loops, in beats (twice the steps' length in HALF TIME).
     var patternLengthBeats: Double { Double(steps) * playedStepBeats }
     /// The swing in force (0 while SWING is off): what the lanes' regions play with.
@@ -230,6 +301,15 @@ struct BeatLane: Codable, Equatable {
     /// starts on the project key's root in octave 3 (`BeatGrid.bassHome`). Only a default: the
     /// notes are free to move afterwards (piano roll, steps). nil = the sampler's root (C3).
     var home: Int? = nil
+    /// What the steps hold beyond their notes (skip, rate, condition, channel, octave, repeat
+    /// shape), by step (Model/StepSequencerRows.swift).
+    var meta: [Int: BeatStepMeta]? = nil
+    /// The row's own length, loop, rate, direction, kind and transposition.
+    var row: BeatRowSettings? = nil
+    /// The edit-mode subrows shown under the lane (opened with its disclosure arrow).
+    var subrows: [StepEditMode]? = nil
+    /// The lane's subrows show (its disclosure arrow).
+    var expanded: Bool? = nil
 
     /// The lamp: the lane's sound plays in the sequencer.
     var isOn: Bool { !(soundOff ?? false) }
@@ -445,7 +525,7 @@ enum BeatGrid {
     // MARK: Notes → steps
 
     /// The steps of a lane, read from its pattern region's notes (content beats from `offset`).
-    /// A note lights the step it starts nearest (a quarter step early to three quarters late);
+    /// A note lights the step it starts nearest (up to half a step early or late: its offset);
     /// shorter notes starting inside that step, and notes starting with it, are the step's
     /// repeats / chord. Steps past `count` are empty.
     static func cells(_ notes: [MidiNote], offset: Double = 0, count: Int = BeatSequencer.maxSteps) -> [BeatCell] {
@@ -460,7 +540,7 @@ enum BeatGrid {
                 if !(starts[l] ?? []).contains(where: { abs($0 - c) < eps }) { starts[l, default: []].append(c) }
                 continue
             }
-            let i = Int((c / step + 0.25).rounded(.down))
+            let i = Int((c / step + 0.5 - 1e-6).rounded(.down))
             guard i >= 0, i < out.count else { last = nil; continue }
             if out[i].step.on {
                 out[i].noteIDs.append(n.id)
@@ -521,22 +601,32 @@ enum BeatGrid {
         return (out, n.id)
     }
 
-    /// Note repeats: the lit step `i` plays `n` times, evenly through the step, from where its first
-    /// note starts, with that note's pitch(es), velocity and chance.
-    static func withRepeats(_ notes: [MidiNote], _ i: Int, repeats n: Int, count: Int) -> [MidiNote] {
+    /// Note repeats: the lit step `i` plays `n` times through the step, from where its first note
+    /// starts, with that note's pitch(es) and chance. `shape` (the step's meta): the last repeat's
+    /// velocity as a fraction of the first with a curve between (a roll that swells or dies away),
+    /// and the timing (positive: the hits come faster and faster; negative: slower). No shape:
+    /// even hits at one velocity.
+    static func withRepeats(_ notes: [MidiNote], _ i: Int, repeats n: Int, count: Int, shape: BeatStepMeta? = nil) -> [MidiNote] {
         guard i >= 0, i < count else { return notes }
         let cell = cells(notes, count: count)[i]
         guard cell.step.on else { return notes }
         let reps = min(maxRepeats, max(1, n))
-        guard reps != cell.step.repeats else { return notes }
+        let shaped = shape.map { $0.repeatEnd != nil || $0.repeatCurve != nil || $0.repeatTiming != nil } ?? false
+        guard reps != cell.step.repeats || shaped else { return notes }
         let ids = Set(cell.noteIDs)
         let firsts = notes.filter { ids.contains($0.id) && abs($0.startBeats - cell.start) < eps }
-        let sub = step / Double(reps)
+        let endLevel = min(2, max(0, shape?.repeatEnd ?? 1))
+        let curve = pow(2, min(1, max(-1, shape?.repeatCurve ?? 0)) * 2)
+        let timing = pow(2, -min(1, max(-1, shape?.repeatTiming ?? 0)))
+        func at(_ k: Int) -> Double { step * pow(Double(k) / Double(reps), timing) }
         var out = notes.filter { !ids.contains($0.id) }
         for k in 0..<reps {
+            let t = reps > 1 ? Double(k) / Double(reps - 1) : 0
+            let level = 1 + (endLevel - 1) * pow(t, curve)
             for f in firsts {
-                var m = MidiNote(pitch: f.pitch, startBeats: cell.start + Double(k) * sub,
-                                 lengthBeats: reps == 1 ? max(f.lengthBeats, step) : sub, velocity: f.velocity)
+                let len = reps == 1 ? max(f.lengthBeats, step) : max(MidiNote.minimumLengthBeats / 4, at(k + 1) - at(k))
+                var m = MidiNote(pitch: f.pitch, startBeats: cell.start + at(k), lengthBeats: len,
+                                 velocity: min(127, max(1, Int((Double(f.velocity) * level).rounded()))))
                 m.chance = f.chance
                 out.append(m)
             }
@@ -544,7 +634,7 @@ enum BeatGrid {
         return out
     }
 
-    static let maxRepeats = 8
+    static let maxRepeats = 16
 
     /// The number of repeats a pull of `pull` points down on a step gives (up takes them away).
     static func repeats(startingAt start: Int, pull: Double, pointsPerRepeat: Double = 14) -> Int {
@@ -565,8 +655,14 @@ enum BeatGrid {
         guard !values.isEmpty else { return notes }
         let grid = cells(notes, count: count)
         var set: [UUID: Int] = [:]
+        let byID = Dictionary(notes.map { ($0.id, $0.velocity) }, uniquingKeysWith: { a, _ in a })
         for (i, v) in values where grid.indices.contains(i) && grid[i].step.on {
-            for id in grid[i].noteIDs { set[id] = min(127, max(1, v)) }
+            // A step's repeats keep their ramp: each note moves by the same ratio as the first.
+            let first = Double(max(1, grid[i].step.velocity))
+            for id in grid[i].noteIDs {
+                let ratio = Double(byID[id] ?? grid[i].step.velocity) / first
+                set[id] = min(127, max(1, Int((Double(v) * ratio).rounded())))
+            }
         }
         guard !set.isEmpty else { return notes }
         return notes.map { n in
@@ -945,7 +1041,7 @@ enum BeatGrid {
 
     /// The length that holds step `i` once it is lit (a step in bar 3 makes the pattern 64 steps).
     static func stepsToFit(step i: Int, current: Int) -> Int {
-        max(current, BeatSequencer.fitSteps(max(0, i) + 1))
+        max(current, BeatSequencer.grownSteps(max(0, i) + 1))
     }
 
     /// A note just put down (a lit step; a note drawn, painted or stamped in the piano roll) is

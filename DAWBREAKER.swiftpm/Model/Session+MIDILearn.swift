@@ -103,6 +103,7 @@ extension Session {
     }
 
     func learnTouched(_ target: AutomationTarget, channel: UUID) {
+        if stepSeq.learn != .off { sequencerLearnParameter(target, channel: channel) }
         if modulationPick != nil { modulationTouched(target, channel: channel) }
         guard midiLearnOn else { return }
         learnTouched(.channel(channel, target))
@@ -110,6 +111,7 @@ extension Session {
 
     /// A plug-in (or console) parameter: the channel is the one that holds the instance.
     func learnTouched(_ target: AutomationTarget, instance: UUID) {
+        if stepSeq.learn != .off, let channel = channelHolding(instance: instance) { sequencerLearnParameter(target, channel: channel) }
         guard midiLearnOn || modulationPick != nil, let channel = channelHolding(instance: instance) else { return }
         let saved = savedSeries500Target(target, channel: channel)
         if modulationPick != nil { modulationTouched(saved, channel: channel) }

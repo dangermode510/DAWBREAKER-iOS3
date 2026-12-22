@@ -93,8 +93,8 @@ enum BeatGridSelfTest {
         check(lit(BeatGrid.copiedForward([note(5)], patternSteps: 16), 64) == [5, 21, 37, 53], "R SEQ GRID: COPY on one bar fills bars 2–4")
         check(BeatGrid.stepsToFit(step: 20, current: 16) == 32 && BeatGrid.stepsToFit(step: 40, current: 32) == 64
               && BeatGrid.stepsToFit(step: 3, current: 32) == 32, "R SEQ GRID: lighting a step past the end grows the pattern 16 → 32 → 64")
-        check(BeatSequencer.stepChoices == [16, 32, 64] && BeatSequencer.fitSteps(20) == 32 && BeatSequencer.fitSteps(64) == 64
-              && BeatSequencer.fitSteps(1) == 16 && BeatSequencer().steps == 32, "R SEQ GRID: lengths are 16, 32 or 64 steps; a new sequencer is 2 bars")
+        check(BeatSequencer.grownSteps(20) == 32 && BeatSequencer.grownSteps(64) == 64 && BeatSequencer.grownSteps(1) == 16
+              && BeatSequencer().steps == 32, "R SEQ GRID: growing past the end lands on 16, 32 or 64 steps; a new sequencer is 2 bars")
 
         // HUMANIZE: velocity and timing move, the steps stay where they are; QUANTIZE puts timing back.
         let straight = (0..<16).map { note(Double($0), vel: 100) } + BeatGrid.withRepeats([note(20)], 20, repeats: 2, count: 32)

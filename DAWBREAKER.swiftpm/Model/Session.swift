@@ -360,6 +360,9 @@ final class Session: ObservableObject {
     /// so a press redraws only the Step Input bar and the cursor, never the editors.
     @Published var stepInputOn = false
     let stepInput = StepInputBox()
+    /// The Step Sequencer window's edit mode, selection, clipboard, learn and live record
+    /// (Model/Session+StepSequencer.swift). Never saved, never undone.
+    let stepSeq = StepSeqState()
     @Published var ghostNotesOn = true
     /// The piano roll's zoom, in its own box (Model/LiveBoxes.swift › RollZoom): a pinch step
     /// never makes the whole app redraw. Read and set through the two properties below.

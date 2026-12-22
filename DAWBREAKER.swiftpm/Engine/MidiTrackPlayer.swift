@@ -99,6 +99,8 @@ final class MidiPlan {
         /// The matching note-on beat. Playback reference-counts overlapping notes of one
         /// pitch; this pairs a note-off with the note it ends.
         var noteStartBeat: Double = 0
+        /// MIDI channel 0–15 (the step sequencer's per-step / row / pattern channel; 0 = channel 1).
+        var channel: UInt8 = 0
 
         func plays(on lap: UInt32) -> Bool { every <= 1 || lap % UInt32(every) == UInt32(phase) }
     }
@@ -164,8 +166,9 @@ final class MidiPlan {
                     let every = max(n.repeatEvery ?? 1, 1)
                     let pass = min(max(1, n.repeatPass ?? 1), every) - 1
                     let phase = UInt8((UInt(pass) + UInt(every) - repetition % UInt(every)) % UInt(every))
-                    events.append(Event(beat: on, pitch: UInt8(played.pitch), velocity: UInt8(played.velocity), chance: chance, every: every, phase: phase, noteStartBeat: on))
-                    events.append(Event(beat: off, pitch: UInt8(played.pitch), velocity: 0, every: every, phase: phase, noteStartBeat: on))
+                    let channel = UInt8(max(0, min(15, Int(n.channel ?? 1) - 1)))
+                    events.append(Event(beat: on, pitch: UInt8(played.pitch), velocity: UInt8(played.velocity), chance: chance, every: every, phase: phase, noteStartBeat: on, channel: channel))
+                    events.append(Event(beat: off, pitch: UInt8(played.pitch), velocity: 0, every: every, phase: phase, noteStartBeat: on, channel: channel))
                 }
                 if !r.controls.isEmpty {
                     MidiControls.window(r.controls, offset: r.offsetBeats, windowEnd: windowEnd, base: r.startBeats + repeatStart + regionDelay) { beat, c in
@@ -386,6 +389,8 @@ final class MidiTrackPlayer {
     /// Notes the plan has sounding (so stop / seek can release them).
     private var planSounding = [UInt8](repeating: 0, count: 128)
     private var planSoundingStart = [Double](repeating: -.infinity, count: 128)
+    /// Per pitch: the MIDI channel its sounding plan note went out on (its note-off goes there too).
+    private var planChannel = [UInt8](repeating: 0, count: 128)
     /// CHANCE: note-ons the roll skipped, per pitch (their note-offs are skipped too), and the roll.
     private var chanceSkipped = [UInt8](repeating: 0, count: 128)
     private var chanceState: UInt64 = 0x2545_F491_4F6C_DD1D
@@ -800,9 +805,10 @@ final class MidiTrackPlayer {
                 if planSounding[Int(ev.pitch)] > 0 {
                     // Same pitch still ringing: retrigger the attack, but keep the older
                     // note in the count. A shorter stacked note must not erase it.
-                    emit(out, &n, capacity: capacity, frame: frame, 0x80, ev.pitch, 0)
+                    emit(out, &n, capacity: capacity, frame: frame, 0x80 | planChannel[Int(ev.pitch)], ev.pitch, 0)
                 }
-                emit(out, &n, capacity: capacity, frame: frame, 0x90, ev.pitch, ev.velocity)
+                emit(out, &n, capacity: capacity, frame: frame, 0x90 | ev.channel, ev.pitch, ev.velocity)
+                planChannel[Int(ev.pitch)] = ev.channel
                 planSounding[Int(ev.pitch)] += 1
                 planSoundingStart[Int(ev.pitch)] = ev.beat
             } else if planSounding[Int(ev.pitch)] > 0 {
@@ -810,7 +816,7 @@ final class MidiTrackPlayer {
                 // short note stacked on a longer one does not cut the longer one off.
                 planSounding[Int(ev.pitch)] -= 1
                 if planSounding[Int(ev.pitch)] == 0 {
-                    emit(out, &n, capacity: capacity, frame: frame, 0x80, ev.pitch, 0)
+                    emit(out, &n, capacity: capacity, frame: frame, 0x80 | planChannel[Int(ev.pitch)], ev.pitch, 0)
                     planSoundingStart[Int(ev.pitch)] = -.infinity
                 }
             }
@@ -873,7 +879,8 @@ final class MidiTrackPlayer {
         for i in first..<cursor {
             let p = Int(events[i].pitch)
             guard pickupOn[p] > 0 else { continue }
-            emit(out, &n, capacity: capacity, frame: 0, 0x90, UInt8(p), pickupVelocity[p])
+            planChannel[p] = events[i].channel
+            emit(out, &n, capacity: capacity, frame: 0, 0x90 | planChannel[p], UInt8(p), pickupVelocity[p])
             planSounding[p] += 1
             planSoundingStart[p] = events[i].beat
             pickupOn[p] = 0
@@ -898,6 +905,7 @@ final class MidiTrackPlayer {
             if ev.velocity > 0 {
                 chaseOn[p] += 1
                 chaseVelocity[p] = ev.velocity
+                planChannel[p] = ev.channel
                 chaseStart[p] = ev.beat
             } else if chaseOn[p] > 0 {
                 chaseOn[p] -= 1
@@ -909,7 +917,7 @@ final class MidiTrackPlayer {
             cursor += 1
         }
         for p in 0..<128 where chaseOn[p] > 0 {
-            emit(out, &n, capacity: capacity, frame: 0, 0x90, UInt8(p), chaseVelocity[p])
+            emit(out, &n, capacity: capacity, frame: 0, 0x90 | planChannel[p], UInt8(p), chaseVelocity[p])
             planSounding[p] = UInt8(min(Int(chaseOn[p]), 255))
             planSoundingStart[p] = chaseStart[p]
             chaseOn[p] = 0
@@ -933,7 +941,7 @@ final class MidiTrackPlayer {
         for p in 0..<128 where planSounding[p] > heldInPlan[p] {
             planSounding[p] = heldInPlan[p]
             if heldInPlan[p] == 0 {
-                emit(out, &n, capacity: capacity, frame: 0, 0x80, UInt8(p), 0)
+                emit(out, &n, capacity: capacity, frame: 0, 0x80 | planChannel[p], UInt8(p), 0)
                 planSoundingStart[p] = -.infinity
             }
         }
@@ -945,7 +953,7 @@ final class MidiTrackPlayer {
                                                reset: Bool = true) {
         for p in 0..<128 where chanceSkipped[p] > 0 { chanceSkipped[p] = 0 }
         for p in 0..<128 where planSounding[p] > 0 {
-            emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(p), 0)
+            emit(out, &n, capacity: capacity, frame: frame, 0x80 | planChannel[p], UInt8(p), 0)
             planSounding[p] = 0
             planSoundingStart[p] = -.infinity
         }

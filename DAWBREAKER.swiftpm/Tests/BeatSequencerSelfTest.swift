@@ -13,6 +13,7 @@ import Foundation
 @MainActor extension SelfTest {
     static func stepSequencerRegressions(_ check: (Bool, String) -> Void) {
         BeatGridSelfTest.run(check)
+        StepSequencerRowsSelfTest.run(check)
         // Live, from this session's use (Settings › General › Smoothness), like R MIXER STALL: no
         // Step Sequencer frame may take over 50 ms while it scrolls. Skipped until it has scrolled.
         if let t = FrameWatchBox.current?.tally, t.shown[FrameArea.sequencer.rawValue] > 0 {

@@ -1,6 +1,6 @@
 #!/bin/sh
 # The Step Sequencer's pure rules on Linux (no Xcode): compiles Model/BeatGrid.swift +
-# Tests/BeatGridSelfTest.swift (R SEQ GRID, R SEQ PREVIEW) with stand-ins for Region and MidiNote;
+# Model/StepSequencerRows.swift + Tests/BeatGridSelfTest.swift + Tests/StepSequencerRowsSelfTest.swift (R SEQ GRID, R SEQ PREVIEW, R SEQ ROWS) with stand-ins for Region and MidiNote;
 # R SEQ PREVIEW also checks the piano roll's pencil / paint / stamp use the same rule
 # (the same fields).
 # Usage: tools/beatseq/check.sh [path/to/swiftc]   (or SWIFTC=...)
@@ -19,8 +19,14 @@ struct MidiNote: Codable, Equatable, Identifiable, Hashable {
     var lengthBeats: Double
     var velocity: Int = 100
     var chance: Double? = nil
+    var channel: UInt8? = nil
     var endBeats: Double { startBeats + lengthBeats }
     static let minimumLengthBeats = 1.0 / 16
+}
+struct MidiControl: Codable, Equatable, Hashable {
+    var beat: Double
+    var controller: Int
+    var value: Int
 }
 struct Region: Equatable, Identifiable {
     var id: UUID = UUID()
@@ -32,6 +38,7 @@ struct Region: Equatable, Identifiable {
     var looped = false
     var loopLengthBeats: Double = 0
     var notes: [MidiNote] = []
+    var controls: [MidiControl] = []
     var swing: Double = 0
     var swingStep: Double = 0.25
     var muted = false
@@ -42,6 +49,7 @@ cat > "$work/main.swift" <<'SWIFT'
 import Foundation
 var passed = 0, failed: [String] = []
 BeatGridSelfTest.run { ok, msg in if ok { passed += 1 } else { failed.append(msg) } }
+StepSequencerRowsSelfTest.run { ok, msg in if ok { passed += 1 } else { failed.append(msg) } }
 print("step sequencer grid: \(passed) passed, \(failed.count) failed")
 for f in failed { print("  FAIL " + f) }
 if !failed.isEmpty { exit(1) }
@@ -68,21 +76,35 @@ awk '/func deleteInTracksArea/,/^    }$/' "$app/Model/Session+Notes.swift" | gre
 grep -q 'sequencerMainID(for: id) == id, selectedRegionID != nil' "$app/Model/TrackSelection.swift" ||
   { echo "FAIL R SEQ DELETE: a tap on a sequencer's stack header must end the clip pick so Delete takes the stack"; exit 1; }
 echo "Delete takes picked clips first (lane clips too), spares a sequencer whose lane is in hand; its stack header takes the whole sequencer"
-# R SEQ NAMES: every lane's full name shows in its own bar across the lane, above the keys; the
-# pad's plate (ROLL, VOL / PAN, lamp) never carries the name, so knobs can't cut it short.
+# R SEQ NAMES: each lane's header reads, left to right: lamp, subrow chevron, track icon, full
+# name (it shrinks to fit, never cut by the knobs), then M / S and the compact controls. One row
+# height for every lane (no separate name bar).
 view="$app/Editors/BeatSequencerView.swift"
-grep -q 'nameBar(row, selected: selected, color: color, source: source)' "$view" ||
-  { echo "FAIL R SEQ NAMES: each lane must show its name bar above its keys"; exit 1; }
-grep -q 'static let laneHeight: CGFloat = nameBarHeight + laneRowHeight' "$view" ||
-  { echo "FAIL R SEQ NAMES: one lane height for every lane (name bar + row)"; exit 1; }
-awk '/private func laneHeader/,/^    }$/' "$view" | grep -q 'Text(row.name)' &&
-  { echo "FAIL R SEQ NAMES: the lane pad must not carry the name (it is cut short there)"; exit 1; }
-echo "lane names: full, in a bar across each lane"
+header=$(awk '/private func laneHeader/,/^    }$/' "$view")
+order=$(printf '%s\n' "$header" | grep -n -e 'BeatLaneLamp(' -e 'toggleRowExpanded' -e 'AltTrackIcon.name(row)' -e 'Text(row.name)' -e 'BeatLaneStrip(' | cut -d: -f1 | tr '\n' ' ')
+first=$(printf '%s\n' "$header" | grep -n 'BeatLaneLamp(' | cut -d: -f1)
+chev=$(printf '%s\n' "$header" | grep -n 'toggleRowExpanded' | cut -d: -f1)
+icon=$(printf '%s\n' "$header" | grep -n 'AltTrackIcon.name(row)' | cut -d: -f1)
+name=$(printf '%s\n' "$header" | grep -n 'Text(row.name)' | cut -d: -f1)
+strip=$(printf '%s\n' "$header" | grep -n 'BeatLaneStrip(' | cut -d: -f1)
+{ [ -n "$first" ] && [ -n "$chev" ] && [ -n "$icon" ] && [ -n "$name" ] && [ -n "$strip" ] &&
+  [ "$first" -lt "$chev" ] && [ "$chev" -lt "$icon" ] && [ "$icon" -lt "$name" ] && [ "$name" -lt "$strip" ]; } ||
+  { echo "FAIL R SEQ NAMES: lane header order must be lamp, chevron, icon, name, M/S (got lines: $order)"; exit 1; }
+printf '%s\n' "$header" | grep -q 'minimumScaleFactor' ||
+  { echo "FAIL R SEQ NAMES: the lane name must shrink to fit rather than be cut short"; exit 1; }
+grep -q 'static let laneHeight: CGFloat = laneRowHeight' "$view" ||
+  { echo "FAIL R SEQ NAMES: one lane height for every lane"; exit 1; }
+grep -q 'nameBar(' "$view" &&
+  { echo "FAIL R SEQ NAMES: the separate name bar is gone; the name lives in the header"; exit 1; }
+awk '/^struct BeatLaneStrip/,/^}$/' "$view" | grep -n -e 'switchKey("M"' -e 'ColorKnob(' | head -1 | grep -q 'switchKey("M"' ||
+  { echo "FAIL R SEQ NAMES: M and S come before the compact VOL / PAN controls"; exit 1; }
+echo "lane header: lamp, chevron, icon, full name, M / S, then VOL / PAN"
 # R SEQ LANE M/S: every lane has M and S, the same track switches as its header and strip.
 awk '/^struct BeatLaneStrip/,/^}$/' "$view" | grep -q 'switchKey("M", lit: live.mute, color: Analog.audioBlue, name: "Mute", flashing: live.implicitMute \&\& !live.mute) { session.setMute(rowID, !live.mute) }' ||
   { echo "FAIL R SEQ LANE M/S: each lane needs an M key on its track's mute"; exit 1; }
 awk '/^struct BeatLaneStrip/,/^}$/' "$view" | grep -q 'switchKey("S", lit: live.solo, color: Analog.vocalAmber, name: "Solo", safe: live.soloSafe) { session.pressSolo(rowID) }' ||
   { echo "FAIL R SEQ LANE M/S: each lane needs an S key on its track's solo"; exit 1; }
 echo "lane Mute and Solo: on every lane, the track's own switches"
-"$swiftc" -O "$work/stubs.swift" "$app/Model/BeatGrid.swift" "$app/Tests/BeatGridSelfTest.swift" "$work/main.swift" -o "$work/seq"
+"$swiftc" -O "$work/stubs.swift" "$app/Model/BeatGrid.swift" "$app/Model/StepSequencerRows.swift" \
+  "$app/Tests/BeatGridSelfTest.swift" "$app/Tests/StepSequencerRowsSelfTest.swift" "$work/main.swift" -o "$work/seq"
 "$work/seq"
