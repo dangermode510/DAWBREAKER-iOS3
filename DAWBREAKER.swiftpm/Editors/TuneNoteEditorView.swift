@@ -25,13 +25,22 @@ import SwiftUI
 //              Every tool but SELECT and SPLIT drags a box on empty space; a tap on empty space
 //              lets the notes go. Shift adds to the pick.
 //   HUD        The picked notes' own controls float just under them (Editors/NoteHUD.swift):
-//              pitch to the cent, drift, vibrato, level, formant, length, time, semitone steps,
+//              pitch to the cent, fine cents, drift (start and end too), vibrato, level, formant,
+//              length, time, semitone steps,
 //              To note, Straight, No vibrato, Join, Split, Reset.
 //   Keys       UNDO · REDO · SNAP · CORRECT (centre and straighten, by amounts) · QUANTIZE (to
 //              the grid) · A/B (hear the recording as it was) · DETECT AGAIN (the whole track).
 //   Keyboard   (the page touched last) ↑ ↓ a semitone (the next snap step), ⇧ an octave, ⌥ 10
 //              cents; ← → the note before / after (⇧ adds it); ⌥ ← → nudges 10 ms; ⌘A every note.
-// PITCHLINE's NOTES page wears PITCHLINE's crimson; TUNE's keeps the shell's accent.
+//   Hot spots  zoomed in, a picked or pointed-at note shows six spots on its block (SELECT and
+//              PITCH · TIME): drift in and out at the top corners, Fine pitch top middle, Level
+//              bottom left, Vibrato bottom middle, Formant bottom right; drag one up or down.
+//   Menu       right-click (Control-click, two-finger tap) on notes: To Note, the Reset items
+//              (original pitch, drift, vibrato, formant, gain, timing, all), Split at Playhead,
+//              Join, Create MIDI Track from Flex Pitch Data.
+// PITCHLINE's NOTES page wears PITCHLINE's crimson; TUNE's keeps the shell's accent. The audio
+// editor's Flex Pitch (Model/FlexPitch.swift) shows this editor for the track itself
+// (`init(trackID:)`), starting where the waveform view was.
 //
 // Two fingers (or the trackpad) scroll; pinch zooms time sideways and the rows up and down.
 // Drags change the screen live and commit one undo step when the finger lifts; the engine then
@@ -66,6 +75,13 @@ enum NoteSnap: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+/// Whose notes the editor shows: a TUNE or PITCHLINE instance's track (its NOTES page), or an
+/// audio track straight from the audio editor (Flex Pitch).
+enum NoteEditorSource: Equatable {
+    case plugin(UUID)
+    case track(UUID)
+}
+
 private struct FloatingWindowShieldKey: EnvironmentKey { static let defaultValue: UUID? = nil }
 extension EnvironmentValues {
     /// The gesture shield of the floating window a view is drawn in (its two-finger scrolls pass it).
@@ -78,9 +94,11 @@ extension EnvironmentValues {
 struct TuneNoteEditorView: View {
     /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
     @State private var pressGate = PressGate()
-    let instanceID: UUID
+    let source: NoteEditorSource
 
-    init(instanceID: UUID) { self.instanceID = instanceID }
+    init(instanceID: UUID) { source = .plugin(instanceID) }
+    /// Flex Pitch: the track's own notes, in the audio editor.
+    init(trackID: UUID) { source = .track(trackID) }
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -111,7 +129,7 @@ struct TuneNoteEditorView: View {
     @State private var hudHidden = false
     @State private var hudMore = false
     /// The HUD's size as last laid out (it starts at its usual size, so it opens in place).
-    @State private var hudSize = CGSize(width: 372, height: 150)
+    @State private var hudSize = CGSize(width: 432, height: 150)
     /// The arrow keys and ⌘A while this page was touched last (Session.noteKeys).
     @State private var keys = NoteKeyRoute()
     /// The notes' area (for bringing a note into view from the keyboard).
@@ -122,19 +140,33 @@ struct TuneNoteEditorView: View {
     @State private var asked: Set<UUID> = []
     /// The clips' loudness, for the notes' bodies (worked out once, not on every frame).
     @State private var loudness = NoteLoudnessCache()
+    /// The note under the pointer (its hot spots show while zoomed in).
+    @State private var hover: NoteRef? = nil
 
     static let keyboardWidth: CGFloat = 46
     static let rulerHeight: CGFloat = 18
     static let lowestPitch = 24.0, highestPitch = 96.0
 
-    private var channel: Track? { session.noteTuneChannel(instanceID) }
-
-    /// PITCHLINE's crimson on its own NOTES page; the shell's accent on TUNE's.
-    private var accent: Color {
-        session.isPitchLine(instanceID) ? FaceAccent.pitchLine.color(paletteWatch) : paletteWatch.accent
+    private var channel: Track? {
+        switch source {
+        case .plugin(let id): return session.noteTuneChannel(id)
+        case .track(let id): return session.project.track(id)
+        }
     }
+
+    private var isPitchLine: Bool {
+        if case .plugin(let id) = source { return session.isPitchLine(id) }
+        return false
+    }
+    private var isFlex: Bool {
+        if case .track = source { return true }
+        return false
+    }
+
+    /// PITCHLINE's crimson on its own NOTES page; the shell's accent on TUNE's and Flex Pitch.
+    private var accent: Color { isPitchLine ? FaceAccent.pitchLine.color(paletteWatch) : paletteWatch.accent }
     /// Writing on an accent fill.
-    private var accentInk: Color { session.isPitchLine(instanceID) ? Color.white : paletteWatch.accentInk }
+    private var accentInk: Color { isPitchLine ? Color.white : paletteWatch.accentInk }
     private var ink: Color { paletteWatch.textPrimary }
     private var inkSoft: Color { paletteWatch.textSecondary }
 
@@ -152,6 +184,9 @@ struct TuneNoteEditorView: View {
                 } else {
                     roll(channel: channel, regions: regions)
                 }
+            } else if isFlex {
+                message("FLEX PITCH WORKS ON AUDIO TRACKS",
+                        "Select an audio track and open its editor to see and edit the notes of its recordings.")
             } else {
                 message("NOTES WORK ON AUDIO TRACKS",
                         "Put PITCHLINE or TUNE on an audio track to see and edit the notes of its recordings.")
@@ -159,7 +194,11 @@ struct TuneNoteEditorView: View {
         }
         .background(paletteWatch.panel)
         .onAppear { detectMissing(); takeKeys() }
-        .onDisappear { if session.noteKeys === keys { session.noteKeys = nil } }
+        .onDisappear {
+            if session.noteKeys === keys { session.noteKeys = nil }
+            // Flex Pitch off: the waveform comes back where the notes were.
+            if isFlex && placed { session.audioEditor.scrollBeats = scrollBeats }
+        }
         .onChange(of: selection) { _ in hudHidden = false }
         .onChange(of: session.structureVersion) { _ in detectMissing() }
     }
@@ -360,6 +399,10 @@ struct TuneNoteEditorView: View {
                             twoFingers = on
                             if on { cancelDrag() }
                         }, shieldID: shieldID))
+                        // The pointer's note shows its hot spots; a right-click picks the note under it first.
+                        .onContinuousHover { hoverMoved($0, items: items) }
+                        .onDAWContextMenuOpen { p in pickForMenu(p, items: items) }
+                        .dawContextMenu { notesMenu }
                         .accessibilityElement()
                         .accessibilityLabel("Notes of \(channel.name)")
                         .accessibilityValue(selection.isEmpty ? "No notes selected" : "\(ParameterDisplay.count(selection.count, "note")) selected")
@@ -391,7 +434,11 @@ struct TuneNoteEditorView: View {
     private func placeOnce(items: [NoteItem], regions: [Region], height: CGFloat) {
         guard !placed, !items.isEmpty else { return }
         placed = true
-        if let first = regions.first { scrollBeats = max(0, first.startBeats - 1) }
+        if isFlex {
+            // Where the waveform view was, at its zoom (inside this roll's range).
+            scrollBeats = max(0, session.audioEditor.scrollBeats)
+            pointsPerBeat = min(600, max(8, session.audioEditor.pointsPerBeat))
+        } else if let first = regions.first { scrollBeats = max(0, first.startBeats - 1) }
         let pitches = items.map(\.note.targetPitch)
         if let lo = pitches.min(), let hi = pitches.max() {
             let mid = (lo + hi) / 2
@@ -542,8 +589,41 @@ struct TuneNoteEditorView: View {
                         .foregroundColor(selected ? accentInk : Color.black.opacity(0.75))
                     layer.draw(name, at: CGPoint(x: max(r.minX, band.minX) + 4, y: r.midY), anchor: .leading)
                 }
+                if spotsShown(it, rect: r) { drawSpots(&layer, rect: r) }
             }
         }
+    }
+
+    /// The six hot spots on a picked or pointed-at note while zoomed in (SELECT, PITCH · TIME).
+    private func spotsShown(_ it: NoteItem, rect r: CGRect) -> Bool {
+        guard tool == .select || tool == .main, FlexHotSpot.shown(on: r) else { return false }
+        return selection.contains(it.ref) || hover == it.ref
+    }
+
+    private func drawSpots(_ ctx: inout GraphicsContext, rect r: CGRect) {
+        let fill = paletteWatch.panel
+        for spot in FlexHotSpot.allCases {
+            let c = spot.point(in: r)
+            let dot = Path(ellipseIn: CGRect(x: c.x - 3.5, y: c.y - 3.5, width: 7, height: 7))
+            ctx.fill(dot, with: .color(fill))
+            ctx.stroke(dot, with: .color(accent), lineWidth: 1.5)
+        }
+    }
+
+    /// The hot spot under `p` on a note that shows its spots.
+    private func spotHit(_ p: CGPoint, items: [NoteItem]) -> (NoteItem, FlexHotSpot)? {
+        for it in items.reversed() {
+            let r = rect(it)
+            guard p.x >= x(it.lo), p.x <= x(it.hi), spotsShown(it, rect: r), let s = FlexHotSpot.at(p, in: r) else { continue }
+            return (it, s)
+        }
+        return nil
+    }
+
+    private func hoverMoved(_ phase: HoverPhase, items: [NoteItem]) {
+        var now: NoteRef? = nil
+        if case .active(let p) = phase, drag == nil, let it = hit(p, items: items) { now = it.ref }
+        if now != hover { hover = now }
     }
 
     /// The note's body: as thick as the audio is loud along it (the clip's loudness, worked out
@@ -648,7 +728,7 @@ struct TuneNoteEditorView: View {
     // MARK: Gestures on the notes
 
     struct NoteDrag {
-        enum Mode { case undecided, pitch, time, length, lengthStart, value, marquee, split }
+        enum Mode: Equatable { case undecided, pitch, time, length, lengthStart, value, marquee, split, spot(FlexHotSpot) }
         var mode: Mode
         var item: NoteItem?
         /// The notes being changed and their values when the drag began.
@@ -667,7 +747,14 @@ struct TuneNoteEditorView: View {
         if drag == nil {
             takeKeys()
             let p = g.startLocation
-            if let it = hit(p, items: items) {
+            if let spotted = spotHit(p, items: items) {
+                // A hot spot: that control on this note (and the other picked ones).
+                let (it, spot) = spotted
+                if !selection.contains(it.ref) {
+                    if session.shiftHeld { selection.insert(it.ref) } else { selection = [it.ref] }
+                }
+                drag = NoteDrag(mode: .spot(spot), item: it, start: currentNotes(selection), origin: p)
+            } else if let it = hit(p, items: items) {
                 if !selection.contains(it.ref) {
                     if session.shiftHeld { selection.insert(it.ref) } else { selection = [it.ref] }
                 }
@@ -702,6 +789,7 @@ struct TuneNoteEditorView: View {
         case .length: applyLength(d, dx: dx, live: true)
         case .lengthStart: applyLengthStart(d, dx: dx, live: true)
         case .value: applyValue(d, dy: dy, live: true)
+        case .spot(let spot): applySpot(d, spot, dy: dy, live: true)
         case .undecided, .split: break
         }
     }
@@ -731,6 +819,9 @@ struct TuneNoteEditorView: View {
             let f = (sec - n.targetStart) / max(n.targetEnd - n.targetStart, 1e-9)
             let at = n.start + min(max(f, 0), 1) * n.duration
             session.editNotes(clipID: it.ref.clipID, "Split Note") { doc in _ = doc.split(it.ref.noteID, at: at) }
+        case .spot(let spot):
+            if tapped { session.cancelLiveEdit(); return }
+            applySpot(d, spot, dy: dy, live: false)
         case .undecided, .length, .lengthStart, .value, .pitch, .time:
             if tapped, let it = d.item {
                 if let last = lastTap, last.ref == it.ref, Date().timeIntervalSince(last.at) < 0.35 {
@@ -859,6 +950,43 @@ struct TuneNoteEditorView: View {
         case .level: write(d, "Note Level", live: live) { s, n in n.gain = s.gain + up / 6 }
         default: break
         }
+    }
+
+    /// A hot spot dragged up (more) or down (less), from each note's own value (fine key: a fifth as fast).
+    private func applySpot(_ d: NoteDrag, _ spot: FlexHotSpot, dy: CGFloat, live: Bool) {
+        let delta = -Double(dy) * spot.perPoint * (KnobTurn.fineKeyDown ? 0.2 : 1)
+        let p = spot.param
+        write(d, "Note \(p.rawValue)", live: live) { s, n in p.apply(p.value(s) + delta, from: s, primary: s, to: &n) }
+    }
+
+    // MARK: The notes' right-click menu
+
+    /// A right-click on a note that isn't picked picks it alone (a picked one keeps the pick).
+    private func pickForMenu(_ p: CGPoint, items: [NoteItem]) {
+        guard let it = hit(p, items: items), !selection.contains(it.ref) else { return }
+        selection = [it.ref]
+    }
+
+    @ViewBuilder private var notesMenu: some View {
+        let none = selection.isEmpty
+        Button(none ? "To Note (Every Note)" : "To Note") { snapTargets() }
+        Divider()
+        ForEach(NoteReset.allCases) { r in
+            Button(none ? "\(r.rawValue) (Every Note)" : r.rawValue) { session.resetNotes(targets(), r) }
+        }
+        Divider()
+        Button("Split at Playhead") { splitAtPlayhead() }.disabled(selection.count != 1)
+        Button("Join") { join() }.disabled(selection.count < 2)
+        Divider()
+        Button("Create MIDI Track from Flex Pitch Data") {
+            if let channel { session.createMIDITrackFromFlexPitch(channel.id, pickedOnly: false) }
+        }
+    }
+
+    /// To Note on the picked notes (every note when none are picked).
+    private func snapTargets() {
+        let mask = scaleMask
+        session.editNotes(targets(), "Snap Pitch") { doc, _, ids in doc.snapPitch(ids, mask: mask) }
     }
 
     // MARK: Actions

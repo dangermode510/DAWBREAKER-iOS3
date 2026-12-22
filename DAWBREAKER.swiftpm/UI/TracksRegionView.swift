@@ -296,6 +296,12 @@ struct RegionView: View {
                     session.splitRegion(trackID: track.id, atBeat: map.beat(at: e.location.x))
                 }
             })
+            // Double-click (double-tap) with the Pointer opens the clip in the editor (E's editor).
+            .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { _ in
+                guard session.activeTool(.tracks) == .pointer, session.activeTrackTool == .pointer, !session.shiftHeld,
+                      !session.trackSelectMode, !session.touchScrollActive, !session.touchPinchActive, !PressDown.multiTouched else { return }
+                session.openClipInEditor(trackID: track.id, regionID: region.id)
+            })
             .position(x: drawnX + lo + sw / 2, y: h / 2 + (dragMode == .copy ? 0 : dragDY) + follow.height)
             gainSliderLayer(height: h)
 

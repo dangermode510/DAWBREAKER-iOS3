@@ -8,6 +8,38 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-22): Flex Pitch in the audio editor
+
+- **Flex Pitch** edits a recording note by note right in the audio editor. Open the editor on an
+  audio track (E, or double-click the clip), tap the **Flex** key (⌘F) and pick **Flex Pitch** in
+  the mode menu beside it. The track's notes are found once and drawn as pitch blocks on a piano
+  roll, each with the pitch line the voice actually sang.
+- **Pitch block:** drag a note up or down to move it a semitone at a time (snap SEMITONE / SCALE /
+  OFF); drag sideways to move it in time, drag an edge to make it longer or shorter.
+- **Hot spots:** zoom in on a picked note (or point at it) and six spots show on its block. Drag
+  them up or down: **Drift In** and **Drift Out** at the top corners tame or exaggerate the scoop
+  into the note and the fall out of it, **Fine** pitch at the top middle sets how sharp or flat it
+  sits inside its semitone, **Level** (gain) bottom left, **Vibrato** bottom middle (flatten it or
+  deepen it), **Formant** bottom right (smaller and brighter, or bigger and darker).
+- The note HUD under the picked notes has the same controls as rings: Pitch, the new **Fine**
+  ring (cents) and Drift up front, Drift In and Drift Out under More. The NOTES pages of
+  PITCHLINE and TUNE get them too.
+- **Split and join:** the SPLIT (scissors) tool cuts a note where you tap; the scoop stays on the
+  first half and the fall on the second. Join puts picked notes back together.
+- **Right-click** (Control-click, two-finger tap) on notes: To Note, Revert to Original Pitch,
+  Reset Pitch Drift, Reset Vibrato, Reset Formant, Reset Gain, Reset Timing, Reset All Edits, Split
+  at Playhead, Join, and **Create MIDI Track from Flex Pitch Data**.
+- **Create MIDI Track from Flex Pitch Data** (also in the Flex mode menu and Functions › Edit)
+  puts every note, as edited, on a new MIDI track (with MS26) under the audio track, ready to double
+  the line with a synth or bass. Velocity follows how loud each note was.
+- **Partial correction:** CORRECT moves notes part of the way to the nearest note (CENTRE) and
+  straightens their drift part of the way (STRAIGHTEN). Partial amounts usually sound more natural
+  than snapping every note dead on.
+- The Flex Time modes in the same menu (Slice, Monophonic, Polyphonic, Speed) keep the waveform and
+  set how the track's regions stretch.
+- Works best on one voice or instrument at a time (vocals, leads, bass, horns); chords, choirs and
+  drum buses don't break into single notes.
+
 ## What changed (2026-12-22): Right mouse button as a tool
 
 - **Settings › View › Mouse › Right Mouse Button** sets what the mouse's right button (and a

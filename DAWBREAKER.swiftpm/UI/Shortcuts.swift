@@ -162,6 +162,7 @@ enum ShortcutTable {
         Shortcut(.transport, "Mute / Unmute (all tracks)", "m", [.control, .option, .command], label: "Ctrl-Opt-Cmd-M"),
         Shortcut(.transport, "Mute (selected track)", "m", label: "M"),
         Shortcut(.transport, "Editor (Piano Roll / Audio)", "e", label: "E"),
+        Shortcut(.transport, "Flex View (audio editor)", "f", .command, label: "Cmd-F"),
         Shortcut(.transport, "Browser (Library)", "y", label: "Y"),
         Shortcut(.transport, "Inspector (selected track)", "i", label: "I"),
         Shortcut(.transport, "Play Surfaces (Keyboard)", "p", label: "P"),
@@ -362,6 +363,14 @@ struct ShortcutLayer: View {
         case "Fader (Inspector channel strip)": session.toggleFader()
         case "Play Surfaces (Keyboard)": session.togglePlaySurface()
         case "Editor (Piano Roll / Audio)": session.toggleEditor()
+        // ⌘F: Flex on / off in the audio editor (opens it on the selected audio track first).
+        case "Flex View (audio editor)":
+            guard let id = session.selectedChannelID, session.project.track(id)?.kind == .audio else {
+                session.flash("SELECT AN AUDIO TRACK FOR FLEX"); return
+            }
+            // A closed editor opens with Flex on (left on when it already was).
+            if !session.editorOpen { session.showEditor(); if session.audioEditor.flexOn { return } }
+            session.toggleAudioFlex(id)
         case "Save Project": session.save(); session.flash("SAVED")
         case "Browser (Library)": session.toggleBrowser()
         case "Inspector (selected track)": session.toggleInspector()

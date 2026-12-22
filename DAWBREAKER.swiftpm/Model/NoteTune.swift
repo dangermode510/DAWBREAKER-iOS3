@@ -11,6 +11,8 @@ import Foundation
 //
 //   pitch    semitones added to the note (the whole pitch line moves with it)
 //   drift    how much of the slow wander round the centre is kept (1 as sung, 0 dead straight)
+//   driftIn  the same at the note's start only (the scoop into it): 0 tames it, 2 exaggerates it
+//   driftOut the same at the note's end (the fall or slide out of it)
 //   vibrato  how deep the fast wobble is (1 as sung, 0 none, 2 twice as deep)
 //   formant  the voice's character moved up or down without moving the pitch (semitones)
 //   level    the note's own gain (dB)
@@ -39,6 +41,10 @@ struct TunedNote: Codable, Equatable, Hashable, Identifiable {
     // Edits (all neutral as detected)
     var pitchShift: Double = 0
     var drift: Double = 1
+    /// The movement at the note's start and end (scoops and falls), as a factor on what the
+    /// other edits leave: 1 as sung, 0 straight, 2 twice as wide. Eased in over `TunedNote.edgeSeconds`.
+    var driftIn: Double = 1
+    var driftOut: Double = 1
     var vibrato: Double = 1
     var formant: Double = 0
     var gain: Double = 0
@@ -46,6 +52,9 @@ struct TunedNote: Codable, Equatable, Hashable, Identifiable {
     var stretch: Double = 1
 
     static let driftRange = 0.0...1.5
+    static let driftEdgeRange = 0.0...2.0
+    /// How far into (out of) a note its start (end) drift reaches: 120 ms, at most a third of it.
+    static let edgeSeconds = 0.12
     static let vibratoRange = 0.0...2.0
     static let formantRange = -12.0...12.0
     static let gainRange = -30.0...12.0
@@ -64,11 +73,12 @@ struct TunedNote: Codable, Equatable, Hashable, Identifiable {
     /// Pitch, drift, vibrato or formant edited: the note is re-synthesised.
     var soundEdited: Bool {
         abs(pitchShift) > 1e-6 || abs(drift - 1) > 1e-6 || abs(vibrato - 1) > 1e-6 || abs(formant) > 1e-6
+            || abs(driftIn - 1) > 1e-6 || abs(driftOut - 1) > 1e-6
     }
     var timeEdited: Bool { abs(move) > 1e-6 || abs(stretch - 1) > 1e-6 }
 
     mutating func resetEdits() {
-        pitchShift = 0; drift = 1; vibrato = 1; formant = 0; gain = 0; move = 0; stretch = 1
+        pitchShift = 0; drift = 1; driftIn = 1; driftOut = 1; vibrato = 1; formant = 0; gain = 0; move = 0; stretch = 1
     }
 
     /// The performed pitch at file second `t` (nil outside the note or where it has none).
@@ -112,15 +122,40 @@ struct TunedNote: Codable, Equatable, Hashable, Identifiable {
         let slow = slowLine(hop: hop)
         return cents.indices.map { i in
             guard cents[i] != 0, let s = slow[i] else { return nil }
-            return edited(raw: Double(cents[i]) / 100, slow: s)
+            return edited(raw: Double(cents[i]) / 100, slow: s, at: Double(i) * hop)
         }
     }
 
-    /// A performed pitch after the edits: the centre moved by the shift, the drift and the
-    /// vibrato scaled round it.
-    @inline(__always) func edited(raw: Double, slow: Double) -> Double {
-        pitch + pitchShift + drift * (slow - pitch) + vibrato * (raw - slow)
+    /// A performed pitch `at` seconds into the note after the edits: the centre moved by the
+    /// shift, the drift and the vibrato scaled round it, and at the note's start and end the
+    /// whole movement off the centre scaled by the edge's amount (a scoop is quick: part of it
+    /// reads as fast movement, so the edge takes both).
+    @inline(__always) func edited(raw: Double, slow: Double, at u: Double) -> Double {
+        pitch + pitchShift + edgeAmount(at: u) * (drift * (slow - pitch) + vibrato * (raw - slow))
     }
+
+    /// How much of the movement off the centre is kept `u` seconds into the note: `driftIn` at
+    /// the very start and `driftOut` at the very end, each eased back to 1 over the note's edge
+    /// (`edgeSeconds`, at most a third of the note); 1 in between.
+    func edgeAmount(at u: Double) -> Double {
+        let edge = min(TunedNote.edgeSeconds, duration / 3)
+        guard edge > 1e-6, driftIn != 1 || driftOut != 1 else { return 1 }
+        var k = 1.0
+        if u < edge { k *= TunedNote.ease(driftIn, 1, u / edge) }
+        let fromEnd = duration - u
+        if fromEnd < edge { k *= TunedNote.ease(driftOut, 1, fromEnd / edge) }
+        return k
+    }
+
+    /// `a` at f = 0 to `b` at f = 1 on a smooth (raised-cosine) curve.
+    @inline(__always) static func ease(_ a: Double, _ b: Double, _ f: Double) -> Double {
+        let x = min(max(f, 0), 1)
+        let w = 0.5 - 0.5 * cos(Double.pi * x)
+        return a + (b - a) * w
+    }
+
+    /// How sharp (+) or flat (−) the edited centre sits inside its semitone, in cents.
+    var fineCents: Double { (targetPitch - targetPitch.rounded()) * 100 }
 
     /// The centre a pitch line sings: the median of its middle 60 % (scoops at the ends left out).
     static func centre(of cents: [Int16]) -> Double? {
@@ -215,6 +250,8 @@ struct NoteTuneDoc: Codable, Equatable, Hashable {
         // one keeps its target pitch on both halves.
         a.pitchShift = n.pitchShift == 0 ? 0 : n.targetPitch - a.pitch
         b.pitchShift = n.pitchShift == 0 ? 0 : n.targetPitch - b.pitch
+        // The scoop stays on the first half, the fall on the second.
+        a.driftOut = 1; b.driftIn = 1
         // Timing: the halves keep their place in the stretched note.
         b.move = n.move + (t - n.start) * (n.stretch - 1)
         notes[i] = a
@@ -238,6 +275,7 @@ struct NoteTuneDoc: Codable, Equatable, Hashable {
         }
         j.end = run.last!.end
         j.cents = cents
+        j.driftOut = run.last!.driftOut
         j.pitch = TunedNote.centre(of: cents) ?? j.pitch
         // Notes without a pitch edit join as sung (the sound doesn't change); otherwise the
         // joined note takes the first one's target pitch.
@@ -327,9 +365,31 @@ struct NoteTuneDoc: Codable, Equatable, Hashable {
 }
 
 extension TunedNote {
+    /// Notes saved before an edit existed open with that edit neutral.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        start = try c.decode(Double.self, forKey: .start)
+        end = try c.decode(Double.self, forKey: .end)
+        pitch = try c.decode(Double.self, forKey: .pitch)
+        cents = try c.decodeIfPresent([Int16].self, forKey: .cents) ?? []
+        level = try c.decodeIfPresent(Float.self, forKey: .level) ?? -12
+        pitchShift = try c.decodeIfPresent(Double.self, forKey: .pitchShift) ?? 0
+        drift = try c.decodeIfPresent(Double.self, forKey: .drift) ?? 1
+        driftIn = try c.decodeIfPresent(Double.self, forKey: .driftIn) ?? 1
+        driftOut = try c.decodeIfPresent(Double.self, forKey: .driftOut) ?? 1
+        vibrato = try c.decodeIfPresent(Double.self, forKey: .vibrato) ?? 1
+        formant = try c.decodeIfPresent(Double.self, forKey: .formant) ?? 0
+        gain = try c.decodeIfPresent(Double.self, forKey: .gain) ?? 0
+        move = try c.decodeIfPresent(Double.self, forKey: .move) ?? 0
+        stretch = try c.decodeIfPresent(Double.self, forKey: .stretch) ?? 1
+    }
+
     mutating func clampEdits(maxMove: Double) {
         pitchShift = min(max(pitchShift, TunedNote.shiftRange.lowerBound), TunedNote.shiftRange.upperBound)
         drift = min(max(drift, TunedNote.driftRange.lowerBound), TunedNote.driftRange.upperBound)
+        driftIn = min(max(driftIn, TunedNote.driftEdgeRange.lowerBound), TunedNote.driftEdgeRange.upperBound)
+        driftOut = min(max(driftOut, TunedNote.driftEdgeRange.lowerBound), TunedNote.driftEdgeRange.upperBound)
         vibrato = min(max(vibrato, TunedNote.vibratoRange.lowerBound), TunedNote.vibratoRange.upperBound)
         formant = min(max(formant, TunedNote.formantRange.lowerBound), TunedNote.formantRange.upperBound)
         gain = min(max(gain, TunedNote.gainRange.lowerBound), TunedNote.gainRange.upperBound)
@@ -344,19 +404,22 @@ extension TunedNote {
 /// by the same amount (a chord stays a chord, a phrase keeps its rhythm); the rest set one value
 /// on all of them.
 enum NoteParam: String, CaseIterable, Identifiable {
-    case pitch = "Pitch", drift = "Drift", vibrato = "Vibrato", level = "Level", formant = "Formant", length = "Length", time = "Time"
+    case pitch = "Pitch", fine = "Fine", drift = "Drift", driftIn = "Drift In", driftOut = "Drift Out", vibrato = "Vibrato",
+         level = "Level", formant = "Formant", length = "Length", time = "Time"
     var id: String { rawValue }
 
     /// The HUD's own rings, and the ones More adds on the right.
-    static let main: [NoteParam] = [.pitch, .drift, .vibrato, .level]
-    static let more: [NoteParam] = [.formant, .length, .time]
+    static let main: [NoteParam] = [.pitch, .fine, .drift, .vibrato, .level]
+    static let more: [NoteParam] = [.driftIn, .driftOut, .formant, .length, .time]
 
     /// The ring's travel: semitones, 0 … 1.5 / 2 of the movement as sung, dB, semitones, octaves of
     /// length (0 = as sung), seconds.
     var range: ClosedRange<Double> {
         switch self {
         case .pitch: return -12...12
+        case .fine: return -49...49
         case .drift: return TunedNote.driftRange
+        case .driftIn, .driftOut: return TunedNote.driftEdgeRange
         case .vibrato: return TunedNote.vibratoRange
         case .level: return TunedNote.gainRange
         case .formant: return TunedNote.formantRange
@@ -365,15 +428,23 @@ enum NoteParam: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The value as detected (a double tap on the ring puts it back).
-    var neutral: Double { self == .drift || self == .vibrato ? 1 : 0 }
+    /// The value as detected (a double tap on the ring puts it back; Fine: dead on the semitone).
+    var neutral: Double {
+        switch self {
+        case .drift, .driftIn, .driftOut, .vibrato: return 1
+        default: return 0
+        }
+    }
 
     var relative: Bool { self == .pitch || self == .time }
 
     func value(_ n: TunedNote) -> Double {
         switch self {
         case .pitch: return n.pitchShift
+        case .fine: return n.fineCents
         case .drift: return n.drift
+        case .driftIn: return n.driftIn
+        case .driftOut: return n.driftOut
         case .vibrato: return n.vibrato
         case .level: return n.gain
         case .formant: return n.formant
@@ -388,7 +459,10 @@ enum NoteParam: String, CaseIterable, Identifiable {
         switch self {
         case .pitch: n.pitchShift = s.pitchShift + (v - p.pitchShift)
         case .time: n.move = s.move + (v - p.move)
+        case .fine: n.pitchShift = s.targetPitch.rounded() + min(max(v, -49), 49) / 100 - n.pitch
         case .drift: n.drift = v
+        case .driftIn: n.driftIn = v
+        case .driftOut: n.driftOut = v
         case .vibrato: n.vibrato = v
         case .level: n.gain = v
         case .formant: n.formant = v
@@ -401,7 +475,8 @@ enum NoteParam: String, CaseIterable, Identifiable {
     func text(_ v: Double) -> (value: String, unit: String) {
         switch self {
         case .pitch: return (String(format: "%+.2f", v), "st")
-        case .drift, .vibrato: return ("\(Int((v * 100).rounded()))", "%")
+        case .fine: return (String(format: "%+.0f", v), "¢")
+        case .drift, .driftIn, .driftOut, .vibrato: return ("\(Int((v * 100).rounded()))", "%")
         case .level: return (String(format: "%+.1f", v), "dB")
         case .formant: return (String(format: "%+.1f", v), "st")
         case .length: return ("\(Int((pow(2, v) * 100).rounded()))", "%")

@@ -266,6 +266,8 @@ final class Session: ObservableObject {
     let midiKeys = MidiKeyCache()
     /// Clips being analysed or time-stretched by the region menu (Model/ClipAnalysis.swift).
     @Published var analyzingClipIDs: Set<UUID> = []
+    /// Clips whose notes are being found (Session.detectNotes), with what runs when they land.
+    var notesLanded: [UUID: [() -> Void]] = [:]
     /// Region menu › Audio jobs in progress, by region: "STEMS 35 %" (Model/AudioExtraction.swift).
     @Published var regionJobStatus: [UUID: String] = [:]
     /// How far each of those region jobs is, 0 … 1 (drawn as the bar on the clip).

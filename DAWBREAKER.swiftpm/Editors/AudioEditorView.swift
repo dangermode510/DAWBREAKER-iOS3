@@ -24,6 +24,10 @@ import UniformTypeIdentifiers
 //   →|              Follow Playhead: pages with the playhead while playing (saved with the song)
 //   …               zoom, waveform zoom, follow playhead, amplitude scale
 //   ═               editor full screen (tap again to bring every window back)
+//   Flex · mode     Flex on / off (⌘F) and its mode: Flex Pitch shows the track's recordings as
+//                   notes to edit (Model/FlexPitch.swift, Editors/TuneNoteEditorView.swift); a
+//                   Flex Time mode keeps the waveform and sets the regions' Stretch Mode. The
+//                   menu also has Create MIDI Track from Flex Pitch Data.
 // Select mode:      ⬚ Select (tap to leave) · Selection ▾ · Functions ▾ · Cut · Copy · Paste · Delete
 //                   tap regions to add / remove them; drag across the waveform for a time range.
 // Two fingers scroll; pinch horizontally to zoom time, vertically to zoom the waveform. The
@@ -59,7 +63,12 @@ struct AudioEditorView: View {
         VStack(spacing: 0) {
             toolbar
             if let track = session.project.track(trackID) {
-                editorBody(track)
+                if model.showsFlexPitch {
+                    // Flex Pitch: the track's notes, where the waveform view was.
+                    TuneNoteEditorView(trackID: trackID).id(trackID)
+                } else {
+                    editorBody(track)
+                }
             }
         }
         .background(Hardware.surround)
@@ -110,13 +119,16 @@ struct AudioEditorView: View {
 
     private var toolbarRow: some View {
         HStack(spacing: 8) {
-            HStack(spacing: 2) {
-                key("rectangle", lit: !model.showAutomation) { model.showAutomation = false }
-                key("point.topleft.down.to.point.bottomright.curvepath", lit: model.showAutomation) { model.showAutomation.toggle() }
+            flexKeys
+            if !model.showsFlexPitch {
+                HStack(spacing: 2) {
+                    key("rectangle", lit: !model.showAutomation) { model.showAutomation = false }
+                    key("point.topleft.down.to.point.bottomright.curvepath", lit: model.showAutomation) { model.showAutomation.toggle() }
+                }
+                .padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
+                if model.selectMode { selectRow } else { toolRow }
+                snapMenu
             }
-            .padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
-            if model.selectMode { selectRow } else { toolRow }
-            snapMenu
             // Follow Playhead (Catch): the editor pages with the playhead while playing.
             key("arrow.right.to.line", lit: model.follow) { model.follow.toggle() }
                 .accessibilityLabel("Follow playhead")
@@ -134,6 +146,31 @@ struct AudioEditorView: View {
         .padding(.horizontal, 10)
         .fixedSize(horizontal: true, vertical: false)
         .frame(height: 44)
+    }
+
+    /// Flex on / off and the mode menu (Flex Pitch, the Flex Time modes, Create MIDI Track).
+    private var flexKeys: some View {
+        HStack(spacing: 2) {
+            key("waveform.path.ecg", lit: model.flexOn) { session.toggleAudioFlex(trackID) }
+                .accessibilityLabel("Flex")
+                .accessibilityValue(model.flexOn ? "On, \(model.flexMode.label)" : "Off")
+            Menu {
+                flexModeButton(.pitch)
+                Section("Flex Time") {
+                    ForEach(FlexEditorMode.timeModes) { flexModeButton($0) }
+                }
+                Divider()
+                Button("Create MIDI Track from Flex Pitch Data") { session.createMIDITrackFromFlexPitch(trackID) }
+            } label: { menuLabel(model.flexMode.short) }
+            .accessibilityLabel("Flex mode: \(model.flexMode.label)")
+        }
+        .padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
+    }
+
+    private func flexModeButton(_ m: FlexEditorMode) -> some View {
+        Button { session.setAudioFlexMode(m, trackID: trackID) } label: {
+            if model.flexOn && model.flexMode == m { MenuCheckedLabel(m.label) } else { Text(m.label) }
+        }
     }
 
     private var toolRow: some View {
@@ -230,6 +267,8 @@ struct AudioEditorView: View {
             Button(targets.allSatisfy(\.looped) && !none ? "Loop Off" : "Loop On") { session.audioSetLooped(trackID, !(targets.allSatisfy(\.looped))) }.disabled(none)
             Button("Join") { session.audioJoin(trackID) }.disabled(targets.count < 2)
             Button("Bounce in Place…") { if let r = targets.first { session.openBounceInPlace(regionID: r.id, trackID: trackID, regionIDs: targets.map(\.id)) } }.disabled(none)
+            Divider()
+            Button("Create MIDI Track from Flex Pitch Data") { session.createMIDITrackFromFlexPitch(trackID) }
         }
         Menu("Cycle") {
             Button("Set Cycle to Selection") { session.audioCycleToSelection(trackID) }.disabled(none && model.range == nil)

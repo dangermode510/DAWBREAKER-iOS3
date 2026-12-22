@@ -11,9 +11,11 @@ import SwiftUI
 //            a semitone (the next note of the key's scale under SCALE snap), To note (centre on
 //            the nearest note), More (widens the same HUD to the right), ✕ (hides it until the
 //            next pick).
-//   Rings    Pitch (semitones, to the cent), Drift, Vibrato, Level; More adds Formant, Length,
-//            Time. Drag up or down; double-tap puts the value as detected back. Pitch and Time
-//            move every selected note by the same amount.
+//   Rings    Pitch (semitones, to the cent), Fine (cents inside the semitone), Drift, Vibrato,
+//            Level; More adds Drift In and Drift Out (the scoop into the note and the fall out of
+//            it), Formant, Length, Time. Drag up or down; double-tap puts the value as detected
+//            back (Fine: dead on the semitone). Pitch and Time move every selected note by the
+//            same amount.
 //   Switches Straight (drift off), No vibrato; keys Join (two or more notes), Split (at the
 //            playhead, when it crosses the note), Reset.
 //
@@ -123,7 +125,7 @@ struct NoteHUD: View {
                 .fingerTouch()
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(more ? "Hide formant, length and time" : "Formant, length and time")
+            .accessibilityLabel(more ? "Hide drift in and out, formant, length and time" : "Drift in and out, formant, length and time")
             Button(action: actions.close) {
                 Image(systemName: "xmark").font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(palette.textSecondary)

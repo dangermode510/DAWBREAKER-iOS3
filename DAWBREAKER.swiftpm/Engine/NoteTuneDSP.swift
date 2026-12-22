@@ -274,7 +274,7 @@ enum NoteTuneDSP {
                 let x = (t - note.start) / doc.hop
                 let i = min(max(Int(x.rounded()), 0), max(note.cents.count - 1, 0))
                 if !note.cents.isEmpty, let raw = note.performed(at: t, hop: doc.hop), let s = slow[i] {
-                    semis = note.edited(raw: raw, slow: s) - raw
+                    semis = note.edited(raw: raw, slow: s, at: t - note.start) - raw
                 }
                 c.semis[h] = Float(semis)
                 c.formant[h] = Float(note.formant)

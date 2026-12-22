@@ -149,12 +149,20 @@ extension Session {
     }
 
     /// Finds the notes of a clip in the background (one undo step when they land). `again`
-    /// replaces notes found before, and their edits.
-    func detectNotes(clipID: UUID, again: Bool = false) {
+    /// replaces notes found before, and their edits. `done` runs on the main thread once the clip
+    /// has notes (at once when it already had them), never when it can't be read.
+    func detectNotes(clipID: UUID, again: Bool = false, done: (() -> Void)? = nil) {
         guard let clip = project.audioClips.first(where: { $0.id == clipID }) else { return }
-        if !again && clip.noteTune != nil { return }
-        guard !analyzingClipIDs.contains(clipID) else { return }
+        if !again && clip.noteTune != nil { done?(); return }
+        if analyzingClipIDs.contains(clipID) {
+            // Already finding its notes: run `done` with the rest when they land. Another job on
+            // the clip (tempo, stretch) leaves it for now.
+            if notesLanded[clipID] != nil, let done { notesLanded[clipID]?.append(done) }
+            else if done != nil { flash("\(clip.name.uppercased()) IS BUSY: TRY AGAIN IN A MOMENT") }
+            return
+        }
         guard let buffer = engine.clips.buffer(for: clipID) else { flash("\(clip.name.uppercased()) IS NOT LOADED"); return }
+        notesLanded[clipID] = done.map { [$0] } ?? []
         analyzingClipIDs.insert(clipID)
         clipJobs[clipID] = ClipJob(title: "FINDING NOTES", fraction: 0)
         let rate = engine.sampleRate
@@ -183,6 +191,8 @@ extension Session {
                 }
                 self.flash(doc.notes.isEmpty ? "NO NOTES FOUND IN \(clip.name.uppercased())"
                                              : "\(doc.notes.count) NOTES FOUND IN \(clip.name.uppercased())")
+                let waiting = self.notesLanded.removeValue(forKey: clipID) ?? []
+                for w in waiting { w() }
             }
         }
     }

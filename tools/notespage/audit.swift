@@ -241,7 +241,7 @@ for p in NoteParam.allCases {
         if abs(p.value(n) - v) > 1e-9 { ringMiss.append("\(p.rawValue) \(v) reads \(p.value(n))") }
     }
 }
-report("Rings read back what they set (7 rings × 5 places)", ringMiss.isEmpty ? "all" : ringMiss.joined(separator: ", "))
+report("Rings read back what they set (\(NoteParam.allCases.count) rings × 5 places)", ringMiss.isEmpty ? "all" : ringMiss.joined(separator: ", "))
 require(ringMiss.isEmpty, "HUD rings: \(ringMiss)")
 // Pitch and Time move every picked note alike; the rest set one value on all of them.
 var chord = n1; chord.pitchShift = 0.5; chord.move = 0.02
@@ -283,6 +283,113 @@ let covers = zip([[mid], [low], [lowRight], [mid, low]], placed).contains { note
 let gone = NoteHUDPlace.origin(notes: [CGRect(x: 900, y: 10, width: 40, height: 14)], hud: hudBox, area: area)
 report("HUD under / beside right / beside left / under a chord; off screen", placed.map { "(\(Int($0.x)), \(Int($0.y)))" }.joined(separator: " ") + "; \(gone == nil ? "hidden" : "shown")")
 require(!covers && placed[0].y > mid.maxY && placed[1].x > low.maxX && placed[2].x + hudBox.width < lowRight.minX && gone == nil, "HUD place: \(placed)")
+
+print("4. Flex Pitch (Model/FlexPitch.swift): fine pitch, drift in / out, hot spots, resets, MIDI")
+// Fine: the cents inside the semitone, set absolutely on every picked note, heard to the cent.
+var fineNote = n0
+NoteParam.fine.apply(-20, from: n0, primary: n0, to: &fineNote)
+let fineTarget = n0.pitch.rounded() - 0.20
+let fineHeardAt = midi(render(edited(0) { NoteParam.fine.apply(-20, from: $0, primary: $0, to: &$0) }), 0.25, 0.6, near: fineTarget)
+report("Fine −20 ¢ on A3 +30 ¢: target / heard", "\(f(fineNote.targetPitch, 3)) / \(f(fineHeardAt, 3)) (\(f(fineTarget, 3)))")
+require(abs(fineNote.targetPitch - fineTarget) < 1e-9 && abs(fineNote.fineCents + 20) < 1e-9 && abs(fineHeardAt - fineTarget) < 0.03,
+        "Fine: \(fineNote.targetPitch) heard \(fineHeardAt)")
+var fineChord = n1; fineChord.pitchShift = 0.5
+var fineChordSet = fineChord
+NoteParam.fine.apply(10, from: fineChord, primary: n0, to: &fineChordSet)
+require(abs(fineChordSet.fineCents - 10) < 1e-9 && abs(fineChordSet.targetPitch.rounded() - fineChord.targetPitch.rounded()) < 1e-9,
+        "Fine on a second note keeps its semitone: \(fineChordSet.targetPitch)")
+// Drift in / out: a note scooping up 100 ¢ into A3 over 100 ms, then steady, then falling 100 ¢.
+let hop = NoteTuneDoc.standardHop
+var scoopCents: [Int16] = []
+for i in 0..<60 {
+    let t = Double(i) * hop
+    let c: Double = t < 0.1 ? 5600 + 1000 * t : (t > 0.5 ? 5700 - 1000 * (t - 0.5) : 5700)
+    scoopCents.append(Int16(c.rounded()))
+}
+var scoop = TunedNote(start: 0, end: 0.6, pitch: 57, cents: scoopCents)
+func dev(_ n: TunedNote, _ i: Int) -> Double { abs((n.editedLine(hop: hop)[i] ?? 57) - 57) }
+let asSung = (dev(scoop, 1), dev(scoop, 30), dev(scoop, 58))
+scoop.driftIn = 0; scoop.driftOut = 2
+let shaped = (dev(scoop, 1), dev(scoop, 30), dev(scoop, 58))
+report("Scoop / middle / fall off centre: as sung → Drift In 0, Out 200 %",
+       "\(f(asSung.0 * 100, 0)) / \(f(asSung.1 * 100, 0)) / \(f(asSung.2 * 100, 0)) ¢ → \(f(shaped.0 * 100, 0)) / \(f(shaped.1 * 100, 0)) / \(f(shaped.2 * 100, 0)) ¢")
+require(shaped.0 < asSung.0 * 0.15 && abs(shaped.1 - asSung.1) < 1e-9 && shaped.2 > asSung.2 * 1.7 && scoop.soundEdited,
+        "drift in / out: \(asSung) → \(shaped)")
+// The renderer hears them: the E4 note's control line changes at its edges, not in its middle.
+let frames = phrase.count
+let e4 = doc.notes[2]
+var edges = doc; edges.update([e4.id]) { $0.driftIn = 0; $0.driftOut = 2 }
+let plain = NoteTuneDSP.controls(doc: edited(2) { $0.pitchShift = 1e-5 }, frames: frames, sampleRate: rate)
+let shapedC = NoteTuneDSP.controls(doc: edges, frames: frames, sampleRate: rate)
+func hopAt(_ s: Double) -> Int { Int(s * rate) / NoteTuneDSP.controlHop }
+let edgeMoved = abs(shapedC.semis[hopAt(e4.start + 0.03)] - plain.semis[hopAt(e4.start + 0.03)])
+    + abs(shapedC.semis[hopAt(e4.end - 0.03)] - plain.semis[hopAt(e4.end - 0.03)])
+let midMoved = abs(shapedC.semis[hopAt((e4.start + e4.end) / 2)] - plain.semis[hopAt((e4.start + e4.end) / 2)])
+report("E4 Drift In 0 / Out 200 %: control moved at edges / middle", "\(f(Double(edgeMoved) * 100, 1)) / \(f(Double(midMoved) * 100, 2)) ¢")
+require(edgeMoved > 0.02 && midMoved < 0.002, "drift edges in the renderer: edges \(edgeMoved), middle \(midMoved)")
+// Split keeps the scoop on the first half, the fall on the second; join takes the last fall.
+var sd = NoteTuneDoc(); sd.notes = [scoop]
+let halfID = sd.split(scoop.id, at: 0.3)
+require(halfID != nil && sd.notes[0].driftIn == 0 && sd.notes[0].driftOut == 1 && sd.notes[1].driftIn == 1 && sd.notes[1].driftOut == 2,
+        "split drift edges")
+_ = sd.join(Set(sd.notes.map(\.id)))
+require(sd.notes.count == 1 && sd.notes[0].driftIn == 0 && sd.notes[0].driftOut == 2, "join drift edges")
+// Songs saved before drift in / out open with both as sung.
+var legacy = try! JSONSerialization.jsonObject(with: JSONEncoder().encode(n0)) as! [String: Any]
+legacy["driftIn"] = nil; legacy["driftOut"] = nil
+let opened = try? JSONDecoder().decode(TunedNote.self, from: JSONSerialization.data(withJSONObject: legacy))
+require(opened?.driftIn == 1 && opened?.driftOut == 1 && opened?.pitch == n0.pitch && opened?.cents == n0.cents, "old notes decode")
+report("Split / join keep the scoop and the fall; old songs open", "yes")
+// Every Reset item takes off exactly its own edit; Reset All every one.
+var busy = n0
+busy.pitchShift = 2; busy.drift = 0.3; busy.driftIn = 0.2; busy.driftOut = 1.8; busy.vibrato = 0; busy.formant = 3; busy.gain = -6; busy.move = 0.05; busy.stretch = 1.5
+var resetMiss: [String] = []
+for r in NoteReset.allCases {
+    var n = busy; r.apply(to: &n)
+    let ok: Bool
+    switch r {
+    case .pitch: ok = n.pitchShift == 0 && n.formant == 3 && n.gain == -6
+    case .drift: ok = n.drift == 1 && n.driftIn == 1 && n.driftOut == 1 && n.pitchShift == 2
+    case .vibrato: ok = n.vibrato == 1 && n.drift == 0.3
+    case .formant: ok = n.formant == 0 && n.gain == -6
+    case .gain: ok = n.gain == 0 && n.formant == 3
+    case .time: ok = n.move == 0 && n.stretch == 1 && n.pitchShift == 2
+    case .all: ok = !n.isEdited
+    }
+    if !ok || !r.applies(to: busy) || r.applies(to: n) { resetMiss.append(r.rawValue) }
+}
+report("Reset items (\(NoteReset.allCases.count)) each take off their own edit", resetMiss.isEmpty ? "all" : resetMiss.joined(separator: ", "))
+require(resetMiss.isEmpty, "resets: \(resetMiss)")
+// Hot spots: six on a block big enough, each where it belongs, none on a small block.
+let block = CGRect(x: 100, y: 100, width: 160, height: 16)
+let spotsHit = FlexHotSpot.allCases.allSatisfy { FlexHotSpot.at($0.point(in: block), in: block) == $0 }
+let middle = FlexHotSpot.at(CGPoint(x: block.midX, y: block.midY), in: block)
+let small = FlexHotSpot.at(FlexHotSpot.fine.point(in: CGRect(x: 0, y: 0, width: 40, height: 16)), in: CGRect(x: 0, y: 0, width: 40, height: 16))
+let corners = FlexHotSpot.driftIn.point(in: block).y == block.minY && FlexHotSpot.formant.point(in: block).x > block.midX
+    && FlexHotSpot.level.point(in: block).y == block.maxY
+report("Hot spots: each found where drawn / middle of block / small block", "\(spotsHit ? "yes" : "no") / \(middle == nil ? "none" : "hit") / \(small == nil ? "none" : "hit")")
+require(spotsHit && middle == nil && small == nil && corners, "hot spots")
+// Create MIDI Track from Flex Pitch Data: each sung note on its edited semitone, time and length,
+// once per pass, cut to the region; velocity from loudness.
+var midiDoc = doc
+midiDoc.update([ids[0]]) { $0.pitchShift = 2 }        // A3 +30 ¢ → B3 +30 ¢ → MIDI 59
+midiDoc.update([ids[1]]) { $0.move = 0.1 }
+let bps = 2.0 // 120 BPM: two beats a second
+let one = FlexPitchMIDI.notes(midiDoc, beat: { 4 + $0 * bps }, shifts: [0], lo: 4, hi: 4 + 4 * bps)
+let pitches = one.map(\.pitch)
+let c4Moved = one.count > 1 ? one[1].startBeats - (4 + doc.notes[1].start * bps) : 0
+let looped = FlexPitchMIDI.notes(midiDoc, beat: { 4 + $0 * bps }, shifts: [0, 8], lo: 4, hi: 4 + 1.5 * bps + 8)
+report("MIDI notes / pitches / C4 moved 0.1 s (beats) / looped + cut", "\(one.count) / \(pitches) / \(f(c4Moved, 3)) / \(looped.count)")
+require(pitches == [59, 60, 64, 55] && abs(c4Moved - 0.2) < 1e-9 && one.allSatisfy { $0.velocity >= 1 && $0.velocity <= 127 && $0.lengthBeats > 0 },
+        "MIDI: \(one)")
+// Looped twice and cut 1.5 s into the second pass: all four notes of the first, A3 and C4 (cut) of the second.
+require(looped.allSatisfy { $0.startBeats + $0.lengthBeats <= 4 + 1.5 * bps + 8 + 1e-9 && $0.startBeats >= 4 } && looped.count == 6,
+        "MIDI looped/cut: \(looped.map { ($0.pitch, $0.startBeats) })")
+require(FlexPitchMIDI.velocity(levelDB: 0, gainDB: 0) == 127 && FlexPitchMIDI.velocity(levelDB: -48, gainDB: 0) == 1
+        && FlexPitchMIDI.velocity(levelDB: -12, gainDB: -12) == FlexPitchMIDI.velocity(levelDB: -24, gainDB: 0), "MIDI velocity")
+// The mode menu: Flex Pitch shows notes; the four Flex Time modes keep the waveform.
+require(FlexEditorMode.pitch.showsNotes && FlexEditorMode.timeModes.count == 4 && !FlexEditorMode.timeModes.contains { $0.showsNotes },
+        "Flex modes")
 
 print(String(format: "audit took %.0f s", Date().timeIntervalSince(start)))
 if failures.isEmpty { print("notespage: all limits met") } else {

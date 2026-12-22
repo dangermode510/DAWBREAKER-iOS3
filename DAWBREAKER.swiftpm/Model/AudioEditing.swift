@@ -87,6 +87,12 @@ final class AudioEditorModel: ObservableObject {
     @Published var range: ClosedRange<Double>? = nil
     /// Region view (false) or the track's automation under the waveform (true).
     @Published var showAutomation = false
+    /// Flex (the Flex key, ⌘F) and its mode: Flex Pitch shows the track's notes instead of the
+    /// waveform; a Flex Time mode keeps the waveform (Model/FlexPitch.swift).
+    @Published var flexOn = false
+    @Published var flexMode: FlexEditorMode = .pitch
+    /// The editor shows notes (Flex on, mode Flex Pitch).
+    var showsFlexPitch: Bool { flexOn && flexMode.showsNotes }
     /// The zoom and scroll live in their own box (`AEViewBox`): only the ruler, the lane, its
     /// grid, the playhead and the automation lane watch it, so a scroll or zoom step never
     /// redraws the toolbar or the rest of the editor.

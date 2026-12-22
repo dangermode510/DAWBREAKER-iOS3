@@ -70,6 +70,38 @@ import Foundation
         let fmap = NoteTuneRegionMap(region: follow, tempo: 120, clipSeconds: 4)
         check(abs(fmap.beat(at: 2) - 11) < 1e-9, "R NOTE TUNE MAP: Follow Tempo measures the file in its own beats (2 s at 90 BPM = 3 beats)")
 
+        // Flex Pitch in the audio editor (Model/Session+FlexPitch.swift).
+        s.audioEditor.flexOn = false
+        s.toggleAudioFlex(t.id)
+        check(s.audioEditor.showsFlexPitch, "R FLEX PITCH: the Flex key shows the track's notes")
+        s.setAudioFlexMode(.monophonic, trackID: t.id)
+        check(!s.audioEditor.showsFlexPitch && s.audioEditor.flexOn && s.project.track(t.id)?.region(r.id)?.stretchMode == .monophonic,
+              "R FLEX PITCH: a Flex Time mode keeps the waveform and sets the regions' Stretch Mode")
+        s.undo()
+        check(s.project.track(t.id)?.region(r.id)?.stretchMode == .auto, "R FLEX PITCH: the Flex Time mode is one undo step")
+        s.setAudioFlexMode(.pitch, trackID: t.id)
+        check(s.audioEditor.showsFlexPitch, "R FLEX PITCH: Flex Pitch in the mode menu shows the notes again")
+        s.editNotes(clipID: clip.id, "Note Formant") { d in d.update([note.id]) { n in n.formant = 4; n.driftIn = 0 } }
+        s.resetNotes([clip.id: [note.id]], .formant)
+        check(doc()?.notes.first?.formant == 0 && doc()?.notes.first?.driftIn == 0,
+              "R FLEX PITCH: Reset Formant (right-click menu) takes off only the formant")
+        s.undo()
+        check(doc()?.notes.first?.formant == 4, "R FLEX PITCH: a Reset item is one undo step")
+        s.resetNotes([clip.id: [note.id]], .all)
+        let tracksBefore = s.project.tracks.count
+        s.createMIDITrackFromFlexPitch(t.id, pickedOnly: false)
+        let madeAt = s.project.tracks.firstIndex { $0.name == "Lead PITCH" }
+        let made = madeAt.map { s.project.tracks[$0] }
+        let midi = made?.regions.first?.notes.first
+        check(s.project.tracks.count == tracksBefore + 1 && made?.kind == .midi && made?.regions.first?.notes.count == 1
+              && madeAt == (s.project.tracks.firstIndex { $0.id == t.id }).map { $0 + 1 },
+              "R FLEX PITCH: Create MIDI Track from Flex Pitch Data adds one MIDI track under the audio track")
+        check(midi?.pitch == 60 && abs((made?.regions.first?.startBeats ?? 0) - 8) < 1e-9
+              && abs((midi?.startBeats ?? 0) - 2) < 1e-9 && abs((midi?.lengthBeats ?? 0) - 1) < 1e-9,
+              "R FLEX PITCH: the sung note (C4 +20 ¢, 1 … 1.5 s) becomes C4 on beat 10 for one beat")
+        s.undo()
+        check(s.project.tracks.count == tracksBefore, "R FLEX PITCH: the new MIDI track is one undo step")
+
         // TUNE's NOTES page toggles per instance.
         let id = UUID()
         s.toggleTuneNotes(id)
