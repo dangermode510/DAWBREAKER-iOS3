@@ -99,7 +99,7 @@ if grep -q 'let action = RollPointerRule.action(tool: tool, note: hitAt.map' "$a
 if awk '/if session.quickQuantizeOpen \{/,/^        \}$/' "$app/UI/Shortcuts.swift" | grep -q 'joinSelectedNotes\|repeatSelectedNotes'; then echo "  FAIL with Quick Quantize open, note keys must not run (they ran twice)"; fail=1; fi
 rule Engine/MidiTrackPlayer.swift 'for n in played where !n.isMuted' "a muted note must never play"
 rule Editors/RollNoteGrid.swift 'n.isMuted ? fill.opacity' "the roll must draw a muted note dimmed"
-rule UI/TracksRegionView.swift 'if n.isMuted { muted.addRect(rect) }' "a clip in the Tracks area must draw its muted notes dimmed"
+rule UI/TracksRegionView.swift 'if n.isMuted { muted.rects.append(rect) }' "a clip in the Tracks area must draw its muted notes dimmed"
 rule Editors/RollKeyboard.swift 'ctx.draw(Text(RollKeyLabel.text(pitch))' "every key must draw its name"
 if grep -q 'pitch % 12 == 0 && rowHeight' "$app/Editors/RollKeyboard.swift"; then echo "  FAIL names must not be limited to C keys or a row height"; fail=1; fi
 rule Model/GetStartedText.swift '⇧I' "the piano roll tip must name Shift-I"

@@ -15,17 +15,15 @@ extension Session {
     /// The grid line the arrangement draws at the current zoom (bar / beat / quarter-beat).
     var arrangementLineBeats: Double { ZoomGrid.lineBeats(pointsPerBeat: pointsPerBeat, beatsPerBar: beatsPerBar) }
 
-    /// Arrangement snap size in beats (Main is not offered there, so it acts like Line).
+    /// Arrangement snap size in beats (the Tracks area's snap IS the main snap, so it offers no Main).
     var arrangementSnapBeats: Double { arrangeSnap.beats(beatsPerBar: beatsPerBar, lineBeats: arrangementLineBeats) }
 
     /// The arrangement's Snap readout: Line / Cell show what the zoom has made them.
     var arrangementSnapReadout: String { arrangeSnap.readout(beatsPerBar: beatsPerBar, lineBeats: arrangementLineBeats) }
 
-    /// Snap a beat to the arrangement's snap setting.
-    func snapBeat(_ beat: Double) -> Double {
-        let grid = arrangementSnapBeats
-        return max(0, (beat / grid).rounded() * grid)
-    }
+    /// Snap a beat to the arrangement's snap setting: the nearest line, or with Cell the start
+    /// of the cell the beat falls in.
+    func snapBeat(_ beat: Double) -> Double { arrangeSnap.place(beat, grid: arrangementSnapBeats) }
 
     // MARK: Creating regions (empty-area menu)
 

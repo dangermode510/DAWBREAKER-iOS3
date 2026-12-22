@@ -106,6 +106,13 @@ enum MotionSpec {
     /// How far past the folder's sides and bottom its contents may draw while dropping (the soft
     /// plates' shadows), so the clip never cuts them.
     static let folderSpill: Double = 10
+    /// A track stack opening or closing in the Tracks area (Model/StackFold.swift): a critically
+    /// damped spring (no overshoot, so the rows never bounce past their places) that a second
+    /// press turns round from where it is, keeping its speed. `stackFoldResponse` is the spring's
+    /// response; the rows of a closed stack stop being drawn `stackFoldSettle` after the last
+    /// press, once the spring has come to rest.
+    static let stackFoldResponse: Double = 0.24
+    static let stackFoldSettle: Double = 0.6
 
     /// Where a curve is at time fraction `t` (0…1): the eased progress 0…1. Used by the checks
     /// to prove each curve starts at 0, ends at 1 and never overshoots.
@@ -167,6 +174,13 @@ enum MotionSelfTest {
             f.append("Motion: a window sinks less than it rises; a modal card travels further than a window")
         }
         if !(MotionSpec.folderSpill > 0 && MotionSpec.folderSpill <= 12) { f.append("Motion: folder spill must cover the plates' shadows and no more") }
+        // A critically damped spring is 99.9 % of the way after about 1.5 × its response.
+        if !(MotionSpec.stackFoldResponse >= 0.08 && MotionSpec.stackFoldResponse <= 0.25) {
+            f.append("Motion: the stack fold's spring response must stay 0.08…0.25 s")
+        }
+        if !(MotionSpec.stackFoldSettle >= MotionSpec.stackFoldResponse * 2 && MotionSpec.stackFoldSettle <= 0.8) {
+            f.append("Motion: a closed stack's rows must stay drawn until its spring has settled, and no longer than 0.8 s")
+        }
         // Closes are quicker than opens, keyboard moves quicker than touched ones, never too quick to see.
         for k in MotionSpec.Kind.allCases {
             let open = MotionSpec.curve(k, reduced: false).duration
@@ -191,6 +205,20 @@ enum Motion {
     static func animation(_ k: MotionSpec.Kind, closing: Bool = false) -> Animation {
         let c = MotionSpec.curve(k, reduced: reduced, closing: closing, fromKey: fromKey)
         return .timingCurve(c.c0x, c.c0y, c.c1x, c.c1y, duration: c.duration)
+    }
+
+    /// A track stack's subtracks dropping down from behind the main or sliding back up
+    /// (UI/StackFoldViews.swift). Reduce Motion: the same short fade as every other move.
+    static var stackFold: Animation {
+        if reduced { return .easeInOut(duration: MotionSpec.reducedDuration) }
+        return .spring(response: MotionSpec.stackFoldResponse, dampingFraction: 1)
+    }
+
+    /// A change made with `stackFold`: the one move the Tracks area's rows let through (while a
+    /// stack is moving, so nothing else in the rows ever animates).
+    static func isStackFold(_ t: Transaction) -> Bool {
+        guard let a = t.animation, StackFoldBox.moving else { return false }
+        return a == stackFold
     }
 
     static func duration(_ k: MotionSpec.Kind, closing: Bool = false) -> Double {

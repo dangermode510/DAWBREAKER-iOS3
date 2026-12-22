@@ -85,23 +85,22 @@ private struct FolderBandShape: Shape {
     }
 }
 
-/// The disclosure arrow on a stack main's strip: points right while the folder is closed, down
-/// while it is open; tap = open / close (the same state as the main's track header chevron).
+/// The fold key's glyph on a stack main's strip (UI/StackFoldViews.swift): the lid in the
+/// stack's colour with its plates gathered while the folder is closed, hanging below while it is
+/// open; tap = open / close (the same state as the fold key on the main's track header).
 struct MixerFolderArrow: View {
     let mainID: UUID
     let collapsed: Bool
-    /// The glyph's point size and the square it answers taps in.
+    /// The glyph's width and the square it answers taps in.
     let size: CGFloat
     let hit: CGFloat
     let ink: Color
+    var lid: Color = Hardware.accent
     @SessionRef private var session: Session
 
     var body: some View {
-        Button { Motion.run(.folder) { session.toggleStackCollapsed(mainID) } } label: {
-            Image(systemName: "chevron.right")
-                .font(.system(size: size, weight: .bold))
-                .foregroundStyle(ink)
-                .rotationEffect(.degrees(collapsed ? 0 : 90))
+        Button { Motion.run(.folder) { session.foldStack(mainID) } } label: {
+            StackPlatesGlyph(open: !collapsed, lid: lid, ink: ink, width: size)
                 .frame(width: hit, height: hit)
                 .contentShape(Rectangle())
         }

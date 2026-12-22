@@ -8,6 +8,7 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 APP="$here/../../DAWBREAKER.swiftpm"
 SWIFTC=${SWIFTC:-swiftc}
+case "$SWIFTC" in */native/swiftc) ;; *) export DAW_SWIFTC="$SWIFTC"; SWIFTC="$here/../native/swiftc" ;; esac   # links the native C++ core
 OUT=$(mktemp -d)
 sh "$(dirname "$0")/../paramdisplay/lift.sh" "$APP" clock > "$OUT/paramdisplay.swift"   # what ParameterDisplay reads from the modules
 { echo "import Foundation"; awk '/^extension QSPatch \{/{on=1} on{print} on&&/^}$/{exit}' "$APP/Stock/QuickSamplerStock.swift"; } > "$OUT/takesample.swift"   # QSPatch.takeSample (a new sound = un-edited One Shot)

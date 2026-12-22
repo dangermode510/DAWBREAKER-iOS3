@@ -9,6 +9,7 @@ first: it maps every file to its job and holds the rules that keep the app fast 
 | Path | What it is |
 |---|---|
 | `DAWBREAKER.swiftpm/` | The app: `Catalog/` (parameter map, effect catalog), `Model/` (project, undo, session), `Engine/` (realtime audio), `Editors/`, `UI/`, `Stock/` (built-in plug-ins and Danger Audio's own apps), `Tests/` (launch self-tests) |
+| `DAWBREAKER.swiftpm/Native/`, `docs/ARCHITECTURE_MIGRATION.md` | The native C++ audio core (bit-identical to the Swift it replaces, `tools/native/check.sh`) and the Swift + C++ + Metal migration log |
 | `DAWBREAKER.swiftpm/CODE_GUIDE.md` | Read this first: the file map and the rules |
 | `docs/STATUS.md` | The changelog and the honest state of the project (newest `## ` entry at the top) |
 | `docs/FEATURES.md` | Every feature, its state (TestFlight / Next build / Removed / Open) and commit |

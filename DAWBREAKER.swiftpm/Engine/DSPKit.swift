@@ -1,5 +1,8 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
+#if canImport(DAWNative)
+import DAWNative
+#endif
 
 // MARK: - DSP building blocks shared by the stock 500-series modules
 //
@@ -65,6 +68,12 @@ struct DAWBiquad {
         x2 = x1; x1 = x; y2 = y1; y1 = y
         return y
     }
+
+    /// The filter as the native core's `daw_biquad` (copied in and out once per chunk).
+    var native: daw_biquad {
+        get { daw_biquad(b0: b0, b1: b1, b2: b2, a1: a1, a2: a2, x1: x1, x2: x2, y1: y1, y2: y2) }
+        set { x1 = newValue.x1; x2 = newValue.x2; y1 = newValue.y1; y2 = newValue.y2 }
+    }
 }
 
 /// The same filter on both channels of a stereo pair, side by side in one SIMD2 (one
@@ -80,6 +89,66 @@ struct DAWBiquadPair {
         let y = c.b0 * x + c.b1 * x1 + c.b2 * x2 - c.a1 * y1 - c.a2 * y2
         x2 = x1; x1 = x; y2 = y1; y1 = y
         return y
+    }
+}
+
+/// `DAWBiquadPair`'s filter as the native engines hold it inside their own state (the amps,
+/// Native/Amps.cpp): `DAWBiquad`'s coefficients, then the pair of direct-form-I histories.
+/// A mono `DAWBiquad` held in native-core memory (TAPE ECHO's heads): coefficients from `DAWBiquad.set`.
+extension daw_biquad {
+    /// Passes the signal through until `set`.
+    init() { self.init(b0: 1, b1: 0, b2: 0, a1: 0, a2: 0, x1: 0, x2: 0, y1: 0, y2: 0) }
+    mutating func reset() { x1 = 0; x2 = 0; y1 = 0; y2 = 0 }
+    mutating func set(_ kind: DAWBiquad.Kind, frequency: Double, q: Double, gainDB: Double = 0, sampleRate: Double) {
+        var c = DAWBiquad()
+        c.set(kind, frequency: frequency, q: q, gainDB: gainDB, sampleRate: sampleRate)
+        b0 = c.b0; b1 = c.b1; b2 = c.b2; a1 = c.a1; a2 = c.a2
+    }
+}
+
+extension DAWBiquadLanes {
+    /// Passes the signal through until `set`.
+    init() { self.init(b0: 1, b1: 0, b2: 0, a1: 0, a2: 0, x1: .zero, x2: .zero, y1: .zero, y2: .zero) }
+    mutating func reset() { x1 = .zero; x2 = .zero; y1 = .zero; y2 = .zero }
+    mutating func set(_ kind: DAWBiquad.Kind, frequency: Double, q: Double, gainDB: Double = 0, sampleRate: Double) {
+        var c = DAWBiquad()
+        c.set(kind, frequency: frequency, q: q, gainDB: gainDB, sampleRate: sampleRate)
+        b0 = c.b0; b1 = c.b1; b2 = c.b2; a1 = c.a1; a2 = c.a2
+    }
+}
+
+/// A fixed chain of stereo biquads (one `DAWBiquadPair` each) that runs a block at a time in the
+/// native core (Native/Filters.cpp: sample by sample through every section, bit-identical to
+/// calling `process` on each in turn). The pairs live side by side in memory allocated once here.
+final class DAWBiquadChain {
+    private let pairs: UnsafeMutablePointer<DAWBiquadPair>
+    let count: Int
+    /// Every section on.
+    let all: UInt
+
+    init(count: Int) {
+        precondition(count > 0 && count <= UInt.bitWidth)
+        pairs = .allocate(capacity: count)
+        pairs.initialize(repeating: DAWBiquadPair(), count: count)
+        self.count = count
+        all = count == UInt.bitWidth ? ~0 : (1 << UInt(count)) - 1
+    }
+    deinit { pairs.deinitialize(count: count); pairs.deallocate() }
+
+    subscript(_ i: Int) -> DAWBiquadPair {
+        unsafeAddress { UnsafePointer(pairs + i) }
+        unsafeMutableAddress { pairs + i }
+    }
+    func reset() { for i in 0..<count { pairs[i].reset() } }
+
+    /// Runs the sections whose bit is set in `mask` (bit 0 = section 0), in order, over `n`
+    /// samples of both channels in place.
+    @inline(__always) func run(_ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>, _ n: Int, mask: UInt) {
+        guard n > 0, mask != 0 else { return }
+        daw_biquad_pair_cascade(pairs, mask, left, right, n)
+    }
+    @inline(__always) func run(_ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>, _ n: Int) {
+        run(left, right, n, mask: all)
     }
 }
 
@@ -105,6 +174,11 @@ struct DAWOnePole {
     @inline(__always) mutating func process(_ x: Float) -> Float { z = x + a * (z - x); return z }
     /// Highpass = input minus lowpass.
     @inline(__always) mutating func highpass(_ x: Float) -> Float { x - process(x) }
+    /// The filter as the native core's `daw_onepole`.
+    var native: daw_onepole {
+        get { daw_onepole(a: a, z: z) }
+        set { z = newValue.z }
+    }
 }
 
 struct DCBlocker {
@@ -126,6 +200,11 @@ struct DCBlocker {
         return y
     }
     mutating func reset() { x1 = 0; y1 = 0 }
+    /// The blocker as the native core's `daw_dcblock`.
+    var native: daw_dcblock {
+        get { daw_dcblock(x1: x1, y1: y1, r: r) }
+        set { x1 = newValue.x1; y1 = newValue.y1 }
+    }
 }
 
 /// Second-harmonic colour (x + c·x²) without the DC step the square leaves when the level
@@ -193,6 +272,24 @@ struct DAWEnvelopeFollower {
 
 // MARK: Delay line (fractional read, fixed capacity set in prepare)
 
+/// A delay line's memory as the native core sees it (`DAWDelay`): the ring, its write position
+/// and its length. `DelayLine` wraps one; the reverb rooms keep theirs inside their native state.
+extension DAWDelay {
+    init() { self.init(buffer: nil, write: 0, capacity: 0) }
+    /// Sizes the ring for `maxSeconds` (main thread), silent.
+    mutating func prepare(maxSeconds: Double, sampleRate: Double) {
+        let n = Int(maxSeconds * sampleRate) + 4
+        let fresh = UnsafeMutablePointer<Float>.allocate(capacity: n)
+        fresh.initialize(repeating: 0, count: n)
+        let old = buffer
+        buffer = fresh; capacity = n
+        write = 0
+        old?.deallocate()
+    }
+    func reset() { buffer?.update(repeating: 0, count: capacity) }
+    mutating func free() { buffer?.deallocate(); buffer = nil; capacity = 0; write = 0 }
+}
+
 final class DelayLine {
     // Raw storage, sized in prepare: a Swift array here cost a uniqueness check and a bounds check
     // on every write and read, in every effect that delays (the samples are the same).
@@ -204,13 +301,9 @@ final class DelayLine {
     deinit { buffer.deallocate() }
 
     func prepare(maxSeconds: Double, sampleRate: Double) {
-        let n = Int(maxSeconds * sampleRate) + 4
-        let fresh = UnsafeMutablePointer<Float>.allocate(capacity: n)
-        fresh.initialize(repeating: 0, count: n)
-        let old = buffer
-        buffer = fresh; capacity = n
-        write = 0
-        old.deallocate()
+        var d = DAWDelay(buffer: buffer, write: 0, capacity: capacity)
+        d.prepare(maxSeconds: maxSeconds, sampleRate: sampleRate)
+        buffer = d.buffer!; capacity = d.capacity; write = 0
     }
     func reset() { buffer.update(repeating: 0, count: capacity) }
 
@@ -260,21 +353,20 @@ final class DelayLine {
 /// reached by crossfading from the old read point to the new one over `fadeFrames` (5 ms at
 /// 48 kHz), so a turned time knob is heard at once with no click and no tape-style pitch
 /// sweep. While a fade runs, a further change waits for it to finish, then fades again.
-struct CrossfadeTap {
+typealias CrossfadeTap = DAWCrossfadeTap
+
+extension DAWCrossfadeTap {
     static let fadeSeconds = 0.005
-    private(set) var delay: Float = 1
-    private var from: Float = 1
-    private var target: Float = 1
-    private var mix: Float = 1
-    private var increment: Float = 0
-    private var primed = false
+    init() { self.init(delay: 1, from: 1, target: 1, mix: 1, increment: 0, primed: false) }
+    /// The step `set` gives a new fade (the native delays take it with their state).
+    static func fadeStep(sampleRate: Double) -> Float { 1 / Float(max(1, CrossfadeTap.fadeSeconds * sampleRate)) }
     /// Sets the time to read at (samples); the first time given is taken at once.
     @inline(__always) mutating func set(_ samples: Float, sampleRate: Double) {
         target = max(1, samples)
         if !primed { delay = target; from = target; primed = true }
         if mix >= 1 && abs(target - delay) >= 0.5 {
             from = delay; delay = target; mix = 0
-            increment = 1 / Float(max(1, CrossfadeTap.fadeSeconds * sampleRate))
+            increment = CrossfadeTap.fadeStep(sampleRate: sampleRate)
         }
     }
     /// Jumps to the time (reset).
@@ -296,7 +388,8 @@ struct CrossfadeTap {
 /// a system call: too slow per sample and a source of clicks. Use `Float.random(in: r, using: &rng)`
 /// with one of these per instance. Seeded from the system generator when made (main thread).
 struct AudioRandom: RandomNumberGenerator {
-    private var state: UInt64
+    /// The generator's state (the native delays carry it with theirs).
+    private(set) var state: UInt64
     /// Self-tests only: every new generator starts here, so a render repeats sample for sample.
     static var fixedSeed: UInt64? = nil
     init() { state = AudioRandom.fixedSeed ?? UInt64.random(in: 1...UInt64.max) }
@@ -775,26 +868,43 @@ final class Oversampler2x {
         return y
     }
 
+    /// `count` base-rate samples up to 2 × `count` at twice the rate, in one native call
+    /// (Native/Oversampler2x.cpp): sample for sample `upsample`.
+    func upsample(_ x: UnsafePointer<Float>, into out2x: UnsafeMutablePointer<Float>, _ count: Int) {
+        daw_os2x_upsample(c, up, &upIdx, x, out2x, count)
+    }
+    /// 2 × `count` twice-rate samples back down to `count` (may be the same buffer: each output
+    /// lands behind every input still to be read): sample for sample `downsample`.
+    func downsample(_ in2x: UnsafePointer<Float>, into y: UnsafeMutablePointer<Float>, _ count: Int) {
+        daw_os2x_downsample(c, down, &downIdx, in2x, y, count)
+    }
+
     /// Both channels of a stereo pair through their 2x paths, a block at a time: `xa` / `xb`
     /// (any length) are upsampled `chunk` frames at a time, `body` runs the two 2x buffers
     /// (both channels in one loop: two independent chains side by side, which the processor
     /// overlaps), and the results are downsampled back in place. Sample for sample the same as
-    /// `upsample` / `downsample`.
+    /// `upsample` / `downsample`, which stay for the effects that oversample one sample at a time.
     static func oversampled(_ a: Oversampler2x, _ xa: UnsafeMutablePointer<Float>, _ b: Oversampler2x, _ xb: UnsafeMutablePointer<Float>,
                             _ count: Int, _ body: (UnsafeMutablePointer<Float>, UnsafeMutablePointer<Float>, Int) -> Void) {
         var done = 0
         while done < count {
             let len = min(chunk, count - done)
-            for i in 0..<len {
-                (a.work[2 * i], a.work[2 * i + 1]) = a.upsample(xa[done + i])
-                (b.work[2 * i], b.work[2 * i + 1]) = b.upsample(xb[done + i])
-            }
+            a.upsample(xa + done, into: a.work, len); b.upsample(xb + done, into: b.work, len)
             body(a.work, b.work, 2 * len)
-            for i in 0..<len {
-                xa[done + i] = a.downsample(a.work[2 * i], a.work[2 * i + 1])
-                xb[done + i] = b.downsample(b.work[2 * i], b.work[2 * i + 1])
-            }
+            a.downsample(a.work, into: xa + done, len); b.downsample(b.work, into: xb + done, len)
             done += len
         }
     }
+}
+
+/// Per-frame values worked out ahead of a block kernel (a glide's or ramp's value at every
+/// frame): `lanes` rows of `Oversampler2x.chunk` floats, allocated once by the owner.
+final class ChunkLanes {
+    private let base: UnsafeMutablePointer<Float>
+    init(_ lanes: Int) {
+        base = .allocate(capacity: lanes * Oversampler2x.chunk)
+        base.initialize(repeating: 0, count: lanes * Oversampler2x.chunk)
+    }
+    deinit { base.deallocate() }
+    @inline(__always) subscript(_ lane: Int) -> UnsafeMutablePointer<Float> { base + lane * Oversampler2x.chunk }
 }

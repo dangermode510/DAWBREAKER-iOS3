@@ -4,6 +4,7 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 app="$here/../../DAWBREAKER.swiftpm"
 swiftc=${SWIFTC:-swiftc}
+case "$swiftc" in */native/swiftc) ;; *) export DAW_SWIFTC="$swiftc"; swiftc="$here/../native/swiftc" ;; esac   # links the native C++ core
 work=$1
 sed -n "/cat > \"\$work\/stubs.swift\" <<'SWIFT'/,/^SWIFT\$/p" "$here/../cpu/check.sh" | sed '1d;$d' | grep -v '^enum PanReadout' > "$work/stubs.swift"
 awk '/^enum PanReadout/,/^}/' "$app/UI/AnalogKit.swift" >> "$work/stubs.swift"   # the real pan readout

@@ -6,6 +6,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 app="$here/../../DAWBREAKER.swiftpm"
 M="$app/Stock/MS26"
 swiftc=${SWIFTC:-swiftc}
+case "$swiftc" in */native/swiftc) ;; *) export DAW_SWIFTC="$swiftc"; swiftc="$here/../native/swiftc" ;; esac   # links the native C++ core
 work=$1
 sh "$here/../paramdisplay/lift.sh" "$app" > "$work/paramdisplay.swift"
 sed -n "/cat > \"\$work\/stubs.swift\" <<'SWIFT'/,/^SWIFT\$/p" "$here/../kit/check.sh" | sed '1d;$d' | grep -v '^enum PanReadout' > "$work/stubs.swift"
@@ -22,10 +23,10 @@ sed 's/^import os$/import Foundation/' "$M/MSMS26VoiceBank.swift" > "$work/MSMS2
   awk '/static func text\(_ spec: PanelKnobSpec/,/^    }$/' "$app/Stock/MS26Stock.swift"
   echo "}"; } > "$work/ms26stock.swift"
 cp "$app/Resources/MS26/MS26Layout.json" "$work/"
-cp "$here/ms26_main.swift" "$work/main.swift"
+cp "${KT_MAIN:-$here/ms26_main.swift}" "$work/main.swift"
 "$swiftc" -O -wmo -swift-version 5 -module-name KnobTaperMS26 -o "$work/ms26" "$work/stubs.swift" "$work/main.swift" "$here/taper.swift" "$here/../knobdepth/measure.swift" \
     "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
     "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PitchCorrection.swift" "$work/Scales.swift" "$app/Engine/VectorOps.swift" "$app"/Engine/Kit/*.swift \
     "$app/Engine/NoteName.swift" "$app/Engine/ImmersiveLoudnessMeter.swift" \
     "$work/panel.swift" "$work/presets.swift" "$work/lock.swift" "$work/ms26stock.swift" "$work/MSMS26VoiceBank.swift" "$M/MSMS26DSP.swift" "$M/MSMS26VoiceLanes.swift" \
-    "$M"/MSFactoryPresets*.swift "$M/MSRouterSetupsMultiCord.swift" 2>&1 | grep -v warning || true
+    "$M"/MSFactoryPresets*.swift "$M/MSRouterSetupsMultiCord.swift" "$M/MSPointerRule.swift" 2>&1 | grep -v warning || true

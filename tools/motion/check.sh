@@ -17,7 +17,7 @@ pass=0; fail=0
 ok() { pass=$((pass + 1)); }
 bad() { fail=$((fail + 1)); echo "  FAIL $1"; }
 
-files="UI/Motion.swift UI/RootView.swift UI/Palette.swift UI/SettingsWindow.swift UI/SettingsAppPanes.swift UI/DAWMenu.swift
+files="UI/Motion.swift UI/StackFoldViews.swift UI/RootView.swift UI/Palette.swift UI/SettingsWindow.swift UI/SettingsAppPanes.swift UI/DAWMenu.swift
        UI/FloatingRackWindow.swift UI/BeatSequencerWindow.swift UI/FloatingPluginWindows.swift UI/EffectBrowserView.swift
        UI/LibraryPages.swift UI/LibraryLook.swift UI/LibraryAccordion.swift UI/LibrarySearchView.swift UI/SampleFoldersView.swift UI/AUv3FolderView.swift
        UI/TrackInspectorPanel.swift UI/TracksAreaView.swift UI/TracksHeaderRow.swift UI/TracksMenus.swift
@@ -81,9 +81,9 @@ has UI/SampleFoldersView.swift ".transition(.folderDrop)" 1 "Sample Folders drop
 has UI/AUv3FolderView.swift "LibraryAccordion(key:" 1 "AUv3 company folders drop down in place"
 has UI/LibraryLook.swift "FolderChevron(open:" 1 "folder headers turn their chevron"
 has UI/TrackInspectorPanel.swift "DropDown(open:" 1 "Inspector sections drop down"
-has UI/TracksAreaView.swift ".transition(.folderDrop)" 4 "stack subtracks drop down (headers, lanes, automation)"
-has UI/TracksHeaderRow.swift "Motion.run(.folder) { session.toggleStackCollapsed" 1 "the stack chevron animates"
-has UI/TracksMenus.swift "Motion.run(.folder) { session.toggleStackCollapsed" 1 "Expand / Collapse Stack animates"
+has UI/TracksAreaView.swift "StackFoldRow(place: place" 4 "stack subtracks drop from behind the main (headers, lanes, automation; tools/stackfold)"
+has UI/TracksHeaderRow.swift "StackFoldKey(mainID: track.id" 1 "the stack's fold key folds it"
+has UI/TracksMenus.swift "session.foldStack(track.id)" 1 "Expand / Collapse Stack folds with the stack's spring"
 has UI/SettingsAppPanes.swift "DropDown(open:" 2 "What's New and the shortcut list drop down"
 has Editors/VelocityLane.swift "Motion.run(.folder)" 1 "the velocity lane folds"
 has Editors/TuneNoteEditorView.swift "DropDown(open: correctOpen || quantizeOpen)" 1 "CORRECT / QUANTIZE drop down"

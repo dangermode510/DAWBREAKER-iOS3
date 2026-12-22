@@ -3,21 +3,23 @@ import Foundation
 
 // MARK: - Snap values
 //
-// The full snap list, shared by the arrangement and the piano roll.
+// The full snap list, shared by the Tracks area, the piano roll and the audio editor.
 // A "step" is a sixteenth note (¼ beat in 4/4), as in a step sequencer.
-//   Main   piano roll only: follow the arrangement's snap
-//   Line   the grid line the current zoom draws (adaptive, the Smart snap: pinch or
-//          trackpad-spread and it walks Bar → 1/2 → 1/4 → 1/8 → 1/16 → … → 1/128 beat;
-//          zoomed further out than one bar per line it stays on Bar)
-//   Cell   half of that line (adaptive, finer)
-//   None   free placement (1/960-beat ticks)
-//   1/6 step … Bar, plus 2 and 4 bars for long arrangement moves.
+//   Main    piano roll and audio editor: follow the Tracks area's snap (the main snap). A fixed
+//           Main (a step, beat or bar value) also sets Input Quantize for recorded MIDI.
+//   Line    the nearest grid line the current zoom draws (adaptive: pinch or trackpad-spread and
+//           it walks Bar → 1/2 → 1/4 → 1/8 → 1/16 → … → 1/128 beat; zoomed further out than one
+//           bar per line it stays on Bar)
+//   Cell    the same zoom grid, but an event goes to the START of the cell it falls in (never
+//           the next line to the right)
+//   (none)  free placement (1/960-beat ticks)
+//   Steps, step triplets, beats, beat triplets, then Bar and 2 / 4 bars for long moves.
 
 /// The grid that follows the zoom: the finest division whose lines are still at
 /// least `minimumSpacing` points apart, from 4 bars down to 1/128 of a BEAT (user's call:
 /// four times finer than the 1/128 note).
 enum ZoomGrid {
-    /// Initial Tracks zoom: Line (Smart) resolves to 1/16 note; Cell (Fine) to 1/32.
+    /// Initial Tracks zoom: Line and Cell resolve to a 1/16 note.
     /// Both continue to follow the visible zoom after the user changes it.
     static let initialPointsPerBeat = 56.0
     static let finest = 1.0 / 128         // beats
@@ -123,8 +125,8 @@ final class PlayheadCatch {
 
 enum SnapValue: String, CaseIterable, Codable, Identifiable {
     case main, line, cell, none
-    case sixthStep, quarterStep, thirdStep, halfStep, step
-    case sixthBeat, quarterBeat, thirdBeat, halfBeat, beat
+    case quarterStep, halfStep, step, sixthStep, thirdStep
+    case halfBeat, beat, sixthBeat, thirdBeat
     case bar, twoBars, fourBars
 
     var id: String { rawValue }
@@ -135,16 +137,15 @@ enum SnapValue: String, CaseIterable, Codable, Identifiable {
         case .line: return "Line"
         case .cell: return "Cell"
         case .none: return "(none)"
-        case .sixthStep: return "1/6 step"
         case .quarterStep: return "1/4 step"
-        case .thirdStep: return "1/3 step"
         case .halfStep: return "1/2 step"
         case .step: return "Step"
-        case .sixthBeat: return "1/6 beat"
-        case .quarterBeat: return "1/4 beat"
-        case .thirdBeat: return "1/3 beat"
+        case .sixthStep: return "1/6 step"
+        case .thirdStep: return "1/3 step"
         case .halfBeat: return "1/2 beat"
         case .beat: return "Beat"
+        case .sixthBeat: return "1/6 beat"
+        case .thirdBeat: return "1/3 beat"
         case .bar: return "Bar"
         case .twoBars: return "2 bars"
         case .fourBars: return "4 bars"
@@ -154,62 +155,118 @@ enum SnapValue: String, CaseIterable, Codable, Identifiable {
     /// The note value each fixed snap equals in 4/4, shown beside it in the menu.
     var noteValue: String? {
         switch self {
-        case .sixthStep: return "1/96"
         case .quarterStep: return "1/64"
-        case .thirdStep: return "1/48"
         case .halfStep: return "1/32"
         case .step: return "1/16"
-        case .sixthBeat: return "1/24"
-        case .quarterBeat: return "1/16"
-        case .thirdBeat: return "1/12"
+        case .sixthStep: return "1/96"
+        case .thirdStep: return "1/48"
         case .halfBeat: return "1/8"
         case .beat: return "1/4"
+        case .sixthBeat: return "1/24"
+        case .thirdBeat: return "1/12"
         default: return nil
         }
     }
 
-    /// Menu groups, FL order.
+    /// One section of a snap menu: its title and its values, fine to coarse. Every length
+    /// appears once (a quarter beat IS a step, so only Step is listed).
+    struct MenuGroup: Identifiable {
+        let title: String
+        let values: [SnapValue]
+        var id: String { title }
+    }
     static let adaptive: [SnapValue] = [.line, .cell, .none]
-    static let steps: [SnapValue] = [.sixthStep, .quarterStep, .thirdStep, .halfStep, .step]
-    static let beats: [SnapValue] = [.sixthBeat, .quarterBeat, .thirdBeat, .halfBeat, .beat]
-    static let bars: [SnapValue] = [.bar, .twoBars, .fourBars]
+    static let menuGroups: [MenuGroup] = [
+        MenuGroup(title: "Steps", values: [.quarterStep, .halfStep, .step]),
+        MenuGroup(title: "Step Triplets", values: [.sixthStep, .thirdStep]),
+        MenuGroup(title: "Beats", values: [.halfBeat, .beat]),
+        MenuGroup(title: "Beat Triplets", values: [.sixthBeat, .thirdBeat]),
+        MenuGroup(title: "Bars", values: [.bar, .twoBars, .fourBars]),
+    ]
 
     static let tick = 1.0 / 960
 
     /// Line and Cell follow the zoom; the rest are fixed sizes.
     var followsZoom: Bool { self == .line || self == .cell }
+    /// A fixed length (a step, beat or bar value): the only snaps Input Quantize follows.
+    var isFixed: Bool { !followsZoom && self != .main && self != .none }
     /// Where every snap menu starts (Tracks area, piano roll, audio editor; new songs too):
-    /// Smart, the grid line the zoom draws.
+    /// Line, the grid line the zoom draws.
     static let smartDefault: SnapValue = .line
 
-    /// What the Snap readout shows: the value the zoom has made an adaptive snap ("Bar", "1/4",
-    /// "1/16", "1/128 beat"…), or a fixed snap's own name.
+    /// The setting a window really uses: Main stands for the Tracks area's snap.
+    func resolved(main: SnapValue) -> SnapValue { self == .main ? (main == .main ? .line : main) : self }
+
+    /// Puts `beat` on a grid of `grid` beats: Cell takes the start of the cell the beat falls in,
+    /// every other snap the nearest line. Never before 0.
+    func place(_ beat: Double, grid: Double) -> Double {
+        guard grid > 0 else { return max(0, beat) }
+        let cells = beat / grid
+        // A beat already on a line (to float error) stays on it, also for Cell.
+        let n = self == .cell ? (cells + 1e-9).rounded(.down) : cells.rounded()
+        return max(0, n * grid)
+    }
+
+    /// A move of `drag` beats for something grabbed at `grab` (song beats), in whole grid
+    /// steps: Line and the fixed snaps round the drag to the nearest step; Cell moves by the
+    /// cells the finger has crossed (the cell under the finger now minus the one it began in).
+    func shift(drag: Double, grab: Double, grid: Double) -> Double {
+        guard grid > 0 else { return drag }
+        guard self == .cell else { return (drag / grid).rounded() * grid }
+        let from = (grab / grid + 1e-9).rounded(.down), to = ((grab + drag) / grid + 1e-9).rounded(.down)
+        return (to - from) * grid
+    }
+
+    /// What the Snap readout shows: the name, and for Line / Cell the value the zoom has made them
+    /// ("Line 1/16", "Cell Bar"); a fixed snap shows its own name.
     func readout(beatsPerBar: Double, lineBeats: Double) -> String {
-        followsZoom ? ZoomGrid.label(beats(beatsPerBar: beatsPerBar, lineBeats: lineBeats), beatsPerBar: beatsPerBar) : label
+        followsZoom ? label + " " + ZoomGrid.label(beats(beatsPerBar: beatsPerBar, lineBeats: lineBeats), beatsPerBar: beatsPerBar) : label
+    }
+
+    /// The chip for an editor whose own setting is `self` and resolves to `shown`: Main says
+    /// "Main" and the value it follows ("Main 1/16", "Main Beat"); anything else is its readout.
+    func chip(resolved shown: SnapValue, beatsPerBar: Double, lineBeats: Double) -> String {
+        guard self == .main else { return shown.readout(beatsPerBar: beatsPerBar, lineBeats: lineBeats) }
+        let value = shown.followsZoom ? ZoomGrid.label(shown.beats(beatsPerBar: beatsPerBar, lineBeats: lineBeats), beatsPerBar: beatsPerBar) : shown.label
+        return "Main " + value
+    }
+
+    /// Input Quantize grid for recorded MIDI: the main snap's length when it is a fixed value,
+    /// nil (played timing kept) for Line, Cell and (none).
+    func inputQuantizeBeats(beatsPerBar: Double) -> Double? {
+        isFixed ? beats(beatsPerBar: beatsPerBar, lineBeats: beatsPerBar) : nil
     }
 
     /// Grid size in beats. `lineBeats` is the grid line the view currently draws; `main`
-    /// resolves to the arrangement's snap before calling this.
+    /// resolves to the Tracks area's snap before calling this. Line and Cell are the same size
+    /// (they differ in where an event lands, `place`).
     func beats(beatsPerBar: Double, lineBeats: Double) -> Double {
         // The adaptive snaps never go coarser than one bar, even when the grid draws 2 or 4 bars.
         let line = min(lineBeats, beatsPerBar)
         switch self {
-        case .main, .line: return line
-        case .cell: return line / 2
+        case .main, .line, .cell: return line
         case .none: return SnapValue.tick
-        case .sixthStep: return 0.25 / 6
         case .quarterStep: return 0.25 / 4
-        case .thirdStep: return 0.25 / 3
         case .halfStep: return 0.125
         case .step: return 0.25
-        case .sixthBeat: return 1.0 / 6
-        case .quarterBeat: return 0.25
-        case .thirdBeat: return 1.0 / 3
+        case .sixthStep: return 0.25 / 6
+        case .thirdStep: return 0.25 / 3
         case .halfBeat: return 0.5
         case .beat: return 1
+        case .sixthBeat: return 1.0 / 6
+        case .thirdBeat: return 1.0 / 3
         case .bar: return beatsPerBar
         case .twoBars: return beatsPerBar * 2
         case .fourBars: return beatsPerBar * 4
         }
+    }
+}
+
+/// Input Quantize (Settings › App › Recording): a recorded MIDI note's start goes to the nearest
+/// line of the main snap's grid, its length kept. Pure; checked by tools/snapzoom.
+enum InputQuantize {
+    static func start(_ beat: Double, grid: Double?) -> Double {
+        guard let grid, grid > 0 else { return beat }
+        return max(0, (beat / grid).rounded() * grid)
     }
 }

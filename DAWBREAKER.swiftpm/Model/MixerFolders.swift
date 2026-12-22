@@ -7,8 +7,8 @@ import Foundation
 // Drum Buss) is a folder in the mixer too. The main's strip comes first with a disclosure arrow
 // on its name plate; its subtracks' strips follow it. A band in the main's colour runs over the
 // top of the folder's strips, one band per level for stacks inside stacks, so where a folder
-// starts and ends reads at a glance. Closing the arrow hides the subtracks' strips and opening
-// it brings them back; it is the same open / closed state as the chevron on the main's track
+// starts and ends reads at a glance. Closing the folder hides the subtracks' strips and opening
+// it brings them back; it is the same open / closed state as the fold key on the main's track
 // header, so the Tracks area and the mixer always agree (one undo step, "Collapse stack").
 //
 // The rules here are pure (checked by tools/mixerfolders/check.sh); the strips draw them in

@@ -45,12 +45,14 @@ let package = Package(
             name: "AppModule",
             dependencies: [
                 .product(name: "Atomics", package: "swift-atomics"),
-                .product(name: "YouTubeKit", package: "YouTubeKit")
+                .product(name: "YouTubeKit", package: "YouTubeKit"),
+                "DAWNative"
             ],
             path: ".",
             exclude: [
                 "CODE_GUIDE.md",
                 "Vendor",
+                "Native",      // its own C++ target below
                 "Info.plist",
                 "Stock/RedClip/PORT_NOTES.md",
                 "Stock/ConsoleE/PORT_NOTES.md",
@@ -58,6 +60,16 @@ let package = Package(
                 "Stock/BreakBoss/PORT_NOTES.md"
             ],
             resources: [.process("Resources")]
+        ),
+        // The native C++ audio core (docs/ARCHITECTURE_MIGRATION.md). C++ needs Xcode: the app no
+        // longer builds in Swift Playgrounds. The Xcode build (xcode/generate.py) compiles the same
+        // files into the app target with DAWNative.h as its bridging header.
+        .target(
+            name: "DAWNative",
+            path: "Native",
+            publicHeadersPath: ".",
+            cxxSettings: [.unsafeFlags(["-fno-exceptions", "-fno-rtti"])]
         )
-    ]
+    ],
+    cxxLanguageStandard: .cxx20
 )

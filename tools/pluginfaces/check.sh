@@ -13,6 +13,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 app="$here/../../DAWBREAKER.swiftpm"
 faces="$app/Resources/PluginFaces"
 swiftc=${1:-${SWIFTC:-swiftc}}
+case "$swiftc" in */native/swiftc) ;; *) export DAW_SWIFTC="$swiftc"; swiftc="$here/../native/swiftc" ;; esac   # links the native C++ core
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 fail=0

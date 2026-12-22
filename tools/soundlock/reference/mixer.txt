@@ -1,0 +1,4 @@
+LOCK	mixer/rest	default	07934332df4816d4@5.3 da16efc51022eb79@99.6
+LOCK	mixer/moving	default	c8cd7bdc1187ce41@12.6 c2c7b2cf870f1674@99.6
+LOCK	mixer/stereo pan	default	0f81fd0ca7f3563d@11.7 6ec8130aec808569@99.6
+LOCK	mixer/solo and vca	default	1309fd11b7fdc0f3@11.4 1b7af61e54603325@99.6

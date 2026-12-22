@@ -1,5 +1,8 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
+#if canImport(DAWNative)
+import DAWNative
+#endif
 
 // MARK: - Q-Sampler: the patch and the voice engine
 //
@@ -679,51 +682,24 @@ private struct QSModSum {
 
 // MARK: - Voices
 
-private struct QSEnvState {
-    var stage = 0          // 0 idle, 1 attack, 2 decay, 3 sustain, 4 release
-    var level = 0.0
+/// An ADSR's running state is the native core's `DAWQSEnv` (Native/DAWNative.h): stage 0 idle,
+/// 1 attack, 2 decay, 3 sustain, 4 release, and its level. Native/QSVoice.cpp steps it per sample
+/// (linear attack, exponential decay and release).
+private typealias QSEnvState = DAWQSEnv
 
+private extension DAWQSEnv {
     mutating func gate(_ on: Bool) { stage = on ? 1 : (stage == 0 ? 0 : 4) }
-
-    /// The per-sample decay and release steps of an envelope at a sample period: the same
-    /// figures `next` used to work out with two `exp` calls per voice per sample, now once a block.
-    struct Steps {
-        var decay = 0.0, release = 0.0
-        init() {}
-        init(_ e: QSEnvelope, _ dt: Double) {
-            decay = 1 - exp(-dt / max(e.decay / 4.6, 0.0001))
-            release = 1 - exp(-dt / max(e.release / 4.6, 0.0001))
-        }
-    }
-
-    /// One sample of an ADSR: linear attack, exponential decay and release (`steps` = `Steps(e, dt)`).
-    @inline(__always) mutating func next(_ e: QSEnvelope, _ dt: Double, _ steps: Steps) -> Double {
-        switch stage {
-        case 1:
-            if e.attack <= 0.0001 { level = 1; stage = 2 } else {
-                level += dt / e.attack
-                if level >= 1 { level = 1; stage = 2 }
-            }
-        case 2:
-            let k = steps.decay
-            level += (e.sustain - level) * k
-            if abs(level - e.sustain) < 0.0005 { level = e.sustain; stage = 3 }
-        case 3:
-            level = e.sustain
-        case 4:
-            let k = steps.release
-            level -= level * k
-            if level < 0.0001 { level = 0; stage = 0 }
-        default:
-            level = 0
-        }
-        return level
-    }
 }
 
-private struct QSFilterState {
-    var a1 = 0.0, a2 = 0.0, b1 = 0.0, b2 = 0.0      // stage 1 L / R integrators
-    var c1 = 0.0, c2 = 0.0, d1 = 0.0, d2 = 0.0      // stage 2 L / R
+/// The per-sample decay and release steps of an envelope at a sample period: worked out once a
+/// block (two `exp` calls), not per voice per sample.
+private struct QSEnvSteps {
+    var decay = 0.0, release = 0.0
+    init() {}
+    init(_ e: QSEnvelope, _ dt: Double) {
+        decay = 1 - exp(-dt / max(e.decay / 4.6, 0.0001))
+        release = 1 - exp(-dt / max(e.release / 4.6, 0.0001))
+    }
 }
 
 private struct QSVoice {
@@ -734,26 +710,17 @@ private struct QSVoice {
     var gate = false              // key down (or held by the pedal)
     var sustained = false         // key up while the pedal is down
     var oneShot = false           // note-off ignored
-    var pos = 0.0
-    var dir = 1.0
     var regionStart = 0
     var regionEnd = 0
     var basePitch = 0.0           // semitones from the root
     var glide = 0.0               // semitones still to glide (decays to 0)
-    var amp = QSEnvState()
-    var fenv = QSEnvState()
-    var time = 0.0                // seconds since note-on
     var phase1 = 0.0, phase2 = 0.0
     var hold1 = 0.0, hold2 = 0.0  // sample & hold values
     var random = 0.0
-    var filter = QSFilterState()
-    var kill = 0                  // samples left of a steal fade (0 = none)
-    var killLength = 1
     var increment = 1.0
     var timeMode: QSTimeMode = .tape
     var timeSpeed = 1.0
     var grainFrames = 0
-    var grainPhase = 0.25
     var cutoffHz = 20_000.0
     var resonance = 0.0
     var drive = 0.0
@@ -765,15 +732,30 @@ private struct QSVoice {
     // envelope, and its one-knob filter (12 dB, fixed for the note: coefficients worked out once).
     var padSound = false
     var padEnv = QSEnvelope()
-    var padSteps = QSEnvState.Steps()
+    var padSteps = QSEnvSteps()
     var padFilter = 0             // 0 off, 1 low-pass, 2 high-pass
     var pfA1 = 0.0, pfA2 = 0.0, pfA3 = 0.0
-    var pfL1 = 0.0, pfL2 = 0.0, pfR1 = 0.0, pfR2 = 0.0
     // The last control-rate inputs and what they gave (same input, same result, so the maths is
     // skipped while a knob or the pan holds still): the pitch, the filter's tan, the pan law.
     var lastSemis = Double.nan
     var lastWarp = Double.nan, lastG = 0.0
     var lastAngle = Double.nan, lastPanL: Float = 0, lastPanR: Float = 0
+    /// What the sample loop (Native/QSVoice.cpp) carries from sample to sample: the read position
+    /// and direction, seconds since note-on, the grain phase, both envelopes, the filter and pad
+    /// filter states, and the steal fade.
+    var dsp: DAWQSVoiceState = {
+        var s = DAWQSVoiceState()
+        s.dir = 1; s.grainPhase = 0.25; s.killLength = 1
+        return s
+    }()
+    var pos: Double { get { dsp.pos } set { dsp.pos = newValue } }
+    var dir: Double { get { dsp.dir } set { dsp.dir = newValue } }
+    var time: Double { get { dsp.time } set { dsp.time = newValue } }
+    var amp: QSEnvState { get { dsp.amp } set { dsp.amp = newValue } }
+    var fenv: QSEnvState { get { dsp.fenv } set { dsp.fenv = newValue } }
+    /// Samples left of a steal fade (0 = none), out of `killLength`.
+    var kill: Int { get { dsp.kill } set { dsp.kill = newValue } }
+    var killLength: Int { get { dsp.killLength } set { dsp.killLength = newValue } }
 }
 
 /// The playheads the Q-Sampler's face draws over its waveform: one per sounding voice.
@@ -908,11 +890,18 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
     private var params = QSParams()
     private var runtime: QSRuntime? = nil
     /// Prepared with the instrument, never computed or allocated in the render callback.
-    private let grainWindow: [Float] = (0..<QuickSamplerEngine.grainWindowSize).map { i in
-        let phase = Double(i) / Double(QuickSamplerEngine.grainWindowSize)
-        let s = sin(Double.pi * phase)
-        return Float(s * s)
-    }
+    private let grainWindow: UnsafeMutablePointer<Float> = {
+        let w = UnsafeMutablePointer<Float>.allocate(capacity: QuickSamplerEngine.grainWindowSize)
+        for i in 0..<QuickSamplerEngine.grainWindowSize {
+            let phase = Double(i) / Double(QuickSamplerEngine.grainWindowSize)
+            let s = sin(Double.pi * phase)
+            w[i] = Float(s * s)
+        }
+        return w
+    }()
+    /// Freeze: one stretch of the frozen stream read ahead for the native voice loop (its share,
+    /// then left, then right; `controlInterval` frames each).
+    private let freezeScratch = UnsafeMutablePointer<Float>.allocate(capacity: 3 * QuickSamplerEngine.controlInterval)
     private var version: UInt64 = 0
     private let voices: UnsafeMutablePointer<QSVoice>
     private let voiceCount = QuickSamplerEngine.maxVoices + QuickSamplerEngine.spareVoices
@@ -962,6 +951,8 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         voices.deallocate()
         glideTrack.deinitialize(count: QuickSamplerEngine.glideCapacity)
         glideTrack.deallocate()
+        grainWindow.deallocate()
+        freezeScratch.deallocate()
     }
 
     /// Main thread. Hands a new patch (and, when it changed, sample / slices) to the audio thread.
@@ -1312,7 +1303,7 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         v.timeSpeed = pad.time.speed
         v.grainFrames = pad.time.mode.grainFrames(rate: sampleRate, regionLength: length)
         v.padEnv = QSEnvelope(attack: pad.attack, decay: 0.3, sustain: 1, release: pad.release)
-        v.padSteps = QSEnvState.Steps(v.padEnv, 1 / sampleRate)
+        v.padSteps = QSEnvSteps(v.padEnv, 1 / sampleRate)
         if !pad.hold {
             v.fadeFrames = max(v.fadeFrames, min(Int(pad.release * sampleRate), length / 2))
         }
@@ -1423,7 +1414,7 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         let interval = QuickSamplerEngine.controlInterval
         let r1 = lfoRate(p.lfo1), r2 = lfoRate(p.lfo2)
         // Envelope steps: fixed for the block (the patch and the rate don't change inside it).
-        let ampSteps = QSEnvState.Steps(p.ampEnv, dt), filterSteps = QSEnvState.Steps(p.filterEnv, dt)
+        let ampSteps = QSEnvSteps(p.ampEnv, dt), filterSteps = QSEnvSteps(p.filterEnv, dt)
 
         let freeze = freezeStream(p)
         // Mono (shared) LFOs advance once for the whole span.
@@ -1433,6 +1424,34 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         for vi in 0..<voiceCount where voices[vi].active {
             var v = voices[vi]
             var f = from
+            // What stays the same for this voice over the span: the sample, how it reads and
+            // loops, its fades, its filter type and its envelopes (stretch values come below).
+            let frozen = v.deck ? nil : freeze
+            let short = p.mode == .slice || v.deck   // slices and Hot Cues only declick their ends
+            let fout = short ? v.fadeFrames : p.fadeOutFrames
+            let ampShape = v.padSound ? v.padEnv : p.ampEnv
+            let ampStep = v.padSound ? v.padSteps : ampSteps
+            var st = DAWQSStretch()
+            st.left = UnsafePointer(L); st.right = UnsafePointer(R); st.last = last; st.dt = dt
+            st.ampEnv = DAWQSEnvShape(attack: ampShape.attack, sustain: ampShape.sustain, decayStep: ampStep.decay, releaseStep: ampStep.release)
+            st.filterEnv = DAWQSEnvShape(attack: p.filterEnv.attack, sustain: p.filterEnv.sustain, decayStep: filterSteps.decay, releaseStep: filterSteps.release)
+            st.gate = v.gate ? 1 : 0; st.oneShot = v.oneShot ? 1 : 0
+            st.timeSpeed = v.timeSpeed; st.tape = v.timeMode == .tape ? 1 : 0; st.grainFrames = v.grainFrames
+            st.grainWindow = UnsafePointer(grainWindow); st.grainWindowSize = Self.grainWindowSize
+            st.regionStart = v.regionStart; st.regionEnd = v.regionEnd
+            st.looping = p.loop.repeats && p.mode != .slice && p.mode != .oneShot && !v.deck ? 1 : 0
+            st.forwardLoop = p.loop == .forward ? 1 : 0; st.reverse = p.reverse ? 1 : 0
+            st.loopStart = p.loopStartFrame; st.loopEnd = p.loopEndFrame; st.crossfade = p.loopCrossfadeFrames
+            st.equalPower = p.equalPowerCrossfade ? 1 : 0
+            st.fadeIn = short ? 0 : p.fadeInFrames; st.fadeOut = fout
+            st.fadesOut = fout > 0 && (p.loop == .off || short || p.mode == .oneShot) ? 1 : 0
+            if let frozen {
+                let n = QuickSamplerEngine.controlInterval
+                st.melt = UnsafePointer(freezeScratch); st.stillLeft = UnsafePointer(freezeScratch + n); st.stillRight = UnsafePointer(freezeScratch + 2 * n)
+                st.freezeReverse = frozen.print.reverse ? 1 : 0; st.meltStart = Double(frozen.print.meltStart)
+            }
+            st.filterOn = p.filterOn ? 1 : 0; st.filterType = p.filterType.rawValue
+            st.padFilter = v.padFilter; st.pa1 = v.pfA1; st.pa2 = v.pfA2; st.pa3 = v.pfA3
             while f < to && v.active {
                 let chunkEnd = min(to, f + interval)
                 // --- control rate: modulation, pitch, filter ---
@@ -1495,14 +1514,14 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                 v.volumeMod = min(max(1 + mVol, 0), 2)
                 v.panMod = mPan
 
-                // --- audio rate ---
+                // --- audio rate (the native core: Native/QSVoice.cpp, one call per stretch) ---
                 let k = 2 - 1.96 * v.resonance
                 let warp = Double.pi * v.cutoffHz / sampleRate
                 if warp != v.lastWarp { v.lastWarp = warp; v.lastG = tan(warp) }
                 let g = v.lastG
-                let a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2
+                st.a1 = 1 / (1 + g * (g + k)); st.a2 = g * st.a1; st.a3 = g * st.a2; st.k = k
                 let k2 = 1.4142
-                let b1 = 1 / (1 + g * (g + k2)), b2 = g * b1, b3 = g * b2
+                st.b1 = 1 / (1 + g * (g + k2)); st.b2 = g * st.b1; st.b3 = g * st.b2; st.k2 = k2
                 // Level and pan ramp sample by sample across the stretch (no steps, no clicks).
                 // VELOCITY sets how much of the level the strike controls, straight in velocity:
                 // at 25 % a velocity-0 note plays at 75 % and 127 at 100 % (QSPatch.velocityLevel).
@@ -1510,148 +1529,40 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                 let level1 = Float(QSPatch.velocityLevel(v.velocity, sensitivity: g1.velocity) * g1.gain)
                 let angle0 = (min(max(g0.pan + v.panMod, -1), 1) + 1) * .pi / 4
                 let angle1 = (min(max(g1.pan + v.panMod, -1), 1) + 1) * .pi / 4
-                var (gl, gr) = panLaw(angle0, &v)
-                var level = level0
+                let (gl, gr) = panLaw(angle0, &v)
                 let steps = Float(1) / Float(chunkEnd - f)
                 let (gl1, gr1) = panLaw(angle1, &v)
-                let dl = (gl1 - gl) * steps, dr = (gr1 - gr) * steps
-                let dLevel = (level1 - level0) * steps
-                var ampEnv = p.ampEnv, filterEnv = p.filterEnv
-                ampEnv.sustain = g1.ampSustain; filterEnv.sustain = g1.filterSustain
-                // A Hot Cue pad plays on its own attack / release.
-                let voiceSteps = v.padSound ? v.padSteps : ampSteps
-                if v.padSound { ampEnv = v.padEnv }
-                let driveGain = 1 + v.drive * 8
-                let driveNorm = v.drive > 0 ? 1 / tanh(driveGain) : 1
-                // Region fades (start / end markers): which apply is fixed for the stretch.
-                // Slices and Hot Cues only declick their ends.
-                let short = p.mode == .slice || v.deck
-                let fin = short ? 0 : p.fadeInFrames
-                let fout = short ? v.fadeFrames : p.fadeOutFrames
-                let fadesOut = fout > 0 && (p.loop == .off || short || p.mode == .oneShot)
+                st.gainLeft = gl; st.gainRight = gr; st.level = level0
+                st.dLeft = (gl1 - gl) * steps; st.dRight = (gr1 - gr) * steps
+                st.dLevel = (level1 - level0) * steps
+                st.volumeMod = v.volumeMod
+                // A Hot Cue pad plays on its own attack / release (its sustain stays 1).
+                if !v.padSound { st.ampEnv.sustain = g1.ampSustain }
+                st.filterEnv.sustain = g1.filterSustain
+                st.increment = v.increment
+                st.drive = v.drive
+                st.driveGain = 1 + v.drive * 8
+                st.driveNorm = v.drive > 0 ? 1 / tanh(st.driveGain) : 1
                 // Freeze (QSFreeze): from LOOP START the voice melts into its frozen stream,
-                // which is all it plays from LOOP END on, for as long as it sounds.
-                let frozen = v.deck ? nil : freeze
-
-                var i = f
-                while i < chunkEnd {
-                    // Envelopes.
-                    let a = v.amp.next(ampEnv, dt, voiceSteps)
-                    _ = v.fenv.next(filterEnv, dt, filterSteps)
-                    gl += dl; gr += dr; level += dLevel
-                    if v.amp.stage == 0 && !v.gate && !v.oneShot { v.active = false; break }
-
-                    // Read the sample (4-point Hermite).
-                    let pos = v.pos
-                    var sl: Float = 0, sr: Float = 0
-                    var melt: Float = 0               // share of the frozen stream (Freeze)
-                    var still: (Float, Float) = (0, 0)
-                    if let frozen {
+                // which is all it plays from LOOP END on. The stream is read here, ahead, along the
+                // positions the voice will play (they only step forward while it can freeze).
+                if let frozen {
+                    let meltFrom = Double(frozen.print.meltStart), at = Double(frozen.print.point)
+                    let step = (v.timeMode == .tape ? v.increment * v.timeSpeed : v.timeSpeed) * v.dir
+                    let n = QuickSamplerEngine.controlInterval
+                    var pos = v.pos
+                    for j in 0..<(chunkEnd - f) {
                         let t = frozen.print.travel(pos)
-                        let from = Double(frozen.print.meltStart), at = Double(frozen.print.point)
-                        if t >= from {
-                            still = frozen.read(vi, at: t)
-                            melt = t >= at ? 1 : Float((t - from) / (at - from))
+                        var m: Float = 0, sl: Float = 0, sr: Float = 0
+                        if t >= meltFrom {
+                            (sl, sr) = frozen.read(vi, at: t)
+                            m = t >= at ? 1 : Float((t - meltFrom) / (at - meltFrom))
                         }
+                        freezeScratch[j] = m; freezeScratch[n + j] = sl; freezeScratch[2 * n + j] = sr
+                        pos += step
                     }
-                    if melt >= 1 {
-                        sl = still.0; sr = still.1
-                    } else if v.grainFrames > 0 && abs(v.increment - v.timeSpeed) > 0.0001 {
-                        let phaseA = v.grainPhase
-                        let phaseB = phaseA < 0.5 ? phaseA + 0.5 : phaseA - 0.5
-                        let drift = (v.increment - v.timeSpeed) * Double(v.grainFrames) * v.dir
-                        let a = pos + drift * (phaseA - 0.5)
-                        let b = pos + drift * (phaseB - 0.5)
-                        let lo = v.regionStart, hi = min(v.regionEnd - 1, last)
-                        let weight = grainWindow[min(Int(phaseA * Double(Self.grainWindowSize)), Self.grainWindowSize - 1)]
-                        sl = grainRead(L, a, lo: lo, hi: hi) * weight + grainRead(L, b, lo: lo, hi: hi) * (1 - weight)
-                        sr = grainRead(R, a, lo: lo, hi: hi) * weight + grainRead(R, b, lo: lo, hi: hi) * (1 - weight)
-                        v.grainPhase += 1 / Double(v.grainFrames)
-                        if v.grainPhase >= 1 { v.grainPhase -= 1 }
-                    } else {
-                        let i0 = Int(pos)
-                        let frac = Float(pos - Double(i0))
-                        let xm = clampIndex(i0 - 1, last), x0 = clampIndex(i0, last), x1 = clampIndex(i0 + 1, last), x2 = clampIndex(i0 + 2, last)
-                        sl = QSHermite.at(L[xm], L[x0], L[x1], L[x2], frac)
-                        sr = QSHermite.at(R[xm], R[x0], R[x1], R[x2], frac)
-                    }
-                    if melt > 0 && melt < 1 {
-                        let a = p.equalPowerCrossfade ? sqrtf(1 - melt) : 1 - melt
-                        let b = p.equalPowerCrossfade ? sqrtf(melt) : melt
-                        sl = sl * a + still.0 * b
-                        sr = sr * a + still.1 * b
-                    }
-
-                    // Forward-loop crossfade: blend in the audio one loop earlier near the loop end.
-                    if p.loop == .forward && p.loopCrossfadeFrames > 0 && v.dir > 0 {
-                        let xfStart = Double(p.loopEndFrame - p.loopCrossfadeFrames)
-                        if pos >= xfStart && pos < Double(p.loopEndFrame) {
-                            let t = Float((pos - xfStart) / Double(p.loopCrossfadeFrames))
-                            let back = pos - Double(p.loopEndFrame - p.loopStartFrame)
-                            let j = Int(back), jf = Float(back - Double(j))
-                            let j0 = clampIndex(j - 1, last), j1 = clampIndex(j, last), j2 = clampIndex(j + 1, last), j3 = clampIndex(j + 2, last)
-                            let bl = QSHermite.at(L[j0], L[j1], L[j2], L[j3], jf)
-                            let br = QSHermite.at(R[j0], R[j1], R[j2], R[j3], jf)
-                            let a = p.equalPowerCrossfade ? sqrtf(max(0, 1 - t)) : 1 - t
-                            let b = p.equalPowerCrossfade ? sqrtf(max(0, t)) : t
-                            sl = sl * a + bl * b
-                            sr = sr * a + br * b
-                        }
-                    }
-
-                    // Region fades (start / end markers), measured along the playing direction.
-                    var fade: Float = 1
-                    if fin > 0 {
-                        let fromStart = v.dir > 0 ? pos - Double(v.regionStart) : Double(v.regionEnd) - pos
-                        if fromStart < Double(fin) { fade *= Float(max(0, fromStart) / Double(fin)) }
-                    }
-                    if fadesOut {
-                        let toEnd = v.dir > 0 ? Double(v.regionEnd) - pos : pos - Double(v.regionStart)
-                        if toEnd < Double(fout) { fade *= Float(max(0, toEnd) / Double(fout)) }
-                    }
-
-                    // Filter (TPT state-variable, 12 or 24 dB).
-                    if p.filterOn {
-                        if v.drive > 0 {
-                            sl = Float(tanh(Double(sl) * driveGain) * driveNorm)
-                            sr = Float(tanh(Double(sr) * driveGain) * driveNorm)
-                        } else if p.filterType == .lp12Lush {
-                            sl = Float(tanh(Double(sl))); sr = Float(tanh(Double(sr)))
-                        }
-                        sl = Float(svf(Double(sl), &v.filter.a1, &v.filter.a2, a1, a2, a3, k, p.filterType, first: true))
-                        sr = Float(svf(Double(sr), &v.filter.b1, &v.filter.b2, a1, a2, a3, k, p.filterType, first: true))
-                        if p.filterType == .lp24 || p.filterType == .hp24 {
-                            sl = Float(svf(Double(sl), &v.filter.c1, &v.filter.c2, b1, b2, b3, k2, p.filterType, first: false))
-                            sr = Float(svf(Double(sr), &v.filter.d1, &v.filter.d2, b1, b2, b3, k2, p.filterType, first: false))
-                        }
-                    }
-
-                    // A Hot Cue pad's own filter (12 dB, after the sampler's).
-                    if v.padFilter != 0 {
-                        let x = Double(sl), y = Double(sr)
-                        let l3 = x - v.pfL2, l1 = v.pfA1 * v.pfL1 + v.pfA2 * l3, l2 = v.pfL2 + v.pfA2 * v.pfL1 + v.pfA3 * l3
-                        v.pfL1 = 2 * l1 - v.pfL1; v.pfL2 = 2 * l2 - v.pfL2
-                        let r3 = y - v.pfR2, r1 = v.pfA1 * v.pfR1 + v.pfA2 * r3, r2 = v.pfR2 + v.pfA2 * v.pfR1 + v.pfA3 * r3
-                        v.pfR1 = 2 * r1 - v.pfR1; v.pfR2 = 2 * r2 - v.pfR2
-                        if v.padFilter == 1 { sl = Float(l2); sr = Float(r2) } else { sl = Float(x - 1.4142 * l1 - l2); sr = Float(y - 1.4142 * r1 - r2) }
-                    }
-
-                    var gain = Float(a * v.volumeMod) * level * fade
-                    if v.kill > 0 {
-                        gain *= Float(v.kill) / Float(max(v.killLength, 1))
-                        v.kill -= 1
-                        if v.kill == 0 { v.active = false }
-                    }
-                    block.left[i] += sl * gain * gl
-                    block.right[i] += sr * gain * gr
-
-                    // Advance and handle the region / loop ends.
-                    v.pos += (v.timeMode == .tape ? v.increment * v.timeSpeed : v.timeSpeed) * v.dir
-                    let held = frozen.map { $0.print.travel(v.pos) >= Double($0.print.meltStart) } ?? false
-                    if !held && !advanceBounds(&v, p) { v.active = false; break }
-                    v.time += dt
-                    i += 1
                 }
+                if daw_qs_voice_run(&st, &v.dsp, block.left, block.right, f, chunkEnd) == 0 { v.active = false }
                 // Poly LFOs advance per voice.
                 let chunkSeconds = Double(chunkEnd - f) * dt
                 if p.lfo1.poly {
@@ -1689,59 +1600,10 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         return f
     }
 
-    /// Wraps a voice at its loop points, or reports that it ran off its region (false).
-    @inline(__always) private func advanceBounds(_ v: inout QSVoice, _ p: QSParams) -> Bool {
-        let looping = p.loop.repeats && p.mode != .slice && p.mode != .oneShot && !v.deck
-        if looping {
-            let ls = Double(p.loopStartFrame), le = Double(p.loopEndFrame)
-            let len = le - ls
-            if v.dir > 0 && v.pos >= le {
-                // Forward loop: back to the loop start. Alternate: turn round.
-                if p.loop == .forward && !p.reverse { v.pos -= len } else { v.dir = -1; v.pos = 2 * le - v.pos }
-            } else if v.dir < 0 && v.pos < ls {
-                // Reverse playback's forward loop wraps to the loop end; Alternate turns round.
-                if p.loop == .forward && p.reverse { v.pos += len } else { v.dir = 1; v.pos = 2 * ls - v.pos }
-            }
-        }
-        if v.dir > 0 { return v.pos < Double(v.regionEnd - 1) }
-        return v.pos >= Double(v.regionStart)
-    }
-
-    @inline(__always) private func clampIndex(_ x: Int, _ last: Int) -> Int { min(max(x, 0), last) }
-
-    /// Hermite read confined to this cue/slice: a grain never leaks into its neighbour.
-    @inline(__always) private func grainRead(_ source: UnsafeMutablePointer<Float>, _ position: Double,
-                                             lo: Int, hi: Int) -> Float {
-        let position = min(max(position, Double(lo)), Double(hi))
-        let i = Int(position)
-        let fraction = Float(position - Double(i))
-        return QSHermite.at(source[min(max(i - 1, lo), hi)], source[i],
-                       source[min(i + 1, hi)], source[min(i + 2, hi)], fraction)
-    }
-
     /// Equal-power pan gains for `angle` (0 … π/2), kept on the voice while the angle holds.
     @inline(__always) private func panLaw(_ angle: Double, _ v: inout QSVoice) -> (Float, Float) {
         if angle != v.lastAngle { v.lastAngle = angle; v.lastPanL = Float(cos(angle) * 1.4142); v.lastPanR = Float(sin(angle) * 1.4142) }
         return (v.lastPanL, v.lastPanR)
-    }
-
-    /// One TPT state-variable filter step; the first stage gives the filter type's output.
-    @inline(__always) private func svf(_ x: Double, _ s1: inout Double, _ s2: inout Double,
-                                       _ a1: Double, _ a2: Double, _ a3: Double, _ k: Double,
-                                       _ type: QSFilterType, first: Bool) -> Double {
-        let v3 = x - s2
-        let v1 = a1 * s1 + a2 * v3
-        let v2 = s2 + a2 * s1 + a3 * v3
-        s1 = 2 * v1 - s1
-        s2 = 2 * v2 - s2
-        if !s1.isFinite || !s2.isFinite { s1 = 0; s2 = 0; return 0 }
-        let low = v2, band = v1, high = x - k * v1 - v2
-        switch type {
-        case .lp12Lush, .lp24: return low
-        case .hp12, .hp24: return high
-        case .bp12: return band
-        case .notch: return low + high
-        }
     }
 }
 

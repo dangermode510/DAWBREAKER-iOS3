@@ -46,10 +46,13 @@ final class DigitalDelayModule: FXModule {
                      .db("dd.output", "OUTPUT", -60, 12, 0), .toggle("dd.sync", label: "SYNC"), .toggle("dd.link", label: "LINK"),
                      .toggle("dd.tap", label: "TAP"), .bypass("dd.bypass")],
         dryWetIsCorrelated: true, make: { DigitalDelayModule(descriptor: DigitalDelayModule.descriptor) })
-    private let dl = DelayLine(), dr = DelayLine()
-    private var lc = DAWStereoBiquad(), hc = DAWStereoBiquad()
-    /// A new time crossfades to the new tap in 5 ms (a rack digital delay's jump, no pitch sweep).
-    private var tL = CrossfadeTap(), tR = CrossfadeTap(), fb = Glide(0.4), width = Glide(0.5), outG = Glide(1)
+    /// The two lines, their taps (a new time crossfades to the new tap in 5 ms: a rack digital
+    /// delay's jump, no pitch sweep), the loop's filters and the FEEDBACK / WIDTH / OUTPUT glides:
+    /// the sample loop runs in the native core (Native/Delays.cpp).
+    private var d = DAWDigitalDelay(left: DAWDelay(), right: DAWDelay(), tapLeft: CrossfadeTap(), tapRight: CrossfadeTap(),
+                                    lowCut: DAWBiquadLanes(), highCut: DAWBiquadLanes(), feedback: DAWRamp(value: 0.4, target: 0.4),
+                                    width: DAWRamp(value: 0.5, target: 0.5), output: DAWRamp(value: 1, target: 1), fadeStep: 0)
+    deinit { d.left.free(); d.right.free() }
     private var tap = TapTempo()
     private var tapTime: Double = 0          // seconds, 0 = knobs rule
     private var knobsAtTap: (Float, Float) = (0, 0)
@@ -57,10 +60,13 @@ final class DigitalDelayModule: FXModule {
     /// The longest echo: the rack keeps it awake this long after the input stops (no cut echoes).
     override var silentTailSeconds: Double { 5.1 }
     override func prepareFX() {
-        dl.prepare(maxSeconds: silentTailSeconds, sampleRate: sampleRate); dr.prepare(maxSeconds: silentTailSeconds, sampleRate: sampleRate)
+        d.left.prepare(maxSeconds: silentTailSeconds, sampleRate: sampleRate); d.right.prepare(maxSeconds: silentTailSeconds, sampleRate: sampleRate)
+        d.fadeStep = CrossfadeTap.fadeStep(sampleRate: sampleRate)
         lastLC = 0; lastHC = 0
     }
-    override func reset() { super.reset(); dl.reset(); dr.reset(); lc.reset(); hc.reset(); tL.snap(); tR.snap() }
+    override func reset() {
+        super.reset(); d.left.reset(); d.right.reset(); d.lowCut.reset(); d.highCut.reset(); d.tapLeft.snap(); d.tapRight.snap()
+    }
     /// A TIME knob's position as a note value from syncDivisions (skipping FREE).
     private func synced(_ ms: Float) -> Double {
         let k = log(Double(ms) / 20) / log(250)
@@ -75,28 +81,17 @@ final class DigitalDelayModule: FXModule {
         var sl = on(I.sync) ? synced(p(I.timeL)) : Double(p(I.timeL)) / 1000
         var sr = link ? sl : (sync ? synced(p(I.timeR)) : Double(p(I.timeR)) / 1000)
         if tapTime > 0 { let r = sr / max(sl, 0.001); sl = tapTime; sr = link ? tapTime : tapTime * r }
-        tL.set(Float(min(5, sl) * fs), sampleRate: fs); tR.set(Float(min(5, sr) * fs), sampleRate: fs)
-        fb.target = tenths(p(I.feedback)) * 0.98
-        width.target = p(I.width) / 100
-        outG.target = p(I.output) <= -59.5 ? 0 : dbToLin(p(I.output))
-        if p(I.lowCut) != lastLC { lastLC = p(I.lowCut); lc.set(.highpass, frequency: Double(lastLC), q: 0.707, sampleRate: fs) }
-        if p(I.highCut) != lastHC { lastHC = p(I.highCut); hc.set(.lowpass, frequency: Double(lastHC), q: 0.707, sampleRate: fs) }
+        d.tapLeft.set(Float(min(5, sl) * fs), sampleRate: fs); d.tapRight.set(Float(min(5, sr) * fs), sampleRate: fs)
+        d.feedback.target = tenths(p(I.feedback)) * 0.98
+        d.width.target = p(I.width) / 100
+        d.output.target = p(I.output) <= -59.5 ? 0 : dbToLin(p(I.output))
+        if p(I.lowCut) != lastLC { lastLC = p(I.lowCut); d.lowCut.set(.highpass, frequency: Double(lastLC), q: 0.707, sampleRate: fs) }
+        if p(I.highCut) != lastHC { lastHC = p(I.highCut); d.highCut.set(.lowpass, frequency: Double(lastHC), q: 0.707, sampleRate: fs) }
     }
     override func renderFX(_ b: StereoBlock) {
         tap.advance(b.frames)
-        for i in 0..<b.frames {
-            let a = tL.read(dl, sampleRate: sampleRate), c = tR.read(dr, sampleRate: sampleRate)
-            let f = fb.next(), w = width.next() * 0.5, g = outG.next()
-            let xl = b.left[i], xr = b.right[i]
-            // The loop: filtered repeats, cross-fed by WIDTH, softly limited so 10 never runs away.
-            let rl = hc.l.process(lc.l.process(a)), rr = hc.r.process(lc.r.process(c))
-            let ml = rl * (1 - w) + rr * w, mr = rr * (1 - w) + rl * w
-            dl.push(xl + Shaper.tanhFast(ml * f))
-            dr.push(xr + Shaper.tanhFast(mr * f))
-            b.left[i] = (xl + a * 0.7) * g
-            b.right[i] = (xr + c * 0.7) * g
-        }
-        readoutValue = tL.delay / Float(sampleRate) * 1000      // ms: the TIME display and the TAP lamp's flash
+        daw_digital_delay_run(&d, b.left, b.right, b.frames)
+        readoutValue = d.tapLeft.delay / Float(sampleRate) * 1000      // ms: the TIME display and the TAP lamp's flash
     }
 }
 
@@ -184,65 +179,50 @@ final class TapeEchoUnitModule: FXModule {
                      .db("te.output", "OUTPUT", -60, 6, 0), .toggle("te.echo", label: "ECHO ON", defaultOn: true),
                      .toggle("te.tap", label: "TAP"), .bypass("te.bypass")],
         dryWetIsCorrelated: true, make: { TapeEchoUnitModule(descriptor: TapeEchoUnitModule.descriptor) })
-    private let line = DelayLine()
-    private var time = Glide(18000)
-    private var fb = Glide(0.4), rec = Glide(1), wow = Glide(0), flut = Glide(0), echo = Glide(1), outG = Glide(1)
-    private var toneLP = DAWBiquad(), headBump = DAWBiquad(), loopHP = DAWBiquad()
-    private var wowPh: Float = 0, flPh: Float = 0, noise = AudioRandom(seed: 0x7E57), drift: Float = 0
+    /// The tape loop, its heads' mono filters (TONE low-pass, head bump, loop high-pass), the
+    /// glides (TIME in samples) and the motor's wow, flutter and drift: the sample loop runs in
+    /// the native core (Native/Delays.cpp).
+    private var t = DAWTapeEcho(line: DAWDelay(), tone: daw_biquad(), headBump: daw_biquad(), loopHP: daw_biquad(),
+                                time: DAWRamp(value: 18000, target: 18000), feedback: DAWRamp(value: 0.4, target: 0.4),
+                                record: DAWRamp(value: 1, target: 1), wow: DAWRamp(value: 0, target: 0), flutter: DAWRamp(value: 0, target: 0),
+                                echo: DAWRamp(value: 1, target: 1), output: DAWRamp(value: 1, target: 1),
+                                wowPhase: 0, flutterPhase: 0, drift: 0, last: 0, wowStep: 0, flutterStep: 0,
+                                noise: AudioRandom(seed: 0x7E57).state)
+    deinit { t.line.free() }
     private var tap = TapTempo()
     private var tapTime: Double = 0, knobAtTap: Float = 0, lastTone: Float = -1
-    private var last: Float = 0
     /// The longest echo: the rack keeps it awake this long after the input stops (no cut echoes).
     override var silentTailSeconds: Double { 4.3 }
     override func prepareFX() {
-        line.prepare(maxSeconds: silentTailSeconds, sampleRate: sampleRate)
-        headBump.set(.peak, frequency: 110, q: 0.9, gainDB: 2.5, sampleRate: sampleRate)
-        loopHP.set(.highpass, frequency: 90, q: 0.6, sampleRate: sampleRate)
+        t.line.prepare(maxSeconds: silentTailSeconds, sampleRate: sampleRate)
+        t.headBump.set(.peak, frequency: 110, q: 0.9, gainDB: 2.5, sampleRate: sampleRate)
+        t.loopHP.set(.highpass, frequency: 90, q: 0.6, sampleRate: sampleRate)
+        let fs = Float(sampleRate)
+        t.wowStep = 0.7 / fs; t.flutterStep = 6.5 / fs
         lastTone = -1
     }
-    override func reset() { super.reset(); line.reset(); toneLP.reset(); headBump.reset(); loopHP.reset(); last = 0; time.snap() }
+    override func reset() {
+        super.reset(); t.line.reset(); t.tone.reset(); t.headBump.reset(); t.loopHP.reset(); t.last = 0; t.time.value = t.time.target
+    }
     override func update() {
         let fs = sampleRate
         if tap.check(p(I.tap) >= 0.5 ? 1 : 0, sampleRate: fs) { tapTime = min(4, max(0.06, tap.seconds)); knobAtTap = p(I.time) }
         if tapTime > 0 && abs(p(I.time) - knobAtTap) > 1 { tapTime = 0 }
         let sec = tapTime > 0 ? tapTime : Double(p(I.time)) / 1000
-        time.target = Float(sec * fs)
-        fb.target = p(I.feedback) / 100 * 0.95            // at 100 the repeats ring on for many seconds
-        rec.target = 0.4 + tenths(p(I.record)) * 2.6
-        wow.target = tenths(p(I.wow)); flut.target = tenths(p(I.flutter))
-        echo.target = on(I.echoOn) ? 1 : 0
-        outG.target = p(I.output) <= -59.5 ? 0 : dbToLin(p(I.output))
+        t.time.target = Float(sec * fs)
+        t.feedback.target = p(I.feedback) / 100 * 0.95            // at 100 the repeats ring on for many seconds
+        t.record.target = 0.4 + tenths(p(I.record)) * 2.6
+        t.wow.target = tenths(p(I.wow)); t.flutter.target = tenths(p(I.flutter))
+        t.echo.target = on(I.echoOn) ? 1 : 0
+        t.output.target = p(I.output) <= -59.5 ? 0 : dbToLin(p(I.output))
         if p(I.tone) != lastTone {
             lastTone = p(I.tone)
-            toneLP.set(.lowpass, frequency: Double(1500 * powf(8, tenths(lastTone))), q: 0.6, sampleRate: fs)  // 1.5 … 12 kHz
+            t.tone.set(.lowpass, frequency: Double(1500 * powf(8, tenths(lastTone))), q: 0.6, sampleRate: fs)  // 1.5 … 12 kHz
         }
     }
     override func renderFX(_ b: StereoBlock) {
         tap.advance(b.frames)
-        let fs = Float(sampleRate)
-        let wowInc = 0.7 / fs, flInc = 6.5 / fs
-        for i in 0..<b.frames {
-            // The motor: speed changes take a moment (the tape has inertia).
-            let t = time.next(0.00012)
-            wowPh += wowInc; if wowPh >= 1 { wowPh -= 1 }
-            flPh += flInc; if flPh >= 1 { flPh -= 1 }
-            drift += (noise.bipolar() - drift) * 0.0005
-            let w = wow.next(), fl = flut.next()
-            let mod = 1 + w * 0.006 * (sinf(wowPh * 2 * .pi) + drift * 2) + fl * 0.0015 * sinf(flPh * 2 * .pi)
-            let play = line.read(t * mod)
-            let r = rec.next(), f = fb.next(), e = echo.next(Glide.switchRate), g = outG.next()
-            let xl = b.left[i], xr = b.right[i]
-            // Record head: input plus feedback, saturated by the tape.
-            let into = (xl + xr) * 0.5 * e + last * f
-            let taped = Shaper.tanhFast(into * r) / r * 1.2       // loud: tape squash; quiet: unity
-            line.push(taped)
-            let played = toneLP.process(play)
-            let out = headBump.process(played)
-            last = loopHP.process(played)
-            let wet = out * e
-            b.left[i] = (xl + wet) * g
-            b.right[i] = (xr + wet) * g
-        }
-        readoutValue = 375 / max(60, time.value / fs * 1000)   // reel speed relative to 375 ms
+        daw_tape_echo_run(&t, b.left, b.right, b.frames)
+        readoutValue = 375 / max(60, t.time.value / Float(sampleRate) * 1000)   // reel speed relative to 375 ms
     }
 }

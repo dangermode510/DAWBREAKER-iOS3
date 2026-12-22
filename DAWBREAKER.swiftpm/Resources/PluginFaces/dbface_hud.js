@@ -62,7 +62,20 @@ function hudVal(p,n){const s=String(show(p,n)),m=s.match(/^(.*?[\d.]+)\s*([^\d\s
 function hudPill(g,F,q,x,y,w,h){const on=F.n[q.j]>.5;rr(g,x,y,w,h,9,on?A(F.a,.24):'rgba(255,255,255,.07)');const sx=x+12,sy=y+h/2;rr(g,sx,sy-7.5,26,15,7.5,on?F.a:'rgba(255,255,255,.22)');ci(g,on?sx+18.5:sx+7.5,sy,5.5,'#fff');g.font=`600 12.5px ${SF}`;const t=hudCap(q.lab),z=Math.min(12.5,12.5*(w-54)/Math.max(1,g.measureText(t).width));T(g,t,sx+34,sy+.5,z,INK,'left',600)}
 function hudChip(g,F,q,x,y,w,h=18){const p=F.P[q.j],c=Math.round(F.n[q.j]*(p.o.length-1)),z0=h>20?12.5:11.5;rr(g,x,y,w,h,h>20?7:5,'rgba(255,255,255,.07)');g.font=`600 ${z0}px ${SF}`;const t=String(p.o[c]),z=Math.min(z0,z0*(w-28)/Math.max(1,g.measureText(t).width));T(g,t,x+10,y+h/2+.5,z,INK,'left',600);pl(g,2,(_,i)=>[x+w-16+i*3.5,y+h/2+1+(i===1?3:0)],DIM,1.4)}
 let hudM=null;const hudChipW=(F,q)=>{const p=F.P[q.j];const g=hudM||(hudM=document.createElement('canvas').getContext('2d'));if(!g)return 96;g.font=`600 12.5px ${SF}`;return Math.min(160,Math.max(64,Math.max(...p.o.map(o=>g.measureText(String(o)).width))+38))};
-function hudGlass(g,x,y,w,h,F){g.save();g.shadowColor='rgba(0,0,0,.55)';g.shadowBlur=22;g.shadowOffsetY=8;rr(g,x,y,w,h,14,'rgba(26,30,36,.96)');g.restore();rr(g,x,y,w,h,14,gv(g,y,y+h,A(F.a,.14),'rgba(255,255,255,.02)'));g.beginPath();g.roundRect(x+.5,y+.5,w-1,h-1,14);g.strokeStyle='rgba(255,255,255,.22)';g.lineWidth=1;g.stroke()}
+/* A floating card's soft shadow and fill. The blur is the costliest thing a face draws each frame, and
+   the card rarely changes size or place, so the shadowed card is drawn once into a bitmap at the
+   canvas's own pixels (same sub-pixel offset, same blur in device pixels, as canvas shadows ignore the
+   transform) and copied in after; a new size, place, scale or fill draws it again. */
+const cardShadows=new Map();
+function shadowCard(g,x,y,w,h,r,fill){const m=g.getTransform();
+ if(m.b||m.c||!(m.a>0)||!(m.d>0)){g.save();g.shadowColor='rgba(0,0,0,.55)';g.shadowBlur=22;g.shadowOffsetY=8;rr(g,x,y,w,h,r,fill);g.restore();return}
+ const X=m.a*x+m.e,Y=m.d*y+m.f,ix=Math.floor(X),iy=Math.floor(Y),pad=48,al=g.globalAlpha,
+  key=[m.a,m.d,X-ix,Y-iy,w,h,r,fill,al].join('|');let c=cardShadows.get(key);
+ if(!c){c=document.createElement('canvas');c.width=Math.ceil(m.a*w)+2*pad+2;c.height=Math.ceil(m.d*h)+2*pad+2;const o=c.getContext('2d');
+  o.setTransform(m.a,0,0,m.d,pad+X-ix,pad+Y-iy);o.globalAlpha=al;o.shadowColor='rgba(0,0,0,.55)';o.shadowBlur=22;o.shadowOffsetY=8;rr(o,0,0,w,h,r,fill);
+  if(cardShadows.size>=6)cardShadows.delete(cardShadows.keys().next().value);cardShadows.set(key,c)}
+ g.save();g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.drawImage(c,ix-pad,iy-pad);g.restore()}
+function hudGlass(g,x,y,w,h,F){shadowCard(g,x,y,w,h,14,'rgba(26,30,36,.96)');rr(g,x,y,w,h,14,gv(g,y,y+h,A(F.a,.14),'rgba(255,255,255,.02)'));g.beginPath();g.roundRect(x+.5,y+.5,w-1,h-1,14);g.strokeStyle='rgba(255,255,255,.22)';g.lineWidth=1;g.stroke()}
 /* ---- a control's touch: rings and numbers drag up and down (the host's own knob drag, double tap
    resets); a slider follows the finger along its track; a switch flips; a menu opens its list ---- */
 function hudHit(F,q,k,x,y,w,h,more){if(k==='s'){const x0=x+10,x1=x+w-10,set=lx=>{F.n[q.j]=cl((x+lx-x0)/(x1-x0));F.stale=true};F.hudHits.push({x,y,w,h,sj:q.j,more,ptr:{down:(_,lx)=>set(lx),move:(_,lx)=>set(lx),up(){}}});return}

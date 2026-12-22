@@ -30,7 +30,11 @@ final class DeskModule: ModuleBase {
                      .ms("desk.comp.release", "RELEASE", 100, 3000, 300), .toggle("desk.comp.in", label: "IN"),
                      .db("desk.output", "OUTPUT", -24, 24, 0), .db("desk.level", "LEVEL", -24, 12, 0)],
         dryWetIsCorrelated: true, make: { DeskModule(descriptor: DeskModule.descriptor) })
-    private var hp = DAWStereoBiquad(), hpPoleL = DAWOnePole(), hpPoleR = DAWOnePole(), lp = DAWStereoBiquad(), hf = DAWStereoBiquad(), hmf = DAWStereoBiquad(), lmf = DAWStereoBiquad(), lf = DAWStereoBiquad()
+    /// HIGH PASS (after its one-pole), LOW PASS, then HF, HMF, LMF, LF: run a block at a time in
+    /// the native core, before the gate and compressor.
+    private let eq = DAWBiquadChain(count: 6)
+    private enum EQ { static let hp = 0, lp = 1, hf = 2, hmf = 3, lmf = 4, lf = 5 }
+    private var hpPoleL = DAWOnePole(), hpPoleR = DAWOnePole()
     private var gateEnv = DAWEnvelopeFollower(), compEnv = DAWEnvelopeFollower()
     private var gateG: Float = 1, gateA: Float = 0, gateR: Float = 0
     /// The console gate opens at THRESH, closes 4 dB under it and holds 20 ms first, so it
@@ -39,13 +43,13 @@ final class DeskModule: ModuleBase {
     private var gc = GainComputer()
     private var trim = GainRamp(), out = GainRamp()
     override func update() {
-        hp.set(.highpass, frequency: Double(p(I.hpf)), q: 1.0, sampleRate: sampleRate)
+        eq[EQ.hp].set(.highpass, frequency: Double(p(I.hpf)), q: 1.0, sampleRate: sampleRate)
         hpPoleL.setLowpass(frequency: Double(p(I.hpf)), sampleRate: sampleRate); hpPoleR.setLowpass(frequency: Double(p(I.hpf)), sampleRate: sampleRate)
-        lp.set(.lowpass, frequency: Double(p(I.lpf)), q: 0.707, sampleRate: sampleRate)
-        hf.set(.highShelf, frequency: Double(p(I.hfF)), q: on(I.hfQ) ? 1.2 : 0.7, gainDB: Double(p(I.hfG)), sampleRate: sampleRate)
-        hmf.set(.peak, frequency: Double(p(I.hmfF)), q: on(I.hmfQ) ? 2.5 : 0.9, gainDB: Double(p(I.hmfG)), sampleRate: sampleRate)
-        lmf.set(.peak, frequency: Double(p(I.lmfF)), q: on(I.lmfQ) ? 2.5 : 0.9, gainDB: Double(p(I.lmfG)), sampleRate: sampleRate)
-        lf.set(.lowShelf, frequency: Double(p(I.lfF)), q: on(I.lfQ) ? 1.2 : 0.7, gainDB: Double(p(I.lfG)), sampleRate: sampleRate)
+        eq[EQ.lp].set(.lowpass, frequency: Double(p(I.lpf)), q: 0.707, sampleRate: sampleRate)
+        eq[EQ.hf].set(.highShelf, frequency: Double(p(I.hfF)), q: on(I.hfQ) ? 1.2 : 0.7, gainDB: Double(p(I.hfG)), sampleRate: sampleRate)
+        eq[EQ.hmf].set(.peak, frequency: Double(p(I.hmfF)), q: on(I.hmfQ) ? 2.5 : 0.9, gainDB: Double(p(I.hmfG)), sampleRate: sampleRate)
+        eq[EQ.lmf].set(.peak, frequency: Double(p(I.lmfF)), q: on(I.lmfQ) ? 2.5 : 0.9, gainDB: Double(p(I.lmfG)), sampleRate: sampleRate)
+        eq[EQ.lf].set(.lowShelf, frequency: Double(p(I.lfF)), q: on(I.lfQ) ? 1.2 : 0.7, gainDB: Double(p(I.lfG)), sampleRate: sampleRate)
         gateEnv.set(attack: 0.0003, release: 0.01, sampleRate: sampleRate)
         gateA = Float(exp(-1 / (0.001 * sampleRate))); gateR = Float(exp(-1 / (0.08 * sampleRate)))
         gateHoldFrames = Int(0.02 * sampleRate)
@@ -53,7 +57,7 @@ final class DeskModule: ModuleBase {
         gc.thresholdDB = p(I.compT); gc.ratio = p(I.compRatio); gc.kneeDB = 6
         trim.set(dbToLin(p(I.trim))); out.set(dbToLin(p(I.output)) * dbToLin(p(I.level)))
     }
-    override func reset() { super.reset(); trim.snap(); out.snap(); hp.reset(); hpPoleL.reset(); hpPoleR.reset(); lp.reset(); hf.reset(); hmf.reset(); lmf.reset(); lf.reset(); gateEnv.reset(); compEnv.reset(); gateG = 1; gateOpen = false; gateHold = 0 }
+    override func reset() { super.reset(); trim.snap(); out.snap(); eq.reset(); hpPoleL.reset(); hpPoleR.reset(); gateEnv.reset(); compEnv.reset(); gateG = 1; gateOpen = false; gateHold = 0 }
     override func render(_ b: StereoBlock) {
         let useHP = p(I.hpf) > 21, useLP = p(I.lpf) < 19900, gateOn = on(I.gateIn), compOn = on(I.compIn)
         let thr = dbToLin(p(I.gateT)), closeThr = dbToLin(p(I.gateT) - 4), floorG = dbToLin(-p(I.gateR))
@@ -62,9 +66,15 @@ final class DeskModule: ModuleBase {
         for i in 0..<b.frames {
             let tg = trim.next()
             var l = b.left[i] * tg, r = b.right[i] * tg
-            if useHP { l = hp.l.process(hpPoleL.highpass(l)); r = hp.r.process(hpPoleR.highpass(r)) }
-            if useLP { l = lp.l.process(l); r = lp.r.process(r) }
-            l = lf.l.process(lmf.l.process(hmf.l.process(hf.l.process(l)))); r = lf.r.process(lmf.r.process(hmf.r.process(hf.r.process(r))))
+            if useHP { l = hpPoleL.highpass(l); r = hpPoleR.highpass(r) }
+            b.left[i] = l; b.right[i] = r
+        }
+        var mask = eq.all
+        if !useHP { mask &= ~(1 << UInt(EQ.hp)) }
+        if !useLP { mask &= ~(1 << UInt(EQ.lp)) }
+        eq.run(b.left, b.right, b.frames, mask: mask)
+        for i in 0..<b.frames {
+            var l = b.left[i], r = b.right[i]
             if gateOn {
                 let level = gateEnv.process(max(abs(l), abs(r)))
                 if level > thr { gateOpen = true; gateHold = gateHoldFrames } else if level < closeThr { gateOpen = false }
@@ -323,40 +333,35 @@ final class SculptModule: ModuleBase {
                      .hz("sculpt.lm.freq", "LM HZ", 200, 800, 400), .db("sculpt.lm.gain", "LM", -15, 15, 0), .toggle("sculpt.lm.bell", label: "BELL", defaultOn: true),
                      .hz("sculpt.lf.freq", "LF HZ", 30, 120, 60), .db("sculpt.lf.gain", "LF", -15, 15, 0), .toggle("sculpt.lf.shelf", label: "SHELF", defaultOn: true)],
         dryWetIsCorrelated: true, make: { SculptModule(descriptor: SculptModule.descriptor) })
-    /// Both channels of each band side by side (one SIMD pair). A band at exactly 0 dB is the
-    /// identity (its coefficients make y = x and its state 0), so it is skipped: an EQ with
-    /// flat bands costs only what its moved bands cost.
-    private var hf = DAWBiquadPair(), hm = DAWBiquadPair(), lm = DAWBiquadPair(), lf = DAWBiquadPair()
-    private var hfOn = false, hmOn = false, lmOn = false, lfOn = false
+    /// The four bands HF, HM, LM, LF, both channels side by side, run a block at a time in the
+    /// native core. A band at exactly 0 dB is left out of the run (`on`), so an EQ with flat
+    /// bands costs only what its moved bands cost.
+    private let bands = DAWBiquadChain(count: 4)
+    private var on: UInt = 0
     private var gain = GainRamp()
     override func update() {
         // Proportional Q, as on the classic 4-band 500-series EQs: a bell is broad and gentle
         // for small moves and narrows as the boost or cut grows (Q 0.5 at 0 dB → 2.0 at ±15 dB).
         let pq: (Float) -> Double = { g in 0.5 + Double(abs(g)) / 15 * 1.5 }
-        hf.set(on(I.hfShelf) ? .highShelf : .peak, frequency: Double(p(I.hfF)), q: on(I.hfShelf) ? 0.7 : pq(p(I.hfG)), gainDB: Double(p(I.hfG)), sampleRate: sampleRate)
-        hm.set(on(I.hmBell) ? .peak : .highShelf, frequency: Double(p(I.hmF)), q: on(I.hmBell) ? pq(p(I.hmG)) : 0.7, gainDB: Double(p(I.hmG)), sampleRate: sampleRate)
-        lm.set(on(I.lmBell) ? .peak : .lowShelf, frequency: Double(p(I.lmF)), q: on(I.lmBell) ? pq(p(I.lmG)) : 0.7, gainDB: Double(p(I.lmG)), sampleRate: sampleRate)
-        lf.set(on(I.lfShelf) ? .lowShelf : .peak, frequency: Double(p(I.lfF)), q: on(I.lfShelf) ? 0.7 : pq(p(I.lfG)), gainDB: Double(p(I.lfG)), sampleRate: sampleRate)
+        bands[0].set(on(I.hfShelf) ? .highShelf : .peak, frequency: Double(p(I.hfF)), q: on(I.hfShelf) ? 0.7 : pq(p(I.hfG)), gainDB: Double(p(I.hfG)), sampleRate: sampleRate)
+        bands[1].set(on(I.hmBell) ? .peak : .highShelf, frequency: Double(p(I.hmF)), q: on(I.hmBell) ? pq(p(I.hmG)) : 0.7, gainDB: Double(p(I.hmG)), sampleRate: sampleRate)
+        bands[2].set(on(I.lmBell) ? .peak : .lowShelf, frequency: Double(p(I.lmF)), q: on(I.lmBell) ? pq(p(I.lmG)) : 0.7, gainDB: Double(p(I.lmG)), sampleRate: sampleRate)
+        bands[3].set(on(I.lfShelf) ? .lowShelf : .peak, frequency: Double(p(I.lfF)), q: on(I.lfShelf) ? 0.7 : pq(p(I.lfG)), gainDB: Double(p(I.lfG)), sampleRate: sampleRate)
         gain.set(dbToLin(p(I.input)) * dbToLin(p(I.output)))
-        // A band that goes flat starts from rest when it is turned up again (a flat band's
-        // state is 0 anyway).
-        let flat = { (g: Float) in g == 0 }
-        if flat(p(I.hfG)) && hfOn { hf.reset() }; hfOn = !flat(p(I.hfG))
-        if flat(p(I.hmG)) && hmOn { hm.reset() }; hmOn = !flat(p(I.hmG))
-        if flat(p(I.lmG)) && lmOn { lm.reset() }; lmOn = !flat(p(I.lmG))
-        if flat(p(I.lfG)) && lfOn { lf.reset() }; lfOn = !flat(p(I.lfG))
+        // A band that goes flat starts from rest when it is turned up again.
+        flatten(0, I.hfG); flatten(1, I.hmG); flatten(2, I.lmG); flatten(3, I.lfG)
     }
-    override func reset() { super.reset(); hf.reset(); hm.reset(); lm.reset(); lf.reset(); gain.snap() }
+    private func flatten(_ band: Int, _ gainIndex: Int) {
+        let bit: UInt = 1 << UInt(band)
+        if p(gainIndex) == 0 { if on & bit != 0 { bands[band].reset() }; on &= ~bit } else { on |= bit }
+    }
+    override func reset() { super.reset(); bands.reset(); gain.snap() }
     override func render(_ b: StereoBlock) {
+        bands.run(b.left, b.right, b.frames, mask: on)
         gain.begin(frames: b.frames)
         for i in 0..<b.frames {
-            var x = SIMD2<Float>(b.left[i], b.right[i])
-            if hfOn { x = hf.process(x) }
-            if hmOn { x = hm.process(x) }
-            if lmOn { x = lm.process(x) }
-            if lfOn { x = lf.process(x) }
-            x *= gain.next()
-            b.left[i] = x.x; b.right[i] = x.y
+            let g = gain.next()
+            b.left[i] *= g; b.right[i] *= g
         }
     }
 }

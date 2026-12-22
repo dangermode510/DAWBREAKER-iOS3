@@ -115,7 +115,10 @@ struct TrackHeaderRow: View {
                               modulation: FaceModulation(session: session, channel: track.id, target: .pan))
                     .opacity(dim)
             }
-            if track.isStackMain { stackChevron }
+            // A stack's main: the fold key, a header key like M S R (UI/StackFoldViews.swift).
+            if track.isStackMain {
+                StackFoldKey(mainID: track.id, name: track.name, open: !track.stackCollapsed, color: track.color.color, size: k, touch: touch)
+            }
             Spacer(minLength: 0)
         }
         .padding(.trailing, 8)
@@ -208,21 +211,6 @@ struct TrackHeaderRow: View {
     private var stackBrackets: [TrackColor] {
         let p = session.project
         return p.stackAncestorIDs(of: track.id).reversed().compactMap { id in p.tracks.first { $0.id == id }?.color }
-    }
-
-    /// The chevron on a stack's main: collapse / expand its subtracks.
-    private var stackChevron: some View {
-        // The subtracks drop down from under the main and slide back up into it, the chevron
-        // turning with them (UI/Motion.swift).
-        Button { Motion.run(.folder) { session.toggleStackCollapsed(track.id) } } label: {
-            Image(systemName: "chevron.right")
-                .font(.system(size: 14, weight: .bold)).foregroundStyle(Hardware.textPrimary)
-                .rotationEffect(.degrees(track.stackCollapsed ? 0 : 90))
-                .frame(width: 32, height: 32)
-                .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.panel))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(track.stackCollapsed ? "Expand \(track.name)" : "Collapse \(track.name)")
     }
 
 }

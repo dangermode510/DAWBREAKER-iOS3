@@ -6,6 +6,7 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 APP="$here/../../DAWBREAKER.swiftpm"
 swiftc=${SWIFTC:-swiftc}
+case "$swiftc" in */native/swiftc) ;; *) export DAW_SWIFTC="$swiftc"; swiftc="$here/../native/swiftc" ;; esac   # links the native C++ core
 OUT=$1
 awk '/^enum SendMode:/,/^}/' "$APP/Model/SendModes.swift" > "$OUT/mode.swift"
 awk '/^final class SampleBuffer/,/^}/; /^final class SampleDelay/,/^}/' "$APP/Engine/RealtimeLock.swift" > "$OUT/buf.swift"
@@ -32,5 +33,5 @@ sh "$here/../paramdisplay/lift.sh" "$APP" clock > "$OUT/paramdisplay.swift"
 cp "$here/mixer_main.swift" "$OUT/main.swift"
 "$swiftc" -O -wmo -swift-version 5 -module-name KnobTaperMixer -o "$OUT/mixer" "$OUT/main.swift" "$here/taper.swift" "$here/../knobdepth/measure.swift" \
     "$APP/Catalog/ParameterMap.swift" "$APP/Catalog/Modules/ParameterDisplay.swift" "$OUT/paramdisplay.swift" \
-    "$APP/Engine/VectorOps.swift" "$APP/Engine/Telemetry.swift" "$APP/Engine/AudioProcessor.swift" \
+    "$APP/Engine/VectorOps.swift" "$APP/Engine/Telemetry.swift" "$APP/Engine/AudioProcessor.swift" "$APP/Engine/NativeMixer.swift" \
     "$OUT/buf.swift" "$OUT/mode.swift" "$OUT/node.swift" "$OUT/laws.swift" 2>&1 | grep -v warning || true

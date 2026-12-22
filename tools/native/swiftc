@@ -1,0 +1,29 @@
+#!/bin/sh
+# The Linux checks' Swift compiler with DAWBREAKER's native C++ core linked in, as the Xcode build
+# compiles the app (Native/DAWNative.h bridged into Swift, Native/*.cpp in C++20 without exceptions
+# or RTTI). Each check that compiles app sources points its compiler here (one line after it picks
+# the compiler); the real compiler is $DAW_SWIFTC. The core is compiled once per change of its
+# sources into ${TMPDIR:-/tmp}/dawnative-<hash> and shared by every check.
+set -e
+native=$(cd "$(dirname "$0")/../../DAWBREAKER.swiftpm/Native" && pwd)
+real=${DAW_SWIFTC:?DAW_SWIFTC is the real swiftc}
+CXX=${CXX:-clang++}
+key=$(cat "$native"/*.h "$native"/*.cpp | cksum | cut -d' ' -f1)
+cache="${TMPDIR:-/tmp}/dawnative-$key"
+if [ ! -f "$cache/libdawnative.a" ]; then
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/dawnative-build.XXXXXX")
+  for f in "$native"/*.cpp; do
+    "$CXX" -std=c++20 -O3 -fno-math-errno -fno-exceptions -fno-rtti -Wall -Wextra -Werror -c "$f" -o "$tmp/$(basename "$f" .cpp).o"
+  done
+  ar rcs "$tmp/libdawnative.a" "$tmp"/*.o
+  mkdir -p "$cache"
+  mv "$tmp/libdawnative.a" "$cache/libdawnative.a.$$" && mv "$cache/libdawnative.a.$$" "$cache/libdawnative.a"
+  rm -rf "$tmp"
+fi
+# Link only when the call makes a program (-o); type-check and parse calls just see the header.
+for a in "$@"; do
+  if [ "$a" = "-o" ]; then
+    exec "$real" "$@" -import-objc-header "$native/DAWNative.h" -L"$cache" -ldawnative -lstdc++
+  fi
+done
+exec "$real" "$@" -import-objc-header "$native/DAWNative.h"

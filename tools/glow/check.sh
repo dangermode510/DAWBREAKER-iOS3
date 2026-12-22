@@ -10,6 +10,7 @@ APP=../../DAWBREAKER.swiftpm
 OUT=${TMPDIR:-/tmp}/dawbreaker-glow
 rm -rf "$OUT"; mkdir -p "$OUT"
 SWIFTC=${SWIFTC:-swiftc}
+case "$SWIFTC" in */native/swiftc) ;; *) export DAW_SWIFTC="$SWIFTC"; SWIFTC="$(pwd)/../native/swiftc" ;; esac   # links the native C++ core
 for f in Engine/DSPKit.swift Engine/FFTConvolver.swift Engine/AudioProcessor.swift Engine/Telemetry.swift \
          Catalog/ParameterMap.swift Catalog/EffectCatalog.swift Catalog/RetiredModules.swift Catalog/Modules/ModuleBase.swift \
          Catalog/Modules/ApprovedModules.swift Catalog/Modules/DynamicsModules.swift Catalog/Modules/PitchModules.swift Engine/PitchCorrection.swift Engine/VectorOps.swift \

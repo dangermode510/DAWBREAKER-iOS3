@@ -76,9 +76,11 @@ enum AutomationCopy {
 /// place against the others and against the grid: a played rhythm, swing, triplets or notes off
 /// the grid come out exactly as they went in. No note is snapped on its own. The group never goes
 /// before the clip's start (its earliest note stops at 0, the rest keep their spacing).
+/// With Cell the steps are the cells the finger has crossed from where it grabbed (`grab`, song
+/// beats), so the notes jump as the finger enters the next cell (`SnapValue.shift`).
 enum NoteDragShift {
-    static func beats(drag raw: Double, step: Double, earliestStart: Double) -> Double {
-        let whole = step > 0 ? (raw / step).rounded() * step : raw
+    static func beats(drag raw: Double, step: Double, earliestStart: Double, snap: SnapValue = .line, grab: Double = 0) -> Double {
+        let whole = step > 0 ? snap.shift(drag: raw, grab: grab, grid: step) : raw
         return max(whole, -max(0, earliestStart))
     }
 }

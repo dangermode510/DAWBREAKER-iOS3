@@ -595,6 +595,10 @@ enum SelfTest {
         // R MOTION: open / close motion (UI/Motion.swift): timings, curves, Reduce Motion.
         let motionFailures = MotionSelfTest.failures()
         check(motionFailures.isEmpty, "R MOTION: " + motionFailures.joined(separator: "; "))
+        // R STACK FOLD: a track stack's subtracks drop from behind the main as one block
+        // (Model/StackFold.swift).
+        let foldFailures = StackFoldSelfTest.failures()
+        check(foldFailures.isEmpty, "R STACK FOLD: " + foldFailures.joined(separator: "; "))
         // R NOTICE: the notice pill at the top (UI/NoticePill.swift): hold time, place under the
         // export chip, width limits, the arrival spring, Reduce Motion.
         let noticeFailures = NoticePillSelfTest.failures()

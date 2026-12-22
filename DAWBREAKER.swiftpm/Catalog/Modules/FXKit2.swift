@@ -136,12 +136,11 @@ enum NoteValues {
 final class FDNReverb {
     static let baseMs: [Double] = [29.7, 37.1, 41.1, 43.7, 53.3, 59.9, 67.1, 73.3]
     private static let diffMs: [Double] = [4.7, 3.6, 12.7, 9.3]
-    // Everything lives in raw buffers allocated in prepare: the per-sample loop touches no
-    // arrays of objects (no reference counting, no bounds checks on the audio thread).
-    private var mem: UnsafeMutablePointer<Float>?
-    private var memCount = 0
-    // Line and diffuser positions in raw memory too (arrays cost a uniqueness check per write):
-    // per line start, cap, wr (3 × 8), then per diffuser dStart, dLen, dIdx (3 × 4).
+    /// Everything the sample loop touches, in raw memory allocated in prepare, run by the native
+    /// core (Native/Reverb.cpp) with the early reflections (`ReverbBase`).
+    var state: DAWFDN
+    // Line and diffuser positions: per line start, cap, wr (3 × 8), then per diffuser dStart,
+    // dLen, dIdx (3 × 4).
     private let pos: UnsafeMutablePointer<Int>
     private var start: UnsafeMutablePointer<Int> { pos }
     private var cap: UnsafeMutablePointer<Int> { pos + 8 }
@@ -149,19 +148,26 @@ final class FDNReverb {
     private var dStart: UnsafeMutablePointer<Int> { pos + 24 }
     private var dLen: UnsafeMutablePointer<Int> { pos + 28 }
     private var dIdx: UnsafeMutablePointer<Int> { pos + 32 }
-    private var dFb: (Float, Float, Float, Float) = (0.43, 0.43, 0.36, 0.36)
-    private let pre = DelayLine()
-    private var st: UnsafeMutablePointer<Float>   // per line: lp, low, gHi, gLo, o, baseLen (6 × 8)
-    private var fs: Float = 48000
-    private var modPhase: Float = 0
-    private var lowCoef: Float = 0.04
+    private let st: UnsafeMutablePointer<Float>   // per line: lp, low, gHi, gLo, o, baseLen (6 × 8)
+    private var memCount = 0
     // Settings (set from the module's update; glided where they move the sound).
-    var size = Glide(1)          // 0.1 … 3 × the base lengths
-    var preDelay = Glide(0)      // samples
-    var dampCoef: Float = 0.3    // one-pole low-pass in the loop: 0 = open … 0.95 = dark
-    var modDepth: Float = 0      // samples
-    var modRate: Float = 0.5     // Hz
-    var freeze = false
+    /// 0.1 … 3 × the base lengths.
+    var size: Glide {
+        get { var g = Glide(state.size); g.target = state.sizeTarget; return g }
+        set { state.size = newValue.value; state.sizeTarget = newValue.target }
+    }
+    /// Samples.
+    var preDelay: Glide {
+        get { var g = Glide(state.preDelay); g.target = state.preDelayTarget; return g }
+        set { state.preDelay = newValue.value; state.preDelayTarget = newValue.target }
+    }
+    /// One-pole low-pass in the loop: 0 = open … 0.95 = dark.
+    var dampCoef: Float { get { state.dampCoef } set { state.dampCoef = newValue } }
+    /// Samples.
+    var modDepth: Float { get { state.modDepth } set { state.modDepth = newValue } }
+    /// Hz.
+    var modRate: Float { get { state.modRate } set { state.modRate = newValue } }
+    var freeze: Bool { get { state.freeze } set { state.freeze = newValue } }
     private var rt60: Float = 2, lowMult: Float = 1
 
     init() {
@@ -169,30 +175,34 @@ final class FDNReverb {
         pos = .allocate(capacity: 36); pos.initialize(repeating: 0, count: 36)
         for i in 0..<8 { pos[8 + i] = 1 }
         for i in 0..<4 { pos[28 + i] = 1 }
+        state = DAWFDN(mem: nil, pos: pos, st: st, pre: DAWDelay(), diffusion: (0.43, 0.43, 0.36, 0.36), fs: 48000, modPhase: 0,
+                       modRate: 0.5, modDepth: 0, dampCoef: 0.3, lowCoef: 0.04, size: 1, sizeTarget: 1, preDelay: 0, preDelayTarget: 0,
+                       freeze: false)
     }
-    deinit { mem?.deallocate(); st.deallocate(); pos.deallocate() }
+    deinit { state.mem?.deallocate(); state.pre.free(); st.deallocate(); pos.deallocate() }
 
     func prepare(sampleRate: Double, maxSize: Double = 3) {
-        fs = Float(sampleRate)
+        state.fs = Float(sampleRate)
         var total = 0
         for i in 0..<8 { start[i] = total; cap[i] = Int(FDNReverb.baseMs[i] / 1000 * maxSize * sampleRate) + 8; wr[i] = 0; total += cap[i] }
         for i in 0..<4 { dStart[i] = total; dLen[i] = max(1, Int(FDNReverb.diffMs[i] / 1000 * sampleRate)); dIdx[i] = 0; total += dLen[i] }
-        mem?.deallocate()
-        mem = .allocate(capacity: total); memCount = total
-        mem!.initialize(repeating: 0, count: total)
-        for i in 0..<8 { st[40 + i] = Float(FDNReverb.baseMs[i] / 1000) * fs }
-        pre.prepare(maxSeconds: 0.6, sampleRate: sampleRate)
-        lowCoef = Float(1 - exp(-2 * Double.pi * 300 / sampleRate))
+        state.mem?.deallocate()
+        let mem = UnsafeMutablePointer<Float>.allocate(capacity: total)
+        mem.initialize(repeating: 0, count: total)
+        state.mem = mem; memCount = total
+        for i in 0..<8 { st[40 + i] = Float(FDNReverb.baseMs[i] / 1000) * state.fs }
+        state.pre.prepare(maxSeconds: 0.6, sampleRate: sampleRate)
+        state.lowCoef = Float(1 - exp(-2 * Double.pi * 300 / sampleRate))
         setDecay(rt60: 2, lowMultiplier: 1)
         setDiffusion(0.6)
     }
     func reset() {
-        mem?.update(repeating: 0, count: memCount); pre.reset()
+        state.mem?.update(repeating: 0, count: memCount); state.pre.reset()
         for k in 0..<8 { st[k] = 0; st[8 + k] = 0; st[32 + k] = 0 }
     }
-    func setDiffusion(_ d: Float) { let c = clampF(d, 0, 1); dFb = (c * 0.72, c * 0.72, c * 0.6, c * 0.6) }
+    func setDiffusion(_ d: Float) { let c = clampF(d, 0, 1); state.diffusion = (c * 0.72, c * 0.72, c * 0.6, c * 0.6) }
     /// RT60 in seconds for the mids; `lowMultiplier` scales it below ~300 Hz.
-    func setDecay(rt60 t: Float, lowMultiplier m: Float) { rt60 = max(t, 0.05); lowMult = max(m, 0.1); refreshGains(scale: size.value) }
+    func setDecay(rt60 t: Float, lowMultiplier m: Float) { rt60 = max(t, 0.05); lowMult = max(m, 0.1); refreshGains(scale: state.size) }
     private func refreshGains(scale: Float) {
         for i in 0..<8 {
             let lenS = Float(FDNReverb.baseMs[i] / 1000) * scale
@@ -200,76 +210,21 @@ final class FDNReverb {
             st[24 + i] = powf(10, -3 * lenS / (rt60 * lowMult))
         }
     }
-    @inline(__always) private func diffuse(_ x: Float, _ k: Int, _ fb: Float, _ m: UnsafeMutablePointer<Float>) -> Float {
-        let at = dStart[k] + dIdx[k]
-        let b = m[at]
-        m[at] = x + b * fb
-        dIdx[k] += 1; if dIdx[k] >= dLen[k] { dIdx[k] = 0 }
-        return -x + b
-    }
-
-    /// One stereo sample in → (wetL, wetR).
-    @inline(__always) func process(_ inL: Float, _ inR: Float) -> (Float, Float) {
-        guard let m = mem else { return (0, 0) }
-        let sz = size.next(0.0004)
-        let pd = preDelay.next(0.0008)
-        pre.push((inL + inR) * 0.5)
-        var x = pd >= 1 ? pre.read(pd) : (inL + inR) * 0.5
-        if freeze { x = 0 }
-        x = diffuse(x, 0, dFb.0, m); x = diffuse(x, 1, dFb.1, m); x = diffuse(x, 2, dFb.2, m); x = diffuse(x, 3, dFb.3, m)
-        modPhase += modRate / fs
-        if modPhase >= 1 { modPhase -= 1 }
-        let md = modDepth > 0 ? sinf(modPhase * 2 * .pi) * modDepth : 0
-        var sum: Float = 0
-        let damp = dampCoef, lc = lowCoef, frz = freeze
-        for i in 0..<8 {
-            // Read the line (linear interpolation) at its current length.
-            var d = st[40 + i] * sz + (i == 1 ? md : (i == 5 ? -md : 0))
-            d = min(max(d, 1), Float(cap[i] - 2))
-            let di = Int(d), f = d - Float(di)
-            var i0 = wr[i] - di; if i0 < 0 { i0 += cap[i] }
-            var i1 = i0 - 1; if i1 < 0 { i1 += cap[i] }
-            let v = m[start[i] + i0] + (m[start[i] + i1] - m[start[i] + i0]) * f
-            // Two-band decay: lows and highs lose energy at their own rates; damping darkens.
-            st[8 + i] += lc * (v - st[8 + i])
-            let lo = st[8 + i]
-            let shaped = frz ? v : (lo * st[24 + i] + (v - lo) * st[16 + i])
-            let y = frz ? shaped : shaped + damp * (st[i] - shaped)
-            st[i] = y; st[32 + i] = y
-            sum += y
-        }
-        let h = sum * 0.25          // Householder: o − (2/N)·Σo
-        let inject: Float = x * 0.35
-        for i in 0..<8 {
-            m[start[i] + wr[i]] = st[32 + i] - h + (i & 1 == 0 ? inject : -inject)
-            wr[i] += 1; if wr[i] >= cap[i] { wr[i] = 0 }
-        }
-        let o = st + 32
-        let l = o[0] - o[2] + o[4] - o[6] + 0.5 * (o[1] - o[7])
-        let r = o[1] - o[3] + o[5] - o[7] + 0.5 * (o[2] - o[4])
-        return (l * 0.5, r * 0.5)
-    }
     /// Recompute the per-line gains for the current size (call per block while SIZE glides).
-    func blockUpdate() { refreshGains(scale: size.value) }
+    func blockUpdate() { refreshGains(scale: state.size) }
 }
 
-/// Early reflections: a multi-tap delay (L and R taps differ) scaled by room size.
+/// Early reflections: a multi-tap delay (L and R taps differ) scaled by room size. The taps and
+/// the sample loop are in the native core (Native/Reverb.cpp), run with the tail (`ReverbBase`).
 final class EarlyReflections {
-    private let line = DelayLine()
-    private static let tapsL: [(Float, Float)] = [(4.3, 0.84), (9.7, 0.66), (15.1, 0.58), (21.9, 0.47), (29.3, 0.36), (37.9, 0.27)]
-    private static let tapsR: [(Float, Float)] = [(5.9, 0.8), (11.3, 0.63), (17.6, 0.55), (24.2, 0.44), (32.8, 0.33), (41.5, 0.24)]
-    private var fs: Float = 48000
-    var size = Glide(1)
-    func prepare(sampleRate: Double) { fs = Float(sampleRate); line.prepare(maxSeconds: 0.2, sampleRate: sampleRate) }
-    func reset() { line.reset() }
-    @inline(__always) func process(_ x: Float) -> (Float, Float) {
-        let k = size.next(0.0004) * fs / 1000
-        line.push(x)
-        var l: Float = 0, r: Float = 0
-        for t in EarlyReflections.tapsL { l += line.read(t.0 * k) * t.1 }
-        for t in EarlyReflections.tapsR { r += line.read(t.0 * k) * t.1 }
-        return (l * 0.45, r * 0.45)
+    var state = DAWEarly(line: DAWDelay(), fs: 48000, size: 1, sizeTarget: 1)
+    var size: Glide {
+        get { var g = Glide(state.size); g.target = state.sizeTarget; return g }
+        set { state.size = newValue.value; state.sizeTarget = newValue.target }
     }
+    deinit { state.line.free() }
+    func prepare(sampleRate: Double) { state.fs = Float(sampleRate); state.line.prepare(maxSeconds: 0.2, sampleRate: sampleRate) }
+    func reset() { state.line.reset() }
 }
 
 /// Plays a delay line backwards in overlapping windows (two heads, crossfaded), the core of

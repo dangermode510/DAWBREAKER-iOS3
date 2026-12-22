@@ -266,9 +266,9 @@ private struct AltStrip: View, Equatable {
     private var namePlate: some View {
         HStack(spacing: 10) {
             Rectangle().fill(state.color.color).frame(width: 4)
-            // A track stack's main: the folder's disclosure arrow (Model/MixerFolders.swift).
+            // A track stack's main: the folder's fold key glyph (Model/MixerFolders.swift).
             if state.isStackMain {
-                MixerFolderArrow(mainID: id, collapsed: state.stackCollapsed, size: 15, hit: 44, ink: paletteWatch.textPrimary)
+                MixerFolderArrow(mainID: id, collapsed: state.stackCollapsed, size: 16, hit: 44, ink: paletteWatch.textPrimary, lid: state.color.color)
                     .padding(.horizontal, -10)
             }
             Image(systemName: state.icon).font(.system(size: 20, weight: .regular))

@@ -741,31 +741,39 @@ private struct QSWaveDrawing: View {
 
     var body: some View {
         SpectralWaveHost(buffer: sample, sampleRate: sampleRate) { mode, spectrum in
-        Canvas { ctx, size in
-            guard sample.frames > 0, size.width > 0, size.height > 0 else { return }
-            let lanes = QSWaveDrawing.lanes(stereo: stereo && sample.wave.stereo, height: size.height)
-            let px = 1 / max(displayScale, 1)
-            for lane in lanes {
-                ctx.fill(Path(CGRect(x: 0, y: lane.mid - px / 2, width: size.width, height: px)), with: .color(Hardware.Face.textSecondary.opacity(0.4)))
-            }
-            WaveformPainter.draw(&ctx, buffer: sample, segments: window.segments(width: Double(size.width), frames: sample.frames),
-                                 lanes: lanes, scale: displayScale, color: Hardware.Face.accent, mode: mode, spectrum: spectrum, amp: { _ in gain })
-            // Bounded ruler labels, drawn only with the existing waveform Canvas.
-            let count = max(1, min(8, Int(size.width / 100)))
-            for i in 0...count {
-                let x = CGFloat(i) * size.width / CGFloat(count)
-                let f = max(0, min(1, window.fraction(x, width: size.width)))
-                let seconds = f * Double(sample.frames) / max(sampleRate, 1)
-                let label: String
-                switch units {
-                case .samples: label = "\(Int(f * Double(sample.frames)))"
-                case .seconds: label = String(format: "%.2fs", seconds)
-                case .beats: label = tempo > 0 ? String(format: "%.2f b", 1 + seconds * tempo / 60) : "–"
+            ZStack {
+                // The wave, drawn by the GPU (Graphics/MetalCanvas.swift).
+                MetalDrawing { size in
+                    var list = DrawList<Color>()
+                    guard sample.frames > 0, size.width > 0, size.height > 0 else { return list }
+                    let lanes = QSWaveDrawing.lanes(stereo: stereo && sample.wave.stereo, height: size.height)
+                    let px = 1 / max(displayScale, 1)
+                    for lane in lanes {
+                        list.fill(CGRect(x: 0, y: lane.mid - px / 2, width: size.width, height: px), Hardware.Face.textSecondary.opacity(0.4))
+                    }
+                    WaveformPainter.add(to: &list, buffer: sample, segments: window.segments(width: Double(size.width), frames: sample.frames),
+                                        lanes: lanes, scale: displayScale, color: Hardware.Face.accent, mode: mode, spectrum: spectrum, amp: { _ in gain })
+                    return list
                 }
-                ctx.draw(Text(label).font(.system(size: 9, design: .monospaced)).foregroundColor(Hardware.Face.textSecondary),
-                         at: CGPoint(x: min(size.width - 28, max(28, x)), y: 8))
+                Canvas { ctx, size in
+                    guard sample.frames > 0, size.width > 0, size.height > 0 else { return }
+                    // Bounded ruler labels over the wave.
+                    let count = max(1, min(8, Int(size.width / 100)))
+                    for i in 0...count {
+                        let x = CGFloat(i) * size.width / CGFloat(count)
+                        let f = max(0, min(1, window.fraction(x, width: size.width)))
+                        let seconds = f * Double(sample.frames) / max(sampleRate, 1)
+                        let label: String
+                        switch units {
+                        case .samples: label = "\(Int(f * Double(sample.frames)))"
+                        case .seconds: label = String(format: "%.2fs", seconds)
+                        case .beats: label = tempo > 0 ? String(format: "%.2f b", 1 + seconds * tempo / 60) : "–"
+                        }
+                        ctx.draw(Text(label).font(.system(size: 9, design: .monospaced)).foregroundColor(Hardware.Face.textSecondary),
+                                 at: CGPoint(x: min(size.width - 28, max(28, x)), y: 8))
+                    }
+                }
             }
-        }
         }
     }
 
@@ -925,16 +933,25 @@ private struct QSZoomBar: View {
             zoomKey("plus.magnifyingglass", "Zoom In") { zoom(2) }
             GeometryReader { geo in
                 let w = geo.size.width
-                Canvas { ctx, size in
-                    ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 4), with: .color(Hardware.Face.glass))
-                    if let sample = sampler.sample, sample.frames > 0 {
-                        let lane = WaveLane(channel: -1, mid: size.height / 2, half: size.height / 2 - 3)
-                        WaveformPainter.draw(&ctx, buffer: sample, segments: QSWaveWindow().segments(width: Double(size.width), frames: sample.frames),
-                                             lanes: [lane], scale: displayScale, color: Hardware.Face.textSecondary)
-                        let box = CGRect(x: CGFloat(window.lo) * size.width, y: 1,
-                                         width: max(CGFloat(window.span) * size.width, 3), height: size.height - 2)
-                        ctx.fill(Path(roundedRect: box, cornerRadius: 3), with: .color(Hardware.Face.accent.opacity(0.22)))
-                        ctx.stroke(Path(roundedRect: box, cornerRadius: 3), with: .color(Hardware.Face.accent), lineWidth: 1.5)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 4).fill(Hardware.Face.glass)
+                    // The whole sample, drawn by the GPU (Graphics/MetalCanvas.swift).
+                    MetalDrawing { size in
+                        var list = DrawList<Color>()
+                        if let sample = sampler.sample, sample.frames > 0, size.width > 0 {
+                            let lane = WaveLane(channel: -1, mid: size.height / 2, half: size.height / 2 - 3)
+                            WaveformPainter.add(to: &list, buffer: sample, segments: QSWaveWindow().segments(width: Double(size.width), frames: sample.frames),
+                                                lanes: [lane], scale: displayScale, color: Hardware.Face.textSecondary)
+                        }
+                        return list
+                    }
+                    Canvas { ctx, size in
+                        if let sample = sampler.sample, sample.frames > 0 {
+                            let box = CGRect(x: CGFloat(window.lo) * size.width, y: 1,
+                                             width: max(CGFloat(window.span) * size.width, 3), height: size.height - 2)
+                            ctx.fill(Path(roundedRect: box, cornerRadius: 3), with: .color(Hardware.Face.accent.opacity(0.22)))
+                            ctx.stroke(Path(roundedRect: box, cornerRadius: 3), with: .color(Hardware.Face.accent), lineWidth: 1.5)
+                        }
                     }
                 }
                 .contentShape(Rectangle())

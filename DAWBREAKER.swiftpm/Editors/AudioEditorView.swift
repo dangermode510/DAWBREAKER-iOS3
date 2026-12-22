@@ -350,15 +350,20 @@ struct AudioEditorView: View {
         }
     }
 
-    private var nudgeBeats: Double { model.snapBeats(beatsPerBar: session.beatsPerBar) }
+    private var nudgeBeats: Double { model.snapBeats(beatsPerBar: session.beatsPerBar, main: session.arrangeSnap) }
     private var snapText: String { ZoomGrid.label(nudgeBeats, beatsPerBar: session.beatsPerBar) }
+    /// The Snap chip: "Line 1/16", "1/2 step", "Main Beat".
+    private var snapReadout: String {
+        model.snap.chip(resolved: session.audioSnapValue, beatsPerBar: session.beatsPerBar,
+                        lineBeats: model.lineBeats(beatsPerBar: session.beatsPerBar))
+    }
 
     private var snapMenu: some View {
-        Menu { SnapMenuItems(selection: $model.snap, includeMain: false) { $0.readout(beatsPerBar: session.beatsPerBar, lineBeats: model.lineBeats(beatsPerBar: session.beatsPerBar)) } } label: {
+        Menu { SnapMenuItems(selection: $model.snap, includeMain: true, lineBeats: model.lineBeats(beatsPerBar: session.beatsPerBar), beatsPerBar: session.beatsPerBar) } label: {
             VStack(spacing: 1) {
                 Text("Snap").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                 HStack(spacing: 3) {
-                    Text(model.snap == .line || model.snap == .cell ? snapText : model.snap.label)
+                    Text(snapReadout)
                         .font(.system(size: 14, weight: .medium)).foregroundStyle(Hardware.textPrimary)
                     Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
                 }
@@ -512,7 +517,7 @@ private struct AERuler: View {
                 ctx.fill(Path(band), with: .color(Color(red: 0.80, green: 0.74, blue: 0.30).opacity(tr.loopEnabled ? 0.95 : 0.30)))
             }
             // Ticks at the editor's own snap, like its grid (Model/Snap.swift, SnapGrid).
-            let line = SnapGrid.drawStep(model.snap, pointsPerBeat: ppb, beatsPerBar: bpb)
+            let line = SnapGrid.drawStep(session.audioSnapValue, pointsPerBeat: ppb, beatsPerBar: bpb)
             let labelEvery = Double(RulerBars.step(pointsPerBar: bpb * ppb))     // bars between numbers: 1, 2, 4, 8… (Tracks area's rule)
             let end = model.scrollBeats + Double(size.width) / ppb
             var i = Int((model.scrollBeats / line).rounded(.down))
@@ -652,7 +657,7 @@ private struct AELane: View {
 
     @ViewBuilder private var gestureBody: some View {
         ZStack(alignment: .topLeading) {
-            AEGrid(model: model, view: model.view, beatsPerBar: session.beatsPerBar)
+            AEGrid(model: model, view: model.view, beatsPerBar: session.beatsPerBar, mainSnap: session.arrangeSnap)
             let regions = (session.project.track(track.id) ?? track).sortedRegions
             ForEach(regions) { r in
                 if x(r.endBeats) > -2 && x(r.startBeats) < width + 2 {
@@ -1022,6 +1027,8 @@ private struct AEGrid: View {
     @ObservedObject var model: AudioEditorModel
     @ObservedObject var view: AEViewBox
     let beatsPerBar: Double
+    /// The Tracks area's snap, which the editor's Main follows.
+    let mainSnap: SnapValue
 
     var body: some View {
         Canvas { ctx, size in
@@ -1029,7 +1036,7 @@ private struct AEGrid: View {
             let ppb = model.pointsPerBeat
             // Lines at the editor's own snap (Smart: the zoom's grid), each a whole multiple of
             // the step so triplet lines never drift (Model/Snap.swift, SnapGrid).
-            let line = SnapGrid.drawStep(model.snap, pointsPerBeat: ppb, beatsPerBar: beatsPerBar)
+            let line = SnapGrid.drawStep(model.snap.resolved(main: mainSnap), pointsPerBeat: ppb, beatsPerBar: beatsPerBar)
             let end = model.scrollBeats + Double(size.width) / ppb
             var i = Int((model.scrollBeats / line).rounded(.down))
             while Double(i) * line <= end {
@@ -1092,7 +1099,13 @@ private struct AERegionView: View {
             }
             .padding(.horizontal, 6).frame(height: band)
             SpectralWaveHost(buffer: buffer, sampleRate: sampleRate) { mode, spectrum in
-                Canvas { ctx, size in draw(&ctx, size: size, mode: mode, spectrum: spectrum) }
+                ZStack {
+                    MetalDrawing { size in waveDrawing(size: size, mode: mode, spectrum: spectrum) }
+                    // Detected chords' names over the wave (text stays with SwiftUI).
+                    if !region.chords.isEmpty {
+                        Canvas { ctx, size in drawChords(&ctx, size: size) }
+                    }
+                }
             }
                 .padding(.top, band)
             if let progress {
@@ -1107,8 +1120,10 @@ private struct AERegionView: View {
         .allowsHitTesting(false)
     }
 
-    private func draw(_ ctx: inout GraphicsContext, size: CGSize, mode: ClipSpectralMode, spectrum: ClipSpectralData?) {
-        guard let buffer, buffer.frames > 0, size.width > 0 else { return }
+    /// The centre lines, slice markers and waveform (drawn by the GPU, Graphics/MetalCanvas.swift).
+    private func waveDrawing(size: CGSize, mode: ClipSpectralMode, spectrum: ClipSpectralData?) -> DrawList<Color> {
+        var list = DrawList<Color>()
+        guard let buffer, buffer.frames > 0, size.width > 0 else { return list }
         let fpb = sampleRate * 60 / max(tempo, 1)
         let channels = stereo ? 2 : 1
         let chH = size.height / CGFloat(channels)
@@ -1117,15 +1132,18 @@ private struct AERegionView: View {
         let px = 1 / max(displayScale, 1)
         for c in 0..<channels {
             let mid = chH * (CGFloat(c) + 0.5)
-            ctx.fill(Path(CGRect(x: 0, y: mid - px / 2, width: size.width, height: px)), with: .color(Color.white.opacity(0.18)))
+            list.fill(CGRect(x: 0, y: mid - px / 2, width: size.width, height: px), Color.white.opacity(0.18))
         }
         // Slice markers: thin lines, amber where Quantize Slices pinned the hit to the grid.
+        var plain = DrawLayer(Color.white.opacity(0.45)), pinned = DrawLayer(Hardware.amber.opacity(0.9))
         for m in markers {
             let x = CGFloat((m.beat - visibleStart) * pointsPerBeat)
             guard x >= 0, x <= size.width else { continue }
-            ctx.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)),
-                     with: .color(m.warped ? Hardware.amber.opacity(0.9) : Color.white.opacity(0.45)))
+            let line = CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)
+            if m.warped { pinned.rects.append(line) } else { plain.rects.append(line) }
         }
+        list.add(plain)
+        list.add(pinned)
         // The region's own coordinates: x = 0 here is `from` points into the region.
         let segments = WaveLayout.region(width: Double(size.width), from: (visibleStart - region.startBeats) * pointsPerBeat,
                                          fullWidth: region.lengthBeats * pointsPerBeat, offsetBeats: region.offsetBeats,
@@ -1135,11 +1153,11 @@ private struct AERegionView: View {
             WaveLane(channel: stereo ? c : -1, mid: chH * (CGFloat(c) + 0.5), half: chH / 2 - 4)
         }
         // Region gain, fades and the waveform zoom scale the height, like the engine plays it.
-        WaveformPainter.draw(&ctx, buffer: buffer, segments: segments, lanes: lanes, scale: displayScale, color: color, level: Float(gain), mode: mode, spectrum: spectrum) { x in
+        WaveformPainter.add(to: &list, buffer: buffer, segments: segments, lanes: lanes, scale: displayScale, color: color, level: Float(gain), mode: mode, spectrum: spectrum) { x in
             let inRegion = visibleStart + Double(x) / pointsPerBeat - region.startBeats
             return CGFloat(waveZoom * gain * fade(inRegion))
         }
-        drawChords(&ctx, size: size)
+        return list
     }
 
     /// Detected chords: a label where each chord starts (once per pass of a looped region).

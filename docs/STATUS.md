@@ -22,6 +22,120 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
   on the plate.
 - Controls, values, automation, presets and sound are unchanged.
 
+## What changed (2026-12-22): Stack fold key and sections that drop from behind
+
+- The arrow on a stack's track header (Step Sequencer stacks, Summing Stacks and Folder Stacks)
+  is gone. In its place is a fold key that matches the M, S and R keys beside it. Its picture is
+  the stack itself: a bar in the stack's colour with the tracks as plates under it, gathered
+  behind it while the stack is closed and hanging below it while the stack is open. The mixer's
+  folder strips show the same picture.
+- Opening a stack now drops its tracks down from behind the stack's header as one piece, and
+  closing slides them back up behind it, with the tracks underneath gliding along. Press again
+  while it moves and it turns round from where it is. (The old open and close had no animation
+  at all in the Tracks area.) With Reduce Motion on, the tracks fade in and out instead.
+
+## What changed (2026-12-22): Waveforms and clip notes drawn by the graphics chip
+
+- Audio clip waveforms in the Tracks area, MIDI clip notes, the audio editor's waveform, the take
+  being recorded and Q-Sampler's waves are now drawn by the iPad's graphics chip (Metal) instead
+  of the processor. They look the same: the same filled peaks, brighter body, one-pixel outline
+  with its pointed corners, red clip marks, dots when zoomed right in, slice markers and dimmed
+  muted notes. While you scroll and zoom, the processor now only works out the shapes; the
+  graphics chip paints them. A waveform stays locked to its clip while it moves.
+- Drawn in one pass per view, with the pictures' working memory kept on the graphics chip itself;
+  the shaders are built with the app, never while it runs.
+
+## What changed (2026-12-22): MS26's modulation in the native core
+
+- MS26's envelopes, LFO, glide, knob smoothing, patch cords, pitch and filter movement now run in
+  the native C++ audio core together with its voices, one call per group of voices per block.
+- MS26 sounds exactly the same, sample for sample: INIT and all 700 factory patches.
+- It does about 7 to 8 % less work for a held chord; its modulation part does about a fifth less.
+
+## What changed (2026-12-22): Amps, reverbs and delays in the native core
+
+- The tube amps, SVT CLASSIC and PRE AMP now run in the native C++ audio core. They sound exactly
+  the same, sample for sample, and take 37 to 54 % less of the processor.
+- The amp cabinets, JAZZ AMP's tone controls and TONE CONTROL run their filters in the native core.
+- The reverb rooms (early reflections and tail) take about a quarter less of the processor, and
+  DIGITAL DELAY and TAPE ECHO now run in the native core too. All of them sound exactly the same.
+
+## What changed (2026-12-22): Saturation in the native core
+
+- TAPE CASSETTE, DISTORTION, OVERSCREAM and SAT-X now run their drive stages in the native C++
+  audio core, a block at a time. They sound exactly the same, sample for sample, and take about a
+  third to a half less of the processor (DISTORTION, which sometimes went over the 2 % plug-in
+  limit, now sits near 1 %).
+- VINTAGE TUBE EQ, VINTAGE GRAPHIC EQ and VINTAGE CONSOLE EQ run their passive networks,
+  amplifiers and transformers in the native core, and MIC CHECK its DRIVE. All of them sound
+  exactly the same.
+
+## What changed (2026-12-22): EQ filters in the native core
+
+- PRISM EQ's bands, SCULPT, DESK, HERITAGE and FINISHER's ASSIST EQ now run their filters in the
+  native C++ audio core. They sound exactly the same, sample for sample, and the filters take
+  20 to 38 % less of the processor.
+
+## What changed (2026-12-22): Mixer channel strip in the native audio core
+
+- While a fader, pan, width, input trim, mute, solo or send level is moving (by hand or by
+  automation), the channel strip now works it out in the native C++ audio core. The mix sounds
+  exactly the same, sample for sample, and the meters read the same.
+- On the test machine those moving-control paths take 7 to 15 % less of the processor than before:
+  fader automation 7 %, fader and pan together 13 %, Stereo Pan with pan and width moving 15 %,
+  a gliding send 12 %.
+- The whole mixer (trim, fader, both pan laws, mute, solo, group VCA, sends in every mode, aux
+  returns and the master) is now locked against a reference render, so a later change that alters
+  the mix in any way is caught before it ships.
+
+## What changed (2026-12-22): MS26 and Q-Sampler voices in the native audio core
+
+- MS26's voices (oscillators, mixer, DRIVE, both filters, amplifier, FOLLOW and PAN, four voices
+  at a time) and Q-Sampler's voices (sample reading, grains, loops and crossfades, Freeze, fades,
+  filter and drive, Hot Cue pad filters, level and pan) now play in the native C++ audio core.
+- Both sound exactly as before, sample for sample: all 700 MS26 factory patches plus INIT, and
+  Q-Sampler on every filter type, loop mode, slice, Hot Cue and Freeze path.
+- Both take less of the processor. Most Q-Sampler sounds take between a third and three fifths
+  less; filtered sounds with DRIVE about the same, because the drive curve itself is most of
+  their cost. MS26's voices take about a tenth less.
+
+## What changed (2026-12-22): Snap modes and a tidier Snap menu
+
+- Snap now has five kinds of setting, in the same order in every Snap menu (Tracks area, piano
+  roll, audio editor):
+  - **Main** (piano roll and audio editor): follows the Tracks area's Snap.
+  - **Line**: moves and edits land on the nearest grid line; the line gets finer as you zoom in.
+  - **Cell**: the same zoom grid, but an event goes to the start of the cell it falls in. Moving
+    notes, the notes jump as the pointer crosses into the next cell.
+  - **(none)**: free placement.
+  - **Fixed lengths**: steps, beats and bars.
+- The fixed lengths are grouped as Steps, Step Triplets, Beats, Beat Triplets and Bars, each running
+  from finest to coarsest with its note value beside it. 1/4 beat is gone because it was the same
+  length as Step.
+- The Snap key reads what it is doing: "Line 1/16", "Cell Bar", "1/2 step", or "Main Beat" in an
+  editor that follows the Tracks area.
+- New in Settings › App › Recording: **Input Quantize**. With it on, recorded MIDI notes start on
+  the Tracks area's Snap when that Snap is a fixed step, beat or bar value. Note lengths stay as
+  played, and Line, Cell and (none) keep the timing as played.
+
+## What changed (2026-12-22): Native audio core
+
+- The tube amps, SVT and PRE AMP now run their 2x oversampling in a new native C++ audio core.
+  They sound exactly the same, sample for sample, and the oversampling takes about a fifth less
+  of the processor.
+- Every track's sound is now checked for independence on every change: a gain plug-in on one
+  track, the same plug-in on two tracks, selecting a track and live notes never change another
+  track, and a released note always stops.
+
+## What changed (2026-12-22): Lighter plug-in windows
+
+- Open plug-in windows take much less of the iPad's processor, which leaves more for the audio and
+  keeps the DSP reading down while several windows with moving pictures are open.
+- PRISM EQ redraws only when its analyzer has something new to show: half as many redraws, with
+  the same picture and the same analyzer speed.
+- The soft shadow under floating control cards (PRISM EQ's band card, the HUD on the other faces)
+  is drawn once and reused, instead of being worked out again on every frame.
+
 ## What changed (2026-12-22): Easier to catch HUD sliders
 
 - The sliders in the floating HUD on SPECTRA, VECTOR, VOLT, MORPHEIND, HORNLINE and CHAMBER take a
