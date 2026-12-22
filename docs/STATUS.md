@@ -8,6 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-22): Flat, see-through track headers
+
+- In the Spatial theme the track headers are no longer rounded glass bubbles. Each header is a
+  flat, square row with a light even tint over the background, so the header column reads as part
+  of the same see-through surface as the Tracks area. No rim, sheen or glow; the thin gap between
+  rows keeps them apart.
+- A selected track still stands out: a step more tint, the accent wash across the row and the
+  accent bar on its leading edge. With Reduce Transparency on, headers are solid.
+
 ## What changed (2026-12-22): Step Sequencer edit modes, rows, automation and a new window
 
 - Edit modes on a bar above the lanes: Step On/Off, Velocity, Gate, Note, Octave, Note Repeat,

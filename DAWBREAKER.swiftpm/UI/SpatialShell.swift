@@ -19,9 +19,9 @@ import UIKit
 // 2026-12-08): the Tracks area, its toolbar and the gutters round the side cards draw nothing of
 // their own, so the arrangement, the toolbar, the Library and the Fader window all sit on the
 // same background: the thin frost, edged by the side cards' light rims. Text that sits on it gets
-// its own glass plate (`plateOpacity`: Library rows, track headers, the search field), so the
-// background between plates stays see-through. Floating windows are frosted panes with a wide
-// shade.
+// its own glass plate (`plateOpacity`: Library rows, the search field) or, on track headers, a
+// flat lighter tint (`headerTint`), so the background between them stays see-through. Floating
+// windows are frosted panes with a wide shade.
 //
 // Cheap on purpose (100+ tracks, ProMotion, iPad): nothing here blurs live content. A real
 // backdrop blur has to be worked out again on every frame something moves underneath (the
@@ -62,10 +62,14 @@ enum SpatialLook {
     /// they are one background (the Library's thin frost everywhere). Graphite's lighter canvas
     /// needs a little more.
     static func veilOpacity(_ p: ColorPalette) -> Double { p.id == .graphite && !p.isLight ? 0.42 : 0.32 }
-    /// A glass plate for text on the thin frost: a Library row, a track header, the search field.
+    /// A glass plate for text on the thin frost: a Library row, the search field.
     /// Held by PaletteSelfTest: white text on a row stays readable where the Library list starts,
     /// near the backdrop's brightest corner.
     static func plateOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.30 : p.id == .graphite ? 0.48 : 0.42) }
+    /// A track header's flat tint: lighter than a plate, so the header column reads as part of
+    /// the see-through background, with just enough body under the name and keys. Solid under
+    /// Reduce Transparency, like every plate.
+    static func headerTint(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.18 : p.id == .graphite ? 0.30 : 0.24) }
     /// What the work areas draw in Spatial: next to nothing (the veil is under them), but not
     /// zero, so an area's background still takes touches.
     static let touchableClear = 0.001
