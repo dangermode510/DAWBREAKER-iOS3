@@ -1,3 +1,6 @@
+## Plug-in windows draw less while several are open
+- **Next build:** Resources/PluginFaces/dbface_host.js `soundUnread`: PRISM EQ skips the repaint a sound feed alone would cause while the processor's own picture (`prismLive`, about 30 a second) is fresh, since nothing then reads the fed sound and the frame would be the same pixels (EQ Match, a spectral band without the processor's movement, or a stale picture still repaint on every feed); half as many PRISM EQ repaints. dbface_hud.js `shadowCard`: a floating card's blurred shadow (HUD faces' `hudGlass`, PRISM EQ's band HUD in dbface_f7.js) drawn once into a bitmap at the canvas's own pixels and sub-pixel offset, copied in after, redrawn on a new size, place, scale or fill; about a fifth less per PRISM EQ frame. tools/pluginfaces behave.js: quiet-feed and cached-shadow checks (worst channel step 1). Untested on iPad.
+
 ## HUD slider touch area
 - **Next build:** UI/InstrumentHUD.swift `FaceHUDSlider`: the track's content shape runs from 3 pt above to 8 pt below the drawn 22 pt track (33 pt), inside the cell's own spacing and padding; the value still follows the finger's x. Untested on iPad.
 

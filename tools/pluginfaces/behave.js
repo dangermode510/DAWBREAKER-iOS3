@@ -334,4 +334,26 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   ok(Math.abs(drag.shift+8.4)<.4&&Math.abs(drag.tilt+70)<3,'FORMANT: a drag follows the finger to SHIFT −8.4 st, TILT −70 % '+JSON.stringify(drag));
   ok(Math.abs(twice.shift)<1e-6&&Math.abs(twice.tilt)<1e-6,'FORMANT: a double-tap centres the pad '+JSON.stringify(twice));
   ok(!errs.length,'FORMANT pad: no script errors '+errs[0]);await ctx.close()}
+ // PRISM EQ: with the processor's picture fresh, a feed alone repaints nothing (it would draw the same
+ // pixels); with it stale, or EQ Match on, the feed repaints. The floating card's cached shadow draws
+ // what a canvas shadow draws (rounding only).
+ {const{p,errs}=await page();const r=await p.evaluate(async()=>{__dbf.open('PRISM EQ');const F=FACES.find(f=>f.name==='PRISM EQ');
+   const P=CanvasRenderingContext2D.prototype,d0=P.drawImage;let draws=0;P.drawImage=function(...a){if(this.canvas.id==='fc')draws++;return d0.apply(this,a)};
+   const fr=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const a=new Float32Array(1066);for(let i=0;i<533;i++)a[2*i]=a[2*i+1]=.3*Math.sin(i*.05);
+   const u=new Uint8Array(a.buffer);let s='';for(const x of u)s+=String.fromCharCode(x);const e=btoa(s);
+   const live=()=>__dbf.prismLive({pre:Array(300).fill(-40),post:Array(300).fill(-38),dm:{},lv:{},sm:Array(300).fill(0),ag:0});
+   live();await fr();await fr();draws=0;for(let i=0;i<5;i++){__dbf.feed(e);await fr()}const fresh=draws;
+   draws=0;live();await fr();const onLive=draws;
+   await new Promise(r=>setTimeout(r,650));draws=0;for(let i=0;i<3;i++){__dbf.feed(e);await fr()}const stale=draws;
+   live();F.E.match=1;await fr();draws=0;for(let i=0;i<3;i++){__dbf.feed(e);await fr()}const match=draws;F.E.match=0;
+   const c1=document.createElement('canvas'),c2=document.createElement('canvas');c1.width=c2.width=700;c1.height=c2.height=420;
+   const g1=c1.getContext('2d'),g2=c2.getContext('2d');let worst=0;
+   for(const [k,x,y] of [[2,30.25,40.5],[1.5,61.3,22.7],[2,30.25,40.5]]){for(const g of [g1,g2]){g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,700,420);g.fillStyle='#345';g.fillRect(0,0,700,420);g.setTransform(k,0,0,k,0,0)}
+    g1.save();g1.shadowColor='rgba(0,0,0,.55)';g1.shadowBlur=22;g1.shadowOffsetY=8;rr(g1,x,y,180,90,14,'rgba(26,30,36,.92)');g1.restore();shadowCard(g2,x,y,180,90,14,'rgba(26,30,36,.92)');
+    const A=g1.getImageData(0,0,700,420).data,B=g2.getImageData(0,0,700,420).data;for(let i=0;i<A.length;i++)worst=Math.max(worst,Math.abs(A[i]-B[i]))}
+   return{fresh,onLive,stale,match,worst}});
+  ok(r.fresh===0&&r.onLive>0,'PRISM EQ: feeds alone repaint nothing while the processor picture is fresh '+JSON.stringify(r));
+  ok(r.stale>0&&r.match>0,'PRISM EQ: feeds repaint once its picture is stale or EQ Match is on '+JSON.stringify(r));
+  ok(r.worst<=2,'floating card: cached shadow matches a canvas shadow (worst channel step '+r.worst+')');
+  ok(!errs.length,'PRISM EQ quiet feeds: no script errors '+errs[0]);await p.close()}
  await b.close();console.log('pluginfaces host: '+(bad?bad+' failed':'passed'));process.exit(bad?1:0)})();

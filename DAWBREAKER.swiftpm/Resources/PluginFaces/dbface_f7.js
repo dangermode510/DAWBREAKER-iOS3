@@ -349,7 +349,7 @@ function drawBandHUD(g,F,G,width) {
   g.save();
   g.translate(-ox,-oy);
   const tint = pc(E.sel);
-  g.save();g.shadowColor='rgba(0,0,0,.55)';g.shadowBlur=22;g.shadowOffsetY=8;rr(g,x,y,w,h,14,'rgba(26,30,36,.92)');g.restore();
+  shadowCard(g,x,y,w,h,14,'rgba(26,30,36,.92)');
   rr(g,x,y,w,h,14,gv(g,y,y+h,A(tint,.16),'rgba(255,255,255,.02)'));
   g.beginPath();g.roundRect(x+.5,y+.5,w-1,h-1,14);g.strokeStyle='rgba(255,255,255,.22)';g.lineWidth=1;g.stroke();
   F.hudRect = {x,y,w,h};

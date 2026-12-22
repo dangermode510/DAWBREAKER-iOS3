@@ -9,13 +9,14 @@ async function prismHUD(page, viewport) {
     const fillText = prototype.fillText;
     const drawImage = prototype.drawImage;
     window.drawnText = {};
-    prototype.drawImage = function(...args) {
-      if (this.canvas.id === 'fc') window.drawnText = {};
-      return drawImage.apply(this, args);
-    };
     // The face's fixed parts (the bottom bar) are drawn once into the chrome canvas, kept apart.
     window.chromeText = {};
     const isChrome = c => !c.isConnected && c.width === document.querySelector('#fc').width && c.height === document.querySelector('#fc').height;
+    // A frame starts by copying the chrome in (a floating card's cached shadow is copied in later).
+    prototype.drawImage = function(...args) {
+      if (this.canvas.id === 'fc' && isChrome(args[0])) window.drawnText = {};
+      return drawImage.apply(this, args);
+    };
     const clearRect = prototype.clearRect;
     prototype.clearRect = function(...args) {
       if (isChrome(this.canvas)) window.chromeText = {};

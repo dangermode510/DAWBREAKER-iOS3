@@ -8,6 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-22): Lighter plug-in windows
+
+- Open plug-in windows take much less of the iPad's processor, which leaves more for the audio and
+  keeps the DSP reading down while several windows with moving pictures are open.
+- PRISM EQ redraws only when its analyzer has something new to show: half as many redraws, with
+  the same picture and the same analyzer speed.
+- The soft shadow under floating control cards (PRISM EQ's band card, the HUD on the other faces)
+  is drawn once and reused, instead of being worked out again on every frame.
+
 ## What changed (2026-12-22): Easier to catch HUD sliders
 
 - The sliders in the floating HUD on SPECTRA, VECTOR, VOLT, MORPHEIND, HORNLINE and CHAMBER take a

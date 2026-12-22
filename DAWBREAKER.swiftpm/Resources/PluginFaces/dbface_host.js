@@ -384,8 +384,15 @@ function wheel(e){if(!F)return;const q=xy(e).map(v=>v*SW/W);
  const h=F.hits?.find(z=>z.ptr&&z.ptr.pinch&&(F.name!=='PRISM EQ'||inr(q,z.x,z.y,z.w,z.h)));if(h){begin();h.ptr.pinch(F,Math.exp(-e.deltaY*.002),{});F.stale=true;dirty=true;end();e.preventDefault()}}
 
 /* ---- drawing ---- */
+/* PRISM EQ: while the processor's own picture is fresh (prismLive, about 30 a second), nothing on the
+   face reads the sound fed in between, so a feed alone would paint the same picture again (pixel for
+   pixel). Those frames are skipped; the feed still runs, so the face falls back to it at once if the
+   processor's picture stops. EQ Match (learns from the fed sound) and a spectral band the processor
+   sends no movement for still repaint on every feed. */
+function soundUnread(F){if(F.name!=='PRISM EQ'||!F.E||!F.live||performance.now()-F.live.at>=600)return false;const E=F.E,L=F.live;
+ if(E.match)return false;const sm=L.sm&&L.sm.length;for(const b of E.bands)if(b.on&&b.dy&&b.sp&&!sm)return false;return true}
 function frame(){requestAnimationFrame(frame);if(!F)return;
- if(fresh){fresh=false;S.upd(total/SR);if(tempo)S.b=S.t*tempo/60;F.gq=null;F.gr=null;if(F.st){F.st.tk=null;F.st.pk0=null}dirty=true}
+ if(fresh){fresh=false;S.upd(total/SR);if(tempo)S.b=S.t*tempo/60;F.gq=null;F.gr=null;if(F.st){F.st.tk=null;F.st.pk0=null}if(!soundUnread(F))dirty=true}
  if(!dirty)return;dirty=false;syncWired();try{paint(F,cv,ch,k)}catch(e){post({t:'error',m:F.name+': '+e.message})}sendChanges()}
 addEventListener('DOMContentLoaded',()=>{cv=document.getElementById('fc');size();addEventListener('resize',size);
  cv.addEventListener('pointerdown',e=>{if(!ctxDown(e))down(e)});cv.addEventListener('pointermove',e=>{ctxMove(e);move(e);hoverAt(e)});cv.addEventListener('pointerleave',e=>hoverAt(e,true));cv.addEventListener('pointerup',e=>{up(e);ctxUp(e)});cv.addEventListener('pointercancel',e=>{up(e);ctxUp(e)});cv.addEventListener('contextmenu',e=>e.preventDefault());cv.addEventListener('wheel',wheel,{passive:false});
