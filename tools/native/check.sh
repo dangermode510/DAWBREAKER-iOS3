@@ -12,7 +12,12 @@ case "$SWIFTC" in */native/swiftc) ;; *) export DAW_SWIFTC="$SWIFTC"; SWIFTC="$h
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
 fail=0
-"$SWIFTC" -O -wmo -swift-version 5 -module-name NativeCheck -o "$W/check" "$here/main.swift" "$A/Engine/DSPKit.swift"
+# PrismSection (the PRISM EQ / Vintage EQ filter section) is lifted out of Engine/PrismEQDSP.swift
+# as it stands, so the check runs the app's own code without the rest of PRISM EQ.
+{ echo 'import Foundation'; awk '/^\/\/ MARK: - One filter section/{on=1} /^struct PrismDesignOptions/{on=0} on' "$A/Engine/PrismEQDSP.swift"; } > "$W/section.swift"
+grep -q 'struct PrismSection' "$W/section.swift" || { echo "FAIL R NATIVE: PrismSection not found in Engine/PrismEQDSP.swift (update this check)"; exit 1; }
+"$SWIFTC" -O -wmo -swift-version 5 -module-name NativeCheck -o "$W/check" "$here/main.swift" "$here/filters.swift" "$W/section.swift" "$here/mixer.swift" "$A/Engine/DSPKit.swift" \
+  "$A/Engine/AudioProcessor.swift" "$A/Engine/Telemetry.swift" "$A/Engine/NativeMixer.swift"
 "$W/check" || fail=1
 # Build rules: SwiftPM has the C++ target, the Xcode build copies and bridges it.
 grep -q 'name: "DAWNative"' "$A/Package.swift" || { echo "FAIL R NATIVE: Package.swift needs the DAWNative C++ target"; fail=1; }

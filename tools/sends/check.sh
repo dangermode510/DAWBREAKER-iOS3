@@ -6,7 +6,8 @@
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 APP="$here/../../DAWBREAKER.swiftpm"
-SWIFTC=${1:-swiftc}
+SWIFTC=${1:-${SWIFTC:-swiftc}}
+case "$SWIFTC" in */native/swiftc) ;; *) export DAW_SWIFTC="$SWIFTC"; SWIFTC="$here/../native/swiftc" ;; esac   # links the native C++ core
 OUT=$(mktemp -d)
 awk '/^enum SendMode:/,/^}/' "$APP/Model/SendModes.swift" > "$OUT/mode.swift"
 awk '/^final class SampleBuffer/,/^}/; /^final class SampleDelay/,/^}/' "$APP/Engine/RealtimeLock.swift" > "$OUT/buf.swift"
@@ -28,6 +29,6 @@ sed -i.bak '1s/^/import Foundation\n/' "$OUT/mode.swift" "$OUT/buf.swift" && rm 
   echo "  }"
   awk '/    @inline\(__always\) func renderFaderAndPan/{p=1} /^\/\/\/ One channel and the rack it had/{p=0} p{print}' "$APP/Engine/AudioGraph.swift" | sed '$d'
 } > "$OUT/node.swift"
-"$SWIFTC" -O "$APP/Engine/VectorOps.swift" "$APP/Engine/Telemetry.swift" "$APP/Engine/AudioProcessor.swift" \
+"$SWIFTC" -O "$APP/Engine/VectorOps.swift" "$APP/Engine/Telemetry.swift" "$APP/Engine/AudioProcessor.swift" "$APP/Engine/NativeMixer.swift" \
   "$OUT/buf.swift" "$OUT/mode.swift" "$OUT/node.swift" "$here/main.swift" -o "$OUT/sends"
 "$OUT/sends"

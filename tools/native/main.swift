@@ -1,4 +1,5 @@
 // R NATIVE (tools/native/check.sh): the native C++ core against the Swift code that defines it.
+// The shared EQ filters (Native/Filters.cpp) are checked in filters.swift.
 // Oversampler2x.oversampled (the block path, now Native/Oversampler2x.cpp) must give exactly the
 // samples of Oversampler2x.upsample / downsample (Swift, one sample at a time, still used by the
 // effects that oversample per sample) on every test signal and every block size.
@@ -105,4 +106,6 @@ func swiftCost() -> Double {
     return best / 1e9 / (Double(reps * n) / 48_000) * 100
 }
 print(String(format: "Oversampler2x stereo up + down, 256-frame blocks, %% of one core at 48 kHz: Swift %.3f %%, C++ %.3f %%", swiftCost(), cost { _, _, _ in }))
+filterChecks()   // filters.swift: Native/Filters.cpp
+mixerChecks()
 exit(failures == 0 ? 0 : 1)

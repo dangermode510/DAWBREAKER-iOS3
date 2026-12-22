@@ -33,5 +33,5 @@ sh "$here/../paramdisplay/lift.sh" "$APP" clock > "$OUT/paramdisplay.swift"
 cp "$here/mixer_main.swift" "$OUT/main.swift"
 "$swiftc" -O -wmo -swift-version 5 -module-name KnobTaperMixer -o "$OUT/mixer" "$OUT/main.swift" "$here/taper.swift" "$here/../knobdepth/measure.swift" \
     "$APP/Catalog/ParameterMap.swift" "$APP/Catalog/Modules/ParameterDisplay.swift" "$OUT/paramdisplay.swift" \
-    "$APP/Engine/VectorOps.swift" "$APP/Engine/Telemetry.swift" "$APP/Engine/AudioProcessor.swift" \
+    "$APP/Engine/VectorOps.swift" "$APP/Engine/Telemetry.swift" "$APP/Engine/AudioProcessor.swift" "$APP/Engine/NativeMixer.swift" \
     "$OUT/buf.swift" "$OUT/mode.swift" "$OUT/node.swift" "$OUT/laws.swift" 2>&1 | grep -v warning || true

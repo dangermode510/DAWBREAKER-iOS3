@@ -1,5 +1,8 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
+#if canImport(DAWNative)
+import DAWNative
+#endif
 
 // MARK: - PRISM EQ: the DSP
 //
@@ -366,32 +369,6 @@ struct PrismSection {
         s.ic1 = 2 * v1 - s.ic1
         s.ic2 = 2 * v2 - s.ic2
         return m0 * x + m1 * v1 + m2 * v2
-    }
-
-    /// Runs `n` samples in place through this section (section by section keeps the state and
-    /// coefficients in registers).
-    @inline(__always) func run(_ x: UnsafeMutablePointer<Float>, _ n: Int, _ s: UnsafeMutablePointer<Lane>) {
-        var ic1 = s.pointee.ic1, ic2 = s.pointee.ic2
-        if firstOrder {
-            for i in 0..<n {
-                let xi = x[i]
-                let v = (xi - ic1) * a1
-                let lp = v + ic1
-                ic1 = lp + v
-                x[i] = m0 * xi + m2 * lp
-            }
-        } else {
-            for i in 0..<n {
-                let xi = x[i]
-                let v3 = xi - ic2
-                let v1 = a1 * ic1 + a2 * v3
-                let v2 = ic2 + g * v1           // = ic2 + a2·ic1 + a3·v3
-                ic1 = 2 * v1 - ic1
-                ic2 = 2 * v2 - ic2
-                x[i] = m0 * xi + m1 * v1 + m2 * v2
-            }
-        }
-        s.pointee.ic1 = ic1; s.pointee.ic2 = ic2
     }
 
     /// Both channels at once (two lanes of a SIMD pair).
@@ -2020,8 +1997,9 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         }
     }
 
-    /// Runs band `b`'s sections over `n` samples on its placement (section by section; stereo
-    /// bands run both channels together). `work` holds the mid or side.
+    /// Runs band `b`'s sections over `n` samples on its placement, in one native call
+    /// (Native/Filters.cpp, bit-identical to `PrismSection.run` / `run2` section by section;
+    /// stereo bands run both channels together). `work` holds the mid or side.
     @inline(__always) private func runChain(_ b: Int, _ placement: PrismPlacement, _ L: UnsafeMutablePointer<Float>,
                                             _ R: UnsafeMutablePointer<Float>, _ n: Int) {
         let m = PrismEQMath.maxSections
@@ -2030,13 +2008,13 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         let laneA = lanes + b * m * 2       // first channel (L, M or S)
         let laneB = laneA + m               // second channel (R)
         switch placement {
-        case .stereo: for s in 0..<count { secs[s].run2(L, R, n, laneA + s, laneB + s) }
-        case .left: for s in 0..<count { secs[s].run(L, n, laneA + s) }
-        case .right: for s in 0..<count { secs[s].run(R, n, laneB + s) }
+        case .stereo: daw_svf_cascade2(secs, count, L, R, n, laneA, laneB)
+        case .left: daw_svf_cascade(secs, count, L, n, laneA)
+        case .right: daw_svf_cascade(secs, count, R, n, laneB)
         case .mid, .side:
             let mid = placement == .mid
             for i in 0..<n { work[i] = mid ? 0.5 * (L[i] + R[i]) : 0.5 * (L[i] - R[i]) }
-            for s in 0..<count { secs[s].run(work, n, laneA + s) }
+            daw_svf_cascade(secs, count, work, n, laneA)
             for i in 0..<n {
                 let mm = 0.5 * (L[i] + R[i]), ss = 0.5 * (L[i] - R[i])
                 let y = work[i]

@@ -1,5 +1,8 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
+#if canImport(DAWNative)
+import DAWNative
+#endif
 
 // MARK: - The realtime graph
 //
@@ -871,11 +874,9 @@ final class ChannelNode {
     @inline(__always) private func renderStrip(frames: Int) {
         let l = frontL, r = frontR
         if !(trim.isSettled && trim.current == 1) {      // trim at 0 dB: nothing to do
-            for i in 0..<frames {
-                let g = trim.step()
-                l[i] *= g
-                r[i] *= g
-            }
+            var g = trim.glide
+            daw_strip_trim(l, r, frames, &g)         // Native/MixerStrip.cpp
+            trim.glide = g
         }
         let block = StereoBlock(left: l, right: r, frames: frames)
         if consoleActive {
@@ -930,53 +931,21 @@ final class ChannelNode {
             telemetry.finishBlock()
             return
         }
-        // Something moves: the gain is worked out per sample. Post-Fader sends read the same
-        // gains (kept only when one is turned up), so they follow the fader exactly.
-        let ramp = tapGainRamp.pointer, keep = faderTapNeeded
+        // Something moves: the gain is worked out per sample, in the native core
+        // (Native/MixerStrip.cpp). Post-Fader sends read the same gains (kept only when one is
+        // turned up), so they follow the fader exactly.
+        let keep = faderTapNeeded
         tapGainRampUsed = keep
-        if stereoPan && usePan {
-            // Stereo Pan: each input side is panned on its own (constant power) and the two
-            // are summed, so the image keeps its width and moves as a whole.
-            for i in 0..<frames {
-                telemetry.accumulatePre(l[i], r[i])
-                let g = fader.step() * audible.step()
-                if keep { ramp[i] = g }
-                let p = pan.step(), w = stereoWidth.step()
-                let pl = min(max(p - w, -1), 1), pr = min(max(p + w, -1), 1)
-                let al = (pl + 1) * 0.25 * Float.pi, ar = (pr + 1) * 0.25 * Float.pi
-                let x = l[i] * g, y = r[i] * g
-                let a = x * cosf(al) + y * cosf(ar)
-                let b = x * sinf(al) + y * sinf(ar)
-                l[i] = a
-                r[i] = b
-                telemetry.accumulate(a, b)
-            }
-        } else if pan.isSettled || !usePan {
-            // Pan at rest (almost always): the pan law once per block, not cos/sin per sample.
-            let (gL, gR) = usePan ? ChannelNode.balanceGains(pan.current) : (Float(1), Float(1))
-            for i in 0..<frames {
-                telemetry.accumulatePre(l[i], r[i])
-                let g = fader.step() * audible.step()
-                if keep { ramp[i] = g }
-                let a = l[i] * g * gL
-                let b = r[i] * g * gR
-                l[i] = a
-                r[i] = b
-                telemetry.accumulate(a, b)
-            }
-        } else {
-            for i in 0..<frames {
-                telemetry.accumulatePre(l[i], r[i])
-                let g = fader.step() * audible.step()
-                if keep { ramp[i] = g }
-                let (gL, gR) = ChannelNode.balanceGains(pan.step())
-                let a = l[i] * g * gL
-                let b = r[i] * g * gR
-                l[i] = a
-                r[i] = b
-                telemetry.accumulate(a, b)
-            }
-        }
+        // Stereo Pan: each input side panned on its own (constant power) and summed, so the image
+        // keeps its width and moves as a whole. Balance: the law once per block while the pan
+        // rests (almost always), every sample while it glides.
+        let mode: Int32 = !usePan ? Int32(DAW_PAN_NONE) : stereoPan ? Int32(DAW_PAN_STEREO)
+            : pan.isSettled ? Int32(DAW_PAN_BALANCE_REST) : Int32(DAW_PAN_BALANCE_MOVING)
+        var f = fader.glide, a = audible.glide, p = pan.glide, w = stereoWidth.glide
+        var meter = telemetry.stripMeter
+        daw_strip_fader_pan(l, r, frames, mode, &f, &a, &p, &w, keep ? tapGainRamp.pointer : nil, &meter)
+        fader.glide = f; audible.glide = a; pan.glide = p; stereoWidth.glide = w
+        telemetry.stripMeter = meter
         telemetry.finishBlock()
     }
 
@@ -1106,19 +1075,10 @@ final class ChannelNode {
             VectorOps.addScaled(r, gain: g, into: tr, count: frames)
             return
         }
-        if let ramp {
-            for i in 0..<frames {
-                let g = sends[k].step() * open * ramp[i]
-                tl[i] += l[i] * g
-                tr[i] += r[i] * g
-            }
-        } else {
-            for i in 0..<frames {
-                let g = sends[k].step() * open * scale
-                tl[i] += l[i] * g
-                tr[i] += r[i] * g
-            }
-        }
+        // Gliding, or following a moving fader: per sample in the native core.
+        var level = sends[k].glide
+        daw_send_add(l, r, tl, tr, frames, &level, open, ramp, scale)
+        sends[k].glide = level
     }
 }
 

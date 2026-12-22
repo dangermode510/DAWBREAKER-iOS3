@@ -6,7 +6,25 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-22): EQ filters in the native core
+
+- PRISM EQ's bands, SCULPT, DESK, HERITAGE and FINISHER's ASSIST EQ now run their filters in the
+  native C++ audio core. They sound exactly the same, sample for sample, and the filters take
+  20 to 38 % less of the processor.
+
+## What changed (date): short title".
+
+## What changed (2026-12-22): Mixer channel strip in the native audio core
+
+- While a fader, pan, width, input trim, mute, solo or send level is moving (by hand or by
+  automation), the channel strip now works it out in the native C++ audio core. The mix sounds
+  exactly the same, sample for sample, and the meters read the same.
+- On the test machine those moving-control paths take 7 to 15 % less of the processor than before:
+  fader automation 7 %, fader and pan together 13 %, Stereo Pan with pan and width moving 15 %,
+  a gliding send 12 %.
+- The whole mixer (trim, fader, both pan laws, mute, solo, group VCA, sends in every mode, aux
+  returns and the master) is now locked against a reference render, so a later change that alters
+  the mix in any way is caught before it ships.
 
 ## What changed (2026-12-22): MS26 and Q-Sampler voices in the native audio core
 

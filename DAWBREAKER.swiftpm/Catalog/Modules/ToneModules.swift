@@ -19,25 +19,26 @@ final class HeritageModule: ModuleBase {
                      .num("heritage.highboost", "HIGH BOOST", 0, 10, 0), .num("heritage.bandwidth", "BANDWIDTH", 0, 10, 5),
                      .num("heritage.highcut", "HIGH ATTEN", 0, 10, 0)],
         dryWetIsCorrelated: true, make: { HeritageModule(descriptor: HeritageModule.descriptor) })
-    private var lowB = DAWStereoBiquad(), lowC = DAWStereoBiquad(), highB = DAWStereoBiquad(), highC = DAWStereoBiquad()
+    /// LOW BOOST, LOW ATTEN, HIGH BOOST, HIGH ATTEN in that order, run a block at a time in the
+    /// native core.
+    private let eq = DAWBiquadChain(count: 4)
     override func update() {
         let lf = [20.0, 30, 60, 100][step(I.lowF)]
         let hf = [3000.0, 4000, 5000, 8000, 10000, 12000, 16000][step(I.highF)]
         // The famous trick: boost and attenuate at once for the low-mid dip.
-        lowB.set(.lowShelf, frequency: lf * 1.4, q: 0.6, gainDB: Double(p(I.lowBoost)) * 1.4, sampleRate: sampleRate)
-        lowC.set(.lowShelf, frequency: lf * 2.6, q: 0.8, gainDB: -Double(p(I.lowCut)) * 1.2, sampleRate: sampleRate)
+        eq[0].set(.lowShelf, frequency: lf * 1.4, q: 0.6, gainDB: Double(p(I.lowBoost)) * 1.4, sampleRate: sampleRate)
+        eq[1].set(.lowShelf, frequency: lf * 2.6, q: 0.8, gainDB: -Double(p(I.lowCut)) * 1.2, sampleRate: sampleRate)
         let q = 0.4 + (10 - Double(p(I.bandwidth))) * 0.2
-        highB.set(.peak, frequency: hf, q: q, gainDB: Double(p(I.highBoost)) * 1.5, sampleRate: sampleRate)
-        highC.set(.highShelf, frequency: 10000, q: 0.7, gainDB: -Double(p(I.highCut)) * 1.6, sampleRate: sampleRate)
+        eq[2].set(.peak, frequency: hf, q: q, gainDB: Double(p(I.highBoost)) * 1.5, sampleRate: sampleRate)
+        eq[3].set(.highShelf, frequency: 10000, q: 0.7, gainDB: -Double(p(I.highCut)) * 1.6, sampleRate: sampleRate)
     }
-    override func reset() { super.reset(); lowB.reset(); lowC.reset(); highB.reset(); highC.reset() }
+    override func reset() { super.reset(); eq.reset() }
     override func render(_ b: StereoBlock) {
+        eq.run(b.left, b.right, b.frames)
         for i in 0..<b.frames {
-            var l = highC.l.process(highB.l.process(lowC.l.process(lowB.l.process(b.left[i]))))
-            var r = highC.r.process(highB.r.process(lowC.r.process(lowB.r.process(b.right[i]))))
             // Output transformer: a whisper of tube.
-            l = Shaper.tube(l * 0.7, bias: 0.03) / 0.7; r = Shaper.tube(r * 0.7, bias: 0.03) / 0.7
-            b.left[i] = l; b.right[i] = r
+            b.left[i] = Shaper.tube(b.left[i] * 0.7, bias: 0.03) / 0.7
+            b.right[i] = Shaper.tube(b.right[i] * 0.7, bias: 0.03) / 0.7
         }
     }
 }
