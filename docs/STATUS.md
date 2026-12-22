@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-22): Amps, reverbs and delays in the native core
+
+- The tube amps, SVT CLASSIC and PRE AMP now run in the native C++ audio core. They sound exactly
+  the same, sample for sample, and take 37 to 54 % less of the processor.
+- The amp cabinets, JAZZ AMP's tone controls and TONE CONTROL run their filters in the native core.
+- The reverb rooms (early reflections and tail) take about a quarter less of the processor, and
+  DIGITAL DELAY and TAPE ECHO now run in the native core too. All of them sound exactly the same.
+
 ## What changed (2026-12-22): Saturation in the native core
 
 - TAPE CASSETTE, DISTORTION, OVERSCREAM and SAT-X now run their drive stages in the native C++

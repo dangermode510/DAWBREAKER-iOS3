@@ -92,6 +92,31 @@ struct DAWBiquadPair {
     }
 }
 
+/// `DAWBiquadPair`'s filter as the native engines hold it inside their own state (the amps,
+/// Native/Amps.cpp): `DAWBiquad`'s coefficients, then the pair of direct-form-I histories.
+/// A mono `DAWBiquad` held in native-core memory (TAPE ECHO's heads): coefficients from `DAWBiquad.set`.
+extension daw_biquad {
+    /// Passes the signal through until `set`.
+    init() { self.init(b0: 1, b1: 0, b2: 0, a1: 0, a2: 0, x1: 0, x2: 0, y1: 0, y2: 0) }
+    mutating func reset() { x1 = 0; x2 = 0; y1 = 0; y2 = 0 }
+    mutating func set(_ kind: DAWBiquad.Kind, frequency: Double, q: Double, gainDB: Double = 0, sampleRate: Double) {
+        var c = DAWBiquad()
+        c.set(kind, frequency: frequency, q: q, gainDB: gainDB, sampleRate: sampleRate)
+        b0 = c.b0; b1 = c.b1; b2 = c.b2; a1 = c.a1; a2 = c.a2
+    }
+}
+
+extension DAWBiquadLanes {
+    /// Passes the signal through until `set`.
+    init() { self.init(b0: 1, b1: 0, b2: 0, a1: 0, a2: 0, x1: .zero, x2: .zero, y1: .zero, y2: .zero) }
+    mutating func reset() { x1 = .zero; x2 = .zero; y1 = .zero; y2 = .zero }
+    mutating func set(_ kind: DAWBiquad.Kind, frequency: Double, q: Double, gainDB: Double = 0, sampleRate: Double) {
+        var c = DAWBiquad()
+        c.set(kind, frequency: frequency, q: q, gainDB: gainDB, sampleRate: sampleRate)
+        b0 = c.b0; b1 = c.b1; b2 = c.b2; a1 = c.a1; a2 = c.a2
+    }
+}
+
 /// A fixed chain of stereo biquads (one `DAWBiquadPair` each) that runs a block at a time in the
 /// native core (Native/Filters.cpp: sample by sample through every section, bit-identical to
 /// calling `process` on each in turn). The pairs live side by side in memory allocated once here.
@@ -247,6 +272,24 @@ struct DAWEnvelopeFollower {
 
 // MARK: Delay line (fractional read, fixed capacity set in prepare)
 
+/// A delay line's memory as the native core sees it (`DAWDelay`): the ring, its write position
+/// and its length. `DelayLine` wraps one; the reverb rooms keep theirs inside their native state.
+extension DAWDelay {
+    init() { self.init(buffer: nil, write: 0, capacity: 0) }
+    /// Sizes the ring for `maxSeconds` (main thread), silent.
+    mutating func prepare(maxSeconds: Double, sampleRate: Double) {
+        let n = Int(maxSeconds * sampleRate) + 4
+        let fresh = UnsafeMutablePointer<Float>.allocate(capacity: n)
+        fresh.initialize(repeating: 0, count: n)
+        let old = buffer
+        buffer = fresh; capacity = n
+        write = 0
+        old?.deallocate()
+    }
+    func reset() { buffer?.update(repeating: 0, count: capacity) }
+    mutating func free() { buffer?.deallocate(); buffer = nil; capacity = 0; write = 0 }
+}
+
 final class DelayLine {
     // Raw storage, sized in prepare: a Swift array here cost a uniqueness check and a bounds check
     // on every write and read, in every effect that delays (the samples are the same).
@@ -258,13 +301,9 @@ final class DelayLine {
     deinit { buffer.deallocate() }
 
     func prepare(maxSeconds: Double, sampleRate: Double) {
-        let n = Int(maxSeconds * sampleRate) + 4
-        let fresh = UnsafeMutablePointer<Float>.allocate(capacity: n)
-        fresh.initialize(repeating: 0, count: n)
-        let old = buffer
-        buffer = fresh; capacity = n
-        write = 0
-        old.deallocate()
+        var d = DAWDelay(buffer: buffer, write: 0, capacity: capacity)
+        d.prepare(maxSeconds: maxSeconds, sampleRate: sampleRate)
+        buffer = d.buffer!; capacity = d.capacity; write = 0
     }
     func reset() { buffer.update(repeating: 0, count: capacity) }
 
@@ -314,21 +353,20 @@ final class DelayLine {
 /// reached by crossfading from the old read point to the new one over `fadeFrames` (5 ms at
 /// 48 kHz), so a turned time knob is heard at once with no click and no tape-style pitch
 /// sweep. While a fade runs, a further change waits for it to finish, then fades again.
-struct CrossfadeTap {
+typealias CrossfadeTap = DAWCrossfadeTap
+
+extension DAWCrossfadeTap {
     static let fadeSeconds = 0.005
-    private(set) var delay: Float = 1
-    private var from: Float = 1
-    private var target: Float = 1
-    private var mix: Float = 1
-    private var increment: Float = 0
-    private var primed = false
+    init() { self.init(delay: 1, from: 1, target: 1, mix: 1, increment: 0, primed: false) }
+    /// The step `set` gives a new fade (the native delays take it with their state).
+    static func fadeStep(sampleRate: Double) -> Float { 1 / Float(max(1, CrossfadeTap.fadeSeconds * sampleRate)) }
     /// Sets the time to read at (samples); the first time given is taken at once.
     @inline(__always) mutating func set(_ samples: Float, sampleRate: Double) {
         target = max(1, samples)
         if !primed { delay = target; from = target; primed = true }
         if mix >= 1 && abs(target - delay) >= 0.5 {
             from = delay; delay = target; mix = 0
-            increment = 1 / Float(max(1, CrossfadeTap.fadeSeconds * sampleRate))
+            increment = CrossfadeTap.fadeStep(sampleRate: sampleRate)
         }
     }
     /// Jumps to the time (reset).
@@ -350,7 +388,8 @@ struct CrossfadeTap {
 /// a system call: too slow per sample and a source of clicks. Use `Float.random(in: r, using: &rng)`
 /// with one of these per instance. Seeded from the system generator when made (main thread).
 struct AudioRandom: RandomNumberGenerator {
-    private var state: UInt64
+    /// The generator's state (the native delays carry it with theirs).
+    private(set) var state: UInt64
     /// Self-tests only: every new generator starts here, so a render repeats sample for sample.
     static var fixedSeed: UInt64? = nil
     init() { state = AudioRandom.fixedSeed ?? UInt64.random(in: 1...UInt64.max) }

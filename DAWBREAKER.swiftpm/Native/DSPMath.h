@@ -11,6 +11,8 @@ namespace daw {
 // Swift's min / max: the operand order decides the result for signed zeros and NaN.
 inline float smin(float x, float y) noexcept { return y < x ? y : x; }
 inline float smax(float x, float y) noexcept { return y >= x ? y : x; }
+/// Swift's Float.pi: rounded toward zero (0x1.921fb4p+1), not to the nearest float.
+constexpr float pi = 0x1.921fb4p+1f;
 /// clampF (Catalog/Modules/FXKit.swift).
 inline float clampF(float x, float lo, float hi) noexcept { return smin(smax(x, lo), hi); }
 

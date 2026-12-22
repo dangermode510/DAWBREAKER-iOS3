@@ -103,7 +103,12 @@ struct Glide {
 // bilinear transform. So the knobs interact exactly as the circuit's do: the mid scoop at noon,
 // bass and treble that load each other, everything down with all three at zero.
 
-struct ToneStack {
+/// The stack's coefficients and its state (both channels side by side, in Double: a third-order
+/// section this low in frequency needs it) are `DAWToneStack`, which the amps' native engines run
+/// (Native/Amps.cpp).
+typealias ToneStack = DAWToneStack
+
+extension DAWToneStack {
     struct Parts { var r1, r2, r3, r4, c1, c2, c3: Double }
     /// Tweed / blackface American amp.
     static let american = Parts(r1: 250e3, r2: 1e6, r3: 25e3, r4: 56e3, c1: 250e-12, c2: 20e-9, c3: 20e-9)
@@ -112,10 +117,7 @@ struct ToneStack {
     /// High-gain American rectifier head (fat, scooped).
     static let modern = Parts(r1: 250e3, r2: 1e6, r3: 25e3, r4: 47e3, c1: 500e-12, c2: 22e-9, c3: 22e-9)
 
-    private var b0 = 1.0, b1 = 0.0, b2 = 0.0, b3 = 0.0, a1 = 0.0, a2 = 0.0, a3 = 0.0
-    /// Both channels of the stereo pair side by side (Double: a third-order section this low in
-    /// frequency needs it).
-    private var z1 = SIMD2<Double>.zero, z2 = SIMD2<Double>.zero, z3 = SIMD2<Double>.zero
+    init() { self.init(b0: 1, b1: 0, b2: 0, b3: 0, a1: 0, a2: 0, a3: 0, z1: .zero, z2: .zero, z3: .zero) }
 
     mutating func reset() { z1 = .zero; z2 = .zero; z3 = .zero }
 
@@ -150,15 +152,6 @@ struct ToneStack {
         b0 = n0 / d0; b1 = n1 / d0; b2 = n2 / d0; b3 = n3 / d0
         a1 = d1 / d0; a2 = d2 / d0; a3 = d3 / d0
     }
-
-    @inline(__always) mutating func process(_ xf: SIMD2<Float>) -> SIMD2<Float> {
-        let x = SIMD2<Double>(xf)
-        let y = b0 * x + z1
-        z1 = b1 * x - a1 * y + z2
-        z2 = b2 * x - a2 * y + z3
-        z3 = b3 * x - a3 * y
-        return SIMD2<Float>(y)
-    }
 }
 
 // MARK: Triode and power-stage models
@@ -171,38 +164,28 @@ enum Tube {
         if x >= 0 { return Shaper.tanhFast(x) }            // grid conduction rounds the top
         return 1.4 * (expf(max(x, -12) / 1.4) - 1)          // into cutoff: a longer, firmer swing
     }
-    /// `triode` on a stereo pair: both halves are worked out and added (each is 0 on the other's
-    /// side), so neither channel branches.
-    @inline(__always) static func triode(_ x: SIMD2<Float>) -> SIMD2<Float> {
-        Shaper.tanhFast(pointwiseMax(x, .zero)) + cutoff(pointwiseMin(x, .zero))
-    }
-    /// The negative half of `triode` (x ≤ 0).
-    @inline(__always) static func cutoff(_ x: SIMD2<Float>) -> SIMD2<Float> {
-        1.4 * (Shaper.expNegative(pointwiseMax(x, SIMD2(repeating: -12)) * (1 / 1.4)) - 1)
-    }
-    /// Push-pull power stage: symmetric (odd harmonics), with a soft crossover-free knee.
-    @inline(__always) static func pushPull(_ x: Float) -> Float { Shaper.tanhFast(x) }
-    @inline(__always) static func pushPull(_ x: SIMD2<Float>) -> SIMD2<Float> { Shaper.tanhFast(x) }
+    // The stereo-pair form and the push-pull power stage (tanhFast) are in the amps' native
+    // engines (Native/Amps.cpp, `triodeCurve`).
 }
 
 /// One preamp triode, both channels of a stereo pair side by side: coupling-cap high-pass in,
 /// gain, the tube's curve, Miller low-pass out, bias shifting with the signal (blocking
 /// distortion when driven hard), a DC blocker (DC only: the coupling cap sets the low cut).
-struct TriodeStage {
-    private var hpPole: Float = 0, lpPole: Float = 0, gain: Float = 10, dcPole: Float = DCBlocker.pole
-    private var hp = SIMD2<Float>.zero, lp = SIMD2<Float>.zero, dcIn = SIMD2<Float>.zero, dcOut = SIMD2<Float>.zero
-    private var bias = SIMD2<Float>.zero
-    /// Where the idle grid sits on the curve. 0: at the bend between grid conduction and the
-    /// long cutoff side (the guitar amps). Above 0: nearer conduction, so one half-wave meets
-    /// the rounded top long before the other reaches cutoff and the stage stays
-    /// second-harmonic as it is driven (a line preamp's operating point).
-    private var operatingPoint = SIMD2<Float>.zero
-    /// `Tube.triode(bias + operatingPoint)`, followed along its slope as the bias walks (a few
-    /// 1e-5 a sample) and taken exactly every 64 samples: within about 1e-7 of computing it each
-    /// sample. The slope comes from the value itself: 1 − c² on the tanh side, c/1.4 + 1 on the
-    /// cutoff side.
-    private var biasCurve = SIMD2<Float>.zero
-    private var exactIn = 0
+/// Its state is `DAWTriode`, run by the amps' native engines (Native/Amps.cpp, `Triode`):
+/// - `operatingPoint`: where the idle grid sits on the curve. 0: at the bend between grid
+///   conduction and the long cutoff side (the guitar amps). Above 0: nearer conduction, so one
+///   half-wave meets the rounded top long before the other reaches cutoff and the stage stays
+///   second-harmonic as it is driven (a line preamp's operating point).
+/// - `biasCurve`: `Tube.triode(bias + operatingPoint)`, followed along its slope as the bias
+///   walks (a few 1e-5 a sample) and taken exactly every 64 samples (`exactIn`): within about
+///   1e-7 of computing it each sample.
+typealias TriodeStage = DAWTriode
+
+extension DAWTriode {
+    init() {
+        self.init(hpPole: 0, lpPole: 0, gain: 10, dcPole: DCBlocker.pole, hp: .zero, lp: .zero, dcIn: .zero, dcOut: .zero,
+                  bias: .zero, operatingPoint: .zero, biasCurve: .zero, exactIn: 0)
+    }
     mutating func set(gain g: Float, couplingHz: Double, millerHz: Double, sampleRate: Double, operatingPoint op: Float = 0) {
         gain = g
         if operatingPoint.x != op { operatingPoint = SIMD2(repeating: op); exactIn = 0 }
@@ -211,33 +194,6 @@ struct TriodeStage {
         dcPole = DCBlocker.pole(hz: DCBlocker.lineHz, sampleRate: sampleRate)
     }
     mutating func reset() { hp = .zero; lp = .zero; dcIn = .zero; dcOut = .zero; bias = .zero; biasCurve = .zero; exactIn = 0 }
-    @inline(__always) mutating func process(_ x: SIMD2<Float>) -> SIMD2<Float> {
-        hp = x + hpPole * (hp - x)
-        let v = (x - hp) * gain
-        // Grid current charges the coupling cap on loud peaks: the bias walks negative.
-        let was = bias
-        let over: SIMD2<Float> = v + bias + operatingPoint - SIMD2(repeating: 0.6)
-        let charged: SIMD2<Float> = bias - over * Float(0.00004)
-        bias = (bias * Float(0.99995)).replacing(with: charged, where: over .> 0)
-        let at = bias + operatingPoint
-        if exactIn > 0 {
-            exactIn -= 1
-            let cutoffSlope: SIMD2<Float> = biasCurve * Float(1 / 1.4) + SIMD2(repeating: 1)
-            let slope = cutoffSlope.replacing(with: SIMD2(repeating: 1) - biasCurve * biasCurve, where: at .> 0)
-            biasCurve += slope * (bias - was)
-        } else { exactIn = 63; biasCurve = Tube.triode(at) }
-        let y = Tube.triode(v + at) - biasCurve
-        lp = y + lpPole * (lp - y)
-        let out = lp - dcIn + dcPole * dcOut
-        dcIn = lp; dcOut = out
-        return out
-    }
-    /// `count` pairs in place, the stage a local for the loop.
-    mutating func run(_ x: UnsafeMutablePointer<SIMD2<Float>>, _ count: Int) {
-        var s = self
-        for i in 0..<count { x[i] = s.process(x[i]) }
-        self = s
-    }
 }
 
 // MARK: Allpass sections (unity in feedback: never the Freeverb kind)

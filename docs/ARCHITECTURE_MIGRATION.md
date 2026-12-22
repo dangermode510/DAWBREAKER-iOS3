@@ -301,11 +301,52 @@ What the audit found in the existing architecture:
   instruction count 12 %). CPU-timing checks over budget on this loaded box in code this step did
   not touch: afterlife, dust, finisher, lockstep, modfx, scorch, shapeshift, cpu (RED CLIP 4x).
 
+### Amps, cabinets, reverb rooms, delays (2026-12-22)
+
+- **`Native/Amps.cpp`**: the 2x bodies of the tube amps (FLEXI AMP and the other `TubeAmpCore`
+  voices: up to four triodes, the tone stack in Double, crossover low-pass, sag and the power
+  stage), SVT CLASSIC (`daw_bass_amp_run`: input high-pass, two triodes, the six-band EQ, sag) and
+  PRE AMP (`daw_pre_amp_run`). `TriodeStage` and `ToneStack` are now the C structs `DAWTriode` and
+  `DAWToneStack` (typealiases, set from Swift as before). The tube stages run one stage at a time
+  over 256-sample stretches, and every coefficient is held pre-splatted in a vector register: with
+  scalar coefficients clang spilled to the stack and the C++ was 20–40 % slower than the Swift.
+- **Cabinets and tone filters**: the speaker models (`SpeakerModel`, six sections), JAZZ AMP's EQ,
+  the amps' input, bright, presence and resonance filters and TONE CONTROL run through
+  `DAWBiquadChain` (`Native/Filters.cpp`) a block at a time.
+- **`Native/Reverb.cpp`**: the reverb room (`EarlyReflections` + the eight-line `FDNReverb` tail,
+  modulation, damping, freeze, size and pre-delay glides) as `daw_room_run`. `ReverbBase` calls it
+  per 256-frame stretch (one frame at a time while DIGITAL REVERB is switching algorithm, so the
+  switch lands on the same sample).
+- **`Native/Delays.cpp`**: DIGITAL DELAY (`daw_digital_delay_run`: both lines, crossfading taps,
+  cut filters, feedback, width) and TAPE ECHO (`daw_tape_echo_run`: tape loop, head filters,
+  wow, flutter, drift, glides, hiss). `CrossfadeTap` is now the C struct `DAWCrossfadeTap`.
+- **Shared**: `DSPMath.h` (Swift's `min`/`max`, the fast tanh and Swift's `Float.pi`) is used by
+  every new kernel; `daw_biquad` (the mono `DAWBiquad`) is shared with the saturation kernels.
+  The Swift loops these replace are deleted; their old code is frozen as the reference in
+  tools/native (amps.swift, reverb.swift, delays.swift), compared with knobs moving at 44.1, 48 and
+  96 kHz.
+- **Proof**: tools/native all bit-identical; sound lock unchanged: modules 303/303, stock 251/251,
+  rcce 8/8, mixer 4/4. Control edits (one SVT sag constant, the nearest-float pi in the reverb)
+  each broke the lock, so it sees these paths.
+- **Cost** (tools/native, best of seven, % of one core at 48 kHz, Swift → C++): tube amp 1 stage
+  0.55 → 0.35, 2 stages 0.87 → 0.46, 3 stages 1.16 → 0.57, 4 stages 1.43 → 0.68; SVT CLASSIC
+  1.01 → 0.47; PRE AMP 0.69 → 0.43; reverb room 0.49 → 0.38; DIGITAL DELAY 0.128 → 0.093; TAPE
+  ECHO 0.134 → 0.128.
+- **Checks run**: tools/native, tools/soundlock (`modules stock rcce mixer`), tools/cpu,
+  tools/dspsession, tools/rtaudit with the core linked (101 effects: 0 allocations, 0 waiting
+  locks, 0 bypass clicks), glow, latency, memory, retiredmodules, truepeak, instamaster, vintageeq,
+  uicalls, names, typenames. tools/consoleeface cannot run here on plain main either (it needs a
+  git object this clone lacks).
+- **Still Swift**: the cabinet's per-sample microphone chain, JAZZ AMP's spring and bucket-brigade
+  lines, REVERSE, the kit delays (Engine/Kit/TimeFXDSP.swift) and the other `CrossfadeTap` users
+  in the time modules.
+
 ## Next steps (in order)
 
 1. ~~**Per-sample oversampling users**~~ done (Saturation above), except SUPER SAMPLER, which
    waits for its core's port.
-2. ~~**Shared filters**~~ done (Stage 3 above).
+2. ~~**Shared filters**~~ done (Stage 3 above), and the filters inside the amps, reverb rooms and
+   delays (above). Left: the kit delays, REVERSE, the cabinet mic chain, JAZZ AMP's spring.
 3. **Instrument voices**: the audio loops are done (instrument voices stage above). Left: MS26's
    `controlTick` (31 % of its instructions now) and Q-Sampler's control stretch (LFOs, mod
    matrix, pitch, filter coefficients). Q-Sampler LP24 + drive needs an iPad reading first
