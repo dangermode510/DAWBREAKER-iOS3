@@ -207,6 +207,9 @@ final class Session: ObservableObject {
     /// A track being held and dragged to a new place (Tracks area or mixer). Its own box: the
     /// rows read it while the finger moves, nothing else redraws (UI/TrackReorderGesture.swift).
     let trackReorder = TrackReorderBox()
+    /// Track stacks opening or closing in the Tracks area: their rows stay drawn while they
+    /// slide (Model/StackFold.swift).
+    let stackFold = StackFoldBox()
     /// Global FX bypass (Model/GlobalFXBypass.swift): latched state, the press being held, and
     /// a counter the FX key watches. Never saved: a song always opens with its effects in.
     var fxBypassLatched = false

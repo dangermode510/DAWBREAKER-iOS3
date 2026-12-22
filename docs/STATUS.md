@@ -8,6 +8,18 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-22): Stack fold key and sections that drop from behind
+
+- The arrow on a stack's track header (Step Sequencer stacks, Summing Stacks and Folder Stacks)
+  is gone. In its place is a fold key that matches the M, S and R keys beside it. Its picture is
+  the stack itself: a bar in the stack's colour with the tracks as plates under it, gathered
+  behind it while the stack is closed and hanging below it while the stack is open. The mixer's
+  folder strips show the same picture.
+- Opening a stack now drops its tracks down from behind the stack's header as one piece, and
+  closing slides them back up behind it, with the tracks underneath gliding along. Press again
+  while it moves and it turns round from where it is. (The old open and close had no animation
+  at all in the Tracks area.) With Reduce Motion on, the tracks fade in and out instead.
+
 ## What changed (2026-12-22): Waveforms and clip notes drawn by the graphics chip
 
 - Audio clip waveforms in the Tracks area, MIDI clip notes, the audio editor's waveform, the take

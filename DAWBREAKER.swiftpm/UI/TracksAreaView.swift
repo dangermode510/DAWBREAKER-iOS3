@@ -69,8 +69,10 @@ struct TracksAreaView: View {
                     // captures nothing that changes on a zoom step, so SwiftUI kept the old lanes
                     // (clips drawn at the old zoom, shifted by the new scroll) until some other
                     // change redrew them (Model/Timeline.swift › ArrangePage).
+                    // Nothing in the rows animates (zoom, scroll and edits land at once), except
+                    // a track stack opening or closing (Motion.stackFold, UI/StackFoldViews.swift).
                     Watching(session.gesture) { pagedArea(fit, page: page).transaction { t in
-                        t.animation = nil; t.disablesAnimations = true
+                        if !Motion.isStackFold(t) { t.animation = nil; t.disablesAnimations = true }
                     } }
                 }
             }
@@ -339,37 +341,43 @@ struct TracksAreaView: View {
                 PunchRulerHeader().background(BrushedMetal(dark: true))
             }
             GeometryReader { geo in
-                VStack(spacing: 2) {
+                VStack(spacing: 0) {
                     // A collapsed stack hides its subtracks (Model/TrackStacks.swift); the
-                    // numbers stay the tracks' own.
+                    // numbers stay the tracks' own. A stack opening or closing keeps its rows
+                    // drawn while they drop from behind the main (Model/StackFold.swift); each
+                    // row carries the 2 pt gap under it (StackFoldRow).
                     let allTracks = session.project.tracks
                     let shown = shownRows(viewHeight: geo.size.height, pageTop: page.anchorY)
-                    ForEach(session.drawnArrangeTracks(fit)) { track in
-                        Group {
-                            if shown.contains(track.id) {
-                                TrackHeaderRow(track: track, index: allTracks.firstIndex { $0.id == track.id } ?? 0, live: session.live(track.id))
-                            } else {
-                                Color.clear      // far off screen: holds its place, draws nothing
-                            }
-                        }
-                            .frame(height: track.laneHeight)
-                            .modifier(DropCellRing(on: headerDropTarget == track.id))
-                            // Touch and hold, then drag up / down: the track moves.
-                            .trackReorderHandle(track.id, axis: .vertical) { session.arrangeReorderRows(automationLaneHeight: automationLaneHeight) }
-                            // A Shift-dragged plug-in or channel strip let go here lands on this track.
-                            .trackDropTarget(track.id, in: session.trackTargets)
-                            .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
-                            // A stack's subtracks drop down from under its main and slide back up
-                            // into it (UI/Motion.swift); the main stays on top while they move.
-                            .zIndex(track.isStackMain ? 0.5 : 0)
-                            .transition(.folderDrop)
-                        if session.automationView {
+                    let fold = session.foldArrangeRows(fit)
+                    ForEach(fold.rows) { track in
+                        let place = fold.places[track.id]
+                        StackFoldRow(place: place, height: CGFloat(track.laneHeight), foldable: track.stackParentID != nil) {
                             Group {
-                                if shown.contains(track.id) { AutomationHeaderCell(track: track) } else { Color.clear }
+                                if shown.contains(track.id) || place != nil {
+                                    TrackHeaderRow(track: track, index: allTracks.firstIndex { $0.id == track.id } ?? 0, live: session.live(track.id))
+                                } else {
+                                    Color.clear      // far off screen: holds its place, draws nothing
+                                }
                             }
-                                .frame(height: automationLaneHeight)
+                                .frame(height: track.laneHeight)
+                                .modifier(DropCellRing(on: headerDropTarget == track.id))
+                                // Touch and hold, then drag up / down: the track moves.
+                                .trackReorderHandle(track.id, axis: .vertical) { session.arrangeReorderRows(automationLaneHeight: automationLaneHeight) }
+                                // A Shift-dragged plug-in or channel strip let go here lands on this track.
+                                .trackDropTarget(track.id, in: session.trackTargets)
                                 .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
-                                .transition(.folderDrop)
+                        }
+                            // The main stays over its subtracks while they move behind it.
+                            .zIndex(track.isStackMain ? 0.5 : 0)
+                        if session.automationView {
+                            StackFoldRow(place: place.map { StackFoldPlace(open: $0.open, before: $0.before + Double(track.laneHeight) + 2, block: $0.block) },
+                                         height: CGFloat(automationLaneHeight), foldable: track.stackParentID != nil) {
+                                Group {
+                                    if shown.contains(track.id) || place != nil { AutomationHeaderCell(track: track) } else { Color.clear }
+                                }
+                                    .frame(height: automationLaneHeight)
+                                    .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
+                            }
                         }
                     }
                     // Stereo Out: the master channel as a track (added from +), for its fader,
@@ -377,8 +385,10 @@ struct TracksAreaView: View {
                     if let master = session.drawnMasterTrack(fit) {
                         TrackHeaderRow(track: master, index: session.project.tracks.count, live: session.live(master.id))
                             .frame(height: master.laneHeight)
+                            .padding(.bottom, StackFoldRow<EmptyView>.gap)
                         if session.automationView {
                             AutomationHeaderCell(track: master).frame(height: automationLaneHeight)
+                                .padding(.bottom, StackFoldRow<EmptyView>.gap)
                         }
                     }
                     // + Add Track under the last header (Create New Track, as +).
@@ -545,38 +555,45 @@ struct TracksAreaView: View {
                         ArrangeLive(scroll: scroll) { live in GridView(map: live, beatsPerBar: bpb, snap: session.arrangeSnap) }
                     }
                     let shown = shownRows(viewHeight: size.height, pageTop: page.anchorY)
-                    VStack(spacing: 2) {
-                        ForEach(session.drawnArrangeTracks(fit)) { track in
-                            Group {
-                                if shown.contains(track.id) {
-                                    TrackLaneView(track: track, width: pageWidth, startBeat: anchor, pointsPerBeat: ppb,
-                                             onRename: { region in
-                                                 renameTarget = (region.id, track.id, region.name)
-                                                 renameText = region.name
-                                                 showRename = true
-                                             })
-                                } else {
-                                    Color.clear      // far off screen: holds its place, draws nothing
+                    let fold = session.foldArrangeRows(fit)
+                    VStack(spacing: 0) {
+                        // Each row carries the 2 pt gap under it; a stack opening or closing keeps
+                        // its rows drawn while they drop from behind the main (StackFoldRow).
+                        ForEach(fold.rows) { track in
+                            let place = fold.places[track.id]
+                            StackFoldRow(place: place, height: CGFloat(track.laneHeight), foldable: track.stackParentID != nil) {
+                                Group {
+                                    if shown.contains(track.id) || place != nil {
+                                        TrackLaneView(track: track, width: pageWidth, startBeat: anchor, pointsPerBeat: ppb,
+                                                 onRename: { region in
+                                                     renameTarget = (region.id, track.id, region.name)
+                                                     renameText = region.name
+                                                     showRename = true
+                                                 })
+                                    } else {
+                                        Color.clear      // far off screen: holds its place, draws nothing
+                                    }
                                 }
+                                    .frame(height: track.laneHeight)
+                                    .trackDropTarget(track.id, in: session.trackTargets)
+                                    .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
                             }
-                                .frame(height: track.laneHeight)
-                                .trackDropTarget(track.id, in: session.trackTargets)
-                                .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
                                 // The lane a clip is dragged out of sits over the others, so the
                                 // clip is seen landing on the track above or below.
                                 // A stack's main stays over its subtracks while they drop down
-                                // from under it or slide back up into it (UI/Motion.swift).
+                                // from behind it or slide back up behind it.
                                 .zIndex(session.gesture.liftedLanes.contains(track.id) ? 1 : (track.isStackMain ? 0.5 : 0))
-                                .transition(.folderDrop)
                             if session.automationView {
-                                Group {
-                                    if shown.contains(track.id) {
-                                        AutomationLaneView(track: track, width: pageWidth, startBeat: anchor, pointsPerBeat: ppb, edge: session.tracksAutomationScroll)
-                                    } else { Color.clear }
+                                StackFoldRow(place: place.map { StackFoldPlace(open: $0.open, before: $0.before + Double(track.laneHeight) + 2, block: $0.block) },
+                                             height: CGFloat(automationLaneHeight), foldable: track.stackParentID != nil) {
+                                    Group {
+                                        if shown.contains(track.id) || place != nil {
+                                            AutomationLaneView(track: track, width: pageWidth, startBeat: anchor, pointsPerBeat: ppb, edge: session.tracksAutomationScroll)
+                                        } else { Color.clear }
+                                    }
+                                        .frame(height: automationLaneHeight)
+                                        .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
                                 }
-                                    .frame(height: automationLaneHeight)
-                                    .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
-                                    .transition(.folderDrop)
                             }
                         }
                         if let master = session.drawnMasterTrack(fit) {
@@ -590,9 +607,11 @@ struct TracksAreaView: View {
                             }
                             .frame(width: pageWidth, height: master.laneHeight)
                             .onTapGesture { session.select(master.id) }
+                            .padding(.bottom, StackFoldRow<EmptyView>.gap)
                             if session.automationView {
                                 AutomationLaneView(track: master, width: pageWidth, startBeat: anchor, pointsPerBeat: ppb, edge: session.tracksAutomationScroll)
                                     .frame(height: automationLaneHeight)
+                                    .padding(.bottom, StackFoldRow<EmptyView>.gap)
                             }
                         }
                         // Empty space under the last track (a drop target); a fixed height so the

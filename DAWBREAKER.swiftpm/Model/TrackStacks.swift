@@ -14,7 +14,7 @@ import Foundation
 //                  plug-ins (Quick Track Audio FX and the Efx Rack), sends and automation, then
 //                  goes to the Stereo Out. Its R arms every subtrack.
 //
-//   Both: the chevron on the main's header collapses / expands the subtracks; muting the main
+//   Both: the fold key on the main's header (Model/StackFold.swift) collapses / expands the subtracks; muting the main
 //   mutes every subtrack; soloing the main solos them; soloing a subtrack keeps its main
 //   sounding. The engine reads `Project.signalRouting()` (Model/TrackRouting.swift), `stackMuteSolo(_:)` and `soloedChannels()`.
 //   Flatten Stack takes the subtracks out again and removes the main.
@@ -172,7 +172,7 @@ extension Session {
         flash("\(main.name) FLATTENED")
     }
 
-    /// The chevron on a main's header: show or hide its subtracks.
+    /// Show or hide a main's subtracks (the fold key goes through `Session.foldStack`).
     func toggleStackCollapsed(_ mainID: UUID) {
         guard let main = project.track(mainID), main.isStackMain else { return }
         let hide = !main.stackCollapsed

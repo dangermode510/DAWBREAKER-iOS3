@@ -31,8 +31,9 @@ grep -q 'case "Solo Off (all tracks)": session.clearAllSolos()' "$app/UI/Shortcu
 grep -q "MuteAllKey(anyMute: session.anyMute" "$app/UI/TracksAreaView.swift" || { echo "  FAIL Mute All key missing beside Solo All above the track headers"; fail=1; }
 grep -q 'case "Mute / Unmute (all tracks)": session.toggleMuteAll()' "$app/UI/Shortcuts.swift" || { echo "  FAIL Ctrl-Opt-Cmd-M must mute or unmute every track"; fail=1; }
 grep -q "if !fit.strip {" "$app/UI/TracksAreaView.swift" || { echo "  FAIL the focus strip must hide the function buttons (both themes)"; fail=1; }
-n=$(grep -c "ForEach(session.drawnArrangeTracks(fit))" "$app/UI/TracksAreaView.swift" || true)
+n=$(grep -c "let fold = session.foldArrangeRows(fit)" "$app/UI/TracksAreaView.swift" || true)
 [ "$n" -ge 2 ] || { echo "  FAIL headers and lanes must both draw the fitted rows (found $n)"; fail=1; }
+grep -q "let drawn = drawnArrangeTracks(fit)" "$app/Model/Session+StackFold.swift" || { echo "  FAIL the drawn rows (foldArrangeRows) must start from drawnArrangeTracks"; fail=1; }
 for f in Model/RegionSelection.swift Model/TrackReorder.swift Model/Session+TrackFocus.swift; do
   grep -q "drawnArrangeTracks" "$app/$f" || { echo "  FAIL $f must lay rows out from drawnArrangeTracks"; fail=1; }
 done
