@@ -8,6 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-22): Vintage buttons light up
+
+- The light-up buttons on the vintage faces now clearly glow when on: FET's RATIO and METER keys,
+  VCA's POWER and METER INPUT / OUTPUT / GAIN CHANGE keys, and VINTAGE CONSOLE EQ's EQ and PHASE
+  buttons. Each lit state is rendered from its hardware model with its lamp at full strength and
+  throws a soft warm glow on the panel round it; off stays dark.
+- RED COMP's meter INPUT / OUTPUT switch has its amber indicator lamp lit in both positions (the
+  model had it sunk under its retaining ring, so it never showed).
+
 ## What changed (2026-12-22): Stacks slide shut
 
 - Closing a stack (Step Sequencer stacks, Summing Stacks and Folder Stacks) now plays the opening

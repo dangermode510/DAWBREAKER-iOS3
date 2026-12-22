@@ -356,7 +356,8 @@ private struct VintageTwoPose: View {
 }
 
 /// A still part's picture where the model puts it (its own box, which can run past the control's
-/// rect), over its contact shadow when it casts one (VintagePartArt).
+/// rect), over its contact shadow when it casts one, and a lit state's glow (screen layer round
+/// the light) where it has one (VintagePartArt).
 private struct PlacedPart: View {
     let name: String
     let rect: CGRect
@@ -366,6 +367,9 @@ private struct PlacedPart: View {
         ZStack(alignment: .topLeading) {
             if let shadow = art?.shadow { Placed(name: name + "_shadow", rect: shadow, s: s) }
             Placed(name: name, rect: art?.picture ?? rect, s: s)
+            if let glow = VintagePartArt.boxes[name + "_glow"]?.picture {
+                Placed(name: name + "_glow", rect: glow, s: s).blendMode(.screen).allowsHitTesting(false)
+            }
         }
     }
 }

@@ -413,7 +413,8 @@ private struct CompImage: View {
 }
 
 /// A still part (button, lever, lamp lens) in a control's rect: its picture where the model puts it
-/// (its own box, which can run past the rect) over its contact shadow (VintagePartArt).
+/// (its own box, which can run past the rect) over its contact shadow, and a lit state's glow
+/// (screen layer round the light) where it has one (VintagePartArt).
 private struct CompPart: View {
     let name: String
     let rect: CGRect
@@ -427,6 +428,11 @@ private struct CompPart: View {
             }
             CompImage(name: name).frame(width: picture.width, height: picture.height)
                 .position(x: picture.midX - rect.minX, y: picture.midY - rect.minY)
+            if let g = VintagePartArt.boxes[name + "_glow"]?.picture {
+                CompImage(name: name + "_glow").frame(width: g.width, height: g.height)
+                    .position(x: g.midX - rect.minX, y: g.midY - rect.minY)
+                    .blendMode(.screen).allowsHitTesting(false)
+            }
         }
         .frame(width: rect.width, height: rect.height)
     }
