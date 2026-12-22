@@ -191,11 +191,12 @@ enum RollGeometry {
         let lowest = min(127, max(0, visibleRows - 1))
         return min(127, max(lowest, rows))
     }
-    /// Scissors: the cut lands on the NEAREST snap line (not the one to the left), or exactly
-    /// under the finger when the snap is off (its step is one tick).
-    static func scissorsBeat(_ beat: Double, step: Double) -> Double {
+    /// Scissors: the cut lands on the NEAREST snap line (with Cell, the start of the cell
+    /// touched), or exactly under the finger when the snap is off (its step is one tick).
+    static func scissorsBeat(_ beat: Double, step: Double, cell: Bool = false) -> Double {
         guard step > 0 else { return beat }
-        return max(0, (beat / step).rounded() * step)
+        let n = cell ? (beat / step + 1e-9).rounded(.down) : (beat / step).rounded()
+        return max(0, n * step)
     }
     /// Top of pitch `p`'s row, measured down from the top of the rows (below the ruler).
     static func rowTop(_ p: Int, scrollRows: Double, rowHeight: Double) -> Double { (scrollRows - Double(p)) * rowHeight }

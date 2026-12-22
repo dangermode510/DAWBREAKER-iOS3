@@ -522,6 +522,9 @@ final class AppSettings: ObservableObject {
     @Published var recordingBitDepth: RecordingBitDepth { didSet { save("recordingBitDepth", recordingBitDepth.rawValue) } }
     @Published var overlapCycleOn: MIDIOverlapMode { didSet { save("overlapCycleOn", overlapCycleOn.rawValue) } }
     @Published var overlapCycleOff: MIDIOverlapMode { didSet { save("overlapCycleOff", overlapCycleOff.rawValue) } }
+    /// Input Quantize: recorded MIDI note starts land on the main snap (the Tracks area's Snap)
+    /// when it is a fixed step, beat or bar value; lengths kept (Model/Snap.swift, InputQuantize).
+    @Published var inputQuantize: Bool { didSet { save("inputQuantize", inputQuantize) } }
     /// Flashback Capture MIDI in Stop Mode: notes played while stopped keep their timing (on), or
     /// all land on the playhead one tick long (off).
     @Published var flashbackStopModeTiming: Bool { didSet { save("flashbackStopModeTiming", flashbackStopModeTiming) } }
@@ -629,6 +632,7 @@ final class AppSettings: ObservableObject {
         recordingBitDepth = RecordingBitDepth(rawValue: int("recordingBitDepth", 24)) ?? .b24
         overlapCycleOn = MIDIOverlapMode(rawValue: string("overlapCycleOn", "")) ?? .merge
         overlapCycleOff = MIDIOverlapMode(rawValue: string("overlapCycleOff", "")).flatMap { $0 == .takeFolder ? nil : $0 } ?? .merge
+        inputQuantize = bool("inputQuantize", false)
         flashbackStopModeTiming = bool("flashbackStopModeTiming", true)
         recordAutomationWithMIDIRegions = bool("recordAutomationWithMIDIRegions", false)
         chaseNotes = bool("chaseNotes", true)

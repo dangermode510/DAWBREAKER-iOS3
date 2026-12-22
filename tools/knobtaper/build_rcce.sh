@@ -7,6 +7,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 app="$here/../../DAWBREAKER.swiftpm"
 rc="$app/Stock/RedClip"
 swiftc=${SWIFTC:-swiftc}
+case "$swiftc" in */native/swiftc) ;; *) export DAW_SWIFTC="$swiftc"; swiftc="$here/../native/swiftc" ;; esac   # links the native C++ core
 work=$1
 sh "$here/../paramdisplay/lift.sh" "$app" clock > "$work/paramdisplay.swift"
 awk '/^enum PanReadout/,/^}/' "$app/UI/AnalogKit.swift" > "$work/pan.swift"
@@ -23,7 +24,7 @@ for f in RCSharedMemory RCClipDSP RCSongOverview; do sed 's/^import Atomics$/imp
   awk '/static func text\(_ p: StripParameter/,/^    }$/' "$app/Stock/ConsoleEStock.swift"
   awk '/static let parameters: \[ParameterSpec\]/,/^    }$/' "$app/Stock/ConsoleEStock.swift"
   echo "}"; } > "$work/hostspecs.swift"
-cp "$here/rcce_main.swift" "$work/main.swift"
+cp "${KT_MAIN:-$here/rcce_main.swift}" "$work/main.swift"
 "$swiftc" -O -wmo -swift-version 5 -module-name KnobTaperRCCE -o "$work/rcce" "$work/main.swift" "$here/taper.swift" "$here/../knobdepth/measure.swift" \
     "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$work/pan.swift" "$work/hostspecs.swift" \
     "$here/../cpu/atomics_shim.swift" "$work/RCSharedMemory.swift" "$work/RCClipDSP.swift" "$work/RCSongOverview.swift" "$work/rcextra.swift" "$work/mixlaw.swift" \

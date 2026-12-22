@@ -1,0 +1,303 @@
+LOCK	module/BLACK 76 [danger.black76]	default	83b7f8b637723d3d@-2.2 e3efbf56e4394f6d@-12.3 a26c9a8718419355@-15.6 49ff3bdb191419a0@-9.9 9ebf9a6ec921bb25@-inf db6bc13ab4b65be9@-14.3 c7ce966309659489@-7.7
+LOCK	module/BLACK 76 [danger.black76]	low	c61df4c45375e907@-4.9 e76dd74aebff17dd@-15.2 0d599aee7d3e21dd@-29.6 ae1ca7cc1fc3a13b@-11.4 9ebf9a6ec921bb25@-inf a398b06a1c02ec92@-17.4 6a5b4912a2fb5932@-9.7
+LOCK	module/BLACK 76 [danger.black76]	high	3fce5bb8c5e8f779@10.9 2298ee9be08d12a1@0.4 2252c17a90efc715@-6.0 767fa793907e8596@0.0 9ebf9a6ec921bb25@-inf 446a5f55ec7c0d17@-1.2 cf047dd2494b3451@0.6
+LOCK	module/BRITISH TUBE LEAD [danger.britishlead]	default	49763d5c0dd39c2a@-6.4 722dd0069f10f585@-6.7 1bc87c55e9571925@-6.9 3a0e6a362ec88cb0@-5.9 9ebf9a6ec921bb25@-inf 88ade3d8212c1063@-6.8 874d05c6d7937733@-7.5
+LOCK	module/BRITISH TUBE LEAD [danger.britishlead]	low	528e54a048f4b7a7@-14.7 6b07a3bfdd8f3d01@-17.2 0d6952e35632a16d@-18.0 4ab17d584758deee@-16.4 9ebf9a6ec921bb25@-inf 35320229a6449ef4@-17.2 a2fa120c6ae85e2c@-17.7
+LOCK	module/BRITISH TUBE LEAD [danger.britishlead]	high	b00e489aa59fa314@-5.5 9505a1ffac1b2451@-5.1 094b54c5162f55ed@-5.3 20a822da17639ecb@-4.1 9ebf9a6ec921bb25@-inf ddf1488d74027b32@-5.0 0c2a5b48c1165ac9@-0.5
+LOCK	module/CABINET [danger.cabinet]	default	5a4d51c95626b345@-7.5 08fd63043007aaad@-2.3 34a4f1539531a675@5.0 56aabb8822151dcb@0.1 9ebf9a6ec921bb25@-inf 19504a220c1145b9@-4.3 52b0e2b5eaa7504a@2.4
+LOCK	module/CABINET [danger.cabinet]	low	210d186d18aa91ee@-9.3 c90f1411c5927afe@-6.1 2cd12ce9180692ca@-4.4 5551f22a56a086fb@-7.4 9ebf9a6ec921bb25@-inf 041d30dc8ae85b68@-7.6 c77564f3a10ffb16@-7.5
+LOCK	module/CABINET [danger.cabinet]	high	e2fe83aa1e951c45@-9.8 4dcff452c2f87d9b@-1.4 0ce43317f3269325@-6.0 de50cdf6f2c48825@-5.7 9ebf9a6ec921bb25@-inf 8663bcb8d6d992a3@-3.8 93f387a34fc38272@-0.5
+LOCK	module/FLEXI AMP [danger.flexiamp]	default	dbd6f3f37c06aa1c@-7.2 7841a7c6cc98b329@-6.1 85005eedce813dcd@-10.0 52e77f42495fa37a@-6.5 9ebf9a6ec921bb25@-inf dda2319301870095@-6.6 959d81df41411a3e@-9.9
+LOCK	module/FLEXI AMP [danger.flexiamp]	low	ce5f266c415acdc5@-20.1 ca7885003d693b1d@-17.0 f151204a46ebb531@-19.0 070706219d08403a@-17.8 9ebf9a6ec921bb25@-inf 6103dedd9263067c@-17.7 578a561871db1469@-21.8
+LOCK	module/FLEXI AMP [danger.flexiamp]	high	e2ee06e32b040336@-4.8 4255a1861e7c9bd5@-4.7 74da2a85f6ca80d1@-5.6 d2835282ed71f4cf@-3.7 9ebf9a6ec921bb25@-inf ca8c1f056d1d7b9d@-4.4 2e6315afc14385b1@-0.5
+LOCK	module/JAZZ AMP 120 [danger.jazzamp]	default	806705eeb163f0e3@-11.1 ca39e831d2fd43de@-7.5 58aa186dd00d0105@-5.4 aa198a029f5dabe1@-7.0 9ebf9a6ec921bb25@-inf e4663413e0feed7b@-7.3 6f792c9a26c45c71@-6.2
+LOCK	module/JAZZ AMP 120 [danger.jazzamp]	low	0cf5d7f8b3ccbfaa@-17.4 b88575a7d1c60981@-14.0 e69af65e483a68d6@-16.6 68ff4e701b2161e4@-17.3 9ebf9a6ec921bb25@-inf 191f6bc34ab673df@-16.8 afbb21897e3d9482@-15.7
+LOCK	module/JAZZ AMP 120 [danger.jazzamp]	high	80c2c170e40c99bb@-1.1 5ecbd3821b8329a5@1.3 c7abd2649a0ded69@-6.0 1eb8da99b896825a@3.3 9ebf9a6ec921bb25@-inf cf9beb20837afd7d@1.5 12af502b254c93df@2.9
+LOCK	module/PRE AMP [danger.preamp]	default	ff1d01a78fd8ba49@-2.4 8abddae53c2a1951@-4.1 289e18d7b06c5125@-3.9 272fa83a5849874d@-0.2 9ebf9a6ec921bb25@-inf 1ba00f48bda4930f@-4.0 8d3683eb45d4315b@0.8
+LOCK	module/PRE AMP [danger.preamp]	low	1014eb42c9dffeaf@-7.8 75dad0e9786df3a1@-13.3 58cacb60228378f9@-22.6 dd18fdb5ae2e8149@-12.2 9ebf9a6ec921bb25@-inf 05e266e6061217c5@-16.1 1f92bad2d6975d15@-8.6
+LOCK	module/PRE AMP [danger.preamp]	high	58969bfddbeda518@-6.3 85f13b0c315ea841@-4.8 61ad0a994f1acb45@-6.0 d74e0672dee3b440@-2.5 9ebf9a6ec921bb25@-inf 4e56f61a260b7975@-6.0 d719b98ea66bacd9@-0.5
+LOCK	module/SVT CLASSIC [danger.svt]	default	6c3d12b873ad2595@-24.0 6af4371b2e762fe1@-12.6 ca46dc612ecfa0dd@-14.2 2651adfbb09c116f@-15.0 9ebf9a6ec921bb25@-inf 11ba737779c32427@-12.9 61162af6541a9ff4@-13.8
+LOCK	module/SVT CLASSIC [danger.svt]	low	cbefcd25e048799d@-31.2 a943c401739c085d@-17.1 acb8d1ccbe073989@-18.2 c08d73c1b5ef5b4a@-19.9 9ebf9a6ec921bb25@-inf 861a7937a5106301@-17.9 c61ce9f7f10b15e7@-19.6
+LOCK	module/SVT CLASSIC [danger.svt]	high	a3fae44ba3be27e1@-21.6 d406037077491109@-6.0 dc8ab1edc7dbdd6d@-6.0 d71da3d17af0f8c9@-6.0 9ebf9a6ec921bb25@-inf da6327a58aedb56b@-6.0 c0272a84c6fe121a@-0.5
+LOCK	module/TONE CONTROL [danger.tonecontrol]	default	b37b3432b0c765d5@0.0 b37f73662164890d@-6.0 79e80188dded21f5@-6.0 326ec31ec6df525b@-6.0 9ebf9a6ec921bb25@-inf 179922993959d661@-6.0 3465b0aa79f8604d@-0.5
+LOCK	module/TONE CONTROL [danger.tonecontrol]	low	0c601ef4959d4fe2@-4.9 8280f55ad09792a5@-12.1 562b65c810df2955@-15.9 f753dd7604e261cd@-11.4 9ebf9a6ec921bb25@-inf 5081a06036a2082a@-13.7 7b5cc30101400703@-10.3
+LOCK	module/TONE CONTROL [danger.tonecontrol]	high	35f721a2400bc716@4.9 8c22e9555b100f61@3.7 7382229c961e07b9@3.7 9ac88f1645ec220e@4.2 9ebf9a6ec921bb25@-inf 32832ce5d1c5be42@2.1 91f7fe4433b77002@8.5
+LOCK	module/EQ COMP [danger.eqcomp]	default	b37b3432b0c765d5@0.0 d43689b60dc51959@-6.0 38b7ca444c8728e1@-6.9 b8f26337b6960841@-6.0 9ebf9a6ec921bb25@-inf f385c12ee3fc9c0b@-6.0 d3e82cb3b1670501@-0.8
+LOCK	module/EQ COMP [danger.eqcomp]	low	a68c47c1b1c6bfe3@0.0 0a4753ad0c8e9f59@-6.6 6c168be4475ae351@-11.5 0a4fcf552bd67b5f@-5.3 9ebf9a6ec921bb25@-inf 0e8bd2df9953efc8@-8.8 ec6bf0f63e7ddb40@-4.4
+LOCK	module/EQ COMP [danger.eqcomp]	high	5bec884643c7ce5d@4.4 e9c1f70b27036f4d@1.9 1a4a411fe0bc9efd@0.5 469135cc2c4e497d@4.3 9ebf9a6ec921bb25@-inf cab6257ac8cce449@0.0 89d60780a3eb432f@8.0
+LOCK	module/PROGRAM EQ [danger.programeq]	default	ef2158e538952242@0.2 43cd15247c7db1a1@-5.9 6d2fdcec9636c245@-5.5 ac5fe674bff21378@-5.7 9ebf9a6ec921bb25@-inf 9d5b6f4c061510dd@-5.9 b0bcafe8eaaf156c@-0.6
+LOCK	module/PROGRAM EQ [danger.programeq]	low	f69f686e74b0a4c7@-1.1 f7470da17002aa1d@-5.9 027ac749979f2875@-5.4 be6c29e3e7ada498@-5.4 9ebf9a6ec921bb25@-inf fa714d5a3475a56d@-5.9 6b24b4980455554c@-0.6
+LOCK	module/PROGRAM EQ [danger.programeq]	high	1b4687f31755c46f@-1.7 cecd8551b118ae1d@-5.7 05d6ef13679698cd@-6.0 72ffe9bd1d589896@-1.6 9ebf9a6ec921bb25@-inf e5412af214c15956@-5.9 b58c01d20a36fcf7@2.1
+LOCK	module/SOUND IMPROVED [danger.soundimproved]	default	111cefef8a4151a2@-3.7 7fc6f2acab09b81d@-5.5 17617cbb9d7755c1@0.2 85b704ab6d65c52b@5.2 9ebf9a6ec921bb25@-inf 00f943f6ac7a5589@-5.0 1784d16e5894a37a@4.7
+LOCK	module/SOUND IMPROVED [danger.soundimproved]	low	1a67859406dc9f50@-3.1 4a611412686fe3d1@-11.5 d16a1da8c9c09f1d@-11.3 185d45ec867c13f7@-3.3 9ebf9a6ec921bb25@-inf a311c6e5a820b749@-11.5 e2f41e1e89f56cca@-2.7
+LOCK	module/SOUND IMPROVED [danger.soundimproved]	high	d798f083bfd267d2@6.7 89f65d32baf75ebd@-1.0 f3b9771c7ab1f5f9@0.2 f0160332f4ab50e2@14.5 9ebf9a6ec921bb25@-inf d41c40ed6f1d4025@-0.0 7867cd5f798c1362@14.2
+LOCK	module/DIGITAL DISTORTION [danger.digitaldist]	default	0800b77f3cd29aba@-6.0 fa417027fd545911@-6.0 c1426d6abfa2cda9@-6.0 e3ced35e5883f776@-6.0 9ebf9a6ec921bb25@-inf f1973848aa12a7cf@-6.0 d4afcdeb83079bb8@-6.0
+LOCK	module/DIGITAL DISTORTION [danger.digitaldist]	low	9ebf9a6ec921bb25@-inf 5b717520422eb811@-12.2 d8a2ec84fe41bd15@-23.8 148319e69611c547@-13.9 9ebf9a6ec921bb25@-inf ba919988b6cad5da@-12.5 fa47114687c78328@-16.6
+LOCK	module/DIGITAL DISTORTION [danger.digitaldist]	high	00f01efe7edf3476@-27.5 88ba58a69ecd90d1@-4.8 c80a5c8cc55e1f59@-6.0 470f380ac7888a48@-3.2 9ebf9a6ec921bb25@-inf 31e9912f734fe850@-6.0 a1c8a13537dd3234@-0.5
+LOCK	module/PHONOGRAPH [danger.phonograph]	default	3aec48b809fbcb53@-3.4 af1d7454d4d064c4@-5.2 5f2ed465653b58a9@-5.3 0c00803c5ed8bbf2@-4.9 83dfddea2c016033@-29.0 78d133cab3a871bd@-6.2 67ed4db07c42120e@-4.0
+LOCK	module/PHONOGRAPH [danger.phonograph]	low	513c39d9f4100546@-8.7 96520b25126ffd3e@-13.8 e1a00d9cfaf07cef@-20.3 e3a7ad81e01b1398@-14.9 6b807d59010b68f3@-48.2 b4e9552727989118@-16.8 09b862a780c7d3bf@-11.9
+LOCK	module/PHONOGRAPH [danger.phonograph]	high	02c3d8d72c483dc2@-0.2 f305202266d790ba@-2.9 427907baf65d460b@-6.0 8e7e9334c94376c4@-2.1 206e540e61e4d71e@-30.7 c0f89582ef615588@-6.0 d6fdc73c7ec4ab12@-0.3
+LOCK	module/TAPE CASSETTE [danger.tapecassette]	default	3cd9d16f48fa18bf@-16.1 db822f22df88507b@-8.2 5b778fde4f20aba0@-6.2 a2fd87e2f3af38cc@-10.4 306c206470841280@-44.2 2d1df7d2d53fb4e3@-8.7 10bcec66c2d9e318@-8.1
+LOCK	module/TAPE CASSETTE [danger.tapecassette]	low	a7cf32abfe9e65ad@-18.9 fbb85faefed85277@-15.6 fbc32ee34d60c659@-22.4 92a358f34bc9a1f3@-16.8 62b9df3457443faa@-53.6 641514bcaef0b2fd@-18.3 9f59ea50fb726209@-17.5
+LOCK	module/TAPE CASSETTE [danger.tapecassette]	high	f81679efd26706e3@-14.0 8c0db4ef143f95ed@-6.0 71a2b97b037684e1@-6.0 f7230749eca73c79@-6.0 049cf537d1c7acf7@-33.1 78fb021203711aca@-6.0 2a1419f3e4f7fee9@-0.5
+LOCK	module/DISTORTION [danger.distortion]	default	e21be124fb047426@-17.6 2ad5017090c33f4d@-14.9 d73a1c26fa73bd09@-9.3 b6654fc0d5aee00d@-14.6 9ebf9a6ec921bb25@-inf 643668a5940e0995@-13.0 c04bc22f34b999e6@-10.8
+LOCK	module/DISTORTION [danger.distortion]	low	a000d0e585faac9d@-14.3 4e7a4d0dece7f58d@-6.0 a3bc79d0987ca07d@-6.0 5c275019d2b79709@-6.0 18a3c60c1d17fe21@-16.4 4325912200337b5e@-6.0 6cb7c01cf40f0aba@-0.5
+LOCK	module/DISTORTION [danger.distortion]	high	14faf730a87dbbd7@-9.4 d92e562bf76dc629@-4.2 bf7ebe2c76413655@-6.0 a5424627408a2820@-4.0 aa1b83d9718ee7ad@-13.1 1f371f6e6a814d13@-1.9 5a75370046e88a5c@-0.5
+LOCK	module/LO-FI [danger.lofi]	default	b5007eeab43ba5bf@-7.0 0eab09edb85fda15@-1.3 73719d0fbe67f569@-0.4 2c81d7b02d66889b@-0.0 c941ebd7ea03f4ed@-43.2 5681c4adfd4b4763@-1.3 93a77d6e4bfe815d@0.4
+LOCK	module/LO-FI [danger.lofi]	low	cd0da93a159d4040@-15.6 f2a3971facdd4e31@-6.0 47f16f12c91d343d@-6.0 14799401e7721bdb@-6.0 11c9a6dec2ca5a11@-60.1 326d1246ce6f4f7a@-6.0 2c34194f921c0d8e@-0.5
+LOCK	module/LO-FI [danger.lofi]	high	fe4a36a69af342ef@-5.7 071d7841a2545905@1.5 84a31626e3599c99@-0.4 1d6af20f8ac54b61@0.6 dab1fcc205d34475@-32.8 7d8fa132252dbe5d@0.7 30655085fa4caa46@2.0
+LOCK	module/SAT-X [danger.satx]	default	89058da40546b8ce@0.4 9511b38b1608b5f9@0.8 bf42a50a4b85fbc5@-0.1 d1afd78ed21b4e6b@4.4 9ebf9a6ec921bb25@-inf c50947c5def7bb2c@-0.7 bd2cbbbfe6cfe935@3.5
+LOCK	module/SAT-X [danger.satx]	low	708dac2a7059492d@-2.9 821f2fbbc31a4d39@-5.7 205b76cec805cd8d@-8.2 79771d3c9330a1bb@-2.6 9ebf9a6ec921bb25@-inf 560ea2f94137f1ee@-7.6 839bc9d9e737c996@-1.3
+LOCK	module/SAT-X [danger.satx]	high	87309baba1b2f624@-0.7 85e1fd4ce47edab1@-6.0 11c91a6d162af105@-6.0 fb8f295b68df5f69@-1.4 9ebf9a6ec921bb25@-inf 8fe7fd374a61a4e6@-6.0 dc712b3514181423@-0.5
+LOCK	module/AM MODULATION [danger.ammod]	default	24d8d7ebfd9ba865@-1.4 9a6b987b6cf3de45@-6.0 df111f5dce674a09@-6.0 44b7a6fb4c7fbabf@-6.0 9ebf9a6ec921bb25@-inf ed6741217c2bd393@-6.0 ab1c9984098cf73b@-0.9
+LOCK	module/AM MODULATION [danger.ammod]	low	13764f473b37807e@-1.6 cda7553e1617c43b@-9.2 da9e8d2696e218a2@-20.3 3b71ec3a09bebe09@-8.8 9ebf9a6ec921bb25@-inf 17704651fef42343@-11.6 964e6af24a35e3a7@-6.3
+LOCK	module/AM MODULATION [danger.ammod]	high	3052713693eef642@-1.4 b9293332120ad154@-4.2 a24e9884d0a50388@-4.8 abc68b543d8a2485@-4.3 9ebf9a6ec921bb25@-inf abe6259c5b874dec@-4.8 490624117c287e6c@0.4
+LOCK	module/AUTO PAN [danger.autopan]	default	4ebb2c7e7772e9ed@0.0 497a3053f3ebc0e9@-3.3 e0ff46f21f16e8c3@-3.3 ea07b1ecdbfc9e09@-3.3 9ebf9a6ec921bb25@-inf 20c310044f8edc3c@-3.6 5e5029d6ce8a3c42@1.4
+LOCK	module/AUTO PAN [danger.autopan]	low	3e36e20c667325d3@-0.1 91130c97176eba95@-7.7 1cd3922c5498cc6c@-18.1 688df386eb3b9888@-7.3 9ebf9a6ec921bb25@-inf fd27924c844ddbb4@-9.6 ef0092223a7fab87@-4.8
+LOCK	module/AUTO PAN [danger.autopan]	high	287b0616cedccbcb@-0.0 2cbceb3347d20ff8@-4.1 e3d5b0019abc44bd@-4.8 44727920f5463956@-4.9 9ebf9a6ec921bb25@-inf 2235ef4c10331199@-6.0 5de4eac4568c4d46@0.2
+LOCK	module/CHORUS [danger.chorus]	default	8c3d7fe45d8ac650@-3.1 878eddbb4983c7b7@-3.1 7875ba815d613369@-3.1 d0bb9e6552247e88@-3.2 9ebf9a6ec921bb25@-inf 314893fbdb38fe1a@-3.1 cfa8c5eeabc2f153@1.5
+LOCK	module/CHORUS [danger.chorus]	low	f1bba2e728745a51@-3.3 6503da9aca2fcacb@-5.7 c302bd4b251c4a93@-16.4 07495db3e9bf4d4a@-7.2 9ebf9a6ec921bb25@-inf 122fd0eeb2fc0662@-8.5 fe57b47f4e41ab00@-3.1
+LOCK	module/CHORUS [danger.chorus]	high	60f248288a78f7c0@-3.0 034345b16ba6dda3@-1.3 b1826c7fc0da6a10@-3.7 515992d468a12fe8@-2.5 9ebf9a6ec921bb25@-inf fa3498f50fc5a49f@-2.6 e4dbbbf1b6761717@2.9
+LOCK	module/CHORUS-1 [danger.chorus1]	default	590089f1f7fedf19@-6.1 b5f3fcb966a314b2@-5.1 d1b736bea1cf92fb@-5.1 eba88e90fac6475c@-5.7 e1449e822cd9877a@-72.2 334dbb8163f564c8@-5.1 cdf041d8ba28a273@-3.8
+LOCK	module/CHORUS-1 [danger.chorus1]	low	3a1aa01c18c01747@-6.1 e5e19df2767c3b31@-5.4 0dfbe1299ed1b3b0@-7.4 31f7225a68e6ce61@-8.0 8c86e81b923c8744@-69.4 bc33ca710d51ce6b@-6.0 eee8a0f37cf0530a@-5.2
+LOCK	module/CHORUS-1 [danger.chorus1]	high	7641a8c14ddf87c8@-5.9 051f2308abb595e9@-6.0 ed0cad3189ba724a@-6.0 dee9e2e5d84c792a@-6.0 c44d18d1789ef146@-84.9 f843c684c045b475@-6.0 683f3cae1f252614@-0.5
+LOCK	module/ENSEMBLE [danger.stringensemble]	default	61a8aa1dbd82953a@-7.4 02fc2d42077304be@-0.1 30d6b7275e2cf46d@-0.1 a572d0275f792e8e@-2.9 9ebf9a6ec921bb25@-inf 8ba5c37c546d3938@-3.7 0a0ea125ec64e233@0.1
+LOCK	module/ENSEMBLE [danger.stringensemble]	low	1e3d2eb7762ebc49@-7.4 9d01451bc6e7ed06@-4.9 e2046c34bb1379eb@-3.7 3a713af18dc94e3b@-4.6 9ebf9a6ec921bb25@-inf f5c0c681f458b40f@-7.6 2dcd8fd8d77d6f3f@-2.9
+LOCK	module/ENSEMBLE [danger.stringensemble]	high	2205fea7d431fece@-5.7 882d04f55b24ac4c@-1.3 676b0bb271a342c0@-0.2 6250f0524db6e006@-1.5 9ebf9a6ec921bb25@-inf 1a4a72cf4dcfef4e@-4.2 891b44b079ba4a04@1.0
+LOCK	module/FLANGER [danger.flanger]	default	8f0c14fa79f20d21@-4.4 4f38c524bfb9ad38@-3.4 9c791ca7d28ad191@-3.5 d6316148d7c49786@-4.1 9ebf9a6ec921bb25@-inf 267322c699b9c665@-5.1 596701cde3e13d12@0.0
+LOCK	module/FLANGER [danger.flanger]	low	01e72a1982b9a120@-4.7 9ab44a9ff3691b42@-13.6 5a615d6c892fdcc1@-40.5 15dc08a25fd7b3f1@-12.1 9ebf9a6ec921bb25@-inf fe7f88da2d104ed0@-16.7 68d08a6ed815f56b@-9.5
+LOCK	module/FLANGER [danger.flanger]	high	2bdd756e2fbae6a3@-4.6 bf1f93a5d3813b11@-6.0 440c570f84503515@-6.0 fbe62a3c5fde9907@-6.0 9ebf9a6ec921bb25@-inf f0ed2753bab752b6@-6.0 f5baf40da79fe0ec@-0.5
+LOCK	module/FM MODULATION [danger.fmmod]	default	8cd8ea7165cb9d03@-1.1 e552189db266fec3@-6.0 61c6cbfa2ab2a731@-6.0 31141717b8ff63b5@-6.1 9ebf9a6ec921bb25@-inf 3a35de12352acbcd@-6.0 fdb4cfcc48301e08@-0.7
+LOCK	module/FM MODULATION [danger.fmmod]	low	d933f41e34a1656b@-20.8 a993e8d583e7a13d@-31.2 3a9c9ba73a98ac68@-48.2 0e220d351f1546b7@-29.7 9ebf9a6ec921bb25@-inf 1b37bb8be5599402@-35.9 d639e06c0c12186c@-26.6
+LOCK	module/FM MODULATION [danger.fmmod]	high	88e07b0d064fec0b@-15.1 9ee2c95787e59249@-6.0 cb512116e90c2870@-6.0 2f463245b2363b56@-6.0 9ebf9a6ec921bb25@-inf 1a324b4f950ffcf5@-6.0 32f6ff455d29ab37@-0.5
+LOCK	module/MULTI CHORUS [danger.multichorus]	default	78c91fb6206a967c@-3.1 680b30f9b9948cfd@-4.0 d0c37c33c45e53a7@-1.5 8c67b7e9fc4e7474@-2.8 9ebf9a6ec921bb25@-inf 187f1df6dfaf6858@-1.6 336e1fb8f75ec0c2@-0.5
+LOCK	module/MULTI CHORUS [danger.multichorus]	low	c8a5309de85e8369@-3.4 04b5774cea98e356@-12.3 862c985dc4b9279e@-39.2 a1fe8a2d90948bfc@-10.7 9ebf9a6ec921bb25@-inf 5596dad8fe88d45c@-15.4 86173b0e85cace23@-8.2
+LOCK	module/MULTI CHORUS [danger.multichorus]	high	e7062b7a57453cc0@-3.2 7f592ecfd581971f@-6.0 e1f64a0d3a4c3cf7@-6.0 712cfcc4e8c085e4@-6.0 9ebf9a6ec921bb25@-inf de332fb30df99203@-6.0 f21f0f8296b44916@-0.5
+LOCK	module/OPTO TREMOLO [danger.optotremolo]	default	831e4f1137d9d59b@-0.0 867501db37a73e5d@-6.1 453be50453424391@-6.1 f8d4c43263517657@-6.1 9ebf9a6ec921bb25@-inf de6db7f3d2fd81d7@-6.1 4bfb880f468efe15@-0.6
+LOCK	module/OPTO TREMOLO [danger.optotremolo]	low	5d2c336e9c8dad54@-0.2 f68a7e72ae926289@-8.2 c43e1a0d8e17268d@-17.0 2dab3a791b061b73@-7.5 9ebf9a6ec921bb25@-inf 815240ce66022164@-10.2 82a4a1ae4a55a6e9@-4.9
+LOCK	module/OPTO TREMOLO [danger.optotremolo]	high	801313c9a4f867c3@0.1 69fc333035a0d30d@-3.4 d4a0182b0603d2c9@-5.4 6633857d50de146e@-3.4 9ebf9a6ec921bb25@-inf 981b2174d5b37125@-3.4 2ccd0cd05a5b1f15@1.7
+LOCK	module/PHAZER 90 [danger.phazer90]	default	feaf9c8be2f19f13@-1.3 903ad7ea40e6e521@-8.2 e0927b611c5be781@-6.3 4c01de4cd28b6a4c@-4.4 9ebf9a6ec921bb25@-inf 7d1095d855dacd1e@-6.4 6f20c59a27d7bd26@-2.1
+LOCK	module/PHAZER 90 [danger.phazer90]	low	990b84bcffa91aa7@-1.4 19e1e7a9bc5fa1fd@-11.4 bf6e845205944c4d@-11.4 d1c00ae84cfa263b@-6.9 9ebf9a6ec921bb25@-inf 20a690015242ca94@-11.4 0fe4700f331340aa@-5.1
+LOCK	module/PHAZER 90 [danger.phazer90]	high	ee5c7a22a2fb2b20@-1.2 306fead6400a1af1@-6.0 10ffe053692e9339@-5.1 a8d2542639aa3d11@-2.0 9ebf9a6ec921bb25@-inf 529f449cb58df6f1@-6.0 8079a7df54e37da1@0.7
+LOCK	module/PHAZER 10 [danger.phazer10]	default	6d70568981c0aa8e@-1.2 a4d89263033990b1@-6.8 405ba7180b4986fd@-5.5 626455b114a9fe65@-4.2 9ebf9a6ec921bb25@-inf 239a072b50afffdc@-6.0 10ed339045bbbbe4@-2.3
+LOCK	module/PHAZER 10 [danger.phazer10]	low	d7734e31a2afcfbf@-1.4 ad8019649013dc99@-10.4 00d95172e4e845cd@-11.4 9533eda5750cc7d4@-7.0 9ebf9a6ec921bb25@-inf 22c16cf2a4dd73fc@-11.4 83247279d9c57c93@-5.1
+LOCK	module/PHAZER 10 [danger.phazer10]	high	c89a3ba761813946@-1.7 3a6b47a2de915929@-5.7 40440307d27440d9@-5.6 2467565ece470283@-2.7 9ebf9a6ec921bb25@-inf 296c4182d3068e5b@-6.0 919c57c57c32b7f4@0.7
+LOCK	module/ROTARY SPEAKER [danger.rotary]	default	1488a6bfd1495bf9@-6.9 d44eb7f3c33da497@-3.0 5ae0be6b7b064e01@-3.0 dd1417474e0e2edc@-0.3 9ebf9a6ec921bb25@-inf d963508ca6afd70a@-7.1 b4af731587d351cd@1.9
+LOCK	module/ROTARY SPEAKER [danger.rotary]	low	10e5ac0f2cdb0a48@-6.9 0fe5c3a35d55fdd2@-5.1 498576afd4f488e0@-3.0 210b74c926bf2bd8@-6.0 9ebf9a6ec921bb25@-inf badcd162cd19efbf@-8.0 bff8b67fd38596b3@-0.5
+LOCK	module/ROTARY SPEAKER [danger.rotary]	high	f376d009a785d23b@-5.6 f9ee65ab200a4bfb@-1.9 03c68d329dd27e21@-5.5 ad6c365fca79517d@-0.7 9ebf9a6ec921bb25@-inf 405968e99446874e@-6.0 7b6f9ae8a941b2dd@-0.4
+LOCK	module/SMALL PHAZER [danger.smallphazer]	default	108424e00fec1ac2@-1.3 be43b7e6a543cac5@-6.0 3fd3ea1ac57b7a79@-6.0 d7f446ad48930544@-4.2 9ebf9a6ec921bb25@-inf dc23eda30563179e@-6.0 a2e24e3dd3e8a847@-1.8
+LOCK	module/SMALL PHAZER [danger.smallphazer]	low	3ed5cefd9e3915eb@-1.5 f46c18b62628fa31@-12.4 14d252b5f839ab1d@-41.9 227fac4e8ed22602@-7.8 9ebf9a6ec921bb25@-inf 612be6201c77a3a4@-16.9 9b726a860c344eff@-5.4
+LOCK	module/SMALL PHAZER [danger.smallphazer]	high	53f41ccdaf7ade4d@-1.4 2900c1200c678f75@-6.0 e362fe798abfd151@-6.0 66c42f4cbd1ed16f@-6.0 9ebf9a6ec921bb25@-inf 5ab0338693c85b5b@-6.0 ad43253080e2541b@-0.5
+LOCK	module/SLICER [danger.slicer]	default	b37b3432b0c765d5@0.0 fff5b0e24975fc5d@-6.0 3797a6a5ec70e9e9@-6.0 704a6dd9f5af1fb4@-6.0 9ebf9a6ec921bb25@-inf 16eed2266aee6fc5@-6.0 2d690dadb048f2c4@-0.6
+LOCK	module/SLICER [danger.slicer]	low	709408d65522dcfc@-0.3 36c0c09540f9add9@-9.2 945c3585e702b8a9@-36.1 c7e63a912ffab5a7@-7.6 9ebf9a6ec921bb25@-inf dcf6bd8ffca9029a@-12.3 57b6cb398922f9ab@-5.1
+LOCK	module/SLICER [danger.slicer]	high	0261c9b61d4d1d54@-0.2 7858dc577df176e1@-6.0 eec2c3b6cd0917fd@-6.0 e741f2b8eba1110b@-6.0 9ebf9a6ec921bb25@-inf cecd480149a4646e@-6.0 f45ceef6eb5b787a@-0.5
+LOCK	module/TREMOLO [danger.tremolo]	default	d7478d08236503db@-2.5 9ad3f04636a64069@-6.0 8fbee5a365fd43d5@-6.0 b4d21bc6473d6095@-6.0 9ebf9a6ec921bb25@-inf 6160d9356190c304@-6.0 07cba164b7554c0b@-2.7
+LOCK	module/TREMOLO [danger.tremolo]	low	ba8fa1fad54a15fb@-2.6 23b8743d5ee91efd@-9.5 ec3221965b94d515@-11.6 eb858963d36630d9@-9.6 9ebf9a6ec921bb25@-inf f1664c76d892aee3@-10.5 64b5c8bf7d7daacf@-6.3
+LOCK	module/TREMOLO [danger.tremolo]	high	fcc0e73d2ca08b53@-1.2 d6407c14425ffa93@-1.2 3b0f10ec81c5c0c8@-2.8 7fc0a500b08613a9@-1.2 9ebf9a6ec921bb25@-inf 6f92e172b65489de@-1.6 d13ab861a5d76543@3.1
+LOCK	module/DIGITAL DELAY [danger.digidelay]	default	f1c6bcdc6195e25d@0.0 a464a3563a6de3a3@-2.1 a80d25215e8ddc10@-1.4 d0e4c775e69cd623@-1.5 9ebf9a6ec921bb25@-inf 8ee38cfff521a73d@-1.4 599b671a2b5d5b8d@3.2
+LOCK	module/DIGITAL DELAY [danger.digidelay]	low	8d5ab9a9de5ac14b@-0.3 e20cefc20016a9c1@-9.2 30e32cf0cf9b3a6d@-36.1 ea7abe510e6e36c6@-7.6 9ebf9a6ec921bb25@-inf 9a06f13204e08e5d@-12.3 b991eb9e115defc0@-5.1
+LOCK	module/DIGITAL DELAY [danger.digidelay]	high	0261c9b61d4d1d54@-0.2 7858dc577df176e1@-6.0 eec2c3b6cd0917fd@-6.0 e741f2b8eba1110b@-6.0 9ebf9a6ec921bb25@-inf cecd480149a4646e@-6.0 f45ceef6eb5b787a@-0.5
+LOCK	module/REVERSE [danger.reverse]	default	fdaf653e2101bd47@0.0 9cecfcc7410c3b01@-1.2 437f9911ba1d1201@0.2 256e2eb1700bb120@-0.0 9ebf9a6ec921bb25@-inf e7af9e3840d6166a@-6.0 ea8ae200256e1395@0.3
+LOCK	module/REVERSE [danger.reverse]	low	aa826fb0a4d3eb5d@-0.1 593706d32aa3baad@-5.6 3db8054307bbfbc5@-3.8 2d1025e4a4d701f3@-5.9 9ebf9a6ec921bb25@-inf 1c7314a23834a528@-4.3 1ca219badefdaaed@-3.2
+LOCK	module/REVERSE [danger.reverse]	high	26d8b2ad6e028103@0.2 ac5811a90eb3b061@-1.0 1289a6d61f984729@-2.5 6e802afef5de85a9@-1.0 9ebf9a6ec921bb25@-inf 482f3fa211fafd24@-1.0 d38ed59052d8235d@4.2
+LOCK	module/AUTO WAH [danger.autowah]	default	676bb3a906c26843@-28.9 07cc1b167c5c4371@-5.3 d138e50deb9e1f75@9.4 72024a3725ec2ec8@1.7 9ebf9a6ec921bb25@-inf cc53458051b21eae@-6.2 f9c9e42341e22248@0.2
+LOCK	module/AUTO WAH [danger.autowah]	low	53cc43b068ef0a41@-28.0 302eaa6e28092849@-6.8 c09fb1a5734571f9@6.3 129a404f8b1a6a36@-8.3 9ebf9a6ec921bb25@-inf 2d534d548629c8e3@6.5 f2efe0fbfc5f39e2@-8.4
+LOCK	module/AUTO WAH [danger.autowah]	high	aa2993eac4f546c3@-25.9 6805a57449bc4569@-6.0 40f327468c11fcf9@-6.0 e00662e75d95fc86@0.3 9ebf9a6ec921bb25@-inf 230fc0eb4c6464e9@-6.0 d91606a9eca5ee0c@-0.5
+LOCK	module/ENV FILTER [danger.envfilter]	default	ad03eb59c20fee6f@-29.8 2dc2529a516b12ed@0.4 b1c77ec35023f36d@9.6 7ceee8587621c413@1.0 9ebf9a6ec921bb25@-inf 2bda6179835e771e@-0.9 101096560526a5ee@1.1
+LOCK	module/ENV FILTER [danger.envfilter]	low	9fa9a89d2dd79a87@-34.2 7f21b4a381580291@-26.7 59c576a0d7f658cd@1.5 7d444725d978f3a4@-22.6 9ebf9a6ec921bb25@-inf 33fcbcfb1980237a@-20.5 4e02fd9f3a706323@-3.3
+LOCK	module/ENV FILTER [danger.envfilter]	high	48dd3a808c3900a4@-18.2 b59cc08157fe0e05@-2.7 8c083dcab9f1fea1@-6.0 b6c9fa4a813048a6@-4.8 9ebf9a6ec921bb25@-inf 0d1b6665965805c0@-4.6 9b50216caf2364af@-0.2
+LOCK	module/FILTER C [danger.filterc]	default	777c3011036be8e9@-19.0 83103e4a6b8ac64d@-4.1 d93609260155c209@5.7 577669d5ce697926@-2.5 9ebf9a6ec921bb25@-inf f2bc5ec2b2622e65@-6.7 6a2f14a10b434210@-3.2
+LOCK	module/FILTER C [danger.filterc]	low	f34e898ee1c1bf54@-19.4 3e28701895d696f1@-4.1 94dd2c625484aa01@-9.9 4b484cfee1bda53e@-14.6 9ebf9a6ec921bb25@-inf ee4e35dac71e6307@-5.7 71c0910a2e8ccf33@-10.4
+LOCK	module/FILTER C [danger.filterc]	high	fb23e384ee5f4990@-18.2 ec64f40efe2ffe99@-2.9 cf10e5c2bf4f90ed@-6.0 3ebc3de54de2f0f0@-2.2 9ebf9a6ec921bb25@-inf 5b8d013cfbbab1f6@-6.0 245f18ee6b5fa55d@-0.5
+LOCK	module/FILTER FORMANT [danger.formant]	default	bf2dcf8fe0e1cae2@-10.8 2f1d52a190c8efa1@4.3 1085e46d2ff88fb9@13.8 9bdabdd3ef83d121@1.5 9ebf9a6ec921bb25@-inf 931b013499dda5da@6.4 52ccb4ad18df7458@-0.4
+LOCK	module/FILTER FORMANT [danger.formant]	low	536e1c996e74bde4@-10.9 ed139f948bf276b5@-5.5 a082c34abbdbb3ad@4.4 4a838be30feec50a@-6.4 9ebf9a6ec921bb25@-inf 76baa074094cbd7a@-1.0 32762272dc7b96ac@-9.3
+LOCK	module/FILTER FORMANT [danger.formant]	high	fe40043ce2a1f19d@-10.8 37a2a1e97f13ab39@5.1 5471b1fc73e499f1@-6.0 68b52378c92a219b@-5.4 9ebf9a6ec921bb25@-inf dfc330f18435c67a@5.3 79391d5555e473c2@-0.5
+LOCK	module/FILTER M [danger.filterm]	default	e7e74bc01046979f@-30.5 9f15a568fd13bfa5@-10.8 f355f77c8d17dfc9@-10.9 404756207cab335d@-16.2 9ebf9a6ec921bb25@-inf d6d3a56509d50cbe@-12.2 6f88f4c663a19fe0@-12.1
+LOCK	module/FILTER M [danger.filterm]	low	9f0075fe7b762c27@-34.4 bb158d2746292909@-21.9 65f54d9493fdf591@-47.4 9791298019c0248a@-33.1 9ebf9a6ec921bb25@-inf d42ff205295d2697@-23.6 43739bcd61af2d1d@-30.1
+LOCK	module/FILTER M [danger.filterm]	high	c30edd65cf399d2f@-26.9 5fa7117f9f819ef9@-6.0 9ff183cf20f3f1f9@-6.0 938e7659ed126dc1@-6.0 9ebf9a6ec921bb25@-inf 227686f32c85a6a6@-6.0 a00ce48df3bc945b@-0.5
+LOCK	module/FILTER PHAZER [danger.filterphazer]	default	cc8be1ad1552c982@-6.0 104a33d2fae38823@-2.8 fb12844c51d11c6f@-3.4 d2f43ef87089bdea@-2.5 9ebf9a6ec921bb25@-inf eecd4db0ca470b6e@-3.5 ad9de213e718c505@1.2
+LOCK	module/FILTER PHAZER [danger.filterphazer]	low	5084d9f12cabe5d6@-6.0 200e59dcaddd0b8d@-10.2 bdf7573fae359d78@-5.4 a01f735e7a6690ac@-5.0 9ebf9a6ec921bb25@-inf 663ed62d992083e9@-10.2 08efa38ca6be7599@-4.9
+LOCK	module/FILTER PHAZER [danger.filterphazer]	high	0680cf62620ffcb2@-6.0 6b9f3721ab4fc3be@-4.0 35b10c7d67326072@-4.5 06c0fe82d5a5b5c4@-2.7 9ebf9a6ec921bb25@-inf ecada4a50ea067b5@-5.2 f1b0c094cf4b4d86@1.6
+LOCK	module/FILTER R [danger.filterr]	default	6a79cf52084d6349@-26.5 9dbd5be4144f93bd@-9.0 a3277f0722798d05@-8.9 c336110e931353bf@-13.7 9ebf9a6ec921bb25@-inf cbe494d86f37e0dd@-10.1 da268253f5dbcd2b@-10.0
+LOCK	module/FILTER R [danger.filterr]	low	018181f4a2ec32fe@-29.3 0e6def9cf31efa35@-16.7 a84f47b6c54a063d@-43.5 0f7ff2f83b714c35@-26.5 9ebf9a6ec921bb25@-inf 44749bcd1e8dab57@-19.0 3485c9e625a22a49@-23.9
+LOCK	module/FILTER R [danger.filterr]	high	47a7ea14c205b4ec@-26.9 17284936af682d91@-6.0 49bfcfbb0d48c459@-6.0 09861a9f3f8aabee@-6.0 9ebf9a6ec921bb25@-inf 9f6a419bdc1ef96c@-6.0 59db63040ce90b34@-0.5
+LOCK	module/LFO FILTER [danger.lfofilter]	default	78ea1e543f779307@-22.0 b1de7d3083132699@9.7 e28384f7e340dc0d@9.5 081d8134f0aefe48@1.1 9ebf9a6ec921bb25@-inf 273a95c5708c7ced@1.8 ac4e34857d85bf74@1.2
+LOCK	module/LFO FILTER [danger.lfofilter]	low	6bee96afecf63ace@-25.8 f1b44f5036012d43@-12.5 7efcc576514960d9@-36.2 ae5c9f7b984136fd@-24.6 9ebf9a6ec921bb25@-inf 09b2411ff8a4dae9@-13.4 7422acdc367d5ab4@-22.4
+LOCK	module/LFO FILTER [danger.lfofilter]	high	5647e77bb2024c1c@-24.2 a846d9e1352882b9@-4.7 22f4f2d062b312ab@-6.0 c898b1ae8893595d@-6.0 9ebf9a6ec921bb25@-inf 43fe7f6e3cfd1e33@-6.0 57585d958941a14b@-0.5
+LOCK	module/WAH [danger.wah]	default	084a1e849b8c07e4@-16.3 b1aa1c652320c7e1@5.7 a7f6131d4f6c25c1@10.4 8ff4b4cb1d867bfe@-2.9 9ebf9a6ec921bb25@-inf 2a5e0c71ea452dd5@0.2 c68b24156e9e9200@-4.8
+LOCK	module/WAH [danger.wah]	low	780ac584de1f8051@-16.6 813604cf2e269849@-3.1 b5e45a28119e0839@1.8 386c9ebc168b73e6@-11.7 9ebf9a6ec921bb25@-inf cc75094cfdf1f0a6@-1.4 6bb1855564acf8d2@-13.9
+LOCK	module/WAH [danger.wah]	high	3b845ccac3162a5b@-25.3 902266523f8e221d@5.6 0ee6802f60a937e5@-6.0 0d448d0b1170fc34@-3.7 9ebf9a6ec921bb25@-inf 5e4df72b760af018@6.2 15b2fcfe4b913316@-0.5
+LOCK	module/AMBIENCE [danger.ambience]	default	0fd869deb5a82389@0.0 05c4ad31d6b3e1b0@6.9 28a49d310153af80@6.8 a95f893bb5d3e693@-0.7 9ebf9a6ec921bb25@-inf d05c18370dab23e8@-0.1 0cc4e710ba561d8e@1.4
+LOCK	module/AMBIENCE [danger.ambience]	low	b8978b87ba434eb3@-0.2 6b3b0c908443d6c8@-8.3 48a71485c6067a8a@-10.8 1f29f74ee42f3b10@-7.5 9ebf9a6ec921bb25@-inf 50148106c5b0fee8@-10.3 8119dce8b69f0498@-4.9
+LOCK	module/AMBIENCE [danger.ambience]	high	91f4286bc5862e6a@4.2 e721a8bef7e0353c@4.2 7300add693f00b2c@2.0 a9732200c8053379@4.2 9ebf9a6ec921bb25@-inf 46706368633bd343@4.2 cefc9d571aa48257@9.4
+LOCK	module/CONVEROOM [danger.converoom]	default	6e0509738c47ad6f@0.0 de5b241e65f6684d@5.5 cc5ce71e6bad78f0@8.0 bc064f025aa8ef40@-0.3 9ebf9a6ec921bb25@-inf 342428e5018996f5@0.9 d696bf0b5c914a24@1.5
+LOCK	module/CONVEROOM [danger.converoom]	low	31a1d8420d685c4d@-0.2 90abcd2854c7ee3b@-8.6 e6cbf3b033d1430f@-10.0 4bc76fabfa80231e@-7.5 9ebf9a6ec921bb25@-inf bf8afbbc9582a307@-11.0 468f66b368c06f20@-5.0
+LOCK	module/CONVEROOM [danger.converoom]	high	c47595545ca09e3c@0.1 14b030f9ad93f83b@-3.6 863921f7a836be56@-4.7 7376e1e04d20578a@-4.0 9ebf9a6ec921bb25@-inf 5fac3ad15c59204b@-4.0 2a792cefe341e2c3@1.3
+LOCK	module/DIRECT [danger.direct]	default	e541279756a39c51@0.0 983bf8a7264a1223@-0.9 bed18cd4484c6778@-0.5 b10c9ac0be1003e8@-1.0 9ebf9a6ec921bb25@-inf 67600557aec6ab9d@-1.5 6f29528ae3cf0a86@-0.5
+LOCK	module/DIRECT [danger.direct]	low	04c95522ceb866f0@-0.3 b81bd012f7dcb556@-9.2 bd1e6d5f2de536bc@-36.1 35cb745a8a3d3e00@-7.6 9ebf9a6ec921bb25@-inf 1df7b15c607281c4@-12.3 1be07db38f55231e@-5.1
+LOCK	module/DIRECT [danger.direct]	high	e9b9f727874133e6@-0.2 36f8c25c3e8f86f5@-6.0 ed47578e8d9bec79@-6.0 6adac107e7e13b50@-6.0 9ebf9a6ec921bb25@-inf 7c6703dd1bf85777@-6.0 b502d26e8d3066ec@-0.5
+LOCK	module/GATED REVERB [danger.gatedreverb]	default	b37b3432b0c765d5@0.0 cc5ad7a916a1df6c@6.6 a626c15d0be450aa@7.3 d3c597f571e914f3@-0.2 9ebf9a6ec921bb25@-inf 636f08f2fd38fe55@-1.4 23240009e40522d1@0.0
+LOCK	module/GATED REVERB [danger.gatedreverb]	low	2e2184f9eae4ebf0@-0.2 38660d6861ff996f@-8.6 cf55418079d50f3f@-11.3 dac024df23bc06bd@-7.5 9ebf9a6ec921bb25@-inf 67fdee206fd38f2a@-11.0 2cd23bcc4fc9acf1@-5.0
+LOCK	module/GATED REVERB [danger.gatedreverb]	high	ef55731603a949d1@0.1 b0b8599e5c3e7b78@-4.0 47b64a7b3bb81c71@-4.7 995965f3fe7ace37@-4.0 9ebf9a6ec921bb25@-inf db8ceacad088d344@-4.0 4f203c112d1ebda9@1.3
+LOCK	module/HALL REVERB [danger.hallreverb]	default	d6db23973c007849@0.0 f7677a74c5a8057b@7.3 6c0ee1dccd66f495@6.8 3168cb3795c21ccb@-0.8 9ebf9a6ec921bb25@-inf 283c2af09df36406@-0.5 484b3bcf4108cd1e@2.4
+LOCK	module/HALL REVERB [danger.hallreverb]	low	3733b4e3cbddb743@-0.2 d24ccac1d5ad502e@-6.6 658d1db97ba64d44@-5.6 975f55852950626b@-7.4 9ebf9a6ec921bb25@-inf 8f0c5dbd62a07811@-9.6 552194ac0d9ca180@-4.9
+LOCK	module/HALL REVERB [danger.hallreverb]	high	8208db44a8b4f56e@0.0 db777f8a9ca27f62@-5.5 7628638b160250ca@-5.7 0fe611f9de0cae75@-5.7 9ebf9a6ec921bb25@-inf 21ae28554995d2f5@-5.7 db5ddbd183a0ebde@-0.3
+LOCK	module/INVERSE [danger.inverse]	default	870306269f2e3fdd@0.0 d2f4e4817a561596@5.6 b23ab14e5119de8a@6.8 4cd989dd40cafb5e@0.0 9ebf9a6ec921bb25@-inf 075e8ae2e1d3d2ce@-0.9 482e51a4e81bd816@-0.5
+LOCK	module/INVERSE [danger.inverse]	low	7897dd0113744ce6@-0.2 87f8867baead8cdd@-8.2 773d91ed248ed90d@-1.9 d86ac95771d8212d@-7.5 9ebf9a6ec921bb25@-inf 5b7c13265a8f4737@-10.3 1e0a0ece6ba1887d@-4.9
+LOCK	module/INVERSE [danger.inverse]	high	b301d1db3ff8dc6e@4.2 ed97b3554c20c249@4.2 a46419cc85e8f355@1.9 34ca120b9fd3de77@4.2 9ebf9a6ec921bb25@-inf 3143f483f57d019f@4.2 cd27c3300d0b6fb7@9.4
+LOCK	module/ROOM REVERB [danger.roomreverb]	default	4ab504e62c72eb13@0.0 4cb55892ac1efec2@5.0 80a51cbbd1ba5c44@5.3 d2fd3adf3afb4999@-1.5 9ebf9a6ec921bb25@-inf d081ad85ec541136@-0.5 bc1309d6ba8b574c@2.4
+LOCK	module/ROOM REVERB [danger.roomreverb]	low	88ecafb07be53115@-0.2 26493bcefa582f62@-8.3 c9180bc3bb005978@-10.7 e4d774d4e34a45b8@-7.5 9ebf9a6ec921bb25@-inf e86977e18c8027a7@-10.3 5bf656a7af2ad85e@-4.9
+LOCK	module/ROOM REVERB [danger.roomreverb]	high	6bbc3fb1cadee838@4.2 6e6a0c8d860c88c0@5.8 eccd20bad111d9bd@2.9 b332b75c88383054@4.8 9ebf9a6ec921bb25@-inf 80150f1d686499bb@5.3 afcb8da385875d92@10.0
+LOCK	module/STEREO IMAGER [danger.imager]	default	63781580767e4b9b@-0.2 10def76c1d395fc5@-5.0 6af0ce8afdc4960d@-5.7 3ad87b5f53f06d8c@-3.4 9ebf9a6ec921bb25@-inf 57a5ce20f6b9d5ff@-4.7 b97e9f272ebfa3e8@-0.9
+LOCK	module/STEREO IMAGER [danger.imager]	low	e4a87dcf52fd81ca@-0.2 36602b938becf297@-8.3 c7085d850ddff296@-10.7 387ff28dab30f8a1@-7.4 9ebf9a6ec921bb25@-inf 553527174e5cb2a1@-11.2 294ec4b011fcf9f7@-4.8
+LOCK	module/STEREO IMAGER [danger.imager]	high	48b2459b045e1ce2@-0.1 69d90e68a6ea81eb@-4.9 be5ccc2a788eaf01@-6.0 6fce0f7bc84318d9@-3.9 9ebf9a6ec921bb25@-inf 3d52b4e1a5a6417b@-4.0 8d02c8881aba3c1e@-0.5
+LOCK	module/PRESS [danger.press]	default	b37b3432b0c765d5@0.0 0123f093fa6f05e1@-6.0 1916eef3070702b5@-11.1 3644dd85840140c5@-6.3 9ebf9a6ec921bb25@-inf d72b5d653d9df8b6@-6.1 b375675547490708@-3.3
+LOCK	module/PRESS [danger.press]	low	68052cce118bd776@-4.2 879fdc86662c9769@-10.2 44d1f65cf73fc2a5@-10.3 02e59bf408d48113@-10.2 9ebf9a6ec921bb25@-inf 9978d1e3b1e3d383@-10.2 1111707f2bc7c34e@-4.7
+LOCK	module/PRESS [danger.press]	high	d3ee00ef3099c60a@20.7 8f52740853e38cc1@14.4 6a2598cd97d740f9@4.0 c6d146642cb6482b@14.2 9ebf9a6ec921bb25@-inf d54e11a40858ff9b@14.1 63844ab35b6a7607@16.3
+LOCK	module/GLUE [danger.glue]	default	b37b3432b0c765d5@0.0 a16d0684c24d0d9d@-6.0 593ea0fcb8cbfac1@-6.1 8cdc0cc9d70b3d0e@-6.0 9ebf9a6ec921bb25@-inf 66a2a18969e3bef5@-6.0 a9e4c9d309ac1ec2@-0.7
+LOCK	module/GLUE [danger.glue]	low	b37b3432b0c765d5@0.0 60dbb83ea8b1f535@-6.0 24cdc340f9fdff55@-6.0 cc3dee3828a787cd@-6.0 9ebf9a6ec921bb25@-inf 173a92ec3a4ac927@-6.0 9bf0449dad5a3949@-0.5
+LOCK	module/GLUE [danger.glue]	high	3b2904aa0a3926a1@13.1 97042b4ba3b2f1e9@7.1 d781c971f2a8b06d@7.1 1e29632d23f653dd@7.1 9ebf9a6ec921bb25@-inf 98e8a106d282a13f@7.1 5ec732b79cb57ee6@12.6
+LOCK	module/FAST [danger.fast]	default	03a0c1f0416c62e4@-2.0 87478fc906f35135@-6.6 9d3219d360af758d@-9.7 76b441b55539b72a@-6.7 9ebf9a6ec921bb25@-inf 72ee4ac5dc51f595@-6.7 6ad8e321bccb3db3@-4.1
+LOCK	module/FAST [danger.fast]	low	b37b3432b0c765d5@0.0 60dbb83ea8b1f535@-6.0 24cdc340f9fdff55@-6.0 cc3dee3828a787cd@-6.0 9ebf9a6ec921bb25@-inf 173a92ec3a4ac927@-6.0 9bf0449dad5a3949@-0.5
+LOCK	module/FAST [danger.fast]	high	ed4c63aa0f997a4f@10.8 e52c6c6c2363cfd9@10.0 91f57af8c0bd8841@10.9 6d567b1ba2e7f3df@10.0 9ebf9a6ec921bb25@-inf 1ddf57ab6cf37774@10.0 f7541b3cd2205997@10.5
+LOCK	module/GLOW [danger.glow]	default	76c3e02dc192cde8@-0.4 3637f005f04adc09@-6.0 172642c7e58ec34d@-9.2 74abc5d1c336ee28@-6.2 9ebf9a6ec921bb25@-inf a18ffaca080b480c@-6.1 84d5a6290a3219b7@-1.8
+LOCK	module/GLOW [danger.glow]	low	b37b3432b0c765d5@0.0 60dbb83ea8b1f535@-6.0 24cdc340f9fdff55@-6.0 cc3dee3828a787cd@-6.0 9ebf9a6ec921bb25@-inf 173a92ec3a4ac927@-6.0 9bf0449dad5a3949@-0.5
+LOCK	module/GLOW [danger.glow]	high	416c0a2f81863c1a@0.0 61f045791e4ce5c1@-0.6 bcfa5a9fe7c0900d@-1.7 b7b114e0e672df52@-0.6 9ebf9a6ec921bb25@-inf 764cdf407d0881d1@-0.6 23ed6f222217a5d6@-0.4
+LOCK	module/BANDPRESS [danger.bandpress]	default	2b066ef92e0dbe0e@0.0 6cbce07666fb8875@-6.0 644c9272506895a9@-6.5 32baadcb4377d7e8@-6.0 9ebf9a6ec921bb25@-inf b0379d2b8d4062a9@-6.0 4779dda9e1182d99@-0.7
+LOCK	module/BANDPRESS [danger.bandpress]	low	8d6e6e3292295b29@-5.5 ec11f08480493c49@-11.5 ad6d7c60227aacc5@-18.8 5b7d863a4b8b364b@-11.8 9ebf9a6ec921bb25@-inf 744d0d5d19d11b1b@-11.8 6e6839486824db77@-9.4
+LOCK	module/BANDPRESS [danger.bandpress]	high	cd8a5e29a4c3d111@5.5 1777ed2f35903935@-0.5 5c8b21b0cf8dcbb5@-1.1 1dcfa472cecd637c@-0.5 9ebf9a6ec921bb25@-inf 29d7146cec0a4e33@-0.5 9bd8a49d1eb74b03@4.9
+LOCK	module/BRICK [danger.brick]	default	1d1298a7bc43a1b8@-0.3 e9d19b79506aff81@-6.0 4e7df8bcabcf6a49@-6.0 51b5b8bd44f2f5d6@-6.0 9ebf9a6ec921bb25@-inf e3fcfc297944d555@-6.0 24d77040a932505f@-0.8
+LOCK	module/BRICK [danger.brick]	low	0a851ac70f1fe472@-8.8 6922d23bd887ac41@-8.8 67fe96f008d80595@-8.8 b099889660e798c2@-11.3 9ebf9a6ec921bb25@-inf ebe11dd0f4aae828@-8.8 ce6a04a7bef9ed59@-9.2
+LOCK	module/BRICK [danger.brick]	high	47c1f51ff3a4ae20@-3.3 315bd2d72684ac05@-3.3 c8d573d632fad37d@-3.2 519d38a0b563394a@-5.7 9ebf9a6ec921bb25@-inf 9cd178168c19fb16@-3.2 5fb969368c82c295@-3.7
+LOCK	module/TRANSIENT [danger.transient]	default	b37b3432b0c765d5@0.0 60dbb83ea8b1f535@-6.0 24cdc340f9fdff55@-6.0 cc3dee3828a787cd@-6.0 9ebf9a6ec921bb25@-inf 173a92ec3a4ac927@-6.0 9bf0449dad5a3949@-0.5
+LOCK	module/TRANSIENT [danger.transient]	low	53cb6c693147faf1@-12.8 c85e29e7c80c0731@-11.7 88a4b0f052f315b1@-11.6 b2370a324010faa4@-11.7 9ebf9a6ec921bb25@-inf 1d76b53bf3c9be9c@-11.6 91c021b794e7c741@-7.7
+LOCK	module/TRANSIENT [danger.transient]	high	bf39aab59627c07e@12.8 ee5e1c23da0a0c05@6.5 86cd4673c4815f9d@2.1 b73d0d645affc48e@6.2 9ebf9a6ec921bb25@-inf 1c446b9a6deb4afe@6.1 b4c9cc8a3f1143bb@9.9
+LOCK	module/SILENCE [danger.silence]	default	8bf0db415626885a@-7.2 9c970c716b75ee89@-6.0 f00fc4813b0993e1@-6.0 8ef7a053d55af237@-6.0 9ebf9a6ec921bb25@-inf c1e48378c2ad9b53@-6.0 b6c6e5da77239ff5@-0.5
+LOCK	module/SILENCE [danger.silence]	low	8330bb20d2ee6737@-6.2 aed3fdd4ed5e47a1@-6.0 ff1cd51501f2c02d@-6.0 1a789cb43e35685d@-6.0 9ebf9a6ec921bb25@-inf dc726ed72fafe0ac@-6.0 4ca8bbc6f1fc5f4d@-0.5
+LOCK	module/SILENCE [danger.silence]	high	cdd0e7efd9d818a0@-19.9 4d8ddfb7ebf9d801@-6.0 11bb8c30774e282d@-6.0 e9e249d1541006d7@-6.0 9ebf9a6ec921bb25@-inf 8015f864c00187d6@-6.0 cece8e42dc040c5a@-0.5
+LOCK	module/SIBIL [danger.sibil]	default	b37b3432b0c765d5@0.0 60dbb83ea8b1f535@-6.0 3f6029130c5be15d@-6.0 98401604bf009b34@-6.2 9ebf9a6ec921bb25@-inf 173a92ec3a4ac927@-6.0 86d8875fece9647d@-3.8
+LOCK	module/SIBIL [danger.sibil]	low	7f4a79e23c3b7826@0.0 839f114765e06761@-6.0 4f5116901691e205@-6.0 373c884dcfa31f3b@-6.4 9ebf9a6ec921bb25@-inf 575e6f24ef06f2c9@-6.0 2edc19b3afe09d39@-4.3
+LOCK	module/SIBIL [danger.sibil]	high	38c0e73707f5d1a5@-inf 38efcd7a37f46325@-inf d6886fbdfb52453d@-9.9 adcfd7f3ea8c02f8@-15.1 9ebf9a6ec921bb25@-inf 355268b69b5bbb25@-inf 0381c084dc122b25@-inf
+LOCK	module/DESK [danger.desk]	default	b37b3432b0c765d5@0.0 05fdfcb794a78e61@-6.0 542fd9f15c3d7e21@-6.0 4b1e9de35ec058dc@-6.0 9ebf9a6ec921bb25@-inf 1b192357f6df3038@-6.0 a3d8cdca25c42785@-0.5
+LOCK	module/DESK [danger.desk]	low	862321605939cd0d@-50.6 356724ace53182e1@-48.0 f6879eacdeb33545@-43.6 ff0e73f67d5fe6e1@-44.5 9ebf9a6ec921bb25@-inf c597781b96d1c7d8@-45.2 6efb33803e3c67d4@-44.1
+LOCK	module/DESK [danger.desk]	high	2c14228cbc30f02a@21.3 d381a23624238e19@21.3 31242b69f9b6c285@8.2 e1397ec3eac55de7@20.6 9ebf9a6ec921bb25@-inf 2d6fe507c4bb3f79@21.0 5aa3ed93aea43433@21.6
+LOCK	module/MASTER [danger.master]	default	e1b8bbf89f909f1e@-0.5 b6826d485cf6ed31@-1.2 cfaca337c86e004d@-0.7 03595071d0619be8@-2.6 9ebf9a6ec921bb25@-inf 235bc7e9e519fa37@-1.2 9a836bf316662de7@-1.0
+LOCK	module/MASTER [danger.master]	low	89f3880c321981a7@-2.2 85875b809687a6f5@-2.2 6503b84e7e117291@-2.2 b4ced8b1ae9c80e3@-3.4 9ebf9a6ec921bb25@-inf 030034b6d6ddc233@-3.2 92c10f3a24c547c7@-2.7
+LOCK	module/MASTER [danger.master]	high	120654771930b56a@-0.9 be797fdad41d8c21@-0.8 61ad3c4d70798dfd@-0.8 4693cc8e75fb1be5@-2.1 9ebf9a6ec921bb25@-inf e9e20e9938400225@-0.8 d3254e8f64315e61@-1.0
+LOCK	module/SCULPT [danger.sculpt]	default	b37b3432b0c765d5@0.0 60dbb83ea8b1f535@-6.0 24cdc340f9fdff55@-6.0 cc3dee3828a787cd@-6.0 9ebf9a6ec921bb25@-inf 173a92ec3a4ac927@-6.0 9bf0449dad5a3949@-0.5
+LOCK	module/SCULPT [danger.sculpt]	low	4d3d5c7483f23bd4@-30.0 59227c8dbb090635@-30.2 5a0eee5f0a865089@-29.2 942b0002f9b496cd@-31.4 9ebf9a6ec921bb25@-inf 74dfc8403e831de1@-29.5 893272bd9e2763a5@-29.2
+LOCK	module/SCULPT [danger.sculpt]	high	b0feae14708fedc8@27.5 91bb828dfddb9255@20.9 db47506dbd255ff5@23.4 2a38970009ebe3c2@24.4 9ebf9a6ec921bb25@-inf e45bfcf18cc8315c@22.3 4b88fd76e69650bf@27.7
+LOCK	module/EDGE [danger.edge]	default	44497ab92133efec@-6.1 a720504eff17a6c9@-6.7 2bd41ee43e7c7c79@-6.7 44801b1b0e14efa8@-6.7 9ebf9a6ec921bb25@-inf b2a4c6729f911f35@-6.7 963a6b2705eb7d69@-6.1
+LOCK	module/EDGE [danger.edge]	low	3f22dc983aec64d6@-17.5 3e2472039cdf4ead@-17.9 30fe70aa9c6d76e5@-17.9 4df0e5df056628cc@-17.9 9ebf9a6ec921bb25@-inf 5d388129d2d08a78@-17.9 e0705d4692bfcbf0@-17.6
+LOCK	module/EDGE [danger.edge]	high	4d52fce4280c03f1@-6.5 a1ccbf3f0c7ee661@-6.5 da9a16a5991f06a9@-6.5 c6116426995aed88@-6.5 9ebf9a6ec921bb25@-inf 986f8518e176c608@-6.5 521eee09f63f7a01@-6.5
+LOCK	module/OVER [danger.over]	default	2672996d209b26e5@-20.8 45310b5ce56e6edd@-4.8 4cf139cc138536b9@-4.3 70ea2d70d5a255ad@-6.4 9ebf9a6ec921bb25@-inf a08a09b3bfd19e40@-4.5 edc952741cc7e5f2@-5.7
+LOCK	module/OVER [danger.over]	low	eb947b5103210c79@-4.7 094c7c6489488ecd@-7.9 b4d3d655ce26dce5@-7.9 079577af931e38af@-9.0 9ebf9a6ec921bb25@-inf 2be757cb6f43b92d@-7.8 b77a4203e8186ef4@-4.7
+LOCK	module/OVER [danger.over]	high	abba1018a1baa281@-4.8 fae2da2b0591a221@-2.3 a96d56a8b2c984ad@-2.6 90e09e1926d6eb13@-2.5 9ebf9a6ec921bb25@-inf 8aec6fea324a4ed2@-2.9 6b6957b66902856f@-1.9
+LOCK	module/CRUSH [danger.crush]	default	b54ba33e51996bbf@-13.5 a44b964db1c02909@-6.8 3806049d70bb8691@-6.8 c2b9b744b250a8eb@-6.8 9ebf9a6ec921bb25@-inf 1007fca333e3d218@-6.8 2146e920557e1bf6@-6.8
+LOCK	module/CRUSH [danger.crush]	low	e7b9978ed204f06e@-4.7 dd07d6009565084d@-6.0 474dfdbb231dc219@-5.9 bbddc324056b269d@-6.0 9ebf9a6ec921bb25@-inf c0d1ee50ddf464ad@-6.3 79c9ced3de62f952@-2.6
+LOCK	module/CRUSH [danger.crush]	high	66eab0572c54ee97@-16.4 7ade2509b26799ed@-12.4 9ed0ce0acd7578ad@-12.2 e8ffa7084fe28b4b@-12.3 9ebf9a6ec921bb25@-inf 85f1e9709c64a6b6@-12.4 2e9a8c58bd626a7f@-10.4
+LOCK	module/TAPE ECHO [danger.tapeecho]	default	f46aa486e2279aaf@-6.2 2d54c8ebacba05dd@-11.0 07fcbaeea01e0401@-11.0 56df2a733f93e9c3@-8.5 9ebf9a6ec921bb25@-inf 66f15deb0d73995c@-7.0 f9d6727fb22f5150@-6.7
+LOCK	module/TAPE ECHO [danger.tapeecho]	low	15dbd8f9bc2b84ab@-4.7 57950242df8077b1@-6.6 12b9e96a3868dc69@-6.7 75eba4bc46471fc2@-7.5 9ebf9a6ec921bb25@-inf a51723bcad7439f1@-6.7 6fc1e19b83ec9627@-5.0
+LOCK	module/TAPE ECHO [danger.tapeecho]	high	6ba997f87f17436c@-16.4 9df0ff2cfda73869@-22.4 a7fda15087c36fe1@-22.4 f5e4ab54f2eb56bf@-22.4 9ebf9a6ec921bb25@-inf 47663e651a7a2510@-22.4 b41cb7cd2e3a5ff9@-16.9
+LOCK	module/SPACE [danger.space]	default	140064d0302acf70@-5.3 21fab2aaabd0c123@-5.2 cb3f6a02f17bc9c6@-3.4 7386690aabfe3b2b@-7.9 9ebf9a6ec921bb25@-inf c307abbecfc5dd83@-10.1 071002f6a12d4bef@-5.6
+LOCK	module/SPACE [danger.space]	low	e709d9c14bb80494@-4.7 c3a932d6fdbc3a43@-9.1 1a6f67bc23e02919@-5.0 e630ddb766395218@-8.1 9ebf9a6ec921bb25@-inf 57896e697b57c40f@-9.5 6ce94aa8b9735429@-5.3
+LOCK	module/SPACE [danger.space]	high	c63ba7d6c92fba74@-16.4 98c355855df40110@-13.1 1da1528a2987c597@-4.5 355fcdd7ea4f4e75@-10.9 9ebf9a6ec921bb25@-inf 10caf3cd7eb4f63d@-10.2 c89bf7a7d38479fc@-13.1
+LOCK	module/PLATE [danger.plate]	default	72c806952f313283@-5.3 675e49101fef0a6d@-6.9 392c11b15c9355ae@4.2 ee1fbd1caa44c1e2@-0.7 9ebf9a6ec921bb25@-inf ec9300fe56efaa16@-2.7 16fec9246f29b2cb@-1.0
+LOCK	module/PLATE [danger.plate]	low	6d35ff94a0972f6e@-15.7 9d314ce426e775cd@-16.6 e51ce51373d68918@-11.4 3653ded997a49964@-15.3 9ebf9a6ec921bb25@-inf f4dfa797fc8813d2@-19.2 8608b400dc0b82bb@-15.9
+LOCK	module/PLATE [danger.plate]	high	8db21faf7703a1c6@-5.4 a7fb028536e8ffb2@9.1 206ffd3680434624@19.2 72af868c6420ad9a@10.5 9ebf9a6ec921bb25@-inf 95d4f8c3abeffa4d@7.9 559071a933e0aaee@12.3
+LOCK	module/SPRING [danger.spring]	default	b7c0f8785a728716@-5.3 d1bd41ca3fa2a0e1@-8.9 ae8f7266aac405b9@-3.5 6433b5050d330c98@-9.4 9ebf9a6ec921bb25@-inf 7731af0b2790bdb2@-9.6 ab705f7324f98f99@-5.8
+LOCK	module/SPRING [danger.spring]	low	aae9864a8887873e@-4.7 456a44aa92aeb435@-10.0 96d8d8ad4475a6c9@-7.0 1ef0cd53d4818f81@-10.0 9ebf9a6ec921bb25@-inf 902ccfcd6ea344ac@-9.9 6bc4a80b40640559@-5.2
+LOCK	module/SPRING [danger.spring]	high	4c3cb4401f0b0ff4@-10.6 a6e406a21e056ead@-2.0 10fb6fb47bda11f1@-0.1 3124e5b269890731@-5.7 f36224735df6ca81@-10.6 739d78ec5919bb61@-7.7 21dae1ebfd0fcc29@-10.4
+LOCK	module/TUNE [danger.tune]	default	827b94e225033bd5@0.0 d8b9441576fcdc45@-6.0 a71e19e049701861@-6.0 74b7dc6ad8fa44cb@-6.0 9ebf9a6ec921bb25@-inf 92cdfebd306786d2@-6.0 01da0c17f1e5fd89@-0.6
+LOCK	module/TUNE [danger.tune]	low	827b94e225033bd5@0.0 2a0158985cc0daf5@-6.0 820f8e608d129105@-6.0 74b7dc6ad8fa44cb@-6.0 9ebf9a6ec921bb25@-inf 3a68e80096c29c3a@-6.0 6158208bbdca8a25@-0.6
+LOCK	module/TUNE [danger.tune]	high	827b94e225033bd5@0.0 897d82d395f3c1dd@-6.0 f1952fdb562b5add@-6.0 74b7dc6ad8fa44cb@-6.0 9ebf9a6ec921bb25@-inf d1468575b924ce15@-6.0 31c2b3e8e23f1357@-0.6
+LOCK	module/NOTE [danger.note]	default	0dadf0d06f09fbd5@0.0 df1c07115e7acd19@-6.0 d5b453ec59e20801@-6.0 f99415d36eecd289@-6.0 9ebf9a6ec921bb25@-inf dfc7e60495144d31@-6.0 4289a2a7f5f8867d@-0.5
+LOCK	module/NOTE [danger.note]	low	59eab2c3df4de16d@-4.7 332242102630dea5@-6.0 d7e59e711fab3205@-6.1 cb61b020fa53b888@-6.3 9ebf9a6ec921bb25@-inf 0760520e8ae5f820@-6.0 901c1d029bde7e33@-4.6
+LOCK	module/NOTE [danger.note]	high	68484de30a1b1a34@-3.5 8ebc68a4c3b93939@-6.0 5e3864d0e2dc8e45@-6.0 6d6d12f050bc2ef0@-6.3 9ebf9a6ec921bb25@-inf c728cb1459b9732d@-6.0 81210fb40c54a922@-2.1
+LOCK	module/SHIFT [danger.shift]	default	265edbbcbad7292f@-7.3 bf76affbad8eae51@-6.0 3701037ca6292b6d@-6.0 e59324167058cf9c@-6.3 9ebf9a6ec921bb25@-inf 23dd22dace8a8898@-6.0 18e70ec794c06ecf@-3.5
+LOCK	module/SHIFT [danger.shift]	low	830b7aa1cf96d3d0@-4.7 642af058b0847dc1@-6.0 179bc844aec53265@-6.0 f426593eb6b848c7@-6.4 9ebf9a6ec921bb25@-inf 3937c1d24bfd61d4@-6.0 65294f167ca1e510@-5.1
+LOCK	module/SHIFT [danger.shift]	high	827796b390f59c65@-7.0 eede1838cd35cc24@-6.0 b8f71be5aaccbbdb@-6.0 6436926f903bfad7@-6.6 9ebf9a6ec921bb25@-inf 5feebb7a7246a27f@-6.1 7de61b2295303af0@-2.9
+LOCK	module/VOXFORM [danger.voxform]	default	0a9042dffdcd32d5@0.0 b5e6db3d5ac50419@-6.0 182bb9bcfe3dbc45@-6.0 9c56a68e00e7477b@-6.0 9ebf9a6ec921bb25@-inf 6129d79d446d8af1@-6.0 24f5cd01aedcf028@-0.5
+LOCK	module/VOXFORM [danger.voxform]	low	ea8060990146c55f@-4.7 6b713a1506e858ed@-6.0 8002c075de06505d@-6.1 a1f42ba177ca5a60@-6.5 9ebf9a6ec921bb25@-inf fc316387ada887f7@-6.1 4572a97f76c10f53@-1.3
+LOCK	module/VOXFORM [danger.voxform]	high	a5395bc9ef42bd65@-12.5 fa35a0431c01e83d@-6.1 d25de4674c36b265@-6.1 b9a10351d090a5f0@-6.9 9ebf9a6ec921bb25@-inf bc6302f8dd48d801@-6.1 2906b359f29ea462@-1.7
+LOCK	module/TUNER [danger.tuner]	default	b37b3432b0c765d5@0.0 60dbb83ea8b1f535@-6.0 24cdc340f9fdff55@-6.0 cc3dee3828a787cd@-6.0 9ebf9a6ec921bb25@-inf 173a92ec3a4ac927@-6.0 9bf0449dad5a3949@-0.5
+LOCK	module/TUNER [danger.tuner]	low	b37b3432b0c765d5@0.0 60dbb83ea8b1f535@-6.0 24cdc340f9fdff55@-6.0 cc3dee3828a787cd@-6.0 9ebf9a6ec921bb25@-inf 173a92ec3a4ac927@-6.0 9bf0449dad5a3949@-0.5
+LOCK	module/TUNER [danger.tuner]	high	9ebf9a6ec921bb25@-inf 9ebf9a6ec921bb25@-inf 9ebf9a6ec921bb25@-inf 9ebf9a6ec921bb25@-inf 9ebf9a6ec921bb25@-inf 9ebf9a6ec921bb25@-inf 9ebf9a6ec921bb25@-inf
+LOCK	module/SCOPE [danger.scope]	default	b37b3432b0c765d5@0.0 60dbb83ea8b1f535@-6.0 24cdc340f9fdff55@-6.0 cc3dee3828a787cd@-6.0 9ebf9a6ec921bb25@-inf 173a92ec3a4ac927@-6.0 9bf0449dad5a3949@-0.5
+LOCK	module/SCOPE [danger.scope]	low	b37b3432b0c765d5@0.0 60dbb83ea8b1f535@-6.0 24cdc340f9fdff55@-6.0 cc3dee3828a787cd@-6.0 9ebf9a6ec921bb25@-inf 173a92ec3a4ac927@-6.0 9bf0449dad5a3949@-0.5
+LOCK	module/SCOPE [danger.scope]	high	b37b3432b0c765d5@0.0 60dbb83ea8b1f535@-6.0 24cdc340f9fdff55@-6.0 cc3dee3828a787cd@-6.0 9ebf9a6ec921bb25@-inf 173a92ec3a4ac927@-6.0 9bf0449dad5a3949@-0.5
+LOCK	module/TRIM [danger.trim]	default	ea5fd4ac78328f07@0.0 0c097d6f65046fa3@-6.0 5c58d170f5168b1c@-6.0 82e75fca487126ad@-6.0 9ebf9a6ec921bb25@-inf ed5b157f0238e3ae@-6.0 df33c7a8b54e73d1@-0.5
+LOCK	module/TRIM [danger.trim]	low	8a68a9b92e344715@-19.9 c5211bc4b230c055@-25.9 cfc996c9eaa0c63b@-25.9 60bcf85b144b51f9@-25.9 9ebf9a6ec921bb25@-inf 89f5b1c970a0e4f9@-25.9 c6b0fe00cc7eef61@-20.4
+LOCK	module/TRIM [danger.trim]	high	5e03cef77c7cd7db@18.3 600d7be0aa8c0bd2@18.3 c27877798dbfee09@18.3 fca9211267c2f996@18.2 75de6019f921bb25@-inf 570a5aae3462746a@13.4 bc33a366f829226a@23.3
+LOCK	module/SPLIT [danger.split]	default	b37b3432b0c765d5@0.0 60dbb83ea8b1f535@-6.0 24cdc340f9fdff55@-6.0 8d1fc8d37ca6e420@-6.0 9ebf9a6ec921bb25@-inf d68fe4e159cdda65@-6.0 5f30be2bc990313c@-0.5
+LOCK	module/SPLIT [danger.split]	low	e89571819ba2d455@-20.3 a42ad1a8259e8ec0@-20.3 1accba6bd97a2a38@-20.3 08346c23d30a91ef@-20.4 9ebf9a6ec921bb25@-inf bcf1b20f911d8199@-20.7 0a37dd900a800928@-15.2
+LOCK	module/SPLIT [danger.split]	high	e5bf4a45c65bf8a5@-3.7 8a860c5f8552a1f5@-3.7 d434bd26e37373cd@-3.7 0093d6a7b48dc455@-3.8 9ebf9a6ec921bb25@-inf fc5096422b680315@-8.6 d0deb59592572dd5@1.3
+LOCK	module/TEST [danger.test]	default	e83012fdf0d6a23d@-18.0 e83012fdf0d6a23d@-18.0 e83012fdf0d6a23d@-18.0 e83012fdf0d6a23d@-18.0 e83012fdf0d6a23d@-18.0 e83012fdf0d6a23d@-18.0 e83012fdf0d6a23d@-18.0
+LOCK	module/TEST [danger.test]	low	571fc1187f305992@0.1 318e21e7395a6019@-5.9 a477a726c89ae291@-5.9 ba1244b4852aaa1a@-5.9 d4a87568e5db4b25@-43.8 617227bfe6ff772a@-5.9 e8bfdceb08ad0d9c@-0.6
+LOCK	module/TEST [danger.test]	high	94941940342ac441@-16.2 94941940342ac441@-16.2 94941940342ac441@-16.2 94941940342ac441@-16.2 94941940342ac441@-16.2 94941940342ac441@-16.2 94941940342ac441@-16.2
+LOCK	module/REEL [danger.reel]	default	2b1021714a804f9e@-7.5 60b4162536923e05@-6.9 2fdab0e3ea7d90a1@-4.8 d33ebeb27bb9f71c@-6.4 5d5299e20618a42d@-68.4 6f85e5b5e8c5743c@-6.6 9d8b5b512681542c@-3.2
+LOCK	module/REEL [danger.reel]	low	35788b67bf154935@-15.6 0eff7d8be55f6ced@-15.7 8bf76c5acb1ae939@-13.5 a05e7aeec8464ffc@-14.8 6570585dd8c121c1@-65.2 56dbd148feb69dc8@-15.4 8d9afc9ebfa18a82@-12.0
+LOCK	module/REEL [danger.reel]	high	db1f521fccf18509@-7.2 18414ab31ea8d9f1@-5.5 d543e5ecead2164d@-3.3 505882d2b0b20475@-4.7 6a8b00a6ce0dc049@-16.9 d2474b8c93d650ac@-4.1 983bd06087b489ac@-1.6
+LOCK	module/RESTORE [danger.restore]	default	de03ed48ac98831f@-51.2 5bc0de8f8472a1fd@-6.0 46f0e0d10fd281c8@-6.0 2371ee2438e130c4@-6.0 9ebf9a6ec921bb25@-inf 83b26d9b93a038d1@-6.0 1ca9751687b74c3b@-0.5
+LOCK	module/RESTORE [danger.restore]	low	3914e55929fa1ebe@-51.2 fc7786ecbdac735d@-6.0 3eb0060a97670f66@-6.0 c7bff4da1ab99ccd@-6.0 9ebf9a6ec921bb25@-inf b4e4b8b8936824e6@-6.0 241917dd94ea5228@-0.5
+LOCK	module/RESTORE [danger.restore]	high	5fcc274ce0e83336@-51.1 6012b86647524c39@-6.0 83a21f66406e9bb1@-6.0 eca6b83e7a3a2933@-6.0 9ebf9a6ec921bb25@-inf 593f5995161430a0@-6.0 8a7f69409778148d@-0.5
+LOCK	module/TAPE ECHO [danger.tapeechounit]	default	1a0899c1f89d7291@0.0 7d47794c9b9aa6d1@-2.8 1f1f172e5e37d511@1.2 39dc773a9c494b12@-2.4 9ebf9a6ec921bb25@-inf 9fa51f7a31de0351@-2.4 b329bdd1e10c78f4@3.3
+LOCK	module/TAPE ECHO [danger.tapeechounit]	low	ec07c5a0c5477402@-0.3 ac6315846c8c5051@-9.2 9c6696c66bea6721@-36.1 69833dbf379a91f5@-7.6 9ebf9a6ec921bb25@-inf 97463776b0881a7e@-12.3 00a27cc4074aac17@-5.1
+LOCK	module/TAPE ECHO [danger.tapeechounit]	high	e9b9f727874133e6@-0.2 36f8c25c3e8f86f5@-6.0 ed47578e8d9bec79@-6.0 6adac107e7e13b50@-6.0 9ebf9a6ec921bb25@-inf 7c6703dd1bf85777@-6.0 b502d26e8d3066ec@-0.5
+LOCK	module/OVERSCREAM [danger.overscream]	default	0b6b8219fe08f601@-1.2 ebc4a617768c2c79@-5.7 bc8ba452b7306e2d@-9.8 91aa70c22521ba4c@-5.4 9ebf9a6ec921bb25@-inf ab453803a65418e9@-6.8 8389d1f8e58aa903@-4.3
+LOCK	module/OVERSCREAM [danger.overscream]	low	638ecc4c44cb99a4@-3.8 c6083742ec5097fd@-6.0 652552677fd2ee89@-6.0 690decb8ce9f67e8@-6.0 9ebf9a6ec921bb25@-inf 850c37b11c2021ef@-6.0 a6bb925a16702016@-0.5
+LOCK	module/OVERSCREAM [danger.overscream]	high	39747710aca05c30@2.0 5f38b91ef5783e01@-1.4 d7b176f1f2986fc5@-1.2 d573e855415cf5cd@-0.5 9ebf9a6ec921bb25@-inf ffce0a29afd7426e@-2.1 7efb4ed5d0cc9638@0.6
+LOCK	module/CRUSHER [danger.crusher]	default	9ebf9a6ec921bb25@-inf d06520824ab6b24d@-2.8 a8ab321374a4fd4d@-2.0 0961f44ac01d6b89@-2.0 9ebf9a6ec921bb25@-inf e8ea0dce496c133a@-2.8 e1764794b7368ece@-0.0
+LOCK	module/CRUSHER [danger.crusher]	low	9ebf9a6ec921bb25@-inf 62f5cd1ec8383f65@-16.0 ed3ad48c33049fe1@-16.2 9cf12160b05ac1d5@-16.2 9ebf9a6ec921bb25@-inf 3a59c2a96d3de0e0@-13.9 d8a0471e6714e9b2@-13.7
+LOCK	module/CRUSHER [danger.crusher]	high	00f01efe7edf3476@-27.5 cfbce449287e5285@2.2 29a459ae800ddf65@0.9 be6bc2ba4ed645cc@2.6 9ebf9a6ec921bb25@-inf 345d388db69ad0de@1.7 d6efa232c8c70cb0@2.7
+LOCK	module/CHANNEL STRIP [danger.channelstrip]	default	12206e8def0c494f@-0.2 ddca08f660f3f791@-6.1 ad923d9823ddb651@-6.1 7fa9010bf74a9d13@-6.1 9ebf9a6ec921bb25@-inf 93209a39acfedcbd@-6.1 6392bf59806f4118@-0.7
+LOCK	module/CHANNEL STRIP [danger.channelstrip]	low	97396c17e0975655@-4.8 dfaaa4f314bd351d@-13.1 696c3c689fc30875@-20.5 7ab01242d5452dce@-10.4 9ebf9a6ec921bb25@-inf e9aca0311dd08999@-15.6 800717ed3c37065e@-8.7
+LOCK	module/CHANNEL STRIP [danger.channelstrip]	high	a5f47df47abddae7@7.6 d169782cbfa08551@4.5 341000bd6e75caa5@-6.0 5bec405aac882294@9.1 9ebf9a6ec921bb25@-inf 53812455d61ca64f@3.7 b37be1fb6d1a7dc8@9.1
+LOCK	module/STUDIO [danger.studio]	default	eeec5c1c7a5acc13@0.0 7f9ee74a1a70702b@3.9 55a3e44fa491065e@4.8 1ef9e436d4e440fb@-1.9 9ebf9a6ec921bb25@-inf 70f15ddca56b93d5@-2.1 9f86d4d5e7d517c2@2.0
+LOCK	module/STUDIO [danger.studio]	low	2630ce938a6cb5df@-0.1 90036c7ff19d043c@-4.5 26f0b07e576e857b@-6.3 3c8ca36b6bc35470@-7.3 9ebf9a6ec921bb25@-inf b35b71a8c6fd9dac@-8.7 19f9b603f80ec879@-4.8
+LOCK	module/STUDIO [danger.studio]	high	fb61c67aecb08427@0.2 38411a5ca798f40c@-0.4 16325fe888349a1c@-1.9 2390fb303e9881f3@-1.0 9ebf9a6ec921bb25@-inf 92a68d9e21c0b27f@-1.0 866ec73b5b469445@4.3
+LOCK	module/DIGITAL REVERB [danger.digireverb]	default	501b3dcc52e7abbb@0.0 3aec18446e878888@6.7 f4d7815038924434@5.6 43b745249bca0b70@-0.3 9ebf9a6ec921bb25@-inf dea666f999218689@-1.2 3e8b0dd8780b91bd@1.1
+LOCK	module/DIGITAL REVERB [danger.digireverb]	low	21db7038b99ab98f@-0.2 7c50480c25a3f413@-4.9 af06daa37dfe8fff@-5.2 87895a938fbfde23@-7.5 9ebf9a6ec921bb25@-inf 939f8f6993ae4466@-11.2 1fa9250897910285@-5.0
+LOCK	module/DIGITAL REVERB [danger.digireverb]	high	31c36057a36b35ca@-0.1 b97153c9245d2345@-6.0 990c22d4824dbadb@-6.0 6b907a6ad2320411@-6.0 9ebf9a6ec921bb25@-inf 7c560ea21f3361e8@-6.0 3f592ac5854424ee@-0.5
+LOCK	module/SPRING REVERB [danger.springreverb]	default	fa84b2799fc51193@0.0 040fc7bc1bf81f0e@0.6 08b46abfd1b2d74d@2.0 cd70fcb47417d8b1@-1.8 9ebf9a6ec921bb25@-inf 2f4b61b25baf1503@-2.4 ee19c3baa758bdfb@-0.4
+LOCK	module/SPRING REVERB [danger.springreverb]	low	23df902dffd28d72@0.0 dad4f2d095f8496e@-1.5 bfcbf5c3c846b0c1@-0.4 b206dca02030fcbc@-3.7 9ebf9a6ec921bb25@-inf c67e5d920bd60ed0@-3.7 c0b59a3105f0c557@-0.5
+LOCK	module/SPRING REVERB [danger.springreverb]	high	b37b3432b0c765d5@0.0 60dbb83ea8b1f535@-6.0 24cdc340f9fdff55@-6.0 b0cdbefa78cb11af@-6.0 9ebf9a6ec921bb25@-inf 126ac9862119d2fc@-6.0 b4fec811022cb14b@-0.5
+LOCK	module/AMP ROOM [danger.amproom]	default	34c8456af5c81996@-13.6 2f9c2fae3c558795@-4.5 f3d34663ff16d9a1@0.1 121e283c41a260fa@-5.0 9ebf9a6ec921bb25@-inf 0557b2eb150a228e@-3.5 92d248b5ca73dfa2@-1.6
+LOCK	module/AMP ROOM [danger.amproom]	low	1fb0c2160a48351f@-28.9 c9eaf03eaedd432d@-13.4 c5930af2837f7205@-8.1 84defccf34978025@-12.9 9ebf9a6ec921bb25@-inf 9cb08e8a3732d594@-12.5 e6ee36bfefc717ee@-12.6
+LOCK	module/AMP ROOM [danger.amproom]	high	8b578d372b72fef4@-3.3 c71ad40e86f03a41@0.3 7432a808ca1e88f5@5.1 857d6ea64df696e6@0.4 9ebf9a6ec921bb25@-inf b63ca7474f508d8f@1.1 f8dd1ed5625a0602@4.2
+LOCK	module/ECHO [danger.echo]	default	59bbbc6781cda56b@-6.2 4345561ec3a36a99@-6.4 0a45f48920d0ce41@-6.0 c20953d2ba183461@-7.4 9ebf9a6ec921bb25@-inf 57d0409cb3fa58ac@-6.0 6235b70d14c2c028@-2.4
+LOCK	module/ECHO [danger.echo]	low	3d8247380d366df1@-4.7 547b97a50050aa11@-7.2 dcc92dc8d0da8a89@-5.3 bf09342eed8d0bb0@-8.4 9ebf9a6ec921bb25@-inf ac90e6ce52d3b40a@-9.5 6c109714959c8ee8@-4.6
+LOCK	module/ECHO [danger.echo]	high	6ba997f87f17436c@-16.4 9df0ff2cfda73869@-22.4 a7fda15087c36fe1@-22.4 f5e4ab54f2eb56bf@-22.4 9ebf9a6ec921bb25@-inf 47663e651a7a2510@-22.4 b41cb7cd2e3a5ff9@-16.9
+LOCK	module/HEAT [danger.heat]	default	1f69ad48f8bdf083@-8.3 fbd41c2b85071d11@-4.2 f4a9ae1c2b303d65@-3.9 6168334ae3ae0531@-3.4 9ebf9a6ec921bb25@-inf 9c85147b273ea02b@-4.0 80c6ef31db3a3d1f@-1.8
+LOCK	module/HEAT [danger.heat]	low	11ef715e5ac823f1@-28.9 afc05c33ce82ce6d@-15.0 774f726992619235@-14.8 711c465d72ffcdb4@-16.8 3636a1431724c715@-37.7 35f029d4306de8b0@-14.8 2c79b01f5cec22f9@-14.6
+LOCK	module/HEAT [danger.heat]	high	825fa180c6ff1dde@-3.4 c6cd3cd66f50b651@3.1 55a43fb179674a81@5.9 c94a1a08b272bd1e@3.8 d41b87a191a2a6e9@-20.8 549f7a1cea30609b@3.8 02d207acbb1a8ac0@7.3
+LOCK	module/HERITAGE [danger.heritage]	default	69d9af33fb557c92@-1.4 60f988e4cd9e65b1@-6.3 31961c3f5eeda7f9@-6.3 aeed9459070ee6d2@-6.3 9ebf9a6ec921bb25@-inf fb1cc00c804c030f@-6.3 39a06b4467f33f02@-1.8
+LOCK	module/HERITAGE [danger.heritage]	low	766ca410e1bb4a03@-2.9 05d9af675b846d05@-6.2 4fdefe81e8e3e03d@-2.8 caa90bb35978e60c@-3.7 9ebf9a6ec921bb25@-inf f091d8e6ab8dcaa2@-6.2 c68a5eb3ba42bd74@-1.5
+LOCK	module/HERITAGE [danger.heritage]	high	037470d1d0f5b150@-3.8 db0cff06757bc211@-5.9 ec82d2cd2f1e2471@-1.4 f16dbcf2165efb39@-1.1 9ebf9a6ec921bb25@-inf d27fd2c936ee6fe2@-5.9 53c3fc3aea9f9891@-0.5
+LOCK	module/FOLLOW [danger.follow]	default	bc0d1907e1a3cdaf@-41.9 d83441e1480138ed@-6.1 9b7a4f1f74e205a9@-6.1 d447fa802d47d5ae@-15.9 9ebf9a6ec921bb25@-inf f11a29a87235cd33@-6.5 706326a76d8bdafb@-20.4
+LOCK	module/FOLLOW [danger.follow]	low	46262c64b4b8816f@-57.0 5c65b102ee029c8d@-39.9 47ea72bea83046f5@-17.3 733790b7c15ee2df@-33.4 9ebf9a6ec921bb25@-inf af427558af5db908@-30.7 bfee6014b779fa48@-33.1
+LOCK	module/FOLLOW [danger.follow]	high	5004b10b18e745ce@-16.7 d7acd719d4367f41@-19.6 134986bc3885fe71@-14.7 641c2beabefdbb2b@-1.3 9ebf9a6ec921bb25@-inf c62d0790dce78fd8@-25.8 17ea58f0495f5110@-4.4
+LOCK	module/VOWEL [danger.vowel]	default	c3a7b7b3220315df@-26.4 c8cc54aaca09eb49@-9.4 af453360451c980d@-1.9 c86268e29ea91179@-13.2 9ebf9a6ec921bb25@-inf 86dcb6cdc7cf2483@-9.3 d5afebe2fe2d17b9@-15.0
+LOCK	module/VOWEL [danger.vowel]	low	4bc594ab80474de3@-15.5 5e99c5431de21b69@-15.7 2505bd49b29589b1@-14.6 fbb3cd80074af0cd@-19.4 9ebf9a6ec921bb25@-inf 0d92c3074cfb53bf@-14.0 a6f75afaca046446@-15.3
+LOCK	module/VOWEL [danger.vowel]	high	047d8de6b21e502b@-3.9 48ee88e38dd02695@-6.3 2ef507835e600f2d@7.9 bbe83318b93c09fe@-0.7 9ebf9a6ec921bb25@-inf 0ce6d59f8bafeb90@6.6 923d572726b4b44c@-0.5
+LOCK	module/FIELD [danger.field]	default	b37b3432b0c765d5@0.0 60dbb83ea8b1f535@-6.0 24cdc340f9fdff55@-6.0 8d1fc8d37ca6e420@-6.0 9ebf9a6ec921bb25@-inf d68fe4e159cdda65@-6.0 5f30be2bc990313c@-0.5
+LOCK	module/FIELD [danger.field]	low	e1614e64b23f749c@-1.9 eceae51096eab6be@-3.8 77fc29c5a33d7dd2@-3.8 c58d4eef999fd06b@-3.9 9ebf9a6ec921bb25@-inf 6f489ad88aff63a1@-7.3 5703d4d4f19d3793@1.4
+LOCK	module/FIELD [danger.field]	high	cf2a387c36d81117@-3.5 20541183e6d4aeea@-3.8 a4872d91a93bf4a7@-3.8 d425176203fb6066@-3.6 9ebf9a6ec921bb25@-inf 439e85afd0cedb94@-4.8 b8d8e1c92a8dab6e@1.1
+LOCK	module/ENSEMBLE [danger.ensemble]	default	2024dc84e0e9b4ac@-9.5 67406803d3173c33@-7.6 f0892d2da8c016c7@-6.4 19aca0d392d0c70d@-9.3 9ebf9a6ec921bb25@-inf b1e3284fdb36c4d0@-9.2 83c321862adb38da@-6.3
+LOCK	module/ENSEMBLE [danger.ensemble]	low	056c9848d80a44cb@-4.7 3dfbc10a6716961f@-7.0 c42ee867f1d568e1@-6.1 71ee3ceb5c17cdaa@-8.0 9ebf9a6ec921bb25@-inf ac1c9efe563c255a@-7.6 f2bce6c1e4250464@-5.3
+LOCK	module/ENSEMBLE [danger.ensemble]	high	6298a22a192a744d@-16.4 b9d59a948163dec8@-6.7 94d885e2bf84cfc8@-6.7 fd7da0001467e219@-9.6 9ebf9a6ec921bb25@-inf cc3e4d84066c1cc7@-8.4 8e9bfa416cf63fc8@-7.9
+LOCK	module/MOTION [danger.motion]	default	31c18afdba0da41a@-3.1 38440f216f3532c9@-6.0 3ebd3fc3f601aef9@-6.0 9ac4bb577ef3e99e@-6.0 9ebf9a6ec921bb25@-inf abe83caaa8081d05@-6.0 fc2a89cdeb591fea@-3.3
+LOCK	module/MOTION [danger.motion]	low	f57d00774ad0271a@-2.7 0970edfe228800ed@-6.0 7d163245c9b2c4fd@-6.0 5ebfbd50597e4dcd@-6.1 9ebf9a6ec921bb25@-inf 8a7c44ee5a63dccf@-6.0 98a6d15de2af6082@-1.2
+LOCK	module/MOTION [danger.motion]	high	289b7b4d4b4bd1a8@2.8 68dd7bcd3eb7c9eb@-3.2 1b876a82b2a0f4b3@-3.2 a48b5a7b02325f12@-3.2 9ebf9a6ec921bb25@-inf fddeefcfc0a2b68c@-3.2 2ab7ddbff80482f4@2.1
+LOCK	module/SWEEP [danger.sweep]	default	9d03021f605966c7@-1.8 7c05becb699ac121@-5.0 4e1a3347322cd445@-5.0 73af5de69be8e92c@-3.3 9ebf9a6ec921bb25@-inf 30722d9071ade5d5@-5.0 42a5ee582f5f3394@-0.6
+LOCK	module/SWEEP [danger.sweep]	low	3d6b5a684f173519@-1.1 dd577274c6d5d609@-5.5 a5d656b36eb17d49@-5.4 5500f3afd6275bc6@-4.4 9ebf9a6ec921bb25@-inf d449beba24ae725d@-5.5 e5b99b7225dfac5b@-0.9
+LOCK	module/SWEEP [danger.sweep]	high	f4b9d038dca17f8b@-2.4 7a66397f0dd95399@-1.5 4c442850e83b9735@-1.3 6d26a81bcf91172c@-1.0 9ebf9a6ec921bb25@-inf 7d9f50310d989870@-2.7 bb5517b74aa3b1f5@-0.4
+LOCK	module/FLANGE [danger.flange]	default	2715f5d69b28d04b@-2.7 9f9379e3502eb241@-3.4 92fa5a0ccc1853db@-3.5 f65f5bbd4b2bd99a@-4.3 9ebf9a6ec921bb25@-inf 7743d8b2943aec8c@-3.4 7f161a858f91cd60@-3.1
+LOCK	module/FLANGE [danger.flange]	low	326c3edc9ee15f27@-1.6 41e18a68602514de@-4.7 0fd0952d3fdc6a0e@-4.8 65db18f1912ba934@-5.2 9ebf9a6ec921bb25@-inf b091667f5e3ad7fc@-4.7 96dd615b79af3e5e@-1.1
+LOCK	module/FLANGE [danger.flange]	high	dbb60812f8d2b186@-3.6 ebac8f6bcd861dd9@-0.5 65c5c98854ec2e18@-0.8 2f282edb26866340@-1.7 9ebf9a6ec921bb25@-inf 3f3a68815c8cc640@-0.7 5c49c2219e5243f4@-2.8
+LOCK	module/PULSE FX [danger.pulsefx]	default	b37b3432b0c765d5@0.0 60dbb83ea8b1f535@-6.0 24cdc340f9fdff55@-6.0 cc3dee3828a787cd@-6.0 9ebf9a6ec921bb25@-inf 173a92ec3a4ac927@-6.0 9bf0449dad5a3949@-0.5
+LOCK	module/PULSE FX [danger.pulsefx]	low	b37b3432b0c765d5@0.0 60dbb83ea8b1f535@-6.0 24cdc340f9fdff55@-6.0 cc3dee3828a787cd@-6.0 9ebf9a6ec921bb25@-inf 173a92ec3a4ac927@-6.0 9bf0449dad5a3949@-0.5
+LOCK	module/PULSE FX [danger.pulsefx]	high	b37b3432b0c765d5@0.0 60dbb83ea8b1f535@-6.0 24cdc340f9fdff55@-6.0 cc3dee3828a787cd@-6.0 9ebf9a6ec921bb25@-inf 173a92ec3a4ac927@-6.0 9bf0449dad5a3949@-0.5
+LOCK	module/IR ROOM [danger.irroom]	default	c5c3a7ae5a75a9b3@-5.3 5b03e2caf4d0089c@20.7 692cfaa913a19b51@23.6 46c91f6306cb1b1f@19.0 9ebf9a6ec921bb25@-inf c1864c4bb9465e52@18.1 740e01cbdf179679@11.0
+LOCK	module/IR ROOM [danger.irroom]	low	23e5eeddead3531e@-4.7 e1a2939a597469f9@19.9 3dac9d9a473ab81e@22.8 b5397dfa5a0b2568@14.4 9ebf9a6ec921bb25@-inf 583a236d047a231c@16.5 f3dd585c821be9db@13.8
+LOCK	module/IR ROOM [danger.irroom]	high	656608833e83d387@-5.8 5fbb4faa1b93b418@28.1 e20467cfb1dab886@28.9 af35e26f2511b8bf@24.7 9ebf9a6ec921bb25@-inf a6584fe7bff604f7@25.1 a5560704b1b6f09c@16.1

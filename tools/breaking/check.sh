@@ -4,6 +4,8 @@
 # core budget); the pads' notes (C3 up) and keys (Z X C V / A S D F / Q W E R), R BREAKING PADS.
 # Builds the engine files as they are; Linux stand-ins only for os_unfair_lock, CoreGraphics and
 # the audio-file helpers. Usage: tools/breaking/check.sh [path/to/swiftc]
+# MAIN=other/main.swift OUT_DIR=dir builds the same engine around another check (tools/soundlock)
+# into dir/breaking and stops there.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 BB="$here/../../DAWBREAKER.swiftpm/Stock/BreakBoss"
@@ -16,6 +18,11 @@ for f in DSPBasics DrumSynth KitBuffers KitLibrary KnockEngine KnockParams ModeP
 done
 cp "$here/linux_stubs.swift" "$here/bench_main.swift" "$OUT/"
 cp "$here/../../DAWBREAKER.swiftpm/Stock/BreaKingPadKeys.swift" "$here/../../DAWBREAKER.swiftpm/Model/ImportLimits.swift" "$OUT/"
+if [ -n "$MAIN" ]; then
+  rm "$OUT/bench_main.swift"; cp "$MAIN" "$OUT/main.swift"
+  (cd "$OUT" && "$SWIFTC" -O -swift-version 5 *.swift -o "${OUT_DIR:?OUT_DIR is where the program goes}/breaking" 2>&1 | grep -v warning: | grep -B1 -A3 error: || true)
+  rm -rf "$OUT"; exit 0
+fi
 # R BREAKING FACE: a face pad tap goes into the track's MIDI input (it records) when BreaKing's
 # track is where the MIDI goes; its note off goes the same way; the Face 2 slider is gone.
 APP="$here/../../DAWBREAKER.swiftpm"

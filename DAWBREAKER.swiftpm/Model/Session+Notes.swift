@@ -440,10 +440,10 @@ extension Session {
     var rollLineBeats: Double { ZoomGrid.lineBeats(pointsPerBeat: editorPointsPerBeat, beatsPerBar: beatsPerBar) }
 
     /// The roll's snap in beats: its own setting, or the arrangement's when set to Main.
-    var rollSnapBeats: Double {
-        let v = editorSnap == .main ? arrangeSnap : editorSnap
-        return v.beats(beatsPerBar: beatsPerBar, lineBeats: rollLineBeats)
-    }
+    var rollSnapBeats: Double { rollSnapValue.beats(beatsPerBar: beatsPerBar, lineBeats: rollLineBeats) }
+
+    /// The roll's snap with Main resolved to the Tracks area's.
+    var rollSnapValue: SnapValue { editorSnap.resolved(main: arrangeSnap) }
 
     /// Quantize / Nudge / Swing step: the snap, or the grid line when the snap is None.
     var rollCommandStep: Double { rollSnapBeats < 1.0 / 96 ? rollLineBeats : rollSnapBeats }

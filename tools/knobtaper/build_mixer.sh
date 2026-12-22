@@ -6,6 +6,7 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 APP="$here/../../DAWBREAKER.swiftpm"
 swiftc=${SWIFTC:-swiftc}
+case "$swiftc" in */native/swiftc) ;; *) export DAW_SWIFTC="$swiftc"; swiftc="$here/../native/swiftc" ;; esac   # links the native C++ core
 OUT=$1
 awk '/^enum SendMode:/,/^}/' "$APP/Model/SendModes.swift" > "$OUT/mode.swift"
 awk '/^final class SampleBuffer/,/^}/; /^final class SampleDelay/,/^}/' "$APP/Engine/RealtimeLock.swift" > "$OUT/buf.swift"

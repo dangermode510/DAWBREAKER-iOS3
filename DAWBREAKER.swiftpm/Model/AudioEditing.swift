@@ -127,8 +127,9 @@ final class AudioEditorModel: ObservableObject {
 
     /// Snap in beats: Line / Cell follow the zoom (Bar → 1/2 → 1/4 … as you pinch in), like the
     /// arrangement; a fixed snap keeps its value.
-    func snapBeats(beatsPerBar: Double) -> Double {
-        snap.beats(beatsPerBar: beatsPerBar, lineBeats: lineBeats(beatsPerBar: beatsPerBar))
+    /// `main` is the Tracks area's snap, which Main follows.
+    func snapBeats(beatsPerBar: Double, main: SnapValue = .line) -> Double {
+        snap.resolved(main: main).beats(beatsPerBar: beatsPerBar, lineBeats: lineBeats(beatsPerBar: beatsPerBar))
     }
 
     /// Zoom time by `factor`, keeping the beat under `anchorX` (points from the lane's left
@@ -168,9 +169,11 @@ extension Session {
 
     /// Snap a song beat to the audio editor's grid.
     func audioSnap(_ beat: Double) -> Double {
-        let g = audioEditor.snapBeats(beatsPerBar: beatsPerBar)
-        return max(0, (beat / g).rounded() * g)
+        audioSnapValue.place(beat, grid: audioEditor.snapBeats(beatsPerBar: beatsPerBar, main: arrangeSnap))
     }
+
+    /// The audio editor's snap with Main resolved to the Tracks area's.
+    var audioSnapValue: SnapValue { audioEditor.snap.resolved(main: arrangeSnap) }
 
     /// The regions a command acts on: the selection, else the selected region on the track.
     func audioTargets(_ trackID: UUID) -> [Region] {

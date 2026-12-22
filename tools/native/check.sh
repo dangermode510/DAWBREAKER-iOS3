@@ -22,9 +22,9 @@ grep -q 'struct PrismSection' "$W/section.swift" || { echo "FAIL R NATIVE: Prism
 grep -q 'name: "DAWNative"' "$A/Package.swift" || { echo "FAIL R NATIVE: Package.swift needs the DAWNative C++ target"; fail=1; }
 grep -q 'SWIFT_OBJC_BRIDGING_HEADER: build/app/Sources/Native/DAWNative.h' "$here/../../xcode/project.yml" || { echo "FAIL R NATIVE: xcode/project.yml must bridge Native/DAWNative.h"; fail=1; }
 grep -q '"Native"' "$here/../../xcode/generate.py" || { echo "FAIL R NATIVE: xcode/generate.py must copy Native"; fail=1; }
-# Every check that compiles a file calling the native core links it.
-for f in "$here"/../*/check.sh; do
-  case "$f" in */native/check.sh) continue ;; esac
+# Every check (or check helper script) that compiles a file calling the native core links it.
+for f in "$here"/../*/*.sh; do
+  case "$f" in */native/*) continue ;; esac
   if grep -qE '/Engine/(DSPKit|PrismEQDSP)\.swift"' "$f" && ! grep -q 'native/swiftc' "$f"; then echo "FAIL R NATIVE: $f compiles native-core callers without tools/native/swiftc"; fail=1; fi
 done
 # Real-time rules in the native core: no allocation, locks, exceptions, I/O or threads.

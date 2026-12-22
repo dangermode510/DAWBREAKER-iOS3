@@ -650,6 +650,8 @@ struct NoteGrid: View {
     /// can scroll under a finger held at an edge and the notes keep following it.
     @State private var moveDrag: CGSize? = nil
     @State private var moveScrollStart: (beats: Double, rows: Double)? = nil
+    /// The song beat the finger grabbed the notes at (Cell moves count the cells crossed from it).
+    @State private var moveGrabBeat: Double = 0
     /// The note the finger came down on (a tap acts on it, not on the whole selection).
     @State private var pressedNote: UUID? = nil
     /// Shift was held when the touch began: a tap toggles that note in or out of the
@@ -773,7 +775,8 @@ struct NoteGrid: View {
         // One shift for the whole group, in whole grid steps: every note keeps its
         // rhythm (NoteDragShift, Model/CopyDrag.swift); notes are never snapped one by one.
         let dBeats = NoteDragShift.beats(drag: Double(t.width) / ppb, step: step,
-                                         earliestStart: originals.values.map(\.startBeats).min() ?? 0)
+                                         earliestStart: originals.values.map(\.startBeats).min() ?? 0,
+                                         snap: session.rollSnapValue, grab: moveGrabBeat)
         let dPitch = -Int((Double(t.height) / rowH).rounded())
         // Scale Lock: moved notes land on the scale's notes (they skip the rows
         // outside it), as drawn notes do.
@@ -911,7 +914,7 @@ struct NoteGrid: View {
                             // Scissors: cut the note where it was touched (on the snap). On a
                             // selected note, every selected note crossing that beat is cut too.
                             // Each piece is its own note and plays its own note-on.
-                            let cut = RollGeometry.scissorsBeat(beat(forX: g.startLocation.x), step: step) - region.startBeats + region.offsetBeats
+                            let cut = RollGeometry.scissorsBeat(beat(forX: g.startLocation.x), step: step, cell: session.rollSnapValue == .cell) - region.startBeats + region.offsetBeats
                             let ids: Set<UUID> = session.selectedNoteIDs.contains(n.id) ? session.selectedNoteIDs : [n.id]
                             session.splitNotes(ids, regionID: region.id, trackID: track.id, atContentBeat: cut)
                             drag = .done
@@ -939,6 +942,7 @@ struct NoteGrid: View {
                             heardPitches = Array(originals.values.map(\.pitch))
                             moveDrag = nil
                             moveScrollStart = (scrollBeats, scrollRows)
+                            moveGrabBeat = beat(forX: g.startLocation.x)
                             drag = .move(ids: Array(ids), originals: originals)
                         }
                     } else if action == .draw {

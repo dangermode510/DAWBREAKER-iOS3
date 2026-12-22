@@ -452,6 +452,7 @@ extension Session {
         guard let id = midiTakeTrackID ?? selectedChannelID, let ring = engine.recordRing(for: id) else { return }
         var changed = false
         let punch = project.transport.punchEnabled, punchOut = project.transport.punchOutBeats
+        let grid = inputQuantizeGrid
         ring.drain { item in
             let pitch = Int(item.data1)
             switch item.status & 0xF0 {
@@ -459,9 +460,10 @@ extension Session {
                 openRecordNotes[pitch] = (item.beat, Int(item.data2))
             case 0x80, 0x90:
                 guard let open = openRecordNotes.removeValue(forKey: pitch) else { return }
-                var end = max(item.beat, open.0 + MidiNote.minimumLengthBeats)
-                if punch { end = PunchRange.clippedEnd(start: open.0, end: end, punchOut: punchOut, minimumLength: MidiNote.minimumLengthBeats) }
-                writeRecordedNote(trackID: id, pitch: pitch, start: open.0, end: end, velocity: open.1)
+                let start = InputQuantize.start(open.0, grid: grid)
+                var end = max(item.beat + start - open.0, start + MidiNote.minimumLengthBeats)
+                if punch { end = PunchRange.clippedEnd(start: start, end: end, punchOut: punchOut, minimumLength: MidiNote.minimumLengthBeats) }
+                writeRecordedNote(trackID: id, pitch: pitch, start: start, end: end, velocity: open.1)
                 changed = true
             case 0xB0, 0xD0, 0xE0:
                 // Sustain pedal, mod wheel, any CC, pitch bend, pressure (Model/MidiControls.swift).
@@ -474,13 +476,21 @@ extension Session {
         if changed { structureVersion += 1; engine.apply(project) }
     }
 
+    /// Input Quantize's grid for this take: the main snap's length when the setting is on and the
+    /// snap is a fixed value, else nil (notes keep their played timing).
+    private var inputQuantizeGrid: Double? {
+        AppSettings.shared.inputQuantize ? arrangeSnap.inputQuantizeBeats(beatsPerBar: beatsPerBar) : nil
+    }
+
     private func closeOpenRecordNotes(atBeat: Double?) {
         guard let id = midiTakeTrackID ?? selectedChannelID, !openRecordNotes.isEmpty else { return }
         let tr = project.transport
+        let grid = inputQuantizeGrid
         for (pitch, open) in openRecordNotes {
-            var end = open.0 + 1
-            if tr.punchEnabled { end = PunchRange.clippedEnd(start: open.0, end: end, punchOut: tr.punchOutBeats, minimumLength: MidiNote.minimumLengthBeats) }
-            writeRecordedNote(trackID: id, pitch: pitch, start: open.0, end: end, velocity: open.1)
+            let start = InputQuantize.start(open.0, grid: grid)
+            var end = start + 1
+            if tr.punchEnabled { end = PunchRange.clippedEnd(start: start, end: end, punchOut: tr.punchOutBeats, minimumLength: MidiNote.minimumLengthBeats) }
+            writeRecordedNote(trackID: id, pitch: pitch, start: start, end: end, velocity: open.1)
         }
         openRecordNotes.removeAll()
         structureVersion += 1; engine.apply(project)

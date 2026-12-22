@@ -350,15 +350,20 @@ struct AudioEditorView: View {
         }
     }
 
-    private var nudgeBeats: Double { model.snapBeats(beatsPerBar: session.beatsPerBar) }
+    private var nudgeBeats: Double { model.snapBeats(beatsPerBar: session.beatsPerBar, main: session.arrangeSnap) }
     private var snapText: String { ZoomGrid.label(nudgeBeats, beatsPerBar: session.beatsPerBar) }
+    /// The Snap chip: "Line 1/16", "1/2 step", "Main Beat".
+    private var snapReadout: String {
+        model.snap.chip(resolved: session.audioSnapValue, beatsPerBar: session.beatsPerBar,
+                        lineBeats: model.lineBeats(beatsPerBar: session.beatsPerBar))
+    }
 
     private var snapMenu: some View {
-        Menu { SnapMenuItems(selection: $model.snap, includeMain: false) { $0.readout(beatsPerBar: session.beatsPerBar, lineBeats: model.lineBeats(beatsPerBar: session.beatsPerBar)) } } label: {
+        Menu { SnapMenuItems(selection: $model.snap, includeMain: true, lineBeats: model.lineBeats(beatsPerBar: session.beatsPerBar), beatsPerBar: session.beatsPerBar) } label: {
             VStack(spacing: 1) {
                 Text("Snap").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                 HStack(spacing: 3) {
-                    Text(model.snap == .line || model.snap == .cell ? snapText : model.snap.label)
+                    Text(snapReadout)
                         .font(.system(size: 14, weight: .medium)).foregroundStyle(Hardware.textPrimary)
                     Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
                 }
@@ -512,7 +517,7 @@ private struct AERuler: View {
                 ctx.fill(Path(band), with: .color(Color(red: 0.80, green: 0.74, blue: 0.30).opacity(tr.loopEnabled ? 0.95 : 0.30)))
             }
             // Ticks at the editor's own snap, like its grid (Model/Snap.swift, SnapGrid).
-            let line = SnapGrid.drawStep(model.snap, pointsPerBeat: ppb, beatsPerBar: bpb)
+            let line = SnapGrid.drawStep(session.audioSnapValue, pointsPerBeat: ppb, beatsPerBar: bpb)
             let labelEvery = Double(RulerBars.step(pointsPerBar: bpb * ppb))     // bars between numbers: 1, 2, 4, 8… (Tracks area's rule)
             let end = model.scrollBeats + Double(size.width) / ppb
             var i = Int((model.scrollBeats / line).rounded(.down))
@@ -652,7 +657,7 @@ private struct AELane: View {
 
     @ViewBuilder private var gestureBody: some View {
         ZStack(alignment: .topLeading) {
-            AEGrid(model: model, view: model.view, beatsPerBar: session.beatsPerBar)
+            AEGrid(model: model, view: model.view, beatsPerBar: session.beatsPerBar, mainSnap: session.arrangeSnap)
             let regions = (session.project.track(track.id) ?? track).sortedRegions
             ForEach(regions) { r in
                 if x(r.endBeats) > -2 && x(r.startBeats) < width + 2 {
@@ -1022,6 +1027,8 @@ private struct AEGrid: View {
     @ObservedObject var model: AudioEditorModel
     @ObservedObject var view: AEViewBox
     let beatsPerBar: Double
+    /// The Tracks area's snap, which the editor's Main follows.
+    let mainSnap: SnapValue
 
     var body: some View {
         Canvas { ctx, size in
@@ -1029,7 +1036,7 @@ private struct AEGrid: View {
             let ppb = model.pointsPerBeat
             // Lines at the editor's own snap (Smart: the zoom's grid), each a whole multiple of
             // the step so triplet lines never drift (Model/Snap.swift, SnapGrid).
-            let line = SnapGrid.drawStep(model.snap, pointsPerBeat: ppb, beatsPerBar: beatsPerBar)
+            let line = SnapGrid.drawStep(model.snap.resolved(main: mainSnap), pointsPerBeat: ppb, beatsPerBar: beatsPerBar)
             let end = model.scrollBeats + Double(size.width) / ppb
             var i = Int((model.scrollBeats / line).rounded(.down))
             while Double(i) * line <= end {
