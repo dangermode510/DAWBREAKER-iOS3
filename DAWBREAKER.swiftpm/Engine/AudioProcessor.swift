@@ -196,6 +196,13 @@ struct SmoothedValue {
     }
 
     var isSettled: Bool { settled }
+
+    /// The whole state at once: the native mixer kernels (Native/MixerStrip.cpp) step it a block
+    /// at a time with exactly `step()`'s arithmetic.
+    var state: (current: Float, target: Float, coefficient: Float, settled: Bool) {
+        get { (current, target, coefficient, settled) }
+        set { (current, target, coefficient, settled) = newValue }
+    }
 }
 
 /// A slot's processor that hears the track's note-ons for the coming block (Engine/KitCore.swift:

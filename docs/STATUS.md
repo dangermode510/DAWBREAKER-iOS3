@@ -8,6 +8,18 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-22): Mixer channel strip in the native audio core
+
+- While a fader, pan, width, input trim, mute, solo or send level is moving (by hand or by
+  automation), the channel strip now works it out in the native C++ audio core. The mix sounds
+  exactly the same, sample for sample, and the meters read the same.
+- On the test machine those moving-control paths take 7 to 15 % less of the processor than before:
+  fader automation 7 %, fader and pan together 13 %, Stereo Pan with pan and width moving 15 %,
+  a gliding send 12 %.
+- The whole mixer (trim, fader, both pan laws, mute, solo, group VCA, sends in every mode, aux
+  returns and the master) is now locked against a reference render, so a later change that alters
+  the mix in any way is caught before it ships.
+
 ## What changed (2026-12-22): Snap modes and a tidier Snap menu
 
 - Snap now has five kinds of setting, in the same order in every Snap menu (Tracks area, piano

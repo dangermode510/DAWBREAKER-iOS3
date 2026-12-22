@@ -12,16 +12,17 @@ case "$SWIFTC" in */native/swiftc) ;; *) export DAW_SWIFTC="$SWIFTC"; SWIFTC="$h
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
 fail=0
-"$SWIFTC" -O -wmo -swift-version 5 -module-name NativeCheck -o "$W/check" "$here/main.swift" "$A/Engine/DSPKit.swift"
+"$SWIFTC" -O -wmo -swift-version 5 -module-name NativeCheck -o "$W/check" "$here/main.swift" "$here/mixer.swift" "$A/Engine/DSPKit.swift" \
+  "$A/Engine/AudioProcessor.swift" "$A/Engine/Telemetry.swift" "$A/Engine/NativeMixer.swift"
 "$W/check" || fail=1
 # Build rules: SwiftPM has the C++ target, the Xcode build copies and bridges it.
 grep -q 'name: "DAWNative"' "$A/Package.swift" || { echo "FAIL R NATIVE: Package.swift needs the DAWNative C++ target"; fail=1; }
 grep -q 'SWIFT_OBJC_BRIDGING_HEADER: build/app/Sources/Native/DAWNative.h' "$here/../../xcode/project.yml" || { echo "FAIL R NATIVE: xcode/project.yml must bridge Native/DAWNative.h"; fail=1; }
 grep -q '"Native"' "$here/../../xcode/generate.py" || { echo "FAIL R NATIVE: xcode/generate.py must copy Native"; fail=1; }
-# Every check that compiles DSPKit.swift links the native core.
+# Every check that compiles a native caller (DSPKit.swift, NativeMixer.swift with AudioGraph.swift) links the core.
 for f in "$here"/../*/*.sh; do
   case "$f" in */native/*) continue ;; esac
-  if grep -q 'DSPKit.swift' "$f" && ! grep -q 'native/swiftc' "$f"; then echo "FAIL R NATIVE: $f compiles DSPKit.swift without tools/native/swiftc"; fail=1; fi
+  if grep -qE 'DSPKit.swift|NativeMixer.swift' "$f" && ! grep -q 'native/swiftc' "$f"; then echo "FAIL R NATIVE: $f compiles native callers without tools/native/swiftc"; fail=1; fi
 done
 # Real-time rules in the native core: no allocation, locks, exceptions, I/O or threads.
 if grep -nE '\b(new|delete|malloc|calloc|realloc|free|throw|try|catch|printf|std::cout|fopen|mutex|lock_guard|condition_variable|std::thread|std::vector|std::string|std::function)\b' "$A"/Native/*.cpp "$A"/Native/*.h; then

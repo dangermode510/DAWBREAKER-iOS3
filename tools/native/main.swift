@@ -105,4 +105,5 @@ func swiftCost() -> Double {
     return best / 1e9 / (Double(reps * n) / 48_000) * 100
 }
 print(String(format: "Oversampler2x stereo up + down, 256-frame blocks, %% of one core at 48 kHz: Swift %.3f %%, C++ %.3f %%", swiftCost(), cost { _, _, _ in }))
+mixerChecks()
 exit(failures == 0 ? 0 : 1)

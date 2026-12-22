@@ -15,6 +15,10 @@
 #ifndef DAW_NATIVE_H
 #define DAW_NATIVE_H
 
+#ifndef __cplusplus
+#include <stdbool.h>
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -29,6 +33,48 @@ void daw_os2x_upsample(const float *coef, float *ring, long *index,
 /// `y`: `count` base-rate samples out (23 base samples of latency).
 void daw_os2x_downsample(const float *coef, float *ring, long *index,
                          const float *in2x, float *y, long count);
+
+// MARK: Mixer channel strip (Native/MixerStrip.cpp)
+
+/// SmoothedValue's state (Engine/AudioProcessor.swift), copied in and out once per block.
+typedef struct DAWGlide {
+    float current;
+    float target;
+    float coefficient;
+    bool settled;
+} DAWGlide;
+
+/// The parts of ChannelTelemetry the fader stage feeds (Engine/Telemetry.swift).
+typedef struct DAWStripMeter {
+    float prePeakLeft, prePeakRight;
+    float peakLeft, peakRight;
+    float sumSquares, sumSquaresLeft, sumSquaresRight;
+    long sampleCount;
+} DAWStripMeter;
+
+/// Pan law for `daw_strip_fader_pan`.
+enum {
+    DAW_PAN_NONE = 0,            // pan bypassed (immersive placement): fader and mute only
+    DAW_PAN_BALANCE_REST = 1,    // Balance, pan settled: the law once per block
+    DAW_PAN_BALANCE_MOVING = 2,  // Balance, pan gliding: the law every sample
+    DAW_PAN_STEREO = 3           // Stereo Pan: each side at pan ∓ width, constant power
+};
+
+/// Input trim: `l`, `r` × the trim glide, every sample.
+void daw_strip_trim(float *l, float *r, long frames, DAWGlide *trim);
+
+/// Fader × mute/solo (`fader` × `audible`, each stepped every sample) and pan, in place, with
+/// the pre- and post-fader meters. `ramp`, when not null, gets the fader × mute gain of every
+/// sample (the Post Fader sends read it). `width` is only stepped by DAW_PAN_STEREO and `pan`
+/// only by DAW_PAN_STEREO and DAW_PAN_BALANCE_MOVING.
+void daw_strip_fader_pan(float *l, float *r, long frames, int mode,
+                         DAWGlide *fader, DAWGlide *audible, DAWGlide *pan, DAWGlide *width,
+                         float *ramp, DAWStripMeter *meter);
+
+/// An aux send while its level glides: `tl`, `tr` += (`l`, `r`) × level × `open` × (`ramp[i]`
+/// when not null, else `scale`).
+void daw_send_add(const float *l, const float *r, float *tl, float *tr, long frames,
+                  DAWGlide *level, float open, const float *ramp, float scale);
 
 #ifdef __cplusplus
 }
