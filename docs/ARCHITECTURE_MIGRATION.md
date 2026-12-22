@@ -278,10 +278,12 @@ What the audit found in the existing architecture:
    matrix, pitch, filter coefficients). Q-Sampler LP24 + drive needs an iPad reading first
    (libm `tanh` bound).
 4. **Mixer core**: done for the per-sample strip paths (above). Left: the meters' publish step and
-   `CompensationDelay`'s lines, if the Lag Finder shows them on an iPad.
+   `CompensationDelay`'s lines.
 5. **Region processing** (time stretch, `StretchEngine`) and pitch (PITCHLINE, `NoteTuneDSP`).
-6. **Metal**: start only where the Lag Finder (Settings › Smoothness) shows a view costing
-   frames on an iPad. Likely first: the waveform lanes and the piano roll grid. Shaders compiled
+6. **Metal**: goes ahead without waiting for a device reading (decided 2026-12-22: the Lag
+   Finder reading, Settings › Smoothness, is taken once ALL the architecture work is finished,
+   not before). First: the waveform lanes and the piano roll grid, the views the frame checks
+   already flag as the heaviest. Shaders compiled
    once into persistent pipeline states, instanced quads for notes and clips, redraw only on
    change.
 
@@ -290,6 +292,10 @@ unchanged (`SL_PART=` the families the kernel feeds), the checks that cover the 
 other code still calls it per sample).
 
 ## Device-only verification still needed
+
+Taken once, after ALL the architecture work is finished (no step waits on it):
+
+- The Lag Finder reading (Settings › Smoothness) while playing.
 
 - The iPad build compiles the C++ core and bridging header (GitHub Actions "Build check").
 - Apple-silicon timings (Settings › Smoothness › Stress Test) for the tube amps before and after,
