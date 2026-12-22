@@ -6,7 +6,14 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-22): SUPER SAMPLER runs on the native audio core
+
+- SUPER SAMPLER's whole sound engine (resampler, bit crusher, drive, filters, noise, gain match
+  and mix) now runs in the native audio core. It takes 9 to 22 % less processing in every mode,
+  and sounds exactly the same: every setting renders sample for sample as before.
+- Controls, presets, automation, latency and the face are unchanged.
+
+## What changed (date): short title".
 
 ## What changed (2026-12-22): Vintage faces in their true colours
 

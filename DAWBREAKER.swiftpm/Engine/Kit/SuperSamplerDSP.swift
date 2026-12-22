@@ -1,9 +1,14 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
+#if canImport(DAWNative)
+import DAWNative
+#endif
 
 // MARK: - SUPER SAMPLER: resampler, bitcrusher, filters and drive (stock Audio FX)
 //
-// Foundation only (tools/supersampler/check.sh compiles and measures it on Linux).
+// The knobs, the filter maths and each block's settings are Swift; the sample loop and its 32-frame
+// control rate are the native core's (Native/SuperSampler.cpp). tools/supersampler/check.sh measures
+// it on Linux; tools/native/check.sh holds it to the frozen Swift engine bit for bit.
 //
 // The signal, per channel:
 //   INPUT gain → PRE FILTER → three creative stages in the ORDER picked (RATE, BITS, DRIVE)
@@ -30,19 +35,6 @@ enum SuperSampler {
     static let typeID = "danger.supersampler"
     static let orders = ["RATE › BITS › DRIVE", "RATE › DRIVE › BITS", "BITS › RATE › DRIVE",
                          "BITS › DRIVE › RATE", "DRIVE › RATE › BITS", "DRIVE › BITS › RATE"]
-    /// The stage order each ORDER step runs: 0 RATE, 1 BITS, 2 DRIVE.
-    static let orderStages: [[Int]] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
-    /// `orderStages[order][slot]` without touching an array on the audio thread.
-    @inline(__always) static func stage(_ order: Int, _ slot: Int) -> Int {
-        switch order {
-        case 1: return slot == 0 ? 0 : slot == 1 ? 2 : 1
-        case 2: return slot == 0 ? 1 : slot == 1 ? 0 : 2
-        case 3: return slot == 0 ? 1 : slot == 1 ? 2 : 0
-        case 4: return slot == 0 ? 2 : slot == 1 ? 0 : 1
-        case 5: return slot == 0 ? 2 : slot == 1 ? 1 : 0
-        default: return slot
-        }
-    }
     static let filterModes = ["LOW PASS", "HIGH PASS", "BAND PASS"]
     static let slopes = ["12", "24", "36", "48", "60", "72", "84", "96"]
     static let driveModes = ["SOFT", "HARD", "TUBE", "TAPE", "FOLD", "DIGITAL", "FUZZ"]
@@ -223,11 +215,16 @@ enum SuperSampler {
 }
 
 // MARK: - Parts
+//
+// The filter section, the cascade and the glide are the native core's structs (DAWNative.h), so
+// SUPER SAMPLER's sample loop (Native/SuperSampler.cpp) runs on them directly; MEMORY, PULSE and
+// IMPACT use the same types from Swift.
 
 /// One TPT state-variable section (low, band and high outputs from one update).
-struct SVFSection {
-    private var ic1: Float = 0, ic2: Float = 0
-    private var a1: Float = 1, a2: Float = 0, a3: Float = 0, k: Float = 1.414
+typealias SVFSection = DAWSVFSection
+
+extension DAWSVFSection {
+    init() { self.init(ic1: 0, ic2: 0, a1: 1, a2: 0, a3: 0, k: 1.414) }
     mutating func set(cutoff: Double, q: Double, sampleRate: Double) {
         let g = tan(Double.pi * min(cutoff, 0.49 * sampleRate) / sampleRate)
         let kk = 1 / max(q, 0.05)
@@ -261,13 +258,15 @@ struct SVFSection {
 
 /// A cascade of up to 16 SVF sections for one channel (low pass, high pass, or band pass as a
 /// high-pass cascade into a low-pass cascade).
-struct SVFCascade {
+typealias SVFCascade = DAWSVFCascade
+
+extension DAWSVFCascade {
     static let maxSections = 16
-    private var s = (SVFSection(), SVFSection(), SVFSection(), SVFSection(), SVFSection(), SVFSection(), SVFSection(), SVFSection(),
-                     SVFSection(), SVFSection(), SVFSection(), SVFSection(), SVFSection(), SVFSection(), SVFSection(), SVFSection())
-    private(set) var count = 0
-    private(set) var highCount = 0          // the first `highCount` sections are high passes
-    private(set) var band = false           // one band-pass section
+
+    init() {
+        let z = SVFSection()
+        self.init(s: (z, z, z, z, z, z, z, z, z, z, z, z, z, z, z, z), count: 0, highCount: 0, band: false)
+    }
 
     @inline(__always) private mutating func with<R>(_ i: Int, _ body: (inout SVFSection) -> R) -> R {
         withUnsafeMutableBytes(of: &s) { raw in
@@ -330,51 +329,17 @@ struct SVFCascade {
 }
 
 /// A one-pole smoother toward a target (per-sample).
-struct Glide1 {
-    var value: Float = 0
-    var target: Float = 0
-    var coef: Float = 0.01
+typealias Glide1 = DAWGlide1
+
+extension DAWGlide1 {
+    init() { self.init(value: 0, target: 0, coef: 0.01) }
     @inline(__always) mutating func next() -> Float { value += (target - value) * coef; return value }
     mutating func snap() { value = target }
-    var resting: Bool { abs(target - value) < 1e-6 }
 }
 
-/// RATE for one channel: anti-alias → clocked sampling → interpolation → reconstruction.
-struct SampleRateReducer {
-    var aa = SVFCascade(), rec = SVFCascade()
-    /// The last six samples the clock took (h5 newest).
-    var h0: Float = 0, h1: Float = 0, h2: Float = 0, h3: Float = 0, h4: Float = 0, h5: Float = 0
-    var phase: Double = 0
-    var previousInput: Float = 0
-    var rng = AudioRandom(seed: 0x51A7)
-    var jitterStep: Double = 0
-    mutating func reset() {
-        aa.reset(); rec.reset()
-        h0 = 0; h1 = 0; h2 = 0; h3 = 0; h4 = 0; h5 = 0
-        previousInput = 0
-    }
-
-    /// Advances the clock by `step` periods for one core sample; takes a new sample at the exact
-    /// fractional crossing (linear between the last two inputs). Returns the position in the
-    /// newest period (0…1).
-    @inline(__always) mutating func clock(_ x: Float, step: Double, jitter: Double) -> Double {
-        var inc = step
-        if jitter > 0 { inc *= 1 + jitter * jitterStep }
-        phase += inc
-        while phase >= 1 {
-            phase -= 1
-            let past = min(1, max(0, phase / max(inc, 1e-9)))       // how far the crossing is behind now
-            let taken = x + (previousInput - x) * Float(past)
-            h0 = h1; h1 = h2; h2 = h3; h3 = h4; h4 = h5; h5 = taken
-            // A new random period length after each tick (jitter is per period, not per sample).
-            if jitter > 0 { jitterStep = Double(rng.bipolar()) * 0.5 }
-        }
-        previousInput = x
-        return phase
-    }
-
+extension SuperSampler {
     /// Lanczos (a = 3) weights for 64 fractional positions (65 rows, 6 weights each, normalised
-    /// to sum 1), built once per DSP; between rows the weights are interpolated.
+    /// to sum 1), built once per DSP (main thread); between rows the weights are interpolated.
     static func lanczosTable() -> UnsafeMutablePointer<Float> {
         let rows = 65
         let t = UnsafeMutablePointer<Float>.allocate(capacity: rows * 6)
@@ -390,430 +355,196 @@ struct SampleRateReducer {
         }
         return t
     }
-    @inline(__always) func sincTable(_ u: Float, _ table: UnsafeMutablePointer<Float>) -> Float {
-        let p = min(63.999, max(0, u * 64))
-        let r = Int(p), f = p - Float(r)
-        let a = table + r * 6, b = a + 6
-        let y0 = (a[0] + (b[0] - a[0]) * f) * h0 + (a[1] + (b[1] - a[1]) * f) * h1 + (a[2] + (b[2] - a[2]) * f) * h2
-        let y1 = (a[3] + (b[3] - a[3]) * f) * h3 + (a[4] + (b[4] - a[4]) * f) * h4 + (a[5] + (b[5] - a[5]) * f) * h5
-        return y0 + y1
-    }
-    @inline(__always) func hold() -> Float { h5 }
-    @inline(__always) func linear(_ u: Float) -> Float { h4 + (h5 - h4) * u }
-}
-
-/// BITS for one channel: quantiser with dither and first-order error feedback.
-struct BitReducer {
-    var error: Float = 0
-    var rng = AudioRandom(seed: 0xB175)
-    mutating func reset() { error = 0 }
-    @inline(__always) mutating func process(_ x: Float, step q: Float, truncate: Bool, dither: Int, shaping: Float,
-                                            shared: (Float, Float)?) -> Float {
-        let v = x - shaping * error
-        var d: Float = 0
-        if dither > 0 {
-            let (r1, r2) = shared ?? (rng.unit(), rng.unit())
-            d = dither == 1 ? (r1 - 0.5) * q : (r1 + r2 - 1) * q
-        }
-        let w = (v + d) / q
-        let y = (truncate ? floorf(w) : w.rounded()) * q
-        error = y - v
-        return y
-    }
 }
 
 // MARK: - The DSP
 
-/// Everything the audio thread changes, as one value: `SuperSamplerDSP` copies it into a local
-/// for each block, so no per-sample access to it pays a dynamic exclusivity check.
+/// The audio thread's state lives in one native struct (`DAWSuperSampler`); this engine works out
+/// each block's settings and filters from the knobs, then hands the block to the native core.
+/// The struct's delay rings are owned here; the oversamplers lend theirs for each block.
 struct SuperSamplerEngine {
     private typealias P = SuperSampler
-    private var hostRate: Double = 48_000
+    private(set) var s = DAWSuperSampler()
     private let osL = Oversampler2x(), osR = Oversampler2x()
-    private let wetDelayL = DelayLine(), wetDelayR = DelayLine()      // ECO / idle core: the same 23 samples
-    private let dryL = DelayLine(), dryR = DelayLine()                // MIX's dry, time-aligned
-    private var preL = SVFCascade(), preR = SVFCascade(), postL = SVFCascade(), postR = SVFCascade()
-    private var rsL = SampleRateReducer(), rsR = SampleRateReducer()
-    private var bcL = BitReducer(), bcR = BitReducer()
-    private var dcL = DCBlocker(), dcR = DCBlocker()
-    private var toneL = DAWOnePole(), toneR = DAWOnePole()
-    private var tapeL = DAWOnePole(), tapeR = DAWOnePole()
-    private var noiseRng = AudioRandom(seed: 0x0151)
-    private var pinkL = (Float(0), Float(0), Float(0)), pinkR = (Float(0), Float(0), Float(0))
-    private var hissL = DAWOnePole(), hissR = DAWOnePole()
-    private var linkRng = AudioRandom(seed: 0xD17E)
-
-    // Smoothed controls.
-    private var inGain = Glide1(), outGain = Glide1(), mixAmt = Glide1()
-    private var rsWet = Glide1(), bcWet = Glide1(), drvWet = Glide1(), preWet = Glide1(), postWet = Glide1(), noiseWet = Glide1()
-    private var logRate = Glide1(), bitsGlide = Glide1(), driveDB = Glide1(), biasGlide = Glide1(), toneGlide = Glide1()
-    private var dryLag = Glide1()
-    private var noiseGain: Float = 0
-    // Gain tracking (drive compensation and GAIN MATCH): mean squares.
-    private var drvInMS: Float = 1e-6, drvOutMS: Float = 1e-6, drvComp: Float = 1
-    private var matchInMS: Float = 1e-6, matchOutMS: Float = 1e-6, matchGain: Float = 1
-    private var drvMSCoef: Float = 0.001, matchMSCoef: Float = 0.0001
-    private var drvWant: Float = 1, matchWant: Float = 1
-
-    // Settings held between blocks.
-    private var quality = 1
-    private var fade: Float = 1, fadeTarget: Float = 1, fadeStep: Float = 0.004
-    private var pendingQuality = -1
     private struct FilterKey: Equatable { var mode = -1, freq = 0.0, res = 0.0, slope = 0, rate = 0.0 }
     private var lastPreKey = FilterKey(), lastPostKey = FilterKey()
     private var toneRate = 0.0
-    private var peakIn: Float = 0, peakOut: Float = 0, rateShown: Float = 16_000, bitsShown: Float = 12, compShown: Float = 0
-    private var idle = true
-
-    private let lanczos: UnsafeMutablePointer<Float>
+    private var rateShown: Float = 16_000, bitsShown: Float = 12, compShown: Float = 0
+    private var firstBlock = true
 
     init(lanczos: UnsafeMutablePointer<Float>) {
-        self.lanczos = lanczos
-        rsR.rng = AudioRandom(seed: 0x7E3B)
-        bcR.rng = AudioRandom(seed: 0x2C91)
+        s.lanczos = UnsafePointer(lanczos)
+        s.hostRate = 48_000
+        s.b.interp = 2; s.b.aaOn = true; s.b.aaStrength = 1; s.b.reconOn = true; s.b.noiseColor = 1; s.b.coreRate = 48_000
+        s.wetL = DAWDelay(); s.wetR = DAWDelay(); s.dryL = DAWDelay(); s.dryR = DAWDelay()
+        s.preL = SVFCascade(); s.preR = SVFCascade(); s.postL = SVFCascade(); s.postR = SVFCascade()
+        s.rsL = Self.resampler(seed: 0x51A7); s.rsR = Self.resampler(seed: 0x7E3B)
+        s.bcL = DAWSSBits(error: 0, rng: AudioRandom(seed: 0xB175).state)
+        s.bcR = DAWSSBits(error: 0, rng: AudioRandom(seed: 0x2C91).state)
+        s.dcL = DCBlocker().native; s.dcR = s.dcL
+        s.noiseRng = AudioRandom(seed: 0x0151).state; s.linkRng = AudioRandom(seed: 0xD17E).state
+        let g = Glide1()
+        s.inGain = g; s.outGain = g; s.mixAmt = g; s.rsWet = g; s.bcWet = g; s.drvWet = g; s.preWet = g; s.postWet = g; s.noiseWet = g
+        s.logRate = g; s.bitsGlide = g; s.driveDB = g; s.biasGlide = g; s.toneGlide = g; s.dryLag = g
+        s.drvInMS = 1e-6; s.drvOutMS = 1e-6; s.drvComp = 1; s.matchInMS = 1e-6; s.matchOutMS = 1e-6; s.matchGain = 1
+        s.drvMSCoef = 0.001; s.matchMSCoef = 0.0001; s.drvWant = 1; s.matchWant = 1
+        s.quality = 1; s.pendingQuality = -1; s.fade = 1; s.fadeTarget = 1; s.fadeStep = 0.004
+        s.lastRate = 0; s.lastStrength = -1; s.lastQuality = -1
+        s.rateNow = 16_000; s.bitsStep = 1.0 / 2048; s.driveGain = 2
+        s.idle = true
     }
 
+    private static func resampler(seed: UInt64) -> DAWSSResampler {
+        DAWSSResampler(aa: SVFCascade(), rec: SVFCascade(), h0: 0, h1: 0, h2: 0, h3: 0, h4: 0, h5: 0,
+                       phase: 0, previousInput: 0, rng: AudioRandom(seed: seed).state, jitterStep: 0)
+    }
+
+    /// The delay rings (main thread, when the DSP goes away).
+    mutating func free() { s.wetL.free(); s.wetR.free(); s.dryL.free(); s.dryR.free() }
+
     mutating func prepare(sampleRate: Double, maximumFrames: Int) {
-        hostRate = sampleRate
-        wetDelayL.prepare(maxSeconds: Double(P.latency + 8) / sampleRate, sampleRate: sampleRate)
-        wetDelayR.prepare(maxSeconds: Double(P.latency + 8) / sampleRate, sampleRate: sampleRate)
+        s.hostRate = sampleRate
+        s.wetL.prepare(maxSeconds: Double(P.latency + 8) / sampleRate, sampleRate: sampleRate)
+        s.wetR.prepare(maxSeconds: Double(P.latency + 8) / sampleRate, sampleRate: sampleRate)
         // Dry: the fixed latency plus up to three periods of the slowest rate.
         let maxLag = Double(P.latency + 16) / sampleRate + 3.5 / P.minRate
-        dryL.prepare(maxSeconds: maxLag, sampleRate: sampleRate)
-        dryR.prepare(maxSeconds: maxLag, sampleRate: sampleRate)
+        s.dryL.prepare(maxSeconds: maxLag, sampleRate: sampleRate)
+        s.dryR.prepare(maxSeconds: maxLag, sampleRate: sampleRate)
         let c = Float(1 - exp(-1 / (0.008 * sampleRate)))
-        inGain.coef = c; outGain.coef = c; mixAmt.coef = c; rsWet.coef = c; bcWet.coef = c; drvWet.coef = c; preWet.coef = c
-        postWet.coef = c; noiseWet.coef = c; logRate.coef = c; bitsGlide.coef = c; driveDB.coef = c; biasGlide.coef = c
-        toneGlide.coef = c; dryLag.coef = c
-        drvMSCoef = Float(1 - exp(-1 / (0.05 * sampleRate)))
-        matchMSCoef = Float(1 - exp(-1 / (0.3 * sampleRate)))
-        fadeStep = Float(1 / (0.005 * sampleRate))
-        dcL.set(cornerHz: 8, sampleRate: sampleRate); dcR.set(cornerHz: 8, sampleRate: sampleRate)
-        hissL.setLowpass(frequency: 4000, sampleRate: sampleRate); hissR.setLowpass(frequency: 4000, sampleRate: sampleRate)
+        s.inGain.coef = c; s.outGain.coef = c; s.mixAmt.coef = c; s.rsWet.coef = c; s.bcWet.coef = c; s.drvWet.coef = c; s.preWet.coef = c
+        s.postWet.coef = c; s.noiseWet.coef = c; s.logRate.coef = c; s.bitsGlide.coef = c; s.driveDB.coef = c; s.biasGlide.coef = c
+        s.toneGlide.coef = c; s.dryLag.coef = c
+        s.drvMSCoef = Float(1 - exp(-1 / (0.05 * sampleRate)))
+        s.matchMSCoef = Float(1 - exp(-1 / (0.3 * sampleRate)))
+        s.fadeStep = Float(1 / (0.005 * sampleRate))
+        s.dcL.r = DCBlocker.pole(hz: 8, sampleRate: sampleRate); s.dcR.r = s.dcL.r
+        s.hissL.a = DAWOnePole.coefficient(frequency: 4000, sampleRate: sampleRate); s.hissR.a = s.hissL.a
         reset()
     }
 
     mutating func reset() {
-        osL.reset(); osR.reset(); wetDelayL.reset(); wetDelayR.reset(); dryL.reset(); dryR.reset()
-        preL.reset(); preR.reset(); postL.reset(); postR.reset(); rsL.reset(); rsR.reset(); rsR.phase = 0
-        bcL.reset(); bcR.reset(); dcL.reset(); dcR.reset(); toneL.reset(); toneR.reset(); tapeL.reset(); tapeR.reset()
-        hissL.reset(); hissR.reset()
-        pinkL = (0, 0, 0); pinkR = (0, 0, 0)
-        drvInMS = 1e-6; drvOutMS = 1e-6; drvComp = 1; matchInMS = 1e-6; matchOutMS = 1e-6; matchGain = 1
-        drvWant = 1; matchWant = 1
-        fade = 1; fadeTarget = 1; pendingQuality = -1
-        lastPreKey = FilterKey(); lastPostKey = FilterKey(); toneRate = 0; lastResamplerKey.1 = -1
-        rsL.phase = 0; rsR.phase = 0.5
+        osL.reset(); osR.reset(); s.wetL.reset(); s.wetR.reset(); s.dryL.reset(); s.dryR.reset()
+        s.preL.reset(); s.preR.reset(); s.postL.reset(); s.postR.reset()
+        Self.reset(&s.rsL); Self.reset(&s.rsR)
+        s.bcL.error = 0; s.bcR.error = 0
+        s.dcL.x1 = 0; s.dcL.y1 = 0; s.dcR.x1 = 0; s.dcR.y1 = 0
+        s.toneL.z = 0; s.toneR.z = 0; s.tapeL.z = 0; s.tapeR.z = 0; s.hissL.z = 0; s.hissR.z = 0
+        s.pinkL = (0, 0, 0); s.pinkR = (0, 0, 0)
+        s.drvInMS = 1e-6; s.drvOutMS = 1e-6; s.drvComp = 1; s.matchInMS = 1e-6; s.matchOutMS = 1e-6; s.matchGain = 1
+        s.drvWant = 1; s.matchWant = 1
+        s.fade = 1; s.fadeTarget = 1; s.pendingQuality = -1
+        lastPreKey = FilterKey(); lastPostKey = FilterKey(); toneRate = 0; s.lastStrength = -1
+        s.rsL.phase = 0; s.rsR.phase = 0.5
         firstBlock = true
     }
-    private var firstBlock = true
+
+    /// The resampler's filters and taken samples back to silence (the clock keeps its phase).
+    private static func reset(_ r: inout DAWSSResampler) {
+        r.aa.reset(); r.rec.reset()
+        r.h0 = 0; r.h1 = 0; r.h2 = 0; r.h3 = 0; r.h4 = 0; r.h5 = 0
+        r.previousInput = 0
+    }
 
     // MARK: Per-block setup
 
-    private struct Block {
-        var order = 0
-        var rsOn = false, bcOn = false, drvOn = false, preOn = false, postOn = false, noiseOn = false
-        var interp = 2, independentClock = false, aaOn = true, aaStrength = 1.0, reconOn = true, jitter = 0.0
-        var truncate = false, dither = 0, shaping: Float = 0, bitsIndependent = false
-        var drvMode = 0, comp = true
-        var noiseColor = 1
-        var matchOn = false
-        var coreRate = 48_000.0
-    }
-    private var b = Block()
-
     private mutating func setUp(_ v: KitValues) {
+        let hostRate = s.hostRate
         let wantQuality = min(2, max(0, v.int(P.quality)))
-        if wantQuality != quality && pendingQuality < 0 { pendingQuality = wantQuality; fadeTarget = 0 }
-        b.order = min(5, max(0, v.int(P.order)))
-        b.rsOn = v.on(P.rsOn); b.bcOn = v.on(P.bcOn); b.drvOn = v.on(P.drvOn)
-        b.preOn = v.on(P.preOn); b.postOn = v.on(P.postOn); b.noiseOn = v.on(P.noiseOn)
-        b.interp = min(2, max(0, v.int(P.interp))); b.independentClock = v.int(P.clock) == 1
-        b.aaOn = v.on(P.aa); b.aaStrength = v[P.aaStrength] / 100; b.reconOn = v.on(P.recon)
-        b.jitter = min(1, max(0, v[P.jitter] / 100))
-        b.truncate = v.int(P.quant) == 1; b.dither = min(2, max(0, v.int(P.dither)))
-        b.shaping = Float(min(1, max(0, v[P.shape] / 100))) * 0.95
-        b.bitsIndependent = v.int(P.bcLink) == 1
-        b.drvMode = min(6, max(0, v.int(P.drvMode))); b.comp = v.on(P.drvComp)
-        b.noiseColor = min(2, max(0, v.int(P.noiseColor)))
-        b.matchOn = v.on(P.match)
-        b.coreRate = quality == 0 ? hostRate : 2 * hostRate
+        if wantQuality != s.quality && s.pendingQuality < 0 { s.pendingQuality = wantQuality; s.fadeTarget = 0 }
+        s.b.order = min(5, max(0, v.int(P.order)))
+        s.b.rsOn = v.on(P.rsOn); s.b.bcOn = v.on(P.bcOn); s.b.drvOn = v.on(P.drvOn)
+        s.b.preOn = v.on(P.preOn); s.b.postOn = v.on(P.postOn); s.b.noiseOn = v.on(P.noiseOn)
+        s.b.interp = min(2, max(0, v.int(P.interp))); s.b.independentClock = v.int(P.clock) == 1
+        s.b.aaOn = v.on(P.aa); s.b.aaStrength = v[P.aaStrength] / 100; s.b.reconOn = v.on(P.recon)
+        s.b.jitter = min(1, max(0, v[P.jitter] / 100))
+        s.b.truncate = v.int(P.quant) == 1; s.b.dither = min(2, max(0, v.int(P.dither)))
+        s.b.shaping = Float(min(1, max(0, v[P.shape] / 100))) * 0.95
+        s.b.bitsIndependent = v.int(P.bcLink) == 1
+        s.b.drvMode = min(6, max(0, v.int(P.drvMode))); s.b.comp = v.on(P.drvComp)
+        s.b.noiseColor = min(2, max(0, v.int(P.noiseColor)))
+        s.b.matchOn = v.on(P.match)
+        s.b.coreRate = s.quality == 0 ? hostRate : 2 * hostRate
 
-        inGain.target = powf(10, v.f(P.input) / 20)
-        outGain.target = powf(10, v.f(P.output) / 20)
-        mixAmt.target = MixLaw.wet(v.f(P.mix) / 100)      // the shared early-in MIX curve
-        rsWet.target = b.rsOn ? 1 : 0; bcWet.target = b.bcOn ? 1 : 0; drvWet.target = b.drvOn ? 1 : 0
-        preWet.target = b.preOn ? 1 : 0; postWet.target = b.postOn ? 1 : 0; noiseWet.target = b.noiseOn ? 1 : 0
-        let maxRate = min(P.maxRate, b.coreRate)
-        logRate.target = Float(log2(min(maxRate, max(P.minRate, v[P.rate]))))
-        bitsGlide.target = min(24, max(3, v.f(P.bits)))
-        driveDB.target = min(36, max(0, v.f(P.drvDrive)))
-        biasGlide.target = min(1, max(-1, v.f(P.drvBias) / 100)) * 0.5
-        toneGlide.target = min(1, max(-1, v.f(P.drvTone) / 100))
-        noiseGain = powf(10, min(-20, max(-90, v.f(P.noise))) / 20)
+        s.inGain.target = powf(10, v.f(P.input) / 20)
+        s.outGain.target = powf(10, v.f(P.output) / 20)
+        s.mixAmt.target = MixLaw.wet(v.f(P.mix) / 100)      // the shared early-in MIX curve
+        s.rsWet.target = s.b.rsOn ? 1 : 0; s.bcWet.target = s.b.bcOn ? 1 : 0; s.drvWet.target = s.b.drvOn ? 1 : 0
+        s.preWet.target = s.b.preOn ? 1 : 0; s.postWet.target = s.b.postOn ? 1 : 0; s.noiseWet.target = s.b.noiseOn ? 1 : 0
+        let maxRate = min(P.maxRate, s.b.coreRate)
+        s.logRate.target = Float(log2(min(maxRate, max(P.minRate, v[P.rate]))))
+        s.bitsGlide.target = min(24, max(3, v.f(P.bits)))
+        s.driveDB.target = min(36, max(0, v.f(P.drvDrive)))
+        s.biasGlide.target = min(1, max(-1, v.f(P.drvBias) / 100)) * 0.5
+        s.toneGlide.target = min(1, max(-1, v.f(P.drvTone) / 100))
+        s.noiseGain = powf(10, min(-20, max(-90, v.f(P.noise))) / 20)
         // The dry waits for the fixed latency plus the resampler's group delay (in host samples).
-        let target = Double(powf(2, logRate.target))
-        let lag = b.rsOn ? (P.interpolationDelay(b.interp) / target + P.resamplerFilterDelay(rate: target, aaOn: b.aaOn, strength: b.aaStrength,
-                                                                                               reconOn: b.reconOn, quality: quality, coreRate: b.coreRate)) * hostRate : 0
-        dryLag.target = Float(P.latency) + Float(lag)
+        let target = Double(powf(2, s.logRate.target))
+        let lag = s.b.rsOn ? (P.interpolationDelay(s.b.interp) / target
+                              + P.resamplerFilterDelay(rate: target, aaOn: s.b.aaOn, strength: s.b.aaStrength, reconOn: s.b.reconOn,
+                                                       quality: s.quality, coreRate: s.b.coreRate)) * hostRate : 0
+        s.dryLag.target = Float(P.latency) + Float(lag)
         if firstBlock {
-            inGain.snap(); outGain.snap(); mixAmt.snap(); rsWet.snap(); bcWet.snap(); drvWet.snap(); preWet.snap()
-            postWet.snap(); noiseWet.snap(); logRate.snap(); bitsGlide.snap(); driveDB.snap(); biasGlide.snap()
-            toneGlide.snap(); dryLag.snap()
+            s.inGain.snap(); s.outGain.snap(); s.mixAmt.snap(); s.rsWet.snap(); s.bcWet.snap(); s.drvWet.snap(); s.preWet.snap()
+            s.postWet.snap(); s.noiseWet.snap(); s.logRate.snap(); s.bitsGlide.snap(); s.driveDB.snap(); s.biasGlide.snap()
+            s.toneGlide.snap(); s.dryLag.snap()
             firstBlock = false
         }
 
-        // Filters: rebuilt only when their settings change (and while the rate glides).
+        // Filters: rebuilt only when their settings change.
         let limit = 0.45 * hostRate
         let preKey = FilterKey(mode: v.int(P.preMode), freq: v[P.preFreq], res: v[P.preRes], slope: v.int(P.preSlope), rate: hostRate)
         if preKey != lastPreKey {
             lastPreKey = preKey
-            preL.configure(mode: preKey.mode, sections: preKey.slope + 1, cutoff: preKey.freq, resonance: preKey.res / 100, sampleRate: hostRate, limit: limit)
-            preR.configure(mode: preKey.mode, sections: preKey.slope + 1, cutoff: preKey.freq, resonance: preKey.res / 100, sampleRate: hostRate, limit: limit)
+            s.preL.configure(mode: preKey.mode, sections: preKey.slope + 1, cutoff: preKey.freq, resonance: preKey.res / 100, sampleRate: hostRate, limit: limit)
+            s.preR.configure(mode: preKey.mode, sections: preKey.slope + 1, cutoff: preKey.freq, resonance: preKey.res / 100, sampleRate: hostRate, limit: limit)
         }
         let postKey = FilterKey(mode: v.int(P.postMode), freq: v[P.postFreq], res: v[P.postRes], slope: v.int(P.postSlope), rate: hostRate)
         if postKey != lastPostKey {
             lastPostKey = postKey
-            postL.configure(mode: postKey.mode, sections: postKey.slope + 1, cutoff: postKey.freq, resonance: postKey.res / 100, sampleRate: hostRate, limit: limit)
-            postR.configure(mode: postKey.mode, sections: postKey.slope + 1, cutoff: postKey.freq, resonance: postKey.res / 100, sampleRate: hostRate, limit: limit)
+            s.postL.configure(mode: postKey.mode, sections: postKey.slope + 1, cutoff: postKey.freq, resonance: postKey.res / 100, sampleRate: hostRate, limit: limit)
+            s.postR.configure(mode: postKey.mode, sections: postKey.slope + 1, cutoff: postKey.freq, resonance: postKey.res / 100, sampleRate: hostRate, limit: limit)
         }
-        if b.coreRate != toneRate {
-            toneRate = b.coreRate
-            toneL.setLowpass(frequency: 1500, sampleRate: toneRate); toneR.setLowpass(frequency: 1500, sampleRate: toneRate)
-            tapeL.setLowpass(frequency: 14_000, sampleRate: toneRate); tapeR.setLowpass(frequency: 14_000, sampleRate: toneRate)
-        }
-    }
-
-    /// Anti-alias and reconstruction for the current (gliding) rate.
-    private var lastResamplerKey = (0.0, -1.0, -1, false, false)
-    private mutating func setUpResampler(rate: Double) {
-        let key = (rate, b.aaStrength, quality, b.aaOn, b.reconOn)
-        if abs(key.0 - lastResamplerKey.0) < 0.5 && key.1 == lastResamplerKey.1 && key.2 == lastResamplerKey.2
-            && key.3 == lastResamplerKey.3 && key.4 == lastResamplerKey.4 { return }
-        lastResamplerKey = key
-        let sec = P.sections(quality: quality)
-        let limit = 0.45 * b.coreRate
-        let aaHz = min(P.antiAliasHz(rate: rate, strength: b.aaStrength), limit)
-        rsL.aa.lowPass(b.aaOn ? sec.aa : 0, cutoff: aaHz, resonance: 0, sampleRate: b.coreRate)
-        rsR.aa.lowPass(b.aaOn ? sec.aa : 0, cutoff: aaHz, resonance: 0, sampleRate: b.coreRate)
-        let recHz = min(0.45 * rate, limit)
-        rsL.rec.lowPass(b.reconOn ? sec.recon : 0, cutoff: recHz, resonance: 0, sampleRate: b.coreRate)
-        rsR.rec.lowPass(b.reconOn ? sec.recon : 0, cutoff: recHz, resonance: 0, sampleRate: b.coreRate)
-    }
-
-    // MARK: The core (one stereo sample at the core rate)
-
-    private var rateNow: Double = 16_000
-    private var bitsStep: Float = 1.0 / 2048
-    private var driveGain: Float = 2
-
-    @inline(__always) private mutating func coreSample(_ inL: Float, _ inR: Float) -> (Float, Float) {
-        var l = inL, r = inR
-        for slot in 0..<3 {
-            switch P.stage(b.order, slot) {
-            case 0:
-                let w = rsWet.next()
-                if w > 1e-5 { let (yl, yr) = rate(l, r); l += (yl - l) * w; r += (yr - r) * w }
-            case 1:
-                let w = bcWet.next()
-                if w > 1e-5 { let (yl, yr) = crush(l, r); l += (yl - l) * w; r += (yr - r) * w }
-            default:
-                let w = drvWet.next()
-                if w > 1e-5 { let (yl, yr) = drive(l, r); l += (yl - l) * w; r += (yr - r) * w }
-            }
-        }
-        return (l, r)
-    }
-
-    @inline(__always) private mutating func rate(_ l: Float, _ r: Float) -> (Float, Float) {
-        let step = rateNow / b.coreRate
-        let al = rsL.aa.process(l), ar = rsR.aa.process(r)
-        if !b.independentClock {
-            // Linked: the right side samples on exactly the left side's clock.
-            rsR.phase = rsL.phase; rsR.jitterStep = rsL.jitterStep
-        }
-        let uL = rsL.clock(al, step: step, jitter: b.jitter)
-        let uR = rsR.clock(ar, step: step, jitter: b.jitter)
-        let yl = interpolate(rsL, Float(uL)), yr = interpolate(rsR, Float(uR))
-        return (rsL.rec.process(yl), rsR.rec.process(yr))
-    }
-
-    @inline(__always) private func interpolate(_ s: SampleRateReducer, _ u: Float) -> Float {
-        switch b.interp {
-        case 0: return s.hold()
-        case 1: return s.linear(u)
-        default: return s.sincTable(u, lanczos)
-        }
-    }
-
-    @inline(__always) private mutating func crush(_ l: Float, _ r: Float) -> (Float, Float) {
-        let shared: (Float, Float)? = b.bitsIndependent || b.dither == 0 ? nil : (linkRng.unit(), linkRng.unit())
-        return (bcL.process(l, step: bitsStep, truncate: b.truncate, dither: b.dither, shaping: b.shaping, shared: shared),
-                bcR.process(r, step: bitsStep, truncate: b.truncate, dither: b.dither, shaping: b.shaping, shared: shared))
-    }
-
-    @inline(__always) private mutating func drive(_ l: Float, _ r: Float) -> (Float, Float) {
-        let bias = biasGlide.next(), tone = toneGlide.next()
-        var yl = P.shape(l * driveGain + bias, mode: b.drvMode)
-        var yr = P.shape(r * driveGain + bias, mode: b.drvMode)
-        yl = dcL.process(yl); yr = dcR.process(yr)
-        if b.drvMode == 3 { yl = tapeL.process(yl); yr = tapeR.process(yr) }
-        if abs(tone) > 1e-4 {
-            // TONE: ±6 dB tilt around 1.5 kHz.
-            let lowL = toneL.process(yl), lowR = toneR.process(yr)
-            let up = powf(2, tone), down = 1 / up
-            yl = lowL * down + (yl - lowL) * up
-            yr = lowR * down + (yr - lowR) * up
-        }
-        if b.comp {
-            // Levels per sample; the correction itself is worked out at the control rate.
-            drvInMS += ((l * l + r * r) * 0.5 - drvInMS) * drvMSCoef
-            drvOutMS += ((yl * yl + yr * yr) * 0.5 - drvOutMS) * drvMSCoef
-            drvComp += (drvWant - drvComp) * drvMSCoef
-            yl *= drvComp; yr *= drvComp
-        }
-        return (yl, yr)
-    }
-
-    @inline(__always) private static func noise(_ w: Float, color: Int, _ pink: inout (Float, Float, Float), _ hiss: inout DAWOnePole) -> Float {
-        switch color {
-        case 0: return w * 1.7320508                 // RMS = NOISE LEVEL
-        case 2: return hiss.highpass(w) * 2.59
-        default:
-            // Economy pink: three leaky integrators.
-            pink.0 = 0.99765 * pink.0 + w * 0.0990460
-            pink.1 = 0.96300 * pink.1 + w * 0.2965164
-            pink.2 = 0.57000 * pink.2 + w * 1.0526913
-            return (pink.0 + pink.1 + pink.2 + w * 0.1848) * 0.5825
+        if s.b.coreRate != toneRate {
+            toneRate = s.b.coreRate
+            s.toneL.a = DAWOnePole.coefficient(frequency: 1500, sampleRate: toneRate); s.toneR.a = s.toneL.a
+            s.tapeL.a = DAWOnePole.coefficient(frequency: 14_000, sampleRate: toneRate); s.tapeR.a = s.tapeL.a
         }
     }
 
     // MARK: Block
 
     mutating func process(_ block: StereoBlock, _ v: KitValues) {
-        let n = block.frames
-        guard n > 0 else { return }
+        guard block.frames > 0 else { return }
         setUp(v)
-        let anyStage = b.rsOn || b.bcOn || b.drvOn || rsWet.value > 1e-5 || bcWet.value > 1e-5 || drvWet.value > 1e-5
-        var pin: Float = 0, pout: Float = 0
-        var i = 0
-        while i < n {
-            let len = min(32, n - i)
-            // Control rate: every 32 host samples.
-            logRate.value += (logRate.target - logRate.value) * min(1, logRate.coef * Float(len))
-            rateNow = Double(powf(2, logRate.value))
-            setUpResampler(rate: rateNow)
-            bitsGlide.value += (bitsGlide.target - bitsGlide.value) * min(1, bitsGlide.coef * Float(len))
-            bitsStep = powf(2, 1 - bitsGlide.value)
-            driveDB.value += (driveDB.target - driveDB.value) * min(1, driveDB.coef * Float(len))
-            driveGain = powf(10, driveDB.value / 20)
-            drvWant = min(4, max(0.0625, sqrtf(max(drvInMS, 1e-10) / max(drvOutMS, 1e-10))))
-            matchWant = min(4, max(0.0625, sqrtf(max(matchInMS, 1e-10) / max(matchOutMS, 1e-10))))
-            for j in i..<(i + len) {
-                let g = inGain.next()
-                var xl = block.left[j] * g, xr = block.right[j] * g
-                pin = max(pin, max(abs(block.left[j]), abs(block.right[j])))
-                dryL.push(xl); dryR.push(xr)
-                // PRE FILTER, at the host rate ahead of the core (crossfaded in and out).
-                let pw = preWet.next()
-                if pw > 1e-5 {
-                    let fl = preL.process(xl), fr = preR.process(xr)
-                    xl += (fl - xl) * pw; xr += (fr - xr) * pw
-                }
-                var wl: Float, wr: Float
-                if !anyStage {
-                    // Idle core: a plain 23-sample delay, nothing else runs.
-                    wl = wetDelayL.read(Float(P.latency)); wr = wetDelayR.read(Float(P.latency))
-                    wetDelayL.push(xl); wetDelayR.push(xr)
-                    idle = true
-                } else if quality == 0 {
-                    let (cl, cr) = coreSample(xl, xr)
-                    wl = wetDelayL.read(Float(P.latency)); wr = wetDelayR.read(Float(P.latency))
-                    wetDelayL.push(cl); wetDelayR.push(cr)
-                    idle = false
-                } else {
-                    let (al, bl) = osL.upsample(xl), (ar, br) = osR.upsample(xr)
-                    let (c1l, c1r) = coreSample(al, ar)
-                    let (c2l, c2r) = coreSample(bl, br)
-                    wl = osL.downsample(c1l, c2l); wr = osR.downsample(c1r, c2r)
-                    // Keep the delay path warm so an idle switch lines up.
-                    wetDelayL.push(xl); wetDelayR.push(xr)
-                    idle = false
-                }
-                // POST FILTER at the host rate after the core.
-                let qw = postWet.next()
-                if qw > 1e-5 {
-                    let fl = postL.process(wl), fr = postR.process(wr)
-                    wl += (fl - wl) * qw; wr += (fr - wr) * qw
-                }
-                // NOISE (crossfaded), at the host rate.
-                let nw = noiseWet.next()
-                if nw > 1e-5 {
-                    let a = noiseRng.bipolar(), c = noiseRng.bipolar()
-                    wl += Self.noise(a, color: b.noiseColor, &pinkL, &hissL) * noiseGain * nw
-                    wr += Self.noise(c, color: b.noiseColor, &pinkR, &hissR) * noiseGain * nw
-                }
-                // GAIN MATCH: wet level follows the input level (slow, linked).
-                if b.matchOn {
-                    matchInMS += ((xl * xl + xr * xr) * 0.5 - matchInMS) * matchMSCoef
-                    matchOutMS += ((wl * wl + wr * wr) * 0.5 - matchOutMS) * matchMSCoef
-                    matchGain += (matchWant - matchGain) * matchMSCoef * 4
-                } else {
-                    matchGain += (1 - matchGain) * matchMSCoef * 4
-                }
-                wl *= matchGain; wr *= matchGain
-                // MIX against the dry, delayed by exactly what the wet took.
-                let lag = dryLag.next()
-                let dl = dryL.read(lag + 1), dr = dryR.read(lag + 1)
-                let m = mixAmt.next()
-                var yl = dl + (wl - dl) * m, yr = dr + (wr - dr) * m
-                // Quality change: a 5 ms dip so the core can change rate without a click.
-                if fade != fadeTarget || pendingQuality >= 0 {
-                    fade = fadeTarget > fade ? min(fadeTarget, fade + fadeStep) : max(fadeTarget, fade - fadeStep)
-                    if fade == 0 && pendingQuality >= 0 {
-                        quality = pendingQuality; pendingQuality = -1
-                        osL.reset(); osR.reset(); rsL.reset(); rsR.reset(); preL.reset(); preR.reset(); postL.reset(); postR.reset()
-                        lastPreKey = FilterKey(); lastPostKey = FilterKey(); toneRate = 0
-                        lastResamplerKey.1 = -1
-                        b.coreRate = quality == 0 ? hostRate : 2 * hostRate
-                        fadeTarget = 1
-                    }
-                    yl *= fade; yr *= fade
-                }
-                let og = outGain.next()
-                yl *= og; yr *= og
-                block.left[j] = yl.isFinite ? yl : 0
-                block.right[j] = yr.isFinite ? yr : 0
-                pout = max(pout, max(abs(block.left[j]), abs(block.right[j])))
-            }
-            i += len
+        let quality = s.quality
+        s.osL = osL.native; s.osR = osR.native
+        daw_ss_run(&s, block.left, block.right, block.frames)
+        osL.native = s.osL; osR.native = s.osR
+        if s.quality != quality {
+            // The core changed rate inside the block: every filter is worked out again next block.
+            lastPreKey = FilterKey(); lastPostKey = FilterKey(); toneRate = 0
         }
-        peakIn = pin; peakOut = pout
-        rateShown = Float(rateNow); bitsShown = bitsGlide.value
-        compShown = b.drvOn ? 20 * log10f(max(drvComp, 1e-6)) : 0
+        rateShown = Float(s.rateNow); bitsShown = s.bitsGlide.value
+        compShown = s.b.drvOn ? 20 * log10f(max(s.drvComp, 1e-6)) : 0
     }
 
     func meter(_ out: UnsafeMutablePointer<Float>) {
-        out[0] = peakIn; out[1] = peakOut; out[2] = rateShown; out[3] = bitsShown; out[4] = compShown
-        out[5] = 20 * log10f(max(matchGain, 1e-6)); out[6] = idle ? 0 : 1; out[7] = Float(quality)
+        out[0] = s.peakIn; out[1] = s.peakOut; out[2] = rateShown; out[3] = bitsShown; out[4] = compShown
+        out[5] = 20 * log10f(max(s.matchGain, 1e-6)); out[6] = s.idle ? 0 : 1; out[7] = Float(s.quality)
     }
 }
 
 final class SuperSamplerDSP: KitEffectDSP {
-    private let lanczos = SampleRateReducer.lanczosTable()
+    private let lanczos = SuperSampler.lanczosTable()
     private var engine: SuperSamplerEngine
     var latencySamples: Int { SuperSampler.latency }
     var silentTailSeconds: Double { 0.05 }
 
     init() { engine = SuperSamplerEngine(lanczos: lanczos) }
-    deinit { lanczos.deallocate() }
+    deinit { engine.free(); lanczos.deallocate() }
 
     func prepare(sampleRate: Double, maximumFrames: Int) { engine.prepare(sampleRate: sampleRate, maximumFrames: maximumFrames) }
     func reset() { engine.reset() }
-    func process(_ block: StereoBlock, _ v: KitValues) {
-        var e = engine
-        e.process(block, v)
-        engine = e
-    }
+    func process(_ block: StereoBlock, _ v: KitValues) { engine.process(block, v) }
     func meter(_ out: UnsafeMutablePointer<Float>) { engine.meter(out) }
 }

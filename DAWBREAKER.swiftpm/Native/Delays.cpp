@@ -19,29 +19,15 @@ namespace {
 using daw::smin;
 using daw::smax;
 using daw::tanhFast;
+using daw::bipolar;
+using daw::push;
+using daw::read;
 
 using F2 = daw_f2;
 
 inline F2 splat(float x) noexcept { return F2{x, x}; }
 /// Glide.next.
 inline float next(DAWRamp &g, float k) noexcept { g.value += (g.target - g.value) * k; return g.value; }
-
-/// DelayLine.push / read.
-inline void push(DAWDelay &d, float x) noexcept {
-    d.buffer[d.write] = x;
-    d.write += 1;
-    if (d.write >= d.capacity) d.write = 0;
-}
-inline float read(const DAWDelay &d, float delay) noexcept {
-    const float at = smax(1, smin(delay, static_cast<float>(d.capacity - 2)));
-    const long i = static_cast<long>(at);
-    const float frac = at - static_cast<float>(i);
-    long i0 = d.write - i;
-    if (i0 < 0) i0 += d.capacity;
-    long i1 = i0 - 1;
-    if (i1 < 0) i1 += d.capacity;
-    return d.buffer[i0] + (d.buffer[i1] - d.buffer[i0]) * frac;
-}
 
 /// CrossfadeTap.read (with the `set` it calls once a fade lands while a newer time waits).
 inline float tapRead(DAWCrossfadeTap &t, const DAWDelay &line, float fadeStep) noexcept {
@@ -77,13 +63,6 @@ inline float biquadMono(daw_biquad &q, float x) noexcept {
     const float y = q.b0 * x + q.b1 * q.x1 + q.b2 * q.x2 - q.a1 * q.y1 - q.a2 * q.y2;
     q.x2 = q.x1; q.x1 = x; q.y2 = q.y1; q.y1 = y;
     return y;
-}
-
-/// AudioRandom.bipolar: xorshift64*, the top 24 bits as −1 … 1.
-inline float bipolar(unsigned long long &state) noexcept {
-    state ^= state >> 12; state ^= state << 25; state ^= state >> 27;
-    const unsigned long long r = state * 0x2545F4914F6CDD1DULL;
-    return static_cast<float>(static_cast<int>(static_cast<long long>(r) >> 40)) * (1.0f / 8388608.0f);
 }
 
 }  // namespace

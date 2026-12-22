@@ -336,9 +336,9 @@ What the audit found in the existing architecture:
   1.652 → 1.015, OVERSCREAM 1.114 → 0.495, SAT-X 1.855 → 1.264. Instruction counts (callgrind,
   one second of audio, noise-free): VINTAGE TUBE 362.1M → 318.3M (−12 %), GRAPHIC 136.6M → 122.7M
   (−10 %), CONSOLE 116.9M → 113.6M (−3 %), MIC CHECK 94.48M → 94.32M (−0.2 %).
-- **SUPER SAMPLER stays on its per-sample path**: its block form was bit-identical but measured
-  149.2M against 147.2M instructions (+1.4 %), because its core is still Swift; it moves when
-  that core is ported. Never slower wins.
+- **SUPER SAMPLER stayed on its per-sample path** here: its block form was bit-identical but measured
+  149.2M against 147.2M instructions (+1.4 %), because its core was still Swift. Its whole core
+  moved later the same day (below).
 - **Checks run**: tools/native, tools/soundlock (`modules stock`), tools/miccheck,
   tools/supersampler, tools/kit, tools/emulation, tools/vintagecomp, tools/uicalls, tools/names
   and the other checks compiling the touched files. Failing the same way on plain main, so not
@@ -425,10 +425,48 @@ What the audit found in the existing architecture:
 - **Not measured yet**: frame time and CPU on an iPad (Settings › Smoothness, Lag Finder), and the
   real GPU's output against the old Canvas on screen. The iPad build check compiles the shaders.
 
+### SUPER SAMPLER's whole core (2026-12-22)
+
+- **What moved**: `Native/SuperSampler.cpp` `daw_ss_run`, the effect's entire sample loop: input
+  gain, PRE FILTER, the core (RATE: anti-alias, the jittered clock, hold / linear / Lanczos
+  interpolation, reconstruction; BITS: dither, rounding or truncation, noise shaping; DRIVE: the
+  seven curves, DC blocker, TAPE's top end, TONE tilt, compensation) in the ORDER picked, at the
+  host rate (ECO) or twice it through Oversampler2x one sample at a time, POST FILTER, NOISE (white,
+  pink, hiss), GAIN MATCH, the aligned MIX, the QUALITY dip and its in-block switch, OUTPUT, and the
+  32-frame control rate (rate, bit and drive glides, the resampler's filters, the level trackers'
+  gains). One call per block.
+- **State**: one C struct, `DAWSuperSampler` (DAWNative.h), held by `SuperSamplerEngine`. Its delay
+  rings are `DAWDelay`s the engine allocates; the oversamplers lend their rings per block
+  (`Oversampler2x.native`). `SVFSection`, `SVFCascade` and `Glide1` are now typealiases of the C
+  structs `DAWSVFSection`, `DAWSVFCascade`, `DAWGlide1`, so MEMORY, PULSE and IMPACT keep using them
+  from Swift unchanged. The Swift engine keeps the knobs → settings step, the PRE / POST filter
+  design and the tone poles; after a block that switched QUALITY it marks those for a rebuild, as
+  the Swift loop did. `SampleRateReducer`, `BitReducer`, `SuperSampler.stage` / `orderStages` and the
+  Swift sample loop are gone.
+- **Speed**: both channels' filter cascades (anti-alias, reconstruction, PRE, POST) run side by
+  side as two lanes (`daw_f2`); the two sides are always set alike, so one side's coefficients
+  serve both. Shared helpers moved to headers: `Native/Oversampler2x.h` (one-sample up / down, used
+  by the block calls too) and `DSPMath.h` (`push` / `read` for DelayLine memory, `bipolar` / `unit`;
+  the copies in Delays.cpp and Reverb.cpp are gone).
+- **Proof**: `tools/native/supersampler.swift` freezes the Swift engine as it was; R NATIVE renders
+  it beside the app's on defaults and 240 seeded random settings, each changing to a second
+  setting halfway (QUALITY dips, stage crossfades), at 44.1 / 48 / 96 kHz in uneven blocks:
+  1,928 of 1,928 renders bit-identical, outputs and meters. A 0.004 % change to one noise constant
+  made 592 of them differ, so the comparison bites. Sound lock `modules` 303/303 and `stock`
+  251/251 unchanged.
+- **Cost** (callgrind, 10 s of stereo noise at 48 kHz in 256-frame blocks, whole program):
+  defaults (RATE, HIGH) 1,214M → 945M instructions (−22 %); every core stage, HIGH 1,439M → 1,195M
+  (−17 %); everything on, ULTRA 1,901M → 1,549M (−18 %); ECO with DRIVE 580M → 528M (−9 %); idle
+  core 265M → 239M (−10 %). tools/supersampler CPU line, run alone, old main then new, twice:
+  everything on 1.48 / 1.62 % → 1.29 / 1.35 % of one core; defaults 0.51 / 0.63 % → 0.60 / 0.56 %
+  (inside this box's noise).
+- **Checks run**: tools/native, tools/soundlock (`modules stock`), tools/supersampler, tools/memoryfx,
+  tools/pulse, tools/impact, tools/uicalls, tools/names, tools/typenames. The supersampler CPU line
+  went over 2 % only while other checks ran beside it (2.17–2.46 %); alone it passes, as above.
+
 ## Next steps (in order)
 
-1. ~~**Per-sample oversampling users**~~ done (Saturation above), except SUPER SAMPLER, which
-   waits for its core's port.
+1. ~~**Per-sample oversampling users**~~ done (Saturation above; SUPER SAMPLER's whole core above).
 2. ~~**Shared filters**~~ done (Stage 3 above), and the filters inside the amps, reverb rooms and
    delays (above). Left: the kit delays, REVERSE, the cabinet mic chain, JAZZ AMP's spring.
 3. **Instrument voices**: the audio loops and MS26's control tick are done (above). Left:

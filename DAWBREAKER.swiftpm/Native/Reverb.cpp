@@ -20,25 +20,8 @@ namespace {
 
 using daw::smin;
 using daw::smax;
-
-/// DelayLine.push.
-inline void push(DAWDelay &d, float x) noexcept {
-    d.buffer[d.write] = x;
-    d.write += 1;
-    if (d.write >= d.capacity) d.write = 0;
-}
-
-/// DelayLine.read: `delay` samples back, linear interpolation.
-inline float read(const DAWDelay &d, float delay) noexcept {
-    const float at = smax(1, smin(delay, static_cast<float>(d.capacity - 2)));
-    const long i = static_cast<long>(at);
-    const float frac = at - static_cast<float>(i);
-    long i0 = d.write - i;
-    if (i0 < 0) i0 += d.capacity;
-    long i1 = i0 - 1;
-    if (i1 < 0) i1 += d.capacity;
-    return d.buffer[i0] + (d.buffer[i1] - d.buffer[i0]) * frac;
-}
+using daw::push;
+using daw::read;
 
 /// EarlyReflections' taps: (ms at size 1, gain), left and right.
 constexpr float kTapsL[6][2] = {{4.3f, 0.84f}, {9.7f, 0.66f}, {15.1f, 0.58f}, {21.9f, 0.47f}, {29.3f, 0.36f}, {37.9f, 0.27f}};
