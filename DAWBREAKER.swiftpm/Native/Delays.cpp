@@ -20,24 +20,30 @@ namespace {
 using namespace daw;
 using Biquad = BiquadLanes;
 
-/// ReverseReader's crossfade window: 0 at the seams, 1 in the middle.
-inline float window(float p, float len, float f) noexcept {
-    const float t = p / len;
-    return t < f ? t / f : (t > 1 - f ? (1 - t) / f : 1);
+using F4 = daw_f4;
+using I4 = int __attribute__((ext_vector_type(4)));
+
+/// Lane by lane: `a` where `m` is set, else `b`.
+inline F4 pick(I4 m, F4 a, F4 b) noexcept {
+    return __builtin_bit_cast(F4, (__builtin_bit_cast(I4, a) & m) | (__builtin_bit_cast(I4, b) & ~m));
 }
 
-/// ReverseReader.process.
-inline float reverseHead(DAWReverseHead &h, float x, bool frozen) noexcept {
+/// ReverseReader's crossfade window (0 at the seams, 1 in the middle) for four heads at once:
+/// each lane does the scalar `t = p / len; t < f ? t / f : (t > 1 − f ? (1 − t) / f : 1)`.
+inline F4 windows(F4 p, F4 len, F4 f) noexcept {
+    const F4 t = p / len;
+    const F4 one = 1;
+    const F4 w = pick(t > one - f, (one - t) / f, one);
+    return pick(t < f, t / f, w);
+}
+
+/// ReverseReader.process up to its reads: the input in (unless frozen), both heads forward.
+inline void advance(DAWReverseHead &h, float x, bool frozen) noexcept {
     if (!frozen) push(h.line, x);
     h.posA += 1;
     if (h.posA >= h.lenA) { h.posA = 0; h.lenA = smax(64, h.lengthTarget); }
     h.posB += 1;
     if (h.posB >= h.lenB) { h.posB = 0; h.lenB = smax(64, h.lengthTarget); }
-    // Each head reads from 2·pos back: backwards through the input at normal speed.
-    const float a = read(h.line, 1 + 2 * h.posA), b = read(h.line, 1 + 2 * h.posB);
-    const float f = smax(0.02f, h.fade);
-    const float wa = window(h.posA, h.lenA, f), wb = window(h.posB, h.lenB, f);
-    return (a * wa + b * wb) / smax(0.5f, wa + wb);
 }
 
 }  // namespace
@@ -105,14 +111,24 @@ extern "C" void daw_tape_echo_run(DAWTapeEcho *t, float *__restrict left, float 
 extern "C" void daw_reverse_run(DAWReverse *v, float *__restrict left, float *__restrict right, long n) {
     DAWReverse s = *v;
     const bool frozen = s.freeze;
+    const float fadeL = smax(0.02f, s.l.fade), fadeR = smax(0.02f, s.r.fade);
+    const F4 fade = {fadeL, fadeL, fadeR, fadeR};
     for (long i = 0; i < n; ++i) {
         const float f = next(s.feedback, 0.03f), lo = next(s.low, 0.03f), hi = next(s.high, 0.03f), g = next(s.output, 0.03f);
         const float xl = left[i], xr = right[i];
-        float wl = reverseHead(s.l, xl + s.lastL * f, frozen);
-        float wr = reverseHead(s.r, xr + s.lastR * f, frozen);
+        advance(s.l, xl + s.lastL * f, frozen);
+        advance(s.r, xr + s.lastR * f, frozen);
+        // Each head reads from 2·pos back: backwards through the input at normal speed.
+        const float al = read(s.l.line, 1 + 2 * s.l.posA), bl = read(s.l.line, 1 + 2 * s.l.posB);
+        const float ar = read(s.r.line, 1 + 2 * s.r.posA), br = read(s.r.line, 1 + 2 * s.r.posB);
+        const F4 w = windows(F4{s.l.posA, s.l.posB, s.r.posA, s.r.posB}, F4{s.l.lenA, s.l.lenB, s.r.lenA, s.r.lenB}, fade);
+        const F2 mixed = {al * w.x + bl * w.y, ar * w.z + br * w.w};
+        const F2 weight = {smax(0.5f, w.x + w.y), smax(0.5f, w.z + w.w)};
+        const F2 heads = mixed / weight;
+        float wl = heads.x, wr = heads.y;
         s.lastL = wl; s.lastR = wr;
-        const float al = onePole(s.splitL, wl), ar = onePole(s.splitR, wr);
-        wl = al * lo + (wl - al) * hi; wr = ar * lo + (wr - ar) * hi;
+        const float sl = onePole(s.splitL, wl), sr = onePole(s.splitR, wr);
+        wl = sl * lo + (wl - sl) * hi; wr = sr * lo + (wr - sr) * hi;
         left[i] = (xl + wl) * g;
         right[i] = (xr + wr) * g;
     }

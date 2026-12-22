@@ -867,6 +867,13 @@ final class Oversampler2x {
 
     func reset() { up.update(repeating: 0, count: 2 * Oversampler2x.m); down.update(repeating: 0, count: 2 * Oversampler2x.n); upIdx = 0; downIdx = 0 }
 
+    /// The memory lent to a native kernel that oversamples inside its own sample loop (SUPER
+    /// SAMPLER): taps, rings and positions; setting it takes the positions back.
+    var native: DAWOversampler {
+        get { DAWOversampler(coef: c, up: up, down: down, upIndex: upIdx, downIndex: downIdx) }
+        set { upIdx = newValue.upIndex; downIdx = newValue.downIndex }
+    }
+
     /// Σ c[i]·(w[i·step] + w[last − i·step]) over the 12 outer taps, four running sums (they
     /// pipeline; one sum waits on itself).
     @inline(__always) private func folded(_ w: UnsafeMutablePointer<Float>, step: Int, last: Int) -> Float {

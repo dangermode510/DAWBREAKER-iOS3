@@ -197,7 +197,7 @@ LOCK	stock/Q-SAMPLER	plain low	bff46cee0e8dcce3@-46.2 0a194f8edb7a2c73@-31.9
 LOCK	stock/Q-SAMPLER	plain high	2d87196995ee62f1@-9.3 8154eaef5dec383c@-4.5
 LOCK	stock/Q-SAMPLER	engaged default	8d25735c7c9efef2@-3.1 52a62499e193ff4d@6.1
 LOCK	stock/Q-SAMPLER	engaged low	8979ec9f799ba5e5@-49.8 71033ca40f10de3f@-35.5
-LOCK	stock/Q-SAMPLER	engaged high	6f906e7c9130b61a@0.6 ea24ec62ea99fe97@4.2
+LOCK	stock/Q-SAMPLER	engaged high	6f906e7c9130b61a@0.6 a556fca0a6b79743@4.2
 LOCK	rig/PRISM EQ	selftest	4902e39c83fb1302@-4.1
 LOCK	rig/DOWNSHIFT	selftest	2445a330a83efc23@-3.7
 LOCK	rig/Q-SAMPLER	selftest	c2499c133f826b0f@-3.1

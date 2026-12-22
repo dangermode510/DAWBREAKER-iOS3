@@ -29,9 +29,9 @@ extension KnockSelfTest {
               PatternBank.styles(for: .vintage).contains("BK Editions Vol 8 Vintage") && !PatternBank.styles(for: .modern).contains("BK Editions Vol 8 Vintage") &&
               PatternBank.styles(for: .modern).contains("BK Editions Vol 5 Trap") && !PatternBank.styles(for: .vintage).contains("BK Editions Vol 5 Trap"),
               "BK Editions Vol 5-8: every loop, break, perc loop, fill and drum MIDI file of the mastery drums suites, 1 to 8 bars, each with its kick, after every older preset; Vol 8 Vintage-only (\(mastery.count))")
-        // Oct 28 (Tyrone: "each pattern bank should have a total of atleast 20 different patterns"): presets 11 to 20 of
+        // Oct 28 (every pattern bank holds at least 20 patterns): presets 11 to 20 of
         // every genre come after every older preset, Bay Area included, so no AUv3 factory preset number moves
-        // Later on Oct 28 ("lets total each pattern category to 50 patterns per category"): presets 21 to 50 after those
+        // Later on Oct 28 (50 patterns in every category): presets 21 to 50 after those
         func number(_ p: PatternPreset) -> Int { p.name.split(separator: " ").compactMap { Int($0) }.first { $0 < 100 } ?? 0 }   // DETROIT 2026 11: the 11
         // Every genre's presets 21-50 come last, presets 11-20 before them (all but West Coast, which had 20 from the start).
         let genres = wanted.count + added.count

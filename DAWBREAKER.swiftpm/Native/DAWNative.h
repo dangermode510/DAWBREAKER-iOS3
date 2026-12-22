@@ -712,6 +712,97 @@ typedef struct DAWHalo {
 
 void daw_halo_run(DAWHalo *h, float *left, float *right, long n);
 
+// MARK: SUPER SAMPLER (Native/SuperSampler.cpp)
+//
+// The whole effect's sample loop: input gain, PRE FILTER, the core (RATE, BITS, DRIVE in the
+// ORDER picked, at the host rate in ECO or twice it through the half-band oversampler), POST
+// FILTER, NOISE, GAIN MATCH, the aligned MIX, the quality-change dip and OUTPUT. The Swift engine
+// (Engine/Kit/SuperSamplerDSP.swift) owns the memory and works out each block's settings; the
+// control rate (every 32 frames: the rate, bit and drive glides, the resampler filters) runs here
+// because it reads the audio's own levels.
+
+/// One TPT state-variable section (SVFSection): its two states and coefficients.
+typedef struct DAWSVFSection {
+    float ic1, ic2, a1, a2, a3, k;
+} DAWSVFSection;
+/// Up to 16 sections for one channel (SVFCascade): the first `highCount` high passes, the rest low
+/// passes, or (`band`) one band pass.
+typedef struct DAWSVFCascade {
+    DAWSVFSection s[16];
+    long count, highCount;
+    bool band;
+} DAWSVFCascade;
+/// A one-pole glide toward `target`, stepped every sample (Glide1).
+typedef struct DAWGlide1 {
+    float value, target, coef;
+} DAWGlide1;
+/// Oversampler2x's memory (Engine/DSPKit.swift), lent for a block: the 12 outer taps, the two
+/// rings (each stored twice) and their positions.
+typedef struct DAWOversampler {
+    const float *coef;
+    float *up, *down;
+    long upIndex, downIndex;
+} DAWOversampler;
+/// RATE for one channel: anti-alias, the clock (the last six samples it took, h5 newest; its
+/// phase; the input before; jitter's generator and the period it drew), reconstruction.
+typedef struct DAWSSResampler {
+    DAWSVFCascade aa, rec;
+    float h0, h1, h2, h3, h4, h5;
+    double phase;
+    float previousInput;
+    unsigned long long rng;
+    double jitterStep;
+} DAWSSResampler;
+/// BITS for one channel: the error fed back and the dither's generator.
+typedef struct DAWSSBits {
+    float error;
+    unsigned long long rng;
+} DAWSSBits;
+/// One block's switches and settings (from the knobs).
+typedef struct DAWSSSettings {
+    long order, interp, dither, drvMode, noiseColor;
+    bool rsOn, bcOn, drvOn, preOn, postOn, noiseOn;
+    bool independentClock, aaOn, reconOn, truncate, bitsIndependent, comp, matchOn;
+    double aaStrength, jitter, coreRate;
+    float shaping;
+} DAWSSSettings;
+/// Everything the sample loop moves.
+typedef struct DAWSuperSampler {
+    DAWSSSettings b;
+    double hostRate;
+    DAWOversampler osL, osR;
+    DAWDelay wetL, wetR, dryL, dryR;     // ECO / idle core delay; MIX's dry
+    DAWSVFCascade preL, preR, postL, postR;
+    DAWSSResampler rsL, rsR;
+    DAWSSBits bcL, bcR;
+    daw_dcblock dcL, dcR;
+    daw_onepole toneL, toneR, tapeL, tapeR, hissL, hissR;
+    unsigned long long noiseRng, linkRng;
+    float pinkL[3], pinkR[3];
+    DAWGlide1 inGain, outGain, mixAmt, rsWet, bcWet, drvWet, preWet, postWet, noiseWet;
+    DAWGlide1 logRate, bitsGlide, driveDB, biasGlide, toneGlide, dryLag;
+    float noiseGain;
+    // Drive compensation and GAIN MATCH: mean squares, the gains and where they head.
+    float drvInMS, drvOutMS, drvComp, matchInMS, matchOutMS, matchGain, drvMSCoef, matchMSCoef;
+    float drvWant, matchWant;
+    // QUALITY: the one playing, the one waiting for the dip, the dip.
+    long quality, pendingQuality;
+    float fade, fadeTarget, fadeStep;
+    // The rate the resampler's filters were last worked out for, and with what.
+    double lastRate, lastStrength;
+    long lastQuality;
+    bool lastAA, lastRecon;
+    // The control rate's values.
+    double rateNow;
+    float bitsStep, driveGain;
+    float peakIn, peakOut;
+    bool idle;
+    const float *lanczos;                // 65 rows of 6 windowed-sinc weights
+} DAWSuperSampler;
+
+/// `n` frames of `left` / `right` through the effect, in place, after the block's settings are set.
+void daw_ss_run(DAWSuperSampler *s, float *left, float *right, long n);
+
 #ifdef __cplusplus
 }
 #endif

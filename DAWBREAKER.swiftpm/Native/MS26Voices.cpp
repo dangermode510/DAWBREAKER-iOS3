@@ -5,6 +5,11 @@
 // voices' controls and calls this for each control stretch of a group). The same
 // arithmetic in the same order as the Swift loop it replaced, lane for lane, so the output is
 // bit-identical (tools/soundlock ms26 part: INIT and every factory patch).
+//
+// Without FOLLOW nothing after the filters reaches the oscillators, so a stretch runs as two
+// loops (`runPlain`): oscillators, mixer and DRIVE first, then filters and amplifier. Each loop's
+// state fits in registers; the one loop with everything in it (`runGroup`, kept for FOLLOW) spilled
+// to the stack every sample.
 
 #include "DAWNative.h"
 
@@ -128,8 +133,180 @@ inline F4 sum(const F4 c[4], F4 a, F4 b, F4 n, F4 f) noexcept {
 
 inline bool isZero(F4 x) noexcept { return x[0] == 0 && x[1] == 0 && x[2] == 0 && x[3] == 0; }
 
+/// Each sample's four lanes summed, lane 0 + 1 + 2 + 3 in floats as the Swift loop did, four
+/// samples at a time (the lanes turned into rows, then the rows added in that order).
+inline F4 laneSums(const F4 *x) noexcept {
+    const F4 lo01 = __builtin_shufflevector(x[0], x[1], 0, 4, 1, 5), hi01 = __builtin_shufflevector(x[0], x[1], 2, 6, 3, 7);
+    const F4 lo23 = __builtin_shufflevector(x[2], x[3], 0, 4, 1, 5), hi23 = __builtin_shufflevector(x[2], x[3], 2, 6, 3, 7);
+    const F4 lane0 = __builtin_shufflevector(lo01, lo23, 0, 1, 4, 5);
+    const F4 lane1 = __builtin_shufflevector(lo01, lo23, 2, 3, 6, 7);
+    const F4 lane2 = __builtin_shufflevector(hi01, hi23, 0, 1, 4, 5);
+    const F4 lane3 = __builtin_shufflevector(hi01, hi23, 2, 3, 6, 7);
+    return ((lane0 + lane1) + lane2) + lane3;
+}
+
+inline float laneSum(F4 x) noexcept { return x[0] + x[1] + x[2] + x[3]; }
+
+/// Adds the stretch's lane sums into the output: `l` into `left` and `r` into `right`, or `l`
+/// into both when PAN isn't patched (`r` null).
+inline void addLanes(const F4 *l, const F4 *r, long n, double *left, double *right) noexcept {
+    long i = 0;
+    for (; i + 4 <= n; i += 4) {
+        const F4 sl = laneSums(l + i);
+        const F4 sr = r ? laneSums(r + i) : sl;
+        for (int k = 0; k < 4; ++k) {
+            left[i + k] += double(sl[k]);
+            right[i + k] += double(sr[k]);
+        }
+    }
+    for (; i < n; ++i) {
+        const double sl = double(laneSum(l[i]));
+        left[i] += sl;
+        right[i] += r ? double(laneSum(r[i])) : sl;
+    }
+}
+
+/// The longest control stretch (`MS26VoiceLanes.subBlock`).
+constexpr long kMaxStretch = 16;
+
+/// A voice without FOLLOW (nothing after the filters feeds back into the oscillators): the
+/// oscillators, mixer and DRIVE for the whole stretch first, then the filters and amplifier, then
+/// the lanes into the output. Each loop keeps its own state in registers; the arithmetic per sample
+/// is the fused loop's, in the same order. ESP OUT is silent without FOLLOW, so the audio-rate
+/// cords read the held `feedback` as the fused loop does.
+template <int A, int B>
+void runPlain(DAWMS26Group &g, long n, const Tables &tb, double *left, double *right) {
+    F4 mixedAt[kMaxStretch], vco1At[kMaxStretch], vco2At[kMaxStretch], noiseAt[kMaxStretch];
+    const F4 feedback = g.feedback;
+    const bool cordsOn = g.cordsOn;
+    const bool cordsAmpOn = cordsOn && any(g.cords.amp);
+    const bool cordsPanOn = cordsOn && any(g.cords.pan);
+    const bool keepSources = cordsAmpOn || cordsPanOn;
+    {
+        F4 lastA = g.lastA, lastB = g.lastB;
+        F4 phase1 = g.phase1, phase2 = g.phase2;
+        daw_u4 noiseState = g.noise;
+        F4 pwA = g.pwA, pwB = g.pwB, drive = g.drive;
+        const F4 dt1 = g.dt1, dt2 = g.dt2, inverseDt1 = g.inverseDt1, inverseDt2 = g.inverseDt2;
+        const F4 pwAStep = g.pwAStep, pwBStep = g.pwBStep, driveStep = g.driveStep;
+        const F4 level1 = g.level1, level2 = g.level2, ringLevel = g.ringLevel, noiseLevel = g.noiseLevel;
+        const bool everyWave = g.everyWave, noiseWave1 = g.noiseWave1, ring2 = g.ring2;
+        const bool noiseOn = g.noiseOn, driveOn = g.driveOn;
+        const bool cordsDriveOn = cordsOn && any(g.cords.drive);
+        const bool steadyA = isZero(pwAStep) && !(cordsOn && any(g.cords.pwmA));
+        const bool steadyB = isZero(pwBStep) && !(cordsOn && any(g.cords.pwmB));
+        const Pulse heldA = steadyA ? Pulse(clamp(pwA, 0.05f, 0.95f)) : Pulse();
+        const Pulse heldB = steadyB ? Pulse(clamp(pwB, 0.05f, 0.95f)) : Pulse();
+        for (long i = 0; i < n; ++i) {
+            F4 noise{};
+            if (noiseOn) {
+                daw_u4 x = noiseState;
+                x ^= x << 13;
+                x ^= x >> 17;
+                x ^= x << 5;
+                noiseState = x;
+                const F4 unit = __builtin_bit_cast(F4, (x >> 9) | 0x3F800000u);
+                noise = unit * 2.0f - 3.0f;
+            }
+            pwA += pwAStep;
+            pwB += pwBStep;
+            phase1 = wrap(phase1 + dt1);
+            phase2 = wrap(phase2 + dt2);
+            Pulse pulseA = heldA, pulseB = heldB;
+            if (!steadyA) {
+                F4 width = pwA;
+                if (cordsOn) width += sum(g.cords.pwmA, lastA, lastB, noise, feedback);
+                pulseA = Pulse(clamp(width, 0.05f, 0.95f));
+            }
+            if (!steadyB) {
+                F4 width = pwB;
+                if (cordsOn) width += sum(g.cords.pwmB, lastA, lastB, noise, feedback);
+                pulseB = Pulse(clamp(width, 0.05f, 0.95f));
+            }
+            const F4 a = wave<A>(phase1, dt1, inverseDt1, pulseA, everyWave, tb);
+            const F4 b = wave<B>(phase2, dt2, inverseDt2, pulseB, everyWave, tb);
+            const F4 vco1 = noiseWave1 ? noise : a;
+            const F4 vco2 = ring2 ? 1.0f - 2.0f * step(-(a * b)) : b;
+            lastA = vco1;
+            lastB = vco2;
+            F4 mixed = level1 * vco1;
+            mixed += level2 * vco2;
+            mixed += ringLevel * (a * b);
+            mixed += noiseLevel * noise;
+            if (driveOn) {
+                drive += driveStep;
+                F4 amount = drive;
+                if (cordsDriveOn) amount += sum(g.cords.drive, vco1, vco2, noise, feedback);
+                amount = clamp(amount, 0.0f, 1.5f);
+                const F4 push = 1.0f + amount * 6.0f;
+                const F4 makeup = 0.92f + 0.08f / (1.0f + amount);
+                const F4 driven = vtanh(mixed * push) * makeup;
+                mixed += step(amount - 0.001f) * (driven - mixed);
+            }
+            mixedAt[i] = mixed;
+            if (keepSources) { vco1At[i] = vco1; vco2At[i] = vco2; noiseAt[i] = noise; }
+        }
+        g.phase1 = phase1; g.phase2 = phase2; g.noise = noiseState;
+        g.lastA = lastA; g.lastB = lastB;
+    }
+
+    F4 outAt[kMaxStretch], rightAt[kMaxStretch];
+    const bool panOn = g.panOn;
+    {
+        F4 hp1 = g.hp1, hp2 = g.hp2, lp1 = g.lp1, lp2 = g.lp2;
+        F4 hpG = g.hpG, hpA1 = g.hpA1, hpA2 = g.hpA2, lpG = g.lpG, lpA1 = g.lpA1, lpA2 = g.lpA2;
+        const F4 hpGStep = g.hpGStep, hpA1Step = g.hpA1Step, hpA2Step = g.hpA2Step, hpK = g.hpK, hpDrive = g.hpDrive, hpOut = g.hpOut;
+        const F4 lpGStep = g.lpGStep, lpA1Step = g.lpA1Step, lpA2Step = g.lpA2Step, lpDrive = g.lpDrive, lpOut = g.lpOut;
+        F4 amp = g.amp, pan = g.pan, fade = g.fade;
+        const F4 ampStep = g.ampStep, panStep = g.panStep, fadeStep = g.fadeStep, gain = g.gain;
+        const bool fadeOn = g.fadeOn;
+        for (long i = 0; i < n; ++i) {
+            const F4 mixed = mixedAt[i];
+            hpG += hpGStep; hpA1 += hpA1Step; hpA2 += hpA2Step;
+            const F4 hv1 = hpA1 * hp1 + hpA2 * (mixed - hp2);
+            const F4 hv2 = hp2 + hpG * hv1;
+            const F4 high = mixed - hpK * hv1 - hv2;
+            hp1 = hv1;
+            hp2 = hv2;
+            const F4 afterHigh = vtanh(high * hpDrive) * hpOut;
+            lpG += lpGStep; lpA1 += lpA1Step; lpA2 += lpA2Step;
+            const F4 lv1 = lpA1 * lp1 + lpA2 * (afterHigh - lp2);
+            const F4 lv2 = lp2 + lpG * lv1;
+            lp1 = lv1;
+            lp2 = lv2;
+            const F4 filtered = vtanh(lv2 * lpDrive) * lpOut;
+            amp += ampStep;
+            F4 level = amp;
+            if (cordsAmpOn) level += sum(g.cords.amp, vco1At[i], vco2At[i], noiseAt[i], feedback);
+            level = clamp(level, 0.0f, 1.0f);
+            F4 voiceGain = gain;
+            if (fadeOn) {
+                fade += fadeStep;
+                voiceGain *= vmax(fade, F4{});
+            }
+            const F4 output = clamp(filtered * level * voiceGain, -1.0f, 1.0f);
+            if (panOn) {
+                pan += panStep;
+                F4 position = pan;
+                if (cordsPanOn) position += sum(g.cords.pan, vco1At[i], vco2At[i], noiseAt[i], feedback);
+                position = clamp(position, -1.0f, 1.0f);
+                outAt[i] = output * vmin(splat(1.0f), 1.0f - position);
+                rightAt[i] = output * vmin(splat(1.0f), 1.0f + position);
+            } else {
+                outAt[i] = output;
+            }
+        }
+        g.hp1 = hp1; g.hp2 = hp2; g.lp1 = lp1; g.lp2 = lp2;
+    }
+    addLanes(outAt, panOn ? rightAt : nullptr, n, left, right);
+}
+
 template <int A, int B>
 void runGroup(DAWMS26Group &g, long n, const Tables &tb, double *left, double *right) {
+    if (!g.espOn && n <= kMaxStretch) {
+        runPlain<A, B>(g, n, tb, left, right);
+        return;
+    }
     // Sources.
     F4 phase1 = g.phase1, phase2 = g.phase2, lastA = g.lastA, lastB = g.lastB;
     daw_u4 noiseState = g.noise;

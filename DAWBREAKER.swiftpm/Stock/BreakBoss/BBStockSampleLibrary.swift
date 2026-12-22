@@ -17,8 +17,8 @@ struct StockSampleLibrary {
         let displayName: String
     }
 
-    /// A factory pad that plays nothing: the kit came from a loop that has no such sound (Tyrone, Oct 20,
-    /// "if a kit doesnt have 12 sounds only use the amount in that loop").
+    /// A factory pad that plays nothing: the kit came from a loop that has no such sound, so a kit
+    /// with fewer than 12 sounds uses only the sounds in that loop.
     struct EmptyPad: Decodable {
         let kitID: String
         let pad: Int

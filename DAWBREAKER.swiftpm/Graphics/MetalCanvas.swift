@@ -128,7 +128,7 @@ final class MetalDrawView: UIView {
     private var packs: [DrawPack] = []
     /// Three instance buffers, used in turn; a frame takes one only when the GPU is done with it.
     private var buffers: [MTLBuffer?] = [nil, nil, nil]
-    private var next = 0
+    private var nextBuffer = 0
     private let inFlight = DispatchSemaphore(value: 3)
     /// The memoryless coverage and mask targets (tile memory only), made again only on a resize.
     private var coverage: MTLTexture?
@@ -186,12 +186,12 @@ final class MetalDrawView: UIView {
         defer { if !committed { inFlight.signal() } }
 
         let bytes = max(1, prims.count) * MemoryLayout<DrawPrim>.stride
-        if (buffers[next]?.length ?? 0) < bytes {
-            let grown = max(bytes, (buffers[next]?.length ?? 0) * 2, 64 * MemoryLayout<DrawPrim>.stride)
-            buffers[next] = core.device.makeBuffer(length: grown, options: .storageModeShared)
+        if (buffers[nextBuffer]?.length ?? 0) < bytes {
+            let grown = max(bytes, (buffers[nextBuffer]?.length ?? 0) * 2, 64 * MemoryLayout<DrawPrim>.stride)
+            buffers[nextBuffer] = core.device.makeBuffer(length: grown, options: .storageModeShared)
         }
-        guard let buffer = buffers[next] else { return }
-        next = (next + 1) % buffers.count
+        guard let buffer = buffers[nextBuffer] else { return }
+        nextBuffer = (nextBuffer + 1) % buffers.count
         if !prims.isEmpty {
             prims.withUnsafeBytes { buffer.contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
         }

@@ -220,7 +220,7 @@ enum CompFaces {
             },
             lamps: [],
             meters: [CompMeterSpec(slot: CompMeterSlot.needle, dial: "vcomp_fet_vu", rect: R(1257, 105, 370, 137),
-                                      needle: .black, needleRect: R(1285, 127, 228, 228), arch: false)])
+                                      needle: .black, needleRect: R(1272, 129, 317, 317), arch: false)])
     }()
 
     static let vca: CompFaceLayout = {
@@ -246,7 +246,7 @@ enum CompFaces {
                     CompLampSpec(slot: CompMeterSlot.lampB, rect: R(271, 115, 41, 41), on: "vcomp_vca_above_on", off: "vcomp_vca_above_off",
                                     glow: ("vcomp_vca_above_glow", R(230, 74, 123, 123)))],
             meters: [CompMeterSpec(slot: CompMeterSlot.needle, dial: "vcomp_vca_vu", rect: R(886, 130, 314, 144),
-                                      needle: .black, needleRect: R(911, 162, 222, 222), arch: false)],
+                                      needle: .black, needleRect: R(891, 173, 299, 299), arch: false)],
             sidechain: CompSidechainSpec(id: "vca.sc", rect: R(188, 312, 116, 32), nameRect: R(120, 344, 252, 22),
                                          ink: Color(red: 0.86, green: 0.84, blue: 0.80), lit: Color(red: 0.96, green: 0.30, blue: 0.22)))
     }()
@@ -276,9 +276,9 @@ enum CompFaces {
                               dark: "vcomp_redcomp_input_output_default", action: .select(1), label: "Meter input/output")],
         lamps: [],
         meters: [CompMeterSpec(slot: CompMeterSlot.needle, dial: "vcomp_redcomp_input_output_vu", rect: R(691, 77, 255, 147),
-                                  needle: .red, needleRect: R(723, 124, 198, 198), arch: true),
+                                  needle: .red, needleRect: R(707, 156, 225, 225), arch: true),
                  CompMeterSpec(slot: CompMeterSlot.needle2, dial: "vcomp_redcomp_gain_reduction_vu", rect: R(1063, 160, 255, 145),
-                                  needle: .black, needleRect: R(1180, 235, 140, 140), arch: true)],
+                                  needle: .black, needleRect: R(1082, 212, 278, 278), arch: true)],
         switches: [CompPrintedSwitch(id: "redcomp.comp", rect: R(150, 472, 300, 36), names: ["OFF", "ON"], ink: redInk, lit: redLit,
                                        title: "COMPRESSOR", fontSize: 15),
                    CompPrintedSwitch(id: "redcomp.limit", rect: R(1066, 468, 196, 36), names: ["OFF", "ON"], ink: redInk, lit: redLit,
@@ -315,7 +315,7 @@ enum CompFaces {
                               dark: "vcomp_buscomp_auto_fade_off", action: .toggle, label: "Auto fade")],
         lamps: [],
         meters: [CompMeterSpec(slot: CompMeterSlot.needle, dial: "vcomp_buscomp_gain_reduction", rect: R(142, 132, 355, 148),
-                                  needle: .black, needleRect: R(140, 153, 252, 252), arch: false)])
+                                  needle: .black, needleRect: R(118, 156, 363, 363), arch: false)])
 
     static let opto: CompFaceLayout = {
         let dial: [(Double, Double)] = [(0, -137.5), (10, -110), (20, -82), (30, -56), (40, -27.5), (50, -1), (60, 26), (70, 52.5),
@@ -786,8 +786,9 @@ private struct CompLampView: View {
     }
 }
 
-/// A meter: the dial behind its glass as the model renders it, lit (dim when the unit is dark), the
-/// needle at the angle the DSP's meter movement reports. Redraws only itself, 60 times a second at most.
+/// A meter: the dial card, lit (dim when the unit is dark), drawn from the needle's own calibration so
+/// every mark sits where the needle points for it; the needle at the angle the DSP's meter movement
+/// reports, its shadow on the card; the glass over both. Redraws only itself, 60 times a second at most.
 private struct CompNeedleView: View {
     @StateObject private var row: FaceMeterRow
     let spec: CompMeterSpec
@@ -805,17 +806,23 @@ private struct CompNeedleView: View {
         ZStack(alignment: .topLeading) {
             CompImage(name: spec.dial + (lit ? "_dial" : "_dim"))
                 .frame(width: r.width, height: r.height)
-            if spec.dial == "vcomp_opto_gain_reduction" {
-                OptoWideNeedle(angle: angle)
-                    .fill(spec.needle.gradient)
-                    .frame(width: r.width, height: r.height)
-            } else {
-                CompNeedleShape()
-                    .fill(spec.needle.gradient)
-                    .frame(width: n.width, height: n.height)
-                    .rotationEffect(.degrees(angle))
-                    .position(x: n.midX - r.minX, y: n.midY - r.minY)
+            Group {
+                if spec.dial == "vcomp_opto_gain_reduction" {
+                    OptoWideNeedle(angle: angle)
+                        .fill(spec.needle.gradient)
+                        .frame(width: r.width, height: r.height)
+                } else {
+                    CompNeedleShape()
+                        .fill(spec.needle.gradient)
+                        .frame(width: n.width, height: n.height)
+                        .rotationEffect(.degrees(angle))
+                        .position(x: n.midX - r.minX, y: n.midY - r.minY)
+                }
             }
+            // The needle stands a little off the card: its shadow falls down and right of it.
+            .shadow(color: .black.opacity(0.3), radius: 1.2, x: 1.4, y: 2.2)
+            CompImage(name: spec.dial + "_glass")
+                .frame(width: r.width, height: r.height)
         }
         .frame(width: r.width, height: r.height, alignment: .topLeading)
         .clipShape(CompWindowShape(arch: spec.arch))

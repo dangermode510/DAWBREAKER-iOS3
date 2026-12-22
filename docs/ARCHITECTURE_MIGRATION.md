@@ -265,6 +265,10 @@ What the audit found in the existing architecture:
   is in the drive cases), and they must stay libm `tanh` to keep the sound; the iPad's libm is a different implementation and its time is a
   device measurement. MS26 at 0.25 %: the Swift control tick was then 31 % of MS26's
   instructions (moved next, MS26 control code below).
+- **Fixed after the move (2026-12-22, changes the sound lock on purpose)**: a Q-Sampler steal fade
+  that ended partway through a 16-frame stretch left the rest of that stretch at full level (a
+  tick). The voice now stops on the fade's last sample. tools/qsvoices STEAL FADE measures it;
+  NOTCH STEAL and the stock lock's Q-Sampler "engaged high" were re-recorded, nothing else moved.
 
 ### MS26 control code (2026-12-22)
 
@@ -312,6 +316,45 @@ What the audit found in the existing architecture:
   instructions, so even a free control tick leaves INIT near 0.45 % here; the next gains are in
   that loop or in ticking four voices' controls in one vector, and the iPad's own reading.
 
+### MS26 voice loop in two passes (2026-12-22)
+
+- **What was slow**: `runGroup`, the one loop that does oscillators, mixer, DRIVE, both filters,
+  amplifier, FOLLOW and PAN per sample, holds about 45 vectors live. x86 has 16 vector registers,
+  so the compiler spilled about 40 of them to the stack and back every sample; the Apple-silicon
+  build spilled too (17 stack accesses per sample in the arm64 code for INIT). The filter pair
+  itself is bound by its own recurrence (state → next state, about 20 cycles a sample on x86).
+- **`runPlain`** (Native/MS26Voices.cpp): when no lane has FOLLOW on (`espOn` false), nothing
+  after the filters feeds the oscillators, so a stretch (≤ 16 frames) runs as two loops: (1)
+  noise, PWM ramps and audio-rate PWM cords, both oscillators, the mixer, DRIVE with its cords,
+  into `mixedAt[16]` (and OSC A / OSC B / NOISE per sample when AMP or PAN cords read them);
+  (2) both filters, AMP with its cords, the steal fade and PAN. Every expression and its order is
+  the fused loop's; the cords read the held `feedback` exactly as the fused loop does (ESP OUT
+  doesn't move without FOLLOW). `runGroup` stays as it was for FOLLOW.
+- **`addLanes`**: the lanes of four samples are transposed and added lane 0 + 1 + 2 + 3 in floats
+  (the same order as the per-sample sum), converted and added into the doubles; with PAN off the
+  sum is worked out once for both sides.
+- **Sound**: `tools/soundlock` ms26 701 / 701 unchanged. In that run 93 % of stretches took the
+  plain path without cords and 7 % with audio-rate cords; no factory patch in the lock turns
+  FOLLOW on, so the FOLLOW path is the unchanged one.
+- **CPU** (Linux x86 box, noisy VM):
+  - Audio loop alone: a harness links the old and new `MS26Voices.cpp` side by side and runs
+    INIT chord states captured from the bench (16-frame stretches) 4,000 times each, alternating,
+    best run: 55–60 → 41–43 cycles per sample (−26..−29 %), output and state bytes identical.
+  - tools/cpu MS26 rows, 6 alternating runs, median: INIT 0.414 → 0.322 %, Silk Chords
+    0.567 → 0.447 %, Choir Glow 0.649 → 0.500 %, Clock Drift 0.496 → 0.414 % (−17..−23 %).
+    Earlier in the session, with the box quieter, best INIT runs were 0.32 → 0.25 %.
+  - Instructions (callgrind) fell only 8 %: the gain is the stack traffic, which callgrind
+    doesn't weigh.
+  - Apple silicon (llvm-mca, apple-m1 model, arm64 build of the INIT loop): fused loop 161
+    instructions, 17 stack accesses, ~99 modelled cycles per sample; the two loops plus the sum
+    ~156 instructions, 1 stack access, ~69 modelled cycles (about −30 %). A model, not a reading.
+- **Not reached reliably**: 0.25 % for INIT. It touches 0.25 % on this box only when the box is
+  quiet; the typical figure is 0.31–0.32 %. What is left, by size: the control tick (about a third
+  of MS26 now: flat, ~740 instructions per voice per stretch, no single hot spot), then the filter
+  pair's recurrence (latency-bound; only a second group of voices in the same loop can hide it,
+  which needs the bank to hand the core up to 8 same-shape voices, and only chords of 5+ notes
+  gain). The iPad's own MS26 readout is the figure that counts.
+
 ### Saturation: tape, drive, clippers, vintage EQs, MIC CHECK (2026-12-22)
 
 - **`Native/Saturation.cpp`**: TAPE CASSETTE, DISTORTION, OVERSCREAM and SAT-X run their
@@ -336,9 +379,9 @@ What the audit found in the existing architecture:
   1.652 → 1.015, OVERSCREAM 1.114 → 0.495, SAT-X 1.855 → 1.264. Instruction counts (callgrind,
   one second of audio, noise-free): VINTAGE TUBE 362.1M → 318.3M (−12 %), GRAPHIC 136.6M → 122.7M
   (−10 %), CONSOLE 116.9M → 113.6M (−3 %), MIC CHECK 94.48M → 94.32M (−0.2 %).
-- **SUPER SAMPLER stays on its per-sample path**: its block form was bit-identical but measured
-  149.2M against 147.2M instructions (+1.4 %), because its core is still Swift; it moves when
-  that core is ported. Never slower wins.
+- **SUPER SAMPLER stayed on its per-sample path** here: its block form was bit-identical but measured
+  149.2M against 147.2M instructions (+1.4 %), because its core was still Swift. Its whole core
+  moved later the same day (below).
 - **Checks run**: tools/native, tools/soundlock (`modules stock`), tools/miccheck,
   tools/supersampler, tools/kit, tools/emulation, tools/vintagecomp, tools/uicalls, tools/names
   and the other checks compiling the touched files. Failing the same way on plain main, so not
@@ -418,8 +461,8 @@ What the audit found in the existing architecture:
   checks pass). Sound lock: modules 303/303, stock 251/251 unchanged.
 - **Cost** (tools/native, best of seven, % of one core at 48 kHz, Swift → C++; run alone): CABINET
   mic chain 1.149 → 1.038, JAZZ AMP 120 0.496 → 0.393, SPRING REVERB three springs 1.504 → 1.307,
-  REVERSE 0.167 → 0.168 (same within the box's noise; callgrind: 84.2M → 77.6M instructions,
-  −8 %), ECHO 0.147 → 0.079, OFFSET 0.040 → 0.035, TAPGRID 8 taps 1.501 → 0.767, HALO 1.865 →
+  REVERSE 0.173 → 0.154 (its four crossfade windows worked out side by side in one
+  four-lane step), ECHO 0.147 → 0.079, OFFSET 0.040 → 0.035, TAPGRID 8 taps 1.501 → 0.767, HALO 1.865 →
   1.292. CABINET by callgrind: 269.1M → 168.1M (−38 %). The first CABINET port (scalar filters per
   side) was 40 % slower; holding both sides in one two-lane filter is what made it faster.
 - **Still Swift**: the 500-series reverb tanks (`ReverbTank`, `AllpassFilter`: SPACE, PLATE,
@@ -466,15 +509,54 @@ What the audit found in the existing architecture:
 - **Not measured yet**: frame time and CPU on an iPad (Settings › Smoothness, Lag Finder), and the
   real GPU's output against the old Canvas on screen. The iPad build check compiles the shaders.
 
+### SUPER SAMPLER's whole core (2026-12-22)
+
+- **What moved**: `Native/SuperSampler.cpp` `daw_ss_run`, the effect's entire sample loop: input
+  gain, PRE FILTER, the core (RATE: anti-alias, the jittered clock, hold / linear / Lanczos
+  interpolation, reconstruction; BITS: dither, rounding or truncation, noise shaping; DRIVE: the
+  seven curves, DC blocker, TAPE's top end, TONE tilt, compensation) in the ORDER picked, at the
+  host rate (ECO) or twice it through Oversampler2x one sample at a time, POST FILTER, NOISE (white,
+  pink, hiss), GAIN MATCH, the aligned MIX, the QUALITY dip and its in-block switch, OUTPUT, and the
+  32-frame control rate (rate, bit and drive glides, the resampler's filters, the level trackers'
+  gains). One call per block.
+- **State**: one C struct, `DAWSuperSampler` (DAWNative.h), held by `SuperSamplerEngine`. Its delay
+  rings are `DAWDelay`s the engine allocates; the oversamplers lend their rings per block
+  (`Oversampler2x.native`). `SVFSection`, `SVFCascade` and `Glide1` are now typealiases of the C
+  structs `DAWSVFSection`, `DAWSVFCascade`, `DAWGlide1`, so MEMORY, PULSE and IMPACT keep using them
+  from Swift unchanged. The Swift engine keeps the knobs → settings step, the PRE / POST filter
+  design and the tone poles; after a block that switched QUALITY it marks those for a rebuild, as
+  the Swift loop did. `SampleRateReducer`, `BitReducer`, `SuperSampler.stage` / `orderStages` and the
+  Swift sample loop are gone.
+- **Speed**: both channels' filter cascades (anti-alias, reconstruction, PRE, POST) run side by
+  side as two lanes (`daw_f2`); the two sides are always set alike, so one side's coefficients
+  serve both. Shared helpers moved to headers: `Native/Oversampler2x.h` (one-sample up / down, used
+  by the block calls too) and `DSPMath.h` (`push` / `read` for DelayLine memory, `bipolar` / `unit`;
+  the copies in Delays.cpp and Reverb.cpp are gone).
+- **Proof**: `tools/native/supersampler.swift` freezes the Swift engine as it was; R NATIVE renders
+  it beside the app's on defaults and 240 seeded random settings, each changing to a second
+  setting halfway (QUALITY dips, stage crossfades), at 44.1 / 48 / 96 kHz in uneven blocks:
+  1,928 of 1,928 renders bit-identical, outputs and meters. A 0.004 % change to one noise constant
+  made 592 of them differ, so the comparison bites. Sound lock `modules` 303/303 and `stock`
+  251/251 unchanged.
+- **Cost** (callgrind, 10 s of stereo noise at 48 kHz in 256-frame blocks, whole program):
+  defaults (RATE, HIGH) 1,214M → 945M instructions (−22 %); every core stage, HIGH 1,439M → 1,195M
+  (−17 %); everything on, ULTRA 1,901M → 1,549M (−18 %); ECO with DRIVE 580M → 528M (−9 %); idle
+  core 265M → 239M (−10 %). tools/supersampler CPU line, run alone, old main then new, twice:
+  everything on 1.48 / 1.62 % → 1.29 / 1.35 % of one core; defaults 0.51 / 0.63 % → 0.60 / 0.56 %
+  (inside this box's noise).
+- **Checks run**: tools/native, tools/soundlock (`modules stock`), tools/supersampler, tools/memoryfx,
+  tools/pulse, tools/impact, tools/uicalls, tools/names, tools/typenames. The supersampler CPU line
+  went over 2 % only while other checks ran beside it (2.17–2.46 %); alone it passes, as above.
+
 ## Next steps (in order)
 
-1. ~~**Per-sample oversampling users**~~ done (Saturation above), except SUPER SAMPLER, which
-   waits for its core's port.
+1. ~~**Per-sample oversampling users**~~ done (Saturation above; SUPER SAMPLER's whole core above).
 2. ~~**Shared filters**~~ done (Stage 3 above), and the filters inside the amps, reverb rooms and
    delays, the cabinet mic chain, JAZZ AMP, SPRING REVERB, REVERSE, ECHO and the kit delays
    (above). Left: the 500-series reverb tanks (`ReverbTank`, `AllpassFilter`: SPACE, PLATE,
    SPRING), `ReverbBase`'s wet loop, SHIFT, CHORUS-1 and ENSEMBLE.
-3. **Instrument voices**: the audio loops and MS26's control tick are done (above). Left:
+3. **Instrument voices**: the audio loops, MS26's control tick and MS26's two-pass loop are done
+   (above). Optional for MS26: two groups in one loop for 5+ note chords, a vector control tick. Left:
    Q-Sampler's control stretch (LFOs, mod matrix, pitch, filter coefficients). Q-Sampler LP24 + drive needs an iPad reading first
    (libm `tanh` bound).
 4. **Mixer core**: done for the per-sample strip paths (above). Left: the meters' publish step and

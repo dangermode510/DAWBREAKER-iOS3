@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 //
 // The small building blocks the effect kernels share: delay-line reads and writes, crossfading
-// taps, glides, mono and two-lane biquads, one-poles and the audio-thread noise. Each is written
+// taps, glides, mono and two-lane biquads, one-poles. Each is written
 // to give exactly what the Swift it mirrors gives (Engine/DSPKit.swift, Engine/KitDSP.swift,
 // Catalog/Modules/FXKit.swift). Include after `#pragma clang fp contract(off)` and DSPMath.h.
 
@@ -28,24 +28,7 @@ inline float next(DAWGainRamp &g) noexcept {
     return g.value;
 }
 
-/// DelayLine.push (and KitDelay.push: the same ring).
-inline void push(DAWDelay &d, float x) noexcept {
-    d.buffer[d.write] = x;
-    d.write += 1;
-    if (d.write >= d.capacity) d.write = 0;
-}
-
-/// DelayLine.read: `delay` samples back, linear interpolation.
-inline float read(const DAWDelay &d, float delay) noexcept {
-    const float at = smax(1, smin(delay, static_cast<float>(d.capacity - 2)));
-    const long i = static_cast<long>(at);
-    const float frac = at - static_cast<float>(i);
-    long i0 = d.write - i;
-    if (i0 < 0) i0 += d.capacity;
-    long i1 = i0 - 1;
-    if (i1 < 0) i1 += d.capacity;
-    return d.buffer[i0] + (d.buffer[i1] - d.buffer[i0]) * frac;
-}
+// DelayLine push / read and the audio-thread noise (bipolar) are in DSPMath.h.
 
 /// KitDelay.read: `delay` samples back (at least 1), Hermite.
 inline float kitRead(const DAWDelay &d, float delay) noexcept {
@@ -124,12 +107,6 @@ struct BiquadLanes {
     }
 };
 
-/// AudioRandom.bipolar: xorshift64*, the top 24 bits as −1 … 1.
-inline float bipolar(unsigned long long &state) noexcept {
-    state ^= state >> 12; state ^= state << 25; state ^= state >> 27;
-    const unsigned long long r = state * 0x2545F4914F6CDD1DULL;
-    return static_cast<float>(static_cast<int>(static_cast<long long>(r) >> 40)) * (1.0f / 8388608.0f);
-}
 
 }  // namespace daw
 
