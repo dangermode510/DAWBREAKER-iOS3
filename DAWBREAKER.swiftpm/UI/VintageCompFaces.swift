@@ -6,19 +6,18 @@ import GameController
 
 // MARK: - OPTO, FET, VCA, BUS COMP and RED COMP: the hardware faces
 //
-// Each face is its supplied faceplate (Resources/VintageComp/vcomp_<unit>_plate.jpg, the model
-// names painted out and the Danger Audio name printed in) with every moving part a separate layer
-// placed in the plate's own pixels. The window has the plate's shape (WindowPlate), so the plate
+// Each face is its faceplate (Resources/VintageComp/vcomp_<unit>_plate.png, rendered from the
+// hardware model with every moving part taken out, transparent outside the panel and through its
+// rack holes) with every moving part a separate layer placed in the plate's own pixels. The window has the plate's shape (WindowPlate), so the plate
 // fills it edge to edge at any size.
 //
-// Knobs: a spun-metal knob's body stays still, lit as the room lights it, and only its pointer
-// turns (`<part>_body` / `<part>_pointer`, cut from the supplied knob art); RED COMP's caps keep
-// their reflections still while the dot turns; OPTO's moulded knobs turn whole about the art's
-// own pivot. Each knob reads its printed scale: the angle of every printed mark (measured on the
-// art), so the pointer lands on the number the sound is at. Stepped controls (BUS COMP's ATTACK /
-// RELEASE / RATIO, RED COMP's RATIO, OPTO's meter switch) click from mark to mark. Every knob
-// turns with Console E's weight: 450 pt of drag on the screen for the whole sweep, whatever the
-// window's size.
+// Knobs: each knob is one picture of the whole moving assembly (cap, skirt and pointer together,
+// rendered from the hardware model on true transparency) that turns about the knob's pivot; its
+// contact shadow is a separate picture that stays put, as the light does. Each knob reads its printed
+// scale: the angle of every printed mark (measured on the art), so the pointer lands on the number the
+// sound is at. Stepped controls (BUS COMP's ATTACK / RELEASE / RATIO, RED COMP's RATIO, OPTO's meter
+// switch) click from mark to mark. Every knob turns with Console E's weight: 450 pt of drag on the
+// screen for the whole sweep, whatever the window's size.
 //
 // Buttons and lamps swap between their lit and unlit art; unlit art shows no light at all.
 // Needles are drawn as shapes traced from the supplied needle (sharp at any size and angle) and
@@ -68,23 +67,16 @@ struct CompScale {
 struct CompKnobSpec {
     let id: String
     let sprite: String
+    /// The control on the plate (touch area, readout); its picture and shadow are placed by
+    /// VintagePartArt, which knows how far the real knob reaches.
     let rect: CGRect
-    let shadow: CGRect?
     let scale: CompScale
     /// The angle the sprite's pointer has as drawn.
     let pictured: Double
     /// Clicks between marks (a step parameter: mark values are its indices).
     var stepped = false
-    /// RED COMP: the cap stays still, only `<sprite>_dot` turns.
-    var fixedCap = false
     /// A pull switch in the shaft (VCA THRESHOLD's PULL/SC): the knob stands proud while on.
     var pull: String? = nil
-    /// The knob's body (`<sprite>_body`) stays still, lit as the room lights it, and only its
-    /// pointer (`<sprite>_pointer`) turns: spun metal and skirts look the same at every angle,
-    /// so turning the whole picture would turn its reflections with it.
-    var still = false
-    /// The point the art turns about, in the sprite's own pixels (nil: its centre).
-    var pivot: CGPoint? = nil
     /// A click at one end of the travel (FET ATTACK's OFF): the value the knob settles on.
     var detent: ((Double) -> Double)? = nil
 }
@@ -186,12 +178,10 @@ struct CompFaceLayout {
 
 enum CompFaces {
     private static func R(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect { CGRect(x: x, y: y, width: w, height: h) }
-    private static func knob(_ unit: String, _ id: String, _ part: String, _ r: CGRect, _ s: CGRect?, _ marks: [(Double, Double)],
-                             pictured: Double, log: Bool = false, stepped: Bool = false, fixedCap: Bool = false, pull: String? = nil,
-                             still: Bool = true, pivot: CGPoint? = nil) -> CompKnobSpec {
-        CompKnobSpec(id: id, sprite: "vcomp_\(unit)_\(part)\(fixedCap ? "_cap" : "")", rect: r, shadow: s,
-                        scale: CompScale(marks: marks, log: log), pictured: pictured, stepped: stepped, fixedCap: fixedCap, pull: pull,
-                        still: still && !fixedCap, pivot: pivot)
+    private static func knob(_ unit: String, _ id: String, _ part: String, _ r: CGRect, _ marks: [(Double, Double)],
+                             pictured: Double, log: Bool = false, stepped: Bool = false, pull: String? = nil) -> CompKnobSpec {
+        CompKnobSpec(id: id, sprite: "vcomp_\(unit)_\(part)", rect: r,
+                        scale: CompScale(marks: marks, log: log), pictured: pictured, stepped: stepped, pull: pull)
     }
 
     // Values remain in the original absolute parameter domain. Printed
@@ -211,15 +201,15 @@ enum CompFaces {
         return CompFaceLayout(
             plate: "vcomp_fet_plate", size: CGSize(width: 1896, height: 447),
             knobs: [
-                knob("fet", "fet.input", "input", R(177, 115, 203, 203), R(168, 108, 227, 227), dial, pictured: 29),
-                knob("fet", "fet.output", "output", R(539, 115, 203, 203), R(530, 108, 227, 227), dial, pictured: 29),
+                knob("fet", "fet.input", "input", R(177, 115, 203, 203), dial, pictured: 29),
+                knob("fet", "fet.output", "output", R(539, 115, 203, 203), dial, pictured: 29),
                 {
-                    var k = knob("fet", "fet.attack", "attack", R(895, 89, 87, 87), R(886, 82, 111, 111),
+                    var k = knob("fet", "fet.attack", "attack", R(895, 89, 87, 87),
                                  [(0, -132), (1, -96), (3, -47.5), (5, 47.5), (7, 94)], pictured: 0)
                     k.detent = CompFet.attackDetent      // OFF clicks in at the end, then 1 … 7
                     return k
                 }(),
-                knob("fet", "fet.release", "release", R(895, 254, 87, 87), R(886, 247, 111, 111),
+                knob("fet", "fet.release", "release", R(895, 254, 87, 87),
                      [(1, -96), (3, -47.5), (5, 47.5), (7, 94)], pictured: 0)],
             buttons: (0..<4).map { b in
                 CompButtonSpec(id: "fet.ratio", rect: ratioRects[b], lit: "vcomp_fet_ratio_\(ratioArt[b])_on", dark: "vcomp_fet_ratio_\(ratioArt[b])_off",
@@ -240,11 +230,11 @@ enum CompFaces {
         return CompFaceLayout(
             plate: "vcomp_vca_plate", size: CGSize(width: 1345, height: 589),
             knobs: [
-                knob("vca", "vca.threshold", "threshold", R(185, 190, 115, 115), R(176, 183, 139, 139),
+                knob("vca", "vca.threshold", "threshold", R(185, 190, 115, 115),
                      [(10, -116), (30, -75), (100, -26), (300, 27), (1000, 65), (3000, 113)], pictured: -32, log: true, pull: "vca.sc"),
-                knob("vca", "vca.ratio", "compression", R(424, 175, 141, 141), R(415, 168, 165, 165),
+                knob("vca", "vca.ratio", "compression", R(424, 175, 141, 141),
                      [(0, -152), (1, -119), (2, -81), (3, -41), (4, 0), (5, 41), (6, 81), (7, 120), (8, 150)], pictured: -34),
-                knob("vca", "vca.output", "output_gain", R(682, 192, 113, 113), R(673, 185, 137, 137),
+                knob("vca", "vca.output", "output_gain", R(682, 192, 113, 113),
                      [(-20, -132), (-10, -66), (0, 0), (10, 67), (20, 130)], pictured: 27)],
             buttons: [CompButtonSpec(id: "vca.power", rect: R(174, 407, 111, 71), lit: "vcomp_vca_power_on", dark: "vcomp_vca_power_off",
                                         action: .toggle, label: "Power")]
@@ -264,20 +254,20 @@ enum CompFaces {
     static let redComp = CompFaceLayout(
         plate: "vcomp_redcomp_plate", size: CGSize(width: 1633, height: 569),
         knobs: [
-            knob("redcomp", "redcomp.ratio", "ratio", R(263, 97, 111, 111), R(254, 90, 135, 135),
-                 [(0, -135), (1, -80), (2, -30), (3, 32), (4, 90), (5, 132)], pictured: 0, stepped: true, fixedCap: true),
-            knob("redcomp", "redcomp.threshold", "threshold", R(504, 94, 111, 111), R(495, 87, 135, 135),
-                 [(-24, -135), (-15, -69), (-6, -2), (3, 68), (12, 132)], pictured: 0, fixedCap: true),
-            knob("redcomp", "redcomp.input", "input", R(79, 312, 111, 111), R(70, 305, 135, 135),
-                 [(-18, -145), (-12, -96), (-6, -54), (0, 3), (6, 59), (12, 92), (18, 140)], pictured: 0, fixedCap: true),
-            knob("redcomp", "redcomp.attack", "attack", R(296, 312, 111, 111), R(287, 305, 135, 135),
-                 [(0, -145), (10, 140)], pictured: 0, fixedCap: true),
-            knob("redcomp", "redcomp.release", "release", R(521, 312, 111, 111), R(512, 305, 135, 135),
-                 [(0.1, -135), (1, -62), (2, 0), (3, 62), (4, 132)], pictured: 0, fixedCap: true),
-            knob("redcomp", "redcomp.makeup", "makeup_gain", R(1421, 90, 113, 113), R(1412, 83, 137, 137),
-                 [(0, -132), (5, -72), (10, 0), (15, 72), (20, 132)], pictured: 0, fixedCap: true),
-            knob("redcomp", "redcomp.mix", "dry_wet", R(1421, 311, 113, 113), R(1412, 304, 137, 137),
-                 [(0, -135), (100, 127)], pictured: 0, fixedCap: true)],
+            knob("redcomp", "redcomp.ratio", "ratio", R(263, 97, 111, 111),
+                 [(0, -135), (1, -80), (2, -30), (3, 32), (4, 90), (5, 132)], pictured: 0, stepped: true),
+            knob("redcomp", "redcomp.threshold", "threshold", R(504, 94, 111, 111),
+                 [(-24, -135), (-15, -69), (-6, -2), (3, 68), (12, 132)], pictured: 0),
+            knob("redcomp", "redcomp.input", "input", R(79, 312, 111, 111),
+                 [(-18, -145), (-12, -96), (-6, -54), (0, 3), (6, 59), (12, 92), (18, 140)], pictured: 0),
+            knob("redcomp", "redcomp.attack", "attack", R(296, 312, 111, 111),
+                 [(0, -145), (10, 140)], pictured: 0),
+            knob("redcomp", "redcomp.release", "release", R(521, 312, 111, 111),
+                 [(0.1, -135), (1, -62), (2, 0), (3, 62), (4, 132)], pictured: 0),
+            knob("redcomp", "redcomp.makeup", "makeup_gain", R(1421, 90, 113, 113),
+                 [(0, -132), (5, -72), (10, 0), (15, 72), (20, 132)], pictured: 0),
+            knob("redcomp", "redcomp.mix", "dry_wet", R(1421, 311, 113, 113),
+                 [(0, -135), (100, 127)], pictured: 0)],
         buttons: [
             CompButtonSpec(id: "redcomp.auto", rect: R(416, 226, 49, 49), lit: "vcomp_redcomp_auto_release_on",
                               dark: "vcomp_redcomp_auto_release_off", action: .toggle,
@@ -302,21 +292,21 @@ enum CompFaces {
     static let busComp = CompFaceLayout(
         plate: "vcomp_buscomp_plate", size: CGSize(width: 636, height: 1425),
         knobs: [
-            knob("buscomp", "buscomp.threshold", "threshold", R(138, 385, 107, 107), R(129, 378, 131, 131),
+            knob("buscomp", "buscomp.threshold", "threshold", R(138, 385, 107, 107),
                  [(-15, -127.5), (0, 0), (15, 127.5)], pictured: -55),
-            knob("buscomp", "buscomp.makeup", "makeup", R(394, 385, 107, 107), R(385, 378, 131, 131),
+            knob("buscomp", "buscomp.makeup", "makeup", R(394, 385, 107, 107),
                  [(0, -132), (7.5, 0), (15, 130)], pictured: 0),
-            knob("buscomp", "buscomp.attack", "attack", R(134, 577, 105, 105), R(125, 570, 129, 129),
+            knob("buscomp", "buscomp.attack", "attack", R(134, 577, 105, 105),
                  [(0, -88), (1, -57), (2, -21), (3, 12), (4, 52), (5, 88)], pictured: -29, stepped: true),
-            knob("buscomp", "buscomp.release", "release", R(395, 577, 105, 105), R(386, 570, 129, 129),
+            knob("buscomp", "buscomp.release", "release", R(395, 577, 105, 105),
                  [(0, -88), (1, -56), (2, -19), (3, 20), (4, 67)], pictured: 72, stepped: true),
-            knob("buscomp", "buscomp.ratio", "ratio", R(134, 776, 107, 107), R(125, 769, 131, 131),
+            knob("buscomp", "buscomp.ratio", "ratio", R(134, 776, 107, 107),
                  [(0, -30), (1, 1), (2, 32)], pictured: -36, stepped: true),
-            knob("buscomp", "buscomp.hpf", "sidechain_filter", R(114, 992, 107, 107), R(105, 985, 131, 131),
+            knob("buscomp", "buscomp.hpf", "sidechain_filter", R(114, 992, 107, 107),
                  [(20, -130), (80, 0), (500, 128)], pictured: -142, log: true),
-            knob("buscomp", "buscomp.mix", "mix", R(410, 992, 107, 107), R(401, 985, 131, 131),
+            knob("buscomp", "buscomp.mix", "mix", R(410, 992, 107, 107),
                  [(0, -135), (50, 0), (100, 127)], pictured: 140),
-            knob("buscomp", "buscomp.rate", "rate", R(120, 1197, 107, 107), R(111, 1190, 131, 131),
+            knob("buscomp", "buscomp.rate", "rate", R(120, 1197, 107, 107),
                  [(1, -135), (3, -92), (5, -47), (10, 2), (20, 50), (40, 92), (60, 132)], pictured: 48)],
         buttons: [
             CompButtonSpec(id: "buscomp.in", rect: R(377, 757, 147, 145), lit: "vcomp_buscomp_in_on", dark: "vcomp_buscomp_in_off",
@@ -333,12 +323,11 @@ enum CompFaces {
         return CompFaceLayout(
             plate: "vcomp_opto_plate", size: CGSize(width: 1631, height: 453),
             knobs: [
-                // The pointer is the whole knob here (moulded bakelite, a slotted trim cap): they turn whole.
-                knob("opto", "opto.emphasis", "emphasis", R(244, 287, 65, 65), R(235, 280, 89, 89), [(0, -135), (100, 135)], pictured: 0, still: false),
-                knob("opto", "opto.gain", "gain", R(421, 197, 141, 141), R(412, 190, 165, 165), dial, pictured: 12.5, still: false),
-                knob("opto", "opto.peak", "peak_reduction", R(1091, 197, 141, 141), R(1082, 190, 165, 165), dial, pictured: 20, still: false),
-                knob("opto", "opto.meter", "meter_selector", R(1340, 102, 101, 109), R(1331, 95, 125, 133),
-                     [(0, -48), (1, -6), (2, 38)], pictured: -9, stepped: true, still: false, pivot: CGPoint(x: 50, y: 58))],
+                knob("opto", "opto.emphasis", "emphasis", R(244, 287, 65, 65), [(0, -135), (100, 135)], pictured: 0),
+                knob("opto", "opto.gain", "gain", R(421, 197, 141, 141), dial, pictured: 12.5),
+                knob("opto", "opto.peak", "peak_reduction", R(1091, 197, 141, 141), dial, pictured: 20),
+                knob("opto", "opto.meter", "meter_selector", R(1340, 102, 101, 109),
+                     [(0, -48), (1, -6), (2, 38)], pictured: -9, stepped: true)],
             buttons: [
                 CompButtonSpec(id: "opto.power", rect: R(137, 265, 65, 84), lit: "vcomp_opto_power_default",
                                   dark: "vcomp_opto_power_alternate", action: .toggle, label: "Power"),
@@ -372,23 +361,9 @@ private struct CompFaceRoot: View {
         GeometryReader { g in
             let s = min(g.size.width / layout.size.width, g.size.height / layout.size.height)
             ZStack(alignment: .topLeading) {
-                Group {
-                    if layout.plate == "vcomp_fet_plate" {
-                        FetAttenuationPlate()
-                    } else if layout.plate == "vcomp_redcomp_plate" {
-                        RedMeterSourcePlate()
-                    } else {
-                        CompImage(name: layout.plate)
-                    }
-                }
-                .frame(width: layout.size.width, height: layout.size.height)
-                .overlay { VintageMetalSurface() }
-                .allowsHitTesting(false)
-                if layout.plate == "vcomp_opto_plate" {
-                    Text("+10").font(.system(size: 18, weight: .bold)).foregroundStyle(Color(white: 0.12)).position(x: 1310, y: 99)
-                    Text("+4").font(.system(size: 18, weight: .bold)).foregroundStyle(Color(white: 0.12)).position(x: 1475, y: 119)
-                    Circle().fill(Color(white: 0.12)).frame(width: 7, height: 7).position(x: 1335, y: 105)
-                }
+                CompImage(name: layout.plate)
+                    .frame(width: layout.size.width, height: layout.size.height)
+                    .allowsHitTesting(false)
                 ForEach(layout.meters.indices, id: \.self) { m in
                     CompNeedleView(instance: face.instance, spec: layout.meters[m])
                 }
@@ -419,7 +394,6 @@ private struct CompFaceRoot: View {
             .frame(width: layout.size.width * s, height: layout.size.height * s, alignment: .topLeading)
             .frame(width: g.size.width, height: g.size.height)
         }
-        .background(Color.black)
         .environmentObject(face)
         .onReceive(FaceRefresh.automation.frames) { face.pollAutomation() }
         .onDisappear { face.end() }
@@ -438,144 +412,6 @@ private struct CompImage: View {
     }
 }
 
-/// Replace only the obsolete RED COMP meter legends. Cache the original
-/// brushed red metal with the corrected lettering, leaving the toggle art intact.
-private struct RedMeterSourcePlate: View {
-    @MainActor private static let corrected: UIImage? = {
-        guard let original = ApprovedFaces.image("vcomp_redcomp_plate"),
-              let cg = original.cgImage else { return nil }
-        let size = CGSize(width: 1633, height: 569)
-        let sx = CGFloat(cg.width) / size.width, sy = CGFloat(cg.height) / size.height
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        let source = CGRect(x: 704 * sx, y: 401 * sy, width: 70 * sx, height: 32 * sy).integral
-        guard let crop = cg.cropping(to: source) else { return nil }
-        let texture = UIImage(cgImage: crop)
-        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            original.draw(in: CGRect(origin: .zero, size: size))
-            let labels: [(CGRect, String)] = [
-                (CGRect(x: 700, y: 362, width: 70, height: 32), "INPUT"),
-                (CGRect(x: 858, y: 362, width: 78, height: 32), "OUTPUT")
-            ]
-            let attrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 17, weight: .medium),
-                .foregroundColor: UIColor(red: 0.97, green: 0.90, blue: 0.82, alpha: 1)
-            ]
-            for (rect, label) in labels {
-                texture.draw(in: rect)
-                let str = label as NSString
-                let bounds = str.size(withAttributes: attrs)
-                str.draw(at: CGPoint(x: rect.midX - bounds.width / 2, y: rect.midY - bounds.height / 2),
-                         withAttributes: attrs)
-            }
-        }
-    }()
-    var body: some View {
-        if let image = Self.corrected {
-            Image(uiImage: image).resizable().interpolation(.high)
-        } else {
-            CompImage(name: "vcomp_redcomp_plate")
-        }
-    }
-}
-
-/// Reprint the two FET attenuator legends on the existing brushed-metal plate.
-/// Bake the correction once, not on every knob move or meter refresh. All other
-/// artwork, including branding, remains the original image.
-private struct FetAttenuationPlate: View {
-    @MainActor private static let corrected: UIImage? = {
-        guard let original = ApprovedFaces.image("vcomp_fet_plate"),
-              let cg = original.cgImage else { return nil }
-        let size = CGSize(width: 1896, height: 447)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        // A blank strip of the original black brushed metal, outside the
-        // screws, legends and moving parts. Crop in the asset's pixel space.
-        let sx = CGFloat(cg.width) / size.width
-        let sy = CGFloat(cg.height) / size.height
-        let stripRect = CGRect(x: 78 * sx, y: 48 * sy, width: 45 * sx, height: 342 * sy).integral
-        guard let strip = cg.cropping(to: stripRect) else { return nil }
-        let texture = UIImage(cgImage: strip)
-        return UIGraphicsImageRenderer(size: size, format: format).image { context in
-            let g = context.cgContext
-            original.draw(in: CGRect(origin: .zero, size: size))
-            let ink = UIColor(red: 0.89, green: 0.87, blue: 0.81, alpha: 1)
-            func legend(_ label: String, at point: CGPoint, size: CGFloat) {
-                let attrs: [NSAttributedString.Key: Any] = [
-                    .font: UIFont.systemFont(ofSize: size, weight: .medium),
-                    .foregroundColor: ink
-                ]
-                let string = label as NSString
-                let bounds = string.size(withAttributes: attrs)
-                string.draw(at: CGPoint(x: point.x - bounds.width / 2, y: point.y - bounds.height / 2),
-                            withAttributes: attrs)
-            }
-            for (x, title) in [(CGFloat(278.5), "INPUT"), (CGFloat(640.5), "OUTPUT")] {
-                let center = CGPoint(x: x, y: 216.5)
-                // Cover the obsolete ascending labels, ticks and static knob
-                // shadow. The real knob and its shadow are independent layers.
-                let patch = CGRect(x: x - 156, y: 48, width: 312, height: 342)
-                // Feather the replacement into the surrounding original metal.
-                // This is baked into the cached plate, never drawn per frame.
-                let patchFormat = UIGraphicsImageRendererFormat()
-                patchFormat.scale = 1
-                patchFormat.opaque = false
-                let blended = UIGraphicsImageRenderer(size: patch.size, format: patchFormat).image { ctx in
-                    let bounds = CGRect(origin: .zero, size: patch.size)
-                    texture.draw(in: bounds)
-                    let c = ctx.cgContext
-                    let feather: CGFloat = 16
-                    let colors = [UIColor.clear.cgColor, UIColor.black.cgColor] as CFArray
-                    if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
-                        func fade(_ rect: CGRect, _ start: CGPoint, _ end: CGPoint) {
-                            c.saveGState()
-                            c.clip(to: rect)
-                            c.setBlendMode(.destinationIn)
-                            c.drawLinearGradient(gradient, start: start, end: end, options: [])
-                            c.restoreGState()
-                        }
-                        let w = bounds.width, h = bounds.height
-                        fade(CGRect(x: 0, y: 0, width: feather, height: h),
-                             .zero, CGPoint(x: feather, y: 0))
-                        fade(CGRect(x: w - feather, y: 0, width: feather, height: h),
-                             CGPoint(x: w, y: 0), CGPoint(x: w - feather, y: 0))
-                        fade(CGRect(x: 0, y: 0, width: w, height: feather),
-                             .zero, CGPoint(x: 0, y: feather))
-                        fade(CGRect(x: 0, y: h - feather, width: w, height: feather),
-                             CGPoint(x: 0, y: h), CGPoint(x: 0, y: h - feather))
-                    }
-                }
-                blended.draw(in: patch)
-                // Match the replacement metal to the surrounding plate before printing legends.
-                for degrees in stride(from: -160, through: 160, by: 20) {
-                    let a = CGFloat(degrees) * .pi / 180
-                    let point = CGPoint(x: x + 115 * sin(a), y: center.y - 115 * cos(a))
-                    g.setFillColor(ink.cgColor)
-                    g.fillEllipse(in: CGRect(x: point.x - 2.5, y: point.y - 2.5, width: 5, height: 5))
-                }
-                for (_, angle, label) in CompFaces.fetAttenuationMarks {
-                    let a = CGFloat(angle) * .pi / 180
-                    legend(label, at: CGPoint(x: x + 137 * sin(a), y: center.y - 137 * cos(a)), size: 21)
-                }
-                legend(title, at: CGPoint(x: x, y: 378), size: 22)
-            }
-        }
-    }()
-    var body: some View {
-        if let image = Self.corrected {
-            Image(uiImage: image).resizable().interpolation(.high).brightness(-0.10)
-        } else {
-            CompImage(name: "vcomp_fet_plate").brightness(-0.10)
-        }
-    }
-}
-
-/// A knob: its shadow stays put, the sprite (or RED COMP's pointer dot) turns to the angle of
-/// the value on the printed scale. Turns with KnobTurn like every knob (up / down, Shift = fine,
-/// double-tap = default); a stepped knob clicks from mark to mark. The value shows above it
-/// while it turns.
 private struct CompKnobView: View {
     @EnvironmentObject private var face: FaceState
     @Environment(\.sessionHandle) private var handle
@@ -592,27 +428,22 @@ private struct CompKnobView: View {
         let (a0, a1) = spec.scale.sweep
         let travel = (angle - a0) / max(a1 - a0, 1e-9)
         let r = spec.rect
+        let art = VintagePartArt.boxes[spec.sprite]
+        let picture = art?.picture ?? r
         let modulation = handle.session?.faceModulation(instance: face.instance.slotInstanceID, parameter: p.id)
         ZStack {
-            if let s = spec.shadow, spec.id != "fet.input", spec.id != "fet.output" {
-                CompImage(name: "\(spec.sprite.replacingOccurrences(of: "_cap", with: ""))_shadow")
+            if let s = art?.shadow {
+                CompImage(name: spec.sprite + "_shadow")
                     .frame(width: s.width, height: s.height)
                     .position(x: s.midX - r.minX, y: s.midY - r.minY)
                     .allowsHitTesting(false)
             }
-            if spec.fixedCap {
-                CompImage(name: spec.sprite).frame(width: r.width, height: r.height)
-                CompImage(name: spec.sprite.replacingOccurrences(of: "_cap", with: "_dot"))
-                    .frame(width: r.width, height: r.height)
-                    .rotationEffect(.degrees(angle - spec.pictured))
-            } else if spec.still {
-                CompImage(name: spec.sprite + "_body").frame(width: r.width, height: r.height)
-                CompImage(name: spec.sprite + "_pointer").frame(width: r.width, height: r.height)
-                    .rotationEffect(.degrees(angle - spec.pictured))
-            } else {
-                CompImage(name: spec.sprite).frame(width: r.width, height: r.height)
-                    .rotationEffect(.degrees(angle - spec.pictured), anchor: pivotAnchor)
-            }
+            // The whole assembly turns as one: cap, skirt and pointer, in a picture centred on the
+            // knob's pivot.
+            CompImage(name: spec.sprite)
+                .frame(width: picture.width, height: picture.height)
+                .rotationEffect(.degrees(angle - spec.pictured))
+                .position(x: picture.midX - r.minX, y: picture.midY - r.minY)
         }
         .frame(width: r.width, height: r.height)
         .scaleEffect(pulled ? 1.05 : 1)
@@ -654,12 +485,6 @@ private struct CompKnobView: View {
             face.set(spec.id, target(min(max(travel + (direction == .increment ? step : -step), 0), 1)))
             face.end()
         }
-    }
-
-    /// The art's own turning point as a unit point of its frame (the manifest's pivot).
-    private var pivotAnchor: UnitPoint {
-        guard let p = spec.pivot else { return .center }
-        return UnitPoint(x: p.x / spec.rect.width, y: p.y / spec.rect.height)
     }
 
     /// The value for a travel 0 … 1 along the printed sweep (stepped knobs snap to a mark).
