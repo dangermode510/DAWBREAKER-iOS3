@@ -8,6 +8,17 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-22): MS26 and Q-Sampler voices in the native audio core
+
+- MS26's voices (oscillators, mixer, DRIVE, both filters, amplifier, FOLLOW and PAN, four voices
+  at a time) and Q-Sampler's voices (sample reading, grains, loops and crossfades, Freeze, fades,
+  filter and drive, Hot Cue pad filters, level and pan) now play in the native C++ audio core.
+- Both sound exactly as before, sample for sample: all 700 MS26 factory patches plus INIT, and
+  Q-Sampler on every filter type, loop mode, slice, Hot Cue and Freeze path.
+- Both take less of the processor. Most Q-Sampler sounds take between a third and three fifths
+  less; filtered sounds with DRIVE about the same, because the drive curve itself is most of
+  their cost. MS26's voices take about a tenth less.
+
 ## What changed (2026-12-22): Snap modes and a tidier Snap menu
 
 - Snap now has five kinds of setting, in the same order in every Snap menu (Tracks area, piano

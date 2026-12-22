@@ -18,10 +18,13 @@ fail=0
 grep -q 'name: "DAWNative"' "$A/Package.swift" || { echo "FAIL R NATIVE: Package.swift needs the DAWNative C++ target"; fail=1; }
 grep -q 'SWIFT_OBJC_BRIDGING_HEADER: build/app/Sources/Native/DAWNative.h' "$here/../../xcode/project.yml" || { echo "FAIL R NATIVE: xcode/project.yml must bridge Native/DAWNative.h"; fail=1; }
 grep -q '"Native"' "$here/../../xcode/generate.py" || { echo "FAIL R NATIVE: xcode/generate.py must copy Native"; fail=1; }
-# Every check that compiles DSPKit.swift links the native core.
+# Every check that compiles an app file calling the native core links it (tools/native/swiftc).
+callers=$(cd "$A" && grep -rl --include='*.swift' 'daw_[a-z0-9_]*(' . | sed 's|^\./||')
 for f in "$here"/../*/*.sh; do
   case "$f" in */native/*) continue ;; esac
-  if grep -q 'DSPKit.swift' "$f" && ! grep -q 'native/swiftc' "$f"; then echo "FAIL R NATIVE: $f compiles DSPKit.swift without tools/native/swiftc"; fail=1; fi
+  for c in $callers; do
+    if grep -q "$(basename "$c")" "$f" && ! grep -q 'native/swiftc' "$f"; then echo "FAIL R NATIVE: $f compiles $c without tools/native/swiftc"; fail=1; fi
+  done
 done
 # Real-time rules in the native core: no allocation, locks, exceptions, I/O or threads.
 if grep -nE '\b(new|delete|malloc|calloc|realloc|free|throw|try|catch|printf|std::cout|fopen|mutex|lock_guard|condition_variable|std::thread|std::vector|std::string|std::function)\b' "$A"/Native/*.cpp "$A"/Native/*.h; then

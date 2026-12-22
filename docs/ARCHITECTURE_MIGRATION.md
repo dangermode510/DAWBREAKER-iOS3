@@ -19,8 +19,9 @@ and a Metal graphics core, one verified piece at a time. A later session resumes
   instrument's output is locked by hash in `tools/soundlock` (below). A port passes only with the
   reference unchanged; a push that means to change a sound rewrites the reference and says so.
 - **Never slower.** A kernel moves only when the C++ timing is equal or better.
-- **Block calls only.** Swift calls the native core once per block (or per 256-frame chunk),
-  never per sample. The memory a kernel works on is allocated once by its Swift owner. The C++
+- **Block calls only.** Swift calls the native core once per block (or per 256-frame chunk, or
+  per control stretch where the control rate needs the audio's own state, as the instrument
+  voices do every 16 frames), never per sample. The memory a kernel works on is allocated once by its Swift owner. The C++
   side reads and writes it and never allocates, locks, throws or does I/O (enforced by
   `tools/native/check.sh`).
 
@@ -90,6 +91,61 @@ What the audit found in the existing architecture:
   Note-off ends the note (no stuck note). Each check also has a control that shows the test can
   see a failure.
 
+### Stage 2: instrument voices (2026-12-22)
+
+- **Q-Sampler voices → C++** (`Native/QSVoice.cpp`, `daw_qs_voice_run`). The whole sample loop
+  of `QuickSamplerEngine.renderVoices` (envelopes, Hermite / grain / Freeze reads, forward-loop
+  crossfade, region fades, drive or the LUSH soft clip, the TPT filters at 12 and 24 dB, a Hot
+  Cue pad's own filter, level and pan ramps, the steal fade, loop and region ends) for one voice
+  over one control stretch. The control rate stays in Swift: the mod sources read the voice's
+  own envelope levels at the end of the last stretch, so the stretch (16 frames) is the call.
+  The voice's sample-rate state lives in `DAWQSVoiceState` (`QSVoice.dsp`, with the old field
+  names as accessors); the stretch's values in `DAWQSStretch`. Freeze: the frozen stream is read
+  ahead for the stretch along the positions the voice will play (they only step forward while
+  it can freeze), the same reads in the same order. The Swift loop, `svf`, `grainRead`,
+  `advanceBounds` and `QSEnvState.next` are gone.
+- **MS26 voice lanes → C++** (`Native/MS26Voices.cpp`, `daw_ms26_run`). The four-lane loop
+  (noise, both oscillators specialised per wave pair, mixer, DRIVE, HP and LP filters with
+  their saturation, amplifier, steal fade, FOLLOW, PAN) plus the lane sum into the output, in
+  clang vector types (`daw_f4` is Swift's `SIMD4<Float>`). `MS26LaneGroup` is now the shared
+  `DAWMS26Group`, so the control tick writes the memory the kernel reads (no copies). The Swift
+  wave helpers stay for the single `Oscillator` (self-test, tools). OscWave's raw values are
+  0, 1, 2, 6, 7 (the kernel maps them; an early build that assumed 0…4 failed the lock on the
+  118 table-wave patches, which is how the lock showed it).
+- **Sound**: `tools/soundlock` stock 251 / 251 and ms26 701 / 701 unchanged. New
+  `tools/qsvoices` (R QS VOICES): nine Q-Sampler cases (LP24 + resonance + drive, plain, LUSH
+  with equal-power crossfade and poly pan LFO, HP24 reverse alternate loop with glide, pitch
+  envelope and bend, notch with S&H pitch and steals, BP12 one-shot with fades, slices with
+  grain time-stretch, Hot Cue pads with their filters, Freeze with LP24 drive), each at uneven
+  and 256-frame blocks, hashed against the output of the Swift loop before the move.
+- **CPU** (Linux, thread CPU time, best of runs, both sides built and run in the same session;
+  this box's timings swing by up to 60 % between runs, so the minimum is the figure):
+
+  | Case | Swift | C++ |
+  |---|---|---|
+  | Q-Sampler LP24 + reso + drive, 6 voices | 2.59 % | 2.54 % |
+  | Q-Sampler plain, 6 voices | 0.43 % | 0.30 % |
+  | Q-Sampler LUSH, crossfade, pan LFO | 1.92 % | 1.74 % |
+  | Q-Sampler HP24 reverse alternate | 1.90 % | 1.31 % |
+  | Q-Sampler notch, steal fades | 0.66 % | 0.29 % |
+  | Q-Sampler BP12 one-shot | 0.54 % | 0.21 % |
+  | Q-Sampler slices, grains | 0.31 % | 0.12 % |
+  | Q-Sampler Hot Cue pads | 0.24 % | 0.09 % |
+  | Q-Sampler Freeze LP24 | 2.01 % | 1.85 % |
+  | MS26 INIT, 8-note chord | 0.76 % | 0.71 % |
+  | MS26 Silk Chords | 0.86 % | 0.80 % |
+  | MS26 Choir Glow | 1.01 % | 0.92 % |
+  | MS26 Cross FM Bell | 1.43 % | 1.27 % |
+
+  Instruction counts (callgrind, deterministic): MS26's audio loop 1.88 → 1.61 billion (−14 %)
+  on Silk Chords; Q-Sampler's voice rendering 9.2 → 7.2 billion over the nine cases.
+- **Not reached**: Q-Sampler LP24 + drive stays at about 2.5 % on this box. Two libm `tanh`
+  calls per voice-sample are most of it (over the nine cases, libm `tanh` with its `expm1` is
+  2.5 billion instructions beside 6.4 billion for the whole C++ voice loop, and nearly all of it
+  is in the drive cases), and they must stay libm `tanh` to keep the sound; the iPad's libm is a different implementation and its time is a
+  device measurement. MS26 at 0.25 %: the Swift control tick (`MS26Voice.controlTick`) is now
+  31 % of MS26's instructions, the next piece to move.
+
 ### Sound lock (2026-12-22)
 
 - **`tools/soundlock`** (R SOUND LOCK): every stock effect's and instrument's output, hashed bit
@@ -135,8 +191,9 @@ What the audit found in the existing architecture:
    Swift.
 2. **Shared filters**: `DAWBiquad` / `DAWBiquadPair` cascades as block kernels (PRISM EQ dynamic
    bands, SCULPT, Vintage EQ networks). The A/B above suggests about 25 % on these.
-3. **Instrument voices**: MS26 voice lanes (`Stock/MS26/MSMS26VoiceLanes.swift`, ~0.5–0.65 %,
-   goal 0.25 %), Q-Sampler voices (LP24 + drive at 2.7 % is the one over the cap).
+3. **Instrument control rate**: MS26's `controlTick` (31 % of its instructions after stage 2) and
+   Q-Sampler's control stretch (LFOs, mod matrix, pitch, filter coefficients). Q-Sampler LP24 +
+   drive needs an iPad reading first (libm `tanh` bound, see stage 2).
 4. **Mixer core**: channel strip gain/pan/send sums in `AudioGraph` (block kernels over
    `ChannelNode` buffers), then meters.
 5. **Region processing** (time stretch, `StretchEngine`) and pitch (PITCHLINE, `NoteTuneDSP`).
@@ -152,6 +209,7 @@ other code still calls it per sample).
 ## Device-only verification still needed
 
 - The iPad build compiles the C++ core and bridging header (GitHub Actions "Build check").
-- Apple-silicon timings (Settings › Smoothness › Stress Test) for the tube amps before and after.
+- Apple-silicon timings (Settings › Smoothness › Stress Test) for the tube amps, MS26 and Q-Sampler
+  before and after (Q-Sampler LP24 + drive against the 2 % cap).
 - Buffer sizes 32–1024 and 44.1/48/88.2/96 kHz on hardware: the native kernels have no
   rate or block-size assumptions beyond the 256-frame chunk the Swift owner already used.

@@ -1,0 +1,23 @@
+#!/bin/sh
+# R QS VOICES on Linux (no Xcode): Q-Sampler's real voice engine (Engine/QuickSamplerDSP.swift with
+# the native C++ core linked, as the Xcode build has it) on every path its voices take, at uneven
+# block sizes. Output bits must match the recorded hashes; prints % of one core per case.
+# Usage: SWIFTC=path/to/swiftc tools/qsvoices/check.sh
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+app="$here/../../DAWBREAKER.swiftpm"
+swiftc=${1:-${SWIFTC:-swiftc}}
+case "$swiftc" in */native/swiftc) ;; *) export DAW_SWIFTC="$swiftc"; swiftc="$here/../native/swiftc" ;; esac   # links the native C++ core
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+sh "$here/../paramdisplay/lift.sh" "$app" > "$work/paramdisplay.swift"
+sed -n '/cat > "\$work\/stubs.swift"/,/^SWIFT$/p' "$here/../kit/check.sh" | sed '1d;$d' > "$work/stubs.swift"
+sed -n '/^cat >> "\$work\/stubs.swift" <<.SWIFT.$/,/^SWIFT$/p' "$here/../plugindsp/check.sh" | sed '1d;$d' >> "$work/stubs.swift"
+sed 's/^import Accelerate$//' "$app/Engine/FFTConvolver.swift" > "$work/FFTConvolver.swift"
+"$swiftc" -O -swift-version 5 -module-name QSVoices -o "$work/check" "$work/stubs.swift" "$here/main.swift" "$work/paramdisplay.swift" \
+    "$here/../cpu/vdsp_shim.swift" "$work/FFTConvolver.swift" \
+    "$app/Engine/QuickSamplerDSP.swift" "$app/Engine/QSFreeze.swift" "$app/Engine/NoteName.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
+    "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" > "$work/build.log" 2>&1 \
+    || { grep -E "error" "$work/build.log" | head -20; exit 1; }
+[ -z "$KEEP" ] || cp "$work/check" "$KEEP"   # KEEP=path keeps the binary (profiling)
+"$work/check"

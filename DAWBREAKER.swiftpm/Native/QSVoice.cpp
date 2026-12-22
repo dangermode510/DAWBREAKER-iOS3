@@ -1,0 +1,225 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+//
+// Q-Sampler's voice sample loop in C++ (Engine/QuickSamplerDSP.swift, `renderVoices`, owns the
+// voices and works out everything at control rate; this renders one voice over one control
+// stretch). The same arithmetic in the same order as the Swift loop it replaced, so the output is
+// bit-identical (tools/qsvoices/check.sh compares output hashes recorded from that loop).
+
+#include "DAWNative.h"
+
+#include <cmath>
+
+#pragma clang fp contract(off)
+
+namespace {
+
+// Swift's min / max (`y < x ? y : x`, `y >= x ? y : x`), so ties and order match exactly.
+template <typename T> inline T smin(T x, T y) noexcept { return y < x ? y : x; }
+template <typename T> inline T smax(T x, T y) noexcept { return y >= x ? y : x; }
+
+/// QSHermite.at: 4-point, 3rd-order Hermite.
+inline float hermite(float xm, float x0, float x1, float x2, float t) noexcept {
+    const float c = (x1 - xm) * 0.5f;
+    const float v = x0 - x1;
+    const float w = c + v;
+    const float a = w + v + (x2 - x0) * 0.5f;
+    const float b = w + a;
+    return ((a * t - b) * t + c) * t + x0;
+}
+
+inline long clampIndex(long x, long last) noexcept { return smin(smax(x, 0L), last); }
+
+/// A Hermite read confined to [lo, hi] (a grain never leaks into the next cue or slice).
+inline float grainRead(const float *src, double position, long lo, long hi) noexcept {
+    position = smin(smax(position, double(lo)), double(hi));
+    const long i = long(position);
+    const float fraction = float(position - double(i));
+    return hermite(src[smin(smax(i - 1, lo), hi)], src[i], src[smin(i + 1, hi)], src[smin(i + 2, hi)], fraction);
+}
+
+/// QSEnvState.next: linear attack, exponential decay and release.
+inline double envNext(DAWQSEnv &e, const DAWQSEnvShape &s, double dt) noexcept {
+    switch (e.stage) {
+    case 1:
+        if (s.attack <= 0.0001) { e.level = 1; e.stage = 2; }
+        else {
+            e.level += dt / s.attack;
+            if (e.level >= 1) { e.level = 1; e.stage = 2; }
+        }
+        break;
+    case 2:
+        e.level += (s.sustain - e.level) * s.decayStep;
+        if (std::fabs(e.level - s.sustain) < 0.0005) { e.level = s.sustain; e.stage = 3; }
+        break;
+    case 3:
+        e.level = s.sustain;
+        break;
+    case 4:
+        e.level -= e.level * s.releaseStep;
+        if (e.level < 0.0001) { e.level = 0; e.stage = 0; }
+        break;
+    default:
+        e.level = 0;
+    }
+    return e.level;
+}
+
+/// One TPT state-variable step; the output the filter type asks for.
+inline double svf(double x, double &s1, double &s2, double a1, double a2, double a3, double k, long type) noexcept {
+    const double v3 = x - s2;
+    const double v1 = a1 * s1 + a2 * v3;
+    const double v2 = s2 + a2 * s1 + a3 * v3;
+    s1 = 2 * v1 - s1;
+    s2 = 2 * v2 - s2;
+    if (!std::isfinite(s1) || !std::isfinite(s2)) { s1 = 0; s2 = 0; return 0; }
+    const double low = v2, band = v1, high = x - k * v1 - v2;
+    switch (type) {
+    case 0: case 1: return low;
+    case 2: case 3: return high;
+    case 4: return band;
+    default: return low + high;
+    }
+}
+
+/// Wraps the voice at its loop points; false when it ran off its region.
+inline bool advanceBounds(const DAWQSStretch &s, DAWQSVoiceState &v) noexcept {
+    if (s.looping) {
+        const double ls = double(s.loopStart), le = double(s.loopEnd);
+        const double len = le - ls;
+        if (v.dir > 0 && v.pos >= le) {
+            if (s.forwardLoop && !s.reverse) v.pos -= len; else { v.dir = -1; v.pos = 2 * le - v.pos; }
+        } else if (v.dir < 0 && v.pos < ls) {
+            if (s.forwardLoop && s.reverse) v.pos += len; else { v.dir = 1; v.pos = 2 * ls - v.pos; }
+        }
+    }
+    if (v.dir > 0) return v.pos < double(s.regionEnd - 1);
+    return v.pos >= double(s.regionStart);
+}
+
+}  // namespace
+
+extern "C" long daw_qs_voice_run(const DAWQSStretch *sp, DAWQSVoiceState *vp, float *outL, float *outR,
+                                 long from, long to) {
+    const DAWQSStretch s = *sp;     // a local copy: the output stores cannot alias it
+    DAWQSVoiceState v = *vp;
+    const float *L = s.left, *R = s.right;
+    const long last = s.last;
+    const bool filter24 = s.filterType == 1 || s.filterType == 3;
+    float gl = s.gainLeft, gr = s.gainRight, level = s.level;
+    long active = 1;
+
+    for (long i = from; i < to; ++i) {
+        // Envelopes.
+        const double a = envNext(v.amp, s.ampEnv, s.dt);
+        (void)envNext(v.fenv, s.filterEnv, s.dt);
+        gl += s.dLeft; gr += s.dRight; level += s.dLevel;
+        if (v.amp.stage == 0 && !s.gate && !s.oneShot) { active = 0; break; }
+
+        // Read the sample: the frozen stream, two grains, or 4-point Hermite.
+        const double pos = v.pos;
+        float sl = 0, sr = 0;
+        float melt = 0, stillL = 0, stillR = 0;
+        if (s.melt) { melt = s.melt[i - from]; stillL = s.stillLeft[i - from]; stillR = s.stillRight[i - from]; }
+        if (melt >= 1) {
+            sl = stillL; sr = stillR;
+        } else if (s.grainFrames > 0 && std::fabs(s.increment - s.timeSpeed) > 0.0001) {
+            const double phaseA = v.grainPhase;
+            const double phaseB = phaseA < 0.5 ? phaseA + 0.5 : phaseA - 0.5;
+            const double drift = (s.increment - s.timeSpeed) * double(s.grainFrames) * v.dir;
+            const double pa = pos + drift * (phaseA - 0.5);
+            const double pb = pos + drift * (phaseB - 0.5);
+            const long lo = s.regionStart, hi = smin(s.regionEnd - 1, last);
+            const float weight = s.grainWindow[smin(long(phaseA * double(s.grainWindowSize)), s.grainWindowSize - 1)];
+            sl = grainRead(L, pa, lo, hi) * weight + grainRead(L, pb, lo, hi) * (1 - weight);
+            sr = grainRead(R, pa, lo, hi) * weight + grainRead(R, pb, lo, hi) * (1 - weight);
+            v.grainPhase += 1 / double(s.grainFrames);
+            if (v.grainPhase >= 1) v.grainPhase -= 1;
+        } else {
+            const long i0 = long(pos);
+            const float frac = float(pos - double(i0));
+            const long xm = clampIndex(i0 - 1, last), x0 = clampIndex(i0, last), x1 = clampIndex(i0 + 1, last), x2 = clampIndex(i0 + 2, last);
+            sl = hermite(L[xm], L[x0], L[x1], L[x2], frac);
+            sr = hermite(R[xm], R[x0], R[x1], R[x2], frac);
+        }
+        if (melt > 0 && melt < 1) {
+            const float ma = s.equalPower ? sqrtf(1 - melt) : 1 - melt;
+            const float mb = s.equalPower ? sqrtf(melt) : melt;
+            sl = sl * ma + stillL * mb;
+            sr = sr * ma + stillR * mb;
+        }
+
+        // Forward-loop crossfade: blend in the audio one loop earlier near the loop end.
+        if (s.forwardLoop && s.crossfade > 0 && v.dir > 0) {
+            const double xfStart = double(s.loopEnd - s.crossfade);
+            if (pos >= xfStart && pos < double(s.loopEnd)) {
+                const float t = float((pos - xfStart) / double(s.crossfade));
+                const double back = pos - double(s.loopEnd - s.loopStart);
+                const long j = long(back);
+                const float jf = float(back - double(j));
+                const long j0 = clampIndex(j - 1, last), j1 = clampIndex(j, last), j2 = clampIndex(j + 1, last), j3 = clampIndex(j + 2, last);
+                const float bl = hermite(L[j0], L[j1], L[j2], L[j3], jf);
+                const float br = hermite(R[j0], R[j1], R[j2], R[j3], jf);
+                const float xa = s.equalPower ? sqrtf(smax(0.0f, 1 - t)) : 1 - t;
+                const float xb = s.equalPower ? sqrtf(smax(0.0f, t)) : t;
+                sl = sl * xa + bl * xb;
+                sr = sr * xa + br * xb;
+            }
+        }
+
+        // Region fades (start / end markers), measured along the playing direction.
+        float fade = 1;
+        if (s.fadeIn > 0) {
+            const double fromStart = v.dir > 0 ? pos - double(s.regionStart) : double(s.regionEnd) - pos;
+            if (fromStart < double(s.fadeIn)) fade *= float(smax(0.0, fromStart) / double(s.fadeIn));
+        }
+        if (s.fadesOut) {
+            const double toEnd = v.dir > 0 ? double(s.regionEnd) - pos : pos - double(s.regionStart);
+            if (toEnd < double(s.fadeOut)) fade *= float(smax(0.0, toEnd) / double(s.fadeOut));
+        }
+
+        // Filter (TPT state-variable, 12 or 24 dB), after drive or the LUSH soft clip.
+        if (s.filterOn) {
+            if (s.drive > 0) {
+                sl = float(std::tanh(double(sl) * s.driveGain) * s.driveNorm);
+                sr = float(std::tanh(double(sr) * s.driveGain) * s.driveNorm);
+            } else if (s.filterType == 0) {
+                sl = float(std::tanh(double(sl))); sr = float(std::tanh(double(sr)));
+            }
+            sl = float(svf(double(sl), v.svf[0], v.svf[1], s.a1, s.a2, s.a3, s.k, s.filterType));
+            sr = float(svf(double(sr), v.svf[2], v.svf[3], s.a1, s.a2, s.a3, s.k, s.filterType));
+            if (filter24) {
+                sl = float(svf(double(sl), v.svf[4], v.svf[5], s.b1, s.b2, s.b3, s.k2, s.filterType));
+                sr = float(svf(double(sr), v.svf[6], v.svf[7], s.b1, s.b2, s.b3, s.k2, s.filterType));
+            }
+        }
+
+        // A Hot Cue pad's own filter (12 dB, after the sampler's).
+        if (s.padFilter != 0) {
+            const double x = double(sl), y = double(sr);
+            double *p = v.pad;
+            const double l3 = x - p[1], l1 = s.pa1 * p[0] + s.pa2 * l3, l2 = p[1] + s.pa2 * p[0] + s.pa3 * l3;
+            p[0] = 2 * l1 - p[0]; p[1] = 2 * l2 - p[1];
+            const double r3 = y - p[3], r1 = s.pa1 * p[2] + s.pa2 * r3, r2 = p[3] + s.pa2 * p[2] + s.pa3 * r3;
+            p[2] = 2 * r1 - p[2]; p[3] = 2 * r2 - p[3];
+            if (s.padFilter == 1) { sl = float(l2); sr = float(r2); }
+            else { sl = float(x - 1.4142 * l1 - l2); sr = float(y - 1.4142 * r1 - r2); }
+        }
+
+        float gain = float(a * s.volumeMod) * level * fade;
+        if (v.kill > 0) {
+            gain *= float(v.kill) / float(smax(v.killLength, 1L));
+            v.kill -= 1;
+            if (v.kill == 0) active = 0;
+        }
+        outL[i] += sl * gain * gl;
+        outR[i] += sr * gain * gr;
+
+        // Advance and handle the region / loop ends (a frozen voice is held past its melt start).
+        v.pos += (s.tape ? s.increment * s.timeSpeed : s.timeSpeed) * v.dir;
+        const bool held = s.melt && (s.freezeReverse ? -v.pos : v.pos) >= s.meltStart;
+        if (!held && !advanceBounds(s, v)) { active = 0; break; }
+        v.time += s.dt;
+    }
+    *vp = v;
+    return active;
+}
