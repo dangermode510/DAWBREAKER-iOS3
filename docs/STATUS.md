@@ -6,13 +6,24 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-22): EQ filters in the native core
+prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+
+## What changed (2026-12-22): Waveforms and clip notes drawn by the graphics chip
+
+- Audio clip waveforms in the Tracks area, MIDI clip notes, the audio editor's waveform, the take
+  being recorded and Q-Sampler's waves are now drawn by the iPad's graphics chip (Metal) instead
+  of the processor. They look the same: the same filled peaks, brighter body, one-pixel outline
+  with its pointed corners, red clip marks, dots when zoomed right in, slice markers and dimmed
+  muted notes. While you scroll and zoom, the processor now only works out the shapes; the
+  graphics chip paints them. A waveform stays locked to its clip while it moves.
+- Drawn in one pass per view, with the pictures' working memory kept on the graphics chip itself;
+  the shaders are built with the app, never while it runs.
+
+## What changed (2026-12-22): EQ filters in the native core
 
 - PRISM EQ's bands, SCULPT, DESK, HERITAGE and FINISHER's ASSIST EQ now run their filters in the
   native C++ audio core. They sound exactly the same, sample for sample, and the filters take
   20 to 38 % less of the processor.
-
-## What changed (date): short title".
 
 ## What changed (2026-12-22): Mixer channel strip in the native audio core
 

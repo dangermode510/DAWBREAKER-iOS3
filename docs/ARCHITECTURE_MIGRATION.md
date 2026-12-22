@@ -266,6 +266,44 @@ What the audit found in the existing architecture:
   device measurement. MS26 at 0.25 %: the Swift control tick (`MS26Voice.controlTick`) is now
   31 % of MS26's instructions, the next piece to move.
 
+### Metal graphics, step 1: waveforms and clip notes (2026-12-22)
+
+- **Targets, picked from the code** (the Lag Finder reading on an iPad comes after the whole
+  rebuild): meters, scroll bars, VU needles and playheads were already Core Animation layers
+  (UI/LayerMeters.swift, LayerNeedles.swift, LayerPlayhead.swift), which the compositor draws on
+  the GPU, so moving them gains nothing. The drawings the CPU rasterised on every scroll, zoom and
+  recording frame were the SwiftUI `Canvas` waveforms and clip notes: `RegionWaveformView` and
+  `MiniNotesView` (every visible clip in the Tracks area, redrawn as its on-screen slice moves),
+  the audio editor's waveform, the live take (grows every frame while recording) and Q-Sampler's
+  two waves. Those moved. The plug-in faces are web canvases (UI/PluginWebFace.swift), a separate
+  job.
+- **Renderer** (`Graphics/`): a view builds a `DrawList` (layers in painting order; each layer is
+  one colour's shapes filled or stroked as one, exactly as one `GraphicsContext.fill(path)` was).
+  `DrawBatch` turns it into 96-byte instances (rect, band trapezoid, ellipse, stroke segment,
+  corner piece) in packs of four layers, culling anything off screen. `MetalDrawView` draws each
+  view in one render pass: fills add their exact pixel area into a memoryless RGBA16F target (one
+  channel per layer, so pieces that meet add up with no seam), strokes OR 32-sample masks into a
+  memoryless RGBA32Uint target (overlaps at corners count once, like a path stroke; mitred
+  corners with the path stroke's limit of 10), then one composite draw per pack reads both in
+  tile memory (programmable blending), lays the colours over each other in order and clears them.
+  Nothing but the drawable is written to memory. One device, queue and three pipeline states for
+  the app; the shaders are compiled with the app (default.metallib from Graphics/*.metal).
+  Each view reuses three instance buffers and never waits for the GPU (a frame whose buffer is
+  still busy is drawn on the next pass). Drawings are presented with the Core Animation
+  transaction (`presentsWithTransaction`), so a waveform never lags its clip while scrolling.
+- **What stays SwiftUI**: text (chord names, ruler labels, the REC label) and the few rounded
+  shapes around them, in a `Canvas` above or below the Metal view.
+- **Same look, measured** (`tools/metal`, Linux, no GPU): a line-for-line Swift copy of the shader
+  arithmetic against a 32 x 32-sample reference rasteriser of the shapes the old Canvas filled and
+  stroked, at 2x, aligned and fractional. Mean difference in 8-bit steps over touched pixels:
+  waveform body 0.02 / 0.04, MIDI notes 0.83 (worst 6.4, the reference's own rounding);
+  1-pixel peak outline 4.2 (99 % within 16, worst 22; 32-sample steps) with the same total ink
+  (0.999); whole waveform 1.1; zoomed-in line with dots 2.7. Controls (an outline a quarter pixel
+  too wide, a body a quarter point low) fail. The first try (distance-based strokes, max blending)
+  was 119 steps off at sharp corners; that is why strokes use masks.
+- **Not measured yet**: frame time and CPU on an iPad (Settings › Smoothness, Lag Finder), and the
+  real GPU's output against the old Canvas on screen. The iPad build check compiles the shaders.
+
 ## Next steps (in order)
 
 1. **Per-sample oversampling users → block form, then C++**: `FXDrive` (tape, overdrive, edge,
@@ -280,10 +318,10 @@ What the audit found in the existing architecture:
 4. **Mixer core**: done for the per-sample strip paths (above). Left: the meters' publish step and
    `CompensationDelay`'s lines, if the Lag Finder shows them on an iPad.
 5. **Region processing** (time stretch, `StretchEngine`) and pitch (PITCHLINE, `NoteTuneDSP`).
-6. **Metal**: start only where the Lag Finder (Settings › Smoothness) shows a view costing
-   frames on an iPad. Likely first: the waveform lanes and the piano roll grid. Shaders compiled
-   once into persistent pipeline states, instanced quads for notes and clips, redraw only on
-   change.
+6. **Metal**: step 1 done (waveforms and clip notes, above). Next on the same renderer: the piano
+   roll's note grid (Editors/RollNoteGrid.swift) and the Tracks-area grid and ruler lines, then
+   the Spatial faces' live displays (UI/SpatialFXScreens.swift). The web plug-in faces need their
+   own plan.
 
 Each step: port, `tools/native/check.sh` bit-identity and timing, `tools/soundlock/check.sh`
 unchanged (`SL_PART=` the families the kernel feeds), the checks that cover the file, the iPad build check, then remove the Swift loop the C++ replaced (Swift stays where
@@ -291,6 +329,9 @@ other code still calls it per sample).
 
 ## Device-only verification still needed
 
+- Metal drawing (step 1): look at clip waveforms, MIDI clips, the audio editor, a recording take
+  and Q-Sampler at several zooms in all themes; Smoothness and Lag Finder while scrolling a song
+  with many audio clips.
 - The iPad build compiles the C++ core and bridging header (GitHub Actions "Build check").
 - Apple-silicon timings (Settings › Smoothness › Stress Test) for the tube amps before and after,
   for the mixer with fader automation on many tracks, and for MS26 and Q-Sampler (Q-Sampler LP24
