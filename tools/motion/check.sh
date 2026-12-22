@@ -83,7 +83,7 @@ has UI/LibraryLook.swift "FolderChevron(open:" 1 "folder headers turn their chev
 has UI/TrackInspectorPanel.swift "DropDown(open:" 1 "Inspector sections drop down"
 has UI/TracksAreaView.swift "StackFoldRow(place: place" 4 "stack subtracks drop from behind the main (headers, lanes, automation; tools/stackfold)"
 has UI/TracksHeaderRow.swift "StackFoldKey(mainID: track.id" 1 "the stack's fold key folds it"
-has UI/TracksMenus.swift "session.foldStack(track.id)" 1 "Expand / Collapse Stack folds with the stack's spring"
+has UI/TracksMenus.swift "Motion.foldStack(session, track.id)" 1 "Expand / Collapse Stack folds with the stack's spring"
 has UI/SettingsAppPanes.swift "DropDown(open:" 2 "What's New and the shortcut list drop down"
 has Editors/VelocityLane.swift "Motion.run(.folder)" 1 "the velocity lane folds"
 has Editors/TuneNoteEditorView.swift "DropDown(open: correctOpen || quantizeOpen)" 1 "CORRECT / QUANTIZE drop down"

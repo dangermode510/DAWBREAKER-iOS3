@@ -23,8 +23,8 @@ nosrc() { if grep -q -- "$2" "$app/$1"; then echo "  FAIL $3"; fail=1; fi; }
 src UI/TracksHeaderRow.swift "StackFoldKey(mainID: track.id" "the stack main's header must show the fold key"
 nosrc UI/TracksHeaderRow.swift "chevron" "no chevron on track headers"
 nosrc UI/MixerFolderRail.swift "chevron" "no chevron on the mixer's folder key"
-src UI/MixerFolderRail.swift "session.foldStack(mainID)" "the mixer's folder key must go through foldStack"
-src UI/TracksMenus.swift "session.foldStack(track.id)" "Expand / Collapse Stack must go through foldStack"
+src UI/MixerFolderRail.swift "Motion.foldStack(session, mainID)" "the mixer's folder key must go through foldStack"
+src UI/TracksMenus.swift "Motion.foldStack(session, track.id)" "Expand / Collapse Stack must go through foldStack"
 n=$(grep -c "StackFoldRow(place: place" "$app/UI/TracksAreaView.swift" || true)
 [ "$n" -ge 4 ] || { echo "  FAIL headers, lanes and both automation rows must draw StackFoldRow (found $n)"; fail=1; }
 n=$(grep -c "ForEach(fold.rows)" "$app/UI/TracksAreaView.swift" || true)

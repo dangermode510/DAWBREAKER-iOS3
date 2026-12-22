@@ -369,6 +369,8 @@ struct TracksAreaView: View {
                         }
                             // The main stays over its subtracks while they move behind it.
                             .zIndex(track.isStackMain ? 0.5 : 0)
+                            // The rows move themselves (StackFoldRow): no fade on top when the press animates.
+                            .transition(.identity)
                         if session.automationView {
                             StackFoldRow(place: place.map { StackFoldPlace(open: $0.open, before: $0.before + Double(track.laneHeight) + 2, block: $0.block) },
                                          height: CGFloat(automationLaneHeight), foldable: track.stackParentID != nil) {
@@ -378,6 +380,7 @@ struct TracksAreaView: View {
                                     .frame(height: automationLaneHeight)
                                     .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
                             }
+                            .transition(.identity)
                         }
                     }
                     // Stereo Out: the master channel as a track (added from +), for its fader,
@@ -583,6 +586,8 @@ struct TracksAreaView: View {
                                 // A stack's main stays over its subtracks while they drop down
                                 // from behind it or slide back up behind it.
                                 .zIndex(session.gesture.liftedLanes.contains(track.id) ? 1 : (track.isStackMain ? 0.5 : 0))
+                                // The rows move themselves (StackFoldRow): no fade on top when the press animates.
+                                .transition(.identity)
                             if session.automationView {
                                 StackFoldRow(place: place.map { StackFoldPlace(open: $0.open, before: $0.before + Double(track.laneHeight) + 2, block: $0.block) },
                                              height: CGFloat(automationLaneHeight), foldable: track.stackParentID != nil) {
@@ -594,6 +599,7 @@ struct TracksAreaView: View {
                                         .frame(height: automationLaneHeight)
                                         .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
                                 }
+                                .transition(.identity)
                             }
                         }
                         if let master = session.drawnMasterTrack(fit) {

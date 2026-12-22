@@ -99,7 +99,7 @@ struct MixerFolderArrow: View {
     @SessionRef private var session: Session
 
     var body: some View {
-        Button { Motion.run(.folder) { session.foldStack(mainID) } } label: {
+        Button { Motion.foldStack(session, mainID) } label: {
             StackPlatesGlyph(open: !collapsed, lid: lid, ink: ink, width: size)
                 .frame(width: hit, height: hit)
                 .contentShape(Rectangle())

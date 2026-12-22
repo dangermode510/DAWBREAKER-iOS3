@@ -234,7 +234,7 @@ struct TrackMenu: View {
             Button { session.createSequencerStack(fromTracks: ids) } label: { Label("Create Sequencer Stack", systemImage: "square.grid.4x3.fill") }
         }
         if !many && track.isStackMain {
-            Button { session.foldStack(track.id) } label: {
+            Button { Motion.foldStack(session, track.id) } label: {
                 Label(track.stackCollapsed ? "Expand Stack" : "Collapse Stack", systemImage: "square.stack")
             }
             Button { session.flattenStack(track.id) } label: { Label("Flatten Stack", systemImage: "square.stack.3d.down.right") }

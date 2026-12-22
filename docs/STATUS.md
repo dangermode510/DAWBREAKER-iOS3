@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-22): Stacks slide shut
+
+- Closing a stack (Step Sequencer stacks, Summing Stacks and Folder Stacks) now plays the opening
+  in reverse: its tracks slide back up behind the stack's header as one piece and the tracks
+  underneath glide up with them. Press again mid-slide and it turns round from where it is.
+  The mixer's folder strips open and close with the same motion.
+
 ## What changed (2026-12-22): Cabinet, Jazz amp, springs, reverse and the kit delays in the native core
 
 - CABINET's microphones and room, JAZZ AMP 120's preamp, spring and chorus, SPRING REVERB,

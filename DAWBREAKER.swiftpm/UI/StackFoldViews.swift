@@ -9,6 +9,14 @@ import SwiftUI
 // down, indented like the subtracks, while it is open. The plates move with the same spring as
 // the rows (Model/StackFold.swift).
 
+extension Motion {
+    /// Opens or closes a stack with the stack's spring on the press itself, so the rows of a
+    /// closing stack slide back up behind the main from wherever they are.
+    static func foldStack(_ session: Session, _ mainID: UUID) {
+        withAnimation(stackFold) { session.foldStack(mainID) }
+    }
+}
+
 /// The fold key on a stack main's track header.
 struct StackFoldKey: View {
     let mainID: UUID
@@ -23,7 +31,7 @@ struct StackFoldKey: View {
 
     var body: some View {
         Button {
-            if PressDown.headerKeyMayAct { session.foldStack(mainID) }
+            if PressDown.headerKeyMayAct { Motion.foldStack(session, mainID) }
         } label: {
             StackPlatesGlyph(open: open, lid: color, ink: Hardware.textPrimary, width: size * 0.56)
                 .frame(width: size, height: size)
@@ -103,7 +111,11 @@ struct StackFoldRow<Content: View>: View {
         if foldable {
             content()
                 .padding(.bottom, Self.gap)
-                .modifier(StackDrop(shown: shown, place: place, unit: height + Self.gap, reduced: Motion.reduced))
+                // Two drives, the lower wins: the press's own transaction moves `target`
+                // (closing slides back from where the rows are), the row's state moves `shown`
+                // (opening rows are new, so only their own state can start them behind the main).
+                .modifier(StackDrop(shown: shown, target: place?.open == false ? 0 : 1, place: place,
+                                    unit: height + Self.gap, reduced: Motion.reduced))
                 .onAppear { follow(place) }
                 .onChange(of: place?.open) { _ in follow(place) }
         } else {
@@ -124,17 +136,18 @@ struct StackFoldRow<Content: View>: View {
 /// fades in place while the rows under it glide.
 private struct StackDrop: ViewModifier, Animatable {
     var shown: Double
+    var target: Double
     let place: StackFoldPlace?
     let unit: CGFloat
     let reduced: Bool
 
-    var animatableData: Double {
-        get { shown }
-        set { shown = newValue }
+    var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(shown, target) }
+        set { shown = newValue.first; target = newValue.second }
     }
 
     func body(content: Content) -> some View {
-        let s = place == nil ? 1 : min(1, max(0, shown))
+        let s = place == nil ? 1 : min(1, max(0, min(shown, target)))
         let laid = unit * CGFloat(s)
         // The drawn window, from the row's slot top. At rest it reaches far past the row, so a
         // clip dragged out of its lane is never cut.
