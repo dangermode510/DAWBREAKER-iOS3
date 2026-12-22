@@ -11,7 +11,12 @@
 
 #include "DAWNative.h"
 
+#include <math.h>
+
 #pragma clang fp contract(off)
+
+#include "DSPMath.h"
+#include "DSPBlocks.h"
 
 namespace {
 
@@ -19,7 +24,7 @@ using F2 = daw_f2;
 using D2 = daw_d2;
 typedef int I2 __attribute__((ext_vector_type(2)));
 
-inline F2 splat(float x) noexcept { return F2{x, x}; }
+using daw::splat;
 inline I2 bitsOf(F2 x) noexcept { return __builtin_bit_cast(I2, x); }
 inline F2 floatsOf(I2 x) noexcept { return __builtin_bit_cast(F2, x); }
 /// Swift's pointwiseMax / pointwiseMin (`a < b ? b : a`, `b < a ? b : a`): one max / min
@@ -109,18 +114,7 @@ struct Triode {
 };
 
 /// DAWBiquadPair.process on a local copy.
-struct Biquad {
-    const F2 b0, b1, b2, a1, a2;   // each coefficient in both lanes
-    F2 x1, x2, y1, y2;
-    explicit Biquad(const DAWBiquadLanes &s) noexcept
-        : b0(splat(s.b0)), b1(splat(s.b1)), b2(splat(s.b2)), a1(splat(s.a1)), a2(splat(s.a2)), x1(s.x1), x2(s.x2), y1(s.y1), y2(s.y2) {}
-    void store(DAWBiquadLanes &s) const noexcept { s.x1 = x1; s.x2 = x2; s.y1 = y1; s.y2 = y2; }
-    inline F2 operator()(F2 x) noexcept {
-        const F2 y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
-        x2 = x1; x1 = x; y2 = y1; y1 = y;
-        return y;
-    }
-};
+using Biquad = daw::BiquadLanes;
 
 /// ToneStack.process on a local copy.
 struct Stack {

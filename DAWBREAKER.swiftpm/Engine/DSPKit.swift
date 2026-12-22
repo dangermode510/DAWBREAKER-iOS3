@@ -162,6 +162,22 @@ struct DAWStereoBiquad {
     mutating func reset() { l.reset(); r.reset() }
 }
 
+/// `DAWStereoBiquad` held in native-core memory.
+extension daw_stereo_biquad {
+    init() { self.init(l: daw_biquad(), r: daw_biquad()) }
+    mutating func set(_ kind: DAWBiquad.Kind, frequency: Double, q: Double, gainDB: Double = 0, sampleRate: Double) {
+        l.set(kind, frequency: frequency, q: q, gainDB: gainDB, sampleRate: sampleRate)
+        r.set(kind, frequency: frequency, q: q, gainDB: gainDB, sampleRate: sampleRate)
+    }
+    mutating func reset() { l.reset(); r.reset() }
+}
+
+/// A `Glide` held in native-core memory (the native loops step it with the Glide's own rate).
+extension DAWRamp {
+    init(_ v: Float) { self.init(value: v, target: v) }
+    mutating func snap() { value = target }
+}
+
 // MARK: One-pole
 
 struct DAWOnePole {
@@ -179,6 +195,12 @@ struct DAWOnePole {
         get { daw_onepole(a: a, z: z) }
         set { z = newValue.z }
     }
+}
+
+/// A `DAWOnePole` held in native-core memory.
+extension daw_onepole {
+    mutating func setLowpass(frequency: Double, sampleRate: Double) { a = DAWOnePole.coefficient(frequency: frequency, sampleRate: sampleRate) }
+    mutating func reset() { z = 0 }
 }
 
 struct DCBlocker {
@@ -277,8 +299,9 @@ struct DAWEnvelopeFollower {
 extension DAWDelay {
     init() { self.init(buffer: nil, write: 0, capacity: 0) }
     /// Sizes the ring for `maxSeconds` (main thread), silent.
-    mutating func prepare(maxSeconds: Double, sampleRate: Double) {
-        let n = Int(maxSeconds * sampleRate) + 4
+    mutating func prepare(maxSeconds: Double, sampleRate: Double) { prepare(capacity: Int(maxSeconds * sampleRate) + 4) }
+    /// Sizes the ring to `n` samples (main thread), silent.
+    mutating func prepare(capacity n: Int) {
         let fresh = UnsafeMutablePointer<Float>.allocate(capacity: n)
         fresh.initialize(repeating: 0, count: n)
         let old = buffer
@@ -287,6 +310,25 @@ extension DAWDelay {
         old?.deallocate()
     }
     func reset() { buffer?.update(repeating: 0, count: capacity) }
+    /// Silent and back at the start (KitDelay.reset).
+    mutating func clear() { reset(); write = 0 }
+    /// DelayLine.push / read on this ring, for the few owners that still step it from Swift.
+    @inline(__always) mutating func push(_ x: Float) {
+        buffer.unsafelyUnwrapped[write] = x
+        write += 1
+        if write >= capacity { write = 0 }
+    }
+    @inline(__always) func read(_ delay: Float) -> Float {
+        let d = max(1, min(delay, Float(capacity - 2)))
+        let i = Int(d)
+        let frac = d - Float(i)
+        var i0 = write - i
+        if i0 < 0 { i0 += capacity }
+        var i1 = i0 - 1
+        if i1 < 0 { i1 += capacity }
+        let b = buffer.unsafelyUnwrapped
+        return b[i0] + (b[i1] - b[i0]) * frac
+    }
     mutating func free() { buffer?.deallocate(); buffer = nil; capacity = 0; write = 0 }
 }
 
@@ -765,13 +807,12 @@ final class ReverbTank {
 /// value it is given is taken at once (no fade-in when a module starts).
 /// Usage: `ramp.set(g)` in update() (a stock plug-in: at the top of `process`), then
 /// `ramp.begin(frames: b.frames)` and `ramp.next()` per sample; `snap()` in reset().
-struct GainRamp {
-    private(set) var value: Float
-    private var target: Float
-    private var increment: Float = 0
-    private var left = 0
-    private var primed = false
-    init(_ g: Float = 1) { value = g; target = g }
+/// The native core reads and steps it in place (`DAWGainRamp`, Native/DSPBlocks.h).
+typealias GainRamp = DAWGainRamp
+
+extension DAWGainRamp {
+    init() { self.init(1) }
+    init(_ g: Float) { self.init(value: g, target: g, increment: 0, left: 0, primed: false) }
     @inline(__always) mutating func set(_ g: Float) {
         target = g
         if !primed { value = g; primed = true }

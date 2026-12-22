@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 //
-// The delay modules' sample loops in C++ (Catalog/Modules/FXDelay.swift): DIGITAL DELAY and TAPE
-// ECHO. Their filters, waveshapers and read heads sit inside the feedback loop, so the whole loop
+// The delay modules' sample loops in C++ (Catalog/Modules/FXDelay.swift, TimeModules.swift):
+// DIGITAL DELAY, TAPE ECHO, REVERSE and ECHO. Their filters, waveshapers and read heads sit inside the feedback loop, so the whole loop
 // moves. The Swift modules own the memory and set the controls; these functions run the loop
 // with the same arithmetic in the same order (contraction off), bit-identical to the Swift they
 // replaced (tools/native/check.sh against the frozen Swift in tools/native/delays.swift).
@@ -13,77 +13,31 @@
 #pragma clang fp contract(off)
 
 #include "DSPMath.h"
+#include "DSPBlocks.h"
 
 namespace {
 
-using daw::smin;
-using daw::smax;
-using daw::tanhFast;
+using namespace daw;
+using Biquad = BiquadLanes;
 
-using F2 = daw_f2;
-
-inline F2 splat(float x) noexcept { return F2{x, x}; }
-/// Glide.next.
-inline float next(DAWRamp &g, float k) noexcept { g.value += (g.target - g.value) * k; return g.value; }
-
-/// DelayLine.push / read.
-inline void push(DAWDelay &d, float x) noexcept {
-    d.buffer[d.write] = x;
-    d.write += 1;
-    if (d.write >= d.capacity) d.write = 0;
-}
-inline float read(const DAWDelay &d, float delay) noexcept {
-    const float at = smax(1, smin(delay, static_cast<float>(d.capacity - 2)));
-    const long i = static_cast<long>(at);
-    const float frac = at - static_cast<float>(i);
-    long i0 = d.write - i;
-    if (i0 < 0) i0 += d.capacity;
-    long i1 = i0 - 1;
-    if (i1 < 0) i1 += d.capacity;
-    return d.buffer[i0] + (d.buffer[i1] - d.buffer[i0]) * frac;
+/// ReverseReader's crossfade window: 0 at the seams, 1 in the middle.
+inline float window(float p, float len, float f) noexcept {
+    const float t = p / len;
+    return t < f ? t / f : (t > 1 - f ? (1 - t) / f : 1);
 }
 
-/// CrossfadeTap.read (with the `set` it calls once a fade lands while a newer time waits).
-inline float tapRead(DAWCrossfadeTap &t, const DAWDelay &line, float fadeStep) noexcept {
-    if (!(t.mix < 1)) return read(line, t.delay);
-    const float a = read(line, t.from), b = read(line, t.delay);
-    const float m = t.mix;
-    t.mix = smin(1, t.mix + t.increment);
-    if (t.mix >= 1 && fabsf(t.target - t.delay) >= 0.5f) {
-        // CrossfadeTap.set(target): the target stays (it is already at least 1) and the tap is
-        // primed, so only a fresh fade starts.
-        t.from = t.delay; t.delay = t.target; t.mix = 0; t.increment = fadeStep;
-    }
-    return a + (b - a) * m;
-}
-
-/// DAWBiquadPair.process on both lanes, on a local copy: each coefficient held in both lanes
-/// (x × pair is x × scalar lane by lane), so it stays in a register.
-struct Biquad {
-    const F2 b0, b1, b2, a1, a2;
-    F2 x1, x2, y1, y2;
-    explicit Biquad(const DAWBiquadLanes &s) noexcept
-        : b0(splat(s.b0)), b1(splat(s.b1)), b2(splat(s.b2)), a1(splat(s.a1)), a2(splat(s.a2)), x1(s.x1), x2(s.x2), y1(s.y1), y2(s.y2) {}
-    void store(DAWBiquadLanes &s) const noexcept { s.x1 = x1; s.x2 = x2; s.y1 = y1; s.y2 = y2; }
-    inline F2 operator()(F2 x) noexcept {
-        const F2 y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
-        x2 = x1; x1 = x; y2 = y1; y1 = y;
-        return y;
-    }
-};
-
-/// DAWBiquad.process (a mono filter).
-inline float biquadMono(daw_biquad &q, float x) noexcept {
-    const float y = q.b0 * x + q.b1 * q.x1 + q.b2 * q.x2 - q.a1 * q.y1 - q.a2 * q.y2;
-    q.x2 = q.x1; q.x1 = x; q.y2 = q.y1; q.y1 = y;
-    return y;
-}
-
-/// AudioRandom.bipolar: xorshift64*, the top 24 bits as −1 … 1.
-inline float bipolar(unsigned long long &state) noexcept {
-    state ^= state >> 12; state ^= state << 25; state ^= state >> 27;
-    const unsigned long long r = state * 0x2545F4914F6CDD1DULL;
-    return static_cast<float>(static_cast<int>(static_cast<long long>(r) >> 40)) * (1.0f / 8388608.0f);
+/// ReverseReader.process.
+inline float reverseHead(DAWReverseHead &h, float x, bool frozen) noexcept {
+    if (!frozen) push(h.line, x);
+    h.posA += 1;
+    if (h.posA >= h.lenA) { h.posA = 0; h.lenA = smax(64, h.lengthTarget); }
+    h.posB += 1;
+    if (h.posB >= h.lenB) { h.posB = 0; h.lenB = smax(64, h.lengthTarget); }
+    // Each head reads from 2·pos back: backwards through the input at normal speed.
+    const float a = read(h.line, 1 + 2 * h.posA), b = read(h.line, 1 + 2 * h.posB);
+    const float f = smax(0.02f, h.fade);
+    const float wa = window(h.posA, h.lenA, f), wb = window(h.posB, h.lenB, f);
+    return (a * wa + b * wb) / smax(0.5f, wa + wb);
 }
 
 }  // namespace
@@ -135,9 +89,9 @@ extern "C" void daw_tape_echo_run(DAWTapeEcho *t, float *__restrict left, float 
         const float into = (xl + xr) * 0.5f * e + last * f;
         const float taped = tanhFast(into * r) / r * 1.2f;   // loud: tape squash; quiet: unity
         push(line, taped);
-        const float played = biquadMono(tone, play);
-        const float wet = biquadMono(bump, played);
-        last = biquadMono(loopHP, played);
+        const float played = biquad(tone, play);
+        const float wet = biquad(bump, played);
+        last = biquad(loopHP, played);
         const float wetOut = wet * e;
         left[i] = (xl + wetOut) * g;
         right[i] = (xr + wetOut) * g;
@@ -146,4 +100,44 @@ extern "C" void daw_tape_echo_run(DAWTapeEcho *t, float *__restrict left, float 
     t->tone = tone; t->headBump = bump; t->loopHP = loopHP;
     t->time = time; t->feedback = fb; t->record = rec; t->wow = wow; t->flutter = flut; t->echo = echo; t->output = out;
     t->wowPhase = wowPh; t->flutterPhase = flPh; t->drift = drift; t->last = last; t->noise = noise;
+}
+
+extern "C" void daw_reverse_run(DAWReverse *v, float *__restrict left, float *__restrict right, long n) {
+    DAWReverse s = *v;
+    const bool frozen = s.freeze;
+    for (long i = 0; i < n; ++i) {
+        const float f = next(s.feedback, 0.03f), lo = next(s.low, 0.03f), hi = next(s.high, 0.03f), g = next(s.output, 0.03f);
+        const float xl = left[i], xr = right[i];
+        float wl = reverseHead(s.l, xl + s.lastL * f, frozen);
+        float wr = reverseHead(s.r, xr + s.lastR * f, frozen);
+        s.lastL = wl; s.lastR = wr;
+        const float al = onePole(s.splitL, wl), ar = onePole(s.splitR, wr);
+        wl = al * lo + (wl - al) * hi; wr = ar * lo + (wr - ar) * hi;
+        left[i] = (xl + wl) * g;
+        right[i] = (xr + wr) * g;
+    }
+    *v = s;
+}
+
+extern "C" void daw_echo_run(DAWEcho *e, float *__restrict left, float *__restrict right, long n) {
+    DAWDelay dl = e->left, dr = e->right;
+    DAWCrossfadeTap tL = e->tapLeft, tR = e->tapRight;
+    daw_stereo_biquad tone = e->tone;
+    DAWGainRamp fbRamp = e->feedback, mixRamp = e->mix;
+    const float step = e->fadeStep;
+    const bool pingPong = e->pingPong;
+    for (long i = 0; i < n; ++i) {
+        const float fb = next(fbRamp), mix = next(mixRamp);
+        const float tl = biquad(tone.l, tapRead(tL, dl, step)), tr = biquad(tone.r, tapRead(tR, dr, step));
+        const float l = left[i], r = right[i];
+        if (pingPong) {
+            push(dl, (l + r) * 0.5f + tr * fb); push(dr, tl * fb);
+        } else {
+            push(dl, l + tl * fb); push(dr, r + tr * fb);
+        }
+        left[i] = l + (tl - l) * mix; right[i] = r + (tr - r) * mix;
+    }
+    e->left.write = dl.write; e->right.write = dr.write;
+    e->tapLeft = tL; e->tapRight = tR;
+    e->tone = tone; e->feedback = fbRamp; e->mix = mixRamp;
 }

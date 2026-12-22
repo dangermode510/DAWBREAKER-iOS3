@@ -558,6 +558,160 @@ void daw_mic_shaped(daw_mic_drive *d);
 /// `sumC` / `sumS`.
 void daw_mic_colour(daw_mic_drive *d, const float *gain, float *l2, float *r2, long frames, float *sumC, float *sumS);
 
+// MARK: Effect building blocks (Native/DSPBlocks.h)
+
+/// Allpass1 (Catalog/Modules/FXKit.swift): coefficient, last input, last output.
+typedef struct { float a, x1, y1; } daw_allpass1;
+/// DAWStereoBiquad (Engine/DSPKit.swift): the same filter on each side.
+typedef struct { daw_biquad l, r; } daw_stereo_biquad;
+/// GainRamp (Engine/DSPKit.swift): a block's straight-line ramp to `target`.
+typedef struct DAWGainRamp {
+    float value, target, increment;
+    long left;
+    bool primed;
+} DAWGainRamp;
+
+// MARK: Amp room: CABINET's microphones, JAZZ AMP, SPRING REVERB (Native/AmpRoom.cpp)
+
+/// CABINET's microphone chain (CabinetModule, Catalog/Modules/FXAmps.swift) after the two speaker
+/// slots: the slot crossfade, proximity, the three mics, cone position, the second mic on the
+/// right, air, the room's early reflections, polarity, level, LOW CUT and HIGH CUT.
+typedef struct DAWCabinetMic {
+    DAWBiquadLanes prox, micDyn, micCond, micRib, pos, air, roomLP, lowCut, highCut;   // both sides
+    daw_biquad mic2;   // the off-axis second mic (right side only)
+    DAWDelay roomL, roomR, offAxis;
+    DAWRamp cabFade, wDyn, wCond, wRib, stereoMix, tapScale, roomMix, level, polarity;
+    float offAxisDelay;   // samples
+} DAWCabinetMic;
+
+/// `n` samples: speaker slot A (`aL`, `aR`) crossfaded into slot B (`bL`, `bR`), through the
+/// microphones into `outL` / `outR`.
+void daw_cabinet_mic_run(DAWCabinetMic *c, const float *aL, const float *aR, const float *bL, const float *bR,
+                         float *outL, float *outR, long n);
+
+/// SpringTank (FXAmps.swift): six dispersion allpasses into two damped feedback delays.
+typedef struct DAWSpring {
+    daw_allpass1 disp[6];
+    DAWDelay a, b;
+    daw_onepole lpA, lpB;
+    daw_biquad inHP, outHP;
+    float lenA, lenB, fbA, fbB;
+} DAWSpring;
+
+/// A bucket-brigade line (BBDLine, Catalog/Modules/FXKit.swift): input filter, soft compander,
+/// the line, output filter.
+typedef struct DAWBBD {
+    DAWDelay line;
+    daw_biquad inLP, outLP;
+} DAWBBD;
+
+/// JAZZ AMP 120 (JazzAmpModule, FXAmps.swift) around its active EQ: the transistor preamp, then
+/// the spring, the triangle LFO and the bucket-brigade chorus / vibrato.
+typedef struct DAWJazzAmp {
+    DAWSpring spring;
+    DAWBBD bbdL, bbdR;
+    DAWRamp volume, depthMs, verb, vibMix;
+    float drive, lfoPhase, lfoStep, sampleRate;
+} DAWJazzAmp;
+
+/// The preamp: `n` samples of both sides in place.
+void daw_jazz_preamp_run(DAWJazzAmp *j, float *left, float *right, long n);
+/// The spring and the chorus / vibrato: `n` samples of both sides in place.
+void daw_jazz_chorus_run(DAWJazzAmp *j, float *left, float *right, long n);
+
+/// SPRING REVERB (SpringReverbModule, Catalog/Modules/FXReverb.swift): one to three tanks.
+typedef struct DAWSpringReverb {
+    DAWSpring t1, t2, t3;
+    daw_stereo_biquad tone;
+    daw_biquad dripHP;
+    DAWRamp dwell, g1, g2, g3, drip, len;
+    float lenK, sampleRate;
+} DAWSpringReverb;
+
+/// `n` samples of both sides in place; returns the block's peak wet level.
+float daw_spring_reverb_run(DAWSpringReverb *s, float *left, float *right, long n);
+
+// MARK: Delays, part two: REVERSE, ECHO (Native/Delays.cpp)
+
+/// ReverseReader (Catalog/Modules/FXKit2.swift): two heads half a window apart reading the line
+/// backwards, each window `len` samples, faded in and out by `fade` of the window.
+typedef struct DAWReverseHead {
+    DAWDelay line;
+    float posA, lenA, posB, lenB, lengthTarget, fade;
+} DAWReverseHead;
+
+/// REVERSE (ReverseModule, Catalog/Modules/FXDelay.swift): both heads, the feedback, the tilt.
+typedef struct DAWReverse {
+    DAWReverseHead l, r;
+    daw_onepole splitL, splitR;
+    DAWRamp feedback, low, high, output;
+    float lastL, lastR;
+    bool freeze;
+} DAWReverse;
+
+void daw_reverse_run(DAWReverse *v, float *left, float *right, long n);
+
+/// ECHO (EchoModule, Catalog/Modules/TimeModules.swift): two lines through crossfading taps,
+/// TONE in the loop, PING PONG.
+typedef struct DAWEcho {
+    DAWDelay left, right;
+    DAWCrossfadeTap tapLeft, tapRight;
+    daw_stereo_biquad tone;
+    DAWGainRamp feedback, mix;
+    float fadeStep;
+    bool pingPong;
+} DAWEcho;
+
+void daw_echo_run(DAWEcho *e, float *left, float *right, long n);
+
+// MARK: Stock kit delays: OFFSET, TAPGRID, HALO (Native/KitTime.cpp)
+
+/// OFFSET (OffsetDSP, Engine/Kit/TimeFXDSP.swift): each side delayed by whole samples.
+typedef struct DAWOffset {
+    DAWDelay left, right;   // KitDelay rings
+    DAWGainRamp level;
+    long delayLeft, delayRight;
+    float signLeft, signRight;
+    bool swap;
+} DAWOffset;
+
+void daw_offset_run(DAWOffset *o, float *left, float *right, long n);
+
+/// One TAPGRID tap for a block: delay (samples), gain, the pan's two gains (KitMath.pan), pitch
+/// ratio.
+typedef struct { float delay, gain, panL, panR, ratio; } daw_tap;
+
+/// TAPGRID (TapGridDSP, TimeFXDSP.swift): `count` taps off one line, per-tap pitch heads and
+/// tone, a feedback tap, LOW / HIGH CUT on the sum.
+typedef struct DAWTapGrid {
+    DAWDelay line;          // a KitDelay ring
+    daw_onepole *tone;      // per tap (26)
+    float *phase, *level;   // per tap (26)
+    daw_stereo_biquad low, high;
+    daw_dcblock dc;
+    float feedbackSample, feedback, mix, window;
+    long count, feedbackTap;
+} DAWTapGrid;
+
+void daw_tapgrid_run(DAWTapGrid *g, const daw_tap *taps, float *left, float *right, long n);
+
+/// HALO (HaloDSP, TimeFXDSP.swift): pre-delay with its crossfade and early taps, four Schroeder
+/// diffusers, ATTACK swell, an eight-line feedback network with three-band decay, width, cuts.
+/// The per-line arrays hold eight values, the diffusers' four.
+typedef struct DAWHalo {
+    DAWDelay *lines, *diffusers;   // KitDelay rings: 8 and 4
+    DAWDelay pre;
+    float *lineLen, *lineAim, *diffLen, *diffAim, *gLow, *gMid, *gHigh, *state;
+    daw_onepole *lp, *hp;
+    daw_stereo_biquad outLow, outHigh;
+    DAWGainRamp early, width, mix;
+    float preNow, preNext, preFade, preAim, fadeStep;
+    float diffGain, attack, attackCoef, attackEnv, depth, lfoPhase, lfoStep, sampleRate;
+    bool freeze, dark;
+} DAWHalo;
+
+void daw_halo_run(DAWHalo *h, float *left, float *right, long n);
+
 #ifdef __cplusplus
 }
 #endif

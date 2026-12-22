@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-22): Cabinet, Jazz amp, springs, reverse and the kit delays in the native core
+
+- CABINET's microphones and room, JAZZ AMP 120's preamp, spring and chorus, SPRING REVERB,
+  REVERSE, ECHO and the kit's OFFSET, TAPGRID and HALO now run in the native C++ audio core.
+- They sound exactly the same, sample for sample, at every setting.
+- CABINET does about a third less work, TAPGRID about half, HALO and ECHO about a third to a half
+  less; JAZZ AMP and SPRING REVERB about 13 to 20 % less; REVERSE about 8 % less.
+
 ## What changed (2026-12-22): Vintage faces in their true colours
 
 - VINTAGE TUBE EQ, VINTAGE GRAPHIC EQ, VINTAGE CONSOLE EQ, OPTO, FET, VCA, RED COMP and BUS COMP

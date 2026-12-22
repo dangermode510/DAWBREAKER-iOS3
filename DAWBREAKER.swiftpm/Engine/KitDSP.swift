@@ -708,6 +708,12 @@ final class KitWavetable {
 
 // MARK: Delay line with cubic read (fixed capacity)
 
+extension DAWDelay {
+    /// A ring the size KitDelay makes for `capacity` (at least 4 samples), silent (main thread):
+    /// the kit effects that run in the native core keep their lines as these.
+    init(kit capacity: Int) { self.init(); prepare(capacity: max(4, capacity)) }
+}
+
 final class KitDelay {
     private let buf: UnsafeMutablePointer<Float>
     private var w = 0

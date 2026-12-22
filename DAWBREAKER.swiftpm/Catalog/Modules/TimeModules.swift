@@ -17,35 +17,32 @@ final class EchoModule: ModuleBase {
                      .pct("echo.feedback", "FEEDBACK", 35, 0, 95), .hz("echo.tone", "TONE", 500, 20000, 6000),
                      .toggle("echo.pingpong", label: "PING PONG"), .pct("echo.mix", "MIX", 35)],
         dryWetIsCorrelated: true, make: { EchoModule(descriptor: EchoModule.descriptor) })
-    private let dl = DelayLine(), dr = DelayLine()
-    private var tone = DAWStereoBiquad()
-    /// A new TIME crossfades to the new tap in 5 ms (a digital delay's jump, no pitch sweep).
-    private var tapL = CrossfadeTap(), tapR = CrossfadeTap(), fbRamp = GainRamp(), mixRamp = GainRamp()
+    /// Both lines, their taps (a new TIME crossfades to the new tap in 5 ms: a digital delay's
+    /// jump, no pitch sweep), TONE in the loop and the FEEDBACK / MIX ramps: the sample loop runs in
+    /// the native core (Native/Delays.cpp).
+    private var e = DAWEcho(left: DAWDelay(), right: DAWDelay(), tapLeft: CrossfadeTap(), tapRight: CrossfadeTap(),
+                            tone: daw_stereo_biquad(), feedback: GainRamp(), mix: GainRamp(), fadeStep: 0, pingPong: false)
+    deinit { e.left.free(); e.right.free() }
     override var silentTailSeconds: Double { 2.2 }
-    override func setup() { dl.prepare(maxSeconds: 2.2, sampleRate: sampleRate); dr.prepare(maxSeconds: 2.2, sampleRate: sampleRate) }
+    override func setup() {
+        e.left.prepare(maxSeconds: 2.2, sampleRate: sampleRate); e.right.prepare(maxSeconds: 2.2, sampleRate: sampleRate)
+        e.fadeStep = CrossfadeTap.fadeStep(sampleRate: sampleRate)
+    }
     override func update() {
         let sync = step(I.sync)
         let ms = sync == 0 ? Double(p(I.time)) : syncDivisions[sync].1 * 60000 / ModuleClock.tempo
         let d = Float(min(2.0, ms / 1000) * sampleRate)
-        tapL.set(d, sampleRate: sampleRate); tapR.set(d, sampleRate: sampleRate)
-        fbRamp.set(p(I.feedback) / 100); mixRamp.set(MixLaw.wet(p(I.mix) / 100))
-        tone.set(.lowpass, frequency: Double(p(I.tone)), q: 0.6, sampleRate: sampleRate)
+        e.tapLeft.set(d, sampleRate: sampleRate); e.tapRight.set(d, sampleRate: sampleRate)
+        e.feedback.set(p(I.feedback) / 100); e.mix.set(MixLaw.wet(p(I.mix) / 100))
+        e.tone.set(.lowpass, frequency: Double(p(I.tone)), q: 0.6, sampleRate: sampleRate)
     }
-    override func reset() { super.reset(); dl.reset(); dr.reset(); tone.reset(); tapL.snap(); tapR.snap(); fbRamp.snap(); mixRamp.snap() }
+    override func reset() {
+        super.reset(); e.left.reset(); e.right.reset(); e.tone.reset(); e.tapLeft.snap(); e.tapRight.snap(); e.feedback.snap(); e.mix.snap()
+    }
     override func render(_ b: StereoBlock) {
-        let pp = on(I.pingpong)
-        fbRamp.begin(frames: b.frames); mixRamp.begin(frames: b.frames)
-        for i in 0..<b.frames {
-            let fb = fbRamp.next(), mix = mixRamp.next()
-            let tl = tone.l.process(tapL.read(dl, sampleRate: sampleRate)), tr = tone.r.process(tapR.read(dr, sampleRate: sampleRate))
-            let l = b.left[i], r = b.right[i]
-            if pp {
-                dl.push((l + r) * 0.5 + tr * fb); dr.push(tl * fb)
-            } else {
-                dl.push(l + tl * fb); dr.push(r + tr * fb)
-            }
-            b.left[i] = lerp(l, tl, mix); b.right[i] = lerp(r, tr, mix)
-        }
+        e.pingPong = on(I.pingpong)
+        e.feedback.begin(frames: b.frames); e.mix.begin(frames: b.frames)
+        daw_echo_run(&e, b.left, b.right, b.frames)
     }
 }
 

@@ -117,45 +117,35 @@ final class ReverseModule: FXModule {
                      .db("rv.tone", "TONE", -12, 12, 0), .db("rv.output", "OUTPUT", -12, 12, 0),
                      .toggle("rv.sync", label: "SYNC", defaultOn: true), .toggle("rv.freeze", label: "FREEZE"), .bypass("rv.bypass")],
         dryWetIsCorrelated: true, make: { ReverseModule(descriptor: ReverseModule.descriptor) })
-    private let rl = ReverseReader(), rr = ReverseReader()
-    private var split = DAWOnePole()
-    private var splitR = DAWOnePole()
-    private var fb = Glide(0.25), lo = Glide(1), hi = Glide(1), outG = Glide(1)
-    private var lastL: Float = 0, lastR: Float = 0
-    private var freeze = false
+    /// Both heads, the tilt's split, the glides and the feedback: the sample loop runs in the
+    /// native core (Native/Delays.cpp).
+    private var v = DAWReverse(l: ReverseReader(), r: ReverseReader(), splitL: daw_onepole(), splitR: daw_onepole(),
+                               feedback: DAWRamp(0.25), low: DAWRamp(1), high: DAWRamp(1), output: DAWRamp(1),
+                               lastL: 0, lastR: 0, freeze: false)
+    deinit { v.l.free(); v.r.free() }
     /// The longest echo: the rack keeps it awake this long after the input stops (no cut echoes).
     override var silentTailSeconds: Double { 4.1 }
     override func prepareFX() {
-        rl.prepare(maxSeconds: silentTailSeconds, sampleRate: sampleRate); rr.prepare(maxSeconds: silentTailSeconds, sampleRate: sampleRate)
-        split.setLowpass(frequency: 900, sampleRate: sampleRate); splitR.setLowpass(frequency: 900, sampleRate: sampleRate)
+        v.l.prepare(maxSeconds: silentTailSeconds, sampleRate: sampleRate); v.r.prepare(maxSeconds: silentTailSeconds, sampleRate: sampleRate)
+        v.splitL.setLowpass(frequency: 900, sampleRate: sampleRate); v.splitR.setLowpass(frequency: 900, sampleRate: sampleRate)
     }
-    override func reset() { super.reset(); rl.reset(); rr.reset(); split.reset(); splitR.reset(); lastL = 0; lastR = 0 }
+    override func reset() { super.reset(); v.l.reset(); v.r.reset(); v.splitL.reset(); v.splitR.reset(); v.lastL = 0; v.lastR = 0 }
     override func update() {
         let bpm = on(I.sync) ? ModuleClock.tempo : 120
         let sec = ReverseModule.beats[min(4, max(0, step(I.time)))] * 60 / bpm
         let len = Float(min(4, sec * Double(p(I.window)) / 100) * sampleRate)
-        rl.lengthTarget = len; rr.lengthTarget = len
+        v.l.lengthTarget = len; v.r.lengthTarget = len
         let f = p(I.crossfade) / 100 * 0.5
-        rl.fade = f; rr.fade = f
-        fb.target = p(I.feedback) / 100 * 0.9
+        v.l.fade = f; v.r.fade = f
+        v.feedback.target = p(I.feedback) / 100 * 0.9
         let t = p(I.tone) / 12          // tilt: −1 dark … +1 bright, about ±6 dB at the ends
-        lo.target = dbToLin(-t * 6); hi.target = dbToLin(t * 6)
-        outG.target = dbToLin(p(I.output))
-        freeze = on(I.freeze)
+        v.low.target = dbToLin(-t * 6); v.high.target = dbToLin(t * 6)
+        v.output.target = dbToLin(p(I.output))
+        v.freeze = on(I.freeze)
     }
     override func renderFX(_ b: StereoBlock) {
-        for i in 0..<b.frames {
-            let f = fb.next(), l = lo.next(), h = hi.next(), g = outG.next()
-            let xl = b.left[i], xr = b.right[i]
-            var wl = rl.process(xl + lastL * f, frozen: freeze)
-            var wr = rr.process(xr + lastR * f, frozen: freeze)
-            lastL = wl; lastR = wr
-            let al = split.process(wl), ar = splitR.process(wr)
-            wl = al * l + (wl - al) * h; wr = ar * l + (wr - ar) * h
-            b.left[i] = (xl + wl) * g
-            b.right[i] = (xr + wr) * g
-        }
-        readoutValue = rl.progress     // 0 … 1 through the window: the screen's play head
+        daw_reverse_run(&v, b.left, b.right, b.frames)
+        readoutValue = v.l.progress     // 0 … 1 through the window: the screen's play head
     }
 }
 

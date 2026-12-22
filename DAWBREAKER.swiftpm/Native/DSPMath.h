@@ -15,6 +15,7 @@ inline float smax(float x, float y) noexcept { return y >= x ? y : x; }
 inline double dmin(double x, double y) noexcept { return y < x ? y : x; }
 inline double dmax(double x, double y) noexcept { return y >= x ? y : x; }
 inline long lmin(long x, long y) noexcept { return y < x ? y : x; }
+inline long lmax(long x, long y) noexcept { return y >= x ? y : x; }
 /// clampF (Catalog/Modules/FXKit.swift).
 inline float clampF(float x, float lo, float hi) noexcept { return smin(smax(x, lo), hi); }
 /// The same for Double (MS26's `clamp`).

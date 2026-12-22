@@ -199,19 +199,13 @@ extension DAWTriode {
 // MARK: Allpass sections (unity in feedback: never the Freeverb kind)
 
 /// First-order allpass, one coefficient. Stable for |a| < 1 and unity gain at every frequency.
-struct Allpass1 {
-    var a: Float = 0
-    private var x1: Float = 0, y1: Float = 0
-    mutating func reset() { x1 = 0; y1 = 0 }
+/// SpringTank's dispersion; the native core runs it (Native/DSPBlocks.h).
+extension daw_allpass1 {
     mutating func set(frequency: Double, sampleRate: Double) {
         let t = tan(Double.pi * min(frequency, sampleRate * 0.49) / sampleRate)
         a = Float((t - 1) / (t + 1))
     }
-    @inline(__always) mutating func process(_ x: Float) -> Float {
-        let y = a * x + x1 - a * y1
-        x1 = x; y1 = y
-        return y
-    }
+    mutating func reset() { x1 = 0; y1 = 0 }
 }
 
 // MARK: Bucket-brigade delay (analog chorus / ensemble chips)
@@ -234,6 +228,19 @@ final class BBDLine {
         line.push(v)
         return outLP.process(line.read(delay))
     }
+}
+
+/// A bucket-brigade line held in native-core memory (JAZZ AMP's chorus): BBDLine's filters and
+/// line, run by Native/AmpRoom.cpp. Its owner frees the line.
+extension DAWBBD {
+    init() { self.init(line: DAWDelay(), inLP: daw_biquad(), outLP: daw_biquad()) }
+    mutating func prepare(maxMs: Double, bandwidthHz: Double, sampleRate: Double) {
+        line.prepare(maxSeconds: maxMs / 1000 + 0.01, sampleRate: sampleRate)
+        inLP.set(.lowpass, frequency: bandwidthHz, q: 0.707, sampleRate: sampleRate)
+        outLP.set(.lowpass, frequency: bandwidthHz, q: 0.707, sampleRate: sampleRate)
+    }
+    mutating func reset() { line.reset(); inLP.reset(); outLP.reset() }
+    mutating func free() { line.free() }
 }
 
 // MARK: Linkwitz–Riley crossover (fourth order: the bands sum back flat)

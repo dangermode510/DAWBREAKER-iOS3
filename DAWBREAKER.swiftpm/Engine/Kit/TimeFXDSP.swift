@@ -25,27 +25,21 @@ enum Offset {
 }
 
 final class OffsetDSP: KitEffectDSP {
-    private var l = KitDelay(capacity: Offset.maxSamples + 8)
-    private var r = KitDelay(capacity: Offset.maxSamples + 8)
-    /// OUTPUT, per sample (a knob that moves never steps the level).
-    private var level = GainRamp()
+    /// Both rings (KitDelay's), OUTPUT per sample (a knob that moves never steps the level), the
+    /// delays, flips and swap: the sample loop runs in the native core (Native/KitTime.cpp).
+    private var o = DAWOffset(left: DAWDelay(kit: Offset.maxSamples + 8), right: DAWDelay(kit: Offset.maxSamples + 8), level: GainRamp(),
+                              delayLeft: 0, delayRight: 0, signLeft: 1, signRight: 1, swap: false)
+    deinit { o.left.free(); o.right.free() }
     var latencySamples: Int { 0 }
     func prepare(sampleRate: Double, maximumFrames: Int) { reset() }
-    func reset() { l.reset(); r.reset(); level.snap() }
+    func reset() { o.left.clear(); o.right.clear(); o.level.snap() }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
-        let dl = v.int(Offset.left), dr = v.int(Offset.right)
-        level.set(KitMath.dbGain(v.f(Offset.output))); level.begin(frames: block.frames)
-        let signL: Float = v.on(Offset.flipL) ? -1 : 1, signR: Float = v.on(Offset.flipR) ? -1 : 1
-        let swap = v.on(Offset.swap)
-        for i in 0..<block.frames {
-            let g = level.next(), gl = signL * g, gr = signR * g
-            let inL = swap ? block.right[i] : block.left[i]
-            let inR = swap ? block.left[i] : block.right[i]
-            l.push(inL); r.push(inR)
-            block.left[i] = (dl == 0 ? inL : l.readInt(dl + 1)) * gl
-            block.right[i] = (dr == 0 ? inR : r.readInt(dr + 1)) * gr
-        }
+        o.delayLeft = v.int(Offset.left); o.delayRight = v.int(Offset.right)
+        o.level.set(KitMath.dbGain(v.f(Offset.output))); o.level.begin(frames: block.frames)
+        o.signLeft = v.on(Offset.flipL) ? -1 : 1; o.signRight = v.on(Offset.flipR) ? -1 : 1
+        o.swap = v.on(Offset.swap)
+        daw_offset_run(&o, block.left, block.right, block.frames)
     }
 }
 
@@ -98,36 +92,38 @@ enum TapGrid {
     }
 }
 
-/// One tap: a reader on the shared line with its own pitch (two crossfading heads), tone and pan.
-private struct TapVoice {
-    var phase: Float = 0
-    var tone = DAWOnePole()
-    var toneHz: Float = -1
-}
-
 final class TapGridDSP: KitEffectDSP {
-    private var line = KitDelay(capacity: 8)
-    private var voices = [TapVoice](repeating: TapVoice(), count: TapGrid.maxTaps)
-    private var low = DAWStereoBiquad(), high = DAWStereoBiquad()
+    /// The line (a KitDelay ring), each tap's pitch-head phase, tone and meter, the cuts and the
+    /// feedback: the sample loop runs in the native core (Native/KitTime.cpp).
+    private var g = DAWTapGrid(line: DAWDelay(kit: 8), tone: nil, phase: nil, level: nil, low: daw_stereo_biquad(), high: daw_stereo_biquad(),
+                               dc: daw_dcblock(x1: 0, y1: 0, r: DCBlocker.pole), feedbackSample: 0, feedback: 0, mix: 0, window: 0,
+                               count: 0, feedbackTap: 0)
+    private let tone = KitStore(repeating: daw_onepole(), count: TapGrid.maxTaps)
+    private let phase = KitStore(repeating: Float(0), count: TapGrid.maxTaps)
+    private let levels = KitStore(repeating: Float(0), count: TapGrid.maxTaps)
+    private let toneHz = KitStore(repeating: Float(-1), count: TapGrid.maxTaps)
+    /// Each tap's settings for the block.
+    private let taps = KitStore(repeating: daw_tap(), count: TapGrid.maxTaps)
     private var filterKey: (Float, Float) = (-1, -1)
     private var rate: Double = 48_000
-    private var fbSample: Float = 0
-    private var dcL = DCBlocker()
-    private var levels = [Float](repeating: 0, count: TapGrid.maxTaps)
     var latencySamples: Int { 0 }
     var silentTailSeconds: Double { TapGrid.maxMs / 1000 }
 
+    init() { g.tone = tone.base; g.phase = phase.base; g.level = levels.base }
+    deinit { g.line.free(); tone.free(); phase.free(); levels.free(); toneHz.free(); taps.free() }
+
     func prepare(sampleRate: Double, maximumFrames: Int) {
         rate = sampleRate
-        line = KitDelay(capacity: Int((TapGrid.maxMs / 1000 + 0.2) * sampleRate))
+        g.line.free()
+        g.line = DAWDelay(kit: Int((TapGrid.maxMs / 1000 + 0.2) * sampleRate))
         reset()
     }
 
     func reset() {
-        line.reset()
-        for i in voices.indices { voices[i].phase = 0; voices[i].tone.reset() }
-        low.reset(); high.reset()
-        fbSample = 0
+        g.line.clear()
+        for i in 0..<TapGrid.maxTaps { phase[i] = 0; tone[i].reset() }
+        g.low.reset(); g.high.reset()
+        g.feedbackSample = 0
         filterKey = (-1, -1)
     }
 
@@ -136,68 +132,29 @@ final class TapGridDSP: KitEffectDSP {
         let count = v.int(TapGrid.taps)
         let sync = v.on(TapGrid.sync), grid = v.int(TapGrid.grid)
         let tempo = ModuleClock.tempo
-        let fb = v.f(TapGrid.feedback) / 100
-        let fbIndex = min(max(v.int(TapGrid.fbTap), 1), count) - 1
-        let mix = MixLaw.wet(v.f(TapGrid.mix) / 100)
+        g.feedback = v.f(TapGrid.feedback) / 100
+        g.feedbackTap = min(max(v.int(TapGrid.fbTap), 1), count) - 1
+        g.mix = MixLaw.wet(v.f(TapGrid.mix) / 100)
         let lc = v.f(TapGrid.lowCut), hc = v.f(TapGrid.highCut)
         if filterKey.0 != lc || filterKey.1 != hc {
             filterKey = (lc, hc)
-            low.set(.highpass, frequency: Double(lc), q: 0.71, sampleRate: rate)
-            high.set(.lowpass, frequency: Double(hc), q: 0.71, sampleRate: rate)
+            g.low.set(.highpass, frequency: Double(lc), q: 0.71, sampleRate: rate)
+            g.high.set(.lowpass, frequency: Double(hc), q: 0.71, sampleRate: rate)
         }
         // Per tap, once per block.
-        withUnsafeTemporaryAllocation(of: Float.self, capacity: TapGrid.maxTaps * 5) { tmp in
-            for t in 0..<count {
-                let b = TapGrid.firstTap + t * TapGrid.fields
-                let ms = TapGrid.playedMs(v[b], sync: sync, grid: grid, tempo: tempo)
-                tmp[t * 5] = Float(ms / 1000) * sr
-                tmp[t * 5 + 1] = v[b + 5] >= 0.5 ? 0 : KitMath.dbGain(v.f(b + 1))
-                tmp[t * 5 + 2] = v.f(b + 2)
-                let cut = v.f(b + 3)
-                if voices[t].toneHz != cut { voices[t].toneHz = cut; voices[t].tone.setLowpass(frequency: Double(cut), sampleRate: rate) }
-                tmp[t * 5 + 3] = powf(2, v.f(b + 4) / 12)
-            }
-            // Pitch heads: a 60 ms window that sweeps for the ratio.
-            let window = 0.06 * sr
-            for i in 0..<block.frames {
-                let dryL = block.left[i], dryR = block.right[i]
-                var input = (dryL + dryR) * 0.5
-                input = dcL.process(input + fbSample * fb)
-                line.push(Shaper.tanhFast(input))
-                var wetL: Float = 0, wetR: Float = 0
-                var fbNext: Float = 0
-                for t in 0..<count {
-                    let d = tmp[t * 5], g = tmp[t * 5 + 1]
-                    let ratio = tmp[t * 5 + 3]
-                    var s: Float
-                    if abs(ratio - 1) < 0.0005 {
-                        s = line.read(d)
-                    } else {
-                        // Two heads half a window apart; each fades in and out (triangle).
-                        var ph = voices[t].phase + (1 - ratio) / window
-                        if ph >= 1 { ph -= 1 }
-                        if ph < 0 { ph += 1 }
-                        voices[t].phase = ph
-                        var ph2 = ph + 0.5
-                        if ph2 >= 1 { ph2 -= 1 }
-                        let a = line.read(d + ph * window), bb = line.read(d + ph2 * window)
-                        let wa = 1 - abs(2 * ph - 1), wb = 1 - abs(2 * ph2 - 1)
-                        s = a * wa + bb * wb
-                    }
-                    s = voices[t].tone.process(s)
-                    if t == fbIndex { fbNext = s }
-                    let (pl, pr) = KitMath.pan(tmp[t * 5 + 2])
-                    wetL += s * g * pl
-                    wetR += s * g * pr
-                    levels[t] = max(levels[t] * 0.9995, abs(s * g))
-                }
-                fbSample = fbNext
-                wetL = high.l.process(low.l.process(wetL))
-                wetR = high.r.process(low.r.process(wetR))
-                block.left[i] = dryL * (1 - mix) + wetL * mix * 1.41
-                block.right[i] = dryR * (1 - mix) + wetR * mix * 1.41
-            }
+        for t in 0..<count {
+            let b = TapGrid.firstTap + t * TapGrid.fields
+            let ms = TapGrid.playedMs(v[b], sync: sync, grid: grid, tempo: tempo)
+            let (pl, pr) = KitMath.pan(v.f(b + 2))
+            let cut = v.f(b + 3)
+            if toneHz[t] != cut { toneHz[t] = cut; tone[t].setLowpass(frequency: Double(cut), sampleRate: rate) }
+            taps[t] = daw_tap(delay: Float(ms / 1000) * sr, gain: v[b + 5] >= 0.5 ? 0 : KitMath.dbGain(v.f(b + 1)),
+                              panL: pl, panR: pr, ratio: powf(2, v.f(b + 4) / 12))
         }
+        g.count = count
+        // Pitch heads: a 60 ms window that sweeps for the ratio.
+        g.window = 0.06 * sr
+        daw_tapgrid_run(&g, taps.base, block.left, block.right, block.frames)
         for t in count..<TapGrid.maxTaps { levels[t] = 0 }
     }
 
@@ -262,31 +219,32 @@ enum Halo {
 
 final class HaloDSP: KitEffectDSP {
     private static let lines = 8
-    /// The tank's lines and the diffusers (made in `prepare`; `process` takes each list once per
-    /// block). Per line: length, damping filters, band gains, last read, edited in place.
-    private var delays: [KitDelay] = []
+    /// The tank's lines and the diffusers (KitDelay rings, made in `prepare`). Per line: length,
+    /// damping filters, band gains, last read.
+    private let delays = KitStore(repeating: DAWDelay(), count: HaloDSP.lines)
+    private let diffusers = KitStore(repeating: DAWDelay(), count: 4)
     private let lineLen = KitStore(repeating: Float(1), count: HaloDSP.lines)
     /// Where SIZE puts each line and diffuser; the read lengths follow at most a quarter sample
     /// per sample (as the 500-series reverbs' LengthSlew), so turning SIZE bends the tail instead
     /// of jumping or scrubbing (no click).
     private let lineAim = KitStore(repeating: Float(1), count: HaloDSP.lines)
     private let diffAim = KitStore(repeating: Float(1), count: 4)
-    /// PRE-DELAY: the read point now and the one being faded in (5 ms crossfade, as CrossfadeTap).
-    private var preNow: Float = -1, preNext: Float = -1, preFade: Float = 1
-    private var mixRamp = GainRamp(), widthRamp = GainRamp(), earlyRamp = GainRamp()
-    private let lp = KitStore(repeating: DAWOnePole(), count: HaloDSP.lines)
-    private let hp = KitStore(repeating: DAWOnePole(), count: HaloDSP.lines)
+    private let lp = KitStore(repeating: daw_onepole(), count: HaloDSP.lines)
+    private let hp = KitStore(repeating: daw_onepole(), count: HaloDSP.lines)
     private let gLow = KitStore(repeating: Float(0), count: HaloDSP.lines)
     private let gMid = KitStore(repeating: Float(0), count: HaloDSP.lines)
     private let gHigh = KitStore(repeating: Float(0), count: HaloDSP.lines)
     private let state = KitStore(repeating: Float(0), count: HaloDSP.lines)
-    private var pre = KitDelay(capacity: 8)
-    private var diffusers: [KitDelay] = []
     private let diffMs: [Double] = [4.77, 3.59, 12.73, 9.31]
     private let diffLen = KitStore(repeating: Float(1), count: 4)
-    private var lfoPhase: Float = 0
-    private var outLow = DAWStereoBiquad(), outHigh = DAWStereoBiquad()
-    private var attackEnv: Float = 0
+    /// The sample loop's state, run in the native core (Native/KitTime.cpp): the pre-delay ring and
+    /// its crossfade (PRE-DELAY: the read point now and the one being faded in, 5 ms, as
+    /// CrossfadeTap), the ramps, the output cuts, ATTACK's envelope and the modulation's phase.
+    private var h = DAWHalo(lines: nil, diffusers: nil, pre: DAWDelay(kit: 8), lineLen: nil, lineAim: nil, diffLen: nil, diffAim: nil,
+                            gLow: nil, gMid: nil, gHigh: nil, state: nil, lp: nil, hp: nil,
+                            outLow: daw_stereo_biquad(), outHigh: daw_stereo_biquad(), early: GainRamp(), width: GainRamp(), mix: GainRamp(),
+                            preNow: -1, preNext: -1, preFade: 1, preAim: 1, fadeStep: 0, diffGain: 0, attack: 0, attackCoef: 0, attackEnv: 0,
+                            depth: 0, lfoPhase: 0, lfoStep: 0, sampleRate: 48_000, freeze: false, dark: false)
     private var rate: Double = 48_000
     private let watch = KitWatch([Halo.room, Halo.decay, Halo.size, Halo.lowMult, Halo.lowFreq, Halo.highMult, Halo.highFreq,
                                   Halo.lowCut, Halo.highCut, Halo.density, Halo.freeze])
@@ -295,32 +253,41 @@ final class HaloDSP: KitEffectDSP {
     private var primed = false
     var latencySamples: Int { 0 }
 
+    init() {
+        h.lines = delays.base; h.diffusers = diffusers.base
+        h.lineLen = lineLen.base; h.lineAim = lineAim.base; h.diffLen = diffLen.base; h.diffAim = diffAim.base
+        h.gLow = gLow.base; h.gMid = gMid.base; h.gHigh = gHigh.base; h.state = state.base; h.lp = lp.base; h.hp = hp.base
+    }
+
     deinit {
         watch.free()
+        for i in 0..<HaloDSP.lines { delays[i].free() }
+        for i in 0..<4 { diffusers[i].free() }
+        h.pre.free()
         for s in [lineLen, gLow, gMid, gHigh, state, diffLen, lineAim, diffAim] { s.free() }
-        lp.free(); hp.free()
+        lp.free(); hp.free(); delays.free(); diffusers.free()
     }
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
         rate = sampleRate
-        delays = (0..<HaloDSP.lines).map { _ in KitDelay(capacity: Int(0.25 * sampleRate)) }
-        diffusers = diffMs.map { _ in KitDelay(capacity: Int(0.05 * sampleRate)) }
-        pre = KitDelay(capacity: Int(0.3 * sampleRate))
+        for i in 0..<HaloDSP.lines { delays[i].free(); delays[i] = DAWDelay(kit: Int(0.25 * sampleRate)) }
+        for i in 0..<4 { diffusers[i].free(); diffusers[i] = DAWDelay(kit: Int(0.05 * sampleRate)) }
+        h.pre.free(); h.pre = DAWDelay(kit: Int(0.3 * sampleRate))
         watch.forget(); primed = false
         reset()
     }
 
     func reset() {
-        for d in delays { d.reset() }
-        for d in diffusers { d.reset() }
-        pre.reset()
+        for i in 0..<HaloDSP.lines { delays[i].clear() }
+        for i in 0..<4 { diffusers[i].clear() }
+        h.pre.clear()
         for i in 0..<HaloDSP.lines { lp[i].reset(); hp[i].reset(); state[i] = 0 }
-        outLow.reset(); outHigh.reset()
-        attackEnv = 0
+        h.outLow.reset(); h.outHigh.reset()
+        h.attackEnv = 0
         for i in 0..<HaloDSP.lines { lineLen[i] = lineAim[i] }
         for i in 0..<4 { diffLen[i] = diffAim[i] }
-        preNow = -1; preNext = -1; preFade = 1
-        mixRamp.snap(); widthRamp.snap(); earlyRamp.snap()
+        h.preNow = -1; h.preNext = -1; h.preFade = 1
+        h.mix.snap(); h.width.snap(); h.early.snap()
     }
 
     private func configure(_ v: KitValues) {
@@ -343,90 +310,32 @@ final class HaloDSP: KitEffectDSP {
         }
         for (i, m) in diffMs.enumerated() { diffAim[i] = Float(m * (0.5 + size * 0.5) * 0.001 * sr) }
         if !primed { primed = true; for i in 0..<HaloDSP.lines { lineLen[i] = lineAim[i] }; for i in 0..<4 { diffLen[i] = diffAim[i] } }
-        outLow.set(.highpass, frequency: v[Halo.lowCut], q: 0.71, sampleRate: sr)
-        outHigh.set(.lowpass, frequency: v[Halo.highCut], q: 0.71, sampleRate: sr)
+        h.outLow.set(.highpass, frequency: v[Halo.lowCut], q: 0.71, sampleRate: sr)
+        h.outHigh.set(.lowpass, frequency: v[Halo.highCut], q: 0.71, sampleRate: sr)
         currentDecay = Float(decay)
     }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
         configure(v)
         let sr = Float(rate)
-        let preAim = max(1, v.f(Halo.predelay) * 0.001 * sr)
-        if preNow < 0 { preNow = preAim; preNext = preAim }
-        let fadeStep: Float = 1 / (0.005 * sr)
+        h.sampleRate = sr
+        h.preAim = max(1, v.f(Halo.predelay) * 0.001 * sr)
+        if h.preNow < 0 { h.preNow = h.preAim; h.preNext = h.preAim }
+        h.fadeStep = 1 / (0.005 * sr)
         let density = v.f(Halo.density) / 100
-        let diffG = 0.35 + density * 0.4
-        earlyRamp.set(v.f(Halo.early) / 100); earlyRamp.begin(frames: block.frames)
+        h.diffGain = 0.35 + density * 0.4
+        h.early.set(v.f(Halo.early) / 100); h.early.begin(frames: block.frames)
         let attack = v.f(Halo.attack) / 100
-        let attackCoef = expf(-1 / max(0.002 + attack * attack * 0.6, 0.001) / sr)
-        let depth = v.f(Halo.modDepth) / 100 * 0.0025 * sr
-        let lfoInc = v.f(Halo.modRate) / sr
-        widthRamp.set(v.f(Halo.width) / 100); widthRamp.begin(frames: block.frames)
-        mixRamp.set(MixLaw.wet(v.f(Halo.mix) / 100)); mixRamp.begin(frames: block.frames)
-        let freeze = v.on(Halo.freeze)
-        let room = v.int(Halo.room)
-        let n = HaloDSP.lines
-        let tank = delays, diffusion = diffusers
-        guard tank.count == n, diffusion.count == 4 else { return }
-        tank.withUnsafeBufferPointer { delays in diffusion.withUnsafeBufferPointer { diffusers in
-        for i in 0..<block.frames {
-            let dryL = block.left[i], dryR = block.right[i]
-            let early = earlyRamp.next(), width = widthRamp.next(), mix = mixRamp.next()
-            // A new PRE-DELAY fades in from the old read point once the last fade is done.
-            if preFade >= 1 && abs(preAim - preNow) > 0.5 { preNext = preAim; preFade = 0 }
-            for k in 0..<n { lineLen[k] += max(-0.25, min(0.25, lineAim[k] - lineLen[k])) }
-            for d in 0..<4 { diffLen[d] += max(-0.25, min(0.25, diffAim[d] - diffLen[d])) }
-            pre.push(freeze ? 0 : (dryL + dryR) * 0.5)
-            // The pre-delayed input and four early reflections off it, spread.
-            @inline(__always) func tap(_ at: Float) -> Float {
-                preFade >= 1 ? pre.read(preNow + at) : pre.read(preNow + at) * (1 - preFade) + pre.read(preNext + at) * preFade
-            }
-            var x = tap(0)
-            let e1 = tap(0.007 * sr), e2 = tap(0.013 * sr), e3 = tap(0.019 * sr), e4 = tap(0.029 * sr)
-            if preFade < 1 { preFade += fadeStep; if preFade >= 1 { preFade = 1; preNow = preNext } }
-            let earlyL = (e1 * 0.6 + e3 * 0.4) * early, earlyR = (e2 * 0.6 + e4 * 0.4) * early
-            // Diffusion: Schroeder allpasses.
-            for d in 0..<4 {
-                let delayed = diffusers[d].read(diffLen[d])
-                let v0 = x + diffG * delayed
-                diffusers[d].push(v0)
-                x = delayed - diffG * v0
-            }
-            // Slow build (ATTACK): the input into the tank swells.
-            attackEnv = abs(x) + attackCoef * (attackEnv - abs(x))
-            let fed = attack > 0.01 ? x * min(1, attackEnv * 4 + (1 - attack)) : x
-            // FDN: read, Householder mix, damp per band, write.
-            lfoPhase += lfoInc
-            if lfoPhase >= 1 { lfoPhase -= 1 }
-            let mod = sinf(lfoPhase * 2 * .pi) * depth
-            var sum: Float = 0
-            for k in 0..<n {
-                let m: Float = k == 0 ? mod : (k == 3 ? -mod : (k == 5 ? mod * 0.7 : 0))
-                state[k] = delays[k].read(lineLen[k] + m)
-                sum += state[k]
-            }
-            let h = sum * (2 / Float(n))
-            var outL: Float = 0, outR: Float = 0
-            for k in 0..<n {
-                let y = state[k] - h
-                let low = lp[k].process(y)
-                let notHigh = hp[k].process(y)
-                let high = y - notHigh
-                let mid = notHigh - low
-                var fbv = low * gLow[k] + mid * gMid[k] + high * gHigh[k]
-                if room == 7 { fbv = lp[k].process(fbv) * 0.15 + fbv * 0.85 }    // DARK: extra dulling
-                delays[k].push(fbv + (freeze ? 0 : fed * (k % 2 == 0 ? 0.5 : -0.5)))
-                if k % 2 == 0 { outL += state[k] } else { outR += state[k] }
-            }
-            outL *= 0.5; outR *= 0.5
-            let midW = (outL + outR) * 0.5, side = (outL - outR) * 0.5 * width
-            var wl = midW + side + earlyL, wr = midW - side + earlyR
-            wl = outHigh.l.process(outLow.l.process(wl))
-            wr = outHigh.r.process(outLow.r.process(wr))
-            block.left[i] = dryL * (1 - mix) + wl * mix
-            block.right[i] = dryR * (1 - mix) + wr * mix
-        }
-        } }
+        h.attack = attack
+        h.attackCoef = expf(-1 / max(0.002 + attack * attack * 0.6, 0.001) / sr)
+        h.depth = v.f(Halo.modDepth) / 100 * 0.0025 * sr
+        h.lfoStep = v.f(Halo.modRate) / sr
+        h.width.set(v.f(Halo.width) / 100); h.width.begin(frames: block.frames)
+        h.mix.set(MixLaw.wet(v.f(Halo.mix) / 100)); h.mix.begin(frames: block.frames)
+        h.freeze = v.on(Halo.freeze)
+        h.dark = v.int(Halo.room) == 7     // DARK: extra dulling in the loop
+        guard h.pre.buffer != nil else { return }      // not prepared yet
+        daw_halo_run(&h, block.left, block.right, block.frames)
     }
 
     var readout: Float { currentDecay }

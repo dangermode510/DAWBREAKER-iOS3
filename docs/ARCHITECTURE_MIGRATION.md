@@ -383,9 +383,50 @@ What the audit found in the existing architecture:
   locks, 0 bypass clicks), glow, latency, memory, retiredmodules, truepeak, instamaster, vintageeq,
   uicalls, names, typenames. tools/consoleeface cannot run here on plain main either (it needs a
   git object this clone lacks).
-- **Still Swift**: the cabinet's per-sample microphone chain, JAZZ AMP's spring and bucket-brigade
-  lines, REVERSE, the kit delays (Engine/Kit/TimeFXDSP.swift) and the other `CrossfadeTap` users
-  in the time modules.
+- **Still Swift** at the end of this step: the cabinet's per-sample microphone chain, JAZZ AMP's
+  spring and bucket-brigade lines, REVERSE, the kit delays (Engine/Kit/TimeFXDSP.swift) and the
+  other `CrossfadeTap` users in the time modules. The next step (below) moved the first five.
+
+### Amp room, REVERSE, ECHO and the kit delays (2026-12-22)
+
+- **`Native/AmpRoom.cpp`**: CABINET's microphone chain after the two speaker slots
+  (`daw_cabinet_mic_run`: slot crossfade, proximity, the three mics, cone position, the off-axis
+  second mic, air, the room's twelve early-reflection taps, polarity, level, LOW / HIGH CUT; both
+  sides of each stereo filter in one two-lane `BiquadLanes`), JAZZ AMP 120's transistor preamp
+  (`daw_jazz_preamp_run`) and its spring, triangle LFO and bucket-brigade chorus / vibrato
+  (`daw_jazz_chorus_run`; the active EQ and the 2x12 stay on `DAWBiquadChain` between them), and
+  SPRING REVERB's one to three tanks (`daw_spring_reverb_run`, returns the block's peak for the
+  window's springs). `SpringTank` is now the C struct `DAWSpring`; JAZZ AMP's lines are `DAWBBD`.
+- **`Native/Delays.cpp`**: REVERSE (`daw_reverse_run`: both heads, the feedback, the tone tilt) and
+  ECHO (`daw_echo_run`: crossfading taps, TONE in the loop, PING PONG). `ReverseReader` is now the
+  C struct `DAWReverseHead`; DIGITAL REVERB and INVERSE still step it per sample from Swift inside
+  `ReverbBase`'s wet loop (below).
+- **`Native/KitTime.cpp`**: the kit's OFFSET (`daw_offset_run`), TAPGRID (`daw_tapgrid_run`: up to
+  26 taps, pitch heads, tones, the feedback tap; each tap's pan gains are worked out once per block
+  in Swift instead of every sample, the same numbers) and HALO (`daw_halo_run`: pre-delay
+  crossfade and early taps, four diffusers, ATTACK, the eight-line network with three-band decay,
+  DARK, width, cuts). Their lines are KitDelay-sized `DAWDelay` rings (`DAWDelay(kit:)`).
+- **`Native/DSPBlocks.h`** (new, shared): delay-line push / read / Hermite read, the crossfading
+  tap, `Glide` and `GainRamp` steps, mono and two-lane biquads, one-pole, first-order allpass, DC
+  blocker, the audio-thread noise. Delays.cpp, Reverb.cpp and Amps.cpp lost their own copies.
+  `GainRamp` is now the C struct `DAWGainRamp` (same fields, same methods); `daw_stereo_biquad`,
+  `daw_allpass1` are the C forms of `DAWStereoBiquad` and `Allpass1` (the Swift `Allpass1` is gone:
+  its only user was the spring).
+- **Proof**: tools/native (amproom.swift, kittime.swift, delays.swift: the old loops frozen as the
+  reference): all bit-identical on six signals at 44.1, 48 and 96 kHz with every control moving
+  between uneven blocks, the spring's peak, REVERSE's play head and TAPGRID's meters too (440
+  checks pass). Sound lock: modules 303/303, stock 251/251 unchanged.
+- **Cost** (tools/native, best of seven, % of one core at 48 kHz, Swift → C++; run alone): CABINET
+  mic chain 1.149 → 1.038, JAZZ AMP 120 0.496 → 0.393, SPRING REVERB three springs 1.504 → 1.307,
+  REVERSE 0.167 → 0.168 (same within the box's noise; callgrind: 84.2M → 77.6M instructions,
+  −8 %), ECHO 0.147 → 0.079, OFFSET 0.040 → 0.035, TAPGRID 8 taps 1.501 → 0.767, HALO 1.865 →
+  1.292. CABINET by callgrind: 269.1M → 168.1M (−38 %). The first CABINET port (scalar filters per
+  side) was 40 % slower; holding both sides in one two-lane filter is what made it faster.
+- **Still Swift**: the 500-series reverb tanks (`ReverbTank`, `AllpassFilter`: SPACE, PLATE,
+  SPRING with their `CrossfadeTap` pre-delays), `ReverbBase`'s wet loop (DIGITAL REVERB's
+  NON-LIN / GATED / REVERSE shapes, INVERSE's reverse heads), SHIFT (`GrainShifter`), IR ROOM's and
+  CONVEROOM's pre-delay taps (beside native-sized convolvers), CHORUS-1 and ENSEMBLE (`BBDLine`,
+  `MorphLFO`).
 
 ### Metal graphics, step 1: waveforms and clip notes (2026-12-22)
 
@@ -430,7 +471,9 @@ What the audit found in the existing architecture:
 1. ~~**Per-sample oversampling users**~~ done (Saturation above), except SUPER SAMPLER, which
    waits for its core's port.
 2. ~~**Shared filters**~~ done (Stage 3 above), and the filters inside the amps, reverb rooms and
-   delays (above). Left: the kit delays, REVERSE, the cabinet mic chain, JAZZ AMP's spring.
+   delays, the cabinet mic chain, JAZZ AMP, SPRING REVERB, REVERSE, ECHO and the kit delays
+   (above). Left: the 500-series reverb tanks (`ReverbTank`, `AllpassFilter`: SPACE, PLATE,
+   SPRING), `ReverbBase`'s wet loop, SHIFT, CHORUS-1 and ENSEMBLE.
 3. **Instrument voices**: the audio loops and MS26's control tick are done (above). Left:
    Q-Sampler's control stretch (LFOs, mod matrix, pitch, filter coefficients). Q-Sampler LP24 + drive needs an iPad reading first
    (libm `tanh` bound).

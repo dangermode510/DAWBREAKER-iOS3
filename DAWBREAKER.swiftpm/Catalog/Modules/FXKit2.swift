@@ -229,28 +229,28 @@ final class EarlyReflections {
 
 /// Plays a delay line backwards in overlapping windows (two heads, crossfaded), the core of
 /// reverse delay and reverse reverb. Window length in samples; `fade` 0…0.5 of each window.
-final class ReverseReader {
-    private let line = DelayLine()
+typealias ReverseReader = DAWReverseHead
+
+/// The heads' state is the native core's (REVERSE runs it there, Native/Delays.cpp); the reverbs
+/// that reverse their wet sample by sample (DIGITAL REVERB, INVERSE) call `process`. The owner
+/// frees the line.
+extension DAWReverseHead {
     // Two heads half a window apart; each keeps the length it started its window with, so a new
     // length only ever begins at a head's silent seam (no jump mid-window).
-    private var posA: Float = 0, lenA: Float = 4800, posB: Float = 2400, lenB: Float = 4800
-    var lengthTarget: Float = 4800
-    var fade: Float = 0.25
-    /// True for one sample at each window start (the lamp's blink).
-    private(set) var restarted = false
+    init() { self.init(line: DAWDelay(), posA: 0, lenA: 4800, posB: 2400, lenB: 4800, lengthTarget: 4800, fade: 0.25) }
     /// 0 … 1 through the current window.
     var progress: Float { posA / max(lenA, 1) }
-    func prepare(maxSeconds: Double, sampleRate: Double) { line.prepare(maxSeconds: maxSeconds * 2 + 0.05, sampleRate: sampleRate) }
-    func reset() { line.reset(); posA = 0; lenA = max(64, lengthTarget); lenB = lenA; posB = lenA * 0.5 }
+    mutating func prepare(maxSeconds: Double, sampleRate: Double) { line.prepare(maxSeconds: maxSeconds * 2 + 0.05, sampleRate: sampleRate) }
+    mutating func reset() { line.reset(); posA = 0; lenA = max(64, lengthTarget); lenB = lenA; posB = lenA * 0.5 }
+    mutating func free() { line.free() }
     @inline(__always) private func w(_ p: Float, _ len: Float, _ f: Float) -> Float {
         let t = p / len
         return t < f ? t / f : (t > 1 - f ? (1 - t) / f : 1)
     }
-    @inline(__always) func process(_ x: Float, frozen: Bool) -> Float {
+    @inline(__always) mutating func process(_ x: Float, frozen: Bool) -> Float {
         if !frozen { line.push(x) }
-        restarted = false
         posA += 1
-        if posA >= lenA { posA = 0; lenA = max(64, lengthTarget); restarted = true }
+        if posA >= lenA { posA = 0; lenA = max(64, lengthTarget) }
         posB += 1
         if posB >= lenB { posB = 0; lenB = max(64, lengthTarget) }
         // Each head reads from 2·pos back: backwards through the input at normal speed.

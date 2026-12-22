@@ -385,7 +385,8 @@ final class DigitalReverbModule: ReverbBase {
                      .hz("dr.highcut", "HIGH CUT", 2500, 20000, 9000), .db("dr.output", "OUTPUT", -24, 6, 0),
                      .toggle("dr.freeze", label: "FREEZE"), .toggle("dr.tap", label: "TAP"), .bypass("dr.bypass")],
         dryWetIsCorrelated: true, make: { DigitalReverbModule(descriptor: DigitalReverbModule.descriptor) })
-    private let rev = ReverseReader()
+    private var rev = ReverseReader()
+    deinit { rev.free() }
     private var gateEnv = DAWEnvelopeFollower()
     private var algo = 3, shown = 3, swap = Glide(1)
     private var tap = TapTempo(), tapDecay: Float = 0, knobAtTap: Float = 0
@@ -600,7 +601,8 @@ final class InverseModule: ReverbBase {
                      .toggle("iv.modon", label: "MOD"), .pct("iv.mod", "MOD", 30), .toggle("iv.dampon", label: "DAMP"), .pct("iv.damp", "DAMP", 40),
                      .bypass("iv.bypass")],
         dryWetIsCorrelated: true, make: { InverseModule(descriptor: InverseModule.descriptor) })
-    private let rl = ReverseReader(), rr = ReverseReader()
+    private var rl = ReverseReader(), rr = ReverseReader()
+    deinit { rl.free(); rr.free() }
     private var hold = false
     /// The longest rise: the rack keeps it awake this long after the input stops.
     override var silentTailSeconds: Double { 5.1 }
@@ -679,53 +681,41 @@ final class SpringReverbModule: FXModule {
                      .toggle("sr.drip", label: "DRIP"), .steps("sr.springs", label: "SPRINGS", names: ["1", "2", "3"], defaultIndex: 2),
                      .bypass("sr.bypass")],
         dryWetIsCorrelated: true, make: { SpringReverbModule(descriptor: SpringReverbModule.descriptor) })
-    private var t1 = SpringTank(), t2 = SpringTank(), t3 = SpringTank()
-    private var tone = DAWStereoBiquad(), dripHP = DAWBiquad()
-    private var dwell = Glide(1), g1 = Glide(1), g2 = Glide(1), g3 = Glide(1), drip = Glide(0)
-    private var len = Glide(1), fb: Float = 0.7, lastTone: Float = -1
+    /// The tanks, TONE, the drip filter and the glides: the sample loop runs in the native core
+    /// (Native/AmpRoom.cpp).
+    private var tank = DAWSpringReverb(t1: SpringTank(), t2: SpringTank(), t3: SpringTank(), tone: daw_stereo_biquad(), dripHP: daw_biquad(),
+                                       dwell: DAWRamp(1), g1: DAWRamp(1), g2: DAWRamp(1), g3: DAWRamp(1), drip: DAWRamp(0), len: DAWRamp(1),
+                                       lenK: 1, sampleRate: 48_000)
+    deinit { tank.t1.free(); tank.t2.free(); tank.t3.free() }
+    private var fb: Float = 0.7, lastTone: Float = -1
     private var shake: Float = 0
     override func prepareFX() {
-        t1.prepare(sampleRate: sampleRate); t2.prepare(sampleRate: sampleRate); t3.prepare(sampleRate: sampleRate)
-        dripHP.set(.highpass, frequency: 1800, q: 0.7, sampleRate: sampleRate)
+        tank.t1.prepare(sampleRate: sampleRate); tank.t2.prepare(sampleRate: sampleRate); tank.t3.prepare(sampleRate: sampleRate)
+        tank.dripHP.set(.highpass, frequency: 1800, q: 0.7, sampleRate: sampleRate)
+        let fs = Float(sampleRate)
+        tank.sampleRate = fs
+        // TENSION: the spring lengths glide per sample (about 1 ms), so a turn never steps the taps.
+        tank.lenK = min(1, 1 / (0.001 * fs))
         lastTone = -1
     }
-    override func reset() { super.reset(); t1.reset(); t2.reset(); t3.reset(); tone.reset(); dripHP.reset(); len.snap() }
+    override func reset() {
+        super.reset(); tank.t1.reset(); tank.t2.reset(); tank.t3.reset(); tank.tone.reset(); tank.dripHP.reset(); tank.len.snap()
+    }
     override func update() {
-        dwell.target = 0.3 + tenths(p(I.dwell)) * 2.5
+        tank.dwell.target = 0.3 + tenths(p(I.dwell)) * 2.5
         fb = 0.6 + tenths(p(I.decay)) * 0.37
-        len.target = 1.3 - tenths(p(I.tension)) * 0.6        // tighter: shorter springs
+        tank.len.target = 1.3 - tenths(p(I.tension)) * 0.6        // tighter: shorter springs
         let n = step(I.springs)
-        g1.target = 1; g2.target = n >= 1 ? 1 : 0; g3.target = n >= 2 ? 1 : 0
-        drip.target = on(I.drip) ? 1 : 0
+        tank.g1.target = 1; tank.g2.target = n >= 1 ? 1 : 0; tank.g3.target = n >= 2 ? 1 : 0
+        tank.drip.target = on(I.drip) ? 1 : 0
         if p(I.tone) != lastTone {
             lastTone = p(I.tone)
-            tone.set(.highShelf, frequency: 2500, q: 0.7, gainDB: Double((tenths(lastTone) - 0.5) * 18), sampleRate: sampleRate)
+            tank.tone.set(.highShelf, frequency: 2500, q: 0.7, gainDB: Double((tenths(lastTone) - 0.5) * 18), sampleRate: sampleRate)
         }
     }
     override func renderFX(_ b: StereoBlock) {
-        let fs = Float(sampleRate)
-        // TENSION: the spring lengths glide per sample (about 1 ms), so a turn never steps the taps.
-        let lenK = min(1, 1 / (0.001 * fs))
-        t1.fbA = fb; t1.fbB = fb * 0.95; t2.fbA = fb * 0.97; t2.fbB = fb * 0.93; t3.fbA = fb * 0.96; t3.fbB = fb * 0.94
-        var pk: Float = 0
-        for i in 0..<b.frames {
-            let L = len.next(lenK)
-            t1.lenA = 0.0337 * fs * L; t1.lenB = 0.0413 * fs * L
-            t2.lenA = 0.0291 * fs * L; t2.lenB = 0.0467 * fs * L
-            t3.lenA = 0.0383 * fs * L; t3.lenB = 0.0521 * fs * L
-            let xl = b.left[i], xr = b.right[i]
-            let d = dwell.next(), dr = drip.next(Glide.switchRate)
-            var x = Shaper.tanhFast((xl + xr) * 0.5 * d)
-            x += dripHP.process(x) * dr * 1.5                 // the drip: the tank kicked hard in the treble
-            let (a1, b1) = t1.process(x, mix: 1), (a2, b2) = t2.process(x, mix: 1), (a3, b3) = t3.process(x, mix: 1)
-            let k1 = g1.next(Glide.switchRate), k2 = g2.next(Glide.switchRate), k3 = g3.next(Glide.switchRate)
-            let n = 1 / sqrtf(max(1, k1 + k2 + k3))
-            let wl = (a1 * k1 + a2 * k2 + b3 * k3) * n, wr = (b1 * k1 + b2 * k2 + a3 * k3) * n
-            let tl = tone.l.process(wl), tr = tone.r.process(wr)
-            pk = max(pk, abs(tl))
-            b.left[i] = xl + tl * 0.8
-            b.right[i] = xr + tr * 0.8
-        }
+        tank.t1.fbA = fb; tank.t1.fbB = fb * 0.95; tank.t2.fbA = fb * 0.97; tank.t2.fbB = fb * 0.93; tank.t3.fbA = fb * 0.96; tank.t3.fbB = fb * 0.94
+        let pk = daw_spring_reverb_run(&tank, b.left, b.right, b.frames)
         shake = max(pk, shake * 0.85)
         readoutValue = shake        // how hard the springs move (the window's springs shake with it)
     }
