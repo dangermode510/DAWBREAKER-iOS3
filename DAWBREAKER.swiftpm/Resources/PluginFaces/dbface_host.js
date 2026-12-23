@@ -316,7 +316,8 @@ function down(e){if(!F || hudPointer !== null)return;const p=xy(e);F.stale=true;
  const q=[p[0]*SW/W,p[1]*SW/W],mu=F.menu;
  const hud = frontHit(F.hudHits,q);
  if (hud && pts.size) return;
- cv.setPointerCapture(e.pointerId);
+ /* a pointer the system already let go of can't be captured: the press still works */
+ try{cv.setPointerCapture(e.pointerId)}catch(_){}
  /* The approved spatial face has its own A/B drawing. Its hit goes to the same session bank as
     the native window bar, before a parameter gesture begins; the bank owns its undo step. */
  if(F.sp&&!F.hudFace&&!mu&&inr(q,776,14,96,50)){post({t:'compare'});return}

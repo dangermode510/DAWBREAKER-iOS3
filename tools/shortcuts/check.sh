@@ -29,7 +29,6 @@ let defaults: [(name: String, chord: KeyChord)] = [
     ("Mixer", KeyChord(key: "x", modifiers: 0)),
     ("An app-wide ⌘T row", KeyChord(key: "t", modifiers: KeyChord.command)),
     ("Split Notes at Playhead (piano roll)", KeyChord(key: "t", modifiers: KeyChord.command)),
-    ("Quick Quantize (piano roll)", KeyChord(key: "q", modifiers: KeyChord.command)),
     ("Save Project", cmdS),
 ]
 var overrides: [String: KeyChord] = ["Mixer": KeyChord(key: "m", modifiers: KeyChord.option), "Play / Stop": KeyChord(key: "p", modifiers: 0)]
@@ -41,19 +40,13 @@ check(ShortcutCustomizing.problem(cmdS, for: "Mixer", current: now) == "Shift-Cm
 check(ShortcutCustomizing.problem(KeyChord(key: "t", modifiers: KeyChord.command), for: "Mixer", current: now) != nil, "an app-wide shortcut can't take another app-wide one's keys")
 check(ShortcutCustomizing.problem(KeyChord(key: "x", modifiers: KeyChord.command), for: "Split Notes at Playhead (piano roll)", current: now) == nil,
       "a piano roll shortcut may share keys with an app-wide one")
-check(ShortcutCustomizing.problem(KeyChord(key: "q", modifiers: KeyChord.command), for: "Mixer", current: now) != nil, "the default Command-Q owner wins across contexts")
 check(ShortcutCustomizing.problem(KeyChord(key: "", modifiers: KeyChord.shift), for: "Mixer", current: now) != nil, "a lone modifier is refused")
 check(ShortcutCustomizing.problem(KeyChord(key: "j", modifiers: 0), for: "Play / Stop", current: now) == nil, "transport commands can be rebound")
 check(ShortcutCustomizing.problem(KeyChord(key: "j", modifiers: KeyChord.option), for: "Mixer", current: now) == nil, "free keys are taken")
 overrides = ShortcutCustomizing.setting(KeyChord(key: "x", modifiers: 0), for: "Mixer", default: KeyChord(key: "x", modifiers: 0), in: overrides)
 check(overrides["Mixer"] == nil, "setting a shortcut back to its default drops the change")
 
-let q = ShortcutCustomizing.quantizeChord
-let other = KeyChord(key: "q", modifiers: KeyChord.control)
-let quick = "Quick Quantize (piano roll)"
-check(ShortcutCustomizing.problem(other, for: quick, current: now) == nil, "Quick Quantize accepts a new chord")
-now[quick] = other
-check(ShortcutCustomizing.problem(q, for: "Mixer", current: now) == nil, "Command-Q becomes available to other commands")
+check(ShortcutCustomizing.problem(KeyChord(key: "q", modifiers: KeyChord.control), for: "Mixer", current: now) == nil, "Control-Q is free: no shortcut claims it")
 let titles = ["Mixer", "Export Mix…", "Save Version…", "Metronome On / Off", "Mute (selected track)"]
 let extras = ["X", "", "", "K", "M"]
 check(CommandSearch.rank("mixe", titles: titles, extras: extras) == [0], "\"mixe\" finds Mixer only (word starts)")

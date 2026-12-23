@@ -289,7 +289,7 @@ struct KeyHost: UIViewRepresentable {
             fireOnce(s, source: .keyCommand)
         }
 
-        /// Space or ⌘Q from the window's own key commands (`WindowSpace`): the same press goes
+        /// Space from the window's own key command (`WindowSpace`): the same press goes
         /// through the gate, so it fires once whichever path carried it.
         func windowShortcut(_ chord: KeyChord, source: Source = .keyCommand) {
             if let session, session.shortcutCapture != nil {
@@ -322,21 +322,9 @@ struct KeyHost: UIViewRepresentable {
         /// GameController keyboard); `KeyPressGate` lets exactly one of them through.
         enum Source { case keyCommand, press, gameController }
         private var gate = KeyPressGate()
-        // Command-Q cannot depend on the generic GC ownership heuristic: UIKit
-        // may be the only path to receive it (text entry, AU focus or system menu).
-        // Suppress duplicate delivery, not the first press from a different route.
-        private var lastQuantizeTime: TimeInterval = -.infinity
         private func fireOnce(_ s: Shortcut, source: Source) {
             if session?.shortcutCapture != nil { return }       // Change is waiting for keys
             if typingTakes(s) { return }
-            if s.chord == ShortcutCustomizing.quantizeChord {
-                let now = ProcessInfo.processInfo.systemUptime
-                guard now - lastQuantizeTime >= 0.15 else { return }
-                lastQuantizeTime = now
-                Motion.markKeyPress()
-                perform?(s)
-                return
-            }
             let mappable = KeyHost.input(for: s.key).map { KeyHost.gcInputs.contains($0.lowercased()) } ?? false
             guard gate.allow(s.name, source: source, now: ProcessInfo.processInfo.systemUptime,
                              gameControllerCanSee: mappable, repeats: KeyHost.repeatable(s)) else { return }
@@ -412,7 +400,7 @@ struct KeyHost: UIViewRepresentable {
             func down(_ codes: [GCKeyCode]) -> Bool { codes.contains { keyboard.button(forKeyCode: $0)?.isPressed == true } }
             if down([.leftGUI, .rightGUI]), !down([.leftShift, .rightShift, .leftAlt, .rightAlt, .leftControl, .rightControl]),
                KeyHost.gcInput[Int(keyCode.rawValue)] == "q" {
-                // Command-Q remains swallowed; Control-Q is routed through normal shortcut matching.
+                // ⌘Q does nothing (CommandQGuard): swallowed here too.
                 return
             }
             if let first = window?.firstResponderView,
@@ -857,16 +845,14 @@ enum PluginKeyboard {
     }
 }
 
-/// Space and ⌘Q on every screen: the window's root view controller carries both key commands,
-/// so a press still reaches Play / Stop and Quick Quantize when another view of the window holds
-/// the keyboard (a plug-in window's view, a focused control, a sheet, a text field). UIKit sends
-/// the command to the first responder, which is why the actions sit on every responder; a text
-/// field being typed in gets its space. ⌘Q is Quick Quantize and never quits (CommandQGuard,
-/// MainMenuQuit).
+/// Space on every screen: the window's root view controller carries its key command, so a press
+/// still reaches Play / Stop when another view of the window holds the keyboard (a plug-in
+/// window's view, a focused control, a sheet, a text field). UIKit sends the command to the first
+/// responder, which is why the action sits on every responder; a text field being typed in gets
+/// its space. ⌘Q and Control-Q do nothing, and ⌘Q never quits (CommandQGuard, MainMenuQuit).
 enum WindowSpace {
     /// The key host that plays (main thread).
     static weak var host: KeyHost.HostView?
-    static let quantizeShortcut = "Quick Quantize (piano roll)"
 
     @MainActor static func install(in window: UIWindow, host: KeyHost.HostView) {
         self.host = host
@@ -874,7 +860,6 @@ enum WindowSpace {
         MainMenuQuit.remove()      // after SwiftUI has set up its own menu: the removal is the last word
         guard let root = window.rootViewController else { return }
         add(" ", [], #selector(UIResponder.dawbreakerWindowSpace(_:)), to: root)
-        add("q", .control, #selector(UIResponder.dawbreakerWindowQuantize(_:)), to: root)
     }
 
     @MainActor private static func add(_ input: String, _ flags: UIKeyModifierFlags, _ action: Selector, to root: UIViewController) {
@@ -890,11 +875,6 @@ extension UIResponder {
     @objc func dawbreakerWindowSpace(_ sender: UIKeyCommand) {
         if let text = self as? UIKeyInput, self is UITextField || self is UITextView { text.insertText(" "); return }
         WindowSpace.host?.windowShortcut(KeyChord(key: "space", modifiers: 0))
-    }
-
-    /// ⌘Q from the window's key command (`WindowSpace`): Quick Quantize opens or closes.
-    @objc func dawbreakerWindowQuantize(_ sender: UIKeyCommand) {
-        WindowSpace.host?.windowShortcut(ShortcutCustomizing.quantizeChord)
     }
 }
 

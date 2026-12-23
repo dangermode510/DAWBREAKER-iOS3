@@ -395,7 +395,7 @@ final class Session: ObservableObject {
     static let expressionFrameKey = "DAWBREAKER.ExpressionWindowFrame.v1"
     @Published var expressionSettings = NoteExpressionSettings.neutral
     var expressionBase: ExpressionBase?
-    /// The piano roll's ⌘Q Quick Quantize window (Editors/QuickQuantizeWindow.swift): open, its
+    /// The piano roll's Quick Quantize window (Editors/QuickQuantizeWindow.swift): open, its
     /// settings (the Q- values are kept for the next open; the grid follows the roll's Snap), and
     /// the notes it previews from (Model/Session+QuickQuantize.swift).
     @Published var quickQuantizeOpen = false

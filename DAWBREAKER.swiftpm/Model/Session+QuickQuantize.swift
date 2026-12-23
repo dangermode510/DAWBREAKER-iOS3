@@ -1,14 +1,15 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Session: ⌘Q Quick Quantize (Model/QuickQuantize.swift, Editors/QuickQuantizeWindow.swift)
+// MARK: - Session: Quick Quantize (Model/QuickQuantize.swift, Editors/QuickQuantizeWindow.swift)
 //
-// ⌘Q quantizes the selected notes (all when none is selected) to the roll's Snap at once and
-// opens the Quick Quantize window on them. Every change previews from the notes as they were
-// when it opened; Accept or ⌘Q again keeps them as one undo step; ✕ or ⌘W puts them back.
+// Quick Quantize… (the piano roll's menu) quantizes the selected notes (all when none is
+// selected) to the roll's Snap at once and opens the Quick Quantize window on them. Every change
+// previews from the notes as they were when it opened; Accept keeps them as one undo step; ✕ or
+// ⌘W puts them back. It has no key: ⌘Q and Control-Q do nothing.
 
 extension Session {
-    /// ⌘Q in the piano roll. Open already: shows it when Shift-V hid it, else accepts and closes.
+    /// Quick Quantize… in the piano roll. Open already: shows it when Shift-V hid it, else accepts and closes.
     func openQuickQuantize(regionID: UUID, trackID: UUID) {
         guard !quickQuantizeOpen else { if popUpsHidden { popUpsHidden = false } else { acceptQuickQuantize() }; return }
         guard let r = rollRegion(regionID, trackID: trackID), !r.notes.isEmpty else { flash("NO NOTES TO QUANTIZE"); return }
@@ -22,7 +23,7 @@ extension Session {
         raiseFloatingWindow(.quantize)
         setQuickQuantize(settings)
         let n = targets.count
-        flash("QUANTIZED \(n) NOTE\(n == 1 ? "" : "S") TO \(settings.quantize.label.uppercased()) · ⌘Q KEEPS · ⌘W PUTS BACK")
+        flash("QUANTIZED \(n) NOTE\(n == 1 ? "" : "S") TO \(settings.quantize.label.uppercased()) · ACCEPT KEEPS · ⌘W PUTS BACK")
     }
 
     /// A control moved: the notes become the kept ones quantized with `settings` (live, no undo yet).

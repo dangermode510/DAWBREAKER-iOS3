@@ -4,13 +4,13 @@ import Foundation
 import CoreGraphics
 #endif
 
-// MARK: - ⌘Q Quick Quantize: the rules (Editors/QuickQuantizeWindow.swift draws the window)
+// MARK: - Quick Quantize: the rules (Editors/QuickQuantizeWindow.swift draws the window)
 //
-// ⌘Q in the piano roll quantizes the selected notes (all of them when none is selected) to the
+// Quick Quantize… in the piano roll's menu quantizes the selected notes (all of them when none is selected) to the
 // roll's Snap at once, and opens the Quick Quantize window over the workspace with the same
 // settings as a region's Quantize (Model/RegionQuantize.swift): Grid, Strength, Swing, Range,
-// Flam, Velocity, Length and Classic / Smart. Every change previews on the notes; Accept (or ⌘Q
-// again) keeps them as one undo step "Quantize"; ✕ (or ⌘W) puts the notes back as they were.
+// Flam, Velocity, Length and Classic / Smart. Every change previews on the notes; Accept
+// keeps them as one undo step "Quantize"; ✕ (or ⌘W) puts the notes back as they were.
 //
 // Unlike a region's Quantize, which changes only how the region plays, this window writes the
 // notes themselves. It changes only the target notes' timing, length and velocity, in place by

@@ -1,14 +1,14 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - The piano roll's ⌘Q window: Quick Quantize
+// MARK: - The piano roll's Quick Quantize window
 //
-// ⌘Q quantizes the selected notes (all of them when none is selected) to the roll's Snap and
+// Quick Quantize… quantizes the selected notes (all of them when none is selected) to the roll's Snap and
 // opens this floating window on them, built like Strum & Expression (Editors/NoteExpressionWindow
 // .swift): the same glass, title bar, ✕, Reset / Accept, move and resize. GRID: the common grids
 // as keys, the full list (notes, triplets, swing A–F, tuplets) in the menu beside them, and
 // Classic / Smart. AMOUNT: Strength, Swing, Range, Flam, Velocity and Length sliders with typed
-// values. Every move previews on the notes at once; Accept or ⌘Q again keeps them as one undo
+// values. Every move previews on the notes at once; Accept keeps them as one undo
 // step, Reset puts the Q- values back to their defaults on the same grid, ✕ or ⌘W closes and
 // puts the notes back. The rules are in Model/QuickQuantize.swift (RegionQuantize does the maths).
 //

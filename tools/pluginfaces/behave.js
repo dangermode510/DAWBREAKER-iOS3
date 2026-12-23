@@ -44,7 +44,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
    }const u=new Uint8Array(a.buffer);let b='';for(const x of u)b+=String.fromCharCode(x);return btoa(b)};
    __dbf.output(tone(2000));__dbf.feed(tone(1000));
    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-   const post=__dbf.postSpectrum(),bin=hz=>Math.min(127,Math.round(hzU(hz)*128));
+   const post=__dbf.postSpectrum(),bin=hz=>Math.min(127,Math.floor(hzU(hz)*128))   /* post bin b spans uHz(b/128)…uHz((b+1)/128) */;
    return{page:F.pg,pre1:S.at(hzU(1000)),pre2:S.at(hzU(2000)),post1:post[bin(1000)],post2:post[bin(2000)]};
   });
   ok(r.page>=0&&r.pre1>r.pre2+.1&&r.post2>r.post1+.1,

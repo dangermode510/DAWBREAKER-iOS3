@@ -4,7 +4,7 @@ import Foundation
 import CoreGraphics
 #endif
 
-// MARK: - Self-test: ⌘Q Quick Quantize (Model/QuickQuantize.swift), R QUICK QUANTIZE
+// MARK: - Self-test: Quick Quantize (Model/QuickQuantize.swift), R QUICK QUANTIZE
 //
 // The grid picked from the roll's Snap, the grid list, that only the target notes move and only
 // in timing / length / velocity (same notes, IDs, order and pitches, however often a control
@@ -24,7 +24,7 @@ enum QuickQuantizeSelfTest {
         check(QuickQuantize.grid(forStep: 0.25) == .note16 && QuickQuantize.grid(forStep: 1) == .note4
               && QuickQuantize.grid(forStep: 4) == .note1 && QuickQuantize.grid(forStep: 1.0 / 3) == .triplet8
               && QuickQuantize.grid(forStep: 0.125) == .note32 && QuickQuantize.grid(forStep: 1.0 / 128) == .note64,
-              "R QUICK QUANTIZE: ⌘Q's grid follows the roll's Snap (1/16, 1/4, bar, 1/8 triplet, 1/32; finer than 1/64 = 1/64)")
+              "R QUICK QUANTIZE: Quick Quantize's grid follows the roll's Snap (1/16, 1/4, bar, 1/8 triplet, 1/32; finer than 1/64 = 1/64)")
         let listed = QuickQuantize.grids.flatMap { $0 }
         check(!listed.contains(.off) && listed.count == QuantizeGrid.allCases.count - 1 && Set(listed).count == listed.count,
               "R QUICK QUANTIZE: the window lists every Quantize grid but Off, each once")

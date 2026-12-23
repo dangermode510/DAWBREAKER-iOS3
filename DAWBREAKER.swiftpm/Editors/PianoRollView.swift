@@ -265,7 +265,7 @@ struct PianoRollView: View {
             Label("Quantize to \(ZoomGrid.label(commandStep, beatsPerBar: session.beatsPerBar))", systemImage: "square.grid.3x3")
         }
         Button { session.openQuickQuantize(regionID: region.id, trackID: track.id) } label: {
-            Label("Quick Quantize…  " + (ShortcutTable.currentChords[WindowSpace.quantizeShortcut]?.label ?? ""), systemImage: "square.grid.3x3.topleft.filled")
+            Label("Quick Quantize…", systemImage: "square.grid.3x3.topleft.filled")
         }
         Menu("Note Repeats") {
             Menu("Rate") {
@@ -672,7 +672,7 @@ struct PianoRollView: View {
     }
 
     /// The grid line the roll draws at its zoom, and the snap in beats (Session+Notes.swift, so
-    /// ⌘Q and the ⌘S window use the same snap).
+    /// Quick Quantize and the ⌘S window use the same snap).
     private var lineStep: Double { session.rollLineBeats }
     private var snapStep: Double { session.rollSnapBeats }
 

@@ -1,8 +1,8 @@
 #!/bin/sh
-# The piano roll's ⌘Q Quick Quantize on Linux (no Xcode): compiles Model/QuickQuantize.swift with
+# The piano roll's Quick Quantize on Linux (no Xcode): compiles Model/QuickQuantize.swift with
 # Model/RegionQuantize.swift (the maths) and Model/PluginWindowLayout.swift (window frames), runs
-# Tests/QuickQuantizeSelfTest.swift, then checks the sources keep the wiring (⌘Q opens the window,
-# ⌘Q again accepts, ⌘W puts the notes back, the window stacks, hides with Shift-V and clears Quick Track).
+# Tests/QuickQuantizeSelfTest.swift, then checks the sources keep the wiring (the roll menu opens the
+# window, no key does, ⌘W puts the notes back, the window stacks, hides with Shift-V and clears Quick Track).
 # Usage: tools/quickquantize/check.sh [path/to/swiftc]
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -44,13 +44,10 @@ SWIFT
 
 fail() { echo "FAIL $1"; exit 1; }
 rule() { grep -qF "$2" "$app/$1" || fail "$3"; }
-rule UI/Shortcuts.swift '"Quick Quantize (piano roll)", "q", .command' "⌘Q must be Quick Quantize"
-rule UI/Shortcuts.swift 'session.openQuickQuantize(regionID: rid, trackID: tid)' "⌘Q must quantize and open the window in the open piano roll"
-rule UI/Shortcuts.swift 'else { session.acceptQuickQuantize() }' "⌘Q again must keep the quantized notes"
-rule UI/Shortcuts.swift 'if s.name == WindowSpace.quantizeShortcut {' "⌘Q must route before focus and preview gates"
-rule UI/KeyHost.swift 'now - lastQuantizeTime >= 0.15' "⌘Q must have its own duplicate-delivery gate"
-rule UI/KeyHost.swift 'windowShortcut(ShortcutCustomizing.quantizeChord)' "raw hardware press must route to Quick Quantize"
-rule DAWBREAKERApp.swift 'command.title = binding.name' "main menu must reserve ⌘Q for Quick Quantize"
+never() { ! grep -qF "$2" "$app/$1" || fail "$3"; }
+never UI/Shortcuts.swift '"Quick Quantize (piano roll)"' "Quick Quantize must have no key (⌘Q and Control-Q do nothing)"
+never DAWBREAKERApp.swift 'dawbreakerWindowQuantize' "the menu bar must not give ⌘Q to Quick Quantize"
+rule Model/Session+QuickQuantize.swift 'else { acceptQuickQuantize() }' "Quick Quantize… again must keep the quantized notes"
 rule DAWBREAKERApp.swift 'builder.remove(menu: .quit)' "main menu must remove Quit"
 rule UI/Shortcuts.swift 'case "Close Window": session.cancelQuickQuantize(); return' "⌘W must put the notes back"
 rule Model/WindowStack.swift 'case sequencer, rack, expression, quantize, stripSilence, plugins' "Quick Quantize must have its place in the window stack"
@@ -61,5 +58,5 @@ rule Model/Session+PopUpWindows.swift 'quickQuantizeOpen' "Shift-V must hide Qui
 rule Model/Session+WindowStack.swift 'if quickQuantizeOpen { shown.insert(.quantize) }' "the window must count as shown"
 rule UI/DockClearance.swift 'quickQuantizeFrame = $0' "the window must make room for Quick Track"
 rule Editors/PianoRollView.swift 'session.cancelQuickQuantize()' "closing the roll must put the notes back"
-rule Editors/PianoRollView.swift 'ShortcutTable.currentChords[WindowSpace.quantizeShortcut]?.label' "the roll menu must offer Quick Quantize"
+rule Editors/PianoRollView.swift 'Label("Quick Quantize…", systemImage:' "the roll menu must offer Quick Quantize"
 echo "quick quantize: sources keep the wiring"

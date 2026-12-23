@@ -77,7 +77,7 @@ final class LandscapeOnly: UIResponder, UIApplicationDelegate {
 }
 
 /// ⌘Q never quits DAWBREAKER: Quit and any ⌘Q command are taken out of every menu of the menu
-/// bar (⌘Q is the piano roll's Quick Quantize, caught first by `CommandQGuard`).
+/// bar (⌘Q does nothing in the app: `CommandQGuard` swallows it first).
 @MainActor
 enum MainMenuQuit {
     /// Called at launch and each time the key host joins a window (after SwiftUI has set up its
@@ -102,16 +102,6 @@ enum MainMenuQuit {
         for id in top where builder.menu(for: id) != nil {
             builder.replaceChildren(ofMenu: id) { cleaned($0) }
         }
-        // Explicitly reserve the main-menu accelerator for our action, not Quit.
-        // The recursive cleanup above also removes an older copy on rebuild.
-        let command = UIKeyCommand(input: "q", modifierFlags: .command,
-                                   action: #selector(UIResponder.dawbreakerWindowQuantize(_:)))
-        guard let binding = ShortcutTable.published.first(where: { $0.chord == ShortcutCustomizing.quantizeChord }) else { return }
-        command.title = binding.name
-        command.wantsPriorityOverSystemBehavior = true
-        if builder.menu(for: .edit) != nil {
-            builder.insertChild(UIMenu(title: "", options: .displayInline, children: [command]), atEndOfMenu: .edit)
-        }
     }
 
     private static func cleaned(_ elements: [UIMenuElement]) -> [UIMenuElement] {
@@ -130,7 +120,7 @@ enum MainMenuQuit {
 }
 
 /// ⌘Q is caught as soon as it reaches the app, before any menu or key command is matched, so it
-/// can never quit: key-down opens or closes Quick Quantize. Every other press passes untouched.
+/// can never quit; it does nothing at all. Every other press passes untouched.
 @MainActor
 enum CommandQGuard {
     private static var installed = false
@@ -149,8 +139,8 @@ enum CommandQGuard {
         (key.keyCode == .keyboardQ || key.charactersIgnoringModifiers.lowercased() == "q")
     }
 
-    /// True when `event` is a ⌘Q press (⌘ with or without other keys: none of them may quit);
-    /// key-down opens or closes Quick Quantize. Its key-up and repeats are swallowed with it.
+    /// True when `event` is a ⌘Q press (⌘ with or without other keys: none of them may quit).
+    /// Its key-down, key-up and repeats are all swallowed.
     static func take(_ event: UIEvent) -> Bool {
         guard let presses = event as? UIPressesEvent else { return false }
         var isCommandQ = false
@@ -158,9 +148,7 @@ enum CommandQGuard {
             guard let key = p.key, isReserved(key) else { continue }
             isCommandQ = true
         }
-        guard isCommandQ else { return false }
-        // Command-Q is intentionally consumed without invoking Quick Quantize.
-        return true
+        return isCommandQ
     }
 }
 

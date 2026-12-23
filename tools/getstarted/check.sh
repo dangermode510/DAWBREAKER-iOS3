@@ -43,6 +43,7 @@ fx=$( {
   grep -oE 'built\("[a-z0-9]+"' Stock/Kit/StudioFXSuite.swift | sed -E 's/built\("([a-z0-9]+)"/"danger.studio\1"/'
   grep -o 'static let typeID = "danger\.[a-z0-9]*"' Stock/ConsoleE/ConsoleEChannelDSP.swift
   grep -o 'static let typeID = "danger\.[a-z0-9]*"' Stock/Series500Insert.swift
+  grep -o 'static let effectTypeID = "danger\.[a-z0-9]*"' Model/SpacesRoom.swift   # SPACES (Stereo Out)
   echo '"danger.prismeq"'; echo '"danger.downshift"'
 } | ids)
 midi=$(grep -o 'typeID: "danger\.[a-z0-9]*"' Catalog/Modules/MidiModules.swift | ids)

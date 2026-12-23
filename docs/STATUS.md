@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-23): ⌘Q and Control-Q do nothing
+
+- ⌘Q and Control-Q no longer do anything anywhere in the app, and ⌘Q still never quits it. Quick
+  Quantize opens from the piano roll's menu (Quick Quantize…); Accept keeps the notes and ⌘W or ✕
+  puts them back, as before.
+- A press on a plug-in face no longer stops halfway when the iPad has already let go of the touch.
+
 ## What changed (2026-12-23): code cleanup before the build
 
 - Nothing looks, sounds or works differently. About 3,900 lines of code that nothing used were
