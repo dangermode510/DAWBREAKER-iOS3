@@ -11,7 +11,7 @@ import Foundation
 // enveloper's gain moving about it, the heat of a drive, a width's spread.
 
 final class BandFace: FaceDesign, FaceFed {
-    enum Kind { case quadpress, multipressor, impact, glow, scorch, blast }
+    enum Kind { case quadpress, multipressor, impact, glow, scorch, blast, finisherDynamics, finisherExciter, finisherImager }
 
     let name: String
     let accent: FaceInk
@@ -33,7 +33,7 @@ final class BandFace: FaceDesign, FaceFed {
 
     static let inks: [FaceInk] = [.rgb(1, 238, 146), .rgb(0, 210, 245), .rgb(150, 92, 255), .rgb(255, 127, 28)]
 
-    var bandCount: Int { [.quadpress, .scorch, .blast].contains(kind) ? 4 : 3 }
+    var bandCount: Int { [.multipressor, .impact, .glow].contains(kind) ? 3 : 4 }
 
     func bandName(_ b: Int) -> String {
         bandCount == 4 ? ["Low", "Low mid", "High mid", "High"][b] : ["Low", "Mid", "High"][b]
@@ -48,6 +48,9 @@ final class BandFace: FaceDesign, FaceFed {
         case .glow: return ["satx.lowx", "satx.highx"]
         case .scorch: return ["scorch.x1", "scorch.x2", "scorch.x3"]
         case .blast: return ["blast.x1", "blast.x2", "blast.x3"]
+        case .finisherDynamics: return ["finisher.dyn.x1", "finisher.dyn.x2", "finisher.dyn.x3"]
+        case .finisherExciter: return ["finisher.exc.x1", "finisher.exc.x2", "finisher.exc.x3"]
+        case .finisherImager: return ["finisher.img.x1", "finisher.img.x2", "finisher.img.x3"]
         }
     }
 
@@ -61,8 +64,15 @@ final class BandFace: FaceDesign, FaceFed {
         case .glow: return ["satx.low", "satx.mid", "satx.high"][b]
         case .scorch: return "scorch.drive\(n)"
         case .blast: return "blast.width\(n)"
+        case .finisherDynamics: return "finisher.dyn.cthr\(n)"
+        case .finisherExciter: return "finisher.exc.amount\(n)"
+        case .finisherImager: return "finisher.img.width\(n)"
         }
     }
+
+    /// FINISHER's dynamics: each band's limiter threshold, a dashed second line with its own
+    /// point (HUD `bandCount + b`).
+    private func limitID(_ b: Int) -> String? { kind == .finisherDynamics ? "finisher.dyn.lthr\(b + 1)" : nil }
 
     /// The crossover at band `b`'s top edge (the last band: its bottom edge).
     private func edge(_ b: Int) -> FaceCtl {
@@ -72,9 +82,35 @@ final class BandFace: FaceDesign, FaceFed {
     func titles(_ p: FaceParams) -> (String, String) { ("", "") }
 
     func hud(_ index: Int, _ p: FaceParams) -> FaceHUD {
-        let b = min(max(index, 0), bandCount - 1), n = b + 1
+        let b = min(max(index % bandCount, 0), bandCount - 1), n = b + 1
         var h: FaceHUD
         switch kind {
+        case .finisherDynamics where index >= bandCount:
+            h = FaceHUD(title: bandName(b) + " limit", power: "finisher.dyn.on\(n)",
+                        controls: [FaceCtl("finisher.dyn.lthr\(n)", "Threshold", .slider), FaceCtl("finisher.dyn.lratio\(n)", "Ratio", .ring),
+                                   FaceCtl("finisher.dyn.latt\(n)", "Attack", .ring), FaceCtl("finisher.dyn.lrel\(n)", "Release", .ring)],
+                        more: [FaceCtl("finisher.dyn.lknee\(n)", "Knee", .ring)],
+                        foot: [.toggle("finisher.dyn.solo\(n)", "Solo"), .toggle("finisher.dyn.auto", "Auto gain"),
+                               .toggle("finisher.dyn.on", "Dynamics")])
+        case .finisherDynamics:
+            h = FaceHUD(title: bandName(b), power: "finisher.dyn.on\(n)",
+                        controls: [FaceCtl("finisher.dyn.cthr\(n)", "Threshold", .slider), FaceCtl("finisher.dyn.cratio\(n)", "Ratio", .ring),
+                                   FaceCtl("finisher.dyn.catt\(n)", "Attack", .ring), FaceCtl("finisher.dyn.crel\(n)", "Release", .ring)],
+                        more: [FaceCtl("finisher.dyn.cknee\(n)", "Knee", .ring), FaceCtl("finisher.dyn.par\(n)", "Parallel", .ring),
+                               FaceCtl("finisher.dyn.gain\(n)", "Gain", .ring), edge(b)],
+                        foot: [.toggle("finisher.dyn.solo\(n)", "Solo"), .toggle("finisher.dyn.adaptive", "Adaptive"),
+                               .menu("finisher.dyn.detect"), .menu("finisher.dyn.mode")])
+        case .finisherExciter:
+            h = FaceHUD(title: bandName(b), power: "finisher.exc.on\(n)", chip: "finisher.exc.type\(n)",
+                        controls: [FaceCtl("finisher.exc.amount\(n)", "Amount", .ring), FaceCtl("finisher.exc.mix\(n)", "Mix", .ring)],
+                        more: [edge(b)],
+                        foot: [.toggle("finisher.exc.solo\(n)", "Solo"), .menu("finisher.exc.mode"), .toggle("finisher.exc.on", "Exciter")])
+        case .finisherImager:
+            h = FaceHUD(title: bandName(b), power: "finisher.img.on\(n)",
+                        controls: [FaceCtl("finisher.img.width\(n)", "Width", .slider), FaceCtl("finisher.img.st.delay", "Stereoize", .ring)],
+                        more: [edge(b)],
+                        foot: [.toggle("finisher.img.solo\(n)", "Solo"), .toggle("finisher.img.link", "Link bands"),
+                               .toggle("finisher.img.st.on", "Stereoize"), .menu("finisher.img.st.mode"), .toggle("finisher.img.on", "Imager")])
         case .quadpress:
             h = FaceHUD(title: bandName(b),
                         controls: [FaceCtl("quadpress.thresh\(n)", "Threshold", .slider), FaceCtl("quadpress.ratio\(n)", "Ratio", .ring),
@@ -159,6 +195,18 @@ final class BandFace: FaceDesign, FaceFed {
             s.text(Self.short(p.text(id)), CGPoint(x: at.x, y: y - 16 * k), 12 * k, .bold, FaceTone.ink, .center)
             nodes.append(FaceNode(at: at, hud: b, dragY: id, spanY: plot.height * 0.9 / k, ink: ink))
         }
+        for b in 0..<n {
+            guard let id = limitID(b) else { continue }
+            let col = CGRect(x: edges[b], y: plot.minY, width: edges[b + 1] - edges[b], height: plot.height)
+            let ink = Self.inks[b]
+            let y = plot.minY + plot.height * (0.05 + 0.9 * CGFloat(1 - p.norm(id)))
+            var dashes: [[CGPoint]] = []
+            var x = col.minX
+            while x < col.maxX { dashes.append([CGPoint(x: x, y: y), CGPoint(x: min(x + 5 * k, col.maxX), y: y)]); x += 9 * k }
+            s.lines(dashes, 1.2 * k, ink.alpha(0.8))
+            let at = CGPoint(x: col.minX + col.width * 0.78, y: y)
+            nodes.append(FaceNode(at: at, hud: n + b, dragY: id, spanY: plot.height * 0.9 / k, ink: ink.mix(FaceTone.ink, 0.35)))
+        }
         return nodes
     }
 
@@ -166,16 +214,7 @@ final class BandFace: FaceDesign, FaceFed {
     static func short(_ t: String) -> String { t.replacingOccurrences(of: " %", with: "%") }
 
     private func drawSpectrum(_ s: inout FaceScene, _ fx: FaceFrequency, _ level: FaceLevel, k: CGFloat) {
-        guard let sp = feed?.spectrum, sp.hasSound else { return }
-        let plot = fx.plot
-        var line: [CGPoint] = [], band: [DrawStripPoint] = []
-        for i in 0..<sp.points {
-            let x = fx.x(sp.hz(i)), y = min(level.y(Double(sp.db[i])), plot.maxY)
-            line.append(CGPoint(x: x, y: y))
-            band.append(DrawStripPoint(x: x, top: y, bottom: plot.maxY))
-        }
-        s.fadeBand(band, FaceTone.wave, from: 0.30, to: 0.05, y0: plot.minY, y1: plot.maxY, x0: plot.minX, x1: plot.maxX, slices: 10)
-        s.line(line, max(0.8, 0.9 * k), FaceTone.ink.alpha(0.6), round: true, clip: plot)
+        FaceAnalyzer.draw(&s, feed?.spectrum, fx, level, k: k, fill: 0.30)
     }
 
     /// The band's live number now: QUADPRESS gain reduction (dB, ≤ 0), IMPACT gain (dB), SCORCH
@@ -186,6 +225,8 @@ final class BandFace: FaceDesign, FaceFed {
         case .quadpress: return m[b]
         case .impact: return m[b]
         case .scorch: return m[b]
+        case .finisherDynamics: return m.count > 21 + b ? m[18 + b] : nil
+        case .finisherExciter: return m.count > 30 + b ? m[30 + b] : nil
         default: return nil
         }
     }
@@ -208,18 +249,19 @@ final class BandFace: FaceDesign, FaceFed {
         let t = trail.count > b ? trail[b] : []
         func across(_ i: Int) -> CGFloat { col.minX + col.width * CGFloat(i) / CGFloat(max(t.count - 1, 1)) }
         switch kind {
-        case .quadpress, .impact:
+        case .quadpress, .impact, .finisherDynamics:
             // Gain over the last moments across the column: under the line when it pulls down,
             // above it when it lifts (IMPACT), 1 dB = one 60th of the plot.
             guard t.contains(where: { abs($0) > 0.05 }) else { return }
             let perDB = col.height / 60
             let pts = t.indices.map { i in DrawStripPoint(x: across(i), top: min(y, y - CGFloat(t[i]) * perDB), bottom: max(y, y - CGFloat(t[i]) * perDB)) }
             s.fadeBand(pts, ink, from: 0.75, to: 0.35, y0: y - 30 * k, y1: y + 40 * k, x0: col.minX, x1: col.maxX, slices: 5)
-        case .glow, .scorch:
+        case .glow, .scorch, .finisherExciter:
             // Heat: the band's sound as bars along the foot, as tall as it is driven (COLOR
             // GLOW's DRIVE, SCORCH's measured harmonics).
             guard let sp = feed?.spectrum, sp.hasSound else { return }
             let heat: Double = kind == .glow ? p.value(lineID(b)) / 10 : Double(reading(b) ?? 0) / 100
+                * (kind == .finisherExciter ? max(p.value(lineID(b)) / 10, 0.3) : 1)
             guard heat > 0.005 else { return }
             var bars: [CGRect] = []
             let lo = fx.hz(col.minX), hi = fx.hz(col.maxX)
@@ -237,10 +279,10 @@ final class BandFace: FaceDesign, FaceFed {
             var l = DrawLayer(ink.alpha(0.9), .fill, clip: col)
             l.rects = bars
             s.shapes.add(l)
-        case .blast:
+        case .blast, .finisherImager:
             // Width: a cloud of points around the column's middle, spread sideways by WIDTH and
             // as tall as the band is loud.
-            let width = p.value("blast.width\(b + 1)") / 200
+            let width = p.value(lineID(b)) / 200
             var loud = 0.5
             if let sp = feed?.spectrum, sp.hasSound {
                 let mid = sqrt(fx.hz(col.minX) * fx.hz(col.maxX))

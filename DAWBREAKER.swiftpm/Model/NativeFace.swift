@@ -300,6 +300,11 @@ protocol FaceDesign: AnyObject {
     var titleRoom: CGFloat { get }
     /// The readout's right edge, in from the face's right edge (design units).
     var readoutInset: CGFloat { get }
+    /// Sections the face switches between, named in the title row in place of the title (FINISHER);
+    /// empty: none.
+    var tabs: [String] { get }
+    var tab: Int { get }
+    func selectTab(_ i: Int)
 }
 
 extension FaceDesign {
@@ -307,6 +312,9 @@ extension FaceDesign {
     var axisRoom: CGFloat { 33 }
     var titleRoom: CGFloat { 46 }
     var readoutInset: CGFloat { 17 }
+    var tabs: [String] { [] }
+    var tab: Int { 0 }
+    func selectTab(_ i: Int) {}
 }
 
 // MARK: - Touches in, changes out
@@ -349,6 +357,7 @@ final class NativeFaceEngine {
 
     private enum Hit {
         case undo, redo, prev, next, name, options
+        case tab(Int)
         case ctl(FaceCtl)
         case chip(String), foot(FaceFoot), listen(String), power(String?), more, close
         case hudBody
@@ -443,7 +452,11 @@ final class NativeFaceEngine {
         // The display.
         s.fill(L.display, FaceTone.display)
         let (title, readout) = design.titles(p)
-        s.text(title, CGPoint(x: 17 * k, y: L.display.minY + 28 * k), 15 * k, .semibold)
+        if design.tabs.isEmpty {
+            s.text(title, CGPoint(x: 17 * k, y: L.display.minY + 28 * k), 15 * k, .semibold)
+        } else {
+            drawTabs(&s, L)
+        }
         // "Ceiling\t−0.3 dB": the name dimmer, the value brighter.
         let parts = readout.split(separator: "\t", maxSplits: 1).map(String.init)
         let ry = L.display.minY + 28 * k, rx = size.width - design.readoutInset * k
@@ -461,6 +474,20 @@ final class NativeFaceEngine {
         }
         drawBar(&s, L, p)
         return s
+    }
+
+    /// The sections in the title row: the shown one bright with the face's colour under it.
+    private func drawTabs(_ s: inout FaceScene, _ L: Layout) {
+        let k = L.k, y = L.display.minY + 28 * k
+        var x = 17 * k
+        for (i, name) in design.tabs.enumerated() {
+            let on = i == design.tab
+            let w = FaceMetrics.width(name, 14 * k, bold: true)
+            s.text(name, CGPoint(x: x, y: y), 14 * k, on ? .bold : .medium, on ? FaceTone.ink : FaceTone.ink3)
+            if on { s.round(CGRect(x: x, y: y + 6 * k, width: w, height: 2.2 * k), 1.1 * k, design.accent) }
+            hits.append((CGRect(x: x - 9 * k, y: L.display.minY, width: w + 18 * k, height: 40 * k), .tab(i)))
+            x += w + 26 * k
+        }
     }
 
     private func drawNodes(_ s: inout FaceScene, _ k: CGFloat) {
@@ -554,7 +581,9 @@ final class NativeFaceEngine {
 
     private func baseWidth(_ hud: FaceHUD) -> CGFloat {
         let cols = max(hud.controls.count, footColumns(hud))
-        return max(Self.pad * 2 + Self.column * CGFloat(max(cols, 1) - 1) + Self.ctlWidth, hud == headerHUD ? headerNeed : 0)
+        // Every foot key at least 95 wide, so a switch and its name never run into the next key.
+        let foot = hud.foot.isEmpty ? 0 : Self.pad * 2 + 95 * CGFloat(hud.foot.count) - 6
+        return max(Self.pad * 2 + Self.column * CGFloat(max(cols, 1) - 1) + Self.ctlWidth, foot, hud == headerHUD ? headerNeed : 0)
     }
 
     /// The open HUD's header, measured with its chip's text (set before each scene): a card with
@@ -692,9 +721,10 @@ final class NativeFaceEngine {
         }
     }
 
-    /// A choice's name as the HUD shows it: the plug-ins' capitals ("MID·SIDE") in title case.
+    /// A choice's name as the HUD shows it: the plug-ins' capitals ("MID·SIDE") in title case;
+    /// names with numbers ("-14 LUFS", "12 dB") stay as they are.
     static func shown(_ t: String) -> String {
-        t.contains(where: \.isLowercase) || !t.contains(where: \.isLetter) ? t : t.capitalized
+        t.contains(where: \.isLowercase) || !t.contains(where: \.isLetter) || t.contains(where: \.isNumber) ? t : t.capitalized
     }
 
     private func drawPower(_ s: inout FaceScene, _ c: CGPoint, _ r: CGFloat, _ ink: FaceInk) {
@@ -868,6 +898,9 @@ final class NativeFaceEngine {
         case .next: return ends + [.presetNext]
         case .name: return ends + [.presetMenu(CGRect(x: L.bar.midX - 60, y: L.bar.minY, width: 120, height: L.bar.height))]
         case .options: return ends + [.options(near)]
+        case .tab(let i):
+            if i != design.tab { design.selectTab(i); pick(nil) }
+            return ends
         case .ctl: return ends
         case .chip(let id): return ends + [.menu(id, near)]
         case .foot(let f):
@@ -923,7 +956,7 @@ final class NativeFaceEngine {
             case .foot(let f):
                 if case .menu(let id) = f { return MenuKey(rect: r, label: p.label(id), kind: .choice(id)) }
                 return nil
-            case .undo, .redo, .prev, .next, .ctl, .listen, .power, .more, .close, .hudBody:
+            case .undo, .redo, .prev, .next, .tab, .ctl, .listen, .power, .more, .close, .hudBody:
                 return nil
             }
         }

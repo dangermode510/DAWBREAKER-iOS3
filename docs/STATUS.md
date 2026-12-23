@@ -8,6 +8,20 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-23): new FINISHER face
+
+- FINISHER opens on the new single-display face. Its five sections, Dynamics, Exciter, Imager,
+  Maximizer and Assist, are named along the top of the display; tap one to show it.
+- Dynamics: each band's compressor threshold is a line with its value, and the band's limiter
+  threshold a dashed line above it, both draggable. Exciter shows how hard each band is driven
+  along the foot, Imager spreads a cloud of points by each band's width, and Maximizer draws the
+  output over time under the ceiling line.
+- Assist draws the tone curve over the six tone bands; drag a point to change it. Its HUD holds
+  gain, amount, glue, width, character, Assist, Listen and the loudness target.
+- A loudness meter with the momentary LUFS and output peak runs down the right of every section.
+- MIRROR EQ and FINISHER can import a reference file again from the options menu, or take one
+  dragged in from the Library.
+
 ## What changed (2026-12-23): new faces for six multiband plug-ins
 
 - MULTIPRESSOR, QUADPRESS, IMPACT, COLOR GLOW, SCORCH and BLAST RADIUS open on the new face: the

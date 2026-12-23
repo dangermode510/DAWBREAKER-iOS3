@@ -250,6 +250,8 @@ final class FaceFeed {
     var curve: [Double] = []
     /// The plug-in's gain reduction now (dB, 0 or more).
     var reduction: Float = 0
+    /// A line the plug-in shows on its face (FINISHER's reference name).
+    var note: String?
     /// The spectrum reads the slot's input (what a reducer works on) instead of its output.
     var spectrumOfInput = false
 }

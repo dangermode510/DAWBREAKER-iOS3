@@ -123,6 +123,36 @@ func params(_ face: String) -> TestParams {
     a("blast.x1", 40, 1000, 120, "Hz", log: true); a("blast.x2", 200, 6000, 1000, "Hz", log: true); a("blast.x3", 1000, 16_000, 5500, "Hz", log: true)
     for (n, w) in zip(1...4, [20.0, 90, 130, 160]) { a("blast.width\(n)", 0, 200, w, "%"); a("blast.gain\(n)", -12, 12, 0, "dB"); a("blast.solo\(n)", 0, 1, 0, "on") }
     a("blast.output", -12, 12, 0, "dB")
+    // FINISHER.
+    for (n, thr) in zip(1...4, [-17.0, -20, -22, -27]) {
+        a("finisher.dyn.on\(n)", 0, 1, 1, "on"); a("finisher.dyn.solo\(n)", 0, 1, 0, "on")
+        a("finisher.dyn.cthr\(n)", -60, 0, thr, "dB"); a("finisher.dyn.cratio\(n)", 1, 10, 2.5, "", log: true)
+        a("finisher.dyn.catt\(n)", 0.5, 200, 16, "ms", log: true); a("finisher.dyn.crel\(n)", 10, 2000, 140, "ms", log: true)
+        a("finisher.dyn.cknee\(n)", 0, 12, 4.4, "dB"); a("finisher.dyn.lthr\(n)", -60, 0, thr + 8, "dB"); a("finisher.dyn.lratio\(n)", 1, 20, 6, "", log: true)
+        a("finisher.dyn.latt\(n)", 0.1, 50, 5, "ms", log: true); a("finisher.dyn.lrel\(n)", 5, 1000, 80, "ms", log: true); a("finisher.dyn.lknee\(n)", 0, 12, 2.8, "dB")
+        a("finisher.dyn.par\(n)", 0, 100, 100, "%"); a("finisher.dyn.gain\(n)", -12, 12, 0, "dB")
+        a("finisher.exc.on\(n)", 0, 1, 1, "on"); a("finisher.exc.solo\(n)", 0, 1, 0, "on"); a("finisher.exc.amount\(n)", 0, 10, [2.0, 3, 4, 3][n - 1], "")
+        a("finisher.exc.mix\(n)", 0, 100, 50, "%"); a("finisher.exc.type\(n)", 0, 3, 0, "", names: ["TAPE", "TUBE", "TRIODE", "HARD"])
+        a("finisher.img.on\(n)", 0, 1, 1, "on"); a("finisher.img.solo\(n)", 0, 1, 0, "on"); a("finisher.img.width\(n)", 0, 200, [40.0, 100, 120, 150][n - 1], "%")
+    }
+    for (sec, xs) in [("dyn", [120.0, 1000, 5500]), ("exc", [100.0, 550, 6000]), ("img", [150.0, 800, 5000])] {
+        a("finisher.\(sec).x1", 40, 1000, xs[0], "Hz", log: true); a("finisher.\(sec).x2", 200, 6000, xs[1], "Hz", log: true)
+        a("finisher.\(sec).x3", 1000, 16_000, xs[2], "Hz", log: true)
+    }
+    a("finisher.dyn.on", 0, 1, 1, "on"); a("finisher.dyn.adaptive", 0, 1, 1, "on"); a("finisher.dyn.auto", 0, 1, 0, "on")
+    a("finisher.dyn.detect", 0, 2, 1, "", names: ["PEAK", "ENV", "RMS"]); a("finisher.dyn.mode", 0, 1, 0, "", names: ["STEREO", "MID / SIDE"])
+    a("finisher.exc.on", 0, 1, 1, "on"); a("finisher.exc.mode", 0, 2, 0, "", names: ["STEREO", "MID ONLY", "SIDE ONLY"])
+    a("finisher.img.on", 0, 1, 1, "on"); a("finisher.img.link", 0, 1, 0, "on"); a("finisher.img.st.on", 0, 1, 0, "on")
+    a("finisher.img.st.delay", 0, 20, 5, "ms"); a("finisher.img.st.mode", 0, 1, 0, "", names: ["I", "II"])
+    a("finisher.max.on", 0, 1, 1, "on"); a("finisher.max.mode", 0, 3, 0, "", names: ["CLEAN", "PUNCH", "SMOOTH", "LOUD"])
+    a("finisher.gain", 0, 24, 6, "dB"); a("finisher.ceiling", -6, 0, -1, "dB"); a("finisher.max.char", 0, 10, 3, ""); a("finisher.max.transient", 0, 100, 0, "%")
+    a("finisher.max.ind.transient", 0, 100, 0, "%"); a("finisher.max.ind.sustain", 0, 100, 0, "%"); a("finisher.lufs", -24, -5, -14, "")
+    a("finisher.input", -24, 24, 0, "dB"); a("finisher.output", -24, 0, 0, "dB"); a("finisher.max.tp", 0, 1, 1, "on"); a("finisher.lock", 0, 1, 0, "on")
+    a("finisher.max.ind.link", 0, 1, 1, "on"); a("finisher.gainmatch", 0, 1, 0, "on"); a("finisher.on", 0, 1, 1, "on")
+    for i in 1...6 { a("finisher.eq\(i)", -9, 9, [1.5, 0.5, -1, 1, 0.5, 2][i - 1], "dB") }
+    a("finisher.eqamount", 0, 150, 100, "%"); a("finisher.glue", 0, 100, 30, "%"); a("finisher.width", 0, 200, 100, "%")
+    a("finisher.character", 0, 3, 0, "", names: ["CLEAN", "WARM", "PUNCH", "OPEN"]); a("finisher.assist.on", 0, 1, 1, "on")
+    a("finisher.analyze", 0, 1, 0, "on"); a("finisher.target", 0, 4, 1, "", names: ["-16 LUFS", "-14 LUFS", "-11 LUFS", "-9 LUFS", "REFERENCE"])
     return t
 }
 
@@ -400,6 +430,36 @@ for name in BandFaces.names {
         let nodes = d.draw(&sc, graph: L.graph, k: L.k, p: p, picked: nil)
         return nodes[1].at
     }, allowsNoPoint: false)
+}
+
+// FINISHER: every section from the title row.
+for (i, tab) in ["Dynamics", "Exciter", "Imager", "Maximizer", "Assist"].enumerated() {
+    let d = FinisherFace()
+    let p = params("FINISHER")
+    let f = FaceFeed()
+    feedSpectrum(f)
+    var m = [Float](repeating: 0, count: 64)
+    m[0] = -12.8; m[1] = -0.8
+    for b in 0..<4 { m[18 + b] = [-3, -5, -2, -4][b]; m[30 + b] = [30, 45, 60, 40][b] }
+    f.meters = m
+    d.feed = f
+    d.selectTab(i)
+    check(d.tab == i, "FINISHER: \(tab) is picked from the title row")
+    exercise("FINISHER-" + tab, d, p, target: { L in
+        var sc = FaceScene()
+        let nodes = d.draw(&sc, graph: L.graph, k: L.k, p: p, picked: nil)
+        return nodes[min(1, nodes.count - 1)].at
+    }, allowsNoPoint: false)
+}
+// A tap on a tab switches the section and closes the HUD.
+do {
+    let d = FinisherFace(), p = params("FINISHER"), e = NativeFaceEngine(design: d)
+    e.reduceMotion = true
+    e.pick(1, node: 1); e.step(1)
+    _ = e.scene(open, p)
+    let tabPoint = CGPoint(x: 17 + FaceMetrics.width("Dynamics", 14, bold: true) + 26 + 20, y: 31 + 24)
+    _ = e.press(tabPoint, size: open, p: p, time: 0); _ = e.release(tabPoint, size: open, p: p)
+    check(d.tab == 1 && e.hudIndex == nil, "FINISHER: tapping Exciter shows it and closes the HUD (tab \(d.tab))")
 }
 
 print(bad == 0 ? "native faces: passed" : "native faces: \(bad) failed")

@@ -17,11 +17,12 @@ enum NativeFaces {
     /// The faces built natively so far; the rest still open on their web faces.
     static func design(_ name: String, sampleRate: Double) -> FaceDesign? {
         let n = name.uppercased()
+        if n == "FINISHER" { return FinisherFace() }
         return DynamicsFaces.make(n) ?? BandFaces.make(n) ?? SpectrumFaces.make(n, maths: maths(sampleRate: sampleRate))
     }
     static func has(_ name: String) -> Bool {
         let n = name.uppercased()
-        return DynamicsFaces.names.contains(n) || SpectrumFaces.names.contains(n) || BandFaces.names.contains(n)
+        return DynamicsFaces.names.contains(n) || SpectrumFaces.names.contains(n) || BandFaces.names.contains(n) || n == "FINISHER"
     }
 
     /// The plug-ins' own curves for the spectrum faces to draw.
@@ -34,13 +35,21 @@ enum NativeFaces {
     }
 }
 
-/// A stock Audio FX on its native face (same sample import and drop as its web face).
+/// A stock Audio FX on its native face, with the same sample import (the options menu's Import
+/// Audio…, MIRROR EQ's and FINISHER's reference) and Library drop as its web face.
 struct NativeKitFace: View {
     @EnvironmentObject private var session: Session
     let instance: KitInstance
+    @State private var importing = false
 
     var body: some View {
-        NativeFaceRepresentable(make: { [instance] in KitFaceSource(instance) }, session: session)
+        NativeFaceRepresentable(make: { [instance] in
+            let s = KitFaceSource(instance)
+            s.onImport = { importing = true }
+            return s
+        }, session: session)
+            .modifier(SampleImport(instance: instance, importing: $importing))
+            .modifier(SampleDrop(instance: instance))
             .background(Color(.sRGB, red: FaceTone.base.r, green: FaceTone.base.g, blue: FaceTone.base.b))
             .accessibilityElement(children: .contain)
             .accessibilityLabel(instance.definition.name)
@@ -215,6 +224,7 @@ final class NativeFaceHostView: UIView {
             let r = source.faceReduction
             if m != feed.meters || r != feed.reduction { feed.meters = m; feed.reduction = r; dirty = true }
             if beat % 6 == 0, let c = source.faceCurve, c != feed.curve { feed.curve = c; dirty = true }
+            if beat % 6 == 0, source.faceNote != feed.note { feed.note = source.faceNote; dirty = true }
         }
         if history.version != before || source.faceAutomated { dirty = true }
         if beat % 6 == 0 {
@@ -394,7 +404,13 @@ final class NativeFaceHostView: UIView {
                 })
             }])
         case .options:
-            return UIMenu(children: [
+            var items: [UIMenuElement] = []
+            if (source as? KitFaceSource)?.instance.definition.takesAudio == true {
+                items.append(UIAction(title: "Import Audio…", image: UIImage(systemName: "square.and.arrow.down")) { [weak self] _ in
+                    self?.source.faceAct("IMPORT AUDIO", 1)
+                })
+            }
+            return UIMenu(children: items + [
                 UIAction(title: "Show Every Control", image: UIImage(systemName: "slider.horizontal.3")) { [weak self] _ in
                     guard let self else { return }
                     self.engine.showAll()

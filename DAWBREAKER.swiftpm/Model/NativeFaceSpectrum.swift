@@ -251,19 +251,8 @@ final class SpectrumFace: FaceDesign, FaceFed {
         }
     }
 
-    /// The live spectrum: a grey line over a fill that fades toward the foot.
     private func drawSpectrum(_ s: inout FaceScene, _ fx: FaceFrequency, _ level: FaceLevel, k: CGFloat) {
-        guard let sp = feed?.spectrum, sp.hasSound else { return }
-        let plot = fx.plot
-        var line: [CGPoint] = [], band: [DrawStripPoint] = []
-        line.reserveCapacity(sp.points); band.reserveCapacity(sp.points)
-        for i in 0..<sp.points {
-            let x = fx.x(sp.hz(i)), y = min(level.y(Double(sp.db[i])), plot.maxY)
-            line.append(CGPoint(x: x, y: y))
-            band.append(DrawStripPoint(x: x, top: y, bottom: plot.maxY))
-        }
-        s.fadeBand(band, FaceTone.wave, from: 0.42, to: 0.08, y0: plot.minY, y1: plot.maxY, x0: plot.minX, x1: plot.maxX, slices: 12)
-        s.line(line, max(0.8, 0.9 * k), FaceTone.ink.alpha(0.62), round: true, clip: plot)
+        FaceAnalyzer.draw(&s, feed?.spectrum, fx, level, k: k)
     }
 
     /// A curve filled from `base` (a dB level) to the curve, its line on top.
@@ -638,6 +627,24 @@ final class SpectrumFace: FaceDesign, FaceFed {
 
     /// A tap on the display away from the points opens nothing (each point has its own HUD).
     func tapHUD(at: CGPoint, graph: CGRect, p: FaceParams) -> Int? { nil }
+}
+
+/// The live spectrum as every spectrum display draws it: a grey line over a fill that fades
+/// toward the foot.
+enum FaceAnalyzer {
+    static func draw(_ s: inout FaceScene, _ sp: FaceSpectrum?, _ fx: FaceFrequency, _ level: FaceLevel, k: CGFloat, fill: Double = 0.42) {
+        guard let sp, sp.hasSound else { return }
+        let plot = fx.plot
+        var line: [CGPoint] = [], band: [DrawStripPoint] = []
+        line.reserveCapacity(sp.points); band.reserveCapacity(sp.points)
+        for i in 0..<sp.points {
+            let x = fx.x(sp.hz(i)), y = min(level.y(Double(sp.db[i])), plot.maxY)
+            line.append(CGPoint(x: x, y: y))
+            band.append(DrawStripPoint(x: x, top: y, bottom: plot.maxY))
+        }
+        s.fadeBand(band, FaceTone.wave, from: fill, to: fill * 0.18, y0: plot.minY, y1: plot.maxY, x0: plot.minX, x1: plot.maxX, slices: 12)
+        s.line(line, max(0.8, 0.9 * k), FaceTone.ink.alpha(0.62), round: true, clip: plot)
+    }
 }
 
 extension FaceReadout {
