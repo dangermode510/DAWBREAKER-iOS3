@@ -30,8 +30,8 @@ final class DigitalDistortionModule: FXModule {
     private var hard = false
     override func reset() { super.reset(); tiltLo.reset(); tiltHi.reset(); phase = 0; holdL = 0; holdR = 0 }
     override func update() {
-        drive.target = dbToLin(tenths(p(I.drive)) * 36)
-        ceiling.target = dbToLin(-24 + tenths(p(I.clip)) * 24)
+        drive.target = Self.driveGain(p(I.drive))
+        ceiling.target = Self.ceiling(p(I.clip))
         levels.target = powf(2, p(I.bits) - 1)
         step = min(1, p(I.rate) / Float(sampleRate))
         let t = Double(p(I.tone))
@@ -41,11 +41,16 @@ final class DigitalDistortionModule: FXModule {
         hard = step(I.mode) == 1
         readoutValue = tenths(p(I.drive)) * 36
     }
-    @inline(__always) private func clip(_ x: Float, _ c: Float) -> Float {
+    @inline(__always) private func clip(_ x: Float, _ c: Float) -> Float { Self.clip(x, c, hard: hard) }
+    /// The clipper: flat at ±`c`, hard or with a cubic soft knee.
+    @inline(__always) static func clip(_ x: Float, _ c: Float, hard: Bool) -> Float {
         if hard { return clampF(x, -c, c) }
         let u = clampF(x / (c * 1.5), -1, 1)
         return (u - u * u * u / 3) * c * 1.5     // cubic soft knee, flat at ±c
     }
+    /// DRIVE (0…10) as gain, up to +36 dB; CLIP (0…10) as the ceiling, −24 … 0 dB.
+    static func driveGain(_ v: Float) -> Float { dbToLin(tenths(v) * 36) }
+    static func ceiling(_ v: Float) -> Float { dbToLin(-24 + tenths(v) * 24) }
     override func renderFX(_ b: StereoBlock) {
         for i in 0..<b.frames {
             let d = drive.next(), c = ceiling.next(), q = levels.next(), g = outG.next()
@@ -363,7 +368,7 @@ final class DistortionModule: FXModule {
     override func update() {
         let f2 = sampleRate * 2
         let d = tenths(p(I.drive))
-        let target = powf(10, d * 3.35 * 0.98 + 0.05)             // ~1 … 2200 (≈ 67 dB)
+        let target = Self.driveGain(d)
         gainRamp.set(target)
         let bw = min(f2 * 0.24, 1_000_000 / Double(target))         // LM308-style GBW: 1 MHz / gain
         // TONE: the pedal's passive low-pass, 32 kHz (open) … 475 Hz (closed), reversed as printed.
@@ -378,11 +383,14 @@ final class DistortionModule: FXModule {
         // BIAS shifts the clipping point against the op-amp's swing, so one half-wave clips
         // sooner and longer than the other: the waveform loses its symmetry and gains even
         // harmonics (and a DC step, which the output coupling takes out).
-        biasRamp.set(p(I.bias) * 3.5)
+        biasRamp.set(Self.biasShift(p(I.bias)))
         hard = step(I.mode) == 1
         outG.target = dbToLin(p(I.output))
         fx.target = on(I.effectIn) ? 1 : 0
     }
+    /// DRIVE (0…1) as the stage's gain, ~1 … 2200 (≈ 67 dB); BIAS as the clipping point's shift.
+    static func driveGain(_ d: Float) -> Float { powf(10, d * 3.35 * 0.98 + 0.05) }
+    static func biasShift(_ b: Float) -> Float { b * 3.5 }
     /// Per-frame DRIVE gain and BIAS for the 2x stage, and the clean input (EFFECT IN off).
     private let lanes = ChunkLanes(4)
     override func renderFX(_ b: StereoBlock) {

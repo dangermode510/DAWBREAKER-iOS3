@@ -123,6 +123,19 @@ func params(_ face: String) -> TestParams {
     a("blast.x1", 40, 1000, 120, "Hz", log: true); a("blast.x2", 200, 6000, 1000, "Hz", log: true); a("blast.x3", 1000, 16_000, 5500, "Hz", log: true)
     for (n, w) in zip(1...4, [20.0, 90, 130, 160]) { a("blast.width\(n)", 0, 200, w, "%"); a("blast.gain\(n)", -12, 12, 0, "dB"); a("blast.solo\(n)", 0, 1, 0, "on") }
     a("blast.output", -12, 12, 0, "dB")
+    // Drive faces.
+    a("dist.drive", 0, 10, 6, ""); a("dist.tone", 0, 10, 5, ""); a("dist.lowcut", 20, 500, 60, "Hz", log: true)
+    a("dist.highcut", 2000, 20_000, 12_000, "Hz", log: true); a("dist.bias", -1, 1, 0, ""); a("dist.output", -30, 6, -12, "dB")
+    a("dist.mode", 0, 1, 1, "", names: ["SOFT", "HARD"]); a("dist.in", 0, 1, 1, "on")
+    a("over.drive", 0, 10, 6, ""); a("over.tone", 0, 10, 5, ""); a("over.level", 0, 10, 6, ""); a("over.mix", 0, 100, 100, "%")
+    a("over.circuit", 0, 1, 0, "", names: ["TUBE", "DIODE"])
+    a("studiophase.drive", 0, 36, 14, "dB"); a("studiophase.warp", 0, 100, 45, "%"); a("studiophase.mix", 0, 100, 65, "%")
+    a("studiophase.output", -24, 12, -6, "dB")
+    a("dd.drive", 0, 10, 5, ""); a("dd.clip", 0, 10, 5, ""); a("dd.bits", 4, 16, 16, ""); a("dd.rate", 1000, 48_000, 48_000, "Hz", log: true)
+    a("dd.tone", -12, 12, 0, "dB"); a("dd.output", -60, 0, -6, "dB"); a("dd.mode", 0, 1, 0, "", names: ["SOFT", "HARD"])
+    a("crush.bits", 1, 16, 4, ""); a("crush.rate", 100, 44_000, 11_000, "Hz", log: true); a("crush.drive", 0, 10, 3, "")
+    a("crush.mix", 0, 100, 100, "%"); a("crush.lowpass", 20, 20_000, 20_000, "Hz", log: true)
+    a("crush.mode", 0, 1, 1, "", names: ["CLEAN", "DIRTY"]); a("crush.antialias", 0, 1, 1, "on")
     // FINISHER.
     for (n, thr) in zip(1...4, [-17.0, -20, -22, -27]) {
         a("finisher.dyn.on\(n)", 0, 1, 1, "on"); a("finisher.dyn.solo\(n)", 0, 1, 0, "on")
@@ -430,6 +443,45 @@ for name in BandFaces.names {
         let nodes = d.draw(&sc, graph: L.graph, k: L.k, p: p, picked: nil)
         return nodes[1].at
     }, allowsNoPoint: false)
+}
+
+// The drive faces, on stand-in shapers (the app hands in the plug-ins' own).
+func testTransfer(_ face: String, _ p: FaceParams, _ x: Float) -> Float {
+    let g = Float(1 + p.value(face == "DISTORTION" ? "dist.drive" : "over.drive") * 1.2)
+    return tanhf(x * g) / tanhf(g)
+}
+func testProcess(_ face: String, _ p: FaceParams, _ wave: [Float], _ rate: Double) -> [Float] {
+    switch face {
+    case "PHASE DISTORTION":
+        let k = Float(p.value("studiophase.warp") / 100 * 1.5)
+        return wave.map { x in let t = asinf(max(-0.9999, min(0.9999, x))); return sinf(t + k * sinf(2 * t)) }
+    case "DISTORTION PLUS", "BITCRUSHER":
+        let bits = Float(p.value(face == "BITCRUSHER" ? "crush.bits" : "dd.bits"))
+        let rateHz = p.value(face == "BITCRUSHER" ? "crush.rate" : "dd.rate")
+        let q = powf(2, bits - 1)
+        var phase = 0.0, hold: Float = 0
+        return wave.map { x in
+            phase += rateHz / rate
+            if phase >= 1 { phase -= floor(phase); hold = (max(-0.95, min(0.95, x * 1.3)) * q).rounded() / q }
+            return hold
+        }
+    default:
+        return wave
+    }
+}
+let driveMaths = DriveMaths(transfer: testTransfer, process: testProcess)
+for name in DriveFaces.names {
+    guard let d = DriveFaces.make(name, maths: driveMaths) else { check(false, name + " has no face"); continue }
+    let p = params(name)
+    exercise(name, d, p, target: { L in
+        var sc = FaceScene()
+        let nodes = d.draw(&sc, graph: L.graph, k: L.k, p: p, picked: nil)
+        return nodes[min(1, nodes.count - 1)].at
+    }, allowsNoPoint: false)
+    // A drag on a point moves its setting.
+    var sc = FaceScene()
+    let nodes = d.draw(&sc, graph: CGRect(x: 17, y: 80, width: 892, height: 380), k: 1, p: p, picked: nil)
+    check(nodes.count >= 2 && nodes.allSatisfy { $0.dragY != nil && p.has($0.dragY!) }, name + ": every point drags a setting it has")
 }
 
 // FINISHER: every section from the title row.

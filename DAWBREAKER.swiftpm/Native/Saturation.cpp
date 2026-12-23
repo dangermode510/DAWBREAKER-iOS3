@@ -75,18 +75,26 @@ extern "C" void daw_tape_2x(daw_biquad *pre, daw_biquad *de, const float *drive,
     *pre = p; *de = e;
 }
 
+// DISTORTION's clipper: the op-amp's rails, then the diodes shifted by BIAS (silicon or LED).
+static inline float distortionShape(float v, float b, int hard) {
+    const float knee = hard ? 0.6f : 1.7f;   // silicon vs LED forward voltage
+    v = clampF(v, -9.0f, 9.0f);                                  // the op-amp's rails
+    const float u = (v + b) / knee;
+    const float y = hard ? u / powf(1.0f + powf(fabsf(u), 5.0f), 0.2f) : tanhFast(u);
+    return y * knee;
+}
+
+/// The clipper alone, for the plug-in face's transfer curve.
+extern "C" float daw_distortion_shape(float v, float bias, int hard) { return distortionShape(v, bias, hard); }
+
 extern "C" void daw_distortion_2x(daw_onepole *inHP, daw_onepole *gbw, daw_onepole *tone,
                                   const float *gain, const float *bias, int hard, float *x2, long frames) {
     daw_onepole in = *inHP, bw = *gbw, tn = *tone;
-    const float knee = hard ? 0.6f : 1.7f;   // silicon vs LED forward voltage
     for (long i = 0; i < frames; ++i) {
         const float g = gain[i], b = bias[i];
         for (long k = 2 * i; k < 2 * i + 2; ++k) {
-            float v = lowpass(bw, highpass(in, x2[k]) * g);
-            v = clampF(v, -9.0f, 9.0f);                                  // the op-amp's rails
-            const float u = (v + b) / knee;
-            const float y = hard ? u / powf(1.0f + powf(fabsf(u), 5.0f), 0.2f) : tanhFast(u);
-            x2[k] = lowpass(tn, y * knee);
+            const float v = lowpass(bw, highpass(in, x2[k]) * g);
+            x2[k] = lowpass(tn, distortionShape(v, b, hard));
         }
     }
     *inHP = in; *gbw = bw; *tone = tn;

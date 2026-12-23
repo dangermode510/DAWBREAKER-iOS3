@@ -145,7 +145,8 @@ final class StudioPhaseDistortionDSP: KitEffectDSP {
     var latencySamples: Int { 0 }
     func prepare(sampleRate: Double, maximumFrames: Int) { reset() }
     func reset() { mix.snap(); output.snap(); peak = 0 }
-    @inline(__always) private func warp(_ x: Float, _ k: Float) -> Float {
+    /// The phase warp: the sample read as a phase and pushed along by its own double.
+    @inline(__always) static func warp(_ x: Float, _ k: Float) -> Float {
         let theta = asinf(min(0.9999, max(-0.9999, x)))
         return sinf(theta + k * sinf(theta * 2))
     }
@@ -158,7 +159,7 @@ final class StudioPhaseDistortionDSP: KitEffectDSP {
         for i in 0..<block.frames {
             let l = block.left[i], r = block.right[i]
             let w = mix.next(), g = output.next()
-            let a = warp(l * drive, warpAmount), b = warp(r * drive, warpAmount)
+            let a = Self.warp(l * drive, warpAmount), b = Self.warp(r * drive, warpAmount)
             block.left[i] = (l * (1 - w) + a * w) * g
             block.right[i] = (r * (1 - w) + b * w) * g
             p = max(p, max(abs(block.left[i]), abs(block.right[i])))

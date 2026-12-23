@@ -650,6 +650,11 @@ final class CrushModule: ModuleBase {
     }
     override func reset() { super.reset(); lp.reset(); aa.reset(); mixRamp.snap() }
     override func publishTelemetry(into slot: inout ModuleTelemetry) { super.publishTelemetry(into: &slot); slot.readout = p(I.rate) / 1000 }
+    /// One held sample: rounded to `steps` levels a side, then the soft edge in DIRTY.
+    @inline(__always) static func crush(_ x: Float, steps: Float, dirty: Bool) -> Float {
+        let q = (x * steps).rounded() / steps
+        return dirty ? Shaper.fuzz(q) : q
+    }
     override func render(_ b: StereoBlock) {
         let steps = powf(2, p(I.bits) - 1), inc = Double(p(I.rate)) / sampleRate
         mixRamp.begin(frames: b.frames)
@@ -660,8 +665,7 @@ final class CrushModule: ModuleBase {
             phase += inc
             if phase >= 1 {
                 phase -= 1
-                holdL = (l * steps).rounded() / steps; holdR = (r * steps).rounded() / steps
-                if dirty { holdL = Shaper.fuzz(holdL); holdR = Shaper.fuzz(holdR) }
+                holdL = Self.crush(l, steps: steps, dirty: dirty); holdR = Self.crush(r, steps: steps, dirty: dirty)
             }
             var wl = holdL / drive, wr = holdR / drive
             if useLP { wl = lp.l.process(wl); wr = lp.r.process(wr) }

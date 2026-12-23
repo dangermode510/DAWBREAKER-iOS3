@@ -6,7 +6,18 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-23): new faces for five drive plug-ins
+
+- DISTORTION and OVERDRIVE open on the new face: the clipper's transfer curve, input across and
+  output up, over the dashed straight line of a clean signal. The curve follows DRIVE, BIAS and
+  the clip or circuit choice; drag either point on it up or down for more or less drive.
+- PHASE DISTORTION, DISTORTION PLUS and BITCRUSHER draw a test wave (dashed) and the same wave
+  through the plug-in: the phase warp, the clipper and the reduced bits and sample rate, which
+  show as steps. Drag a point for more warp, drive or bits.
+- Each face's HUD holds its knobs, with clip mode, circuit or crush mode in the menu beside the
+  title and the rest under More or in the foot row.
+
+## What changed (date): short title".
 
 ## What changed (2026-12-23): PLATINUM SYNTH, a four-source synth
 

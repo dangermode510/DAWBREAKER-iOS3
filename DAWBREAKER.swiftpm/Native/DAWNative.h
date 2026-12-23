@@ -494,6 +494,8 @@ void daw_tape_2x(daw_biquad *pre, daw_biquad *de, const float *drive, const floa
 
 /// DISTORTION's op-amp stage: input coupling, gain into the gain-bandwidth pole, rails, the
 /// diodes (`hard`: silicon, else LEDs) shifted by `bias`, then TONE.
+/// DISTORTION's clipper for one value (the face's transfer curve).
+float daw_distortion_shape(float v, float bias, int hard);
 void daw_distortion_2x(daw_onepole *inHP, daw_onepole *gbw, daw_onepole *tone,
                        const float *gain, const float *bias, int hard, float *x2, long frames);
 

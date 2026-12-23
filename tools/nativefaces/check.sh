@@ -1,6 +1,6 @@
 #!/bin/sh
 # The native plug-in faces (Model/NativeFace*.swift, UI/NativeFaceView.swift) on Linux, no Xcode:
-#   1. every native face (dynamics and spectrum families) draws idle (no strip) and with a point picked (strip and HUD under the
+#   1. every native face (dynamics, spectrum, band, FINISHER and drive families) draws idle (no strip) and with a point picked (strip and HUD under the
 #      display), More widens its HUD to the right at the same height and left edge, Less closes
 #      it, a drag on the first ring or slider moves its parameter inside one begin / end, ✕ closes;
 #   2. every parameter id a native face uses exists in its plug-in's parameter list;
@@ -18,7 +18,7 @@ fail=0
 "$work/nf" "$work" || fail=1
 
 # 2: ids in the faces are the plug-ins' own.
-faces="$app/Model/NativeFaceDynamics.swift $app/Model/NativeFaceSpectrum.swift $app/Model/NativeFaceBands.swift $app/Model/NativeFaceFinisher.swift"
+faces="$app/Model/NativeFaceDynamics.swift $app/Model/NativeFaceSpectrum.swift $app/Model/NativeFaceBands.swift $app/Model/NativeFaceFinisher.swift $app/Model/NativeFaceDrive.swift"
 for id in $(grep -ho '"[a-z][a-z0-9]*\.[a-zA-Z0-9.]*"' $faces | tr -d '"' | sort -u); do
     if ! grep -rqF "\"$id\"" "$app/Catalog" "$app/Stock" "$app/Engine"; then echo "FAIL: $id is no plug-in's parameter"; fail=1; fi
 done

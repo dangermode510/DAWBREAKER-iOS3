@@ -18,11 +18,13 @@ enum NativeFaces {
     static func design(_ name: String, sampleRate: Double) -> FaceDesign? {
         let n = name.uppercased()
         if n == "FINISHER" { return FinisherFace() }
-        return DynamicsFaces.make(n) ?? BandFaces.make(n) ?? SpectrumFaces.make(n, maths: maths(sampleRate: sampleRate))
+        return DynamicsFaces.make(n) ?? BandFaces.make(n) ?? DriveFaces.make(n, maths: driveMaths)
+            ?? SpectrumFaces.make(n, maths: maths(sampleRate: sampleRate))
     }
     static func has(_ name: String) -> Bool {
         let n = name.uppercased()
-        return DynamicsFaces.names.contains(n) || SpectrumFaces.names.contains(n) || BandFaces.names.contains(n) || n == "FINISHER"
+        return DynamicsFaces.names.contains(n) || SpectrumFaces.names.contains(n) || BandFaces.names.contains(n)
+            || DriveFaces.names.contains(n) || n == "FINISHER"
     }
 
     /// The plug-ins' own curves for the spectrum faces to draw.
@@ -33,6 +35,59 @@ enum NativeFaces {
             resonators: { p in Resonance.pitches { i in p.value(Resonance.params[i].spec.id.rawValue) }.map(Resonance.hz) },
             formantTilt: { tilt, hz in VocalFormant.tiltDB(tilt, hz: hz) })
     }
+
+    /// The transfer curves' input span, where each clipper's knee shows: DISTORTION's stage gains
+    /// up to ≈ 67 dB, so its curve spans inputs to −26 dBFS; OVERDRIVE's to −20 dBFS.
+    private static func driveSpan(_ face: String) -> Float { face == "DISTORTION" ? 0.05 : 0.1 }
+
+    /// The drive plug-ins' own shapers for their faces. Level, filters and output gain are left
+    /// out: the display shows the shape, not the loudness.
+    private static let driveMaths = DriveMaths(
+        transfer: { face, p, x in
+            let f = { (id: String) in Float(p.value(id)) }
+            let v = x * driveSpan(face)
+            switch face {
+            case "DISTORTION":
+                let hard: Int32 = p.value("dist.mode") >= 0.5 ? 1 : 0
+                let bias = DistortionModule.biasShift(f("dist.bias"))
+                let full = daw_distortion_shape(9, 0, hard)            // the clipper's flat top
+                return daw_distortion_shape(v * DistortionModule.driveGain(tenths(f("dist.drive"))), bias, hard) / full
+            case "OVERDRIVE":
+                let d = Float(DialLaw.overDrive(p.value("over.drive")))
+                return p.value("over.circuit") >= 0.5 ? Shaper.fuzz(v * d) : Shaper.tube(v * d, bias: 0.15)
+            default:
+                return x
+            }
+        },
+        process: { face, p, wave, rate in
+            let f = { (id: String) in Float(p.value(id)) }
+            switch face {
+            case "PHASE DISTORTION":
+                let drive = KitMath.dbGain(f("studiophase.drive")), k = f("studiophase.warp") / 100 * 1.5, w = f("studiophase.mix") / 100
+                return wave.map { x in x * (1 - w) + StudioPhaseDistortionDSP.warp(x * drive, k) * w }
+            case "DISTORTION PLUS":
+                let d = DigitalDistortionModule.driveGain(f("dd.drive")), c = DigitalDistortionModule.ceiling(f("dd.clip"))
+                let q = powf(2, f("dd.bits") - 1), step = min(1, f("dd.rate") / Float(rate)), hard = p.value("dd.mode") >= 0.5
+                var phase: Float = 0, hold: Float = 0
+                return wave.map { x in
+                    let v = (DigitalDistortionModule.clip(x * d, c, hard: hard) / c * q).rounded() / q
+                    phase += step
+                    if phase >= 1 || step >= 1 { phase -= floor(phase); hold = v }
+                    return hold
+                }
+            case "BITCRUSHER":
+                let d = Float(DialLaw.crushDrive(p.value("crush.drive"))), steps = powf(2, f("crush.bits") - 1)
+                let inc = p.value("crush.rate") / rate, dirty = p.value("crush.mode") >= 0.5, mix = MixLaw.wet(f("crush.mix") / 100)
+                var phase = 0.0, hold: Float = 0
+                return wave.map { x in
+                    phase += inc
+                    if phase >= 1 { phase -= 1; hold = CrushModule.crush(x * d, steps: steps, dirty: dirty) }
+                    return x + (hold / d - x) * mix
+                }
+            default:
+                return wave
+            }
+        })
 }
 
 /// A stock Audio FX on its native face, with the same sample import (the options menu's Import
