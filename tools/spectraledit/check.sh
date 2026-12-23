@@ -5,7 +5,8 @@
 # inside the box and leaves a tone outside it in frequency, and the audio outside it in time,
 # untouched; −6 dB is −6 dB; Keep Only keeps the box's band and silences the rest in its time;
 # soft edges (no click at the box's ends); the spectrogram shows a tone in its row; CPU for a
-# 10-second box. Then the wiring: the clip menu, the editor, the undo step.
+# 10-second box. Then the wiring: the audio editor's Functions menu (never the clip's right-click
+# menu), the editor, the undo step.
 # Usage: tools/spectraledit/check.sh [path/to/swiftc]
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -128,7 +129,8 @@ SWIFT
 "$work/se"
 fail=0
 rule() { if ! grep -qF -- "$2" "$app/$1"; then echo "  FAIL $1: $3"; fail=1; fi; }
-rule UI/AudioClipMenu.swift 'session.openSpectralEditor(regionID: regionID, trackID: trackID)' "an audio clip's menu has Spectral Edit…"
+rule Editors/AudioEditorView.swift 'session.openSpectralEditor(regionID: r.id, trackID: trackID)' "the audio editor's Functions menu has Spectral Edit…"
+grep -q "openSpectralEditor" "$app/UI/AudioClipMenu.swift" && { echo "  FAIL UI/AudioClipMenu.swift: Spectral Edit… is out of the clip's right-click menu"; fail=1; }
 rule UI/RootView.swift '.modifier(SpectralEditSheet())' "the Spectral Edit window is attached at the root"
 rule Model/Session+SpectralEdit.swift 'self.edit("Spectral Edit") { p in' "an Apply is one undo step"
 rule Model/Session+SpectralEdit.swift 'p.update(trackID) { $0.update(region: regionID) { $0.audioClipID = id } }' "only this clip plays the new file"

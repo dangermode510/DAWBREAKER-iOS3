@@ -6,9 +6,13 @@ import UIKit.UIGestureRecognizerSubclass
 // MARK: - App-drawn menus (the call, 2026-11-03: "Build app-drawn menus")
 //
 // Every menu in the app is drawn by DAWBREAKER in the current colour palette instead of by
-// iOS: a popover-role panel, 44 pt rows, a checkmark plus a 3 pt accent edge on checked
-// items, an accent focus ring for the keyboard, submenus that slide in inside the same panel
-// with a ‹ back row, and a near-opaque panel so a red clip behind never tints it.
+// iOS. The look (2026-12-22, `DAWMenuLook`): one frosted glass panel (the popover colour painted
+// at `SpatialLook.contextMenuOpacity`, lighter at the top, a hairline rim, 14 pt corners), 44 pt
+// rows inset 6 pt from its edge, each lit by a rounded plate under the pointer or the finger,
+// thin line icons, a plain checkmark on the current choice, an accent focus ring for the
+// keyboard, submenus that cascade beside it (or slide in inside it with a ‹ back row). The same
+// look in every theme. Painted, never a live blur (tools/theme/check.sh): the frost is thick
+// enough that a red clip behind never tints a row's text.
 //
 // How call sites stay the same
 //   `Menu` below shadows SwiftUI's `Menu` for the whole app module, with the same three
@@ -301,13 +305,13 @@ struct Menu<MenuLabel: View, Content: View>: View {
             HStack(spacing: 8) {
                 label
                 Spacer(minLength: 8)
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(open ? palette.accent : palette.textSecondary)
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .medium)).foregroundStyle(palette.textSecondary)
             }
         }
         .environment(\.dawMenuKeepsOpen, true)
         .background(
-            // The open row: a soft accent fill behind it (the row's own background, not on top).
-            RoundedRectangle(cornerRadius: 6, style: .continuous).fill(open ? palette.accent.opacity(0.18) : Color.clear)
+            // The open row stays lit while its submenu shows (the row's own background, not on top).
+            RoundedRectangle(cornerRadius: DAWMenuLook.rowCorner, style: .continuous).fill(open ? DAWMenuLook.lit(palette) : Color.clear)
         )
         .background(GeometryReader { g in
             let f = g.frame(in: .named(DAWMenuPresenter.space))
@@ -334,7 +338,7 @@ struct Menu<MenuLabel: View, Content: View>: View {
             .popover(isPresented: $fallbackOpen) {
                 if let fallback {
                     DAWMenuPanel(presenter: fallback)
-                        .frame(width: 300)
+                        .frame(width: DAWMenuLook.width)
                         .paletteScene(background: false)
                 }
             }
@@ -399,6 +403,7 @@ private struct DAWMenuRow: View {
     @Environment(\.isFocused) private var isFocused
     @PaletteWatch() private var palette: ColorPalette
     @ScaledMetric(relativeTo: .body) private var textSize: CGFloat = 15
+    @State private var hovered = false
 
     var body: some View {
         let destructive = configuration.role == .destructive
@@ -412,40 +417,69 @@ private struct DAWMenuRow: View {
                 .multilineTextAlignment(.leading)
                 .foregroundStyle(!isEnabled ? palette.textDisabled : (destructive ? DAWMenuRow.destructive : palette.textPrimary))
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, DAWMenuLook.rowInset)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(DAWMenuPressStyle())
+        .buttonStyle(DAWMenuPressStyle(hovered: hovered && isEnabled))
+        // The pointer lights the row it is over (the plate a press shows too).
+        .onHover { hovered = $0 }
         .overlay(
-            RoundedRectangle(cornerRadius: 6).strokeBorder(palette.focusRing, lineWidth: 2)
-                .padding(2).opacity(isFocused ? 1 : 0).allowsHitTesting(false)
+            RoundedRectangle(cornerRadius: DAWMenuLook.rowCorner, style: .continuous).strokeBorder(palette.focusRing, lineWidth: 2)
+                .opacity(isFocused ? 1 : 0).allowsHitTesting(false)
         )
-        .padding(.horizontal, -14)
     }
 
     /// Record-family red, lifted so it reads on the popover role in every palette.
     static let destructive = Color(red: 1.0, green: 0.45, blue: 0.40)
 }
 
-/// Pressed rows get the control fill (flat; lists stay crisp).
+/// A row under the pointer or the finger sits on a rounded plate (no animation: it follows the
+/// pointer at once, like a system menu).
 private struct DAWMenuPressStyle: ButtonStyle {
+    let hovered: Bool
     @PaletteWatch() private var palette: ColorPalette
+    init(hovered: Bool = false) { self.hovered = hovered }
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.background(configuration.isPressed ? palette.control : Color.clear)
+        configuration.label.background(
+            RoundedRectangle(cornerRadius: DAWMenuLook.rowCorner, style: .continuous)
+                .fill(configuration.isPressed ? DAWMenuLook.pressed(palette) : (hovered ? DAWMenuLook.lit(palette) : Color.clear))
+        )
     }
 }
 
-/// Labels in a panel: icon column on the left, title after it.
+/// Labels in a panel: a thin line icon on the left, title after it.
 struct DAWMenuLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 10) {
-            configuration.icon.frame(width: 20).font(.system(size: 14, weight: .semibold))
+        HStack(spacing: 12) {
+            configuration.icon.frame(width: 20).font(.system(size: 16, weight: .regular)).symbolVariant(.none)
             configuration.title
         }
     }
 }
 
-/// Toggles in a panel: a row with a checkmark and the accent edge when on.
+/// The menus' shared measures and fills (the look in the file header).
+enum DAWMenuLook {
+    static let width: CGFloat = 280
+    static let panelCorner: CGFloat = 14
+    /// The gap between the panel's edge and its rows' plates.
+    static let panelInset: CGFloat = 6
+    static let rowCorner: CGFloat = 8
+    /// Text and icons inside a row's plate.
+    static let rowInset: CGFloat = 10
+
+    /// The plate under the pointer, and under an open submenu's row.
+    static func lit(_ p: ColorPalette) -> Color { p.control.opacity(litCover(p)) }
+    static func litCover(_ p: ColorPalette) -> Double { p.isLight ? 0.70 : 0.85 }
+    /// The plate under a press.
+    static func pressed(_ p: ColorPalette) -> Color { p.control }
+
+    /// The panel's frost: the popover colour at the context-menu cover, a touch lighter at the top.
+    static func frost(_ p: ColorPalette) -> LinearGradient {
+        SpatialLook.frost(p.popover, opacity: SpatialLook.contextMenuOpacity(p))
+    }
+}
+
+/// Toggles in a panel: a row with a checkmark when on.
 struct DAWMenuToggleStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         Button { configuration.isOn.toggle() } label: {
@@ -455,7 +489,7 @@ struct DAWMenuToggleStyle: ToggleStyle {
     }
 }
 
-/// A checked menu item: checkmark plus a 3 pt accent edge, and the selected trait.
+/// A checked menu item: a checkmark and the selected trait.
 /// Use in menus wherever an item shows the current choice.
 struct MenuCheckedLabel: View {
     let title: String
@@ -472,18 +506,13 @@ struct MenuCheckedRowLabel<Title: View>: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "checkmark").font(.system(size: 14, weight: .bold))
-                .foregroundStyle(palette.accent)
+            Image(systemName: "checkmark").font(.system(size: 14, weight: .medium))
+                .foregroundStyle(palette.textPrimary)
                 .frame(width: 20)
                 .opacity(checked ? 1 : 0)
             title()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(alignment: .leading) {
-            // Reaches the row's leading edge (rows are inset 14 pt) and its full height.
-            Rectangle().fill(palette.accent).frame(width: 3).padding(.vertical, -11).offset(x: -14)
-                .opacity(checked ? 1 : 0)
-        }
         .accessibilityAddTraits(checked ? .isSelected : [])
     }
 }
@@ -595,9 +624,9 @@ struct DAWMenuPanel: View {
                     .buttonStyle(DAWMenuRowStyle())
                     .environment(\.dawMenuPresenter, presenter)
                     .environment(\.dawMenuKeepsOpen, true)
-                    .padding(.horizontal, 14)
+                    .padding([.horizontal, .top], DAWMenuLook.panelInset)
                     .accessibilityLabel("Back")
-                    Rectangle().fill(palette.divider).frame(height: 1)
+                    Rectangle().fill(palette.divider).frame(height: 1).padding(.horizontal, DAWMenuLook.panelInset + DAWMenuLook.rowInset)
                 }
                 ViewThatFits(in: .vertical) {
                     list(page)
@@ -609,11 +638,14 @@ struct DAWMenuPanel: View {
                 .transition(pageTransition)
             }
         }
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(palette.popover))
-        // Precision Dark: a hairline in the accent, like a HUD panel.
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(palette.hud ? palette.accent.opacity(0.4) : palette.highlight, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .shadow(color: .black.opacity(0.55), radius: 16, x: 2, y: 8)
+        // Frosted glass, the same in every theme: the frost, its sheen, a hairline rim.
+        .background {
+            let shape = RoundedRectangle(cornerRadius: DAWMenuLook.panelCorner, style: .continuous)
+            shape.fill(DAWMenuLook.frost(palette)).overlay(shape.fill(SpatialLook.sheen(palette)))
+        }
+        .overlay(RoundedRectangle(cornerRadius: DAWMenuLook.panelCorner, style: .continuous).strokeBorder(SpatialLook.rim(palette), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: DAWMenuLook.panelCorner, style: .continuous))
+        .shadow(color: SpatialLook.shade(palette), radius: 18, x: 0, y: 10)
         .background {
             // Esc closes (hardware keyboard). One per menu: only the first (or only) panel.
             if (depth ?? 0) == 0 {
@@ -629,8 +661,7 @@ struct DAWMenuPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             page.content
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
+        .padding(DAWMenuLook.panelInset)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -644,7 +675,7 @@ struct DAWMenuOverlay: View {
         GeometryReader { geo in
             if presenter.isOpen {
                 let size = geo.size
-                let width = min(typeSize.isAccessibilitySize ? 380 : 300, size.width - 16)
+                let width = min(typeSize.isAccessibilitySize ? 380 : DAWMenuLook.width, size.width - 16)
                 let a = presenter.anchor
                 let below = size.height - a.maxY - 12
                 let above = a.minY - 12

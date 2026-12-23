@@ -56,6 +56,12 @@ enum SpatialLook {
     /// (2026-12-09), so the arrangement shows through the menu's own body; its cards, keys and
     /// rows are glass of their own on top, so their labels stay readable.
     static func menuOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.46 : p.id == .graphite ? 0.62 : 0.50) }
+    /// Every app-drawn menu and context menu (UI/DAWMenu.swift, 2026-12-22): frosted glass in
+    /// every theme. Thicker than a popover's body because its rows' text sits straight on it, with
+    /// no plate of its own: the work behind shows as a soft tint, and a red clip under a row never
+    /// takes its text below 7:1 (PaletteSelfTest: over white, black and a red clip; graphite's
+    /// lighter popover needs the most cover).
+    static func contextMenuOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.84 : p.id == .graphite ? 0.95 : 0.90) }
     /// The one thin frost over the backdrop (2026-12-08): the canvas colour at this cover, painted
     /// once by `ShellBackdrop`. The Library / Inspector card, the Fader window, the toolbar, the
     /// ruler, the Tracks area, the mixer, the editors and the gutters add nothing of their own, so

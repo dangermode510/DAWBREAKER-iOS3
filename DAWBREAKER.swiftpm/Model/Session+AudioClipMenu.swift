@@ -47,12 +47,6 @@ extension Session {
         return [(trackID, r)]
     }
 
-    /// "Reverse (3 Clips)" when the item will act on several.
-    func audioMenuTitle(_ title: String, regionID: UUID, trackID: UUID) -> String {
-        let n = audioMenuTargets(regionID: regionID, trackID: trackID).count
-        return n > 1 ? "\(title) (\(n) Clips)" : title
-    }
-
     // MARK: Trim to Cycle
 
     func trimToCycle(regionID: UUID, trackID: UUID) {

@@ -38,6 +38,23 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-22):
 - The held node shows its frequency and gain beside it, and stays picked with a white ring after
   you let go. Cuts, notches and other shapes without gain move across only.
 
+## What changed (2026-12-22): Frosted glass menus and a tidier audio clip menu
+
+- Every menu and right-click menu is one frosted glass panel: rounded corners, a fine light edge,
+  roomy rows that light up on a rounded plate under the pointer or your finger, and thin line
+  icons. The same look in every theme. The current choice shows a plain checkmark.
+- Menus lost their extra words: no counts, values or notes in brackets after an item, no track
+  name at the top of the track menu, no hint lines. Color and Icon are each one step away again.
+- The audio clip menu comes in sections: Clip (Rename, Color, Copy, Paste, Delete), Position
+  (Set Cycle to Region, Move, Trim), Tempo (Tempo Sync from Project, Tempo Sync from Audio,
+  Stretch Mode, Slicing) and Audio (Reverse Audio, Audio Analysis) are open; Edit, Gain and Pitch,
+  and Sampler and Export start folded.
+- Tap a section's name to fold or open it. Hold the name, then drag, to move the whole section up
+  or down; the others slide out of the way. The menu remembers the order and the folds.
+- Trim to Cycle now sits in the clip's Trim menu.
+- Spectral Edit has left the clip's right-click menu. It opens from the audio editor's Functions
+  menu, with one clip selected.
+
 ## What changed (2026-12-22): Step Sequencer edit modes, rows, automation and a new window
 
 - Edit modes on a bar above the lanes: Step On/Off, Velocity, Gate, Note, Octave, Note Repeat,

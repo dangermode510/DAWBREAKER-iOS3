@@ -44,12 +44,6 @@ extension Session {
     /// The device input in use, or "Input off" until it is turned on.
     var inputDeviceName: String { engine.inputEnabled ? AudioDevices.currentInputName : "Input off" }
 
-    /// The + menu's line under Audio Track (Create New Track card): the input a new audio
-    /// track will hear, and the patch it starts with when one is set as the default.
-    var newAudioTrackSubtitle: String {
-        defaultPatch(for: .audio).map { "\(inputDeviceName) · \($0.name)" } ?? inputDeviceName
-    }
-
     /// Runs `done` once the device input is on (it asks for microphone access the first time),
     /// after the input choice has been sent to the audio session.
     private func withInput(_ done: @escaping () -> Void) {

@@ -47,14 +47,14 @@ struct SampleFileMenuItems: View {
                 Text(clip.source?.path ?? clip.fileName)
                 Divider()
                 Button { locator.relinkRequest = .file(clip.id) } label: { Label("Relink…", systemImage: "link") }
-                Button { locator.relinkRequest = .folder } label: { Label("Find Offline Sounds in Folder…", systemImage: "folder.badge.questionmark") }
+                Button { locator.relinkRequest = .folder } label: { Label("Find Offline Sounds in Folder…", systemImage: "folder") }
                     .disabled(locator.offline.isEmpty)
                 Button { session.copyClipsIntoProject(regionID: regionID, trackID: trackID) } label: {
-                    Label(session.audioMenuTitle("Copy into Project", regionID: regionID, trackID: trackID), systemImage: "square.and.arrow.down")
+                    Label("Copy into Project", systemImage: "square.and.arrow.down")
                 }
                 .disabled(offline)
             } label: {
-                Label(offline ? SampleReferenceRules.offlineLabel(volume: locator.offlineVolumes[clip.id]) : "Sample File (Referenced)",
+                Label(offline ? SampleReferenceRules.offlineLabel(volume: locator.offlineVolumes[clip.id]) : "Sample File",
                       systemImage: offline ? "exclamationmark.triangle" : "externaldrive")
             }
         }

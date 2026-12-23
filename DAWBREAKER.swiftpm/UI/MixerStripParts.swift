@@ -489,11 +489,10 @@ struct MixerStripMenu: View {
         // Solo Safe: the channel keeps sounding while others are soloed (the master always does).
         if !isMaster, let t {
             Button { session.setSoloSafe([channelID], !t.soloSafe) } label: {
-                Label(t.soloSafe ? "Solo Safe Off" : "Solo Safe", systemImage: t.soloSafe ? "checkmark.shield.fill" : "shield")
+                Label(t.soloSafe ? "Solo Safe Off" : "Solo Safe", systemImage: t.soloSafe ? "checkmark.shield" : "shield")
             }
             Button { session.exclusiveSolo(channelID) } label: {
-                Label(session.isExclusivelySoloed(channelID) ? "Unsolo \(t.name)" : "Exclusive Solo \(t.name)",
-                      systemImage: "speaker.wave.2.fill")
+                Label(session.isExclusivelySoloed(channelID) ? "Unsolo" : "Exclusive Solo", systemImage: "speaker.wave.2")
             }
         }
         // Every channel can hold modulators: tracks, auxes and the master.
