@@ -115,18 +115,36 @@ jobs:
         run: |
           # Two compile jobs at a time keeps the compiler inside the runner's memory. The app is
           # built the same way (whole-module, full optimisation); only the build takes longer.
+          LOG="$RUNNER_TEMP/archive.log"
           xcodebuild -project xcode/DAWBREAKER.xcodeproj -scheme DAWBREAKER -jobs 2 \
             -destination 'generic/platform=iOS' -configuration Release \
             -archivePath "$RUNNER_TEMP/DAWBREAKER.xcarchive" -derivedDataPath "$RUNNER_TEMP/dd" \
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-            STRIP_INSTALLED_PRODUCT=NO STRIP_SWIFT_SYMBOLS=NO archive \
-            > "$RUNNER_TEMP/archive.log" 2>&1 || {
-              python3 codemagic/scripts/annotate.py "$RUNNER_TEMP/archive.log" Archive
-              echo "::warning title=Runner::$(sysctl -n hw.ncpu) cores, $(( $(sysctl -n hw.memsize) / 1073741824 )) GB memory"
-              tail -40 "$RUNNER_TEMP/archive.log"
-              exit 1
-            }
+            STRIP_INSTALLED_PRODUCT=NO STRIP_SWIFT_SYMBOLS=NO archive > "$LOG" 2>&1 &
+          XB=$!
+          # Progress every 10 minutes (shows on the run page while it builds); stop at 140 minutes
+          # so the error report below still runs before the job's own time limit.
+          START=$SECONDS
+          while kill -0 "$XB" 2>/dev/null; do
+            sleep 30
+            MIN=$(( (SECONDS - START) / 60 ))
+            if (( (SECONDS - START) % 600 < 30 )); then
+              FRONT=$(ps -axo etime=,time=,rss=,comm= | awk '/swift-frontend/ {printf "%s cpu %s %d MB; ", $1, $2, $3/1024}' || true)
+              LAST=$(tail -1 "$LOG" 2>/dev/null | cut -c1-160 || true)
+              echo "::notice title=Archive ${MIN} min::compilers: ${FRONT:-none} | last: ${LAST}"
+            fi
+            if (( MIN >= 140 )); then
+              echo "::error title=Archive::Still archiving after 140 minutes; stopped. Compilers: ${FRONT:-none}"
+              kill "$XB" 2>/dev/null || true
+            fi
+          done
+          wait "$XB" || {
+            python3 codemagic/scripts/annotate.py "$LOG" Archive
+            echo "::warning title=Runner::$(sysctl -n hw.ncpu) cores, $(( $(sysctl -n hw.memsize) / 1073741824 )) GB memory"
+            tail -40 "$LOG"
+            exit 1
+          }
           APP="$RUNNER_TEMP/DAWBREAKER.xcarchive/Products/Applications/DAWBREAKER.app"
           check_info() { test "$(/usr/libexec/PlistBuddy -c "Print $1" "$APP/Info.plist")" = "$2"; }
           check_info CFBundleIdentifier "$BUNDLE_ID"
