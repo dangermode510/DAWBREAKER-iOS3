@@ -4,7 +4,8 @@
 #          offset, drawn only under the main and above the block's bottom, the block's bottom on
 #          the laid-out bottom), which rows stay drawn while a stack moves (not a closed stack
 #          inside it), each row's place in the block;
-#   source the header's fold key is a header key (no chevron), the mixer and the track menu go
+#   source the header's fold key is a flat key with a thin arrow that turns down when open (no
+#          raised face), the mixer and the track menu go
 #          through Session.foldStack, headers and lanes draw StackFoldRow, the Tracks area lets
 #          the stack's spring through its no-animation transaction;
 #   CPU    foldRows + foldPlaces on a 1,000-track song with a 200-track stack moving, percent of
@@ -21,8 +22,10 @@ fail=0
 src() { grep -q -- "$2" "$app/$1" || { echo "  FAIL $3"; fail=1; }; }
 nosrc() { if grep -q -- "$2" "$app/$1"; then echo "  FAIL $3"; fail=1; fi; }
 src UI/TracksHeaderRow.swift "StackFoldKey(mainID: track.id" "the stack main's header must show the fold key"
-nosrc UI/TracksHeaderRow.swift "chevron" "no chevron on track headers"
-nosrc UI/MixerFolderRail.swift "chevron" "no chevron on the mixer's folder key"
+src UI/StackFoldViews.swift "FolderChevron(open: turned ?? open" "the fold key must draw the folders' thin arrow, turning on the stack's spring"
+src UI/Motion.swift "rotationEffect(.degrees(open ? 90 : 0))" "the arrow must turn down when the stack is open"
+nosrc UI/StackFoldViews.swift "neuKey(" "the fold key must be flat (no raised face)"
+src UI/MixerFolderRail.swift "StackFoldArrow(open: !collapsed" "the mixer's folder key must draw the same arrow"
 src UI/MixerFolderRail.swift "Motion.foldStack(session, mainID)" "the mixer's folder key must go through foldStack"
 src UI/TracksMenus.swift "Motion.foldStack(session, track.id)" "Expand / Collapse Stack must go through foldStack"
 n=$(grep -c "StackFoldRow(place: place" "$app/UI/TracksAreaView.swift" || true)

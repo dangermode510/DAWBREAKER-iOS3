@@ -5,13 +5,17 @@ import Foundation
 /// `HeaderMixKnob`). Pure numbers, checked on Linux by tools/headerknobs/check.sh.
 ///
 /// The value line shows from 50 pt tracks up, the name over the knob from 76 pt; the knob takes
-/// what is left (its drawing is diameter + 8 square), never more than 32 pt, never under 14 pt,
+/// what is left (its drawing is diameter + 8 square), never more than the standard knob size,
+/// never under 14 pt,
 /// so the whole column always fits inside the track with 3 pt to spare top and bottom.
 enum HeaderMixKnobFit {
     static let lineHeight = 12.0     // 11 pt line + 1 pt spacing
     static let titleHeight = 10.0    // 9 pt name + 1 pt spacing
     static let margin = 6.0          // 3 pt top and bottom
-    static let largest = 32.0
+    /// Every track-mix knob's size: the header's Volume and Pan and the Fader window's Pan and
+    /// Spread are all this big (2026-12-23: one size, up from 32 / 26 / 17 pt).
+    static let standard = 36.0
+    static let largest = standard
     static let smallest = 14.0
 
     static func showsLine(lane: Double) -> Bool { lane >= 50 }

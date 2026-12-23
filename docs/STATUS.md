@@ -8,6 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-23): One knob size, flat stack arrows
+
+- Track knobs are one size and a little bigger: the Volume and Pan knobs on the track headers and
+  the Pan and Spread knobs in the Fader window are all 36 pt (they were 32, 26 and a tiny 17 pt).
+  Short tracks still shrink the header knobs so they fit.
+- Summing stacks, folder (grouped) stacks and Step Sequencer stacks open and close with a thin
+  arrow on a flat key: it points right while the stack is folded and turns down as it opens, on
+  the same spring as the tracks sliding out. The mixer's folder key uses the same arrow.
+
 ## What changed (2026-12-23): Help bubbles: ? keys and help tags
 
 - Every plug-in window has a round ? key beside its name. Point at it, or tap it on the screen,

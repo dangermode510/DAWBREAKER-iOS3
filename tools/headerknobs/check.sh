@@ -19,16 +19,16 @@ var fits = true, grows = true, prev = 0.0
 while lane <= 200 {
     let h = HeaderMixKnobFit.height(lane: lane), d = HeaderMixKnobFit.diameter(lane: lane)
     if h > lane - 4 { fits = false; print("  lane \(lane): column \(h)") }
-    if d < 14 || d > 32 { fits = false }
+    if d < 14 || d > HeaderMixKnobFit.standard { fits = false }
     if d + 1e-9 < prev && HeaderMixKnobFit.showsLine(lane: lane) == HeaderMixKnobFit.showsLine(lane: lane - 1) && HeaderMixKnobFit.showsTitle(lane: lane) == HeaderMixKnobFit.showsTitle(lane: lane - 1) { grows = false }
     prev = d
     lane += 1
 }
-check(fits, "the knob column fits inside every track height 32 … 200 pt, knob 14 … 32 pt")
+check(fits, "the knob column fits inside every track height 32 … 200 pt, knob 14 pt … the standard size")
 check(grows, "a taller track never gets a smaller knob (except where the line or name appear)")
 check(!HeaderMixKnobFit.showsLine(lane: 32) && HeaderMixKnobFit.showsLine(lane: 50), "value line from 50 pt tracks")
 check(HeaderMixKnobFit.showsTitle(lane: 104) && !HeaderMixKnobFit.showsTitle(lane: 60), "name over the knob from 76 pt tracks")
-check(HeaderMixKnobFit.diameter(lane: 104) == 32, "standard 104 pt tracks get the full 32 pt knob")
+check(HeaderMixKnobFit.diameter(lane: 104) == 36, "standard 104 pt tracks get the full 36 pt knob")
 print("header knobs: \(passed) passed, \(failed.count) failed")
 for f in failed { print("  FAIL " + f) }
 if !failed.isEmpty { exit(1) }

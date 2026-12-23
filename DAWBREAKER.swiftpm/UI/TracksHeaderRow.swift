@@ -117,7 +117,7 @@ struct TrackHeaderRow: View {
             }
             // A stack's main: the fold key, a header key like M S R (UI/StackFoldViews.swift).
             if track.isStackMain {
-                StackFoldKey(mainID: track.id, name: track.name, open: !track.stackCollapsed, color: track.color.color, size: k, touch: touch)
+                StackFoldKey(mainID: track.id, name: track.name, open: !track.stackCollapsed, size: k, touch: touch)
             }
             Spacer(minLength: 0)
         }

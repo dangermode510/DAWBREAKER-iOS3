@@ -3,11 +3,10 @@ import SwiftUI
 
 // MARK: - Track stacks: the fold key and the rows dropping from behind the main
 //
-// The fold key sits on a stack main's header with the other header keys (same size, same
-// raised key face as M S R). Its glyph is the stack itself: a lid in the stack's colour with the
-// subtracks as plates under it, gathered behind the lid while the stack is closed and hanging
-// down, indented like the subtracks, while it is open. The plates move with the same spring as
-// the rows (Model/StackFold.swift).
+// The fold key sits on a stack main's header with the other header keys (same size as M S R)
+// but flat: no raised face, no rim, no shadow, just a thin arrow on a plain plate. The arrow
+// points right while the stack is closed and turns down while it is open, on the same spring as
+// the rows (Model/StackFold.swift). The mixer's folder key draws the same arrow.
 
 extension Motion {
     /// Opens or closes a stack with the stack's spring on the press itself, so the rows of a
@@ -22,7 +21,6 @@ struct StackFoldKey: View {
     let mainID: UUID
     let name: String
     let open: Bool
-    let color: Color
     var size: CGFloat = 26
     /// How tall the touch reaches (AltSwitchKey's rule: 44 pt, less on short rows).
     var touch: CGFloat = CGFloat(HeaderHit.reach)
@@ -33,9 +31,9 @@ struct StackFoldKey: View {
         Button {
             if PressDown.headerKeyMayAct { Motion.foldStack(session, mainID) }
         } label: {
-            StackPlatesGlyph(open: open, lid: color, ink: Hardware.textPrimary, width: size * 0.56)
+            StackFoldArrow(open: open, ink: Hardware.textPrimary, size: size * 0.42)
                 .frame(width: size, height: size)
-                .neuKey(on: false, fill: Hardware.control, onFill: Hardware.control, corner: 5, depth: 1.5)
+                .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Hardware.control))
                 .padding(.vertical, reach)
                 .contentShape(Rectangle())
                 .padding(.vertical, -reach)
@@ -46,39 +44,23 @@ struct StackFoldKey: View {
     }
 }
 
-/// The stack drawn as plates: the lid (the main, in the stack's colour) over two plates (the
-/// subtracks). Closed, the plates sit gathered behind the lid; open, they hang below it, set in
-/// like the subtracks under their main.
-struct StackPlatesGlyph: View {
+/// A thin arrow, the same one the Library folders turn: right while the stack is closed, turned
+/// down while it is open.
+struct StackFoldArrow: View {
     let open: Bool
-    let lid: Color
     let ink: Color
-    /// The lid's width; every other measure follows it.
-    var width: CGFloat = 14
-    /// The plates' own copy of `open`, moved with the stack's spring (an explicit animation:
+    /// The arrow's height; its stroke follows it.
+    var size: CGFloat = 11
+    /// The arrow's own copy of `open`, turned with the stack's spring (an explicit animation:
     /// the Tracks area lets only that one through).
-    @State private var spread: Bool?
+    @State private var turned: Bool?
 
     var body: some View {
-        let open = spread ?? self.open
-        let bar = max(2, (width * 0.21).rounded())
-        let step = bar + max(1.5, (width * 0.13).rounded())
-        let tuck = bar * 0.55
-        let indent = (width * 0.28).rounded()
-        ZStack(alignment: .topLeading) {
-            ForEach(0..<2, id: \.self) { i in
-                let n = CGFloat(i + 1)
-                Capsule().fill(ink)
-                    .frame(width: open ? width - indent : width - n * indent * 0.6, height: bar)
-                    .offset(x: open ? indent : n * indent * 0.3, y: open ? n * step : n * tuck)
-                    .opacity(open ? 0.9 : 0.55)
-            }
-            Capsule().fill(lid)
-                .frame(width: width, height: bar)
-        }
-        .frame(width: width, height: bar + 2 * step, alignment: .topLeading)
-        .onChange(of: self.open) { now in withAnimation(Motion.stackFold) { spread = now } }
-        .accessibilityHidden(true)
+        // The Library folders' arrow (UI/Motion.swift FolderChevron), turned on the stack's spring.
+        FolderChevron(open: turned ?? open, size: size, color: ink)
+            .frame(width: size * 1.6, height: size * 1.6)
+            .onChange(of: open) { now in withAnimation(Motion.stackFold) { turned = now } }
+            .accessibilityHidden(true)
     }
 }
 

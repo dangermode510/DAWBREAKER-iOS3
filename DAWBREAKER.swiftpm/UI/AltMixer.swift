@@ -269,7 +269,7 @@ private struct AltStrip: View, Equatable {
             Rectangle().fill(state.color.color).frame(width: 4)
             // A track stack's main: the folder's fold key glyph (Model/MixerFolders.swift).
             if state.isStackMain {
-                MixerFolderArrow(mainID: id, collapsed: state.stackCollapsed, size: 16, hit: 44, ink: paletteWatch.textPrimary, lid: state.color.color)
+                MixerFolderArrow(mainID: id, collapsed: state.stackCollapsed, size: 16, hit: 44, ink: paletteWatch.textPrimary)
                     .padding(.horizontal, -10)
             }
             Image(systemName: state.icon).font(.system(size: 20, weight: .regular))

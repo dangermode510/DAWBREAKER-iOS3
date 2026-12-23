@@ -94,7 +94,7 @@ struct FaderDock: View {
                         .foregroundStyle(Analog.engraving).frame(minWidth: 24)
                 } else {
                     ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
-                              color: Color(red: 0.78, green: 0.78, blue: 0.76), size: 17,
+                              color: Color(red: 0.78, green: 0.78, blue: 0.76), size: CGFloat(HeaderMixKnobFit.standard),
                               onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
                               name: "Pan", arc: PanArc.green, format: { PanReadout.text($0 * 2 - 1) })
                         // The pan ring: the knob's own value arc, green, from the top (centre) to
@@ -104,7 +104,7 @@ struct FaderDock: View {
                 if live.panMode == .stereoPan && !live.immersivePlaced {
                     // Pan Options › Stereo Pan: the spread of the stereo image, in its own box.
                     ColorKnob(value: Binding(get: { live.stereoWidth }, set: { session.setStereoWidth(channelID, $0) }),
-                              color: Color(red: 0.78, green: 0.78, blue: 0.76), size: 26, bipolar: false,
+                              color: Color(red: 0.78, green: 0.78, blue: 0.76), size: CGFloat(HeaderMixKnobFit.standard), bipolar: false,
                               onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Spread") },
                               defaultValue: 1, name: "Spread", arc: PanArc.green,
                               format: { "\(Int(($0 * 100).rounded()))%" })
