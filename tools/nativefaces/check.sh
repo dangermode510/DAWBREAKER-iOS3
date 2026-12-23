@@ -1,6 +1,6 @@
 #!/bin/sh
 # The native plug-in faces (Model/NativeFace*.swift, UI/NativeFaceView.swift) on Linux, no Xcode:
-#   1. every native face draws idle (no strip) and with a point picked (strip and HUD under the
+#   1. every native face (dynamics and spectrum families) draws idle (no strip) and with a point picked (strip and HUD under the
 #      display), More widens its HUD to the right at the same height and left edge, Less closes
 #      it, a drag on the first ring or slider moves its parameter inside one begin / end, ✕ closes;
 #   2. every parameter id a native face uses exists in its plug-in's parameter list;
@@ -18,8 +18,12 @@ fail=0
 "$work/nf" "$work" || fail=1
 
 # 2: ids in the faces are the plug-ins' own.
-for id in $(grep -ho '"[a-z0-9]*\.[a-z0-9.]*"' "$app"/Model/NativeFaceDynamics.swift | tr -d '"' | sort -u); do
+for id in $(grep -ho '"[a-z0-9]*\.[a-z0-9.]*"' "$app"/Model/NativeFaceDynamics.swift "$app"/Model/NativeFaceSpectrum.swift | tr -d '"' | sort -u); do
     if ! grep -rqF "\"$id\"" "$app/Catalog" "$app/Stock" "$app/Engine"; then echo "FAIL: $id is no plug-in's parameter"; fail=1; fi
+done
+# TRUEPHASE EQ's band ids are built per band ("truephase.freq\(n)"): the plug-in builds them the same way.
+for part in on freq gain q; do
+    grep -qF "\"truephase.$part\\(n)\"" "$app/Engine/Kit/EQDSP.swift" || { echo "FAIL: truephase.$part<n> is not TRUEPHASE EQ's"; fail=1; }
 done
 echo "parameter ids: checked"
 

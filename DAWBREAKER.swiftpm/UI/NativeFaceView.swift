@@ -15,8 +15,23 @@ import UIKit
 
 enum NativeFaces {
     /// The faces built natively so far; the rest still open on their web faces.
-    static func design(_ name: String) -> FaceDesign? { DynamicsFaces.make(name.uppercased()) }
-    static func has(_ name: String) -> Bool { DynamicsFaces.names.contains(name.uppercased()) }
+    static func design(_ name: String, sampleRate: Double) -> FaceDesign? {
+        let n = name.uppercased()
+        return DynamicsFaces.make(n) ?? SpectrumFaces.make(n, maths: maths(sampleRate: sampleRate))
+    }
+    static func has(_ name: String) -> Bool {
+        let n = name.uppercased()
+        return DynamicsFaces.names.contains(n) || SpectrumFaces.names.contains(n)
+    }
+
+    /// The plug-ins' own curves for the spectrum faces to draw.
+    private static func maths(sampleRate: Double) -> SpectrumMaths {
+        let rate = sampleRate > 0 ? sampleRate : 48_000
+        return SpectrumMaths(
+            eqBand: { b, f, g, q, hz in TruePhaseEQ.bandDB(b, f: f, g: g, q: q, hz: hz, sampleRate: rate) },
+            resonators: { p in Resonance.pitches { i in p.value(Resonance.params[i].spec.id.rawValue) }.map(Resonance.hz) },
+            formantTilt: { tilt, hz in VocalFormant.tiltDB(tilt, hz: hz) })
+    }
 }
 
 /// A stock Audio FX on its native face (same sample import and drop as its web face).
@@ -38,7 +53,7 @@ private struct NativeFaceRepresentable: UIViewRepresentable {
 
     func makeUIView(context: Context) -> NativeFaceHostView {
         let source = make()
-        let design = NativeFaces.design(source.faceName) ?? DynamicsFaces.make("COMPRESSOR")!
+        let design = NativeFaces.design(source.faceName, sampleRate: source.faceRate) ?? DynamicsFaces.make("COMPRESSOR")!
         return NativeFaceHostView(source: source, design: design, session: session)
     }
     func updateUIView(_ view: NativeFaceHostView, context: Context) {}
@@ -92,7 +107,10 @@ final class NativeFaceHostView: UIView {
     private let metal = MetalDrawView()
     private let words = NativeFaceText()
     private var link: CADisplayLink?
-    private let history = FaceHistory()
+    private let feed = FaceFeed()
+    private var history: FaceHistory { feed.history }
+    /// The face draws the spectrum and the plug-in's own numbers (FaceFed).
+    private let fed: Bool
     private var input: StereoFieldRing?
     private var output: StereoFieldRing?
     private var inMark = -1, outMark = -1
@@ -111,6 +129,7 @@ final class NativeFaceHostView: UIView {
         self.engine = NativeFaceEngine(design: design)
         self.session = session
         self.params = NativeFaceParams(source.faceSpecs)
+        fed = design is FaceFed
         inBuf = .allocate(capacity: 2 * StereoFieldRing.capacity)
         outBuf = .allocate(capacity: 2 * StereoFieldRing.capacity)
         super.init(frame: .zero)
@@ -123,7 +142,12 @@ final class NativeFaceHostView: UIView {
         words.contentMode = .redraw
         addSubview(words)
         engine.reduceMotion = UIAccessibility.isReduceMotionEnabled
-        if let d = design as? DynamicsFace { d.history = history }
+        if let d = design as? DynamicsFace { d.history = feed.history }
+        if let d = design as? FaceFed {
+            d.feed = feed
+            feed.spectrumOfInput = SpectrumFaces.readsInput(design.name)
+        }
+        feed.spectrum.setRate(source.faceRate)
         history.setRate(source.faceRate)
         if let rings = source.faceTap?.open() {
             input = rings.input
@@ -180,6 +204,17 @@ final class NativeFaceHostView: UIView {
             var b = 0
             if let output { b = output.copyNew(since: &outMark, into: outBuf, maxPairs: StereoFieldRing.capacity) }
             history.push(input: inBuf, inputPairs: a, output: outBuf, outputPairs: b)
+            if fed {
+                let seen = feed.spectrum.version
+                if feed.spectrumOfInput || output == nil { feed.spectrum.push(inBuf, count: a) } else { feed.spectrum.push(outBuf, count: b) }
+                if feed.spectrum.version != seen { dirty = true }
+            }
+        }
+        if fed {
+            let m = source.faceMeters ?? []
+            let r = source.faceReduction
+            if m != feed.meters || r != feed.reduction { feed.meters = m; feed.reduction = r; dirty = true }
+            if beat % 6 == 0, let c = source.faceCurve, c != feed.curve { feed.curve = c; dirty = true }
         }
         if history.version != before || source.faceAutomated { dirty = true }
         if beat % 6 == 0 {

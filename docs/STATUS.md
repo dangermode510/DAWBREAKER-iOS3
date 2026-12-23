@@ -6,7 +6,32 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-22): PITCHLINE key and scale in its HUD
+prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+
+## What changed (2026-12-23): new faces for ten EQ and spectrum plug-ins
+
+- TRUEPHASE EQ, MIRROR EQ, DEFUSE, DE-ESSER, SPECTRAL PRESS, EXCITER, FORMANT, RESONANCE,
+  SHRAPNEL and HUSH open on the new single-display face: the live spectrum on a 20 Hz to 20 kHz
+  scale, with the plug-in's own drawing over it in its colour.
+- TRUEPHASE EQ: every band is a point in its own colour, with its shape under the gold sum curve.
+  Drag a point for frequency and gain; tap it for Frequency, Gain and Q, its power key, the cut
+  bands' slope, and Output under More. The scale widens to ±24 dB once a band goes past 12.
+  An output meter runs down the right edge.
+- DEFUSE, SPECTRAL PRESS and HUSH draw the cuts they are making as they make them, band by band.
+  Points sit in the deepest cuts and name their frequency; drag one to change the depth
+  (threshold on SPECTRAL PRESS). HUSH also draws the noise it has learned.
+- MIRROR EQ shows your track's tone dashed and the matched tone solid, with the Match switch and
+  Learn menu in its HUD. FORMANT shows the voice's envelope and where SHIFT and TILT take it;
+  drag a formant sideways to shift.
+- DE-ESSER shades the band it listens to and dips its line by the reduction it applies right now
+  (only above the band on Split). SHRAPNEL shades its gate band and draws what passes; drag the
+  point for centre and threshold. EXCITER lights what it adds above its frequency. RESONANCE draws
+  each resonator where it rings; its HUD shows only the scale or chord menu its mode uses.
+- Every control of these plug-ins is in its HUD, the rest under More; choices read in title case
+  (Mid·Side, Down). More now closes its columns up a little when a long list would run off the
+  face, and the strip under the display grows for HUDs with a row of switches.
+
+## What changed (2026-12-22): PITCHLINE key and scale in its HUD
 
 - PITCHLINE's HUD now opens on Key: pick the key and the scale from the two menus in its header,
   every scale the app knows is listed. Under them, a keyboard lights the notes PITCHLINE corrects
@@ -18,8 +43,6 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-22):
 - Fixed: the face lit the wrong scale's notes on its screen for most scales (it read the scale
   from a shorter list than the plug-in's). The screen now lights exactly the notes the correction
   uses.
-
-## What changed (date): short title".
 
 ## What changed (2026-12-22): Flat, see-through track headers
 

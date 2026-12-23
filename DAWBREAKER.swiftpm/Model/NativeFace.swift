@@ -261,6 +261,8 @@ struct FaceHUD: Hashable {
     var foot: [FaceFoot] = []
     /// Headphones key (solo this band); a switch parameter.
     var listen: String? = nil
+    /// The card's colour when it is not the face's own (an EQ band's colour).
+    var accent: FaceInk? = nil
 }
 
 /// A point on the display that can be picked and dragged.
@@ -275,6 +277,9 @@ struct FaceNode: Equatable {
     var spanX: CGFloat = 0
     var spanY: CGFloat = 0
     var invertY = false
+    /// The point's own colour (nil: the face's); `dim`: its section is switched off.
+    var ink: FaceInk? = nil
+    var dim = false
 }
 
 
@@ -293,12 +298,15 @@ protocol FaceDesign: AnyObject {
     var axisRoom: CGFloat { get }
     /// The graph starts this far below the display's top (title row), design units.
     var titleRoom: CGFloat { get }
+    /// The readout's right edge, in from the face's right edge (design units).
+    var readoutInset: CGFloat { get }
 }
 
 extension FaceDesign {
     func tapHUD(at: CGPoint, graph: CGRect, p: FaceParams) -> Int? { 0 }
     var axisRoom: CGFloat { 33 }
     var titleRoom: CGFloat { 46 }
+    var readoutInset: CGFloat { 17 }
 }
 
 // MARK: - Touches in, changes out
@@ -336,6 +344,8 @@ final class NativeFaceEngine {
     private var hits: [(CGRect, Hit)] = []
     private var drag: Drag?
     private var lastTap: (id: String, time: Double)?
+    /// The open card's colour (its HUD's own, else the face's).
+    private var cardAccent: FaceInk
 
     private enum Hit {
         case undo, redo, prev, next, name, options
@@ -354,7 +364,10 @@ final class NativeFaceEngine {
         var moved = false
     }
 
-    init(design: FaceDesign) { self.design = design }
+    init(design: FaceDesign) {
+        self.design = design
+        cardAccent = design.accent
+    }
 
     static let slide = 0.26
 
@@ -395,13 +408,16 @@ final class NativeFaceEngine {
     static let designWidth: CGFloat = 926
     static let barHeight: CGFloat = 31
     static let stripHeight: CGFloat = 128
+    /// The open HUD has a foot row: the strip grows by its height (set before each scene).
+    private var footRow = false
+    private var stripUnits: CGFloat { Self.stripHeight + (footRow ? Self.footHeight : 0) }
     static let hudHeight: CGFloat = 108
     static let footHeight: CGFloat = 30
 
     func layout(_ size: CGSize) -> Layout {
         let k = max(0.62, min(1.5, min(size.width / Self.designWidth, size.height / 520)))
         let bar = CGRect(x: 0, y: 0, width: size.width, height: Self.barHeight * k)
-        let stripH = Self.stripHeight * k * CGFloat(ease(openT))
+        let stripH = stripUnits * k * CGFloat(ease(openT))
         let strip = CGRect(x: 0, y: size.height - stripH, width: size.width, height: stripH)
         let display = CGRect(x: 0, y: bar.maxY, width: size.width, height: strip.minY - bar.maxY)
         let pad = 17 * k
@@ -417,6 +433,7 @@ final class NativeFaceEngine {
 
     func scene(_ size: CGSize, _ p: FaceParams) -> FaceScene {
         var s = FaceScene()
+        footRow = !design.hud(hudIndex ?? lastHUD, p).foot.isEmpty
         let L = layout(size)
         let k = L.k
         hits.removeAll(keepingCapacity: true)
@@ -427,7 +444,7 @@ final class NativeFaceEngine {
         s.text(title, CGPoint(x: 17 * k, y: L.display.minY + 28 * k), 15 * k, .semibold)
         // "Ceiling\t−0.3 dB": the name dimmer, the value brighter.
         let parts = readout.split(separator: "\t", maxSplits: 1).map(String.init)
-        let ry = L.display.minY + 28 * k, rx = size.width - 17 * k
+        let ry = L.display.minY + 28 * k, rx = size.width - design.readoutInset * k
         if parts.count == 2 {
             s.text(parts[1], CGPoint(x: rx, y: ry), 13 * k, .regular, FaceTone.ink, .right)
             s.text(parts[0], CGPoint(x: rx - FaceMetrics.width(parts[1], 13 * k) - 11 * k, y: ry), 13 * k, .regular, FaceTone.ink2, .right)
@@ -445,8 +462,8 @@ final class NativeFaceEngine {
     }
 
     private func drawNodes(_ s: inout FaceScene, _ k: CGFloat) {
-        let a = design.accent
         for (i, n) in nodes.enumerated() {
+            let a = (n.ink ?? design.accent).mix(FaceTone.graph, n.dim ? 0.6 : 0)
             if i == pickedNode && hudIndex != nil {
                 s.dot(n.at, 13 * k, a.alpha(0.18))
                 s.dot(n.at, 11 * k, FaceTone.thumb)
@@ -517,9 +534,8 @@ final class NativeFaceEngine {
 
     func hudFrame(_ L: Layout, _ hud: FaceHUD) -> HUDFrame {
         let k = L.k
-        let cols = max(hud.controls.count, footColumns(hud))
-        let base = (Self.pad * 2 + Self.column * CGFloat(max(cols, 1) - 1) + Self.ctlWidth)
-        let extra = hud.more.isEmpty ? 0 : 14 + Self.moreColumn * CGFloat(hud.more.count - 1) + Self.moreWidth + Self.pad
+        let base = baseWidth(hud)
+        let extra = extraWidth(hud, L)
         let width = (base + extra * CGFloat(ease(moreT))) * k
         let height = (Self.hudHeight + (hud.foot.isEmpty ? 0 : Self.footHeight)) * k
         // Under the picked point, inside the face.
@@ -530,8 +546,25 @@ final class NativeFaceEngine {
         var x = anchor - fullBase / 2
         x = min(x, L.size.width - 12 * k - widest)
         x = max(x, 12 * k)
-        let y = L.strip.minY + (Self.stripHeight * k - height) / 2
+        let y = L.strip.minY + (stripUnits * k - height) / 2
         return HUDFrame(card: CGRect(x: x, y: y, width: width, height: height), baseWidth: fullBase, height: height)
+    }
+
+    private func baseWidth(_ hud: FaceHUD) -> CGFloat {
+        let cols = max(hud.controls.count, footColumns(hud))
+        return Self.pad * 2 + Self.column * CGFloat(max(cols, 1) - 1) + Self.ctlWidth
+    }
+
+    /// The More columns' pitch: the usual one, closed up (never under 70) when the widest HUD
+    /// would not fit the face.
+    private func morePitch(_ hud: FaceHUD, _ L: Layout) -> CGFloat {
+        guard hud.more.count > 1 else { return Self.moreColumn }
+        let room = L.size.width / L.k - 24 - baseWidth(hud) - 14 - Self.moreWidth - Self.pad
+        return max(70, min(Self.moreColumn, room / CGFloat(hud.more.count - 1)))
+    }
+
+    private func extraWidth(_ hud: FaceHUD, _ L: Layout) -> CGFloat {
+        hud.more.isEmpty ? 0 : 14 + morePitch(hud, L) * CGFloat(hud.more.count - 1) + Self.moreWidth + Self.pad
     }
 
     private func footColumns(_ hud: FaceHUD) -> Int {
@@ -539,7 +572,10 @@ final class NativeFaceEngine {
     }
 
     private func drawStrip(_ s: inout FaceScene, _ L: Layout, _ p: FaceParams) {
-        let k = L.k, a = design.accent
+        let index = hudIndex ?? lastHUD
+        let hud = design.hud(index, p)
+        let k = L.k, a = hud.accent ?? design.accent
+        cardAccent = a
         s.fill(L.strip, FaceTone.strip)
         s.fill(CGRect(x: 0, y: L.strip.minY, width: L.size.width, height: max(1, 0.6 * k)), FaceTone.barLine.alpha(0.8))
         // A soft band of the accent's light across the strip.
@@ -548,8 +584,6 @@ final class NativeFaceEngine {
             let hh = CGFloat(h) * k
             s.round(CGRect(x: -20 * k, y: glowY - hh / 2, width: L.size.width + 40 * k, height: hh), hh / 2, a.alpha(alpha))
         }
-        let index = hudIndex ?? lastHUD
-        let hud = design.hud(index, p)
         let f = hudFrame(L, hud)
         let c = f.card
         let r = 10 * k
@@ -571,7 +605,7 @@ final class NativeFaceEngine {
         s.text(hud.title, CGPoint(x: c.minX + 32.5 * k, y: hy), 12 * k, .bold)
         var cursor = c.minX + 32.5 * k + FaceMetrics.width(hud.title, 12 * k, bold: true) + 17 * k
         if let chip = hud.chip, p.has(chip) {
-            let t = p.text(chip)
+            let t = Self.shown(p.text(chip))
             s.text(t, CGPoint(x: cursor, y: hy), 12 * k, .regular, FaceTone.ink)
             let w = FaceMetrics.width(t, 12 * k)
             let cx = cursor + w + 8 * k
@@ -622,7 +656,7 @@ final class NativeFaceEngine {
             t.text("More", heading, 12 * k, .bold, FaceTone.ink2)
             if heading.x + 30 * k < c.maxX { s.texts.append(contentsOf: t.texts) }
             for (i, ctl) in hud.more.enumerated() {
-                let x = baseRight + (14 + Self.moreColumn * CGFloat(i)) * k + 3 * k
+                let x = baseRight + (14 + morePitch(hud, L) * CGFloat(i)) * k + 3 * k
                 guard x + 20 * k < c.maxX else { continue }
                 drawControl(&s, ctl, x: x, width: Self.moreWidth * k, top: c.minY, k: k, p: p, clip: wall)
             }
@@ -641,6 +675,11 @@ final class NativeFaceEngine {
         }
     }
 
+    /// A choice's name as the HUD shows it: the plug-ins' capitals ("MID·SIDE") in title case.
+    static func shown(_ t: String) -> String {
+        t.contains(where: \.isLowercase) || !t.contains(where: \.isLetter) ? t : t.capitalized
+    }
+
     private func drawPower(_ s: inout FaceScene, _ c: CGPoint, _ r: CGFloat, _ ink: FaceInk) {
         s.line(FaceGeometry.arc(c, r, from: -.pi / 2 + 0.75, to: 1.5 * .pi - 0.75, step: 0.2), 1.5 * r / 6, ink)
         s.line([CGPoint(x: c.x, y: c.y - r - 1), CGPoint(x: c.x, y: c.y - r * 0.15)], 1.5 * r / 6, ink)
@@ -655,7 +694,7 @@ final class NativeFaceEngine {
     private func drawControl(_ s: inout FaceScene, _ ctl: FaceCtl, x: CGFloat, width: CGFloat, top: CGFloat,
                              k: CGFloat, p: FaceParams, clip: CGRect? = nil) {
         guard p.has(ctl.id) else { return }
-        let a = design.accent
+        let a = cardAccent
         let t = CGFloat(p.norm(ctl.id))
         switch ctl.style {
         case .slider:
@@ -694,7 +733,7 @@ final class NativeFaceEngine {
     }
 
     private func drawFoot(_ s: inout FaceScene, _ foot: FaceFoot, _ r: CGRect, _ k: CGFloat, _ p: FaceParams) {
-        let a = design.accent
+        let a = cardAccent
         switch foot {
         case .toggle(let id, let label):
             guard p.has(id) else { return }
@@ -708,7 +747,7 @@ final class NativeFaceEngine {
         case .menu(let id):
             guard p.has(id) else { return }
             s.round(r, 5 * k, FaceInk.rgb(255, 255, 255, 0.07))
-            let t = p.text(id)
+            let t = Self.shown(p.text(id))
             s.text(t, CGPoint(x: r.midX - 5 * k, y: r.midY + 3.8 * k), 10.5 * k, .medium, FaceTone.ink, .center)
             let cx = r.midX - 5 * k + CGFloat(t.count) * 3.1 * k + 8 * k
             s.line([CGPoint(x: cx - 2.5 * k, y: r.midY - 1.5 * k), CGPoint(x: cx, y: r.midY + 1 * k), CGPoint(x: cx + 2.5 * k, y: r.midY - 1.5 * k)], 1.2 * k, FaceTone.ink)
