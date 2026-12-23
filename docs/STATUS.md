@@ -52,8 +52,8 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-22):
 - Tap a section's name to fold or open it. Hold the name, then drag, to move the whole section up
   or down; the others slide out of the way. The menu remembers the order and the folds.
 - Trim to Cycle now sits in the clip's Trim menu.
-- Spectral Edit has left the clip's right-click menu. It opens from the audio editor's Functions
-  menu, with one clip selected.
+- Spectral Edit sits in the clip menu's Edit section, and opens from the audio editor's Functions
+  menu too, with one clip selected.
 
 ## What changed (2026-12-22): Step Sequencer edit modes, rows, automation and a new window
 

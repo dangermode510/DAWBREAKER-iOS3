@@ -14,14 +14,15 @@ import SwiftUI
 //
 // Folded at first:
 //
-//   Edit                 Cut · Duplicate · Split at Playhead · Loop · Mute · Bounce and Join ›
+//   Edit                 Cut · Duplicate · Split at Playhead · Loop · Mute · Bounce and Join › ·
+//                        Spectral Edit…
 //   Gain and Pitch       Transpose › · Gain › · Fade In › · Fade Out › · Strip Silence…
 //   Sampler and Export   Extract Groove to Pool · Create Sequencer Stack · Sample to Keyboard ·
 //                        Export Clip… · Add to Library · Sample File › (a referenced clip only)
 //
 // Recorded, imported from Files or dragged in from the Library: all the same clip, all the same
 // items. With several clips selected they act on every selected audio clip. The work:
-// Model/Session+AudioClipMenu.swift. Spectral Edit… lives in the audio editor's Functions menu.
+// Model/Session+AudioClipMenu.swift. Spectral Edit… opens from the audio editor's Functions menu too.
 
 struct AudioClipMenuItems: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -71,6 +72,11 @@ struct AudioClipMenuItems: View {
                 RegionLoopItem(track: track, region: region)
                 RegionMuteItem(track: track, region: region)
                 RegionBounceJoinMenu(track: track, region: region)
+                // Spectral Edit…: the clip as a picture of its frequencies; a box drawn on it is cut,
+                // turned down or up, or kept alone (Editors/SpectralEditorView.swift). This clip only.
+                Button { session.openSpectralEditor(regionID: regionID, trackID: trackID) } label: {
+                    Label("Spectral Edit…", systemImage: "waveform.path.ecg")
+                }
             },
             DAWMenuSection("gainPitch", "Gain and Pitch", folded: true) { gainAndPitch },
             DAWMenuSection("sampler", "Sampler and Export", folded: true) { samplerAndExport },
