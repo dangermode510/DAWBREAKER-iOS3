@@ -54,11 +54,6 @@ extension Session {
         pluginWindowFullScreen = false
     }
 
-    func toggleRack(_ channelID: UUID) {
-        if openRackChannelID == channelID { closeRack() }
-        else { openRack(channelID) }
-    }
-
     /// MIDI FX key on a strip: the track's MIDI FX (and its instrument) in Quick Track, the
     /// Plug-ins window's Track page, never in the FX rack. A docked FX rack steps aside so
     /// Quick Track shows; a floating one stays where it is.
@@ -382,5 +377,4 @@ extension Session {
             }
         }
     }
-
 }

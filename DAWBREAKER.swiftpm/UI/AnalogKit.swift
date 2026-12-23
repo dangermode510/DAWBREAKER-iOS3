@@ -93,30 +93,6 @@ struct ColorKnob: View {
     }
 }
 
-/// Ribbed ivory fader cap.
-struct IvoryCap: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    var width: CGFloat = 26
-    var height: CGFloat = 40
-    var horizontal = false
-    var body: some View {
-        ZStack {
-            // A raised cap in the palette's control role: upper-left highlight, short lower-right
-            // shadow, and one bright index line so the fader position reads at a glance.
-            // The drop shade is part of the cap's fill (one pass; no off-screen .shadow).
-            RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [paletteWatch.controlTop, paletteWatch.controlBottom], startPoint: .topLeading, endPoint: .bottomTrailing)
-                .shadow(.drop(color: .black.opacity(0.55), radius: 2, x: 1, y: 2)))
-            if horizontal {
-                Rectangle().fill(paletteWatch.textPrimary).frame(width: 2).padding(.vertical, 4)
-            } else {
-                Rectangle().fill(paletteWatch.textPrimary).frame(height: 2).padding(.horizontal, 4)
-            }
-            RoundedRectangle(cornerRadius: 3).strokeBorder(LinearGradient(colors: [paletteWatch.highlight, Color.black.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
-        }
-        .frame(width: width, height: height)
-    }
-}
-
 /// A printed meter scale whose labels are evenly spaced (top first), levels between two labels
 /// interpolated in dB: the ladder beside it lights exactly where its labels say. Pure.
 struct EvenMeterScale: Equatable {

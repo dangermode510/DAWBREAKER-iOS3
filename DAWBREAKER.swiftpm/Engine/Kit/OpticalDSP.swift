@@ -107,22 +107,6 @@ enum Optical {
         let k = knee, s = slope(ratio)
         return k * log(exp(1 / (s * k)) - 1)
     }
-    /// The control voltage (dB over threshold, before the ratio) for a steady detector level
-    /// (dBu, sine RMS) and threshold, through the smooth knee.
-    static func controlDB(levelDBu: Double, thresholdDBu: Double, ratio: Double) -> Double {
-        let u = levelDBu - thresholdDBu + kneeOffset(ratio)
-        return softplus(u, knee)
-    }
-    @inline(__always) static func softplus(_ u: Double, _ k: Double) -> Double {
-        let t = u / k
-        if t > 30 { return u }
-        if t < -30 { return k * exp(t) }
-        return k * log1p(exp(t))
-    }
-    /// Static gain reduction (dB, ≥ 0) of an unlinked unit.
-    static func staticReductionDB(inputDBu: Double, thresholdDBu: Double, ratio: Double) -> Double {
-        slope(ratio) * controlDB(levelDBu: inputDBu, thresholdDBu: thresholdDBu, ratio: ratio)
-    }
 
     // Timing circuits (seconds). A time is how long the reduction takes to cover 90 % of a change
     // in dB (10 dB of reduction recovers to 1 dB): the manual's own release check, 10 dB on the

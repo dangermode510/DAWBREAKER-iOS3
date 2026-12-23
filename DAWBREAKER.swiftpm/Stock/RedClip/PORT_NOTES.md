@@ -13,8 +13,10 @@ Excluded: RedClipApp.swift, AppRootView.swift, AudioController.swift, Scrubber.s
 
 - `extension Color` in Faceplate.swift
 - `extension Comparable` in ClipDSP.swift
-- `extension FaceModel` in RedClipPresetMenu.swift
-- `extension HelpTopic` in HelpTour.swift
 - `extension Param` in Face.swift
 - `extension Preset` in FactoryPresets.swift
-- `extension View` in Controls.swift, Faceplate.swift, Help.swift, RedClipPresetMenu.swift
+- `extension View` in Controls.swift, Faceplate.swift
+
+## Removed after the port
+
+The standalone app's help bubbles, first-launch tour, preset menu panel, sample library, song overview view, clip clock panel and the old SwiftUI faceplate (with its layout table) were never shown in DAWBREAKER, whose Red Clip uses its own panel face (Stock/RedClipPanelFace.swift). They were deleted on 2026-12-23.

@@ -361,34 +361,6 @@ final class KitRoom {
     }
 }
 
-/// A gentle stereo chorus (two modulated taps), shared by the synths.
-final class KitChorus {
-    private var dl = KitDelay(capacity: 8), dr = KitDelay(capacity: 8)
-    private var phase: Float = 0
-    private var rate: Float = 48_000
-
-    func prepare(sampleRate: Double) {
-        rate = Float(sampleRate)
-        dl = KitDelay(capacity: Int(0.04 * sampleRate))
-        dr = KitDelay(capacity: Int(0.04 * sampleRate))
-    }
-
-    func process(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, from: Int, to: Int, amount: Float) {
-        guard amount > 0.001 else { return }
-        let inc = 0.6 / rate
-        for i in from..<to {
-            phase += inc
-            if phase >= 1 { phase -= 1 }
-            let m1 = (0.012 + 0.004 * sinf(phase * 2 * .pi)) * rate
-            let m2 = (0.012 + 0.004 * sinf((phase + 0.33) * 2 * .pi)) * rate
-            dl.push(l[i]); dr.push(r[i])
-            let a = dl.read(m1), b = dr.read(m2)
-            l[i] = l[i] * (1 - amount * 0.3) + b * amount * 0.6
-            r[i] = r[i] * (1 - amount * 0.3) + a * amount * 0.6
-        }
-    }
-}
-
 /// Velocity → gain (0…1) with a sensitivity (0 = always full, 1 = full range).
 @inline(__always) func kitVelocity(_ vel: Float, _ sens: Float) -> Float {
     let s = max(0, min(1, sens))

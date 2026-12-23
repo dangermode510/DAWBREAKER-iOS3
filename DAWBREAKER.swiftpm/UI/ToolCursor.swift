@@ -824,8 +824,6 @@ struct ToolCursorHost: UIViewRepresentable {
 
 /// Each tool's pointer outline (Model/CursorGlyphs.swift holds every shape), as an iPadOS path.
 enum ToolCursorShape {
-    /// The loop-point pointer: a bar with an arrow out to each side (|↔|).
-    static func resizePath() -> UIBezierPath { path(CursorGlyphs.barArrow()) }
 
     static func path(_ t: EditTool) -> UIBezierPath? {
         let pieces = polygons(t)

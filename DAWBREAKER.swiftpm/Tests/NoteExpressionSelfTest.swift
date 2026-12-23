@@ -206,8 +206,8 @@ enum NoteExpressionSelfTest {
         check(moved.size == df.size && moved.maxX == ws.width && moved.minY == 0, "R EXPRESSION WINDOW: a move must keep its size and stay inside")
         let tiny = G.dragged(df, handle: .corner, by: CGSize(width: -3000, height: -3000), in: ws)
         check(tiny.size == G.minimumSize && tiny.origin == df.origin, "R EXPRESSION WINDOW: a resize must stop at the minimum size")
-        let lefted = G.dragged(df, handle: .left, by: CGSize(width: -40, height: 0), in: ws)
-        check(lefted.maxX == df.maxX && lefted.width == df.width + 40, "R EXPRESSION WINDOW: the left edge must resize with the right edge kept")
+        let leftDragged = G.dragged(df, handle: .left, by: CGSize(width: -40, height: 0), in: ws)
+        check(leftDragged.maxX == df.maxX && leftDragged.width == df.width + 40, "R EXPRESSION WINDOW: the left edge must resize with the right edge kept")
         let taller = G.dragged(df, handle: .bottom, by: CGSize(width: 0, height: 100), in: ws)
         check(taller.height == min(df.height + 100, ws.height - df.minY) && taller.width == df.width, "R EXPRESSION WINDOW: the bottom edge must resize down")
         let three = 2 * G.sideColumn + G.expressionColumn + 2 * G.gap

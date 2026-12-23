@@ -196,24 +196,3 @@ enum RedClipStock {
                              smoothingSeconds: 0)
     }
 }
-
-/// Red Clip's face in the plug-in window (what its AUv3 shows in a host).
-struct RedClipFaceView: View {
-    @ObservedObject var face: FaceModel
-    private let tick = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
-
-    var body: some View {
-        GeometryReader { geo in
-            let layout = PlateLayout.current(face.faceplate)
-            let size = CGSize(width: layout.size.width, height: layout.pluginHeight)
-            let scale = min(geo.size.width / size.width, geo.size.height / size.height)
-            FaceplateView(face: face, params: face.params, layout: layout)
-                .helpBubbles(face, scale: layout.bubbleScale)
-                .scaleEffect(scale)
-                .frame(width: geo.size.width, height: geo.size.height)
-                .redClipPresetMenuHost(face: face)
-        }
-        .background(Color.black)
-        .onReceive(tick) { _ in face.params.syncFromShared() }
-    }
-}

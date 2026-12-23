@@ -87,7 +87,7 @@ rows=$(grep -rn "\[1, 3, 6, 8, 10\]\.contains" Editors UI || true)
 # viewportChanged(), which reports the area; a zoom step (set) reports once, after both values land.
 has Model/LiveBoxes.swift "@Published var beats: Double = 0 { didSet { if beats != oldValue { viewportChanged() } } }" 1 "the Tracks area reports a horizontal scroll"
 has Model/LiveBoxes.swift "@Published var y: Double = 0 { didSet { if y != oldValue { viewportChanged() } } }" 1 "the Tracks area reports a vertical scroll"
-has Model/LiveBoxes.swift "@Published var pointsPerBeat: Double = 24 { didSet { if pointsPerBeat != oldValue { viewportChanged() } } }" 1 "the Tracks area reports a zoom"
+has Model/LiveBoxes.swift "@Published var pointsPerBeat: Double = ZoomGrid.initialPointsPerBeat { didSet { if pointsPerBeat != oldValue { viewportChanged() } } }" 1 "the Tracks area reports a zoom"
 vc=$(awk '/private func viewportChanged\(\) \{/,/^    \}/' "$app/Model/LiveBoxes.swift")
 echo "$vc" | grep -q "guard !batchingViewport else { return }" && echo "$vc" | grep -q "ScrollMotion.moved(.tracks)" \
   && ok || bad "viewportChanged() reports the Tracks area once it is not batching (Model/LiveBoxes.swift)"

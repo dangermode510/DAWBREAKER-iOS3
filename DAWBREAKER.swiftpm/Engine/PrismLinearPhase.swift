@@ -74,11 +74,6 @@ enum PrismLinear {
     }
 
     static func maxPartition(sampleRate: Double) -> Int { partition(resolution: resolutions.count - 1, sampleRate: sampleRate) }
-
-    static func latencyText(resolution: Int, sampleRate: Double) -> String {
-        let n = latency(resolution: resolution, sampleRate: sampleRate)
-        return String(format: "%d SAMPLES · %.0f MS", n, Double(n) / max(sampleRate, 1) * 1000)
-    }
 }
 
 // MARK: - Complex FFT on raw pointers

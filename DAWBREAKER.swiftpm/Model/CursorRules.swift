@@ -342,22 +342,9 @@ enum ClipPointerRule {
         let stretch = c.optionHeld || c.trackTool == .stretch
         if !stretch, c.contextual, pointer, c.isAudio {
             // Top corners at a join: the crossfade. Bottom corners: the clip's own fades.
-            if c.crossfadeLeft || c.crossfadeRight,
-               let f = fadeHandle(x: x, y: y, width: w, height: h, c, top: true, sticky: sticky) {
-                return f == .fadeIn ? .crossfadeIn : .crossfadeOut
-            }
-            if let f = fadeHandle(x: x, y: y, width: w, height: h, c, top: false, sticky: sticky) { return f }
+            if let f = fadeOrCrossfade(x: x, y: y, width: w, height: h, c, sticky: sticky) { return f }
         }
-        let m = stickyMargin
-        let z = RegionEdge.zone(width: w)
-        let start = x <= z || (x <= z + m && (sticky == .trimLeft || sticky == .stretchLeft))
-        let end = x >= w - z || (x >= w - z - m && (sticky == .trimRight || sticky == .stretchRight))
-        switch (start, end) {
-        case (true, false): return stretch ? .stretchLeft : .trimLeft
-        case (false, true): return stretch ? .stretchRight : .trimRight
-        case (true, true): return x < w / 2 ? (stretch ? .stretchLeft : .trimLeft) : (stretch ? .stretchRight : .trimRight)
-        default: return c.copyHeld ? .copy : .move
-        }
+        return edge(x: x, width: w, stretch: stretch, sticky: sticky) ?? (c.copyHeld ? .copy : .move)
     }
 
     /// A fade handle, crossfade corner or trim edge under the pointer (the Pointer's own rules),
@@ -366,20 +353,35 @@ enum ClipPointerRule {
                              sticky: ClipAction?) -> ClipAction? {
         let stretch = c.optionHeld
         if !stretch, c.contextual, c.isAudio {
-            if c.crossfadeLeft || c.crossfadeRight,
-               let f = fadeHandle(x: x, y: y, width: w, height: h, c, top: true, sticky: sticky) {
-                return f == .fadeIn ? .crossfadeIn : .crossfadeOut
-            }
-            if let f = fadeHandle(x: x, y: y, width: w, height: h, c, top: false, sticky: sticky) { return f }
+            if let f = fadeOrCrossfade(x: x, y: y, width: w, height: h, c, sticky: sticky) { return f }
         }
+        return edge(x: x, width: w, stretch: stretch, sticky: sticky)
+    }
+
+    /// The crossfade corner (top, only on a side another audio clip meets) or the clip's own
+    /// fade handle (bottom) under the pointer, or nil.
+    private static func fadeOrCrossfade(x: Double, y: Double, width w: Double, height h: Double,
+                                        _ c: ClipPointerContext, sticky: ClipAction?) -> ClipAction? {
+        if c.crossfadeLeft || c.crossfadeRight,
+           let f = fadeHandle(x: x, y: y, width: w, height: h, c, top: true, sticky: sticky) {
+            return f == .fadeIn ? .crossfadeIn : .crossfadeOut
+        }
+        return fadeHandle(x: x, y: y, width: w, height: h, c, top: false, sticky: sticky)
+    }
+
+    /// The trim (or, with `stretch`, stretch) edge under the pointer, or nil for the clip's
+    /// middle. An edge already being used stays picked `stickyMargin` further in.
+    private static func edge(x: Double, width w: Double, stretch: Bool, sticky: ClipAction?) -> ClipAction? {
         let m = stickyMargin
         let z = RegionEdge.zone(width: w)
         let start = x <= z || (x <= z + m && (sticky == .trimLeft || sticky == .stretchLeft))
         let end = x >= w - z || (x >= w - z - m && (sticky == .trimRight || sticky == .stretchRight))
+        let left: ClipAction = stretch ? .stretchLeft : .trimLeft
+        let right: ClipAction = stretch ? .stretchRight : .trimRight
         switch (start, end) {
-        case (true, false): return stretch ? .stretchLeft : .trimLeft
-        case (false, true): return stretch ? .stretchRight : .trimRight
-        case (true, true): return x < w / 2 ? (stretch ? .stretchLeft : .trimLeft) : (stretch ? .stretchRight : .trimRight)
+        case (true, false): return left
+        case (false, true): return right
+        case (true, true): return x < w / 2 ? left : right
         default: return nil
         }
     }

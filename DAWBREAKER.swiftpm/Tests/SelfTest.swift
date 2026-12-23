@@ -3013,8 +3013,8 @@ enum SelfTest {
                     let flung = FloatingRackGeometry.dragged(df, handle: .move, by: CGSize(width: 5000, height: 5000), in: ws)
                     check(flung.maxX == ws.width && flung.maxY == ws.height && flung.size == df.size,
                           "R RACK FLOAT: moving must keep the whole window inside the workspace")
-                    let lefted = FloatingRackGeometry.dragged(df, handle: .left, by: CGSize(width: -60, height: 0), in: ws)
-                    check(lefted.maxX == df.maxX && (lefted.minX == max(0, df.minX - 60)),
+                    let leftDragged = FloatingRackGeometry.dragged(df, handle: .left, by: CGSize(width: -60, height: 0), in: ws)
+                    check(leftDragged.maxX == df.maxX && (leftDragged.minX == max(0, df.minX - 60)),
                           "R RACK FLOAT: the left edge must follow the finger with the right edge kept")
                     let squeezed = FloatingRackGeometry.clamp(CGRect(x: 900, y: 600, width: 800, height: 500), in: CGSize(width: 1000, height: 700))
                     check(squeezed == CGRect(x: 200, y: 200, width: 800, height: 500), "R RACK FLOAT: a smaller workspace must pull the window back on screen")

@@ -187,7 +187,7 @@ final class MS26CableRack: ObservableObject {
             let start = exitPoint(for: .jack(jack), other: point)
             let rope: Rope
             if let cable, let lifted = ropes[cable] {
-                // Re-use the lifted cord's shape so it comes out of the socket in one piece.
+                // Reuse the lifted cord's shape so it comes out of the socket in one piece.
                 let keepA = lifted.a == .jack(jack)
                 rope = Rope(id: UUID(), colorIndex: colorIndex, a: .jack(jack), b: .point(point), from: start, to: point, count: lifted.count)
                 rope.x = keepA ? lifted.x : Array(lifted.x.reversed())

@@ -20,10 +20,4 @@ enum ChannelConsole {
 }
 
 extension Session {
-    /// Legacy DESK power state: one undo step ("Console On" / "Console Off").
-    func setConsoleOn(_ channelID: UUID, _ on: Bool) {
-        beginGesture()
-        setParameter(instance: channelID, ChannelConsole.offID, value: ChannelConsole.value(on: on))
-        endGesture(label: on ? "Console On" : "Console Off")
-    }
 }

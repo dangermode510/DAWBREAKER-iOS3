@@ -42,7 +42,6 @@ enum MS26Resources {
     static let plateLetteringURL = locate("MS26PlateLettering", "json")
 }
 
-
 // Stable jack numbers are also used by the three-message controller learn system.
 // New jacks are only ever appended so saved presets and MIDI learn routes keep working.
 enum MS26Jack: Int, CaseIterable, Codable {
@@ -157,10 +156,6 @@ enum MS26PatchRules {
     static func canConnect(_ a: MS26Jack, _ b: MS26Jack) -> Bool {
         guard a.isInput != b.isInput else { return false }
         return a.isInput ? canConnect(output: b, input: a) : canConnect(output: a, input: b)
-    }
-
-    static func validTargets(for jack: MS26Jack) -> Set<MS26Jack> {
-        Set(MS26Jack.allCases.filter { $0 != jack && canConnect(jack, $0) })
     }
 }
 

@@ -47,7 +47,6 @@ enum LufsMeter {
     static let silent: Float = -120
 
     static func targetLUFS(_ step: Int) -> Double { targetValues[min(max(step, 0), targetValues.count - 1)] }
-    static func peakLimit(_ step: Int) -> Double { peakValues[min(max(step, 0), peakValues.count - 1)] }
 }
 
 /// Stereo BS.1770 loudness with range and true peak; no allocation after `init`.

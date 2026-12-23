@@ -48,7 +48,7 @@ struct InstaMasterWindow: View {
                 .transition(.modalCard)
             }
         }
-        .animation(Motion.animation(.modal), value: run.phase == .showing)
+        .motion(.modal, value: run.phase == .showing)
     }
 
     /// Still deciding: the chain's last tile is a dashed place for the next plug-in.

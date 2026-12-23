@@ -259,11 +259,11 @@ enum BeatGridSelfTest {
         check(drawnCells[2].step.velocity == 40 && drawn.filter { $0.startBeats < 3 * step }.allSatisfy { $0.velocity == 40 }
               && drawnCells[5].step.velocity == 127 && !drawnCells[9].step.on && drawn.count == rolled.count,
               "R SEQ VELOCITY: drawing sets every note of a lit step (its repeats too) and never lights a step")
-        let lits = [note(0), note(4), note(8), note(12)]
-        let randomA = BeatGrid.randomVelocities(lits, count: 16, seed: 7), randomB = BeatGrid.randomVelocities(lits, count: 16, seed: 7)
+        let litNotes = [note(0), note(4), note(8), note(12)]
+        let randomA = BeatGrid.randomVelocities(litNotes, count: 16, seed: 7), randomB = BeatGrid.randomVelocities(litNotes, count: 16, seed: 7)
         let range = BeatGrid.randomVelocityRange
         check(randomA == randomB && randomA.allSatisfy { range.contains($0.velocity) } && Set(randomA.map(\.velocity)).count > 1
-              && lit(randomA, 16) == [0, 4, 8, 12] && randomA.map(\.startBeats) == lits.map(\.startBeats),
+              && lit(randomA, 16) == [0, 4, 8, 12] && randomA.map(\.startBeats) == litNotes.map(\.startBeats),
               "R SEQ VELOCITY: RANDOMIZE gives the lit steps new velocities in range and keeps the pattern")
 
         // A step lit while playing is not previewed (the playhead plays it).

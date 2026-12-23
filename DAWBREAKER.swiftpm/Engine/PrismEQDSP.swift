@@ -755,20 +755,6 @@ extension PrismEQMath {
         guard points > 0, sum > 1e-12 else { return 0 }
         return min(max(-10 * log10(sum / points), -24), 24)
     }
-
-    /// The dB a dynamic band adds on top of its static curve when it has moved by `move` dB.
-    /// ZERO LATENCY / NATURAL redesign the band at gain + move; LINEAR runs a separate movement
-    /// filter (the band's shape at `move` dB) after the FIR, so its total is the sum of the two.
-    static func liveCurve(_ band: PrismBand, staticGain g: Double, move: Double, linear: Bool, frequencies: [Double],
-                          sampleRate: Double, options: PrismDesignOptions) -> [Double] {
-        if linear {
-            let plain = PrismDesignOptions(natural: false, gainQ: options.gainQ)
-            let a = curve(band, gainDB: g, frequencies: frequencies, sampleRate: sampleRate, options: plain)
-            let b = curve(band, gainDB: move, frequencies: frequencies, sampleRate: sampleRate, options: plain)
-            return zip(a, b).map { $0 + $1 }
-        }
-        return curve(band, gainDB: g + move, frequencies: frequencies, sampleRate: sampleRate, options: options)
-    }
 }
 
 // MARK: - Automatable parameters
@@ -1167,11 +1153,6 @@ final class PrismMailbox {
     /// Main thread: what each band's detector hears now (dB; −120 = not dynamic).
     func readLevels() -> [Float] {
         lock.withLock { Array(UnsafeBufferPointer(start: levels, count: PrismPatch.bandCount)) }
-    }
-
-    /// Main thread: the automated value of every parameter (NaN = not automated).
-    func readAutomatedValues() -> [Double] {
-        lock.withLock { Array(UnsafeBufferPointer(start: automatedValues, count: PrismParam.count)) }
     }
 
     /// Main thread: the spectral stage's live movement per FFT bin (empty when it is not running).

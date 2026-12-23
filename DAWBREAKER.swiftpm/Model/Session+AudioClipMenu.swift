@@ -269,59 +269,6 @@ extension Session {
         flash(value == 0 ? "TRANSPOSE 0 st" : "TRANSPOSE \(value > 0 ? "+" : "")\(value) st")
     }
 
-    /// Compatibility entry point for older menus. Its argument is now an absolute value rather
-    /// than a cumulative render request.
-    func transposeClip(regionID: UUID, trackID: UUID, semitones: Int) {
-        setAudioRegionTranspose(regionID: regionID, trackID: trackID, semitones: semitones)
-    }
-
-    /// Renders a new file from the region's clip on a background queue (`work` gets the clip's
-    /// samples at the engine rate), adds it to the project and points the region at it, one undo
-    /// step. `adopt` fills in what the new clip keeps and returns the change to the region.
-    private func renderNewClip(for region: Region, trackID: UUID, title: String, name: @escaping (AudioClip) -> String,
-                               work: @escaping (ClipBuffer, Double, @escaping (Double) -> Void) -> (left: [Float], right: [Float]),
-                               adopt: @escaping (AudioClip, inout AudioClip, Region) -> (inout Region) -> Void) {
-        guard let clip = audioClip(for: region), let buffer = engine.clips.buffer(for: clip.id), buffer.frames > 0 else {
-            flash("\(title): AUDIO NOT LOADED YET"); return
-        }
-        guard !analyzingClipIDs.contains(clip.id) else { flash("STILL WORKING ON \(clip.name.uppercased())"); return }
-        analyzingClipIDs.insert(clip.id)
-        clipJobs[clip.id] = ClipJob(title: title, fraction: 0)
-        let rate = engine.sampleRate
-        let newID = UUID()
-        let url = store.audioFolder.appendingPathComponent("\(newID.uuidString).wav")
-        let clipID = clip.id, regionID = region.id
-        var lastPercent = -1
-        let report: (Double) -> Void = { [weak self] f in
-            let percent = Int(f * 100)
-            guard percent != lastPercent else { return }
-            lastPercent = percent
-            DispatchQueue.main.async { self?.setClipJob(clipID, fraction: f) }
-        }
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let out = work(buffer, rate, report)
-            let ok = StereoWav.write(out.left, out.right, sampleRate: rate, to: url)
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.analyzingClipIDs.remove(clipID)
-                self.clipJobs[clipID] = nil
-                guard ok, let current = self.project.track(trackID)?.region(regionID) else {
-                    try? FileManager.default.removeItem(at: url)
-                    if !ok { self.flash("\(title) FAILED") }
-                    return
-                }
-                var made = AudioClip(id: newID, name: name(clip), fileName: url.lastPathComponent, sampleRate: rate,
-                                     frames: Int64(min(out.left.count, out.right.count)), channels: 2)
-                let change = adopt(clip, &made, current)
-                self.edit(title.capitalized) { p in
-                    p.audioClips.append(made)
-                    p.update(trackID) { $0.update(region: regionID) { r in r.audioClipID = newID; r.name = made.name; change(&r) } }
-                }
-                self.flash("\(title) · \(made.name.uppercased())")
-            }
-        }
-    }
-
     // MARK: Export Clip and Add to Library
 
     /// Export Clip…: the clip as it plays to a WAV, then the share sheet (Save to Files, AirDrop…).

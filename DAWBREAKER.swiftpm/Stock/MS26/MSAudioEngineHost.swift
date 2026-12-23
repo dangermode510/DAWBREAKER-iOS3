@@ -87,7 +87,6 @@ final class AudioEngineHost: ObservableObject {
     @Published private(set) var eg1TriggerMode = false
     @Published private(set) var eg2SnappyEnabled = false
 
-
     @Published private(set) var sequencerRunning = false
     /// The sequencer's current step. To redraw when it changes, watch `playhead`.
     var sequencerStep: Int { playhead.step }
@@ -684,13 +683,6 @@ final class AudioEngineHost: ObservableObject {
         parameterGlides[id.rawValue] = nil
     }
 
-    func resetParameterToPresetInitial(_ id: MS26ParamID) {
-        parameterLock.lock()
-        let restored = presetInitialValues[id.rawValue]
-        parameterLock.unlock()
-        writeParameter(id.rawValue, restored, recordUndo: true)
-    }
-
     /// Show text on the red display for a moment ("CUTOFF  1.24 kHz").
     func showReadout(_ text: String) {
         readout.show(text)
@@ -808,11 +800,6 @@ final class AudioEngineHost: ObservableObject {
         return parameters[MS26ParamID.patchIndex(source: source, dest: dest)]
     }
 
-    func setPatchValue(source: Int, dest: Int, value: Float) {
-        guard (0..<4).contains(source), (0..<4).contains(dest), value.isFinite else { return }
-        writeParameter(MS26ParamID.patchIndex(source: source, dest: dest), min(max(value, -1), 1), recordUndo: true)
-    }
-
     var hasLegacyModulation: Bool { PanelPresetMigration.hasLegacyModulation(capturePresetValues()) }
 
     var legacyRouteDescriptions: [String] {
@@ -893,15 +880,7 @@ final class AudioEngineHost: ObservableObject {
         publishActiveNotes([])
     }
 
-    func togglePolyphonic() { setPolyphonic(!isPolyphonic) }
-
     func cycleVoiceMode() { setPolyphonic(!isPolyphonic) }
-
-    func toggleEnvelopeRetrigger() {
-        envelopeRetriggerEnabled.toggle()
-        let retrigger = envelopeRetriggerEnabled
-        playState.change { $0.retrigger = retrigger }
-    }
 
     var voiceModeLabel: String {
         isPolyphonic ? "POLY" : "MONO"
@@ -1531,19 +1510,6 @@ final class AudioEngineHost: ObservableObject {
             guard let self else { return }
             self.isRunning = true
             self.statusText = "PLUG-IN · \(Int(safeRate)) Hz"
-        }
-        if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
-    }
-
-    /// The host stopped rendering (AUAudioUnit.deallocateRenderResources).
-    func hostStoppedRendering() {
-        plugin.musicalContext = nil
-        plugin.transportState = nil
-        let apply = { [weak self] in
-            guard let self else { return }
-            self.isRunning = false
-            self.statusText = "PLUG-IN"
-            self.releaseHeldNotes()
         }
         if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
     }

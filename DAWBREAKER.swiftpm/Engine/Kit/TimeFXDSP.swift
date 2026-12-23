@@ -1,8 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - OFFSET, TAPGRID and HALO (DSP)
-
 // MARK: OFFSET: per-channel sample delay
 
 /// Delays each side by a whole number of samples (0…9600, 200 ms at 48 kHz) to line up
@@ -206,14 +204,6 @@ enum Halo {
         case 7: return [26.3, 31.9, 37.3, 43.1, 47.9, 55.7, 61.3, 66.7]          // DARK
         default: return [29.7, 37.1, 41.1, 43.7, 53.3, 59.9, 67.3, 71.9]         // HALL
         }
-    }
-
-    /// Decay (seconds) at `hz` for the three-band decay shaping (the face's curve).
-    static func decayAt(_ hz: Double, decay: Double, lowMult: Double, lowFreq: Double, highMult: Double, highFreq: Double) -> Double {
-        let lo = 1 / (1 + pow(hz / lowFreq, 2))
-        let hi = 1 / (1 + pow(highFreq / max(hz, 1), 2))
-        let mid = max(0, 1 - lo - hi)
-        return decay * (lo * lowMult + mid + hi * highMult)
     }
 }
 

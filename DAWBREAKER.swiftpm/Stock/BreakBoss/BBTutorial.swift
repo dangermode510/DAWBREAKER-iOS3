@@ -38,14 +38,6 @@ final class TutorialGuide: ObservableObject {
         withAnimation(.easeOut(duration: 0.2)) { index = nil }
         UserDefaults.standard.set(true, forKey: Self.seenKey)
     }
-
-    /// The app's first launch. Never on the build machine's test runs (they set BREAKBOSS_ variables).
-    func startIfFirstLaunch() {
-        let env = ProcessInfo.processInfo.environment
-        guard index == nil, !UserDefaults.standard.bool(forKey: Self.seenKey),
-              !env.keys.contains(where: { $0.hasPrefix("BREAKBOSS_") }) else { return }
-        start()
-    }
 }
 
 // MARK: - The steps

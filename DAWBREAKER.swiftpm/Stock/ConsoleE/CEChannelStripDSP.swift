@@ -177,30 +177,6 @@ final class ChannelStripDSP {
 
     func value(_ parameter: StripParameter) -> Float { Float(target[parameter.rawValue]) }
 
-    /// The host's own bypass (AUAudioUnit.shouldBypassEffect). It uses the
-    /// same click-free crossfade as the faceplate BYPASS switch.
-    func setHostBypass(_ bypassed: Bool) { hostBypass = bypassed }
-
-    /// Used instead of process() for a block the host knows is silent while
-    /// isIdle is true. Control changes made meanwhile are adopted at once:
-    /// with no audio and drained filters there is nothing to smooth.
-    func renderSilence() {
-        var changed = false
-        for index in smoothed.indices where smoothed[index] != target[index] {
-            smoothed[index] = target[index]; changed = true
-        }
-        let desired = desiredTopology()
-        if desired != active { active = desired; changed = true }
-        if changed {
-            updateCoefficients(); snapRamps()
-            auditionRunning = soloMix.value > 0
-            widthRunning = widthNeeded
-        }
-        if bypassMix >= 1 && !isBypassRequested { resetAudioState() }
-        bypassMix = isBypassRequested ? 1 : 0
-        controlsMoving = false
-    }
-
     func resetMeters() {
         inputPeakLeft = 0; inputPeakRight = 0
         outputPeakLeft = 0; outputPeakRight = 0

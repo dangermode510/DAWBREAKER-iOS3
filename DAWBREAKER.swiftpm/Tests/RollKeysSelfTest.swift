@@ -87,7 +87,6 @@ enum RollKeysSelfTest {
     /// ⌘T ⌘J ⌃M ⌘R ⇧\ (Model/RollNoteKeys.swift).
     static func noteKeys(_ check: (Bool, String) -> Void, _ n: (Int, Double, Double, Int) -> MidiNote) {
         func note(_ p: Int, _ s: Double, _ l: Double, v: Int = 100) -> MidiNote { n(p, s, l, v) }
-        func byStart(_ notes: [MidiNote]) -> [MidiNote] { notes.sorted { ($0.startBeats, $0.pitch) < ($1.startBeats, $1.pitch) } }
 
         // ⌘T split at the playhead.
         var held = note(60, 0, 2, v: 77); held.muted = true

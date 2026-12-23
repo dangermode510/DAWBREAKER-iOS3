@@ -1031,10 +1031,6 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     /// One playhead per sounding voice (read each frame by the waveform's playhead layer).
     var playheads: QSPlayheads { engine.heads }
 
-    func isSounding(_ note: Int) -> Bool {
-        note < 64 ? engine.activeLow & (1 << UInt64(note)) != 0 : (note < 128 && engine.activeHigh & (1 << UInt64(note - 64)) != 0)
-    }
-
     /// A marker position moved by a drag, snapped to a zero crossing when Snap is on.
     func snapped(_ fraction: Double) -> Double {
         guard patch.snapZeroCrossing, let b = sample, b.frames > 2 else { return fraction }

@@ -44,10 +44,6 @@ typealias MS26LaneMask = SIMD4<Int32>
 
 @inline(__always) func laneMin(_ a: MS26Lanes, _ b: MS26Lanes) -> MS26Lanes { laneSelect(laneLess(b, a), a, b) }
 
-@inline(__always) func laneClamp(_ x: MS26Lanes, _ low: Float, _ high: Float) -> MS26Lanes {
-    laneMin(laneMax(x, MS26Lanes(repeating: low)), MS26Lanes(repeating: high))
-}
-
 /// 1 where `x` > 0, else 0.
 @inline(__always) func laneStep(_ x: MS26Lanes) -> MS26Lanes {
     unsafeBitCast(laneLess(.zero, x) & unsafeBitCast(MS26Lanes(repeating: 1), to: MS26LaneMask.self), to: MS26Lanes.self)
@@ -56,17 +52,6 @@ typealias MS26LaneMask = SIMD4<Int32>
 /// A phase that has just stepped past 1 (at most once) wrapped back into 0...1.
 @inline(__always) func laneWrap(_ x: MS26Lanes) -> MS26Lanes {
     x - laneStep(x - 1)
-}
-
-@inline(__always) func laneAbs(_ x: MS26Lanes) -> MS26Lanes {
-    unsafeBitCast(unsafeBitCast(x, to: MS26LaneMask.self) & MS26LaneMask(repeating: 0x7FFF_FFFF), to: MS26Lanes.self)
-}
-
-/// The voice's saturation curve: x (27 + x²) / (27 + 9x²), exactly ±1 from ±3 on.
-@inline(__always) func laneTanh(_ x: MS26Lanes) -> MS26Lanes {
-    let c = laneClamp(x, -3, 3)
-    let c2 = c * c
-    return c * (27 + c2) / (27 + 9 * c2)
 }
 
 /// polyBLEP: rounds a jump at phase 0 over the sample either side of it.

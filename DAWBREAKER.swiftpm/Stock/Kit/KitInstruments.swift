@@ -17,10 +17,6 @@ enum KitInstruments {
         KitSection("VOICE", [.knob("\(p).voices"), .knob("\(p).bend"), .knob("\(p).glide"), .toggle("\(p).mono"), .big("\(p).volume")])
     }
 
-    static func adsr(_ title: String, _ p: String, _ a: String, _ d: String, _ s: String, _ r: String, extra: [KitControl] = []) -> KitSection {
-        KitSection(title, [.knob("\(p).\(a)"), .knob("\(p).\(d)"), .knob("\(p).\(s)"), .knob("\(p).\(r)")] + extra)
-    }
-
     private static func instrument(_ typeID: String, _ name: String, _ subtitle: String, _ tags: [String], _ params: [KitParam],
                                    _ sections: [KitSection], folder: InstrumentCategory, accent: Color, synth: @escaping () -> KitSynthDSP) -> KitDefinition {
         let d = KitDefinition(typeID: typeID, name: name, subtitle: subtitle, kind: .instrument, category: nil, tags: tags,
@@ -65,7 +61,6 @@ enum KitInstruments {
         d.face = { InstrumentFaces.hornline($0) }
         return d
     }()
-
 }
 
 // MARK: - Sample files
@@ -96,4 +91,3 @@ final class KitSampleFiles {
         return KitSampleData(left: UnsafePointer(buffer.left), right: UnsafePointer(buffer.right), frames: buffer.frames, owner: buffer, name: name)
     }
 }
-

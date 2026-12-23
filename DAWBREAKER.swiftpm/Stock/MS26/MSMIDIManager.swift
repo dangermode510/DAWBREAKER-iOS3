@@ -110,15 +110,6 @@ final class MIDIManager: ObservableObject {
         persistPatchMappings()
     }
 
-    func mappingSummary(for route: PatchRoute) -> String {
-        let connect = learnedPatchMappings.contains { $0.route == route && $0.action == .connect }
-        let disconnect = learnedPatchMappings.contains { $0.route == route && $0.action == .disconnect }
-        if connect && disconnect { return "ON + OFF learned" }
-        if connect { return "ON learned" }
-        if disconnect { return "OFF learned" }
-        return "No physical mapping"
-    }
-
     // MARK: - CoreMIDI setup
 
     private func createMIDIClient() {
@@ -269,25 +260,6 @@ final class MIDIManager: ObservableObject {
                 }
             }
         }
-    }
-
-    /// Plug-in: a message from the host's MIDI track that isn't a note (main thread). Same as a
-    /// MIDI keyboard's knob: MIDI LEARN first, then the built-in CC layout.
-    func receiveFromHost(status: UInt8, data1: UInt8, data2: UInt8) {
-        let command = status & 0xF0
-        if command == 0xB0 && learningRoute == nil
-            && learn.receive(channel: status & 0x0F, controller: data1, value: data2) {
-            return
-        }
-        // Physical patch learn (PATCH ROUTER menu > CABLES > START LEARN) hears the host's track
-        // too, with the same three-message capture as a controller plugged into the iPad.
-        let learnable = command == 0xB0 || command == 0xA0 || command == 0xC0 || command == 0xD0
-        if learnable {
-            let wasLearning = learningRoute != nil
-            let wasPatchMessage = handlePatchLearning(LearnedMIDIMessage(status: status, data1: data1, data2: data2), source: 0)
-            if wasLearning || wasPatchMessage { return }
-        }
-        handleChannelMessage(command: command, data1: data1, data2: data2)
     }
 
     /// Main thread. Notes and pitch bend are handled on the MIDI thread in `receive`.

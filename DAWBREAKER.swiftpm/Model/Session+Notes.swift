@@ -81,6 +81,26 @@ extension Session {
         selectedNoteIDs = [note.id]
     }
 
+    /// Runs `change` on the notes, then shortens any note it touched (or that a touched note now
+    /// follows) so it ends where the next note of the same pitch starts.
+    private static func changeNotesTrimmingOverlaps(_ notes: inout [MidiNote], _ change: (inout [MidiNote]) -> Void) {
+        let original = Dictionary(notes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        change(&notes)
+        let changed = Set(notes.filter { original[$0.id] != $0 }.map(\.id))
+        guard !changed.isEmpty else { return }
+        let groups = Dictionary(grouping: notes.indices, by: { notes[$0].pitch })
+        for indices in groups.values {
+            let ordered = indices.sorted { notes[$0].startBeats < notes[$1].startBeats }
+            for (left, right) in zip(ordered, ordered.dropFirst()) {
+                let a = notes[left], b = notes[right]
+                let gap = b.startBeats - a.startBeats
+                if gap > 0 && a.lengthBeats > gap && (changed.contains(a.id) || changed.contains(b.id)) {
+                    notes[left].lengthBeats = gap
+                }
+            }
+        }
+    }
+
     /// Continuous note edits (drag): the project updates live, the undo entry lands on commit.
     func updateNotes(regionID: UUID, trackID: UUID, commit: Bool, label: String = "Edit notes", _ change: (inout [MidiNote]) -> Void) {
         guard !frozenRefuses(channel: trackID, .regions) else { return }     // Model/TrackFreeze.swift
@@ -88,23 +108,7 @@ extension Session {
             let before = gestureBefore ?? project
             gestureBefore = nil
             var copy = project
-            updateRollRegion(&copy, regionID: regionID, trackID: trackID) { region in
-                let original = Dictionary(region.notes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-                change(&region.notes)
-                let changed = Set(region.notes.filter { original[$0.id] != $0 }.map(\.id))
-                guard !changed.isEmpty else { return }
-                let groups = Dictionary(grouping: region.notes.indices, by: { region.notes[$0].pitch })
-                for indices in groups.values {
-                    let ordered = indices.sorted { region.notes[$0].startBeats < region.notes[$1].startBeats }
-                    for (left, right) in zip(ordered, ordered.dropFirst()) {
-                        let a = region.notes[left], b = region.notes[right]
-                        let gap = b.startBeats - a.startBeats
-                        if gap > 0 && a.lengthBeats > gap && (changed.contains(a.id) || changed.contains(b.id)) {
-                            region.notes[left].lengthBeats = gap
-                        }
-                    }
-                }
-            }
+            updateRollRegion(&copy, regionID: regionID, trackID: trackID) { Self.changeNotesTrimmingOverlaps(&$0.notes, change) }
             if copy != before {
                 history.push(before, label: label)
                 self.commit(copy)
@@ -115,23 +119,7 @@ extension Session {
         } else {
             if gestureBefore == nil { gestureBefore = project }
             var copy = project
-            updateRollRegion(&copy, regionID: regionID, trackID: trackID) { region in
-                let original = Dictionary(region.notes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-                change(&region.notes)
-                let changed = Set(region.notes.filter { original[$0.id] != $0 }.map(\.id))
-                guard !changed.isEmpty else { return }
-                let groups = Dictionary(grouping: region.notes.indices, by: { region.notes[$0].pitch })
-                for indices in groups.values {
-                    let ordered = indices.sorted { region.notes[$0].startBeats < region.notes[$1].startBeats }
-                    for (left, right) in zip(ordered, ordered.dropFirst()) {
-                        let a = region.notes[left], b = region.notes[right]
-                        let gap = b.startBeats - a.startBeats
-                        if gap > 0 && a.lengthBeats > gap && (changed.contains(a.id) || changed.contains(b.id)) {
-                            region.notes[left].lengthBeats = gap
-                        }
-                    }
-                }
-            }
+            updateRollRegion(&copy, regionID: regionID, trackID: trackID) { Self.changeNotesTrimmingOverlaps(&$0.notes, change) }
             project = copy
             gesture.touched()
         }

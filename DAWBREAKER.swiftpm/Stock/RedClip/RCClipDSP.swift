@@ -161,27 +161,6 @@ final class SharedState: @unchecked Sendable {
         clipMaxFrame.value = -1
     }
 
-    /// The app (main thread): the loaded file's own loudest sample, measured before any control.
-    /// The audio thread leaves it alone until the next reset.
-    func setFileClipMax(peak: Float, frame: Int) {
-        clipMaxFixed.value = 1
-        clipMaxReset.value = 0
-        clipMaxDB.value = gainToDB(peak)
-        clipMaxFrame.value = peak > 0 ? frame : -1
-        clipMaxClock.value = SongClock.file.rawValue
-        clipMaxSerial.publish(clipMaxSerial.value &+ 1)
-    }
-
-    /// The loudest sample of a file (either channel) and its frame. Finite samples only.
-    static func filePeak(left: UnsafePointer<Float>, right: UnsafePointer<Float>, frames: Int) -> (peak: Float, frame: Int) {
-        var peak: Float = 0, at = -1
-        for i in 0..<frames {
-            let a = max(abs(left[i]), abs(right[i]))
-            if a > peak && a.isFinite { peak = a; at = i }
-        }
-        return (peak, at)
-    }
-
     /// The MAX CLIP set as one consistent snapshot (UI): nil while the audio thread is mid-update.
     func clipMax() -> (db: Float, frame: Int, clock: SongClock, serial: Int)? {
         let serial = clipMaxSerial.acquire()
@@ -942,7 +921,6 @@ final class ClipDSP: @unchecked Sendable {
             shared.meterOutL[slot] = outs.0; shared.meterOutR[slot] = outs.1
             ringPos = total &+ 1
 
-
             // loudness: 100 ms blocks into the BS.1770 meters
             accIn += Double(kIn); accOut += Double(kOut)
             lufsCount += 1
@@ -1072,76 +1050,4 @@ final class ClipDSP: @unchecked Sendable {
 
 extension Comparable {
     @inline(__always) func clamped(_ lo: Self, _ hi: Self) -> Self { min(max(self, lo), hi) }
-}
-
-// MARK: - Built-in demo loop (so the app makes sound before a file is loaded)
-
-enum DemoLoop {
-    /// A 4-bar 120 BPM beat with kick, snare, hats and a saw bass. Returns (left, right).
-    static func render(sampleRate sr: Double) -> ([Float], [Float]) {
-        let beat = 0.5
-        let length = Int(sr * beat * 16)
-        var l = [Float](repeating: 0, count: length)
-        var r = [Float](repeating: 0, count: length)
-        var seed: UInt32 = 22222
-        func noise() -> Float {
-            seed = seed &* 1664525 &+ 1013904223
-            return Float(Int32(bitPattern: seed)) / Float(Int32.max)
-        }
-        func add(_ i: Int, _ v: Float, pan: Float = 0) {
-            guard i < length else { return }
-            l[i] += v * (1 - max(pan, 0)); r[i] += v * (1 + min(pan, 0))
-        }
-        // kick on every beat
-        for b in 0..<16 {
-            let start = Int(Double(b) * beat * sr)
-            var phase = 0.0
-            for i in 0..<Int(0.35 * sr) {
-                let t = Double(i) / sr
-                let f = 45 + 110 * exp(-t * 28)
-                phase += 2 * Double.pi * f / sr
-                add(start + i, Float(sin(phase) * exp(-t * 7)) * 0.95)
-            }
-        }
-        // snare on 2 and 4
-        for b in stride(from: 1, to: 16, by: 2) {
-            let start = Int(Double(b) * beat * sr)
-            for i in 0..<Int(0.22 * sr) {
-                let t = Double(i) / sr
-                let body = Float(sin(2 * Double.pi * 190 * t) * exp(-t * 30)) * 0.5
-                add(start + i, (noise() * 0.55 * Float(exp(-t * 18))) + body)
-            }
-        }
-        // hats on 8ths
-        for e in 0..<32 {
-            let start = Int(Double(e) * beat / 2 * sr)
-            var hp: Float = 0, last: Float = 0
-            for i in 0..<Int(0.05 * sr) {
-                let n = noise(); hp = 0.6 * (hp + n - last); last = n
-                add(start + i, hp * 0.22 * Float(exp(-Double(i) / sr * 70)), pan: e % 2 == 0 ? 0.3 : -0.3)
-            }
-        }
-        // saw bass
-        let notes: [Double] = [41.2, 41.2, 49.0, 36.7]
-        for bar in 0..<4 {
-            for e in 0..<8 {
-                let start = Int((Double(bar) * 4 + Double(e) / 2) * beat * sr)
-                let f = notes[bar] * (e == 7 ? 2 : 1)
-                var ph = 0.0, lp: Float = 0
-                let len = Int(beat / 2 * sr * 0.9)
-                for i in 0..<len {
-                    ph += f / sr; if ph >= 1 { ph -= 1 }
-                    let saw = Float(2 * ph - 1)
-                    lp += 0.08 * (saw - lp)
-                    let env = Float(min(1, Double(i) / 60) * min(1, Double(len - i) / 200))
-                    add(start + i, lp * 0.4 * env)
-                }
-            }
-        }
-        // normalise so peaks sit around -1 dBFS (hot enough to hit the clipper)
-        let peak = max(l.map { abs($0) }.max() ?? 1, r.map { abs($0) }.max() ?? 1)
-        let g = 0.89 / max(peak, 1e-6)
-        for i in 0..<length { l[i] *= g; r[i] *= g }
-        return (l, r)
-    }
 }

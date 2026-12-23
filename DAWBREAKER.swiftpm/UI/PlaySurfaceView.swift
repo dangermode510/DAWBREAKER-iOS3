@@ -528,7 +528,7 @@ private struct PlayChordSurface: View {
                             let x = CGFloat(vertical ? row : col) * cellW
                             let y = CGFloat(vertical ? col : row) * cellH
                             let rect = CGRect(x: x + 1, y: y + 1, width: max(0, cellW - 2), height: max(0, cellH - 2))
-                            let black = [1, 3, 6, 8, 10].contains(chord.root)
+                            let black = RollGeometry.isBlackKey(chord.root)
                             let lit = active?.root == chord.root && active?.shapeID == chord.shapeID
                             let keyRow = session.playSurfaceTypingBank == 2
                                 ? (row == predefined ? 0 : -1)

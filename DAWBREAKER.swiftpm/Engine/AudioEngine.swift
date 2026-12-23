@@ -2145,37 +2145,14 @@ final class AudioEngine {
                                  trackTargets: routing.targets, renderOrder: routing.order, stackMains: routing.mains,
                                  immersive: immersiveGraph, renderAhead: renderAhead)
 
-        // Telemetry staging arrays are sized for this snapshot and built here, off the audio
-        // thread. They are swapped in under the telemetry lock.
-        var channelIDs: [UUID] = []
-        var moduleIDs: [UUID] = []
-        for e in snap.allEntries {
-            channelIDs.append(e.node.id)
-            if e.instrument != nil { moduleIDs.append(instrumentIDs[e.node.id] ?? UUID()) }
-            for s in e.slots {
-                guard let s else { continue }
-                moduleIDs.append(s.instanceID)
-                if let rack = s.processor as? Series500InsertProcessor {
-                    for child in rack.children { moduleIDs.append(child.node.instanceID) }
-                }
-            }
-        }
+        let (channelIDs, moduleIDs) = Self.telemetryIDs(snap, instrumentIDs: instrumentIDs)
 
         post(.transportSettings(tempo: project.tempo, beatsPerBar: project.timeSignature.beatsPerBar,
                                 transport: project.transport))
         post(.songEnd(beats: project.songEndBeats))
         post(.monitorLevel(project.monitorLevel))
 
-        // Clip files (Engine/ClipMemory.swift): the regions this snapshot plays and the cycle, so
-        // their next seconds are read into memory ahead of the playhead.
-        let cycleTransport = project.transport
-        let framesPerBeat = sampleRate * 60 / max(20, min(400, project.tempo))
-        let prefetchCycle: (start: Int64, end: Int64)? = cycleTransport.loopEnabled
-            ? (Int64((cycleTransport.loopStartBeats * framesPerBeat).rounded()), Int64((cycleTransport.loopEndBeats * framesPerBeat).rounded()))
-            : nil
-        var prefetchRegions: [RegionPlay] = []
-        for t in snap.tracks { prefetchRegions.append(contentsOf: t.regions) }
-        prefetcher.setRegions(prefetchRegions, cycle: prefetchCycle, sampleRate: sampleRate)
+        prefetchClips(of: snap, project: project)
 
         snapshotLock.withLock {
             // If the audio thread has not adopted the previous pending snapshot yet, this
@@ -2191,9 +2168,48 @@ final class AudioEngine {
             stagingModules = Array(repeating: ModuleTelemetry(), count: moduleIDs.count)
             stagingFresh = false
         }
-        // Units for slots that no longer exist are dropped from the dictionary; the retired
-        // snapshot still holds them until the audio thread has let go.
-        // What each one was set to is held for its next load and the next save.
+        dropUnits(keeping: liveInstances, project: project)
+        drainRetired()
+        health.snapshotGeneration = generation
+    }
+
+    /// Telemetry staging IDs for a snapshot: every channel, and every instrument, slot and 500
+    /// RACK child module in render order. Built off the audio thread; swapped in under the
+    /// telemetry lock.
+    private static func telemetryIDs(_ snap: GraphSnapshot, instrumentIDs: [UUID: UUID]) -> (channels: [UUID], modules: [UUID]) {
+        var channelIDs: [UUID] = []
+        var moduleIDs: [UUID] = []
+        for e in snap.allEntries {
+            channelIDs.append(e.node.id)
+            if e.instrument != nil { moduleIDs.append(instrumentIDs[e.node.id] ?? UUID()) }
+            for s in e.slots {
+                guard let s else { continue }
+                moduleIDs.append(s.instanceID)
+                if let rack = s.processor as? Series500InsertProcessor {
+                    for child in rack.children { moduleIDs.append(child.node.instanceID) }
+                }
+            }
+        }
+        return (channelIDs, moduleIDs)
+    }
+
+    /// Clip files (Engine/ClipMemory.swift): the regions this snapshot plays and the cycle, so
+    /// their next seconds are read into memory ahead of the playhead.
+    private func prefetchClips(of snap: GraphSnapshot, project: Project) {
+        let cycleTransport = project.transport
+        let framesPerBeat = sampleRate * 60 / max(20, min(400, project.tempo))
+        let prefetchCycle: (start: Int64, end: Int64)? = cycleTransport.loopEnabled
+            ? (Int64((cycleTransport.loopStartBeats * framesPerBeat).rounded()), Int64((cycleTransport.loopEndBeats * framesPerBeat).rounded()))
+            : nil
+        var prefetchRegions: [RegionPlay] = []
+        for t in snap.tracks { prefetchRegions.append(contentsOf: t.regions) }
+        prefetcher.setRegions(prefetchRegions, cycle: prefetchCycle, sampleRate: sampleRate)
+    }
+
+    /// Units for slots that no longer exist are dropped from the dictionary; the retired
+    /// snapshot still holds them until the audio thread has let go. What each one was set to is
+    /// held for its next load and the next save.
+    private func dropUnits(keeping liveInstances: Set<UUID>, project: Project) {
         for (id, u) in units where !liveInstances.contains(id) {
             held.keep(id, state: u.currentStateData(), slotState: project.pluginSlotState(id))
             units[id] = nil
@@ -2204,8 +2220,6 @@ final class AudioEngine {
         }
         for id in stereoFields.keys where project.pluginSlot(id) == nil { stereoFields[id] = nil }
         for id in midiProcessors.keys where !liveMidiProcessors.contains(id) { midiProcessors[id] = nil }
-        drainRetired()
-        health.snapshotGeneration = generation
     }
 
     /// A stable telemetry key for a track's preview synth (so its lamp can be watched).

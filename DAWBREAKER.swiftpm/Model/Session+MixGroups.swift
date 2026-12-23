@@ -131,12 +131,6 @@ extension Session {
         flash("RECALLED \(s.name.uppercased())")
     }
 
-    func renameMixSnapshot(_ id: UUID, _ name: String) {
-        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty, let i = project.mixSnapshots.firstIndex(where: { $0.id == id }) else { return }
-        edit("Rename Snapshot") { $0.mixSnapshots[i].name = String(clean.prefix(40)) }
-    }
-
     func deleteMixSnapshot(_ id: UUID) {
         edit("Delete Snapshot") { $0.mixSnapshots.removeAll { $0.id == id } }
     }

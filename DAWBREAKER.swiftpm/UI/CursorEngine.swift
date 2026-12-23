@@ -11,7 +11,7 @@ import SwiftUI
 // Cost: main thread only, never the audio thread. Claims change on hover events, not per frame;
 // a claim that doesn't change does nothing; the pointer is invalidated only when the shape it
 // shows changes. Plain controls (knobs, faders, borders) use enter / exit only (`onHover`); the
-// editors re-use the hit tests their drags already run. Nothing is published, so a pointer move
+// editors reuse the hit tests their drags already run. Nothing is published, so a pointer move
 // never redraws a view, except a hovered audio clip's fade handles, which redraw that one clip
 // when the zone under the pointer changes.
 

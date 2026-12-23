@@ -126,70 +126,8 @@ final class PrismEQModel: ObservableObject {
         return i
     }
 
-    func removeBand(_ index: Int) {
-        guard patch.bands.indices.contains(index) else { return }
-        if soloBand == index { soloBand = nil }
-        update(label: "Delete EQ band") { $0.bands[index] = PrismBand() }
-        if selected == index { selected = usedBands.last }
-    }
-
-    /// Moves bands together from where a drag started: frequency by octaves, gain by dB
-    /// (bands without gain scale their Q instead, as when one is dragged on its own).
-    func moveBands(_ starts: [Int: PrismBand], octaves: Double, gain: Double, qFactor: Double, snapToNote: Bool) {
-        update(label: starts.count > 1 ? "Move EQ bands" : "Move EQ band") { p in
-            for (i, b) in starts where p.bands.indices.contains(i) {
-                var f = b.frequency * pow(2, octaves)
-                if snapToNote { f = PrismNotes.snapped(f) }
-                p.bands[i].frequency = f
-                if b.shape.hasGain { p.bands[i].gain = b.gain + gain } else { p.bands[i].q = b.q * qFactor }
-            }
-        }
-        if let s = selected, starts[s] != nil {
-            report?(starts.count > 1 ? "\(starts.count) BANDS" : "BAND \(s + 1) FREQ", Self.hz(patch.bands[s].frequency))
-        }
-    }
-
-    /// GAIN INVERT: every given band's gain (and dynamic range) flips sign.
-    func invertGains(_ indices: Set<Int>) {
-        guard !indices.isEmpty else { return }
-        update(label: "Invert EQ gains") { p in
-            for i in indices where p.bands.indices.contains(i) && p.bands[i].used {
-                p.bands[i].gain = -p.bands[i].gain
-                p.bands[i].dynamicRange = -p.bands[i].dynamicRange
-            }
-        }
-        report?("GAIN INVERT", "\(indices.count) BAND\(indices.count == 1 ? "" : "S")")
-    }
-
     func setEnabled(_ indices: Set<Int>, _ on: Bool) {
         update(label: on ? "EQ bands on" : "EQ bands off") { p in for i in indices where p.bands.indices.contains(i) { p.bands[i].enabled = on } }
-    }
-
-    func removeBands(_ indices: Set<Int>) {
-        if let s = soloBand, indices.contains(s) { setSolo(nil) }
-        update(label: indices.count > 1 ? "Delete EQ bands" : "Delete EQ band") { p in
-            for i in indices where p.bands.indices.contains(i) { p.bands[i] = PrismBand() }
-        }
-        multi = []
-        selected = usedBands.last
-    }
-
-    /// Puts fitted bands (EQ MATCH, SKETCH) in free slots, or in place of every band. One undo step.
-    @discardableResult
-    func addFitted(_ fitted: [PrismFitBand], replacing: Bool, label: String) -> Int {
-        var p = patch
-        if replacing { for i in p.bands.indices { p.bands[i] = PrismBand() } }
-        var placed: [Int] = []
-        for f in fitted {
-            guard let i = p.bands.firstIndex(where: { !$0.used }) else { break }
-            p.bands[i] = f.band
-            placed.append(i)
-        }
-        guard !placed.isEmpty || replacing else { return 0 }
-        update(label: label) { $0 = p }
-        select(placed)
-        report?(label.uppercased(), "\(placed.count) BAND\(placed.count == 1 ? "" : "S")")
-        return placed.count
     }
 
     // MARK: A / B
@@ -198,25 +136,6 @@ final class PrismEQModel: ObservableObject {
     private var otherSide: PrismPatch {
         guard let data = patch.compareOther, let p = try? JSONDecoder().decode(PrismPatch.self, from: data) else { return patch.withoutCompare }
         return p
-    }
-
-    /// Switches between A and B. The side left behind is kept for the next switch.
-    func swapAB() {
-        let here = patch.withoutCompare
-        var next = otherSide
-        next.compareB = !patch.compareB
-        next.compareOther = here.encodedSorted()
-        update(label: next.compareB ? "EQ compare B" : "EQ compare A") { $0 = next }
-        if let s = selected, !patch.bands[s].used { selected = nil }
-        multi = []
-        report?("COMPARE", next.compareB ? "B" : "A")
-    }
-
-    /// Copies the side playing now onto the other one.
-    func copyToOtherSide() {
-        let here = patch.withoutCompare
-        update(label: "EQ copy \(patch.compareB ? "B to A" : "A to B")") { $0.compareOther = here.encodedSorted() }
-        report?("COMPARE", patch.compareB ? "B → A" : "A → B")
     }
 
     func setSolo(_ index: Int?) {
@@ -235,8 +154,6 @@ final class PrismEQModel: ObservableObject {
 
     // MARK: Readouts
 
-    /// Frequency with its note: "440 Hz · A4".
-    static func hzNote(_ f: Double) -> String { hz(f) + " · " + PrismNotes.name(f) }
     static func hz(_ f: Double) -> String {
         f >= 10_000 ? String(format: "%.1f kHz", f / 1000) : f >= 1000 ? String(format: "%.2f kHz", f / 1000) : String(format: "%.0f Hz", f)
     }

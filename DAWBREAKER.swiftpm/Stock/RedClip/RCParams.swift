@@ -97,15 +97,6 @@ final class RCParamStore: ObservableObject {
 
     func stepPreset(_ d: Int) { apply(presetIndex + d) }
 
-    func selectSlot(b: Bool) {
-        guard b != onB else { return }
-        slots[onB ? 1 : 0] = values
-        onB = b
-        var v = slots[b ? 1 : 0]
-        v[Param.bypass.rawValue] = values[Param.bypass.rawValue]
-        push(v)
-    }
-
     func undo() {
         guard let last = undoStack.popLast() else { return }
         push(last)
@@ -141,14 +132,6 @@ final class RCParamStore: ObservableObject {
     }
 
     // MARK: Host (AUv3)
-
-    /// A value the host set (automation, a host preset). The audio side already has it.
-    func applyFromHost(_ p: Param, _ v: Float) {
-        let v = clamp(p, v)
-        guard values[p.rawValue] != v else { return }
-        values[p.rawValue] = v
-        shared[p] = v
-    }
 
     /// Restores a saved state (host project) without adding an undo step.
     func restore(_ v: [Float]) {

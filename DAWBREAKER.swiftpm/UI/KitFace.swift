@@ -406,22 +406,6 @@ struct KitPlayKeys: View {
 
 // MARK: - Shared display pieces
 
-/// Polls a closure on the main thread (displays that follow the sound).
-final class KitPoll<T: Equatable>: ObservableObject {
-    @Published private(set) var value: T
-    private var timer: Timer?
-    init(_ initial: T, every: Double = 1.0 / 60.0, _ read: @escaping () -> T) {
-        value = initial
-        let t = Timer(timeInterval: every, repeats: true) { [weak self] _ in
-            let v = read()
-            if v != self?.value { self?.value = v }
-        }
-        RunLoop.main.add(t, forMode: .common)
-        timer = t
-    }
-    deinit { timer?.invalidate() }
-}
-
 extension KitDefinition {
     /// How many files one import takes (the sample instruments take one).
     var importLimit: Int { takesAudio ? 1 : 0 }

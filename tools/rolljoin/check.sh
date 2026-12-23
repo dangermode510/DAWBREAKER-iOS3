@@ -84,7 +84,7 @@ fail=0
 rule() { if ! grep -qF "$2" "$app/$1"; then echo "  FAIL $3"; fail=1; fi; }
 never() { if grep -qF "$2" "$app/$1"; then echo "  FAIL $3"; fail=1; fi; }
 rule Model/Session+Notes.swift 'if let members = rollJoinMembers(trackID) { return rollJoinCache.joined(members).region }' "the roll must edit every picked clip on the track"
-rule Model/Session+Notes.swift 'updateRollRegion(&copy, regionID: regionID, trackID: trackID) { change(&$0.notes) }' "drags must write through the join"
+rule Model/Session+Notes.swift 'updateRollRegion(&copy, regionID: regionID, trackID: trackID) { Self.changeNotesTrimmingOverlaps(&$0.notes, change) }' "drags must write through the join"
 never Model/Session+Notes.swift 'update(region: regionID)' "every roll edit in Session+Notes must write through updateRollRegion"
 never Model/Session+Notes.swift 'project.track(trackID)?.region(regionID)' "every roll edit in Session+Notes must read through rollRegion"
 never Model/Session+KeyFocus.swift 'project.track(trackID)?.region(regionID)' "roll keys must read through rollRegion"

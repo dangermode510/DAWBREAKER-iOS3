@@ -486,35 +486,6 @@ struct FaceHUDChoice: View {
     }
 }
 
-/// A small key on the slim bar (an Import audio key).
-struct FaceHUDKey: View {
-    @PaletteWatch() private var palette: ColorPalette
-    let title: String
-    let symbol: String
-    let action: () -> Void
-
-    init(title: String, symbol: String, action: @escaping () -> Void) {
-        self.title = title
-        self.symbol = symbol
-        self.action = action
-    }
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
-                Text(title).font(.system(size: 11.5, weight: .semibold))
-            }
-            .foregroundStyle(palette.textPrimary)
-            .padding(.horizontal, 9)
-            .frame(height: 20)
-            .background(RoundedRectangle(cornerRadius: 5).fill(palette.textPrimary.opacity(0.08)))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-}
-
 extension View {
     /// A key's touch area grows to a finger's 44 pt without changing how big it is drawn or laid out.
     func fingerTouch() -> some View {

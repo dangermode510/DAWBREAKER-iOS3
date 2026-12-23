@@ -234,12 +234,6 @@ final class AudioAnalysisCenter: ObservableObject {
         return queue.contains(path, .stems) || (running?.path == path && running?.work == .stems)
     }
 
-    /// Is the vocal pass over this file's split waiting or running?
-    func isImprovingVocals(_ url: URL) -> Bool {
-        let path = Self.key(url)
-        return queue.contains(path, .vocals) || (running?.path == path && running?.work == .vocals)
-    }
-
     /// Drops the file's waiting work and stops a running split of it.
     func cancel(_ url: URL) {
         let path = Self.key(url)
