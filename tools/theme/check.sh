@@ -84,7 +84,8 @@ grep -q "canvas.opacity(SpatialLook.touchableClear) : ColorPalette.current.canva
 grep -q "static var headerColumn: Color { ColorPalette.current.spatial ? workspace : sidePanel }" UI/Hardware.swift && ok || bad "the track header column is the shared background in Spatial"
 grep -q ".background(Hardware.headerColumn)" UI/TracksAreaView.swift && ok || bad "the Tracks area draws its header column with headerColumn"
 grep -q "ColorPalette.current.panel.opacity(SpatialLook.touchableClear) : ColorPalette.current.panel" UI/Hardware.swift && ok || bad "side cards are the same thin frost as the toolbar and Tracks area"
-grep -q "SpatialLook.plateOpacity(paletteWatch)" UI/TracksHeaderRow.swift && ok || bad "track headers are glass plates like the Library rows"
+grep -q "SpatialLook.headerTint(paletteWatch)" UI/TracksHeaderRow.swift && ok || bad "track headers are a flat see-through tint in Spatial"
+grep -q "RoundedRectangle\|SpatialLook.rim\|SpatialLook.sheen\|SpatialLook.glow" UI/TracksHeaderRow.swift && bad "track headers are flat: no rounded plate, rim, sheen or glow" || ok
 grep -q "FocusInk.wash(selected: selected, focused: focused" UI/TracksHeaderRow.swift && ok || bad "a selected track header is highlighted across the whole row (FocusInk.wash)"
 grep -q "shape.fill(paletteWatch.panel.opacity(SpatialLook.plateOpacity(paletteWatch)))" UI/LibraryLook.swift && ok || bad "Library rows are glass plates on the see-through list"
 grep -q "SpatialLook.plateOpacity(paletteWatch)" UI/LibrarySearchView.swift && ok || bad "the Library search field is glass in Spatial"
@@ -113,7 +114,7 @@ grep -q "var face: ColorPalette = make(" UI/Palette.swift && ok || bad "the 500-
 grep -q "p.solidGlass = UIAccessibility.isReduceTransparencyEnabled || UIAccessibility.isDarkerSystemColorsEnabled" UI/Palette.swift && ok || bad "Spatial reads Reduce Transparency / Increase Contrast"
 grep -q "reduceTransparencyStatusDidChangeNotification, UIAccessibility.darkerSystemColorsStatusDidChangeNotification" UI/Palette.swift && ok || bad "Spatial redraws when Reduce Transparency / Increase Contrast change"
 n=$(grep -c "p.solidGlass ? 1 :" UI/SpatialShell.swift || true)
-[ "$n" -eq 5 ] && ok || bad "panes, grooves, windows, menus and cards are solid under Reduce Transparency ($n of 5)"
+[ "$n" -eq 7 ] && ok || bad "panes, grooves, windows, menus, context menus, cards and track headers are solid under Reduce Transparency ($n of 7)"
 grep -q "if p.strongEdges {" UI/SpatialShell.swift && ok || bad "Increase Contrast gives the glass a clear edge"
 grep -q "spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.canvas.opacity(SpatialLook.touchableClear)" UI/Hardware.swift && ok || bad "the workspace is solid under Reduce Transparency"
 # Shell keys sink on touch (ShellKeyPress) in both themes.

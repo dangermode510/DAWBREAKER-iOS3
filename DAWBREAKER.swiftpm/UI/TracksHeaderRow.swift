@@ -125,18 +125,12 @@ struct TrackHeaderRow: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background {
             if paletteWatch.spatial {
-                // A glass plate on the thin frost (2026-12-08), like the Library rows: the frost's
-                // light, a sheen and the rim. A selected track is highlighted: a step lighter, an
-                // accent wash across the whole plate and an accent outline (FocusInk).
-                let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-                let fill = selected ? Hardware.control : Hardware.panel
-                shape.fill(SpatialLook.frost(fill, opacity: SpatialLook.plateOpacity(paletteWatch) + (selected ? 0.12 : 0)))
-                    .overlay { shape.fill(FocusInk.wash(selected: selected, focused: focused, accent: Hardware.accent)) }
-                    .overlay { shape.fill(SpatialLook.glow(paletteWatch)) }
-                    .overlay { shape.fill(SpatialLook.sheen(paletteWatch)) }
-                    .overlay { shape.strokeBorder(SpatialLook.rim(paletteWatch), lineWidth: 1) }
-                    .overlay { shape.strokeBorder(FocusInk.outline(selected: selected, focused: focused, accent: Hardware.accent), lineWidth: 1.5) }
-                    .padding(.vertical, 1)
+                // Flat and see-through (2026-12-22): a square row with a light even tint on the
+                // thin frost, no rounded plate, rim, sheen or glow; the rows' own 2 pt gap keeps
+                // them apart. A selected track takes a step more tint and the accent wash across
+                // the whole row, with the accent bar on its leading edge.
+                Rectangle().fill(Hardware.panel.opacity(SpatialLook.headerTint(paletteWatch) + (selected ? 0.12 : 0)))
+                    .overlay { FocusInk.wash(selected: selected, focused: focused, accent: Hardware.accent) }
                     .allowsHitTesting(false)
             } else {
                 // Precision Dark: the selected row lifts and takes the same accent wash; an accent
@@ -147,7 +141,6 @@ struct TrackHeaderRow: View {
                     .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: paletteWatch.spatial ? 10 : 0, style: .continuous))
         .contentShape(Rectangle())
     }
 

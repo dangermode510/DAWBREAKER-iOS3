@@ -15,6 +15,9 @@
 const HUDK={"CONTROL":{"CC":"s","RATE":"s","DEPTH":"s","CENTER":"s"},"GROOVE":{"TIMING":"s","VELOCITY":"s","CHANCE":"s","PITCH ±":"s"},"KEYMAP":{"SEMITONES":"s","OCTAVE":"s"},"VELOCITY":{"SCALE":"s","OFFSET":"s","CURVE":"s","MIN":"s","MAX":"s"},"REMAP":{"IN CC":"s","OUT CC":"s","ADD":"s","SCALE":"s"},"PRISM EQ":{"THRESH":"s","DYN RANGE":"n","DENSITY":"s","ATTACK":"n","RELEASE":"n","SCALE":"s","PAN":"s","AMOUNT":"s"},"MIRROR EQ":{"APPLY":"s","SMOOTHING":"s","MAX GAIN":"s","LOW LIMIT":"s","HIGH LIMIT":"s","OUTPUT":"s"},"ADAPTIVE LIMITER":{"WIDTH":"s","CEILING":"s"},"COMPRESSOR":{"INPUT":"s","OUTPUT":"s","MIX":"s"},"DE-ESSER":{"THRESHOLD":"s","RANGE":"s"},"ENVELOPER":{"OUTPUT":"s"},"EXPANDER":{"THRESH":"s","RANGE":"s"},"LIMITER":{"CEILING":"s","GAIN":"s"},"MULTIPRESSOR":{"LOW X":"s","HIGH X":"s","RATIO":"s","RELEASE":"s","LOW":"s","MID":"s","HIGH":"s","OUTPUT":"s"},"NOISE GATE":{"THRESH":"s","RANGE":"s"},"FINISHER":{"INPUT":"s","OUTPUT":"s","GAIN":"s","CEILING":"s"},"QUADPRESS":{"OUTPUT":"s","MIX":"s"},"SPECTRAL PRESS":{"THRESHOLD":"s","RANGE":"s","MIX":"s","OUTPUT":"s"},"RED CLIP":{"INPUT":"s","CEILING":"s","MIX":"s","OUTPUT":"s","DRY":"s","WET":"s"},"COLOR GLOW":{"OUTPUT":"s"},"CLIP DISTORTION":{"OUTPUT":"s"},"OVERDRIVE":{"LEVEL":"s","DRY / WET":"s"},"PHASE DISTORTION":{"MIX":"s","OUTPUT":"s"},"DUST":{"MIX":"s","FEEDBACK":"s","OUTPUT":"s"},"MULTI-TAP DESIGNER":{"FEEDBACK":"s","MIX":"s"},"SAMPLE DELAY":{"LEFT":"s","RIGHT":"s","OUTPUT":"s"},"STEREO DELAY":{"FEEDBACK":"s","WIDTH":"s","OUTPUT":"s"},"TAPGRID":{"FEEDBACK":"s","LEVEL":"s","PAN":"s","MIX":"s"},"MOTION PAD":{"X":"s","Y":"s","ECHO LEVEL":"s","RELEASE":"s","MIX":"s","OUTPUT":"s"},"DOWNSHIFT":{"MIX":"s"},"PITCHLINE":{"AMOUNT":"s","MIX":"s"},"SHAPESHIFT":{"MIX":"s","WIDTH":"s","INPUT":"s","OUTPUT":"s"},"SWINGSHIFT":{"SWING":"s","GRAIN":"s","MIX":"s"},"SHRAPNEL":{"THRESHOLD":"s","MIX":"s"},"WIRETAP":{"MIX":"s","OUTPUT":"s"},"BLAST RADIUS":{"WIDTH 1":"s","WIDTH 2":"s","WIDTH 3":"s","WIDTH 4":"s","CROSSOVER 1":"s","CROSSOVER 2":"s","CROSSOVER 3":"s","OUTPUT":"s","GAIN 1":"s","GAIN 2":"s","GAIN 3":"s","GAIN 4":"s"},"DIRECTION MIXER":{"WIDTH":"s","BALANCE":"s","BASS FREQ":"s","DELAY":"s","OUTPUT":"s"},"STEREO SPREAD":{"WIDTH":"s","BALANCE":"s","BASS FREQ":"s","DELAY":"s","OUTPUT":"s"},"BPM COUNTER":{"SENSITIVITY":"s","MIN BPM":"s","MAX BPM":"s"},"CORRELATION METER":{"AVERAGE":"s"},"GAIN":{"GAIN":"s","PAN":"s","OUTPUT":"s"},"HUSH":{"OUTPUT":"s"},"I/O":{"SEND LEVEL":"s","RETURN LEVEL":"s","LATENCY":"s","MIX":"s"},"OFFSET":{"LEFT":"s","RIGHT":"s","OUTPUT":"s"},"OUTPOST":{"SEND LEVEL":"s","RETURN LEVEL":"s","LATENCY":"s","MIX":"s"},"TEST OSCILLATOR":{"LEVEL":"s"}};
 /* faces that keep their own chrome: CONSOLE E (hardware plate) and PRISM EQ (its own band HUD) */
 const HUD_SKIP=new Set(['CONSOLE E','PRISM EQ']);
+/* the section a face opens on and lists first, where its first panel isn't the one most reached for:
+   PITCHLINE corrects to its key, so Key comes before the rest */
+const HUD_FIRST={'PITCHLINE':'Key'};
 const HUD_MAX=4,HUD_BAR=24,HUD_HEAD=36,HUD_CTL=88,HUD_FOOT=40,HUD_PAD=10,HUD_GAP=8,HUD_CHIP=26,HUD_MOREW=80,HUD_XW=30,HUD_TOUCH=44;
 /* sentence case, keeping single letters (PHASE L), numbered names (T3) and short forms (HPF, LFO) upper case */
 const HUD_UP=new Set(['CC','HPF','LPF','LF','LMF','HMF','HF','EQ','LFO','BPM','MS','FX','FB','ADSR','XY','LUFS','DC','MIDI','ST','LR','IR']);
@@ -27,12 +30,13 @@ function hudStrip(it){if(!it)return null;if(it.t==='p')return null;if(it.t==='r'
    short names unless two would read the same */
 function hudSections(F,L){const out=[];const walk=it=>{if(!it)return;if(it.t==='r'||it.t==='c'){it.k.forEach(k=>walk(k[1]));return}if(it.t!=='p'||!it.labs)return;
   const items=it.labs.map(s=>{const[a,b]=LB(s);return{j:F.ix[a],l:a,lab:b||a}}).filter(q=>q.j!=null);if(!items.length)return;
-  if(!it.title){const m=out.find(x=>!x.own);if(m)m.items.push(...items);else out.unshift({t:'',own:false,items})}else out.push({t:it.title,own:true,items})};walk(L);
+  if(!it.title){const m=out.find(x=>!x.own);if(m)m.items.push(...items);else out.unshift({t:'',own:false,items})}else out.push({t:it.title,own:true,items,strip:it.hud})};walk(L);
  const nm=hudCap(F.name);
  /* a small plug-in is one HUD, named after it, as the designs draw it */
  if(!F.pages&&out.length>1&&out.reduce((s,x)=>s+x.items.filter(q=>F.P[q.j].k==='k').length,0)<=6){const all=out.flatMap(x=>x.items);out.length=0;out.push({t:nm,own:true,items:all})}
  /* on a page, a tab named after the page would repeat the page's own tab: its loose controls join the first titled section */
  if(F.pages&&out.length>1&&!out[0].own){const loose=out.shift();out[0].items.push(...loose.items)}
+ const lead=HUD_FIRST[F.name],li=lead?out.findIndex(x=>x.t===lead):-1;if(li>0)out.unshift(...out.splice(li,1));
  const first=F.pages?hudCap(F.pages[F.pg||0].t):nm;out.forEach(s=>{if(!s.t)s.t=first;const seen={};s.items.forEach(q=>seen[q.lab]=(seen[q.lab]||0)+1);s.items.forEach(q=>{if(seen[q.lab]>1)q.lab=q.l})});return out}
 /* what the HUD shows and what waits behind More: at most HUD_MAX controls, 2 menus and 4 switches, fewer when
    the HUD would be wider than its screen (head = the header's width without its menus) */
@@ -111,13 +115,15 @@ function schromeHud(F,c,k){F.hudFace=1;const g=c.getContext('2d');g.setTransform
  /* Insta-Master's hand reached a control behind More: More opens (once per control, so a tap can close it) */
  if(F.hand>=0&&F.handSeen!==F.hand){F.handSeen=F.hand;st.hudMore=+sp.more.some(q=>q.j===F.hand)}
  const kinds=sp.show.map(q=>hudKind(F,q.l)),cw=kinds.map(hudW);
+ /* a section's own row (PITCHLINE's keyboard of notes in use) sits after its values in the same lane */
+ const strip=sec.strip||null,stripW=strip?strip.w:0;
  const menusW=sp.menus.reduce((s,q)=>s+hudChipW(F,q)+6,0);
 /* the header keeps its keys big enough for a finger: More and ✕ take at least HUD_TOUCH points across and down */
- const headW=34+nameW+12+menusW+(sp.more.length?HUD_MOREW+8:0)+HUD_XW+8,bodyW=cw.reduce((s,w)=>s+w,0)+HUD_PAD*2,footW=Math.min(avail,sp.toggles.length*128+HUD_PAD*2);
+ const headW=34+nameW+12+menusW+(sp.more.length?HUD_MOREW+8:0)+HUD_XW+8,bodyW=cw.reduce((s,w)=>s+w,0)+stripW+HUD_PAD*2,footW=Math.min(avail,sp.toggles.length*128+HUD_PAD*2);
  const w=Math.min(Math.max(avail,headW,bodyW),Math.max(Math.min(260,avail),headW,bodyW,footW));
  /* lanes: the row of values under the header, and the row of switches along the foot. A HUD whose extras need a foot
     gets one from the start, so More never makes it taller */
- const ctl=sp.show.length>0,maxMore=SW-44-w;let foot=sp.toggles.length>0||(!ctl&&sp.more.length>0);
+ const ctl=sp.show.length>0||!!strip,maxMore=SW-44-w;let foot=sp.toggles.length>0||(!ctl&&sp.more.length>0);
  /* extras too wide for the plate: sliders become rings, then values past the row go down to the foot row as
     draggable numbers (a HUD that needs that row has it from the start) */
  let mLay=hudMoreLay(F,sp.more,ctl,foot,0,maxMore);if(mLay.w>maxMore&&!foot){foot=true;mLay=hudMoreLay(F,sp.more,ctl,foot,0,maxMore)}
@@ -137,7 +143,8 @@ function schromeHud(F,c,k){F.hudFace=1;const g=c.getContext('2d');g.setTransform
  const touch=hudTouch(),grow=(r,both)=>{const gw=both?Math.max(r.w,touch):r.w,gh=Math.max(r.h,touch);return{...r,x:r.x-(gw-r.w)/2,y,w:gw,h:Math.max(gh,r.y+r.h-y)}};
  let hx=X+HUD_PAD+24+nameW+12;sp.menus.forEach(q=>{const mwq=hudChipW(F,q);F.hudHits.push(grow({x:hx,y:y+(HUD_HEAD-HUD_CHIP)/2,w:mwq,h:HUD_CHIP,j:q.j}));hx+=mwq+6});
  const tw=sp.toggles.length?(w-HUD_PAD*2-(sp.toggles.length-1)*6)/sp.toggles.length:0;sp.toggles.forEach((q,i)=>F.hudHits.push({x:X+HUD_PAD+i*(tw+6),y:y+h-HUD_PAD-HUD_FOOT,w:tw,h:HUD_FOOT,j:q.j}));
- const bx2=X+(w-cw.reduce((s,v)=>s+v,0))/2;let cx=bx2;sp.show.forEach((q,i)=>{hudHit(F,q,kinds[i],cx,y+HUD_HEAD,cw[i],HUD_CTL);cx+=cw[i]});
+ const bx2=X+(w-cw.reduce((s,v)=>s+v,0)-stripW)/2;let cx=bx2;sp.show.forEach((q,i)=>{hudHit(F,q,kinds[i],cx,y+HUD_HEAD,cw[i],HUD_CTL);cx+=cw[i]});
+ if(strip)F.hudHits.push(...strip.hits(F,cx,y+HUD_HEAD,stripW,HUD_CTL));
  /* the controls behind More take touches exactly where they are drawn once it is open */
  if(more)mLay.cells.forEach(c=>{const cx2=X+w+c.dx,cy2=y+c.dy;if(F.P[c.q.j].k==='k')hudHit(F,c.q,c.k,cx2,cy2,c.w,c.h,1);else F.hudHits.push({x:cx2,y:cy2,w:c.w,h:c.h,j:c.q.j,more:1})});
  /* More and ✕ last, so their finger-sized areas win over the controls under their edges */
@@ -193,7 +200,8 @@ function hudPaint(g,F,sec,sp,kinds,cw,geo,mLay,tw){const st=F.hs,q=hudTV(st.aOpe
  if(sp.more.length){const bx1=x+W2-HUD_PAD-HUD_XW-4-HUD_MOREW,by=y+(HUD_HEAD-HUD_CHIP)/2,on=!!st.hudMore,d=on?-1:1;rr(g,bx1,by,HUD_MOREW,HUD_CHIP,7,on?A(F.a,.3):'rgba(255,255,255,.09)');pl(g,2,(_,i)=>[bx1+14+(i===1?4*d:0)+(on?4:0),by+HUD_CHIP/2-5+i*5],INK,1.7);T(g,'More',bx1+28,by+HUD_CHIP/2+.5,13,INK,'left',600)}
  const xx=x+W2-HUD_PAD-HUD_XW/2,xy=y+HUD_HEAD/2+1;rr(g,xx-HUD_XW/2,y+(HUD_HEAD-HUD_CHIP)/2,HUD_XW,HUD_CHIP,7,'rgba(255,255,255,.06)');sg(g,xx-5.5,xy-5.5,xx+5.5,xy+5.5,DIM,1.7);sg(g,xx-5.5,xy+5.5,xx+5.5,xy-5.5,DIM,1.7);
  sg(g,x+HUD_PAD,y+HUD_HEAD,x+W2-HUD_PAD,y+HUD_HEAD,'rgba(255,255,255,.1)',1);
- let cx=x+(w-cw.reduce((s,v)=>s+v,0))/2;sp.show.forEach((q,i)=>{const k=kinds[i];hudHand(g,F,q.j,cx,y+HUD_HEAD,cw[i],HUD_CTL);(k==='s'?hudSlider:k==='n'?hudNumber:hudRing)(g,F,q,cx,y+HUD_HEAD,cw[i]);if(i&&k==='s'||i&&kinds[i-1]==='s')sg(g,cx,y+HUD_HEAD+14,cx,y+HUD_HEAD+HUD_CTL-10,'rgba(255,255,255,.08)',1);cx+=cw[i]});
+ const strip=sec.strip,stripW=strip?strip.w:0;let cx=x+(w-cw.reduce((s,v)=>s+v,0)-stripW)/2;sp.show.forEach((q,i)=>{const k=kinds[i];hudHand(g,F,q.j,cx,y+HUD_HEAD,cw[i],HUD_CTL);(k==='s'?hudSlider:k==='n'?hudNumber:hudRing)(g,F,q,cx,y+HUD_HEAD,cw[i]);if(i&&k==='s'||i&&kinds[i-1]==='s')sg(g,cx,y+HUD_HEAD+14,cx,y+HUD_HEAD+HUD_CTL-10,'rgba(255,255,255,.08)',1);cx+=cw[i]});
+ if(strip){if(sp.show.length)sg(g,cx,y+HUD_HEAD+14,cx,y+HUD_HEAD+HUD_CTL-10,'rgba(255,255,255,.08)',1);strip.draw(g,F,cx,y+HUD_HEAD,stripW,HUD_CTL)}
  sp.toggles.forEach((q,i)=>{const px=x+HUD_PAD+i*(tw+6),py=y+h-HUD_PAD-HUD_FOOT;hudPill(g,F,q,px,py,tw,HUD_FOOT);hudHand(g,F,q.j,px-2,py-2,tw+4,HUD_FOOT+4)});
  g.restore()}
 /* a tap on a screen moves the HUD under it (the screen's own touch still runs) */

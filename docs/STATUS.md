@@ -6,7 +6,54 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-22): PITCHLINE key and scale in its HUD
+
+- PITCHLINE's HUD now opens on Key: pick the key and the scale from the two menus in its header,
+  every scale the app knows is listed. Under them, a keyboard lights the notes PITCHLINE corrects
+  to; tap a note to leave it as sung (it reads Off), tap again to correct it.
+- Follow project key sits in the same HUD. It is on for a new PITCHLINE; picking a key or scale by
+  hand turns it off and keeps your pick, turning it back on takes the song's key again.
+- The bar above the notes shows the key in force beside the heard note ("Song key" while it
+  follows the song, "Key" when set by hand).
+- Fixed: the face lit the wrong scale's notes on its screen for most scales (it read the scale
+  from a shorter list than the plug-in's). The screen now lights exactly the notes the correction
+  uses.
+
+## What changed (date): short title".
+
+## What changed (2026-12-22): Flat, see-through track headers
+
+- In the Spatial theme the track headers are no longer rounded glass bubbles. Each header is a
+  flat, square row with a light even tint over the background, so the header column reads as part
+  of the same see-through surface as the Tracks area. No rim, sheen or glow; the thin gap between
+  rows keeps them apart.
+- A selected track still stands out: a step more tint, the accent wash across the row and the
+  accent bar on its leading edge. With Reduce Transparency on, headers are solid.
+
+## What changed (2026-12-22): Edit any track's PRISM EQ from the Instances panel
+
+- In PRISM EQ's Instances panel (the PRISM EQ key on the bottom bar), every node on every row can
+  now be picked and dragged: across for frequency, up and down for gain. A drag on another track's
+  row edits that track's PRISM EQ live, as one undo step, and its own window follows if open.
+- The held node shows its frequency and gain beside it, and stays picked with a white ring after
+  you let go. Cuts, notches and other shapes without gain move across only.
+
+## What changed (2026-12-22): Frosted glass menus and a tidier audio clip menu
+
+- Every menu and right-click menu is one frosted glass panel: rounded corners, a fine light edge,
+  roomy rows that light up on a rounded plate under the pointer or your finger, and thin line
+  icons. The same look in every theme. The current choice shows a plain checkmark.
+- Menus lost their extra words: no counts, values or notes in brackets after an item, no track
+  name at the top of the track menu, no hint lines. Color and Icon are each one step away again.
+- The audio clip menu comes in sections: Clip (Rename, Color, Copy, Paste, Delete), Position
+  (Set Cycle to Region, Move, Trim), Tempo (Tempo Sync from Project, Tempo Sync from Audio,
+  Stretch Mode, Slicing) and Audio (Reverse Audio, Audio Analysis) are open; Edit, Gain and Pitch,
+  and Sampler and Export start folded.
+- Tap a section's name to fold or open it. Hold the name, then drag, to move the whole section up
+  or down; the others slide out of the way. The menu remembers the order and the folds.
+- Trim to Cycle now sits in the clip's Trim menu.
+- Spectral Edit sits in the clip menu's Edit section, and opens from the audio editor's Functions
+  menu too, with one clip selected.
 
 ## What changed (2026-12-23): new faces for seven dynamics plug-ins
 

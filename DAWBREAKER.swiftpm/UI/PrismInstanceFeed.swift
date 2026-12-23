@@ -7,8 +7,9 @@ import Foundation
 // every instance's input tap open and, about thirty times a second, hands the face each one's
 // track, slot, bands and a 96-point log spectrum of its input (20 Hz…20 kHz, dB). The face adds
 // each one's own curve to show what it sends on, and glows red where the picked one piles up on
-// another (dbface_f7.js `drawInstances`). Everything stops, taps closed, when the panel closes or
-// the face goes away.
+// another (dbface_f7.js `drawInstances`). Every row's nodes can be picked and dragged: a drag on
+// another track's node edits that PRISM EQ (`editBand`, one undo step per drag, its own window
+// follows). Everything stops, taps closed, when the panel closes or the face goes away.
 
 @MainActor
 final class PrismInstanceFeed {
@@ -47,6 +48,7 @@ final class PrismInstanceFeed {
     }
 
     func closeAll() {
+        endEdit()
         for t in taps.values { t.close() }
         taps.removeAll()
         sentIDs = []
@@ -92,6 +94,38 @@ final class PrismInstanceFeed {
         out.sort { ($0.order, $0.slot) < ($1.order, $1.slot) }
         sentIDs = out.map(\.id)
         return out.map(\.row)
+    }
+
+    /// The other PRISM EQ a node drag is editing (its undo step stays open until the drag ends).
+    private weak var editing: PrismEQInstance?
+
+    /// A node drag in the panel on another PRISM EQ: `ph` is down, move or up; `r` the row (as
+    /// last sent), `s` the band's slot, `f` its frequency (Hz) and `g` its gain as drawn (after
+    /// that instance's SCALE; left out for shapes without gain).
+    func editBand(_ m: [String: Any]) {
+        let phase = m["ph"] as? String ?? "move"
+        if phase == "up" { endEdit(); return }
+        guard let r = (m["r"] as? NSNumber)?.intValue, sentIDs.indices.contains(r),
+              let inst = PrismEQRegistry.shared.instances.first(where: { $0.instanceID == sentIDs[r] }) else { return }
+        if phase == "down" {
+            if editing !== inst { endEdit() }
+            editing = inst
+            inst.model.beginGesture()
+            return
+        }
+        guard let s = (m["s"] as? NSNumber)?.intValue, inst.model.patch.bands.indices.contains(s),
+              inst.model.patch.bands[s].used else { return }
+        let scale = inst.model.patch.gainScale / 100
+        let f = (m["f"] as? NSNumber)?.doubleValue, g = (m["g"] as? NSNumber)?.doubleValue
+        inst.model.setBand(s) { b in
+            if let f, f.isFinite { b.frequency = f }
+            if let g, g.isFinite, scale > 0.001 { b.gain = g / scale }
+        }
+    }
+
+    private func endEdit() {
+        editing?.model.endGesture()
+        editing = nil
     }
 
     /// The tap's newest samples into its window, then its log spectrum in dB (one decimal).

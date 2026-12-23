@@ -34,6 +34,9 @@ protocol PluginFaceSource: AnyObject {
     /// A key on the face that does something once: RESET, PING, ANALYZE, IMPORT AUDIO; TIMEBOMB's
     /// JOG with how far back it is turned (beats, below 0 when let go). dbface_host.js `ACT`.
     func faceAct(_ name: String, _ value: Double)
+    /// A face key that sends more than one number (PRISM EQ's instances panel dragging another
+    /// instance's band: its row, slot, frequency and gain).
+    func faceAct(_ name: String, fields: [String: Any])
     /// What the face draws that the song keeps in the plug-in's extras (Model/PluginFaceExtras.swift).
     var faceExtras: [String: [Double]]? { get }
     func faceApplyExtras(_ x: [String: [Double]])
@@ -56,6 +59,7 @@ extension PluginFaceSource {
     func faceApply(_ state: [String: Any]) {}
     func faceTick() {}
     func faceAct(_ name: String, _ value: Double) {}
+    func faceAct(_ name: String, fields: [String: Any]) {}
     var faceExtras: [String: [Double]]? { nil }
     func faceApplyExtras(_ x: [String: [Double]]) {}
     var faceNote: String? { nil }
@@ -273,6 +277,10 @@ final class PrismFaceSource: PluginFaceSource {
         default:
             break
         }
+    }
+
+    func faceAct(_ name: String, fields: [String: Any]) {
+        if name == "INSTANCE BAND" { others.editBand(fields) }
     }
 
     func faceLive(in session: Session?) -> String? {

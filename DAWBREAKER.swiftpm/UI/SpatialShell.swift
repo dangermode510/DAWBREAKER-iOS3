@@ -19,9 +19,9 @@ import UIKit
 // 2026-12-08): the Tracks area, its toolbar and the gutters round the side cards draw nothing of
 // their own, so the arrangement, the toolbar, the Library and the Fader window all sit on the
 // same background: the thin frost, edged by the side cards' light rims. Text that sits on it gets
-// its own glass plate (`plateOpacity`: Library rows, track headers, the search field), so the
-// background between plates stays see-through. Floating windows are frosted panes with a wide
-// shade.
+// its own glass plate (`plateOpacity`: Library rows, the search field) or, on track headers, a
+// flat lighter tint (`headerTint`), so the background between them stays see-through. Floating
+// windows are frosted panes with a wide shade.
 //
 // Cheap on purpose (100+ tracks, ProMotion, iPad): nothing here blurs live content. A real
 // backdrop blur has to be worked out again on every frame something moves underneath (the
@@ -56,16 +56,26 @@ enum SpatialLook {
     /// (2026-12-09), so the arrangement shows through the menu's own body; its cards, keys and
     /// rows are glass of their own on top, so their labels stay readable.
     static func menuOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.46 : p.id == .graphite ? 0.62 : 0.50) }
+    /// Every app-drawn menu and context menu (UI/DAWMenu.swift, 2026-12-22): frosted glass in
+    /// every theme. Thicker than a popover's body because its rows' text sits straight on it, with
+    /// no plate of its own: the work behind shows as a soft tint, and a red clip under a row never
+    /// takes its text below 7:1 (PaletteSelfTest: over white, black and a red clip; graphite's
+    /// lighter popover needs the most cover).
+    static func contextMenuOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.84 : p.id == .graphite ? 0.95 : 0.90) }
     /// The one thin frost over the backdrop (2026-12-08): the canvas colour at this cover, painted
     /// once by `ShellBackdrop`. The Library / Inspector card, the Fader window, the toolbar, the
     /// ruler, the Tracks area, the mixer, the editors and the gutters add nothing of their own, so
     /// they are one background (the Library's thin frost everywhere). Graphite's lighter canvas
     /// needs a little more.
     static func veilOpacity(_ p: ColorPalette) -> Double { p.id == .graphite && !p.isLight ? 0.42 : 0.32 }
-    /// A glass plate for text on the thin frost: a Library row, a track header, the search field.
+    /// A glass plate for text on the thin frost: a Library row, the search field.
     /// Held by PaletteSelfTest: white text on a row stays readable where the Library list starts,
     /// near the backdrop's brightest corner.
     static func plateOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.30 : p.id == .graphite ? 0.48 : 0.42) }
+    /// A track header's flat tint: lighter than a plate, so the header column reads as part of
+    /// the see-through background, with just enough body under the name and keys. Solid under
+    /// Reduce Transparency, like every plate.
+    static func headerTint(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.18 : p.id == .graphite ? 0.30 : 0.24) }
     /// What the work areas draw in Spatial: next to nothing (the veil is under them), but not
     /// zero, so an area's background still takes touches.
     static let touchableClear = 0.001

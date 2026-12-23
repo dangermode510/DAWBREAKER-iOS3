@@ -288,6 +288,9 @@ struct AudioEditorView: View {
             if let r = targets.first { StemSeparationMenuItems(regionID: r.id, trackID: trackID) }
         }.disabled(targets.count != 1)
         Button("Pitch Detection") { if let r = targets.first { session.runClipAction(.pitchDetect, regionID: r.id, trackID: trackID) } }.disabled(targets.count != 1)
+        // Spectral Edit…: the clip as a picture of its frequencies; a box drawn on it is cut, turned
+        // down or up, or kept alone (Editors/SpectralEditorView.swift). One clip at a time.
+        Button("Spectral Edit…") { if let r = targets.first { session.openSpectralEditor(regionID: r.id, trackID: trackID) } }.disabled(targets.count != 1)
         Button("Extract Notes to MIDI") { if let r = targets.first { session.extractNotes(regionID: r.id, trackID: trackID) } }.disabled(targets.count != 1)
         Button("Extract Drums to MIDI") { if let r = targets.first { session.extractDrums(regionID: r.id, trackID: trackID) } }.disabled(targets.count != 1)
         Menu("Move") {

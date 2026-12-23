@@ -73,9 +73,12 @@ enum Fracture {
     /// A pattern from its saved numbers (16 × move, chance, ratchet), else the factory one.
     static func steps(_ numbers: [Double]?, pattern: Int) -> [Step] {
         guard let n = numbers, n.count == maxSteps * 3 else { return factory[min(max(pattern, 0), 3)] }
-        return (0..<maxSteps).map { i in
-            Step(move: min(max(Int(n[i * 3].rounded()), 0), moves.count - 1), chance: min(max(n[i * 3 + 1], 0), 100),
-                 ratchet: min(max(Int(n[i * 3 + 2].rounded()), 1), 4))
+        let lastMove: Int = moves.count - 1
+        return (0..<maxSteps).map { (i: Int) -> Step in
+            let move: Int = min(max(Int(n[i * 3].rounded()), 0), lastMove)
+            let chance: Double = min(max(n[i * 3 + 1], 0), 100)
+            let ratchet: Int = min(max(Int(n[i * 3 + 2].rounded()), 1), 4)
+            return Step(move: move, chance: chance, ratchet: ratchet)
         }
     }
     static func numbers(_ steps: [Step]) -> [Double] {
