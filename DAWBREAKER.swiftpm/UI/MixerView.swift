@@ -76,9 +76,9 @@ struct TrackInspectorView: View {
                         .font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 18) {
-                        HardwareKnob(value: Binding(get: { toneHz }, set: { toneHz = $0; pushTone() }), spec: TrackInspectorView.hzSpec, cap: Hardware.capAmber, diameter: 34,
+                        HardwareKnob(value: Binding(get: { toneHz }, set: { toneHz = $0; pushTone() }), spec: TrackInspectorView.hzSpec, cap: Hardware.capAmber, diameter: CGFloat(HeaderMixKnobFit.standard),
                                      onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Test signal") })
-                        HardwareKnob(value: Binding(get: { toneDB }, set: { toneDB = $0; pushTone() }), spec: TrackInspectorView.dbSpec, cap: Hardware.capAmber, diameter: 34,
+                        HardwareKnob(value: Binding(get: { toneDB }, set: { toneDB = $0; pushTone() }), spec: TrackInspectorView.dbSpec, cap: Hardware.capAmber, diameter: CGFloat(HeaderMixKnobFit.standard),
                                      onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Test signal") })
                     }
                     .disabled(!toneOn)
@@ -101,7 +101,7 @@ struct TrackInspectorView: View {
         private var trimKnob: some View {
             HardwareKnob(
                 value: Binding(get: { live.trimDecibels }, set: { session.setTrim(channelID, decibels: $0) }),
-                spec: TrackInspectorView.trimSpec, cap: Hardware.capBlack, diameter: 40,
+                spec: TrackInspectorView.trimSpec, cap: Hardware.capBlack, diameter: CGFloat(HeaderMixKnobFit.standard),
                 onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Input trim") }
             )
         }

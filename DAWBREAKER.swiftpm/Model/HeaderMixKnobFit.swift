@@ -12,9 +12,10 @@ enum HeaderMixKnobFit {
     static let lineHeight = 12.0     // 11 pt line + 1 pt spacing
     static let titleHeight = 10.0    // 9 pt name + 1 pt spacing
     static let margin = 6.0          // 3 pt top and bottom
-    /// Every track-mix knob's size: the header's Volume and Pan and the Fader window's Pan and
-    /// Spread are all this big (2026-12-23: one size, up from 32 / 26 / 17 pt).
-    static let standard = 36.0
+    /// Every track knob's size, one size everywhere: the header's Volume and Pan, the Fader
+    /// window's Pan and Spread, the mixer's Pan, the sends (Quick Track, Inspector) and the
+    /// Inspector's Trim and test signal knobs.
+    static let standard = 40.0
     static let largest = standard
     static let smallest = 14.0
 

@@ -28,7 +28,7 @@ check(fits, "the knob column fits inside every track height 32 … 200 pt, knob 
 check(grows, "a taller track never gets a smaller knob (except where the line or name appear)")
 check(!HeaderMixKnobFit.showsLine(lane: 32) && HeaderMixKnobFit.showsLine(lane: 50), "value line from 50 pt tracks")
 check(HeaderMixKnobFit.showsTitle(lane: 104) && !HeaderMixKnobFit.showsTitle(lane: 60), "name over the knob from 76 pt tracks")
-check(HeaderMixKnobFit.diameter(lane: 104) == 36, "standard 104 pt tracks get the full 36 pt knob")
+check(HeaderMixKnobFit.diameter(lane: 104) == HeaderMixKnobFit.standard && HeaderMixKnobFit.standard == 40, "standard 104 pt tracks get the full 40 pt knob")
 print("header knobs: \(passed) passed, \(failed.count) failed")
 for f in failed { print("  FAIL " + f) }
 if !failed.isEmpty { exit(1) }

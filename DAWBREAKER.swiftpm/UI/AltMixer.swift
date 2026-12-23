@@ -169,10 +169,10 @@ private struct AltStrip: View, Equatable {
                         ImmersivePuck(channelID: id, live: live, size: 46)
                     } else {
                         ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(id, $0 * 2 - 1) }),
-                                  color: paletteWatch.control, size: 46, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
+                                  color: paletteWatch.control, size: CGFloat(HeaderMixKnobFit.standard), onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
                                   name: "Pan", format: { PanReadout.text($0 * 2 - 1) })
                             // Modulation (UI/ModulationRing.swift): the ring, the Modulate menu, dropped modulators.
-                            .overlay { ModulationRing(session: session, channel: id, target: .pan, diameter: 46, tint: paletteWatch.accent) }
+                            .overlay { ModulationRing(session: session, channel: id, target: .pan, diameter: CGFloat(HeaderMixKnobFit.standard), tint: paletteWatch.accent) }
                             .modifier(KnobModulation(modulation: FaceModulation(session: session, channel: id, target: .pan)))
                     }
                     HStack { Text("L"); Spacer(); Text("R") }

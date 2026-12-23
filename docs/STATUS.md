@@ -10,9 +10,10 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
 
 ## What changed (2026-12-23): One knob size, flat stack arrows
 
-- Track knobs are one size and a little bigger: the Volume and Pan knobs on the track headers and
-  the Pan and Spread knobs in the Fader window are all 36 pt (they were 32, 26 and a tiny 17 pt).
-  Short tracks still shrink the header knobs so they fit.
+- Every track knob is one size, 40 pt: Volume and Pan on the track headers (were 32 pt), Pan and
+  Spread in the Fader window (were 17 and 26 pt), the mixer's Pan (was 46 pt), the sends in Quick
+  Track and the Inspector, and the Inspector's Trim and test signal knobs. Short tracks still
+  shrink the header knobs so they fit. Plug-in faces keep their own knobs.
 - Summing stacks, folder (grouped) stacks and Step Sequencer stacks open and close with a thin
   arrow on a flat key: it points right while the stack is folded and turns down as it opens, on
   the same spring as the tracks sliding out. The mixer's folder key uses the same arrow.

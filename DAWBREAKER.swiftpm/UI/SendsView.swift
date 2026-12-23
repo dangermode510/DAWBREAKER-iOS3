@@ -140,10 +140,10 @@ private struct SendKnob: View {
     var body: some View {
         HardwareKnob(value: Binding(get: { live.sends.count > index ? live.sends[index] : 0 },
                                     set: { session.setSend(channelID, index: index, level: $0) }),
-                     spec: SendsView.sendSpec, cap: Hardware.capBlue, diameter: 44,
+                     spec: SendsView.sendSpec, cap: Hardware.capBlue, diameter: CGFloat(HeaderMixKnobFit.standard),
                      onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Send") })
             // Modulation (UI/ModulationRing.swift): the ring, the Modulate menu and dropped modulators.
-            .overlay { ModulationRing(session: session, channel: channelID, target: .send(index), diameter: 44, tint: Hardware.capBlue) }
+            .overlay { ModulationRing(session: session, channel: channelID, target: .send(index), diameter: CGFloat(HeaderMixKnobFit.standard), tint: Hardware.capBlue) }
             .modifier(KnobModulation(modulation: FaceModulation(session: session, channel: channelID, target: .send(index))))
     }
 }

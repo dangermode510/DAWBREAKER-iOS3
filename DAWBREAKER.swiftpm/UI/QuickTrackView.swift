@@ -1073,7 +1073,7 @@ private struct QuickSendLevel: View {
                 .font(.system(size: 9, design: .monospaced)).foregroundStyle(turning ? Hardware.amber : Hardware.textPrimary)
                 .lineLimit(1).fixedSize()
             HardwareKnob(value: Binding(get: { v }, set: { session.setSend(channelID, index: bus, level: $0) }),
-                         spec: SendsView.sendSpec, cap: Hardware.capBlue, diameter: 40, showLabel: false,
+                         spec: SendsView.sendSpec, cap: Hardware.capBlue, diameter: CGFloat(HeaderMixKnobFit.standard), showLabel: false,
                          onBegin: { turning = true; session.beginGesture() },
                          onEnd: { session.endGesture(label: "Send"); turning = false },
                          turningTag: false)
