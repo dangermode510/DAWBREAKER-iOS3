@@ -14,10 +14,11 @@ on:
         required: true
         type: choice
         options:
+          - xcode-27
           - macos-15-intel
           - macos-26-intel
           - macos-26
-        default: macos-15-intel
+        default: xcode-27
 
 permissions:
   contents: read
@@ -33,7 +34,7 @@ jobs:
       (github.repository == 'tabdangerbooking/DAWBREAKER-iOS2' || github.repository == 'tabdanger/DAWBREAKER-iOS')
       && github.ref == 'refs/heads/main'
       && (github.triggering_actor == 'tabdangerbooking' || github.triggering_actor == 'tabdanger')
-    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
     timeout-minutes: 180
     defaults:
       run:
@@ -48,8 +49,8 @@ jobs:
 
       - name: Check Xcode and prepare XcodeGen
         run: |
-          # Use the newest Xcode 26 on the image.
-          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          # Use the newest Xcode on the image: 27 on the xcode-27 runner, 26 on the older macOS ones.
+          XCODE=$(ls -d /Applications/Xcode_27*.app /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
           if [[ -n "$XCODE" ]]; then sudo xcode-select -s "$XCODE/Contents/Developer"; fi
           xcodebuild -version
           # Some runner images ship Xcode without the Metal shader compiler; fetch it once.
