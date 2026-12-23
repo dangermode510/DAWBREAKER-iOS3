@@ -1,3 +1,6 @@
+## Undo after a MIDI recording leaves no empty clip
+- **Next build:** Model/Session+Record.swift `takeRegion` pushes the take's "Record" undo step BEFORE adding the new clip (it was pushed after, so the snapshot held an empty one-bar clip); a take into an existing clip (Merge / Replace) pushes one step on its first write (`Session.takeUndoMarked`, reset by the Record key and R arm). Check: tools/recordundo.
+
 ## ⌘Q and Control-Q do nothing
 - **Next build:** Quick Quantize has no shortcut (removed from ShortcutTable, WindowSpace's Control-Q key command, `dawbreakerWindowQuantize`, the menu bar's ⌘Q item, `ShortcutCustomizing.quantizeChord` and KeyHost's quantize gate); `CommandQGuard` still swallows every ⌘Q press so it never quits. Opens from the roll menu's Quick Quantize…. dbface_host.js: `setPointerCapture` failing no longer ends the press. Model/NativeFaceSpectrum.swift: the reducer cut lists and HUSH noise shape split into typed steps (the iPad compiler timed out type-checking them). Checks: tools/rollkeys, quickquantize, shortcuts follow the rule; tools/pluginfaces SUPER SAMPLER post-spectrum bin read with floor (the bin a frequency falls in); tools/getstarted counts SPACES' type ID.
 

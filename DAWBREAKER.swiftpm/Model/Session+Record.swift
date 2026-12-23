@@ -159,6 +159,7 @@ extension Session {
         if recordArmed {
             recordRegionID = nil
             takeRegionIDs.removeAll()
+            takeUndoMarked = false
             openRecordNotes.removeAll()
             // Notes left in this track's ring from before (a track taking another track's MIDI
             // through Internal MIDI In hears it whenever a take runs) are not this take's.
@@ -292,6 +293,7 @@ extension Session {
         passControlLast.removeAll()
         punchTakeRegions.removeAll()
         takeRegionIDs.removeAll()
+        takeUndoMarked = false
         takeCycles = tr.loopEnabled && tr.loopEndBeats > tr.loopStartBeats
         startRecordLoop()
         // Count-in (Settings › Project › Recording): a full, evenly timed count (1 bar in 4/4 =
@@ -561,9 +563,15 @@ extension Session {
             let barStart = ownRegion ? floor(min(start, max(passStart, 0)) / beatsPerBar) * beatsPerBar
                                               : floor(start / beatsPerBar) * beatsPerBar
             let r = Region(kind: .midi, name: project.track(trackID)?.name ?? "MIDI", startBeats: barStart, lengthBeats: beatsPerBar)
+            // The undo step holds the song from BEFORE the new clip, so Undo leaves no empty clip.
+            history.push(project, label: "Record")
+            takeUndoMarked = true
             project.update(trackID) { $0.regions.append(r) }
             regionID = r.id
+        } else if !takeUndoMarked {
+            // Merge / Replace into a clip already there: the take's first write is its undo step.
             history.push(project, label: "Record")
+            takeUndoMarked = true
         }
         if let rid = regionID { recordRegionID = rid; TakeSelection.noting(rid, in: &takeRegionIDs) }
         return regionID

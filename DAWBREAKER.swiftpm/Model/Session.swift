@@ -328,6 +328,9 @@ final class Session: ObservableObject {
     /// Stable MIDI destination for an active take, even if focus changes in another window.
     var midiTakeTrackID: UUID?
     var recordRegionID: UUID?
+    /// The take running now has its undo step (pushed just before its first write, so Undo
+    /// takes the whole take back, the clip it made included).
+    var takeUndoMarked = false
     /// Every clip the take running now (or just ended) wrote, oldest first; the
     /// newest on the focused track is selected when it ends, never automatically grouped
     /// with another cycle take (Model/TakeSelection.swift).

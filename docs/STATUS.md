@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-23): Undo after a MIDI recording leaves no empty clip
+
+- Undo right after recording MIDI now takes the whole take back, the clip it made included. Before,
+  an empty one-bar clip was left on the track where the take began.
+- Recording MIDI into a clip that is already there (Merge or Replace) is now one undo step too, so
+  Undo takes back only that take's notes.
+
 ## What changed (2026-12-23): ⌘Q and Control-Q do nothing
 
 - ⌘Q and Control-Q no longer do anything anywhere in the app, and ⌘Q still never quits it. Quick
