@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-23): BUS COMP lighter, its keys glow again
+
+- BUS COMP's panel is lighter again, back to the brightness it had before the colour pass.
+- Its IN and AUTO FADE keys glow when on: the lamp behind the glass is at full strength, the
+  legend reads dark on the lit glass, and a warm glow spills onto the bezel and panel round them.
+
 ## What changed (2026-12-23): OPTICAL tube optical compressor
 
 - New in Library › INTERNAL › Audio FX › Dynamics: OPTICAL, a blue tube optical compressor on its
