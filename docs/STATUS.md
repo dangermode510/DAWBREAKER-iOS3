@@ -24,6 +24,26 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
   included (the key then doesn't act; a tap still presses it). On the new-style plug-in faces, a
   drag on the face's own top bar (undo, redo, name, options) moves the window too.
 
+## What changed (2026-12-23): pop-up windows open above Quick Track
+
+- Plug-in windows with a hardware faceplate or a drawn face (the vintage compressors and EQs,
+  CONSOLE E, every stock effect on a drawn face) now open in the room above Quick Track, the
+  docked Efx Rack and the Mixer, and right of the Library, Inspector and Fader window. They used
+  to open at their full size over Quick Track. Opening Quick Track or the Mixer later still moves
+  them up out of the way.
+- The Play Surface window moves up above Quick Track too, when Quick Track opens and when the Play
+  Surface opens while Quick Track is showing. It still moves and resizes anywhere by hand.
+- A tall faceplate that is taller than the room at its smallest size (the bus compressor on an
+  11-inch iPad with Quick Track open) opens from the top of the room and still reaches a little
+  over Quick Track.
+
+## What changed (2026-12-23): BUS COMP back to its earlier look, brighter
+
+- BUS COMP has its earlier face back: black knurled knobs with an ivory index, the earlier panel
+  and the earlier IN and AUTO FADE keys that glow amber when on. The whole face is brighter than
+  before so every legend and knob reads clearly. The gain reduction meter keeps its accurate
+  scale, glass and needle.
+
 ## What changed (2026-12-23): OPTICAL tube optical compressor
 
 - New in Library › INTERNAL › Audio FX › Dynamics: OPTICAL, a blue tube optical compressor on its

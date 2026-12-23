@@ -242,6 +242,14 @@ import Foundation
             let grid = s.pluginWindowLayout(in: CGSize(width: 1366, height: 900)).frames.values
             check(room.minX == s.sidePanelsRight(total: 1366) && grid.allSatisfy { $0.minX >= room.minX },
                   "R PLUG-IN WINDOWS: the grid fills the room right of the side panels")
+            // Quick Track open: the Play Surface window, which opens low, moves up above it.
+            s.browserOpen = false; s.faderDockOpen = false; s.mixerPaneOpen = false; s.pluginAreaOpen = true
+            let surfaceWas = (s.playSurfaceOpen, s.playSurfaceFrame)
+            s.playSurfaceOpen = true; s.playSurfaceFrame = nil
+            s.clearDockedWindows(in: CGSize(width: 1366, height: 900))
+            check(s.playSurfaceFrame.map { $0.maxY <= CGFloat(900 - Session.quickTrackHeight) + 0.01 } == true,
+                  "R PLUG-IN WINDOWS: the Play Surface window moves up above Quick Track")
+            s.playSurfaceOpen = surfaceWas.0; s.playSurfaceFrame = surfaceWas.1
             s.pluginAreaOpen = was.0; s.mixerPaneOpen = was.1; s.browserOpen = was.2; s.inspectorOpen = was.3; s.faderDockOpen = was.4
         }
         // Quick Track is a dock: Shift-V and E leave its open state alone.
