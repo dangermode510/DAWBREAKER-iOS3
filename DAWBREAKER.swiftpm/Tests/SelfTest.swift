@@ -2266,6 +2266,17 @@ enum SelfTest {
             check(KnobTurn.weighted(200) == 450 && KnobTurn.weighted(220) == 450 && KnobTurn.weighted(400) == 600
                   && KnobTurn.weighted(900) == 900 && KnobTurn.weighted(96) == 216 && KnobTurn.slack == 6,
                   "R KNOB: every knob turns with Console E's / Red Clip's weight (450 pt sweep at least, 1.5x more drag, 6 pt break-away)")
+            // Vintage hardware faces (KnobWeight): a greased pot, 10 pt break-away, 700 pt sweep,
+            // fast flicks damped.
+            var greased = KnobTurn(value: 0, at: .zero, center: .zero, travel: KnobWeight.travel, mode: .vertical, feel: .vintage, time: t0)
+            let nudged = greased.move(to: CGPoint(x: 0, y: -9), time: at(0.05)) == nil
+            _ = greased.move(to: CGPoint(x: 0, y: -11), time: at(0.06))
+            for i in 1...35 { _ = greased.move(to: CGPoint(x: 0, y: -11 - 10 * CGFloat(i)), time: at(0.06 + 0.04 * Double(i))) }
+            var flung = KnobTurn(value: 0, at: .zero, center: .zero, travel: KnobWeight.travel, mode: .vertical, feel: .vintage, time: t0)
+            _ = flung.move(to: CGPoint(x: 0, y: -11), time: at(0.01))
+            for i in 1...35 { _ = flung.move(to: CGPoint(x: 0, y: -11 - 10 * CGFloat(i)), time: at(0.01 + 0.003 * Double(i))) }
+            check(nudged && abs(greased.value - 0.5) < 1e-6 && flung.value < 0.45,
+                  "R KNOB: vintage faces turn like a greased pot (10 pt break-away, 350 pt steady = half, a flick gets less)")
             var tiny = KnobTurn(value: 0.4, at: .zero, center: .zero, mode: .vertical, time: t0)
             check(tiny.move(to: CGPoint(x: 0, y: -5), time: at(0.05)) == nil && tiny.value == 0.4,
                   "R KNOB: a 5 pt nudge stays inside the break-away and never moves the knob")

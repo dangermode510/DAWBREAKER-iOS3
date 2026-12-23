@@ -30,7 +30,7 @@ awk '/^final class Oversampler2x/,/^}/' "$app/Catalog/Modules/FXKit.swift" > "$w
 "$swiftc" -O -wmo -swift-version 5 -module-name VintageEQCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" "$work/oversampler.swift" \
     "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" \
     "$app/Engine/DSPKit.swift" "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PrismEQDSP.swift" "$app/Engine/PrismLinearPhase.swift" "$app/Engine/PrismSpectral.swift" "$app/Engine/Sidechain.swift" "$app/Model/AudioTrackInput.swift" \
-    "$app/Engine/VectorOps.swift" "$app/Engine/VintageEQDSP.swift" "$app/UI/VintageEQArt.swift" "$app/UI/VintageEQControls.swift"
+    "$app/Engine/VectorOps.swift" "$app/Engine/VintageEQDSP.swift" "$app/UI/VintageEQArt.swift" "$app/UI/VintageEQControls.swift" "$app/UI/KnobWeight.swift"
 "$work/check"
 
 # Every turned or sliding part (knobs, selectors, collars, fader caps) and every shadow: clear at the

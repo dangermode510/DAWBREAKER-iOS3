@@ -39,7 +39,14 @@ func touch(_ store: Store, _ index: Int, dy: CGFloat = -120) -> Bool {
     switch c.action {
     case .knob, .fader, .selector:
         var p = screen
-        for _ in 0..<12 { p.y += dy / 12; t.move(to: p, fine: false, params: store) }
+        // A steady hand (250 pt/s, under the grease's free speed): a 4 pt move every 16 ms.
+        let steps = max(12, Int((abs(dy) / 4).rounded(.up)))
+        var clock = Date(timeIntervalSinceReferenceDate: 0)
+        for _ in 0..<steps {
+            p.y += dy / CGFloat(steps)
+            clock = clock.addingTimeInterval(Double(abs(dy)) / Double(steps) / 250)
+            t.move(to: p, fine: false, params: store, time: clock)
+        }
     default: break
     }
     t.end(params: store, taps: &taps)
@@ -244,7 +251,9 @@ for p in ConsoleEChannel.params {
         switch panel.controls[i].action {
         case .choose: b.set(id, b.value(id) >= 0.5 ? 0 : 1)
         case .fader: touch(b, i, dy: 60)
-        default: touch(b, i, dy: b.position(id, of: b.value(id)) > 0.5 ? 200 : -200)
+        default:
+            let half = CGFloat(VintageFeel.knobTravel / 2)
+            touch(b, i, dy: b.position(id, of: b.value(id)) > 0.5 ? half : -half)
         }
     } else {
         // In the control list only: step or move it half its range.

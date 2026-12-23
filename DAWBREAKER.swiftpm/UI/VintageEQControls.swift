@@ -152,12 +152,12 @@ struct VintagePanel {
 }
 
 enum VintageFeel {
-    /// Break-away before a press becomes a drag (screen points).
-    static let slack: CGFloat = 6
+    /// Break-away before a press becomes a drag (screen points): a greased pot's (KnobWeight).
+    static let slack = KnobWeight.slack
     /// Vertical drag for a knob's whole sweep (screen points).
-    static let knobTravel: Double = 450
+    static let knobTravel = KnobWeight.travel
     /// Shift held: this fraction of the rate.
-    static let fine = 0.2
+    static let fine = KnobWeight.fine
     /// Drag between a selector's detents, and the least for its whole travel.
     static let detentTravel: Double = 55
     static let minimumSelectorTravel: Double = 120
@@ -177,6 +177,8 @@ struct VintageTouch {
     private var origin: CGPoint
     private var last: CGPoint
     private(set) var moving = false
+    /// Knobs and selectors turn against a greased pot's damping (KnobWeight).
+    private var grease = KnobWeight()
     /// Selector: the gathered drag (0…1); fader: the cap's position on the plate.
     private var gathered: Double
     private var began = false
@@ -208,18 +210,21 @@ struct VintageTouch {
         return Swift.min(Swift.max(Int((v - lo).rounded()), 0), count - 1)
     }
 
-    /// The finger moved (screen points). Returns true when the value changed.
+    /// The finger moved (screen points) at `time`. Returns true when the value changed.
     @discardableResult
-    mutating func move(to p: CGPoint, fine: Bool, params: VintageParameters) -> Bool {
+    mutating func move(to p: CGPoint, fine: Bool, params: VintageParameters, time: Date = Date()) -> Bool {
         if !moving {
             guard hypot(p.x - origin.x, p.y - origin.y) > VintageFeel.slack else { return false }
             moving = true
             last = p
+            grease.start(at: time)
             return false
         }
         let dx = Double(p.x - last.x), dy = Double(p.y - last.y)
         last = p
         let g = fine ? VintageFeel.fine : 1
+        // A knob or selector flicked faster than the grease lets through gets part of the move.
+        let held = grease.give(dy, at: time)
         let r = params.range(parameter)
         let old = params.value(parameter)
         var new = old
@@ -229,11 +234,11 @@ struct VintageTouch {
         case .knob:
             guard r.max > r.min else { return false }
             // Travel on the parameter's own taper, so a frequency knob turns evenly by octaves.
-            let t = params.position(parameter, of: old) - dy / VintageFeel.knobTravel * g
+            let t = params.position(parameter, of: old) - dy / VintageFeel.knobTravel * g * held
             new = min(max(params.value(parameter, atPosition: min(max(t, 0), 1)), r.min), r.max)
         case let .selector(t, values):
             let count = t.detents.count
-            gathered = min(max(gathered - dy / VintageFeel.selectorTravel(count) * g, 0), 1)
+            gathered = min(max(gathered - dy / VintageFeel.selectorTravel(count) * g * held, 0), 1)
             let i = min(max(Int((gathered * Double(count - 1)).rounded()), 0), count - 1)
             new = values?[i] ?? r.min + Double(i)
         case let .fader(law):

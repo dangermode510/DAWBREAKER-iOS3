@@ -173,7 +173,7 @@ private struct VintageTouchLayer: View {
                     }
                     guard var t = touch else { return }
                     let before = face.value(t.parameter)
-                    if t.move(to: g.location, fine: KnobTurn.fineKeyDown, params: face), isStepped(t), face.value(t.parameter) != before {
+                    if t.move(to: g.location, fine: KnobTurn.fineKeyDown, params: face, time: g.time), isStepped(t), face.value(t.parameter) != before {
                         UISelectionFeedbackGenerator().selectionChanged()
                     }
                     touch = t

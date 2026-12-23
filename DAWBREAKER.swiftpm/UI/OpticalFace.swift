@@ -224,7 +224,7 @@ private struct OpticalKnobView: View {
                 .contentShape(Circle())
                 .overlay { if let m = modulation { ModulationRing(session: m.session, channel: m.channel, target: m.target, diameter: r.width, tint: ColorPalette.face.accent) } }
                 .modifier(KnobModulation(modulation: modulation))
-                .knobTurn(value: travel, travel: KnobTurn.heavyTravel, screenTravel: true,
+                .knobTurn(value: travel, feel: .vintage, screenTravel: true,
                           onBegin: { turning = true; face.begin() },
                           onChange: { t in face.set(knob.id, target(t)) },
                           onEnd: { turning = false; face.end() },

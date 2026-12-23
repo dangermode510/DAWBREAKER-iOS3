@@ -22,6 +22,9 @@ import UIKit
 //   • Double-tap: the default value (or the knob's own double-tap action).
 //   • Weight (`weighted`): every knob has Console E's / Red Clip's heavy, damped drag: a 6 pt
 //     break-away before it moves, at least 450 pt of drag for a full sweep.
+//   • Vintage feel (`Feel.vintage`, UI/KnobWeight.swift): the vintage compressor faces' knobs
+//     are heavier still, a greased pot: 10 pt break-away, 700 pt for a full sweep, and a fast
+//     flick only gets part of its distance.
 //   • The finger is read on the SCREEN, not in the knob's own space, so a knob whose art turns
 //     with its value, or a mixer strip that scrolls under the finger, can never flip the
 //     direction (2026-11-05). Up is always up, on touch, trackpad and mouse. While a knob turns, the
@@ -36,6 +39,10 @@ struct KnobTurn {
         case vertical, circular
         var title: String { self == .vertical ? "Vertical" : "Circular" }
     }
+
+    /// How heavy the knob is under the finger: the app's standard weight, or the vintage
+    /// hardware faces' greased pot (KnobWeight).
+    enum Feel { case standard, vintage }
 
     /// Every knob in the app: vertical (click / touch and slide up / down). The old Settings ›
     /// Knobs › Knob Drag choice is gone (2026-11-06).
@@ -74,6 +81,7 @@ struct KnobTurn {
     static let doubleTapWindow = 0.35
 
     let mode: Mode
+    let feel: Feel
     private(set) var travel: Double
     /// Degrees of the knob's printed arc (270 unless its art says otherwise); a circular drag
     /// moves the value by the finger's angle over this.
@@ -87,16 +95,17 @@ struct KnobTurn {
     /// Where the finger landed.
     private(set) var origin: CGPoint
     private var last: CGPoint
-    private var lastTime: Date
+    /// The vintage feel's damping grease: fast flicks get only part of their distance.
+    private var grease = KnobWeight()
     /// Where the turn began (past the dead zone).
     private var turnStart: CGPoint = .zero
 
     init(value: Double, at location: CGPoint, center: CGPoint, travel: Double = KnobTurn.standardTravel,
-         sweep: Double = KnobTurn.sweepDegrees, mode: Mode = KnobTurn.mode, time: Date = Date()) {
+         sweep: Double = KnobTurn.sweepDegrees, mode: Mode = KnobTurn.mode, feel: Feel = .standard, time: Date = Date()) {
         self.value = min(max(value, 0), 1)
         self.origin = location
         self.last = location
-        self.lastTime = time
+        self.feel = feel
         self.center = center
         self.travel = max(travel, 1)
         self.sweep = max(sweep, 1)
@@ -120,15 +129,16 @@ struct KnobTurn {
     /// inside the slack (not a turn yet).
     mutating func move(to p: CGPoint, time: Date = Date()) -> Double? {
         if !turning {
-            guard hypot(Double(p.x - origin.x), Double(p.y - origin.y)) > Double(KnobTurn.slack) else { return nil }
+            let slack = feel == .vintage ? KnobWeight.slack : KnobTurn.slack
+            guard hypot(Double(p.x - origin.x), Double(p.y - origin.y)) > Double(slack) else { return nil }
             turning = true
             turnStart = p
             // Start counting from here, so leaving the dead zone isn't a jump.
             last = p
-            lastTime = time
+            grease.start(at: time)
             return value
         }
-        defer { last = p; lastTime = time }
+        defer { last = p }
         switch mode {
         case .circular:
             let r0 = hypot(Double(last.x - center.x), Double(last.y - center.y))
@@ -142,8 +152,9 @@ struct KnobTurn {
             // One rate always; Shift held = fine.
             let g = KnobTurn.fineKeyDown ? KnobTurn.fineGain : 1
             fine = g < 0.5
-            // Up turns it up, down turns it down; sideways counts for nothing.
-            let step = -dy / travel
+            // Up turns it up, down turns it down; sideways counts for nothing. Vintage feel: a
+            // flick faster than the grease lets through gets only part of its distance.
+            let step = -dy / travel * (feel == .vintage ? grease.give(dy, at: time) : 1)
             value = min(max(value + step * g, 0), 1)
         }
         return value
@@ -230,6 +241,8 @@ struct KnobTurnModifier: ViewModifier {
     var travel: Double = KnobTurn.standardTravel
     var sweep: Double = KnobTurn.sweepDegrees
     var center: CGPoint? = nil
+    /// `.vintage`: the greased pot of the vintage hardware faces; `travel` is then KnobWeight's.
+    var feel: KnobTurn.Feel = .standard
     /// `travel` is counted in screen points, not the view's own units: a face drawn at its art's
     /// pixel size and scaled to its window keeps the same weight under the finger at any size.
     var screenTravel = false
@@ -285,7 +298,7 @@ struct KnobTurnModifier: ViewModifier {
 
     /// The travel in the view's own units for the map in force.
     private var turnTravel: Double {
-        let t = KnobTurn.weighted(travel)
+        let t = feel == .vintage ? KnobWeight.travel : KnobTurn.weighted(travel)
         return screenTravel ? t / Double(map.scale) : t
     }
 
@@ -310,7 +323,7 @@ struct KnobTurnModifier: ViewModifier {
                     if !holding { holding = true; KnobTurnActivity.begin() }
                     ToolCursor.shared.controlGrabbed(cursor)
                     turn = KnobTurn(value: value, at: map.local(g.startLocation), center: localCenter,
-                                    travel: turnTravel, sweep: sweep, time: g.time)
+                                    travel: turnTravel, sweep: sweep, feel: feel, time: g.time)
                 }
                 lastTouch = g.location
                 let wasTurning = turn?.turning ?? false
@@ -394,11 +407,11 @@ struct KnobSizeReader: Layout {
 
 extension View {
     /// Turns this view into a virtual knob's touch area (see `KnobTurn`).
-    func knobTurn(value: Double, travel: Double = KnobTurn.standardTravel, screenTravel: Bool = false, sweep: Double = KnobTurn.sweepDegrees,
-                  center: CGPoint? = nil, highPriority: Bool = false, minimumDistance: CGFloat = 0, onBegin: @escaping () -> Void = {},
+    func knobTurn(value: Double, travel: Double = KnobTurn.standardTravel, feel: KnobTurn.Feel = .standard, screenTravel: Bool = false,
+                  sweep: Double = KnobTurn.sweepDegrees, center: CGPoint? = nil, highPriority: Bool = false, minimumDistance: CGFloat = 0, onBegin: @escaping () -> Void = {},
                   onChange: @escaping (Double) -> Void, onEnd: @escaping () -> Void = {},
                   onDoubleTap: (() -> Void)? = nil, cursor: CursorKind = .rotary) -> some View {
-        modifier(KnobTurnModifier(value: value, travel: travel, sweep: sweep, center: center, screenTravel: screenTravel, highPriority: highPriority,
+        modifier(KnobTurnModifier(value: value, travel: travel, sweep: sweep, center: center, feel: feel, screenTravel: screenTravel, highPriority: highPriority,
                                   minimumDistance: minimumDistance,
                                   onBegin: onBegin, onChange: onChange, onEnd: onEnd, onDoubleTap: onDoubleTap, cursor: cursor))
             // Trackpad / mouse over the knob: the rotary (or pan) pointer (Intelligent Cursor).

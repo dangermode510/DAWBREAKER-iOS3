@@ -363,22 +363,26 @@ final class FaceStore: VintageParameters {
     func end() { open -= 1 }
 }
 
-/// A finger: lands on the control's own spot, slides `dy` points (up is negative), lifts.
+/// A finger: lands on the control's own spot, slides `dy` points (up is negative) at `speed`
+/// points per second (a steady hand by default), lifts.
 @discardableResult
-func drag(_ panel: VintagePanel, _ store: FaceStore, _ i: Int, dy: CGFloat, scale: CGFloat = 0.5, fine: Bool = false, taps: inout VintageTaps) -> Int? {
+func drag(_ panel: VintagePanel, _ store: FaceStore, _ i: Int, dy: CGFloat, scale: CGFloat = 0.5, fine: Bool = false,
+          speed: Double = 250, taps: inout VintageTaps) -> Int? {
     let p = panel.controls[i].hit.target
     let screen = CGPoint(x: p.x * scale, y: p.y * scale)
     guard var t = VintageTouch(panel: panel, plate: p, screen: screen, scale: scale, params: store) else { return nil }
     var y = screen.y
     if dy != 0 {
         let dir: CGFloat = dy < 0 ? -1 : 1
+        var clock = Date(timeIntervalSinceReferenceDate: 0)
         y += dir * (VintageFeel.slack + 1)                       // the break-away
-        t.move(to: CGPoint(x: screen.x, y: y), fine: fine, params: store)
+        t.move(to: CGPoint(x: screen.x, y: y), fine: fine, params: store, time: clock)
         var left = abs(dy)
         while left > 0 {
             let step = min(4, left); left -= step
             y += dir * step
-            t.move(to: CGPoint(x: screen.x + 0.3, y: y), fine: fine, params: store)
+            clock = clock.addingTimeInterval(Double(step) / speed)
+            t.move(to: CGPoint(x: screen.x + 0.3, y: y), fine: fine, params: store, time: clock)
         }
     }
     t.end(params: store, now: Date(), taps: &taps)
@@ -448,21 +452,25 @@ func faceAudit(_ name: String, _ panel: VintagePanel, _ make: () -> KitEffectDSP
     }
     check(dead.isEmpty, "every control answers the finger (\(panel.controls.count) controls)" + (dead.isEmpty ? "" : ":\n        " + dead.joined(separator: "\n        ")))
     check(store.open == 0, "every gesture that opened an undo step closed it")
-    // Console E's weight: 225 pt after the break-away = half a knob, whatever the window's size;
-    // Shift = a fifth.
+    // A greased pot's weight (KnobWeight): half the travel after the break-away = half a knob,
+    // whatever the window's size; Shift = a fifth; a fast flick gets only part of its distance.
+    let half = CGFloat(VintageFeel.knobTravel / 2)
     if let k = panel.controls.indices.first(where: { if case .knob = panel.controls[$0].action { return true } else { return false } }) {
         let id = panel.controls[k].id, r = store.range(id)
         var halves: [Double] = []
         for scale in [0.3, 1.0] as [CGFloat] {
             store.set(id, r.min)
-            drag(panel, store, k, dy: -225, scale: scale, taps: &taps); taps = VintageTaps()
+            drag(panel, store, k, dy: -half, scale: scale, taps: &taps); taps = VintageTaps()
             halves.append((store.value(id) - r.min) / (r.max - r.min))
         }
         store.set(id, r.min)
-        drag(panel, store, k, dy: -225, fine: true, taps: &taps); taps = VintageTaps()
+        drag(panel, store, k, dy: -half, fine: true, taps: &taps); taps = VintageTaps()
         let fine = (store.value(id) - r.min) / (r.max - r.min)
-        check(halves.allSatisfy { abs($0 - 0.5) < 0.02 } && abs(fine - 0.1) < 0.01,
-              "\(id): 225 pt turns it \(halves.map { f2($0 * 100) }) % at 0.3× and 1× windows (50 %), Shift \(f2(fine * 100)) % (10 %)")
+        store.set(id, r.min)
+        drag(panel, store, k, dy: -half, speed: 3000, taps: &taps); taps = VintageTaps()
+        let flick = (store.value(id) - r.min) / (r.max - r.min)
+        check(halves.allSatisfy { abs($0 - 0.5) < 0.02 } && abs(fine - 0.1) < 0.01 && flick < 0.4 && flick >= 0.25,
+              "\(id): \(Int(half)) pt turns it \(halves.map { f2($0 * 100) }) % at 0.3× and 1× windows (50 %), Shift \(f2(fine * 100)) % (10 %), a 3000 pt/s flick \(f2(flick * 100)) % (25 … 40 %)")
     }
 }
 
