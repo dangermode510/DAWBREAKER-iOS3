@@ -340,11 +340,19 @@ final class SpectrumFace: FaceDesign, FaceFed {
         switch kind {
         case .defuse:
             // 56 bands from 20 Hz to 20 kHz, the cut as a positive number.
-            return (0..<56).map { b in (20 * pow(1000, (Double(b) + 0.5) / 56), b < m.count ? -Double(m[b]) : 0) }
+            return (0..<56).map { (b: Int) -> (hz: Double, db: Double) in
+                let hz: Double = 20 * pow(1000, (Double(b) + 0.5) / 56)
+                let db: Double = b < m.count ? -Double(m[b]) : 0
+                return (hz, db)
+            }
         case .press, .hush:
             // 20 bands from 40 Hz to 16 kHz; SPECTRAL PRESS from meter 20, HUSH from meter 40.
             let first = kind == .press ? 20 : 40
-            return (0..<20).map { b in (40 * pow(400, (Double(b) + 0.5) / 20), first + b < m.count ? Double(m[first + b]) : 0) }
+            return (0..<20).map { (b: Int) -> (hz: Double, db: Double) in
+                let hz: Double = 40 * pow(400, (Double(b) + 0.5) / 20)
+                let db: Double = first + b < m.count ? Double(m[first + b]) : 0
+                return (hz, db)
+            }
         default:
             return []
         }
@@ -355,7 +363,12 @@ final class SpectrumFace: FaceDesign, FaceFed {
         let rest = level.y(-15)
         // HUSH: the noise it has learned, a filled shape from the foot.
         if kind == .hush, let m = feed?.meters, m.count >= 40, m[20..<40].contains(where: { $0 > -110 }) {
-            let pts = (0..<20).map { b in CGPoint(x: fx.x(40 * pow(400, (Double(b) + 0.5) / 20)), y: min(level.y(Double(m[20 + b]) + 4.5 * log2(40 * pow(400, (Double(b) + 0.5) / 20) / 1000)), plot.maxY)) }
+            let pts = (0..<20).map { (b: Int) -> CGPoint in
+                let hz: Double = 40 * pow(400, (Double(b) + 0.5) / 20)
+                let tilt: Double = 4.5 * log2(hz / 1000)
+                let y: CGFloat = min(level.y(Double(m[20 + b]) + tilt), plot.maxY)
+                return CGPoint(x: fx.x(hz), y: y)
+            }
             let line = FaceGeometry.smooth(pts, per: 6)
             s.band(line.map { DrawStripPoint(x: $0.x, top: $0.y, bottom: plot.maxY) }, a.alpha(0.28), clip: plot)
             s.line(line, 1.2 * k, a.alpha(0.8), round: true, clip: plot)
