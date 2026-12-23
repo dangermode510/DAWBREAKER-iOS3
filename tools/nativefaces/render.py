@@ -1,6 +1,7 @@
 # Draws a native face scene (main.swift's JSON) as a picture, the way the Metal renderer lays
 # each layer: one colour's shapes joined into one coverage, then laid over what is there.
 # Text in Inter (the app draws it in the system font). Usage: render.py scene.json out.png [scale]
+import os
 import json, sys
 from PIL import Image, ImageDraw, ImageFont
 
@@ -55,6 +56,16 @@ def render(scene, scale=2, ss=2):
         r, g, b, a = t['ink']
         anchor = {'left': 'ls', 'center': 'ms', 'right': 'rs'}[t['align']]
         d.text((x, y), t['text'], font=f, fill=(int(r * 255), int(g * 255), int(b * 255)), anchor=anchor)
+    if 'scope' in scene:
+        # The live vectorscope is its own view on the iPad: a picture of it from
+        # tools/stereofield/render.sh (NATIVEFACES_SCOPE=<png>), else its frame.
+        x, y, w, h = [v * scale for v in scene['scope']]
+        shot = os.environ.get('NATIVEFACES_SCOPE')
+        if shot and os.path.exists(shot):
+            img.paste(Image.open(shot).convert('RGB').resize((int(w), int(h)), Image.LANCZOS), (int(x), int(y)))
+        else:
+            d.rectangle([x, y, x + w, y + h], fill=(13, 22, 36), outline=(90, 110, 130))
+            d.text((x + w / 2, y + h / 2), 'live vectorscope', font=font(13 * scale, 'regular'), fill=(150, 160, 170), anchor='mm')
     return img
 
 if __name__ == '__main__':

@@ -8,6 +8,22 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-23): Stereo scopes back on STEREO SPREAD and FINISHER; move windows by the whole top bar
+
+- STEREO SPREAD opens on a large live vectorscope of its output with the three views back: Polar
+  Sample (a dot for every sample at its direction and size), Polar Level (the level in every
+  direction, with held peaks) and Lissajous (side across, mid up, joined trace). Pick a view with
+  the keys at the scope's top left; the correlation meter stands at its right and the balance mark
+  under its floor. Tap the picture to clear the held peaks.
+- Under the scope, WIDTH (0–200 %, 100 % marked) and BALANCE (L to R) tracks: drag a point
+  sideways to set it, or tap it for every control (bass freq, delay, output, bass mono, mono
+  check, phase flip).
+- FINISHER's Imager section shows the same vectorscope under the band widths. The view picked stays
+  picked while switching sections.
+- Plug-in windows move from anywhere on their top bar, a drag that starts on one of its keys
+  included (the key then doesn't act; a tap still presses it). On the new-style plug-in faces, a
+  drag on the face's own top bar (undo, redo, name, options) moves the window too.
+
 ## What changed (2026-12-23): OPTICAL tube optical compressor
 
 - New in Library › INTERNAL › Audio FX › Dynamics: OPTICAL, a blue tube optical compressor on its

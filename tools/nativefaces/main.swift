@@ -152,6 +152,10 @@ func params(_ face: String) -> TestParams {
     for i in 1...6 { a("finisher.eq\(i)", -9, 9, [1.5, 0.5, -1, 1, 0.5, 2][i - 1], "dB") }
     a("finisher.eqamount", 0, 150, 100, "%"); a("finisher.glue", 0, 100, 30, "%"); a("finisher.width", 0, 200, 100, "%")
     a("finisher.character", 0, 3, 0, "", names: ["CLEAN", "WARM", "PUNCH", "OPEN"]); a("finisher.assist.on", 0, 1, 1, "on")
+    // STEREO SPREAD.
+    a("im.width", 0, 200, 125, "%"); a("im.balance", -100, 100, 0, ""); a("im.bassmono", 0, 1, 0, "", names: ["OFF", "ON"])
+    a("im.bassfreq", 20, 250, 120, "Hz", log: true); a("im.delay", 0, 10, 0, "ms"); a("im.output", -12, 12, 0, "dB")
+    a("im.monocheck", 0, 1, 0, "on"); a("im.phase", 0, 1, 0, "on")
     a("finisher.analyze", 0, 1, 0, "on"); a("finisher.target", 0, 4, 1, "", names: ["-16 LUFS", "-14 LUFS", "-11 LUFS", "-9 LUFS", "REFERENCE"])
     return t
 }
@@ -204,7 +208,9 @@ func json(_ s: FaceScene, _ size: CGSize) -> [String: Any] {
         switch t.align { case .left: al = "left"; case .center: al = "center"; case .right: al = "right" }
         return ["text": t.text, "x": Double(t.at.x), "y": Double(t.at.y), "size": Double(t.size), "weight": w, "ink": ink(t.ink), "align": al]
     }
-    return ["w": Double(size.width), "h": Double(size.height), "layers": layers, "texts": texts]
+    var out: [String: Any] = ["w": Double(size.width), "h": Double(size.height), "layers": layers, "texts": texts]
+    if let r = s.scope { out["scope"] = rect(r) }
+    return out
 }
 
 var bad = 0
@@ -451,6 +457,67 @@ for (i, tab) in ["Dynamics", "Exciter", "Imager", "Maximizer", "Assist"].enumera
         return nodes[min(1, nodes.count - 1)].at
     }, allowsNoPoint: false)
 }
+// The live vectorscope: FINISHER's Imager and STEREO SPREAD lay it out, inside the display, with
+// room for its picture; no other section or face does.
+func scopeRect(_ d: FaceDesign, _ size: CGSize) -> CGRect? {
+    let e = NativeFaceEngine(design: d)
+    e.reduceMotion = true
+    let L = e.layout(size)
+    return e.scene(size, params(d.name)).scope.map { r in
+        check(L.display.contains(r), d.name + ": the scope stays inside the display (\(r) in \(L.display))")
+        return r
+    }
+}
+for i in 0..<5 {
+    let d = FinisherFace()
+    d.selectTab(i)
+    let r = scopeRect(d, idle)
+    if i == 2 {
+        check((r?.width ?? 0) > 400 && (r?.height ?? 0) > 120, "FINISHER: Imager shows the vectorscope (\(String(describing: r)))")
+    } else {
+        check(r == nil, "FINISHER: only the Imager shows the vectorscope (section \(i))")
+    }
+}
+for n in DynamicsFaces.names { check(scopeRect(DynamicsFaces.make(n)!, idle) == nil, n + ": no vectorscope") }
+
+// STEREO SPREAD: the scope over its WIDTH and BALANCE tracks; the tracks' points drag them sideways.
+do {
+    let d = StereoSpreadFace(), p = params("STEREO SPREAD")
+    let r = scopeRect(d, idle)
+    check((r?.width ?? 0) > 600 && (r?.height ?? 0) > 250, "STEREO SPREAD: the vectorscope fills the display (\(String(describing: r)))")
+    exercise("STEREO-SPREAD", d, p, target: { L in
+        var sc = FaceScene()
+        return d.draw(&sc, graph: L.graph, k: L.k, p: p, picked: nil)[0].at
+    }, allowsNoPoint: false)
+    let e = NativeFaceEngine(design: d)
+    e.reduceMotion = true
+    _ = e.scene(idle, p)
+    var sc = FaceScene()
+    let L = e.layout(idle)
+    let nodes = d.draw(&sc, graph: L.graph, k: L.k, p: p, picked: nil)
+    check(nodes.count == 2 && nodes.allSatisfy { !(r ?? .zero).contains($0.at) }, "STEREO SPREAD: the two points sit under the scope")
+    for (i, id) in [(0, "im.width"), (1, "im.balance")] {
+        let before = p.norm(id)
+        var ev = e.press(nodes[i].at, size: idle, p: p, time: Double(20 + i))
+        check(ev.contains(.begin(id)), "STEREO SPREAD: pressing the \(id) point begins an edit")
+        ev = e.move(CGPoint(x: nodes[i].at.x + 40, y: nodes[i].at.y), size: idle, p: p)
+        if case .set(let got, let v)? = ev.first { check(got == id && v > before, "STEREO SPREAD: dragging right raises \(id)") } else { check(false, "STEREO SPREAD: \(id) drag sets nothing") }
+        ev = e.release(CGPoint(x: nodes[i].at.x + 40, y: nodes[i].at.y), size: idle, p: p)
+        check(ev.contains(.end(id)), "STEREO SPREAD: \(id) edit ends")
+    }
+}
+
+// A touch taken away mid-press (the top bar moving the window) ends the edit and fires no key.
+do {
+    let d = FinisherFace(), p = params("FINISHER"), e = NativeFaceEngine(design: d)
+    e.reduceMotion = true
+    _ = e.scene(idle, p)
+    let undo = CGPoint(x: 19, y: 15)
+    _ = e.press(undo, size: idle, p: p, time: 0)
+    check(e.cancel().isEmpty, "a cancelled press on undo ends without undoing")
+    check(e.release(undo, size: idle, p: p).isEmpty, "nothing is left to release after a cancel")
+}
+
 // A tap on a tab switches the section and closes the HUD.
 do {
     let d = FinisherFace(), p = params("FINISHER"), e = NativeFaceEngine(design: d)

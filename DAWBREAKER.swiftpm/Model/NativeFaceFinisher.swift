@@ -4,7 +4,8 @@ import Foundation
 // MARK: - Native face: FINISHER
 //
 // FINISHER is a whole mastering chain, so its face switches sections from the title row:
-// Dynamics, Exciter and Imager as band columns at their own crossovers (BandFace), Maximizer as
+// Dynamics, Exciter and Imager as band columns at their own crossovers (BandFace; the Imager's
+// with the live vectorscope of the output under them), Maximizer as
 // the last seconds of the sound under the ceiling (DynamicsFace), Assist as the tone curve over
 // the spectrum. A loudness meter stands at the right in every section.
 
@@ -25,6 +26,9 @@ final class FinisherFace: FaceDesign, FaceFed {
     }
     /// HUD numbers: section × `stride` + the section's own.
     static let stride = 16
+
+    /// The Imager's band columns take this share of the display; the vectorscope the rest.
+    static let imagerBands: CGFloat = 0.42
 
     static let eqHz: [Double] = [60, 150, 400, 2500, 6000, 12_000]
     static let eqNames = ["Sub", "Low", "Low mid", "Presence", "Bite", "Air"]
@@ -90,7 +94,14 @@ final class FinisherFace: FaceDesign, FaceFed {
         let inner = CGRect(x: g.minX, y: g.minY, width: g.width - 70 * k, height: g.height)
         let base = tab * Self.stride
         var nodes: [FaceNode]
-        if let sec = section {
+        if tab == 2 {
+            // Imager: the bands' widths over the spectrum on top, the live vectorscope of the
+            // output under them (its crossover labels between the two).
+            let bands = CGRect(x: inner.minX, y: inner.minY, width: inner.width, height: (inner.height * Self.imagerBands).rounded())
+            nodes = imager.draw(&s, graph: bands, k: k, p: p, picked: picked)
+            let top = bands.maxY + 30 * k
+            s.scope = CGRect(x: inner.minX, y: top, width: inner.width, height: max(0, inner.maxY + 22 * k - top))
+        } else if let sec = section {
             nodes = sec.draw(&s, graph: inner, k: k, p: p, picked: picked)
         } else {
             nodes = drawTone(&s, inner, k: k, p: p)

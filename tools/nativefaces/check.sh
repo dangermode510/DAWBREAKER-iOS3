@@ -3,6 +3,9 @@
 #   1. every native face (dynamics and spectrum families) draws idle (no strip) and with a point picked (strip and HUD under the
 #      display), More widens its HUD to the right at the same height and left edge, Less closes
 #      it, a drag on the first ring or slider moves its parameter inside one begin / end, ✕ closes;
+#      FINISHER's Imager and STEREO SPREAD place the live vectorscope inside the display (no other
+#      face or section does); STEREO SPREAD's WIDTH and BALANCE points drag sideways; a cancelled
+#      touch (the top bar moving the window) fires no key;
 #   2. every parameter id a native face uses exists in its plug-in's parameter list;
 #   3. with NATIVEFACES_PICTURES=<dir>: each face drawn as a picture beside its mock-up
 #      (render.py; needs python3 + Pillow and the mock-ups unpacked under NATIVEFACES_MOCKUPS).
@@ -18,7 +21,7 @@ fail=0
 "$work/nf" "$work" || fail=1
 
 # 2: ids in the faces are the plug-ins' own.
-faces="$app/Model/NativeFaceDynamics.swift $app/Model/NativeFaceSpectrum.swift $app/Model/NativeFaceBands.swift $app/Model/NativeFaceFinisher.swift"
+faces="$app/Model/NativeFaceDynamics.swift $app/Model/NativeFaceSpectrum.swift $app/Model/NativeFaceBands.swift $app/Model/NativeFaceFinisher.swift $app/Model/NativeFaceStereo.swift"
 for id in $(grep -ho '"[a-z][a-z0-9]*\.[a-zA-Z0-9.]*"' $faces | tr -d '"' | sort -u); do
     if ! grep -rqF "\"$id\"" "$app/Catalog" "$app/Stock" "$app/Engine"; then echo "FAIL: $id is no plug-in's parameter"; fail=1; fi
 done

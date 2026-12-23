@@ -71,6 +71,10 @@ struct FaceText: Equatable {
 struct FaceScene {
     var shapes = DrawList<FaceInk>()
     var texts: [FaceText] = []
+    /// Where the live stereo vectorscope sits (STEREO SPREAD, FINISHER's Imager); nil: none. The
+    /// host lays the scope's own view there (UI/StereoFieldScope.swift: Polar Sample, Polar
+    /// Level, Lissajous, correlation and balance from the plug-in's real output).
+    var scope: CGRect? = nil
 
     mutating func fill(_ r: CGRect, _ ink: FaceInk, clip: CGRect? = nil) {
         var l = DrawLayer(ink, .fill, clip: clip)
@@ -921,6 +925,14 @@ final class NativeFaceEngine {
         case .hudBody:
             return ends
         }
+    }
+
+    /// The touch was taken away (the window is being moved by its top bar): every edit under
+    /// way ends where it stands and no key acts.
+    func cancel() -> [FaceEvent] {
+        guard let d = drag else { return [] }
+        drag = nil
+        return d.id.map { FaceEvent.end($0) }
     }
 
     /// Escape: closes the HUD.

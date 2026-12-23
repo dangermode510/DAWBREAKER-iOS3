@@ -279,7 +279,10 @@ final class BandFace: FaceDesign, FaceFed {
             var l = DrawLayer(ink.alpha(0.9), .fill, clip: col)
             l.rects = bars
             s.shapes.add(l)
-        case .blast, .finisherImager:
+        case .finisherImager:
+            // The real picture of the width is FINISHER's vectorscope under the columns.
+            break
+        case .blast:
             // Width: a cloud of points around the column's middle, spread sideways by WIDTH and
             // as tall as the band is loud.
             let width = p.value(lineID(b)) / 200

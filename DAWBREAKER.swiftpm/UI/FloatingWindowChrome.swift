@@ -4,7 +4,8 @@ import SwiftUI
 // MARK: - Moving and resizing a floating window (one copy for every floating window)
 //
 // The plug-in windows, the Efx Rack window, the Step Sequencer window and the piano roll's
-// Strum & Expression window all move and resize the same way: drag the title bar to move;
+// Strum & Expression window all move and resize the same way: drag the title bar to move (a
+// plug-in window's whole bar, its keys included, and a native face's own top bar too);
 // drag the left, right or bottom edge, or the grip in the lower-right corner, to resize. The
 // frame rules (inside the workspace, never under a minimum) are `WindowFrames` in
 // Model/PluginWindowLayout.swift; this file is the touch side.
@@ -29,6 +30,31 @@ struct WindowHandles {
 /// The corner grip's look: a soft raised key (the soft-shell windows), a small filled key in the
 /// bottom margin (the Step Sequencer) or a bare mark (the plug-in windows, over a face's margin).
 enum WindowGrip { case soft, key, mark }
+
+/// A window move is under way or has just ended. A drag that starts on a bar key moves the window
+/// with the key under the finger, so the key would act as the finger lifts: keys ask here first.
+enum WindowMoveLatch {
+    private static var active = false
+    private static var endedAt: TimeInterval = 0
+    /// A move that went further than a tap's wobble.
+    static func moving() { active = true }
+    static func stopped() {
+        if active { endedAt = ProcessInfo.processInfo.systemUptime }
+        active = false
+    }
+    /// True while a move runs and for a moment after it.
+    static var justMoved: Bool { active || ProcessInfo.processInfo.systemUptime - endedAt < 0.3 }
+}
+
+/// The floating window's move, for a face that moves its window from its own top bar
+/// (UI/NativeFaceView.swift).
+private struct WindowMoverKey: EnvironmentKey { static let defaultValue: WindowMover? = nil }
+extension EnvironmentValues {
+    var windowMover: WindowMover? {
+        get { self[WindowMoverKey.self] }
+        set { self[WindowMoverKey.self] = newValue }
+    }
+}
 
 /// Hands a window's title bar the move drag (`.gesture(mover.gesture(.move))`).
 struct WindowMover {
@@ -84,9 +110,11 @@ struct FloatingWindowFrame<Window: View>: View {
                 pressAt = at
                 start = live ?? frame
             }
+            if handle == .move && d.width * d.width + d.height * d.height > 36 { WindowMoveLatch.moving() }
             let next = dragged(start ?? frame, handle, d)
             if next != live { live = next }
         }, ended: {
+            WindowMoveLatch.stopped()
             if let l = live { ended(l) }
             live = nil
             start = nil
