@@ -167,6 +167,7 @@ private struct TempoDrag: ViewModifier {
             .popover(isPresented: $showTapTempo, attachmentAnchor: .rect(.bounds), arrowEdge: TapTempoPanel.arrowEdge) {
                 TapTempoPanel().sessionScene(session).paletteScene()
             }
+            .helpTag("Tempo")
             .accessibilityElement()
             .accessibilityLabel("Tempo")
             .accessibilityValue(value)

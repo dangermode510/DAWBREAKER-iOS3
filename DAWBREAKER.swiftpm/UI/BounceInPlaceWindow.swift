@@ -84,10 +84,13 @@ struct BounceInPlaceWindow: View {
 
     private func titleBar(_ mover: WindowMover) -> some View {
         ZStack {
-            Text("Bounce In Place").font(.system(size: 16, weight: .bold)).foregroundStyle(Hardware.textPrimary)
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .padding(.horizontal, 96)
-                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 8) {
+                Text("Bounce In Place").font(.system(size: 16, weight: .bold)).foregroundStyle(Hardware.textPrimary)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .accessibilityAddTraits(.isHeader)
+                HelpButton(window: "Bounce In Place")
+            }
+            .padding(.horizontal, 96)
             HStack(spacing: 0) {
                 Button { session.cancelBounceInPlace() } label: {
                     Text("Cancel").font(.system(size: 16)).foregroundStyle(Hardware.accent)

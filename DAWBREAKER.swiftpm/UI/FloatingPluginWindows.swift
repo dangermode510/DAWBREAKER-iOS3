@@ -175,6 +175,11 @@ private struct FloatingPluginWindow: View {
                     .font(.system(size: 12, weight: .semibold)).foregroundStyle(paletteWatch.textPrimary).lineLimit(1)
                 Text(kind.label).font(.system(size: ShellType.floor, weight: .bold)).kerning(0.6).foregroundStyle(kind.tint).lineLimit(1)
             }
+            // ?: what this plug-in does and how to use it (Model/PluginHelp.swift).
+            HelpButton(name: session.pluginWindowTitle(instanceID)) { [session, instanceID] in
+                session.pluginSource(instance: instanceID).map { PluginHelp.tip($0.0, kind: $0.1) }
+                    ?? HelpTip(title: "Plug-in", text: "This plug-in is no longer on a track.")
+            }
             Spacer(minLength: 4)
             PluginPowerKey(instanceID: instanceID, tint: kind.tint, wide: wide)
             if session.hasNotesBarKey(instanceID) {

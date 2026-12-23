@@ -193,6 +193,7 @@ private struct QuickTrackHeader: View {
                 Text(onOutput ? "Stereo Out" : (track?.name ?? "—")).font(.system(size: 18, weight: .bold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
             }
             .frame(width: 170, alignment: .leading)
+            HelpButton(window: "Quick Track")
             Spacer()
             if !auxMode {
                 HStack(spacing: 2) {

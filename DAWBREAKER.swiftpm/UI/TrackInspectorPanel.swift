@@ -112,6 +112,7 @@ struct TrackInspectorPanel: View {
                     .font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
             }
             Spacer()
+            HelpButton(window: "Inspector")
             Button(action: toggleInspectorPin) {
                 Image(systemName: inspectorPinned ? "pin.fill" : "pin")
                     .font(.system(size: 14))

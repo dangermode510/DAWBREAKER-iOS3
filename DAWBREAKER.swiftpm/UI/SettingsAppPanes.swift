@@ -980,6 +980,11 @@ struct AppViewPane: View {
                     SettingsChoice(options: MIDIValueDisplay.allCases, selected: app.midiValueDisplay, label: \.rawValue) { app.midiValueDisplay = $0; session.appSettingsChanged() }
                 }
             }
+            SettingsSection(header: "Help", footer: "Help Tags: rest the pointer on a key in the control bar, the Tracks area's tools or the window keys and a short note says what it does, with its keyboard shortcut. The ? key on every plug-in window and tool window explains it: point at it, or tap it on the screen (tap anywhere to close).") {
+                SettingsRow(title: "Help Tags", last: true) {
+                    SettingsChoice(options: [true, false], selected: app.helpTags, label: { $0 ? "On" : "Off" }) { app.helpTags = $0 }
+                }
+            }
             SettingsSection(header: "Knobs", footer: "Every knob turns the same way: click (or touch) it and slide up to turn it up, down to turn it down. Hold Shift for fine adjustment. Double-tap for the default.") {
                 SettingsRow(title: "Show Knob Values", last: true) {
                     SettingsChoice(options: [true, false], selected: knobValuesAlways, label: { $0 ? "Always" : "While Turning" }) { knobValuesAlways = $0 }

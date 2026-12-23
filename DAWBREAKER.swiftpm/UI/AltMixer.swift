@@ -84,6 +84,7 @@ struct AltMixerView: View {
     private var header: some View {
         HStack(spacing: 14) {
             AltWindowTitle(title: "Mixer")
+            HelpButton(window: "Mixer")
             AltRule()
             AltSegmented(options: ["Tracks", "Returns"], selected: tab, segmentWidth: 124, height: 38) { tab = $0 }
             Spacer()

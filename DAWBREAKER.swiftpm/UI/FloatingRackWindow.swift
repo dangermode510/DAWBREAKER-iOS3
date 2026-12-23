@@ -122,6 +122,7 @@ private struct FloatingRackWindow: View {
         HStack(spacing: 8) {
             Image(systemName: "line.3.horizontal").font(.system(size: 13, weight: .bold)).foregroundStyle(paletteWatch.textSecondary)
             Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(paletteWatch.textPrimary).lineLimit(1)
+            HelpButton(window: "Efx Rack")
             Spacer(minLength: 8)
             // ⤢: the window fills the workspace; again puts it back (the docked rack's ≡).
             Button {

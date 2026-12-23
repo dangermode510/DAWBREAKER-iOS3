@@ -173,6 +173,8 @@ struct AltIconKey: View {
         .shellKeyPress()
         .accessibilityLabel(name)
         .accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
+        // The pointer resting on it says what it does (UI/HelpTip.swift).
+        .helpTag(name)
     }
 }
 
@@ -337,6 +339,7 @@ struct AltTopBar: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("All Projects")
+            .helpTag("All Projects")
             if showName {
                 Menu {
                     ProjectMenuItems(history: history, showOpen: $showOpen)
@@ -396,6 +399,7 @@ struct AltTopBar: View {
                 }
                 .shellKeyPress()
                 .accessibilityLabel(st.playing ? "Pause" : "Play")
+                .helpTag(st.playing ? "Pause" : "Play")
             }
             if plan.has(.record) {
                 Button { session.recordButton() } label: {
@@ -406,6 +410,7 @@ struct AltTopBar: View {
                 }
                 .shellKeyPress()
                 .accessibilityLabel(session.isArmed ? "Record, armed" : "Record")
+                .helpTag("Record")
                 .dawContextMenu { Button("Capture as Recording (Shift-R)") { session.captureRecording() } }
                 .tourSpot(.record)
             }
@@ -413,6 +418,7 @@ struct AltTopBar: View {
                 CaptureKey(live: session.flashbackLive) { ready in
                     AltKeyFace(width: Self.keyWidth, height: Self.keyHeight) { CaptureGlyph(ready: ready, size: 16) }
                 }
+                .helpTag("Capture")
                 .tourSpot(.capture)
             }
             if plan.has(.forward) { key("forward.fill", name: "Forward one bar") { session.nudge(bars: 1) } }
@@ -442,6 +448,7 @@ struct AltTopBar: View {
         .shellKeyPress()
         .accessibilityLabel("Playback mode")
         .accessibilityValue(mode.title)
+        .helpTag("Playback mode")
         .dawContextMenu { PlaybackModeMenuItems(session: session) }
     }
 
@@ -523,6 +530,7 @@ struct AltTopBar: View {
             }
             .accessibilityLabel("Key")
             .accessibilityValue(AltShell.keyName(k))
+            .helpTag("Key")
             // Shift is held (keyboard): drags copy. Printed on the glass, lit while held.
             ShiftReadout(live: session.copyKey, lit: AltLCD.ink(paletteWatch), size: 6)
         }
@@ -536,7 +544,7 @@ struct AltTopBar: View {
             if plan.has(.countIn) { countInKey }
             if plan.has(.metronome) { metronome }
             if plan.has(.typing) { typingKey }
-            if plan.has(.dsp) { HealthReader(clock.engineHealth) { h in DSPLoadLamp(health: h) } }
+            if plan.has(.dsp) { HealthReader(clock.engineHealth) { h in DSPLoadLamp(health: h) }.helpTag("DSP load") }
         }
     }
 
@@ -561,6 +569,7 @@ struct AltTopBar: View {
         } primaryAction: { session.toggleCountIn() }
         .accessibilityLabel("Count-in")
         .accessibilityValue(session.countInOn ? session.countIn.label : "Off")
+        .helpTag("Count-in")
     }
 
     @ViewBuilder private var countInItems: some View {
@@ -583,6 +592,7 @@ struct AltTopBar: View {
         } primaryAction: { session.toggleMetronome() }
         .accessibilityLabel("Metronome")
         .accessibilityValue(session.metronomeOn ? "On" : "Off")
+        .helpTag("Metronome")
         .tourSpot(.metronome)
     }
 
@@ -627,7 +637,7 @@ struct AltTopBar: View {
         .shellKeyPress()
         .accessibilityLabel("Musical typing")
         .accessibilityValue(on ? "On" : "Off")
-        .accessibilityHint("Caps Lock turns it on and off")
+        .helpTag("Musical typing")
         .tourSpot(.typing)
     }
 
@@ -739,6 +749,7 @@ struct AltLCDTempo: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(name)
+        .helpTag(name)
     }
 }
 
@@ -1038,6 +1049,7 @@ struct AltViewBar: View {
         .accessibilityLabel(name)
         .accessibilityValue(lit ? "Shown" : "Hidden")
         .accessibilityAddTraits(lit ? .isSelected : [])
+        .helpTag(name)
         .dawContextMenu { Text(name) }
         .tourSpot(spot)
         .opacity(visible ? 1 : 0)

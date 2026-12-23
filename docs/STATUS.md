@@ -8,6 +8,19 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-23): Help bubbles: ? keys and help tags
+
+- Every plug-in window has a round ? key beside its name. Point at it, or tap it on the screen,
+  and a bubble says what the plug-in does and how to use it: every stock instrument, MIDI FX and
+  Audio FX has its own words; another developer's plug-in shows its name and maker.
+- The tool windows have one too: Step Sequencer, Efx Rack, Quick Quantize, Strum & Expression,
+  Strip Silence, Bounce In Place, Modulation, plus Quick Track, the Library, the Inspector and the
+  Mixer. A tapped bubble stays until the next tap anywhere (or Esc).
+- Help tags: rest the pointer on a control bar key, a Tracks area tool or a window key along the
+  bottom and a short note says what it does, with its keyboard shortcut as it is set on this iPad.
+  Moving along a row shows the next one at once; pressing a key hides it. Turn them off in
+  Settings › View › Help › Help Tags. VoiceOver reads the same words as each key's hint.
+
 ## What changed (2026-12-23): Picking across tracks hides pop-up windows
 
 - Picking clips on more than one track (selection box, Shift-click) or picking several track headers

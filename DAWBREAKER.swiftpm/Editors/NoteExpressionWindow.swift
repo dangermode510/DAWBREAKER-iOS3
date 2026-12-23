@@ -173,6 +173,7 @@ struct NoteExpressionWindow: View {
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
             Text(scope).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+            HelpButton(window: "Strum & Expression")
             Spacer(minLength: 4)
             Button { session.cancelExpression() } label: {
                 Image(systemName: "xmark").font(.system(size: 12, weight: .heavy)).foregroundStyle(paletteWatch.textPrimary)

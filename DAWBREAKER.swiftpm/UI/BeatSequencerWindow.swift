@@ -140,6 +140,7 @@ private struct BeatSequencerWindow: View {
         HStack(spacing: 8) {
             Image(systemName: "line.3.horizontal").font(.system(size: 13, weight: .bold)).foregroundStyle(paletteWatch.textSecondary)
             Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(paletteWatch.textPrimary).lineLimit(1)
+            HelpButton(window: "Step Sequencer")
             Spacer(minLength: 8)
             titleKey(icon: "doc.on.doc", text: "COPY 1–2 → 3–4", name: "Copy bars 1 and 2 onto bars 3 and 4") {
                 session.copySequencerBarsForward(mainID: mainID)

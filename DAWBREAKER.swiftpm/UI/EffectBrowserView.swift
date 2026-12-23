@@ -516,6 +516,7 @@ struct BrowserPanel: View {
             Text(title).font(.system(size: back ? 22 : 26, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .accessibilityAddTraits(.isHeader)
+            HelpButton(window: "Library").padding(.leading, 4)
             Spacer(minLength: 4)
             Button { registry.rescan() } label: {
                 Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.textSecondary)

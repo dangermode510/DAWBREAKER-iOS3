@@ -757,16 +757,20 @@ struct DAWMenuOverlay: View {
     }
 }
 
-/// Installed by `.paletteScene()`: one presenter per hosted hierarchy, its overlay, and the
-/// two-finger-tap / secondary-click recognisers for context menus.
+/// Installed by `.paletteScene()`: one presenter per hosted hierarchy, its overlay, the
+/// two-finger-tap / secondary-click recognisers for context menus, and the help bubble.
 struct DAWMenuHost: ViewModifier {
     @StateObject private var presenter = DAWMenuPresenter()
+    /// The help bubble (UI/HelpTip.swift) draws in the same space, under an open menu.
+    @StateObject private var helpTips = HelpTipCenter()
 
     func body(content: Content) -> some View {
         content
             .environment(\.dawMenuPresenter, presenter)
+            .environment(\.helpTipCenter, helpTips)
             .coordinateSpace(name: DAWMenuPresenter.space)
             .background(DAWMenuGestureBridge(presenter: presenter).accessibilityHidden(true))
+            .overlay { HelpTipOverlay(center: helpTips) }
             .overlay { DAWMenuOverlay(presenter: presenter) }
     }
 }

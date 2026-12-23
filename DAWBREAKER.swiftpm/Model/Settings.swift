@@ -567,6 +567,9 @@ final class AppSettings: ObservableObject {
     @Published var cmdReadout: Bool { didSet { save("cmdReadout", cmdReadout); CmdReadout.shared.on = cmdReadout } }
     /// Settings › General › Smoothness › Lag Finder (UI/LagFinder.swift): off by default.
     @Published var lagFinder: Bool { didSet { save("lagFinder", lagFinder) } }
+    /// Settings › App › View › Help Tags (UI/HelpTip.swift): a key's help shows while the pointer
+    /// rests on it. On by default; the ? keys work either way.
+    @Published var helpTags: Bool { didSet { save("helpTags", helpTags) } }
     /// Settings › App › View › Audio Edits (Model/ClipZeroCrossing.swift): off by default.
     @Published var snapToZeroCrossings: Bool { didSet { save("snapToZeroCrossings", snapToZeroCrossings) } }
     // Export (Export Mix window, the Projects deck's DUB): WAV 24-bit at the project rate by default.
@@ -663,6 +666,7 @@ final class AppSettings: ObservableObject {
         rightClickAudioTool = rightTool("rightClickAudioTool", .audioEditor)
         lagFinder = bool("lagFinder", false)
         snapToZeroCrossings = bool("snapToZeroCrossings", false)
+        helpTags = bool("helpTags", true)
         exportOptions = (d.data(forKey: AppSettings.prefix + "exportOptions")).flatMap { try? JSONDecoder().decode(ExportOptions.self, from: $0) } ?? ExportOptions()
         autoCrossfadeMs = min(max(double("autoCrossfadeMs", 0), 0), 50)
         shortcutOverrides = (d.data(forKey: AppSettings.prefix + "shortcutOverrides")).flatMap { try? JSONDecoder().decode([String: KeyChord].self, from: $0) } ?? [:]

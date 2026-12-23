@@ -139,6 +139,7 @@ struct QuickQuantizeWindow: View {
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
             Text(scope).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+            HelpButton(window: "Quick Quantize")
             Spacer(minLength: 4)
             Button { session.cancelQuickQuantize() } label: {
                 Image(systemName: "xmark").font(.system(size: 12, weight: .heavy)).foregroundStyle(paletteWatch.textPrimary)
