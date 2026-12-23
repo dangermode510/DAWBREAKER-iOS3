@@ -1878,6 +1878,18 @@ enum SelfTest {
         check(Session.regionsTouched(by: RubberBand(startBeat: 6.25, endBeat: 7.75, startY: 0, endY: 200), lanes: gLanes).isEmpty,
               "R DRAG-SELECT: a box in the gap between regions must select nothing")
         s.edit("Self-test drag-select") { $0.tracks.append(ga); $0.tracks.append(gb) }
+        // The box never moves the focused track while it is out (that scrolled the rows and
+        // opened windows under it); the lift does, to the track of the top-left clip it touched.
+        s.select(s.project.master.id)
+        let focusBefore = s.selectedChannelID
+        s.updateRubberBand(RubberBand(startBeat: 1, endBeat: 3, startY: 0, endY: 1_000_000), keeping: [])
+        let lead = s.rubberBandLead
+        let heldDuringDrag = s.selectedChannelID == focusBefore && lead != nil
+        let leadTrack = lead.flatMap { l in s.project.tracks.first { $0.region(l) != nil }?.id }
+        s.endRubberBand()
+        check(heldDuringDrag && s.rubberBandLead == nil
+              && (!AppSettings.shared.selectTrackOnRegionSelection || s.selectedChannelID == leadTrack),
+              "R DRAG-SELECT: the box must leave the focused track alone until the finger lifts, then focus the first clip's track")
         s.selectedRegionIDs = [r1.id, r3.id]; s.selectedRegionID = r1.id
         check(s.groupSelection(containing: r1.id) == [r1.id, r3.id] && s.groupSelection(containing: r2.id) == nil,
               "R DRAG-SELECT: only a region inside the selection drags the group")

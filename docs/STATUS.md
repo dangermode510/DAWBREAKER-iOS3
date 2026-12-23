@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-23): Drag-select stays put until it reaches an edge
+
+- Dragging a selection box over clips in the Tracks area no longer scrolls the screen or opens
+  windows while the box is out. The rows only scroll when the finger or pointer goes past an edge.
+- The track of the first clip in the box becomes the selected track when you let go, and its
+  windows open then (only when every picked clip sits on that one track).
+
 ## What changed (2026-12-23): Undo after a MIDI recording leaves no empty clip
 
 - Undo right after recording MIDI now takes the whole take back, the clip it made included. Before,

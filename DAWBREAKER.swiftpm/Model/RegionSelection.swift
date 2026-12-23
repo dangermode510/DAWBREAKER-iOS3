@@ -120,22 +120,29 @@ extension Session {
         setKeyFocus(.tracks)
         selectedRegionIDs = all
         selectedRegionID = single
-        if let first = hits.first, let t = project.tracks.first(where: { $0.region(first) != nil }) {
-            // Settings › App › General › Select Track on Region Selection; a box across tracks
-            // pops up no windows (Model/TrackWindows.swift).
-            selectTrackForRegion(t.id, bringWindows: regionPickShowsWindows(all))
-        }
+        // The focused track and its windows wait for the lift (`endRubberBand`): moving the focus
+        // here scrolled the rows to it and opened windows that shrank the Tracks area, so the box
+        // (held in song terms) grew, touched more, moved the focus again and ran off on its own.
+        // While the box is out, only a finger past an edge scrolls (Model/EdgeScroll.swift).
+        rubberBandLead = hits.first
     }
 
-    /// The finger lifted: the box goes, the selection stays.
+    /// The finger lifted: the box goes, the selection stays, and the track of the top-left clip it
+    /// touched becomes the focus (Settings › App › General › Select Track on Region Selection; a
+    /// box across tracks pops up no windows, Model/TrackWindows.swift).
     func endRubberBand() {
         if rubberBand != nil, selectedRegionIDs.count > 1 { flash("\(selectedRegionIDs.count) REGIONS SELECTED") }
         rubberBand = nil
+        guard let lead = rubberBandLead else { return }
+        rubberBandLead = nil
+        guard selectedRegionIDs.contains(lead), let t = project.tracks.first(where: { $0.region(lead) != nil }) else { return }
+        selectTrackForRegion(t.id, bringWindows: regionPickShowsWindows(selectedRegionIDs))
     }
 
     /// Two fingers took over (a scroll): no box, and the selection goes back to what it was.
     func cancelRubberBand(restoring base: Set<UUID>) {
         rubberBand = nil
+        rubberBandLead = nil
         selectedRegionIDs = base
         selectedRegionID = base.first
     }

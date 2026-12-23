@@ -1026,6 +1026,9 @@ final class Session: ObservableObject {
     /// The selection a drag-select started from (Shift keeps it), and whether a scroll took over.
     var rubberBandBase: Set<UUID>? = nil
     var rubberBandCancelled = false
+    /// The top-left clip the drag-select box touches; its track takes the focus when the finger
+    /// lifts, never during the drag (Model/RegionSelection.swift › endRubberBand). Not published.
+    var rubberBandLead: UUID? = nil
     /// The drag-select running on the lanes (Pointer box or Marquee), kept in song terms so the
     /// lanes can scroll under it at an edge (Model/EdgeScroll.swift). Not published.
     var laneSelect: LaneSelect? = nil

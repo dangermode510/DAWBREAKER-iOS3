@@ -1,3 +1,6 @@
+## Drag-select stays put until it reaches an edge
+- **Next build:** Model/RegionSelection.swift `updateRubberBand` no longer calls `selectTrackForRegion` on each step: a focus change mid-drag fired TracksAreaView's keepFocusInView glide and popped the track's windows (shrinking the rows), and the box, held in song terms, grew under the finger, picked more and moved the focus again. It now stores `Session.rubberBandLead` (top-left clip touched); `endRubberBand` focuses its track and brings windows on lift; `cancelRubberBand` clears it. Edge scrolling (Model/EdgeScroll.swift) unchanged. Self-test R DRAG-SELECT focus line. Untested on iPad.
+
 ## Undo after a MIDI recording leaves no empty clip
 - **Next build:** Model/Session+Record.swift `takeRegion` pushes the take's "Record" undo step BEFORE adding the new clip (it was pushed after, so the snapshot held an empty one-bar clip); a take into an existing clip (Merge / Replace) pushes one step on its first write (`Session.takeUndoMarked`, reset by the Record key and R arm). Check: tools/recordundo.
 
