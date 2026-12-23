@@ -77,11 +77,26 @@ extension Session {
         }
     }
 
+    /// Clips or tracks picked together across tracks: the selection comes first, so every pop-up
+    /// window (plug-ins, the floating FX rack, the Step Sequencer) is put away. Only hidden:
+    /// they stay open on their tracks and come back when one track is focused again.
+    func putTrackWindowsAway() {
+        if windowTrackID != nil { windowTrackID = nil }
+        if rackFloating, openRackChannelID != nil { openRackChannelID = nil }
+    }
+
     /// Opening a plug-in that sits on another track (a mixer strip's slot): that track takes
     /// the focus first, so its window opens among its own.
     func focusOwner(ofPlugin instanceID: UUID) {
         guard let owner = pluginPlace(instanceID)?.channelID, owner != windowTrackID else { return }
-        select(owner)
+        focusForWindow(owner)
+    }
+
+    /// A window opened on `id` by hand: that track takes the focus and its windows show, even
+    /// while several tracks are picked (a window asked for is never put away).
+    func focusForWindow(_ id: UUID) {
+        select(id)
+        if windowTrackID != id { windowTrackID = id; showTrackWindows(of: id) }
     }
 
     // MARK: The floating FX rack, per track

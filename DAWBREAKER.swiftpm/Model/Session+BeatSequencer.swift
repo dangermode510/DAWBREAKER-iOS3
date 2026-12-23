@@ -1081,7 +1081,7 @@ extension Session {
     func openSequencerWindow(_ mainID: UUID) {
         guard project.track(mainID)?.sequencer != nil else { return }
         popUpsHidden = false                 // hidden pop-up windows (Shift-V) come back with it
-        if windowTrackID.flatMap({ project.sequencerMainID(for: $0) }) != mainID { select(mainID) }
+        if windowTrackID.flatMap({ project.sequencerMainID(for: $0) }) != mainID { focusForWindow(mainID) }
         if !trackWindows.sequencers.contains(mainID), var f = sequencerWindowFrame(mainID) {
             f.size.width = BeatWindowGeometry.twoBarWidth
             trackWindows.sequencerFrames[mainID] = f

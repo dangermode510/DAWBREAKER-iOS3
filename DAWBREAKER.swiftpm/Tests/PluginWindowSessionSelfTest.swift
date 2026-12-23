@@ -307,12 +307,15 @@ import Foundation
         check(!s.regionPickBringsWindows(a1.id, adding: true), "R TRACK WINDOWS: adding a clip on another track is a cross-track pick")
         s.selectTrackForRegion(vox.id, bringWindows: s.regionPickBringsWindows(a1.id, adding: true))
         s.toggleRegionInSelection(a1.id)
-        check(s.selectedChannelID == vox.id && s.windowTrackID == keys.id,
-              "R TRACK WINDOWS: clips picked together across tracks pop up no windows")
+        check(s.selectedChannelID == vox.id && s.windowTrackID == nil && s.shownPluginWindows.isEmpty,
+              "R TRACK WINDOWS: clips picked together across tracks put every pop-up window away")
         // Grabbing a clip of that selection (a drag) keeps them away too.
         check(!s.regionPickBringsWindows(m1.id, adding: false), "R TRACK WINDOWS: a drag of a cross-track selection pops up no windows")
         // A clip outside the selection picked on its own: its track's windows still come.
         check(s.regionPickBringsWindows(m2.id, adding: false), "R TRACK WINDOWS: a clip picked on its own brings its track's windows")
+        s.selectTrackForRegion(keys.id, bringWindows: true)
+        check(s.windowTrackID == keys.id, "R TRACK WINDOWS: a pick back on one track brings its windows back")
+        s.selectTrackForRegion(vox.id, bringWindows: false)
 
         // Mute from the region menu on one clip of the selection: every picked clip, one undo.
         s.toggleRegionInSelection(m2.id)

@@ -27,10 +27,11 @@ extension Session {
     }
 
     /// A region on `trackID` was picked (tap, drag, rubber band). `bringWindows` false when the
-    /// pick is part of clips picked together across tracks: the focus moves, no window pops up.
-    /// A later plain pick on the same track brings its windows then.
+    /// pick is part of clips picked together across tracks: the focus moves and every pop-up
+    /// window is put away. A later plain pick on one track brings its windows back.
     func selectTrackForRegion(_ trackID: UUID, bringWindows: Bool = true) {
         inspectorPage = .region
+        if !bringWindows { putTrackWindowsAway() }
         guard AppSettings.shared.selectTrackOnRegionSelection else { return }
         if selectedChannelID == trackID, !bringWindows || windowTrackID == trackID { return }
         select(trackID, bringWindows: bringWindows)

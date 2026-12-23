@@ -42,7 +42,9 @@ final class Session: ObservableObject {
     /// Every change arms an autosave (Model/Session+Files.swift › projectChanged).
     var project: Project { didSet { projectChanged() } }   // set only by Session (Model/Session*.swift)
     @Published var structureVersion = 0   // set only by Session (Model/Session*.swift)
-    @Published var selectedChannelID: UUID? { didSet { if let id = selectedChannelID, !holdsTrackWindows { windowTrackID = id } } }
+    @Published var selectedChannelID: UUID? {
+        didSet { if let id = selectedChannelID, !holdsTrackWindows, selectedTrackIDs.count < 2 { windowTrackID = id } }
+    }
     /// Exact channel set held by the global Solo Clear / Recall key; retained between presses.
     var soloRecallIDs: Set<UUID> = []
     /// Set only inside `select(_:bringWindows:)`: the focus moves, the windows stay with the track they show.
@@ -252,7 +254,14 @@ final class Session: ObservableObject {
     }
     /// Tracks picked together (Shift-tap on track headers, Model/TrackSelection.swift); empty =
     /// just `selectedChannelID`. When not empty it always holds `selectedChannelID`.
-    @Published var selectedTrackIDs: Set<UUID> = []
+    /// Several tracks picked put every pop-up window away; back to one, the focused track's return
+    /// (Model/Session+TrackWindows.swift › putTrackWindowsAway).
+    @Published var selectedTrackIDs: Set<UUID> = [] {
+        didSet {
+            if selectedTrackIDs.count > 1 { if oldValue.count < 2 { putTrackWindowsAway() } }
+            else if oldValue.count > 1, let id = selectedChannelID { windowTrackID = id; showTrackWindows(of: id) }
+        }
+    }
     /// Where a Shift-tap range on the track headers starts: the last header tapped plainly.
     var trackSelectionAnchor: UUID? = nil
     /// Select mode (the Select key in the Tracks area's function buttons): taps add tracks and
@@ -829,19 +838,22 @@ final class Session: ObservableObject {
         structureVersion += 1
     }
 
-    /// `bringWindows` false: clips picked together across tracks move the focus without popping
-    /// up that track's windows (Model/TrackWindows.swift, `regionPickShowsWindows`).
+    /// `bringWindows` false: clips picked together across tracks move the focus and put every
+    /// pop-up window away (Model/TrackWindows.swift, `regionPickShowsWindows`).
     func select(_ channelID: UUID?, bringWindows: Bool = true) {
         // A multi-track selection stays while the focus moves inside it; anything else ends it.
         if let channelID, selectedTrackIDs.contains(channelID) {} else if !selectedTrackIDs.isEmpty { selectedTrackIDs = [] }
-        holdsTrackWindows = !bringWindows
+        // Several tracks picked: the selection comes first, no pop-up window shows.
+        let popUps = bringWindows && selectedTrackIDs.count < 2
+        holdsTrackWindows = !popUps
         selectedChannelID = channelID
         holdsTrackWindows = false
+        if !popUps { putTrackWindowsAway() }
         if let channelID { loadDeferredPlugins(channelID) }
         // Every track keeps its own windows: the focused track's plug-in windows, floating FX
         // rack and Step Sequencer window show, the others are put away (Model/Session+TrackWindows.swift).
         if let channelID {
-            if bringWindows { showTrackWindows(of: channelID) }
+            if popUps { showTrackWindows(of: channelID) }
             // The Editors pane follows the selected track too (Model/SelectionLinks.swift).
             // A cross-track region pick changes focus before its region is added to the
             // selection. Clearing the old editor region here would discard that selection.

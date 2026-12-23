@@ -82,7 +82,7 @@ struct TrackWindows: Codable, Equatable {
 
     /// A clip picked in the Tracks area (tap, Shift-click, drag, selection box) brings its
     /// track's windows only when every picked clip sits on that one track. Clips picked
-    /// together across tracks leave the windows as they are: none pops up, none goes away.
+    /// together across tracks put every pop-up window away (Session.putTrackWindowsAway).
     /// `picked`: the clips selected once the pick lands; `trackOf`: the track holding a clip.
     static func regionPickShowsWindows(picked: Set<UUID>, trackOf: (UUID) -> UUID?) -> Bool {
         var first: UUID?

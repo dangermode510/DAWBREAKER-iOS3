@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-23): Picking across tracks hides pop-up windows
+
+- Picking clips on more than one track (selection box, Shift-click) or picking several track headers
+  now hides every pop-up window: plug-in windows, the floating Efx Rack and the Step Sequencer.
+  They stay open and come back as soon as one track is picked again.
+- Opening a plug-in or the Step Sequencer by hand still shows it while several tracks are picked.
+
 ## What changed (2026-12-23): Drag-select stays put until it reaches an edge
 
 - Dragging a selection box over clips in the Tracks area no longer scrolls the screen or opens

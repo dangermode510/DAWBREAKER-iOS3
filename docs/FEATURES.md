@@ -1,3 +1,6 @@
+## Picking across tracks hides pop-up windows
+- **Next build:** Model/Session+TrackWindows.swift `putTrackWindowsAway` (windowTrackID nil, floating rack hidden; nothing closes) runs when `select(_:bringWindows: false)` / `selectTrackForRegion(_:bringWindows: false)` (clips across tracks) or `selectedTrackIDs` grows past one; `selectedChannelID` no longer moves `windowTrackID` while several tracks are picked; back to one track shows its windows. `focusForWindow` (plug-in open via `focusOwner`, `openSequencerWindow`) always shows the window asked for. Self-test R TRACK WINDOWS lines updated. Untested on iPad.
+
 ## Drag-select stays put until it reaches an edge
 - **Next build:** Model/RegionSelection.swift `updateRubberBand` no longer calls `selectTrackForRegion` on each step: a focus change mid-drag fired TracksAreaView's keepFocusInView glide and popped the track's windows (shrinking the rows), and the box, held in song terms, grew under the finger, picked more and moved the focus again. It now stores `Session.rubberBandLead` (top-left clip touched); `endRubberBand` focuses its track and brings windows on lift; `cancelRubberBand` clears it. Edge scrolling (Model/EdgeScroll.swift) unchanged. Self-test R DRAG-SELECT focus line. Untested on iPad.
 
