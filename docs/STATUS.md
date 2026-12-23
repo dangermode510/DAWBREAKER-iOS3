@@ -48,6 +48,21 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
   arrow on a flat key: it points right while the stack is folded and turns down as it opens, on
   the same spring as the tracks sliding out. The mixer's folder key uses the same arrow.
 
+## What changed (2026-12-23): Artist vocal presets on the classic recording chain
+
+- The artist-style vocal presets (the eight artist leads in VOCALS and all eighteen in
+  VOCALS · SIGNATURE) are rebuilt on the classic vocal recording chain: VINTAGE CONSOLE EQ as the
+  class-A preamp and EQ, then OPTICAL (the tube optical compressor), then the FET and / or OPTO
+  leveler each style calls for, then CONSOLE E as the console channel for the final filtering,
+  mud cut, presence and air.
+- Hard rap styles drive the preamp into its transformers and lean on the FET (every ratio button
+  in on the loudest); smooth R&B and airy styles use slow optical settings into the leveler;
+  polished pop and melodic styles run the FET into the leveler. Each keeps its tuning, de-esser,
+  saturation, modulation, delays and reverb.
+- Every chain is level-matched: each compressor gives back what it takes and CONSOLE E trims the
+  rest, so a vocal comes out at the level it went in (within about 0.3 dB at −18 dBFS on a sung
+  lead). Pick one in Library › Audio Patches › Factory.
+
 ## What changed (2026-12-23): Help bubbles: ? keys and help tags
 
 - Every plug-in window has a round ? key beside its name. Point at it, or tap it on the screen,

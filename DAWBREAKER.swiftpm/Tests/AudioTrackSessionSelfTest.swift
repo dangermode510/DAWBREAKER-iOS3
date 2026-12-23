@@ -111,17 +111,26 @@ import Foundation
               expansion.filter { $0.folder == "VOCALS · AD-LIBS" }.count == 15 &&
               expansion.filter { $0.folder == "VOCALS · CREATIVE" }.count == 25,
               "R AUDIO TRACK: exactly 100 expansion patches with the requested genre split")
-        // The signature styles: eighteen, each built from a vintage EQ, a vintage compressor, the
-        // de-esser and a reverb or delay, in their own folder.
+        // The signature styles: eighteen, in their own folder. They and the eight artist leads are
+        // built on the classic recording chain, in order: VINTAGE CONSOLE EQ (class-A pre), OPTICAL,
+        // the FET and / or OPTO, CONSOLE E; then the de-esser and a reverb or delay.
         let signature = FactoryChains.signatureStyles
-        let vintageEQ: Set<String> = ["danger.studiotubeeq", "danger.studioconsoleeq", "danger.studiographiceq"]
-        let vintageComp: Set<String> = ["danger.fet", "danger.opto", "danger.vca", "danger.redcomp", "danger.buscomp"]
+        let artistIDs: Set<String> = ["vox.gunna", "vox.thug", "vox.future", "vox.don", "vox.chris", "vox.laroi", "vox.yeat", "vox.sza"]
+        let artists = FactoryChains.stockVocals.filter { artistIDs.contains($0.id) } + signature
         let space: Set<String> = ["danger.halo", "danger.studiotapedelay", "danger.studiostereodelay"]
+        func classicChain(_ c: FactoryChain) -> Bool {
+            let types = c.modules.map(\.typeID)
+            guard let pre = types.firstIndex(of: "danger.studioconsoleeq"), let optical = types.firstIndex(of: "danger.optical"),
+                  let strip = types.firstIndex(of: "danger.consoleechannel") else { return false }
+            let levelers = types.indices.filter { types[$0] == "danger.fet" || types[$0] == "danger.opto" }
+            return pre < optical && !levelers.isEmpty && levelers.allSatisfy { optical < $0 && $0 < strip }
+                && types.contains("danger.studiodeesser") && types.contains { space.contains($0) }
+        }
         check(signature.count == 18 && Set(signature.map(\.id)).count == 18 && signature.allSatisfy { $0.folder == "VOCALS · SIGNATURE" }
-              && signature.allSatisfy { c in c.modules.contains { vintageEQ.contains($0.typeID) } && c.modules.contains { vintageComp.contains($0.typeID) }
-                  && c.modules.contains { $0.typeID == "danger.studiodeesser" } && c.modules.contains { space.contains($0.typeID) } }
               && FactoryChains.audioPatchChains.filter { $0.folder == "VOCALS · SIGNATURE" }.count == 18,
-              "R AUDIO TRACK: 18 signature vocal styles, each a vintage EQ, a vintage compressor, de-esser and space")
+              "R AUDIO TRACK: 18 signature vocal styles in their own folder")
+        check(artists.count == 26 && artists.allSatisfy(classicChain),
+              "R AUDIO TRACK: every artist vocal style runs class-A pre, OPTICAL, FET / OPTO, CONSOLE E, de-esser and space, in that order")
         for chain in vocalPatches + signature {
             let rack = chain.audioPatch.rack
             check(rack.efxLoaded.isEmpty && rack.quickLoaded.count == chain.modules.count,
