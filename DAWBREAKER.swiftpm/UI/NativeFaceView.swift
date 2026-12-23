@@ -1,0 +1,452 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Combine
+import SwiftUI
+import UIKit
+
+// MARK: - A native plug-in face in its plug-in window
+//
+// The face's engine (Model/NativeFace.swift) builds the scene; this view draws its shapes on the
+// Metal renderer (Graphics/MetalCanvas.swift), its text above them, and passes touches back. It
+// drives the same `PluginFaceSource` as the web faces (UI/PluginFaceSources.swift): parameters,
+// one undo step per touch, the slot's input and output for the display. Choice chips, foot-row
+// menus, the preset name and the options key open the system's menus (frosted glass) from real
+// buttons laid over them. A face nobody can see does no work; one behind another window works
+// less often (`PluginFacePace`).
+
+enum NativeFaces {
+    /// The faces built natively so far; the rest still open on their web faces.
+    static func design(_ name: String, sampleRate: Double) -> FaceDesign? {
+        let n = name.uppercased()
+        return DynamicsFaces.make(n) ?? SpectrumFaces.make(n, maths: maths(sampleRate: sampleRate))
+    }
+    static func has(_ name: String) -> Bool {
+        let n = name.uppercased()
+        return DynamicsFaces.names.contains(n) || SpectrumFaces.names.contains(n)
+    }
+
+    /// The plug-ins' own curves for the spectrum faces to draw.
+    private static func maths(sampleRate: Double) -> SpectrumMaths {
+        let rate = sampleRate > 0 ? sampleRate : 48_000
+        return SpectrumMaths(
+            eqBand: { b, f, g, q, hz in TruePhaseEQ.bandDB(b, f: f, g: g, q: q, hz: hz, sampleRate: rate) },
+            resonators: { p in Resonance.pitches { i in p.value(Resonance.params[i].spec.id.rawValue) }.map(Resonance.hz) },
+            formantTilt: { tilt, hz in VocalFormant.tiltDB(tilt, hz: hz) })
+    }
+}
+
+/// A stock Audio FX on its native face (same sample import and drop as its web face).
+struct NativeKitFace: View {
+    @EnvironmentObject private var session: Session
+    let instance: KitInstance
+
+    var body: some View {
+        NativeFaceRepresentable(make: { [instance] in KitFaceSource(instance) }, session: session)
+            .background(Color(.sRGB, red: FaceTone.base.r, green: FaceTone.base.g, blue: FaceTone.base.b))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(instance.definition.name)
+    }
+}
+
+private struct NativeFaceRepresentable: UIViewRepresentable {
+    let make: @MainActor () -> PluginFaceSource
+    let session: Session
+
+    func makeUIView(context: Context) -> NativeFaceHostView {
+        let source = make()
+        let design = NativeFaces.design(source.faceName, sampleRate: source.faceRate) ?? DynamicsFaces.make("COMPRESSOR")!
+        return NativeFaceHostView(source: source, design: design, session: session)
+    }
+    func updateUIView(_ view: NativeFaceHostView, context: Context) {}
+    static func dismantleUIView(_ view: NativeFaceHostView, coordinator: Void) { view.stop() }
+}
+
+/// The plug-in's parameters as the face reads them: the specs, and the values as they stood when
+/// the host last read them (`refresh`, main thread, before every scene).
+final class NativeFaceParams: FaceParams {
+    private var specs: [String: ParameterSpec] = [:]
+    private var values: [String: Double] = [:]
+
+    init(_ specs: [ParameterSpec]) {
+        for s in specs { self.specs[s.id.rawValue] = s }
+    }
+
+    @MainActor func refresh(_ source: PluginFaceSource) {
+        for (id, s) in specs { values[id] = source.faceValue(s) }
+    }
+
+    func spec(_ id: String) -> ParameterSpec? { specs[id] }
+    func has(_ id: String) -> Bool { specs[id] != nil }
+    func norm(_ id: String) -> Double { specs[id].map { $0.normalized(value(id)) } ?? 0 }
+    func value(_ id: String) -> Double { values[id] ?? specs[id]?.defaultValue ?? 0 }
+    func range(_ id: String) -> ClosedRange<Double> { specs[id].map { $0.minimum...$0.maximum } ?? 0...1 }
+    func text(_ id: String) -> String {
+        guard let s = specs[id] else { return "" }
+        return s.formatted(value(id)).replacingOccurrences(of: "-", with: "−").replacingOccurrences(of: " %", with: "%")
+    }
+    func choices(_ id: String) -> [String]? {
+        guard let s = specs[id], s.unit == .steps || (!s.stepNames.isEmpty && s.unit != .toggle) else { return nil }
+        return PluginFaceBinding.choiceNames(s)
+    }
+    func isSwitch(_ id: String) -> Bool { specs[id]?.isSwitch ?? false }
+    func label(_ id: String) -> String { specs[id]?.label ?? id }
+
+    /// The value a travel (0…1) or a value lands on, kept here at once so the next scene shows it.
+    func take(_ id: String, norm t: Double? = nil, value v: Double? = nil) -> (ParameterSpec, Double)? {
+        guard let s = specs[id] else { return nil }
+        let x = t.map { s.denormalized($0) } ?? s.clamped(v ?? s.defaultValue)
+        values[id] = x
+        return (s, x)
+    }
+}
+
+final class NativeFaceHostView: UIView {
+    private let source: PluginFaceSource
+    private let engine: NativeFaceEngine
+    private weak var session: Session?
+    private let params: NativeFaceParams
+    private let metal = MetalDrawView()
+    private let words = NativeFaceText()
+    private var link: CADisplayLink?
+    private let feed = FaceFeed()
+    private var history: FaceHistory { feed.history }
+    /// The face draws the spectrum and the plug-in's own numbers (FaceFed).
+    private let fed: Bool
+    private var input: StereoFieldRing?
+    private var output: StereoFieldRing?
+    private var inMark = -1, outMark = -1
+    private let inBuf: UnsafeMutablePointer<Float>
+    private let outBuf: UnsafeMutablePointer<Float>
+    private var changes: AnyCancellable?
+    private var dirty = true
+    private var touching = 0
+    private var lastTime: CFTimeInterval = 0
+    private var beat = 0, pace = 1
+    private var menuKeys: [UIButton] = []
+    private var menuKeyRects: [CGRect] = []
+
+    init(source: PluginFaceSource, design: FaceDesign, session: Session) {
+        self.source = source
+        self.engine = NativeFaceEngine(design: design)
+        self.session = session
+        self.params = NativeFaceParams(source.faceSpecs)
+        fed = design is FaceFed
+        inBuf = .allocate(capacity: 2 * StereoFieldRing.capacity)
+        outBuf = .allocate(capacity: 2 * StereoFieldRing.capacity)
+        super.init(frame: .zero)
+        isMultipleTouchEnabled = false
+        clipsToBounds = true
+        addSubview(metal)
+        words.isUserInteractionEnabled = false
+        words.backgroundColor = .clear
+        words.isOpaque = false
+        words.contentMode = .redraw
+        addSubview(words)
+        engine.reduceMotion = UIAccessibility.isReduceMotionEnabled
+        if let d = design as? DynamicsFace { d.history = feed.history }
+        if let d = design as? FaceFed {
+            d.feed = feed
+            feed.spectrumOfInput = SpectrumFaces.readsInput(design.name)
+        }
+        feed.spectrum.setRate(source.faceRate)
+        history.setRate(source.faceRate)
+        if let rings = source.faceTap?.open() {
+            input = rings.input
+            output = rings.output
+        }
+        changes = source.faceChanges.sink { [weak self] _ in self?.dirty = true }
+        metal.build = { [weak self] size in self?.drawList(size) ?? DrawList<Color>() }
+        let l = CADisplayLink(target: self, selector: #selector(frame(_:)))
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+        l.add(to: .main, forMode: .common)
+        link = l
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    deinit {
+        inBuf.deallocate()
+        outBuf.deallocate()
+    }
+
+    func stop() {
+        link?.invalidate()
+        link = nil
+        changes = nil
+        if input != nil { source.faceTap?.close() }
+        input = nil
+        output = nil
+        while touching > 0 { touching -= 1; source.faceEnd() }
+        source.faceClosed()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        metal.frame = bounds
+        words.frame = bounds
+        dirty = true
+        redraw()
+    }
+
+    // MARK: Each frame
+
+    @objc private func frame(_ l: CADisplayLink) {
+        guard window != nil, !isHidden, alpha > 0.01 else { lastTime = 0; return }
+        if beat % 6 == 0 { pace = facePace() }
+        beat += 1
+        guard pace > 0, beat % pace == 0 else { return }
+        let dt = lastTime > 0 ? min(max(l.timestamp - lastTime, 0), 0.1) : 0
+        lastTime = l.timestamp
+        if engine.animating { engine.step(dt); dirty = true }
+        let before = history.version
+        if let input {
+            let a = input.copyNew(since: &inMark, into: inBuf, maxPairs: StereoFieldRing.capacity)
+            var b = 0
+            if let output { b = output.copyNew(since: &outMark, into: outBuf, maxPairs: StereoFieldRing.capacity) }
+            history.push(input: inBuf, inputPairs: a, output: outBuf, outputPairs: b)
+            if fed {
+                let seen = feed.spectrum.version
+                if feed.spectrumOfInput || output == nil { feed.spectrum.push(inBuf, count: a) } else { feed.spectrum.push(outBuf, count: b) }
+                if feed.spectrum.version != seen { dirty = true }
+            }
+        }
+        if fed {
+            let m = source.faceMeters ?? []
+            let r = source.faceReduction
+            if m != feed.meters || r != feed.reduction { feed.meters = m; feed.reduction = r; dirty = true }
+            if beat % 6 == 0, let c = source.faceCurve, c != feed.curve { feed.curve = c; dirty = true }
+        }
+        if history.version != before || source.faceAutomated { dirty = true }
+        if beat % 6 == 0 {
+            source.faceTick()
+            if let s = session, let id = source.faceSlot(in: s) {
+                let on = !(s.project.allChannels.lazy.compactMap { $0.rack.slot(withInstance: id)?.slot.bypassed }.first ?? false)
+                if on != engine.slotOn { engine.slotOn = on; dirty = true }
+            }
+        }
+        redraw()
+    }
+
+    private func redraw() {
+        guard dirty, bounds.width > 1, bounds.height > 1 else { return }
+        dirty = false
+        metal.setNeedsLayout()
+    }
+
+    private func drawList(_ size: CGSize) -> DrawList<Color> {
+        if touching == 0 { params.refresh(source) }
+        let s = engine.scene(size, params)
+        if words.texts != s.texts {
+            words.texts = s.texts
+            words.setNeedsDisplay()
+        }
+        syncMenuKeys(size)
+        var out = DrawList<Color>()
+        for l in s.shapes.layers {
+            var m = DrawLayer<Color>(Color(.sRGB, red: l.paint.r, green: l.paint.g, blue: l.paint.b, opacity: l.paint.a), l.mode, clip: l.clip)
+            m.rects = l.rects
+            m.ellipses = l.ellipses
+            m.strips = l.strips
+            m.lines = l.lines
+            out.add(m)
+        }
+        return out
+    }
+
+    // MARK: Touches
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let t = touches.first else { return }
+        apply(engine.press(t.location(in: self), size: bounds.size, p: params, time: t.timestamp))
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let t = touches.first else { return }
+        apply(engine.move(t.location(in: self), size: bounds.size, p: params))
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let t = touches.first else { return }
+        apply(engine.release(t.location(in: self), size: bounds.size, p: params))
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let t = touches.first else { return }
+        apply(engine.release(t.location(in: self), size: bounds.size, p: params))
+    }
+
+    override var canBecomeFirstResponder: Bool { true }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if presses.contains(where: { $0.key?.keyCode == .keyboardEscape }), engine.hudIndex != nil {
+            engine.dismiss()
+            dirty = true
+            return
+        }
+        super.pressesBegan(presses, with: event)
+    }
+
+    private func apply(_ events: [FaceEvent]) {
+        for e in events {
+            switch e {
+            case .begin:
+                touching += 1
+                source.faceBegin()
+            case .end:
+                if touching > 0 { touching -= 1; source.faceEnd() }
+                PluginKeyboard.mayHaveTaken()
+            case .set(let id, let t):
+                if let (spec, v) = params.take(id, norm: t) { source.faceSet(spec, v) }
+            case .setValue(let id, let v):
+                if let (spec, x) = params.take(id, value: v) { source.faceSet(spec, x) }
+            case .reset(let id):
+                if let (spec, x) = params.take(id) { source.faceSet(spec, x) }
+            case .undo:
+                session?.undo()
+            case .redo:
+                session?.redo()
+            case .presetPrevious:
+                stepPreset(-1)
+            case .presetNext:
+                stepPreset(1)
+            case .power:
+                togglePower()
+            case .menu, .presetMenu, .options:
+                // Opened by the real menu buttons laid over these keys (syncMenuKeys).
+                break
+            }
+        }
+        dirty = true
+        redraw()
+    }
+
+    private func togglePower() {
+        guard let s = session, let id = source.faceSlot(in: s) else { return }
+        for c in s.project.allChannels {
+            if let f = c.rack.slot(withInstance: id) { s.setBypass(channelID: c.id, at: f.index, !f.slot.bypassed); return }
+        }
+    }
+
+    // MARK: Presets
+
+    private var presetIndex = -1
+
+    private func presets() -> [StockFactoryPreset] {
+        guard let s = session, let id = source.faceSlot(in: s) else { return [] }
+        return s.stockFactoryPresets(for: id)
+    }
+
+    private func stepPreset(_ by: Int) {
+        let list = presets()
+        guard !list.isEmpty, let s = session, let id = source.faceSlot(in: s) else { return }
+        presetIndex = ((presetIndex + by) % list.count + list.count) % list.count
+        s.loadStockFactoryPreset(list[presetIndex], instance: id)
+        dirty = true
+    }
+
+    // MARK: Menus: real buttons over the menu keys, so the system's own menu opens
+
+    private func syncMenuKeys(_ size: CGSize) {
+        let keys = engine.menuKeys(size, params)
+        let rects = keys.map(\.rect)
+        guard rects != menuKeyRects else { return }
+        menuKeyRects = rects
+        menuKeys.forEach { $0.removeFromSuperview() }
+        menuKeys = keys.map { key in
+            let b = UIButton(type: .custom)
+            b.frame = key.rect
+            b.showsMenuAsPrimaryAction = true
+            b.accessibilityLabel = key.label
+            b.menu = menu(for: key.kind)
+            addSubview(b)
+            return b
+        }
+    }
+
+    private func menu(for kind: NativeFaceEngine.MenuKind) -> UIMenu {
+        switch kind {
+        case .choice(let id):
+            let names = params.choices(id) ?? []
+            let now = Int(params.value(id).rounded()) - Int(params.range(id).lowerBound)
+            return UIMenu(children: names.enumerated().map { i, n in
+                UIAction(title: n, state: i == now ? .on : .off) { [weak self] _ in
+                    guard let self else { return }
+                    self.source.faceBegin()
+                    if let (spec, x) = self.params.take(id, value: self.params.range(id).lowerBound + Double(i)) {
+                        self.source.faceSet(spec, x)
+                    }
+                    self.source.faceEnd()
+                    self.dirty = true
+                    self.redraw()
+                }
+            })
+        case .presets:
+            return UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
+                guard let self else { done([]); return }
+                let list = self.presets()
+                done(list.enumerated().map { i, p in
+                    UIAction(title: p.name, state: i == self.presetIndex ? .on : .off) { [weak self] _ in
+                        guard let self, let s = self.session, let id = self.source.faceSlot(in: s) else { return }
+                        self.presetIndex = i
+                        s.loadStockFactoryPreset(p, instance: id)
+                        self.dirty = true
+                    }
+                })
+            }])
+        case .options:
+            return UIMenu(children: [
+                UIAction(title: "Show Every Control", image: UIImage(systemName: "slider.horizontal.3")) { [weak self] _ in
+                    guard let self else { return }
+                    self.engine.showAll()
+                    self.dirty = true
+                    self.redraw()
+                },
+                UIAction(title: "Reset to Default", image: UIImage(systemName: "arrow.counterclockwise")) { [weak self] _ in
+                    guard let self else { return }
+                    self.source.faceBegin()
+                    for s in self.source.faceSpecs { self.source.faceSet(s, s.defaultValue) }
+                    self.source.faceEnd()
+                    self.dirty = true
+                    self.redraw()
+                },
+            ])
+        }
+    }
+
+    private func facePace() -> Int {
+        guard let session, let id = source.faceSlot(in: session) else { return 1 }
+        let order = session.shownPluginWindows
+        guard order.count > 1 else { return 1 }
+        var frames: [UUID: CGRect] = [:]
+        for u in order { frames[u] = FloatingWindowFrames.frames[.plugin(u)] }
+        return PluginFacePace.every(id, order: order, frames: frames)
+    }
+}
+
+/// The face's words, drawn over its Metal shapes (redrawn only when they change).
+final class NativeFaceText: UIView {
+    var texts: [FaceText] = []
+
+    override func draw(_ rect: CGRect) {
+        for t in texts {
+            let weight: UIFont.Weight
+            switch t.weight {
+            case .regular: weight = .regular
+            case .medium: weight = .medium
+            case .semibold: weight = .semibold
+            case .bold: weight = .bold
+            }
+            let font = UIFont.systemFont(ofSize: t.size, weight: weight)
+            let color = UIColor(red: t.ink.r, green: t.ink.g, blue: t.ink.b, alpha: t.ink.a)
+            let s = NSAttributedString(string: t.text, attributes: [.font: font, .foregroundColor: color])
+            let w = s.size().width
+            let x: CGFloat
+            switch t.align {
+            case .left: x = t.at.x
+            case .center: x = t.at.x - w / 2
+            case .right: x = t.at.x - w
+            }
+            s.draw(at: CGPoint(x: x, y: t.at.y - font.ascender))
+        }
+    }
+}

@@ -363,7 +363,7 @@ struct PianoRollView: View {
             // A MIDI take folder (cycle passes): the roll edits the take that plays.
             Menu {
                 TakeFolderMenuItems(region: region, trackID: track.id)
-            } label: { Label("Take Folder (\(region.activeTake + 1) of \(region.takeCount))", systemImage: "square.stack") }
+            } label: { Label("Take Folder", systemImage: "square.stack") }
         }
     }
 

@@ -9,6 +9,15 @@ on:
         required: true
         type: boolean
         default: false
+      runner:
+        description: Mac runner (pick the other one when a run waits with no runner)
+        required: true
+        type: choice
+        options:
+          - macos-15-intel
+          - macos-26-intel
+          - macos-26
+        default: macos-15-intel
 
 permissions:
   contents: read
@@ -24,7 +33,7 @@ jobs:
       (github.repository == 'tabdangerbooking/DAWBREAKER-iOS2' || github.repository == 'tabdanger/DAWBREAKER-iOS')
       && github.ref == 'refs/heads/main'
       && (github.triggering_actor == 'tabdangerbooking' || github.triggering_actor == 'tabdanger')
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 180
     defaults:
       run:
@@ -43,8 +52,20 @@ jobs:
           XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
           if [[ -n "$XCODE" ]]; then sudo xcode-select -s "$XCODE/Contents/Developer"; fi
           xcodebuild -version
+          # Some runner images ship Xcode without the Metal shader compiler; fetch it once.
+          xcrun -f metal >/dev/null 2>&1 && xcrun metal --version >/dev/null 2>&1 \
+            || xcodebuild -downloadComponent MetalToolchain
+          xcrun metal --version
           test "$(xcodebuild -version | awk '/^Xcode / {print int($2)}')" -ge 26
-          command -v xcodegen || brew install xcodegen
+          # XcodeGen from its pinned release (universal binary): Homebrew has no Intel bottles any more.
+          if ! command -v xcodegen >/dev/null; then
+            curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
+              https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+            echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+            unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+            echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+            "$RUNNER_TEMP/xcodegen/bin/xcodegen" --version
+          fi
           echo "SIGNING=$RUNNER_TEMP/signing" >> "$GITHUB_ENV"
 
       - name: Verify Apple access and select next TestFlight build

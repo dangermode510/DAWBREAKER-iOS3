@@ -46,11 +46,17 @@ bad=0
 fail() { echo "  FAIL $1"; bad=1; }
 grep -q "dawClipContextMenu { RegionMenu(track: track, region: region" "$app/UI/TracksRegionView.swift" || fail "Tracks area clips lost the region menu (or its clip priority over the lane)"
 grep -q "dawClipContextMenu { RegionMenu(track: track, region: r" "$app/Editors/AudioEditorView.swift" || fail "the audio editor's clips lost the region menu"
-grep -q "AudioClipMenuItems(regionID: region.id, trackID: track.id)" "$app/UI/TracksMenus.swift" || fail "RegionMenu lost the audio clip items"
+grep -q "AudioClipMenuItems(track: track, region: region, onRename: onRename)" "$app/UI/TracksMenus.swift" || fail "RegionMenu lost the audio clip items"
 grep -q "session.reverseMIDIClip(regionID: region.id, trackID: track.id)" "$app/UI/TracksMenus.swift" || fail "MIDI clips lost Reverse MIDI"
-for item in '"Duplicate"' 'title("Trim to Cycle")' 'title("Reverse Audio")' 'title("Transpose")' '"Gain (%+.1f dB)"' 'title("Fade In")' 'title("Fade Out")' \
-            '"Export Clip…"' '"Add to Library"' '"Sample to Keyboard (Q-Sampler)"' '"Normalize Audio"'; do
+for item in 'RegionDuplicateItem(' '"Reverse Audio"' '"Transpose"' '"Gain"' '"Fade In"' '"Fade Out"' \
+            '"Export Clip…"' '"Add to Library"' '"Sample to Keyboard"' '"Normalize Audio"' 'RegionTrimMenu(' 'RegionCycleItem(' \
+            'RegionMoveMenu(' 'RegionColorMenu(' 'RegionCopyItem(' 'RegionPasteItem(' '"Rename…"' 'AudioFlexMenuItems(' '"Audio Analysis"'; do
     grep -qF "$item" "$app/UI/AudioClipMenu.swift" || fail "UI/AudioClipMenu.swift: $item is missing"
+done
+grep -qF 'Button("Trim to Cycle") { session.trimToCycle(regionID: region.id, trackID: track.id) }' "$app/UI/TracksMenus.swift" || fail "an audio clip's Trim menu lost Trim to Cycle"
+grep -qF 'DAWMenuSections(menu: "audioClip"' "$app/UI/AudioClipMenu.swift" || fail "the audio clip menu lost its folding, movable sections"
+for t in '"Tempo Sync from Project"' '"Tempo Sync from Audio"'; do
+    grep -qF "$t" "$app/UI/AudioAnalysisMenu.swift" || fail "UI/AudioAnalysisMenu.swift: $t is missing"
 done
 # Files imports and Library drops both land through importAudio / importAudioFiles as plain audio
 # regions: nothing marks where a clip came from, so no menu can treat them differently.

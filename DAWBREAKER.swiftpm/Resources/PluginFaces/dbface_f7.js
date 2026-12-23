@@ -169,12 +169,35 @@ function drawInstances(g,F,G,width){
     if(picked&&list.length>1)for(let i=0;i<p.length;i++){let m=-200;posts.forEach((q,k)=>{if(k!==r&&q[i]!=null)m=Math.max(m,q[i])});const both=Math.min(p[i],m),near=p[i]-m<12&&m-p[i]<18;const a=near?cl((both+48)/30)*.5:0;if(a>.03){const x0=X(i),x1=X(Math.min(p.length-1,i+1));const gr2=g.createLinearGradient(0,ry,0,ry+gh);gr2.addColorStop(0,'rgba(255,60,50,0)');gr2.addColorStop(1,`rgba(255,60,50,${a})`);g.fillStyle=gr2;g.fillRect(x0-1,ry,x1-x0+2,gh)}}
     const cy=f=>mid-cl(postOf(o,f,E.gq)/rng,-1,1)*(gh/2-6);
     pl(g,119,(u,i)=>{const f=uHz(i/119);return[gx+i/119*gw,cy(f)]},c,1.6);
-    (o.bands||[]).forEach((b,k)=>{if(b.used===0)return;const bx_=gx+hzU(b.f)*gw,by_=mid-cl((G_(b.sh)?b.g:0)/rng,-1,1)*(gh/2-6);ci(g,bx_,by_,5,b.on?pc(k):'#4a4e54','rgba(0,0,0,.6)',1)});
+    const nodes=(o.bands||[]).map((b,k)=>b.used===0?null:{b,k,s:b.s??k,x:gx+hzU(b.f)*gw,y:mid-cl((G_(b.sh)?b.g:0)/rng,-1,1)*(gh/2-6)}).filter(Boolean);
+    nodes.forEach(n=>{const pk=E.ipk&&E.ipk.r===r&&E.ipk.s===n.s;ci(g,n.x,n.y,pk?7:5,n.b.on?pc(n.k):'#4a4e54',pk?'#fff':'rgba(0,0,0,.6)',pk?2:1)});
     T(g,'±'+rng+' dB',gx+gw-8,ry+14,10.5,DIM,'right');
+    // The picked node's frequency and gain, beside it while it is held.
+    const held=s.idr&&s.idr.r===r&&nodes.find(n=>n.s===s.idr.s);
+    if(held){const up=held.y-ry>26;T(g,hz(held.b.f)+(G_(held.b.sh)?'  '+sd(held.b.g)+' dB':''),cl(held.x,gx+50,gx+gw-50),held.y+(up?-15:17),11,INK,'center',600)}
     g.restore();
     hits.push({x:gx,y:ry,w:gw,h:gh,ns:1,fn:()=>{E.isel=r}});
+    nodes.forEach(n=>hits.push(instNode(F,r,o,n,{gx,gw,ry,gh,mid,rng})));
   });
   g.restore();
+}
+// A node in the instances panel: a tap picks it, a drag moves it (frequency across, gain up and
+// down, from where it was pressed). This window's own bands change here; another track's go to its
+// PRISM EQ (UI/PrismInstanceFeed.swift `editBand`, one undo step per drag).
+const instRow=(F,r)=>othersOf(F)[r],instBand=(o,sl)=>o&&(o.bands||[]).find((b,k)=>(b.s??k)===sl);
+function instNode(F,r,o,n,L){
+  const E=F.E,s=F.st,R=14,cur=!!o.cur,send=m=>{if(!cur&&window.__dbfPost)window.__dbfPost({t:'act',a:'INSTANCE BAND',v:{r,s:n.s,...m}})};
+  const own=()=>{const i=E.bands.findIndex((b,k)=>(b.s??k)===n.s);return i<0?(E.bands[n.k]?n.k:-1):i};
+  const finish=()=>{const d=s.idr;s.idr=null;if(d)send({ph:'up'});F.dirty=true};
+  return {x:n.x-R,y:n.y-R,w:R*2,h:R*2,ns:cur?0:1,ptr:{
+    down(F_,lx,ly){E.isel=r;E.ipk={r,s:n.s};s.idr={r,s:n.s,px:n.x-R+lx,py:n.y-R+ly,f0:n.b.f,g0:n.b.g,sh:n.b.sh,mv:0};
+      if(cur){const i=own();if(i>=0){E.sel=i;E.multi=[];F.ver++}}else send({ph:'down'});F.dirty=true},
+    move(F_,lx,ly){const d=s.idr;if(!d)return;const dx=n.x-R+lx-d.px,dy=n.y-R+ly-d.py;if(!d.mv&&Math.hypot(dx,dy)<3)return;d.mv=1;
+      const f=cl(uHz(cl(hzU(d.f0)+dx/L.gw)),10,30000),gn=G_(d.sh)?cl(d.g0-dy/(L.gh/2-6)*L.rng,-L.rng,L.rng):null;
+      const rb=instBand(instRow(F,r),n.s);if(rb){rb.f=f;if(gn!=null)rb.g=gn}
+      if(cur){const i=own();if(i<0)return;const b=E.bands[i];b.f=f;if(gn!=null)b.g=cl(gn/Math.max(.01,F.g('SCALE')/100),-36,36);F.ver++}
+      else send(gn!=null?{ph:'move',f,g:gn}:{ph:'move',f});F.dirty=true},
+    up:finish,cancel:finish}};
 }
 // Adding and picking bands on the graph.
 // The shape a new band takes where it is made: shelves at the far ends, a bell in between.

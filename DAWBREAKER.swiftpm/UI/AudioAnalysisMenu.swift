@@ -18,8 +18,7 @@ import SwiftUI
 // The work is in Model/ClipAnalysis.swift and Model/AudioExtraction.swift (background, one undo each).
 
 /// Tempo / pitch / key detection, tempo matching, Stem Separation and MIDI Extraction, in the
-/// region menu's Audio Analysis submenu so Fit to Tempo and Follow Tempo stay at the top where a
-/// right-click lands.
+/// audio clip menu's Audio Analysis submenu.
 struct AudioDetectionMenuItems: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let regionID: UUID
@@ -37,13 +36,13 @@ struct AudioDetectionMenuItems: View {
             Label("Key Detect", systemImage: "music.note")
         }
         Button { session.runClipAction(.matchTrackTempo, regionID: regionID, trackID: trackID) } label: {
-            Label("Match Track Tempo (\(Session.tempoText(session.project.tempo)))", systemImage: "arrow.left.and.right.square")
+            Label("Match Track Tempo", systemImage: "arrow.left.and.right.square")
         }
         Button { session.runClipAction(.trackMatch, regionID: regionID, trackID: trackID) } label: {
-            Label("Track Match (Project Tempo to Audio)", systemImage: "arrow.left.arrow.right")
+            Label("Project Tempo to Audio", systemImage: "arrow.left.arrow.right")
         }
         Button { session.runClipAction(.detectAndMatch, regionID: regionID, trackID: trackID) } label: {
-            Label("Detect and Match (Project Key + Scale Lock)", systemImage: "lock")
+            Label("Detect and Match Key", systemImage: "lock")
         }
         // Stems and audio-to-MIDI (Model/AudioExtraction.swift). For a dense mix, separate
         // the stems first, then extract MIDI from the one you want.
@@ -52,10 +51,10 @@ struct AudioDetectionMenuItems: View {
         } label: { Label("Stem Separation", systemImage: "square.3.layers.3d") }
         Menu {
             Button { session.extractNotes(regionID: regionID, trackID: trackID) } label: {
-                Label("Extract Notes (Melody and Chords)", systemImage: "pianokeys")
+                Label("Extract Notes", systemImage: "pianokeys")
             }
             Button { session.extractDrums(regionID: regionID, trackID: trackID) } label: {
-                Label("Extract Drums (Kick, Snare, Hats)", systemImage: "circle.grid.2x2")
+                Label("Extract Drums", systemImage: "circle.grid.2x2")
             }
         } label: { Label("MIDI Extraction", systemImage: "pianokeys.inverse") }
     }
@@ -71,7 +70,7 @@ struct StemSeparationMenuItems: View {
 
     var body: some View {
         Button { session.separateStems(regionID: regionID, trackID: trackID, choice: .allStems) } label: {
-            Label("All Stems (Vocals, Drums, Bass, Guitar, Piano, Other)", systemImage: "square.3.layers.3d")
+            Label("All Stems", systemImage: "square.3.layers.3d")
         }
         Button { session.separateStems(regionID: regionID, trackID: trackID, choice: .vocalsAndInstrumental) } label: {
             Label("Vocals + Instrumental", systemImage: "person.wave.2")
@@ -120,10 +119,10 @@ struct AudioFlexMenuItems: View {
         let mode = region?.stretchMode ?? .auto
         // Never greyed out: with Flex Off in Settings, picking one turns Flex on (Model/FlexTimeEdits.swift).
         Button { session.fitToTempo(regionID: regionID, trackID: trackID) } label: {
-            Label("Tempo Sync from Project", systemImage: "arrow.left.and.right.square.fill")
+            Label("Tempo Sync from Project", systemImage: "arrow.left.and.right.square")
         }
         Button { session.tempoSyncFromAudio(regionID: regionID, trackID: trackID) } label: {
-            Label("Tempo Sync from Audio", systemImage: "metronome.fill")
+            Label("Tempo Sync from Audio", systemImage: "metronome")
         }
         Menu {
             ForEach(StretchMode.allCases) { m in
@@ -132,7 +131,7 @@ struct AudioFlexMenuItems: View {
                     if m == mode { MenuCheckedLabel(title) } else { Label(title, systemImage: m.symbol) }
                 }
             }
-        } label: { Label("Stretch Mode: \(mode == .auto ? autoTitle(region) : mode.label)", systemImage: mode.symbol) }
+        } label: { Label("Stretch Mode", systemImage: mode.symbol) }
         Menu {
             Menu {
                 ForEach(TransientDetector.Preset.allCases, id: \.self) { p in
@@ -142,7 +141,7 @@ struct AudioFlexMenuItems: View {
                         } else { Text("\(p.rawValue) Sensitivity") }
                     }
                 }
-            } label: { Label(clip?.transients.map { "Detect Transients (\($0.count))" } ?? "Detect Transients", systemImage: "waveform.badge.magnifyingglass") }
+            } label: { Label("Detect Transients", systemImage: "waveform") }
             Button { session.sliceAtTransients(regionID: regionID, trackID: trackID) } label: {
                 Label("Slice at Transients", systemImage: "scissors")
             }

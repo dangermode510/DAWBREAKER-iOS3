@@ -40,6 +40,90 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
   used them open with that slot empty. MS26, CHAMBER, HORNLINE, Q-Sampler, KARATE SAMPLER and
   BreaKing stay.
 
+## What changed (2026-12-23): new faces for ten EQ and spectrum plug-ins
+
+- TRUEPHASE EQ, MIRROR EQ, DEFUSE, DE-ESSER, SPECTRAL PRESS, EXCITER, FORMANT, RESONANCE,
+  SHRAPNEL and HUSH open on the new single-display face: the live spectrum on a 20 Hz to 20 kHz
+  scale, with the plug-in's own drawing over it in its colour.
+- TRUEPHASE EQ: every band is a point in its own colour, with its shape under the gold sum curve.
+  Drag a point for frequency and gain; tap it for Frequency, Gain and Q, its power key, the cut
+  bands' slope, and Output under More. The scale widens to ±24 dB once a band goes past 12.
+  An output meter runs down the right edge.
+- DEFUSE, SPECTRAL PRESS and HUSH draw the cuts they are making as they make them, band by band.
+  Points sit in the deepest cuts and name their frequency; drag one to change the depth
+  (threshold on SPECTRAL PRESS). HUSH also draws the noise it has learned.
+- MIRROR EQ shows your track's tone dashed and the matched tone solid, with the Match switch and
+  Learn menu in its HUD. FORMANT shows the voice's envelope and where SHIFT and TILT take it;
+  drag a formant sideways to shift.
+- DE-ESSER shades the band it listens to and dips its line by the reduction it applies right now
+  (only above the band on Split). SHRAPNEL shades its gate band and draws what passes; drag the
+  point for centre and threshold. EXCITER lights what it adds above its frequency. RESONANCE draws
+  each resonator where it rings; its HUD shows only the scale or chord menu its mode uses.
+- Every control of these plug-ins is in its HUD, the rest under More; choices read in title case
+  (Mid·Side, Down). More now closes its columns up a little when a long list would run off the
+  face, and the strip under the display grows for HUDs with a row of switches.
+
+## What changed (2026-12-22): PITCHLINE key and scale in its HUD
+
+- PITCHLINE's HUD now opens on Key: pick the key and the scale from the two menus in its header,
+  every scale the app knows is listed. Under them, a keyboard lights the notes PITCHLINE corrects
+  to; tap a note to leave it as sung (it reads Off), tap again to correct it.
+- Follow project key sits in the same HUD. It is on for a new PITCHLINE; picking a key or scale by
+  hand turns it off and keeps your pick, turning it back on takes the song's key again.
+- The bar above the notes shows the key in force beside the heard note ("Song key" while it
+  follows the song, "Key" when set by hand).
+- Fixed: the face lit the wrong scale's notes on its screen for most scales (it read the scale
+  from a shorter list than the plug-in's). The screen now lights exactly the notes the correction
+  uses.
+
+## What changed (2026-12-22): Flat, see-through track headers
+
+- In the Spatial theme the track headers are no longer rounded glass bubbles. Each header is a
+  flat, square row with a light even tint over the background, so the header column reads as part
+  of the same see-through surface as the Tracks area. No rim, sheen or glow; the thin gap between
+  rows keeps them apart.
+- A selected track still stands out: a step more tint, the accent wash across the row and the
+  accent bar on its leading edge. With Reduce Transparency on, headers are solid.
+
+## What changed (2026-12-22): Edit any track's PRISM EQ from the Instances panel
+
+- In PRISM EQ's Instances panel (the PRISM EQ key on the bottom bar), every node on every row can
+  now be picked and dragged: across for frequency, up and down for gain. A drag on another track's
+  row edits that track's PRISM EQ live, as one undo step, and its own window follows if open.
+- The held node shows its frequency and gain beside it, and stays picked with a white ring after
+  you let go. Cuts, notches and other shapes without gain move across only.
+
+## What changed (2026-12-22): Frosted glass menus and a tidier audio clip menu
+
+- Every menu and right-click menu is one frosted glass panel: rounded corners, a fine light edge,
+  roomy rows that light up on a rounded plate under the pointer or your finger, and thin line
+  icons. The same look in every theme. The current choice shows a plain checkmark.
+- Menus lost their extra words: no counts, values or notes in brackets after an item, no track
+  name at the top of the track menu, no hint lines. Color and Icon are each one step away again.
+- The audio clip menu comes in sections: Clip (Rename, Color, Copy, Paste, Delete), Position
+  (Set Cycle to Region, Move, Trim), Tempo (Tempo Sync from Project, Tempo Sync from Audio,
+  Stretch Mode, Slicing) and Audio (Reverse Audio, Audio Analysis) are open; Edit, Gain and Pitch,
+  and Sampler and Export start folded.
+- Tap a section's name to fold or open it. Hold the name, then drag, to move the whole section up
+  or down; the others slide out of the way. The menu remembers the order and the folds.
+- Trim to Cycle now sits in the clip's Trim menu.
+- Spectral Edit has left the clip's right-click menu. It opens from the audio editor's Functions
+  menu, with one clip selected.
+
+## What changed (2026-12-23): new faces for seven dynamics plug-ins
+
+- COMPRESSOR, LIMITER, ADAPTIVE LIMITER, EXPANDER, NOISE GATE, ENVELOPER and CLIP DISTORTION
+  open on a new face: one large display of the last four seconds, with the gain change line along
+  the top and the waveform below it. What came out is drawn in the plug-in's colour, and what it
+  took away is drawn in grey. The ceiling or threshold shows as a line you can drag up or down.
+- Tap a point on the display to open its controls in a strip under the display. Rings and sliders
+  sit on one row, and choices (like the ratio) open a menu from their name. More widens the same
+  panel to the right with the remaining controls, at the same height, and Less closes it again.
+  ✕ or Escape closes the panel and the display takes the whole window again.
+- The top bar has undo and redo on the left, the plug-in's name with its preset menu, ‹ and › to
+  step through its factory presets, and an options menu (Show Every Control, Reset to Default).
+- Double-tap a ring or slider to set it back to its default.
+
 ## What changed (2026-12-22): Step Sequencer edit modes, rows, automation and a new window
 
 - Edit modes on a bar above the lanes: Step On/Off, Velocity, Gate, Note, Octave, Note Repeat,
@@ -89,8 +173,9 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
 
 ## What changed (2026-12-22): Vintage buttons light up
 
-- The light-up buttons on the vintage faces now clearly glow when on: FET's RATIO and METER keys,
-  VCA's POWER and METER INPUT / OUTPUT / GAIN CHANGE keys, and VINTAGE CONSOLE EQ's EQ and PHASE
+- FET's RATIO and METER keys light up amber across the whole key when on, as a lamp behind a
+  translucent key.
+- The light-up buttons on the vintage faces now clearly glow when on: VCA's POWER and METER INPUT / OUTPUT / GAIN CHANGE keys, and VINTAGE CONSOLE EQ's EQ and PHASE
   buttons. Each lit state is rendered from its hardware model with its lamp at full strength and
   throws a soft warm glow on the panel round it; off stays dark.
 - RED COMP's meter INPUT / OUTPUT switch has its amber indicator lamp lit in both positions (the

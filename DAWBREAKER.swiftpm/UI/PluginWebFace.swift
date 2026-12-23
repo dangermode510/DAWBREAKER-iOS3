@@ -268,7 +268,8 @@ final class PluginWebFaceLink: NSObject {
         case "act":
             // A key on the face that does something once (RESET, PING, ANALYZE).
             guard let a = m["a"] as? String else { return }
-            source.faceAct(a, (m["v"] as? NSNumber)?.doubleValue ?? 0)
+            if let fields = m["v"] as? [String: Any] { source.faceAct(a, fields: fields) }
+            else { source.faceAct(a, (m["v"] as? NSNumber)?.doubleValue ?? 0) }
         case "compare":
             guard let id = slotID, let session else { return }
             session.toggleCompareAB(instance: id)

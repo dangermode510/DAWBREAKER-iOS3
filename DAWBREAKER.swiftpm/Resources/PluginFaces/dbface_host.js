@@ -349,7 +349,7 @@ function up(e){
  pts.delete(e.pointerId);
  if(dr&&dr.pt&&F){
    if(!dr.pn){
-     if(e.type==='pointercancel' && F.name==='PRISM EQ')F.st.dr=null;
+     if(e.type==='pointercancel' && F.name==='PRISM EQ'){F.st.dr=null;dr.pt.ptr.cancel?.(F)}
      else {
        const p=xy(e),target=dr.pt;
        target.ptr.up(F,p[0]*SW/W-target.x,p[1]*SW/W-target.y,target.w,target.h);

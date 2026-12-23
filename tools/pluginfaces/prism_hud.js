@@ -435,6 +435,31 @@ async function prismHUD(page, viewport) {
     {name:'Bass', place:'Audio FX 1', rng:12, bands:[{used:1,on:1,sh:0,f:80,g:3,q:1}], spec:Array.from({length:96},(_,i)=>-28-i*.3)}]));
   await painted('Drums');
   await painted('PRISM EQ (2)');
+  {
+    // Another track's node is picked and dragged: the app hears down, moves and up for that row and slot.
+    const open = await painted('Open'), close = await painted('✕');
+    const node = await face(() => {
+      const F = FACES.find(F => F.name === 'PRISM EQ'), h = F.hudHits;
+      const c = z => [z.x + z.w / 2, z.y + z.h / 2];
+      const o = h.find(z => z.w === 64 && z.h === 26), x = h.find(z => z.w === 34 && z.h === 28);
+      const nodes = h.filter(z => z.ptr && z.w === 28 && z.ns);
+      return {open: c(o), close: c(x), node: c(nodes.at(-1))};
+    });
+    const sx = (close.x - open.x) / (node.close[0] - node.open[0]), sy = sx;
+    const at = {x: open.x + (node.node[0] - node.open[0]) * sx, y: open.y + (node.node[1] - node.open[1]) * sy};
+    let readout = null;
+    await drag(at, 60, -20, async () => {
+      await page.waitForTimeout(120);
+      readout = await page.evaluate(() => Object.keys(window.drawnText).find(t => / Hz|kHz/.test(t) && / dB$/.test(t)));
+    });
+    const moves = await page.evaluate(() => __posts.filter(m => m.t === 'act' && m.a === 'INSTANCE BAND').map(m => m.v));
+    assert.equal(moves[0]?.ph, 'down', 'pressing another track\'s node opens its undo step '+JSON.stringify(moves));
+    assert.equal(moves.at(-1).ph, 'up', 'letting go closes it');
+    const last = moves.filter(m => m.ph === 'move').at(-1);
+    assert.ok(last && last.r === 1 && last.s === 0 && last.f > 80 && last.g > 3, 'dragging right and up raises that band\'s frequency and gain '+JSON.stringify(last));
+    assert.ok(readout, 'the held node shows its frequency and gain');
+    assert.equal(await face(() => FACES.find(F => F.name === 'PRISM EQ').E.ipk?.r), 1, 'the node stays picked');
+  }
   await tap('Open');
   assert.ok((await acts()).includes('OPEN INSTANCE:1'), 'Open asks the app for that instance\'s window');
   await tap('✕');

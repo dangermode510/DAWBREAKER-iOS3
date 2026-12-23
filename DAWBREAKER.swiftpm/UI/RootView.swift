@@ -407,7 +407,7 @@ struct RootView: View {
         // Rename… from the project name's menu (UI/ProjectRenameAlert.swift).
         .modifier(RenameProjectAlert())
         .modifier(SaveVersionAlert())
-        // An audio clip's menu › Spectral Edit… (Editors/SpectralEditorView.swift).
+        // Audio editor › Functions › Spectral Edit… (Editors/SpectralEditorView.swift).
         .modifier(SpectralEditSheet())
         // An audio take folder's menu › Comp Takes… (Editors/CompTakesView.swift).
         .modifier(CompTakesSheet())

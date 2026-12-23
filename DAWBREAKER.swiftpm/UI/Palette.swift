@@ -807,6 +807,25 @@ enum PaletteSelfTest {
                 }
             }
         }
+        // Menus and context menus (2026-12-22, UI/DAWMenu.swift): frosted glass in every theme, row
+        // text straight on the frost, a lit plate under the pointer. Over pure white, pure black and
+        // a red clip, nothing blurring: primary text 7:1, secondary 4.5:1, text on the lit plate 4.5:1.
+        for id in PaletteID.allCases {
+            var shells: [(String, ColorPalette)] = [("\(id.name) Precision Dark", ColorPalette.precision(id))]
+            for tone in AltTone.allCases {
+                var glass = ColorPalette.make(id, tone: tone); glass.spatial = true
+                shells.append(("\(id.name) \(tone.name) Spatial", glass))
+            }
+            for (label, p) in shells {
+                for behind in [PaletteRGB(r: 1, g: 1, b: 1), PaletteRGB(r: 0, g: 0, b: 0), PaletteRGB(hex: 0xE0302A)] {
+                    let menu = behind.mixed(with: p.popoverRGB, SpatialLook.contextMenuOpacity(p))
+                    let lit = menu.mixed(with: p.controlRGB, DAWMenuLook.litCover(p))
+                    if PaletteRGB.contrast(p.textPrimaryRGB, menu) < 7 { f.append("Palette \(label): primary text below 7:1 in a menu") }
+                    if PaletteRGB.contrast(p.textSecondaryRGB, menu) < 4.5 { f.append("Palette \(label): secondary text below 4.5:1 in a menu") }
+                    if PaletteRGB.contrast(p.textPrimaryRGB, lit) < 4.5 { f.append("Palette \(label): primary text below 4.5:1 on a lit menu row") }
+                }
+            }
+        }
         // Spatial's shared background (2026-12-08): the backdrop under its thin frost, then a glass
         // plate (a Library row, a track header, the search field). Checked near the backdrop's
         // brightest corner, where the Library list starts (15 % and 20 % along the diagonal; the

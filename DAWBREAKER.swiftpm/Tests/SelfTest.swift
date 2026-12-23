@@ -98,7 +98,7 @@ enum SelfTest {
         "Settings › App › Automation: Always / Never / Ask while dragging a region with volume automation under it (Ask shows the question; Move Automation is its own undo step)",
         "Settings › App › View: Region Color As Track Color hides region colours (colouring a region colours the track); Grid Lines Foreground draws the grid over regions without blocking taps; Display as Percent shows velocity in %",
         "Settings › App › General: Run in Background off, switch apps (audio stops), come back (audio restarts); Select Regions on Track Selection / Select Track on Region Selection behave as named",
-        "Menus (app-drawn): open the track menu over a red clip, the region menu, Color › (a colour), the snap menu and Audio Editor › Functions; panels are the palette's popover colour, the current choice has a checkmark and accent edge, ‹ goes back, Esc and tapping outside close; a two-finger tap and a right-click both open context menus, a one-finger hold opens none; dragging a plug-in out of the browser still works",
+        "Menus (app-drawn): open the track menu over a red clip, the region menu, Color › (a colour), the snap menu and Audio Editor › Functions; panels are frosted glass (the work behind tints them, the text stays crisp), rows light on a rounded plate under the pointer, the current choice has a checkmark; the audio clip menu's sections fold on a tap and move on a hold then drag, and open the same way next time; ‹ goes back, Esc and tapping outside close; a two-finger tap and a right-click both open context menus, a one-finger hold opens none; dragging a plug-in out of the browser still works",
         "Colour palette: Settings › Appearance › Color Palette, cycle Studio Black / Graphite / Midnight Blue / Red during playback; audio never drops, faders stay put, armed / muted / soloed / selected tracks stay so, the open picker recolours too; relaunch and open another project, the choice is kept",
         "Colour palette: Browser beside Mixer, New Track, a nested track menu over a red clip, the docked Audio Editor and the rack above the Mixer show no stale pale panel or old accent in any palette (already-open and newly opened windows)",
         "Colour palette: in Settings switch every palette with the keyboard shown and hidden; the app recolours in place and never goes blank; scroll Settings top to bottom, no label overlaps, the three preview cards are flat with outlines matching their content",
@@ -595,6 +595,9 @@ enum SelfTest {
         // R MOTION: open / close motion (UI/Motion.swift): timings, curves, Reduce Motion.
         let motionFailures = MotionSelfTest.failures()
         check(motionFailures.isEmpty, "R MOTION: " + motionFailures.joined(separator: "; "))
+        // R MENU SECTIONS: the audio clip menu's folding, movable sections (Model/MenuSectionOrder.swift).
+        let menuSectionFailures = MenuSectionOrderSelfTest.failures()
+        check(menuSectionFailures.isEmpty, "R MENU SECTIONS: " + menuSectionFailures.joined(separator: "; "))
         // R STACK FOLD: a track stack's subtracks drop from behind the main as one block
         // (Model/StackFold.swift).
         let foldFailures = StackFoldSelfTest.failures()

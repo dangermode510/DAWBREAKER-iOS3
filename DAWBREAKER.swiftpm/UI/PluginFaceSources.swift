@@ -34,6 +34,9 @@ protocol PluginFaceSource: AnyObject {
     /// A key on the face that does something once: RESET, PING, ANALYZE, IMPORT AUDIO; TIMEBOMB's
     /// JOG with how far back it is turned (beats, below 0 when let go). dbface_host.js `ACT`.
     func faceAct(_ name: String, _ value: Double)
+    /// A face key that sends more than one number (PRISM EQ's instances panel dragging another
+    /// instance's band: its row, slot, frequency and gain).
+    func faceAct(_ name: String, fields: [String: Any])
     /// What the face draws that the song keeps in the plug-in's extras (Model/PluginFaceExtras.swift).
     var faceExtras: [String: [Double]]? { get }
     func faceApplyExtras(_ x: [String: [Double]])
@@ -48,6 +51,13 @@ protocol PluginFaceSource: AnyObject {
     /// The control Insta-Master's hand is on (a parameter ID; nil: none): the face turns to its
     /// page and marks it. nil for plug-ins Insta-Master never works.
     var faceHand: AnyPublisher<String?, Never>? { get }
+    /// The numbers the plug-in writes for its face after each block (cuts per band, levels);
+    /// nil: none. Native faces (UI/NativeFaceView.swift).
+    var faceMeters: [Float]? { get }
+    /// The plug-in's gain reduction now (dB, 0 or more).
+    var faceReduction: Float { get }
+    /// A curve the plug-in works out from its state (MIRROR EQ's match curve, dB per band).
+    var faceCurve: [Double]? { get }
 }
 
 extension PluginFaceSource {
@@ -56,12 +66,16 @@ extension PluginFaceSource {
     func faceApply(_ state: [String: Any]) {}
     func faceTick() {}
     func faceAct(_ name: String, _ value: Double) {}
+    func faceAct(_ name: String, fields: [String: Any]) {}
     var faceExtras: [String: [Double]]? { nil }
     func faceApplyExtras(_ x: [String: [Double]]) {}
     var faceNote: String? { nil }
     func faceLive(in session: Session?) -> String? { nil }
     func faceClosed() {}
     var faceHand: AnyPublisher<String?, Never>? { nil }
+    var faceMeters: [Float]? { nil }
+    var faceReduction: Float { 0 }
+    var faceCurve: [Double]? { nil }
 }
 
 // MARK: Kit Audio FX
@@ -128,6 +142,13 @@ final class KitFaceSource: PluginFaceSource {
         default:
             break
         }
+    }
+
+    var faceMeters: [Float]? { instance.mailbox.readMeters() }
+    var faceReduction: Float { instance.mailbox.gainReduction }
+    var faceCurve: [Double]? {
+        guard instance.definition.typeID == "danger.mirror" else { return nil }
+        return MirrorEQ.curve(values: instance.playingValues, extras: instance.model.extras)
     }
 
     var faceExtras: [String: [Double]]? {
@@ -273,6 +294,10 @@ final class PrismFaceSource: PluginFaceSource {
         default:
             break
         }
+    }
+
+    func faceAct(_ name: String, fields: [String: Any]) {
+        if name == "INSTANCE BAND" { others.editBand(fields) }
     }
 
     func faceLive(in session: Session?) -> String? {

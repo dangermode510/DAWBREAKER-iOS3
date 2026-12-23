@@ -1,0 +1,349 @@
+// The native plug-in faces on Linux (tools/nativefaces/check.sh): every face drawn from a test
+// sound into a JSON scene (shapes and text) that render.py turns into a picture beside its
+// mock-up, and the HUD's behaviour driven by touches.
+import Foundation
+
+/// The parameters the faces read, as the plug-ins declare them (ids, ranges, defaults, units).
+final class TestParams: FaceParams {
+    struct P { var lo: Double; var hi: Double; var v: Double; var unit: String; var log = false; var names: [String]? = nil }
+    var p: [String: P] = [:]
+    func has(_ id: String) -> Bool { p[id] != nil }
+    func norm(_ id: String) -> Double {
+        guard let x = p[id] else { return 0 }
+        if x.log { return log(x.v / x.lo) / log(x.hi / x.lo) }
+        return (x.v - x.lo) / (x.hi - x.lo)
+    }
+    func set(_ id: String, _ t: Double) {
+        guard var x = p[id] else { return }
+        x.v = x.log ? x.lo * pow(x.hi / x.lo, t) : x.lo + t * (x.hi - x.lo)
+        if x.names != nil { x.v = x.v.rounded() }
+        p[id] = x
+    }
+    func value(_ id: String) -> Double { p[id]?.v ?? 0 }
+    func range(_ id: String) -> ClosedRange<Double> { (p[id]?.lo ?? 0)...(p[id]?.hi ?? 1) }
+    func text(_ id: String) -> String {
+        guard let x = p[id] else { return "" }
+        if let n = x.names { return n[min(max(Int(x.v), 0), n.count - 1)] }
+        switch x.unit {
+        case "dB": return String(format: x.v > 0.05 && x.lo < 0 ? "+%.1f dB" : "%.1f dB", x.v).replacingOccurrences(of: "-", with: "−")
+        case "ms": return x.v < 10 ? String(format: "%.1f ms", x.v) : String(format: "%.0f ms", x.v)
+        case "%": return x.lo < 0 && x.v > 0 ? String(format: "+%.0f%%", x.v) : String(format: "%.0f%%", x.v)
+        case "Hz": return x.v >= 1000 ? String(format: "%.1f kHz", x.v / 1000) : String(format: "%.0f Hz", x.v)
+        case "st": return String(format: x.v > 0 ? "+%.0f st" : "%.0f st", x.v).replacingOccurrences(of: "-", with: "−")
+        case "s": return String(format: "%.1f s", x.v)
+        case "oct": return String(format: "%.1f oct", x.v)
+        default: return String(format: "%.1f", x.v)
+        }
+    }
+    func choices(_ id: String) -> [String]? { p[id]?.names }
+    func isSwitch(_ id: String) -> Bool { p[id]?.names != nil || p[id]?.unit == "on" }
+    func label(_ id: String) -> String { id }
+}
+
+func params(_ face: String) -> TestParams {
+    let t = TestParams()
+    func a(_ id: String, _ lo: Double, _ hi: Double, _ v: Double, _ u: String, log: Bool = false, names: [String]? = nil) {
+        t.p[id] = .init(lo: lo, hi: hi, v: v, unit: u, log: log, names: names)
+    }
+    // Values as the mock-ups show them.
+    a("press.input", -24, 24, 6, "dB"); a("press.output", -24, 24, 0, "dB"); a("press.attack", 0.1, 10, 3, "ms")
+    a("press.release", 50, 1000, 150, "ms"); a("press.ratio", 0, 3, 1, "", names: ["2:1", "4:1", "8:1", "12:1"]); a("press.mix", 0, 100, 100, "%")
+    a("master.glue", 0, 10, 4, ""); a("master.width", 0, 200, 100, "%"); a("master.air", 0, 6, 1.5, "dB")
+    a("master.ceiling", -3, 0, -0.5, "dB"); a("master.loudness", 0, 12, 5, "dB")
+    a("brick.ceiling", -12, 0, -0.3, "dB"); a("brick.gain", 0, 24, 9, "dB"); a("brick.release", 10, 1000, 80, "ms", log: true)
+    a("silence.threshold", -80, 0, -24, "dB"); a("silence.range", -80, 0, face == "EXPANDER" ? -30 : -60, "dB")
+    a("silence.attack", 0.1, 50, 1, "ms", log: true); a("silence.hold", 1, 500, 30, "ms", log: true); a("silence.release", 5, 1000, 100, "ms", log: true)
+    a("transient.attack", -100, 100, 40, "%"); a("transient.sustain", -100, 100, 20, "%"); a("transient.output", -12, 12, 0, "dB")
+    a("edge.drive", 0, 30, 12, "dB"); a("edge.shape", 0, 100, 30, "%"); a("edge.output", -24, 0, -6, "dB")
+    // Spectrum faces.
+    let freqs = [30.0, 92, 240, 590, 1400, 3400, 9000, 17_000], gains = [2.0, 3, -2.2, 1.8, -0.9, 3.6, 2.5, 2]
+    for n in 1...8 {
+        a("truephase.on\(n)", 0, 1, 1, "on"); a("truephase.freq\(n)", 20, 20_000, freqs[n - 1], "Hz", log: true)
+        if n == 1 || n == 8 {
+            a("truephase.gain\(n)", 0, 4, gains[n - 1], "", names: ["6 dB", "12 dB", "24 dB", "36 dB", "48 dB"])
+            a("truephase.q\(n)", 0.3, 2, 0.71, "", log: true)
+        } else {
+            a("truephase.gain\(n)", -24, 24, gains[n - 1], "dB"); a("truephase.q\(n)", 0.1, 12, n == 4 ? 1.4 : 1, "", log: true)
+        }
+    }
+    a("truephase.output", -24, 24, 0, "dB"); a("truephase.view", 0, 1, 1, "", names: ["OFF", "POST"])
+    a("mirror.learn", 0, 2, 1, "", names: ["OFF", "REFERENCE", "CURRENT"]); a("mirror.amount", -100, 200, 100, "%")
+    a("mirror.smooth", 0, 1, 0.4, ""); a("mirror.range", 3, 24, 12, "dB"); a("mirror.lowcut", 20, 500, 20, "Hz", log: true)
+    a("mirror.highcut", 2000, 20_000, 20_000, "Hz", log: true); a("mirror.output", -24, 24, 0, "dB"); a("mirror.on", 0, 1, 1, "on")
+    a("defuse.depth", 0, 20, 9, "dB"); a("defuse.sharp", 0, 100, 50, "%"); a("defuse.select", 0, 100, 40, "%")
+    a("defuse.attack", 5, 100, 20, "ms"); a("defuse.release", 60, 500, 150, "ms"); a("defuse.low", 50, 2000, 50, "Hz", log: true)
+    a("defuse.high", 1000, 20_000, 20_000, "Hz", log: true); a("defuse.lowweight", 0, 200, 100, "%"); a("defuse.highweight", 0, 200, 100, "%")
+    a("defuse.mode", 0, 4, 0, "", names: ["STEREO", "L / R", "MID / SIDE", "MID ONLY", "SIDE ONLY"]); a("defuse.delta", 0, 1, 0, "on"); a("defuse.mix", 0, 100, 100, "%")
+    a("sibil.frequency", 2000, 12_000, 6500, "Hz", log: true); a("sibil.threshold", -40, 0, -26, "dB"); a("sibil.range", 0, 24, 10, "dB")
+    a("sibil.listen", 0, 1, 0, "on"); a("sibil.split", 0, 1, 1, "on")
+    a("sp.threshold", -80, 0, -30, "dB"); a("sp.tilt", -6, 6, -3, "dB"); a("sp.ratio", 1, 20, 3, "", log: true); a("sp.range", 0, 30, 12, "dB")
+    a("sp.mode", 0, 1, 0, "", names: ["DOWN", "UP"]); a("sp.attack", 1, 200, 10, "ms", log: true); a("sp.release", 10, 2000, 150, "ms", log: true)
+    a("sp.smooth", 0, 100, 30, "%"); a("sp.low", 20, 20_000, 20, "Hz", log: true); a("sp.high", 20, 20_000, 20_000, "Hz", log: true)
+    a("sp.stereo", 0, 2, 0, "", names: ["STEREO", "L·R", "MID·SIDE"]); a("sp.delta", 0, 1, 0, "on"); a("sp.mix", 0, 100, 100, "%"); a("sp.output", -24, 24, 0, "dB")
+    a("exciter.frequency", 800, 14_000, 5000, "Hz", log: true); a("exciter.drive", 0, 100, 45, "%"); a("exciter.harmonics", 0, 100, 45, "%")
+    a("exciter.color", 0, 1, 1, "", names: ["WARM", "AIR"]); a("exciter.mix", 0, 100, 70, "%"); a("exciter.output", -18, 12, 0, "dB")
+    a("formant.shift", -12, 12, 3, "st"); a("formant.tilt", -100, 100, -14, "%"); a("formant.drive", 0, 100, 0, "%"); a("formant.mix", 0, 100, 100, "%")
+    a("formant.output", -12, 12, 0, "dB"); a("formant.pitch", -24, 24, 0, "st"); a("formant.link", 0, 1, 0, "on"); a("formant.robot", 0, 1, 0, "on")
+    a("rs.mode", 0, 3, 0, "", names: ["SCALE", "CHORD", "HARMONIC", "INHARMONIC"]); a("rs.root", 0, 11, 4, "", names: ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"])
+    a("rs.octave", 0, 4, 2, "", names: ["1", "2", "3", "4", "5"]); a("rs.scale", 0, 17, 1, "", names: ["MAJOR", "MINOR"] + (2...17).map { "SCALE \($0)" })
+    a("rs.songkey", 0, 1, 0, "on"); a("rs.chord", 0, 9, 1, "", names: ["MAJOR", "MINOR", "SUS2", "SUS4", "MAJ 7", "MIN 7", "DOM 7", "ADD 9", "POWER", "DIM"])
+    a("rs.voices", 1, 16, 11, ""); a("rs.stretch", 0, 100, 40, "%"); a("rs.decay", 0.05, 20, 2, "s", log: true); a("rs.damp", 0, 100, 30, "%")
+    a("rs.amount", -24, 12, 0, "dB"); a("rs.tone", 0, 100, 50, "%"); a("rs.transient", 0, 100, 0, "%"); a("rs.width", 0, 100, 60, "%")
+    a("rs.mix", 0, 100, 50, "%"); a("rs.output", -24, 12, 0, "dB")
+    a("shrapnel.center", 40, 16_000, 1200, "Hz", log: true); a("shrapnel.width", 0.2, 10, 5, "oct"); a("shrapnel.threshold", -80, 0, -36, "dB")
+    a("shrapnel.super", -60, 12, 0, "dB"); a("shrapnel.sub", -60, 12, -18, "dB"); a("shrapnel.outside", -60, 12, 0, "dB")
+    a("shrapnel.smooth", 20, 500, 60, "ms"); a("shrapnel.rate", 0, 10, 0, "Hz"); a("shrapnel.depth", 0, 4, 1, "oct"); a("shrapnel.mix", 0, 100, 100, "%")
+    a("hush.noise", 0, 30, 14, "dB"); a("hush.sense", -10, 10, 0, "dB"); a("hush.mode", 0, 2, 0, "", names: ["ADAPTIVE", "LEARN", "FIXED"])
+    a("hush.adapt", 1, 20, 5, "%"); a("hush.verb", 0, 30, 6, "dB"); a("hush.decay", 0.1, 4, 0.8, "s", log: true); a("hush.early", 10, 120, 40, "ms")
+    a("hush.smooth", 0, 100, 50, "%"); a("hush.listen", 0, 1, 0, "", names: ["CLEAN", "REMOVED"]); a("hush.output", -12, 12, 0, "dB")
+    return t
+}
+
+/// Four seconds of a drum loop: eight hits, each a decaying noisy tone, and what a dynamics
+/// plug-in leaves of it (gain pulled down after each hit, recovering).
+func feed(_ h: FaceHistory, face: String) {
+    let rate = 32_000.0
+    h.setRate(rate)
+    let n = Int(rate * 4)
+    var inp = [Float](repeating: 0, count: 2 * n), out = [Float](repeating: 0, count: 2 * n)
+    var seed: UInt32 = 7
+    func noise() -> Float { seed = seed &* 1664525 &+ 1013904223; return Float(seed >> 8) / Float(1 << 24) * 2 - 1 }
+    let beat = n / 8
+    for i in 0..<n {
+        let t = i % beat, local = Double(t) / rate
+        let env = exp(-local * 7) * (t < 40 ? Double(t) / 40 : 1)
+        let accent = (i / beat) % 2 == 0 ? 1.0 : 0.8
+        let x = Float(env * accent * 0.9) * (0.6 * noise() + 0.4 * Float(sin(Double(i) * 0.09)))
+        let gr = Float(face == "NOISE GATE" || face == "EXPANDER" ? (env > 0.25 ? 1 : 0.05) : 1 - 0.55 * exp(-local * 3) * (local < 0.01 ? local / 0.01 : 1))
+        inp[2 * i] = x; inp[2 * i + 1] = x
+        out[2 * i] = x * gr; out[2 * i + 1] = x * gr
+    }
+    inp.withUnsafeBufferPointer { a in out.withUnsafeBufferPointer { b in
+        h.push(input: a.baseAddress, inputPairs: n, output: b.baseAddress, outputPairs: n)
+    } }
+}
+
+func json(_ s: FaceScene, _ size: CGSize) -> [String: Any] {
+    func ink(_ i: FaceInk) -> [Double] { [i.r, i.g, i.b, i.a] }
+    func rect(_ r: CGRect) -> [Double] { [r.minX, r.minY, r.width, r.height].map { Double($0) } }
+    var layers: [[String: Any]] = []
+    for l in s.shapes.layers {
+        var d: [String: Any] = ["ink": ink(l.paint)]
+        switch l.mode {
+        case .fill: d["mode"] = "fill"
+        case .stroke(let w, let r): d["mode"] = "stroke"; d["width"] = Double(w); d["round"] = r
+        }
+        if let c = l.clip { d["clip"] = rect(c) }
+        d["rects"] = l.rects.map(rect)
+        d["ellipses"] = l.ellipses.map(rect)
+        d["strips"] = l.strips.map { $0.map { [Double($0.x), Double($0.top), Double($0.bottom)] } }
+        d["lines"] = l.lines.map { $0.map { [Double($0.x), Double($0.y)] } }
+        layers.append(d)
+    }
+    let texts: [[String: Any]] = s.texts.map { t in
+        let w: String
+        switch t.weight { case .regular: w = "regular"; case .medium: w = "medium"; case .semibold: w = "semibold"; case .bold: w = "bold" }
+        let al: String
+        switch t.align { case .left: al = "left"; case .center: al = "center"; case .right: al = "right" }
+        return ["text": t.text, "x": Double(t.at.x), "y": Double(t.at.y), "size": Double(t.size), "weight": w, "ink": ink(t.ink), "align": al]
+    }
+    return ["w": Double(size.width), "h": Double(size.height), "layers": layers, "texts": texts]
+}
+
+var bad = 0
+func check(_ ok: Bool, _ what: String) { if !ok { bad += 1; print("  FAIL " + what) } }
+
+let outDir = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "/tmp"
+// The mock-ups' face is 926 × 623 points with the HUD open, 926 × 494 idle.
+let open = CGSize(width: 926, height: 623), idle = CGSize(width: 926, height: 494)
+/// Drives one face: idle, a point picked, More / Less, a control dragged, ✕.
+func exercise(_ name: String, _ d: FaceDesign, _ p: TestParams, target: (NativeFaceEngine.Layout) -> CGPoint, allowsNoPoint: Bool) {
+    let e = NativeFaceEngine(design: d)
+    e.reduceMotion = true
+    // Idle: no strip, the display down to the face's foot.
+    var s = e.scene(idle, p)
+    try! JSONSerialization.data(withJSONObject: json(s, idle)).write(to: URL(fileURLWithPath: "\(outDir)/\(name)-idle.json"))
+    check(e.layout(idle).strip.height == 0, name + ": idle has no strip")
+    _ = e.scene(open, p)
+    let pt = target(e.layout(open))
+    _ = e.scene(open, p); _ = e.press(pt, size: open, p: p, time: 0)
+    _ = e.release(pt, size: open, p: p)
+    e.step(1)
+    check(e.hudIndex != nil || allowsNoPoint, name + ": a point opens its HUD")
+    if e.hudIndex == nil { e.pick(0, node: 1); e.step(1) }
+    s = e.scene(open, p)
+    check(e.layout(open).strip.height > 100, name + ": the strip shows under the display")
+    try! JSONSerialization.data(withJSONObject: json(s, open)).write(to: URL(fileURLWithPath: "\(outDir)/\(name)-open.json"))
+    let hud = d.hud(e.hudIndex ?? 0, p)
+    for id in (hud.controls + hud.more).map(\.id) + [hud.power, hud.chip, hud.listen].compactMap({ $0 }) {
+        check(p.has(id), name + ": \(id) is one of the plug-in's parameters")
+    }
+    // More widens the same HUD, never taller.
+    if !hud.more.isEmpty {
+        let before = e.hudFrame(e.layout(open), hud).card
+        let moreHit = CGPoint(x: before.minX + before.width - 87 + 15, y: before.minY + 14)
+        _ = e.scene(open, p); _ = e.press(moreHit, size: open, p: p, time: 1)
+        _ = e.release(moreHit, size: open, p: p)
+        e.step(1)
+        let after = e.hudFrame(e.layout(open), hud).card
+        check(e.moreOpen, name + ": More opens")
+        check(after.width > before.width + 50 && abs(after.height - before.height) < 0.01 && abs(after.minX - before.minX) < 0.01,
+              name + ": More widens to the right at the same height (\(before) → \(after))")
+        check(after.maxX <= open.width - 11.9, name + ": More stays inside the face (\(after.maxX))")
+        s = e.scene(open, p)
+        try! JSONSerialization.data(withJSONObject: json(s, open)).write(to: URL(fileURLWithPath: "\(outDir)/\(name)-more.json"))
+        _ = e.scene(open, p); _ = e.press(moreHit, size: open, p: p, time: 2)
+        _ = e.release(moreHit, size: open, p: p)
+        e.step(1)
+        check(!e.moreOpen, name + ": Less closes it")
+    }
+    // A ring or slider drag moves its parameter, one begin and one end.
+    let card = e.hudFrame(e.layout(open), hud).card
+    let first = hud.controls[0]
+    let start = CGPoint(x: card.minX + 16.5 + 44, y: card.minY + 75)
+    let before = p.norm(first.id)
+    _ = e.scene(open, p)
+    var ev = e.press(start, size: open, p: p, time: 5)
+    check(ev.contains(.begin(first.id)), name + ": pressing \(first.label) begins an edit")
+    let to = first.style == .ring ? CGPoint(x: start.x, y: start.y - 40) : CGPoint(x: start.x + 20, y: start.y)
+    ev = e.move(to, size: open, p: p)
+    let saved = p.p[first.id]
+    if case .set(let id, let v)? = ev.first { p.set(id, v) }
+    ev = e.release(to, size: open, p: p)
+    check(ev.contains(.end(first.id)) && p.norm(first.id) > before + 0.05, name + ": dragging \(first.label) raises it")
+    p.p[first.id] = saved
+    // ✕ closes the HUD and the strip goes away.
+    let close = CGPoint(x: card.maxX - 16, y: card.minY + 14)
+    _ = e.scene(open, p); _ = e.press(close, size: open, p: p, time: 9)
+    _ = e.release(close, size: open, p: p)
+    e.step(1)
+    check(e.hudIndex == nil && e.layout(open).strip.height == 0, name + ": ✕ closes the HUD")
+}
+
+for name in DynamicsFaces.names {
+    guard let d = DynamicsFaces.make(name) as? DynamicsFace else { check(false, name + " has no face"); continue }
+    let p = params(name)
+    let h = FaceHistory()
+    feed(h, face: name)
+    d.history = h
+    // The point nearest the mock-up's picked point: 66 % across.
+    exercise(name, d, p, target: { L in CGPoint(x: L.graph.minX + L.graph.width * 0.66, y: L.graph.midY) }, allowsNoPoint: d.dips > 0)
+}
+
+// The spectrum faces: the plug-ins' maths stood in for by the same formulas (TRUEPHASE's bands
+// as second-order sections, RESONANCE's scale on E minor), a test mix on the analyzer and test
+// numbers in the plug-ins' meters.
+func biquadDB(_ kind: Int, _ f: Double, _ q: Double, _ g: Double, _ hz: Double) -> Double {
+    let rate = 48_000.0, w0 = 2 * Double.pi * f / rate, cw = cos(w0), sw = sin(w0), alpha = sw / (2 * q), A = pow(10, g / 40)
+    var b0 = 1.0, b1 = 0.0, b2 = 0.0, a0 = 1.0, a1 = 0.0, a2 = 0.0
+    switch kind {
+    case 0: b0 = (1 + cw) / 2; b1 = -(1 + cw); b2 = b0; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha
+    case 7: b0 = (1 - cw) / 2; b1 = 1 - cw; b2 = b0; a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha
+    case 1, 6:
+        let s = 2 * sqrt(A) * alpha, sg: Double = kind == 1 ? -1 : 1
+        b0 = A * ((A + 1) + sg * (A - 1) * cw + s); b1 = -2 * sg * A * ((A - 1) + sg * (A + 1) * cw); b2 = A * ((A + 1) + sg * (A - 1) * cw - s)
+        a0 = (A + 1) - sg * (A - 1) * cw + s; a1 = 2 * sg * ((A - 1) - sg * (A + 1) * cw); a2 = (A + 1) - sg * (A - 1) * cw - s
+    default: b0 = 1 + alpha * A; b1 = -2 * cw; b2 = 1 - alpha * A; a0 = 1 + alpha / A; a1 = -2 * cw; a2 = 1 - alpha / A
+    }
+    let w = 2 * Double.pi * hz / rate
+    func mag(_ c0: Double, _ c1: Double, _ c2: Double) -> Double {
+        let re = c0 + c1 * cos(w) + c2 * cos(2 * w), im = -c1 * sin(w) - c2 * sin(2 * w)
+        return re * re + im * im
+    }
+    return 10 * log10(mag(b0, b1, b2) / mag(a0, a1, a2))
+}
+func testBand(_ b: Int, _ f: Double, _ g: Double, _ q: Double, _ hz: Double) -> Double {
+    if b == 0 || b == 7 {
+        let sections = Double(max(1, Int(g)))
+        return sections * biquadDB(b, f, q, 0, hz)
+    }
+    return biquadDB(b, f, q, g, hz)
+}
+func testResonators(_ p: FaceParams) -> [Double] {
+    let minor = [0, 2, 3, 5, 7, 8, 10]
+    let base: Double = 12 * (p.value("rs.octave") + 2) + p.value("rs.root")
+    var out: [Double] = []
+    for k in 0..<Int(p.value("rs.voices")) {
+        let note: Double = base + Double(minor[k % 7] + 12 * (k / 7))
+        out.append(440 * pow(2, (note - 69) / 12))
+    }
+    return out
+}
+func testTilt(_ tilt: Double, _ hz: Double) -> Double {
+    let d: Double = tilt / 100 * 2.4 * log2(hz / 1000)
+    return min(max(d, -12), 12)
+}
+let maths = SpectrumMaths(eqBand: testBand, resonators: testResonators, formantTilt: testTilt)
+
+/// A test mix: a bass and a chord's harmonics, a hat's noise, two seconds at 48 kHz.
+func feedSpectrum(_ f: FaceFeed) {
+    let rate = 48_000.0, n = 96_000
+    f.spectrum.setRate(rate); f.history.setRate(rate)
+    var seed: UInt32 = 3
+    func noise() -> Float { seed = seed &* 1664525 &+ 1013904223; return Float(seed >> 8) / Float(1 << 24) * 2 - 1 }
+    var buf = [Float](repeating: 0, count: 2 * n)
+    var lp: Float = 0
+    for i in 0..<n {
+        let t = Double(i) / rate
+        var x = 0.0
+        for (root, amp) in [(55.0, 0.35), (220.0, 0.12), (277.2, 0.1), (329.6, 0.1)] {
+            for h in 1...24 { x += amp / Double(h) * sin(2 * Double.pi * root * Double(h) * t + Double(h)) }
+        }
+        let w = noise()
+        lp += 0.3 * (w - lp)
+        let y = Float(x * 0.5) + 0.006 * (w - lp) + 0.05 * lp
+        buf[2 * i] = y; buf[2 * i + 1] = y
+    }
+    buf.withUnsafeBufferPointer { b in
+        var i = 0
+        while i < n {
+            let c = min(800, n - i)
+            f.spectrum.push(b.baseAddress! + 2 * i, count: c)
+            f.history.push(input: b.baseAddress! + 2 * i, inputPairs: c, output: b.baseAddress! + 2 * i, outputPairs: c)
+            i += c
+        }
+    }
+    // Meters as the plug-ins write them.
+    var m = [Float](repeating: 0, count: 64)
+    for b in 0..<56 { m[b] = 0 }
+    for (b, d) in [(10, 7.0), (18, 6.0), (25, 9.0), (33, 6.5), (40, 5.5), (48, 5.0)] as [(Int, Float)] {
+        for j in -2...2 where b + j >= 0 && b + j < 56 { m[b + j] = max(m[b + j], d * (1 - Float(abs(j)) / 3)) }
+    }
+    f.meters = m
+    f.reduction = 6
+    f.curve = (0..<120).map { b in 6 * sin(Double(b) / 9) * cos(Double(b) / 23) }
+}
+
+/// The meters each reducer writes (DEFUSE: cuts ≥ 0 per 56 bands; SPECTRAL PRESS from 20 and
+/// HUSH from 40: changes ≤ 0 per 20 bands; HUSH's learned noise from 20; SHRAPNEL's band levels
+/// from 2).
+func meters(_ name: String, _ cut: [Float]) -> [Float] {
+    var m = [Float](repeating: 0, count: 64)
+    switch name {
+    case "DEFUSE": for b in 0..<56 { m[b] = cut[b] }
+    case "SPECTRAL PRESS", "HUSH":
+        let first = name == "HUSH" ? 40 : 20
+        for b in 0..<20 { m[first + b] = -cut[min(55, Int(Double(b) * 2.8 + 6))] }
+        if name == "HUSH" { for b in 0..<20 { m[20 + b] = -70 + Float(b % 3) * 2 - Float(b) * 0.6 } }
+    case "SHRAPNEL": for b in 0..<56 { m[2 + b] = -60 + Float(b % 7) * 6 }
+    default: break
+    }
+    return m
+}
+
+let picks = ["TRUEPHASE EQ": 3, "MIRROR EQ": 1, "DEFUSE": 2, "SPECTRAL PRESS": 2, "HUSH": 2, "FORMANT": 1, "RESONANCE": 4]
+for name in SpectrumFaces.names {
+    guard let d = SpectrumFaces.make(name, maths: maths) as? SpectrumFace else { check(false, name + " has no face"); continue }
+    let p = params(name)
+    let f = FaceFeed()
+    feedSpectrum(f)
+    f.meters = meters(name, f.meters)
+    d.feed = f
+    exercise(name, d, p, target: { L in
+        var scratch = FaceScene()
+        let nodes = d.draw(&scratch, graph: L.graph, k: L.k, p: p, picked: nil)
+        return nodes[min(picks[name] ?? 0, nodes.count - 1)].at
+    }, allowsNoPoint: false)
+}
+print(bad == 0 ? "native faces: passed" : "native faces: \(bad) failed")
+exit(bad == 0 ? 0 : 1)
