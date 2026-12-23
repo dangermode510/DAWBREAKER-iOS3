@@ -158,6 +158,8 @@ final class Session: ObservableObject {
     }
     /// Play Surfaces: the on-screen keyboard pane (P). Shares the bottom pane with the editor and mixer.
     @Published var playSurfaceOpen = false
+    /// Where the Play Surface window sits (nil = not placed yet: it opens low and centred).
+    @Published var playSurfaceFrame: CGRect?
     @Published var playSurfaceChordTyping = true
     @Published var playSurfaceTypingBank = 0
     @Published var playSurfaceTypingOctave = 3

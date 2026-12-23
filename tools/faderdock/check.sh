@@ -82,6 +82,10 @@ SWIFT
 
 need() { grep -q -- "$2" "$app/$1" || { echo "  FAIL $1: $3"; fail=1; }; }
 need UI/DockClearance.swift "onChange(of: session.sidePanelsRight(total: size.width))" "floating windows must move past the Fader window when it opens or widens"
+need UI/DockClearance.swift "onChange(of: session.bottomDocksTop(column: size.height))" "floating windows must move above Quick Track when it opens"
+need UI/DockClearance.swift 'playSurfaceFrame = \$0' "the Play Surface window must make room for Quick Track"
+need UI/PlaySurfaceView.swift "session.playSurfaceFrame ??" "the Play Surface window's frame lives in the session, where the docks can move it"
+need Model/PluginWindowLayout.swift "centredOn: cells\[i\], in: bounds, room: area" "plate windows must open in the room the docks leave"
 need Model/Session+Layout.swift "w.fader + 2 \* Self.sideGutter" "windows clear the Fader window's right edge"
 need UI/FaderDock.swift "session.faderDockAuxID" "the Fader window must draw the tapped send's aux"
 need UI/FaderDock.swift "DockBody(channelID: aux" "the aux gets a full strip (same DockBody as the track)"

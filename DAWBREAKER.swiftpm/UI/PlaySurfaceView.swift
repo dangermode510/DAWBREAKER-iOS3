@@ -8,23 +8,36 @@ final class PlaySurfaceExpression: ObservableObject {
 }
 
 // A native workspace window; opening P never changes the arrangement's layout.
+/// Where the Play Surface window opens and how small it gets. Its frame lives in the session
+/// (`Session.playSurfaceFrame`) so it moves aside for Quick Track and the side panels like
+/// every other pop-up window (UI/DockClearance.swift).
+enum PlaySurfaceWindowGeometry {
+    static let minimumSize = CGSize(width: 340, height: 220)
+
+    /// The first open: wide, low in the workspace, centred.
+    static func defaultFrame(in bounds: CGSize) -> CGRect {
+        let w = min(1040, max(minimumSize.width, bounds.width - 60))
+        let h = min(380, max(minimumSize.height, bounds.height * 0.6))
+        return clamp(CGRect(x: (bounds.width - w) / 2, y: bounds.height - h - 32, width: w, height: h), in: bounds)
+    }
+
+    static func clamp(_ r: CGRect, in bounds: CGSize) -> CGRect {
+        WindowFrames.clamp(r, in: bounds, minimum: minimumSize)
+    }
+}
+
 struct PlaySurfaceLayer: View {
     @EnvironmentObject private var session: Session
     @PaletteWatch() private var paletteWatch: ColorPalette
-    @State private var savedFrame: CGRect?
-    private let minimum = CGSize(width: 340, height: 220)
 
     var body: some View {
         GeometryReader { geo in
             if session.playSurfaceOpen && !session.popUpsHidden {
-                let w = min(1040, max(340, geo.size.width - 60))
-                let h = min(380, max(220, geo.size.height * 0.6))
-                let initial = CGRect(x: (geo.size.width - w) / 2, y: geo.size.height - h - 32, width: w, height: h)
-                let frame = WindowFrames.clamp(savedFrame ?? initial, in: geo.size, minimum: minimum)
+                let frame = PlaySurfaceWindowGeometry.clamp(session.playSurfaceFrame ?? PlaySurfaceWindowGeometry.defaultFrame(in: geo.size), in: geo.size)
                 FloatingWindowFrame(frame: frame,
                                     handles: WindowHandles(titleHeight: 32, edge: 8, bottom: 8, grip: .mark, name: "Play Surface"),
-                                    dragged: { WindowFrames.dragged($0, handle: $1, by: $2, in: geo.size, minimum: minimum) },
-                                    ended: { savedFrame = $0 }) { f, mover in
+                                    dragged: { WindowFrames.dragged($0, handle: $1, by: $2, in: geo.size, minimum: PlaySurfaceWindowGeometry.minimumSize) },
+                                    ended: { session.playSurfaceFrame = $0 }) { f, mover in
                     VStack(spacing: 0) {
                         HStack(spacing: 8) {
                             HStack(spacing: 8) {
