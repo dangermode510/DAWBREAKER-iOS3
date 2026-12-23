@@ -6,7 +6,16 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-23): heavier knobs on the vintage faces
+
+- The knobs on CONSOLE E's channel strip, the VINTAGE TUBE, GRAPHIC and CONSOLE EQs and the
+  vintage compressors (OPTO, FET, VCA, RED COMP, BUS COMP, OPTICAL) now turn like a real pot
+  packed with damping grease. A press has to move 10 points before the knob lets go, a full sweep
+  takes 700 points of drag (it was 450), and a quick flick only gets part of its distance, so a
+  fast swipe can't slam a knob from end to end. Slow, steady turns move at an even rate, and Shift
+  still turns at a fifth of the rate. Every other knob in the app is unchanged.
+
+## What changed (date): short title".
 
 ## What changed (2026-12-23): Stereo scopes back on STEREO SPREAD and FINISHER; move windows by the whole top bar
 

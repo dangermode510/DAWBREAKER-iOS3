@@ -23,13 +23,13 @@ cp "$here/sweep.swift" "$work/sweep.swift"
 "$work/check"
 
 # The faces (SwiftUI, not compiled here): every parameter has a control on its face and every
-# control drives a real parameter; knobs turn with Console E's weight measured on the screen;
+# control drives a real parameter; knobs turn as a greased vintage pot measured on the screen;
 # needles are drawn shapes; each knob is one picture of its whole assembly, turned about its pivot,
 # over a shadow that stays put; every image exists, knob pictures on true transparency.
 faces="$app/UI/VintageCompFaces.swift"
 fail=0
 rule() { grep -qF -- "$1" "$faces" || { echo "  FAIL UI/VintageCompFaces.swift: $2"; fail=1; }; }
-rule 'travel: KnobTurn.heavyTravel, screenTravel: true' "knobs must turn 450 pt on screen per sweep (Console E's weight)"
+rule 'feel: .vintage, screenTravel: true' "knobs must turn as a greased vintage pot, 700 pt on screen per sweep (UI/KnobWeight.swift)"
 rule '.fill(spec.needle.gradient)' "needles are drawn shapes (sharp at any size)"
 rule '.rotationEffect(.degrees(angle - spec.pictured))' "a knob turns whole (cap, skirt and pointer as one) about its pivot"
 grep -qF 'spec.sprite + "_pointer"' "$faces" && { echo "  FAIL a knob draws a separate pointer over its body (two pictures can part)"; fail=1; }

@@ -480,9 +480,9 @@ private struct CompKnobView: View {
         // Modulated: the ring round the cap (only while it is), the Modulate menu and drops.
         .overlay { if let m = modulation { ModulationRing(session: m.session, channel: m.channel, target: m.target, diameter: min(r.width, r.height), tint: ColorPalette.face.accent) } }
         .modifier(KnobModulation(modulation: modulation))
-        // Console E's weight: a whole sweep takes 450 pt of drag on the screen, whatever size
-        // the window is (the travel is counted in screen points, not plate pixels).
-        .knobTurn(value: travel, travel: KnobTurn.heavyTravel, screenTravel: true,
+        // A greased vintage pot (KnobWeight): a whole sweep takes 700 pt of drag on the screen,
+        // whatever size the window is (counted in screen points, not plate pixels).
+        .knobTurn(value: travel, feel: .vintage, screenTravel: true,
                   onBegin: { turning = true; face.begin() },
                   onChange: { t in face.set(spec.id, target(t)) },
                   onEnd: { turning = false; face.end() },

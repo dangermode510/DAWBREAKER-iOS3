@@ -32,7 +32,7 @@ awk '/^final class Oversampler2x/,/^}/' "$app/Catalog/Modules/FXKit.swift" > "$w
     "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
     "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PitchCorrection.swift" "$work/Scales.swift" "$app/Engine/VectorOps.swift" "$app"/Engine/Kit/*.swift "$app/Engine/NoteName.swift" "$app/Engine/ImmersiveLoudnessMeter.swift" \
     "$app/Engine/VintageEQDSP.swift" "$app/Engine/PrismEQDSP.swift" "$app/Engine/PrismLinearPhase.swift" "$app/Engine/PrismSpectral.swift" \
-    "$app/Engine/Sidechain.swift" "$app/Model/AudioTrackInput.swift" "$app/UI/VintageEQArt.swift" "$app/UI/VintageEQControls.swift" "$app/Engine/InstaMasterChain.swift" "$app/Model/InstaMasterPerformance.swift" \
+    "$app/Engine/Sidechain.swift" "$app/Model/AudioTrackInput.swift" "$app/UI/VintageEQArt.swift" "$app/UI/VintageEQControls.swift" "$app/UI/KnobWeight.swift" "$app/Engine/InstaMasterChain.swift" "$app/Model/InstaMasterPerformance.swift" \
     "$app/Stock/ConsoleE/ConsoleEChannelDSP.swift" "$app/Stock/ConsoleE/CEChannelStripDSP.swift" "$app/Stock/ConsoleE/CEConsoleParameters.swift" \
     2>&1 | grep -E 'error|warning: (var|imm)' || true
 "$work/check"

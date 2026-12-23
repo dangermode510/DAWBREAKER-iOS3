@@ -48,7 +48,7 @@ for f in \
   "$APP/UI/PluginWebFace.swift" \
   "$APP/UI/VintageEQFaces.swift" \
   "$APP/UI/VintageEQArt.swift" \
-  "$APP/UI/VintageEQControls.swift" \
+  "$APP/UI/VintageEQControls.swift" "$APP/UI/KnobWeight.swift" \
   "$APP/Engine/VintageEQDSP.swift" \
   "$APP/UI/PluginFaceSources.swift" \
   "$APP/Engine/Kit/EverydayFXDSP.swift" \
