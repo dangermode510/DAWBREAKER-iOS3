@@ -10,7 +10,7 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
 
 ## What changed (2026-12-23): code cleanup before the build
 
-- Nothing looks, sounds or works differently. About 2,100 lines of code that nothing used were
+- Nothing looks, sounds or works differently. About 3,900 lines of code that nothing used were
   taken out: Red Clip's old standalone-app face with its help bubbles, first-launch tour, preset
   menu panel and sample library; unused helpers in the kit, PRISM EQ, OPTICAL, MS26 and CONSOLE E
   code; unused PRISM EQ band actions; leftover hooks from the apps' own plug-in hosts.
