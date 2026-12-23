@@ -145,7 +145,7 @@ enum PluginWindowLayout {
         var out: [UUID: CGRect] = [:]
         for (i, id) in order.enumerated() {
             if let p = placed[id] { out[id] = plates[id].map { fitted(p, $0, in: bounds) } ?? clamp(p, in: bounds) }
-            else if i < cells.count { out[id] = plates[id].map { plateFrame($0, centredOn: cells[i], in: bounds) } ?? cells[i] }
+            else if i < cells.count { out[id] = plates[id].map { plateFrame($0, centredOn: cells[i], in: bounds, room: area) } ?? cells[i] }
         }
         return out
     }
@@ -194,10 +194,16 @@ enum PluginWindowLayout {
         return CGSize(width: w, height: plateHeight(width: w, p))
     }
 
-    /// A plate window opening: its own size, centred on its grid cell, inside the workspace.
-    static func plateFrame(_ p: WindowPlate, centredOn cell: CGRect, in bounds: CGSize) -> CGRect {
-        let s = plateSize(width: p.openWidth, p, room: bounds)
-        return fitted(CGRect(x: cell.midX - s.width / 2, y: cell.midY - s.height / 2, width: s.width, height: s.height), p, in: bounds)
+    /// A plate window opening: its own size (at most what fits `room`), centred on its grid cell,
+    /// inside `room`: the part of the workspace clear of the side panels and bottom docks
+    /// (`Session.floatingRoom(in:)`), so it opens above Quick Track, never under it. nil = the
+    /// whole workspace.
+    static func plateFrame(_ p: WindowPlate, centredOn cell: CGRect, in bounds: CGSize, room: CGRect? = nil) -> CGRect {
+        let area = room ?? CGRect(origin: .zero, size: bounds)
+        let s = plateSize(width: p.openWidth, p, room: area.size)
+        let x = min(max(cell.midX - s.width / 2, area.minX), max(area.minX, area.maxX - s.width))
+        let y = min(max(cell.midY - s.height / 2, area.minY), max(area.minY, area.maxY - s.height))
+        return fitted(CGRect(x: x, y: y, width: s.width, height: s.height), p, in: bounds)
     }
 
     /// Any frame for a plate window: the plate's shape restored from its width (or from its

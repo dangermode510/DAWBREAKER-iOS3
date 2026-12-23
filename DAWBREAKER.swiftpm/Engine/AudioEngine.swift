@@ -149,6 +149,10 @@ final class AudioEngine {
     private var units: [UUID: AUv3Unit] = [:]
     /// Built-in stock plug-ins by slot instance (main thread owns the dictionary).
     private var stockInstances: [UUID: StockInstance] = [:]
+    /// OPTICAL's SIDECHAIN BUS 1 / 2 for this project: control voltages shared between units, one
+    /// render cycle behind (Engine/Kit/OpticalLink.swift). The audio thread starts a cycle before
+    /// every rendered block, live or offline.
+    private let opticalLink = OpticalLinkDomain()
     /// Each stereo-field slot's ring (STEREO SPREAD, FINISHER), kept while the slot is in the
     /// project, across its instance being made again.
     private var stereoFields: [UUID: StereoFieldRing] = [:]
@@ -749,6 +753,8 @@ final class AudioEngine {
                 if let kept = stereoFields[instanceID] { kit.processor?.shareStereoField(kept) } else { stereoFields[instanceID] = field }
             }
             kit.graphChanged = { [weak self] in self?.pluginStateChanged?() }
+            // OPTICAL's SIDECHAIN BUS: every unit in this project shares one link (control only).
+            if let optical = kit.processor?.dsp as? OpticalDSP { optical.link.join(opticalLink) }
         }
         if let prism = i as? PrismEQInstance {
             prism.instanceID = instanceID
@@ -1990,6 +1996,7 @@ final class AudioEngine {
                 guard let slot, !slot.appliedBypass, let p = slot.processor as? NoteListeningProcessor, p.listensToNotes else { return nil }
                 return p
             }
+            entry.linksControl = newSlots.contains { slot in (slot?.processor as? KitEffectProcessor)?.dsp is OpticalDSP }
             return entry
         }
 
@@ -2583,6 +2590,7 @@ final class AudioEngine {
             // switch goes off plays out what it has and carries on live from exactly there.
             let aheadOn = renderAhead != nil && spreadAcrossCores && !RenderContext.offline
             if aheadOn { publishAheadTransport() }
+            opticalLink.beginCycle()
             snap.render(frames: n, playing: playing, host: hostTiming(), positionFrames: positionFrames, monitorLevel: &monitorLevel,
                         midi: blockMIDI, midiCount: offset == 0 ? midiCount : 0, midiTarget: midiTarget,
                         inputL: UnsafePointer(monitored.left + (hasInputFrames ? offset : 0)), inputR: UnsafePointer(monitored.right + (hasInputFrames ? offset : 0)),
@@ -2917,6 +2925,7 @@ final class AudioEngine {
             let n = framesToSongEnd(framesToCycleEnd(min(frames - offset, AudioEngine.maximumFrames)))
             if let snap = current {
                 for i in 0..<n { inputL[i] = 0; inputR[i] = 0 }
+                opticalLink.beginCycle()
                 snap.render(frames: n, playing: playing, host: hostTiming(), positionFrames: positionFrames, monitorLevel: &monitorLevel,
                             midi: blockMIDI, midiCount: 0, midiTarget: nil,
                             inputL: UnsafePointer(inputL), inputR: UnsafePointer(inputR),

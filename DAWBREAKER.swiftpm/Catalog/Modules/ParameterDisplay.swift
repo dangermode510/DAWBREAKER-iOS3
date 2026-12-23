@@ -494,6 +494,19 @@ enum ParameterDisplay {
         l["qs.lfo2Rate"] = { _, v, _ in hz(v) }
 
         // VINTAGE COMPRESSORS (Engine/Kit/VintageCompDSP.swift; tools/vintagecomp holds each readout to its DSP formula)
+        // OPTICAL (Engine/Kit/OpticalDSP.swift: Optical.gainLinear / thresholdDBu, written out here so
+        // this file stands alone; tools/optical holds them to the DSP's own readouts).
+        l["optical.gain"] = { _, v, _ in
+            if v <= -30 { return "OFF" }
+            let g = v >= -10 ? v : 20 * log10(pow(10, -10.0 / 20) * (v + 30) / 20)
+            return String(format: "%@%.1f dB", g > 0.05 ? "+" : "", abs(g) < 0.05 ? 0 : g)
+        }
+        l["optical.threshold"] = { _, v, _ in
+            v > 20.5 ? "OFF" : String(format: "%@%.1f dBu", min(v, 20) > 0.05 ? "+" : "", min(max(v, -40), 20))
+        }
+        l["optical.ratio"] = { _, v, _ in String(format: "%.1f:1", min(max(v, 2), 10)) }
+        l["optical.attack"] = { _, v, _ in ms(v) }
+        l["optical.release"] = { _, v, _ in ms(v) }
         l["opto.gain"] = { _, v, _ in                                      // CompOpto.gainDB: audio-taper pot, unity at 50
             v <= 0 ? "-inf dB" : db(20 * log10((pow(10, 2 * min(v, 100) / 100) - 1) / (pow(10, 1.0) - 1)))
         }

@@ -18,13 +18,13 @@ enum NativeFaces {
     static func design(_ name: String, sampleRate: Double) -> FaceDesign? {
         let n = name.uppercased()
         if n == "FINISHER" { return FinisherFace() }
-        return DynamicsFaces.make(n) ?? BandFaces.make(n) ?? DriveFaces.make(n, maths: driveMaths)
+        return StereoFaces.make(n) ?? DynamicsFaces.make(n) ?? BandFaces.make(n) ?? DriveFaces.make(n, maths: driveMaths)
             ?? SpectrumFaces.make(n, maths: maths(sampleRate: sampleRate))
     }
     static func has(_ name: String) -> Bool {
         let n = name.uppercased()
         return DynamicsFaces.names.contains(n) || SpectrumFaces.names.contains(n) || BandFaces.names.contains(n)
-            || DriveFaces.names.contains(n) || n == "FINISHER"
+            || DriveFaces.names.contains(n) || StereoFaces.names.contains(n) || n == "FINISHER"
     }
 
     /// The plug-ins' own curves for the spectrum faces to draw.
@@ -94,6 +94,7 @@ enum NativeFaces {
 /// Audio…, MIRROR EQ's and FINISHER's reference) and Library drop as its web face.
 struct NativeKitFace: View {
     @EnvironmentObject private var session: Session
+    @Environment(\.windowMover) private var mover
     let instance: KitInstance
     @State private var importing = false
 
@@ -102,7 +103,7 @@ struct NativeKitFace: View {
             let s = KitFaceSource(instance)
             s.onImport = { importing = true }
             return s
-        }, session: session)
+        }, session: session, mover: mover)
             .modifier(SampleImport(instance: instance, importing: $importing))
             .modifier(SampleDrop(instance: instance))
             .background(Color(.sRGB, red: FaceTone.base.r, green: FaceTone.base.g, blue: FaceTone.base.b))
@@ -114,13 +115,17 @@ struct NativeKitFace: View {
 private struct NativeFaceRepresentable: UIViewRepresentable {
     let make: @MainActor () -> PluginFaceSource
     let session: Session
+    /// The floating window's move (nil: the face is not in a floating window).
+    let mover: WindowMover?
 
     func makeUIView(context: Context) -> NativeFaceHostView {
         let source = make()
         let design = NativeFaces.design(source.faceName, sampleRate: source.faceRate) ?? DynamicsFaces.make("COMPRESSOR")!
-        return NativeFaceHostView(source: source, design: design, session: session)
+        let view = NativeFaceHostView(source: source, design: design, session: session)
+        view.mover = mover
+        return view
     }
-    func updateUIView(_ view: NativeFaceHostView, context: Context) {}
+    func updateUIView(_ view: NativeFaceHostView, context: Context) { view.mover = mover }
     static func dismantleUIView(_ view: NativeFaceHostView, coordinator: Void) { view.stop() }
 }
 
@@ -163,7 +168,7 @@ final class NativeFaceParams: FaceParams {
     }
 }
 
-final class NativeFaceHostView: UIView {
+final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
     private let source: PluginFaceSource
     private let engine: NativeFaceEngine
     private weak var session: Session?
@@ -187,6 +192,14 @@ final class NativeFaceHostView: UIView {
     private var beat = 0, pace = 1
     private var menuKeys: [UIButton] = []
     private var menuKeyRects: [CGRect] = []
+    /// The live vectorscope, laid where the face asks (`FaceScene.scope`); kept while hidden, so
+    /// its mode survives a section switch.
+    private var scope: StereoFieldScopeView?
+    private var backgroundWatch: [NSObjectProtocol] = []
+    /// Moves the floating window (set by the window; nil elsewhere). A drag that starts on the
+    /// face's top bar moves the window, as a drag on the window's own title bar does.
+    var mover: WindowMover?
+    private var barPressAt: CGPoint = .zero
 
     init(source: PluginFaceSource, design: FaceDesign, session: Session) {
         self.source = source
@@ -218,6 +231,10 @@ final class NativeFaceHostView: UIView {
             output = rings.output
         }
         changes = source.faceChanges.sink { [weak self] _ in self?.dirty = true }
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(barDragged(_:)))
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = self
+        addGestureRecognizer(pan)
         metal.build = { [weak self] size in self?.drawList(size) ?? DrawList<Color>() }
         let l = CADisplayLink(target: self, selector: #selector(frame(_:)))
         l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
@@ -236,6 +253,10 @@ final class NativeFaceHostView: UIView {
     func stop() {
         link?.invalidate()
         link = nil
+        scope?.removeFromSuperview()
+        scope = nil
+        for o in backgroundWatch { NotificationCenter.default.removeObserver(o) }
+        backgroundWatch = []
         changes = nil
         if input != nil { source.faceTap?.close() }
         input = nil
@@ -306,9 +327,17 @@ final class NativeFaceHostView: UIView {
             words.setNeedsDisplay()
         }
         syncMenuKeys(size)
+        syncScope(s.scope)
         var out = DrawList<Color>()
         for l in s.shapes.layers {
-            var m = DrawLayer<Color>(Color(.sRGB, red: l.paint.r, green: l.paint.g, blue: l.paint.b, opacity: l.paint.a), l.mode, clip: l.clip)
+            // `Mode` is nested in the generic layer, so each paint type has its own: copy it across.
+            let mode: DrawLayer<Color>.Mode
+            switch l.mode {
+            case .fill: mode = .fill
+            case .stroke(let width, let round): mode = .stroke(width: width, round: round)
+            }
+            let paint = Color(.sRGB, red: l.paint.r, green: l.paint.g, blue: l.paint.b, opacity: l.paint.a)
+            var m = DrawLayer<Color>(paint, mode, clip: l.clip)
             m.rects = l.rects
             m.ellipses = l.ellipses
             m.strips = l.strips
@@ -336,8 +365,62 @@ final class NativeFaceHostView: UIView {
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let t = touches.first else { return }
-        apply(engine.release(t.location(in: self), size: bounds.size, p: params))
+        // Taken by the top bar's window move (or the system): edits end, no key acts.
+        apply(engine.cancel())
+    }
+
+    // MARK: The top bar moves the window
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        // Only a press that lands on the bar, and only in a floating window.
+        mover != nil && touch.location(in: self).y <= engine.layout(bounds.size).bar.maxY
+    }
+
+    @objc private func barDragged(_ g: UIPanGestureRecognizer) {
+        guard let mover else { return }
+        let t = g.translation(in: nil)
+        switch g.state {
+        case .began:
+            let at = g.location(in: nil)
+            barPressAt = CGPoint(x: at.x - t.x, y: at.y - t.y)
+            WindowMoveLatch.moving()
+            mover.changed(.move, CGSize(width: t.x, height: t.y), barPressAt)
+        case .changed:
+            mover.changed(.move, CGSize(width: t.x, height: t.y), barPressAt)
+        case .ended, .cancelled, .failed:
+            mover.ended()
+            WindowMoveLatch.stopped()
+        default:
+            break
+        }
+    }
+
+    // MARK: The vectorscope
+
+    private func syncScope(_ rect: CGRect?) {
+        guard let rect, rect.width > 120, rect.height > 80, let ring = output ?? input else {
+            scope?.isHidden = true
+            return
+        }
+        let view: StereoFieldScopeView
+        if let scope { view = scope } else {
+            view = StereoFieldScopeView(ring: ring)
+            insertSubview(view, aboveSubview: words)
+            scope = view
+            view.setSceneActive(UIApplication.shared.applicationState != .background)
+            let nc = NotificationCenter.default
+            backgroundWatch = [
+                nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak view] _ in
+                    view?.setSceneActive(false)
+                },
+                nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak view] _ in
+                    view?.setSceneActive(true)
+                },
+            ]
+        }
+        let r = rect.integral
+        if view.frame != r { view.frame = r }
+        view.isHidden = false
     }
 
     override var canBecomeFirstResponder: Bool { true }

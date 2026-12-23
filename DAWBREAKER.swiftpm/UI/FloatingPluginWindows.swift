@@ -123,7 +123,7 @@ private struct FloatingPluginWindow: View {
         let margin = session.pluginPlate(instanceID) == nil ? L.edge : 0
         return VStack(spacing: 0) {
             titleBar(wide: wide, mover)
-            content
+            content(mover)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped().dawMenuClip().contentShape(Rectangle())
                 // The resize handles' margin: they never sit over the face.
@@ -146,7 +146,7 @@ private struct FloatingPluginWindow: View {
         .accessibilityElement(children: .contain)
     }
 
-    @ViewBuilder private var content: some View {
+    @ViewBuilder private func content(_ mover: WindowMover) -> some View {
         if session.pluginWindowFullScreen && session.fullScreenPluginWindow == instanceID {
             // Showing full screen (an AUv3's view can only be in one place); this window keeps its place.
             VStack(spacing: 10) {
@@ -162,6 +162,8 @@ private struct FloatingPluginWindow: View {
                 // Off: the face stays usable, dimmed so it reads as out of the sound.
                 .opacity(session.pluginIsOn(instanceID) == false ? 0.55 : 1)
                 .environment(\.floatingWindowShield, shieldID)
+                // A native face's own top bar moves the window too.
+                .environment(\.windowMover, mover)
         }
     }
 
@@ -217,14 +219,16 @@ private struct FloatingPluginWindow: View {
         .frame(height: L.titleHeight)
         .background(NeuBar(fill: paletteWatch.panel))
         .contentShape(Rectangle())
-        .gesture(mover.gesture(.move))
+        // The whole bar moves the window, a drag that starts on one of its keys too (the key
+        // then doesn't act: WindowMoveLatch); a tap on a key still presses it.
+        .simultaneousGesture(mover.gesture(.move))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(session.pluginWindowTitle(instanceID)) window. Drag to move")
     }
 
     /// A bar key: an icon (and a short word while the window is wide enough for it).
     private func barKey(icon: String, title: String?, label: String, alwaysTitled: Bool = false, wide: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button { if !WindowMoveLatch.justMoved { action() } } label: {
             HStack(spacing: 4) {
                 Image(systemName: icon).font(.system(size: 11, weight: .bold))
                 if let title, alwaysTitled || wide { Text(title).font(.system(size: 10, weight: .bold)) }
@@ -291,7 +295,7 @@ struct PluginPowerKey: View {
 
     var body: some View {
         let on = session.pluginIsOn(instanceID) ?? true
-        Button { session.togglePluginOn(instanceID) } label: {
+        Button { if !WindowMoveLatch.justMoved { session.togglePluginOn(instanceID) } } label: {
             HStack(spacing: 4) {
                 Image(systemName: "power").font(.system(size: 11, weight: .heavy))
                 if wide { Text(on ? "ON" : "OFF").font(.system(size: 10, weight: .bold)) }

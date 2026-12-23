@@ -269,7 +269,7 @@ enum PluginDSPSelfTest {
                            "WIRETAP": "danger.wiretap", "SWINGSHIFT": "danger.swingshift",
                            "FLANGER": StockFlanger.typeID, "PHASER": StockPhaser.typeID, "ENSEMBLE": StockEnsemble.typeID,
                            "OPTO": "danger.opto", "FET": "danger.fet", "VCA": "danger.vca", "RED COMP": "danger.redcomp",
-                           "BUS COMP": "danger.buscomp"]
+                           "BUS COMP": "danger.buscomp", "OPTICAL": Optical.typeID]
         // LUFS METER is left out: it only measures (its controls change the readings, never the
         // sound); R KIT checks its readings, PAUSE and RESET.
         // PLATINUM SYNTH is left out (`ownCheck`).

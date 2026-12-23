@@ -39,7 +39,8 @@ struct PluginCompareKey: View {
                 .background(PaletteRaised(corner: 5, pressed: lit, lit: lit ? tint : nil))
                 .contentShape(Rectangle().inset(by: -4))
         } primaryAction: {
-            session.toggleCompareAB(instance: instanceID)
+            // Not when the press was the start of a move of the window by its bar.
+            if !WindowMoveLatch.justMoved { session.toggleCompareAB(instance: instanceID) }
         }
         .fixedSize()
         .accessibilityLabel("A B compare")

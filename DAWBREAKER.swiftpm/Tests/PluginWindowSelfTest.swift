@@ -164,6 +164,27 @@ enum PluginWindowSelfTest {
         check(L.fitted(CGRect(x: 50, y: 50, width: 900, height: 300), drawn, in: ipad).size == CGSize(width: 900, height: 300),
               "R PLUG-IN WINDOWS: a drawn face's window keeps the shape it was given")
 
+        // Plate windows open in the room the docks leave: above Quick Track, right of the side panels
+        // (a 13-inch workspace with the Library open and Quick Track's 216 pt strip under it).
+        let big = CGSize(width: 1366, height: 940)
+        let qtRoom = CGRect(x: 320, y: 0, width: big.width - 320, height: big.height - 216)
+        func inside(_ r: CGRect?) -> Bool { r.map { qtRoom.insetBy(dx: -0.01, dy: -0.01).contains($0) } ?? false }
+        for (p, name) in [(drawn, "drawn"), (fet, "wide"), (tall, "tall")] {
+            let pid = UUID()
+            let opened = L.frames(order: [pid], placed: [:], in: big, room: qtRoom, plates: [pid: p])[pid]
+            check(inside(opened), "R PLUG-IN WINDOWS: a \(name) faceplate window opens above Quick Track and clear of the side panels (got \(String(describing: opened)))")
+            check(opened.map { p.anyShape || shaped($0, p) } ?? false, "R PLUG-IN WINDOWS: a \(name) faceplate window opening in the room keeps its shape")
+        }
+        let several = (0..<4).map { _ in UUID() }
+        let grid = L.frames(order: several, placed: [:], in: big, room: qtRoom, plates: Dictionary(uniqueKeysWithValues: several.map { ($0, drawn) }))
+        check(several.allSatisfy { inside(grid[$0]) }, "R PLUG-IN WINDOWS: four drawn-face windows all open above Quick Track")
+        // A tall plate whose smallest size is taller than the room starts at the room's top, at that size.
+        let short = CGRect(x: 0, y: 0, width: ipad.width, height: 500)
+        let tid = UUID()
+        let squeezed = L.frames(order: [tid], placed: [:], in: ipad, room: short, plates: [tid: tall])[tid]
+        check(squeezed.map { $0.minY == 0 && $0.width == L.plateMinimumWidth(tall) && shaped($0, tall) } ?? false,
+              "R PLUG-IN WINDOWS: a tall plate too big for the room opens at its smallest, from the room's top (got \(String(describing: squeezed)))")
+
         // Drawn faces: the front window works every frame, the ones behind less, covered none.
         let (fa, fb, fc, fd) = (UUID(), UUID(), UUID(), UUID())
         let faces = [fa, fb, fc, fd]

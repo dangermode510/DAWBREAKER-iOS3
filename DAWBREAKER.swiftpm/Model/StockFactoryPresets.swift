@@ -576,6 +576,11 @@ enum StockFactoryPresets {
 
     /// OPTO, FET, VCA, RED COMP and BUS COMP (2026-11-25): starting points as engineers set the
     /// hardware. FET ratio values are the button set less one (4 = 0, 8 = 1, 12 = 3, 20 = 7, all four = 14).
+    /// OPTICAL's presets (Engine/Kit/OpticalPresets.swift, levelled and measured by tools/optical).
+    static let opticalPresets: [StockFactoryPreset] = OpticalPresets.all.map {
+        StockFactoryPreset(typeID: Optical.typeID, name: $0.name, folder: $0.category, values: $0.values)
+    }
+
     static let vintageCompressors: [StockFactoryPreset] =
         set("danger.opto", "Vocals", [
             ("Smooth Vocal Leveling", ["opto.peak": 45, "opto.gain": 59.2]),
@@ -586,6 +591,7 @@ enum StockFactoryPresets {
             ("Acoustic Guitar Glue", ["opto.peak": 38, "opto.gain": 56.1]),
             ("Mix Bus Leveling", ["opto.peak": 25, "opto.gain": 51.9, "opto.emphasis": 30]),
         ])
+        + opticalPresets
         + set("danger.fet", "Vocals", [
             ("Vocal Presence", ["fet.input": 30, "fet.output": 26, "fet.attack": 3, "fet.release": 5, "fet.ratio": 0]),
             ("Rap Vocal Control", ["fet.input": 34, "fet.output": 26, "fet.attack": 5, "fet.release": 6, "fet.ratio": 1]),

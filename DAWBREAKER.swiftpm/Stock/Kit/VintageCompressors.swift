@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - The vintage compressors: OPTO, FET, VCA, RED COMP, BUS COMP
+// MARK: - The vintage compressors: OPTO, FET, VCA, RED COMP, BUS COMP, OPTICAL
 //
 // Five stock Audio FX in Library › INTERNAL › Audio FX › Dynamics, each a measured emulation of a
 // classic analog compressor's circuit and meter (DSP in Engine/Kit/VintageCompDSP.swift, parts and
@@ -10,9 +10,11 @@ import SwiftUI
 // the plate's own shape and keeps it when resized (WindowPlate). The sections below are
 // what the host's generic controls and automation lists show; the face is what you play.
 // tools/vintagecomp/check.sh measures every unit against the published hardware figures.
+// OPTICAL (the blue tube optical compressor) has its own DSP, bus link and face (Engine/Kit/OpticalDSP.swift,
+// OpticalLink.swift, UI/OpticalFace.swift) and its own check, tools/optical/check.sh.
 
 enum VintageCompressors {
-    static let all: [KitDefinition] = [opto, fet, vca, redComp, busComp]
+    static let all: [KitDefinition] = [opto, fet, vca, redComp, busComp, optical]
 
     static let opto: KitDefinition = {
         let d = KitDefinition(typeID: "danger.opto", name: "OPTO",
@@ -92,6 +94,22 @@ enum VintageCompressors {
         d.accent = Color(red: 0.36, green: 0.36, blue: 0.40)
         d.face = { CompFaces.face($0, CompFaces.busComp) }
         d.plate = WindowPlate(size: CompFaces.busComp.size, openWidth: 265)
+        return d
+    }()
+
+    static let optical: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.optical", name: "OPTICAL",
+                              subtitle: "Tube optical compressor · threshold, ratio, fixed / fix-man / manual timing, linkable bus", kind: .audioEffect,
+                              category: .dynamics,
+                              tags: ["compressor", "optical", "opto", "tube", "valve", "transformer", "vintage", "vocal", "rap", "bass", "drums", "bus link", "analog"],
+                              params: Optical.params,
+                              sections: [KitSection("COMPRESSION", [.big("optical.threshold"), .big("optical.ratio"), .big("optical.gain")]),
+                                         KitSection("TIMING", [.keys("optical.timing"), .knob("optical.attack"), .knob("optical.release")]),
+                                         KitSection("UNIT", [.keys("optical.meter"), .keys("optical.bus"), .toggle("optical.in"), .toggle("optical.power")])],
+                              effect: { OpticalDSP() })
+        d.accent = Color(red: 0.16, green: 0.36, blue: 0.86)
+        d.face = { OpticalFace.face($0) }
+        d.plate = WindowPlate(size: OpticalPartArt.plateSize, openWidth: 960)
         return d
     }()
 }

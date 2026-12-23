@@ -19,6 +19,63 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-23):
 
 ## What changed (date): short title".
 
+## What changed (2026-12-23): Stereo scopes back on STEREO SPREAD and FINISHER; move windows by the whole top bar
+
+- STEREO SPREAD opens on a large live vectorscope of its output with the three views back: Polar
+  Sample (a dot for every sample at its direction and size), Polar Level (the level in every
+  direction, with held peaks) and Lissajous (side across, mid up, joined trace). Pick a view with
+  the keys at the scope's top left; the correlation meter stands at its right and the balance mark
+  under its floor. Tap the picture to clear the held peaks.
+- Under the scope, WIDTH (0–200 %, 100 % marked) and BALANCE (L to R) tracks: drag a point
+  sideways to set it, or tap it for every control (bass freq, delay, output, bass mono, mono
+  check, phase flip).
+- FINISHER's Imager section shows the same vectorscope under the band widths. The view picked stays
+  picked while switching sections.
+- Plug-in windows move from anywhere on their top bar, a drag that starts on one of its keys
+  included (the key then doesn't act; a tap still presses it). On the new-style plug-in faces, a
+  drag on the face's own top bar (undo, redo, name, options) moves the window too.
+
+## What changed (2026-12-23): pop-up windows open above Quick Track
+
+- Plug-in windows with a hardware faceplate or a drawn face (the vintage compressors and EQs,
+  CONSOLE E, every stock effect on a drawn face) now open in the room above Quick Track, the
+  docked Efx Rack and the Mixer, and right of the Library, Inspector and Fader window. They used
+  to open at their full size over Quick Track. Opening Quick Track or the Mixer later still moves
+  them up out of the way.
+- The Play Surface window moves up above Quick Track too, when Quick Track opens and when the Play
+  Surface opens while Quick Track is showing. It still moves and resizes anywhere by hand.
+- A tall faceplate that is taller than the room at its smallest size (the bus compressor on an
+  11-inch iPad with Quick Track open) opens from the top of the room and still reaches a little
+  over Quick Track.
+
+## What changed (2026-12-23): BUS COMP back to its earlier look, brighter
+
+- BUS COMP has its earlier face back: black knurled knobs with an ivory index, the earlier panel
+  and the earlier IN and AUTO FADE keys that glow amber when on. The whole face is brighter than
+  before so every legend and knob reads clearly. The gain reduction meter keeps its accurate
+  scale, glass and needle.
+
+## What changed (2026-12-23): OPTICAL tube optical compressor
+
+- New in Library › INTERNAL › Audio FX › Dynamics: OPTICAL, a blue tube optical compressor on its
+  own hardware face, separate from OPTO. Transformer in, optical cell, push-pull tube amplifier and
+  transformer out, with a calibrated VU meter (+4 dBu = 0 VU = −18 dBFS).
+- THRESHOLD +20 … −40 dBu (off fully left; the threshold is the level that gives 1 dB of
+  reduction), RATIO 2:1 … 10:1, GAIN off … +30 dB after the compression, ATTACK 0.5 … 300 ms,
+  RELEASE 50 ms … 10 s.
+- ATTACK/RELEASE SELECT: FIXED (1 ms / 50 ms, the knobs rest), MANUAL (the knobs), FIX/MAN (short
+  peaks are caught and let go fast; held compression recovers at the RELEASE setting; ATTACK sets
+  how long a peak lasts before the slow release takes over).
+- METER shows INPUT, COMPRESSION or OUTPUT. IN takes the unit out of the sound without a click;
+  POWER off darkens the lamp and dial and passes the signal untouched.
+- SIDECHAIN BUS SELECT 1 or 2 links every OPTICAL on that bus in the song: the one compressing
+  most controls them all (each keeps its own ratio), so a stereo pair or a group moves together.
+  It shares control only, never audio.
+- Ten presets: rap, trap, R&B lead and background vocals, bass, 808, drum bus, drum room and two
+  mix bus settings, each levelled to come out where it went in.
+- Every knob turns with a measured printed scale, has a readout, double-taps to its default and can
+  be automated, MIDI-learned and undone; METER, BUS SELECT and POWER are set by hand.
+
 ## What changed (2026-12-23): PLATINUM SYNTH, a four-source synth
 
 - New stock instrument PLATINUM SYNTH (Library › INTERNAL › Instruments, SYNTHESIZER). Four
