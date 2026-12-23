@@ -1,0 +1,877 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Native plug-in faces: what they draw and how they answer a touch
+//
+// A native face is one big display with a slim top bar (undo, redo, ‹ name ⌄ ›, options), and,
+// once a point on the display is picked, a strip under the display holding that point's HUD:
+// a title, an optional choice chip, rings and sliders, a foot row of switches and menus, and
+// More, which widens the same HUD to the right (never taller) with the rest of its controls.
+// Nothing picked: no strip, the display takes the whole face.
+//
+// Everything here is plain Swift: the face builds a `FaceScene` (shapes in a `DrawList`, drawn by
+// the Metal renderer, Graphics/MetalCanvas.swift, and text drawn above it by SwiftUI) and turns
+// touches into `FaceEvent`s. UI/NativeFaceView.swift hosts it in the plug-in window; each face's
+// display is a `FaceDesign` (Model/NativeFaceDesigns*.swift). tools/nativefaces/check.sh draws
+// every face on Linux and lays it beside its mock-up.
+
+/// A colour, straight alpha.
+struct FaceInk: Hashable {
+    var r: Double, g: Double, b: Double, a: Double
+
+    init(_ r: Double, _ g: Double, _ b: Double, _ a: Double = 1) {
+        self.r = r; self.g = g; self.b = b; self.a = a
+    }
+
+    /// 0…255 channels.
+    static func rgb(_ r: Int, _ g: Int, _ b: Int, _ a: Double = 1) -> FaceInk {
+        FaceInk(Double(r) / 255, Double(g) / 255, Double(b) / 255, a)
+    }
+
+    func alpha(_ x: Double) -> FaceInk { FaceInk(r, g, b, a * x) }
+
+    /// Mixed toward `other` by `t` (0: self).
+    func mix(_ other: FaceInk, _ t: Double) -> FaceInk {
+        FaceInk(r + (other.r - r) * t, g + (other.g - g) * t, b + (other.b - b) * t, a + (other.a - a) * t)
+    }
+}
+
+/// The faces' own tones: a face is dark glass in every theme (`.pluginFace()` keeps it so).
+enum FaceTone {
+    static let base = FaceInk.rgb(31, 35, 38)
+    static let bar = FaceInk.rgb(51, 51, 53)
+    static let barLine = FaceInk.rgb(76, 76, 78)
+    static let display = FaceInk.rgb(36, 40, 43)
+    static let graph = FaceInk.rgb(30, 34, 37)
+    static let grid = FaceInk.rgb(58, 62, 66)
+    static let strip = FaceInk.rgb(35, 36, 38)
+    static let ink = FaceInk.rgb(243, 243, 245)
+    static let ink2 = FaceInk.rgb(196, 198, 202)
+    static let ink3 = FaceInk.rgb(140, 143, 148)
+    static let track = FaceInk.rgb(100, 101, 105)
+    static let thumb = FaceInk.rgb(247, 247, 247)
+    static let hudEdge = FaceInk.rgb(255, 255, 255, 0.13)
+    static let wave = FaceInk.rgb(150, 154, 158)
+}
+
+enum FaceWeight: Hashable { case regular, medium, semibold, bold }
+enum FaceAlign: Hashable { case left, center, right }
+
+/// One line of text; `at` is the baseline's start (left), middle (center) or end (right).
+struct FaceText: Equatable {
+    var text: String
+    var at: CGPoint
+    var size: CGFloat
+    var weight: FaceWeight = .regular
+    var ink: FaceInk = FaceTone.ink
+    var align: FaceAlign = .left
+}
+
+/// What a face draws: shapes in painting order, then text over all of them.
+struct FaceScene {
+    var shapes = DrawList<FaceInk>()
+    var texts: [FaceText] = []
+
+    mutating func fill(_ r: CGRect, _ ink: FaceInk, clip: CGRect? = nil) {
+        var l = DrawLayer(ink, .fill, clip: clip)
+        l.rects = [r]
+        shapes.add(l)
+    }
+
+    mutating func dot(_ c: CGPoint, _ radius: CGFloat, _ ink: FaceInk) {
+        var l = DrawLayer(ink)
+        l.ellipses = [CGRect(x: c.x - radius, y: c.y - radius, width: 2 * radius, height: 2 * radius)]
+        shapes.add(l)
+    }
+
+    mutating func line(_ pts: [CGPoint], _ width: CGFloat, _ ink: FaceInk, round: Bool = true, clip: CGRect? = nil) {
+        guard pts.count > 1 else { return }
+        var l = DrawLayer(ink, .stroke(width: width, round: round), clip: clip)
+        l.lines = [pts]
+        shapes.add(l)
+    }
+
+    mutating func lines(_ list: [[CGPoint]], _ width: CGFloat, _ ink: FaceInk, round: Bool = false, clip: CGRect? = nil) {
+        var l = DrawLayer(ink, .stroke(width: width, round: round), clip: clip)
+        l.lines = list.filter { $0.count > 1 }
+        shapes.add(l)
+    }
+
+    mutating func band(_ pts: [DrawStripPoint], _ ink: FaceInk, clip: CGRect? = nil) {
+        guard pts.count > 1 else { return }
+        var l = DrawLayer(ink, .fill, clip: clip)
+        l.strips = [pts]
+        shapes.add(l)
+    }
+
+    /// A band whose colour fades from `top` alpha at `y0` to `bottom` alpha at `y1`, in slices.
+    mutating func fadeBand(_ pts: [DrawStripPoint], _ ink: FaceInk, from top: Double, to bottom: Double,
+                           y0: CGFloat, y1: CGFloat, x0: CGFloat, x1: CGFloat, slices: Int = 10) {
+        guard pts.count > 1, y1 > y0 else { return }
+        let n = max(slices, 1)
+        for i in 0..<n {
+            let a = y0 + (y1 - y0) * CGFloat(i) / CGFloat(n), b = y0 + (y1 - y0) * CGFloat(i + 1) / CGFloat(n)
+            let t = (Double(i) + 0.5) / Double(n)
+            band(pts, ink.alpha(top + (bottom - top) * t), clip: CGRect(x: x0, y: a, width: x1 - x0, height: b - a))
+        }
+    }
+
+    /// A rounded rectangle, filled as one shape.
+    mutating func round(_ r: CGRect, _ radius: CGFloat, _ ink: FaceInk) {
+        let c = min(radius, r.width / 2, r.height / 2)
+        var l = DrawLayer(ink)
+        l.rects = [CGRect(x: r.minX + c, y: r.minY, width: r.width - 2 * c, height: r.height),
+                   CGRect(x: r.minX, y: r.minY + c, width: c, height: r.height - 2 * c),
+                   CGRect(x: r.maxX - c, y: r.minY + c, width: c, height: r.height - 2 * c)]
+        for (x, y) in [(r.minX, r.minY), (r.maxX - 2 * c, r.minY), (r.minX, r.maxY - 2 * c), (r.maxX - 2 * c, r.maxY - 2 * c)] {
+            l.ellipses.append(CGRect(x: x, y: y, width: 2 * c, height: 2 * c))
+        }
+        shapes.add(l)
+    }
+
+    /// A rounded rectangle's outline.
+    mutating func roundEdge(_ r: CGRect, _ radius: CGFloat, _ width: CGFloat, _ ink: FaceInk) {
+        line(FaceGeometry.roundRect(r.insetBy(dx: width / 2, dy: width / 2), radius - width / 2), width, ink)
+    }
+
+    mutating func text(_ s: String, _ at: CGPoint, _ size: CGFloat, _ weight: FaceWeight = .regular,
+                       _ ink: FaceInk = FaceTone.ink, _ align: FaceAlign = .left) {
+        guard !s.isEmpty else { return }
+        texts.append(FaceText(text: s, at: at, size: size, weight: weight, ink: ink, align: align))
+    }
+}
+
+/// Text widths without a font engine: Inter / SF average advance per character class, close
+/// enough to place a chevron after a word (the host measures real text where it matters).
+enum FaceMetrics {
+    static func width(_ t: String, _ size: CGFloat, bold: Bool = false) -> CGFloat {
+        var w: CGFloat = 0
+        for ch in t {
+            switch ch {
+            case "i", "l", "I", "j", "!", "|", ".", ",", ":", "'", "1": w += 0.30
+            case "f", "t", "r", " ": w += 0.36
+            case "m", "w", "M", "W": w += 0.86
+            case "A"..."Z": w += 0.68
+            case "0"..."9": w += 0.60
+            case "−", "+": w += 0.62
+            default: w += 0.56
+            }
+        }
+        return w * size * (bold ? 1.04 : 1)
+    }
+}
+
+enum FaceGeometry {
+    /// Points along an arc; angles in radians, y down (0 = right, π/2 = down).
+    static func arc(_ c: CGPoint, _ r: CGFloat, from a0: Double, to a1: Double, step: Double = 0.12) -> [CGPoint] {
+        let n = max(2, Int((abs(a1 - a0) / step).rounded(.up)) + 1)
+        return (0..<n).map { i in
+            let a = a0 + (a1 - a0) * Double(i) / Double(n - 1)
+            return CGPoint(x: c.x + r * CGFloat(cos(a)), y: c.y + r * CGFloat(sin(a)))
+        }
+    }
+
+    static func roundRect(_ r: CGRect, _ radius: CGFloat) -> [CGPoint] {
+        let c = max(0, min(radius, r.width / 2, r.height / 2))
+        var p: [CGPoint] = []
+        p += arc(CGPoint(x: r.maxX - c, y: r.minY + c), c, from: -.pi / 2, to: 0)
+        p += arc(CGPoint(x: r.maxX - c, y: r.maxY - c), c, from: 0, to: .pi / 2)
+        p += arc(CGPoint(x: r.minX + c, y: r.maxY - c), c, from: .pi / 2, to: .pi)
+        p += arc(CGPoint(x: r.minX + c, y: r.minY + c), c, from: .pi, to: 1.5 * .pi)
+        p.append(p[0])
+        return p
+    }
+
+    /// A smooth line through points (Catmull-Rom, `per` points between each pair).
+    static func smooth(_ pts: [CGPoint], per: Int = 8) -> [CGPoint] {
+        guard pts.count > 2 else { return pts }
+        var out: [CGPoint] = []
+        for i in 0..<(pts.count - 1) {
+            let p0 = pts[max(i - 1, 0)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[min(i + 2, pts.count - 1)]
+            for s in 0..<per {
+                let t = CGFloat(s) / CGFloat(per), t2 = t * t, t3 = t2 * t
+                let x = 0.5 * ((2 * p1.x) + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3)
+                let y = 0.5 * ((2 * p1.y) + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3)
+                out.append(CGPoint(x: x, y: y))
+            }
+        }
+        out.append(pts[pts.count - 1])
+        return out
+    }
+}
+
+// MARK: - The plug-in's values, as a face sees them
+
+/// What a face reads and moves. The app answers from the plug-in's parameters (UI/NativeFaceView.swift).
+protocol FaceParams: AnyObject {
+    func has(_ id: String) -> Bool
+    /// 0…1 along the control's travel (its taper).
+    func norm(_ id: String) -> Double
+    /// The value in the parameter's own units.
+    func value(_ id: String) -> Double
+    func range(_ id: String) -> ClosedRange<Double>
+    /// The readout with its unit ("3.0 ms", "+6.0 dB", "4:1").
+    func text(_ id: String) -> String
+    /// A choice parameter's names; nil for knobs and switches.
+    func choices(_ id: String) -> [String]?
+    func isSwitch(_ id: String) -> Bool
+    func label(_ id: String) -> String
+}
+
+extension FaceParams {
+    func on(_ id: String) -> Bool { has(id) && value(id) >= 0.5 }
+    /// The readout split into number and unit, for a ring ("3.0" over "ms").
+    func parts(_ id: String) -> (String, String) {
+        let t = text(id)
+        guard let space = t.lastIndex(of: " ") else { return (t, "") }
+        let unit = String(t[t.index(after: space)...])
+        guard unit.count <= 4, !unit.contains(where: { $0.isNumber }) else { return (t, "") }
+        return (String(t[..<space]), unit)
+    }
+}
+
+// MARK: - The HUD of a picked point
+
+enum FaceCtlStyle: Hashable { case ring, slider }
+
+/// One control in a HUD.
+struct FaceCtl: Hashable {
+    var id: String
+    var label: String
+    var style: FaceCtlStyle
+    init(_ id: String, _ label: String, _ style: FaceCtlStyle) {
+        self.id = id; self.label = label; self.style = style
+    }
+}
+
+/// A key in a HUD's foot row: a switch, or a menu of a choice parameter's names.
+enum FaceFoot: Hashable {
+    case toggle(String, String)
+    case menu(String)
+}
+
+struct FaceHUD: Hashable {
+    var title: String
+    /// The section's own on/off parameter; nil: the ⏻ powers the plug-in's slot.
+    var power: String? = nil
+    /// A choice shown beside the title ("4:1 ⌄").
+    var chip: String? = nil
+    var controls: [FaceCtl] = []
+    var more: [FaceCtl] = []
+    var foot: [FaceFoot] = []
+    /// Headphones key (solo this band); a switch parameter.
+    var listen: String? = nil
+}
+
+/// A point on the display that can be picked and dragged.
+struct FaceNode: Equatable {
+    var at: CGPoint
+    /// Which HUD it opens (`FaceDesign.hud(_:)`).
+    var hud: Int
+    /// Parameters a drag moves, sideways and up-down (up = more).
+    var dragX: String? = nil
+    var dragY: String? = nil
+    /// Points a whole travel takes (0: the display's width or height).
+    var spanX: CGFloat = 0
+    var spanY: CGFloat = 0
+    var invertY = false
+}
+
+
+/// What a face draws on its display, and which points can be picked there.
+protocol FaceDesign: AnyObject {
+    var name: String { get }
+    var accent: FaceInk { get }
+    /// The display's title (top left) and readout (top right).
+    func titles(_ p: FaceParams) -> (String, String)
+    func hud(_ index: Int, _ p: FaceParams) -> FaceHUD
+    /// Draws the display into `graph` and returns its points (in the scene's coordinates).
+    func draw(_ s: inout FaceScene, graph: CGRect, k: CGFloat, p: FaceParams, picked: Int?) -> [FaceNode]
+    /// A touch on the display that is not a point: which HUD it opens (nil: none).
+    func tapHUD(at: CGPoint, graph: CGRect, p: FaceParams) -> Int?
+    /// Room under the graph for axis labels (design units).
+    var axisRoom: CGFloat { get }
+    /// The graph starts this far below the display's top (title row), design units.
+    var titleRoom: CGFloat { get }
+}
+
+extension FaceDesign {
+    func tapHUD(at: CGPoint, graph: CGRect, p: FaceParams) -> Int? { 0 }
+    var axisRoom: CGFloat { 33 }
+    var titleRoom: CGFloat { 46 }
+}
+
+// MARK: - Touches in, changes out
+
+enum FaceEvent: Equatable {
+    case begin(String)
+    case set(String, Double)          // 0…1 travel
+    case setValue(String, Double)     // own units (switches, choices)
+    case end(String)
+    /// A choice parameter's menu, under `rect`.
+    case menu(String, CGRect)
+    case undo, redo, presetPrevious, presetNext
+    case presetMenu(CGRect)
+    case options(CGRect)
+    case power
+    /// Default value (double tap).
+    case reset(String)
+}
+
+/// The face's own state: what is picked, More, the open/close slides, the touch under way.
+final class NativeFaceEngine {
+    let design: FaceDesign
+    /// The picked point's HUD (nil: none, no strip).
+    private(set) var hudIndex: Int?
+    private(set) var pickedNode: Int?
+    private(set) var moreOpen = false
+    /// 0…1 slides (260 ms; at once under Reduce Motion).
+    private(set) var openT: Double = 0
+    private(set) var moreT: Double = 0
+    var reduceMotion = false
+    /// The plug-in slot plays (the HUD's ⏻ when the section has no switch of its own).
+    var slotOn = true
+    private var lastHUD: Int = 0
+    private var nodes: [FaceNode] = []
+    private var hits: [(CGRect, Hit)] = []
+    private var drag: Drag?
+    private var lastTap: (id: String, time: Double)?
+
+    private enum Hit {
+        case undo, redo, prev, next, name, options
+        case ctl(FaceCtl)
+        case chip(String), foot(FaceFoot), listen(String), power(String?), more, close
+        case hudBody
+    }
+
+    private struct Drag {
+        var hit: Hit?
+        var node: Int?
+        var start: CGPoint
+        var startX: Double
+        var startY: Double
+        var id: [String]
+        var moved = false
+    }
+
+    init(design: FaceDesign) { self.design = design }
+
+    static let slide = 0.26
+
+    /// Advances the slides; true while anything still moves.
+    @discardableResult
+    func step(_ dt: Double) -> Bool {
+        let rate = reduceMotion ? 1e9 : 1 / Self.slide
+        let wantOpen: Double = hudIndex == nil ? 0 : 1, wantMore: Double = moreOpen ? 1 : 0
+        func toward(_ v: Double, _ goal: Double) -> Double {
+            v < goal ? min(goal, v + dt * rate) : max(goal, v - dt * rate)
+        }
+        openT = toward(openT, wantOpen)
+        moreT = toward(moreT, wantMore)
+        return openT != wantOpen || moreT != wantMore
+    }
+
+    var animating: Bool { openT != (hudIndex == nil ? 0 : 1) || moreT != (moreOpen ? 1 : 0) }
+
+    func pick(_ hud: Int?, node: Int? = nil) {
+        if hud != hudIndex { moreOpen = false }
+        hudIndex = hud
+        pickedNode = hud == nil ? nil : node
+        if let hud { lastHUD = hud }
+    }
+
+    // MARK: Layout
+
+    struct Layout {
+        var k: CGFloat
+        var size: CGSize
+        var bar: CGRect
+        var display: CGRect
+        var graph: CGRect
+        var strip: CGRect
+    }
+
+    /// Design units: the mock-ups' points. The face scales its fixed parts with the window.
+    static let designWidth: CGFloat = 926
+    static let barHeight: CGFloat = 31
+    static let stripHeight: CGFloat = 128
+    static let hudHeight: CGFloat = 108
+    static let footHeight: CGFloat = 30
+
+    func layout(_ size: CGSize) -> Layout {
+        let k = max(0.62, min(1.5, min(size.width / Self.designWidth, size.height / 520)))
+        let bar = CGRect(x: 0, y: 0, width: size.width, height: Self.barHeight * k)
+        let stripH = Self.stripHeight * k * CGFloat(ease(openT))
+        let strip = CGRect(x: 0, y: size.height - stripH, width: size.width, height: stripH)
+        let display = CGRect(x: 0, y: bar.maxY, width: size.width, height: strip.minY - bar.maxY)
+        let pad = 17 * k
+        let top = display.minY + design.titleRoom * k
+        let graph = CGRect(x: pad, y: top, width: size.width - 2 * pad,
+                           height: max(10, display.maxY - top - design.axisRoom * k))
+        return Layout(k: k, size: size, bar: bar, display: display, graph: graph, strip: strip)
+    }
+
+    private func ease(_ t: Double) -> Double { t * t * (3 - 2 * t) }
+
+    // MARK: Drawing
+
+    func scene(_ size: CGSize, _ p: FaceParams) -> FaceScene {
+        var s = FaceScene()
+        let L = layout(size)
+        let k = L.k
+        hits.removeAll(keepingCapacity: true)
+        s.fill(CGRect(origin: .zero, size: size), FaceTone.base)
+        // The display.
+        s.fill(L.display, FaceTone.display)
+        let (title, readout) = design.titles(p)
+        s.text(title, CGPoint(x: 17 * k, y: L.display.minY + 28 * k), 15 * k, .semibold)
+        // "Ceiling\t−0.3 dB": the name dimmer, the value brighter.
+        let parts = readout.split(separator: "\t", maxSplits: 1).map(String.init)
+        let ry = L.display.minY + 28 * k, rx = size.width - 17 * k
+        if parts.count == 2 {
+            s.text(parts[1], CGPoint(x: rx, y: ry), 13 * k, .regular, FaceTone.ink, .right)
+            s.text(parts[0], CGPoint(x: rx - FaceMetrics.width(parts[1], 13 * k) - 11 * k, y: ry), 13 * k, .regular, FaceTone.ink2, .right)
+        } else {
+            s.text(readout, CGPoint(x: rx, y: ry), 13 * k, .regular, FaceTone.ink2, .right)
+        }
+        nodes = design.draw(&s, graph: L.graph, k: k, p: p, picked: pickedNode)
+        drawNodes(&s, k)
+        // The strip and its HUD.
+        if L.strip.height > 0.5 {
+            drawStrip(&s, L, p)
+        }
+        drawBar(&s, L, p)
+        return s
+    }
+
+    private func drawNodes(_ s: inout FaceScene, _ k: CGFloat) {
+        let a = design.accent
+        for (i, n) in nodes.enumerated() {
+            if i == pickedNode && hudIndex != nil {
+                s.dot(n.at, 13 * k, a.alpha(0.18))
+                s.dot(n.at, 11 * k, FaceTone.thumb)
+                s.dot(n.at, 9.5 * k, a.mix(FaceTone.graph, 0.55))
+                s.dot(n.at, 8 * k, a)
+                s.dot(n.at, 2.6 * k, FaceTone.graph)
+            } else {
+                s.dot(n.at, 8 * k, FaceTone.thumb.alpha(0.9))
+                s.dot(n.at, 7 * k, a)
+            }
+        }
+    }
+
+    private func drawBar(_ s: inout FaceScene, _ L: Layout, _ p: FaceParams) {
+        let k = L.k, b = L.bar, mid = b.midY
+        s.fill(b, FaceTone.bar)
+        s.fill(CGRect(x: 0, y: b.maxY - max(1, 0.5 * k), width: b.width, height: max(1, 0.5 * k)), FaceTone.barLine)
+        let ink = FaceTone.ink3, w = 1.4 * k
+        // Undo and redo: a hooked arrow each (redo is undo mirrored).
+        for (x, mirror, hit) in [(19 * k, CGFloat(1), Hit.undo), (50 * k, CGFloat(-1), Hit.redo)] {
+            let c = CGPoint(x: x + 1 * k * mirror, y: mid + 0.5 * k), r = 4.6 * k
+            func m(_ q: CGPoint) -> CGPoint { CGPoint(x: c.x + (q.x - c.x) * mirror, y: q.y) }
+            var path = [CGPoint(x: c.x - 5 * k, y: c.y - r)]
+            path += FaceGeometry.arc(c, r, from: -.pi / 2, to: .pi / 2, step: 0.25)
+            path.append(CGPoint(x: c.x - 3 * k, y: c.y + r))
+            s.line(path.map(m), w, ink)
+            let head = CGPoint(x: c.x - 5 * k, y: c.y - r)
+            s.line([CGPoint(x: head.x + 3 * k, y: head.y - 3 * k), head, CGPoint(x: head.x + 3 * k, y: head.y + 3 * k)].map(m), w, ink)
+            hits.append((CGRect(x: x - 15 * k, y: 0, width: 30 * k, height: b.height), hit))
+        }
+        // ‹ NAME ⌄ ›
+        let name = design.name
+        let nameW = FaceMetrics.width(name, 13 * k, bold: true)
+        let cx = b.midX
+        s.text(name, CGPoint(x: cx - 6 * k, y: mid + 4.6 * k), 13 * k, .bold, FaceTone.ink, .center)
+        let chev = cx - 6 * k + nameW / 2 + 11 * k
+        s.line([CGPoint(x: chev - 3.5 * k, y: mid - 1.5 * k), CGPoint(x: chev, y: mid + 2 * k), CGPoint(x: chev + 3.5 * k, y: mid - 1.5 * k)], w, FaceTone.ink)
+        let lx = cx - 6 * k - nameW / 2 - 26 * k, rx = chev + 27 * k
+        s.line([CGPoint(x: lx + 2.5 * k, y: mid - 5 * k), CGPoint(x: lx - 2.5 * k, y: mid), CGPoint(x: lx + 2.5 * k, y: mid + 5 * k)], w, FaceTone.ink)
+        s.line([CGPoint(x: rx - 2.5 * k, y: mid - 5 * k), CGPoint(x: rx + 2.5 * k, y: mid), CGPoint(x: rx - 2.5 * k, y: mid + 5 * k)], w, FaceTone.ink)
+        hits.append((CGRect(x: lx - 16 * k, y: 0, width: 32 * k, height: b.height), .prev))
+        hits.append((CGRect(x: rx - 16 * k, y: 0, width: 32 * k, height: b.height), .next))
+        hits.append((CGRect(x: lx + 16 * k, y: 0, width: rx - lx - 32 * k, height: b.height), .name))
+        // Options: three lines with a knob on each.
+        let ox = b.maxX - 21 * k
+        for (i, knob) in [(-1, 3.0), (0, -3.0), (1, 1.5)] {
+            let y = mid + CGFloat(i) * 4.6 * k
+            s.line([CGPoint(x: ox - 6.5 * k, y: y), CGPoint(x: ox + 6.5 * k, y: y)], w, ink)
+            s.line([CGPoint(x: ox + CGFloat(knob) * k, y: y - 2 * k), CGPoint(x: ox + CGFloat(knob) * k, y: y + 2 * k)], w, ink)
+        }
+        hits.append((CGRect(x: ox - 18 * k, y: 0, width: 36 * k, height: b.height), .options))
+    }
+
+    // MARK: The strip and HUD
+
+    /// Column pitch and width (design units): sliders and rings share one grid.
+    static let column: CGFloat = 106
+    static let ctlWidth: CGFloat = 88
+    static let moreColumn: CGFloat = 97
+    static let moreWidth: CGFloat = 79
+    static let pad: CGFloat = 16.5
+
+    struct HUDFrame {
+        var card: CGRect
+        var baseWidth: CGFloat
+        var height: CGFloat
+    }
+
+    func hudFrame(_ L: Layout, _ hud: FaceHUD) -> HUDFrame {
+        let k = L.k
+        let cols = max(hud.controls.count, footColumns(hud))
+        let base = (Self.pad * 2 + Self.column * CGFloat(max(cols, 1) - 1) + Self.ctlWidth)
+        let extra = hud.more.isEmpty ? 0 : 14 + Self.moreColumn * CGFloat(hud.more.count - 1) + Self.moreWidth + Self.pad
+        let width = (base + extra * CGFloat(ease(moreT))) * k
+        let height = (Self.hudHeight + (hud.foot.isEmpty ? 0 : Self.footHeight)) * k
+        // Under the picked point, inside the face.
+        let anchor = pickedNode.flatMap { $0 < nodes.count ? nodes[$0].at.x : nil } ?? L.size.width / 2
+        let fullBase = base * k
+        // Placed so the widest it gets (More open) still fits: More never moves its left edge.
+        let widest = (base + extra) * k
+        var x = anchor - fullBase / 2
+        x = min(x, L.size.width - 12 * k - widest)
+        x = max(x, 12 * k)
+        let y = L.strip.minY + (Self.stripHeight * k - height) / 2
+        return HUDFrame(card: CGRect(x: x, y: y, width: width, height: height), baseWidth: fullBase, height: height)
+    }
+
+    private func footColumns(_ hud: FaceHUD) -> Int {
+        hud.foot.isEmpty ? 0 : max(1, (hud.foot.count + 1) / 2)
+    }
+
+    private func drawStrip(_ s: inout FaceScene, _ L: Layout, _ p: FaceParams) {
+        let k = L.k, a = design.accent
+        s.fill(L.strip, FaceTone.strip)
+        s.fill(CGRect(x: 0, y: L.strip.minY, width: L.size.width, height: max(1, 0.6 * k)), FaceTone.barLine.alpha(0.8))
+        // A soft band of the accent's light across the strip.
+        let glowY = L.strip.minY + 64 * k
+        for (h, alpha) in [(96.0, 0.018), (80.0, 0.02), (64.0, 0.022), (48.0, 0.024), (32.0, 0.026), (18.0, 0.026)] {
+            let hh = CGFloat(h) * k
+            s.round(CGRect(x: -20 * k, y: glowY - hh / 2, width: L.size.width + 40 * k, height: hh), hh / 2, a.alpha(alpha))
+        }
+        let index = hudIndex ?? lastHUD
+        let hud = design.hud(index, p)
+        let f = hudFrame(L, hud)
+        let c = f.card
+        let r = 10 * k
+        // The card: accent glass over the strip, a hairline edge, the accent tab on its top.
+        s.round(c, r, FaceTone.strip.mix(a, 0.10))
+        s.round(c.insetBy(dx: 1 * k, dy: 1 * k), r - 1 * k, FaceInk.rgb(44, 46, 49).mix(a, 0.05))
+        s.roundEdge(c, r, max(1, 0.7 * k), FaceTone.hudEdge)
+        let pointX = pickedNode.flatMap { $0 < nodes.count ? nodes[$0].at.x : nil } ?? (c.minX + f.baseWidth / 2)
+        let tabX = min(max(pointX, c.minX + 30 * k), c.maxX - 30 * k)
+        s.round(CGRect(x: tabX - 15 * k, y: c.minY - 1.2 * k, width: 30 * k, height: 2.6 * k), 1.3 * k, a)
+        hits.append((c, .hudBody))
+
+        // Header.
+        let hy = c.minY + 18 * k
+        let px = c.minX + Self.pad * k
+        let powered = hud.power.map { p.on($0) } ?? slotOn
+        drawPower(&s, CGPoint(x: px, y: hy - 4 * k), 6 * k, powered ? a : FaceTone.ink3)
+        hits.append((CGRect(x: px - 14 * k, y: c.minY, width: 28 * k, height: 27 * k), .power(hud.power)))
+        s.text(hud.title, CGPoint(x: c.minX + 32.5 * k, y: hy), 12 * k, .bold)
+        var cursor = c.minX + 32.5 * k + FaceMetrics.width(hud.title, 12 * k, bold: true) + 17 * k
+        if let chip = hud.chip, p.has(chip) {
+            let t = p.text(chip)
+            s.text(t, CGPoint(x: cursor, y: hy), 12 * k, .regular, FaceTone.ink)
+            let w = FaceMetrics.width(t, 12 * k)
+            let cx = cursor + w + 8 * k
+            s.line([CGPoint(x: cx - 3 * k, y: hy - 5.5 * k), CGPoint(x: cx, y: hy - 2.5 * k), CGPoint(x: cx + 3 * k, y: hy - 5.5 * k)], 1.3 * k, FaceTone.ink)
+            hits.append((CGRect(x: cursor - 6 * k, y: c.minY, width: w + 22 * k, height: 27 * k), .chip(chip)))
+            cursor = cx + 14 * k
+        }
+        // More ›  /  Less ‹
+        let baseRight = c.minX + f.baseWidth
+        if !hud.more.isEmpty {
+            let open = moreOpen
+            let mx = baseRight - 87 * k
+            let word = open ? "Less" : "More"
+            let ink = open ? a : FaceTone.ink
+            s.text(word, CGPoint(x: mx, y: hy), 12 * k, .bold, ink)
+            let ax = mx + 40 * k
+            if open {
+                s.line([CGPoint(x: ax + 2 * k, y: hy - 8 * k), CGPoint(x: ax - 2 * k, y: hy - 4 * k), CGPoint(x: ax + 2 * k, y: hy)], 1.4 * k, ink)
+            } else {
+                s.line([CGPoint(x: ax - 2 * k, y: hy - 8 * k), CGPoint(x: ax + 2 * k, y: hy - 4 * k), CGPoint(x: ax - 2 * k, y: hy)], 1.4 * k, ink)
+            }
+            hits.append((CGRect(x: mx - 10 * k, y: c.minY, width: 64 * k, height: 27 * k), .more))
+        }
+        if let listen = hud.listen, p.has(listen) {
+            let lx = baseRight - (hud.more.isEmpty ? 40 : 102) * k
+            drawHeadphones(&s, CGPoint(x: lx, y: hy - 4 * k), k, p.on(listen) ? a : FaceTone.ink2)
+            hits.append((CGRect(x: lx - 14 * k, y: c.minY, width: 28 * k, height: 27 * k), .listen(listen)))
+        }
+        // ✕ at the card's right edge.
+        let xx = c.maxX - 16 * k, xy = hy - 4 * k
+        s.line([CGPoint(x: xx - 4.5 * k, y: xy - 4.5 * k), CGPoint(x: xx + 4.5 * k, y: xy + 4.5 * k)], 1.4 * k, FaceTone.ink)
+        s.line([CGPoint(x: xx - 4.5 * k, y: xy + 4.5 * k), CGPoint(x: xx + 4.5 * k, y: xy - 4.5 * k)], 1.4 * k, FaceTone.ink)
+        hits.append((CGRect(x: xx - 16 * k, y: c.minY, width: 30 * k, height: 27 * k), .close))
+        // Header rule.
+        s.fill(CGRect(x: c.minX + 9 * k, y: c.minY + 27.5 * k, width: c.width - 18 * k, height: max(1, 0.6 * k)), a.mix(FaceTone.strip, 0.7).alpha(0.9))
+
+        // Controls.
+        for (i, ctl) in hud.controls.enumerated() {
+            let x = c.minX + (Self.pad + Self.column * CGFloat(i)) * k
+            drawControl(&s, ctl, x: x, width: Self.ctlWidth * k, top: c.minY, k: k, p: p)
+        }
+        // More: behind a wall at the HUD's old right edge.
+        if !hud.more.isEmpty && moreT > 0.001 {
+            let wall = CGRect(x: baseRight, y: c.minY, width: c.maxX - baseRight, height: c.height)
+            s.fill(CGRect(x: baseRight, y: c.minY + 12 * k, width: max(1, 0.6 * k), height: c.height - 24 * k), FaceTone.hudEdge, clip: wall)
+            let heading = CGPoint(x: baseRight + 14 * k, y: hy)
+            var t = FaceScene()
+            t.text("More", heading, 12 * k, .bold, FaceTone.ink2)
+            if heading.x + 30 * k < c.maxX { s.texts.append(contentsOf: t.texts) }
+            for (i, ctl) in hud.more.enumerated() {
+                let x = baseRight + (14 + Self.moreColumn * CGFloat(i)) * k + 3 * k
+                guard x + 20 * k < c.maxX else { continue }
+                drawControl(&s, ctl, x: x, width: Self.moreWidth * k, top: c.minY, k: k, p: p, clip: wall)
+            }
+        }
+        // Foot row: switches and menus, two to a column.
+        if !hud.foot.isEmpty {
+            let y = c.minY + (Self.hudHeight - 6) * k
+            let span = (f.baseWidth - 2 * Self.pad * k)
+            let n = hud.foot.count
+            let gap = 6 * k
+            let w = (span - gap * CGFloat(n - 1)) / CGFloat(n)
+            for (i, foot) in hud.foot.enumerated() {
+                let r = CGRect(x: c.minX + Self.pad * k + CGFloat(i) * (w + gap), y: y, width: w, height: 22 * k)
+                drawFoot(&s, foot, r, k, p)
+            }
+        }
+    }
+
+    private func drawPower(_ s: inout FaceScene, _ c: CGPoint, _ r: CGFloat, _ ink: FaceInk) {
+        s.line(FaceGeometry.arc(c, r, from: -.pi / 2 + 0.75, to: 1.5 * .pi - 0.75, step: 0.2), 1.5 * r / 6, ink)
+        s.line([CGPoint(x: c.x, y: c.y - r - 1), CGPoint(x: c.x, y: c.y - r * 0.15)], 1.5 * r / 6, ink)
+    }
+
+    private func drawHeadphones(_ s: inout FaceScene, _ c: CGPoint, _ k: CGFloat, _ ink: FaceInk) {
+        s.line(FaceGeometry.arc(c, 5.5 * k, from: .pi, to: 2 * .pi, step: 0.2), 1.4 * k, ink)
+        s.round(CGRect(x: c.x - 6.8 * k, y: c.y, width: 3.2 * k, height: 5 * k), 1 * k, ink)
+        s.round(CGRect(x: c.x + 3.6 * k, y: c.y, width: 3.2 * k, height: 5 * k), 1 * k, ink)
+    }
+
+    private func drawControl(_ s: inout FaceScene, _ ctl: FaceCtl, x: CGFloat, width: CGFloat, top: CGFloat,
+                             k: CGFloat, p: FaceParams, clip: CGRect? = nil) {
+        guard p.has(ctl.id) else { return }
+        let a = design.accent
+        let t = CGFloat(p.norm(ctl.id))
+        switch ctl.style {
+        case .slider:
+            s.text(ctl.label, CGPoint(x: x, y: top + 48.5 * k), 11 * k, .regular, FaceTone.ink2)
+            s.text(p.text(ctl.id), CGPoint(x: x, y: top + 70 * k), 14 * k, .bold)
+            let y = top + 84.5 * k, h = max(1.5, 2 * k)
+            s.round(CGRect(x: x, y: y - h / 2, width: width, height: h), h / 2, FaceTone.track)
+            let range = p.range(ctl.id)
+            if range.lowerBound < 0 && range.upperBound > 0 {
+                // Bipolar: lit from the middle out.
+                let mid = x + width / 2, at = x + width * t
+                s.round(CGRect(x: min(mid, at), y: y - h / 2, width: abs(at - mid), height: h), h / 2, a)
+            } else {
+                s.round(CGRect(x: x, y: y - h / 2, width: width * t, height: h), h / 2, a)
+            }
+            s.round(CGRect(x: x + width * t - 1.5 * k, y: y - 6 * k, width: 3 * k, height: 12 * k), 1.5 * k, FaceTone.thumb)
+            hits.append((CGRect(x: x - 6 * k, y: top + 30 * k, width: width + 12 * k, height: 70 * k), .ctl(ctl)))
+        case .ring:
+            let c = CGPoint(x: x + width / 2, y: top + 72.5 * k), r = 25 * k, w = 3 * k
+            s.text(ctl.label, CGPoint(x: c.x, y: top + 44 * k), 11 * k, .regular, FaceTone.ink2, .center)
+            let a0 = 0.75 * .pi, a1 = 2.25 * .pi
+            s.line(FaceGeometry.arc(c, r, from: a0, to: a1), w, FaceTone.track.alpha(0.55), round: true, clip: clip)
+            let bipolar = p.range(ctl.id).lowerBound < 0 && p.range(ctl.id).upperBound > 0
+            let from = bipolar ? 1.5 * .pi : a0
+            let to = a0 + (a1 - a0) * Double(t)
+            if abs(to - from) > 0.01 {
+                s.line(FaceGeometry.arc(c, r, from: min(from, to), to: max(from, to)), w, a, round: true, clip: clip)
+            }
+            let end = CGPoint(x: c.x + r * CGFloat(cos(to)), y: c.y + r * CGFloat(sin(to)))
+            s.dot(end, 2.6 * k, FaceTone.thumb)
+            let (num, unit) = p.parts(ctl.id)
+            s.text(num, CGPoint(x: c.x, y: c.y + (unit.isEmpty ? 4.5 : 2) * k), 13 * k, .bold, FaceTone.ink, .center)
+            if !unit.isEmpty { s.text(unit, CGPoint(x: c.x, y: c.y + 14.5 * k), 10 * k, .regular, FaceTone.ink2, .center) }
+            hits.append((CGRect(x: c.x - 40 * k, y: top + 30 * k, width: 80 * k, height: 75 * k), .ctl(ctl)))
+        }
+    }
+
+    private func drawFoot(_ s: inout FaceScene, _ foot: FaceFoot, _ r: CGRect, _ k: CGFloat, _ p: FaceParams) {
+        let a = design.accent
+        switch foot {
+        case .toggle(let id, let label):
+            guard p.has(id) else { return }
+            let on = p.on(id)
+            s.round(r, 5 * k, on ? a.alpha(0.24) : FaceInk.rgb(255, 255, 255, 0.07))
+            let sw = CGRect(x: r.midX - CGFloat(label.count) * 3.1 * k - 22 * k, y: r.midY - 4.5 * k, width: 16 * k, height: 9 * k)
+            s.round(sw, 4.5 * k, on ? a : FaceTone.track)
+            s.dot(CGPoint(x: on ? sw.maxX - 4.5 * k : sw.minX + 4.5 * k, y: sw.midY), 3.4 * k, FaceTone.thumb)
+            s.text(label, CGPoint(x: r.midX + 4 * k, y: r.midY + 3.8 * k), 10.5 * k, .medium, FaceTone.ink, .center)
+            hits.append((r, .foot(foot)))
+        case .menu(let id):
+            guard p.has(id) else { return }
+            s.round(r, 5 * k, FaceInk.rgb(255, 255, 255, 0.07))
+            let t = p.text(id)
+            s.text(t, CGPoint(x: r.midX - 5 * k, y: r.midY + 3.8 * k), 10.5 * k, .medium, FaceTone.ink, .center)
+            let cx = r.midX - 5 * k + CGFloat(t.count) * 3.1 * k + 8 * k
+            s.line([CGPoint(x: cx - 2.5 * k, y: r.midY - 1.5 * k), CGPoint(x: cx, y: r.midY + 1 * k), CGPoint(x: cx + 2.5 * k, y: r.midY - 1.5 * k)], 1.2 * k, FaceTone.ink)
+            hits.append((r, .foot(foot)))
+        }
+    }
+
+    // MARK: Touches
+
+    private func hit(_ pt: CGPoint) -> Hit? {
+        // Last drawn is on top; the card's body only catches what its keys miss.
+        var body: Hit?
+        for (r, h) in hits.reversed() where r.contains(pt) {
+            if case .hudBody = h { body = h; continue }
+            return h
+        }
+        return body
+    }
+
+    func press(_ pt: CGPoint, size: CGSize, p: FaceParams, time: Double) -> [FaceEvent] {
+        let L = layout(size)
+        if let h = hit(pt) {
+            switch h {
+            case .ctl(let c):
+                var events: [FaceEvent] = []
+                if let last = lastTap, last.id == c.id, time - last.time < 0.3 {
+                    lastTap = nil
+                    events.append(.reset(c.id))
+                } else {
+                    lastTap = (c.id, time)
+                }
+                drag = Drag(hit: h, node: nil, start: pt, startX: p.norm(c.id), startY: 0, id: [c.id])
+                return events + [.begin(c.id)]
+            default:
+                drag = Drag(hit: h, node: nil, start: pt, startX: 0, startY: 0, id: [])
+                return []
+            }
+        }
+        // A point on the display.
+        let grab = 22 * L.k
+        if let i = nodes.indices.min(by: { dist(nodes[$0].at, pt) < dist(nodes[$1].at, pt) }),
+           dist(nodes[i].at, pt) <= grab {
+            let n = nodes[i]
+            pick(n.hud, node: i)
+            let ids = [n.dragX, n.dragY].compactMap { $0 }.filter { p.has($0) }
+            drag = Drag(hit: nil, node: i, start: pt, startX: n.dragX.map { p.norm($0) } ?? 0,
+                        startY: n.dragY.map { p.norm($0) } ?? 0, id: ids)
+            return ids.map { .begin($0) }
+        }
+        if L.graph.insetBy(dx: -8, dy: -8).contains(pt), let h = design.tapHUD(at: pt, graph: L.graph, p: p) {
+            let near = nodes.indices.filter { nodes[$0].hud == h }.min { abs(nodes[$0].at.x - pt.x) < abs(nodes[$1].at.x - pt.x) }
+            pick(h, node: near)
+            drag = nil
+            return []
+        }
+        drag = nil
+        return []
+    }
+
+    func move(_ pt: CGPoint, size: CGSize, p: FaceParams) -> [FaceEvent] {
+        guard var d = drag else { return [] }
+        let L = layout(size)
+        if dist(pt, d.start) > 3 { d.moved = true }
+        drag = d
+        if let h = d.hit, case .ctl(let c) = h {
+            let t: Double
+            switch c.style {
+            case .ring: t = d.startX + Double(d.start.y - pt.y) / Double(180 * L.k) + Double(pt.x - d.start.x) / Double(600 * L.k)
+            case .slider: t = d.startX + Double(pt.x - d.start.x) / Double((moreOpen ? Self.moreWidth : Self.ctlWidth) * L.k)
+            }
+            return [.set(c.id, min(max(t, 0), 1))]
+        }
+        if let i = d.node, i < nodes.count {
+            let n = nodes[i]
+            var out: [FaceEvent] = []
+            if let x = n.dragX, p.has(x) {
+                let span = n.spanX > 0 ? n.spanX * L.k : L.graph.width
+                out.append(.set(x, min(max(d.startX + Double((pt.x - d.start.x) / span), 0), 1)))
+            }
+            if let y = n.dragY, p.has(y) {
+                let span = n.spanY > 0 ? n.spanY * L.k : L.graph.height
+                let dy = Double((d.start.y - pt.y) / span) * (n.invertY ? -1 : 1)
+                out.append(.set(y, min(max(d.startY + dy, 0), 1)))
+            }
+            return out
+        }
+        return []
+    }
+
+    func release(_ pt: CGPoint, size: CGSize, p: FaceParams) -> [FaceEvent] {
+        guard let d = drag else { return [] }
+        drag = nil
+        let ends = d.id.map { FaceEvent.end($0) }
+        guard let h = d.hit, !d.moved else { return ends }
+        let L = layout(size)
+        let near = hits.first { r, _ in r.contains(pt) }?.0 ?? CGRect(origin: pt, size: .zero)
+        switch h {
+        case .undo: return ends + [.undo]
+        case .redo: return ends + [.redo]
+        case .prev: return ends + [.presetPrevious]
+        case .next: return ends + [.presetNext]
+        case .name: return ends + [.presetMenu(CGRect(x: L.bar.midX - 60, y: L.bar.minY, width: 120, height: L.bar.height))]
+        case .options: return ends + [.options(near)]
+        case .ctl: return ends
+        case .chip(let id): return ends + [.menu(id, near)]
+        case .foot(let f):
+            switch f {
+            case .toggle(let id, _): return ends + [.begin(id), .setValue(id, p.on(id) ? 0 : 1), .end(id)]
+            case .menu(let id): return ends + [.menu(id, near)]
+            }
+        case .listen(let id): return ends + [.begin(id), .setValue(id, p.on(id) ? 0 : 1), .end(id)]
+        case .power(let id):
+            if let id { return ends + [.begin(id), .setValue(id, p.on(id) ? 0 : 1), .end(id)] }
+            return ends + [.power]
+        case .more:
+            moreOpen.toggle()
+            return ends
+        case .close:
+            pick(nil)
+            return ends
+        case .hudBody:
+            return ends
+        }
+    }
+
+    /// Escape: closes the HUD.
+    func dismiss() { pick(nil) }
+
+    /// The options menu's Show Every Control: the HUD open with More.
+    func showAll() {
+        pick(hudIndex ?? lastHUD, node: pickedNode ?? (nodes.isEmpty ? nil : 0))
+        moreOpen = true
+    }
+
+    // MARK: Keys that open a menu (the host lays the system's menu buttons over them)
+
+    enum MenuKind: Equatable {
+        case choice(String)
+        case presets
+        case options
+    }
+
+    struct MenuKey: Equatable {
+        var rect: CGRect
+        var label: String
+        var kind: MenuKind
+    }
+
+    /// From the last scene drawn.
+    func menuKeys(_ size: CGSize, _ p: FaceParams) -> [MenuKey] {
+        hits.compactMap { r, h in
+            switch h {
+            case .name: return MenuKey(rect: r, label: design.name + " presets", kind: .presets)
+            case .options: return MenuKey(rect: r, label: "Options", kind: .options)
+            case .chip(let id): return MenuKey(rect: r, label: p.label(id), kind: .choice(id))
+            case .foot(let f):
+                if case .menu(let id) = f { return MenuKey(rect: r, label: p.label(id), kind: .choice(id)) }
+                return nil
+            case .undo, .redo, .prev, .next, .ctl, .listen, .power, .more, .close, .hudBody:
+                return nil
+            }
+        }
+    }
+
+    private func dist(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(a.x - b.x, a.y - b.y) }
+}

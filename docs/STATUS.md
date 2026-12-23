@@ -8,6 +8,20 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-23): new faces for seven dynamics plug-ins
+
+- COMPRESSOR, LIMITER, ADAPTIVE LIMITER, EXPANDER, NOISE GATE, ENVELOPER and CLIP DISTORTION
+  open on a new face: one large display of the last four seconds, with the gain change line along
+  the top and the waveform below it. What came out is drawn in the plug-in's colour, and what it
+  took away is drawn in grey. The ceiling or threshold shows as a line you can drag up or down.
+- Tap a point on the display to open its controls in a strip under the display. Rings and sliders
+  sit on one row, and choices (like the ratio) open a menu from their name. More widens the same
+  panel to the right with the remaining controls, at the same height, and Less closes it again.
+  ✕ or Escape closes the panel and the display takes the whole window again.
+- The top bar has undo and redo on the left, the plug-in's name with its preset menu, ‹ and › to
+  step through its factory presets, and an options menu (Show Every Control, Reset to Default).
+- Double-tap a ring or slider to set it back to its default.
+
 ## What changed (2026-12-22): Step Sequencer edit modes, rows, automation and a new window
 
 - Edit modes on a bar above the lanes: Step On/Off, Velocity, Gate, Note, Octave, Note Repeat,
