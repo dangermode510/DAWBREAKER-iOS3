@@ -18,12 +18,14 @@ fail=0
 "$work/nf" "$work" || fail=1
 
 # 2: ids in the faces are the plug-ins' own.
-for id in $(grep -ho '"[a-z0-9]*\.[a-z0-9.]*"' "$app"/Model/NativeFaceDynamics.swift "$app"/Model/NativeFaceSpectrum.swift | tr -d '"' | sort -u); do
+faces="$app/Model/NativeFaceDynamics.swift $app/Model/NativeFaceSpectrum.swift $app/Model/NativeFaceBands.swift"
+for id in $(grep -ho '"[a-z][a-z0-9]*\.[a-zA-Z0-9.]*"' $faces | tr -d '"' | sort -u); do
     if ! grep -rqF "\"$id\"" "$app/Catalog" "$app/Stock" "$app/Engine"; then echo "FAIL: $id is no plug-in's parameter"; fail=1; fi
 done
-# TRUEPHASE EQ's band ids are built per band ("truephase.freq\(n)"): the plug-in builds them the same way.
-for part in on freq gain q; do
-    grep -qF "\"truephase.$part\\(n)\"" "$app/Engine/Kit/EQDSP.swift" || { echo "FAIL: truephase.$part<n> is not TRUEPHASE EQ's"; fail=1; }
+# Ids built per band ("truephase.freq\(n)", "scorch.drive\(n)"): the plug-in builds them the same way.
+for pat in $(grep -ho '"[a-z]*\.[a-zA-Z]*\\(n)"' $faces | sort -u); do
+    stem=${pat%(n)\"}
+    grep -rqF "$stem(" "$app/Engine/Kit" || { echo "FAIL: $pat is built by no plug-in"; fail=1; }
 done
 echo "parameter ids: checked"
 
