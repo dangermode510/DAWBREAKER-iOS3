@@ -1458,6 +1458,9 @@ struct ChannelEntry {
     var musicEffects: [AUv3Unit] = []
     /// Stock plug-ins among `slots` that listen to the track's notes (PULSE's MIDI trigger).
     var noteEffects: [NoteListeningProcessor] = []
+    /// An OPTICAL sits among `slots`: it shares control with its SIDECHAIN BUS peers block by block
+    /// (Engine/Kit/OpticalLink.swift), so the track always renders live, never ahead.
+    var linksControl = false
     /// Plug-in delay compensation (Model/DelayCompensation.swift): the delay on this channel's
     /// output, and on each send (empty = none delayed).
     var compOutput: CompensationDelay? = nil
@@ -1644,7 +1647,7 @@ final class GraphSnapshot {
         aheadTracks = parallelTracks.filter { i in
             let t = tracks[i]
             return t.ahead != nil && !sources.contains(i) && t.keyTap == nil && t.multiOut == nil && !t.inputMonitor && !t.liveShift
-                && t.keyFeeds.allSatisfy { $0 == nil } && t.modKeySources.isEmpty
+                && t.keyFeeds.allSatisfy { $0 == nil } && t.modKeySources.isEmpty && !t.linksControl
         }
         var flags = [Bool](repeating: false, count: nt)
         for i in aheadTracks { flags[i] = true }

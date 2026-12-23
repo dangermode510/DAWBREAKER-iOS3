@@ -745,7 +745,7 @@ enum KitSelfTest {
          ("OUTPOST", { OutpostDSP(io: OutboardIO()) }, Outpost.ix),
          ("OPTO", { CompOptoDSP() }, CompOpto.ix), ("FET", { CompFetDSP() }, CompFet.ix),
          ("VCA", { CompVcaDSP() }, CompVca.ix), ("RED COMP", { CompRedDSP() }, CompRed.ix),
-         ("BUS COMP", { CompBusDSP() }, CompBus.ix)]
+         ("BUS COMP", { CompBusDSP() }, CompBus.ix), ("OPTICAL", { OpticalDSP() }, Optical.ix)]
     }
 
     /// FORMANT: independent pitch/formant movement, LINK and ROBOT, aligned dry path,

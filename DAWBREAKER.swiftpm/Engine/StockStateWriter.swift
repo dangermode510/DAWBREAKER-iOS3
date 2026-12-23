@@ -78,6 +78,6 @@ enum KitParamCatalog {
         "danger.chamber": Chamber.params,
         "danger.hornline": Hornline.params,
         "danger.opto": CompOpto.params, "danger.fet": CompFet.params, "danger.vca": CompVca.params,
-        "danger.redcomp": CompRed.params, "danger.buscomp": CompBus.params,
+        "danger.redcomp": CompRed.params, "danger.buscomp": CompBus.params, Optical.typeID: Optical.params,
     ].mapValues(KitIndex.init)
 }

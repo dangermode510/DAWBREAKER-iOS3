@@ -54,6 +54,7 @@ enum PluginBlurb {
         "danger.impact": "More or less punch and tail on hits",
         "danger.spectralpress": "Smooths a sound by taming whatever pokes out",
         "danger.opto": "Smooth, gentle leveling for vocals and bass",
+        "danger.optical": "Tube optical compression with a linkable bus",
         "danger.fet": "Fast, aggressive squash for punch and grit",
         "danger.vca": "Tight, clean control of loud peaks",
         "danger.redcomp": "Glues a mix or a bus together",

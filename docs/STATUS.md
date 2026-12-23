@@ -21,6 +21,27 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-22):
 
 ## What changed (date): short title".
 
+## What changed (2026-12-23): OPTICAL tube optical compressor
+
+- New in Library › INTERNAL › Audio FX › Dynamics: OPTICAL, a blue tube optical compressor on its
+  own hardware face, separate from OPTO. Transformer in, optical cell, push-pull tube amplifier and
+  transformer out, with a calibrated VU meter (+4 dBu = 0 VU = −18 dBFS).
+- THRESHOLD +20 … −40 dBu (off fully left; the threshold is the level that gives 1 dB of
+  reduction), RATIO 2:1 … 10:1, GAIN off … +30 dB after the compression, ATTACK 0.5 … 300 ms,
+  RELEASE 50 ms … 10 s.
+- ATTACK/RELEASE SELECT: FIXED (1 ms / 50 ms, the knobs rest), MANUAL (the knobs), FIX/MAN (short
+  peaks are caught and let go fast; held compression recovers at the RELEASE setting; ATTACK sets
+  how long a peak lasts before the slow release takes over).
+- METER shows INPUT, COMPRESSION or OUTPUT. IN takes the unit out of the sound without a click;
+  POWER off darkens the lamp and dial and passes the signal untouched.
+- SIDECHAIN BUS SELECT 1 or 2 links every OPTICAL on that bus in the song: the one compressing
+  most controls them all (each keeps its own ratio), so a stereo pair or a group moves together.
+  It shares control only, never audio.
+- Ten presets: rap, trap, R&B lead and background vocals, bass, 808, drum bus, drum room and two
+  mix bus settings, each levelled to come out where it went in.
+- Every knob turns with a measured printed scale, has a readout, double-taps to its default and can
+  be automated, MIDI-learned and undone; METER, BUS SELECT and POWER are set by hand.
+
 ## What changed (2026-12-22): Flat, see-through track headers
 
 - In the Spatial theme the track headers are no longer rounded glass bubbles. Each header is a
