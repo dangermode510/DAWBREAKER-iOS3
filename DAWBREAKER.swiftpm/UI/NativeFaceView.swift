@@ -253,7 +253,14 @@ final class NativeFaceHostView: UIView {
         syncMenuKeys(size)
         var out = DrawList<Color>()
         for l in s.shapes.layers {
-            var m = DrawLayer<Color>(Color(.sRGB, red: l.paint.r, green: l.paint.g, blue: l.paint.b, opacity: l.paint.a), l.mode, clip: l.clip)
+            // `Mode` is nested in the generic layer, so each paint type has its own: copy it across.
+            let mode: DrawLayer<Color>.Mode
+            switch l.mode {
+            case .fill: mode = .fill
+            case .stroke(let width, let round): mode = .stroke(width: width, round: round)
+            }
+            let paint = Color(.sRGB, red: l.paint.r, green: l.paint.g, blue: l.paint.b, opacity: l.paint.a)
+            var m = DrawLayer<Color>(paint, mode, clip: l.clip)
             m.rects = l.rects
             m.ellipses = l.ellipses
             m.strips = l.strips
