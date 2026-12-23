@@ -55,7 +55,7 @@ struct PluginWebFace: View {
 
 /// A stock Audio FX on its approved face. A face with IMPORT AUDIO (MIRROR EQ, DUST, FINISHER)
 /// opens the file picker from it and takes sounds dropped from the Library, as the plug-in's
-/// own import does (UI/InstrumentFacesSamplers.swift).
+/// own import does (UI/SampleImport.swift).
 struct KitWebFace: View {
     let instance: KitInstance
     @State private var importing = false

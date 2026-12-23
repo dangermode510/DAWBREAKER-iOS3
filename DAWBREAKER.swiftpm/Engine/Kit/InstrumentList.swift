@@ -12,10 +12,7 @@ enum KitInstrumentList {
     }()
 
     static var all: [(String, () -> KitSynthDSP, KitIndex, Int?)] {
-        [("VOLT", { VoltSynth() }, Volt.ix, 57),
-         ("VECTOR", { VectorSynth() }, Vector.ix, 57),
-         ("SPECTRA", { SpectraSynth() }, Spectra.ix, 57),
-         ("MORPHEIND", { let g = GrainSynth(); g.take(GrainSource(testTone)); return g }, Grain.ix, 57),
+        [("PLATINUM SYNTH", { PlatinumSynth() }, Platinum.ix, 57),
          ("CHAMBER", { ChamberSynth() }, Chamber.ix, 57),
          ("HORNLINE", { HornlineSynth() }, Hornline.ix, 57)]
     }

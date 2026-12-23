@@ -22,8 +22,8 @@ check 'has UI/InstrumentFaceScreens.swift "StockHybridScreenSurface(accent:"' "r
 check 'has UI/KitFace.swift "StockHybridBackdrop(accent:"' "generic stock effects must be hybrid"
 check 'has UI/KitFace.swift "FaceDial(normalized:"' "generic stock knob must use the same metal dial"
 
-check 'has UI/InstrumentFacesSamplers.swift ".stockHybridWell("' "granular sampler must use glass telemetry well"
-check 'has UI/InstrumentFacesSynths.swift ".stockHybridWell("' "synth custom wells must be glass"
+check 'has UI/PlatinumFace.swift ".stockHybridWell("' "PLATINUM SYNTH screens must use glass telemetry wells"
+check 'has UI/PlatinumFace.swift ".stockHybridPlate(palette.panel"' "PLATINUM SYNTH sections must be glass plates"
 
 # The stock Audio FX and MIDI FX are drawn by their approved faces (tools/pluginfaces); these
 # rules cover the instruments and the shared parts they still use.
@@ -35,8 +35,7 @@ check '! grep -rEq "StockHybrid|stockHybrid" "$app/Stock/MS26" "$app/Stock/Break
 check '! grep -rEq "StockHybrid|stockHybrid" "$app/UI/ModuleFace500.swift" "$app/UI/ApprovedFacesPack.swift"' "approved 500-series faces must not be restyled"
 check 'absent UI/InstrumentFaceKit.swift "\\.neuRaised\\(|\\.neuInset\\(|NeuCircle\\(|NeuSurface\\("' "shared stock components must not fall back to neoprene soft shells"
 check 'absent UI/KitFace.swift "\\.neuRaised\\(|\\.neuInset\\(|\\.neuKey\\("' "generic stock effects must not use neumorphic controls"
-check 'absent UI/InstrumentFacesSamplers.swift "\\.neuInset\\("' "granular sampler must not use soft inset wells"
-check 'absent UI/InstrumentFacesSynths.swift "\\.neuRaised\\(|\\.neuInset\\("' "synth must not use neumorphic plates"
+check 'absent UI/PlatinumFace.swift "\\.neuRaised\\(|\\.neuInset\\("' "PLATINUM SYNTH must not use neumorphic plates"
 check '! grep -Eq "CADisplayLink|Timer\\.publish|TimelineView|UIVisualEffectView|\\.ultraThinMaterial|\\.blur\\(" "$app/UI/StockFaceHybrid.swift"' "new materials must not add update loops or live backdrop blur"
 
 # Parsing does not require a device SDK: Linux swiftc -frontend -parse
@@ -44,7 +43,7 @@ check '! grep -Eq "CADisplayLink|Timer\\.publish|TimelineView|UIVisualEffectView
 if command -v swiftc >/dev/null 2>&1; then
   for f in \
     UI/StockFaceHybrid.swift UI/InstrumentFaceKit.swift UI/InstrumentFaceScreens.swift \
-    UI/KitFace.swift UI/InstrumentFacesSynths.swift UI/InstrumentFacesSamplers.swift \
+    UI/KitFace.swift UI/PlatinumFace.swift UI/PlatinumFacePages.swift UI/SampleImport.swift \
     UI/InstrumentFacesModelled.swift UI/InstrumentHUD.swift \
     UI/StockFXAccents.swift Stock/RedClipStock.swift; do
     swiftc -frontend -parse "$app/$f" >/dev/null

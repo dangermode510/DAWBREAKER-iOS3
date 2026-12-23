@@ -7,8 +7,9 @@ import Foundation
 // factory presets, next to the ones MS26, Red Clip and Console E already had. A preset is the
 // values it sets, by the plug-in's own parameter IDs (the one parameter map: automation, Learn
 // and cards use the same IDs); everything it doesn't name goes back to the plug-in's default.
-// What the plug-in holds that is not a knob stays: a loaded sample (Q-Sampler,
-// MORPHEIND), learned curves (MIRROR EQ), PRISM EQ's analyzer and display settings.
+// What the plug-in holds that is not a knob stays: a loaded sample (Q-Sampler), learned curves
+// (MIRROR EQ), PRISM EQ's analyzer and display settings. PLATINUM SYNTH's presets are whole
+// patches: they bring their source sounds and snapshots go back to the preset's own.
 //
 // PRISM EQ presets name the bands they draw ("prismeq.2.freq" …): a band a preset names is
 // switched on (a node on the display), the others are off.
@@ -23,6 +24,9 @@ struct StockFactoryPreset: Hashable, Identifiable {
     /// The group inside the plug-in's list ("Vocals", "Drums" …).
     let folder: String
     let values: [String: Double]
+    /// What it sets besides the knobs (KitExtras.strings): PLATINUM SYNTH's source sounds. A
+    /// preset that names any replaces every one of these the plug-in holds.
+    var strings: [String: String] = [:]
 
     /// Also its Library and Favorites id.
     var id: String { "factory.\(typeID).\(name)" }
@@ -101,7 +105,15 @@ enum StockFactoryPresets {
             }
         }
         for (id, v) in p.values where values[id] != nil { values[id] = v }
-        return KitState(values: values, extras: current?.extras ?? KitExtras())
+        var extras = current?.extras ?? KitExtras()
+        if p.typeID == Platinum.typeID {
+            extras.strings = extras.strings.filter { !PlatinumPresets.isPatchString($0.key) }
+            extras.numbers = extras.numbers.filter { !PlatinumPresets.isPatchNumber($0.key) }
+            extras.strings.merge(p.strings) { $1 }
+            // The snapshots move from the macros the preset starts with.
+            extras.numbers["snap.base"] = (1...Platinum.macroCount).map { values["pt.macro\($0)"] ?? 0 }
+        }
+        return KitState(values: values, extras: extras)
     }
 
     // MARK: Helpers
@@ -750,64 +762,8 @@ enum StockFactoryPresets {
     // MARK: Kit instruments
 
     static let kitInstruments: [StockFactoryPreset] =
-        set("danger.spectra", "Pads", [
-            ("Glass Morph Pad", ["spectra.engineA": 0, "spectra.engineB": 2, "spectra.morph": 40, "spectra.morphLFO": 30,
-                                 "spectra.aA": 1.2, "spectra.aR": 2.5, "spectra.chorus": 40, "spectra.space": 50]),
-            ("Cloud Choir", ["spectra.engineA": 3, "spectra.engineB": 1, "spectra.tuneB": 12, "spectra.motionA": 60,
-                             "spectra.aA": 1.5, "spectra.aR": 3, "spectra.cutoff": 4000, "spectra.space": 60]),
-            ("Evolving Spectrum", ["spectra.engineA": 2, "spectra.engineB": 3, "spectra.morphEnv": 70, "spectra.pA": 4, "spectra.pD": 6,
-                                   "spectra.aA": 2, "spectra.aR": 4, "spectra.space": 55]),
-        ]) + set("danger.spectra", "Keys & Leads", [
-            ("Additive Bell", ["spectra.engineA": 1, "spectra.engineB": 1, "spectra.tuneB": 19, "spectra.aA": 0.002, "spectra.aD": 2.5,
-                               "spectra.aS": 0, "spectra.aR": 1.5, "spectra.space": 35]),
-            ("Bright Lead", ["spectra.engineA": 0, "spectra.shapeA": 70, "spectra.colorA": 60, "spectra.levelB": 30, "spectra.mono": 1,
-                             "spectra.glide": 60, "spectra.cutoff": 9000, "spectra.vibrato": 15]),
-            ("Spectral Pluck", ["spectra.engineA": 2, "spectra.aA": 0.002, "spectra.aD": 0.5, "spectra.aS": 0, "spectra.aR": 0.4,
-                                "spectra.fEnv": 60, "spectra.fD": 0.3, "spectra.cutoff": 2500]),
-        ])
-        + set("danger.grain", "Textures", [
-            ("Frozen Cloud", ["grain.mode": 1, "grain.scan": 0, "grain.size": 200, "grain.density": 40, "grain.posScatter": 20,
-                              "grain.spread": 90, "grain.aA": 1, "grain.aR": 2.5]),
-            ("Slow Scan", ["grain.mode": 1, "grain.scan": 25, "grain.size": 120, "grain.density": 30, "grain.aA": 0.5, "grain.aR": 1.5]),
-            ("Shimmer Swarm", ["grain.mode": 1, "grain.size": 60, "grain.density": 80, "grain.pitchScatter": 0.3, "grain.spread": 100,
-                               "grain.cutoff": 9000]),
-            ("Reverse Haze", ["grain.mode": 1, "grain.reverse": 70, "grain.size": 250, "grain.density": 20, "grain.aA": 0.8, "grain.aR": 2]),
-            ("Warp Loop", ["grain.mode": 2, "grain.loop": 1, "grain.keys": 1]),
-            ("Classic Playback", ["grain.mode": 0, "grain.loop": 0]),
-        ])
-        + set("danger.volt", "Bass", [
-            ("Fat Saw Bass", ["volt.shapeA": 0, "volt.shapeB": 0, "volt.detune": -12, "volt.fine": 5, "volt.cutoff": 900, "volt.reso": 25,
-                              "volt.envAmt": 50, "volt.fD": 0.25, "volt.aR": 0.15, "volt.mono": 1, "volt.voices": 1]),
-            ("Rubber Square Bass", ["volt.shapeA": 1, "volt.shapeB": 1, "volt.detune": -12, "volt.cutoff": 600, "volt.reso": 40,
-                                    "volt.envAmt": 65, "volt.fD": 0.18, "volt.mono": 1, "volt.voices": 1, "volt.glide": 40]),
-            ("FM Growl", ["volt.engine": 3, "volt.fmRatio": 1, "volt.fmDepth": 4, "volt.fmEnv": 5, "volt.cutoff": 2000, "volt.mono": 1, "volt.voices": 1]),
-        ]) + set("danger.volt", "Leads", [
-            ("Sync Scream", ["volt.engine": 1, "volt.syncPitch": 18, "volt.syncEnv": 30, "volt.cutoff": 7000, "volt.mono": 1,
-                             "volt.glide": 50, "volt.vibrato": 10]),
-            ("Classic Lead", ["volt.shapeA": 0, "volt.shapeB": 1, "volt.fine": 9, "volt.cutoff": 4000, "volt.reso": 30, "volt.mono": 1,
-                              "volt.glide": 70, "volt.wheel": 60]),
-        ]) + set("danger.volt", "Pads & Keys", [
-            ("Warm Strings", ["volt.shapeA": 0, "volt.shapeB": 0, "volt.fine": 12, "volt.cutoff": 2200, "volt.envAmt": 10,
-                              "volt.aA": 0.6, "volt.aR": 1.2, "volt.chorus": 60]),
-            ("Table Sweep Pad", ["volt.engine": 2, "volt.table": 4, "volt.tableEnv": 8, "volt.fA": 2, "volt.fD": 4, "volt.aA": 0.8,
-                                 "volt.aR": 2, "volt.chorus": 40]),
-            ("Electric Keys", ["volt.engine": 3, "volt.fmRatio": 7, "volt.fmDepth": 1.5, "volt.fmEnv": 3, "volt.aD": 1.5, "volt.aS": 30,
-                               "volt.aR": 0.6, "volt.cutoff": 6000]),
-            ("Pluck", ["volt.shapeA": 4, "volt.width": 25, "volt.cutoff": 1200, "volt.envAmt": 70, "volt.fD": 0.2, "volt.fS": 0,
-                       "volt.aD": 0.35, "volt.aS": 0, "volt.aR": 0.3]),
-        ])
-        + set("danger.vector", "Vector", [
-            ("Circling Pad", ["vector.shape1": 8, "vector.shape2": 7, "vector.shape3": 10, "vector.motion": 1, "vector.motionRate": 0.15,
-                              "vector.aA": 0.8, "vector.aR": 2]),
-            ("Organ Blend", ["vector.shape1": 6, "vector.shape2": 3, "vector.coarse2": 12, "vector.shape3": 6, "vector.coarse3": -12,
-                             "vector.aA": 0.005, "vector.aS": 100, "vector.aR": 0.1, "vector.fEnv": 0, "vector.cut1": 8000]),
-            ("Metal Bells", ["vector.shape1": 9, "vector.shape2": 11, "vector.shape3": 8, "vector.ring": 40, "vector.aD": 2.5,
-                             "vector.aS": 0, "vector.aR": 1.5]),
-            ("Random Motion Lead", ["vector.shape1": 0, "vector.shape2": 4, "vector.motion": 3, "vector.motionRate": 2,
-                                    "vector.mono": 1, "vector.glide": 50, "vector.cut1": 5000, "vector.res1": 35]),
-            ("Vox Sweep", ["vector.shape1": 7, "vector.shape2": 7, "vector.coarse2": 7, "vector.motion": 2, "vector.motionRate": 0.2,
-                           "vector.routing": 1, "vector.mode2": 1, "vector.cut2": 1200, "vector.aA": 0.4, "vector.aR": 1.2]),
-        ])
+        PlatinumPresets.all.map { StockFactoryPreset(typeID: Platinum.typeID, name: $0.name, folder: $0.category,
+                                                     values: $0.values, strings: PlatinumPresets.extras($0)) }
         + set("danger.chamber", "Strings", [
             ("Full Section Legato", ["chamber.section": 4, "chamber.artic": 0, "chamber.attack": 0.25, "chamber.room": 45]),
             ("Violins Spiccato", ["chamber.section": 0, "chamber.artic": 5, "chamber.room": 35]),

@@ -74,7 +74,7 @@ enum KitParamCatalog {
         "danger.wiretap": Wiretap.params, "danger.swingshift": SwingShift.params,
         StockFlanger.typeID: StockFlanger.params, StockPhaser.typeID: StockPhaser.params, StockEnsemble.typeID: StockEnsemble.params,
         "danger.outpost": Outpost.params,
-        "danger.spectra": Spectra.params, "danger.grain": Grain.params, "danger.volt": Volt.params, "danger.vector": Vector.params,
+        "danger.platinum": Platinum.params,
         "danger.chamber": Chamber.params,
         "danger.hornline": Hornline.params,
         "danger.opto": CompOpto.params, "danger.fet": CompFet.params, "danger.vca": CompVca.params,

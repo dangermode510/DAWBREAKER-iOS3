@@ -9,7 +9,8 @@ import SwiftUI
 // no writing on it: the articulation shows on its keys below. CHAMBER's screen writes the
 // articulation playing now over the section's strings, drawn as ribbons from the live sound.
 
-extension InstrumentFaces {
+/// The instruments' own faces, by plug-in (Stock/Kit/KitInstruments.swift sets `face`).
+enum InstrumentFaces {
     @MainActor static func hornline(_ i: KitInstance) -> AnyView {
         AnyView(InstrumentFaceRoot(instance: i, accent: .hornline) { HornlineFace(instance: i) })
     }
@@ -19,6 +20,7 @@ extension InstrumentFaces {
 }
 
 extension FaceAccent {
+    static let hornline = FaceAccent(light: Color(red: 0.75, green: 0.55, blue: 0.18), dark: Color(red: 0.95, green: 0.75, blue: 0.35))
     static let chamber = FaceAccent(light: Color(red: 0.30, green: 0.55, blue: 0.35), dark: Color(red: 0.55, green: 0.80, blue: 0.58))
 }
 

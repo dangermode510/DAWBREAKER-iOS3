@@ -32,7 +32,7 @@ done
 # 3. (generated) the catalogs' stock plug-ins, straight from the sources
 cd "$app"
 ids() { sed 's/.*"\(danger\.[a-z0-9]*\)".*/"\1"/' | sort -u | tr '\n' ',' ; }
-inst=$( { grep -o 'instrument("danger\.[a-z0-9]*"' Stock/Kit/KitInstruments.swift; echo '"danger.ms26"'; echo '"danger.breakboss"'; echo '"danger.quicksampler"'; } | ids)
+inst=$( { grep -o 'instrument("danger\.[a-z0-9]*"' Stock/Kit/KitInstruments.swift; grep -o 'static let typeID = "danger\.[a-z0-9]*"' Engine/Kit/PlatinumParams.swift; echo '"danger.ms26"'; echo '"danger.breakboss"'; echo '"danger.quicksampler"'; } | ids)
 fx=$( {
   grep -o 'typeID: "danger\.[a-z0-9]*"' Stock/Kit/KitEffects.swift
   grep -o 'typeID: "danger\.[a-z0-9]*"' Stock/Kit/VintageEQStock.swift

@@ -10,16 +10,15 @@ struct P { let name: String; let folder: String }
 
 // The stock instruments as the catalog files them.
 let instruments = [
-    P(name: "SPECTRA", folder: "SYNTHESIZER"), P(name: "MORPHEIND", folder: "SAMPLER"), P(name: "VOLT", folder: "SYNTHESIZER"),
-    P(name: "VECTOR", folder: "SYNTHESIZER"), P(name: "BREAKING", folder: "DRUMS"),
+    P(name: "PLATINUM SYNTH", folder: "SYNTHESIZER"), P(name: "KARATE SAMPLER", folder: "SAMPLER"), P(name: "BREAKING", folder: "DRUMS"),
     P(name: "CHAMBER", folder: "ORCHESTRAL"), P(name: "HORNLINE", folder: "ORCHESTRAL"), P(name: "MS26", folder: "SYNTHESIZER"),
     P(name: "Q-SAMPLER", folder: "SAMPLER")
 ]
 let order = InstrumentCategory.allCases.map(\.rawValue)
 let f = PluginFolders.group(instruments, order: order, folder: \.folder, name: \.name)
 check(f.map(\.key) == ["SYNTHESIZER", "SAMPLER", "DRUMS", "ORCHESTRAL"], "R PLUGIN FOLDERS: instrument folders in order, empty ones left out")
-check(f[0].items.map(\.name) == ["MS26", "SPECTRA", "VECTOR", "VOLT"], "R PLUGIN FOLDERS: A to Z inside Synthesizer")
-check(f[1].items.map(\.name) == ["MORPHEIND", "Q-SAMPLER"], "R PLUGIN FOLDERS: A to Z inside Sampler")
+check(f[0].items.map(\.name) == ["MS26", "PLATINUM SYNTH"], "R PLUGIN FOLDERS: A to Z inside Synthesizer")
+check(f[1].items.map(\.name) == ["KARATE SAMPLER", "Q-SAMPLER"], "R PLUGIN FOLDERS: A to Z inside Sampler")
 check(f.flatMap(\.items).count == instruments.count, "R PLUGIN FOLDERS: every instrument listed once")
 check(f[0].title == "Synthesizer" && f[3].title == "Orchestral", "R PLUGIN FOLDERS: folder titles")
 
@@ -38,7 +37,7 @@ check(PluginFolders.title("AMPS AND PEDALS") == "Amps and Pedals", "R PLUGIN FOL
 check(PluginFolders.title("EQ") == "EQ" && PluginFolders.title("METERING") == "Metering", "R PLUGIN FOLDERS: EQ stays EQ")
 
 // Danger Audio ids in search.
-check(PluginFolders.isDangerAudioItemID("stock.danger.volt") && PluginFolders.isDangerAudioItemID("module.danger.press")
+check(PluginFolders.isDangerAudioItemID("stock.danger.platinum") && PluginFolders.isDangerAudioItemID("module.danger.press")
       && PluginFolders.isDangerAudioItemID("midi.danger.arpstock"), "R PLUGIN FOLDERS: stock, 500-series and MIDI FX ids are Danger Audio")
 check(!PluginFolders.isDangerAudioItemID("au.Audio FX.abc"), "R PLUGIN FOLDERS: AUv3 ids are not Danger Audio")
 // Every Danger Audio app is built in now (Stock/BuiltInApps.swift): no app AUv3 is listed as one.

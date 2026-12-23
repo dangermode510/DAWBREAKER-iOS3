@@ -6,9 +6,6 @@ import Combine
 //
 // Every waveform on a face is real sound, drawn so it reads at a glance:
 //
-//   SCOPE   (VOLT, SPECTRA's pad, VECTOR's pad)  a few periods of the output, started on an
-//           upward zero crossing so a held note stands still: the timbre itself. Turn a knob
-//           and the wave changes shape under your finger.
 //   STRIKE  (HORNLINE)  the newest note from its first sample: the
 //           write head draws it across the screen as it plays (attack, body, decay, a fall or
 //           a swell), and it stays there after the note ends.
@@ -362,43 +359,6 @@ private struct PreviewDriver: ViewModifier {
             guard let make = face.definition.makeSynth else { return }
             preview.request(make, values: values, note: note, seconds: seconds, hold: hold, columns: columns)
         }
-    }
-}
-
-/// SCOPE: the output's waveform, standing still on a held note; the patch's own wave (ghost)
-/// while nothing plays.
-struct FaceScopeScreen: View {
-    @Environment(\.faceAccent) private var accent
-    @StateObject private var feed: FaceWaveFeed
-    @StateObject private var preview = FacePreview()
-    let caption: String?
-    let note: Int
-
-    init(instance: KitInstance, caption: String? = nil, note: Int = 48, window: Int = 1024) {
-        _feed = StateObject(wrappedValue: FaceWaveFeed(instance: instance, mode: .scope(window: window)))
-        self.caption = caption
-        self.note = note
-    }
-
-    var body: some View {
-        let live = feed.picture
-        let ghost = preview.shot.cycles
-        let color = accent
-        FaceScreen(glow: live.energy) {
-            ZStack {
-                Canvas { ctx, size in
-                    let r = CGRect(x: 10, y: caption == nil ? 8 : 26, width: size.width - 20, height: size.height - (caption == nil ? 16 : 32))
-                    FaceWaveDraw.grid(ctx, in: r, color: FaceGlass.ink)
-                    if live.live {
-                        FaceWaveDraw.line(ctx, live.scope, in: r, color: color, width: 1.8, energy: live.energy)
-                    } else {
-                        FaceWaveDraw.line(ctx, ghost, in: r, color: color.opacity(0.75), width: 1.5)
-                    }
-                }
-                if let caption { FaceScreenCaption(left: caption, right: live.live ? "LIVE" : "PREVIEW", accentRight: live.live) }
-            }
-        }
-        .modifier(PreviewDriver(preview: preview, note: note, seconds: 0.45, hold: 0.45, columns: 64))
     }
 }
 

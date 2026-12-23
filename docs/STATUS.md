@@ -8,6 +8,38 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-23): PLATINUM SYNTH, a four-source synth
+
+- New stock instrument PLATINUM SYNTH (Library › INTERNAL › Instruments, SYNTHESIZER). Four
+  sources, A to D, each mixing seven elements: Additive (up to 96 partials from a sound or a drawn
+  shape), Spectral (resynthesis of an analysed sound, with two spectral effects), Pitch (follows or
+  corrects the sound's pitch, chromatic or to a scale you light), Formant (four vowels), Granular,
+  Sampler (start, end, loop with crossfade, key mapping) and VA (saw, square, pulse, triangle, sine,
+  noise, sync, unison).
+- Each source has three filters of its own (series or parallel) and a route: one or both main
+  filters (series or parallel), or straight to an effect rack. Five racks (Main, A to D) of four
+  slots each run after the voices are summed: chorus, tape delay, plate, drive, phaser, compressor
+  and tilt EQ.
+- Import a sound into any source (Import, or drag one from the Library onto the face). Analysis
+  Full feeds Additive, Spectral and Pitch; Sample plays the sound as it is. The face shows Loading,
+  Analysing, Ready or the reason a sound could not be read, and marks elements that cannot play with
+  the sound loaded. Five built-in sounds need no import.
+- Modulation: three envelopes, two per-voice LFOs and a global LFO (tempo sync), an eight-point
+  MSEG, a 16-step sequencer and a 16-slot matrix. Per-voice sources are marked VOICE and global ones
+  GLOBAL; a per-voice source cannot reach an effect rack, and a row set that way is marked.
+- Perform: eight macros named by the patch, two XY pads, the transform pad (tap one of eight
+  snapshots to recall it, drag between them to blend, Save snapshot to store the macros), source
+  morph (X/Y between the four sources, or crossfade) and a tempo-synced arpeggiator with step levels.
+- Poly or mono, up to 16 voices, unison up to 4 with detune and spread (32 voices in all), glide.
+- 19 factory presets in Keys, Bass, Lead, Pad and Texture; the Browse page filters them by category,
+  subcategory, character and collection, with search.
+- The face has three pages, Browse, Simple and Advanced, with a source column (Global, A to D,
+  Morph), the modulation strip and the Perform / Arp / Effects strip. In a narrow window it shows
+  one pane at a time (Source, Filters, Modulation, Perform) and scrolls instead of shrinking.
+- VOLT, VECTOR, SPECTRA and MORPHEIND are removed: PLATINUM SYNTH covers what they did. Songs that
+  used them open with that slot empty. MS26, CHAMBER, HORNLINE, Q-Sampler, KARATE SAMPLER and
+  BreaKing stay.
+
 ## What changed (2026-12-22): Step Sequencer edit modes, rows, automation and a new window
 
 - Edit modes on a bar above the lanes: Step On/Off, Velocity, Gate, Note, Octave, Note Repeat,

@@ -5,8 +5,8 @@ import SwiftUI
 
 // MARK: - The stock plug-in kit
 //
-// The DAW's own instruments and effects written after Q-Sampler and DOWNSHIFT (SPECTRA,
-// VOLT, VECTOR, MORPHEIND, CHAMBER, HORNLINE; TRUEPHASE EQ,
+// The DAW's own instruments and effects written after Q-Sampler and DOWNSHIFT (PLATINUM
+// SYNTH, CHAMBER, HORNLINE; TRUEPHASE EQ,
 // MIRROR EQ, QUADPRESS, HALO, TAPGRID, OFFSET, MANGLE, FINISHER, PITCHLINE, DEFUSE, TIMEBOMB, LUFS METER, SCANNER, BUNKER,
 // BLAST RADIUS, SHRAPNEL, DETONATOR) share one plumbing:
 //
@@ -67,7 +67,7 @@ final class KitDefinition {
     /// Main thread, after any edit, restore or automation move: rebuild what the DSP needs
     /// from the values and extras (kernels, decoded samples) and hand it over.
     var onChange: ((KitInstance) -> Void)?
-    /// The face takes an audio file (import key, Library drop): MORPHEIND.
+    /// The face takes an audio file (import key, Library drop): PLATINUM SYNTH.
     var takesAudio = false
     /// Main thread: a file was copied into the app's Audio folder (`fileName`) for this instance.
     var onImport: ((KitInstance, _ fileName: String, _ name: String) -> Void)?

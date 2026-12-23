@@ -84,7 +84,7 @@ struct FaceHUDLayout<Display: View, Below: View>: View {
     @PaletteWatch() private var palette: ColorPalette
     @Environment(\.faceAccent) private var accent
     let sections: [FaceHUDSection]
-    /// Keys at the bar's right (MORPHEIND's Import audio).
+    /// Keys at the bar's right (an Import audio key).
     var trailing: AnyView?
     let display: Display
     let below: Below
@@ -486,7 +486,7 @@ struct FaceHUDChoice: View {
     }
 }
 
-/// A small key on the slim bar (MORPHEIND's Import audio).
+/// A small key on the slim bar (an Import audio key).
 struct FaceHUDKey: View {
     @PaletteWatch() private var palette: ColorPalette
     let title: String
