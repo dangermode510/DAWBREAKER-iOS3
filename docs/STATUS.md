@@ -6,20 +6,7 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-22): PITCHLINE key and scale in its HUD
-
-- PITCHLINE's HUD now opens on Key: pick the key and the scale from the two menus in its header,
-  every scale the app knows is listed. Under them, a keyboard lights the notes PITCHLINE corrects
-  to; tap a note to leave it as sung (it reads Off), tap again to correct it.
-- Follow project key sits in the same HUD. It is on for a new PITCHLINE; picking a key or scale by
-  hand turns it off and keeps your pick, turning it back on takes the song's key again.
-- The bar above the notes shows the key in force beside the heard note ("Song key" while it
-  follows the song, "Key" when set by hand).
-- Fixed: the face lit the wrong scale's notes on its screen for most scales (it read the scale
-  from a shorter list than the plug-in's). The screen now lights exactly the notes the correction
-  uses.
-
-## What changed (date): short title".
+prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
 ## What changed (2026-12-23): OPTICAL tube optical compressor
 
@@ -41,6 +28,102 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-22):
   mix bus settings, each levelled to come out where it went in.
 - Every knob turns with a measured printed scale, has a readout, double-taps to its default and can
   be automated, MIDI-learned and undone; METER, BUS SELECT and POWER are set by hand.
+
+## What changed (2026-12-23): PLATINUM SYNTH, a four-source synth
+
+- New stock instrument PLATINUM SYNTH (Library › INTERNAL › Instruments, SYNTHESIZER). Four
+  sources, A to D, each mixing seven elements: Additive (up to 96 partials from a sound or a drawn
+  shape), Spectral (resynthesis of an analysed sound, with two spectral effects), Pitch (follows or
+  corrects the sound's pitch, chromatic or to a scale you light), Formant (four vowels), Granular,
+  Sampler (start, end, loop with crossfade, key mapping) and VA (saw, square, pulse, triangle, sine,
+  noise, sync, unison).
+- Each source has three filters of its own (series or parallel) and a route: one or both main
+  filters (series or parallel), or straight to an effect rack. Five racks (Main, A to D) of four
+  slots each run after the voices are summed: chorus, tape delay, plate, drive, phaser, compressor
+  and tilt EQ.
+- Import a sound into any source (Import, or drag one from the Library onto the face). Analysis
+  Full feeds Additive, Spectral and Pitch; Sample plays the sound as it is. The face shows Loading,
+  Analysing, Ready or the reason a sound could not be read, and marks elements that cannot play with
+  the sound loaded. Five built-in sounds need no import.
+- Modulation: three envelopes, two per-voice LFOs and a global LFO (tempo sync), an eight-point
+  MSEG, a 16-step sequencer and a 16-slot matrix. Per-voice sources are marked VOICE and global ones
+  GLOBAL; a per-voice source cannot reach an effect rack, and a row set that way is marked.
+- Perform: eight macros named by the patch, two XY pads, the transform pad (tap one of eight
+  snapshots to recall it, drag between them to blend, Save snapshot to store the macros), source
+  morph (X/Y between the four sources, or crossfade) and a tempo-synced arpeggiator with step levels.
+- Poly or mono, up to 16 voices, unison up to 4 with detune and spread (32 voices in all), glide.
+- 19 factory presets in Keys, Bass, Lead, Pad and Texture; the Browse page filters them by category,
+  subcategory, character and collection, with search.
+- The face has three pages, Browse, Simple and Advanced, with a source column (Global, A to D,
+  Morph), the modulation strip and the Perform / Arp / Effects strip. In a narrow window it shows
+  one pane at a time (Source, Filters, Modulation, Perform) and scrolls instead of shrinking.
+- VOLT, VECTOR, SPECTRA and MORPHEIND are removed: PLATINUM SYNTH covers what they did. Songs that
+  used them open with that slot empty. MS26, CHAMBER, HORNLINE, Q-Sampler, KARATE SAMPLER and
+  BreaKing stay.
+
+## What changed (2026-12-23): new FINISHER face
+
+- FINISHER opens on the new single-display face. Its five sections, Dynamics, Exciter, Imager,
+  Maximizer and Assist, are named along the top of the display; tap one to show it.
+- Dynamics: each band's compressor threshold is a line with its value, and the band's limiter
+  threshold a dashed line above it, both draggable. Exciter shows how hard each band is driven
+  along the foot, Imager spreads a cloud of points by each band's width, and Maximizer draws the
+  output over time under the ceiling line.
+- Assist draws the tone curve over the six tone bands; drag a point to change it. Its HUD holds
+  gain, amount, glue, width, character, Assist, Listen and the loudness target.
+- A loudness meter with the momentary LUFS and output peak runs down the right of every section.
+- MIRROR EQ and FINISHER can import a reference file again from the options menu, or take one
+  dragged in from the Library.
+
+## What changed (2026-12-23): new faces for six multiband plug-ins
+
+- MULTIPRESSOR, QUADPRESS, IMPACT, COLOR GLOW, SCORCH and BLAST RADIUS open on the new face: the
+  spectrum split into tinted columns at the plug-in's crossovers, each band named at the top and
+  the crossover frequencies underneath.
+- Each band has a line at its main setting (threshold, attack, drive or width) with its value
+  above the point. Drag the point up or down, or tap it for the band's HUD in the band's colour.
+  Crossovers, mix and output are under More, and solo, bypass, link and auto gain sit in the
+  HUD's foot row.
+- QUADPRESS shows each band's gain reduction hanging under its line, and IMPACT shows each band's
+  gain moving about its line. SCORCH and COLOR GLOW light bars along the foot by how hard each
+  band is driven, and BLAST RADIUS spreads a cloud of points by each band's width.
+- A HUD with only a couple of controls now widens so its title, menu, More and ✕ never overlap.
+
+## What changed (2026-12-23): new faces for ten EQ and spectrum plug-ins
+
+- TRUEPHASE EQ, MIRROR EQ, DEFUSE, DE-ESSER, SPECTRAL PRESS, EXCITER, FORMANT, RESONANCE,
+  SHRAPNEL and HUSH open on the new single-display face: the live spectrum on a 20 Hz to 20 kHz
+  scale, with the plug-in's own drawing over it in its colour.
+- TRUEPHASE EQ: every band is a point in its own colour, with its shape under the gold sum curve.
+  Drag a point for frequency and gain; tap it for Frequency, Gain and Q, its power key, the cut
+  bands' slope, and Output under More. The scale widens to ±24 dB once a band goes past 12.
+  An output meter runs down the right edge.
+- DEFUSE, SPECTRAL PRESS and HUSH draw the cuts they are making as they make them, band by band.
+  Points sit in the deepest cuts and name their frequency; drag one to change the depth
+  (threshold on SPECTRAL PRESS). HUSH also draws the noise it has learned.
+- MIRROR EQ shows your track's tone dashed and the matched tone solid, with the Match switch and
+  Learn menu in its HUD. FORMANT shows the voice's envelope and where SHIFT and TILT take it;
+  drag a formant sideways to shift.
+- DE-ESSER shades the band it listens to and dips its line by the reduction it applies right now
+  (only above the band on Split). SHRAPNEL shades its gate band and draws what passes; drag the
+  point for centre and threshold. EXCITER lights what it adds above its frequency. RESONANCE draws
+  each resonator where it rings; its HUD shows only the scale or chord menu its mode uses.
+- Every control of these plug-ins is in its HUD, the rest under More; choices read in title case
+  (Mid·Side, Down). More now closes its columns up a little when a long list would run off the
+  face, and the strip under the display grows for HUDs with a row of switches.
+
+## What changed (2026-12-22): PITCHLINE key and scale in its HUD
+
+- PITCHLINE's HUD now opens on Key: pick the key and the scale from the two menus in its header,
+  every scale the app knows is listed. Under them, a keyboard lights the notes PITCHLINE corrects
+  to; tap a note to leave it as sung (it reads Off), tap again to correct it.
+- Follow project key sits in the same HUD. It is on for a new PITCHLINE; picking a key or scale by
+  hand turns it off and keeps your pick, turning it back on takes the song's key again.
+- The bar above the notes shows the key in force beside the heard note ("Song key" while it
+  follows the song, "Key" when set by hand).
+- Fixed: the face lit the wrong scale's notes on its screen for most scales (it read the scale
+  from a shorter list than the plug-in's). The screen now lights exactly the notes the correction
+  uses.
 
 ## What changed (2026-12-22): Flat, see-through track headers
 

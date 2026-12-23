@@ -423,7 +423,6 @@ enum ParameterDisplay {
             l[ParameterID(id)] = secondsLaw
         }
         let semis: Law = { _, v, _ in String(format: abs(v - v.rounded()) < 0.05 ? "%+.0f st" : "%+.1f st", abs(v) < 0.05 ? 0 : v) }
-        for id in ["volt.detune", "volt.syncEnv"] { l[ParameterID(id)] = semis }
         l["volt.syncPitch"] = { _, v, _ in String(format: "%.1f st", v) }  // slave above the master
         l["grain.pitchScatter"] = { _, v, _ in String(format: "%.1f st", v) }
         l["volt.fine"] = { _, v, _ in String(format: "%+.0f ct", v) }
@@ -432,21 +431,20 @@ enum ParameterDisplay {
         l["halo.lowmult"] = { _, v, _ in String(format: "%.2f×", v) }      // low decay = DECAY × this
         l["halo.highmult"] = { _, v, _ in String(format: "%.2f×", v) }
         l["halo.modrate"] = { _, v, _ in hz(v) }
-        l["volt.fmRatio"] = { _, v, _ in String(format: "%.2f×", v) }      // modulator = carrier × ratio
-        l["grain.density"] = { _, v, _ in String(format: "%.0f /s", v) }   // grains a second
         l["mirror.smooth"] = travelPercent
-        l["vector.x"] = signedPercent
-        l["vector.y"] = signedPercent
-        // VOLT's table and FM: the share of the table (0 … 15 frames) and of the full FM index (0 … 10).
-        l["volt.table"] = { _, v, _ in percent(v / 15 * 100) }
-        l["volt.tableEnv"] = { spec, v, c in signedPercent(spec, v / 15, c) }
-        l["volt.fmDepth"] = { _, v, _ in percent(v * 10) }
-        l["volt.fmEnv"] = { spec, v, c in signedPercent(spec, v / 10, c) }
-        for p in ["volt", "vector", "spectra", "grain", "chamber", "hornline"] {
+        for p in ["chamber", "hornline", "pt"] {
             l[ParameterID("\(p).bend")] = { _, v, _ in String(format: "%.0f st", v) }   // pitch-bend range
         }
-        for id in ["vector.coarse1", "vector.coarse2", "vector.coarse3", "spectra.tuneA", "spectra.tuneB"] { l[ParameterID(id)] = semis }
-        for o in 1...3 { l[ParameterID("vector.fine\(o)")] = { _, v, _ in String(format: "%+.0f ct", v) } }
+        // PLATINUM SYNTH: tunings in semitones and cents, grain density in grains per grain length.
+        let cents: Law = { _, v, _ in abs(v) < 0.5 ? "0 ct" : String(format: "%+.0f ct", v) }
+        l["pt.detune"] = { _, v, _ in String(format: "%.0f ct", v) }
+        for s in ["a", "b", "c", "d"] {
+            for id in ["tune", "smp.tune", "va.coarse", "form.shift"] { l[ParameterID("pt.\(s).\(id)")] = semis }
+            for id in ["fine", "smp.fine", "va.fine"] { l[ParameterID("pt.\(s).\(id)")] = cents }
+            l[ParameterID("pt.\(s).va.uniDetune")] = { _, v, _ in String(format: "%.0f ct", v) }
+            l[ParameterID("pt.\(s).gran.density")] = { _, v, _ in String(format: "%.1f×", v) }
+            l[ParameterID("pt.\(s).va.phase")] = { _, v, _ in String(format: "%.0f°", v) }
+        }
         for b in 1...8 { l[ParameterID("truephase.q\(b)")] = { _, v, _ in String(format: v < 1 ? "Q %.2f" : "Q %.1f", v) } }
         for b in 1...4 { l[ParameterID("quadpress.ratio\(b)")] = { _, v, _ in ratio(v) } }
         // FINISHER: the band ratios, EXCITER drive; MAX CHARACTER as the release it sets (FinisherSuite.releaseMs);

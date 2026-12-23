@@ -488,7 +488,7 @@ struct LFO {
 
 // MARK: Tempo sync
 
-/// Note values for tempo-synced modulation (SPECTRA's LFO, MORPH LFO and MOD ENVELOPE): 4 bars
+/// Note values for tempo-synced modulation (kit synth LFOs and envelopes): 4 bars
 /// down to 1/64, with dotted (D) and triplet (T) values, and the sums every synced LFO shares:
 /// a rate from the tempo and a phase locked to the song position.
 enum TempoSync {

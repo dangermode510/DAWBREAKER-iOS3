@@ -15,17 +15,41 @@ import UIKit
 
 enum NativeFaces {
     /// The faces built natively so far; the rest still open on their web faces.
-    static func design(_ name: String) -> FaceDesign? { DynamicsFaces.make(name.uppercased()) }
-    static func has(_ name: String) -> Bool { DynamicsFaces.names.contains(name.uppercased()) }
+    static func design(_ name: String, sampleRate: Double) -> FaceDesign? {
+        let n = name.uppercased()
+        if n == "FINISHER" { return FinisherFace() }
+        return DynamicsFaces.make(n) ?? BandFaces.make(n) ?? SpectrumFaces.make(n, maths: maths(sampleRate: sampleRate))
+    }
+    static func has(_ name: String) -> Bool {
+        let n = name.uppercased()
+        return DynamicsFaces.names.contains(n) || SpectrumFaces.names.contains(n) || BandFaces.names.contains(n) || n == "FINISHER"
+    }
+
+    /// The plug-ins' own curves for the spectrum faces to draw.
+    private static func maths(sampleRate: Double) -> SpectrumMaths {
+        let rate = sampleRate > 0 ? sampleRate : 48_000
+        return SpectrumMaths(
+            eqBand: { b, f, g, q, hz in TruePhaseEQ.bandDB(b, f: f, g: g, q: q, hz: hz, sampleRate: rate) },
+            resonators: { p in Resonance.pitches { i in p.value(Resonance.params[i].spec.id.rawValue) }.map(Resonance.hz) },
+            formantTilt: { tilt, hz in VocalFormant.tiltDB(tilt, hz: hz) })
+    }
 }
 
-/// A stock Audio FX on its native face (same sample import and drop as its web face).
+/// A stock Audio FX on its native face, with the same sample import (the options menu's Import
+/// Audio…, MIRROR EQ's and FINISHER's reference) and Library drop as its web face.
 struct NativeKitFace: View {
     @EnvironmentObject private var session: Session
     let instance: KitInstance
+    @State private var importing = false
 
     var body: some View {
-        NativeFaceRepresentable(make: { [instance] in KitFaceSource(instance) }, session: session)
+        NativeFaceRepresentable(make: { [instance] in
+            let s = KitFaceSource(instance)
+            s.onImport = { importing = true }
+            return s
+        }, session: session)
+            .modifier(SampleImport(instance: instance, importing: $importing))
+            .modifier(SampleDrop(instance: instance))
             .background(Color(.sRGB, red: FaceTone.base.r, green: FaceTone.base.g, blue: FaceTone.base.b))
             .accessibilityElement(children: .contain)
             .accessibilityLabel(instance.definition.name)
@@ -38,7 +62,7 @@ private struct NativeFaceRepresentable: UIViewRepresentable {
 
     func makeUIView(context: Context) -> NativeFaceHostView {
         let source = make()
-        let design = NativeFaces.design(source.faceName) ?? DynamicsFaces.make("COMPRESSOR")!
+        let design = NativeFaces.design(source.faceName, sampleRate: source.faceRate) ?? DynamicsFaces.make("COMPRESSOR")!
         return NativeFaceHostView(source: source, design: design, session: session)
     }
     func updateUIView(_ view: NativeFaceHostView, context: Context) {}
@@ -92,7 +116,10 @@ final class NativeFaceHostView: UIView {
     private let metal = MetalDrawView()
     private let words = NativeFaceText()
     private var link: CADisplayLink?
-    private let history = FaceHistory()
+    private let feed = FaceFeed()
+    private var history: FaceHistory { feed.history }
+    /// The face draws the spectrum and the plug-in's own numbers (FaceFed).
+    private let fed: Bool
     private var input: StereoFieldRing?
     private var output: StereoFieldRing?
     private var inMark = -1, outMark = -1
@@ -111,6 +138,7 @@ final class NativeFaceHostView: UIView {
         self.engine = NativeFaceEngine(design: design)
         self.session = session
         self.params = NativeFaceParams(source.faceSpecs)
+        fed = design is FaceFed
         inBuf = .allocate(capacity: 2 * StereoFieldRing.capacity)
         outBuf = .allocate(capacity: 2 * StereoFieldRing.capacity)
         super.init(frame: .zero)
@@ -123,7 +151,12 @@ final class NativeFaceHostView: UIView {
         words.contentMode = .redraw
         addSubview(words)
         engine.reduceMotion = UIAccessibility.isReduceMotionEnabled
-        if let d = design as? DynamicsFace { d.history = history }
+        if let d = design as? DynamicsFace { d.history = feed.history }
+        if let d = design as? FaceFed {
+            d.feed = feed
+            feed.spectrumOfInput = SpectrumFaces.readsInput(design.name)
+        }
+        feed.spectrum.setRate(source.faceRate)
         history.setRate(source.faceRate)
         if let rings = source.faceTap?.open() {
             input = rings.input
@@ -180,6 +213,18 @@ final class NativeFaceHostView: UIView {
             var b = 0
             if let output { b = output.copyNew(since: &outMark, into: outBuf, maxPairs: StereoFieldRing.capacity) }
             history.push(input: inBuf, inputPairs: a, output: outBuf, outputPairs: b)
+            if fed {
+                let seen = feed.spectrum.version
+                if feed.spectrumOfInput || output == nil { feed.spectrum.push(inBuf, count: a) } else { feed.spectrum.push(outBuf, count: b) }
+                if feed.spectrum.version != seen { dirty = true }
+            }
+        }
+        if fed {
+            let m = source.faceMeters ?? []
+            let r = source.faceReduction
+            if m != feed.meters || r != feed.reduction { feed.meters = m; feed.reduction = r; dirty = true }
+            if beat % 6 == 0, let c = source.faceCurve, c != feed.curve { feed.curve = c; dirty = true }
+            if beat % 6 == 0, source.faceNote != feed.note { feed.note = source.faceNote; dirty = true }
         }
         if history.version != before || source.faceAutomated { dirty = true }
         if beat % 6 == 0 {
@@ -359,7 +404,13 @@ final class NativeFaceHostView: UIView {
                 })
             }])
         case .options:
-            return UIMenu(children: [
+            var items: [UIMenuElement] = []
+            if (source as? KitFaceSource)?.instance.definition.takesAudio == true {
+                items.append(UIAction(title: "Import Audio…", image: UIImage(systemName: "square.and.arrow.down")) { [weak self] _ in
+                    self?.source.faceAct("IMPORT AUDIO", 1)
+                })
+            }
+            return UIMenu(children: items + [
                 UIAction(title: "Show Every Control", image: UIImage(systemName: "slider.horizontal.3")) { [weak self] _ in
                     guard let self else { return }
                     self.engine.showAll()

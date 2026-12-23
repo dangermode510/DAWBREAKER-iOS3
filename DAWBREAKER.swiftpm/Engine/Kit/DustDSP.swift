@@ -138,7 +138,7 @@ final class DustSource {
     init(_ s: KitSampleData?, motion: [Float]? = nil, overview: [Float] = []) { sample = s; self.motion = motion; self.overview = overview }
 
     /// |peak| of each of `bins` equal stretches (the face's picture of the sound).
-    static func overview(_ s: KitSampleData, bins: Int = 320) -> [Float] { GrainSource.overview(s, bins: bins) }
+    static func overview(_ s: KitSampleData, bins: Int = 320) -> [Float] { PlatinumAnalyzer.overviewOf(s, bins: bins) }
 }
 
 struct DustGrain {

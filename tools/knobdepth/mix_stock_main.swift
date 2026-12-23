@@ -5,10 +5,9 @@ import Foundation
 let only = ProcessInfo.processInfo.environment["KD_ONLY"]
 AudioRandom.fixedSeed = 0x5EED_DA7A
 let mixWords = ["MIX", "BLEND", "WET", "DRY"]
-/// Instruments' MIX-named controls balance two sources (VOLT's OSC MIX, VECTOR's FILTER BLEND), not
-/// dry against wet. PITCHLINE's MIX scales its pitch move on one voice (no dry blend): it is swept
+/// PITCHLINE's MIX scales its pitch move on one voice (no dry blend): it is swept
 /// by tools/pitchline/check.sh (the pull at every step, no two-voice beating).
-let notDryWet: Set<String> = ["volt.mix", "vector.blend", "pitchline.mix"]
+let notDryWet: Set<String> = ["pitchline.mix"]
 var failed: [String] = []
 var swept = 0
 for rig in PluginDSPSelfTest.rigs where only == nil || rig.name == only {

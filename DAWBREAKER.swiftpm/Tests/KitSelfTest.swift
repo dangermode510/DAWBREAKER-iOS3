@@ -72,9 +72,8 @@ enum KitSelfTest {
         tempoSync(check)
     }
 
-    /// SPECTRA's SYNC keys: note values from 4 bars to 1/64, LFOs locked to the song position
-    /// (Play and locate restart them in step), following the tempo, MOD ENVELOPE times as note
-    /// values, and every sync off in states saved before the keys.
+    /// The shared note values: 4 bars to 1/64, phase from the song position, rate from the tempo.
+    /// (PLATINUM SYNTH's synced LFOs and arpeggiator: Tests/PlatinumSelfTest.swift.)
     static func tempoSync(_ check: (Bool, String) -> Void) {
         let n = TempoSync.names, b = TempoSync.lengths
         check(n.count == 19 && b.count == n.count && n.first == "4 BARS" && n.last == "1/64",
@@ -87,42 +86,6 @@ enum KitSelfTest {
               && abs(TempoSync.seconds(tempo: 120, division: TempoSync.index("1/4")) - 0.5) < 1e-12
               && abs(TempoSync.hz(tempo: 120, division: TempoSync.index("1/8")) - 4) < 1e-12,
               "R KIT SYNC: phase follows the song position, rate and time follow the tempo")
-        let d = Spectra.ix.defaults
-        check(d[Spectra.lfoSync] == 0 && d[Spectra.morphSync] == 0 && d[Spectra.mSync] == 0,
-              "R KIT SYNC: SPECTRA's SYNC keys start off (old songs and presets sound as they did)")
-
-        // A held note with deep vibrato on a synced LFO.
-        func render(_ set: [String: Double], beat: Double? = 0, tempo: Double = 120) -> [Float] {
-            let base: [String: Double] = ["spectra.vibrato": 100, "spectra.chorus": 0, "spectra.space": 0, "spectra.aA": 0.001]
-            return play(SpectraSynth(), Spectra.ix, base.merging(set) { $1 }, seconds: 0.6, notes: [(57, 0, 0.6, 100)],
-                        transport: beat.map { ($0, tempo) })
-        }
-        func gap(_ a: [Float], _ b: [Float]) -> Float {
-            var s: Float = 0
-            for i in 0..<min(a.count, b.count) { s = max(s, abs(a[i] - b[i])) }
-            return s
-        }
-        let quarter = Double(TempoSync.index("1/4"))
-        let lfo: [String: Double] = ["spectra.lfoSync": 1, "spectra.lfoDiv": quarter]
-        let atZero = render(lfo, beat: 0)
-        check(sane(atZero) && rms(atZero[...]) > 0.001, "R KIT SYNC: SPECTRA plays with the LFO synced")
-        check(gap(atZero, render(lfo, beat: 4)) < 1e-4, "R KIT SYNC: SPECTRA LFO sits at the same place in every beat (song position 0 and 4 match)")
-        check(gap(atZero, render(lfo, beat: 0.5)) > 1e-3, "R KIT SYNC: SPECTRA LFO restarts where the playhead is (half a beat later sounds different)")
-        check(gap(atZero, render(lfo, beat: 0, tempo: 80)) > 1e-3, "R KIT SYNC: SPECTRA LFO follows the tempo")
-        check(gap(atZero, render(["spectra.lfoSync": 1, "spectra.lfoDiv": Double(TempoSync.index("1/16"))], beat: 0)) > 1e-3,
-              "R KIT SYNC: SPECTRA LFO DIVISION changes the rate")
-        let stopped = render(lfo, beat: nil)
-        check(sane(stopped) && rms(stopped[...]) > 0.001, "R KIT SYNC: SPECTRA synced LFO keeps moving while the song is stopped")
-        // MORPH LFO: moves the morph at the note value.
-        let morph: [String: Double] = ["spectra.morphSync": 1, "spectra.morphLFO": 100, "spectra.vibrato": 0]
-        check(gap(render(morph.merging(["spectra.morphDiv": quarter]) { $1 }), render(morph.merging(["spectra.morphDiv": quarter]) { $1 }, beat: 0.5)) > 1e-3,
-              "R KIT SYNC: SPECTRA MORPH LFO locks to the song position")
-        // MOD ENVELOPE: note-value times reach the sources' MOTION.
-        let env: [String: Double] = ["spectra.mSync": 1, "spectra.envMotion": 100, "spectra.vibrato": 0, "spectra.mS": 0]
-        check(gap(render(env.merging(["spectra.mAdiv": 0]) { $1 }), render(env.merging(["spectra.mAdiv": Double(TempoSync.names.count - 1)]) { $1 })) > 1e-3,
-              "R KIT SYNC: SPECTRA MOD ENVELOPE attack follows its note value while synced")
-        check(gap(render(["spectra.envMotion": 100, "spectra.mAdiv": 0]), render(["spectra.envMotion": 100, "spectra.mAdiv": Double(TempoSync.names.count - 1)])) < 1e-6,
-              "R KIT SYNC: SPECTRA MOD ENVELOPE note values do nothing while SYNC is off")
     }
 
     /// The faces' live spectrum: the loudest band follows the tone, attack is instant, release
@@ -155,7 +118,7 @@ enum KitSelfTest {
 
     /// What the instrument faces read: the scope ring's running count (only new samples), the
     /// note telemetry (meters 61 – 63), the offline preview of every instrument, the picture
-    /// helpers, and SPECTRA's own morph / filter envelopes with old projects migrated.
+    /// helpers.
     static func faces(_ check: (Bool, String) -> Void) {
         // Scope ring: readNew returns exactly what came since the mark.
         let ring = KitScopeRing()
@@ -243,26 +206,6 @@ enum KitSelfTest {
         for i in 400..<1000 { hit[i] = Float(0.8 * sin(Double(i) * 0.3)) }
         check(abs(KitPreview.onset(hit) - 400) <= 3, "R KIT FACES: onset finds where the note starts")
 
-        // SPECTRA: old states load with the new envelopes copied from the MOD ENVELOPE.
-        var old: [String: Double] = ["spectra.mA": 0.7, "spectra.mD": 2, "spectra.mS": 55, "spectra.mR": 3, "spectra.lfoRate": 1.5]
-        Spectra.migrate(&old)
-        check(old["spectra.pA"] == 0.7 && old["spectra.fD"] == 2 && old["spectra.pS"] == 55 && old["spectra.fR"] == 3 && old["spectra.morphRate"] == 1.5,
-              "R KIT FACES: SPECTRA old projects keep their morph / filter envelope")
-        var fresh: [String: Double] = ["spectra.pA": 0.1, "spectra.mA": 0.7]
-        Spectra.migrate(&fresh)
-        check(fresh["spectra.pA"] == 0.1, "R KIT FACES: SPECTRA new projects are left alone")
-        // The filter envelope opens the filter on its own: a slow FILTER ENV attack keeps the
-        // first moments darker than an instant one.
-        func bright(_ fA: Double) -> Float {
-            var v = Spectra.ix.defaults
-            v[Spectra.fA] = fA; v[Spectra.fEnv] = 100; v[Spectra.cutoff] = 300; v[Spectra.aA] = 0.001
-            v[Spectra.chorus] = 0; v[Spectra.space] = 0
-            let x = KitPreview.render({ SpectraSynth() }, values: v, note: 57, seconds: 0.12, hold: 0.12, sampleRate: rate)
-            var d: Float = 0
-            for i in 1..<x.count { d += abs(x[i] - x[i - 1]) }
-            return d / max(rms(x[0...]) * Float(x.count), 1e-9)
-        }
-        check(bright(0.001) > bright(5) * 1.2, "R KIT FACES: SPECTRA FILTER ENV attack shapes the filter")
     }
 
     /// Every instrument sleeps two seconds after its last sound (no work while silent) and
@@ -580,8 +523,8 @@ enum KitSelfTest {
         let horn = play(HornlineSynth(), Hornline.ix, seconds: 2, notes: [(KitKeyswitch.first + 1, 0.02, 0.05, 100), (57, 0.1, 1.8, 100)])
         check(rms(horn[Int(1.2 * rate)..<Int(1.8 * rate)]) < 0.001, "R KIT: HORNLINE C#0 keyswitch plays a stab")
         // A note from the face (its keys) sounds through the host.
-        let mailbox = KitMailbox(values: Volt.ix.defaults)
-        let host = KitSynthHost(index: Volt.ix, dsp: VoltSynth(), mailbox: mailbox)
+        let mailbox = KitMailbox(values: Platinum.ix.defaults)
+        let host = KitSynthHost(index: Platinum.ix, dsp: PlatinumSynth(), mailbox: mailbox)
         let clock = HostClockBox()
         clock.sampleRate = rate
         host.prepare(sampleRate: rate, maximumFrames: block, clock: clock)
@@ -623,12 +566,6 @@ enum KitSelfTest {
                 let one: [(Int, Double, Double, Int)] = [(60, 0.0, 0.1, 100)]
                 out.append((name + " idle", renderCPU(make, index, notes: one, seconds: seconds, skip: 8)))
             }
-        }
-        if only == nil || only == "SPECTRA SYNC" {
-            // SPECTRA with every SYNC key on (LFO, MORPH LFO, MOD ENVELOPE), the same 8-note chord.
-            let chord: [(Int, Double, Double, Int)] = [48, 52, 55, 59, 60, 64, 67, 71].map { ($0, 0.0, seconds - 0.5, 100) }
-            let synced: [String: Double] = ["spectra.lfoSync": 1, "spectra.morphSync": 1, "spectra.mSync": 1]
-            out.append(("SPECTRA SYNC", renderCPU({ SpectraSynth() }, Spectra.ix, synced, notes: chord, seconds: seconds)))
         }
         var rng = UInt32(1)
         for (name, make, index) in allEffects where only == nil || only == name {

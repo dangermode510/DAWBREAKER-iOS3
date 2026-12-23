@@ -67,6 +67,10 @@ enum PluginDSPSelfTest {
     /// With no interface here their routing and levels can't be heard; R KIT checks them on a
     /// loopback (the send played straight back into the return).
     static let throughHardware: Set<String> = ["danger.outpost"]
+    /// Plug-ins whose every control is played by their own check, because a control is only heard
+    /// with its source, element and sounds in place: PLATINUM SYNTH (tools/platinum, R PLATINUM
+    /// CONTROLS: each automatable control moved with its source and element on, sounds loaded).
+    static let ownCheck: Set<String> = ["danger.platinum"]
 
     /// How long a rig renders when its controls act later than the usual 0.75 s (DETONATOR's
     /// steps 13–16 at 1/32 start after 0.75 s at 120 BPM).
@@ -268,8 +272,8 @@ enum PluginDSPSelfTest {
                            "BUS COMP": "danger.buscomp", "OPTICAL": Optical.typeID]
         // LUFS METER is left out: it only measures (its controls change the readings, never the
         // sound); R KIT checks its readings, PAUSE and RESET.
-        let instrumentTypes = ["VOLT": "danger.volt", "VECTOR": "danger.vector", "SPECTRA": "danger.spectra", "MORPHEIND": "danger.grain",
-                               "CHAMBER": "danger.chamber", "HORNLINE": "danger.hornline"]
+        // PLATINUM SYNTH is left out (`ownCheck`).
+        let instrumentTypes = ["CHAMBER": "danger.chamber", "HORNLINE": "danger.hornline"]
         // MIRROR with learned spectra (a darker reference), so its curve has something to shape.
         var mirror = KitState()
         mirror.extras.numbers["reference"] = (0..<MirrorEQ.bands).map { MirrorEQ.bandHz($0) > 2000 ? 0.01 : 1 }
@@ -290,17 +294,12 @@ enum PluginDSPSelfTest {
             finisherValues["finisher.dyn.cthr\(b)"] = -36; finisherValues["finisher.dyn.lthr\(b)"] = -24
             finisherValues["finisher.exc.amount\(b)"] = 4; finisherValues["finisher.img.width\(b)"] = 150
         }
-        // Controls that act through another: the envelope and LFO of MANGLE's filter, MORPHEIND's loop
-        // past a short region, VECTOR's fourth modulation slot.
+        // Controls that act through another: the envelope and LFO of MANGLE's filter.
         let bases: [String: KitState] = [
             "MIRROR EQ": mirror, "TAPGRID": state(tapValues), "FRACTURE": fracture,
             // MOTION PAD held down in DUB (FILTER on X, ECHO feedback on Y), X off centre.
             "MOTION PAD": state(["mp.touch": 1, "mp.mode": 5, "mp.x": 25, "mp.y": 60]),
             "MANGLE": state(["mangle.envamt": 60, "mangle.lfoamt": 60, "mangle.lfosync": 0]),
-            "MORPHEIND": state(["grain.end": 0.15]),
-            "VECTOR": state(["vector.src4": 1, "vector.dst4": 1, "vector.amt4": 60, "vector.motion": 1]),
-            // SPECTRA with the MOD ENVELOPE on MOTION, so its synced note values are heard.
-            "SPECTRA": state(["spectra.envMotion": 60]),
             // DUST reading the newest sound (the render is shorter than POSITION's default
             // reach), two voices and a little pitch scatter so CHORD and SNAP are heard.
             "DUST": state(["dust.position": 0, "dust.voices": 2, "dust.pscatter": 3]),
@@ -375,7 +374,7 @@ enum PluginDSPSelfTest {
         AudioRandom.fixedSeed = 0x5EED_DA7A
         defer { AudioRandom.fixedSeed = was }
         let rigs = self.rigs
-        let wanted = 3 + KitParamCatalog.byType.count - meterOnly.count - throughHardware.count
+        let wanted = 3 + KitParamCatalog.byType.count - meterOnly.count - throughHardware.count - ownCheck.count
         check(rigs.count == wanted,
               "R PLUGIN DSP: every stock plug-in whose state the song keeps is under test (\(rigs.count) of \(wanted))")
         var checkedParams = 0, withContext = 0

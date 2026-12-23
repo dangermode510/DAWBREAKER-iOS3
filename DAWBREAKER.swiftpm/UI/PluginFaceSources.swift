@@ -51,6 +51,13 @@ protocol PluginFaceSource: AnyObject {
     /// The control Insta-Master's hand is on (a parameter ID; nil: none): the face turns to its
     /// page and marks it. nil for plug-ins Insta-Master never works.
     var faceHand: AnyPublisher<String?, Never>? { get }
+    /// The numbers the plug-in writes for its face after each block (cuts per band, levels);
+    /// nil: none. Native faces (UI/NativeFaceView.swift).
+    var faceMeters: [Float]? { get }
+    /// The plug-in's gain reduction now (dB, 0 or more).
+    var faceReduction: Float { get }
+    /// A curve the plug-in works out from its state (MIRROR EQ's match curve, dB per band).
+    var faceCurve: [Double]? { get }
 }
 
 extension PluginFaceSource {
@@ -66,6 +73,9 @@ extension PluginFaceSource {
     func faceLive(in session: Session?) -> String? { nil }
     func faceClosed() {}
     var faceHand: AnyPublisher<String?, Never>? { nil }
+    var faceMeters: [Float]? { nil }
+    var faceReduction: Float { 0 }
+    var faceCurve: [Double]? { nil }
 }
 
 // MARK: Kit Audio FX
@@ -132,6 +142,13 @@ final class KitFaceSource: PluginFaceSource {
         default:
             break
         }
+    }
+
+    var faceMeters: [Float]? { instance.mailbox.readMeters() }
+    var faceReduction: Float { instance.mailbox.gainReduction }
+    var faceCurve: [Double]? {
+        guard instance.definition.typeID == "danger.mirror" else { return nil }
+        return MirrorEQ.curve(values: instance.playingValues, extras: instance.model.extras)
     }
 
     var faceExtras: [String: [Double]]? {

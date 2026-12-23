@@ -97,3 +97,166 @@ final class FaceHistory {
     /// Whether anything above −80 dB arrived in the shown time.
     var hasSound: Bool { columns.contains { $0.inSquare > 1e-8 || $0.outSquare > 1e-8 } }
 }
+
+// MARK: - The live spectrum
+
+/// The sound's spectrum on a log scale (20 Hz … 20 kHz), the way an analyzer behind an EQ curve
+/// reads: a 2048-point Hann window every 512 samples, each display point the loudest bin in its
+/// slice (bins shared between points at the bottom), tilted +4.5 dB per octave about 1 kHz so a
+/// mix reads level, falling back 60 dB a second. Main thread only, from the slot's tap.
+final class FaceSpectrum {
+    static let size = 2048
+    static let hop = 512
+    /// Display points, evenly in octaves.
+    let points: Int
+    /// dB per point (about 0 for a loud full-band mix, −120 silence).
+    private(set) var db: [Float]
+    /// Bumped whenever a new window is read.
+    private(set) var version = 0
+    private var rate = 48_000.0
+    private var ring = [Float](repeating: 0, count: FaceSpectrum.size)
+    private var write = 0
+    private var fresh = 0
+    private let window: [Float]
+    private let cosT: [Float], sinT: [Float]
+    private let bitRev: [Int]
+    private var re = [Float](repeating: 0, count: FaceSpectrum.size)
+    private var im = [Float](repeating: 0, count: FaceSpectrum.size)
+    private var power = [Float](repeating: 0, count: FaceSpectrum.size / 2 + 1)
+    /// Per point: the bin span it takes the loudest of, or the two bins it lies between.
+    private var spans: [(lo: Int, hi: Int, frac: Float)] = []
+    private var tilt: [Float] = []
+
+    init(points: Int = 240) {
+        self.points = points
+        db = [Float](repeating: -120, count: points)
+        let n = Self.size
+        window = (0..<n).map { Float(0.5 - 0.5 * cos(2 * Double.pi * Double($0) / Double(n))) }
+        cosT = (0..<n / 2).map { Float(cos(2 * Double.pi * Double($0) / Double(n))) }
+        sinT = (0..<n / 2).map { Float(-sin(2 * Double.pi * Double($0) / Double(n))) }
+        let bits = Int(log2(Double(n)))
+        bitRev = (0..<n).map { i in
+            var r = 0, x = i
+            for _ in 0..<bits { r = (r << 1) | (x & 1); x >>= 1 }
+            return r
+        }
+        setRate(48_000)
+    }
+
+    /// Frequency of display point `i`.
+    func hz(_ i: Int) -> Double { 20 * pow(1000, Double(i) / Double(points - 1)) }
+
+    /// The display point nearest `hz`.
+    func point(_ hz: Double) -> Int {
+        min(max(Int((log2(max(hz, 1) / 20) / log2(1000) * Double(points - 1)).rounded()), 0), points - 1)
+    }
+
+    func setRate(_ r: Double) {
+        guard r > 0, r != rate || spans.isEmpty else { return }
+        rate = r
+        let n = Double(Self.size), top = Self.size / 2
+        spans = (0..<points).map { i in
+            let f = hz(i), edge = pow(2, 0.5 / Double(points - 1) * log2(1000))
+            let lo = f / edge * n / r, hi = f * edge * n / r
+            if hi - lo < 1 {
+                let b = f * n / r
+                let i0 = min(Int(b), top - 1)
+                return (i0, i0 + 1, Float(b - Double(i0)))
+            }
+            return (min(Int(lo.rounded(.up)), top), min(max(Int(hi), Int(lo.rounded(.up))), top), -1)
+        }
+        tilt = (0..<points).map { Float(4.5 * log2(hz($0) / 1000)) }
+    }
+
+    /// Interleaved L R pairs.
+    func push(_ pairs: UnsafePointer<Float>, count: Int) {
+        guard count > 0 else { return }
+        for i in 0..<count {
+            ring[write] = 0.5 * (pairs[2 * i] + pairs[2 * i + 1])
+            write = (write + 1) % Self.size
+        }
+        fresh += count
+        if fresh >= Self.hop {
+            fresh = 0
+            analyse(fall: Float(60 * Double(max(count, Self.hop)) / rate))
+        }
+    }
+
+    private func analyse(fall: Float) {
+        let n = Self.size
+        for i in 0..<n {
+            let s = ring[(write + i) % n] * window[i]
+            re[bitRev[i]] = s; im[bitRev[i]] = 0
+        }
+        var len = 2
+        while len <= n {
+            let half = len / 2, step = n / len
+            var start = 0
+            while start < n {
+                for j in 0..<half {
+                    let c = cosT[j * step], s = sinT[j * step]
+                    let a = start + j, b = a + half
+                    let tr = re[b] * c - im[b] * s, ti = re[b] * s + im[b] * c
+                    re[b] = re[a] - tr; im[b] = im[a] - ti
+                    re[a] += tr; im[a] += ti
+                }
+                start += len
+            }
+            len <<= 1
+        }
+        // A full-scale sine reads 0 dB: |X| = N/4 under a Hann window.
+        let scale = 1 / Float(n * n / 16)
+        for b in 0...(n / 2) { power[b] = (re[b] * re[b] + im[b] * im[b]) * scale }
+        for i in 0..<points {
+            let sp = spans[i]
+            var pw: Float
+            if sp.frac >= 0 {
+                pw = power[sp.lo] + (power[sp.hi] - power[sp.lo]) * sp.frac
+            } else {
+                pw = 0
+                for b in sp.lo...sp.hi { pw = max(pw, power[b]) }
+            }
+            let d = (pw > 1e-14 ? 10 * log10(pw) : -140) + tilt[i]
+            db[i] = max(d, db[i] - fall, -120)
+        }
+        version &+= 1
+    }
+
+    /// The spectrum smoothed over `octaves` (a vocal's envelope rather than its harmonics).
+    func envelope(octaves: Double) -> [Float] {
+        let reach = max(1, Int(octaves / log2(1000) * Double(points - 1) / 2))
+        var out = [Float](repeating: -120, count: points)
+        for i in 0..<points {
+            var sum: Float = 0, w: Float = 0
+            for j in max(0, i - reach)...min(points - 1, i + reach) {
+                let q = 1 - Float(abs(j - i)) / Float(reach + 1)
+                sum += db[j] * q; w += q
+            }
+            out[i] = sum / w
+        }
+        return out
+    }
+
+    var hasSound: Bool { db.contains { $0 > -100 } }
+}
+
+/// What a face that draws a live display is handed by its host each frame.
+final class FaceFeed {
+    let history = FaceHistory()
+    let spectrum = FaceSpectrum()
+    /// The plug-in's own numbers for its face (KitMailbox meters: cuts per band, levels).
+    var meters: [Float] = []
+    /// A curve the plug-in works out on the main thread (MIRROR EQ's match curve, dB per band).
+    var curve: [Double] = []
+    /// The plug-in's gain reduction now (dB, 0 or more).
+    var reduction: Float = 0
+    /// A line the plug-in shows on its face (FINISHER's reference name).
+    var note: String?
+    /// The spectrum reads the slot's input (what a reducer works on) instead of its output.
+    var spectrumOfInput = false
+}
+
+/// A face that draws from the live feed.
+protocol FaceFed: AnyObject {
+    var feed: FaceFeed? { get set }
+}
