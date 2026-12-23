@@ -44,7 +44,9 @@ final class StepSeqState: ObservableObject {
     /// Bigger keys for the lanes (vertical auto zoom off) or the fitted height.
     @Published var laneHeightScale: Double = 1
     /// The Pattern / Row / Step inspector at the window's right edge.
-    @Published var inspectorShown = false
+    @Published var inspectorShown = true
+    /// How far each lane has been rotated in each mode since the window opened ("lane id/mode"; the ↻ chip's count, + = right).
+    @Published var rotations: [String: Int] = [:]
     /// The shared velocity lane docked under the lanes (open when a window opens).
     @Published var velocityOpen = true
     var clipboard: StepEdit.Clip? = nil
@@ -507,6 +509,21 @@ extension Session {
             list.removeAll { $0 == mode }
             if shown { list.append(mode); l.expanded = true }
             l.subrows = list.isEmpty ? nil : list
+            return (notes, l)
+        }
+    }
+
+    /// A subrow moves up or down among the lane's subrows (its handle's menu).
+    func moveSubrow(_ rowID: UUID, mode: StepEditMode, by d: Int) {
+        guard let mainID = project.track(rowID)?.stackParentID else { return }
+        changeStepLane(mainID: mainID, rowID: rowID, label: d < 0 ? "Move \(mode.title) subrow up" : "Move \(mode.title) subrow down") { notes, lane, _, _ in
+            var l = lane
+            var list = lane.subrows ?? []
+            guard let i = list.firstIndex(of: mode) else { return (notes, lane) }
+            let j = min(list.count - 1, max(0, i + d))
+            guard j != i else { return (notes, lane) }
+            list.swapAt(i, j)
+            l.subrows = list
             return (notes, l)
         }
     }

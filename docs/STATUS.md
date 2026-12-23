@@ -8,6 +8,36 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-23): Step Sequencer face matches the approved design
+
+- The Step Sequencer has a new flat, dark face. Lanes are rows of flat cells in each lane's own
+  colour, and unlit cells are a dim tint of it. The picked edit mode is a blue pill with its name,
+  and the ruler shows bar pills with a tick on every step.
+- Tool row: ✎ ▾ sets the velocity of new steps. The sliders ▾ menu holds swing, half time, humanize and quantize.
+  Lanes ▾ turns the steps on or off, adds lanes, sorts them, makes piano roll clips and clears
+  everything. Then come ⓘ (the inspector), MIDI IN (live record) and MIDI OUT (hear edits), each with
+  its lamp, then ◎ Learn, Record, Play and a lane-height zoom.
+- Strip row: the kit and pattern strip, then Steps ▾, Rate ▾, Direction ▾ and the beat grouping
+  (3/4, 4/4, 5/4, 7/4, which only changes how the steps are drawn). ↻ rotates the picked lane in
+  the edit mode and counts the steps, with Rotate Back to Start. ⏭ sets the lane's start step. A
+  mini map shows the whole pattern (tap to jump), and … cuts, copies, pastes or clears a bar on
+  every lane.
+- The kit and pattern pickers open as two columns: categories on the left, items on the right
+  with a check on the loaded one, and Import kit… or Save pattern… at the foot. Long-press an item
+  to add it to Favorites.
+- Each lane reads: power (far left), the subrow chevron, icon, name, M, S, then ↻ for a new random
+  part in the edit mode and − + to move the row's note. The picked lane has a blue outline. The
+  lane menu is on a long press, or on … in the bottom bar.
+- Subrows have a remove key, a handle (move, rotate, reset) and a wide mode menu. Automation rows
+  show their lane, a Hold / Slide / Auto menu and a power key.
+- The inspector now shows when the window opens. The Row tab has Assignment, Follow Chords
+  (Off / Chords / Degrees, chord track, chord mode, scale), Row Settings (Note, Octave, Gate,
+  Velocity, Chance, Repeat), Step Behavior (Tie, Skip, Accent, Humanize), Automation Lanes and Row
+  Modifiers. The Pattern tab has Swing and Humanize amounts.
+- Bottom bar: your saved patterns ▾ (load, delete, Save Kit…), Save Pattern, Import Kit,
+  copy, paste, duplicate lane, undo and templates ▾ (load, start new sequencers from one, delete).
+- The velocity lane stays docked under the lanes, open by default. Lanes no longer have
+  volume and pan knobs; those stay on the track header and the mixer.
 ## What changed (2026-12-23): One knob size, flat stack arrows
 
 - Every track knob is one size, 40 pt: Volume and Pan on the track headers (were 32 pt), Pan and

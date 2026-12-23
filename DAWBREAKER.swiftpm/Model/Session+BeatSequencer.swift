@@ -1086,6 +1086,7 @@ extension Session {
             f.size.width = BeatWindowGeometry.twoBarWidth
             trackWindows.sequencerFrames[mainID] = f
         }
+        if !trackWindows.sequencers.contains(mainID) { stepSeq.rotations = [:] }   // the ↻ count starts again
         trackWindows.sequencers.insert(mainID)
         raiseFloatingWindow(.sequencer)
     }

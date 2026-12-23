@@ -76,9 +76,9 @@ awk '/func deleteInTracksArea/,/^    }$/' "$app/Model/Session+Notes.swift" | gre
 grep -q 'sequencerMainID(for: id) == id, selectedRegionID != nil' "$app/Model/TrackSelection.swift" ||
   { echo "FAIL R SEQ DELETE: a tap on a sequencer's stack header must end the clip pick so Delete takes the stack"; exit 1; }
 echo "Delete takes picked clips first (lane clips too), spares a sequencer whose lane is in hand; its stack header takes the whole sequencer"
-# R SEQ NAMES: each lane's header reads, left to right: lamp, subrow chevron, track icon, full
-# name (it shrinks to fit, never cut by the knobs), then M / S and the compact controls. One row
-# height for every lane (no separate name bar).
+# R SEQ NAMES: each lane's header reads, left to right: power, subrow chevron, track icon, full
+# name (it shrinks to fit, never cut by the keys after it), then M / S and the compact controls
+# (↻ a new random part, − + the row's note). One row height for every lane (no separate name bar).
 view="$app/Editors/BeatSequencerView.swift"
 header=$(awk '/private func laneHeader/,/^    }$/' "$view")
 order=$(printf '%s\n' "$header" | grep -n -e 'BeatLaneLamp(' -e 'toggleRowExpanded' -e 'AltTrackIcon.name(row)' -e 'Text(row.name)' -e 'BeatLaneStrip(' | cut -d: -f1 | tr '\n' ' ')
@@ -96,9 +96,11 @@ grep -q 'static let laneHeight: CGFloat = laneRowHeight' "$view" ||
   { echo "FAIL R SEQ NAMES: one lane height for every lane"; exit 1; }
 grep -q 'nameBar(' "$view" &&
   { echo "FAIL R SEQ NAMES: the separate name bar is gone; the name lives in the header"; exit 1; }
-awk '/^struct BeatLaneStrip/,/^}$/' "$view" | grep -n -e 'switchKey("M"' -e 'ColorKnob(' | head -1 | grep -q 'switchKey("M"' ||
-  { echo "FAIL R SEQ NAMES: M and S come before the compact VOL / PAN controls"; exit 1; }
-echo "lane header: lamp, chevron, icon, full name, M / S, then VOL / PAN"
+regen=$(printf '%s\n' "$header" | grep -n 'regenerate(row, mode)' | cut -d: -f1)
+note=$(printf '%s\n' "$header" | grep -n 'session.setRowNote(' | head -1 | cut -d: -f1)
+{ [ -n "$regen" ] && [ -n "$note" ] && [ "$strip" -lt "$regen" ] && [ "$regen" -lt "$note" ]; } ||
+  { echo "FAIL R SEQ NAMES: after M / S come the compact controls: ↻ then − + (got strip $strip, ↻ $regen, note $note)"; exit 1; }
+echo "lane header: power, chevron, icon, full name, M / S, then ↻ and − +"
 # R SEQ LANE M/S: every lane has M and S, the same track switches as its header and strip.
 awk '/^struct BeatLaneStrip/,/^}$/' "$view" | grep -q 'switchKey("M", lit: live.mute, color: Analog.audioBlue, name: "Mute", flashing: live.implicitMute \&\& !live.mute) { session.setMute(rowID, !live.mute) }' ||
   { echo "FAIL R SEQ LANE M/S: each lane needs an M key on its track's mute"; exit 1; }

@@ -28,12 +28,14 @@ enum BeatWindowGeometry {
     static let edge: CGFloat = 14
     /// The bottom margin: the bottom edge handle and the corner grip live in it.
     static let bottomMargin: CGFloat = 24
-    /// Everything across the window that isn't keys: lane headers, the dice / ✕ column, the margins.
-    static let chromeWidth: CGFloat = BeatSequencerView.headerWidth + BeatSequencerView.sideWidth + 2 * edge
-    /// 2 bars at the opening key size; 4 bars from here on; 2 bars at the smallest key.
+    /// Everything across the window that isn't keys: lane headers, the face's margins, the
+    /// inspector (it shows when a window opens) and the window's own margins.
+    static let chromeWidth: CGFloat = BeatSequencerView.chromeWidth + 2 * edge
+    /// 2 bars at the opening key size; 4 bars from here on; 2 bars at the smallest key with the
+    /// inspector hidden (with it showing, the keys scroll sideways at that size).
     static let twoBarWidth: CGFloat = chromeWidth + BeatViewport.twoBarOpening
     static let fourBarWidth: CGFloat = chromeWidth + BeatViewport.fourBarMinimum
-    static let minimumSize = CGSize(width: chromeWidth + BeatViewport.twoBarMinimum, height: 380)
+    static let minimumSize = CGSize(width: BeatSequencerView.narrowChromeWidth + 2 * edge + BeatViewport.twoBarMinimum, height: 480)
 
     /// Where the window opens the first time: 2 bars wide (as much as fits), centred, near the bottom.
     static func defaultFrame(in bounds: CGSize) -> CGRect {
@@ -159,7 +161,7 @@ private struct BeatSequencerWindow: View {
         }
         .padding(.horizontal, 12)
         .frame(height: G.titleHeight)
-        .background(NeuBar(fill: paletteWatch.panel))
+        .background(paletteWatch.panel)
         .contentShape(Rectangle())
         .gesture(mover.gesture(.move))
         .accessibilityElement(children: .contain)
@@ -174,7 +176,7 @@ private struct BeatSequencerWindow: View {
             }
             .foregroundStyle(paletteWatch.textPrimary)
             .padding(.horizontal, 10).frame(minWidth: 40).frame(height: 28)
-            .neuRaised(paletteWatch.control, corner: 7, depth: 2)
+            .stepChip(paletteWatch, corner: 7)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

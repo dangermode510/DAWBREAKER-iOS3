@@ -131,13 +131,14 @@ $ungated"
 # The Step Sequencer: a sideways scroll redraws the keys, the ruler and the velocity bars only
 # (BeatScroll, watched by BeatScrolled leaves), never the toolbar, the lane pads or the window.
 # The leaves: ruler, a lane's On/Off keys, a lane's or subrow's value keys, an automation row's
-# keys, the velocity bars and the velocity lane's unlit-steps keys; each in its own function.
+# keys, the velocity bars, the velocity lane's unlit-steps keys and the strip's mini map (its
+# outline of the steps on screen); each in its own function.
 seq="$app/Editors/BeatSequencerView.swift"
 rule 'grep -q "@State private var scroll = BeatScroll()" "$seq"' "the sequencer keeps its scroll in BeatScroll, held in @State (never watched by the sequencer)"
 rule '! grep -q "@State private var scrollX\|@State private var twoFingers\|@StateObject private var scroll" "$seq"' "the sequencer's scroll / two fingers must not be view state (every step redrew the whole sequencer)"
 n=$(grep -c "BeatScrolled(scroll: scroll, available: available)" "$seq" || true)
 leaves=$(awk '/    private func [a-zA-Z]*\(/ { f = $3; sub(/\(.*/, "", f) } /BeatScrolled\(scroll: scroll, available: available\)/ { print f }' "$seq" | sort | tr '\n' ' ')
-rule '[ "$n" = 6 ] && [ "$leaves" = "autoRow grid laneKeys unlitVelocityKeys valueKeys velocityKeys " ]' "the ruler, the lanes' keys (On/Off, values, automation) and the velocity bars watch the scroll, nothing else ($n found in: $leaves)"
+rule '[ "$n" = 7 ] && [ "$leaves" = "autoRow grid laneKeys miniMap unlitVelocityKeys valueKeys velocityKeys " ]' "the ruler, the lanes' keys (On/Off, values, automation), the velocity bars and the mini map watch the scroll, nothing else ($n found in: $leaves)"
 rule 'grep -q "scroll.scroll(by: dx, available: available)" "$seq"' "the sequencer's two-finger / trackpad scroll moves BeatScroll"
 rule 'grep -q "ScrollMotion.moved(.sequencer)" "$seq" && grep -q "reportsScrollMotion(.sequencer)" "$seq"' "the sequencer's scrolls count in Smoothness (R SEQ STALL)"
 rule 'grep -q "R SEQ STALL" "$app/Tests/BeatSequencerSelfTest.swift"' "the live Step Sequencer stall line (R SEQ STALL)"

@@ -152,6 +152,9 @@ struct BeatSequencer: Codable, Equatable {
     /// MONO: lighting a step on a pitched row clears the other pitched rows' step there (steps
     /// already stacked stay until you edit them).
     var mono: Bool? = nil
+    /// The beat grouping the ruler and keys show: 3, 4, 5 or 7 steps a beat (nil = 4, as 4/4).
+    /// Only how the steps are drawn and which lengths the STEPS menu offers first; never the sound.
+    var stepGroup: Int? = nil
     /// The MIDI channel every step plays on unless a row or step has its own (1–16).
     var midiChannel: Int? = nil
     /// Where pitched rows read chords: nil / off, the Chord Track, or a track's MIDI chords.
@@ -176,7 +179,7 @@ struct BeatSequencer: Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case steps, patternStartBeat, swing, swingOn, humanize, halfTime, stepsOff, kitID, patternName, nextPlaceBeat, placedCycle
         case rate, direction, swingEighths, keyRoot, scaleID, followKey, noTranspose, transpose, scaleQuantize, legato, mono, midiChannel
-        case chordSource, autoRows
+        case chordSource, autoRows, stepGroup
     }
     /// Projects from before the 2026-11-09 rebuild saved a length in bars (1, 2 or 4).
     private enum LegacyKeys: String, CodingKey { case bars }
@@ -213,6 +216,7 @@ struct BeatSequencer: Codable, Equatable {
         scaleQuantize = (try? c.decodeIfPresent(Bool.self, forKey: .scaleQuantize)) ?? nil
         legato = (try? c.decodeIfPresent(Bool.self, forKey: .legato)) ?? nil
         mono = (try? c.decodeIfPresent(Bool.self, forKey: .mono)) ?? nil
+        stepGroup = (try? c.decodeIfPresent(Int.self, forKey: .stepGroup)) ?? nil
         midiChannel = (try? c.decodeIfPresent(Int.self, forKey: .midiChannel)) ?? nil
         chordSource = (try? c.decodeIfPresent(StepChordSource.self, forKey: .chordSource)) ?? nil
         autoRows = (try? c.decodeIfPresent([BeatAutoRow].self, forKey: .autoRows)) ?? nil
@@ -242,6 +246,7 @@ struct BeatSequencer: Codable, Equatable {
         try c.encodeIfPresent(scaleQuantize, forKey: .scaleQuantize)
         try c.encodeIfPresent(legato, forKey: .legato)
         try c.encodeIfPresent(mono, forKey: .mono)
+        try c.encodeIfPresent(stepGroup, forKey: .stepGroup)
         try c.encodeIfPresent(midiChannel, forKey: .midiChannel)
         try c.encodeIfPresent(chordSource, forKey: .chordSource)
         if let a = autoRows, !a.isEmpty { try c.encode(a, forKey: .autoRows) }

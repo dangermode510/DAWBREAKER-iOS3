@@ -8,7 +8,7 @@ the SwiftUI and Session code is only compiled by the iPad build.
 ## Lanes and headers
 
 - Lane colour = the lane track's own colour, read from the track every redraw. Built. `Editors/BeatSequencerView.swift` `lane(_:)` (`row.color.color`).
-- Header order: lamp, chevron, track icon, name (sound / bypass reason under it), M, S, VOL / PAN, ROLL, menu. Built. `laneHeader`, `BeatLaneLamp`, `BeatLaneStrip`; rule R SEQ NAMES in `tools/beatseq/check.sh`.
+- Header order: power, chevron, track icon, name (bypass reason under it when bypassed), M, S, ↻ (new random part in the edit mode), − + (row note). Lane menu on long press and on the bottom bar's …; ROLL in it and on the tool row's Lanes menu. Built. `laneHeader`, `BeatLaneLamp`, `BeatLaneStrip`; rule R SEQ NAMES in `tools/beatseq/check.sh`.
 - No Drum / Synth dropdown; row kind lives in the Row inspector. Built. `StepInspector.rowTab`.
 - Picked lane: accent outline, no fill. Built. `laneHeader` background overlay.
 
@@ -19,7 +19,12 @@ the SwiftUI and Session code is only compiled by the iPad build.
 
 ## Subrows
 
-- Expandable subrows per edit mode, never a mode twice; replace, rotate, reset, remove, add. Built. `subrows`, `subrowHeader`; `Session.toggleRowExpanded` / `setSubrow` / `replaceSubrow` / `rotateSubrow` / `resetSteps`.
+- Expandable subrows per edit mode, never a mode twice; replace, move, rotate, reset, remove, add. Built. `subrows`, `subrowHeader`; `Session.toggleRowExpanded` / `setSubrow` / `replaceSubrow` / `moveSubrow` / `rotateSubrow` / `resetSteps`.
+
+## Face (the approved design, 2026-12-23)
+
+- Flat dark face: tool row, strip row (kit / pattern, Steps, Rate, Direction, beat grouping, ↻ rotate count, ⏭ start, mini map, … bar edits), mode tray, bar-pill ruler, flat cells, bottom bar, inspector at the right edge. Built. `Editors/BeatSequencerView.swift`, `Editors/StepSequencerParts.swift` (`StepFace`, `StepPicker`, `StepMiniMap`, `StepSpinner`).
+- Two-column kit and pattern pickers with category highlight in the strip's colour. Built. `StepKitPatternStrip`, `StepPicker`.
 
 ## Kit / pattern strip
 
