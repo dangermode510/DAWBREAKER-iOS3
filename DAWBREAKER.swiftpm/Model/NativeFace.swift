@@ -433,7 +433,9 @@ final class NativeFaceEngine {
 
     func scene(_ size: CGSize, _ p: FaceParams) -> FaceScene {
         var s = FaceScene()
-        footRow = !design.hud(hudIndex ?? lastHUD, p).foot.isEmpty
+        let current = design.hud(hudIndex ?? lastHUD, p)
+        footRow = !current.foot.isEmpty
+        measureHeader(current, p)
         let L = layout(size)
         let k = L.k
         hits.removeAll(keepingCapacity: true)
@@ -552,7 +554,22 @@ final class NativeFaceEngine {
 
     private func baseWidth(_ hud: FaceHUD) -> CGFloat {
         let cols = max(hud.controls.count, footColumns(hud))
-        return Self.pad * 2 + Self.column * CGFloat(max(cols, 1) - 1) + Self.ctlWidth
+        return max(Self.pad * 2 + Self.column * CGFloat(max(cols, 1) - 1) + Self.ctlWidth, hud == headerHUD ? headerNeed : 0)
+    }
+
+    /// The open HUD's header, measured with its chip's text (set before each scene): a card with
+    /// few controls still fits its title, chip, More and ✕.
+    private var headerHUD: FaceHUD?
+    private var headerNeed: CGFloat = 0
+
+    private func measureHeader(_ hud: FaceHUD, _ p: FaceParams) {
+        var w = 32.5 + FaceMetrics.width(hud.title, 12, bold: true) + 17
+        if let chip = hud.chip, p.has(chip) { w += FaceMetrics.width(Self.shown(p.text(chip)), 12) + 22 }
+        if !hud.more.isEmpty { w += 87 }
+        if hud.listen != nil { w += hud.more.isEmpty ? 40 : 18 }
+        w += hud.more.isEmpty ? 34 : 8
+        headerHUD = hud
+        headerNeed = w
     }
 
     /// The More columns' pitch: the usual one, closed up (never under 70) when the widest HUD

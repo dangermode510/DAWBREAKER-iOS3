@@ -96,6 +96,33 @@ func params(_ face: String) -> TestParams {
     a("hush.noise", 0, 30, 14, "dB"); a("hush.sense", -10, 10, 0, "dB"); a("hush.mode", 0, 2, 0, "", names: ["ADAPTIVE", "LEARN", "FIXED"])
     a("hush.adapt", 1, 20, 5, "%"); a("hush.verb", 0, 30, 6, "dB"); a("hush.decay", 0.1, 4, 0.8, "s", log: true); a("hush.early", 10, 120, 40, "ms")
     a("hush.smooth", 0, 100, 50, "%"); a("hush.listen", 0, 1, 0, "", names: ["CLEAN", "REMOVED"]); a("hush.output", -12, 12, 0, "dB")
+    // Band faces.
+    a("quadpress.x1", 30, 1000, 120, "Hz", log: true); a("quadpress.x2", 150, 6000, 1000, "Hz", log: true); a("quadpress.x3", 1000, 16_000, 5500, "Hz", log: true)
+    a("quadpress.detect", 0, 1, 1, "", names: ["PEAK", "RMS"]); a("quadpress.output", -24, 24, 0, "dB"); a("quadpress.mix", 0, 100, 100, "%")
+    for (n, thr) in zip(1...4, [-17.0, -20, -22, -27]) {
+        a("quadpress.thresh\(n)", -60, 0, thr, "dB"); a("quadpress.ratio\(n)", 1, 20, 4, "", log: true); a("quadpress.attack\(n)", 0.1, 200, 8, "ms", log: true)
+        a("quadpress.release\(n)", 5, 2000, 120, "ms", log: true); a("quadpress.expand\(n)", -90, -20, -90, "dB"); a("quadpress.gain\(n)", -24, 24, 0, "dB")
+        a("quadpress.solo\(n)", 0, 1, 0, "on"); a("quadpress.bypass\(n)", 0, 1, 0, "on")
+    }
+    a("bandpress.lowx", 40, 1000, 150, "Hz", log: true); a("bandpress.highx", 1000, 12_000, 3000, "Hz", log: true)
+    a("bandpress.lowt", -40, 0, -22, "dB"); a("bandpress.midt", -40, 0, -22, "dB"); a("bandpress.hight", -40, 0, -26, "dB")
+    a("bandpress.ratio", 1, 10, 3, ""); a("bandpress.release", 20, 1000, 150, "ms"); a("bandpress.output", -12, 12, 0, "dB")
+    a("im.xlow", 40, 1000, 150, "Hz", log: true); a("im.xhigh", 1000, 12_000, 3000, "Hz", log: true)
+    for (k, v) in [("low", 30.0), ("mid", 20), ("high", 0)] { a("im.\(k)Atk", -100, 100, v, "%"); a("im.\(k)Sus", -100, 100, 0, "%") }
+    a("im.length", 50, 1000, 300, "ms", log: true); a("im.punch", 0, 100, 40, "%"); a("im.sat", 0, 100, 0, "%"); a("im.drive", 0, 24, 9, "dB")
+    a("im.auto", 0, 1, 1, "on"); a("im.mix", 0, 100, 100, "%"); a("im.output", -24, 12, 0, "dB")
+    a("satx.low", 0, 10, 4, ""); a("satx.mid", 0, 10, 5, ""); a("satx.high", 0, 10, 3, ""); a("satx.output", -18, 6, 0, "dB")
+    a("satx.lowx", 60, 600, 150, "Hz", log: true); a("satx.highx", 1500, 12_000, 3000, "Hz", log: true)
+    a("satx.mode", 0, 2, 0, "", names: ["TUBE", "TAPE", "TRANS"]); a("satx.link", 0, 1, 1, "on")
+    a("scorch.x1", 40, 1000, 120, "Hz", log: true); a("scorch.x2", 200, 6000, 1000, "Hz", log: true); a("scorch.x3", 1000, 16_000, 5500, "Hz", log: true)
+    for (n, d) in zip(1...4, [8.0, 6, 9, 5]) {
+        a("scorch.drive\(n)", 0, 24, d, "dB"); a("scorch.type\(n)", 0, 3, 0, "", names: ["TUBE", "TAPE", "FOLD", "FUZZ"])
+        a("scorch.level\(n)", -12, 12, 0, "dB"); a("scorch.solo\(n)", 0, 1, 0, "on")
+    }
+    a("scorch.mix", 0, 100, 100, "%"); a("scorch.output", -12, 12, 0, "dB")
+    a("blast.x1", 40, 1000, 120, "Hz", log: true); a("blast.x2", 200, 6000, 1000, "Hz", log: true); a("blast.x3", 1000, 16_000, 5500, "Hz", log: true)
+    for (n, w) in zip(1...4, [20.0, 90, 130, 160]) { a("blast.width\(n)", 0, 200, w, "%"); a("blast.gain\(n)", -12, 12, 0, "dB"); a("blast.solo\(n)", 0, 1, 0, "on") }
+    a("blast.output", -12, 12, 0, "dB")
     return t
 }
 
@@ -345,5 +372,35 @@ for name in SpectrumFaces.names {
         return nodes[min(picks[name] ?? 0, nodes.count - 1)].at
     }, allowsNoPoint: false)
 }
+// The band faces: QUADPRESS gain reduction, IMPACT gain and SCORCH harmonics in the meters.
+for name in BandFaces.names {
+    guard let d = BandFaces.make(name) as? BandFace else { check(false, name + " has no face"); continue }
+    let p = params(name)
+    let f = FaceFeed()
+    feedSpectrum(f)
+    var m = [Float](repeating: 0, count: 64)
+    switch name {
+    case "QUADPRESS": m[0] = -4; m[1] = -6; m[2] = -3; m[3] = -5
+    case "IMPACT": m[0] = 3; m[1] = 2; m[2] = 0
+    case "SCORCH": m[0] = 60; m[1] = 45; m[2] = 70; m[3] = 40
+    default: break
+    }
+    d.feed = f
+    // A few columns of readings so the trails move.
+    var scratch = FaceScene()
+    for i in 0..<BandFace.trailLength {
+        var mm = m
+        for b in 0..<4 { mm[b] = m[b] * Float(0.5 + 0.5 * sin(Double(i) * 0.4 + Double(b))) }
+        f.meters = mm
+        f.history.push(input: [Float](repeating: 0.1, count: 2 * 600), inputPairs: 600, output: [Float](repeating: 0.1, count: 2 * 600), outputPairs: 600)
+        _ = d.draw(&scratch, graph: CGRect(x: 17, y: 80, width: 892, height: 300), k: 1, p: p, picked: nil)
+    }
+    exercise(name, d, p, target: { L in
+        var sc = FaceScene()
+        let nodes = d.draw(&sc, graph: L.graph, k: L.k, p: p, picked: nil)
+        return nodes[1].at
+    }, allowsNoPoint: false)
+}
+
 print(bad == 0 ? "native faces: passed" : "native faces: \(bad) failed")
 exit(bad == 0 ? 0 : 1)

@@ -17,11 +17,11 @@ enum NativeFaces {
     /// The faces built natively so far; the rest still open on their web faces.
     static func design(_ name: String, sampleRate: Double) -> FaceDesign? {
         let n = name.uppercased()
-        return DynamicsFaces.make(n) ?? SpectrumFaces.make(n, maths: maths(sampleRate: sampleRate))
+        return DynamicsFaces.make(n) ?? BandFaces.make(n) ?? SpectrumFaces.make(n, maths: maths(sampleRate: sampleRate))
     }
     static func has(_ name: String) -> Bool {
         let n = name.uppercased()
-        return DynamicsFaces.names.contains(n) || SpectrumFaces.names.contains(n)
+        return DynamicsFaces.names.contains(n) || SpectrumFaces.names.contains(n) || BandFaces.names.contains(n)
     }
 
     /// The plug-ins' own curves for the spectrum faces to draw.

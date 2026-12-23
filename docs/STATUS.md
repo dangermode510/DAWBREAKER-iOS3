@@ -40,6 +40,20 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
   used them open with that slot empty. MS26, CHAMBER, HORNLINE, Q-Sampler, KARATE SAMPLER and
   BreaKing stay.
 
+## What changed (2026-12-23): new faces for six multiband plug-ins
+
+- MULTIPRESSOR, QUADPRESS, IMPACT, COLOR GLOW, SCORCH and BLAST RADIUS open on the new face: the
+  spectrum split into tinted columns at the plug-in's crossovers, each band named at the top and
+  the crossover frequencies underneath.
+- Each band has a line at its main setting (threshold, attack, drive or width) with its value
+  above the point. Drag the point up or down, or tap it for the band's HUD in the band's colour.
+  Crossovers, mix and output are under More, and solo, bypass, link and auto gain sit in the
+  HUD's foot row.
+- QUADPRESS shows each band's gain reduction hanging under its line, and IMPACT shows each band's
+  gain moving about its line. SCORCH and COLOR GLOW light bars along the foot by how hard each
+  band is driven, and BLAST RADIUS spreads a cloud of points by each band's width.
+- A HUD with only a couple of controls now widens so its title, menu, More and ✕ never overlap.
+
 ## What changed (2026-12-23): new faces for ten EQ and spectrum plug-ins
 
 - TRUEPHASE EQ, MIRROR EQ, DEFUSE, DE-ESSER, SPECTRAL PRESS, EXCITER, FORMANT, RESONANCE,

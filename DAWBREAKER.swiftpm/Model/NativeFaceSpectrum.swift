@@ -641,10 +641,13 @@ final class SpectrumFace: FaceDesign, FaceFed {
 }
 
 extension FaceReadout {
-    /// "418 Hz", "6.5 kHz".
+    /// "418 Hz", "1 kHz", "6.5 kHz".
     static func hz(_ v: Double) -> String {
         if v >= 10_000 { return String(format: "%.0f kHz", v / 1000) }
-        if v >= 1000 { return String(format: "%.1f kHz", v / 1000) }
+        if v >= 1000 {
+            let t = String(format: "%.1f", v / 1000)
+            return (t.hasSuffix(".0") ? String(t.dropLast(2)) : t) + " kHz"
+        }
         return String(format: "%.0f Hz", v)
     }
 
