@@ -23,13 +23,7 @@ struct VintagePartBox {
 enum VintagePartArt {
     static let boxes: [String: VintagePartBox] = [
         "vcomp_buscomp_attack": VintagePartBox(picture: CGRect(x: 132, y: 575, width: 109, height: 109), shadow: CGRect(x: 118, y: 574, width: 165, height: 159)),
-        "vcomp_buscomp_auto_fade_off": VintagePartBox(picture: CGRect(x: 390, y: 1197, width: 123, height: 117), shadow: CGRect(x: 388, y: 1191, width: 129, height: 129)),
-        "vcomp_buscomp_auto_fade_on": VintagePartBox(picture: CGRect(x: 390, y: 1197, width: 123, height: 117), shadow: CGRect(x: 390, y: 1195, width: 125, height: 125)),
-        "vcomp_buscomp_auto_fade_on_glow": VintagePartBox(picture: CGRect(x: 346, y: 1153, width: 211, height: 205), shadow: nil),
-        "vcomp_buscomp_in_off": VintagePartBox(picture: CGRect(x: 390, y: 772, width: 121, height: 115), shadow: CGRect(x: 387, y: 768, width: 129, height: 126)),
-        "vcomp_buscomp_in_on": VintagePartBox(picture: CGRect(x: 390, y: 772, width: 121, height: 115), shadow: CGRect(x: 389, y: 771, width: 125, height: 122)),
-        "vcomp_buscomp_in_on_glow": VintagePartBox(picture: CGRect(x: 346, y: 728, width: 209, height: 203), shadow: nil),
-        "vcomp_buscomp_makeup": VintagePartBox(picture: CGRect(x: 392, y: 383, width: 111, height: 111), shadow: CGRect(x: 377, y: 377, width: 172, height: 161)),
+        "vcomp_buscomp_makeup": VintagePartBox(picture: CGRect(x: 392, y: 383, width: 111, height: 111), shadow: CGRect(x: 377, y: 377, width: 173, height: 161)),
         "vcomp_buscomp_mix": VintagePartBox(picture: CGRect(x: 408, y: 990, width: 111, height: 111), shadow: CGRect(x: 398, y: 967, width: 163, height: 203)),
         "vcomp_buscomp_rate": VintagePartBox(picture: CGRect(x: 118, y: 1196, width: 111, height: 109), shadow: CGRect(x: 103, y: 1173, width: 139, height: 205)),
         "vcomp_buscomp_ratio": VintagePartBox(picture: CGRect(x: 132, y: 774, width: 111, height: 111), shadow: CGRect(x: 114, y: 758, width: 166, height: 193)),

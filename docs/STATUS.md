@@ -8,11 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
-## What changed (2026-12-23): BUS COMP lighter, its keys glow again
+## What changed (2026-12-23): BUS COMP back to its earlier look, brighter
 
-- BUS COMP's panel is lighter again, back to the brightness it had before the colour pass.
-- Its IN and AUTO FADE keys glow when on: the lamp behind the glass is at full strength, the
-  legend reads dark on the lit glass, and a warm glow spills onto the bezel and panel round them.
+- BUS COMP has its earlier face back: black knurled knobs with an ivory index, the earlier panel
+  and the earlier IN and AUTO FADE keys that glow amber when on. The whole face is brighter than
+  before so every legend and knob reads clearly. The gain reduction meter keeps its accurate
+  scale, glass and needle.
 
 ## What changed (2026-12-23): OPTICAL tube optical compressor
 
