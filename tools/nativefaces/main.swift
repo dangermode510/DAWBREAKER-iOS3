@@ -581,5 +581,76 @@ do {
     check(d.tab == 1 && e.hudIndex == nil, "FINISHER: tapping Exciter shows it and closes the HUD (tab \(d.tab))")
 }
 
+// On the iPad the window's bring-to-front tap takes the touch as the finger lifts, so the face
+// sees it cancelled, not ended: a tap that UIKit takes away still switches tabs and presses HUD
+// keys, with a fingertip's wobble; only a window move by the top bar keeps every key still.
+do {
+    let d = FinisherFace(), p = params("FINISHER"), e = NativeFaceEngine(design: d)
+    e.reduceMotion = true
+    _ = e.scene(idle, p)
+    let L = e.layout(idle), k = L.k
+    var x = 17 * k
+    var centres: [CGPoint] = []
+    for name in d.tabs {
+        let w = FaceMetrics.width(name, 14 * k, bold: true)
+        centres.append(CGPoint(x: x + w / 2, y: L.display.minY + 24 * k))
+        x += w + 26 * k
+    }
+    for (i, c) in centres.enumerated().reversed() {
+        _ = e.scene(idle, p)
+        _ = e.press(c, size: idle, p: p, time: Double(40 + i))
+        _ = e.move(CGPoint(x: c.x + 5, y: c.y + 4), size: idle, p: p)
+        _ = e.taken(CGPoint(x: c.x + 5, y: c.y + 4), size: idle, p: p, windowMoving: false)
+        check(d.tab == i, "FINISHER: a taken tap on \(d.tabs[i]) shows it (tab \(d.tab))")
+    }
+    _ = e.scene(idle, p)
+    _ = e.press(centres[3], size: idle, p: p, time: 60)
+    _ = e.taken(centres[3], size: idle, p: p, windowMoving: true)
+    check(d.tab == 0, "FINISHER: a tab under a window move doesn't switch")
+}
+// Every switch in every FINISHER HUD flips its setting when tapped (touch taken as it lifts), and
+// each section's HUDs hold that section's own switch.
+for tab in 0..<5 {
+    let d = FinisherFace(), p = params("FINISHER"), e = NativeFaceEngine(design: d)
+    e.reduceMotion = true
+    d.selectTab(tab)
+    let huds = tab == 0 ? Array(0..<8) : tab < 3 ? Array(0..<4) : tab == 3 ? [0] : Array(0..<6)
+    for local in huds {
+        let index = tab * FinisherFace.stride + local
+        let hud = d.hud(index, p)
+        check(hud.power == FinisherFace.sectionSwitch[tab] || hud.foot.contains(.toggle(FinisherFace.sectionSwitch[tab], d.tabs[tab])),
+              "FINISHER \(d.tabs[tab]) HUD \(local): holds the section's switch")
+        e.pick(index, node: nil); e.step(1)
+        _ = e.scene(open, p)
+        let L = e.layout(open), k = L.k
+        let c = e.hudFrame(L, hud).card
+        let n = hud.foot.count
+        let span = e.hudFrame(L, hud).baseWidth - 2 * NativeFaceEngine.pad * k, gap = 6 * k
+        let w = (span - gap * CGFloat(max(n - 1, 0))) / CGFloat(max(n, 1))
+        for (i, f) in hud.foot.enumerated() {
+            guard case .toggle(let id, _) = f, p.has(id) else { continue }
+            let at = CGPoint(x: c.minX + NativeFaceEngine.pad * k + CGFloat(i) * (w + gap) + w / 2, y: c.minY + (NativeFaceEngine.hudHeight - 6 + 11) * k)
+            let was = p.on(id)
+            _ = e.press(at, size: open, p: p, time: Double(100 + tab * 20 + local * 3 + i) * 10)
+            let ev = e.taken(at, size: open, p: p, windowMoving: false)
+            check(ev.contains(.setValue(id, was ? 0 : 1)), "FINISHER \(d.tabs[tab]) HUD \(local): \(id) switch flips (\(ev))")
+        }
+    }
+}
+// A section that is off: its points dim and its readout says Off.
+do {
+    let d = FinisherFace(), p = params("FINISHER")
+    d.selectTab(1)
+    p.p["finisher.exc.on"]!.v = 0
+    var sc = FaceScene()
+    let nodes = d.draw(&sc, graph: CGRect(x: 17, y: 100, width: 892, height: 300), k: 1, p: p, picked: nil)
+    check(!nodes.isEmpty && nodes.allSatisfy(\.dim), "FINISHER: Exciter off dims its points")
+    check(d.titles(p).1 == "Exciter\tOff", "FINISHER: Exciter off says so (\(d.titles(p).1))")
+    p.p["finisher.exc.on"]!.v = 1
+    p.p["finisher.exc.on2"]!.v = 0
+    let again = d.draw(&sc, graph: CGRect(x: 17, y: 100, width: 892, height: 300), k: 1, p: p, picked: nil)
+    check(again.enumerated().allSatisfy { $0.element.dim == ($0.offset == 1) }, "FINISHER: only the band that is off is dim")
+}
+
 print(bad == 0 ? "native faces: passed" : "native faces: \(bad) failed")
 exit(bad == 0 ? 0 : 1)

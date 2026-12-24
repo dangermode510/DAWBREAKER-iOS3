@@ -200,6 +200,7 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
     /// face's top bar moves the window, as a drag on the window's own title bar does.
     var mover: WindowMover?
     private var barPressAt: CGPoint = .zero
+    private weak var barPan: UIPanGestureRecognizer?
 
     init(source: PluginFaceSource, design: FaceDesign, session: Session) {
         self.source = source
@@ -235,6 +236,7 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
         pan.maximumNumberOfTouches = 1
         pan.delegate = self
         addGestureRecognizer(pan)
+        barPan = pan
         metal.build = { [weak self] size in self?.drawList(size) ?? DrawList<Color>() }
         let l = CADisplayLink(target: self, selector: #selector(frame(_:)))
         l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
@@ -365,8 +367,16 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        // Taken by the top bar's window move (or the system): edits end, no key acts.
-        apply(engine.cancel())
+        // A gesture around the window (its bring-to-front tap) can take the touch as the finger
+        // lifts: that is still a tap on the face. Only the top bar's window move ends edits with
+        // no key acting.
+        guard let t = touches.first else { apply(engine.cancel()); return }
+        apply(engine.taken(t.location(in: self), size: bounds.size, p: params, windowMoving: windowMoving))
+    }
+
+    /// The top bar's drag is moving the window (or a window move has only just ended).
+    private var windowMoving: Bool {
+        barPan?.state == .began || barPan?.state == .changed || WindowMoveLatch.justMoved
     }
 
     // MARK: The top bar moves the window

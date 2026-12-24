@@ -861,7 +861,7 @@ final class NativeFaceEngine {
     func move(_ pt: CGPoint, size: CGSize, p: FaceParams) -> [FaceEvent] {
         guard var d = drag else { return [] }
         let L = layout(size)
-        if dist(pt, d.start) > 3 { d.moved = true }
+        if dist(pt, d.start) > Self.tapSlop { d.moved = true }
         drag = d
         if let h = d.hit, case .ctl(let c) = h {
             let t: Double
@@ -925,6 +925,18 @@ final class NativeFaceEngine {
         case .hudBody:
             return ends
         }
+    }
+
+    /// How far a finger may wander on a key and still press it (points): a fingertip's tap
+    /// rolls a few points as it lifts.
+    static let tapSlop: CGFloat = 10
+
+    /// UIKit took the touch away. When the face's top bar is moving the window, every edit under
+    /// way ends where it stands and no key acts (`cancel`). Any other taker, such as the
+    /// window's bring-to-front tap recognising as the finger lifts, still leaves a tap on the
+    /// face: it ends as a release where the finger was, so tabs and HUD keys act.
+    func taken(_ pt: CGPoint, size: CGSize, p: FaceParams, windowMoving: Bool) -> [FaceEvent] {
+        windowMoving ? cancel() : release(pt, size: size, p: p)
     }
 
     /// The touch was taken away (the window is being moved by its top bar): every edit under

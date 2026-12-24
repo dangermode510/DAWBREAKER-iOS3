@@ -57,7 +57,22 @@ final class FinisherFace: FaceDesign, FaceFed {
     var readoutInset: CGFloat { 17 + 70 + 40 }
     var axisRoom: CGFloat { 33 }
 
+    /// Each section's own switch, in tab order. Dynamics, Exciter and Imager start off.
+    static let sectionSwitch = ["finisher.dyn.on", "finisher.exc.on", "finisher.img.on", "finisher.max.on", "finisher.assist.on"]
+
+    /// Band `b`'s own switch in the shown section (nil: Maximizer and Assist have none).
+    private func bandSwitch(_ b: Int) -> String? {
+        switch tab {
+        case 0: return "finisher.dyn.on\(b + 1)"
+        case 1: return "finisher.exc.on\(b + 1)"
+        case 2: return "finisher.img.on\(b + 1)"
+        default: return nil
+        }
+    }
+
     func titles(_ p: FaceParams) -> (String, String) {
+        // A section that is off says so where its readout goes; its switch is in every HUD.
+        if !p.on(Self.sectionSwitch[tab]) { return ("", tabs[tab] + "\tOff") }
         guard tab == 4 else { return ("", "") }
         if let note = feed?.note, p.value("finisher.target") >= 3.5 { return ("", "Reference\t" + note) }
         return ("", "Target\t" + NativeFaceEngine.shown(p.text("finisher.target")))
@@ -106,7 +121,15 @@ final class FinisherFace: FaceDesign, FaceFed {
         } else {
             nodes = drawTone(&s, inner, k: k, p: p)
         }
-        nodes = nodes.map { n in var m = n; m.hud += base; return m }
+        // Points of a section (or band) that is off are drawn dim: they still open its HUD.
+        let sectionOn = p.on(Self.sectionSwitch[tab])
+        nodes = nodes.map { n in
+            var m = n
+            let band = bandSwitch(n.hud % 4)
+            m.dim = n.dim || !sectionOn || band.map { !p.on($0) } ?? false
+            m.hud += base
+            return m
+        }
         drawLoudness(&s, meter, k: k)
         return nodes
     }

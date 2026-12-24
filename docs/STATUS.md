@@ -6,7 +6,19 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-24): FINISHER pages and HUD keys respond to every tap
+
+- FINISHER's Exciter, Imager, Maximizer and Assist pages open from the title row again. A tap on a
+  page name, or on a HUD key (the switches along the HUD's foot, its ⏻, More, Less and ✕), was
+  being taken away as the finger lifted, so nothing happened. The same fix reaches every plug-in
+  on the new single-display faces. A fingertip can now roll a few points on a key and still press it.
+- The Dynamics band HUD has the Dynamics on switch, as the Exciter and Imager HUDs already had.
+- A FINISHER section that is off shows "Off" at the top right, and its points are drawn dim; a
+  band that is off is dim on its own. Dynamics, Exciter and Imager start off on a new FINISHER.
+- Not checked on an iPad yet: the touch fix is built for the iPad's own gesture handling, which
+  the Linux checks can't run.
+
+## What changed (date): short title".
 
 ## What changed (2026-12-23): Step Sequencer face matches the approved design
 

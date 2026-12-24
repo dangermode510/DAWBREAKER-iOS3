@@ -99,7 +99,7 @@ final class BandFace: FaceDesign, FaceFed {
                         more: [FaceCtl("finisher.dyn.cknee\(n)", "Knee", .ring), FaceCtl("finisher.dyn.par\(n)", "Parallel", .ring),
                                FaceCtl("finisher.dyn.gain\(n)", "Gain", .ring), edge(b)],
                         foot: [.toggle("finisher.dyn.solo\(n)", "Solo"), .toggle("finisher.dyn.adaptive", "Adaptive"),
-                               .menu("finisher.dyn.detect"), .menu("finisher.dyn.mode")])
+                               .menu("finisher.dyn.detect"), .menu("finisher.dyn.mode"), .toggle("finisher.dyn.on", "Dynamics")])
         case .finisherExciter:
             h = FaceHUD(title: bandName(b), power: "finisher.exc.on\(n)", chip: "finisher.exc.type\(n)",
                         controls: [FaceCtl("finisher.exc.amount\(n)", "Amount", .ring), FaceCtl("finisher.exc.mix\(n)", "Mix", .ring)],
