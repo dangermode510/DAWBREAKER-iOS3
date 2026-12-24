@@ -170,6 +170,28 @@ func params(_ face: String) -> TestParams {
     a("im.bassfreq", 20, 250, 120, "Hz", log: true); a("im.delay", 0, 10, 0, "ms"); a("im.output", -12, 12, 0, "dB")
     a("im.monocheck", 0, 1, 0, "on"); a("im.phase", 0, 1, 0, "on")
     a("finisher.analyze", 0, 1, 0, "on"); a("finisher.target", 0, 4, 1, "", names: ["-16 LUFS", "-14 LUFS", "-11 LUFS", "-9 LUFS", "REFERENCE"])
+    // Delays, as the mock-ups show them.
+    a("echo.time", 1, 2000, 375, "ms"); a("echo.sync", 0, 3, 0, "", names: ["FREE", "1/32", "1/16", "1/8"])
+    a("echo.feedback", 0, 95, 62, "%"); a("echo.tone", 500, 20_000, 6000, "Hz", log: true); a("echo.pingpong", 0, 1, 0, "on")
+    a("echo.mix", 0, 100, 40, "%")
+    a("dd.timel", 20, 5000, 375, "ms"); a("dd.timer", 20, 5000, 500, "ms"); a("dd.feedback", 0, 10, 5, ""); a("dd.width", 0, 100, 50, "%")
+    a("dd.lowcut", 20, 640, 80, "Hz", log: true); a("dd.highcut", 1000, 20_000, 9000, "Hz", log: true); a("dd.sync", 0, 1, 0, "on")
+    a("dd.link", 0, 1, 0, "on"); a("dd.tap", 0, 1, 0, "on")
+    if face == "STEREO DELAY" { a("dd.output", -60, 12, 0, "dB") }
+    a("offset.left", 0, 9600, 0, ""); a("offset.right", 0, 9600, 240, ""); a("offset.link", 0, 1, 0, "on"); a("offset.flipL", 0, 1, 0, "on")
+    a("offset.flipR", 0, 1, 0, "on"); a("offset.swap", 0, 1, 0, "on"); a("offset.output", -24, 12, 0, "dB")
+    let taps = face == "TAPGRID" ? 14.0 : 9
+    a("tapgrid.taps", 1, 26, taps, ""); a("tapgrid.sync", 0, 1, 1, "on")
+    a("tapgrid.grid", 0, 8, 5, "", names: ["1/64", "1/32", "1/16T", "1/16", "1/8T", "1/8", "1/4T", "1/4", "1/2"])
+    a("tapgrid.feedback", 0, 95, 30, "%"); a("tapgrid.fbtap", 1, 26, 4, ""); a("tapgrid.mix", 0, 100, 35, "%")
+    a("tapgrid.lowcut", 20, 2000, 80, "Hz", log: true); a("tapgrid.highcut", 1000, 20_000, 12_000, "Hz", log: true); a("tapgrid.selected", 1, 26, 1, "")
+    let pans = [0.62, -0.18, -0.53, 0.47, 0.25, -0.73, 0.1, 0.56, -0.43, -0.33, 0.6, -0.02, -0.6, 0.36]
+    for n in 1...26 {
+        a("tapgrid.time\(n)", 1, 4000, Double(n) * 250, "ms", log: true)
+        a("tapgrid.level\(n)", -60, 6, n <= 9 ? [-3.0, -6, -8, -10, -10, -12, -14, -16, -16][n - 1] : -12, "dB")
+        a("tapgrid.pan\(n)", -1, 1, n <= pans.count ? pans[n - 1] : 0, "")
+        a("tapgrid.cutoff\(n)", 200, 20_000, 12_000, "Hz", log: true); a("tapgrid.pitch\(n)", -12, 12, 0, "st"); a("tapgrid.mute\(n)", 0, 1, 0, "on")
+    }
     return t
 }
 
@@ -488,6 +510,46 @@ for name in DriveFaces.names {
     var sc = FaceScene()
     let nodes = d.draw(&sc, graph: CGRect(x: 17, y: 80, width: 892, height: 380), k: 1, p: p, picked: nil)
     check(nodes.count >= 2 && nodes.allSatisfy { $0.dragY != nil && p.has($0.dragY!) }, name + ": every point drags a setting it has")
+}
+
+// The delay faces, on stand-in timing (the app hands in the plug-ins' own).
+let delayMaths = DelayMaths(echoSeconds: { p in p.value("echo.time") / 1000 },
+                            stereoSeconds: { p in (p.value("dd.timel") / 1000, p.on("dd.link") ? p.value("dd.timel") / 1000 : p.value("dd.timer") / 1000) },
+                            wet: { x in (1 - exp(-1.386_294_4 * x)) / 0.75 })
+for name in DelayFaces.names {
+    guard let d = DelayFaces.make(name, maths: delayMaths) else { check(false, name + " has no face"); continue }
+    let p = params(name)
+    exercise(name, d, p, target: { L in
+        var sc = FaceScene()
+        let nodes = d.draw(&sc, graph: L.graph, k: L.k, p: p, picked: nil)
+        return nodes[min(name == "TAPGRID" ? 5 : name == "MULTI-TAP DESIGNER" ? 3 : 0, nodes.count - 1)].at
+    }, allowsNoPoint: false)
+    var sc = FaceScene()
+    let g = CGRect(x: 17, y: 80, width: 892, height: 380)
+    let nodes = d.draw(&sc, graph: g, k: 1, p: p, picked: nil)
+    check(nodes.allSatisfy { n in [n.dragX, n.dragY].compactMap { $0 }.allSatisfy(p.has) && (n.dragX ?? n.dragY) != nil },
+          name + ": every point drags a setting it has")
+    for n in nodes { check(g.insetBy(dx: -1, dy: -1).contains(n.at), name + ": point \(n.at) is on the display") }
+}
+// Every repeat where the loop puts it: ECHO at 375 ms with 62 % feedback repeats every 375 ms, each
+// 0.62 of the last; PING PONG puts them left, right, left.
+do {
+    let hits = DelayLoop.echo(seconds: 0.375, feedback: 0.62, wet: 1, pingPong: false, span: 3)
+    check(hits.count == 8 && abs(hits[1].time - 0.75) < 0.0015 && abs(hits[1].left / hits[0].left - 0.62) < 0.001,
+          "ECHO: repeats every 375 ms at 62 % of the last (\(hits.prefix(3)))")
+    let ping = DelayLoop.echo(seconds: 0.375, feedback: 0.62, wet: 1, pingPong: true, span: 3)
+    check(ping.count > 3 && ping[0].right == 0 && ping[1].left == 0 && ping[2].right == 0, "ECHO: ping pong goes left, right, left")
+    let st = DelayLoop.stereo(left: 0.375, right: 0.5, feedback: 0.49, width: 0, span: 3.38)
+    check(st.contains { abs($0.time - 0.375) < 0.0015 && $0.left > 0.69 && $0.right == 0 } && st.contains { abs($0.time - 0.5) < 0.0015 && $0.right > 0.69 },
+          "STEREO DELAY: each side repeats at its own time")
+    // SAMPLE DELAY: 240 samples on the right moves its point right by 240 of the 4,800 shown.
+    let p = params("SAMPLE DELAY"), d = SampleDelayFace("SAMPLE DELAY", .rgb(0, 200, 235))
+    var sc = FaceScene()
+    let g = CGRect(x: 0, y: 0, width: 4800, height: 400)
+    let a = d.draw(&sc, graph: g, k: 1, p: p, picked: nil)
+    p.p["offset.right"]?.v = 480
+    let b = d.draw(&sc, graph: g, k: 1, p: p, picked: nil)
+    check(abs(b[1].at.x - a[1].at.x - 240) < 0.5, "SAMPLE DELAY: the right point follows its samples (\(a[1].at.x) → \(b[1].at.x))")
 }
 
 // The suite faces (FINISHER, STEREO SPREAD) at the mock-ups' size: a whole plug-in on one face.

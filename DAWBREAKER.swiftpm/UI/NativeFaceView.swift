@@ -19,12 +19,12 @@ enum NativeFaces {
         let n = name.uppercased()
         if n == "FINISHER" { return FinisherFace() }
         return StereoFaces.make(n) ?? DynamicsFaces.make(n) ?? BandFaces.make(n) ?? DriveFaces.make(n, maths: driveMaths)
-            ?? SpectrumFaces.make(n, maths: maths(sampleRate: sampleRate))
+            ?? DelayFaces.make(n, maths: delayMaths) ?? SpectrumFaces.make(n, maths: maths(sampleRate: sampleRate))
     }
     static func has(_ name: String) -> Bool {
         let n = name.uppercased()
         return DynamicsFaces.names.contains(n) || SpectrumFaces.names.contains(n) || BandFaces.names.contains(n)
-            || DriveFaces.names.contains(n) || StereoFaces.names.contains(n) || n == "FINISHER"
+            || DriveFaces.names.contains(n) || StereoFaces.names.contains(n) || DelayFaces.names.contains(n) || n == "FINISHER"
     }
 
     /// The suite faces, which draw their own header in place of the window's title bar.
@@ -44,6 +44,20 @@ enum NativeFaces {
             resonators: { p in Resonance.pitches { i in p.value(Resonance.params[i].spec.id.rawValue) }.map(Resonance.hz) },
             formantTilt: { tilt, hz in VocalFormant.tiltDB(tilt, hz: hz) })
     }
+
+    /// The delays' own timing for their faces: ECHO's TIME or SYNC note at the song's tempo,
+    /// STEREO DELAY's two sides as the module plays them, the dry / wet law.
+    private static let delayMaths = DelayMaths(
+        echoSeconds: { p in
+            let sync = min(max(Int(p.value("echo.sync").rounded()), 0), syncDivisions.count - 1)
+            let ms: Double = sync == 0 ? p.value("echo.time") : syncDivisions[sync].1 * 60_000 / ModuleClock.tempo
+            return min(2, ms / 1000)
+        },
+        stereoSeconds: { p in
+            DigitalDelayModule.seconds(timeL: Float(p.value("dd.timel")), timeR: Float(p.value("dd.timer")),
+                                       sync: p.on("dd.sync"), link: p.on("dd.link"), tempo: ModuleClock.tempo)
+        },
+        wet: { x in MixLaw.wet(x) })
 
     /// The transfer curves' input span, where each clipper's knee shows: DISTORTION's stage gains
     /// up to ≈ 67 dB, so its curve spans inputs to −26 dBFS; OVERDRIVE's to −20 dBFS.

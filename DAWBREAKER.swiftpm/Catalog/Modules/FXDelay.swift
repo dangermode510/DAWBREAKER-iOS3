@@ -67,19 +67,25 @@ final class DigitalDelayModule: FXModule {
     override func reset() {
         super.reset(); d.left.reset(); d.right.reset(); d.lowCut.reset(); d.highCut.reset(); d.tapLeft.snap(); d.tapRight.snap()
     }
-    /// A TIME knob's position as a note value from syncDivisions (skipping FREE).
-    private func synced(_ ms: Float) -> Double {
+    /// A TIME knob's position as a note value from syncDivisions (skipping FREE), in seconds.
+    static func synced(_ ms: Float, tempo: Double) -> Double {
         let k = log(Double(ms) / 20) / log(250)
         let i = 1 + min(syncDivisions.count - 2, max(0, Int(k * Double(syncDivisions.count - 1))))
-        return syncDivisions[i].1 * 60 / ModuleClock.tempo
+        return syncDivisions[i].1 * 60 / tempo
+    }
+    /// The left and right delays in seconds before TAP (SYNC, LINK), as the module plays them
+    /// and its face draws them.
+    static func seconds(timeL: Float, timeR: Float, sync: Bool, link: Bool, tempo: Double) -> (Double, Double) {
+        let sl = sync ? synced(timeL, tempo: tempo) : Double(timeL) / 1000
+        let sr = link ? sl : (sync ? synced(timeR, tempo: tempo) : Double(timeR) / 1000)
+        return (sl, sr)
     }
     override func update() {
         let fs = sampleRate
         if tap.check(p(I.tap) >= 0.5 ? 1 : 0, sampleRate: fs) { tapTime = tap.seconds; knobsAtTap = (p(I.timeL), p(I.timeR)) }
         if tapTime > 0 && (abs(p(I.timeL) - knobsAtTap.0) > 1 || abs(p(I.timeR) - knobsAtTap.1) > 1) { tapTime = 0 }
-        let sync = on(I.sync), link = on(I.link)
-        var sl = on(I.sync) ? synced(p(I.timeL)) : Double(p(I.timeL)) / 1000
-        var sr = link ? sl : (sync ? synced(p(I.timeR)) : Double(p(I.timeR)) / 1000)
+        let link = on(I.link)
+        var (sl, sr) = Self.seconds(timeL: p(I.timeL), timeR: p(I.timeR), sync: on(I.sync), link: link, tempo: ModuleClock.tempo)
         if tapTime > 0 { let r = sr / max(sl, 0.001); sl = tapTime; sr = link ? tapTime : tapTime * r }
         d.tapLeft.set(Float(min(5, sl) * fs), sampleRate: fs); d.tapRight.set(Float(min(5, sr) * fs), sampleRate: fs)
         d.feedback.target = tenths(p(I.feedback)) * 0.98

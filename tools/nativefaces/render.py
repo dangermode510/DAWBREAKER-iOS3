@@ -22,7 +22,7 @@ def render(scene, scale=2, ss=2):
         P = lambda x, y: (x * S, y * S)
         if l['mode'] == 'fill':
             for x, y, w, h in l['rects']:
-                if w <= 0 or h <= 0: continue
+                if w * S < 1 or h * S < 1: continue
                 d.rectangle([x * S, y * S, (x + w) * S - 1, (y + h) * S - 1], fill=255)
             for x, y, w, h in l['ellipses']:
                 if w <= 0 or h <= 0: continue
