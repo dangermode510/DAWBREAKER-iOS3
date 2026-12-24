@@ -918,5 +918,159 @@ do {
     check(e.hudIndex == nil, "PRISM EQ: a tap on the graph puts the card away")
 }
 
+
+// The meters (Model/NativeFaceMeters.swift): each draws idle and open from its plug-in's meters,
+// its points open its card, every control on the card is one of the plug-in's parameters, and
+// the card's keys act (a slider drag, a switch, a menu).
+func meterParams(_ name: String) -> TestParams {
+    let t = TestParams()
+    func a(_ id: String, _ lo: Double, _ hi: Double, _ v: Double, _ u: String, names: [String]? = nil) {
+        t.p[id] = .init(lo: lo, hi: hi, v: v, unit: u, names: names)
+    }
+    a("studiobpm.sensitivity", 5, 100, 52, "%"); a("studiobpm.lowbpm", 40, 120, 60, ""); a("studiobpm.highbpm", 120, 260, 200, "")
+    a("studiocorr.smooth", 50, 1500, 300, "ms"); a("studiocorr.history", 0, 2, 1, "", names: ["4 s", "8 s", "16 s"])
+    a("studiocorr.scope", 0, 2, 0, "", names: ["Polar sample", "Polar level", "Lissajous"])
+    a("levelmeter.mode", 0, 1, 1, "", names: ["PEAK + RMS", "TRUE PEAK + RMS"]); a("levelmeter.range", 0, 1, 0, "", names: ["−60 to +12", "−72 to +12"])
+    a("levelmeter.hold", 0, 1, 1, "on")
+    a("lufs.target", 0, 4, 0, "", names: ["−14 STREAMING", "−16 SPOKEN", "−18 IMMERSIVE", "−23 BROADCAST", "−24 BROADCAST US"])
+    a("lufs.peak", 0, 1, 0, "", names: ["−1 dBTP", "−2 dBTP"]); a("lufs.pause", 0, 1, 0, "on"); a("lufs.autoreset", 0, 1, 1, "on")
+    a("tuner.reference", 430, 450, 440, "Hz"); a("tuner.mute", 0, 1, 0, "on"); a("tuner.hold", 0, 1, 0, "on")
+    return t
+}
+func meterFeed(_ name: String, _ f: FaceFeed) {
+    feed(f.history, face: "BPM")
+    switch name {
+    case "BPM COUNTER": f.meters = [94, 0.96, 0.4, 0]
+    case "CORRELATION METER": f.meters = [0.71, 0.3]
+    case "LEVEL METER": f.meters = [-5.0, -6.6, -14, -15, -3.8, -5.4, 0, 0]
+    case "LUFS METER": f.meters = [-13.5, -13.9, -13.8, 6.2, -1.2, -1.6, -9, -11, 60, -3]
+    case "TUNER": f.meters = [0.4, 0.4, 0, 220.5, 440, 0, 1]
+    default: break
+    }
+}
+var clock = 1000.0
+FaceClock.now = { clock }
+for name in MeterFaces.names {
+    guard let d = MeterFaces.make(name), let fed = d as? FaceFed else { check(false, name + " has no face"); continue }
+    let p = meterParams(name)
+    let f = FaceFeed()
+    meterFeed(name, f)
+    fed.feed = f
+    // Lines over time: a few seconds of frames so they fill.
+    let e = NativeFaceEngine(design: d)
+    e.reduceMotion = true
+    for _ in 0..<240 { clock += 1.0 / 30; _ = e.scene(idle, p) }
+    let si = e.scene(idle, p)
+    try! JSONSerialization.data(withJSONObject: json(si, idle)).write(to: URL(fileURLWithPath: "\(outDir)/\(name)-idle.json"))
+    check(e.layout(idle).strip.height == 0, name + ": idle has no strip")
+    check(!e.nodes.isEmpty, name + ": the display has a point")
+    let first = e.nodes[0].at
+    var t = 0.0
+    _ = e.press(first, size: open, p: p, time: t); _ = e.release(first, size: open, p: p)
+    e.step(1)
+    check(e.hudIndex != nil, name + ": its point opens the card")
+    let so = e.scene(open, p)
+    try! JSONSerialization.data(withJSONObject: json(so, open)).write(to: URL(fileURLWithPath: "\(outDir)/\(name)-open.json"))
+    let hud = d.hud(e.hudIndex ?? 0, p)
+    let ids = hud.controls.map(\.id) + hud.foot.compactMap { f -> String? in
+        switch f { case .toggle(let id, _), .menu(let id), .labeled(let id, _): return id; case .reset: return nil }
+    } + [hud.chip].compactMap { $0 }
+    for id in ids { check(p.has(id), name + ": \(id) is one of the plug-in's parameters") }
+    let card = e.hudFrame(e.layout(open), hud).card
+    check(card.minX >= 11.9 && card.maxX <= open.width - 11.9, name + ": the card sits inside the face (\(card))")
+    // Every control on the card is a key the engine answers.
+    for ctl in hud.controls {
+        guard let r = e.hits.first(where: { if case .ctl(let c) = $0.1 { return c.id == ctl.id }; return false })?.0 else {
+            check(false, name + ": \(ctl.label) has no key"); continue
+        }
+        t += 1
+        let start = CGPoint(x: r.midX, y: r.midY)
+        let before = p.norm(ctl.id)
+        var ev = e.press(start, size: open, p: p, time: t)
+        check(ev.contains(.begin(ctl.id)), name + ": pressing \(ctl.label) begins an edit")
+        let to = ctl.style == .ring ? CGPoint(x: start.x, y: start.y - 30) : CGPoint(x: start.x + 30, y: start.y)
+        ev = e.move(to, size: open, p: p)
+        let saved = p.p[ctl.id]
+        if case .set(let id, let v)? = ev.first { p.set(id, v) }
+        ev = e.release(to, size: open, p: p)
+        check(ev.contains(.end(ctl.id)) && p.norm(ctl.id) > before + 0.02, name + ": dragging \(ctl.label) raises it")
+        p.p[ctl.id] = saved
+        _ = e.scene(open, p)
+    }
+    for foot in hud.foot {
+        guard let r = e.hits.first(where: { if case .foot(let f) = $0.1 { return f == foot }; return false })?.0 else {
+            check(false, name + ": \(foot) has no key"); continue
+        }
+        t += 1
+        let at = CGPoint(x: r.midX, y: r.midY)
+        _ = e.press(at, size: open, p: p, time: t)
+        let ev = e.release(at, size: open, p: p)
+        switch foot {
+        case .toggle(let id, _): check(ev.contains(.setValue(id, p.on(id) ? 0 : 1)), name + ": \(id) switches")
+        case .menu(let id): check(ev.contains { if case .menu(id, _) = $0 { return true }; return false }, name + ": \(id) opens its menu")
+        default: break
+        }
+        _ = e.scene(open, p)
+    }
+    if let chip = hud.chip {
+        let ok = e.menuKeys(open, p).contains { $0.kind == .choice(chip) }
+        check(ok, name + ": the \(chip) chip opens its menu")
+    }
+}
+// LEVEL METER: each row opens its own side; TUNER: Hold keeps the note after the sound stops.
+do {
+    let d = LevelMeterFace(), f = FaceFeed(); meterFeed("LEVEL METER", f); d.feed = f
+    let p = meterParams("LEVEL METER"), e = NativeFaceEngine(design: d)
+    _ = e.scene(idle, p)
+    _ = e.press(e.nodes[1].at, size: idle, p: p, time: 50); _ = e.release(e.nodes[1].at, size: idle, p: p)
+    check(d.hud(e.hudIndex ?? 0, p).title == "Right", "LEVEL METER: the lower row opens Right")
+    let t = TunerFace(), tf = FaceFeed(); meterFeed("TUNER", tf); t.feed = tf
+    let tp = meterParams("TUNER"); tp.p["tuner.hold"]!.v = 1
+    var sc = FaceScene()
+    _ = t.draw(&sc, graph: CGRect(x: 17, y: 77, width: 892, height: 417), k: 1, p: tp, picked: nil)
+    check(sc.texts.contains { $0.text == "A3" }, "TUNER: 220.5 Hz reads A3")
+    check(sc.texts.contains { $0.text == "+4 ct" }, "TUNER: 220.5 Hz is +4 ct (\(sc.texts.map(\.text)))")
+    tf.meters[3] = 0
+    sc = FaceScene()
+    _ = t.draw(&sc, graph: CGRect(x: 17, y: 77, width: 892, height: 417), k: 1, p: tp, picked: nil)
+    check(sc.texts.contains { $0.text == "A3" }, "TUNER: Hold keeps A3 after the sound stops")
+    tp.p["tuner.hold"]!.v = 0
+    sc = FaceScene()
+    _ = t.draw(&sc, graph: CGRect(x: 17, y: 77, width: 892, height: 417), k: 1, p: tp, picked: nil)
+    check(!sc.texts.contains { $0.text == "A3" }, "TUNER: without Hold the note goes when the sound stops")
+}
+
+
+// DOWNSHIFT and SWINGSHIFT (Model/NativeFaceLanes.swift): input over output, the card's controls.
+func laneParams() -> TestParams {
+    let t = TestParams()
+    func a(_ id: String, _ lo: Double, _ hi: Double, _ v: Double, _ u: String, log: Bool = false, names: [String]? = nil) {
+        t.p[id] = .init(lo: lo, hi: hi, v: v, unit: u, log: log, names: names)
+    }
+    a("downshift.power", 0, 1, 1, "on"); a("downshift.gear", 0, 2, 1, "", names: ["1.5×", "2×", "4×"])
+    a("downshift.loop", 0, 9, 5, "", names: ["1/16", "1/8T", "1/8", "1/4", "1/2", "1 BAR", "2 BARS", "4 BARS", "8 BARS", "ALL"])
+    a("downshift.smooth", 0, 500, 10, "ms"); a("downshift.smoothmode", 0, 3, 1, "", names: ["PERC", "SUSTAIN", "SWELL", "FX"])
+    a("downshift.bandlow", 20, 20_000, 20, "Hz", log: true); a("downshift.bandhigh", 20, 20_000, 20_000, "Hz", log: true)
+    a("downshift.bandsolo", 0, 1, 0, "on"); a("downshift.mix", 0, 100, 100, "%")
+    let fades = ["FAST", "1/16", "1/8", "1/4", "1/2", "1 BAR", "2 BARS", "4 BARS", "8 BARS", "16 BARS"]
+    a("downshift.fadein", 0, 9, 0, "", names: fades); a("downshift.fadeout", 0, 9, 0, "", names: fades)
+    a("swing.grid", 0, 1, 1, "", names: ["1/8", "1/16"]); a("swing.amount", 50, 80, 62, "%"); a("swing.mode", 0, 1, 0, "", names: ["STRETCH", "TAPE"])
+    a("swing.grain", 15, 120, 40, "ms"); a("swing.mix", 0, 100, 100, "%")
+    return t
+}
+for name in LaneFaces.names {
+    guard let d = LaneFaces.make(name), let fed = d as? FaceFed else { check(false, name + " has no face"); continue }
+    let f = FaceFeed(); feed(f.history, face: "LANES"); fed.feed = f
+    let p = laneParams()
+    exercise(name, d, p, target: { L in
+        var sc = FaceScene()
+        return d.draw(&sc, graph: L.graph, k: L.k, p: p, picked: nil)[0].at
+    }, allowsNoPoint: false)
+    var sc = FaceScene()
+    let nodes = d.draw(&sc, graph: CGRect(x: 17, y: 31, width: 892, height: 463), k: 1, p: p, picked: nil)
+    check(nodes.count == 2 && nodes[1].dragX.map(p.has) ?? nodes[1].dragY.map(p.has) ?? false, name + ": the lower point drags a setting it has")
+    for id in d.settings(0, p) { check(p.has(id), name + ": setting \(id) is one of the plug-in's parameters") }
+}
+
 print(bad == 0 ? "native faces: passed" : "native faces: \(bad) failed")
 exit(bad == 0 ? 0 : 1)

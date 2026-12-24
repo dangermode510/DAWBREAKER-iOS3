@@ -80,10 +80,20 @@ enum StudioFXSuite {
         }
     }
 
+    /// Parameters a studio effect adds after its module's own (its face's alone; the module never
+    /// sees them: StudioFXBridge passes on only the module's).
+    private static func faceParams(_ slug: String) -> [KitParam] {
+        switch slug {
+        case "tuner": return [.toggle("tuner.hold", "HOLD")]      // the face keeps the last note shown
+        default: return []
+        }
+    }
+
     private static func make(_ entry: StudioFXEntry) -> KitDefinition {
         let desc = entry.source
-        let params = desc.parameters.map { KitParam(spec: $0) }
-        let all = controls(desc.parameters)
+        let extra = faceParams(entry.slug)
+        let params = desc.parameters.map { KitParam(spec: $0) } + extra
+        let all = controls(desc.parameters + extra.map(\.spec))
         // Every original parameter is available on its new full-window stock face.
         // At most six controls per titled plate, so long effects scroll naturally.
         var sections: [KitSection] = []
@@ -119,7 +129,7 @@ enum StudioFXSuite {
     static let correlationMeter = built("correlation", "CORRELATION METER", "Left/right phase correlation", .metering,
                                         ["correlation", "phase", "mono", "stereo", "meter"],
                                         StudioAnalyzers.correlationParams,
-                                        [KitSection("READOUT", [.knob("studiocorr.smooth")])],
+                                        [KitSection("READOUT", [.knob("studiocorr.smooth"), .keys("studiocorr.history"), .keys("studiocorr.scope")])],
                                         { StudioCorrelationDSP() })
 
     static let io = built("io", "I/O", "Hardware audio insert with latency ping", .utility,
