@@ -121,6 +121,20 @@ struct NativeKitFace: View {
     }
 }
 
+/// PRISM EQ on its native face (Model/NativeFacePrism.swift).
+struct NativePrismFace: View {
+    @EnvironmentObject private var session: Session
+    @Environment(\.windowMover) private var mover
+    let instance: PrismEQInstance
+
+    var body: some View {
+        NativeFaceRepresentable(make: { [instance] in PrismFaceSource(instance) }, session: session, mover: mover)
+            .background(Color(.sRGB, red: FaceTone.base.r, green: FaceTone.base.g, blue: FaceTone.base.b))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(PrismEQStock.descriptor.displayName)
+    }
+}
+
 private struct NativeFaceRepresentable: UIViewRepresentable {
     let make: @MainActor () -> PluginFaceSource
     let session: Session
@@ -129,7 +143,7 @@ private struct NativeFaceRepresentable: UIViewRepresentable {
 
     func makeUIView(context: Context) -> NativeFaceHostView {
         let source = make()
-        let design = NativeFaces.design(source.faceName, sampleRate: source.faceRate) ?? DynamicsFaces.make("COMPRESSOR")!
+        let design = source.nativeDesign() ?? NativeFaces.design(source.faceName, sampleRate: source.faceRate) ?? DynamicsFaces.make("COMPRESSOR")!
         let view = NativeFaceHostView(source: source, design: design, session: session)
         view.mover = mover
         return view
@@ -143,6 +157,8 @@ private struct NativeFaceRepresentable: UIViewRepresentable {
 final class NativeFaceParams: FaceParams {
     private var specs: [String: ParameterSpec] = [:]
     private var values: [String: Double] = [:]
+    /// The plug-in's own readout for a value, where it has one (`PluginFaceSource.faceText`).
+    var textFor: ((String, Double) -> String?)?
 
     init(_ specs: [ParameterSpec]) {
         for s in specs { self.specs[s.id.rawValue] = s }
@@ -159,7 +175,7 @@ final class NativeFaceParams: FaceParams {
     func range(_ id: String) -> ClosedRange<Double> { specs[id].map { $0.minimum...$0.maximum } ?? 0...1 }
     func text(_ id: String) -> String {
         guard let s = specs[id] else { return "" }
-        return s.formatted(value(id)).replacingOccurrences(of: "-", with: "−").replacingOccurrences(of: " %", with: "%")
+        return (textFor?(id, value(id)) ?? s.formatted(value(id))).replacingOccurrences(of: "-", with: "−").replacingOccurrences(of: " %", with: "%")
     }
     func choices(_ id: String) -> [String]? {
         guard let s = specs[id], s.unit == .steps || (!s.stepNames.isEmpty && s.unit != .toggle) else { return nil }
@@ -218,6 +234,7 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
         self.engine = NativeFaceEngine(design: design)
         self.session = session
         self.params = NativeFaceParams(source.faceSpecs)
+        params.textFor = { [weak source] id, v in MainActor.assumeIsolated { source?.faceText(id, v) } }
         fed = design is FaceFed
         outputMeter = design.suite ? FaceOutputMeter(sampleRate: source.faceRate, capacity: StereoFieldRing.capacity) : nil
         inBuf = .allocate(capacity: 2 * StereoFieldRing.capacity)
@@ -466,6 +483,11 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
             dirty = true
             return
         }
+        // Delete: the picked point goes, where its card has a bin (an EQ band).
+        if presses.contains(where: { $0.key?.keyCode == .keyboardDeleteOrBackspace || $0.key?.keyCode == .keyboardDeleteForward }) {
+            let events = engine.removePicked()
+            if !events.isEmpty { apply(events); return }
+        }
         super.pressesBegan(presses, with: event)
     }
 
@@ -500,6 +522,8 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
                 if let s = session, let id = source.faceSlot(in: s) { s.closePluginWindow(id) }
             case .resetMeters:
                 outputMeter?.reset(&feed.output)
+            case .act(let name, let fields):
+                source.faceAct(name, fields: fields)
             case .menu, .presetMenu, .options:
                 // Opened by the real menu buttons laid over these keys (syncMenuKeys).
                 break
@@ -620,6 +644,11 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
                     },
                 ]
             }
+            // The face's settings (PRISM EQ's modes, the picked band's detector), read when the menu opens.
+            items.append(UIDeferredMenuElement.uncached { [weak self] done in
+                guard let self else { done([]); return }
+                done(self.settingsMenu() + self.source.faceMenu(in: self.session))
+            })
             return UIMenu(children: items + [
                 UIAction(title: "Show Every Control", image: UIImage(systemName: "slider.horizontal.3")) { [weak self] _ in
                     guard let self else { return }
@@ -629,14 +658,46 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
                 },
                 UIAction(title: "Reset to Default", image: UIImage(systemName: "arrow.counterclockwise")) { [weak self] _ in
                     guard let self else { return }
-                    self.source.faceBegin()
-                    for s in self.source.faceSpecs { self.source.faceSet(s, s.defaultValue) }
-                    self.source.faceEnd()
+                    if !self.source.faceResetAll() {
+                        self.source.faceBegin()
+                        for s in self.source.faceSpecs { self.source.faceSet(s, s.defaultValue) }
+                        self.source.faceEnd()
+                    }
                     self.dirty = true
                     self.redraw()
                 },
             ])
         }
+    }
+
+    /// The design's settings as menu items: a choice as a submenu of its names, a switch ticked
+    /// when on; each change one undo step.
+    private func settingsMenu() -> [UIMenuElement] {
+        let ids = engine.design.settings(engine.hudIndex, params).filter { params.has($0) }
+        guard !ids.isEmpty else { return [] }
+        params.refresh(source)
+        func set(_ id: String, _ v: Double) {
+            source.faceBegin()
+            if let (spec, x) = params.take(id, value: v) { source.faceSet(spec, x) }
+            source.faceEnd()
+            dirty = true
+            redraw()
+        }
+        let items: [UIMenuElement] = ids.map { id in
+            let title = params.label(id)
+            if let names = params.choices(id) {
+                let now = Int(params.value(id).rounded()) - Int(params.range(id).lowerBound)
+                return UIMenu(title: title, subtitle: names.indices.contains(now) ? names[now] : nil, children: names.enumerated().map { i, n in
+                    UIAction(title: n, state: i == now ? .on : .off) { [weak self] _ in
+                        guard let self else { return }
+                        set(id, self.params.range(id).lowerBound + Double(i))
+                    }
+                })
+            }
+            let on = params.on(id)
+            return UIAction(title: title, state: on ? .on : .off) { _ in set(id, on ? 0 : 1) }
+        }
+        return [UIMenu(title: "Settings", options: .displayInline, children: items)]
     }
 
     private func facePace() -> Int {

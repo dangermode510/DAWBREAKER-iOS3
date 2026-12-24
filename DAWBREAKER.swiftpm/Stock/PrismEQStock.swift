@@ -282,9 +282,9 @@ final class PrismEQInstance: StockInstance, StockProjectState {
         model.replace(patch)
     }
 
-    /// The approved face, drawn by its approved code (UI/PluginWebFace.swift).
+    /// Its native face (Model/NativeFacePrism.swift, UI/NativeFaceView.swift).
     @MainActor func makeFace() -> AnyView {
-        AnyView(PrismWebFace(instance: self))
+        AnyView(NativePrismFace(instance: self))
     }
 }
 
@@ -311,4 +311,141 @@ enum PrismEQStock {
     static func encode(_ patch: PrismPatch) -> Data? { patch.encodedSorted() }
 
     static func patch(from data: Data?) -> PrismPatch { PrismPatch.decoded(data) }
+}
+
+// MARK: - The native face's controls
+
+/// Every control PRISM EQ's native face (Model/NativeFacePrism.swift) reads and moves: the
+/// automatable band fields under their own ids (`PrismParam`), and the ones only the face sets
+/// (a band in use, Spectral, density, attack, release, listen, the detector's options, the EQ's
+/// modes). Values read from and written to the patch; Listen is the model's solo.
+enum PrismFaceSpecs {
+    /// The face-only band fields, after the automatable ones.
+    static let bandFields: [(word: String, spec: (ParameterID) -> ParameterSpec)] = [
+        ("used", { .toggle($0, label: "IN USE") }),
+        ("spec", { .toggle($0, label: "SPECTRAL") }),
+        ("dens", { ParameterSpec(id: $0, label: "SPECTRAL DENSITY", minimum: 0, maximum: 100, defaultValue: 50, unit: .percent) }),
+        ("attack", { ParameterSpec(id: $0, label: "ATTACK", minimum: 0, maximum: 100, defaultValue: 50, unit: .percent) }),
+        ("release", { ParameterSpec(id: $0, label: "RELEASE", minimum: 0, maximum: 100, defaultValue: 50, unit: .percent) }),
+        ("solo", { .toggle($0, label: "LISTEN") }),
+        ("auto", { .toggle($0, label: "Auto Threshold") }),
+        ("free", { .toggle($0, label: "Free Triggering (Whole Range)") }),
+        ("tilt", { .toggle($0, label: "Spectral Tilt", defaultOn: true) }),
+        ("reson", { .toggle($0, label: "Resonance Mode") }),
+    ]
+
+    static let globals: [ParameterSpec] = [
+        .steps("prismeq.phase", label: "Phase", names: ["Zero Latency", "Natural Phase", "Linear Phase"]),
+        .steps("prismeq.resol", label: "Linear Phase Resolution", names: ["Low", "Medium", "High", "Max"], defaultIndex: 1),
+        .steps("prismeq.char", label: "Character", names: ["Clean", "Subtle", "Warm"]),
+        .steps("prismeq.analyzer", label: "Analyzer", names: ["Off", "Pre", "Post", "Pre + Post"], defaultIndex: 3),
+        .steps("prismeq.view", label: "Display Range", names: PrismPatch.displayRanges.map { "±\(Int($0)) dB" }, defaultIndex: 2),
+        .toggle("prismeq.autogain", label: "Auto Gain"),
+        .toggle("prismeq.gainq", label: "Gain-Q"),
+        .toggle("prismeq.invert", label: "Polarity Invert"),
+    ]
+
+    /// Every spec the face can touch, all 24 bands.
+    static let all: [ParameterSpec] = {
+        var out: [ParameterSpec] = []
+        for b in 0..<PrismPatch.bandCount {
+            for f in PrismParam.Field.allCases {
+                let id = PrismParam.id(band: b, f)
+                // KEY EXT reads as a menu item in the face's options menu.
+                if f == .key { out.append(.toggle(id, label: "External Side Chain Key")) } else if let s = PrismParam.spec(id) { out.append(s) }
+            }
+            for (word, make) in bandFields { out.append(make(ParameterID("prismeq.\(b + 1).\(word)"))) }
+        }
+        for g in [PrismParam.output, PrismParam.scale, PrismParam.pan] { if let s = PrismParam.spec(g) { out.append(s) } }
+        return out + globals
+    }()
+
+    /// "prismeq.3.attack" → (2, "attack"); nil for the EQ-wide ones.
+    static func bandField(_ id: String) -> (band: Int, word: String)? {
+        let parts = id.split(separator: ".")
+        guard parts.count == 3, parts[0] == "prismeq", let n = Int(parts[1]), n >= 1, n <= PrismPatch.bandCount else { return nil }
+        return (n - 1, String(parts[2]))
+    }
+
+    static func value(_ id: String, _ p: PrismPatch, solo: Int?) -> Double? {
+        if let i = PrismParam.index(of: ParameterID(id)) { return PrismParam.value(i, in: p) }
+        if let f = bandField(id) {
+            let b = f.band, band = p.bands[b]
+            switch f.word {
+            case "used": return band.used ? 1 : 0
+            case "spec": return band.spectral ? 1 : 0
+            case "dens": return band.spectralDensity
+            case "attack": return band.attack
+            case "release": return band.release
+            case "solo": return solo == b ? 1 : 0
+            case "auto": return band.autoThreshold ? 1 : 0
+            case "free": return band.triggerFree ? 1 : 0
+            case "tilt": return band.spectralTilt ? 1 : 0
+            case "reson": return band.resonance ? 1 : 0
+            default: return nil
+            }
+        }
+        switch id {
+        case "prismeq.phase": return p.linearPhase ? 2 : p.naturalPhase ? 1 : 0
+        case "prismeq.resol": return Double(p.resolution)
+        case "prismeq.char": return Double(p.character)
+        case "prismeq.analyzer": return Double(p.analyzer)
+        case "prismeq.view": return Double(PrismPatch.displayRanges.firstIndex(of: p.displayRange) ?? 2)
+        case "prismeq.autogain": return p.autoGain ? 1 : 0
+        case "prismeq.gainq": return p.gainQ ? 1 : 0
+        case "prismeq.invert": return p.invert ? 1 : 0
+        default: return nil
+        }
+    }
+
+    /// Sets one control in the patch (Listen is the model's, not the patch's: not here).
+    static func set(_ id: String, _ v: Double, in p: inout PrismPatch) {
+        let on = v >= 0.5
+        if let i = PrismParam.index(of: ParameterID(id)) {
+            PrismParam.set(i, v, in: &p)
+            // Spectral dynamics need the band dynamic.
+            if let f = bandField(id), f.word == "dyn", !on { p.bands[f.band].spectral = false }
+            return
+        }
+        if let f = bandField(id) {
+            let b = f.band
+            switch f.word {
+            case "used": if on { p.bands[b].used = true } else { p.bands[b] = PrismBand() }
+            case "spec":
+                p.bands[b].spectral = on
+                if on { p.bands[b].dynamic = true }
+            case "dens": p.bands[b].spectralDensity = v
+            case "attack": p.bands[b].attack = v
+            case "release": p.bands[b].release = v
+            case "auto": p.bands[b].autoThreshold = on
+            case "free": p.bands[b].triggerFree = on
+            case "tilt": p.bands[b].spectralTilt = on
+            case "reson": p.bands[b].resonance = on
+            default: break
+            }
+            return
+        }
+        switch id {
+        case "prismeq.phase": p.linearPhase = v >= 1.5; p.naturalPhase = v >= 0.5 && v < 1.5
+        case "prismeq.resol": p.resolution = Int(v.rounded())
+        case "prismeq.char": p.character = Int(v.rounded())
+        case "prismeq.analyzer": p.analyzer = Int(v.rounded())
+        case "prismeq.view":
+            let i = min(max(Int(v.rounded()), 0), PrismPatch.displayRanges.count - 1)
+            p.displayRange = PrismPatch.displayRanges[i]
+        case "prismeq.autogain": p.autoGain = on
+        case "prismeq.gainq": p.gainQ = on
+        case "prismeq.invert": p.invert = on
+        default: break
+        }
+    }
+
+    /// Readouts that aren't the stored number: attack and release in ms for the band's frequency.
+    static func text(_ id: String, _ v: Double, _ p: PrismPatch) -> String? {
+        guard let f = bandField(id), f.word == "attack" || f.word == "release" else { return nil }
+        var band = p.bands[f.band]
+        if f.word == "attack" { band.attack = v } else { band.release = v }
+        let ms = f.word == "attack" ? band.attackMs : band.releaseMs
+        return ms < 10 ? String(format: "%.1f ms", ms) : String(format: "%.0f ms", ms)
+    }
 }

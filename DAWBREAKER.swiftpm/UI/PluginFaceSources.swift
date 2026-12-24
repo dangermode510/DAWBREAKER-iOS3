@@ -1,6 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Combine
 import Foundation
+import UIKit
 
 // MARK: - What an approved face drives
 //
@@ -58,6 +59,14 @@ protocol PluginFaceSource: AnyObject {
     var faceReduction: Float { get }
     /// A curve the plug-in works out from its state (MIRROR EQ's match curve, dB per band).
     var faceCurve: [Double]? { get }
+    /// A native face of the plug-in's own (PRISM EQ); nil: the one `NativeFaces` makes by name.
+    func nativeDesign() -> FaceDesign?
+    /// A readout that isn't the parameter's own formatting (PRISM EQ's attack in ms); nil: its own.
+    func faceText(_ id: String, _ value: Double) -> String?
+    /// Items the native face's options menu adds (PRISM EQ's side chain, its other instances).
+    func faceMenu(in session: Session?) -> [UIMenuElement]
+    /// Reset to Default in one step; false: the face sets every parameter to its default.
+    func faceResetAll() -> Bool
 }
 
 extension PluginFaceSource {
@@ -76,6 +85,10 @@ extension PluginFaceSource {
     var faceMeters: [Float]? { nil }
     var faceReduction: Float { 0 }
     var faceCurve: [Double]? { nil }
+    func nativeDesign() -> FaceDesign? { nil }
+    func faceText(_ id: String, _ value: Double) -> String? { nil }
+    func faceMenu(in session: Session?) -> [UIMenuElement] { [] }
+    func faceResetAll() -> Bool { false }
 }
 
 // MARK: Kit Audio FX
@@ -275,56 +288,76 @@ final class RedClipFaceSource: PluginFaceSource {
 
 final class PrismFaceSource: PluginFaceSource {
     let instance: PrismEQInstance
-    /// The bottom bar's PRISM EQ key slides up the song's PRISM EQs (UI/PrismInstanceFeed.swift).
-    private let others = PrismInstanceFeed()
-    /// The analyzer, movement and side chain menu, measured by the processor (UI/PrismFaceLive.swift).
+    /// The analyzer, movement and meter, measured by the processor (UI/PrismFaceLive.swift).
     private let live = PrismFaceLive()
-    private weak var session: Session?
+    private var label = "PRISM EQ"
     init(_ instance: PrismEQInstance) { self.instance = instance }
 
-    func faceAct(_ name: String, _ value: Double) {
+    /// The native face (Model/NativeFacePrism.swift), drawn with the plug-in's own band sums.
+    func nativeDesign() -> FaceDesign? {
+        let model = instance.model, processor = instance.processor
+        return PrismFace(maths: PrismFaceMaths(
+            band: { [weak model] slot, extra, hz in
+                guard let p = model?.patch, p.bands.indices.contains(slot) else { return hz.map { _ in 0 } }
+                let b = p.bands[slot]
+                return PrismEQMath.curve(b, gainDB: PrismEQMath.staticGain(b, scale: p.gainScale) + (b.shape.hasGain ? extra : 0),
+                                         frequencies: hz, sampleRate: processor.tap.sampleRate, options: p.designOptions)
+            },
+            live: { [weak self] in self.map { $0.live.reading($0.instance) } }))
+    }
+
+    var faceName: String { PrismEQStock.descriptor.displayName }
+    var faceSpecs: [ParameterSpec] { PrismFaceSpecs.all }
+    var faceTap: KitFaceTap? { instance.faceTap }
+    var faceRate: Double { instance.faceTap.sampleRate }
+    var faceChanges: AnyPublisher<Void, Never> { instance.model.objectWillChange.map { _ in () }.eraseToAnyPublisher() }
+    /// The analyzer and the dynamic bands move every frame.
+    var faceAutomated: Bool { instance.model.patch.analyzer > 0 || instance.model.patch.bands.contains { $0.used && $0.dynamic } }
+
+    func faceValue(_ s: ParameterSpec) -> Double {
+        PrismFaceSpecs.value(s.id.rawValue, instance.model.patch, solo: instance.model.soloBand) ?? s.defaultValue
+    }
+
+    func faceSet(_ s: ParameterSpec, _ v: Double) {
+        let m = instance.model, id = s.id.rawValue
+        if let f = PrismFaceSpecs.bandField(id), f.word == "solo" {
+            m.setSolo(v >= 0.5 ? f.band : nil)
+            return
+        }
+        label = String(s.label.prefix(1)) + s.label.dropFirst().lowercased()
+        m.update(label: label) { PrismFaceSpecs.set(id, v, in: &$0) }
+        m.report?(s.label, PrismFaceSpecs.text(id, v, m.patch) ?? s.formatted(v))
+    }
+
+    func faceText(_ id: String, _ value: Double) -> String? { PrismFaceSpecs.text(id, value, instance.model.patch) }
+
+    func faceAct(_ name: String, fields: [String: Any]) {
+        let m = instance.model
         switch name {
-        case "INSTANCES":
-            others.watching = value > 0
-        case "OPEN INSTANCE":
-            let i = Int(value)
-            if others.sentIDs.indices.contains(i) { session?.openPluginWindow(others.sentIDs[i]) }
-        case "KEY":
-            live.pickKey(Int(value), slot: session.flatMap { faceSlot(in: $0) }, session: session)
+        case "ADD":
+            guard let hz = fields["hz"] as? Double else { return }
+            m.addBand(frequency: hz, gain: fields["db"] as? Double ?? 0)
+        case "REMOVE":
+            guard let slot = (fields["hud"] as? Double).map({ Int($0) }), m.patch.bands.indices.contains(slot) else { return }
+            if m.soloBand == slot { m.setSolo(nil) }
+            m.update(label: "Delete EQ band") { $0.bands[slot] = PrismBand() }
         default:
             break
         }
     }
 
-    func faceAct(_ name: String, fields: [String: Any]) {
-        if name == "INSTANCE BAND" { others.editBand(fields) }
+    func faceResetAll() -> Bool {
+        instance.model.setSolo(nil)
+        instance.model.load(PrismPatch(), label: "Reset PRISM EQ")
+        return true
     }
 
-    func faceLive(in session: Session?) -> String? {
-        self.session = session
-        var js = live.script(instance, slot: session.flatMap { faceSlot(in: $0) }, session: session)
-        if let rows = others.rows(current: instance, session: session) { js += "__dbf.others(\(PluginFaceWire.json(rows)))" }
-        return js
+    func faceMenu(in session: Session?) -> [UIMenuElement] {
+        guard let session, let slot = faceSlot(in: session) else { return [] }
+        return [PrismFaceLive.sideChainMenu(slot: slot, session: session)]
+            + [PrismFaceLive.othersMenu(current: instance, session: session)].compactMap { $0 }
     }
 
-    func faceClosed() { others.watching = false }
-
-    var faceName: String { PrismEQStock.descriptor.displayName }
-    /// Every band, mode and knob goes through the face's state object, none by label.
-    var faceSpecs: [ParameterSpec] { [] }
-    var faceTap: KitFaceTap? { instance.faceTap }
-    var faceRate: Double { instance.faceTap.sampleRate }
-    var faceChanges: AnyPublisher<Void, Never> { instance.model.objectWillChange.map { _ in () }.eraseToAnyPublisher() }
-    func faceValue(_ s: ParameterSpec) -> Double { s.defaultValue }
-    func faceSet(_ s: ParameterSpec, _ v: Double) {}
-
-    var faceState: [String: Any]? { PluginFacePrism.state(instance.model.patch, solo: instance.model.soloBand) }
-    func faceApply(_ state: [String: Any]) {
-        let m = instance.model
-        let (patch, solo) = PluginFacePrism.patch(state, over: m.patch)
-        if patch != m.patch { m.update(label: "PRISM EQ") { $0 = patch } }
-        m.setSolo(solo)
-    }
     func faceBegin() { instance.model.beginGesture() }
     func faceEnd() { instance.model.endGesture() }
     func faceSlot(in session: Session) -> UUID? { instance.instanceID ?? session.engine.stockInstanceID(of: instance) }

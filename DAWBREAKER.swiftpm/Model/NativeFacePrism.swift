@@ -1,0 +1,266 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - PRISM EQ's native face
+//
+// One graph fills the face: 20 Hz … 20 kHz across, the display range (±12 dB unless the song's
+// patch says otherwise) up the right edge, the output meter beside it. Each band in use is a
+// point in its own colour with its own curve filled from 0 dB; the whole EQ is the gold line over
+// them, and the measured spectrum is grey behind. A double tap on the graph adds a band there, a
+// drag moves a band's frequency and gain, a tap on the graph away from the points puts the card
+// away. The picked band's card sits under the graph: Frequency, Gain (Slope on a cut) and Q
+// rings, Dynamic and Spectral switches and the stereo placement; with Dynamic or Spectral on it
+// widens to the right with Threshold (a level slider with its scale), Range, Attack and
+// Release, and, for Spectral, the density slider. The options key lists the EQ's own settings
+// (phase, character, analyzer, display range, auto gain…) and the picked band's detector
+// settings. The meter opens the Output card (output gain, gain scale, pan, polarity, auto gain).
+//
+// Values come through `FaceParams` under PRISM EQ's ids (prismeq.<band>.freq; the face-only ones in
+// Stock/PrismEQStock.swift, `PrismFaceSpecs`). The curves are the plug-in's own sums and the
+// spectrum its own analyzer, handed in by the app (UI/PrismNativeFace.swift).
+
+/// What the face takes from the plug-in: its band sums and its live readings.
+struct PrismFaceMaths {
+    /// Band `slot`'s response (dB) at each frequency, at the gain the patch gives it (× SCALE),
+    /// plus `extraDB` (a dynamic band's range or its movement now).
+    var band: (_ slot: Int, _ extraDB: Double, _ hz: [Double]) -> [Double]
+    /// The latest measurement; nil while the plug-in hasn't run.
+    var live: () -> PrismFaceReading?
+}
+
+/// The plug-in's analyzer and movement as the face draws them.
+struct PrismFaceReading {
+    /// Spectra (dBFS) on `PrismFace.grid`: before the EQ and after it.
+    var pre: [Float]
+    var post: [Float]
+    /// Each band's dynamic movement now (dB), by slot.
+    var moves: [Double]
+    /// The output's peak now (dBFS) and the peak held over the last second and a half.
+    var peak: Double
+    var held: Double
+}
+
+final class PrismFace: FaceDesign {
+    let name = "PRISM EQ"
+    /// The sum curve's gold; each card takes its band's colour.
+    let accent = FaceInk.rgb(255, 214, 10)
+    let maths: PrismFaceMaths
+    static let bands = 24
+    static let outputHUD = 100
+
+    /// The analyzer's points, evenly in octaves from 20 Hz to 20 kHz.
+    static let points = 240
+    static let grid: [Double] = (0..<points).map { 20 * pow(1000, Double($0) / Double(points - 1)) }
+
+    /// Band colours in the order bands are made (the mock-up's: green, blue, red, purple, cyan,
+    /// orange…), the same set as the other EQ faces.
+    static let inks = SpectrumFace.bandInks
+
+    /// The scale the graph was last drawn at (taps are read at it).
+    private var k: CGFloat = 1
+
+    init(maths: PrismFaceMaths) { self.maths = maths }
+
+    static func id(_ slot: Int, _ field: String) -> String { "prismeq.\(slot + 1).\(field)" }
+    static func ink(_ slot: Int) -> FaceInk { inks[slot % inks.count] }
+
+    var titleRoom: CGFloat { 12 }
+    var axisRoom: CGFloat { 33 }
+    var tapCloses: Bool { true }
+
+    func titles(_ p: FaceParams) -> (String, String) { ("", "") }
+
+    /// The bands in use.
+    func used(_ p: FaceParams) -> [Int] { (0..<Self.bands).filter { p.on(Self.id($0, "used")) } }
+
+    /// Shape index → what the band offers (PrismShape order: bell, low shelf, high shelf, low cut,
+    /// high cut, notch, band pass, tilt, flat tilt, all pass).
+    static func hasGain(_ shape: Int) -> Bool { [0, 1, 2, 7, 8].contains(shape) }
+    static func hasSlope(_ shape: Int) -> Bool { shape == 3 || shape == 4 }
+    static func hasQ(_ shape: Int) -> Bool { shape != 8 }
+
+    // MARK: Cards
+
+    func hud(_ index: Int, _ p: FaceParams) -> FaceHUD {
+        if index == Self.outputHUD {
+            return FaceHUD(title: "Output",
+                           controls: [FaceCtl("prismeq.output", "Gain", .ring), FaceCtl("prismeq.scale", "Scale", .ring),
+                                      FaceCtl("prismeq.pan", "Pan", .ring)],
+                           foot: [.toggle("prismeq.autogain", "Auto gain"), .toggle("prismeq.invert", "Polarity")])
+        }
+        let b = min(max(index, 0), Self.bands - 1)
+        let id = { (f: String) in Self.id(b, f) }
+        let shape = Int(p.value(id("shape")).rounded())
+        var controls = [FaceCtl(id("freq"), "Frequency", .ring)]
+        if Self.hasGain(shape) { controls.append(FaceCtl(id("gain"), "Gain", .ring)) }
+        if Self.hasSlope(shape) { controls.append(FaceCtl(id("slope"), "Slope", .ring)) }
+        if Self.hasQ(shape) { controls.append(FaceCtl(id("q"), "Q", .ring)) }
+        var foot: [FaceFoot] = []
+        var side: FaceSide?
+        if Self.hasGain(shape) {
+            foot = [.toggle(id("dyn"), "Dynamic"), .toggle(id("spec"), "Spectral")]
+            let spectral = p.on(id("spec"))
+            side = FaceSide(title: "Threshold", readout: id("thresh"), level: FaceCtl(id("thresh"), "Threshold", .slider),
+                            controls: [FaceCtl(id("range"), "Range", .ring), FaceCtl(id("attack"), "Attack", .ring),
+                                       FaceCtl(id("release"), "Release", .ring)],
+                            wide: spectral ? FaceCtl(id("dens"), "Spectral density", .slider) : nil,
+                            open: p.on(id("dyn")) || spectral)
+        }
+        foot.append(.menu(id("place")))
+        return FaceHUD(title: "Band \(b + 1)", power: id("on"), chip: id("shape"), controls: controls, foot: foot,
+                       listen: id("solo"), accent: Self.ink(b), remove: true, side: side)
+    }
+
+    func settings(_ hud: Int?, _ p: FaceParams) -> [String] {
+        var out = ["prismeq.phase", "prismeq.resol", "prismeq.char", "prismeq.analyzer", "prismeq.view",
+                   "prismeq.autogain", "prismeq.gainq", "prismeq.invert"]
+        if let b = hud, b < Self.bands, Self.hasGain(Int(p.value(Self.id(b, "shape")).rounded())) {
+            out += ["key", "auto", "free", "tilt", "reson"].map { Self.id(b, $0) }
+        }
+        return out
+    }
+
+    // MARK: The graph
+
+    /// The plot inside the graph: the dB labels and the meter take the right edge.
+    static func plot(_ g: CGRect, k: CGFloat) -> CGRect { CGRect(x: g.minX, y: g.minY, width: g.width - 44 * k, height: g.height) }
+
+    private func range(_ p: FaceParams) -> Double {
+        let ranges: [Double] = [3, 6, 12, 24, 30, 36]
+        let i = Int(p.value("prismeq.view").rounded())
+        return ranges.indices.contains(i) ? ranges[i] : 12
+    }
+
+    func tapHUD(at pt: CGPoint, graph: CGRect, p: FaceParams) -> Int? {
+        pt.x > Self.plot(graph, k: k).maxX ? Self.outputHUD : nil
+    }
+
+    func add(at pt: CGPoint, graph: CGRect, p: FaceParams) -> [String: Double]? {
+        let plot = Self.plot(graph, k: k)
+        guard plot.contains(pt), used(p).count < Self.bands else { return nil }
+        let r = range(p)
+        let level = FaceLevel(plot: plot, top: r, bottom: -r)
+        let db = r - Double((pt.y - plot.minY) / level.perDB)
+        return ["hz": FaceFrequency(plot: plot).hz(pt.x), "db": (db * 10).rounded() / 10]
+    }
+
+    func draw(_ s: inout FaceScene, graph g: CGRect, k: CGFloat, p: FaceParams, picked: Int?) -> [FaceNode] {
+        self.k = k
+        let plot = Self.plot(g, k: k)
+        let fx = FaceFrequency(plot: plot)
+        let r = range(p)
+        let level = FaceLevel(plot: plot, top: r, bottom: -r)
+        let zero = level.y(0)
+        s.fill(g, FaceTone.graph)
+        SpectrumFace.grid(&s, fx, level, k: k, step: r / 4)
+        let reading = maths.live()
+        let analyzer = Int(p.value("prismeq.analyzer").rounded())
+        if let reading, analyzer > 0 { drawAnalyzer(&s, reading, mode: analyzer, fx, k: k) }
+
+        let bands = used(p)
+        let xs = (0..<150).map { plot.minX + plot.width * CGFloat($0) / 149 }
+        let hz = xs.map { fx.hz($0) }
+        var sum = [Double](repeating: p.value("prismeq.output"), count: hz.count)
+        let pickedBand = picked.flatMap { $0 < bands.count ? bands[$0] : nil }
+        for b in bands {
+            let on = p.on(Self.id(b, "on"))
+            let curve = on ? maths.band(b, 0, hz) : [Double](repeating: 0, count: hz.count)
+            if on { for i in sum.indices { sum[i] += curve[i] } }
+            let pts = zip(xs, curve).map { CGPoint(x: $0, y: level.y($1)) }
+            let lit = b == pickedBand
+            let ink = Self.ink(b).mix(FaceTone.graph, on ? 0 : 0.6)
+            s.band(pts.map { DrawStripPoint(x: $0.x, top: min($0.y, zero), bottom: max($0.y, zero)) }, ink.alpha(lit ? 0.28 : 0.14), clip: plot)
+            s.line(pts, (lit ? 1.5 : 0.9) * k, ink.alpha(lit ? 0.95 : 0.7), round: true, clip: plot)
+            // A dynamic band: where its range takes it (dashed), and where it is now.
+            if on && Self.hasGain(Int(p.value(Self.id(b, "shape")).rounded())) && p.on(Self.id(b, "dyn")) {
+                let target = maths.band(b, p.value(Self.id(b, "range")), hz)
+                dashed(&s, zip(xs, target).map { CGPoint(x: $0, y: level.y($1)) }, ink.alpha(0.9), k: k, clip: plot)
+                if let m = reading?.moves, b < m.count, abs(m[b]) > 0.05 {
+                    let now = maths.band(b, m[b], hz)
+                    s.line(zip(xs, now).map { CGPoint(x: $0, y: level.y($1)) }, 1.2 * k, FaceTone.ink.alpha(0.55), round: true, clip: plot)
+                }
+            }
+        }
+        s.line([CGPoint(x: plot.minX, y: zero), CGPoint(x: plot.maxX, y: zero)], max(0.8, 1 * k), FaceTone.ink2.alpha(0.55), round: false)
+        let line = zip(xs, sum).map { CGPoint(x: $0, y: level.y($1)) }
+        s.line(line, 6 * k, accent.alpha(0.14), round: true, clip: plot)
+        s.line(line, 2.4 * k, accent, round: true, clip: plot)
+        if let b = pickedBand {
+            let x = fx.x(p.value(Self.id(b, "freq")))
+            var dashes: [[CGPoint]] = []
+            var y = plot.minY
+            while y < plot.maxY { dashes.append([CGPoint(x: x, y: y), CGPoint(x: x, y: min(y + 3 * k, plot.maxY))]); y += 6 * k }
+            s.lines(dashes, max(0.7, 0.8 * k), Self.ink(b).alpha(0.7))
+        }
+        drawMeter(&s, g, reading, k: k)
+
+        // A point a band, on the whole EQ's line where the band sits.
+        let spanX = fx.span(10, 30_000, k: k), spanY = level.perDB * 72 / k
+        return bands.map { b in
+            let f = p.value(Self.id(b, "freq"))
+            let shape = Int(p.value(Self.id(b, "shape")).rounded())
+            let at = sumAt(f, bands: bands, p: p)
+            let y = min(max(level.y(at), plot.minY), plot.maxY)
+            return FaceNode(at: CGPoint(x: fx.x(f), y: y), hud: b, dragX: Self.id(b, "freq"),
+                            dragY: Self.hasGain(shape) ? Self.id(b, "gain") : nil, spanX: spanX, spanY: spanY,
+                            ink: Self.ink(b), dim: !p.on(Self.id(b, "on")))
+        }
+    }
+
+    /// The whole EQ at one frequency.
+    private func sumAt(_ f: Double, bands: [Int], p: FaceParams) -> Double {
+        var v = p.value("prismeq.output")
+        for b in bands where p.on(Self.id(b, "on")) { v += maths.band(b, 0, [f])[0] }
+        return v
+    }
+
+    private func dashed(_ s: inout FaceScene, _ pts: [CGPoint], _ ink: FaceInk, k: CGFloat, clip: CGRect) {
+        var out: [[CGPoint]] = [], run: [CGPoint] = []
+        var length: CGFloat = 0
+        for (i, q) in pts.enumerated() {
+            if i > 0 { length += hypot(q.x - pts[i - 1].x, q.y - pts[i - 1].y) }
+            let on = Int(length / (5 * k)) % 2 == 0
+            if on { run.append(q) } else if !run.isEmpty { run.append(q); out.append(run); run = [] }
+        }
+        if run.count > 1 { out.append(run) }
+        s.lines(out, 1.4 * k, ink, round: true, clip: clip)
+    }
+
+    /// The measured spectrum, grey: after the EQ filled, before it as a faint line (Pre + Post),
+    /// or one of them alone.
+    private func drawAnalyzer(_ s: inout FaceScene, _ r: PrismFaceReading, mode: Int, _ fx: FaceFrequency, k: CGFloat) {
+        let plot = fx.plot
+        let level = FaceLevel(plot: plot, top: 0, bottom: -72)
+        func points(_ db: [Float]) -> [CGPoint] {
+            db.enumerated().map { i, d in CGPoint(x: fx.x(Self.grid[min(i, Self.grid.count - 1)]), y: min(level.y(Double(d)), plot.maxY)) }
+        }
+        let filled = mode == 1 ? r.pre : r.post
+        guard filled.count == Self.points, filled.contains(where: { $0 > -100 }) else { return }
+        if mode == 3, r.pre.count == Self.points {
+            s.line(points(r.pre), max(0.7, 0.8 * k), FaceTone.ink.alpha(0.22), round: true, clip: plot)
+        }
+        let line = points(filled)
+        s.fadeBand(line.map { DrawStripPoint(x: $0.x, top: $0.y, bottom: plot.maxY) }, FaceTone.wave, from: 0.42, to: 0.08,
+                   y0: plot.minY, y1: plot.maxY, x0: plot.minX, x1: plot.maxX, slices: 12)
+        s.line(line, max(0.8, 0.9 * k), FaceTone.ink.alpha(0.62), round: true, clip: plot)
+    }
+
+    /// The output meter at the graph's right edge: the peak now, the held peak as a mark.
+    private func drawMeter(_ s: inout FaceScene, _ g: CGRect, _ r: PrismFaceReading?, k: CGFloat) {
+        let x = g.maxX + 4 * k, top = g.minY - 6 * k, h = g.maxY - top
+        func t(_ db: Double) -> CGFloat { CGFloat(min(max((db + 60) / 60, 0), 1)) }
+        let now = t(r?.peak ?? -120), held = t(r?.held ?? -120)
+        for (i, shade) in [(0, 1.0), (1, 0.93)] {
+            let bar = CGRect(x: x + CGFloat(i) * 5 * k, y: top, width: 3 * k, height: h)
+            s.fill(bar, FaceTone.track.alpha(0.35))
+            let lit = CGRect(x: bar.minX, y: bar.maxY - h * now * CGFloat(shade), width: bar.width, height: h * now * CGFloat(shade))
+            s.fill(lit, FaceInk.rgb(1, 200, 110), clip: CGRect(x: bar.minX, y: top + h * 0.3, width: bar.width, height: h * 0.7))
+            s.fill(lit, FaceInk.rgb(254, 194, 0), clip: CGRect(x: bar.minX, y: top + h * 0.08, width: bar.width, height: h * 0.22))
+            s.fill(lit, FaceInk.rgb(255, 52, 85), clip: CGRect(x: bar.minX, y: top, width: bar.width, height: h * 0.08))
+            if held > 0.01 {
+                let y = bar.maxY - h * held * CGFloat(shade)
+                s.fill(CGRect(x: bar.minX, y: y - 1 * k, width: bar.width, height: 2 * k), FaceInk.rgb(254, 194, 0))
+            }
+        }
+    }
+}

@@ -741,5 +741,120 @@ for n in DynamicsFaces.names {
     check(e.scene(idle, params(n)).scope == nil, n + ": no stereo field")
 }
 
+// PRISM EQ: the mock-up's six bands (a low cut, four bells, a high shelf), the test mix on the
+// analyzer; a band picked, Dynamic then Spectral widen its card; a double tap adds a band, the bin
+// removes it, the meter opens Output.
+func prismParams() -> TestParams {
+    let t = TestParams()
+    func a(_ id: String, _ lo: Double, _ hi: Double, _ v: Double, _ u: String, log: Bool = false, names: [String]? = nil) {
+        t.p[id] = .init(lo: lo, hi: hi, v: v, unit: u, log: log, names: names)
+    }
+    let shapes = ["BELL", "LOW SHELF", "HIGH SHELF", "LOW CUT", "HIGH CUT", "NOTCH", "BAND PASS", "TILT", "FLAT TILT", "ALL PASS"]
+    let mock: [(shape: Double, f: Double, g: Double, q: Double)] = [(3, 47, 0, 0.71), (0, 116, 3.7, 1.18), (0, 370, -4.6, 1.3),
+                                                                   (0, 1500, 2.0, 1.0), (0, 3900, 4.5, 1.2), (2, 10_000, -2.8, 0.71)]
+    for b in 0..<24 {
+        let n = b + 1, m = b < mock.count ? mock[b] : (0, 1000, 0, 1)
+        a("prismeq.\(n).used", 0, 1, b < mock.count ? 1 : 0, "on"); a("prismeq.\(n).on", 0, 1, 1, "on")
+        a("prismeq.\(n).shape", 0, 9, m.0, "", names: shapes); a("prismeq.\(n).freq", 10, 30_000, m.1, "Hz", log: true)
+        a("prismeq.\(n).gain", -36, 36, m.2, "dB"); a("prismeq.\(n).q", 0.1, 40, m.3, "", log: true)
+        a("prismeq.\(n).slope", 0, 8, 3, "", names: ["6 dB/oct", "12 dB/oct", "18 dB/oct", "24 dB/oct", "36 dB/oct", "48 dB/oct", "72 dB/oct", "96 dB/oct", "BRICKWALL"])
+        a("prismeq.\(n).place", 0, 4, 0, "", names: ["STEREO", "LEFT", "RIGHT", "MID", "SIDE"])
+        a("prismeq.\(n).dyn", 0, 1, 0, "on"); a("prismeq.\(n).spec", 0, 1, 0, "on"); a("prismeq.\(n).solo", 0, 1, 0, "on")
+        a("prismeq.\(n).range", -30, 30, -3, "dB"); a("prismeq.\(n).thresh", -80, 0, -26, "dB")
+        a("prismeq.\(n).attack", 0, 100, 50, "ms"); a("prismeq.\(n).release", 0, 100, 50, "ms"); a("prismeq.\(n).dens", 0, 100, 68, "%")
+        for f in ["key", "auto", "free", "tilt", "reson"] { a("prismeq.\(n).\(f)", 0, 1, 0, "on") }
+    }
+    a("prismeq.output", -24, 24, 0, "dB"); a("prismeq.scale", 0, 200, 100, "%"); a("prismeq.pan", -1, 1, 0, "")
+    a("prismeq.analyzer", 0, 3, 2, "", names: ["OFF", "PRE", "POST", "PRE + POST"]); a("prismeq.view", 0, 5, 2, "", names: ["3", "6", "12", "24", "30", "36"])
+    for f in ["autogain", "invert", "gainq"] { a("prismeq.\(f)", 0, 1, 0, "on") }
+    a("prismeq.phase", 0, 2, 0, "", names: ["ZERO LATENCY", "NATURAL", "LINEAR"]); a("prismeq.resol", 0, 3, 1, "", names: ["LOW", "MEDIUM", "HIGH", "MAX"])
+    a("prismeq.char", 0, 2, 0, "", names: ["CLEAN", "SUBTLE", "WARM"])
+    return t
+}
+do {
+    let p = prismParams()
+    let feedP = FaceFeed()
+    feedSpectrum(feedP)
+    let post = feedP.spectrum.db.map { $0 + 6 }
+    let maths = PrismFaceMaths(band: { slot, extra, hz in
+        let n = slot + 1, f = p.value("prismeq.\(n).freq"), q = p.value("prismeq.\(n).q"), g = p.value("prismeq.\(n).gain") + extra
+        switch Int(p.value("prismeq.\(n).shape")) {
+        case 3: return hz.map { 2 * biquadDB(0, f, 0.71, 0, $0) }
+        case 4: return hz.map { 2 * biquadDB(7, f, 0.71, 0, $0) }
+        case 1: return hz.map { biquadDB(1, f, q, g, $0) }
+        case 2: return hz.map { biquadDB(6, f, q, g, $0) }
+        default: return hz.map { biquadDB(2, f, q, g, $0) }
+        }
+    }, live: { PrismFaceReading(pre: post, post: post, moves: [Double](repeating: 0, count: 24), peak: -9, held: -6) })
+    let d = PrismFace(maths: maths), e = NativeFaceEngine(design: d)
+    e.reduceMotion = true
+    var time = 0.0
+    let face = CGSize(width: 926, height: 662)
+    func save(_ name: String, _ size: CGSize? = nil) {
+        let size = size ?? face
+        let s = e.scene(size, p)
+        try! JSONSerialization.data(withJSONObject: json(s, size)).write(to: URL(fileURLWithPath: "\(outDir)/\(name).json"))
+    }
+    func tapAt(_ at: CGPoint) -> [FaceEvent] {
+        _ = e.scene(face, p)
+        time += 0.2
+        let a = e.press(at, size: face, p: p, time: time)
+        return a + e.release(at, size: face, p: p)
+    }
+    save("PRISM-EQ-idle", CGSize(width: 926, height: 502))   // the idle mock-up's shape
+    _ = e.scene(face, p)   // points back at the test size
+    check(e.nodes.count == 6 && e.layout(face).strip.height == 0, "PRISM EQ: six bands, no card while nothing is picked")
+    _ = tapAt(e.nodes[1].at)
+    e.step(1)
+    check(e.hudIndex == 1, "PRISM EQ: a band's point opens its card")
+    let hud = d.hud(1, p)
+    check(hud.title == "Band 2" && hud.controls.map(\.label) == ["Frequency", "Gain", "Q"] && hud.remove && hud.listen != nil,
+          "PRISM EQ: Band 2's card holds Frequency, Gain, Q, listen and the bin")
+    for id in (hud.controls.map(\.id) + [hud.power, hud.chip, hud.listen].compactMap { $0 }) { check(p.has(id), "PRISM EQ: \(id) is a parameter") }
+    save("PRISM-EQ-open")
+    let closed = e.hudFrame(e.layout(face), hud).card
+    p.p["prismeq.2.dyn"]!.v = 1
+    _ = e.scene(face, p); e.step(1)
+    let wide = e.hudFrame(e.layout(face), d.hud(1, p)).card
+    check(wide.width > closed.width + 200 && abs(wide.minX - closed.minX) < 0.01 && abs(wide.height - closed.height) < 0.01,
+          "PRISM EQ: Dynamic widens the card to the right (\(closed) → \(wide))")
+    save("PRISM-EQ-dynamic")
+    // The threshold slider sets where it is pressed.
+    let level = e.hits.compactMap { r, h -> CGRect? in if case .level = h { return r }; return nil }
+    check(level.count == 1, "PRISM EQ: Dynamic shows the threshold slider")
+    if let r = level.first {
+        time += 1
+        let ev = e.press(CGPoint(x: r.midX, y: r.minY + 12), size: face, p: p, time: time)
+        check(ev.contains(.begin("prismeq.2.thresh")) && ev.contains { if case .set("prismeq.2.thresh", let v) = $0 { return v > 0.85 }; return false },
+              "PRISM EQ: pressing the top of the threshold slider sets a high threshold")
+        _ = e.release(CGPoint(x: r.midX, y: r.minY + 12), size: face, p: p)
+    }
+    p.p["prismeq.2.spec"]!.v = 1
+    _ = e.scene(face, p)
+    check(e.hits.contains { if case .drag(let c, false, _) = $0.1 { return c.id == "prismeq.2.dens" }; return false }, "PRISM EQ: Spectral shows the density slider")
+    save("PRISM-EQ-spectral")
+    p.p["prismeq.2.spec"]!.v = 0; p.p["prismeq.2.dyn"]!.v = 0
+    _ = e.scene(face, p); e.step(1); _ = e.scene(face, p)
+    // The bin removes the band and puts the card away.
+    if let bin = e.hits.first(where: { if case .remove = $0.1 { return true }; return false })?.0 {
+        let ev = tapAt(CGPoint(x: bin.midX, y: bin.midY))
+        check(ev.contains(.act("REMOVE", ["hud": 1])) && e.hudIndex == nil, "PRISM EQ: the bin removes Band 2")
+    } else { check(false, "PRISM EQ: the card has a bin") }
+    // A double tap on the graph adds a band where it lands.
+    let L = e.layout(face)
+    let spot = CGPoint(x: L.graph.minX + 520, y: L.graph.minY + 60)
+    time += 1
+    _ = tapAt(spot)
+    let ev = tapAt(spot)
+    if case .act("ADD", let f)? = ev.first {
+        check(f["hz"].map { $0 > 800 && $0 < 3000 } == true && f["db"].map { $0 > 6 } == true, "PRISM EQ: a double tap adds a band where it lands (\(f))")
+    } else { check(false, "PRISM EQ: a double tap adds a band (\(ev))") }
+    // A tap on the meter opens Output; a tap on the graph puts it away.
+    _ = tapAt(CGPoint(x: L.graph.maxX - 6, y: L.graph.midY))
+    check(e.hudIndex == PrismFace.outputHUD, "PRISM EQ: the meter opens Output")
+    _ = tapAt(CGPoint(x: L.graph.minX + 300, y: L.graph.maxY - 20))
+    check(e.hudIndex == nil, "PRISM EQ: a tap on the graph puts the card away")
+}
+
 print(bad == 0 ? "native faces: passed" : "native faces: \(bad) failed")
 exit(bad == 0 ? 0 : 1)

@@ -6,7 +6,28 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-24): PRISM EQ rebuilt to the approved design
+
+- PRISM EQ is one big graph now: the band fills in each band's colour, the gold sum curve, the
+  input and output analyzer in grey, dB labels from +12 to −12 at the right and the L and R
+  meters beside them. No title strip.
+- Tap a band's point to open its card under the graph: ⏻, Band N, the shape menu, listen, the bin
+  and ✕, then Frequency, Gain and Q rings, and Dynamic, Spectral and the stereo placement menu
+  along its foot. Double-tap the graph to add a band; tap the graph away from a point to put the
+  card away. The bin or Delete removes the picked band.
+- Dynamic widens the card to the right: Threshold with its value in the band's colour, a vertical
+  threshold slider (0 to −72 dB) and Range, Attack and Release rings. A dynamic band draws where
+  its range can take the curve as a dashed line, and its live movement.
+- Spectral turns Range, Attack and Release into numbers you drag up and down and adds Spectral
+  density with its slider.
+- Tap the meters for the Output card: Gain, Scale and Pan, Auto gain and Polarity.
+- Phase mode, resolution, character, analyzer, display range, gain-Q, the side chain key and each
+  band's trigger, tilt and resonance are in the ••• menu under Settings. Other PRISM EQs in the
+  song open from the same menu.
+- EQ Match, Sketch, Grab, the Instances panel and the piano display are no longer on the face.
+- Not checked on an iPad yet.
+
+## What changed (date): short title".
 
 ## What changed (2026-12-24): FINISHER and STEREO SPREAD rebuilt to the approved design
 

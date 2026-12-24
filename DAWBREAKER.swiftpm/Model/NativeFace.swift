@@ -127,9 +127,9 @@ struct FaceScene {
     }
 
     /// A rounded rectangle, filled as one shape.
-    mutating func round(_ r: CGRect, _ radius: CGFloat, _ ink: FaceInk) {
+    mutating func round(_ r: CGRect, _ radius: CGFloat, _ ink: FaceInk, clip: CGRect? = nil) {
         let c = min(radius, r.width / 2, r.height / 2)
-        var l = DrawLayer(ink)
+        var l = DrawLayer(ink, .fill, clip: clip)
         l.rects = [CGRect(x: r.minX + c, y: r.minY, width: r.width - 2 * c, height: r.height),
                    CGRect(x: r.minX, y: r.minY + c, width: c, height: r.height - 2 * c),
                    CGRect(x: r.maxX - c, y: r.minY + c, width: c, height: r.height - 2 * c)]
@@ -285,6 +285,27 @@ struct FaceHUD: Hashable {
     var listen: String? = nil
     /// The card's colour when it is not the face's own (an EQ band's colour).
     var accent: FaceInk? = nil
+    /// A bin key (delete the picked point: an EQ band).
+    var remove = false
+    /// A section that widens the card to the right while its switches are on (an EQ band's
+    /// dynamics); it takes More's place.
+    var side: FaceSide? = nil
+}
+
+/// The widened part of a card that its own switches open (an EQ band's Dynamic and Spectral):
+/// a title with its value in the card's colour, a level slider with a dB scale down its left,
+/// rings beside it, or, when `wide` is there, the rings' values as numbers over that slider.
+struct FaceSide: Hashable {
+    var title: String
+    /// The value shown beside the title (the level slider's).
+    var readout: String? = nil
+    /// Vertical, with the scale's marks (a threshold).
+    var level: FaceCtl? = nil
+    var controls: [FaceCtl] = []
+    /// A slider across the section's foot with a triangle on it (spectral density).
+    var wide: FaceCtl? = nil
+    /// The section shows now.
+    var open = false
 }
 
 /// A point on the display that can be picked and dragged.
@@ -335,6 +356,13 @@ protocol FaceDesign: AnyObject {
     func footer(_ p: FaceParams) -> (left: [SuiteItem], right: [SuiteItem])
     /// One of the face's own keys (`SuiteItem.local`, or a key it drew itself) was pressed.
     func tapLocal(_ code: Int)
+    /// A double tap on the display away from every point: what to add there (sent as
+    /// `FaceEvent.act("ADD", …)`); nil: nothing is added.
+    func add(at: CGPoint, graph: CGRect, p: FaceParams) -> [String: Double]?
+    /// A tap on the display away from every point puts the HUD away.
+    var tapCloses: Bool { get }
+    /// Settings the options menu lists (choices and switches), for the picked HUD (nil: none).
+    func settings(_ hud: Int?, _ p: FaceParams) -> [String]
 }
 
 extension FaceDesign {
@@ -349,6 +377,9 @@ extension FaceDesign {
     func subheader(_ p: FaceParams) -> (left: [SuiteItem], right: [SuiteItem]) { ([], []) }
     func footer(_ p: FaceParams) -> (left: [SuiteItem], right: [SuiteItem]) { ([], []) }
     func tapLocal(_ code: Int) {}
+    func add(at: CGPoint, graph: CGRect, p: FaceParams) -> [String: Double]? { nil }
+    var tapCloses: Bool { suite }
+    func settings(_ hud: Int?, _ p: FaceParams) -> [String] { [] }
 }
 
 // MARK: - Touches in, changes out
@@ -368,6 +399,9 @@ enum FaceEvent: Equatable {
     case reset(String)
     /// The suite header's A / B, its ✕ (closes the window), the output column's Reset.
     case compare, closeWindow, resetMeters
+    /// Something the plug-in does once, with its numbers: "ADD" (a double tap on the display,
+    /// `FaceDesign.add`), "REMOVE" (the bin key, "hud": the picked HUD).
+    case act(String, [String: Double])
 }
 
 /// The face's own state: what is picked, More, the open/close slides, the touch under way.
@@ -390,6 +424,12 @@ final class NativeFaceEngine {
     var hits: [(CGRect, Hit)] = []
     private var drag: Drag?
     private var lastTap: (id: String, time: Double)?
+    /// The last tap on the display's background (a second soon after, close by, adds a point).
+    private var lastGraphTap: (at: CGPoint, time: Double)?
+    /// A point was just added here: the next scene picks it.
+    private var pendingPick: CGPoint?
+    /// The card last drawn has a bin key.
+    private var removable = false
     /// The open card's colour (its HUD's own, else the face's).
     var cardAccent: FaceInk
 
@@ -400,7 +440,11 @@ final class NativeFaceEngine {
         /// (`FaceDesign.tapLocal`).
         case compare, closeWindow, resetMeters, local(Int)
         case ctl(FaceCtl)
-        case chip(String), foot(FaceFoot), listen(String), power(String?), more, close
+        /// A side section's control: dragged up-down or sideways over `travel` points.
+        case drag(FaceCtl, vertical: Bool, travel: CGFloat)
+        /// A side section's level slider, its track from `top` to `bottom`: a press sets it there.
+        case level(FaceCtl, top: CGFloat, bottom: CGFloat)
+        case chip(String), foot(FaceFoot), listen(String), power(String?), more, close, remove
         case hudBody
     }
 
@@ -487,6 +531,7 @@ final class NativeFaceEngine {
         var s = FaceScene()
         let current = design.hud(hudIndex ?? lastHUD, p)
         footRow = !current.foot.isEmpty
+        if let side = current.side { moreOpen = side.open }
         measureHeader(current, p)
         let L = layout(size)
         let k = L.k
@@ -510,6 +555,13 @@ final class NativeFaceEngine {
             s.text(readout, CGPoint(x: rx, y: ry), 13 * k, .regular, FaceTone.ink2, .right)
         }
         nodes = design.draw(&s, graph: L.graph, k: k, p: p, picked: pickedNode)
+        if let at = pendingPick {
+            pendingPick = nil
+            if let i = nodes.indices.min(by: { dist(nodes[$0].at, at) < dist(nodes[$1].at, at) }), dist(nodes[i].at, at) <= 40 * k {
+                pick(nodes[i].hud, node: i)
+                return scene(size, p)
+            }
+        }
         drawNodes(&s, k)
         // The strip and its HUD.
         if L.strip.height > 0.5 {
@@ -639,6 +691,7 @@ final class NativeFaceEngine {
         if let chip = hud.chip, p.has(chip) { w += FaceMetrics.width(Self.shown(p.text(chip)), 12) + 22 }
         if !hud.more.isEmpty { w += 87 }
         if hud.listen != nil { w += hud.more.isEmpty ? 40 : 18 }
+        if hud.remove { w += 30 }
         w += hud.more.isEmpty ? 34 : 8
         headerHUD = hud
         headerNeed = w
@@ -653,8 +706,12 @@ final class NativeFaceEngine {
     }
 
     private func extraWidth(_ hud: FaceHUD, _ L: Layout) -> CGFloat {
-        hud.more.isEmpty ? 0 : 14 + morePitch(hud, L) * CGFloat(hud.more.count - 1) + Self.moreWidth + Self.pad
+        if hud.side != nil { return Self.sideWidth }
+        return hud.more.isEmpty ? 0 : 14 + morePitch(hud, L) * CGFloat(hud.more.count - 1) + Self.moreWidth + Self.pad
     }
+
+    /// A side section's width (design units): the level slider and its scale, three columns.
+    static let sideWidth: CGFloat = 292
 
     private func footColumns(_ hud: FaceHUD) -> Int {
         hud.foot.isEmpty ? 0 : max(1, (hud.foot.count + 1) / 2)
@@ -673,6 +730,7 @@ final class NativeFaceEngine {
             let hh = CGFloat(h) * k
             s.round(CGRect(x: -20 * k, y: glowY - hh / 2, width: L.size.width + 40 * k, height: hh), hh / 2, a.alpha(alpha))
         }
+        removable = hud.remove
         let f = hudFrame(L, hud)
         let c = f.card
         let r = 10 * k
@@ -718,10 +776,17 @@ final class NativeFaceEngine {
             }
             hits.append((CGRect(x: mx - 10 * k, y: c.minY, width: 64 * k, height: 27 * k), .more))
         }
+        // A card with a bin keeps its keys together at its right edge, the side section's too.
+        let keysRight = hud.remove || hud.side != nil
         if let listen = hud.listen, p.has(listen) {
-            let lx = baseRight - (hud.more.isEmpty ? 40 : 102) * k
+            let lx = keysRight ? c.maxX - (hud.remove ? 76 : 46) * k : baseRight - (hud.more.isEmpty ? 40 : 102) * k
             drawHeadphones(&s, CGPoint(x: lx, y: hy - 4 * k), k, p.on(listen) ? a : FaceTone.ink2)
             hits.append((CGRect(x: lx - 14 * k, y: c.minY, width: 28 * k, height: 27 * k), .listen(listen)))
+        }
+        if hud.remove {
+            let bx = c.maxX - 46 * k
+            drawBin(&s, CGPoint(x: bx, y: hy - 4 * k), k, FaceTone.ink2)
+            hits.append((CGRect(x: bx - 14 * k, y: c.minY, width: 28 * k, height: 27 * k), .remove))
         }
         // ✕ at the card's right edge.
         let xx = c.maxX - 16 * k, xy = hy - 4 * k
@@ -749,6 +814,9 @@ final class NativeFaceEngine {
                 guard x + 20 * k < c.maxX else { continue }
                 drawControl(&s, ctl, x: x, width: Self.moreWidth * k, top: c.minY, k: k, p: p, clip: wall)
             }
+        }
+        if let side = hud.side, moreT > 0.001 {
+            drawSide(&s, side, c, baseRight: baseRight, hy: hy, k: k, p: p)
         }
         // Foot row: switches and menus, two to a column.
         if !hud.foot.isEmpty {
@@ -779,6 +847,90 @@ final class NativeFaceEngine {
         s.line(FaceGeometry.arc(c, 5.5 * k, from: .pi, to: 2 * .pi, step: 0.2), 1.4 * k, ink)
         s.round(CGRect(x: c.x - 6.8 * k, y: c.y, width: 3.2 * k, height: 5 * k), 1 * k, ink)
         s.round(CGRect(x: c.x + 3.6 * k, y: c.y, width: 3.2 * k, height: 5 * k), 1 * k, ink)
+    }
+
+    /// A bin: lid with its handle, body with two slots.
+    private func drawBin(_ s: inout FaceScene, _ c: CGPoint, _ k: CGFloat, _ ink: FaceInk) {
+        let w = 1.3 * k
+        s.line([CGPoint(x: c.x - 6 * k, y: c.y - 4 * k), CGPoint(x: c.x + 6 * k, y: c.y - 4 * k)], w, ink)
+        s.line([CGPoint(x: c.x - 2 * k, y: c.y - 4 * k), CGPoint(x: c.x - 2 * k, y: c.y - 6 * k),
+                CGPoint(x: c.x + 2 * k, y: c.y - 6 * k), CGPoint(x: c.x + 2 * k, y: c.y - 4 * k)], w, ink)
+        s.line([CGPoint(x: c.x - 4.5 * k, y: c.y - 4 * k), CGPoint(x: c.x - 3.8 * k, y: c.y + 6 * k),
+                CGPoint(x: c.x + 3.8 * k, y: c.y + 6 * k), CGPoint(x: c.x + 4.5 * k, y: c.y - 4 * k)], w, ink)
+        s.line([CGPoint(x: c.x - 1.4 * k, y: c.y - 1.5 * k), CGPoint(x: c.x - 1.4 * k, y: c.y + 3.5 * k)], w, ink)
+        s.line([CGPoint(x: c.x + 1.4 * k, y: c.y - 1.5 * k), CGPoint(x: c.x + 1.4 * k, y: c.y + 3.5 * k)], w, ink)
+    }
+
+    /// The side section, behind a wall at the card's old right edge so it slides out from it.
+    private func drawSide(_ s: inout FaceScene, _ side: FaceSide, _ c: CGRect, baseRight: CGFloat, hy: CGFloat,
+                          k: CGFloat, p: FaceParams) {
+        let a = cardAccent
+        let wall = CGRect(x: baseRight, y: c.minY, width: c.maxX - baseRight, height: c.height)
+        var words = FaceScene()
+        s.fill(CGRect(x: baseRight, y: c.minY + 10 * k, width: max(1, 0.6 * k), height: c.height - 20 * k), FaceTone.hudEdge, clip: wall)
+        let x0 = baseRight + 12 * k
+        words.text(side.title, CGPoint(x: x0, y: hy), 12 * k, .bold)
+        if let r = side.readout, p.has(r) {
+            words.text(p.text(r), CGPoint(x: x0 + FaceMetrics.width(side.title, 12 * k, bold: true) + 18 * k, y: hy), 12 * k, .bold, a)
+        }
+        // The level slider: a track down the left, lit from the foot to the thumb, the scale beside it.
+        var left = x0
+        if let lv = side.level, p.has(lv.id) {
+            let top = c.minY + 38 * k, bottom = c.maxY - 12 * k, x = x0 + 8 * k, w = 4 * k
+            let t = CGFloat(min(max(p.norm(lv.id), 0), 1)), y = bottom - (bottom - top) * t
+            s.round(CGRect(x: x - w / 2, y: top, width: w, height: bottom - top), w / 2, FaceTone.track.alpha(0.6), clip: wall)
+            s.round(CGRect(x: x - w / 2, y: y, width: w, height: bottom - y), w / 2, a, clip: wall)
+            s.round(CGRect(x: x - 9 * k, y: y - 1.6 * k, width: 18 * k, height: 3.2 * k), 1.6 * k, FaceTone.thumb, clip: wall)
+            let range = p.range(lv.id)
+            var marks: [[CGPoint]] = []
+            var db = range.upperBound
+            while db >= range.lowerBound - 0.01 {
+                let u = CGFloat((db - range.lowerBound) / (range.upperBound - range.lowerBound))
+                let my = bottom - (bottom - top) * u
+                marks.append([CGPoint(x: x + 8 * k, y: my), CGPoint(x: x + 11 * k, y: my)])
+                words.text(db == 0 ? "0" : String(format: "%.0f", db).replacingOccurrences(of: "-", with: "−"),
+                           CGPoint(x: x + 38 * k, y: my + 3.8 * k), 10.5 * k, .regular, FaceTone.ink2, .right)
+                db -= 12
+            }
+            s.lines(marks, max(0.7, 0.8 * k), FaceTone.ink3, clip: wall)
+            hits.append((CGRect(x: x - 14 * k, y: top - 8 * k, width: 52 * k, height: bottom - top + 16 * k), .level(lv, top: top, bottom: bottom)))
+            left = x0 + 60 * k
+        }
+        let right = c.maxX - 10 * k
+        if let wide = side.wide {
+            // The rings' values as numbers in a row, the wide slider under a rule.
+            let col = (right - left) / CGFloat(max(side.controls.count, 1))
+            for (i, ctl) in side.controls.enumerated() where p.has(ctl.id) {
+                let cx = left + col * (CGFloat(i) + 0.5)
+                words.text(ctl.label, CGPoint(x: cx, y: c.minY + 47 * k), 11 * k, .regular, FaceTone.ink2, .center)
+                words.text(p.text(ctl.id), CGPoint(x: cx, y: c.minY + 66 * k), 12.5 * k, .bold, FaceTone.ink, .center)
+                hits.append((CGRect(x: cx - col / 2, y: c.minY + 32 * k, width: col, height: 42 * k), .drag(ctl, vertical: true, travel: 180 * k)))
+            }
+            s.fill(CGRect(x: left, y: c.minY + 80 * k, width: right - left, height: max(1, 0.6 * k)), FaceTone.hudEdge, clip: wall)
+            if p.has(wide.id) {
+                words.text(wide.label, CGPoint(x: left, y: c.minY + 98 * k), 11.5 * k, .regular, FaceTone.ink)
+                words.text(p.text(wide.id), CGPoint(x: right - 4 * k, y: c.minY + 98 * k), 11.5 * k, .bold, FaceTone.ink, .right)
+                let y = c.minY + 124 * k, h = 2.4 * k, w = right - left - 4 * k
+                let t = CGFloat(min(max(p.norm(wide.id), 0), 1)), at = left + w * t
+                s.round(CGRect(x: left, y: y - h / 2, width: w, height: h), h / 2, FaceTone.track, clip: wall)
+                s.round(CGRect(x: left, y: y - h / 2, width: at - left, height: h), h / 2, a, clip: wall)
+                var tri = DrawLayer(FaceTone.thumb, .fill, clip: wall)
+                tri.strips = [[DrawStripPoint(x: at - 5.5 * k, top: y - 11 * k, bottom: y - 11 * k),
+                               DrawStripPoint(x: at, top: y - 11 * k, bottom: y - 1 * k),
+                               DrawStripPoint(x: at + 5.5 * k, top: y - 11 * k, bottom: y - 11 * k)]]
+                s.shapes.add(tri)
+                hits.append((CGRect(x: left - 6 * k, y: c.minY + 84 * k, width: w + 12 * k, height: 50 * k),
+                             .drag(wide, vertical: false, travel: w)))
+            }
+        } else {
+            // Rings, one a column.
+            let col = (right - left) / CGFloat(max(side.controls.count, 1))
+            for (i, ctl) in side.controls.enumerated() {
+                let x = left + col * CGFloat(i) + (col - 60 * k) / 2
+                drawControl(&s, ctl, x: x, width: 60 * k, top: c.minY + 18 * k, k: k, p: p, clip: wall)
+            }
+        }
+        s.texts += words.texts.filter { $0.at.x > baseRight + 4 * k && $0.at.x < c.maxX }
     }
 
     func drawControl(_ s: inout FaceScene, _ ctl: FaceCtl, x: CGFloat, width: CGFloat, top: CGFloat,
@@ -875,6 +1027,21 @@ final class NativeFaceEngine {
                 }
                 drag = Drag(hit: h, node: nil, start: pt, startX: p.norm(c.id), startY: 0, id: [c.id])
                 return events + [.begin(c.id)]
+            case .drag(let c, _, _):
+                var events: [FaceEvent] = []
+                if let last = lastTap, last.id == c.id, time - last.time < 0.3 {
+                    lastTap = nil
+                    events.append(.reset(c.id))
+                } else {
+                    lastTap = (c.id, time)
+                }
+                drag = Drag(hit: h, node: nil, start: pt, startX: p.norm(c.id), startY: 0, id: [c.id])
+                return events + [.begin(c.id)]
+            case .level(let c, let top, let bottom):
+                // The thumb jumps to the press, then follows the finger.
+                let t = Double(min(max((bottom - pt.y) / max(bottom - top, 1), 0), 1))
+                drag = Drag(hit: .drag(c, vertical: true, travel: bottom - top), node: nil, start: pt, startX: t, startY: 0, id: [c.id])
+                return [.begin(c.id), .set(c.id, t)]
             default:
                 drag = Drag(hit: h, node: nil, start: pt, startX: 0, startY: 0, id: [])
                 return []
@@ -891,14 +1058,25 @@ final class NativeFaceEngine {
                         startY: n.dragY.map { p.norm($0) } ?? 0, id: ids)
             return ids.map { .begin($0) }
         }
+        // A second tap soon after, close by, on the display's background adds a point there.
+        if L.graph.contains(pt) {
+            if let last = lastGraphTap, time - last.time < 0.35, dist(last.at, pt) < 24 * L.k,
+               let fields = design.add(at: pt, graph: L.graph, p: p) {
+                lastGraphTap = nil
+                pendingPick = pt
+                drag = nil
+                return [.act("ADD", fields)]
+            }
+            lastGraphTap = (pt, time)
+        }
         if L.graph.insetBy(dx: -8, dy: -8).contains(pt), let h = design.tapHUD(at: pt, graph: L.graph, p: p) {
             let near = nodes.indices.filter { nodes[$0].hud == h }.min { abs(nodes[$0].at.x - pt.x) < abs(nodes[$1].at.x - pt.x) }
             pick(h, node: near)
             drag = nil
             return []
         }
-        // The suite: a tap on the display away from every point puts the HUD away.
-        if design.suite, L.graph.contains(pt) { pick(nil) }
+        // A tap on the display away from every point puts the HUD away (the suite, an EQ).
+        if design.tapCloses, L.graph.contains(pt) { pick(nil) }
         drag = nil
         return []
     }
@@ -915,6 +1093,10 @@ final class NativeFaceEngine {
             case .slider: t = d.startX + Double(pt.x - d.start.x) / Double((moreOpen ? Self.moreWidth : Self.ctlWidth) * L.k)
             }
             return [.set(c.id, min(max(t, 0), 1))]
+        }
+        if let h = d.hit, case .drag(let c, let vertical, let travel) = h {
+            let moved = vertical ? d.start.y - pt.y : pt.x - d.start.x
+            return [.set(c.id, min(max(d.startX + Double(moved / max(travel, 1)), 0), 1))]
         }
         if let i = d.node, i < nodes.count {
             let n = nodes[i]
@@ -950,7 +1132,8 @@ final class NativeFaceEngine {
         case .tab(let i):
             if i != design.tab { design.selectTab(i); pick(nil) }
             return ends
-        case .ctl: return ends
+        case .ctl, .drag, .level: return ends
+        case .remove: return ends + removePicked()
         case .chip(let id): return ends + [.menu(id, near)]
         case .foot(let f):
             switch f {
@@ -1006,6 +1189,13 @@ final class NativeFaceEngine {
     /// Escape: closes the HUD.
     func dismiss() { pick(nil) }
 
+    /// The bin key, or Delete: the picked point goes (its HUD has a bin).
+    func removePicked() -> [FaceEvent] {
+        guard let h = hudIndex, removable else { return [] }
+        pick(nil)
+        return [.act("REMOVE", ["hud": Double(h)])]
+    }
+
     /// The options menu's Show Every Control: the HUD open with More.
     func showAll() {
         pick(hudIndex ?? lastHUD, node: pickedNode ?? (nodes.isEmpty ? nil : 0))
@@ -1036,7 +1226,7 @@ final class NativeFaceEngine {
             case .foot(let f):
                 if let id = f.menuID { return MenuKey(rect: r, label: p.label(id), kind: .choice(id)) }
                 return nil
-            case .undo, .redo, .prev, .next, .tab, .ctl, .listen, .power, .more, .close, .hudBody,
+            case .undo, .redo, .prev, .next, .tab, .ctl, .drag, .level, .listen, .power, .more, .close, .remove, .hudBody,
                  .compare, .closeWindow, .resetMeters, .local:
                 return nil
             }
@@ -1045,3 +1235,4 @@ final class NativeFaceEngine {
 
     func dist(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(a.x - b.x, a.y - b.y) }
 }
+

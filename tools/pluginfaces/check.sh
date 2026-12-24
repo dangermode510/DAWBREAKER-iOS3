@@ -3,7 +3,6 @@
 #   1. the approved files are byte for byte the approved set (approved.sha256);
 #   2. the app's list of faces is the approved page's list, less CONSOLE E (it keeps its hardware plate);
 #   3. the bridge: the 32 kHz feed, the base64 samples, binding controls to parameters, the page;
-#      PRISM EQ's face state ↔ its patch (Model/PluginFacePrism.swift);
 #   4. the side by side (faces rebuilt since approval, dbface_rebuilt.js REBUILT, are new designs and named, not compared): every face drawn as the approved page draws it and by the app's host from
 #      the same sound, compared pixel by pixel, and what the host page does beyond drawing (PRISM EQ's
 #      state, stepped knobs, the MIDI FX clock, tempo, power) (needs node + playwright; PLUGINFACES_PIXELS=0 skips).
@@ -29,8 +28,9 @@ else echo "FAIL: face list differs from the approved page (< approved, > app)"; 
 grep -q 'PluginFaceDesigns.has(definition) { return AnyView(KitWebFace(instance: self)) }' "$app/Stock/Kit/KitPlugin.swift" \
     && grep -q 'PluginWebFace(instance.definition.name) {' "$app/UI/PluginWebFace.swift" \
     || { echo "FAIL: stock Audio FX don't open on the approved face"; fail=1; }
-grep -q 'AnyView(PrismWebFace(instance: self))' "$app/Stock/PrismEQStock.swift" && grep -q 'PluginWebFace(PrismEQStock.descriptor.displayName) {' "$app/UI/PrismWebFace.swift" \
-    || { echo "FAIL: PRISM EQ doesn't open on its approved face"; fail=1; }
+# PRISM EQ opens on its native face (tools/nativefaces/check.sh draws and drives it).
+grep -q 'AnyView(NativePrismFace(instance: self))' "$app/Stock/PrismEQStock.swift" \
+    || { echo "FAIL: PRISM EQ doesn't open on its native face"; fail=1; }
 for f in "DownshiftStock:DownshiftFaceSource" "RedClipStock:RedClipFaceSource"; do
     grep -q "AnyView(PluginWebFace(.*{ ${f#*:}(self) })" "$app/Stock/${f%:*}.swift" || { echo "FAIL: ${f%:*} doesn't open on its approved face"; fail=1; }
 done
@@ -59,32 +59,6 @@ cp "$here/extras_main.swift" "$work/extras/main.swift"
     "$work/extras/Scales.swift" "$app/Engine/VectorOps.swift" "$app"/Engine/Kit/*.swift "$app/Engine/NoteName.swift" "$app/Engine/ImmersiveLoudnessMeter.swift" \
     "$app/Tests/KitSelfTest.swift" 2>&1 | grep -E 'error' && fail=1
 "$work/extras/check" || fail=1
-mkdir "$work/prism"
-cp "$here/prism_main.swift" "$work/prism/main.swift"
-cat > "$work/prism/stubs.swift" <<'STUB'
-import Foundation
-final class RealtimeLock {
-    private let l = NSLock()
-    func lock() { l.lock() }
-    func unlock() { l.unlock() }
-    func tryLock() -> Bool { l.try() }
-    func withLock<T>(_ body: () throws -> T) rethrows -> T { l.lock(); defer { l.unlock() }; return try body() }
-}
-final class SampleBuffer {
-    let capacity: Int
-    let pointer: UnsafeMutablePointer<Float>
-    init(capacity: Int) { self.capacity = max(capacity, 1); pointer = .allocate(capacity: self.capacity); pointer.initialize(repeating: 0, count: self.capacity) }
-    deinit { pointer.deallocate() }
-}
-enum PanReadout { static func text(_ v: Double) -> String { String(v) } }
-struct ModuleTelemetry { var peakLeft: Float = 0, peakRight: Float = 0, gainReductionDecibels: Float = 0, readout: Float = 0 }
-STUB
-sh "$here/../paramdisplay/lift.sh" "$app" clock > "$work/prism/paramdisplay.swift"
-"$swiftc" -swift-version 5 -module-name PrismFace -o "$work/prism/check" "$work/prism/stubs.swift" "$work/prism/main.swift" \
-    "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/prism/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" \
-    "$app/Engine/PrismEQDSP.swift" "$app/Engine/PrismLinearPhase.swift" "$app/Engine/PrismSpectral.swift" "$app/Engine/Sidechain.swift" \
-    "$app/Model/AudioTrackInput.swift" "$app/Model/PluginFacePrism.swift" 2>&1 | grep -E 'error' && fail=1
-"$work/prism/check" || fail=1
 
 # 4
 if [ "${PLUGINFACES_PIXELS:-1}" != 0 ]; then
