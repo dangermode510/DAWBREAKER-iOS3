@@ -10,13 +10,14 @@ on:
         type: boolean
         default: false
       runner:
-        description: Apple-chip Mac runner (Intel Macs are not used; xcode-27-xlarge is billed per minute)
+        description: Apple-chip Mac runner (Intel Macs are not used; xcode-27-xlarge is billed per minute; self-hosted = your own Mac)
         required: true
         type: choice
         options:
           - xcode-27
           - macos-26
           - xcode-27-xlarge
+          - self-hosted
         default: xcode-27
 
 permissions:
