@@ -30,9 +30,9 @@ jobs:
   archive:
     # Runs only on main of the release repo, started by the owner account or its linked account.
     if: >-
-      (github.repository == 'tabdangerbooking/DAWBREAKER-iOS2' || github.repository == 'tabdanger/DAWBREAKER-iOS')
+      (github.repository == 'dangermode510/DAWBREAKER-iOS3' || github.repository == 'tabdangerbooking/DAWBREAKER-iOS2')
       && github.ref == 'refs/heads/main'
-      && (github.triggering_actor == 'tabdangerbooking' || github.triggering_actor == 'tabdanger')
+      && (github.triggering_actor == 'dangermode510' || github.triggering_actor == 'tabdanger' || github.triggering_actor == 'tabdangerbooking')
     runs-on: ${{ inputs.runner || 'xcode-27' }}
     timeout-minutes: 180
     defaults:
