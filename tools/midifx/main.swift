@@ -263,6 +263,17 @@ do {
     input[0] = ev(0, 0x90, 60, 70)
     let vn = vm.process(frames: frames, host: host(block: 0, recording: false), input: input, inputCount: 1, output: out, capacity: 256)
     check(vn == 1 && out[0].b2 == VelocityModule.mapped(70, scale: 80, offset: 10, curve: 0.5, min: 1, max: 110), "VELOCITY: the face's CURVE is the engine's")
+    // CONTROL: RATE is the rate the CC moves at. At 2 Hz, full depth, one second of sound sends
+    // the top and the bottom of the range twice each (peaks half a second apart).
+    let lfoCC = module(ControlModule.descriptor, ["control.rate": 2, "control.depth": 100, "control.offset": 64])
+    var ccs: [(Int, UInt8)] = []
+    for k in 0..<Int(rate) / frames {
+        let n = lfoCC.process(frames: frames, host: host(block: k, recording: false), input: input, inputCount: 0, output: out, capacity: 256)
+        for i in 0..<n where out[i].b0 == 0xB0 { ccs.append((k * frames + Int(out[i].sampleOffset), out[i].b2)) }
+    }
+    let tops = ccs.filter { $0.1 == 127 }.map(\.0), bottoms = ccs.filter { $0.1 <= 1 }.count
+    let peaks = tops.enumerated().filter { $0.offset == 0 || $0.element - tops[$0.offset - 1] > Int(rate) / 4 }.count
+    check(peaks == 2 && bottoms > 0, "CONTROL: a 2 Hz LFO peaks twice a second (\(peaks) peaks, \(bottoms) at the bottom)")
 
     // The live activity ring: what went in and came out, held notes, the clock.
     let cm = module(ChordModule.descriptor) as! MidiModuleBase

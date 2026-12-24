@@ -34,8 +34,10 @@ grep -q 'AnyView(NativePrismFace(instance: self))' "$app/Stock/PrismEQStock.swif
 for f in "DownshiftStock:DownshiftFaceSource" "RedClipStock:RedClipFaceSource"; do
     grep -q "AnyView(PluginWebFace(.*{ ${f#*:}(self) })" "$app/Stock/${f%:*}.swift" || { echo "FAIL: ${f%:*} doesn't open on its approved face"; fail=1; }
 done
-grep -q 'PluginWebFace(midiModule.displayName) { MidiFaceSource(' "$app/UI/PluginWindowView.swift" \
-    || { echo "FAIL: the MIDI FX don't open on their approved faces"; fail=1; }
+# MIDI FX: native faces (tools/nativefaces/check.sh), the approved web face for the rest (KEYMAP).
+grep -q 'NativeMidiFace(instanceID: instanceID, descriptor: midiModule)' "$app/UI/PluginWindowView.swift" \
+    && grep -q 'PluginWebFace(midiModule.displayName) { MidiFaceSource(' "$app/UI/PluginWindowView.swift" \
+    || { echo "FAIL: the MIDI FX don't open on their faces"; fail=1; }
 if grep -rqE 'SpatialFXMockup|title: "CLASSIC"|"NEW FACE"|showClassic' "$app" --include=*.swift; then echo "FAIL: the old mock-up face or its CLASSIC / NEW FACE keys are back"; fail=1; fi
 grep -q 'd.face = { InstrumentFaces.consoleEChannel($0) }' "$app/Stock/ConsoleE/ConsoleEChannelStock.swift" \
     && ! grep -q 'ConsoleEFaces' "$app/UI/ConsoleEFace.swift" \

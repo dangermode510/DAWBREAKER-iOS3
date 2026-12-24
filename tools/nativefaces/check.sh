@@ -1,6 +1,6 @@
 #!/bin/sh
 # The native plug-in faces (Model/NativeFace*.swift, UI/NativeFaceView.swift) on Linux, no Xcode:
-#   1. every native face (dynamics, spectrum, band, FINISHER and drive families) draws idle (no strip) and with a point picked (strip and HUD under the
+#   1. every native face (dynamics, spectrum, band, FINISHER, drive and MIDI FX families) draws idle (no strip) and with a point picked (strip and HUD under the
 #      display), More widens its HUD to the right at the same height and left edge, Less closes
 #      it, a drag on the first ring or slider moves its parameter inside one begin / end, ✕ closes;
 #      the suite faces (FINISHER's six pages, STEREO SPREAD): every pill, header key, footer
@@ -22,7 +22,7 @@ fail=0
 "$work/nf" "$work" || fail=1
 
 # 2: ids in the faces are the plug-ins' own.
-faces="$app/Model/NativeFacePrism.swift $app/Model/NativeFaceDynamics.swift $app/Model/NativeFaceSpectrum.swift $app/Model/NativeFaceBands.swift $app/Model/NativeFaceFinisher.swift $app/Model/NativeFaceDrive.swift $app/Model/NativeFaceStereo.swift"
+faces="$app/Model/NativeFaceMidi.swift $app/Model/NativeFacePrism.swift $app/Model/NativeFaceDynamics.swift $app/Model/NativeFaceSpectrum.swift $app/Model/NativeFaceBands.swift $app/Model/NativeFaceFinisher.swift $app/Model/NativeFaceDrive.swift $app/Model/NativeFaceStereo.swift"
 for id in $(grep -ho '"[a-z][a-z0-9]*\.[a-zA-Z0-9.]*"' $faces | tr -d '"' | sort -u); do
     if ! grep -rqF "\"$id\"" "$app/Catalog" "$app/Stock" "$app/Engine"; then echo "FAIL: $id is no plug-in's parameter"; fail=1; fi
 done
@@ -36,6 +36,11 @@ echo "parameter ids: checked"
 # The face entry: native first, the web face for the rest.
 grep -q 'if NativeFaces.has(definition.name) { return AnyView(NativeKitFace(instance: self)) }' "$app/Stock/Kit/KitPlugin.swift" \
     || { echo "FAIL: kit plug-ins don't open native faces"; fail=1; }
+
+# The MIDI FX open native faces, KEYMAP stays on its web face.
+grep -q 'if NativeFaces.has(midiModule.displayName) {' "$app/UI/PluginWindowView.swift" \
+    && ! grep -q '"KEYMAP"' "$app/Model/NativeFaceMidi.swift" \
+    || { echo "FAIL: MIDI FX don't open native faces (or KEYMAP left its web face)"; fail=1; }
 
 if [ -n "${NATIVEFACES_PICTURES:-}" ]; then
     mkdir -p "$NATIVEFACES_PICTURES"

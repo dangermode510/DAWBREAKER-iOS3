@@ -276,7 +276,9 @@ func exercise(_ name: String, _ d: FaceDesign, _ p: TestParams, target: (NativeF
     // A ring or slider drag moves its parameter, one begin and one end.
     let card = e.hudFrame(e.layout(open), hud).card
     let first = hud.controls[0]
-    let start = CGPoint(x: card.minX + 16.5 + 44, y: card.minY + 75)
+    _ = e.scene(open, p)
+    let firstRect = e.hits.first { if case .ctl(let c) = $0.1 { return c.id == first.id }; return false }?.0
+    let start = firstRect.map { CGPoint(x: $0.midX, y: card.minY + 75) } ?? CGPoint(x: card.minX + 16.5 + 44, y: card.minY + 75)
     let before = p.norm(first.id)
     _ = e.scene(open, p)
     var ev = e.press(start, size: open, p: p, time: 5)
@@ -854,6 +856,150 @@ do {
     check(e.hudIndex == PrismFace.outputHUD, "PRISM EQ: the meter opens Output")
     _ = tapAt(CGPoint(x: L.graph.minX + 300, y: L.graph.maxY - 20))
     check(e.hudIndex == nil, "PRISM EQ: a tap on the graph puts the card away")
+}
+
+
+// The MIDI FX faces: the plug-ins' rules stood in for by the same formulas (Catalog/Modules/
+// MidiModules.swift), values as the mock-ups show them.
+func midiParams() -> TestParams {
+    let t = TestParams()
+    func a(_ id: String, _ lo: Double, _ hi: Double, _ v: Double, _ u: String, names: [String]? = nil) {
+        t.p[id] = .init(lo: lo, hi: hi, v: v, unit: u, names: names)
+    }
+    let rates = ["1/32", "1/16", "1/16T", "1/8", "1/8T", "1/4"]
+    a("arp.rate", 0, 5, 1, "", names: rates); a("arp.mode", 0, 4, 0, "", names: ["UP", "DOWN", "UP DOWN", "RANDOM", "AS PLAYED"])
+    a("arp.octaves", 0, 3, 1, "", names: ["1 oct", "2 oct", "3 oct", "4 oct"]); a("arp.gate", 5, 100, 60, "%"); a("arp.latch", 0, 1, 1, "on")
+    a("chord.type", 0, 10, 3, "", names: ["MAJ", "MIN", "MAJ7", "MIN7", "DOM7", "SUS2", "SUS4", "DIM", "AUG", "POWER", "OCTAVE"])
+    a("chord.voicing", 0, 2, 0, "", names: ["CLOSE", "OPEN", "DROP 2"]); a("chord.scale", 0, 1, 1, "on")
+    a("control.cc", 0, 127, 1, "n"); a("control.rate", 0.05, 20, 1, "Hz"); a("control.shape", 0, 4, 0, "", names: ["SINE", "TRI", "SQUARE", "SAW", "RANDOM"])
+    a("control.depth", 0, 100, 70, "%"); a("control.offset", 0, 127, 64, "n")
+    a("repeat.rate", 0, 5, 1, "", names: rates); a("repeat.count", 1, 16, 8, "n"); a("repeat.decay", 0, 100, 45, "%")
+    a("groove.timing", 0, 60, 14, "ms"); a("groove.velocity", 0, 100, 30, "%"); a("groove.chance", 0, 100, 92, "%"); a("groove.pitch", 0, 12, 0, "st")
+    a("velocity.scale", 0, 200, 100, "%"); a("velocity.offset", -64, 64, 0, "n"); a("velocity.curve", -1, 1, 0.4, "")
+    a("velocity.min", 1, 127, 12, "n"); a("velocity.max", 1, 127, 120, "n")
+    a("remap.source", 0, 2, 0, "", names: ["CC in", "Aftertouch", "Pitch bend"]); a("remap.in", 0, 127, 1, "n"); a("remap.out", 0, 127, 74, "n")
+    a("remap.add", -127, 127, 0, "n"); a("remap.scale", -200, 200, 100, "%"); a("remap.thru", 0, 1, 0, "on")
+    return t
+}
+let midiMaths = MidiMaths(
+    arpPattern: { mode, octaves, played, steps in
+        guard mode != 3, !played.isEmpty else { return nil }
+        let order = mode == 4 ? played : played.sorted()
+        let total = order.count * max(1, octaves)
+        return (0..<steps).map { st in
+            let k: Int
+            switch mode {
+            case 1: k = (total - 1) - (st % total)
+            case 2: let span = max(1, total * 2 - 2), x = st % span; k = x < total ? x : span - x
+            default: k = st % total
+            }
+            return order[k % order.count] + 12 * (k / order.count)
+        }
+    },
+    chord: { root, type, voicing, _ in
+        let shapes: [[Int]] = [[0, 4, 7], [0, 3, 7], [0, 4, 7, 11], [0, 3, 7, 10], [0, 4, 7, 10], [0, 2, 7], [0, 5, 7], [0, 3, 6], [0, 4, 8], [0, 7], [0, 12]]
+        return shapes[type].indices.map { k in
+            var pitch = root + shapes[type][k]
+            if voicing == 1 && k % 2 == 1 { pitch += 12 }
+            if voicing == 2 && k == 1 { pitch -= 12 }
+            return pitch
+        }
+    },
+    lfo: { shape, p in
+        switch shape {
+        case 1: return p < 0.5 ? p * 4 - 1 : 3 - p * 4
+        case 2: return p < 0.5 ? 1 : -1
+        case 3: return p * 2 - 1
+        default: return sin(p * 2 * .pi)
+        }
+    },
+    ccValue: { lfo, center, depth in max(0, min(127, Int((center + lfo * 63.5 * depth / 100).rounded()))) },
+    decayed: { v, decay in max(1, Int(Double(v) * (1 - decay / 100 * 0.5))) },
+    humanized: { v, r, amount in max(1, min(127, v + Int(r * amount / 100 * 64))) },
+    velocity: { played, p in
+        var v = Double(played) / 127
+        let c = p.value("velocity.curve")
+        v = c >= 0 ? pow(v, 1 / (1 + c * 3)) : pow(v, 1 - c * 3)
+        let out = max(Int(p.value("velocity.min")), min(Int(p.value("velocity.max")), Int((v * 127 * p.value("velocity.scale") / 100 + p.value("velocity.offset")).rounded())))
+        return max(1, min(127, out))
+    },
+    remap: { v, add, scale in max(0, min(127, Int(((Double(v) + add) * scale / 100).rounded()))) })
+
+/// A tap at the open face's size.
+func tapOpen(_ e: NativeFaceEngine, _ p: TestParams, _ at: CGPoint, _ time: inout Double) -> [FaceEvent] {
+    _ = e.scene(open, p)
+    time += 1
+    let a = e.press(at, size: open, p: p, time: time)
+    let b = e.release(at, size: open, p: p)
+    e.step(1)
+    _ = e.scene(open, p)
+    return a + b
+}
+for name in MidiFaces.names {
+    guard let d = MidiFaces.make(name, maths: midiMaths) else { check(false, name + " has no face"); continue }
+    let p = midiParams()
+    let file = name == "ARPEGGIATOR" ? "09-ARPEGGIATOR" : name
+    if name == "CHORD" {
+        // A bare card: a header and a foot row, nothing to drag in it.
+        let e = NativeFaceEngine(design: d)
+        e.reduceMotion = true
+        var s = e.scene(idle, p)
+        try! JSONSerialization.data(withJSONObject: json(s, idle)).write(to: URL(fileURLWithPath: "\(outDir)/\(file)-idle.json"))
+        _ = e.scene(open, p)
+        check(e.nodes.count == 4, "CHORD: MIN7 on A3 shows four notes (\(e.nodes.count))")
+        let pt = e.nodes[2].at   // C4, as the mock-up picks
+        _ = e.press(pt, size: open, p: p, time: 0); _ = e.release(pt, size: open, p: p); e.step(1)
+        check(e.hudIndex == 0, "CHORD: a note opens the Chord card")
+        s = e.scene(open, p)
+        let card = e.hudFrame(e.layout(open), d.hud(0, p)).card
+        check(card.height < 80, "CHORD: the card is only its header and foot row (\(card.height))")
+        try! JSONSerialization.data(withJSONObject: json(s, open)).write(to: URL(fileURLWithPath: "\(outDir)/\(file)-open.json"))
+        // In key switches from its foot key.
+        _ = e.scene(open, p)
+        let keys = e.hits.filter { if case .foot(.toggle("chord.scale", _)) = $0.1 { return true }; return false }.map(\.0)
+        if let r = keys.first {
+            var time = 3.0
+            let ev = tapOpen(e, p, centre(r), &time)
+            check(ev.contains(.setValue("chord.scale", 0)), "CHORD: In key switches off from the card")
+        } else { check(false, "CHORD: the card has In key") }
+        continue
+    }
+    exercise(file, d, p, target: { L in
+        var sc = FaceScene()
+        let nodes = d.draw(&sc, graph: L.graph, k: L.k, p: p, picked: nil)
+        let pick = ["ARPEGGIATOR": 6, "REPEAT": 3, "CONTROL": 1, "VELOCITY": 1, "GROOVE": 0, "REMAP": 0][name] ?? 0
+        return nodes[min(pick, nodes.count - 1)].at
+    }, allowsNoPoint: false)
+    var sc = FaceScene()
+    let nodes = d.draw(&sc, graph: CGRect(x: 17, y: 80, width: 892, height: 380), k: 1, p: p, picked: nil)
+    check(!nodes.isEmpty && nodes.allSatisfy { n in [n.dragX, n.dragY].compactMap { $0 }.allSatisfy(p.has) }, name + ": every point drags settings it has")
+}
+// The roll follows the plug-in: ARPEGGIATOR's 2 octaves of A minor at 1/16 is 16 steps of six notes.
+do {
+    let d = MidiFaces.make("ARPEGGIATOR", maths: midiMaths) as! ArpFace
+    let p = midiParams()
+    check(d.pattern(p) == [57, 60, 64, 69, 72, 76, 57, 60, 64, 69, 72, 76, 57, 60, 64, 69], "ARPEGGIATOR: UP over 2 octaves (\(d.pattern(p)))")
+    d.feed.heldIn = [60, 63, 67]
+    p.p["arp.octaves"]!.v = 0; p.p["arp.mode"]!.v = 1; p.p["arp.rate"]!.v = 3
+    check(d.pattern(p) == [67, 63, 60, 67, 63, 60, 67, 63], "ARPEGGIATOR: held C minor, DOWN at 1/8 (\(d.pattern(p)))")
+    check(MidiRoll.rows(for: [60, 63, 67]).count >= 12 && MidiRoll.rows(for: [60, 63, 67]).contains(63), "ARPEGGIATOR: a black key gives every key a row")
+    // REMAP: a tap on a row picks it.
+    let r = MidiFaces.make("REMAP", maths: midiMaths)!
+    let q = midiParams()
+    let e = NativeFaceEngine(design: r)
+    _ = e.scene(open, q)
+    let rows = e.hits.compactMap { rect, h -> (CGRect, Int)? in if case .local(let c) = h { return (rect, c) }; return nil }
+    check(rows.count == 6, "REMAP: three sources and three destinations to tap (\(rows.count))")
+    if let cc7 = rows.first(where: { $0.1 == RemapFace.leftCode + 1 }) {
+        var time = 1.0
+        let ev = tapOpen(e, q, centre(cc7.0), &time)
+        check(ev.contains(.setValue("remap.in", 7)), "REMAP: tapping CC 07 makes it the source (\(ev))")
+    }
+    if let cc10 = rows.first(where: { $0.1 == RemapFace.rightCode }) {
+        var time = 2.0
+        let ev = tapOpen(e, q, centre(cc10.0), &time)
+        check(ev.contains(.setValue("remap.out", 10)), "REMAP: tapping CC 10 makes it the destination")
+    }
 }
 
 print(bad == 0 ? "native faces: passed" : "native faces: \(bad) failed")

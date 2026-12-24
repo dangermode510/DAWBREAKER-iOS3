@@ -67,6 +67,9 @@ protocol PluginFaceSource: AnyObject {
     func faceMenu(in session: Session?) -> [UIMenuElement]
     /// Reset to Default in one step; false: the face sets every parameter to its default.
     func faceResetAll() -> Bool
+    /// A MIDI FX's notes and controllers lately, written into its native face's feed; true when
+    /// anything moved since the last call.
+    func faceMidi(_ feed: MidiFaceFeed) -> Bool
 }
 
 extension PluginFaceSource {
@@ -89,6 +92,7 @@ extension PluginFaceSource {
     func faceText(_ id: String, _ value: Double) -> String? { nil }
     func faceMenu(in session: Session?) -> [UIMenuElement] { [] }
     func faceResetAll() -> Bool { false }
+    func faceMidi(_ feed: MidiFaceFeed) -> Bool { false }
 }
 
 // MARK: Kit Audio FX
@@ -399,4 +403,91 @@ final class MidiFaceSource: PluginFaceSource {
     }
     func faceEnd() { session?.endGesture(label: label) }
     func faceSlot(in session: Session) -> UUID? { instanceID }
+
+    // The native face (Model/NativeFaceMidi.swift).
+
+    func nativeDesign() -> FaceDesign? { MidiFaces.make(descriptor.displayName, maths: maths) }
+
+    /// The plug-ins' own rules for their faces; CHORD's In key snaps into the song's key.
+    private var maths: MidiMaths {
+        MidiMaths(
+            arpPattern: { mode, octaves, played, steps in ArpModule.pattern(mode: mode, octaves: octaves, played: played, steps: steps) },
+            chord: { [weak session] root, type, voicing, inKey in
+                let mask: UInt16 = inKey ? MainActor.assumeIsolated { session?.project.key.mask ?? 0 } : 0
+                return ChordModule.chord(root: root, type: type, voicing: voicing, mask: mask)
+            },
+            lfo: { shape, phase in
+                var l = LFO()
+                l.shape = LFO.Shape(rawValue: shape) ?? .sine
+                return Double(l.peek(phaseOffset: Float(phase)))
+            },
+            ccValue: { lfo, center, depth in ControlModule.value(Float(lfo), center: Float(center), depth: Float(depth)) },
+            decayed: { v, decay in Int(RepeatModule.decayed(UInt8(max(1, min(127, v))), decay: Float(decay))) },
+            humanized: { v, r, amount in GrooveModule.humanized(v, Float(r), amount: Float(amount)) },
+            velocity: { v, p in
+                Int(VelocityModule.mapped(v, scale: Float(p.value("velocity.scale")), offset: Float(p.value("velocity.offset")),
+                                          curve: Float(p.value("velocity.curve")), min: Int(p.value("velocity.min").rounded()),
+                                          max: Int(p.value("velocity.max").rounded())))
+            },
+            remap: { v, add, scale in Int(RemapModule.mapped(v, add: Float(add), scale: Float(scale))) })
+    }
+
+    /// Readouts as the face shows them: whole numbers for controller numbers and counts, units
+    /// where the plug-in's own readout has none.
+    func faceText(_ id: String, _ v: Double) -> String? {
+        let n = Int(v.rounded())
+        let signed = n > 0 ? "+\(n)" : "\(n)"
+        switch id {
+        case "control.cc", "control.offset", "repeat.count", "velocity.min", "velocity.max", "remap.in", "remap.out": return "\(n)"
+        case "velocity.offset", "remap.add": return signed
+        case "control.rate": return String(format: "%.2f Hz", v)
+        case "velocity.curve": return n == 0 && abs(v) < 0.05 ? "0.0" : String(format: "%+.1f", v)
+        case "groove.pitch": return n == 0 ? "0 st" : "±\(n) st"
+        case "arp.octaves": return "\(n + 1) oct"
+        case "remap.scale": return String(format: "%+.0f%%", v)
+        case "remap.source": return ["CC in", "Aftertouch", "Pitch bend"][max(0, min(2, n))]
+        default: return nil
+        }
+    }
+
+    private var seen = -1
+
+    func faceMidi(_ feed: MidiFaceFeed) -> Bool {
+        guard let session else { return false }
+        let t = session.engine.publishedTransport
+        var moved = t.playing != feed.playing || (t.playing && abs(session.playheadBeats - feed.beat) > 0.01) || t.tempo != feed.tempo
+        feed.playing = t.playing
+        feed.beat = session.playheadBeats
+        feed.tempo = t.tempo
+        guard let module = session.engine.midiProcessor(for: instanceID) as? MidiModuleBase else { return moved }
+        let a = module.activity
+        let rate = a.sampleRate, now = a.now
+        feed.seconds = Double(now) / rate
+        let total = a.total
+        // Ages grow while anything recent is still on the face.
+        let fresh = feed.notes.contains { $0.age < 3 } || (feed.lastCC.map { $0.age < 0.5 } ?? false)
+        guard total != seen || fresh || !feed.heldIn.isEmpty else { return moved }
+        seen = total
+        let events = a.recent(seconds: 3)
+        var notes: [MidiFaceFeed.Note] = [], pressed: [Int: Int64] = [:], cc: (Int, Double)?
+        for e in events.reversed() {
+            let age = Double(now - e.frame) / rate
+            if e.isNoteOn {
+                if notes.count < 64 { notes.append(.init(pitch: Int(e.data1), velocity: Int(e.data2), out: e.out, age: age)) }
+                if !e.out, pressed[Int(e.data1)] == nil { pressed[Int(e.data1)] = e.frame }
+            } else if e.kind == 0xB0, e.out, cc == nil {
+                cc = (Int(e.data2), age)
+            }
+        }
+        // Held keys in the order they went down (AS PLAYED), the ones pressed earliest first.
+        let held = a.heldPitches(out: false).sorted { (pressed[$0] ?? .min) < (pressed[$1] ?? .min) }
+        let heldOut = a.heldPitches(out: true)
+        moved = moved || held != feed.heldIn || heldOut != feed.heldOut || notes != feed.notes
+            || cc?.0 != feed.lastCC?.value || cc?.1 != feed.lastCC?.age
+        feed.heldIn = held
+        feed.heldOut = heldOut
+        feed.notes = notes
+        feed.lastCC = cc.map { (value: $0.0, age: $0.1) }
+        return moved
+    }
 }

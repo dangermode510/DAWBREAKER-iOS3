@@ -323,6 +323,8 @@ struct FaceNode: Equatable {
     /// The point's own colour (nil: the face's); `dim`: its section is switched off.
     var ink: FaceInk? = nil
     var dim = false
+    /// The design draws the point itself (a note on a piano roll): no dot, still picked and dragged.
+    var drawn = false
 }
 
 
@@ -361,6 +363,9 @@ protocol FaceDesign: AnyObject {
     func add(at: CGPoint, graph: CGRect, p: FaceParams) -> [String: Double]?
     /// A tap on the display away from every point puts the HUD away.
     var tapCloses: Bool { get }
+    /// One of the face's own keys (`FaceScene.localKeys`): what it changes (a MIDI FX's map rows
+    /// pick their controller). The default hands the code to `tapLocal` and changes nothing.
+    func localEvents(_ code: Int, _ p: FaceParams) -> [FaceEvent]
     /// Settings the options menu lists (choices and switches), for the picked HUD (nil: none).
     func settings(_ hud: Int?, _ p: FaceParams) -> [String]
 }
@@ -379,6 +384,7 @@ extension FaceDesign {
     func tapLocal(_ code: Int) {}
     func add(at: CGPoint, graph: CGRect, p: FaceParams) -> [String: Double]? { nil }
     var tapCloses: Bool { suite }
+    func localEvents(_ code: Int, _ p: FaceParams) -> [FaceEvent] { tapLocal(code); return [] }
     func settings(_ hud: Int?, _ p: FaceParams) -> [String] { [] }
 }
 
@@ -504,9 +510,17 @@ final class NativeFaceEngine {
     static let stripHeight: CGFloat = 128
     /// The open HUD has a foot row: the strip grows by its height (set before each scene).
     private var footRow = false
-    private var stripUnits: CGFloat { Self.stripHeight + (footRow ? Self.footHeight : 0) }
+    /// The open HUD has only a header and a foot row (no rings, sliders, More or side): its card
+    /// and strip are that much shorter (set before each scene).
+    private var bare = false
+    private var stripUnits: CGFloat { Self.stripHeight - (bare ? Self.hudHeight - Self.bareHeight : 0) + (footRow ? Self.footHeight : 0) }
     static let hudHeight: CGFloat = 108
     static let footHeight: CGFloat = 30
+    /// A bare HUD's body: its header and a little air above the foot row.
+    static let bareHeight: CGFloat = 40
+
+    private static func isBare(_ hud: FaceHUD) -> Bool { hud.controls.isEmpty && hud.more.isEmpty && hud.side == nil }
+    private static func bodyHeight(_ hud: FaceHUD) -> CGFloat { isBare(hud) ? bareHeight : hudHeight }
 
     func layout(_ size: CGSize) -> Layout {
         if design.suite { return suiteLayout(size) }
@@ -531,6 +545,7 @@ final class NativeFaceEngine {
         var s = FaceScene()
         let current = design.hud(hudIndex ?? lastHUD, p)
         footRow = !current.foot.isEmpty
+        bare = Self.isBare(current)
         if let side = current.side { moreOpen = side.open }
         measureHeader(current, p)
         let L = layout(size)
@@ -555,6 +570,7 @@ final class NativeFaceEngine {
             s.text(readout, CGPoint(x: rx, y: ry), 13 * k, .regular, FaceTone.ink2, .right)
         }
         nodes = design.draw(&s, graph: L.graph, k: k, p: p, picked: pickedNode)
+        for (r, code) in s.localKeys { hits.append((r, .local(code))) }
         if let at = pendingPick {
             pendingPick = nil
             if let i = nodes.indices.min(by: { dist(nodes[$0].at, at) < dist(nodes[$1].at, at) }), dist(nodes[i].at, at) <= 40 * k {
@@ -586,7 +602,7 @@ final class NativeFaceEngine {
     }
 
     func drawNodes(_ s: inout FaceScene, _ k: CGFloat) {
-        for (i, n) in nodes.enumerated() {
+        for (i, n) in nodes.enumerated() where !n.drawn {
             let a = (n.ink ?? design.accent).mix(FaceTone.graph, n.dim ? 0.6 : 0)
             if i == pickedNode && hudIndex != nil {
                 s.dot(n.at, 13 * k, a.alpha(0.18))
@@ -661,7 +677,7 @@ final class NativeFaceEngine {
         let base = baseWidth(hud)
         let extra = extraWidth(hud, L)
         let width = (base + extra * CGFloat(ease(moreT))) * k
-        let height = (Self.hudHeight + (hud.foot.isEmpty ? 0 : Self.footHeight)) * k
+        let height = (Self.bodyHeight(hud) + (hud.foot.isEmpty ? 0 : Self.footHeight)) * k
         // Under the picked point, inside the face.
         let anchor = pickedNode.flatMap { $0 < nodes.count ? nodes[$0].at.x : nil } ?? L.size.width / 2
         let fullBase = base * k
@@ -796,9 +812,11 @@ final class NativeFaceEngine {
         // Header rule.
         s.fill(CGRect(x: c.minX + 9 * k, y: c.minY + 27.5 * k, width: c.width - 18 * k, height: max(1, 0.6 * k)), a.mix(FaceTone.strip, 0.7).alpha(0.9))
 
-        // Controls.
+        // Controls; centred when the foot row makes the card wider than they need.
+        let used = (Self.pad * 2 + Self.column * CGFloat(max(hud.controls.count, 1) - 1) + Self.ctlWidth) * k
+        let lead = max(0, (f.baseWidth - used) / 2)
         for (i, ctl) in hud.controls.enumerated() {
-            let x = c.minX + (Self.pad + Self.column * CGFloat(i)) * k
+            let x = c.minX + lead + (Self.pad + Self.column * CGFloat(i)) * k
             drawControl(&s, ctl, x: x, width: Self.ctlWidth * k, top: c.minY, k: k, p: p)
         }
         // More: behind a wall at the HUD's old right edge.
@@ -820,7 +838,7 @@ final class NativeFaceEngine {
         }
         // Foot row: switches and menus, two to a column.
         if !hud.foot.isEmpty {
-            let y = c.minY + (Self.hudHeight - 6) * k
+            let y = c.minY + (Self.bodyHeight(hud) - 6) * k
             let span = (f.baseWidth - 2 * Self.pad * k)
             let n = hud.foot.count
             let gap = 6 * k
@@ -1149,8 +1167,7 @@ final class NativeFaceEngine {
         case .closeWindow: return ends + [.closeWindow]
         case .resetMeters: return ends + [.resetMeters]
         case .local(let code):
-            design.tapLocal(code)
-            return ends
+            return ends + design.localEvents(code, p)
         case .listen(let id): return ends + [.begin(id), .setValue(id, p.on(id) ? 0 : 1), .end(id)]
         case .power(let id):
             if let id { return ends + [.begin(id), .setValue(id, p.on(id) ? 0 : 1), .end(id)] }

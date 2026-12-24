@@ -360,7 +360,9 @@ final class ControlModule: MidiModuleBase {
     @inline(__always) static func value(_ lfo: Float, center: Float, depth: Float) -> Int {
         max(0, min(127, Int((center + lfo * 63.5 * depth / 100).rounded())))
     }
-    override func changed(_ index: Int) { lfo.set(rateHz: Double(p(I.rate)) / 64, sampleRate: sampleRate); lfo.shape = LFO.Shape(rawValue: step(I.shape)) ?? .sine }
+    /// The LFO steps once every 64 samples (one CC at most each time), so it runs at a 64th of the
+    /// sample rate: RATE in Hz is then the rate the values move at.
+    override func changed(_ index: Int) { lfo.set(rateHz: Double(p(I.rate)), sampleRate: sampleRate / 64); lfo.shape = LFO.Shape(rawValue: step(I.shape)) ?? .sine }
     override func setup() { changed(0) }
     override func render(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
                          output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
@@ -445,6 +447,11 @@ final class GrooveModule: MidiModuleBase {
     private var push = [Int64](repeating: 0, count: 128)     // played pitch → how late its start went out
     private struct Late { var at: Int64 = 0; var b0: UInt8 = 0; var b1: UInt8 = 0; var b2: UInt8 = 0 }
     private static let queueSize = 256
+    /// A start's velocity moved by up to VELOCITY % of 64 either way, for a draw `r` of −1…1. The
+    /// engine and the face's Swung lane both use it.
+    @inline(__always) static func humanized(_ velocity: Int, _ r: Float, amount: Float) -> Int {
+        max(1, min(127, velocity + Int(r * amount / 100 * 64)))
+    }
     private var late = [Late](repeating: Late(), count: GrooveModule.queueSize)
     private var lateCount = 0
     private var absFrame: Int64 = 0
@@ -479,7 +486,7 @@ final class GrooveModule: MidiModuleBase {
             if isNoteOn(e) {
                 if Float.random(in: 0..<100, using: &rng) >= p(I.chance) { map[Int(e.b1)] = -1; continue }
                 let d = jitter > 0 ? Int64.random(in: 0...jitter, using: &rng) : 0
-                let v = max(1, min(127, Int(e.b2) + Int(Float.random(in: -1...1, using: &rng) * p(I.velocity) / 100 * 64)))
+                let v = GrooveModule.humanized(Int(e.b2), Float.random(in: -1...1, using: &rng), amount: p(I.velocity))
                 let shift = step(I.pitch) > 0 ? Int.random(in: -step(I.pitch)...step(I.pitch), using: &rng) : 0
                 let pitch = max(0, min(127, Int(e.b1) + shift))
                 map[Int(e.b1)] = Int16(pitch)

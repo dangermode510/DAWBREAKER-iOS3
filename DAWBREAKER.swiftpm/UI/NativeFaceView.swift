@@ -24,7 +24,7 @@ enum NativeFaces {
     static func has(_ name: String) -> Bool {
         let n = name.uppercased()
         return DynamicsFaces.names.contains(n) || SpectrumFaces.names.contains(n) || BandFaces.names.contains(n)
-            || DriveFaces.names.contains(n) || StereoFaces.names.contains(n) || n == "FINISHER"
+            || DriveFaces.names.contains(n) || StereoFaces.names.contains(n) || MidiFaces.names.contains(n) || n == "FINISHER"
     }
 
     /// The suite faces, which draw their own header in place of the window's title bar.
@@ -118,6 +118,23 @@ struct NativeKitFace: View {
             .background(Color(.sRGB, red: FaceTone.base.r, green: FaceTone.base.g, blue: FaceTone.base.b))
             .accessibilityElement(children: .contain)
             .accessibilityLabel(instance.definition.name)
+    }
+}
+
+/// A stock MIDI FX on its native face (Model/NativeFaceMidi.swift).
+struct NativeMidiFace: View {
+    @EnvironmentObject private var session: Session
+    @Environment(\.windowMover) private var mover
+    let instanceID: UUID
+    let descriptor: MidiProcessorDescriptor
+
+    var body: some View {
+        NativeFaceRepresentable(make: { [session, instanceID, descriptor] in
+            MidiFaceSource(session: session, instanceID: instanceID, descriptor: descriptor)
+        }, session: session, mover: mover)
+            .background(Color(.sRGB, red: FaceTone.base.r, green: FaceTone.base.g, blue: FaceTone.base.b))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(descriptor.displayName)
     }
 }
 
@@ -236,6 +253,8 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
     private weak var barPan: UIPanGestureRecognizer?
     /// A suite face's OUTPUT column and stereo readings, measured from the slot's output.
     private let outputMeter: FaceOutputMeter?
+    /// A MIDI FX face's notes and controllers (nil: not a MIDI FX).
+    private let midiFeed: MidiFaceFeed?
 
     init(source: PluginFaceSource, design: FaceDesign, session: Session) {
         self.source = source
@@ -245,6 +264,7 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
         params.textFor = { [weak source] id, v in MainActor.assumeIsolated { source?.faceText(id, v) } }
         fed = design is FaceFed
         outputMeter = design.suite ? FaceOutputMeter(sampleRate: source.faceRate, capacity: StereoFieldRing.capacity) : nil
+        midiFeed = (design as? MidiFed)?.feed
         inBuf = .allocate(capacity: 2 * StereoFieldRing.capacity)
         outBuf = .allocate(capacity: 2 * StereoFieldRing.capacity)
         super.init(frame: .zero)
@@ -346,6 +366,7 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
             if beat % 6 == 0, let c = source.faceCurve, c != feed.curve { feed.curve = c; dirty = true }
             if beat % 6 == 0, source.faceNote != feed.note { feed.note = source.faceNote; dirty = true }
         }
+        if let midiFeed, source.faceMidi(midiFeed) { dirty = true }
         if history.version != before || source.faceAutomated { dirty = true }
         if dirty || touching > 0 { lastChange = l.timestamp; wake() }
         else if !resting, l.timestamp - lastChange > Self.restAfter {
