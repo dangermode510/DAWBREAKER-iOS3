@@ -122,9 +122,10 @@ private struct FloatingPluginWindow: View {
         // A faceplate fills its window to the edge (the handles lie over the plate's rim).
         let margin = session.pluginPlate(instanceID) == nil ? L.edge : 0
         return VStack(spacing: 0) {
-            // A suite face (FINISHER, STEREO SPREAD) draws its own header: power, presets, A / B,
-            // undo, its options (Tile, Hide, Full Screen) and ✕; its top moves the window.
-            if !NativeFaces.ownsHeader(session.pluginWindowTitle(instanceID)) {
+            // A suite face (FINISHER, STEREO SPREAD) and Q-Sampler draw their own header: power,
+            // presets, A / B, undo, their options (Tile, Hide, Full Screen) and ✕; its top moves
+            // the window.
+            if !Self.faceOwnsHeader(session.pluginWindowTitle(instanceID)) {
                 titleBar(wide: wide, mover)
             }
             content(mover)
@@ -148,6 +149,10 @@ private struct FloatingPluginWindow: View {
         // change while music played.
         .windowShade(corner: corner, opacity: front ? 0.5 : 0.3, radius: front ? 18 : 10, y: 6)
         .accessibilityElement(children: .contain)
+    }
+
+    static func faceOwnsHeader(_ title: String) -> Bool {
+        NativeFaces.ownsHeader(title) || QuickSamplerFace.ownsHeader(title)
     }
 
     @ViewBuilder private func content(_ mover: WindowMover) -> some View {

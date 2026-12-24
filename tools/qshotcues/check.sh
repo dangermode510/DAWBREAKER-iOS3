@@ -33,7 +33,7 @@ status=0
 "$work/check" || status=1
 cd "$app"
 rule() { grep -qF "$2" "$1" || { echo "  FAIL $3 ($1)"; status=1; }; }
-rule Stock/QuickSamplerStock.swift "slicePads: slicePads, pads: pads," "the runtime carries each pad to the voice"
+rule Stock/QuickSamplerStock.swift "slicePads: slicePads, sliceOrder: order, pads: pads," "the runtime carries each pad to the voice"
 rule Stock/QuickSamplerStock.swift "key.3 != runtimeKey.3" "a cue change republishes the runtime"
 rule Stock/QuickSamplerStock.swift "QSHotCues.clearAll(&self)" "a new sound empties the pads"
 rule Engine/QuickSamplerDSP.swift "d(.hotCuesOn, &hotCuesOn); d(.hotCues, &hotCues); d(.cueStartKey, &cueStartKey)" "Hot Cues open with the song"

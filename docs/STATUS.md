@@ -8,6 +8,29 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-24): Q-Sampler's new face
+
+- Q-Sampler has a new graph-first face. In its window the face draws its own top bar: power,
+  help, the sample's name with ‹ › to step presets, A / B, undo and redo, the window options and
+  close. Drag the bar to move the window.
+- Under it: Classic, One Shot, Slice and Recorder, then Hot Cues (and in Slice, Reorder and MIDI),
+  the link box and Snap Zero. Every setting for the mode sits on one row of labelled boxes: tap
+  a box for its menu, drag a number up or down, double-tap it for its default.
+- The waveform has a ruler (seconds, samples or beats with a grid), S and E markers, round fade
+  handles, an amber loop band and numbered slice tags with their keys. A zoom bar under it
+  shows the whole sample with − + and Fit.
+- Slice: tap a slice to open its card beside it with its own Pitch, Fine and Speed, its stretch
+  and Reverse slice.
+- Reorder (Slice): the slices as cards. Drag them into a new order, tap one to hear it, Preview
+  plays the new order, Reset, Cancel or Apply. Apply only changes which key plays which slice:
+  the sample, its markers and its cues stay as they are, and Slices to MIDI follows the new order.
+- Recorder: the take draws itself in red as it comes in, from the real input.
+- The footer opens drawers for Pitch, Filter, Amp, LFO 1, LFO 2 and the Mod Matrix. Each has a
+  graph you can drag (envelope points, the filter's cutoff and resonance, the pitch envelope) and
+  ring knobs; the curves follow how the voice really plays.
+- Hot Cues: bigger pads with Live, Cue Key, Learn MIDI and Clear Cues beside them and the picked
+  pad's settings on the right.
+
 ## What changed (2026-12-24): The delays on their new faces
 
 - ECHO: the repeats drawn as they play, each one quieter by the feedback, with the dashed decay
