@@ -10,12 +10,13 @@ on:
         type: boolean
         default: false
       runner:
-        description: Apple-chip Mac runner (Intel Macs are not used)
+        description: Apple-chip Mac runner (Intel Macs are not used; xcode-27-xlarge is billed per minute)
         required: true
         type: choice
         options:
           - xcode-27
           - macos-26
+          - xcode-27-xlarge
         default: xcode-27
 
 permissions:
