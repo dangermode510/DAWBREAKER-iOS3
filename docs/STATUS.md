@@ -8,6 +8,26 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-24): The delays on their new faces
+
+- ECHO: the repeats drawn as they play, each one quieter by the feedback, with the dashed decay
+  line through them and a time scale under the display. Drag the point up and down for Feedback,
+  left and right for Time. The card has Time, Feedback, Tone and Mix, the sync value on its chip,
+  and Ping pong, which draws the repeats alternating left and right.
+- STEREO DELAY: left and right repeats in two lanes, each at its own time. Drag a lane's point for
+  its time and feedback. The cards have Time L, Time R and Feedback; More adds Width, High cut,
+  Low cut and Output; Link, Sync and Tap sit in the bottom row.
+- MULTI-TAP DESIGNER: one bar per tap at its level, numbered, muted taps dimmed. Drag a bar's tip
+  for its level; tap a bar for Time, Level and Pan, with Tone and Pitch under More and Mute and
+  Sync in the bottom row.
+- TAPGRID: one bar per tap, drawn up or down from the centre line by its pan. Tap a bar for Level,
+  Pan and Tone, with Pitch, Feedback and Time under More and Mute in the bottom row.
+- MULTI-TAP DESIGNER and TAPGRID: tap the display away from the bars for the pattern card: tap
+  count, feedback, mix, feedback tap, low and high cut, sync and grid.
+- SAMPLE DELAY: the left and right signals in two lanes, each moved by its offset in samples. Drag
+  a lane's point to move it. The card has Left and Right; More adds Output; Link, Swap and each
+  side's phase flip sit in the bottom row and show on the waves.
+
 ## What changed (2026-12-24): Meters, DOWNSHIFT and SWINGSHIFT on their new faces
 
 - BPM COUNTER: the tempo in large figures, its confidence at the top right, the input's waveform
