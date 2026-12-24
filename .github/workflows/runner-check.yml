@@ -1,0 +1,26 @@
+name: Runner check
+run-name: Runner check · ${{ inputs.runner }}
+
+# One-minute probe: does GitHub hand this repo a hosted runner of the given kind at all?
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner label to probe
+        required: true
+        type: choice
+        options:
+          - ubuntu-latest
+          - macos-26
+          - xcode-27
+        default: ubuntu-latest
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 3
+    steps:
+      - run: echo "acquired $RUNNER_OS $RUNNER_ARCH"; sw_vers 2>/dev/null || true
