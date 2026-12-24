@@ -174,6 +174,11 @@ struct QSPatch: Codable, Equatable {
     /// Per-slice pitch and time, keyed by the slice's start so inserting a marker does not
     /// move another slice's settings to the wrong sound.
     var slicePads: [QSSlicePadSettings] = []
+    /// REORDER: the slices in key order, by their starts (as `slices`): the first plays on the
+    /// Start Key, the next on the key above, and so on. Empty: key order is time order. The source,
+    /// its markers and every slice's own settings stay as they are; only which key plays which
+    /// slice (and the order Slices to MIDI lays them in) changes.
+    var sliceOrder: [Double] = []
     var displayUnits = QSDisplayUnits.seconds
     var displayStereo = true
     var equalPowerCrossfade = false
@@ -244,6 +249,7 @@ struct QSPatch: Codable, Equatable {
         slicePads = Array(slicePads.filter { s in s.start.isFinite && sliceStarts.contains { abs($0 - s.start) < 1e-9 } }
             .prefix(QSPatch.maxSlices))
         for i in slicePads.indices { slicePads[i].sanitize() }
+        sliceOrder = isReordered ? keyStarts : []
         sliceStartKey = min(max(sliceStartKey, 0), 127)
         hotCues = QSHotCues.sanitized(hotCues)
         cueStartKey = min(max(cueStartKey, 0), 127 - QSHotCues.count + 1)
@@ -285,6 +291,43 @@ struct QSPatch: Codable, Equatable {
         return Array(s.prefix(QSPatch.maxSlices))
     }
 
+    /// The slice starts in key order (REORDER): the saved order's slices that still exist, then any
+    /// slice it doesn't name (added since) in time order. Without an order, `sliceStarts`.
+    var keyStarts: [Double] {
+        let starts = sliceStarts
+        guard !sliceOrder.isEmpty else { return starts }
+        var out: [Double] = []
+        out.reserveCapacity(starts.count)
+        for s in sliceOrder {
+            if let m = starts.first(where: { abs($0 - s) < 1e-9 }), !out.contains(where: { abs($0 - m) < 1e-9 }) { out.append(m) }
+        }
+        for s in starts where !out.contains(where: { abs($0 - s) < 1e-9 }) { out.append(s) }
+        return out
+    }
+
+    /// Per key (Start Key first): the index in time order (`sliceStarts`) of the slice it plays.
+    var keyToSlice: [Int] {
+        let starts = sliceStarts
+        return keyStarts.map { k in starts.firstIndex { abs($0 - k) < 1e-9 } ?? 0 }
+    }
+
+    /// The key index (0 = Start Key) slice `slice` (time order) plays on.
+    func keyIndex(ofSlice slice: Int) -> Int { keyToSlice.firstIndex(of: slice) ?? slice }
+
+    /// Per slice in time order: its key index (`keyIndex(ofSlice:)` for all of them at once).
+    var sliceToKey: [Int] {
+        let keys = keyToSlice
+        var out = Array(0..<keys.count)
+        for (key, slice) in keys.enumerated() where out.indices.contains(slice) { out[slice] = key }
+        return out
+    }
+
+    /// The keys play the slices in an order other than time order.
+    var isReordered: Bool {
+        guard !sliceOrder.isEmpty else { return false }
+        return keyToSlice != Array(0..<sliceStarts.count)
+    }
+
     /// Does the slice starting at `start` play backwards (before the global REVERSE)?
     func sliceReversed(_ start: Double) -> Bool { reversedSlices.contains { abs($0 - start) < 1e-9 } }
 
@@ -297,6 +340,7 @@ struct QSPatch: Codable, Equatable {
         guard old != new else { return }
         for i in slicePads.indices where abs(slicePads[i].start - old) < 1e-9 { slicePads[i].start = new }
         for i in reversedSlices.indices where abs(reversedSlices[i] - old) < 1e-9 { reversedSlices[i] = new }
+        for i in sliceOrder.indices where abs(sliceOrder[i] - old) < 1e-9 { sliceOrder[i] = new }
     }
 
     /// REVERSE SLICE: flips the slice starting at `start`; entries for slices gone are dropped.
@@ -322,6 +366,7 @@ extension QSPatch {
         d(.sliceMode, &sliceMode); d(.sliceSensitivity, &sliceSensitivity); d(.sliceDivision, &sliceDivision)
         d(.sliceCount, &sliceCount); d(.slices, &slices); d(.sliceStartKey, &sliceStartKey); d(.sliceGate, &sliceGate)
         d(.mapToKeys, &mapToKeys); d(.reversedSlices, &reversedSlices); d(.slicePads, &slicePads)
+        d(.sliceOrder, &sliceOrder)
         d(.displayUnits, &displayUnits); d(.displayStereo, &displayStereo)
         d(.equalPowerCrossfade, &equalPowerCrossfade)
         d(.hotCuesOn, &hotCuesOn); d(.hotCues, &hotCues); d(.cueStartKey, &cueStartKey); d(.cuePads, &cuePads)
@@ -606,17 +651,20 @@ final class QSRuntime {
     let sliceReversed: [Bool]
     /// Per-slice pitch/time settings, in the same order as `sliceFrames`.
     let slicePads: [QSSlicePadSettings]
+    /// Per key (Start Key first): which slice it plays (REORDER). Empty: key i plays slice i.
+    let sliceOrder: [Int]
     /// Per Hot Cue pad: where it plays from and to and how it sounds (start -1: an empty pad).
     let pads: [QSPadPlay]
     /// Freeze: the analysed loop and each voice's frozen stream (nil unless the loop is Freeze).
     let freeze: QSFreezeVoices?
 
     init(buffer: ClipBuffer?, sliceFrames: [Int], sliceReversed: [Bool] = [],
-         slicePads: [QSSlicePadSettings] = [], pads: [QSPadPlay] = [], freeze: QSFreezeVoices? = nil) {
+         slicePads: [QSSlicePadSettings] = [], sliceOrder: [Int] = [], pads: [QSPadPlay] = [], freeze: QSFreezeVoices? = nil) {
         self.buffer = buffer
         self.sliceFrames = sliceFrames
         self.sliceReversed = sliceReversed
         self.slicePads = slicePads
+        self.sliceOrder = sliceOrder.count == sliceFrames.count && sliceOrder.allSatisfy({ $0 >= 0 && $0 < sliceFrames.count }) ? sliceOrder : []
         self.pads = pads
         self.freeze = freeze
     }
@@ -1200,8 +1248,11 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         var sliceSound: QSSlicePadSettings? = nil
         if p.mode == .slice {
             guard let slices = runtime?.sliceFrames, !slices.isEmpty else { return }
-            let index = note - p.sliceStartKey
-            guard index >= 0, index < slices.count else { return }
+            let key = note - p.sliceStartKey
+            guard key >= 0, key < slices.count else { return }
+            // REORDER: the key's slice (by default key i plays slice i).
+            var index = key
+            if let order = runtime?.sliceOrder, key < order.count { index = order[key] }
             regionStart = slices[index]
             regionEnd = index + 1 < slices.count ? slices[index + 1] : p.endFrame
             base = 0
@@ -2006,6 +2057,86 @@ struct QSPadSettings: Codable, Equatable {
     }
 }
 
+// MARK: - The face's graphs (the voices' own laws, so a drawing is what plays)
+
+enum QSGraph {
+    /// An envelope stage's level `t` seconds in, as the voice steps it (Native/QSVoice.cpp
+    /// envNext): a straight attack, then decay and release falling to 1 % in their times.
+    static func decay(from a: Double, to b: Double, t: Double, time: Double) -> Double {
+        b + (a - b) * exp(-max(t, 0) / max(time / 4.6, 0.0001))
+    }
+
+    /// The pitch envelope's offset in semitones `t` seconds after the note (the voice's law).
+    static func pitchEnvelope(depth: Double, time: Double, t: Double) -> Double {
+        guard time > 0, depth != 0 else { return 0 }
+        return depth * exp(-max(t, 0) / max(time / 4.6, 0.0001))
+    }
+
+    /// An LFO wave's value (−1 … 1) at `phase` (0 … 1), as the voices make it; `hold` is the
+    /// sample-and-hold / noise value of that step.
+    static func lfo(_ wave: QSWave, phase: Double, hold: Double) -> Double {
+        let ph = phase - floor(phase)
+        switch wave {
+        case .sine: return sin(2 * .pi * ph)
+        case .triangle: return ph < 0.25 ? ph * 4 : (ph < 0.75 ? 2 - ph * 4 : ph * 4 - 4)
+        case .sawUp: return ph * 2 - 1
+        case .sawDown: return 1 - ph * 2
+        case .square: return ph < 0.5 ? 1 : -1
+        case .sampleHold, .noise: return hold
+        }
+    }
+
+    /// The filter's level in dB at `hz` for this type, cutoff and resonance: the voice's TPT
+    /// state-variable filter (k = 2 − 1.96 × resonance; the 24 dB types run a second stage at
+    /// k = √2), worked out exactly at the sample rate. Drive and the LUSH soft clip are level
+    /// shaping, not frequency response, and are not drawn.
+    static func filterDB(_ type: QSFilterType, cutoff: Double, resonance: Double, hz: Double, sampleRate: Double) -> Double {
+        let rate = max(sampleRate, 1)
+        let fc = min(max(cutoff, 20), rate * 0.45), f = min(max(hz, 1), rate * 0.499)
+        let w = tan(Double.pi * f / rate) / tan(Double.pi * fc / rate)
+        func stage(_ k: Double) -> Double {
+            // |H| of LP, HP, BP or notch for s = jw: denominator 1 − w² + j k w.
+            let re = 1 - w * w, im = k * w
+            let den = (re * re + im * im).squareRoot()
+            switch type {
+            case .lp12Lush, .lp24: return 1 / den
+            case .hp12, .hp24: return w * w / den
+            case .bp12: return w / den
+            case .notch: return abs(re) / den
+            }
+        }
+        let k = 2 - 1.96 * min(max(resonance, 0), 1)
+        var g = stage(k)
+        if type == .lp24 || type == .hp24 { g *= stage(1.4142) }
+        return 20 * log10(max(g, 1e-6))
+    }
+}
+
+/// The Recorder's take as it comes in, as peaks (the loudest sample of each `stride` frames,
+/// left and right): the live waveform draws the real input from these. Main thread only.
+struct QSRecordPeaks: Equatable {
+    static let stride = 256
+    private(set) var left: [Float] = []
+    private(set) var right: [Float] = []
+    private(set) var rate = 48_000.0
+
+    /// The take's length the peaks cover.
+    var seconds: Double { Double(left.count * Self.stride) / max(rate, 1) }
+
+    /// Adds the whole strides of `left` / `right` (the take so far) not taken yet.
+    mutating func take(left l: [Float], right r: [Float], rate: Double) {
+        self.rate = rate
+        let full = min(l.count, r.count) / Self.stride
+        guard full > left.count else { return }
+        left.reserveCapacity(full); right.reserveCapacity(full)
+        for i in left.count..<full {
+            var a: Float = 0, b: Float = 0
+            for j in (i * Self.stride)..<((i + 1) * Self.stride) { a = max(a, abs(l[j])); b = max(b, abs(r[j])) }
+            left.append(a); right.append(b)
+        }
+    }
+}
+
 /// A Hot Cue pad as the audio thread plays it (`QSRuntime.pads`, from `QSHotCues.plays`).
 struct QSPadPlay: Equatable {
     var start = -1                  // frame; -1: an empty pad
@@ -2053,15 +2184,17 @@ enum QSSliceMIDI {
         guard p.mode == .slice, !starts.isEmpty, sampleSeconds > 0 else { return [] }
         let tempo = p.followTempo && p.originalTempo > 0 ? p.originalTempo : max(songTempo, 1)
         let beatsPerFraction = sampleSeconds * tempo / 60
-        let origin = starts[0]
+        // Key order (REORDER): each key's slice follows the one before, so the region plays the
+        // slices as reordered; in time order that is the sample as it was cut.
+        var at = 0.0
         var out: [Note] = []
-        for (i, s) in starts.enumerated() {
-            let pitch = p.sliceStartKey + i
+        for (key, i) in p.keyToSlice.enumerated() {
+            let pitch = p.sliceStartKey + key
             guard (0...127).contains(pitch) else { break }
             let e = i + 1 < starts.count ? starts[i + 1] : p.end
-            let start = (s - origin) * beatsPerFraction
-            let length = max((e - s) * beatsPerFraction, 1.0 / 64)
-            out.append(Note(pitch: pitch, startBeats: start, lengthBeats: length))
+            let length = (e - starts[i]) * beatsPerFraction
+            out.append(Note(pitch: pitch, startBeats: at, lengthBeats: max(length, 1.0 / 64)))
+            at += length
         }
         return out
     }

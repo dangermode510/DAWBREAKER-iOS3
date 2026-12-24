@@ -168,6 +168,9 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     @Published private(set) var waitingForSignal = false
     @Published private(set) var inputLevel: Float = 0
     @Published private(set) var recordedSeconds: Double = 0
+    /// The take so far as peaks (left, right), one pair per `QSRecordPeaks.stride` frames: the
+    /// Recorder's live waveform draws these, the real input, as it comes in.
+    @Published private(set) var recordPeaks = QSRecordPeaks()
     @Published var recordThreshold: Double = -40       // dB; "Arm" waits for the input to cross it
     @Published var armed = false
 
@@ -188,7 +191,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     /// What plays: the sample, or its Follow Tempo copy.
     private var playing: ClipBuffer? = nil
     private var runtime: QSRuntime? = nil
-    private var runtimeKey: (ObjectIdentifier?, [Double], [Bool], [QSSlicePadSettings], [QSPadPlay], QSFreezeKey?) = (nil, [], [], [], [], nil)
+    private var runtimeKey: (ObjectIdentifier?, [Double], [Bool], [QSSlicePadSettings], [QSPadPlay], QSFreezeKey?, [Int]) = (nil, [], [], [], [], nil, [])
     /// Runtimes the audio thread may still hold for a moment; released here, not there.
     private var retired: [QSRuntime] = []
     private var loadGeneration = 0
@@ -795,12 +798,13 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         let starts = patch.sliceStarts
         let reversed = starts.map { patch.sliceReversed($0) }
         let slicePads = starts.map { patch.slicePad(at: $0) }
+        let order = patch.isReordered ? patch.keyToSlice : []
         let pads = QSHotCues.plays(patch, frames: frames)
         let params = QSParams(patch, frames: frames)
         let freezeKey = params.loop == .freeze ? QSFreezeKey(params, rate: sampleRate) : nil
-        let key = (playing.map { ObjectIdentifier($0) }, starts, reversed, slicePads, pads, freezeKey)
+        let key = (playing.map { ObjectIdentifier($0) }, starts, reversed, slicePads, pads, freezeKey, order)
         if runtime == nil || key.0 != runtimeKey.0 || key.1 != runtimeKey.1 || key.2 != runtimeKey.2 || key.3 != runtimeKey.3
-            || key.4 != runtimeKey.4 || key.5 != runtimeKey.5 {
+            || key.4 != runtimeKey.4 || key.5 != runtimeKey.5 || key.6 != runtimeKey.6 {
             if let old = runtime {
                 retired.append(old)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
@@ -809,7 +813,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
                 }
             }
             runtime = QSRuntime(buffer: playing, sliceFrames: starts.map { min(max(Int(($0 * Double(frames)).rounded()), 0), max(frames - 1, 0)) },
-                                sliceReversed: reversed, slicePads: slicePads, pads: pads,
+                                sliceReversed: reversed, slicePads: slicePads, sliceOrder: order, pads: pads,
                                 freeze: freezeKey.flatMap { k in playing.flatMap { k.voices($0) } })
             runtimeKey = key
         }
@@ -827,6 +831,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
             guard ok else { self.flashStatus("Microphone access is off (Settings › Privacy)"); return }
             self.recordedL = []; self.recordedR = []
             self.recordedSeconds = 0
+            self.recordPeaks = QSRecordPeaks()
             host.samplerTap.ring.clear()
             host.samplerTap.enabled = true
             self.recording = true
@@ -854,6 +859,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
             self.recordedR.append(contentsOf: UnsafeBufferPointer(start: r + start, count: n - start))
         }
         inputLevel = peak
+        recordPeaks.take(left: recordedL, right: recordedR, rate: rate)
         recordedSeconds = Double(recordedL.count) / rate
         if recordedSeconds >= 300 { stopRecording() }       // five minutes at most
     }
@@ -876,6 +882,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
             flashStatus("Recording failed: \(error.localizedDescription)"); return
         }
         recordedL = []; recordedR = []
+        recordPeaks = QSRecordPeaks()
         let n = (try? FileManager.default.contentsOfDirectory(atPath: QuickSamplerHost.audioFolder.path))?.filter { $0.hasPrefix("QuickSampler-") }.count ?? 1
         setSample(fileName: name, name: "Recording \(n)")
     }
@@ -1024,6 +1031,99 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
                 self.deckWatch = nil
             }
         }
+    }
+
+    // MARK: Reorder (Slice)
+
+    /// REORDER's staged order (slice starts, key order) while its workspace is open; nil when
+    /// closed. Not saved and not undone: nothing changes until Apply.
+    @Published var reorderStage: [Double]? = nil
+    /// The staged card sounding in a preview (its index in `reorderStage`), for the face's light.
+    @Published private(set) var previewCard: Int? = nil
+    private var previewSteps: [DispatchWorkItem] = []
+    /// Notes a preview or audition holds now (let go when it stops).
+    private var previewNotes: Set<Int> = []
+
+    /// Opens REORDER on the order the keys play now.
+    func openReorder() {
+        stopPreview()
+        reorderStage = patch.keyStarts
+    }
+
+    /// Cancel: the staged order goes, the keys keep theirs.
+    func cancelReorder() {
+        stopPreview()
+        reorderStage = nil
+    }
+
+    /// Apply: the staged order becomes the keys' order, one undo step. The source, its markers,
+    /// the cues and every slice's own settings are not touched.
+    func applyReorder() {
+        guard let stage = reorderStage else { return }
+        stopPreview()
+        update("Reorder", { $0.isReordered ? "NEW ORDER" : "TIME ORDER" }) { $0.sliceOrder = stage }
+        reorderStage = nil
+    }
+
+    /// How long slice `start` sounds when played through (its length at the speed it plays).
+    func sliceSeconds(_ start: Double) -> Double {
+        let p = patch
+        let starts = p.sliceStarts
+        guard let i = starts.firstIndex(where: { abs($0 - start) < 1e-9 }), let b = playing ?? sample else { return 0 }
+        let end = i + 1 < starts.count ? starts[i + 1] : p.end
+        return max(end - start, 0) * Double(b.frames) / max(sampleRate, 1) / max(p.slicePad(at: start).time.speed, 0.25)
+    }
+
+    /// Plays slice `start` once on the key it is on now (a card tap, a preview step).
+    private func playSlice(_ start: Double, after delay: Double, card: Int?) {
+        let p = patch
+        guard let key = p.keyStarts.firstIndex(where: { abs($0 - start) < 1e-9 }) else { return }
+        let note = p.sliceStartKey + key
+        guard note <= 127 else { return }
+        let length = sliceSeconds(start)
+        let on = DispatchWorkItem { [weak self] in
+            self?.engine.direct(QSDirect.noteEvent(note, velocity: 100, on: true))
+            self?.previewNotes.insert(note)
+            if let card { self?.previewCard = card }
+        }
+        let off = DispatchWorkItem { [weak self] in
+            self?.engine.direct(QSDirect.noteEvent(note, velocity: 0, on: false))
+            self?.previewNotes.remove(note)
+        }
+        previewSteps += [on, off]
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: on)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay + max(length - 0.002, 0.01), execute: off)
+    }
+
+    /// Plays one slice through (a staged card's tap).
+    func auditionSlice(_ start: Double) {
+        stopPreview()
+        playSlice(start, after: 0, card: nil)
+    }
+
+    /// PREVIEW: the staged order played through once, each slice straight after the one before,
+    /// with the sampler's own sound (its pitch, filter, amp, each slice's settings).
+    func previewReorder() {
+        guard let stage = reorderStage, sample != nil else { return }
+        stopPreview()
+        var at = 0.0
+        for (i, start) in stage.enumerated() {
+            playSlice(start, after: at, card: i)
+            at += sliceSeconds(start)
+        }
+        let done = DispatchWorkItem { [weak self] in self?.previewSteps = []; self?.previewCard = nil }
+        previewSteps.append(done)
+        DispatchQueue.main.asyncAfter(deadline: .now() + at + 0.05, execute: done)
+    }
+
+    func stopPreview() {
+        guard !previewSteps.isEmpty else { return }
+        previewSteps.forEach { $0.cancel() }
+        previewSteps = []
+        previewCard = nil
+        // Whatever the preview held is let go.
+        for note in previewNotes { engine.direct(QSDirect.noteEvent(note, velocity: 0, on: false)) }
+        previewNotes = []
     }
 
     // MARK: Display

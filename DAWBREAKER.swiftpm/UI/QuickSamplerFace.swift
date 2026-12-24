@@ -6,22 +6,26 @@ import UniformTypeIdentifiers
 
 // MARK: - Q-Sampler's face (the plug-in window)
 //
-// Laid out like the Q-Sampler, in the app's flat palette:
+// Graph first, in the face palette (flat charcoal, the wave in the face accent, the loop amber,
+// Hot Cues green, modulation violet):
 //
-//   Classic · One Shot · Slice · Recorder        sample name ⌄        Snap  Zero Crossing ⌄
-//   ┌ waveform: start / end markers, fade handles (top corners), loop band, slice markers ┐
-//   Root Key · Playback Forward / Reverse · Loop · Crossfade · Follow Tempo · Speed
-//   (Slice: Mode, Sensitivity / Division / Slices, Start Key, Gate; Recorder: Record, Arm, Threshold)
-//   Hot Cues: 16 pads on Z X C V / A S D F / Q W E R / 1 2 3 4, LIVE, Cue Key
-//   LFO 1 | LFO 2 | Mod Matrix          Pitch
-//   Filter                               Amp
+//   ⏻ Q-SAMPLER ?            ‹  sample name ⌄  ›                 A / B   ↶  ↷   •••   ✕
+//   Classic  One Shot  Slice  Recorder   [Reorder]  Hot Cues  [MIDI]    Paste a link ↓   Snap Zero  •••
+//   the mode's settings as captioned boxes (Root Key, Tune, Playback, Loop, X-Fade, Follow Tempo,
+//   Sample BPM, Speed; Slice: Slice Mode, its setting, Start Key, Gate, Re-slice, Map to Keys;
+//   Recorder: Record, Arm, Threshold, Input)                                          Stereo ⌄
+//   ┌ the waveform: ruler, start / end markers, fade handles, loop band, slice and cue markers ┐
+//   the whole sample (drag the frame)                                          −  +  Fit
+//   what the sample is (tempo, key, slices)              what a press does here
+//   one workspace: Reorder, an open drawer, or the Hot Cue pads
+//   root key · rate · channels                         Pitch  Filter  Amp  LFO 1  LFO 2  Matrix
 //
-// Every knob is a flat ring (KnobArc + KnobTurn). Drag a marker to move it (Snap keeps
-// it on a zero crossing); in Slice mode double-tap the waveform to add a slice and
-// touch-and-hold a slice marker to remove it (a Hot Cue's flag first, when one is that close;
-// a cue's flag drags like a marker). Drop a sound from the Library on the waveform
-// to replace the sample. Nothing here sits over anything else: the playheads and the
-// marker labels are drawn inside the waveform and take no touches.
+// The header replaces the plug-in window's title bar (it moves the window). Drag a marker to
+// move it (Snap Zero keeps it on a zero crossing); in Slice mode tap a slice for its own pitch,
+// fine, speed and stretch (a card floats beside it, never over its markers), double-tap the
+// waveform to add a slice and touch-and-hold a slice marker to remove it (a Hot Cue's flag first,
+// when one is that close; a cue's flag drags like a marker). Drop a sound from the Library on the
+// waveform to replace the sample.
 //
 // The waveform is drawn the way audio clips are (UI/WaveformPainter.swift, from the sample's
 // peak cache): one min / max / RMS column per device pixel, the samples joined by a line once
@@ -37,53 +41,63 @@ import UniformTypeIdentifiers
 struct QuickSamplerFace: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var sampler: QuickSamplerInstance
-    @State private var lowerTab = 0
+    /// Set in a floating plug-in window: the face draws the window's header itself.
+    @Environment(\.windowMover) private var mover
+    @State private var drawer: QSDrawer? = nil
+    /// Slice mode: the tapped slice's card is open.
+    @State private var sliceCard = false
     @State private var showImporter = false
     @State private var showLinkImporter = false
     /// The part of the sample the waveform shows (zoom), shared with the zoom bar.
     @State private var window = QSWaveWindow()
     @State private var waveGain: CGFloat = 1
 
+    /// A Q-Sampler window's title ("Q-SAMPLER · BASS"): the face draws its own header there.
+    static func ownsHeader(_ windowTitle: String) -> Bool {
+        (windowTitle.components(separatedBy: " · ").first ?? windowTitle).uppercased() == "Q-SAMPLER"
+    }
+
     var body: some View {
-        ScrollView(.vertical) {
-            VStack(spacing: 10) {
-                QSHeader(sampler: sampler, showImporter: $showImporter, showLinkImporter: $showLinkImporter)
-                VStack(spacing: 4) {
-                    QSWaveform(sampler: sampler, window: $window, waveGain: $waveGain)
-                        .frame(height: 190)
-                    QSZoomBar(sampler: sampler, window: $window, waveGain: $waveGain)
-                        .frame(height: 28)
+        GeometryReader { geo in
+            let p = sampler.patch
+            let lower = lowerHeight(p)
+            // The waveform takes what the rows around it leave (never under 180 pt; the face
+            // scrolls rather than shrinking a control).
+            let fixed: CGFloat = (mover == nil ? 0 : 57) + 54 + 66 + 42 + 56 + 44
+            let waveHeight = max(180, geo.size.height - fixed - lower)
+            VStack(spacing: 0) {
+                if let mover {
+                    QSTitleBar(sampler: sampler, mover: mover, showImporter: $showImporter, showLinkImporter: $showLinkImporter)
+                    Rectangle().fill(QSLook.edge).frame(height: 1)
                 }
-                .onChange(of: sampler.sample.map { ObjectIdentifier($0) }) { _ in window = QSWaveWindow(); waveGain = 1 }
-                .onChange(of: window) { sampler.viewSpan = $0.span }       // a pad's arrow nudge follows the zoom
-                QSRegionRow(sampler: sampler)
-                if sampler.patch.mode == .slice { QSSliceTimePanel(sampler: sampler) }
-                QSHotCuePanel(sampler: sampler)
-                if sampler.patch.originalTempo > 0 || sampler.patch.detectedKeyLabel != nil {
-                    HStack(spacing: 12) {
-                        if sampler.patch.originalTempo > 0 { Text(QSFormat.bpm(sampler.patch.originalTempo)) }
-                        if let key = sampler.patch.detectedKeyLabel { Text(key) }
-                        Spacer(minLength: 0)
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        QSHeader(sampler: sampler, sampleMenu: mover == nil, showImporter: $showImporter, showLinkImporter: $showLinkImporter)
+                        Rectangle().fill(QSLook.edge).frame(height: 1)
+                        QSParamRow(sampler: sampler)
+                        VStack(spacing: 8) {
+                            QSWaveform(sampler: sampler, window: $window, waveGain: $waveGain, sliceCard: $sliceCard,
+                                       onLoad: { showImporter = true })
+                                .frame(height: waveHeight)
+                            QSZoomBar(sampler: sampler, window: $window, waveGain: $waveGain)
+                                .frame(height: 34)
+                        }
+                        .onChange(of: sampler.sample.map { ObjectIdentifier($0) }) { _ in window = QSWaveWindow(); waveGain = 1 }
+                        .onChange(of: window) { sampler.viewSpan = $0.span }       // a pad's arrow nudge follows the zoom
+                        lowerArea(p)
                     }
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Hardware.Face.textSecondary)
-                    .accessibilityLabel("Detected sample tempo and key")
+                    .padding(.horizontal, 16).padding(.vertical, 12)
                 }
-                HStack(alignment: .top, spacing: 10) {
-                    QSModulationPanel(sampler: sampler, tab: $lowerTab)
-                    QSPitchPanel(sampler: sampler)
-                }
-                HStack(alignment: .top, spacing: 10) {
-                    QSFilterPanel(sampler: sampler)
-                    QSAmpPanel(sampler: sampler)
-                }
-                QSKeyMap(sampler: sampler)
+                Rectangle().fill(QSLook.edge).frame(height: 1)
+                QSFooter(sampler: sampler, drawer: $drawer)
             }
-            .padding(12)
         }
         .background(Hardware.Face.panel)
         .pluginFace()                        // dark in every Alternate tone
-        .environmentObject(sampler)          // every knob turn is one undo step (QSKnob)
+        .environmentObject(sampler)          // every knob turn is one undo step
+        .onChange(of: sampler.patch.mode) { m in
+            if m != .slice { sampler.cancelReorder(); sliceCard = false }
+        }
         .sheet(isPresented: $showLinkImporter) { QSLinkImport(sampler: sampler) }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.audio], allowsMultipleSelection: false) { result in
             // Brought down from iCloud off the main thread first (Model/FileLoading.swift).
@@ -91,6 +105,30 @@ struct QuickSamplerFace: View {
                 FileLoading.whenLocal([url], bookmark: nil) { ready in if let url = ready.first { sampler.importAndLoad(url) } }
             }
         }
+    }
+
+    /// One workspace under the waveform: Reorder (Slice), an open drawer, the Hot Cue pads, or
+    /// the line that says what the sample is.
+    @ViewBuilder private func lowerArea(_ p: QSPatch) -> some View {
+        if p.mode == .slice, sampler.reorderStage != nil {
+            QSReorderPanel(sampler: sampler)
+        } else if let d = drawer {
+            QSDrawerPanel(sampler: sampler, drawer: d) { drawer = nil }
+        } else if p.hotCuesOn {
+            QSHotCuePanel(sampler: sampler)
+        } else {
+            QSInfoLine(sampler: sampler)
+        }
+    }
+
+    /// About how tall the workspace is, so the waveform gives it room.
+    private func lowerHeight(_ p: QSPatch) -> CGFloat {
+        if p.mode == .slice, let stage = sampler.reorderStage {
+            return 110 + QSReorderPanel.height(count: stage.count, perRow: 8)
+        }
+        if drawer != nil { return 210 }
+        if p.hotCuesOn { return 250 }
+        return 26
     }
 }
 
@@ -107,355 +145,274 @@ enum QSFormat {
     static func bpm(_ v: Double) -> String { v > 0 ? String(format: "%.1f BPM", v) : "– BPM" }
 }
 
-// MARK: - Small controls
-
-/// A virtual knob over one patch value, in the value's own units.
-private struct QSKnob: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    @EnvironmentObject private var sampler: QuickSamplerInstance
-    let label: String
-    let value: Double
-    let range: ClosedRange<Double>
-    let defaultValue: Double
-    var log = false
-    var bipolar = false
-    var whole = false
-    var diameter: CGFloat = 34
-    let format: (Double) -> String
-    let set: (Double) -> Void
-
-    var body: some View {
-        let spec = ParameterSpec(id: ParameterID("qs.knob"), label: label, minimum: range.lowerBound, maximum: range.upperBound,
-                                 defaultValue: defaultValue, unit: .none, taper: log ? .logarithmic : .linear)
-        let n = spec.normalized(value)
-        let origin = bipolar ? 0.5 : 0
-        let change: (Double) -> Void = { m in
-            let v = spec.denormalized(m)
-            set(whole ? v.rounded() : v)
-        }
-        // Flat ring: a thin track, the value arc from its origin and a dot, nothing raised.
-        VStack(spacing: 3) {
-            Text(label.uppercased()).font(.system(size: 8, weight: .bold)).kerning(0.8)
-                .foregroundStyle(Hardware.Face.textSecondary).lineLimit(1)
-            ZStack {
-                KnobArc(from: 0, to: 1).stroke(Hardware.Face.control, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                KnobArc(from: origin, to: n).stroke(Hardware.Face.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                Circle().fill(Hardware.Face.textPrimary).frame(width: 4, height: 4)
-                    .offset(y: -diameter / 2 + 7)
-                    .rotationEffect(.degrees(KnobTurn.angle(n)))
-            }
-            .frame(width: diameter, height: diameter)
-            .contentShape(Circle())
-            .knobTurn(value: n, onBegin: { sampler.beginGesture() }, onChange: change, onEnd: { sampler.endGesture() },
-                      onDoubleTap: { change(spec.normalized(defaultValue)) })
-            Text(format(value)).font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .foregroundStyle(Hardware.Face.textPrimary).lineLimit(1)
-        }
-        .frame(minWidth: 52)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
-        .accessibilityValue(format(value))
-        .accessibilityAdjustableAction { dir in
-            let step = whole ? 1 / max(range.upperBound - range.lowerBound, 1) : 0.02
-            change(min(max(n + (dir == .increment ? step : -step), 0), 1))
-        }
-    }
-}
-
-extension QSKnob {
-    /// A knob over one of Q-Sampler's automatable values: range, curve, default and readout
-    /// from its spec (`QSAuto.specs`), the one map Quick Track and automation read too.
-    init(_ a: QSAuto, label: String, value: Double, bipolar: Bool = false, whole: Bool = false, diameter: CGFloat = 34,
-         set: @escaping (Double) -> Void) {
-        let s = a.spec
-        self.init(label: label, value: value, range: s.minimum...s.maximum, defaultValue: s.defaultValue, log: s.taper == .logarithmic,
-                  bipolar: bipolar, whole: whole, diameter: diameter, format: { s.formatted($0) }, set: set)
-    }
-}
-
-/// A lit / unlit key (power, Sync, Poly, Key Trigger…).
-private struct QSKey: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    let title: String
-    let on: Bool
-    var width: CGFloat? = nil
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title).font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(on ? Hardware.Face.accentInk : Hardware.Face.textPrimary)
-                .lineLimit(1)
-                .padding(.horizontal, 8)
-                .frame(minWidth: width ?? 0, minHeight: 28)
-                .background(RoundedRectangle(cornerRadius: 5).fill(on ? Hardware.Face.accent : Hardware.Face.control))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-}
-
-/// A caption over a pop-up menu's current value (the app-drawn `Menu`).
-private struct QSMenuKey<Items: View>: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    let caption: String
-    let value: String
-    var width: CGFloat = 96
-    @ViewBuilder let items: () -> Items
-
-    var body: some View {
-        VStack(spacing: 3) {
-            if !caption.isEmpty {
-                Text(caption.uppercased()).font(.system(size: 8, weight: .bold)).kerning(0.8).foregroundStyle(Hardware.Face.textSecondary)
-            }
-            Menu {
-                items()
-            } label: {
-                HStack(spacing: 4) {
-                    Text(value).font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.Face.accent).lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.Face.textSecondary)
-                }
-                .frame(width: width, height: 28)
-                .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.Face.control))
-                .contentShape(Rectangle())
-            }
-        }
-    }
-}
-
-/// − value + for whole-number settings (Root Key, Voices, Bend Range, Slices…).
-private struct QSStepper: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    let caption: String
-    let value: String
-    let minus: () -> Void
-    let plus: () -> Void
-
-    var body: some View {
-        VStack(spacing: 3) {
-            Text(caption.uppercased()).font(.system(size: 8, weight: .bold)).kerning(0.8).foregroundStyle(Hardware.Face.textSecondary)
-            HStack(spacing: 0) {
-                step("minus", minus)
-                Text(value).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.Face.accent)
-                    .lineLimit(1).frame(minWidth: 52)
-                step("plus", plus)
-            }
-            .frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.Face.control))
-        }
-    }
-
-    private func step(_ icon: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon).font(.system(size: 10, weight: .bold)).foregroundStyle(Hardware.Face.textPrimary)
-                .frame(width: 28, height: 28).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-/// A titled panel; an optional power key lights the title.
-private struct QSPanel<Content: View>: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    let title: String
-    var power: Bool? = nil
-    var onPower: (() -> Void)? = nil
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                if let power, let onPower {
-                    Button(action: onPower) {
-                        Image(systemName: "power").font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(power ? Hardware.Face.accentInk : Hardware.Face.textSecondary)
-                            .frame(width: 20, height: 20)
-                            .background(Circle().fill(power ? Hardware.Face.accent : Hardware.Face.control))
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(title) \(power ? "on" : "off")")
-                }
-                Text(title).font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(power == false ? Hardware.Face.textSecondary : Hardware.Face.textPrimary)
-                Spacer(minLength: 0)
-            }
-            content()
-                .opacity(power == false ? 0.45 : 1)
-        }
-        .padding(8)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.Face.strip))
-    }
-}
-
-/// Attack / decay / sustain / release drawn as a line, so the knobs' shape reads at a glance.
-private struct QSEnvelopeShape: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    let env: QSEnvelope
-
-    var body: some View {
-        Canvas { ctx, size in
-            let w = size.width, h = size.height
-            let a = CGFloat(min(env.attack, 4)), d = CGFloat(min(env.decay, 4)), r = CGFloat(min(env.release, 4))
-            let total = max(a + d + r + 1, 0.001)
-            let ax = w * a / total, dx = w * d / total, sx = w / total, rx = w * r / total
-            var p = Path()
-            p.move(to: CGPoint(x: 0, y: h))
-            p.addLine(to: CGPoint(x: ax, y: 2))
-            let sy = 2 + (h - 2) * (1 - CGFloat(env.sustain))
-            p.addLine(to: CGPoint(x: ax + dx, y: sy))
-            p.addLine(to: CGPoint(x: ax + dx + sx, y: sy))
-            p.addLine(to: CGPoint(x: min(w, ax + dx + sx + rx), y: h))
-            ctx.stroke(p, with: .color(Hardware.Face.accent), lineWidth: 1.5)
-        }
-        .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.Face.glass))
-        .allowsHitTesting(false)
-    }
-}
-
-// MARK: - Header: modes, sample, snap
+// MARK: - Header: the window's bar, then the modes, the link and the options
 
 extension QSHeader {
-    /// The key a slice plays from: its typing key when mapped to them, else its note.
+    /// The key a slice plays from (its key index: 0 = Start Key): its typing key when mapped to
+    /// them, else its note.
     static func sliceKey(_ p: QSPatch, _ i: Int) -> String {
         p.mapToKeys && i < PadKeys.padLetters.count ? PadKeys.padLetters[i] : NoteName.of(p.sliceStartKey + i)
     }
 }
 
-private struct QSHeader: View {
+/// ⏻ Q-SAMPLER ?   ‹ sample ⌄ ›   A / B  ↶ ↷  •••  ✕ — the plug-in window's bar, drawn by the
+/// face: it moves the window; ‹ › step the factory presets (the sample stays); ⌄ holds the
+/// sample's actions and every preset.
+private struct QSTitleBar: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
-    @SessionRef private var session: Session
+    @EnvironmentObject private var session: Session
+    @ObservedObject var sampler: QuickSamplerInstance
+    let mover: WindowMover
+    @Binding var showImporter: Bool
+    @Binding var showLinkImporter: Bool
+    @State private var presetIndex = -1
+
+    private var instanceID: UUID? {
+        session.track(holding: sampler).flatMap { session.project.track($0)?.instrument?.instanceID }
+    }
+
+    var body: some View {
+        let id = instanceID
+        let on = id.flatMap { session.pluginIsOn($0) } ?? true
+        ZStack {
+            HStack(spacing: 2) {
+                icon("power", size: 17, tint: on ? QSLook.wave : Hardware.Face.textSecondary, label: on ? "Turn Q-Sampler off" : "Turn Q-Sampler on") {
+                    if let id { session.togglePluginOn(id) }
+                }
+                Text("Q-SAMPLER").font(.system(size: 20, weight: .bold)).foregroundStyle(Hardware.Face.textPrimary).lineLimit(1).fixedSize()
+                // ?: what Q-Sampler does and how to use it (Model/PluginHelp.swift).
+                HelpButton(name: "Q-SAMPLER") { [session] in
+                    id.flatMap { session.pluginSource(instance: $0) }.map { PluginHelp.tip($0.0, kind: $0.1) }
+                        ?? HelpTip(title: "Q-Sampler", text: "One-sample instrument: Classic, One Shot, Slice and Recorder, with Hot Cues.")
+                }
+                .padding(.leading, 6)
+                Spacer(minLength: 8)
+                Button { if !WindowMoveLatch.justMoved, let id { session.toggleCompareAB(instance: id) } } label: {
+                    Text("A / B").font(.system(size: 14, weight: .bold)).foregroundStyle(Hardware.Face.textSecondary)
+                        .frame(width: 56, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Compare A and B")
+                icon("arrow.uturn.backward", label: "Undo") { session.undo() }
+                icon("arrow.uturn.forward", label: "Redo") { session.redo() }
+                Menu {
+                    Button { session.tilePluginWindows() } label: { Label("Tile Windows", systemImage: "square.grid.2x2") }
+                    Button { session.tuckPluginWindows() } label: { Label("Hide Windows", systemImage: "arrow.left.and.right") }
+                    Button { if let id { session.togglePluginWindowFullScreen(id) } } label: {
+                        Label("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).foregroundStyle(Hardware.Face.textSecondary)
+                        .frame(width: 48, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Window options")
+                icon("xmark", size: 16, tint: Hardware.Face.textPrimary, label: "Close this plug-in window") {
+                    if let id { session.closePluginWindow(id) }
+                }
+            }
+            // ‹ sample ⌄ ›, centred on the bar.
+            HStack(spacing: 6) {
+                icon("chevron.left", size: 14, label: "Previous preset") { step(-1) }
+                Menu {
+                    Section("Sample") { QSSampleItems(sampler: sampler, showImporter: $showImporter, showLinkImporter: $showLinkImporter) }
+                    if let id { Section("Presets") { PluginPresetItems(instanceID: id) } }
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(sampler.patch.sampleFile == nil ? "No sample loaded" : sampler.patch.sampleName)
+                            .font(.system(size: 17, weight: .semibold)).foregroundStyle(Hardware.Face.textPrimary).lineLimit(1)
+                        Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.Face.textSecondary)
+                    }
+                    .frame(minWidth: 160, maxWidth: 320, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Sample and presets")
+                icon("chevron.right", size: 14, label: "Next preset") { step(1) }
+            }
+            .layoutPriority(-1)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 56)
+        .background(Hardware.Face.panel)
+        .contentShape(Rectangle())
+        // The whole bar moves the window; a tap on a key still presses it (WindowMoveLatch).
+        .simultaneousGesture(mover.gesture(.move))
+        .accessibilityElement(children: .contain)
+    }
+
+    private func icon(_ name: String, size: CGFloat = 15, tint: Color = Hardware.Face.textSecondary, label: String,
+                      _ action: @escaping () -> Void) -> some View {
+        Button { if !WindowMoveLatch.justMoved { action() } } label: {
+            Image(systemName: name).font(.system(size: size, weight: .bold)).foregroundStyle(tint)
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    /// ‹ / ›: the factory presets one by one (the sample stays loaded).
+    private func step(_ by: Int) {
+        guard let id = instanceID else { return }
+        let list = session.stockFactoryPresets(for: id)
+        guard !list.isEmpty else { return }
+        presetIndex = ((presetIndex + by) % list.count + list.count) % list.count
+        session.loadStockFactoryPreset(list[presetIndex], instance: id)
+    }
+}
+
+/// The sample's actions: load one, import a link, find its root key and tempo, map it to C3,
+/// remove it.
+private struct QSSampleItems: View {
     @ObservedObject var sampler: QuickSamplerInstance
     @Binding var showImporter: Bool
     @Binding var showLinkImporter: Bool
 
     var body: some View {
+        Button { showImporter = true } label: { Label("Load Sample…", systemImage: "folder") }
+        Button { showLinkImporter = true } label: { Label("Import Link…", systemImage: "link") }
+        Button("Detect Root Key") { sampler.detectRootKey() }.disabled(sampler.sample == nil)
+        Button("Detect Tempo") { sampler.detectTempoNow() }.disabled(sampler.sample == nil)
+        Button("Map to \(NoteName.of(NoteName.sampleRoot))") {
+            sampler.update("Root Key", { NoteName.of($0.rootKey) }) { $0.rootKey = NoteName.sampleRoot; $0.rootCents = 0; $0.sliceStartKey = 24 }
+        }
+        Button(role: .destructive) { sampler.removeSample() } label: { Label("Remove Sample", systemImage: "trash") }
+            .disabled(sampler.patch.sampleFile == nil)
+    }
+}
+
+/// The modes, Reorder / Hot Cues / MIDI, the link field, Snap Zero and the options.
+struct QSHeader: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject private var session: Session
+    @ObservedObject var sampler: QuickSamplerInstance
+    /// No window bar above (another host): the options carry the sample's actions.
+    let sampleMenu: Bool
+    @Binding var showImporter: Bool
+    @Binding var showLinkImporter: Bool
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { modes; tools }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) { modes }
+                HStack(spacing: 8) { tools }
+            }
+        }
+    }
+
+    @ViewBuilder private var modes: some View {
         let p = sampler.patch
-        HStack(spacing: 10) {
-            HStack(spacing: 2) {
-                ForEach(QSMode.allCases, id: \.rawValue) { m in
-                    Button { sampler.update("Mode", { $0.mode.title }) { $0.choose(m) } } label: {
-                        Text(m.title).font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(p.mode == m ? Hardware.Face.accentInk : Hardware.Face.textPrimary)
-                            .padding(.horizontal, 10).frame(height: 30)
-                            .background(RoundedRectangle(cornerRadius: 5).fill(p.mode == m ? Hardware.Face.accent : Color.clear))
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
+        ForEach(QSMode.allCases, id: \.rawValue) { m in
+            QSPageKey(title: m.title, on: p.mode == m, tint: m == .recorder ? QSLook.record : QSLook.wave, minWidth: 104) {
+                sampler.update("Mode", { $0.mode.title }) { $0.choose(m) }
             }
-            .padding(2)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Hardware.Face.control))
-            Spacer(minLength: 8)
-            Menu {
-                Button("Load Sample…") { showImporter = true }
-                Button("Import Video / Media Link…") { showLinkImporter = true }
-                Button("Detect Root Key") { sampler.detectRootKey() }
-                Button("Detect Tempo") { sampler.detectTempoNow() }
-                Button("Map to \(NoteName.of(NoteName.sampleRoot))") { sampler.update("Root Key", { NoteName.of($0.rootKey) }) { $0.rootKey = NoteName.sampleRoot; $0.rootCents = 0; $0.sliceStartKey = 24 } }
-                Divider()
-                Button("Remove Sample", role: .destructive) { sampler.removeSample() }
-            } label: {
-                HStack(spacing: 6) {
-                    Text(p.sampleFile == nil ? "Drop or load a sample" : p.sampleName)
-                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.Face.accent).lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.Face.textSecondary)
-                }
-                .frame(maxWidth: 320, minHeight: 30)
-                .contentShape(Rectangle())
+        }
+        Spacer().frame(width: 4)
+        if p.mode == .slice {
+            QSPageKey(title: "Reorder", on: sampler.reorderStage != nil, tint: QSLook.mod, minWidth: 96) {
+                sampler.reorderStage == nil ? sampler.openReorder() : sampler.cancelReorder()
             }
-            Spacer(minLength: 8)
-            QSVideoLinkField(sampler: sampler)
-            // MIDI: drag the slices out as a MIDI file onto a track (or tap: a region on this track).
-            if p.mode == .slice, sampler.sample != nil {
-                Button { session.slicesToMIDIRegion(sampler) } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "pianokeys").font(.system(size: 12, weight: .semibold))
-                        Text("MIDI").font(.system(size: 12, weight: .semibold))
-                    }
-                    .foregroundStyle(Hardware.Face.textPrimary)
-                    .padding(.horizontal, 10).frame(height: 30)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.Face.control))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+            .disabled(sampler.sample == nil)
+            .accessibilityLabel(sampler.reorderStage == nil ? "Reorder the slices" : "Close Reorder without applying")
+        }
+        QSPageKey(title: "Hot Cues", on: p.hotCuesOn, tint: QSLook.cue, minWidth: 96) { QSHotCuePanel.toggle(sampler, session: session) }
+            .accessibilityLabel(p.hotCuesOn ? "Turn Hot Cues off" : "Turn Hot Cues on")
+        // MIDI: drag the slices out as a MIDI file onto a track (or tap: a region on this track).
+        if p.mode == .slice, sampler.sample != nil {
+            QSPageKey(title: "MIDI", on: false, minWidth: 80) { session.slicesToMIDIRegion(sampler) }
                 .onDrag {
                     guard let url = sampler.sliceMIDIFile(songTempo: session.project.tempo) else { return NSItemProvider() }
                     return DragPayload(kind: .midiFile, fileURL: url).itemProvider
                 }
                 .accessibilityLabel("Slices to MIDI: tap for a region on this track, drag to place it")
+        }
+    }
+
+    @ViewBuilder private var tools: some View {
+        let p = sampler.patch
+        Spacer(minLength: 8)
+        QSVideoLinkField(sampler: sampler)
+        QSPageKey(title: "Snap Zero", on: p.snapZeroCrossing, minWidth: 116) {
+            sampler.update("Snap Zero", { $0.snapZeroCrossing ? "ON" : "OFF" }) { $0.snapZeroCrossing.toggle() }
+        }
+        .accessibilityLabel(p.snapZeroCrossing ? "Snap to zero crossings is on" : "Snap to zero crossings is off")
+        options(p)
+    }
+
+    private func options(_ p: QSPatch) -> some View {
+        Menu {
+            if sampleMenu {
+                Menu("Sample") { QSSampleItems(sampler: sampler, showImporter: $showImporter, showLinkImporter: $showLinkImporter) }
             }
-            QSMenuKey(caption: "", value: p.snapZeroCrossing ? "Snap: Zero Crossing" : "Snap: Off", width: 150) {
-                Button { sampler.update { $0.snapZeroCrossing = true } } label: {
-                    if p.snapZeroCrossing { MenuCheckedLabel("Zero Crossing") } else { Text("Zero Crossing") }
-                }
-                Button { sampler.update { $0.snapZeroCrossing = false } } label: {
-                    if !p.snapZeroCrossing { MenuCheckedLabel("Off") } else { Text("Off") }
-                }
+            Menu("Functions") {
+                Button("Retune") { sampler.detectRootKey() }
+                Button("Initialize Synth Parameters") { sampler.resetSynthesis() }
+                Button("Re-Analyze Transients and Tempo") { sampler.reanalyze() }
+                Button("Clear Slice Markers") { sampler.update("Clear Slices") { $0.sliceMode = .manual; $0.slices = [] } }
+                Button("Slices to MIDI Region") { session.slicesToMIDIRegion(sampler) }
+                    .disabled(p.mode != .slice || sampler.sample == nil)
+                Button("Import Link…") { showLinkImporter = true }
             }
-            Menu {
-                Menu("Functions") {
-                    Button("Retune") { sampler.detectRootKey() }
-                    Button("Initialize Synth Parameters") { sampler.resetSynthesis() }
-                    Button("Re-Analyze Transients and Tempo") {
-                        sampler.reanalyze()
-                    }
-                    Button("Clear Slice Markers") { sampler.update("Clear Slices") { $0.sliceMode = .manual; $0.slices = [] } }
-                    Button("Slices to MIDI Region") { session.slicesToMIDIRegion(sampler) }
-                        .disabled(p.mode != .slice || sampler.sample == nil)
-                    Button("Import Video / Media Link…") { showLinkImporter = true }
-                }
-                // REVERSE SLICE: each slice by its key, ticked when it plays backwards.
-                if p.mode == .slice, sampler.sample != nil {
-                    Menu("Reverse Slice") {
-                        ForEach(Array(p.sliceStarts.enumerated()), id: \.offset) { i, start in
-                            let title = "\(QSHeader.sliceKey(p, i)) · Slice \(i + 1)"
-                            Button { sampler.update("Reverse Slice") { $0.toggleSliceReverse(start) } } label: {
-                                if p.sliceReversed(start) { MenuCheckedLabel(title) } else { Text(title) }
-                            }
+            // REVERSE SLICE: each slice by its key, ticked when it plays backwards.
+            if p.mode == .slice, sampler.sample != nil {
+                let keyOf = p.sliceToKey
+                Menu("Reverse Slice") {
+                    ForEach(Array(p.sliceStarts.enumerated()), id: \.offset) { i, start in
+                        let title = "\(QSHeader.sliceKey(p, keyOf.indices.contains(i) ? keyOf[i] : i)) · Slice \(i + 1)"
+                        Button { sampler.update("Reverse Slice") { $0.toggleSliceReverse(start) } } label: {
+                            if p.sliceReversed(start) { MenuCheckedLabel(title) } else { Text(title) }
                         }
                     }
                 }
-                Menu("Optimize") {
-                    Button("Normalize (Sample Gain to −1 dB)") { sampler.optimizeSampleGain() }.disabled(sampler.sample == nil)
-                    Button("Trim Silence") { sampler.trimSilence() }.disabled(sampler.sample == nil)
-                }
-                Menu("Loop Crossfade") {
-                    Button { sampler.update { $0.equalPowerCrossfade = false } } label: {
-                        if !p.equalPowerCrossfade { MenuCheckedLabel("Linear Crossfade") } else { Text("Linear Crossfade") }
-                    }
-                    Button { sampler.update { $0.equalPowerCrossfade = true } } label: {
-                        if p.equalPowerCrossfade { MenuCheckedLabel("Equal Power Crossfade") } else { Text("Equal Power Crossfade") }
-                    }
-                }
-                Menu("Display") {
-                    ForEach(QSDisplayUnits.allCases, id: \.rawValue) { units in
-                        Button { sampler.update { $0.displayUnits = units } } label: {
-                            if p.displayUnits == units { MenuCheckedLabel(units.title) } else { Text(units.title) }
-                        }
-                    }
-                    Divider()
-                    Button { sampler.update { $0.displayStereo = false } } label: {
-                        if !p.displayStereo { MenuCheckedLabel("Mono Sum") } else { Text("Mono Sum") }
-                    }
-                    Button { sampler.update { $0.displayStereo = true } } label: {
-                        if p.displayStereo { MenuCheckedLabel("Stereo Channels") } else { Text("Stereo Channels") }
-                    }
-                }
-                Menu("MIDI") {
-                    Button { sampler.update("Map to Keys") { $0.mapToKeys.toggle() } } label: {
-                        if p.mapToKeys { MenuCheckedLabel("Map to Keys") } else { Text("Map to Keys") }
-                    }.disabled(p.mode != .slice)
-                    Button("Map from C1") { sampler.update("Start Key") { $0.sliceStartKey = 24 } }
-                }
-            } label: {
-                Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(Hardware.Face.textPrimary)
-                    .frame(width: 34, height: 30).background(RoundedRectangle(cornerRadius: 5).fill(Hardware.Face.control))
             }
-            .accessibilityLabel("Q-Sampler options")
+            Menu("Optimize") {
+                Button("Normalize (Sample Gain to −1 dB)") { sampler.optimizeSampleGain() }.disabled(sampler.sample == nil)
+                Button("Trim Silence") { sampler.trimSilence() }.disabled(sampler.sample == nil)
+            }
+            Menu("Loop Crossfade") {
+                Button { sampler.update { $0.equalPowerCrossfade = false } } label: {
+                    if !p.equalPowerCrossfade { MenuCheckedLabel("Linear") } else { Text("Linear") }
+                }
+                Button { sampler.update { $0.equalPowerCrossfade = true } } label: {
+                    if p.equalPowerCrossfade { MenuCheckedLabel("Equal Power") } else { Text("Equal Power") }
+                }
+            }
+            Menu("Display") {
+                ForEach(QSDisplayUnits.allCases, id: \.rawValue) { units in
+                    Button { sampler.update { $0.displayUnits = units } } label: {
+                        if p.displayUnits == units { MenuCheckedLabel(units.title) } else { Text(units.title) }
+                    }
+                }
+            }
+            Menu("Channels") { QSChannelItems(sampler: sampler) }
+            Menu("MIDI") {
+                Button { sampler.update("Map to Keys") { $0.mapToKeys.toggle() } } label: {
+                    if p.mapToKeys { MenuCheckedLabel("Map to Keys") } else { Text("Map to Keys") }
+                }.disabled(p.mode != .slice)
+                Button("Map from C1") { sampler.update("Start Key") { $0.sliceStartKey = 24 } }
+            }
+        } label: {
+            Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold))
+                .foregroundStyle(Hardware.Face.textPrimary)
+                .frame(width: 82, height: QSLook.boxHeight)
+                .background(RoundedRectangle(cornerRadius: QSLook.corner).fill(QSLook.box))
+                .overlay(RoundedRectangle(cornerRadius: QSLook.corner).strokeBorder(QSLook.edge, lineWidth: 1))
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Q-Sampler options")
+    }
+}
+
+/// Mono Sum / Stereo Channels (the options' Channels and the Stereo ⌄ over the waveform).
+private struct QSChannelItems: View {
+    @ObservedObject var sampler: QuickSamplerInstance
+
+    var body: some View {
+        let stereo = sampler.patch.displayStereo
+        Button { sampler.update { $0.displayStereo = false } } label: {
+            if !stereo { MenuCheckedLabel("Mono Sum") } else { Text("Mono Sum") }
+        }
+        Button { sampler.update { $0.displayStereo = true } } label: {
+            if stereo { MenuCheckedLabel("Stereo Channels") } else { Text("Stereo Channels") }
         }
     }
 }
@@ -470,6 +427,10 @@ private struct QSWaveform: View {
     @Binding var window: QSWaveWindow
     /// Waveform height zoom (an up / down pinch, ⇧-pinch on a trackpad), shared with Fit.
     @Binding var waveGain: CGFloat
+    /// Slice mode: the tapped slice's card shows (the slice is `sampler.selectedSlice`).
+    @Binding var sliceCard: Bool
+    /// The empty waveform's Load Sample key.
+    let onLoad: () -> Void
     @State private var dragging: Handle? = nil
     @State private var dropTargeted = false
     /// A drag on empty waveform moves through the sample: the window when it began.
@@ -491,19 +452,30 @@ private struct QSWaveform: View {
         GeometryReader { geo in
             let size = geo.size
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 8).fill(Hardware.Face.glass)
-                if let sample = sampler.sample {
+                RoundedRectangle(cornerRadius: 10).fill(Hardware.Face.glass)
+                if sampler.recording {
+                    // The take as it comes in: the real input's peaks, never a drawing of one.
+                    QSRecordWave(peaks: sampler.recordPeaks, waiting: sampler.waitingForSignal, stereo: sampler.patch.displayStereo)
+                        .allowsHitTesting(false)
+                } else if let sample = sampler.sample {
                     QSWaveDrawing(sample: sample, window: window, gain: waveGain, sampleRate: sampler.currentSampleRate, stereo: sampler.patch.displayStereo, units: sampler.patch.displayUnits, tempo: sampler.patch.originalTempo).allowsHitTesting(false)
-                    QSMarkersLayer(patch: sampler.patch, selected: sampler.selectedPad, dragging: dragging, window: window).allowsHitTesting(false)
+                    QSMarkersLayer(patch: sampler.patch, selected: sampler.selectedPad, dragging: dragging, window: window,
+                                   pickedSlice: litSlice).allowsHitTesting(false)
                     QSPlayheadLayer(heads: sampler.playheads, window: window, color: Hardware.Face.textPrimary).allowsHitTesting(false)
-                } else {
-                    VStack(spacing: 6) {
-                        Image(systemName: "waveform").font(.system(size: 28, weight: .light)).foregroundStyle(Hardware.Face.textSecondary)
-                        Text(sampler.patch.mode == .recorder ? "Press Record to sample the input" : "Drag a sound here from the Library, or Load Sample…")
-                            .font(.system(size: 12)).foregroundStyle(Hardware.Face.textSecondary)
+                    if sliceCard, sampler.patch.mode == .slice, sampler.reorderStage == nil {
+                        QSSliceCard(sampler: sampler, window: window, size: size) { sliceCard = false }
                     }
+                } else {
+                    VStack(spacing: 8) {
+                        Text(sampler.patch.mode == .recorder ? "Record a sample" : "Drop a sample here")
+                            .font(.system(size: 20, weight: .semibold)).foregroundStyle(Hardware.Face.textPrimary)
+                        Text(sampler.patch.mode == .recorder ? "Press Record to sample the input, or load audio from Files or the Library."
+                             : "Load audio from Files or Library, or paste your authorized link.")
+                            .font(.system(size: 13)).foregroundStyle(Hardware.Face.textSecondary).multilineTextAlignment(.center)
+                        QSPageKey(title: "Load Sample", on: true, minWidth: 120, action: onLoad).padding(.top, 4)
+                    }
+                    .padding(20)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .allowsHitTesting(false)
                 }
                 if let status = sampler.status {
                     Text(status).font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.amber)
@@ -550,6 +522,7 @@ private struct QSWaveform: View {
                     }
                     .onEnded { _ in trackpadScale = nil; pinchOwner.release(.swiftUI) })
             .onContinuousHover { pointer.follow($0) }
+            .simultaneousGesture(SpatialTapGesture(count: 1).onEnded { e in pickSlice(at: e.location, size: size) })
             .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { e in addSlice(at: e.location.x, width: size.width) })
             .simultaneousGesture(LongPressGesture(minimumDuration: 0.5).sequenced(before: DragGesture(minimumDistance: 0))
                 .onEnded { value in
@@ -597,7 +570,8 @@ private struct QSWaveform: View {
         let w = size.width
         let region = pt.end - pt.start
         var candidates: [(Handle, CGFloat)] = []
-        if p.y < 30 {
+        let top = QSWaveDrawing.rulerHeight
+        if p.y > top - 14 && p.y < top + 24 {
             candidates.append((.fadeIn, abs(p.x - x(pt.start + pt.fadeIn * region, w))))
             candidates.append((.fadeOut, abs(p.x - x(pt.end - pt.fadeOut * region, w))))
         }
@@ -700,6 +674,29 @@ private struct QSWaveform: View {
         }
     }
 
+    /// The slice lit on the waveform: the tapped one while its card shows, the picked card's
+    /// in Reorder.
+    private var litSlice: Int? {
+        guard sampler.patch.mode == .slice, sliceCard || sampler.reorderStage != nil else { return nil }
+        return sampler.selectedSlice
+    }
+
+    /// Slice mode: a tap inside the slices (not on a marker) picks that slice and shows its card;
+    /// a tap outside the start / end markers closes the card.
+    private func pickSlice(at pt: CGPoint, size: CGSize) {
+        let p = sampler.patch
+        guard p.mode == .slice, sampler.sample != nil, size.width > 0, pt.y > QSWaveDrawing.rulerHeight else { return }
+        // A press on a marker, a handle or the open card is theirs.
+        if let h = pick(pt, size: size) { if case .slice = h {} else { return } }
+        if sliceCard, QSSliceCard.frame(p, slice: sampler.selectedSlice, window: window, size: size).contains(pt) { return }
+        let f = fraction(pt.x, size.width)
+        let starts = p.sliceStarts
+        guard f >= p.start, f <= p.end, let i = starts.lastIndex(where: { $0 <= f }) else { sliceCard = false; return }
+        if sliceCard && sampler.selectedSlice == i { return }
+        sampler.selectedSlice = i
+        sliceCard = true
+    }
+
     private func addSlice(at px: CGFloat, width: CGFloat) {
         guard sampler.patch.mode == .slice, sampler.sample != nil, width > 0 else { return }
         let f = sampler.snapped(fraction(px, width))
@@ -727,7 +724,8 @@ private struct QSWaveform: View {
 }
 
 /// The sample's waveform over the shown window, drawn like an audio clip's (one min / max /
-/// RMS column per device pixel from the peak cache, single samples and dots when zoomed in).
+/// RMS column per device pixel from the peak cache, single samples and dots when zoomed in),
+/// under a ruler in the Display units (Samples, Seconds or Beats) with its grid.
 private struct QSWaveDrawing: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Environment(\.displayScale) private var displayScale
@@ -739,9 +737,24 @@ private struct QSWaveDrawing: View {
     var units = QSDisplayUnits.seconds
     var tempo = 0.0
 
+    /// The ruler's band over the wave (caption and numbers); markers start under it.
+    static let rulerHeight: CGFloat = 44
+
     var body: some View {
         SpectralWaveHost(buffer: sample, sampleRate: sampleRate) { mode, spectrum in
             ZStack {
+                Canvas { ctx, size in
+                    guard sample.frames > 0, size.width > 0, size.height > 0 else { return }
+                    QSRuler.draw(&ctx, size: size, units: units, from: window.lo * seconds, to: window.hi * seconds,
+                                 frames: Double(sample.frames), seconds: seconds, tempo: tempo)
+                    let lanes = QSWaveDrawing.lanes(stereo: stereo && sample.wave.stereo, height: size.height)
+                    if lanes.count == 2 {
+                        for (lane, name) in zip(lanes, ["L", "R"]) {
+                            ctx.draw(Text(name).font(.system(size: 9, weight: .bold)).foregroundColor(Hardware.Face.textSecondary),
+                                     at: CGPoint(x: 10, y: lane.mid - lane.half + 8))
+                        }
+                    }
+                }
                 // The wave, drawn by the GPU (Graphics/MetalCanvas.swift).
                 MetalDrawing { size in
                     var list = DrawList<Color>()
@@ -749,56 +762,90 @@ private struct QSWaveDrawing: View {
                     let lanes = QSWaveDrawing.lanes(stereo: stereo && sample.wave.stereo, height: size.height)
                     let px = 1 / max(displayScale, 1)
                     for lane in lanes {
-                        list.fill(CGRect(x: 0, y: lane.mid - px / 2, width: size.width, height: px), Hardware.Face.textSecondary.opacity(0.4))
+                        list.fill(CGRect(x: 0, y: lane.mid - px / 2, width: size.width, height: px), Hardware.Face.textSecondary.opacity(0.35))
+                    }
+                    if lanes.count == 2 {
+                        list.fill(CGRect(x: 0, y: (lanes[0].mid + lanes[1].mid) / 2 - px / 2, width: size.width, height: px), Hardware.Face.divider)
                     }
                     WaveformPainter.add(to: &list, buffer: sample, segments: window.segments(width: Double(size.width), frames: sample.frames),
-                                        lanes: lanes, scale: displayScale, color: Hardware.Face.accent, mode: mode, spectrum: spectrum, amp: { _ in gain })
+                                        lanes: lanes, scale: displayScale, color: QSLook.wave, mode: mode, spectrum: spectrum, amp: { _ in gain })
                     return list
-                }
-                Canvas { ctx, size in
-                    guard sample.frames > 0, size.width > 0, size.height > 0 else { return }
-                    // Bounded ruler labels over the wave.
-                    let count = max(1, min(8, Int(size.width / 100)))
-                    for i in 0...count {
-                        let x = CGFloat(i) * size.width / CGFloat(count)
-                        let f = max(0, min(1, window.fraction(x, width: size.width)))
-                        let seconds = f * Double(sample.frames) / max(sampleRate, 1)
-                        let label: String
-                        switch units {
-                        case .samples: label = "\(Int(f * Double(sample.frames)))"
-                        case .seconds: label = String(format: "%.2fs", seconds)
-                        case .beats: label = tempo > 0 ? String(format: "%.2f b", 1 + seconds * tempo / 60) : "–"
-                        }
-                        ctx.draw(Text(label).font(.system(size: 9, design: .monospaced)).foregroundColor(Hardware.Face.textSecondary),
-                                 at: CGPoint(x: min(size.width - 28, max(28, x)), y: 8))
-                    }
                 }
             }
         }
     }
 
+    private var seconds: Double { Double(sample.frames) / max(sampleRate, 1) }
+
     /// A stereo sample whose sides differ gets a left and a right lane (as audio clips do once
-    /// tall enough); a mono one, one lane. Room is kept at the top for the fade handles.
+    /// tall enough); a mono one, one lane. The ruler keeps the top.
     static func lanes(stereo: Bool, height: CGFloat) -> [WaveLane] {
-        let top: CGFloat = 16, bottom: CGFloat = 4
+        let top = rulerHeight + 8, bottom: CGFloat = 18
         let h = max(height - top - bottom, 2)
         if stereo && h >= RegionWaveformView.splitHeight {
             let lane = h / 2
-            return [WaveLane(channel: 0, mid: top + lane / 2, half: lane / 2 - 1),
-                    WaveLane(channel: 1, mid: top + lane * 1.5, half: lane / 2 - 1)]
+            return [WaveLane(channel: 0, mid: top + lane / 2, half: lane / 2 - 2),
+                    WaveLane(channel: 1, mid: top + lane * 1.5, half: lane / 2 - 2)]
         }
-        return [WaveLane(channel: -1, mid: top + h / 2, half: h / 2 - 1)]
+        return [WaveLane(channel: -1, mid: top + h / 2, half: h / 2 - 2)]
     }
 }
 
-/// Start / end (dimming outside), fade ramps, the loop band, slice lines and Hot Cue flags.
+/// The waveform's ruler: the units' name, numbers on a round step (about one every 110 pt) and
+/// their faint grid lines down through the wave.
+enum QSRuler {
+    /// A round step (1, 2 or 5 × a power of ten) giving about `count` steps over `span`.
+    static func step(span: Double, count: Double) -> Double {
+        guard span > 0, count > 0 else { return 1 }
+        let raw = span / count
+        let p = pow(10, floor(log10(raw)))
+        for m in [1.0, 2.0, 5.0, 10.0] where m * p >= raw { return m * p }
+        return 10 * p
+    }
+
+    static func draw(_ ctx: inout GraphicsContext, size: CGSize, units: QSDisplayUnits, from: Double, to: Double,
+                     frames: Double, seconds: Double, tempo: Double) {
+        let toUnits: (Double) -> Double
+        let caption: String
+        switch units {
+        case .samples: toUnits = { $0 / max(seconds, 1e-9) * frames }; caption = "SAMPLES"
+        case .seconds: toUnits = { $0 }; caption = "SECONDS"
+        case .beats where tempo > 0: toUnits = { $0 * tempo / 60 }; caption = "BEATS"
+        case .beats: toUnits = { $0 }; caption = "SECONDS · NO TEMPO"
+        }
+        ctx.draw(Text(caption).font(.system(size: 9, weight: .bold)).foregroundColor(Hardware.Face.textSecondary),
+                 at: CGPoint(x: 12, y: 12), anchor: .leading)
+        let a = toUnits(from), b = toUnits(to)
+        guard b > a else { return }
+        let st = step(span: b - a, count: max(2, Double(size.width) / 110))
+        let first = ceil(a / st) * st
+        let decimals = st >= 1 ? (units == .seconds && st < 10 ? 1 : 0) : Int(ceil(-log10(st)))
+        var v = first
+        var n = 0
+        while v <= b + st * 1e-6, n < 64 {
+            let x = CGFloat((v - a) / (b - a)) * size.width
+            ctx.fill(Path(CGRect(x: x.rounded() - 0.5, y: QSWaveDrawing.rulerHeight, width: 1, height: size.height - QSWaveDrawing.rulerHeight)),
+                     with: .color(Hardware.Face.divider.opacity(0.55)))
+            let shown = units == .beats && tempo > 0 ? v + 1 : v
+            let label = String(format: "%.\(decimals)f", shown)
+            ctx.draw(Text(label).font(.system(size: 10, design: .monospaced)).foregroundColor(Hardware.Face.textSecondary),
+                     at: CGPoint(x: min(max(x, 14), size.width - 14), y: 32))
+            v += st; n += 1
+        }
+    }
+}
+
+/// Start / end (dimming outside), fade ramps with their handles, the loop band, slice lines and
+/// their key tags, the picked slice, and Hot Cue flags.
 private struct QSMarkersLayer: View {
     /// A Hot Cue flag's height (along the waveform's bottom edge).
-    static let cueFlagHeight: CGFloat = 16
+    static let cueFlagHeight: CGFloat = 18
+    /// The loop band's bar along the bottom.
+    static let loopBar: CGFloat = 10
     /// The top of the Hot Cue flags: on the bottom edge, or just above the loop band when it shows.
     static func cueFlagTop(height h: CGFloat, patch p: QSPatch) -> CGFloat {
         let loopBand = p.loop != .off && (p.mode == .classic || p.mode == .recorder)
-        return (loopBand ? h - 16 : h) - cueFlagHeight - 2
+        return (loopBand ? h - loopBar - 6 : h) - cueFlagHeight - 4
     }
     /// The pads whose flags show: the picked pad alone (start and end), or every set pad's start
     /// while none is picked.
@@ -819,99 +866,272 @@ private struct QSMarkersLayer: View {
     let selected: Int?
     let dragging: QSWaveform.Handle?
     let window: QSWaveWindow
+    /// The slice lit amber (its card is open, or it is Reorder's picked card).
+    var pickedSlice: Int? = nil
 
     var body: some View {
         Canvas { ctx, size in
             let w = size.width, h = size.height
+            let top = QSWaveDrawing.rulerHeight
             let p = patch
+            let ink = Hardware.Face.textPrimary
             let sx = window.x(p.start, width: w), ex = window.x(p.end, width: w)
-            let shade = GraphicsContext.Shading.color(Color.black.opacity(0.55))
-            if sx > 0 { ctx.fill(Path(CGRect(x: 0, y: 0, width: min(sx, w), height: h)), with: shade) }
-            if ex < w { ctx.fill(Path(CGRect(x: max(ex, 0), y: 0, width: w - max(ex, 0), height: h)), with: shade) }
-            // Loop band along the bottom.
+            let shade = GraphicsContext.Shading.color(Color.black.opacity(0.42))
+            if sx > 0 { ctx.fill(Path(CGRect(x: 0, y: top, width: min(sx, w), height: h - top)), with: shade) }
+            if ex < w { ctx.fill(Path(CGRect(x: max(ex, 0), y: top, width: w - max(ex, 0), height: h - top)), with: shade) }
+            // The loop: a soft amber over the looped part and its bar along the bottom.
             if p.loop != .off && (p.mode == .classic || p.mode == .recorder) {
                 let lx = window.x(p.loopStart, width: w), rx = window.x(p.loopEnd, width: w)
-                ctx.fill(Path(CGRect(x: lx, y: h - 14, width: max(rx - lx, 1), height: 14)), with: .color(Hardware.amber.opacity(0.35)))
+                let bar = QSMarkersLayer.loopBar
+                ctx.fill(Path(CGRect(x: lx, y: top, width: max(rx - lx, 1), height: h - top)), with: .color(QSLook.loop.opacity(0.08)))
                 for x in [lx, rx] {
-                    ctx.fill(Path(CGRect(x: x - 1, y: 0, width: 2, height: h)), with: .color(Hardware.amber.opacity(0.9)))
+                    ctx.fill(Path(CGRect(x: x - 1, y: top, width: 2, height: h - top - 6)), with: .color(QSLook.loop.opacity(0.95)))
                 }
-                ctx.draw(Text(QSMarkersLayer.loopLabel(p.loop)).font(.system(size: 9, weight: .bold)).foregroundColor(Hardware.amber),
-                         at: CGPoint(x: (lx + rx) / 2, y: h - 7))
+                let band = CGRect(x: lx, y: h - bar - 6, width: max(rx - lx, 1), height: bar)
+                ctx.fill(Path(roundedRect: band, cornerRadius: bar / 2), with: .color(QSLook.loop))
+                for x in [lx, rx] {
+                    ctx.fill(Path(ellipseIn: CGRect(x: x - 6, y: band.midY - 6, width: 12, height: 12)), with: .color(QSLook.loop))
+                }
+                ctx.draw(Text(QSMarkersLayer.loopLabel(p.loop)).font(.system(size: 8, weight: .heavy)).foregroundColor(QSPadLook.readableInk(on: QSLook.loop)),
+                         at: CGPoint(x: (lx + rx) / 2, y: band.midY))
             }
-            // Fade ramps from the top corners.
+            // Slices: a line and a key tag each; the picked slice lit amber.
+            if p.mode == .slice {
+                let starts = p.sliceStarts
+                if let k = pickedSlice, starts.indices.contains(k) {
+                    let a = window.x(starts[k], width: w)
+                    let b = window.x(k + 1 < starts.count ? starts[k + 1] : p.end, width: w)
+                    ctx.fill(Path(CGRect(x: a, y: top, width: max(b - a, 1), height: h - top)), with: .color(QSLook.loop.opacity(0.28)))
+                    ctx.fill(Path(CGRect(x: a - 0.75, y: top, width: 1.5, height: h - top)), with: .color(QSLook.loop))
+                    ctx.fill(Path(CGRect(x: b - 0.75, y: top, width: 1.5, height: h - top)), with: .color(QSLook.loop))
+                }
+                let keyOf = p.sliceToKey
+                for (i, s) in starts.enumerated() {
+                    let x = window.x(s, width: w)
+                    guard x > -60, x < w + 2 else { continue }
+                    ctx.fill(Path(CGRect(x: x - 0.75, y: top, width: 1.5, height: h - top)), with: .color(ink.opacity(0.85)))
+                    let lit = i == pickedSlice
+                    let key = keyOf.indices.contains(i) ? keyOf[i] : i
+                    let tag = "\(key + 1) · \(QSHeader.sliceKey(p, key))"
+                    let text = ctx.resolve(Text(tag).font(.system(size: 10, weight: .bold)).foregroundColor(lit ? QSPadLook.readableInk(on: QSLook.loop) : ink))
+                    let tw = text.measure(in: CGSize(width: 200, height: 20)).width
+                    let chip = CGRect(x: x + 5, y: top + 6, width: tw + 12, height: 18)
+                    ctx.fill(Path(roundedRect: chip, cornerRadius: 4), with: .color(lit ? QSLook.loop : Hardware.Face.control))
+                    ctx.draw(text, at: CGPoint(x: chip.midX, y: chip.midY))
+                    // A reversed slice wears an amber ◀ beside its tag (Functions › Reverse Slice).
+                    if p.sliceReversed(s) {
+                        ctx.draw(Text("◀").font(.system(size: 10, weight: .bold)).foregroundColor(QSLook.loop), at: CGPoint(x: chip.maxX + 8, y: chip.midY))
+                    }
+                }
+            }
+            // Fade ramps from the top corners, each with its round handle.
             let region = ex - sx
             let fi = sx + CGFloat(p.fadeIn) * region, fo = ex - CGFloat(p.fadeOut) * region
             var ramp = Path()
-            ramp.move(to: CGPoint(x: sx, y: h)); ramp.addLine(to: CGPoint(x: fi, y: 0))
-            ramp.move(to: CGPoint(x: fo, y: 0)); ramp.addLine(to: CGPoint(x: ex, y: h))
-            ctx.stroke(ramp, with: .color(Hardware.Face.textPrimary.opacity(0.7)), lineWidth: 1)
+            ramp.move(to: CGPoint(x: sx, y: h)); ramp.addLine(to: CGPoint(x: fi, y: top))
+            ramp.move(to: CGPoint(x: fo, y: top)); ramp.addLine(to: CGPoint(x: ex, y: h))
+            ctx.stroke(ramp, with: .color(ink.opacity(0.75)), lineWidth: 1)
             for (x, lit) in [(fi, dragging == .fadeIn), (fo, dragging == .fadeOut)] {
-                ctx.fill(Path(CGRect(x: x - 7, y: 0, width: 14, height: 14)), with: .color(lit ? Hardware.Face.accent : Hardware.Face.textPrimary.opacity(0.85)))
-            }
-            // Slices.
-            if p.mode == .slice {
-                let starts = p.sliceStarts
-                for (i, s) in starts.enumerated() {
-                    let x = window.x(s, width: w)
-                    ctx.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: h)), with: .color(Hardware.Face.textPrimary.opacity(0.85)))
-                    // A reversed slice's key wears a ◀ (Functions › Reverse Slice).
-                    let key = QSHeader.sliceKey(p, i) + (p.sliceReversed(s) ? " ◀" : "")
-                    ctx.draw(Text(key).font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(p.sliceReversed(s) ? Hardware.Face.accent : Hardware.Face.textPrimary),
-                             at: CGPoint(x: x + 4, y: 22), anchor: .leading)
-                }
+                let r: CGFloat = lit ? 6 : 4.5
+                ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: top - r, width: 2 * r, height: 2 * r)), with: .color(lit ? QSLook.wave : ink))
             }
             // Hot Cues along the bottom: the picked pad's start flag (its key) and end flag, the
             // stretch it plays tinted in its colour; with none picked, every set pad's start.
             if p.hotCuesOn {
                 let fh = QSMarkersLayer.cueFlagHeight
-                let top = QSMarkersLayer.cueFlagTop(height: h, patch: p)
+                let flagTop = QSMarkersLayer.cueFlagTop(height: h, patch: p)
                 let font = Font.system(size: 10, weight: .heavy, design: .monospaced)
                 for i in QSMarkersLayer.shownPads(p, selected: selected) {
                     let look = QSPadLook(p, pad: i)
                     let x = window.x(p.hotCues[i], width: w)
                     if i == selected, let e = QSHotCues.end(of: p, pad: i) {
                         let ex = window.x(e, width: w)
-                        ctx.fill(Path(CGRect(x: x, y: 0, width: max(ex - x, 1), height: h)), with: .color(look.fill.opacity(0.14)))
-                        if ex > -2, ex < w + 32 {
+                        ctx.fill(Path(CGRect(x: x, y: top, width: max(ex - x, 1), height: h - top)), with: .color(look.fill.opacity(0.16)))
+                        if ex > -2, ex < w + 40 {
                             let lit = dragging == .cueEnd(i)
-                            let tint = lit ? Hardware.Face.textPrimary : look.fill
-                            ctx.fill(Path(CGRect(x: ex - 0.75, y: 0, width: 1.5, height: h)), with: .color(tint.opacity(0.9)))
-                            let flag = CGRect(x: ex - 30, y: top, width: 30, height: fh)
+                            let tint = lit ? ink : look.fill
+                            ctx.fill(Path(CGRect(x: ex - 0.75, y: top, width: 1.5, height: h - top)), with: .color(tint.opacity(0.9)))
+                            let flag = CGRect(x: ex - 17, y: flagTop, width: 34, height: fh)
                             ctx.fill(Path(roundedRect: flag, cornerRadius: 3), with: .color(tint))
                             ctx.draw(Text("END").font(font).foregroundColor(lit ? Hardware.Face.glass : look.ink), at: CGPoint(x: flag.midX, y: flag.midY))
                         }
                     }
-                    guard x > -24, x < w + 2 else { continue }
+                    guard x > -24, x < w + 24 else { continue }
                     let lit = dragging == .cue(i)
-                    let tint = lit ? Hardware.Face.textPrimary : look.fill
-                    ctx.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: h)), with: .color(tint.opacity(0.9)))
-                    let flag = CGRect(x: x, y: top, width: 20, height: fh)
+                    let tint = lit ? ink : look.fill
+                    ctx.fill(Path(CGRect(x: x - 0.75, y: top, width: 1.5, height: h - top)), with: .color(tint.opacity(0.9)))
+                    let flag = CGRect(x: x - 11, y: flagTop, width: 22, height: fh)
                     ctx.fill(Path(roundedRect: flag, cornerRadius: 3), with: .color(tint))
                     ctx.draw(Text(QSHotCuePanel.padKey(i)).font(font).foregroundColor(lit ? Hardware.Face.glass : look.ink),
                              at: CGPoint(x: flag.midX, y: flag.midY))
                     // The picked pad's name beside its flag, cut off before the END flag (or the
                     // view's edge) so a long name never runs over it.
                     if i == selected, !p.cuePads[i].name.isEmpty {
-                        let stop = QSHotCues.end(of: p, pad: i).map { window.x($0, width: w) - 30 } ?? w
+                        let stop = QSHotCues.end(of: p, pad: i).map { window.x($0, width: w) - 18 } ?? w
                         let room = CGRect(x: flag.maxX + 4, y: flag.minY, width: min(stop, w) - flag.maxX - 8, height: flag.height)
                         if room.width > 12 {
                             ctx.drawLayer { layer in
                                 layer.clip(to: Path(room))
-                                layer.draw(Text(p.cuePads[i].name).font(.system(size: 10, weight: .semibold)).foregroundColor(Hardware.Face.textPrimary),
+                                layer.draw(Text(p.cuePads[i].name).font(.system(size: 10, weight: .semibold)).foregroundColor(ink),
                                            at: CGPoint(x: room.minX, y: room.midY), anchor: .leading)
                             }
                         }
                     }
                 }
             }
-            // Start / end markers with their handles.
+            // Start / end markers with their S / E tabs.
             for (x, lit, label) in [(sx, dragging == .start, "S"), (ex, dragging == .end, "E")] {
-                ctx.fill(Path(CGRect(x: x - 1, y: 0, width: 2, height: h)), with: .color(lit ? Hardware.Face.accent : Hardware.Face.textPrimary))
-                let tab = CGRect(x: label == "S" ? x : x - 18, y: h / 2 - 12, width: 18, height: 24)
-                ctx.fill(Path(roundedRect: tab, cornerRadius: 3), with: .color(lit ? Hardware.Face.accent : Hardware.Face.textPrimary))
+                ctx.fill(Path(CGRect(x: x - 1, y: top, width: 2, height: h - top)), with: .color(lit ? QSLook.wave : ink))
+                let mid = top + (h - top) / 2
+                let tab = CGRect(x: x - 10, y: mid - 11, width: 20, height: 22)
+                ctx.fill(Path(roundedRect: tab, cornerRadius: 4), with: .color(lit ? QSLook.wave : ink))
                 ctx.draw(Text(label).font(.system(size: 10, weight: .heavy)).foregroundColor(Hardware.Face.glass), at: CGPoint(x: tab.midX, y: tab.midY))
             }
         }
+    }
+}
+
+/// The Recorder's take as it comes in: the real input's peaks in red, on a ruler that grows
+/// with the take, and the REC line where it is now.
+private struct QSRecordWave: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let peaks: QSRecordPeaks
+    let waiting: Bool
+    let stereo: Bool
+
+    var body: some View {
+        Canvas { ctx, size in
+            guard size.width > 0 else { return }
+            let seconds = peaks.seconds
+            let span = max(4, (seconds * 1.25 / 2).rounded(.up) * 2)
+            QSRuler.draw(&ctx, size: size, units: .seconds, from: 0, to: span, frames: 1, seconds: span, tempo: 0)
+            let lanes = QSWaveDrawing.lanes(stereo: stereo, height: size.height)
+            let n = peaks.left.count
+            let headX = CGFloat(seconds / span) * size.width
+            if n > 0 {
+                let perPoint = Double(n) / Double(max(headX, 1))
+                for lane in lanes {
+                    var path = Path()
+                    var x: CGFloat = 0
+                    while x < headX {
+                        let a = Int(Double(x) * perPoint), b = min(max(Int(Double(x + 1) * perPoint), a + 1), n)
+                        var v: Float = 0
+                        for i in a..<b { v = max(v, lane.channel == 1 ? peaks.right[i] : (lane.channel == 0 ? peaks.left[i] : max(peaks.left[i], peaks.right[i]))) }
+                        let hgt = CGFloat(min(v, 1)) * lane.half
+                        path.addRect(CGRect(x: x, y: lane.mid - hgt, width: 1, height: max(hgt * 2, 1)))
+                        x += 1
+                    }
+                    ctx.fill(path, with: .color(QSLook.record.opacity(0.85)))
+                }
+            }
+            ctx.fill(Path(CGRect(x: headX - 1, y: QSWaveDrawing.rulerHeight, width: 2, height: size.height - QSWaveDrawing.rulerHeight)), with: .color(QSLook.record))
+            ctx.draw(Text(waiting ? "WAITING" : "REC").font(.system(size: 10, weight: .heavy)).foregroundColor(QSLook.record),
+                     at: CGPoint(x: min(max(headX, 24), size.width - 30), y: QSWaveDrawing.rulerHeight + 8))
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(waiting ? "Waiting for the input to cross the threshold" : "Recording")
+    }
+}
+
+/// A tapped slice's card, floating beside the slice (never over its markers): its own Pitch,
+/// Fine and Speed, its stretch, Reverse slice, ✕.
+private struct QSSliceCard: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @ObservedObject var sampler: QuickSamplerInstance
+    let window: QSWaveWindow
+    let size: CGSize
+    let close: () -> Void
+
+    static let cardSize = CGSize(width: 420, height: 118)
+
+    /// Where the card sits: low in the waveform, right of the slice if there is room, else left of
+    /// it, else at the right edge.
+    static func frame(_ p: QSPatch, slice: Int, window: QSWaveWindow, size: CGSize) -> CGRect {
+        let starts = p.sliceStarts
+        guard starts.indices.contains(slice) else { return .zero }
+        let a = window.x(starts[slice], width: size.width)
+        let b = window.x(slice + 1 < starts.count ? starts[slice + 1] : p.end, width: size.width)
+        let w = min(cardSize.width, size.width - 16), h = cardSize.height
+        let y = max(QSWaveDrawing.rulerHeight + 30, size.height - h - 12)
+        let x: CGFloat
+        if b + 12 + w <= size.width - 8 { x = b + 12 }
+        else if a - 12 - w >= 8 { x = a - 12 - w }
+        else { x = size.width - 8 - w }
+        return CGRect(x: x, y: y, width: w, height: h)
+    }
+
+    var body: some View {
+        let p = sampler.patch
+        let starts = p.sliceStarts
+        let index = min(max(sampler.selectedSlice, 0), max(starts.count - 1, 0))
+        let start = starts.isEmpty ? 0 : starts[index]
+        let setting = p.slicePad(at: start)
+        let key = p.keyIndex(ofSlice: index)
+        let name = "Slice \(index + 1)"
+        let f = Self.frame(p, slice: index, window: window, size: size)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Circle().fill(QSLook.loop).frame(width: 7, height: 7)
+                Text("\(name) · \(QSHeader.sliceKey(p, key))").font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.Face.textPrimary)
+                Spacer(minLength: 0)
+                Button(action: close) {
+                    Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.Face.textSecondary)
+                        .frame(width: 36, height: 28).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close the slice card")
+            }
+            HStack(alignment: .center, spacing: 10) {
+                QSRing(label: "Pitch", text: QSPadChoices.pitch(setting.pitch), normalized: (setting.pitch + 24) / 48, bipolar: true, tint: QSLook.loop,
+                       diameter: 40, defaultNormalized: 0.5, step: 1.0 / 48) { n in
+                    let v = (n * 48 - 24).rounded()
+                    sampler.setSlicePad(start: start, name + " Pitch") { $0.pitch = v }
+                }
+                QSRing(label: "Fine", text: QSPadChoices.fine(setting.fine), normalized: (setting.fine + 50) / 100, bipolar: true, tint: QSLook.loop,
+                       diameter: 40, defaultNormalized: 0.5) { n in
+                    let v = n * 100 - 50
+                    sampler.setSlicePad(start: start, name + " Fine") { $0.fine = v }
+                }
+                QSRing(label: "Speed", text: String(format: "%.2f×", setting.time.speed), normalized: log(setting.time.speed / 0.25) / log(16), tint: QSLook.loop,
+                       diameter: 40, defaultNormalized: 0.5) { n in
+                    let v = 0.25 * pow(16, min(max(n, 0), 1))
+                    sampler.setSlicePad(start: start, name + " Speed") { $0.time.speed = v }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Menu {
+                        ForEach(QSTimeMode.allCases, id: \.self) { mode in
+                            Button { sampler.setSlicePad(start: start, name + " Stretch") { $0.time.mode = mode } } label: {
+                                if setting.time.mode == mode { MenuCheckedLabel(mode.title) } else { Text(mode.title) }
+                            }
+                        }
+                    } label: {
+                        Text("Stretch \(setting.time.mode.title.components(separatedBy: " · ").first ?? "") ⌄")
+                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.Face.textPrimary)
+                            .padding(.horizontal, 10).frame(minHeight: 30)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.Face.control))
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Stretch")
+                    .accessibilityValue(setting.time.mode.title)
+                    Button { sampler.update("Reverse Slice") { $0.toggleSliceReverse(start) } } label: {
+                        Text(p.sliceReversed(start) ? "◀ Reversed" : "Reverse slice")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(p.sliceReversed(start) ? QSLook.loop : Hardware.Face.textPrimary)
+                            .padding(.horizontal, 10).frame(minHeight: 30)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.Face.control))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(10)
+        .frame(width: f.width, height: f.height, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Hardware.Face.popover))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(QSLook.loop.opacity(0.5), lineWidth: 1))
+        .environmentObject(sampler)
+        .offset(x: f.minX, y: f.minY)
+        .transition(.opacity)
     }
 }
 
@@ -928,18 +1148,16 @@ private struct QSZoomBar: View {
     @State private var grab: Double? = nil
 
     var body: some View {
-        HStack(spacing: 4) {
-            zoomKey("minus.magnifyingglass", "Zoom Out") { zoom(0.5) }
-            zoomKey("plus.magnifyingglass", "Zoom In") { zoom(2) }
+        HStack(spacing: 8) {
             GeometryReader { geo in
                 let w = geo.size.width
                 ZStack {
-                    RoundedRectangle(cornerRadius: 4).fill(Hardware.Face.glass)
+                    RoundedRectangle(cornerRadius: 6).fill(Hardware.Face.glass)
                     // The whole sample, drawn by the GPU (Graphics/MetalCanvas.swift).
                     MetalDrawing { size in
                         var list = DrawList<Color>()
                         if let sample = sampler.sample, sample.frames > 0, size.width > 0 {
-                            let lane = WaveLane(channel: -1, mid: size.height / 2, half: size.height / 2 - 3)
+                            let lane = WaveLane(channel: -1, mid: size.height / 2, half: size.height / 2 - 4)
                             WaveformPainter.add(to: &list, buffer: sample, segments: QSWaveWindow().segments(width: Double(size.width), frames: sample.frames),
                                                 lanes: [lane], scale: displayScale, color: Hardware.Face.textSecondary)
                         }
@@ -949,11 +1167,12 @@ private struct QSZoomBar: View {
                         if let sample = sampler.sample, sample.frames > 0 {
                             let box = CGRect(x: CGFloat(window.lo) * size.width, y: 1,
                                              width: max(CGFloat(window.span) * size.width, 3), height: size.height - 2)
-                            ctx.fill(Path(roundedRect: box, cornerRadius: 3), with: .color(Hardware.Face.accent.opacity(0.22)))
-                            ctx.stroke(Path(roundedRect: box, cornerRadius: 3), with: .color(Hardware.Face.accent), lineWidth: 1.5)
+                            ctx.fill(Path(roundedRect: box, cornerRadius: 4), with: .color(QSLook.wave.opacity(0.12)))
+                            ctx.stroke(Path(roundedRect: box, cornerRadius: 4), with: .color(Hardware.Face.textSecondary), lineWidth: 1.5)
                         }
                     }
                 }
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(QSLook.edge, lineWidth: 1))
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { g in
@@ -968,23 +1187,24 @@ private struct QSZoomBar: View {
                         window.move(lo: f - (grab ?? 0))
                     }
                     .onEnded { pressStep in guard pressGate.end(pressStep.startLocation) else { return }; grab = nil })
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Sample overview")
+                .accessibilityValue(String(format: "Showing %.0f%% of the sample", window.span * 100))
             }
-            Text(String(format: "×%.0f", 1 / window.span) + (waveGain > 1.05 ? String(format: " ↕%.1f", waveGain) : ""))
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .foregroundStyle(Hardware.Face.textSecondary)
-                .lineLimit(1)
-                .frame(width: 84)
-            QSKey(title: "Fit", on: false) { window = QSWaveWindow(); waveGain = 1 }
+            zoomKey("−", "Zoom Out") { zoom(0.5) }
+            zoomKey("+", "Zoom In") { zoom(2) }
+            zoomKey("Fit", "Fit the whole sample", width: 62) { window = QSWaveWindow(); waveGain = 1 }
         }
     }
 
-    private func zoomKey(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+    private func zoomKey(_ title: String, _ label: String, width: CGFloat = 40, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 12, weight: .semibold))
+            Text(title).font(.system(size: 14, weight: .medium))
                 .foregroundStyle(Hardware.Face.textPrimary)
-                .frame(width: 32, height: 28)
-                .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.Face.control))
-                .contentShape(Rectangle())
+                .frame(width: width, height: 34)
+                .background(RoundedRectangle(cornerRadius: QSLook.corner).fill(QSLook.box))
+                .overlay(RoundedRectangle(cornerRadius: QSLook.corner).strokeBorder(QSLook.edge, lineWidth: 1))
+                .contentShape(Rectangle().inset(by: -4))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -1050,73 +1270,14 @@ struct QSWaveWindow: Equatable {
 
 // MARK: - Hot Cues
 
-/// The same independent timing controls for a slice and a Hot Cue pad.
-private struct QSPadTimeControls: View {
-    let time: QSTimeSettings
-    let setMode: (QSTimeMode) -> Void
-    let setSpeed: (Double) -> Void
-
-    var body: some View {
-        HStack(alignment: .bottom, spacing: 10) {
-            QSMenuKey(caption: "Stretch", value: time.mode.title, width: 186) {
-                ForEach(QSTimeMode.allCases, id: \.self) { mode in
-                    Button { setMode(mode) } label: {
-                        if time.mode == mode { MenuCheckedLabel(mode.title) } else { Text(mode.title) }
-                    }
-                }
-            }
-            QSKnob(label: "Speed", value: time.speed, range: 0.25...4, defaultValue: 1,
-                   log: true, format: { String(format: "%.2f×", $0) }, set: setSpeed)
-        }
-    }
-}
-
-/// Slice settings follow the slice's start marker when another marker is inserted.
-private struct QSSliceTimePanel: View {
-    @ObservedObject var sampler: QuickSamplerInstance
-
-    var body: some View {
-        let p = sampler.patch
-        let starts = p.sliceStarts
-        let index = min(max(sampler.selectedSlice, 0), starts.count - 1)
-        let start = starts[index]
-        let setting = p.slicePad(at: start)
-        let name = "Slice \(index + 1)"
-        QSPanel(title: "Slice Time & Pitch") {
-            HStack(alignment: .bottom, spacing: 10) {
-                QSMenuKey(caption: "Slice", value: "\(index + 1) · \(QSHeader.sliceKey(p, index))", width: 122) {
-                    ForEach(Array(starts.enumerated()), id: \.offset) { i, _ in
-                        Button("Slice \(i + 1) · \(QSHeader.sliceKey(p, i))") { sampler.selectedSlice = i }
-                    }
-                }
-                QSKnob(label: "Pitch", value: setting.pitch, range: -24...24, defaultValue: 0,
-                       bipolar: true, whole: true, format: QSPadChoices.pitch) { value in
-                    sampler.setSlicePad(start: start, name + " Pitch") { $0.pitch = value }
-                }
-                QSKnob(label: "Fine", value: setting.fine, range: -50...50, defaultValue: 0,
-                       bipolar: true, format: QSPadChoices.fine) { value in
-                    sampler.setSlicePad(start: start, name + " Fine") { $0.fine = value }
-                }
-                QSPadTimeControls(time: setting.time, setMode: { mode in
-                    sampler.setSlicePad(start: start, name + " Stretch") { $0.time.mode = mode }
-                }, setSpeed: { value in
-                    sampler.setSlicePad(start: start, name + " Speed") { $0.time.speed = value }
-                })
-            }
-            Text("Auto keeps pitch steady as speed changes. Drums, Tonal and Texture use different grain lengths. Tape links pitch and speed.")
-                .font(.system(size: 11)).foregroundStyle(Hardware.Face.textSecondary)
-        }
-    }
-}
-
 /// HOT CUES: sixteen pads laid out as their keys sit (Z X C V on the bottom row, 1 2 3 4 on top;
-/// Model/PadKeys.swift). LIVE plays the whole sample; while anything plays, an empty pad drops
-/// its cue (and a slice marker) where the playhead is, and the sound carries on. A set pad plays
-/// from its cue to its end, and the next pad cuts it. Pressing a pad (finger or key) picks it:
-/// the waveform then shows only that pad's start and end flags (drag them), the pad's editor
-/// shows beside the pads, and holding its key with ← / → moves its start, ⇧← / ⇧→ its end.
-/// Two-finger tap or right-click a pad for its menu. The rules are `QSHotCues` and
-/// `QSPadSettings` (Engine/QuickSamplerDSP.swift).
+/// Model/PadKeys.swift), with Live / Stop, Cue Key, Learn MIDI and Clear Cues beside them and the
+/// picked pad's editor on the right. Live plays the whole sample; while anything plays, an empty
+/// pad drops its cue (and a slice marker) where the playhead is, and the sound carries on. A set
+/// pad plays from its cue to its end, and the next pad cuts it. Pressing a pad (finger or key)
+/// picks it: the waveform then shows only that pad's start and end flags (drag them), and holding
+/// its key with ← / → moves its start, ⇧← / ⇧→ its end. Two-finger tap or right-click a pad for
+/// its menu. The rules are `QSHotCues` and `QSPadSettings` (Engine/QuickSamplerDSP.swift).
 struct QSHotCuePanel: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject private var session: Session
@@ -1134,50 +1295,59 @@ struct QSHotCuePanel: View {
         return name.isEmpty ? "Pad \(pad + 1)" : name
     }
 
+    /// The Hot Cues key: turning them off first leaves MIDI learn for this sampler's pads.
+    static func toggle(_ sampler: QuickSamplerInstance, session: Session) {
+        if sampler.patch.hotCuesOn,
+           let trackID = session.track(holding: sampler),
+           session.hotCueMIDILearn?.instance == session.project.track(trackID)?.instrument?.instanceID {
+            session.toggleHotCueMIDILearn(sampler)
+        }
+        sampler.update("Hot Cues", { $0.hotCuesOn ? "ON" : "OFF" }) { $0.hotCuesOn.toggle() }
+    }
+
     var body: some View {
         let p = sampler.patch
         let instrumentID = session.track(holding: sampler).flatMap { session.project.track($0)?.instrument?.instanceID }
         let learning = instrumentID != nil && session.hotCueMIDILearn?.instance == instrumentID
-        QSPanel(title: "Hot Cues", power: p.hotCuesOn, onPower: {
-            if p.hotCuesOn,
-               let trackID = session.track(holding: sampler),
-               session.hotCueMIDILearn?.instance == session.project.track(trackID)?.instrument?.instanceID {
-                session.toggleHotCueMIDILearn(sampler)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Circle().fill(QSLook.cue).frame(width: 7, height: 7)
+                QSLook.caption("Hot Cues")
+                Text("Live cue capture: tap an empty pad while the sample plays").font(.system(size: 11)).foregroundStyle(Hardware.Face.textSecondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
             }
-            sampler.update("Hot Cues", { $0.hotCuesOn ? "ON" : "OFF" }) { $0.hotCuesOn.toggle() }
-        }) {
-            if p.hotCuesOn {
-                HStack(alignment: .top, spacing: 14) {
-                    VStack(spacing: 6) {
-                        ForEach(QSHotCuePanel.rows, id: \.self) { row in
-                            HStack(spacing: 6) {
-                                ForEach(row, id: \.self) { pad in
-                                    QSCuePad(sampler: sampler, pad: pad, patch: p, playing: sampler.deckPad == pad,
-                                             selected: sampler.selectedPad == pad,
-                                             learning: learning,
-                                             learnTarget: learning && session.hotCueMIDILearn?.targetPad == pad,
-                                             mapped: instrumentID.map { id in session.project.midiAssignments.contains { $0.target == .hotCue(id, pad) } } ?? false,
-                                             onRename: rename)
-                                }
+            HStack(alignment: .top, spacing: 16) {
+                VStack(spacing: 6) {
+                    ForEach(QSHotCuePanel.rows, id: \.self) { row in
+                        HStack(spacing: 6) {
+                            ForEach(row, id: \.self) { pad in
+                                QSCuePad(sampler: sampler, pad: pad, patch: p, playing: sampler.deckPad == pad,
+                                         selected: sampler.selectedPad == pad,
+                                         learning: learning,
+                                         learnTarget: learning && session.hotCueMIDILearn?.targetPad == pad,
+                                         mapped: instrumentID.map { id in session.project.midiAssignments.contains { $0.target == .hotCue(id, pad) } } ?? false,
+                                         onRename: rename)
                             }
                         }
                     }
-                    .frame(maxWidth: 360)
-                    VStack(alignment: .leading, spacing: 10) {
-                        controls(p)
-                        if let pad = sampler.selectedPad, pad >= 0, pad < QSHotCues.count {
-                            QSPadEditor(sampler: sampler, pad: pad, onRename: rename)
-                        } else {
-                            Text("Live plays the sample. Tap an empty pad while it plays to drop a cue and a slice marker there; the sound keeps going. Tap a set pad to play it and edit it.")
-                                .font(.system(size: 11)).foregroundStyle(Hardware.Face.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-            } else {
-                Text("Turn on for 16 cue pads on Z X C V · A S D F · Q W E R · 1 2 3 4")
-                    .font(.system(size: 11)).foregroundStyle(Hardware.Face.textSecondary)
+                .frame(width: 330)
+                controls(p, learning: learning)
+                    .frame(width: 168)
+                Group {
+                    if let pad = sampler.selectedPad, pad >= 0, pad < QSHotCues.count {
+                        QSPadEditor(sampler: sampler, pad: pad, onRename: rename)
+                    } else {
+                        Text("Live plays the sample. Tap an empty pad while it plays to drop a cue and a slice marker there; the sound keeps going. Tap a set pad to play it and edit it here.")
+                            .font(.system(size: 12)).foregroundStyle(Hardware.Face.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(QSLook.box))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
         }
         .alert("Rename Pad", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
@@ -1200,36 +1370,30 @@ struct QSHotCuePanel: View {
         renaming = pad
     }
 
-    @ViewBuilder private func controls(_ p: QSPatch) -> some View {
+    @ViewBuilder private func controls(_ p: QSPatch, learning isLearning: Bool) -> some View {
         let live = sampler.deckPad != nil
-        let learning = session.hotCueMIDILearn
-        let isLearning = learning != nil && session.track(holding: sampler).flatMap { session.project.track($0)?.instrument?.instanceID } == learning?.instance
-        HStack(alignment: .bottom, spacing: 8) {
-            QSKey(title: live ? "Stop" : "Live", on: live, width: 72) { sampler.toggleLive() }
+        VStack(alignment: .leading, spacing: 10) {
+            QSPageKey(title: live ? "■  Stop" : "▶  Live", on: live, tint: QSLook.cue, minWidth: 168) { sampler.toggleLive() }
                 .accessibilityLabel(live ? "Stop the sample" : "Live: play the sample to drop cues")
                 .disabled(sampler.sample == nil)
-            QSStepper(caption: "Cue Key", value: NoteName.of(p.cueStartKey),
-                      minus: { sampler.update("Cue Key", { NoteName.of($0.cueStartKey) }) { $0.cueStartKey -= 1 } },
-                      plus: { sampler.update("Cue Key", { NoteName.of($0.cueStartKey) }) { $0.cueStartKey += 1 } })
-            QSKey(title: isLearning ? "Exit Learn MIDI" : "Learn MIDI", on: isLearning) {
+            QSMenuField(caption: "Cue Key", value: NoteName.of(p.cueStartKey), width: 168) {
+                QSNoteMenuItems(current: p.cueStartKey, range: 0...(127 - QSHotCues.count + 1)) { n in
+                    sampler.update("Cue Key", { NoteName.of($0.cueStartKey) }) { $0.cueStartKey = n }
+                }
+            }
+            QSPageKey(title: isLearning ? "Exit Learn MIDI" : "Learn MIDI", on: isLearning, tint: QSLook.cue, minWidth: 168) {
                 session.toggleHotCueMIDILearn(sampler)
             }
             .accessibilityLabel(isLearning ? "Exit Hot Cue MIDI learn" : "Learn MIDI controller pads for Hot Cues")
             .disabled(session.track(holding: sampler) == nil)
-            Button { sampler.clearAllCues() } label: {
-                Text("Clear All Cues").font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.Face.textPrimary)
-                    .padding(.horizontal, 10).frame(height: 28)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.Face.control))
-                    .contentShape(Rectangle())
+            QSPageKey(title: "Clear Cues", on: false, minWidth: 168) { sampler.clearAllCues() }
+                .disabled(!p.hotCues.contains(where: QSHotCues.isSet))
+            if isLearning, let learning = session.hotCueMIDILearn {
+                Text(learning.targetPad.map { "Hot Cue \($0 + 1) picked · press its MIDI controller pad." }
+                     ?? "Pick an onscreen pad, then press its MIDI controller pad.")
+                    .font(.system(size: 11)).foregroundStyle(Hardware.Face.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .buttonStyle(.plain)
-            .disabled(!p.hotCues.contains(where: QSHotCues.isSet))
-        }
-        if isLearning, let learning {
-            Text(learning.targetPad.map { "Hot Cue \($0 + 1) selected · press its MIDI controller pad." }
-                 ?? "Choose an onscreen Hot Cue pad, then press its MIDI controller pad. Repeat or Exit Learn MIDI.")
-                .font(.system(size: 11)).foregroundStyle(Hardware.Face.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -1340,8 +1504,8 @@ private struct QSPadMenu: View {
     }
 }
 
-/// The picked pad's editor beside the pads: name, colour, start / end (− + nudge them), Trigger /
-/// Hold, and its own Pitch, Fine, Filter, Attack and Release.
+/// The picked pad's editor: its name, key and colour, where it starts and ends, Trigger / Hold,
+/// its Pitch, Fine, Filter, Attack, Release and Speed rings and its stretch.
 private struct QSPadEditor: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var sampler: QuickSamplerInstance
@@ -1353,29 +1517,30 @@ private struct QSPadEditor: View {
         let s = p.cuePads.indices.contains(pad) ? p.cuePads[pad] : QSPadSettings()
         let look = QSPadLook(p, pad: pad)
         let n = "Pad \(pad + 1)"
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 RoundedRectangle(cornerRadius: 3).fill(look.fill).frame(width: 14, height: 14)
-                Text(QSHotCuePanel.title(p, pad)).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.Face.textPrimary).lineLimit(1)
+                Text(QSHotCuePanel.title(p, pad)).font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.Face.textPrimary).lineLimit(1)
                 Text("Key " + QSHotCuePanel.padKey(pad)).font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.Face.textSecondary)
                 Spacer(minLength: 4)
-                QSKey(title: "Rename", on: false) { onRename(pad) }
-                QSMenuKey(caption: "", value: QSPadChoices.colorName(s.color), width: 84) {
-                    QSPadMenuColors(sampler: sampler, pad: pad)
+                QSPageKey(title: "Rename", on: false, minWidth: 76) { onRename(pad) }
+                Menu { QSPadMenuColors(sampler: sampler, pad: pad) } label: {
+                    QSValueText(text: QSPadChoices.colorName(s.color), chevron: true)
+                        .frame(width: 104, height: QSLook.boxHeight)
+                        .background(RoundedRectangle(cornerRadius: QSLook.corner).fill(QSLook.box))
+                        .overlay(RoundedRectangle(cornerRadius: QSLook.corner).strokeBorder(QSLook.edge, lineWidth: 1))
                 }
+                .accessibilityLabel("Pad colour")
             }
             if let stop = QSHotCues.end(of: p, pad: pad) {
                 let endCaption = QSHotCues.isSet(s.end) ? "End" : (stop < p.end ? "End · next cue" : "End · end marker")
-                HStack(alignment: .bottom, spacing: 10) {
-                    QSStepper(caption: "Start", value: sampler.seconds(p.hotCues[pad]),
-                              minus: { nudge(.start, -1) }, plus: { nudge(.start, 1) })
-                    QSStepper(caption: endCaption, value: sampler.seconds(stop),
-                              minus: { nudge(.end, -1) }, plus: { nudge(.end, 1) })
-                    VStack(spacing: 3) {
-                        Text("PLAYBACK").font(.system(size: 8, weight: .bold)).kerning(0.8).foregroundStyle(Hardware.Face.textSecondary)
-                        HStack(spacing: 4) {
-                            QSKey(title: "Trigger", on: !s.hold) { sampler.setPad(pad, n + " Playback", { $0.hold ? "HOLD" : "TRIGGER" }) { $0.hold = false } }
-                            QSKey(title: "Hold", on: s.hold) { sampler.setPad(pad, n + " Playback", { $0.hold ? "HOLD" : "TRIGGER" }) { $0.hold = true } }
+                HStack(alignment: .bottom, spacing: 8) {
+                    nudgeField("Start", sampler.seconds(p.hotCues[pad]), .start)
+                    nudgeField(endCaption, sampler.seconds(stop), .end)
+                    QSField(caption: "Playback", width: 150) {
+                        HStack(spacing: 0) {
+                            segment("Trigger", on: !s.hold) { sampler.setPad(pad, n + " Playback", { $0.hold ? "HOLD" : "TRIGGER" }) { $0.hold = false } }
+                            segment("Hold", on: s.hold) { sampler.setPad(pad, n + " Playback", { $0.hold ? "HOLD" : "TRIGGER" }) { $0.hold = true } }
                         }
                     }
                 }
@@ -1384,41 +1549,87 @@ private struct QSPadEditor: View {
                     .font(.system(size: 11)).foregroundStyle(Hardware.Face.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(alignment: .bottom, spacing: 10) {
-                QSKnob(label: "Pitch", value: s.pitch, range: -24...24, defaultValue: 0, bipolar: true, whole: true, format: QSPadChoices.pitch) { v in
-                    sampler.setPad(pad, n + " Pitch", { QSPadChoices.pitch($0.pitch) }) { $0.pitch = v }
-                }
-                QSKnob(label: "Fine", value: s.fine, range: -50...50, defaultValue: 0, bipolar: true, format: QSPadChoices.fine) { v in
-                    sampler.setPad(pad, n + " Fine", { QSPadChoices.fine($0.fine) }) { $0.fine = v }
-                }
-                QSKnob(label: "Filter", value: s.filter, range: -1...1, defaultValue: 0, bipolar: true, format: QSPadChoices.filter) { v in
-                    sampler.setPad(pad, n + " Filter", { QSPadChoices.filter($0.filter) }) { $0.filter = v }
-                }
-                QSKnob(label: "Attack", value: s.attack, range: 0.0001...2, defaultValue: QSPadSettings().attack, log: true, format: QSFormat.time) { v in
-                    sampler.setPad(pad, n + " Attack", { QSFormat.time($0.attack) }) { $0.attack = v }
-                }
-                QSKnob(label: "Release", value: s.release, range: 0.001...5, defaultValue: QSPadSettings().release, log: true, format: QSFormat.time) { v in
-                    sampler.setPad(pad, n + " Release", { QSFormat.time($0.release) }) { $0.release = v }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 6) {
+                    QSRing(label: "Pitch", text: QSPadChoices.pitch(s.pitch), normalized: (s.pitch + 24) / 48, bipolar: true, tint: look.fill,
+                           diameter: 42, defaultNormalized: 0.5, step: 1.0 / 48) { v in
+                        let value = (v * 48 - 24).rounded()
+                        sampler.setPad(pad, n + " Pitch", { QSPadChoices.pitch($0.pitch) }) { $0.pitch = value }
+                    }
+                    QSRing(label: "Fine", text: QSPadChoices.fine(s.fine), normalized: (s.fine + 50) / 100, bipolar: true, tint: look.fill,
+                           diameter: 42, defaultNormalized: 0.5) { v in
+                        sampler.setPad(pad, n + " Fine", { QSPadChoices.fine($0.fine) }) { $0.fine = v * 100 - 50 }
+                    }
+                    QSRing(label: "Filter", text: QSPadChoices.filter(s.filter), normalized: (s.filter + 1) / 2, bipolar: true, tint: look.fill,
+                           diameter: 42, defaultNormalized: 0.5) { v in
+                        sampler.setPad(pad, n + " Filter", { QSPadChoices.filter($0.filter) }) { $0.filter = v * 2 - 1 }
+                    }
+                    QSRing(label: "Attack", text: QSFormat.time(s.attack), normalized: QSPadEditor.logNorm(s.attack, 0.0001, 2), tint: look.fill,
+                           diameter: 42, defaultNormalized: QSPadEditor.logNorm(QSPadSettings().attack, 0.0001, 2)) { v in
+                        sampler.setPad(pad, n + " Attack", { QSFormat.time($0.attack) }) { $0.attack = QSPadEditor.logValue(v, 0.0001, 2) }
+                    }
+                    QSRing(label: "Release", text: QSFormat.time(s.release), normalized: QSPadEditor.logNorm(s.release, 0.001, 5), tint: look.fill,
+                           diameter: 42, defaultNormalized: QSPadEditor.logNorm(QSPadSettings().release, 0.001, 5)) { v in
+                        sampler.setPad(pad, n + " Release", { QSFormat.time($0.release) }) { $0.release = QSPadEditor.logValue(v, 0.001, 5) }
+                    }
+                    QSRing(label: "Speed", text: String(format: "%.2f×", s.time.speed), normalized: QSPadEditor.logNorm(s.time.speed, 0.25, 4), tint: look.fill,
+                           diameter: 42, defaultNormalized: 0.5) { v in
+                        sampler.setPad(pad, n + " Speed", { String(format: "%.2f×", $0.time.speed) }) { $0.time.speed = QSPadEditor.logValue(v, 0.25, 4) }
+                    }
+                    QSMenuField(caption: "Stretch", value: s.time.mode.title, width: 170) {
+                        ForEach(QSTimeMode.allCases, id: \.self) { mode in
+                            Button { sampler.setPad(pad, n + " Stretch", { $0.time.mode.title }) { $0.time.mode = mode } } label: {
+                                if s.time.mode == mode { MenuCheckedLabel(mode.title) } else { Text(mode.title) }
+                            }
+                        }
+                    }
+                    .padding(.top, 8)
                 }
             }
-            QSPadTimeControls(time: s.time, setMode: { mode in
-                sampler.setPad(pad, n + " Stretch", { $0.time.mode.title }) { $0.time.mode = mode }
-            }, setSpeed: { value in
-                sampler.setPad(pad, n + " Speed", { String(format: "%.2f×", $0.time.speed) }) { $0.time.speed = value }
-            })
             Text("Drag the pad's flags on the waveform, or hold its key with ← → to move the start and ⇧← ⇧→ the end. Trigger plays to the end (Release fades it out); Hold plays while held.")
                 .font(.system(size: 11)).foregroundStyle(Hardware.Face.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.Face.control.opacity(0.5)))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(look.fill.opacity(0.7), lineWidth: 1))
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 10).fill(QSLook.box))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(look.fill.opacity(0.7), lineWidth: 1))
     }
 
-    /// One − / + step: a 400th of what the waveform shows, one undo step.
-    private func nudge(_ edge: QSHotCues.Edge, _ steps: Int) {
-        sampler.nudgePad(pad, edge, steps: steps)
-        sampler.endPadNudge()
+    /// A log range as 0 … 1 and back (times and speed turn evenly across their decades).
+    static func logNorm(_ v: Double, _ lo: Double, _ hi: Double) -> Double { log(min(max(v, lo), hi) / lo) / log(hi / lo) }
+    static func logValue(_ n: Double, _ lo: Double, _ hi: Double) -> Double { lo * pow(hi / lo, min(max(n, 0), 1)) }
+
+    /// A captioned time with − / + steps: a 400th of what the waveform shows, one undo step each.
+    private func nudgeField(_ caption: String, _ value: String, _ edge: QSHotCues.Edge) -> some View {
+        QSField(caption: caption, width: 150) {
+            HStack(spacing: 0) {
+                stepKey("minus", "Move \(caption) earlier") { sampler.nudgePad(pad, edge, steps: -1); sampler.endPadNudge() }
+                Text(value).font(.system(size: 12, design: .monospaced)).foregroundStyle(Hardware.Face.textPrimary)
+                    .lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
+                stepKey("plus", "Move \(caption) later") { sampler.nudgePad(pad, edge, steps: 1); sampler.endPadNudge() }
+            }
+        }
+    }
+
+    private func stepKey(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.Face.textSecondary)
+                .frame(width: 36, height: QSLook.boxHeight).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private func segment(_ title: String, on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 12, weight: on ? .semibold : .regular))
+                .foregroundStyle(on ? QSLook.cue : Hardware.Face.textSecondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(RoundedRectangle(cornerRadius: QSLook.corner - 2).fill(on ? Hardware.Face.control : Color.clear).padding(3))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -1512,70 +1723,91 @@ private struct QSCuePad: View {
     }
 }
 
-// MARK: - The row under the waveform (depends on the mode)
+// MARK: - The parameter row over the waveform (depends on the mode)
 
-private struct QSRegionRow: View {
+/// One row of captioned boxes: the Recorder's take controls, or Slice's slicing, then how the
+/// sample plays (root, tune, direction, loop, tempo, speed), and the channel view on the right.
+struct QSParamRow: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var sampler: QuickSamplerInstance
 
     var body: some View {
         let p = sampler.patch
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .bottom, spacing: 14) {
-                switch p.mode {
-                case .slice: sliceControls(p)
-                case .recorder: recorderControls(p)
-                case .classic, .oneShot: EmptyView()
-                }
-                if p.mode != .slice {
-                    QSStepper(caption: "Root Key", value: NoteName.of(p.rootKey),
-                              minus: { sampler.update("Root Key", { NoteName.of($0.rootKey) }) { $0.rootKey -= 1 } },
-                              plus: { sampler.update("Root Key", { NoteName.of($0.rootKey) }) { $0.rootKey += 1 } })
-                    QSKnob(.rootCents, label: "Tune", value: p.rootCents, bipolar: true, diameter: 28) { v in sampler.update("Root Tune", { QSAuto.rootCents.spec.formatted($0.rootCents) }) { $0.rootCents = v } }
-                }
-                VStack(spacing: 3) {
-                    Text("PLAYBACK").font(.system(size: 8, weight: .bold)).kerning(0.8).foregroundStyle(Hardware.Face.textSecondary)
-                    HStack(spacing: 2) {
-                        QSKey(title: "Forward", on: !p.reverse) { sampler.update("Playback", { $0.reverse ? "Reverse" : "Forward" }) { $0.reverse = false } }
-                        QSKey(title: "Reverse", on: p.reverse) { sampler.update("Playback", { $0.reverse ? "Reverse" : "Forward" }) { $0.reverse = true } }
+        HStack(alignment: .bottom, spacing: 10) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .bottom, spacing: 8) {
+                    switch p.mode {
+                    case .slice: sliceFields(p)
+                    case .recorder: recorderFields(p)
+                    case .classic, .oneShot: EmptyView()
                     }
-                }
-                if p.mode == .classic || p.mode == .recorder {
-                    QSMenuKey(caption: "Loop", value: p.loop.title) {
-                        ForEach(QSLoopMode.allCases, id: \.rawValue) { m in
-                            Button { sampler.pickLoop(m) } label: {
-                                if p.loop == m { MenuCheckedLabel(m.title) } else { Text(m.title) }
+                    if p.mode != .slice {
+                        QSMenuField(caption: "Root Key", value: NoteName.of(p.rootKey), width: 92) {
+                            QSNoteMenuItems(current: p.rootKey) { n in sampler.update("Root Key", { NoteName.of($0.rootKey) }) { $0.rootKey = n } }
+                        }
+                        let tune = QSAuto.rootCents.spec
+                        QSDragField(caption: "Tune", text: tune.formatted(p.rootCents), width: 84, normalized: tune.normalized(p.rootCents),
+                                    defaultNormalized: tune.normalized(tune.defaultValue)) { n in
+                            sampler.update("Root Tune", { QSAuto.rootCents.spec.formatted($0.rootCents) }) { $0.rootCents = tune.denormalized(n) }
+                        }
+                    }
+                    QSMenuField(caption: "Playback", value: p.reverse ? "Reverse" : "Forward", width: 112) {
+                        ForEach([false, true], id: \.self) { rev in
+                            Button { sampler.update("Playback", { $0.reverse ? "Reverse" : "Forward" }) { $0.reverse = rev } } label: {
+                                if p.reverse == rev { MenuCheckedLabel(rev ? "Reverse" : "Forward") } else { Text(rev ? "Reverse" : "Forward") }
                             }
                         }
                     }
-                    // Freeze melts across the loop itself: no crossfade knob.
-                    if p.loop.repeats {
-                        QSKnob(.loopCrossfade, label: "X-Fade", value: p.loopCrossfade, diameter: 28) { v in sampler.update("Loop Crossfade", { QSAuto.loopCrossfade.spec.formatted($0.loopCrossfade) }) { $0.loopCrossfade = v } }
-                    }
-                }
-                QSKey(title: "Follow Tempo", on: p.followTempo) {
-                    sampler.update("Follow Tempo", { $0.followTempo ? "ON" : "OFF" }) { $0.followTempo.toggle() }
-                }
-                // A knob, not −/+ keys (no tempo buttons).
-                QSKnob(label: "Sample BPM", value: p.originalTempo > 0 ? p.originalTempo : 120, range: 40...300, defaultValue: 120, diameter: 28,
-                       format: { p.originalTempo > 0 ? String(format: "%.1f", $0) : "–" }) { v in
-                    sampler.update("Sample Tempo", { QSFormat.bpm($0.originalTempo) }) { $0.originalTempo = (v * 10).rounded() / 10 }
-                }
-                QSMenuKey(caption: "Speed", value: QSSpeed.names[p.speed] + "×", width: 64) {
-                    ForEach(QSSpeed.names.indices, id: \.self) { i in
-                        Button { sampler.update("Speed", { QSSpeed.names[$0.speed] + "×" }) { $0.speed = i } } label: {
-                            if p.speed == i { MenuCheckedLabel(QSSpeed.names[i] + "×") } else { Text(QSSpeed.names[i] + "×") }
+                    if p.mode == .classic || p.mode == .recorder {
+                        QSMenuField(caption: "Loop", value: p.loop.title, tint: p.loop == .off ? nil : QSLook.loop, width: 112) {
+                            ForEach(QSLoopMode.allCases, id: \.rawValue) { m in
+                                Button { sampler.pickLoop(m) } label: {
+                                    if p.loop == m { MenuCheckedLabel(m.title) } else { Text(m.title) }
+                                }
+                            }
+                        }
+                        // Freeze melts across the loop itself: no crossfade box.
+                        if p.loop.repeats {
+                            let fade = QSAuto.loopCrossfade.spec
+                            QSDragField(caption: "X-Fade", text: fade.formatted(p.loopCrossfade), tint: QSLook.loop, width: 84,
+                                        normalized: fade.normalized(p.loopCrossfade), defaultNormalized: fade.normalized(fade.defaultValue)) { n in
+                                sampler.update("Loop Crossfade", { QSAuto.loopCrossfade.spec.formatted($0.loopCrossfade) }) { $0.loopCrossfade = fade.denormalized(n) }
+                            }
                         }
                     }
+                    if p.mode == .slice {
+                        QSToggleField(caption: "Map to Keys", on: p.mapToKeys, width: 96) {
+                            sampler.update("Map to Keys", { $0.mapToKeys ? "ON" : "OFF" }) { $0.mapToKeys.toggle() }
+                        }
+                    }
+                    QSToggleField(caption: "Follow Tempo", on: p.followTempo, width: 100) {
+                        sampler.update("Follow Tempo", { $0.followTempo ? "ON" : "OFF" }) { $0.followTempo.toggle() }
+                    }
+                    QSBPMField(sampler: sampler)
+                    QSMenuField(caption: "Speed", value: QSSpeed.names[p.speed] + "×", width: 84) {
+                        ForEach(QSSpeed.names.indices, id: \.self) { i in
+                            Button { sampler.update("Speed", { QSSpeed.names[$0.speed] + "×" }) { $0.speed = i } } label: {
+                                if p.speed == i { MenuCheckedLabel(QSSpeed.names[i] + "×") } else { Text(QSSpeed.names[i] + "×") }
+                            }
+                        }
+                    }
+                    .opacity(p.followTempo ? 1 : 0.45)
                 }
-                .opacity(p.followTempo ? 1 : 0.45)
+                .padding(.vertical, 1)
             }
-            .padding(.horizontal, 2)
+            Menu { QSChannelItems(sampler: sampler) } label: {
+                QSValueText(text: p.displayStereo ? "Stereo" : "Mono", chevron: true)
+                    .frame(width: 104, height: QSLook.boxHeight)
+                    .background(RoundedRectangle(cornerRadius: QSLook.corner).fill(QSLook.box))
+                    .overlay(RoundedRectangle(cornerRadius: QSLook.corner).strokeBorder(QSLook.edge, lineWidth: 1))
+            }
+            .accessibilityLabel("Waveform channels")
+            .accessibilityValue(p.displayStereo ? "Stereo Channels" : "Mono Sum")
         }
     }
 
-    @ViewBuilder private func sliceControls(_ p: QSPatch) -> some View {
-        QSMenuKey(caption: "Slice Mode", value: p.sliceMode.title) {
+    @ViewBuilder private func sliceFields(_ p: QSPatch) -> some View {
+        QSMenuField(caption: "Slice Mode", value: p.sliceMode.title, width: 118) {
             ForEach(QSSliceMode.allCases, id: \.rawValue) { m in
                 Button { sampler.update("Slice Mode", { $0.sliceMode.title }) { p in
                     if m == .manual && p.sliceMode != .manual { p.slices = [] }
@@ -1587,10 +1819,12 @@ private struct QSRegionRow: View {
         }
         switch p.sliceMode {
         case .transient:
-            QSKnob(label: "Sensitivity", value: p.sliceSensitivity, range: 0...100, defaultValue: 50, diameter: 28,
-                   format: { String(format: "%.0f", $0) }) { v in sampler.update("Sensitivity", { String(format: "%.0f · %d slices", $0.sliceSensitivity, $0.sliceStarts.count) }) { $0.sliceSensitivity = v } }
+            QSDragField(caption: "Sensitivity", text: String(format: "%.0f", p.sliceSensitivity), width: 96,
+                        normalized: p.sliceSensitivity / 100, defaultNormalized: 0.5, step: 0.01) { n in
+                sampler.update("Sensitivity", { String(format: "%.0f · %d slices", $0.sliceSensitivity, $0.sliceStarts.count) }) { $0.sliceSensitivity = (n * 100).rounded() }
+            }
         case .beat:
-            QSMenuKey(caption: "Division", value: QSDivision.names[p.sliceDivision], width: 70) {
+            QSMenuField(caption: "Division", value: QSDivision.names[p.sliceDivision], width: 92) {
                 ForEach(QSDivision.names.indices, id: \.self) { i in
                     Button { sampler.update("Division", { QSDivision.names[$0.sliceDivision] }) { $0.sliceDivision = i } } label: {
                         if p.sliceDivision == i { MenuCheckedLabel(QSDivision.names[i]) } else { Text(QSDivision.names[i]) }
@@ -1598,381 +1832,150 @@ private struct QSRegionRow: View {
                 }
             }
         case .manual:
-            Text("Double-tap to add · hold to remove").font(.system(size: 10)).foregroundStyle(Hardware.Face.textSecondary)
+            QSField(caption: "Edit", width: 150) {
+                QSValueText(text: "Double-tap · hold")
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Double-tap the waveform to add a slice, hold a slice line to remove it")
         case .equal:
-            QSStepper(caption: "Slices", value: "\(p.sliceCount)",
-                      minus: { sampler.update("Slices", { "\($0.sliceCount)" }) { $0.sliceCount -= 1 } },
-                      plus: { sampler.update("Slices", { "\($0.sliceCount)" }) { $0.sliceCount += 1 } })
+            QSDragField(caption: "Slices", text: "\(p.sliceCount)", width: 80, normalized: Double(p.sliceCount - 2) / Double(QSPatch.maxSlices - 2),
+                        defaultNormalized: 14.0 / Double(QSPatch.maxSlices - 2), step: 1.0 / Double(QSPatch.maxSlices - 2)) { n in
+                let count = 2 + Int((min(max(n, 0), 1) * Double(QSPatch.maxSlices - 2)).rounded())
+                sampler.update("Slices", { "\($0.sliceCount)" }) { $0.sliceCount = count }
+            }
         }
-        QSStepper(caption: "Start Key", value: NoteName.of(p.sliceStartKey),
-                  minus: { sampler.update("Start Key", { NoteName.of($0.sliceStartKey) }) { $0.sliceStartKey -= 1 } },
-                  plus: { sampler.update("Start Key", { NoteName.of($0.sliceStartKey) }) { $0.sliceStartKey += 1 } })
-        QSKey(title: "Gate", on: p.sliceGate) { sampler.update("Gate", { $0.sliceGate ? "ON" : "OFF" }) { $0.sliceGate.toggle() } }
-        QSKey(title: "Re-slice", on: false) { sampler.resliceNow() }
+        QSMenuField(caption: "Start Key", value: NoteName.of(p.sliceStartKey), width: 92) {
+            QSNoteMenuItems(current: p.sliceStartKey) { n in sampler.update("Start Key", { NoteName.of($0.sliceStartKey) }) { $0.sliceStartKey = n } }
+        }
+        QSToggleField(caption: "Gate", on: p.sliceGate, width: 72) {
+            sampler.update("Gate", { $0.sliceGate ? "ON" : "OFF" }) { $0.sliceGate.toggle() }
+        }
+        QSActionField(caption: "Re-slice", systemImage: "arrow.triangle.2.circlepath", width: 76, label: "Re-slice the sample now") { sampler.resliceNow() }
     }
 
-    @ViewBuilder private func recorderControls(_ p: QSPatch) -> some View {
-        Button { sampler.toggleRecording() } label: {
-            HStack(spacing: 6) {
-                Image(systemName: sampler.recording ? "stop.fill" : "record.circle").font(.system(size: 15, weight: .bold))
-                Text(sampler.recording ? (sampler.waitingForSignal ? "Waiting…" : String(format: "%.1f s", sampler.recordedSeconds)) : "Record")
-                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+    @ViewBuilder private func recorderFields(_ p: QSPatch) -> some View {
+        QSField(caption: "Record", width: 112) {
+            Button { sampler.toggleRecording() } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: sampler.recording ? "stop.fill" : "record.circle").font(.system(size: 13, weight: .bold))
+                    Text(sampler.recording ? (sampler.waitingForSignal ? "Waiting" : String(format: "%.1f s", sampler.recordedSeconds)) : "Record")
+                        .font(.system(size: 12, weight: .semibold, design: .monospaced)).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(QSLook.record)
+                .padding(.horizontal, 10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
             }
-            .foregroundStyle(sampler.recording ? Color.white : Hardware.ledRed)
-            .padding(.horizontal, 12).frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: 6).fill(sampler.recording ? Hardware.ledRed : Hardware.Face.control))
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityLabel(sampler.recording ? "Stop recording" : "Record")
         }
-        .buttonStyle(.plain)
-        QSKey(title: "Arm", on: sampler.armed) { sampler.armed.toggle() }
-        QSKnob(label: "Threshold", value: sampler.recordThreshold, range: -60...0, defaultValue: -40, diameter: 28,
-               format: QSFormat.db) { v in sampler.recordThreshold = v }
-        VStack(spacing: 3) {
-            Text("INPUT").font(.system(size: 8, weight: .bold)).kerning(0.8).foregroundStyle(Hardware.Face.textSecondary)
+        QSToggleField(caption: "Arm", on: sampler.armed, onText: "Armed", width: 80) { sampler.armed.toggle() }
+        QSDragField(caption: "Threshold", text: QSFormat.db(sampler.recordThreshold), width: 92,
+                    normalized: (sampler.recordThreshold + 60) / 60, defaultNormalized: 20.0 / 60) { n in
+            sampler.recordThreshold = (n * 60 - 60).rounded()
+        }
+        QSField(caption: "Input", width: 110) {
             GeometryReader { g in
                 let level = CGFloat(min(max((Gain.decibels(fromLinear: Double(sampler.inputLevel)) + 60) / 60, 0), 1))
+                let mark = CGFloat((sampler.recordThreshold + 60) / 60)
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Hardware.Face.glass)
-                    Capsule().fill(level > 0.95 ? Hardware.ledRed : Hardware.ledGreen).frame(width: g.size.width * level)
+                    Capsule().fill(Hardware.Face.control).frame(height: 6)
+                    Capsule().fill(level > 0.95 ? QSLook.record : QSLook.cue).frame(width: max(g.size.width * level, 0), height: 6)
+                    Rectangle().fill(Hardware.Face.textSecondary).frame(width: 1.5, height: 12).offset(x: g.size.width * mark - 0.75)
                 }
+                .frame(maxHeight: .infinity)
             }
-            .frame(width: 90, height: 8)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 10)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Input level")
+            .accessibilityValue(QSFormat.db(Gain.decibels(fromLinear: Double(sampler.inputLevel))))
         }
     }
 }
 
-// MARK: - LFO 1 · LFO 2 · Mod Matrix
-
-private struct QSModulationPanel: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    @ObservedObject var sampler: QuickSamplerInstance
-    @Binding var tab: Int
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 2) {
-                ForEach(Array(["LFO 1", "LFO 2", "Mod Matrix"].enumerated()), id: \.offset) { i, title in
-                    Button { tab = i } label: {
-                        Text(title).font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(tab == i ? Hardware.Face.accentInk : Hardware.Face.textPrimary)
-                            .padding(.horizontal, 10).frame(height: 22)
-                            .background(RoundedRectangle(cornerRadius: 5).fill(tab == i ? Hardware.Face.accent : Color.clear))
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(2)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Hardware.Face.control))
-            if tab == 2 {
-                QSModMatrix(sampler: sampler)
-            } else {
-                QSLFOControls(sampler: sampler, path: tab == 0 ? \QSPatch.lfo1 : \QSPatch.lfo2, name: tab == 0 ? "LFO 1" : "LFO 2")
-            }
-        }
-        .padding(8)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.Face.strip))
-    }
-}
-
-private struct QSLFOControls: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    @ObservedObject var sampler: QuickSamplerInstance
-    let path: WritableKeyPath<QSPatch, QSLFO>
-    let name: String
-
-    var body: some View {
-        let l = sampler.patch[keyPath: path]
-        let first = path == \QSPatch.lfo1
-        let rateAuto: QSAuto = first ? .lfo1Rate : .lfo2Rate, amountAuto: QSAuto = first ? .lfo1Amount : .lfo2Amount
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .bottom, spacing: 12) {
-                QSKey(title: l.on ? "On" : "Off", on: l.on, width: 44) { edit("On", { $0.on ? "ON" : "OFF" }) { $0.on.toggle() } }
-                if l.sync {
-                    QSMenuKey(caption: "Rate", value: QSDivision.names[l.division], width: 70) {
-                        ForEach(QSDivision.names.indices, id: \.self) { i in
-                            Button { edit("Rate", { QSDivision.names[$0.division] }) { $0.division = i } } label: {
-                                if l.division == i { MenuCheckedLabel(QSDivision.names[i]) } else { Text(QSDivision.names[i]) }
-                            }
-                        }
-                    }
-                } else {
-                    QSKnob(rateAuto, label: "Rate", value: l.rateHz) { v in
-                        edit("Rate", { rateAuto.spec.formatted($0.rateHz) }) { $0.rateHz = v }
-                    }
-                }
-                QSKey(title: "♪ Sync", on: l.sync) { edit("Sync", { $0.sync ? "ON" : "OFF" }) { $0.sync.toggle() } }
-                QSKnob(label: "Fade In", value: l.fadeIn, range: 0...10, defaultValue: 0, format: QSFormat.time) { v in
-                    edit("Fade In", { QSFormat.time($0.fadeIn) }) { $0.fadeIn = v }
-                }
-                QSKnob(label: "Phase", value: l.phase, range: 0...360, defaultValue: 0, format: QSFormat.degrees) { v in
-                    edit("Phase", { QSFormat.degrees($0.phase) }) { $0.phase = v }
-                }
-            }
-            HStack(alignment: .bottom, spacing: 12) {
-                QSMenuKey(caption: "Waveform", value: l.wave.symbol + " " + l.wave.title, width: 120) {
-                    ForEach(QSWave.allCases, id: \.rawValue) { w in
-                        Button { edit("Waveform", { $0.wave.title }) { $0.wave = w } } label: {
-                            if l.wave == w { MenuCheckedLabel(w.title) } else { Text(w.title) }
-                        }
-                    }
-                }
-                QSKey(title: l.poly ? "Poly" : "Mono", on: l.poly) { edit("Voices", { $0.poly ? "POLY" : "MONO" }) { $0.poly.toggle() } }
-                QSKey(title: "Key Trigger", on: l.keyTrigger) { edit("Key Trigger", { $0.keyTrigger ? "ON" : "OFF" }) { $0.keyTrigger.toggle() } }
-            }
-            HStack(alignment: .bottom, spacing: 12) {
-                QSKnob(amountAuto, label: "Amount", value: l.amount, bipolar: true) { v in
-                    edit("Amount", { amountAuto.spec.formatted($0.amount) }) { $0.amount = v }
-                }
-                QSMenuKey(caption: "Via", value: l.via.title, width: 90) {
-                    ForEach(QSVia.allCases, id: \.rawValue) { v in
-                        Button { edit("Via", { $0.via.title }) { $0.via = v } } label: {
-                            if l.via == v { MenuCheckedLabel(v.title) } else { Text(v.title) }
-                        }
-                    }
-                }
-                QSMenuKey(caption: "Target", value: l.target.title, width: 104) {
-                    ForEach(QSModTarget.allCases.filter { $0 != .sampleStart }, id: \.rawValue) { t in
-                        Button { edit("Target", { $0.target.title }) { $0.target = t } } label: {
-                            if l.target == t { MenuCheckedLabel(t.title) } else { Text(t.title) }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func edit(_ control: String, _ value: @escaping (QSLFO) -> String, _ body: (inout QSLFO) -> Void) {
-        let path = self.path
-        sampler.update("\(name) \(control)", { value($0[keyPath: path]) }) { body(&$0[keyPath: path]) }
-    }
-}
-
-private struct QSModMatrix: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    @ObservedObject var sampler: QuickSamplerInstance
-
-    var body: some View {
-        VStack(spacing: 8) {
-            ForEach(0..<QSPatch.modSlots, id: \.self) { i in
-                let m = sampler.patch.mods[i]
-                HStack(alignment: .bottom, spacing: 10) {
-                    Text("\(i + 1)").font(.system(size: 11, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.Face.textSecondary)
-                        .frame(width: 14).padding(.bottom, 8)
-                    QSMenuKey(caption: i == 0 ? "Source" : "", value: m.source.title, width: 96) {
-                        ForEach(QSModSource.allCases, id: \.rawValue) { s in
-                            Button { edit(i, "Source", { $0.source.title }) { $0.source = s } } label: {
-                                if m.source == s { MenuCheckedLabel(s.title) } else { Text(s.title) }
-                            }
-                        }
-                    }
-                    QSMenuKey(caption: i == 0 ? "Via" : "", value: m.via.title, width: 84) {
-                        ForEach(QSVia.allCases, id: \.rawValue) { v in
-                            Button { edit(i, "Via", { $0.via.title }) { $0.via = v } } label: {
-                                if m.via == v { MenuCheckedLabel(v.title) } else { Text(v.title) }
-                            }
-                        }
-                    }
-                    QSMenuKey(caption: i == 0 ? "Target" : "", value: m.target.title, width: 96) {
-                        ForEach(QSModTarget.allCases, id: \.rawValue) { t in
-                            Button { edit(i, "Target", { $0.target.title }) { $0.target = t } } label: {
-                                if m.target == t { MenuCheckedLabel(t.title) } else { Text(t.title) }
-                            }
-                        }
-                    }
-                    QSKnob(QSAuto.modAmounts[i], label: "Amount", value: m.amount, bipolar: true, diameter: 26) { v in
-                        edit(i, "Amount", { QSAuto.modAmounts[i].spec.formatted($0.amount) }) { $0.amount = v }
-                    }
-                }
-            }
-        }
-    }
-
-    private func edit(_ i: Int, _ control: String, _ value: @escaping (QSModSlot) -> String, _ body: (inout QSModSlot) -> Void) {
-        sampler.update("Mod \(i + 1) \(control)", { value($0.mods[i]) }) { body(&$0.mods[i]) }
-    }
-}
-
-// MARK: - Pitch
-
-private struct QSPitchPanel: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
+/// SAMPLE BPM: drags up / down from 40 to 300 (tenths), double-tap for 120; "–" until known.
+private struct QSBPMField: View {
     @ObservedObject var sampler: QuickSamplerInstance
 
     var body: some View {
         let p = sampler.patch
-        QSPanel(title: "Pitch") {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .bottom, spacing: 12) {
-                    QSKnob(.coarse, label: "Coarse", value: p.coarse, bipolar: true, whole: true) { v in
-                        sampler.update("Coarse", { QSAuto.coarse.spec.formatted($0.coarse) }) { $0.coarse = v }
-                    }
-                    QSKnob(.fine, label: "Fine", value: p.fine, bipolar: true) { v in
-                        sampler.update("Fine", { QSAuto.fine.spec.formatted($0.fine) }) { $0.fine = v }
-                    }
-                    QSKnob(.glide, label: "Glide", value: p.glide) { v in
-                        sampler.update("Glide", { QSAuto.glide.spec.formatted($0.glide) }) { $0.glide = v }
-                    }
-                }
-                HStack(alignment: .bottom, spacing: 12) {
-                    QSKnob(.pitchEnvDepth, label: "Depth", value: p.pitchEnvDepth, bipolar: true) { v in
-                        sampler.update("Pitch Env Depth", { QSAuto.pitchEnvDepth.spec.formatted($0.pitchEnvDepth) }) { $0.pitchEnvDepth = v }
-                    }
-                    QSKnob(.pitchEnvTime, label: "Time", value: p.pitchEnvTime) { v in
-                        sampler.update("Pitch Env Time", { QSAuto.pitchEnvTime.spec.formatted($0.pitchEnvTime) }) { $0.pitchEnvTime = v }
-                    }
-                    QSStepper(caption: "Bend Range", value: "\(Int(p.bendRange))",
-                              minus: { sampler.update("Bend Range", { "\(Int($0.bendRange))" }) { $0.bendRange -= 1 } },
-                              plus: { sampler.update("Bend Range", { "\(Int($0.bendRange))" }) { $0.bendRange += 1 } })
-                    QSKey(title: "Key Tracking", on: p.keyTracking) { sampler.update("Key Tracking", { $0.keyTracking ? "ON" : "OFF" }) { $0.keyTracking.toggle() } }
-                }
-            }
+        let bpm = p.originalTempo > 0 ? p.originalTempo : 120
+        QSDragField(caption: "Sample BPM", text: p.originalTempo > 0 ? String(format: "%.1f", p.originalTempo) : "–", width: 96,
+                    normalized: (bpm - 40) / 260, defaultNormalized: 80.0 / 260, step: 0.1 / 260) { n in
+            let v = ((40 + min(max(n, 0), 1) * 260) * 10).rounded() / 10
+            sampler.update("Sample Tempo", { QSFormat.bpm($0.originalTempo) }) { $0.originalTempo = v }
         }
     }
 }
 
-// MARK: - Filter
-
-private struct QSFilterPanel: View {
+/// Under the zoom bar when nothing else is open: what the sample is (tempo and key, or its
+/// slices and their keys) on the left, how to work the waveform on the right.
+private struct QSInfoLine: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var sampler: QuickSamplerInstance
 
-    var body: some View {
-        let p = sampler.patch
-        QSPanel(title: "Filter", power: p.filterOn, onPower: { sampler.update("Filter", { $0.filterOn ? "ON" : "OFF" }) { $0.filterOn.toggle() } }) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .bottom, spacing: 12) {
-                    QSMenuKey(caption: "Type", value: p.filterType.title, width: 110) {
-                        ForEach(QSFilterType.allCases, id: \.rawValue) { t in
-                            Button { sampler.update("Filter Type", { $0.filterType.title }) { $0.filterType = t } } label: {
-                                if p.filterType == t { MenuCheckedLabel(t.title) } else { Text(t.title) }
-                            }
-                        }
-                    }
-                    QSKnob(.cutoff, label: "Cutoff", value: p.cutoff) { v in
-                        sampler.update("Cutoff", { QSAuto.cutoff.spec.formatted($0.cutoff) }) { $0.cutoff = v }
-                    }
-                    QSKnob(.resonance, label: "Resonance", value: p.resonance) { v in
-                        sampler.update("Resonance", { QSAuto.resonance.spec.formatted($0.resonance) }) { $0.resonance = v }
-                    }
-                    QSKnob(.drive, label: "Drive", value: p.drive) { v in
-                        sampler.update("Drive", { QSAuto.drive.spec.formatted($0.drive) }) { $0.drive = v }
-                    }
-                }
-                HStack(alignment: .bottom, spacing: 12) {
-                    QSKnob(.filterKeyTracking, label: "Key Track", value: p.filterKeyTracking) { v in
-                        sampler.update("Filter Key Track", { QSAuto.filterKeyTracking.spec.formatted($0.filterKeyTracking) }) { $0.filterKeyTracking = v }
-                    }
-                    QSKnob(.filterEnvDepth, label: "Env Depth", value: p.filterEnvDepth, bipolar: true) { v in
-                        sampler.update("Filter Env Depth", { QSAuto.filterEnvDepth.spec.formatted($0.filterEnvDepth) }) { $0.filterEnvDepth = v }
-                    }
-                    QSEnvelopeKnobs(sampler: sampler, path: \QSPatch.filterEnv, name: "Filter Env")
-                }
-                QSEnvelopeShape(env: p.filterEnv).frame(height: 34)
-            }
-        }
-    }
-}
-
-// MARK: - Amp
-
-private struct QSAmpPanel: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    @ObservedObject var sampler: QuickSamplerInstance
-
-    var body: some View {
-        let p = sampler.patch
-        QSPanel(title: "Amp") {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .bottom, spacing: 12) {
-                    QSKnob(.volume, label: "Volume", value: p.volume) { v in
-                        sampler.update("Volume", { QSAuto.volume.spec.formatted($0.volume) }) { $0.volume = v }
-                    }
-                    QSKnob(.pan, label: "Pan", value: p.pan, bipolar: true) { v in
-                        sampler.update("Pan", { QSAuto.pan.spec.formatted($0.pan) }) { $0.pan = v }
-                    }
-                    QSKnob(.velocitySensitivity, label: "Velocity", value: p.velocitySensitivity) { v in
-                        sampler.update("Velocity", { QSAuto.velocitySensitivity.spec.formatted($0.velocitySensitivity) }) { $0.velocitySensitivity = v }
-                    }
-                    QSStepper(caption: "Voices", value: p.voices == 1 ? "Mono" : "\(p.voices)",
-                              minus: { sampler.update("Voices", { "\($0.voices)" }) { $0.voices -= 1 } },
-                              plus: { sampler.update("Voices", { "\($0.voices)" }) { $0.voices += 1 } })
-                }
-                HStack(alignment: .bottom, spacing: 12) {
-                    QSEnvelopeKnobs(sampler: sampler, path: \QSPatch.ampEnv, name: "Amp Env")
-                }
-                QSEnvelopeShape(env: p.ampEnv).frame(height: 34)
-            }
-        }
-    }
-}
-
-private struct QSEnvelopeKnobs: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    @ObservedObject var sampler: QuickSamplerInstance
-    let path: WritableKeyPath<QSPatch, QSEnvelope>
-    let name: String
-
-    var body: some View {
-        let e = sampler.patch[keyPath: path]
-        let path = self.path
-        let auto = path == \QSPatch.ampEnv ? QSAuto.ampStages : QSAuto.filterStages
-        QSKnob(auto.attack, label: "Attack", value: e.attack) { v in
-            sampler.update("\(name) Attack", { auto.attack.spec.formatted($0[keyPath: path].attack) }) { $0[keyPath: path].attack = v }
-        }
-        QSKnob(auto.decay, label: "Decay", value: e.decay) { v in
-            sampler.update("\(name) Decay", { auto.decay.spec.formatted($0[keyPath: path].decay) }) { $0[keyPath: path].decay = v }
-        }
-        QSKnob(auto.sustain, label: "Sustain", value: e.sustain) { v in
-            sampler.update("\(name) Sustain", { auto.sustain.spec.formatted($0[keyPath: path].sustain) }) { $0[keyPath: path].sustain = v }
-        }
-        QSKnob(auto.release, label: "Release", value: e.release) { v in
-            sampler.update("\(name) Release", { auto.release.spec.formatted($0[keyPath: path].release) }) { $0[keyPath: path].release = v }
-        }
-    }
-}
-
-// MARK: - Key map
-
-/// Which keys play what, in words: "C3 plays the sample at its own pitch" / "Slices 1–12 on C3–B3".
-private struct QSKeyMap: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    @ObservedObject var sampler: QuickSamplerInstance
-
-    var body: some View {
-        let p = sampler.patch
-        HStack(spacing: 8) {
-            Image(systemName: "pianokeys").font(.system(size: 13)).foregroundStyle(Hardware.Face.textSecondary)
-            Text(text(p)).font(.system(size: 12)).foregroundStyle(Hardware.Face.textSecondary)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 4)
-    }
-
-    private func text(_ p: QSPatch) -> String {
-        guard p.sampleFile != nil else { return "No sample loaded" }
-        let modeText = self.modeText(p)
-        guard p.hotCuesOn else { return modeText }
-        return modeText + " · Hot Cues 1–16 on \(NoteName.of(p.cueStartKey))–\(NoteName.of(p.cueStartKey + QSHotCues.count - 1))"
-    }
-
-    private func modeText(_ p: QSPatch) -> String {
-        switch p.mode {
-        case .slice:
+    static func summary(_ p: QSPatch) -> String {
+        if p.mode == .slice {
             let n = p.sliceStarts.count
-            return "\(n) slice\(n == 1 ? "" : "s") on \(NoteName.of(p.sliceStartKey))–\(NoteName.of(min(127, p.sliceStartKey + n - 1))), one key each"
-        case .oneShot:
-            return "\(NoteName.of(p.rootKey)) plays the whole sample at its own pitch; every key plays it through"
-        case .classic, .recorder:
-            return p.keyTracking
-                ? "\(NoteName.of(p.rootKey)) plays the sample at its own pitch; other keys transpose it"
-                : "Every key plays the sample at its own pitch (Key Tracking off)"
+            guard n > 0 else { return "No slices yet" }
+            let keys = (0..<min(n, 8)).map { QSHeader.sliceKey(p, $0) }
+            let letters = keys.prefix(4).joined(separator: " ") + (keys.count > 4 ? " / " + keys.dropFirst(4).joined(separator: " ") : "")
+            let range = "\(NoteName.of(p.sliceStartKey))–\(NoteName.of(min(p.sliceStartKey + n - 1, 127)))"
+            return "\(n) slice\(n == 1 ? "" : "s") · \(range)" + (letters.isEmpty ? "" : " · " + letters)
         }
+        var parts = ["BPM " + (p.originalTempo > 0 ? String(format: "%.1f", p.originalTempo) : "–")]
+        if let key = p.detectedKeyLabel { parts.append("Detected key " + key) }
+        return parts.joined(separator: " · ")
+    }
+
+    static func hints(_ p: QSPatch) -> String {
+        if p.mode == .slice {
+            return p.sliceMode == .manual ? "Double-tap add • Hold remove • Drag marker" : "Tap a slice for its card • Drag marker"
+        }
+        return "Start / End · Fade handles · Zoom"
+    }
+
+    var body: some View {
+        let p = sampler.patch
+        HStack {
+            Text(sampler.sample == nil ? "No sample loaded" : QSInfoLine.summary(p))
+                .font(.system(size: 12, design: .monospaced)).foregroundStyle(Hardware.Face.textPrimary).lineLimit(1)
+            Spacer(minLength: 12)
+            Text(QSInfoLine.hints(p)).font(.system(size: 12)).foregroundStyle(Hardware.Face.textSecondary).lineLimit(1)
+        }
+        .frame(minHeight: 22)
     }
 }
 
+/// The face's foot: the root key, rate and channels on the left, the drawer keys on the right.
+private struct QSFooter: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @ObservedObject var sampler: QuickSamplerInstance
+    @Binding var drawer: QSDrawer?
+
+    var body: some View {
+        let p = sampler.patch
+        let rate = sampler.currentSampleRate
+        let stereo = sampler.sample?.wave.stereo ?? false
+        let root = p.mode == .slice ? NoteName.of(p.sliceStartKey) + " · start key" : NoteName.of(p.rootKey) + " · root key"
+        HStack(spacing: 8) {
+            Text("\(root) · \(Int((rate / 1000).rounded())) kHz · \(stereo ? "Stereo" : "Mono")")
+                .font(.system(size: 12, design: .monospaced)).foregroundStyle(Hardware.Face.textSecondary).lineLimit(1)
+                .layoutPriority(-1)
+            Spacer(minLength: 8)
+            ForEach(QSDrawer.allCases, id: \.self) { d in
+                QSPageKey(title: d.title, on: drawer == d, tint: d.tint, minWidth: 72) {
+                    drawer = drawer == d ? nil : d
+                }
+                .accessibilityLabel(drawer == d ? "Close \(d.title)" : "Open \(d.title)")
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 56)
+        .background(Hardware.Face.panel)
+    }
+}
 
 /// A file representation keeps the movie on disk even when Photos retrieves it from iCloud.
 private struct QSPickedMovie: Transferable {
@@ -2143,34 +2146,33 @@ private struct QSVideoLinkField: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text("VIDEO LINKS").font(.system(size: 8, weight: .bold)).kerning(0.8)
-                .foregroundStyle(Hardware.Face.textSecondary).fixedSize()
             TextField("Paste a link", text: $link)
-                .font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.Face.textPrimary)
+                .font(.system(size: 13)).foregroundStyle(Hardware.Face.textPrimary)
                 .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                 .submitLabel(.go).focused($focused)
                 .onSubmit { load() }
                 .disabled(busy)
+                .accessibilityLabel("Video or sound link")
             ZStack {
                 if busy {
                     ProgressView().controlSize(.small)
                 } else {
                     Button { load() } label: {
-                        Image(systemName: "arrow.down.circle.fill").font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(ready ? Hardware.Face.accent : Hardware.Face.textSecondary)
-                            .frame(width: 30, height: 30).contentShape(Rectangle())
+                        Image(systemName: "arrow.down").font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(ready ? QSLook.wave : Hardware.Face.textSecondary)
+                            .frame(width: 34, height: QSLook.boxHeight).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .disabled(!ready)
-                    .accessibilityLabel("Load the video link's audio")
+                    .accessibilityLabel("Load the link's audio")
                 }
             }
-            .frame(width: 30, height: 30)
+            .frame(width: 34, height: QSLook.boxHeight)
         }
-        .padding(.leading, 10).padding(.trailing, 2)
-        .frame(minWidth: 180, idealWidth: 280, maxWidth: 300, minHeight: 30)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.Face.control))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(focused ? Hardware.Face.accent : Color.clear, lineWidth: 1))
+        .padding(.leading, 12).padding(.trailing, 2)
+        .frame(minWidth: 180, idealWidth: 260, maxWidth: 300, minHeight: QSLook.boxHeight)
+        .background(RoundedRectangle(cornerRadius: QSLook.corner).fill(QSLook.box))
+        .overlay(RoundedRectangle(cornerRadius: QSLook.corner).strokeBorder(focused ? QSLook.wave : QSLook.edge, lineWidth: 1))
     }
 
     private func load() {
