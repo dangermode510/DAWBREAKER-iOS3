@@ -77,6 +77,15 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
             applyChrome()
         }
     }
+    /// The sound's colour on a chromeless field when the face names its own (CORRELATION METER's
+    /// cyan); nil: the suite's emerald.
+    var tint: SIMD3<Float>? = nil {
+        didSet {
+            guard tint != oldValue else { return }
+            applyChrome()
+        }
+    }
+    private var chromelessRGB: SIMD3<Float> { tint ?? StereoScopeStyle.suiteTraceRGB }
     /// POLAR LEVEL's rays, drawn on the suite's field.
     private let levelRays = CAShapeLayer()
     private let coverMask = CAShapeLayer()
@@ -234,7 +243,8 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         for l in own { l.isHidden = chromeless }
         for k in keys { k.isHidden = chromeless }
         levelRays.isHidden = !chromeless
-        let ink = chromeless ? Self.colour(StereoScopeStyle.suiteTrace) : trace
+        let rgb = chromelessRGB
+        let ink = chromeless ? Self.colour(SIMD4<Float>(rgb.x, rgb.y, rgb.z, 1)) : trace
         levelFill.fillColor = chromeless ? ink.copy(alpha: 0.28) ?? ink : ink
         levelPeak.strokeColor = ink
         levelRays.fillColor = ink
@@ -490,7 +500,7 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
 
     private func drawDots(count n: Int, seconds dt: Float) {
         phosphor.take(pairs, count: n, seconds: dt, layout: layout, scale: Float(phosphorScale))
-        phosphor.paint(chromeless ? StereoScopeStyle.suiteTraceRGB : StereoScopeStyle.trace)
+        phosphor.paint(chromeless ? chromelessRGB : StereoScopeStyle.trace)
         dots.contents = phosphor.isDark ? nil : phosphorContext?.makeImage()
     }
 }

@@ -789,9 +789,15 @@ final class DownshiftProcessor: AudioProcessor {
     }
 
     func process(_ block: StereoBlock) {
-        let n = block.frames
-        guard n > 0 else { return }
+        guard block.frames > 0 else { return }
         faceTap?.writeInput(block)
+        render(block)
+        // The face draws what came out beside what went in.
+        faceTap?.writeOutput(block)
+    }
+
+    private func render(_ block: StereoBlock) {
+        let n = block.frames
         if mailbox.exchange(seen: &seen, patch: &mailPatch, mask: automatedMask, values: UnsafePointer(autoValues),
                             input: UnsafePointer(inBins), output: UnsafePointer(outBins),
                             phase: Float(viewPhase), amount: Float(amount)) || automationMoved {

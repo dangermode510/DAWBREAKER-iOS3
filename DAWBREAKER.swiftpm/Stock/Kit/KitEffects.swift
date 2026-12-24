@@ -783,7 +783,7 @@ enum KitEffects {
                               tags: ["meter", "level", "level meter", "dB", "dbfs", "rms", "peak", "true peak",
                                      "clipping", "headroom", "loudness", "stereo", "utility"],
                               params: LevelMeter.params,
-                              sections: [KitSection("DISPLAY", [.keys("levelmeter.mode"), .keys("levelmeter.range")])],
+                              sections: [KitSection("DISPLAY", [.keys("levelmeter.mode"), .keys("levelmeter.range"), .toggle("levelmeter.hold")])],
                               effect: { LevelMeterDSP() })
         d.accent = Color(red: 0.30, green: 0.88, blue: 0.70)
         return d

@@ -30,6 +30,27 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
   ring knobs; the curves follow how the voice really plays.
 - Hot Cues: bigger pads with Live, Cue Key, Learn MIDI and Clear Cues beside them and the picked
   pad's settings on the right.
+
+## What changed (2026-12-24): Meters, DOWNSHIFT and SWINGSHIFT on their new faces
+
+- BPM COUNTER: the tempo in large figures, its confidence at the top right, the input's waveform
+  under it with a line on each beat. Tap the display for Sensitivity, Min BPM and Max BPM.
+- CORRELATION METER: the stereo field in a circle beside the correlation over the last 4, 8 or
+  16 seconds, with the red-to-green correlation bar under the field. Its card has Average, the
+  history length and the field's picture (Polar sample, Polar level, Lissajous).
+- LEVEL METER: left and right as rows of segments under a dB scale, each side's peak at the right.
+  Tap a row for its card: meter mode, display range and a new Hold switch that marks and reads
+  out each side's highest peak.
+- LUFS METER: integrated loudness in large figures, true peak at the top right, the last half
+  minute of loudness as a filled line with the target dashed across. Target, peak limit, Auto
+  reset and Pause sit on its card.
+- TUNER: the note in large letters with its frequency, a −50 to +50 cent scale with the needle,
+  the cents below. The card has A4 reference, Mute and a new Hold switch that keeps the last
+  note shown when the sound stops.
+- DOWNSHIFT and SWINGSHIFT show the sound going in (Original, Straight) over the sound coming out
+  (Half speed, Swung). DOWNSHIFT's card: Smooth, Band low, Band high, Mix, the loop length and the
+  gear; Smooth mode, Band solo and the fades are in the options menu. SWINGSHIFT's card: Swing,
+  Grain, Mix, the grid and the mode; drag the lower point sideways to change the swing.
 - Not checked on an iPad yet.
 
 ## What changed (2026-12-24): Lighter audio engine, 32-sample buffer

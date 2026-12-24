@@ -25,6 +25,12 @@ protocol FaceInputTap: AnyObject {
     var sampleRate: Double { get set }
     /// Audio thread: never waits, never allocates.
     func writeInput(_ block: StereoBlock)
+    /// Audio thread: what the effect put out (a face that draws both; others keep only the input).
+    func writeOutput(_ block: StereoBlock)
+}
+
+extension FaceInputTap {
+    func writeOutput(_ block: StereoBlock) {}
 }
 
 protocol AudioProcessor: AnyObject {
