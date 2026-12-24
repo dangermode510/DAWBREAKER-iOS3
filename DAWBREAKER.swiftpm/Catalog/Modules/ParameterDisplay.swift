@@ -356,6 +356,8 @@ enum ParameterDisplay {
         l["rs.voices"] = { _, v, _ in String(format: "%.0f", v.rounded()) }
         l["voxform.formant"] = { _, v, _ in String(format: "%+.1f st", v) }
         l["tuner.reference"] = { _, v, _ in String(format: "%.1f Hz", v) }
+        l["studiobpm.lowbpm"] = { _, v, _ in String(format: "%.0f BPM", v) }
+        l["studiobpm.highbpm"] = { _, v, _ in String(format: "%.0f BPM", v) }
 
         // Switches whose names are bare numbers: add the unit (the names on the face stay as printed).
         func named(_ suffix: String, _ off0: Bool = false) -> Law {

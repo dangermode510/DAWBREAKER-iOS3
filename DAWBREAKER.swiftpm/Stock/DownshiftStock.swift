@@ -134,10 +134,8 @@ final class DownshiftInstance: StockInstance, StockProjectState {
         model.replace(p)
     }
 
-    /// The approved face, drawn by its approved code (UI/PluginWebFace.swift).
-    @MainActor func makeFace() -> AnyView {
-        AnyView(PluginWebFace(DownshiftStock.descriptor.displayName) { DownshiftFaceSource(self) })
-    }
+    /// The native face (Model/NativeFaceLanes.swift, UI/NativeFaceView.swift).
+    @MainActor func makeFace() -> AnyView { AnyView(NativeDownshiftFace(instance: self)) }
 }
 
 enum DownshiftStock {

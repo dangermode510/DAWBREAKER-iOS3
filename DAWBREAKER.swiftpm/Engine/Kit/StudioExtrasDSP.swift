@@ -11,7 +11,10 @@ enum StudioAnalyzers {
         .knob("studiobpm.highbpm", "MAX BPM", 120, 260, 200)
     ]
     static let correlationParams: [KitParam] = [
-        .knob("studiocorr.smooth", "AVERAGE", 50, 1500, 300, .milliseconds)
+        .knob("studiocorr.smooth", "AVERAGE", 50, 1500, 300, .milliseconds),
+        // The face: how many seconds its line shows, and the stereo field's picture.
+        .steps("studiocorr.history", "HISTORY", ["4 s", "8 s", "16 s"], 1),
+        .steps("studiocorr.scope", "FIELD", ["Polar sample", "Polar level", "Lissajous"], 0)
     ]
     static let bpmParamsIndex = KitIndex(bpmParams)
     static let correlationParamsIndex = KitIndex(correlationParams)

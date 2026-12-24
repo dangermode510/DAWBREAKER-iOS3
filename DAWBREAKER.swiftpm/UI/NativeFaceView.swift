@@ -19,12 +19,13 @@ enum NativeFaces {
         let n = name.uppercased()
         if n == "FINISHER" { return FinisherFace() }
         return StereoFaces.make(n) ?? DynamicsFaces.make(n) ?? BandFaces.make(n) ?? DriveFaces.make(n, maths: driveMaths)
-            ?? SpectrumFaces.make(n, maths: maths(sampleRate: sampleRate))
+            ?? SpectrumFaces.make(n, maths: maths(sampleRate: sampleRate)) ?? MeterFaces.make(n) ?? LaneFaces.make(n)
     }
     static func has(_ name: String) -> Bool {
         let n = name.uppercased()
         return DynamicsFaces.names.contains(n) || SpectrumFaces.names.contains(n) || BandFaces.names.contains(n)
-            || DriveFaces.names.contains(n) || StereoFaces.names.contains(n) || n == "FINISHER"
+            || DriveFaces.names.contains(n) || StereoFaces.names.contains(n) || MeterFaces.names.contains(n)
+            || LaneFaces.names.contains(n) || n == "FINISHER"
     }
 
     /// The suite faces, which draw their own header in place of the window's title bar.
@@ -132,6 +133,20 @@ struct NativePrismFace: View {
             .background(Color(.sRGB, red: FaceTone.base.r, green: FaceTone.base.g, blue: FaceTone.base.b))
             .accessibilityElement(children: .contain)
             .accessibilityLabel(PrismEQStock.descriptor.displayName)
+    }
+}
+
+/// DOWNSHIFT on its native face (Model/NativeFaceLanes.swift).
+struct NativeDownshiftFace: View {
+    @EnvironmentObject private var session: Session
+    @Environment(\.windowMover) private var mover
+    let instance: DownshiftInstance
+
+    var body: some View {
+        NativeFaceRepresentable(make: { [instance] in DownshiftFaceSource(instance) }, session: session, mover: mover)
+            .background(Color(.sRGB, red: FaceTone.base.r, green: FaceTone.base.g, blue: FaceTone.base.b))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(DownshiftStock.descriptor.displayName)
     }
 }
 
@@ -485,10 +500,12 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
         }
         let r = rect.integral
         if view.frame != r { view.frame = r }
-        if engine.design.suite {
+        if engine.design.suite || s.scopeTint != nil {
             // The face draws the field's keys, grid, words, correlation and balance; the view only
-            // the sound, kept off the HUD card that floats over it.
+            // the sound (in the face's colour where it names one), kept off the HUD card that
+            // floats over it.
             view.chromeless = true
+            view.tint = s.scopeTint.map { SIMD3<Float>(Float($0.r), Float($0.g), Float($0.b)) }
             view.isUserInteractionEnabled = false
             view.setMode(StereoScopeMode(rawValue: s.scopeMode) ?? .sample)
             view.cover(s.cover.map { $0.offsetBy(dx: -r.minX, dy: -r.minY) })

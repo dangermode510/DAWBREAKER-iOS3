@@ -9,7 +9,9 @@ import Foundation
 enum LevelMeter {
     static let params: [KitParam] = [
         .steps("levelmeter.mode", "METER MODE", ["PEAK + RMS", "TRUE PEAK + RMS"], 1),
-        .steps("levelmeter.range", "DISPLAY RANGE", ["−60 TO +12", "−72 TO +12"], 0)
+        .steps("levelmeter.range", "DISPLAY RANGE", ["−60 to +12", "−72 to +12"], 0),
+        // The face marks each side's highest peak and reads it out while this is on.
+        .toggle("levelmeter.hold", "HOLD")
     ]
     static let ix = KitIndex(params)
     static let mode = ix["levelmeter.mode"]

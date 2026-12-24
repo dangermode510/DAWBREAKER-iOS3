@@ -81,6 +81,9 @@ struct FaceScene {
     var localKeys: [(CGRect, Int)] = []
     /// The suite's HUD card: the host keeps the scope's picture off it.
     var cover: CGRect? = nil
+    /// The sound's colour in the scope on a face that is not a suite (nil: the suite's emerald);
+    /// such a face draws the scope's grid and words itself, as a suite face does.
+    var scopeTint: FaceInk? = nil
 
     mutating func fill(_ r: CGRect, _ ink: FaceInk, clip: CGRect? = nil) {
         var l = DrawLayer(ink, .fill, clip: clip)
@@ -432,6 +435,8 @@ final class NativeFaceEngine {
     private var removable = false
     /// The open card's colour (its HUD's own, else the face's).
     var cardAccent: FaceInk
+    /// Each slider's length as last drawn (points), so a drag moves its thumb with the finger.
+    private var sliderTravel: [String: CGFloat] = [:]
 
     enum Hit {
         case undo, redo, prev, next, name, options
@@ -504,9 +509,14 @@ final class NativeFaceEngine {
     static let stripHeight: CGFloat = 128
     /// The open HUD has a foot row: the strip grows by its height (set before each scene).
     private var footRow = false
-    private var stripUnits: CGFloat { Self.stripHeight + (footRow ? Self.footHeight : 0) }
+    /// The open HUD is only its header and a foot row of menus and switches (a meter's): a
+    /// shorter card in a shorter strip (set before each scene).
+    private var footOnly = false
+    private var stripUnits: CGFloat { footOnly ? Self.footOnlyStrip : Self.stripHeight + (footRow ? Self.footHeight : 0) }
     static let hudHeight: CGFloat = 108
     static let footHeight: CGFloat = 30
+    static let footOnlyStrip: CGFloat = 88
+    static let footOnlyHUD: CGFloat = 68
 
     func layout(_ size: CGSize) -> Layout {
         if design.suite { return suiteLayout(size) }
@@ -531,6 +541,7 @@ final class NativeFaceEngine {
         var s = FaceScene()
         let current = design.hud(hudIndex ?? lastHUD, p)
         footRow = !current.foot.isEmpty
+        footOnly = current.controls.isEmpty && footRow
         if let side = current.side { moreOpen = side.open }
         measureHeader(current, p)
         let L = layout(size)
@@ -661,7 +672,8 @@ final class NativeFaceEngine {
         let base = baseWidth(hud)
         let extra = extraWidth(hud, L)
         let width = (base + extra * CGFloat(ease(moreT))) * k
-        let height = (Self.hudHeight + (hud.foot.isEmpty ? 0 : Self.footHeight)) * k
+        let footOnly = hud.controls.isEmpty && !hud.foot.isEmpty
+        let height = (footOnly ? Self.footOnlyHUD : Self.hudHeight + (hud.foot.isEmpty ? 0 : Self.footHeight)) * k
         // Under the picked point, inside the face.
         let anchor = pickedNode.flatMap { $0 < nodes.count ? nodes[$0].at.x : nil } ?? L.size.width / 2
         let fullBase = base * k
@@ -796,10 +808,19 @@ final class NativeFaceEngine {
         // Header rule.
         s.fill(CGRect(x: c.minX + 9 * k, y: c.minY + 27.5 * k, width: c.width - 18 * k, height: max(1, 0.6 * k)), a.mix(FaceTone.strip, 0.7).alpha(0.9))
 
-        // Controls.
-        for (i, ctl) in hud.controls.enumerated() {
-            let x = c.minX + (Self.pad + Self.column * CGFloat(i)) * k
-            drawControl(&s, ctl, x: x, width: Self.ctlWidth * k, top: c.minY, k: k, p: p)
+        // Controls. One alone on a card its foot row widens: a ring in the middle, a slider across.
+        if hud.controls.count == 1, f.baseWidth > (2 * Self.pad + Self.ctlWidth + 1) * k, let ctl = hud.controls.first {
+            let across = f.baseWidth - 2 * Self.pad * k
+            if ctl.style == .ring {
+                drawControl(&s, ctl, x: c.minX + (f.baseWidth - Self.ctlWidth * k) / 2, width: Self.ctlWidth * k, top: c.minY, k: k, p: p)
+            } else {
+                drawControl(&s, ctl, x: c.minX + Self.pad * k, width: across, top: c.minY, k: k, p: p)
+            }
+        } else {
+            for (i, ctl) in hud.controls.enumerated() {
+                let x = c.minX + (Self.pad + Self.column * CGFloat(i)) * k
+                drawControl(&s, ctl, x: x, width: Self.ctlWidth * k, top: c.minY, k: k, p: p)
+            }
         }
         // More: behind a wall at the HUD's old right edge.
         if !hud.more.isEmpty && moreT > 0.001 {
@@ -820,22 +841,23 @@ final class NativeFaceEngine {
         }
         // Foot row: switches and menus, two to a column.
         if !hud.foot.isEmpty {
-            let y = c.minY + (Self.hudHeight - 6) * k
+            let footOnly = hud.controls.isEmpty
+            let y = c.minY + (footOnly ? 34 : Self.hudHeight - 6) * k
             let span = (f.baseWidth - 2 * Self.pad * k)
             let n = hud.foot.count
             let gap = 6 * k
             let w = (span - gap * CGFloat(n - 1)) / CGFloat(n)
             for (i, foot) in hud.foot.enumerated() {
-                let r = CGRect(x: c.minX + Self.pad * k + CGFloat(i) * (w + gap), y: y, width: w, height: 22 * k)
+                let r = CGRect(x: c.minX + Self.pad * k + CGFloat(i) * (w + gap), y: y, width: w, height: (footOnly ? 26 : 22) * k)
                 drawFoot(&s, foot, r, k, p)
             }
         }
     }
 
     /// A choice's name as the HUD shows it: the plug-ins' capitals ("MID·SIDE") in title case;
-    /// names with numbers ("-14 LUFS", "12 dB") stay as they are.
+    /// names with numbers ("-14 LUFS", "12 dB") or a plus ("TRUE PEAK + RMS") stay as they are.
     static func shown(_ t: String) -> String {
-        t.contains(where: \.isLowercase) || !t.contains(where: \.isLetter) || t.contains(where: \.isNumber) ? t : t.capitalized
+        t.contains(where: \.isLowercase) || !t.contains(where: \.isLetter) || t.contains(where: \.isNumber) || t.contains("+") ? t : t.capitalized
     }
 
     func drawPower(_ s: inout FaceScene, _ c: CGPoint, _ r: CGFloat, _ ink: FaceInk) {
@@ -954,6 +976,7 @@ final class NativeFaceEngine {
             }
             s.round(CGRect(x: x + width * t - 1.5 * k, y: y - 6 * k, width: 3 * k, height: 12 * k), 1.5 * k, FaceTone.thumb)
             hits.append((CGRect(x: x - 6 * k, y: top + 30 * k, width: width + 12 * k, height: 70 * k), .ctl(ctl)))
+            sliderTravel[ctl.id] = width
         case .ring:
             let c = CGPoint(x: x + width / 2, y: top + 72.5 * k), r = 25 * k, w = 3 * k
             s.text(ctl.label, CGPoint(x: c.x, y: top + 44 * k), 11 * k, .regular, FaceTone.ink2, .center)
@@ -1090,7 +1113,10 @@ final class NativeFaceEngine {
             let t: Double
             switch c.style {
             case .ring: t = d.startX + Double(d.start.y - pt.y) / Double(180 * L.k) + Double(pt.x - d.start.x) / Double(600 * L.k)
-            case .slider: t = d.startX + Double(pt.x - d.start.x) / Double((moreOpen ? Self.moreWidth : Self.ctlWidth) * L.k)
+            case .slider:
+                // The thumb follows the finger along the slider's own length.
+                let travel = sliderTravel[c.id] ?? (moreOpen ? Self.moreWidth : Self.ctlWidth) * L.k
+                t = d.startX + Double(pt.x - d.start.x) / Double(max(travel, 1))
             }
             return [.set(c.id, min(max(t, 0), 1))]
         }
