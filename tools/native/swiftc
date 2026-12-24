@@ -8,12 +8,13 @@ set -e
 native=$(cd "$(dirname "$0")/../../DAWBREAKER.swiftpm/Native" && pwd)
 real=${DAW_SWIFTC:?DAW_SWIFTC is the real swiftc}
 CXX=${CXX:-clang++}
-key=$(cat "$native"/*.h "$native"/*.cpp | cksum | cut -d' ' -f1)
+opt=${NATIVE_OPT:--O3}   # the Xcode Release build compiles the core at -O3 too (xcode/project.yml)
+key=$( (cat "$native"/*.h "$native"/*.cpp; echo "$opt") | cksum | cut -d' ' -f1)
 cache="${TMPDIR:-/tmp}/dawnative-$key"
 if [ ! -f "$cache/libdawnative.a" ]; then
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/dawnative-build.XXXXXX")
   for f in "$native"/*.cpp; do
-    "$CXX" -std=c++20 -O3 -fno-math-errno -fno-exceptions -fno-rtti -Wall -Wextra -Werror -c "$f" -o "$tmp/$(basename "$f" .cpp).o"
+    "$CXX" -std=c++20 $opt -fno-math-errno -fno-exceptions -fno-rtti -Wall -Wextra -Werror -c "$f" -o "$tmp/$(basename "$f" .cpp).o"
   done
   ar rcs "$tmp/libdawnative.a" "$tmp"/*.o
   mkdir -p "$cache"

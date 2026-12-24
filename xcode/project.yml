@@ -55,6 +55,12 @@ targets:
         CLANG_CXX_LIBRARY: libc++
         GCC_ENABLE_CPP_EXCEPTIONS: NO
         GCC_ENABLE_CPP_RTTI: NO
+      configs:
+        # Release (the archive TestFlight gets) compiles the C++ core at -O3, as every Linux check
+        # and the sound lock measure it; Xcode's own Release default is -Os, which leaves the
+        # kernels 5–20 % slower. Same samples either way: each kernel pins `fp contract(off)`.
+        Release:
+          GCC_OPTIMIZATION_LEVEL: "3"
 schemes:
   DAWBREAKER:
     build:

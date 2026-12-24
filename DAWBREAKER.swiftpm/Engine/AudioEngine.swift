@@ -19,7 +19,9 @@ import Foundation
 
 final class AudioEngine {
     static let maximumFrames = 4096
-    static let bufferFrameChoices = [64, 128, 256, 512, 1024]
+    /// 32 frames is 0.7 ms at 48 kHz; an iPad or interface that can't go that low runs at its
+    /// smallest, and the top bar shows the size it really runs (requested / actual).
+    static let bufferFrameChoices = [32, 64, 128, 256, 512, 1024]
     /// v2: everyone starts again at 128 (user: "app needs to run ultra low latency at 128"),
     /// whatever was saved before; a later choice in Settings is kept.
     private static let bufferFramesKey = "DAWBREAKER.BufferFrames.v2"

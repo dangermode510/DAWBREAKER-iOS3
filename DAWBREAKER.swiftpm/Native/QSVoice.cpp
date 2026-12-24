@@ -11,19 +11,24 @@
 
 #pragma clang fp contract(off)
 
+#include "ExactTanh.h"
+
 namespace {
 
 // Swift's min / max (`y < x ? y : x`, `y >= x ? y : x`), so ties and order match exactly.
 template <typename T> inline T smin(T x, T y) noexcept { return y < x ? y : x; }
 template <typename T> inline T smax(T x, T y) noexcept { return y >= x ? y : x; }
 
-/// QSHermite.at: 4-point, 3rd-order Hermite.
-inline float hermite(float xm, float x0, float x1, float x2, float t) noexcept {
-    const float c = (x1 - xm) * 0.5f;
-    const float v = x0 - x1;
-    const float w = c + v;
-    const float a = w + v + (x2 - x0) * 0.5f;
-    const float b = w + a;
+using daw::d2;
+using daw::f2v;
+
+/// QSHermite.at: 4-point, 3rd-order Hermite (one sample, or left and right side by side).
+template <typename F> inline F hermite(F xm, F x0, F x1, F x2, float t) noexcept {
+    const F c = (x1 - xm) * 0.5f;
+    const F v = x0 - x1;
+    const F w = c + v;
+    const F a = w + v + (x2 - x0) * 0.5f;
+    const F b = w + a;
     return ((a * t - b) * t + c) * t + x0;
 }
 
@@ -64,21 +69,29 @@ inline double envNext(DAWQSEnv &e, const DAWQSEnvShape &s, double dt) noexcept {
     return e.level;
 }
 
-/// One TPT state-variable step; the output the filter type asks for.
-inline double svf(double x, double &s1, double &s2, double a1, double a2, double a3, double k, long type) noexcept {
-    const double v3 = x - s2;
-    const double v1 = a1 * s1 + a2 * v3;
-    const double v2 = s2 + a2 * s1 + a3 * v3;
-    s1 = 2 * v1 - s1;
-    s2 = 2 * v2 - s2;
-    if (!std::isfinite(s1) || !std::isfinite(s2)) { s1 = 0; s2 = 0; return 0; }
-    const double low = v2, band = v1, high = x - k * v1 - v2;
+/// One TPT state-variable step for left and right side by side (`st`: L s1, s2, R s1, s2): each
+/// side the same arithmetic as one channel alone; a side gone non-finite is cleared to silence.
+inline d2 svfPair(d2 x, double *st, double a1, double a2, double a3, double k, long type) noexcept {
+    const d2 s1 = {st[0], st[2]}, s2 = {st[1], st[3]};
+    const d2 v3 = x - s2;
+    const d2 v1 = a1 * s1 + a2 * v3;
+    const d2 v2 = s2 + a2 * s1 + a3 * v3;
+    d2 n1 = 2 * v1 - s1;
+    d2 n2 = 2 * v2 - s2;
+    d2 y;
     switch (type) {
-    case 0: case 1: return low;
-    case 2: case 3: return high;
-    case 4: return band;
-    default: return low + high;
+    case 0: case 1: y = v2; break;
+    case 2: case 3: y = x - k * v1 - v2; break;
+    case 4: y = v1; break;
+    default: y = v2 + (x - k * v1 - v2);
     }
+    // n − n is 0 only for a finite n.
+    const auto finite = (n1 - n1 == 0.0) & (n2 - n2 == 0.0);
+    n1 = finite ? n1 : 0.0;
+    n2 = finite ? n2 : 0.0;
+    y = finite ? y : 0.0;
+    st[0] = n1.x; st[1] = n2.x; st[2] = n1.y; st[3] = n2.y;
+    return y;
 }
 
 /// Wraps the voice at its loop points; false when it ran off its region.
@@ -138,8 +151,8 @@ extern "C" long daw_qs_voice_run(const DAWQSStretch *sp, DAWQSVoiceState *vp, fl
             const long i0 = long(pos);
             const float frac = float(pos - double(i0));
             const long xm = clampIndex(i0 - 1, last), x0 = clampIndex(i0, last), x1 = clampIndex(i0 + 1, last), x2 = clampIndex(i0 + 2, last);
-            sl = hermite(L[xm], L[x0], L[x1], L[x2], frac);
-            sr = hermite(R[xm], R[x0], R[x1], R[x2], frac);
+            const f2v h = hermite(f2v{L[xm], R[xm]}, f2v{L[x0], R[x0]}, f2v{L[x1], R[x1]}, f2v{L[x2], R[x2]}, frac);
+            sl = h.x; sr = h.y;
         }
         if (melt > 0 && melt < 1) {
             const float ma = s.equalPower ? sqrtf(1 - melt) : 1 - melt;
@@ -157,8 +170,8 @@ extern "C" long daw_qs_voice_run(const DAWQSStretch *sp, DAWQSVoiceState *vp, fl
                 const long j = long(back);
                 const float jf = float(back - double(j));
                 const long j0 = clampIndex(j - 1, last), j1 = clampIndex(j, last), j2 = clampIndex(j + 1, last), j3 = clampIndex(j + 2, last);
-                const float bl = hermite(L[j0], L[j1], L[j2], L[j3], jf);
-                const float br = hermite(R[j0], R[j1], R[j2], R[j3], jf);
+                const f2v bh = hermite(f2v{L[j0], R[j0]}, f2v{L[j1], R[j1]}, f2v{L[j2], R[j2]}, f2v{L[j3], R[j3]}, jf);
+                const float bl = bh.x, br = bh.y;
                 const float xa = s.equalPower ? sqrtf(smax(0.0f, 1 - t)) : 1 - t;
                 const float xb = s.equalPower ? sqrtf(smax(0.0f, t)) : t;
                 sl = sl * xa + bl * xb;
@@ -179,18 +192,15 @@ extern "C" long daw_qs_voice_run(const DAWQSStretch *sp, DAWQSVoiceState *vp, fl
 
         // Filter (TPT state-variable, 12 or 24 dB), after drive or the LUSH soft clip.
         if (s.filterOn) {
-            if (s.drive > 0) {
-                sl = float(std::tanh(double(sl) * s.driveGain) * s.driveNorm);
-                sr = float(std::tanh(double(sr) * s.driveGain) * s.driveNorm);
-            } else if (s.filterType == 0) {
-                sl = float(std::tanh(double(sl))); sr = float(std::tanh(double(sr)));
-            }
-            sl = float(svf(double(sl), v.svf[0], v.svf[1], s.a1, s.a2, s.a3, s.k, s.filterType));
-            sr = float(svf(double(sr), v.svf[2], v.svf[3], s.a1, s.a2, s.a3, s.k, s.filterType));
+            if (s.drive > 0) daw::tanhPair(double(sl) * s.driveGain, double(sr) * s.driveGain, s.driveNorm, sl, sr);
+            else if (s.filterType == 0) daw::tanhPair(double(sl), double(sr), sl, sr);
+            d2 y = svfPair(d2{double(sl), double(sr)}, v.svf, s.a1, s.a2, s.a3, s.k, s.filterType);
             if (filter24) {
-                sl = float(svf(double(sl), v.svf[4], v.svf[5], s.b1, s.b2, s.b3, s.k2, s.filterType));
-                sr = float(svf(double(sr), v.svf[6], v.svf[7], s.b1, s.b2, s.b3, s.k2, s.filterType));
+                const f2v once = __builtin_convertvector(y, f2v);
+                y = svfPair(__builtin_convertvector(once, d2), v.svf + 4, s.b1, s.b2, s.b3, s.k2, s.filterType);
             }
+            const f2v out = __builtin_convertvector(y, f2v);
+            sl = out.x; sr = out.y;
         }
 
         // A Hot Cue pad's own filter (12 dB, after the sampler's).

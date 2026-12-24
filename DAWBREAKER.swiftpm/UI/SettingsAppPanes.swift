@@ -304,7 +304,7 @@ struct AppAudioPane: View {
                 }
             }
         }
-        SettingsSection(footer: "A smaller buffer lowers the delay you hear while playing; a larger one gives plug-ins more time (fewer clicks).") {
+        SettingsSection(footer: "A smaller buffer lowers the delay you hear while playing; a larger one gives plug-ins more time (fewer clicks). 32 samples (0.7 ms) needs an iPad or interface that offers it; otherwise the smallest it offers is used, and the top bar shows the real size.") {
             SettingsRow(title: "I/O Buffer Size", last: true) {
                 SettingsChoice(options: AudioEngine.bufferFrameChoices, selected: bufferChoice, label: { "\($0) Samples" }) { n in
                     bufferChoice = n

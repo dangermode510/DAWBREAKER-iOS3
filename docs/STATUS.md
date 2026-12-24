@@ -6,7 +6,23 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-24): PRISM EQ rebuilt to the approved design
+prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+
+## What changed (2026-12-24): Lighter audio engine, 32-sample buffer
+
+- The built-in plug-ins' native audio code is now compiled for speed in the iPad build: the tube
+  amps, drives, cabinet, tape and delays need 5 to 20 % less CPU. Same sound, sample for sample.
+- Q-Sampler voices with the filter on cost about 40 % less (the soft clip and both channels of
+  the filter are worked out together). Same sound, sample for sample.
+- SPACE and PLATE reverbs need about 17 % less CPU, and the Stereo Out's true-peak meter about a
+  third less. Same sound and the same readings.
+- Settings › Audio › I/O Buffer Size offers 32 samples (0.7 ms). An iPad or interface that can't
+  go that low uses the smallest it offers; the top bar shows the size it really runs at.
+- An open plug-in window with nothing moving on it for two seconds redraws 10 times a second
+  instead of 60, and goes straight back to full speed when sound arrives or you touch it.
+- Not checked on an iPad yet.
+
+## What changed (2026-12-24): PRISM EQ rebuilt to the approved design
 
 - PRISM EQ is one big graph now: the band fills in each band's colour, the gold sum curve, the
   input and output analyzer in grey, dB labels from +12 to −12 at the right and the L and R
@@ -26,8 +42,6 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-24):
   song open from the same menu.
 - EQ Match, Sketch, Grab, the Instances panel and the piano display are no longer on the face.
 - Not checked on an iPad yet.
-
-## What changed (date): short title".
 
 ## What changed (2026-12-24): FINISHER and STEREO SPREAD rebuilt to the approved design
 

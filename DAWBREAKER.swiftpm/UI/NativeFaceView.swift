@@ -214,6 +214,14 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
     private var dirty = true
     private var touching = 0
     private var lastTime: CFTimeInterval = 0
+    /// A face with nothing to show for two seconds (no sound, no touch, no animation) asks the
+    /// screen for 10 frames a second instead of 60, so the display can drop its refresh and the
+    /// main thread wakes less; the first change takes it straight back.
+    private static let liveRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+    private static let restRange = CAFrameRateRange(minimum: 8, maximum: 15, preferred: 10)
+    private static let restAfter: CFTimeInterval = 2
+    private var lastChange: CFTimeInterval = 0
+    private var resting = false
     private var beat = 0, pace = 1
     private var menuKeys: [UIButton] = []
     private var menuKeyRects: [CGRect] = []
@@ -260,7 +268,7 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
             input = rings.input
             output = rings.output
         }
-        changes = source.faceChanges.sink { [weak self] _ in self?.dirty = true }
+        changes = source.faceChanges.sink { [weak self] _ in self?.dirty = true; self?.wake() }
         let pan = UIPanGestureRecognizer(target: self, action: #selector(barDragged(_:)))
         pan.maximumNumberOfTouches = 1
         pan.delegate = self
@@ -268,7 +276,7 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
         barPan = pan
         metal.build = { [weak self] size in self?.drawList(size) ?? DrawList<Color>() }
         let l = CADisplayLink(target: self, selector: #selector(frame(_:)))
-        l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+        l.preferredFrameRateRange = Self.liveRange
         l.add(to: .main, forMode: .common)
         link = l
     }
@@ -339,6 +347,11 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
             if beat % 6 == 0, source.faceNote != feed.note { feed.note = source.faceNote; dirty = true }
         }
         if history.version != before || source.faceAutomated { dirty = true }
+        if dirty || touching > 0 { lastChange = l.timestamp; wake() }
+        else if !resting, l.timestamp - lastChange > Self.restAfter {
+            resting = true
+            l.preferredFrameRateRange = Self.restRange
+        }
         if beat % 6 == 0 {
             source.faceTick()
             if let s = session, let id = source.faceSlot(in: s) {
@@ -347,6 +360,13 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
             }
         }
         redraw()
+    }
+
+    /// Back to the full frame rate (a change, a touch, sound arriving).
+    private func wake() {
+        guard resting else { return }
+        resting = false
+        link?.preferredFrameRateRange = Self.liveRange
     }
 
     private func redraw() {
@@ -386,6 +406,7 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
     // MARK: Touches
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        wake()
         guard let t = touches.first else { return }
         apply(engine.press(t.location(in: self), size: bounds.size, p: params, time: t.timestamp))
     }

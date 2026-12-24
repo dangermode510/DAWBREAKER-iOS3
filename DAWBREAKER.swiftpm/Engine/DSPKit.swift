@@ -643,21 +643,47 @@ final class CombFilter {
         slew.tick()
         return out
     }
-    /// `acc[i] += process(x[i])` for `n` samples (one tight loop, same results).
-    func process(_ x: UnsafePointer<Float>, addInto acc: UnsafeMutablePointer<Float>, _ n: Int) {
-        let buf = self.buf, cap = self.cap, fb = feedback, d = damp, d1 = 1 - damp
-        var w = self.w, store = self.store, slew = self.slew
+    /// `acc[i] += a(x[i]); acc[i] += b(x[i]); acc[i] += c(x[i]); acc[i] += d(x[i])`: four combs
+    /// in one loop, the same samples as running each over the block in turn. Each comb's damping
+    /// recursion waits on its own last sample; side by side the four wait at once.
+    static func process(_ a: CombFilter, _ b: CombFilter, _ c: CombFilter, _ d: CombFilter,
+                        _ x: UnsafePointer<Float>, addInto acc: UnsafeMutablePointer<Float>, _ n: Int) {
+        let bufA = a.buf, capA = a.cap, fbA = a.feedback, dA = a.damp, d1A = 1 - a.damp
+        let bufB = b.buf, capB = b.cap, fbB = b.feedback, dB = b.damp, d1B = 1 - b.damp
+        let bufC = c.buf, capC = c.cap, fbC = c.feedback, dC = c.damp, d1C = 1 - c.damp
+        let bufD = d.buf, capD = d.cap, fbD = d.feedback, dD = d.damp, d1D = 1 - d.damp
+        var wA = a.w, stA = a.store, slA = a.slew
+        var wB = b.w, stB = b.store, slB = b.slew
+        var wC = c.w, stC = c.store, slC = c.slew
+        var wD = d.w, stD = d.store, slD = d.slew
         for i in 0..<n {
-            var r = w - slew.len; if r < 0 { r += cap }
-            let out = buf[r]
-            store = out * d1 + store * d
-            buf[w] = x[i] + store * fb
-            w += 1
-            if w >= cap { w = 0 }
-            slew.tick()
-            acc[i] += out
+            let xi = x[i]
+            var rA = wA - slA.len; if rA < 0 { rA += capA }
+            var rB = wB - slB.len; if rB < 0 { rB += capB }
+            var rC = wC - slC.len; if rC < 0 { rC += capC }
+            var rD = wD - slD.len; if rD < 0 { rD += capD }
+            let oA = bufA[rA], oB = bufB[rB], oC = bufC[rC], oD = bufD[rD]
+            stA = oA * d1A + stA * dA
+            stB = oB * d1B + stB * dB
+            stC = oC * d1C + stC * dC
+            stD = oD * d1D + stD * dD
+            bufA[wA] = xi + stA * fbA
+            bufB[wB] = xi + stB * fbB
+            bufC[wC] = xi + stC * fbC
+            bufD[wD] = xi + stD * fbD
+            wA += 1; if wA >= capA { wA = 0 }
+            wB += 1; if wB >= capB { wB = 0 }
+            wC += 1; if wC >= capC { wC = 0 }
+            wD += 1; if wD >= capD { wD = 0 }
+            slA.tick(); slB.tick(); slC.tick(); slD.tick()
+            var sum = acc[i]
+            sum += oA; sum += oB; sum += oC; sum += oD
+            acc[i] = sum
         }
-        self.w = w; self.store = store; self.slew = slew
+        a.w = wA; a.store = stA; a.slew = slA
+        b.w = wB; b.store = stB; b.slew = slB
+        c.w = wC; c.store = stC; c.slew = slC
+        d.w = wD; d.store = stD; d.slew = slD
     }
 }
 
@@ -786,8 +812,10 @@ final class ReverbTank {
             let m = min(ReverbTank.blockLimit, n - done)
             let x = mono, l = outL + done, r = outR + done
             for i in 0..<m { x[i] = (inL[done + i] + inR[done + i]) * 0.015; l[i] = 0; r[i] = 0 }
-            for c in combsL { c.process(x, addInto: l, m) }
-            for c in combsR { c.process(x, addInto: r, m) }
+            CombFilter.process(combsL[0], combsL[1], combsL[2], combsL[3], x, addInto: l, m)
+            CombFilter.process(combsL[4], combsL[5], combsL[6], combsL[7], x, addInto: l, m)
+            CombFilter.process(combsR[0], combsR[1], combsR[2], combsR[3], x, addInto: r, m)
+            CombFilter.process(combsR[4], combsR[5], combsR[6], combsR[7], x, addInto: r, m)
             for a in apL { a.process(inPlace: l, m) }
             for a in apR { a.process(inPlace: r, m) }
             done += m

@@ -158,11 +158,27 @@ final class TruePeakMeter {
         return peak
     }
 
-    /// The highest interpolated point in a line of `keep + n` samples (oldest first).
+    /// The highest interpolated point in a line of `keep + n` samples (oldest first). Eight
+    /// neighbouring samples run side by side as one SIMD8 per phase, each lane summing its taps in
+    /// the same order as one sample alone, so every point is the same number; the last few
+    /// samples of a chunk run one at a time.
     @inline(__always) private func scan(_ line: UnsafeMutablePointer<Float>, _ n: Int) -> Float {
         let taps = TruePeakMeter.taps, phases = TruePeakMeter.phases
-        var peak: Float = 0
-        for i in 0..<n {
+        let raw = UnsafeRawPointer(line)
+        var wide = SIMD8<Float>(repeating: 0)
+        var i = 0
+        while i + 8 <= n {
+            for p in 0..<phases {
+                var acc = SIMD8<Float>(repeating: 0)
+                for k in 0..<taps {
+                    acc += SIMD8<Float>(repeating: h[p + phases * k]) * raw.loadUnaligned(fromByteOffset: 4 * (taps - 1 + i - k), as: SIMD8<Float>.self)
+                }
+                wide = pointwiseMax(wide, pointwiseMax(acc, -acc))   // |acc|
+            }
+            i += 8
+        }
+        var peak = wide.max()
+        while i < n {
             let newest = line + (taps - 1 + i)
             for p in 0..<phases {
                 var acc: Float = 0
@@ -170,6 +186,7 @@ final class TruePeakMeter {
                 let a = abs(acc)
                 if a > peak { peak = a }
             }
+            i += 1
         }
         return peak
     }
