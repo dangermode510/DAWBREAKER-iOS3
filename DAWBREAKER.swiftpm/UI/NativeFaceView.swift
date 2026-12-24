@@ -27,6 +27,15 @@ enum NativeFaces {
             || DriveFaces.names.contains(n) || StereoFaces.names.contains(n) || n == "FINISHER"
     }
 
+    /// The suite faces, which draw their own header in place of the window's title bar.
+    static let suiteNames = ["FINISHER", "STEREO SPREAD"]
+
+    /// A plug-in window's title ("FINISHER · MASTER") belongs to a suite face.
+    static func ownsHeader(_ windowTitle: String) -> Bool {
+        let name = windowTitle.components(separatedBy: " · ").first ?? windowTitle
+        return suiteNames.contains(name.uppercased())
+    }
+
     /// The plug-ins' own curves for the spectrum faces to draw.
     private static func maths(sampleRate: Double) -> SpectrumMaths {
         let rate = sampleRate > 0 ? sampleRate : 48_000
@@ -201,6 +210,8 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
     var mover: WindowMover?
     private var barPressAt: CGPoint = .zero
     private weak var barPan: UIPanGestureRecognizer?
+    /// A suite face's OUTPUT column and stereo readings, measured from the slot's output.
+    private let outputMeter: FaceOutputMeter?
 
     init(source: PluginFaceSource, design: FaceDesign, session: Session) {
         self.source = source
@@ -208,6 +219,7 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
         self.session = session
         self.params = NativeFaceParams(source.faceSpecs)
         fed = design is FaceFed
+        outputMeter = design.suite ? FaceOutputMeter(sampleRate: source.faceRate, capacity: StereoFieldRing.capacity) : nil
         inBuf = .allocate(capacity: 2 * StereoFieldRing.capacity)
         outBuf = .allocate(capacity: 2 * StereoFieldRing.capacity)
         super.init(frame: .zero)
@@ -291,6 +303,11 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
             var b = 0
             if let output { b = output.copyNew(since: &outMark, into: outBuf, maxPairs: StereoFieldRing.capacity) }
             history.push(input: inBuf, inputPairs: a, output: outBuf, outputPairs: b)
+            if let outputMeter {
+                let measured = output == nil ? outputMeter.take(inBuf, count: a, seconds: dt, into: &feed.output)
+                    : outputMeter.take(outBuf, count: b, seconds: dt, into: &feed.output)
+                if measured { dirty = true }
+            }
             if fed {
                 let seen = feed.spectrum.version
                 if feed.spectrumOfInput || output == nil { feed.spectrum.push(inBuf, count: a) } else { feed.spectrum.push(outBuf, count: b) }
@@ -329,7 +346,7 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
             words.setNeedsDisplay()
         }
         syncMenuKeys(size)
-        syncScope(s.scope)
+        syncScope(s)
         var out = DrawList<Color>()
         for l in s.shapes.layers {
             // `Mode` is nested in the generic layer, so each paint type has its own: copy it across.
@@ -407,8 +424,8 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
 
     // MARK: The vectorscope
 
-    private func syncScope(_ rect: CGRect?) {
-        guard let rect, rect.width > 120, rect.height > 80, let ring = output ?? input else {
+    private func syncScope(_ s: FaceScene) {
+        guard let rect = s.scope, rect.width > 120, rect.height > 80, let ring = output ?? input else {
             scope?.isHidden = true
             return
         }
@@ -430,6 +447,14 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
         }
         let r = rect.integral
         if view.frame != r { view.frame = r }
+        if engine.design.suite {
+            // The face draws the field's keys, grid, words, correlation and balance; the view only
+            // the sound, kept off the HUD card that floats over it.
+            view.chromeless = true
+            view.isUserInteractionEnabled = false
+            view.setMode(StereoScopeMode(rawValue: s.scopeMode) ?? .sample)
+            view.cover(s.cover.map { $0.offsetBy(dx: -r.minX, dy: -r.minY) })
+        }
         view.isHidden = false
     }
 
@@ -469,6 +494,12 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
                 stepPreset(1)
             case .power:
                 togglePower()
+            case .compare:
+                if let s = session, let id = source.faceSlot(in: s) { s.toggleCompareAB(instance: id) }
+            case .closeWindow:
+                if let s = session, let id = source.faceSlot(in: s) { s.closePluginWindow(id) }
+            case .resetMeters:
+                outputMeter?.reset(&feed.output)
             case .menu, .presetMenu, .options:
                 // Opened by the real menu buttons laid over these keys (syncMenuKeys).
                 break
@@ -499,6 +530,7 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
         guard !list.isEmpty, let s = session, let id = source.faceSlot(in: s) else { return }
         presetIndex = ((presetIndex + by) % list.count + list.count) % list.count
         s.loadStockFactoryPreset(list[presetIndex], instance: id)
+        engine.presetName = list[presetIndex].name
         dirty = true
     }
 
@@ -542,14 +574,34 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
             return UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
                 guard let self else { done([]); return }
                 let list = self.presets()
-                done(list.enumerated().map { i, p in
+                var items: [UIMenuElement] = []
+                if self.engine.design.suite, let s = self.session, let id = self.source.faceSlot(in: s) {
+                    // Save Preset… and the presets saved for this plug-in, then the factory's.
+                    items.append(UIAction(title: "Save Preset…", image: UIImage(systemName: "square.and.arrow.down")) { [weak s] _ in
+                        s?.presetNamingFor = id
+                    })
+                    let saved = s.pluginPresets(for: id)
+                    if !saved.isEmpty {
+                        items.append(UIMenu(title: "Saved", options: .displayInline, children: saved.map { p in
+                            UIAction(title: p.name) { [weak self] _ in
+                                guard let self, let s = self.session else { return }
+                                s.loadPluginPreset(p, instance: id)
+                                self.engine.presetName = p.name
+                                self.dirty = true
+                            }
+                        }))
+                    }
+                }
+                let factory: [UIMenuElement] = list.enumerated().map { i, p in
                     UIAction(title: p.name, state: i == self.presetIndex ? .on : .off) { [weak self] _ in
                         guard let self, let s = self.session, let id = self.source.faceSlot(in: s) else { return }
                         self.presetIndex = i
                         s.loadStockFactoryPreset(p, instance: id)
+                        self.engine.presetName = p.name
                         self.dirty = true
                     }
-                })
+                }
+                done(items.isEmpty ? factory : items + [UIMenu(title: "Factory", options: .displayInline, children: factory)])
             }])
         case .options:
             var items: [UIMenuElement] = []
@@ -557,6 +609,16 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
                 items.append(UIAction(title: "Import Audio…", image: UIImage(systemName: "square.and.arrow.down")) { [weak self] _ in
                     self?.source.faceAct("IMPORT AUDIO", 1)
                 })
+            }
+            if engine.design.suite, let s = session, let id = source.faceSlot(in: s) {
+                // The window's own keys, which the suite's header replaces.
+                items += [
+                    UIAction(title: "Tile Windows", image: UIImage(systemName: "square.grid.2x2")) { [weak s] _ in s?.tilePluginWindows() },
+                    UIAction(title: "Hide Windows", image: UIImage(systemName: "arrow.left.and.right")) { [weak s] _ in s?.tuckPluginWindows() },
+                    UIAction(title: "Full Screen", image: UIImage(systemName: "arrow.up.left.and.arrow.down.right")) { [weak s] _ in
+                        s?.togglePluginWindowFullScreen(id)
+                    },
+                ]
             }
             return UIMenu(children: items + [
                 UIAction(title: "Show Every Control", image: UIImage(systemName: "slider.horizontal.3")) { [weak self] _ in

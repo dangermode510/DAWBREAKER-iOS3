@@ -69,6 +69,18 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
     private var laidOutMode: StereoScopeMode?
     private var laidOutScale: CGFloat = 0
     private(set) var layoutRebuildCount = 0
+    /// The suite faces' field (FINISHER, STEREO SPREAD): only the sound, in the suite's emerald,
+    /// on the face's own panel; the face draws the keys, grid, words, correlation and balance.
+    var chromeless = false {
+        didSet {
+            guard chromeless != oldValue else { return }
+            applyChrome()
+        }
+    }
+    /// POLAR LEVEL's rays, drawn on the suite's field.
+    private let levelRays = CAShapeLayer()
+    private let coverMask = CAShapeLayer()
+    private var covered: CGRect?
 
     private static func colour(_ c: SIMD4<Float>) -> CGColor {
         UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: CGFloat(c.w)).cgColor
@@ -158,6 +170,14 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         levelPeak.lineWidth = 1.2
         levelPeak.lineJoin = .miter
         layer.addSublayer(levelPeak)
+        _ = still(levelRays)
+        levelRays.fillColor = trace
+        levelRays.strokeColor = trace
+        levelRays.lineWidth = 0.8
+        levelRays.isHidden = true
+        layer.addSublayer(levelRays)
+        _ = still(coverMask)
+        coverMask.fillRule = .evenOdd
         for m in [correlationMark, balanceMark] {
             _ = still(m)
             m.backgroundColor = Self.colour(StereoScopeStyle.marker)
@@ -206,6 +226,55 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         }
     }
 
+    /// Shows or hides the view's own chrome (`chromeless`).
+    private func applyChrome() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let own: [CALayer] = [grid, meterLine, correlationMark, balanceMark, title, leftLabel, rightLabel, keysFrame] + meterLabels
+        for l in own { l.isHidden = chromeless }
+        for k in keys { k.isHidden = chromeless }
+        levelRays.isHidden = !chromeless
+        let ink = chromeless ? Self.colour(StereoScopeStyle.suiteTrace) : trace
+        levelFill.fillColor = chromeless ? ink.copy(alpha: 0.28) ?? ink : ink
+        levelPeak.strokeColor = ink
+        levelRays.fillColor = ink
+        levelRays.strokeColor = ink.copy(alpha: 0.8) ?? ink
+        layer.backgroundColor = chromeless ? UIColor.clear.cgColor : Self.colour(StereoScopeStyle.field)
+        layer.cornerRadius = chromeless ? 0 : 6
+        CATransaction.commit()
+        laidOutSize = .zero
+        setNeedsLayout()
+    }
+
+    /// The suite face's pill picked a picture.
+    func setMode(_ m: StereoScopeMode) {
+        guard m != mode else { return }
+        mode = m
+        title.string = m.title
+        paintKeys()
+        setNeedsLayout()
+    }
+
+    /// Keeps the picture off `rect` (the suite's HUD card over the field), in the view's points.
+    func cover(_ rect: CGRect?) {
+        let r = rect.flatMap { $0.intersects(bounds) ? $0 : nil }
+        guard r != covered else { return }
+        covered = r
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if let r {
+            let path = CGMutablePath()
+            path.addRect(bounds)
+            path.addRoundedRect(in: r, cornerWidth: 12, cornerHeight: 12)
+            coverMask.frame = bounds
+            coverMask.path = path
+            layer.mask = coverMask
+        } else {
+            layer.mask = nil
+        }
+        CATransaction.commit()
+    }
+
     func setRing(_ newRing: StereoFieldRing) {
         guard ring !== newRing else { return }
         if link != nil { ring.stopWatching() }
@@ -225,6 +294,7 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         guard bounds.width > 120, bounds.height > 80 else { return }
         let scale = window?.screen.scale ?? UIScreen.main.scale
         guard bounds.size != laidOutSize || mode != laidOutMode || scale != laidOutScale else { return }
+        if covered != nil { covered = nil; layer.mask = nil }
         laidOutSize = bounds.size
         laidOutMode = mode
         laidOutScale = scale
@@ -232,8 +302,8 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        layout = StereoScopeLayout(size: bounds.size, mode: mode)
-        for l in [grid, meterLine, levelFill, levelPeak] { l.frame = bounds }
+        layout = StereoScopeLayout(size: bounds.size, mode: mode, chromeless: chromeless)
+        for l in [grid, meterLine, levelFill, levelPeak, levelRays] { l.frame = bounds }
 
         let g = CGMutablePath()
         for line in layout.grid where line.count > 1 { g.addLines(between: line) }
@@ -250,7 +320,7 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         place(leftLabel, at: layout.leftLabel, width: 20)
         place(rightLabel, at: layout.rightLabel, width: 20)
         keysFrame.frame = layout.keysFrame
-        for (i, key) in keys.enumerated() {
+        for (i, key) in keys.enumerated() where i < layout.keys.count {
             key.frame = layout.keys[i]
             // The lit key follows the frame's rounded ends, so its fill never pokes past them.
             key.layer.cornerRadius = i == 0 || i == keys.count - 1 ? keysFrame.cornerRadius : 0
@@ -272,6 +342,7 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
                                     bytesPerRow: 4 * phosphor.width, space: CGColorSpaceCreateDeviceRGB(),
                                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         clearPicture()
+        levelRays.path = nil
         update(now: CACurrentMediaTime(), count: 0)
     }
 
@@ -387,27 +458,39 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         case .level: drawLevel(count: n, seconds: dt)
         case .sample, .lissajous: drawDots(count: n, seconds: dt)
         }
-        let sounding = !meters.settled
+        let sounding = !meters.settled && !chromeless
         correlationMark.isHidden = !sounding
         correlationMark.frame = layout.correlationMark(meters.correlationValid ? meters.correlation : 0)
-        balanceMark.isHidden = !balanceValid
+        balanceMark.isHidden = !balanceValid || chromeless
         balanceMark.frame = layout.balanceMark(balance)
         CATransaction.commit()
     }
 
     private func drawLevel(count n: Int, seconds dt: Float) {
         shape.take(pairs, count: n, seconds: dt)
-        guard !shape.isEmpty else { levelFill.path = nil; levelPeak.path = nil; return }
+        guard !shape.isEmpty else { levelFill.path = nil; levelPeak.path = nil; levelRays.path = nil; return }
         let fill = CGMutablePath(), peak = CGMutablePath()
         fill.addLines(between: layout.levelOutline(shape.rms)); fill.closeSubpath()
         peak.addLines(between: layout.levelOutline(shape.peak)); peak.closeSubpath()
         levelFill.path = fill
         levelPeak.path = peak
+        if chromeless {
+            // Rays from the centre to each direction's level, a dot at each tip.
+            let rays = CGMutablePath()
+            let step = max(1, shape.rms.count / 60)
+            for i in stride(from: 0, to: shape.rms.count, by: step) where shape.rms[i] > 0.02 {
+                let tip = layout.polar(angle: StereoFieldScopeMath.levelAngle(i), radius: shape.rms[i])
+                rays.move(to: layout.centre)
+                rays.addLine(to: tip)
+                rays.addEllipse(in: CGRect(x: tip.x - 1.6, y: tip.y - 1.6, width: 3.2, height: 3.2))
+            }
+            levelRays.path = rays
+        }
     }
 
     private func drawDots(count n: Int, seconds dt: Float) {
         phosphor.take(pairs, count: n, seconds: dt, layout: layout, scale: Float(phosphorScale))
-        phosphor.paint(StereoScopeStyle.trace)
+        phosphor.paint(chromeless ? StereoScopeStyle.suiteTraceRGB : StereoScopeStyle.trace)
         dots.contents = phosphor.isDark ? nil : phosphorContext?.makeImage()
     }
 }

@@ -490,166 +490,255 @@ for name in DriveFaces.names {
     check(nodes.count >= 2 && nodes.allSatisfy { $0.dragY != nil && p.has($0.dragY!) }, name + ": every point drags a setting it has")
 }
 
-// FINISHER: every section from the title row.
-for (i, tab) in ["Dynamics", "Exciter", "Imager", "Maximizer", "Assist"].enumerated() {
-    let d = FinisherFace()
-    let p = params("FINISHER")
+// The suite faces (FINISHER, STEREO SPREAD) at the mock-ups' size: a whole plug-in on one face.
+let suite = NativeFaceEngine.suiteSize
+func save(_ e: NativeFaceEngine, _ p: TestParams, _ name: String) {
+    let s = e.scene(suite, p)
+    try! JSONSerialization.data(withJSONObject: json(s, suite)).write(to: URL(fileURLWithPath: "\(outDir)/\(name).json"))
+}
+/// A tap the window takes as the finger lifts (the iPad's bring-to-front tap), with a wobble.
+@discardableResult
+func tap(_ e: NativeFaceEngine, _ p: TestParams, _ at: CGPoint, _ time: inout Double, moving: Bool = false) -> [FaceEvent] {
+    _ = e.scene(suite, p)
+    time += 1
+    let a = e.press(at, size: suite, p: p, time: time)
+    let b = e.taken(CGPoint(x: at.x + 4, y: at.y + 3), size: suite, p: p, windowMoving: moving)
+    e.step(1)
+    _ = e.scene(suite, p)
+    return a + b
+}
+func centre(_ r: CGRect) -> CGPoint { CGPoint(x: r.midX, y: r.midY) }
+/// The engine's hits of one kind, as laid out now.
+func hitRects(_ e: NativeFaceEngine, _ p: TestParams, _ match: (NativeFaceEngine.Hit) -> Bool) -> [CGRect] {
+    _ = e.scene(suite, p)
+    return e.hits.filter { match($0.1) }.map(\.0)
+}
+func finisherFeed() -> FaceFeed {
     let f = FaceFeed()
     feedSpectrum(f)
+    feed(f.history, face: "LIMITER")
     var m = [Float](repeating: 0, count: 64)
-    m[0] = -12.8; m[1] = -0.8
-    for b in 0..<4 { m[18 + b] = [-3, -5, -2, -4][b]; m[30 + b] = [30, 45, 60, 40][b] }
+    m[0] = -12.8; m[1] = -0.8; m[2] = -2.6
+    for b in 0..<4 { m[18 + b] = [3, 5, 2, 4][b]; m[30 + b] = [30, 45, 60, 40][b] }
     f.meters = m
-    d.feed = f
-    d.selectTab(i)
-    check(d.tab == i, "FINISHER: \(tab) is picked from the title row")
-    exercise("FINISHER-" + tab, d, p, target: { L in
-        var sc = FaceScene()
-        let nodes = d.draw(&sc, graph: L.graph, k: L.k, p: p, picked: nil)
-        return nodes[min(1, nodes.count - 1)].at
-    }, allowsNoPoint: false)
-}
-// The live vectorscope: FINISHER's Imager and STEREO SPREAD lay it out, inside the display, with
-// room for its picture; no other section or face does.
-func scopeRect(_ d: FaceDesign, _ size: CGSize) -> CGRect? {
-    let e = NativeFaceEngine(design: d)
-    e.reduceMotion = true
-    let L = e.layout(size)
-    return e.scene(size, params(d.name)).scope.map { r in
-        check(L.display.contains(r), d.name + ": the scope stays inside the display (\(r) in \(L.display))")
-        return r
+    var o = FaceOutput()
+    o.lufs = -12.8; o.momentary = -12.4; o.truePeak = -0.8; o.left = -9; o.right = -10.5
+    o.correlation = 0.72; o.balance = 0.04; o.stereo = true
+    for i in 0..<180 {
+        let t = Double(i)
+        let v: Double = -12.8 + 2.4 * sin(t * 0.21) + sin(t * 0.05)
+        o.history.append(Float(v))
     }
-}
-for i in 0..<5 {
-    let d = FinisherFace()
-    d.selectTab(i)
-    let r = scopeRect(d, idle)
-    if i == 2 {
-        check((r?.width ?? 0) > 400 && (r?.height ?? 0) > 120, "FINISHER: Imager shows the vectorscope (\(String(describing: r)))")
-    } else {
-        check(r == nil, "FINISHER: only the Imager shows the vectorscope (section \(i))")
-    }
-}
-for n in DynamicsFaces.names { check(scopeRect(DynamicsFaces.make(n)!, idle) == nil, n + ": no vectorscope") }
-
-// STEREO SPREAD: the scope over its WIDTH and BALANCE tracks; the tracks' points drag them sideways.
-do {
-    let d = StereoSpreadFace(), p = params("STEREO SPREAD")
-    let r = scopeRect(d, idle)
-    check((r?.width ?? 0) > 600 && (r?.height ?? 0) > 250, "STEREO SPREAD: the vectorscope fills the display (\(String(describing: r)))")
-    exercise("STEREO-SPREAD", d, p, target: { L in
-        var sc = FaceScene()
-        return d.draw(&sc, graph: L.graph, k: L.k, p: p, picked: nil)[0].at
-    }, allowsNoPoint: false)
-    let e = NativeFaceEngine(design: d)
-    e.reduceMotion = true
-    _ = e.scene(idle, p)
-    var sc = FaceScene()
-    let L = e.layout(idle)
-    let nodes = d.draw(&sc, graph: L.graph, k: L.k, p: p, picked: nil)
-    check(nodes.count == 2 && nodes.allSatisfy { !(r ?? .zero).contains($0.at) }, "STEREO SPREAD: the two points sit under the scope")
-    for (i, id) in [(0, "im.width"), (1, "im.balance")] {
-        let before = p.norm(id)
-        var ev = e.press(nodes[i].at, size: idle, p: p, time: Double(20 + i))
-        check(ev.contains(.begin(id)), "STEREO SPREAD: pressing the \(id) point begins an edit")
-        ev = e.move(CGPoint(x: nodes[i].at.x + 40, y: nodes[i].at.y), size: idle, p: p)
-        if case .set(let got, let v)? = ev.first { check(got == id && v > before, "STEREO SPREAD: dragging right raises \(id)") } else { check(false, "STEREO SPREAD: \(id) drag sets nothing") }
-        ev = e.release(CGPoint(x: nodes[i].at.x + 40, y: nodes[i].at.y), size: idle, p: p)
-        check(ev.contains(.end(id)), "STEREO SPREAD: \(id) edit ends")
-    }
+    f.output = o
+    return f
 }
 
-// A touch taken away mid-press (the top bar moving the window) ends the edit and fires no key.
-do {
-    let d = FinisherFace(), p = params("FINISHER"), e = NativeFaceEngine(design: d)
-    e.reduceMotion = true
-    _ = e.scene(idle, p)
-    let undo = CGPoint(x: 19, y: 15)
-    _ = e.press(undo, size: idle, p: p, time: 0)
-    check(e.cancel().isEmpty, "a cancelled press on undo ends without undoing")
-    check(e.release(undo, size: idle, p: p).isEmpty, "nothing is left to release after a cancel")
-}
-
-// A tap on a tab switches the section and closes the HUD.
-do {
-    let d = FinisherFace(), p = params("FINISHER"), e = NativeFaceEngine(design: d)
-    e.reduceMotion = true
-    e.pick(1, node: 1); e.step(1)
-    _ = e.scene(open, p)
-    let tabPoint = CGPoint(x: 17 + FaceMetrics.width("Dynamics", 14, bold: true) + 26 + 20, y: 31 + 24)
-    _ = e.press(tabPoint, size: open, p: p, time: 0); _ = e.release(tabPoint, size: open, p: p)
-    check(d.tab == 1 && e.hudIndex == nil, "FINISHER: tapping Exciter shows it and closes the HUD (tab \(d.tab))")
-}
-
-// On the iPad the window's bring-to-front tap takes the touch as the finger lifts, so the face
-// sees it cancelled, not ended: a tap that UIKit takes away still switches tabs and presses HUD
-// keys, with a fingertip's wobble; only a window move by the top bar keeps every key still.
-do {
-    let d = FinisherFace(), p = params("FINISHER"), e = NativeFaceEngine(design: d)
-    e.reduceMotion = true
-    _ = e.scene(idle, p)
-    let L = e.layout(idle), k = L.k
-    var x = 17 * k
-    var centres: [CGPoint] = []
-    for name in d.tabs {
-        let w = FaceMetrics.width(name, 14 * k, bold: true)
-        centres.append(CGPoint(x: x + w / 2, y: L.display.minY + 24 * k))
-        x += w + 26 * k
+/// One suite HUD: its ids exist, More widens it at the same height, its first control drags,
+/// every switch on its foot flips, ✕ closes it.
+func exerciseCard(_ name: String, _ e: NativeFaceEngine, _ d: FaceDesign, _ p: TestParams, _ time: inout Double) {
+    guard let index = e.hudIndex else { check(false, name + ": no HUD open"); return }
+    let hud = d.hud(index, p)
+    for id in (hud.controls + hud.more).map(\.id) + [hud.power, hud.listen].compactMap({ $0 }) {
+        check(p.has(id), name + ": \(id) is one of the plug-in's parameters")
     }
-    for (i, c) in centres.enumerated().reversed() {
-        _ = e.scene(idle, p)
-        _ = e.press(c, size: idle, p: p, time: Double(40 + i))
-        _ = e.move(CGPoint(x: c.x + 5, y: c.y + 4), size: idle, p: p)
-        _ = e.taken(CGPoint(x: c.x + 5, y: c.y + 4), size: idle, p: p, windowMoving: false)
-        check(d.tab == i, "FINISHER: a taken tap on \(d.tabs[i]) shows it (tab \(d.tab))")
-    }
-    _ = e.scene(idle, p)
-    _ = e.press(centres[3], size: idle, p: p, time: 60)
-    _ = e.taken(centres[3], size: idle, p: p, windowMoving: true)
-    check(d.tab == 0, "FINISHER: a tab under a window move doesn't switch")
-}
-// Every switch in every FINISHER HUD flips its setting when tapped (touch taken as it lifts), and
-// each section's HUDs hold that section's own switch.
-for tab in 0..<5 {
-    let d = FinisherFace(), p = params("FINISHER"), e = NativeFaceEngine(design: d)
-    e.reduceMotion = true
-    d.selectTab(tab)
-    let huds = tab == 0 ? Array(0..<8) : tab < 3 ? Array(0..<4) : tab == 3 ? [0] : Array(0..<6)
-    for local in huds {
-        let index = tab * FinisherFace.stride + local
-        let hud = d.hud(index, p)
-        check(hud.power == FinisherFace.sectionSwitch[tab] || hud.foot.contains(.toggle(FinisherFace.sectionSwitch[tab], d.tabs[tab])),
-              "FINISHER \(d.tabs[tab]) HUD \(local): holds the section's switch")
-        e.pick(index, node: nil); e.step(1)
-        _ = e.scene(open, p)
-        let L = e.layout(open), k = L.k
-        let c = e.hudFrame(L, hud).card
-        let n = hud.foot.count
-        let span = e.hudFrame(L, hud).baseWidth - 2 * NativeFaceEngine.pad * k, gap = 6 * k
-        let w = (span - gap * CGFloat(max(n - 1, 0))) / CGFloat(max(n, 1))
-        for (i, f) in hud.foot.enumerated() {
-            guard case .toggle(let id, _) = f, p.has(id) else { continue }
-            let at = CGPoint(x: c.minX + NativeFaceEngine.pad * k + CGFloat(i) * (w + gap) + w / 2, y: c.minY + (NativeFaceEngine.hudHeight - 6 + 11) * k)
-            let was = p.on(id)
-            _ = e.press(at, size: open, p: p, time: Double(100 + tab * 20 + local * 3 + i) * 10)
-            let ev = e.taken(at, size: open, p: p, windowMoving: false)
-            check(ev.contains(.setValue(id, was ? 0 : 1)), "FINISHER \(d.tabs[tab]) HUD \(local): \(id) switch flips (\(ev))")
+    for f in hud.foot { if case .toggle(let id, _) = f { check(p.has(id), name + ": \(id) is one of the plug-in's parameters") } }
+    let L = e.layout(suite)
+    let card = e.suiteCard(L, hud).card
+    check(card.minX >= 0 && card.maxX <= suite.width && card.maxY <= L.graph.maxY, name + ": the card stays on the face (\(card))")
+    if !hud.more.isEmpty {
+        let more = hitRects(e, p) { if case .more = $0 { return true }; return false }
+        check(more.count == 1, name + ": the card has More")
+        if let m = more.first {
+            tap(e, p, centre(m), &time)
+            let wide = e.suiteCard(e.layout(suite), hud).card
+            check(e.moreOpen && wide.width > card.width + 50 && abs(wide.height - card.height) < 0.01 && abs(wide.minX - card.minX) < 0.01,
+                  name + ": More widens the card to the right at the same height (\(card) → \(wide))")
+            check(wide.maxX <= suite.width, name + ": More stays on the face (\(wide.maxX))")
+            save(e, p, name + "-more")
+            let less = hitRects(e, p) { if case .more = $0 { return true }; return false }
+            if let l = less.first { tap(e, p, centre(l), &time) }
+            check(!e.moreOpen, name + ": Less closes it")
         }
     }
+    // The first control: a drag raises it inside one edit.
+    let first = hud.controls[0]
+    if let r = hitRects(e, p, { if case .ctl(let c) = $0 { return c.id == first.id }; return false }).first {
+        let start = centre(r), before = p.norm(first.id)
+        time += 1
+        var ev = e.press(start, size: suite, p: p, time: time)
+        check(ev.contains(.begin(first.id)), name + ": pressing \(first.label) begins an edit")
+        let to = first.style == .ring ? CGPoint(x: start.x, y: start.y - 40) : CGPoint(x: start.x + 20, y: start.y)
+        ev = e.move(to, size: suite, p: p)
+        let saved = p.p[first.id]
+        if case .set(let id, let v)? = ev.first { p.set(id, v) }
+        ev = e.release(to, size: suite, p: p)
+        check(ev.contains(.end(first.id)) && p.norm(first.id) > before + 0.05, name + ": dragging \(first.label) raises it")
+        p.p[first.id] = saved
+        time += 1
+    } else { check(false, name + ": \(first.label) is on the card") }
+    // Every switch on the card flips its setting.
+    var ids: [String] = []
+    for f in hud.foot { if case .toggle(let id, _) = f, p.has(id) { ids.append(id) } }
+    if let l = hud.listen { ids.append(l) }
+    for id in ids {
+        let r = hitRects(e, p) {
+            if case .foot(.toggle(let i, _)) = $0 { return i == id }
+            return false
+        }.filter { card.contains(centre($0)) }
+        guard let r = r.first else { check(false, name + ": \(id) is on the card's foot"); continue }
+        let was = p.on(id)
+        let ev = tap(e, p, centre(r), &time)
+        check(ev.contains(.setValue(id, was ? 0 : 1)), name + ": \(id) flips (\(ev))")
+    }
+    // ✕ puts it away.
+    if let x = hitRects(e, p, { if case .close = $0 { return true }; return false }).first {
+        tap(e, p, centre(x), &time)
+        check(e.hudIndex == nil, name + ": ✕ closes the HUD")
+    } else { check(false, name + ": the card has ✕") }
 }
-// A section that is off: its points dim and its readout says Off.
+
+// FINISHER: each page from its pill, its HUDs, its own keys.
 do {
-    let d = FinisherFace(), p = params("FINISHER")
-    d.selectTab(1)
+    let d = FinisherFace(), p = params("FINISHER"), e = NativeFaceEngine(design: d)
+    e.reduceMotion = true
+    d.feed = finisherFeed()
+    var time = 0.0
+    check(d.tabs == ["Overview", "Dynamics", "Exciter", "Imager", "Maximizer", "Assist"], "FINISHER: six pages (\(d.tabs))")
+    let pills = hitRects(e, p) { if case .tab = $0 { return true }; return false }
+    check(pills.count == d.tabs.count, "FINISHER: a pill a page")
+    for i in d.tabs.indices.reversed() {
+        tap(e, p, centre(pills[i]), &time)
+        check(d.tab == i, "FINISHER: a tap on \(d.tabs[i]) shows it (page \(d.tab))")
+    }
+    tap(e, p, centre(pills[3]), &time, moving: true)
+    check(d.tab == 0, "FINISHER: a pill under a window move doesn't switch")
+    for i in d.tabs.indices {
+        let name = "FINISHER-" + d.tabs[i]
+        tap(e, p, centre(pills[i]), &time)
+        save(e, p, name + "-idle")
+        let L = e.layout(suite)
+        let scene = e.scene(suite, p)
+        // The stereo field lives on Overview and the Imager, inside the face's own region.
+        if i == 0 || i == 3 {
+            check(scene.scope.map { L.graph.contains($0) && $0.width > 200 && $0.height > 100 } ?? false, name + ": shows the stereo field (\(String(describing: scene.scope)))")
+        } else {
+            check(scene.scope == nil, name + ": no stereo field")
+        }
+        // A point opens its HUD (Overview: the loudness history opens Assist).
+        let nodes = e.nodes
+        if i == 0 {
+            let at = CGPoint(x: L.graph.maxX - 120, y: L.graph.maxY - 60)
+            tap(e, p, at, &time)
+            check(e.hudIndex == 0, name + ": the loudness history opens Assist (\(String(describing: e.hudIndex)))")
+        } else {
+            let band = nodes.filter { $0.dragY != nil }
+            check(!band.isEmpty, name + ": has points")
+            guard let n = band.first else { continue }
+            tap(e, p, n.at, &time)
+            check(e.hudIndex == n.hud, name + ": its point opens its HUD")
+            let hud = d.hud(n.hud, p)
+            if let sw = FinisherFace.sectionSwitch[i] {
+                check(hud.power == sw || hud.foot.contains { if case .toggle(sw, _) = $0 { return true }; return false },
+                      name + ": its HUD holds the page's switch")
+            }
+        }
+        save(e, p, name + "-open")
+        exerciseCard(name, e, d, p, &time)
+    }
+    // Crossover handles drag sideways.
+    tap(e, p, centre(pills[1]), &time)
+    if let x = e.nodes.first(where: { $0.dragX == "finisher.dyn.x1" }) {
+        let before = p.norm("finisher.dyn.x1")
+        time += 1
+        _ = e.press(x.at, size: suite, p: p, time: time)
+        let ev = e.move(CGPoint(x: x.at.x + 40, y: x.at.y), size: suite, p: p)
+        if case .set(let id, let v)? = ev.first { check(id == "finisher.dyn.x1" && v > before, "FINISHER: dragging a crossover right raises it") }
+        else { check(false, "FINISHER: the crossover drag sets nothing") }
+        _ = e.release(CGPoint(x: x.at.x + 40, y: x.at.y), size: suite, p: p)
+    } else { check(false, "FINISHER: Dynamics has crossover handles") }
+    // Compressor / Limiter swaps the lines.
+    let limiter = hitRects(e, p) { if case .local(FinisherFace.Key.limiter) = $0 { return true }; return false }
+    if let r = limiter.first { tap(e, p, centre(r), &time) }
+    check(d.showLimiter && e.nodes.contains { $0.dragY == "finisher.dyn.lthr1" }, "FINISHER: Limiter shows the limiter thresholds")
+    // Imager: the field's pages and Expand.
+    tap(e, p, centre(pills[3]), &time)
+    let small = e.scene(suite, p).scope ?? .zero
+    for (j, mode) in SuiteScope.order.enumerated().reversed() {
+        let keys = hitRects(e, p) { if case .local(FinisherFace.Key.scope + mode) = $0 { return true }; return false }
+        check(keys.count == 1, "FINISHER: Imager has the \(j) field key")
+        if let r = keys.first { tap(e, p, centre(r), &time) }
+        check(d.scopeMode == mode && e.scene(suite, p).scopeMode == mode, "FINISHER: the field key \(j) shows its picture")
+        save(e, p, "FINISHER-Imager-field\(j)")
+    }
+    if let r = hitRects(e, p, { if case .local(FinisherFace.Key.expand) = $0 { return true }; return false }).first { tap(e, p, centre(r), &time) }
+    let big = e.scene(suite, p).scope ?? .zero
+    check(d.expanded && big.height > small.height + 80, "FINISHER: Expand gives the field the page (\(small) → \(big))")
+    save(e, p, "FINISHER-Imager-expanded")
+    // An Exciter that is off dims its points; a band that is off dims only its own.
+    tap(e, p, centre(pills[2]), &time)
     p.p["finisher.exc.on"]!.v = 0
-    var sc = FaceScene()
-    let nodes = d.draw(&sc, graph: CGRect(x: 17, y: 100, width: 892, height: 300), k: 1, p: p, picked: nil)
-    check(!nodes.isEmpty && nodes.allSatisfy(\.dim), "FINISHER: Exciter off dims its points")
-    check(d.titles(p).1 == "Exciter\tOff", "FINISHER: Exciter off says so (\(d.titles(p).1))")
+    _ = e.scene(suite, p)
+    check(!e.nodes.isEmpty && e.nodes.allSatisfy(\.dim), "FINISHER: Exciter off dims its points")
     p.p["finisher.exc.on"]!.v = 1
     p.p["finisher.exc.on2"]!.v = 0
-    let again = d.draw(&sc, graph: CGRect(x: 17, y: 100, width: 892, height: 300), k: 1, p: p, picked: nil)
-    check(again.enumerated().allSatisfy { $0.element.dim == ($0.offset == 1) }, "FINISHER: only the band that is off is dim")
+    _ = e.scene(suite, p)
+    let lines = e.nodes.filter { $0.dragY != nil }
+    check(lines.enumerated().allSatisfy { $0.element.dim == ($0.offset == 1) }, "FINISHER: only the band that is off is dim")
+    p.p["finisher.exc.on2"]!.v = 1
+    // The footer's switches flip; the header's keys do what they say.
+    tap(e, p, centre(pills[0]), &time)
+    for id in ["finisher.dyn.on", "finisher.exc.on", "finisher.img.on", "finisher.max.on", "finisher.gainmatch", "finisher.assist.on"] {
+        let r = hitRects(e, p) { if case .foot(.toggle(let i, _)) = $0 { return i == id }; return false }
+        guard let r = r.first else { check(false, "FINISHER: \(id) is on the Overview footer"); continue }
+        let was = p.on(id)
+        check(tap(e, p, centre(r), &time).contains(.setValue(id, was ? 0 : 1)), "FINISHER: the footer's \(id) flips")
+    }
+    let header: [(NativeFaceEngine.Hit, FaceEvent?)] = [(.compare, .compare), (.closeWindow, .closeWindow), (.resetMeters, .resetMeters),
+                                                        (.undo, .undo), (.redo, .redo), (.prev, .presetPrevious), (.next, .presetNext)]
+    for (h, want) in header {
+        let r = hitRects(e, p) { "\($0)" == "\(h)" }
+        check(r.count == 1, "FINISHER: the header has \(h)")
+        if let r = r.first, let want { check(tap(e, p, centre(r), &time).contains(want), "FINISHER: \(h) does \(want)") }
+    }
+    // Under a window move nothing acts.
+    if let r = hitRects(e, p, { if case .closeWindow = $0 { return true }; return false }).first {
+        check(!tap(e, p, centre(r), &time, moving: true).contains(.closeWindow), "FINISHER: ✕ under a window move does nothing")
+    }
+}
+
+// STEREO SPREAD: the field, its pages, the Spread HUD.
+do {
+    let d = StereoSpreadFace(), p = params("STEREO SPREAD"), e = NativeFaceEngine(design: d)
+    e.reduceMotion = true
+    d.feed = finisherFeed()
+    var time = 0.0
+    let L = e.layout(suite)
+    let scope = e.scene(suite, p).scope
+    check(scope.map { L.graph.contains($0) && $0.width > 600 && $0.height > 280 } ?? false, "STEREO SPREAD: the field fills the face (\(String(describing: scope)))")
+    for (j, mode) in SuiteScope.order.enumerated() {
+        if let r = hitRects(e, p, { if case .local(StereoSpreadFace.scopeKey + mode) = $0 { return true }; return false }).first {
+            tap(e, p, centre(r), &time)
+        } else { check(false, "STEREO SPREAD: field key \(j)") }
+        check(e.scene(suite, p).scopeMode == mode, "STEREO SPREAD: field key \(j) shows its picture")
+        save(e, p, "STEREO-SPREAD-field\(j)")
+    }
+    tap(e, p, centre(hitRects(e, p) { if case .local(StereoSpreadFace.scopeKey + StereoScopeMode.level.rawValue) = $0 { return true }; return false }[0]), &time)
+    save(e, p, "STEREO-SPREAD-idle")
+    tap(e, p, CGPoint(x: scope!.midX, y: scope!.midY), &time)
+    check(e.hudIndex == 0, "STEREO SPREAD: a tap on the field opens Spread")
+    save(e, p, "STEREO-SPREAD-open")
+    exerciseCard("STEREO-SPREAD", e, d, p, &time)
+    for id in ["im.monocheck", "im.phase"] {
+        guard let r = hitRects(e, p, { if case .foot(.toggle(let i, _)) = $0 { return i == id }; return false }).first else {
+            check(false, "STEREO SPREAD: \(id) on the footer"); continue
+        }
+        let was = p.on(id)
+        check(tap(e, p, centre(r), &time).contains(.setValue(id, was ? 0 : 1)), "STEREO SPREAD: the footer's \(id) flips")
+    }
+}
+for n in DynamicsFaces.names {
+    let e = NativeFaceEngine(design: DynamicsFaces.make(n)!)
+    check(e.scene(idle, params(n)).scope == nil, n + ": no stereo field")
 }
 
 print(bad == 0 ? "native faces: passed" : "native faces: \(bad) failed")

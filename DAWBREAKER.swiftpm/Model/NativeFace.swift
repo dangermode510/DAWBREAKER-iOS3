@@ -75,6 +75,12 @@ struct FaceScene {
     /// host lays the scope's own view there (UI/StereoFieldScope.swift: Polar Sample, Polar
     /// Level, Lissajous, correlation and balance from the plug-in's real output).
     var scope: CGRect? = nil
+    /// The scope's picture there (`StereoScopeMode.rawValue`).
+    var scopeMode: Int = 0
+    /// Keys the face drew itself (a suite face's own: `FaceDesign.tapLocal` gets the code).
+    var localKeys: [(CGRect, Int)] = []
+    /// The suite's HUD card: the host keeps the scope's picture off it.
+    var cover: CGRect? = nil
 
     mutating func fill(_ r: CGRect, _ ink: FaceInk, clip: CGRect? = nil) {
         var l = DrawLayer(ink, .fill, clip: clip)
@@ -252,6 +258,18 @@ struct FaceCtl: Hashable {
 enum FaceFoot: Hashable {
     case toggle(String, String)
     case menu(String)
+    /// A choice's menu named on the face ("Mode Tube ⌄").
+    case labeled(String, String)
+    /// Puts every control of the HUD back to its default (one undo step).
+    case reset(String)
+
+    /// The choice parameter a menu key opens; nil for switches and Reset.
+    var menuID: String? {
+        switch self {
+        case .menu(let id), .labeled(let id, _): return id
+        case .toggle, .reset: return nil
+        }
+    }
 }
 
 struct FaceHUD: Hashable {
@@ -309,6 +327,14 @@ protocol FaceDesign: AnyObject {
     var tabs: [String] { get }
     var tab: Int { get }
     func selectTab(_ i: Int)
+    /// Drawn as a whole plug-in on the suite layout (Model/NativeFaceSuite.swift): header, pages,
+    /// output column, footer, a HUD card floating over the display.
+    var suite: Bool { get }
+    /// The suite's row under the header (the pages, or the preset menu) and its footer.
+    func subheader(_ p: FaceParams) -> (left: [SuiteItem], right: [SuiteItem])
+    func footer(_ p: FaceParams) -> (left: [SuiteItem], right: [SuiteItem])
+    /// One of the face's own keys (`SuiteItem.local`, or a key it drew itself) was pressed.
+    func tapLocal(_ code: Int)
 }
 
 extension FaceDesign {
@@ -319,6 +345,10 @@ extension FaceDesign {
     var tabs: [String] { [] }
     var tab: Int { 0 }
     func selectTab(_ i: Int) {}
+    var suite: Bool { false }
+    func subheader(_ p: FaceParams) -> (left: [SuiteItem], right: [SuiteItem]) { ([], []) }
+    func footer(_ p: FaceParams) -> (left: [SuiteItem], right: [SuiteItem]) { ([], []) }
+    func tapLocal(_ code: Int) {}
 }
 
 // MARK: - Touches in, changes out
@@ -336,6 +366,8 @@ enum FaceEvent: Equatable {
     case power
     /// Default value (double tap).
     case reset(String)
+    /// The suite header's A / B, its ✕ (closes the window), the output column's Reset.
+    case compare, closeWindow, resetMeters
 }
 
 /// The face's own state: what is picked, More, the open/close slides, the touch under way.
@@ -344,24 +376,29 @@ final class NativeFaceEngine {
     /// The picked point's HUD (nil: none, no strip).
     private(set) var hudIndex: Int?
     private(set) var pickedNode: Int?
-    private(set) var moreOpen = false
+    var moreOpen = false
     /// 0…1 slides (260 ms; at once under Reduce Motion).
     private(set) var openT: Double = 0
     private(set) var moreT: Double = 0
     var reduceMotion = false
     /// The plug-in slot plays (the HUD's ⏻ when the section has no switch of its own).
     var slotOn = true
-    private var lastHUD: Int = 0
-    private var nodes: [FaceNode] = []
-    private var hits: [(CGRect, Hit)] = []
+    /// The loaded preset's name (the suite's preset menu; the host sets it).
+    var presetName = "Default"
+    var lastHUD: Int = 0
+    var nodes: [FaceNode] = []
+    var hits: [(CGRect, Hit)] = []
     private var drag: Drag?
     private var lastTap: (id: String, time: Double)?
     /// The open card's colour (its HUD's own, else the face's).
-    private var cardAccent: FaceInk
+    var cardAccent: FaceInk
 
-    private enum Hit {
+    enum Hit {
         case undo, redo, prev, next, name, options
         case tab(Int)
+        /// The suite header's A / B and ✕, the output column's Reset, and a face's own key
+        /// (`FaceDesign.tapLocal`).
+        case compare, closeWindow, resetMeters, local(Int)
         case ctl(FaceCtl)
         case chip(String), foot(FaceFoot), listen(String), power(String?), more, close
         case hudBody
@@ -428,6 +465,7 @@ final class NativeFaceEngine {
     static let footHeight: CGFloat = 30
 
     func layout(_ size: CGSize) -> Layout {
+        if design.suite { return suiteLayout(size) }
         let k = max(0.62, min(1.5, min(size.width / Self.designWidth, size.height / 520)))
         let bar = CGRect(x: 0, y: 0, width: size.width, height: Self.barHeight * k)
         let stripH = stripUnits * k * CGFloat(ease(openT))
@@ -440,11 +478,12 @@ final class NativeFaceEngine {
         return Layout(k: k, size: size, bar: bar, display: display, graph: graph, strip: strip)
     }
 
-    private func ease(_ t: Double) -> Double { t * t * (3 - 2 * t) }
+    func ease(_ t: Double) -> Double { t * t * (3 - 2 * t) }
 
     // MARK: Drawing
 
     func scene(_ size: CGSize, _ p: FaceParams) -> FaceScene {
+        if design.suite { return suiteScene(size, p) }
         var s = FaceScene()
         let current = design.hud(hudIndex ?? lastHUD, p)
         footRow = !current.foot.isEmpty
@@ -494,7 +533,7 @@ final class NativeFaceEngine {
         }
     }
 
-    private func drawNodes(_ s: inout FaceScene, _ k: CGFloat) {
+    func drawNodes(_ s: inout FaceScene, _ k: CGFloat) {
         for (i, n) in nodes.enumerated() {
             let a = (n.ink ?? design.accent).mix(FaceTone.graph, n.dim ? 0.6 : 0)
             if i == pickedNode && hudIndex != nil {
@@ -731,7 +770,7 @@ final class NativeFaceEngine {
         t.contains(where: \.isLowercase) || !t.contains(where: \.isLetter) || t.contains(where: \.isNumber) ? t : t.capitalized
     }
 
-    private func drawPower(_ s: inout FaceScene, _ c: CGPoint, _ r: CGFloat, _ ink: FaceInk) {
+    func drawPower(_ s: inout FaceScene, _ c: CGPoint, _ r: CGFloat, _ ink: FaceInk) {
         s.line(FaceGeometry.arc(c, r, from: -.pi / 2 + 0.75, to: 1.5 * .pi - 0.75, step: 0.2), 1.5 * r / 6, ink)
         s.line([CGPoint(x: c.x, y: c.y - r - 1), CGPoint(x: c.x, y: c.y - r * 0.15)], 1.5 * r / 6, ink)
     }
@@ -742,7 +781,7 @@ final class NativeFaceEngine {
         s.round(CGRect(x: c.x + 3.6 * k, y: c.y, width: 3.2 * k, height: 5 * k), 1 * k, ink)
     }
 
-    private func drawControl(_ s: inout FaceScene, _ ctl: FaceCtl, x: CGFloat, width: CGFloat, top: CGFloat,
+    func drawControl(_ s: inout FaceScene, _ ctl: FaceCtl, x: CGFloat, width: CGFloat, top: CGFloat,
                              k: CGFloat, p: FaceParams, clip: CGRect? = nil) {
         guard p.has(ctl.id) else { return }
         let a = cardAccent
@@ -783,7 +822,7 @@ final class NativeFaceEngine {
         }
     }
 
-    private func drawFoot(_ s: inout FaceScene, _ foot: FaceFoot, _ r: CGRect, _ k: CGFloat, _ p: FaceParams) {
+    func drawFoot(_ s: inout FaceScene, _ foot: FaceFoot, _ r: CGRect, _ k: CGFloat, _ p: FaceParams) {
         let a = cardAccent
         switch foot {
         case .toggle(let id, let label):
@@ -795,7 +834,11 @@ final class NativeFaceEngine {
             s.dot(CGPoint(x: on ? sw.maxX - 4.5 * k : sw.minX + 4.5 * k, y: sw.midY), 3.4 * k, FaceTone.thumb)
             s.text(label, CGPoint(x: r.midX + 4 * k, y: r.midY + 3.8 * k), 10.5 * k, .medium, FaceTone.ink, .center)
             hits.append((r, .foot(foot)))
-        case .menu(let id):
+        case .reset(let label):
+            s.round(r, 5 * k, FaceInk.rgb(255, 255, 255, 0.07))
+            s.text(label, CGPoint(x: r.midX, y: r.midY + 3.8 * k), 10.5 * k, .medium, FaceTone.ink, .center)
+            hits.append((r, .foot(foot)))
+        case .menu(let id), .labeled(let id, _):
             guard p.has(id) else { return }
             s.round(r, 5 * k, FaceInk.rgb(255, 255, 255, 0.07))
             let t = Self.shown(p.text(id))
@@ -854,6 +897,8 @@ final class NativeFaceEngine {
             drag = nil
             return []
         }
+        // The suite: a tap on the display away from every point puts the HUD away.
+        if design.suite, L.graph.contains(pt) { pick(nil) }
         drag = nil
         return []
     }
@@ -910,8 +955,19 @@ final class NativeFaceEngine {
         case .foot(let f):
             switch f {
             case .toggle(let id, _): return ends + [.begin(id), .setValue(id, p.on(id) ? 0 : 1), .end(id)]
-            case .menu(let id): return ends + [.menu(id, near)]
+            case .menu(let id), .labeled(let id, _): return ends + [.menu(id, near)]
+            case .reset:
+                let hud = design.hud(hudIndex ?? lastHUD, p)
+                let ids = (hud.controls + hud.more).map(\.id).filter { p.has($0) }
+                guard let first = ids.first else { return ends }
+                return ends + [.begin(first)] + ids.map { .reset($0) } + [.end(first)]
             }
+        case .compare: return ends + [.compare]
+        case .closeWindow: return ends + [.closeWindow]
+        case .resetMeters: return ends + [.resetMeters]
+        case .local(let code):
+            design.tapLocal(code)
+            return ends
         case .listen(let id): return ends + [.begin(id), .setValue(id, p.on(id) ? 0 : 1), .end(id)]
         case .power(let id):
             if let id { return ends + [.begin(id), .setValue(id, p.on(id) ? 0 : 1), .end(id)] }
@@ -978,13 +1034,14 @@ final class NativeFaceEngine {
             case .options: return MenuKey(rect: r, label: "Options", kind: .options)
             case .chip(let id): return MenuKey(rect: r, label: p.label(id), kind: .choice(id))
             case .foot(let f):
-                if case .menu(let id) = f { return MenuKey(rect: r, label: p.label(id), kind: .choice(id)) }
+                if let id = f.menuID { return MenuKey(rect: r, label: p.label(id), kind: .choice(id)) }
                 return nil
-            case .undo, .redo, .prev, .next, .tab, .ctl, .listen, .power, .more, .close, .hudBody:
+            case .undo, .redo, .prev, .next, .tab, .ctl, .listen, .power, .more, .close, .hudBody,
+                 .compare, .closeWindow, .resetMeters, .local:
                 return nil
             }
         }
     }
 
-    private func dist(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(a.x - b.x, a.y - b.y) }
+    func dist(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(a.x - b.x, a.y - b.y) }
 }

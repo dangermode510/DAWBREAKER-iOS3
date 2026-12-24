@@ -6,19 +6,46 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-24): FINISHER pages and HUD keys respond to every tap
+prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+
+## What changed (2026-12-24): FINISHER and STEREO SPREAD rebuilt to the approved design
+
+- FINISHER and STEREO SPREAD are each one whole face now, with their own header: ⏻, the plug-in's
+  name with ‹ › for the presets, A / B, undo, redo, ••• (Tile, Hide, Full Screen and the face's
+  options) and ✕. Drag the header to move the window.
+- FINISHER has six pages as pills: Overview, Dynamics, Exciter, Imager, Maximizer and Assist.
+  The preset menu sits at the right of the pills.
+- Overview shows the four dynamics bands over the spectrum, the output's stereo field and the
+  loudness history. Tap the history to open Assist.
+- Dynamics: one threshold line a band with its gain reduction hanging under it. Drag a crossover
+  by its handle on top. Compressor / Limiter in the footer picks which thresholds the lines show.
+- Exciter: one amount line a band. Imager: one width line a band, then the stereo field with
+  Polar Sample, Polar Level and Lissajous, the correlation and the stereo balance. ↗ Expand gives
+  the field the whole page.
+- Maximizer: the gain reduction (red) and the output level of the last seconds under the ceiling
+  line, which drags.
+- Assist: the six tone bands' curve over the spectrum. Drag a band's point to set its gain; its
+  HUD holds Amount, Glue, Width, Listen, Target and Character.
+- Every page has the OUTPUT column at the right: integrated loudness, L and R meters, the true
+  peak and Reset.
+- HUDs are cards that float over the display. More widens a card, never makes it taller. A tap on
+  the display away from every point puts the card away.
+- STEREO SPREAD shows its stereo field with the same three pictures, the correlation and the
+  balance. Tap the field for the Spread HUD: Width, Bass freq and Delay, with More for Balance and
+  Output, and Bass mono, Mono audition, Phase flip and Reset along its foot.
+- Not checked on an iPad yet.
+
+## What changed (2026-12-24): FINISHER pages and HUD keys respond to every tap
 
 - FINISHER's Exciter, Imager, Maximizer and Assist pages open from the title row again. A tap on a
   page name, or on a HUD key (the switches along the HUD's foot, its ⏻, More, Less and ✕), was
   being taken away as the finger lifted, so nothing happened. The same fix reaches every plug-in
   on the new single-display faces. A fingertip can now roll a few points on a key and still press it.
 - The Dynamics band HUD has the Dynamics on switch, as the Exciter and Imager HUDs already had.
-- A FINISHER section that is off shows "Off" at the top right, and its points are drawn dim; a
+- A FINISHER section that is off says "Off" in its footer, and its points are drawn dim; a
   band that is off is dim on its own. Dynamics, Exciter and Imager start off on a new FINISHER.
 - Not checked on an iPad yet: the touch fix is built for the iPad's own gesture handling, which
   the Linux checks can't run.
-
-## What changed (date): short title".
 
 ## What changed (2026-12-23): Step Sequencer face matches the approved design
 

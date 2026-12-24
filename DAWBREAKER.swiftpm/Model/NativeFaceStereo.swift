@@ -1,78 +1,72 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Native face: STEREO SPREAD
+// MARK: - Native face: STEREO SPREAD on the suite layout
 //
-// The display is the live vectorscope of the plug-in's output (Polar Sample, Polar Level,
-// Lissajous, with the correlation meter and the balance mark; the host lays the scope's own view
-// in `FaceScene.scope`). Under it, two tracks: WIDTH (0…200 %, 100 % marked) and BALANCE
-// (L…R from the centre). Their points drag the parameter sideways; picking either opens the
-// HUD with every control of the plug-in.
+// The preset menu under the header, the output's format at the right of that row. The display
+// is the live stereo field of the plug-in's output (Polar Sample, Polar Level, Lissajous: the
+// face draws the pills, grid and words, the host's scope view the sound), the correlation beside
+// it and the balance under it. A tap on the field opens the Spread HUD: Width, Bass freq, Delay,
+// More widens to Balance and Output; Bass mono, Mono audition, Phase flip and Reset on its foot.
 
-final class StereoSpreadFace: FaceDesign {
+final class StereoSpreadFace: FaceDesign, FaceFed {
     let name = "STEREO SPREAD"
-    let accent = FaceInk.rgb(84, 214, 190)
+    let accent = SuiteTone.cyan
+    var feed: FaceFeed?
+    var suite: Bool { true }
+    /// The field's picture (`StereoScopeMode.rawValue`).
+    private(set) var scopeMode = StereoScopeMode.level.rawValue
+    /// The pills' codes (`SuiteItem.local`): this + a scope mode.
+    static let scopeKey = 100
 
-    /// Under the scope: the two tracks' row (design units).
-    static let trackRow: CGFloat = 58
+    func titles(_ p: FaceParams) -> (String, String) { ("", "") }
 
-    func titles(_ p: FaceParams) -> (String, String) {
-        ("", "")
+    func tapLocal(_ code: Int) {
+        if (Self.scopeKey...(Self.scopeKey + 2)).contains(code) { scopeMode = code - Self.scopeKey }
     }
 
-    /// No title row: the scope carries its own mode keys and title, the tracks their values.
-    var titleRoom: CGFloat { 14 }
-    var axisRoom: CGFloat { 10 }
+    func subheader(_ p: FaceParams) -> (left: [SuiteItem], right: [SuiteItem]) {
+        let o = feed?.output ?? FaceOutput()
+        return ([.presets], [.text(o.stereo ? "Stereo" : "Mono"), .text("Post")])
+    }
+
+    func footer(_ p: FaceParams) -> (left: [SuiteItem], right: [SuiteItem]) {
+        ([.text("Width " + p.text("im.width").replacingOccurrences(of: " %", with: "%")),
+          .text("Bass mono " + (p.on("im.bassmono") ? "below " + p.text("im.bassfreq") : "Off"))],
+         [.toggle("im.monocheck", "Mono"), .toggle("im.phase", "Phase flip")])
+    }
 
     func hud(_ index: Int, _ p: FaceParams) -> FaceHUD {
-        FaceHUD(title: "Stereo spread",
-                controls: [FaceCtl("im.width", "Width", .slider), FaceCtl("im.balance", "Balance", .slider),
-                           FaceCtl("im.bassfreq", "Bass freq", .ring), FaceCtl("im.delay", "Delay", .ring)],
-                more: [FaceCtl("im.output", "Output", .ring)],
-                foot: [.toggle("im.bassmono", "Bass mono"), .toggle("im.monocheck", "Mono"), .toggle("im.phase", "Phase flip")])
+        FaceHUD(title: "Spread",
+                controls: [FaceCtl("im.width", "Width", .ring), FaceCtl("im.bassfreq", "Bass freq", .ring), FaceCtl("im.delay", "Delay", .ring)],
+                more: [FaceCtl("im.balance", "Balance", .ring), FaceCtl("im.output", "Output", .ring)],
+                foot: [.toggle("im.bassmono", "Bass mono"), .toggle("im.monocheck", "Mono audition"), .toggle("im.phase", "Phase flip"),
+                       .reset("Reset")])
     }
 
     func draw(_ s: inout FaceScene, graph g: CGRect, k: CGFloat, p: FaceParams, picked: Int?) -> [FaceNode] {
-        let row = Self.trackRow * k
-        s.scope = CGRect(x: g.minX, y: g.minY, width: g.width, height: max(0, g.height - row))
-        // The two tracks, side by side under the scope.
-        let gap = 34 * k
-        let w = (g.width - gap) / 2
-        let y = g.maxY - 18 * k
-        let width = CGRect(x: g.minX, y: y, width: w, height: 0)
-        let balance = CGRect(x: g.minX + w + gap, y: y, width: w, height: 0)
-        var nodes: [FaceNode] = []
-        nodes.append(track(&s, width, k: k, label: "Width", p: p, param: "im.width", from: 0, mark: 0.5,
-                           picked: picked == 0, hud: 0))
-        nodes.append(track(&s, balance, k: k, label: "Balance", p: p, param: "im.balance", from: 0.5, mark: 0.5,
-                           picked: picked == 1, hud: 0, ends: ("L", "R")))
-        return nodes
+        let side = 99 * k
+        let field = CGRect(x: g.minX, y: g.minY + 42 * k, width: g.width - side, height: g.height - 94 * k)
+        SuiteDraw.modeKeys(&s, midX: field.midX, y: g.minY + 16 * k, mode: scopeMode, k: k) { Self.scopeKey + $0 }
+        SuiteDraw.panel(&s, field, k: k)
+        if picked != nil { s.roundEdge(field, 9 * k, max(1, 1.2 * k), accent.alpha(0.7)) }
+        let inner = field.insetBy(dx: 2 * k, dy: 2 * k)
+        SuiteScope.grid(&s, inner, mode: scopeMode, k: k)
+        s.scope = inner
+        s.scopeMode = scopeMode
+        let o = feed?.output ?? FaceOutput()
+        SuiteDraw.correlation(&s, CGRect(x: field.maxX + 16 * k, y: field.minY + 6 * k, width: side - 16 * k, height: field.height + 36 * k),
+                              o.correlation, k: k)
+        SuiteDraw.balance(&s, midX: field.midX, y: g.maxY - 16 * k, width: 313 * k, o.balance, k: k)
+        return []
     }
 
-    /// One track: its name over its left end, its value over its right end, a rail lit from
-    /// `from` (0…1 along it) to the value, a tick at `mark`, and the point that drags it.
-    private func track(_ s: inout FaceScene, _ r: CGRect, k: CGFloat, label: String, p: FaceParams,
-                       param: String, from: Double, mark: Double, picked: Bool, hud: Int,
-                       ends: (String, String)? = nil) -> FaceNode {
-        let inset = 9 * k
-        let x0 = r.minX + inset, x1 = r.maxX - inset
-        let t = min(max(p.norm(param), 0), 1)
-        func x(_ u: Double) -> CGFloat { x0 + (x1 - x0) * CGFloat(u) }
-        s.text(label, CGPoint(x: x0, y: r.minY - 16 * k), 12 * k, .semibold, FaceTone.ink2)
-        s.text(p.text(param), CGPoint(x: x1, y: r.minY - 16 * k), 12 * k, .bold, FaceTone.ink, .right)
-        if let ends {
-            s.text(ends.0, CGPoint(x: x0 - 9 * k, y: r.minY + 4 * k), 11 * k, .medium, FaceTone.ink3, .right)
-            s.text(ends.1, CGPoint(x: x1 + 9 * k, y: r.minY + 4 * k), 11 * k, .medium, FaceTone.ink3)
-        }
-        let rail = 4 * k
-        s.round(CGRect(x: x0, y: r.minY - rail / 2, width: x1 - x0, height: rail), rail / 2, FaceTone.track.alpha(0.55))
-        let a = x(min(from, t)), b = x(max(from, t))
-        if b - a > 0.5 { s.round(CGRect(x: a, y: r.minY - rail / 2, width: b - a, height: rail), rail / 2, accent.alpha(picked ? 1 : 0.85)) }
-        s.fill(CGRect(x: x(mark) - 0.75 * k, y: r.minY - 7 * k, width: 1.5 * k, height: 14 * k), FaceTone.ink2.alpha(0.8))
-        return FaceNode(at: CGPoint(x: x(t), y: r.minY), hud: hud, dragX: param, spanX: (x1 - x0) / k)
+    /// The field opens the Spread HUD.
+    func tapHUD(at: CGPoint, graph g: CGRect, p: FaceParams) -> Int? {
+        at.y > g.minY + 34 * k(g) ? 0 : nil
     }
 
-    func tapHUD(at: CGPoint, graph: CGRect, p: FaceParams) -> Int? { nil }
+    private func k(_ g: CGRect) -> CGFloat { max(0.5, min(1.6, g.width / 908)) }
 }
 
 enum StereoFaces {

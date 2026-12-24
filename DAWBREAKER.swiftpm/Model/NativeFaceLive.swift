@@ -254,6 +254,8 @@ final class FaceFeed {
     var note: String?
     /// The spectrum reads the slot's input (what a reducer works on) instead of its output.
     var spectrumOfInput = false
+    /// The slot's output as the suite faces' OUTPUT column reads it (measured by the host).
+    var output = FaceOutput()
 }
 
 /// A face that draws from the live feed.

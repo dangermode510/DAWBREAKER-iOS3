@@ -405,6 +405,9 @@ enum StereoScopeMode: Int, CaseIterable {
 enum StereoScopeStyle {
     static let field = SIMD4<Float>(0.078, 0.090, 0.110, 1)
     static let trace = SIMD3<Float>(0.0, 0.69, 0.86)
+    /// The suite faces' emerald (FINISHER, STEREO SPREAD).
+    static let suiteTraceRGB = SIMD3<Float>(0.094, 0.894, 0.612)
+    static let suiteTrace = SIMD4<Float>(0.094, 0.894, 0.612, 1)
     static let grid = SIMD4<Float>(0.62, 0.66, 0.72, 0.32)
     static let label = SIMD4<Float>(0.86, 0.88, 0.91, 0.82)
     static let keyFill = SIMD4<Float>(0.62, 0.66, 0.72, 0.30)
@@ -418,6 +421,9 @@ enum StereoScopeStyle {
 struct StereoScopeLayout {
     let size: CGSize
     let mode: StereoScopeMode
+    /// The suite faces' field (FINISHER, STEREO SPREAD): no keys, meter or words of its own (the
+    /// face draws its mode keys, correlation and balance), rings and spokes in the grid.
+    let chromeless: Bool
     /// The three mode keys, left to right in `StereoScopeMode` order.
     let keys: [CGRect]
     let keysFrame: CGRect
@@ -447,10 +453,30 @@ struct StereoScopeLayout {
     /// The mode keys never shrink below this (an icon and its margins).
     static let minKeyWidth: CGFloat = 36
 
-    init(size: CGSize, mode: StereoScopeMode) {
+    init(size: CGSize, mode: StereoScopeMode, chromeless: Bool = false) {
         self.size = size
         self.mode = mode
+        self.chromeless = chromeless
         let w = size.width, h = size.height
+        if chromeless {
+            keys = []; keysFrame = .zero; title = .zero
+            meterX = w; meterTop = 0; meterBottom = 0
+            if mode == .lissajous {
+                let r = max(1, min(w / 2 - 60, h / 2 - 24))
+                centre = CGPoint(x: w / 2, y: h / 2 + 6)
+                radius = r
+                dotArea = CGRect(x: centre.x - r - 2, y: centre.y - r - 2, width: 2 * r + 4, height: 2 * r + 4)
+            } else {
+                let floorY = h - 22
+                let r = max(1, min((w - 90) / 2, floorY - 30))
+                centre = CGPoint(x: w / 2, y: floorY)
+                radius = r
+                dotArea = CGRect(x: centre.x - r - 2, y: floorY - r - 2, width: 2 * r + 4, height: r + 4)
+            }
+            floor = (CGPoint(x: centre.x - radius, y: centre.y), CGPoint(x: centre.x + radius, y: centre.y))
+            leftLabel = .zero; rightLabel = .zero
+            return
+        }
         // The keys keep their full width down to a narrow screen, then share what is left.
         let key = CGSize(width: max(Self.minKeyWidth, min(50, (w - 20) / 3)), height: 32)
         keysFrame = CGRect(x: 10, y: 6, width: key.width * 3, height: key.height)
@@ -501,6 +527,27 @@ struct StereoScopeLayout {
     /// The grid as polylines: the arc, the floor and the two speaker lines (polar), or the
     /// diamond, its cross (the L and R axes) and the line under it (LISSAJOUS).
     var grid: [[CGPoint]] {
+        if chromeless {
+            // Rings at a quarter, a half, three quarters and the rim; spokes between the speakers.
+            if mode == .lissajous {
+                var g = [0.25, 0.5, 0.75, 1].map { k in
+                    (0...96).map { i -> CGPoint in
+                        let a = Float(i) / 96 * 2 * Float.pi
+                        return point(SIMD2(sinf(a) * Float(k), cosf(a) * Float(k)))
+                    }
+                }
+                g.append([point(SIMD2(-1, 0)), point(SIMD2(1, 0))])
+                g.append([point(SIMD2(0, -1)), point(SIMD2(0, 1))])
+                return g
+            }
+            var g = [0.25, 0.5, 0.75, 1].map { k in
+                (0...72).map { i in polar(angle: Float(i) / 72 * Float.pi - Float.pi / 2, radius: Float(k)) }
+            }
+            for a in [-67.5, -22.5, 0, 22.5, 67.5] as [Float] {
+                g.append([polar(angle: a * Float.pi / 180, radius: 0.25), polar(angle: a * Float.pi / 180, radius: 1)])
+            }
+            return g
+        }
         if mode == .lissajous {
             return [[point(SIMD2(0, 1)), point(SIMD2(1, 0)), point(SIMD2(0, -1)), point(SIMD2(-1, 0)), point(SIMD2(0, 1))],
                     [point(SIMD2(-0.5, 0.5)), point(SIMD2(0.5, -0.5))],
@@ -510,6 +557,29 @@ struct StereoScopeLayout {
         let arc = (0...120).map { polar(angle: Float($0) / 120 * Float.pi - Float.pi / 2, radius: 1) }
         return [arc, [floor.0, floor.1],
                 [centre, polar(angle: -Float.pi / 4, radius: 1)], [centre, polar(angle: Float.pi / 4, radius: 1)]]
+    }
+
+    /// The speakers' lines (drawn dashed): ±45° from the centre (polar), both diagonals (LISSAJOUS).
+    var speakers: [(CGPoint, CGPoint)] {
+        if mode == .lissajous {
+            let d: Float = 0.70710677
+            return [(point(SIMD2(-d, d)), point(SIMD2(d, -d))), (point(SIMD2(d, d)), point(SIMD2(-d, -d)))]
+        }
+        return [(centre, polar(angle: -Float.pi / 4, radius: 1)), (centre, polar(angle: Float.pi / 4, radius: 1))]
+    }
+
+    /// The field's words: M up, L and R at the speakers, −S and +S across.
+    var labels: [(String, CGPoint)] {
+        let r = radius
+        if mode == .lissajous {
+            let d: Float = 0.78
+            return [("M", CGPoint(x: centre.x, y: centre.y - r - 10)),
+                    ("L", point(SIMD2(-d, d))), ("R", point(SIMD2(d, d))),
+                    ("−S", CGPoint(x: centre.x - r - 16, y: centre.y)), ("+S", CGPoint(x: centre.x + r + 16, y: centre.y))]
+        }
+        return [("M", CGPoint(x: centre.x, y: centre.y - r - 10)),
+                ("L", polar(angle: -Float.pi / 4, radius: 1.09)), ("R", polar(angle: Float.pi / 4, radius: 1.09)),
+                ("−S", CGPoint(x: centre.x - r - 16, y: centre.y)), ("+S", CGPoint(x: centre.x + r + 16, y: centre.y))]
     }
 
     /// POLAR LEVEL's outline through `radii` (one a bin, floor to floor), from the centre and
