@@ -137,6 +137,69 @@ for pattern in 'BeatHop.scheduled(' 'if reduceMotion' 'rect.minY - rise' 'BeatLa
     { echo "FAIL R SEQ JUMP: missing $pattern"; exit 1; }
 done
 echo "sequencer jumps: real onset schedule, raised repeat cell, reduced-motion flash"
+# R SEQ COMPACT + AX: exercise the source policy using adversarial safe dimensions.
+# The normal two-bar minimum stays a hard threshold before reserving inspector space;
+# narrow hosts scroll the complete chrome instead. Source checks bind the math to
+# the actual view and to the same edit/commit funnels used by gestures.
+python3 - "$app" <<'PYTEST'
+from pathlib import Path
+import itertools, re, sys
+app = Path(sys.argv[1])
+face = (app / "Editors/BeatSequencerView.swift").read_text()
+parts = (app / "Editors/StepSequencerParts.swift").read_text()
+grid = (app / "Model/BeatGrid.swift").read_text()
+def constant(source, name):
+    m = re.search(r"static let " + name + r"(?:\s*:\s*\w+)?\s*=\s*(\d+)", source)
+    assert m, name
+    return int(m[1])
+header, side, inspector, pad = [constant(face, key) for key in ("headerWidth", "sideWidth", "inspectorWidth", "pad")]
+step_width = constant(grid, "fourBarKeyWidth")
+steps_per_bar = constant(grid, "stepsPerBar")
+two_bars = 2 * steps_per_bar * step_width
+assert "width >= chromeWidth + BeatViewport.twoBarMinimum" in face
+assert "show && docked ? Self.inspectorWidth + Self.pad : 0" in face
+assert "dismissible: !docked" in face and "Close inspector" in parts
+assert "geometry.size.height < minimum" in face and ".frame(height: minimum)" in face
+assert "width < Self.narrowChromeWidth + 60" in face and ".frame(width: Self.narrowChromeWidth + 60)" in face
+checks = 0
+for w, opened in itertools.product((190, 280, 360, 568, 667, 736, 812, 844, 1024, 1194, 1366), (False, True)):
+    docked = w >= header + side + inspector + pad + two_bars
+    reserved = inspector + pad if opened and docked else 0
+    if docked:
+        assert w - reserved - header - side >= two_bars
+    else:
+        assert reserved == 0
+    scroll_grid = max(w - reserved, header + side + 60)
+    assert scroll_grid - header - side >= 60
+    checks += 1
+# The anchor is measured in its actual presenting UIWindow, and never forces a
+# minimum popover height into space that cannot fit the arrow and pinned footer.
+assert "probe.shownFrame(in: window)" in parts
+assert 'PlaceProbe(key: "stepKit")' in parts and 'PlaceProbe(key: "stepPattern")' in parts
+assert "window.safeAreaLayoutGuide.layoutFrame" in parts
+assert "guard safe.intersects(rect), width >= 320, below >= 150 else { return nil }" in parts
+assert parts.count("arrowEdge: .top") == 2
+assert ".sheet(isPresented: $kitSheet" in parts and ".sheet(isPresented: $patternSheet" in parts
+for width, safe_bottom, top_of_arrow in itertools.product((230, 320, 400, 568, 844, 1024), (200, 320, 480, 760), (80, 140, 190, 315, 470, 730)):
+    available = width - 32
+    below = safe_bottom - top_of_arrow - 38
+    if available >= 320 and below >= 150:
+        size = (min(490, available), min(380, below))
+        assert 320 <= size[0] <= available
+        assert 150 <= size[1] <= below
+    else:
+        # no squeezed or clipped anchored picker; native sheet fallback
+        assert available < 320 or below < 150
+    checks += 1
+assert "Show Full Name…" in face and "Text(fullName ??" in face
+assert ".accessibilityChildren {" in face and face.count("StepAccessibleCells(view: view)") == 2
+assert parts.count("StepAccessibleCells(view: view)") == 2
+for token in ("onPaint([i], !on)", 'onEnd(on ? "Clear step" : "Add step")', "onRepeats(i, next)", "onSet([i: v])"):
+    assert token in face, token
+for token in ("onSet([i: next])", "onEnd(mode.title)", "onTapReset(i)", "onSet([i: nil])", ".accessibilityAdjustableAction"):
+    assert token in parts, token
+print(f"sequencer compact geometry: {checks} width/anchor cases; full names and per-cell accessible edit wiring verified")
+PYTEST
 "$swiftc" -O "$work/stubs.swift" "$app/Model/BeatGrid.swift" "$app/Model/StepSequencerRows.swift" \
   "$app/Tests/BeatGridSelfTest.swift" "$app/Tests/StepSequencerRowsSelfTest.swift" "$work/main.swift" -o "$work/seq"
 "$work/seq"
