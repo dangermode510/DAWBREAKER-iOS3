@@ -1068,7 +1068,7 @@ struct TuneNoteEditorView: View {
             : NoteHUDPlace.origin(notes: items.filter { selection.contains($0.ref) }.map { rect($0) }, hud: hudSize, area: size)
         return ZStack(alignment: .topLeading) {
             if let first, let place {
-                NoteHUD(note: first, count: notes.count, accent: accent, more: $hudMore, actions: hudActions(count: notes.count))
+                NoteHUD(note: first, count: notes.count, accent: accent, more: $hudMore, actions: hudActions(count: notes.count), pitchLine: isPitchLine)
                     .background(GeometryReader { g in
                         Color.clear.onAppear { hudSize = g.size }.onChange(of: g.size) { hudSize = $0 }
                     })

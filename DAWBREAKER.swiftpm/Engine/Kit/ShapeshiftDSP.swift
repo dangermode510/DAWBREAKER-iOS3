@@ -225,6 +225,7 @@ final class ShapeshiftDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
     private var mask: UInt16 = 0xFFF
     /// Gains as heard: input, output, MIX (they start where they are set, after a reset).
     private var inGain: Float = 1, outGain: Float = 1, wet: Float = 1
+    private var meterTransform = 0
     private var snapGains = true
 
     deinit { free(); voices.deinitialize(count: prepared ? Shapeshift.voices : 0); voices.deallocate(); newestSet.deallocate() }
@@ -314,6 +315,7 @@ final class ShapeshiftDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
         if range != lastRange { lastRange = range; tracker.setRange(low: PitchLine.voiceHz[range].low, high: PitchLine.voiceHz[range].high) }
         mask = Shapeshift.mask(v, songMask: songMask)
         let transform = min(max(v.int(Shapeshift.transform), 0), 3)
+        meterTransform = transform
         let lookAhead = Shapeshift.lookAhead(mode: mode, sampleRate: sampleRate)
         let latency = Shapeshift.latency(mode: mode, sampleRate: sampleRate)
         let inTarget = powf(10, v.f(Shapeshift.input) / 20), outTarget = powf(10, v.f(Shapeshift.output) / 20)
@@ -665,10 +667,12 @@ final class ShapeshiftDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
         out[Shapeshift.Meter.sung] = voiced ? sung : 0
         out[Shapeshift.Meter.level] = blockPeak
         out[Shapeshift.Meter.mask] = Float(mask)
-        out[Shapeshift.Meter.lead] = voiced ? sung + voices[0].semis : 0
+        let heardPitch = meterTransform == 2 ? robotNote : sung
+        let pitched = voiced && meterTransform != 3 && wet > 0.0001 && blockPeak > 0.0001
+        out[Shapeshift.Meter.lead] = pitched && voices[0].gain > 0.0001 ? heardPitch + voices[0].semis : 0
         for n in 1...Shapeshift.harmonies {
             let k = 2 + n
-            out[Shapeshift.Meter.harmony1 + n - 1] = voices[k].on ? (voiced ? sung + voices[k].semis : 0) : -1
+            out[Shapeshift.Meter.harmony1 + n - 1] = voices[k].on ? (pitched && voices[k].gain > 0.0001 ? heardPitch + voices[k].semis : 0) : -1
         }
         out[Shapeshift.Meter.double] = voices[1].running ? voices[1].gain / 0.8 : 0
         out[Shapeshift.Meter.transient] = sawTransient ? 1 : 0

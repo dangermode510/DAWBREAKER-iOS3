@@ -79,6 +79,8 @@ struct FaceScene {
     var scopeMode: Int = 0
     /// Keys the face drew itself (a suite face's own: `FaceDesign.tapLocal` gets the code).
     var localKeys: [(CGRect, Int)] = []
+    /// Graph-local on/off parameters (same undo events as HUD toggles).
+    var toggleKeys: [(CGRect, String)] = []
     /// Independently draggable marks in a graph (not EQ gain/frequency nodes).
     var graphHandles: [FaceGraphHandle] = []
     /// The suite's HUD card: the host keeps the scope's picture off it.
@@ -587,6 +589,7 @@ final class NativeFaceEngine {
         }
         nodes = design.draw(&s, graph: L.graph, k: k, p: p, picked: pickedNode)
         graphHandles = s.graphHandles
+        for (r, id) in s.toggleKeys where p.has(id) { hits.append((r, .foot(.toggle(id, p.label(id))))) }
         if let at = pendingPick {
             pendingPick = nil
             if let i = nodes.indices.min(by: { dist(nodes[$0].at, at) < dist(nodes[$1].at, at) }), dist(nodes[i].at, at) <= 40 * k {

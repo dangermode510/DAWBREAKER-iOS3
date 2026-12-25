@@ -18,6 +18,8 @@ enum NativeFaces {
     static func design(_ name: String, sampleRate: Double) -> FaceDesign? {
         let n = name.uppercased()
         if n == "FINISHER" { return FinisherFace() }
+        if n == "PHANTOM" { return PhantomFace() }
+        if n == "SHAPESHIFT" || n == "PITCHLINE" { return VoicePitchFace(shape: n == "SHAPESHIFT") }
         return StereoFaces.make(n) ?? DynamicsFaces.make(n) ?? BandFaces.make(n) ?? DriveFaces.make(n, maths: driveMaths)
             ?? DelayFaces.make(n, maths: delayMaths) ?? SpectrumFaces.make(n, maths: maths(sampleRate: sampleRate))
             ?? MeterFaces.make(n) ?? LaneFaces.make(n)
@@ -26,7 +28,7 @@ enum NativeFaces {
         let n = name.uppercased()
         return DynamicsFaces.names.contains(n) || SpectrumFaces.names.contains(n) || BandFaces.names.contains(n)
             || DriveFaces.names.contains(n) || StereoFaces.names.contains(n) || MeterFaces.names.contains(n)
-            || LaneFaces.names.contains(n) || DelayFaces.names.contains(n) || n == "FINISHER"
+            || LaneFaces.names.contains(n) || DelayFaces.names.contains(n) || ["FINISHER", "PHANTOM", "SHAPESHIFT", "PITCHLINE"].contains(n)
     }
 
     /// The suite faces, which draw their own header in place of the window's title bar.
@@ -291,7 +293,7 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
         if let d = design as? DynamicsFace { d.history = feed.history }
         if let d = design as? FaceFed {
             d.feed = feed
-            feed.spectrumOfInput = SpectrumFaces.readsInput(design.name)
+            feed.spectrumOfInput = SpectrumFaces.readsInput(design.name) || design.name == "PHANTOM"
         }
         feed.spectrum.setRate(source.faceRate)
         history.setRate(source.faceRate)

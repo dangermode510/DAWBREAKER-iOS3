@@ -1128,5 +1128,47 @@ for name in LaneFaces.names {
     for id in d.settings(0, p) { check(p.has(id), name + ": setting \(id) is one of the plug-in's parameters") }
 }
 
+// Actual pitch/meter faces (these fixtures are injected only in the Linux test).
+do {
+    let h = PitchFaceHistory(count: 4, channels: 2, stride: 4)
+    h.push(version: 0, values: [60,64])
+    check(h.samples.allSatisfy { $0.allSatisfy(\.isNaN) }, "pitch history starts empty")
+    h.push(version: 4, values: [60,64])
+    h.push(version: 5, values: [61,65])
+    check(h.samples.last == [60,64], "pitch history does not advance on drawing alone")
+    h.push(version: 16, values: [62,66])
+    check(h.samples[1].allSatisfy(\.isNaN) && h.samples[2].allSatisfy(\.isNaN) && h.samples.last == [62,66], "pitch history records elapsed audio and does not invent missing notes")
+    let sung = VoicePitchFace.voiceValues([60.25,0.2,0,72,64,67,-1,0], shape:true)
+    check(sung[0] == 60.25 && sung[1] == 72 && sung[2] == 64 && sung[3] == 67 && sung[4].isNaN && sung[5].isNaN, "shapeshift uses actual meter pitch, disabled/quiet voices blank")
+    check(VoicePitchFace.voiceValues([60,0,0,72,64,67,-1,0],shape:true).allSatisfy(\.isNaN), "silence draws no pitch")
+    let p = TestParams()
+    p.p["ph.freeze"] = .init(lo:0,hi:1,v:0,unit:"on")
+    p.p["ph.decay"] = .init(lo:0,hi:20000,v:3000,unit:"ms")
+    let d = PhantomFace(), e = NativeFaceEngine(design:d)
+    e.reduceMotion = true
+    let s = e.scene(idle,p)
+    check(s.texts.contains { $0.text == "Live" } && s.texts.contains { $0.text.contains("Decay") && $0.at.x == idle.width/2 }, "phantom live status and centered decay")
+    if let (r,id) = s.toggleKeys.first {
+        let pt = CGPoint(x:r.midX,y:r.midY)
+        _ = e.press(pt,size:idle,p:p,time:0)
+        let ev = e.release(pt,size:idle,p:p)
+        check(id == "ph.freeze" && ev == [.begin(id),.setValue(id,1),.end(id)], "phantom top-right Hold performs one real parameter edit")
+        p.p[id]?.v = 1
+        check(e.scene(idle,p).texts.contains {$0.text == "Hold"}, "phantom reflects the actual frozen state")
+    } else { check(false,"phantom top-right switch") }
+    let f = FaceFeed(); d.feed = f
+    f.meters = Array(repeating:-40,count:57); f.meters[56] = 1
+    let scene = e.scene(idle,p)
+    check(scene.shapes.layers.contains { !$0.strips.isEmpty }, "phantom renders DSP held-spectrum envelope")
+    try! JSONSerialization.data(withJSONObject:json(scene,idle)).write(to:URL(fileURLWithPath:"\(outDir)/PHANTOM-hold.json"))
+    let voice = VoicePitchFace(shape:true)
+    voice.feed = f
+    f.meters = [60,0.2,0,72,64,67,-1,0]
+    feed(f.history,face:"LANES")
+    let v = NativeFaceEngine(design:voice).scene(idle,p)
+    check(v.texts.contains {$0.text == "Voice 4"} && v.shapes.layers.contains {$0.paint == FaceInk.rgb(255,85,153).alpha(0.86) && !$0.rects.isEmpty}, "shapeshift real lead box and four harmony labels")
+    try! JSONSerialization.data(withJSONObject:json(v,idle)).write(to:URL(fileURLWithPath:"\(outDir)/SHAPESHIFT-live.json"))
+}
+
 print(bad == 0 ? "native faces: passed" : "native faces: \(bad) failed")
 exit(bad == 0 ? 0 : 1)

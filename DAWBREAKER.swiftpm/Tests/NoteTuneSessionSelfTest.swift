@@ -119,6 +119,10 @@ import Foundation
             check(face?.notesInstanceID == slot.instanceID && s.isPitchLine(slot.instanceID) && !s.isTune(slot.instanceID),
                   "R NOTE TUNE PAGE: PITCHLINE's face knows its slot (its screen edits the notes)")
             check(s.noteTuneChannel(slot.instanceID)?.id == singer.id, "R NOTE TUNE PAGE: PITCHLINE's screen finds its track")
+            check(s.showsTuneNotes(slot.instanceID), "R NOTE TUNE PAGE: PITCHLINE opens directly on real notes")
+            s.toggleTuneNotes(slot.instanceID)
+            check(!s.showsTuneNotes(slot.instanceID), "R NOTE TUNE PAGE: FACE returns to live correction")
+            s.toggleTuneNotes(slot.instanceID)
             check(s.hasNotesPage(slot.instanceID) && s.hasNotesBarKey(slot.instanceID),
                   "R NOTE TUNE PAGE: PITCHLINE's window has NOTES ⇄ FACE (its approved face draws the live correction)")
         } else {

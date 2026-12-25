@@ -49,6 +49,7 @@ struct NoteHUD: View {
     let accent: Color
     @Binding var more: Bool
     let actions: NoteHUDActions
+    var pitchLine: Bool = false
     /// The More part's full width (what the HUD widens by).
     @State private var moreW: CGFloat = 0
 
@@ -63,7 +64,7 @@ struct NoteHUD: View {
             HStack(alignment: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     HStack(alignment: .top, spacing: 0) {
-                        ForEach(NoteParam.main) { ring($0) }
+                        ForEach(pitchLine ? [.pitch, .drift, .vibrato, .time] : NoteParam.main) { ring($0) }
                     }
                     .padding(.horizontal, 6).padding(.vertical, 8)
                     switches
@@ -73,7 +74,7 @@ struct NoteHUD: View {
                 HStack(alignment: .top, spacing: 0) {
                     Rectangle().fill(palette.textPrimary.opacity(0.1)).frame(width: 1).padding(.vertical, 10)
                     HStack(alignment: .top, spacing: 0) {
-                        ForEach(NoteParam.more) { ring($0) }
+                        ForEach(pitchLine ? [.fine, .level, .driftIn, .driftOut, .formant, .length] : NoteParam.more) { ring($0) }
                     }
                     .padding(.horizontal, 6).padding(.vertical, 8)
                 }
@@ -161,7 +162,7 @@ struct NoteHUD: View {
 
     private func ring(_ p: NoteParam) -> some View {
         NoteHUDRing(param: p, value: p.value(note), accent: accent,
-                    onBegin: { actions.begin(p) }, onChange: { actions.change(p, $0) }, onEnd: { actions.end(p) })
+                    onBegin: { actions.begin(p) }, onChange: { actions.change(p, $0) }, onEnd: { actions.end(p) }, timingLabel: pitchLine)
             .frame(width: NoteHUD.ringWidth)
     }
 
@@ -193,6 +194,7 @@ struct NoteHUDRing: View {
     let onBegin: () -> Void
     let onChange: (Double) -> Void
     let onEnd: () -> Void
+    var timingLabel = false
     @State private var turning = false
 
     var body: some View {
@@ -203,7 +205,7 @@ struct NoteHUDRing: View {
         let text = param.text(value)
         let set: (Double) -> Void = { onChange(r.lowerBound + $0 * span) }
         VStack(spacing: 4) {
-            Text(param.rawValue).font(.system(size: 11, weight: .medium)).foregroundStyle(palette.textSecondary).lineLimit(1)
+            Text(timingLabel && param == .time ? "Timing" : param.rawValue).font(.system(size: 11, weight: .medium)).foregroundStyle(palette.textSecondary).lineLimit(1)
             FaceDial(normalized: norm, origin: origin, size: 50, value: text.value, unit: text.unit, accent: accent, turning: turning)
                 .contentShape(Rectangle())
                 .knobTurn(value: norm,
@@ -214,7 +216,7 @@ struct NoteHUDRing: View {
                           cursor: ControlCursor.knob(named: param.rawValue))
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(param.rawValue)
+        .accessibilityLabel(timingLabel && param == .time ? "Timing" : param.rawValue)
         .accessibilityValue("\(text.value) \(text.unit)")
         .accessibilityAdjustableAction { direction in
             onBegin()
