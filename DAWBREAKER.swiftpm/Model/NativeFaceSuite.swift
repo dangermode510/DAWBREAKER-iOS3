@@ -81,7 +81,7 @@ extension NativeFaceEngine {
     static let suiteSize = CGSize(width: 1072, height: 622)
 
     func suiteLayout(_ size: CGSize) -> Layout {
-        let k = max(0.5, min(1.6, min(size.width / Self.suiteSize.width, size.height / Self.suiteSize.height)))
+        let k = max(0.05, min(1.6, min(size.width / Self.suiteSize.width, size.height / Self.suiteSize.height)))
         let bar = CGRect(x: 0, y: 0, width: size.width, height: 57 * k)
         // The face's own region: right of it the OUTPUT column, under it the footer.
         let region = CGRect(x: 20 * k, y: 112 * k, width: max(10, size.width - 164 * k), height: max(10, size.height - 167 * k))
@@ -104,6 +104,7 @@ extension NativeFaceEngine {
         suiteHeader(&s, L, p)
         suiteRow(&s, L, p)
         nodes = design.draw(&s, graph: L.graph, k: k, p: p, picked: hudIndex)
+        syncHUDAnchor(L)
         // (A suite face is handed the open HUD's number as `picked`, not a point's index.)
         for (r, code) in s.localKeys { hits.append((r, .local(code))) }
         drawNodes(&s, k)
@@ -300,7 +301,7 @@ extension NativeFaceEngine {
     static let cardHeight: CGFloat = 147
 
     /// Where the card sits for `hud`: over the display's lower left, or its lower right when the
-    /// picked point would be under it; More widens it to the right.
+    /// picked point would be under it; More expands left with the base fixed.
     func suiteCard(_ L: Layout, _ hud: FaceHUD) -> (card: CGRect, base: CGFloat) {
         let k = L.k
         let n = CGFloat(max(hud.controls.count, 1))
@@ -309,12 +310,25 @@ extension NativeFaceEngine {
         let width = base + extra * CGFloat(ease(moreT)), widest = base + extra
         let height = Self.cardHeight * k
         let g = L.graph
-        var r = CGRect(x: g.minX + 14 * k, y: g.maxY - 36 * k - height, width: width, height: height)
-        if let i = pickedNode, i < nodes.count, r.insetBy(dx: -12 * k, dy: -12 * k).contains(nodes[i].at) {
-            r.origin.x = max(g.minX + 14 * k, g.maxX - 14 * k - widest)
+        // Test the fully open footprint when choosing the side so More cannot jump the
+        // base underneath the picked point. Keep its right edge fixed as the wall reveals left.
+        let lowerY = g.maxY - 36 * k - height
+        let left = g.minX + 14 * k
+        let right = min(L.size.width - 6 * k, max(left + widest, g.maxX - 14 * k))
+        let leftCandidate = CGRect(x: left, y: lowerY, width: widest, height: height)
+        let rightCandidate = CGRect(x: right - widest, y: lowerY, width: widest, height: height)
+        var anchorRight = leftCandidate.maxX
+        let at = hudAnchor(L)
+        if leftCandidate.insetBy(dx: -12 * k, dy: -12 * k).contains(at) {
+            anchorRight = rightCandidate.maxX
         }
-        r.origin.x = max(6 * k, min(r.origin.x, L.size.width - 6 * k - widest))
-        r.origin.y += CGFloat(1 - ease(openT)) * 18 * k
+        anchorRight = min(max(anchorRight, 6 * k + widest), L.size.width - 6 * k)
+        var y = lowerY
+        if CGRect(x: anchorRight - widest, y: lowerY, width: widest, height: height).insetBy(dx: -12 * k, dy: -12 * k).contains(at) {
+            let upperY = g.minY + 14 * k
+            if !CGRect(x: anchorRight - widest, y: upperY, width: widest, height: height).insetBy(dx: -12 * k, dy: -12 * k).contains(at) { y = upperY }
+        }
+        let r = CGRect(x: anchorRight - width, y: y + CGFloat(1 - ease(openT)) * 18 * k, width: width, height: height)
         return (r, base)
     }
 
@@ -333,17 +347,18 @@ extension NativeFaceEngine {
         s.roundEdge(c, 12 * k, max(1, 0.9 * k), SuiteTone.cardEdge)
         hits.append((c, .hudBody))
         // Title row: ⏻ name … More ›  ✕
+        let baseLeft = c.maxX - base
         let hy = c.minY + 24 * k
         let powered = hud.power.map { p.on($0) } ?? slotOn
-        drawPower(&s, CGPoint(x: c.minX + 19 * k, y: hy - 5 * k), 7 * k, powered ? a : FaceTone.ink3)
-        hits.append((CGRect(x: c.minX + 2 * k, y: c.minY, width: 34 * k, height: 36 * k), .power(hud.power)))
-        s.text(hud.title, CGPoint(x: c.minX + 36 * k, y: hy), 13.5 * k, .bold)
+        drawPower(&s, CGPoint(x: baseLeft + 19 * k, y: hy - 5 * k), 7 * k, powered ? a : FaceTone.ink3)
+        hits.append((CGRect(x: baseLeft + 2 * k, y: c.minY, width: 34 * k, height: 36 * k), .power(hud.power)))
+        s.text(hud.title, CGPoint(x: baseLeft + 36 * k, y: hy), 13.5 * k, .bold)
         let xx = c.maxX - 22 * k, xy = hy - 4.5 * k
         s.line([CGPoint(x: xx - 4.5 * k, y: xy - 4.5 * k), CGPoint(x: xx + 4.5 * k, y: xy + 4.5 * k)], 1.6 * k, FaceTone.ink)
         s.line([CGPoint(x: xx - 4.5 * k, y: xy + 4.5 * k), CGPoint(x: xx + 4.5 * k, y: xy - 4.5 * k)], 1.6 * k, FaceTone.ink)
         hits.append((CGRect(x: xx - 18 * k, y: c.minY, width: 36 * k, height: 36 * k), .close))
         if !hud.more.isEmpty {
-            let word = moreOpen ? "‹ Less" : "More ›"
+            let word = moreOpen ? "Less ›" : "‹ More"
             let mx = xx - 26 * k
             s.text(word, CGPoint(x: mx, y: hy), 11.5 * k, .semibold, moreOpen ? a : FaceTone.ink2, .right)
             hits.append((CGRect(x: mx - 54 * k, y: c.minY, width: 60 * k, height: 36 * k), .more))
@@ -351,15 +366,17 @@ extension NativeFaceEngine {
         s.fill(CGRect(x: c.minX + 10 * k, y: c.minY + 36 * k, width: c.width - 20 * k, height: max(1, 0.8 * k)), SuiteTone.cardRule)
         // Controls.
         for (i, ctl) in hud.controls.enumerated() {
-            let cx = c.minX + (Self.cardPad + Self.ctlWidth / 2 + Self.cardColumn * CGFloat(i)) * k
+            let cx = baseLeft + (Self.cardPad + Self.ctlWidth / 2 + Self.cardColumn * CGFloat(i)) * k
             suiteControl(&s, ctl, centre: cx, top: c.minY, k: k, p: p, a: a, clip: nil)
         }
         if !hud.more.isEmpty && moreT > 0.001 {
-            let wall = CGRect(x: c.minX + base, y: c.minY, width: c.maxX - c.minX - base, height: c.height)
-            s.fill(CGRect(x: wall.minX, y: c.minY + 46 * k, width: max(1, 0.8 * k), height: c.height - 70 * k), SuiteTone.cardRule, clip: wall)
+            let wall = CGRect(x: c.minX, y: c.minY, width: baseLeft - c.minX, height: c.height)
+            let extra = (14 + 80 * CGFloat(hud.more.count - 1) + Self.moreWidth + Self.cardPad) * k
+            let origin = baseLeft - extra
+            s.fill(CGRect(x: baseLeft - max(1, 0.8 * k), y: c.minY + 46 * k, width: max(1, 0.8 * k), height: c.height - 70 * k), SuiteTone.cardRule, clip: wall)
             for (i, ctl) in hud.more.enumerated() {
-                let cx = wall.minX + (14 + Self.moreWidth / 2 + 80 * CGFloat(i)) * k
-                guard cx - 30 * k < c.maxX else { continue }
+                let cx = origin + (14 + Self.moreWidth / 2 + 80 * CGFloat(i)) * k
+                guard cx - 46 * k >= c.minX - 0.01 else { continue }
                 suiteControl(&s, ctl, centre: cx, top: c.minY, k: k, p: p, a: a, clip: wall, small: true)
             }
         }
@@ -376,7 +393,7 @@ extension NativeFaceEngine {
             }
         }
         let before = hits.count
-        suiteItems(&s, items, x: c.minX + Self.cardPad * k, y: c.minY + 134 * k, size: 10.5 * k, k: k, right: false, p: p, sep: " • ")
+        suiteItems(&s, items, x: baseLeft + Self.cardPad * k, y: c.minY + 134 * k, size: 10.5 * k, k: k, right: false, p: p, sep: " • ")
         // Reset on a card resets the card's controls (not a key of the face's own).
         for i in before..<hits.count {
             if case .local(Self.resetCode) = hits[i].1 { hits[i].1 = .foot(.reset("Reset")) }

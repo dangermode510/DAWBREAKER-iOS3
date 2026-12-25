@@ -168,6 +168,9 @@ enum MixerStripMetrics {
     static let sendGap: CGFloat = 6
     static let panHeight: CGFloat = 48
     static let automationHeight: CGFloat = 26
+    /// M/S/I/R each own one fourth of the usable strip width. Their invisible hit areas
+    /// may grow to that width but cannot overlap each other or the adjacent track.
+    static var switchTouchWidth: CGFloat { (width - 2 * sideInset) / 4 }
 
     static var sendSectionHeight: CGFloat {
         CGFloat(MixerSend.rows) * sendHeight + CGFloat(max(0, MixerSend.rows - 1)) * sendGap

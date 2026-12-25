@@ -246,6 +246,31 @@ enum PluginWindowLayout {
     /// size, where the faces were made to look right.
     static let faceReference = CGSize(width: 760, height: 420)
 
+    /// Below this fitted size, a 44-point control would be only 33 points across. Show an
+    /// explicit actual-size/pan mode, rather than forcing a user to resize a tiled window.
+    static let compactFaceScale: CGFloat = 0.75
+
+    static func needsFaceMagnifier(_ size: CGSize) -> Bool {
+        size.width > 0 && size.height > 0 && faceScale(for: size) < compactFaceScale
+    }
+
+    /// Size of the unscaled face in the magnified viewport. Printed plates retain their aspect.
+    static func magnifiedFaceSize(reference: CGSize, viewport: CGSize, aspect: CGFloat? = nil) -> CGSize {
+        if let aspect, aspect.isFinite, aspect > 0 {
+            let w = max(reference.width, reference.height * aspect, viewport.width, viewport.height * aspect)
+            return CGSize(width: w, height: w / aspect)
+        }
+        return CGSize(width: max(reference.width, viewport.width), height: max(reference.height, viewport.height))
+    }
+
+    /// Page-sized explicit navigation: the remainder is always reachable, with a little overlap
+    /// to retain orientation. No scroll gesture competing with a plug-in knob or graph drag.
+    static func facePage(_ position: CGFloat, direction: CGFloat, viewport: CGFloat, content: CGFloat) -> CGFloat {
+        let travel = max(0, content - viewport)
+        guard travel > 0 else { return 0 }
+        return min(max(position + direction * min(1, 0.8 * viewport / travel), 0), 1)
+    }
+
     /// The uniform scale for a face in a window body of `size` (never above 1: a big window
     /// gives the face more room instead of blowing it up). Width and height scale together, so
     /// a face is never stretched.

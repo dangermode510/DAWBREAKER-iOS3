@@ -234,7 +234,8 @@ final class ModulationFace: FaceDesign, FaceFed, ModulationGraphGesture {
                 }
                 let pts = data.enumerated().map { plot(g,x:Double($0.offset)/Double(max(1,data.count-1)),y:min(max($0.element,0.03),0.97)) }
                 s.line(pts,2*k,ink,clip:g)
-                let x = Double(i+1)/Double(n+1), y = data.isEmpty ? 0.5 : min(max(data[min(data.count-1,Int(x*Double(data.count)))],0.03),0.97)
+                // The LFO trace shows the moving signal; the control is a stationary voice/lane.
+                let x = Double(i+1)/Double(n+1), y = name == "MEMORY" ? (i == 0 ? 0.75 : 0.25) : 0.5
                 nodes.append(node(g,x:x,y:y,hud:i,dx:name == "MEMORY" ? nil : "rate",dy:name == "MEMORY" ? (i == 0 ? "wow" : "flutter") : (name == "SCANNER" ? "phase" : "depth"),ink:ink))
             }
             if name == "MEMORY" {
@@ -287,7 +288,7 @@ final class ModulationFace: FaceDesign, FaceFed, ModulationGraphGesture {
                     s.dot(pt,2.6*k,accent.alpha(0.85))
                 }
             }
-            return [node(g,x:position,y:0.5,hud:0,dx:"position",dy:"size")]
+            return [node(g,x:p.norm(id("position")),y:0.5,hud:0,dx:"position",dy:"size")]
         case "MOTION PAD":
             if let spectrum = feed?.spectrum {
                 let n = 64
@@ -304,7 +305,7 @@ final class ModulationFace: FaceDesign, FaceFed, ModulationGraphGesture {
             let pt = plot(g,x:x,y:y)
             s.line([CGPoint(x:pt.x,y:g.minY),CGPoint(x:pt.x,y:g.maxY)],k,accent.alpha(0.5))
             s.line([CGPoint(x:g.minX,y:pt.y),CGPoint(x:g.maxX,y:pt.y)],k,accent.alpha(0.5))
-            return [node(g,x:x,y:y,hud:0,dx:"x",dy:"y")]
+            return [node(g,x:p.norm(id("x")),y:p.norm(id("y")),hud:0,dx:"x",dy:"y")]
         case "WIRETAP":
             let count = min(20,max(5,Int(p.value(id("bands")))))
             var nodes:[FaceNode] = []
@@ -319,7 +320,7 @@ final class ModulationFace: FaceDesign, FaceFed, ModulationGraphGesture {
                 let outputRect = CGRect(x:left+bar,y:g.maxY-CGFloat(out)*g.height,width:bar,height:CGFloat(out)*g.height)
                 s.fill(inputRect,accent.alpha(0.85),clip:g)
                 s.fill(outputRect,ModulationFaces.green.alpha(0.80),clip:g)
-                nodes.append(node(g,x:(Double(i)+0.5)/Double(count),y:max(0.08,max(v,out)),hud:i,dy:"formant"))
+                nodes.append(node(g,x:(Double(i)+0.5)/Double(count),y:0.5,hud:i,dy:"formant"))
             }
             return nodes
         case "PULSE","TIMEBOMB":

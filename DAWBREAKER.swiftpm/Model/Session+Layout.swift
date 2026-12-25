@@ -101,6 +101,41 @@ extension Session {
     enum Dock: CaseIterable { case editor, plugins, mixer }
 
     static let dockMinimum = 120.0
+    static let compactDockTabHeight: CGFloat = 44
+
+    /// Preserve the established full-size stack, but avoid squeezing an entire editor
+    /// or mixer to a header-only sliver. A compact tab gets the whole available column.
+    func minimumContentHeight(_ d: Dock) -> CGFloat {
+        isSlim(d) ? CGFloat(Self.quickTrackHeight) : min(216, max(CGFloat(Self.dockMinimum), preferredHeight(d)))
+    }
+
+    func usesCompactDockTabs(column: CGFloat) -> Bool {
+        guard fullScreenDock == nil, !openDocks.isEmpty else { return false }
+        let required = openDocks.reduce(Self.tracksMinimum) { total, dock in
+            total + minimumContentHeight(dock) + (hasDragBar(dock) ? Self.dockBarHeight : 0)
+        }
+        return column < required
+    }
+
+    var visibleCompactDock: Dock? {
+        guard let dock = compactDockFocus, openDocks.contains(dock) else { return nil }
+        return dock
+    }
+
+    func updateCompactDockFocus(_ dock: Dock, opened: Bool) {
+        if opened { compactDockFocus = dock }
+        else if compactDockFocus == dock { compactDockFocus = openDocks.last }
+    }
+
+    func selectCompactDock(_ dock: Dock?) {
+        if let dock, !openDocks.contains(dock) { return }
+        compactDockFocus = dock
+        switch dock {
+        case .editor: setKeyFocus(.editor)
+        case .mixer: setKeyFocus(.mixer)
+        case .plugins, nil: setKeyFocus(.tracks)
+        }
+    }
 
     /// The full-screen window, only while it is still open.
     var fullScreenDock: Dock? {
@@ -126,7 +161,10 @@ extension Session {
     }
 
     /// B: the plug-in area (track quick access) at the bottom.
-    func togglePluginArea() { pluginAreaOpen.toggle() }
+    func togglePluginArea() {
+        if compactDockLayoutActive, pluginAreaOpen, visibleCompactDock != .plugins { selectCompactDock(.plugins) }
+        else { pluginAreaOpen.toggle() }
+    }
 
     func togglePlaySurface() {
         playSurfaceOpen.toggle()
@@ -135,7 +173,8 @@ extension Session {
     }
 
     func toggleMixerPane() {
-        mixerPaneOpen.toggle()
+        if compactDockLayoutActive, mixerPaneOpen, visibleCompactDock != .mixer { selectCompactDock(.mixer) }
+        else { mixerPaneOpen.toggle() }
     }
 
     /// E / the Editors key. With a step sequencer's main selected it opens or closes the Step
@@ -146,7 +185,8 @@ extension Session {
             if floatingSequencerID == m { closeSequencerWindow() } else { openSequencerWindow(m) }
             return
         }
-        editorOpen.toggle()
+        if compactDockLayoutActive, editorOpen, visibleCompactDock != .editor { selectCompactDock(.editor) }
+        else { editorOpen.toggle() }
     }
 
     // MARK: Docks: standard sizes (for a 13-inch iPad)
@@ -272,7 +312,8 @@ extension Session {
     /// neither is open or a window fills the screen. The editor is left out: opening it hides
     /// the floating windows. Floating windows stay above it (UI/DockClearance.swift).
     func bottomDocksTop(column: CGFloat) -> CGFloat? {
-        guard fullScreenDock == nil, pluginAreaOpen || mixerPaneOpen else { return nil }
+        guard fullScreenDock == nil, !usesCompactDockTabs(column: column),
+              pluginAreaOpen || mixerPaneOpen else { return nil }
         let l = dockLayout(column: column)
         var below: CGFloat = 0
         for d in [Dock.plugins, .mixer] {
@@ -297,19 +338,30 @@ extension Session {
         let open = openDocks
         var out: [Dock: CGFloat] = [:]
         guard !open.isEmpty else { return out }
+        if usesCompactDockTabs(column: column) {
+            if let dock = visibleCompactDock {
+                out[dock] = max(0, column - Self.compactDockTabHeight - (hasDragBar(dock) ? Self.dockBarHeight : 0))
+            }
+            return out
+        }
+
         let room = max(0, column - Self.tracksMinimum - CGFloat(open.filter { hasDragBar($0) }.count) * Self.dockBarHeight)
-        let slim = open.filter { isSlim($0) }, big = open.filter { !isSlim($0) }
-        let slimWant = slim.reduce(0) { $0 + preferredHeight($1) }
-        let bigWant = big.reduce(0) { $0 + preferredHeight($1) }
-        if slimWant + bigWant <= room {
-            for d in open { out[d] = preferredHeight(d) }
-        } else if slimWant < room && big.count > 0 && room - slimWant >= CGFloat(big.count) * CGFloat(Self.dockMinimum) {
-            let k = (room - slimWant) / bigWant
-            for d in slim { out[d] = preferredHeight(d) }
-            for d in big { out[d] = preferredHeight(d) * k }
-        } else {
-            let k = room / max(slimWant + bigWant, 1)
-            for d in open { out[d] = preferredHeight(d) * k }
+        let slim = open.filter { isSlim($0) }
+        var flexible = open.filter { !isSlim($0) }
+        var remaining = room
+        for dock in slim { out[dock] = preferredHeight(dock); remaining -= preferredHeight(dock) }
+        // Water-fill against minimums rather than scaling a small preferred dock below
+        // its minimum while a large neighbour retains excessive space.
+        while !flexible.isEmpty {
+            let want = flexible.reduce(CGFloat.zero) { $0 + max(minimumContentHeight($1), preferredHeight($1)) }
+            let scale = min(1, remaining / max(1, want))
+            let capped = flexible.filter { max(minimumContentHeight($0), preferredHeight($0)) * scale < minimumContentHeight($0) }
+            if capped.isEmpty {
+                for dock in flexible { out[dock] = max(minimumContentHeight(dock), preferredHeight(dock)) * scale }
+                break
+            }
+            for dock in capped { out[dock] = minimumContentHeight(dock); remaining -= minimumContentHeight(dock) }
+            flexible.removeAll { capped.contains($0) }
         }
         return out
     }

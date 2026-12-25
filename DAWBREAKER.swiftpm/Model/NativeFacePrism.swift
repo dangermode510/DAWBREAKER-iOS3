@@ -11,7 +11,7 @@ import Foundation
 // drag moves a band's frequency and gain, a tap on the graph away from the points puts the card
 // away. The picked band's card sits under the graph: Frequency, Gain (Slope on a cut) and Q
 // rings, Dynamic and Spectral switches and the stereo placement; with Dynamic or Spectral on it
-// widens to the right with Threshold (a live detector meter and slider), Range, Attack and
+// widens to the left with Threshold (a live detector meter and slider), Range, Attack and
 // Release, and, for Spectral, the density slider. The options key lists the EQ's own settings
 // (phase, character, analyzer, display range, auto gain…) and the picked band's detector
 // settings. The meter opens the Output card (output gain, gain scale, pan, polarity, auto gain).

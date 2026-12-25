@@ -248,7 +248,7 @@ final class CorrelationMeterFace: FaceDesign, FaceFed {
         s.line(pts, 2 * k, a)
         s.text("−\(Int(seconds)) s", CGPoint(x: gx0, y: gy1 + 25 * k), 13 * k, .regular, FaceTone.ink2)
         s.text("Now", CGPoint(x: gx1, y: gy1 + 25 * k), 13 * k, .regular, FaceTone.ink2, .right)
-        let onLine = pts[Int(Double(n - 1) * 0.62)]
+        let onLine = CGPoint(x: gx0 + (gx1 - gx0) * 0.62, y: zero)
         return [FaceNode(at: CGPoint(x: c.x + r * 0.7, y: c.y - r * 0.16), hud: 0), FaceNode(at: onLine, hud: 0)]
     }
 }
@@ -317,7 +317,7 @@ final class LevelMeterFace: FaceDesign, FaceFed {
             let shown = hold ? held : peak
             s.text(shown <= floor ? "−∞" : MeterDraw.signed(shown), CGPoint(x: d.maxX - 21.5 * k, y: mid + 5 * k), 14 * k, .regular,
                    clipped ? Self.red : FaceTone.ink, .right)
-            nodes.append(FaceNode(at: CGPoint(x: max(xOf(peak), x0 + 4 * k), y: mid), hud: side))
+            nodes.append(FaceNode(at: CGPoint(x: (x0 + x1) * 0.5, y: mid), hud: side))
         }
         return nodes
     }
@@ -389,7 +389,7 @@ final class LufsMeterFace: FaceDesign, FaceFed {
         while x < x1 { dashes.append([CGPoint(x: x, y: ty), CGPoint(x: min(x + 7 * k, x1), y: ty)]); x += 12 * k }
         s.lines(dashes, max(1, 1.1 * k), FaceTone.ink3.alpha(0.8))
         s.line(pts, 2 * k, a, round: true)
-        return [FaceNode(at: pts[Int(Double(n - 1) * 0.62)], hud: 0)]
+        return [FaceNode(at: CGPoint(x: x0 + (x1 - x0) * 0.62, y: ty), hud: 0)]
     }
 }
 
@@ -452,7 +452,7 @@ final class TunerFace: FaceDesign, FaceFed {
             s.line([CGPoint(x: nx, y: d.minY + d.height * 0.565), CGPoint(x: nx, y: d.minY + d.height * 0.70)], max(1.5, 2.2 * k), ink)
             s.text((cents >= 0 ? "+" : "−") + String(format: "%.0f ct", abs(cents)), CGPoint(x: d.midX, y: d.minY + d.height * 0.896), 16 * k)
         }
-        return [FaceNode(at: CGPoint(x: nx, y: nodeY), hud: 0)]
+        return [FaceNode(at: CGPoint(x: xOf(0), y: nodeY), hud: 0)]
     }
 }
 
