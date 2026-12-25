@@ -13,10 +13,17 @@ trap 'rm -rf "$work"' EXIT
 sh "$here/../paramdisplay/lift.sh" "$app" > "$work/paramdisplay.swift"
 sed -n '/cat > "\$work\/stubs.swift"/,/^SWIFT$/p' "$here/../kit/check.sh" | sed '1d;$d' > "$work/stubs.swift"
 sed -n '/^cat >> "\$work\/stubs.swift" <<.SWIFT.$/,/^SWIFT$/p' "$here/../plugindsp/check.sh" | sed '1d;$d' >> "$work/stubs.swift"
-sed 's/^import Accelerate$//' "$app/Engine/FFTConvolver.swift" > "$work/FFTConvolver.swift"
+cat >> "$work/stubs.swift" <<'SWIFT'
+extension ClipBuffer {
+    static func keeping(frames: Int, left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>) -> ClipBuffer {
+        ClipBuffer(frames: frames, left: left, right: right)
+    }
+}
+SWIFT
+sed 's/^import Accelerate$//'  "$app/Engine/FFTConvolver.swift" > "$work/FFTConvolver.swift"
 "$swiftc" -O -swift-version 5 -module-name QSVoices -o "$work/check" "$work/stubs.swift" "$here/main.swift" "$work/paramdisplay.swift" \
     "$here/../cpu/vdsp_shim.swift" "$work/FFTConvolver.swift" \
-    "$app/Engine/QuickSamplerDSP.swift" "$app/Engine/QSFreeze.swift" "$app/Engine/NoteName.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
+    "$app/Engine/QuickSamplerDSP.swift" "$app/Engine/QSRegionStretch.swift" "$app/Engine/StretchEngine.swift" "$app/Engine/TransientDetector.swift" "$app/Engine/QSFreeze.swift" "$app/Engine/NoteName.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
     "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" > "$work/build.log" 2>&1 \
     || { grep -E "error" "$work/build.log" | head -20; exit 1; }
 [ -z "$KEEP" ] || cp "$work/check" "$KEEP"   # KEEP=path keeps the binary (profiling)

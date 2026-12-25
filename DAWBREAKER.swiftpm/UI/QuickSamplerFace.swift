@@ -477,7 +477,7 @@ private struct QSWaveform: View {
                     .padding(20)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                if let status = sampler.status {
+                if let status = sampler.status ?? sampler.regionStretchStatus {
                     Text(status).font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.amber)
                         .padding(.horizontal, 8).padding(.vertical, 4)
                         .frame(maxWidth: .infinity, alignment: .bottomLeading)
@@ -1105,7 +1105,7 @@ private struct QSSliceCard: View {
                             }
                         }
                     } label: {
-                        Text("Stretch \(setting.time.mode.title.components(separatedBy: " · ").first ?? "") ⌄")
+                        Text("Stretch \(setting.time.mode.shortTitle) ⌄")
                             .font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.Face.textPrimary)
                             .padding(.horizontal, 10).frame(minHeight: 30)
                             .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.Face.control))
@@ -1576,7 +1576,7 @@ private struct QSPadEditor: View {
                            diameter: 42, defaultNormalized: 0.5) { v in
                         sampler.setPad(pad, n + " Speed", { String(format: "%.2f×", $0.time.speed) }) { $0.time.speed = QSPadEditor.logValue(v, 0.25, 4) }
                     }
-                    QSMenuField(caption: "Stretch", value: s.time.mode.title, width: 170) {
+                    QSMenuField(caption: "Stretch", value: s.time.mode.shortTitle, width: 170) {
                         ForEach(QSTimeMode.allCases, id: \.self) { mode in
                             Button { sampler.setPad(pad, n + " Stretch", { $0.time.mode.title }) { $0.time.mode = mode } } label: {
                                 if s.time.mode == mode { MenuCheckedLabel(mode.title) } else { Text(mode.title) }

@@ -2,7 +2,7 @@ import Foundation
 // R QS VOICES: Q-Sampler's voice engine (Engine/QuickSamplerDSP.swift) on every audio path the
 // voices take: filters (all six types, drive, the LUSH soft clip), loops (forward with plain and
 // equal-power crossfades, alternate, reverse, Freeze), region fades, steal fades, glide, pitch
-// envelope, bend, LFOs and the Mod Matrix, slices with grain time-stretch, Hot Cue pads with their
+// envelope, bend, LFOs and the Mod Matrix, slices with Arrangement-quality time-stretch, Hot Cue pads with their
 // own filter. Each case renders at uneven block sizes and its output bits are hashed; the hashes
 // must match the ones recorded below (the sound the voices made before their sample loop moved to
 // the native core, Linux libm). Then times each case: % of one core at 48 kHz, 256-frame blocks.
@@ -61,7 +61,7 @@ func cases() -> [Case] {
     out.append(Case(name: "BP12 ONE SHOT", patch: p, notes: [48, 60]))
     p = QSPatch(); p.mode = .slice; p.sliceStartKey = 36
     p.slicePads = (0..<4).map { i in var s = QSSlicePadSettings(start: Double(i) * 0.25); s.pitch = Double(i * 3); s.time.mode = i % 2 == 0 ? .tonal : .drums; s.time.speed = 1.3; return s }
-    out.append(Case(name: "SLICE GRAIN", patch: p, notes: [36, 37, 38, 39]))
+    out.append(Case(name: "SLICE HQ STRETCH", patch: p, notes: [36, 37, 38, 39]))
     p = QSPatch(); p.hotCuesOn = true; p.hotCues = QSHotCues.none
     p.hotCues[0] = 0.1; p.hotCues[1] = 0.5
     p.cuePads[0].filter = -0.5; p.cuePads[1].filter = 0.4; p.cuePads[1].hold = true; p.cuePads[1].pitch = 5
@@ -71,14 +71,26 @@ func cases() -> [Case] {
     return out
 }
 
+var preparedByCase: [String: [QSRegionStretchKey: ClipBuffer]] = [:]
 func engine(for c: Case, block: Int) -> QuickSamplerEngine {
     let q = QuickSamplerEngine()
     q.prepare(sampleRate: rate, maximumFrames: block, clock: HostClockBox())
     let params = QSParams(c.patch, frames: buffer.frames)
     let slices = c.patch.mode == .slice ? c.patch.slicePads.map { Int($0.start * Double(buffer.frames)) } : [0]
     let freeze = params.loop == .freeze ? QSFreezeKey(params, rate: rate).voices(buffer) : nil
+    let pads = QSHotCues.plays(c.patch, frames: buffer.frames)
+    let prepared: [QSRegionStretchKey: ClipBuffer]
+    if let cached = preparedByCase[c.name] { prepared = cached }
+    else {
+        let keys = QSRegionStretch.requests(patch: c.patch, params: params, slices: slices,
+                                            slicePads: c.patch.slicePads, pads: pads, frames: buffer.frames)
+        var rendered: [QSRegionStretchKey: ClipBuffer] = [:]
+        for key in keys { rendered[key] = QSRegionStretch.render(key, source: buffer, sampleRate: rate) }
+        preparedByCase[c.name] = rendered
+        prepared = rendered
+    }
     q.publish(params, runtime: QSRuntime(buffer: buffer, sliceFrames: slices, slicePads: c.patch.slicePads,
-                                         pads: QSHotCues.plays(c.patch, frames: buffer.frames), freeze: freeze))
+                                         pads: pads, freeze: freeze, prepared: prepared))
     return q
 }
 
@@ -120,7 +132,8 @@ func render(_ c: Case, sizes: [Int], hash: Bool = true, timing: UnsafeMutablePoi
     return h
 }
 
-// The sound before the move (Swift sample loop, Linux libm), per case: uneven blocks.
+// Native voice signatures, per case: unchanged paths keep the original Linux libm hashes.
+// Slice/Hot Cue intentionally use the new Arrangement render (verified separately by qsregionstretch).
 let recorded: [String: (uneven: UInt64, even: UInt64)] = [
     "LP24 RESO DRIVE": (0x8bbf28cc28555d55, 0x8bbf28cc28555d55),
     "PLAIN": (0xd485cacdefe1d904, 0xd485cacdefe1d904),
@@ -128,8 +141,8 @@ let recorded: [String: (uneven: UInt64, even: UInt64)] = [
     "HP24 REVERSE ALT": (0xc938e44e16364503, 0xe7e916e8945a7f2a),
     "NOTCH STEAL": (0x169bd59718901c01, 0x39912aa5417f636a),   // steal fade ends silent mid-stretch
     "BP12 ONE SHOT": (0xf93b6143431c1fb6, 0xf93b6143431c1fb6),
-    "SLICE GRAIN": (0xf5f62147b4137a85, 0xf5f62147b4137a85),
-    "HOT CUE PADS": (0x5e3d202df038d178, 0x5e3d202df038d178),
+    "SLICE HQ STRETCH": (0xc1fcf5c0476ce8a7, 0xc1fcf5c0476ce8a7),
+    "HOT CUE PADS": (0x2adcf262f33f7334, 0x2adcf262f33f7334),
     "FREEZE LP24": (0x30c5a350a251e9e2, 0x30c5a350a251e9e2),
 ]
 let uneven = [256, 37, 128, 1, 511, 64, 3, 1024]

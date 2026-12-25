@@ -657,9 +657,13 @@ final class QSRuntime {
     let pads: [QSPadPlay]
     /// Freeze: the analysed loop and each voice's frozen stream (nil unless the loop is Freeze).
     let freeze: QSFreezeVoices?
+    /// Ready, immutable stereo prints from the Arrangement stretch algorithms. The audio
+    /// thread only reads them; all rendering/allocation is done before publication.
+    let prepared: [QSRegionStretchKey: ClipBuffer]
 
     init(buffer: ClipBuffer?, sliceFrames: [Int], sliceReversed: [Bool] = [],
-         slicePads: [QSSlicePadSettings] = [], sliceOrder: [Int] = [], pads: [QSPadPlay] = [], freeze: QSFreezeVoices? = nil) {
+         slicePads: [QSSlicePadSettings] = [], sliceOrder: [Int] = [], pads: [QSPadPlay] = [], freeze: QSFreezeVoices? = nil,
+         prepared: [QSRegionStretchKey: ClipBuffer] = [:]) {
         self.buffer = buffer
         self.sliceFrames = sliceFrames
         self.sliceReversed = sliceReversed
@@ -667,6 +671,7 @@ final class QSRuntime {
         self.sliceOrder = sliceOrder.count == sliceFrames.count && sliceOrder.allSatisfy({ $0 >= 0 && $0 < sliceFrames.count }) ? sliceOrder : []
         self.pads = pads
         self.freeze = freeze
+        self.prepared = prepared
     }
 }
 
@@ -760,6 +765,15 @@ private struct QSVoice {
     var oneShot = false           // note-off ignored
     var regionStart = 0
     var regionEnd = 0
+    // A prepared slice reads its own local buffer; these coordinates still refer to the
+    // original sample, for the waveform playhead and for checking a replacement runtime.
+    var sourceStart = 0, sourceEnd = 0
+    var sourceIdentity: ObjectIdentifier?
+    var preparedKey: QSRegionStretchKey?
+    var preparedIdentity: ObjectIdentifier?
+    // A removed print/source can no longer be read. Declick its last stereo contribution
+    // without retaining the source or releasing an ARC reference on the render callback.
+    var retireFrames = 0, retireLength = 0
     var basePitch = 0.0           // semitones from the root
     var glide = 0.0               // semitones still to glide (decays to 0)
     var phase1 = 0.0, phase2 = 0.0
@@ -1012,6 +1026,17 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         }
     }
 
+    /// Main thread, under the same lock used to exchange runtime references. An old print's
+    /// owner must outlive both slots; reclamation must never run on the audio callback.
+    func retainedRuntimeIDs() -> Set<ObjectIdentifier> {
+        lock.withLock {
+            var ids = Set<ObjectIdentifier>()
+            if let runtime { ids.insert(ObjectIdentifier(runtime)) }
+            if let pendingRuntime { ids.insert(ObjectIdentifier(pendingRuntime)) }
+            return ids
+        }
+    }
+
     /// Main thread. The parameters that have automation lanes now (others use the patch).
     func setAutomated(_ ids: Set<String>) {
         lock.withLock {
@@ -1136,7 +1161,7 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         while count < QSPlayheads.slots, frames > 0 {
             var pick = -1
             var best: UInt64 = 0
-            for i in 0..<voiceCount where voices[i].active && voices[i].age < below {
+            for i in 0..<voiceCount where voices[i].active && voices[i].retireFrames == 0 && voices[i].age < below {
                 if pick < 0 || voices[i].age > best { pick = i; best = voices[i].age }
             }
             guard pick >= 0 else { break }
@@ -1155,6 +1180,12 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
             // A frozen voice stands still at the freeze point (LOOP END, or LOOP START reversed).
             if let freeze, !v.deck, freeze.print.travel(v.pos) >= Double(freeze.print.point) {
                 at = p.reverse ? Double(p.loopStartFrame) : Double(p.loopEndFrame); travel = 0
+            }
+            if v.preparedKey != nil {
+                let sourcePerPrintedFrame = Double(v.sourceEnd - v.sourceStart) / Double(max(v.regionEnd - v.regionStart, 1))
+                at = Double(v.sourceStart) + (at - Double(v.regionStart)) * sourcePerPrintedFrame
+                travel *= sourcePerPrintedFrame
+                lo = Double(v.sourceStart); hi = Double(v.sourceEnd)
             }
             heads.write(count, fraction: at / n, perSecond: travel * v.dir * sampleRate / n,
                         lo: lo / n, hi: hi / n, brightness: bright)
@@ -1224,9 +1255,8 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
     /// shot (Trigger) or while held (Hold). One plays at a time: the last one cuts.
     private func playDeck(from: Int, note: Int, velocity: Double, buffer: ClipBuffer, pad: QSPadPlay? = nil) {
         let p = params
-        let start = min(max(from, 0), max(buffer.frames - 2, 0))
-        var end = start < p.endFrame - 1 ? p.endFrame : buffer.frames
-        if let pad, pad.end > start + 1 { end = min(pad.end, end) }
+        let (start, end) = QSRegionStretchKey.deckBounds(from: from, padEnd: pad?.end,
+                                                         endMarker: p.endFrame, frames: buffer.frames)
         chokeDeck()
         startVoice(note: note, velocity: velocity, regionStart: start, regionEnd: end, base: 0,
                    oneShot: !(pad?.hold ?? false), reverse: false, deck: true, buffer: buffer, pad: pad)
@@ -1274,11 +1304,11 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
 
         // Voice limit: the oldest sounding voices fade out quickly to make room.
         var sounding = 0
-        for i in 0..<voiceCount where voices[i].active && voices[i].kill == 0 { sounding += 1 }
+        for i in 0..<voiceCount where voices[i].active && voices[i].kill == 0 && voices[i].retireFrames == 0 { sounding += 1 }
         while sounding >= max(p.voices, 1) {
             var oldest = -1
             var oldestAge = UInt64.max
-            for i in 0..<voiceCount where voices[i].active && voices[i].kill == 0 && voices[i].age < oldestAge {
+            for i in 0..<voiceCount where voices[i].active && voices[i].kill == 0 && voices[i].retireFrames == 0 && voices[i].age < oldestAge {
                 oldest = i; oldestAge = voices[i].age
             }
             guard oldest >= 0 else { break }
@@ -1305,17 +1335,43 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         v.oneShot = oneShot
         v.regionStart = regionStart
         v.regionEnd = regionEnd
+        v.sourceStart = regionStart; v.sourceEnd = regionEnd
+        v.sourceIdentity = ObjectIdentifier(buffer)
         v.basePitch = p.keyTracking ? base : 0
         v.random = nextRandom()
         v.deck = deck
         v.fadeFrames = p.mode == .slice || deck ? p.sliceFadeFrames : 0
-        if let pad { setPadSound(&v, pad, length: regionEnd - regionStart) }
+        let key: QSRegionStretchKey?
+        let tuning = baseParams.coarse + baseParams.fine / 100 - baseParams.rootCents / 100
+        if let pad {
+            key = QSRegionStretchKey(start: regionStart, end: regionEnd, pitch: pad.pitch + tuning, time: pad.time)
+        } else if let slice {
+            key = QSRegionStretchKey(start: regionStart, end: regionEnd, pitch: slice.pitch + slice.fine / 100 + tuning, time: slice.time)
+        } else { key = nil }
+        let prepared = key.flatMap { runtime?.prepared[$0] }
+        if let pad { setPadSound(&v, pad, length: prepared?.frames ?? (regionEnd - regionStart)) }
         runtime?.freeze?.reset(slot)
         if let slice {
             v.basePitch += slice.pitch + slice.fine / 100
             v.timeMode = slice.time.mode
             v.timeSpeed = slice.time.speed
             v.grainFrames = slice.time.mode.grainFrames(rate: sampleRate, regionLength: regionEnd - regionStart)
+        }
+        if let key, let prepared {
+            v.preparedKey = key
+            v.preparedIdentity = ObjectIdentifier(prepared)
+            v.regionStart = 0; v.regionEnd = prepared.frames
+            v.basePitch -= key.pitch
+            v.timeSpeed = 1
+            // The fixed pitch + speed are already in the print. Residual live bend/envelope/
+            // LFO modulation retains its realtime path; an ordinary note reads a single stream.
+            v.grainFrames = key.mode.grainFrames(rate: sampleRate, regionLength: prepared.frames)
+        } else if key != nil {
+            // While a fixed edit is rendering, do not mix the former two unaligned grains
+            // (the audible doubled/comb-filtered sound). Use one clean tape-style preview
+            // whose pitch and duration are temporarily linked. The face identifies this.
+            v.timeMode = .tape
+            v.grainFrames = 0
         }
         // Glide from the last note played (not into or out of a Hot Cue: those play at the root).
         if !deck {
@@ -1325,13 +1381,13 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         }
         // Sample Start modulation (velocity, random, key, mod wheel… at note-on only).
         let startShift = noteOnStartShift(p, voice: v)
-        let length = Double(regionEnd - regionStart)
+        let length = Double(v.regionEnd - v.regionStart)
         if reverse {
             v.dir = -1
-            v.pos = Double(regionEnd - 1) - max(0, startShift) * length
+            v.pos = Double(v.regionEnd - 1) - max(0, startShift) * length
         } else {
             v.dir = 1
-            v.pos = Double(regionStart) + max(0, startShift) * length
+            v.pos = Double(v.regionStart) + max(0, startShift) * length
         }
         v.amp.gate(true)
         v.fenv.gate(true)
@@ -1451,17 +1507,37 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         }
     }
 
+    /// An edit/load removed a sounding buffer. Ramp the voice's final *actual* sample to
+    /// silence over 4 ms, without ever dereferencing a retired print. No double playback.
+    private func retireVoice(_ index: Int, _ block: StereoBlock, from: Int, to: Int) {
+        var v = voices[index]
+        if v.retireFrames == 0 {
+            v.retireLength = max(Int(sampleRate * 0.004), 1)
+            v.retireFrames = v.retireLength
+            v.gate = false; v.sustained = false
+        }
+        let count = min(to - from, v.retireFrames)
+        let scale = 1 / Float(v.retireLength)
+        for j in 0..<count {
+            let g = Float(v.retireFrames - j) * scale
+            block.left[from + j] += v.dsp.lastOutLeft * g
+            block.right[from + j] += v.dsp.lastOutRight * g
+        }
+        v.retireFrames -= count
+        if v.retireFrames == 0 { v.active = false }
+        voices[index] = v
+    }
+
     private func renderVoices(_ block: StereoBlock, from: Int, to: Int) {
-        guard to > from, let buffer = runtime?.buffer, buffer.frames > 1 else {
-            if runtime?.buffer == nil { for i in 0..<voiceCount { voices[i].active = false } }
+        guard to > from else { return }
+        guard let buffer = runtime?.buffer, buffer.frames > 1 else {
+            for i in 0..<voiceCount where voices[i].active { retireVoice(i, block, from: from, to: to) }
             snapGlide = true
             return
         }
         planGlide(from: from, to: to)
         let p = params
         let dt = 1 / sampleRate
-        let L = buffer.left, R = buffer.right
-        let last = buffer.frames - 1
         let interval = QuickSamplerEngine.controlInterval
         let r1 = lfoRate(p.lfo1), r2 = lfoRate(p.lfo2)
         // Envelope steps: fixed for the block (the patch and the rate don't change inside it).
@@ -1474,10 +1550,24 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
 
         for vi in 0..<voiceCount where voices[vi].active {
             var v = voices[vi]
+            // The voice must never read a different file or an unrelated re-render after
+            // another marker edit / sample load. New notes pick the newly published print.
+            guard v.retireFrames == 0, v.sourceIdentity == ObjectIdentifier(buffer) else {
+                retireVoice(vi, block, from: from, to: to); continue
+            }
+            let voiceBuffer: ClipBuffer
+            if let key = v.preparedKey {
+                guard let print = runtime?.prepared[key],
+                      v.preparedIdentity == ObjectIdentifier(print) else {
+                    retireVoice(vi, block, from: from, to: to); continue
+                }
+                voiceBuffer = print
+            } else { voiceBuffer = buffer }
+            let L = voiceBuffer.left, R = voiceBuffer.right, last = voiceBuffer.frames - 1
             var f = from
             // What stays the same for this voice over the span: the sample, how it reads and
             // loops, its fades, its filter type and its envelopes (stretch values come below).
-            let frozen = v.deck ? nil : freeze
+            let frozen = v.deck || v.preparedKey != nil ? nil : freeze
             let short = p.mode == .slice || v.deck   // slices and Hot Cues only declick their ends
             let fout = short ? v.fadeFrames : p.fadeOutFrames
             let ampShape = v.padSound ? v.padEnv : p.ampEnv
@@ -1940,16 +2030,27 @@ enum QSHotCues {
 
 /// How one pad advances through its source while pitching the grains independently.
 /// Tape retains the sampler's original linked pitch/speed behavior.
-enum QSTimeMode: String, Codable, CaseIterable {
+enum QSTimeMode: String, Codable, CaseIterable, Hashable {
     case auto, drums, tonal, texture, tape
 
+    // Keep the saved raw values for old projects; the names match Arrangement's algorithms.
     var title: String {
         switch self {
         case .auto: return "Auto"
-        case .drums: return "Drums · short grains"
-        case .tonal: return "Tonal · medium grains"
-        case .texture: return "Texture · long grains"
-        case .tape: return "Tape · pitch follows speed"
+        case .drums: return "Slice (Rhythmic)"
+        case .tonal: return "Monophonic (Tones)"
+        case .texture: return "Polyphonic (Complex)"
+        case .tape: return "Speed (Varispeed)"
+        }
+    }
+
+    var shortTitle: String {
+        switch self {
+        case .auto: return "Auto"
+        case .drums: return "Slice"
+        case .tonal: return "Mono"
+        case .texture: return "Poly"
+        case .tape: return "Speed"
         }
     }
 
@@ -1973,6 +2074,30 @@ struct QSTimeSettings: Codable, Equatable {
     var speed: Double = 1
 
     mutating func sanitize() { speed = speed.isFinite ? min(max(speed, 0.25), 4) : 1 }
+}
+
+/// An independent region render request, in the loaded sample's own frames. No request
+/// for tape/varispeed or a no-op: these play the original samples exactly as before.
+struct QSRegionStretchKey: Hashable {
+    let start: Int, end: Int
+    let mode: QSTimeMode
+    let pitch: Double
+    let speed: Double
+
+    init?(start: Int, end: Int, pitch: Double, time: QSTimeSettings) {
+        guard end > start + 1, start >= 0, pitch.isFinite, (-49.5...49.5).contains(pitch),
+              time.speed.isFinite, (0.25...4).contains(time.speed),
+              time.mode != .tape, pitch != 0 || time.speed != 1 else { return nil }
+        self.start = start; self.end = end; self.mode = time.mode
+        self.pitch = pitch; self.speed = time.speed
+    }
+
+    static func deckBounds(from: Int, padEnd: Int?, endMarker: Int, frames: Int) -> (Int, Int) {
+        let start = min(max(from, 0), max(frames - 2, 0))
+        var end = start < endMarker - 1 ? endMarker : frames
+        if let padEnd, padEnd > start + 1 { end = min(padEnd, end) }
+        return (start, min(end, frames))
+    }
 }
 
 struct QSSlicePadSettings: Codable, Equatable {

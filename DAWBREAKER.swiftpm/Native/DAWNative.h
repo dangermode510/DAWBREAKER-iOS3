@@ -62,6 +62,9 @@ typedef struct {
     double svf[8];      // stage 1 L (s1, s2), R; stage 2 L, R
     double pad[4];      // a Hot Cue pad's own filter: L (s1, s2), R
     long kill, killLength;
+    // Most recent contribution of this voice, for a bounded declick if its immutable
+    // source is no longer published. No old buffer pointer or ownership is needed.
+    float lastOutLeft, lastOutRight;
 } DAWQSVoiceState;
 
 /// What one voice plays over one control stretch (16 frames at most): everything the Swift

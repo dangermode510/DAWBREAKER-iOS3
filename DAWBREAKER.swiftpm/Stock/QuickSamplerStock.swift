@@ -194,6 +194,26 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     private var runtimeKey: (ObjectIdentifier?, [Double], [Bool], [QSSlicePadSettings], [QSPadPlay], QSFreezeKey?, [Int]) = (nil, [], [], [], [], nil, [])
     /// Runtimes the audio thread may still hold for a moment; released here, not there.
     private var retired: [QSRuntime] = []
+    private var retiredReapScheduled = false
+    /// HQ slice/cue prints, scoped to this sampler and the exact currently playing source.
+    @Published private(set) var regionStretchStatus: String? = nil
+    private static let regionStretchQueue = DispatchQueue(label: "DAWBREAKER.QSamplerRegionStretch", qos: .userInitiated)
+    private final class RegionStretchJob {
+        private let lock = NSLock()
+        private var stopped = false
+        let key: QSRegionStretchKey
+        let source: ObjectIdentifier
+        init(key: QSRegionStretchKey, source: ObjectIdentifier) { self.key = key; self.source = source }
+        var cancelled: Bool { lock.lock(); defer { lock.unlock() }; return stopped }
+        func cancel() { lock.lock(); stopped = true; lock.unlock() }
+    }
+    private var regionStretchSource: ObjectIdentifier?
+    private var regionWanted: [QSRegionStretchKey] = []
+    private var regionReady: [QSRegionStretchKey: ClipBuffer] = [:]
+    private var regionFailed = Set<QSRegionStretchKey>()
+    private var regionJob: RegionStretchJob?
+    private var regionRevision = 0
+    private var runtimeRegionRevision = -1
     private var loadGeneration = 0
     // One shared serial worker, one running and at most one pending slice request per sampler.
     // Never scan a complete sample while a knob or marker is moving.
@@ -241,6 +261,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         if let cameBackWatch { NotificationCenter.default.removeObserver(cameBackWatch) }
         tempoTimer?.invalidate()
         recordTimer?.invalidate()
+        regionJob?.cancel()
         deckWatch?.invalidate()
         if recording { QuickSamplerHost.engine?.samplerTap.enabled = false }
     }
@@ -322,6 +343,9 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
             sliceAfterGesture = false
             reslice()
         }
+        // During a continuous turn/marker drag only the inexpensive preview follows the hand.
+        // On release prepare the final HQ render once, rather than queue one FFT per move.
+        publish()
     }
 
     /// Hands an edit to the project (undo step, autosave) with the automatable values that moved.
@@ -791,6 +815,68 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         }
     }
 
+    // MARK: Individual slice / Hot Cue stretch prints
+
+    /// Main thread. Keep only the requests belonging to the current immutable sample.
+    /// Run one cancellable render per sampler; a moving knob replaces obsolete work.
+    private func syncRegionStretch(source: ClipBuffer?, keys: [QSRegionStretchKey]) {
+        let identity = source.map { ObjectIdentifier($0) }
+        let wanted = Set(keys)
+        if identity != regionStretchSource {
+            regionJob?.cancel()
+            regionStretchSource = identity
+            if !regionReady.isEmpty { regionReady.removeAll(); regionRevision += 1 }
+            regionFailed.removeAll()
+        }
+        if keys != regionWanted {
+            regionWanted = keys
+            if let job = regionJob, !wanted.contains(job.key) { job.cancel() }
+            let kept = regionReady.filter { wanted.contains($0.key) }
+            if kept.count != regionReady.count { regionReady = kept; regionRevision += 1 }
+            regionFailed.formIntersection(wanted)
+        }
+        if let source, let identity, regionJob == nil, !inGesture {
+            let used = regionReady.values.reduce(0) { $0 + $1.frames }
+            for key in keys where regionReady[key] == nil && !regionFailed.contains(key) {
+                guard used + QSRegionStretch.targetFrames(key) <= QSRegionStretch.maxFrames else {
+                    regionFailed.insert(key)
+                    continue
+                }
+                let job = RegionStretchJob(key: key, source: identity)
+                let rate = sampleRate
+                regionJob = job
+                Self.regionStretchQueue.async { [weak self] in
+                    let rendered = QSRegionStretch.render(key, source: source, sampleRate: rate, cancelled: { job.cancelled })
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, self.regionJob === job else { return }
+                        self.regionJob = nil
+                        if !job.cancelled, self.regionStretchSource == identity, self.regionWanted.contains(key) {
+                            if let rendered {
+                                self.regionReady[key] = rendered
+                                self.regionRevision += 1
+                            } else { self.regionFailed.insert(key) }
+                        }
+                        // Publish the finished print and proceed to the next still-needed region.
+                        self.publish()
+                    }
+                }
+                break
+            }
+        }
+        let waiting = keys.contains { regionReady[$0] == nil && !regionFailed.contains($0) }
+        let hint: String? = waiting ? "Preparing HQ stretch… · linked Speed preview"
+            : (regionFailed.isEmpty ? nil : "HQ stretch unavailable · linked Speed preview")
+        if regionStretchStatus != hint { regionStretchStatus = hint }
+    }
+
+    /// Never let replacing a render release its clip file or samples on the render thread.
+    /// The engine reports exactly the pending/current runtime references under its handoff lock;
+    /// retired owners not in either slot can be freed here, even when the transport is stopped.
+    private func reapRuntimes() {
+        let held = engine.retainedRuntimeIDs()
+        retired.removeAll { !held.contains(ObjectIdentifier($0)) }
+    }
+
     // MARK: Publish to the audio thread
 
     private func publish() {
@@ -801,23 +887,36 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         let order = patch.isReordered ? patch.keyToSlice : []
         let pads = QSHotCues.plays(patch, frames: frames)
         let params = QSParams(patch, frames: frames)
+        let sliceFrames = starts.map { min(max(Int(($0 * Double(frames)).rounded()), 0), max(frames - 1, 0)) }
+        let stretchKeys = QSRegionStretch.requests(patch: patch, params: params, slices: sliceFrames,
+                                                    slicePads: slicePads, pads: pads, frames: frames)
+        syncRegionStretch(source: playing, keys: stretchKeys)
         let freezeKey = params.loop == .freeze ? QSFreezeKey(params, rate: sampleRate) : nil
         let key = (playing.map { ObjectIdentifier($0) }, starts, reversed, slicePads, pads, freezeKey, order)
         if runtime == nil || key.0 != runtimeKey.0 || key.1 != runtimeKey.1 || key.2 != runtimeKey.2 || key.3 != runtimeKey.3
-            || key.4 != runtimeKey.4 || key.5 != runtimeKey.5 || key.6 != runtimeKey.6 {
-            if let old = runtime {
-                retired.append(old)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                    guard let self, !self.retired.isEmpty else { return }
-                    self.retired.removeFirst()
-                }
-            }
-            runtime = QSRuntime(buffer: playing, sliceFrames: starts.map { min(max(Int(($0 * Double(frames)).rounded()), 0), max(frames - 1, 0)) },
+            || key.4 != runtimeKey.4 || key.5 != runtimeKey.5 || key.6 != runtimeKey.6 || regionRevision != runtimeRegionRevision {
+            if let old = runtime { retired.append(old) }
+            // Adding a prepared slice does not require rebuilding an unchanged Freeze analysis.
+            let freeze = key.0 == runtimeKey.0 && freezeKey == runtimeKey.5 ? runtime?.freeze
+                : freezeKey.flatMap { k in playing.flatMap { k.voices($0) } }
+            runtime = QSRuntime(buffer: playing, sliceFrames: sliceFrames,
                                 sliceReversed: reversed, slicePads: slicePads, sliceOrder: order, pads: pads,
-                                freeze: freezeKey.flatMap { k in playing.flatMap { k.voices($0) } })
+                                freeze: freeze, prepared: regionReady)
             runtimeKey = key
+            runtimeRegionRevision = regionRevision
         }
         engine.publish(params, runtime: runtime)
+        if !retired.isEmpty {
+            reapRuntimes()
+            if !retired.isEmpty && !retiredReapScheduled {
+                retiredReapScheduled = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                    guard let self else { return }
+                    self.retiredReapScheduled = false
+                    self.reapRuntimes()
+                }
+            }
+        }
     }
 
     // MARK: Recorder

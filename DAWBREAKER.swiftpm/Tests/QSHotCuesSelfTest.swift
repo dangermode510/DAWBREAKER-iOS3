@@ -209,7 +209,7 @@ enum QSHotCuesSelfTest {
         var pe = e
         pe.hotCues = QSHotCues.sanitized([0.5, 0.2, 0.2, 0.2])
         pe.cuePads[0].end = 0.6; pe.cuePads[0].release = 0.001     // the shortest fade into its end
-        pe.cuePads[1].pitch = 12
+        pe.cuePads[1].pitch = 12; pe.cuePads[1].time.mode = .tape // This ramp tests the linked resampling slope; HQ modes are tested separately.
         pe.cuePads[2].hold = true; pe.cuePads[2].release = 0.001
         pe.cuePads[3].hold = false; pe.cuePads[3].release = 0.001
         pe.sanitize()

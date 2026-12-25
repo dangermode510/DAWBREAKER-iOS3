@@ -22,10 +22,15 @@ extension SelfTest {
         let rate = 48_000.0, block = 128
         let e = QuickSamplerEngine()
         e.prepare(sampleRate: rate, maximumFrames: block, clock: HostClockBox())
-        e.publish(QSParams(p, frames: buffer.frames),
-                  runtime: QSRuntime(buffer: buffer, sliceFrames: slices,
-                                     slicePads: p.sliceStarts.map { p.slicePad(at: $0) },
-                                     pads: QSHotCues.plays(p, frames: buffer.frames)))
+        let params = QSParams(p, frames: buffer.frames)
+        let slicePads = p.sliceStarts.map { p.slicePad(at: $0) }
+        let pads = QSHotCues.plays(p, frames: buffer.frames)
+        let keys = QSRegionStretch.requests(patch: p, params: params, slices: slices, slicePads: slicePads,
+                                            pads: pads, frames: buffer.frames)
+        var prepared: [QSRegionStretchKey: ClipBuffer] = [:]
+        for key in keys { prepared[key] = QSRegionStretch.render(key, source: buffer, sampleRate: rate) }
+        e.publish(params, runtime: QSRuntime(buffer: buffer, sliceFrames: slices,
+                                            slicePads: slicePads, pads: pads, prepared: prepared))
         let l = UnsafeMutablePointer<Float>.allocate(capacity: block), r = UnsafeMutablePointer<Float>.allocate(capacity: block)
         defer { l.deallocate(); r.deallocate() }
         var out: [Float] = []
@@ -131,7 +136,7 @@ extension SelfTest {
         check(qsRMS(o[18_000..<24_000]) < 0.001, "R Q-SAMPLER: Classic must stop after note-off and the release")
 
         // Per-cue pitch is independent of duration by default; Tape retains the original
-        // linked behavior. Speed is independent of pitch in the grain modes.
+        // linked behavior. Speed is independent of pitch in the Arrangement stretch modes.
         var timed = QSPatch()
         timed.hotCuesOn = true; timed.hotCues[0] = 0
         timed.cuePads[0].pitch = 12

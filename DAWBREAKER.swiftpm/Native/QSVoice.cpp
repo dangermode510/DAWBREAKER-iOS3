@@ -222,8 +222,10 @@ extern "C" long daw_qs_voice_run(const DAWQSStretch *sp, DAWQSVoiceState *vp, fl
             v.kill -= 1;
             stolen = v.kill == 0;
         }
-        outL[i] += sl * gain * gl;
-        outR[i] += sr * gain * gr;
+        v.lastOutLeft = sl * gain * gl;
+        v.lastOutRight = sr * gain * gr;
+        outL[i] += v.lastOutLeft;
+        outR[i] += v.lastOutRight;
         // A steal fade that ends mid-stretch ends the voice here: the rest of the stretch stays silent.
         if (stolen) { active = 0; break; }
 

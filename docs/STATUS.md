@@ -6,7 +6,30 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-24): Q-Sampler slice and cue stretch quality
+
+- Slice and Hot Cue stretch menus use the Arrangement modes: Auto, Slice (Rhythmic),
+  Monophonic (Tones), Polyphonic (Complex) and Speed (Varispeed). HQ modes prepare the
+  affected regions with the Arrangement stretch/resampling engine off the audio thread.
+  Pitch, fine tuning and speed are independent in the pitch-preserving modes; Speed links
+  pitch to playback speed.
+- Prepared regions play as one coherent stream rather than overlapping unaligned grains.
+  While a new render is preparing, the face identifies the clean linked Speed preview.
+  Existing slice mappings, reverse, hot cues and project recall are preserved. If an edit removes
+  the prepared buffer mid-note, the voice fades to silence over 4 ms without reading stale audio.
+
+## What changed (2026-12-24): PRISM EQ analyzer and spectral controls
+
+- PRISM EQ now shows two independent, calibrated vertical scales: the gray analyzer measures
+  0 to −90 dBFS by default, while the gold EQ response shows ±12 dB by default. The options
+  menu offers Analyzer Range (60 / 90 / 120 dB) and EQ Gain Range independently; changing
+  one does not move the other. Quiet frequencies remain visible at narrow EQ zooms.
+- When a band uses Spectral dynamics, its floating HUD exposes the band's existing Resonance
+  toggle immediately beside Spectral, with its real detector behavior and saved state. The gold
+  combined response follows the actual per-frequency spectral gain (including resonance), while
+  the draggable band controls retain their static anchors.
+
+## What changed (date): short title".
 
 ## What changed (2026-12-24): Live EQ, stereo-pan and step controls
 

@@ -1,3 +1,6 @@
+## PRISM analyzer and Q-Sampler slice quality
+- **Next build:** independent PRISM analyzer and EQ gain axes, conditional Spectral Resonance switch and measured live combined EQ response. Q-Sampler slice and Hot Cue stretch modes use the Arrangement algorithm and cached immutable playback buffers, with a clean linked preview while processing.
+
 ## Remaining graph-first native faces and direct-manipulation controls
 - **Next build:** source changes for the remaining stock designs and gesture fixes. PRISM EQ has its range triangle, detector-level threshold meter and independent Free trigger cutoffs, including atomic range translation. The Fader window has one true stereo-pan arc (horizontal position; vertical spread). The Step Sequencer has one live bottom parameter editor and playback-driven hit feedback. MIDI FX and the remaining instrument/utility/pitch/modulation/clip/sampler faces bind to existing engine parameters and real signal/event data. CONTROL's 64-frame LFO clock was corrected; LOCKSTEP's analysis can use its bounded capture at 96 kHz.
 - **Verification:** Swift Linux source/scene and focused DSP regressions are recorded in the associated tests. These are not an Xcode archive or physical iPad/iPhone verification. The TestFlight build remains a separate manual action.
