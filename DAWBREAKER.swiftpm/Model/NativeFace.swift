@@ -448,6 +448,8 @@ final class NativeFaceEngine {
     var nodes: [FaceNode] = []
     var hits: [(CGRect, Hit)] = []
     private var drag: Drag?
+    private var modulationGraphHUD: Int?
+    private var modulationGraphDragging = false
     private var graphHandles: [FaceGraphHandle] = []
     private var graphDrag: (handle: FaceGraphHandle, start: CGPoint)?
     private var lastTap: (id: String, time: Double)?
@@ -1133,6 +1135,13 @@ final class NativeFaceEngine {
             lastGraphTap = nil
             return [.begin(handle.parameter)]
         }
+        if let editor = design as? ModulationGraphGesture,
+           let (hud, events) = editor.beginGraph(pt, graph: L.graph, p: p) {
+            drag = nil
+            modulationGraphDragging = true
+            modulationGraphHUD = hud
+            return events
+        }
         // A point on the display.
         let grab = 22 * L.k
         if let i = nodes.indices.min(by: { dist(nodes[$0].at, pt) < dist(nodes[$1].at, pt) }),
@@ -1168,6 +1177,9 @@ final class NativeFaceEngine {
     }
 
     func move(_ pt: CGPoint, size: CGSize, p: FaceParams) -> [FaceEvent] {
+        if modulationGraphDragging, let editor = design as? ModulationGraphGesture {
+            return editor.moveGraph(pt, p: p)
+        }
         if let g = graphDrag {
             return g.handle.change(CGPoint(x: pt.x - g.start.x, y: pt.y - g.start.y))
         }
@@ -1208,6 +1220,12 @@ final class NativeFaceEngine {
     }
 
     func release(_ pt: CGPoint, size: CGSize, p: FaceParams) -> [FaceEvent] {
+        if modulationGraphDragging, let editor = design as? ModulationGraphGesture {
+            modulationGraphDragging = false
+            pick(modulationGraphHUD)
+            modulationGraphHUD = nil
+            return editor.endGraph()
+        }
         if let g = graphDrag {
             graphDrag = nil
             pick(g.handle.band, node: nodes.firstIndex { $0.hud == g.handle.band })
@@ -1279,6 +1297,11 @@ final class NativeFaceEngine {
     /// The touch was taken away (the window is being moved by its top bar): every edit under
     /// way ends where it stands and no key acts.
     func cancel() -> [FaceEvent] {
+        if modulationGraphDragging, let editor = design as? ModulationGraphGesture {
+            modulationGraphDragging = false
+            modulationGraphHUD = nil
+            return editor.endGraph()
+        }
         if let g = graphDrag {
             graphDrag = nil
             return [.end(g.handle.parameter)]

@@ -21,15 +21,22 @@ enum NativeFaces {
         if n == "SUPER SAMPLER" { return nativeSuperSamplerDesign(sampleRate: sampleRate) }
         if n == "PHANTOM" { return PhantomFace() }
         if n == "SHAPESHIFT" || n == "PITCHLINE" { return VoicePitchFace(shape: n == "SHAPESHIFT") }
-        return UtilityFaces.make(n) ?? StereoFaces.make(n) ?? DynamicsFaces.make(n) ?? BandFaces.make(n) ?? DriveFaces.make(n, maths: driveMaths)
-            ?? DelayFaces.make(n, maths: delayMaths) ?? SpectrumFaces.make(n, maths: maths(sampleRate: sampleRate))
-            ?? MeterFaces.make(n) ?? LaneFaces.make(n)
+        if let f = UtilityFaces.make(n) { return f }
+        if let f = StereoFaces.make(n) { return f }
+        if let f = DynamicsFaces.make(n) { return f }
+        if let f = BandFaces.make(n) { return f }
+        if let f = DriveFaces.make(n, maths: driveMaths) { return f }
+        if let f = DelayFaces.make(n, maths: delayMaths) { return f }
+        if let f = SpectrumFaces.make(n, maths: maths(sampleRate: sampleRate)) { return f }
+        if let f = MeterFaces.make(n) { return f }
+        if let f = LaneFaces.make(n) { return f }
+        return ModulationFaces.make(n, maths: ModulationHost.maths(sampleRate: sampleRate))
     }
     static func has(_ name: String) -> Bool {
         let n = name.uppercased()
         return UtilityFaces.names.contains(n) || DynamicsFaces.names.contains(n) || SpectrumFaces.names.contains(n) || BandFaces.names.contains(n)
             || DriveFaces.names.contains(n) || StereoFaces.names.contains(n) || MeterFaces.names.contains(n)
-            || LaneFaces.names.contains(n) || DelayFaces.names.contains(n) || ["FINISHER", "PHANTOM", "SHAPESHIFT", "PITCHLINE", "SUPER SAMPLER"].contains(n)
+            || LaneFaces.names.contains(n) || DelayFaces.names.contains(n) || ModulationFaces.names.contains(n) || ["FINISHER", "PHANTOM", "SHAPESHIFT", "PITCHLINE", "SUPER SAMPLER"].contains(n)
     }
 
     /// The suite faces, which draw their own header in place of the window's title bar.
@@ -305,6 +312,9 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
         words.contentMode = .redraw
         addSubview(words)
         engine.reduceMotion = UIAccessibility.isReduceMotionEnabled
+        if let d = design as? ModulationFace, let kit = source as? KitFaceSource {
+            d.maths = ModulationHost.maths(sampleRate: source.faceRate, instance: kit.instance)
+        }
         if let d = design as? DynamicsFace { d.history = feed.history }
         if let d = design as? FaceFed {
             d.feed = feed
@@ -608,7 +618,15 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
             case .resetMeters:
                 outputMeter?.reset(&feed.output)
             case .act(let name, let fields):
-                if fields.isEmpty && engine.design is UtilityFaceActions { source.faceAct(name, 0) } else { source.faceAct(name, fields: fields) }
+                if name == "MODULATION CURVE", let d = engine.design as? ModulationFace, let kit = source as? KitFaceSource {
+                    ModulationHost.applyCurve(d.name, fields: fields, instance: kit.instance)
+                } else if name == "JOG", let value = fields["value"] {
+                    source.faceAct(name, value)
+                } else if fields.isEmpty && engine.design is UtilityFaceActions {
+                    source.faceAct(name, 0)
+                } else {
+                    source.faceAct(name, fields: fields)
+                }
             case .menu, .presetMenu, .options:
                 // Opened by the real menu buttons laid over these keys (syncMenuKeys).
                 break
@@ -744,6 +762,40 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
                         s?.togglePluginWindowFullScreen(id)
                     },
                 ]
+            }
+            if let d = engine.design as? ModulationFace {
+                if (d.name == "PULSE" || d.name == "WIRETAP"), let s = session, let slot = source.faceSlot(in: s) {
+                    items.append(PrismFaceLive.sideChainMenu(slot: slot, session: s))
+                }
+                if (d.name == "TIMEBOMB" && d.tab < 2) || d.name == "PULSE" {
+                    items.append(UIAction(title: "Remove Selected Point", image: UIImage(systemName: "minus.circle")) { [weak self, weak d] _ in
+                        guard let self, let d else { return }
+                        self.apply(d.removeCurvePoint(p: self.params))
+                    })
+                    items.append(UIAction(title: "Clear Current Curve", image: UIImage(systemName: "xmark.circle")) { [weak self, weak d] _ in
+                        guard let self, let d else { return }
+                        self.apply(d.clearCurve(p: self.params))
+                    })
+                }
+                if d.name == "TIMEBOMB" && d.tab < 2 {
+                    items.append(UIMenu(title: "Segment shape", children: ["Line","Curve","S-curve","Stairs","Hold"].enumerated().map { i, shape in
+                        UIAction(title: shape) { [weak self, weak d] _ in
+                            guard let self, let d else { return }
+                            self.apply(d.changeSegmentShape(i, p: self.params))
+                        }
+                    }))
+                }
+                let cards = d.advancedCards(engine.hudIndex ?? engine.lastHUD, params)
+                if !cards.isEmpty {
+                    items.append(UIMenu(title: "Additional controls", children: cards.map { card in
+                        UIAction(title: card.1) { [weak self] _ in
+                            guard let self else { return }
+                            self.engine.pick(card.0)
+                            self.dirty = true
+                            self.redraw()
+                        }
+                    }))
+                }
             }
             // The face's settings (PRISM EQ's modes, the picked band's detector), read when the menu opens.
             items.append(UIDeferredMenuElement.uncached { [weak self] done in

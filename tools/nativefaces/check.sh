@@ -18,11 +18,11 @@ swiftc=${1:-${SWIFTC:-swiftc}}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 fail=0
-"$swiftc" -O -o "$work/nf" "$app/Graphics/DrawList.swift" "$app/Engine/StereoFieldTap.swift" "$app"/Model/NativeFace*.swift "$here/main.swift"
+"$swiftc" -O -o "$work/nf" "$app/Graphics/DrawList.swift" "$app/Engine/StereoFieldTap.swift" "$app"/Model/NativeFace*.swift "$app/Model/NativeModulationResponse.swift" "$here/main.swift"
 "$work/nf" "$work" || fail=1
 
 # 2: ids in the faces are the plug-ins' own.
-faces="$app/Model/NativeFacePitch.swift $app/Model/NativeFaceMeters.swift $app/Model/NativeFaceLanes.swift $app/Model/NativeFacePrism.swift $app/Model/NativeFaceDynamics.swift $app/Model/NativeFaceSpectrum.swift $app/Model/NativeFaceBands.swift $app/Model/NativeFaceFinisher.swift $app/Model/NativeFaceDrive.swift $app/Model/NativeFaceStereo.swift $app/Model/NativeFaceDelay.swift $app/Model/NativeFaceUtility.swift"
+faces="$app/Model/NativeFacePitch.swift $app/Model/NativeFaceMeters.swift $app/Model/NativeFaceLanes.swift $app/Model/NativeFacePrism.swift $app/Model/NativeFaceDynamics.swift $app/Model/NativeFaceSpectrum.swift $app/Model/NativeFaceBands.swift $app/Model/NativeFaceFinisher.swift $app/Model/NativeFaceDrive.swift $app/Model/NativeFaceStereo.swift $app/Model/NativeFaceDelay.swift $app/Model/NativeFaceUtility.swift $app/Model/NativeFaceModulation.swift"
 for id in $(grep -ho '"[a-z][a-z0-9]*\.[a-zA-Z0-9.]*"' $faces | tr -d '"' | sort -u); do
     if ! grep -rqF "\"$id\"" "$app/Catalog" "$app/Stock" "$app/Engine"; then echo "FAIL: $id is no plug-in's parameter"; fail=1; fi
 done

@@ -222,5 +222,21 @@ do {
     line(c < 2, "CPU at six voices \(String(format: "%.2f", c)) % of one core (under 2 %)")
 }
 
+// The graph uses the same small-signal transfer function as the real render path. Compare
+// measured settled sine levels at frequencies between and near notches, with stationary LFO.
+for hz in [100.0, 250, 500, 1100, 2300, 6500, 11000] {
+    let amp: Float = 0.002
+    let fs = ["flanger.depth":0.0,"flanger.delay":1.5,"flanger.feedback":40,"flanger.highcut":12000,"flanger.mix":100,"flanger.output":0]
+    let f = run(StockFlangerDSP(), StockFlanger.ix, fs, seconds:1,input:sine(hz,amp))
+    let fd = db(level(f.0,hz,from:24000,n:16384)/Double(amp))
+    let wanted = NativeModulationResponse.flanger(hz:hz,rate:rate,delayMs:1.5,feedback:0.4,cutoff:12000,dry:0.5,wet:0.5,output:0)
+    line(abs(fd-wanted) < 0.5,"native FLANGER response at \(hz) Hz: predicted \(f1(wanted)), measured \(f1(fd)) dB")
+    let ps = ["phaser.depth":0.0,"phaser.centre":700,"phaser.feedback":30,"phaser.stages":1,"phaser.mix":100,"phaser.output":0]
+    let a = run(StockPhaserDSP(), StockPhaser.ix, ps, seconds:1,input:sine(hz,amp))
+    let ad = db(level(a.0,hz,from:24000,n:16384)/Double(amp))
+    let expected = NativeModulationResponse.phaser(hz:hz,rate:rate,coefficient:Double(StockPhaser.coefficient(700,sampleRate:rate)),stages:4,feedback:0.3,dry:0.5,wet:0.5,output:0)
+    line(abs(ad-expected) < 0.5,"native PHASER response at \(hz) Hz: predicted \(f1(expected)), measured \(f1(ad)) dB")
+}
+
 print(failures == 0 ? "modfx: all passed" : "modfx: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

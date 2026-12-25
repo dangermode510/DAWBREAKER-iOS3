@@ -49,6 +49,12 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
   SAMPLER draws the result of its own resampler/quantizer engine; select the points for Bit
   depth, Drive or Filters. Both retain their parameters, and the separate hardware-panel faces
   are unchanged.
+- CHORUS, ENSEMBLE, FLANGER, PHASER, DETONATOR, MEMORY, MOTION PAD, PULSE, SCANNER,
+  TIMEBOMB, WIRETAP, DUST, HALO, AFTERLIFE and BUNKER open their native graph-first faces.
+  FLANGER and PHASER draw the response of the actual delay/all-pass DSP. PULSE and TIMEBOMB
+  expose editable stored curves, TIMEBOMB offers jog control, MOTION PAD has direct XY editing,
+  and DETONATOR steps are editable on the graph. The existing parameters, presets, routing and
+  contextual controls remain available.
 - CHAMBER and HORNLINE have the new playable graph-first designs with live displays, authentic
   instrument/articulation selectors, keyswitches, piano and contextual controls. BreaKing uses
   the new 12-pad face in the DAW, retaining kit/pattern switching, one-shot/loop playback, the

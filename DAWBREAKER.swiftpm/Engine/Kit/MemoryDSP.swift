@@ -79,7 +79,7 @@ enum Memory {
 
     /// What the face reads: the modules sounding (bits in module order), the pitch's sway now
     /// (cents), the dropout's level now (0…1).
-    enum Meter { static let modules = 0, cents = 1, drop = 2 }
+    enum Meter { static let modules = 0, cents = 1, drop = 2, wow = 3, flutter = 4 }
 }
 
 /// A value that wanders: a new random target every `period`, reached along a smooth S curve
@@ -127,6 +127,7 @@ final class MemoryDSP: KitEffectDSP {
     // Face.
     private var sounding = 0
     private var centsNow: Float = 0
+    private var wowNow: Float = 0, flutterNow: Float = 0
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
         self.sampleRate = sampleRate
@@ -149,7 +150,7 @@ final class MemoryDSP: KitEffectDSP {
         lastMove = 0
         toneL.reset(); toneR.reset(); dullL.reset(); dullR.reset(); hissL.reset(); hissR.reset()
         radioL.reset(); radioR.reset()
-        wowPhase = 0; flutterPhase = 0
+        wowPhase = 0; flutterPhase = 0; wowNow = 0; flutterNow = 0
         wowWander.reset(); driftWander.reset(); azimuthL.reset(); azimuthR.reset(); balance.reset()
         dropLevel = 1; dropTarget = 1; dropLeft = 0
         clickL = 0; clickR = 0
@@ -160,6 +161,8 @@ final class MemoryDSP: KitEffectDSP {
         out[Memory.Meter.modules] = Float(sounding)
         out[Memory.Meter.cents] = centsNow
         out[Memory.Meter.drop] = dropLevel
+        out[Memory.Meter.wow] = wowNow
+        out[Memory.Meter.flutter] = flutterNow
     }
 
     @inline(__always) private func withFades<R>(_ body: (UnsafeMutablePointer<Glide1>) -> R) -> R {
@@ -231,11 +234,17 @@ final class MemoryDSP: KitEffectDSP {
             wowPhase += wowStep; if wowPhase >= 1 { wowPhase -= 1 }
             flutterPhase += flutterStep; if flutterPhase >= 1 { flutterPhase -= 1 }
             var move: Float = 0
+            var wowMove: Float = 0, flutterMove: Float = 0
             if g.1 > 0 {
                 let uneven = wowWander.next(step: wanderWow, &random)
-                move += g.1 * wowDepth * (sinf(Float(2 * Double.pi * wowPhase)) * (0.8 + 0.2 * uneven))
+                wowMove = g.1 * wowDepth * (sinf(Float(2 * Double.pi * wowPhase)) * (0.8 + 0.2 * uneven))
+                move += wowMove
             }
-            if g.2 > 0 { move += g.2 * flutterDepth * sinf(Float(2 * Double.pi * flutterPhase)) }
+            if g.2 > 0 { flutterMove = g.2 * flutterDepth * sinf(Float(2 * Double.pi * flutterPhase)); move += flutterMove }
+            if i == block.frames - 1 {
+                wowNow = wowMove / Float(Memory.wowSeconds * rate)
+                flutterNow = flutterMove / Float(Memory.flutterSeconds * rate)
+            }
             if g.3 > 0 { move += g.3 * driftDepth * driftWander.next(step: wanderDrift, &random) }
             var azL: Float = 0, azR: Float = 0
             if g.4 > 0 {
