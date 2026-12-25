@@ -69,7 +69,20 @@ enum KitSelfTest {
         sleeping(check)
         faces(check)
         analyzer(check)
+        lockstepCapture(check)
         tempoSync(check)
+    }
+
+    /// Native Lockstep's live track/key capture is bounded and stops on window close.
+    static func lockstepCapture(_ check: (Bool, String) -> Void) {
+        let capture = LockstepCapture()
+        check(capture.read(10).track.isEmpty, "LOCKSTEP: empty capture has no fake samples")
+        for i in 0..<70_000 { capture.write(Float(i), -Float(i)) }
+        let wave = capture.read(2000)
+        check(wave.track.count == 2000 && wave.key.count == 2000 && wave.track.first == 68_000 && wave.track.last == 69_999 && wave.key.last == -69_999,
+              "LOCKSTEP: paired capture wraps without losing channel identity")
+        capture.stop(); capture.write(1, 2)
+        check(capture.read(1).track == [69_999], "LOCKSTEP: closed face stops capturing")
     }
 
     /// The shared note values: 4 bars to 1/64, phase from the song position, rate from the tempo.

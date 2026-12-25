@@ -43,6 +43,7 @@ struct SpacesPanel: View {
 
     var body: some View {
         NavigationStack {
+            GeometryReader { viewport in
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     // The room's scene fills the display; its controls float in one HUD docked at its foot.
@@ -71,38 +72,16 @@ struct SpacesPanel: View {
                                       correctionOpen: $correctionOpen,
                                       autoBypass: pluginInstance == nil ? nil : pluginModel.value("spaces.autoBypass") >= 0.5,
                                       setAutoBypass: { pluginModel.set("spaces.autoBypass", $0 ? 1 : 0) },
+                                      setRoom: { room in
+                                          if pluginInstance != nil { pluginModel.set("spaces.room", Double(SpacesRoom.allCases.firstIndex(of: room) ?? 0)) }
+                                          else { update { $0.room = room } }
+                                      },
                                       close: { withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { hudOpen = false } })
                                 .padding(.bottom, 14)
                                 .transition(.opacity.combined(with: .offset(y: 22)))
                         }
                     }
-                    .frame(height: 360)
-                    VStack(alignment: .leading, spacing: 10) {
-                        ScrollView(.horizontal) {
-                            HStack(spacing: 9) {
-                                ForEach(SpacesRoom.allCases, id: \.self) { room in
-                                    Button {
-                                        if pluginInstance != nil {
-                                            pluginModel.set("spaces.room", Double(SpacesRoom.allCases.firstIndex(of: room) ?? 0))
-                                        } else {
-                                            update { $0.room = room }
-                                        }
-                                    } label: {
-                                        Text(room.title).font(.system(size: 13, weight: .semibold))
-                                            .foregroundStyle(value.room == room ? Color.white : Hardware.textPrimary)
-                                            .padding(.horizontal, 14).padding(.vertical, 10)
-                                            .frame(minHeight: 44)
-                                            .background(value.room == room ? SpacesFaceplate.accent(room) : Color.white.opacity(0.07),
-                                                        in: RoundedRectangle(cornerRadius: 10))
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityAddTraits(value.room == room ? .isSelected : [])
-                                }
-                            }
-                        }
-                        .scrollIndicators(.hidden)
-                        Text(value.room.use).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
-                    }
+                    .frame(height: max(200, viewport.size.height - 64))
                     if correctionOpen {
                         Divider()
                         correctionControls
@@ -114,7 +93,9 @@ struct SpacesPanel: View {
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundStyle(Hardware.textSecondary)
                 }
-                .padding(22)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+            }
             }
             .background(paletteWatch.panel)
             .foregroundStyle(Hardware.textPrimary)
@@ -532,6 +513,7 @@ private struct SpacesHUD: View {
     @Binding var correctionOpen: Bool
     let autoBypass: Bool?
     let setAutoBypass: (Bool) -> Void
+    let setRoom: (SpacesRoom) -> Void
     let close: () -> Void
 
     var body: some View {
@@ -544,7 +526,7 @@ private struct SpacesHUD: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(enabled ? "Monitoring on" : "Monitoring off")
-                Text("Monitoring").font(.system(size: 13, weight: .bold))
+                Text("Playback space").font(.system(size: 13, weight: .bold))
                 Text(room.title).font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.textSecondary)
                 Spacer(minLength: 8)
                 Button(action: close) {
@@ -556,6 +538,22 @@ private struct SpacesHUD: View {
             }
             .padding(.horizontal, 8).frame(height: 28)
             Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1).padding(.horizontal, 10)
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(SpacesRoom.allCases, id: \.self) { candidate in
+                        Button { setRoom(candidate) } label: {
+                            Text(candidate.title).font(.system(size: 12, weight: .semibold))
+                                .padding(.horizontal, 9).frame(minHeight: 44)
+                                .foregroundStyle(candidate == room ? Color.white : Hardware.textPrimary)
+                                .background(candidate == room ? accent : Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 6))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(candidate == room ? .isSelected : [])
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            .padding(.horizontal, 10)
             SpacesBrightnessRing(value: brightness, accent: accent, set: setBrightness, gesture: gesture)
                 .padding(.vertical, 8)
             HStack(spacing: 6) {
@@ -568,7 +566,8 @@ private struct SpacesHUD: View {
             }
             .padding(.horizontal, 10).padding(.bottom, 10)
         }
-        .frame(width: 300)
+        .frame(idealWidth: 640, maxWidth: 640)
+        .padding(.horizontal, 8)
         .foregroundStyle(Hardware.textPrimary)
         .background(RoundedRectangle(cornerRadius: 14).fill(palette.panel.opacity(0.96)))
         .background(RoundedRectangle(cornerRadius: 14).fill(accent.opacity(0.10)))

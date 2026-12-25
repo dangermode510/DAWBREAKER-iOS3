@@ -589,6 +589,7 @@ final class NativeFaceEngine {
         }
         nodes = design.draw(&s, graph: L.graph, k: k, p: p, picked: pickedNode)
         graphHandles = s.graphHandles
+        for (r, code) in s.localKeys { hits.append((r, .local(code))) }
         for (r, id) in s.toggleKeys where p.has(id) { hits.append((r, .foot(.toggle(id, p.label(id))))) }
         if let at = pendingPick {
             pendingPick = nil
@@ -1243,6 +1244,7 @@ final class NativeFaceEngine {
         case .closeWindow: return ends + [.closeWindow]
         case .resetMeters: return ends + [.resetMeters]
         case .local(let code):
+            if let action = (design as? UtilityFaceActions)?.action(code) { return ends + [.act(action, [:])] }
             design.tapLocal(code)
             return ends
         case .listen(let id): return ends + [.begin(id), .setValue(id, p.on(id) ? 0 : 1), .end(id)]
@@ -1324,8 +1326,11 @@ final class NativeFaceEngine {
             case .foot(let f):
                 if let id = f.menuID { return MenuKey(rect: r, label: p.label(id), kind: .choice(id)) }
                 return nil
+            case .local(let code):
+                if let id = (design as? UtilityFaceActions)?.menu(code) { return MenuKey(rect: r, label: "Key track", kind: .choice(id)) }
+                return nil
             case .undo, .redo, .prev, .next, .tab, .ctl, .drag, .level, .listen, .power, .more, .close, .remove, .hudBody,
-                 .compare, .closeWindow, .resetMeters, .local:
+                 .compare, .closeWindow, .resetMeters:
                 return nil
             }
         }

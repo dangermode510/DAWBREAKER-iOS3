@@ -1170,5 +1170,57 @@ do {
     try! JSONSerialization.data(withJSONObject:json(v,idle)).write(to:URL(fileURLWithPath:"\(outDir)/SHAPESHIFT-live.json"))
 }
 
+// Utility faces: actual stereo samples, actual parameter gestures, one-shot route and alignment keys.
+do {
+    let names = UtilityFaces.names
+    let p = params("OFFSET")
+    func a(_ id: String, _ lo: Double, _ hi: Double, _ v: Double, _ u: String = "", names: [String]? = nil) {
+        p.p[id] = .init(lo: lo, hi: hi, v: v, unit: u, names: names)
+    }
+    a("trim.input",-24,24,0,"dB"); a("trim.output",-24,24,0,"dB"); a("trim.pan",-1,1,0)
+    for id in ["trim.phaseL","trim.phaseR","trim.swap","trim.mono","ls.invert","im.bypass","test.replace","outpost.invert"] { a(id,0,1,0,"on") }
+    a("ls.delay",-10,10,0,"ms"); a("ls.rotate",-90,90,0)
+    a("test.frequency",20,20000,440,"Hz"); a("test.level",-60,0,-18,"dB"); a("test.shape",0,3,0,names:["SINE","SQUARE","WHITE","PINK"])
+    a("outpost.send",0,6,0,names:(0..<7).map { "Pair \($0+1)" }); a("outpost.return",0,7,1,names:(0..<8).map { "Pair \($0+1)" })
+    a("outpost.sendlevel",-24,12,0,"dB"); a("outpost.returnlevel",-24,24,0,"dB"); a("outpost.latency",0,19200,512); a("outpost.mix",0,100,100,"%")
+    let input: [Float] = (0..<5000).flatMap { i in [Float(i%8)*0.01, Float(i%5)*(-0.02)] }
+    let output = input.map { $0*2 }
+    for name in names {
+        guard let d = UtilityFaces.make(name) else { check(false, name + " native utility factory"); continue }
+        let f = FaceFeed(); d.feed = f
+        input.withUnsafeBufferPointer { a in output.withUnsafeBufferPointer { b in
+            _ = d.samples.push(input:a.baseAddress!,inputPairs:2500,output:b.baseAddress!,outputPairs:2500)
+        } }
+        check(d.samples.samples(output:false,right:true,count:2) == [input[4997],input[4999]],name+": stereo history retains real right samples")
+        check(d.samples.samples(output:true,right:false,count:2) == [output[4996],output[4998]],name+": output history is independent")
+        let engine = NativeFaceEngine(design:d); engine.reduceMotion = true
+        let size = CGSize(width:926,height:620)
+        let scene = engine.scene(size,p)
+        check(!scene.texts.isEmpty && !engine.nodes.isEmpty,name+": native graph and nodes")
+        save(engine,p,name.replacingOccurrences(of:"/",with:"-")+"-utility-idle")
+        let node=engine.nodes[0]
+        _ = engine.press(node.at,size:size,p:p,time:1); _ = engine.release(node.at,size:size,p:p)
+        _ = engine.scene(size,p)
+        check(engine.hudIndex == 0,name+": selects first node")
+        save(engine,p,name.replacingOccurrences(of:"/",with:"-")+"-utility-open")
+        for i in 0...(d.kind == .gain || d.kind == .offset || d.kind == .route ? 1 : 0) {
+            let hud=d.hud(i,p)
+            for ctl in hud.controls+hud.more { check(p.has(ctl.id),name+": real parameter \(ctl.id)") }
+        }
+        if d.kind == .lockstep || d.kind == .route {
+            engine.dismiss(); _=engine.scene(size,p)
+            let code=d.kind == .lockstep ? 1 : 2
+            if let key=engine.hits.first(where: { if case .local(code) = $0.1 { return true }; return false })?.0 {
+                let pt=CGPoint(x:key.midX,y:key.midY)
+                _=engine.press(pt,size:size,p:p,time:3)
+                check(engine.release(pt,size:size,p:p).contains(.act(d.kind == .lockstep ? "ANALYZE" : "PING",[:])),name+": invokes real action")
+            } else { check(false,name+": action key absent") }
+        }
+        if d.kind == .lockstep { check(engine.menuKeys(size,p).contains { $0.kind == .choice("utility:key") },"LOCKSTEP: key track selector") }
+        if d.kind == .direction { check(scene.scope != nil,"DIRECTION MIXER: actual output scope") }
+        _=engine.scene(CGSize(width:540,height:300),p)
+    }
+}
+
 print(bad == 0 ? "native faces: passed" : "native faces: \(bad) failed")
 exit(bad == 0 ? 0 : 1)

@@ -20,13 +20,13 @@ enum NativeFaces {
         if n == "FINISHER" { return FinisherFace() }
         if n == "PHANTOM" { return PhantomFace() }
         if n == "SHAPESHIFT" || n == "PITCHLINE" { return VoicePitchFace(shape: n == "SHAPESHIFT") }
-        return StereoFaces.make(n) ?? DynamicsFaces.make(n) ?? BandFaces.make(n) ?? DriveFaces.make(n, maths: driveMaths)
+        return UtilityFaces.make(n) ?? StereoFaces.make(n) ?? DynamicsFaces.make(n) ?? BandFaces.make(n) ?? DriveFaces.make(n, maths: driveMaths)
             ?? DelayFaces.make(n, maths: delayMaths) ?? SpectrumFaces.make(n, maths: maths(sampleRate: sampleRate))
             ?? MeterFaces.make(n) ?? LaneFaces.make(n)
     }
     static func has(_ name: String) -> Bool {
         let n = name.uppercased()
-        return DynamicsFaces.names.contains(n) || SpectrumFaces.names.contains(n) || BandFaces.names.contains(n)
+        return UtilityFaces.names.contains(n) || DynamicsFaces.names.contains(n) || SpectrumFaces.names.contains(n) || BandFaces.names.contains(n)
             || DriveFaces.names.contains(n) || StereoFaces.names.contains(n) || MeterFaces.names.contains(n)
             || LaneFaces.names.contains(n) || DelayFaces.names.contains(n) || ["FINISHER", "PHANTOM", "SHAPESHIFT", "PITCHLINE"].contains(n)
     }
@@ -277,7 +277,7 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
         self.params = NativeFaceParams(source.faceSpecs)
         params.textFor = { [weak source] id, v in MainActor.assumeIsolated { source?.faceText(id, v) } }
         fed = design is FaceFed
-        outputMeter = design.suite ? FaceOutputMeter(sampleRate: source.faceRate, capacity: StereoFieldRing.capacity) : nil
+        outputMeter = (design.suite || (design as? UtilityFace)?.kind == .direction) ? FaceOutputMeter(sampleRate: source.faceRate, capacity: StereoFieldRing.capacity) : nil
         inBuf = .allocate(capacity: 2 * StereoFieldRing.capacity)
         outBuf = .allocate(capacity: 2 * StereoFieldRing.capacity)
         super.init(frame: .zero)
@@ -297,6 +297,7 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
         }
         feed.spectrum.setRate(source.faceRate)
         history.setRate(source.faceRate)
+        (design as? UtilityFace)?.samples.rate = source.faceRate > 0 ? source.faceRate : 48_000
         if let rings = source.faceTap?.open() {
             input = rings.input
             output = rings.output
@@ -363,12 +364,16 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
             var b = 0
             if let output { b = output.copyNew(since: &outMark, into: outBuf, maxPairs: StereoFieldRing.capacity) }
             history.push(input: inBuf, inputPairs: a, output: outBuf, outputPairs: b)
+            if let utility = engine.design as? UtilityFace, utility.kind == .gain || utility.kind == .offset || utility.kind == .oscillator || utility.kind == .direction {
+                if utility.samples.push(input: inBuf, inputPairs: a, output: outBuf, outputPairs: b) { dirty = true }
+            }
             if let outputMeter {
                 let measured = output == nil ? outputMeter.take(inBuf, count: a, seconds: dt, into: &feed.output)
                     : outputMeter.take(outBuf, count: b, seconds: dt, into: &feed.output)
                 if measured { dirty = true }
+                if beat % 6 == 0, let utility = engine.design as? UtilityFace, utility.kind == .direction { utility.samples.recordCorrelation(feed.output.correlation) }
             }
-            if fed {
+            if fed && !(engine.design is UtilityFace) {
                 let seen = feed.spectrum.version
                 if feed.spectrumOfInput || output == nil { feed.spectrum.push(inBuf, count: a) } else { feed.spectrum.push(outBuf, count: b) }
                 if feed.spectrum.version != seen { dirty = true }
@@ -389,6 +394,9 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
         }
         if beat % 6 == 0 {
             source.faceTick()
+            if let utility = engine.design as? UtilityFace, utility.kind == .lockstep, let kit = source as? KitFaceSource {
+                if kit.refreshUtilityAlignment(utility.samples, session: session) { dirty = true }
+            }
             if let s = session, let id = source.faceSlot(in: s) {
                 let on = !(s.project.allChannels.lazy.compactMap { $0.rack.slot(withInstance: id)?.slot.bypassed }.first ?? false)
                 if on != engine.slotOn { engine.slotOn = on; dirty = true }
@@ -585,7 +593,7 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
             case .resetMeters:
                 outputMeter?.reset(&feed.output)
             case .act(let name, let fields):
-                source.faceAct(name, fields: fields)
+                if fields.isEmpty && engine.design is UtilityFaceActions { source.faceAct(name, 0) } else { source.faceAct(name, fields: fields) }
             case .menu, .presetMenu, .options:
                 // Opened by the real menu buttons laid over these keys (syncMenuKeys).
                 break
@@ -646,6 +654,18 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
     private func menu(for kind: NativeFaceEngine.MenuKind) -> UIMenu {
         switch kind {
         case .choice(let id):
+            if id == "utility:key" {
+                return UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
+                    guard let self, let s = self.session, let instance = self.source.faceSlot(in: s) else { done([]); return }
+                    let selected = s.sidechainSource(instance: instance)
+                    let options: [(UUID?, String)] = [(nil, "None")] + s.sidechainChoices(instance: instance).map { (Optional($0.id), $0.name) }
+                    done(options.map { key, title in UIAction(title: title, state: key == selected ? .on : .off) { [weak self, weak s] _ in
+                        s?.setSidechainSource(instance: instance, key)
+                        self?.dirty = true
+                        self?.redraw()
+                    } })
+                }])
+            }
             let names = params.choices(id) ?? []
             let now = Int(params.value(id).rounded()) - Int(params.range(id).lowerBound)
             return UIMenu(children: names.enumerated().map { i, n in

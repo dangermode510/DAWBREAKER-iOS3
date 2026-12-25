@@ -197,6 +197,23 @@ final class KitFaceSource: PluginFaceSource {
         instance.model.set("outpost.latency", Double(heard))
     }
 
+    func faceClosed() { capture?.stop() }
+
+    /// The captured key and track's latest real samples, at the same moments. The bounded
+    /// main-thread read reuses the existing analysis capture; audio processing is unchanged.
+    func refreshUtilityAlignment(_ samples: UtilitySamples, session: Session?) -> Bool {
+        guard let capture else { return false }
+        let count = min(8192, max(128, Int(instance.sampleRate * 0.08)))
+        let wave = capture.read(count)
+        var label = "None"
+        if let session, let id = faceSlot(in: session), let key = session.sidechainSource(instance: id) {
+            label = session.sidechainChoices(instance: id).first { $0.id == key }?.name ?? "Unavailable"
+        }
+        let changed = wave.track != samples.track || wave.key != samples.key || label != samples.keyName
+        if changed { samples.track = wave.track; samples.key = wave.key; samples.keyName = label }
+        return changed
+    }
+
     /// LOCKSTEP: finds the delay, polarity and phase turn between the two tracks from the last
     /// seconds played, off the main thread, and sets DELAY, INVERT and ROTATE as one undo step.
     private func analyse() {

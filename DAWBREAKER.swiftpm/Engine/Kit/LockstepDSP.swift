@@ -1,5 +1,10 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
+#if canImport(Atomics)
+import Atomics
+#else
+import Synchronization
+#endif
 
 // MARK: - LOCKSTEP: phase and time alignment (stock Audio FX, UTILITY)
 //
@@ -142,30 +147,57 @@ enum Lockstep {
 
 /// What the audio thread keeps of this track and the key for ANALYZE: the last 1.4 s at 48 kHz of
 /// each (mono), written in step. Made on the main thread, handed to the processor.
-final class LockstepCapture {
+/// One producer / one reader. Each packed pair and the publication cursor are atomic; a
+/// late reader detects overwrite and drops the snapshot rather than displaying mixed epochs.
+final class LockstepCapture: @unchecked Sendable {
     static let size = 65_536
-    let track: UnsafeMutablePointer<Float>, key: UnsafeMutablePointer<Float>
-    /// Samples written so far (one writer: the audio thread).
-    private(set) var written = 0
+    #if canImport(Atomics)
+    private let pairs = UnsafeMutablePointer<UnsafeAtomic<UInt64>.Storage>.allocate(capacity: LockstepCapture.size)
+    private let cursor = ManagedAtomic<Int>(0)
+    private let active = ManagedAtomic<Bool>(true)
+    #else
+    private let pairs = UnsafeMutablePointer<Atomic<UInt64>>.allocate(capacity: LockstepCapture.size)
+    private let cursor = Atomic<Int>(0)
+    private let active = Atomic<Bool>(true)
+    #endif
     init() {
-        track = .allocate(capacity: LockstepCapture.size); track.initialize(repeating: 0, count: LockstepCapture.size)
-        key = .allocate(capacity: LockstepCapture.size); key.initialize(repeating: 0, count: LockstepCapture.size)
+        for i in 0..<Self.size {
+            #if canImport(Atomics)
+            (pairs+i).initialize(to: .init(0))
+            #else
+            (pairs+i).initialize(to: Atomic(0))
+            #endif
+        }
     }
-    deinit { track.deallocate(); key.deallocate() }
-    /// Audio thread.
+    deinit { pairs.deinitialize(count: Self.size); pairs.deallocate() }
+    func stop() { active.store(false, ordering: .releasing) }
     @inline(__always) func write(_ t: Float, _ k: Float) {
-        let at = written & (LockstepCapture.size - 1)
-        track[at] = t; key[at] = k
-        written &+= 1
+        guard active.load(ordering: .relaxed) else { return }
+        let end=cursor.load(ordering: .relaxed)
+        let at=end & (Self.size-1), pair=UInt64(t.bitPattern)<<32 | UInt64(k.bitPattern)
+        #if canImport(Atomics)
+        UnsafeAtomic<UInt64>(at: pairs+at).store(pair,ordering: .relaxed)
+        #else
+        (pairs+at).pointee.store(pair,ordering: .relaxed)
+        #endif
+        cursor.store(end &+ 1,ordering: .releasing)
     }
-    /// Main thread: the newest `count` samples of both, oldest first (a torn read near the write
-    /// point only costs ANALYZE a few samples).
     func read(_ count: Int) -> (track: [Float], key: [Float]) {
-        let c = min(count, LockstepCapture.size - 1024, written)
-        let end = written
-        var t = [Float](repeating: 0, count: c), k = t
-        for i in 0..<c { let at = (end - c + i) & (LockstepCapture.size - 1); t[i] = track[at]; k[i] = key[at] }
-        return (t, k)
+        let end=cursor.load(ordering: .acquiring)
+        let c=max(0,min(count,Self.size-1024,end))
+        var t=[Float](repeating:0,count:c), k=t
+        for i in 0..<c {
+            let at=(end-c+i) & (Self.size-1)
+            #if canImport(Atomics)
+            let pair=UnsafeAtomic<UInt64>(at:pairs+at).load(ordering:.relaxed)
+            #else
+            let pair=(pairs+at).pointee.load(ordering:.relaxed)
+            #endif
+            t[i]=Float(bitPattern:UInt32(truncatingIfNeeded:pair>>32))
+            k[i]=Float(bitPattern:UInt32(truncatingIfNeeded:pair))
+        }
+        guard cursor.load(ordering: .acquiring)-end < Self.size-c else { return ([],[]) }
+        return (t,k)
     }
 }
 
