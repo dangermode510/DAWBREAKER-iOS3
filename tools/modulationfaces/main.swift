@@ -115,6 +115,20 @@ for name in ModulationFaces.names {
     }
     let opened = engine.scene(size,p)
     check(!opened.texts.isEmpty,name+" open HUD")
+    if let h = engine.hudIndex {
+        let before = engine.hudFrame(engine.layout(size), design.hud(h, p)).card
+        let anchor = engine.hudAnchor(engine.layout(size)), nodes = engine.nodes.map(\.at)
+        // Real mailbox fixtures: LFO position, granular playhead, vocoder bands and XY
+        // gesture playback all change while model parameters and the selected HUD stay fixed.
+        for frame in 0..<10 {
+            let t = Float(frame) / 10
+            feed.meters = (0..<64).map { i in i % 2 == 0 ? 0.1 + t * 0.8 : 1 - t }
+            _ = engine.scene(size, p)
+            check(engine.hudFrame(engine.layout(size), design.hud(h, p)).card == before &&
+                  engine.hudAnchor(engine.layout(size)) == anchor && engine.nodes.map(\.at) == nodes,
+                  name+" static HUD/card and logical controls while signal moves")
+        }
+    }
     save(opened,name.replacingOccurrences(of:" ",with:"-"))
     check(!engine.scene(CGSize(width:600,height:350),p).shapes.layers.isEmpty,name+" compact scene")
     _ = engine.scene(size,p)
