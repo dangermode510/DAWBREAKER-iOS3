@@ -298,3 +298,20 @@ echo "mixer: source rules passed"
 grep -Fq 'if pointer && !inverted {' "$app/UI/AxisLockedScroll.swift" || { echo "FAIL missing indirect native scroll fast path"; exit 1; }
 grep -Fq 'guard tracking, !clamping, !pointer || inverted else { return }' "$app/UI/AxisLockedScroll.swift" || { echo "FAIL indirect scroll offset can be rewritten"; exit 1; }
 grep -Fq '.font(PrecisionHUD.digits(10)).foregroundStyle(paletteWatch.textPrimary)' "$app/UI/AltMixer.swift" || { echo "FAIL mixer dB footer is not compact"; exit 1; }
+
+# R MIXER ALIGN: exercise the metrics above through the actual view wiring.
+strip="$app/UI/AltMixer.swift"
+vca="$app/UI/MixerVCAStrips.swift"
+grep -Fq 'hasClipRow: layout.hasClipRow' "$strip" &&
+grep -Fq 'a.hasClipRow == b.hasClipRow' "$strip" &&
+grep -Fq 'Color.clear.frame(height: MixerStripMetrics.clipHeight)' "$strip" &&
+grep -Fq 'sendRow(i).frame(height: MixerStripMetrics.sendHeight)' "$strip" &&
+grep -Fq 'Color.clear.frame(height: MixerStripMetrics.sendSectionHeight)' "$strip" &&
+grep -Fq '.frame(height: MixerStripMetrics.panHeight)' "$strip" &&
+grep -Fq 'MixerStripMetrics.automationWidth(stripWidth: stripWidth, inset: inset)' "$strip" &&
+grep -Fq 'MixerAutomationFace(mode: mode, stripWidth: AltMixerView.stripWidth' "$strip" &&
+grep -Fq 'MixerAutomationFace(mode: mode, stripWidth: Self.width' "$vca" &&
+! grep -Fq 'width: 120, height: 30' "$strip" || {
+    echo "FAIL mixer strip alignment or automation width wiring"; exit 1;
+}
+echo "mixer strip alignment: pass"

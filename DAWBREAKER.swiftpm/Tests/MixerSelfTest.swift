@@ -57,6 +57,21 @@ enum MixerSelfTest {
         check(MixerModel.layout(strips: [sum, ret], folderRows: []).slotRows.midi == nil, "R MIXER: a mixer of returns has no MIDI FX rows")
         check(MixerModel.layout(strips: [], folderRows: []).trackCount == 0, "R MIXER: an empty mixer has no tracks")
 
+        // R MIXER ALIGN: mixed track/stack/return rows reserve preview and send
+        // space uniformly. Pure return rows need no otherwise empty clip section.
+        check(layout.hasClipRow, "R MIXER ALIGN: clips reserve a row even alongside stack mains and returns")
+        check(!MixerModel.layout(strips: [sum, ret], folderRows: []).hasClipRow
+              && !MixerModel.layout(strips: [], folderRows: []).hasClipRow,
+              "R MIXER ALIGN: no clip row when every channel lacks clips")
+        let key = MixerStripMetrics.automationWidth(stripWidth: MixerStripMetrics.width, inset: MixerStripMetrics.sideInset)
+        check(key == 96 && key + 2 * (MixerStripMetrics.sideInset + 4) <= MixerStripMetrics.width,
+              "R MIXER ALIGN: automation face and bevel fit inside track width")
+        check(MixerStripMetrics.automationWidth(stripWidth: 128, inset: 10) == 96
+              && MixerStripMetrics.automationWidth(stripWidth: 86, inset: 5) == 68,
+              "R MIXER ALIGN: VCA and narrower strip stay safely inset")
+        check(MixerStripMetrics.sendSectionHeight == 62 && MixerStripMetrics.panHeight == 48,
+              "R MIXER ALIGN: fixed send and pan rows match the populated controls")
+
         // What each kind of strip has.
         check(a.hasSends && a.hasMonitorKey && a.hasRecordKey && a.hasClipTile && a.canHostPlugins, "R MIXER: an audio strip has sends, I, R, a clip tile and plug-ins")
         check(!b.hasMonitorKey && b.hasRecordKey && b.supportsInstrument, "R MIXER: a MIDI strip has R and an instrument but no I key")

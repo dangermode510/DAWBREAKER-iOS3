@@ -19,7 +19,7 @@ struct AltMixerView: View {
     @AppStorage(MIDIPreviewColors.mixerKey) private var multibandMIDI = true
     @AppStorage(MIDIPreviewColors.mixerAudioKey) private var multibandAudio = true
     @State private var swipeTargets = MixerSwipeTargets()
-    static let stripWidth: CGFloat = 114.8
+    static let stripWidth: CGFloat = MixerStripMetrics.width
     /// The folder bands over the strips (UI/MixerFolderRail.swift).
     static let rail = MixerRailStyle(level: 8, gap: 4, bridge: 0, inset: 8)
 
@@ -41,7 +41,7 @@ struct AltMixerView: View {
                     let stripHeight = max(AltStrip.minimumHeight + slotHeight, geo.size.height - 12 - railHeight - ShownScrollBar.room)
                     MixerStripScroller(layout: layout, stripWidth: AltMixerView.stripWidth, spacing: 0, alignment: .top,
                                        rail: AltMixerView.rail, placeholderHeight: stripHeight) { s, meter in
-                        AltStrip(state: s, slotRows: layout.slotRows, live: session.live(s.id), meter: meter,
+                        AltStrip(state: s, slotRows: layout.slotRows, hasClipRow: layout.hasClipRow, live: session.live(s.id), meter: meter,
                                  swipeTargets: swipeTargets)
                             .equatable()
                             .frame(height: stripHeight)
@@ -130,6 +130,7 @@ private struct AltStrip: View, Equatable {
     let state: MixerStripState
     /// The MIDI FX / instrument / Audio FX slot rows every strip in this mixer shows.
     let slotRows: PluginSlotRows
+    let hasClipRow: Bool
     /// Handed to the leaves only: the fader, pan, sends and readouts watch it.
     let live: ChannelLive
     /// Not observed here: the meter ticks every frame; only AltSegmentMeter watches it.
@@ -140,7 +141,7 @@ private struct AltStrip: View, Equatable {
     @State private var stripPrompt: MixerStripPrompt? = nil
 
     static func == (a: AltStrip, b: AltStrip) -> Bool {
-        a.state == b.state && a.slotRows == b.slotRows && a.live === b.live && a.meter === b.meter
+        a.state == b.state && a.slotRows == b.slotRows && a.hasClipRow == b.hasClipRow && a.live === b.live && a.meter === b.meter
             && a.swipeTargets === b.swipeTargets
     }
 
@@ -151,11 +152,18 @@ private struct AltStrip: View, Equatable {
         VStack(spacing: 10) {
             namePlate
             // The clip preview (tap: open it in its editor).
-            if state.hasClipTile {
-                ClipTile(trackID: id, kind: state.kind, color: state.color, clip: state.clip,
-                         armedAudio: state.armed && state.kind == .audio,
-                         midiPlaybackSpans: state.midiPlaybackSpans, midiPlaybackEnabled: state.midiPlaybackEnabled).frame(height: 34)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            if hasClipRow {
+                if state.hasClipTile {
+                    ClipTile(trackID: id, kind: state.kind, color: state.color, clip: state.clip,
+                             armedAudio: state.armed && state.kind == .audio,
+                             midiPlaybackSpans: state.midiPlaybackSpans, midiPlaybackEnabled: state.midiPlaybackEnabled)
+                        .frame(height: MixerStripMetrics.clipHeight)
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                } else {
+                    // Auxes and stack mains have no clips; do not shift their controls up.
+                    Color.clear.frame(height: MixerStripMetrics.clipHeight)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
             }
             // The plug-in slots: MIDI FX, the instrument, Audio FX (UI/MixerPluginSlots.swift),
             // then the 500-series Efx Rack key (those bays play after the Audio FX).
@@ -165,16 +173,19 @@ private struct AltStrip: View, Equatable {
             Rectangle().fill(paletteWatch.divider).frame(height: 1).padding(.horizontal, 2)
             Watching(live) {
                 VStack(spacing: 2) {
-                    if live.immersivePlaced {
-                        ImmersivePuck(channelID: id, live: live, size: 46)
-                    } else {
-                        ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(id, $0 * 2 - 1) }),
-                                  color: paletteWatch.control, size: CGFloat(HeaderMixKnobFit.standard), onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
-                                  name: "Pan", format: { PanReadout.text($0 * 2 - 1) })
-                            // Modulation (UI/ModulationRing.swift): the ring, the Modulate menu, dropped modulators.
-                            .overlay { ModulationRing(session: session, channel: id, target: .pan, diameter: CGFloat(HeaderMixKnobFit.standard), tint: paletteWatch.accent) }
-                            .modifier(KnobModulation(modulation: FaceModulation(session: session, channel: id, target: .pan)))
+                    Group {
+                        if live.immersivePlaced {
+                            ImmersivePuck(channelID: id, live: live, size: 46)
+                        } else {
+                            ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(id, $0 * 2 - 1) }),
+                                      color: paletteWatch.control, size: CGFloat(HeaderMixKnobFit.standard), onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
+                                      name: "Pan", format: { PanReadout.text($0 * 2 - 1) })
+                                // Modulation (UI/ModulationRing.swift): the ring, the Modulate menu, dropped modulators.
+                                .overlay { ModulationRing(session: session, channel: id, target: .pan, diameter: CGFloat(HeaderMixKnobFit.standard), tint: paletteWatch.accent) }
+                                .modifier(KnobModulation(modulation: FaceModulation(session: session, channel: id, target: .pan)))
+                        }
                     }
+                    .frame(height: MixerStripMetrics.panHeight)
                     HStack { Text("L"); Spacer(); Text("R") }
                         .font(.system(size: 14, weight: .medium)).foregroundStyle(paletteWatch.textPrimary).frame(width: 96)
                 }
@@ -223,7 +234,7 @@ private struct AltStrip: View, Equatable {
                 // The foot moves the track too (name tile is at the bottom).
                 .modifier(AltStripHandle(id: id, prompt: $stripPrompt))
         }
-        .padding(.horizontal, 5).padding(.vertical, 10)
+        .padding(.horizontal, MixerStripMetrics.sideInset).padding(.vertical, 10)
         .frame(width: AltMixerView.stripWidth)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.045)))
         .overlay(alignment: .trailing) { Rectangle().fill(paletteWatch.divider).frame(width: 1) }
@@ -250,14 +261,8 @@ private struct AltStrip: View, Equatable {
                     }
                 }
             } label: {
-                let lit = mode != .off
-                AltKeyFace(lit: lit, tint: mode.records ? Analog.recordRed : AltShell.playGreen.darker(0.2), width: 120, height: 30, corner: 6, whiteInk: true) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "point.topleft.down.to.point.bottomright.curvepath").font(.system(size: 11, weight: .semibold))
-                        Text(mode.rawValue).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
-                    }
-                }
+                MixerAutomationFace(mode: mode, stripWidth: AltMixerView.stripWidth,
+                                    inset: MixerStripMetrics.sideInset)
             }
             .accessibilityLabel("Automation mode, \(mode.rawValue)")
         }
@@ -296,12 +301,16 @@ private struct AltStrip: View, Equatable {
     /// The first two send slots, each to any aux (every send is in Quick Track and Plug-ins › Sends).
     @ViewBuilder private var sends: some View {
         if state.hasSends {
-            VStack(spacing: 6) {
-                ForEach(0..<MixerSend.rows, id: \.self) { (i: Int) in sendRow(i) }
+            VStack(spacing: MixerStripMetrics.sendGap) {
+                ForEach(0..<MixerSend.rows, id: \.self) { (i: Int) in
+                    sendRow(i).frame(height: MixerStripMetrics.sendHeight)
+                }
             }
+            .frame(height: MixerStripMetrics.sendSectionHeight)
         } else {
-            // No sends (the master, a Folder Stack's main): the same space, so every strip lines up.
-            Color.clear.frame(height: 62)
+            // No sends: reserve exactly the same height as two populated rows.
+            Color.clear.frame(height: MixerStripMetrics.sendSectionHeight)
+                .allowsHitTesting(false).accessibilityHidden(true)
         }
     }
 
@@ -333,7 +342,7 @@ private struct AltStrip: View, Equatable {
                     Spacer(minLength: 0)
                 }
                 .foregroundStyle(paletteWatch.textSecondary)
-                .frame(height: 26)
+                .frame(height: MixerStripMetrics.sendHeight)
                 .contentShape(Rectangle())
             }
         }
@@ -349,6 +358,32 @@ private struct AltStrip: View, Equatable {
         .shellKeyPress()
         .accessibilityLabel(name)
         .accessibilityValue(on ? "On" : "Off")
+    }
+}
+
+/// Shared compact automation label for track, return and VCA strips.
+struct MixerAutomationFace: View {
+    let mode: AutomationMode
+    let stripWidth: CGFloat
+    let inset: CGFloat
+
+    var body: some View {
+        let width = MixerStripMetrics.automationWidth(stripWidth: stripWidth, inset: inset)
+        AltKeyFace(lit: mode != .off, tint: mode.records ? Analog.recordRed : AltShell.playGreen.darker(0.2),
+                   width: width, height: MixerStripMetrics.automationHeight, corner: 6, whiteInk: true) {
+            HStack(spacing: 4) {
+                Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                    .font(.system(size: 10, weight: .semibold))
+                Text(mode.rawValue)
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+            }
+            .padding(.horizontal, 5)
+        }
+        // Keep the usual menu hit area without extending into neighboring strips.
+        .frame(width: width, height: 30)
+        .contentShape(Rectangle())
     }
 }
 

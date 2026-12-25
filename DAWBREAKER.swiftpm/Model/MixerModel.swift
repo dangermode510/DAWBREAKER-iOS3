@@ -158,6 +158,27 @@ struct MixerSend: Equatable {
     var name: String = ""
 }
 
+/// Shared dimensions for the compact channel strips. Every control fits inside its
+/// column; optional content reserves the same row height across the whole mixer.
+enum MixerStripMetrics {
+    static let width: CGFloat = 114.8
+    static let sideInset: CGFloat = 5
+    static let clipHeight: CGFloat = 34
+    static let sendHeight: CGFloat = 28
+    static let sendGap: CGFloat = 6
+    static let panHeight: CGFloat = 48
+    static let automationHeight: CGFloat = 26
+
+    static var sendSectionHeight: CGFloat {
+        CGFloat(MixerSend.rows) * sendHeight + CGFloat(max(0, MixerSend.rows - 1)) * sendGap
+    }
+
+    // Leave room for the key's bevel and the track's selection outline.
+    static func automationWidth(stripWidth: CGFloat, inset: CGFloat) -> CGFloat {
+        min(96, max(0, stripWidth - 2 * (inset + 4)))
+    }
+}
+
 /// One mixer's strips and what lines them up.
 struct MixerLayout: Equatable {
     var strips: [MixerStripState]
@@ -166,6 +187,8 @@ struct MixerLayout: Equatable {
     var depth: Int
     /// Every strip's plug-in slot rows (the most any strip needs), so faders line up.
     var slotRows: PluginSlotRows
+    /// Reserve the clip-preview row for every strip when any visible channel has one.
+    var hasClipRow: Bool
     /// Strips before the first aux return.
     var trackCount: Int
 }
@@ -178,11 +201,13 @@ enum MixerModel {
         var needs: [PluginSlotRows.Channel] = []
         needs.reserveCapacity(strips.count)
         var tracks = strips.count
+        var hasClipRow = false
         for i in strips.indices {
             if strips[i].canHostPlugins { needs.append(slotNeeds(strips[i])) }
+            if strips[i].hasClipTile { hasClipRow = true }
             if tracks == strips.count, strips[i].isReturn { tracks = i }
         }
-        return MixerLayout(strips: strips, bands: folders.bands, depth: folders.depth, slotRows: .uniform(needs), trackCount: tracks)
+        return MixerLayout(strips: strips, bands: folders.bands, depth: folders.depth, slotRows: .uniform(needs), hasClipRow: hasClipRow, trackCount: tracks)
     }
 
     /// What one strip asks of the slot rows: its MIDI FX (strips that take an instrument), its

@@ -97,13 +97,7 @@ struct MixerVCAStrip: View {
                 }
             }
         } label: {
-            AltKeyFace(lit: mode != .off, tint: mode.records ? Analog.recordRed : AltShell.playGreen.darker(0.2), width: 104, height: 30, corner: 6, whiteInk: true) {
-                HStack(spacing: 6) {
-                    Image(systemName: "point.topleft.down.to.point.bottomright.curvepath").font(.system(size: 11, weight: .semibold))
-                    Text(mode.rawValue).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
-                }
-            }
+            MixerAutomationFace(mode: mode, stripWidth: Self.width, inset: 10)
         }
         .accessibilityLabel("\(group.name) VCA automation, \(mode.rawValue)")
     }
