@@ -64,6 +64,7 @@ final class SharedState: @unchecked Sendable {
     let meters: AtomicFloats
     let waveIn: AtomicFloats     // peak going INTO the clipper per column (after Input, Drive, Gold)
     let waveOut: AtomicFloats    // output peak per column
+    let waveClipped: AtomicFloats // clip-stage output at the same hardest input peak (before Broil / Fire / Mix)
     let waveWrite: AtomicInt     // next column to write
     let waveTotal: AtomicInt     // columns written so far (never wraps; the screen scrolls by it), published
     let waveRate: AtomicFloat    // columns per second
@@ -126,6 +127,7 @@ final class SharedState: @unchecked Sendable {
         for m in [Meter.inLUFS, .outLUFS, .inLUFSM, .outLUFSM, .inLUFSI, .outLUFSI] { meters[m.rawValue] = -70 }
         waveIn = AtomicFloats(count: SharedState.waveColumns)
         waveOut = AtomicFloats(count: SharedState.waveColumns)
+        waveClipped = AtomicFloats(count: SharedState.waveColumns)
         waveWrite = AtomicInt(0)
         waveTotal = AtomicInt(0)
         waveRate = AtomicFloat(100)
@@ -142,7 +144,7 @@ final class SharedState: @unchecked Sendable {
 
     deinit {
         params.deallocate(); meters.deallocate()
-        waveIn.deallocate(); waveOut.deallocate()
+        waveIn.deallocate(); waveOut.deallocate(); waveClipped.deallocate()
         waveWrite.deallocate(); waveTotal.deallocate(); waveRate.deallocate(); power.deallocate(); loudnessReset.deallocate()
         for p in [scopeIn, scopeOut, clipIn, clipOut, meterInL, meterInR, meterOutL, meterOutR] { p.deallocate() }
         scopeClearedAt.deallocate()
@@ -534,6 +536,7 @@ final class ClipDSP: @unchecked Sendable {
     private var colCount = 0
     private var colIn: Float = 0, colOut: Float = 0
     private var colPre: Float = 0     // peak into the clipper, gathered in shape()
+    private var colClipped: Float = 0 // matching output of that hardest-hit sample
     private var lastPre: Float = 0    // the sample shape() just fed to the clipper
     private var lastPost: Float = 0   // and what the clipper made of it
 
@@ -945,9 +948,10 @@ final class ClipDSP: @unchecked Sendable {
                 let w = total % SharedState.waveColumns
                 shared.waveIn[w] = colIn
                 shared.waveOut[w] = colOut
+                shared.waveClipped[w] = colClipped
                 shared.waveWrite.value = (w + 1) % SharedState.waveColumns
                 shared.waveTotal.publish(total &+ 1)      // published last, after the column is filled
-                colIn = 0; colOut = 0; colPre = 0; colCount = 0
+                colIn = 0; colOut = 0; colPre = 0; colClipped = 0; colCount = 0
             }
         }
 
@@ -987,11 +991,11 @@ final class ClipDSP: @unchecked Sendable {
         var y = x
         if goldOn { y = Curves.red(y, ceiling: c, g: goldG, k: goldK) }
         let a = abs(y)
-        colPre = max(colPre, a)
         lastPre = y
         let pre = y
         y = Curves.clip(y, ceiling: c, knee: knee)
         lastPost = y
+        if a.isFinite && a >= colPre { colPre = a; colClipped = abs(y) }
         // CLIP: how much the clipper took off this very sample. Every curve keeps the sign and
         // leaves everything under its threshold exactly as it was (ratio 1, nothing divided);
         // where it bends, |out| is above zero, so the ratio is finite. NaN fails the test.

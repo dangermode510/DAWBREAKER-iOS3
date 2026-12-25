@@ -329,5 +329,20 @@ let worst = cpu(["ss.quality": 2, "ss.bc.on": 1, "ss.dither": 2, "ss.shape": 50,
 print(String(format: "  cpu   harness %.2f %%; SUPER SAMPLER defaults %.2f %%, everything on (ULTRA, 96 band pass + 96 low pass, all stages) %.2f %% of one core at 48 kHz", base, def, worst))
 line(def < 2 && worst < 2, String(format: "under 2 %% of one core: defaults %.2f %%, everything on %.2f %%", def, worst))
 
+
+// The native face uses a bounded separate DSP of its own, not a guessed staircase.
+do {
+    let preview = SuperSamplerPreview()
+    var v = S.ix.defaults
+    v[S.rate] = 2500; v[S.interp] = 0; v[S.recon] = 0; v[S.bcOn] = 1; v[S.bits] = 3
+    let low = preview.wave(values: v, sampleRate: fs)
+    let again = preview.wave(values: v, sampleRate: fs)
+    line(!low.output.isEmpty && low.output.count == low.input.count && low.output.allSatisfy(\.isFinite) &&
+         low.output == again.output, "native preview is bounded, finite and caches unchanged parameters")
+    v[S.bits] = 24; v[S.rate] = 96000; v[S.interp] = 2
+    let high = preview.wave(values: v, sampleRate: fs)
+    line(low.output != high.output, "native preview responds to real rate and bit-depth DSP settings")
+}
+
 print("supersampler: \(failures == 0 ? "pass" : "\(failures) FAILED")")
 exit(failures == 0 ? 0 : 1)

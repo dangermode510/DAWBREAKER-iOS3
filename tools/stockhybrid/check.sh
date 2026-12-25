@@ -27,7 +27,7 @@ check 'has UI/PlatinumFace.swift ".stockHybridPlate(palette.panel"' "PLATINUM SY
 
 # The stock Audio FX and MIDI FX are drawn by their approved faces (tools/pluginfaces); these
 # rules cover the instruments and the shared parts they still use.
-check 'has Stock/RedClipStock.swift "RedClipFaceSource(self)"' "the stock Red Clip window must open on its approved face"
+check 'has Stock/RedClipStock.swift "NativeRedClipFace(instance: self)" && has UI/NativeFaceView.swift "RedClipFaceSource(instance)"' "the stock Red Clip window must open on its native graph with its own parameters"
 check 'has UI/RackDrawerView.swift "RedClipPanelFace("' "500-series Red Clip art must be preserved"
 check 'has Stock/RedClipPanelFace.swift "ApprovedFaces.image("' "the printed Red Clip rack face must be unchanged"
 

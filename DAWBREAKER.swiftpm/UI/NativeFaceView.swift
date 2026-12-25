@@ -18,6 +18,7 @@ enum NativeFaces {
     static func design(_ name: String, sampleRate: Double) -> FaceDesign? {
         let n = name.uppercased()
         if n == "FINISHER" { return FinisherFace() }
+        if n == "SUPER SAMPLER" { return nativeSuperSamplerDesign(sampleRate: sampleRate) }
         if n == "PHANTOM" { return PhantomFace() }
         if n == "SHAPESHIFT" || n == "PITCHLINE" { return VoicePitchFace(shape: n == "SHAPESHIFT") }
         return UtilityFaces.make(n) ?? StereoFaces.make(n) ?? DynamicsFaces.make(n) ?? BandFaces.make(n) ?? DriveFaces.make(n, maths: driveMaths)
@@ -28,7 +29,7 @@ enum NativeFaces {
         let n = name.uppercased()
         return UtilityFaces.names.contains(n) || DynamicsFaces.names.contains(n) || SpectrumFaces.names.contains(n) || BandFaces.names.contains(n)
             || DriveFaces.names.contains(n) || StereoFaces.names.contains(n) || MeterFaces.names.contains(n)
-            || LaneFaces.names.contains(n) || DelayFaces.names.contains(n) || ["FINISHER", "PHANTOM", "SHAPESHIFT", "PITCHLINE"].contains(n)
+            || LaneFaces.names.contains(n) || DelayFaces.names.contains(n) || ["FINISHER", "PHANTOM", "SHAPESHIFT", "PITCHLINE", "SUPER SAMPLER"].contains(n)
     }
 
     /// The suite faces, which draw their own header in place of the window's title bar.
@@ -150,6 +151,20 @@ struct NativePrismFace: View {
             .background(Color(.sRGB, red: FaceTone.base.r, green: FaceTone.base.g, blue: FaceTone.base.b))
             .accessibilityElement(children: .contain)
             .accessibilityLabel(PrismEQStock.descriptor.displayName)
+    }
+}
+
+/// RED CLIP's native graph; its separate 500-series and standalone faces stay as they are.
+struct NativeRedClipFace: View {
+    @EnvironmentObject private var session: Session
+    @Environment(\.windowMover) private var mover
+    let instance: RedClipInstance
+
+    var body: some View {
+        NativeFaceRepresentable(make: { [instance] in RedClipFaceSource(instance) }, session: session, mover: mover)
+            .background(Color(.sRGB, red: FaceTone.base.r, green: FaceTone.base.g, blue: FaceTone.base.b))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(RedClipStock.descriptor.displayName)
     }
 }
 

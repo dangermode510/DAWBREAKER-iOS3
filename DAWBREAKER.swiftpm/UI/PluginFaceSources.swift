@@ -270,6 +270,11 @@ final class RedClipFaceSource: PluginFaceSource {
     let instance: RedClipInstance
     init(_ instance: RedClipInstance) { self.instance = instance }
 
+    func nativeDesign() -> FaceDesign? {
+        let history = RedClipNativeHistory(), shared = instance.face.shared
+        return RedClipNativeDesign { history.read(shared) }
+    }
+
     var faceName: String { RedClipStock.descriptor.displayName }
     var faceSpecs: [ParameterSpec] { Self.specs }
 
@@ -292,14 +297,23 @@ final class RedClipFaceSource: PluginFaceSource {
         guard s.id.rawValue.hasPrefix("redclip."), let n = Int(s.id.rawValue.dropFirst(8)) else { return nil }
         return Param(rawValue: n)
     }
-    func faceValue(_ s: ParameterSpec) -> Double { param(s).map { Double(instance.face.params[$0]) } ?? s.defaultValue }
-    /// RED CLIP keeps its own undo (edits close together are one step).
+    func faceValue(_ s: ParameterSpec) -> Double {
+        guard let p = param(s) else { return s.defaultValue }
+        if p == .dry || p == .wet { return Double(instance.face.params.mixerBinding(wet: p == .wet).wrappedValue) }
+        return Double(instance.face.params[p])
+    }
+    func faceText(_ id: String, _ value: Double) -> String? {
+        guard let i = Int(id.dropFirst("redclip.".count)), id.hasPrefix("redclip."), let p = Param(rawValue: i) else { return nil }
+        return RedClipStock.text(p, Float(value))
+    }
     func faceSet(_ s: ParameterSpec, _ v: Double) {
         guard let p = param(s) else { return }
-        instance.face.params[p] = Float(v)
+        if p == .dry || p == .wet { instance.face.params.mixerBinding(wet: p == .wet).wrappedValue = Float(v) }
+        else { instance.face.params[p] = Float(v) }
     }
-    func faceBegin() {}
-    func faceEnd() {}
+    func faceBegin() { instance.beginFaceGesture() }
+    func faceEnd() { instance.endFaceGesture() }
+    func faceResetAll() -> Bool { instance.resetNativeFace(); return true }
     /// MIDI learn and the shared memory can move a value without the store hearing it.
     func faceTick() { instance.face.params.syncFromShared() }
     func faceSlot(in session: Session) -> UUID? { session.engine.stockInstanceID(of: instance) }

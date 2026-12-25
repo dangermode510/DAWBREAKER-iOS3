@@ -31,9 +31,11 @@ grep -q 'PluginFaceDesigns.has(definition) { return AnyView(KitWebFace(instance:
 # PRISM EQ opens on its native face (tools/nativefaces/check.sh draws and drives it).
 grep -q 'AnyView(NativePrismFace(instance: self))' "$app/Stock/PrismEQStock.swift" \
     || { echo "FAIL: PRISM EQ doesn't open on its native face"; fail=1; }
-for f in "DownshiftStock:DownshiftFaceSource" "RedClipStock:RedClipFaceSource"; do
-    grep -q "AnyView(PluginWebFace(.*{ ${f#*:}(self) })" "$app/Stock/${f%:*}.swift" || { echo "FAIL: ${f%:*} doesn't open on its approved face"; fail=1; }
+for f in "DownshiftStock:NativeDownshiftFace" "RedClipStock:NativeRedClipFace"; do
+    grep -q "AnyView(${f#*:}(instance: self))" "$app/Stock/${f%:*}.swift" || { echo "FAIL: ${f%:*} doesn't open on its native face"; fail=1; }
 done
+grep -q 'n == "SUPER SAMPLER" { return nativeSuperSamplerDesign' "$app/UI/NativeFaceView.swift" \
+    || { echo "FAIL: SUPER SAMPLER doesn't open on its native face"; fail=1; }
 grep -q 'PluginWebFace(midiModule.displayName) { MidiFaceSource(' "$app/UI/PluginWindowView.swift" \
     || { echo "FAIL: the MIDI FX don't open on their approved faces"; fail=1; }
 if grep -rqE 'SpatialFXMockup|title: "CLASSIC"|"NEW FACE"|showClassic' "$app" --include=*.swift; then echo "FAIL: the old mock-up face or its CLASSIC / NEW FACE keys are back"; fail=1; fi

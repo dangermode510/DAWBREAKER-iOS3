@@ -20,12 +20,16 @@ extension Color {
 // slot. The face (FaceplateView + help bubbles + preset menu) opens in the plug-in window
 // exactly as it does in a DAW hosting the AUv3. POWER off passes audio through untouched.
 
-final class RedClipInstance: StockInstance {
+final class RedClipInstance: StockInstance, StockProjectState {
     let face: FaceModel
     let processor: RedClipProcessor
     private let readout = StockReadoutCoalescer()
     /// Learn MIDI: the control moved by hand (Stock/StockHostControl.swift).
     let touches = StockTouchCoalescer()
+    /// Native face edits now use the project-owned transaction, just like the other native FX.
+    var stateEdited: ((Data, StockEditPhase, String, [(ParameterID, Double)]) -> Void)?
+    private var synced: Data?
+    private var faceGesture = false
     var parameterReadout: ((String, String) -> Void)? {
         get { readout.output }
         set { readout.output = newValue }
@@ -36,9 +40,11 @@ final class RedClipInstance: StockInstance {
         processor = RedClipProcessor(face: face)
         let readout = self.readout
         let touches = self.touches
-        face.params.onChange = { p, v in
+        face.params.onChange = { [weak self] p, v in
             readout.report(RedClipStock.name(p), RedClipStock.text(p, v))
-            touches.report(ParameterID("redclip.\(p.rawValue)"))       // Learn MIDI
+            let id = ParameterID("redclip.\(p.rawValue)")
+            touches.report(id)       // Learn MIDI
+            self?.publishFaceEdit(label: "RED CLIP · " + RedClipStock.name(p), changes: [(id, Double(v))])
         }
     }
 
@@ -60,13 +66,57 @@ final class RedClipInstance: StockInstance {
             if let values = dict["params"] as? [Float] { face.params.restore(values) }
             else if let values = dict["params"] as? [Double] { face.params.restore(values.map { Float($0) }) }
             if let power = dict["power"] as? Bool { face.setPowered(power) }
+            synced = data
         }
     }
 
-    /// The approved face, drawn by its approved code (UI/PluginWebFace.swift). The 500-series
-    /// Red Clip panel and the Red Clip app keep their own art.
+    @MainActor private func publishFaceEdit(label: String, changes: [(ParameterID, Double)]) {
+        guard let data = stateData(), data != synced else { return }
+        synced = data
+        stateEdited?(data, faceGesture ? .changed : .discrete, label, changes)
+    }
+
+    @MainActor func beginFaceGesture() {
+        guard !faceGesture, let data = stateData() else { return }
+        faceGesture = true
+        synced = data
+        stateEdited?(data, .began, "RED CLIP", [])
+    }
+
+    @MainActor func endFaceGesture() {
+        guard faceGesture else { return }
+        faceGesture = false
+        if let data = stateData() {
+            synced = data
+            stateEdited?(data, .ended, "RED CLIP", [])
+        }
+    }
+
+    @MainActor func resetNativeFace() {
+        beginFaceGesture()
+        face.params.restore(Param.allCases.map(\.defaultValue))
+        publishFaceEdit(label: "Reset RED CLIP", changes: [])
+        endFaceGesture()
+    }
+
+    func projectStateChanged(_ data: Data?) {
+        guard data != synced else { return }
+        if let data { restore(data) }
+        else {
+            MainActor.assumeIsolated {
+                face.params.restore(Param.allCases.map(\.defaultValue))
+                face.setPowered(true)
+                synced = nil
+            }
+        }
+    }
+
+    // The existing host parameter map and its live shared-memory automation remain unchanged.
+    func automatedParameters(_ ids: Set<ParameterID>) {}
+
+    /// Native graph in the rack; the separate 500-series Red Clip panel keeps its own art.
     @MainActor func makeFace() -> AnyView {
-        AnyView(PluginWebFace(RedClipStock.descriptor.displayName) { RedClipFaceSource(self) })
+        AnyView(NativeRedClipFace(instance: self))
     }
 }
 

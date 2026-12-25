@@ -548,3 +548,73 @@ final class SuperSamplerDSP: KitEffectDSP {
     func process(_ block: StereoBlock, _ v: KitValues) { engine.process(block, v) }
     func meter(_ out: UnsafeMutablePointer<Float>) { engine.meter(out) }
 }
+
+// MARK: - A separate, silent UI probe of the actual DSP
+
+/// A bounded preview at the host sample rate. It has its own DSP state and cannot affect the
+/// playing instance. Only matching parameter values are processed, with an explicit test wave;
+/// unchanged redraws reuse the result. Called on the UI thread, never the audio callback.
+final class SuperSamplerPreview {
+    struct Wave {
+        let input: [Float]
+        let output: [Float]
+    }
+    private var key: [Double] = []
+    private var rate = 0.0
+    private var cached = Wave(input: [], output: [])
+
+    func wave(values: [Double], sampleRate: Double) -> Wave {
+        let fs = sampleRate.isFinite && sampleRate > 0 ? min(max(sampleRate, 8_000), 192_000) : 48_000
+        let defaults = SuperSampler.ix.defaults
+        let v = defaults.indices.map { i in
+            let spec = SuperSampler.params[i].spec
+            let value = i < values.count && values[i].isFinite ? values[i] : defaults[i]
+            return spec.clamped(value)
+        }
+        if key == v, rate == fs { return cached }
+        key = v; rate = fs
+
+        // Three-ish periods of a harmonic-rich probe, after the resampler and filters settle.
+        // Running in 256-frame blocks also exercises its normal quality-transition path.
+        let dsp = SuperSamplerDSP()
+        let block = 256
+        dsp.prepare(sampleRate: fs, maximumFrames: block)
+        let warm = Int(fs * 0.10), count = max(32, Int(fs * 0.025))
+        let total = warm + count
+        var input = [Float](), output = [Float]()
+        input.reserveCapacity(count); output.reserveCapacity(count)
+        var l = [Float](repeating: 0, count: block), r = l
+        func tone(_ i: Int) -> Float {
+            let phase = 2 * Double.pi * 110 * Double(i) / fs + 0.35
+            return Float(0.62 * sin(phase) + 0.20 * sin(2 * phase + 0.9) + 0.09 * sin(3 * phase + 2.1))
+        }
+        var offset = 0
+        while offset < total {
+            let n = min(block, total - offset)
+            for i in 0..<n {
+                let sample = tone(offset + i)
+                l[i] = sample; r[i] = sample
+            }
+            l.withUnsafeMutableBufferPointer { lp in
+                r.withUnsafeMutableBufferPointer { rp in
+                    v.withUnsafeBufferPointer { vp in
+                        dsp.process(StereoBlock(left: lp.baseAddress!, right: rp.baseAddress!, frames: n),
+                                    KitValues(base: vp.baseAddress!))
+                    }
+                }
+            }
+            // Account for the fixed host latency when drawing the dry reference.
+            for i in 0..<n where offset + i >= warm {
+                input.append(tone(offset + i - dsp.latencySamples))
+                output.append(l[i].isFinite ? l[i] : 0)
+            }
+            offset += n
+        }
+        // The visible path is bounded even at high sample rates. Keep all raw samples where
+        // practical; decimate only the preview (never the audio).
+        let stride = max(1, count / 1200)
+        let indices = Swift.stride(from: 0, to: input.count, by: stride)
+        cached = Wave(input: indices.map { input[$0] }, output: indices.map { output[$0] })
+        return cached
+    }
+}
