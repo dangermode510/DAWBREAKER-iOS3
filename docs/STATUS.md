@@ -8,6 +8,21 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-25): Mastering glass and arrangement clip colors
+
+- INSTA-MASTER listening/progress and final results use the same translucent painted frost
+  and rim as the app menus. The arrangement stays visible; Reduce Transparency or
+  Increased Contrast uses a solid card. All mastering and export actions are unchanged.
+- Active audio and MIDI clip fills are fully opaque; muted and playback-held clips keep
+  the transparent treatment. Bounced muted sources, clip colors, waveform and note previews
+  retain their existing behavior.
+
+## What changed (2026-12-24): Step Sequencer kit types
+
+- The kit dropdown restores Modern, Vintage (including Drum Machine Era) and Texture.
+  Previous and next cycle through the selected category. All Kits, User Kits, Imported
+  Folders and Favorites remain available. Patterns and existing samples are unchanged.
+
 ## What changed (2026-12-24): Mixer strip alignment
 
 - The compact automation mode button stays inset within its own track, return or VCA
