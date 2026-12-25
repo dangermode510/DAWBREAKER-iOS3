@@ -247,6 +247,52 @@ final class NativeFaceParams: FaceParams {
     }
 }
 
+/// VoiceOver/Switch Control see the controls the Metal scene actually draws, without
+/// inserting invisible hit-testing views over a graph. Keep each element's identity while
+/// its real value and frame change so accessibility focus isn't lost on every meter frame.
+private final class NativeFaceAccessElement: UIAccessibilityElement {
+    weak var host: NativeFaceHostView?
+    var target: NativeFaceEngine.AccessTarget
+
+    init(host: NativeFaceHostView, target: NativeFaceEngine.AccessTarget) {
+        self.host = host
+        self.target = target
+        super.init(accessibilityContainer: host)
+        isAccessibilityElement = true
+        update(target)
+    }
+
+    func update(_ target: NativeFaceEngine.AccessTarget) {
+        self.target = target
+        accessibilityLabel = target.label
+        accessibilityValue = target.value
+        accessibilityFrameInContainerSpace = target.rect
+        accessibilityTraits = target.adjustable ? .adjustable : .button
+        if target.adjustable, case .parameter(let id) = target.action {
+            accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Reset to default") { [weak self] _ in
+                guard let host = self?.host else { return false }
+                host.accessReset(id)
+                return true
+            }]
+        } else { accessibilityCustomActions = nil }
+    }
+
+    override func accessibilityActivate() -> Bool {
+        guard let host else { return false }
+        if target.adjustable { return false }
+        host.accessActivate(target.action)
+        return true
+    }
+
+    override func accessibilityIncrement() { adjust(1) }
+    override func accessibilityDecrement() { adjust(-1) }
+
+    private func adjust(_ by: Double) {
+        guard case .parameter(let id) = target.action else { return }
+        accessibilityValue = host?.accessAdjust(id, by: by)
+    }
+}
+
 final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
     private let source: PluginFaceSource
     private let engine: NativeFaceEngine
@@ -278,6 +324,61 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
     private var resting = false
     private var beat = 0, pace = 1
     private var menuKeys: [UIButton] = []
+    private var accessElements: [String: NativeFaceAccessElement] = [:]
+
+    /// Queried by UIKit, not by the display link. Reuse element identity and expose real menu
+    /// buttons alongside virtual controls; audio and idle redraw costs remain unchanged.
+    override var accessibilityElements: [Any]? {
+        get {
+            let targets = engine.accessTargets(bounds.size, params, texts: words.texts)
+            let active = Set(targets.map(\.key))
+            accessElements = accessElements.filter { active.contains($0.key) }
+            let virtual = targets.map { target -> NativeFaceAccessElement in
+                let element = accessElements[target.key] ?? NativeFaceAccessElement(host: self, target: target)
+                element.update(target)
+                accessElements[target.key] = element
+                return element
+            }
+            var items: [(CGRect, Any)] = virtual.map { ($0.accessibilityFrameInContainerSpace, $0) }
+            items += menuKeys.map { ($0.frame, $0) }
+            if let scope, !scope.isHidden, scope.isUserInteractionEnabled { items.append((scope.frame, scope)) }
+            return items.sorted {
+                let a = Int($0.0.midY / 10), b = Int($1.0.midY / 10)
+                return a == b ? $0.0.midX < $1.0.midX : a < b
+            }.map { $0.1 }
+        }
+        set { /* This container owns its dynamic elements. */ }
+    }
+
+    fileprivate func accessActivate(_ action: NativeFaceEngine.AccessTarget.Action) {
+        guard touching == 0 else { return }
+        params.refresh(source)
+        apply(engine.accessActivate(action, size: bounds.size, p: params))
+        // Open/close the real card immediately for a non-spatial action, then expose its
+        // controls. Don’t move focus on every parameter adjustment or analyzer frame.
+        engine.step(1)
+        dirty = true
+        redraw()
+        metal.layoutIfNeeded()
+        UIAccessibility.post(notification: .layoutChanged, argument: nil)
+    }
+
+    fileprivate func accessAdjust(_ id: String, by direction: Double) -> String {
+        guard touching == 0 else { return params.text(id) }
+        params.refresh(source)
+        if let spec = params.spec(id), spec.taper == .offThenLog,
+           direction > 0 && params.value(id) < spec.logFloor {
+            apply([.begin(id), .setValue(id, spec.logFloor), .end(id)])
+        } else {
+            apply(engine.accessAdjust(id, by: direction, p: params))
+        }
+        return params.text(id)
+    }
+
+    fileprivate func accessReset(_ id: String) {
+        guard touching == 0 else { return }
+        apply([.begin(id), .reset(id), .end(id)])
+    }
     private var menuKeyState: [NativeFaceEngine.MenuKey] = []
     private var menuChoiceValues: [Double] = []
     /// The live vectorscope, laid where the face asks (`FaceScene.scope`); kept while hidden, so
@@ -304,6 +405,9 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
         outBuf = .allocate(capacity: 2 * StereoFieldRing.capacity)
         super.init(frame: .zero)
         isMultipleTouchEnabled = false
+        isAccessibilityElement = false
+        metal.accessibilityElementsHidden = true
+        words.accessibilityElementsHidden = true
         clipsToBounds = true
         addSubview(metal)
         words.isUserInteractionEnabled = false
@@ -588,6 +692,7 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
     }
 
     private func apply(_ events: [FaceEvent]) {
+        var userParameters = Set<String>()
         for e in events {
             switch e {
             case .begin:
@@ -597,14 +702,19 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
                 if touching > 0 { touching -= 1; source.faceEnd() }
                 PluginKeyboard.mayHaveTaken()
             case .set(let id, let t):
+                userParameters.insert(id)
                 if let (spec, v) = params.take(id, norm: t) { source.faceSet(spec, v) }
             case .setValue(let id, let v):
+                userParameters.insert(id)
                 if let (spec, x) = params.take(id, value: v) { source.faceSet(spec, x) }
             case .setPair(let first, let a, let second, let b):
+                userParameters.insert(first)
+                userParameters.insert(second)
                 if let (sa, va) = params.take(first, value: a), let (sb, vb) = params.take(second, value: b) {
                     source.faceSetPair(sa, va, sb, vb)
                 }
             case .reset(let id):
+                userParameters.insert(id)
                 if let (spec, x) = params.take(id) { source.faceSet(spec, x) }
             case .undo:
                 session?.undo()
@@ -637,6 +747,7 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
                 break
             }
         }
+        engine.userMovedNode(parameters: userParameters)
         dirty = true
         redraw()
     }
@@ -683,6 +794,7 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
             b.frame = key.rect
             b.showsMenuAsPrimaryAction = true
             b.accessibilityLabel = key.label
+            if case .choice(let id) = key.kind { b.accessibilityValue = params.text(id) }
             b.menu = menu(for: key.kind)
             addSubview(b)
             return b

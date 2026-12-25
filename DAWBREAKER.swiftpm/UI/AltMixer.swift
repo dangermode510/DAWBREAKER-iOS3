@@ -10,6 +10,13 @@ import SwiftUI
 // VUs with PRE / POST, MASTER (fader, meter, level), MON (MONO, DIM, the monitor level).
 // Every control writes the same channel state as the track headers and the Fader window.
 
+enum MixerSectionFit {
+    static func inlineMinimum(stripWidth: CGFloat, masterWidth: CGFloat, vcaWidth: CGFloat) -> CGFloat {
+        // One complete strip with a scrollbar and edge insets, plus adjacent columns and gaps.
+        stripWidth + 36 + masterWidth + vcaWidth + (vcaWidth > 0 ? 20 : 10)
+    }
+}
+
 struct AltMixerView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
@@ -19,6 +26,8 @@ struct AltMixerView: View {
     @AppStorage(MIDIPreviewColors.mixerKey) private var multibandMIDI = true
     @AppStorage(MIDIPreviewColors.mixerAudioKey) private var multibandAudio = true
     @State private var swipeTargets = MixerSwipeTargets()
+    private enum CompactPage: Equatable { case strips, vcas, master }
+    @State private var compactPage: CompactPage = .strips
     static let stripWidth: CGFloat = MixerStripMetrics.width
     /// The folder bands over the strips (UI/MixerFolderRail.swift).
     static let rail = MixerRailStyle(level: 8, gap: 4, bridge: 0, inset: 8)
@@ -33,52 +42,160 @@ struct AltMixerView: View {
         let railHeight = AltMixerView.rail.height(depth: layout.depth)
         let master = session.project.master
         let masterRows = PluginSlotRows(midi: nil, audio: master.rack.quickLoaded.count + 1)
-        VStack(spacing: 0) {
-            header
-            GeometryReader { geo in
-                HStack(alignment: .top, spacing: 10) {
+        let vcas: [MixGroup] = returns ? [] : session.project.mixGroups.filter(\.vca)
+        let masterWidth = AltMasterSection.width + 12 + ShownScrollBar.room
+        let vcaWidth = vcas.isEmpty ? 0 : MixerVCAStrips.width(count: vcas.count) + 12 + ShownScrollBar.room
+        GeometryReader { viewport in
+            // A pinned master (plus VCAs) must not consume the entire strip viewport.
+            // Use one explicit page on narrow hosts instead of squeezing strips or clipping VUs.
+            let paged = viewport.size.width < MixerSectionFit.inlineMinimum(stripWidth: Self.stripWidth, masterWidth: masterWidth, vcaWidth: vcaWidth)
+            let activePage: CompactPage = compactPage == .vcas && vcas.isEmpty ? .strips : compactPage
+            VStack(spacing: 0) {
+                if paged || viewport.size.width < 880 {
+                    compactHeader(width: viewport.size.width, paged: paged, active: activePage, hasVCAs: !vcas.isEmpty)
+                } else {
+                    header
+                }
+                GeometryReader { geo in
                     let slotHeight = CGFloat(PluginSlotMetrics.standard.totalHeight(layout.slotRows)) + 10
                     let stripHeight = max(AltStrip.minimumHeight + slotHeight, geo.size.height - 12 - railHeight - ShownScrollBar.room)
-                    MixerStripScroller(layout: layout, stripWidth: AltMixerView.stripWidth, spacing: 0, alignment: .top,
-                                       rail: AltMixerView.rail, placeholderHeight: stripHeight) { s, meter in
-                        AltStrip(state: s, slotRows: layout.slotRows, hasClipRow: layout.hasClipRow, live: session.live(s.id), meter: meter,
-                                 swipeTargets: swipeTargets)
-                            .equatable()
-                            .frame(height: stripHeight)
-                    } empty: {
-                        Text(returns ? "No returns yet. + Add Track › Aux Return makes one." : "No tracks yet.")
-                            .font(.system(size: 15)).foregroundStyle(paletteWatch.textSecondary)
-                            .padding(30)
-                    }
-                    // The soft panel stays put behind the strips, the size of the view, and the
-                    // strips scroll across it inside its edge (never one soft shape as wide as
-                    // every strip, redrawn while the meters move).
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous).inset(by: 6))
-                    .background(
-                        NeuSurface(style: .raised, fill: paletteWatch.panel, corner: 12, depth: Neu.panelDepth)
-                            .padding(6)
-                    )
-                    // Groups with a VCA: their strips, before the master (UI/MixerVCAStrips.swift).
-                    let vcas: [MixGroup] = returns ? [] : session.project.mixGroups.filter(\.vca)
-                    if !vcas.isEmpty {
-                        MixerMasterScroll(railHeight: railHeight) {
-                            MixerVCAStrips(groups: vcas, height: stripHeight)
+                    let masterHeight = max(AltMasterSection.minimumHeight + CGFloat(PluginSlotMetrics.standard.totalHeight(masterRows)) + 10,
+                                           geo.size.height - 12 - railHeight - ShownScrollBar.room)
+                    HStack(alignment: .top, spacing: 10) {
+                        if !paged || activePage == .strips {
+                            MixerStripScroller(layout: layout, stripWidth: AltMixerView.stripWidth, spacing: 0, alignment: .top,
+                                               rail: AltMixerView.rail, placeholderHeight: stripHeight) { s, meter in
+                                AltStrip(state: s, slotRows: layout.slotRows, hasClipRow: layout.hasClipRow, live: session.live(s.id), meter: meter,
+                                         swipeTargets: swipeTargets)
+                                    .equatable()
+                                    .frame(height: stripHeight)
+                            } empty: {
+                                Text(returns ? "No returns yet. + Add Track › Aux Return makes one." : "No tracks yet.")
+                                    .font(.system(size: 15)).foregroundStyle(paletteWatch.textSecondary)
+                                    .padding(30)
+                            }
+                            // The panel stays put behind the scrollable, independently built strips.
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous).inset(by: 6))
+                            .background(
+                                NeuSurface(style: .raised, fill: paletteWatch.panel, corner: 12, depth: Neu.panelDepth)
+                                    .padding(6)
+                            )
                         }
-                        .frame(width: MixerVCAStrips.width(count: vcas.count) + 12 + ShownScrollBar.room)
+                        if !vcas.isEmpty && (!paged || activePage == .vcas) {
+                            let columnWidth = paged ? min(vcaWidth, max(0, geo.size.width)) : vcaWidth
+                            MixerMasterScroll(railHeight: railHeight) {
+                                MixerVCAStrips(groups: vcas, height: stripHeight,
+                                               availableWidth: max(0, columnWidth - 12 - ShownScrollBar.room))
+                            }
+                            .frame(width: columnWidth)
+                        }
+                        if !paged || activePage == .master {
+                            if paged && geo.size.width < masterWidth {
+                                // Preserve the calibrated master/VU artwork; pan its column rather
+                                // than scaling the controls until they're too small to use.
+                                ScrollView(.horizontal, showsIndicators: true) {
+                                    masterSection(master: master, rows: masterRows, railHeight: railHeight, height: masterHeight)
+                                        .frame(width: masterWidth, height: geo.size.height)
+                                }
+                            } else {
+                                masterSection(master: master, rows: masterRows, railHeight: railHeight, height: masterHeight)
+                                    .frame(width: masterWidth)
+                            }
+                        }
                     }
-                    MixerMasterScroll(railHeight: railHeight) {
-                        AltMasterSection(state: session.mixerStrip(master), slotRows: masterRows, monoCheck: session.monoCheck,
-                                         meterPoint: session.meterPoint, live: session.live(master.id), meter: clock.meter(master.id))
-                            .equatable()
-                            .frame(height: max(AltMasterSection.minimumHeight + CGFloat(PluginSlotMetrics.standard.totalHeight(masterRows)) + 10, geo.size.height - 12 - railHeight - ShownScrollBar.room))
-                    }
-                    .frame(width: AltMasterSection.width + 12 + ShownScrollBar.room)
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
                 }
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             }
         }
         .background(Hardware.workspace)
         .onAppear { clock.wake() }
+    }
+
+    private func masterSection(master: Track, rows: PluginSlotRows, railHeight: CGFloat, height: CGFloat) -> some View {
+        MixerMasterScroll(railHeight: railHeight) {
+            AltMasterSection(state: session.mixerStrip(master), slotRows: rows, monoCheck: session.monoCheck,
+                             meterPoint: session.meterPoint, live: session.live(master.id), meter: clock.meter(master.id))
+                .equatable()
+                .frame(height: height)
+        }
+    }
+
+    private func compactHeader(width: CGFloat, paged: Bool, active: CompactPage, hasVCAs: Bool) -> some View {
+        let current = paged && active == .master ? "Master" : (paged && active == .vcas ? "VCAs" : tab)
+        let symbol = current == "Master" ? "speaker.wave.2" : (current == "Returns" ? "arrow.triangle.branch" : "slider.horizontal.3")
+        return HStack(spacing: 4) {
+            // This page picker and Add remain pinned. All other existing header actions may
+            // scroll sideways; they never push either of the primary keys beyond the viewport.
+            Menu {
+                Button { tab = "Tracks"; compactPage = .strips } label: {
+                    Label("Tracks", systemImage: current == "Tracks" ? "checkmark" : "slider.horizontal.3")
+                }
+                Button { tab = "Returns"; compactPage = .strips } label: {
+                    Label("Returns", systemImage: current == "Returns" ? "checkmark" : "arrow.triangle.branch")
+                }
+                if paged {
+                    if hasVCAs {
+                        Button { compactPage = .vcas } label: {
+                            Label("VCAs", systemImage: current == "VCAs" ? "checkmark" : "slider.horizontal.3")
+                        }
+                    }
+                    Button { compactPage = .master } label: {
+                        Label("Master", systemImage: current == "Master" ? "checkmark" : "speaker.wave.2")
+                    }
+                }
+            } label: {
+                AltKeyFace(lit: true, width: width < 340 ? 44 : nil, height: 44) {
+                    HStack(spacing: 4) {
+                        Image(systemName: symbol).font(.system(size: 16, weight: .semibold))
+                        if width >= 340 { Text(current).font(.system(size: ShellType.body, weight: .medium)) }
+                    }
+                }
+            }
+            .accessibilityLabel("Mixer section")
+            .accessibilityValue(current)
+            ScrollView(.horizontal, showsIndicators: true) {
+                HStack(spacing: 8) {
+                    HelpButton(window: "Mixer")
+                    MixGroupsKey()
+                    MixSnapshotsMenu()
+                    previewMenu
+                }
+                .padding(.horizontal, 4)
+            }
+            addTrackMenu(compact: true)
+        }
+        .padding(.horizontal, 6)
+        .frame(height: 58)
+    }
+
+    private var previewMenu: some View {
+        Menu {
+            Toggle("Multiband MIDI Previews", isOn: $multibandMIDI)
+            Toggle("Multiband Audio Previews", isOn: $multibandAudio)
+        } label: {
+            AltKeyFace(height: 40) {
+                Image(systemName: "paintpalette")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle((multibandMIDI || multibandAudio) ? Hardware.accent : Hardware.textSecondary)
+            }
+        }
+        .accessibilityLabel("Mixer clip preview options")
+    }
+
+    private func addTrackMenu(compact: Bool = false) -> some View {
+        Menu {
+            Button { session.addTrack(kind: .audio); if compact { tab = "Tracks" }; compactPage = .strips } label: { Label("Audio Track", systemImage: "waveform") }
+            Button { session.addTrack(kind: .midi); if compact { tab = "Tracks" }; compactPage = .strips } label: { Label("MIDI Track", systemImage: "pianokeys") }
+            Button { session.addSendBus(); tab = "Returns"; compactPage = .strips } label: { Label("Aux Return", systemImage: "arrow.triangle.branch") }
+        } label: {
+            AltKeyFace(width: compact ? 44 : nil, height: compact ? 44 : 40) {
+                HStack(spacing: 8) {
+                    Image(systemName: "plus").font(.system(size: 17, weight: .medium))
+                    if !compact { Text("Add Track").font(.system(size: 16, weight: .medium)) }
+                }
+            }
+        }
+        .accessibilityLabel("Add Track")
     }
 
     private var header: some View {
@@ -91,30 +208,8 @@ struct AltMixerView: View {
             // Mixer groups (links and VCA faders) and saved mixes (Model/MixGroups.swift).
             MixGroupsKey()
             MixSnapshotsMenu()
-            Menu {
-                Toggle("Multiband MIDI Previews", isOn: $multibandMIDI)
-                Toggle("Multiband Audio Previews", isOn: $multibandAudio)
-            } label: {
-                AltKeyFace(height: 40) {
-                    Image(systemName: "paintpalette")
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle((multibandMIDI || multibandAudio) ? Hardware.accent : Hardware.textSecondary)
-                }
-            }
-            .accessibilityLabel("Mixer clip preview options")
-            Menu {
-                Button { session.addTrack(kind: .audio) } label: { Label("Audio Track", systemImage: "waveform") }
-                Button { session.addTrack(kind: .midi) } label: { Label("MIDI Track", systemImage: "pianokeys") }
-                Button { session.addSendBus(); tab = "Returns" } label: { Label("Aux Return", systemImage: "arrow.triangle.branch") }
-            } label: {
-                AltKeyFace(height: 40) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "plus").font(.system(size: 17, weight: .medium))
-                        Text("Add Track").font(.system(size: 16, weight: .medium))
-                    }
-                }
-            }
-            .accessibilityLabel("Add Track")
+            previewMenu
+            addTrackMenu()
         }
         .padding(.horizontal, 16)
         .frame(height: 58)
@@ -126,7 +221,11 @@ struct AltMixerView: View {
 private struct AltStrip: View, Equatable {
     /// Four controls fit the compact strip without widening its layout.
     static let keyWidth: CGFloat = 23
-    static let minimumHeight: CGFloat = 670
+    static let keyHeight: CGFloat = 36
+    static let keyTouchHeight: CGFloat = 44
+    // The touch width fills one fourth of the inset strip, never a neighbouring switch.
+    static var keyTouchWidth: CGFloat { MixerStripMetrics.switchTouchWidth }
+    static let minimumHeight: CGFloat = 678
     let state: MixerStripState
     /// The MIDI FX / instrument / Audio FX slot rows every strip in this mixer shows.
     let slotRows: PluginSlotRows
@@ -176,6 +275,16 @@ private struct AltStrip: View, Equatable {
                     Group {
                         if live.immersivePlaced {
                             ImmersivePuck(channelID: id, live: live, size: 46)
+                        } else if live.panMode == .stereoPan {
+                            FaderStereoPan(
+                                pan: Binding(get: { live.pan }, set: { session.setPan(id, $0) }),
+                                width: Binding(get: { live.stereoWidth }, set: { session.setStereoWidth(id, $0) }),
+                                showsReadout: false,
+                                modulation: FaceModulation(session: session, channel: id, target: .pan),
+                                onBegin: { session.beginGesture() },
+                                onEnd: { session.endGesture(label: "Stereo Pan") }
+                            )
+                            .id(id)
                         } else {
                             ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(id, $0 * 2 - 1) }),
                                       color: paletteWatch.control, size: CGFloat(HeaderMixKnobFit.standard), onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
@@ -186,31 +295,48 @@ private struct AltStrip: View, Equatable {
                         }
                     }
                     .frame(height: MixerStripMetrics.panHeight)
-                    HStack { Text("L"); Spacer(); Text("R") }
-                        .font(.system(size: 14, weight: .medium)).foregroundStyle(paletteWatch.textPrimary).frame(width: 96)
+                    HStack {
+                        if live.panMode == .stereoPan && !live.immersivePlaced {
+                            Text(PanReadout.text(live.pan))
+                            Spacer(minLength: 4)
+                            Text("\(Int((FaderStereoPanArc.clampedWidth(live.stereoWidth) * 100).rounded()))%")
+                        } else {
+                            Text("L")
+                            Spacer()
+                            Text("R")
+                        }
+                    }
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(paletteWatch.textPrimary)
+                    .lineLimit(1).frame(width: 96)
+                    .accessibilityHidden(true) // the panner itself exposes both adjustable values
                 }
             }
             automationMenu
             // M S I R: four equal places on every strip (an empty place where a channel has no I
             // or R), so the keys line up across the mixer.
-            HStack(spacing: 4) {
-                key("M", on: state.mute, color: Analog.audioBlue, name: "Mute") {
+            HStack(spacing: 0) {
+                key("M", on: state.mute, color: Analog.audioBlue, name: "Mute",
+                    implicitMute: state.implicitMute && !state.mute) {
                     if session.switchTapAllowed(id, kind: .mute) { session.setMute(id, !state.mute) }
                 }
-                    .implicitMute(state.implicitMute && !state.mute, color: Analog.audioBlue, corner: AltShell.corner)
                     .mixerSwitchSwipe(.mute, channel: id, targets: swipeTargets)
                     .momentaryHold(.mute, channel: id)
-                key("S", on: state.solo, color: Analog.vocalAmber, name: "Solo") {
+                key("S", on: state.solo, color: Analog.vocalAmber, name: "Solo",
+                    soloSafe: state.soloSafe) {
                     if session.switchTapAllowed(id, kind: .solo) { session.pressSolo(id) }
                 }
-                    .soloSafeMark(state.soloSafe, color: paletteWatch.textPrimary)
                     .mixerSwitchSwipe(.solo, channel: id, targets: swipeTargets)
                     .momentaryHold(.solo, channel: id)
                 if state.hasMonitorKey {
                     MonitorKeyAlt(channelID: id, name: state.name, state: state.monitorKey, hold: state.monitorHold,
-                                  width: AltStrip.keyWidth, height: 36, corner: AltShell.corner, fontSize: 16)
+                                  width: AltStrip.keyWidth, height: AltStrip.keyHeight,
+                                  corner: AltShell.corner, fontSize: 16,
+                                  touchHeight: AltStrip.keyTouchHeight, touchWidth: AltStrip.keyTouchWidth)
+                        .frame(width: AltStrip.keyTouchWidth, height: AltStrip.keyTouchHeight)
                 } else {
-                    Color.clear.frame(width: AltStrip.keyWidth, height: 36)
+                    Color.clear.frame(width: AltStrip.keyTouchWidth, height: AltStrip.keyTouchHeight)
+                        .allowsHitTesting(false).accessibilityHidden(true)
                 }
                 if state.hasRecordKey {
                     key("R", on: state.armed, color: Analog.recordRed, name: "Record arm") {
@@ -218,7 +344,8 @@ private struct AltStrip: View, Equatable {
                     }
                         .mixerSwitchSwipe(.arm, channel: id, targets: swipeTargets)
                 } else {
-                    Color.clear.frame(width: AltStrip.keyWidth, height: 36)
+                    Color.clear.frame(width: AltStrip.keyTouchWidth, height: AltStrip.keyTouchHeight)
+                        .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
             HStack(alignment: .top, spacing: 8) {
@@ -348,16 +475,24 @@ private struct AltStrip: View, Equatable {
         }
     }
 
-    private func key(_ t: String, on: Bool, color: Color, name: String, action: @escaping () -> Void) -> some View {
+    private func key(_ t: String, on: Bool, color: Color, name: String,
+                     implicitMute: Bool = false, soloSafe: Bool = false,
+                     action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            AltKeyFace(lit: on, tint: color, width: AltStrip.keyWidth, height: 36, whiteInk: true) {
+            AltKeyFace(lit: on, tint: color, width: AltStrip.keyWidth, height: AltStrip.keyHeight, whiteInk: true) {
                 Text(t).font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(on ? SwitchInk.on(color) : paletteWatch.textPrimary)
             }
+            // Keep lamp artwork at its original dimensions; fill only the allocated cell.
+            .implicitMute(implicitMute, color: color, corner: AltShell.corner)
+            .soloSafeMark(soloSafe, color: paletteWatch.textPrimary)
+            .frame(width: AltStrip.keyTouchWidth, height: AltStrip.keyTouchHeight)
+            .contentShape(Rectangle())
         }
         .shellKeyPress()
-        .accessibilityLabel(name)
-        .accessibilityValue(on ? "On" : "Off")
+        .accessibilityLabel("\(name), \(state.name)")
+        .accessibilityValue(implicitMute ? "Silenced by solo" : (on ? "On" : "Off"))
+        .accessibilityHint(soloSafe ? "Solo Safe" : "")
     }
 }
 

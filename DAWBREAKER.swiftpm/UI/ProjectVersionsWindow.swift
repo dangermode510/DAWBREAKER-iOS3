@@ -15,13 +15,14 @@ struct ProjectVersionsWindow: View {
     @State private var opening: ProjectVersion? = nil
 
     var body: some View {
-        PaletteModalCard {
-            VStack(alignment: .leading, spacing: 14) {
+        PaletteModalCard(preferredWidth: 568) { bounds in
+            VStack(alignment: .leading, spacing: bounds.short ? 6 : 14) {
                 HStack {
                     Text("VERSIONS").font(Hardware.label(13)).kerning(2).foregroundStyle(Hardware.textPrimary)
                     Spacer()
                     Text(session.project.name).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
                 }
+                .layoutPriority(1)
                 let named = versions.filter { !$0.isBackup }, backups = versions.filter(\.isBackup)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
@@ -36,6 +37,7 @@ struct ProjectVersionsWindow: View {
                     }
                 }
                 .frame(maxHeight: 420)
+                .environment(\.compactSettingsRows, bounds.contentWidth < 520)
                 HStack {
                     Button("Save Version…") { isPresented = false; session.savingVersion = true }
                         .font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
@@ -50,8 +52,8 @@ struct ProjectVersionsWindow: View {
                         .buttonStyle(.plain)
                         .keyboardShortcut(.defaultAction)
                 }
+                .layoutPriority(1)
             }
-            .frame(width: 520)
         }
         .onAppear { versions = session.projectVersions() }
         .alert("Open this version?", isPresented: Binding(get: { opening != nil }, set: { if !$0 { opening = nil } })) {

@@ -14,6 +14,25 @@ import UIKit
 // While Quick Track shows the aux of a tapped send, its source send gain gets a second fader.
 // The two faders share the same travel height; the return channel volume is not changed.
 
+/// Reserve the continuous fader gesture and pinned level readout before giving the header space.
+/// In compact heights all header controls remain accessible by scrolling the header only.
+enum FaderDockHeightFit {
+    static let fullMinimum: CGFloat = 570
+    static let compactOverhead: CGFloat = 46 // 2×4pt gaps, bottom margins 8, labelled readout 30
+    static let preferredFaderHeight: CGFloat = 126 // 26pt cap + 100pt continuous travel
+    static let minimumHeaderHeight: CGFloat = 44
+
+    static func headerHeight(_ height: CGFloat) -> CGFloat {
+        let available = max(0, height - compactOverhead)
+        return min(max(0, available - 44),
+                   max(minimumHeaderHeight, available - preferredFaderHeight))
+    }
+
+    static func compactFaderHeight(_ height: CGFloat) -> CGFloat {
+        max(0, height - compactOverhead - headerHeight(height))
+    }
+}
+
 struct FaderDock: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
@@ -51,36 +70,52 @@ struct FaderDock: View {
         private var width: CGFloat { FaderDockStrips.stripWidth }
 
         var body: some View {
-            VStack(spacing: 8) {
-                // Both fader tracks start under the same measured header and end together.
-                HStack(alignment: .top, spacing: 0) {
-                    trackHeader.frame(width: width)
-                    if let aux = sendAux { sendHeader(aux).frame(width: width) }
-                }
-                HStack(spacing: 0) {
-                    DockFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(channelID, decibels: $0) }), meter: meter,
-                              onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
-                        .frame(width: width)
-                    if let aux = sendAux {
-                        DockFader(decibels: Binding(
-                            get: { FaderDockStrips.sendDecibels(sendLevel(aux)) },
-                            set: { session.setFaderDockSend(source: channelID, aux: aux, decibels: $0) }), meter: nil, maximumDecibels: 0, resetDecibels: -120,
-                                  controlName: "Send level to \(session.project.track(aux)?.name ?? "aux")",
-                                  onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Send") })
-                            .frame(width: width)
-                            .id(aux)
+            GeometryReader { geo in
+                let compact = geo.size.height < FaderDockHeightFit.fullMinimum
+                VStack(spacing: compact ? 4 : 8) {
+                    // The two faders share a single header viewport so both still start and
+                    // end together, even when the routing/monitoring/clip controls scroll.
+                    if compact {
+                        let visibleHeader = FaderDockHeightFit.headerHeight(geo.size.height)
+                        ScrollView(.vertical, showsIndicators: true) {
+                            headers(viewport: visibleHeader)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .coordinateSpace(name: "FaderDockHeader")
+                        .frame(height: visibleHeader)
+                        .accessibilityHint("Scroll for routing, pan, input monitoring and clip preview")
+                    } else {
+                        headers()
                     }
-                }
-                .padding(.bottom, 4)
-                HStack(spacing: 0) {
-                    levelReadout(StripLevel.text(live.faderDecibels) + " dB", tint: Analog.cream)
-                        .frame(width: width)
-                    if let aux = sendAux {
-                        levelReadout(SendLevel.text(sendLevel(aux)), tint: Hardware.capBlue)
+                    HStack(spacing: 0) {
+                        DockFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(channelID, decibels: $0) }), meter: meter,
+                                  controlName: "\(live.name) volume",
+                                  onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
                             .frame(width: width)
+                        if let aux = sendAux {
+                            DockFader(decibels: Binding(
+                                get: { FaderDockStrips.sendDecibels(sendLevel(aux)) },
+                                set: { session.setFaderDockSend(source: channelID, aux: aux, decibels: $0) }), meter: nil, maximumDecibels: 0, resetDecibels: -120,
+                                      controlName: "Send level to \(session.project.track(aux)?.name ?? "aux")",
+                                      onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Send") })
+                                .frame(width: width)
+                                .id(aux)
+                        }
                     }
+                    .padding(.bottom, 4)
+                    HStack(spacing: 0) {
+                        levelReadout(StripLevel.text(live.faderDecibels) + " dB", tint: Analog.cream,
+                                     label: compact ? "TRACK" : nil)
+                            .frame(width: width)
+                        if let aux = sendAux {
+                            levelReadout(SendLevel.text(sendLevel(aux)), tint: Hardware.capBlue,
+                                         label: compact ? "SEND" : nil)
+                                .frame(width: width)
+                        }
+                    }
+                    .padding(.bottom, compact ? 4 : 14)
                 }
-                .padding(.bottom, 14)
+                .frame(maxHeight: .infinity)
             }
             .frame(width: FaderDockStrips.width(withAux: sendAux != nil))
             .overlay(alignment: .leading) {
@@ -91,7 +126,14 @@ struct FaderDock: View {
             }
         }
 
-        private var trackHeader: some View {
+        private func headers(viewport: CGFloat? = nil) -> some View {
+            HStack(alignment: .top, spacing: 0) {
+                trackHeader(viewport: viewport).frame(width: width)
+                if let aux = sendAux { sendHeader(aux).frame(width: width) }
+            }
+        }
+
+        private func trackHeader(viewport: CGFloat?) -> some View {
             VStack(spacing: 8) {
                 // Options: the channel's routing (Output, Bus, Pan Options, Sub Master Fader,
                 // Remove Output Assignment), the channel strip menu.
@@ -108,15 +150,21 @@ struct FaderDock: View {
                         .paletteScene(background: false)   // the menu draws its own glass
                 }
                 .padding(.top, 14)
-                Text(live.name).font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.creamInk).lineLimit(1).frame(width: 56)
+                Text(live.name).font(.system(size: ShellType.caption, weight: .bold))
+                    .foregroundStyle(Hardware.creamInk).lineLimit(1).frame(width: 56)
+                    .accessibilityLabel(live.name)
                 Button { session.pressSolo(channelID) } label: {
                     IlluminatedKey(title: "S", lit: live.solo, litColor: Analog.vocalAmber, width: 40, height: 34, dark: false)
                         .soloSafeMark(live.soloSafe, color: Hardware.creamInk)
                 }.buttonStyle(.plain)
+                .accessibilityLabel("Solo, \(live.name)")
+                .accessibilityValue(live.solo ? "On" : "Off")
                 Button { session.setMute(channelID, !live.mute) } label: {
                     IlluminatedKey(title: "M", lit: live.mute, litColor: Analog.audioBlue, width: 40, height: 34, dark: false)
                         .implicitMute(live.implicitMute && !live.mute, color: Analog.audioBlue, corner: 4)
                 }.buttonStyle(.plain)
+                .accessibilityLabel("Mute, \(live.name)")
+                .accessibilityValue(live.mute ? "On" : (live.implicitMute ? "Silenced by solo" : "Off"))
                 // I: input monitoring (audio tracks), the same key as the headers and mixer strips.
                 if let t = session.project.track(channelID), t.kind == .audio, t.stackKind == nil {
                     MonitorKeyLamp(channelID: channelID, name: t.name, state: session.monitorKeyState(t), hold: session.monitorHold, width: 40, height: 34)
@@ -147,11 +195,12 @@ struct FaderDock: View {
                     Button { session.select(channelID); session.toggleRecord() } label: {
                         IlluminatedKey(title: "R", lit: live.armed, litColor: Analog.recordRed, width: 40, height: 28)
                     }.buttonStyle(.plain)
+                    .accessibilityLabel("Record arm, \(live.name)")
+                    .accessibilityValue(live.armed ? "On" : "Off")
                 }
                 // The selected clip's moving waveform, then the peak indicator / clip light,
                 // centred over the fader: each in its own box, nothing laid over the fader.
-                DockScopeView(channelID: channelID)
-                DockPeakLight(meter: meter)
+                FaderHeaderPreview(channelID: channelID, meter: meter, viewport: viewport)
             }
         }
 
@@ -168,7 +217,7 @@ struct FaderDock: View {
                         .lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center)
                         .frame(width: 56).accessibilityLabel("Send to \(bus.name)")
                     SendModeButton(channelID: channelID, bus: i, mode: source.sendMode(i), size: 15, hit: 32)
-                    Text(source.sendMode(i).title).font(.system(size: 8)).foregroundStyle(Hardware.textSecondary)
+                    Text(source.sendMode(i).title).font(.system(size: ShellType.small)).foregroundStyle(Hardware.textSecondary)
                         .lineLimit(2).multilineTextAlignment(.center).frame(width: 56)
                 }
             }
@@ -180,12 +229,53 @@ struct FaderDock: View {
             return live.sends[i]
         }
 
-        private func levelReadout(_ text: String, tint: Color) -> some View {
-            Text(text).font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.8)
-                .frame(width: 50, height: 18).background(RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(0.09)))
+        private func levelReadout(_ text: String, tint: Color, label: String? = nil) -> some View {
+            VStack(spacing: 1) {
+                if let label {
+                    Text(label).font(.system(size: ShellType.caption, weight: .semibold))
+                        .foregroundStyle(tint).frame(height: 11)
+                }
+                Text(text).font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.8)
+                    .frame(width: 50, height: 18)
+                    .background(RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(0.09)))
+            }
+            .accessibilityHidden(true) // the faders expose the same values and adjustable actions
         }
 
+    }
+}
+
+/// Preserve the clip preview and peak indicator while the compact header scrolls. When they
+/// are entirely outside that viewport, do not keep a display-clock or meter observer mounted.
+private struct FaderHeaderPreview: View {
+    let channelID: UUID
+    let meter: ChannelMeter
+    let viewport: CGFloat?
+
+    // DockScopeView's 44pt canvas + 11pt label + 2pt gap, then the 18pt peak with 8pt spacing.
+    private let height: CGFloat = 83
+
+    var body: some View {
+        if let viewport {
+            GeometryReader { geo in
+                let frame = geo.frame(in: .named("FaderDockHeader"))
+                if frame.maxY > 0 && frame.minY < viewport {
+                    preview
+                } else {
+                    Color.clear.accessibilityHidden(true)
+                }
+            }.frame(width: 56, height: height)
+        } else {
+            preview
+        }
+    }
+
+    private var preview: some View {
+        VStack(spacing: 8) {
+            DockScopeView(channelID: channelID)
+            DockPeakLight(meter: meter)
+        }
     }
 }
 
@@ -350,11 +440,16 @@ struct FaderStereoPanDrag {
     }
 }
 
-private struct FaderStereoPan: View {
+/// One control shared by the Fader Dock and mixer. Modulation remains a separate, live
+/// overlay for the mixer; the green base arc always depicts the actual pan endpoints.
+struct FaderStereoPan: View {
     @Binding var pan: Double
     @Binding var width: Double
+    var showsReadout = true
+    var modulation: FaceModulation? = nil
     let onBegin: () -> Void
     let onEnd: () -> Void
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @State private var drag: FaderStereoPanDrag?
     @State private var touchStart: CGPoint?
     @State private var lastTap = Date.distantPast
@@ -362,26 +457,45 @@ private struct FaderStereoPan: View {
     private let diameter = CGFloat(HeaderMixKnobFit.standard)
     private var widthText: String { "\(Int((FaderStereoPanArc.clampedWidth(width) * 100).rounded()))%" }
 
+    init(pan: Binding<Double>, width: Binding<Double>, showsReadout: Bool = true,
+         modulation: FaceModulation? = nil, onBegin: @escaping () -> Void, onEnd: @escaping () -> Void) {
+        _pan = pan
+        _width = width
+        self.showsReadout = showsReadout
+        self.modulation = modulation
+        self.onBegin = onBegin
+        self.onEnd = onEnd
+    }
+
     var body: some View {
         VStack(spacing: 8) {
             VirtualKnobDial(normalized: FaderStereoPanArc.normalized(pan), origin: 0.5,
                             cap: Color(red: 0.78, green: 0.78, blue: 0.76), fill: PanArc.green,
                             diameter: diameter, turning: drag?.axis != nil,
                             stereoRange: FaderStereoPanArc.bounds(pan: pan, width: width))
+                .overlay {
+                    if let m = modulation {
+                        ModulationRing(session: m.session, channel: m.channel, target: m.target,
+                                       diameter: diameter, tint: paletteWatch.accent)
+                    }
+                }
                 .contentShape(Rectangle())
                 .cursorZone(.pan)
                 .gesture(gesture)
+                .modifier(KnobModulation(modulation: modulation))
 
-            // Both values stay readable without an extra knob or a second row of controls.
-            HStack(spacing: 4) {
-                Text(PanReadout.text(pan))
-                Text(widthText)
+            // The mixer supplies its own value line to keep every strip aligned.
+            if showsReadout {
+                HStack(spacing: 4) {
+                    Text(PanReadout.text(pan))
+                    Text(widthText)
+                }
+                .font(.system(size: ShellType.caption, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Analog.engraving)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(width: 56)
             }
-            .font(.system(size: 8, weight: .semibold, design: .monospaced))
-            .foregroundStyle(Analog.engraving)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .frame(width: 56)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Stereo Pan")

@@ -26,33 +26,47 @@ struct ImmersiveWindow: View {
     }
 
     var body: some View {
-        PaletteModalCard {
-            VStack(alignment: .leading, spacing: 14) {
-                header
-                HStack(alignment: .top, spacing: 18) {
-                    ImmersiveRoomView(channels: placed, selected: channelID) { session.immersiveChannelID = $0 }
-                        .frame(width: 340, height: 340)
-                    channelControls.frame(width: 330)
+        PaletteModalCard(preferredWidth: 738) { bounds in
+            let compact = bounds.contentWidth < 688
+            VStack(alignment: .leading, spacing: bounds.short ? 6 : 14) {
+                header(compact: compact)
+                    .layoutPriority(1)
+                ModalScrollBody {
+                    VStack(alignment: .leading, spacing: 14) {
+                        let roomSide = min(340, bounds.contentWidth,
+                                           max(110, bounds.contentHeight - 70))
+                        let axesWidth = min(330, bounds.contentWidth)
+                        let layout = compact ? AnyLayout(VStackLayout(alignment: .leading, spacing: 18)) :
+                                               AnyLayout(HStackLayout(alignment: .top, spacing: 18))
+                        layout {
+                            ImmersiveRoomView(channels: placed, selected: channelID) { session.immersiveChannelID = $0 }
+                                .frame(width: roomSide, height: roomSide)
+                            channelControls(width: axesWidth).frame(width: axesWidth)
+                        }
+                        monitoring
+                        ImmersiveMetersView(compact: compact)
+                    }
                 }
-                monitoring
-                ImmersiveMetersView()
             }
-            .frame(width: 690)
         }
     }
 
     // MARK: Header
 
-    private var header: some View {
-        HStack(spacing: 12) {
+    private func header(compact: Bool) -> some View {
+        HStack(spacing: compact ? 6 : 12) {
             Text("IMMERSIVE").font(Hardware.label(13)).kerning(2).foregroundStyle(Hardware.textPrimary)
-            Text("7.1.2 BED + OBJECTS").font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .foregroundStyle(Hardware.textSecondary)
+            if !compact {
+                Text("7.1.2 BED + OBJECTS").font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Hardware.textSecondary)
+            }
             Spacer()
             let objects = session.project.immersiveObjectCount
             Text("OBJECTS \(objects) / \(ImmersiveChannels.maxObjects)")
                 .font(.system(size: 12, weight: .semibold, design: .monospaced))
                 .foregroundStyle(objects >= ImmersiveChannels.maxObjects ? Analog.recordRed : Hardware.textSecondary)
+                .lineLimit(1)
+                .accessibilityLabel("Objects \(objects) of \(ImmersiveChannels.maxObjects)")
             Menu {
                 Button("Reset All 3D Positions") { session.resetAllImmersive() }
                 Button("Turn Off Immersive Mix") { session.setImmersive(false) }
@@ -73,7 +87,7 @@ struct ImmersiveWindow: View {
 
     // MARK: The selected channel
 
-    @ViewBuilder private var channelControls: some View {
+    @ViewBuilder private func channelControls(width: CGFloat) -> some View {
         if let id = channelID, let track = session.project.track(id), session.project.isImmersivePlaced(id) {
             let p = track.immersive
             VStack(alignment: .leading, spacing: 12) {
@@ -83,7 +97,7 @@ struct ImmersiveWindow: View {
                                    label: { session.project.track($0)?.name ?? "Channel" }) { session.immersiveChannelID = $0 }
                     Spacer()
                 }
-                SettingsSegments(options: ImmersiveRole.allCases.map(\.label), selected: p.role.label, width: 330) { label in
+                SettingsSegments(options: ImmersiveRole.allCases.map(\.label), selected: p.role.label, width: width) { label in
                     if let r = ImmersiveRole.allCases.first(where: { $0.label == label }) { session.setImmersiveRole(id, r) }
                 }
                 Text(p.role == .object
@@ -91,7 +105,7 @@ struct ImmersiveWindow: View {
                      : "Mixed into the 7.1.2 bed channels at this position.")
                     .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(100), spacing: 10), count: 3), spacing: 10) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 110), spacing: 10)], spacing: 10) {
                     ForEach(ImmersiveAxis.allCases) { axis in knob(id, axis, p) }
                 }
                 Button { session.resetImmersivePlacement(id) } label: {
@@ -134,21 +148,16 @@ struct ImmersiveWindow: View {
         let choice = app.immersiveMonitor
         let open = session.engine.openOutputChannels
         return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 12) {
-                Text("MONITOR").font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
-                SettingsChoice(options: ImmersiveMonitor.allCases, selected: choice, label: { $0.label }) { session.setImmersiveMonitor($0) }
-                Spacer()
-                if choice == .binaural {
-                    Text("Head Tracking").font(.system(size: 14)).foregroundStyle(Hardware.textPrimary)
-                    SettingsSwitch(isOn: Binding(get: { app.immersiveHeadTracking }, set: { session.setHeadTracking($0) }))
-                    Button { session.recenterHead() } label: {
-                        Text("RECENTER").font(Hardware.label(11)).kerning(1).foregroundStyle(Hardware.textPrimary)
-                            .frame(width: 92, height: 32)
-                            .neuRaised(Hardware.control, corner: 7, depth: 2)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!app.immersiveHeadTracking)
-                    .opacity(app.immersiveHeadTracking ? 1 : 0.45)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    monitorChoice
+                    Spacer(minLength: 0)
+                    headControls
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 12) { monitorChoice }
+                    HStack(spacing: 10) { headControls }
                 }
             }
             if choice.outputCount > 2 && open < choice.outputCount {
@@ -160,6 +169,27 @@ struct ImmersiveWindow: View {
             }
         }
     }
+
+    @ViewBuilder private var monitorChoice: some View {
+        Text("MONITOR").font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+        SettingsChoice(options: ImmersiveMonitor.allCases, selected: app.immersiveMonitor, label: { $0.label }) { session.setImmersiveMonitor($0) }
+    }
+
+    @ViewBuilder private var headControls: some View {
+        if app.immersiveMonitor == .binaural {
+            Text("Head Tracking").font(.system(size: 14)).foregroundStyle(Hardware.textPrimary)
+            SettingsSwitch(isOn: Binding(get: { app.immersiveHeadTracking }, set: { session.setHeadTracking($0) }))
+            Button { session.recenterHead() } label: {
+                Text("RECENTER").font(Hardware.label(11)).kerning(1).foregroundStyle(Hardware.textPrimary)
+                    .frame(width: 92, height: 32)
+                    .neuRaised(Hardware.control, corner: 7, depth: 2)
+            }
+            .buttonStyle(.plain)
+            .disabled(!app.immersiveHeadTracking)
+            .opacity(app.immersiveHeadTracking ? 1 : 0.45)
+        }
+    }
+
 }
 
 /// The project menu's Mix › Immersive: the project's switch and the panner window.
@@ -225,7 +255,7 @@ struct ImmersiveRoomView: View {
     var body: some View {
         GeometryReader { geo in
             let side = min(geo.size.width, geo.size.height)
-            let room = side - ImmersiveRoomView.inset * 2
+            let room = max(1, side - ImmersiveRoomView.inset * 2)
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 6).fill(paletteWatch.well)
                 Rectangle().strokeBorder(paletteWatch.divider, lineWidth: 1)
@@ -256,9 +286,12 @@ struct ImmersiveRoomView: View {
             }
             .frame(width: side, height: side)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
+            // A room drag edits a channel, not the containing scroll view. The remainder
+            // of the modal remains scrollable, and closing the modal ends its undo gesture.
+            .highPriorityGesture(DragGesture(minimumDistance: 0)
                 .onChanged { g in guard pressGate.admit(g.startLocation) else { return }; drag(g, room: room) }
                 .onEnded { g in guard pressGate.end(g.startLocation) else { return }; endDrag() })
+            .onDisappear { endDrag() }
             .clipped()
         }
         .accessibilityElement(children: .ignore)
@@ -366,9 +399,10 @@ struct ImmersiveMetersView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
+    var compact = false
 
     var body: some View {
-        ImmersiveMetersBody(box: clock.immersiveMeter)
+        ImmersiveMetersBody(box: clock.immersiveMeter, compact: compact)
             .onAppear { clock.immersiveMeter.watchers += 1; clock.wake() }
             .onDisappear { clock.immersiveMeter.watchers = max(0, clock.immersiveMeter.watchers - 1) }
     }
@@ -378,10 +412,14 @@ private struct ImmersiveMetersBody: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @ObservedObject var box: ImmersiveMeterBox
+    let compact: Bool
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 18) {
-            HStack(alignment: .bottom, spacing: 5) {
+        let layout = compact ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14)) :
+                               AnyLayout(HStackLayout(alignment: .bottom, spacing: 18))
+        layout {
+            ScrollView(.horizontal) {
+                HStack(alignment: .bottom, spacing: 5) {
                 ForEach(0..<ImmersiveChannels.monitorCount, id: \.self) { c in
                     VStack(spacing: 3) {
                         LEDBar(decibels: box.decibels[c], segments: 16, width: 10)
@@ -390,7 +428,10 @@ private struct ImmersiveMetersBody: View {
                     }
                     .frame(width: 22)
                 }
+                }
             }
+            .frame(maxWidth: 320)
+            .frame(height: 114)
             VStack(alignment: .leading, spacing: 6) {
                 Text("LOUDNESS").font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
                 HStack(spacing: 10) {

@@ -39,7 +39,7 @@ struct RootView: View {
         // A maximized dock has no arrangement above it; keep navigation at
         // its ordinary edge instead of pushing it outside the window.
         let dockHeight: CGFloat
-        if session.fullScreenDock == nil {
+        if session.fullScreenDock == nil && !session.usesCompactDockTabs(column: centerColumnHeight) {
             let layout = session.dockLayout(column: centerColumnHeight)
             dockHeight = session.openDocks.reduce(CGFloat.zero) { total, dock in
                 total + (layout[dock] ?? 0) + (session.hasDragBar(dock) ? Session.dockBarHeight : 0)
@@ -119,9 +119,11 @@ struct RootView: View {
                 GeometryReader { geo in
                     // The sizes and give-way order (Session.dockLayout).
                     let layout = session.dockLayout(column: geo.size.height)
+                    let compact = session.usesCompactDockTabs(column: geo.size.height)
                     let fullHeight = max(0, geo.size.height - Session.dockBarHeight)
                     VStack(spacing: 0) {
-                        if full == nil {
+                        if compact { compactDockTabs() }
+                        if full == nil && (!compact || session.visibleCompactDock == nil) {
                             TracksAreaView()
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .keyFocusArea(.tracks)
@@ -129,7 +131,7 @@ struct RootView: View {
                         }
                         // Each window slides up from the bottom edge with its bar, and back down
                         // behind the ones below it (UI/Motion.swift).
-                        if session.editorOpen && (full == nil || full == .editor) {
+                        if session.editorOpen && (full == .editor || (full == nil && layout[.editor] != nil)) {
                             VStack(spacing: 0) {
                                 dockBar(title: editorTitle, dock: .editor, close: { session.editorOpen = false }, grabber: true, column: geo.size.height)
                                 EditorPaneView().frame(height: full == .editor ? fullHeight : (layout[.editor] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
@@ -139,7 +141,7 @@ struct RootView: View {
                             .transition(.dockWindow)
                             .zIndex(1)
                         }
-                        if session.pluginAreaOpen && (full == nil || (full == .plugins && session.pluginDockShowsRack)) {
+                        if session.pluginAreaOpen && ((full == nil && layout[.plugins] != nil) || (full == .plugins && session.pluginDockShowsRack)) {
                             if let rackID = session.dockedRackID {
                                 // The track's Efx Rack / MIDI FX rack, docked here (no
                                 // overlays). Its bar resizes it like any window, ≡ fills the
@@ -168,7 +170,7 @@ struct RootView: View {
                         // The mixer always docks LAST, right on top of the bottom buttons, so the
                         // faders sit at the bottom of the screen; the Plug-ins window (Quick
                         // Track or the docked Efx Rack) always sits directly above it.
-                        if session.mixerPaneOpen && (full == nil || full == .mixer) {
+                        if session.mixerPaneOpen && (full == .mixer || (full == nil && layout[.mixer] != nil)) {
                             VStack(spacing: 0) {
                                 dockBar(title: "MIXER", dock: .mixer, close: { session.mixerPaneOpen = false }, grabber: true, column: geo.size.height)
                                 AltMixerView().frame(height: full == .mixer ? fullHeight : (layout[.mixer] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
@@ -186,6 +188,10 @@ struct RootView: View {
                     .motion(.dock, value: session.openDocks)
                     .motion(.dock, value: session.fullScreenDock)
                     .motion(.dock, value: session.pluginDockContent)
+                    .onAppear { session.compactDockLayoutActive = compact }
+                    .onChange(of: compact) { active in
+                        if session.compactDockLayoutActive != active { session.compactDockLayoutActive = active }
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -466,6 +472,46 @@ struct RootView: View {
         return "MIDI WINDOW · PIANO ROLL"
     }
 
+    /// Compact tabs expose every open dock and Arrangement without destroying their
+    /// open flags, selections or preferred saved heights. Scroll only if the center is narrow.
+    private func compactDockTabs() -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                compactDockTab(nil, icon: "rectangle.split.3x1", name: "Arrangement")
+                ForEach(session.openDocks, id: \.self) { dock in
+                    switch dock {
+                    case .editor: compactDockTab(dock, icon: "square.grid.2x2", name: "Editors")
+                    case .plugins: compactDockTab(dock, icon: "powerplug", name: "Plug-ins")
+                    case .mixer: compactDockTab(dock, icon: "slider.vertical.3", name: "Mixer")
+                    }
+                }
+            }
+            .padding(.horizontal, 6)
+        }
+        .frame(height: Session.compactDockTabHeight)
+        .background(Hardware.arrangementChrome)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Open windows")
+    }
+
+    private func compactDockTab(_ dock: Session.Dock?, icon: String, name: String) -> some View {
+        let selected = session.visibleCompactDock == dock
+        return Button { session.selectCompactDock(dock) } label: {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(selected ? paletteWatch.accent : paletteWatch.textPrimary)
+                .frame(width: 48, height: 44)
+                .background {
+                    if selected { RoundedRectangle(cornerRadius: 8).strokeBorder(paletteWatch.accent, lineWidth: 1.5).padding(2) }
+                }
+                .contentShape(Rectangle())
+        }
+        .shellKeyPress()
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .helpTag(name)
+    }
+
     /// A dock's drag bar: drag up/down to resize, double-tap or ✕ to close.
     /// A lower dock's drag bar: the shared border with the window above it (see
     /// Session.dragDockBorder): one grows exactly as the other shrinks.
@@ -473,7 +519,7 @@ struct RootView: View {
                          float: (() -> Void)? = nil, back: (String, () -> Void)? = nil) -> some View {
         let isFull = session.fullScreenDock == dock
         return DockDragBar(title: title,
-                           onBegin: { session.borderDrag.dock = isFull ? nil : session.beginDockDrag(dock, column: column) },
+                           onBegin: { session.borderDrag.dock = isFull || session.usesCompactDockTabs(column: column) ? nil : session.beginDockDrag(dock, column: column) },
                            onDrag: { dy in if let s = session.borderDrag.dock { session.dragDockBorder(s, dy: Double(dy)) } },
                            onClose: close,
                            backTitle: back?.0,
@@ -902,16 +948,17 @@ struct RenderProgressCard: View {
     let cancel: () -> Void
     var body: some View {
         // A dark scrim and a popover-role card: bright regions behind never compete with the text.
-        PaletteModalCard {
+        PaletteModalCard(preferredWidth: 308) { bounds in
             VStack(spacing: 10) {
-                VStack(spacing: 10) {
-                    Text(job.title.uppercased() + "…").font(Hardware.label(12)).kerning(1.5).foregroundStyle(Hardware.textPrimary)
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                    ProgressView(value: min(max(job.progress, 0), 1)).progressViewStyle(.linear).tint(Hardware.accent).frame(width: 260)
-                    Text("\(Int((min(max(job.progress, 0), 1) * 100).rounded())) %").font(.system(size: 12, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(Hardware.textSecondary)
+                ModalScrollBody {
+                    VStack(spacing: 10) {
+                        Text(job.title.uppercased() + "…").font(Hardware.label(12)).kerning(1.5).foregroundStyle(Hardware.textPrimary)
+                        ProgressView(value: min(max(job.progress, 0), 1)).progressViewStyle(.linear).tint(Hardware.accent).frame(maxWidth: min(260, bounds.contentWidth))
+                        Text("\(Int((min(max(job.progress, 0), 1) * 100).rounded())) %").font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(Hardware.textSecondary)
+                    }
+                    .accessibilityElement(children: .combine)
                 }
-                .accessibilityElement(children: .combine)
                 if job.cancellable {
                     // Stops the render and leaves the track as it was (Esc does the same). The
                     // key keeps its size while it stops, so nothing on the card moves.
@@ -927,6 +974,7 @@ struct RenderProgressCard: View {
                     .keyboardShortcut(.cancelAction)
                     .padding(.top, 4)
                     .accessibilityLabel(job.cancelling ? "Cancelling" : "Cancel freeze")
+                    .layoutPriority(1)
                 }
             }
         }

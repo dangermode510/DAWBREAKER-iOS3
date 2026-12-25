@@ -488,6 +488,28 @@ struct MixerStripMenu: View {
             .disabled(isMaster)
         // Solo Safe: the channel keeps sounding while others are soloed (the master always does).
         if !isMaster, let t {
+            // The narrow strip has four individual hit cells, not four 44pt-wide buttons.
+            // These standard menu rows provide a larger, fully labelled way to act on it.
+            Menu("Channel switches") {
+                Button {
+                    if let current = session.project.track(channelID) { session.setMute(channelID, !current.mute) }
+                } label: { Label(t.mute ? "Unmute" : "Mute", systemImage: t.mute ? "speaker.wave.2" : "speaker.slash") }
+                Button { session.pressSolo(channelID) } label: {
+                    Label(t.solo ? "Unsolo" : "Solo", systemImage: "headphones")
+                }
+                if t.kind == .audio && t.stackKind == nil {
+                    Button { session.toggleInputMonitoring(channelID) } label: {
+                        Label("Input monitoring: \(MonitorKeyLook.accessibilityValue(session.monitorKeyState(t), hold: session.monitorHold))",
+                              systemImage: "mic")
+                    }
+                }
+                if t.kind.isTrack {
+                    let armed = t.kind == .audio ? t.recordArmed : (session.recordArmed && session.selectedChannelID == channelID)
+                    Button { session.select(channelID); session.toggleRecord() } label: {
+                        Label(armed ? "Disarm Recording" : "Arm Recording", systemImage: "record.circle")
+                    }
+                }
+            }
             Button { session.setSoloSafe([channelID], !t.soloSafe) } label: {
                 Label(t.soloSafe ? "Solo Safe Off" : "Solo Safe", systemImage: t.soloSafe ? "checkmark.shield" : "shield")
             }

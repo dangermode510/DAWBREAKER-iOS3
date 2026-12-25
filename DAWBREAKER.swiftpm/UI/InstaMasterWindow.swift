@@ -34,21 +34,41 @@ struct InstaMasterWindow: View {
                 showStrip
                     .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             } else {
-                PaletteModalCard(frosted: true) {
-                    VStack(alignment: .leading, spacing: 16) {
-                        header
-                        if run.phase == .done { chainRow(tile: InstaMasterTile.Size.card) }
-                        detail
-                            .frame(height: run.phase == .done ? 186 : 70, alignment: .top)
-                        footer
-                            .frame(height: 64)
+                PaletteModalCard(frosted: true, preferredWidth: 808) { bounds in
+                    let compact = bounds.contentWidth < 760
+                    VStack(alignment: .leading, spacing: bounds.short ? 6 : 16) {
+                        if !bounds.short && !failed { header.layoutPriority(1) }
+                        ModalScrollBody {
+                            VStack(alignment: .leading, spacing: 12) {
+                                if bounds.short || failed { header }
+                                if run.phase == .done {
+                                    chainRowFitting(tile: .card)
+                                }
+                                detail
+                                if compact || bounds.short { verdictReadouts }
+                            }
+                        }
+
+                        // Action keys never enter the vertically scrolling recap.
+                        // On narrow windows keep the readouts above, in the recap.
+                        HStack(alignment: .center, spacing: 14) {
+                            if !compact && !bounds.short { verdictReadouts }
+                            Spacer(minLength: 0)
+                            footerKeys
+                        }
+                        .frame(minHeight: bounds.short ? 38 : 48)
+                        .layoutPriority(1)
                     }
-                    .frame(width: 760)
                 }
                 .transition(.modalCard)
             }
         }
         .motion(.modal, value: run.phase == .showing)
+    }
+
+    private var failed: Bool {
+        if case .failed = run.phase { return true }
+        return false
     }
 
     /// Still deciding: the chain's last tile is a dashed place for the next plug-in.
@@ -57,27 +77,34 @@ struct InstaMasterWindow: View {
     // MARK: Engineer mode's strip
 
     private var showStrip: some View {
-        ZStack(alignment: .top) {
-            // The touches go nowhere while the plug-ins are worked; the windows show through.
-            Color.clear.contentShape(Rectangle()).onTapGesture {}.ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Image(systemName: "wand.and.stars").font(.system(size: 14, weight: .medium)).foregroundStyle(Hardware.accent)
-                    Text("INSTA-MASTER").font(Hardware.label(12)).kerning(1.5).foregroundStyle(Hardware.textPrimary)
-                    Text(showLine).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
-                        .lineLimit(1).truncationMode(.tail)
-                        .contentTransition(.opacity)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    InstaMasterKey(title: "SKIP", action: skip).keyboardShortcut(.cancelAction)
+        GeometryReader { geometry in
+            let bounds = ModalCardBounds(available: geometry.modalSafeRect, preferredWidth: 780)
+            ZStack(alignment: .top) {
+                // The touches go nowhere while the plug-ins are worked; the windows show through.
+                Color.clear.contentShape(Rectangle()).onTapGesture {}.ignoresSafeArea()
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Image(systemName: "wand.and.stars").font(.system(size: 14, weight: .medium)).foregroundStyle(Hardware.accent)
+                        Text("INSTA-MASTER").font(Hardware.label(12)).kerning(1.5).foregroundStyle(Hardware.textPrimary)
+                        Text(showLine).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
+                            .lineLimit(1).truncationMode(.tail)
+                            .contentTransition(.opacity)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        InstaMasterKey(title: "SKIP", action: skip).keyboardShortcut(.cancelAction)
+                    }
+                    .layoutPriority(1)
+                    if bounds.contentHeight >= 110 { chainRowFitting(tile: .strip) }
                 }
-                chainRow(tile: InstaMasterTile.Size.strip)
+                .padding(.horizontal, 18).padding(.vertical, 12)
+                .frame(width: bounds.cardWidth)
+                .frame(maxHeight: bounds.cardHeight)
+                .background(RoundedRectangle(cornerRadius: 10).fill(palette.popover))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.highlight))
+                .shadow(color: .black.opacity(0.45), radius: 12, y: 5)
+                .padding(.top, min(10, bounds.available.height * 0.04))
+                .frame(height: bounds.available.height, alignment: .top)
+                .position(bounds.center)
             }
-            .padding(.horizontal, 18).padding(.vertical, 12)
-            .frame(width: 780)
-            .background(RoundedRectangle(cornerRadius: 10).fill(palette.popover))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.highlight))
-            .shadow(color: .black.opacity(0.45), radius: 12, y: 5)
-            .padding(.top, 10)
         }
         .shieldsGestures(true)
         .accessibilityElement(children: .contain)
@@ -98,7 +125,7 @@ struct InstaMasterWindow: View {
             Image(systemName: "wand.and.stars").font(.system(size: 15, weight: .medium)).foregroundStyle(Hardware.accent)
             Text("INSTA-MASTER").font(Hardware.label(13)).kerning(1.5).foregroundStyle(Hardware.textPrimary)
             Text(phaseLine).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
-                .lineLimit(1).minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
                 .contentTransition(.opacity)
             Spacer(minLength: 0)
             if let heard = run.heardLUFS {
@@ -118,6 +145,16 @@ struct InstaMasterWindow: View {
     }
 
     // MARK: The chain
+
+    private func chainRowFitting(tile: InstaMasterTile.Size) -> some View {
+        let count = run.stages.count + (deciding ? 1 : 0)
+        let minimum = CGFloat(count) * (tile == .card ? 76 : 70) + CGFloat(max(0, count - 1)) * 8
+        return ViewThatFits(in: .horizontal) {
+            chainRow(tile: tile).frame(minWidth: minimum)
+            ScrollView(.horizontal) { chainRow(tile: tile).frame(minWidth: minimum) }
+        }
+        .frame(height: tile == .card ? 74 : 56)
+    }
 
     private func chainRow(tile: InstaMasterTile.Size) -> some View {
         let lit = run.phase == .done ? run.stages.count : min(run.act + 1, run.stages.count)
@@ -159,7 +196,7 @@ struct InstaMasterWindow: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("The whole song is played through, faster than real time. Then engineer mode: each plug-in the song needs opens and is set in front of you.")
                     .font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    .fixedSize(horizontal: false, vertical: true)
                 ProgressView(value: min(max(progress, 0), 1)).progressViewStyle(.linear).tint(Hardware.accent)
             }
         }
@@ -170,37 +207,64 @@ struct InstaMasterWindow: View {
             Text(name).font(Hardware.label(10)).foregroundStyle(used ? Hardware.textPrimary : Hardware.textDisabled)
                 .lineLimit(1).frame(width: 118, alignment: .leading)
             Text(note).font(.system(size: 12)).foregroundStyle(used ? Hardware.textSecondary : Hardware.textDisabled)
-                .lineLimit(1).truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(height: 16)
+        .frame(minHeight: 16)
         .accessibilityElement(children: .combine)
     }
 
     // MARK: Verdict and keys
 
-    private var footer: some View {
-        HStack(alignment: .center, spacing: 14) {
-            if run.phase == .done, let v = run.verdict {
-                HStack(spacing: 18) {
-                    InstaMasterReadout(label: "LOUDNESS", value: String(format: "%.1f LUFS", v.lufs), ok: v.loudnessOK)
-                    InstaMasterReadout(label: "TRUE PEAK", value: String(format: "%.1f dBTP", v.truePeak), ok: v.peakOK)
-                    InstaMasterReadout(label: "RANGE", value: String(format: "%.1f LU", v.range), ok: true)
-                    Text(v.ready ? "READY FOR STREAMING" : "CHECK THE MASTER").font(Hardware.label(11)).kerning(1)
-                        .foregroundStyle(v.ready ? Hardware.accent : Hardware.amberInk)
-                }
-                Spacer(minLength: 0)
-                InstaMasterKey(title: "OPEN FINISHER", action: openFinisher)
-                InstaMasterKey(title: "EXPORT MASTER", primary: true, action: export)
-                InstaMasterKey(title: "DONE", action: close).keyboardShortcut(.defaultAction)
-            } else if case .failed = run.phase {
-                Spacer(minLength: 0)
-                InstaMasterKey(title: "CLOSE", action: close).keyboardShortcut(.cancelAction)
-            } else {
-                Spacer(minLength: 0)
-                InstaMasterKey(title: "CANCEL", action: cancel).keyboardShortcut(.cancelAction)
+    @ViewBuilder private var verdictReadouts: some View {
+        if run.phase == .done {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 18) { readouts }
+                    .fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 6) { readouts }
             }
         }
     }
+
+    @ViewBuilder private var readouts: some View {
+        if let v = run.verdict {
+            InstaMasterReadout(label: "LOUDNESS", value: String(format: "%.1f LUFS", v.lufs), ok: v.loudnessOK)
+            InstaMasterReadout(label: "TRUE PEAK", value: String(format: "%.1f dBTP", v.truePeak), ok: v.peakOK)
+            InstaMasterReadout(label: "RANGE", value: String(format: "%.1f LU", v.range), ok: true)
+            Text(v.ready ? "READY FOR STREAMING" : "CHECK THE MASTER").font(Hardware.label(11)).kerning(1)
+                .foregroundStyle(v.ready ? Hardware.accent : Hardware.amberInk)
+        }
+    }
+
+    @ViewBuilder private var footerKeys: some View {
+        if run.phase == .done {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { resultKeys }
+                    .fixedSize(horizontal: true, vertical: false)
+                HStack(spacing: 8) {
+                    Menu {
+                        Button("Open Finisher", action: openFinisher)
+                        Button("Export Master", action: export)
+                    } label: {
+                        Text("MASTER ACTIONS").font(Hardware.label(11)).foregroundStyle(Hardware.accentInk)
+                            .padding(.horizontal, 10).frame(height: 38)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.accent))
+                    }
+                    InstaMasterKey(title: "DONE", action: close).keyboardShortcut(.defaultAction)
+                }
+            }
+        } else if case .failed = run.phase {
+            InstaMasterKey(title: "CLOSE", action: close).keyboardShortcut(.cancelAction)
+        } else {
+            InstaMasterKey(title: "CANCEL", action: cancel).keyboardShortcut(.cancelAction)
+        }
+    }
+
+    @ViewBuilder private var resultKeys: some View {
+        InstaMasterKey(title: "OPEN FINISHER", action: openFinisher)
+        InstaMasterKey(title: "EXPORT MASTER", primary: true, action: export)
+        InstaMasterKey(title: "DONE", action: close).keyboardShortcut(.defaultAction)
+    }
+
 }
 
 /// The short names the chain's tiles show.
