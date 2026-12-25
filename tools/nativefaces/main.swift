@@ -1214,16 +1214,29 @@ do {
     a("test.frequency",20,20000,440,"Hz"); a("test.level",-60,0,-18,"dB"); a("test.shape",0,3,0,names:["SINE","SQUARE","WHITE","PINK"])
     a("outpost.send",0,6,0,names:(0..<7).map { "Pair \($0+1)" }); a("outpost.return",0,7,1,names:(0..<8).map { "Pair \($0+1)" })
     a("outpost.sendlevel",-24,12,0,"dB"); a("outpost.returnlevel",-24,24,0,"dB"); a("outpost.latency",0,19200,512); a("outpost.mix",0,100,100,"%")
-    let input: [Float] = (0..<5000).flatMap { i in [Float(i%8)*0.01, Float(i%5)*(-0.02)] }
-    let output = input.map { $0*2 }
+    // Synthetic bursts are a test fixture only; production scenes display their actual taps.
+    let input: [Float] = (0..<24000).flatMap { i in
+        let envelope = Float(exp(-Double(i % 3000) / 700))
+        return [0.45 * envelope * sin(Float(i)*0.13), 0.38 * envelope * sin(Float(i)*0.11)]
+    }
+    let output = input.map { $0*1.5 }
     for name in names {
         guard let d = UtilityFaces.make(name) else { check(false, name + " native utility factory"); continue }
         let f = FaceFeed(); d.feed = f
         input.withUnsafeBufferPointer { a in output.withUnsafeBufferPointer { b in
-            _ = d.samples.push(input:a.baseAddress!,inputPairs:2500,output:b.baseAddress!,outputPairs:2500)
+            _ = d.samples.push(input:a.baseAddress!,inputPairs:input.count/2,output:b.baseAddress!,outputPairs:output.count/2)
         } }
-        check(d.samples.samples(output:false,right:true,count:2) == [input[4997],input[4999]],name+": stereo history retains real right samples")
-        check(d.samples.samples(output:true,right:false,count:2) == [output[4996],output[4998]],name+": output history is independent")
+        check(d.samples.samples(output:false,right:true,count:2) == [input[input.count-3],input[input.count-1]],name+": stereo history retains real right samples")
+        check(d.samples.samples(output:true,right:false,count:2) == [output[output.count-4],output[output.count-2]],name+": output history is independent")
+        if d.kind == .lockstep {
+            d.samples.key = stride(from:0,to:input.count,by:2).map { input[$0] }
+            d.samples.track = stride(from:0,to:input.count,by:2).map { input[$0] }
+            d.samples.keyName = "Kick"; f.meters = [0.95,1]
+        }
+        if d.kind == .direction {
+            f.output.correlation = 0.71; f.output.balance = 0.2
+            for i in 0..<160 { d.samples.recordCorrelation(0.7+0.1*sin(Float(i)*0.22)) }
+        }
         let engine = NativeFaceEngine(design:d); engine.reduceMotion = true
         let size = CGSize(width:926,height:620)
         let scene = engine.scene(size,p)
@@ -1233,6 +1246,13 @@ do {
         _ = engine.press(node.at,size:size,p:p,time:1); _ = engine.release(node.at,size:size,p:p)
         engine.step(1); _ = engine.scene(size,p)
         check(engine.hudIndex == 0 && engine.layout(size).strip.height > 0,name+": selects first node and opens its HUD")
+        if let ctl = d.hud(0,p).controls.first, let hit = engine.hits.first(where: { if case .ctl(let c) = $0.1 { return c.id == ctl.id }; return false }) {
+            let at = CGPoint(x:hit.0.midX,y:hit.0.midY)
+            let to = CGPoint(x:at.x+20,y:at.y-20)
+            check(engine.press(at,size:size,p:p,time:2).contains(.begin(ctl.id)),name+": begins actual HUD parameter gesture")
+            check(engine.move(to,size:size,p:p).contains { if case .set(let id,_) = $0 { return id == ctl.id }; return false },name+": HUD parameter gesture emits real change")
+            check(engine.release(to,size:size,p:p).contains(.end(ctl.id)),name+": HUD parameter gesture closes undo step")
+        } else { check(false,name+": no first HUD control hit target") }
         save(engine,p,name.replacingOccurrences(of:"/",with:"-")+"-utility-open")
         for i in 0...(d.kind == .gain || d.kind == .offset || d.kind == .route ? 1 : 0) {
             let hud=d.hud(i,p)
