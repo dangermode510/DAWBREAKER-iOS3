@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
+import UIKit
 
 // MARK: - Step Sequencer window parts (the approved mock-up's face)
 //
@@ -532,6 +533,8 @@ struct StepKitPatternStrip: View {
     @State private var currentPattern: StepPatternRef? = nil
     @State private var kitOpen = false
     @State private var patternOpen = false
+    @State private var kitAnchor: CGRect = .zero
+    @State private var patternAnchor: CGRect = .zero
 
     private var store: StepPatternStore { StepPatternStore.shared }
     private var kitName: String { kitEntryName(settings.kitID) }
@@ -556,7 +559,8 @@ struct StepKitPatternStrip: View {
                 .buttonStyle(.plain)
                 .help("Kit: \(kitName)")
                 .accessibilityLabel("Kit, \(kitName)")
-                .popover(isPresented: $kitOpen, arrowEdge: .bottom) { kitPicker }
+                .background { pickerAnchor($kitAnchor) }
+                .popover(isPresented: $kitOpen, arrowEdge: .top) { kitPicker }
             arrow("chevron.right", "Next kit in \(kitCategory.title)") { stepKit(1) }
             Rectangle().fill(StepFace.hairline(palette)).frame(width: 1, height: 22).padding(.horizontal, 4)
             Image(systemName: "square.grid.3x3.fill").font(.system(size: 14, weight: .semibold)).foregroundStyle(StepFace.patternTint)
@@ -568,7 +572,8 @@ struct StepKitPatternStrip: View {
             .buttonStyle(.plain)
             .help("Pattern: \(settings.patternName ?? "none")")
             .accessibilityLabel("Pattern, \(settings.patternName ?? "none")")
-            .popover(isPresented: $patternOpen, arrowEdge: .bottom) { patternPicker }
+            .background { pickerAnchor($patternAnchor) }
+            .popover(isPresented: $patternOpen, arrowEdge: .top) { patternPicker }
             arrow("chevron.right", "Next pattern in \(patternCategory.title)") { stepPattern(1) }
         }
         .stepTray(palette)
@@ -585,6 +590,29 @@ struct StepKitPatternStrip: View {
         .accessibilityLabel(name)
     }
 
+    // Measure the chip, not the scroll content. Fit the panel to the safe window area
+    // below its chip, with independent scrolling for both columns.
+    private func pickerAnchor(_ frame: Binding<CGRect>) -> some View {
+        GeometryReader { geo in
+            Color.clear
+                .onAppear { frame.wrappedValue = geo.frame(in: .global) }
+                .onChange(of: geo.frame(in: .global)) { next in frame.wrappedValue = next }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func pickerSize(below anchor: CGRect) -> CGSize {
+        let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows).first(where: \.isKeyWindow)
+        let bounds = window?.bounds ?? CGRect(x: 0, y: 0, width: 540, height: 680)
+        let insets = window?.safeAreaInsets ?? .zero
+        let availableWidth = bounds.width - insets.left - insets.right - 32
+        let availableBelow = bounds.height - insets.bottom - anchor.maxY - 38
+        return CGSize(width: min(490, max(240, availableWidth)),
+                      height: min(380, max(116, availableBelow)))
+    }
+
     // MARK: The pickers
 
     private var kitPicker: some View {
@@ -597,7 +625,7 @@ struct StepKitPatternStrip: View {
                    onCategory: { i in kitCategory = StepKitCategory.allCases[i]; store.kitCategory = kitCategory },
                    onPick: { id in session.loadStepKitEntry(mainID: mainID, id) },
                    onFavorite: { id in store.toggleFavoriteKit(id); session.objectWillChange.send() },
-                   onFooter: { kitOpen = false; onImportKit() })
+                   onFooter: { kitOpen = false; onImportKit() }, size: pickerSize(below: kitAnchor))
     }
 
     private var patternCategories: [StepPatternCategory] {
@@ -622,7 +650,7 @@ struct StepKitPatternStrip: View {
                               store.toggleFavoritePattern(ref)
                               session.objectWillChange.send()
                           },
-                          onFooter: { patternOpen = false; onSavePattern() })
+                          onFooter: { patternOpen = false; onSavePattern() }, size: pickerSize(below: patternAnchor))
     }
 
     private func stepKit(_ d: Int) {
@@ -653,6 +681,7 @@ struct StepPicker: View {
     let onPick: (String) -> Void
     let onFavorite: (String) -> Void
     let onFooter: () -> Void
+    var size: CGSize = CGSize(width: 490, height: 380)
     @PaletteWatch() private var palette: ColorPalette
 
     var body: some View {
@@ -663,7 +692,7 @@ struct StepPicker: View {
                 }
                 .padding(10)
             }
-            .frame(width: 190)
+            .frame(width: min(190, size.width * 0.39))
             Rectangle().fill(StepFace.hairline(palette)).frame(width: 1)
             VStack(spacing: 0) {
                 ScrollView(.vertical) {
@@ -687,16 +716,17 @@ struct StepPicker: View {
                 }
                 .buttonStyle(.plain)
             }
-            .frame(width: 300)
+            .frame(maxWidth: .infinity)
         }
-        .frame(height: 380)
+        .frame(width: size.width, height: size.height)
         .background(palette.popover)
     }
 
     private func categoryRow(_ i: Int) -> some View {
         let c = categories[i]
         return Button { onCategory(i) } label: {
-            Text(c.title).font(.system(size: 15)).foregroundStyle(c.on ? tint : palette.textPrimary).lineLimit(1)
+            Text(c.title).font(.system(size: 15)).foregroundStyle(c.on ? tint : palette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(c.on ? tint.opacity(0.2) : Color.clear))
                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(c.on ? tint : Color.clear, lineWidth: 1))
@@ -710,7 +740,9 @@ struct StepPicker: View {
         Button { onPick(it.id) } label: {
             HStack(spacing: 10) {
                 Image(systemName: icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(tint)
-                Text(it.name).font(.system(size: 15)).foregroundStyle(palette.textPrimary).lineLimit(1)
+                Text(it.name).font(.system(size: 15)).foregroundStyle(palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
                 if it.favorite { Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(palette.textSecondary) }
                 Spacer(minLength: 0)
                 if it.on { Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(tint) }
