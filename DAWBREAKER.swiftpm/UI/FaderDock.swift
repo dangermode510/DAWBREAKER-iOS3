@@ -11,8 +11,8 @@ import UIKit
 // Double-tap the cap for 0 dB; drag slowly near the cap for fine moves.
 // Above the fader: the selected clip's moving waveform and the peak / clip light
 // (UI/FaderDockScope.swift).
-// While Quick Track shows the aux of a tapped send, that one aux gets a full strip beside it, its
-// name lit, and the window widens by one strip (Model/FaderDockStrips.swift).
+// While Quick Track shows the aux of a tapped send, its source send gain gets a second fader.
+// The two faders share the same travel height; the return channel volume is not changed.
 
 struct FaderDock: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -24,18 +24,8 @@ struct FaderDock: View {
         let aux = session.faderDockAuxID.flatMap { session.project.track($0) != nil ? $0 : nil }
         VStack(spacing: 8) {
             if let id, session.project.track(id) != nil {
-                HStack(spacing: 0) {
-                    DockBody(channelID: id, live: session.live(id), meter: clock.meter(id))
-                        .frame(width: FaderDockStrips.stripWidth)
-                    if let aux {
-                        // The tapped send's aux, its own strip; another send's aux swaps it in place.
-                        Rectangle().fill(Hardware.shade(0.8)).frame(width: 1)
-                        DockBody(channelID: aux, live: session.live(aux), meter: clock.meter(aux), lit: true)
-                            .frame(width: FaderDockStrips.stripWidth - 1)
-                            .id(aux)
-                            .transition(.opacity)
-                    }
-                }
+                DockBody(channelID: id, live: session.live(id), meter: clock.meter(id), sendAux: aux)
+                    .id(id)
             } else {
                 Spacer()
                 Text("SELECT\nA TRACK").font(.system(size: 9, weight: .bold)).multilineTextAlignment(.center).foregroundStyle(Hardware.textSecondary)
@@ -53,12 +43,55 @@ struct FaderDock: View {
         @ObservedObject var live: ChannelLive
         /// Handed to the peak light and the fader's meter, which watch it themselves.
         let meter: ChannelMeter
-        /// The aux of the tapped send: its name is lit.
-        var lit = false
+        /// Destination identity of the selected source send; no second channel gain stage.
+        let sendAux: UUID?
         @EnvironmentObject var session: Session
         @State private var showRouting = false
 
+        private var width: CGFloat { FaderDockStrips.stripWidth }
+
         var body: some View {
+            VStack(spacing: 8) {
+                // Both fader tracks start under the same measured header and end together.
+                HStack(alignment: .top, spacing: 0) {
+                    trackHeader.frame(width: width)
+                    if let aux = sendAux { sendHeader(aux).frame(width: width) }
+                }
+                HStack(spacing: 0) {
+                    DockFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(channelID, decibels: $0) }), meter: meter,
+                              onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
+                        .frame(width: width)
+                    if let aux = sendAux {
+                        DockFader(decibels: Binding(
+                            get: { FaderDockStrips.sendDecibels(sendLevel(aux)) },
+                            set: { session.setFaderDockSend(source: channelID, aux: aux, decibels: $0) }), meter: nil, maximumDecibels: 0, resetDecibels: -120,
+                                  controlName: "Send level to \(session.project.track(aux)?.name ?? "aux")",
+                                  onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Send") })
+                            .frame(width: width)
+                            .id(aux)
+                    }
+                }
+                .padding(.bottom, 4)
+                HStack(spacing: 0) {
+                    levelReadout(StripLevel.text(live.faderDecibels) + " dB", tint: Analog.cream)
+                        .frame(width: width)
+                    if let aux = sendAux {
+                        levelReadout(SendLevel.text(sendLevel(aux)), tint: Hardware.capBlue)
+                            .frame(width: width)
+                    }
+                }
+                .padding(.bottom, 14)
+            }
+            .frame(width: FaderDockStrips.width(withAux: sendAux != nil))
+            .overlay(alignment: .leading) {
+                if sendAux != nil {
+                    Rectangle().fill(Hardware.shade(0.8)).frame(width: 1)
+                        .offset(x: width - 0.5).allowsHitTesting(false)
+                }
+            }
+        }
+
+        private var trackHeader: some View {
             VStack(spacing: 8) {
                 // Options: the channel's routing (Output, Bus, Pan Options, Sub Master Fader,
                 // Remove Output Assignment), the channel strip menu.
@@ -75,7 +108,7 @@ struct FaderDock: View {
                         .paletteScene(background: false)   // the menu draws its own glass
                 }
                 .padding(.top, 14)
-                Text(live.name).font(.system(size: 8, weight: .bold)).foregroundStyle(lit ? Hardware.capBlue : Hardware.creamInk).lineLimit(1).frame(width: 56)
+                Text(live.name).font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.creamInk).lineLimit(1).frame(width: 56)
                 Button { session.pressSolo(channelID) } label: {
                     IlluminatedKey(title: "S", lit: live.solo, litColor: Analog.vocalAmber, width: 40, height: 34, dark: false)
                         .soloSafeMark(live.soloSafe, color: Hardware.creamInk)
@@ -119,17 +152,40 @@ struct FaderDock: View {
                 // centred over the fader: each in its own box, nothing laid over the fader.
                 DockScopeView(channelID: channelID)
                 DockPeakLight(meter: meter)
-                DockFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(channelID, decibels: $0) }), meter: meter,
-                          onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
-                    .padding(.bottom, 4)
-                Text(StripLevel.text(live.faderDecibels) + " dB")
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundStyle(Analog.cream)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-                    .frame(width: 50, height: 18).background(RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(0.09)))
-                    .padding(.bottom, 14)
             }
-            .frame(maxWidth: .infinity)
         }
+
+        @ViewBuilder private func sendHeader(_ aux: UUID) -> some View {
+            if let i = session.faderDockSendIndex(source: channelID, aux: aux),
+               let source = session.project.track(channelID), let bus = session.project.track(aux) {
+                VStack(spacing: 8) {
+                    Image(systemName: "arrow.turn.up.right").font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Hardware.capBlue).frame(width: 40, height: 30)
+                        .padding(.top, 14)
+                    Text("SEND \(source.sendSlots.firstIndex(of: i).map { $0 + 1 } ?? i + 1)")
+                        .font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.capBlue)
+                    Text(bus.name).font(.system(size: 9, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                        .lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center)
+                        .frame(width: 56).accessibilityLabel("Send to \(bus.name)")
+                    SendModeButton(channelID: channelID, bus: i, mode: source.sendMode(i), size: 15, hit: 32)
+                    Text(source.sendMode(i).title).font(.system(size: 8)).foregroundStyle(Hardware.textSecondary)
+                        .lineLimit(2).multilineTextAlignment(.center).frame(width: 56)
+                }
+            }
+        }
+
+        private func sendLevel(_ aux: UUID) -> Double {
+            guard let i = session.faderDockSendIndex(source: channelID, aux: aux),
+                  live.sends.indices.contains(i) else { return 0 }
+            return live.sends[i]
+        }
+
+        private func levelReadout(_ text: String, tint: Color) -> some View {
+            Text(text).font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.8)
+                .frame(width: 50, height: 18).background(RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(0.09)))
+        }
+
     }
 }
 
@@ -138,7 +194,10 @@ struct DockFader: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var decibels: Double
     /// Only the meter bar beside the slot watches it.
-    let meter: ChannelMeter
+    let meter: ChannelMeter?
+    var maximumDecibels: Double = 6
+    var resetDecibels: Double = 0
+    var controlName = "Track level"
     var onBegin: () -> Void = {}
     var onEnd: () -> Void = {}
     @State private var start: Double? = nil
@@ -148,23 +207,31 @@ struct DockFader: View {
             let h = geo.size.height
             let capH = AltFader.capHeight
             let travel = max(1, h - capH)
-            let pos = CGFloat(LongFader.position(forDecibels: decibels))
+            let top = LongFader.position(forDecibels: maximumDecibels)
+            let pos = CGFloat(LongFader.position(forDecibels: min(maximumDecibels, decibels)) / top)
             ZStack(alignment: .top) {
                 // Recessed inset (palette well), crisp flat scale ticks
                 RoundedRectangle(cornerRadius: 3)
                     .fill(LinearGradient(colors: [Color.white.opacity(0.10), Color.black.opacity(0.16)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: 30)
                     .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.shade(0.6)))
-                // Scale ticks
-                VStack(spacing: 0) {
-                    ForEach(0..<18, id: \.self) { i in
-                        Rectangle().fill(Hardware.textSecondary.opacity(0.55)).frame(width: i % 3 == 0 ? 22 : 12, height: 1)
-                        Spacer(minLength: 0)
+                // Actual send dB marks, with unity at the top (the track's existing ticks stay).
+                if meter == nil {
+                    ForEach([0.0, -6, -12, -24, -36, -60], id: \.self) { mark in
+                        Rectangle().fill(Hardware.textSecondary.opacity(0.65)).frame(width: 22, height: 1)
+                            .offset(y: capH / 2 + travel * (1 - CGFloat(LongFader.position(forDecibels: mark) / top)))
                     }
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(0..<18, id: \.self) { i in
+                            Rectangle().fill(Hardware.textSecondary.opacity(0.55)).frame(width: i % 3 == 0 ? 22 : 12, height: 1)
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    .frame(width: 30, height: max(0, h - 12)).padding(.top, 6)
                 }
-                .frame(width: 30, height: h - 12).padding(.top, 6)
                 // Recessed slot
-                Capsule().fill(Color.black.opacity(0.24)).frame(width: 5, height: h - 16).padding(.top, 8)
+                Capsule().fill(Color.black.opacity(0.24)).frame(width: 5, height: max(0, h - 16)).padding(.top, 8)
                 // Cap
                 RoundedRectangle(cornerRadius: 9)
                     .fill(LinearGradient(colors: [Color.white.opacity(0.32), Color.white.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -173,9 +240,11 @@ struct DockFader: View {
                         .frame(width: AltFader.capWidth * 0.56, height: paletteWatch.hud ? 2 : 3))
                     .frame(width: AltFader.capWidth, height: capH)
                     .offset(y: travel * (1 - pos))
-                // Meter, to the right
-                HStack { Spacer(); MeterLEDStereoBar(meter: meter, segments: 20).frame(height: h) }
-                    .frame(width: 52)
+                // Only the source track has a channel meter. A send gain is not an aux meter.
+                if let meter {
+                    HStack { Spacer(); MeterLEDStereoBar(meter: meter, segments: 20).frame(height: h) }
+                        .frame(width: 52)
+                }
             }
             .frame(width: geo.size.width)
             .contentShape(Rectangle())
@@ -184,14 +253,27 @@ struct DockFader: View {
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { g in
                     guard PressDown.grabMayStart(started: start != nil) else { return }
-                    if start == nil { start = LongFader.position(forDecibels: decibels); ToolCursor.shared.controlGrabbed(.fader); onBegin() }
+                    if start == nil { start = LongFader.position(forDecibels: min(maximumDecibels, decibels)) / top; ToolCursor.shared.controlGrabbed(.fader); onBegin() }
                     let fine: Double = abs(g.translation.width) > 40 ? 0.25 : 1     // drag sideways for fine control
                     let p = min(1, max(0, (start ?? 0) - Double(g.translation.height / max(travel, 1)) * fine))
-                    decibels = LongFader.decibels(forPosition: p)
+                    decibels = LongFader.decibels(forPosition: p * top)
                 }
                 .onEnded { _ in if start != nil { start = nil; onEnd() } })
-            .onTapGesture(count: 2) { onBegin(); decibels = 0; onEnd() }
-            .optionClickReset { onBegin(); decibels = 0; onEnd() }
+            .onTapGesture(count: 2) { onBegin(); decibels = resetDecibels; onEnd() }
+            .optionClickReset { onBegin(); decibels = resetDecibels; onEnd() }
+            .onDisappear { if start != nil { start = nil; onEnd() } }
+            .accessibilityElement()
+            .accessibilityLabel(controlName)
+            .accessibilityValue(decibels <= -119 ? "minus infinity" : String(format: "%.1f dB", decibels))
+            .accessibilityAdjustableAction { direction in
+                onBegin()
+                switch direction {
+                case .increment: decibels = min(maximumDecibels, decibels <= -119 ? -60 : decibels + 1)
+                case .decrement: decibels = max(-120, decibels - 1)
+                @unknown default: break
+                }
+                onEnd()
+            }
         }
     }
 }

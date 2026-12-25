@@ -2332,18 +2332,43 @@ enum SelfTest {
                 check(s.project.buses.count == busesBefore + 1 && t1?.sendSlots.last == busesBefore && lvl1 > 0
                       && s.quickAuxID == s.project.buses.last?.id,
                       "R SENDS: Create New Bus must add an aux, feed it from this send and show it")
-                // The Fader window: a tapped send puts only its own aux beside the track.
+                // The Fader window: a tapped send puts only the source's selected send level beside the track.
                 let wasSelected = s.selectedChannelID, wasOpen = s.pluginAreaOpen, wasFader = s.faderDockOpen
                 let newAux = s.project.buses.last?.id
                 s.select(src); s.quickAuxID = newAux; s.pluginAreaOpen = true; s.faderDockOpen = true
                 let paired = newAux != nil && s.faderDockAuxID == newAux
+                if let newAux {
+                    let sourceVolume = s.project.track(src)?.faderDecibels
+                    let returnVolume = s.project.track(newAux)?.faderDecibels
+                    let oldGain = s.project.track(src)?.sendLevels[busesBefore] ?? 0
+                    s.beginGesture()
+                    s.setFaderDockSend(source: src, aux: newAux, decibels: Gain.decibels(fromLinear: 0.5))
+                    s.endGesture(label: "Send")
+                    check(abs((s.project.track(src)?.sendLevels[busesBefore] ?? 0) - 0.5) < 1e-9
+                          && s.project.track(src)?.faderDecibels == sourceVolume
+                          && s.project.track(newAux)?.faderDecibels == returnVolume,
+                          "R FADER SEND: selected send fader moves the source send, not either channel volume")
+                    s.undo()
+                    check(abs((s.project.track(src)?.sendLevels[busesBefore] ?? 0) - oldGain) < 1e-9,
+                          "R FADER SEND: one undo restores the source send")
+                    s.quickAuxID = nil
+                    s.setFaderDockSend(source: src, aux: newAux, decibels: 0)
+                    check(abs((s.project.track(src)?.sendLevels[busesBefore] ?? 0) - oldGain) < 1e-9,
+                          "R FADER SEND: a stale selection cannot move a send")
+                    s.quickAuxID = newAux
+                    s.faderDockOpen = false
+                    s.setFaderDockSend(source: src, aux: newAux, decibels: 0)
+                    check(abs((s.project.track(src)?.sendLevels[busesBefore] ?? 0) - oldGain) < 1e-9,
+                          "R FADER SEND: closing the Fader window ends its edit authority")
+                    s.faderDockOpen = true
+                }
                 let wide = s.leftWidths(total: 1366).fader == FaderDockStrips.width(withAux: true)
                 s.quickAuxID = nil
                 let backOne = s.faderDockAuxID == nil && s.leftWidths(total: 1366).fader == FaderDockStrips.stripWidth
                 s.quickAuxID = newAux; s.pluginAreaOpen = false
                 let hidden = s.faderDockAuxID == nil && s.leftWidths(total: 1366).fader == FaderDockStrips.stripWidth
                 check(paired && wide && backOne && hidden,
-                      "R FADER AUX: only the tapped send's aux joins the track in the Fader window (‹ back or closing Quick Track leaves one strip)")
+                      "R FADER SEND: only the tapped send joins the track in the Fader window (‹ back or closing Quick Track leaves one strip)")
                 check(SendLevel.text(0) == "-∞ dB" && SendLevel.text(1) == "0.0 dB" && SendLevel.text(0.5) == "-6.0 dB"
                       && SendsView.sendSpec.formatted(0.5) == "-6.0 dB",
                       "R SEND DB: send knobs read in dB (-∞ at zero, 0 dB at unity)")
