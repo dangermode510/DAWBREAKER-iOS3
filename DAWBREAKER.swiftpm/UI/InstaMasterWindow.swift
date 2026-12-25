@@ -34,7 +34,7 @@ struct InstaMasterWindow: View {
                 showStrip
                     .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             } else {
-                PaletteModalCard {
+                PaletteModalCard(frosted: true) {
                     VStack(alignment: .leading, spacing: 16) {
                         header
                         if run.phase == .done { chainRow(tile: InstaMasterTile.Size.card) }
