@@ -580,8 +580,13 @@ struct PaletteModalCard<Content: View>: View {
                     if glass {
                         // The same painted frost, sheen and edge as DAWBREAKER's menus.
                         // No live backdrop blur or extra audio-render work.
-                        shape.fill(DAWMenuLook.frost(palette))
-                            .overlay(shape.fill(SpatialLook.sheen(palette)))
+                        // Keep even the clearer foot at the tested context-menu cover;
+                        // the recap has small text directly on the glass, not on plates.
+                        let cover = SpatialLook.contextMenuOpacity(palette)
+                        shape.fill(LinearGradient(colors: [palette.popover.opacity(min(1, cover + 0.03)),
+                                                           palette.popover.opacity(cover)],
+                                                  startPoint: .top, endPoint: .bottom))
+                            .overlay(shape.fill(SpatialLook.sheen(palette)).opacity(0.25))
                     } else {
                         shape.fill(palette.popover)
                     }
@@ -838,6 +843,28 @@ enum PaletteSelfTest {
                     if PaletteRGB.contrast(p.textPrimaryRGB, menu) < 7 { f.append("Palette \(label): primary text below 7:1 in a menu") }
                     if PaletteRGB.contrast(p.textSecondaryRGB, menu) < 4.5 { f.append("Palette \(label): secondary text below 4.5:1 in a menu") }
                     if PaletteRGB.contrast(p.textPrimaryRGB, lit) < 4.5 { f.append("Palette \(label): primary text below 4.5:1 on a lit menu row") }
+                }
+            }
+        }
+        // Mastering modal: its lighter scrim and painted frost still keep recap text readable.
+        for p in [ColorPalette.precision(.studioBlack), ColorPalette.make(.studioBlack),
+                  ColorPalette.make(.graphite), ColorPalette.make(.midnightBlue), ColorPalette.make(.red),
+                  ColorPalette.make(.studioBlack, tone: .grey), ColorPalette.make(.studioBlack, tone: .white)] {
+            let black = PaletteRGB(hex: 0x000000), white = PaletteRGB(hex: 0xFFFFFF)
+            let cover = SpatialLook.contextMenuOpacity(p)
+            for behind in [white, black, PaletteRGB(hex: 0xE0302A), PaletteRGB(hex: 0x00FF00),
+                           PaletteRGB(hex: 0xFFFF00), PaletteRGB(hex: 0x0000FF)] {
+                let dimmed = behind.mixed(with: black, p.isLight ? 0.16 : 0.31)
+                for i in 0...20 {
+                    let y = Double(i) / 20
+                    let top = min(1, cover + 0.03)
+                    let frost = dimmed.mixed(with: p.popoverRGB, top + (cover - top) * y)
+                    let sheen = (p.isLight ? 0.30 : 0.07) * 0.25 * max(0, 1 - y / 0.35)
+                    let pane = frost.mixed(with: white, sheen)
+                    if PaletteRGB.contrast(p.textPrimaryRGB, pane) < 7
+                        || PaletteRGB.contrast(p.textSecondaryRGB, pane) < 4.5 {
+                        f.append("Palette \(p.id.name): mastery card text contrast"); break
+                    }
                 }
             }
         }
