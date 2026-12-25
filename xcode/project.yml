@@ -61,6 +61,10 @@ targets:
         # kernels 5–20 % slower. Same samples either way: each kernel pins `fp contract(off)`.
         Release:
           GCC_OPTIMIZATION_LEVEL: "3"
+          # Keep Swift optimized, but compile it in bounded batches instead of one enormous
+          # whole-module frontend. The native realtime kernels retain their -O3 settings.
+          SWIFT_COMPILATION_MODE: incremental
+          SWIFT_OPTIMIZATION_LEVEL: "-O"
 schemes:
   DAWBREAKER:
     build:
