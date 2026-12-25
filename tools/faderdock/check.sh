@@ -22,7 +22,9 @@ fail=0
   echo "typealias ParameterID = String"
   awk '/^enum Gain/,/^}/; /^enum SendLevel/,/^}/' "$app/Catalog/ParameterMap.swift"
   awk '/^enum FaderDockStrips/,/^}/' "$app/Model/FaderDockStrips.swift"
-  awk '/^enum FaderStereoPanArc/,/^}/; /^struct FaderStereoPanDrag/,/^}/' "$app/UI/FaderDock.swift"
+  awk '/^enum FaderDockHeightFit/,/^}/; /^enum FaderStereoPanArc/,/^}/; /^struct FaderStereoPanDrag/,/^}/' "$app/UI/FaderDock.swift"
+  awk '/^enum QuickTrackHeaderFit/,/^}/' "$app/UI/QuickTrackView.swift"
+  awk '/^enum MixerSectionFit/,/^}/' "$app/UI/AltMixer.swift"
   cat <<'SWIFT'
 var bad = 0
 func expect(_ ok: Bool, _ m: String) { if !ok { bad += 1; print("  FAIL " + m) } }
@@ -55,6 +57,30 @@ expect(FaderDockStrips.sendGain(-120) == 0 && FaderDockStrips.sendDecibels(0) ==
 expect(FaderDockStrips.sendGain(6) == 1 && FaderDockStrips.sendGain(0) == 1, "top is unity, never aux boost")
 expect(FaderDockStrips.sendGain(.nan) == 0 && FaderDockStrips.sendDecibels(.nan) == -120, "nonfinite values remain safe")
 
+
+// Adversarial geometry: reserve useful continuous travel before the shared scrollable header.
+for h in stride(from: CGFloat(216), through: FaderDockHeightFit.fullMinimum - 1, by: 1) {
+    let header = FaderDockHeightFit.headerHeight(h)
+    let fader = FaderDockHeightFit.compactFaderHeight(h)
+    expect(header >= FaderDockHeightFit.minimumHeaderHeight && fader >= 126,
+           "R COMPACT FADER: 100pt travel and scrollable controls at \(h)pt")
+    expect(abs(header + fader + FaderDockHeightFit.compactOverhead - h) < 1e-6,
+           "R COMPACT FADER: no overlapping rows at \(h)pt")
+}
+for h in stride(from: CGFloat(0), through: 215, by: 1) {
+    expect(FaderDockHeightFit.headerHeight(h) >= 0 && FaderDockHeightFit.compactFaderHeight(h) >= 0,
+           "R COMPACT FADER: undersized hosts never create negative frames")
+}
+let q = QuickTrackHeaderFit.self
+let inlineKeys = 4 * q.touch + 2 * q.compactGap + 2 * q.compactInset
+let pickerKeys = 2 * q.touch + 2 * q.compactGap + 2 * q.compactInset
+expect(q.inlineTabsMinimum >= inlineKeys + 48, "R COMPACT TRACK: all three tabs and More leave room for track title")
+expect(q.compactTitleMinimum >= pickerKeys + 48, "R COMPACT TRACK: selected tab menu and More leave room for title")
+expect(q.wideMinimum > q.inlineTabsMinimum, "R COMPACT TRACK: wide layout uses a distinct width threshold")
+let minimumMixer = MixerSectionFit.inlineMinimum(stripWidth: 114.8, masterWidth: 404, vcaWidth: 0)
+expect(minimumMixer > 500 && minimumMixer < 568, "R COMPACT MIXER: a narrow dock uses pages; a whole 568pt mixer can fit one strip plus master")
+expect(MixerSectionFit.inlineMinimum(stripWidth: 114.8, masterWidth: 404, vcaWidth: 408) > 880,
+       "R COMPACT MIXER: many VCAs cannot starve the track strips")
 
 // The same two endpoints that the native stereo panner feeds into its constant-power law.
 func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
@@ -151,6 +177,16 @@ need UI/RootView.swift "motion(.panel, value: session.faderDockAuxID != nil)" "t
 need Catalog/Modules/ParameterDisplay.swift "l\[SendLevel.parameterID\]" "the send knob's readout comes from SendLevel"
 need UI/SendsView.swift "id: SendLevel.parameterID" "sendSpec uses the send parameter ID"
 need UI/QuickTrackView.swift "Text(SendLevel.text(v))" "Quick Track's send readout is dB"
+need UI/QuickTrackView.swift 'geo.size.width >= QuickTrackHeaderFit.wideMinimum' "Quick Track measures the actual available workspace"
+need UI/QuickTrackView.swift 'width >= fit.inlineTabsMinimum' "narrow widths retain a destination picker"
+need UI/FaderDock.swift 'FaderDockHeightFit.headerHeight(geo.size.height)' "compact header cannot starve continuous fader travel"
+need UI/FaderDock.swift 'FaderHeaderPreview(channelID: channelID' "the clip preview stays available in the header"
+need UI/AltMixer.swift 'MixerSectionFit.inlineMinimum' "mixer pages depend on actual usable panel width"
+need UI/AltMixer.swift 'activePage == .master' "master page remains available in a narrow mixer"
+need UI/MixerVCAStrips.swift 'availableWidth' "VCA strip scroll uses actual compact width"
+need UI/AltMixer.swift 'FaderStereoPan(' "mixer reuses the identical stereo-pan interaction"
+need UI/AltMixer.swift 'session.setStereoWidth(id, \$0)' "mixer writes the actual stereo width"
+need UI/AltMixer.swift 'modulation: FaceModulation(session: session, channel: id, target: .pan)' "mixer stereo pan keeps modulation"
 need UI/AltMixer.swift "valueText: SendLevel.text" "Mixer send sliders read dB"
 need UI/FaderDockScope.swift "session.openClipInEditor(trackID: t.id, regionID: r.id)" "a tap on the clip above the fader opens it in its editor"
 need UI/MixerStripParts.swift "session.openClipInEditor(trackID: trackID, regionID: c.regionID)" "a Mixer clip tile opens its clip the same way"
