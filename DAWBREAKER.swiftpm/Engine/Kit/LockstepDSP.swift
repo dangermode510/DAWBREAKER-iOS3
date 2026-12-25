@@ -151,6 +151,11 @@ enum Lockstep {
 /// late reader detects overwrite and drops the snapshot rather than displaying mixed epochs.
 final class LockstepCapture: @unchecked Sendable {
     static let size = 65_536
+    /// Aim for one second, but never wait for more samples than the bounded capture can deliver.
+    static func minimumAnalysisSamples(at rate: Double) -> Int {
+        guard rate.isFinite, rate > 0 else { return 2_048 }
+        return max(2_048, Int(min(rate, Double(size - 1024))))
+    }
     #if canImport(Atomics)
     private let pairs = UnsafeMutablePointer<UnsafeAtomic<UInt64>.Storage>.allocate(capacity: LockstepCapture.size)
     private let cursor = ManagedAtomic<Int>(0)

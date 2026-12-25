@@ -1200,15 +1200,15 @@ do {
         save(engine,p,name.replacingOccurrences(of:"/",with:"-")+"-utility-idle")
         let node=engine.nodes[0]
         _ = engine.press(node.at,size:size,p:p,time:1); _ = engine.release(node.at,size:size,p:p)
-        _ = engine.scene(size,p)
-        check(engine.hudIndex == 0,name+": selects first node")
+        engine.step(1); _ = engine.scene(size,p)
+        check(engine.hudIndex == 0 && engine.layout(size).strip.height > 0,name+": selects first node and opens its HUD")
         save(engine,p,name.replacingOccurrences(of:"/",with:"-")+"-utility-open")
         for i in 0...(d.kind == .gain || d.kind == .offset || d.kind == .route ? 1 : 0) {
             let hud=d.hud(i,p)
             for ctl in hud.controls+hud.more { check(p.has(ctl.id),name+": real parameter \(ctl.id)") }
         }
         if d.kind == .lockstep || d.kind == .route {
-            engine.dismiss(); _=engine.scene(size,p)
+            engine.dismiss(); engine.step(1); _=engine.scene(size,p)
             let code=d.kind == .lockstep ? 1 : 2
             if let key=engine.hits.first(where: { if case .local(code) = $0.1 { return true }; return false })?.0 {
                 let pt=CGPoint(x:key.midX,y:key.midY)

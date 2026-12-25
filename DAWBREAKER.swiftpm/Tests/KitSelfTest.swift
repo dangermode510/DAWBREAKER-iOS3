@@ -83,6 +83,25 @@ enum KitSelfTest {
               "LOCKSTEP: paired capture wraps without losing channel identity")
         capture.stop(); capture.write(1, 2)
         check(capture.read(1).track == [69_999], "LOCKSTEP: closed face stops capturing")
+        // At 96 kHz the 65,536-sample ring cannot hold a full second; use the maximum
+        // safe window and recover a known 2 ms late track from real paired samples.
+        let highRate = 96_000.0, lag = 192
+        let fastCapture = LockstepCapture()
+        var seed: UInt32 = 12345
+        var key = [Float]()
+        key.reserveCapacity(LockstepCapture.size)
+        for i in 0..<LockstepCapture.size {
+            seed = seed &* 1664525 &+ 1013904223
+            let v = Float(seed >> 8) / Float(1 << 24) * 2 - 1
+            key.append(v)
+            fastCapture.write(i >= lag ? key[i-lag] : 0, v)
+        }
+        let high = fastCapture.read(LockstepCapture.size)
+        let required = LockstepCapture.minimumAnalysisSamples(at: highRate)
+        check(high.track.count >= required && required < Int(highRate), "LOCKSTEP: 96 kHz analysis can reach its minimum window")
+        let found = Lockstep.analyse(track: high.track, key: high.key, rate: highRate)
+        check(found.map { abs($0.delayMs + 2) < 0.03 && !$0.invert && $0.match > 0.90 } ?? false,
+              "LOCKSTEP: 96 kHz analysis recovers a 192-sample lag")
     }
 
     /// The shared note values: 4 bars to 1/64, phase from the song position, rate from the tempo.

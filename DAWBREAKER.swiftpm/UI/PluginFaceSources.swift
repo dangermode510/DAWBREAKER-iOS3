@@ -220,7 +220,7 @@ final class KitFaceSource: PluginFaceSource {
         guard let capture, !analysing else { return }
         let rate = instance.sampleRate
         let (track, key) = capture.read(LockstepCapture.size)
-        guard track.count >= Int(rate) else { return }
+        guard track.count >= LockstepCapture.minimumAnalysisSamples(at: rate) else { return }
         analysing = true
         let model = instance.model, d = instance.definition
         DispatchQueue.global(qos: .userInitiated).async {
