@@ -1,12 +1,12 @@
 #!/bin/sh
 # The Fader window's second strip and the send knobs' dB readout, on Linux (no Xcode).
 # • FaderDockStrips (Model/FaderDockStrips.swift): the track's strip alone until a send's aux is
-#   tapped in Quick Track; then that one aux sits beside it and the window widens by one strip.
+#   tapped in Quick Track; then the source's send fader sits beside it and the window widens by one strip.
 # • SendLevel (Catalog/ParameterMap.swift): every send control reads its gain in dB.
 # • DockScope.tapClip (UI/FaderDockScope.swift): a tap on the clip above the fader opens the
 #   selected clip, else the clip under the playhead, else the nearest one, in its editor (the
 #   piano roll for MIDI), the same Session.openClipInEditor a Mixer clip tile uses.
-# • Source rules: the Fader window draws the aux strip, the left side makes room for it, and the
+# • Source rules: the Fader window draws the source send strip, the left side makes room for it, and the
 #   Quick Track, Mixer and Console send controls all use SendLevel.text (no percentages).
 # Usage: tools/faderdock/check.sh [path/to/swiftc]
 set -e
@@ -45,6 +45,16 @@ expect(SendLevel.text(0.5) == "-6.0 dB", "half reads -6.0 dB (got \(SendLevel.te
 expect(SendLevel.text(0.1) == "-20.0 dB", "a tenth reads -20.0 dB (got \(SendLevel.text(0.1)))")
 expect(SendLevel.text(0.00005) == "-∞ dB", "below -80 dB reads -∞ (got \(SendLevel.text(0.00005)))")
 expect(!SendLevel.text(0.3).contains("%"), "no percentages")
+expect(FaderDockStrips.sendIndex(aux: auxB, buses: [auxA, auxB, auxC], slots: [1]) == 1, "resolve the selected destination")
+expect(FaderDockStrips.sendIndex(aux: auxB, buses: [auxB, auxC], slots: [0]) == 0, "bus deletion/reindex follows destination UUID")
+expect(FaderDockStrips.sendIndex(aux: auxB, buses: [auxA, auxB], slots: [0]) == nil, "removed/reassigned send refuses edits")
+for gain in [0.001, 0.01, 0.1, 0.25, 0.5, 0.7, 1.0] {
+    expect(abs(FaderDockStrips.sendGain(FaderDockStrips.sendDecibels(gain)) - gain) < 1e-9, "send gain/dB round trip")
+}
+expect(FaderDockStrips.sendGain(-120) == 0 && FaderDockStrips.sendDecibels(0) == -120, "bottom is silence")
+expect(FaderDockStrips.sendGain(6) == 1 && FaderDockStrips.sendGain(0) == 1, "top is unity, never aux boost")
+expect(FaderDockStrips.sendGain(.nan) == 0 && FaderDockStrips.sendDecibels(.nan) == -120, "nonfinite values remain safe")
+
 
 // The same two endpoints that the native stereo panner feeds into its constant-power law.
 func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
@@ -125,7 +135,10 @@ need UI/PlaySurfaceView.swift "session.playSurfaceFrame ??" "the Play Surface wi
 need Model/PluginWindowLayout.swift "centredOn: cells\[i\], in: bounds, room: area" "plate windows must open in the room the docks leave"
 need Model/Session+Layout.swift "w.fader + 2 \* Self.sideGutter" "windows clear the Fader window's right edge"
 need UI/FaderDock.swift "session.faderDockAuxID" "the Fader window must draw the tapped send's aux"
-need UI/FaderDock.swift "DockBody(channelID: aux" "the aux gets a full strip (same DockBody as the track)"
+need UI/FaderDock.swift 'session.setFaderDockSend(source: channelID, aux: aux' "the send fader edits the selected source send only"
+need UI/FaderDock.swift 'meter: nil, maximumDecibels: 0, resetDecibels: -120' "send fader has no misleading return meter and unity ceiling"
+need Model/FaderDockStrips.swift 'setSend(source, index: i, level: FaderDockStrips.sendGain(decibels))' "the actual session edit is the existing send control"
+if grep -q 'DockBody(channelID: aux' "$app/UI/FaderDock.swift"; then echo "  FAIL the send fader must not control return volume"; fail=1; fi
 need UI/FaderDock.swift 'else if live.panMode == .stereoPan' "Stereo Pan uses its single combined control"
 need UI/FaderDock.swift 'session.setPan(channelID, \$0)' "the stereo panner position calls the same live project pan edit"
 need UI/FaderDock.swift 'session.setStereoWidth(channelID, \$0)' "the stereo panner width calls the real DSP spread edit"
