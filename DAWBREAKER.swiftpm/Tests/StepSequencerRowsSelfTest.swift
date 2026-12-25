@@ -139,6 +139,37 @@ enum StepSequencerRowsSelfTest {
         check(StepEditMode.allCases.allSatisfy { !$0.title.isEmpty && !$0.icon.isEmpty } && StepEditMode.subrowModes.count == StepEditMode.allCases.count - 1,
               "R SEQ MODES: every mode has a title and an icon; every mode but On/Off can be a subrow")
 
+        // Discrete tap reset is only for one matching cell and within the tap window.
+        let pending = StepValueTap(step: 2, value: 30, time: 10)
+        check(pending.matches(step: 2, time: 10.2) && !pending.matches(step: 3, time: 10.2)
+              && !pending.matches(step: 2, time: 10.4) && !pending.matches(step: 2, time: 9),
+              "R SEQ RESET: a double tap only resets the same cell within the window")
+        check(StepEditMode.note.tapResetValue(home: 60) == 60 && StepEditMode.chance.tapResetValue(home: 60) == 0
+              && StepEditMode.offset.tapResetValue(home: 60) == 0 && StepEditMode.octave.tapResetValue(home: 60) == 0
+              && StepEditMode.onOff.tapResetValue(home: 60) == nil,
+              "R SEQ RESET: pitch at its home, chance, offset and octave at zero; never on/off")
+        let firstResetNote = note(0, pitch: 64, vel: 81, len: 0.125)
+        var secondResetNote = note(2, pitch: 67, vel: 95, len: 0.125)
+        secondResetNote.startBeats += 0.05
+        secondResetNote.chance = 0.45
+        var resetNotes = [firstResetNote, secondResetNote]
+        var resetMeta: [Int: BeatStepMeta] = [:]
+        var resetStepMeta = BeatStepMeta(); resetStepMeta.octave = 2
+        resetMeta[2] = resetStepMeta
+        for mode in [StepEditMode.offset, .note, .chance, .octave] {
+            let r = StepEdit.set(mode, step: 2, value: mode.tapResetValue(home: 60)!, notes: resetNotes,
+                                 meta: resetMeta, row: BeatRowSettings(), count: 16, pitch: 60, velocity: 100)
+            resetNotes = r.notes; resetMeta = r.meta
+        }
+        check(resetNotes.count == 2 && resetNotes.contains(firstResetNote)
+              && resetNotes.contains { $0.id == secondResetNote.id && $0.pitch == 60 && $0.chance == 0
+                  && abs($0.startBeats - 0.5) < 1e-9 && $0.velocity == 95 && abs($0.lengthBeats - 0.125) < 1e-9 }
+              && resetMeta[2]?.octave == nil,
+              "R SEQ RESET: target keeps identity and gate/velocity; other step is untouched")
+        let emptyReset = StepEdit.set(.chance, step: 6, value: 0, notes: resetNotes, meta: resetMeta,
+                                      row: BeatRowSettings(), count: 16, pitch: 60, velocity: 100)
+        check(emptyReset.notes == resetNotes, "R SEQ RESET: an empty step never lights from a reset")
+
         // R SEQ TIE: a tie holds the previous note through the step; untie cuts it back.
         var tieNotes = [note(0)]
         tieNotes = StepEdit.tied(tieNotes, cells: BeatGrid.cells(tieNotes, count: 16), step: 1, on: true)

@@ -881,7 +881,15 @@ struct BeatSequencerView: View {
                           },
                           onEnd: { label in session.commitSequencerGesture(label) },
                           onTakeBack: { session.cancelLiveEdit() },
-                          onPick: { k in st.pick(row.id, [k]) })
+                          onPick: { k in st.pick(row.id, [k]) },
+                          onTapValue: { k, v in
+                              session.setStepValues(mainID: mainID, rowID: row.id, mode: mode, [k: v])
+                          },
+                          onTapReset: { k in
+                              guard let target = session.project.track(row.id),
+                                    let value = mode.tapResetValue(home: Session.laneRoot(target)) else { return }
+                              session.setStepValues(mainID: mainID, rowID: row.id, mode: mode, [k: value])
+                          })
             }
         }
     }

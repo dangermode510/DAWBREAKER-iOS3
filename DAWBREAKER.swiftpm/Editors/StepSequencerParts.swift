@@ -170,6 +170,12 @@ struct StepValueKeys: View {
     let onEnd: (String) -> Void
     var onTakeBack: () -> Void = {}
     var onPick: (Int) -> Void = { _ in }
+    /// Discrete edits use the Session's undoable edit, never a delayed live-edit commit.
+    var onTapValue: (Int, Int) -> Void = { _, _ in }
+    var onTapReset: (Int) -> Void = { _ in }
+    @State private var pendingTap: StepValueTap? = nil
+    @State private var movedForReset = false
+
 
     @State private var first: (step: Int, value: Int)? = nil
     @State private var changed = false
@@ -245,16 +251,26 @@ struct StepValueKeys: View {
                     if fingers.twoFingers || PressDown.multiTouched { takeBack(); return }
                     if mode.isToggle {
                         if abs(g.translation.width) > 5 || abs(g.translation.height) > 5 || toggleValue != nil { dragToggle(g) }
+                    } else if mode.supportsTapReset {
+                        // Distinguish taps from actual motion without delaying a moving finger.
+                        if movedForReset || hypot(Double(g.translation.width), Double(g.translation.height)) > StepValueTap.travel {
+                            if !movedForReset { flushTap(); movedForReset = true }
+                            drag(g)
+                        }
                     } else { drag(g) }
                 }
                 .onEnded { g in
                     guard pressGate.end(g.startLocation) else { return }
                     defer {
-                        takenBack = false; changed = false; first = nil; shown = nil
+                        takenBack = false; changed = false; first = nil; shown = nil; movedForReset = false
                         toggleValue = nil; toggleLast = nil; toggleTouched = []
                     }
                     if (fingers.twoFingers || PressDown.multiTouched) && !takenBack { takeBack() }
                     if takenBack { return }
+                    if mode.supportsTapReset && !movedForReset && !changed {
+                        receiveTap(at: g.location)
+                        return
+                    }
                     if toggleValue == nil, !changed, mode.isToggle, let k = view.step(at: g.location.x), k < values.count {
                         guard (mode != .loopStart && mode != .loopEnd) || k < patternSteps else { return }
                         onPick(k)
@@ -265,9 +281,36 @@ struct StepValueKeys: View {
                     if changed { onEnd(mode.title) }
                 }
         )
+        .onDisappear { flushTap() }
         .accessibilityElement()
         .accessibilityLabel(mode.title)
+        .accessibilityHint(mode.supportsTapReset ? "Double tap a step to reset its value" : "")
         .accessibilityValue(values.prefix(patternSteps).enumerated().compactMap { i, v in v.map { "\(i + 1): \(mode.text($0))" } }.joined(separator: ", "))
+    }
+
+    private func flushTap() {
+        guard let tap = pendingTap else { return }
+        pendingTap = nil
+        onTapValue(tap.step, tap.value)
+    }
+
+    private func receiveTap(at point: CGPoint) {
+        guard let k = view.step(at: point.x), k >= 0, k < patternSteps,
+              values.indices.contains(k), values[k] != nil,
+              lit.indices.contains(k), lit[k] else { flushTap(); return }
+        let now = ProcessInfo.processInfo.systemUptime
+        onPick(k)
+        if let pending = pendingTap, pending.matches(step: k, time: now) {
+            pendingTap = nil
+            onTapReset(k)
+        } else {
+            flushTap()
+            let tap = StepValueTap(step: k, value: value(at: point.y, height: height), time: now)
+            pendingTap = tap
+            DispatchQueue.main.asyncAfter(deadline: .now() + StepValueTap.window) {
+                if pendingTap == tap { flushTap() }
+            }
+        }
     }
 
     /// Note repeats as dots: up to 4 a row, the rows centred in the cell.
@@ -287,6 +330,8 @@ struct StepValueKeys: View {
     private func takeBack() {
         if changed { onTakeBack() }
         changed = false; takenBack = true; shown = nil
+        // Scroll/pinch is never the second tap and must not perform a deferred edit.
+        pendingTap = nil
     }
 
     /// A horizontal toggle drag paints/erases according to the first step. A loop marker is a

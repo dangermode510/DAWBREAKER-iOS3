@@ -44,7 +44,7 @@ final class StepSeqState: ObservableObject {
     /// Bigger keys for the lanes (vertical auto zoom off) or the fitted height.
     @Published var laneHeightScale: Double = 1
     /// The Pattern / Row / Step inspector at the window's right edge.
-    @Published var inspectorShown = true
+    @Published var inspectorShown = false
     /// How far each lane has been rotated in each mode since the window opened ("lane id/mode"; the ↻ chip's count, + = right).
     @Published var rotations: [String: Int] = [:]
     /// The single shared step-value editor, docked below the lanes. Its mode is independent of

@@ -281,6 +281,15 @@ enum StepEditMode: String, Codable, CaseIterable, Identifiable {
         default: return 0
         }
     }
+    /// A double tap clears the selected step's deviation, not the step itself.
+    /// Note is an absolute MIDI pitch internally, so zero transposition is the row's home.
+    /// Chance intentionally becomes 0%, not the bulk Reset command's 100%.
+    var supportsTapReset: Bool { self == .offset || self == .note || self == .octave || self == .chance }
+    func tapResetValue(home: Int) -> Int? {
+        guard supportsTapReset else { return nil }
+        return self == .note ? min(127, max(0, home)) : 0
+    }
+
     /// The modes a subrow can show (every mode but On/Off, which the row itself is).
     static let subrowModes: [StepEditMode] = allCases.filter { $0 != .onOff }
 
@@ -298,6 +307,20 @@ enum StepEditMode: String, Codable, CaseIterable, Identifiable {
         case .channel: return v == 0 ? "Row" : "Ch \(v)"
         case .velocity: return "\(v)"
         }
+    }
+}
+
+/// A single tap waits for a second tap on the SAME cell; a drag flushes the pending tap
+/// before applying its own edits. Uses monotonic uptime and never resets another step.
+struct StepValueTap: Equatable {
+    static let window: TimeInterval = 0.30
+    static let travel: Double = 5
+    let step: Int
+    let value: Int
+    let time: TimeInterval
+
+    func matches(step other: Int, time now: TimeInterval) -> Bool {
+        other == step && now >= time && now - time <= Self.window
     }
 }
 
