@@ -200,6 +200,10 @@ do {
           "R BREAKING PADS: Z = pad 1 (C3), X C V pads 2 to 4, A S D F 5 to 8, Q W E R 9 to 12; G plays nothing")
     check(String(BreaKingPadKeys.letters) == "zxcvasdfqwer" && BreaKingPadKeys.owns("Z") && !BreaKingPadKeys.owns("g"),
           "R BREAKING PADS: the shortcut letters that stand aside are exactly Z X C V A S D F Q W E R")
+    let visibleRows = BreaKingPadKeys.graphRows.map { row in String(row.map { BreaKingPadKeys.letters[$0] }) }
+    check(visibleRows == ["qwer", "asdf", "zxcv"] && BreaKingPadKeys.graphRows.flatMap { $0 }.sorted() == Array(0..<Pad.count),
+          "R BREAKING GRAPH FACE: 4 × 3 rows are QWER / ASDF / ZXCV; every engine pad appears exactly once")
+
 }
 
 // R BREAKING LOOP NOTES (2026-11-19): in LOOP mode the hits the loop plays come out as notes the track

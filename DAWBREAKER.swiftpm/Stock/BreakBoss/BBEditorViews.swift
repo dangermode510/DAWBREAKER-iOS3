@@ -26,7 +26,7 @@ struct PadEditorView: View {
     @StateObject private var recorder = PadRecorder()
 
     var body: some View {
-        let palette = BKMenuPalette.of(controller.faceKey)
+        let palette = controller.isPlugin ? BKMenuPalette.graphite(controller.faceKey) : BKMenuPalette.of(controller.faceKey)
         let settings = controller.state.pads[pad]
         VStack(spacing: 0) {
             header(palette)
@@ -58,7 +58,7 @@ struct PadEditorView: View {
     private func header(_ palette: BKMenuPalette) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
-                Text(String(format: "PAD %02d", pad + 1)).font(.system(size: 19, weight: .bold, design: .monospaced))
+                Text(String(format: "PAD %02d", pad + 1) + (controller.isPlugin ? " / " + (Pad(rawValue: pad)?.label ?? "") : "")).font(.system(size: 19, weight: .bold, design: .monospaced))
                     .foregroundColor(palette.text)
                     .accessibilityIdentifier("padSound.title")
                 Text("SOUND / IMPORT / CONTROL").font(.system(size: 9, weight: .semibold, design: .monospaced)).kerning(0.6)
@@ -105,7 +105,7 @@ struct PadEditorView: View {
         switch tab {
         case .sound: soundTab(settings, palette)
         case .samples: samplesTab(settings, palette)
-        case .pad: padTab(settings, palette)
+        case .pad: if controller.isPlugin { graphPadTab(settings, palette) } else { padTab(settings, palette) }
         }
     }
 
@@ -218,6 +218,52 @@ struct PadEditorView: View {
 
     // MARK: PAD
 
+    /// Same pad settings and ranges as the existing editor, with direct ring controls
+    /// in the graph-style plug-in. Mutations always go through setPadSettings.
+    private func graphPadTab(_ settings: PadSettings, _ palette: BKMenuPalette) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 4) {
+                padRing("Level", settings.level, PadSettings.minLevel...PadSettings.maxLevel,
+                        PadSettings.levelText(settings.level), 0.8, palette, \.level)
+                padRing("Pan", settings.pan, -1...1, panText(settings.pan), 0, palette, \.pan)
+                padRing("Tune", settings.tune, -24...24, String(format: "%+.1f st", settings.tune), 0, palette, \.tune)
+                padRing("Decay", settings.decay, 0.05...1, settings.decay >= 0.999 ? "FULL" : String(format: "%.0f%%", settings.decay * 100),
+                        1, palette, \.decay)
+                padRing("Filter", settings.filter, 0...1, filterText(settings.filter), 1, palette, \.filter)
+            }.padding(.vertical, 20)
+            PadControlRow(title: "Reverse", palette: palette) {
+                Spacer(minLength: 0)
+                PadSwitchKey(isOn: settings.reverse, palette: palette) {
+                    var s = controller.state.pads[pad]; s.reverse.toggle(); controller.setPadSettings(pad, s)
+                }
+                .accessibilityLabel("Reverse")
+                .accessibilityValue(settings.reverse ? "On" : "Off")
+                .accessibilityIdentifier("padSound.reverse")
+            }
+            outputRow(settings, palette)
+            noteRepeatRow(settings, palette)
+            Text("When Note Repeat is enabled, hold this pad to retrigger it on the beat. Output can route this pad to an existing DAW aux.")
+                .font(.system(size: 12)).foregroundColor(palette.secondary)
+        }
+    }
+
+    private func padRing(_ title: String, _ value: Float, _ range: ClosedRange<Float>, _ text: String,
+                         _ initial: Float, _ palette: BKMenuPalette, _ field: WritableKeyPath<PadSettings, Float>) -> some View {
+        let span = range.upperBound - range.lowerBound
+        func write(_ v: Float) {
+            var s = controller.state.pads[pad]
+            let actual = range.lowerBound + v * span
+            if field == \.pan { s[keyPath: field] = abs(actual) < 0.03 ? 0 : actual }
+            else if field == \.tune { s[keyPath: field] = (actual * 2).rounded() / 2 }
+            else { s[keyPath: field] = actual }
+            controller.setPadSettings(pad, s)
+        }
+        return BreaKingValueRing(title: title, value: (value - range.lowerBound) / span, readout: text,
+                                 accent: palette.accent, change: write,
+                                 reset: { write((initial - range.lowerBound) / span) })
+            .frame(maxWidth: .infinity)
+    }
+
     /// Level, pan, tune, decay, filter, reverse, then NOTE REPEAT and its division.
     private func padTab(_ settings: PadSettings, _ palette: BKMenuPalette) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -317,6 +363,19 @@ struct PadEditorView: View {
             Text("REPEAT\nDIVISION").font(.system(size: 11, weight: .semibold, design: .monospaced)).kerning(0.5)
                 .foregroundColor(palette.text).multilineTextAlignment(.leading)
                 .lineLimit(2).fixedSize()
+            if controller.isPlugin {
+                Menu {
+                    ForEach(0..<NoteRepeat.count, id: \.self) { i in
+                        Button(NoteRepeat.name(i)) {
+                            var s = controller.state.pads[pad]; s.repeatDivision = i; controller.setPadSettings(pad, s)
+                        }
+                    }
+                } label: {
+                    PadReadout(text: NoteRepeat.name(division), palette: palette, width: 72)
+                }
+                .accessibilityLabel("Repeat division").accessibilityValue(NoteRepeat.name(division))
+                .accessibilityIdentifier("padSound.repeatDivision")
+            } else {
             PadSteppedKnob(index: division, count: NoteRepeat.count, palette: palette) { i in
                 var s = controller.state.pads[pad]; s.repeatDivision = NoteRepeat.clamped(i); controller.setPadSettings(pad, s)
             }
@@ -331,6 +390,7 @@ struct PadEditorView: View {
             }
             PadReadout(text: NoteRepeat.name(division), palette: palette, width: 70)
                 .accessibilityIdentifier("padSound.repeatDivision.value")
+            }
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
         .background(BKRecessedPanel(palette: palette))

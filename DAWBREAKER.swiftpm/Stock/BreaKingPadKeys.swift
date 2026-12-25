@@ -21,6 +21,9 @@ enum BreaKingPadKeys {
     /// The same keys as the shortcut table writes them.
     static let letters: [Character] = ["z", "x", "c", "v", "a", "s", "d", "f", "q", "w", "e", "r"]
 
+    /// The native 4 × 3 pad grid: QWER, ASDF, ZXCV, top to bottom.
+    static let graphRows = [[8, 9, 10, 11], [4, 5, 6, 7], [0, 1, 2, 3]]
+
     /// The pad a key plays (0 = pad 1), nil for any other key.
     static func pad(forKeyCode code: Int) -> Int? { codes.firstIndex(of: code) }
 

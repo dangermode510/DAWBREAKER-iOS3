@@ -20,11 +20,27 @@ struct BKMenuPalette {
     let accent: Color
     /// The face it was made for (modern, platinum, vintage, texture).
     var finish = "modern"
+    var graphStyle = false
     /// Printing on the black keys and inside the wells (every finish).
     static let wellText = Color(bkHex: 0xEEEDE7)
 
     /// The footer's readout: MODERN MODE, PLATINUM MODE, VINTAGE MODE, TEXTURE MODE.
     var modeName: String { finish.uppercased() + " MODE" }
+
+    /// The stock plug-in's graph-first menus retain the real audio-mode accent, but
+    /// no longer use the standalone product's metal textures.
+    static func graphite(_ finish: String) -> BKMenuPalette {
+        let light: Color
+        switch finish {
+        case "vintage": light = Color(bkHex: 0xFFB520)
+        case "texture": light = Color(bkHex: 0x00CFE8)
+        case "platinum": light = Color(bkHex: 0xFF6737)
+        default: light = Color(bkHex: 0xFF4553)
+        }
+        return BKMenuPalette(top: Color(white: 0.23), bottom: Color(white: 0.15), inset: Color(white: 0.17),
+                             edge: Color(white: 0.35), text: Color(white: 0.95), secondary: Color(white: 0.68),
+                             accent: light, finish: finish, graphStyle: true)
+    }
 
     /// `finish`: the face showing (KnockController.faceKey: modern, platinum, vintage, texture).
     static func of(_ finish: String) -> BKMenuPalette {
@@ -144,7 +160,7 @@ struct BKMenuMetal: View {
         return ZStack {
             RoundedRectangle(cornerRadius: corner)
                 .fill(LinearGradient(colors: [palette.top, palette.bottom], startPoint: .topLeading, endPoint: .bottomTrailing))
-            BrushedFinish(corner: corner)
+            if !palette.graphStyle { BrushedFinish(corner: corner) }
             RoundedRectangle(cornerRadius: corner).strokeBorder(Color.black, lineWidth: 2)
             RoundedRectangle(cornerRadius: max(1, corner - 2))
                 .strokeBorder(LinearGradient(colors: lip, startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
@@ -326,7 +342,7 @@ private struct BKPanelKey<Content: View>: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: corner)
                         .fill(LinearGradient(colors: face, startPoint: .top, endPoint: .bottom))
-                    BrushedFinish(corner: corner).opacity(0.6)
+                    if !palette.graphStyle { BrushedFinish(corner: corner).opacity(0.6) }
                     RoundedRectangle(cornerRadius: corner).strokeBorder(Color.black.opacity(0.85), lineWidth: 1.5)
                     RoundedRectangle(cornerRadius: max(1, corner - 1.5))
                         .strokeBorder(LinearGradient(colors: lip, startPoint: .top, endPoint: .bottom), lineWidth: 1)
@@ -352,7 +368,7 @@ struct BKRecessedPanel: View {
         let shape = RoundedRectangle(cornerRadius: corner)
         ZStack {
             shape.fill(LinearGradient(colors: [palette.inset, palette.bottom.opacity(0.92)], startPoint: .top, endPoint: .bottom))
-            BrushedFinish(corner: corner).opacity(0.35)
+            if !palette.graphStyle { BrushedFinish(corner: corner).opacity(0.35) }
             shape.strokeBorder(LinearGradient(colors: [Color.black.opacity(0.75), Color.white.opacity(0.28)], startPoint: .top, endPoint: .bottom), lineWidth: 1.5)
             shape.inset(by: 1.5).strokeBorder(Color.black.opacity(0.18), lineWidth: 1)
         }

@@ -20,87 +20,216 @@ enum InstrumentFaces {
 }
 
 extension FaceAccent {
-    static let hornline = FaceAccent(light: Color(red: 0.75, green: 0.55, blue: 0.18), dark: Color(red: 0.95, green: 0.75, blue: 0.35))
-    static let chamber = FaceAccent(light: Color(red: 0.30, green: 0.55, blue: 0.35), dark: Color(red: 0.55, green: 0.80, blue: 0.58))
+    static let hornline = FaceAccent(light: Color(red: 0.75, green: 0.48, blue: 0.04), dark: Color(red: 1.0, green: 0.73, blue: 0.08))
+    static let chamber = FaceAccent(light: Color(red: 0.0, green: 0.55, blue: 0.34), dark: Color(red: 0.03, green: 0.85, blue: 0.53))
 }
 
-// MARK: HORNLINE
+// MARK: - Modelled instrument control surface
 
 private struct HornlineFace: View {
-    @EnvironmentObject private var face: FaceState
     let instance: KitInstance
-
-    private static let sections: [FaceHUDSection] = [
-        FaceHUDSection("Instrument", [
-            .choice("hornline.instrument", "Instrument"), .choice("hornline.artic", "Articulation"),
-            .ring("hornline.players", "Players", .count("")), .ring("hornline.spread", "Tuning spread"),
-            .toggle("hornline.keyswitch", "Keyswitch C1")]),
-        FaceHUDSection("Tone", [.ring("hornline.brightness", "Brightness"), .ring("hornline.breath", "Breath"),
-                                .ring("hornline.growl", "Growl"), .toggle("hornline.mute", "Mute")]),
-        FaceHUDSection("Expression", [.choice("hornline.dynSource", "Dynamics"), .ring("hornline.scoop", "Scoop"),
-                                      .ring("hornline.vibrato", "Vibrato")]),
-        FaceHUDSection("Envelope", [.ring("hornline.attack", "Attack", .seconds), .ring("hornline.release", "Release", .seconds)]),
-        FaceHUDSection("Space", [.ring("hornline.room", "Room")]),
-        .voice("hornline", voicesUnit: "voices"),
-    ]
-
     var body: some View {
-        let switching = face.on("hornline.keyswitch")
-        FaceHUDLayout(sections: Self.sections) {
-            // The display carries no title or writing: only the sound.
-            FacePlate(padding: 8, fit: false) {
-                FaceStrikeScreen(instance: instance, note: 60, seconds: 2.5, hold: 1.4, columns: 340)
-            }
-        } below: {
-            FacePiano(instance: instance, lowest: 24, whites: 36,
-                      tinted: switching ? KitKeyswitch.first..<(KitKeyswitch.first + Hornline.articulations.count) : nil)
-                .frame(height: 116)
+        ModelledInstrumentFace(instance: instance, prefix: "hornline", picker: "Instrument",
+                               patchID: "hornline.instrument", articulations: Hornline.articulations,
+                               sections: [
+            FaceHUDSection("Players", [.ring("hornline.players", "Players", .count("")), .ring("hornline.spread", "Spread")]),
+            FaceHUDSection("Tone / Expression", [.ring("hornline.brightness", "Brightness"), .ring("hornline.breath", "Breath"),
+                .ring("hornline.growl", "Growl"), .ring("hornline.scoop", "Scoop"), .ring("hornline.vibrato", "Vibrato"), .toggle("hornline.mute", "Mute")]),
+            FaceHUDSection("Voice / Space", [.ring("hornline.attack", "Attack", .seconds), .ring("hornline.release", "Release", .seconds),
+                .ring("hornline.room", "Room")] + FaceHUDSection.voice("hornline", voicesUnit: "voices").items)
+        ]) { _ in
+            FaceStrikeScreen(instance: instance, note: 60, seconds: 2.5, hold: 1.4, columns: 340)
         }
     }
 }
 
-// MARK: CHAMBER
-
 private struct ChamberFace: View {
-    @EnvironmentObject private var face: FaceState
     let instance: KitInstance
-    @StateObject private var meters: FaceMeterPoll
+    var body: some View {
+        ModelledInstrumentFace(instance: instance, prefix: "chamber", picker: "Section",
+                               patchID: "chamber.section", articulations: Chamber.articulations,
+                               sections: [
+            FaceHUDSection("Players", [.ring("chamber.players", "Players", .count("")), .ring("chamber.spread", "Spread"), .ring("chamber.width", "Width")]),
+            FaceHUDSection("Tone / Expression", [.ring("chamber.vibrato", "Vibrato"), .ring("chamber.vibRate", "Rate"),
+                .ring("chamber.bow", "Bow noise"), .ring("chamber.body", "Body")]),
+            FaceHUDSection("Voice / Space", [.ring("chamber.attack", "Attack", .seconds), .ring("chamber.release", "Release", .seconds),
+                .ring("chamber.room", "Room")] + FaceHUDSection.voice("chamber", voicesUnit: "voices").items)
+        ]) { articulation in
+            ChamberScreen(instance: instance, articulation: articulation)
+        }
+    }
+}
 
-    init(instance: KitInstance) {
-        self.instance = instance
+/// Uses the existing parameter model for all changes and the instrument's actual meter and
+/// articulation mailbox. The engine supplies one peak channel, so do not duplicate it as stereo.
+private struct ModelledInstrumentFace<Display: View>: View {
+    @EnvironmentObject private var face: FaceState
+    @PaletteWatch() private var palette: ColorPalette
+    @Environment(\.faceAccent) private var accent
+    @StateObject private var meters: FaceMeterPoll
+    @State private var hud: Int?
+    let instance: KitInstance
+    let prefix: String
+    let picker: String
+    let patchID: String
+    let articulations: [String]
+    let sections: [FaceHUDSection]
+    let display: (String) -> Display
+
+    init(instance: KitInstance, prefix: String, picker: String, patchID: String, articulations: [String],
+         sections: [FaceHUDSection], @ViewBuilder display: @escaping (String) -> Display) {
+        self.instance = instance; self.prefix = prefix; self.picker = picker; self.patchID = patchID
+        self.articulations = articulations; self.sections = sections; self.display = display
         _meters = StateObject(wrappedValue: FaceMeterPoll(instance))
     }
 
-    /// The articulation playing now (picked here or by a keyswitch).
     private var current: Int {
-        let playing = meters.playingArticulation
-        let i = playing >= 0 ? playing : face.index("chamber.artic")
-        return min(max(i, 0), Chamber.articulations.count - 1)
+        let index = meters.playingArticulation >= 0 ? meters.playingArticulation : face.index(prefix + ".artic")
+        return min(max(index, 0), articulations.count - 1)
     }
-
-    private static let sections: [FaceHUDSection] = [
-        FaceHUDSection("Section", [.choice("chamber.section", "Section"), .choice("chamber.artic", "Articulation"),
-                                   .toggle("chamber.keyswitch", "Keyswitch C1")]),
-        FaceHUDSection("Players", [.ring("chamber.players", "Players", .count("")), .ring("chamber.spread", "Spread"),
-                                   .ring("chamber.width", "Width")]),
-        FaceHUDSection("Expression", [.choice("chamber.dynSource", "Dynamics"), .ring("chamber.vibrato", "Vibrato"),
-                                      .ring("chamber.vibRate", "Rate")]),
-        FaceHUDSection("Tone", [.ring("chamber.bow", "Bow noise"), .ring("chamber.body", "Body")]),
-        FaceHUDSection("Envelope", [.ring("chamber.attack", "Attack", .seconds), .ring("chamber.release", "Release", .seconds)]),
-        FaceHUDSection("Space", [.ring("chamber.room", "Room")]),
-        .voice("chamber", voicesUnit: "voices"),
-    ]
+    private var switching: Bool { face.on(prefix + ".keyswitch") }
 
     var body: some View {
-        let switching = face.on("chamber.keyswitch")
-        FaceHUDLayout(sections: Self.sections) {
-            FacePlate(padding: 8, fit: false) {
-                ChamberScreen(instance: instance, articulation: Chamber.articulations[current], switching: switching)
+        VStack(spacing: 8) {
+            HStack(spacing: 6) {
+                FaceHUDChoice(id: patchID, label: picker)
+                ForEach(articulations.indices, id: \.self) { i in
+                    key(articulations[i].capitalized, selected: i == current) { face.tap(prefix + ".artic", Double(i)) }
+                }
+                FaceHUDChoice(id: prefix + ".dynSource", label: "Dynamics")
+                key("Keyswitch C1", selected: switching) { face.tap(prefix + ".keyswitch", switching ? 0 : 1) }
             }
-        } below: {
+            .frame(minHeight: 44)
+            HStack(spacing: 8) {
+                FacePlate(padding: 6, fit: false) { display(articulations[current]) }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ModelledOutputMeter(instance: instance)
+                    .frame(width: 62)
+            }
+            if let hud, sections.indices.contains(hud) {
+                parameterHUD(sections[hud])
+            }
+            HStack(spacing: 6) {
+                Text(switching ? "C1–F1 · Articulation keyswitches" : "Keyswitches off")
+                    .font(.system(size: 12)).foregroundStyle(switching ? accent : palette.textSecondary)
+                Spacer()
+                ForEach(sections.indices, id: \.self) { i in
+                    key(sections[i].title, selected: hud == i) { hud = hud == i ? nil : i }
+                        .frame(maxWidth: 154)
+                }
+            }
             FacePiano(instance: instance, lowest: 24, whites: 36,
-                      tinted: switching ? KitKeyswitch.first..<(KitKeyswitch.first + Chamber.articulations.count) : nil)
+                      tinted: switching ? KitKeyswitch.first..<(KitKeyswitch.first + articulations.count) : nil)
                 .frame(height: 116)
+        }
+        .environment(\.faceFlatDial, true)
+    }
+
+    private func key(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 12, weight: selected ? .semibold : .medium))
+                .lineLimit(1).minimumScaleFactor(0.65)
+                .foregroundStyle(selected ? palette.textPrimary : palette.textSecondary)
+                .frame(maxWidth: .infinity, minHeight: 36)
+                .background(RoundedRectangle(cornerRadius: 7).fill(palette.textPrimary.opacity(selected ? 0.12 : 0.055)))
+                .overlay(alignment: .bottom) {
+                    if selected { Capsule().fill(accent).frame(height: 2).padding(.horizontal, 6) }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func parameterHUD(_ section: FaceHUDSection) -> some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text(section.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(palette.textPrimary)
+                Spacer()
+                Button { hud = nil } label: {
+                    Image(systemName: "xmark").frame(width: 44, height: 32).foregroundStyle(palette.textSecondary)
+                }.buttonStyle(.plain).accessibilityLabel("Close controls")
+            }
+            Divider()
+            HStack(spacing: 2) {
+                ForEach(section.items.indices, id: \.self) { i in
+                    let item = section.items[i]
+                    if item.isContinuous { hudCell(item).frame(maxWidth: .infinity) }
+                }
+            }
+            HStack {
+                ForEach(section.items.indices, id: \.self) { i in
+                    let item = section.items[i]
+                    if !item.isContinuous { hudCell(item) }
+                }
+                Spacer()
+            }
+        }
+        .padding(10)
+        .modifier(FaceHUDGlass())
+    }
+
+    @ViewBuilder private func hudCell(_ item: FaceHUDItem) -> some View {
+        switch item {
+        case .ring(let id, let label, let format):
+            KitFaceKnob(id, size: 58, label: label, top: true, format: format, labelSize: 12)
+        case .slider(let id, let label, let format):
+            KitFaceKnob(id, size: 58, label: label, top: true, format: format, labelSize: 12)
+        case .toggle(let id, let label):
+            FaceHUDSwitch(id: id, label: id.hasSuffix(".mono") ? "Mono" : label)
+        case .choice(let id, let label, let names):
+            FaceHUDChoice(id: id, label: label, names: names)
+        case .either:
+            EmptyView()
+        }
+    }
+}
+
+private struct ModelledOutputMeter: View {
+    let instance: KitInstance
+    @Environment(\.faceAccent) private var accent
+    @PaletteWatch() private var palette: ColorPalette
+    @State private var db = -60.0
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Text("OUT").font(.system(size: 11, weight: .semibold))
+            GeometryReader { g in
+                let ticks = 36
+                VStack(spacing: 2) {
+                    ForEach((0..<ticks).reversed(), id: \.self) { index in
+                        let threshold = -60 + Double(index) * 60 / Double(ticks - 1)
+                        Rectangle().fill(db >= threshold && db > -60 ? (threshold >= -15 ? Color.orange : accent) : palette.textPrimary.opacity(0.13))
+                    }
+                }
+                .frame(width: 18, height: g.size.height)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .trailing) {
+                    VStack {
+                        ForEach([0, -15, -30, -45, -60], id: \.self) { tick in
+                            Text("\(tick)").font(.system(size: 8, design: .monospaced))
+                            if tick != -60 { Spacer(minLength: 0) }
+                        }
+                    }
+                }
+            }
+            Text(db <= -60 ? "−∞" : String(format: "%.1f", db))
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+            Text("dBFS").font(.system(size: 9))
+        }
+        .foregroundStyle(palette.textSecondary)
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 8).fill(palette.textPrimary.opacity(0.055)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Output peak")
+        .accessibilityValue(db <= -60 ? "Silence" : String(format: "%.1f dBFS", db))
+        .task {
+            while !Task.isCancelled {
+                let peak = Double(instance.mailbox.meters[KitFaceMeters.level])
+                let next = max(-60, 20 * log10(max(peak, 0.000001)))
+                if abs(next - db) >= 0.2 || (next == -60 && db != -60) { db = next }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
         }
     }
 }
@@ -112,20 +241,18 @@ private struct ChamberScreen: View {
     @StateObject private var feed: FaceWaveFeed
     @Environment(\.faceAccent) private var accent
     let articulation: String
-    let switching: Bool
-
-    init(instance: KitInstance, articulation: String, switching: Bool) {
+    init(instance: KitInstance, articulation: String) {
         _feed = StateObject(wrappedValue: FaceWaveFeed(instance: instance, mode: .scope(window: 1024)))
         self.articulation = articulation
-        self.switching = switching
     }
 
     var body: some View {
         let pic = feed.picture
         let color = accent
         FaceScreen(glow: pic.energy) {
-            ZStack {
+            ZStack(alignment: .top) {
                 Canvas { ctx, size in
+                    FaceWaveDraw.grid(ctx, in: CGRect(x: 2, y: 2, width: max(0, size.width - 4), height: max(0, size.height - 4)), color: FaceGlass.ink)
                     ChamberScreen.ribbons(ctx, size, pic, color)
                 }
                 VStack(spacing: 4) {
@@ -137,16 +264,8 @@ private struct ChamberScreen: View {
                         .id(articulation)
                         .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity),
                                                 removal: .opacity))
-                    if switching {
-                        Text("KEYSWITCHES C1 – F1")
-                            .font(.system(size: 10.5, weight: .bold))
-                            .tracking(1.5)
-                            .foregroundStyle(color)
-                            .transition(.opacity)
-                    }
                 }
-                .animation(.spring(response: 0.28, dampingFraction: 0.72), value: articulation)
-                .animation(.easeOut(duration: 0.2), value: switching)
+                .padding(.top, 10)
             }
         }
         .accessibilityElement(children: .ignore)

@@ -15,11 +15,13 @@ struct ScopeView: View {
     /// The readout lives apart from the controller, so a pad hit redraws only this screen.
     @ObservedObject private var screen: ScreenReadout
     let scale: CGFloat
+    let graphStyle: Bool
 
-    init(controller: KnockController, scale: CGFloat) {
+    init(controller: KnockController, scale: CGFloat, graphStyle: Bool = false) {
         _controller = ObservedObject(wrappedValue: controller)
         _screen = ObservedObject(wrappedValue: controller.screen)
         self.scale = scale
+        self.graphStyle = graphStyle
     }
 
     static let red = Color(red: 1, green: 0.30, blue: 0.20)
@@ -30,7 +32,7 @@ struct ScopeView: View {
     var body: some View {
         // Redraw every display frame straight from the audio ring, which the engine fills every
         // audio block, so the trace moves as smoothly as the screen can show it.
-        let light = FaceLight.of(controller.faceKey)
+        let light = graphStyle ? graphLight : FaceLight.of(controller.faceKey)
         TimelineView(.animation(paused: !controller.scopeActive)) { context in
             let now = context.date
             ZStack(alignment: .topLeading) {
@@ -105,6 +107,14 @@ struct ScopeView: View {
         .onChange(of: controller.notice) { value in
             guard value != nil else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { controller.notice = nil }
+        }
+    }
+
+    private var graphLight: FaceLight {
+        switch controller.mode {
+        case .modern: return FaceLight(core: [255, 80, 91], glow: [255, 69, 83])
+        case .vintage: return FaceLight(core: [255, 197, 60], glow: [255, 181, 32])
+        case .texture: return FaceLight(core: [42, 226, 245], glow: [0, 207, 232])
         }
     }
 

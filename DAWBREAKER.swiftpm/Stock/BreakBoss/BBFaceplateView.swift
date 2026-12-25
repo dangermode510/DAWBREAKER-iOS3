@@ -39,18 +39,19 @@ struct BBFaceplateView: View {
     }
 
     var body: some View {
-        GeometryReader { geo in
-            let mode = controller.mode
-            let device = deviceOverride ?? .tablet          // iPad only for now
-            if let layout = FaceplateLayout.forFace(controller.faceKey, device: device) ?? FaceplateLayout.forMode(mode, device: device) {
-                let s = min(geo.size.width / layout.width, geo.size.height / layout.height)
-                plate(layout, mode: mode, s: s)
-                    .frame(width: layout.width * s, height: layout.height * s)
-                    .position(x: geo.size.width / 2, y: geo.size.height / 2)
+        Group {
+            if controller.isPlugin {
+                BreaKingGraphFace(controller: controller, edit: { editor = EditorTarget(pad: $0, loop: false) },
+                    export: { showExport = true }, menu: { showMenu = true },
+                    savePreset: {
+                        nameText = controller.state.presetName == "INIT" ? "" : controller.state.presetName.capitalized
+                        namePrompt = .preset
+                    }, saveKit: {
+                        nameText = controller.state.userKit ?? ""
+                        namePrompt = .kit
+                    })
             } else {
-                Text("The faceplate artwork is missing from the app.")
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                legacyFace
             }
         }
         // the instrument stays underneath the menu, out of VoiceOver while it's open
@@ -79,6 +80,23 @@ struct BBFaceplateView: View {
         } message: {
             Text(namePrompt == .kit ? "Saves the 12 pads (your samples and pad settings) as a kit."
                                     : "Saves the whole faceplate: mode, knobs, kit and loops.")
+        }
+    }
+
+    private var legacyFace: some View {
+        GeometryReader { geo in
+            let mode = controller.mode
+            let device = deviceOverride ?? .tablet          // iPad only for now
+            if let layout = FaceplateLayout.forFace(controller.faceKey, device: device) ?? FaceplateLayout.forMode(mode, device: device) {
+                let s = min(geo.size.width / layout.width, geo.size.height / layout.height)
+                plate(layout, mode: mode, s: s)
+                    .frame(width: layout.width * s, height: layout.height * s)
+                    .position(x: geo.size.width / 2, y: geo.size.height / 2)
+            } else {
+                Text("The faceplate artwork is missing from the app.")
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
     }
 

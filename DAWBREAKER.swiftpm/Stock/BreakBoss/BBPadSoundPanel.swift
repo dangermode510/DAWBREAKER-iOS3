@@ -23,7 +23,7 @@ struct PadSoundBody: View {
     var body: some View {
         ZStack {
             BKMenuMetal(palette: palette, corner: 16)
-            BKCornerScrews(size: 10, inset: 8)
+            if !palette.graphStyle { BKCornerScrews(size: 10, inset: 8) }
         }
         .environment(\.seqFinish, palette.finish)
         .allowsHitTesting(false)

@@ -75,7 +75,7 @@ struct MenuView: View {
     private let learnTicker = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
     private var finish: String { controller.faceKey }
-    private var palette: BKMenuPalette { BKMenuPalette.of(finish) }
+    private var palette: BKMenuPalette { controller.isPlugin ? BKMenuPalette.graphite(finish) : BKMenuPalette.of(finish) }
 
     var body: some View {
         GeometryReader { geo in
@@ -142,7 +142,7 @@ struct MenuView: View {
         }
         .background(BKMenuMetal(palette: palette))
         .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(BKCornerScrews())
+        .overlay { if !controller.isPlugin { BKCornerScrews() } }
         .shadow(color: .black.opacity(0.72), radius: 22, x: 0, y: 16)
     }
 
