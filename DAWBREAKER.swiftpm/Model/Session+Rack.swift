@@ -50,6 +50,7 @@ extension Session {
         }
         if openRackChannelID == nil { rackOpenedPluginArea = !pluginAreaOpen }
         pluginAreaOpen = true
+        if compactDockLayoutActive { selectCompactDock(.plugins) }
         openRackChannelID = channelID
         pluginWindowFullScreen = false
     }
@@ -64,11 +65,14 @@ extension Session {
         quickAuxID = nil
         pluginTab = 0
         pluginAreaOpen = true
+        if compactDockLayoutActive { selectCompactDock(.plugins) }
     }
 
     /// Tapped again: the Plug-ins window closes.
     func toggleMidiFX(_ channelID: UUID) {
-        if midiFXShowing(channelID) { pluginAreaOpen = false } else { showMidiFX(channelID) }
+        if midiFXShowing(channelID) && (!compactDockLayoutActive || visibleCompactDock == .plugins) {
+            pluginAreaOpen = false
+        } else { showMidiFX(channelID) }
     }
 
     /// Quick Track is showing this track's chain (its MIDI FX) right now.
@@ -144,6 +148,7 @@ extension Session {
             if let open {
                 rackOpenedPluginArea = !pluginAreaOpen
                 pluginAreaOpen = true
+                if compactDockLayoutActive { selectCompactDock(.plugins) }
                 openRackChannelID = open
             }
         }

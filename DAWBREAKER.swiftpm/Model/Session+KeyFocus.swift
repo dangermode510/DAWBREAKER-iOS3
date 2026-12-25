@@ -18,6 +18,13 @@ extension Session {
         case .mixer: full = .mixer
         default: full = nil
         }
+        if fullScreenDock == nil, compactDockLayoutActive {
+            switch visibleCompactDock {
+            case .editor: return [.editor]
+            case .mixer: return [.mixer]
+            default: return [.tracks]
+            }
+        }
         return KeyFocusArea.open(editor: editorOpen, mixer: mixerPaneOpen, full: full)
     }
 
@@ -35,6 +42,14 @@ extension Session {
 
     /// Tab / Shift-Tab: the focus moves to the next (previous) open window.
     func cycleKeyFocus(back: Bool = false) {
+        if compactDockLayoutActive, fullScreenDock == nil {
+            let tabs: [Dock?] = [nil] + openDocks.map(Optional.some)
+            if tabs.count > 1, let i = tabs.firstIndex(of: visibleCompactDock) {
+                let next = (i + (back ? tabs.count - 1 : 1)) % tabs.count
+                selectCompactDock(tabs[next])
+                return
+            }
+        }
         let open = keyFocusAreas
         guard open.count > 1 else { flash("KEY FOCUS: TRACKS (OPEN THE EDITOR OR MIXER TO TAB TO IT)"); return }
         keyFocusPick = KeyFocusArea.cycled(from: keyFocus, open: open, back: back)

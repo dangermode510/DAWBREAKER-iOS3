@@ -73,6 +73,9 @@ final class Session: ObservableObject {
     /// bar; every other window keeps its open/closed state and size, and comes back as it was
     /// when the grabber is tapped again.
     @Published var maximizedDock: Dock? = nil
+    /// The compact tab is UI state only. Resizing never closes or changes a dock's saved size.
+    @Published var compactDockFocus: Dock? = nil
+    @Published var compactDockLayoutActive = false
 
     // MARK: Quick Track (B) and clipboards (Model/Session+QuickTrack.swift)
 
@@ -135,14 +138,21 @@ final class Session: ObservableObject {
     /// Opening the Editors pane brings the piano roll up with its velocity lane folded (its
     /// fold arrow unfolds it for as long as the pane stays open), and the pop-up windows slide
     /// off to the screen's edges so it is in full view (Shift-V brings them back, still floating).
-    @Published var editorOpen = false { didSet { if editorOpen && !oldValue { exitFullScreenForNewWindow(); keyFocusPick = .editor; hidePopUpWindows(); velocityLaneFolded = true } } }
+    @Published var editorOpen = false { didSet {
+        if editorOpen && !oldValue { exitFullScreenForNewWindow(); keyFocusPick = .editor; hidePopUpWindows(); velocityLaneFolded = true }
+        if editorOpen != oldValue { updateCompactDockFocus(.editor, opened: editorOpen) }
+    } }
     /// The Mixer in the bottom pane of the Tracks Area (X toggles).
-    @Published var mixerPaneOpen = false { didSet { if mixerPaneOpen && !oldValue { exitFullScreenForNewWindow(); keyFocusPick = .mixer } } }
+    @Published var mixerPaneOpen = false { didSet {
+        if mixerPaneOpen && !oldValue { exitFullScreenForNewWindow(); keyFocusPick = .mixer }
+        if mixerPaneOpen != oldValue { updateCompactDockFocus(.mixer, opened: mixerPaneOpen) }
+    } }
     /// The inspector strip + plug-in area in the bottom pane (shown when neither mixer nor editor is).
     /// The plug-in area (MIDI FX | instrument | Audio FX cards) at the bottom when no editor, mixer or play surface is open.
     @Published var pluginAreaOpen = false {
         didSet {
             if pluginAreaOpen && !oldValue { exitFullScreenForNewWindow() }
+            if pluginAreaOpen != oldValue { updateCompactDockFocus(.plugins, opened: pluginAreaOpen) }
             // Hiding the Plug-ins window hides the Efx Rack docked in it too, so no RACK key
             // stays lit for a rack nobody can see.
             // A floating rack is its own window: hiding the dock leaves it open.

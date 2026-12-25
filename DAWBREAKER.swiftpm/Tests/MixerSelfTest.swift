@@ -71,6 +71,9 @@ enum MixerSelfTest {
               "R MIXER ALIGN: VCA and narrower strip stay safely inset")
         check(MixerStripMetrics.sendSectionHeight == 62 && MixerStripMetrics.panHeight == 48,
               "R MIXER ALIGN: fixed send and pan rows match the populated controls")
+        let switchTouch = MixerStripMetrics.switchTouchWidth
+        check(switchTouch >= 23 && abs(4 * switchTouch + 2 * MixerStripMetrics.sideInset - MixerStripMetrics.width) < 1e-6,
+              "R MIXER TOUCH: four switch hit cells fill only their own strip; no overlap")
 
         // What each kind of strip has.
         check(a.hasSends && a.hasMonitorKey && a.hasRecordKey && a.hasClipTile && a.canHostPlugins, "R MIXER: an audio strip has sends, I, R, a clip tile and plug-ins")

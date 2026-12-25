@@ -553,47 +553,107 @@ struct PaletteRaised: View {
     }
 }
 
+/// The card's available rectangle is measured in its own presentation window. Do not
+/// size against UIScreen or a key window: Stage Manager and the keyboard change this
+/// proposal without changing the physical display.
+extension GeometryProxy {
+    var modalSafeRect: CGRect {
+        let inset = safeAreaInsets
+        return CGRect(x: inset.leading, y: inset.top,
+                      width: max(0, size.width - inset.leading - inset.trailing),
+                      height: max(0, size.height - inset.top - inset.bottom))
+    }
+}
+
+/// Shared size budget for blocking cards and their scrolling bodies. No minimum size
+/// can force a card outside the available rectangle (including the keyboard).
+struct ModalCardBounds {
+    let available: CGRect
+    let cardWidth: CGFloat
+    let cardHeight: CGFloat
+    let horizontalPadding: CGFloat
+    let verticalPadding: CGFloat
+
+    init(available: CGRect, preferredWidth: CGFloat, preferredHeight: CGFloat = .greatestFiniteMagnitude) {
+        self.available = available
+        let horizontalMargin = min(16, available.width * 0.04)
+        let verticalMargin = min(12, available.height * 0.04)
+        cardWidth = max(0, min(preferredWidth, available.width - horizontalMargin * 2))
+        cardHeight = max(0, min(preferredHeight, available.height - verticalMargin * 2))
+        horizontalPadding = min(24, cardWidth * 0.07)
+        verticalPadding = min(18, cardHeight * 0.07)
+    }
+
+    var contentWidth: CGFloat { max(0, cardWidth - horizontalPadding * 2) }
+    var contentHeight: CGFloat { max(0, cardHeight - verticalPadding * 2) }
+    var center: CGPoint { CGPoint(x: available.midX, y: available.midY) }
+    var short: Bool { contentHeight < 200 }
+}
+
+/// Keep the header and actions outside this body. The same contents retain their
+/// natural height when they fit and can scroll to the last item when they do not.
+struct ModalScrollBody<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            content().fixedSize(horizontal: false, vertical: true)
+            ScrollView(.vertical) {
+                content().frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+}
+
 /// A modal card (progress, confirmations, errors) over a dark scrim.
 struct PaletteModalCard<Content: View>: View {
     @PaletteWatch() private var palette: ColorPalette
     var blocksTouches = true
     /// Opt in only for mastering's progress and verdict cards.
     var frosted = false
-    @ViewBuilder let content: () -> Content
+    var preferredWidth: CGFloat = 308
+    @ViewBuilder let content: (ModalCardBounds) -> Content
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        let glass = frosted && !palette.solidGlass && !reduceTransparency && contrast != .increased
-        let shape = RoundedRectangle(cornerRadius: frosted ? 14 : 8, style: .continuous)
-        ZStack {
-            // Keep the arrangement visible while the modal still owns all touches.
-            // Shown with .transition(.modalCard): the scrim fades while the card slides.
-            palette.backdrop.opacity(glass ? 0.50 : 1).ignoresSafeArea()
-                .contentShape(Rectangle())
-                .onTapGesture {}
-                .allowsHitTesting(blocksTouches)
-                .modalScrimFade()
-            content()
-                .padding(.horizontal, 24).padding(.vertical, 18)
-                .background {
-                    if glass {
-                        // The same painted frost, sheen and edge as DAWBREAKER's menus.
-                        // No live backdrop blur or extra audio-render work.
-                        // Keep even the clearer foot at the tested context-menu cover;
-                        // the recap has small text directly on the glass, not on plates.
-                        let cover = SpatialLook.contextMenuOpacity(palette)
-                        shape.fill(LinearGradient(colors: [palette.popover.opacity(min(1, cover + 0.03)),
-                                                           palette.popover.opacity(cover)],
-                                                  startPoint: .top, endPoint: .bottom))
-                            .overlay(shape.fill(SpatialLook.sheen(palette)).opacity(0.25))
-                    } else {
-                        shape.fill(palette.popover)
+        GeometryReader { geometry in
+            let bounds = ModalCardBounds(available: geometry.modalSafeRect, preferredWidth: preferredWidth)
+            let glass = frosted && !palette.solidGlass && !reduceTransparency && contrast != .increased
+            let shape = RoundedRectangle(cornerRadius: frosted ? 14 : 8, style: .continuous)
+            ZStack {
+                // Keep the arrangement visible while the modal still owns all touches.
+                // Shown with .transition(.modalCard): the scrim fades while the card slides.
+                palette.backdrop.opacity(glass ? 0.50 : 1).ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture {}
+                    .allowsHitTesting(blocksTouches)
+                    .modalScrimFade()
+                content(bounds)
+                    .frame(width: bounds.contentWidth)
+                    .frame(maxHeight: bounds.contentHeight)
+                    .clipped()
+                    .padding(.horizontal, bounds.horizontalPadding).padding(.vertical, bounds.verticalPadding)
+                    .background {
+                        if glass {
+                            // The same painted frost, sheen and edge as DAWBREAKER's menus.
+                            // No live backdrop blur or extra audio-render work.
+                            // Keep even the clearer foot at the tested context-menu cover;
+                            // the recap has small text directly on the glass, not on plates.
+                            let cover = SpatialLook.contextMenuOpacity(palette)
+                            shape.fill(LinearGradient(colors: [palette.popover.opacity(min(1, cover + 0.03)),
+                                                               palette.popover.opacity(cover)],
+                                                      startPoint: .top, endPoint: .bottom))
+                                .overlay(shape.fill(SpatialLook.sheen(palette)).opacity(0.25))
+                        } else {
+                            shape.fill(palette.popover)
+                        }
                     }
-                }
-                .overlay(shape.strokeBorder(glass ? AnyShapeStyle(SpatialLook.rim(palette)) : AnyShapeStyle(palette.highlight)))
-                .shadow(color: .black.opacity(0.55), radius: 14, y: 6)
-                .modalCardLift()
+                    .overlay(shape.strokeBorder(glass ? AnyShapeStyle(SpatialLook.rim(palette)) : AnyShapeStyle(palette.highlight)))
+                    .shadow(color: .black.opacity(0.55), radius: 14, y: 6)
+                    .modalCardLift()
+                    .position(bounds.center)
+            }
         }
         // A card that takes the touches takes the scrolls too (UI/GestureShield.swift).
         .shieldsGestures(blocksTouches)
@@ -625,6 +685,7 @@ extension View {
 struct ColorPalettePicker: View {
     @ObservedObject private var store = PaletteStore.shared
     @FocusState private var focused: PaletteID?
+    @Environment(\.compactSettingsRows) private var compact
 
     var body: some View {
         let p = store.palette
@@ -632,9 +693,14 @@ struct ColorPalettePicker: View {
             Text("APPEARANCE").font(Hardware.label(9)).kerning(0.8).foregroundStyle(p.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Text("Color Palette").font(.system(size: 15, weight: .semibold)).foregroundStyle(p.textPrimary)
-            // Four equal cards in one row, at their full height: never squeezed by the sheet.
-            HStack(alignment: .top, spacing: 10) { cards }
-                .fixedSize(horizontal: false, vertical: true)
+            // Preserve the full-size previews; a compact Settings page wraps the
+            // cards rather than squeezing them into unreadable miniatures.
+            if compact {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 10)], spacing: 10) { cards }
+            } else {
+                HStack(alignment: .top, spacing: 10) { cards }
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text(store.theme == .precision
                  ? "In Precision Dark the palette picks the neon accent: Studio Black cyan, Graphite amber, Midnight Blue emerald, Red a bright red. Track and region colours stay as the project sets them."
                  : "Changes every window at once. Track and region colours stay as the project sets them.")

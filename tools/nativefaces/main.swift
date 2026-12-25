@@ -279,15 +279,16 @@ func exercise(_ name: String, _ d: FaceDesign, _ p: TestParams, target: (NativeF
     // More widens the same HUD, never taller.
     if !hud.more.isEmpty {
         let before = e.hudFrame(e.layout(open), hud).card
-        let moreHit = CGPoint(x: before.minX + before.width - 87 + 15, y: before.minY + 14)
+        let k = e.layout(open).k
+        let moreHit = CGPoint(x: before.maxX - (87 - 15) * k, y: before.minY + 14 * k)
         _ = e.scene(open, p); _ = e.press(moreHit, size: open, p: p, time: 1)
         _ = e.release(moreHit, size: open, p: p)
         e.step(1)
         let after = e.hudFrame(e.layout(open), hud).card
         check(e.moreOpen, name + ": More opens")
-        check(after.width > before.width + 50 && abs(after.height - before.height) < 0.01 && abs(after.minX - before.minX) < 0.01,
-              name + ": More widens to the right at the same height (\(before) → \(after))")
-        check(after.maxX <= open.width - 11.9, name + ": More stays inside the face (\(after.maxX))")
+        check(after.width > before.width + 50 && abs(after.height - before.height) < 0.01 && abs(after.maxX - before.maxX) < 0.01,
+              name + ": More widens to the left at the same height (\(before) → \(after))")
+        check(after.minX >= 0 && after.maxX <= open.width, name + ": More stays inside the face (\(after.maxX))")
         s = e.scene(open, p)
         try! JSONSerialization.data(withJSONObject: json(s, open)).write(to: URL(fileURLWithPath: "\(outDir)/\(name)-more.json"))
         _ = e.scene(open, p); _ = e.press(moreHit, size: open, p: p, time: 2)
@@ -295,10 +296,27 @@ func exercise(_ name: String, _ d: FaceDesign, _ p: TestParams, target: (NativeF
         e.step(1)
         check(!e.moreOpen, name + ": Less closes it")
     }
+    // Accessibility uses the actual drawn HUD and drag value path, never an unrelated control.
+    _ = e.scene(open, p)
+    let visible = e.accessTargets(open, p, texts: s.texts)
+    let ids = Set(visible.map(\.key))
+    check(ids.count == visible.count && visible.allSatisfy {
+        CGRect(origin: .zero, size: open).contains($0.rect)
+    }, name + ": unique on-screen accessibility elements")
+    if let ctl = hud.controls.first(where: { p.has($0.id) && !p.isSwitch($0.id) }),
+       let target = visible.first(where: { $0.key == "parameter:" + ctl.id }) {
+        let t = min(max(p.norm(ctl.id) + 0.02, 0), 1)
+        check(target.adjustable && target.value == p.text(ctl.id)
+            && e.accessAdjust(ctl.id, by: 1, p: p) == [.begin(ctl.id), .set(ctl.id, t), .end(ctl.id)],
+            name + ": accessible adjustment uses one real undoable parameter edit")
+    } else if hud.controls.contains(where: { p.has($0.id) && !p.isSwitch($0.id) }) {
+        check(false, name + ": visible continuous parameter has no accessibility element")
+    }
     // A ring or slider drag moves its parameter, one begin and one end.
     let card = e.hudFrame(e.layout(open), hud).card
     let first = hud.controls[0]
-    let start = CGPoint(x: card.minX + 16.5 + 44, y: card.minY + 75)
+    let k = e.layout(open).k
+    let start = CGPoint(x: card.minX + (16.5 + 44) * k, y: card.minY + 75 * k)
     let before = p.norm(first.id)
     _ = e.scene(open, p)
     var ev = e.press(start, size: open, p: p, time: 5)
@@ -311,11 +329,82 @@ func exercise(_ name: String, _ d: FaceDesign, _ p: TestParams, target: (NativeF
     check(ev.contains(.end(first.id)) && p.norm(first.id) > before + 0.05, name + ": dragging \(first.label) raises it")
     p.p[first.id] = saved
     // ✕ closes the HUD and the strip goes away.
-    let close = CGPoint(x: card.maxX - 16, y: card.minY + 14)
+    let close = CGPoint(x: card.maxX - 16 * k, y: card.minY + 14 * k)
     _ = e.scene(open, p); _ = e.press(close, size: open, p: p, time: 9)
     _ = e.release(close, size: open, p: p)
     e.step(1)
     check(e.hudIndex == nil && e.layout(open).strip.height == 0, name + ": ✕ closes the HUD")
+}
+
+/// A deliberately moving graph point proves the shared latch itself. Even if a new
+/// face accidentally uses a live reading for a node, its already selected card is stable.
+final class MovingHUDProbe: FaceDesign {
+    let name = "HUD ANCHOR PROBE"
+    let accent = FaceTone.ink
+    let suite: Bool
+    var live = CGPoint(x: 0.24, y: 0.70)
+    init(suite: Bool) { self.suite = suite }
+    func titles(_ p: FaceParams) -> (String, String) { ("Meter", "") }
+    func hud(_ index: Int, _ p: FaceParams) -> FaceHUD {
+        FaceHUD(title: "Anchor parameter", controls: [FaceCtl("probe.position", "Position", .ring)])
+    }
+    func draw(_ s: inout FaceScene, graph: CGRect, k: CGFloat, p: FaceParams, picked: Int?) -> [FaceNode] {
+        [FaceNode(at: CGPoint(x: graph.minX + graph.width * live.x, y: graph.minY + graph.height * live.y),
+                  hud: 0, dragX: "probe.position")]
+    }
+}
+
+func steadyHUD(_ e: NativeFaceEngine, _ p: TestParams, _ size: CGSize) -> CGRect {
+    e.step(1)
+    _ = e.scene(size, p)
+    // A side switch is read during scene; settle the intentional slide before measuring.
+    e.step(1)
+    _ = e.scene(size, p)
+    let h = e.design.hud(e.hudIndex ?? e.lastHUD, p)
+    return e.design.suite ? e.suiteCard(e.layout(size), h).card : e.hudFrame(e.layout(size), h).card
+}
+
+for isSuite in [false, true] {
+    let d = MovingHUDProbe(suite: isSuite), e = NativeFaceEngine(design: d), p = TestParams()
+    p.p["probe.position"] = .init(lo: 0, hi: 1, v: 0.24, unit: "")
+    let size = isSuite ? NativeFaceEngine.suiteSize : open
+    _ = e.scene(size, p)
+    e.pick(0, node: 0)
+    let before = steadyHUD(e, p, size)
+    let anchor = e.hudAnchor(e.layout(size))
+    for i in 0..<20 {
+        d.live = CGPoint(x: i % 2 == 0 ? 0.95 : 0.08, y: i % 2 == 0 ? 0.17 : 0.94)
+        let after = steadyHUD(e, p, size)
+        check(after == before && e.hudAnchor(e.layout(size)) == anchor,
+              "HUD: entire card and anchor invariant under moving signal, suite=\(isSuite)")
+    }
+    // Real parameter position edits refresh the selected logical node's anchor.
+    d.live = CGPoint(x: 0.70, y: 0.48)
+    e.userMovedNode(parameters: ["probe.position"])
+    _ = steadyHUD(e, p, size)
+    check(e.hudAnchor(e.layout(size)) != anchor &&
+          abs(e.hudAnchor(e.layout(size)).x - e.nodes[0].at.x) < 0.001,
+          "HUD: user edit reattaches to its actual node, suite=\(isSuite)")
+    let resized = CGSize(width: 667, height: 375)
+    _ = steadyHUD(e, p, resized)
+    let g = e.layout(resized).graph
+    check(abs((e.hudAnchor(e.layout(resized)).x - g.minX) / g.width - 0.70) < 0.001,
+          "HUD: logical anchor follows window resize, suite=\(isSuite)")
+}
+
+/// Check both the real card and its control points, before/after a signal-only update.
+func verifySignalHUD(_ name: String, _ d: FaceDesign, _ p: TestParams, _ size: CGSize = open,
+                     change: () -> Void) {
+    let e = NativeFaceEngine(design: d)
+    _ = e.scene(size, p)
+    guard let node = e.nodes.first else { return }
+    e.pick(node.hud, node: 0)
+    let initial = steadyHUD(e, p, size)
+    let marks = e.nodes.map(\.at), title = d.hud(node.hud, p).title
+    change()
+    let after = steadyHUD(e, p, size)
+    check(after == initial && e.nodes.map(\.at) == marks && d.hud(node.hud, p).title == title,
+          name + ": detector/waveform changes leave entire card and logical controls fixed")
 }
 
 for name in DynamicsFaces.names {
@@ -324,6 +413,15 @@ for name in DynamicsFaces.names {
     let h = FaceHistory()
     feed(h, face: name)
     d.history = h
+    verifySignalHUD(name, d, p) {
+        // A different input/output ratio and a scrolling tail completely replace the history.
+        let input = [Float](repeating: 0.8, count: 2 * 128_000)
+        let output = [Float](repeating: 0.05, count: 2 * 128_000)
+        input.withUnsafeBufferPointer { a in output.withUnsafeBufferPointer { b in
+            h.push(input: a.baseAddress, inputPairs: 128_000, output: b.baseAddress, outputPairs: 128_000)
+        } }
+    }
+    feed(h, face: name)
     // The point nearest the mock-up's picked point: 66 % across.
     exercise(name, d, p, target: { L in CGPoint(x: L.graph.minX + L.graph.width * 0.66, y: L.graph.midY) }, allowsNoPoint: d.dips > 0)
 }
@@ -437,6 +535,18 @@ for name in SpectrumFaces.names {
     feedSpectrum(f)
     f.meters = meters(name, f.meters)
     d.feed = f
+    verifySignalHUD(name, d, p) {
+        f.meters = meters(name, (0..<64).map { i in i >= 35 && i <= 40 ? 12 : 0 })
+        f.reduction = 11
+        f.curve = (0..<120).map { i in i > 90 ? -11 : 0 }
+        let tone = (0..<4096).flatMap { i -> [Float] in
+            let v = Float(sin(Double(i) * 0.47) * 0.5)
+            return [v, v]
+        }
+        tone.withUnsafeBufferPointer { b in f.spectrum.push(b.baseAddress!, count: 4096) }
+    }
+    feedSpectrum(f)
+    f.meters = meters(name, f.meters)
     exercise(name, d, p, target: { L in
         var scratch = FaceScene()
         let nodes = d.draw(&scratch, graph: L.graph, k: L.k, p: p, picked: nil)
@@ -613,9 +723,9 @@ func exerciseCard(_ name: String, _ e: NativeFaceEngine, _ d: FaceDesign, _ p: T
         if let m = more.first {
             tap(e, p, centre(m), &time)
             let wide = e.suiteCard(e.layout(suite), hud).card
-            check(e.moreOpen && wide.width > card.width + 50 && abs(wide.height - card.height) < 0.01 && abs(wide.minX - card.minX) < 0.01,
-                  name + ": More widens the card to the right at the same height (\(card) → \(wide))")
-            check(wide.maxX <= suite.width, name + ": More stays on the face (\(wide.maxX))")
+            check(e.moreOpen && wide.width > card.width + 50 && abs(wide.height - card.height) < 0.01 && abs(wide.maxX - card.maxX) < 0.01,
+                  name + ": More widens the card to the left at the same height (\(card) → \(wide))")
+            check(wide.minX >= 0 && wide.maxX <= suite.width, name + ": More stays on the face (\(wide.maxX))")
             save(e, p, name + "-more")
             let less = hitRects(e, p) { if case .more = $0 { return true }; return false }
             if let l = less.first { tap(e, p, centre(l), &time) }
@@ -703,6 +813,15 @@ do {
                 check(hud.power == sw || hud.foot.contains { if case .toggle(sw, _) = $0 { return true }; return false },
                       name + ": its HUD holds the page's switch")
             }
+        }
+        if let f = d.feed {
+            let before = steadyHUD(e, p, suite)
+            let meters = f.meters, output = f.output
+            f.meters = Array(repeating: -10, count: meters.count)
+            f.output.lufs = -55; f.output.correlation = -0.9; f.output.balance = 0.83
+            check(steadyHUD(e, p, suite) == before,
+                  name + ": output signal and reduction do not move or resize the card")
+            f.meters = meters; f.output = output
         }
         save(e, p, name + "-open")
         exerciseCard(name, e, d, p, &time)
@@ -954,6 +1073,12 @@ do {
     save("PRISM-EQ-idle", CGSize(width: 926, height: 502))   // the idle mock-up's shape
     _ = e.scene(face, p)   // points back at the test size
     check(e.nodes.count == 6 && e.layout(face).strip.height == 0, "PRISM EQ: six bands, no card while nothing is picked")
+    let idleAccess = e.accessTargets(face, p, texts: [])
+    if let n = idleAccess.first(where: { $0.key == "node:1:1" }) {
+        _ = e.accessActivate(n.action, size: face, p: p)
+        check(e.hudIndex == 1, "PRISM EQ: accessibility selects the actual band")
+        e.dismiss(); e.step(1); _ = e.scene(face, p)
+    } else { check(false, "PRISM EQ: band 2 lacks accessibility element") }
     _ = tapAt(e.nodes[1].at)
     e.step(1)
     check(e.hudIndex == 1, "PRISM EQ: a band's point opens its card")
@@ -966,8 +1091,31 @@ do {
     p.p["prismeq.2.dyn"]!.v = 1
     _ = e.scene(face, p); e.step(1)
     let wide = e.hudFrame(e.layout(face), d.hud(1, p)).card
-    check(wide.width > closed.width + 200 && abs(wide.minX - closed.minX) < 0.01 && abs(wide.height - closed.height) < 0.01,
-          "PRISM EQ: Dynamic widens the card to the right (\(closed) → \(wide))")
+    check(wide.width > closed.width + 200 && abs(wide.maxX - closed.maxX) < 0.01 && abs(wide.height - closed.height) < 0.01,
+          "PRISM EQ: Dynamic widens the card to the left (\(closed) → \(wide))")
+    // Small and full-sized HUDs reserve the whole left expansion; no cropped threshold.
+    for compact in [CGSize(width: 280, height: 180), CGSize(width: 510, height: 288),
+                    CGSize(width: 667, height: 375), face] {
+        let scene = e.scene(compact, p)
+        let card = e.hudFrame(e.layout(compact), d.hud(1, p)).card
+        check(card.minX >= -0.01 && card.maxX <= compact.width + 0.01 && card.maxY <= compact.height + 0.01,
+              "PRISM EQ: expanded detector HUD fits \(compact)")
+        let access = e.accessTargets(compact, p, texts: scene.texts)
+        if let threshold = access.first(where: { $0.key == "parameter:prismeq.2.thresh" }) {
+            check(threshold.adjustable && threshold.value == p.text("prismeq.2.thresh"),
+                  "PRISM EQ: real threshold accessible at \(compact)")
+        } else { check(false, "PRISM EQ: missing threshold accessibility at \(compact)") }
+    }
+    _ = e.scene(face, p)
+    let stableDynamic = steadyHUD(e, p, face)
+    let initialReading = liveReading
+    liveReading.post = [Float](repeating: -10, count: PrismFace.points)
+    liveReading.detectorLevels = [Double](repeating: -60, count: liveReading.detectorLevels.count)
+    liveReading.moves[1] = -12
+    check(steadyHUD(e, p, face) == stableDynamic,
+          "PRISM EQ: threshold detector, reduction and analyzer do not move or resize the selected card")
+    liveReading = initialReading
+    _ = steadyHUD(e, p, face)
     save("PRISM-EQ-dynamic")
     // The threshold slider sets where it is pressed.
     let level = e.hits.compactMap { r, h -> CGRect? in if case .level = h { return r }; return nil }
@@ -1111,6 +1259,18 @@ for name in MeterFaces.names {
     let f = FaceFeed()
     meterFeed(name, f)
     fed.feed = f
+    verifySignalHUD(name, d, p) {
+        switch name {
+        case "BPM COUNTER": f.meters = [162, 0.4, 0.8, 1]
+        case "CORRELATION METER": f.meters = [-0.85, 0.02]
+        case "LEVEL METER": f.meters = [-40, -12, -45, -15, -8, -3, 0, 0]
+        case "LUFS METER": f.meters = [-20, -42, -30, 13, -10, -20, -30, -40, 120, -7]
+        case "TUNER": f.meters = [0.4, 0.1, 0, 457, 440, 0, 1]
+        default: break
+        }
+        clock += 2
+    }
+    meterFeed(name, f)
     // Lines over time: a few seconds of frames so they fill.
     let e = NativeFaceEngine(design: d)
     e.reduceMotion = true
@@ -1411,9 +1571,18 @@ do {
         check(ve.design.hud(0,p).controls.first?.id == "shape.pitch", "lead contextual card edits real pitch parameter")
     } else { check(false,"lead note blocks available for touch") }
     try! JSONSerialization.data(withJSONObject:json(ve.scene(open,p),open)).write(to:URL(fileURLWithPath:"\(outDir)/SHAPESHIFT-live.json"))
+    let stableVoice = steadyHUD(ve, p, open)
+    // Change detected pitches and advance the scrolling note history beyond its original range.
+    for _ in 0..<10 {
+        vf.meters = [83, 0.3, 0, 86, 91, 93, 95, 97]
+        block.withUnsafeBufferPointer { b in vf.history.push(input:b.baseAddress,inputPairs:2400,output:b.baseAddress,outputPairs:2400) }
+        _ = ve.scene(open, p)
+    }
+    check(steadyHUD(ve, p, open) == stableVoice, "SHAPESHIFT: measured notes scroll without moving or resizing selected voice HUD")
     // If the rack sleeps or playback stops, its last meters must not remain a live note.
     check(!voice.updateInputActivity(received:false,seconds:0.2), "voice history tolerates a brief missed display frame")
     check(voice.updateInputActivity(received:false,seconds:0.4), "voice clears stale pitch when actual input tap stops")
+    check(steadyHUD(ve, p, open) == stableVoice, "SHAPESHIFT: disappearing note cannot move or resize selected voice HUD")
     check(ve.scene(idle,p).texts.contains { $0.text == "Waiting for audio" }, "voice no longer treats stale meter as active")
     check(!voice.updateInputActivity(received:false,seconds:0.5), "voice idle does not trigger repeat redraws")
     check(voice.updateInputActivity(received:true,seconds:0.01), "voice resumes from real input")

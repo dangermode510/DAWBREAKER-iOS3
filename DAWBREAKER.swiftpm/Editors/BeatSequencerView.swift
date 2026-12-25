@@ -127,6 +127,7 @@ struct BeatSequencerView: View {
     @State private var naming: Naming? = nil
     @State private var nameText = ""
     @State private var folderText = ""
+    @State private var fullName: String? = nil
 
     private enum ImportKind: Equatable { case sounds(UUID?), kitFolder }
     private enum Naming { case pattern, template, kit }
@@ -150,8 +151,12 @@ struct BeatSequencerView: View {
     static let chromeWidth: CGFloat = narrowChromeWidth + inspectorWidth + pad
     static let narrowChromeWidth: CGFloat = headerWidth + sideWidth
 
+    static func inspectorFits(width: CGFloat) -> Bool {
+        width >= chromeWidth + BeatViewport.twoBarMinimum
+    }
+
     /// A lane's height with the window's vertical zoom (− zoom + on the tool row).
-    private var laneRow: CGFloat { (Self.laneRowHeight * CGFloat(session.stepSeq.laneHeightScale)).rounded() }
+    private var laneRow: CGFloat { max(40, (Self.laneRowHeight * CGFloat(session.stepSeq.laneHeightScale)).rounded()) }
 
     // Redraws on drag steps too (Model/GestureBox.swift), and on the window's edit state.
     var body: some View { Watching(session.gesture) { Watching(session.stepSeq) { gestureBody } } }
@@ -161,23 +166,48 @@ struct BeatSequencerView: View {
         let p = session.project
         if let main = p.track(mainID), let s = main.sequencer {
             let rows = p.sequencerRows(mainID)
-            HStack(alignment: .top, spacing: Self.pad) {
-                VStack(spacing: 8) {
-                    toolbar(settings: s, rows: rows)
-                    // Step Input (Step Recording): its own row while it enters into this sequencer.
-                    if session.stepInputShows(.sequencer(mainID: mainID, rowID: mainID)) { StepInputBar(box: session.stepInput) }
-                    HStack(spacing: 8) {
-                        StepModeBar(state: session.stepSeq)
-                        Spacer(minLength: 0)
+            GeometryReader { geometry in
+                // Reserve inspector width only when a complete two-bar grid still fits.
+                // On compact windows the same inspector is a trailing overlay with a close key.
+                let docked = Self.inspectorFits(width: geometry.size.width)
+                let show = session.stepSeq.inspectorShown
+                ZStack(alignment: .topTrailing) {
+                    let width = max(0, geometry.size.width - (show && docked ? Self.inspectorWidth + Self.pad : 0))
+                    let minimum = minimumEditorHeight()
+                    Group {
+                        if geometry.size.height < minimum {
+                            // An unusually short landscape/floating window may scroll the chrome,
+                            // not crush the editable area or crop the bottom velocity controls.
+                            ScrollView(.vertical) {
+                                editor(settings: s, rows: rows, width: width)
+                                    .frame(height: minimum)
+                            }
+                        } else {
+                            editor(settings: s, rows: rows, width: width)
+                        }
                     }
-                    grid(settings: s, rows: rows)
-                    bottomBar(settings: s, rows: rows)
+                    .padding(.trailing, show && docked ? Self.inspectorWidth + Self.pad : 0)
+                    .accessibilityHidden(show && !docked)
+                    if show {
+                        if !docked {
+                            Color.black.opacity(0.18)
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+                                        session.stepSeq.inspectorShown = false
+                                    }
+                                }
+                                .accessibilityHidden(true)
+                        }
+                        StepInspector(mainID: mainID, settings: s, rows: rows, state: session.stepSeq,
+                                      dismissible: !docked)
+                            .frame(width: min(Self.inspectorWidth, geometry.size.width))
+                            .frame(maxHeight: .infinity)
+                            .contentShape(Rectangle())
+                            .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+                    }
                 }
-                if session.stepSeq.inspectorShown {
-                    StepInspector(mainID: mainID, settings: s, rows: rows, state: session.stepSeq)
-                        .frame(width: Self.inspectorWidth)
-                        .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
-                }
+                .clipped()
             }
             .padding(.top, 6)
             .background(palette.panel)
@@ -206,9 +236,52 @@ struct BeatSequencerView: View {
                 Button("Save") { save(settings: s) }
                 Button("Cancel", role: .cancel) { naming = nil }
             }
+            .alert("Lane Name", isPresented: Binding(get: { fullName != nil }, set: { if !$0 { fullName = nil } })) {
+                Button("Done", role: .cancel) { fullName = nil }
+            } message: {
+                Text(fullName ?? "")
+            }
         } else {
             Text("This stack has no step sequencer.").font(.system(size: 12)).foregroundStyle(palette.textSecondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(palette.panel)
+        }
+    }
+
+    private func minimumEditorHeight() -> CGFloat {
+        // Two toolbar rows + scrollbar, modes, bottom bar, ruler, one lane, shared editor and spacing.
+        let input: CGFloat = session.stepInputShows(.sequencer(mainID: mainID, rowID: mainID)) ? StepInputBar.height + 8 : 0
+        return 2 * Self.rowHeight + 8 + ShownScrollBar.room + 40 + Self.rowHeight + Self.rulerHeight +
+            laneRow + (session.stepSeq.velocityOpen ? Self.velocityHeight : 40) + 44 + input
+    }
+
+    private func editor(settings s: BeatSequencer, rows: [Track], width: CGFloat) -> some View {
+        VStack(spacing: 8) {
+            toolbar(settings: s, rows: rows)
+            if session.stepInputShows(.sequencer(mainID: mainID, rowID: mainID)) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    StepInputBar(box: session.stepInput).frame(minWidth: width)
+                }
+                .frame(height: StepInputBar.height)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                StepModeBar(state: session.stepSeq)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(height: 40)
+            if width < Self.narrowChromeWidth + 60 {
+                // Min-width fallback: a scrollable header alongside an editable note viewport.
+                // The ordinary grid's own two-finger scroll still moves through note steps.
+                ScrollView(.horizontal, showsIndicators: true) {
+                    grid(settings: s, rows: rows)
+                        .frame(width: Self.narrowChromeWidth + 60)
+                }
+            } else {
+                grid(settings: s, rows: rows)
+            }
+            ScrollView(.horizontal, showsIndicators: true) {
+                bottomBar(settings: s, rows: rows).frame(minWidth: width)
+            }
+            .frame(height: Self.rowHeight)
         }
     }
 
@@ -741,7 +814,6 @@ struct BeatSequencerView: View {
     }
 
     private func lane(_ row: Track, settings s: BeatSequencer, available: CGFloat, paint: BeatPaint) -> some View {
-        let steps = laneSteps(row, settings: s)
         let selected = session.selectedChannelID == row.id
         let color = row.color.color
         let source = laneSource(row)
@@ -761,9 +833,8 @@ struct BeatSequencerView: View {
             // Step Input's cursor: the step the next key goes into.
             .overlay { if session.stepInputOn { StepCursorColumn(box: session.stepInput, scroll: scroll, mainID: mainID, available: available) } }
             .clipped()
-            .accessibilityElement()
+            .accessibilityElement(children: .contain)
             .accessibilityLabel("\(row.name) steps, \(mode.title)")
-            .accessibilityValue(steps.prefix(s.steps).enumerated().filter { $0.element.on }.map { "\($0.offset + 1)" }.joined(separator: ", "))
             Color.clear.frame(width: Self.sideWidth, height: h)
         }
         .frame(height: h)
@@ -929,7 +1000,7 @@ struct BeatSequencerView: View {
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
                     .rotationEffect(.degrees(expanded ? 90 : 0))
                     .foregroundStyle(palette.textSecondary)
-                    .frame(width: 20, height: 36)
+                    .frame(width: 22, height: 40)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -942,7 +1013,7 @@ struct BeatSequencerView: View {
                         .frame(width: 22)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(row.name).font(.system(size: 14, weight: .medium)).foregroundStyle(palette.textPrimary)
-                            .lineLimit(1).minimumScaleFactor(0.65)
+                            .lineLimit(source.reason == nil ? 2 : 1).minimumScaleFactor(0.8)
                         if let reason = source.reason {
                             Text(reason).font(.system(size: ShellType.floor, weight: .semibold))
                                 .foregroundStyle(source == .override ? BeatLook.amber : palette.textSecondary)
@@ -959,6 +1030,7 @@ struct BeatSequencerView: View {
             .help("\(row.name) · \(row.seqLane?.sound ?? "no sound")")
             .accessibilityLabel("\(row.name), \(row.seqLane?.sound ?? "no sound"), select and hear")
             .accessibilityValue(source.reason ?? "")
+            .accessibilityAction(named: Text("Show full name")) { fullName = row.name }
             BeatLaneStrip(live: session.live(row.id), rowID: row.id)
             headerKey("arrow.triangle.2.circlepath", name: "New random \(mode.title) for \(row.name)") { regenerate(row, mode) }
             HStack(spacing: 0) {
@@ -984,7 +1056,7 @@ struct BeatSequencerView: View {
     private func headerKey(_ icon: String, name: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.textPrimary)
-                .frame(width: 28, height: 30)
+                .frame(width: 28, height: 40)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1177,7 +1249,7 @@ struct BeatSequencerView: View {
             }
             .frame(width: available, height: Self.autoRowHeight)
             .clipped()
-            .accessibilityElement()
+            .accessibilityElement(children: .contain)
             .accessibilityLabel("\(a.name) automation, \(lane?.name ?? "")")
             Color.clear.frame(width: Self.sideWidth, height: Self.autoRowHeight)
         }
@@ -1192,6 +1264,7 @@ struct BeatSequencerView: View {
 
     @ViewBuilder
     private func laneMenu(_ row: Track) -> some View {
+        Button { fullName = row.name } label: { Label("Show Full Name…", systemImage: "text.alignleft") }
         Group {
             Button { session.fillSequencerLane(mainID: mainID, rowID: row.id, every: 1) } label: { Label("Fill Every Step", systemImage: "square.grid.4x3.fill") }
             Button { session.fillSequencerLane(mainID: mainID, rowID: row.id, every: 2) } label: { Label("Fill Every 2 Steps", systemImage: "square.grid.3x3") }
@@ -1363,7 +1436,7 @@ struct BeatSequencerView: View {
                         .contentShape(Rectangle())
                     }
                     .help("Choose the parameter to edit or randomize")
-                    .accessibilityLabel("Step value edit mode")
+                    .accessibilityLabel("Step value edit mode, \(row.name)")
                     .accessibilityValue(mode.title)
                 }
                 if open {
@@ -1577,7 +1650,7 @@ struct BeatLaneStrip: View {
 
     static let switchKeySize: CGFloat = 24
 
-    /// M or S: drawn 24 pt, answering a touch 30 × 32 pt around it (the two never overlap).
+    /// M or S: drawn 24 pt, answering a touch 32 × 40 pt around it (the two never overlap).
     /// `flashing`: silenced by another lane's solo (implicit mute); `safe`: Solo Safe's slash.
     private func switchKey(_ title: String, lit: Bool, color: Color, name: String, flashing: Bool = false, safe: Bool = false,
                            action: @escaping () -> Void) -> some View {
@@ -1585,7 +1658,7 @@ struct BeatLaneStrip: View {
             IlluminatedKey(title: title, lit: lit, litColor: color, width: Self.switchKeySize, height: Self.switchKeySize, dark: false)
                 .implicitMute(flashing, color: color, corner: 4)
                 .soloSafeMark(safe, color: Hardware.textPrimary)
-                .frame(width: 30, height: 32)
+                .frame(width: 32, height: 40)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1608,7 +1681,7 @@ struct BeatPowerDot: View {
             .foregroundStyle(on ? .white : palette.textSecondary)
             .frame(width: 24, height: 24)
             .background(Circle().fill(fill))
-            .frame(width: 30, height: 36)
+            .frame(width: 32, height: 40)
             .contentShape(Rectangle())
     }
 }
@@ -1727,6 +1800,33 @@ struct BeatLaneKeys: View {
                     ended(g)
                 }
         )
+        .accessibilityChildren {
+            StepAccessibleCells(view: view) { i in
+                if steps.indices.contains(i) {
+                    let on = isOn(i)
+                    Button {
+                        if !on { onAudition() }
+                        onPaint([i], !on)
+                        onEnd(on ? "Clear step" : "Add step")
+                    } label: { Text("Step \(i + 1)") }
+                    .accessibilityValue(on ? "On, \(steps[i].repeats) repeats" : (i < patternSteps ? "Off" : "Off, extends pattern"))
+                    .accessibilityAction(named: Text("Increase note repeat")) {
+                        guard on else { return }
+                        let next = min(BeatGrid.maxRepeats, steps[i].repeats + 1)
+                        guard next != steps[i].repeats else { return }
+                        onRepeats(i, next)
+                        onEnd("Note repeat")
+                    }
+                    .accessibilityAction(named: Text("Decrease note repeat")) {
+                        guard on else { return }
+                        let next = max(1, steps[i].repeats - 1)
+                        guard next != steps[i].repeats else { return }
+                        onRepeats(i, next)
+                        onEnd("Note repeat")
+                    }
+                }
+            }
+        }
     }
 
     /// Two fingers on the grid or a second touch since the first went down: a scroll, not an edit.
@@ -1964,6 +2064,28 @@ struct BeatVelocityKeys: View {
                     takenBack = false; changed = false; last = nil
                 }
         )
+        .accessibilityChildren {
+            StepAccessibleCells(view: view) { i in
+                if steps.indices.contains(i), i < patternSteps, steps[i].on {
+                    Text("Step \(i + 1), Velocity")
+                        .accessibilityValue("\(steps[i].velocity)")
+                        .accessibilityAdjustableAction { direction in
+                            let delta: Int
+                            switch direction {
+                            case .increment: delta = 1
+                            case .decrement: delta = -1
+                            @unknown default: return
+                            }
+                            let v = min(127, max(1, steps[i].velocity + delta))
+                            guard v != steps[i].velocity else { return }
+                            onSet([i: v])
+                            onEnd()
+                        }
+                } else {
+                    Text("Step \(i + 1), Off")
+                }
+            }
+        }
     }
 
     /// Two fingers on the grid or a second touch since the first went down: a scroll, not an edit.

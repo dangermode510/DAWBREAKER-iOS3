@@ -57,6 +57,7 @@ final class KeyFocusTouchProbe: UIGestureRecognizer, UIGestureRecognizerDelegate
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         defer { state = .failed }
         guard let session, let window = view, let p = touches.first?.location(in: window) else { return }
+        FloatingNavVisibility.shared.dismissTouchOutside(p)
         // A press on a pop-up window brings it to the front (Model/Session+WindowStack.swift).
         session.pressFloatingWindow(at: p)
         // A floating window over the docks keeps its touches to itself.

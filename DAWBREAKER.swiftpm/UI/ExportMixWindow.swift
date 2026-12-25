@@ -23,40 +23,53 @@ struct ExportMixWindow: View {
     private var projectRate: Double { session.engine.sampleRate }
 
     var body: some View {
-        PaletteModalCard {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    Text("EXPORT MIX").font(Hardware.label(13)).kerning(2).foregroundStyle(Hardware.textPrimary)
-                    Spacer()
-                    Text(session.project.name).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+        PaletteModalCard(preferredWidth: 608) { bounds in
+            let compact = bounds.contentWidth < 560
+            VStack(alignment: .leading, spacing: bounds.short ? 6 : 16) {
+                if !bounds.short {
+                    HStack {
+                        Text("EXPORT MIX").font(Hardware.label(13)).kerning(2).foregroundStyle(Hardware.textPrimary)
+                        Spacer()
+                        Text(session.project.name).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+                            .accessibilityLabel(session.project.name)
+                    }
+                    .layoutPriority(1)
                 }
 
-                if session.project.immersive.enabled {
-                    SettingsSection(header: "Mix") {
-                        SettingsRow(title: "Mix", last: true) {
-                            SettingsSegments(options: ["Immersive", "Stereo"], selected: stereoInstead ? "Stereo" : "Immersive", width: 240) {
-                                stereoInstead = $0 == "Stereo"
+                ModalScrollBody {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if bounds.short {
+                            Text("EXPORT MIX").font(Hardware.label(13)).kerning(2).foregroundStyle(Hardware.textPrimary)
+                        }
+                        if session.project.immersive.enabled {
+                            SettingsSection(header: "Mix") {
+                                SettingsRow(title: "Mix", last: true) {
+                                    SettingsSegments(options: ["Immersive", "Stereo"], selected: stereoInstead ? "Stereo" : "Immersive", width: 240) {
+                                        stereoInstead = $0 == "Stereo"
+                                    }
+                                }
                             }
                         }
+                        if immersive {
+                            ImmersiveExportSections()
+                        } else {
+                            stereoSections
+                            alsoExportSection
+                        }
+                        if compact || bounds.short { summary }
                     }
-                }
-                if immersive {
-                    ImmersiveExportSections()
-                } else {
-                    stereoSections
-                    alsoExportSection
+                    .environment(\.compactSettingsRows, compact)
                 }
 
                 HStack(spacing: 10) {
-                    Text(immersive ? app.immersiveExport.summary(projectRate: projectRate) : options.summary(projectRate: projectRate))
-                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(Hardware.textSecondary).lineLimit(1).minimumScaleFactor(0.7)
-                    Spacer()
+                    if !compact && !bounds.short { summary }
+                    Spacer(minLength: 0)
                     Button("Cancel") { isPresented = false }
                         .font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
-                        .frame(width: 96, height: 40)
+                        .frame(width: min(96, max(0, (bounds.contentWidth - 10) * 0.45)), height: 40)
                         .neuRaised(Hardware.control, corner: 8, depth: 2)
                         .buttonStyle(.plain)
+                        .keyboardShortcut(.cancelAction)
                     Button {
                         isPresented = false
                         if immersive {
@@ -68,15 +81,22 @@ struct ExportMixWindow: View {
                         }
                     } label: {
                         Text("EXPORT").font(Hardware.label(13)).kerning(1.5).foregroundStyle(Hardware.accentInk)
-                            .frame(width: 120, height: 40)
+                            .frame(width: min(120, max(0, (bounds.contentWidth - 10) * 0.55)), height: 40)
                             .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.accent))
                     }
                     .buttonStyle(.plain)
                     .keyboardShortcut(.defaultAction)
                 }
+                .layoutPriority(1)
             }
-            .frame(width: 560)
         }
+    }
+
+    private var summary: some View {
+        Text(immersive ? app.immersiveExport.summary(projectRate: projectRate) : options.summary(projectRate: projectRate))
+            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+            .foregroundStyle(Hardware.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// The stereo mix's format and settings.

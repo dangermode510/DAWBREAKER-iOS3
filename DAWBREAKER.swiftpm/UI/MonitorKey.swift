@@ -66,6 +66,8 @@ struct MonitorKeyAlt: View {
     /// How tall the touch reaches (nil: the drawn key). Track headers pass the same reach as
     /// their other keys (Model/HeaderHitZones.swift).
     var touchHeight: CGFloat? = nil
+    /// Mixer cells also reserve a horizontal envelope that remains inside their own strip.
+    var touchWidth: CGFloat? = nil
     /// Whether a tap may act now (track headers: never on a pinch or two-finger scroll).
     var mayAct: () -> Bool = { true }
     @SessionRef private var session: Session
@@ -79,6 +81,7 @@ struct MonitorKeyAlt: View {
             }
             .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
                 .strokeBorder(state == .held ? Analog.vocalAmber : Color.clear, lineWidth: 1.5))
+            .padding(.horizontal, max(0, ((touchWidth ?? width) - width) / 2))
             .padding(.vertical, reach)
             .contentShape(Rectangle())
             .padding(.vertical, -reach)

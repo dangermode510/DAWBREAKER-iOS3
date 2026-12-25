@@ -55,6 +55,7 @@ extension Session {
         addTrack(kind: .midi)
         pluginTab = 0
         if !pluginAreaOpen { pluginAreaOpen = true }
+        if compactDockLayoutActive { selectCompactDock(.plugins) }
     }
 
     /// Delete Unused Tracks: every track with no regions on it.

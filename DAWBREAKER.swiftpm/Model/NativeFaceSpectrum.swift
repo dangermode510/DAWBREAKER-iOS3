@@ -384,14 +384,10 @@ final class SpectrumFace: FaceDesign, FaceFed {
                    from: 0.34, to: 0.18, y0: rest - 40 * k, y1: rest + 120 * k, x0: plot.minX, x1: plot.maxX, slices: 6)
         s.line(line, 2 * k, a, round: true, clip: plot)
 
-        // Points: the deepest cuts, apart from each other; spread evenly while nothing is cut.
+        // The cuts are detector measurements, not individually editable bands. Give
+        // the global spectral controls stable frequency zones on the neutral reference.
+        // The live cut curve continues to show its actual measured frequency and depth.
         let count = 6
-        var picks: [Int] = []
-        let order = list.indices.sorted { list[$0].db < list[$1].db }
-        let apart = max(1, list.count / (count * 2))
-        for i in order where picks.count < count && list[i].db < -0.3 && !picks.contains(where: { abs($0 - i) < apart }) {
-            picks.append(i)
-        }
         let drag: String, invert: Bool
         switch kind {
         case .defuse: drag = "defuse.depth"; invert = true
@@ -399,18 +395,11 @@ final class SpectrumFace: FaceDesign, FaceFed {
         default: drag = "hush.noise"; invert = true
         }
         var nodes: [FaceNode] = []
-        if picks.isEmpty {
-            for j in 0..<count {
-                let hz = 20 * pow(1000, (Double(j) + 0.5) / Double(count))
-                pointHz.append(hz)
-                nodes.append(FaceNode(at: CGPoint(x: fx.x(hz), y: rest), hud: j, dragY: drag, spanY: 260, invertY: invert))
-            }
-        } else {
-            for (j, i) in picks.sorted().enumerated() {
-                pointHz.append(list[i].hz)
-                nodes.append(FaceNode(at: CGPoint(x: fx.x(list[i].hz), y: rest - CGFloat(list[i].db) * level.perDB), hud: j,
-                                      dragY: drag, spanY: 260, invertY: invert))
-            }
+        for j in 0..<count {
+            let hz = 20 * pow(1000, (Double(j) + 0.5) / Double(count))
+            pointHz.append(hz)
+            nodes.append(FaceNode(at: CGPoint(x: fx.x(hz), y: rest), hud: j,
+                                  dragY: drag, spanY: 260, invertY: invert))
         }
         return nodes
     }
@@ -439,17 +428,13 @@ final class SpectrumFace: FaceDesign, FaceFed {
         for i in stride(from: 0, to: before.count - 1, by: 2) { dashes.append([before[i], before[i + 1]]) }
         s.lines(dashes, max(0.8, 1 * k), FaceTone.ink.alpha(0.75), round: true, clip: plot)
         s.line(FaceGeometry.smooth(after, per: 3), 2 * k, a, round: true, clip: plot)
-        // Points: the curve's three biggest moves.
-        var picks: [Int] = []
-        if curveDB.count == n, curveDB.contains(where: { abs($0) > 0.3 }) {
-            for i in curveDB.indices.sorted(by: { abs(curveDB[$0]) > abs(curveDB[$1]) })
-            where picks.count < 3 && !picks.contains(where: { abs($0 - i) < 15 }) { picks.append(i) }
-        } else {
-            picks = [24, 60, 96]
-        }
-        return picks.sorted().map { i in
-            pointHz.append(bandHz(i))
-            return FaceNode(at: after[i], hud: 0, dragY: "mirror.amount", spanY: 260)
+        // Match is a global control. Its anchors stay at stable log-frequency locations,
+        // rather than jumping to the loudest changing analyzer bin or match deviation.
+        return [24, 60, 96].map { i in
+            let hz = bandHz(i)
+            pointHz.append(hz)
+            return FaceNode(at: CGPoint(x: fx.x(hz), y: plot.midY), hud: 0,
+                            dragY: "mirror.amount", spanY: 260)
         }
     }
 
@@ -478,7 +463,7 @@ final class SpectrumFace: FaceDesign, FaceFed {
         s.lines(dashes, max(0.8, 1 * k), a.alpha(0.7))
         s.line(line, 2 * k, a, round: true, clip: plot)
         pointHz.append(f)
-        return [FaceNode(at: CGPoint(x: fx.x(f), y: level.y(thr - shown)), hud: 0, dragX: "sibil.frequency", dragY: "sibil.threshold",
+        return [FaceNode(at: CGPoint(x: fx.x(f), y: level.y(thr)), hud: 0, dragX: "sibil.frequency", dragY: "sibil.threshold",
                          spanX: fx.span(2000, 12_000, k: k), spanY: level.perDB * 40 / k)]
     }
 
@@ -535,16 +520,13 @@ final class SpectrumFace: FaceDesign, FaceFed {
         for i in stride(from: 0, to: before.count - 1, by: 2) { dashes.append([before[i], before[i + 1]]) }
         s.lines(dashes, max(0.8, 1 * k), FaceTone.ink.alpha(0.75), round: true, clip: plot)
         s.line(after, 2 * k, a, round: true, clip: plot)
-        // Points: the shifted envelope's three highest peaks (the formants).
-        var peaks: [Int] = []
-        for i in 1..<(n - 1) where after[i].y < after[i - 1].y && after[i].y <= after[i + 1].y { peaks.append(i) }
-        peaks.sort { after[$0].y < after[$1].y }
-        var picks: [Int] = []
-        for i in peaks where picks.count < 3 && !picks.contains(where: { abs($0 - i) < 16 }) { picks.append(i) }
-        if picks.count < 3 { picks = [40, 80, 120] }
-        return picks.sorted().map { i in
-            pointHz.append(hzs[i])
-            return FaceNode(at: after[i], hud: 0, dragX: "formant.shift", spanX: plot.width * CGFloat(2 / FaceFrequency.octaves) / k)
+        // Fixed reference zones follow the configured Shift, not the measured formant
+        // peaks, which may travel rapidly as the source changes vowel or pitch.
+        return [40, 80, 120].map { i in
+            let hz = min(max(hzs[i] * ratio, 20), 20_000)
+            pointHz.append(hz)
+            return FaceNode(at: CGPoint(x: fx.x(hz), y: plot.midY), hud: 0,
+                            dragX: "formant.shift", spanX: plot.width * CGFloat(2 / FaceFrequency.octaves) / k)
         }
     }
 
@@ -577,7 +559,7 @@ final class SpectrumFace: FaceDesign, FaceFed {
             s.fadeBand(band, a, from: 0.42, to: 0.12, y0: level.y(top), y1: plot.maxY, x0: plot.minX, x1: plot.maxX, slices: 5)
             s.line(line, 1.6 * k, a, round: true, clip: plot)
             pointHz.append(f)
-            nodes.append(FaceNode(at: CGPoint(x: fx.x(f), y: level.y(top)), hud: j, dragY: "rs.amount", spanY: 260))
+            nodes.append(FaceNode(at: CGPoint(x: fx.x(f), y: level.y(-30)), hud: j, dragY: "rs.amount", spanY: 260))
         }
         s.line([CGPoint(x: plot.minX, y: plot.maxY - 1 * k), CGPoint(x: plot.maxX, y: plot.maxY - 1 * k)], 2 * k, a, round: false)
         if nodes.isEmpty {

@@ -161,7 +161,7 @@ final class VoicePitchFace: FaceDesign, FaceFed {
         guard idleSeconds >= 0.5 else { return false }
         inputStopped = true
         history.clear()
-        selected = nil; selectedLabel = nil
+        selected = nil
         return true
     }
     private let voiceColors = [FaceInk.rgb(202,198,190), .rgb(255,127,28), .rgb(205,169,19), .rgb(183,101,28), .rgb(238,190,29), .rgb(205,129,38)]
@@ -172,17 +172,15 @@ final class VoicePitchFace: FaceDesign, FaceFed {
     private var hits: [NoteHit] = []
     private var selected: NoteHit?
     private var controls: [(CGRect,Int)] = []
-    private var selectedLabel: String?
     var tapCloses: Bool { true }
     func tapHUD(at point: CGPoint, graph: CGRect, p: FaceParams) -> Int? {
         // Lead drawn above harmonies. A note pick opens its voice controls, never a global
         // fake note edit: SHAPESHIFT transforms an incoming voice, it has no clip editor.
         if let note = hits.reversed().first(where: { $0.rect.insetBy(dx: -2, dy: -2).contains(point) }) {
             selected = note
-            selectedLabel = Self.noteName(note.pitch)
             return shape ? max(0,note.voice-1) : 0
         }
-        selected = nil; selectedLabel = nil
+        selected = nil
         return controls.first(where: { $0.0.contains(point) })?.1
     }
     static func noteName(_ pitch: Int) -> String {
@@ -242,10 +240,10 @@ final class VoicePitchFace: FaceDesign, FaceFed {
         }
         if i > 0 {
             let h = "shape.h\(i)"
-            return FaceHUD(title:(selected?.voice == i+1 ? selectedLabel.map { $0 + " · Voice \(i)" } : nil) ?? "Voice \(i)", power:h+".on", controls:[FaceCtl(h+".int","Interval",.ring), FaceCtl(h+".formant","Formant",.ring),
+            return FaceHUD(title:"Voice \(i)", power:h+".on", controls:[FaceCtl(h+".int","Interval",.ring), FaceCtl(h+".formant","Formant",.ring),
                 FaceCtl(h+".level","Level",.slider), FaceCtl(h+".pan","Pan",.ring)], foot:[.menu("shape.hmode")], accent:voiceColors[i+1])
         }
-        return FaceHUD(title:(selected?.voice == 1 ? selectedLabel.map { $0 + " · Lead" } : nil) ?? "Lead", chip:"shape.hmode",
+        return FaceHUD(title:"Lead", chip:"shape.hmode",
                controls:[FaceCtl("shape.pitch","Pitch",.slider), FaceCtl("shape.formant","Formant",.ring), FaceCtl("shape.double","Double",.ring)],
                more:[FaceCtl("shape.dbl.detune","Detune",.ring), FaceCtl("shape.humanize","Humanize",.ring),
                      FaceCtl("shape.fine","Fine",.ring),FaceCtl("shape.lead","Lead",.slider),FaceCtl("shape.leadpan","Pan",.ring)],
@@ -351,10 +349,9 @@ final class VoicePitchFace: FaceDesign, FaceFed {
             let on = !shape || !(1...4).contains(index) || p.on("shape.h\(index).on")
             s.text(label,CGPoint(x:x,y:g.minY+8*k),11*k,.medium,on ? color : FaceTone.ink3,.center)
             controls.append((button,index))
-            let selectedRect = hits.first { note in
-                (shape || index == 0) && picked == nodes.count && selected.map { old in old.voice == note.voice && old.pitch == note.pitch && old.first <= note.last && old.last >= note.first } == true
-            }?.rect
-            let at = selectedRect.map { CGPoint(x:$0.midX,y:$0.midY) } ?? CGPoint(x:x,y:g.minY+8*k)
+            // The detected note may scroll away or disappear. Controls belong to the
+            // voice function/key, not a transient note rectangle in the measured history.
+            let at = CGPoint(x:x,y:g.minY+8*k)
             nodes.append(FaceNode(at:at,hud:index,ink:color,dim:!on,showsMarker:false))
         }
         return nodes

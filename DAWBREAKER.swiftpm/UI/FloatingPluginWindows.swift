@@ -191,41 +191,45 @@ private struct FloatingPluginWindow: View {
             }
             Spacer(minLength: 4)
             PluginPowerKey(instanceID: instanceID, tint: kind.tint, wide: wide)
-            if session.hasNotesBarKey(instanceID) {
-                // TUNE: the NOTES page (the track's recordings as notes) ⇄ the face. PITCHLINE edits
-                // them on its face's own screen.
-                let notes = session.showsTuneNotes(instanceID)
-                barKey(icon: notes ? "slider.vertical.3" : "pianokeys", title: notes ? "FACE" : "NOTES",
-                       label: notes ? "Show the plug-in's face" : "Show the notes of this track's recordings", alwaysTitled: true, wide: wide) {
-                    session.toggleTuneNotes(instanceID)
+            if !wide {
+                compactMenu
+            } else {
+                if session.hasNotesBarKey(instanceID) {
+                    // TUNE: the NOTES page (the track's recordings as notes) ⇄ the face. PITCHLINE edits
+                    // them on its face's own screen.
+                    let notes = session.showsTuneNotes(instanceID)
+                    barKey(icon: notes ? "slider.vertical.3" : "pianokeys", title: notes ? "FACE" : "NOTES",
+                           label: notes ? "Show the plug-in's face" : "Show the notes of this track's recordings", alwaysTitled: true, wide: wide) {
+                        session.toggleTuneNotes(instanceID)
+                    }
+                    if session.isTune(instanceID) { TuneLatencyMenu(instanceID: instanceID) }
                 }
-                if session.isTune(instanceID) { TuneLatencyMenu(instanceID: instanceID) }
-            }
-            if session.auv3Unit(instanceID) != nil && !session.auv3WithoutView.contains(instanceID) {
-                // The View: the plug-in's own Editor or the host's generic Controls.
-                let controls = session.pluginControlsView.contains(instanceID)
-                barKey(icon: controls ? "rectangle.on.rectangle" : "slider.vertical.3", title: controls ? "EDITOR" : "CONTROLS",
-                       label: controls ? "Show the plug-in's own view" : "Show every parameter as controls", wide: wide) {
-                    session.togglePluginControlsView(instanceID)
+                if session.auv3Unit(instanceID) != nil && !session.auv3WithoutView.contains(instanceID) {
+                    // The View: the plug-in's own Editor or the host's generic Controls.
+                    let controls = session.pluginControlsView.contains(instanceID)
+                    barKey(icon: controls ? "rectangle.on.rectangle" : "slider.vertical.3", title: controls ? "EDITOR" : "CONTROLS",
+                           label: controls ? "Show the plug-in's own view" : "Show every parameter as controls", wide: wide) {
+                        session.togglePluginControlsView(instanceID)
+                    }
                 }
-            }
-            // A/B and Compare with Opened (Model/PluginCompare.swift).
-            PluginCompareKey(instanceID: instanceID, tint: kind.tint)
-            // Save Preset… and this plug-in's saved presets (UI/LibraryPages.swift).
-            PluginPresetKey(instanceID: instanceID) {
-                HStack(spacing: 4) {
-                    Image(systemName: "slider.horizontal.3").font(.system(size: 11, weight: .bold))
-                    if wide { Text("PRESET").font(.system(size: 10, weight: .bold)) }
+                // A/B and Compare with Opened (Model/PluginCompare.swift).
+                PluginCompareKey(instanceID: instanceID, tint: kind.tint)
+                // Save Preset… and this plug-in's saved presets (UI/LibraryPages.swift).
+                PluginPresetKey(instanceID: instanceID) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "slider.horizontal.3").font(.system(size: 11, weight: .bold))
+                        if wide { Text("PRESET").font(.system(size: 10, weight: .bold)) }
+                    }
+                    .foregroundStyle(paletteWatch.textPrimary)
+                    .padding(.horizontal, 8).frame(minWidth: 32).frame(height: 24)
+                    .background(PaletteRaised(corner: 5))
+                    .contentShape(Rectangle().inset(by: -4))
                 }
-                .foregroundStyle(paletteWatch.textPrimary)
-                .padding(.horizontal, 8).frame(minWidth: 32).frame(height: 24)
-                .background(PaletteRaised(corner: 5))
-                .contentShape(Rectangle().inset(by: -4))
+                .fixedSize()
+                .accessibilityLabel("Presets for this plug-in")
+                barKey(icon: "square.grid.2x2", title: "TILE", label: "Arrange every plug-in window in the grid", wide: wide) { session.tilePluginWindows() }
+                barKey(icon: "arrow.left.and.right", title: "HIDE", label: "Tuck every plug-in window to the sides", wide: wide) { session.tuckPluginWindows() }
             }
-            .fixedSize()
-            .accessibilityLabel("Presets for this plug-in")
-            barKey(icon: "square.grid.2x2", title: "TILE", label: "Arrange every plug-in window in the grid", wide: wide) { session.tilePluginWindows() }
-            barKey(icon: "arrow.left.and.right", title: "HIDE", label: "Tuck every plug-in window to the sides", wide: wide) { session.tuckPluginWindows() }
             barKey(icon: "arrow.up.left.and.arrow.down.right", title: nil, label: "Full screen", wide: wide) { session.togglePluginWindowFullScreen(instanceID) }
             barKey(icon: "xmark", title: nil, label: "Close this plug-in window", wide: wide) { session.closePluginWindow(instanceID) }
         }
@@ -238,6 +242,47 @@ private struct FloatingPluginWindow: View {
         .simultaneousGesture(mover.gesture(.move))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(session.pluginWindowTitle(instanceID)) window. Drag to move")
+    }
+
+    /// In a narrow tile, a single overflow keeps every command reachable while power,
+    /// expand and close remain pinned. Avoid a scrolling title bar competing with window drag.
+    private var compactMenu: some View {
+        Menu {
+            if session.hasNotesBarKey(instanceID) {
+                Button(session.showsTuneNotes(instanceID) ? "Show Face" : "Show Notes") {
+                    session.toggleTuneNotes(instanceID)
+                }
+                if session.isTune(instanceID) { TuneLatencyMenu(instanceID: instanceID) }
+            }
+            if session.auv3Unit(instanceID) != nil && !session.auv3WithoutView.contains(instanceID) {
+                Button(session.pluginControlsView.contains(instanceID) ? "Show Editor" : "Show Controls") {
+                    session.togglePluginControlsView(instanceID)
+                }
+            }
+            Menu("Compare A/B") {
+                let bank = session.pluginCompare[instanceID]
+                Button(bank == nil ? "Make B (copy of A)" : "Swap to \(bank?.onB == true ? "A" : "B")") {
+                    session.toggleCompareAB(instance: instanceID)
+                }
+                if let bank {
+                    Button("Copy \(bank.playing) to \(bank.onB ? "A" : "B")") { session.copyCompareToOther(instance: instanceID) }
+                }
+                Button(session.comparingOpened.contains(instanceID) ? "Back to Edited" : "Compare with Opened") {
+                    session.toggleCompareOpened(instance: instanceID)
+                }
+            }
+            Menu("Presets") { PluginPresetItems(instanceID: instanceID) }
+            Button("Tile Windows") { session.tilePluginWindows() }
+            Button("Hide Windows") { session.tuckPluginWindows() }
+        } label: {
+            Image(systemName: "ellipsis").font(.system(size: 13, weight: .bold))
+                .foregroundStyle(paletteWatch.textPrimary)
+                .frame(width: 32, height: 24)
+                .background(PaletteRaised(corner: 5))
+        }
+        .onAppear { AUv3PresetCatalog.shared.refreshLive(session, only: instanceID) }
+        .fixedSize()
+        .accessibilityLabel("More plug-in window commands")
     }
 
     /// A bar key: an icon (and a short word while the window is wide enough for it).

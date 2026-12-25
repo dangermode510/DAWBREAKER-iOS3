@@ -24,42 +24,55 @@ struct SaveTemplateWindow: View {
     }
 
     var body: some View {
-        PaletteModalCard {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    Text("SAVE AS TEMPLATE").font(Hardware.label(13)).kerning(2).foregroundStyle(Hardware.textPrimary)
-                    Spacer()
-                    Text(session.project.name).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+        PaletteModalCard(preferredWidth: 608) { bounds in
+            VStack(alignment: .leading, spacing: bounds.short ? 6 : 16) {
+                if !bounds.short {
+                    HStack {
+                        Text("SAVE AS TEMPLATE").font(Hardware.label(13)).kerning(2).foregroundStyle(Hardware.textPrimary)
+                        Spacer()
+                        Text(session.project.name).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+                    }
+                    .layoutPriority(1)
                 }
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if bounds.short {
+                            Text("SAVE AS TEMPLATE").font(Hardware.label(13)).kerning(2).foregroundStyle(Hardware.textPrimary)
+                        }
 
-                SettingsSection(header: "Template", footer: problem ?? replacing.map { "Replaces the template “\($0)”." }) {
-                    SettingsRow(title: "Name") {
-                        TextField("Template name", text: $name)
-                            .font(.system(size: 15)).foregroundStyle(Hardware.textPrimary)
-                            .multilineTextAlignment(.trailing)
-                            .textInputAutocapitalization(.words)
-                            .autocorrectionDisabled()
-                            .submitLabel(.done)
-                            .focused($nameFocused)
-                            .onSubmit(save)
-                            .frame(maxWidth: 300)
-                            .onChange(of: name) { _ in problem = nil }
-                    }
-                    SettingsRow(title: "Default for New Projects", subtitle: "New Project and New Tape start from it", last: true) {
-                        SettingsSwitch(isOn: $makeDefault)
-                    }
-                }
+                        SettingsSection(header: "Template", footer: problem ?? replacing.map { "Replaces the template “\($0)”." }) {
+                            SettingsRow(title: "Name") {
+                                TextField("Template name", text: $name)
+                                    .font(.system(size: 15)).foregroundStyle(Hardware.textPrimary)
+                                    .multilineTextAlignment(.trailing)
+                                    .textInputAutocapitalization(.words)
+                                    .autocorrectionDisabled()
+                                    .submitLabel(.done)
+                                    .focused($nameFocused)
+                                    .onSubmit(save)
+                                    .frame(maxWidth: 300)
+                                    .onChange(of: name) { _ in problem = nil }
+                            }
+                            .environment(\.compactSettingsRows, false)
+                            SettingsRow(title: "Default for New Projects", subtitle: "New Project and New Tape start from it", last: true) {
+                                SettingsSwitch(isOn: $makeDefault)
+                            }
+                        }
 
-                SettingsSection(header: "Include", footer: "Tracks, their names, colours, stacks and step sequencers are always kept.") {
-                    toggle("Mixer", "Faders, pan, mutes and solos, sends, outputs, console", \.includeMixer)
-                    toggle("Plug-ins", "Instruments, MIDI FX and Audio FX with their settings", \.includePlugins)
-                    toggle("Tempo & Key", "Tempo, time signature, key and scale", \.includeTempo)
-                    toggle("Clips", "MIDI clips and sequencer steps", \.includeClips)
-                    toggle("Automation", "Every automation lane", \.includeAutomation)
-                    SettingsRow(title: "Media", subtitle: options.includeClips ? "Audio clips and their recordings" : "Needs Clips", last: true) {
-                        SettingsSwitch(isOn: binding(\.includeMedia)).disabled(!options.includeClips)
+                        SettingsSection(header: "Include", footer: "Tracks, their names, colours, stacks and step sequencers are always kept.") {
+                            toggle("Mixer", "Faders, pan, mutes and solos, sends, outputs, console", \.includeMixer)
+                            toggle("Plug-ins", "Instruments, MIDI FX and Audio FX with their settings", \.includePlugins)
+                            toggle("Tempo & Key", "Tempo, time signature, key and scale", \.includeTempo)
+                            toggle("Clips", "MIDI clips and sequencer steps", \.includeClips)
+                            toggle("Automation", "Every automation lane", \.includeAutomation)
+                            SettingsRow(title: "Media", subtitle: options.includeClips ? "Audio clips and their recordings" : "Needs Clips", last: true) {
+                                SettingsSwitch(isOn: binding(\.includeMedia)).disabled(!options.includeClips)
+                            }
+                        }
                     }
+                    .environment(\.compactSettingsRows, bounds.contentWidth < 560)
                 }
+                .frame(maxHeight: min(460, bounds.contentHeight))
 
                 HStack(spacing: 10) {
                     Spacer()
@@ -77,8 +90,8 @@ struct SaveTemplateWindow: View {
                     .buttonStyle(.plain)
                     .keyboardShortcut(.defaultAction)
                 }
+                .layoutPriority(1)
             }
-            .frame(width: 560)
         }
         .onAppear {
             name = ""

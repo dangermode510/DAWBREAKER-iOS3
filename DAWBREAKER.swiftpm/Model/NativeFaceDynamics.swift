@@ -162,21 +162,12 @@ final class DynamicsFace: FaceDesign {
         s.line(line, 1.8 * k, a, round: true, clip: g)
 
         if dips > 0 {
-            // The deepest dips, apart from each other; evenly placed when there is no sound.
-            var picks: [Int] = []
-            if gains.count > 1, (gains.min() ?? 0) < -0.3 {
-                let order = gains.indices.sorted { gains[$0] < gains[$1] }
-                let apart = gains.count / (dips * 2)
-                for i in order where picks.count < dips && !picks.contains(where: { abs($0 - i) < apart }) {
-                    if gains[i] < -0.3 { picks.append(i) }
-                }
-            }
-            if picks.count < dips {
-                picks = (0..<dips).map { (gains.count > 1 ? gains.count : 100) * (2 * $0 + 1) / (2 * dips) }
-            }
-            for i in picks.sorted() {
-                let at = gains.count > 1 ? line[min(i, line.count - 1)] : CGPoint(x: g.minX + g.width * CGFloat(i) / 100, y: rest)
-                nodes.append(FaceNode(at: at, hud: 0, dragX: nil, dragY: dragForDips, spanY: 260))
+            // Reduction is a measured trace, not an editable position. Fixed control
+            // points identify the reduction function even as its deepest trough scrolls.
+            for i in 0..<dips {
+                let x = g.minX + g.width * CGFloat(2 * i + 1) / CGFloat(2 * dips)
+                nodes.append(FaceNode(at: CGPoint(x: x, y: rest), hud: 0,
+                                      dragX: nil, dragY: dragForDips, spanY: 260))
             }
         }
         FaceTimeAxis.time(&s, g, k: k)

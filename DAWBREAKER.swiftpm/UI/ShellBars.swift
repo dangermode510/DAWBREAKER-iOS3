@@ -63,17 +63,28 @@ enum FloatingKeyLayout {
 
     static let minGap: CGFloat = 8
 
+    /// Space required for all three groups with two clear gaps.
+    static func requiredWidth(groupWidth: CGFloat, keyWidth: CGFloat, inset: CGFloat) -> CGFloat {
+        2 * inset + 2 * groupWidth + keyWidth + 4 * minGap
+    }
+
+    static func fits(width: CGFloat, groupWidth: CGFloat, keyWidth: CGFloat,
+                     inset: CGFloat, leftPanels: CGFloat) -> Bool {
+        width - max(0, leftPanels) >= requiredWidth(groupWidth: groupWidth, keyWidth: keyWidth, inset: inset)
+    }
+
     /// `groupWidth`: the left and centre groups (three keys each); `keyWidth`: the right key;
-    /// `inset`: the row's side margin.
+    /// `inset`: the row's side margin. Callers use a scrollable row when the clear workspace won't fit.
     static func place(width: CGFloat, groupWidth: CGFloat, keyWidth: CGFloat,
                       inset: CGFloat, leftPanels: CGFloat) -> Placement {
         let free: CGFloat = width - 2 * inset - 2 * groupWidth - keyWidth
         let gap: CGFloat = max(minGap, free / 2)
         let right: CGFloat = width - inset - keyWidth
-        let left: CGFloat = inset + max(0, leftPanels)
-        let resting: CGFloat = inset + groupWidth + gap
+        let farthestLeft = max(inset, right - 2 * groupWidth - 4 * minGap)
+        let left: CGFloat = min(inset + max(0, leftPanels), farthestLeft)
+        let resting: CGFloat = min(inset + groupWidth + gap, right - 2 * minGap - groupWidth)
         let pushed: CGFloat = max(resting, left + groupWidth + 2 * minGap)
-        let center: CGFloat = min(pushed, max(resting, right - 2 * minGap - groupWidth))
+        let center: CGFloat = min(pushed, right - 2 * minGap - groupWidth)
         return Placement(left: left, center: center, right: right)
     }
 }

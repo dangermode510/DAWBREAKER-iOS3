@@ -149,6 +149,23 @@ struct StepModeBar: View {
 
 // MARK: - Value keys
 
+/// Virtual children for a Canvas row: the hit/focus regions follow the visible cells exactly.
+/// They're only accessibility elements, not a second layer of touch views or drawings.
+struct StepAccessibleCells<Content: View>: View {
+    let view: BeatViewport
+    @ViewBuilder let content: (Int) -> Content
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(view.visibleSteps, id: \.self) { i in
+                content(i)
+                    .frame(width: max(0, min(view.width, view.x(ofStep: i + 1)) - max(0, view.x(ofStep: i))))
+                    .frame(maxHeight: .infinity)
+            }
+        }
+    }
+}
+
 /// A lane's (or subrow's) values in one edit mode, one Canvas of flat cells: bars for levels,
 /// width for gate, dots for repeats, names for notes / rates / conditions / channels, filled
 /// cells for toggles. Drag up / down sets the value; drag across draws a straight line through
@@ -283,10 +300,49 @@ struct StepValueKeys: View {
                 }
         )
         .onDisappear { flushTap() }
-        .accessibilityElement()
-        .accessibilityLabel(mode.title)
-        .accessibilityHint(mode.supportsTapReset ? "Double tap a step to reset its value" : "")
-        .accessibilityValue(values.prefix(patternSteps).enumerated().compactMap { i, v in v.map { "\(i + 1): \(mode.text($0))" } }.joined(separator: ", "))
+        .accessibilityChildren {
+            StepAccessibleCells(view: view) { i in
+                if values.indices.contains(i), (i < patternSteps || mode == .onOff), let v = values[i] {
+                    if mode.isToggle {
+                        Button {
+                            flushTap()
+                            onPick(i)
+                            onSet([i: v == 0 ? 1 : 0])
+                            onEnd(mode.title)
+                        } label: { Text("Step \(i + 1), \(mode.title)") }
+                        .accessibilityValue(mode.text(v))
+                    } else {
+                        Text("Step \(i + 1), \(mode.title)")
+                            .accessibilityValue(mode.text(v))
+                            .accessibilityAdjustableAction { direction in
+                                let delta: Int
+                                switch direction {
+                                case .increment: delta = 1
+                                case .decrement: delta = -1
+                                @unknown default: return
+                                }
+                                let next = min(mode.range.upperBound, max(mode.range.lowerBound, v + delta))
+                                guard next != v else { return }
+                                flushTap()
+                                onPick(i)
+                                onSet([i: next])
+                                onEnd(mode.title)
+                            }
+                            .accessibilityActions {
+                                if mode.supportsTapReset {
+                                    Button("Reset value") {
+                                        flushTap()
+                                        onPick(i)
+                                        onTapReset(i)
+                                    }
+                                }
+                            }
+                    }
+                } else {
+                    Text("Step \(i + 1), No \(mode.title) value")
+                }
+            }
+        }
     }
 
     private func flushTap() {
@@ -464,6 +520,34 @@ struct StepAutoKeys: View {
                     takenBack = false; changed = false; last = nil
                 }
         )
+        .accessibilityChildren {
+            StepAccessibleCells(view: view) { i in
+                if i < patternSteps {
+                    let value = values[i]
+                    Text("Step \(i + 1), Automation")
+                        .accessibilityValue(value.map { "\(Int(($0 * 100).rounded())) percent" } ?? "Unset")
+                        .accessibilityAdjustableAction { direction in
+                            let delta: Double
+                            switch direction {
+                            case .increment: delta = 0.01
+                            case .decrement: delta = -0.01
+                            @unknown default: return
+                            }
+                            let next = min(1, max(0, (value ?? 0) + delta))
+                            guard value != next else { return }
+                            onSet([i: next])
+                            onEnd()
+                        }
+                        .accessibilityAction(named: Text("Clear automation step")) {
+                            guard value != nil else { return }
+                            onSet([i: nil])
+                            onEnd()
+                        }
+                } else {
+                    Text("Step \(i + 1), Outside loop")
+                }
+            }
+        }
     }
 }
 
@@ -509,7 +593,16 @@ struct StepMiniMap: View {
         })
         .help("The whole pattern: tap to go there")
         .accessibilityLabel("Pattern overview")
-        .accessibilityHint("Shows the bar you tap")
+        .accessibilityHint("Adjust to scroll between bars")
+        .accessibilityValue("Bar \(shown.lowerBound / BeatSequencer.stepsPerBar + 1)")
+        .accessibilityAdjustableAction { direction in
+            let bar = shown.lowerBound / BeatSequencer.stepsPerBar
+            switch direction {
+            case .increment: onGo(min(BeatSequencer.maxSteps / BeatSequencer.stepsPerBar - 1, bar + 1) * BeatSequencer.stepsPerBar)
+            case .decrement: onGo(max(0, bar - 1) * BeatSequencer.stepsPerBar)
+            @unknown default: break
+            }
+        }
     }
 }
 
@@ -517,6 +610,23 @@ struct StepMiniMap: View {
 struct StepMiniLane { let color: Color; let lit: [Bool] }
 
 // MARK: - Kit / pattern strip
+
+/// Measures the specific chip in its own presenting window, including a moved Stage Manager
+/// window, instead of picking an unrelated application key window.
+final class StepPickerAnchor {
+    weak var probe: PlaceProbeView?
+
+    func sizeBelow() -> CGSize? {
+        guard let probe, let window = probe.window, let rect = probe.shownFrame(in: window) else { return nil }
+        let safe = window.safeAreaLayoutGuide.layoutFrame
+        let width = safe.width - 32
+        let below = safe.maxY - rect.maxY - 38
+        // A native popover needs room for its arrow, the pinned footer and a scrollable row.
+        // If it cannot fit downward, present a compact full sheet instead of forcing a flip.
+        guard safe.intersects(rect), width >= 320, below >= 150 else { return nil }
+        return CGSize(width: min(490, width), height: min(380, below))
+    }
+}
 
 /// One strip: [kit] ◀ kit ▾ ▶ | [pattern] ◀ pattern ▾ ▶. Each ▾ opens its own two-column picker
 /// (categories left, items right, an action at the foot); ◀ ▶ step through the category picked
@@ -533,8 +643,14 @@ struct StepKitPatternStrip: View {
     @State private var currentPattern: StepPatternRef? = nil
     @State private var kitOpen = false
     @State private var patternOpen = false
-    @State private var kitAnchor: CGRect = .zero
-    @State private var patternAnchor: CGRect = .zero
+    @State private var kitAnchor = StepPickerAnchor()
+    @State private var patternAnchor = StepPickerAnchor()
+    @State private var kitSize = CGSize(width: 490, height: 380)
+    @State private var patternSize = CGSize(width: 490, height: 380)
+    @State private var kitSheet = false
+    @State private var patternSheet = false
+    @State private var importOnDismiss = false
+    @State private var saveOnDismiss = false
 
     private var store: StepPatternStore { StepPatternStore.shared }
     private var kitName: String { kitEntryName(settings.kitID) }
@@ -555,25 +671,43 @@ struct StepKitPatternStrip: View {
             Image(systemName: "cylinder.split.1x2").font(.system(size: 15, weight: .semibold)).foregroundStyle(StepFace.kitTint)
                 .frame(width: 30).accessibilityHidden(true)
             arrow("chevron.left", "Previous kit in \(kitCategory.title)") { stepKit(-1) }
-            Button { kitOpen = true } label: { StepDropChip(value: kitName, width: 140, outline: kitOpen ? StepFace.kitTint : nil) }
+            Button {
+                if let size = kitAnchor.sizeBelow() { kitSize = size; kitOpen = true }
+                else { kitSheet = true }
+            } label: { StepDropChip(value: kitName, width: 140, outline: kitOpen || kitSheet ? StepFace.kitTint : nil) }
                 .buttonStyle(.plain)
                 .help("Kit: \(kitName)")
                 .accessibilityLabel("Kit, \(kitName)")
-                .background { pickerAnchor($kitAnchor) }
-                .popover(isPresented: $kitOpen, arrowEdge: .top) { kitPicker }
+                .background(PlaceProbe(key: "stepKit") { [kitAnchor] in kitAnchor.probe = $0 }
+                    .allowsHitTesting(false).accessibilityHidden(true))
+                .popover(isPresented: $kitOpen, arrowEdge: .top) { kitPicker(size: kitSize) }
+                .sheet(isPresented: $kitSheet, onDismiss: {
+                    if importOnDismiss { importOnDismiss = false; onImportKit() }
+                }) {
+                    pickerSheet(title: "Kits", close: { kitSheet = false }) { size in kitPicker(size: size) }
+                }
             arrow("chevron.right", "Next kit in \(kitCategory.title)") { stepKit(1) }
             Rectangle().fill(StepFace.hairline(palette)).frame(width: 1, height: 22).padding(.horizontal, 4)
             Image(systemName: "square.grid.3x3.fill").font(.system(size: 14, weight: .semibold)).foregroundStyle(StepFace.patternTint)
                 .frame(width: 30).accessibilityHidden(true)
             arrow("chevron.left", "Previous pattern in \(patternCategory.title)") { stepPattern(-1) }
-            Button { patternOpen = true } label: {
-                StepDropChip(value: settings.patternName ?? "Choose a pattern", width: 140, outline: patternOpen ? StepFace.patternTint : nil)
+            Button {
+                if let size = patternAnchor.sizeBelow() { patternSize = size; patternOpen = true }
+                else { patternSheet = true }
+            } label: {
+                StepDropChip(value: settings.patternName ?? "Choose a pattern", width: 140, outline: patternOpen || patternSheet ? StepFace.patternTint : nil)
             }
             .buttonStyle(.plain)
             .help("Pattern: \(settings.patternName ?? "none")")
             .accessibilityLabel("Pattern, \(settings.patternName ?? "none")")
-            .background { pickerAnchor($patternAnchor) }
-            .popover(isPresented: $patternOpen, arrowEdge: .top) { patternPicker }
+            .background(PlaceProbe(key: "stepPattern") { [patternAnchor] in patternAnchor.probe = $0 }
+                .allowsHitTesting(false).accessibilityHidden(true))
+            .popover(isPresented: $patternOpen, arrowEdge: .top) { patternPicker(size: patternSize) }
+            .sheet(isPresented: $patternSheet, onDismiss: {
+                if saveOnDismiss { saveOnDismiss = false; onSavePattern() }
+            }) {
+                pickerSheet(title: "Patterns", close: { patternSheet = false }) { size in patternPicker(size: size) }
+            }
             arrow("chevron.right", "Next pattern in \(patternCategory.title)") { stepPattern(1) }
         }
         .stepTray(palette)
@@ -590,32 +724,30 @@ struct StepKitPatternStrip: View {
         .accessibilityLabel(name)
     }
 
-    // Measure the chip, not the scroll content. Fit the panel to the safe window area
-    // below its chip, with independent scrolling for both columns.
-    private func pickerAnchor(_ frame: Binding<CGRect>) -> some View {
-        GeometryReader { geo in
-            Color.clear
-                .onAppear { frame.wrappedValue = geo.frame(in: .global) }
-                .onChange(of: geo.frame(in: .global)) { next in frame.wrappedValue = next }
+    private func pickerSheet<Content: View>(title: String, close: @escaping () -> Void,
+                                           @ViewBuilder content: @escaping (CGSize) -> Content) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(title).font(.system(size: 16, weight: .semibold))
+                Spacer(minLength: 0)
+                Button(action: close) {
+                    Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close \(title)")
+            }
+            .foregroundStyle(palette.textPrimary)
+            .padding(.horizontal, 12)
+            GeometryReader { geo in
+                content(geo.size)
+            }
         }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    private func pickerSize(below anchor: CGRect) -> CGSize {
-        let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows).first(where: \.isKeyWindow)
-        let bounds = window?.bounds ?? CGRect(x: 0, y: 0, width: 540, height: 680)
-        let insets = window?.safeAreaInsets ?? .zero
-        let availableWidth = bounds.width - insets.left - insets.right - 32
-        let availableBelow = bounds.height - insets.bottom - anchor.maxY - 38
-        return CGSize(width: min(490, max(240, availableWidth)),
-                      height: min(380, max(116, availableBelow)))
+        .background(palette.popover)
     }
 
     // MARK: The pickers
 
-    private var kitPicker: some View {
+    private func kitPicker(size: CGSize) -> some View {
         StepPicker(categories: StepKitCategory.allCases.map { StepPicker.Category(title: $0.title, on: $0 == kitCategory) },
                    tint: StepFace.kitTint, icon: "cylinder.split.1x2",
                    items: store.kitEntries(in: kitCategory).map {
@@ -625,14 +757,17 @@ struct StepKitPatternStrip: View {
                    onCategory: { i in kitCategory = StepKitCategory.allCases[i]; store.kitCategory = kitCategory },
                    onPick: { id in session.loadStepKitEntry(mainID: mainID, id) },
                    onFavorite: { id in store.toggleFavoriteKit(id); session.objectWillChange.send() },
-                   onFooter: { kitOpen = false; onImportKit() }, size: pickerSize(below: kitAnchor))
+                   onFooter: {
+                       if kitSheet { importOnDismiss = true; kitSheet = false }
+                       else { kitOpen = false; onImportKit() }
+                   }, size: size)
     }
 
     private var patternCategories: [StepPatternCategory] {
         [.all] + DrumKitLibrary.styles.map { .style($0) } + [.user, .templates, .favorites]
     }
 
-    private var patternPicker: some View {
+    private func patternPicker(size: CGSize) -> some View {
         let cats = patternCategories
         let list = store.patterns(in: patternCategory)
         return StepPicker(categories: cats.map { StepPicker.Category(title: $0.title, on: $0 == patternCategory) },
@@ -650,7 +785,10 @@ struct StepKitPatternStrip: View {
                               store.toggleFavoritePattern(ref)
                               session.objectWillChange.send()
                           },
-                          onFooter: { patternOpen = false; onSavePattern() }, size: pickerSize(below: patternAnchor))
+                          onFooter: {
+                              if patternSheet { saveOnDismiss = true; patternSheet = false }
+                              else { patternOpen = false; onSavePattern() }
+                          }, size: size)
     }
 
     private func stepKit(_ d: Int) {
@@ -685,41 +823,68 @@ struct StepPicker: View {
     @PaletteWatch() private var palette: ColorPalette
 
     var body: some View {
-        HStack(spacing: 0) {
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(categories.indices, id: \.self) { i in categoryRow(i) }
-                }
-                .padding(10)
-            }
-            .frame(width: min(190, size.width * 0.39))
-            Rectangle().fill(StepFace.hairline(palette)).frame(width: 1)
-            VStack(spacing: 0) {
-                ScrollView(.vertical) {
-                    LazyVStack(alignment: .leading, spacing: 4) {
-                        if items.isEmpty {
-                            Text("Nothing here yet").font(.system(size: 13)).foregroundStyle(palette.textSecondary).padding(14)
+        Group {
+            if size.width < 320 {
+                VStack(spacing: 0) {
+                    // In a very narrow Stage Manager sheet the category column becomes a
+                    // selector, leaving a usable width for actual sample/pattern names.
+                    Menu {
+                        ForEach(categories.indices, id: \.self) { i in
+                            Button { onCategory(i) } label: {
+                                if categories[i].on { MenuCheckedLabel(categories[i].title) }
+                                else { Text(categories[i].title) }
+                            }
                         }
-                        ForEach(items.indices, id: \.self) { i in itemRow(items[i]) }
+                    } label: {
+                        StepDropChip(value: categories.first(where: \.on)?.title ?? "Categories")
                     }
-                    .padding(10)
+                    .padding(8)
+                    .accessibilityLabel("Category")
+                    .accessibilityValue(categories.first(where: \.on)?.title ?? "")
+                    itemsColumn
                 }
-                Rectangle().fill(StepFace.hairline(palette)).frame(height: 1).padding(.horizontal, 12)
-                Button(action: onFooter) {
-                    HStack(spacing: 10) {
-                        Image(systemName: footerIcon).font(.system(size: 15, weight: .regular))
-                        Text(footer).font(.system(size: 15))
-                        Spacer(minLength: 0)
+            } else {
+                HStack(spacing: 0) {
+                    ScrollView(.vertical) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(categories.indices, id: \.self) { i in categoryRow(i) }
+                        }
+                        .padding(10)
                     }
-                    .foregroundStyle(palette.textPrimary)
-                    .padding(.horizontal, 22).frame(height: 50).contentShape(Rectangle())
+                    .frame(width: min(190, size.width * 0.39))
+                    Rectangle().fill(StepFace.hairline(palette)).frame(width: 1)
+                    itemsColumn
                 }
-                .buttonStyle(.plain)
             }
-            .frame(maxWidth: .infinity)
         }
         .frame(width: size.width, height: size.height)
         .background(palette.popover)
+    }
+
+    private var itemsColumn: some View {
+        VStack(spacing: 0) {
+            ScrollView(.vertical) {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    if items.isEmpty {
+                        Text("Nothing here yet").font(.system(size: 13)).foregroundStyle(palette.textSecondary).padding(14)
+                    }
+                    ForEach(items.indices, id: \.self) { i in itemRow(items[i]) }
+                }
+                .padding(10)
+            }
+            Rectangle().fill(StepFace.hairline(palette)).frame(height: 1).padding(.horizontal, 12)
+            Button(action: onFooter) {
+                HStack(spacing: 8) {
+                    Image(systemName: footerIcon).font(.system(size: 15, weight: .regular))
+                    Text(footer).font(.system(size: 15)).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(palette.textPrimary)
+                .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func categoryRow(_ i: Int) -> some View {
@@ -754,6 +919,9 @@ struct StepPicker: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(it.on ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(named: Text(it.favorite ? "Remove from Favorites" : "Add to Favorites")) {
+            onFavorite(it.id)
+        }
         .dawContextMenu {
             Button { onFavorite(it.id) } label: {
                 Label(it.favorite ? "Remove from Favorites" : "Add to Favorites", systemImage: it.favorite ? "star.slash" : "star")
@@ -831,7 +999,9 @@ struct StepInspector: View {
     let settings: BeatSequencer
     let rows: [Track]
     @ObservedObject var state: StepSeqState
+    var dismissible = false
     @EnvironmentObject var session: Session
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @PaletteWatch() private var palette: ColorPalette
     @State private var search = ""
     @State private var autoOpen = false
@@ -841,7 +1011,20 @@ struct StepInspector: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            tabs
+            HStack(spacing: 4) {
+                tabs
+                if dismissible {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { state.inspectorShown = false }
+                    } label: {
+                        Image(systemName: "xmark").font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(palette.textPrimary)
+                            .frame(width: 44, height: 42).stepChip(palette).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close inspector")
+                }
+            }
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 10) {
                     switch state.inspector {
@@ -893,11 +1076,12 @@ struct StepInspector: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: AltTrackIcon.name(row)).font(.system(size: 16, weight: .semibold)).foregroundStyle(row.color.color)
-                Text(row.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(palette.textPrimary).lineLimit(1)
+                Text(row.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(palette.textSecondary)
             }
-            .padding(.horizontal, 12).frame(height: 44)
+            .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 44)
             .stepChip(palette, corner: 11)
             .contentShape(Rectangle())
         }

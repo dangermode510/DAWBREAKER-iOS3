@@ -57,8 +57,8 @@ struct CommandPaletteView: View {
         let all = entries
         let results = CommandSearch.rank(query, titles: all.map(\.title), extras: all.map { "\($0.keys) \($0.group)" }).map { all[$0] }
         let pick = min(highlighted, max(results.count - 1, 0))
-        PaletteModalCard {
-            VStack(alignment: .leading, spacing: 10) {
+        PaletteModalCard(preferredWidth: 528) { bounds in
+            VStack(alignment: .leading, spacing: bounds.short ? 4 : 10) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundStyle(Hardware.textSecondary)
                     TextField("Type a command", text: $query)
@@ -67,7 +67,15 @@ struct CommandPaletteView: View {
                         .focused($typing)
                         .onSubmit { if results.indices.contains(pick) { run(results[pick]) } }
                         .accessibilityLabel("Search commands")
+                    Button { isPresented = false } label: {
+                        Image(systemName: "xmark").font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Hardware.textPrimary)
+                            .frame(width: 44, height: 40).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close command palette")
                 }
+                .layoutPriority(1)
                 .padding(.horizontal, 10).frame(height: 40)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Hardware.control))
                 if results.isEmpty {
@@ -94,7 +102,6 @@ struct CommandPaletteView: View {
                 }
                 .frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
             }
-            .frame(width: 480)
         }
         .onChange(of: query) { _ in highlighted = 0 }
         .onAppear { query = ""; highlighted = 0; typing = true }

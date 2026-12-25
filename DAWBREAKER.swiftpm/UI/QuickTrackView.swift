@@ -163,6 +163,17 @@ private extension View {
 
 // MARK: Header
 
+/// Use the workspace available to this header, not the outer screen width. The complete
+/// iPad header remains unchanged when it fits; the compact one reserves real touch targets.
+enum QuickTrackHeaderFit {
+    static let wideMinimum: CGFloat = 780
+    static let inlineTabsMinimum: CGFloat = 256
+    static let compactTitleMinimum: CGFloat = 176
+    static let touch: CGFloat = 44
+    static let compactGap: CGFloat = 6
+    static let compactInset: CGFloat = 6
+}
+
 private struct QuickTrackHeader: View {
     /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
     @State private var pressGate = PressGate()
@@ -175,11 +186,50 @@ private struct QuickTrackHeader: View {
     @State private var patchName = ""
     @State private var patchChannelID: UUID?
     @State private var savePatchPrompt = false
+    @State private var showCompactHelp = false
 
     var body: some View {
         let auxMode = session.quickAuxID != nil
         let track = session.selectedChannelID.flatMap { session.project.track($0) }
         let onOutput = session.pluginTab == 2 && !auxMode
+        GeometryReader { geo in
+            if geo.size.width >= QuickTrackHeaderFit.wideMinimum {
+                wideHeader(track: track, auxMode: auxMode, onOutput: onOutput)
+            } else {
+                compactHeader(width: geo.size.width, track: track, auxMode: auxMode, onOutput: onOutput)
+            }
+        }
+        .frame(height: 58)
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
+        .overlay(alignment: .top) { Rectangle().fill(Hardware.wash(0.06)).frame(height: 1) }
+        .contentShape(Rectangle())
+        // Swipe the header down to hide Quick Track: the whole window follows the finger and
+        // slides away behind the windows below (QuickTrackSwipe). Global space: the header
+        // itself moves with the finger, so its own space would feed the move back into itself.
+        .gesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
+            .updating($swiping) { _, on, _ in on = true }
+            .onChanged { g in guard pressGate.admit(g.startLocation) else { return }; swipe.moved(g) }
+            .onEnded { g in
+                guard pressGate.end(g.startLocation) else { swipe.settle(); return }
+                swipe.released(g) { session.pluginAreaOpen = false }
+            })
+        // A drag the system took away ends without `onEnded`: the window still goes home.
+        .onChange(of: swiping) { if !$0 { swipe.settle() } }
+        .alert("Save Patch", isPresented: $savePatchPrompt) {
+            TextField("Patch name", text: $patchName)
+            Button("Cancel", role: .cancel) { patchChannelID = nil }
+            Button("Save") {
+                if let id = patchChannelID { session.savePatch(id, name: patchName) }
+                patchChannelID = nil
+            }
+        } message: { Text("Save this track’s instrument and effects to the user library.") }
+        .alert("Quick Track", isPresented: $showCompactHelp) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(HelpTips.window("Quick Track")?.text ?? "Track, Sends and Output controls.") }
+        .accessibilityHint("Swipe down to hide Quick Track")
+    }
+
+    private func wideHeader(track: Track?, auxMode: Bool, onOutput: Bool) -> some View {
         HStack(spacing: 12) {
             if auxMode {
                 Button { session.quickAuxID = nil } label: {
@@ -266,32 +316,105 @@ private struct QuickTrackHeader: View {
             }
         }
         .padding(.horizontal, 12)
-        .frame(height: 58)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
-        .overlay(alignment: .top) { Rectangle().fill(Hardware.wash(0.06)).frame(height: 1) }
-        .contentShape(Rectangle())
-        // Swipe the header down to hide Quick Track: the whole window follows the finger and
-        // slides away behind the windows below (QuickTrackSwipe). Global space: the header
-        // itself moves with the finger, so its own space would feed the move back into itself.
-        .gesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
-            .updating($swiping) { _, on, _ in on = true }
-            .onChanged { g in guard pressGate.admit(g.startLocation) else { return }; swipe.moved(g) }
-            .onEnded { g in
-                guard pressGate.end(g.startLocation) else { swipe.settle(); return }
-                swipe.released(g) { session.pluginAreaOpen = false }
-            })
-        // A drag the system took away ends without `onEnded`: the window still goes home.
-        .onChange(of: swiping) { if !$0 { swipe.settle() } }
-        .alert("Save Patch", isPresented: $savePatchPrompt) {
-            TextField("Patch name", text: $patchName)
-            Button("Cancel", role: .cancel) { patchChannelID = nil }
-            Button("Save") {
-                if let id = patchChannelID { session.savePatch(id, name: patchName) }
-                patchChannelID = nil
-            }
-        } message: { Text("Save this track’s instrument and effects to the user library.") }
-        .accessibilityHint("Swipe down to hide Quick Track")
+        .frame(maxHeight: .infinity)
     }
+
+    /// All three destinations remain reachable in the narrow window. A very narrow workspace
+    /// uses one destination picker; secondary actions are in More, not clipped off the edge.
+    private func compactHeader(width: CGFloat, track: Track?, auxMode: Bool, onOutput: Bool) -> some View {
+        let fit = QuickTrackHeaderFit.self
+        let name = onOutput ? "Stereo Out" : (track?.name ?? "—")
+        let id = onOutput ? session.project.master.id : (track?.id ?? session.project.master.id)
+        let mode = session.project.track(id)?.automationMode ?? .read
+        return HStack(spacing: fit.compactGap) {
+            if auxMode {
+                Button { session.quickAuxID = nil } label: {
+                    compactKey("chevron.left")
+                }.buttonStyle(.plain).accessibilityLabel("Back to the track")
+            }
+            if width >= fit.compactTitleMinimum {
+                Text(name).font(.system(size: ShellType.control, weight: .bold))
+                    .foregroundStyle(Hardware.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    .accessibilityLabel(name)
+            } else {
+                Spacer(minLength: 0)
+            }
+            if !auxMode {
+                if width >= fit.inlineTabsMinimum {
+                    HStack(spacing: 0) {
+                        ForEach(Array(tabNames.enumerated()), id: \.offset) { i, title in
+                            let on = session.pluginTab == i
+                            Button { Motion.run(.menu) { session.pluginTab = i } } label: {
+                                compactKey(tabIcons[i], on: on)
+                            }
+                            .shellKeyPress()
+                            .accessibilityLabel(title)
+                            .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                            .helpTag(title)
+                        }
+                    }
+                } else {
+                    Menu {
+                        ForEach(Array(tabNames.enumerated()), id: \.offset) { i, title in
+                            Button { Motion.run(.menu) { session.pluginTab = i } } label: {
+                                Label(title, systemImage: session.pluginTab == i ? "checkmark" : tabIcons[i])
+                            }
+                        }
+                    } label: {
+                        compactKey(tabIcons[min(max(session.pluginTab, 0), 2)], on: true)
+                    }
+                    .accessibilityLabel("Track, Sends or Output")
+                    .accessibilityValue(tabNames[min(max(session.pluginTab, 0), 2)])
+                }
+            }
+            Menu {
+                Text(name)
+                Button { Motion.run(.menu) { editing.toggle() } } label: {
+                    Label(editing ? "Done Editing" : "Edit Plug-ins", systemImage: editing ? "checkmark" : "pencil")
+                }
+                Menu {
+                    ForEach(AutomationMode.allCases, id: \.self) { m in
+                        Button { session.setAutomationMode(id, m) } label: {
+                            if m == mode { Label(m.rawValue.capitalized, systemImage: "checkmark") }
+                            else { Text(m.rawValue.capitalized) }
+                        }
+                    }
+                    Divider()
+                    Button(session.automationView ? "Hide automation lanes" : "Show automation lanes") { session.automationView.toggle() }
+                } label: { Label("Automation: \(mode.rawValue.capitalized)", systemImage: "point.topleft.down.to.point.bottomright.curvepath") }
+                if !auxMode, !onOutput, let track {
+                    Button {
+                        patchChannelID = track.id
+                        patchName = track.name
+                        savePatchPrompt = true
+                    } label: { Label("Save Patch", systemImage: "square.and.arrow.down") }
+                }
+                Button { showCompactHelp = true } label: { Label("Help", systemImage: "questionmark.circle") }
+                Button { Motion.run(.dock) { session.pluginAreaOpen = false } } label: {
+                    Label("Hide Quick Track", systemImage: "chevron.down")
+                }
+            } label: { compactKey("ellipsis", on: editing) }
+            .accessibilityLabel("Quick Track options")
+        }
+        .padding(.horizontal, fit.compactInset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private let tabNames = ["Track", "Sends", "Output"]
+    private let tabIcons = ["slider.horizontal.3", "arrow.triangle.branch", "speaker.wave.2"]
+
+    private func compactKey(_ symbol: String, on: Bool = false) -> some View {
+        Image(systemName: symbol).font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(on ? paletteWatch.accentInk : Hardware.textPrimary)
+            .frame(width: 36, height: 32)
+            .neuKey(on: on, fill: paletteWatch.control, onFill: paletteWatch.accent, corner: AltShell.corner, depth: 2)
+            .frame(width: QuickTrackHeaderFit.touch, height: QuickTrackHeaderFit.touch)
+            .contentShape(Rectangle())
+    }
+
 }
 
 // MARK: Track / Output: the chain row

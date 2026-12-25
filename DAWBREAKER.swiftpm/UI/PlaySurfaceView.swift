@@ -131,18 +131,18 @@ struct PlaySurfaceView: View {
             }
             Spacer()
             HStack(spacing: 2) {
-                stepKey("minus") { session.playSurfaceTypingOctave = max(-1, lowestOctave - 1) }
+                stepKey("minus", name: "Lower keyboard octave") { session.playSurfaceTypingOctave = max(-1, lowestOctave - 1) }
                 Text("C\(lowestOctave)").font(.system(size: 12, weight: .medium, design: .monospaced))
                     .foregroundStyle(Hardware.textPrimary).frame(width: 34)
-                stepKey("plus") { session.playSurfaceTypingOctave = min(7, lowestOctave + 1) }
+                stepKey("plus", name: "Raise keyboard octave") { session.playSurfaceTypingOctave = min(7, lowestOctave + 1) }
             }
             .padding(3).neuRaised(Hardware.control, corner: 6, depth: 2)
             keyboardRange
             HStack(spacing: 2) {
-                stepKey("minus") { octaves = max(1, octaves - 1) }
+                stepKey("minus", name: "Show fewer octaves") { octaves = max(1, octaves - 1) }
                 Text("\(octaves) OCT").font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundStyle(Hardware.textPrimary).frame(width: 44)
-                stepKey("plus") { octaves = min(4, octaves + 1) }
+                stepKey("plus", name: "Show more octaves") { octaves = min(4, octaves + 1) }
             }
             .padding(3).neuRaised(Hardware.control, corner: 6, depth: 2)
             HStack(spacing: 6) {
@@ -159,7 +159,7 @@ struct PlaySurfaceView: View {
 
     private var keyboardRange: some View {
         HStack(spacing: 4) {
-            stepKey("chevron.left") { session.playSurfaceTypingOctave = max(-1, lowestOctave - 1) }
+            stepKey("chevron.left", name: "Keyboard range left") { session.playSurfaceTypingOctave = max(-1, lowestOctave - 1) }
             GeometryReader { geo in
                 let unit = geo.size.width / 10
                 let span = min(octaves, 9 - lowestOctave)
@@ -180,7 +180,7 @@ struct PlaySurfaceView: View {
                     session.playSurfaceTypingOctave = max(-1, min(7, target))
                 })
             }.frame(width: 180, height: 20)
-            stepKey("chevron.right") { session.playSurfaceTypingOctave = min(7, lowestOctave + 1) }
+            stepKey("chevron.right", name: "Keyboard range right") { session.playSurfaceTypingOctave = min(7, lowestOctave + 1) }
         }
         .accessibilityLabel("Keyboard range")
     }
@@ -271,12 +271,16 @@ struct PlaySurfaceView: View {
         return "Notes outside \(key.rootName) \(key.scale.name) snap to the nearest note in the key."
     }
 
-    private func stepKey(_ icon: String, action: @escaping () -> Void) -> some View {
+    private func stepKey(_ icon: String, name: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.textPrimary)
-                .frame(width: 26, height: 22)
+                // Keep the original icon but give it the full available row height and
+                // a nonoverlapping 44 pt hit width within the horizontal scroll lane.
+                .frame(width: 44, height: 30)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(name)
     }
 }
 

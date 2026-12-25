@@ -794,6 +794,7 @@ final class FloatingNavVisibility: ObservableObject {
     @Published private(set) var held: Set<String> = []
     /// Groups a pop-up window overlaps: hidden, so the keys and handles sit behind windows.
     @Published private(set) var covered: Set<Group> = []
+    @Published private(set) var touchGroup: Group?
     private var frames: [Group: CGRect] = [:]
     private var windowFrames: [CGRect] = []
     private var point: CGPoint?
@@ -802,6 +803,17 @@ final class FloatingNavVisibility: ObservableObject {
     func frame(_ frame: CGRect, group: Group) {
         frames[group] = frame
         resolve()
+    }
+    func revealTouch(_ group: Group) {
+        if touchGroup != group { touchGroup = group }
+    }
+    func dismissTouch() {
+        if touchGroup != nil { touchGroup = nil }
+    }
+    /// The existing window-level touch probe observes this without consuming the press.
+    func dismissTouchOutside(_ point: CGPoint) {
+        guard let group = touchGroup else { return }
+        if frames[group]?.contains(point) != true { dismissTouch() }
     }
     func moved(_ p: CGPoint?) {
         point = p
@@ -858,6 +870,7 @@ final class FloatingNavVisibility: ObservableObject {
         down.removeAll()
         if !held.isEmpty { held.removeAll() }
         frames.removeAll()
+        dismissTouch()
         moved(nil)
     }
 }
@@ -880,8 +893,6 @@ struct AltViewBar: View {
     @ObservedObject private var visibility = FloatingNavVisibility.shared
     @Environment(\.tourSpotShown) private var tourSpotShown
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var touchGroup: FloatingNavVisibility.Group?
-    @State private var touchExpiry: Task<Void, Never>?
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
 
@@ -890,7 +901,6 @@ struct AltViewBar: View {
     static let height: CGFloat = 60
     static let buttonDiameter: CGFloat = 54
     static let compactDiameter: CGFloat = 48
-    private static let touchRevealNanoseconds: UInt64 = 600_000_000
     private static let revealDuration: Double = 0.10
     private static let hideDuration: Double = 0.05
     static let edgeGap: CGFloat = FloatingControlClearance.edgeGap
@@ -908,21 +918,29 @@ struct AltViewBar: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let compact = geometry.size.width < 760
+            let compact = geometry.size.width < 760 ||
+                !FloatingKeyLayout.fits(width: geometry.size.width, groupWidth: 3 * Self.buttonDiameter + 18,
+                                        keyWidth: Self.buttonDiameter, inset: 18, leftPanels: leftPanels)
             let diameter = compact ? Self.compactDiameter : Self.buttonDiameter
             let keyGap: CGFloat = compact ? 5 : 9
+            let groupWidth = 3 * diameter + 2 * keyGap
+            let inset: CGFloat = compact ? 12 : 18
+            let fitsClearWorkspace = FloatingKeyLayout.fits(width: geometry.size.width, groupWidth: groupWidth,
+                                                             keyWidth: diameter, inset: inset, leftPanels: leftPanels)
 
             Group {
-                if geometry.size.width < 410 {
-                    // A narrow Stage Manager window: keep every target at least 48 pt
-                    // rather than shrinking the touch controls below an accessible size.
+                if !fitsClearWorkspace {
+                    // Compact workspace: put the seven keys in one scrollable lane across the
+                    // window instead of stacking groups on one another beside the side panels.
+                    // The lane stays icon-only; touch targets are never scaled.
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 16) {
                             leftKeys(diameter: diameter, gap: keyGap)
                             centerKeys(diameter: diameter, gap: keyGap)
                             playKey(diameter: diameter)
                         }
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, inset)
+                        .frame(minWidth: geometry.size.width, alignment: .center)
                         .frame(height: Self.height, alignment: .bottom)
                     }
                 } else {
@@ -947,7 +965,7 @@ struct AltViewBar: View {
         // Deliberately no background, material strip, rectangle, or hit-test surface
         // between the circles: touches there belong to the arrangement underneath.
         .accessibilityElement(children: .contain)
-        .onDisappear { touchExpiry?.cancel(); FloatingNavVisibility.shared.reset() }
+        .onDisappear { FloatingNavVisibility.shared.reset() }
     }
 
     private func leftKeys(diameter: CGFloat, gap: CGFloat) -> some View {
@@ -991,7 +1009,7 @@ struct AltViewBar: View {
     }
 
     private func groupVisible(_ group: FloatingNavVisibility.Group) -> Bool {
-        tourSpotShown != nil || (!visibility.covered.contains(group) && (touchGroup == group || visibility.hovered.contains(group)))
+        tourSpotShown != nil || (!visibility.covered.contains(group) && (visibility.touchGroup == group || visibility.hovered.contains(group)))
     }
 
     /// A pop-up window overlaps the group: nothing of it draws or takes touches (the tour aside).
@@ -1000,18 +1018,13 @@ struct AltViewBar: View {
     }
 
     // Touch-only access: a small handle, not a transparent full-width hit target.
-    // A tap reveals its group briefly (600 ms); choosing a button hides it immediately.
-    // Hover and keyboard release have no idle timeout.
+    // A tap reveals its group until a choice, another group, or an explicit dismiss.
+    // No timer steals a touch or accessibility focus before a musician can select.
     @ViewBuilder private func revealHandle(_ group: FloatingNavVisibility.Group) -> some View {
         let keys: Set<String> = group == .left ? ["y", "i", "v"] : (group == .center ? ["e", "b", "x"] : ["p"])
         if !underWindow(group) && !groupVisible(group) && visibility.held.isDisjoint(with: keys) {
             Button {
-                touchExpiry?.cancel()
-                touchGroup = group
-                touchExpiry = Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: Self.touchRevealNanoseconds)
-                    if !Task.isCancelled { touchGroup = nil }
-                }
+                visibility.revealTouch(group)
             } label: {
                 Capsule().fill(paletteWatch.textSecondary.opacity(0.5))
                     .frame(width: 22, height: 3)
@@ -1028,8 +1041,7 @@ struct AltViewBar: View {
         let visible = groupVisible(group) || (!underWindow(group) && visibility.held.contains(shortcut))
         return Button {
             action()
-            touchExpiry?.cancel()
-            touchGroup = nil
+            visibility.dismissTouch()
         } label: {
             Image(systemName: icon)
                 .font(.system(size: diameter <= Self.compactDiameter ? 19 : 21, weight: .regular))
@@ -1049,6 +1061,7 @@ struct AltViewBar: View {
         .accessibilityLabel(name)
         .accessibilityValue(lit ? "Shown" : "Hidden")
         .accessibilityAddTraits(lit ? .isSelected : [])
+        .accessibilityAction(.escape) { visibility.dismissTouch() }
         .helpTag(name)
         .dawContextMenu { Text(name) }
         .tourSpot(spot)

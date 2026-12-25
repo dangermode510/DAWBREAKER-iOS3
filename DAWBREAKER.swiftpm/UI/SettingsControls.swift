@@ -4,6 +4,15 @@ import CoreAudioKit
 import SwiftUI
 import UIKit
 
+private struct CompactSettingsRowsKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    var compactSettingsRows: Bool {
+        get { self[CompactSettingsRowsKey.self] }
+        set { self[CompactSettingsRowsKey.self] = newValue }
+    }
+}
+
 /// Segmented tabs (App / Project, Devices / General …) drawn in the palette.
 struct SettingsSegments: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -63,19 +72,51 @@ struct SettingsRow<Trailing: View>: View {
     var subtitle: String? = nil
     var last = false
     @ViewBuilder let trailing: () -> Trailing
+    @Environment(\.compactSettingsRows) private var compact
+
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 15)).foregroundStyle(Hardware.textPrimary).lineLimit(1).minimumScaleFactor(0.8)
-                    if let subtitle { Text(subtitle).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).lineLimit(2) }
+            if compact {
+                ViewThatFits(in: .horizontal) {
+                    // Do not accept a squeezed, truncated label as a fitting row.
+                    HStack(spacing: 12) {
+                        label.fixedSize(horizontal: true, vertical: false)
+                        Spacer(minLength: 8)
+                        trailing().fixedSize(horizontal: true, vertical: false)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        label.fixedSize(horizontal: false, vertical: true)
+                        ViewThatFits(in: .horizontal) {
+                            trailing().fixedSize(horizontal: true, vertical: false)
+                            ScrollView(.horizontal) { trailing().fixedSize(horizontal: true, vertical: false) }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                    .padding(.vertical, 8)
                 }
-                Spacer(minLength: 8)
-                trailing()
+                .padding(.horizontal, 14)
+                .frame(minHeight: 46)
+            } else {
+                HStack(spacing: 12) {
+                    label
+                    Spacer(minLength: 8)
+                    trailing()
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 46)
             }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 46)
             if !last { Rectangle().fill(Hardware.hairline.opacity(0.6)).frame(height: 1).padding(.leading, 14) }
+        }
+    }
+
+    private var label: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.system(size: 15)).foregroundStyle(Hardware.textPrimary)
+                .lineLimit(compact ? nil : 1).minimumScaleFactor(0.8)
+            if let subtitle {
+                Text(subtitle).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                    .lineLimit(compact ? nil : 2)
+            }
         }
     }
 }

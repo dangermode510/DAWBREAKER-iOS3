@@ -1462,6 +1462,56 @@ enum SelfTest {
               && wide.center > rest.center && wide.center + 180 <= wide.right - 2 * FloatingKeyLayout.minGap,
               "R FLOATING CONTROLS: the left keys slide aside alone; the centre keys move only when reached")
         check(FloatingNavVisibility.keyLinger == 0.5, "R FLOATING CONTROLS: a key shown by its letter stays 0.5 s after the letter comes up")
+        // Compact geometry: visible controls never overlap, even with both side panels
+        // and a dual strip. When they cannot fit, the shell mounts an unscaled scroll lane.
+        for width in [568, 667, 736, 812, 844, 1024, 1194, 1366].map({ CGFloat($0) }) {
+            for panels in [0, 110, 250, 378, 520, 900].map({ CGFloat($0) }) {
+                for diameter in [48, 54].map({ CGFloat($0) }) {
+                    let group = diameter * 3 + (diameter == 48 ? 10 : 18)
+                    let inset: CGFloat = diameter == 48 ? 12 : 18
+                    let fit = FloatingKeyLayout.fits(width: width, groupWidth: group, keyWidth: diameter,
+                                                     inset: inset, leftPanels: panels)
+                    let placement = FloatingKeyLayout.place(width: width, groupWidth: group, keyWidth: diameter,
+                                                            inset: inset, leftPanels: fit ? panels : 0)
+                    check(placement.left + group + FloatingKeyLayout.minGap <= placement.center &&
+                          placement.center + group + FloatingKeyLayout.minGap <= placement.right &&
+                          placement.right + diameter <= width - inset + 0.01 &&
+                          (!fit || placement.left >= panels + inset),
+                          "R FLOATING FIT: all three groups stay separated and on screen")
+                }
+            }
+        }
+
+        s.editorHeight = 564; s.mixerHeight = 564
+        for column in [280, 330, 375, 500, 680, 750, 950].map({ CGFloat($0) }) {
+            for combination in 1...7 {
+                s.editorOpen = (combination & 1) != 0
+                s.pluginAreaOpen = (combination & 2) != 0
+                s.mixerPaneOpen = (combination & 4) != 0
+                let open = s.openDocks
+                if s.usesCompactDockTabs(column: column) {
+                    for selected in open {
+                        s.selectCompactDock(selected)
+                        let layout = s.dockLayout(column: column)
+                        let bar = s.hasDragBar(selected) ? Session.dockBarHeight : 0
+                        check(layout.count == 1 && abs((layout[selected] ?? 0) + bar + Session.compactDockTabHeight - column) < 0.01
+                              && s.openDocks == open,
+                              "R COMPACT DOCK: full content, all tabs stay open")
+                    }
+                    s.selectCompactDock(nil)
+                    check(s.dockLayout(column: column).isEmpty && s.openDocks == open,
+                          "R COMPACT DOCK: Arrangement tab preserves all dock state")
+                } else {
+                    let layout = s.dockLayout(column: column)
+                    let bars = CGFloat(open.filter { s.hasDragBar($0) }.count) * Session.dockBarHeight
+                    check(layout.count == open.count &&
+                          open.allSatisfy { (layout[$0] ?? 0) >= s.minimumContentHeight($0) - 0.01 } &&
+                          layout.values.reduce(0, +) + bars + Session.tracksMinimum <= column + 0.01,
+                          "R COMPACT DOCK: stacked docks retain minimum content and arrangement strip")
+                }
+                s.editorOpen = false; s.pluginAreaOpen = false; s.mixerPaneOpen = false
+            }
+        }
 
         // Tools (2026-11-04 / 2026-11-05): the Pointer is the main tool (select, trim,
         // drag-select). ⌥ opens the pie and picks the ⌘ tool; ⌘ no longer opens it. While ⌘ is

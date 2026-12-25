@@ -13,21 +13,25 @@ struct MixerVCAStrips: View {
     /// The groups with a VCA, in the GROUPS panel's order.
     let groups: [MixGroup]
     let height: CGFloat
+    /// Narrow master/vca page proposes the actual available viewport; each strip stays full size.
+    var availableWidth: CGFloat? = nil
     /// Up to three strips side by side; more scroll sideways inside that room.
     static let shownAtOnce = 3
 
     static func width(count: Int) -> CGFloat { CGFloat(min(count, shownAtOnce)) * MixerVCAStrip.width }
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: groups.count > MixerVCAStrips.shownAtOnce) {
+        let visible = min(Self.width(count: groups.count), max(0, availableWidth ?? Self.width(count: groups.count)))
+        let scroll = CGFloat(groups.count) * MixerVCAStrip.width > visible
+        ScrollView(.horizontal, showsIndicators: scroll) {
             HStack(spacing: 0) {
                 ForEach(groups) { g in
                     MixerVCAStrip(group: g).frame(height: height)
                 }
             }
         }
-        .scrollDisabled(groups.count <= MixerVCAStrips.shownAtOnce)
-        .frame(width: MixerVCAStrips.width(count: groups.count))
+        .scrollDisabled(!scroll)
+        .frame(width: visible)
     }
 }
 
