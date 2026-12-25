@@ -343,6 +343,8 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
             var (wl, wr) = shifter.process(inL, inR, period: schedule.period)
             if formant {
                 formants.colourDelay = shifter.readAge
+                formants.alternateDelay = shifter.alternateAge
+                formants.alternateWeight = shifter.alternateWeight
                 (wl, wr) = formants.color(wl, wr)
             }
             if classic {

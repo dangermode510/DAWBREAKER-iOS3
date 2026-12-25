@@ -584,6 +584,9 @@ struct PitchLineShifter {
     private var quiet = 0
     /// Age of the dominant read head after this sample (0 = current input sample).
     private(set) var readAge = 0
+    /// The other contributing head during a splice. Weight is zero outside the fade.
+    private(set) var alternateAge = 0
+    private(set) var alternateWeight: Float = 0
 
     mutating func prepare(sampleRate: Double) {
         lineL.prepare(maxSeconds: 0.06, sampleRate: sampleRate); lineR.prepare(maxSeconds: 0.06, sampleRate: sampleRate)
@@ -592,6 +595,7 @@ struct PitchLineShifter {
     }
     mutating func reset() {
         lineL.reset(); lineR.reset(); head.reset(); ratio = 1; quiet = 0; readAge = head.baseDelay - 1
+        alternateAge = readAge; alternateWeight = 0
         guardL = ShifterGuard(); guardR = ShifterGuard(); guardCoef = ShifterGuard.Coefficients(); guardCountdown = 0; guardWeight = 0
     }
     /// LIVE and LOW LATENCY fade a splice over half a period (at most 1.5 ms); HIGH QUALITY over
@@ -625,7 +629,10 @@ struct PitchLineShifter {
         // Silence: the head goes home (nothing to hear, so no fade needed).
         if abs(l) + abs(r) < 1e-5 { quiet += 1 } else { quiet = 0 }
         let at = head.step(ratio: ratio, period: period, silent: quiet > 256)
-        readAge = max(0,Int((at.fading && at.weight > 0.5 ? at.from : at.delay).rounded())-1)
+        let oldDominates = at.fading && at.weight > 0.5
+        readAge = max(0,Int((oldDominates ? at.from : at.delay).rounded())-1)
+        alternateWeight = at.fading ? (oldDominates ? 1 - at.weight : at.weight) : 0
+        alternateAge = alternateWeight > 0 ? max(0,Int((oldDominates ? at.delay : at.from).rounded())-1) : readAge
         var outL = lineL.readCubic(at.delay), outR = lineR.readCubic(at.delay)
         if at.fading {
             outL = outL * (1 - at.weight) + lineL.readCubic(at.from) * at.weight
@@ -822,6 +829,8 @@ final class FormantLPC {
     /// Samples between whitening and colouring (the shifter's delay): each sample is coloured
     /// with the envelope it was whitened with.
     var colourDelay = 0
+    var alternateDelay = 0
+    var alternateWeight: Float = 0
     private var hopSize = 256
     private var hop = 0
     /// The whitening filter's taps a[1…order] (A(z) = 1 + Σ a_i z^-i).
@@ -842,6 +851,7 @@ final class FormantLPC {
     /// keeps the singer's loudness and is guarded from peaking far above what went in (a note's
     /// first envelope can be sharp).
     private var meanIn: Float = 0, meanOut: Float = 0, peakIn: Float = 0, peakOut: Float = 0
+    private var readPeak: Float = 0
     private var meanCoef: Float = 0.001, peakRelease: Float = 0.9996, limitRelease: Float = 0.996
     /// The peak guard's gain and how fast it moves down and back up.
     private var guardGain: Float = 1, guardAttack: Float = 0.04, guardRelease: Float = 0.0004
@@ -897,7 +907,7 @@ final class FormantLPC {
         setStart.update(repeating: 0, count: FormantLPC.history)
         posIn = 0; posOut = 0; newest = 0; colourSet = 0; samplesIn = 0; validSets = 1
         meanLine.reset(); peakLine.reset()
-        meanIn = 0; meanOut = 0; peakIn = 0; peakOut = 0; guardGain = 1
+        meanIn = 0; meanOut = 0; peakIn = 0; peakOut = 0; readPeak = 0; guardGain = 1
     }
 
     /// The sound going into the shifter (mono), one sample. Re-analyses once per hop.
@@ -955,8 +965,26 @@ final class FormantLPC {
         // The level servo and peak guard compare the waveform against its own input age.
         // Using today's loudness for samples read from a preceding quiet/loud syllable
         // creates a brief gain hole or surge at that syllable's boundary.
-        let sourceMean = meanLine.readInt(colourDelay + 1)
-        let sourcePeak = peakLine.readInt(colourDelay + 1)
+        // A splice is the weighted sum of two read heads, not exclusively its
+        // dominant head. Keep even a short attack in the quieter alternate head.
+        // Cubic interpolation also reads one frame newer than its nominal source.
+        func peakNear(_ age: Int) -> Float {
+            max(peakLine.readInt(age+1), peakLine.readInt(max(1,age)), peakLine.readInt(max(1,age-1)))
+        }
+        var sourceMean = meanLine.readInt(colourDelay + 1)
+        var sourcePeak = peakNear(colourDelay)
+        if alternateWeight > 0 {
+            sourceMean += (meanLine.readInt(alternateDelay + 1) - sourceMean) * alternateWeight
+            // Peak protection is a ceiling, not another application of the fade:
+            // let either contributing input peak protect its real waveform.
+            sourcePeak = max(sourcePeak, peakNear(alternateDelay))
+        }
+        // The colouring filter and interpolation retain a short tail when the
+        // head jumps backward into quiet audio. Retain the last actual source
+        // peak over the same release as the input envelope, rather than gating
+        // that tail out abruptly.
+        readPeak = max(sourcePeak, readPeak * peakRelease)
+        sourcePeak = readPeak
         let ceilingL = min(abs(yl), sourcePeak * FormantLPC.hardCeiling)
         let ceilingR = min(abs(yr), sourcePeak * FormantLPC.hardCeiling)
         meanOut += (0.5 * (ceilingL * ceilingL + ceilingR * ceilingR) - meanOut) * meanCoef

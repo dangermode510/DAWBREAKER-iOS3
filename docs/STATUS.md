@@ -15,6 +15,9 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
   stereo level/peak matching to the pitch shifter's actual read position. The result
   preserves more vocal energy through note and syllable changes, without parallel
   doubling, extra lookahead or render-thread allocation.
+- The level-matching envelope follows both read heads during pitch crossfades;
+  peak protection retains actual source transients so rapid syllable changes and
+  attacks do not get abruptly gated.
 - New instances default to the wide-range Voice setting. In an existing instance,
   select Input and choose the appropriate Voice range or use Learn; saved choices
   are preserved. Target exposes Key, Scale, Style and Mode with the correction rings.

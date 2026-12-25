@@ -277,4 +277,22 @@ func phrase(_ deep: Bool, mode: Int) {
 }
 for mode in [0,2] { phrase(true,mode:mode); phrase(false,mode:mode) }
 
+
+// Source-window splice: first head reads silence, the quieter alternate head reads a real
+// attack. The peak guard must consider both, or it cuts the entire attack out of the mix.
+do {
+    let f = FormantLPC()
+    f.prepare(sampleRate:rate)
+    for i in 0..<220 {
+        let sample: Float = i == 200 ? 1 : 0
+        f.analyse(sample,left:sample,right:sample)
+    }
+    f.colourDelay = 40        // before the impulse: a genuinely silent dominant source
+    f.alternateDelay = 19     // the real attack in the other head
+    f.alternateWeight = 0.25
+    let (left,right) = f.color(0.25,0.25)
+    require(left.isFinite && right.isFinite && abs(left) > 0.1 && abs(left) < 0.6 && left == right,
+            "quiet dominant read head cannot erase the non-silent alternate attack")
+}
+
 exit(failures == 0 ? 0 : 1)
