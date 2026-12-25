@@ -96,13 +96,17 @@ struct PlaySurfaceView: View {
                     HStack(spacing: 6) {
                         PlaySurfaceExpressionRail(session: session, expression: session.playSurfaceExpression)
                             .frame(width: 42)
-                        VStack(spacing: 4) {
-                            PlayChordSurface(octave: lowestOctave)
-                                .frame(height: max(0, geo.size.height * 0.57))
-                            PlayKeyboard(session: session, lowestPitch: 12 * (lowestOctave + 1),
-                                         octaves: min(octaves, 9 - lowestOctave), velocity: velocity,
-                                         key: session.project.key)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if session.playSurfaceNitrous {
+                            NitrousSurface(performance: session.nitrousPerformance)
+                        } else {
+                            VStack(spacing: 4) {
+                                PlayChordSurface(octave: lowestOctave)
+                                    .frame(height: max(0, geo.size.height * 0.57))
+                                PlayKeyboard(session: session, lowestPitch: 12 * (lowestOctave + 1),
+                                             octaves: min(octaves, 9 - lowestOctave), velocity: velocity,
+                                             key: session.project.key)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            }
                         }
                     }
                 }
@@ -124,7 +128,17 @@ struct PlaySurfaceView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            EngravedLabel(text: "KEYBOARD", size: 10, color: Hardware.textSecondary)
+            Button { session.playSurfaceNitrous.toggle() } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "bolt.fill")
+                    Text("Nitrous").font(.system(size: 12, weight: .semibold))
+                }
+                .foregroundStyle(session.playSurfaceNitrous ? Hardware.onAccent : Hardware.textPrimary)
+                .padding(.horizontal, 10).frame(height: 30)
+                .neuKey(on: session.playSurfaceNitrous, fill: Hardware.control, onFill: Hardware.accent, corner: 5, depth: 2)
+            }.buttonStyle(.plain).accessibilityLabel("Nitrous mode")
+                .accessibilityValue(session.playSurfaceNitrous ? "On" : "Off")
+            EngravedLabel(text: session.playSurfaceNitrous ? "CHORD PERFORMANCE" : "KEYBOARD", size: 10, color: Hardware.textSecondary)
             if let id = midiTrackID {
                 Text(session.live(id).name)
                     .font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.textPrimary)
@@ -137,14 +151,16 @@ struct PlaySurfaceView: View {
                 stepKey("plus", name: "Raise keyboard octave") { session.playSurfaceTypingOctave = min(7, lowestOctave + 1) }
             }
             .padding(3).neuRaised(Hardware.control, corner: 6, depth: 2)
-            keyboardRange
-            HStack(spacing: 2) {
-                stepKey("minus", name: "Show fewer octaves") { octaves = max(1, octaves - 1) }
-                Text("\(octaves) OCT").font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Hardware.textPrimary).frame(width: 44)
-                stepKey("plus", name: "Show more octaves") { octaves = min(4, octaves + 1) }
+            if !session.playSurfaceNitrous {
+                keyboardRange
+                HStack(spacing: 2) {
+                    stepKey("minus", name: "Show fewer octaves") { octaves = max(1, octaves - 1) }
+                    Text("\(octaves) OCT").font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(Hardware.textPrimary).frame(width: 44)
+                    stepKey("plus", name: "Show more octaves") { octaves = min(4, octaves + 1) }
+                }
+                .padding(3).neuRaised(Hardware.control, corner: 6, depth: 2)
             }
-            .padding(3).neuRaised(Hardware.control, corner: 6, depth: 2)
             HStack(spacing: 6) {
                 EngravedLabel(text: "VEL", size: 9, color: Hardware.textSecondary)
                 Slider(value: Binding(get: { Double(session.noteVelocity) }, set: { session.noteVelocity = Int($0) }), in: 1...127)
@@ -200,8 +216,10 @@ struct PlaySurfaceView: View {
             .buttonStyle(.plain)
             .accessibilityValue(key.scaleLock ? "On" : "Off")
             keyScaleMenu(key)
-            optionBox("MAP TO WHITES", on: key.mapToWhites) { session.setKey(mapToWhites: !key.mapToWhites) }
-            optionBox("REJECT OUT", on: key.rejectOut) { session.setKey(rejectOut: !key.rejectOut) }
+            if !session.playSurfaceNitrous {
+                optionBox("MAP TO WHITES", on: key.mapToWhites) { session.setKey(mapToWhites: !key.mapToWhites) }
+                optionBox("REJECT OUT", on: key.rejectOut) { session.setKey(rejectOut: !key.rejectOut) }
+            }
             Spacer(minLength: 0)
             Text(scaleLockHint(key)).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                 .lineLimit(1).truncationMode(.tail)
@@ -264,6 +282,9 @@ struct PlaySurfaceView: View {
 
     /// One line on what the keys do right now.
     private func scaleLockHint(_ key: MusicalKey) -> String {
+        if session.playSurfaceNitrous {
+            return key.scaleLock ? "Roots follow \(key.rootName) \(key.scale.name); held types and extensions are exact." : "Chromatic roots · QWER types · ASDF extensions."
+        }
         if session.playSurfaceChordTyping { return "Chord strips play exact voicings; Scale Lock applies to piano keys." }
         guard key.scaleLock else { return "Scale Lock off: every key plays its own note." }
         if key.mapToWhites { return "White keys play \(key.rootName) \(key.scale.name) in order; black keys are silent." }
