@@ -1018,8 +1018,8 @@ enum KitSelfTest {
             return cents(pitchOf(runEffect(PitchLineDSP(), ix, all, seconds: 1.5, signal: sine(447.7, 0.4)).0), 440)
         }
         let f25 = sharpBy30(25), f50 = sharpBy30(50)
-        // VOICE starts on SOPRANO; LEARN listens to three seconds and picks the range.
-        check(PitchLine.ix.defaults[PitchLine.voice] == 0, "R KIT: PITCHLINE's VOICE starts on SOPRANO")
+        // VOICE starts on INSTRUMENT (wide range); LEARN listens to three seconds and picks the range.
+        check(PitchLine.ix.defaults[PitchLine.voice] == 3, "R KIT: PITCHLINE's VOICE starts on INSTRUMENT")
         let meters = UnsafeMutablePointer<Float>.allocate(capacity: KitMailbox.meterCount)
         defer { meters.deallocate() }
         for (hz, want) in [(659.3, 0), (220.0, 1), (98.0, 2)] {
