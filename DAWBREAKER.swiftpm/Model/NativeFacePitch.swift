@@ -12,6 +12,10 @@ final class PitchFaceHistory {
         self.count = count; self.channels = channels; self.stride = stride
         samples = Array(repeating: Array(repeating: .nan, count: channels), count: count)
     }
+    func clear() {
+        samples = Array(repeating: Array(repeating: .nan, count: channels), count: count)
+        mark = nil
+    }
     func push(version: Int, values: [Float]) {
         guard version > 0, values.count == channels else { return }
         guard let mark else { self.mark = version; samples[count - 1] = values; return }
@@ -28,8 +32,31 @@ final class PitchFaceHistory {
 
 final class PhantomFace: FaceDesign, FaceFed {
     let name = "PHANTOM", accent = FaceInk.rgb(48, 138, 255)
-    var feed: FaceFeed?
+    var feed: FaceFeed? {
+        didSet { feed?.spectrum.stereoEnergy = true }
+    }
     private let waterfall = PitchFaceHistory(count: 40, channels: 56, stride: 8)
+    private var idleSeconds: Double = 0
+    private var inputIdle = false
+
+    /// A slot that sleeps (or a stopped render engine) sends no more pairs, so neither its
+    /// analyzer nor its audio-time waterfall would advance. Drop stale live traces after a
+    /// short real-time grace period; never change the held DSP spectrum or any parameter.
+    @discardableResult
+    func updateInputActivity(received: Bool, seconds: Double) -> Bool {
+        if received {
+            let changed = inputIdle
+            idleSeconds = 0; inputIdle = false
+            return changed
+        }
+        guard !inputIdle else { return false }
+        idleSeconds += max(0,seconds)
+        guard idleSeconds >= 0.5 else { return false }
+        inputIdle = true
+        feed?.spectrum.clear()
+        waterfall.clear()
+        return true
+    }
     func titles(_ p: FaceParams) -> (String, String) { ("Spectral freeze", "") }
     func hud(_ index: Int, _ p: FaceParams) -> FaceHUD {
         FaceHUD(title: "Freeze", power: "ph.freeze",
@@ -41,12 +68,15 @@ final class PhantomFace: FaceDesign, FaceFed {
     func settings(_ hud: Int?, _ p: FaceParams) -> [String] { ["ph.res", "ph.freeze"] }
     func draw(_ s: inout FaceScene, graph g: CGRect, k: CGFloat, p: FaceParams, picked: Int?) -> [FaceNode] {
         let decay = p.value("ph.decay")
-        let readout = decay >= 1000 ? String(format: "%.1f s", decay/1000) : p.text("ph.decay")
+        let readout = decay == 0 ? "Decay off · 0 ms" : decay >= 1000 ? String(format: "%.1f s", decay/1000) : p.text("ph.decay")
         s.text(readout, CGPoint(x: g.midX, y: g.minY - 18*k), 14*k, .bold, accent, .center)
         let held = p.on("ph.freeze")
         let button = CGRect(x: g.maxX - 88*k, y: g.minY - 43*k, width: 88*k, height: 39*k)
-        // The comp uses a plain status word; keep the enlarged invisible touch target.
-        s.text(held ? "Hold" : "Live", CGPoint(x: button.midX, y: button.midY + 4*k), 13*k, .semibold, FaceTone.ink, .center)
+        // Keep the approved Live/Hold readout in the same place, with a subtle active
+        // accent indicating that it is also the freeze switch.
+        s.text(held ? "Hold" : "Live", CGPoint(x: button.midX, y: button.midY + 4*k), 13*k, .semibold, held ? accent : FaceTone.ink, .center)
+        s.line([CGPoint(x:button.midX-17*k,y:button.midY+12*k), CGPoint(x:button.midX+17*k,y:button.midY+12*k)],
+               1*k, accent.alpha(held ? 1 : 0.55))
         s.toggleKeys.append((button, "ph.freeze"))
         let plot = CGRect(x: g.minX, y: g.minY, width: g.width, height: g.height)
         s.fill(plot, FaceTone.graph)
@@ -56,17 +86,26 @@ final class PhantomFace: FaceDesign, FaceFed {
             s.line([CGPoint(x:x,y:g.minY),CGPoint(x:x,y:g.maxY)], 0.7*k, FaceTone.grid)
             s.text(hz < 1000 ? "\(Int(hz))" : "\(Int(hz/1000))k", CGPoint(x:x,y:g.maxY+17*k), 10*k, .regular, FaceTone.ink2, .center)
         }
+        var hasHeldSound = false
         if let f = feed {
             let spectrum = f.spectrum.db
-            let vals: [Float] = (0..<56).map { i in spectrum[min(spectrum.count - 1, Int((Double(i)+0.5)/56*Double(spectrum.count)))] }
+            // Preserve narrow partials instead of sampling one arbitrary FFT display point
+            // per band. The 56 bins are the same logarithmic bands as the held DSP meter.
+            let vals: [Float] = (0..<56).map { i in
+                let lo = i * spectrum.count / 56
+                let hi = max(lo + 1, (i + 1) * spectrum.count / 56)
+                return spectrum[lo..<hi].max() ?? -120
+            }
             waterfall.push(version: f.history.version, values: vals)
             // Frozen DSP spectrum is the actual captured moment, independent of the live input;
             // show it behind the advancing live waterfall. The DSP's fade controls visibility.
-            if f.meters.count > 56, f.meters[56] > 0 {
+            if (held || !inputIdle), f.meters.count > 56, f.meters[56] > 0,
+               f.meters.prefix(56).contains(where: { $0.isFinite && $0 > -90 }) {
+                hasHeldSound = true
                 let opacity = Double(min(max(f.meters[56],0),1))
                 let points = (0..<56).map { i -> DrawStripPoint in
                     let db = f.meters[i]
-                    let level = db.isFinite ? CGFloat(min(max((db+84)/84,0),1)) : 0
+                    let level = db.isFinite ? CGFloat(min(max((db+90)/90,0),1)) : 0
                     return DrawStripPoint(x: plot.minX + plot.width * (CGFloat(i)+0.5)/56,
                                           top: plot.maxY-plot.height*level, bottom: plot.maxY)
                 }
@@ -79,17 +118,24 @@ final class PhantomFace: FaceDesign, FaceFed {
         // Never synthesize gaps. Clip all curves to the display and group them into alpha bins.
         var layers = (0..<8).map { DrawLayer(accent.alpha(0.10+Double($0)*0.10),
                                                .stroke(width: max(0.55, 0.8*k), round: false), clip: plot) }
-        for (row, vals) in waterfall.samples.enumerated() where vals.contains(where: { $0.isFinite && $0 > -95 }) {
+        var hasLiveSound = false
+        for (row, vals) in waterfall.samples.enumerated() where vals.contains(where: { $0.isFinite && $0 > -90 }) {
+            hasLiveSound = true
             let age = CGFloat(row)/CGFloat(max(1,waterfall.count-1))
             let base = plot.minY + plot.height*(0.64 + age*0.34)
             let points = vals.enumerated().map { i, db -> CGPoint in
-                let level = db.isFinite ? CGFloat(min(max((db+84)/84,0),1)) : 0
+                let level = db.isFinite ? CGFloat(min(max((db+90)/90,0),1)) : 0
                 return CGPoint(x:plot.minX + plot.width*(CGFloat(i)+0.5)/56,
                                y:base-plot.height*level*0.66)
             }
             layers[min(7, Int(age*8))].lines.append(points)
         }
         for layer in layers { s.shapes.add(layer) }
+        if !hasLiveSound && !hasHeldSound {
+            let prompt = held ? "No spectrum captured · switch to Live and play audio" : "Waiting for audio at this plug-in’s input"
+            s.text(prompt, CGPoint(x: plot.midX, y: plot.midY - 28*k), 13*k, .regular, FaceTone.ink2, .center)
+            s.text("Tap the display for controls", CGPoint(x:plot.midX,y:plot.midY + 30*k), 11*k, .regular, FaceTone.ink2, .center)
+        }
         return [FaceNode(at:CGPoint(x:plot.midX,y:plot.midY),hud:0,dragY:"ph.decay")]
     }
 }
@@ -99,6 +145,25 @@ final class VoicePitchFace: FaceDesign, FaceFed {
     var feed: FaceFeed?
     let shape: Bool
     private let history: PitchFaceHistory
+    // The rack can stop calling a DSP when silent. Its last meter values are then stale,
+    // not a sustained note. Clear once when the input tap stops advancing; do not add
+    // synthetic history columns or wake the audio engine just to draw this view.
+    private var idleSeconds: Double = 0
+    private var inputStopped = false
+    @discardableResult func updateInputActivity(received: Bool, seconds: Double) -> Bool {
+        if received {
+            let wasStopped = inputStopped
+            idleSeconds = 0; inputStopped = false
+            return wasStopped
+        }
+        guard !inputStopped else { return false }
+        idleSeconds += max(0, seconds)
+        guard idleSeconds >= 0.5 else { return false }
+        inputStopped = true
+        history.clear()
+        selected = nil; selectedLabel = nil
+        return true
+    }
     private let voiceColors = [FaceInk.rgb(202,198,190), .rgb(255,127,28), .rgb(205,169,19), .rgb(183,101,28), .rgb(238,190,29), .rgb(205,129,38)]
     private struct NoteHit {
         let voice: Int, pitch: Int, first: Int, last: Int
@@ -189,7 +254,7 @@ final class VoicePitchFace: FaceDesign, FaceFed {
     func draw(_ s: inout FaceScene, graph g: CGRect, k: CGFloat, p: FaceParams, picked: Int?) -> [FaceNode] {
         let plot = CGRect(x:g.minX+31*k,y:g.minY+28*k,width:max(1,g.width-31*k),height:max(1,g.height-28*k))
         s.fill(plot, FaceTone.graph)
-        if let f = feed { history.push(version:f.history.version, values: Self.voiceValues(f.meters,shape:shape)) }
+        if let f = feed, !inputStopped { history.push(version:f.history.version, values: Self.voiceValues(f.meters,shape:shape)) }
         let voices = history.channels
         let samples = history.samples
         let valid = samples.flatMap { $0 }.filter(\.isFinite)
@@ -197,7 +262,7 @@ final class VoicePitchFace: FaceDesign, FaceFed {
         // Do not invent a fixed 4-octave piano roll when the voice occupies one octave.
         let bottom = Int((valid.min() ?? 48).rounded())-3, top = Int((valid.max() ?? 65).rounded())+3
         let middle = (bottom+top)/2
-        let lo = min(bottom,middle-9), hi = max(top,middle+9)
+        let lo = max(0,min(bottom,middle-9)), hi = min(127,max(top,middle+9))
         let row = plot.height/CGFloat(hi-lo+1)
         let y: (Float)->CGFloat = { plot.maxY-(CGFloat($0)-CGFloat(lo)+0.5)*row }
         let dx = plot.width/CGFloat(history.count)
@@ -233,15 +298,30 @@ final class VoicePitchFace: FaceDesign, FaceFed {
                 if same { s.roundEdge(r, min(4*k,r.height/3),max(1,1.5*k),FaceTone.ink) }
             }
         }
-        let traceVoice = shape ? 1 : 0
-        var line: [CGPoint] = [], lines: [[CGPoint]] = []
-        for (j, frame) in samples.enumerated() {
-            if frame[traceVoice].isFinite {
-                line.append(CGPoint(x:plot.minX+(CGFloat(j)+0.5)*dx,y:y(frame[traceVoice])))
-            } else if !line.isEmpty { lines.append(line); line=[] }
+        // Show the detected input even when the wet lead is muted or the transform is
+        // Whisper. The lead's trace is separate from that real input, not inferred from its
+        // note blocks. A one-sample run gets a dot instead of an invisible one-point line.
+        for traceVoice in (shape ? [0, 1] : [0]) {
+            var line: [CGPoint] = [], lines: [[CGPoint]] = []
+            for (j, frame) in samples.enumerated() {
+                if frame[traceVoice].isFinite {
+                    line.append(CGPoint(x:plot.minX+(CGFloat(j)+0.5)*dx,y:y(frame[traceVoice])))
+                } else if !line.isEmpty { lines.append(line); line=[] }
+            }
+            if !line.isEmpty { lines.append(line) }
+            let color = shape ? (traceVoice == 0 ? voiceColors[0] : FaceInk.rgb(255,206,37)) : FaceInk.rgb(255,117,84)
+            s.lines(lines.filter { $0.count > 1 },1.5*k,color,round:true,clip:plot)
+            for single in lines where single.count == 1 { s.dot(single[0], 3*k, color) }
         }
-        if !line.isEmpty { lines.append(line) }
-        s.lines(lines,1.5*k,shape ? FaceInk.rgb(255,206,37) : FaceInk.rgb(255,117,84),round:true,clip:plot)
+        if valid.isEmpty {
+            let index = shape ? 1 : 3
+            let level = inputStopped ? 0 : (feed.flatMap { $0.meters.indices.contains(index) ? $0.meters[index] : nil } ?? 0)
+            let status = level > 0.0001 ? "Waiting for a stable pitch" : "Waiting for audio"
+            s.text(status, CGPoint(x:plot.midX,y:plot.midY-12*k),15*k,.semibold,FaceTone.ink,.center)
+            s.text("Play or sing a single pitched note", CGPoint(x:plot.midX,y:plot.midY+10*k),12*k,.regular,FaceTone.ink2,.center)
+            s.text(shape ? "Tap Lead or a voice above for controls" : "Tap Target above for correction controls",
+                   CGPoint(x:plot.midX,y:plot.midY+29*k),11*k,.regular,FaceTone.ink2,.center)
+        }
         // Subtle voice keys keep every actual parameter available when the recording is silent.
         // The graph itself is pickable across a whole note block.
         let labels = shape ? ["Input / Out","Lead","Voice 1","Voice 2","Voice 3","Voice 4","Double"] : ["Input","Target"]
@@ -255,6 +335,7 @@ final class VoicePitchFace: FaceDesign, FaceFed {
             let button = CGRect(x:g.minX+CGFloat(i)*slot,y:g.minY-5*k,width:slot,height:26*k)
             let on = !shape || !(1...4).contains(index) || p.on("shape.h\(index).on")
             s.text(label,CGPoint(x:x,y:g.minY+8*k),11*k,.medium,on ? color : FaceTone.ink3,.center)
+            if !shape && i == 0 { controls.append((button, 0)) }
             if shape || i>0 {
                 controls.append((button,index))
                 let selectedRect = hits.first { note in

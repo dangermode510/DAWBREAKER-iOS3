@@ -389,6 +389,10 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
             var b = 0
             if let output { b = output.copyNew(since: &outMark, into: outBuf, maxPairs: StereoFieldRing.capacity) }
             history.push(input: inBuf, inputPairs: a, output: outBuf, outputPairs: b)
+            if let phantom = engine.design as? PhantomFace,
+               phantom.updateInputActivity(received: a > 0, seconds: dt) { dirty = true }
+            if let pitch = engine.design as? VoicePitchFace,
+               pitch.updateInputActivity(received: a > 0, seconds: dt) { dirty = true }
             if let utility = engine.design as? UtilityFace, utility.kind == .gain || utility.kind == .offset || utility.kind == .oscillator || utility.kind == .direction {
                 if utility.samples.push(input: inBuf, inputPairs: a, output: outBuf, outputPairs: b) { dirty = true }
             }
@@ -398,7 +402,8 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
                 if measured { dirty = true }
                 if beat % 6 == 0, let utility = engine.design as? UtilityFace, utility.kind == .direction { utility.samples.recordCorrelation(feed.output.correlation) }
             }
-            if fed && !(engine.design is UtilityFace) {
+            // The pitch-roll faces use their real DSP pitch meters, not a second FFT.
+            if fed && !(engine.design is UtilityFace) && !(engine.design is VoicePitchFace) {
                 let seen = feed.spectrum.version
                 if feed.spectrumOfInput || output == nil { feed.spectrum.push(inBuf, count: a) } else { feed.spectrum.push(outBuf, count: b) }
                 if feed.spectrum.version != seen { dirty = true }

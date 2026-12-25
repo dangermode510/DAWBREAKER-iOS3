@@ -114,7 +114,14 @@ final class FaceSpectrum {
     /// Bumped whenever a new window is read.
     private(set) var version = 0
     private var rate = 48_000.0
+    /// PHANTOM needs channel energy, not a mono sum (which can hide wide/anti-phase input).
+    /// Pack both channels into one complex FFT; keep the established tilted mono analyzer
+    /// unchanged for the EQs and other faces. Set before the first sample.
+    var stereoEnergy = false {
+        didSet { if oldValue != stereoEnergy { clear() } }
+    }
     private var ring = [Float](repeating: 0, count: FaceSpectrum.size)
+    private var right: [Float] = []
     private var write = 0
     private var fresh = 0
     private let window: [Float]
@@ -172,7 +179,12 @@ final class FaceSpectrum {
     func push(_ pairs: UnsafePointer<Float>, count: Int) {
         guard count > 0 else { return }
         for i in 0..<count {
-            ring[write] = 0.5 * (pairs[2 * i] + pairs[2 * i + 1])
+            if stereoEnergy {
+                ring[write] = pairs[2 * i]
+                right[write] = pairs[2 * i + 1]
+            } else {
+                ring[write] = 0.5 * (pairs[2 * i] + pairs[2 * i + 1])
+            }
             write = (write + 1) % Self.size
         }
         fresh += count
@@ -182,11 +194,21 @@ final class FaceSpectrum {
         }
     }
 
+    /// A sleeping slot stops producing samples entirely. Clear its visible history on the
+    /// main thread; don't pass manufactured silence through the audio path.
+    func clear() {
+        ring = [Float](repeating: 0, count: Self.size)
+        right = stereoEnergy ? [Float](repeating: 0, count: Self.size) : []
+        db = [Float](repeating: -120, count: points)
+        write = 0; fresh = 0; version &+= 1
+    }
+
     private func analyse(fall: Float) {
         let n = Self.size
         for i in 0..<n {
-            let s = ring[(write + i) % n] * window[i]
-            re[bitRev[i]] = s; im[bitRev[i]] = 0
+            let index = (write + i) % n
+            re[bitRev[i]] = ring[index] * window[i]
+            im[bitRev[i]] = stereoEnergy ? right[index] * window[i] : 0
         }
         var len = 2
         while len <= n {
@@ -206,7 +228,17 @@ final class FaceSpectrum {
         }
         // A full-scale sine reads 0 dB: |X| = N/4 under a Hann window.
         let scale = 1 / Float(n * n / 16)
-        for b in 0...(n / 2) { power[b] = (re[b] * re[b] + im[b] * im[b]) * scale }
+        for b in 0...(n / 2) {
+            let a = re[b] * re[b] + im[b] * im[b]
+            if stereoEnergy {
+                // Mean of |FFT(L)|² and |FFT(R)|² from the packed spectrum:
+                // (|Z[k]|² + |Z[-k]|²)/4, also valid at DC and Nyquist.
+                let j = (n - b) % n
+                power[b] = (a + re[j] * re[j] + im[j] * im[j]) * (scale * 0.25)
+            } else {
+                power[b] = a * scale
+            }
+        }
         for i in 0..<points {
             let sp = spans[i]
             var pw: Float
@@ -216,7 +248,7 @@ final class FaceSpectrum {
                 pw = 0
                 for b in sp.lo...sp.hi { pw = max(pw, power[b]) }
             }
-            let d = (pw > 1e-14 ? 10 * log10(pw) : -140) + tilt[i]
+            let d = (pw > 1e-14 ? 10 * log10(pw) : -140) + (stereoEnergy ? 0 : tilt[i])
             db[i] = max(d, db[i] - fall, -120)
         }
         version &+= 1

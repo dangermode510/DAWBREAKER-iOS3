@@ -1,6 +1,33 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
+/// A mono vocal-analysis signal with a cancellation fallback. Ordinarily identical to the
+/// original channel average; only strongly anti-correlated channels blend toward the left
+/// channel. Energy and the transition are smoothed to avoid polarity-switching at zero
+/// crossings. No allocation, additional latency or changes to PITCHLINE's stereo output.
+struct PitchVoiceInput {
+    private var midEnergy: Float = 0, sideEnergy: Float = 0, blend: Float = 0
+    private var coefficient: Float = 0.001
+
+    mutating func prepare(sampleRate: Double) {
+        coefficient = Float(1 - exp(-1 / (0.010 * max(1, sampleRate))))
+        reset()
+    }
+    mutating func reset() { midEnergy = 0; sideEnergy = 0; blend = 0 }
+
+    @inline(__always) mutating func sample(_ l: Float, _ r: Float) -> Float {
+        let mid = (l + r) * 0.5, side = (l - r) * 0.5
+        midEnergy += (mid * mid - midEnergy) * coefficient
+        sideEnergy += (side * side - sideEnergy) * coefficient
+        // A normal in-phase or uncorrelated stereo signal retains its exact mono sum.
+        let excess = sideEnergy - 4 * midEnergy
+        let target: Float = excess > 0 && sideEnergy > 1e-12
+            ? min(1, excess / (sideEnergy * 0.75)) : 0
+        blend += (target - blend) * coefficient
+        return mid + side * blend
+    }
+}
+
 // MARK: - PITCHLINE's own pitch correction engine (the stock Audio FX)
 //
 // PITCHLINE and TUNE (the 500-series module) run completely separate engines: this file is

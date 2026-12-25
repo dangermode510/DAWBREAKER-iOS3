@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - SHAPESHIFT: vocal transformation (stock Audio FX)
 //
-// One monophonic voice in (the two sides summed), up to seven voices out:
+// One monophonic voice in (the two sides averaged, with cancellation fallback), up to seven voices out:
 //   LEAD        the voice itself, PITCH (±24 semitones and FINE cents) and FORMANT (±12) apart
 //   DOUBLE      two copies a few cents and milliseconds off, spread left and right
 //   VOICE 1–4   harmonies: an INTERVAL in steps of the key's scale (or in semitones), each with
@@ -221,6 +221,7 @@ final class ShapeshiftDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
     private var meanCoef: Float = 0.001, peakRelease: Float = 0.9996, limitRelease: Float = 0.996
     private var envCoef: Float = 0.01, fastAttack: Float = 0.1, fastRelease: Float = 0.01, slowCoef: Float = 0.001
     private var samplesIn = 0, lpcHop = 0
+    private var voiceInput = PitchVoiceInput()
     private var blockPeak: Float = 0, sawTransient = false
     private var mask: UInt16 = 0xFFF
     /// Gains as heard: input, output, MIX (they start where they are set, after a reset).
@@ -241,6 +242,7 @@ final class ShapeshiftDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
         free()
         self.sampleRate = sampleRate
         tracker.prepare(sampleRate: sampleRate)
+        voiceInput.prepare(sampleRate: sampleRate)
         // LINKED reads the envelope up to two octaves apart (factor ½ … 2).
         lpc.prepare(sampleRate: sampleRate, fastestSpeed: 2)
         // Formant peaks as sharp as sung (PITCHLINE widens each by about 230 Hz): SHAPESHIFT's
@@ -283,7 +285,7 @@ final class ShapeshiftDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
 
     func reset() {
         guard prepared else { return }
-        tracker.reset(); lpc.reset()
+        tracker.reset(); voiceInput.reset(); lpc.reset()
         excitation.reset(); ahead.reset(); dryL.reset(); dryR.reset()
         outRing.update(repeating: 0, count: Shapeshift.voices * outSize)
         whitenTaps.update(repeating: 0, count: order); pastIn.update(repeating: 0, count: 2 * order); posIn = 0
@@ -341,7 +343,7 @@ final class ShapeshiftDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
                 inGain += (inTarget - inGain) * gainCoef
                 outGain += (outTarget - outGain) * gainCoef
                 wet += (wetTarget - wet) * gainCoef
-                let x = (l + r) * 0.5 * inGain
+                let x = voiceInput.sample(l, r) * inGain
                 // The tracker hears the voice as it arrives; the path plays it after the look-ahead.
                 tracker.push(x)
                 hop += 1

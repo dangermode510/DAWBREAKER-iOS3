@@ -1250,6 +1250,12 @@ do {
     e.reduceMotion = true
     let s = e.scene(idle,p)
     check(s.texts.contains { $0.text == "Live" } && s.texts.contains { $0.text == "3.0 s" && $0.at.x == idle.width/2 }, "phantom live status and centered decay")
+    p.p["ph.decay"]?.v = 0
+    let empty = e.scene(idle,p)
+    check(empty.texts.contains { $0.text == "Decay off · 0 ms" } &&
+          empty.texts.contains { $0.text.contains("Waiting for audio") },
+          "phantom default decay is off and an empty input is explicit")
+    p.p["ph.decay"]?.v = 3000
     if let (r,id) = s.toggleKeys.first {
         let pt = CGPoint(x:r.midX,y:r.midY)
         _ = e.press(pt,size:idle,p:p,time:0)
@@ -1259,8 +1265,23 @@ do {
         check(e.scene(idle,p).texts.contains {$0.text == "Hold"}, "phantom reflects the actual frozen state")
     } else { check(false,"phantom top-right switch") }
     let f = FaceFeed(); d.feed = f
-    f.meters = Array(repeating:-40,count:57); f.meters[56] = 1
-    let audio = (0..<9600).map { i in Float(sin(2*Double.pi*220*Double(i/2)/48000))*0.15 }
+    check(f.spectrum.stereoEnergy, "phantom explicitly measures stereo energy")
+    let sceneWithoutHeld = e.scene(idle,p)
+    check(sceneWithoutHeld.texts.contains {$0.text.contains("No spectrum captured")}, "phantom freeze with no input does not invent held audio")
+    // A wide stereo source must not disappear through L+R cancellation.
+    let audio = (0..<9600).map { i in Float(sin(2*Double.pi*220*Double(i/2)/48000))*0.15 * (i % 2 == 0 ? 1 : -1) }
+    let mono = FaceSpectrum()
+    audio.withUnsafeBufferPointer { b in mono.push(b.baseAddress!,count:4800) }
+    check(!mono.hasSound, "test input is genuinely opposite polarity")
+    // Real magnitude calibration: independent L/R FFT powers, hard-pan −3 dB vs stereo.
+    for balance: Float in [1, -1, 0] {
+        let analyzer = FaceSpectrum(); analyzer.stereoEnergy = true
+        let binTone = (0..<4096).map { i in Float(sin(2*Double.pi*40*Double(i/2)/2048)) * (i % 2 == 0 ? 1 : balance) }
+        binTone.withUnsafeBufferPointer { b in analyzer.push(b.baseAddress!,count:2048) }
+        let peak = analyzer.db.max()!
+        let target: Float = balance == 0 ? -3.01 : 0
+        check(abs(peak-target) < 1.0, "phantom calibrated stereo input (right gain \(balance))")
+    }
     for _ in 0..<40 {
         audio.withUnsafeBufferPointer { b in
             f.spectrum.push(b.baseAddress!,count:4800)
@@ -1268,10 +1289,44 @@ do {
         }
         _ = e.scene(idle,p)
     }
+    let liveScene = e.scene(idle,p)
+    check(liveScene.shapes.layers.contains { $0.lines.contains { $0.count == 56 } } &&
+          !liveScene.texts.contains {$0.text.contains("No spectrum captured")},
+          "phantom draws real input through anti-phase stereo, not mono cancellation")
+    f.meters = Array(repeating:-40,count:57); f.meters[56] = 1
     let scene = e.scene(idle,p)
     check(scene.shapes.layers.contains { !$0.strips.isEmpty }, "phantom renders DSP held-spectrum envelope")
     check(scene.shapes.layers.contains { $0.lines.contains { $0.count == 56 } }, "phantom uses real blue spectral waterfall traces")
     try! JSONSerialization.data(withJSONObject:json(scene,idle)).write(to:URL(fileURLWithPath:"\(outDir)/PHANTOM-hold.json"))
+    check(!d.updateInputActivity(received:false,seconds:0.1) &&
+          d.updateInputActivity(received:false,seconds:0.4), "phantom detects a genuinely stopped input tap")
+    let stopped = e.scene(idle,p)
+    check(stopped.shapes.layers.contains { !$0.strips.isEmpty },
+          "phantom keeps valid frozen data when the live tap stops")
+    p.p["ph.freeze"]?.v = 0
+    let released = e.scene(idle,p)
+    check(!released.shapes.layers.contains { !$0.strips.isEmpty } &&
+          released.texts.contains { $0.text.contains("Waiting for audio") },
+          "phantom discards stale live and released-held traces, without fabricating samples")
+    check(d.updateInputActivity(received:true,seconds:0.02), "phantom resumes on fresh input")
+    // Honest empty graph: controls are still reachable before the first note, and noisy
+    // or polyphonic audio that yields no stable fundamental is distinguished from silence.
+    for shaped in [false, true] {
+        let face = VoicePitchFace(shape: shaped), feed = FaceFeed()
+        face.feed = feed
+        let ui = NativeFaceEngine(design: face)
+        ui.reduceMotion = true
+        let empty = ui.scene(idle,p)
+        check(empty.texts.contains { $0.text == "Waiting for audio" }, "voice face explains silence")
+        let word = shaped ? "Lead" : "Target"
+        if let label = empty.texts.first(where: { $0.text == word }) {
+            _ = ui.press(label.at,size:idle,p:p,time:0)
+            _ = ui.release(label.at,size:idle,p:p)
+            check(ui.hudIndex == 0, "voice controls open from legend before input")
+        } else { check(false,"voice controls legend visible") }
+        feed.meters = shaped ? [0,0.2,0,0,0,0,0,0] : [0,-1,0,0.2]
+        check(ui.scene(idle,p).texts.contains { $0.text == "Waiting for a stable pitch" }, "voice face explains unpitched audio")
+    }
     let voice = VoicePitchFace(shape:true)
     let vf = FaceFeed()
     voice.feed = vf
@@ -1298,6 +1353,12 @@ do {
         check(ve.design.hud(0,p).controls.first?.id == "shape.pitch", "lead contextual card edits real pitch parameter")
     } else { check(false,"lead note blocks available for touch") }
     try! JSONSerialization.data(withJSONObject:json(ve.scene(open,p),open)).write(to:URL(fileURLWithPath:"\(outDir)/SHAPESHIFT-live.json"))
+    // If the rack sleeps or playback stops, its last meters must not remain a live note.
+    check(!voice.updateInputActivity(received:false,seconds:0.2), "voice history tolerates a brief missed display frame")
+    check(voice.updateInputActivity(received:false,seconds:0.4), "voice clears stale pitch when actual input tap stops")
+    check(ve.scene(idle,p).texts.contains { $0.text == "Waiting for audio" }, "voice no longer treats stale meter as active")
+    check(!voice.updateInputActivity(received:false,seconds:0.5), "voice idle does not trigger repeat redraws")
+    check(voice.updateInputActivity(received:true,seconds:0.01), "voice resumes from real input")
 }
 
 // Utility faces: actual stereo samples, actual parameter gestures, one-shot route and alignment keys.

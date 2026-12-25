@@ -249,6 +249,55 @@ do {
     line(dsp.latencySamples == 4096 && err < 1e-4 && (out.0 + out.1).allSatisfy { $0.isFinite },
          String(format: "a new RESOLUTION starts clean at its own delay (error %.1e)", err))
 }
+// The actual rack processor, its mailbox tap, and the native analyzer's input path.
+do {
+    let box = KitMailbox(values: P.ix.defaults)
+    let proc = KitEffectProcessor(typeID: P.typeID, index: P.ix, dsp: PhantomDSP(), mailbox: box)
+    proc.prepare(sampleRate: 48_000, maximumFrames: 256)
+    let a = box.faceTap.open(), b = box.faceTap.open()
+    let isolated = KitMailbox(values:P.ix.defaults).faceTap
+    let isolatedRings = isolated.open()
+    let left = UnsafeMutablePointer<Float>.allocate(capacity:256)
+    let right = UnsafeMutablePointer<Float>.allocate(capacity:256)
+    let pairs = UnsafeMutablePointer<Float>.allocate(capacity:StereoFieldRing.capacity*2)
+    defer { left.deallocate(); right.deallocate(); pairs.deallocate(); isolated.close() }
+    let specA = FaceSpectrum(), specB = FaceSpectrum()
+    specA.stereoEnergy = true; specB.stereoEnergy = true
+    var markA = -1, markB = -1
+    var time = 0
+    func render(_ sound: Bool, blocks: Int) {
+        for _ in 0..<blocks {
+            for i in 0..<256 {
+                let v = sound ? sine(937.5,0.5)(time+i).0 : 0
+                left[i] = v; right[i] = -v
+            }
+            let block = StereoBlock(left:left,right:right,frames:256)
+            proc.process(block)
+            proc.observeSlotOutput(block)
+            time += 256
+            let n = a.input.copyNew(since:&markA,into:pairs,maxPairs:StereoFieldRing.capacity)
+            specA.push(pairs,count:n)
+            let m = b.input.copyNew(since:&markB,into:pairs,maxPairs:StereoFieldRing.capacity)
+            specB.push(pairs,count:m)
+        }
+    }
+    render(true, blocks:32)
+    let peak = specA.db.max() ?? -120
+    line(abs(peak + 6.02) < 1 && specA.db == specB.db && isolatedRings.input.written == 0,
+         "actual rack input: opposite polarity is visible in two independent windows and isolated from other instances")
+    let first = a.input.written
+    box.faceTap.close()
+    var v = P.ix.defaults; v[P.freeze] = 1; box.publish(v)
+    render(true,blocks:32)
+    let meters = box.readMeters()
+    let maxBand = meters.prefix(P.displayBands).enumerated().max(by: {$0.element < $1.element})!
+    line(a.input.written > first && maxBand.element > -8 && abs(log2(P.displayHz(maxBand.offset)/937.5)) < 0.2 && meters[P.Meter.frozen] > 0.9,
+         "closing first window preserves the second's tap, actual frozen spectrum matches the input frequency and fade")
+    render(false,blocks:500)
+    line(!specB.hasSound && box.readMeters()[P.Meter.frozen] > 0.9,
+         "silence decays live spectrum but preserves DSP hold")
+    box.faceTap.close()
+}
 // Extremes and CPU.
 do {
     var ok = true

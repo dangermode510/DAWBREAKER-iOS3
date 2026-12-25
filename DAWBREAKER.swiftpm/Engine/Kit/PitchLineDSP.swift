@@ -220,6 +220,7 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
     private var learnHeard = 0
     private var learning = false
     private var learned = -1
+    private var voiceInput = PitchVoiceInput(), colourInput = PitchVoiceInput()
     private var blockPeak: Float = 0
 
     /// A PITCHLINE set to a MODE and STYLE (the self-test and CPU table; the engine writes the
@@ -236,6 +237,7 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
     func prepare(sampleRate: Double, maximumFrames: Int) {
         self.sampleRate = sampleRate
         corrector.prepare(sampleRate: sampleRate)
+        voiceInput.prepare(sampleRate: sampleRate); colourInput.prepare(sampleRate: sampleRate)
         shifter.prepare(sampleRate: sampleRate)
         shifter.bandLimited = true
         schedule.prepare(hopSize: corrector.hopSize)
@@ -249,12 +251,12 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
     }
 
     func reset() {
-        corrector.reset(); clearPaths()
+        corrector.reset(); voiceInput.reset(); clearPaths()
     }
 
     private func clearPaths() {
         shifter.reset(); schedule.reset(ratio: 1); aheadL.reset(); aheadR.reset()
-        formants.reset(); shelfL = 0; shelfR = 0; dryL.reset(); dryR.reset()
+        formants.reset(); colourInput.reset(); shelfL = 0; shelfR = 0; dryL.reset(); dryR.reset()
     }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
@@ -320,7 +322,7 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
             let l = block.left[i], r = block.right[i]
             let a = max(abs(l), abs(r))
             if a > top { top = a }
-            if corrector.push((l + r) * 0.5) {
+            if corrector.push(voiceInput.sample(l, r)) {
                 let moved = corrector.shift * mix
                 schedule.add(ratio: powf(2, moved / 12), period: corrector.period,
                              heardAgo: corrector.heardSamplesAgo, ahead: lookAhead)
@@ -337,7 +339,7 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
                 inL = aheadL.readInt(lookAhead + 1); inR = aheadR.readInt(lookAhead + 1)
             }
             if formant {
-                formants.analyse((inL + inR) * 0.5)
+                formants.analyse(colourInput.sample(inL, inR))
                 (inL, inR) = formants.whiten(inL, inR)
             }
             var (wl, wr) = shifter.process(inL, inR, period: schedule.period)

@@ -6,7 +6,22 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-24): Q-Sampler slice and cue stretch quality
+prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
+
+## What changed (2026-12-24): Live pitch and PHANTOM analysis
+
+- PHANTOM's waterfall measures stereo channel energy instead of summing to mono, so wide
+  or opposite-polarity audio stays visible. Held and live spectra share their dB scale;
+  a sleeping or silent slot does not invent a trace. Decay off and the Live / Hold state
+  are explicitly identified, with the contextual controls available before playing audio.
+- SHAPESHIFT and PITCHLINE's pitch analysis no longer loses a strongly opposite-polarity
+  stereo voice in the mono detector. Ordinary input keeps its original signal path;
+  PITCHLINE retains stereo output and SHAPESHIFT's intentional mono vocal analysis.
+- SHAPESHIFT draws real detected input as well as its output voices. Both pitch faces
+  distinguish no audio from audio without a stable pitch, and expose controls before a
+  note is detected. PITCHLINE's Notes page edits actual recordings on an audio track.
+
+## What changed (2026-12-24): Q-Sampler slice and cue stretch quality
 
 - Slice and Hot Cue stretch menus use the Arrangement modes: Auto, Slice (Rhythmic),
   Monophonic (Tones), Polyphonic (Complex) and Speed (Varispeed). HQ modes prepare the
@@ -28,8 +43,6 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-12-24):
   toggle immediately beside Spectral, with its real detector behavior and saved state. The gold
   combined response follows the actual per-frequency spectral gain (including resonance), while
   the draggable band controls retain their static anchors.
-
-## What changed (date): short title".
 
 ## What changed (2026-12-24): Live EQ, stereo-pan and step controls
 
