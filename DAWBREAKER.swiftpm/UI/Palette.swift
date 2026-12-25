@@ -557,21 +557,36 @@ struct PaletteRaised: View {
 struct PaletteModalCard<Content: View>: View {
     @PaletteWatch() private var palette: ColorPalette
     var blocksTouches = true
+    /// Opt in only for mastering's progress and verdict cards.
+    var frosted = false
     @ViewBuilder let content: () -> Content
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
+        let glass = frosted && !palette.solidGlass && !reduceTransparency && contrast != .increased
+        let shape = RoundedRectangle(cornerRadius: frosted ? 14 : 8, style: .continuous)
         ZStack {
-            // Shown with `.transition(.modalCard)` (UI/Motion.swift): the scrim fades while the
-            // card slides up, and the other way on close.
-            palette.backdrop.ignoresSafeArea()
+            // Keep the arrangement visible while the modal still owns all touches.
+            // Shown with .transition(.modalCard): the scrim fades while the card slides.
+            palette.backdrop.opacity(glass ? 0.50 : 1).ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture {}
                 .allowsHitTesting(blocksTouches)
                 .modalScrimFade()
             content()
                 .padding(.horizontal, 24).padding(.vertical, 18)
-                .background(RoundedRectangle(cornerRadius: 8).fill(palette.popover))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette.highlight))
+                .background {
+                    if glass {
+                        // The same painted frost, sheen and edge as DAWBREAKER's menus.
+                        // No live backdrop blur or extra audio-render work.
+                        shape.fill(DAWMenuLook.frost(palette))
+                            .overlay(shape.fill(SpatialLook.sheen(palette)))
+                    } else {
+                        shape.fill(palette.popover)
+                    }
+                }
+                .overlay(shape.strokeBorder(glass ? AnyShapeStyle(SpatialLook.rim(palette)) : AnyShapeStyle(palette.highlight)))
                 .shadow(color: .black.opacity(0.55), radius: 14, y: 6)
                 .modalCardLift()
         }
