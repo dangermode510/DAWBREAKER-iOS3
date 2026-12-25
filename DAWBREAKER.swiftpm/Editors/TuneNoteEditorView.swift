@@ -577,12 +577,12 @@ struct TuneNoteEditorView: View {
                         .path(in: CGRect(x: ox0, y: oy - CGFloat(rowHeight) / 2, width: ox1 - ox0, height: CGFloat(rowHeight)))
                     layer.stroke(ghost, with: .color(soft.opacity(0.45)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
                 }
-                let fill = selected ? accent : (edited ? Hardware.amber : color)
+                let fill = isPitchLine ? accent : (selected ? accent : (edited ? Hardware.amber : color))
                 let body = blob(it, rect: r)
                 layer.fill(body, with: .color(fill.opacity(selected ? 0.85 : 0.65)))
-                layer.stroke(body, with: .color(fill), lineWidth: selected ? 1.5 : 1)
+                layer.stroke(body, with: .color(isPitchLine && selected ? Color.white : fill), lineWidth: selected ? 1.5 : 1)
                 // The pitch line as it will sound.
-                layer.stroke(pitchLine(it), with: .color(ink.opacity(0.9)), lineWidth: 1.2)
+                layer.stroke(pitchLine(it), with: .color(isPitchLine ? (selected ? Color.white : Color(red: 1, green: 0.42, blue: 0.22)) : ink.opacity(0.9)), lineWidth: 1.2)
                 if r.width > 40 && rowHeight >= 10 {
                     let name = Text(NoteTuneDoc.name(Int(it.note.targetPitch.rounded())))
                         .font(.system(size: max(7, min(10, CGFloat(rowHeight) * 0.6)), weight: .bold))

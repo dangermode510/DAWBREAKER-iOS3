@@ -1141,13 +1141,16 @@ do {
     let sung = VoicePitchFace.voiceValues([60.25,0.2,0,72,64,67,-1,0], shape:true)
     check(sung[0] == 60.25 && sung[1] == 72 && sung[2] == 64 && sung[3] == 67 && sung[4].isNaN && sung[5].isNaN, "shapeshift uses actual meter pitch, disabled/quiet voices blank")
     check(VoicePitchFace.voiceValues([60,0,0,72,64,67,-1,0],shape:true).allSatisfy(\.isNaN), "silence draws no pitch")
+    let grouped = VoicePitchFace.runs([[60.1],[60.2],[.nan],[61.1],[61.25],[62.1]],voice:0)
+    check(grouped.count == 3 && grouped[0].first == 0 && grouped[0].last == 1 && grouped[1].first == 3 && grouped[2].pitch == 62,
+          "voice roll groups real consecutive pitch samples and never bridges silence")
     let p = TestParams()
     p.p["ph.freeze"] = .init(lo:0,hi:1,v:0,unit:"on")
     p.p["ph.decay"] = .init(lo:0,hi:20000,v:3000,unit:"ms")
     let d = PhantomFace(), e = NativeFaceEngine(design:d)
     e.reduceMotion = true
     let s = e.scene(idle,p)
-    check(s.texts.contains { $0.text == "Live" } && s.texts.contains { $0.text.contains("Decay") && $0.at.x == idle.width/2 }, "phantom live status and centered decay")
+    check(s.texts.contains { $0.text == "Live" } && s.texts.contains { $0.text == "3.0 s" && $0.at.x == idle.width/2 }, "phantom live status and centered decay")
     if let (r,id) = s.toggleKeys.first {
         let pt = CGPoint(x:r.midX,y:r.midY)
         _ = e.press(pt,size:idle,p:p,time:0)
@@ -1158,16 +1161,44 @@ do {
     } else { check(false,"phantom top-right switch") }
     let f = FaceFeed(); d.feed = f
     f.meters = Array(repeating:-40,count:57); f.meters[56] = 1
+    let audio = (0..<9600).map { i in Float(sin(2*Double.pi*220*Double(i/2)/48000))*0.15 }
+    for _ in 0..<40 {
+        audio.withUnsafeBufferPointer { b in
+            f.spectrum.push(b.baseAddress!,count:4800)
+            f.history.push(input:b.baseAddress,inputPairs:4800,output:b.baseAddress,outputPairs:4800)
+        }
+        _ = e.scene(idle,p)
+    }
     let scene = e.scene(idle,p)
     check(scene.shapes.layers.contains { !$0.strips.isEmpty }, "phantom renders DSP held-spectrum envelope")
+    check(scene.shapes.layers.contains { $0.lines.contains { $0.count == 56 } }, "phantom uses real blue spectral waterfall traces")
     try! JSONSerialization.data(withJSONObject:json(scene,idle)).write(to:URL(fileURLWithPath:"\(outDir)/PHANTOM-hold.json"))
     let voice = VoicePitchFace(shape:true)
-    voice.feed = f
-    f.meters = [60,0.2,0,72,64,67,-1,0]
-    feed(f.history,face:"LANES")
-    let v = NativeFaceEngine(design:voice).scene(idle,p)
-    check(v.texts.contains {$0.text == "Voice 4"} && v.shapes.layers.contains {$0.paint == FaceInk.rgb(255,85,153).alpha(0.86) && !$0.rects.isEmpty}, "shapeshift real lead box and four harmony labels")
-    try! JSONSerialization.data(withJSONObject:json(v,idle)).write(to:URL(fileURLWithPath:"\(outDir)/SHAPESHIFT-live.json"))
+    let vf = FaceFeed()
+    voice.feed = vf
+    let ve = NativeFaceEngine(design:voice)
+    ve.reduceMotion = true
+    let block = [Float](repeating:0.2,count:4800)
+    // Meter fixtures, not app-generated notes: audio time advances one column per update.
+    for i in 0..<120 {
+        let n = Float([57,59,60,64,62,60,57,59,62][i*9/120]) + Float(sin(Double(i)*0.9))*0.16
+        vf.meters = [n-5,0.2,0,n,n+4,n+7,-1,0]
+        block.withUnsafeBufferPointer { b in vf.history.push(input:b.baseAddress,inputPairs:2400,output:b.baseAddress,outputPairs:2400) }
+        _ = ve.scene(idle,p)
+    }
+    let v = ve.scene(idle,p)
+    let lead = v.shapes.layers.filter {$0.paint == FaceInk.rgb(255,127,28).alpha(0.84) && !$0.rects.isEmpty}
+    check(v.texts.contains {$0.text == "Voice 4"} && lead.count > 2, "shapeshift real contiguous lead blocks and four harmony labels")
+    check(v.shapes.layers.contains { $0.lines.contains { $0.count > 30 } }, "shapeshift pitch trace follows measured samples")
+    if let r = lead.last?.rects.first {
+        let at = CGPoint(x:r.midX,y:r.midY)
+        _ = ve.press(at,size:idle,p:p,time:0)
+        _ = ve.release(at,size:idle,p:p)
+        check(ve.hudIndex == 0, "touching a real lead block opens contextual lead controls")
+        _ = ve.scene(idle,p)
+        check(ve.design.hud(0,p).controls.first?.id == "shape.pitch", "lead contextual card edits real pitch parameter")
+    } else { check(false,"lead note blocks available for touch") }
+    try! JSONSerialization.data(withJSONObject:json(ve.scene(open,p),open)).write(to:URL(fileURLWithPath:"\(outDir)/SHAPESHIFT-live.json"))
 }
 
 // Utility faces: actual stereo samples, actual parameter gestures, one-shot route and alignment keys.

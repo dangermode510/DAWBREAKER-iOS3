@@ -334,6 +334,8 @@ struct FaceNode: Equatable {
     /// The point's own colour (nil: the face's); `dim`: its section is switched off.
     var ink: FaceInk? = nil
     var dim = false
+    /// Pitch-note blocks draw their own selection outline, rather than another point over the note.
+    var showsMarker = true
 }
 
 
@@ -622,7 +624,7 @@ final class NativeFaceEngine {
     }
 
     func drawNodes(_ s: inout FaceScene, _ k: CGFloat) {
-        for (i, n) in nodes.enumerated() {
+        for (i, n) in nodes.enumerated() where n.showsMarker {
             let a = (n.ink ?? design.accent).mix(FaceTone.graph, n.dim ? 0.6 : 0)
             if i == pickedNode && hudIndex != nil {
                 s.dot(n.at, 13 * k, a.alpha(0.18))

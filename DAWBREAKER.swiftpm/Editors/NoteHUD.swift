@@ -206,7 +206,29 @@ struct NoteHUDRing: View {
         let set: (Double) -> Void = { onChange(r.lowerBound + $0 * span) }
         VStack(spacing: 4) {
             Text(timingLabel && param == .time ? "Timing" : param.rawValue).font(.system(size: 11, weight: .medium)).foregroundStyle(palette.textSecondary).lineLimit(1)
-            FaceDial(normalized: norm, origin: origin, size: 50, value: text.value, unit: text.unit, accent: accent, turning: turning)
+            if timingLabel && (param == .pitch || param == .time) {
+                // The reference puts Pitch and Timing on bipolar horizontal sliders. The same
+                // NoteParam apply path and one begin/end gesture still own the actual note edit.
+                Text(param == .pitch ? String(format: "%+.0f ct", value*100) : text.value + " " + text.unit)
+                    .font(.system(size: 14, weight: .bold)).monospacedDigit()
+                    .foregroundStyle(palette.textPrimary).lineLimit(1).minimumScaleFactor(0.65)
+                GeometryReader { geo in
+                    let width = max(geo.size.width,1)
+                    let x = width * CGFloat(norm)
+                    let middle = width * CGFloat(origin)
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(palette.textPrimary.opacity(0.24)).frame(height: 3)
+                        Capsule().fill(accent).frame(width: abs(x-middle),height:3).offset(x:min(x,middle))
+                        RoundedRectangle(cornerRadius:1.5).fill(palette.textPrimary).frame(width:4,height:15).offset(x:x-2)
+                    }
+                    .frame(width:width,height:30)
+                    .contentShape(Rectangle())
+                    .sliderDrag(position:norm,run:width,defaultPosition:origin,
+                                onBegin:onBegin,onChange:set,onEnd:onEnd)
+                }
+                .frame(height:30).padding(.horizontal,8)
+            } else {
+                FaceDial(normalized: norm, origin: origin, size: 50, value: text.value, unit: text.unit, accent: accent, turning: turning)
                 .contentShape(Rectangle())
                 .knobTurn(value: norm,
                           onBegin: { turning = true; onBegin() },
@@ -214,6 +236,7 @@ struct NoteHUDRing: View {
                           onEnd: { turning = false; onEnd() },
                           onDoubleTap: { onBegin(); set(origin); onEnd() },
                           cursor: ControlCursor.knob(named: param.rawValue))
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(timingLabel && param == .time ? "Timing" : param.rawValue)

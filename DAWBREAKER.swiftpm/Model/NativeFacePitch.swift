@@ -6,6 +6,7 @@ import Foundation
 final class PitchFaceHistory {
     let count: Int, channels: Int, stride: Int
     private(set) var samples: [[Float]]
+    private(set) var serial = 0
     private var mark: Int?
     init(count: Int, channels: Int, stride: Int) {
         self.count = count; self.channels = channels; self.stride = stride
@@ -18,6 +19,7 @@ final class PitchFaceHistory {
         guard elapsed >= stride else { return }
         let advance = min(count, elapsed / stride)
         self.mark = version - elapsed % stride
+        serial += elapsed / stride
         samples.removeFirst(advance)
         for _ in 0..<(advance - 1) { samples.append(Array(repeating: .nan, count: channels)) }
         samples.append(values)
@@ -25,24 +27,26 @@ final class PitchFaceHistory {
 }
 
 final class PhantomFace: FaceDesign, FaceFed {
-    let name = "PHANTOM", accent = FaceInk.rgb(34, 222, 208)
+    let name = "PHANTOM", accent = FaceInk.rgb(48, 138, 255)
     var feed: FaceFeed?
     private let waterfall = PitchFaceHistory(count: 40, channels: 56, stride: 8)
-    func titles(_ p: FaceParams) -> (String, String) { ("Spectral waterfall", "") }
+    func titles(_ p: FaceParams) -> (String, String) { ("Spectral freeze", "") }
     func hud(_ index: Int, _ p: FaceParams) -> FaceHUD {
-        FaceHUD(title: "Spectral freeze", controls: [FaceCtl("ph.decay", "Decay", .ring), FaceCtl("ph.smear", "Smear", .ring),
-            FaceCtl("ph.harm", "Harmonics", .ring), FaceCtl("ph.pitch", "Pitch", .ring)],
-            more: [FaceCtl("ph.fade", "Freeze fade", .ring), FaceCtl("ph.atmos", "Atmosphere", .ring),
-                   FaceCtl("ph.mix", "Mix", .ring), FaceCtl("ph.output", "Output", .slider)],
-            foot: [.menu("ph.res"), .toggle("ph.freeze", "Hold")])
+        FaceHUD(title: "Freeze", power: "ph.freeze",
+            controls: [FaceCtl("ph.fade", "Fade", .ring), FaceCtl("ph.smear", "Smear", .ring), FaceCtl("ph.decay", "Decay", .ring)],
+            more: [FaceCtl("ph.atmos", "Atmosphere", .ring), FaceCtl("ph.mix", "Mix", .ring),
+                   FaceCtl("ph.harm", "Harmonics", .ring), FaceCtl("ph.pitch", "Pitch", .ring), FaceCtl("ph.output", "Output", .slider)],
+            foot: [.toggle("ph.freeze", "Freeze"), .menu("ph.res")])
     }
     func settings(_ hud: Int?, _ p: FaceParams) -> [String] { ["ph.res", "ph.freeze"] }
     func draw(_ s: inout FaceScene, graph g: CGRect, k: CGFloat, p: FaceParams, picked: Int?) -> [FaceNode] {
-        s.text("Decay  " + p.text("ph.decay"), CGPoint(x: g.midX, y: g.minY - 18*k), 13*k, .medium, FaceTone.ink, .center)
+        let decay = p.value("ph.decay")
+        let readout = decay >= 1000 ? String(format: "%.1f s", decay/1000) : p.text("ph.decay")
+        s.text(readout, CGPoint(x: g.midX, y: g.minY - 18*k), 14*k, .bold, accent, .center)
         let held = p.on("ph.freeze")
         let button = CGRect(x: g.maxX - 88*k, y: g.minY - 43*k, width: 88*k, height: 39*k)
-        s.round(button.insetBy(dx: 3*k, dy: 6*k), 6*k, held ? accent.alpha(0.26) : FaceTone.bar)
-        s.text(held ? "Hold" : "Live", CGPoint(x: button.midX, y: button.midY + 4*k), 13*k, .semibold, held ? accent : FaceTone.ink, .center)
+        // The comp uses a plain status word; keep the enlarged invisible touch target.
+        s.text(held ? "Hold" : "Live", CGPoint(x: button.midX, y: button.midY + 4*k), 13*k, .semibold, FaceTone.ink, .center)
         s.toggleKeys.append((button, "ph.freeze"))
         let plot = CGRect(x: g.minX, y: g.minY, width: g.width, height: g.height)
         s.fill(plot, FaceTone.graph)
@@ -70,18 +74,22 @@ final class PhantomFace: FaceDesign, FaceFed {
                 s.line(points.map { CGPoint(x:$0.x,y:$0.top) }, 1.5*k, accent.alpha(opacity), clip: plot)
             }
         }
-        let dx = plot.width/56, dy = plot.height/CGFloat(waterfall.count)
-        // Quantized colour bins, a maximum of eight draw layers and ~2240 rects, not per-cell draw calls.
-        var layers = (0..<8).map { DrawLayer(accent.alpha(0.08+Double($0)*0.115), clip: plot) }
-        for (row, vals) in waterfall.samples.enumerated() {
-            for (col, db) in vals.enumerated() where db.isFinite && db > -78 {
-                let bucket = min(7,max(0,Int((db+78)/78*8)))
-                layers[bucket].rects.append(CGRect(x:plot.minX+CGFloat(col)*dx, y:plot.minY+CGFloat(row)*dy, width:dx, height:max(1,dy-0.5*k)))
+        // The approved face is a waterfall of stacked spectra, not a heat map. A deeper,
+        // older spectrum moves upward; each trace is an actual measured frequency slice.
+        // Never synthesize gaps. Clip all curves to the display and group them into alpha bins.
+        var layers = (0..<8).map { DrawLayer(accent.alpha(0.10+Double($0)*0.10),
+                                               .stroke(width: max(0.55, 0.8*k), round: false), clip: plot) }
+        for (row, vals) in waterfall.samples.enumerated() where vals.contains(where: { $0.isFinite && $0 > -95 }) {
+            let age = CGFloat(row)/CGFloat(max(1,waterfall.count-1))
+            let base = plot.minY + plot.height*(0.64 + age*0.34)
+            let points = vals.enumerated().map { i, db -> CGPoint in
+                let level = db.isFinite ? CGFloat(min(max((db+84)/84,0),1)) : 0
+                return CGPoint(x:plot.minX + plot.width*(CGFloat(i)+0.5)/56,
+                               y:base-plot.height*level*0.66)
             }
+            layers[min(7, Int(age*8))].lines.append(points)
         }
         for layer in layers { s.shapes.add(layer) }
-        s.text("Live input", CGPoint(x: plot.minX + 8*k,y:plot.minY + 17*k), 11*k, .medium, FaceTone.ink)
-        if held { s.text("Held spectrum", CGPoint(x:plot.minX+8*k,y:plot.maxY-8*k), 11*k, .medium, accent) }
         return [FaceNode(at:CGPoint(x:plot.midX,y:plot.midY),hud:0,dragY:"ph.decay")]
     }
 }
@@ -91,14 +99,50 @@ final class VoicePitchFace: FaceDesign, FaceFed {
     var feed: FaceFeed?
     let shape: Bool
     private let history: PitchFaceHistory
-    private let voiceColors = [FaceInk.rgb(184,189,196), .rgb(255,85,153), .rgb(0,216,154), .rgb(49,150,255), .rgb(255,172,33), .rgb(180,100,255)]
+    private let voiceColors = [FaceInk.rgb(202,198,190), .rgb(255,127,28), .rgb(205,169,19), .rgb(183,101,28), .rgb(238,190,29), .rgb(205,129,38)]
+    private struct NoteHit {
+        let voice: Int, pitch: Int, first: Int, last: Int
+        let rect: CGRect
+    }
+    private var hits: [NoteHit] = []
+    private var selected: NoteHit?
+    private var controls: [(CGRect,Int)] = []
+    private var selectedLabel: String?
+    var tapCloses: Bool { true }
+    func tapHUD(at point: CGPoint, graph: CGRect, p: FaceParams) -> Int? {
+        // Lead drawn above harmonies. A note pick opens its voice controls, never a global
+        // fake note edit: SHAPESHIFT transforms an incoming voice, it has no clip editor.
+        if let note = hits.reversed().first(where: { $0.rect.insetBy(dx: -2, dy: -2).contains(point) }) {
+            selected = note
+            selectedLabel = Self.noteName(note.pitch)
+            return shape ? max(0,note.voice-1) : 0
+        }
+        selected = nil; selectedLabel = nil
+        return controls.first(where: { $0.0.contains(point) })?.1
+    }
+    static func noteName(_ pitch: Int) -> String {
+        ["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"][(pitch%12+12)%12] + String(pitch/12-1)
+    }
+    /// Group consecutive detected samples on the same MIDI row. Gaps and note changes end
+    /// the block; the precise pitch trace, including vibrato, remains separate.
+    static func runs(_ frames: [[Float]], voice: Int) -> [(first: Int, last: Int, pitch: Int)] {
+        var out: [(Int,Int,Int)] = []
+        var start: Int?, pitch = 0
+        for i in 0...frames.count {
+            let value = i < frames.count ? frames[i][voice] : .nan
+            let n = value.isFinite ? Int(value.rounded()) : -1
+            if let st = start, n != pitch { out.append((st,i-1,pitch)); start=nil }
+            if n >= 0 && start == nil { start=i; pitch=n }
+        }
+        return out
+    }
     init(shape: Bool) {
         self.shape = shape
         name = shape ? "SHAPESHIFT" : "PITCHLINE"
-        accent = shape ? .rgb(255,85,153) : .rgb(255,55,84)
+        accent = shape ? .rgb(255,127,28) : .rgb(255,55,84)
         history = PitchFaceHistory(count: 120, channels: shape ? 6 : 2, stride: 4)
     }
-    func titles(_ p: FaceParams) -> (String, String) { (shape ? "Voice and harmonies" : "Live correction", shape ? "" : "Notes: window bar") }
+    func titles(_ p: FaceParams) -> (String, String) { (shape ? "" : "Live correction", shape ? "" : "Notes: window bar") }
     func hud(_ i: Int, _ p: FaceParams) -> FaceHUD {
         if !shape {
             return FaceHUD(title:"Correction", controls:[FaceCtl("pitchline.speed","Speed",.ring), FaceCtl("pitchline.amount","Amount",.ring),
@@ -118,11 +162,13 @@ final class VoicePitchFace: FaceDesign, FaceFed {
         }
         if i > 0 {
             let h = "shape.h\(i)"
-            return FaceHUD(title:"Voice \(i)", power:h+".on", controls:[FaceCtl(h+".int","Interval",.ring), FaceCtl(h+".formant","Formant",.ring),
+            return FaceHUD(title:(selected?.voice == i+1 ? selectedLabel.map { $0 + " · Voice \(i)" } : nil) ?? "Voice \(i)", power:h+".on", controls:[FaceCtl(h+".int","Interval",.ring), FaceCtl(h+".formant","Formant",.ring),
                 FaceCtl(h+".level","Level",.slider), FaceCtl(h+".pan","Pan",.ring)], foot:[.menu("shape.hmode")], accent:voiceColors[i+1])
         }
-        return FaceHUD(title:"Lead", controls:[FaceCtl("shape.pitch","Pitch",.ring), FaceCtl("shape.fine","Fine",.ring),
-               FaceCtl("shape.formant","Formant",.ring), FaceCtl("shape.lead","Lead",.slider), FaceCtl("shape.leadpan","Pan",.ring)],
+        return FaceHUD(title:(selected?.voice == 1 ? selectedLabel.map { $0 + " · Lead" } : nil) ?? "Lead", chip:"shape.hmode",
+               controls:[FaceCtl("shape.pitch","Pitch",.slider), FaceCtl("shape.formant","Formant",.ring), FaceCtl("shape.double","Double",.ring)],
+               more:[FaceCtl("shape.dbl.detune","Detune",.ring), FaceCtl("shape.humanize","Humanize",.ring),
+                     FaceCtl("shape.fine","Fine",.ring),FaceCtl("shape.lead","Lead",.slider),FaceCtl("shape.leadpan","Pan",.ring)],
                foot:[.menu("shape.mode"),.menu("shape.transform")])
     }
     func settings(_ hud: Int?, _ p: FaceParams) -> [String] {
@@ -138,50 +184,84 @@ final class VoicePitchFace: FaceDesign, FaceFed {
             $0.isFinite && $0 > 0 && $0 <= 127 ? $0 : .nan
         }
     }
+    var titleRoom: CGFloat { shape ? 12 : 46 }
+    var axisRoom: CGFloat { 27 }
     func draw(_ s: inout FaceScene, graph g: CGRect, k: CGFloat, p: FaceParams, picked: Int?) -> [FaceNode] {
-        let plot = CGRect(x:g.minX+31*k,y:g.minY+27*k,width:max(1,g.width-31*k),height:max(1,g.height-27*k))
+        let plot = CGRect(x:g.minX+31*k,y:g.minY+28*k,width:max(1,g.width-31*k),height:max(1,g.height-28*k))
         s.fill(plot, FaceTone.graph)
         if let f = feed { history.push(version:f.history.version, values: Self.voiceValues(f.meters,shape:shape)) }
         let voices = history.channels
         let samples = history.samples
         let valid = samples.flatMap { $0 }.filter(\.isFinite)
-        let lo = min(36, Int(valid.min() ?? 36)-2), hi = max(84, Int(valid.max() ?? 84)+2)
+        // Keep the plot tight to actual pitches, with at least one and a half octaves visible.
+        // Do not invent a fixed 4-octave piano roll when the voice occupies one octave.
+        let bottom = Int((valid.min() ?? 48).rounded())-3, top = Int((valid.max() ?? 65).rounded())+3
+        let middle = (bottom+top)/2
+        let lo = min(bottom,middle-9), hi = max(top,middle+9)
         let row = plot.height/CGFloat(hi-lo+1)
         let y: (Float)->CGFloat = { plot.maxY-(CGFloat($0)-CGFloat(lo)+0.5)*row }
         let dx = plot.width/CGFloat(history.count)
         for n in lo...hi {
             let yy = y(Float(n))
-            if [1,3,6,8,10].contains(n%12) { s.fill(CGRect(x:plot.minX,y:yy-row/2,width:plot.width,height:row),FaceTone.base) }
-            if n%12==0 {
-                s.line([CGPoint(x:plot.minX,y:yy+row/2),CGPoint(x:plot.maxX,y:yy+row/2)],0.8*k,FaceTone.grid)
-                s.text("C\(n/12-1)",CGPoint(x:plot.minX-5*k,y:yy+4*k),10*k,.regular,FaceTone.ink2,.right)
+            if [1,3,6,8,10].contains((n%12+12)%12) { s.fill(CGRect(x:plot.minX,y:yy-row/2,width:plot.width,height:row),FaceTone.base) }
+            if row >= 6*k || n%12==0 {
+                s.line([CGPoint(x:plot.minX,y:yy+row/2),CGPoint(x:plot.maxX,y:yy+row/2)],0.6*k,FaceTone.grid.alpha(n%12==0 ? 1 : 0.5))
+                if (row >= 12*k && ![1,3,6,8,10].contains((n%12+12)%12)) || n%12==0 {
+                    s.text(Self.noteName(n),CGPoint(x:plot.minX-5*k,y:yy+4*k),10*k,.regular,FaceTone.ink2,.right)
+                }
             }
         }
-        for i in 0...8 {
-            let x = plot.minX+plot.width*CGFloat(i)/8
-            s.line([CGPoint(x:x,y:plot.minY),CGPoint(x:x,y:plot.maxY)],0.7*k,FaceTone.grid)
-            if i%2==0 { s.text(i==8 ? "Now" : String(format:"−%.1f s",Double(8-i)*0.75),CGPoint(x:x,y:plot.maxY+17*k),10*k,.regular,FaceTone.ink2,i==8 ? .right : .center) }
+        for i in 0...16 {
+            let x = plot.minX+plot.width*CGFloat(i)/16
+            s.line([CGPoint(x:x,y:plot.minY),CGPoint(x:x,y:plot.maxY)],0.7*k,FaceTone.grid.alpha(i%4==0 ? 1 : 0.5))
+            if i%4==0 { s.text(i==16 ? "Now" : String(format:"%.1f s ago",Double(16-i)*0.375),CGPoint(x:x,y:plot.minY-7*k),10*k,.regular,FaceTone.ink2,i==16 ? .right : .left) }
         }
-        for v in 0..<voices {
+        // Harmonies underneath the orange lead. A contiguous pitch run is one rounded note
+        // block; the unquantized measured pitch is the line through the lead, not an animation.
+        hits.removeAll(keepingCapacity:true)
+        let order = shape ? Array((2..<voices).reversed()) + [1] : [1]
+        for v in order {
             let color = !shape && v == 1 ? accent : voiceColors[v]
-            var blocks = DrawLayer(color.alpha(v==0 ? 0.55 : 0.86),clip:plot)
-            for (j, frame) in samples.enumerated() where frame[v].isFinite {
-                let yy = y(frame[v])
-                blocks.rects.append(CGRect(x:plot.minX+CGFloat(j)*dx,y:yy-max(1.5,row*0.3),width:dx+0.25,height:max(3,row*0.6)))
+            for run in Self.runs(samples,voice:v) {
+                let yy = y(Float(run.pitch))
+                let r = CGRect(x:plot.minX+CGFloat(run.first)*dx+0.5*k,y:yy-row*0.38,
+                               width:max(2*k,CGFloat(run.last-run.first+1)*dx-1*k),height:max(3*k,row*0.76))
+                let note = NoteHit(voice:v,pitch:run.pitch,first:history.serial+run.first,last:history.serial+run.last,rect:r)
+                hits.append(note)
+                let same = picked == (shape ? v : 0) && selected.map { old in old.voice == v && old.pitch == note.pitch && old.first <= note.last && old.last >= note.first } == true
+                s.round(r,min(4*k,r.height/3),color.alpha(same ? 0.98 : v==1 ? 0.84 : 0.46),clip:plot)
+                if same { s.roundEdge(r, min(4*k,r.height/3),max(1,1.5*k),FaceTone.ink) }
             }
-            s.shapes.add(blocks)
         }
-        let labels = shape ? ["Input","Lead","Voice 1","Voice 2","Voice 3","Voice 4","Double"] : ["Input","Target"]
+        let traceVoice = shape ? 1 : 0
+        var line: [CGPoint] = [], lines: [[CGPoint]] = []
+        for (j, frame) in samples.enumerated() {
+            if frame[traceVoice].isFinite {
+                line.append(CGPoint(x:plot.minX+(CGFloat(j)+0.5)*dx,y:y(frame[traceVoice])))
+            } else if !line.isEmpty { lines.append(line); line=[] }
+        }
+        if !line.isEmpty { lines.append(line) }
+        s.lines(lines,1.5*k,shape ? FaceInk.rgb(255,206,37) : FaceInk.rgb(255,117,84),round:true,clip:plot)
+        // Subtle voice keys keep every actual parameter available when the recording is silent.
+        // The graph itself is pickable across a whole note block.
+        let labels = shape ? ["Input / Out","Lead","Voice 1","Voice 2","Voice 3","Voice 4","Double"] : ["Input","Target"]
+        controls.removeAll(keepingCapacity:true)
         var nodes: [FaceNode] = []
         let slot = g.width/CGFloat(labels.count)
         for (i,label) in labels.enumerated() {
-            let x = g.minX + slot*(CGFloat(i)+0.5)
-            let color = !shape && i == 1 ? accent : (i < voiceColors.count ? voiceColors[i] : accent)
-            s.text(label,CGPoint(x:x,y:g.minY+9*k),11*k,.medium,color,.center)
-            if shape || i > 0 {
-                let index = shape ? (i == 0 ? 6 : i-1) : 0
-                nodes.append(FaceNode(at:CGPoint(x:x,y:g.minY+19*k),hud:index,ink:color,
-                                      dim: shape && (1...4).contains(index) && !p.on("shape.h\(index).on")))
+            let x = g.minX+slot*(CGFloat(i)+0.5)
+            let color = !shape && i==1 ? accent : (i < voiceColors.count ? voiceColors[i] : accent)
+            let index = shape ? (i==0 ? 6 : i-1) : 0
+            let button = CGRect(x:g.minX+CGFloat(i)*slot,y:g.minY-5*k,width:slot,height:26*k)
+            let on = !shape || !(1...4).contains(index) || p.on("shape.h\(index).on")
+            s.text(label,CGPoint(x:x,y:g.minY+8*k),11*k,.medium,on ? color : FaceTone.ink3,.center)
+            if shape || i>0 {
+                controls.append((button,index))
+                let selectedRect = hits.first { note in
+                    picked == nodes.count && selected.map { old in old.voice == note.voice && old.pitch == note.pitch && old.first <= note.last && old.last >= note.first } == true
+                }?.rect
+                let at = selectedRect.map { CGPoint(x:$0.midX,y:$0.midY) } ?? CGPoint(x:x,y:g.minY+8*k)
+                nodes.append(FaceNode(at:at,hud:index,ink:color,dim:!on,showsMarker:false))
             }
         }
         return nodes
