@@ -21,9 +21,17 @@ fail=0
 "$swiftc" -O -o "$work/nf" "$app/Graphics/DrawList.swift" "$app/Engine/StereoFieldTap.swift" "$app"/Model/NativeFace*.swift "$app/Model/NativeModulationResponse.swift" "$here/main.swift"
 "$work/nf" "$work" || fail=1
 
+
 # 2: ids in the faces are the plug-ins' own.
 faces="$app/Model/NativeFacePitch.swift $app/Model/NativeFaceMeters.swift $app/Model/NativeFaceLanes.swift $app/Model/NativeFacePrism.swift $app/Model/NativeFaceDynamics.swift $app/Model/NativeFaceSpectrum.swift $app/Model/NativeFaceBands.swift $app/Model/NativeFaceFinisher.swift $app/Model/NativeFaceDrive.swift $app/Model/NativeFaceStereo.swift $app/Model/NativeFaceDelay.swift $app/Model/NativeFaceUtility.swift $app/Model/NativeFaceModulation.swift"
 for id in $(grep -ho '"[a-z][a-z0-9]*\.[a-zA-Z0-9.]*"' $faces | tr -d '"' | sort -u); do
+    # A curve transaction is not a parameter. DETONATOR builds step IDs from the lane and step number.
+    case "$id" in
+        modulation.curve) continue ;;
+        det.)
+            grep -qF 'static func stepID(_ lane: Int, _ step: Int)' "$app/Engine/Kit/DetonatorDSP.swift" || { echo "FAIL: DETONATOR step-ID builder is missing"; fail=1; }
+            continue ;;
+    esac
     if ! grep -rqF "\"$id\"" "$app/Catalog" "$app/Stock" "$app/Engine"; then echo "FAIL: $id is no plug-in's parameter"; fail=1; fi
 done
 # Ids built per band ("truephase.freq\(n)", "scorch.drive\(n)"): the plug-in builds them the same way.
@@ -33,9 +41,11 @@ for pat in $(grep -ho '"[a-z]*\.[a-zA-Z.]*\\(n)"' $faces | sort -u); do
 done
 echo "parameter ids: checked"
 
+
 # The face entry: native first, the web face for the rest.
 grep -q 'if NativeFaces.has(definition.name) { return AnyView(NativeKitFace(instance: self)) }' "$app/Stock/Kit/KitPlugin.swift" \
     || { echo "FAIL: kit plug-ins don't open native faces"; fail=1; }
+
 
 if [ -n "${NATIVEFACES_PICTURES:-}" ]; then
     mkdir -p "$NATIVEFACES_PICTURES"
