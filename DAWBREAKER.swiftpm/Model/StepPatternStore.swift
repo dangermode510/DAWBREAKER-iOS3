@@ -46,13 +46,32 @@ struct UserStepKit: Codable, Identifiable, Equatable {
 }
 
 enum StepKitCategory: String, CaseIterable, Codable {
-    case all, user, folders, favorites
+    case all, modern, vintage, texture, user, folders, favorites
     var title: String {
         switch self {
         case .all: return "All Kits"
+        case .modern: return "Modern"
+        case .vintage: return "Vintage"
+        case .texture: return "Texture"
         case .user: return "User Kits"
         case .folders: return "Imported Folders"
         case .favorites: return "Favorites"
+        }
+    }
+
+    /// Factory banks are browsable independently of the currently loaded kit.
+    /// Drum Machine Era belongs to Vintage, as it did in the original kit menu.
+    func factoryKits(in kits: [DrumKit]) -> [DrumKit] {
+        kits.filter { kit in
+            guard !kit.hidden else { return false }
+            switch self {
+            case .all: return true
+            case .modern: return DrumKitLibrary.bank(of: kit) == .modern
+                && !DrumKitLibrary.liveDrummerGenres.contains(kit.genre)
+            case .vintage: return [.vintage, .machineEra].contains(DrumKitLibrary.bank(of: kit))
+            case .texture: return DrumKitLibrary.bank(of: kit) == .texture
+            case .user, .folders, .favorites: return false
+            }
         }
     }
 }
@@ -187,7 +206,8 @@ final class StepPatternStore {
     /// The kits a category lists (their ids; user kits as "user:" + id, folders as "folder:" + id).
     func kitEntries(in c: StepKitCategory) -> [(id: String, name: String)] {
         switch c {
-        case .all: return DrumKitLibrary.kits.map { ($0.id, $0.name) }
+        case .all, .modern, .vintage, .texture:
+            return c.factoryKits(in: DrumKitLibrary.kits).map { ($0.id, $0.name) }
         case .user: return kits.map { ("user:" + $0.id.uuidString, $0.name) }
         case .folders: return SampleFolders.bookmarkedFolders().map { ("folder:" + $0.id, $0.name) }
         case .favorites:
