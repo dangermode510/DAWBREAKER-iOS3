@@ -31,6 +31,29 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date): short
   and independently timed rows. With Reduce Motion they flash instead. Empty and muted steps
   do not jump; a probabilistic step retains the playhead feedback where its actual hit is unknown.
 
+## What changed (2026-12-24): The remaining stock plug-ins on their graph-first faces
+
+- ARPEGGIATOR, CHORD and REPEAT show the real incoming and sounding MIDI notes; CONTROL and
+  VELOCITY show their curves, GROOVE its timing bars and REMAP its note mapping. The contextual
+  cards edit their existing parameters. KEYMAP retains its face. CONTROL now sends its LFO
+  modulation at the selected rate, with a stable 64-sample event grid across buffer sizes.
+- GAIN and OFFSET display the actual stereo input/output and delayed channels; LOCKSTEP
+  displays the actual key and track capture and provides its key picker and Analyze control.
+  DIRECTION MIXER uses its real stereo scope, correlation, balance and width. TEST OSCILLATOR,
+  I/O and OUTPOST have their graph and route controls. SPACES retains its six room photos and
+  playback-space controls. SAMPLE DELAY retains its distinct approved face.
+- PHANTOM draws the live blue spectrum waterfall and actual held spectrum. SHAPESHIFT shows
+  measured sung/lead/harmony notes and pitch traces. PITCHLINE opens the real track-note editor;
+  selecting a note reveals Pitch, Drift, Vibrato and Timing controls.
+- RED CLIP's measured clip history displays the clipped peaks and draggable ceiling. SUPER
+  SAMPLER draws the result of its own resampler/quantizer engine; select the points for Bit
+  depth, Drive or Filters. Both retain their parameters, and the separate hardware-panel faces
+  are unchanged.
+- CHAMBER and HORNLINE have the new playable graph-first designs with live displays, authentic
+  instrument/articulation selectors, keyswitches, piano and contextual controls. BreaKing uses
+  the new 12-pad face in the DAW, retaining kit/pattern switching, one-shot/loop playback, the
+  live scope, pad editor, and Sound/FX controls. Removed instruments stay removed.
+
 ## What changed (2026-12-24): Q-Sampler's new face
 
 - Q-Sampler has a new graph-first face. In its window the face draws its own top bar: power,
