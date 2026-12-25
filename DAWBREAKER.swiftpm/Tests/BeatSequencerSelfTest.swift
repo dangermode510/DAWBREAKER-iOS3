@@ -38,6 +38,8 @@ import Foundation
         }
         let kick = wav("Kick 01"), snare = wav("Snare 02"), hat = wav("Hat 03")
         let s = Session(engine: AudioEngine(), store: ProjectStore(root: folder.appendingPathComponent("Projects", isDirectory: true)))
+        check(s.stepSeq.sharedEditMode == .velocity && s.stepSeq.velocityOpen && s.stepSeq.mode == .onOff,
+              "R SEQ SHARED: shared editor opens in Velocity without changing the upper grid")
         var other = Track(name: "KEYS", kind: .midi)
         other.regions = [Region(kind: .midi, name: "KEYS", startBeats: 0, lengthBeats: 4)]
         s.edit("SEQ setup") { $0.tracks.append(other) }
@@ -171,13 +173,33 @@ import Foundation
         handOff(s, main: main.id, kickID: kickID, snareID: snareID, check: check)
         s.openSequencerWindow(main.id)
 
-        // Pull down: note repeats.
+        // Pull down: note repeats. Every intermediate value is published to the grid,
+        // and the whole drag still lands as one undo transaction.
+        let repeatRevision = s.gesture.live
+        s.setSequencerRepeats(mainID: main.id, rowID: kickID, step: 8, repeats: 2, live: true)
+        check(s.gesture.live != repeatRevision && cells(kickID)[8].step.repeats == 2 &&
+              s.project.stepValues(kickID, mode: .repeats)[8] == 2 && s.liveEditBase != nil,
+              "R SEQ LIVE VIEW: note repeats change in the note and value grid before release")
         s.setSequencerRepeats(mainID: main.id, rowID: kickID, step: 8, repeats: 3, live: true)
+        check(cells(kickID)[8].step.repeats == 3 && s.project.stepValues(kickID, mode: .repeats)[8] == 3,
+              "R SEQ LIVE VIEW: later repeat drag positions redraw both projections")
         s.commitSequencerGesture("Note repeat")
         check(notes(kickID).count == 4 && cells(kickID)[8].step.repeats == 3 && litSteps(kickID) == [0, 8],
               "R SEQ STACK: pulling a step down must make note repeats")
         s.undo()
         check(notes(kickID).count == 2, "R SEQ STACK: a pull must be one undo step")
+        let sharedKick = s.project.track(kickID)?.seqLane
+        let sharedSnare = s.project.track(snareID)?.seqLane
+        let gridMode = s.stepSeq.mode
+        s.stepSeq.sharedEditMode = .loopStart
+        s.randomizeSharedEditor(mainID: main.id, rowID: kickID, mode: s.stepSeq.sharedEditMode)
+        check((s.project.track(kickID)?.seqLane?.row?.loopStart ?? 0) > 0 &&
+              s.project.track(snareID)?.seqLane == sharedSnare && s.stepSeq.mode == gridMode,
+              "R SEQ SHARED: dice changes only the selected lane's chosen parameter, not the grid mode")
+        s.undo()
+        check(s.project.track(kickID)?.seqLane == sharedKick && s.project.track(snareID)?.seqLane == sharedSnare,
+              "R SEQ SHARED: randomization is one undo step")
+        s.stepSeq.sharedEditMode = .velocity
         // Pulling down on an unlit key lights it and repeats it (the drag's two edits are one step).
         s.setSequencerSteps(mainID: main.id, rowID: snareID, steps: [6], on: true, velocity: 100, live: true)
         s.setSequencerRepeats(mainID: main.id, rowID: snareID, step: 6, repeats: 4, live: true)
@@ -237,14 +259,30 @@ import Foundation
         check(Set(notes(kickID).map(\.startBeats)) == Set(straight.map(\.startBeats)), "R SEQ HUMANIZE: QUANTIZE must put every step back on the grid")
 
         // The velocity lane: drawn velocities (one undo step a drag), RANDOMIZE.
+        let velocityRevision = s.gesture.live
         s.setSequencerVelocities(mainID: main.id, rowID: kickID, [0: 30, 1: 50], live: true)
+        check(s.gesture.live != velocityRevision && cells(kickID)[0].step.velocity == 30 &&
+              s.project.stepValues(kickID, mode: .velocity)[1] == 50,
+              "R SEQ LIVE VIEW: velocities are readable in both grids before release")
         s.setSequencerVelocities(mainID: main.id, rowID: kickID, [8: 70, 2: 99], live: true)
+        check(cells(kickID)[8].step.velocity == 70 && s.project.stepValues(kickID, mode: .velocity)[8] == 70,
+              "R SEQ LIVE VIEW: another velocity position updates while held")
         s.commitSequencerGesture("Step velocity")
         check(cells(kickID)[0].step.velocity == 30 && cells(kickID)[1].step.velocity == 50 && cells(kickID)[8].step.velocity == 70
               && litSteps(kickID) == [0, 1, 8], "R SEQ VELOCITY: the velocity lane must set the lit steps' velocities and light nothing")
         s.undo()
         check(cells(kickID)[0].step.velocity != 30 || cells(kickID)[8].step.velocity != 70, "R SEQ VELOCITY: a velocity drag must be one undo step")
         let beforeRandom = notes(kickID)
+        // A second finger (scroll) takes back the still-uncommitted edit and redraws the leaves.
+        let oldChance = s.project.stepValues(kickID, mode: .chance)[0]
+        s.setStepValues(mainID: main.id, rowID: kickID, mode: .chance, [0: 15], live: true)
+        check(s.project.stepValues(kickID, mode: .chance)[0] == 15 && s.liveEditBase != nil,
+              "R SEQ LIVE VIEW: any edit mode reads the in-progress value")
+        let cancelRevision = s.gesture.live
+        s.cancelLiveEdit()
+        check(s.gesture.live != cancelRevision && s.project.stepValues(kickID, mode: .chance)[0] == oldChance &&
+              notes(kickID) == beforeRandom && s.liveEditBase == nil,
+              "R SEQ LIVE VIEW: cancellation restores original data and publishes redraw")
         s.randomizeSequencerVelocities(mainID: main.id, rowID: kickID)
         check(litSteps(kickID) == [0, 1, 8] && notes(kickID).allSatisfy { BeatGrid.randomVelocityRange.contains($0.velocity) }
               && Set(notes(kickID).map(\.startBeats)) == Set(beforeRandom.map(\.startBeats)),

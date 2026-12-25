@@ -16,6 +16,7 @@ protocol PluginFaceSource: AnyObject {
     var faceSpecs: [ParameterSpec] { get }
     func faceValue(_ s: ParameterSpec) -> Double
     func faceSet(_ s: ParameterSpec, _ v: Double)
+    func faceSetPair(_ first: ParameterSpec, _ a: Double, _ second: ParameterSpec, _ b: Double)
     func faceBegin()
     func faceEnd()
     /// Fires when any value changes outside the face (preset, undo, automation, MIDI learn).
@@ -70,6 +71,9 @@ protocol PluginFaceSource: AnyObject {
 }
 
 extension PluginFaceSource {
+    func faceSetPair(_ first: ParameterSpec, _ a: Double, _ second: ParameterSpec, _ b: Double) {
+        faceSet(first, a); faceSet(second, b)
+    }
     var faceAutomated: Bool { false }
     var faceState: [String: Any]? { nil }
     func faceApply(_ state: [String: Any]) {}
@@ -327,6 +331,19 @@ final class PrismFaceSource: PluginFaceSource {
         label = String(s.label.prefix(1)) + s.label.dropFirst().lowercased()
         m.update(label: label) { PrismFaceSpecs.set(id, v, in: &$0) }
         m.report?(s.label, PrismFaceSpecs.text(id, v, m.patch) ?? s.formatted(v))
+    }
+
+    func faceSetPair(_ first: ParameterSpec, _ a: Double, _ second: ParameterSpec, _ b: Double) {
+        guard let low = PrismFaceSpecs.bandField(first.id.rawValue), let high = PrismFaceSpecs.bandField(second.id.rawValue),
+              low.band == high.band, low.word == "low", high.word == "high" else {
+            faceSet(first, a); faceSet(second, b); return
+        }
+        let m = instance.model
+        m.update(label: "EQ band \(low.band + 1) sidechain range") {
+            PrismFaceSpecs.setFreeRange(low.band, low: a, high: b, in: &$0)
+        }
+        let range = m.patch.bands[low.band]
+        m.report?("SIDECHAIN RANGE", PrismEQModel.hz(range.triggerLow) + " – " + PrismEQModel.hz(range.triggerHigh))
     }
 
     func faceText(_ id: String, _ value: Double) -> String? { PrismFaceSpecs.text(id, value, instance.model.patch) }

@@ -254,7 +254,8 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
     private var resting = false
     private var beat = 0, pace = 1
     private var menuKeys: [UIButton] = []
-    private var menuKeyRects: [CGRect] = []
+    private var menuKeyState: [NativeFaceEngine.MenuKey] = []
+    private var menuChoiceValues: [Double] = []
     /// The live vectorscope, laid where the face asks (`FaceScene.scope`); kept while hidden, so
     /// its mode survives a section switch.
     private var scope: StereoFieldScopeView?
@@ -557,6 +558,10 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
                 if let (spec, v) = params.take(id, norm: t) { source.faceSet(spec, v) }
             case .setValue(let id, let v):
                 if let (spec, x) = params.take(id, value: v) { source.faceSet(spec, x) }
+            case .setPair(let first, let a, let second, let b):
+                if let (sa, va) = params.take(first, value: a), let (sb, vb) = params.take(second, value: b) {
+                    source.faceSetPair(sa, va, sb, vb)
+                }
             case .reset(let id):
                 if let (spec, x) = params.take(id) { source.faceSet(spec, x) }
             case .undo:
@@ -615,9 +620,13 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
 
     private func syncMenuKeys(_ size: CGSize) {
         let keys = engine.menuKeys(size, params)
-        let rects = keys.map(\.rect)
-        guard rects != menuKeyRects else { return }
-        menuKeyRects = rects
+        let values = keys.compactMap { key -> Double? in
+            if case .choice(let id) = key.kind { return params.value(id) }
+            return nil
+        }
+        guard keys != menuKeyState || values != menuChoiceValues else { return }
+        menuKeyState = keys
+        menuChoiceValues = values
         menuKeys.forEach { $0.removeFromSuperview() }
         menuKeys = keys.map { key in
             let b = UIButton(type: .custom)

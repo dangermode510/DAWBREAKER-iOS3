@@ -22,6 +22,8 @@ import UIKit
 struct KnobArc: Shape {
     var from: Double
     var to: Double
+    /// A collapsed stereo image still has one real position on the ring.
+    var pointWhenEmpty = false
     var animatableData: AnimatablePair<Double, Double> {
         get { AnimatablePair(from, to) }
         set { from = newValue.first; to = newValue.second }
@@ -29,8 +31,17 @@ struct KnobArc: Shape {
     func path(in rect: CGRect) -> Path {
         let lo = min(max(min(from, to), 0), 1), hi = min(max(max(from, to), 0), 1)
         var p = Path()
-        guard hi > lo else { return p }
         let r = min(rect.width, rect.height) / 2
+        if hi == lo {
+            guard pointWhenEmpty else { return p }
+            // A tiny tangential segment with rounded stroke caps reads as a single point.
+            let a = KnobTurn.angle(lo) * .pi / 180
+            let at = CGPoint(x: rect.midX + r * CGFloat(sin(a)), y: rect.midY - r * CGFloat(cos(a)))
+            p.move(to: at)
+            p.addLine(to: CGPoint(x: at.x + CGFloat(cos(a)) * 0.01, y: at.y + CGFloat(sin(a)) * 0.01))
+            return p
+        }
+        guard hi > lo else { return p }
         // SwiftUI angles start at 3 o'clock; the knob's start at 12 o'clock.
         p.addArc(center: CGPoint(x: rect.midX, y: rect.midY), radius: r,
                  startAngle: .degrees(KnobTurn.angle(lo) - 90), endAngle: .degrees(KnobTurn.angle(hi) - 90), clockwise: false)
@@ -72,13 +83,20 @@ struct VirtualKnobDial: View {
     var diameter: CGFloat
     var ticks: Int = 11
     var turning = false
+    /// Only stereo pan uses two ends on the ring rather than a value filled from its origin.
+    var stereoRange: ClosedRange<Double>? = nil
+
+    private var valueArc: KnobArc {
+        KnobArc(from: stereoRange?.lowerBound ?? origin, to: stereoRange?.upperBound ?? normalized,
+                pointWhenEmpty: stereoRange != nil)
+    }
 
     static func frame(_ diameter: CGFloat) -> CGFloat { diameter + 8 }
 
     @Environment(\.spatialFX) private var spatialFX
 
     var body: some View {
-        if spatialFX {
+        if spatialFX && stereoRange == nil {
             SpatialFXKnobArt(normalized: normalized, origin: origin, diameter: VirtualKnobDial.frame(diameter), accent: fill, turning: turning)
         } else {
             standard
@@ -99,7 +117,7 @@ struct VirtualKnobDial: View {
             KnobArc(from: 0, to: 1)
                 .stroke(PrecisionHUD.edge, style: StrokeStyle(lineWidth: 1, lineCap: .round))
                 .frame(width: d - ring, height: d - ring)
-            PrecisionGlow(shape: KnobArc(from: origin, to: normalized), color: fill, width: ring * 0.75)
+            PrecisionGlow(shape: valueArc, color: fill, width: ring * 0.75)
                 .frame(width: d - ring, height: d - ring)
             Circle().fill(pal.control)
                 .overlay(Circle().strokeBorder(turning ? fill : PrecisionHUD.edge, lineWidth: 1))
@@ -138,12 +156,12 @@ struct VirtualKnobDial: View {
                 .stroke(pal.spatial ? pal.well.opacity(SpatialLook.wellOpacity(pal)) : pal.well, style: StrokeStyle(lineWidth: ring, lineCap: .round))
                 .frame(width: d - ring, height: d - ring)
             // The value, filled along the ring from its origin (Spatial: it glows softly).
-            KnobArc(from: origin, to: normalized)
+            valueArc
                 .stroke(VirtualKnobStyle.arc(fill, glow: pal.spatial, ring: ring), style: StrokeStyle(lineWidth: ring, lineCap: .round))
                 .frame(width: d - ring, height: d - ring)
             // A dot at the origin of a centred knob, so "centre" reads at a glance (not on a knob
             // whose ring starts fully right: its pointer rests there).
-            if origin > 0 && origin < 1 {
+            if stereoRange == nil && origin > 0 && origin < 1 {
                 Circle().fill(pal.textSecondary)
                     .frame(width: max(2, ring * 0.55), height: max(2, ring * 0.55))
                     .offset(y: -(d - ring) / 2)

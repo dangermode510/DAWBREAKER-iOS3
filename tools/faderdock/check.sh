@@ -22,6 +22,7 @@ fail=0
   echo "typealias ParameterID = String"
   awk '/^enum Gain/,/^}/; /^enum SendLevel/,/^}/' "$app/Catalog/ParameterMap.swift"
   awk '/^enum FaderDockStrips/,/^}/' "$app/Model/FaderDockStrips.swift"
+  awk '/^enum FaderStereoPanArc/,/^}/; /^struct FaderStereoPanDrag/,/^}/' "$app/UI/FaderDock.swift"
   cat <<'SWIFT'
 var bad = 0
 func expect(_ ok: Bool, _ m: String) { if !ok { bad += 1; print("  FAIL " + m) } }
@@ -44,6 +45,42 @@ expect(SendLevel.text(0.5) == "-6.0 dB", "half reads -6.0 dB (got \(SendLevel.te
 expect(SendLevel.text(0.1) == "-20.0 dB", "a tenth reads -20.0 dB (got \(SendLevel.text(0.1)))")
 expect(SendLevel.text(0.00005) == "-∞ dB", "below -80 dB reads -∞ (got \(SendLevel.text(0.00005)))")
 expect(!SendLevel.text(0.3).contains("%"), "no percentages")
+
+// The same two endpoints that the native stereo panner feeds into its constant-power law.
+func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
+func expectBounds(_ pan: Double, _ width: Double, _ lo: Double, _ hi: Double, _ message: String) {
+    let r = FaderStereoPanArc.bounds(pan: pan, width: width)
+    expect(near(r.lowerBound, lo) && near(r.upperBound, hi), message)
+}
+expectBounds(0, 1, 0, 1, "full stereo spans the whole green arc")
+expectBounds(0, 0.5, 0.25, 0.75, "half spread pinches both sides")
+expectBounds(0, 0, 0.5, 0.5, "zero width is a point at the centre")
+expectBounds(0.5, 0, 0.75, 0.75, "zero width remains at the pan position")
+expectBounds(0.5, 0.75, 0.375, 1, "one endpoint clips at the DSP's right boundary")
+expectBounds(-0.5, 0.75, 0, 0.625, "the other endpoint clips at the left boundary")
+expectBounds(.nan, .nan, 0, 1, "invalid saved values cannot form an invalid range")
+
+var spread = FaderStereoPanDrag(pan: 0.4, width: 1)
+expect(spread.move(x: 2, y: 3) == nil && spread.axis == nil, "touch jitter never moves the control")
+if case .width(let w)? = spread.move(x: 8, y: 86) { expect(near(w, 0.5), "drag down pinches") }
+else { expect(false, "drag down changes only width") }
+expect(spread.axis != nil, "spread has locked its axis")
+if case .width(let w)? = spread.move(x: 42, y: 6) { expect(near(w, 1), "drag up spreads without moving pan") }
+else { expect(false, "drag up changes only width") }
+expect(spread.move(x: 90, y: 6) == nil, "horizontal jitter cannot change the width or pan after axis lock")
+expect(spread.move(x: 90, y: -160) == nil, "width stays at maximum")
+if case .width(let w)? = spread.move(x: 90, y: -144) { expect(near(w, 0.9), "immediate reverse from width limit") }
+else { expect(false, "reversing from width limit changes width") }
+
+var position = FaderStereoPanDrag(pan: 0, width: 0.5)
+if case .pan(let p)? = position.move(x: 46, y: 5) { expect(near(p, 0.5), "drag right moves centre") }
+else { expect(false, "drag right changes only pan") }
+if case .pan(let p)? = position.move(x: 6, y: 40) { expect(near(p, 0), "drag left moves centre without altering width") }
+else { expect(false, "drag left changes only pan") }
+expect(position.move(x: 6, y: 90) == nil, "vertical jitter cannot alter pan when position locked")
+var fine = FaderStereoPanDrag(pan: 0, width: 0.5)
+if case .width(let w)? = fine.move(x: 0, y: -86, fine: true) { expect(near(w, 0.6), "Shift offers fine width control") }
+else { expect(false, "fine width change") }
 
 print(bad == 0 ? "fader dock rules OK" : "fader dock rules: \(bad) failed")
 exit(bad == 0 ? 0 : 1)
@@ -89,6 +126,13 @@ need Model/PluginWindowLayout.swift "centredOn: cells\[i\], in: bounds, room: ar
 need Model/Session+Layout.swift "w.fader + 2 \* Self.sideGutter" "windows clear the Fader window's right edge"
 need UI/FaderDock.swift "session.faderDockAuxID" "the Fader window must draw the tapped send's aux"
 need UI/FaderDock.swift "DockBody(channelID: aux" "the aux gets a full strip (same DockBody as the track)"
+need UI/FaderDock.swift 'else if live.panMode == .stereoPan' "Stereo Pan uses its single combined control"
+need UI/FaderDock.swift 'session.setPan(channelID, \$0)' "the stereo panner position calls the same live project pan edit"
+need UI/FaderDock.swift 'session.setStereoWidth(channelID, \$0)' "the stereo panner width calls the real DSP spread edit"
+need UI/FaderDock.swift 'stereoRange: FaderStereoPanArc.bounds(pan: pan, width: width)' "the green ring follows both actual stereo endpoints"
+need UI/FaderDock.swift 'session.endGesture(label: "Stereo Pan")' "one stereo pan drag is one undo gesture"
+need UI/VirtualKnob.swift 'pointWhenEmpty: stereoRange != nil' "mono width still shows one green point"
+if grep -q 'Text("SPREAD")' "$app/UI/FaderDock.swift"; then echo "  FAIL stereo pan must not have a separate spread knob"; fail=1; fi
 need Model/Session+Layout.swift "FaderDockStrips.width(withAux: faderDockAuxID != nil)" "the left side must make room for the aux strip"
 need UI/RootView.swift "motion(.panel, value: session.faderDockAuxID != nil)" "the window widens with the panel motion"
 need Catalog/Modules/ParameterDisplay.swift "l\[SendLevel.parameterID\]" "the send knob's readout comes from SendLevel"

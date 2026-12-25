@@ -92,6 +92,26 @@ enum StepSequencerRowsSelfTest {
         var cond: [Int: BeatStepMeta] = [:]; cond[0] = BeatStepMeta(condition: .cycle(every: 2, pass: 2))
         let condNotes = StepRender.render(notes: [note(0)], meta: cond, row: r4, rowSteps: 4, pattern: plain, harmony: nil, length: 4, seed: 1)
         check(condNotes.map(\.startBeats) == [1, 3], "R SEQ CONDITIONS: 2:2 plays the second of every two cycles")
+        // The independent row's rendered notes and its jumping keys use the same tick/condition
+        // timing, including skipped steps, backward order, note rates, repeats and swing.
+        var jumpRow = none; jumpRow.length = 4; jumpRow.direction = .backward; jumpRow.rate = .eighth
+        var jumpPattern = plain; jumpPattern.swing = 0.35
+        let source = BeatGrid.withRepeats([note(0, pitch: 48), note(1, pitch: 49), note(2, pitch: 50), note(3, pitch: 51)],
+                                          3, repeats: 2, count: 4)
+        let jumpMeta = [1: BeatStepMeta(skip: true), 2: BeatStepMeta(condition: .first)]
+        let jumpTicks = StepRender.ticks(rowSteps: 4, row: jumpRow, meta: jumpMeta, pattern: jumpPattern, length: 4, seed: 7)
+        let rendered = StepRender.render(notes: source, meta: jumpMeta, row: jumpRow, rowSteps: 4, pattern: jumpPattern,
+                                         harmony: nil, length: 4, seed: 7)
+        let jumpStarts = BeatHop.Starts(notes: source, count: 4)
+        for n in rendered where n.startBeats + 0.02 < 4 {
+            let jumping = BeatHop.scheduled(at: n.startBeats + 0.02, length: 4, ticks: jumpTicks, meta: jumpMeta,
+                                            pattern: jumpPattern, tempo: 120, starts: jumpStarts)
+            check(jumping.contains(where: { $0.step == n.pitch - 48 }) && jumping.allSatisfy { $0.step != 1 },
+                  "R SEQ JUMP: the advanced row jumps its actual rendered step, never its skipped step")
+        }
+        check(!BeatHop.scheduled(at: 2.6, length: 4, ticks: jumpTicks, meta: jumpMeta, pattern: jumpPattern,
+                                 tempo: 120, starts: jumpStarts).contains(where: { $0.step == 2 }),
+              "R SEQ JUMP: condition-ineligible later cycles do not jump")
 
         // R SEQ MODES: every mode reads back what it wrote.
         var notes = [note(0), note(2)]
@@ -216,6 +236,27 @@ enum StepSequencerRowsSelfTest {
         let rndOn = StepEdit.randomized(.onOff, steps: Array(0..<16), probability: 0.5, range: nil, relative: nil,
                                         notes: [], meta: [:], row: none, count: 16, pitch: 48, velocity: 100, seed: 3)
         check(!rndOn.notes.isEmpty && rndOn.notes.count < 16, "R SEQ RANDOM: on/off with probability 50 % lights some steps")
+        // Shared editor: display capacity is not the pattern length, and randomizing loop
+        // markers always chooses a valid single boundary without moving the opposite marker.
+        let defaultStarts = StepEdit.values(.loopStart, notes: [], meta: [:], row: none, count: 64, patternSteps: 16)
+        let defaultEnds = StepEdit.values(.loopEnd, notes: [], meta: [:], row: none, count: 64, patternSteps: 16)
+        check(defaultStarts.enumerated().filter { $0.element == 1 }.map(\.offset) == [0] &&
+              defaultEnds.enumerated().filter { $0.element == 1 }.map(\.offset) == [15],
+              "R SEQ SHARED: default loop bounds show actual pattern length even on a 64-step display")
+        var bounded = BeatRowSettings(); bounded.length = 16; bounded.loopStart = 3; bounded.loopEnd = 10
+        let loopNotes = [note(0), note(5)]
+        for seed: UInt64 in [1, 2, 3, 17, 99] {
+            let start = StepEdit.randomized(.loopStart, steps: Array(0..<16), probability: 1, range: nil, relative: nil,
+                                            notes: loopNotes, meta: [:], row: bounded, count: 16, pitch: 48, velocity: 100, seed: seed)
+            check(start.notes == loopNotes && start.row.loopEnd == 10 && start.row.loopStart != 3 &&
+                  (start.row.loopStart.map { (0...10).contains($0) } ?? false),
+                  "R SEQ SHARED: randomized Loop Start preserves notes and Loop End")
+            let end = StepEdit.randomized(.loopEnd, steps: Array(0..<16), probability: 1, range: nil, relative: nil,
+                                          notes: loopNotes, meta: [:], row: bounded, count: 16, pitch: 48, velocity: 100, seed: seed)
+            check(end.notes == loopNotes && end.row.loopStart == 3 && end.row.loopEnd != 10 &&
+                  (end.row.loopEnd.map { (3...15).contains($0) } ?? false),
+                  "R SEQ SHARED: randomized Loop End preserves notes and Loop Start")
+        }
 
         // R SEQ AUTOMATION: held and sliding values; controllers only on the bound lane's region.
         var auto = BeatAutoRow(name: "CUTOFF", trackID: UUID(), target: .controller(74))

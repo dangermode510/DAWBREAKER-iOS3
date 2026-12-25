@@ -789,6 +789,7 @@ final class Session: ObservableObject {
         liveEditBase = nil
         if base != project { project = base }
         structureVersion += 1
+        gesture.touched()   // Grid leaves re-read the restored values immediately.
     }
 
     /// A live, screen-only change during a drag; the drag's last step goes through `edit`.

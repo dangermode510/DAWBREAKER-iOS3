@@ -175,6 +175,9 @@ struct StepValueKeys: View {
     @State private var changed = false
     @State private var takenBack = false
     @State private var shown: Int? = nil
+    @State private var toggleValue: Int? = nil
+    @State private var toggleLast: Int? = nil
+    @State private var toggleTouched: Set<Int> = []
 
     private static let pad: CGFloat = 3
 
@@ -196,8 +199,16 @@ struct StepValueKeys: View {
                 case .gate:
                     let w = max(2, cell.width * CGFloat(v) / 100)
                     c.fill(Path(roundedRect: CGRect(x: cell.minX, y: cell.minY, width: w, height: cell.height), cornerRadius: corner), with: .color(ink))
+                    if shown == i && cell.width >= 16 {
+                        c.draw(Text(mode.text(v)).font(.system(size: 9, weight: .bold)).foregroundColor(paint.text),
+                               at: CGPoint(x: cell.midX, y: cell.midY), anchor: .center)
+                    }
                 case .repeats:
                     Self.dots(c, in: cell, count: v, color: ink)
+                    if shown == i && cell.width >= 12 {
+                        c.draw(Text("\(v)").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(paint.text),
+                               at: CGPoint(x: cell.midX, y: cell.minY + 6), anchor: .center)
+                    }
                 case .note, .rate, .condition, .channel:
                     c.fill(Path(roundedRect: cell, cornerRadius: corner), with: .color(color.opacity(litHere ? 0.55 : 0.3)))
                     if view.keyWidth >= 18 || shown == i {
@@ -231,14 +242,21 @@ struct StepValueKeys: View {
                 .onChanged { g in
                     guard pressGate.admit(g.startLocation) else { return }
                     guard !takenBack else { return }
-                    if fingers.twoFingers || PressDown.multiTouched { if changed { onTakeBack() }; changed = false; takenBack = true; return }
-                    drag(g)
+                    if fingers.twoFingers || PressDown.multiTouched { takeBack(); return }
+                    if mode.isToggle {
+                        if abs(g.translation.width) > 5 || abs(g.translation.height) > 5 || toggleValue != nil { dragToggle(g) }
+                    } else { drag(g) }
                 }
                 .onEnded { g in
                     guard pressGate.end(g.startLocation) else { return }
-                    defer { takenBack = false; changed = false; first = nil; shown = nil }
+                    defer {
+                        takenBack = false; changed = false; first = nil; shown = nil
+                        toggleValue = nil; toggleLast = nil; toggleTouched = []
+                    }
+                    if (fingers.twoFingers || PressDown.multiTouched) && !takenBack { takeBack() }
                     if takenBack { return }
-                    if !changed, mode.isToggle, let k = view.step(at: g.location.x), k < values.count {
+                    if toggleValue == nil, !changed, mode.isToggle, let k = view.step(at: g.location.x), k < values.count {
+                        guard (mode != .loopStart && mode != .loopEnd) || k < patternSteps else { return }
                         onPick(k)
                         onSet([k: (values[k] ?? 0) != 0 ? 0 : 1])
                         onEnd(mode.title)
@@ -254,15 +272,45 @@ struct StepValueKeys: View {
 
     /// Note repeats as dots: up to 4 a row, the rows centred in the cell.
     static func dots(_ c: GraphicsContext, in cell: CGRect, count n: Int, color: Color) {
-        let perRow = min(4, max(1, n)), rows = (n + perRow - 1) / perRow
-        let d = max(2, min(5, min(cell.width / CGFloat(perRow) - 2, cell.height / CGFloat(rows) - 2)))
-        let gap: CGFloat = 2
+        let perRow = min(4, max(1, n)), rows = max(1, (n + perRow - 1) / perRow)
+        let gap = min(2, min(cell.width / CGFloat(perRow * 3), cell.height / CGFloat(rows * 3)))
+        let d = max(0.5, min(5, min((cell.width - CGFloat(perRow - 1) * gap) / CGFloat(perRow),
+                                   (cell.height - CGFloat(rows - 1) * gap) / CGFloat(rows))))
         let w = CGFloat(perRow) * d + CGFloat(perRow - 1) * gap, h = CGFloat(rows) * d + CGFloat(rows - 1) * gap
         for k in 0..<n {
             let x = cell.midX - w / 2 + CGFloat(k % perRow) * (d + gap)
             let y = cell.midY - h / 2 + CGFloat(k / perRow) * (d + gap)
             c.fill(Path(ellipseIn: CGRect(x: x, y: y, width: d, height: d)), with: .color(color))
         }
+    }
+
+    private func takeBack() {
+        if changed { onTakeBack() }
+        changed = false; takenBack = true; shown = nil
+    }
+
+    /// A horizontal toggle drag paints/erases according to the first step. A loop marker is a
+    /// singleton instead: dragging it moves it to each step under the finger, never toggles all.
+    private func dragToggle(_ g: DragGesture.Value) {
+        let x = min(max(0, g.location.x), view.width - 0.5)
+        guard let k = view.step(at: x), values.indices.contains(k),
+              let origin = view.step(at: g.startLocation.x), values.indices.contains(origin) else { return }
+        let singleton = mode == .loopStart || mode == .loopEnd
+        guard !singleton || k < patternSteps else { return }
+        if toggleValue == nil {
+            toggleValue = singleton ? 1 : ((values[origin] ?? 0) != 0 ? 0 : 1)
+            toggleLast = origin
+            onPick(origin)
+        }
+        guard let v = toggleValue, let last = toggleLast else { return }
+        let candidates = singleton ? [k] : Array(min(last, k)...max(last, k))
+        let out = candidates.filter { values.indices.contains($0) && (singleton || !toggleTouched.contains($0)) }
+        if !singleton { toggleTouched.formUnion(out) }
+        toggleLast = k
+        shown = k
+        guard !out.isEmpty else { return }
+        changed = true
+        onSet(Dictionary(uniqueKeysWithValues: out.map { ($0, v) }))
     }
 
     private func value(at y: CGFloat, height: CGFloat) -> Int {
@@ -362,6 +410,10 @@ struct StepAutoKeys: View {
                 }
                 .onEnded { g in
                     guard pressGate.end(g.startLocation) else { return }
+                    if (fingers.twoFingers || PressDown.multiTouched) && !takenBack {
+                        if changed { onTakeBack() }
+                        takenBack = true
+                    }
                     if !takenBack && changed { onEnd() }
                     takenBack = false; changed = false; last = nil
                 }

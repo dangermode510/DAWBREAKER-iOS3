@@ -21,7 +21,7 @@ import UniformTypeIdentifiers
 //              icon · name · M · S · ↻ new random part in the edit mode · − + the row's note
 //   subrows    remove · ⋮⋮ move · the mode; values in the lane's colour
 //   automation power · icon · name and lane · Auto ▾; a line through the step values
-//   velocity   the shared velocity lane, docked under the lanes, open by default
+//   values     the shared step-value editor, docked under the lanes; Velocity and open by default
 //   inspector  Pattern · Row · Step tabs at the right edge (ⓘ hides it)
 //   bottom bar user patterns ▾ · save pattern · import kit · copy · paste · duplicate lane · undo ·
 //              templates ▾ · … the picked lane's menu
@@ -89,6 +89,20 @@ struct BeatScrolled<Content: View>: View {
     @ViewBuilder let content: (BeatViewport) -> Content
 
     var body: some View { content(BeatViewport(available: available, scroll: scroll.x)) }
+}
+
+/// A grid leaf reads the current project after every live-edit revision, not the Track / note
+/// arrays captured when the scroll view or the gesture was created. The same read drives its
+/// Canvas and its gesture hit tests. Watching this box also keeps the other visible rows and
+/// the shared velocity lane in sync during an edit, without publishing on Session.
+struct BeatEdited<Content: View>: View {
+    @ObservedObject var gesture: GestureBox
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        let _ = gesture.live
+        content()
+    }
 }
 
 struct BeatSequencerView: View {
@@ -510,10 +524,14 @@ struct BeatSequencerView: View {
     /// The mini map, outlining the steps on screen: it watches the scroll (a BeatScrolled leaf),
     /// so a sideways scroll moves its outline and redraws nothing else of the strip.
     private func miniMap(settings s: BeatSequencer, rows: [Track]) -> some View {
-        let lanes = rows.map { StepMiniLane(color: $0.color.color, lit: laneSteps($0, settings: s).map(\.on)) }
         let available = scroll.available
         return BeatScrolled(scroll: scroll, available: available) { view in
-            StepMiniMap(lanes: lanes, steps: s.steps, shown: view.visibleSteps) { step in scroll.show(step: step) }
+            BeatEdited(gesture: session.gesture) {
+                let current = session.project.track(mainID)?.sequencer ?? s
+                let liveRows = session.project.sequencerRows(mainID)
+                let lanes = liveRows.map { StepMiniLane(color: $0.color.color, lit: laneSteps($0, settings: current).map(\.on)) }
+                StepMiniMap(lanes: lanes, steps: current.steps, shown: view.visibleSteps) { step in scroll.show(step: step) }
+            }
         }
     }
 
@@ -719,8 +737,7 @@ struct BeatSequencerView: View {
 
     /// The keys a lane shows (64, empty past the pattern's length).
     private func laneSteps(_ row: Track, settings s: BeatSequencer) -> [BeatStep] {
-        let cells = session.sequencerCells(row, settings: s)
-        return (0..<BeatSequencer.maxSteps).map { i in i < cells.count ? cells[i].step : BeatStep() }
+        BeatGrid.cells(Project.lanePattern(row, settings: s), count: BeatSequencer.maxSteps).map(\.step)
     }
 
     private func lane(_ row: Track, settings s: BeatSequencer, available: CGFloat, paint: BeatPaint) -> some View {
@@ -735,10 +752,9 @@ struct BeatSequencerView: View {
                 .frame(width: Self.headerWidth, height: h)
             Group {
                 if mode == .onOff {
-                    laneKeys(row, steps: steps, settings: s, available: available, height: h, color: color, paint: paint,
-                             hops: source.playsSteps && !s.stepsOff)
+                    laneKeys(row, settings: s, available: available, height: h, color: color, paint: paint)
                 } else {
-                    valueKeys(row, mode: mode, steps: steps, settings: s, available: available, height: h, color: color, paint: paint)
+                    valueKeys(row, mode: mode, settings: s, available: available, height: h, color: color, paint: paint)
                 }
             }
             .frame(width: available, height: h)
@@ -772,19 +788,32 @@ struct BeatSequencerView: View {
     private var rowLine: some View { Rectangle().fill(StepFace.hairline(palette)).frame(height: 1) }
 
     /// A lane's keys: the only part of the lane a sideways scroll redraws (BeatScrolled).
-    private func laneKeys(_ row: Track, steps: [BeatStep], settings s: BeatSequencer, available: CGFloat, height: CGFloat,
-                          color: Color, paint: BeatPaint, hops: Bool) -> some View {
-        let span: (start: Double, end: Double)? = hops ? hopSpan : nil
-        // A lane with its own length, rate or direction: its own playhead (the pattern's hops
-        // would light the wrong step).
-        let ticks: [StepRender.Tick]? = span != nil && BeatGrid.needsRender(row.seqLane, settings: s) ? rowTicks(row, settings: s) : nil
+    private func laneKeys(_ row: Track, settings s: BeatSequencer, available: CGFloat, height: CGFloat,
+                          color: Color, paint: BeatPaint) -> some View {
         let st = session.stepSeq
-        let group = s.stepGroup ?? 4
         return BeatScrolled(scroll: scroll, available: available) { view in
-            BeatLaneKeys(steps: steps, view: view, patternSteps: Project.rowSteps(row.seqLane, s), group: group, height: height, color: color, paint: paint, fingers: scroll,
+            BeatEdited(gesture: session.gesture) {
+                let current = session.project.track(mainID)?.sequencer ?? s
+                let liveRow = session.project.track(row.id) ?? row
+                let liveSteps = laneSteps(liveRow, settings: current)
+                // During a screen-only edit the engine is still playing the committed notes.
+                // Read their actual onset schedule, but draw the current cells under the finger.
+                let playRow = session.liveEditBase?.track(row.id) ?? liveRow
+                let playSettings = session.liveEditBase?.track(mainID)?.sequencer ?? current
+                let enabled = laneSource(liveRow).playsSteps && !current.stepsOff &&
+                    !liveRow.mute && !session.live(row.id).implicitMute
+                let span: (start: Double, end: Double)? = enabled ? hopSpan : nil
+                // A lane with its own length, rate or direction: the same ticks as its renderer.
+                let ticks: [StepRender.Tick]? = span != nil && BeatGrid.needsRender(playRow.seqLane, settings: playSettings)
+                    ? rowTicks(playRow, settings: playSettings) : nil
+                let starts = BeatHop.Starts(notes: span == nil ? [] : Project.lanePattern(playRow, settings: playSettings),
+                                            count: span == nil ? 0 : (playRow.seqLane?.row?.length ?? playSettings.steps))
+                BeatLaneKeys(steps: liveSteps, view: view, patternSteps: Project.rowSteps(liveRow.seqLane, current),
+                             group: current.stepGroup ?? 4, height: height, color: color, paint: paint, fingers: scroll,
                          onPaint: { idx, on in
                              st.pick(row.id, idx)
-                             if on, let last = idx.max(), last >= Project.rowSteps(row.seqLane, s) {
+                             if on, let last = idx.max(), last >= Project.rowSteps(session.project.track(row.id)?.seqLane,
+                                                                                    session.project.track(mainID)?.sequencer ?? current) {
                                  // A step past the end grows the pattern to fit it.
                                  session.setSequencerSteps(mainID: mainID, rowID: row.id, steps: idx, on: on, velocity: session.noteVelocity, live: true)
                              } else {
@@ -799,15 +828,19 @@ struct BeatSequencerView: View {
                          onTakeBack: { session.cancelLiveEdit() })
             // The lit steps flash as the playhead plays them (only where the lane plays its steps).
             .overlay {
-                if let span, let ticks {
-                    StepRowPlayhead(position: clock.position, ticks: ticks, spanStart: span.start, view: view, color: paint.text)
+                if let span {
+                    BeatLaneHops(position: clock.position, steps: liveSteps, starts: starts, view: view,
+                                 settings: playSettings, ticks: ticks, meta: playRow.seqLane?.meta ?? [:],
+                                 delayMs: playRow.playback.delayMs, span: span, color: color, paint: paint)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
-                } else if let span {
-                    BeatLaneHops(position: clock.position, steps: steps, view: view, settings: s, span: span, color: color, paint: paint)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+                    if let ticks {
+                        StepRowPlayhead(position: clock.position, ticks: ticks, spanStart: span.start, view: view, color: paint.text)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
                 }
+            }
             }
         }
     }
@@ -817,22 +850,39 @@ struct BeatSequencerView: View {
         let span = hopSpan
         let lane = row.seqLane
         return StepRender.ticks(rowSteps: s.steps, row: lane?.row ?? BeatRowSettings(), meta: lane?.meta ?? [:],
-                                pattern: BeatGrid.renderSettings(s, keyShift: 0), length: span.end - span.start, seed: StepRender.seed(row.id))
+                                pattern: BeatGrid.renderSettings(s, keyShift: 0),
+                                length: max(span.end - span.start, s.patternLengthBeats), seed: StepRender.seed(row.id))
     }
 
     /// A lane (or subrow) in any mode but On/Off: its values as bars, dots or names.
-    private func valueKeys(_ row: Track, mode: StepEditMode, steps: [BeatStep], settings s: BeatSequencer, available: CGFloat,
+    private func valueKeys(_ row: Track, mode: StepEditMode, settings s: BeatSequencer, available: CGFloat,
                            height: CGFloat, color: Color, paint: BeatPaint) -> some View {
-        let values = session.project.stepValues(row.id, mode: mode)
-        let lit = steps.map(\.on)
         let st = session.stepSeq
         return BeatScrolled(scroll: scroll, available: available) { view in
-            StepValueKeys(mode: mode, values: values, lit: lit, view: view, patternSteps: Project.rowSteps(row.seqLane, s),
+            BeatEdited(gesture: session.gesture) {
+                let current = session.project.track(mainID)?.sequencer ?? s
+                let liveRow = session.project.track(row.id) ?? row
+                let values = session.project.stepValues(row.id, mode: mode)
+                let lit = laneSteps(liveRow, settings: current).map(\.on)
+                let length = (mode == .loopStart || mode == .loopEnd) ? (liveRow.seqLane?.row?.length ?? current.steps)
+                    : Project.rowSteps(liveRow.seqLane, current)
+                StepValueKeys(mode: mode, values: values, lit: lit, view: view, patternSteps: length,
                           color: color, paint: paint, fingers: scroll, height: height,
-                          onSet: { v in session.setStepValues(mainID: mainID, rowID: row.id, mode: mode, v, live: true) },
+                          onSet: { v in
+                              let active = v.filter { $0.value != 0 }.map(\.key)
+                              let rowCount = Project.rowSteps(session.project.track(row.id)?.seqLane,
+                                                              session.project.track(mainID)?.sequencer ?? current)
+                              if mode == .onOff, let last = active.max(), last >= rowCount {
+                                  session.setSequencerSteps(mainID: mainID, rowID: row.id, steps: active, on: true,
+                                                            velocity: session.noteVelocity, live: true)
+                              } else {
+                                  session.setStepValues(mainID: mainID, rowID: row.id, mode: mode, v, live: true)
+                              }
+                          },
                           onEnd: { label in session.commitSequencerGesture(label) },
                           onTakeBack: { session.cancelLiveEdit() },
                           onPick: { k in st.pick(row.id, [k]) })
+            }
         }
     }
 
@@ -941,14 +991,13 @@ struct BeatSequencerView: View {
     private func subrows(_ row: Track, settings s: BeatSequencer, available: CGFloat, paint: BeatPaint) -> some View {
         let modes = row.seqLane?.subrows ?? []
         let color = row.color.color
-        let steps = laneSteps(row, settings: s)
         let spare = StepEditMode.subrowModes.filter { !modes.contains($0) }
         return VStack(spacing: 0) {
             ForEach(modes) { m in
                 HStack(spacing: 0) {
                     subrowHeader(row, mode: m, shown: modes)
                         .frame(width: Self.headerWidth, height: Self.subrowHeight)
-                    valueKeys(row, mode: m, steps: steps, settings: s, available: available, height: Self.subrowHeight, color: color, paint: paint)
+                    valueKeys(row, mode: m, settings: s, available: available, height: Self.subrowHeight, color: color, paint: paint)
                         .frame(width: available, height: Self.subrowHeight)
                         .clipped()
                         .accessibilityElement(children: .contain)
@@ -1107,11 +1156,16 @@ struct BeatSequencerView: View {
             .padding(.leading, 4).padding(.trailing, 10)
             .frame(width: Self.headerWidth, height: Self.autoRowHeight)
             BeatScrolled(scroll: scroll, available: available) { view in
-                StepAutoKeys(values: a.values, slides: a.slides, view: view, patternSteps: n, color: color, paint: paint, fingers: scroll,
+                BeatEdited(gesture: session.gesture) {
+                    let current = session.project.track(mainID)?.sequencer ?? s
+                    let latest = current.autoRows?.first(where: { $0.id == a.id }) ?? a
+                    StepAutoKeys(values: latest.values, slides: latest.slides, view: view, patternSteps: latest.row.length ?? current.steps,
+                                 color: color, paint: paint, fingers: scroll,
                              height: Self.autoRowHeight,
                              onSet: { v in session.setAutoValues(mainID: mainID, rowID: a.id, v, live: true) },
                              onEnd: { session.commitSequencerGesture("Automation") },
                              onTakeBack: { session.cancelLiveEdit() })
+                }
             }
             .frame(width: available, height: Self.autoRowHeight)
             .clipped()
@@ -1257,14 +1311,14 @@ struct BeatSequencerView: View {
         rows.first { $0.id == session.selectedChannelID } ?? rows.first
     }
 
-    /// The one shared velocity lane, docked under the lanes: the picked lane's velocities in its
-    /// colour. "Unlit steps too" draws every step, so a step can be given its velocity before it
-    /// lights. The chevron folds it down to its title.
+    /// The one shared step-value editor, docked under the lanes in the picked track's colour.
+    /// Its menu chooses an actual edit mode without changing the upper grid. Velocity keeps its
+    /// original bars and optional waiting-velocity edit; every other mode reuses the live value keys.
     private func velocityLane(_ row: Track, settings s: BeatSequencer, available: CGFloat, paint: BeatPaint) -> some View {
         let color = row.color.color
-        let steps = laneSteps(row, settings: s)
         let st = session.stepSeq
         let open = st.velocityOpen
+        let mode = st.sharedEditMode
         return HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
@@ -1275,16 +1329,38 @@ struct BeatSequencerView: View {
                             .frame(width: 24, height: 28).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(open ? "Fold the velocity lane" : "Open the velocity lane")
-                    Image(systemName: StepEditMode.velocity.icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(color).frame(width: 22)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("Velocity").font(.system(size: 14, weight: .medium)).foregroundStyle(palette.textPrimary)
-                        Text(row.name).font(.system(size: 11)).foregroundStyle(palette.textSecondary).lineLimit(1)
+                    .accessibilityLabel(open ? "Fold the step value lane" : "Open the step value lane")
+                    Menu {
+                        ForEach(StepEditMode.allCases) { choice in
+                            Button {
+                                st.sharedEditMode = choice
+                                st.velocityOpen = true
+                            } label: {
+                                if choice == mode { MenuCheckedLabel(choice.title) }
+                                else { Label(choice.title, systemImage: choice.icon) }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: mode.icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(color).frame(width: 22)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(mode.title).font(.system(size: 14, weight: .medium)).foregroundStyle(palette.textPrimary)
+                                    .lineLimit(1)
+                                Text(row.name).font(.system(size: 11)).foregroundStyle(palette.textSecondary).lineLimit(1)
+                            }
+                            Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(palette.textSecondary)
+                        }
+                        .padding(.trailing, 8)
+                        .frame(minHeight: 28)
+                        .contentShape(Rectangle())
                     }
+                    .help("Choose the parameter to edit or randomize")
+                    .accessibilityLabel("Step value edit mode")
+                    .accessibilityValue(mode.title)
                 }
                 if open {
                     HStack(spacing: 6) {
-                        Button { session.randomizeSequencerVelocities(mainID: mainID, rowID: row.id) } label: {
+                        Button { session.randomizeSharedEditor(mainID: mainID, rowID: row.id, mode: mode) } label: {
                             Image(systemName: "die.face.5").font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(palette.textPrimary)
                                 .frame(width: 36, height: 30)
@@ -1292,14 +1368,16 @@ struct BeatSequencerView: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .help("Randomize velocities")
-                        .accessibilityLabel("Randomize \(row.name)'s velocities")
-                        Toggle(isOn: Binding(get: { st.velocityInactive }, set: { st.velocityInactive = $0 })) {
-                            Text("Unlit steps too").font(.system(size: 11, weight: .semibold)).foregroundStyle(palette.textPrimary)
+                        .help("Randomize \(mode.title)")
+                        .accessibilityLabel("Randomize \(row.name)'s \(mode.title)")
+                        if mode == .velocity {
+                            Toggle(isOn: Binding(get: { st.velocityInactive }, set: { st.velocityInactive = $0 })) {
+                                Text("Unlit steps too").font(.system(size: 11, weight: .semibold)).foregroundStyle(palette.textPrimary)
+                            }
+                            .toggleStyle(.button)
+                            .tint(palette.accent)
+                            .help("Set the velocity of steps that are not lit yet")
                         }
-                        .toggleStyle(.button)
-                        .tint(palette.accent)
-                        .help("Set the velocity of steps that are not lit yet")
                     }
                     .padding(.leading, 30)
                 }
@@ -1308,16 +1386,22 @@ struct BeatSequencerView: View {
             .frame(width: Self.headerWidth, alignment: .leading)
             if open {
                 Group {
-                    if st.velocityInactive {
-                        unlitVelocityKeys(row, steps: steps, settings: s, available: available, color: color, paint: paint)
+                    if mode == .velocity {
+                        if st.velocityInactive {
+                            unlitVelocityKeys(row, settings: s, available: available, color: color, paint: paint)
+                        } else {
+                            velocityKeys(row, settings: s, available: available, color: color, paint: paint)
+                        }
                     } else {
-                        velocityKeys(row, steps: steps, settings: s, available: available, color: color, paint: paint)
+                        valueKeys(row, mode: mode, settings: s, available: available, height: Self.velocityHeight - 12,
+                                  color: color, paint: paint)
                     }
                 }
+                .id("\(row.id.uuidString)/\(mode.rawValue)")
                 .frame(width: available, height: Self.velocityHeight - 12)
                 .clipped()
-                .accessibilityElement()
-                .accessibilityLabel("\(row.name) velocities")
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("\(row.name) \(mode.title)")
             }
             Spacer(minLength: 0)
         }
@@ -1328,29 +1412,40 @@ struct BeatSequencerView: View {
 
     /// Every step's velocity: a lit step's own, an unlit step's waiting velocity (or the velocity
     /// new steps get), drawn fainter.
-    private func unlitVelocityKeys(_ row: Track, steps: [BeatStep], settings s: BeatSequencer, available: CGFloat,
+    private func unlitVelocityKeys(_ row: Track, settings s: BeatSequencer, available: CGFloat,
                                    color: Color, paint: BeatPaint) -> some View {
-        let meta = row.seqLane?.meta ?? [:]
-        let fallback = session.noteVelocity
-        let values: [Int?] = steps.enumerated().map { i, st in st.on ? st.velocity : (meta[i]?.pendingVelocity ?? fallback) }
         return BeatScrolled(scroll: scroll, available: available) { view in
-            StepValueKeys(mode: .velocity, values: values, lit: steps.map(\.on), view: view, patternSteps: Project.rowSteps(row.seqLane, s),
+            BeatEdited(gesture: session.gesture) {
+                let current = session.project.track(mainID)?.sequencer ?? s
+                let liveRow = session.project.track(row.id) ?? row
+                let liveSteps = laneSteps(liveRow, settings: current)
+                let meta = liveRow.seqLane?.meta ?? [:]
+                let fallback = session.noteVelocity
+                let values: [Int?] = liveSteps.enumerated().map { i, st in st.on ? st.velocity : (meta[i]?.pendingVelocity ?? fallback) }
+                StepValueKeys(mode: .velocity, values: values, lit: liveSteps.map(\.on), view: view,
+                              patternSteps: Project.rowSteps(liveRow.seqLane, current),
                           color: color, paint: paint, fingers: scroll, height: Self.velocityHeight - 12, editsUnlit: true,
                           onSet: { v in session.setStepValues(mainID: mainID, rowID: row.id, mode: .velocity, v, live: true) },
                           onEnd: { _ in session.commitSequencerGesture("Step velocity") },
                           onTakeBack: { session.cancelLiveEdit() })
+            }
         }
     }
 
     /// The velocity bars: with the ruler and the keys, the only part a sideways scroll redraws.
-    private func velocityKeys(_ row: Track, steps: [BeatStep], settings s: BeatSequencer, available: CGFloat,
+    private func velocityKeys(_ row: Track, settings s: BeatSequencer, available: CGFloat,
                               color: Color, paint: BeatPaint) -> some View {
         BeatScrolled(scroll: scroll, available: available) { view in
-            BeatVelocityKeys(steps: steps, view: view, patternSteps: s.steps, height: Self.velocityHeight - 12,
+            BeatEdited(gesture: session.gesture) {
+                let current = session.project.track(mainID)?.sequencer ?? s
+                let liveRow = session.project.track(row.id) ?? row
+                BeatVelocityKeys(steps: laneSteps(liveRow, settings: current), view: view,
+                                 patternSteps: Project.rowSteps(liveRow.seqLane, current), height: Self.velocityHeight - 12,
                              color: color, paint: paint, fingers: scroll,
                              onSet: { values in session.setSequencerVelocities(mainID: mainID, rowID: row.id, values, live: true) },
                              onEnd: { session.commitSequencerGesture("Step velocity") },
                              onTakeBack: { session.cancelLiveEdit() })
+            }
         }
     }
 
@@ -1596,8 +1691,16 @@ struct BeatLaneKeys: View {
             for i in view.visibleSteps where steps.indices.contains(i) {
                 var ctx = ctx
                 if i >= patternSteps { ctx.opacity = 0.4 }
-                BeatLaneKeys.drawKey(ctx, rect: BeatLaneKeys.cellRect(step: i, view: view, height: size.height),
-                                     step: i < patternSteps ? steps[i] : BeatStep(), beatStart: i % max(1, group) == 0, color: color)
+                let rect = BeatLaneKeys.cellRect(step: i, view: view, height: size.height)
+                let key = i < patternSteps ? steps[i] : BeatStep()
+                BeatLaneKeys.drawKey(ctx, rect: rect, step: key, beatStart: i % max(1, group) == 0, color: color)
+                if case .repeats(_, let selected)? = mode, selected == i, key.on {
+                    // A live count on the dragged note; narrower cells retain the segmented mark.
+                    if rect.width >= 12 {
+                        ctx.draw(Text("\(key.repeats)").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(paint.text),
+                                 at: CGPoint(x: rect.midX, y: rect.midY), anchor: .center)
+                    }
+                }
             }
         }
         .contentShape(Rectangle())
@@ -1611,7 +1714,8 @@ struct BeatLaneKeys: View {
                 }
                 .onEnded { g in
                     guard pressGate.end(g.startLocation) else { return }
-                    if takenBack || twoFingers { takenBack = false; mode = nil; touched = []; return }
+                    if twoFingers && !takenBack { takeBack() }
+                    if takenBack { takenBack = false; mode = nil; touched = []; return }
                     ended(g)
                 }
         )
@@ -1645,14 +1749,12 @@ struct BeatLaneKeys: View {
         if st.repeats > 1 {
             // The repeats: that many slices down the cell, like a roll.
             let n = min(BeatGrid.maxRepeats, st.repeats)
-            let gap: CGFloat = 2
-            let h = (rect.height - gap * CGFloat(n - 1)) / CGFloat(n)
-            guard h >= 1 else { return }
+            let layout = BeatGrid.repeatSlices(height: rect.height, count: n)
             var cut = ctx
             cut.blendMode = .destinationOut
             for d in 1..<n {
-                let y = rect.minY + CGFloat(d) * h + CGFloat(d - 1) * gap
-                cut.fill(Path(CGRect(x: rect.minX, y: y, width: rect.width, height: gap)), with: .color(.black))
+                let y = rect.minY + CGFloat(d) * layout.height + CGFloat(d - 1) * layout.gap
+                cut.fill(Path(CGRect(x: rect.minX, y: y, width: rect.width, height: layout.gap)), with: .color(.black))
             }
         }
     }
@@ -1728,38 +1830,67 @@ struct BeatLaneKeys: View {
 
 // MARK: - Hops
 
-/// The lit keys the playhead just played, each flashing bright and settling back (BeatHop: up in
-/// 80 ms, down by 260 ms, in time with the sound, swing included). Drawn over the lane's cells in
-/// one small Canvas; nothing moves, so Reduce Motion sees the same flash. Only this Canvas watches
-/// the song position, and only while playing does it draw anything.
+/// The playing keys lift briefly up out of their wells and settle back (BeatHop, 260 ms).
+/// Driven by the existing transport clock and scheduled note onsets, not a timer or a
+/// layout animation; Reduce Motion replaces the jump with an in-place flash.
 struct BeatLaneHops: View {
     @ObservedObject var position: TransportPositionBox
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let steps: [BeatStep]
+    let starts: BeatHop.Starts
     let view: BeatViewport
     let settings: BeatSequencer
+    let ticks: [StepRender.Tick]?
+    let meta: [Int: BeatStepMeta]
+    let delayMs: Double
     let span: (start: Double, end: Double)
     let color: Color
     let paint: BeatPaint
 
-    /// The steps lit up now, and how long ago each played (none while stopped).
     private func hopping(_ t: TransportTelemetry) -> [(step: Int, ago: Double)] {
-        let s = settings
-        guard t.playing,
-              let at = BeatGrid.position(songBeat: t.positionBeats, start: span.start, end: span.end,
-                                         steps: s.steps, stepBeats: s.playedStepBeats) else { return [] }
-        return BeatHop.hops(at: at, sinceStart: t.positionBeats - span.start, steps: s.steps, stepBeats: s.playedStepBeats,
-                            swing: s.activeSwing, tempo: t.tempo, lit: { i in steps.indices.contains(i) && steps[i].on })
+        let s = settings, relative = t.positionBeats - span.start
+        guard t.playing, relative >= 0, t.positionBeats < span.end else { return [] }
+        // The track's Inspector Delay is added by MidiPlan after its swing law.
+        let beat = relative - delayMs / 1000 * t.tempo / 60
+        if let ticks {
+            return BeatHop.scheduled(at: beat, length: max(span.end - span.start, s.patternLengthBeats),
+                                     ticks: ticks, meta: meta, pattern: BeatGrid.renderSettings(s, keyShift: 0),
+                                     tempo: t.tempo, starts: starts)
+        }
+        return BeatHop.scheduled(at: beat, steps: s.steps, stepBeats: s.playedStepBeats,
+                                 swing: s.activeSwing, tempo: t.tempo, spanStart: span.start, starts: starts)
     }
 
     var body: some View {
         let hops = hopping(position.value)
         Canvas { ctx, size in
-            for hop in hops where view.visibleSteps.contains(hop.step) {
+            for hop in hops where view.visibleSteps.contains(hop.step) && steps.indices.contains(hop.step) && steps[hop.step].on {
                 let lift = BeatHop.lift(hop.ago)
                 guard lift > 0.001 else { continue }
                 let rect = BeatLaneKeys.cellRect(step: hop.step, view: view, height: size.height)
                 let corner = min(4, rect.width / 4)
-                ctx.fill(Path(roundedRect: rect, cornerRadius: corner), with: .color(Color.white.opacity(0.45 * lift)))
+                if reduceMotion {
+                    ctx.fill(Path(roundedRect: rect, cornerRadius: corner), with: .color(Color.white.opacity(0.45 * lift)))
+                    continue
+                }
+                // Cover the original key before drawing its raised copy. The old shape must
+                // not leave a ghost beneath the jumping one; only the unlit well remains.
+                ctx.fill(Path(roundedRect: rect, cornerRadius: corner), with: .color(paint.well))
+                BeatLaneKeys.drawKey(ctx, rect: rect, step: BeatStep(),
+                                     beatStart: hop.step % max(1, settings.stepGroup ?? 4) == 0, color: color)
+                let rise = min(rect.minY, CGFloat(BeatHop.maxLift * lift))
+                let lifted = CGRect(x: rect.minX, y: rect.minY - rise, width: rect.width,
+                                    height: max(2, rect.height - 2 * CGFloat(lift)))
+                // A local layer isolates destinationOut repeat divisions from the well.
+                ctx.drawLayer { layer in
+                    BeatLaneKeys.drawKey(layer, rect: lifted, step: steps[hop.step], beatStart: false,
+                                         color: color.lighter(0.10 * lift))
+                }
+                if steps[hop.step].repeats > 1 && lifted.width >= 12 {
+                    ctx.draw(Text("\(steps[hop.step].repeats)")
+                        .font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(paint.text),
+                        at: CGPoint(x: lifted.midX, y: lifted.midY), anchor: .center)
+                }
             }
         }
     }
@@ -1820,7 +1951,8 @@ struct BeatVelocityKeys: View {
                 }
                 .onEnded { pressStep in
                     guard pressGate.end(pressStep.startLocation) else { return }
-                    if !takenBack && !twoFingers && changed { onEnd() }
+                    if twoFingers && !takenBack { takeBack() }
+                    if !takenBack && changed { onEnd() }
                     takenBack = false; changed = false; last = nil
                 }
         )

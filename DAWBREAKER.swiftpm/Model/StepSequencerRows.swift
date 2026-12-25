@@ -342,7 +342,7 @@ enum StepEdit {
         case .offset: return Int(((cell.start - Double(i) * step) / step * 100).rounded())
         case .tie: return isTied(cells, notes: notes, i) ? 1 : 0
         case .skip: return m?.skip == true ? 1 : 0
-        case .loopStart: return row.loopStart == i ? 1 : 0
+        case .loopStart: return (row.loopStart ?? 0) == i ? 1 : 0
         case .loopEnd: return (row.loopEnd ?? (row.length ?? patternSteps) - 1) == i ? 1 : 0
         case .rate: return m?.rate.flatMap { r in StepRate.all.firstIndex(of: r).map { $0 + 1 } } ?? 0
         case .condition: return m?.condition.flatMap { c in StepCondition.all.firstIndex(of: c) } ?? 0
@@ -446,9 +446,13 @@ enum StepEdit {
     // MARK: Whole-row edits
 
     /// The raw values of steps `0..<count` in `mode` (nil where a step has none).
-    static func values(_ mode: StepEditMode, notes: [MidiNote], meta: [Int: BeatStepMeta], row: BeatRowSettings, count: Int) -> [Int?] {
+    static func values(_ mode: StepEditMode, notes: [MidiNote], meta: [Int: BeatStepMeta], row: BeatRowSettings, count: Int,
+                       patternSteps: Int? = nil) -> [Int?] {
         let cells = BeatGrid.cells(notes, count: count)
-        return (0..<count).map { value(mode, step: $0, cells: cells, notes: notes, meta: meta, row: row, patternSteps: count) }
+        // Display capacity and logical length differ in the editor: its 64 visible slots do
+        // not move the default Loop End of a 16/32-step pattern.
+        return (0..<count).map { value(mode, step: $0, cells: cells, notes: notes, meta: meta, row: row,
+                                       patternSteps: patternSteps ?? count) }
     }
 
     /// Several steps at once: `values` (step → raw value). The ramp tool and multi-selection edits.
@@ -620,6 +624,21 @@ enum StepEdit {
         let now = values(mode, notes: notes, meta: meta, row: row, count: count)
         var target: [Int: Int] = [:]
         let p = min(1, max(0, probability))
+        // Loop bounds are single markers, not per-step switches. Pick one legal location
+        // (prefer a different one) rather than overwriting the marker repeatedly as the
+        // per-step randomizer walks the row. Preserve the opposite bound.
+        if mode == .loopStart || mode == .loopEnd {
+            let last = max(0, min(count, row.length ?? count) - 1)
+            let current = mode == .loopStart ? (row.loopStart ?? 0) : (row.loopEnd ?? last)
+            let valid = Array(Set(steps.filter { i in
+                i >= 0 && i < count && i <= last &&
+                (mode == .loopStart ? i <= (row.loopEnd ?? last) : i >= (row.loopStart ?? 0))
+            })).sorted()
+            let choices = valid.filter { $0 != current }
+            guard rng.unit() < p, !choices.isEmpty else { return (notes, meta, row) }
+            let i = choices[min(choices.count - 1, Int(rng.unit() * Double(choices.count)))]
+            return set(mode, step: i, value: 1, notes: notes, meta: meta, row: row, count: count, pitch: pitch, velocity: velocity)
+        }
         for i in steps where i >= 0 && i < count {
             if mode == .onOff || mode == .tie || mode == .skip {
                 target[i] = rng.unit() < p ? 1 : 0

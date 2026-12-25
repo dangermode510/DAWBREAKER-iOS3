@@ -56,7 +56,8 @@ final class PrismFaceLive {
         var held = shown?.held ?? -120
         if peakDB >= held || now - heldAt > 1.5 { held = peakDB; heldAt = now }
         let moves = processor.mailbox.readDynamicGains().enumerated().map { s, g in patch.bands[s].used && patch.bands[s].dynamic ? Double(g) : 0 }
-        let r = PrismFaceReading(pre: preDB, post: postDB, moves: moves, peak: peakDB, held: held)
+        let levels = processor.mailbox.readLevels().map(Double.init)
+        let r = PrismFaceReading(pre: preDB, post: postDB, moves: moves, peak: peakDB, held: held, detectorLevels: levels)
         shown = r
         return r
     }

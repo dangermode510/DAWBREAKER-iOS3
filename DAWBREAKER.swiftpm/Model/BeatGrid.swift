@@ -498,6 +498,96 @@ enum BeatHop {
         return 1 - u * u * (3 - 2 * u)
     }
 
+    /// Actual note starts, indexed by the original step, in fractions of the grid note.
+    /// Chord notes at a shared onset become one hit. Chance is decided by MidiTrackPlayer;
+    /// without a played-note readback, never depict a probabilistic note as a confirmed hit.
+    struct Starts {
+        let byStep: [[Double]]
+        let earliest: Double
+        let latest: Double
+
+        init(notes: [MidiNote], count: Int) {
+            let cells = BeatGrid.cells(notes, count: count)
+            let byID = Dictionary(notes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            byStep = cells.enumerated().map { i, c in
+                Array(Set(c.noteIDs.compactMap { id -> Double? in
+                    guard let n = byID[id], !n.isMuted, (n.chance ?? 1) >= 1, n.velocity > 0 else { return nil }
+                    return (n.startBeats - Double(i) * BeatGrid.step) / BeatGrid.step
+                })).sorted()
+            }
+            let offsets = byStep.flatMap { $0 }
+            earliest = min(0, offsets.min() ?? 0)
+            latest = max(0, offsets.max() ?? 0)
+        }
+    }
+
+    /// The plain looping region's real onsets, including offset, repeats, half time and swing.
+    /// One step can have several onsets; display its strongest current hop, never a second
+    /// overlaid key, so fast rolls overlap gracefully. No UI frame scans the whole pattern.
+    static func scheduled(at beat: Double, steps: Int, stepBeats: Double, swing: Double, tempo: Double,
+                          spanStart: Double = 0, starts: Starts) -> [(step: Int, ago: Double)] {
+        guard beat >= 0, steps > 0, stepBeats > 0, tempo > 0, starts.byStep.count >= steps else { return [] }
+        let reach = duration * tempo / 60
+        let pattern = Double(steps) * stepBeats
+        let first = max(0, Int(floor((beat - reach) / stepBeats - starts.latest - 0.5)) - 1)
+        let last = max(first, Int(ceil(beat / stepBeats - starts.earliest)) + 1)
+        var strongest: [Int: Double] = [:]
+        for raw in first...last {
+            let i = raw % steps, loop = raw / steps
+            for offset in starts.byStep[i] {
+                let local = (Double(i) + offset) * stepBeats
+                guard local >= 0, local < pattern else { continue }
+                let songBeat = spanStart + Double(loop) * pattern + local
+                let on = GrooveSwing.warp(songBeat, amount: swing, step: stepBeats) - spanStart
+                remember(i, age: beat - on, tempo: tempo, in: &strongest)
+            }
+        }
+        return ordered(strongest)
+    }
+
+    private static let longestTick = StepRate.all.map(\.beats).max() ?? 6
+
+    /// The advanced renderer's real onsets: use the same ordered row ticks and conditions,
+    /// scale offsets/repeats to each tick's rate, then apply the same swing law. Binary search
+    /// confines each display frame to the recent window rather than the whole song.
+    static func scheduled(at beat: Double, length: Double, ticks: [StepRender.Tick], meta: [Int: BeatStepMeta],
+                          pattern: StepPatternSettings, tempo: Double, starts: Starts) -> [(step: Int, ago: Double)] {
+        guard beat >= 0, beat < length, tempo > 0, let final = ticks.last else { return [] }
+        let reach = duration * tempo / 60
+        let back = reach + starts.latest * longestTick + max(0, pattern.swingStep) * 0.5
+        let ahead = -starts.earliest * longestTick
+        let passes = final.pass + 1
+        var lo = 0, hi = ticks.count
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if ticks[mid].beat < beat - back { lo = mid + 1 } else { hi = mid }
+        }
+        var strongest: [Int: Double] = [:]
+        for tk in ticks[lo...] {
+            if tk.beat > beat + ahead { break }
+            guard starts.byStep.indices.contains(tk.step), meta[tk.step]?.skip != true else { continue }
+            if let condition = meta[tk.step]?.condition, !condition.plays(pass: tk.pass, passes: passes) { continue }
+            for offset in starts.byStep[tk.step] {
+                let raw = tk.beat + offset * tk.length
+                guard raw >= -1e-9, raw < length - 1e-9 else { continue }
+                let on = GrooveSwing.warp(max(0, raw), amount: pattern.swing, step: pattern.swingStep)
+                remember(tk.step, age: beat - on, tempo: tempo, in: &strongest)
+            }
+        }
+        return ordered(strongest)
+    }
+
+    private static func remember(_ i: Int, age: Double, tempo: Double, in strongest: inout [Int: Double]) {
+        let ago = age * 60 / tempo
+        guard ago >= 0, ago < duration else { return }
+        if strongest[i].map({ lift($0) > lift(ago) }) == true { return }
+        strongest[i] = ago
+    }
+
+    private static func ordered(_ strongest: [Int: Double]) -> [(step: Int, ago: Double)] {
+        strongest.map { (step: $0.key, ago: $0.value) }.sorted { $0.ago < $1.ago }
+    }
+
     /// The steps hopping now, and how long ago each played (seconds). `at`: where the song is
     /// in the looping pattern, in steps (BeatGrid.position); `sinceStart`: beats since the loop
     /// began, so a step from before the playhead got there never hops; `swing`: the played swing.
@@ -640,6 +730,15 @@ enum BeatGrid {
     }
 
     static let maxRepeats = 16
+
+    /// Layout of the note-repeat divisions on a cell (used by the touch-edit Canvas).
+    /// At many repeats or small lane heights, shrink the gaps instead of hiding the roll.
+    static func repeatSlices(height: CGFloat, count: Int) -> (height: CGFloat, gap: CGFloat) {
+        let n = CGFloat(min(max(count, 1), maxRepeats))
+        let h = max(0, height)
+        let gap = min(2, h / (2 * n))
+        return ((h - gap * (n - 1)) / n, gap)
+    }
 
     /// The number of repeats a pull of `pull` points down on a step gives (up takes them away).
     static func repeats(startingAt start: Int, pull: Double, pointsPerRepeat: Double = 14) -> Int {

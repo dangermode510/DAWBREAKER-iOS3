@@ -824,7 +824,10 @@ func prismParams() -> TestParams {
         a("prismeq.\(n).dyn", 0, 1, 0, "on"); a("prismeq.\(n).spec", 0, 1, 0, "on"); a("prismeq.\(n).solo", 0, 1, 0, "on")
         a("prismeq.\(n).range", -30, 30, -3, "dB"); a("prismeq.\(n).thresh", -80, 0, -26, "dB")
         a("prismeq.\(n).attack", 0, 100, 50, "ms"); a("prismeq.\(n).release", 0, 100, 50, "ms"); a("prismeq.\(n).dens", 0, 100, 68, "%")
-        for f in ["key", "auto", "free", "tilt", "reson"] { a("prismeq.\(n).\(f)", 0, 1, 0, "on") }
+        for f in ["key", "auto", "tilt", "reson"] { a("prismeq.\(n).\(f)", 0, 1, 0, "on") }
+        a("prismeq.\(n).free", 0, 1, 0, "", names: ["Band", "Free"])
+        a("prismeq.\(n).low", 10, 30_000, 20, "Hz", log: true)
+        a("prismeq.\(n).high", 10, 30_000, 20_000, "Hz", log: true)
     }
     a("prismeq.output", -24, 24, 0, "dB"); a("prismeq.scale", 0, 200, 100, "%"); a("prismeq.pan", -1, 1, 0, "")
     a("prismeq.analyzer", 0, 3, 2, "", names: ["OFF", "PRE", "POST", "PRE + POST"]); a("prismeq.view", 0, 5, 2, "", names: ["3", "6", "12", "24", "30", "36"])
@@ -847,7 +850,8 @@ do {
         case 2: return hz.map { biquadDB(6, f, q, g, $0) }
         default: return hz.map { biquadDB(2, f, q, g, $0) }
         }
-    }, live: { PrismFaceReading(pre: post, post: post, moves: [Double](repeating: 0, count: 24), peak: -9, held: -6) })
+    }, live: { PrismFaceReading(pre: post, post: post, moves: [Double](repeating: 0, count: 24), peak: -9, held: -6,
+                                 detectorLevels: [-120, -16] + [Double](repeating: -120, count: 22)) })
     let d = PrismFace(maths: maths), e = NativeFaceEngine(design: d)
     e.reduceMotion = true
     var time = 0.0
@@ -891,6 +895,58 @@ do {
               "PRISM EQ: pressing the top of the threshold slider sets a high threshold")
         _ = e.release(CGPoint(x: r.midX, y: r.minY + 12), size: face, p: p)
     }
+    // Direct range drag begins and ends a single edit and never writes gain or frequency.
+    let dynScene = e.scene(face, p)
+    check(e.menuKeys(face, p).contains { $0.kind == .choice("prismeq.2.free") },
+          "PRISM EQ: Band / Free selector is available in the dynamic HUD")
+    check(d.hud(1, p).side?.detectorDB == -16, "PRISM EQ: threshold uses the detector level")
+    if let handle = dynScene.graphHandles.first(where: { $0.parameter == "prismeq.2.range" }) {
+        time += 1
+        let start = handle.at, end = CGPoint(x: start.x + 20, y: start.y + 40)
+        check(e.press(start, size: face, p: p, time: time) == [.begin("prismeq.2.range")],
+              "PRISM EQ: range triangle grabs its own parameter")
+        let ev = e.move(end, size: face, p: p)
+        check(ev.contains { if case .setValue("prismeq.2.range", let value) = $0 { return value < -3 }; return false },
+              "PRISM EQ: pull down increases dynamic cut; horizontal motion does not edit frequency")
+        check(e.release(end, size: face, p: p) == [.end("prismeq.2.range")], "PRISM EQ: range undo transaction ends")
+    } else { check(false, "PRISM EQ: range triangle is drawn") }
+    check(dynScene.graphHandles.allSatisfy { !$0.parameter.hasSuffix(".low") && !$0.parameter.hasSuffix(".high") },
+          "PRISM EQ: detector handles hidden in Band mode")
+    p.p["prismeq.2.free"]!.v = 1
+    p.p["prismeq.2.low"]!.v = 200
+    p.p["prismeq.2.high"]!.v = 3000
+    let freeScene = e.scene(face, p)
+    save("PRISM-EQ-free")
+    save("PRISM-EQ-free-compact", CGSize(width: 667, height: 375))
+    _ = e.scene(face, p)
+    let lowHandles = freeScene.graphHandles.filter { $0.parameter == "prismeq.2.low" }
+    if lowHandles.count == 2, let high = freeScene.graphHandles.first(where: { $0.parameter == "prismeq.2.high" }) {
+        let low = lowHandles[1], body = lowHandles[0]
+        time += 1
+        check(e.press(low.at, size: face, p: p, time: time) == [.begin("prismeq.2.low")], "PRISM EQ: low sidechain handle")
+        let lowMove = e.move(CGPoint(x: low.at.x + 60, y: low.at.y), size: face, p: p)
+        check(lowMove.contains { if case .setValue("prismeq.2.low", let v) = $0 { return v > 200 && v <= 3000 / 1.1 }; return false },
+              "PRISM EQ: low drag edits only detector low")
+        _ = e.release(low.at, size: face, p: p)
+        time += 1
+        check(e.press(high.at, size: face, p: p, time: time) == [.begin("prismeq.2.high")], "PRISM EQ: high sidechain handle")
+        let highMove = e.move(CGPoint(x: high.at.x - 10_000, y: high.at.y), size: face, p: p)
+        check(highMove.contains { if case .setValue("prismeq.2.high", let v) = $0 { return abs(v - 220) < 0.01 }; return false },
+              "PRISM EQ: high drag cannot cross the low cutoff")
+        _ = e.release(high.at, size: face, p: p)
+        time += 1
+        check(e.press(body.at, size: face, p: p, time: time) == [.begin("prismeq.2.low")], "PRISM EQ: range body grabs both cutoffs")
+        let both = e.move(CGPoint(x: body.at.x + 80, y: body.at.y), size: face, p: p)
+        check(both.contains { if case .setPair("prismeq.2.low", let a, "prismeq.2.high", let b) = $0 {
+            return a > 200 && b > 3000 && abs(b / a - 15) < 0.0001
+        }; return false }, "PRISM EQ: body shifts both cutoffs atomically by equal octaves")
+        let clamped = e.move(CGPoint(x: body.at.x + 10_000, y: body.at.y), size: face, p: p)
+        check(clamped.contains { if case .setPair("prismeq.2.low", let a, "prismeq.2.high", let b) = $0 {
+            return abs(b - 30_000) < 0.01 && abs(b / a - 15) < 0.0001
+        }; return false }, "PRISM EQ: whole detector range clamps without changing width")
+        check(e.cancel() == [.end("prismeq.2.low")], "PRISM EQ: cancelled direct drag closes the undo transaction")
+    } else { check(false, "PRISM EQ: Free shows low, high and range body targets") }
+    p.p["prismeq.2.free"]!.v = 0
     p.p["prismeq.2.spec"]!.v = 1
     _ = e.scene(face, p)
     check(e.hits.contains { if case .drag(let c, false, _) = $0.1 { return c.id == "prismeq.2.dens" }; return false }, "PRISM EQ: Spectral shows the density slider")

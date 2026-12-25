@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
+import UIKit
 
 // MARK: - Fader dock (V) — the approved narrow selected-channel fader
 //
@@ -92,23 +93,22 @@ struct FaderDock: View {
                     ImmersivePuck(channelID: channelID, live: live, size: 34)
                     Text(ImmersiveAxis.x.text(live.immersive.x)).font(.system(size: 8, weight: .semibold, design: .monospaced))
                         .foregroundStyle(Analog.engraving).frame(minWidth: 24)
+                } else if live.panMode == .stereoPan {
+                    // One stereo image: left/right moves its position, up/down changes its width.
+                    // The green arc tracks the actual left and right pan positions in the DSP.
+                    FaderStereoPan(
+                        pan: Binding(get: { live.pan }, set: { session.setPan(channelID, $0) }),
+                        width: Binding(get: { live.stereoWidth }, set: { session.setStereoWidth(channelID, $0) }),
+                        onBegin: { session.beginGesture() },
+                        onEnd: { session.endGesture(label: "Stereo Pan") }
+                    )
+                    .id(channelID)
                 } else {
                     ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
                               color: Color(red: 0.78, green: 0.78, blue: 0.76), size: CGFloat(HeaderMixKnobFit.standard),
                               onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
                               name: "Pan", arc: PanArc.green, format: { PanReadout.text($0 * 2 - 1) })
-                        // The pan ring: the knob's own value arc, green, from the top (centre) to
-                        // the pan position (it used to be a ring laid over the knob).
                     PanValueText(pan: live.pan, size: 8)
-                }
-                if live.panMode == .stereoPan && !live.immersivePlaced {
-                    // Pan Options › Stereo Pan: the spread of the stereo image, in its own box.
-                    ColorKnob(value: Binding(get: { live.stereoWidth }, set: { session.setStereoWidth(channelID, $0) }),
-                              color: Color(red: 0.78, green: 0.78, blue: 0.76), size: CGFloat(HeaderMixKnobFit.standard), bipolar: false,
-                              onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Spread") },
-                              defaultValue: 1, name: "Spread", arc: PanArc.green,
-                              format: { "\(Int(($0 * 100).rounded()))%" })
-                    Text("SPREAD").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving)
                 }
                 if live.kind == .audio || live.kind == .midi {
                     Button { session.select(channelID); session.toggleRecord() } label: {
@@ -196,11 +196,199 @@ struct DockFader: View {
     }
 }
 
-/// The green ring of a pan knob: the Fader dock's pan knob draws its value arc
-/// in this green, from 12 o'clock (centre) round to where the pan points, left or right, so how
-/// far it is panned reads at a glance. It is the knob's own arc (UI/VirtualKnob.swift).
+/// The Fader dock's pan knobs draw their actual value arc in this green. Balance fills from
+/// 12 o'clock to the pan position; Stereo Pan draws the two endpoints of its stereo image.
 enum PanArc {
     /// The knob turns ±135° from the top; the arc follows it.
     static func sweepDegrees(pan: Double) -> Double { min(max(pan, -1), 1) * 135 }
     static let green = Color(red: 0.30, green: 0.86, blue: 0.42)
+}
+
+// MARK: - Stereo Pan (position and spread in the same green ring)
+
+/// The ring shows the engine's two actual positions: MixerStrip pans each input side to
+/// clamp(pan - width) and clamp(pan + width). Neither the gesture nor drawing changes that law.
+enum FaderStereoPanArc {
+    static func clampedPan(_ pan: Double) -> Double { pan.isFinite ? min(max(pan, -1), 1) : 0 }
+    static func clampedWidth(_ width: Double) -> Double { width.isFinite ? min(max(width, 0), 1) : 1 }
+    static func normalized(_ pan: Double) -> Double { (clampedPan(pan) + 1) / 2 }
+
+    static func bounds(pan: Double, width: Double) -> ClosedRange<Double> {
+        let p = clampedPan(pan)
+        let w = clampedWidth(width)
+        return normalized(p - w)...normalized(p + w)
+    }
+}
+
+/// Pure incremental gesture math. Choose the dominant axis once, after the same dead zone as
+/// the other knobs. An incidental sideways movement therefore cannot pan a width adjustment.
+/// Each sample starts at the last one, so reversing from either limit responds immediately.
+struct FaderStereoPanDrag {
+    enum Axis { case position, spread }
+    enum Change: Equatable { case pan(Double), width(Double) }
+    private(set) var axis: Axis?
+    private var pan: Double
+    private var width: Double
+    private let slack: Double
+    private let travel: Double
+    private var previousX = 0.0
+    private var previousY = 0.0
+
+    init(pan: Double, width: Double, slack: Double = 6, travel: Double = 160) {
+        self.pan = FaderStereoPanArc.clampedPan(pan)
+        self.width = FaderStereoPanArc.clampedWidth(width)
+        self.slack = slack
+        self.travel = max(travel, 1)
+    }
+
+    mutating func move(x: Double, y: Double, fine: Bool = false) -> Change? {
+        if axis == nil {
+            guard max(abs(x), abs(y)) > slack else { return nil }
+            axis = abs(x) > abs(y) ? .position : .spread
+            // Count only the movement beyond breakaway, not the initial touch jitter.
+            previousX = x >= 0 ? slack : -slack
+            previousY = y >= 0 ? slack : -slack
+        }
+        let dx = x - previousX, dy = y - previousY
+        previousX = x; previousY = y
+        let gain = fine ? 0.2 : 1.0
+        switch axis {
+        case .position:
+            let next = min(max(pan + 2 * dx * gain / travel, -1), 1)
+            guard next != pan else { return nil }
+            pan = next
+            return .pan(pan)
+        case .spread:
+            let next = min(max(width - dy * gain / travel, 0), 1)
+            guard next != width else { return nil }
+            width = next
+            return .width(width)
+        case nil: return nil
+        }
+    }
+}
+
+private struct FaderStereoPan: View {
+    @Binding var pan: Double
+    @Binding var width: Double
+    let onBegin: () -> Void
+    let onEnd: () -> Void
+    @State private var drag: FaderStereoPanDrag?
+    @State private var touchStart: CGPoint?
+    @State private var lastTap = Date.distantPast
+
+    private let diameter = CGFloat(HeaderMixKnobFit.standard)
+    private var widthText: String { "\(Int((FaderStereoPanArc.clampedWidth(width) * 100).rounded()))%" }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            VirtualKnobDial(normalized: FaderStereoPanArc.normalized(pan), origin: 0.5,
+                            cap: Color(red: 0.78, green: 0.78, blue: 0.76), fill: PanArc.green,
+                            diameter: diameter, turning: drag?.axis != nil,
+                            stereoRange: FaderStereoPanArc.bounds(pan: pan, width: width))
+                .contentShape(Rectangle())
+                .cursorZone(.pan)
+                .gesture(gesture)
+
+            // Both values stay readable without an extra knob or a second row of controls.
+            HStack(spacing: 4) {
+                Text(PanReadout.text(pan))
+                Text(widthText)
+            }
+            .font(.system(size: 8, weight: .semibold, design: .monospaced))
+            .foregroundStyle(Analog.engraving)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(width: 56)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Stereo Pan")
+        .accessibilityValue("\(PanReadout.text(pan)), spread \(widthText)")
+        .accessibilityHint("Drag left or right to pan. Drag up to spread or down to narrow.")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: adjustPan(0.04)
+            case .decrement: adjustPan(-0.04)
+            @unknown default: break
+            }
+        }
+        .accessibilityAction(named: Text("Widen Stereo Image")) { adjustWidth(0.05) }
+        .accessibilityAction(named: Text("Narrow Stereo Image")) { adjustWidth(-0.05) }
+        .accessibilityAction(named: Text("Reset Stereo Pan")) { reset() }
+        .onDisappear {
+            close()
+            lastTap = .distantPast
+        }
+    }
+
+    private var gesture: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .onChanged { g in
+                // A new press after a system cancellation must finish the prior undo step.
+                if drag != nil, touchStart != g.startLocation { close() }
+                guard PressDown.grabMayStart(started: drag != nil) else { return }
+                if drag == nil {
+                    touchStart = g.startLocation
+                    drag = FaderStereoPanDrag(pan: pan, width: width, slack: Double(KnobTurn.slack))
+                    KnobTurnActivity.begin()
+                    ToolCursor.shared.controlGrabbed(.pan)
+                }
+                guard var turn = drag else { return }
+                let wasTurning = turn.axis != nil
+                let change = turn.move(x: Double(g.translation.width), y: Double(g.translation.height),
+                                       fine: KnobTurn.fineKeyDown)
+                drag = turn
+                if !wasTurning, turn.axis != nil {
+                    lastTap = .distantPast
+                    onBegin()
+                }
+                // Only the selected dimension updates its existing live project/engine value.
+                if let change {
+                    switch change {
+                    case .pan(let value): pan = value
+                    case .width(let value): width = value
+                    }
+                }
+            }
+            .onEnded { g in
+                guard drag != nil else { return }
+                let wasTurning = drag?.axis != nil
+                close()
+                guard !wasTurning else { return }
+                if OptionClick.claim() || g.time.timeIntervalSince(lastTap) < KnobTurn.doubleTapWindow {
+                    lastTap = .distantPast
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    reset()
+                } else {
+                    lastTap = g.time
+                }
+            }
+    }
+
+    private func close() {
+        guard let turn = drag else { return }
+        drag = nil
+        touchStart = nil
+        KnobTurnActivity.end()
+        if turn.axis != nil { onEnd() }
+    }
+
+    private func reset() {
+        onBegin()
+        pan = 0
+        width = 1
+        onEnd()
+    }
+
+    private func adjustPan(_ delta: Double) {
+        onBegin()
+        pan = min(max(pan + delta, -1), 1)
+        onEnd()
+    }
+
+    private func adjustWidth(_ delta: Double) {
+        onBegin()
+        width = min(max(width + delta, 0), 1)
+        onEnd()
+    }
 }

@@ -79,6 +79,8 @@ struct FaceScene {
     var scopeMode: Int = 0
     /// Keys the face drew itself (a suite face's own: `FaceDesign.tapLocal` gets the code).
     var localKeys: [(CGRect, Int)] = []
+    /// Independently draggable marks in a graph (not EQ gain/frequency nodes).
+    var graphHandles: [FaceGraphHandle] = []
     /// The suite's HUD card: the host keeps the scope's picture off it.
     var cover: CGRect? = nil
     /// The sound's colour in the scope on a face that is not a suite (nil: the suite's emerald);
@@ -299,6 +301,10 @@ struct FaceHUD: Hashable {
 /// a title with its value in the card's colour, a level slider with a dB scale down its left,
 /// rings beside it, or, when `wide` is there, the rings' values as numbers over that slider.
 struct FaceSide: Hashable {
+    /// When supplied, draw the measured detector level on the threshold track, independently of the thumb.
+    var detectorDB: Double? = nil
+    /// The detector controls may have a compact mode selector (Band / Free).
+    var modeMenu: String? = nil
     var title: String
     /// The value shown beside the title (the level slider's).
     var readout: String? = nil
@@ -385,12 +391,24 @@ extension FaceDesign {
     func settings(_ hud: Int?, _ p: FaceParams) -> [String] { [] }
 }
 
+/// A separate direct-manipulation target with its own drag law and parameter transaction.
+struct FaceGraphHandle {
+    var area: CGRect
+    var at: CGPoint
+    var band: Int
+    var parameter: String
+    /// Pixel delta from the original touch, not the previous frame.
+    var change: (CGPoint) -> [FaceEvent]
+}
+
 // MARK: - Touches in, changes out
 
 enum FaceEvent: Equatable {
     case begin(String)
     case set(String, Double)          // 0…1 travel
     case setValue(String, Double)     // own units (switches, choices)
+    /// Two linked parameters in one atomic project edit.
+    case setPair(String, Double, String, Double)
     case end(String)
     /// A choice parameter's menu, under `rect`.
     case menu(String, CGRect)
@@ -426,6 +444,8 @@ final class NativeFaceEngine {
     var nodes: [FaceNode] = []
     var hits: [(CGRect, Hit)] = []
     private var drag: Drag?
+    private var graphHandles: [FaceGraphHandle] = []
+    private var graphDrag: (handle: FaceGraphHandle, start: CGPoint)?
     private var lastTap: (id: String, time: Double)?
     /// The last tap on the display's background (a second soon after, close by, adds a point).
     private var lastGraphTap: (at: CGPoint, time: Double)?
@@ -566,6 +586,7 @@ final class NativeFaceEngine {
             s.text(readout, CGPoint(x: rx, y: ry), 13 * k, .regular, FaceTone.ink2, .right)
         }
         nodes = design.draw(&s, graph: L.graph, k: k, p: p, picked: pickedNode)
+        graphHandles = s.graphHandles
         if let at = pendingPick {
             pendingPick = nil
             if let i = nodes.indices.min(by: { dist(nodes[$0].at, at) < dist(nodes[$1].at, at) }), dist(nodes[i].at, at) <= 40 * k {
@@ -895,13 +916,40 @@ final class NativeFaceEngine {
         if let r = side.readout, p.has(r) {
             words.text(p.text(r), CGPoint(x: x0 + FaceMetrics.width(side.title, 12 * k, bold: true) + 18 * k, y: hy), 12 * k, .bold, a)
         }
+        // The mode menu lives in the dynamics header, not a new page or permanent foot row.
+        if let id = side.modeMenu, p.has(id), c.maxX - x0 >= 245 * k {
+            drawFoot(&s, .menu(id), CGRect(x: x0 + 125 * k, y: c.minY + 3 * k,
+                                         width: 57 * k, height: 21 * k), k, p)
+        }
         // The level slider: a track down the left, lit from the foot to the thumb, the scale beside it.
         var left = x0
         if let lv = side.level, p.has(lv.id) {
             let top = c.minY + 38 * k, bottom = c.maxY - 12 * k, x = x0 + 8 * k, w = 4 * k
             let t = CGFloat(min(max(p.norm(lv.id), 0), 1)), y = bottom - (bottom - top) * t
             s.round(CGRect(x: x - w / 2, y: top, width: w, height: bottom - top), w / 2, FaceTone.track.alpha(0.6), clip: wall)
-            s.round(CGRect(x: x - w / 2, y: y, width: w, height: bottom - y), w / 2, a, clip: wall)
+            if let db = side.detectorDB {
+                let range = p.range(lv.id)
+                let span = max(range.upperBound - range.lowerBound, 1)
+                let actual = min(max((db - range.lowerBound) / span, 0), 1)
+                let green = FaceInk.rgb(26, 215, 81), yellow = FaceInk.rgb(255, 183, 0), red = FaceInk.rgb(255, 51, 45)
+                // A continuous low-to-high scale, with the detector's real level brighter than
+                // the unlit track. The neutral thumb is still the configured threshold.
+                for i in 0..<20 {
+                    let lo = Double(i) / 20, hi = Double(i + 1) / 20
+                    let t = (lo + hi) / 2
+                    let ink = t < 0.67 ? green.mix(yellow, t / 0.67) : yellow.mix(red, (t - 0.67) / 0.33)
+                    let h = (bottom - top) * CGFloat(hi - lo)
+                    let sy = bottom - (bottom - top) * CGFloat(hi)
+                    s.fill(CGRect(x: x - w / 2, y: sy, width: w, height: h), ink.alpha(0.28), clip: wall)
+                    if actual > lo {
+                        let lit = min(actual, hi)
+                        s.fill(CGRect(x: x - w / 2, y: bottom - (bottom - top) * CGFloat(lit), width: w,
+                                      height: (bottom - top) * CGFloat(lit - lo)), ink, clip: wall)
+                    }
+                }
+            } else {
+                s.round(CGRect(x: x - w / 2, y: y, width: w, height: bottom - y), w / 2, a, clip: wall)
+            }
             s.round(CGRect(x: x - 9 * k, y: y - 1.6 * k, width: 18 * k, height: 3.2 * k), 1.6 * k, FaceTone.thumb, clip: wall)
             let range = p.range(lv.id)
             var marks: [[CGPoint]] = []
@@ -1070,6 +1118,15 @@ final class NativeFaceEngine {
                 return []
             }
         }
+        // A graph mark has a separate hit target from the normal band node. Choose the closest
+        // mark when the handles of a narrow range overlap.
+        if let handle = graphHandles.filter({ $0.area.contains(pt) }).min(by: { dist($0.at, pt) < dist($1.at, pt) }) {
+            // When the HUD is closed, opening it would resize the graph under the finger.
+            // Keep the geometry stable during the drag and select the band on release.
+            graphDrag = (handle, pt)
+            lastGraphTap = nil
+            return [.begin(handle.parameter)]
+        }
         // A point on the display.
         let grab = 22 * L.k
         if let i = nodes.indices.min(by: { dist(nodes[$0].at, pt) < dist(nodes[$1].at, pt) }),
@@ -1105,6 +1162,9 @@ final class NativeFaceEngine {
     }
 
     func move(_ pt: CGPoint, size: CGSize, p: FaceParams) -> [FaceEvent] {
+        if let g = graphDrag {
+            return g.handle.change(CGPoint(x: pt.x - g.start.x, y: pt.y - g.start.y))
+        }
         guard var d = drag else { return [] }
         let L = layout(size)
         if dist(pt, d.start) > Self.tapSlop { d.moved = true }
@@ -1142,6 +1202,11 @@ final class NativeFaceEngine {
     }
 
     func release(_ pt: CGPoint, size: CGSize, p: FaceParams) -> [FaceEvent] {
+        if let g = graphDrag {
+            graphDrag = nil
+            pick(g.handle.band, node: nodes.firstIndex { $0.hud == g.handle.band })
+            return [.end(g.handle.parameter)]
+        }
         guard let d = drag else { return [] }
         drag = nil
         let ends = d.id.map { FaceEvent.end($0) }
@@ -1207,6 +1272,10 @@ final class NativeFaceEngine {
     /// The touch was taken away (the window is being moved by its top bar): every edit under
     /// way ends where it stands and no key acts.
     func cancel() -> [FaceEvent] {
+        if let g = graphDrag {
+            graphDrag = nil
+            return [.end(g.handle.parameter)]
+        }
         guard let d = drag else { return [] }
         drag = nil
         return d.id.map { FaceEvent.end($0) }

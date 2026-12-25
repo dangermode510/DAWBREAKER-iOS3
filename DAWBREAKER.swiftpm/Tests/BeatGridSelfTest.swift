@@ -83,6 +83,13 @@ enum BeatGridSelfTest {
               "R SEQ GRID: every 14 points of pull is one more repeat, 1 … 8")
         let both = BeatGrid.withRepeats([note(0), note(1)], 0, repeats: 4, count: 32)
         check(lit(both) == [0, 1] && BeatGrid.cells(both, count: 32)[0].step.repeats == 4, "R SEQ GRID: a step's repeats never spill into the next step")
+        for height: CGFloat in [15, 26, 36, 78] {
+            for count in 1...BeatGrid.maxRepeats {
+                let layout = BeatGrid.repeatSlices(height: height, count: count)
+                check(layout.gap > 0 && layout.height > 0 && abs(layout.height * CGFloat(count) + layout.gap * CGFloat(count - 1) - height) < 1e-6,
+                      "R SEQ LIVE VIEW: all \(count) repeat divisions fit the \(height)-point cell without disappearing")
+            }
+        }
 
         // Fill, trim, copy, grow.
         let fill = BeatGrid.filled([], every: 4, count: 16, velocity: 100, pitch: 24)
@@ -204,6 +211,27 @@ enum BeatGridSelfTest {
         check(BeatHop.hops(at: 9, sinceStart: 100, steps: 16, stepBeats: step, swing: 0, tempo: 400, lit: litAll).count == 7
               && BeatHop.hops(at: 9, sinceStart: 100, steps: 16, stepBeats: step, swing: 0, tempo: 400, lit: litAll).allSatisfy { $0.ago < BeatHop.duration },
               "R SEQ HOP: at fast tempos only the hops still in the air are drawn")
+        // Real scheduled onsets: repeats, swing phase, muted and chance-ineligible notes.
+        let hopNotes = BeatGrid.withRepeats([note(1)], 1, repeats: 2, count: 16)
+        let starts = BeatHop.Starts(notes: hopNotes, count: 16)
+        check(starts.byStep[1] == [0, 0.5], "R SEQ JUMP: repeat notes keep their true within-step onsets")
+        let nextHit = BeatHop.scheduled(at: 0.40, steps: 16, stepBeats: step, swing: 0, tempo: 120, starts: starts)
+        check(nextHit.map(\.step) == [1] && nextHit.allSatisfy { $0.ago < BeatHop.duration },
+              "R SEQ JUMP: each repeat belongs to the same jumping note")
+        let shifted = BeatHop.Starts(notes: [note(0)], count: 16)
+        check(BeatHop.scheduled(at: 0.05, steps: 16, stepBeats: step, swing: 0.5, tempo: 120,
+                                spanStart: step, starts: shifted).isEmpty &&
+              !BeatHop.scheduled(at: 0.15, steps: 16, stepBeats: step, swing: 0.5, tempo: 120,
+                                 spanStart: step, starts: shifted).isEmpty,
+              "R SEQ JUMP: a cycle starting on an off-step uses the engine's absolute swing phase")
+        var never = note(0); never.chance = 0
+        var uncertain = note(1); uncertain.chance = 0.5
+        var muted = note(2); muted.muted = true
+        let silence = BeatHop.Starts(notes: [never, uncertain, muted], count: 16)
+        check(silence.byStep.allSatisfy { $0.isEmpty },
+              "R SEQ JUMP: no false confirmed hits from silent, muted or stochastic notes")
+        check(BeatHop.scheduled(at: 2.5, steps: 16, stepBeats: step, swing: 0, tempo: 120, starts: shifted).isEmpty,
+              "R SEQ JUMP: no perpetual hop while the rest of a sparse lane is playing")
         let slowClip = BeatGrid.clip(name: "KICK", notes: [note(0), note(12)], settings: half, at: 16)
         check(slowClip.lengthBeats == 16 && slowClip.notes.map(\.startBeats) == [0, 6] && slowClip.swingStep == 0.5,
               "R SEQ HALF TIME: PIANO ROLL makes the clip as it plays: twice the bars, notes on 1/8s")

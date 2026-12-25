@@ -19,6 +19,8 @@ struct MidiNote: Codable, Equatable, Identifiable, Hashable {
     var lengthBeats: Double
     var velocity: Int = 100
     var chance: Double? = nil
+    var muted: Bool? = nil
+    var isMuted: Bool { muted == true }
     var channel: UInt8? = nil
     var endBeats: Double { startBeats + lengthBeats }
     static let minimumLengthBeats = 1.0 / 16
@@ -107,6 +109,34 @@ awk '/^struct BeatLaneStrip/,/^}$/' "$view" | grep -q 'switchKey("M", lit: live.
 awk '/^struct BeatLaneStrip/,/^}$/' "$view" | grep -q 'switchKey("S", lit: live.solo, color: Analog.vocalAmber, name: "Solo", safe: live.soloSafe) { session.pressSolo(rowID) }' ||
   { echo "FAIL R SEQ LANE M/S: each lane needs an S key on its track's solo"; exit 1; }
 echo "lane Mute and Solo: on every lane, the track's own switches"
+# R SEQ LIVE VIEW: all editable leaf canvases (and the mini map) watch the live edit
+# revision themselves and read the project's current values inside the observer.
+for leaf in laneKeys valueKeys autoRow velocityKeys unlitVelocityKeys miniMap; do
+  body=$(awk -v name="$leaf" '$0 ~ "private func " name "\\(" { seen=1 } seen { print } seen && /^    }$/ { exit }' "$view")
+  printf '%s\n' "$body" | grep -q 'BeatEdited(gesture: session.gesture)' ||
+    { echo "FAIL R SEQ LIVE VIEW: $leaf does not observe the live revision"; exit 1; }
+  printf '%s\n' "$body" | grep -q 'let current = session.project.track(mainID)?.sequencer' ||
+    { echo "FAIL R SEQ LIVE VIEW: $leaf does not read live project settings"; exit 1; }
+done
+grep -A9 '^struct BeatEdited' "$view" | grep -q '@ObservedObject var gesture: GestureBox' ||
+  { echo "FAIL R SEQ LIVE VIEW: the editing leaf must directly observe the gesture"; exit 1; }
+echo "live sequencer grid: all six leaves read current project values before release"
+# R SEQ SHARED: one shared dropdown/renderer, Velocity by default, no extra permanent row.
+grep -q '@Published var sharedEditMode: StepEditMode = .velocity' "$app/Model/Session+StepSequencer.swift" ||
+  { echo "FAIL R SEQ SHARED: the shared bottom editor must default to Velocity"; exit 1; }
+bottom=$(awk '/private func velocityLane/,/^    }$/' "$view")
+for pattern in 'ForEach(StepEditMode.allCases)' 'st.sharedEditMode = choice' 'randomizeSharedEditor(mainID: mainID, rowID: row.id, mode: mode)' 'if mode == .velocity' 'valueKeys(row, mode: mode' ; do
+  printf '%s\n' "$bottom" | grep -Fq "$pattern" ||
+    { echo "FAIL R SEQ SHARED: missing single editor mode wiring: $pattern"; exit 1; }
+done
+echo "shared bottom lane: all modes, current track, live value keys, mode-specific randomizer"
+# R SEQ JUMP: the frame uses the existing transport, a raised key and the Reduce Motion path.
+hops=$(awk '/^struct BeatLaneHops/,/^}$/' "$view")
+for pattern in 'BeatHop.scheduled(' 'if reduceMotion' 'rect.minY - rise' 'BeatLaneKeys.drawKey(layer, rect: lifted' ; do
+  printf '%s\n' "$hops" | grep -Fq "$pattern" ||
+    { echo "FAIL R SEQ JUMP: missing $pattern"; exit 1; }
+done
+echo "sequencer jumps: real onset schedule, raised repeat cell, reduced-motion flash"
 "$swiftc" -O "$work/stubs.swift" "$app/Model/BeatGrid.swift" "$app/Model/StepSequencerRows.swift" \
   "$app/Tests/BeatGridSelfTest.swift" "$app/Tests/StepSequencerRowsSelfTest.swift" "$work/main.swift" -o "$work/seq"
 "$work/seq"

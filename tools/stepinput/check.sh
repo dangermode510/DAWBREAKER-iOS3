@@ -23,6 +23,8 @@ struct MidiNote: Codable, Equatable, Identifiable, Hashable {
     var lengthBeats: Double
     var velocity: Int = 100
     var chance: Double? = nil
+    var muted: Bool? = nil
+    var isMuted: Bool { muted == true }
     var channel: UInt8? = nil
     var endBeats: Double { startBeats + lengthBeats }
     static let minimumLengthBeats = 1.0 / 16

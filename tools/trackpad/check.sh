@@ -87,10 +87,10 @@ rule 'grep -q "clearForInterruption()" "$app/UI/ToolCursor.swift"' "PressDownTra
 n=$(grep -c "guard PressDown.grabMayStart(started:" "$app/UI/KnobTurn.swift" || true)
 rule '[ "$n" = 2 ]' "the knob drag and the slider drag check for a press ($n found)"
 rule 'grep -q "updating(\$down) { _, state, _ in state = PressDown.isDown }" "$app/UI/KnobTurn.swift"' "a slider holds the scroll only while pressed"
-for f in UI/Hardware.swift:2 UI/AltShell.swift:1 UI/FaderDock.swift:1; do
+for f in UI/Hardware.swift:2 UI/AltShell.swift:1 UI/FaderDock.swift:2; do
   file=${f%%:*}; want=${f##*:}
   n=$(grep -c "guard PressDown.grabMayStart(started:" "$app/$file" || true)
-  rule '[ "$n" = "$want" ]' "$file: every fader drag checks for a press ($n of $want)"
+  rule '[ "$n" = "$want" ]' "$file: every fader and stereo pan drag checks for a press ($n of $want)"
 done
 for f in UI/Hardware.swift UI/AltShell.swift UI/FaderDock.swift; do
   n=$(grep -c "DragGesture(minimumDistance: 1)" "$app/$f" || true)

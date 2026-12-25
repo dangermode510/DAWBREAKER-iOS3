@@ -47,7 +47,9 @@ final class StepSeqState: ObservableObject {
     @Published var inspectorShown = true
     /// How far each lane has been rotated in each mode since the window opened ("lane id/mode"; the ↻ chip's count, + = right).
     @Published var rotations: [String: Int] = [:]
-    /// The shared velocity lane docked under the lanes (open when a window opens).
+    /// The single shared step-value editor, docked below the lanes. Its mode is independent of
+    /// the upper grid's edit mode, so the user can keep seeing the rhythm while editing values.
+    @Published var sharedEditMode: StepEditMode = .velocity
     @Published var velocityOpen = true
     var clipboard: StepEdit.Clip? = nil
     var rowSettingsClipboard: BeatRowSettings? = nil
@@ -191,7 +193,7 @@ extension Project {
         guard let t = track(rowID), let mainID = t.stackParentID, let s = track(mainID)?.sequencer else { return [] }
         let lane = t.seqLane
         return StepEdit.values(mode, notes: Project.lanePattern(t, settings: s), meta: lane?.meta ?? [:], row: lane?.row ?? BeatRowSettings(),
-                               count: BeatSequencer.maxSteps)
+                               count: BeatSequencer.maxSteps, patternSteps: s.steps)
     }
 }
 
@@ -393,6 +395,18 @@ extension Session {
                     t.seqLane = lane
                 }
             }
+        }
+    }
+
+    /// The dice in the shared bottom editor changes exactly the selected lane and mode,
+    /// preserving the original velocity randomizer and treating binary modes as probabilities.
+    func randomizeSharedEditor(mainID: UUID, rowID: UUID, mode: StepEditMode) {
+        guard project.sequencerMainID(for: rowID) == mainID else { return }
+        if mode == .velocity {
+            randomizeSequencerVelocities(mainID: mainID, rowID: rowID)
+        } else {
+            let probability = [StepEditMode.onOff, .tie, .skip].contains(mode) ? 0.5 : 1.0
+            randomizeSteps(mainID: mainID, rowID: rowID, mode: mode, probability: probability)
         }
     }
 

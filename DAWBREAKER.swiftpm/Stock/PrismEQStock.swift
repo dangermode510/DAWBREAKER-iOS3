@@ -329,7 +329,11 @@ enum PrismFaceSpecs {
         ("release", { ParameterSpec(id: $0, label: "RELEASE", minimum: 0, maximum: 100, defaultValue: 50, unit: .percent) }),
         ("solo", { .toggle($0, label: "LISTEN") }),
         ("auto", { .toggle($0, label: "Auto Threshold") }),
-        ("free", { .toggle($0, label: "Free Triggering (Whole Range)") }),
+        ("free", { .steps($0, label: "Sidechain Triggering", names: ["Band", "Free"]) }),
+        ("low", { ParameterSpec(id: $0, label: "Sidechain Low Frequency", minimum: PrismBand.minFrequency, maximum: PrismBand.maxFrequency,
+                                defaultValue: 20, unit: .hertz, taper: .logarithmic) }),
+        ("high", { ParameterSpec(id: $0, label: "Sidechain High Frequency", minimum: PrismBand.minFrequency, maximum: PrismBand.maxFrequency,
+                                 defaultValue: 20_000, unit: .hertz, taper: .logarithmic) }),
         ("tilt", { .toggle($0, label: "Spectral Tilt", defaultOn: true) }),
         ("reson", { .toggle($0, label: "Resonance Mode") }),
     ]
@@ -380,6 +384,8 @@ enum PrismFaceSpecs {
             case "solo": return solo == b ? 1 : 0
             case "auto": return band.autoThreshold ? 1 : 0
             case "free": return band.triggerFree ? 1 : 0
+            case "low": return band.triggerLow
+            case "high": return band.triggerHigh
             case "tilt": return band.spectralTilt ? 1 : 0
             case "reson": return band.resonance ? 1 : 0
             default: return nil
@@ -419,6 +425,8 @@ enum PrismFaceSpecs {
             case "release": p.bands[b].release = v
             case "auto": p.bands[b].autoThreshold = on
             case "free": p.bands[b].triggerFree = on
+            case "low": p.bands[b].triggerLow = min(v, p.bands[b].triggerHigh / 1.1)
+            case "high": p.bands[b].triggerHigh = max(v, p.bands[b].triggerLow * 1.1)
             case "tilt": p.bands[b].spectralTilt = on
             case "reson": p.bands[b].resonance = on
             default: break
@@ -438,6 +446,15 @@ enum PrismFaceSpecs {
         case "prismeq.invert": p.invert = on
         default: break
         }
+    }
+
+    /// Both Free cutoffs from one center drag. Set them together before enforcing the band
+    /// bounds: sequentially clamping each endpoint would shorten the window at large moves.
+    static func setFreeRange(_ band: Int, low: Double, high: Double, in p: inout PrismPatch) {
+        guard p.bands.indices.contains(band) else { return }
+        p.bands[band].triggerLow = low
+        p.bands[band].triggerHigh = high
+        p.bands[band].sanitize()
     }
 
     /// Readouts that aren't the stored number: attack and release in ms for the band's frequency.

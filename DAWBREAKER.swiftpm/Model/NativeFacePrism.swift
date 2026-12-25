@@ -10,7 +10,7 @@ import Foundation
 // drag moves a band's frequency and gain, a tap on the graph away from the points puts the card
 // away. The picked band's card sits under the graph: Frequency, Gain (Slope on a cut) and Q
 // rings, Dynamic and Spectral switches and the stereo placement; with Dynamic or Spectral on it
-// widens to the right with Threshold (a level slider with its scale), Range, Attack and
+// widens to the right with Threshold (a live detector meter and slider), Range, Attack and
 // Release, and, for Spectral, the density slider. The options key lists the EQ's own settings
 // (phase, character, analyzer, display range, auto gain…) and the picked band's detector
 // settings. The meter opens the Output card (output gain, gain scale, pan, polarity, auto gain).
@@ -38,6 +38,8 @@ struct PrismFaceReading {
     /// The output's peak now (dBFS) and the peak held over the last second and a half.
     var peak: Double
     var held: Double
+    /// The detector (not the analyzer or the output meter), by EQ band slot.
+    var detectorLevels: [Double] = []
 }
 
 final class PrismFace: FaceDesign {
@@ -100,7 +102,10 @@ final class PrismFace: FaceDesign {
         if Self.hasGain(shape) {
             foot = [.toggle(id("dyn"), "Dynamic"), .toggle(id("spec"), "Spectral")]
             let spectral = p.on(id("spec"))
-            side = FaceSide(title: "Threshold", readout: id("thresh"), level: FaceCtl(id("thresh"), "Threshold", .slider),
+            let isOpen = p.on(id("dyn")) || spectral
+            let levels = isOpen ? maths.live()?.detectorLevels : nil
+            let detector = levels.flatMap { $0.indices.contains(b) ? $0[b] : nil } ?? -120
+            side = FaceSide(detectorDB: detector, modeMenu: id("free"), title: "Threshold", readout: id("thresh"), level: FaceCtl(id("thresh"), "Threshold", .slider),
                             controls: [FaceCtl(id("range"), "Range", .ring), FaceCtl(id("attack"), "Attack", .ring),
                                        FaceCtl(id("release"), "Release", .ring)],
                             wide: spectral ? FaceCtl(id("dens"), "Spectral density", .slider) : nil,
@@ -196,7 +201,7 @@ final class PrismFace: FaceDesign {
 
         // A point a band, on the whole EQ's line where the band sits.
         let spanX = fx.span(10, 30_000, k: k), spanY = level.perDB * 72 / k
-        return bands.map { b in
+        let nodes = bands.map { b in
             let f = p.value(Self.id(b, "freq"))
             let shape = Int(p.value(Self.id(b, "shape")).rounded())
             let at = sumAt(f, bands: bands, p: p)
@@ -205,6 +210,89 @@ final class PrismFace: FaceDesign {
                             dragY: Self.hasGain(shape) ? Self.id(b, "gain") : nil, spanX: spanX, spanY: spanY,
                             ink: Self.ink(b), dim: !p.on(Self.id(b, "on")))
         }
+        // Reuse the node's computed Y; do not recompute every other EQ curve for each arrow.
+        for node in nodes where p.on(Self.id(node.hud, "on")) && p.on(Self.id(node.hud, "dyn"))
+            && Self.hasGain(Int(p.value(Self.id(node.hud, "shape")).rounded())) {
+            drawRangeHandle(&s, node.hud, dotY: node.at.y, fx: fx, level: level, k: k, p: p)
+        }
+        if let b = pickedBand, p.on(Self.id(b, "on")), p.on(Self.id(b, "dyn")), p.on(Self.id(b, "free")),
+           Self.hasGain(Int(p.value(Self.id(b, "shape")).rounded())) {
+            drawFreeRange(&s, b, fx: fx, k: k, p: p)
+        }
+        return nodes
+    }
+
+    /// The small band-colour triangle at the dashed range curve's centre frequency. When the
+    /// range is zero, separate it from the gain node so the two controls never share a target.
+    private func drawRangeHandle(_ s: inout FaceScene, _ b: Int, dotY: CGFloat, fx: FaceFrequency, level: FaceLevel,
+                                 k: CGFloat, p: FaceParams) {
+        let plot = fx.plot, id = Self.id(b, "range"), f = p.value(Self.id(b, "freq"))
+        let initial = p.value(id)
+        guard p.has(id), let gain = maths.band(b, initial, [f]).first else { return }
+        let x = min(max(fx.x(f), plot.minX + 8 * k), plot.maxX - 8 * k)
+        let direction: CGFloat = initial > 0 ? -1 : 1
+        let target = level.y(gain)
+        var y = min(max(target, plot.minY + 9 * k), plot.maxY - 9 * k)
+        if abs(y - dotY) < 24 * k {
+            let preferred = dotY + direction * 24 * k
+            y = min(max(preferred, plot.minY + 9 * k), plot.maxY - 9 * k)
+            if abs(y - dotY) < 18 * k { y = min(max(dotY - direction * 24 * k, plot.minY + 9 * k), plot.maxY - 9 * k) }
+        }
+        let ink = Self.ink(b), at = CGPoint(x: x, y: y)
+        let base = y - direction * 5 * k, tip = y + direction * 6 * k
+        s.band([DrawStripPoint(x: x - 6 * k, top: base, bottom: base),
+                DrawStripPoint(x: x, top: min(base, tip), bottom: max(base, tip)),
+                DrawStripPoint(x: x + 6 * k, top: base, bottom: base)], ink, clip: plot)
+        let limit = p.range(id), perDB = max(Double(level.perDB), 0.001)
+        let maximum = p.on(Self.id(b, "reson")) ? min(limit.upperBound, 0) : limit.upperBound
+        s.graphHandles.append(FaceGraphHandle(area: CGRect(x: x - 19 * k, y: y - 15 * k, width: 38 * k, height: 30 * k),
+            at: at, band: b, parameter: id, change: { delta in
+                [.setValue(id, min(max(initial - Double(delta.y) / perDB, limit.lowerBound), maximum))]
+            }))
+    }
+
+    /// The selected band's independent detector passband. Handles edit the cutoffs, and the
+    /// centre moves both by the same number of octaves (keeping bandwidth, not a fixed Hz gap).
+    private func drawFreeRange(_ s: inout FaceScene, _ b: Int, fx: FaceFrequency, k: CGFloat, p: FaceParams) {
+        let lowID = Self.id(b, "low"), highID = Self.id(b, "high")
+        guard p.has(lowID), p.has(highID) else { return }
+        let lo = p.value(lowID), hi = p.value(highID), plot = fx.plot
+        let bounds = p.range(lowID), ratio = 1.1
+        let x0 = min(max(fx.x(lo), plot.minX + 5 * k), plot.maxX - 5 * k)
+        let x1 = min(max(fx.x(hi), x0), plot.maxX - 5 * k)
+        let y = plot.maxY - 26 * k, mid = (x0 + x1) / 2
+        let ink = Self.ink(b)
+        for (height, alpha) in [(64.0, 0.025), (46.0, 0.035), (28.0, 0.06), (12.0, 0.10)] {
+            s.round(CGRect(x: x0, y: y - CGFloat(height) * k / 2, width: max(x1 - x0, 1), height: CGFloat(height) * k),
+                    min(CGFloat(height) * k / 2, max(x1 - x0, 1) / 2), ink.alpha(alpha), clip: plot)
+        }
+        s.line([CGPoint(x: x0, y: y), CGPoint(x: x1, y: y)], 7 * k, ink.alpha(0.15), clip: plot)
+        s.line([CGPoint(x: x0, y: y), CGPoint(x: x1, y: y)], 2.2 * k, ink, clip: plot)
+        for x in [x0, x1] {
+            s.round(CGRect(x: x - 3.5 * k, y: y - 7 * k, width: 7 * k, height: 14 * k), 3 * k, FaceTone.ink2, clip: plot)
+        }
+        // Cutoff values remain visible while dragging; on narrow ranges one compact readout.
+        let lowText = p.text(lowID), highText = p.text(highID)
+        let labelX = min(max(mid, plot.minX + 60 * k), plot.maxX - 60 * k)
+        s.text(lowText + " – " + highText, CGPoint(x: labelX, y: y - 12 * k), 10 * k, .medium, ink, .center)
+        let octavesPerPoint = FaceFrequency.octaves / max(Double(plot.width), 1)
+        func factor(_ x: CGFloat) -> Double { pow(2, min(max(Double(x) * octavesPerPoint, -20), 20)) }
+        let lowHandle = FaceGraphHandle(area: CGRect(x: x0 - 18 * k, y: y - 13 * k, width: 36 * k, height: 30 * k),
+            at: CGPoint(x: x0, y: y), band: b, parameter: lowID, change: { delta in
+                [.setValue(lowID, min(max(lo * factor(delta.x), bounds.lowerBound), hi / ratio))]
+            })
+        let highHandle = FaceGraphHandle(area: CGRect(x: x1 - 18 * k, y: y - 13 * k, width: 36 * k, height: 30 * k),
+            at: CGPoint(x: x1, y: y), band: b, parameter: highID, change: { delta in
+                [.setValue(highID, max(min(hi * factor(delta.x), bounds.upperBound), lo * ratio))]
+            })
+        // The lit interior and its glow are a grab target, including very narrow ranges.
+        let body = CGRect(x: min(x0, mid - 15 * k), y: y - 36 * k, width: max(x1 - x0, 30 * k), height: 44 * k)
+        s.graphHandles.append(FaceGraphHandle(area: body, at: CGPoint(x: mid, y: y - 17 * k), band: b, parameter: lowID,
+            change: { delta in
+                let f = min(max(factor(delta.x), bounds.lowerBound / lo), bounds.upperBound / hi)
+                return [.setPair(lowID, lo * f, highID, hi * f)]
+            }))
+        s.graphHandles.append(contentsOf: [lowHandle, highHandle])
     }
 
     /// The whole EQ at one frequency.

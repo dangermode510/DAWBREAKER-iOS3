@@ -8,6 +8,29 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-24): Live EQ, stereo-pan and step controls
+
+- PRISM EQ: drag the small colored triangle on a dynamic band's dashed range curve up or down
+  to adjust its signed dynamic range, without moving the normal frequency/gain node.
+- The dynamic threshold slider's green, amber and red track shows the band's measured detector
+  level; the neutral thumb still controls the threshold itself.
+- The dynamic HUD has a Band / Free sidechain trigger menu. Free shows its own luminous detector
+  passband with independently draggable low/high frequency handles. Drag the center to move the
+  whole passband while holding its octave span. The controls work with internal or external keys
+  and save and undo with the band's other settings.
+- In the Fader window, Stereo Pan is one knob: drag horizontally to position the stereo image,
+  vertically up to widen or down to narrow. Its green ring displays the actual stereo endpoints;
+  Balance is unchanged.
+- Step Sequencer: note repeat divisions, velocity and all step-edit values redraw as the finger
+  moves, not just when it lifts. All 16 repeat divisions fit the step even at small row heights.
+  Toggle edits paint across steps, and the mini-map and automation lanes follow the live changes.
+  Finishing a drag makes one undo step; two-finger cancellation restores the starting values.
+- The bottom sequencer editor follows the selected track and defaults to Velocity. Its dropdown
+  offers every step-edit mode; the dice randomizes only the chosen parameter on that track.
+- Active scheduled notes give a short upward jump with the playback timing, including repeats
+  and independently timed rows. With Reduce Motion they flash instead. Empty and muted steps
+  do not jump; a probabilistic step retains the playhead feedback where its actual hit is unknown.
+
 ## What changed (2026-12-24): Q-Sampler's new face
 
 - Q-Sampler has a new graph-first face. In its window the face draws its own top bar: power,
