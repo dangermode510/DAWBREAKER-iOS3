@@ -153,7 +153,7 @@ final class ArpModule: MidiModuleBase {
     }
 
     override func reset() {
-        heldCount = 0; stepIndex = 0; sounding = -1; lastStep = -1
+        heldCount = 0; stepIndex = 0; sounding = -1; lastStep = -1; activity.setArpStep(-1)
         for i in 0..<128 { liveDown[i] = false; passing[i] = false; fromRegion[i] = false }
         liveDownCount = 0; wasPlaying = false; expectedFrame = Int64.min
     }
@@ -279,6 +279,7 @@ final class ArpModule: MidiModuleBase {
         // Events stamped past the block (should not happen) still count.
         while next < count { take(input[order[next]], playing: playing, latch: latch, output, &n, capacity: capacity, frame: max(0, frames - 1)); next += 1 }
         absFrame += Int64(frames)
+        activity.setArpStep(sounding >= 0 ? stepIndex - 1 : -1)
         return n
     }
 }
@@ -356,23 +357,36 @@ final class ControlModule: MidiModuleBase {
         make: { ControlModule(descriptor: ControlModule.descriptor) })
     private var lfo = LFO()
     private var last = -1
+    private static let stride = 64
+    private var untilNextCC = 0
     /// The CC value for an LFO output of −1…1 at CENTER and DEPTH (%). The face's preview uses it too.
     @inline(__always) static func value(_ lfo: Float, center: Float, depth: Float) -> Int {
         max(0, min(127, Int((center + lfo * 63.5 * depth / 100).rounded())))
     }
-    override func changed(_ index: Int) { lfo.set(rateHz: Double(p(I.rate)) / 64, sampleRate: sampleRate); lfo.shape = LFO.Shape(rawValue: step(I.shape)) ?? .sine }
+    override func changed(_ index: Int) {
+        // One LFO tick represents 64 audio frames, not 1/64 of one frame.
+        lfo.set(rateHz: Double(p(I.rate)), sampleRate: sampleRate / Double(Self.stride))
+        lfo.shape = LFO.Shape(rawValue: step(I.shape)) ?? .sine
+        if index == I.cc { last = -1 }
+    }
     override func setup() { changed(0) }
+    override func reset() { lfo.reset(); untilNextCC = 0; last = -1 }
     override func render(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
                          output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
         var n = 0
         for i in 0..<inputCount { let e = input[i]; emit(output, &n, capacity: capacity, frame: Int(e.sampleOffset), e.b0, e.b1, e.b2) }
         // A CC every 64 samples at most: plenty for a modulator, kind to the receiver.
-        var f = 0
+        var f = untilNextCC
         while f < frames {
             let clamped = ControlModule.value(lfo.next(), center: p(I.offset), depth: p(I.depth))
-            if clamped != last { last = clamped; emit(output, &n, capacity: capacity, frame: f, 0xB0, UInt8(max(0, min(127, step(I.cc)))), UInt8(clamped)) }
-            f += 64
+            if clamped != last, n < capacity {
+                last = clamped
+                emit(output, &n, capacity: capacity, frame: f, 0xB0, UInt8(max(0, min(127, step(I.cc)))), UInt8(clamped))
+            }
+            f += Self.stride
         }
+        // Preserve the sample-grid phase across arbitrary host buffer sizes.
+        untilNextCC = f - frames
         return n
     }
 }

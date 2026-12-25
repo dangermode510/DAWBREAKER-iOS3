@@ -167,7 +167,7 @@ struct NativeDownshiftFace: View {
     }
 }
 
-private struct NativeFaceRepresentable: UIViewRepresentable {
+struct NativeFaceRepresentable: UIViewRepresentable {
     let make: @MainActor () -> PluginFaceSource
     let session: Session
     /// The floating window's move (nil: the face is not in a floating window).
@@ -355,6 +355,8 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
         let dt = lastTime > 0 ? min(max(l.timestamp - lastTime, 0), 0.1) : 0
         lastTime = l.timestamp
         if engine.animating { engine.step(dt); dirty = true }
+        if let midi = engine.design as? NativeMidiFace,
+           midi.refresh(at: l.timestamp, enabled: engine.slotOn) { dirty = true }
         let before = history.version
         if let input {
             let a = input.copyNew(since: &inMark, into: inBuf, maxPairs: StereoFieldRing.capacity)

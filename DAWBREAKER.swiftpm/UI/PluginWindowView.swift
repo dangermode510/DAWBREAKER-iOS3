@@ -130,8 +130,11 @@ struct PluginWindowView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Hardware.panel)
             } else if let midiModule {
-                // A stock MIDI FX: its approved face, drawn by its approved code.
-                PluginWebFace(midiModule.displayName) { MidiFaceSource(session: session, instanceID: instanceID, descriptor: midiModule) }
+                if NativeMidiFace.names.contains(midiModule.displayName) {
+                    NativeMidiFXView(instanceID: instanceID, descriptor: midiModule)
+                } else {
+                    PluginWebFace(midiModule.displayName) { MidiFaceSource(session: session, instanceID: instanceID, descriptor: midiModule) }
+                }
             } else if let unit, unit.state == .ready {
                 if session.showsGenericControls(instanceID) {
                     // No view of its own (or View › Controls): the host's generic controls.

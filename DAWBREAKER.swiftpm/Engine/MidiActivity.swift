@@ -49,6 +49,7 @@ final class MidiActivity: @unchecked Sendable {
     private let written: UnsafeAtomic<Int>
     private let clockNow: UnsafeAtomic<Int>
     private let rate: UnsafeAtomic<Int>
+    private let arpStepNow: UnsafeAtomic<Int>
     /// Held pitches: input 0–63, input 64–127, output 0–63, output 64–127.
     private let heldMasks: UnsafeMutablePointer<UnsafeAtomic<UInt64>.Storage>
     /// Audio thread only.
@@ -64,17 +65,23 @@ final class MidiActivity: @unchecked Sendable {
         written = .create(0)
         clockNow = .create(0)
         rate = .create(48_000)
+        arpStepNow = .create(-1)
     }
 
     deinit {
         ring.deinitialize(count: MidiActivity.capacity); ring.deallocate()
         heldMasks.deinitialize(count: 4); heldMasks.deallocate()
-        _ = written.destroy(); _ = clockNow.destroy(); _ = rate.destroy()
+        _ = written.destroy(); _ = clockNow.destroy(); _ = rate.destroy(); _ = arpStepNow.destroy()
     }
 
     // MARK: Audio thread
 
     func prepare(sampleRate: Double) { rate.store(Int(sampleRate), ordering: .relaxed) }
+
+    /// The actual sounding arpeggio step, or −1 when the gate is closed/stopped.
+    /// Set by ARP, not inferred from a UI clock.
+    func setArpStep(_ step: Int) { arpStepNow.store(step, ordering: .relaxed) }
+    var arpStep: Int { arpStepNow.load(ordering: .relaxed) }
 
     /// One processed block: its input and output. Note and controller messages only (clock,
     /// sysex and the rest pass through the MIDI FX unseen here).

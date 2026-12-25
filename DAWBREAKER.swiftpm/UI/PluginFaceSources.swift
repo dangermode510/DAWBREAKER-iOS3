@@ -398,6 +398,27 @@ final class MidiFaceSource: PluginFaceSource {
     var faceSpecs: [ParameterSpec] { descriptor.parameters }
     var faceTap: KitFaceTap? { nil }
     var faceRate: Double { PluginFaceResampler.rate }
+    func nativeDesign() -> FaceDesign? {
+        guard NativeMidiFace.names.contains(faceName) else { return nil }
+        let face = NativeMidiFace(faceName)
+        face.activity = { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return nil }
+                return (self.session?.engine.midiProcessor(for: self.instanceID) as? MidiModuleBase)?.activity
+            }
+        }
+        return face
+    }
+    func faceText(_ id: String, _ value: Double) -> String? {
+        switch id {
+        case "control.rate": return String(format: "%.2f Hz", value)
+        case "control.cc", "control.offset", "repeat.count", "remap.in", "remap.out", "velocity.min", "velocity.max":
+            return String(Int(value.rounded()))
+        case "groove.pitch": return String(format: "%.0f st", value)
+        case "velocity.curve": return String(format: "%+.2f", value)
+        default: return nil
+        }
+    }
     var faceChanges: AnyPublisher<Void, Never> {
         guard let session else { return Empty<Void, Never>().eraseToAnyPublisher() }
         return Publishers.MergeMany(descriptor.parameters.map {
