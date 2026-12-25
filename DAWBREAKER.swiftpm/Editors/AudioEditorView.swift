@@ -476,10 +476,7 @@ struct AudioEditorView: View {
                     .onEnded { _ in trackpadScale = nil; pinchOwner.release(.swiftUI) })
             .onContinuousHover { pointer.follow($0) }
             // Where the pointer is (global): it takes the tool's shape here, and ⌥ opens the pie on it.
-            .onContinuousHover(coordinateSpace: .global) { phase in
-                if case .active(let p) = phase { session.pointerPoint = p; session.pointerWindow = .audioEditor; ToolCursor.shared.editorHover(at: p) }
-                else { session.pointerLeft(.audioEditor) }
-            }
+            .cursorEditorSurface(.audioEditor)
             .background(AEFollower(model: model, width: Double(w)))
             .onAppear { laneWidth = w }
             .onChange(of: geo.size.width) { _ in laneWidth = w }
@@ -643,7 +640,7 @@ private struct AELane: View {
             ClipGainWheel.leave(window: .audioEditor)
         }
         let engine = CursorEngine.shared
-        guard !engine.quiet, case .active(let p) = phase, mode == .none else { engine.leave(cursorSource); return }
+        guard !engine.quiet, case .active(let p) = phase, mode == .none else { engine.leaveImmediately(cursorSource); return }
         let view = self
         let resolve: () -> CursorKind = {
             let r = view.region(at: p)
@@ -675,7 +672,7 @@ private struct AELane: View {
         .contentShape(Rectangle())
         .gesture(drag)
         // Trackpad / mouse: the pointer shows what a press here does (Intelligent Cursor).
-        .onContinuousHover(coordinateSpace: .local) { cursorHover($0) }
+        .cursorEditorTarget(.audioEditor) { cursorHover($0) }
         .onDisappear { CursorEngine.shared.leave(cursorSource) }
         // Shift going down or up mid-drag: ghosts or the regions themselves follow at once.
         .onReceive(session.copyKey.$held) { _ in

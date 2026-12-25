@@ -11,6 +11,7 @@ struct RegionView: View {
     let pointsPerBeat: Double
     /// The lane's width on screen: the notes / waveform are drawn only where the clip is visible.
     let laneWidth: CGFloat
+    let cursorDrawOrder: Int
     let onRename: (Region) -> Void
     @EnvironmentObject var session: Session
     /// Live edits publish through GestureBox without rebuilding the whole arrangement. Read
@@ -18,12 +19,13 @@ struct RegionView: View {
     private var region: Region { session.project.track(track.id)?.region(initialRegion.id) ?? initialRegion }
 
     init(track: Track, region: Region, startBeat: Double, pointsPerBeat: Double,
-         laneWidth: CGFloat, onRename: @escaping (Region) -> Void) {
+         laneWidth: CGFloat, cursorDrawOrder: Int = 0, onRename: @escaping (Region) -> Void) {
         self.track = track
         initialRegion = region
         self.startBeat = startBeat
         self.pointsPerBeat = pointsPerBeat
         self.laneWidth = laneWidth
+        self.cursorDrawOrder = cursorDrawOrder
         self.onRename = onRename
     }
     @State private var dragStartBeat: Double? = nil
@@ -201,7 +203,8 @@ struct RegionView: View {
             .opacity(track.frozenClipID != nil ? 0.7 : 1)
             .frame(width: sw, height: h)
             // Trackpad / mouse: the pointer shows what a press here does (Intelligent Cursor).
-            .onContinuousHover(coordinateSpace: .local) { hover($0, lo: lo, height: h) }
+            .cursorEditorTarget(.tracks, level: session.selectedRegionID == region.id ? CursorLevel.object + 1 : CursorLevel.object,
+                                order: region.startBeats, tie: cursorDrawOrder) { hover($0, lo: lo, height: h) }
             .onDisappear { CursorEngine.shared.leave("clip." + region.id.uuidString) }
             // Two-finger tap, right-click or two-finger trackpad click: the region menu. Set
             // before the offset so the menu's area sits where the region is drawn (after it, the
@@ -571,7 +574,8 @@ struct RegionView: View {
         let engine = CursorEngine.shared
         let source = "clip." + region.id.uuidString
         guard !engine.quiet, case .active(let p) = phase else {
-            engine.leave(source)
+            engine.leaveImmediately(source)
+            engine.clearClipHover(region.id)
             if hoverAction != nil { hoverAction = nil }
             return
         }

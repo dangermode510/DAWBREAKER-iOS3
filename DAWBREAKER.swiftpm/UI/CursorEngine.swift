@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
+import UIKit
 
 // MARK: - Intelligent Cursor: the engine
 //
@@ -55,7 +56,8 @@ final class CursorEngine {
     /// scroll costs what it did before; the next pointer move after it settles shows the shape).
     /// Other scrolls (Follow during playback included) keep the shapes live.
     var quiet: Bool {
-        ScrollMotion.movingArea(now: ProcessInfo.processInfo.systemUptime) == .mixer
+        guard ScrollMotion.movingArea(now: ProcessInfo.processInfo.systemUptime) == .mixer else { return false }
+        return CursorRoutingRule.quiet(mixerMoving: true, overMixer: ToolCursor.shared.isPointerOverMixer)
     }
 
     /// The view `source` is under the pointer and asks for `claim`. `live`: the view reports on
@@ -89,6 +91,26 @@ final class CursorEngine {
         let w = DispatchWorkItem { [weak self] in self?.drop(source) }
         leaving[source] = w
         DispatchQueue.main.asyncAfter(deadline: .now() + CursorGrace.seconds, execute: w)
+    }
+
+    /// A real geometry-based exit has no ambiguity: never keep a clip glyph over empty space.
+    func leaveImmediately(_ source: String) {
+        leaving[source]?.cancel()
+        drop(source)
+    }
+
+    /// Window hover ended or touch input took over. Clear old tool and control claims so
+    /// entering the next window cannot retain a trim or rotary from an abandoned view.
+    func pointerDeparted() {
+        for item in leaving.values { item.cancel() }
+        leaving.removeAll()
+        claims.removeAll()
+        again.removeAll()
+        stamps.removeAll()
+        pointerAt = nil
+        clipHover = nil
+        latch.release()
+        changed()
     }
 
     private func drop(_ source: String) {
@@ -147,6 +169,7 @@ final class CursorEngine {
     func pick(at p: CGPoint?) -> CursorKind? { pickClaim(at: p)?.kind }
 
     func setClipHover(_ id: UUID, _ action: ClipAction) { clipHover = (id, action) }
+    func clearClipHover(_ id: UUID) { if clipHover?.id == id { clipHover = nil } }
 
     /// The action shown last on clip `id`, for a trackpad / mouse press on it (nil for a finger
     /// or Pencil: they never saw a pointer shape).
@@ -187,5 +210,135 @@ extension View {
     /// With a trackpad or mouse over this view, the pointer takes `kind`'s shape (Intelligent Cursor).
     func cursorZone(_ kind: CursorKind, level: Int = CursorLevel.control) -> some View {
         modifier(CursorZoneModifier(kind: kind, level: level))
+    }
+}
+
+// MARK: - Native editor routing
+//
+// One real window hover watcher supplies the point. SwiftUI's nested .onContinuousHover
+// recognizers do not reliably cooperate with a descendant UIPointerInteraction on iPadOS.
+// Each existing editing surface marks its bounds, and its visible clip/lane marks the very
+// same geometry as its drag. These markers accept no touches, own no recognizers and do no
+// polling. Only actual pointer movement (or a changed modifier) queries the visible surface.
+// The mixer installs none of these markers; its scroll/rest fast path stays unchanged.
+final class CursorEditorRouter {
+    static let shared = CursorEditorRouter()
+    private final class WeakProbe {
+        weak var view: CursorEditorProbe.Mark?
+        init(_ view: CursorEditorProbe.Mark) { self.view = view }
+    }
+    private var scopes: [UUID: WeakProbe] = [:]
+    private var probes: [UUID: WeakProbe] = [:]
+    private weak var active: CursorEditorProbe.Mark?
+
+    func add(_ view: CursorEditorProbe.Mark) {
+        if view.isScope { scopes[view.id] = WeakProbe(view) }
+        else { probes[view.id] = WeakProbe(view) }
+    }
+    func remove(_ view: CursorEditorProbe.Mark) {
+        scopes[view.id] = nil
+        probes[view.id] = nil
+        if active === view { active = nil; view.hover?(.ended) }
+    }
+
+    func clear() {
+        let old = active
+        active = nil
+        old?.hover?(.ended)
+    }
+
+    /// Returns the owning lanes (not keyboard, toolbar, mixer, or window over the lanes).
+    /// Do not resolve actions while pressed: the press owns its already latched shape.
+    func route(_ point: CGPoint, in window: UIWindow, overMixer: Bool, pressed: Bool) -> ToolWindow? {
+        if overMixer { if !pressed { clear() }; return nil }
+        let covering = GestureShields.covering(point)
+        // Surface marks are few (at most three); RollGestures.covers also checks
+        // clipped ancestors, dock fences and UIKit-presented popovers/sheets.
+        let scope = scopes.values.compactMap(\.view).first { v in
+            guard v.isScope, v.window === window,
+                  GestureShieldRule.answers(layer: v.layerID, covering: covering) else { return false }
+            return RollGestures.covers(v, v.convert(point, from: window), except: v.layerID)
+        }
+        guard let scope else { if !pressed { clear() }; return nil }
+        guard !pressed else { return scope.toolWindow }
+        let hits = probes.values.compactMap(\.view).filter { v in
+            guard !v.isScope, v.window === window, v.toolWindow == scope.toolWindow,
+                  GestureShieldRule.answers(layer: v.layerID, covering: covering) else { return false }
+            return v.contains(point, in: window)
+        }
+        let best = CursorRoutingRule.target(hits.map(\.target), in: scope.toolWindow, covering: covering)
+        let next = hits.first { $0.id == best?.id }
+        if active !== next { clear(); active = next }
+        if let next { next.hover?(.active(next.convert(point, from: window))) }
+        return scope.toolWindow
+    }
+}
+
+struct CursorEditorProbe: UIViewRepresentable {
+    let toolWindow: ToolWindow
+    let level: Int
+    let order: Double
+    let tie: Int
+    let hover: ((HoverPhase) -> Void)?
+    @Environment(\.gestureShieldLayer) private var layerID
+
+    func makeUIView(context: Context) -> Mark {
+        let v = Mark()
+        v.isUserInteractionEnabled = false
+        v.backgroundColor = .clear
+        assign(v)
+        return v
+    }
+    func updateUIView(_ v: Mark, context: Context) { assign(v) }
+    private func assign(_ v: Mark) {
+        v.toolWindow = toolWindow
+        v.level = level
+        v.order = order
+        v.tie = tie
+        v.layerID = layerID
+        v.hover = hover
+    }
+    static func dismantleUIView(_ v: Mark, coordinator: ()) { CursorEditorRouter.shared.remove(v) }
+
+    final class Mark: UIView {
+        let id = UUID()
+        var toolWindow: ToolWindow = .tracks
+        var level = 0
+        var order = 0.0
+        var tie = 0
+        var layerID: UUID?
+        var hover: ((HoverPhase) -> Void)?
+        var isScope: Bool { hover == nil }
+        var target: CursorRoutingRule.Target { .init(id: id, window: toolWindow, level: level, order: order, tie: tie, layer: layerID) }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window != nil { CursorEditorRouter.shared.add(self) }
+            else { CursorEditorRouter.shared.remove(self) }
+        }
+        /// The region marker may move or be clipped during a scroll/zoom, so use the
+        /// live UIKit bounds rather than retaining an old geometry snapshot.
+        func contains(_ p: CGPoint, in window: UIWindow) -> Bool {
+            guard !isHidden, alpha > 0.01, bounds.contains(convert(p, from: window)) else { return false }
+            var ancestor = superview
+            while let a = ancestor, a !== window {
+                if a.isHidden || a.alpha <= 0.01 || (a.clipsToBounds && !a.bounds.contains(a.convert(p, from: window))) { return false }
+                ancestor = a.superview
+            }
+            return true
+        }
+    }
+}
+
+extension View {
+    /// Bounds of the actual editable lanes, independent of parent hover recognition.
+    func cursorEditorSurface(_ window: ToolWindow) -> some View {
+        background(CursorEditorProbe(toolWindow: window, level: 0, order: 0, tie: 0, hover: nil).allowsHitTesting(false))
+    }
+
+    /// A visible editor object/lane, with hover and edit using exactly the same hit resolver.
+    func cursorEditorTarget(_ window: ToolWindow, level: Int = CursorLevel.surface, order: Double = 0, tie: Int = 0,
+                            hover: @escaping (HoverPhase) -> Void) -> some View {
+        background(CursorEditorProbe(toolWindow: window, level: level, order: order, tie: tie, hover: hover).allowsHitTesting(false))
     }
 }

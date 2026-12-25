@@ -696,3 +696,26 @@ enum ControlCursor {
         return n == "pan" || n.hasSuffix(" pan") || n.hasPrefix("pan ") ? .pan : .rotary
     }
 }
+
+// Window pointer routing is independent of nested SwiftUI hover gestures. A scope is an
+// actual editing surface; higher-priority targets within its visible bounds own the cursor.
+enum CursorRoutingRule {
+    struct Target: Equatable {
+        let id: UUID
+        let window: ToolWindow
+        let level: Int
+        let order: Double
+        let tie: Int
+        let layer: UUID?
+    }
+    static func target(_ candidates: [Target], in window: ToolWindow?, covering: Set<UUID>) -> Target? {
+        guard let window else { return nil }
+        return candidates.filter { $0.window == window && GestureShieldRule.answers(layer: $0.layer, covering: covering) }
+            .max { $0.level != $1.level ? $0.level < $1.level :
+                $0.order != $1.order ? $0.order < $1.order :
+                $0.tie != $1.tie ? $0.tie < $1.tie : $0.id.uuidString < $1.id.uuidString }
+    }
+    /// A sliding mixer under a stationary pointer remains cheap, but motion in one dock
+    /// must never silence the independent editing surface the pointer actually occupies.
+    static func quiet(mixerMoving: Bool, overMixer: Bool) -> Bool { mixerMoving && overMixer }
+}

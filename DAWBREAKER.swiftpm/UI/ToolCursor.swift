@@ -30,6 +30,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     private var renderedID: String?
     private var renderedPoint: CGPoint?
     private var lastHostPoint: CGPoint?
+    private var routingEpoch = 0
     private weak var pressWatcher: PressWatcher?
     private weak var pressDown: PressDownTracker?
     private weak var moveWatcher: PointerMoveWatcher?
@@ -145,18 +146,38 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         interaction?.invalidate()
     }
 
-    // Existing editor hover events also feed the renderer, independent of UIKit callbacks.
-    func editorHover(at p: CGPoint) {
+    /// Route a real pointer location through the editor bounds before reading its glyph.
+    /// UIKit hover and an actual mouse-down both use this exact path; neither depends on
+    /// an ancestor SwiftUI .onContinuousHover surviving its descendants' recognizers.
+    private func routeEditor(at p: CGPoint, pressed: Bool = PressDown.isDown) {
+        guard let window, let session else { return }
+        let owner = CursorEditorRouter.shared.route(p, in: window, overMixer: overMixer(p), pressed: pressed)
+        if session.toolBubble == nil {
+            session.pointerPoint = p
+            // While a button is down the initiating editor keeps its tool and shape.
+            if !pressed { session.pointerWindow = owner }
+        }
+    }
+
+    /// A mouse button can go down even if the previous hover was lost by SwiftUI.
+    func preparePointerPress(at p: CGPoint) {
+        routingEpoch &+= 1
         lastLocation = p
+        CursorEngine.shared.pointerMoved(to: p)
+        routeEditor(at: p, pressed: false)
         updateEditorGlyph()
     }
 
     func touchBeganWithoutPointer() { pointerDeparted() }
 
     private func pointerDeparted() {
+        routingEpoch &+= 1
         lastMoveAt = nil
         FloatingNavVisibility.shared.moved(nil)
         lastLocation = nil
+        CursorEditorRouter.shared.clear()
+        CursorEngine.shared.pointerDeparted()
+        if session?.toolBubble == nil { session?.pointerWindow = nil }
         hideEditorGlyph()
     }
 
@@ -281,7 +302,8 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     /// that existing rectangle instead of adding any hover gesture or redraw.
     private func overMixer(_ p: CGPoint?) -> Bool {
         guard let p, session?.mixerPaneOpen == true else { return false }
-        return KeyFocusFrames.frames[.mixer]?.contains(p) == true
+        // A floating plug-in above the dock owns its own controls, not the mixer behind it.
+        return KeyFocusFrames.frames[.mixer]?.contains(p) == true && GestureShields.covering(p).isEmpty
     }
 
     /// Used by the Option pie as well as the pointer renderer: a stale Tracks
@@ -370,7 +392,11 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     /// The pointer moved over the window (nothing pressed): stale shapes are let go.
     @objc private func pointerMoved(_ g: UIHoverGestureRecognizer) {
         guard g.state == .began || g.state == .changed else {
-            if g.state == .ended || g.state == .cancelled || g.state == .failed { pointerDeparted() }
+            // iPadOS stops hover while a mouse button is held. That isn't a departure:
+            // PressDownTracker carries the latched glyph until the real lift.
+            if g.state == .ended || g.state == .cancelled || g.state == .failed {
+                if !(PressDown.isDown && PressDown.kind == .pointer) { pointerDeparted() }
+            }
             return
         }
         let p = g.location(in: nil)
@@ -378,6 +404,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         // changed for the window, so nothing is worked out again.
         guard PointerMoveRule.isMove(state: g.state == .began ? .began : .changed, to: p, from: lastMoveAt,
                                      flags: g.modifierFlags.rawValue, lastFlags: lastMoveFlags) else { return }
+        routingEpoch &+= 1
         lastMoveAt = p
         lastMoveFlags = g.modifierFlags.rawValue
         FloatingNavVisibility.shared.moved(p)
@@ -388,6 +415,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         if overMixer(p) != mixerBefore { claimsChanged() }
         // The existing hover watcher adds no timer, display link or SwiftUI invalidation.
         CursorEngine.shared.pointerMoved(to: p)
+        routeEditor(at: p)
         updateEditorGlyph()
     }
 
@@ -415,6 +443,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     func pressEnded() {
         guard CursorEngine.shared.latch.isHeld else { return }
         CursorEngine.shared.latch.release()
+        if let p = lastLocation { routeEditor(at: p, pressed: false) }
         claimsChanged()
     }
 
@@ -423,6 +452,20 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         // Descendant requests are in local coordinates. The hover watcher owns
         // the renderer location; native style exits do not clear it.
         let point = interaction.view?.convert(request.location, to: window) ?? request.location
+        if !PressDown.isDown, point != lastLocation, !overMixer(point) {
+            // On some iPadOS versions the region request arrives before the hover watcher.
+            // Never spin invalidation in UIKit's synchronous region callback; one deferred
+            // update is harmless if the regular watcher has already reported a newer point.
+            let epoch = routingEpoch
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !PressDown.isDown, self.routingEpoch == epoch else { return }
+                self.routingEpoch &+= 1
+                self.lastLocation = point
+                CursorEngine.shared.pointerMoved(to: point)
+                self.routeEditor(at: point)
+                self.updateEditorGlyph()
+            }
+        }
         let k = shown(at: point)
         let id = identifier(k)
         if CmdReadout.shared.on, id != shownID { CmdReadout.shared.log("iPad asks: shape \(id)") }
@@ -636,6 +679,7 @@ final class PressDownTracker: UIGestureRecognizer {
             first = f
             firstAt = f.location(in: nil)
             PressDown.begin(PressDown.kind(of: f))
+            if PressDown.kind == .pointer { ToolCursor.shared.preparePointerPress(at: firstAt) }
             if PressDown.kind == .pointer { rightButton(event) }
             if t.count == 1 { scheduleSecondaryHold(f) }
             if PressDown.kind == .pointer { ToolCursor.shared.pressBegan() }
@@ -719,15 +763,17 @@ enum PointerMoveRule {
 /// Sees the pointer move over the whole window (trackpad / mouse hover, nothing pressed) so the
 /// Intelligent Cursor can let go of a shape whose view never heard the pointer leave. Never
 /// stops or is stopped by another gesture (the views' own hovers keep working).
-final class PointerMoveWatcher: UIHoverGestureRecognizer {
+final class PointerMoveWatcher: UIHoverGestureRecognizer, UIGestureRecognizerDelegate {
     override init(target: Any?, action: Selector?) {
         super.init(target: target, action: action)
+        delegate = self
         cancelsTouchesInView = false
         delaysTouchesBegan = false
         delaysTouchesEnded = false
     }
     override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
     override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 }
 
 /// Sees every click and touch go down on the window without claiming any (it fails at once, so

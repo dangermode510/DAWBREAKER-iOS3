@@ -115,10 +115,7 @@ struct PianoRollView: View {
                                 MIDITransformPanel(regionID: transformRegionID ?? region.id, trackID: track.id, selected: transformSelection)
                                     .paletteScene()
                             }
-                            .onContinuousHover(coordinateSpace: .global) { phase in
-                                if case .active(let p) = phase { session.pointerPoint = p; session.pointerWindow = .pianoRoll; ToolCursor.shared.editorHover(at: p) }
-                                else { session.pointerLeft(.pianoRoll) }
-                            }
+                            .cursorEditorSurface(.pianoRoll)
                     }
                     // ⌘S: Strum & Expression opens in its own floating window over the workspace
                     // (Editors/NoteExpressionWindow.swift). The roll going away puts the notes back.
@@ -698,6 +695,7 @@ final class RollScroll: ObservableObject {
 /// The piano roll's vertical scroll bar: the thumb is the visible rows out of all 128 notes;
 /// drag it (or tap the track) to jump anywhere from the lowest note to the highest.
 private struct RollScrollBar: View {
+    @Environment(\.gestureShieldLayer) private var shieldLayer
     /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
     @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -721,7 +719,12 @@ private struct RollScrollBar: View {
             .frame(width: 14, height: h)
             .contentShape(Rectangle())
             // Trackpad / mouse: the hand (the bar pans the rows; Intelligent Cursor).
-            .cursorZone(.hand, level: CursorLevel.border)
+            .cursorEditorTarget(.pianoRoll, level: CursorLevel.border) { phase in
+                let engine = CursorEngine.shared
+                if case .active = phase {
+                    engine.claim("roll.scrollbar", CursorClaim(kind: .hand, level: CursorLevel.border, layer: shieldLayer), live: true)
+                } else { engine.leaveImmediately("roll.scrollbar") }
+            }
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { d in
                     guard pressGate.admit(d.startLocation) else { return }

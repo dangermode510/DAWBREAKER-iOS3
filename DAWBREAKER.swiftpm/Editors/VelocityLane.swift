@@ -18,6 +18,7 @@ struct VelocityLane: View {
     let labelWidth: CGFloat
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
+    @Environment(\.gestureShieldLayer) private var shieldLayer
     @State private var ramp = false
     @State private var rampStart: CGPoint? = nil
     @State private var rampNow: CGPoint? = nil
@@ -146,7 +147,14 @@ struct VelocityLane: View {
         .clipShape(Rectangle())
         .contentShape(Rectangle())
         // Trackpad / mouse: the velocity pointer (Intelligent Cursor); every press here sets velocities.
-        .cursorZone(.velocity, level: CursorLevel.surface)
+        .cursorEditorSurface(.pianoRoll)
+        .cursorEditorTarget(.pianoRoll) { phase in
+            let engine = CursorEngine.shared
+            let source = "roll.velocity." + region.id.uuidString
+            if case .active = phase {
+                engine.claim(source, CursorClaim(kind: .velocity, level: CursorLevel.surface, layer: shieldLayer), live: true)
+            } else { engine.leaveImmediately(source) }
+        }
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { g in
                 guard pressGate.admit(g.startLocation) else { return }

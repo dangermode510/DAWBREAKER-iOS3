@@ -298,7 +298,7 @@ struct AutomationLaneView: View {
             .onReceive(session.copyKey.$held) { _ in
                 if let last = lastPointDrag { stepPoints(translation: last.translation, h: last.h) }
             }
-            .onContinuousHover(coordinateSpace: .local) { phase in
+            .cursorEditorTarget(.tracks) { phase in
                 cursorHover(phase, pts, h)
                 let next: AutomationGhost? = {
                     guard tool == .pencil, case .active(let p) = phase, case .none = drag,
@@ -333,7 +333,7 @@ struct AutomationLaneView: View {
     private func cursorHover(_ phase: HoverPhase, _ pts: [AutomationPoint], _ h: CGFloat) {
         let engine = CursorEngine.shared
         let source = cursorSource
-        guard !engine.quiet, case .active(let p) = phase, case .none = drag else { engine.leave(source); return }
+        guard !engine.quiet, case .active(let p) = phase, case .none = drag else { engine.leaveImmediately(source); return }
         let view = self
         let resolve: () -> CursorKind = {
             AutomationPointerRule.cursor(view.pressAction(at: p, pts, h), copyHeld: view.session.copyHeld)

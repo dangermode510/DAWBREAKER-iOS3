@@ -569,6 +569,21 @@ let pickUs = Date().timeIntervalSince(t1) * 1_000_000 / 100_000
 print(String(format: "cursor CPU: clip zone %.3f µs, pick among 64 claims %.3f µs per hover event (a 120 Hz frame is 8,333 µs) [%d]", us, pickUs, sink % 3))
 check(us < 2 && pickUs < 50, "R CURSOR CPU: hover work too slow")
 
+// Native geometric routing: an editor leaf can win without a nested SwiftUI hover.
+let scopeCover = UUID(), anotherCover = UUID()
+let clip1 = CursorRoutingRule.Target(id: UUID(), window: .tracks, level: CursorLevel.object, order: 1, tie: 0, layer: nil)
+let clip2 = CursorRoutingRule.Target(id: UUID(), window: .tracks, level: CursorLevel.object, order: 1, tie: 1, layer: nil)
+let selectedTake = CursorRoutingRule.Target(id: UUID(), window: .tracks, level: CursorLevel.object+1, order: 0, tie: 0, layer: nil)
+let note = CursorRoutingRule.Target(id: UUID(), window: .pianoRoll, level: CursorLevel.surface, order: 0, tie: 0, layer: nil)
+let audioLane = CursorRoutingRule.Target(id: UUID(), window: .audioEditor, level: CursorLevel.surface, order: 0, tie: 0, layer: scopeCover)
+check(CursorRoutingRule.target([clip1, clip2, note], in: .tracks, covering: []) == clip2, "R NATIVE ROUTE: same-start clips follow actual draw order")
+check(CursorRoutingRule.target([clip2, selectedTake], in: .tracks, covering: []) == selectedTake, "R NATIVE ROUTE: selected overlapping take wins")
+check(CursorRoutingRule.target([clip1, note], in: .pianoRoll, covering: []) == note, "R NATIVE ROUTE: MIDI editor excludes arrangement")
+check(CursorRoutingRule.target([clip1, audioLane], in: .audioEditor, covering: [scopeCover]) == audioLane, "R NATIVE ROUTE: presented lane owns its own frame")
+check(CursorRoutingRule.target([clip1, note, audioLane], in: .tracks, covering: [anotherCover]) == nil, "R NATIVE ROUTE: floating window blocks underlying clips")
+check(CursorRoutingRule.target([clip1, note], in: nil, covering: []) == nil, "R NATIVE ROUTE: no editor inside mixer or toolbar")
+check(CursorRoutingRule.quiet(mixerMoving: true, overMixer: true) && !CursorRoutingRule.quiet(mixerMoving: true, overMixer: false) && !CursorRoutingRule.quiet(mixerMoving: false, overMixer: true), "R NATIVE ROUTE: mixer scroll rests only its own pointer")
+
 print("cursor: \(passed) passed, \(failed.count) failed")
 for f in failed.prefix(25) { print("  FAIL " + f) }
 if !failed.isEmpty { exit(1) }

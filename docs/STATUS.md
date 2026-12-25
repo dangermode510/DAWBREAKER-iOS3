@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-25): Intelligent Cursor routing
+
+- The Intelligent Cursor follows actual pointer positions in the arrangement, piano roll,
+  audio editor, automation and velocity lanes, updating its shape at editing targets.
+  Secondary tools and drag latching are preserved; mixer scrolling keeps its existing
+  optimization without suppressing editor cursor feedback.
+
 ## What changed (2026-12-25): Mastering glass and arrangement clip colors
 
 - INSTA-MASTER listening/progress and final results use the same translucent painted frost

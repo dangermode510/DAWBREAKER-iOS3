@@ -515,7 +515,7 @@ struct NoteGrid: View {
             }
             // Stamp Chord with a trackpad / mouse: the chord follows the pointer before the click.
             // Over a note's trim area (Pointer or Pencil) the pointer turns into |↔|.
-            .onContinuousHover(coordinateSpace: .local) { phase in
+            .cursorEditorTarget(.pianoRoll) { phase in
                 hoverSpot.follow(phase)
                 guard case .none = drag else { refreshHoverNote(at: nil, tool: .pencil); return }
                 let tool = session.activeTool(.pianoRoll)
@@ -577,7 +577,7 @@ struct NoteGrid: View {
     /// ends, the tool's own shape for Stamp, Paint and Marquee; the ruler keeps the system pointer.
     private func cursorHover(_ phase: HoverPhase) {
         let engine = CursorEngine.shared
-        guard !engine.quiet, case .active(let p) = phase, p.y >= rulerHeight else { engine.leave(cursorSource); return }
+        guard !engine.quiet, case .active(let p) = phase, p.y >= rulerHeight else { engine.leaveImmediately(cursorSource); return }
         let view = self
         let resolve: () -> CursorKind = {
             let action = RollPointerRule.action(tool: view.session.activeTool(.pianoRoll),

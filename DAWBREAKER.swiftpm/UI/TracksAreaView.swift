@@ -748,10 +748,7 @@ struct TracksAreaView: View {
                 }
                 .onEnded { _ in trackpadScale = nil; zoomEnded() })
         // Where the pointer is, so the ⌥ tool pie opens centred on it.
-        .onContinuousHover(coordinateSpace: .global) { phase in
-            if case .active(let p) = phase { session.pointerPoint = p; session.pointerWindow = .tracks; ToolCursor.shared.editorHover(at: p) }
-            else { session.pointerLeft(.tracks) }
-        }
+        .cursorEditorSurface(.tracks)
         // ...and in the lanes' own space, the anchor for trackpad zoom.
         .onContinuousHover { phase in
             if case .active(let p) = phase { session.lanePointerX = p.x } else { session.lanePointerX = nil }

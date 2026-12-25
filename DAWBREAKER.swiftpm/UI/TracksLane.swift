@@ -120,8 +120,8 @@ struct TrackLaneView: View {
             // Earliest clip first, so a later clip is drawn (and takes touches) over the one before
             // it: where two clips touch or overlap, the right clip's left grabber is on top and
             // trims the right clip, and the left clip's right grabber still has its own side.
-            ForEach(RegionEdge.layered(shownRegions)) { region in
-                RegionView(track: track, region: region, startBeat: startBeat, pointsPerBeat: pointsPerBeat, laneWidth: width, onRename: onRename)
+            ForEach(Array(RegionEdge.layered(shownRegions).enumerated()), id: \.element.id) { index, region in
+                RegionView(track: track, region: region, startBeat: startBeat, pointsPerBeat: pointsPerBeat, laneWidth: width, cursorDrawOrder: index, onRename: onRename)
                     // A fully covered take can be picked through the region menu's
                     // "Select Overlapping Take" action. Lift that chosen take for
                     // hit-testing so its NEXT drag actually moves it, not the
