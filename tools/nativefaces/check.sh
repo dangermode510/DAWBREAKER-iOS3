@@ -1,7 +1,7 @@
 #!/bin/sh
 # The native plug-in faces (Model/NativeFace*.swift, UI/NativeFaceView.swift) on Linux, no Xcode:
 #   1. every native face (dynamics, spectrum, band, FINISHER and drive families) draws idle (no strip) and with a point picked (strip and HUD under the
-#      display), More widens its HUD to the right at the same height and left edge, Less closes
+#      display), More widens its HUD to the left at the same height and right edge, Less closes
 #      it, a drag on the first ring or slider moves its parameter inside one begin / end, ✕ closes;
 #      the suite faces (FINISHER's six pages, STEREO SPREAD): every pill, header key, footer
 #      switch and card switch acts on a tap the window takes as the finger lifts, More widens the
