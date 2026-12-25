@@ -169,7 +169,13 @@ final class Session: ObservableObject {
         didSet { MeterSettings.point = meterPoint; flash("METERS \(meterPoint.rawValue)-FADER") }
     }
     /// Play Surfaces: the on-screen keyboard pane (P). Shares the bottom pane with the editor and mixer.
-    @Published var playSurfaceOpen = false
+    @Published var playSurfaceOpen = false {
+        didSet { if oldValue && !playSurfaceOpen { nitrousPerformance.releaseAll(session: self) } }
+    }
+    @Published var playSurfaceNitrous = false {
+        didSet { if oldValue != playSurfaceNitrous { nitrousPerformance.releaseAll(session: self) } }
+    }
+    let nitrousPerformance = NitrousPerformance()
     /// Where the Play Surface window sits (nil = not placed yet: it opens low and centred).
     @Published var playSurfaceFrame: CGRect?
     @Published var playSurfaceChordTyping = true
@@ -1073,7 +1079,10 @@ final class Session: ObservableObject {
     /// Opening a pop-up window brings them all back.
     @Published var popUpsHidden = false {
         didSet {
-            if popUpsHidden != oldValue { followSequencerWindow() }
+            if popUpsHidden != oldValue {
+                if popUpsHidden { nitrousPerformance.releaseAll(session: self) }
+                followSequencerWindow()
+            }
         }
     }
     /// When each window was opened (the grid's order breaks ties with it).
