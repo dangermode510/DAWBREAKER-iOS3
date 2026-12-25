@@ -314,4 +314,10 @@ grep -Fq 'MixerAutomationFace(mode: mode, stripWidth: Self.width' "$vca" &&
 ! grep -Fq 'width: 120, height: 30' "$strip" || {
     echo "FAIL mixer strip alignment or automation width wiring"; exit 1;
 }
+grep -Fq 'static let keyTouchHeight: CGFloat = 44' "$strip" &&
+grep -Fq 'frame(width: AltStrip.keyTouchWidth, height: AltStrip.keyTouchHeight)' "$strip" &&
+grep -Fq 'touchWidth: AltStrip.keyTouchWidth' "$strip" &&
+grep -Fq 'Menu("Channel switches")' "$app/UI/MixerStripParts.swift" || {
+    echo "FAIL mixer switch touch envelope or alternate channel menu"; exit 1;
+}
 echo "mixer strip alignment: pass"
