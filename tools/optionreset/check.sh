@@ -17,7 +17,7 @@ pair() {  # file, double-tap action, ⌥-click action
 }
 pair UI/KnobTurn.swift '.onTapGesture(count: 2) { onBegin(); onChange(defaultPosition); onEnd() }' '.optionClickReset { onBegin(); onChange(defaultPosition); onEnd() }'
 pair UI/AltShell.swift '.onTapGesture(count: 2) { onBegin(); decibels = 0; onEnd() }' '.optionClickReset { onBegin(); decibels = 0; onEnd() }'
-pair UI/FaderDock.swift '.onTapGesture(count: 2) { onBegin(); decibels = 0; onEnd() }' '.optionClickReset { onBegin(); decibels = 0; onEnd() }'
+pair UI/FaderDock.swift '.onTapGesture(count: 2) { onBegin(); decibels = resetDecibels; onEnd() }' '.optionClickReset { onBegin(); decibels = resetDecibels; onEnd() }'
 pair UI/Hardware.swift 'onBegin(); decibels = 0; onEnd()' '.optionClickReset { onBegin(); decibels = 0; onEnd() }'
 pair UI/InspectorValueKey.swift '.onTapGesture(count: 2) { if value != defaultValue { set(defaultValue, false) } }' '.optionClickReset { if value != defaultValue { set(defaultValue, false) } }'
 pair UI/ClipGainSliderView.swift 'session.changeClipGain(regionID: region.id, trackID: track.id, by: nil)' '.optionClickReset { session.changeClipGain(regionID: region.id, trackID: track.id, by: nil) }'
