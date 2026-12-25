@@ -343,7 +343,8 @@ enum PrismFaceSpecs {
         .steps("prismeq.resol", label: "Linear Phase Resolution", names: ["Low", "Medium", "High", "Max"], defaultIndex: 1),
         .steps("prismeq.char", label: "Character", names: ["Clean", "Subtle", "Warm"]),
         .steps("prismeq.analyzer", label: "Analyzer", names: ["Off", "Pre", "Post", "Pre + Post"], defaultIndex: 3),
-        .steps("prismeq.view", label: "Display Range", names: PrismPatch.displayRanges.map { "±\(Int($0)) dB" }, defaultIndex: 2),
+        .steps("prismeq.analyzerrange", label: "Analyzer Range", names: PrismPatch.analyzerRanges, defaultIndex: 1),
+        .steps("prismeq.view", label: "EQ Gain Range", names: PrismPatch.displayRanges.map { "±\(Int($0)) dB" }, defaultIndex: 2),
         .toggle("prismeq.autogain", label: "Auto Gain"),
         .toggle("prismeq.gainq", label: "Gain-Q"),
         .toggle("prismeq.invert", label: "Polarity Invert"),
@@ -396,6 +397,7 @@ enum PrismFaceSpecs {
         case "prismeq.resol": return Double(p.resolution)
         case "prismeq.char": return Double(p.character)
         case "prismeq.analyzer": return Double(p.analyzer)
+        case "prismeq.analyzerrange": return Double(p.analyzerRange)
         case "prismeq.view": return Double(PrismPatch.displayRanges.firstIndex(of: p.displayRange) ?? 2)
         case "prismeq.autogain": return p.autoGain ? 1 : 0
         case "prismeq.gainq": return p.gainQ ? 1 : 0
@@ -438,6 +440,7 @@ enum PrismFaceSpecs {
         case "prismeq.resol": p.resolution = Int(v.rounded())
         case "prismeq.char": p.character = Int(v.rounded())
         case "prismeq.analyzer": p.analyzer = Int(v.rounded())
+        case "prismeq.analyzerrange": p.analyzerRange = min(max(Int(v.rounded()), 0), PrismPatch.analyzerBottoms.count - 1)
         case "prismeq.view":
             let i = min(max(Int(v.rounded()), 0), PrismPatch.displayRanges.count - 1)
             p.displayRange = PrismPatch.displayRanges[i]

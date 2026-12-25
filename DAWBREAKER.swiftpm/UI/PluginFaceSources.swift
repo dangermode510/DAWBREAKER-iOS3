@@ -332,6 +332,7 @@ final class PrismFaceSource: PluginFaceSource {
     func nativeDesign() -> FaceDesign? {
         let model = instance.model, processor = instance.processor
         return PrismFace(maths: PrismFaceMaths(
+            eqRanges: PrismPatch.displayRanges, analyzerBottoms: PrismPatch.analyzerBottoms,
             band: { [weak model] slot, extra, hz in
                 guard let p = model?.patch, p.bands.indices.contains(slot) else { return hz.map { _ in 0 } }
                 let b = p.bands[slot]

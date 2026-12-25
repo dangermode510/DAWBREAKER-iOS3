@@ -19,6 +19,8 @@ final class PrismFaceLive {
     private var shown: PrismFaceReading?
     private var lastRead = 0.0
     private var heldAt = 0.0
+    private var lastMovementRevision: UInt64 = 0
+    private var lastMovementAt = 0.0
 
     /// The analyzer window for the patch's RESOLUTION (Low … Max).
     static func window(resolution: Int) -> Int { [2048, 4096, 8192, 8192][min(max(resolution, 0), 3)] }
@@ -55,9 +57,22 @@ final class PrismFaceLive {
         let peakDB = peak > 1e-6 ? 20 * log10(Double(peak)) : -120
         var held = shown?.held ?? -120
         if peakDB >= held || now - heldAt > 1.5 { held = peakDB; heldAt = now }
-        let moves = processor.mailbox.readDynamicGains().enumerated().map { s, g in patch.bands[s].used && patch.bands[s].dynamic ? Double(g) : 0 }
-        let levels = processor.mailbox.readLevels().map(Double.init)
-        let r = PrismFaceReading(pre: preDB, post: postDB, moves: moves, peak: peakDB, held: held, detectorLevels: levels)
+        let movement = processor.mailbox.readFaceMovement()
+        if movement.revision != lastMovementRevision {
+            lastMovementRevision = movement.revision
+            lastMovementAt = now
+        }
+        // The processor publishes while playing, while ringing down, or with live input.
+        // If the audio thread has stopped, do not keep showing its last active gain reduction.
+        let fresh = now - lastMovementAt < 0.25
+        let moves = movement.moves.enumerated().map { s, g in
+            fresh && patch.bands[s].used && patch.bands[s].enabled && patch.bands[s].dynamic ? Double(g) : 0
+        }
+        let levels = fresh ? movement.levels.map(Double.init) : [Double](repeating: -120, count: PrismPatch.bandCount)
+        let spectral = fresh && patch.usesSpectral
+            ? Self.spectralOnGrid(movement.spectral, sampleRate: rate, frequencies: PrismFace.grid) : []
+        let r = PrismFaceReading(pre: preDB, post: postDB, moves: moves, peak: peakDB, held: held,
+                                 detectorLevels: levels, spectralMove: spectral)
         shown = r
         return r
     }
@@ -66,11 +81,28 @@ final class PrismFaceLive {
     /// `tilt` dB per octave about 1 kHz.
     private func spectrum(_ x: [Float], rate: Double, tilt: Float) -> [Float] {
         guard let fft else { return [] }
+        return Self.calibratedSpectrum(x, hann: hann, fft: fft, rate: rate, tilt: tilt, frequencies: PrismFace.grid)
+    }
+
+    /// Window coherent gain: a bin-centred sine of peak amplitude one measures 0 dBFS
+    /// before tilt. DC and Nyquist are single-sided (not a mirrored pair).
+    static func calibratedSpectrum(_ x: [Float], hann: [Float], fft: KitFFT, rate: Double,
+                                   tilt: Float, frequencies: [Double]) -> [Float] {
+        guard rate > 0, hann.count == fft.n, x.count == fft.n else { return [] }
         var win = x
         for i in win.indices { win[i] *= hann[i] }
-        let mags = fft.magnitudes(win), scale = 4 / Float(fft.n)
-        let db = Self.onGrid(mags.map { 20 * log10(max($0 * scale, 1e-6)) }, binHz: rate / Double(fft.n), signed: false, frequencies: PrismFace.grid)
-        return db.enumerated().map { i, v in Float(v) + tilt * Float(log2(PrismFace.grid[i] / 1000)) }
+        let sum = hann.reduce(0, +)
+        guard sum > 0 else { return [] }
+        let mags = fft.magnitudes(win), scale = 2 / sum
+        let bins = mags.enumerated().map { i, m in
+            20 * log10(max(m * scale * (i == 0 || i == fft.n / 2 ? 0.5 : 1), 1e-6))
+        }
+        let db = Self.onGrid(bins, binHz: rate / Double(fft.n), signed: false, frequencies: frequencies)
+        // Tilt is a visual weighting, not a noise source: the numerical silence floor
+        // must stay at −120 even with a bright tilt and the 120 dB view.
+        return db.enumerated().map { i, v in
+            v <= -120 ? -120 : max(-120, Float(v) + tilt * Float(log2(frequencies[i] / 1000)))
+        }
     }
 
     /// Per-bin values (dB) onto a log grid: the loudest bin (or, `signed`, the largest move)
@@ -92,6 +124,15 @@ final class PrismFaceLive {
             }
             return (Double(v) * 10).rounded() / 10
         }
+    }
+
+    /// Spectral readback is the signed movement that the actual STFT applied per FFT bin.
+    /// Use its bin count (not the independent analyzer resolution), and preserve the
+    /// strongest narrow peak/cut in each log-frequency cell.
+    static func spectralOnGrid(_ bins: [Float], sampleRate: Double, frequencies: [Double]) -> [Double] {
+        guard bins.count > 1, sampleRate > 0 else { return [] }
+        let binHz = sampleRate / (2 * Double(bins.count - 1))
+        return onGrid(bins, binHz: binHz, signed: true, frequencies: frequencies)
     }
 
     // MARK: The options menu's lists

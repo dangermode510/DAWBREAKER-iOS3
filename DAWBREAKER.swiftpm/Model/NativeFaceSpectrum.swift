@@ -222,7 +222,8 @@ final class SpectrumFace: FaceDesign, FaceFed {
         return 12
     }
 
-    static func grid(_ s: inout FaceScene, _ fx: FaceFrequency, _ level: FaceLevel, k: CGFloat, step: Double) {
+    static func grid(_ s: inout FaceScene, _ fx: FaceFrequency, _ level: FaceLevel, k: CGFloat, step: Double,
+                     axisInk: FaceInk = FaceTone.ink2, signedGain: Bool = false) {
         let plot = fx.plot
         var minor: [[CGPoint]] = [], major: [[CGPoint]] = []
         var decade = 10.0
@@ -240,8 +241,8 @@ final class SpectrumFace: FaceDesign, FaceFed {
         while db >= level.bottom - 0.01 {
             let y = level.y(db)
             major.append([CGPoint(x: plot.minX, y: y), CGPoint(x: plot.maxX, y: y)])
-            let t = db > 0.01 && level.top < 30 && level.bottom < 0 && level.top > 0 ? String(format: "+%.0f", db) : String(format: "%.0f", db)
-            s.text(t.replacingOccurrences(of: "-", with: "−"), CGPoint(x: plot.maxX + 9 * k, y: y + 4.5 * k), 12 * k, .regular, FaceTone.ink2)
+            let t = db > 0.01 && (signedGain || (level.top < 30 && level.bottom < 0 && level.top > 0)) ? String(format: "+%.0f", db) : String(format: "%.0f", db)
+            s.text(t.replacingOccurrences(of: "-", with: "−"), CGPoint(x: plot.maxX + 9 * k, y: y + 4.5 * k), 12 * k, .regular, axisInk)
             db -= step
         }
         s.lines(minor, max(0.5, 0.5 * k), FaceTone.grid.alpha(0.3))

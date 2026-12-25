@@ -591,6 +591,7 @@ final class NativeFaceEngine {
         } else {
             s.text(readout, CGPoint(x: rx, y: ry), 13 * k, .regular, FaceTone.ink2, .right)
         }
+        if let prism = design as? PrismFace { prism.slotOn = slotOn }
         nodes = design.draw(&s, graph: L.graph, k: k, p: p, picked: pickedNode)
         graphHandles = s.graphHandles
         for (r, code) in s.localKeys { hits.append((r, .local(code))) }
@@ -1060,10 +1061,19 @@ final class NativeFaceEngine {
             guard p.has(id) else { return }
             let on = p.on(id)
             s.round(r, 5 * k, on ? a.alpha(0.24) : FaceInk.rgb(255, 255, 255, 0.07))
-            let sw = CGRect(x: r.midX - CGFloat(label.count) * 3.1 * k - 22 * k, y: r.midY - 4.5 * k, width: 16 * k, height: 9 * k)
+            // Keep the established spacing when it fits. A longer label in a compact
+            // foot row (e.g. PRISM's Resonance) needs its switch and caption centred together,
+            // instead of letting the switch spill into the neighbouring toggle.
+            let preferredX = r.midX - CGFloat(label.count) * 3.1 * k - 22 * k
+            let compact = preferredX < r.minX + 3 * k
+            let labelSize = compact ? min(10.5 * k, 10.5 * k * max(r.width - 28 * k, 1) / max(FaceMetrics.width(label, 10.5 * k), 1)) : 10.5 * k
+            let labelWidth = FaceMetrics.width(label, labelSize)
+            let swX = compact ? r.midX - (21 * k + labelWidth) / 2 : preferredX
+            let sw = CGRect(x: swX, y: r.midY - 4.5 * k, width: 16 * k, height: 9 * k)
             s.round(sw, 4.5 * k, on ? a : FaceTone.track)
             s.dot(CGPoint(x: on ? sw.maxX - 4.5 * k : sw.minX + 4.5 * k, y: sw.midY), 3.4 * k, FaceTone.thumb)
-            s.text(label, CGPoint(x: r.midX + 4 * k, y: r.midY + 3.8 * k), 10.5 * k, .medium, FaceTone.ink, .center)
+            let labelX = compact ? sw.maxX + 5 * k + labelWidth / 2 : r.midX + 4 * k
+            s.text(label, CGPoint(x: labelX, y: r.midY + 3.8 * k), labelSize, .medium, FaceTone.ink, .center)
             hits.append((r, .foot(foot)))
         case .reset(let label):
             s.round(r, 5 * k, FaceInk.rgb(255, 255, 255, 0.07))

@@ -831,6 +831,7 @@ func prismParams() -> TestParams {
     }
     a("prismeq.output", -24, 24, 0, "dB"); a("prismeq.scale", 0, 200, 100, "%"); a("prismeq.pan", -1, 1, 0, "")
     a("prismeq.analyzer", 0, 3, 2, "", names: ["OFF", "PRE", "POST", "PRE + POST"]); a("prismeq.view", 0, 5, 2, "", names: ["3", "6", "12", "24", "30", "36"])
+    a("prismeq.analyzerrange", 0, 2, 1, "", names: ["60 dB", "90 dB", "120 dB"])
     for f in ["autogain", "invert", "gainq"] { a("prismeq.\(f)", 0, 1, 0, "on") }
     a("prismeq.phase", 0, 2, 0, "", names: ["ZERO LATENCY", "NATURAL", "LINEAR"]); a("prismeq.resol", 0, 3, 1, "", names: ["LOW", "MEDIUM", "HIGH", "MAX"])
     a("prismeq.char", 0, 2, 0, "", names: ["CLEAN", "SUBTLE", "WARM"])
@@ -841,7 +842,9 @@ do {
     let feedP = FaceFeed()
     feedSpectrum(feedP)
     let post = feedP.spectrum.db.map { $0 + 6 }
-    let maths = PrismFaceMaths(band: { slot, extra, hz in
+    var liveReading = PrismFaceReading(pre: post, post: post, moves: [Double](repeating: 0, count: 24), peak: -9, held: -6,
+                                    detectorLevels: [-120, -16] + [Double](repeating: -120, count: 22))
+    let maths = PrismFaceMaths(eqRanges: [3, 6, 12, 24, 30, 36], analyzerBottoms: [-60, -90, -120], band: { slot, extra, hz in
         let n = slot + 1, f = p.value("prismeq.\(n).freq"), q = p.value("prismeq.\(n).q"), g = p.value("prismeq.\(n).gain") + extra
         switch Int(p.value("prismeq.\(n).shape")) {
         case 3: return hz.map { 2 * biquadDB(0, f, 0.71, 0, $0) }
@@ -850,8 +853,7 @@ do {
         case 2: return hz.map { biquadDB(6, f, q, g, $0) }
         default: return hz.map { biquadDB(2, f, q, g, $0) }
         }
-    }, live: { PrismFaceReading(pre: post, post: post, moves: [Double](repeating: 0, count: 24), peak: -9, held: -6,
-                                 detectorLevels: [-120, -16] + [Double](repeating: -120, count: 22)) })
+    }, live: { liveReading })
     let d = PrismFace(maths: maths), e = NativeFaceEngine(design: d)
     e.reduceMotion = true
     var time = 0.0
@@ -867,6 +869,88 @@ do {
         let a = e.press(at, size: face, p: p, time: time)
         return a + e.release(at, size: face, p: p)
     }
+    // Drive the native scene with calibrated dBFS readings, not a made-up gain curve.
+    let originalReading = liveReading
+    liveReading.post = [Float](repeating: -45, count: PrismFace.points)
+    func trace(_ s: FaceScene) -> [CGPoint]? {
+        s.shapes.layers.first(where: { $0.paint == FaceTone.ink.alpha(0.62) && $0.lines.first?.count == PrismFace.points })?.lines.first
+    }
+    let first = e.scene(face, p)
+    let firstBand = e.nodes[1].at
+    let l = e.layout(face), plot = PrismFace.plot(l.graph, k: l.k)
+    let analyzer = trace(first)
+    // Output peak bars are physically independent of either graph scale.
+    func meterRects(_ s: FaceScene) -> [CGRect] {
+        s.shapes.layers.flatMap { layer in
+            layer.rects.filter { $0.minX > l.graph.maxX }
+        }
+    }
+    let meter = meterRects(first)
+    check(analyzer?.count == PrismFace.points && analyzer?.allSatisfy { abs($0.y - plot.midY) < 0.001 } == true,
+          "PRISM EQ: -45 dBFS is halfway down the independent 90 dB analyzer scale")
+    check(first.texts.contains { $0.text == "−90" && $0.ink == FaceTone.ink2 && $0.at.x < plot.minX } &&
+          first.texts.contains { $0.text == "+12" && $0.ink == d.accent && $0.at.x > plot.maxX } &&
+          first.texts.contains { $0.text == "−12" && $0.ink == d.accent && $0.at.x > plot.maxX },
+          "PRISM EQ: the gray dBFS and gold gain axes are independently labeled")
+    p.p["prismeq.view"]!.v = 0
+    let zoom = e.scene(face, p)
+    check(trace(zoom) == analyzer && e.nodes[1].at != firstBand && !meter.isEmpty && meterRects(zoom) == meter,
+          "PRISM EQ: gain zoom changes the band's geometry, never the measured background")
+    p.p["prismeq.view"]!.v = 2
+    p.p["prismeq.analyzerrange"]!.v = 2
+    let expanded = e.scene(face, p)
+    check(trace(expanded)?.allSatisfy { abs($0.y - (plot.minY + plot.height * 0.375)) < 0.001 } == true &&
+          e.nodes[1].at == firstBand && meterRects(expanded) == meter && expanded.texts.contains { $0.text == "−120" && $0.ink == FaceTone.ink2 },
+          "PRISM EQ: changing analyzer range changes only the measured spectrum and its scale")
+    p.p["prismeq.analyzerrange"]!.v = 1
+    liveReading.post = [Float](repeating: -91, count: PrismFace.points)
+    check(trace(e.scene(face, p)) == nil, "PRISM EQ: samples beneath the selected floor are not drawn as a false line")
+    p.p["prismeq.analyzerrange"]!.v = 2
+    check(trace(e.scene(face, p)) != nil, "PRISM EQ: quiet samples below -90 are visible in the 120 dB range")
+    liveReading.post = [Float](repeating: -120, count: PrismFace.points)
+    p.p["prismeq.analyzer"]!.v = 3
+    liveReading.pre = [Float](repeating: -45, count: PrismFace.points)
+    let preOnly = e.scene(face, p)
+    check(preOnly.shapes.layers.contains { $0.paint == FaceTone.ink.alpha(0.22) && $0.lines.first?.count == PrismFace.points },
+          "PRISM EQ: Pre+Post retains a real pre-EQ trace even with silent post-EQ")
+    p.p["prismeq.analyzer"]!.v = 2
+    p.p["prismeq.analyzerrange"]!.v = 1
+    liveReading = originalReading
+    // Verify the gold combined curve, not just the background analyzer and the node readouts.
+    func gold(_ s: FaceScene) -> [CGPoint] {
+        s.shapes.layers.first(where: { $0.paint == d.accent && ($0.lines.first?.count ?? 0) >= 150 })?.lines.first ?? []
+    }
+    let staticGold = gold(e.scene(face, p))
+    let staticNodes = e.nodes.map(\.at)
+    p.p["prismeq.2.dyn"]!.v = 1; p.p["prismeq.2.spec"]!.v = 1; p.p["prismeq.2.reson"]!.v = 1
+    liveReading.spectralMove = [Double](repeating: 0, count: PrismFace.points)
+    let baselineGold = gold(e.scene(face, p))
+    liveReading.moves[1] = -12 // the band's largest spectral-bin movement, not a wide band cut
+    check(gold(e.scene(face, p)) == baselineGold, "PRISM EQ: spectral maximum is not drawn as a second broadband cut")
+    let bin = 95
+    liveReading.spectralMove[bin] = -6
+    let dip = gold(e.scene(face, p))
+    check(dip.count == PrismFace.points && baselineGold.count == dip.count &&
+          abs(dip[bin].y - baselineGold[bin].y - 6 * plot.height / 24) < 0.01 &&
+          dip[bin - 1] == baselineGold[bin - 1] && dip[bin + 1] == baselineGold[bin + 1] &&
+          e.nodes.map(\.at) == staticNodes,
+          "PRISM EQ: measured spectral resonance creates exactly its localized cut in the gold response, no node jitter")
+    e.slotOn = false
+    check(gold(e.scene(face, p)) == staticGold, "PRISM EQ: bypass suppresses stale dynamic/spectral display movement")
+    e.slotOn = true
+    liveReading.spectralMove = [Double](repeating: 0, count: PrismFace.points)
+    check(gold(e.scene(face, p)) == baselineGold, "PRISM EQ: no spectral movement restores baseline despite stale peak readback")
+    p.p["prismeq.2.reson"]!.v = 0
+    liveReading.spectralMove[bin] = 3
+    let boost = gold(e.scene(face, p))
+    check(boost.count == PrismFace.points && abs(boost[bin].y - baselineGold[bin].y + 3 * plot.height / 24) < 0.01,
+          "PRISM EQ: ordinary spectral boosts also move the actual combined gold response")
+    p.p["prismeq.2.spec"]!.v = 0; liveReading.moves[1] = -4
+    check(gold(e.scene(face, p)) != staticGold && e.nodes.map(\.at) == staticNodes,
+          "PRISM EQ: ordinary whole-band dynamics still contribute their own actual gain response")
+    p.p["prismeq.2.dyn"]!.v = 0
+    check(gold(e.scene(face, p)) == staticGold, "PRISM EQ: inactive dynamic bands cannot retain the old live curve")
+    liveReading = originalReading
     save("PRISM-EQ-idle", CGSize(width: 926, height: 502))   // the idle mock-up's shape
     _ = e.scene(face, p)   // points back at the test size
     check(e.nodes.count == 6 && e.layout(face).strip.height == 0, "PRISM EQ: six bands, no card while nothing is picked")
@@ -950,8 +1034,23 @@ do {
     p.p["prismeq.2.spec"]!.v = 1
     _ = e.scene(face, p)
     check(e.hits.contains { if case .drag(let c, false, _) = $0.1 { return c.id == "prismeq.2.dens" }; return false }, "PRISM EQ: Spectral shows the density slider")
+    let resonKey = FaceFoot.toggle("prismeq.2.reson", "Resonance")
+    let spectralKey = FaceFoot.toggle("prismeq.2.spec", "Spectral")
+    let keys = d.hud(1, p).foot
+    check(keys.firstIndex(of: resonKey) == keys.firstIndex(of: spectralKey).map { $0 + 1 },
+          "PRISM EQ: Resonance is directly after Spectral while Spectral is active")
+    if let r = e.hits.first(where: { if case .foot(let key) = $0.1 { return key == resonKey }; return false })?.0 {
+        let ev = tapAt(CGPoint(x: r.midX, y: r.midY))
+        check(ev.contains(.begin("prismeq.2.reson")) && ev.contains(.setValue("prismeq.2.reson", 1)) &&
+              ev.contains(.end("prismeq.2.reson")), "PRISM EQ: Resonance is a real undoable band toggle")
+        p.p["prismeq.2.reson"]!.v = 1
+        check(d.hud(1, p).foot.contains(resonKey), "PRISM EQ: enabled resonance stays available")
+    } else { check(false, "PRISM EQ: Resonance toggle has a native touch target") }
+
     save("PRISM-EQ-spectral")
     p.p["prismeq.2.spec"]!.v = 0; p.p["prismeq.2.dyn"]!.v = 0
+    check(!d.hud(1, p).foot.contains(resonKey) && p.on("prismeq.2.reson"),
+          "PRISM EQ: hiding Spectral hides Resonance without erasing its saved setting")
     _ = e.scene(face, p); e.step(1); _ = e.scene(face, p)
     // The bin removes the band and puts the card away.
     if let bin = e.hits.first(where: { if case .remove = $0.1 { return true }; return false })?.0 {

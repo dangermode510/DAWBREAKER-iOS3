@@ -235,7 +235,7 @@ struct PrismPatch: Codable, Equatable {
     static let analyzerSpeeds = ["VERY SLOW", "SLOW", "MEDIUM", "FAST", "VERY FAST"]
     static let analyzerFall: [Float] = [6, 12, 24, 48, 96]
     static let analyzerRanges = ["60 dB", "90 dB", "120 dB"]
-    static let analyzerBottoms = [-60.0, -96.0, -120.0]
+    static let analyzerBottoms = [-60.0, -90.0, -120.0]
     static let analyzerTilts = ["0", "1.5", "3", "4.5", "6"]
     static let analyzerTiltValues: [Float] = [0, 1.5, 3, 4.5, 6]
 
@@ -1052,6 +1052,9 @@ final class PrismMailbox {
     /// The spectral stage's live movement per FFT bin (dB), and how many bins are live (0 = none).
     private let spectralCurve: UnsafeMutablePointer<Float>
     private var spectralBins = 0
+    /// Successful render exchanges advance this even during silence. The display can discard
+    /// stale movement when the slot stops rendering without reading the audio clock from DSP.
+    private var movementRevision: UInt64 = 0
     /// AUTO GAIN as the audio runs it (dB).
     private var autoGainDB: Float = 0
     /// LINEAR PHASE's convolver and the spectral stage, made on the main thread the first time
@@ -1160,6 +1163,15 @@ final class PrismMailbox {
         lock.withLock { spectralBins > 0 ? Array(UnsafeBufferPointer(start: spectralCurve, count: spectralBins)) : [] }
     }
 
+    /// Main thread: one coherent face readback under the same lock as the bounded exchange.
+    func readFaceMovement() -> (revision: UInt64, moves: [Float], levels: [Float], spectral: [Float]) {
+        lock.withLock {
+            (movementRevision, Array(UnsafeBufferPointer(start: dynamicGain, count: PrismPatch.bandCount)),
+             Array(UnsafeBufferPointer(start: levels, count: PrismPatch.bandCount)),
+             spectralBins > 0 ? Array(UnsafeBufferPointer(start: spectralCurve, count: spectralBins)) : [])
+        }
+    }
+
     /// Main thread: AUTO GAIN's trim as the audio runs it.
     func readAutoGain() -> Float { lock.withLock { autoGainDB } }
 
@@ -1190,6 +1202,7 @@ final class PrismMailbox {
             spectralBins = 0
         }
         autoGainDB = autoGain
+        movementRevision &+= 1
         lock.unlock()
         return changed
     }
