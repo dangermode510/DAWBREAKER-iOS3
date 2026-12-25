@@ -13,6 +13,7 @@ trap 'rm -rf "$work"' EXIT
  awk '/^struct SurfaceChord:/,/^}/' "$app/UI/PlaySurfaceView.swift"
  awk '/^enum SurfaceChordLayout:/,/^}/' "$app/UI/PlaySurfaceView.swift"
  awk '/^enum SurfaceChordTyping/,/^}/' "$app/UI/PlaySurfaceView.swift"
+ cat "$app/Model/NitrousHarmony.swift"
  cat "$here/main.swift"
 } > "$work/main.swift"
 "${SWIFTC:-swiftc}" "$work/main.swift" -o "$work/check"
