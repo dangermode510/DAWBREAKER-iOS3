@@ -93,3 +93,58 @@ check(SurfaceChordTyping.chord(input: "1", bank: 2, projectRoot: 0, defaults: pr
       && SurfaceChordTyping.chord(input: "2", bank: 2, projectRoot: 0, defaults: prefs) == nil
       && SurfaceChordTyping.chord(input: "q", bank: 2, projectRoot: 0, defaults: prefs) == nil,
       "custom bank plays learned chords on the number row only")
+
+// Nitrous mode: exact layout, scale mappings, extensions, inversion and per-source ownership.
+precondition(NitrousHarmony.rootKeys == ["g","y","h","u","j","k","o","l","p",";","[","'"])
+precondition(NitrousHarmony.typeKeys == ["q","w","e","r"] && NitrousHarmony.extensionKeys == ["a","s","d","f"])
+precondition(NitrousHarmony.quality("q") == .dim && NitrousHarmony.quality("w") == .min && NitrousHarmony.quality("e") == .maj && NitrousHarmony.quality("r") == .sus)
+precondition(NitrousHarmony.ext("a") == .sixth && NitrousHarmony.ext("s") == .minorSeventh && NitrousHarmony.ext("d") == .majorSeventh && NitrousHarmony.ext("f") == .ninth)
+let nitrousMajor = [0,2,4,5,7,9,11]
+let nitrousMinor = [0,2,3,5,7,8,10]
+func nitrousChord(_ q: NitrousHarmony.Quality?, _ e: Set<NitrousHarmony.Extension>, _ inv: Int = 0, keyMode: Bool = true) -> [Int] {
+    NitrousHarmony.chord(root: 60, quality: q, extensions: e, keyMode: keyMode, tonic: 0, degrees: nitrousMajor, inversion: inv)
+}
+precondition(nitrousChord(.maj,[.majorSeventh]) == [60,64,67,71])
+precondition(nitrousChord(.min,[.minorSeventh]) == [60,63,67,70])
+precondition(nitrousChord(.min,[.majorSeventh]) == [60,63,67,71])
+precondition(nitrousChord(.sus,[.minorSeventh]) == [60,65,67,70])
+precondition(nitrousChord(.dim,[.minorSeventh]) == [60,63,66,69])
+precondition(nitrousChord(.maj,[.minorSeventh]) == [60,64,67,70])
+precondition(nitrousChord(.maj,[.sixth,.minorSeventh,.majorSeventh,.ninth]) == [60,64,67,69,70,71,74])
+precondition(nitrousChord(nil,[.ninth],keyMode:false) == [60])
+precondition(nitrousChord(nil,[.majorSeventh]) == [60,64,67,71])
+precondition(nitrousChord(.maj,[],1) == [64,67,72])
+precondition(nitrousChord(.maj,[],-1) == [55,60,64])
+precondition(NitrousHarmony.chord(root: 62, quality: nil, extensions: [], keyMode: true, tonic: 0, degrees: nitrousMajor, inversion: 0) == [62,65,69])
+precondition(NitrousHarmony.chord(root: 60, quality: .sus, extensions: [], keyMode: true, tonic: 0, degrees: nitrousMajor, inversion: 0, sus2: true) == [60,62,67])
+var nitrousChecks = 0
+for scale in [nitrousMajor,nitrousMinor,[0,2,4,7,9],[0,3,5,6,7,10],Array(0..<12)] {
+    for octave in -1...7 { for tonic in 0..<12 {
+        let roots = (0..<12).compactMap { NitrousHarmony.rootPitch(slot:$0,octave:octave,tonic:tonic,degrees:scale,locked:true) }
+        precondition(roots.count == 12 && Set(roots).count == 12 && roots == roots.sorted())
+        precondition(roots.allSatisfy { (0...127).contains($0) && scale.contains((($0-tonic)%12+12)%12) })
+        for root in roots { for q in NitrousHarmony.Quality.allCases { for inv in -12...12 {
+            let notes = NitrousHarmony.chord(root:root,quality:q,extensions:Set(NitrousHarmony.Extension.allCases),keyMode:true,tonic:tonic,degrees:scale,inversion:inv)
+            precondition(notes.allSatisfy { (0...127).contains($0) } && notes == Array(Set(notes)).sorted())
+            nitrousChecks += 1
+        }}}
+    }}
+}
+var nitrousHeld = NitrousHeldState()
+nitrousHeld.modifier(id:"hid:e",input:"e")
+nitrousHeld.modifier(id:"touch:s",input:"s")
+nitrousHeld.modifier(id:"hid:e",input:"e") // duplicate UIKit + GameController press
+precondition(nitrousHeld.quality == .maj && nitrousHeld.extensions == [.minorSeventh])
+nitrousHeld.modifier(id:"hid:w",input:"w")
+precondition(nitrousHeld.quality == .min)
+precondition(nitrousHeld.release("hid:w").isEmpty && nitrousHeld.quality == .maj)
+nitrousHeld.hold(id:"hid:g",input:"g",notes:[60,64,67])
+nitrousHeld.hold(id:"touch:k",input:"k",notes:[65,67,72])
+precondition(nitrousHeld.newNotes([60,65,71]) == [71])
+let moved = nitrousHeld.revoiced(["hid:g":[60,64,67],"touch:k":[65,67,72]], inversion:1)
+precondition(moved.pitchCounts[67] == 2 && moved.pitchCounts[60] == nil)
+precondition(nitrousHeld.release("hid:g") == [60,64])
+precondition(nitrousHeld.release("hid:g").isEmpty)
+precondition(nitrousHeld.release("touch:k") == [65,67,72])
+precondition(nitrousHeld.clear().isEmpty && nitrousHeld.activeInputs.isEmpty)
+print("PASS Nitrous \(nitrousChecks) bounded chord cases, modifier and held-note ownership")

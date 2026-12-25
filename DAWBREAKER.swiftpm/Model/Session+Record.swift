@@ -16,6 +16,7 @@ extension Session {
         let target = (takeInProgress && recordArmed ? midiTakeTrackID : nil) ?? armed ?? selectedChannelID
         let wasMIDI = engine.liveMIDITarget.flatMap { project.track($0) }.map { $0.kind == .midi } ?? false
         let isMIDI = target.flatMap { project.track($0) }.map { $0.kind == .midi } ?? false
+        if engine.liveMIDITarget != target { nitrousPerformance.releaseAll(session: self) }
         let changed = engine.setLiveMIDITarget(target)
         engine.post(.midiTarget(target))
         // Articulation remote keys follow the track the MIDI goes to (Per Track settings).

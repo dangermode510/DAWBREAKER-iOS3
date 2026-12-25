@@ -55,12 +55,14 @@ struct KeyHost: UIViewRepresentable {
         v.quietTypingChange = blocked != v.notesBlocked
         v.notesBlocked = blocked
         v.surfaceExpressionActive = session.playSurfaceOpen && !session.popUpsHidden && !blocked
-        v.chordTypingActive = v.surfaceExpressionActive && session.playSurfaceChordTyping
+        v.nitrousTypingActive = v.surfaceExpressionActive && session.playSurfaceNitrous
+            && session.selectedChannelID.flatMap { session.project.track($0) }?.kind == .midi
+        v.chordTypingActive = v.surfaceExpressionActive && session.playSurfaceChordTyping && !v.nitrousTypingActive
         v.typingActive = session.typingOwnsKeys && !blocked
         v.quietTypingChange = false
-        let breaKing = session.breaKingPadsOwnKeys && !blocked && !(v.chordTypingActive && v.typingActive)
+        let breaKing = session.breaKingPadsOwnKeys && !blocked && !v.nitrousTypingActive && !(v.chordTypingActive && v.typingActive)
         v.breaKingActive = breaKing
-        v.padsActive = !breaKing && !blocked && !(v.chordTypingActive && v.typingActive) && session.quickSamplerWithKeys != nil
+        v.padsActive = !breaKing && !blocked && !v.nitrousTypingActive && !(v.chordTypingActive && v.typingActive) && session.quickSamplerWithKeys != nil
         v.reclaimIfNeeded()
     }
 
@@ -70,7 +72,7 @@ struct KeyHost: UIViewRepresentable {
         var typingActive = false {
             didSet {
                 guard typingActive != oldValue else { return }
-                if !typingActive { releaseAll() }
+                if !typingActive && !nitrousTypingActive { releaseAll() }
                 refreshKeyCommands()
                 if !quietTypingChange {
                     session?.flash(typingActive ? "TYPING KEYBOARD ON — A S D F… PLAY NOTES" : "TYPING KEYBOARD OFF")
@@ -85,6 +87,15 @@ struct KeyHost: UIViewRepresentable {
             }
         }
         private var expressionKeys: Set<UIKeyboardHIDUsage> = []
+        // Explicit Nitrous mode owns just its performance keys, even without Caps Lock.
+        // The normal typing keyboard remains Caps Lock controlled.
+        var nitrousTypingActive = false {
+            didSet {
+                guard nitrousTypingActive != oldValue else { return }
+                releaseAll()
+                refreshKeyCommands()
+            }
+        }
         var chordTypingActive = false {
             didSet {
                 guard chordTypingActive != oldValue else { return }
@@ -186,7 +197,7 @@ struct KeyHost: UIViewRepresentable {
             // Never while a plug-in's view is still connecting (PluginKeyboard.viewArrived).
             guard window != nil, PluginKeyboard.settleRemaining == 0 else { return }
             let now = ProcessInfo.processInfo.systemUptime
-            let claimDue = claimWanted && now - lastKeyTime > 1 && now - lastClaimTime > 1 && held.isEmpty && padsHeld.isEmpty
+            let claimDue = claimWanted && now - lastKeyTime > 1 && now - lastClaimTime > 1 && held.isEmpty && padsHeld.isEmpty && (session?.nitrousPerformance.activeInputs.isEmpty ?? true)
             guard claimDue || !(claimWanted ? claim.isFirstResponder : isFirstResponder) else { return }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.window != nil else { return }
@@ -301,10 +312,13 @@ struct KeyHost: UIViewRepresentable {
         }
 
         private func typingTakes(_ s: Shortcut) -> Bool {
-            guard typingActive, s.modifiers.isEmpty else { return false }
+            guard (typingActive || nitrousTypingActive), s.modifiers.isEmpty else { return false }
             if surfaceExpressionActive, let input = KeyHost.input(for: s.key),
                [UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow,
                 UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow].contains(input) { return true }
+            if nitrousTypingActive, let input = KeyHost.input(for: s.key)?.lowercased() {
+                return NitrousHarmony.takes(input) || input == "z" || input == "x"
+            }
             if chordTypingActive, let input = KeyHost.input(for: s.key)?.lowercased() {
                 return SurfaceChordTyping.takes(input) || input == "z" || input == "x"
             }
@@ -519,9 +533,18 @@ struct KeyHost: UIViewRepresentable {
                 }
                 if pending.isEmpty { return }
             }
-            guard typingActive else { super.pressesBegan(pending, with: event); return }
+            guard typingActive || nitrousTypingActive else { super.pressesBegan(pending, with: event); return }
             var handled = false
-            for press in pending {
+            // The UIKit Set is unordered. Process the controls first if both hands land together.
+            let ordered = pending.sorted { a, b in
+                guard nitrousTypingActive else { return false }
+                func modifier(_ p: UIPress) -> Bool {
+                    guard let code = p.key?.keyCode, let input = KeyHost.gcInput[code.rawValue] else { return false }
+                    return NitrousHarmony.quality(input) != nil || NitrousHarmony.ext(input) != nil
+                }
+                return modifier(a) && !modifier(b)
+            }
+            for press in ordered {
                 guard let key = press.key, key.modifierFlags.intersection([.command, .control, .alternate]).isEmpty else { continue }
                 if key.modifierFlags.contains(.shift) && Self.expressionArrowKeys.contains(key.keyCode) { continue }
                 if typingKeyDown(key.keyCode, source: .press) { handled = true }
@@ -535,7 +558,7 @@ struct KeyHost: UIViewRepresentable {
         /// the GameController copy keeps the notes playing. `held` makes a note sound once
         /// whichever copy comes first; the octave keys go through the one-press gate.
         private func typingKeyDown(_ code: UIKeyboardHIDUsage, source: Source) -> Bool {
-            guard typingActive, let session, session.renderJob?.background != false else { return false }
+            guard typingActive || nitrousTypingActive, let session, session.renderJob?.background != false else { return false }
             if surfaceExpressionActive && Self.expressionArrowKeys.contains(code) {
                 // Raw UIKit and GameController may deliver the same physical press.
                 guard expressionKeys.insert(code).inserted else { return true }
@@ -549,7 +572,11 @@ struct KeyHost: UIViewRepresentable {
                 }
                 return true
             }
-            if chordTypingActive, let input = KeyHost.gcInput[code.rawValue],
+            if nitrousTypingActive, let input = KeyHost.gcInput[code.rawValue], NitrousHarmony.takes(input) {
+                session.nitrousPerformance.down(input, id: "hid:" + String(code.rawValue), session: session)
+                return true
+            }
+            if !nitrousTypingActive, chordTypingActive, let input = KeyHost.gcInput[code.rawValue],
                SurfaceChordTyping.takes(input) {
                 guard held[code] == nil else { return true }
                 let chord = SurfaceChordTyping.chord(input: input, bank: session.playSurfaceTypingBank,
@@ -559,7 +586,7 @@ struct KeyHost: UIViewRepresentable {
                 hold(code, pitches: chord?.pitches(octave: session.playSurfaceTypingOctave, bass: bass) ?? [], chord: true)
                 return true
             }
-            if !chordTypingActive, let offset = Self.whites[code] ?? Self.blacks[code] {
+            if !nitrousTypingActive, !chordTypingActive, let offset = Self.whites[code] ?? Self.blacks[code] {
                 guard held[code] == nil else { return true }
                 let base = session.playSurfaceOpen ? session.playSurfaceTypingOctave : octave
                 let pitch = min(127, max(0, (base + 1) * 12 + offset))
@@ -590,6 +617,7 @@ struct KeyHost: UIViewRepresentable {
                 if code == .keyboardUpArrow || code == .keyboardDownArrow { updatePitchFromKeys() }
                 return true
             }
+            if let session, session.nitrousPerformance.up("hid:" + String(code.rawValue), session: session) { return true }
             guard let pitches = held.removeValue(forKey: code) else { return false }
             if chordTypingActive, let input = KeyHost.gcInput[code.rawValue] {
                 session?.playSurfaceHeldChordInputs.remove(input.lowercased())
@@ -674,6 +702,7 @@ struct KeyHost: UIViewRepresentable {
         private func releaseAll() {
             releaseExpressionKeys()
             session?.playSurfaceHeldChordInputs.removeAll()
+            if let session { session.nitrousPerformance.releaseAll(session: session) }
             for pitch in heldPitchCounts.keys { session?.liveNoteOff(pitch) }
             held.removeAll(keepingCapacity: true)
             heldPitchCounts.removeAll(keepingCapacity: true)
