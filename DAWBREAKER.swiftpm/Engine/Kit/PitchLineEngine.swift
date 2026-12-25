@@ -136,6 +136,7 @@ struct PitchLineCorrector {
         hopSize = max(1, Int((sampleRate * 256 / 48_000).rounded()))
         holdHops = Int((0.05 * sampleRate / Double(hopSize)).rounded())
         relaxedHops = 0.12 * sampleRate / Double(hopSize)
+        tracker.minimumMeanSquare = 1e-7
         tracker.prepare(sampleRate: sampleRate)
         reset()
     }
@@ -297,7 +298,7 @@ struct PitchLineCorrector {
             }
         } else {
             silentHops += 1
-            sung = 0; period = 0
+            sung = 0
             if silentHops <= holdHops && voiced {
                 // A short gap: hold the correction where it is.
                 return
@@ -307,6 +308,7 @@ struct PitchLineCorrector {
         // No note to pull to (silence, or a bypassed note): the correction lets go at SPEED.
         landing = false
         offsetNow *= coef; wobbleNow *= coef; correction *= coef
+        if sung == 0 && abs(correction) < 0.001 { period = 0 }
     }
 }
 
@@ -358,6 +360,9 @@ struct PitchLineTracker {
     /// voices in a voice range read 0.17 – 0.25). A voice starts under `onsetDip` and is followed
     /// down to `voicedDip` (the mixed readings across a legato note change read 0.3 – 0.4).
     static let onsetDip: Float = 0.15, voicedDip: Float = 0.4
+    // PITCHLINE can follow quiet but clearly periodic vocal tails. Other processors retain
+    // their established gate.
+    var minimumMeanSquare: Float = 1e-5
     /// The lags searched (a voice range narrows them: fewer octave mistakes, less work).
     private var lowLag = PitchLineTracker.minLag, highLag = PitchLineTracker.maxLag
     private var rangeHz: (low: Float, high: Float) = (40, 1200)
@@ -448,7 +453,7 @@ struct PitchLineTracker {
         for j in 0..<(PitchLineTracker.windowSize / 2) { quarter[j] = (window[2 * j] + window[2 * j + 1]) * 0.5 }
         var energy: Float = 0
         for i in (PitchLineTracker.windowSize / 2 - qn)..<(PitchLineTracker.windowSize / 2) { energy += quarter[i] * quarter[i] }
-        guard energy > 1e-5 * Float(qn) else { noVoice(); return }
+        guard energy > minimumMeanSquare * Float(qn) else { noVoice(); return }
         // Coarse: YIN's cumulative mean normalised difference.
         var running: Float = 0
         diff[0] = 1
@@ -577,6 +582,8 @@ struct PitchLineShifter {
     /// Read speed (1 = unshifted); the engine moves it sample by sample.
     var ratio: Float = 1
     private var quiet = 0
+    /// Age of the dominant read head after this sample (0 = current input sample).
+    private(set) var readAge = 0
 
     mutating func prepare(sampleRate: Double) {
         lineL.prepare(maxSeconds: 0.06, sampleRate: sampleRate); lineR.prepare(maxSeconds: 0.06, sampleRate: sampleRate)
@@ -584,7 +591,7 @@ struct PitchLineShifter {
         reset()
     }
     mutating func reset() {
-        lineL.reset(); lineR.reset(); head.reset(); ratio = 1; quiet = 0
+        lineL.reset(); lineR.reset(); head.reset(); ratio = 1; quiet = 0; readAge = head.baseDelay - 1
         guardL = ShifterGuard(); guardR = ShifterGuard(); guardCoef = ShifterGuard.Coefficients(); guardCountdown = 0; guardWeight = 0
     }
     /// LIVE and LOW LATENCY fade a splice over half a period (at most 1.5 ms); HIGH QUALITY over
@@ -618,6 +625,7 @@ struct PitchLineShifter {
         // Silence: the head goes home (nothing to hear, so no fade needed).
         if abs(l) + abs(r) < 1e-5 { quiet += 1 } else { quiet = 0 }
         let at = head.step(ratio: ratio, period: period, silent: quiet > 256)
+        readAge = max(0,Int((at.fading && at.weight > 0.5 ? at.from : at.delay).rounded())-1)
         var outL = lineL.readCubic(at.delay), outR = lineR.readCubic(at.delay)
         if at.fading {
             outL = outL * (1 - at.weight) + lineL.readCubic(at.from) * at.weight
@@ -827,6 +835,8 @@ final class FormantLPC {
     private var setStart: UnsafeMutablePointer<Int> = .allocate(capacity: 1)
     private var colourSet = 0
     private var samplesIn = 0
+    private var validSets = 1
+    private let meanLine = DelayLine(), peakLine = DelayLine()
     /// Level match: the voice going in and the coloured voice coming out (mean squares over
     /// about 30 ms; peaks with a 50 ms release going in, 5 ms coming out). The coloured voice
     /// keeps the singer's loudness and is guarded from peaking far above what went in (a note's
@@ -857,6 +867,8 @@ final class FormantLPC {
     func prepare(sampleRate: Double) {
         free()
         lpc.prepare(sampleRate: sampleRate, fastestSpeed: 2)
+        meanLine.prepare(maxSeconds: 0.06,sampleRate: sampleRate)
+        peakLine.prepare(maxSeconds: 0.06,sampleRate: sampleRate)
         let order = lpc.order
         // A new envelope every ~5.3 ms over a 20 ms window (the analysis hop, at any rate).
         hopSize = LPCPredictor.hopSize(sampleRate)
@@ -883,16 +895,21 @@ final class FormantLPC {
         colourGain.update(repeating: 1, count: FormantLPC.history)
         for p in [pastInL, pastInR, pastOutL, pastOutR] { p.update(repeating: 0, count: 2 * order) }
         setStart.update(repeating: 0, count: FormantLPC.history)
-        posIn = 0; posOut = 0; newest = 0; colourSet = 0; samplesIn = 0
+        posIn = 0; posOut = 0; newest = 0; colourSet = 0; samplesIn = 0; validSets = 1
+        meanLine.reset(); peakLine.reset()
         meanIn = 0; meanOut = 0; peakIn = 0; peakOut = 0; guardGain = 1
     }
 
     /// The sound going into the shifter (mono), one sample. Re-analyses once per hop.
-    @inline(__always) func analyse(_ mono: Float) {
+    @inline(__always) func analyse(_ mono: Float, left: Float, right: Float) {
         lpc.push(mono)
         samplesIn += 1
-        meanIn += (mono * mono - meanIn) * meanCoef
-        peakIn = max(abs(mono), peakIn * peakRelease)
+        // Mono is the analysis signal ONLY. The loudness servo and peak protection apply
+        // to the two actual channels; using the mono sum here collapses anti-phase vocal
+        // audio and clips a hard-panned voice at less than its original amplitude.
+        meanIn += (0.5 * (left * left + right * right) - meanIn) * meanCoef
+        peakIn = max(max(abs(left), abs(right)), peakIn * peakRelease)
+        meanLine.push(meanIn); peakLine.push(peakIn)
         hop += 1
         if hop >= hopSize { hop = 0; update() }
     }
@@ -911,6 +928,12 @@ final class FormantLPC {
     @inline(__always) func color(_ el: Float, _ er: Float) -> (Float, Float) {
         // Move on to the next set once the sample now leaving the shifter was whitened with it.
         let due = samplesIn - colourDelay
+        let oldest = (newest + FormantLPC.history - validSets + 1) % FormantLPC.history
+        // A pitch-synchronous splice may jump back by a full period. Restore the envelope
+        // belonging to that earlier excitation, not the new vowel that just entered.
+        while colourSet != oldest && setStart[colourSet] > due {
+            colourSet = (colourSet + FormantLPC.history - 1) % FormantLPC.history
+        }
         while colourSet != newest {
             let n = (colourSet + 1) % FormantLPC.history
             guard setStart[n] <= due else { break }
@@ -929,20 +952,26 @@ final class FormantLPC {
         pastOutL[posOut] = yl; pastOutR[posOut] = yr
         pastOutL[posOut + order] = yl; pastOutR[posOut + order] = yr
         // The level heard leaves out what the peak limit takes off (a sharp first envelope).
-        let mono = min(abs(yl + yr) * 0.5, peakIn * FormantLPC.hardCeiling)
-        meanOut += (mono * mono - meanOut) * meanCoef
-        peakOut = max(abs(yl + yr) * 0.5, peakOut * limitRelease)
-        let gain = meanOut > 1e-12 ? min(max((meanIn / meanOut).squareRoot(), 0.5), 2) : 1
+        // The level servo and peak guard compare the waveform against its own input age.
+        // Using today's loudness for samples read from a preceding quiet/loud syllable
+        // creates a brief gain hole or surge at that syllable's boundary.
+        let sourceMean = meanLine.readInt(colourDelay + 1)
+        let sourcePeak = peakLine.readInt(colourDelay + 1)
+        let ceilingL = min(abs(yl), sourcePeak * FormantLPC.hardCeiling)
+        let ceilingR = min(abs(yr), sourcePeak * FormantLPC.hardCeiling)
+        meanOut += (0.5 * (ceilingL * ceilingL + ceilingR * ceilingR) - meanOut) * meanCoef
+        peakOut = max(max(abs(yl), abs(yr)), peakOut * limitRelease)
+        let gain = meanOut > 1e-12 ? min(max((sourceMean / meanOut).squareRoot(), 0.5), 2) : 1
         // The guard against a sharp first envelope rides a smoothed gain (0.5 ms down, 50 ms
         // back up). Clamped sample by sample, it cut into every pulse of a voice moved well down
         // (its pulses are further apart, so each one peaks higher) and buzzed: an octave down
         // measured a burst of hash on a third of all 2 ms stretches.
-        let ceiling = peakOut * gain > peakIn * FormantLPC.peakCeiling ? peakIn * FormantLPC.peakCeiling / max(peakOut * gain, 1e-9) : 1
+        let ceiling = peakOut * gain > sourcePeak * FormantLPC.peakCeiling ? sourcePeak * FormantLPC.peakCeiling / max(peakOut * gain, 1e-9) : 1
         guardGain += (ceiling - guardGain) * (ceiling < guardGain ? guardAttack : guardRelease)
         var level = gain * guardGain
         // What the smoothed guard is too slow for (the very first peak of a note) is still held
         // under a hard limit, a little above the guard so it only meets that peak.
-        let hard = peakIn * FormantLPC.hardCeiling
+        let hard = sourcePeak * FormantLPC.hardCeiling
         let top = max(abs(yl), abs(yr)) * level
         if top > hard { level *= hard / top }
         return (yl * level, yr * level)
@@ -953,6 +982,7 @@ final class FormantLPC {
     private func update() {
         guard let flat = lpc.predict(speed: 1, into: whitenTaps) else { return }
         newest = (newest + 1) % FormantLPC.history
+        validSets = min(validSets+1,FormantLPC.history)
         if newest == colourSet { colourSet = (colourSet + 1) % FormantLPC.history }   // never overrun
         setStart[newest] = samplesIn
         let taps = colourTaps + newest * order

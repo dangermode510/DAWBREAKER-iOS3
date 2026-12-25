@@ -8,6 +8,19 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date): short title".
 
+## What changed (2026-12-25): PITCHLINE live correction and HUD
+
+- PITCHLINE now follows low and quiet voiced input more reliably, holds the last true
+  pitch period through brief detection gaps, and aligns formant reconstruction and its
+  stereo level/peak matching to the pitch shifter's actual read position. The result
+  preserves more vocal energy through note and syllable changes, without parallel
+  doubling, extra lookahead or render-thread allocation.
+- New instances default to the wide-range Voice setting. In an existing instance,
+  select Input and choose the appropriate Voice range or use Learn; saved choices
+  are preserved. Target exposes Key, Scale, Style and Mode with the correction rings.
+  Input exposes voice, learning, formant, vibrato, tune and mix controls; Bypass opens
+  the twelve pitch-class switches. All original parameter IDs remain available.
+
 ## What changed (2026-12-25): Intelligent Cursor routing
 
 - The Intelligent Cursor follows actual pointer positions in the arrangement, piano roll,

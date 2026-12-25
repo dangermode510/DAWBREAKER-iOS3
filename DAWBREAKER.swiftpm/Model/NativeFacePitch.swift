@@ -210,11 +210,26 @@ final class VoicePitchFace: FaceDesign, FaceFed {
     func titles(_ p: FaceParams) -> (String, String) { (shape ? "" : "Live correction", shape ? "" : "Notes: window bar") }
     func hud(_ i: Int, _ p: FaceParams) -> FaceHUD {
         if !shape {
-            return FaceHUD(title:"Correction", controls:[FaceCtl("pitchline.speed","Speed",.ring), FaceCtl("pitchline.amount","Amount",.ring),
-                FaceCtl("pitchline.humanize","Humanize",.ring), FaceCtl("pitchline.flex","Flex tune",.ring)],
-                more:[FaceCtl("pitchline.vibrato","Vibrato",.ring), FaceCtl("pitchline.detune","Detune",.ring), FaceCtl("pitchline.transpose","Transpose",.ring),
-                      FaceCtl("pitchline.formant","Formant",.ring), FaceCtl("pitchline.mix","Mix",.slider)],
-                foot:[.menu("pitchline.mode"),.menu("pitchline.style"),.toggle("pitchline.formanton","Formant")])
+            switch i {
+            case 1:
+                return FaceHUD(title:"Voice and output", controls:[
+                    FaceCtl("pitchline.vibrato","Vibrato",.ring), FaceCtl("pitchline.detune","Detune",.ring),
+                    FaceCtl("pitchline.transpose","Transpose",.ring), FaceCtl("pitchline.formant","Formant",.ring),
+                    FaceCtl("pitchline.mix","Mix",.slider)],
+                    foot:[.labeled("pitchline.range","Voice"), .toggle("pitchline.learn","Learn"),
+                          .toggle("pitchline.formanton","Formant"), .toggle("pitchline.songkey","Follow key")])
+            case 2:
+                let names = ["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"]
+                return FaceHUD(title:"Bypass pitch classes",
+                    foot:names.enumerated().map { .toggle("pitchline.bypass\($0.offset)", $0.element) },
+                    footGridColumns:6)
+            default:
+                return FaceHUD(title:"Correction", controls:[FaceCtl("pitchline.speed","Speed",.ring),
+                    FaceCtl("pitchline.amount","Amount",.ring), FaceCtl("pitchline.humanize","Humanize",.ring),
+                    FaceCtl("pitchline.flex","Flex tune",.ring)],
+                    foot:[.labeled("pitchline.root","Key"), .labeled("pitchline.scale","Scale"),
+                          .labeled("pitchline.style","Style"), .labeled("pitchline.mode","Mode")])
+            }
         }
         if i == 5 {
             return FaceHUD(title:"Double", controls:[FaceCtl("shape.double","Double",.ring), FaceCtl("shape.dbl.detune","Detune",.ring),
@@ -293,7 +308,7 @@ final class VoicePitchFace: FaceDesign, FaceFed {
                                width:max(2*k,CGFloat(run.last-run.first+1)*dx-1*k),height:max(3*k,row*0.76))
                 let note = NoteHit(voice:v,pitch:run.pitch,first:history.serial+run.first,last:history.serial+run.last,rect:r)
                 hits.append(note)
-                let same = picked == (shape ? v : 0) && selected.map { old in old.voice == v && old.pitch == note.pitch && old.first <= note.last && old.last >= note.first } == true
+                let same = picked == (shape ? v : 1) && selected.map { old in old.voice == v && old.pitch == note.pitch && old.first <= note.last && old.last >= note.first } == true
                 s.round(r,min(4*k,r.height/3),color.alpha(same ? 0.98 : v==1 ? 0.84 : 0.46),clip:plot)
                 if same { s.roundEdge(r, min(4*k,r.height/3),max(1,1.5*k),FaceTone.ink) }
             }
@@ -319,31 +334,28 @@ final class VoicePitchFace: FaceDesign, FaceFed {
             let status = level > 0.0001 ? "Waiting for a stable pitch" : "Waiting for audio"
             s.text(status, CGPoint(x:plot.midX,y:plot.midY-12*k),15*k,.semibold,FaceTone.ink,.center)
             s.text("Play or sing a single pitched note", CGPoint(x:plot.midX,y:plot.midY+10*k),12*k,.regular,FaceTone.ink2,.center)
-            s.text(shape ? "Tap Lead or a voice above for controls" : "Tap Target above for correction controls",
+            s.text(shape ? "Tap Lead or a voice above for controls" : "Tap Target, Input or Bypass above for controls",
                    CGPoint(x:plot.midX,y:plot.midY+29*k),11*k,.regular,FaceTone.ink2,.center)
         }
         // Subtle voice keys keep every actual parameter available when the recording is silent.
         // The graph itself is pickable across a whole note block.
-        let labels = shape ? ["Input / Out","Lead","Voice 1","Voice 2","Voice 3","Voice 4","Double"] : ["Input","Target"]
+        let labels = shape ? ["Input / Out","Lead","Voice 1","Voice 2","Voice 3","Voice 4","Double"] : ["Input","Target","Bypass"]
         controls.removeAll(keepingCapacity:true)
         var nodes: [FaceNode] = []
         let slot = g.width/CGFloat(labels.count)
         for (i,label) in labels.enumerated() {
             let x = g.minX+slot*(CGFloat(i)+0.5)
             let color = !shape && i==1 ? accent : (i < voiceColors.count ? voiceColors[i] : accent)
-            let index = shape ? (i==0 ? 6 : i-1) : 0
+            let index = shape ? (i==0 ? 6 : i-1) : (i==0 ? 1 : i==1 ? 0 : 2)
             let button = CGRect(x:g.minX+CGFloat(i)*slot,y:g.minY-5*k,width:slot,height:26*k)
             let on = !shape || !(1...4).contains(index) || p.on("shape.h\(index).on")
             s.text(label,CGPoint(x:x,y:g.minY+8*k),11*k,.medium,on ? color : FaceTone.ink3,.center)
-            if !shape && i == 0 { controls.append((button, 0)) }
-            if shape || i>0 {
-                controls.append((button,index))
-                let selectedRect = hits.first { note in
-                    picked == nodes.count && selected.map { old in old.voice == note.voice && old.pitch == note.pitch && old.first <= note.last && old.last >= note.first } == true
-                }?.rect
-                let at = selectedRect.map { CGPoint(x:$0.midX,y:$0.midY) } ?? CGPoint(x:x,y:g.minY+8*k)
-                nodes.append(FaceNode(at:at,hud:index,ink:color,dim:!on,showsMarker:false))
-            }
+            controls.append((button,index))
+            let selectedRect = hits.first { note in
+                (shape || index == 0) && picked == nodes.count && selected.map { old in old.voice == note.voice && old.pitch == note.pitch && old.first <= note.last && old.last >= note.first } == true
+            }?.rect
+            let at = selectedRect.map { CGPoint(x:$0.midX,y:$0.midY) } ?? CGPoint(x:x,y:g.minY+8*k)
+            nodes.append(FaceNode(at:at,hud:index,ink:color,dim:!on,showsMarker:false))
         }
         return nodes
     }

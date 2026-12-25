@@ -288,6 +288,8 @@ struct FaceHUD: Hashable {
     var controls: [FaceCtl] = []
     var more: [FaceCtl] = []
     var foot: [FaceFoot] = []
+    /// Optional fixed number of columns for a multirow set of compact keys.
+    var footGridColumns: Int? = nil
     /// Headphones key (solo this band); a switch parameter.
     var listen: String? = nil
     /// The card's colour when it is not the face's own (an EQ band's colour).
@@ -534,11 +536,14 @@ final class NativeFaceEngine {
     static let barHeight: CGFloat = 31
     static let stripHeight: CGFloat = 128
     /// The open HUD has a foot row: the strip grows by its height (set before each scene).
-    private var footRow = false
+    private var footRows = 0
     /// The open HUD is only its header and a foot row of menus and switches (a meter's): a
     /// shorter card in a shorter strip (set before each scene).
     private var footOnly = false
-    private var stripUnits: CGFloat { footOnly ? Self.footOnlyStrip : Self.stripHeight + (footRow ? Self.footHeight : 0) }
+    private var stripUnits: CGFloat {
+        footOnly ? Self.footOnlyStrip + Self.footHeight * CGFloat(max(0, footRows - 1))
+                 : Self.stripHeight + Self.footHeight * CGFloat(footRows)
+    }
     static let hudHeight: CGFloat = 108
     static let footHeight: CGFloat = 30
     static let footOnlyStrip: CGFloat = 88
@@ -566,8 +571,8 @@ final class NativeFaceEngine {
         if design.suite { return suiteScene(size, p) }
         var s = FaceScene()
         let current = design.hud(hudIndex ?? lastHUD, p)
-        footRow = !current.foot.isEmpty
-        footOnly = current.controls.isEmpty && footRow
+        footRows = footRowCount(current)
+        footOnly = current.controls.isEmpty && footRows > 0
         if let side = current.side { moreOpen = side.open }
         measureHeader(current, p)
         let L = layout(size)
@@ -703,7 +708,9 @@ final class NativeFaceEngine {
         let extra = extraWidth(hud, L)
         let width = (base + extra * CGFloat(ease(moreT))) * k
         let footOnly = hud.controls.isEmpty && !hud.foot.isEmpty
-        let height = (footOnly ? Self.footOnlyHUD : Self.hudHeight + (hud.foot.isEmpty ? 0 : Self.footHeight)) * k
+        let rows = footRowCount(hud)
+        let height = (footOnly ? Self.footOnlyHUD + Self.footHeight * CGFloat(max(0, rows - 1))
+                               : Self.hudHeight + Self.footHeight * CGFloat(rows)) * k
         // Under the picked point, inside the face.
         let anchor = pickedNode.flatMap { $0 < nodes.count ? nodes[$0].at.x : nil } ?? L.size.width / 2
         let fullBase = base * k
@@ -719,7 +726,7 @@ final class NativeFaceEngine {
     private func baseWidth(_ hud: FaceHUD) -> CGFloat {
         let cols = max(hud.controls.count, footColumns(hud))
         // Every foot key at least 95 wide, so a switch and its name never run into the next key.
-        let foot = hud.foot.isEmpty ? 0 : Self.pad * 2 + 95 * CGFloat(hud.foot.count) - 6
+        let foot = hud.foot.isEmpty ? 0 : Self.pad * 2 + 95 * CGFloat(hud.footGridColumns.map { max(1, min($0, hud.foot.count)) } ?? hud.foot.count) - 6
         return max(Self.pad * 2 + Self.column * CGFloat(max(cols, 1) - 1) + Self.ctlWidth, foot, hud == headerHUD ? headerNeed : 0)
     }
 
@@ -756,7 +763,13 @@ final class NativeFaceEngine {
     static let sideWidth: CGFloat = 292
 
     private func footColumns(_ hud: FaceHUD) -> Int {
-        hud.foot.isEmpty ? 0 : max(1, (hud.foot.count + 1) / 2)
+        hud.foot.isEmpty ? 0 : (hud.footGridColumns.map { max(1, min($0, hud.foot.count)) } ?? max(1, (hud.foot.count + 1) / 2))
+    }
+
+    private func footRowCount(_ hud: FaceHUD) -> Int {
+        guard !hud.foot.isEmpty else { return 0 }
+        let columns = hud.footGridColumns.map { max(1, min($0, hud.foot.count)) } ?? hud.foot.count
+        return (hud.foot.count + columns - 1) / columns
     }
 
     private func drawStrip(_ s: inout FaceScene, _ L: Layout, _ p: FaceParams) {
@@ -874,11 +887,11 @@ final class NativeFaceEngine {
             let footOnly = hud.controls.isEmpty
             let y = c.minY + (footOnly ? 34 : Self.hudHeight - 6) * k
             let span = (f.baseWidth - 2 * Self.pad * k)
-            let n = hud.foot.count
+            let n = hud.footGridColumns.map { max(1, min($0, hud.foot.count)) } ?? hud.foot.count
             let gap = 6 * k
             let w = (span - gap * CGFloat(n - 1)) / CGFloat(n)
             for (i, foot) in hud.foot.enumerated() {
-                let r = CGRect(x: c.minX + Self.pad * k + CGFloat(i) * (w + gap), y: y, width: w, height: (footOnly ? 26 : 22) * k)
+                let r = CGRect(x: c.minX + Self.pad * k + CGFloat(i % n) * (w + gap), y: y + CGFloat(i / n) * Self.footHeight * k, width: w, height: (footOnly ? 26 : 22) * k)
                 drawFoot(&s, foot, r, k, p)
             }
         }
@@ -1082,9 +1095,20 @@ final class NativeFaceEngine {
         case .menu(let id), .labeled(let id, _):
             guard p.has(id) else { return }
             s.round(r, 5 * k, FaceInk.rgb(255, 255, 255, 0.07))
-            let t = Self.shown(p.text(id))
-            s.text(t, CGPoint(x: r.midX - 5 * k, y: r.midY + 3.8 * k), 10.5 * k, .medium, FaceTone.ink, .center)
-            let cx = r.midX - 5 * k + CGFloat(t.count) * 3.1 * k + 8 * k
+            let v = Self.shown(p.text(id))
+            var t: String
+            if case .labeled(_, let label) = foot, !label.isEmpty { t = label + " " + v } else { t = v }
+            // Ellipsize long scale, mode and voice names, keeping the full name in the menu.
+            // Do not shrink them into unreadable microtext on a compact floating window.
+            let available = max(1, r.width - 18 * k)
+            let font = 10.5 * k
+            if FaceMetrics.width(t, font) > available {
+                while !t.isEmpty && FaceMetrics.width(t + "…", font) > available { t.removeLast() }
+                t += "…"
+            }
+            let textCenter = r.midX - 5 * k
+            s.text(t, CGPoint(x: textCenter, y: r.midY + 3.8 * k), font, .medium, FaceTone.ink, .center)
+            let cx = min(r.maxX - 5 * k, textCenter + FaceMetrics.width(t, font) / 2 + 8 * k)
             s.line([CGPoint(x: cx - 2.5 * k, y: r.midY - 1.5 * k), CGPoint(x: cx, y: r.midY + 1 * k), CGPoint(x: cx + 2.5 * k, y: r.midY - 1.5 * k)], 1.2 * k, FaceTone.ink)
             hits.append((r, .foot(foot)))
         }

@@ -1327,6 +1327,64 @@ do {
         feed.meters = shaped ? [0,0.2,0,0,0,0,0,0] : [0,-1,0,0.2]
         check(ui.scene(idle,p).texts.contains { $0.text == "Waiting for a stable pitch" }, "voice face explains unpitched audio")
     }
+    // All PITCHLINE settings are available from its graph's contextual floating HUD,
+    // including all twelve bypass keys. Exercise the same event paths as the UIKit host.
+    let pp = TestParams()
+    for (id, hi, names) in [
+        ("root", 11.0, ["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"]),
+        ("scale", 1.0, ["Major","Double Harmonic Minor"]),
+        ("style", 1.0, ["Modern","Classic"]),
+        ("mode", 2.0, ["Live","Low Latency","High Quality"]),
+        ("range", 3.0, ["Soprano","Alto / Tenor","Low Male","Instrument"])] {
+        pp.p["pitchline." + id] = .init(lo:0,hi:hi,v:hi,unit:"",names:names)
+    }
+    for id in ["speed","amount","humanize","flex","vibrato","detune","transpose","formant","mix"] {
+        pp.p["pitchline." + id] = .init(lo:0,hi:100,v:50,unit:"%")
+    }
+    for id in ["learn","songkey","formanton"] + (0..<12).map({ "bypass\($0)" }) {
+        pp.p["pitchline." + id] = .init(lo:0,hi:1,v:0,unit:"on")
+    }
+    let pitchFace = VoicePitchFace(shape:false)
+    let pitchUI = NativeFaceEngine(design:pitchFace)
+    pitchUI.reduceMotion = true
+    for size in [open, CGSize(width:460,height:300)] {
+        var ids = Set<String>()
+        for (label, hud) in [("Target",0),("Input",1),("Bypass",2)] {
+            pitchUI.dismiss(); pitchUI.step(1)
+            let closed = pitchUI.scene(size,pp)
+            guard let key = closed.texts.first(where:{$0.text == label}) else { check(false,"missing pitch card " + label); continue }
+            _ = pitchUI.press(key.at,size:size,p:pp,time:0); _ = pitchUI.release(key.at,size:size,p:pp)
+            pitchUI.step(1)
+            _ = pitchUI.scene(size,pp)
+            check(pitchUI.hudIndex == hud, "PITCHLINE contextual " + label + " HUD opens")
+            let card = pitchFace.hud(hud,pp)
+            for ctl in card.controls + card.more {
+                ids.insert(ctl.id)
+                check(pitchUI.hits.contains { if case .ctl(let c) = $0.1 { return c.id == ctl.id }; return false },
+                      "PITCHLINE real control " + ctl.id)
+            }
+            var switchRects: [CGRect] = []
+            for foot in card.foot {
+                guard let match = pitchUI.hits.first(where:{ if case .foot(let f) = $0.1 { return f == foot }; return false }) else {
+                    check(false,"PITCHLINE missing real foot control"); continue
+                }
+                let r = match.0
+                check(CGRect(origin:.zero,size:size).contains(r), "PITCHLINE HUD key fits window")
+                if let id = foot.menuID {
+                    ids.insert(id)
+                    check(pitchUI.menuKeys(size,pp).contains {$0.kind == .choice(id)}, "PITCHLINE real menu " + id)
+                } else if case .toggle(let id,_) = foot {
+                    ids.insert(id)
+                    check(!switchRects.contains(where:{$0.intersects(r)}), "PITCHLINE distinct touch target " + id)
+                    switchRects.append(r)
+                    let pt = CGPoint(x:r.midX,y:r.midY)
+                    _ = pitchUI.press(pt,size:size,p:pp,time:1)
+                    check(pitchUI.release(pt,size:size,p:pp).contains(.setValue(id,1)), "PITCHLINE real toggle " + id)
+                }
+            }
+        }
+        check(ids == Set(pp.p.keys), "All 29 PITCHLINE parameters exposed in contextual cards")
+    }
     let voice = VoicePitchFace(shape:true)
     let vf = FaceFeed()
     voice.feed = vf

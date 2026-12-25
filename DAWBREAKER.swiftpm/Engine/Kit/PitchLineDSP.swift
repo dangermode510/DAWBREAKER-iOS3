@@ -80,7 +80,7 @@ enum PitchLine {
             .steps("pitchline.root", "KEY", NoteName.letters, 0),
             .steps("pitchline.scale", "SCALE", MusicScale.all.map(\.name), 0),
             .toggle("pitchline.songkey", "FOLLOW PROJECT KEY", on: true),
-            .steps("pitchline.range", "VOICE", voices, 0, auto: false),
+            .steps("pitchline.range", "VOICE", voices, 3, auto: false),
             .toggle("pitchline.learn", "LEARN", auto: false),
             // SPEED: how fast a note lands (it always lands). Cubic: 25 % of the knob = 6 ms,
             // 50 % = 50 ms, 75 % = 170 ms, 100 % = 400 ms.
@@ -311,9 +311,7 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
         corrector.aheadSamples = lookAhead
         if formant {
             formants.factor = powf(2, v.f(PitchLine.formant) * mix / 12)
-            // The colouring waits as long as the shifter does (not the look-ahead: the analysis
-            // already hears the delayed sound).
-            formants.colourDelay = latency - lookAhead
+            // The actual read-head age is supplied for every coloured sample below.
         }
         // TRANSPOSE moves even before the first decision.
         schedule.hold(ratio: powf(2, corrector.shift * mix / 12))
@@ -339,11 +337,14 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
                 inL = aheadL.readInt(lookAhead + 1); inR = aheadR.readInt(lookAhead + 1)
             }
             if formant {
-                formants.analyse(colourInput.sample(inL, inR))
+                formants.analyse(colourInput.sample(inL, inR), left: inL, right: inR)
                 (inL, inR) = formants.whiten(inL, inR)
             }
             var (wl, wr) = shifter.process(inL, inR, period: schedule.period)
-            if formant { (wl, wr) = formants.color(wl, wr) }
+            if formant {
+                formants.colourDelay = shifter.readAge
+                (wl, wr) = formants.color(wl, wr)
+            }
             if classic {
                 shelfL += (wl - shelfL) * shelfCoef; shelfR += (wr - shelfR) * shelfCoef
                 wl += (wl - shelfL) * 0.26 * mix; wr += (wr - shelfR) * 0.26 * mix
@@ -370,6 +371,9 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
             if high < 0 && seen * 10 >= learnHeard * 9 { high = n }
         }
         learned = PitchLine.learnedVoice(median: median, low: low, high: high)
+        // Apply immediately on the audio side even if the editor is closed. The native face
+        // commits the selected range and turns Learn off in one undoable model edit.
+        corrector.setRange(low: PitchLine.voiceHz[learned].low, high: PitchLine.voiceHz[learned].high)
     }
 
     func meter(_ out: UnsafeMutablePointer<Float>) {

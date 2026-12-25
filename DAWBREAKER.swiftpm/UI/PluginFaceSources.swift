@@ -104,6 +104,7 @@ final class KitFaceSource: PluginFaceSource {
     private var analysing = false
     /// OUTPOST / I/O: a PING sent; the latency it measures is written once it is heard.
     private var pinged = false
+    private var pitchLearnApplied = false
     /// IMPORT AUDIO (MIRROR EQ's and FINISHER's reference, DUST's sound): the window's file picker.
     var onImport: (() -> Void)?
 
@@ -188,6 +189,21 @@ final class KitFaceSource: PluginFaceSource {
 
     /// OUTPOST / I/O: when the PING comes back, its round trip becomes LATENCY (one undo step).
     func faceTick() {
+        if instance.definition.typeID == "danger.pitchline" {
+            let heard = instance.mailbox.meters[PitchLine.Meter.learnHeard]
+            let learned = instance.mailbox.meters[PitchLine.Meter.learned]
+            // A new measurement re-arms this face; an undo/reopen while the meter is still
+            // publishing the old result never repeatedly commits that same measurement.
+            if heard < 1 { pitchLearnApplied = false }
+            guard instance.model.value("pitchline.learn") >= 0.5, !pitchLearnApplied,
+                  heard >= 1, learned.isFinite, learned >= 0, learned < Float(PitchLine.voices.count) else { return }
+            pitchLearnApplied = true
+            instance.model.setMany("Learn Voice") { values, _ in
+                values[PitchLine.voice] = Double(learned)
+                values[PitchLine.learn] = 0
+            }
+            return
+        }
         guard pinged else { return }
         let state = instance.mailbox.meters[Outpost.Meter.ping]
         if state == Outpost.PingState.failed { pinged = false; return }
