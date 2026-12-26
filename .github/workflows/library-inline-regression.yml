@@ -1,0 +1,19 @@
+name: Library inline accordion regression
+on:
+  push:
+    branches: [library-inline-accordion]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  library:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - run: sh tools/librarylayout/check.sh
+      - run: sh tools/libraryaccordion/check.sh
+      - run: sh tools/motion/check.sh
+      - run: sh tools/uicalls/check.sh
