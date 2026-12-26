@@ -68,9 +68,13 @@ enum CycleRange {
     static func grab(x: Double, x0: Double, x1: Double, beatAt: (Double) -> Double, start: Double, end: Double) -> Grab {
         let b = beatAt(x)
         let dl = abs(x - x0), dr = abs(x - x1)
+        // The generous outside slop is unchanged. Inside a short band reserve its
+        // middle third for moving the whole cycle; otherwise the edge slop swallowed
+        // the entire body at low zoom. Each end still owns its outer third.
+        let insideSlop = min(grabSlop, max(0, (x1 - x0) / 3))
+        if x > x0 && x < x1 && min(dl, dr) >= insideSlop { return .body(offset: b - start) }
         if min(dl, dr) < grabSlop {
-            // Both ends in reach (a narrow band): the nearer one; a tie inside the band goes to the
-            // end on the side of the press, so a band one point wide can still be widened either way.
+            // Outside, or near an end inside: the nearer locator wins.
             if dl < dr || (dl == dr && x <= (x0 + x1) / 2) { return .start(offset: b - start) }
             return .end(offset: b - end)
         }
