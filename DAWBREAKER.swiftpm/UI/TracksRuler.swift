@@ -28,22 +28,28 @@ enum CycleRulerGeometry {
         return CGRect(x: from, y: 0, width: max(0, to - from), height: height)
     }
 
-    /// Three flat ridges per real endpoint, each kept within half the actual span.
-    /// The viewport crops them naturally, rather than inventing a new handle at its edge.
+    /// Thin, full-height end bars, kept inside the real range. The 21pt hit slop
+    /// belongs to CycleRange.grab, not to these much narrower visible handles.
+    static func endBars(x0: CGFloat, x1: CGFloat, width: CGFloat, height: CGFloat) -> [CGRect] {
+        let w = min(6, max(0, (x1 - x0) / 3))
+        guard w > 0, height > 0, width > 0 else { return [] }
+        return [x0, x1 - w].filter { $0 + w > 0 && $0 < width }
+            .map { CGRect(x: $0, y: 0, width: w, height: height) }
+    }
+
+    /// Three fine vertical lines in the middle of each bright end bar.
     static func gripRects(x0: CGFloat, x1: CGFloat, width: CGFloat, height: CGFloat) -> [CGRect] {
-        let w = min(CGFloat(CycleRange.gripWidth), max(0, (x1 - x0) / 2))
-        guard w > 0, height >= 4, width > 0 else { return [] }
-        let h: CGFloat = height >= 20 ? 6 : 3
-        let step = w / 5, stroke = min(1.4, step * 0.58)
-        var result: [CGRect] = []
-        for left in [x0, x1 - w] where left + w > 0 && left < width {
-            for i in 1...3 {
-                let x = left + CGFloat(i + 1) * step - stroke / 2
-                result.append(CGRect(x: x, y: height - h - 1, width: stroke, height: h))
+        let h = min(CGFloat(8), height * 0.4)
+        guard h > 0 else { return [] }
+        return endBars(x0: x0, x1: x1, width: width, height: height).flatMap { bar in
+            let step = bar.width / 4, stroke = min(0.65, step * 0.65)
+            return (1...3).map { i in
+                CGRect(x: bar.minX + CGFloat(i) * step - stroke / 2,
+                       y: (height - h) / 2, width: stroke, height: h)
             }
         }
-        return result
     }
+
 }
 
 struct RulerView: View {
@@ -59,19 +65,9 @@ struct RulerView: View {
     let height: CGFloat
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
-    /// The press running on the ruler: which row it began in, what it grabbed, and the cycle as
-    /// it was before it (a press that turns out to be a scroll puts that back).
-    private struct Press: Equatable {
-        var inCycleRow: Bool
-        /// The locator press (shared with the punch ruler, Model/CycleRuler.swift).
-        var loc: LocatorPress
-    }
-    @State private var press: Press? = nil
-    /// True while the ruler's drag runs; when the system cancels a drag (no onEnded), its
-    /// reset still ends the press (`cancelled`).
+    /// Live scrub press. The cycle owns a separate topmost hit surface.
+    @State private var press: LocatorPress? = nil
     @GestureState private var pressing = false
-    /// The trackpad / mouse pointer is over one of the cycle's ends (resize pointer, grips lit).
-    @State private var hoverEnd = false
     @State private var markerMenuBeat = 0.0
     @State private var markerMenuID: UUID? = nil
     @State private var chordMenuID: UUID? = nil
@@ -125,10 +121,10 @@ struct RulerView: View {
             .allowsHitTesting(false)
             // Cycle bar (yellow band): drag the body to move it, an end to move that
             // locator, an empty stretch to draw a new one; a tap turns Cycle on or off
-            // (Model/CycleRuler.swift). One gesture for the whole ruler (below), none on the band.
+            // (Model/CycleRuler.swift). CycleRangeDragSurface above the arrangement owns the gesture.
             // Its own small view watching the drag box: a drag step redraws the band alone.
             NumberedCycleLayer(drag: session.loopDrag, map: map, width: width, height: cycleH,
-                               transport: loop, lit: cycleBandLit, beatsPerBar: beatsPerBar,
+                               transport: loop, beatsPerBar: beatsPerBar,
                                numbered: numbered)
                 .allowsHitTesting(false)
         }
@@ -138,10 +134,18 @@ struct RulerView: View {
         .frame(width: width, height: height, alignment: .topLeading)
         .clipped()
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 0)   // press: RulerPress (step reads PressDown.rulerKind)
-            .updating($pressing) { _, live, _ in live = true }
-            .onChanged { g in step(g, cycleH: cycleH, x0: x0, x1: x1) }
-            .onEnded { g in ended(g) })
+        .overlay(alignment: .topLeading) {
+            // A distinct rectangular hit surface; no invisible interactive view spans
+            // the painted upper cycle row. The arrangement owns the cycle separately.
+            Color.clear
+                .frame(width: width, height: max(0, height - cycleH))
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .updating($pressing) { _, live, _ in live = true }
+                    .onChanged { g in scrub(g, x0: x0, x1: x1) }
+                    .onEnded { g in endScrub(g) })
+                .offset(y: cycleH)
+        }
         .dawContextMenu { rulerMenu }
         .onDAWContextMenuOpen { point in
             let beat = max(0, Double(map.beat(at: point.x)))
@@ -161,19 +165,8 @@ struct RulerView: View {
         .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { tap in
             if tap.location.y >= numbersY { session.cycleAroundSelection() }
         })
-        .onChange(of: pressing) { on in if !on { cancelled() } }
-        // Trackpad / mouse: over a loop point the pointer turns into the resize pointer and the
-        // grips light, so it is clear a click and drag there moves that end.
-        .onDisappear { ToolCursor.setResizePointer(false) }
-        .onContinuousHover { phase in
-            var over = false
-            if case .active(let p) = phase, p.y < cycleH {
-                let g = CycleRange.grab(x: Double(p.x), x0: Double(x0), x1: Double(x1), beatAt: { map.beat(at: CGFloat($0)) },
-                                        start: loop.loopStartBeats, end: loop.loopEndBeats)
-                switch g { case .start, .end: over = true; default: over = false }
-            }
-            if over != hoverEnd { hoverEnd = over }
-            if press == nil { ToolCursor.setResizePointer(over) }
+        .onChange(of: pressing) { on in
+            if !on, press != nil { press = nil; session.endScrub() }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Bar ruler")
@@ -313,12 +306,6 @@ struct RulerView: View {
         }
     }
 
-    /// The flat grips get stronger while dragged or hovered.
-    private var cycleBandLit: Bool {
-        let dragging: Bool = press?.inCycleRow == true && press?.loc.moved == true
-        return dragging || hoverEnd
-    }
-
     /// Beat subdivisions in the lower scrub strip, below the numbered cycle row.
     private func drawTicks(_ context: GraphicsContext, _ size: CGSize, barStep: Int, numbered: [Double], numbersY: CGFloat) {
         let lineStep = SnapGrid.drawStep(snap, pointsPerBeat: Double(map.pointsPerBeat), beatsPerBar: beatsPerBar)
@@ -381,90 +368,123 @@ struct RulerView: View {
         .disabled(beat >= session.project.songEndBeats || (existing == nil && session.project.chordTrack.count >= ChordTrackEvent.maximumCount))
     }
 
-    /// One step of a press on the bar ruler: the cycle row edits the cycle, the bar-number row
-    /// scrubs the playhead. A trackpad scroll that reaches this drag edits nothing (RulerPress).
-    private func step(_ g: DragGesture.Value, cycleH: CGFloat, x0: CGFloat, x1: CGFloat) {
-        let beat = map.beat(at: g.location.x)
+    /// Scrub only. A trackpad scroll is taken back instead of moving the playhead.
+    private func scrub(_ g: DragGesture.Value, x0: CGFloat, x1: CGFloat) {
         if press == nil {
-            press = Press(inCycleRow: g.startLocation.y < cycleH,
-                          loc: LocatorPress(x: Double(g.startLocation.x), x0: Double(x0), x1: Double(x1),
-                                            beatAt: { map.beat(at: CGFloat($0)) },
-                                            span: LocatorSpan(start: loop.loopStartBeats, end: loop.loopEndBeats),
-                                            handMoves: session.arrangeScroll.handMoves, kind: PressDown.rulerKind,
-                                            scrollSeen: session.touchScrollActive))
+            press = LocatorPress(x: Double(g.startLocation.x), x0: Double(x0), x1: Double(x1),
+                                 beatAt: { map.beat(at: CGFloat($0)) },
+                                 span: LocatorSpan(start: loop.loopStartBeats, end: loop.loopEndBeats),
+                                 handMoves: session.arrangeScroll.handMoves, kind: PressDown.rulerKind,
+                                 scrollSeen: session.touchScrollActive)
         }
         guard var p = press else { return }
         let distance = Double(hypot(g.translation.width, g.translation.height))
-        // A scroll (nothing pressed, two fingers, or the view scrolled under it): taken back once,
-        // then nothing more for the rest of this press. The bar-number row watches from the
-        // first touch (it scrubs at once); the cycle row once the press moves.
-        if p.loc.track(distance: distance, pressed: PressDown.rulerKind, multiTouched: PressDown.multiTouched,
-                       scrollActive: session.touchScrollActive, handMoves: session.arrangeScroll.handMoves,
-                       watchBeforeMove: !p.inCycleRow) {
-            if p.inCycleRow { session.restoreLoop(loop) } else { session.endScrub() }
-        }
+        if p.track(distance: distance, pressed: PressDown.rulerKind, multiTouched: PressDown.multiTouched,
+                   scrollActive: session.touchScrollActive, handMoves: session.arrangeScroll.handMoves,
+                   watchBeforeMove: true) { session.endScrub() }
         if p != press { press = p }
-        if p.loc.scroll { return }
-        if p.inCycleRow {
-            // Nothing changes until the press moves: a tap only turns Cycle on or off.
-            guard p.loc.moved else { return }
-            if p.loc.holdsEnd { ToolCursor.setResizePointer(true) }
-            // Measured from the cycle as it was when the press began: moving the band keeps its
-            // length exactly, an end moves only that end. The band glides under the finger; the
-            // cycle (and the engine) lands on the snap.
-            let r = p.loc.spans(beat: Double(beat), minLength: session.cycleMinimumBeats, snap: { session.snapBeat($0) })
-            session.setLoopRange(start: r.snapped.start, end: r.snapped.end, commit: false, snapped: true, shown: r.shown)
-        } else {
-            // The bar-number row: the playhead follows the finger / pointer on every frame (a
-            // scrub), from the first touch. A press nothing was seen pressing waits until it moves
-            // (by then a trackpad scroll has shown itself and is never a scrub).
-            guard p.loc.kind != nil || p.loc.moved else { return }
-            clock.wake()
-            session.scrubPlayhead(to: beat)
-        }
+        guard !p.scroll, p.kind != nil || p.moved else { return }
+        clock.wake()
+        session.scrubPlayhead(to: map.beat(at: g.location.x))
     }
 
-    /// The system took the drag away (no onEnded): what it did so far stands as one undo step
-    /// (a scroll is put back), the scrub ends and the locator lines go.
-    private func cancelled() {
+    private func endScrub(_ g: DragGesture.Value) {
+        if let p = press, !p.scroll { session.scrubPlayhead(to: map.beat(at: g.location.x)) }
+        press = nil
+        session.endScrub()
+    }
+}
+
+/// The cycle has one fixed, rectangular hit surface placed ABOVE the playhead and other
+/// arrangement overlays, exactly over the amber numbered row. Its visual Canvas is
+/// deliberately noninteractive; neither the Canvas nor a moving handle owns a drag.
+/// All coordinates are in the stationary timeline, including at scroll/zoom boundaries.
+struct CycleRangeDragSurface: View {
+    let map: BeatMap
+    let width: CGFloat
+    let height: CGFloat
+    let transport: TransportState
+    @EnvironmentObject var session: Session
+    @State private var press: LocatorPress?
+    @State private var hoverEnd = false
+    @GestureState private var pressing = false
+
+    var body: some View {
+        Color.clear
+            .frame(width: width, height: height)
+            .contentShape(Rectangle())
+            .highPriorityGesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(PlayheadView.space))
+                .updating($pressing) { _, active, transaction in
+                    transaction.animation = nil
+                    active = true
+                }
+                .onChanged { step($0) }
+                .onEnded { end($0) })
+            .onChange(of: pressing) { on in
+                if !on, press != nil { finish(tap: false) }
+            }
+            .onContinuousHover { phase in
+                var edge = false
+                if case .active(let point) = phase {
+                    let span = session.loopDrag.shownCycle(transport)
+                    let grab = CycleRange.grab(x: Double(point.x), x0: Double(map.x(span.start)),
+                                               x1: Double(map.x(span.end)), beatAt: { map.beat(at: CGFloat($0)) },
+                                               start: span.start, end: span.end)
+                    switch grab { case .start, .end: edge = true; default: break }
+                }
+                hoverEnd = edge
+                if press == nil { ToolCursor.setResizePointer(edge) }
+            }
+            .onDisappear { finish(tap: false); ToolCursor.setResizePointer(false) }
+            .accessibilityHidden(true) // the ruler exposes Cycle on/off once
+    }
+
+    private func step(_ g: DragGesture.Value) {
+        let kind = PressDown.rulerKind
+        if press == nil {
+            let span = session.loopDrag.shownCycle(transport)
+            press = LocatorPress(x: Double(g.startLocation.x), x0: Double(map.x(span.start)),
+                                 x1: Double(map.x(span.end)), beatAt: { map.beat(at: CGFloat($0)) },
+                                 span: span, handMoves: session.arrangeScroll.handMoves,
+                                 kind: kind, scrollSeen: scrollSignal(kind))
+        }
+        guard var p = press else { return }
+        let distance = Double(hypot(g.translation.width, g.translation.height))
+        // A positively identified single finger is not a stale wheel-scroll flag.
+        // A real two-finger press or hand movement still cancels, and a wheel without
+        // a physical press can never move the cycle.
+        if p.track(distance: distance, pressed: kind, multiTouched: PressDown.multiTouched,
+                   scrollActive: scrollSignal(kind ?? p.kind), handMoves: session.arrangeScroll.handMoves) {
+            session.restoreLoop(transport)
+        }
+        if p != press { press = p }
+        guard p.moved, !p.scroll else { return }
+        if p.holdsEnd { ToolCursor.setResizePointer(true) }
+        let r = p.spans(beat: map.beat(at: g.location.x), minLength: session.cycleMinimumBeats,
+                        snap: { session.snapBeat($0) })
+        // No animation on touch-down or while moving: the shown endpoints are under
+        // the finger; only the engine's range is snapped.
+        session.setLoopRange(start: r.snapped.start, end: r.snapped.end, commit: false, snapped: true, shown: r.shown)
+    }
+
+    private func scrollSignal(_ kind: RulerPress.Kind?) -> Bool {
+        session.touchScrollActive && kind != .finger
+    }
+
+    private func end(_ g: DragGesture.Value) {
+        // Use the final actual pointer location, not the last sampled onChanged value.
+        if press != nil { step(g) }
+        finish(tap: true)
+    }
+
+    private func finish(tap: Bool) {
         guard let p = press else { return }
         press = nil
         ToolCursor.setResizePointer(hoverEnd)
-        if p.inCycleRow {
-            if p.loc.scroll { session.restoreLoop(loop, commit: true) }
-            else if p.loc.moved { commitDrag() }
-        } else {
-            session.endScrub()
-        }
-    }
-
-    /// The drag's last step: the live cycle (the drag box) becomes the project's, one undo step.
-    private func commitDrag() {
-        if let c = session.loopDrag.cycle {
+        if p.scroll { session.restoreLoop(transport, commit: true) }
+        else if p.moved, let c = session.loopDrag.cycle {
             session.setLoopRange(start: c.start, end: c.end, commit: true, snapped: true)
-        } else {
-            session.loopDrag.setCycle(nil)
-        }
-    }
-
-    private func ended(_ g: DragGesture.Value) {
-        defer {
-            press = nil
-            ToolCursor.setResizePointer(hoverEnd)
-        }
-        guard let p = press else { return }
-        if p.inCycleRow {
-            if p.loc.scroll {
-                session.restoreLoop(loop, commit: true)
-            } else if p.loc.moved {
-                commitDrag()
-            } else if !p.loc.scrollSeen {
-                session.toggleLoop()            // a tap or click in the cycle row
-            }
-        } else {
-            if !p.loc.scroll { session.scrubPlayhead(to: map.beat(at: g.location.x)) }
-            session.endScrub()
-        }
+        } else if tap && !p.moved && !p.scrollSeen { session.toggleLoop() }
     }
 }
 
@@ -479,7 +499,6 @@ private struct NumberedCycleLayer: View {
     let width: CGFloat
     let height: CGFloat
     let transport: TransportState
-    let lit: Bool
     let beatsPerBar: Double
     let numbered: [Double]
 
@@ -487,9 +506,9 @@ private struct NumberedCycleLayer: View {
         let span = drag.shownCycle(transport)
         let on = drag.cycle != nil || transport.loopEnabled
         CycleRulerFace(x0: map.x(span.start), x1: map.x(span.end), map: map,
-                       beatsPerBar: beatsPerBar, numbered: numbered, on: on, lit: lit)
+                       beatsPerBar: beatsPerBar, numbered: numbered, on: on, lit: drag.cycle != nil)
             .frame(width: width, height: height)
-            .animation(reduceMotion ? nil : LocatorBandLayer.settle, value: drag.cycleShown != nil)
+            .animation(reduceMotion || drag.cycleShown != nil ? nil : LocatorBandLayer.settle, value: drag.cycleShown != nil)
     }
 }
 
@@ -549,16 +568,15 @@ private struct CycleRulerFace: View, Animatable {
                 ink(context, color: Hardware.textPrimary, line: Hardware.textSecondary.opacity(0.55))
             }
             if hasBand {
-                // Each grip is confined to its actual end and its half of a short cycle.
-                // Three vertical strokes sit in the bottom of the same ruler row, below
-                // the numbers; no bevel, inflated cap or additional lane.
-                var grips = Path()
-                for rect in CycleRulerGeometry.gripRects(x0: x0, x1: x1, width: size.width, height: size.height) {
-                    grips.addRect(rect)
-                }
+                // Thin bright end bars with the three dark lines centred vertically.
+                // Clip to the actual band: no invented endpoint at a viewport edge.
+                var caps = Path(), grips = Path()
+                for rect in CycleRulerGeometry.endBars(x0: x0, x1: x1, width: size.width, height: size.height) { caps.addRect(rect) }
+                for rect in CycleRulerGeometry.gripRects(x0: x0, x1: x1, width: size.width, height: size.height) { grips.addRect(rect) }
                 var clipped = context
                 clipped.clip(to: band)
-                clipped.fill(grips, with: .color(on ? Color.black.opacity(lit ? 1 : 0.70) : Hardware.amberInk))
+                clipped.fill(caps, with: .color(on ? Color(red: 1, green: 0.81, blue: 0.03) : Hardware.capAmber.opacity(0.55)))
+                clipped.fill(grips, with: .color(on ? Color.black.opacity(lit ? 1 : 0.80) : Hardware.amberInk))
                 // A thin baseline separates the selection from the scrub/beat grid.
                 context.fill(Path(CGRect(x: from, y: size.height - 1, width: to - from, height: 1)),
                              with: .color(on ? Color.black.opacity(0.38) : Hardware.capAmber.opacity(0.65)))

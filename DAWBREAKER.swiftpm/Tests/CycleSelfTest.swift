@@ -24,7 +24,7 @@ enum CycleSelfTest {
               "R CYCLE RULER: a press inside the band must grab the whole cycle")
         check(CycleRange.grab(x: 500, x0: 160, x1: 320, beatAt: beatAt, start: 8, end: 16) == .empty(anchor: 25),
               "R CYCLE RULER: a press on an empty stretch must start a new cycle there")
-        // A narrow band (10 pt): both ends in reach, the nearer one wins.
+        // A narrow band (10 pt): the edges resize and the middle still moves the whole range.
         if case .start(let off) = CycleRange.grab(x: 161, x0: 160, x1: 170, beatAt: beatAt, start: 8, end: 8.5) {
             check(abs(off - 0.05) < 1e-9, "R CYCLE RULER: the grab point on a narrow band must be kept (got \(off))")
         } else {
@@ -35,6 +35,9 @@ enum CycleSelfTest {
         } else {
             check(false, "R CYCLE RULER: on a narrow band the nearer end must be grabbed (end)")
         }
+
+        check(CycleRange.grab(x: 165, x0: 160, x1: 170, beatAt: beatAt, start: 8, end: 8.5) == .body(offset: 0.25),
+              "R CYCLE RULER: the middle of a short band remains movable even at low zoom")
 
         // Easier to grab: the ends reach 50 % further, grips 50 % wider, lines 40 % thicker.
         check(CycleRange.grabSlop >= 21 && CycleRange.gripWidth >= 15 && abs(CycleRange.lineWidth - 1.4) < 1e-9,
