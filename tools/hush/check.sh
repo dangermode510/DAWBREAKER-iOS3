@@ -1,7 +1,8 @@
 #!/bin/sh
 # HUSH (stock Audio FX: voice and dialog clean-up) measured on Linux, no Xcode: the reported
 # latency is the real delay and the sound passes untouched with both cleaners at 0, DENOISE on
-# hum-free hiss under a sung tone (gaps, tone, the floor kept), ADAPTIVE following a noise that
+# hum-free hiss under a sung tone (gaps, tone, the floor kept), learned spectral prior cold-start,
+# sustained clean vowels and moving noise during sung notes, ADAPTIVE following a noise that
 # grows, LEARN then FIXED, DEREVERB on a room tail, CLEAN + REMOVED = the input, silence,
 # every setting at its ends, and CPU.
 # Usage: tools/hush/check.sh [path/to/swiftc]
