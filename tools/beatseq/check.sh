@@ -80,7 +80,7 @@ grep -q 'sequencerMainID(for: id) == id, selectedRegionID != nil' "$app/Model/Tr
 echo "Delete takes picked clips first (lane clips too), spares a sequencer whose lane is in hand; its stack header takes the whole sequencer"
 # R SEQ NAMES: each lane's header reads, left to right: power, subrow chevron, track icon, full
 # name (it shrinks to fit, never cut by the keys after it), then M / S and the compact controls
-# (↻ a new random part, − + the row's note). One row height for every lane (no separate name bar).
+# (↻ a new random part). Row note remains in the Row inspector. One row height.
 view="$app/Editors/BeatSequencerView.swift"
 header=$(awk '/private func laneHeader/,/^    }$/' "$view")
 order=$(printf '%s\n' "$header" | grep -n -e 'BeatLaneLamp(' -e 'toggleRowExpanded' -e 'AltTrackIcon.name(row)' -e 'Text(row.name)' -e 'BeatLaneStrip(' | cut -d: -f1 | tr '\n' ' ')
@@ -98,11 +98,13 @@ grep -q 'static let laneHeight: CGFloat = laneRowHeight' "$view" ||
   { echo "FAIL R SEQ NAMES: one lane height for every lane"; exit 1; }
 grep -q 'nameBar(' "$view" &&
   { echo "FAIL R SEQ NAMES: the separate name bar is gone; the name lives in the header"; exit 1; }
-regen=$(printf '%s\n' "$header" | grep -n 'regenerate(row, mode)' | cut -d: -f1)
-note=$(printf '%s\n' "$header" | grep -n 'session.setRowNote(' | head -1 | cut -d: -f1)
-{ [ -n "$regen" ] && [ -n "$note" ] && [ "$strip" -lt "$regen" ] && [ "$regen" -lt "$note" ]; } ||
-  { echo "FAIL R SEQ NAMES: after M / S come the compact controls: ↻ then − + (got strip $strip, ↻ $regen, note $note)"; exit 1; }
-echo "lane header: power, chevron, icon, full name, M / S, then ↻ and − +"
+regen=$(printf '%s\n' "$header" | grep -n 'session.randomizeSequencerLane(' | cut -d: -f1)
+{ [ -n "$regen" ] && [ "$strip" -lt "$regen" ]; } ||
+  { echo "FAIL R SEQ NAMES: after M / S comes the lane randomizer"; exit 1; }
+if printf '%s\n' "$header" | grep -Eq 'headerKey\("(minus|plus)"|setRowNote\('; then
+  echo "FAIL R SEQ NAMES: no row pitch +/- in lane headers"; exit 1
+fi
+echo "lane header: power, chevron, icon, full name, M / S, then randomizer; no pitch +/-"
 # R SEQ LANE M/S: every lane has M and S, the same track switches as its header and strip.
 awk '/^struct BeatLaneStrip/,/^}$/' "$view" | grep -q 'switchKey("M", lit: live.mute, color: Analog.audioBlue, name: "Mute", flashing: live.implicitMute \&\& !live.mute) { session.setMute(rowID, !live.mute) }' ||
   { echo "FAIL R SEQ LANE M/S: each lane needs an M key on its track's mute"; exit 1; }
@@ -130,6 +132,28 @@ for pattern in 'ForEach(StepEditMode.allCases)' 'st.sharedEditMode = choice' 'ra
     { echo "FAIL R SEQ SHARED: missing single editor mode wiring: $pattern"; exit 1; }
 done
 echo "shared bottom lane: all modes, current track, live value keys, mode-specific randomizer"
+# R SEQ SIMPLIFY: the main grid stays in step on/off, all value modes live in the
+# existing shared lane and optional subrows, and Row Settings keeps the row pitch.
+parts="$app/Editors/StepSequencerParts.swift"
+if grep -q 'StepModeBar' "$view" "$parts"; then
+  echo "FAIL R SEQ SIMPLIFY: redundant parameter toolbar"; exit 1
+fi
+if grep -q '@Published var mode: StepEditMode' "$app/Model/Session+StepSequencer.swift"; then
+  echo "FAIL R SEQ SIMPLIFY: obsolete upper-grid mode state"; exit 1
+fi
+mainlane=$(awk '/private func lane\(_ row/,/^    }$/' "$view")
+printf '%s\n' "$mainlane" | grep -Fq 'laneKeys(row, settings: s' ||
+  { echo "FAIL R SEQ SIMPLIFY: main grid must show step keys"; exit 1; }
+if printf '%s\n' "$mainlane" | grep -q 'valueKeys('; then
+  echo "FAIL R SEQ SIMPLIFY: shared mode must not change the main grid"; exit 1
+fi
+grep -Fq 'session.setRowNote(mainID: mainID, rowID: row.id' "$parts" ||
+  { echo "FAIL R SEQ SIMPLIFY: row pitch must remain in the inspector"; exit 1; }
+grep -Fq 'mode: state.sharedEditMode, steps: picked' "$parts" ||
+  { echo "FAIL R SEQ SIMPLIFY: inspector dice must follow the shared mode"; exit 1; }
+awk '/private func minimumEditorHeight/,/^    }$/' "$view" | grep -Fq 'ShownScrollBar.room + Self.rowHeight + Self.rulerHeight' ||
+  { echo "FAIL R SEQ SIMPLIFY: removed toolbar must not reserve height"; exit 1; }
+echo "sequencer simplified: no pitch keys or mode row, main grid always step on/off, pitch and shared modes retained"
 # R SEQ JUMP: the frame uses the existing transport, a raised key and the Reduce Motion path.
 hops=$(awk '/^struct BeatLaneHops/,/^}$/' "$view")
 for pattern in 'BeatHop.scheduled(' 'if reduceMotion' 'rect.minY - rise' 'BeatLaneKeys.drawKey(layer, rect: lifted' ; do
