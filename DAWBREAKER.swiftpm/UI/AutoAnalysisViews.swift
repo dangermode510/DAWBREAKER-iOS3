@@ -25,6 +25,7 @@ struct AutoAnalysisBar: View {
 }
 
 struct LibraryAnalysisReadout: View {
+    @Environment(\.libraryFlat) private var flat
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject private var center = AudioAnalysisCenter.shared
     let url: URL
@@ -41,8 +42,8 @@ struct LibraryAnalysisReadout: View {
         Text(Self.text(result: result, status: status, nameTempo: nameTempo))
             .font(Hardware.readout(10))
             .foregroundStyle(status == nil ? Hardware.textSecondary : Hardware.accent)
-            .lineLimit(1)
-            .frame(width: Self.slot, alignment: .trailing)
+            .lineLimit(flat ? nil : 1).fixedSize(horizontal: false, vertical: flat)
+            .frame(width: flat ? nil : Self.slot, alignment: flat ? .leading : .trailing)
             .onAppear { if result == nil && status == nil { center.analyse(url) } }
             .accessibilityLabel(Self.text(result: result, status: status, nameTempo: nameTempo))
     }
