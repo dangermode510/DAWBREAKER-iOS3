@@ -11,7 +11,7 @@ import UIKit
 //   • while musical typing is on, turns its keys into notes (key down = note on, key up = note
 //     off); only those keys' shortcuts stand aside (Shortcut.typingKeys), every other shortcut
 //     keeps working. Caps Lock is typing's only switch: typing is on exactly while its light
-//     is on (followCapsLight); an open Play Surface never turns it on.
+//     is on (CapsTypingSync); an open Play Surface never turns it on.
 //
 //   A S D F G H J K L ; '   white keys from C          W E   T Y U   O   black keys
 //   (P, R, C, B, I, M, V, Shift-V, Space, Return, Delete, arrows and ⌘ keys are never notes)
@@ -32,6 +32,54 @@ import UIKit
 // While BreaKing's window is the front plug-in window, Z X C V / A S D F / Q W E R play its 12
 // pads (C3 up, Stock/BreaKingPadKeys.swift) the same way, through the same held-key path; only
 // those 12 letters stand aside, and BreaKing in front wins over a Q-Sampler window behind it.
+
+/// Reconcile the two hardware event streams without waiting for a letter key.
+/// UIKit supplies the actual lock flags. The GameController down edge is an immediate fallback
+/// when the modifier event was not delivered to UIKit; matching edges must not toggle twice.
+struct CapsTypingSync {
+    private static let pairWindow: Double = 0.10
+    private var gcDown = false
+    private var uiChangeAt: Double?
+    private var gcPredictionAt: Double?
+
+    private static func pairs(_ time: Double, _ other: Double?) -> Bool {
+        guard let other else { return false }
+        return abs(time - other) <= pairWindow
+    }
+
+    /// The event's flags, not the UIKey's original key-down flags. A stale Caps-only
+    /// began event arriving just after the GameController prediction must not undo it.
+    mutating func ui(current: Bool, flagsOn: Bool, capsBegan: Bool, capsEnded: Bool,
+                     ordinaryKey: Bool, now: Double) -> Bool {
+        guard capsBegan || capsEnded || ordinaryKey else { return current }
+        if ordinaryKey {
+            gcPredictionAt = nil
+            return flagsOn
+        }
+        if Self.pairs(now, gcPredictionAt) {
+            if flagsOn == current { gcPredictionAt = nil }
+            else if capsBegan && !capsEnded { return current }
+        }
+        gcPredictionAt = nil
+        if flagsOn != current { uiChangeAt = now }
+        return flagsOn
+    }
+
+    /// Physical button-up only rearms the fallback. It is NOT the value of Caps Lock.
+    /// UIKit's global event observes the lock going off even if the host lacks focus.
+    mutating func gc(current: Bool, pressed: Bool, now: Double) -> Bool {
+        guard pressed else { gcDown = false; return current }
+        guard !gcDown else { return current }
+        gcDown = true
+        if Self.pairs(now, uiChangeAt) {
+            uiChangeAt = nil
+            return current
+        }
+        uiChangeAt = nil
+        gcPredictionAt = now
+        return !current
+    }
+}
 
 struct KeyHost: UIViewRepresentable {
     @ObservedObject var session: Session
@@ -58,11 +106,8 @@ struct KeyHost: UIViewRepresentable {
         v.nitrousTypingActive = v.surfaceExpressionActive && session.playSurfaceNitrous
             && session.selectedChannelID.flatMap { session.project.track($0) }?.kind == .midi
         v.chordTypingActive = v.surfaceExpressionActive && session.playSurfaceChordTyping && !v.nitrousTypingActive
-        v.typingActive = session.typingOwnsKeys && !blocked
+        v.syncTypingRouting()
         v.quietTypingChange = false
-        let breaKing = session.breaKingPadsOwnKeys && !blocked && !v.nitrousTypingActive && !(v.chordTypingActive && v.typingActive)
-        v.breaKingActive = breaKing
-        v.padsActive = !breaKing && !blocked && !v.nitrousTypingActive && !(v.chordTypingActive && v.typingActive) && session.quickSamplerWithKeys != nil
         v.reclaimIfNeeded()
     }
 
@@ -163,6 +208,11 @@ struct KeyHost: UIViewRepresentable {
                     UIMenuSystem.main.setNeedsRebuild()
                 })
                 observers.append(c.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                    self?.capsSync = CapsTypingSync()
+                    self?.releaseAll()
+                })
+                observers.append(c.addObserver(forName: .GCKeyboardDidDisconnect, object: nil, queue: .main) { [weak self] _ in
+                    self?.capsSync = CapsTypingSync()
                     self?.releaseAll()
                 })
                 for name in [UITextField.textDidEndEditingNotification, UITextView.textDidEndEditingNotification,
@@ -174,6 +224,7 @@ struct KeyHost: UIViewRepresentable {
 
         deinit {
             for o in observers { NotificationCenter.default.removeObserver(o) }
+            if let gcObserver { NotificationCenter.default.removeObserver(gcObserver) }
             reclaimTimer?.invalidate()
         }
 
@@ -389,9 +440,13 @@ struct KeyHost: UIViewRepresentable {
                     DispatchQueue.main.async { self.session?.setOptionHeld(held) }
                     return
                 }
-                // Caps Lock: typing follows its light, read from UIKit's key events
-                // (followCapsLight); this path can't see the light, so it leaves the key alone.
-                if keyCode == .capsLock { return }
+                // Both directions must be heard immediately, even when this responder
+                // did not get the UIKit press. Do not treat button-up as the lock light.
+                if keyCode == .capsLock {
+                    let now = ProcessInfo.processInfo.systemUptime
+                    DispatchQueue.main.async { [weak self] in self?.capsGameController(pressed, at: now) }
+                    return
+                }
                 if !pressed {
                     DispatchQueue.main.async {
                         if let input = KeyHost.gcInput[Int(keyCode.rawValue)] { FloatingNavVisibility.shared.keyUp(input) }
@@ -439,19 +494,50 @@ struct KeyHost: UIViewRepresentable {
 
         // MARK: Caps Lock: typing follows its light
 
-        /// Typing is on exactly while Caps Lock's light is on. Every key press and release
-        /// carries the lock's state (`.alphaShift`), Caps Lock's own included, so typing follows
-        /// the light, never a count of presses: a lock already on when the app opens, or a press
-        /// this view missed, is put right by the next key. Caps Lock's own release always carries
-        /// the new state, whatever its press carried.
-        private func followCapsLight(_ presses: Set<UIPress>, _ event: UIPressesEvent?) {
-            guard let flags = presses.lazy.compactMap({ $0.key?.modifierFlags }).first ?? event?.modifierFlags,
-                  let session else { return }
-            let on = flags.contains(.alphaShift)
-            guard session.editorTypingOn != on else { return }
+        private var capsSync = CapsTypingSync()
+
+        /// UIApplication.sendEvent catches the modifier before a menu, text field or plug-in
+        /// responder can consume it. UIPressesEvent.modifierFlags is the current event state;
+        /// UIKey.modifierFlags can describe the earlier key-down on a Caps Lock release.
+        func observeCapsEvent(_ event: UIEvent) {
+            guard let event = event as? UIPressesEvent, let session, window != nil else { return }
+            var capsBegan = false, capsEnded = false, ordinary = false
+            for press in event.allPresses {
+                guard let key = press.key else { continue }
+                if key.keyCode == .keyboardCapsLock {
+                    if press.phase == .began { capsBegan = true }
+                    if press.phase == .ended || press.phase == .changed { capsEnded = true }
+                } else if press.phase == .began {
+                    ordinary = true
+                }
+            }
+            let on = capsSync.ui(current: session.editorTypingOn,
+                                 flagsOn: event.modifierFlags.contains(.alphaShift),
+                                 capsBegan: capsBegan, capsEnded: capsEnded, ordinaryKey: ordinary,
+                                 now: event.timestamp)
+            applyCapsTyping(on)
+        }
+
+        private func capsGameController(_ pressed: Bool, at now: Double) {
+            guard let session, window != nil else { return }
+            let on = capsSync.gc(current: session.editorTypingOn, pressed: pressed, now: now)
+            applyCapsTyping(on)
+        }
+
+        private func applyCapsTyping(_ on: Bool) {
+            guard let session, session.editorTypingOn != on else { return }
             session.editorTypingOn = on
-            // At once, so the press that showed the change already plays (or runs) as it should.
+            // Synchronous routing and note-offs, before another hardware event is dispatched.
+            syncTypingRouting()
+        }
+
+        /// Both the SwiftUI update and the hardware event path use the same ownership rule.
+        func syncTypingRouting() {
+            guard let session else { return }
             typingActive = session.typingOwnsKeys && !notesBlocked
+            let breaKing = session.breaKingPadsOwnKeys && !notesBlocked && !nitrousTypingActive && !(chordTypingActive && typingActive)
+            breaKingActive = breaKing
+            padsActive = !breaKing && !notesBlocked && !nitrousTypingActive && !(chordTypingActive && typingActive) && session.quickSamplerWithKeys != nil
         }
 
         /// Caps Lock's own presses go no further than the light (no shortcut, no note).
@@ -491,7 +577,6 @@ struct KeyHost: UIViewRepresentable {
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
             lastKeyTime = ProcessInfo.processInfo.systemUptime
             trackModifiers(presses, down: true)
-            followCapsLight(presses, event)
             let presses = Self.withoutCapsLock(presses)
             if presses.isEmpty { return }
             if let session, session.shortcutCapture != nil {
@@ -640,7 +725,6 @@ struct KeyHost: UIViewRepresentable {
         }
 
         private func keysUp(_ presses: Set<UIPress>, with event: UIPressesEvent?, cancelled: Bool) {
-            followCapsLight(presses, event)
             let presses = Self.withoutCapsLock(presses)
             if presses.isEmpty { return }
             trackModifiers(presses, down: false, cancelled: cancelled)
