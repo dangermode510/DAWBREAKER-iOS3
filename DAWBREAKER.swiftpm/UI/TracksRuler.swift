@@ -13,6 +13,39 @@ enum RulerBars {
     }
 }
 
+/// Pure layout shared by the painted ruler and its hit regions.
+enum CycleRulerGeometry {
+    static let baseHeight: CGFloat = 48
+    static let punchHeight: CGFloat = 18
+    static func cycleHeight(for height: CGFloat) -> CGFloat {
+        height >= baseHeight ? 22 : max(0, min(punchHeight, height - 12))
+    }
+    static func chordHeight(for height: CGFloat) -> CGFloat { height >= baseHeight ? 12 : 0 }
+    static func scrubTop(for height: CGFloat) -> CGFloat { cycleHeight(for: height) + chordHeight(for: height) }
+
+    static func visibleBand(x0: CGFloat, x1: CGFloat, width: CGFloat, height: CGFloat) -> CGRect {
+        let from = max(0, min(width, x0)), to = max(0, min(width, x1))
+        return CGRect(x: from, y: 0, width: max(0, to - from), height: height)
+    }
+
+    /// Three flat ridges per real endpoint, each kept within half the actual span.
+    /// The viewport crops them naturally, rather than inventing a new handle at its edge.
+    static func gripRects(x0: CGFloat, x1: CGFloat, width: CGFloat, height: CGFloat) -> [CGRect] {
+        let w = min(CGFloat(CycleRange.gripWidth), max(0, (x1 - x0) / 2))
+        guard w > 0, height >= 4, width > 0 else { return [] }
+        let h: CGFloat = height >= 20 ? 6 : 3
+        let step = w / 5, stroke = min(1.4, step * 0.58)
+        var result: [CGRect] = []
+        for left in [x0, x1 - w] where left + w > 0 && left < width {
+            for i in 1...3 {
+                let x = left + CGFloat(i + 1) * step - stroke / 2
+                result.append(CGRect(x: x, y: height - h - 1, width: stroke, height: h))
+            }
+        }
+        return result
+    }
+}
+
 struct RulerView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     /// The Tracks area's beat ↔ x mapping (Model/Timeline.swift): the grid, the regions and the
@@ -46,10 +79,11 @@ struct RulerView: View {
     @State private var markerName = ""
     @State private var showingMarkerRename = false
 
-    /// The bar ruler's own height (cycle band over bar numbers).
-    static let baseHeight: CGFloat = 48
-    /// The cycle row at the top of the bar ruler (the band's row; the bar numbers sit under it).
-    static var cycleRowHeight: CGFloat { 18 }
+    /// The bar ruler's own height (bar numbers inside the cycle, beat ticks below).
+    static let baseHeight = CycleRulerGeometry.baseHeight
+    /// Legacy locator row height shared with the separate punch ruler.
+    static var cycleRowHeight: CGFloat { CycleRulerGeometry.punchHeight }
+    static func scrubTop(for height: CGFloat) -> CGFloat { CycleRulerGeometry.scrubTop(for: height) }
     /// The ruler column's height: the bar ruler, plus Label Punch's own punch ruler under it
     /// while Label Punch is on (UI/PunchRuler.swift, its own row: nothing drawn over anything).
     static func height(punch: Bool) -> CGFloat { baseHeight + (punch ? PunchRulerView.height : 0) }
@@ -60,9 +94,9 @@ struct RulerView: View {
     @ViewBuilder private var gestureBody: some View {
         let ppb = CGFloat(map.pointsPerBeat)
         let startBeat = map.startBeat
-        let cycleH = min(Self.cycleRowHeight, height * 0.5)
-        let chordH: CGFloat = height >= Self.baseHeight ? 12 : 0
-        let numbersY = cycleH + chordH
+        let cycleH = CycleRulerGeometry.cycleHeight(for: height)
+        let chordH = CycleRulerGeometry.chordHeight(for: height)
+        let numbersY = Self.scrubTop(for: height)
         let x0 = map.x(loop.loopStartBeats)
         let x1 = map.x(loop.loopEndBeats)
         // Bar numbers every 1, 2, 4, 8, 16… bars (steps when zoomed out: 1, 17, 33…),
@@ -83,12 +117,6 @@ struct RulerView: View {
             Canvas { context, size in drawTicks(context, size, barStep: barStep, numbered: numbered, numbersY: numbersY) }
             .frame(width: width, height: height)
             .allowsHitTesting(false)
-            ForEach(numbered, id: \.self) { b in
-                Text("\(Int((b / beatsPerBar).rounded()) + 1)").font(PrecisionHUD.digits(11))
-                    .foregroundStyle(Hardware.textPrimary).fixedSize()
-                    .offset(x: map.x(b) + 4, y: numbersY + 2)
-                    .allowsHitTesting(false)
-            }
             if chordH > 0 { chordRow(cycleH: cycleH, chordH: chordH) }
             // Marker flags share BeatMap with the ruler, clips and playhead. Canvas keeps the
             // full project marker list from creating one SwiftUI view per flag during a pinch.
@@ -99,10 +127,9 @@ struct RulerView: View {
             // locator, an empty stretch to draw a new one; a tap turns Cycle on or off
             // (Model/CycleRuler.swift). One gesture for the whole ruler (below), none on the band.
             // Its own small view watching the drag box: a drag step redraws the band alone.
-            LocatorBandLayer(drag: session.loopDrag, which: .cycle, map: map, width: width, height: LocatorBandLayer.bandHeight(row: cycleH),
-                             transport: loop, lit: cycleBandLit,
-                             fill: Hardware.capAmber, offFill: Hardware.capAmber.opacity(0.28))
-                .offset(y: LocatorBandLayer.inset)
+            NumberedCycleLayer(drag: session.loopDrag, map: map, width: width, height: cycleH,
+                               transport: loop, lit: cycleBandLit, beatsPerBar: beatsPerBar,
+                               numbered: numbered)
                 .allowsHitTesting(false)
         }
         // Exactly the lanes' width, drawn from the left edge. Without the fixed width a cycle or
@@ -286,16 +313,16 @@ struct RulerView: View {
         }
     }
 
-    /// The cycle band glows while it is being dragged or an end is under the pointer.
+    /// The flat grips get stronger while dragged or hovered.
     private var cycleBandLit: Bool {
         let dragging: Bool = press?.inCycleRow == true && press?.loc.moved == true
         return dragging || hoverEnd
     }
 
-    /// Ticks at the snap's grid, and the full-height ticks under the bar numbers.
+    /// Beat subdivisions in the lower scrub strip, below the numbered cycle row.
     private func drawTicks(_ context: GraphicsContext, _ size: CGSize, barStep: Int, numbered: [Double], numbersY: CGFloat) {
         let lineStep = SnapGrid.drawStep(snap, pointsPerBeat: Double(map.pointsPerBeat), beatsPerBar: beatsPerBar)
-        // Numbered bars are every `barStep` bars counted from bar 1 (no set built per frame).
+        // Numbered bars continue through the strip to the arrangement grid.
         let numberedEvery = Double(barStep)
         // One path per kind of tick, each filled once.
         var bars = Path(), beats = Path(), fine = Path(), numberedTicks = Path()
@@ -441,7 +468,106 @@ struct RulerView: View {
     }
 }
 
-/// The cycle band and Label Punch's band: one view for both (only the colour differs). Drawn
+/// Only the small numbered ruler observes the live cycle drag. The arrangement and lower
+/// ticks remain still. Both layers use BeatMap; the selected fill never changes its width
+/// to fit a grabber and never creates a false end at a scrolled viewport edge.
+private struct NumberedCycleLayer: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @ObservedObject var drag: LoopDragBox
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let map: BeatMap
+    let width: CGFloat
+    let height: CGFloat
+    let transport: TransportState
+    let lit: Bool
+    let beatsPerBar: Double
+    let numbered: [Double]
+
+    var body: some View {
+        let span = drag.shownCycle(transport)
+        let on = drag.cycle != nil || transport.loopEnabled
+        CycleRulerFace(x0: map.x(span.start), x1: map.x(span.end), map: map,
+                       beatsPerBar: beatsPerBar, numbered: numbered, on: on, lit: lit)
+            .frame(width: width, height: height)
+            .animation(reduceMotion ? nil : LocatorBandLayer.settle, value: drag.cycleShown != nil)
+    }
+}
+
+/// A flat full-height selection on the actual bar-number row, with bar lines and
+/// readable numbers above the paint. A second clipped ink pass gives dark type
+/// on amber without moving text when an edge crosses a numbered bar.
+private struct CycleRulerFace: View, Animatable {
+    var x0: CGFloat
+    var x1: CGFloat
+    let map: BeatMap
+    let beatsPerBar: Double
+    let numbered: [Double]
+    let on: Bool
+    let lit: Bool
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(x0, x1) }
+        set { x0 = newValue.first; x1 = newValue.second }
+    }
+
+    var body: some View {
+        Canvas { context, size in
+            let bounds = CycleRulerGeometry.visibleBand(x0: x0, x1: x1, width: size.width, height: size.height)
+            let from = bounds.minX, to = bounds.maxX
+            let hasBand = bounds.width > 0
+            let band = Path(bounds)
+            if hasBand {
+                context.fill(band, with: .color(on ? Hardware.capAmber : Hardware.capAmber.opacity(0.23)))
+            }
+            let font = PrecisionHUD.digits(size.height >= 20 ? 12 : 10, .semibold)
+            // Numbered divisions use the same beat origin as the clips; no shifted labels.
+            var divisions = Path()
+            let bars = map.width(beatsPerBar) >= 6 ? map.lines(step: beatsPerBar, width: size.width) : numbered
+            for b in bars {
+                let x = map.x(b)
+                divisions.addRect(CGRect(x: x - 0.5, y: 0, width: 1, height: size.height))
+            }
+            func ink(_ c: GraphicsContext, color: Color, line: Color) {
+                c.fill(divisions, with: .color(line))
+                for b in numbered {
+                    let label = Text("\(Int((b / beatsPerBar).rounded()) + 1)").font(font).foregroundColor(color)
+                    c.draw(label, at: CGPoint(x: map.x(b) + 4, y: 1), anchor: .topLeading)
+                }
+            }
+            if hasBand && on {
+                // Separate complementary clips avoid pale antialiased edges under dark type.
+                var outside = Path()
+                outside.addRect(CGRect(x: 0, y: 0, width: from, height: size.height))
+                outside.addRect(CGRect(x: to, y: 0, width: size.width - to, height: size.height))
+                var unselected = context
+                unselected.clip(to: outside)
+                ink(unselected, color: Hardware.textPrimary, line: Hardware.textSecondary.opacity(0.55))
+                var selected = context
+                selected.clip(to: band)
+                ink(selected, color: Color.black.opacity(0.90), line: Color.black.opacity(0.57))
+            } else {
+                ink(context, color: Hardware.textPrimary, line: Hardware.textSecondary.opacity(0.55))
+            }
+            if hasBand {
+                // Each grip is confined to its actual end and its half of a short cycle.
+                // Three vertical strokes sit in the bottom of the same ruler row, below
+                // the numbers; no bevel, inflated cap or additional lane.
+                var grips = Path()
+                for rect in CycleRulerGeometry.gripRects(x0: x0, x1: x1, width: size.width, height: size.height) {
+                    grips.addRect(rect)
+                }
+                var clipped = context
+                clipped.clip(to: band)
+                clipped.fill(grips, with: .color(on ? Color.black.opacity(lit ? 1 : 0.70) : Hardware.amberInk))
+                // A thin baseline separates the selection from the scrub/beat grid.
+                context.fill(Path(CGRect(x: from, y: size.height - 1, width: to - from, height: 1)),
+                             with: .color(on ? Color.black.opacity(0.38) : Hardware.capAmber.opacity(0.65)))
+            }
+        }
+    }
+}
+
+/// The standalone locator band used by Label Punch (cycle now uses the numbered ruler). Drawn
 /// from the live drag box while a drag runs (under the finger, like a measuring tape), else from
 /// the project. Only this view follows a drag step, so the band moves on every frame without the
 /// ruler's ticks and numbers, or anything in the lanes, being rebuilt. On release it settles
@@ -579,7 +705,7 @@ struct GridView: View {
     }
 }
 
-/// The playhead. Grab its head in the ruler (or the line itself) and drag: it follows the finger,
+/// The playhead. Grab the scrub strip in the ruler (or the line itself) and drag: it follows the finger,
 /// mouse or trackpad pointer exactly, every frame, with no snapping (a scrub); the
 /// ruler's bar-number row scrubs it too. While dragging it is drawn from the drag itself, not
 /// from the engine, so it never lags or jumps.
@@ -588,6 +714,8 @@ struct PlayheadView: View {
     let map: BeatMap
     let width: CGFloat
     let height: CGFloat
+    let rulerHeight: CGFloat
+    let lanesTop: CGFloat
     @EnvironmentObject var clock: DisplayClock
     @EnvironmentObject var session: Session
     /// Where on the playhead the drag grabbed it (points from the line), so it doesn't jump.
@@ -600,13 +728,13 @@ struct PlayheadView: View {
     /// own moving space made every step measure against the last one (the drag skipped about).
     static let space = "tracksTimeline"
 
-    // The amber line, pentagon and its one-point shadow are persistent layers.
+    // The line, pentagon and its one-point shadow are persistent layers.
     // Keep just the invisible 28 pt SwiftUI grab target for the established
     // gesture arbitration, at 60 Hz maximum during normal playback.
     var body: some View {
         LayerPlayhead(position: clock.position, scrollBeats: map.startBeat, pointsPerBeat: map.pointsPerBeat,
-                      lineWidth: 2, xShift: -1, color: Hardware.amber,
-                      head: (color: Hardware.amber, top: 0), arrangeScrub: session.playheadScrub)
+                      lineWidth: 2, xShift: -1, color: Hardware.textPrimary,
+                      head: (color: Hardware.textPrimary, top: 0), arrangeScrub: session.playheadScrub)
             .frame(width: width, height: height)
             .allowsHitTesting(false)
             .overlay(alignment: .topLeading) {
@@ -623,7 +751,7 @@ struct PlayheadView: View {
         Color.clear.frame(width: 28, height: height)
         // Takes presses everywhere but the cycle row: a loop point sitting under the playhead (the
         // cycle start after Return, say) is still grabbed by its own drag, never the playhead's.
-        .contentShape(PlayheadGrabArea(skipPunchRow: session.project.transport.punchEnabled))
+        .contentShape(PlayheadGrabArea(scrubTop: RulerView.scrubTop(for: rulerHeight), rulerEnd: rulerHeight, lanesTop: lanesTop))
         .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named(PlayheadView.space))
             .onChanged { g in
                 guard pressGate.admit(g.startLocation) else { return }
@@ -643,17 +771,17 @@ struct PlayheadView: View {
     }
 }
 
-/// Where the playhead takes presses: the bar-number row (its head) and the lanes, never the
+/// Where the playhead takes presses: the lower scrub strip and the lanes, never the
 /// cycle row or the punch ruler, so a loop point under the playhead is still grabbed by its own
 /// ruler's drag.
 struct PlayheadGrabArea: Shape {
-    let skipPunchRow: Bool
+    let scrubTop: CGFloat
+    let rulerEnd: CGFloat
+    let lanesTop: CGFloat
     func path(in rect: CGRect) -> Path {
-        let top = RulerView.baseHeight - 18, numbersEnd = RulerView.baseHeight
-        let lanes = RulerView.height(punch: skipPunchRow)
         var p = Path()
-        p.addRect(CGRect(x: rect.minX, y: top, width: rect.width, height: max(0, numbersEnd - top)))
-        p.addRect(CGRect(x: rect.minX, y: lanes, width: rect.width, height: max(0, rect.height - lanes)))
+        p.addRect(CGRect(x: rect.minX, y: scrubTop, width: rect.width, height: max(0, rulerEnd - scrubTop)))
+        p.addRect(CGRect(x: rect.minX, y: lanesTop, width: rect.width, height: max(0, rect.height - lanesTop)))
         return p
     }
 }
