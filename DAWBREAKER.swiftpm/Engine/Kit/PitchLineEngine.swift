@@ -97,7 +97,7 @@ struct PitchLineCorrector {
     private var last1: Float = 0, last2: Float = 0, slope: Float = 0
     private var run = 0
     // Hard tuning must recognise a short, steady new syllable without waiting for the
-    // 180 ms vibrato-centre history. Three agreeing fresh readings avoid boundary chatter.
+    // 180 ms vibrato-centre history. Require a genuinely level plateau, not a vibrato peak.
     private var fastNote = -1, fastCount = 0
     private var fastLow: Float = 0, fastHigh: Float = 0
     /// Samples the sound waits before it is shifted (the MODE's look-ahead). Where the tracker's
@@ -257,13 +257,15 @@ struct PitchLineCorrector {
             let raw = midi - detune
             let rawNote = PitchLineCorrector.nearest(raw, mask: mask)
             if hard && target >= 0 && rawNote != target &&
-               abs(raw - Float(target)) - abs(raw - Float(rawNote)) > 0.24 && abs(midi - centre) > 0.25 {
-                if fastNote != rawNote || max(fastHigh, midi) - min(fastLow, midi) > 0.12 {
+               abs(raw - Float(target)) - abs(raw - Float(rawNote)) > 0.24 && abs(midi - centre) > 0.33 {
+                if fastNote != rawNote || max(fastHigh, midi) - min(fastLow, midi) > 0.035 {
                     fastNote = rawNote; fastCount = 1; fastLow = midi; fastHigh = midi
                 } else {
                     fastCount += 1; fastLow = min(fastLow, midi); fastHigh = max(fastHigh, midi)
                 }
-                if fastCount >= 3 {
+                // Seven fresh readings span about 32 ms; a 5.5 Hz vibrato
+                // turning point cannot stay within 3.5 cents for that long.
+                if fastCount >= 7 {
                     restartCentre(midi); addToCentre(midi); fastNote = -1; fastCount = 0
                 }
             } else { fastNote = -1; fastCount = 0 }
