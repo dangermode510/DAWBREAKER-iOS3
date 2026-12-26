@@ -45,17 +45,14 @@ struct LibraryImportBar: View {
     let action: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
-            // Up to three lines, growing the bar rather than cutting the note short.
-            Text(note).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).lineLimit(3)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(note).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: action) {
                 HStack(spacing: 4) { Image(systemName: "square.and.arrow.down"); Text("IMPORT FROM FILES") }.font(Hardware.label(9)).kerning(1)
                     .foregroundStyle(Hardware.onAccent).padding(.horizontal, 12).frame(height: 32)
-                    .background {
-                        NeuSurface(style: .raised, fill: Hardware.accent, corner: AltShell.corner, depth: 2)
-                    }
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.accent))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -77,22 +74,26 @@ struct AudioPatchesPage: View {
         VStack(spacing: 0) {
             LibraryImportBar(note: "Your audio patches and the factory ones. Tap to load onto the selected tracks; hold for New Track with Patch, Set as Default for New and more.") { picking = true }
             PatchTargetLine()
-            ScrollView {
+            LibrarySectionList {
                 VStack(alignment: .leading, spacing: 0) {
-                    sectionTitle("YOUR AUDIO PATCHES")
-                    SavedPatchRows(instrument: false)
-                    sectionTitle("FACTORY")
-                    // Factory folders open in place, several at once, each remembered
-                    // (UI/LibraryAccordion.swift).
-                    ForEach(FactoryChains.audioPatchFolders, id: \.self) { folder in
-                        let chains = FactoryChains.audioPatchChains.filter { $0.folder == folder }
-                        LibraryAccordion(key: LibraryFolderKey.audioPatches(folder)) { open in
-                            LibraryFolderHeader(title: folder.capitalized, icon: "folder", count: chains.count, open: open)
-                                .padding(.horizontal, LibraryLook.inset).padding(.vertical, 4)
-                        } content: {
-                            ForEach(chains) { chain in
-                                PatchRow(patch: chain.audioPatch, ref: PatchDefaults.factory(chain.id),
-                                         favoriteID: LibraryFavorites.factoryAudioPatchID(chain.id), subtitle: chain.notes)
+                    LibraryAccordion(key: LibraryFolderKey.browserSection("Audio Patches/Your Audio Patches")) { open in
+                        LibraryFolderLabel(title: "Your Audio Patches", icon: "person.crop.square", open: open)
+                    } content: {
+                        SavedPatchRows(instrument: false).padding(.leading, LibraryIndent.step)
+                    }
+                    LibraryAccordion(key: LibraryFolderKey.browserSection("Audio Patches/Factory")) { open in
+                        LibraryFolderLabel(title: "Factory", icon: "folder", count: FactoryChains.audioPatchChains.count, open: open)
+                    } content: {
+                        ForEach(FactoryChains.audioPatchFolders, id: \.self) { folder in
+                            let chains = FactoryChains.audioPatchChains.filter { $0.folder == folder }
+                            LibraryAccordion(key: LibraryFolderKey.audioPatches(folder)) { open in
+                                LibraryFolderLabel(title: folder.capitalized, count: chains.count, open: open, depth: 1)
+                            } content: {
+                                ForEach(chains) { chain in
+                                    PatchRow(patch: chain.audioPatch, ref: PatchDefaults.factory(chain.id),
+                                             favoriteID: LibraryFavorites.factoryAudioPatchID(chain.id), subtitle: chain.notes)
+                                }
+                                .padding(.leading, LibraryIndent.of(2))
                             }
                         }
                     }
@@ -106,10 +107,6 @@ struct AudioPatchesPage: View {
         }
     }
 
-    private func sectionTitle(_ t: String) -> some View {
-        Text(t).font(Hardware.label(10)).kerning(1).foregroundStyle(Hardware.textSecondary)
-            .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
-    }
 }
 
 /// "Tap to load onto AUDIO 2" over a patch list.
@@ -294,7 +291,7 @@ struct ImportedSoundsPage: View {
             LibraryImportBar(note: kind == .loops
                              ? "No factory loops yet. Import audio loops (or whole folders) from Files; each one's tempo, key and scale are found by themselves and show here."
                              : "No factory samples yet. Import sounds (or whole folders) from Files. Your own folders on a drive stay in Sample Folders.") { picking = true }
-            ScrollView {
+            LibrarySectionList {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if importing {
                         Text(linking ? "Linking from Files…" : "Copying from Files…").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).padding(14)
@@ -387,13 +384,14 @@ struct ImportedSoundsPage: View {
                 HStack(spacing: 10) {
                     Image(systemName: SamplePreviewPanel.rowIcon(selected ? preview.phase : .idle, playing: selected && preview.isPlaying))
                         .foregroundStyle(selected ? Hardware.accent : Hardware.capBlue).frame(width: 22)
-                    Text(url.lastPathComponent).font(.system(size: 13, weight: selected ? .semibold : .regular))
-                        .foregroundStyle(Hardware.textPrimary).lineLimit(1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(url.lastPathComponent).font(.system(size: 13, weight: selected ? .semibold : .regular))
+                            .foregroundStyle(Hardware.textPrimary).fixedSize(horizontal: false, vertical: true)
+                        LibraryAnalysisReadout(url: url, nameTempo: kind == .loops ? ImportedSounds.tempo(inName: link.name) : nil)
+                    }.frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
                     Image(systemName: "link").font(.system(size: 10, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
-                    Spacer()
-                    LibraryAnalysisReadout(url: url, nameTempo: kind == .loops ? ImportedSounds.tempo(inName: link.name) : nil)
                 }
-                .libraryRow(height: 36, fill: selected ? Hardware.accent.opacity(0.18) : Hardware.listRow)
+                .libraryRow(minHeight: 40, vertical: 5, fill: selected ? Hardware.accent.opacity(0.18) : Hardware.listRow)
             }
             .buttonStyle(.plain)
             .accessibilityHint("Linked where it lives. Tap to preview. Drag onto a track or an editor to add it.")
@@ -402,12 +400,13 @@ struct ImportedSoundsPage: View {
         } else {
             HStack(spacing: 10) {
                 Image(systemName: "exclamationmark.triangle").foregroundStyle(Hardware.ledRed).frame(width: 22)
-                Text(link.name).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
-                Spacer()
-                Text(SampleReferenceRules.offlineLabel(volume: link.volume)).font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .foregroundStyle(Hardware.ledRed).lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(link.name).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary).fixedSize(horizontal: false, vertical: true)
+                    Text(SampleReferenceRules.offlineLabel(volume: link.volume)).font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(Hardware.ledRed).fixedSize(horizontal: false, vertical: true)
+                }.frame(maxWidth: .infinity, alignment: .leading)
             }
-            .libraryRow(height: 36, fill: Hardware.listRow)
+            .libraryRow(minHeight: 40, vertical: 5, fill: Hardware.listRow)
             .dawContextMenu { linkMenu(link, url: nil) }
         }
     }
@@ -432,14 +431,15 @@ struct ImportedSoundsPage: View {
             HStack(spacing: 10) {
                 Image(systemName: SamplePreviewPanel.rowIcon(selected ? preview.phase : .idle, playing: selected && preview.isPlaying))
                     .foregroundStyle(selected ? Hardware.accent : Hardware.capBlue).frame(width: 22)
-                Text(url.lastPathComponent).font(.system(size: 13, weight: selected ? .semibold : .regular))
-                    .foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                Spacer()
-                // Tempo, key and scale found by automatic analysis (UI/AutoAnalysisViews.swift).
-                LibraryAnalysisReadout(url: url, nameTempo: bpm)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(url.lastPathComponent).font(.system(size: 13, weight: selected ? .semibold : .regular))
+                        .foregroundStyle(Hardware.textPrimary).fixedSize(horizontal: false, vertical: true)
+                    // Tempo, key and scale found by automatic analysis (UI/AutoAnalysisViews.swift).
+                    LibraryAnalysisReadout(url: url, nameTempo: bpm)
+                }.frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
             }
             .padding(.leading, LibraryIndent.of(depth))
-            .libraryRow(height: 36, fill: selected ? Hardware.accent.opacity(0.18) : Hardware.listRow)
+            .libraryRow(minHeight: 40, vertical: 5, fill: selected ? Hardware.accent.opacity(0.18) : Hardware.listRow)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -483,7 +483,7 @@ struct PluginPresetsPage: View {
         VStack(spacing: 0) {
             LibraryImportBar(note: "Presets from every plug-in: the built-in ones, every AUv3's own presets, and yours (PRESET › Save Preset…).") { picking = true }
             scanLine
-            ScrollView {
+            LibrarySectionList {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if !presets.isEmpty {
                         let key = LibraryFolderKey.presetFolder(PluginPresetsPage.yours)
@@ -492,15 +492,24 @@ struct PluginPresetsPage: View {
                     }
                     let builtIn = folders.filter { !$0.isAUv3 }
                     if !builtIn.isEmpty {
-                        sectionHeader("BUILT-IN PLUG-INS")
-                        ForEach(builtIn) { f in presetFolder(f, appIcon: nil) }
+                        LibraryAccordion(key: LibraryFolderKey.presetFolder("group/builtin")) { open in
+                            LibraryFolderLabel(title: "Built-in Plug-ins", count: builtIn.count, open: open)
+                        } content: {
+                            ForEach(builtIn) { f in presetFolder(f, appIcon: nil) }
+                                .padding(.leading, LibraryIndent.step)
+                        }
                     }
                     let au = folders.filter(\.isAUv3)
                     let companies = au.reduce(into: [String]()) { if !$0.contains($1.company) { $0.append($1.company) } }
                     ForEach(companies, id: \.self) { company in
-                        sectionHeader(company.uppercased() + " · AUV3")
-                        ForEach(au.filter { $0.company == company }) { f in
-                            presetFolder(f, appIcon: f.source.auv3Component.flatMap { session.plugins.icons[$0.fourCharCodes] })
+                        let companyPresets = au.filter { $0.company == company }
+                        LibraryAccordion(key: LibraryFolderKey.presetFolder("group/auv3/" + company)) { open in
+                            LibraryFolderLabel(title: company + " · AUv3", count: companyPresets.count, open: open)
+                        } content: {
+                            ForEach(companyPresets) { f in
+                                presetFolder(f, appIcon: f.source.auv3Component.flatMap { session.plugins.icons[$0.fourCharCodes] })
+                            }
+                            .padding(.leading, LibraryIndent.step)
                         }
                     }
                     if folders.isEmpty && presets.isEmpty {
@@ -558,13 +567,6 @@ struct PluginPresetsPage: View {
         .padding(.horizontal, 12).padding(.vertical, 6)
     }
 
-    /// A group title (BUILT-IN PLUG-INS, a company, a plug-in in Your Presets).
-    @ViewBuilder
-    private func sectionHeader(_ text: String) -> some View {
-        Text(text).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
-            .padding(.horizontal, LibraryLook.inset + 4).padding(.top, 16).padding(.bottom, 2)
-            .accessibilityAddTraits(.isHeader)
-    }
 
     /// One plug-in's folder: its header, and its presets under it while open.
     @ViewBuilder
@@ -811,20 +813,27 @@ struct MIDIFilesPage: View {
     var body: some View {
         VStack(spacing: 0) {
             LibraryImportBar(note: "Play hears one on the selected MIDI track. Drag one onto the tracks; drop .mid files here to keep them.") { picking = true }
-            ScrollView {
+            LibrarySectionList {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     // The factory chord loops in genre folders (UI/MIDIPatternFolders.swift).
-                    sectionTitle("FACTORY PATTERNS · \(MIDIPatternLibrary.all.count)")
-                    MIDIPatternFolders()
-                    sectionTitle("YOUR MIDI FILES")
-                    ForEach(files, id: \.self) { row($0) }
-                    if files.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("No MIDI files of your own yet.").font(.system(size: 13)).foregroundStyle(Hardware.textPrimary)
-                            Text("Drop a .mid file on the Library to keep it here. Drag it onto a track or the empty space below the tracks: Import Tempo or Match Project Tempo.")
-                                .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                    LibraryAccordion(key: LibraryFolderKey.browserSection("MIDI Files/Factory Patterns"),
+                                     onToggle: { if !$0 { LibraryMIDIPreview.shared.stop(session) } }) { open in
+                        LibraryFolderLabel(title: "Factory Patterns", count: MIDIPatternLibrary.all.count, open: open)
+                    } content: {
+                        MIDIPatternFolders().padding(.leading, LibraryIndent.step)
+                    }
+                    LibraryAccordion(key: LibraryFolderKey.browserSection("MIDI Files/Your MIDI Files"),
+                                     onToggle: { if !$0 { LibraryMIDIPreview.shared.stop(session) } }) { open in
+                        LibraryFolderLabel(title: "Your MIDI Files", count: files.count, open: open)
+                    } content: {
+                        ForEach(files, id: \.self) { row($0) }
+                        if files.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("No MIDI files of your own yet.").font(.system(size: 13)).foregroundStyle(Hardware.textPrimary)
+                                Text("Drop a .mid file on the Library to keep it here. Drag it onto a track or the empty space below the tracks: Import Tempo or Match Project Tempo.")
+                                    .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                            }.padding(14)
                         }
-                        .padding(14)
                     }
                 }
                 .reportsScrollMotion(.library)
@@ -837,6 +846,7 @@ struct MIDIFilesPage: View {
             }
         }
         .onAppear(perform: reload)
+        .onDisappear { LibraryMIDIPreview.shared.stop(session) }
         .onReceive(NotificationCenter.default.publisher(for: MIDIFileLibrary.changed)) { _ in reload() }
     }
 
@@ -859,10 +869,6 @@ struct MIDIFilesPage: View {
         }
     }
 
-    private func sectionTitle(_ t: String) -> some View {
-        Text(t).font(Hardware.label(10)).kerning(1).foregroundStyle(Hardware.textSecondary)
-            .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
-    }
 
     private func row(_ url: URL) -> some View {
         // Name over its details (key · tempo · meter · tracks) and the Play key: the details no
