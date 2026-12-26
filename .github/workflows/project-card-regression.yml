@@ -1,0 +1,24 @@
+name: Projects card sizing regression
+on:
+  push:
+    branches: [fix-project-card-width]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  projects:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify Swift compiler
+        run: swiftc --version
+      - name: Project view, titles, geometry, and project actions
+        run: |
+          sh tools/projectsflat/check.sh
+          sh tools/projectrename/check.sh
+          sh tools/newtape/check.sh
+          sh tools/modalfit/check.sh
+          sh tools/uicalls/check.sh

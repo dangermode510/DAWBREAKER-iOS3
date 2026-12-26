@@ -36,6 +36,16 @@ struct ProjectDeckLayout {
     var listWidth: CGFloat {
         stacked ? width : min(420, max(192, width * 0.34))
     }
+    static let listInset: CGFloat = 12
+    static let cardInset: CGFloat = 12
+    static let reelWidth: CGFloat = 28
+    static let cardGap: CGFloat = 10
+    /// The pane owns the width. Never derive the width of a clipped row from the
+    /// row's intrinsic content, which can create a self-reinforcing narrow measurement.
+    var cardWidth: CGFloat { max(0, listWidth - 2 * Self.listInset) }
+    var cardTextWidth: CGFloat {
+        max(0, cardWidth - 2 * Self.cardInset - Self.reelWidth - Self.cardGap)
+    }
     var listHeight: CGFloat {
         // Header + toolbar + footer leave a minimum scroll area for details.
         min(230, max(44, min(height * 0.30, height - 218)))
@@ -69,13 +79,12 @@ struct ProjectsView: View {
     @State private var newTapeOpen = false
     @State private var revealURL: URL? = nil
     @State private var deleteTarget: ProjectSummary? = nil
-    /// Swipe to delete: the tape showing its DELETE key, the one under the finger and how far
-    /// it is pulled, and the width of a card (the row's frame, so nothing is drawn over it).
+    /// Swipe to delete: only the row identity and offset are state. Its width is a pure
+    /// calculation of the current window, not a measurement published by its contents.
     @State private var swipedURL: URL? = nil
     @State private var swipeURL: URL? = nil
     @State private var swipeStart: CGFloat = 0
     @State private var swipeReveal: CGFloat = 0
-    @State private var cardWidth: CGFloat = 0
     private static let deleteKeyWidth: CGFloat = 104
     private static let fullSwipe: CGFloat = 220
     @State private var showImporter = false
@@ -99,12 +108,12 @@ struct ProjectsView: View {
                 altToolbar(compact: layout.compactToolbar)
                 if layout.stacked {
                     // A narrow Stage Manager/portrait window retains both list and details.
-                    tapeList.frame(height: layout.listHeight)
+                    tapeList(layout).frame(height: layout.listHeight)
                     Rectangle().fill(DeckLook.separator).frame(height: 1)
                     altDeckPanel(compact: true)
                 } else {
                     HStack(spacing: 0) {
-                        tapeList.frame(width: layout.listWidth)
+                        tapeList(layout)
                         Rectangle().fill(DeckLook.separator).frame(width: 1)
                         altDeckPanel(compact: layout.compactDetail)
                     }
@@ -160,36 +169,34 @@ struct ProjectsView: View {
 
     // MARK: Tapes
 
-    private var tapeList: some View {
-        VStack(spacing: 10) {
-            ScrollViewReader { proxy in
-                ScrollView(.vertical, showsIndicators: true) {
-                    VStack(spacing: 10) {
-                        if shown.isEmpty {
-                            Text(summaries.isEmpty ? "No saved tapes yet. Make one with NEW TAPE." : "No tape matches “\(query)”.")
-                                .font(.system(size: 13)).foregroundStyle(DeckLook.textDim).multilineTextAlignment(.center).padding(16)
-                        }
-                        ForEach(shown) { s in swipeRow(s) }
+    private func tapeList(_ layout: ProjectDeckLayout) -> some View {
+        // Explicitly propose the pane's usable width before the ScrollView lays out
+        // its contents. A swipe row cannot feed its intrinsic size back into this width.
+        ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: true) {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    if shown.isEmpty {
+                        Text(summaries.isEmpty ? "No saved tapes yet. Make one with NEW TAPE." : "No tape matches “\(query)”.")
+                            .font(.system(size: 13)).foregroundStyle(DeckLook.textDim)
+                            .multilineTextAlignment(.center).padding(16)
+                            .frame(maxWidth: .infinity)
+                    }
+                    ForEach(shown) { s in
+                        swipeRow(s, width: layout.cardWidth).id(s.url)
                     }
                 }
-                // A new tape is scrolled into view, whatever the sort.
-                .onChange(of: revealURL) { url in
-                    guard let url else { return }
-                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(url, anchor: .top) }
-                }
+                .frame(width: layout.cardWidth, alignment: .leading)
             }
-            // The list's own width (not its content's), so a card follows the panel on rotation.
-            .background(GeometryReader { g in
-                Color.clear
-                    .onAppear { cardWidth = g.size.width }
-                    .onChange(of: g.size.width) { cardWidth = $0 }
-            })
+            // A new tape is scrolled into view, whatever the sort.
+            .onChange(of: revealURL) { url in
+                guard let url else { return }
+                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(url, anchor: .top) }
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .padding(12)
-        .background {
-            DeckLook.listColumn
-        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .padding(ProjectDeckLayout.listInset)
+        .frame(width: layout.listWidth, alignment: .topLeading)
+        .background(DeckLook.listColumn)
     }
 
     @ViewBuilder private func tapeCard(_ s: ProjectSummary) -> some View {
@@ -314,9 +321,9 @@ struct ProjectsView: View {
     private func tapeDetails(_ s: ProjectSummary) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text("\(Int(s.tempo.rounded())) BPM  ·  \(s.keyLabel)")
-                .lineLimit(1).minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
             Text(altDate(s.modified))
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .font(.system(size: 12, weight: .medium))
         .foregroundStyle(DeckLook.textDim)
@@ -326,17 +333,20 @@ struct ProjectsView: View {
     private func altTapeCard(_ s: ProjectSummary) -> some View {
         let selected = loadedURL?.standardizedFileURL == s.url.standardizedFileURL
         let shape = RoundedRectangle(cornerRadius: AltShell.corner + 2, style: .continuous)
-        return HStack(spacing: 10) {
-            AltReelGlyph(color: selected ? DeckLook.accent : DeckLook.textDim).frame(width: 28, height: 28)
+        return HStack(spacing: ProjectDeckLayout.cardGap) {
+            AltReelGlyph(color: selected ? DeckLook.accent : DeckLook.textDim)
+                .frame(width: ProjectDeckLayout.reelWidth, height: ProjectDeckLayout.reelWidth)
             VStack(alignment: .leading, spacing: 4) {
                 Text(s.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(DeckLook.text)
-                    .lineLimit(2).minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
                 tapeDetails(s)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 12)
-        .frame(minHeight: 82)
+        .padding(.horizontal, ProjectDeckLayout.cardInset)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 82, alignment: .leading)
         .background(shape.fill(selected ? DeckLook.selectedCard : DeckLook.raised))
         .overlay(shape.strokeBorder(selected ? DeckLook.accent : DeckLook.divider, lineWidth: selected ? 1.5 : 1).allowsHitTesting(false))
         .contentShape(Rectangle())
@@ -500,24 +510,29 @@ struct ProjectsView: View {
 
     // MARK: Swipe to delete
 
-    /// The card and its DELETE key side by side in a row as wide as the card. Swiping left moves
-    /// the pair left by layout (negative leading padding), so the key comes in from the right
-    /// edge beside the card, never on top of it, and the ⋯ menu still opens where it is drawn.
-    @ViewBuilder private func swipeRow(_ s: ProjectSummary) -> some View {
-        if cardWidth > 0 {
-            let reveal = swipeURL == s.url ? swipeReveal : (swipedURL == s.url ? Self.deleteKeyWidth : 0)
-            HStack(spacing: 8) {
-                tapeCard(s).frame(width: cardWidth)
-                deleteKey(s, armed: reveal >= Self.fullSwipe).frame(width: max(Self.deleteKeyWidth - 8, reveal - 8))
-            }
-            .padding(.leading, -reveal)
-            .frame(width: cardWidth, alignment: .leading)
-            .clipped()
-            .contentShape(Rectangle())
-            .simultaneousGesture(swipe(s))
-        } else {
-            tapeCard(s)
+    /// Clip the card and its DELETE key to one explicitly sized row. A drag offsets
+    /// the pair without re-proposing the row's width, so the delete key enters from
+    /// the right and the card's full title stays laid out under the finger.
+    private func swipeRow(_ s: ProjectSummary, width: CGFloat) -> some View {
+        let requested = swipeURL == s.url ? swipeReveal : (swipedURL == s.url ? Self.deleteKeyWidth : 0)
+        let reveal = min(width, max(0, requested))
+        return HStack(spacing: 8) {
+            tapeCard(s).frame(width: width)
+            deleteKey(s, armed: reveal >= fullSwipeThreshold(width))
+                .frame(width: max(Self.deleteKeyWidth - 8, reveal - 8))
+                .allowsHitTesting(reveal >= 44)
+                .accessibilityHidden(reveal < 44)
         }
+        .fixedSize(horizontal: true, vertical: false)
+        .offset(x: -reveal)
+        .frame(width: width, alignment: .leading)
+        .clipped()
+        .contentShape(Rectangle())
+        .simultaneousGesture(swipe(s, width: width))
+    }
+
+    private func fullSwipeThreshold(_ width: CGFloat) -> CGFloat {
+        min(Self.fullSwipe, max(Self.deleteKeyWidth, width - 24))
     }
 
     private func deleteKey(_ s: ProjectSummary, armed: Bool) -> some View {
@@ -535,7 +550,7 @@ struct ProjectsView: View {
     }
 
     /// Horizontal drags only (a mostly vertical drag is left to the list's scrolling).
-    private func swipe(_ s: ProjectSummary) -> some Gesture {
+    private func swipe(_ s: ProjectSummary, width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 16)
             .onChanged { v in
                 guard pressGate.admit(v.startLocation) else { return }
@@ -546,7 +561,7 @@ struct ProjectsView: View {
                     if swipedURL != s.url { swipedURL = nil }
                     swipeURL = s.url
                 }
-                swipeReveal = min(max(0, swipeStart - dx), max(Self.fullSwipe + 40, cardWidth - 60))
+                swipeReveal = min(max(0, swipeStart - dx), width)
             }
             .onEnded { pressStep in
                 guard pressGate.end(pressStep.startLocation) else { return }
@@ -556,7 +571,7 @@ struct ProjectsView: View {
                     swipeURL = nil
                     swipedURL = reveal > Self.deleteKeyWidth / 2 ? s.url : nil
                 }
-                if reveal >= Self.fullSwipe { deleteTarget = s }   // all the way: ask now
+                if reveal >= fullSwipeThreshold(width) { deleteTarget = s }   // all the way: ask now
             }
     }
 
