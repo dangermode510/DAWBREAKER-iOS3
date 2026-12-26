@@ -6,7 +6,7 @@ import Foundation
 // A native face is one big display with a slim top bar (undo, redo, ‹ name ⌄ ›, options), and,
 // once a point on the display is picked, a strip under the display holding that point's HUD:
 // a title, an optional choice chip, rings and sliders, a foot row of switches and menus, and
-// More, which widens the same HUD to the left (never taller) with the rest of its controls.
+// More, which widens the same HUD to the right (never taller) with the rest of its controls.
 // Nothing picked: no strip, the display takes the whole face.
 //
 // Everything here is plain Swift: the face builds a `FaceScene` (shapes in a `DrawList`, drawn by
@@ -300,7 +300,7 @@ struct FaceHUD: Hashable {
     var accent: FaceInk? = nil
     /// A bin key (delete the picked point: an EQ band).
     var remove = false
-    /// A section that widens the card to the left while its switches are on (an EQ band's
+    /// A section that widens the card to the right while its switches are on (an EQ band's
     /// dynamics); it takes More's place.
     var side: FaceSide? = nil
 }
@@ -610,7 +610,7 @@ final class NativeFaceEngine {
     func layout(_ size: CGSize) -> Layout {
         if design.suite { return suiteLayout(size) }
         let nominal = max(0.62, min(1.5, min(size.width / Self.designWidth, size.height / 520)))
-        // Keep the full picked card in its own viewport, including the reserved left expansion.
+        // Keep the full picked card in its own viewport, including the reserved right expansion.
         // A compact host can also expose full-size controls; never let a minimum scale crop the HUD.
         let widest = headerHUD.map { baseWidth($0) + naturalExtraWidth($0) + 24 } ?? Self.designWidth
         let k = max(0.05, min(nominal, size.width / widest, size.height / 240))
@@ -779,12 +779,11 @@ final class NativeFaceEngine {
         // Under the picked point, inside the face.
         let anchor = hudAnchor(L).x
         let fullBase = base * k
-        // Reserve the full left extension before opening it. The base controls and the
-        // right edge stay under the same anchor through More and Less.
+        // Reserve the entire right extension while closed. More and Less never move
+        // the base controls, logical anchor, or left edge, even near a window edge.
         let extraPixels = extra * k
-        let right = min(max(anchor + fullBase / 2, 12 * k + fullBase + extraPixels),
-                        L.size.width - 12 * k)
-        let x = right - width
+        let x = min(max(anchor - fullBase / 2, 12 * k),
+                    max(12 * k, L.size.width - 12 * k - fullBase - extraPixels))
         let y = L.strip.minY + (stripUnits * k - height) / 2
         return HUDFrame(card: CGRect(x: x, y: y, width: width, height: height), baseWidth: fullBase, height: height)
     }
@@ -871,13 +870,13 @@ final class NativeFaceEngine {
         s.round(c.insetBy(dx: 1 * k, dy: 1 * k), r - 1 * k, FaceInk.rgb(44, 46, 49).mix(a, 0.05))
         s.roundEdge(c, r, max(1, 0.7 * k), FaceTone.hudEdge)
         let pointX = hudAnchor(L).x
-        let tabX = min(max(pointX, c.minX + 30 * k), c.maxX - 30 * k)
+        let tabX = min(max(pointX, c.minX + 30 * k), c.minX + f.baseWidth - 30 * k)
         s.round(CGRect(x: tabX - 15 * k, y: c.minY - 1.2 * k, width: 30 * k, height: 2.6 * k), 1.3 * k, a)
         hits.append((c, .hudBody))
 
         // Header.
         let hy = c.minY + 18 * k
-        let baseLeft = c.maxX - f.baseWidth
+        let baseLeft = c.minX
         let px = baseLeft + Self.pad * k
         let powered = hud.power.map { p.on($0) } ?? slotOn
         drawPower(&s, CGPoint(x: px, y: hy - 4 * k), 6 * k, powered ? a : FaceTone.ink3)
@@ -893,8 +892,8 @@ final class NativeFaceEngine {
             hits.append((CGRect(x: cursor - 6 * k, y: c.minY, width: w + 22 * k, height: 27 * k), .chip(chip)))
             cursor = cx + 14 * k
         }
-        // ‹ More / Less ›
-        let baseRight = c.maxX
+        // More › / ‹ Less: the header remains fixed on the base.
+        let baseRight = baseLeft + f.baseWidth
         if !hud.more.isEmpty {
             let open = moreOpen
             let mx = baseRight - 87 * k
@@ -903,26 +902,26 @@ final class NativeFaceEngine {
             s.text(word, CGPoint(x: mx, y: hy), 12 * k, .bold, ink)
             let ax = mx + 40 * k
             if !open {
-                s.line([CGPoint(x: ax + 2 * k, y: hy - 8 * k), CGPoint(x: ax - 2 * k, y: hy - 4 * k), CGPoint(x: ax + 2 * k, y: hy)], 1.4 * k, ink)
-            } else {
                 s.line([CGPoint(x: ax - 2 * k, y: hy - 8 * k), CGPoint(x: ax + 2 * k, y: hy - 4 * k), CGPoint(x: ax - 2 * k, y: hy)], 1.4 * k, ink)
+            } else {
+                s.line([CGPoint(x: ax + 2 * k, y: hy - 8 * k), CGPoint(x: ax - 2 * k, y: hy - 4 * k), CGPoint(x: ax + 2 * k, y: hy)], 1.4 * k, ink)
             }
             hits.append((CGRect(x: mx - 10 * k, y: c.minY, width: 64 * k, height: 27 * k), .more))
         }
-        // A card with a bin keeps its keys together at its right edge, the side section's too.
+        // Keep all header keys on the base so their hit targets do not move.
         let keysRight = hud.remove || hud.side != nil
         if let listen = hud.listen, p.has(listen) {
-            let lx = keysRight ? c.maxX - (hud.remove ? 76 : 46) * k : baseRight - (hud.more.isEmpty ? 40 : 102) * k
+            let lx = keysRight ? baseRight - (hud.remove ? 76 : 46) * k : baseRight - (hud.more.isEmpty ? 40 : 102) * k
             drawHeadphones(&s, CGPoint(x: lx, y: hy - 4 * k), k, p.on(listen) ? a : FaceTone.ink2)
             hits.append((CGRect(x: lx - 14 * k, y: c.minY, width: 28 * k, height: 27 * k), .listen(listen)))
         }
         if hud.remove {
-            let bx = c.maxX - 46 * k
+            let bx = baseRight - 46 * k
             drawBin(&s, CGPoint(x: bx, y: hy - 4 * k), k, FaceTone.ink2)
             hits.append((CGRect(x: bx - 14 * k, y: c.minY, width: 28 * k, height: 27 * k), .remove))
         }
-        // ✕ at the card's right edge.
-        let xx = c.maxX - 16 * k, xy = hy - 4 * k
+        // ✕ at the base's right edge.
+        let xx = baseRight - 16 * k, xy = hy - 4 * k
         s.line([CGPoint(x: xx - 4.5 * k, y: xy - 4.5 * k), CGPoint(x: xx + 4.5 * k, y: xy + 4.5 * k)], 1.4 * k, FaceTone.ink)
         s.line([CGPoint(x: xx - 4.5 * k, y: xy + 4.5 * k), CGPoint(x: xx + 4.5 * k, y: xy - 4.5 * k)], 1.4 * k, FaceTone.ink)
         hits.append((CGRect(x: xx - 16 * k, y: c.minY, width: 30 * k, height: 27 * k), .close))
@@ -943,27 +942,25 @@ final class NativeFaceEngine {
                 drawControl(&s, ctl, x: x, width: Self.ctlWidth * k, top: c.minY, k: k, p: p)
             }
         }
-        // The extra columns keep their final positions to the left of the base. Reveal
-        // a complete control only when it fits behind the expanding edge; a hidden control
-        // must never receive touches or accessibility focus.
+        // The extra columns stay at their final positions to the right of the base.
+        // Reveal only fully contained controls so hidden hit targets cannot be activated.
         if !hud.more.isEmpty && moreT > 0.001 {
-            let wall = CGRect(x: c.minX, y: c.minY, width: baseLeft - c.minX, height: c.height)
-            s.fill(CGRect(x: baseLeft - max(1, 0.6 * k), y: c.minY + 12 * k, width: max(1, 0.6 * k), height: c.height - 24 * k), FaceTone.hudEdge, clip: wall)
-            let origin = baseLeft - extraWidth(hud, L) * k
-            let heading = CGPoint(x: origin + 14 * k, y: hy)
-            if heading.x >= c.minX && heading.x + 30 * k < baseLeft {
+            let wall = CGRect(x: baseRight, y: c.minY, width: max(0, c.maxX - baseRight), height: c.height)
+            s.fill(CGRect(x: baseRight, y: c.minY + 12 * k, width: max(1, 0.6 * k), height: c.height - 24 * k), FaceTone.hudEdge, clip: wall)
+            let heading = CGPoint(x: baseRight + 14 * k, y: hy)
+            if heading.x + 30 * k <= c.maxX {
                 s.text("More", heading, 12 * k, .bold, FaceTone.ink2)
             }
             for (i, ctl) in hud.more.enumerated() {
-                let x = origin + (14 + morePitch(hud, L) * CGFloat(i)) * k + 3 * k
-                guard x - 6 * k >= c.minX - 0.01 else { continue }
+                let x = baseRight + (14 + morePitch(hud, L) * CGFloat(i)) * k + 3 * k
+                guard x + (Self.moreWidth + 6) * k <= c.maxX + 0.01 else { continue }
                 drawControl(&s, ctl, x: x, width: Self.moreWidth * k, top: c.minY, k: k, p: p, clip: wall)
             }
         }
         if let side = hud.side, moreT >= 0.999 {
             // Draw the complete dynamics/spectral section once its viewport is open. Its
             // threshold meter, detector choice and slider retain their original drag laws.
-            let section = CGRect(x: baseLeft - Self.sideWidth * k, y: c.minY,
+            let section = CGRect(x: baseRight, y: c.minY,
                                  width: Self.sideWidth * k, height: c.height)
             drawSide(&s, side, section, baseRight: section.minX, hy: hy, k: k, p: p)
         }
@@ -1011,13 +1008,13 @@ final class NativeFaceEngine {
         s.line([CGPoint(x: c.x + 1.4 * k, y: c.y - 1.5 * k), CGPoint(x: c.x + 1.4 * k, y: c.y + 3.5 * k)], w, ink)
     }
 
-    /// The side section occupies the reserved left extension of the card.
+    /// The side section occupies the reserved right extension of the card.
     private func drawSide(_ s: inout FaceScene, _ side: FaceSide, _ c: CGRect, baseRight: CGFloat, hy: CGFloat,
                           k: CGFloat, p: FaceParams) {
         let a = cardAccent
         let wall = CGRect(x: baseRight, y: c.minY, width: c.maxX - baseRight, height: c.height)
         var words = FaceScene()
-        s.fill(CGRect(x: c.maxX - max(1, 0.6 * k), y: c.minY + 10 * k, width: max(1, 0.6 * k), height: c.height - 20 * k), FaceTone.hudEdge, clip: wall)
+        s.fill(CGRect(x: c.minX, y: c.minY + 10 * k, width: max(1, 0.6 * k), height: c.height - 20 * k), FaceTone.hudEdge, clip: wall)
         let x0 = baseRight + 12 * k
         words.text(side.title, CGPoint(x: x0, y: hy), 12 * k, .bold)
         if let r = side.readout, p.has(r) {
