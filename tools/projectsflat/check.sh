@@ -21,7 +21,13 @@ checks = {
     "no raised/shadow effect": all(x not in view + tape + look for x in ("LinearGradient(", ".shadow(", "DeckLook.controlTop", "DeckLook.openTop")),
     "measured page": "ProjectDeckLayout(width: geometry.size.width, height: geometry.size.height)" in view,
     "responsive toolbar and narrow columns": "if layout.stacked" in view and "layout.compactToolbar" in view and "layout.compactDetail" in view,
-    "readable card metadata": 'Text(altDate(s.modified))' in view and 'lineLimit(2)' in view,
+    "readable card metadata": 'Text(altDate(s.modified))' in view and 'Text(s.name)' in view and 'fixedSize(horizontal: false, vertical: true)' in view,
+    "explicit list width prevents recursive shrink": "var cardWidth: CGFloat { max(0, listWidth - 2 * Self.listInset) }" in view and "@State private var cardWidth" not in view,
+    "both pane arrangements use layout": "tapeList(layout).frame(height: layout.listHeight)" in view and view.count("tapeList(layout)") == 2,
+    "first layout proposes every row width": "swipeRow(s, width: layout.cardWidth)" in view and ".frame(width: layout.cardWidth, alignment: .leading)" in view,
+    "each swipe card receives width before clipping": "tapeCard(s).frame(width: width)" in view and ".frame(width: width, alignment: .leading)" in view and ".offset(x: -reveal)" in view,
+    "project names wrap and grow": "Text(s.name)" in view and ".frame(maxWidth: .infinity, minHeight: 82, alignment: .leading)" in view and ".lineLimit(2)" not in view,
+    "clipped delete is not a hidden target": ".accessibilityHidden(reveal < 44)" in view and ".allowsHitTesting(reveal >= 44)" in view,
     "scrolling details, anchored actions": "ScrollView(.vertical)" in view and "altDeckActions(compact: compact)" in view and ".layoutPriority(1)" in view,
     "selected tape remains accent outlined": "selected ? DeckLook.accent : DeckLook.divider" in view,
     "safe-area modal": "ModalCardBounds(available: geometry.modalSafeRect" in tape and ".position(bounds.center)" in tape,
@@ -60,6 +66,11 @@ for w in widths {
         let d = ProjectDeckLayout(width: w, height: h)
         let card = ModalCardBounds(available: CGRect(x: 0, y: 0, width: w, height: h),
                                    preferredWidth: 680, preferredHeight: 700)
+        // A row consumes the full pane after its two insets, on first layout
+        // and after a width change. Even the smallest split pane has text room.
+        precondition(abs(d.cardWidth + 2 * ProjectDeckLayout.listInset - d.listWidth) < 0.001)
+        precondition(d.cardTextWidth >= 80)
+        precondition(d.cardTextWidth == d.cardWidth - 2 * ProjectDeckLayout.cardInset - ProjectDeckLayout.reelWidth - ProjectDeckLayout.cardGap)
         if d.stacked {
             precondition(d.listWidth == w)
             // Toolbar (42 header + 60 row), separator 1 and 70 bottom CTA.
@@ -79,7 +90,10 @@ for w in widths {
         cases += 1
     }
 }
-print("flat Projects geometry: \(cases) proposed window cases passed")
+// Reproduce the screenshot's 420-point pane: a 396-point cell, 334 points for text.
+let reported = ProjectDeckLayout(width: 1366, height: 1024)
+precondition(reported.listWidth == 420 && reported.cardWidth == 396 && reported.cardTextWidth == 334)
+print("flat Projects geometry: \(cases) proposed window and project row cases passed")
 SWIFT
 "$swiftc" "$work/layout.swift" "$work/main.swift" -o "$work/check"
 "$work/check"
