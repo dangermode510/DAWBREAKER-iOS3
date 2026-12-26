@@ -19,7 +19,7 @@ work=$(mktemp -d)
 
 fail=0
 for f in Model/LibraryFolderMemory.swift UI/LibraryAccordion.swift UI/LibraryPages.swift UI/LibrarySearchView.swift UI/SampleFoldersView.swift \
-         UI/AUv3FolderView.swift UI/EffectBrowserView.swift UI/LibraryInternalFolders.swift UI/LibraryLook.swift Tests/LibraryAccordionSelfTest.swift; do
+         UI/AUv3FolderView.swift UI/EffectBrowserView.swift UI/LibraryInternalFolders.swift UI/LibraryLook.swift UI/AutoAnalysisViews.swift UI/MIDIPatternFolders.swift Tests/LibraryAccordionSelfTest.swift; do
   if ! "$swiftc" -parse "$app/$f" > "$work/parse.log" 2>&1; then echo "  FAIL $f does not parse"; head -20 "$work/parse.log"; fail=1; fi
 done
 
@@ -41,7 +41,7 @@ rule UI/EffectBrowserView.swift 'LibraryFolderKey.pluginCompany(kindKey, company
 rule UI/EffectBrowserView.swift 'LibraryAccordion(key: LibraryFolderKey.browserSection("INTERNAL"), defaultOpen: true)' "INTERNAL opens in place and is remembered"
 rule UI/EffectBrowserView.swift 'LibraryAccordion(key: LibraryFolderKey.browserSection("EXTERNAL"))' "EXTERNAL opens in place and is remembered"
 rule UI/LibraryInternalFolders.swift 'LibraryAccordion(key: key(folder.key), defaultOpen: true)' "the instrument categories open in place"
-rule UI/LibraryInternalFolders.swift 'LibraryAccordion(key: key(LibraryPluginType.title(kind)), defaultOpen: kind == .instrument)' "INTERNAL's Instruments / MIDI FX / Audio FX open in place"
+rule UI/LibraryInternalFolders.swift 'LibraryAccordion(key: key(LibraryPluginType.title(kind)), defaultOpen: kind == .instrument,' "INTERNAL's Instruments / MIDI FX / Audio FX open in place"
 rule UI/LibraryPages.swift 'LibraryFolderKey.presetFolder(f.id + "/" + bank.name)' "Plug-in Presets › MS26 bank folders open in place and are remembered"
 rule UI/AUv3FolderView.swift 'LibraryAccordion(key: LibraryFolderKey.auv3Company(' "AUv3 company folders open in place, several at once"
 never UI/AUv3FolderView.swift 'openCompany' "AUv3 folders must not close each other"
@@ -69,6 +69,18 @@ rule UI/SampleFoldersView.swift 'FavoriteMenuButton(id: id)' "sounds keep Add to
 rule UI/SampleFoldersView.swift 'Button("Remove from DAWBREAKER", role: .destructive)' "added folders keep Remove from DAWBREAKER"
 rule UI/LibraryPages.swift 'Label("Delete Folder", systemImage: "trash")' "imported folders keep Delete Folder"
 rule UI/LibraryPages.swift 'ForEach(rows, id: \.node)' "Loops / Samples rows are lazy"
+# All formerly static subsections and search/favorite groups also expand inline.
+rule UI/LibraryPages.swift 'LibraryFolderKey.browserSection("Audio Patches/Your Audio Patches")' "your audio patches expand"
+rule UI/LibraryPages.swift 'LibraryFolderKey.browserSection("Audio Patches/Factory")' "factory patch categories expand"
+rule UI/LibraryPages.swift 'LibraryFolderKey.presetFolder("group/builtin")' "built-in preset group expands"
+rule UI/LibraryPages.swift 'LibraryFolderKey.presetFolder("group/auv3/" + company)' "AUv3 preset companies expand"
+rule UI/LibraryPages.swift 'LibraryFolderKey.browserSection("MIDI Files/Factory Patterns")' "factory MIDI groups expand"
+rule UI/LibraryPages.swift 'LibraryFolderKey.browserSection("MIDI Files/Your MIDI Files")' "user MIDI group expands"
+rule UI/LibrarySearchView.swift 'LibraryAccordion(key: LibraryFolderKey.browserSection((fixed == nil ? "Search/" : "Favorites/")' "search/favorites groups expand"
+rule UI/LibraryAccordion.swift 'if inline { content() }' "embedded sections do not own nested scrolling surfaces"
+rule UI/LibraryLook.swift '.lineLimit(flat ? nil : 1).fixedSize(horizontal: false, vertical: flat)' "flat folder labels grow to show full names"
+rule UI/LibraryInternalFolders.swift '.fixedSize(horizontal: false, vertical: true)' "native plug-in labels wrap"
+rule UI/SampleFoldersView.swift 'if let previous = Self.activePreview, previous !== self { previous.unload() }' "one sample preview across simultaneously expanded sections"
 # Menus only on a two-finger tap / right-click; never a one-finger hold.
 for f in UI/LibraryAccordion.swift UI/LibraryPages.swift UI/SampleFoldersView.swift UI/AUv3FolderView.swift UI/EffectBrowserView.swift UI/LibrarySearchView.swift; do
   never $f '.contextMenu {' "use .dawContextMenu, never .contextMenu"
