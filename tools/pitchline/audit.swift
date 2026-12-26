@@ -388,6 +388,22 @@ func run() {
         require(landed >= 0 && ms < 45 && c.hopSize == c.tracker.inputHopSize,
                 "fast pitch acquisition / hop sync at \(sr): \(ms) ms")
     }
+    // A compressed note step is less than the normal 0.6-semitone centre reset;
+    // hard tune should still lock it promptly, without confusing vibrato for a new note.
+    do {
+        var c = PitchLineCorrector()
+        c.prepare(sampleRate: rate); c.setRange(low: 90, high: 800); c.setSpeed(milliseconds: 0)
+        var phase = 0.0, landed = -1
+        let start = Int(rate * 0.4)
+        for i in 0..<Int(rate * 0.65) {
+            let note = i < start ? 69.40 : 69.95
+            phase += 2 * Double.pi * 440 * pow(2, (note - 69) / 12) / rate
+            if c.push(Float(0.35 * sin(phase))), i >= start, c.target == 70, landed < 0 { landed = i }
+        }
+        let ms = 1000 * Double(landed - start) / rate
+        report("Hard tune, compressed semitone transition", "\(f(ms)) ms")
+        require(landed >= start && ms < 80, "hard tune held previous note for \(ms) ms")
+    }
     do {
         let sample = (0..<Int(rate * 0.8)).map { Float(0.35 * sin(2 * Double.pi * 215 * Double($0) / rate)) }
         let d = PitchLineDSP()
