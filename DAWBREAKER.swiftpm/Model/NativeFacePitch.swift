@@ -203,9 +203,9 @@ final class VoicePitchFace: FaceDesign, FaceFed {
         self.shape = shape
         name = shape ? "SHAPESHIFT" : "PITCHLINE"
         accent = shape ? .rgb(255,127,28) : .rgb(255,55,84)
-        history = PitchFaceHistory(count: 120, channels: shape ? 6 : 2, stride: 4)
+        history = PitchFaceHistory(count: 120, channels: shape ? 6 : 3, stride: 4)
     }
-    func titles(_ p: FaceParams) -> (String, String) { (shape ? "" : "Live correction", shape ? "" : "Notes: window bar") }
+    func titles(_ p: FaceParams) -> (String, String) { (shape ? "" : "Live correction", shape ? "" : "Input: orange · Measured output: green") }
     func hud(_ i: Int, _ p: FaceParams) -> FaceHUD {
         if !shape {
             switch i {
@@ -254,13 +254,16 @@ final class VoicePitchFace: FaceDesign, FaceFed {
         return ["pitchline.mode","pitchline.style","pitchline.range","pitchline.learn","pitchline.root","pitchline.scale","pitchline.songkey","pitchline.formanton"] + (0..<12).map {"pitchline.bypass\($0)"}
     }
     static func voiceValues(_ meters: [Float], shape: Bool) -> [Float] {
-        let level = shape ? 1 : 3
-        guard meters.count > (shape ? 7 : 3), meters[level] > 0.0001, meters[0] > 0 else {
-            return Array(repeating: .nan, count: shape ? 6 : 2)
+        func valid(_ x: Float) -> Float { x.isFinite && x > 0 && x <= 127 ? x : .nan }
+        if shape {
+            guard meters.count > 7, meters[1] > 0.0001, meters[0] > 0 else { return Array(repeating: .nan, count: 6) }
+            return [meters[0],meters[3],meters[4],meters[5],meters[6],meters[7]].map(valid)
         }
-        return (shape ? [meters[0],meters[3],meters[4],meters[5],meters[6],meters[7]] : [meters[0],meters[1]]).map {
-            $0.isFinite && $0 > 0 && $0 <= 127 ? $0 : .nan
-        }
+        guard meters.count > 7 else { return Array(repeating: .nan, count: 3) }
+        let sung = meters[3] > 0.0001 ? valid(meters[0]) : .nan
+        let target = sung.isFinite ? valid(meters[1]) : .nan
+        let output = meters[7] > 0.0001 ? valid(meters[6]) : .nan
+        return [sung, target, output]
     }
     var titleRoom: CGFloat { shape ? 12 : 46 }
     var axisRoom: CGFloat { 27 }
@@ -314,7 +317,7 @@ final class VoicePitchFace: FaceDesign, FaceFed {
         // Show the detected input even when the wet lead is muted or the transform is
         // Whisper. The lead's trace is separate from that real input, not inferred from its
         // note blocks. A one-sample run gets a dot instead of an invisible one-point line.
-        for traceVoice in (shape ? [0, 1] : [0]) {
+        for traceVoice in (shape ? [0, 1] : [0, 2]) {
             var line: [CGPoint] = [], lines: [[CGPoint]] = []
             for (j, frame) in samples.enumerated() {
                 if frame[traceVoice].isFinite {
@@ -322,7 +325,7 @@ final class VoicePitchFace: FaceDesign, FaceFed {
                 } else if !line.isEmpty { lines.append(line); line=[] }
             }
             if !line.isEmpty { lines.append(line) }
-            let color = shape ? (traceVoice == 0 ? voiceColors[0] : FaceInk.rgb(255,206,37)) : FaceInk.rgb(255,117,84)
+            let color = shape ? (traceVoice == 0 ? voiceColors[0] : FaceInk.rgb(255,206,37)) : (traceVoice == 0 ? FaceInk.rgb(255,117,84) : FaceInk.rgb(58,229,130))
             s.lines(lines.filter { $0.count > 1 },1.5*k,color,round:true,clip:plot)
             for single in lines where single.count == 1 { s.dot(single[0], 3*k, color) }
         }
@@ -337,7 +340,7 @@ final class VoicePitchFace: FaceDesign, FaceFed {
         }
         // Subtle voice keys keep every actual parameter available when the recording is silent.
         // The graph itself is pickable across a whole note block.
-        let labels = shape ? ["Input / Out","Lead","Voice 1","Voice 2","Voice 3","Voice 4","Double"] : ["Input","Target","Bypass"]
+        let labels = shape ? ["Input / Out","Lead","Voice 1","Voice 2","Voice 3","Voice 4","Double"] : ["Input / Output","Target","Bypass"]
         controls.removeAll(keepingCapacity:true)
         var nodes: [FaceNode] = []
         let slot = g.width/CGFloat(labels.count)
