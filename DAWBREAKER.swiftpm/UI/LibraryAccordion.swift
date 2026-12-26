@@ -15,8 +15,44 @@ import SwiftUI
 
 /// How far each level of a folder tree steps in.
 enum LibraryIndent {
-    static let step: CGFloat = 16
-    static func of(_ depth: Int) -> CGFloat { CGFloat(max(0, depth)) * step }
+    static let step: CGFloat = 10
+    static func of(_ depth: Int) -> CGFloat { CGFloat(min(5, max(0, depth))) * step }
+}
+
+/// The Library has one scrolling surface. Embedded sections contribute rows to it instead
+/// of owning another scroll view; standalone pickers keep their original scrolling behavior.
+private struct LibraryInlineKey: EnvironmentKey { static let defaultValue = false }
+private struct LibraryFlatKey: EnvironmentKey { static let defaultValue = false }
+private struct LibraryRevealKey: EnvironmentKey { static let defaultValue = LibraryReveal() }
+
+struct LibraryReveal: Equatable {
+    var serial = 0
+    var keys: Set<String> = []
+}
+
+extension EnvironmentValues {
+    var libraryInline: Bool {
+        get { self[LibraryInlineKey.self] }
+        set { self[LibraryInlineKey.self] = newValue }
+    }
+    var libraryFlat: Bool {
+        get { self[LibraryFlatKey.self] }
+        set { self[LibraryFlatKey.self] = newValue }
+    }
+    var libraryReveal: LibraryReveal {
+        get { self[LibraryRevealKey.self] }
+        set { self[LibraryRevealKey.self] = newValue }
+    }
+}
+
+struct LibrarySectionList<Content: View>: View {
+    @Environment(\.libraryInline) private var inline
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if inline { content() }
+        else { ScrollView { content() } }
+    }
 }
 
 /// A folder header with the open / closed chevron: the Library's rounded plate. `depth` steps it in under its parent.
@@ -44,16 +80,19 @@ struct LibraryFolderLabel: View {
 /// tap redraws only this folder; `content` is made only while it is open. `forcedOpen` shows it
 /// open without touching what is remembered (while a search filters the list).
 struct LibraryAccordion<Header: View, Content: View>: View {
+    @Environment(\.libraryReveal) private var reveal
     let key: String
     var forcedOpen = false
     @ViewBuilder let header: (Bool) -> Header
     @ViewBuilder let content: () -> Content
     @State private var open: Bool
+    var onToggle: ((Bool) -> Void)? = nil
 
-    init(key: String, defaultOpen: Bool = false, forcedOpen: Bool = false,
+    init(key: String, defaultOpen: Bool = false, forcedOpen: Bool = false, onToggle: ((Bool) -> Void)? = nil,
          @ViewBuilder header: @escaping (Bool) -> Header, @ViewBuilder content: @escaping () -> Content) {
         self.key = key
         self.forcedOpen = forcedOpen
+        self.onToggle = onToggle
         self.header = header
         self.content = content
         _open = State(initialValue: LibraryFolderMemory.shared.isOpen(key, default: defaultOpen))
@@ -67,11 +106,16 @@ struct LibraryAccordion<Header: View, Content: View>: View {
                 let next = !shown
                 Motion.run(.folder) { open = next }
                 LibraryFolderMemory.shared.set(key, open: next)
+                onToggle?(next)
             } label: { header(shown) }
             .buttonStyle(.plain)
             .accessibilityHint(shown ? "Tap to close this folder." : "Tap to open this folder in place.")
             .zIndex(1)
+            .id(key)
             DropDown(open: shown, alignment: .leading) { content() }
+        }
+        .onChange(of: reveal) { request in
+            if request.keys.contains(key) { Motion.run(.folder) { open = true } }
         }
     }
 }

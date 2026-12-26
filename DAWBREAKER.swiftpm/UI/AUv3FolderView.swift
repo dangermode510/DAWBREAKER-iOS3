@@ -35,7 +35,7 @@ struct AUv3FolderView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
+                LibrarySectionList {
                     VStack(alignment: .leading, spacing: 0) {
                         let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
                         ForEach(companies) { company in
@@ -77,11 +77,11 @@ struct AUv3FolderView: View {
             HStack(spacing: 10) {
                 AppIconTile(image: registry.icon(for: plugin), fallback: kind == .instrument ? "pianokeys" : "dial.medium",
                             tint: Hardware.capBlue, size: 24)
-                Text(plugin.component.name).font(.system(size: 13)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
+                Text(plugin.component.name).font(.system(size: 13)).foregroundStyle(Hardware.textPrimary).fixedSize(horizontal: false, vertical: true).layoutPriority(1)
                 Spacer()
                 Text("AUv3").font(Hardware.label(7)).foregroundStyle(Hardware.textSecondary)
             }
-            .padding(.leading, 18).padding(.trailing, 14).frame(height: 44)
+            .padding(.leading, 10).padding(.trailing, 6).padding(.vertical, 5).frame(minHeight: 44)
             .background(LibraryRowPlate(fill: .clear))
             .contentShape(Rectangle())
         }

@@ -36,18 +36,26 @@ for f in UI/EffectBrowserView.swift UI/LibraryInternalFolders.swift UI/AUv3Folde
   if ! "$swiftc" -parse "$app/$f" > "$work/parse.log" 2>&1; then echo "  FAIL $f does not parse"; head -20 "$work/parse.log"; fail=1; fi
 done
 # The Alternate root: INTERNAL, EXTERNAL, then the pages, in that order and nothing else.
-root=$(awk '/private var altRoot: some View/,/private func altTitleBar/' "$app/UI/EffectBrowserView.swift")
+root=$(awk '/private var altRoot: some View/,/private func sectionKey/' "$app/UI/EffectBrowserView.swift")
 i=$(printf '%s\n' "$root" | grep -n 'browserSection("INTERNAL")' | cut -d: -f1)
 e=$(printf '%s\n' "$root" | grep -n 'browserSection("EXTERNAL")' | cut -d: -f1)
 p=$(printf '%s\n' "$root" | grep -n 'ForEach(Page.soundPages)' | cut -d: -f1)
 if [ -n "$i" ] && [ -n "$e" ] && [ -n "$p" ] && [ "$i" -lt "$e" ] && [ "$e" -lt "$p" ]; then :; else echo "  FAIL the Library must open on INTERNAL, then EXTERNAL, then the pages"; fail=1; fi
-n=$(printf '%s\n' "$root" | grep -c 'altRow(' || true)
-[ "$n" -eq 2 ] || { echo "  FAIL the root lists rows only from Page.externalPages and Page.soundPages (found $n altRow calls)"; fail=1; }
-rule UI/EffectBrowserView.swift 'LibraryInternalFolders(registry: registry)' "INTERNAL holds Danger Audio's plug-ins"
-rule UI/EffectBrowserView.swift 'ForEach(Page.externalPages) { p in altRow(p, depth: 1) }' "EXTERNAL holds the three AUv3 pages"
+n=$(printf '%s\n' "$root" | grep -c 'inlineRow(' || true)
+[ "$n" -eq 2 ] || { echo "  FAIL the root lists rows only from Page.externalPages and Page.soundPages (found $n inlineRow calls)"; fail=1; }
+rule UI/EffectBrowserView.swift 'LibraryInternalFolders(registry: registry, onSelect:' "INTERNAL holds Danger Audio's plug-ins"
+rule UI/EffectBrowserView.swift 'ForEach(Page.externalPages) { p in inlineRow(p, depth: 1, proxy: proxy) }' "EXTERNAL holds the three AUv3 pages"
+# The Library's navigation remains one tree (search is a separate result mode).
+never UI/EffectBrowserView.swift 'private func altPage(' "no pushed Library page"
+never UI/EffectBrowserView.swift 'Motion.run(.page)' "Library must not slide to replacement pages"
+rule UI/EffectBrowserView.swift 'LibraryAccordion(key: sectionKey(p)' "external and sound sections are accordions"
+rule UI/EffectBrowserView.swift '.environment(\.libraryInline, true)' "root uses a single scroll surface"
+rule UI/EffectBrowserView.swift '.environment(\.libraryFlat, true)' "flat styling stays scoped to the Browser"
+rule UI/EffectBrowserView.swift 'LibraryFolderMemory.shared.set(key, open: true)' "existing deep links expand their parents"
+rule UI/EffectBrowserView.swift 'SampleFoldersView(startAt: folderStart, outerProxy: proxy, revealSerial: reveal.serial)' "folder deep links use the root scroll proxy"
 # Each AUv3 in one place.
 rule UI/AUv3FolderView.swift '!PluginRegistry.isDangerAudio($0.component)' "EXTERNAL must leave Danger Audio's AUv3s to INTERNAL"
-rule UI/EffectBrowserView.swift 'PluginListView(kind: kind, query: "", registry: registry, showsExternal: false)' "INTERNAL's pages must leave other developers' AUv3s to EXTERNAL"
+rule UI/EffectBrowserView.swift 'page = Page.internalPages.first { $0.kind == kind }' "INTERNAL's existing inline categories remain the sole internal plug-in route"
 rule UI/LibraryInternalFolders.swift 'StockCatalog.otherApps(kind, registry: registry)' "Danger Audio's other AUv3 apps sit inside INTERNAL"
 # MS26's presets: one place, a folder per bank, New Track still on hold.
 [ ! -f "$app/UI/MS26PatchesView.swift" ] || { echo "  FAIL the second MS26 preset page is back"; fail=1; }

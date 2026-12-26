@@ -45,17 +45,18 @@ struct LibraryInternalFolders: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @ObservedObject var registry: PluginRegistry
+    var onSelect: ((PluginKind) -> Void)? = nil
 
     static let stock = "Stock", series500 = "500 Series", otherApps = "Danger Audio AUv3"
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 4) {
             ForEach(LibraryPluginType.order, id: \.self) { kind in
-                LibraryAccordion(key: key(LibraryPluginType.title(kind)), defaultOpen: kind == .instrument) { open in
+                LibraryAccordion(key: key(LibraryPluginType.title(kind)), defaultOpen: kind == .instrument, onToggle: { if $0 { onSelect?(kind) } }) { open in
                     LibraryFolderLabel(title: LibraryPluginType.title(kind), icon: LibraryPluginType.icon(kind), iconTint: Hardware.amberInk,
                                        count: count(kind), open: open, depth: 1)
                 } content: {
-                    VStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 4) {
                         switch kind {
                         case .instrument: instruments
                         case .midiEffect: midiEffects
@@ -63,11 +64,11 @@ struct LibraryInternalFolders: View {
                         }
                         otherApps(kind)
                     }
-                    .padding(.top, 8)
+                    .padding(.top, 4)
                 }
             }
         }
-        .padding(.top, 8)
+        .padding(.top, 4)
     }
 
     // MARK: Types
@@ -170,29 +171,20 @@ struct LibraryInternalFolders: View {
         LibraryAccordion(key: key) { open in
             LibraryFolderLabel(title: title, icon: "folder", iconTint: Hardware.amberInk, count: count, open: open, depth: 2, altHeight: 40)
         } content: {
-            VStack(spacing: 8) { content() }.padding(.top, 8)
+            VStack(alignment: .leading, spacing: 4) { content() }.padding(.top, 4)
         }
     }
 
     /// A category's name over its cards, with the open / closed chevron.
     private func caption(_ title: String, count: Int, open: Bool, depth: Int) -> some View {
-        HStack(spacing: 8) {
-            Text(title.uppercased()).font(.system(size: 12, weight: .semibold)).kerning(0.8).foregroundStyle(Hardware.textSecondary)
-            Spacer()
-            Text("\(count)").font(.system(size: 12, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
-            FolderChevron(open: open, size: 10)
-        }
-        .padding(.leading, 6 + LibraryIndent.of(depth)).padding(.trailing, 6).padding(.top, 6).padding(.bottom, 2)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityValue(open ? "Expanded" : "Collapsed")
+        LibraryFolderLabel(title: title, icon: "folder", iconTint: Hardware.amberInk,
+                           count: count, open: open, depth: depth, altHeight: 40)
     }
 
     /// Cards stepped in to line up with the caption or folder over them.
     private func cardStack<Content: View>(depth: Int, @ViewBuilder content: () -> Content) -> some View {
-        VStack(spacing: 8) { content() }
-            .padding(.leading, LibraryIndent.of(depth)).padding(.top, 8)
+        VStack(alignment: .leading, spacing: 4) { content() }
+            .padding(.leading, LibraryIndent.of(depth)).padding(.top, 4)
     }
 
     /// The card's picture for an instrument category.
@@ -212,26 +204,27 @@ struct LibraryInternalFolders: View {
     /// A plug-in card: icon, name, what it is, and +: an instrument makes a new track with it,
     /// an effect goes on the selected track. Drag it onto a header; hold for the rest.
     private func card(_ source: PluginSource, kind: PluginKind, name: String, subtitle: String, icon: String) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Image(systemName: icon)
-                .font(.system(size: 20)).foregroundStyle(Hardware.textPrimary)
-                .frame(width: 52, height: 52)
-                .neuInset(Hardware.control, corner: AltShell.corner, depth: 2)
+                .font(.system(size: 15)).foregroundStyle(Hardware.amberInk)
+                .frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.system(size: 18, weight: .medium)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                Text(subtitle).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+                Text(name).font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(subtitle).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 4)
+            .frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
             Button { plus(source, kind: kind) } label: {
-                Image(systemName: "plus").font(.system(size: 20, weight: .medium)).foregroundStyle(Hardware.textPrimary)
-                    .frame(width: 44, height: 44)
-                    .neuRaised(Hardware.control, corner: AltShell.corner, depth: 2)
+                Image(systemName: "plus").font(.system(size: 16, weight: .medium)).foregroundStyle(Hardware.textPrimary)
+                    .frame(width: 40, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(kind == .instrument ? "New track with \(name)" : "Add \(name) to the selected track")
         }
-        .padding(8)
-        .neuRaised(paletteWatch.panelRaised, corner: 10, depth: 2)
+        .padding(.horizontal, 8).padding(.vertical, 3)
+        .background(LibraryRowPlate(fill: .clear))
         .accessibilityElement(children: .contain)
         .onDrag { DragPayload(kind: .plugin, source: source, pluginKind: kind).itemProvider }
         .dawContextMenu {

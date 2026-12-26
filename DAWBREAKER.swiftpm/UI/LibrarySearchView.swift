@@ -101,20 +101,25 @@ struct LibrarySearchView: View {
                 .padding(.horizontal, 20)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
+                LibrarySectionList {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(groups) { g in
-                            header(g)
-                            let showAll = expanded.contains(g.id) || g.items.count <= LibraryIndex.groupPreview
-                            ForEach(showAll ? g.items : Array(g.items.prefix(LibraryIndex.groupPreview))) { item in row(item) }
-                            if !showAll {
-                                Button { Motion.run(.folder) { _ = expanded.insert(g.id) } } label: {
-                                    Text("Show all \(g.items.count) \(g.group.title)").font(.system(size: 15, weight: .semibold))
-                                        .foregroundStyle(Hardware.accent)
-                                        .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                        .contentShape(Rectangle())
+                            LibraryAccordion(key: LibraryFolderKey.browserSection((fixed == nil ? "Search/" : "Favorites/") + g.group.title),
+                                             defaultOpen: true,
+                                             onToggle: { if !$0 && g.group == .midiFiles { LibraryMIDIPreview.shared.stop(session) } }) { open in
+                                LibraryFolderLabel(title: g.group.title, count: g.items.count, open: open)
+                            } content: {
+                                let showAll = expanded.contains(g.id) || g.items.count <= LibraryIndex.groupPreview
+                                ForEach(showAll ? g.items : Array(g.items.prefix(LibraryIndex.groupPreview))) { item in row(item) }
+                                if !showAll {
+                                    Button { Motion.run(.folder) { _ = expanded.insert(g.id) } } label: {
+                                        Text("Show all \(g.items.count) \(g.group.title)").font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(Hardware.accent)
+                                            .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
                             }
                         }
                         if index.scanningFolders && fixed == nil {
@@ -131,7 +136,7 @@ struct LibrarySearchView: View {
                 SamplePreviewPanel(preview: preview)
             }
         }
-        .onDisappear { preview.unload() }
+        .onDisappear { preview.unload(); LibraryMIDIPreview.shared.stop(session) }
         .onChange(of: index.query) { _ in expanded = [] }
         .libraryShareSheet($shareURL)
     }
@@ -141,12 +146,6 @@ struct LibrarySearchView: View {
             return "Tap to add or load on \(t.name) · tap a sound to hear it · drag to add"
         }
         return "Select a track to add to · tap a sound to hear it · drag to add"
-    }
-
-    @ViewBuilder private func header(_ g: LibraryResultGroup) -> some View {
-        // The Library's rounded folder header (UI/LibraryLook.swift).
-        LibraryFolderHeader(title: g.group.title, count: g.items.count, height: 42)
-            .padding(.horizontal, LibraryLook.inset).padding(.top, 12).padding(.bottom, 4)
     }
 
     private func row(_ item: LibraryItem) -> some View {
@@ -192,26 +191,25 @@ struct LibraryResultRow: View {
         let selected = (playingURL != nil && preview.fileURL == playingURL) || midiPlaying
         let icon = midiPlaying ? "stop.fill"
             : (selected ? SamplePreviewPanel.rowIcon(preview.phase, playing: preview.isPlaying) : item.icon)
-        return HStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 17))
+        return HStack(spacing: 8) {
+            Image(systemName: icon).font(.system(size: 14))
                 .foregroundStyle(selected ? Hardware.accent : Hardware.textPrimary)
-                .frame(width: 28)
+                .frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.title).font(.system(size: 17, weight: selected ? .semibold : .regular))
-                    .foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                Text(item.subtitle).font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
-                    .lineLimit(MIDIPatternLibrary.isFactory(item.id) ? nil : 1)
-                    .fixedSize(horizontal: false, vertical: MIDIPatternLibrary.isFactory(item.id))
+                Text(item.title).font(.system(size: 14, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(Hardware.textPrimary).fixedSize(horizontal: false, vertical: true)
+                Text(item.subtitle).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
             if case .folder = item.action {
                 Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
             }
         }
         .padding(.leading, LibraryIndent.of(depth))
         .padding(.horizontal, 14)
-        .padding(.vertical, MIDIPatternLibrary.isFactory(item.id) ? 6 : 0)
-        .frame(minHeight: 56, maxHeight: MIDIPatternLibrary.isFactory(item.id) ? nil : 56)
+        .padding(.vertical, 5)
+        .frame(minHeight: 44)
         .background(LibraryRowPlate(fill: selected ? Hardware.accent.opacity(0.18) : Color.clear))
         .contentShape(Rectangle())
     }
@@ -220,7 +218,7 @@ struct LibraryResultRow: View {
         switch item.action {
         case .plugin: return "Tap to add. Drag onto a track or an editor."
         case .sound: return "Tap to preview. Drag onto a track or an editor to add it."
-        case .folder: return "Tap to open. Drag onto a track or an editor to add every sound in it."
+        case .folder: return "Tap to reveal this folder inline. Drag onto a track or an editor to add every sound in it."
         case .midiFile: return "Tap to play it on the selected MIDI track's instrument, again to stop. Drag onto the Tracks area: Import Tempo or Match Project Tempo."
         case .kit: return "Tap to load on the selected sequencer, or a new Step Sequencer. Drag onto a track header for a Sequencer Stack."
         case .pattern: return "Tap to load on the selected sequencer, or a new Step Sequencer."

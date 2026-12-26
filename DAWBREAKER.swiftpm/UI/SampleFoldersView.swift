@@ -145,6 +145,8 @@ struct SampleFoldersView: View {
     /// A folder to show open straight away (a folder picked in the Library's search results or
     /// Favorites): its parents open too and the list scrolls to it.
     var startAt: SampleFolders.Folder? = nil
+    var outerProxy: ScrollViewProxy? = nil
+    var revealSerial = 0
     @StateObject private var store = SampleFolders()
     @StateObject private var preview = SamplePreview()
     /// Folders open in place (and remembered; UI/LibraryAccordion.swift).
@@ -160,6 +162,7 @@ struct SampleFoldersView: View {
     /// Bumped when the app comes back to the front (sounds may have been saved from
     /// another app meanwhile) or a folder is added or removed: open folders list again.
     @State private var relist = 0
+    @State private var scrollRequest = UUID()
     /// Tags › New Tag… asked for this sound's Library id (UI/SoundFilterBar.swift).
     @State private var taggingID: String? = nil
 
@@ -227,31 +230,19 @@ struct SampleFoldersView: View {
             Rectangle().fill(Hardware.hairline).frame(height: 1)
             // A folder opens in place: its contents drop down under its header and slide back
             // up into it; folders inside open the same way, one step in (UI/Motion.swift).
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        if store.folders.isEmpty {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("Add a folder from Files — iCloud Drive, On My iPad, a USB drive.").font(.system(size: 12)).foregroundStyle(Hardware.textPrimary)
-                                Text("Tap a folder to open it in place. Tap a sound to preview it. Drag a sound, or a whole folder, onto a track, the space under the tracks, or an editor to add it.")
-                                    .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
-                                Text("Sounds whose names carry a tempo and key (\"Keys_Loop_90_Am\") show them.")
-                                    .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
-                            }.padding(14)
-                        }
-                        ForEach(rows, id: \.node.id) { r in
-                            treeRow(r.node, depth: r.depth, pickedInOrder: pickedInOrder)
-                                .transition(.folderDrop)
-                                .zIndex(isFolder(r.node) ? 1 : 0)
-                        }
-                    }
-                    .reportsScrollMotion(.library)
+            if let proxy = outerProxy {
+                folderList(rows, pickedInOrder: pickedInOrder)
+                    .onAppear { if let startAt { show(startAt, proxy: proxy) } }
+                    .onChange(of: revealSerial) { _ in if let startAt { show(startAt, proxy: proxy) } }
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView { folderList(rows, pickedInOrder: pickedInOrder) }
+                        .background(LibraryPageFill())
+                        .onAppear { if let startAt { show(startAt, proxy: proxy) } }
                 }
-                .background(LibraryPageFill())
-                .onAppear { if let startAt { show(startAt, proxy: proxy) } }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .clipped().contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .clipped().contentShape(Rectangle())
             // The preview player sits under the list in its own box (it never covers a row).
             if preview.fileURL != nil {
                 Rectangle().fill(Hardware.hairline).frame(height: 1)
@@ -271,13 +262,39 @@ struct SampleFoldersView: View {
         .onChange(of: store.folders.map(\.id)) { _ in relist &+= 1 }
     }
 
+    private func folderList(_ rows: [LibraryTreeRow<Node>], pickedInOrder: [URL]) -> some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            if store.folders.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Add a folder from Files — iCloud Drive, On My iPad, a USB drive.").font(.system(size: 12)).foregroundStyle(Hardware.textPrimary)
+                    Text("Tap a folder to open it in place. Tap a sound to preview it. Drag a sound, or a whole folder, onto a track, the space under the tracks, or an editor to add it.")
+                        .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                    Text("Sounds whose names carry a tempo and key (\"Keys_Loop_90_Am\") show them.")
+                        .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                }.padding(14)
+            }
+            ForEach(rows, id: \.node.id) { r in
+                treeRow(r.node, depth: r.depth, pickedInOrder: pickedInOrder)
+                    .id(r.node.id)
+                    .transition(.folderDrop)
+                    .zIndex(isFolder(r.node) ? 1 : 0)
+            }
+        }
+        .reportsScrollMotion(.library)
+    }
+
     /// Opens `f` and every folder above it (remembered), then scrolls it to the top.
     private func show(_ f: SampleFolders.Folder, proxy: ScrollViewProxy) {
         guard let top = store.folders.first(where: { f.id == $0.id || f.id.hasPrefix($0.id + "/") }) else { return }
         for id in LibraryFolderTree.ancestors(of: f.id, root: top.id) + [f.id] {
             opened.set(LibraryFolderKey.sampleFolder(id), open: true)
         }
-        DispatchQueue.main.async { proxy.scrollTo("d:" + f.id, anchor: .top) }
+        let request = UUID()
+        scrollRequest = request
+        DispatchQueue.main.async {
+            guard scrollRequest == request else { return }
+            proxy.scrollTo("d:" + f.id, anchor: .top)
+        }
     }
 
     private func isFolder(_ n: Node) -> Bool { if case .folder = n.kind { return true } else { return false } }
@@ -349,16 +366,17 @@ struct SampleFoldersView: View {
                 Image(systemName: picking ? (isPicked ? "checkmark.circle.fill" : "circle")
                                           : SamplePreviewPanel.rowIcon(selected ? preview.phase : .idle, playing: selected && preview.isPlaying))
                     .foregroundStyle(picking ? (isPicked ? Hardware.accent : Hardware.textSecondary) : (selected ? Hardware.accent : Hardware.capBlue)).frame(width: 22)
-                Text(url.lastPathComponent).font(.system(size: 13, weight: selected || isPicked ? .semibold : .regular))
-                    .foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                Spacer()
-                if !tag.isEmpty {
-                    Text(tag).font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
-                        .lineLimit(1).fixedSize()
-                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(url.lastPathComponent).font(.system(size: 13, weight: selected || isPicked ? .semibold : .regular))
+                        .foregroundStyle(Hardware.textPrimary).fixedSize(horizontal: false, vertical: true)
+                    if !tag.isEmpty {
+                        Text(tag).font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
             }
             .padding(.leading, LibraryIndent.of(depth))
-            .libraryRow(height: 36, fill: selected || isPicked ? Hardware.accent.opacity(0.18) : Hardware.listRow)
+            .libraryRow(minHeight: 40, vertical: 5, fill: selected || isPicked ? Hardware.accent.opacity(0.18) : Hardware.listRow)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected || isPicked ? .isSelected : [])
@@ -408,6 +426,14 @@ final class SamplePreview: ObservableObject {
         return min(max(v, 0), 1)
     }
 
+    /// Several library sections may be visible now; only one may audition a sample.
+    /// Accessed by main-thread select/play/unload, exactly as the original preview.
+    private static weak var activePreview: SamplePreview?
+    private func activate() {
+        if let previous = Self.activePreview, previous !== self { previous.unload() }
+        Self.activePreview = self
+    }
+
     private var player: AVAudioPlayer?
     private var scopeRoot: URL?
     private var scopeOpen = false
@@ -425,6 +451,7 @@ final class SamplePreview: ObservableObject {
         if url == fileURL, player != nil { player?.currentTime = 0; play(); return }
         if url == fileURL, isBusy { return }                 // already on its way
         unload()
+        activate()
         if let scope {
             var stale = false
             if let root = try? URL(resolvingBookmarkData: scope, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) {
@@ -482,6 +509,7 @@ final class SamplePreview: ObservableObject {
 
     func play() {
         guard let player else { return }
+        activate()
         if player.currentTime >= duration - 0.01 { player.currentTime = 0 }
         player.play()
         isPlaying = true
@@ -510,6 +538,7 @@ final class SamplePreview: ObservableObject {
     }
 
     func unload() {
+        if Self.activePreview === self { Self.activePreview = nil }
         ticket?.cancel()
         ticket = nil
         stop()

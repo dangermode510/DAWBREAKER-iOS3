@@ -19,6 +19,7 @@ enum LibraryLook {
 /// an optional count, and a chevron when it opens something (`open` = expanded state; `goes`
 /// = it opens a page). Used by every Library page, the Inspector and the Library's root.
 struct LibraryFolderHeader: View {
+    @Environment(\.libraryFlat) private var flat
     @PaletteWatch() private var paletteWatch: ColorPalette
     let title: String
     var icon: String? = nil
@@ -32,16 +33,17 @@ struct LibraryFolderHeader: View {
     var height: CGFloat = LibraryLook.headerHeight
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: flat ? 8 : 12) {
             if let appIcon {
-                AppIconTile(image: appIcon, fallback: icon ?? "folder", tint: iconTint ?? Hardware.accent, size: 26)
+                AppIconTile(image: appIcon, fallback: icon ?? "folder", tint: iconTint ?? Hardware.accent, size: flat ? 22 : 26)
             } else if let icon {
-                Image(systemName: icon).font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(iconTint ?? paletteWatch.textPrimary).frame(width: 24)
+                Image(systemName: icon).font(.system(size: flat ? 14 : 16, weight: .medium))
+                    .foregroundStyle(iconTint ?? paletteWatch.textPrimary).frame(width: flat ? 20 : 24)
             }
-            Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(paletteWatch.textPrimary)
-                .lineLimit(1).minimumScaleFactor(0.75)
-            Spacer(minLength: 4)
+            Text(title).font(.system(size: flat ? 14 : 16, weight: .semibold)).foregroundStyle(paletteWatch.textPrimary)
+                .lineLimit(flat ? nil : 1).fixedSize(horizontal: false, vertical: flat)
+                .frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
+                .minimumScaleFactor(flat ? 1 : 0.75)
             if let count {
                 Text("\(count)").font(.system(size: 13, design: .monospaced)).foregroundStyle(paletteWatch.textSecondary)
             }
@@ -53,10 +55,18 @@ struct LibraryFolderHeader: View {
                     .foregroundStyle(paletteWatch.textPrimary).frame(width: 16)
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, flat ? 8 : 14)
+        .padding(.vertical, flat ? 5 : 0)
         .frame(maxWidth: .infinity)
-        .frame(height: height)
-        .neuRaised(paletteWatch.control, corner: AltShell.corner, depth: 2)
+        .frame(minHeight: flat ? 40 : height, maxHeight: flat ? nil : height)
+        .background {
+            if flat {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(paletteWatch.control.opacity(open == true ? 0.72 : 0.40))
+            } else {
+                Color.clear.neuRaised(paletteWatch.control, corner: AltShell.corner, depth: 2)
+            }
+        }
         .contentShape(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
@@ -117,11 +127,18 @@ extension View {
 /// so the open folder's list is see-through between rows and its text stays readable on the thin
 /// frost. Precision Dark and Reduce Transparency: `fill` and a hairline from the text's edge.
 struct LibraryRowPlate: View {
+    @Environment(\.libraryFlat) private var flat
     @PaletteWatch() private var paletteWatch: ColorPalette
     let fill: Color
 
     var body: some View {
-        if paletteWatch.spatial && !paletteWatch.solidGlass {
+        if flat {
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(fill.opacity(0.55))
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(Hardware.hairline.opacity(0.42)).frame(height: 1).padding(.leading, 34)
+                }
+        } else if paletteWatch.spatial && !paletteWatch.solidGlass {
             let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
             shape.fill(paletteWatch.panel.opacity(SpatialLook.plateOpacity(paletteWatch)))
                 .overlay { shape.fill(fill) }
@@ -149,14 +166,16 @@ struct LibraryItemRow<Trailing: View>: View {
         HStack(spacing: 10) {
             Image(systemName: icon).font(.system(size: 13)).foregroundStyle(tint).frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                Text(subtitle).font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+                Text(title).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(subtitle).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
             trailing()
         }
         .padding(.leading, LibraryIndent.of(depth))
-        .libraryRow(height: 48)
+        .libraryRow(minHeight: 44, vertical: 5)
     }
 }
 
@@ -168,6 +187,7 @@ extension LibraryItemRow where Trailing == EmptyView {
 
 /// What an empty Library page says: a big icon, a line, and how to fill it.
 struct LibraryEmptyNote: View {
+    @Environment(\.libraryInline) private var inline
     @PaletteWatch() private var paletteWatch: ColorPalette
     let icon: String
     let title: String
@@ -181,6 +201,7 @@ struct LibraryEmptyNote: View {
                 .multilineTextAlignment(.center)
         }
         .padding(.horizontal, 20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.vertical, inline ? 10 : 0)
+        .frame(maxWidth: .infinity, maxHeight: inline ? nil : .infinity)
     }
 }

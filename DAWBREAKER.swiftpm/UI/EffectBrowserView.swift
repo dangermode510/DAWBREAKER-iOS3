@@ -311,7 +311,9 @@ struct BrowserPanel: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @ObservedObject var registry: PluginRegistry
-    @State private var page: Page? = nil
+    @State private var page: Page? = nil // Most recently used section for search ordering.
+    @State private var reveal = LibraryReveal()
+    @State private var revealTarget: String?
     @State private var query = ""
 
     /// The Browser: INTERNAL and EXTERNAL (UI/LibraryInternalFolders.swift), then a list of
@@ -396,17 +398,11 @@ struct BrowserPanel: View {
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
-        Group {
-            // The list of pages and every page share one look
-            // (UI/LibraryLook.swift): big title, rounded search, rounded folder headers.
-            // A page slides in from the right over the list, ‹ back slides it out again
-            // and the list back in from the left (UI/Motion.swift).
-            ZStack {
-                if let page { altPage(page).id(page).transition(.pageForward) } else { altRoot.transition(.pageBack) }
-            }
+        altRoot
+            .environment(\.libraryFlat, true)
+            .environment(\.libraryReveal, reveal)
             .onAppear { takeRequestedPage() }
             .onChange(of: session.browserRequestedPage) { _ in takeRequestedPage() }
-        }
         // MIDI files dropped on the Library from outside the app are kept in MIDI Files for
         // later (Model/Session+MIDIFileDrop.swift), and that page opens. Only files are taken
         // here, so the Library's own drags pass over it untouched.
@@ -416,7 +412,7 @@ struct BrowserPanel: View {
                 MIDIFileLibrary.keep(urls) { kept, skipped in
                     session.flash(kept == 0 ? "ONLY MIDI FILES ARE KEPT HERE"
                                             : "\(kept) MIDI FILE\(kept == 1 ? "" : "S") KEPT IN LIBRARY" + (skipped > 0 ? " · \(skipped) SKIPPED" : ""))
-                    if kept > 0 { Motion.run(.page) { page = .midiFiles } }
+                    if kept > 0 { openSection(.midiFiles) }
                 }
             }
             return true
@@ -426,15 +422,13 @@ struct BrowserPanel: View {
             LibraryIndex.shared.prepare(session: session); LibraryIndex.shared.search(query)
             LibraryMIDIPreview.shared.refreshTarget(session)
         }
-        .onChange(of: query) { q in LibraryIndex.shared.search(q) }
+        .onChange(of: query) { q in
+            LibraryIndex.shared.search(q)
+            if !q.isEmpty { LibraryMIDIPreview.shared.stop(session) }
+        }
         .onChange(of: registry.totalCount) { _ in LibraryIndex.shared.refreshPlugins(registry) }
         .onChange(of: registry.lastScan) { _ in LibraryIndex.shared.refreshPlugins(registry) }
         .onChange(of: session.patchListVersion) { _ in LibraryIndex.shared.refreshSaved(session: session) }
-        .onChange(of: page) { p in
-            if p != .sampleFolders { folderStart = nil }
-            // Library › MIDI Files › Play (Model/LibraryMIDIPreview.swift) stops when the page goes.
-            LibraryMIDIPreview.shared.stop(session)
-        }
         .onDisappear { LibraryMIDIPreview.shared.stop(session) }
         // On a patch page, picking another kind of track turns to its patches (an audio
         // track's Library is Audio Patches, a software instrument track's Instrument Patches).
@@ -443,77 +437,115 @@ struct BrowserPanel: View {
             LibraryMIDIPreview.shared.selectionChanged(session)
             guard let p = page, let kind = id.flatMap({ session.project.track($0)?.kind }),
                   let next = Page.patchPage(p, for: kind), next != p else { return }
-            Motion.run(.page) { page = next }
+            if searching || LibraryIndex.shared.showsSounds { page = next }
+            else { openSection(next) }
         }
     }
 
     /// The results, in place of the page while something is typed.
     private var searchResults: some View {
         LibrarySearchView(firstGroup: page?.searchGroup) { folder in
-            folderStart = folder
-            query = ""
-            Motion.run(.page) { page = .sampleFolders }
+            openSection(.sampleFolders, folder: folder)
         }
     }
 
-    // MARK: The root page: search, INTERNAL, EXTERNAL, then the pages
+    // MARK: A single Library tree — no page navigation
 
     private var altRoot: some View {
         VStack(spacing: 0) {
-            altTitleBar("Browser", back: false)
+            altTitleBar()
             LibrarySearchField(query: $query, filtersOpen: $filtersOpen)
-                .padding(.horizontal, LibraryLook.inset).padding(.bottom, 10)
+                .padding(.horizontal, LibraryLook.inset).padding(.bottom, 8)
             SoundFilterSlot(open: filtersOpen)
             LibrarySearchSwitch(typed: searching) {
-                ScrollView {
-                    VStack(spacing: 8) {
-                        // INTERNAL / EXTERNAL are folders that open in place: their contents drop
-                        // down from under the header and slide back up into it, and each is
-                        // remembered (UI/LibraryAccordion.swift).
-                        LibraryAccordion(key: LibraryFolderKey.browserSection("INTERNAL"), defaultOpen: true) { open in
-                            altSection("INTERNAL", open: open)
-                        } content: {
-                            LibraryInternalFolders(registry: registry)
-                        }
-                        LibraryAccordion(key: LibraryFolderKey.browserSection("EXTERNAL")) { open in
-                            altSection("EXTERNAL", open: open)
-                        } content: {
-                            VStack(spacing: 8) {
-                                ForEach(Page.externalPages) { p in altRow(p, depth: 1) }
-                                Text("\(registry.totalCount) AUv3 extensions found").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
-                                    .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 6 + LibraryIndent.of(1))
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 4) {
+                            LibraryAccordion(key: LibraryFolderKey.browserSection("INTERNAL"), defaultOpen: true) { open in
+                                altSection("INTERNAL", open: open)
+                            } content: {
+                                LibraryInternalFolders(registry: registry, onSelect: { kind in
+                                    page = Page.internalPages.first { $0.kind == kind }
+                                })
                             }
-                            .padding(.top, 8)
+                            LibraryAccordion(key: LibraryFolderKey.browserSection("EXTERNAL")) { open in
+                                altSection("EXTERNAL", open: open)
+                            } content: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    ForEach(Page.externalPages) { p in inlineRow(p, depth: 1, proxy: proxy) }
+                                    Text("\(registry.totalCount) AUv3 extensions found")
+                                        .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.leading, 6 + LibraryIndent.of(1))
+                                }
+                            }
+                            ForEach(Page.soundPages) { p in inlineRow(p, proxy: proxy) }
                         }
-                        // Patches and presets, then sounds and files, then Favorites.
-                        VStack(spacing: 8) {
-                            ForEach(Page.soundPages) { p in altRow(p) }
-                        }
-                        .padding(.top, 8)
+                        .environment(\.libraryInline, true)
+                        .padding(.horizontal, LibraryLook.inset).padding(.top, 4).padding(.bottom, 12)
                     }
                     .reportsScrollMotion(.library)
-                    .padding(.horizontal, LibraryLook.inset).padding(.top, 4).padding(.bottom, 12)
+                    .onAppear { scrollToRequestedSection(proxy) }
+                    .onChange(of: reveal) { _ in scrollToRequestedSection(proxy) }
                 }
-            } results: {
-                // Search: everything in the Library (UI/LibrarySearchView.swift).
-                searchResults
-            }
+            } results: { searchResults }
         }
         .background(Hardware.arrangementChrome)
     }
 
-    /// The Library title bar: ‹ back (on a page), the title, rescan, ✕.
-    private func altTitleBar(_ title: String, back: Bool) -> some View {
-        HStack(spacing: 4) {
-            if back {
-                Button { Motion.run(.page) { page = nil } } label: {
-                    Image(systemName: "chevron.left").font(.system(size: 20, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
-                        .frame(width: 40, height: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Back to the Library")
+    private func sectionKey(_ p: Page) -> String {
+        if p.kind != nil {
+            return LibraryFolderKey.browserSection((p.isExternal ? "EXTERNAL/" : "INTERNAL/") + p.rowTitle)
+        }
+        return LibraryFolderKey.browserSection(p.rawValue)
+    }
+
+    private func openSection(_ p: Page, folder: SampleFolders.Folder? = nil) {
+        query = ""
+        if LibraryIndex.shared.showsSounds {
+            LibraryIndex.shared.soundFilter = SoundFilter()
+            LibraryIndex.shared.endSimilar()
+        }
+        page = p
+        folderStart = folder
+        let key = sectionKey(p)
+        var keys: Set<String> = [key]
+        if p.kind != nil { keys.insert(LibraryFolderKey.browserSection(p.isExternal ? "EXTERNAL" : "INTERNAL")) }
+        for key in keys { LibraryFolderMemory.shared.set(key, open: true) }
+        revealTarget = folder == nil ? key : nil // Sample Folders reveals its exact descendant.
+        Motion.run(.folder) { reveal = LibraryReveal(serial: reveal.serial &+ 1, keys: keys) }
+    }
+
+    private func scrollToRequestedSection(_ proxy: ScrollViewProxy) {
+        guard let target = revealTarget else { return }
+        let serial = reveal.serial
+        DispatchQueue.main.async {
+            guard revealTarget == target, reveal.serial == serial else { return }
+            proxy.scrollTo(target, anchor: .top)
+            revealTarget = nil
+        }
+    }
+
+    private func inlineRow(_ p: Page, depth: Int = 0, proxy: ScrollViewProxy) -> some View {
+        LibraryAccordion(key: sectionKey(p), onToggle: { open in
+            if open { page = p }
+            else {
+                if page == p { page = nil }
+                if p == .sampleFolders { folderStart = nil }
+                if p == .midiFiles { LibraryMIDIPreview.shared.stop(session) }
             }
-            Text(title).font(.system(size: back ? 22 : 26, weight: .bold)).foregroundStyle(Hardware.textPrimary)
+        }) { open in
+            LibraryFolderLabel(title: p.rowTitle, icon: p.icon,
+                               iconTint: p.isExternal ? Hardware.capBlue : Hardware.textPrimary,
+                               open: open, depth: depth)
+        } content: {
+            pageView(p, proxy: proxy).padding(.leading, LibraryIndent.of(depth + 1))
+        }
+    }
+
+    private func altTitleBar() -> some View {
+        HStack(spacing: 4) {
+            Text("Browser").font(.system(size: 22, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .accessibilityAddTraits(.isHeader)
             HelpButton(window: "Library").padding(.leading, 4)
@@ -531,34 +563,9 @@ struct BrowserPanel: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Close library")
         }
-        .padding(.leading, back ? 4 : 14).padding(.trailing, 14).frame(height: 58)
+        .padding(.horizontal, 10).frame(height: 52)
     }
 
-    /// A page: the same title bar and search field as the list of
-    /// pages, then the page itself on the same background.
-    private func altPage(_ p: Page) -> some View {
-        VStack(spacing: 0) {
-            altTitleBar(p.title, back: true)
-            LibrarySearchField(query: $query, filtersOpen: $filtersOpen)
-                .padding(.horizontal, LibraryLook.inset).padding(.bottom, 10)
-            SoundFilterSlot(open: filtersOpen)
-            LibrarySearchSwitch(typed: searching) { pageView(p) } results: { searchResults }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Hardware.arrangementChrome)
-    }
-
-    /// A page of the Library: a rounded folder header that opens it (one step in, and a little
-    /// lower, inside EXTERNAL).
-    private func altRow(_ p: Page, depth: Int = 0) -> some View {
-        Button { Motion.run(.page) { page = p } } label: {
-            LibraryFolderHeader(title: p.rowTitle, icon: p.icon, iconTint: p.isExternal ? Hardware.capBlue : nil, goes: true, height: depth == 0 ? 50 : 44)
-                .padding(.leading, LibraryIndent.of(depth))
-        }
-        .buttonStyle(.plain)
-    }
-
-    /// INTERNAL / EXTERNAL: the rounded folder header of a group that opens in place.
     private func altSection(_ title: String, open: Bool) -> some View {
         LibraryFolderHeader(title: title, icon: title == "INTERNAL" ? "shippingbox" : "puzzlepiece.extension",
                             iconTint: title == "INTERNAL" ? Hardware.amberInk : Hardware.capBlue, open: open)
@@ -567,39 +574,13 @@ struct BrowserPanel: View {
     private func takeRequestedPage() {
         guard let name = session.browserRequestedPage else { return }
         session.browserRequestedPage = nil
-        if let p = Page(rawValue: name) { Motion.run(.page) { page = p } }
-    }
-
-    private func sectionHeader(_ title: String) -> some View {
-        Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
-            .padding(.horizontal, 14).padding(.top, 16).padding(.bottom, 6)
-    }
-
-    private func row(_ p: Page) -> some View {
-        Button { Motion.run(.page) { page = p } } label: {
-            HStack(spacing: 10) {
-                Image(systemName: p.icon).font(.system(size: 14)).foregroundStyle(Hardware.amberInk).frame(width: 22)
-                Text(p.rowTitle).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary)
-                Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
-            }
-            .padding(.horizontal, 14).frame(height: 40)
-            .background(LibraryRowPlate(fill: Hardware.listRow))
-        }
-        .buttonStyle(.plain)
+        if let p = Page(rawValue: name) { openSection(p) }
     }
 
     @ViewBuilder
-    private func pageView(_ p: Page) -> some View {
+    private func pageView(_ p: Page, proxy: ScrollViewProxy) -> some View {
         if let kind = p.kind {
-            if p.isExternal {
-                AUv3FolderView(kind: kind, registry: registry, showsSearch: false)
-            } else {
-                Text(targetLine).font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).padding(.horizontal, 12).padding(.bottom, 6)
-                PluginListView(kind: kind, query: "", registry: registry, showsExternal: false) { source in
-                    session.flash(session.addToSelectedTrack(source, kind: kind))
-                }
-            }
+            AUv3FolderView(kind: kind, registry: registry, showsSearch: false)
         } else {
             switch p {
             case .yourInstrumentPatches: SavedPatchesView(instrument: true)
@@ -607,12 +588,11 @@ struct BrowserPanel: View {
             case .yourStackPatches: SavedStackPatchesView()
             case .pluginPresets: PluginPresetsPage()
             case .samples, .loops: ImportedSoundsPage(kind: p == .loops ? .loops : .samples).id(p)
-            case .sampleFolders: SampleFoldersView(startAt: folderStart)
+            case .sampleFolders: SampleFoldersView(startAt: folderStart, outerProxy: proxy, revealSerial: reveal.serial)
             case .midiFiles: MIDIFilesPage()
             default:
                 FavoritesPage { folder in
-                    folderStart = folder
-                    Motion.run(.page) { page = .sampleFolders }
+                    openSection(.sampleFolders, folder: folder)
                 }
             }
         }
@@ -640,7 +620,7 @@ struct SavedPatchesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PatchTargetLine()
-            ScrollView {
+            LibrarySectionList {
                 SavedPatchRows(instrument: instrument)
                     .reportsScrollMotion(.library)
             }
@@ -671,7 +651,7 @@ struct SavedStackPatchesView: View {
                 LibraryEmptyNote(icon: "square.stack.3d.up", title: "No saved track stack patches yet",
                                  detail: "Select a Folder or Summing Stack's main, then Track menu › Save Patch (or its mixer strip's menu › Save Patch)")
             } else {
-                ScrollView {
+                LibrarySectionList {
                     VStack(spacing: 0) {
                         ForEach(patches, id: \.name) { patch in
                             Button { session.loadStackPatch(patch) } label: {
