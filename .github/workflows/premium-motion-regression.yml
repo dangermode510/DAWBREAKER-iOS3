@@ -1,0 +1,30 @@
+name: Premium Spatial motion regression
+on:
+  push:
+    branches: [premium-spatial-motion]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  motion:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify Swift compiler
+        run: swiftc --version
+      - name: Motion curves, frame budget and gesture handling
+        run: |
+          sh tools/motion/check.sh
+          sh tools/frame/check.sh
+          sh tools/stackfold/check.sh
+          sh tools/swipedismiss/check.sh
+          sh tools/idlemotion/check.sh
+      - name: Verify all changed views parse and accessibility wiring remains intact
+        run: |
+          for f in DAWBREAKER.swiftpm/UI/{Motion,RootView,InstrumentHUD,SpacesPanel}.swift DAWBREAKER.swiftpm/Editors/{BeatSequencerView,StepSequencerParts,NoteHUD,TuneNoteEditorView}.swift; do swiftc -parse "$f"; done
+          sh tools/uicalls/check.sh
+          sh tools/modalfit/check.sh
+          sh tools/nativefaces/check.sh
