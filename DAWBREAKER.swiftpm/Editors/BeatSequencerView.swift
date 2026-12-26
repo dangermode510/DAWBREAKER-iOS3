@@ -112,7 +112,6 @@ struct BeatSequencerView: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     @PaletteWatch() private var palette: ColorPalette
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// How far the grid is scrolled sideways, and whether two fingers (or a trackpad scroll) are
     /// on it: key drags stand aside (BeatScroll, watched only by the keys and the ruler).
     @State private var scroll = BeatScroll()
@@ -193,18 +192,19 @@ struct BeatSequencerView: View {
                             Color.black.opacity(0.18)
                                 .contentShape(Rectangle())
                                 .onTapGesture {
-                                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+                                    Motion.run(.panel, closing: true) {
                                         session.stepSeq.inspectorShown = false
                                     }
                                 }
                                 .accessibilityHidden(true)
+                                .transition(.opacity)
                         }
                         StepInspector(mainID: mainID, settings: s, rows: rows, state: session.stepSeq,
                                       dismissible: !docked)
                             .frame(width: min(Self.inspectorWidth, geometry.size.width))
                             .frame(maxHeight: .infinity)
                             .contentShape(Rectangle())
-                            .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+                            .transition(.panel(from: .trailing))
                     }
                 }
                 .clipped()
@@ -393,7 +393,7 @@ struct BeatSequencerView: View {
             grooveMenu(settings: s)
             lanesMenu(settings: s, rows: rows)
             Button {
-                withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.9)) { st.inspectorShown.toggle() }
+                Motion.run(.panel, closing: st.inspectorShown) { st.inspectorShown.toggle() }
             } label: { StepIconLabel(icon: "info.circle", lit: st.inspectorShown, width: 52) }
             .buttonStyle(.plain)
             .help("Pattern, Row and Step inspector")
@@ -1403,7 +1403,7 @@ struct BeatSequencerView: View {
         return HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
-                    Button { withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.9)) { st.velocityOpen.toggle() } } label: {
+                    Button { Motion.run(.folder, closing: open) { st.velocityOpen.toggle() } } label: {
                         Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
                             .rotationEffect(.degrees(open ? 90 : 0))
                             .foregroundStyle(palette.textSecondary)
