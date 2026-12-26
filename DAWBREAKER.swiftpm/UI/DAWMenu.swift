@@ -641,11 +641,10 @@ struct DAWMenuPanel: View {
         // Frosted glass, the same in every theme: the frost, its sheen, a hairline rim.
         .background {
             let shape = RoundedRectangle(cornerRadius: DAWMenuLook.panelCorner, style: .continuous)
-            shape.fill(DAWMenuLook.frost(palette)).overlay(shape.fill(SpatialLook.sheen(palette)))
+            shape.fill(DAWMenuLook.frost(palette))
         }
         .overlay(RoundedRectangle(cornerRadius: DAWMenuLook.panelCorner, style: .continuous).strokeBorder(SpatialLook.rim(palette), lineWidth: 1))
         .clipShape(RoundedRectangle(cornerRadius: DAWMenuLook.panelCorner, style: .continuous))
-        .shadow(color: SpatialLook.shade(palette), radius: 18, x: 0, y: 10)
         .background {
             // Esc closes (hardware keyboard). One per menu: only the first (or only) panel.
             if (depth ?? 0) == 0 {

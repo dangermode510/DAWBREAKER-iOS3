@@ -147,7 +147,6 @@ struct NoticePill: View {
         HStack(spacing: 9) {
             Circle().fill(Hardware.accent)
                 .frame(width: NoticePillSpec.lampSize, height: NoticePillSpec.lampSize)
-                .shadow(color: Hardware.accent.opacity(0.6), radius: 3)
             Text(message)
                 .font(Hardware.label(11)).kerning(1.1)
                 .foregroundStyle(Hardware.textPrimary)
@@ -158,7 +157,6 @@ struct NoticePill: View {
         .frame(height: NoticePillSpec.height)
         .background(Capsule().fill(Hardware.popover))
         .overlay(Capsule().strokeBorder(Hardware.textSecondary.opacity(0.18)))
-        .shadow(color: .black.opacity(0.28), radius: 14, y: 5)
         .frame(maxWidth: widest)
         .fixedSize(horizontal: false, vertical: true)
         // A new line while the pill is up: the words cross-fade and the width follows.

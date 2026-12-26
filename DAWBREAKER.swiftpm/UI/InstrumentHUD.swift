@@ -324,7 +324,6 @@ struct FaceHUDGlass: ViewModifier {
             .background(RoundedRectangle(cornerRadius: 14).fill(palette.panel.opacity(0.96)))
             .background(RoundedRectangle(cornerRadius: 14).fill(accent.opacity(0.12)))
             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(palette.textPrimary.opacity(0.22), lineWidth: 1))
-            .shadow(color: .black.opacity(0.5), radius: 16, y: 8)
     }
 }
 

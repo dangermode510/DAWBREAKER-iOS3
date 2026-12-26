@@ -354,13 +354,9 @@ struct LongFader: View {
                 // Cap
                 // Raised cap in the palette's control role; a bright index line marks the level.
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(
-                        LinearGradient(colors: [paletteWatch.controlTop, paletteWatch.controlBottom],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing)
-                            .shadow(.drop(color: .black.opacity(0.6), radius: 2, x: 1, y: 2))
-                    )
+                    .fill(paletteWatch.control)
                     .overlay(Rectangle().fill(paletteWatch.textPrimary).frame(height: 2).padding(.horizontal, 4))
-                    .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(LinearGradient(colors: [paletteWatch.highlight, Hardware.shade(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(paletteWatch.textSecondary.opacity(0.48), lineWidth: 1))
                     .frame(width: 26, height: capH)
                     .offset(y: travel * (1 - pos))
             }
@@ -620,8 +616,7 @@ struct KnobValueTag: View {
                 // The lifted tag's shade is part of its plate's fill (one pass). A .shadow here,
                 // even a clear one, drew every knob's tag off screen again on each redraw.
                 .background(RoundedRectangle(cornerRadius: size * 0.3)
-                    .fill(active ? AnyShapeStyle(Hardware.amber.shadow(.drop(color: .black.opacity(0.5), radius: 3, y: 2)))
-                                 : AnyShapeStyle(Color.black.opacity(0.78))))
+                    .fill(active ? Hardware.amber : Color.black.opacity(0.78)))
                 .fixedSize()
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)

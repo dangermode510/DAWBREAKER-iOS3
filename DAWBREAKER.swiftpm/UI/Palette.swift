@@ -641,16 +641,12 @@ struct PaletteModalCard<Content: View>: View {
                             // Keep even the clearer foot at the tested context-menu cover;
                             // the recap has small text directly on the glass, not on plates.
                             let cover = SpatialLook.contextMenuOpacity(palette)
-                            shape.fill(LinearGradient(colors: [palette.popover.opacity(min(1, cover + 0.03)),
-                                                               palette.popover.opacity(cover)],
-                                                      startPoint: .top, endPoint: .bottom))
-                                .overlay(shape.fill(SpatialLook.sheen(palette)).opacity(0.25))
+                            shape.fill(palette.popover.opacity(cover))
                         } else {
                             shape.fill(palette.popover)
                         }
                     }
                     .overlay(shape.strokeBorder(glass ? AnyShapeStyle(SpatialLook.rim(palette)) : AnyShapeStyle(palette.highlight)))
-                    .shadow(color: .black.opacity(0.55), radius: 14, y: 6)
                     .modalCardLift()
                     .position(bounds.center)
             }
@@ -921,35 +917,23 @@ enum PaletteSelfTest {
             for behind in [white, black, PaletteRGB(hex: 0xE0302A), PaletteRGB(hex: 0x00FF00),
                            PaletteRGB(hex: 0xFFFF00), PaletteRGB(hex: 0x0000FF)] {
                 let dimmed = behind.mixed(with: black, p.isLight ? 0.16 : 0.31)
-                for i in 0...20 {
-                    let y = Double(i) / 20
-                    let top = min(1, cover + 0.03)
-                    let frost = dimmed.mixed(with: p.popoverRGB, top + (cover - top) * y)
-                    let sheen = (p.isLight ? 0.30 : 0.07) * 0.25 * max(0, 1 - y / 0.35)
-                    let pane = frost.mixed(with: white, sheen)
-                    if PaletteRGB.contrast(p.textPrimaryRGB, pane) < 7
-                        || PaletteRGB.contrast(p.textSecondaryRGB, pane) < 4.5 {
-                        f.append("Palette \(p.id.name): mastery card text contrast"); break
-                    }
+                let pane = dimmed.mixed(with: p.popoverRGB, cover)
+                if PaletteRGB.contrast(p.textPrimaryRGB, pane) < 7
+                    || PaletteRGB.contrast(p.textSecondaryRGB, pane) < 4.5 {
+                    f.append("Palette \(p.id.name): mastery card text contrast")
                 }
             }
         }
-        // Spatial's shared background (2026-12-08): the backdrop under its thin frost, then a glass
-        // plate (a Library row, a track header, the search field). Checked near the backdrop's
-        // brightest corner, where the Library list starts (15 % and 20 % along the diagonal; the
-        // very corner is the card's title, large text).
+        // The flat workspace's panel alpha, over the uniform backdrop. Each label sits
+        // on its own glass plate; evaluate actual uniform colors rather than sampling a gradient.
         for id in PaletteID.allCases {
             for tone in AltTone.allCases {
                 var p = ColorPalette.make(id, tone: tone); p.spatial = true
                 let label = "\(id.name) \(tone.name) Spatial"
-                let lift: Double = tone == .white ? 0.72 : tone == .grey ? 0.45 : 0
-                let top = SpatialLook.lightBlueRGB.lighter(lift), mid = SpatialLook.midNavyRGB.lighter(lift)
-                for (along, secondary) in [(0.15, false), (0.20, true)] {
-                    let behind = top.mixed(with: mid, along / 0.55).mixed(with: p.canvasRGB, SpatialLook.veilOpacity(p))
-                    let plate = behind.mixed(with: p.panelRGB, SpatialLook.plateOpacity(p))
-                    if PaletteRGB.contrast(p.textPrimaryRGB, plate) < 7 { f.append("Palette \(label): primary text below 7:1 on a Library row") }
-                    if secondary && PaletteRGB.contrast(p.textSecondaryRGB, plate) < 4.5 { f.append("Palette \(label): secondary text below 4.5:1 on a Library row") }
-                }
+                let behind = SpatialLook.backdropRGB(p).mixed(with: p.canvasRGB, SpatialLook.veilOpacity(p))
+                let plate = behind.mixed(with: p.panelRGB, SpatialLook.plateOpacity(p))
+                if PaletteRGB.contrast(p.textPrimaryRGB, plate) < 7 { f.append("Palette \(label): primary text below 7:1 on a Library row") }
+                if PaletteRGB.contrast(p.textSecondaryRGB, plate) < 4.5 { f.append("Palette \(label): secondary text below 4.5:1 on a Library row") }
             }
         }
         // Faces never follow the tone: `face` is always the dark palette.

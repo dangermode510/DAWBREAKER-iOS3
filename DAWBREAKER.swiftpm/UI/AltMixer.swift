@@ -591,8 +591,8 @@ private struct AltMasterSection: View, Equatable {
                 .padding(.bottom, 4)
             }
             .padding(10)
-            .background(RoundedRectangle(cornerRadius: 12).fill(LinearGradient(colors: [Color.white.opacity(0.12), Color.black.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing)))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.18), lineWidth: 1).allowsHitTesting(false))
+            .background(RoundedRectangle(cornerRadius: 12).fill(paletteWatch.panel.opacity(paletteWatch.spatial ? SpatialLook.plateOpacity(paletteWatch) : 1)))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(paletteWatch.divider, lineWidth: 1).allowsHitTesting(false))
             Rectangle().fill(paletteWatch.divider).frame(height: 1)
             HStack(alignment: .top, spacing: 0) {
                 masterColumn

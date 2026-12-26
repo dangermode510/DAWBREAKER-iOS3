@@ -13,7 +13,6 @@ struct ShiftReadout: View {
     var body: some View {
         Text("SHIFT").font(.system(size: size, weight: .bold, design: .monospaced)).kerning(1)
             .foregroundStyle(live.shift ? lit : lit.opacity(0.12))
-            .shadow(color: live.shift ? lit.opacity(0.6) : .clear, radius: 3)
             .lineLimit(1).fixedSize()
             .accessibilityLabel("Shift")
             .accessibilityValue(live.shift ? "Down" : "Up")

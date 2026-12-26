@@ -302,7 +302,7 @@ struct DockFader: View {
             ZStack(alignment: .top) {
                 // Recessed inset (palette well), crisp flat scale ticks
                 RoundedRectangle(cornerRadius: 3)
-                    .fill(LinearGradient(colors: [Color.white.opacity(0.10), Color.black.opacity(0.16)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .fill(paletteWatch.well.opacity(0.72))
                     .frame(width: 30)
                     .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.shade(0.6)))
                 // Actual send dB marks, with unity at the top (the track's existing ticks stay).
@@ -324,8 +324,8 @@ struct DockFader: View {
                 Capsule().fill(Color.black.opacity(0.24)).frame(width: 5, height: max(0, h - 16)).padding(.top, 8)
                 // Cap
                 RoundedRectangle(cornerRadius: 9)
-                    .fill(LinearGradient(colors: [Color.white.opacity(0.32), Color.white.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+                    .fill(paletteWatch.control)
+                    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(paletteWatch.textSecondary.opacity(0.48), lineWidth: 1))
                     .overlay(Capsule().fill(paletteWatch.hud ? paletteWatch.accent : paletteWatch.textPrimary)
                         .frame(width: AltFader.capWidth * 0.56, height: paletteWatch.hud ? 2 : 3))
                     .frame(width: AltFader.capWidth, height: capH)

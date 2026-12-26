@@ -46,7 +46,6 @@ struct LibrarySearchField: View {
         let shape = RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous)
         if paletteWatch.spatial && !paletteWatch.solidGlass {
             shape.fill(paletteWatch.panel.opacity(SpatialLook.plateOpacity(paletteWatch)))
-                .overlay { shape.fill(SpatialLook.glow(paletteWatch)) }
                 .overlay { shape.strokeBorder(SpatialLook.rim(paletteWatch), lineWidth: 1) }
                 .allowsHitTesting(false)
         } else {

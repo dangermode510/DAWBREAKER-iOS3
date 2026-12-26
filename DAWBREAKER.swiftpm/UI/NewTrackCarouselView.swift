@@ -470,14 +470,13 @@ struct PluginIconTile: View {
                 }
             case .stock(let symbol, let accent):
                 ZStack {
-                    LinearGradient(colors: [accent, accent.opacity(0.62)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                        .background(Color.black)
+                    accent
                     VStack(spacing: size * 0.06) {
                         Image(systemName: symbol).font(.system(size: size * 0.38, weight: .semibold))
                         Text(name).font(.system(size: size * 0.12, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
                             .padding(.horizontal, size * 0.08)
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(VirtualKnobStyle.luminance(accent) > 0.53 ? SwitchInk.dark : Color.white)
                 }
             }
         }
@@ -494,8 +493,7 @@ struct LetterTile: View {
     var body: some View {
         let h = NewTrackCarousel.hue(name)
         ZStack {
-            LinearGradient(colors: [Color(hue: h, saturation: 0.52, brightness: 0.78), Color(hue: h, saturation: 0.62, brightness: 0.50)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            Color(hue: h, saturation: 0.74, brightness: 0.56)
             Text(NewTrackCarousel.initial(name)).font(.system(size: size * 0.48, weight: .bold, design: .rounded)).foregroundStyle(.white)
         }
         .frame(width: size, height: size)
@@ -547,25 +545,17 @@ enum NewTrackCarouselStyle {
     private static func cover(inset: Bool, strong: Bool) -> Double {
         let p = ColorPalette.current
         if p.solidGlass { return 1 }
-        if strong { return 0.76 }
+        if strong { return 1 }
         if p.spatial { return inset ? 0.20 : SpatialLook.plateOpacity(p) }
         return inset ? 0.56 : 0.76
     }
 
     private static func glass(_ fill: Color, corner: CGFloat, inset: Bool = false, selected: Bool = false, strong: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
+        let p = ColorPalette.current
         return shape.fill(fill.opacity(cover(inset: inset, strong: strong)))
             .overlay {
-                shape.fill(LinearGradient(colors: [Color.white.opacity(inset ? 0.025 : 0.12), .clear, Color.black.opacity(0.08)],
-                                          startPoint: .topLeading, endPoint: .bottomTrailing))
-            }
-            .overlay {
-                shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(inset ? 0.14 : 0.42),
-                                                           Color.white.opacity(0.05), Color.white.opacity(0.18)],
-                                                  startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8)
-            }
-            .overlay {
-                if selected { shape.strokeBorder(Hardware.accent, lineWidth: 1.8) }
+                shape.strokeBorder(selected ? p.accent : p.divider, lineWidth: selected ? 1.8 : 0.8)
             }
     }
 

@@ -1699,7 +1699,7 @@ private struct QSCuePad: View {
             Capsule().fill(mapped ? Color.green : Hardware.Face.textPrimary.opacity(0.75))
                 .frame(height: 2).padding(.horizontal, 8).padding(.bottom, 2)
         }
-        .scaleEffect(down ? 0.95 : 1)
+        .brightness(down ? -0.1 : 0)
         .animation(.easeOut(duration: 0.1), value: down)
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 0)
