@@ -79,10 +79,9 @@ struct RootView: View {
             let full = session.fullScreenDock
             HStack(spacing: 0) {
                 // Library and Inspector are two
-                // pages of ONE fixed-width slot, drawn as a rounded glass card. Switching pages
-                // slides the open one out to the left, then the other in from the left
-                // (`AnyTransition.slotPage`). Opening or closing the slot slides it in from the
-                // left edge and back out (UI/Motion.swift), its border with it.
+                // pages of ONE fixed-width slot, drawn as a rounded glass card. Switching
+                // pages crossfades in place without a queued slide or moving its border.
+                // Opening or closing the slot reveals it from the left (UI/Motion.swift).
                 if (session.browserOpen || session.inspectorOpen) && full == nil {
                     HStack(spacing: 0) {
                         ZStack {
@@ -197,8 +196,8 @@ struct RootView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // Side panels slide in from the left and back out; the Tracks area glides to make room.
-            .motion(.panel, open: session.browserOpen)
-            .motion(.panel, open: session.inspectorOpen)
+            // A tab swap does not animate the whole arrangement again.
+            .motion(.panel, open: session.browserOpen || session.inspectorOpen)
             .motion(.panel, open: session.faderDockOpen)
             // A tapped send's aux joins the Fader window: the window widens, the Tracks area glides.
             .motion(.panel, value: session.faderDockAuxID != nil)
@@ -241,8 +240,7 @@ struct RootView: View {
                 .ignoresSafeArea(.container, edges: .bottom)
                 .motion(.dock, value: session.playSurfaceOpen)
                 .motion(.dock, value: session.openDocks)
-                .motion(.panel, open: session.browserOpen)
-                .motion(.panel, open: session.inspectorOpen)
+                .motion(.panel, open: session.browserOpen || session.inspectorOpen)
                 .motion(.panel, open: session.faderDockOpen)
                 .motion(.panel, value: session.faderDockAuxID != nil)
                 .motion(.panel, value: session.fullScreenDock)
@@ -275,13 +273,15 @@ struct RootView: View {
         }
         .motion(.modal, open: session.instaMasterOpen)
         .overlay(alignment: .top) {
-            if let job = session.renderJob, job.background {
-                ExportProgressChip(job: job, cancel: { session.cancelRender() })
-                    .padding(.top, 8)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+            ZStack {
+                if let job = session.renderJob, job.background {
+                    ExportProgressChip(job: job, cancel: { session.cancelRender() })
+                        .padding(.top, 8)
+                        .transition(.directionalReveal(.top, distance: MotionSpec.menuDrop))
+                }
             }
+            .motion(.menu, open: session.renderJob?.background == true)
         }
-        .animation(.spring(response: 0.32, dampingFraction: 0.9), value: session.renderJob?.background == true)
         // Notices drop in from the top as one live pill (UI/NoticePill.swift); Learn MIDI keeps
         // its line up while it listens (⌘L ends it).
         .overlay(alignment: .top) {
@@ -292,12 +292,14 @@ struct RootView: View {
         // The tool pie: centred on the pointer when ⌥ is held or tapped, or where two fingers were held.
         // A transient popup: while it is open, a tap / click outside it closes it.
         .overlay {
-            if let b = session.toolBubble {
-                ToolPieLayer(bubble: b)
-                    .transition(.opacity.combined(with: .scale(scale: 0.85)))
+            ZStack {
+                if let b = session.toolBubble {
+                    ToolPieLayer(bubble: b)
+                        .transition(.opacity)
+                }
             }
+            .motion(.menu, open: session.toolBubble != nil)
         }
-        .animation(.easeOut(duration: 0.12), value: session.toolBubble)
         .background(ShortcutLayer(showSettings: $showSettings, showOpen: $showOpen))
         // The pointer takes the picked tool's shape (UI/ToolCursor.swift): a background view
         // that hooks the window's pointer, drawing nothing and taking no touches.
