@@ -96,6 +96,10 @@ struct PitchLineCorrector {
     /// many readings in a row there have been on this note.
     private var last1: Float = 0, last2: Float = 0, slope: Float = 0
     private var run = 0
+    // Hard tuning must recognise a short, steady new syllable without waiting for the
+    // 180 ms vibrato-centre history. Require a genuinely level plateau, not a vibrato peak.
+    private var fastNote = -1, fastCount = 0
+    private var fastLow: Float = 0, fastHigh: Float = 0
     /// Samples the sound waits before it is shifted (the MODE's look-ahead). Where the tracker's
     /// delay is longer (LIVE; low voices in LOW LATENCY) the pitch is predicted that far ahead from
     /// its slope, so a vibrato or a scoop is corrected where it is now, not where it was.
@@ -133,11 +137,14 @@ struct PitchLineCorrector {
 
     mutating func prepare(sampleRate: Double) {
         self.sampleRate = sampleRate
-        hopSize = max(1, Int((sampleRate * 256 / 48_000).rounded()))
+        tracker.minimumMeanSquare = 1e-7
+        tracker.fastAcquire = true
+        tracker.prepare(sampleRate: sampleRate)
+        // The tracker and corrector must share the EXACT analysis hop, including at
+        // 44.1/88.2/176.4 kHz; otherwise old readings are reused as fresh pitch decisions.
+        hopSize = tracker.inputHopSize
         holdHops = Int((0.05 * sampleRate / Double(hopSize)).rounded())
         relaxedHops = 0.12 * sampleRate / Double(hopSize)
-        tracker.minimumMeanSquare = 1e-7
-        tracker.prepare(sampleRate: sampleRate)
         reset()
     }
 
@@ -145,6 +152,7 @@ struct PitchLineCorrector {
         landing = false; offsetFrom = 0; offsetNow = 0; wobbleNow = 0
         tracker.reset(); hop = 0; correction = 0; sung = 0; target = -1; period = 0; centre = 0; voiced = false; held = 0
         restartCentre(0); silentHops = 0; run = 0; slope = 0
+        fastNote = -1; fastCount = 0; fastLow = 0; fastHigh = 0
     }
 
     private mutating func restartCentre(_ midi: Float) {
@@ -224,7 +232,7 @@ struct PitchLineCorrector {
         if tracker.hz > 0 {
             let midi = 69 + 12 * log2f(tracker.hz / 440)
             silentHops = 0
-            if !voiced { restartCentre(midi); voiced = true; held = 0 }
+            if !voiced { restartCentre(midi); voiced = true; held = 0; fastNote = -1; fastCount = 0 }
             // A new note: the voice has left the centre by more than a vibrato swings, two
             // decisions running; the centre starts again from it (until then the note is chosen
             // from the voice itself, so a new note is never pulled back to the last one).
@@ -242,6 +250,25 @@ struct PitchLineCorrector {
             let predicted = midi + max(-PitchLineCorrector.leadLimit, min(PitchLineCorrector.leadLimit, slope * lead))
             sung = midi
             period = Float(sampleRate) / tracker.hz
+            // At fast settings, a stable raw pitch on a different note should escape a
+            // long centre window quickly. Keep the normal vibrato-aware path whenever
+            // preservation is requested, and require a clear margin across the boundary.
+            let hard = landSeconds <= 0.005 && keepVibrato == 0 && humanize == 0 && flex == 0
+            let raw = midi - detune
+            let rawNote = PitchLineCorrector.nearest(raw, mask: mask)
+            if hard && target >= 0 && rawNote != target &&
+               abs(raw - Float(target)) - abs(raw - Float(rawNote)) > 0.24 && abs(midi - centre) > 0.33 {
+                if fastNote != rawNote || max(fastHigh, midi) - min(fastLow, midi) > 0.035 {
+                    fastNote = rawNote; fastCount = 1; fastLow = midi; fastHigh = midi
+                } else {
+                    fastCount += 1; fastLow = min(fastLow, midi); fastHigh = max(fastHigh, midi)
+                }
+                // Seven fresh readings span about 32 ms; a 5.5 Hz vibrato
+                // turning point cannot stay within 3.5 cents for that long.
+                if fastCount >= 7 {
+                    restartCentre(midi); addToCentre(midi); fastNote = -1; fastCount = 0
+                }
+            } else { fastNote = -1; fastCount = 0 }
             let chooseFrom = (leaving ? midi : centre) - detune
             var nearest = PitchLineCorrector.nearest(chooseFrom, mask: mask)
             // Hysteresis: a voice right between two notes stays on the one it was on until its
@@ -298,6 +325,7 @@ struct PitchLineCorrector {
             }
         } else {
             silentHops += 1
+            fastNote = -1; fastCount = 0
             sung = 0
             if silentHops <= holdHops && voiced {
                 // A short gap: hold the correction where it is.
@@ -363,6 +391,12 @@ struct PitchLineTracker {
     // PITCHLINE can follow quiet but clearly periodic vocal tails. Other processors retain
     // their established gate.
     var minimumMeanSquare: Float = 1e-5
+    // PITCHLINE can analyse the available recent samples before the whole 53 ms
+    // ring fills, without excluding any lag in the selected voice range.
+    var fastAcquire = false
+    // The independent output meter can run at a lower rate; the correction uses 1.
+    var analysisStride = 1
+    var inputHopSize: Int { PitchLineTracker.analysisHop * decimation * max(1, analysisStride) }
     /// The lags searched (a voice range narrows them: fewer octave mistakes, less work).
     private var lowLag = PitchLineTracker.minLag, highLag = PitchLineTracker.maxLag
     private var rangeHz: (low: Float, high: Float) = (40, 1200)
@@ -438,8 +472,10 @@ struct PitchLineTracker {
         ringPos += 1; if ringPos >= size { ringPos = 0 }
         if fill < size { fill += 1 }
         hop += 1
-        if hop >= PitchLineTracker.analysisHop && fill == size {
+        let needed = fastAcquire ? 2 * (highLag + 1 + 96) : size
+        if hop >= PitchLineTracker.analysisHop * max(1, analysisStride) {
             hop = 0
+            guard fill >= needed else { return }
             // Unroll the ring into the linear window once per hop.
             for i in 0..<size { var k = ringPos + i; if k >= size { k -= size }; window[i] = ring[k] }
             analyse()
@@ -449,7 +485,11 @@ struct PitchLineTracker {
     private mutating func noVoice() { hz = 0; confidence = 0; quietReadings += 1 }
 
     private mutating func analyse() {
-        let qn = coarseLen, minLag = lowLag, maxLag = highLag
+        let minLag = lowLag, maxLag = highLag
+        // Preserve the entire search range even with a cold ring. All compared
+        // samples are real; the unused zero-padded prefix never enters either pass.
+        let qn = fastAcquire ? min(coarseLen, fill / 2 - maxLag - 1) : coarseLen
+        guard qn >= 96 else { noVoice(); return }
         for j in 0..<(PitchLineTracker.windowSize / 2) { quarter[j] = (window[2 * j] + window[2 * j + 1]) * 0.5 }
         var energy: Float = 0
         for i in (PitchLineTracker.windowSize / 2 - qn)..<(PitchLineTracker.windowSize / 2) { energy += quarter[i] * quarter[i] }
@@ -500,7 +540,8 @@ struct PitchLineTracker {
         guard bestLag > 0 else { noVoice(); return }
         // Fine: the plain difference at half rate around twice the coarse lag (±3 samples, wider
         // when the minimum sits on an edge), then a parabola through the minimum and its neighbours.
-        let fn = 2 * coarseLen, fEnd = PitchLineTracker.windowSize - fn, top = fEnd - 1
+        let fn = 2 * qn, fEnd = PitchLineTracker.windowSize - fn
+        let top = min(fEnd - 1, fill - fn - 1)
         func fine(_ tau: Int) -> Float {
             window.withUnsafeBufferPointer { w in
                 var d: Float = 0
@@ -509,6 +550,7 @@ struct PitchLineTracker {
             }
         }
         var lo = max(2, 2 * bestLag - 3), hi = min(top, 2 * bestLag + 3)
+        guard lo <= hi else { noVoice(); return }
         var best = lo, bestD = fine(lo)
         var t = lo + 1
         while t <= hi {

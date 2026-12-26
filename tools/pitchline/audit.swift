@@ -372,6 +372,68 @@ func run() {
         require(heard >= 0 && heard < (v == 1 ? 20 : 32), "\(name) hears a new note in \(heard) ms")
     }
 
+    print("2a. Fast acquisition and independently measured wet output")
+    // A cold plug-in must start correcting a strongly periodic low/mid vocal without waiting
+    // for the full 53 ms ring; at 44.1 k the controller must use the same hop as the detector.
+    for sr in [44_100.0, 48_000.0, 96_000.0] {
+        var c = PitchLineCorrector()
+        c.prepare(sampleRate: sr); c.setRange(low: 90, high: 800); c.setSpeed(milliseconds: 0)
+        var landed = -1
+        for i in 0..<Int(sr * 0.12) {
+            let x = Float(0.35 * sin(2 * Double.pi * 215 * Double(i) / sr))
+            if c.push(x), c.target == 57 && abs(c.correction) > 0.25 && landed < 0 { landed = i }
+        }
+        let ms = 1000 * Double(landed) / sr
+        report("Cold 215 Hz vocal, \(Int(sr)) Hz: first correction", "\(f(ms)) ms")
+        require(landed >= 0 && ms < 45 && c.hopSize == c.tracker.inputHopSize,
+                "fast pitch acquisition / hop sync at \(sr): \(ms) ms")
+    }
+    // A compressed note step is less than the normal 0.6-semitone centre reset;
+    // hard tune should still lock it promptly, without confusing vibrato for a new note.
+    do {
+        var c = PitchLineCorrector()
+        c.prepare(sampleRate: rate); c.setRange(low: 90, high: 800); c.setSpeed(milliseconds: 0)
+        var phase = 0.0, landed = -1
+        let start = Int(rate * 0.4)
+        for i in 0..<Int(rate * 0.65) {
+            let note = i < start ? 69.40 : 69.95
+            phase += 2 * Double.pi * 440 * pow(2, (note - 69) / 12) / rate
+            if c.push(Float(0.35 * sin(phase))), i >= start, c.target == 70, landed < 0 { landed = i }
+        }
+        let ms = 1000 * Double(landed - start) / rate
+        report("Hard tune, compressed semitone transition", "\(f(ms)) ms")
+        require(landed >= start && ms < 80, "hard tune held previous note for \(ms) ms")
+    }
+    do {
+        let sample = (0..<Int(rate * 0.8)).map { Float(0.35 * sin(2 * Double.pi * 215 * Double($0) / rate)) }
+        let d = PitchLineDSP()
+        let processed = runEffect(d, ["pitchline.scale": chromatic, "pitchline.songkey": 0, "pitchline.range": 1,
+                                      "pitchline.speed": 0, "pitchline.amount": 100, "pitchline.mix": 100], sample)
+        let meters = UnsafeMutablePointer<Float>.allocate(capacity: KitMailbox.meterCount)
+        meters.initialize(repeating: 0, count: KitMailbox.meterCount)
+        defer { meters.deallocate() }
+        let l = UnsafeMutablePointer<Float>.allocate(capacity: block), r = UnsafeMutablePointer<Float>.allocate(capacity: block)
+        defer { l.deallocate(); r.deallocate() }
+        // First feed the final corrected signal, then an entirely dry signal (simulating a
+        // rack mix/bypass). The output meter must follow the actual waveform in both cases.
+        func measure(_ x: [Float]) -> Float {
+            var i = 0
+            while i < x.count {
+                let n = min(block, x.count - i)
+                for j in 0..<n { l[j] = x[i+j]; r[j] = x[i+j] }
+                d.observeOutput(StereoBlock(left: l, right: r, frames: n), meters: meters)
+                i += n
+            }
+            return meters[PitchLine.Meter.outputPitch]
+        }
+        let wetPitch = measure(processed), dryPitch = measure(sample)
+        report("Actual output meter: wet vs dry A3", "\(f(Double(wetPitch), 3)) / \(f(Double(dryPitch), 3)) MIDI")
+        require(abs(wetPitch - 57) < 0.1 && abs(dryPitch - 57.0) > 0.25,
+                "output meter must read audio, not the target: wet \(wetPitch), dry \(dryPitch)")
+        require(abs(toneHz(processed, from: 0.4, to: 0.78) - 220) < 1,
+                "hard tune final waveform did not reach 220 Hz")
+    }
+
     print("2. Snapping: the corrected voice against the scale (C major), SPEED 0 / 20 ms")
     for mode in modes {
         for speed in [0.0, 20.0] {
