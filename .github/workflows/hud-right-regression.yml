@@ -1,0 +1,18 @@
+name: HUD right expansion regression
+on:
+  push:
+    branches: [right-hud-clean-windows]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  hud:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - run: sh tools/nativefaces/check.sh
+      - run: sh tools/uicalls/check.sh
+      - run: swiftc -frontend -parse DAWBREAKER.swiftpm/Editors/NoteHUD.swift DAWBREAKER.swiftpm/Editors/TuneNoteEditorView.swift DAWBREAKER.swiftpm/UI/InstrumentHUD.swift
