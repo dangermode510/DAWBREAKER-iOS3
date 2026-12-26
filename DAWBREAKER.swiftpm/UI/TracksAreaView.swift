@@ -686,11 +686,11 @@ struct TracksAreaView: View {
             ArrangeLive(scroll: scroll) { live in
                 SongEndShade(drag: session.loopDrag, map: live, bars: songBars, beatsPerBar: metre, width: size.width, height: size.height)
             }
-            ArrangeLive(scroll: scroll) { live in PlayheadView(map: live, width: size.width, height: size.height) }
-            // The Song End flag in the bar-number row, over the playhead so it can always be grabbed.
+            ArrangeLive(scroll: scroll) { live in PlayheadView(map: live, width: size.width, height: size.height, rulerHeight: barRuler, lanesTop: rulerHeight(fit)) }
+            // The Song End flag in the scrub strip, over the playhead so it can always be grabbed.
             ArrangeLive(scroll: scroll) { live in
                 SongEndFlag(drag: session.loopDrag, map: live, bars: songBars, beatsPerBar: metre,
-                            rowTop: barRuler * 0.5, rowHeight: barRuler * 0.5, width: size.width)
+                            rowTop: RulerView.scrubTop(for: barRuler), rowHeight: barRuler - RulerView.scrubTop(for: barRuler), width: size.width)
             }
             ArrangeFollower(visibleBeats: visibleBeats)
             // Two-finger scroll and pinch zoom sit over everything but take no single touches.
