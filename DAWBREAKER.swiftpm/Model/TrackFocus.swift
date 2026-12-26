@@ -190,23 +190,27 @@ struct HeaderFocusScroll: Equatable {
     }
 }
 
-/// How the Tracks area fits the height the open windows leave it: however
-/// many windows stack up, the focused track stays in view.
+/// How the Tracks area fits the height the open windows leave it. This is a viewport policy,
+/// never a selection policy: all rows use the same limit, so selecting a visible header cannot
+/// resize a row or shift the rows and clips below it.
 ///
-///   full      the focused row fits under the function buttons and the ruler as it is.
-///   shrunk    it does not, but at least `keepBarsLane` of it does: everything stays, and the
-///             focused row (header and lane) shrinks to the room left.
+///   full      the shared project lane height fits under the function buttons and ruler.
+///   shrunk    it does not, but at least `keepBarsLane` fits: the bars stay and every drawn
+///             header/lane uses the same available height.
 ///   strip     less room than that: the function buttons step aside, the ruler slims to
-///             `stripRuler`, Label Punch's ruler hides, and the focused row takes the rest
-///             (never under `minimumLane`). The area is then one track tall and its icon opens
-///             Select Track.
+///             `stripRuler`, Label Punch's ruler hides, and every row uses the available height
+///             (never under `minimumLane`). Select Track can still reveal another row.
 ///
-/// Only the drawn height changes; the track keeps its own lane height for when there is room.
+/// Only the drawn heights change; the shared project height is retained for a larger viewport.
 struct TracksAreaFit: Equatable {
     /// Function buttons and the punch ruler hidden, slim ruler.
     var strip = false
-    /// The focused lane's drawn height while it is shrunk (nil: its own height).
-    var focusLane: Double? = nil
+    /// A common upper bound for drawn lanes (nil: their saved height).
+    var laneLimit: Double? = nil
+
+    func drawnLaneHeight(_ saved: Double) -> Double {
+        laneLimit.map { min(saved, $0) } ?? saved
+    }
 
     static let full = TracksAreaFit()
 
@@ -215,22 +219,22 @@ struct TracksAreaFit: Equatable {
     var headersStepFocus: Bool { self != .full }
     static let stripRuler = 28.0
     static let minimumLane = LaneHeights.minHeight
-    /// The least focused lane worth keeping the function buttons and the full ruler for.
+    /// The least lane worth keeping the function buttons and the full ruler for.
     static let keepBarsLane = 44.0
     /// The Tracks area's least height: the strip (ruler and one shortest row, with its 2 pt gap)
     /// plus 2 pt to spare.
     static let minimumArea = stripRuler + minimumLane + 4
 
     /// `area`: the Tracks area's height; `bars`: function buttons + ruler as they show in full;
-    /// `lane`: the focused track's lane (nil: no focused track among the rows, nothing to keep);
+    /// `lane`: the project's shared row height (nil: no visible tracks or master);
     /// `extra`: what goes with each row besides the lane (the 2 pt gap, the automation lane).
     static func fit(area: Double, bars: Double, lane: Double?, extra: Double) -> TracksAreaFit {
         guard let lane, area > 0 else { return .full }
         let room = area - bars - extra
         if room >= lane { return .full }
-        if room >= keepBarsLane { return TracksAreaFit(strip: false, focusLane: room) }
+        if room >= keepBarsLane { return TracksAreaFit(strip: false, laneLimit: room) }
         let stripRoom = area - stripRuler - extra
         let drawn = min(lane, max(minimumLane, stripRoom))
-        return TracksAreaFit(strip: true, focusLane: drawn < lane ? drawn : nil)
+        return TracksAreaFit(strip: true, laneLimit: drawn < lane ? drawn : nil)
     }
 }
