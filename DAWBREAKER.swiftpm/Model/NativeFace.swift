@@ -81,6 +81,10 @@ struct FaceScene {
     var localKeys: [(CGRect, Int)] = []
     /// Graph-local on/off parameters (same undo events as HUD toggles).
     var toggleKeys: [(CGRect, String)] = []
+    /// Persistent controls in a dedicated face. They share the shell's normal drag, menu,
+    /// automation, accessibility and undo paths; no contextual selection is required.
+    var controlKeys: [(CGRect, FaceCtl)] = []
+    var choiceKeys: [(CGRect, String)] = []
     /// Independently draggable marks in a graph (not EQ gain/frequency nodes).
     var graphHandles: [FaceGraphHandle] = []
     /// The suite's HUD card: the host keeps the scope's picture off it.
@@ -660,6 +664,8 @@ final class NativeFaceEngine {
         graphHandles = s.graphHandles
         for (r, code) in s.localKeys { hits.append((r, .local(code))) }
         for (r, id) in s.toggleKeys where p.has(id) { hits.append((r, .foot(.toggle(id, p.label(id))))) }
+        for (r, ctl) in s.controlKeys where p.has(ctl.id) { hits.append((r, .ctl(ctl))) }
+        for (r, id) in s.choiceKeys where p.has(id) { hits.append((r, .chip(id))) }
         if let at = pendingPick {
             pendingPick = nil
             if let i = nodes.indices.min(by: { dist(nodes[$0].at, at) < dist(nodes[$1].at, at) }), dist(nodes[i].at, at) <= 40 * k {
