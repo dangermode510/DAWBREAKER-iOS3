@@ -65,8 +65,10 @@ struct PlaySurfaceLayer: View {
                     .tourSpot(.playSurfaceWindow)
                     .windowShade(corner: 10)
                 }
+                .transition(.floatingWindow)
             }
         }
+        .motion(.window, open: session.playSurfaceOpen && !session.popUpsHidden)
     }
 }
 
