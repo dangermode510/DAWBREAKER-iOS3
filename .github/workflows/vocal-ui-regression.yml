@@ -1,0 +1,42 @@
+name: Vocal DSP and flat Spatial regression
+on:
+  push:
+    branches: [vocal-cleanup-flat-spatial]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dsp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: [hush, formant, pitchline]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify Swift compiler
+        run: swiftc --version
+      - name: Measure actual vocal DSP
+        run: sh tools/${{ matrix.plugin }}/check.sh
+  ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify Swift compiler
+        run: swiftc --version
+      - name: Check UI wiring and fit
+        run: |
+          sh tools/uicalls/check.sh
+          sh tools/projectsflat/check.sh
+          sh tools/newtape/check.sh
+          sh tools/projectrename/check.sh
+          sh tools/modalfit/check.sh
+          sh tools/theme/check.sh
+          sh tools/stockhybrid/check.sh
+          sh tools/nativefaces/check.sh

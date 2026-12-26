@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Source wiring + independent sRGB alpha/contrast checks for flat Spatial controls.
+
+This is not an iPad render or a SwiftUI typecheck. Parse numeric values from the source
+palette and opacity table, rather than comparing only a hypothetical design.
+"""
+from pathlib import Path
+import re
+
+app = Path(__file__).resolve().parents[2] / 'DAWBREAKER.swiftpm'
+ui = app / 'UI'
+checks = 0
+fails = []
+
+def check(c, label):
+    global checks
+    checks += 1
+    if not c:
+        fails.append(label)
+
+def source(name):
+    return (ui / name).read_text()
+
+def section(s, start, end):
+    return s.split(start, 1)[1].split(end, 1)[0]
+
+def active_code(s):
+    return '\n'.join(l.split('//', 1)[0] for l in s.splitlines())
+
+spatial = source('SpatialShell.swift')
+neu = source('Neumorphism.swift')
+palette = source('Palette.swift')
+
+check('static func backdropRGB(_ p: ColorPalette) -> PaletteRGB { p.canvasRGB }' in spatial,
+      'static backdrop must follow the palette canvas, not a blue lighting effect')
+check('Color(hue: hue, saturation:' in spatial and 'CustomBackdrop' in spatial,
+      'saved custom hue remains available')
+check('colors: [fill.opacity(opacity), fill.opacity(opacity)]' in spatial,
+      'frost cover must be uniform over the whole shape')
+check(spatial.count('colors: [edge, edge]') == 2, 'flat normal and increased-contrast rims')
+for name, body in [
+    ('SpatialGlass', section(spatial, 'struct SpatialGlass', 'struct SpatialBar')),
+    ('SpatialBar', section(spatial, 'struct SpatialBar', 'struct ShellBackdrop')),
+    ('Precision controls', section(neu, 'private var vector: some View', 'struct NeuBar')),
+    ('main fader', section(source('AltShell.swift'), 'struct AltFader: View', '\n}\n')),
+    ('dock fader', section(source('FaderDock.swift'), 'struct DockFader: View', '\n}\n')),
+    ('track power', section(source('TrackPowerLight.swift'), 'struct TrackPowerLight: View', '\n}\n')),
+    ('modern knob', section(source('SpatialFX.swift'), 'struct SpatialFXKnobArt: View', 'struct SpatialFXDial')),
+    ('modern fallback', source('StockFaceHybrid.swift')),
+    ('new track carousel style', section(source('NewTrackCarouselView.swift'), 'enum NewTrackCarouselStyle', '\n}\n')),
+    ('stock hot-cue pad', section(source('QuickSamplerFace.swift'), 'private var pressGate = PressGate()', '\n}\n')),
+]:
+    code = active_code(body)
+    check(not re.search(r'\.shadow\(|RadialGradient\(|AngularGradient\(|\.blur\(', code),
+          f'{name}: no visual depth')
+    check(not re.search(r'gradient.*startPoint', code.replace('LinearGradient(colors: [edge, edge], startPoint: .top, endPoint: .bottom)', ''), re.I), f'{name}: no directional fill')
+press = section(source('AltShell.swift'), 'struct ShellKeyPress: ButtonStyle', 'extension View')
+check('.brightness(down ? Self.darken : 0)' in press and '.scaleEffect' not in press,
+      'flat press feedback retains size')
+check('reduceMotion ? nil' in press, 'reduce motion remains honored')
+check('paletteWatch.hud && !onFace' in neu and 'paletteWatch.spatial && !onFace' in neu and 'soft\n' in neu,
+      'explicit hardware faces retain their own separate treatment')
+check('let shade = p.spatial ? 0 : opacity' in spatial, 'Spatial window separation without cast depth')
+check('tint.opacity(region.muted || heldQuiet ? 0.16 : 1)' in source('TracksRegionView.swift'),
+      'flat solid active clip color; quiet clips retain opacity')
+check('shape.fill(palette.popover.opacity(cover))' in palette, 'modal uses tested uniform cover')
+check('shape.strokeBorder' in palette, 'modal retains visible edge')
+check('if p.strongEdges {' in spatial, 'separate strong contrast rim')
+
+# A compact parser for the deliberately literal PaletteRGB role table.
+def rgb(h):
+    x = int(h, 16)
+    return tuple(((x >> shift) & 255) / 255 for shift in (16, 8, 0))
+
+def mix(a,b,alpha):
+    return tuple((1-alpha)*x + alpha*y for x,y in zip(a,b))
+
+def lum(c):
+    def linear(x): return x/12.92 if x <= .04045 else ((x+.055)/1.055)**2.4
+    return sum(x*y for x,y in zip(map(linear,c),(.2126,.7152,.0722)))
+
+def contrast(a,b):
+    hi,lo = sorted((lum(a),lum(b)),reverse=True)
+    return (hi+.05)/(lo+.05)
+
+def roles(line):
+    return {k: rgb(v) for k,v in re.findall(r'(\w+RGB):\s*\.init\(hex:\s*(0x[\dA-Fa-f]+)\)', line)}
+
+def opacity(name, id, light):
+    # Each getter's exact Swift table. Translate its ternaries directly to test values,
+    # guarded against source changes so a future different cover isn't silently ignored.
+    body = section(spatial, 'static func '+name+'(', '\n    }') if name == 'paneOpacity' else spatial.split('static func '+name+'(',1)[1].split('\n',1)[0]
+    check('p.solidGlass ? 1 :' in body, f'{name}: accessibility solid fallback')
+    tables = {
+        'paneOpacity': ('p.id == .graphite ? 0.76 : 0.60', .60 if light or id != 'graphite' else .76),
+        'windowOpacity': ('p.isLight ? 0.56 : 0.58', .56 if light else .58),
+        'plateOpacity': ('p.isLight ? 0.30 : p.id == .graphite ? 0.48 : 0.42', .30 if light else .48 if id == 'graphite' else .42),
+        'contextMenuOpacity': ('p.isLight ? 0.84 : p.id == .graphite ? 0.95 : 0.90', .84 if light else .95 if id == 'graphite' else .90)
+    }
+    rule, cover = tables[name]
+    check(rule in body, f'{name}: contrast regression follows actual cover')
+    return cover
+
+dark = section(palette, 'static func make(_ id: PaletteID) -> ColorPalette', 'static let all:')
+baseRoles = {}
+for id, area in re.findall(r'case \.(\w+):\s*(.*?)(?=\n        case \.|\n        \})', dark, re.S):
+    baseRoles[id] = roles(area)
+check(set(baseRoles) == {'studioBlack','graphite','midnightBlue','red'}, 'all four source palettes parsed')
+light = section(palette, 'static func make(_ id: PaletteID, tone:', 'static func shell(')
+lightRoles = {t: roles(section(light, 'case .'+t+':','case .grey:') if t == 'white' else light.split('case .grey:',1)[1])
+              for t in ('white','grey')}
+darkPrimary = rgb(re.search(r'darkTextPrimaryRGB = PaletteRGB\(hex: (0x[\dA-Fa-f]+)',palette).group(1))
+darkSecondary = rgb(re.search(r'darkTextSecondaryRGB = PaletteRGB\(hex: (0x[\dA-Fa-f]+)',palette).group(1))
+black,white = rgb('0x000000'),rgb('0xFFFFFF')
+minima = {'key': 100, 'panel primary': 100, 'panel secondary': 100, 'list primary': 100, 'list secondary': 100, 'modal primary': 100, 'modal secondary': 100}
+
+def verify(a,b,target,label,kind):
+    c = contrast(a,b)
+    minima[kind] = min(minima[kind],c)
+    check(c >= target, f'{label}, {kind}: {c:.2f}:1 below {target}:1')
+
+for id,base in baseRoles.items():
+    for tone in ('dark','grey','white'):
+        light = tone != 'dark'
+        p = lightRoles[tone] if light else base
+        name = f'{id}/{tone}'
+        primary = p.get('textPrimaryRGB',darkPrimary)
+        secondary = p.get('textSecondaryRGB',darkSecondary)
+        pane = opacity('paneOpacity',id,light)
+        window = opacity('windowOpacity',id,light)
+        plate = opacity('plateOpacity',id,light)
+        menu = opacity('contextMenuOpacity',id,light)
+        for behind in (black, white, rgb('0xE0302A'), rgb('0x00FF00'), rgb('0x0000FF')):
+            win = mix(behind,p['popoverRGB'],window)
+            panel = mix(win,p['panelRGB'],pane)
+            key = mix(win,p['controlRGB'],pane)
+            verify(primary,panel,7,name,'panel primary')
+            verify(secondary,panel,4.5,name,'panel secondary')
+            verify(primary,key,4.5,name,'key')
+            dim = mix(behind,black,.16 if light else .31)
+            modal = mix(dim,p['popoverRGB'],menu)
+            verify(primary,modal,7,name,'modal primary')
+            verify(secondary,modal,4.5,name,'modal secondary')
+        listBg = mix(p['canvasRGB'],p['panelRGB'],plate)
+        verify(primary,listBg,7,name,'list primary')
+        verify(secondary,listBg,4.5,name,'list secondary')
+
+for f in fails: print('FAIL:',f)
+print(f'Flat UI: {checks-len(fails)}/{checks} source and contrast checks passed')
+print('Minimum WCAG contrast:', ', '.join(f'{k}={v:.2f}:1' for k,v in minima.items()))
+raise SystemExit(bool(fails))

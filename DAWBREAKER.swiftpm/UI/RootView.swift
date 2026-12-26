@@ -658,7 +658,6 @@ struct DockBarFill: View {
         let p = palette
         if p.spatial && !p.solidGlass {
             Rectangle().fill(p.panel.opacity(SpatialLook.plateOpacity(p)))
-                .overlay { Rectangle().fill(SpatialLook.sheen(p)) }
                 .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(p.isLight ? 0.70 : 0.16)).frame(height: 1) }
         } else {
             p.canvas
@@ -936,7 +935,6 @@ struct ExportProgressChip: View {
         .frame(height: 44)
         .background(RoundedRectangle(cornerRadius: 12).fill(Hardware.popover))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Hardware.textSecondary.opacity(0.18)))
-        .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
         .accessibilityElement(children: .contain)
     }
 }

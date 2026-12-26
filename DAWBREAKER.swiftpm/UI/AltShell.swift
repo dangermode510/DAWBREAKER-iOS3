@@ -86,22 +86,16 @@ enum AltMeterScale {
 
 // MARK: - Shared pieces
 
-/// A shell key's press, in the Spatial and Precision Dark layouts: the key sinks the moment it is
-/// touched (0.96 scale, a touch darker) and lifts back when let go, so every press shows at once.
-/// Transform and brightness only, no relayout; Reduce Motion keeps just the darkening. Use `.shellKeyPress()` in place of `.buttonStyle(.plain)` on a button
-/// whose label is a key (`AltKeyFace`, `.neuKey`).
+/// Flat press feedback: a quick ink change, no scale, elevation or movement.
 struct ShellKeyPress: ButtonStyle {
-    static let sunk: CGFloat = 0.96
-    static let darken = -0.06
+    static let darken = -0.10
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         let down = configuration.isPressed
         configuration.label
-            .scaleEffect(down && !reduceMotion ? Self.sunk : 1)
             .brightness(down ? Self.darken : 0)
-            // Down at once, up with a short critically damped settle (no bounce on a tap).
-            .animation(down ? .easeOut(duration: 0.06) : .spring(response: 0.22, dampingFraction: 1), value: down)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: down)
     }
 }
 
@@ -1104,8 +1098,8 @@ struct AltFader: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .padding(.bottom, 6)
                 }
-                RoundedRectangle(cornerRadius: 9).fill(LinearGradient(colors: [Color.white.opacity(0.32), Color.white.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+                RoundedRectangle(cornerRadius: 9).fill(paletteWatch.control)
+                    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(paletteWatch.textSecondary.opacity(0.48), lineWidth: 1))
                     .overlay(Capsule().fill(hud ? paletteWatch.accent : paletteWatch.textPrimary).frame(width: AltFader.capWidth * 0.56, height: hud ? 2 : 3))
                     .frame(width: AltFader.capWidth, height: AltFader.capHeight)
                     .offset(y: travel * (1 - pos))

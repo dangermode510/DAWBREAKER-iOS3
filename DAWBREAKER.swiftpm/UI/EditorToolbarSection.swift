@@ -248,13 +248,12 @@ private struct ToolbarSectionSlide: ViewModifier {
         let isLifted = box.lifted == id
         let raised = isLifted && box.raised
         content
-            .background {
+            .overlay {
                 if raised {
-                    RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.35)).blur(radius: 8).offset(y: 3)
+                    RoundedRectangle(cornerRadius: 8).strokeBorder(Hardware.accent, lineWidth: 1.5)
                         .allowsHitTesting(false)
                 }
             }
-            .scaleEffect(raised ? 1.04 : 1)
             .offset(x: CGFloat(isLifted ? box.liftedOffset : box.shifts[id] ?? 0))
             .zIndex(isLifted ? 30 : 0)
     }
@@ -278,8 +277,8 @@ private struct ToolbarSectionHeader<Face: View>: View {
             onTap()
         } label: {
             face()
-                // Pressed: a small give under the finger before the hold lands.
-                .scaleEffect(pressing && !held ? 0.97 : 1)
+                // Pressed: flat ink feedback before the hold lands.
+                .brightness(pressing && !held ? -0.1 : 0)
                 .animation(.easeOut(duration: 0.12), value: pressing)
         }
         .buttonStyle(.plain)

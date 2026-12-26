@@ -93,9 +93,10 @@ extension Session {
     /// live correction; the notes are edited on the NOTES page).
     func hasNotesBarKey(_ instanceID: UUID) -> Bool { hasNotesPage(instanceID) }
 
-    /// PITCHLINE opens its real note editor by default; TUNE keeps its established face default.
+    /// Both plug-ins open their direct effect face by default. NOTES is a separate,
+    /// explicitly requested editor; the choice is per window/slot, never a DSP parameter.
     func showsTuneNotes(_ instanceID: UUID) -> Bool {
-        tuneNotesPages.contains(instanceID) != isPitchLine(instanceID)
+        tuneNotesPages.contains(instanceID)
     }
 
     /// NOTES ⇄ FACE on the plug-in window.

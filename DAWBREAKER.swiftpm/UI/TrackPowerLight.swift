@@ -6,7 +6,7 @@ import SwiftUI
 // A round soft key with the power glyph: a green lamp while the track is on, a dark unlit key
 // while it is off. Tap = Session.toggleTrackPower (every selected track when pressed inside a
 // multi-selection). NeuCircle follows the theme.
-// The lamp's glow is drawn in its own fill (a radial gradient), never a .shadow modifier.
+// The lamp and glyph use flat colors, with an even outline and no directional lighting.
 
 struct TrackPowerLight: View {
     @PaletteWatch() private var palette: ColorPalette
@@ -23,16 +23,13 @@ struct TrackPowerLight: View {
         Button { session.toggleTrackPower(trackID) } label: {
             ZStack {
                 if on {
-                    NeuCircle(style: .inset, fill: TrackPowerLight.lamp, depth: 1.2)
-                    Circle().fill(RadialGradient(colors: [Color.white.opacity(0.45), TrackPowerLight.lamp.opacity(0)],
-                                                 center: .center, startRadius: 0, endRadius: size * 0.5))
-                        .padding(size * 0.12)
+                    NeuCircle(style: .lit, fill: TrackPowerLight.lamp, depth: 1.2)
                 } else {
                     NeuCircle(style: .raised, fill: palette.control, depth: 1.2)
                 }
                 Image(systemName: "power")
                     .font(.system(size: size * 0.46, weight: .bold))
-                    .foregroundStyle(on ? Color.white : palette.textPrimary.opacity(0.6))
+                    .foregroundStyle(on ? SwitchInk.dark : palette.textPrimary.opacity(0.6))
             }
             .frame(width: size, height: size)
             .contentShape(Circle())

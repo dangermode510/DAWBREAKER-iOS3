@@ -98,9 +98,8 @@ struct InstaMasterWindow: View {
                 .padding(.horizontal, 18).padding(.vertical, 12)
                 .frame(width: bounds.cardWidth)
                 .frame(maxHeight: bounds.cardHeight)
-                .background(RoundedRectangle(cornerRadius: 10).fill(palette.popover))
+                .background(RoundedRectangle(cornerRadius: 10).fill(palette.popover.opacity(SpatialLook.contextMenuOpacity(palette))))
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.highlight))
-                .shadow(color: .black.opacity(0.45), radius: 12, y: 5)
                 .padding(.top, min(10, bounds.available.height * 0.04))
                 .frame(height: bounds.available.height, alignment: .top)
                 .position(bounds.center)
@@ -289,7 +288,6 @@ struct InstaMasterTile: View {
     let current: Bool
     /// The place for the plug-in being decided: dashed outline, no fill.
     var pending = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let card = size == .card
@@ -305,8 +303,6 @@ struct InstaMasterTile: View {
         .background(RoundedRectangle(cornerRadius: 8).fill(pending ? Color.clear : lit ? Hardware.wash(0.08) : Hardware.shade(0.06)))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(current ? Hardware.accent : Hardware.hairline,
                                                                 style: StrokeStyle(lineWidth: current ? 1.5 : 1, dash: pending ? [4, 3] : [])))
-        .scaleEffect(current && !reduceMotion ? 1.06 : 1)
-        .shadow(color: current ? Hardware.accent.opacity(0.35) : .clear, radius: 8)
     }
 }
 

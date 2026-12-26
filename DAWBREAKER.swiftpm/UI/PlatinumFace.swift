@@ -791,8 +791,7 @@ struct PlatinumDial: View {
             // Cap and pointer: one piece.
             ZStack {
                 Circle()
-                    .fill(RadialGradient(colors: [palette.controlTop, palette.control, palette.controlBottom],
-                                         center: .center, startRadius: 0, endRadius: capD * 0.55))
+                    .fill(palette.control)
                 Circle()
                     .strokeBorder(palette.textPrimary.opacity(0.16), lineWidth: 1)
                 Capsule()
@@ -801,7 +800,6 @@ struct PlatinumDial: View {
                     .offset(y: -capD * 0.27)
             }
             .frame(width: capD, height: capD)
-            .shadow(color: palette.backdrop.opacity(0.6), radius: 2.5, y: 1.5)
             .rotationEffect(.degrees(KnobTurn.angle(normalized)))
             .overlay(Circle().strokeBorder(turning ? accent : Color.clear, lineWidth: 1.4).frame(width: capD, height: capD))
         }

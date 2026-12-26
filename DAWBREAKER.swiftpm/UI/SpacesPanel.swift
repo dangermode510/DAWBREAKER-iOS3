@@ -572,7 +572,6 @@ private struct SpacesHUD: View {
         .background(RoundedRectangle(cornerRadius: 14).fill(palette.panel.opacity(0.96)))
         .background(RoundedRectangle(cornerRadius: 14).fill(accent.opacity(0.10)))
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
-        .shadow(color: .black.opacity(0.55), radius: 16, y: 8)
     }
 }
 

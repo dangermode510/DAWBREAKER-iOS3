@@ -35,16 +35,16 @@ struct SpatialFXTint {
 
     var color: Color { Color(red: red, green: green, blue: blue) }
 
-    static let ice = SpatialFXTint(0xA3C4D4)
-    static let amber = SpatialFXTint(0xD9AB63)
-    static let brick = SpatialFXTint(0xD27A62)
-    static let sage = SpatialFXTint(0xA5BD93)
+    static let ice = SpatialFXTint(0x33BCEB)
+    static let amber = SpatialFXTint(0xFFAA33)
+    static let brick = SpatialFXTint(0xF07145)
+    static let sage = SpatialFXTint(0x70D34B)
     static let pewter = SpatialFXTint(0xCDD2DA)
-    static let teal = SpatialFXTint(0x8BB8AE)
-    static let sand = SpatialFXTint(0xD8C08A)
-    static let copper = SpatialFXTint(0xCF9A70)
-    static let slate = SpatialFXTint(0x93ABC6)
-    static let leaf = SpatialFXTint(0x93C487)
+    static let teal = SpatialFXTint(0x27C9AC)
+    static let sand = SpatialFXTint(0xE9B937)
+    static let copper = SpatialFXTint(0xF29145)
+    static let slate = SpatialFXTint(0x538FEF)
+    static let leaf = SpatialFXTint(0x65D743)
     static let red = SpatialFXTint(0xE0483F)
 }
 
@@ -212,11 +212,6 @@ struct SpatialFXKnobArt: View {
     let accent: Color
     let turning: Bool
 
-    private static let metal: [Color] = [
-        StockHybrid.tone(0x30343A), StockHybrid.tone(0x7B828B), StockHybrid.tone(0x34383E), StockHybrid.tone(0x1F2226),
-        StockHybrid.tone(0x5A6068), StockHybrid.tone(0x2A2D32), StockHybrid.tone(0x767D86), StockHybrid.tone(0x30343A)
-    ]
-
     var body: some View {
         let ring: CGFloat = max(2, diameter * 0.05)
         let arc: CGFloat = diameter * 0.8
@@ -232,19 +227,12 @@ struct SpatialFXKnobArt: View {
                 .stroke(accent, style: StrokeStyle(lineWidth: ring, lineCap: .round))
                 .frame(width: arc, height: arc)
             Circle()
-                .fill(StockHybrid.tone(0x15171A))
-                .shadow(color: Color.black.opacity(0.65), radius: diameter * 0.08, x: 0, y: diameter * 0.06)
-                .frame(width: cap, height: cap)
-            Circle()
-                .fill(AngularGradient(colors: SpatialFXKnobArt.metal, center: .center, angle: .degrees(-35)))
-                .overlay(Circle().fill(LinearGradient(colors: [Color.white.opacity(0.12), Color.black.opacity(0.3)],
-                                                      startPoint: .top, endPoint: .bottom)))
+                .fill(StockHybrid.tone(0x282B30))
                 .overlay(Circle().strokeBorder(turning ? accent : Color.white.opacity(0.22), lineWidth: 1))
-                .frame(width: cap * 0.94, height: cap * 0.94)
+                .frame(width: cap, height: cap)
             Capsule()
                 .fill(Color.white)
                 .frame(width: max(2, diameter * 0.035), height: cap * 0.3)
-                .shadow(color: Color.black.opacity(0.8), radius: 1, x: 0, y: 1)
                 .offset(y: -cap * 0.29)
                 .rotationEffect(.degrees(KnobTurn.angle(normalized)))
         }
@@ -302,8 +290,7 @@ struct SpatialFXWell<Content: View>: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.top, title.isEmpty ? 6 : 25)
             .padding([.horizontal, .bottom], 6)
-            .background(shape.fill(LinearGradient(colors: [StockHybrid.tone(0x04060A), StockHybrid.tone(0x0B0F14)],
-                                                  startPoint: .top, endPoint: .bottom)))
+            .background(shape.fill(StockHybrid.tone(0x0C0E12)))
             .overlay(alignment: .topLeading) {
                 Text(title)
                     .font(.system(size: 11, weight: .semibold))
@@ -314,8 +301,7 @@ struct SpatialFXWell<Content: View>: View {
                     .allowsHitTesting(false)
             }
             .clipShape(shape)
-            .overlay(shape.strokeBorder(LinearGradient(colors: [Color.black.opacity(0.8), Color.white.opacity(0.16)],
-                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1)
+            .overlay(shape.strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
                 .allowsHitTesting(false))
     }
 }

@@ -120,8 +120,8 @@ struct SendsView: View {
         }
         .padding(10)
         .frame(width: 172)
-        .background(RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Hardware.panelLight, Hardware.panel], startPoint: .top, endPoint: .bottom)))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Hardware.shade(0.6)))
+        .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.panelLight.opacity(paletteWatch.spatial ? SpatialLook.paneOpacity(paletteWatch) : 1)))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Hardware.hairline))
     }
 
     /// Gain 0 … 1; its readout is dB (SendLevel.text, through ParameterDisplay).

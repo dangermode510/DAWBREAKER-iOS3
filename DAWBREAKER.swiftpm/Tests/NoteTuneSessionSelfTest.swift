@@ -110,8 +110,8 @@ import Foundation
         check(!s.tuneNotesPages.contains(id), "R NOTE TUNE PAGE: FACE goes back to the face")
         check(Session.notesPageTypeIDs == [Session.tuneTypeID, KitEffects.pitchLine.typeID] && StockCatalog.descriptor(for: KitEffects.pitchLine.typeID)?.category == .pitch,
               "R NOTE TUNE PAGE: PITCHLINE (a stock Audio FX under Pitch) has the NOTES page too")
-        // PITCHLINE edits the notes on its face's own screen: the engine tells the face its slot,
-        // the face finds the track from it, and the window's bar has no NOTES ⇄ FACE key.
+        // PITCHLINE's direct controls and offline note editor are distinct window pages.
+        // The note editor still resolves the exact track from the insert's instance ID.
         var singer = Track(name: "Singer", kind: .audio)
         if let slot = try? singer.rack.add(typeID: KitEffects.pitchLine.typeID) {
             s.edit("Self-test PITCHLINE") { $0.tracks.append(singer) }
@@ -119,12 +119,20 @@ import Foundation
             check(face?.notesInstanceID == slot.instanceID && s.isPitchLine(slot.instanceID) && !s.isTune(slot.instanceID),
                   "R NOTE TUNE PAGE: PITCHLINE's face knows its slot (its screen edits the notes)")
             check(s.noteTuneChannel(slot.instanceID)?.id == singer.id, "R NOTE TUNE PAGE: PITCHLINE's screen finds its track")
-            check(s.showsTuneNotes(slot.instanceID), "R NOTE TUNE PAGE: PITCHLINE opens directly on real notes")
+            check(!s.showsTuneNotes(slot.instanceID), "R NOTE TUNE PAGE: PITCHLINE opens on its basic effect face")
+            s.toggleTuneNotes(slot.instanceID)
+            check(s.showsTuneNotes(slot.instanceID) && !s.showsTuneNotes(id),
+                  "R NOTE TUNE PAGE: NOTES opens only this instance's separate editor")
             s.toggleTuneNotes(slot.instanceID)
             check(!s.showsTuneNotes(slot.instanceID), "R NOTE TUNE PAGE: FACE returns to live correction")
-            s.toggleTuneNotes(slot.instanceID)
             check(s.hasNotesPage(slot.instanceID) && s.hasNotesBarKey(slot.instanceID),
                   "R NOTE TUNE PAGE: PITCHLINE's window has NOTES ⇄ FACE (its approved face draws the live correction)")
+            s.openPluginWindow(slot.instanceID)
+            s.toggleTuneNotes(slot.instanceID)
+            s.closePluginWindow(slot.instanceID)
+            s.openPluginWindow(slot.instanceID)
+            check(!s.showsTuneNotes(slot.instanceID), "R NOTE TUNE PAGE: newly reopened PITCHLINE starts on the basic face")
+            s.closePluginWindow(slot.instanceID)
         } else {
             check(false, "R NOTE TUNE PAGE: PITCHLINE must load onto an audio track")
         }

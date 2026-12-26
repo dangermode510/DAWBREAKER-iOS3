@@ -335,7 +335,6 @@ private struct PluginWindowTab: View {
         }
         .buttonStyle(.plain)
         .shieldsGestures(id: shieldID)
-        .shadow(color: .black.opacity(0.35), radius: 6, x: left ? 2 : -2, y: 0)
         .position(x: rect.midX, y: rect.midY)
         .accessibilityLabel("\(session.pluginWindowTitle(instanceID)), tucked. Show the plug-in windows")
     }

@@ -54,6 +54,8 @@ extension Session {
             openPluginWindows.append(instanceID)
         }
         if pluginWindowOpenOrder[instanceID] == nil {
+            // A new PITCHLINE window always starts on the real-time effect controls.
+            if isPitchLine(instanceID) { tuneNotesPages.remove(instanceID) }
             notePluginOpened(instanceID)        // Compare with Opened starts from here
             pluginWindowOpenCounter += 1
             pluginWindowOpenOrder[instanceID] = pluginWindowOpenCounter

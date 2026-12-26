@@ -16,9 +16,8 @@ import SwiftUI
 //               analyser and vector scope in the top bar, and neon functional colours
 //               (amber, cyan, magenta, emerald) on the matte greys.
 //   Spatial     the same layout drawn as layered glass (UI/SpatialShell.swift): translucent
-//               frosted panels and keys floating over a dark navy to light blue backdrop, wide
-//               soft shadows, thin light rims, lit keys that lift and glow, knobs with glowing
-//               value arcs. The glass is painted (no live blur). One frosted veil over the
+//               flat frosted panels over a uniform palette backdrop, fine even rims, and
+//               solid accent values. No bevels, raised keys or directional lighting. The glass is painted (no live blur). One frosted veil over the
 //               backdrop is shared by the Tracks area, its toolbar, the Library and the Fader
 //               window, so they read as one surface (2026-12-08).
 //
@@ -68,7 +67,7 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
     var summary: String {
         switch self {
         case .precision: return "The default: charcoal HUD, vector rings, live analyser, neon accents."
-        case .spatial: return "Frosted glass panels over a navy to light blue backdrop, glowing keys."
+        case .spatial: return "Flat frosted glass, refined borders, saturated accents."
         }
     }
 
@@ -296,7 +295,7 @@ private struct ShellThemeMiniature: View {
             .padding(.horizontal, 4)
             .frame(height: 11)
             .background(glass ? palette.panel.opacity(SpatialLook.paneOpacity(palette)) : palette.panel)
-            .overlay(alignment: .top) { if glass { Rectangle().fill(Color.white.opacity(palette.isLight ? 0.85 : 0.18)).frame(height: 0.5) } }
+            .overlay(alignment: .bottom) { if glass { Rectangle().fill(palette.divider).frame(height: 0.5) } }
             // Window header
             HStack(spacing: 3) {
                 RoundedRectangle(cornerRadius: 1).fill(palette.textPrimary).frame(width: 16, height: 4)
@@ -330,7 +329,7 @@ private struct ShellThemeMiniature: View {
 
     private func strip(_ i: Int, hud: Bool, glass: Bool) -> some View {
         let levels: [CGFloat] = [0.6, 0.8, 0.45]
-        let colors: [Color] = [Color(red: 0.42, green: 0.66, blue: 0.86), Color(red: 0.70, green: 0.55, blue: 0.95), Color(red: 0.95, green: 0.60, blue: 0.50)]
+        let colors: [Color] = [Color(red: 0.05, green: 0.51, blue: 0.95), Color(red: 0.57, green: 0.22, blue: 0.93), Color(red: 0.95, green: 0.29, blue: 0.13)]
         return VStack(spacing: 2) {
             HStack(spacing: 2) {
                 Rectangle().fill(colors[i]).frame(width: 2)
@@ -364,8 +363,7 @@ private struct ShellThemeMiniature: View {
     @ViewBuilder private func stripFill(glass: Bool) -> some View {
         if glass {
             RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(palette.panel.opacity(SpatialLook.paneOpacity(palette))
-                    .shadow(.drop(color: SpatialLook.shade(palette), radius: 4, x: 0, y: 2)))
+                .fill(palette.panel.opacity(SpatialLook.paneOpacity(palette)))
         } else {
             RoundedRectangle(cornerRadius: 4).fill(palette.panel)
         }

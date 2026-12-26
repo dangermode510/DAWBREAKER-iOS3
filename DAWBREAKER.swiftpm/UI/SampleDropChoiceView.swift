@@ -30,8 +30,8 @@ struct SampleDropChoiceView: View {
         }
         .padding(16)
         .frame(width: 340)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 14).fill(paletteWatch.popover.opacity(paletteWatch.spatial ? SpatialLook.contextMenuOpacity(paletteWatch) : 1)))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(paletteWatch.textPrimary.opacity(paletteWatch.strongEdges ? 0.48 : 0.14), lineWidth: 1))
     }
 
     private var choices: some View {

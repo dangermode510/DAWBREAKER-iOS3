@@ -202,5 +202,84 @@ do {
     let pct = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e9 / 10 * 100
     line(pct < 2, String(format: "CPU, both cleaners on, stereo: %.2f %% of one core (< 2)", pct))
 }
+// 7. Adaptive ML prior: cold-start, a held vowel longer than the old noise minimum window,
+// and time-varying noise *under* the voice, not just a quiet gap. No external audio is used.
+do {
+    line(P.ix.defaults[P.noise] == 24, "new Adaptive inserts default to 24 dB; existing explicit DENOISE values still apply")
+    let n = Int(6 * rate)
+    let held = (0..<n).map { i -> Float in
+        let t = Double(i) / rate
+        var x = 0.0
+        for h in 1...8 { x += pow(0.7, Double(h - 1)) * sin(2 * Double.pi * 200 * Double(h) * t) }
+        return Float(0.15 * x / 2.5)
+    }
+    let (heldOut, _) = run(["hush.noise": 24], held.map { ($0, $0) }, block: 127)
+    let coldChange = db(power(heldOut, latency, latency + 2400)) - db(power(held, 0, 2400))
+    let sustainedChange = db(power(heldOut, 5 * Int(rate), n)) - db(power(held, 5 * Int(rate) - latency, n - latency))
+    line(abs(coldChange) <= 1.5, String(format: "cold clean voiced onset: first 50 ms within %.2f dB (±1.5)", coldChange))
+    line(abs(sustainedChange) <= 1.0, String(format: "cold clean vowel held for 6 s: last second within %.2f dB (±1)", sustainedChange))
+
+    // Independent 2nd-order Butterworth sections make the rapidly changing electronics/fan
+    // fixture predominantly 5–12 kHz. It overlaps the vocal in time but not its harmonics.
+    func filtered(_ x: [Float], _ hz: Double, high: Bool) -> [Float] {
+        let w = 2 * Double.pi * hz / rate, c = cos(w), a = sin(w) / sqrt(2.0)
+        let b0 = (high ? 1 + c : 1 - c) / (2 * (1 + a)), b1 = (high ? -(1 + c) : 1 - c) / (1 + a)
+        let a1 = -2 * c / (1 + a), a2 = (1 - a) / (1 + a)
+        var z1 = 0.0, z2 = 0.0
+        return x.map { sample in
+            let v = Double(sample), y = b0 * v + z1
+            z1 = b1 * v - a1 * y + z2; z2 = b0 * v - a2 * y
+            return Float(y)
+        }
+    }
+    let base = filtered(filtered((0..<n).map { _ in white() }, 5000, high: true), 12000, high: false)
+    let changing = (0..<n).map { i -> Float in
+        let t = Double(i) / rate
+        return 0.05 * base[i] * Float(0.04 + 0.96 * max(0, sin(2 * Double.pi * 1.31 * t)))
+    }
+    let notes = voice(6)
+    let mixed = zip(notes, changing).map { $0 + $1 }
+    let (clean, right) = run(["hush.noise": 24], mixed.map { ($0, -$0) }, block: 173)
+    let (noiseOnly, _) = run(["hush.noise": 24], changing.map { ($0, $0) })
+    let cutCold = db(power(changing, 0, Int(rate))) - db(power(noiseOnly, latency, latency + Int(rate)))
+    line(cutCold >= 10, String(format: "changing noise without an initial noise-only lesson: first second down %.1f dB (≥10)", cutCold))
+    // Second difference emphasizes the fixture's high frequencies and attenuates low voice
+    // harmonics. It measures removal during the same 40–370 ms voiced windows.
+    func emphasized(_ x: [Float]) -> [Float] {
+        var y = [Float](repeating: 0, count: x.count)
+        for i in 2..<x.count { y[i] = x[i] - 2 * x[i - 1] + x[i - 2] }
+        return y
+    }
+    let bandIn = region(emphasized(mixed), latency: 0, from: 1, true)
+    let bandOut = region(emphasized(clean), latency: latency, from: 1, true)
+    let simultaneousCut = db(bandIn) - db(bandOut)
+    let voiceChange = db(region(clean, latency: latency, from: 1, true)) - db(region(mixed, latency: 0, from: 1, true))
+    line(simultaneousCut >= 8, String(format: "changing 5–12 kHz noise is reduced during sung notes %.1f dB (≥8, not just gaps)", simultaneousCut))
+    line(abs(voiceChange) <= 1, String(format: "the simultaneous sung foreground retains level within %.2f dB (±1)", voiceChange))
+    var stereoResidual = 0.0, stereoReference = 0.0
+    for i in latency..<n {
+        let d = Double(clean[i] + right[i]); stereoResidual += d*d
+        stereoReference += Double(clean[i])*Double(clean[i])
+    }
+    let stereoError = db(stereoResidual) - db(stereoReference)
+    line(stereoError < -80 && stereoReference > 0.01, String(format: "Adaptive uses stereo energy, not phase-cancelling mono: antipolar residual %.1f dB (<−80)", stereoError))
+    // Second independently trained prior: a different broadband/electronic static spectrum,
+    // with no prior noise lesson, must not escape when the narrow-band classifier sees it as voice.
+    var previous: Float = 0
+    let staticBursts = (0..<n).map { i -> Float in
+        let sample = white(), t = Double(i) / rate
+        let x = (sample - previous) * 0.05 * Float(0.04 + 0.96 * max(0, sin(2 * Double.pi * 1.31 * t)))
+        previous = sample
+        return x
+    }
+    let (staticOut, _) = run(["hush.noise": 24], staticBursts.map { ($0, $0) })
+    let staticCut = db(power(staticBursts, 0, Int(rate))) - db(power(staticOut, latency, latency + Int(rate)))
+    line(staticCut >= 12, String(format: "moving broadband electronic static: first second down %.1f dB (≥12)", staticCut))
+    let (aligned, _) = run(["hush.noise": 24], mixed.map { ($0, -$0) }, block: 256)
+    var blockError: Float = 0
+    for i in 0..<n { blockError = max(blockError, abs(aligned[i] - clean[i])) }
+    line(blockError < 1e-5, String(format: "173/256-frame input blocks give same Adaptive output (max error %.1e)", blockError))
+}
+
 print(failures == 0 ? "HUSH: all lines pass" : "HUSH: \(failures) line(s) fail")
 exit(failures == 0 ? 0 : 1)

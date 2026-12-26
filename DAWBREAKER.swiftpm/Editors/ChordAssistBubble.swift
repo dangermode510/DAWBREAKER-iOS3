@@ -364,10 +364,7 @@ private struct BubbleBack: View {
         let shape = BubbleShape(pointer: pointer, pointerY: pointerY, depth: depth, corner: 12)
         let cyan = ChordAssistLayer.cyan
         shape
-            .fill(Hardware.popover
-                .shadow(.drop(color: Color.black.opacity(0.55), radius: 10, x: 0, y: 4))
-                .shadow(.drop(color: Neu.light(paletteWatch), radius: 2, x: -1, y: -1)))
-            .overlay(shape.stroke(cyan.opacity(0.22), lineWidth: 4))
+            .fill(Hardware.popover.opacity(paletteWatch.spatial ? SpatialLook.contextMenuOpacity(paletteWatch) : 1))
             .overlay(shape.stroke(cyan.opacity(0.9), lineWidth: 1))
     }
 }

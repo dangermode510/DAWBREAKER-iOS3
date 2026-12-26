@@ -135,7 +135,7 @@ struct RegionView: View {
                 // Audio and MIDI share the same fully opaque track/region pigment.
                 // Quiet regions (including muted bounce sources) alone use the dimmed fill.
                 shape
-                    .fill(LinearGradient(colors: [tint.opacity(region.muted || heldQuiet ? 0.16 : 1), tint.darker(0.22).opacity(region.muted || heldQuiet ? 0.10 : 1)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .fill(tint.opacity(region.muted || heldQuiet ? 0.16 : 1))
                     .overlay(shape.strokeBorder(isSelected ? Hardware.textPrimary : tint.opacity(0.78), lineWidth: isSelected ? 2 : 1))
                 content(height: h, lo: lo, width: sw)
                 VStack(alignment: .leading, spacing: 0) {

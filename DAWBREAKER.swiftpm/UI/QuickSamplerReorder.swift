@@ -173,7 +173,6 @@ private struct QSReorderCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(playing || picked ? Hardware.Face.textPrimary : tint.opacity(0.6), lineWidth: playing ? 2 : 1))
         .scaleEffect(lifted ? 1.05 : 1)
-        .shadow(color: .black.opacity(lifted ? 0.4 : 0), radius: lifted ? 8 : 0, y: lifted ? 4 : 0)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Place \(position + 1), slice \(slice + 1)")

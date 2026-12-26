@@ -117,7 +117,7 @@ struct VirtualKnobDial: View {
             KnobArc(from: 0, to: 1)
                 .stroke(PrecisionHUD.edge, style: StrokeStyle(lineWidth: 1, lineCap: .round))
                 .frame(width: d - ring, height: d - ring)
-            PrecisionGlow(shape: valueArc, color: fill, width: ring * 0.75)
+            valueArc.stroke(fill, style: StrokeStyle(lineWidth: ring * 0.75, lineCap: .round))
                 .frame(width: d - ring, height: d - ring)
             Circle().fill(pal.control)
                 .overlay(Circle().strokeBorder(turning ? fill : PrecisionHUD.edge, lineWidth: 1))

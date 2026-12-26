@@ -45,6 +45,7 @@ enum Neu {
     /// Spatial: the glass rim (light along the top).
     static func rim(_ p: ColorPalette) -> LinearGradient {
         if p.spatial { return SpatialLook.rim(p) }
+        if p.hud { return LinearGradient(colors: [p.divider, p.divider], startPoint: .top, endPoint: .bottom) }
         return LinearGradient(colors: [p.isLight ? Color.white.opacity(0.7) : Color.white.opacity(0.10), .clear,
                                 Color.black.opacity(p.isLight ? 0.08 : 0.35)],
                        startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -136,7 +137,7 @@ private struct NeuShape<S: InsettableShape>: View {
         switch style {
         case .raised:
             shape
-                .fill(fill.shadow(.drop(color: Color.black.opacity(0.55), radius: depth * 1.2, x: 0, y: depth * 0.6)))
+                .fill(fill)
                 .overlay { if rim { shape.strokeBorder(PrecisionHUD.edge, lineWidth: 1) } }
         case .inset:
             shape
@@ -144,7 +145,7 @@ private struct NeuShape<S: InsettableShape>: View {
                 .overlay { shape.strokeBorder(PrecisionHUD.hairline, lineWidth: 1) }
         case .lit:
             shape
-                .fill(fill.shadow(.drop(color: fill.opacity(0.55), radius: depth * 2.4, x: 0, y: 0)))
+                .fill(fill)
                 .overlay { shape.strokeBorder(Color.white.opacity(0.35), lineWidth: 1) }
         }
     }

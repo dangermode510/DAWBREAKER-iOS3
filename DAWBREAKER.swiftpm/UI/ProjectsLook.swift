@@ -30,49 +30,33 @@ struct AltReelGlyph: View {
     }
 }
 
-// MARK: - The page's look (the tape-deck mockup, in the colour palette)
-//
-// 2026-11-17: the Projects page follows the colour palette and tone like the rest of the app
-// (it was fixed to the mockup's charcoal and blue from 2026-11-06). Studio Black in the Dark
-// tone keeps the exact mockup colours; every other palette and tone maps the same roles onto
-// its own canvas, panel, popover, control, well, text and accent. The layout never changes. Views that read these carry @PaletteWatch so they recolour.
+// MARK: - Flat Spatial deck
 
+// The deck follows the same palette and backdrop as the workstation, including
+// Precision Dark and accessibility contrast. Frost is a single translucent fill,
+// never a beveled gradient or a live backdrop blur.
 enum DeckLook {
-    private static func hex(_ v: UInt32) -> Color {
-        Color(.sRGB, red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255, opacity: 1)
-    }
     private static var p: ColorPalette { ColorPalette.current }
-    /// Studio Black, Dark tone, not Precision Dark: the mockup's own sampled colours.
-    static var isMockup: Bool { p.id == .studioBlack && p.tone == .dark && !p.hud }
-    private static func pick(_ mockup: UInt32, _ role: PaletteRGB) -> Color { isMockup ? hex(mockup) : role.color }
-    /// Light tones lighten toward white and shade toward black the other way round.
-    private static func lift(_ c: PaletteRGB, _ t: Double) -> PaletteRGB { p.isLight ? c.darker(t * 0.6) : c.lighter(t) }
+    private static var glass: Bool { p.spatial && !p.solidGlass }
+    private static func cover(_ color: Color, _ opacity: Double) -> Color {
+        color.opacity(glass ? opacity : 1)
+    }
 
-    static var header: Color { pick(0x101012, p.canvasRGB) }
-    static var toolbar: Color { pick(0x1C1D20, p.panelRGB) }
-    static var canvas: Color { pick(0x1B1B1D, p.panelRGB) }          // the deck column
-    static var listColumn: Color { pick(0x141317, p.canvasRGB.mixed(with: p.panelRGB, 0.35)) }
-    static var bar: Color { pick(0x1E1E21, p.panelRGB) }             // bottom bar
-    static var panel: Color { pick(0x1B1B1D, p.panelRGB) }
-    static var raised: Color { pick(0x242426, p.popoverRGB) }        // tape cards
-    static var selectedCard: Color { pick(0x272C36, p.popoverRGB.mixed(with: p.accentRGB, 0.10)) }
-    static var deckTop: Color { pick(0x2F3032, lift(p.controlRGB, 0.04)) }       // the project facts box, top to bottom
-    static var deckBottom: Color { pick(0x1F2022, p.panelRGB) }
-    static var field: Color { pick(0x202124, p.wellRGB) }             // search box
-    static var control: Color { pick(0x303032, p.controlRGB) }
-    static var controlTop: Color { pick(0x3A3A3D, lift(p.controlRGB, 0.06)) }
-    static var controlBottom: Color { pick(0x2B2B2E, p.controlRGB.darker(0.06)) }
-    static var well: Color { pick(0x0A0B0C, p.wellRGB) }
-    static var divider: Color { isMockup ? Color.black.opacity(0.55) : p.divider }
-    static var separator: Color { pick(0x2E2F32, p.panelRGB.mixed(with: p.textPrimaryRGB, 0.12)) }
-    static var text: Color { pick(0xF3F4F6, p.textPrimaryRGB) }
-    static var textDim: Color { pick(0xB6BAC3, p.textSecondaryRGB) }
-    static var accent: Color { pick(0x2E9EF1, p.accentRGB) }        // selected tape outline
-    /// Letters on an accent fill (OPEN PROJECT, a lit key): white on the mockup's blue, else
-    /// the palette's ink for its accent.
-    static var accentInk: Color { isMockup ? .white : p.accentInk }
-    static var openTop: Color { pick(0x279BFB, p.accentRGB.lighter(0.06)) }      // OPEN PROJECT
-    static var openBottom: Color { pick(0x1B8BFA, p.accentRGB) }
+    static var header: Color { cover(p.panel, SpatialLook.paneOpacity(p)) }
+    static var toolbar: Color { header }
+    static var listColumn: Color { cover(p.canvas, glass ? 0.36 : 1) }
+    static var panel: Color { cover(p.popover, SpatialLook.contextMenuOpacity(p)) }
+    static var raised: Color { cover(p.popover, SpatialLook.paneOpacity(p)) }
+    static var selectedCard: Color { cover(p.popoverRGB.mixed(with: p.accentRGB, 0.13).color, 0.90) }
+    static var field: Color { cover(p.well, 0.62) }
+    static var control: Color { cover(p.control, SpatialLook.paneOpacity(p)) }
+    static var divider: Color { p.textPrimary.opacity(p.strongEdges ? 0.48 : 0.14) }
+    static var separator: Color { p.textPrimary.opacity(p.strongEdges ? 0.48 : 0.18) }
+    static var text: Color { p.textPrimary }
+    static var textDim: Color { p.textSecondary }
+    static var accent: Color { p.accent }
+    static var accentInk: Color { p.accentInk }
+    static var modalScrim: Color { p.backdrop.opacity(glass ? 0.55 : 1) }
 }
 
 /// A flat rounded key in the deck's colours: the control fill, or lit in `tint` (blue by default).
@@ -96,9 +80,8 @@ struct DeckKeyFace<Label: View>: View {
             .foregroundStyle(lit && whiteInk ? (tint == nil ? DeckLook.accentInk : Color.white) : DeckLook.text)
             .padding(.horizontal, width == nil ? 14 : 0)
             .frame(width: width, height: height)
-            .background(shape.fill(lit ? AnyShapeStyle(tint ?? DeckLook.accent)
-                                       : AnyShapeStyle(LinearGradient(colors: [DeckLook.controlTop, DeckLook.controlBottom], startPoint: .top, endPoint: .bottom))))
-            .overlay(shape.strokeBorder(DeckLook.divider, lineWidth: 1).allowsHitTesting(false))
+            .background(shape.fill(lit ? (tint ?? DeckLook.accent) : DeckLook.control))
+            .overlay(shape.strokeBorder(lit ? Color.clear : DeckLook.divider, lineWidth: 1).allowsHitTesting(false))
             .contentShape(shape)
     }
 }
@@ -132,18 +115,25 @@ struct DeckIconKey: View {
 struct DeckDropdownFace: View {
     @PaletteWatch() private var deckPalette: ColorPalette
     let text: String
-    var width: CGFloat = 150
+    var width: CGFloat? = 150
     var height: CGFloat = 40
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous)
         HStack(spacing: 8) {
-            Text(text).font(.system(size: 17, weight: .medium)).foregroundStyle(DeckLook.text).lineLimit(1).minimumScaleFactor(0.7)
+            Text(text)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(DeckLook.text)
+                .lineLimit(width == nil ? nil : 1)
+                .minimumScaleFactor(0.75)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             Image(systemName: "chevron.down").font(.system(size: 14, weight: .semibold)).foregroundStyle(DeckLook.text)
         }
-        .padding(.horizontal, 14)
-        .frame(width: width, height: height)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .frame(width: width)
+        .frame(maxWidth: width ?? .infinity, minHeight: height)
         .background(shape.fill(DeckLook.control))
         .overlay(shape.strokeBorder(DeckLook.divider, lineWidth: 1).allowsHitTesting(false))
         .contentShape(Rectangle())
@@ -157,7 +147,7 @@ struct DeckWordmark: View {
     var body: some View {
         HStack(spacing: 8) {
             Text("//").font(.system(size: size, weight: .black)).italic().foregroundStyle(AltShell.brandOrange)
-            Text("DAWBREAKER").font(.system(size: size, weight: .heavy)).foregroundStyle(DeckLook.text).lineLimit(1).fixedSize()
+            Text("DAWBREAKER").font(.system(size: size, weight: .heavy)).foregroundStyle(DeckLook.text).lineLimit(1).minimumScaleFactor(0.8)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("DAWBREAKER")

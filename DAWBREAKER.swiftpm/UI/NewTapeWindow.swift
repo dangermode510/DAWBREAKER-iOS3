@@ -28,7 +28,7 @@ struct NewTapeWindow: View {
     @FocusState private var focus: Field?
 
     private enum Field { case name, tempo }
-    private static let labelWidth: CGFloat = 150
+    private static let labelWidth: CGFloat = 132
 
     var body: some View {
         GeometryReader { geometry in
@@ -36,7 +36,7 @@ struct NewTapeWindow: View {
                                          preferredWidth: 680, preferredHeight: 700)
             ZStack {
                 // The app's modal scrim and card motion (UI/Motion.swift: `.transition(.modalCard)`).
-                deckPalette.backdrop.ignoresSafeArea()
+                DeckLook.modalScrim.ignoresSafeArea()
                     .contentShape(Rectangle())
                     .onTapGesture { focus = nil }
                     .accessibilityHidden(true)
@@ -50,30 +50,31 @@ struct NewTapeWindow: View {
     }
 
     private func card(bounds: ModalCardBounds) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        let compact = bounds.cardWidth < 640
-        let inset = compact ? min(12, bounds.horizontalPadding) : 24
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let compact = bounds.cardWidth < 570
+        let inset = compact ? min(16, bounds.horizontalPadding) : 22
         return VStack(alignment: .leading, spacing: 0) {
             if !bounds.short {
-                HStack(spacing: 12) {
-                    AltReelGlyph(color: DeckLook.text).frame(width: 26, height: 26)
-                    Text("New Tape").font(.system(size: 24, weight: .semibold)).foregroundStyle(DeckLook.text)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer()
+                HStack(spacing: 10) {
+                    AltReelGlyph(color: DeckLook.accent).frame(width: 26, height: 26)
+                    Text("New Tape").font(.system(size: compact ? 20 : 23, weight: .semibold))
+                        .foregroundStyle(DeckLook.text).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    Button { isPresented = false } label: {
+                        DeckKeyFace(width: 44, height: 44) {
+                            Image(systemName: "xmark").font(.system(size: 15, weight: .semibold))
+                        }
+                    }.buttonStyle(.plain).accessibilityLabel("Close New Tape")
                 }
-                .padding(.horizontal, inset).padding(.top, compact ? 10 : 20).padding(.bottom, compact ? 8 : 14)
+                .padding(.horizontal, inset).padding(.vertical, compact ? 8 : 14)
                 Rectangle().fill(DeckLook.separator).frame(height: 1)
             }
-            ScrollView(.vertical, showsIndicators: true) {
-                VStack(alignment: .leading, spacing: compact ? 10 : 18) {
-                    nameRow(compact: compact)
-                    row("Start From", compact: compact) { templateMenu }
-                    row("Tempo", compact: compact) { tempoControl }
-                    row("Key", compact: compact) { keyControl }
-                    row("Time Signature", compact: compact) { metreControl }
-                    tracksSection(compact: compact)
+            ViewThatFits(in: .vertical) {
+                formBody(compact: compact, inset: inset)
+                    .fixedSize(horizontal: false, vertical: true)
+                ScrollView(.vertical, showsIndicators: true) {
+                    formBody(compact: compact, inset: inset)
                 }
-                .padding(.horizontal, inset).padding(.vertical, compact ? 8 : 20)
             }
             Rectangle().fill(DeckLook.separator).frame(height: 1)
             footer
@@ -83,38 +84,40 @@ struct NewTapeWindow: View {
         .frame(width: bounds.cardWidth)
         .frame(maxHeight: bounds.cardHeight)
         .background(shape.fill(DeckLook.panel))
-        .overlay(shape.strokeBorder(DeckLook.divider, lineWidth: 1).allowsHitTesting(false))
+        .overlay(shape.strokeBorder(DeckLook.separator, lineWidth: 1).allowsHitTesting(false))
         .clipShape(shape)
-        .shadow(color: .black.opacity(0.45), radius: 30, y: 12)
+    }
+
+    private func formBody(compact: Bool, inset: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: compact ? 10 : 16) {
+            nameRow(compact: compact)
+            row("Start From", compact: compact) { templateMenu }
+            row("Tempo", compact: compact) { tempoControl }
+            row("Key", compact: compact) { keyControl }
+            row("Time Signature", compact: compact) { metreControl }
+            tracksSection(compact: compact)
+        }
+        .padding(.horizontal, inset).padding(.vertical, compact ? 10 : 18)
     }
 
     // MARK: Rows
 
     private func row<Content: View>(_ title: String, compact: Bool, @ViewBuilder content: () -> Content) -> some View {
-        let titleView = Text(title).font(.system(size: 17)).foregroundStyle(DeckLook.textDim)
+        let titleView = Text(title).font(.system(size: 14, weight: .medium)).foregroundStyle(DeckLook.textDim)
         return Group {
             if compact {
                 VStack(alignment: .leading, spacing: 6) {
                     titleView
-                    if title == "Project Name" || title == "Tempo" {
-                        content().frame(maxWidth: .infinity, alignment: .leading)
-                    } else {
-                        ViewThatFits(in: .horizontal) {
-                            content()
-                            ScrollView(.horizontal) { content() }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
+                    content().frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else {
-                HStack(alignment: .center, spacing: 16) {
+                HStack(alignment: .center, spacing: 14) {
                     titleView.frame(width: Self.labelWidth, alignment: .leading)
-                    content()
-                    Spacer(minLength: 0)
+                    content().frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
-        .frame(minHeight: 40)
+        .frame(minHeight: 44)
     }
 
     private var untitled: String { ProjectRename.firstFree(takenStems: session.store.projectStems()) }
@@ -131,13 +134,13 @@ struct NewTapeWindow: View {
                     .focused($focus, equals: .name)
                     .onSubmit { focus = .tempo }
                     .onChange(of: plan.name) { _ in problem = nil }
-                    .padding(.horizontal, 12).frame(height: 40)
+                    .padding(.horizontal, 12).frame(height: 44)
                     .background(field(highlight: problem != nil))
                     .accessibilityLabel("Project name")
             }
             if let problem {
                 Text(problem).font(.system(size: 14, weight: .semibold)).foregroundStyle(Analog.recordRed)
-                    .padding(.leading, compact ? 0 : Self.labelWidth + 16)
+                    .padding(.leading, compact ? 0 : Self.labelWidth + 14)
                     .accessibilityLabel("Name refused: \(problem)")
             }
         }
@@ -162,14 +165,14 @@ struct NewTapeWindow: View {
                 }
             }
         } label: {
-            DeckDropdownFace(text: plan.template ?? "Empty Project", width: 320)
+            DeckDropdownFace(text: plan.template ?? "Empty Project", width: nil, height: 44)
         }
         .accessibilityLabel("Start from \(plan.template ?? "an empty project")")
     }
 
     private var tempoControl: some View {
         HStack(spacing: 10) {
-            DeckIconKey(icon: "minus", width: 44, height: 40, name: "Tempo down") { stepTempo(-1) }
+            DeckIconKey(icon: "minus", width: 44, height: 44, name: "Tempo down") { stepTempo(-1) }
             TextField("", text: $tempoText)
                 .font(.system(size: 19, weight: .semibold, design: .monospaced)).foregroundStyle(DeckLook.text)
                 .multilineTextAlignment(.center)
@@ -177,10 +180,10 @@ struct NewTapeWindow: View {
                 .focused($focus, equals: .tempo)
                 .onSubmit(commitTempo)
                 .onChange(of: focus) { f in if f != .tempo { commitTempo() } }
-                .frame(width: 96, height: 40)
+                .frame(minWidth: 60, idealWidth: 96, maxWidth: 96).frame(height: 44)
                 .background(field())
                 .accessibilityLabel("Tempo, beats per minute")
-            DeckIconKey(icon: "plus", width: 44, height: 40, name: "Tempo up") { stepTempo(1) }
+            DeckIconKey(icon: "plus", width: 44, height: 44, name: "Tempo up") { stepTempo(1) }
             Text("BPM").font(.system(size: 15, weight: .semibold)).foregroundStyle(DeckLook.textDim)
         }
     }
@@ -191,13 +194,13 @@ struct NewTapeWindow: View {
                 ForEach(0..<12, id: \.self) { r in
                     Button { plan.keyRoot = r } label: { MenuCheckedRowLabel(checked: plan.keyRoot == r) { Text(MusicalKey.noteNames[r]) } }
                 }
-            } label: { DeckDropdownFace(text: MusicalKey.noteNames[max(0, min(11, plan.keyRoot))], width: 96) }
+            } label: { DeckDropdownFace(text: MusicalKey.noteNames[max(0, min(11, plan.keyRoot))], width: 76, height: 44) }
             .accessibilityLabel("Key \(MusicalKey.noteNames[max(0, min(11, plan.keyRoot))])")
             Menu {
                 ForEach(MusicScale.all) { scale in
                     Button { plan.scaleID = scale.id } label: { MenuCheckedRowLabel(checked: plan.scaleID == scale.id) { Text(scale.name) } }
                 }
-            } label: { DeckDropdownFace(text: MusicScale.named(plan.scaleID).name, width: 250) }
+            } label: { DeckDropdownFace(text: MusicScale.named(plan.scaleID).name, width: nil, height: 44) }
             .accessibilityLabel("Scale \(MusicScale.named(plan.scaleID).name)")
         }
     }
@@ -222,7 +225,7 @@ struct NewTapeWindow: View {
     @ViewBuilder private var metrePresets: some View {
         ForEach(NewProjectPlan.commonBeats, id: \.self) { b in
             Button { plan.beatsPerBar = b } label: {
-                DeckKeyFace(lit: plan.beatsPerBar == b, width: 50, height: 40) {
+                DeckKeyFace(lit: plan.beatsPerBar == b, width: 50, height: 44) {
                     Text("\(b)/4").font(.system(size: 16, weight: .semibold))
                 }
             }
@@ -234,13 +237,13 @@ struct NewTapeWindow: View {
 
     private var metreSteppers: some View {
         HStack(spacing: 8) {
-            DeckIconKey(icon: "minus", width: 36, height: 40, iconSize: 14, name: "Fewer beats per bar") {
+            DeckIconKey(icon: "minus", width: 44, height: 44, iconSize: 14, name: "Fewer beats per bar") {
                 plan.beatsPerBar = NewProjectPlan.clampedBeats(plan.beatsPerBar - 1)
             }
             Text("\(plan.beatsPerBar)/4").font(.system(size: 16, weight: .semibold, design: .monospaced)).foregroundStyle(DeckLook.text)
                 .frame(width: 46)
                 .accessibilityLabel("\(plan.beatsPerBar) beats per bar")
-            DeckIconKey(icon: "plus", width: 36, height: 40, iconSize: 14, name: "More beats per bar") {
+            DeckIconKey(icon: "plus", width: 44, height: 44, iconSize: 14, name: "More beats per bar") {
                 plan.beatsPerBar = NewProjectPlan.clampedBeats(plan.beatsPerBar + 1)
             }
         }
@@ -251,35 +254,51 @@ struct NewTapeWindow: View {
     private func tracksSection(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             row("Tracks", compact: compact) {
-                HStack(spacing: 16) {
-                Button { add(.audio) } label: {
-                    DeckKeyFace(height: 40) {
-                        HStack(spacing: 8) { Image(systemName: "waveform"); Text("Add Audio Track") }.font(.system(size: 16, weight: .medium))
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        addAudioKey.fixedSize(horizontal: true, vertical: false)
+                        addMIDIKey.fixedSize(horizontal: true, vertical: false)
                     }
-                }.buttonStyle(.plain)
-                Button { add(.midi) } label: {
-                    DeckKeyFace(height: 40) {
-                        HStack(spacing: 8) { Image(systemName: "pianokeys"); Text("Add MIDI Track") }.font(.system(size: 16, weight: .medium))
+                    VStack(alignment: .leading, spacing: 8) {
+                        addAudioKey
+                        addMIDIKey
                     }
-                }.buttonStyle(.plain)
                 }
             }
             if templateTracks > 0, let t = plan.template {
                 Text(templateTracks == 1 ? "Plus the track in \(t)." : "Plus the \(templateTracks) tracks in \(t).")
                     .font(.system(size: 14)).foregroundStyle(DeckLook.textDim)
-                    .padding(.leading, compact ? 0 : Self.labelWidth + 16)
+                    .padding(.leading, compact ? 0 : Self.labelWidth + 14)
             } else if plan.tracks.isEmpty {
                 Text("No tracks yet: add them here or later with +.")
                     .font(.system(size: 14)).foregroundStyle(DeckLook.textDim)
-                    .padding(.leading, compact ? 0 : Self.labelWidth + 16)
+                    .padding(.leading, compact ? 0 : Self.labelWidth + 14)
             }
             ForEach(Array(plan.tracks.enumerated()), id: \.element.id) { i, t in
                 trackRow(t, number: i + 1, compact: compact)
-                    .padding(.leading, compact ? 0 : Self.labelWidth + 16)
+                    .padding(.leading, compact ? 0 : Self.labelWidth + 14)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
         .animation(.easeOut(duration: 0.18), value: plan.tracks)
+    }
+
+    private var addAudioKey: some View {
+        Button { add(.audio) } label: {
+            DeckKeyFace(height: 44) {
+                HStack(spacing: 8) { Image(systemName: "waveform"); Text("Add Audio Track") }
+                    .font(.system(size: 15, weight: .medium))
+            }
+        }.buttonStyle(.plain)
+    }
+
+    private var addMIDIKey: some View {
+        Button { add(.midi) } label: {
+            DeckKeyFace(height: 44) {
+                HStack(spacing: 8) { Image(systemName: "pianokeys"); Text("Add MIDI Track") }
+                    .font(.system(size: 15, weight: .medium))
+            }
+        }.buttonStyle(.plain)
     }
 
     private func trackRow(_ t: NewProjectTrack, number: Int, compact: Bool) -> some View {
@@ -292,10 +311,7 @@ struct NewTapeWindow: View {
                         Spacer(minLength: 4)
                         removeTrack(t, number: number)
                     }
-                    ViewThatFits(in: .horizontal) {
-                        trackSource(t, number: number)
-                        ScrollView(.horizontal) { trackSource(t, number: number) }
-                    }
+                    trackSource(t, number: number)
                 }
                 .padding(.vertical, 6)
             } else {
@@ -305,7 +321,7 @@ struct NewTapeWindow: View {
                     Spacer(minLength: 4)
                     removeTrack(t, number: number)
                 }
-                .frame(height: 50)
+                .frame(minHeight: 52)
             }
         }
         .padding(.horizontal, 10)
@@ -326,7 +342,7 @@ struct NewTapeWindow: View {
     @ViewBuilder private func trackSource(_ t: NewProjectTrack, number: Int) -> some View {
         if t.kind == .midi {
             Menu { instrumentMenu(for: t.id) } label: {
-                DeckDropdownFace(text: instrumentName(t.instrument), width: 230, height: 36)
+                DeckDropdownFace(text: instrumentName(t.instrument), width: nil, height: 44)
             }
             .accessibilityLabel("Instrument for MIDI \(number): \(instrumentName(t.instrument))")
         } else {
@@ -338,7 +354,7 @@ struct NewTapeWindow: View {
     private func removeTrack(_ t: NewProjectTrack, number: Int) -> some View {
         Button { plan.tracks.removeAll { $0.id == t.id } } label: {
             Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(DeckLook.textDim)
-                .frame(width: 36, height: 36).contentShape(Rectangle())
+                .frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Remove \(t.kind == .midi ? "MIDI" : "Audio") \(number)")
@@ -388,17 +404,20 @@ struct NewTapeWindow: View {
 
     private var footer: some View {
         let shape = RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous)
-        return HStack(spacing: 14) {
+        return HStack(spacing: 8) {
             Button { isPresented = false } label: {
-                DeckKeyFace(width: 120, height: 50) { Text("Cancel").font(.system(size: 18, weight: .medium)) }
+                DeckKeyFace(height: 44) {
+                    Text("Cancel").font(.system(size: 15, weight: .medium)).fixedSize()
+                }
             }
             .buttonStyle(.plain)
             .keyboardShortcut(.cancelAction)
             Button(action: createProject) {
-                Text("CREATE PROJECT").font(.system(size: 20, weight: .bold)).kerning(0.3)
+                Text("CREATE PROJECT").font(.system(size: 16, weight: .semibold))
+                    .lineLimit(1).minimumScaleFactor(0.75)
                     .foregroundStyle(DeckLook.accentInk)
-                    .frame(maxWidth: .infinity).frame(height: 50)
-                    .background(shape.fill(LinearGradient(colors: [DeckLook.openTop, DeckLook.openBottom], startPoint: .top, endPoint: .bottom)))
+                    .frame(maxWidth: .infinity).frame(height: 44)
+                    .background(shape.fill(DeckLook.accent))
                     .contentShape(shape)
             }
             .buttonStyle(.plain)

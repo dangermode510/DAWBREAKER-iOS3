@@ -16,7 +16,7 @@ struct FXBypassKey: View {
             .foregroundStyle(on ? SwitchInk.on(Analog.recordRed) : Hardware.textPrimary)
             .frame(width: height + 6, height: height)
             .neuKey(on: on, fill: Hardware.control, onFill: Analog.recordRed, corner: 5, depth: 1.5)
-            .scaleEffect(down ? 0.96 : 1)
+            .brightness(down ? -0.1 : 0)
             .animation(.easeOut(duration: 0.1), value: down)
             .contentShape(Rectangle().inset(by: -6))
             // Down and up of the key. A two-finger trackpad scroll over it presses nothing, so

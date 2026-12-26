@@ -635,7 +635,7 @@ struct SamplePreviewPanel: View {
             // Spatial: a frosted strip on the card's glass (the frost's light and a light top
             // edge), so the player is glass like the rest of the Library; else the panel.
             if paletteWatch.spatial && !paletteWatch.solidGlass {
-                Rectangle().fill(SpatialLook.glow(paletteWatch))
+                Rectangle().fill(paletteWatch.panel.opacity(SpatialLook.plateOpacity(paletteWatch)))
                     .overlay(alignment: .top) { Rectangle().fill(SpatialLook.rim(paletteWatch)).frame(height: 1) }
             } else {
                 Hardware.panel

@@ -93,7 +93,9 @@ final class SpectrumFace: FaceDesign, FaceFed {
             let key = p.on("rs.songkey") ? "Song key" : p.text("rs.root") + " " + p.text("rs.scale").lowercased()
             return ("Resonators", key)
         case .shrapnel: return ("Spectral gate", "Threshold\t" + p.text("shrapnel.threshold"))
-        case .hush: return ("Noise profile", p.text("hush.mode").capitalized)
+        case .hush:
+            let mode = p.text("hush.mode")
+            return ("Noise profile", mode.uppercased() == "ADAPTIVE" ? "Adaptive AI" : mode.capitalized)
         }
     }
 
