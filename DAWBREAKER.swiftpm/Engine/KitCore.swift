@@ -623,6 +623,7 @@ final class KitEffectProcessor: AudioProcessor, SidechainReceiver, NoteListening
     func observeSlotOutput(_ block: StereoBlock) {
         stereoField?.write(block.left, block.right, frames: block.frames)
         mailbox.faceTap.writeOutput(block)
+        if let pitch = dsp as? PitchLineDSP { pitch.observeOutput(block, meters: mailbox.meters) }
     }
 
     func publishTelemetry(into slot: inout ModuleTelemetry) {
