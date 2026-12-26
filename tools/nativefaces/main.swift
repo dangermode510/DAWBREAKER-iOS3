@@ -279,6 +279,7 @@ func exercise(_ name: String, _ d: FaceDesign, _ p: TestParams, target: (NativeF
     // More widens the same HUD, never taller.
     if !hud.more.isEmpty {
         let before = e.hudFrame(e.layout(open), hud).card
+        let beforeTargets = e.accessTargets(open, p, texts: s.texts)
         let k = e.layout(open).k
         let moreHit = CGPoint(x: before.maxX - (87 - 15) * k, y: before.minY + 14 * k)
         _ = e.scene(open, p); _ = e.press(moreHit, size: open, p: p, time: 1)
@@ -286,10 +287,20 @@ func exercise(_ name: String, _ d: FaceDesign, _ p: TestParams, target: (NativeF
         e.step(1)
         let after = e.hudFrame(e.layout(open), hud).card
         check(e.moreOpen, name + ": More opens")
-        check(after.width > before.width + 50 && abs(after.height - before.height) < 0.01 && abs(after.maxX - before.maxX) < 0.01,
-              name + ": More widens to the left at the same height (\(before) → \(after))")
+        check(after.width > before.width + 50 && abs(after.height - before.height) < 0.01 && abs(after.minX - before.minX) < 0.01,
+              name + ": More widens to the right at the same height (\(before) → \(after))")
         check(after.minX >= 0 && after.maxX <= open.width, name + ": More stays inside the face (\(after.maxX))")
         s = e.scene(open, p)
+        let expandedTargets = e.accessTargets(open, p, texts: s.texts)
+        for ctl in hud.controls {
+            let key = "parameter:" + ctl.id
+            check(beforeTargets.first(where: { $0.key == key })?.rect == expandedTargets.first(where: { $0.key == key })?.rect,
+                  name + ": original \(ctl.id) hit target remains stationary")
+        }
+        for ctl in hud.more where p.has(ctl.id) {
+            check(expandedTargets.contains { $0.key == "parameter:" + ctl.id && $0.rect.minX >= before.maxX - 0.01 && $0.rect.maxX <= after.maxX + 0.01 },
+                  name + ": More control \(ctl.id) fits on right")
+        }
         try! JSONSerialization.data(withJSONObject: json(s, open)).write(to: URL(fileURLWithPath: "\(outDir)/\(name)-more.json"))
         _ = e.scene(open, p); _ = e.press(moreHit, size: open, p: p, time: 2)
         _ = e.release(moreHit, size: open, p: p)
@@ -719,15 +730,26 @@ func exerciseCard(_ name: String, _ e: NativeFaceEngine, _ d: FaceDesign, _ p: T
     check(card.minX >= 0 && card.maxX <= suite.width && card.maxY <= L.graph.maxY, name + ": the card stays on the face (\(card))")
     if !hud.more.isEmpty {
         let more = hitRects(e, p) { if case .more = $0 { return true }; return false }
+        let beforeBase = hud.controls.map { ctl in hitRects(e, p) { if case .ctl(let c) = $0 { return c.id == ctl.id }; return false } }
         check(more.count == 1, name + ": the card has More")
         if let m = more.first {
             tap(e, p, centre(m), &time)
             let wide = e.suiteCard(e.layout(suite), hud).card
-            check(e.moreOpen && wide.width > card.width + 50 && abs(wide.height - card.height) < 0.01 && abs(wide.maxX - card.maxX) < 0.01,
-                  name + ": More widens the card to the left at the same height (\(card) → \(wide))")
+            check(e.moreOpen && wide.width > card.width + 50 && abs(wide.height - card.height) < 0.01 && abs(wide.minX - card.minX) < 0.01,
+                  name + ": More widens the card to the right at the same height (\(card) → \(wide))")
             check(wide.minX >= 0 && wide.maxX <= suite.width, name + ": More stays on the face (\(wide.maxX))")
             save(e, p, name + "-more")
+            for (i, ctl) in hud.controls.enumerated() {
+                check(beforeBase[i] == hitRects(e, p) { if case .ctl(let c) = $0 { return c.id == ctl.id }; return false },
+                      name + ": base \(ctl.id) remains stationary")
+            }
+            for ctl in hud.more {
+                let rects = hitRects(e, p) { if case .ctl(let c) = $0 { return c.id == ctl.id }; return false }
+                check(rects.count == 1 && rects.allSatisfy { $0.minX >= card.maxX - 0.01 && $0.maxX <= wide.maxX + 0.01 },
+                      name + ": More \(ctl.id) is fully right of original card")
+            }
             let less = hitRects(e, p) { if case .more = $0 { return true }; return false }
+            check(more == less, name + ": More and Less remain in the same place")
             if let l = less.first { tap(e, p, centre(l), &time) }
             check(!e.moreOpen, name + ": Less closes it")
         }
@@ -1091,9 +1113,9 @@ do {
     p.p["prismeq.2.dyn"]!.v = 1
     _ = e.scene(face, p); e.step(1)
     let wide = e.hudFrame(e.layout(face), d.hud(1, p)).card
-    check(wide.width > closed.width + 200 && abs(wide.maxX - closed.maxX) < 0.01 && abs(wide.height - closed.height) < 0.01,
-          "PRISM EQ: Dynamic widens the card to the left (\(closed) → \(wide))")
-    // Small and full-sized HUDs reserve the whole left expansion; no cropped threshold.
+    check(wide.width > closed.width + 200 && abs(wide.minX - closed.minX) < 0.01 && abs(wide.height - closed.height) < 0.01,
+          "PRISM EQ: Dynamic widens the card to the right (\(closed) → \(wide))")
+    // Small and full-sized HUDs reserve the whole right expansion; no cropped threshold.
     for compact in [CGSize(width: 280, height: 180), CGSize(width: 510, height: 288),
                     CGSize(width: 667, height: 375), face] {
         let scene = e.scene(compact, p)

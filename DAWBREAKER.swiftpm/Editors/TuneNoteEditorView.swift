@@ -127,8 +127,8 @@ struct TuneNoteEditorView: View {
     /// ✕ hid the HUD (it comes back with the next pick); More widened it.
     @State private var hudHidden = false
     @State private var hudMore = false
-    /// The HUD's size as last laid out (it starts at its usual size, so it opens in place).
-    @State private var hudSize = CGSize(width: 432, height: 150)
+    /// The HUD's unscaled height; reserve its full expanded width even when closed.
+    @State private var hudHeight: CGFloat = 150
     /// The arrow keys and ⌘A while this page was touched last (Session.noteKeys).
     @State private var keys = NoteKeyRoute()
     /// The notes' area (for bringing a note into view from the keyboard).
@@ -1063,14 +1063,21 @@ struct TuneNoteEditorView: View {
     private func hud(items: [NoteItem], size: CGSize) -> some View {
         let notes = hudHidden ? [:] : currentNotes(selection)
         let first = primary(notes)
+        let expandedWidth = NoteHUD.expandedWidth(pitchLine: isPitchLine)
+        // Scale the whole HUD consistently for narrow windows, not just while More is open.
+        let scale = min(1, max(1, size.width - 2 * NoteHUDPlace.margin) / expandedWidth)
+        let reserved = CGSize(width: expandedWidth * scale, height: hudHeight * scale)
         let place = first == nil ? nil
-            : NoteHUDPlace.origin(notes: items.filter { selection.contains($0.ref) }.map { rect($0) }, hud: hudSize, area: size)
+            : NoteHUDPlace.origin(notes: items.filter { selection.contains($0.ref) }.map { rect($0) }, hud: reserved, area: size)
         return ZStack(alignment: .topLeading) {
             if let first, let place {
                 NoteHUD(note: first, count: notes.count, accent: accent, more: $hudMore, actions: hudActions(count: notes.count), pitchLine: isPitchLine)
                     .background(GeometryReader { g in
-                        Color.clear.onAppear { hudSize = g.size }.onChange(of: g.size) { hudSize = $0 }
+                        Color.clear.onAppear { hudHeight = g.size.height }.onChange(of: g.size.height) { hudHeight = $0 }
                     })
+                    .scaleEffect(scale, anchor: .topLeading)
+                    .frame(width: (hudMore ? expandedWidth : NoteHUD.baseWidth(pitchLine: isPitchLine)) * scale,
+                           height: reserved.height, alignment: .topLeading)
                     // A note being dragged shows through it.
                     .opacity(drag == nil ? 1 : 0.6)
                     .offset(x: place.x, y: place.y)

@@ -53,12 +53,18 @@ struct NoteHUD: View {
     @State private var moreW: CGFloat = 0
 
     static let ringWidth: CGFloat = 84
+    /// The full width is known before More opens. Reserve it for both states so the
+    /// anchor and the base/header never travel left when additional rings appear.
+    static func baseWidth(pitchLine: Bool) -> CGFloat { max(432, ringWidth * CGFloat(pitchLine ? 4 : NoteParam.main.count) + 12) }
+    static func expandedWidth(pitchLine: Bool) -> CGFloat {
+        baseWidth(pitchLine: pitchLine) + ringWidth * CGFloat(pitchLine ? 6 : NoteParam.more.count) + 13
+    }
 
     private var motion: Animation { Motion.animation(.folder) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
+        VStack(alignment: .leading, spacing: 0) {
+            header.frame(width: Self.baseWidth(pitchLine: pitchLine))
             Rectangle().fill(palette.textPrimary.opacity(0.1)).frame(height: 1).padding(.horizontal, 10)
             HStack(alignment: .top, spacing: 0) {
                 VStack(spacing: 0) {
@@ -68,8 +74,8 @@ struct NoteHUD: View {
                     .padding(.horizontal, 6).padding(.vertical, 8)
                     switches
                 }
-                // The wall: the More rings are laid out at their full width and revealed from their right
-                // side, so they ride the opening edge out from under the HUD (as the plug-in HUDs do).
+                .frame(width: Self.baseWidth(pitchLine: pitchLine))
+                // The wall reveals the extra rings to the right in their final positions.
                 HStack(alignment: .top, spacing: 0) {
                     Rectangle().fill(palette.textPrimary.opacity(0.1)).frame(width: 1).padding(.vertical, 10)
                     HStack(alignment: .top, spacing: 0) {
@@ -81,7 +87,7 @@ struct NoteHUD: View {
                 .background(GeometryReader { g in
                     Color.clear.onAppear { moreW = g.size.width }.onChange(of: g.size.width) { moreW = $0 }
                 })
-                .frame(width: more ? moreW : 0, alignment: .trailing)
+                .frame(width: more ? moreW : 0, alignment: .leading)
                 .clipped()
                 .allowsHitTesting(more)
                 .accessibilityHidden(!more)
