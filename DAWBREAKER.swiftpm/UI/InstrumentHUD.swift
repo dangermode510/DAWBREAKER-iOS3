@@ -106,9 +106,8 @@ struct FaceHUDLayout<Display: View, Below: View>: View {
         self.below = below()
     }
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// One spring for the HUD sliding open and shut and for More; none under Reduce Motion.
-    private var motion: Animation? { reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.86) }
+    /// Only a deliberate selection or More action animates, never analyzer values.
+    private var motion: Animation { Motion.animation(.folder) }
 
     var body: some View {
         VStack(spacing: 6) {
@@ -125,7 +124,7 @@ struct FaceHUDLayout<Display: View, Below: View>: View {
                             return boxW / 2 - lead
                         }
                         .padding(.bottom, 10)
-                        .transition(.opacity.combined(with: .offset(y: 22)))
+                        .transition(.hudReveal)
                 }
             }
             .background(GeometryReader { g in
