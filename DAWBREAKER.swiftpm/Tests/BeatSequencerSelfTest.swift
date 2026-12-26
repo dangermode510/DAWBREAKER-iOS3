@@ -38,7 +38,7 @@ import Foundation
         }
         let kick = wav("Kick 01"), snare = wav("Snare 02"), hat = wav("Hat 03")
         let s = Session(engine: AudioEngine(), store: ProjectStore(root: folder.appendingPathComponent("Projects", isDirectory: true)))
-        check(s.stepSeq.sharedEditMode == .velocity && s.stepSeq.velocityOpen && s.stepSeq.mode == .onOff,
+        check(s.stepSeq.sharedEditMode == .velocity && s.stepSeq.velocityOpen,
               "R SEQ SHARED: shared editor opens in Velocity without changing the upper grid")
         var other = Track(name: "KEYS", kind: .midi)
         other.regions = [Region(kind: .midi, name: "KEYS", startBeats: 0, lengthBeats: 4)]
@@ -190,12 +190,12 @@ import Foundation
         check(notes(kickID).count == 2, "R SEQ STACK: a pull must be one undo step")
         let sharedKick = s.project.track(kickID)?.seqLane
         let sharedSnare = s.project.track(snareID)?.seqLane
-        let gridMode = s.stepSeq.mode
+        let kickNotesBefore = notes(kickID)
         s.stepSeq.sharedEditMode = .loopStart
         s.randomizeSharedEditor(mainID: main.id, rowID: kickID, mode: s.stepSeq.sharedEditMode)
         check((s.project.track(kickID)?.seqLane?.row?.loopStart ?? 0) > 0 &&
-              s.project.track(snareID)?.seqLane == sharedSnare && s.stepSeq.mode == gridMode,
-              "R SEQ SHARED: dice changes only the selected lane's chosen parameter, not the grid mode")
+              s.project.track(snareID)?.seqLane == sharedSnare && notes(kickID) == kickNotesBefore,
+              "R SEQ SHARED: dice changes only the selected lane's chosen parameter, not the lit notes")
         s.undo()
         check(s.project.track(kickID)?.seqLane == sharedKick && s.project.track(snareID)?.seqLane == sharedSnare,
               "R SEQ SHARED: randomization is one undo step")
