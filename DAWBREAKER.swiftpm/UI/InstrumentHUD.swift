@@ -116,11 +116,11 @@ struct FaceHUDLayout<Display: View, Below: View>: View {
                 display.frame(maxWidth: .infinity, maxHeight: .infinity)
                 if open, sections.indices.contains(section) {
                     hud(sections[section])
-                        // Docked by the centre of its own controls, so More widens it to the right; it
-                        // moves left only as far as the display's edge makes it.
+                        // Reserve More's full right footprint while closed as well as open.
                         .alignmentGuide(HorizontalAlignment.center) { d in
                             guard boxW > 0, mainW > 0 else { return d[HorizontalAlignment.center] }
-                            let lead = max(10, min(boxW / 2 - mainW / 2, boxW - 10 - d.width))
+                            let fullWidth = max(mainW + moreW, d.width)
+                            let lead = max(10, min(boxW / 2 - mainW / 2, boxW - 10 - fullWidth))
                             return boxW / 2 - lead
                         }
                         .padding(.bottom, 10)
@@ -188,8 +188,7 @@ struct FaceHUDLayout<Display: View, Below: View>: View {
                             .onChange(of: g.size) { mainW = $0.width; mainH = $0.height }
                     })
                 if !rest.isEmpty {
-                    // The wall: the More part is laid out at its full width and revealed from its right side,
-                    // so its controls ride the opening edge out from under the HUD.
+                    // Reveal the extra controls in their final positions to the right.
                     HStack(spacing: 0) {
                         Rectangle().fill(palette.textPrimary.opacity(0.1)).frame(width: 1).padding(.vertical, 10)
                         moreBody(rest, lanes: (knobs: !knobs.isEmpty, toggles: !toggles.isEmpty))
@@ -199,7 +198,7 @@ struct FaceHUDLayout<Display: View, Below: View>: View {
                     .background(GeometryReader { g in
                         Color.clear.onAppear { moreW = g.size.width }.onChange(of: g.size.width) { moreW = $0 }
                     })
-                    .frame(width: more ? moreW : 0, alignment: .trailing)
+                    .frame(width: more ? moreW : 0, alignment: .leading)
                     .clipped()
                     .allowsHitTesting(more)
                     .accessibilityHidden(!more)
