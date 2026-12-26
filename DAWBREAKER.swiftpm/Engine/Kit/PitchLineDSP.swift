@@ -84,7 +84,7 @@ enum PitchLine {
             .toggle("pitchline.learn", "LEARN", auto: false),
             // SPEED: how fast a note lands (it always lands). Cubic: 25 % of the knob = 6 ms,
             // 50 % = 50 ms, 75 % = 170 ms, 100 % = 400 ms.
-            .time("pitchline.speed", "SPEED", 400, 20),
+            .time("pitchline.speed", "SPEED", 400, 5),
             .knob("pitchline.amount", "AMOUNT", 0, 100, 100, .percent),
             .knob("pitchline.humanize", "HUMANIZE", 0, 100, 0, .percent),
             .knob("pitchline.flex", "FLEX TUNE", 0, 100, 0, .percent),
@@ -131,6 +131,10 @@ enum PitchLine {
         /// LEARN: how much singing it has heard (0…1), and the range it picked (−1 = not yet).
         static let learnHeard = 4
         static let learned = 5
+        /// Measured after the insert’s own rack Dry/Wet and bypass, not the target.
+        static let outputPitch = 6
+        static let outputLevel = 7
+        static let appliedCents = 8
     }
 
     /// The scale mask in force: the song's key with SONG KEY on (when the song has one), else
@@ -222,6 +226,8 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
     private var learned = -1
     private var voiceInput = PitchVoiceInput(), colourInput = PitchVoiceInput()
     private var blockPeak: Float = 0
+    private var outputTracker = PitchLineTracker()
+    private var outputVoice = PitchVoiceInput()
 
     /// A PITCHLINE set to a MODE and STYLE (the self-test and CPU table; the engine writes the
     /// saved ones).
@@ -237,6 +243,11 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
     func prepare(sampleRate: Double, maximumFrames: Int) {
         self.sampleRate = sampleRate
         corrector.prepare(sampleRate: sampleRate)
+        outputTracker.fastAcquire = true
+        outputTracker.minimumMeanSquare = 1e-7
+        outputTracker.analysisStride = 4
+        outputTracker.prepare(sampleRate: sampleRate)
+        outputVoice.prepare(sampleRate: sampleRate)
         voiceInput.prepare(sampleRate: sampleRate); colourInput.prepare(sampleRate: sampleRate)
         shifter.prepare(sampleRate: sampleRate)
         shifter.bandLimited = true
@@ -252,6 +263,7 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
 
     func reset() {
         corrector.reset(); voiceInput.reset(); clearPaths()
+        outputTracker.reset(); outputVoice.reset()
     }
 
     private func clearPaths() {
@@ -376,6 +388,21 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
         // Apply immediately on the audio side even if the editor is closed. The native face
         // commits the selected range and turns Learn off in one undoable model edit.
         corrector.setRange(low: PitchLine.voiceHz[learned].low, high: PitchLine.voiceHz[learned].high)
+    }
+
+    /// The bridge calls this AFTER the rack wet/dry mix. It is a separate detector
+    /// which cannot feed the correction or misrepresent the commanded target as sound.
+    func observeOutput(_ block: StereoBlock, meters: UnsafeMutablePointer<Float>) {
+        var peak: Float = 0
+        for i in 0..<block.frames {
+            let l = block.left[i], r = block.right[i]
+            peak = max(peak, max(abs(l), abs(r)))
+            outputTracker.push(outputVoice.sample(l, r))
+        }
+        let hz = outputTracker.hz
+        meters[PitchLine.Meter.outputPitch] = hz > 0 && peak > 0.0001 ? 69 + 12 * log2f(hz / 440) : 0
+        meters[PitchLine.Meter.outputLevel] = peak
+        meters[PitchLine.Meter.appliedCents] = 1200 * log2f(max(0.001, schedule.ratio))
     }
 
     func meter(_ out: UnsafeMutablePointer<Float>) {
