@@ -99,26 +99,22 @@ enum PluginWindowSelfTest {
         check(L.faceScale(for: CGSize(width: 2000, height: 2000)) == 1 && abs(L.faceScale(for: CGSize(width: 380, height: 420)) - 0.5) < 1e-9,
               "R PLUG-IN WINDOWS: a face is scaled down to fit a small window (both axes alike), never blown up")
 
-        // Compact window controls: magnify without changing printed plate shape; page
-        // both axes to every edge without intercepting the plug-in's own editing gestures.
-        check(L.needsFaceMagnifier(CGSize(width: 280, height: 180)) &&
-              !L.needsFaceMagnifier(CGSize(width: 926, height: 623)),
-              "R PLUG-IN WINDOWS: small faces offer an explicit actual-size control mode")
-        let viewport = CGSize(width: 280, height: 136)
-        let zoom = L.magnifiedFaceSize(reference: L.faceReference, viewport: viewport)
-        check(zoom.width == 760 && zoom.height == 420,
-              "R PLUG-IN WINDOWS: magnified controls stay at full design size")
-        let scaledPlate = L.magnifiedFaceSize(reference: L.faceReference, viewport: viewport, aspect: 3.5)
-        check(abs(scaledPlate.width / scaledPlate.height - 3.5) < 1e-8,
-              "R PLUG-IN WINDOWS: magnified vintage plate preserves its analog aspect")
-        for (visible, total) in [(viewport.width, zoom.width), (viewport.height, zoom.height)] {
-            var v: CGFloat = 0
-            for _ in 0..<20 { v = L.facePage(v, direction: 1, viewport: visible, content: total) }
-            check(v == 1, "R PLUG-IN WINDOWS: compact control navigation reaches far edge")
-            for _ in 0..<20 { v = L.facePage(v, direction: -1, viewport: visible, content: total) }
-            check(v == 0, "R PLUG-IN WINDOWS: compact control navigation reaches starting edge")
-            check(L.facePage(0.5, direction: 1, viewport: visible, content: visible) == 0,
-                  "R PLUG-IN WINDOWS: no phantom panning on an axis that already fits")
+        // Every fitted face uses the full window body, with no extra controls rail.
+        for viewport in [CGSize(width: 280, height: 180), CGSize(width: 510, height: 288),
+                         CGSize(width: 926, height: 623), CGSize(width: 1366, height: 1024)] {
+            for fit in [false, true] {
+                let f = L.fittedFace(in: viewport, fit: fit)
+                check(abs(f.size.width * f.scale - viewport.width) < 1e-8 &&
+                      abs(f.size.height * f.scale - viewport.height) < 1e-8,
+                      "R PLUG-IN WINDOWS: entire regular face occupies the entire window body")
+                for aspect in [CGFloat(0.7), 1, 2, 3.5] {
+                    let plate = L.fittedFace(in: viewport, fit: fit, aspect: aspect)
+                    check(abs(plate.size.width / plate.size.height - aspect) < 1e-8 &&
+                          plate.size.width * plate.scale <= viewport.width + 1e-8 &&
+                          plate.size.height * plate.scale <= viewport.height + 1e-8,
+                          "R PLUG-IN WINDOWS: fitted printed plate keeps its aspect and all edges")
+                }
+            }
         }
 
         // B: a window over Quick Track moves up just enough to sit above its top bar.
