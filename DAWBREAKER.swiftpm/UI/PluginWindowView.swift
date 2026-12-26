@@ -44,15 +44,10 @@ struct PluginWindowView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let stock {
                 let plate = session.pluginPlate(instanceID)
-                let ownsHeader = NativeFaces.ownsHeader(session.pluginWindowTitle(instanceID))
-                    || QuickSamplerFace.ownsHeader(session.pluginWindowTitle(instanceID))
-                let reference = NativeFaces.ownsHeader(session.pluginWindowTitle(instanceID))
-                    ? NativeFaceEngine.suiteSize : CGSize(width: NativeFaceEngine.designWidth, height: 520)
-                // Preserve every stock face and the existing uniform fit when not magnified.
-                // For printed plates zoom retains the physical aspect ratio and separate knobs.
-                FittedPluginFace(fit: !fullScreen && plate == nil, zoomReference: reference,
-                                 aspect: plate.flatMap { $0.anyShape ? nil : $0.aspect },
-                                 close: ownsHeader && !fullScreen ? { session.closePluginWindow(instanceID) } : nil) {
+                // Stock faces fit the normal resizable window; printed plates retain
+                // their physical aspect ratio. No extra magnification rail or paging mode.
+                FittedPluginFace(fit: !fullScreen && plate == nil,
+                                 aspect: plate.flatMap { $0.anyShape ? nil : $0.aspect }) {
                     StockFaceHost(stock: stock).equatable()
                 }
                 .background(plate == nil ? Color.black : Color.clear)
@@ -67,7 +62,7 @@ struct PluginWindowView: View {
                     .background(Hardware.panel)
                 }
             } else if let midiModule {
-                FittedPluginFace(fit: false, zoomReference: CGSize(width: NativeFaceEngine.designWidth, height: 520)) {
+                FittedPluginFace(fit: false) {
                     if NativeMidiFace.names.contains(midiModule.displayName) {
                         NativeMidiFXView(instanceID: instanceID, descriptor: midiModule)
                     } else {
@@ -237,111 +232,23 @@ private struct StockFaceHost: View, Equatable {
     var body: some View { stock.makeFace().pluginFace().id(ObjectIdentifier(stock)) }
 }
 
-/// A built-in face laid out at its design size, fitted without distortion by default.
-/// When a tile is too small for accurate control, magnify to native-sized controls and
-/// page the viewport using explicit keys. Unlike a nested ScrollView, this does not take a
-/// knob drag or a graph gesture away from the plug-in.
+/// A built-in face fitted without distortion, directly in the normal window.
 struct FittedPluginFace<Face: View>: View {
     var fit = true
-    var zoomReference = PluginWindowLayout.faceReference
     var aspect: CGFloat? = nil
-    var close: (() -> Void)? = nil
     @ViewBuilder let face: () -> Face
-    @State private var magnified = false
-    @State private var x: CGFloat = 0
-    @State private var y: CGFloat = 0
 
     var body: some View {
-        GeometryReader { outer in
-            let compact = PluginWindowLayout.needsFaceMagnifier(outer.size)
-            let zoom = compact && magnified
-            VStack(spacing: 0) {
-                if compact {
-                    // Fixed control rail: no header is lost while a large face is panned.
-                    GeometryReader { rail in
-                        let content = PluginWindowLayout.magnifiedFaceSize(reference: zoomReference, viewport: CGSize(width: outer.size.width, height: max(1, outer.size.height - 44)), aspect: aspect)
-                        let v = CGSize(width: outer.size.width, height: max(1, outer.size.height - 44))
-                        let directClose = close != nil && (!zoom || rail.size.width >= 264)
-                        HStack(spacing: 0) {
-                            if zoom && close != nil && !directClose {
-                                // On the narrowest self-header plate, keep the five navigation
-                                // keys at 44 points and put Close in the Fit menu.
-                                Menu {
-                                    Button("Fit entire face") { magnified = false }
-                                    Button("Close plug-in", role: .cancel) { close?() }
-                                } label: {
-                                    Image(systemName: "arrow.down.right.and.arrow.up.left")
-                                        .frame(width: 44, height: 44).contentShape(Rectangle())
-                                }
-                                .accessibilityLabel("Face viewport options")
-                            } else {
-                                viewportKey(zoom ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                                            zoom ? "Fit entire face" : "Magnify plug-in controls",
-                                            enabled: true) {
-                                    if !zoom { x = 0; y = 0 }
-                                    magnified.toggle()
-                                }
-                            }
-                            if zoom {
-                                viewportKey("chevron.left", "Pan face left", enabled: x > 0 && content.width > v.width) {
-                                    x = PluginWindowLayout.facePage(x, direction: -1, viewport: v.width, content: content.width)
-                                }
-                                viewportKey("chevron.right", "Pan face right", enabled: x < 1 && content.width > v.width) {
-                                    x = PluginWindowLayout.facePage(x, direction: 1, viewport: v.width, content: content.width)
-                                }
-                                viewportKey("chevron.up", "Pan face up", enabled: y > 0 && content.height > v.height) {
-                                    y = PluginWindowLayout.facePage(y, direction: -1, viewport: v.height, content: content.height)
-                                }
-                                viewportKey("chevron.down", "Pan face down", enabled: y < 1 && content.height > v.height) {
-                                    y = PluginWindowLayout.facePage(y, direction: 1, viewport: v.height, content: content.height)
-                                }
-                            } else {
-                                Text("Actual-size controls").font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(Hardware.textSecondary).lineLimit(1)
-                            }
-                            Spacer(minLength: 0)
-                            if directClose {
-                                viewportKey("xmark", "Close plug-in window", enabled: true) { close?() }
-                            }
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    .frame(height: 44)
-                    .background(Hardware.panel)
-                }
-                GeometryReader { g in
-                    let v = g.size
-                    let scale = zoom || !fit ? 1 : PluginWindowLayout.faceScale(for: v)
-                    let natural = CGSize(width: v.width / scale, height: v.height / scale)
-                    let plateWidth = aspect.map { min(natural.width, natural.height * $0) }
-                    let fitted = plateWidth.flatMap { w in aspect.map { CGSize(width: w, height: w / $0) } } ?? natural
-                    let size = zoom ? PluginWindowLayout.magnifiedFaceSize(reference: zoomReference, viewport: v, aspect: aspect) : fitted
-                    face()
-                        .frame(width: size.width, height: size.height)
-                        .scaleEffect(scale, anchor: .topLeading)
-                        .offset(x: zoom ? -max(0, size.width - v.width) * x : 0,
-                                y: zoom ? -max(0, size.height - v.height) * y : 0)
-                        .frame(width: v.width, height: v.height, alignment: !zoom && aspect != nil ? .center : .topLeading)
-                        .clipped()
-                }
-            }
-            .onChange(of: compact) { isCompact in
-                if !isCompact { magnified = false; x = 0; y = 0 }
-            }
+        GeometryReader { g in
+            let v = g.size
+            let geometry = PluginWindowLayout.fittedFace(in: v, fit: fit, aspect: aspect)
+            face()
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .scaleEffect(geometry.scale, anchor: .topLeading)
+                .frame(width: v.width, height: v.height, alignment: aspect != nil ? .center : .topLeading)
+                .clipped()
         }
         .clipped()
-    }
-
-    private func viewportKey(_ icon: String, _ label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon).font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Hardware.textPrimary)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .accessibilityLabel(label)
     }
 }
 
