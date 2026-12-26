@@ -1469,26 +1469,22 @@ do {
           released.texts.contains { $0.text.contains("Waiting for audio") },
           "phantom discards stale live and released-held traces, without fabricating samples")
     check(d.updateInputActivity(received:true,seconds:0.02), "phantom resumes on fresh input")
-    // Honest empty graph: controls are still reachable before the first note, and noisy
-    // or polyphonic audio that yields no stable fundamental is distinguished from silence.
-    for shaped in [false, true] {
-        let face = VoicePitchFace(shape: shaped), feed = FaceFeed()
-        face.feed = feed
-        let ui = NativeFaceEngine(design: face)
-        ui.reduceMotion = true
-        let empty = ui.scene(idle,p)
-        check(empty.texts.contains { $0.text == "Waiting for audio" }, "voice face explains silence")
-        let word = shaped ? "Lead" : "Target"
-        if let label = empty.texts.first(where: { $0.text == word }) {
-            _ = ui.press(label.at,size:idle,p:p,time:0)
-            _ = ui.release(label.at,size:idle,p:p)
-            check(ui.hudIndex == 0, "voice controls open from legend before input")
-        } else { check(false,"voice controls legend visible") }
-        feed.meters = shaped ? [0,0.2,0,0,0,0,0,0] : [0,-1,0,0.2]
-        check(ui.scene(idle,p).texts.contains { $0.text == "Waiting for a stable pitch" }, "voice face explains unpitched audio")
-    }
-    // All PITCHLINE settings are available from its graph's contextual floating HUD,
-    // including all twelve bypass keys. Exercise the same event paths as the UIKit host.
+    // SHAPESHIFT still uses its voice-selectable contextual graph. PITCHLINE has a
+    // separate direct-control face, usable even without a recorded or currently sung note.
+    let shapeFace = VoicePitchFace(shape: true), shapeFeed = FaceFeed()
+    shapeFace.feed = shapeFeed
+    let shapeUI = NativeFaceEngine(design: shapeFace)
+    shapeUI.reduceMotion = true
+    let shapeEmpty = shapeUI.scene(idle,p)
+    check(shapeEmpty.texts.contains { $0.text == "Waiting for audio" }, "voice face explains silence")
+    if let label = shapeEmpty.texts.first(where: { $0.text == "Lead" }) {
+        _ = shapeUI.press(label.at,size:idle,p:p,time:0)
+        _ = shapeUI.release(label.at,size:idle,p:p)
+        check(shapeUI.hudIndex == 0, "voice controls open from legend before input")
+    } else { check(false,"voice controls legend visible") }
+    shapeFeed.meters = [0,0.2,0,0,0,0,0,0]
+    check(shapeUI.scene(idle,p).texts.contains { $0.text == "Waiting for a stable pitch" }, "voice face explains unpitched audio")
+
     let pp = TestParams()
     for (id, hi, names) in [
         ("root", 11.0, ["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"]),
@@ -1496,55 +1492,95 @@ do {
         ("style", 1.0, ["Modern","Classic"]),
         ("mode", 2.0, ["Live","Low Latency","High Quality"]),
         ("range", 3.0, ["Soprano","Alto / Tenor","Low Male","Instrument"])] {
-        pp.p["pitchline." + id] = .init(lo:0,hi:hi,v:hi,unit:"",names:names)
+        pp.p["pitchline." + id] = .init(lo:0,hi:hi,v:id == "style" ? 0 : hi,unit:"",names:names)
     }
     for id in ["speed","amount","humanize","flex","vibrato","detune","transpose","formant","mix"] {
         pp.p["pitchline." + id] = .init(lo:0,hi:100,v:50,unit:"%")
     }
     for id in ["learn","songkey","formanton"] + (0..<12).map({ "bypass\($0)" }) {
-        pp.p["pitchline." + id] = .init(lo:0,hi:1,v:0,unit:"on")
+        pp.p["pitchline." + id] = .init(lo:0,hi:1,v:id == "formanton" ? 1 : 0,unit:"on")
     }
-    let pitchFace = VoicePitchFace(shape:false)
+    let pitchFace = VoicePitchFace(shape:false), pitchFeed = FaceFeed()
+    pitchFace.feed = pitchFeed
     let pitchUI = NativeFaceEngine(design:pitchFace)
     pitchUI.reduceMotion = true
-    for size in [open, CGSize(width:460,height:300)] {
-        var ids = Set<String>()
-        for (label, hud) in [("Target",0),("Input",1),("Bypass",2)] {
-            pitchUI.dismiss(); pitchUI.step(1)
-            let closed = pitchUI.scene(size,pp)
-            guard let key = closed.texts.first(where:{$0.text == label}) else { check(false,"missing pitch card " + label); continue }
-            _ = pitchUI.press(key.at,size:size,p:pp,time:0); _ = pitchUI.release(key.at,size:size,p:pp)
-            pitchUI.step(1)
-            _ = pitchUI.scene(size,pp)
-            check(pitchUI.hudIndex == hud, "PITCHLINE contextual " + label + " HUD opens")
-            let card = pitchFace.hud(hud,pp)
-            for ctl in card.controls + card.more {
-                ids.insert(ctl.id)
-                check(pitchUI.hits.contains { if case .ctl(let c) = $0.1 { return c.id == ctl.id }; return false },
-                      "PITCHLINE real control " + ctl.id)
+    for size in [open, CGSize(width:460,height:300), CGSize(width:320,height:150)] {
+        let basic = pitchUI.scene(size,pp)
+        check(basic.texts.contains {$0.text == "Waiting for audio"} && pitchUI.hudIndex == nil && pitchUI.nodes.isEmpty,
+              "PITCHLINE basic controls are visible without a selected note or a live signal")
+        let basicIDs = Set(basic.controlKeys.map { $0.1.id } + basic.choiceKeys.map { $0.1 } + basic.toggleKeys.map { $0.1 })
+        let essentials = ["root","scale","style","mode","range","speed","amount","humanize","flex","formant","mix","formanton","songkey","learn"]
+        check(Set(essentials.map { "pitchline." + $0 }).isSubset(of: basicIDs),
+              "PITCHLINE essentials are directly exposed on the basic face")
+        check(basic.texts.contains {$0.text == "Double Harmonic Minor"} && basic.texts.contains {$0.text == "High Quality"},
+              "PITCHLINE full long choices remain legible text and open real menus")
+        var all = Set<String>()
+        for advanced in [false, true] {
+            let scene = pitchUI.scene(size,pp)
+            let rectangles = scene.controlKeys.map { $0.0 } + scene.choiceKeys.map { $0.0 } + scene.toggleKeys.map { $0.0 } + scene.localKeys.map { $0.0 }
+            let frame = CGRect(origin: .zero, size: size)
+            check(rectangles.allSatisfy { frame.contains($0) }, "PITCHLINE every direct control fits the window")
+            for i in rectangles.indices {
+                check(!rectangles.dropFirst(i + 1).contains(where: { $0.intersection(rectangles[i]).width > 0.001 && $0.intersection(rectangles[i]).height > 0.001 }),
+                      "PITCHLINE distinct hit areas")
             }
-            var switchRects: [CGRect] = []
-            for foot in card.foot {
-                guard let match = pitchUI.hits.first(where:{ if case .foot(let f) = $0.1 { return f == foot }; return false }) else {
-                    check(false,"PITCHLINE missing real foot control"); continue
-                }
-                let r = match.0
-                check(CGRect(origin:.zero,size:size).contains(r), "PITCHLINE HUD key fits window")
-                if let id = foot.menuID {
-                    ids.insert(id)
-                    check(pitchUI.menuKeys(size,pp).contains {$0.kind == .choice(id)}, "PITCHLINE real menu " + id)
-                } else if case .toggle(let id,_) = foot {
-                    ids.insert(id)
-                    check(!switchRects.contains(where:{$0.intersects(r)}), "PITCHLINE distinct touch target " + id)
-                    switchRects.append(r)
-                    let pt = CGPoint(x:r.midX,y:r.midY)
-                    _ = pitchUI.press(pt,size:size,p:pp,time:1)
-                    check(pitchUI.release(pt,size:size,p:pp).contains(.setValue(id,1)), "PITCHLINE real toggle " + id)
-                }
+            for (r, ctl) in scene.controlKeys {
+                all.insert(ctl.id)
+                let pt = CGPoint(x:r.midX,y:r.midY)
+                check(pitchUI.press(pt,size:size,p:pp,time:1).contains(.begin(ctl.id)), "PITCHLINE real knob begins " + ctl.id)
+                let drag = CGPoint(x:pt.x,y:pt.y-5)
+                check(pitchUI.move(drag,size:size,p:pp).contains { if case .set(let id,let value) = $0 { return id == ctl.id && value > pp.norm(id) }; return false },
+                    "PITCHLINE knob moves real parameter " + ctl.id)
+                check(pitchUI.release(drag,size:size,p:pp).contains(.end(ctl.id)), "PITCHLINE one undoable gesture " + ctl.id)
             }
+            for (r, id) in scene.choiceKeys {
+                all.insert(id)
+                check(pitchUI.menuKeys(size,pp).contains {$0.kind == .choice(id) && $0.rect == r}, "PITCHLINE direct native menu " + id)
+            }
+            for (r, id) in scene.toggleKeys {
+                all.insert(id)
+                let pt = CGPoint(x:r.midX,y:r.midY)
+                _ = pitchUI.press(pt,size:size,p:pp,time:3)
+                check(pitchUI.release(pt,size:size,p:pp).contains(.setValue(id,pp.on(id) ? 0 : 1)), "PITCHLINE real toggle " + id)
+            }
+            let access = Set(pitchUI.accessTargets(size,pp,texts:scene.texts).map(\.key))
+            for id in (scene.controlKeys.map {$0.1.id} + scene.toggleKeys.map {$0.1}) {
+                check(access.contains("parameter:" + id), "PITCHLINE direct accessible " + id)
+            }
+            guard let key = scene.texts.first(where: {$0.text == (advanced ? "Basic controls" : "More controls")}) else {
+                check(false, "PITCHLINE missing separate advanced key"); continue
+            }
+            _ = pitchUI.press(key.at,size:size,p:pp,time:4); _ = pitchUI.release(key.at,size:size,p:pp)
+            check(pitchUI.hudIndex == nil, "PITCHLINE extra controls do not open a note HUD")
         }
-        check(ids == Set(pp.p.keys), "All 29 PITCHLINE parameters exposed in contextual cards")
+        check(all == Set(pp.p.keys), "All 29 PITCHLINE parameters available between Basic and More")
     }
+    // Classic makes the real DSP use Live, and does not apply Modern-only formant/flex.
+    pp.p["pitchline.style"]?.v = 1
+    let classicFace = pitchUI.scene(open,pp)
+    check(classicFace.texts.contains {$0.text == "LIVE · Classic"} &&
+          !classicFace.controlKeys.contains {$0.1.id == "pitchline.formant" || $0.1.id == "pitchline.flex"},
+          "PITCHLINE Classic exposes the actual active DSP mode without changing the saved modern controls")
+    pp.p["pitchline.style"]?.v = 0
+    let basicBlock = [Float](repeating:0.2,count:4800)
+    pitchFeed.meters = [0,-1,0,0.2,0,0,0,0]
+    check(pitchUI.scene(open,pp).texts.contains {$0.text == "Waiting for a stable pitch"}, "PITCHLINE unpitched input does not fake a detected note")
+    let before = pitchUI.scene(open,pp).controlKeys.map {$0.0}
+    for _ in 0..<8 {
+        // Distinct input (C4), intended target (C♯4), actual output (D4) proves the latter
+        // is read from the output detector, not fabricated from its intended target.
+        pitchFeed.meters = [60.1,61,0,0.2,0,0,62.1,0.2]
+        basicBlock.withUnsafeBufferPointer { b in pitchFeed.history.push(input:b.baseAddress,inputPairs:2400,output:b.baseAddress,outputPairs:2400) }
+        _ = pitchUI.scene(open,pp)
+    }
+    let pitchLive = pitchUI.scene(open,pp)
+    check(["C4","C♯4","D4"].allSatisfy { note in pitchLive.texts.contains {$0.text == note} },
+          "PITCHLINE input, intended target and actual wet note readouts are independent")
+    check(pitchLive.shapes.layers.contains {$0.paint == FaceInk.rgb(58,229,130) && !$0.lines.isEmpty} && before == pitchLive.controlKeys.map {$0.0},
+          "PITCHLINE real green output trace updates without moving its basic controls")
+    try! JSONSerialization.data(withJSONObject:json(pitchLive,open)).write(to:URL(fileURLWithPath:"\(outDir)/PITCHLINE-basic.json"))
+    check(pitchFace.updateInputActivity(received:false,seconds:0.5) && pitchUI.scene(open,pp).texts.contains {$0.text == "Waiting for audio"},
+          "PITCHLINE stopped input clears measured notes without changing controls")
     let voice = VoicePitchFace(shape:true)
     let vf = FaceFeed()
     voice.feed = vf
