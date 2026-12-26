@@ -1,0 +1,21 @@
+name: Cycle ruler regression
+on:
+  push:
+    branches: [flat-cycle-ruler]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ruler:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - run: sh tools/cycle/check.sh
+      - run: sh tools/timeline/check.sh
+      - run: sh tools/snapzoom/check.sh
+      - run: sh tools/songend/check.sh
+      - run: sh tools/uicalls/check.sh
+      - run: swiftc -frontend -parse DAWBREAKER.swiftpm/UI/TracksRuler.swift DAWBREAKER.swiftpm/UI/TracksAreaView.swift
