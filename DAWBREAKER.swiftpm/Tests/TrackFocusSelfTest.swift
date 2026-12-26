@@ -58,16 +58,16 @@ enum TrackFocusSelfTest {
         // focused lane, 2 pt between rows.
         let bars = 73.0, lane = 106.0, gap = 2.0
         check(TracksAreaFit.fit(area: 600, bars: bars, lane: lane, extra: gap) == .full, "R TRACK FOCUS: with room the Tracks area shows in full")
-        check(TracksAreaFit.fit(area: bars + lane + gap, bars: bars, lane: lane, extra: gap) == .full, "R TRACK FOCUS: a focused row that just fits is not shrunk")
+        check(TracksAreaFit.fit(area: bars + lane + gap, bars: bars, lane: lane, extra: gap) == .full, "R TRACK FOCUS: the shared row that just fits is not shrunk")
         let shrunk = TracksAreaFit.fit(area: 150, bars: bars, lane: lane, extra: gap)
-        check(!shrunk.strip && shrunk.focusLane == 150 - bars - gap, "R TRACK FOCUS: a little short, the focused row shrinks to the room left and the function buttons stay")
+        check(!shrunk.strip && shrunk.laneLimit == 150 - bars - gap, "R TRACK FOCUS: a little short, the common row limit follows the room left and the function buttons stay")
         let strip = TracksAreaFit.fit(area: 90, bars: bars, lane: lane, extra: gap)
-        check(strip.strip && strip.focusLane == 90 - TracksAreaFit.stripRuler - gap, "R TRACK FOCUS: with less room the area becomes the focus strip, the focused row fills it")
+        check(strip.strip && strip.laneLimit == 90 - TracksAreaFit.stripRuler - gap, "R TRACK FOCUS: with less room the area becomes the focus strip, every row fits its available height")
         let least = TracksAreaFit.fit(area: TracksAreaFit.minimumArea, bars: bars, lane: lane, extra: gap)
-        check(least.strip && (least.focusLane ?? 0) >= TracksAreaFit.minimumLane, "R TRACK FOCUS: at the Tracks area's least height the focused row is never under the shortest lane")
-        check(TracksAreaFit.stripRuler + (least.focusLane ?? 0) + gap <= TracksAreaFit.minimumArea, "R TRACK FOCUS: the strip fits the Tracks area's least height")
-        check(TracksAreaFit.fit(area: 90, bars: bars, lane: 40, extra: gap) == TracksAreaFit(strip: true, focusLane: nil), "R TRACK FOCUS: a short focused lane keeps its own height in the strip")
-        check(TracksAreaFit.fit(area: 90, bars: bars, lane: nil, extra: gap) == .full, "R TRACK FOCUS: with no focused track the area shows in full")
+        check(least.strip && (least.laneLimit ?? 0) >= TracksAreaFit.minimumLane, "R TRACK FOCUS: at the Tracks area's least height the common row limit is never under the shortest lane")
+        check(TracksAreaFit.stripRuler + (least.laneLimit ?? 0) + gap <= TracksAreaFit.minimumArea, "R TRACK FOCUS: the strip fits the Tracks area's least height")
+        check(TracksAreaFit.fit(area: 90, bars: bars, lane: 40, extra: gap) == TracksAreaFit(strip: true, laneLimit: nil), "R TRACK FOCUS: short shared lanes keep their saved height in the strip")
+        check(TracksAreaFit.fit(area: 90, bars: bars, lane: nil, extra: gap) == .full, "R TRACK FOCUS: with no rows the area shows in full")
         check(TracksAreaFit.fit(area: 0, bars: bars, lane: lane, extra: gap) == .full, "R TRACK FOCUS: before the area is laid out nothing changes")
         check(!TracksAreaFit.full.headersStepFocus, "R TRACK FOCUS: with the headers at full height two fingers over them scroll the rows, the focus stays")
         check(shrunk.headersStepFocus && strip.headersStepFocus && least.headersStepFocus,
@@ -75,12 +75,21 @@ enum TrackFocusSelfTest {
         var last = TracksAreaFit.full, steps = 0
         for h in stride(from: 600.0, through: TracksAreaFit.minimumArea, by: -1) {
             let f = TracksAreaFit.fit(area: h, bars: bars, lane: lane, extra: gap)
-            let drawn = f.focusLane ?? lane
+            let drawn = f.drawnLaneHeight(lane)
             if drawn + gap + (f.strip ? TracksAreaFit.stripRuler : bars) > h + 0.001 { steps = -1; break }
             if f.strip != last.strip { steps += 1 }
             last = f
         }
-        check(steps == 1, "R TRACK FOCUS: closing in from a tall area, the focused row always fits and the strip starts once")
+        check(steps == 1, "R TRACK FOCUS: closing in from a tall area, the shared row always fits and the strip starts once")
+
+        // One viewport limit applies to the complete row list, independent of selection. The
+        // fit is also defensive for mixed old heights: it never grows a shorter row.
+        let savedRows = [32.0, 106, 200, 106]
+        for fitted in [TracksAreaFit.full, shrunk, strip, least] {
+            let drawnRows = savedRows.map { fitted.drawnLaneHeight($0) }
+            check(zip(drawnRows, savedRows).allSatisfy { pair in pair.0 <= pair.1 } &&
+                  drawnRows[1] == drawnRows[3], "R TRACK FOCUS: one viewport limit applies evenly without growing rows")
+        }
 
         // Two fingers over the shrunk headers: one touch, one track, fingers up = next.
         var hs = HeaderFocusScroll()
@@ -178,8 +187,8 @@ enum TrackFocusSelfTest {
         s.arrangeScroll.rowsViewHeight = 2000
         check(!s.showsSingleTrack, "R TRACK FOCUS: a tall Tracks area shows the track menu, not Select Track")
 
-        // Windows stack up: the focused track's row is drawn shorter (its own height kept) and
-        // scrolled into view.
+        // Windows stack up: all drawn rows share a smaller limit (saved height kept), and
+        // explicit focus navigation still scrolls into view.
         s.focusTrack(fourth)
         let own = s.project.track(fourth)?.laneHeight ?? 0
         let bars = Double(TracksAreaView.barsHeight(punch: s.project.transport.punchEnabled))
@@ -187,9 +196,37 @@ enum TrackFocusSelfTest {
         s.arrangeScroll.rowsViewHeight = TracksAreaFit.minimumArea - TracksAreaFit.stripRuler
         s.scrollY = 0
         check(s.tracksFit.strip, "R TRACK FOCUS: with every window open the Tracks area is the focus strip")
-        check(s.drawnArrangeTracks().first { $0.id == fourth }?.laneHeight == TracksAreaFit.minimumArea - TracksAreaFit.stripRuler - 2 && s.project.track(fourth)?.laneHeight == own,
-              "R TRACK FOCUS: the focused row is drawn at the strip's height and keeps its own lane height")
-        check(s.drawnArrangeTracks().first { $0.id == first }?.laneHeight == s.project.track(first)?.laneHeight, "R TRACK FOCUS: only the focused row is shrunk")
+        let compactHeight = TracksAreaFit.minimumArea - TracksAreaFit.stripRuler - 2
+        check(s.drawnArrangeTracks().allSatisfy { $0.laneHeight == min(own, compactHeight) } &&
+              s.project.tracks.allSatisfy { $0.laneHeight == own },
+              "R TRACK FOCUS: every row fits the strip without altering the saved project height")
+
+        // Tap a partially visible ordinary header, with scroll away from the origin.
+        // The real selection path must update track focus/Inspector, but not change the
+        // viewport, the shared fit, any row height, or request an explicit reveal.
+        s.scrollY = s.trackRows.top(1) - 6
+        s.arrangeScroll.beats = 17
+        let beforeRows = s.trackRows, beforeFit = s.tracksFit, beforeScroll = s.scrollY
+        let beforeBeat = s.arrangeScroll.beats, beforeReveal = s.trackReveal.serial
+        s.tapTrackHeader(second)
+        check(s.selectedChannelID == second && s.inspectorPage == .track,
+              "R TRACK FOCUS: a compact header tap still focuses track and Inspector")
+        check(s.trackRows == beforeRows && s.tracksFit == beforeFit && s.scrollY == beforeScroll &&
+              s.arrangeScroll.beats == beforeBeat && s.trackReveal.serial == beforeReveal,
+              "R TRACK FOCUS: a compact header tap preserves complete lane geometry and both scroll axes")
+        s.tapTrackHeader(first)
+        check(s.trackRows == beforeRows && s.tracksFit == beforeFit && s.scrollY == beforeScroll,
+              "R TRACK FOCUS: another visible header tap cannot shift earlier rows")
+        s.showMasterTrack = true
+        check(s.drawnMasterTrack()?.laneHeight == min(own, compactHeight),
+              "R TRACK FOCUS: Stereo Out obeys the same compact row limit")
+        let rowsWithMaster = s.trackRows, fitWithMaster = s.tracksFit
+        s.tapTrackHeader(s.project.master.id)
+        check(s.selectedChannelID == s.project.master.id && s.trackRows == rowsWithMaster &&
+              s.tracksFit == fitWithMaster && s.scrollY == beforeScroll,
+              "R TRACK FOCUS: selecting Stereo Out cannot change the arrangement geometry")
+        s.showMasterTrack = false
+        s.focusTrack(fourth)
         if let y = s.focusedTrackScroll() { s.scrollY = y }
         let i4 = s.project.arrangeTracks.firstIndex { $0.id == fourth } ?? 0
         check(abs(s.scrollY - s.trackRows.top(i4)) < 0.5 && s.trackRows.shown(at: s.scrollY) == [i4],

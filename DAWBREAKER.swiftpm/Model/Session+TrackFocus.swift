@@ -16,15 +16,11 @@ extension Session {
         return TrackRows(heights: heights, view: arrangeScroll.rowsViewHeight)
     }
 
-    /// How the Tracks area fits `area` points with the focused track in view (Model/TrackFocus.swift
-    /// › TracksAreaFit): full, the focused row shrunk, or the one-track strip.
-    func tracksFit(area: Double) -> TracksAreaFit { tracksFit(area: area, rows: project.arrangeTracks) }
-
-    private func tracksFit(area: Double, rows: [Track]) -> TracksAreaFit {
-        let lane: Double? = selectedChannelID.flatMap { id in
-            if showMasterTrack && id == project.master.id { return project.master.laneHeight }
-            return rows.first { $0.id == id }?.laneHeight
-        }
+    /// How the Tracks area fits `area` points (Model/TrackFocus.swift › TracksAreaFit).
+    /// The project owns one lane height for every track, including Stereo Out. Fit that height,
+    /// not the selected channel: selection must not change the layout or the ruler mode.
+    func tracksFit(area: Double) -> TracksAreaFit {
+        let lane: Double? = project.tracks.isEmpty && !showMasterTrack ? nil : project.laneHeight
         let bars = Double(TracksAreaView.barsHeight(punch: project.transport.punchEnabled))
         return TracksAreaFit.fit(area: area, bars: bars, lane: lane, extra: automationView ? automationLaneHeight + 4 : 2)
     }
@@ -33,22 +29,24 @@ extension Session {
     var tracksFit: TracksAreaFit { tracksFit(area: arrangeScroll.areaHeight) }
 
     /// The Tracks area's rows as drawn with `fit` (the one for the height as last laid out when
-    /// nil): the focused track's lane at its shrunk height. Every part of the Tracks area
-    /// (headers, lanes, scrolling, drag-select, track drags) lays its rows out from this.
+    /// nil). Headers, lanes, scrolling, drag-select and track drags share this geometry. Use
+    /// fitted copies so window resizing never alters the project's saved lane height.
     func drawnArrangeTracks(_ fit: TracksAreaFit? = nil) -> [Track] {
         var tracks = project.arrangeTracks
-        let fit = fit ?? tracksFit(area: arrangeScroll.areaHeight, rows: tracks)
-        if let h = fit.focusLane, let i = tracks.firstIndex(where: { $0.id == selectedChannelID }) { tracks[i].laneHeight = h }
+        let fit = fit ?? tracksFit
+        if let limit = fit.laneLimit {
+            for i in tracks.indices where tracks[i].laneHeight > limit {
+                tracks[i].laneHeight = fit.drawnLaneHeight(tracks[i].laneHeight)
+            }
+        }
         return tracks
     }
 
-    /// The visible Stereo Out row uses the same fitted height as the scroll geometry.
+    /// The visible Stereo Out row uses the same fitted height as every other row.
     func drawnMasterTrack(_ fit: TracksAreaFit? = nil) -> Track? {
         guard showMasterTrack else { return nil }
         var master = project.master
-        if selectedChannelID == master.id, let h = (fit ?? tracksFit).focusLane {
-            master.laneHeight = h
-        }
+        master.laneHeight = (fit ?? tracksFit).drawnLaneHeight(master.laneHeight)
         return master
     }
 
@@ -60,9 +58,9 @@ extension Session {
         return ids
     }
 
-    /// Windows opened, closed or resized, or the focus moved: the scroll that keeps the focused
-    /// track in view, moving as little as it can (to its top in a one-track view); nil when it is
-    /// in view or not among the rows. Never opens a stack (that is `revealTrack`'s job, an edit).
+    /// A real viewport resize: the scroll that keeps the focused track in view, moving as little
+    /// as it can (to its top in a one-track view); nil when it is in view or not among the rows.
+    /// Plain selection does not call this. Explicit navigation uses `revealTrack` instead.
     func focusedTrackScroll() -> Double? {
         guard let id = selectedChannelID, let i = arrangeFocusIDs.firstIndex(of: id) else { return nil }
         return trackRows.reveal(i, from: scrollY)

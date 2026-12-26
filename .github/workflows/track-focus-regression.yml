@@ -1,0 +1,18 @@
+name: Track focus regression
+on:
+  push:
+    branches: [fix-track-selection-stable]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  track-focus:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - run: sh tools/trackfocus/check.sh
+      - run: sh tools/uicalls/check.sh
+      - run: swiftc -frontend -parse DAWBREAKER.swiftpm/Model/TrackFocus.swift DAWBREAKER.swiftpm/Model/Session+TrackFocus.swift DAWBREAKER.swiftpm/UI/TracksAreaView.swift DAWBREAKER.swiftpm/Tests/TrackFocusSelfTest.swift

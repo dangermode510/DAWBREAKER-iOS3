@@ -49,9 +49,9 @@ struct TracksAreaView: View {
     // a scroll step moves them as one piece (ArrangeShift) and redraws only the ruler, the grid
     // and the playhead; they are rebuilt only when the scroll crosses into another page.
     //
-    // However many windows are open, the focused track stays in view: the
-    // fit for the area's height (TracksAreaFit) shrinks the focused row, and with less room
-    // still turns the area into the focus strip (no function buttons, slim ruler, one row).
+    // The fit for the area's height (TracksAreaFit) applies equally to every row, and with less
+    // room turns the area into the focus strip (no function buttons, slim ruler, one row).
+    // Selecting a visible track does not change the row geometry or the viewport.
     var body: some View {
         let _ = session.structureVersion
         let _ = LagFinder.hit(.tracksArea)
@@ -77,12 +77,12 @@ struct TracksAreaView: View {
                 }
             }
             .motion(.dock, value: fit)
-            // The rows' height (track search, Select Track, the one-track view) and keeping the
-            // focused track in view whenever windows open, close or resize, or the focus moves.
+            // Keep the focus in view on a real viewport change. A plain header tap is a selection,
+            // not navigation; search, Select Track and arrow/focus steps call revealTrack explicitly.
             .onAppear { layOut(area: area, fit: fit) }
             .onChange(of: area) { layOut(area: $0, fit: session.tracksFit(area: $0)) }
             .onChange(of: fit) { layOut(area: area, fit: $0) }
-            .onChange(of: session.selectedChannelID) { _ in keepFocusInView() }
+            .onChange(of: rulerHeight(fit)) { _ in layOut(area: area, fit: fit) }
             .onChange(of: session.showMasterTrack) { _ in
                 // Hiding Stereo Out must not leave the scroll beyond the remaining rows.
                 session.scrollY = session.trackRows.clamped(session.scrollY)
@@ -133,8 +133,12 @@ struct TracksAreaView: View {
     /// (Model/LiveBoxes.swift › ArrangeScroll) and the focused track scrolled into view.
     private func layOut(area: Double, fit: TracksAreaFit) {
         let box = session.arrangeScroll
+        let rowsHeight = max(0, area - Double(fit.strip ? 0 : Self.altToolbarHeight) - Double(rulerHeight(fit)))
+        // SwiftUI may run more than one geometry callback for the same layout. Never reveal a
+        // selected row on a same-size callback or a view remount: preserve the current scroll.
+        guard box.areaHeight != area || box.rowsViewHeight != rowsHeight else { return }
         box.areaHeight = area
-        box.rowsViewHeight = max(0, area - Double(fit.strip ? 0 : Self.altToolbarHeight) - Double(rulerHeight(fit)))
+        box.rowsViewHeight = rowsHeight
         keepFocusInView()
     }
 
