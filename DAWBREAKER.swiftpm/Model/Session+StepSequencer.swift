@@ -26,7 +26,6 @@ import Foundation
 /// The window's state that is not the song (edit mode, selection, clipboard, learn, live record).
 /// Never saved, never undone.
 final class StepSeqState: ObservableObject {
-    @Published var mode: StepEditMode = .onOff
     /// The picked steps (lane → steps) for multi-step edits, copy and paste.
     @Published var selection: [UUID: Set<Int>] = [:]
     @Published var inspector: StepInspectorTab = .pattern
@@ -48,7 +47,7 @@ final class StepSeqState: ObservableObject {
     /// How far each lane has been rotated in each mode since the window opened ("lane id/mode"; the ↻ chip's count, + = right).
     @Published var rotations: [String: Int] = [:]
     /// The single shared step-value editor, docked below the lanes. Its mode is independent of
-    /// the upper grid's edit mode, so the user can keep seeing the rhythm while editing values.
+    /// the upper grid, which always displays the rhythm while editing values.
     @Published var sharedEditMode: StepEditMode = .velocity
     @Published var velocityOpen = true
     var clipboard: StepEdit.Clip? = nil
