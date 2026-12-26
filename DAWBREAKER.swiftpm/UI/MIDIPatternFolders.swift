@@ -82,14 +82,14 @@ struct MIDIFileRowLayout: View {
             VStack(alignment: .leading, spacing: 2) {
                 // A long file name wraps once, then shortens in the middle (names differ at the end).
                 Text(title).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary)
-                    .lineLimit(2).truncationMode(.middle).fixedSize(horizontal: false, vertical: true)
+                    .fixedSize(horizontal: false, vertical: true)
                 ForEach(lines.filter { !$0.isEmpty }, id: \.self) { line in
                     Text(line).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
-                        .lineLimit(wrapMetadata ? nil : 2).fixedSize(horizontal: false, vertical: true)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if !details.isEmpty {
                     Text(details).font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
-                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
