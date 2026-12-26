@@ -54,25 +54,23 @@ enum MotionSpec {
         let duration: Double
     }
 
-    /// Decelerating: moves off quickly and settles softly, with no overshoot (nothing bounces
-    /// past its place, so docks and lists never overlap what is next to them).
-    static let settle = (c0x: 0.2, c0y: 0.85, c1x: 0.25, c1y: 1.0)
+    /// Gentle acceleration followed by a long deceleration. The old curve covered 40%
+    /// of the distance in the first 10% of its already-short duration. This profile
+    /// distributes travel across visible frames while remaining responsive, without overshoot.
+    static let settle = (c0x: 0.2, c0y: 0.24, c1x: 0.25, c1y: 1.0)
 
     static func duration(_ k: Kind) -> Double {
         switch k {
-        // 2026-11-26 speed pass: everything that opens (Library and side panels, Editor, Mixer,
-        // Quick Track, Play Surfaces, pop-up windows, pages, folders, menus) in half the time
-        // (was 0.24 / 0.24 / 0.22 / 0.24 / 0.20 / 0.15 / 0.13). The curve front-loads the move:
-        // 80 % of the way at half time, so the panel is there in about 60 ms and settles by 120.
-        // Modal cards (Settings, Export Mix) keep their slower, deliberate rise.
-        case .panel: return 0.12
-        case .dock: return 0.12
-        case .window: return 0.11
-        case .modal: return 0.24
-        case .page: return 0.12
-        case .folder: return 0.11
-        case .menu: return 0.10
-        case .submenu: return 0.09
+        // Spatial motion: larger surfaces get 12–15 frames at 60 Hz; small
+        // menus settle sooner. No fixed delays or animated playback values.
+        case .panel: return 0.24
+        case .dock: return 0.24
+        case .window: return 0.22
+        case .modal: return 0.25
+        case .page: return 0.20
+        case .folder: return 0.18
+        case .menu: return 0.14
+        case .submenu: return 0.12
         }
     }
 
@@ -80,12 +78,12 @@ enum MotionSpec {
     static let reducedDuration = 0.15
 
     /// A close runs this share of its open: things leave quicker than they arrive.
-    static let closeShare = 0.75
+    static let closeShare = 0.83
     /// A move started from the hardware keyboard runs this share: a key is pressed over and over,
     /// so its panels still slide, only faster.
-    static let keyShare = 0.7
-    /// No move is ever shorter than this (a quick key close is still seen: about 4 frames at 60 Hz).
-    static let shortest = 0.06
+    static let keyShare = 0.85
+    /// No move is ever shorter than this (a quick key close still spans about 5 frames at 60 Hz).
+    static let shortest = 0.09
 
     static func curve(_ k: Kind, reduced: Bool, closing: Bool = false, fromKey: Bool = false) -> Curve {
         if reduced { return Curve(c0x: 0.42, c0y: 0, c1x: 0.58, c1y: 1, duration: reducedDuration) }
@@ -94,15 +92,21 @@ enum MotionSpec {
     }
 
     /// How far a floating window rises while it opens (and sinks while it closes), in points.
-    static let windowRise: Double = 44
-    static let windowSink: Double = 30
+    static let windowRise: Double = 22
+    static let windowSink: Double = 14
     /// How far a modal card slides up from below while its scrim fades in.
-    static let cardRise: Double = 80
+    static let cardRise: Double = 32
     /// How far a menu drops from its anchor, and a submenu slides out of its parent.
-    static let menuDrop: Double = 10
-    static let submenuSlide: Double = 16
+    static let menuDrop: Double = 8
+    static let submenuSlide: Double = 12
     /// How far a pane picked from a sidebar slides in while the old one fades.
-    static let paneSlide: Double = 28
+    static let paneSlide: Double = 18
+    /// Layout already moves the surrounding workspace, so the incoming surface
+    /// only needs a small directional reveal. This keeps travel independent of screen size.
+    static let panelSlide: Double = 24
+    static let dockSlide: Double = 24
+    static let pageSlide: Double = 20
+    static let hudRise: Double = 10
     /// How far past the folder's sides and bottom its contents may draw while dropping (the soft
     /// plates' shadows), so the clip never cuts them.
     static let folderSpill: Double = 10
@@ -111,7 +115,7 @@ enum MotionSpec {
     /// press turns round from where it is, keeping its speed. `stackFoldResponse` is the spring's
     /// response; the rows of a closed stack stop being drawn `stackFoldSettle` after the last
     /// press, once the spring has come to rest.
-    static let stackFoldResponse: Double = 0.24
+    static let stackFoldResponse: Double = 0.25
     static let stackFoldSettle: Double = 0.6
 
     /// Where a curve is at time fraction `t` (0…1): the eased progress 0…1. Used by the checks
@@ -163,6 +167,16 @@ enum MotionSelfTest {
         if MotionSpec.progress(MotionSpec.curve(.panel, reduced: false), at: 0.5) < 0.8 {
             f.append("Motion: panels must settle (≥ 80 % of the way at half time)")
         }
+        // The first frame must not look like a teleport. The remaining visible
+        // frames still approach the target promptly at both 60 and 120 Hz.
+        for k in MotionSpec.Kind.allCases {
+            let c = MotionSpec.curve(k, reduced: false)
+            if MotionSpec.progress(c, at: 0.10) > 0.25 { f.append("Motion: \(k.rawValue) jumps at startup") }
+            if MotionSpec.progress(c, at: 0.75) < 0.92 { f.append("Motion: \(k.rawValue) settles too late") }
+        }
+        if !(MotionSpec.panelSlide <= 28 && MotionSpec.dockSlide <= 28 && MotionSpec.pageSlide <= 24 && MotionSpec.hudRise <= 12) {
+            f.append("Motion: bounded travel for large surfaces and anchored HUDs")
+        }
         // Smaller things move faster than bigger ones.
         if !(MotionSpec.duration(.submenu) <= MotionSpec.duration(.menu)
              && MotionSpec.duration(.menu) < MotionSpec.duration(.folder)
@@ -190,6 +204,26 @@ enum MotionSelfTest {
             if !(close < open) { f.append("Motion: \(k.rawValue) must close quicker than it opens") }
             if !(key < open) { f.append("Motion: \(k.rawValue) from a key must be quicker than from a touch") }
             if min(close, key, keyClose) < MotionSpec.shortest - 1e-9 { f.append("Motion: \(k.rawValue) shorter than \(MotionSpec.shortest) s") }
+            for reduced in [false, true] {
+                for closing in [false, true] {
+                    for fromKey in [false, true] {
+                        let variant = MotionSpec.curve(k, reduced: reduced, closing: closing, fromKey: fromKey)
+                        for hz in [60.0, 120.0] {
+                            let frames = Int(ceil(variant.duration * hz))
+                            var previous = 0.0
+                            for frame in 1...max(1, frames) {
+                                let t = min(1, Double(frame) / (variant.duration * hz))
+                                let next = MotionSpec.progress(variant, at: t)
+                                if next + 1e-6 < previous || next > 1 + 1e-6 {
+                                    f.append("Motion: \(k.rawValue) is not monotonic at \(Int(hz)) Hz")
+                                }
+                                previous = next
+                            }
+                            if abs(previous - 1) > 1e-6 { f.append("Motion: \(k.rawValue) does not reach its target") }
+                        }
+                    }
+                }
+            }
             if MotionSpec.curve(k, reduced: true, closing: true, fromKey: true).duration != MotionSpec.reducedDuration {
                 f.append("Motion: Reduce Motion stays one short fade for \(k.rawValue), opening or closing, key or touch")
             }
@@ -233,17 +267,24 @@ enum Motion {
     static var fromKey: Bool { keyPressedAt >= 0 && CACurrentMediaTime() - keyPressedAt < keyWindow }
 
 
-    /// The Library / Inspector swap (`AnyTransition.slotPage`): the leaving page's quick close,
-    /// then the arriving page's open, started once the first has cleared the slot.
-    static var slotSwapOut: Animation { animation(.panel, closing: true) }
-    static var slotSwapIn: Animation { animation(.panel).delay(duration(.panel, closing: true)) }
-    static var slotSwapDuration: Double { duration(.panel, closing: true) + duration(.panel) }
+    /// Crossfade the two pages concurrently in the clipped Library/Inspector slot.
+    /// No dead frames or delayed arrival when switching tabs repeatedly.
+    static var slotSwapOut: Animation { animation(.page, closing: true) }
+    static var slotSwapIn: Animation { animation(.page) }
+    static var slotSwapDuration: Double { max(duration(.page, closing: true), duration(.page)) }
 
     /// Makes a change with a kind's move: a folder opening, a page pushed, a panel shown.
     @discardableResult
     static func run<R>(_ k: MotionSpec.Kind, _ body: () throws -> R) rethrows -> R {
         ScrollMotion.animated(seconds: duration(k), kind: k.rawValue)
         return try withAnimation(animation(k), body)
+    }
+
+    /// Same motion, with a shorter close and a matching diagnostic duration.
+    @discardableResult
+    static func run<R>(_ k: MotionSpec.Kind, closing: Bool, _ body: () throws -> R) rethrows -> R {
+        ScrollMotion.animated(seconds: duration(k, closing: closing), kind: k.rawValue)
+        return try withAnimation(animation(k, closing: closing), body)
     }
 }
 
@@ -255,10 +296,9 @@ extension View {
             .onChange(of: value) { _ in ScrollMotion.animated(seconds: Motion.duration(k), kind: k.rawValue) }
     }
 
-    /// The Library / Inspector slot's page swap: counted in Smoothness for its whole length
-    /// (the page leaving, then the page arriving), not just one panel move.
+    /// Count the concurrent Library/Inspector replacement as one bounded page move.
     func slotSwapMotion<V: Equatable>(value: V) -> some View {
-        animation(Motion.animation(.panel), value: value)
+        animation(Motion.animation(.page), value: value)
             .onChange(of: value) { _ in ScrollMotion.animated(seconds: Motion.slotSwapDuration, kind: MotionSpec.Kind.panel.rawValue) }
     }
 
@@ -273,23 +313,38 @@ extension View {
 extension AnyTransition {
     /// A side panel: slides in from (and back out to) `edge`.
     static func panel(from edge: Edge) -> AnyTransition {
-        Motion.reduced ? .opacity : .move(edge: edge)
+        directionalReveal(edge, distance: MotionSpec.panelSlide)
     }
 
-    /// A page of the Library / Inspector slot (2026-11-19): the page leaving slides out to the
-    /// left (the quick close), then the page arriving slides in from the left. The arrival waits
-    /// for the leaving page to clear, so the two never cross inside the slot.
-    /// Smoothness counts the whole swap (out, then in): `.slotSwapMotion(value:)` on the slot.
+    /// The short, bounded transform is composited with the layout's own animation.
+    /// A large display does not send a 500-point panel racing across the workspace.
+    static func directionalReveal(_ edge: Edge, distance: Double) -> AnyTransition {
+        if Motion.reduced { return .opacity }
+        switch edge {
+        case .leading: return .offset(x: -distance).combined(with: .opacity)
+        case .trailing: return .offset(x: distance).combined(with: .opacity)
+        case .top: return .offset(y: -distance).combined(with: .opacity)
+        case .bottom: return .offset(y: distance).combined(with: .opacity)
+        @unknown default: return .opacity
+        }
+    }
+
+    /// A clipped, concurrent crossfade inside the Library/Inspector slot. The incoming
+    /// page arrives gently while the old one leaves; rapid reversal does not queue a delay.
+    /// Smoothness counts the full swap: `.slotSwapMotion(value:)` on the slot.
     static var slotPage: AnyTransition {
         if Motion.reduced { return .opacity }
         return .asymmetric(
-            insertion: .move(edge: .leading).animation(Motion.slotSwapIn),
-            removal: .move(edge: .leading).animation(Motion.slotSwapOut))
+            insertion: directionalReveal(.leading, distance: MotionSpec.pageSlide).animation(Motion.slotSwapIn),
+            removal: .opacity.animation(Motion.slotSwapOut))
     }
 
-    /// A docked window with its bar: slides up from the bottom and back down.
+    /// The dock appears with a bounded reveal and leaves downwards. Keep its
+    /// full-travel removal: Quick Track's swipe derives release speed from its height.
     static var dockWindow: AnyTransition {
-        Motion.reduced ? .opacity : .move(edge: .bottom).combined(with: .opacity)
+        if Motion.reduced { return .opacity }
+        return .asymmetric(insertion: directionalReveal(.bottom, distance: MotionSpec.dockSlide),
+                           removal: .move(edge: .bottom).combined(with: .opacity))
     }
 
     /// A floating window: rises into place from a little below, sinks away on close.
@@ -306,7 +361,7 @@ extension AnyTransition {
     /// on open; on close or hide (E, Shift-V) slides off to its side of the screen.
     static func popUpWindow(edge: Edge) -> AnyTransition {
         .asymmetric(insertion: .floatingWindow,
-                    removal: Motion.reduced ? .opacity : .move(edge: edge).combined(with: .opacity))
+                    removal: directionalReveal(edge, distance: MotionSpec.windowSink))
     }
 
     /// A modal card on its scrim: the scrim fades, the card slides up (and down on close).
@@ -317,12 +372,12 @@ extension AnyTransition {
 
     /// A page opened from a list: in from the right, back out to the right.
     static var pageForward: AnyTransition {
-        Motion.reduced ? .opacity : .move(edge: .trailing)
+        directionalReveal(.trailing, distance: MotionSpec.pageSlide)
     }
 
     /// The list the page was opened from: out to the left, back in from the left.
     static var pageBack: AnyTransition {
-        Motion.reduced ? .opacity : .move(edge: .leading)
+        directionalReveal(.leading, distance: MotionSpec.pageSlide)
     }
 
     /// A pane picked beside its list (Settings' sidebar, a tab): the new pane slides in a
@@ -347,9 +402,13 @@ extension AnyTransition {
     /// A menu panel: drops from its anchor (rises when it opens upwards).
     static func menuDrop(below: Bool) -> AnyTransition {
         if Motion.reduced { return .opacity }
-        return .scale(scale: 0.94, anchor: below ? .top : .bottom)
-            .combined(with: .offset(y: below ? -MotionSpec.menuDrop : MotionSpec.menuDrop))
-            .combined(with: .opacity)
+        return directionalReveal(below ? .top : .bottom, distance: MotionSpec.menuDrop)
+    }
+
+    /// An anchored HUD's entrance moves only the card; the graph and hit geometry
+    /// stay fixed. Keep live detector values out of animation triggers.
+    static var hudReveal: AnyTransition {
+        directionalReveal(.bottom, distance: MotionSpec.hudRise)
     }
 
     /// A cascading submenu: slides out of its parent's side.
@@ -397,7 +456,7 @@ struct ModalCardLift: ViewModifier {
         let rise = Motion.reduced ? 0 : CGFloat(MotionSpec.cardRise) * lift
         content
             .offset(y: rise)
-            .opacity(Double(1 - min(1, lift * 1.4)))
+            .opacity(Double(min(1, max(0, 1 - lift))))
     }
 }
 
