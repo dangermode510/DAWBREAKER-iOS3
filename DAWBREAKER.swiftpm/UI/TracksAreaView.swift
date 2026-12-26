@@ -692,6 +692,13 @@ struct TracksAreaView: View {
                 SongEndFlag(drag: session.loopDrag, map: live, bars: songBars, beatsPerBar: metre,
                             rowTop: RulerView.scrubTop(for: barRuler), rowHeight: barRuler - RulerView.scrubTop(for: barRuler), width: size.width)
             }
+            // The only cycle gesture target is topmost, full-width and exactly as
+            // tall as the numbered cycle row. The playhead never steals either end.
+            ArrangeLive(scroll: scroll) { live in
+                CycleRangeDragSurface(map: live, width: size.width,
+                                     height: CycleRulerGeometry.cycleHeight(for: barRuler),
+                                     transport: session.project.transport)
+            }
             ArrangeFollower(visibleBeats: visibleBeats)
             // Two-finger scroll and pinch zoom sit over everything but take no single touches.
             TracksGestures(
