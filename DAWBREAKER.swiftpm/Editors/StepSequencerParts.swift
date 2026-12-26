@@ -1001,7 +1001,6 @@ struct StepInspector: View {
     @ObservedObject var state: StepSeqState
     var dismissible = false
     @EnvironmentObject var session: Session
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @PaletteWatch() private var palette: ColorPalette
     @State private var search = ""
     @State private var autoOpen = false
@@ -1015,7 +1014,7 @@ struct StepInspector: View {
                 tabs
                 if dismissible {
                     Button {
-                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { state.inspectorShown = false }
+                        Motion.run(.panel, closing: true) { state.inspectorShown = false }
                     } label: {
                         Image(systemName: "xmark").font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(palette.textPrimary)

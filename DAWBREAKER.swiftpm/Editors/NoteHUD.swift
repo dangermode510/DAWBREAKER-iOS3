@@ -42,7 +42,6 @@ struct NoteHUDActions {
 
 struct NoteHUD: View {
     @PaletteWatch() private var palette: ColorPalette
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The note shown (the earliest selected one) and how many are selected.
     let note: TunedNote
     let count: Int
@@ -55,7 +54,7 @@ struct NoteHUD: View {
 
     static let ringWidth: CGFloat = 84
 
-    private var motion: Animation? { reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.86) }
+    private var motion: Animation { Motion.animation(.folder) }
 
     var body: some View {
         VStack(spacing: 0) {

@@ -103,7 +103,6 @@ struct TuneNoteEditorView: View {
     @EnvironmentObject var clock: DisplayClock
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Environment(\.floatingWindowShield) private var shieldID
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var tool: NoteTool = .main
     @State private var snap: NoteSnap = .semitone
@@ -1050,7 +1049,7 @@ struct TuneNoteEditorView: View {
 
     // MARK: The HUD (Editors/NoteHUD.swift)
 
-    private var hudMotion: Animation? { reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.86) }
+    private var hudMotion: Animation { Motion.animation(.folder) }
 
     /// The note the HUD shows: the earliest selected one.
     private func primary(_ notes: [NoteRef: TunedNote]) -> TunedNote? {
@@ -1075,7 +1074,7 @@ struct TuneNoteEditorView: View {
                     // A note being dragged shows through it.
                     .opacity(drag == nil ? 1 : 0.6)
                     .offset(x: place.x, y: place.y)
-                    .transition(.opacity.combined(with: .offset(y: 12)))
+                    .transition(.hudReveal)
             }
         }
         .animation(hudMotion, value: place != nil)

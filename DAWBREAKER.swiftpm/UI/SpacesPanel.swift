@@ -50,7 +50,7 @@ struct SpacesPanel: View {
                     ZStack(alignment: .bottom) {
                         SpacesFaceplate(room: value.room)
                             .accessibilityLabel("Spaces: \(value.room.title) faceplate")
-                            .onTapGesture { withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { hudOpen = true } }
+                            .onTapGesture { Motion.run(.folder) { hudOpen = true } }
                         if hudOpen {
                             SpacesHUD(room: value.room,
                                       accent: SpacesFaceplate.accent(value.room),
@@ -76,9 +76,9 @@ struct SpacesPanel: View {
                                           if pluginInstance != nil { pluginModel.set("spaces.room", Double(SpacesRoom.allCases.firstIndex(of: room) ?? 0)) }
                                           else { update { $0.room = room } }
                                       },
-                                      close: { withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { hudOpen = false } })
+                                      close: { Motion.run(.folder, closing: true) { hudOpen = false } })
                                 .padding(.bottom, 14)
-                                .transition(.opacity.combined(with: .offset(y: 22)))
+                                .transition(.hudReveal)
                         }
                     }
                     .frame(height: max(200, viewport.size.height - 64))
@@ -558,7 +558,7 @@ private struct SpacesHUD: View {
                 .padding(.vertical, 8)
             HStack(spacing: 6) {
                 SpacesHUDPill(title: "Correction", on: correctionActive || correctionOpen, accent: accent) {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { correctionOpen.toggle() }
+                    Motion.run(.folder, closing: correctionOpen) { correctionOpen.toggle() }
                 }
                 if let autoBypass {
                     SpacesHUDPill(title: "Auto bypass", on: autoBypass, accent: accent) { setAutoBypass(!autoBypass) }

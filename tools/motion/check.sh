@@ -22,7 +22,8 @@ files="UI/Motion.swift UI/StackFoldViews.swift UI/RootView.swift UI/Palette.swif
        UI/LibraryPages.swift UI/LibraryLook.swift UI/LibraryAccordion.swift UI/LibrarySearchView.swift UI/SampleFoldersView.swift UI/AUv3FolderView.swift
        UI/TrackInspectorPanel.swift UI/TracksAreaView.swift UI/TracksHeaderRow.swift UI/TracksMenus.swift
        UI/AltMixer.swift UI/MixerView.swift UI/QuickTrackView.swift Editors/VelocityLane.swift Editors/TuneNoteEditorView.swift
-       Editors/BeatSequencerView.swift Tests/SelfTest.swift"
+       Editors/BeatSequencerView.swift Editors/StepSequencerParts.swift Editors/NoteHUD.swift
+       UI/PlaySurfaceView.swift UI/InstrumentHUD.swift UI/SpacesPanel.swift Tests/SelfTest.swift"
 
 # 1. Syntax
 for f in $files; do
@@ -57,7 +58,18 @@ has() { # file pattern minimum-count message
 }
 has UI/RootView.swift ".transition(.panel(from: .leading))" 2 "the Library / Inspector slot and Fader slide in from the left"
 has UI/RootView.swift ".transition(.slotPage)" 2 "Library and Inspector swap: one slides out left, then the other slides in from the left"
-has UI/RootView.swift ".transition(.dockWindow)" 5 "Editor, Efx Rack, Quick Track, Mixer and Play Surfaces slide up with their bars"
+has UI/RootView.swift ".transition(.dockWindow)" 4 "Editor, Efx Rack, Quick Track and Mixer reveal with their bars"
+has UI/PlaySurfaceView.swift ".transition(.floatingWindow)" 1 "the floating Play Surface reveals instead of snapping onscreen"
+has UI/PlaySurfaceView.swift ".motion(.window, open: session.playSurfaceOpen && !session.popUpsHidden)" 1 "the Play Surface open and hide use shared motion"
+has UI/Motion.swift "slotSwapDuration: Double { max(" 1 "simultaneous page replacement without a delayed second entrance"
+has UI/Motion.swift "static var hudReveal: AnyTransition" 1 "contextual cards have a shared bounded reveal"
+has UI/InstrumentHUD.swift ".transition(.hudReveal)" 1 "instrument HUD uses the shared reveal"
+has Editors/TuneNoteEditorView.swift ".transition(.hudReveal)" 1 "the note HUD uses the shared reveal"
+has UI/SpacesPanel.swift ".transition(.hudReveal)" 1 "SPACES uses the shared reveal"
+has UI/RootView.swift ".motion(.menu, open: session.toolBubble != nil)" 1 "the tool pie only animates when visibility changes"
+has Editors/BeatSequencerView.swift "Motion.run(.panel, closing: st.inspectorShown)" 1 "the inspector uses the common panel timing"
+has Editors/StepSequencerParts.swift "Motion.run(.panel, closing: true)" 1 "all inspector dismissals share timing"
+
 has UI/RootView.swift ".transition(.modalCard)" 4 "Settings, Export Mix, Immersive and the render card slide up over a fading scrim"
 has UI/RootView.swift ".motion(.dock" 4 "docks use the dock motion"
 has UI/RootView.swift ".motion(.panel" 5 "side panels use the panel motion"
