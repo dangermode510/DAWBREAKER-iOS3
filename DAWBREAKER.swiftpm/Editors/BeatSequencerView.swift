@@ -15,10 +15,9 @@ import UniformTypeIdentifiers
 //              − zoom + (lane height)
 //   strip row  kit ◀ ▾ ▶ · pattern ◀ ▾ ▶ · Steps ▾ · rate ▾ · direction ▾ · beat grouping ▾ ·
 //              ↻ rotate (count since the window opened) · ⏭ start offset · mini map · … pages
-//   mode row   the edit modes in one tray; the picked one a blue pill with its name
 //   ruler      bar pills 1–4 with a tick per step (taller at each beat); the playhead line
 //   a lane     power (the sequencer's own on / off, never the track's mute) · chevron (subrows) ·
-//              icon · name · M · S · ↻ new random part in the edit mode · − + the row's note
+//              icon · name · M · S · ↻ new random part
 //   subrows    remove · ⋮⋮ move · the mode; values in the lane's colour
 //   automation power · icon · name and lane · Auto ▾; a line through the step values
 //   values     the shared step-value editor, docked under the lanes; Velocity and open by default
@@ -134,7 +133,7 @@ struct BeatSequencerView: View {
     static let headerWidth: CGFloat = 300
     /// The room after the keys (they never touch the panel's edge).
     static let sideWidth: CGFloat = 6
-    /// Every lane is one row: power, chevron, icon, name, M, S, ↻, − +, then its cells.
+    /// Every lane is one row: power, chevron, icon, name, M, S, ↻, then its cells.
     /// Subrows and automation rows sit under it at their own height.
     static let laneRowHeight: CGFloat = 42
     static let laneHeight: CGFloat = laneRowHeight
@@ -248,10 +247,10 @@ struct BeatSequencerView: View {
     }
 
     private func minimumEditorHeight() -> CGFloat {
-        // Two toolbar rows + scrollbar, modes, bottom bar, ruler, one lane, shared editor and spacing.
+        // Two toolbar rows + scrollbar, bottom bar, ruler, one lane, shared editor and spacing.
         let input: CGFloat = session.stepInputShows(.sequencer(mainID: mainID, rowID: mainID)) ? StepInputBar.height + 8 : 0
-        return 2 * Self.rowHeight + 8 + ShownScrollBar.room + 40 + Self.rowHeight + Self.rulerHeight +
-            laneRow + (session.stepSeq.velocityOpen ? Self.velocityHeight : 40) + 44 + input
+        return 2 * Self.rowHeight + 8 + ShownScrollBar.room + Self.rowHeight + Self.rulerHeight +
+            laneRow + (session.stepSeq.velocityOpen ? Self.velocityHeight : 40) + 36 + input
     }
 
     private func editor(settings s: BeatSequencer, rows: [Track], width: CGFloat) -> some View {
@@ -263,11 +262,6 @@ struct BeatSequencerView: View {
                 }
                 .frame(height: StepInputBar.height)
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                StepModeBar(state: session.stepSeq)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(height: 40)
             if width < Self.narrowChromeWidth + 60 {
                 // Min-width fallback: a scrollable header alongside an editable note viewport.
                 // The ordinary grid's own two-finger scroll still moves through note steps.
@@ -688,10 +682,10 @@ struct BeatSequencerView: View {
 
     private func rotationKey(_ row: Track, _ mode: StepEditMode) -> String { "\(row.id.uuidString)/\(mode.rawValue)" }
 
-    /// ↻ N ▾: rotate the picked lane in the edit mode (On/Off moves every value with its step;
-    /// another mode moves that mode alone). N counts the net steps since the window opened.
+    /// ↻ N ▾: rotate the picked lane with all its step values. Parameter-only rotation remains
+    /// in each subrow menu. N counts the net steps since the window opened.
     private func rotateMenu(_ row: Track) -> some View {
-        let mode = session.stepSeq.mode
+        let mode = StepEditMode.onOff
         let n = session.stepSeq.rotations[rotationKey(row, mode)] ?? 0
         return Menu {
             Section("\(row.name) · \(mode.title)") {
@@ -699,9 +693,6 @@ struct BeatSequencerView: View {
                 Button { rotate(row, mode, 1) } label: { Label("Rotate Right One Step", systemImage: "arrow.right") }
                 Button { rotate(row, mode, -n) } label: { Label("Rotate Back to Start", systemImage: "arrow.uturn.backward") }
                     .disabled(n == 0)
-                if mode != .onOff {
-                    Button { session.resetSteps(mainID: mainID, rowID: row.id, mode: mode) } label: { Label("Reset \(mode.title)", systemImage: "arrow.counterclockwise") }
-                }
             }
         } label: { StepDropChip(icon: "arrow.clockwise", value: n > 0 ? "+\(n)" : "\(n)") }
         .help("Rotate \(row.name)'s \(mode.title)")
@@ -817,24 +808,17 @@ struct BeatSequencerView: View {
         let selected = session.selectedChannelID == row.id
         let color = row.color.color
         let source = laneSource(row)
-        let mode = session.stepSeq.mode
         let h = laneRow
         return HStack(spacing: 0) {
-            laneHeader(row, settings: s, selected: selected, color: color, source: source)
+            laneHeader(row, selected: selected, color: color, source: source)
                 .frame(width: Self.headerWidth, height: h)
-            Group {
-                if mode == .onOff {
-                    laneKeys(row, settings: s, available: available, height: h, color: color, paint: paint)
-                } else {
-                    valueKeys(row, mode: mode, settings: s, available: available, height: h, color: color, paint: paint)
-                }
-            }
-            .frame(width: available, height: h)
-            // Step Input's cursor: the step the next key goes into.
-            .overlay { if session.stepInputOn { StepCursorColumn(box: session.stepInput, scroll: scroll, mainID: mainID, available: available) } }
-            .clipped()
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("\(row.name) steps, \(mode.title)")
+            laneKeys(row, settings: s, available: available, height: h, color: color, paint: paint)
+                .frame(width: available, height: h)
+                // Step Input's cursor: the step the next key goes into.
+                .overlay { if session.stepInputOn { StepCursorColumn(box: session.stepInput, scroll: scroll, mainID: mainID, available: available) } }
+                .clipped()
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("\(row.name) steps, \(StepEditMode.onOff.title)")
             Color.clear.frame(width: Self.sideWidth, height: h)
         }
         .frame(height: h)
@@ -987,13 +971,11 @@ struct BeatSequencerView: View {
 
     /// The lane's header, left to right: power (the lane on / off), the chevron (its subrows), its
     /// track's icon, its name (why it is bypassed under it, when it is), M and S, ↻ (a new random
-    /// part in the edit mode) and − + (the row's note). Tap the name to pick the lane and hear it.
+    /// part). Tap the name to pick the lane and hear it. Row pitch lives in the Row inspector.
     /// The picked lane takes an accent outline; nothing else changes. Its menu is the lane's
     /// context menu (and … on the bottom bar).
-    private func laneHeader(_ row: Track, settings s: BeatSequencer, selected: Bool, color: Color, source: LaneSource) -> some View {
+    private func laneHeader(_ row: Track, selected: Bool, color: Color, source: LaneSource) -> some View {
         let expanded = row.seqLane?.expanded == true
-        let mode = session.stepSeq.mode
-        let pitch = BeatGrid.lanePitch(Project.lanePattern(row, settings: s), home: Session.laneRoot(row))
         return HStack(spacing: 2) {
             BeatLaneLamp(rowID: row.id, name: row.name, source: source)
             Button { session.toggleRowExpanded(row.id) } label: {
@@ -1032,25 +1014,13 @@ struct BeatSequencerView: View {
             .accessibilityValue(source.reason ?? "")
             .accessibilityAction(named: Text("Show full name")) { fullName = row.name }
             BeatLaneStrip(live: session.live(row.id), rowID: row.id)
-            headerKey("arrow.triangle.2.circlepath", name: "New random \(mode.title) for \(row.name)") { regenerate(row, mode) }
-            HStack(spacing: 0) {
-                headerKey("minus", name: "\(row.name)'s note down (\(StepEdit.noteName(pitch)))") {
-                    session.setRowNote(mainID: mainID, rowID: row.id, pitch: max(0, pitch - 1))
-                }
-                headerKey("plus", name: "\(row.name)'s note up (\(StepEdit.noteName(pitch)))") {
-                    session.setRowNote(mainID: mainID, rowID: row.id, pitch: min(127, pitch + 1))
-                }
+            headerKey("arrow.triangle.2.circlepath", name: "New random pattern for \(row.name)") {
+                session.randomizeSequencerLane(mainID: mainID, rowID: row.id)
             }
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(palette.control))
         }
         .padding(.leading, 4).padding(.trailing, 8)
         .frame(maxHeight: .infinity)
         .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(palette.accent, lineWidth: selected ? 1.5 : 0).padding(2))
-    }
-
-    /// ↻: On/Off gives the lane a new random part; another mode new random values for its lit steps.
-    private func regenerate(_ row: Track, _ mode: StepEditMode) {
-        if mode == .onOff { session.randomizeSequencerLane(mainID: mainID, rowID: row.id) } else { session.randomizeSteps(mainID: mainID, rowID: row.id, mode: mode) }
     }
 
     private func headerKey(_ icon: String, name: String, action: @escaping () -> Void) -> some View {
