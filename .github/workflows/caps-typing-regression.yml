@@ -1,0 +1,23 @@
+name: Hardware typing regression
+on:
+  push:
+    branches: [fix-caps-lock-typing]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  keyboard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify Swift compiler
+        run: swiftc --version
+      - name: Caps Lock, shortcut routing and held keys
+        run: |
+          sh tools/shortcuts/check.sh
+          sh tools/chordtyping/check.sh
+          sh tools/keyfocus/check.sh
+          sh tools/uicalls/check.sh

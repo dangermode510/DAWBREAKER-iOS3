@@ -74,3 +74,61 @@ rule UI/KeyHost.swift 'ShortcutTable.changedNotification' "the key commands are 
 rule UI/RootView.swift 'CommandPaletteView(' "the palette shows over the app"
 rule Model/Settings.swift '@Published var shortcutOverrides: [String: KeyChord]' "changes are kept on this iPad"
 [ $fail = 0 ] && echo "shortcuts: wiring passed" || exit 1
+
+# Caps Lock: compile the exact state reconciler used by the app's event hook.
+{
+    echo 'import Foundation'
+    awk '/^struct CapsTypingSync /,/^}/' "$app/UI/KeyHost.swift"
+    cat <<'SWIFT'
+var checks = 0
+func expect(_ condition: Bool, _ label: String) {
+    checks += 1
+    if !condition { fatalError("R CAPS LOCK: " + label) }
+}
+var sync = CapsTypingSync()
+var on = false
+func ui(_ flag: Bool, began: Bool = false, ended: Bool = false,
+        ordinary: Bool = false, at: Double) {
+    on = sync.ui(current: on, flagsOn: flag, capsBegan: began, capsEnded: ended, ordinaryKey: ordinary, now: at)
+}
+func gc(_ pressed: Bool, at: Double) {
+    on = sync.gc(current: on, pressed: pressed, now: at)
+}
+// iPadOS can deliver the lock's change as a modifier-only began/ended pair.
+ui(true, began: true, at: 1); expect(on, "UIKit modifier-only activation")
+ui(false, ended: true, at: 2); expect(!on, "UIKit modifier-only deactivation without other key")
+// Both orderings of the same physical event must change state only once.
+ui(true, began: true, at: 3); gc(true, at: 3.01); expect(on, "UIKit-first paired down")
+gc(true, at: 3.02); expect(on, "duplicate down doesn't toggle")
+gc(false, at: 3.03); ui(true, ended: true, at: 3.03); expect(on, "physical release leaves latch on")
+gc(true, at: 4); expect(!on, "GC-first deactivation immediately")
+ui(true, began: true, at: 4.01); expect(!on, "stale Caps-only began flag cannot undo prediction")
+ui(false, ended: true, at: 4.04); gc(false, at: 4.05); expect(!on, "correct event state confirms down")
+gc(true, at: 5); expect(on, "GC-only on")
+gc(false, at: 5.03); expect(on, "GC-only physical up does not turn off")
+gc(true, at: 5.06); expect(!on, "rapid second GC down toggles off")
+gc(false, at: 5.09); expect(!on, "second release doesn't toggle")
+// Reported lock state is authoritative on ordinary keyboard events (including a lock set out of app).
+ui(true, ordinary: true, at: 6); expect(on, "initial or missed lock state reconciled")
+ui(false, at: 6.01); expect(on, "non-key / held or cancelled press cannot change state")
+ui(false, ordinary: true, at: 6.3); expect(!on, "ordinary event reconciles lost notification")
+// Fresh lock changes are not eaten by an expired pairing marker.
+ui(true, began: true, at: 7); expect(on, "UIKit only on")
+gc(true, at: 8); expect(!on, "old UIKit edge never consumes a new physical press")
+gc(false, at: 8.04)
+ui(false, ended: true, at: 8.25); expect(!on, "observed release confirms state")
+sync = CapsTypingSync()
+gc(true, at: 10); expect(on, "reconnect clears physical repeat state")
+gc(false, at: 10.03)
+ui(false, ordinary: true, at: 11); expect(!on, "focus return resynchronizes real lock")
+print("R CAPS LOCK: \(checks) checks passed")
+SWIFT
+} > "$work/caps.swift"
+"$swiftc" "$work/caps.swift" -o "$work/caps"
+"$work/caps"
+"$swiftc" -parse "$app/UI/KeyHost.swift" "$app/DAWBREAKERApp.swift"
+grep -qF 'WindowSpace.host?.observeCapsEvent(event)' "$app/DAWBREAKERApp.swift"
+grep -qF 'flagsOn: event.modifierFlags.contains(.alphaShift)' "$app/UI/KeyHost.swift"
+grep -qF 'self?.capsGameController(pressed, at: now)' "$app/UI/KeyHost.swift"
+grep -qF 'if !typingActive && !nitrousTypingActive { releaseAll() }' "$app/UI/KeyHost.swift"
+echo "R CAPS LOCK: app event, GameController, and immediate note-off wiring pass"
