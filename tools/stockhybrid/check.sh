@@ -39,8 +39,8 @@ check 'absent UI/PlatinumFace.swift "\\.neuRaised\\(|\\.neuInset\\("' "PLATINUM 
 check '! grep -Eq "CADisplayLink|Timer\\.publish|TimelineView|UIVisualEffectView|\\.ultraThinMaterial|\\.blur\\(" "$app/UI/StockFaceHybrid.swift"' "new materials must not add update loops or live backdrop blur"
 
 # Modern fallback faces remain flat; equal-color LinearGradients are uniform rims only.
-check 'absent UI/StockFaceHybrid.swift "AngularGradient|RadialGradient|\.shadow\("' "stock face surfaces must not regain directional light or shadows"
-check 'absent UI/SpatialFX.swift "AngularGradient|RadialGradient|\.shadow\("' "Spatial FX caps and wells must stay flat"
+check 'absent UI/StockFaceHybrid.swift "AngularGradient|RadialGradient|\\.shadow\\("' "stock face surfaces must not regain directional light or shadows"
+check 'absent UI/SpatialFX.swift "AngularGradient|RadialGradient|\\.shadow\\("' "Spatial FX caps and wells must stay flat"
 
 # Parsing does not require a device SDK: Linux swiftc -frontend -parse
 # verifies Swift syntax, but does not typecheck SwiftUI or build the iPad target.
