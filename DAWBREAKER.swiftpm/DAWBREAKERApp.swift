@@ -157,6 +157,7 @@ extension UIApplication {
     @objc dynamic func dawbreakerSendEvent(_ event: UIEvent) {
         // ⌘ held for the secondary tool, from every key event in the app (UI/ToolCursor.swift).
         CmdKeyWatch.observe(event)
+        WindowSpace.host?.observeCapsEvent(event)
         if CommandQGuard.take(event) { return }
         dawbreakerSendEvent(event)
     }
