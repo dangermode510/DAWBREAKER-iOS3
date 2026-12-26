@@ -7,8 +7,8 @@
 #   3. Spatial's glass is painted, never a live blur: no system material anywhere in the app and
 #      none of either Glass theme's code. One frosted veil over the backdrop is the background the
 #      Tracks area, toolbar, Library and Fader window share; side cards and track headers are
-#      light glass panes on it; Library rows are see-through. Spatial's shadows are shape-style
-#      (one pass); 500-series faces keep the soft look; Library pages use the shared rounded
+#      light glass panes on it; Library rows are see-through. Spatial controls have no shadows or
+#      directional reflections; 500-series faces keep their hardware look; Library pages use the shared rounded
 #      folder header;
 #   4. Precision Dark stays the Alternate layout drawn another way: faces keep the soft look,
 #      no view-modifier shadows, the telemetry rests, the master tap only copies while listened to,
@@ -117,8 +117,8 @@ n=$(grep -c "p.solidGlass ? 1 :" UI/SpatialShell.swift || true)
 [ "$n" -eq 7 ] && ok || bad "panes, grooves, windows, menus, context menus, cards and track headers are solid under Reduce Transparency ($n of 7)"
 grep -q "if p.strongEdges {" UI/SpatialShell.swift && ok || bad "Increase Contrast gives the glass a clear edge"
 grep -q "spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.canvas.opacity(SpatialLook.touchableClear)" UI/Hardware.swift && ok || bad "the workspace is solid under Reduce Transparency"
-# Shell keys sink on touch (ShellKeyPress) in both themes.
-grep -q "func shellKeyPress() -> some View { buttonStyle(ShellKeyPress()) }" UI/AltShell.swift && ok || bad "shellKeyPress: shell keys sink on touch"
+# Shell keys respond by brightness only (ShellKeyPress) in both themes.
+grep -q "func shellKeyPress() -> some View { buttonStyle(ShellKeyPress()) }" UI/AltShell.swift && ok || bad "shellKeyPress: shell keys give flat visual feedback"
 n=$(grep -rn "\.shellKeyPress()" --include=*.swift UI Editors | wc -l)
 [ "$n" -ge 31 ] && ok || bad "shell keys use shellKeyPress ($n of 31)"
 n=$(grep -rln "\.shellKeyPress()" --include=*.swift UI/ApprovedFaces*.swift UI/ModuleFace500.swift UI/GearFaces.swift UI/InstrumentFace*.swift UI/KitFace.swift Stock 2>/dev/null | wc -l)
@@ -127,9 +127,9 @@ for f in UI/EffectBrowserView.swift UI/LibraryInternalFolders.swift UI/AUv3Folde
   grep -q "LibraryFolderHeader(\\|LibraryFolderLabel(" "$f" && ok || bad "$f must use the rounded folder header"
 done
 grep -q "LibraryChip(" UI/EffectBrowserView.swift && ok || bad "chips use LibraryChip in Alternate"
-# Every soft surface draws through the one shared shape (no copies of the shadow recipe).
+# Only the explicit legacy hardware surface retains the soft shadow recipe.
 drops=$(grep -c "^ *\.shadow(\.drop" UI/Neumorphism.swift || true)
-[ "$drops" -eq 2 ] && ok || bad "one raised shadow recipe in UI/Neumorphism.swift (found $drops .drop shadows)"
+[ "$drops" -eq 2 ] && ok || bad "only the legacy hardware shadow recipe in UI/Neumorphism.swift (found $drops .drop shadows)"
 # The Track Inspector fits its panel at every width: no fixed-width body or fixed-height channel
 # strip (a 320 pt body centred the whole Inspector and cut it off on both sides), rows and the
 # MONITOR row fall back to a stacked layout when narrow.
@@ -164,6 +164,9 @@ grep -q "case settings" UI/AltLCDModel.swift && bad "Settings is never moved off
 grep -q "\.shadow(" UI/AltLCD.swift && bad "UI/AltLCD.swift draws its glow as strokes, not shadows" || ok
 awk '/^struct AltLCDGlare/,/^}/' UI/AltLCD.swift | grep -q "allowsHitTesting(false)" && ok || bad "the LCD's sheen takes no touches"
 grep -q "BPM BPM\|) BPM\")" UI/AltShell.swift && bad "the tempo reads BPM once" || ok
+
+# Explicit flat-control coverage and the numeric alpha/contrast calculation, independent of SwiftUI.
+if python3 "$here/flat_check.py"; then ok; else bad "flat Spatial / flat modern controls"; fi
 
 echo "theme: $pass passed, $fail failed"
 rm -rf "$work"
