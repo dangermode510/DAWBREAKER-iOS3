@@ -96,57 +96,6 @@ struct StepDropChip: View {
     }
 }
 
-// MARK: - The edit-mode bar
-
-/// The edit modes in one tray: the picked mode a filled accent pill with its name, the others
-/// icons. The mock-up's eight first; the rest behind the last key.
-struct StepModeBar: View {
-    @ObservedObject var state: StepSeqState
-    @PaletteWatch() private var palette: ColorPalette
-
-    static let primary: [StepEditMode] = [.onOff, .velocity, .note, .repeats, .gate, .loopStart, .tie, .condition]
-    static let more: [StepEditMode] = StepEditMode.allCases.filter { !primary.contains($0) }
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(Self.primary) { m in key(m) }
-            if Self.more.contains(state.mode) { key(state.mode) }
-            Menu {
-                ForEach(Self.more) { m in
-                    Button { state.mode = m } label: {
-                        if state.mode == m { MenuCheckedLabel(m.title) } else { Label(m.title, systemImage: m.icon) }
-                    }
-                }
-            } label: {
-                Image(systemName: "ellipsis").font(.system(size: 14, weight: .bold)).foregroundStyle(palette.textSecondary)
-                    .frame(width: 40, height: 32).contentShape(Rectangle())
-            }
-            .help("More edit modes")
-            .accessibilityLabel("More edit modes")
-        }
-        .stepTray(palette)
-    }
-
-    private func key(_ m: StepEditMode) -> some View {
-        let on = state.mode == m
-        return Button { state.mode = m } label: {
-            HStack(spacing: 7) {
-                Image(systemName: m.icon).font(.system(size: 14, weight: .semibold))
-                if on { Text(m.title).font(.system(size: 12, weight: .semibold)).lineLimit(1) }
-            }
-            .foregroundStyle(on ? .white : palette.textPrimary)
-            .padding(.horizontal, on ? 14 : 0)
-            .frame(minWidth: 46, minHeight: 32)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(on ? palette.accent : Color.clear))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(m.title)
-        .accessibilityLabel("Edit mode \(m.title)")
-        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-    }
-}
-
 // MARK: - Value keys
 
 /// Virtual children for a Canvas row: the hit/focus regions follow the visible cells exactly.
@@ -1475,7 +1424,7 @@ struct StepInspector: View {
                 smallKey("doc.on.doc", "Copy steps") { session.copySteps(mainID: mainID, rowID: row.id, steps: range) }
                 smallKey("doc.on.clipboard", "Paste at the first picked step") { session.pasteSteps(mainID: mainID, rowID: row.id, at: picked[0]) }
                 smallKey("eraser", "Clear steps") { session.clearSteps(mainID: mainID, rowID: row.id, steps: range) }
-                smallKey("die.face.5", "Randomize \(state.mode.title)") { session.randomizeSteps(mainID: mainID, rowID: row.id, mode: state.mode, steps: picked) }
+                smallKey("die.face.5", "Randomize \(state.sharedEditMode.title)") { session.randomizeSteps(mainID: mainID, rowID: row.id, mode: state.sharedEditMode, steps: picked) }
             }
         }
         .stepCard(palette)

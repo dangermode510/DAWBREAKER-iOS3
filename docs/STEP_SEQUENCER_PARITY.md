@@ -8,13 +8,13 @@ the SwiftUI and Session code is only compiled by the iPad build.
 ## Lanes and headers
 
 - Lane colour = the lane track's own colour, read from the track every redraw. Built. `Editors/BeatSequencerView.swift` `lane(_:)` (`row.color.color`).
-- Header order: power, chevron, track icon, name (bypass reason under it when bypassed), M, S, ↻ (new random part in the edit mode), − + (row note). Lane menu on long press and on the bottom bar's …; ROLL in it and on the tool row's Lanes menu. Built. `laneHeader`, `BeatLaneLamp`, `BeatLaneStrip`; rule R SEQ NAMES in `tools/beatseq/check.sh`.
+- Header order: power, chevron, track icon, name (bypass reason under it when bypassed), M, S, ↻ (new random part). Row pitch remains in the Row inspector; pitch +/− keys removed. Lane menu on long press and on the bottom bar's …; ROLL in it and on the tool row's Lanes menu. Built. `laneHeader`, `BeatLaneLamp`, `BeatLaneStrip`; rule R SEQ NAMES in `tools/beatseq/check.sh`.
 - No Drum / Synth dropdown; row kind lives in the Row inspector. Built. `StepInspector.rowTab`.
 - Picked lane: accent outline, no fill. Built. `laneHeader` background overlay.
 
 ## Velocity lane
 
-- One shared lane docked at the bottom, open by default, picked lane's colour. Built. `velocityLane`, `StepSeqState.velocityOpen`.
+- One shared lane docked at the bottom, open by default, picked lane's colour, with all parameter modes in its dropdown while the main grid stays Step On/Off. Built. `velocityLane`, `StepSeqState.velocityOpen`.
 - Editing unlit steps on purpose ("Unlit steps too"): waiting velocity used when the step lights. Built. `unlitVelocityKeys`, `BeatStepMeta.pendingVelocity`, `StepEdit.set` (.onOff / .velocity); R SEQ MODES.
 
 ## Subrows
@@ -23,7 +23,7 @@ the SwiftUI and Session code is only compiled by the iPad build.
 
 ## Face (the approved design, 2026-12-23)
 
-- Flat dark face: tool row, strip row (kit / pattern, Steps, Rate, Direction, beat grouping, ↻ rotate count, ⏭ start, mini map, … bar edits), mode tray, bar-pill ruler, flat cells, bottom bar, inspector at the right edge. Built. `Editors/BeatSequencerView.swift`, `Editors/StepSequencerParts.swift` (`StepFace`, `StepPicker`, `StepMiniMap`, `StepSpinner`).
+- Flat dark face: tool row, strip row (kit / pattern, Steps, Rate, Direction, beat grouping, ↻ rotate count, ⏭ start, mini map, … bar edits), bar-pill ruler (no redundant edit-mode toolbar), flat cells, bottom bar, inspector at the right edge. Built. `Editors/BeatSequencerView.swift`, `Editors/StepSequencerParts.swift` (`StepFace`, `StepPicker`, `StepMiniMap`, `StepSpinner`).
 - Two-column kit and pattern pickers with category highlight in the strip's colour. Built. `StepKitPatternStrip`, `StepPicker`.
 
 ## Kit / pattern strip
