@@ -328,6 +328,7 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
     func setFaceSuspended(_ suspended: Bool) {
         guard faceSuspended != suspended else { return }
         faceSuspended = suspended
+        source.faceSetSuspended(suspended)
         link?.isPaused = suspended
         lastTime = 0
         if suspended { apply(engine.cancel()) }
@@ -541,7 +542,10 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
                 if kit.refreshUtilityAlignment(utility.samples, session: session) { dirty = true }
             }
             if let s = session, let id = source.faceSlot(in: s) {
-                let on = !(s.project.allChannels.lazy.compactMap { $0.rack.slot(withInstance: id)?.slot.bypassed }.first ?? false)
+                let on = !(s.project.allChannels.lazy.compactMap { channel -> Bool? in
+                    guard let slot = channel.rack.slot(withInstance: id) else { return nil }
+                    return slot.slot.bypassed || (self.engine.design is PrismFace && channel.rack.bypassesSlot(at: slot.index))
+                }.first ?? false)
                 if on != engine.slotOn { engine.slotOn = on; dirty = true }
             }
         }

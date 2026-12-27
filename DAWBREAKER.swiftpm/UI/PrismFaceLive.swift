@@ -15,7 +15,7 @@ import UIKit
 final class PrismFaceLive {
     private var fft: KitFFT?
     private var hann: [Float] = []
-    private var pre: [Float] = [], post: [Float] = []
+    private var pre: [Float] = [], preR: [Float] = [], post: [Float] = [], postR: [Float] = []
     private var shown: PrismFaceReading?
     private var lastRead = 0.0
     private var heldAt = 0.0
@@ -36,11 +36,16 @@ final class PrismFaceLive {
         if fft?.n != n {
             fft = KitFFT(size: n)
             hann = (0..<n).map { Float(0.5 - 0.5 * cos(2 * Double.pi * Double($0) / Double(n - 1))) }
-            pre = [Float](repeating: 0, count: n); post = pre
+            pre = [Float](repeating: 0, count: n); preR = pre; post = pre; postR = pre
         }
-        pre.withUnsafeMutableBufferPointer { p in
-            post.withUnsafeMutableBufferPointer { q in _ = processor.tap.copy(pre: p.baseAddress!, post: q.baseAddress!, count: n) }
-        }
+        var revision: UInt64 = 0, producedAt: UInt64 = 0
+        pre.withUnsafeMutableBufferPointer { a in preR.withUnsafeMutableBufferPointer { b in
+            post.withUnsafeMutableBufferPointer { c in postR.withUnsafeMutableBufferPointer { d in
+                _ = processor.tap.copy(preL: a.baseAddress!, preR: b.baseAddress!, postL: c.baseAddress!, postR: d.baseAddress!, count: n, revision: &revision, publishedAt: &producedAt)
+            }}
+        }}
+        let timestamp = DispatchTime.now().uptimeNanoseconds
+        let spectrumFresh = revision > 0 && producedAt > 0 && timestamp >= producedAt && timestamp - producedAt < 250_000_000
         let rate = processor.tap.sampleRate
         let fall = Float(dt) * PrismPatch.analyzerFall[min(max(patch.analyzerSpeed, 0), PrismPatch.analyzerFall.count - 1)]
         let tilt = PrismPatch.analyzerTiltValues[min(max(patch.analyzerTilt, 0), PrismPatch.analyzerTiltValues.count - 1)]
@@ -49,14 +54,20 @@ final class PrismFaceLive {
             guard let old, old.count == fresh.count else { return fresh }
             return zip(fresh, old).map { max($0, $1 - fall) }
         }
-        let preDB = patch.analyzer == 1 || patch.analyzer == 3 ? falling(spectrum(pre, rate: rate, tilt: tilt), shown?.pre) : blank
-        let postDB = patch.analyzer >= 2 ? falling(spectrum(post, rate: rate, tilt: tilt), shown?.post) : blank
+        let rawPre = spectrumFresh ? spectrum(pre, preR, rate: rate) : blank
+        let rawPost = spectrumFresh ? spectrum(post, postR, rate: rate) : blank
+        func tilted(_ raw: [Float]) -> [Float] {
+            raw.enumerated().map { i, v in v <= -120 ? -120 : max(-120, v + tilt * Float(log2(PrismFace.grid[i] / 1000))) }
+        }
+        let preDB = spectrumFresh && (patch.analyzer == 1 || patch.analyzer == 3) ? falling(tilted(rawPre), shown?.pre) : blank
+        let postDB = spectrumFresh && patch.analyzer >= 2 ? falling(tilted(rawPost), shown?.post) : blank
         // The meter: the last 20 ms of the output, its peak held for a second and a half.
         var peak: Float = 0
         for x in post.suffix(min(n, Int(rate / 50))) { peak = max(peak, abs(x)) }
-        let peakDB = peak > 1e-6 ? 20 * log10(Double(peak)) : -120
+        for x in postR.suffix(min(n, Int(rate / 50))) { peak = max(peak, abs(x)) }
+        let peakDB = spectrumFresh && peak > 1e-6 ? 20 * log10(Double(peak)) : -120
         var held = shown?.held ?? -120
-        if peakDB >= held || now - heldAt > 1.5 { held = peakDB; heldAt = now }
+        if !spectrumFresh || peakDB >= held || now - heldAt > 1.5 { held = peakDB; heldAt = now }
         let movement = processor.mailbox.readFaceMovement()
         if movement.revision != lastMovementRevision {
             lastMovementRevision = movement.revision
@@ -72,21 +83,24 @@ final class PrismFaceLive {
         let spectral = fresh && patch.usesSpectral
             ? Self.spectralOnGrid(movement.spectral, sampleRate: rate, frequencies: PrismFace.grid) : []
         let r = PrismFaceReading(pre: preDB, post: postDB, moves: moves, peak: peakDB, held: held,
-                                 detectorLevels: levels, spectralMove: spectral)
+                                 detectorLevels: levels, spectralMove: spectral, rawPre: rawPre, rawPost: rawPost, fresh: spectrumFresh, revision: revision)
         shown = r
         return r
     }
 
     /// A window of samples → dBFS on the face's grid (a full-scale sine reads 0 dB), tilted by
     /// `tilt` dB per octave about 1 kHz.
-    private func spectrum(_ x: [Float], rate: Double, tilt: Float) -> [Float] {
+    private func spectrum(_ l: [Float], _ r: [Float], rate: Double) -> [Float] {
         guard let fft else { return [] }
-        return Self.calibratedSpectrum(x, hann: hann, fft: fft, rate: rate, tilt: tilt, frequencies: PrismFace.grid)
+        let left = Self.calibratedSpectrum(l, hann: hann, fft: fft, rate: rate, tilt: 0, frequencies: PrismFace.grid)
+        if l == r { return left } // dual mono stays calibrated at the existing peak reference.
+        let right = Self.calibratedSpectrum(r, hann: hann, fft: fft, rate: rate, tilt: 0, frequencies: PrismFace.grid)
+        return Self.channelPowerAverage(left, right)
     }
 
     /// Window coherent gain: a bin-centred sine of peak amplitude one measures 0 dBFS
     /// before tilt. DC and Nyquist are single-sided (not a mirrored pair).
-    static func calibratedSpectrum(_ x: [Float], hann: [Float], fft: KitFFT, rate: Double,
+    nonisolated static func calibratedSpectrum(_ x: [Float], hann: [Float], fft: KitFFT, rate: Double,
                                    tilt: Float, frequencies: [Double]) -> [Float] {
         guard rate > 0, hann.count == fft.n, x.count == fft.n else { return [] }
         var win = x
@@ -105,13 +119,20 @@ final class PrismFaceLive {
         }
     }
 
+    /// Mean channel power, matching the convention of the multichannel EQ Match file reader.
+    /// Opposite polarities are measured identically; a one-sided tone reads −3.01 dB.
+    nonisolated static func channelPowerAverage(_ l: [Float], _ r: [Float]) -> [Float] {
+        zip(l, r).map { a,b in Float(10 * log10(max((pow(10, Double(a) / 10) + pow(10, Double(b) / 10)) / 2, 1e-12))) }
+    }
+
     /// Per-bin values (dB) onto a log grid: the loudest bin (or, `signed`, the largest move)
     /// within half a grid step each side; between bins where the grid is finer than the FFT.
-    static func onGrid(_ bins: [Float], binHz: Double, signed: Bool, frequencies: [Double]) -> [Double] {
+    nonisolated static func onGrid(_ bins: [Float], binHz: Double, signed: Bool, frequencies: [Double]) -> [Double] {
         guard bins.count > 1, binHz > 0, let first = frequencies.first, let last = frequencies.last else { return [] }
         let top = bins.count - 1
         let half = 0.5 * log2(last / first) / Double(max(frequencies.count - 1, 1))
         return frequencies.map { f in
+            guard f <= Double(top) * binHz else { return signed ? 0 : -120 }
             let a = f * exp2(-half) / binHz, b = f * exp2(half) / binHz
             let lo = Int(ceil(a)), hi = min(Int(floor(b)), top)
             var v: Float

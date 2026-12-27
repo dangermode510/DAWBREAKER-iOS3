@@ -24,14 +24,7 @@ struct NativePrismFace: View {
                     .accessibilityHidden(showInstances)
                     .allowsHitTesting(!showInstances)
                 if showInstances {
-                    PrismInstancesPage(session: session, current: slotID, rate: instance.faceTap.sampleRate) { id in
-                        if id == slotID { toggleInstances() }
-                        else {
-                            // Close locally before the host focuses the other channel's window.
-                            showInstances = false
-                            session.openPluginWindow(id)
-                        }
-                    }
+                    PrismInstancesPage(session: session, current: slotID, rate: instance.faceTap.sampleRate)
                     .transition(.panel(from: .bottom))
                     .zIndex(1)
                 }
@@ -50,7 +43,7 @@ struct NativePrismFace: View {
     private func toggleInstances() { showInstances.toggle() }
 }
 
-private extension FaceInk {
+extension FaceInk {
     var prismColor: Color { Color(.sRGB, red: r, green: g, blue: b, opacity: a) }
 }
 
@@ -196,136 +189,5 @@ private struct PrismSettingsFooter: View {
         .background(FaceTone.strip.prismColor, in: RoundedRectangle(cornerRadius: 5))
         .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(FaceTone.hudEdge.prismColor, lineWidth: 0.7) }
         .contentShape(Rectangle())
-    }
-}
-
-/// The overview uses actual rack slots, not just the processors which happen to have loaded.
-/// Duplicate instances on a track remain distinct, and opening a deferred slot uses the
-/// session's normal load/focus path. Miniatures are the real static EQ settings, not fake meters.
-@MainActor
-private struct PrismInstancesPage: View {
-    @ObservedObject var session: Session
-    let current: UUID?
-    let rate: Double
-    let open: (UUID) -> Void
-
-    private struct Row: Identifiable {
-        let id: UUID
-        let track: String
-        let position: String
-        let bypassed: Bool
-        let patch: PrismPatch
-    }
-
-    private func rows() -> [Row] {
-        let live = Dictionary(PrismEQRegistry.shared.instances.compactMap { instance -> (UUID, PrismPatch)? in
-            guard let id = instance.instanceID else { return nil }
-            return (id, instance.model.patch)
-        }, uniquingKeysWith: { _, newer in newer })
-        return session.project.allChannels.flatMap { channel in
-            channel.rack.slots.enumerated().compactMap { index, entry in
-                guard let slot = entry, slot.source.internalTypeID == PrismEQStock.descriptor.typeID else { return nil }
-                let position = index < Rack.slotCount ? "Rack \(index + 1)" : "Audio FX \(index - Rack.slotCount + 1)"
-                var patch = live[slot.instanceID] ?? PrismPatch.decoded(slot.auState)
-                patch.sanitize()
-                return Row(id: slot.instanceID, track: channel.name, position: position,
-                           bypassed: slot.bypassed || channel.rack.bypassesSlot(at: index), patch: patch)
-            }
-        }
-    }
-
-    var body: some View {
-        let entries = rows()
-        VStack(spacing: 0) {
-            HStack {
-                Text("Instances").font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
-                Text("\(entries.count)").font(.system(size: 12, weight: .medium)).foregroundStyle(FaceTone.ink2.prismColor)
-                Spacer()
-                Text("EQ response").font(.system(size: 11)).foregroundStyle(FaceTone.ink2.prismColor)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 30)
-            if entries.isEmpty {
-                Text("No PRISM EQ instances").font(.system(size: 13))
-                    .foregroundStyle(FaceTone.ink2.prismColor).frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 8)], spacing: 8) {
-                        ForEach(entries) { row in
-                            Button { open(row.id) } label: { tile(row) }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(row.track + ", " + row.position + ", PRISM EQ")
-                                .accessibilityValue(row.id == current ? "Current instance" : (row.bypassed ? "Bypassed" : "Enabled"))
-                                .accessibilityAddTraits(row.id == current ? .isSelected : [])
-                        }
-                    }
-                    .padding(8)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-        .foregroundStyle(FaceTone.ink.prismColor)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(FaceTone.display.prismColor)
-        .accessibilityElement(children: .contain)
-    }
-
-    private func tile(_ row: Row) -> some View {
-        let selected = row.id == current
-        let accent = FaceInk.rgb(255, 214, 10).prismColor
-        return VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(row.track).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    Text(row.position + (row.bypassed ? " · Bypassed" : ""))
-                        .font(.system(size: 11)).foregroundStyle(FaceTone.ink2.prismColor).lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                Image(systemName: selected ? "checkmark.circle.fill" : "chevron.right")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(selected ? accent : FaceTone.ink2.prismColor)
-            }
-            PrismInstanceResponse(patch: row.patch, rate: rate, bypassed: row.bypassed)
-                .frame(height: 46)
-                .accessibilityHidden(true)
-        }
-        .padding(8)
-        .background(FaceTone.graph.prismColor, in: RoundedRectangle(cornerRadius: 6))
-        .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? accent : FaceTone.barLine.prismColor, lineWidth: 1) }
-        .contentShape(Rectangle())
-    }
-}
-
-private struct PrismInstanceResponse: View {
-    let patch: PrismPatch
-    let rate: Double
-    let bypassed: Bool
-
-    var body: some View {
-        // Compute a small static preview only for a visible card. This is the same response
-        // math as the full graph. No tap, FFT, polling, or separate live clock per instance.
-        let hz = (0..<64).map { 20 * pow(1000, Double($0) / 63) }
-        let response = bypassed ? Array(repeating: 0.0, count: hz.count) :
-            patch.bands.filter { $0.used && $0.enabled }.reduce(Array(repeating: patch.outputGain, count: hz.count)) { sum, band in
-                let curve = PrismEQMath.curve(band, gainDB: PrismEQMath.staticGain(band, scale: patch.gainScale),
-                                              frequencies: hz, sampleRate: rate > 0 ? rate : 48_000, options: patch.designOptions)
-                return zip(sum, curve).map { $0 + $1 }
-            }
-        Canvas { context, size in
-            let zero = size.height * 0.5
-            var baseline = Path()
-            baseline.move(to: CGPoint(x: 0, y: zero))
-            baseline.addLine(to: CGPoint(x: size.width, y: zero))
-            context.stroke(baseline, with: .color(FaceTone.grid.prismColor), lineWidth: 1)
-            var line = Path()
-            for (index, value) in response.enumerated() {
-                let db = value.isFinite ? min(max(value, -18), 18) : 0
-                let point = CGPoint(x: CGFloat(index) * size.width / CGFloat(response.count - 1),
-                                    y: zero - CGFloat(db / 18) * (zero - 2))
-                if index == 0 { line.move(to: point) } else { line.addLine(to: point) }
-            }
-            context.stroke(line, with: .color(bypassed ? FaceTone.ink3.prismColor : FaceInk.rgb(255, 214, 10).prismColor),
-                           style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-        }
     }
 }

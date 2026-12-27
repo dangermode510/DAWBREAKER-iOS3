@@ -50,6 +50,7 @@ protocol PluginFaceSource: AnyObject {
     func faceLive(in session: Session?) -> String?
     /// The face went away (its window closed).
     func faceClosed()
+    func faceSetSuspended(_ suspended: Bool)
     /// The control Insta-Master's hand is on (a parameter ID; nil: none): the face turns to its
     /// page and marks it. nil for plug-ins Insta-Master never works.
     var faceHand: AnyPublisher<String?, Never>? { get }
@@ -85,6 +86,7 @@ extension PluginFaceSource {
     var faceNote: String? { nil }
     func faceLive(in session: Session?) -> String? { nil }
     func faceClosed() {}
+    func faceSetSuspended(_ suspended: Bool) {}
     var faceHand: AnyPublisher<String?, Never>? { nil }
     var faceMeters: [Float]? { nil }
     var faceReduction: Float { 0 }
@@ -340,13 +342,26 @@ final class RedClipFaceSource: PluginFaceSource {
 final class PrismFaceSource: PluginFaceSource {
     let instance: PrismEQInstance
     /// The analyzer, movement and meter, measured by the processor (UI/PrismFaceLive.swift).
-    private let live = PrismFaceLive()
+    private let live: PrismFaceLive
+    private let collisions: () -> [Bool]
+    private let workspace: Bool
+    private var watching = false
     private var label = "PRISM EQ"
-    init(_ instance: PrismEQInstance) { self.instance = instance }
+    init(_ instance: PrismEQInstance, live: PrismFaceLive? = nil, collisions: @escaping () -> [Bool] = { [] }) {
+        self.instance = instance; self.live = live ?? PrismFaceLive(); self.collisions = collisions; workspace = live != nil
+    }
+    func faceSetSuspended(_ suspended: Bool) {
+        guard watching == suspended else { return }
+        watching = !suspended
+        if watching { instance.processor.tap.startWatching() }
+        else { instance.processor.tap.stopWatching() }
+    }
+    func faceClosed() { faceSetSuspended(true) }
 
     /// The native face (Model/NativeFacePrism.swift), drawn with the plug-in's own band sums.
     func nativeDesign() -> FaceDesign? {
         let model = instance.model, processor = instance.processor
+        faceSetSuspended(false)
         return PrismFace(maths: PrismFaceMaths(
             eqRanges: PrismPatch.displayRanges, analyzerBottoms: PrismPatch.analyzerBottoms,
             band: { [weak model] slot, extra, hz in
@@ -355,16 +370,17 @@ final class PrismFaceSource: PluginFaceSource {
                 return PrismEQMath.curve(b, gainDB: PrismEQMath.staticGain(b, scale: p.gainScale) + (b.shape.hasGain ? extra : 0),
                                          frequencies: hz, sampleRate: processor.tap.sampleRate, options: p.designOptions)
             },
-            live: { [weak self] in self.map { $0.live.reading($0.instance) } }))
+            live: { [weak self] in self.map { $0.live.reading($0.instance) } }, collisions: collisions))
     }
 
     var faceName: String { PrismEQStock.descriptor.displayName }
     var faceSpecs: [ParameterSpec] { PrismFaceSpecs.all }
-    var faceTap: KitFaceTap? { instance.faceTap }
+    // PRISM has its own pre/post analyzer. Do not also retain duplicate generic face input rings.
+    var faceTap: KitFaceTap? { nil }
     var faceRate: Double { instance.faceTap.sampleRate }
     var faceChanges: AnyPublisher<Void, Never> { instance.model.objectWillChange.map { _ in () }.eraseToAnyPublisher() }
-    /// The analyzer and the dynamic bands move every frame.
-    var faceAutomated: Bool { instance.model.patch.analyzer > 0 || instance.model.patch.bands.contains { $0.used && $0.dynamic } }
+    /// The analyzer and the dynamic bands move every frame; the workspace also reads collision references.
+    var faceAutomated: Bool { workspace || instance.model.patch.analyzer > 0 || instance.model.patch.bands.contains { $0.used && $0.dynamic } }
 
     func faceValue(_ s: ParameterSpec) -> Double {
         PrismFaceSpecs.value(s.id.rawValue, instance.model.patch, solo: instance.model.soloBand) ?? s.defaultValue

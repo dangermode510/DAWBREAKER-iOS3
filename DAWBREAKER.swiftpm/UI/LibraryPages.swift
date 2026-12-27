@@ -651,6 +651,7 @@ struct PluginPresetsPage: View {
             }
         }
         .buttonStyle(.plain)
+        .modifier(PrismPresetDragModifier(id: p.source.internalTypeID == PrismEQStock.descriptor.typeID ? p.id : nil))
         .accessibilityHint("Tap to load onto \(p.pluginName) on the selected track.")
         .dawContextMenu {
             Button { session.libraryLoadPluginPreset(p) } label: { Label("Load", systemImage: "square.and.arrow.down.on.square") }

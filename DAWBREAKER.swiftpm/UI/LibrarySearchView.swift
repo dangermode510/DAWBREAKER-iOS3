@@ -191,6 +191,10 @@ struct LibraryResultRow: View {
             .modifier(SoundNewTagAlert(soundID: $taggingID))
         if item.dragPayload != nil {
             base.onDrag { item.dragPayload?.itemProvider ?? NSItemProvider() }
+        } else if case .pluginPreset(let p) = item.action, p.source.internalTypeID == PrismEQStock.descriptor.typeID {
+            base.onDrag { PrismWorkspacePreset.provider(p.id) }
+        } else if case .stockPreset(let p) = item.action, p.typeID == PrismEQStock.descriptor.typeID {
+            base.onDrag { PrismWorkspacePreset.provider(p.id) }
         } else {
             base
         }
