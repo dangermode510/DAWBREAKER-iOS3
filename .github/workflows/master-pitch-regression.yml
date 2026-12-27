@@ -21,6 +21,40 @@ jobs:
       - run: sh tools/templates/check.sh
       - run: sh tools/uicalls/check.sh
       - run: |
-          git diff --name-only HEAD~1 HEAD -- '*.swift' | while IFS= read -r file; do
-            if [ -f "$file" ]; then swiftc -frontend -parse "$file"; fi
+          for file in \
+            DAWBREAKER.swiftpm/Engine/AudioEngine.swift \
+            DAWBREAKER.swiftpm/Engine/AudioGraph.swift \
+            DAWBREAKER.swiftpm/Engine/FlexCache.swift \
+            DAWBREAKER.swiftpm/Engine/MasterPitchCache.swift \
+            DAWBREAKER.swiftpm/Engine/MasterPitchMIDI.swift \
+            DAWBREAKER.swiftpm/Engine/QuickSamplerDSP.swift \
+            DAWBREAKER.swiftpm/Model/AudioEditing.swift \
+            DAWBREAKER.swiftpm/Model/ClipAnalysis.swift \
+            DAWBREAKER.swiftpm/Model/HeaderDrop.swift \
+            DAWBREAKER.swiftpm/Model/MasterPitchRules.swift \
+            DAWBREAKER.swiftpm/Model/Project+MasterPitch.swift \
+            DAWBREAKER.swiftpm/Model/Project.swift \
+            DAWBREAKER.swiftpm/Model/ProjectTemplates.swift \
+            DAWBREAKER.swiftpm/Model/Regions.swift \
+            DAWBREAKER.swiftpm/Model/Session+Arrangement.swift \
+            DAWBREAKER.swiftpm/Model/Session+AudioClipMenu.swift \
+            DAWBREAKER.swiftpm/Model/Session+AutoAnalysis.swift \
+            DAWBREAKER.swiftpm/Model/Session+BeatSequencer.swift \
+            DAWBREAKER.swiftpm/Model/Session+BounceInPlace.swift \
+            DAWBREAKER.swiftpm/Model/Session+JoinRegions.swift \
+            DAWBREAKER.swiftpm/Model/Session+SampleReference.swift \
+            DAWBREAKER.swiftpm/Model/Session+SpectralEdit.swift \
+            DAWBREAKER.swiftpm/Model/Session+TrackPlayback.swift \
+            DAWBREAKER.swiftpm/Model/Session+Tracks.swift \
+            DAWBREAKER.swiftpm/Stock/QuickSamplerStock.swift \
+            DAWBREAKER.swiftpm/Tests/MasterPitchModelSelfTest.swift \
+            DAWBREAKER.swiftpm/Tests/ProjectTemplateSelfTest.swift \
+            DAWBREAKER.swiftpm/Tests/SelfTest.swift \
+            DAWBREAKER.swiftpm/UI/SettingsProjectPanes.swift \
+            DAWBREAKER.swiftpm/UI/TrackInspectorPanel.swift \
+            DAWBREAKER.swiftpm/UI/TracksAreaView.swift \
+            tools/masterpitch/main.swift \
+            tools/templates/stubs.swift \
+            ; do
+            swiftc -frontend -parse "$file"
           done
