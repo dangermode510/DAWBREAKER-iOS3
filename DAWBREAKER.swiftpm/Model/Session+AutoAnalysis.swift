@@ -242,6 +242,9 @@ extension Session {
             // Same times as the split audio, so its slice markers fit the stem too.
             clip.transients = marks
             clip.transientSensitivity = source.transientSensitivity
+            clip.masterPitchBakedSemitones = source.masterPitchBakedSemitones
+            // The separator actually labels its drum stream, so this is not a name guess.
+            clip.masterPitchDrum = p.name.uppercased() == "DRUMS"
             var t = Track(name: "\(sourceName) \(p.name)", kind: .audio)
             t.color = Self.stemColor(p.name)
             t.stackParentID = folder?.id ?? sourceTrack.stackParentID

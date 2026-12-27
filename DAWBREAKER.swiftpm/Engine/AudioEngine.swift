@@ -170,6 +170,24 @@ final class AudioEngine {
     let flex = FlexCache()
     /// Clips played with the note edits made in TUNE's NOTES page (Engine/NoteTuneCache.swift).
     let noteTune = NoteTuneCache()
+    /// Project Master Pitch sources use a cancellable immutable render, never a final-bus FX.
+    let masterPitch = MasterPitchCache()
+    var masterPitchPreparing: Bool {
+        let active = lastAppliedProject.map { p in
+            p.masterPitchSemitones != 0 || p.audioClips.contains { ($0.masterPitchBakedSemitones ?? 0) != 0 }
+        } ?? false
+        return (active && (flex.isRendering || noteTune.isRendering)) || masterPitch.isRendering
+            || stockInstances.values.contains { ($0 as? QuickSamplerInstance)?.masterPitchPreparing == true }
+    }
+
+    /// Main-thread waiter for clip export; source renders are applied on their completion.
+    func whenMasterPitchReady(_ body: @escaping () -> Void) {
+        guard masterPitchPreparing else { body(); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.whenMasterPitchReady(body) }
+    }
+    var masterPitchFailed: Bool {
+        masterPitch.hasFailure || stockInstances.values.contains { ($0 as? QuickSamplerInstance)?.masterPitchFailed == true }
+    }
     /// Keeps the next seconds of every playing clip file in memory (Engine/ClipMemory.swift).
     let prefetcher = ClipPrefetcher()
     /// Main thread: the buffer each audio region played in the last snapshot (stretched when it
@@ -190,7 +208,7 @@ final class AudioEngine {
     /// note edits (TUNE's NOTES page) plays its edited render; a region that follows the tempo
     /// gets its stretch of that from the cache (rendering it if needed; the clip itself, or its
     /// last render, plays meanwhile).
-    private func regionBuffer(_ region: Region, project: Project) -> ClipBuffer? {
+    private func regionBuffer(_ region: Region, track: Track, project: Project, applyMasterPitch: Bool) -> ClipBuffer? {
         guard let clipID = region.audioClipID, let original = clips.buffer(for: clipID) else { return nil }
         let clip = project.audioClips.first(where: { $0.id == clipID })
         var raw = original
@@ -224,15 +242,23 @@ final class AudioEngine {
             }
         }
 
-        guard region.kind == .audio, region.followTempo, region.sourceTempo > 0, project.settings.flexMode.flexOn,
-              let clip else { return raw }
-        let map = FlexTimeMap(sourceTempo: region.sourceTempo, markers: region.warpMarkers)
-        let timeline = map.timeline(sourceFrames: raw.frames, sampleRate: sampleRate, projectTempo: project.tempo)
-        if timeline.isIdentity && region.stretchMode != .varispeed { return raw }
-        let key = FlexKey(clipID: clipID, mode: region.stretchMode, sampleRate: sampleRate, projectTempo: project.tempo,
-                          sourceTempo: map.sourceTempo, markers: map.markers, transients: clip.transients, tune: tuned)
-        let marks = (clip.transients ?? []).map { Int($0 * sampleRate) }
-        return flex.buffer(for: key, source: raw, timeline: timeline, transientFrames: marks) ?? raw
+        if region.kind == .audio, region.followTempo, region.sourceTempo > 0, project.settings.flexMode.flexOn,
+           let clip {
+            let map = FlexTimeMap(sourceTempo: region.sourceTempo, markers: region.warpMarkers)
+            let timeline = map.timeline(sourceFrames: raw.frames, sampleRate: sampleRate, projectTempo: project.tempo)
+            if !timeline.isIdentity || region.stretchMode == .varispeed {
+                // Two regions using the same source with different absolute region pitch
+                // must not share a Flex print. Master Pitch itself comes after all warps.
+                let key = FlexKey(clipID: clipID, mode: region.stretchMode, sampleRate: sampleRate, projectTempo: project.tempo,
+                                  sourceTempo: map.sourceTempo, markers: map.markers, transients: clip.transients, tune: tuned,
+                                  regionTranspose: min(24, max(-24, region.audioTransposeSemitones)))
+                let marks = (clip.transients ?? []).map { Int($0 * sampleRate) }
+                if let stretched = flex.buffer(for: key, source: raw, timeline: timeline, transientFrames: marks) { raw = stretched }
+                else { return raw }      // Wait for the final stretched source, then pitch it.
+            }
+        }
+        let shift = applyMasterPitch ? project.masterPitchDelta(track, clip: clip) : 0
+        return masterPitch.buffer(source: raw, semitones: shift, sampleRate: sampleRate) ?? raw
     }
     /// Main thread: the file a clip plays (the project's Audio folder, or a referenced file
     /// where it lives); nil = not reachable (offline, still being looked up): it stays silent.
@@ -448,6 +474,10 @@ final class AudioEngine {
         blockMIDI = .allocate(capacity: blockMIDICapacity)
         blockMIDI.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: blockMIDICapacity)
         midiInput.clockFollower = clockFollower
+        masterPitch.onReady = { [weak self] in
+            guard let self, !self.offlineRenderActive else { return }
+            self.pluginStateChanged?()
+        }
         // OUTPOST sending past outputs 1-2: the source node renders the interface's channels.
         if ownsAudioDevice {
             ModuleClock.host = hostClock
@@ -1410,10 +1440,12 @@ final class AudioEngine {
         if let clipFile { clips.load(project.audioClips, file: clipFile, sampleRate: sampleRate) }
         flex.beginApply()
         noteTune.beginApply()
+        masterPitch.beginApply()
         nextRegionPlayBuffers.removeAll(keepingCapacity: true)
         defer {
             flex.endApply()
             noteTune.endApply()
+            masterPitch.endApply()
             regionPlayBuffers = nextRegionPlayBuffers
         }
         let old = rebuildingAll ? nil : uiSnapshot
@@ -1684,7 +1716,8 @@ final class AudioEngine {
                 }
                 // SONG KEY: TUNE and PITCHLINE follow the project's key (whole-word write).
                 if let follower = sn.processor as? SongKeyFollower ?? (sn.processor as? KitEffectProcessor)?.dsp as? SongKeyFollower {
-                    follower.songMask = project.key.mask
+                    let heardShift = track.kind.isTrack ? project.masterPitchOffset(track) : project.masterPitchSemitones
+                    follower.songMask = MasterPitchRules.shiftedMask(project.key.mask, by: heardShift)
                 }
                 sn.appliedParameters = slot.parameters
                 sn.appliedDryWet = slot.dryWet
@@ -1761,7 +1794,10 @@ final class AudioEngine {
             // A frozen track plays its render from the song start: no instrument, MIDI or
             // plug-ins run (they stay in the project for Unfreeze).
             var frozenPlay: RegionPlay? = nil
-            if let frozen = track.frozenClipID, let buffer = clips.buffer(for: frozen) {
+            if let frozen = track.frozenClipID, let original = clips.buffer(for: frozen) {
+                let clip = project.audioClips.first { $0.id == frozen }
+                let shift = off ? 0 : project.masterPitchDelta(track, clip: clip)
+                let buffer = masterPitch.buffer(source: original, semitones: shift, sampleRate: sampleRate) ?? original
                 let lengthBeats = Double(buffer.frames) / framesPerBeat
                 frozenPlay = RegionPlay(startFrames: 0, endFrames: Int64(buffer.frames), offsetFrames: 0, looped: false, gain: 1,
                                         buffer: buffer, contentFrames: Int64(buffer.frames),
@@ -1770,7 +1806,7 @@ final class AudioEngine {
             // A sequencer lane with its window open plays its pattern on a loop instead of its clips.
             let trackRegions = project.playedRegions(track)
             for region in trackRegions.sorted(by: { $0.startBeats < $1.startBeats }) where !region.muted {
-                let buffer = region.kind == .audio ? regionBuffer(region, project: project) : nil
+                let buffer = region.kind == .audio ? regionBuffer(region, track: track, project: project, applyMasterPitch: !off && frozenPlay == nil) : nil
                 if region.kind == .audio && buffer == nil { continue }
                 if let buffer { nextRegionPlayBuffers[region.id] = buffer }
                 // Delay only audio playback, never MIDI or the arrangement's visual position.
@@ -1792,7 +1828,7 @@ final class AudioEngine {
 
             // Muted audio regions keep their stretch ready (and drawn) for when they come back.
             for region in trackRegions where region.muted && region.kind == .audio {
-                if let buffer = regionBuffer(region, project: project) { nextRegionPlayBuffers[region.id] = buffer }
+                if let buffer = regionBuffer(region, track: track, project: project, applyMasterPitch: !off && frozenPlay == nil) { nextRegionPlayBuffers[region.id] = buffer }
             }
 
             var player: MidiTrackPlayer? = nil
@@ -1906,6 +1942,17 @@ final class AudioEngine {
                 p.projectStateChanged(inst.auState)
                 p.automatedParameters(automatedIDs[inst.instanceID] ?? [])
             }
+            let sampler = track.instrument.flatMap { stockInstances[$0.instanceID] as? QuickSamplerInstance }
+            if let sampler {
+                sampler.masterPitchChanged = { [weak self] in
+                    guard let self, !self.offlineRenderActive else { return }
+                    self.pluginStateChanged?()
+                }
+                // Q-Sampler's actual source shifts at identical frame indices, including
+                // Classic/One Shot/Slice/Hot Cues. Never transpose its MIDI trigger keys.
+                sampler.setMasterPitch(off || track.frozenClipID != nil || track.instrument?.bypassed == true ? 0 :
+                                       project.masterPitchSamplerDelta(track, patch: sampler.patch))
+            }
             let hasInstrument = instrument != nil || stockInstrument != nil
             // The preview synth only when there is nothing else to sound the track.
             let preview = (player != nil && !hasInstrument && !(deferred && track.instrument != nil)) ? previews[track.id] : nil
@@ -1979,6 +2026,7 @@ final class AudioEngine {
                                      inputMonitor: InputMonitoring.wantsInput(isAudio: track.kind == .audio, mode: track.monitor, armed: track.recordArmed,
                                                                               frozen: false, softwareMonitoring: softwareMonitoring), automation: automation, player: player, plan: plan, preview: preview, regions: plays)
             entry.midiRecordStages = midiRecordStages
+            entry.masterPitchSemitones = sampler == nil ? project.masterPitchOffset(track) : 0
             entry.inputSide = track.audioInput.rawValue
             entry.modulation = modulation
             if instrumentOn, let multiOut {
@@ -2796,12 +2844,15 @@ final class AudioEngine {
     /// Main thread: runs `body` once no Follow Tempo stretch is rendering, after re-applying the
     /// project so the snapshot holds the finished stretches.
     private func waitForFlex(_ body: @escaping () -> Void) {
-        guard flex.isRendering || noteTune.isRendering else { body(); return }
+        guard !offlineCancel.isSet else { body(); return }
+        guard flex.isRendering || noteTune.isRendering || masterPitchPreparing else { body(); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             guard let self else { return }
-            if self.flex.isRendering || self.noteTune.isRendering { self.waitForFlex(body); return }
-            if let p = self.lastAppliedProject { self.applyNow(p) }
-            body()
+            // A Flex/NoteTune/master print may just have completed. Rebuild once when the
+            // upstream jobs settle; the next apply can enqueue a new downstream pitch print.
+            if !self.flex.isRendering && !self.noteTune.isRendering && !self.masterPitchPreparing,
+               let p = self.lastAppliedProject { self.applyNow(p) }
+            self.waitForFlex(body)
         }
     }
 
@@ -2832,6 +2883,11 @@ final class AudioEngine {
             completion(ok)
         }
 
+        if masterPitchFailed || offlineCancel.isSet {
+            job?.cancel()
+            finished?(.failure(WaveWriter.WriteError(message: offlineCancel.isSet ? "Render cancelled" : "Master Pitch could not prepare every source")))
+            finish(false); return
+        }
         let block = AudioEngine.maximumFrames
         // An immersive export writes its own file (the job), Export Mix its stream; everything
         // else writes a stereo WAV.

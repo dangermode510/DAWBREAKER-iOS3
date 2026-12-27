@@ -46,6 +46,6 @@ struct Project: Codable, Equatable {
     var id = UUID(); var name = "Untitled"; var tempo = 120.0; var timeSignature = TimeSignature(); var key = MusicalKey()
     var tracks: [Track] = []; var buses: [Track] = []; var master = Track(name: "MASTER", kind: .master)
     var monitorLevel = 0.9; var audioClips: [AudioClip] = []; var midiAssignments: [MIDIAssignment] = []
-    var windows = TrackWindows(); var songTranspose = 0; var quickControls = QuickControlPicks()
+    var windows = TrackWindows(); var songTranspose = 0; var masterPitchSemitones = 0; var quickControls = QuickControlPicks()
     var view: ProjectViewState? = nil; var patternFocusID: UUID? = nil
 }

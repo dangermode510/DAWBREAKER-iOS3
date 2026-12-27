@@ -182,6 +182,8 @@ extension Session {
                 c.transientSensitivity = job.clip.transientSensitivity
                 c.detectedTempo = job.clip.detectedTempo
                 c.detectedKey = job.clip.detectedKey
+                c.masterPitchBakedSemitones = job.clip.masterPitchBakedSemitones
+                c.masterPitchDrum = job.clip.masterPitchDrum
                 c.reversedFrom = job.clip.id
                 made.append(c)
             }
@@ -301,9 +303,24 @@ extension Session {
     /// The region as it plays (before the track's plug-ins) written on a background queue to
     /// the URL `into` gives for its file name; `done` on the main thread.
     private func writeClipAsPlayed(regionID: UUID, trackID: UUID, into: @escaping (String) -> URL, done: @escaping (URL, Int) -> Void) {
-        guard let r = project.track(trackID)?.region(regionID), r.kind == .audio,
+        if engine.masterPitchPreparing {
+            let id = project.id, pitch = project.masterPitchSemitones
+            flash("MASTER PITCH PREPARING…")
+            engine.whenMasterPitchReady { [weak self] in
+                guard let self, self.project.id == id, self.project.masterPitchSemitones == pitch else { return }
+                self.writeClipAsPlayed(regionID: regionID, trackID: trackID, into: into, done: done)
+            }
+            return
+        }
+        guard !engine.masterPitchFailed else { flash("MASTER PITCH RENDER FAILED · RESET OR TRY AGAIN"); return }
+        guard let track = project.track(trackID), let r = track.region(regionID), r.kind == .audio,
               let b = engine.playBuffer(for: r), b.frames > 0 else { flash("AUDIO NOT LOADED YET"); return }
         let rate = engine.sampleRate
+        // Off/frozen tracks keep their original per-region preview unpitched, because
+        // those original regions are not the sound being mixed. Export the chosen source
+        // region with its own Master Pitch delta, not the frozen/disabled preview.
+        let exportShift = track.frozenClipID != nil || project.trackIsOff(trackID)
+            ? project.masterPitchDelta(track, clip: audioClip(for: r)) : 0
         let fpb = rate * 60 / max(project.tempo, 1)
         let offset = Int(r.offsetBeats * fpb), count = Int(r.lengthBeats * fpb)
         let loop: Int? = r.looped ? Int((r.loopLengthBeats > 0 ? r.loopLengthBeats : r.lengthBeats) * fpb) : nil
@@ -312,7 +329,11 @@ extension Session {
         let url = into(AudioClipEdits.fileName(for: r.name, tempo: tempo))
         flash("WRITING \(r.name.uppercased())…")
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let out = AudioClipEdits.rendered(left: b.left, right: b.right, frames: b.frames, offset: offset, count: count,
+            guard let source = MasterPitchRender.render(source: b, semitones: exportShift, sampleRate: rate) else {
+                DispatchQueue.main.async { self?.flash("MASTER PITCH EXPORT RENDER FAILED") }
+                return
+            }
+            let out = AudioClipEdits.rendered(left: source.left, right: source.right, frames: source.frames, offset: offset, count: count,
                                               loopFrames: loop, gainDecibels: gain, fadeIn: fadeIn, fadeOut: fadeOut)
             let ok = StereoWav.write(out.left, out.right, sampleRate: rate, to: url)
             DispatchQueue.main.async {

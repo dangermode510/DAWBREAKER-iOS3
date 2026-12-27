@@ -56,6 +56,9 @@ struct Project: Codable, Equatable {
     /// MIDI track plays at, except tracks with No Transpose and Step Sequencer rows
     /// (Model/TrackPlayback.swift). An undo step.
     var songTranspose: Int = 0
+    /// Master Pitch: independent from legacy MIDI-only Song Transpose. The absolute semitone
+    /// offset to this project's non-drum sources; old songs open at zero.
+    var masterPitchSemitones: Int = 0
     /// Quick Track cards whose controls were picked by hand, by plug-in (Model/PluginControls.swift).
     /// View state like `windows`: saved with the song, never an undo step.
     var quickControls: QuickControlPicks = QuickControlPicks()
@@ -796,6 +799,7 @@ extension Project {
         windows = (try? c.decodeIfPresent(TrackWindows.self, forKey: .windows)) ?? TrackWindows()
         quickControls = (try? c.decodeIfPresent(QuickControlPicks.self, forKey: .quickControls)) ?? QuickControlPicks()
         songTranspose = ((try? c.decodeIfPresent(Int.self, forKey: .songTranspose)) ?? nil).map { max(-48, min(48, $0)) } ?? 0
+        masterPitchSemitones = ((try? c.decodeIfPresent(Int.self, forKey: .masterPitchSemitones)) ?? nil).map { max(-12, min(12, $0)) } ?? 0
         view = (try? c.decodeIfPresent(ProjectViewState.self, forKey: .view)) ?? nil
         playbackMode = ((try? c.decodeIfPresent(PlaybackMode.self, forKey: .playbackMode)) ?? nil) ?? .song
         // The showing sequencer when it was saved; the Session sets it again as the windows show.

@@ -627,14 +627,16 @@ struct TrackInspectorPanel: View {
                 value("—")
             }
         }
-        // No Transpose: the Song Transpose (Settings › Project › Tuning) passes this track by;
-        // Step Sequencer rows always do (they play pads).
+        // Existing No Transpose is also the explicit opt-out for audio and AUv3 drums
+        // the host cannot classify. A sampler's slice addresses still stay fixed.
         row("No Transpose") {
-            playbackRow(track) { pb in
-                let row = session.ignoresSongTranspose(track.id)
-                checkKey(pb.noTranspose || row) { session.setTrackPlayback(track.id, "No Transpose") { $0.noTranspose.toggle() } }
-                    .disabled(row)
-                    .accessibilityHint(row ? "Step Sequencer rows are never transposed by the song" : "Song Transpose leaves this track alone")
+            if track.kind.isTrack {
+                let automatic = session.project.masterPitchDrumTrack(track)
+                checkKey(track.playback.noTranspose || automatic) { session.toggleMasterPitchExemption(track.id) }
+                    .disabled(automatic || track.frozenClipID != nil)
+                    .accessibilityHint(automatic ? "Drum source stays at its original pitch" : "Song Transpose and Master Pitch leave this track alone")
+            } else {
+                value("—")
             }
         }
         // No Reset: stop and locate leave the pedal, bend and pressure as the regions left them.

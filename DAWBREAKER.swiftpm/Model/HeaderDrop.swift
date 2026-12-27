@@ -110,6 +110,9 @@ extension Session {
         guard let t = quickSamplerTrack(trackID), let picked = importedSound(payload) else { return false }
         var patch = QuickSamplerStock.patch(from: t.instrument?.auState)
         patch.takeSample(fileName: picked.file, name: picked.name)
+        if let url = payload.fileURL {
+            patch.masterPitchDrum = MasterPitchRules.importedDrumClassification(url, scope: payload.scopeBookmark)
+        }
         edit("Sound \(picked.name.uppercased()) on \(t.name)") { p in
             p.update(trackID) { $0.instrument?.auState = QuickSamplerStock.encode(patch) }
         }
@@ -122,15 +125,20 @@ extension Session {
 
     /// A new track with Q-Sampler as its instrument, the sound mapped from C3.
     @discardableResult
-    func sampleToKeyboard(_ payload: DragPayload, name given: String? = nil) -> UUID? {
+    func sampleToKeyboard(_ payload: DragPayload, name given: String? = nil, masterPitchDrum: Bool? = nil,
+                          masterPitchBaked: Int? = nil, noTranspose: Bool = false) -> UUID? {
         guard let url = payload.fileURL else { return nil }
         guard let file = importedSound(payload, url: url)?.file else { return nil }
         let name = given ?? url.deletingPathExtension().lastPathComponent
         var slot = InstrumentSlot(source: .internalModule(typeID: QuickSamplerStock.typeID))
-        slot.auState = QuickSamplerStock.encode(QuickSamplerHost.patch(fileName: file, sampleName: name))
+        var patch = QuickSamplerHost.patch(fileName: file, sampleName: name)
+        patch.masterPitchDrum = masterPitchDrum ?? MasterPitchRules.importedDrumClassification(url, scope: payload.scopeBookmark)
+        patch.masterPitchBakedSemitones = masterPitchBaked
+        slot.auState = QuickSamplerStock.encode(patch)
         var track = Track(name: name.uppercased(), kind: .midi)
         track.color = .green
         track.instrument = slot
+        track.playback.noTranspose = noTranspose
         edit("Sample to Keyboard") { $0.tracks.append(track) }
         focusTrack(track.id)
         flash("\(name.uppercased()) → Q-SAMPLER · \(NoteName.of(NoteName.sampleRoot))")

@@ -190,7 +190,10 @@ extension Session {
                         abandonBounces(done, "BOUNCE FAILED · NOTHING CHANGED")
                         return
                     }
-                    let clip = AudioClip(id: clipID, name: job.name, fileName: url.lastPathComponent, sampleRate: rate, frames: kept, channels: 2)
+                    var clip = AudioClip(id: clipID, name: job.name, fileName: url.lastPathComponent, sampleRate: rate, frames: kept, channels: 2)
+                    if let source = solo.track(job.trackID) {
+                        solo.stampMasterPitch(&clip, sources: [(source, solo.playedRegions(source).filter { !$0.muted })])
+                    }
                     let length = BounceInPlace.regionLengthBeats(job: job, keptFrames: kept, sampleRate: rate, tempo: tempo,
                                                                  keepTail: settings.regionKeepsTail)
                     let region = Region(kind: .audio, name: job.name, startBeats: job.startBeats, lengthBeats: length, audioClipID: clipID)
@@ -280,6 +283,7 @@ extension Session {
     static func bouncedTrack(from source: Track, name: String, regions: [Region], settings: BounceInPlaceSettings) -> Track {
         var t = Track(name: name, kind: .audio)
         t.color = source.color
+        t.playback.noTranspose = source.playback.noTranspose
         // Never put a bounced track *inside* the source if it is a stack main:
         // powering off the source stack would silence the bounced track as well.
         t.stackParentID = source.stackParentID

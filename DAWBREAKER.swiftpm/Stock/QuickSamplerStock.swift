@@ -190,6 +190,30 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     private var sampleRate: Double = 48_000
     /// What plays: the sample, or its Follow Tempo copy.
     private var playing: ClipBuffer? = nil
+    /// Non-persisted project setting: the track's sampler patch and the recorded pad keys
+    /// stay untouched. An immutable same-length print feeds exactly the same playback path.
+    private var masterPitchSemitones = 0
+    private let masterPitchCache = MasterPitchCache()
+    var masterPitchChanged: (() -> Void)?
+    private var lastMasterPitchState = (preparing: false, failed: false)
+    private var sampleLoading = false
+    private var sampleUnavailable = false
+    var masterPitchPreparing: Bool {
+        masterPitchSemitones != 0 && (masterPitchCache.isRendering || stretchRunning ||
+            sampleLoading ||
+            regionWanted.contains { regionReady[$0] == nil && !regionFailed.contains($0) })
+    }
+    var masterPitchFailed: Bool {
+        masterPitchSemitones != 0 && (masterPitchCache.hasFailure || sampleUnavailable ||
+            (patch.followTempo && failedStretch != nil) || !regionFailed.isEmpty)
+    }
+
+    func setMasterPitch(_ semitones: Int) {
+        let v = max(-24, min(24, semitones))
+        guard v != masterPitchSemitones else { return }
+        masterPitchSemitones = v
+        publish()
+    }
     private var runtime: QSRuntime? = nil
     private var runtimeKey: (ObjectIdentifier?, [Double], [Bool], [QSSlicePadSettings], [QSPadPlay], QSFreezeKey?, [Int]) = (nil, [], [], [], [], nil, [])
     /// Runtimes the audio thread may still hold for a moment; released here, not there.
@@ -246,6 +270,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     init() {
         sampleRate = QuickSamplerHost.engine?.sampleRate ?? 48_000
         engine.onPrepare = { [weak self] rate in self?.rateChanged(rate) }
+        masterPitchCache.onReady = { [weak self] in self?.publish() }
         publish()
         cameBackWatch = NotificationCenter.default.addObserver(forName: SampleReferences.cameBack, object: nil, queue: .main) { [weak self] note in
             guard let self, let names = note.object as? Set<String>, let file = self.patch.sampleFile, names.contains(file) else { return }
@@ -466,9 +491,10 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     // MARK: Loading
 
     /// Loads a new file (already in the Audio folder) as this sampler's sample.
-    func setSample(fileName: String, name: String) {
+    func setSample(fileName: String, name: String, masterPitchDrum: Bool? = nil) {
         var p = patch
         p.takeSample(fileName: fileName, name: name)
+        p.masterPitchDrum = masterPitchDrum
         let old = patch
         patch = p
         loadSample()
@@ -482,6 +508,8 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         patch.sampleFile = nil
         patch.sampleName = ""
         patch.detectedKeyLabel = nil
+        patch.masterPitchDrum = nil
+        patch.masterPitchBakedSemitones = nil
         patch.slices = []
         patch.slicePads = []
         loadSample()
@@ -515,7 +543,8 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     @discardableResult
     func importAndLoad(_ url: URL, scope: Data? = nil) -> Bool {
         guard let name = QuickSamplerHost.importFile(url, scope: scope) else { status = "Couldn't read \(url.lastPathComponent)"; return false }
-        setSample(fileName: name, name: url.deletingPathExtension().lastPathComponent)
+        setSample(fileName: name, name: url.deletingPathExtension().lastPathComponent,
+                  masterPitchDrum: MasterPitchRules.importedDrumClassification(url, scope: scope))
         return true
     }
 
@@ -529,6 +558,8 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         pendingSlice = nil
         sliceAfterGesture = false
         let generation = loadGeneration
+        sampleLoading = patch.sampleFile != nil
+        sampleUnavailable = false
         guard let file = patch.sampleFile else {
             sample = nil; playing = nil; status = nil; publish(); return
         }
@@ -555,6 +586,8 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
             DispatchQueue.main.async {
                 guard let self, self.loadGeneration == generation else { return }
                 self.sample = buffer
+                self.sampleLoading = false
+                self.sampleUnavailable = buffer == nil
                 self.status = buffer == nil
                     ? SampleReferences.shared.missingNote(fileName: file, name: self.patch.sampleName, missing: "Sample missing: \(self.patch.sampleName)")
                     : nil
@@ -603,6 +636,8 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
             p = QSPatch()
             p.mode = old.mode; p.sampleFile = old.sampleFile; p.sampleName = old.sampleName
             p.detectedKeyLabel = old.detectedKeyLabel
+            p.masterPitchDrum = old.masterPitchDrum
+            p.masterPitchBakedSemitones = old.masterPitchBakedSemitones
             p.rootKey = old.rootKey; p.rootCents = old.rootCents
             p.start = old.start; p.end = old.end; p.fadeIn = old.fadeIn; p.fadeOut = old.fadeOut
             p.loop = old.loop; p.loopStart = old.loopStart; p.loopEnd = old.loopEnd
@@ -880,7 +915,20 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     // MARK: Publish to the audio thread
 
     private func publish() {
-        let frames = playing?.frames ?? 0
+        masterPitchCache.beginApply()
+        defer {
+            masterPitchCache.endApply()
+            let state = (preparing: masterPitchPreparing, failed: masterPitchFailed)
+            if state != lastMasterPitchState {
+                lastMasterPitchState = state
+                // Do not re-enter AudioEngine.apply while it is building this graph.
+                DispatchQueue.main.async { [weak self] in self?.masterPitchChanged?() }
+            }
+        }
+        let pitchSource = playing.flatMap {
+            masterPitchCache.buffer(source: $0, semitones: masterPitchSemitones, sampleRate: sampleRate)
+        } ?? playing
+        let frames = pitchSource?.frames ?? 0
         let starts = patch.sliceStarts
         let reversed = starts.map { patch.sliceReversed($0) }
         let slicePads = starts.map { patch.slicePad(at: $0) }
@@ -890,16 +938,16 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         let sliceFrames = starts.map { min(max(Int(($0 * Double(frames)).rounded()), 0), max(frames - 1, 0)) }
         let stretchKeys = QSRegionStretch.requests(patch: patch, params: params, slices: sliceFrames,
                                                     slicePads: slicePads, pads: pads, frames: frames)
-        syncRegionStretch(source: playing, keys: stretchKeys)
+        syncRegionStretch(source: pitchSource, keys: stretchKeys)
         let freezeKey = params.loop == .freeze ? QSFreezeKey(params, rate: sampleRate) : nil
-        let key = (playing.map { ObjectIdentifier($0) }, starts, reversed, slicePads, pads, freezeKey, order)
+        let key = (pitchSource.map { ObjectIdentifier($0) }, starts, reversed, slicePads, pads, freezeKey, order)
         if runtime == nil || key.0 != runtimeKey.0 || key.1 != runtimeKey.1 || key.2 != runtimeKey.2 || key.3 != runtimeKey.3
             || key.4 != runtimeKey.4 || key.5 != runtimeKey.5 || key.6 != runtimeKey.6 || regionRevision != runtimeRegionRevision {
             if let old = runtime { retired.append(old) }
             // Adding a prepared slice does not require rebuilding an unchanged Freeze analysis.
             let freeze = key.0 == runtimeKey.0 && freezeKey == runtimeKey.5 ? runtime?.freeze
-                : freezeKey.flatMap { k in playing.flatMap { k.voices($0) } }
-            runtime = QSRuntime(buffer: playing, sliceFrames: sliceFrames,
+                : freezeKey.flatMap { k in pitchSource.flatMap { k.voices($0) } }
+            runtime = QSRuntime(buffer: pitchSource, sliceFrames: sliceFrames,
                                 sliceReversed: reversed, slicePads: slicePads, sliceOrder: order, pads: pads,
                                 freeze: freeze, prepared: regionReady)
             runtimeKey = key
@@ -1275,6 +1323,8 @@ extension QSPatch {
         sampleFile = fileName
         sampleName = name
         detectedKeyLabel = nil
+        masterPitchDrum = nil
+        masterPitchBakedSemitones = nil
         if mode != .slice { choose(.oneShot) }
         start = 0; end = 1; fadeIn = 0; fadeOut = 0; reverse = false; followTempo = false
         loop = .off; loopStart = 0; loopEnd = 1; loopCrossfade = 0

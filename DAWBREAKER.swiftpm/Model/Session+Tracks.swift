@@ -243,8 +243,9 @@ extension Session {
                 completion(cancelled ? .cancelled : .skipped, t.name)
                 return
             }
-            let clip = AudioClip(id: clipID, name: "\(t.name) FREEZE", fileName: url.lastPathComponent,
+            var clip = AudioClip(id: clipID, name: "\(t.name) FREEZE", fileName: url.lastPathComponent,
                                  sampleRate: self.engine.sampleRate, frames: frames, channels: 2)
+            withStates.stampMasterPitch(&clip, sources: [(t, withStates.playedRegions(t).filter { !$0.muted })])
             // Pre Fader: nothing of the plug-ins plays any more, so they are unloaded (selecting
             // the track or opening a plug-in window loads them again, still frozen).
             if committingToAudio {

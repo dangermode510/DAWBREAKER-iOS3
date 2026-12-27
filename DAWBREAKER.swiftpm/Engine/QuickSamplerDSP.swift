@@ -140,6 +140,9 @@ struct QSPatch: Codable, Equatable {
     var sampleName: String = ""
     /// Analysis metadata only; never changes the sample's pitch or the song's key.
     var detectedKeyLabel: String? = nil
+    /// Classification and the already-printed pitch of this source (not the project setting).
+    var masterPitchDrum: Bool? = nil
+    var masterPitchBakedSemitones: Int? = nil
 
     // Sample region (fractions of the file)
     var rootKey: Int = NoteName.sampleRoot
@@ -359,6 +362,8 @@ extension QSPatch {
         func d<T: Decodable>(_ key: CodingKeys, _ value: inout T) { if let v = try? c.decode(T.self, forKey: key) { value = v } }
         d(.mode, &mode); sampleFile = try? c.decode(String.self, forKey: .sampleFile); d(.sampleName, &sampleName)
         detectedKeyLabel = try? c.decode(String.self, forKey: .detectedKeyLabel)
+        masterPitchDrum = try? c.decode(Bool.self, forKey: .masterPitchDrum)
+        masterPitchBakedSemitones = try? c.decode(Int.self, forKey: .masterPitchBakedSemitones)
         d(.rootKey, &rootKey); d(.rootCents, &rootCents); d(.start, &start); d(.end, &end)
         d(.fadeIn, &fadeIn); d(.fadeOut, &fadeOut); d(.reverse, &reverse); d(.loop, &loop)
         d(.loopStart, &loopStart); d(.loopEnd, &loopEnd); d(.loopCrossfade, &loopCrossfade); d(.snapZeroCrossing, &snapZeroCrossing)
