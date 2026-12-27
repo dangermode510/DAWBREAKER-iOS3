@@ -1108,6 +1108,33 @@ do {
     check(hud.title == "Band 2" && hud.controls.map(\.label) == ["Frequency", "Gain", "Q"] && hud.remove && hud.listen != nil,
           "PRISM EQ: Band 2's card holds Frequency, Gain, Q, listen and the bin")
     for id in (hud.controls.map(\.id) + [hud.power, hud.chip, hud.listen].compactMap { $0 }) { check(p.has(id), "PRISM EQ: \(id) is a parameter") }
+    // Every former settings option belongs to the face footer with the same stable ID.
+    let globals = ["prismeq.phase", "prismeq.resol", "prismeq.char", "prismeq.analyzer", "prismeq.analyzerrange", "prismeq.view",
+                   "prismeq.autogain", "prismeq.gainq", "prismeq.invert"]
+    check(PrismFace.leadingSettings + PrismFace.trailingSettings == globals && d.settings(nil, p) == globals,
+          "PRISM EQ: all nine original Settings values have direct footer IDs")
+    check(d.settings(1, p) == globals + ["key", "auto", "free", "tilt", "reson"].map { "prismeq.2." + $0 },
+          "PRISM EQ: selected bell exposes all five original detector settings")
+    check(d.settings(0, p) == globals && d.settings(PrismFace.outputHUD, p) == globals && PrismFace.bandSettings(-1, shape: 0).isEmpty,
+          "PRISM EQ: cut, output and invalid selection do not target another band's settings")
+    let box = CGRect(x: 10, y: 20, width: 24, height: 14)
+    let glyphs = (0..<10).map { PrismFace.shapeGlyph($0, in: box) }
+    for i in glyphs.indices {
+        check(glyphs[i].count >= 2 && glyphs[i].allSatisfy { $0.x >= box.minX && $0.x <= box.maxX && $0.y >= box.minY && $0.y <= box.maxY },
+              "PRISM EQ: shape \(i) has a bounded, meaningful response glyph")
+        check(glyphs.indices.filter { $0 != i }.allSatisfy { glyphs[$0] != glyphs[i] },
+              "PRISM EQ: shape \(i) glyph is distinct")
+        p.p["prismeq.2.shape"]!.v = Double(i)
+        let scene = e.scene(face, p)
+        if let chip = e.menuKeys(face, p).first(where: { $0.kind == .choice("prismeq.2.shape") }) {
+            let k = e.layout(face).k
+            let expected = PrismFace.shapeGlyph(i, in: CGRect(x: chip.rect.minX + 6 * k, y: chip.rect.minY + 4 * k, width: 22 * k, height: 13 * k))
+            check(scene.shapes.layers.contains { $0.lines.contains(expected) } &&
+                  expected.allSatisfy { chip.rect.contains($0) }, "PRISM EQ: selected shape \(i) is actually rendered inside its dropdown hit target")
+        } else { check(false, "PRISM EQ: shape \(i) menu key missing") }
+    }
+    p.p["prismeq.2.shape"]!.v = 0
+    _ = e.scene(face, p)
     save("PRISM-EQ-open")
     let closed = e.hudFrame(e.layout(face), hud).card
     p.p["prismeq.2.dyn"]!.v = 1
