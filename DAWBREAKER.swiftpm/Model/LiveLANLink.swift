@@ -6,7 +6,7 @@ import MultipeerConnectivity
 /// Apple nearby discovery + encrypted reliable messages. Lifetime is one deliberate Host/Find
 /// action. Main-queue callbacks are the only way this adapter touches the Session controller.
 /// No socket, serialization, scheduling or delegate is reachable from an audio render callback.
-final class LiveLANLink: NSObject {
+final class LiveLANLink: NSObject, LiveLink {
     struct Room: Equatable, Identifiable {
         var id: UUID
         var label: String { "Room " + String(id.uuidString.prefix(8)) }

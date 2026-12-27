@@ -99,7 +99,21 @@ final class LiveLANController: ObservableObject {
     @Published private(set) var roomID: UUID? = nil
 
     private weak var session: Session?
-    private var link: LiveLANLink?
+    @Published private(set) var internet = false
+    @Published private(set) var invitation = ""
+    @Published private(set) var comparisonFingerprint = ""
+    @Published private(set) var approvalFingerprint: String? = nil
+    @Published private(set) var approvalDigest: Data?
+    @Published private(set) var timingDegraded = false
+    private var refreshClock: LiveLANClock?
+    private var internetLead = 0.75
+    private var syncRevision: UInt64?
+    private var acceptedGuestWatermark: UInt64 = 0
+    private var lastSync = 0.0
+    private var refreshWork: DispatchWorkItem?
+    private var link: LiveLink?
+    private var linkGeneration = UUID()
+    var internetAvailable: Bool { LiveInternetLink.configuredEndpoint != nil }
     private var manifest: LiveLANManifest?
     private var authority: LiveLANAuthority?
     private var state = LiveLANState()
@@ -134,17 +148,95 @@ final class LiveLANController: ObservableObject {
         return waiting ? transportIntent : nil
     }
 
-    private func attachLink() -> LiveLANLink {
-        let link = LiveLANLink()
-        self.link = link
-        link.onRooms = { [weak self] in self?.rooms = $0 }
-        link.onConnection = { [weak self] in self?.connectionChanged($0) }
-        link.onMessage = { [weak self] in self?.receive($0) }
-        link.onError = { [weak self] reason in
-            self?.connecting = false
-            self?.status = reason
+    private func bindLink(_ next: LiveLink) {
+        linkGeneration = UUID()
+        let epoch = linkGeneration
+        link = next
+        next.onConnection = { [weak self, weak next] value in
+            guard let self, let next, self.link === next, self.linkGeneration == epoch else { return }
+            self.connectionChanged(value)
         }
-        return link
+        next.onMessage = { [weak self, weak next] message in
+            guard let self, let next, self.link === next, self.linkGeneration == epoch else { return }
+            self.receive(message)
+        }
+        next.onError = { [weak self, weak next] reason in
+            guard let self, let next, self.link === next, self.linkGeneration == epoch else { return }
+            self.connecting = false
+            self.status = reason
+        }
+    }
+
+    private func attachLink() -> LiveLANLink {
+        let next = LiveLANLink()
+        bindLink(next)
+        let epoch = linkGeneration
+        next.onRooms = { [weak self, weak next] rooms in
+            guard let self, let next, self.link === next, self.linkGeneration == epoch else { return }
+            self.rooms = rooms
+        }
+        return next
+    }
+
+    private func bindInternet(_ next: LiveInternetLink) {
+        bindLink(next)
+        let epoch = linkGeneration
+        next.onApproval = { [weak self, weak next] fingerprint, digest in
+            guard let self, let next, self.link === next, self.linkGeneration == epoch else { return }
+            self.approvalFingerprint = fingerprint; self.approvalDigest = digest
+        }
+        next.onStatus = { [weak self, weak next] status in
+            guard let self, let next, self.link === next, self.linkGeneration == epoch else { return }
+            self.status = status
+        }
+        next.onEnded = { [weak self, weak next] reason in
+            guard let self, let next, self.link === next, self.linkGeneration == epoch else { return }
+            self.leave(reason: reason)
+        }
+    }
+
+    func hostInternet(access: String) {
+        guard role == nil, let endpoint = LiveInternetLink.configuredEndpoint,
+              let session, !session.takeInProgress, !session.waitsForExport("LIVE") else {
+            status = "Internet relay is unavailable or recording/rendering is active."; return
+        }
+        let manifest = LiveLANManifest(), authority = LiveLANAuthority(manifest: manifest)
+        guard let (next, invite) = LiveInternetLink.makeHost(endpoint: endpoint, room: manifest.room, access: access) else {
+            status = "Enter the operator's private host access credential."; return
+        }
+        guard startProof(manifest, authority.state) else { next.close(); return }
+        internet = true; role = .host; roomID = manifest.room; invitation = invite
+        self.authority = authority; self.manifest = manifest; state = authority.state
+        ready = true; connecting = true
+        bindInternet(next); next.connect()
+    }
+
+    func joinInternet(invite: String) {
+        guard role == nil, let endpoint = LiveInternetLink.configuredEndpoint,
+              let session, !session.takeInProgress, !session.waitsForExport("LIVE") else {
+            status = "Internet relay is unavailable or recording/rendering is active."; return
+        }
+        guard let next = try? LiveInternetLink.makeGuest(endpoint: endpoint, invite: invite) else {
+            status = "Invalid or expired private invitation. Ask the host for a fresh one."; return
+        }
+        internet = true; role = .guest; expectedRoom = next.invitationRoom; roomID = next.invitationRoom
+        comparisonFingerprint = next.comparisonFingerprint; connecting = true
+        bindInternet(next); next.connect()
+    }
+
+    func approveInternet(fingerprint: String, digest: Data, compared: Bool) {
+        guard compared, approvalFingerprint == fingerprint, approvalDigest == digest else { return }
+        (link as? LiveInternetLink)?.approve(digest)
+        invitation = ""
+    }
+    func rejectInternet(fingerprint: String, digest: Data) {
+        guard approvalFingerprint == fingerprint, approvalDigest == digest else { return }
+        (link as? LiveInternetLink)?.reject(digest)
+    }
+    func reconnectInternet() {
+        guard internet, !connected, let next = link as? LiveInternetLink else { return }
+        connecting = true
+        next.connect()
     }
 
     func host() {
@@ -178,7 +270,7 @@ final class LiveLANController: ObservableObject {
         guard expectedRoom == nil || expectedRoom == room else {
             status = "Leave the previous room before joining a different room."; return
         }
-        guard link?.invite(room: room, code: code) == true else {
+        guard (link as? LiveLANLink)?.invite(room: room, code: code) == true else {
             status = "Select an available room and enter its six-digit code."; return
         }
         expectedRoom = room
@@ -224,7 +316,11 @@ final class LiveLANController: ObservableObject {
         applying = true
         gainWork?.cancel(); gainWork = nil; queuedGain = nil
         transportWork?.cancel(); transportWork = nil; transportGeneration = UUID()
-        link?.close(); link = nil
+        linkGeneration = UUID()
+        let retiring = link; link = nil; retiring?.close()
+        refreshWork?.cancel(); refreshWork = nil; syncRevision = nil; acceptedGuestWatermark = 0
+        internet = false; invitation = ""; comparisonFingerprint = ""; approvalFingerprint = nil; approvalDigest = nil
+        timingDegraded = false; internetLead = 0.75; lastSync = 0; refreshClock = nil
         if wasProof {
             session?.stop()
             if save { session?.save() }
@@ -352,8 +448,8 @@ final class LiveLANController: ObservableObject {
         let changes = LiveLANRules.diff(clips, next.clips)
         let newGain = next.gain != gain
         guard !changes.isEmpty || newGain else { return }
-        guard role == .host || ready else {
-            leave(reason: "Kept your disconnected edit locally. Join again for a fresh host copy.")
+        guard (role == .host || ready), !internet || !connected || bothReady else {
+            leave(reason: "Kept your disconnected or unsynchronized edit locally. Join again for a fresh host copy.")
             return
         }
         clips = next.clips
@@ -367,8 +463,8 @@ final class LiveLANController: ObservableObject {
             leave(reason: "Only TRIM Output is shared in this proof. Your tape is now local.")
             return
         }
-        guard role == .host || ready else {
-            leave(reason: "Kept your disconnected knob edit locally."); return
+        guard (role == .host || ready), !internet || !connected || bothReady else {
+            leave(reason: "Kept your disconnected or unsynchronized knob edit locally."); return
         }
         guard gain != value else { return }
         gain = value
@@ -410,7 +506,7 @@ final class LiveLANController: ObservableObject {
     /// accepted transport event invokes the same Session methods under the no-echo guard.
     func routeTransport(playing: Bool, beat: Double) -> Bool {
         guard !applying, hasProof else { return false }
-        if connected && !bothReady {
+        if connected && (!bothReady || (internet && playing && (timingDegraded || now - lastSync > 30))) {
             session?.flash("LIVE · WAIT FOR BOTH IPADS TO SYNC")
             return true
         }
@@ -432,7 +528,7 @@ final class LiveLANController: ObservableObject {
         sequence += 1
         let request = LiveLANRequest(room: manifest.room, sequence: sequence, operation: operation)
         if role == .host { accept(request, from: .host); return }
-        guard ready, connected, pending.count < 256 else {
+        guard ready, connected, (!internet || peerReady), pending.count < 256 else {
             leave(reason: "LIVE connection overloaded. Your local tape was kept."); return
         }
         pending[sequence] = operation
@@ -443,7 +539,7 @@ final class LiveLANController: ObservableObject {
 
     private func accept(_ request: LiveLANRequest, from author: LiveLANAuthor) {
         guard var authority else { return }
-        let result = authority.accept(request, from: author, now: now)
+        let result = authority.accept(request, from: author, now: now, startLead: internet ? internetLead : LiveLANRules.startLead)
         self.authority = authority
         state = authority.state
         switch result {
@@ -472,9 +568,26 @@ final class LiveLANController: ObservableObject {
         connecting = false
         connected = on
         peerReady = false
+        syncRevision = nil
+        refreshWork?.cancel(); refreshWork = nil
+        if internet {
+            ready = false; timingDegraded = true; internetLead = 0.75
+            clock = LiveLANClock(); pingSent = nil; pingRemaining = 0; lastSync = 0; refreshClock = nil
+        }
         if on {
             if role == .host {
                 ready = true
+                if internet, let session, var authority, let manifest, sequence < UInt64.max {
+                    transportWork?.cancel(); transportWork = nil; transportGeneration = UUID()
+                    let beat = min(LiveLANRules.maxBeats, max(0, session.playheadBeats))
+                    applying = true; session.stop(); applying = false
+                    sequence += 1
+                    let request = LiveLANRequest(room: manifest.room, sequence: sequence,
+                        operation: .transport(playing: false, beat: beat))
+                    _ = authority.accept(request, from: .host, now: now, startLead: internetLead)
+                    self.authority = authority; state = authority.state
+                    invitation = ""
+                }
                 status = "Peer connected. Synchronizing the two transport clocks…"
                 sendSnapshot(reason: nil)
             } else {
@@ -496,7 +609,7 @@ final class LiveLANController: ObservableObject {
             // The host's stopped state and final local knob become the reconnect snapshot.
             if gain != state.gain { submit(.gain(gain)) }
             submit(.transport(playing: false, beat: min(LiveLANRules.maxBeats, max(0, beat))))
-            status = "Disconnected. The second iPad can select this room and join again."
+            status = internet ? "Internet peer disconnected. Reconnect the same verified guest." : "Disconnected. The second iPad can select this room and join again."
         } else {
             ready = false
             // Unacknowledged guest edits are kept as a separate tape if they exist. A reconnect
@@ -506,7 +619,7 @@ final class LiveLANController: ObservableObject {
                 session?.save()
             }
             pending.removeAll()
-            status = "Disconnected. Rejoin the same room to receive the host's current state."
+            status = internet ? "Disconnected. Reconnect to receive the host's current proof." : "Disconnected. Rejoin the same room to receive the host's current state."
         }
     }
 
@@ -514,20 +627,51 @@ final class LiveLANController: ObservableObject {
         guard connected, let role else { return }
         switch message {
         case .request(let request):
-            if role == .host { accept(request, from: .guest) }
+            if role == .host, !internet || peerReady {
+                if internet && (timingDegraded || now - lastSync > 30), case .transport(playing: true, _) = request.operation {
+                    if var authority {
+                        let denied = LiveLANRequest(room: request.room, sequence: request.sequence,
+                            operation: .transport(playing: false, beat: -1))
+                        _ = authority.accept(denied, from: .guest, now: now, startLead: internetLead)
+                        self.authority = authority
+                    }
+                    sendSnapshot(reason: "Clock needs a fresh sync before shared playback.")
+                } else { accept(request, from: .guest) }
+            }
         case .resync(let room):
-            if role == .host, room == manifest?.room { sendSnapshot(reason: nil) }
+            if role == .host, room == manifest?.room, !internet || peerReady { sendSnapshot(reason: nil) }
         case .ready(let room):
-            guard role == .host, room == manifest?.room else { return }
+            guard !internet, role == .host, room == manifest?.room else { return }
             peerReady = true
             status = "Connected · 2 iPads · shared MIDI, TRIM Output and transport."
+        case .syncReady(let room, let revision, let maxRTT, let jitter):
+            guard internet, role == .host, room == manifest?.room, revision == state.revision,
+                  maxRTT.isFinite, jitter.isFinite, maxRTT >= 0, maxRTT <= 2, jitter >= 0, jitter <= maxRTT else {
+                if internet, role == .host, room == manifest?.room { sendSnapshot(reason: "Refreshing current proof.") }
+                return
+            }
+            internetLead = LiveInternetTiming.lead(maxRTT: maxRTT, jitter: jitter)
+            timingDegraded = !LiveInternetTiming.acceptable(maxRTT: maxRTT, jitter: jitter)
+            lastSync = now
+            guard link?.send(.syncAck(room: room, revision: revision)) == true else { leave(reason: "Internet readiness acknowledgement failed."); return }
+            peerReady = true
+            status = timingDegraded ? "Connected · timing degraded; shared Play paused." : "Connected · Internet · shared MIDI, TRIM and transport."
+        case .syncAck(let room, let revision):
+            guard internet, role == .guest, room == manifest?.room, revision == state.revision, syncRevision == revision else { return }
+            let firstReady = !ready
+            ready = true; peerReady = true; lastSync = now; syncRevision = nil
+            if firstReady && !hasPendingTransport { let transport = pendingTransport ?? state.transport; pendingTransport = nil; applyTransport(transport) }
+            status = timingDegraded ? "Connected · timing degraded; shared Play paused." : "Connected · Internet · shared MIDI, TRIM and transport."
+            scheduleRefresh()
         case .snapshot(let manifest, let state, let watermark, let reason):
             guard role == .guest, manifest.room == expectedRoom, manifest.valid, state.valid,
-                  watermark <= sequence, self.manifest == nil || self.manifest == manifest else { return }
+                  watermark <= sequence, self.manifest == nil || self.manifest == manifest,
+                  !internet || (state.revision >= self.state.revision && watermark >= acceptedGuestWatermark) else { return }
             let first = !hasProof
             if first, !startProof(manifest, state) { leave(reason: status); return }
             self.manifest = manifest
             self.roomID = manifest.room
+            if internet { acceptedGuestWatermark = watermark }
             reconcile(state, guestWatermark: watermark, reason: reason)
             guard hasProof, self.role == .guest else { return }
             if clock.offset == nil {
@@ -536,17 +680,17 @@ final class LiveLANController: ObservableObject {
                 sendPing()
             } else {
                 announceGuestReady(reason: reason)
-                if !hasPendingTransport { applyTransport(state.transport) }
+                if !hasPendingTransport && (!internet || ready) { applyTransport(state.transport) }
             }
         case .event(let event):
-            guard role == .guest, let manifest else { return }
+            guard role == .guest, let manifest, !internet || ready else { return }
             switch state.receive(event, in: manifest.room) {
             case .duplicate: return
             case .needsSnapshot:
                 ready = false
                 if link?.send(.resync(manifest.room)) != true { leave(reason: "LIVE resync failed. Local copy kept.") }
             case .applied:
-                if event.author == .guest { pending[event.sequence] = nil }
+                if event.author == .guest { pending[event.sequence] = nil; if internet { acceptedGuestWatermark = max(acceptedGuestWatermark,event.sequence) } }
                 apply(event, localAuthor: .guest)
             }
         case .ping(let sent):
@@ -555,15 +699,24 @@ final class LiveLANController: ObservableObject {
             _ = link?.send(.pong(sent: sent, hostReceived: received, hostSent: now))
         case .pong(let sent, let received, let sentHost):
             guard role == .guest, pingSent == sent else { return }
-            clock.observe(sent: sent, hostReceived: received, hostSent: sentHost, received: now)
+            let refreshing = refreshClock != nil
+            if refreshing { refreshClock?.observe(sent: sent, hostReceived: received, hostSent: sentHost, received: now) }
+            else { clock.observe(sent: sent, hostReceived: received, hostSent: sentHost, received: now) }
             pingSent = nil
             pingRemaining -= 1
             if pingRemaining > 0 { sendPing() }
-            else if clock.offset != nil {
+            else if refreshing {
+                guard let measured = refreshClock, measured.offset != nil else {
+                    refreshClock = nil; timingDegraded = true; scheduleRefresh(); return
+                }
+                refreshClock = nil
+                if transportWork == nil && !hasPendingTransport { clock = measured }
+                announceGuestReady(reason: nil)
+            } else if clock.offset != nil {
                 announceGuestReady(reason: nil)
                 let current = pendingTransport ?? state.transport
                 pendingTransport = nil
-                if !hasPendingTransport { applyTransport(current) }
+                if !hasPendingTransport && (!internet || ready) { applyTransport(current) }
             } else {
                 leave(reason: "Clock synchronization failed. Retry the room on the same Wi-Fi.")
             }
@@ -575,6 +728,15 @@ final class LiveLANController: ObservableObject {
     }
 
     private func announceGuestReady(reason: String?) {
+        if internet {
+            guard let room = manifest?.room, clock.offset != nil else { return }
+            syncRevision = state.revision
+            timingDegraded = !LiveInternetTiming.acceptable(maxRTT: clock.maxRTT, jitter: clock.jitter)
+            guard link?.send(.syncReady(room: room, revision: state.revision, maxRTT: clock.maxRTT, jitter: clock.jitter)) == true else {
+                leave(reason: "Could not acknowledge Internet clock sync."); return
+            }
+            return
+        }
         guard let room = manifest?.room, link?.send(.ready(room)) == true else {
             leave(reason: "Could not confirm transport sync. Local tape kept."); return
         }
@@ -583,13 +745,30 @@ final class LiveLANController: ObservableObject {
         if reason == nil { status = "Connected · 2 iPads · shared MIDI, TRIM Output and transport." }
     }
 
+    private func scheduleRefresh() {
+        refreshWork?.cancel()
+        let epoch = linkGeneration
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.linkGeneration == epoch, self.internet, self.connected, self.role == .guest else { return }
+            if self.transportWork != nil || self.hasPendingTransport {
+                self.scheduleRefresh(); return
+            }
+            self.refreshClock = LiveLANClock()
+            self.pingRemaining = 4
+            self.sendPing()
+        }
+        refreshWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: work)
+    }
+
     private func sendPing() {
         guard connected else { return }
         let time = now
         pingSent = time
         guard link?.send(.ping(time)) == true else { leave(reason: "LIVE clock exchange interrupted."); return }
+        let epoch = linkGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
-            guard let self, self.pingSent == time, self.connected else { return }
+            guard let self, self.linkGeneration == epoch, self.pingSent == time, self.connected else { return }
             self.pingSent = nil
             self.leave(reason: "The host did not answer the clock exchange. Rejoin to retry.")
         }
@@ -751,7 +930,7 @@ final class LiveLANController: ObservableObject {
             defer { self.applying = false }
             let hostTime = self.role == .host ? self.now : self.now + (self.clock.offset ?? 0)
             let beat = transport.position(atHostTime: hostTime)
-            if transport.playing && beat < LiveLANRules.maxBeats {
+            if transport.playing && beat < LiveLANRules.maxBeats && (!self.internet || !self.connected || self.bothReady) {
                 session.play(fromBeat: beat)
             } else {
                 session.stop()

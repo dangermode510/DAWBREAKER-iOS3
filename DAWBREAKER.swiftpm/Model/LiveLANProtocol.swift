@@ -122,6 +122,8 @@ struct LiveLANEvent: Codable, Equatable {
 enum LiveLANWire: Codable, Equatable {
     case snapshot(manifest: LiveLANManifest, state: LiveLANState, guestWatermark: UInt64, reason: String?)
     case ready(UUID)
+    case syncReady(room: UUID, revision: UInt64, maxRTT: Double, jitter: Double)
+    case syncAck(room: UUID, revision: UInt64)
     case request(LiveLANRequest)
     case event(LiveLANEvent)
     case resync(UUID)
@@ -216,7 +218,7 @@ struct LiveLANAuthority {
         case rejected
     }
 
-    mutating func accept(_ request: LiveLANRequest, from author: LiveLANAuthor, now: Double) -> Outcome {
+    mutating func accept(_ request: LiveLANRequest, from author: LiveLANAuthor, now: Double, startLead: Double = LiveLANRules.startLead) -> Outcome {
         guard request.room == manifest.room, request.sequence > 0, now.isFinite, now >= 0 else { return .rejected }
         guard request.sequence > (watermarks[author] ?? 0) else { return .duplicate }
         // A rejected, well-addressed sequence is consumed as well. Retrying it cannot change the
@@ -232,7 +234,7 @@ struct LiveLANAuthority {
             patch = .clips(changes)
         case .transport(let playing, let beat):
             guard LiveLANRules.beat(beat) else { return .rejected }
-            patch = .transport(.init(playing: playing, beat: beat, hostTime: now + LiveLANRules.startLead))
+            patch = .transport(.init(playing: playing, beat: beat, hostTime: now + min(2.5, max(LiveLANRules.startLead, startLead.isFinite ? startLead : LiveLANRules.startLead))))
         }
         guard state.revision < UInt64.max else { return .rejected }
         let event = LiveLANEvent(room: manifest.room, revision: state.revision + 1, author: author,
@@ -281,12 +283,16 @@ extension LiveLANState {
 struct LiveLANClock {
     private(set) var offset: Double?
     private(set) var bestRTT = Double.infinity
+    private(set) var maxRTT = 0.0
+    var jitter: Double { bestRTT.isFinite ? max(0, maxRTT - bestRTT) : .infinity }
     init() {}
     mutating func observe(sent: Double, hostReceived: Double, hostSent: Double, received: Double) {
         guard [sent, hostReceived, hostSent, received].allSatisfy({ $0.isFinite && $0 >= 0 }),
               received >= sent, hostSent >= hostReceived else { return }
         let rtt = received - sent - (hostSent - hostReceived)
-        guard rtt >= 0, rtt < bestRTT, rtt <= 2 else { return }
+        guard rtt >= 0, rtt <= 2 else { return }
+        maxRTT = max(maxRTT, rtt)
+        guard rtt < bestRTT else { return }
         bestRTT = rtt
         offset = ((hostReceived - sent) + (hostSent - received)) * 0.5
     }
@@ -301,5 +307,24 @@ enum LiveLANCodec {
     static func decode(_ data: Data) -> LiveLANWire? {
         guard data.count <= LiveLANRules.maxMessageBytes else { return nil }
         return try? JSONDecoder().decode(LiveLANWire.self, from: data)
+    }
+}
+
+/// Socket-independent Session boundary; both transports hand off the same scoped wire.
+protocol LiveLink: AnyObject {
+    var onConnection: (Bool) -> Void { get set }
+    var onMessage: (LiveLANWire) -> Void { get set }
+    var onError: (String) -> Void { get set }
+    func send(_ message: LiveLANWire) -> Bool
+    func close()
+}
+
+enum LiveInternetTiming {
+    static func acceptable(maxRTT: Double, jitter: Double) -> Bool {
+        maxRTT.isFinite && jitter.isFinite && maxRTT >= 0 && maxRTT <= 1 && jitter >= 0 && jitter <= 0.25 && jitter <= maxRTT
+    }
+    static func lead(maxRTT: Double, jitter: Double) -> Double {
+        guard maxRTT.isFinite, jitter.isFinite else { return 2.5 }
+        return min(2.5, max(0.75, 0.35 + max(0,maxRTT) + 2 * max(0,jitter)))
     }
 }
