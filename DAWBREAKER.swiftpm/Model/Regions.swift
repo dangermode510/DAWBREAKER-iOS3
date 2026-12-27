@@ -53,9 +53,8 @@ enum ToolWindow { case tracks, pianoRoll, audioEditor
     /// The tools that window's pie offers after the Pointer (Fade and Clip Gain are for audio
     /// clips, so not in the piano roll; Clip Gain sits where the Tracks area's Paint was; Pencil
     /// and Paint draw MIDI, so not in the audio editor; Stamp Chord writes notes, so the piano
-    /// roll only). No Marquee (2026-11-04): the Pointer already
-    /// drag-selects (the selection box in the Tracks area, the lasso in the piano roll), and the
-    /// audio editor keeps its own Select key in its tool row.
+    /// roll only). The arrangement has its own Marquee slot; the Pointer continues to
+    /// box-select whole regions. The piano roll and audio editor retain their existing tools.
     var cmdTools: [EditTool] {
         switch self {
         case .tracks: return [.pencil, .gain, .scissors, .fade, .eraser]
@@ -63,8 +62,13 @@ enum ToolWindow { case tracks, pianoRoll, audioEditor
         case .audioEditor: return [.scissors, .fade, .gain, .loop, .stretch, .copy, .eraser]
         }
     }
-    /// Every slice of the pie, clockwise from the top: the Pointer, then the window's tools.
-    var pieTools: [EditTool] { [.pointer] + cmdTools }
+    /// Direct (touch/right-click) pie keeps Pointer available for returning to normal editing.
+    var pieTools: [EditTool] { self == .tracks ? [.pointer, .marquee] + cmdTools : [.pointer] + cmdTools }
+
+    /// Option's secondary arrangement pie replaces its Pointer slot with the Marquee.
+    /// Other editors retain their original choices; the primary Pointer is never replaced.
+    var secondaryPieTools: [EditTool] { self == .tracks ? [.marquee] + cmdTools : pieTools }
+    func secondaryChoice(_ tool: EditTool) -> EditTool { self == .tracks && tool == .pointer ? .marquee : tool }
 }
 
 /// A Marquee selection: a time range on one or more tracks (Tracks area), or a time range in
@@ -73,6 +77,36 @@ struct MarqueeRange: Equatable {
     var tracks: [UUID]
     var start: Double
     var end: Double
+
+    var isValid: Bool { start.isFinite && end.isFinite && end > start }
+    /// Half-open interval. A touching region belongs to the next selection, not this one.
+    func intersects(_ region: Region) -> Bool {
+        isValid && region.endBeats > start && region.startBeats < end
+    }
+
+    /// Slice a placed audio region in song beats. Keep its original content ID, all playback
+    /// parameters and source offset; no file is rewritten, and later regions never move.
+    /// Existing outer-edge fades remain on their respective pieces, as with Scissors.
+    func partition(_ region: Region) -> (before: Region?, middle: Region, after: Region?)? {
+        guard region.kind == .audio, intersects(region) else { return nil }
+        let a = max(start, region.startBeats), b = min(end, region.endBeats)
+        var usedOriginalID = false
+        func piece(_ lo: Double, _ hi: Double) -> Region? {
+            guard hi > lo else { return nil }
+            var r = region
+            if usedOriginalID { r.id = UUID() } else { usedOriginalID = true }
+            r.startBeats = lo
+            r.lengthBeats = hi - lo
+            r.offsetBeats = region.offsetBeats + lo - region.startBeats
+            r.fadeInBeats = lo == region.startBeats ? min(region.fadeInBeats, r.lengthBeats) : 0
+            r.fadeOutBeats = hi == region.endBeats ? min(region.fadeOutBeats, r.lengthBeats) : 0
+            return r
+        }
+        let before = piece(region.startBeats, a)
+        guard let middle = piece(a, b) else { return nil }
+        let after = piece(b, region.endBeats)
+        return (before, middle, after)
+    }
 }
 
 enum TrackTool: String, CaseIterable {
