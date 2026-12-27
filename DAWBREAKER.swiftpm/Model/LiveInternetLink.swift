@@ -28,6 +28,8 @@ final class LiveInternetLink: NSObject, LiveLink, URLSessionTaskDelegate {
     private var reconnectSecret: Data?
     private let routeToken = LiveInternetFormat.b64(LiveInternetFormat.random())
     private var phase: Phase = .waiting
+    private var routeAuthenticated = false
+    private var closingRevoke = false
     private var peerGeneration: String?
     private var transcript: LiveInternetTranscript?
     private var ephemeral: Curve25519.KeyAgreement.PrivateKey?
@@ -100,6 +102,7 @@ final class LiveInternetLink: NSObject, LiveLink, URLSessionTaskDelegate {
             onError("Internet session expired. Create a fresh invitation."); return
         }
         resetExchange()
+        routeAuthenticated = false
         generation = UUID()
         let id = generation
         let url = endpoint.appendingPathComponent("v1").appendingPathComponent("room")
@@ -162,7 +165,9 @@ final class LiveInternetLink: NSObject, LiveLink, URLSessionTaskDelegate {
             let error: Bool
             do { try await task.send(first); error = false } catch { error = true }
             DispatchQueue.main.async {
-                guard let self, !self.closed, self.generation == id, self.socket === task else { return }
+                guard let self, self.generation == id, self.socket === task else { return }
+                if self.closingRevoke { self.sending = false; self.finishRevoke(task,id); return }
+                guard !self.closed else { return }
                 self.sending = false
                 guard !error, !self.queue.isEmpty else { self.interrupted("Internet send failed. Local tape kept."); return }
                 self.queueBytes -= self.bytes(self.queue.removeFirst())
@@ -198,12 +203,14 @@ final class LiveInternetLink: NSObject, LiveLink, URLSessionTaskDelegate {
     private func process(_ c: Control) throws {
         switch c.type {
         case "authenticated":
+            guard !routeAuthenticated, phase == .waiting, peerGeneration == nil else { throw LiveInternetError.phase }
+            routeAuthenticated = true
             phaseDeadline?.cancel()
             scheduleRoutePulse()
             onStatus(role == .host ? "Share the private invitation. Waiting for guest…" : "Waiting for the host to verify…")
             if role == .guest { armPhase(60) }
         case "peer":
-            guard phase == .waiting, let candidate = c.candidate, UUID(uuidString: candidate) != nil else { throw LiveInternetError.phase }
+            guard routeAuthenticated, phase == .waiting, let candidate = c.candidate, UUID(uuidString: candidate) != nil else { throw LiveInternetError.phase }
             peerGeneration = candidate
             ephemeral = Curve25519.KeyAgreement.PrivateKey()
             localNonce = LiveInternetFormat.random()
@@ -380,6 +387,7 @@ final class LiveInternetLink: NSObject, LiveLink, URLSessionTaskDelegate {
     }
     private func closeSocket() {
         generation = UUID()
+        closingRevoke = false; routeAuthenticated = false
         routePulse?.cancel(); routePulse = nil
         socket?.cancel(with: .goingAway, reason: nil); socket = nil
         urlSession?.invalidateAndCancel(); urlSession = nil
@@ -390,27 +398,53 @@ final class LiveInternetLink: NSObject, LiveLink, URLSessionTaskDelegate {
         guard !closed else { return }
         let was = connected
         connected = false
+        if approved && !everActive || now >= deadline || !everActive && now >= inviteDeadline {
+            // Retain the established route long enough to attempt ordered revoke, not clear
+            // the socket before close(). Local keys/callbacks are invalidated immediately.
+            end("Internet pairing expired or interrupted. Create a fresh invitation."); return
+        }
         closeSocket()
         if was { onConnection(false) }
-        if approved && !everActive || now >= deadline || !everActive && now >= inviteDeadline { end("Internet pairing expired or interrupted. Create a fresh invitation."); return }
         onError(message)
     }
     private func end(_ message: String) {
         close()
         onEnded(message)
     }
+    private func finishRevoke(_ task: URLSessionWebSocketTask, _ id: UUID) {
+        guard closingRevoke, generation == id, socket === task else { return }
+        // In-flight data send has completed; revoke is the only remaining frame.
+        guard let data = try? JSONEncoder().encode(Control(type: "revoke")),
+              let text = String(data: data, encoding: .utf8) else { closeSocket(); return }
+        Task { [weak self] in
+            try? await task.send(.string(text))
+            DispatchQueue.main.async {
+                guard let self, self.generation == id, self.socket === task else { return }
+                self.closeSocket()
+            }
+        }
+    }
     func close() {
         guard !closed else { return }
-        // Best effort revoke uses one last direct socket send; local state is invalidated regardless
-        // of relay delivery. Relay deadline also limits abandoned rooms.
-        if role == .host, let socket,
-           let data = try? JSONEncoder().encode(Control(type: "revoke")),
-           let text = String(data: data, encoding: .utf8) {
-            Task { try? await socket.send(.string(text)) }
-        }
         closed = true; connected = false
-        closeSocket(); secret = nil; reconnectSecret = nil; pinned = nil; hostAccess = nil
+        // Immediately clear secrets/state, all queued application frames, and deadlines.
+        secret = nil; reconnectSecret = nil; pinned = nil; hostAccess = nil
+        routePulse?.cancel(); routePulse = nil; resetExchange()
+        queue.removeAll(); queueBytes = 0
         if let observer = suspensionObserver { NotificationCenter.default.removeObserver(observer); suspensionObserver = nil }
+#if LIVE_INTERNET_TEST
+        if role == .host, let testSend { _ = testSend(.string("{\"type\":\"revoke\"}")) }
+#endif
+        guard role == .host, let task = socket else { closeSocket(); return }
+        closingRevoke = true
+        let id = generation
+        if !sending { finishRevoke(task,id) }
+        // If an in-flight send or network stalls, fail closed after one second. The relay
+        // must not be assumed reachable and the local session is already revoked.
+        DispatchQueue.main.asyncAfter(deadline: .now()+1) { [weak self] in
+            guard let self, self.generation == id, self.socket === task else { return }
+            self.closeSocket()
+        }
     }
     deinit { if let observer = suspensionObserver { NotificationCenter.default.removeObserver(observer) } }
 }

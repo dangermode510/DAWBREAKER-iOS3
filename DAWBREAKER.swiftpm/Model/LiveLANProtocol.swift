@@ -122,8 +122,10 @@ struct LiveLANEvent: Codable, Equatable {
 enum LiveLANWire: Codable, Equatable {
     case snapshot(manifest: LiveLANManifest, state: LiveLANState, guestWatermark: UInt64, reason: String?)
     case ready(UUID)
-    case syncReady(room: UUID, revision: UInt64, maxRTT: Double, jitter: Double)
-    case syncAck(room: UUID, revision: UInt64)
+    case internetSnapshot(manifest: LiveLANManifest, state: LiveLANState, guestWatermark: UInt64, syncID: UUID, reason: String?)
+    case syncReady(room: UUID, revision: UInt64, watermark: UInt64, syncID: UUID, maxRTT: Double, jitter: Double, qualityValid: Bool)
+    case syncAck(room: UUID, revision: UInt64, watermark: UInt64, syncID: UUID)
+    case syncRefresh(room: UUID)
     case request(LiveLANRequest)
     case event(LiveLANEvent)
     case resync(UUID)
@@ -284,18 +286,23 @@ struct LiveLANClock {
     private(set) var offset: Double?
     private(set) var bestRTT = Double.infinity
     private(set) var maxRTT = 0.0
+    private(set) var invalidSamples = 0
+    private(set) var validSamples = 0
     var jitter: Double { bestRTT.isFinite ? max(0, maxRTT - bestRTT) : .infinity }
     init() {}
     mutating func observe(sent: Double, hostReceived: Double, hostSent: Double, received: Double) {
         guard [sent, hostReceived, hostSent, received].allSatisfy({ $0.isFinite && $0 >= 0 }),
-              received >= sent, hostSent >= hostReceived else { return }
+              received >= sent, hostSent >= hostReceived else { invalidSamples += 1; return }
         let rtt = received - sent - (hostSent - hostReceived)
-        guard rtt >= 0, rtt <= 2 else { return }
-        maxRTT = max(maxRTT, rtt)
+        guard rtt.isFinite, rtt >= 0 else { invalidSamples += 1; return }
+        maxRTT = max(maxRTT, min(60, rtt))
+        guard rtt <= 2 else { invalidSamples += 1; return }
+        validSamples += 1
         guard rtt < bestRTT else { return }
         bestRTT = rtt
         offset = ((hostReceived - sent) + (hostSent - received)) * 0.5
     }
+    var internetQualityValid: Bool { validSamples > 0 && invalidSamples == 0 && offset != nil }
     func localTime(forHostTime time: Double) -> Double? { offset.map { time - $0 } }
 }
 

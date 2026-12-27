@@ -108,6 +108,10 @@ final class LiveLANController: ObservableObject {
     private var refreshClock: LiveLANClock?
     private var internetLead = 0.75
     private var syncRevision: UInt64?
+    private var syncWatermark: UInt64?
+    private var syncID: UUID?
+    private var measuredClock: LiveLANClock?
+    private var waitingForFreshMeasurement = false
     private var acceptedGuestWatermark: UInt64 = 0
     private var lastSync = 0.0
     private var refreshWork: DispatchWorkItem?
@@ -318,7 +322,7 @@ final class LiveLANController: ObservableObject {
         transportWork?.cancel(); transportWork = nil; transportGeneration = UUID()
         linkGeneration = UUID()
         let retiring = link; link = nil; retiring?.close()
-        refreshWork?.cancel(); refreshWork = nil; syncRevision = nil; acceptedGuestWatermark = 0
+        refreshWork?.cancel(); refreshWork = nil; syncRevision = nil; syncWatermark = nil; syncID = nil; measuredClock = nil; waitingForFreshMeasurement = false; acceptedGuestWatermark = 0
         internet = false; invitation = ""; comparisonFingerprint = ""; approvalFingerprint = nil; approvalDigest = nil
         timingDegraded = false; internetLead = 0.75; lastSync = 0; refreshClock = nil
         if wasProof {
@@ -558,17 +562,20 @@ final class LiveLANController: ObservableObject {
 
     private func sendSnapshot(reason: String?) {
         guard let manifest, connected else { return }
-        if link?.send(.snapshot(manifest: manifest, state: state, guestWatermark: authority?.guestWatermark ?? 0,
-                                reason: reason)) != true {
-            leave(reason: "Could not send LIVE snapshot; local tape was kept.")
-        }
+        let watermark = authority?.guestWatermark ?? 0
+        let packet: LiveLANWire
+        if internet {
+            let id = UUID(); syncID = id; syncRevision = state.revision; syncWatermark = watermark
+            packet = .internetSnapshot(manifest: manifest, state: state, guestWatermark: watermark, syncID: id, reason: reason)
+        } else { packet = .snapshot(manifest: manifest, state: state, guestWatermark: watermark, reason: reason) }
+        if link?.send(packet) != true { leave(reason: "Could not send LIVE snapshot; local tape was kept.") }
     }
 
     private func connectionChanged(_ on: Bool) {
         connecting = false
         connected = on
         peerReady = false
-        syncRevision = nil
+        syncRevision = nil; syncWatermark = nil; syncID = nil; measuredClock = nil; waitingForFreshMeasurement = false
         refreshWork?.cancel(); refreshWork = nil
         if internet {
             ready = false; timingDegraded = true; internetLead = 0.75
@@ -644,44 +651,45 @@ final class LiveLANController: ObservableObject {
             guard !internet, role == .host, room == manifest?.room else { return }
             peerReady = true
             status = "Connected · 2 iPads · shared MIDI, TRIM Output and transport."
-        case .syncReady(let room, let revision, let maxRTT, let jitter):
-            guard internet, role == .host, room == manifest?.room, revision == state.revision,
-                  maxRTT.isFinite, jitter.isFinite, maxRTT >= 0, maxRTT <= 2, jitter >= 0, jitter <= maxRTT else {
-                if internet, role == .host, room == manifest?.room { sendSnapshot(reason: "Refreshing current proof.") }
-                return
+        case .syncRefresh(let room):
+            guard internet, role == .host, room == manifest?.room, peerReady, syncID == nil else { return }
+            sendSnapshot(reason: nil)
+        case .syncReady(let room, let revision, let watermark, let id, let maxRTT, let jitter, let qualityValid):
+            guard internet, role == .host, room == manifest?.room, syncID == id,
+                  syncRevision == revision, syncWatermark == watermark else { return }
+            guard revision == state.revision, watermark == (authority?.guestWatermark ?? 0),
+                  maxRTT.isFinite, jitter.isFinite, maxRTT >= 0, maxRTT <= 60, jitter >= 0, jitter <= maxRTT else {
+                sendSnapshot(reason: "Refreshing current proof."); return
             }
             internetLead = LiveInternetTiming.lead(maxRTT: maxRTT, jitter: jitter)
-            timingDegraded = !LiveInternetTiming.acceptable(maxRTT: maxRTT, jitter: jitter)
+            timingDegraded = !qualityValid || !LiveInternetTiming.acceptable(maxRTT: maxRTT, jitter: jitter)
             lastSync = now
-            guard link?.send(.syncAck(room: room, revision: revision)) == true else { leave(reason: "Internet readiness acknowledgement failed."); return }
+            syncID = nil; syncRevision = nil; syncWatermark = nil
+            guard link?.send(.syncAck(room: room, revision: revision, watermark: watermark, syncID: id)) == true else {
+                leave(reason: "Internet readiness acknowledgement failed."); return
+            }
             peerReady = true
             status = timingDegraded ? "Connected · timing degraded; shared Play paused." : "Connected · Internet · shared MIDI, TRIM and transport."
-        case .syncAck(let room, let revision):
-            guard internet, role == .guest, room == manifest?.room, revision == state.revision, syncRevision == revision else { return }
+        case .syncAck(let room, let revision, let watermark, let id):
+            guard internet, role == .guest, room == manifest?.room, revision == state.revision,
+                  watermark == acceptedGuestWatermark, syncID == id, syncRevision == revision, syncWatermark == watermark else { return }
             let firstReady = !ready
-            ready = true; peerReady = true; lastSync = now; syncRevision = nil
-            if firstReady && !hasPendingTransport { let transport = pendingTransport ?? state.transport; pendingTransport = nil; applyTransport(transport) }
+            ready = true; peerReady = true; lastSync = now
+            syncID = nil; syncRevision = nil; syncWatermark = nil
+            if firstReady && !hasPendingTransport {
+                let transport = pendingTransport ?? state.transport; pendingTransport = nil; applyTransport(transport)
+            }
             status = timingDegraded ? "Connected · timing degraded; shared Play paused." : "Connected · Internet · shared MIDI, TRIM and transport."
             scheduleRefresh()
+        case .internetSnapshot(let manifest, let state, let watermark, let id, let reason):
+            guard internet, role == .guest, manifest.room == expectedRoom, manifest.valid,state.valid,
+                  self.manifest == nil || self.manifest == manifest, watermark <= sequence,
+                  state.revision >= self.state.revision, watermark >= acceptedGuestWatermark else { return }
+            syncID = id; syncRevision = state.revision; syncWatermark = watermark
+            receiveSnapshot(manifest: manifest, state: state, watermark: watermark, reason: reason)
         case .snapshot(let manifest, let state, let watermark, let reason):
-            guard role == .guest, manifest.room == expectedRoom, manifest.valid, state.valid,
-                  watermark <= sequence, self.manifest == nil || self.manifest == manifest,
-                  !internet || (state.revision >= self.state.revision && watermark >= acceptedGuestWatermark) else { return }
-            let first = !hasProof
-            if first, !startProof(manifest, state) { leave(reason: status); return }
-            self.manifest = manifest
-            self.roomID = manifest.room
-            if internet { acceptedGuestWatermark = watermark }
-            reconcile(state, guestWatermark: watermark, reason: reason)
-            guard hasProof, self.role == .guest else { return }
-            if clock.offset == nil {
-                status = "Synchronizing the iPads' transport clocks…"
-                pingRemaining = 4
-                sendPing()
-            } else {
-                announceGuestReady(reason: reason)
-                if !hasPendingTransport && (!internet || ready) { applyTransport(state.transport) }
-            }
+            guard !internet else { return }
+            receiveSnapshot(manifest: manifest, state: state, watermark: watermark, reason: reason)
         case .event(let event):
             guard role == .guest, let manifest, !internet || ready else { return }
             switch state.receive(event, in: manifest.room) {
@@ -706,13 +714,13 @@ final class LiveLANController: ObservableObject {
             pingRemaining -= 1
             if pingRemaining > 0 { sendPing() }
             else if refreshing {
-                guard let measured = refreshClock, measured.offset != nil else {
-                    refreshClock = nil; timingDegraded = true; scheduleRefresh(); return
-                }
-                refreshClock = nil
-                if transportWork == nil && !hasPendingTransport { clock = measured }
+                guard let measured = refreshClock else { return }
+                refreshClock = nil; measuredClock = measured
+                timingDegraded = !measured.internetQualityValid || !LiveInternetTiming.acceptable(maxRTT: measured.maxRTT,jitter: measured.jitter)
+                if measured.offset != nil && transportWork == nil && !hasPendingTransport { clock = measured }
                 announceGuestReady(reason: nil)
             } else if clock.offset != nil {
+                if internet { measuredClock = clock }
                 announceGuestReady(reason: nil)
                 let current = pendingTransport ?? state.transport
                 pendingTransport = nil
@@ -723,16 +731,47 @@ final class LiveLANController: ObservableObject {
         }
     }
 
+    private func receiveSnapshot(manifest: LiveLANManifest, state: LiveLANState, watermark: UInt64, reason: String?) {
+        guard role == .guest, manifest.room == expectedRoom, manifest.valid, state.valid,
+              watermark <= sequence, self.manifest == nil || self.manifest == manifest,
+              !internet || (state.revision >= self.state.revision && watermark >= acceptedGuestWatermark) else { return }
+        let first = !hasProof
+        // Pure periodic quality probe: do not reconcile/cancel a scheduled PLAY merely
+        // because the host echoed the identical authoritative state and watermark.
+        if internet, ready, waitingForFreshMeasurement, state == self.state, watermark == acceptedGuestWatermark, reason == nil {
+            waitingForFreshMeasurement = false; refreshClock = LiveLANClock()
+            pingRemaining = 4; sendPing(); return
+        }
+        if first, !startProof(manifest, state) { leave(reason: status); return }
+        self.manifest = manifest; roomID = manifest.room
+        if internet { acceptedGuestWatermark = watermark }
+        reconcile(state, guestWatermark: watermark, reason: reason)
+        guard hasProof, role == .guest else { return }
+        if internet && waitingForFreshMeasurement {
+            waitingForFreshMeasurement = false
+            if !hasPendingTransport && ready { applyTransport(state.transport) }
+            refreshClock = LiveLANClock(); pingRemaining = 4; sendPing()
+        } else if clock.offset == nil {
+            status = "Synchronizing the iPads' transport clocks…"
+            pingRemaining = 4; sendPing()
+        } else if pingSent == nil {
+            announceGuestReady(reason: reason)
+            if !hasPendingTransport && (!internet || ready) { applyTransport(state.transport) }
+        }
+    }
+
     private var hasPendingTransport: Bool {
         pending.values.contains { if case .transport = $0 { return true }; return false }
     }
 
     private func announceGuestReady(reason: String?) {
         if internet {
-            guard let room = manifest?.room, clock.offset != nil else { return }
-            syncRevision = state.revision
-            timingDegraded = !LiveInternetTiming.acceptable(maxRTT: clock.maxRTT, jitter: clock.jitter)
-            guard link?.send(.syncReady(room: room, revision: state.revision, maxRTT: clock.maxRTT, jitter: clock.jitter)) == true else {
+            guard let room = manifest?.room, let id = syncID, let revision = syncRevision,
+                  let watermark = syncWatermark, let measured = measuredClock else { return }
+            timingDegraded = !measured.internetQualityValid || !LiveInternetTiming.acceptable(maxRTT: measured.maxRTT,jitter: measured.jitter)
+            let jitter = measured.jitter.isFinite ? min(measured.maxRTT,measured.jitter) : measured.maxRTT
+            guard link?.send(.syncReady(room: room, revision: revision, watermark: watermark, syncID: id,
+                maxRTT: measured.maxRTT, jitter: jitter, qualityValid: measured.internetQualityValid)) == true else {
                 leave(reason: "Could not acknowledge Internet clock sync."); return
             }
             return
@@ -753,9 +792,9 @@ final class LiveLANController: ObservableObject {
             if self.transportWork != nil || self.hasPendingTransport {
                 self.scheduleRefresh(); return
             }
-            self.refreshClock = LiveLANClock()
-            self.pingRemaining = 4
-            self.sendPing()
+            guard let room = self.manifest?.room else { return }
+            self.waitingForFreshMeasurement = true
+            if self.link?.send(.syncRefresh(room: room)) != true { self.leave(reason: "Internet refresh failed.") }
         }
         refreshWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: work)
