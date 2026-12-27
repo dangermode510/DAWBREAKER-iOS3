@@ -186,9 +186,8 @@ final class ClipLocator: ObservableObject {
     /// bookmark, else the Sample Folder it came through. nil when none of them reaches a file
     /// that is (or can be brought) on the iPad.
     static func open(_ s: ClipSource, documents: URL) -> Opened? {
-        if let rel = s.libraryPath {
-            let url = documents.appendingPathComponent(rel)
-            if FileManager.default.fileExists(atPath: url.path) { return Opened(url: url, source: s, close: {}) }
+        if let rel = s.libraryPath, let url = InputPath.inside(documents, rel, nested: true, media: true) {
+            return Opened(url: url, source: s, close: {})
         }
         if let data = s.bookmark {
             var stale = false
@@ -211,8 +210,7 @@ final class ClipLocator: ObservableObject {
             if let root = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) {
                 let scoped = root.startAccessingSecurityScopedResource()
                 let close: () -> Void = { if scoped { root.stopAccessingSecurityScopedResource() } }
-                let url = root.appendingPathComponent(rel)
-                if reachable(url) {
+                if let url = InputPath.inside(root, rel, nested: true, media: true), reachable(url) {
                     var now = s
                     now.path = url.path
                     if stale, let again = try? root.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) {

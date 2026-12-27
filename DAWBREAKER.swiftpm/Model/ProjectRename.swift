@@ -23,6 +23,20 @@ enum ProjectRename {
         return safe.isEmpty ? "Untitled" : safe
     }
 
+    /// Foreign project labels must remain names, not hidden/traversal components, and fit
+    /// the filesystem even after a numerical collision suffix. Keep ordinary Unicode intact.
+    static func importName(_ raw: String) -> String {
+        let replaced = String(raw.unicodeScalars.map { CharacterSet.controlCharacters.contains($0) ? " " : String($0) }.joined())
+            .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: "\\", with: "-")
+        let clean = cleaned(replaced).drop(while: { $0 == "." })
+        var result = ""
+        for c in clean {
+            if result.count >= 90 || result.utf8.count + String(c).utf8.count > 170 { break }
+            result.append(c)
+        }
+        return cleaned(result).isEmpty ? "Imported Project" : cleaned(result)
+    }
+
     /// What is wrong with `name` (already cleaned), or nil when it can be used. `current` is the
     /// project's own name now; `takenStems` are the file stems of every saved project (its own
     /// file may be among them).

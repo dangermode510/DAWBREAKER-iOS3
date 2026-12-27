@@ -18,7 +18,7 @@ extension Session {
     /// Main thread. The file a clip plays, or nil while a referenced clip is offline or still
     /// being looked up (the engine leaves it silent).
     func playableClipURL(_ clip: AudioClip) -> URL? {
-        guard clip.isReferenced else { return store.audioFolder.appendingPathComponent(clip.fileName) }
+        guard clip.isReferenced else { return InputPath.inside(store.audioFolder, clip.fileName, media: true) }
         return clipLocator.url(clip.id)
     }
 

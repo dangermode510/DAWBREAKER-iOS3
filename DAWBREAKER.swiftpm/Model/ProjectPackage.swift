@@ -21,23 +21,76 @@ enum ProjectPackage {
         "\(ExportSet.cleanName(song)) Package \(stamp)"
     }
 
-    /// The Audio-folder files a song uses besides its clips: every file name that appears in its
-    /// saved text or in one of its plug-ins' settings (read as text). `available` is the Audio
-    /// folder's listing; `texts` the song's JSON and each plug-in state.
-    static func namedFiles(available: [String], texts: [String]) -> [String] {
-        available.filter { name in texts.contains { $0.contains(name) } }.sorted()
+    /// Only the actual stock audio-file fields are authoritative. Arbitrary project names,
+    /// labels, JSON text or opaque third-party state cannot select another file for sharing.
+    static func mediaNames(typeID: String?, state: Data?) -> [String] {
+        guard let typeID, let state, state.count <= 32 * 1_048_576,
+              let object = try? JSONSerialization.jsonObject(with: state) as? [String: Any] else { return [] }
+        let names: [String]
+        switch typeID {
+        case "danger.quicksampler":
+            names = [object["sampleFile"] as? String].compactMap { $0 }
+        case "danger.dust", "danger.platinum":
+            guard let extras = object["extras"] as? [String: Any], let strings = extras["strings"] as? [String: String] else { return [] }
+            let keys = typeID == "danger.dust" ? ["file"] : ["file.a", "file.b", "file.c", "file.d"]
+            names = keys.compactMap { strings[$0] }
+        default: return []
+        }
+        return names.filter(InputPath.mediaLeaf)
     }
 
-    /// A plug-in state read as text for the search above (binary bytes dropped).
-    static func text(_ data: Data) -> String {
-        String(decoding: data.filter { $0 >= 0x20 && $0 < 0x7F }, as: UTF8.self)
+    /// Replace foreign file references with a locally authorized copied name or an explicit
+    /// offline placeholder. Built-in generated Platinum wave sources are not file references.
+    static func stockBreaKingName(_ name: String) -> String? {
+        #if os(iOS)
+        return SampleLoader.portableStockName(name)
+        #else
+        return nil
+        #endif
     }
 
-    /// Import: which of the package's Audio files to copy (those this iPad doesn't have yet).
+    static func rewriteMedia(typeID: String?, state: Data?, map: (String) -> String,
+                             stockBreaKing: (String) -> String? = stockBreaKingName) -> Data? {
+        guard let typeID, let state, state.count <= 32 * 1_048_576,
+              var object = try? JSONSerialization.jsonObject(with: state) as? [String: Any] else { return state }
+        switch typeID {
+        case "danger.quicksampler":
+            if let name = object["sampleFile"] as? String { object["sampleFile"] = map(name) }
+        case "danger.breakboss":
+            // BreaKing's private Sample folder is separate and was never part of this package.
+            // Keep factory kit selection; foreign user pad paths cannot bind to local samples.
+            if var pads = object["pads"] as? [[String: Any]] {
+                for i in pads.indices {
+                    if let name = pads[i]["sampleFile"] as? String {
+                        pads[i]["sampleFile"] = stockBreaKing(name) ?? "Offline-" + UUID().uuidString + ".wav"
+                    }
+                }
+                object["pads"] = pads
+            }
+            object["userKit"] = nil
+        case "danger.dust", "danger.platinum":
+            guard var extras = object["extras"] as? [String: Any], var strings = extras["strings"] as? [String: String] else { return state }
+            let keys = typeID == "danger.dust" ? ["file"] : ["file.a", "file.b", "file.c", "file.d"]
+            for key in keys {
+                if let name = strings[key], !(typeID == "danger.platinum" && name.hasPrefix("gen:")) { strings[key] = map(name) }
+            }
+            extras["strings"] = strings; object["extras"] = extras
+        default: return state
+        }
+        return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? nil
+    }
+
+    /// A package contains only actual named references and valid regular media names.
+    static func namedFiles(available: [String], references: [String]) -> [String] {
+        let wanted = Set(references.filter(InputPath.mediaLeaf))
+        return available.filter { wanted.contains($0) && InputPath.mediaLeaf($0) && !$0.hasPrefix("Ref-") }.sorted()
+    }
+
     static func filesToImport(package: [String], existing: [String]) -> [String] {
         let have = Set(existing)
-        return package.filter { !have.contains($0) && !$0.hasPrefix(".") }.sorted()
+        return package.filter { !have.contains($0) && InputPath.mediaLeaf($0) }.sorted()
     }
+
 }
 
 // MARK: - Self-test (R PROJECT PACKAGE)
@@ -46,12 +99,12 @@ enum ProjectPackageSelfTest {
     static func failures() -> [String] {
         var f: [String] = []
         let available = ["A1.wav", "QuickSampler-77.aif", "Other.wav", "B2.caf"]
-        let json = #"{"audioClips":[{"fileName":"A1.wav"}],"name":"Song"}"#
-        let sampler = Data([0x62, 0x70, 0x00, 0xFF]) + Data("QuickSampler-77.aif".utf8) + Data([0x01])
-        let named = ProjectPackage.namedFiles(available: available, texts: [json, ProjectPackage.text(sampler)])
-        if named != ["A1.wav", "QuickSampler-77.aif"] { f.append("a package holds the files the song and its plug-ins name, no others (\(named))") }
-        if ProjectPackage.filesToImport(package: ["A1.wav", "New.wav", ".DS"], existing: ["A1.wav"]) != ["New.wav"] {
-            f.append("import copies only files this iPad doesn't have, never over one")
+        let sampler = Data(#"{"sampleFile":"QuickSampler-77.aif","sampleName":"Other.wav"}"#.utf8)
+        let names = ["A1.wav"] + ProjectPackage.mediaNames(typeID: "danger.quicksampler", state: sampler)
+        let named = ProjectPackage.namedFiles(available: available, references: names)
+        if named != ["A1.wav", "QuickSampler-77.aif"] { f.append("only exact typed references may select shared audio") }
+        if ProjectPackage.filesToImport(package: ["A1.wav", "New.wav", ".DS", "../Other.wav"], existing: ["A1.wav"]) != ["New.wav"] {
+            f.append("import copies only valid media names and never over another file")
         }
         if ProjectPackage.folderName(song: "Night/Drive", stamp: "2026") != "Night-Drive Package 2026" { f.append("package folder name is safe") }
         return f
