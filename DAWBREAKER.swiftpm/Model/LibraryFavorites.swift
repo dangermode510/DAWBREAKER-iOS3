@@ -42,7 +42,10 @@ final class LibraryFavorites: ObservableObject {
         save()
     }
 
-    private func save() { UserDefaults.standard.set(ids, forKey: LibraryFavorites.key) }
+    private func save() {
+        UserDefaults.standard.set(ids, forKey: LibraryFavorites.key)
+        LibraryIndex.shared.favoritesChanged()
+    }
 
     // MARK: The Library item ids (the same ones LibraryIndex gives its items)
 

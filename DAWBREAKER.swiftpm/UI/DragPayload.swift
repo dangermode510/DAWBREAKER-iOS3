@@ -131,7 +131,7 @@ extension Session {
         switch payload.kind {
         case .midiFile:
             guard let url = payload.fileURL else { return }
-            dropMIDIFile(url, onTrack: trackID, atBeat: beat, point: point, place: place)
+            payload.withScope { dropMIDIFile(url, onTrack: trackID, atBeat: beat, point: point, place: place) }
         case .plugin:
             guard let source = payload.source, let kind = payload.pluginKind else { return }
             if let trackID, project.track(trackID) != nil {

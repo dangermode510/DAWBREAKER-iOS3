@@ -51,6 +51,7 @@ final class LibraryMIDIPreview: ObservableObject {
     private static let cacheSize = 24
     /// The newest press: a file read in the background that lands after another press is dropped.
     private var press = 0
+    private var loadTicket: LoadTicket?
 
     /// The track a preview plays on: the selected track, if it is a MIDI track that isn't frozen.
     static func target(in session: Session) -> UUID? {
@@ -66,7 +67,7 @@ final class LibraryMIDIPreview: ObservableObject {
     }
 
     /// Play `url` on the selected MIDI track, or stop it if it is the one playing.
-    func toggle(_ url: URL, session: Session) {
+    func toggle(_ url: URL, session: Session, scope: Data? = nil) {
         if playing == url { stop(session); return }
         refreshTarget(session)
         guard let track = LibraryMIDIPreview.target(in: session) else {
@@ -76,6 +77,8 @@ final class LibraryMIDIPreview: ObservableObject {
         stop(session)
         press += 1
         let mine = press
+        let ticket = LoadTicket()
+        loadTicket = ticket
         playing = url
         trackID = track
         if let clip = cache.first(where: { $0.url == url })?.clip {
@@ -84,7 +87,12 @@ final class LibraryMIDIPreview: ObservableObject {
         }
         let lengthBeats = MIDIPatternLibrary.pattern(file: url).map { Double($0.bars * $0.beatsPerBar) }
         FileLoading.queue.async {
-            let clip = (try? Data(contentsOf: url)).flatMap { try? MIDIFile.parse($0) }.flatMap { MIDIPreviewBuild.clip($0, lengthBeats: lengthBeats) }
+            let clip: MIDIPreviewClip? = SampleFolders.withAccess(bookmark: scope) {
+                guard !ticket.isCancelled,
+                      FileLoading.makeLocal(url, ticket: ticket) == .local,
+                      ImportLimits.refusal(url, kind: .midi) == nil else { return nil }
+                return (try? Data(contentsOf: url)).flatMap { try? MIDIFile.parse($0) }.flatMap { MIDIPreviewBuild.clip($0, lengthBeats: lengthBeats) }
+            }
             DispatchQueue.main.async { [weak self, weak session] in
                 guard let self, let session, self.press == mine, self.playing == url else { return }
                 guard let clip else {
@@ -104,6 +112,8 @@ final class LibraryMIDIPreview: ObservableObject {
     /// Stops whatever plays (its notes are released on the next block).
     func stop(_ session: Session) {
         press += 1
+        loadTicket?.cancel()
+        loadTicket = nil
         if let id = trackID { session.engine.previewMIDI(trackID: id, nil) }
         trackID = nil
         if playing != nil { playing = nil }

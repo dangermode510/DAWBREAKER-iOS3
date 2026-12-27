@@ -63,13 +63,14 @@ struct LibrarySearchView: View {
     /// Library › Favorites: these groups instead of the search results.
     var fixed: [LibraryResultGroup]? = nil
     /// A folder result was tapped: open it in Sample Folders.
+    var openImportedFolder: ((URL, ImportedSounds) -> Void)? = nil
     let openFolder: (SampleFolders.Folder) -> Void
     /// Share / Save to Files… for one of your presets.
     @State private var shareURL: URL? = nil
     @ObservedObject private var favorites = LibraryFavorites.shared
     @StateObject private var preview = SamplePreview()
     /// Groups showing every result (the rest show `LibraryIndex.groupPreview`).
-    @State private var expanded: Set<Int> = []
+    @State private var visibleCounts: [Int: Int] = [:]
 
     private var shown: [LibraryResultGroup] { fixed ?? index.results }
 
@@ -88,14 +89,15 @@ struct LibrarySearchView: View {
             if shown.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: fixed == nil ? "magnifyingglass" : "star").font(.system(size: 26)).foregroundStyle(Hardware.textSecondary)
-                    Text(fixed != nil ? "No favorites yet"
+                    Text(fixed != nil ? (index.isIndexing ? "Loading favorites…" : "No favorites yet")
+                         : index.searchPending || index.isIndexing ? "Searching the Library…"
                          : index.similarTo != nil ? "No sounds like this one yet"
                          : index.query.trimmingCharacters(in: .whitespaces).isEmpty ? "No sounds pass these filters"
                          : "Nothing in the Library matches “\(index.query.trimmingCharacters(in: .whitespaces))”")
                         .font(.system(size: 15)).foregroundStyle(Hardware.textPrimary).multilineTextAlignment(.center)
                     Text(fixed != nil ? "Hold (or right-click) anything in the Library — a plug-in, a sound, a folder, a kit, a patch, a chain, a preset — and pick Add to Favorites."
-                         : index.scanningFolders ? "Still looking through your Sample Folders…"
-                         : "Searches plug-ins, sounds, folders, kits, patterns, patches and presets.")
+                         : index.searchPending || index.isIndexing ? "Checking every Library section…"
+                         : "Searches all plug-ins, sounds, files, folders, kits, patterns, patches and presets.")
                         .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).multilineTextAlignment(.center)
                 }
                 .padding(.horizontal, 20)
@@ -105,15 +107,17 @@ struct LibrarySearchView: View {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(groups) { g in
                             LibraryAccordion(key: LibraryFolderKey.browserSection((fixed == nil ? "Search/" : "Favorites/") + g.group.title),
-                                             defaultOpen: true,
+                                             defaultOpen: true, remember: fixed != nil,
                                              onToggle: { if !$0 && g.group == .midiFiles { LibraryMIDIPreview.shared.stop(session) } }) { open in
                                 LibraryFolderLabel(title: g.group.title, count: g.items.count, open: open)
                             } content: {
-                                let showAll = expanded.contains(g.id) || g.items.count <= LibraryIndex.groupPreview
-                                ForEach(showAll ? g.items : Array(g.items.prefix(LibraryIndex.groupPreview))) { item in row(item) }
-                                if !showAll {
-                                    Button { Motion.run(.folder) { _ = expanded.insert(g.id) } } label: {
-                                        Text("Show all \(g.items.count) \(g.group.title)").font(.system(size: 13, weight: .semibold))
+                                let count = visibleCounts[g.id] ?? LibraryIndex.groupPreview
+                                ForEach(Array(g.items.prefix(count))) { item in row(item) }
+                                if count < g.items.count {
+                                    let next = min(g.items.count, count + 200)
+                                    Button { Motion.run(.folder) { visibleCounts[g.id] = next } } label: {
+                                        Text(next == g.items.count ? "Show all \(g.items.count) \(g.group.title)"
+                                             : "Show more \(g.group.title) (\(count) of \(g.items.count))").font(.system(size: 13, weight: .semibold))
                                             .foregroundStyle(Hardware.accent)
                                             .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                             .contentShape(Rectangle())
@@ -121,9 +125,11 @@ struct LibrarySearchView: View {
                                     .buttonStyle(.plain)
                                 }
                             }
+                            // Every fresh query begins open, without touching the accordion's remembered browse state.
+                            .id(fixed == nil ? "\(g.id):\(index.query)" : "\(g.id)")
                         }
-                        if index.scanningFolders && fixed == nil {
-                            Text("Still looking through your Sample Folders…").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).padding(12)
+                        if index.isIndexing && fixed == nil {
+                            Text("Still indexing your Library…").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).padding(12)
                         }
                     }
                     .reportsScrollMotion(.library)
@@ -137,7 +143,11 @@ struct LibrarySearchView: View {
             }
         }
         .onDisappear { preview.unload(); LibraryMIDIPreview.shared.stop(session) }
-        .onChange(of: index.query) { _ in expanded = [] }
+        .onChange(of: index.query) { _ in
+            visibleCounts = [:]
+            preview.unload()
+            LibraryMIDIPreview.shared.stop(session)
+        }
         .libraryShareSheet($shareURL)
     }
 
@@ -149,7 +159,8 @@ struct LibrarySearchView: View {
     }
 
     private func row(_ item: LibraryItem) -> some View {
-        LibraryResultRow(item: item, preview: preview, shareURL: $shareURL, openFolder: openFolder)
+        LibraryResultRow(item: item, preview: preview, shareURL: $shareURL,
+                         openImportedFolder: openImportedFolder, openFolder: openFolder)
     }
 }
 
@@ -163,6 +174,7 @@ struct LibraryResultRow: View {
     @ObservedObject var preview: SamplePreview
     /// Share / Save to Files… for one of your presets.
     @Binding var shareURL: URL?
+    var openImportedFolder: ((URL, ImportedSounds) -> Void)? = nil
     let openFolder: (SampleFolders.Folder) -> Void
     /// Steps the row in under its folder (UI/LibraryAccordion.swift).
     var depth: Int = 0
@@ -186,7 +198,12 @@ struct LibraryResultRow: View {
 
     private func rowLabel(_ item: LibraryItem) -> some View {
         let playingURL: URL? = { if case .sound(let url, _) = item.action { return url } else { return nil } }()
-        let midiURL: URL? = { if case .midiFile(let url) = item.action { return url } else { return nil } }()
+        let midiURL: URL? = {
+            switch item.action {
+            case .midiFile(let url), .scopedMIDIFile(let url, _): return url
+            default: return nil
+            }
+        }()
         let midiPlaying = midiURL != nil && midiPreview.playing == midiURL
         let selected = (playingURL != nil && preview.fileURL == playingURL) || midiPlaying
         let icon = midiPlaying ? "stop.fill"
@@ -202,7 +219,7 @@ struct LibraryResultRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
-            if case .folder = item.action {
+            if item.group == .folders {
                 Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
             }
         }
@@ -218,8 +235,9 @@ struct LibraryResultRow: View {
         switch item.action {
         case .plugin: return "Tap to add. Drag onto a track or an editor."
         case .sound: return "Tap to preview. Drag onto a track or an editor to add it."
-        case .folder: return "Tap to reveal this folder inline. Drag onto a track or an editor to add every sound in it."
-        case .midiFile: return "Tap to play it on the selected MIDI track's instrument, again to stop. Drag onto the Tracks area: Import Tempo or Match Project Tempo."
+        case .folder, .importedFolder: return "Tap to reveal this folder inline. Drag onto a track or an editor to add every sound in it."
+        case .offlineSound: return "This linked sound is offline. Reconnect its drive or Files provider and rescan."
+        case .midiFile, .scopedMIDIFile: return "Tap to play it on the selected MIDI track's instrument, again to stop. Drag onto the Tracks area: Import Tempo or Match Project Tempo."
         case .kit: return "Tap to load on the selected sequencer, or a new Step Sequencer. Drag onto a track header for a Sequencer Stack."
         case .pattern: return "Tap to load on the selected sequencer, or a new Step Sequencer."
         case .channelPatch: return "Tap to load onto the selected tracks."
@@ -234,7 +252,10 @@ struct LibraryResultRow: View {
         case .plugin(let source, let kind): session.libraryAddPlugin(source, kind: kind)
         case .sound(let url, let scope): preview.select(url, scope: scope)
         case .folder(let f): openFolder(f)
+        case .importedFolder(let url, let kind): openImportedFolder?(url, kind)
+        case .offlineSound: session.flash("SOUND OFFLINE · RECONNECT ITS DRIVE OR FILES PROVIDER")
         case .midiFile(let url): midiPreview.toggle(url, session: session)
+        case .scopedMIDIFile(let url, let scope): midiPreview.toggle(url, session: session, scope: scope)
         case .kit(let id): session.libraryLoadKit(id)
         case .pattern(let name): session.libraryLoadPattern(name)
         case .channelPatch(let patch): session.loadPatchOntoSelectedTracks(patch)
@@ -263,9 +284,17 @@ struct LibraryResultRow: View {
             SoundTagMenu(id: item.id) { taggingID = item.id }
         case .folder(let f):
             Button("Open in Sample Folders") { openFolder(f) }
+        case .importedFolder(let url, let kind):
+            Button("Open in " + kind.rawValue) { openImportedFolder?(url, kind) }
+        case .offlineSound(let link, let kind):
+            Text(link.path)
+            Button("Rescan Library") { LibraryIndex.shared.prepare(session: session) }
+            Button(role: .destructive) { kind.removeLink(link) } label: { Label("Remove Link", systemImage: "xmark") }
+        case .scopedMIDIFile:
+            Button("Play") { use(item) }
         case .midiFile(let url):
             // Factory patterns ship inside the app: kept files only can be deleted.
-            if !MIDIPatternLibrary.isFactory(item.id) {
+            if !MIDIPatternLibrary.isFactory(item.id) && item.id == LibraryFavorites.midiFileID(url) {
                 Button(role: .destructive) { MIDIFileLibrary.delete(url) } label: { Label("Delete", systemImage: "trash") }
             }
         case .kit(let id):
