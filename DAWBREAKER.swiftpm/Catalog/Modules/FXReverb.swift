@@ -10,12 +10,15 @@ import Foundation
 // (mid / side on the wet), and the OUTPUT level. Each module sets these from its own controls.
 
 class ReverbBase: FXModule {
+    override var silentTailSeconds: Double { ReverbTiming.maxSeconds }
     let fdn = FDNReverb(), er = EarlyReflections()
     var erLevel = Glide(0.5), tailLevel = Glide(1), width = Glide(1), outG = Glide(1), wetGain = Glide(0.6)
     var stereo = Glide(1)
     private var hc = DAWStereoBiquad(), lc = DAWStereoBiquad()
     private var hcHz: Float = 0, lcHz: Float = 0
     private var wetPeak: Float = 0
+    private var legacyPreDelay: Float = 0
+    final func setPreDelay(_ samples: Float) { legacyPreDelay = samples; fdn.preDelay.target = samples }
     /// The rooms' output for the current stretch of the block: early left, right, tail left, right.
     private static let stretch = 256
     private let room = UnsafeMutablePointer<Float>.allocate(capacity: 4 * ReverbBase.stretch)
@@ -60,6 +63,7 @@ class ReverbBase: FXModule {
     var externalAmount = Glide(0)
 
     final override func renderFX(_ b: StereoBlock) {
+        fdn.preDelay.target = reverbReturn!.division == 0 ? legacyPreDelay : 0
         fdn.blockUpdate()
         var pk: Float = 0
         // The glides and filters are locals for the block (written back after), so the loop
@@ -101,6 +105,7 @@ class ReverbBase: FXModule {
                 let w = width.next() * stereo.next(Glide.switchRate)
                 let mid = (wl + wr) * 0.5, side = (wl - wr) * 0.5 * w
                 wl = mid + side; wr = mid - side
+                (wl, wr) = reverbReturn!.wet(wl, wr, dryL: xl, dryR: xr)
                 let g = wetGain.next(), o = outG.next()
                 pk = max(pk, abs(wl), abs(wr))
                 b.left[i] = (xl + wl * g) * o
@@ -135,13 +140,13 @@ final class AmbienceModule: ReverbBase {
         parameters: [.pct("am.size", "SIZE", 40), .num("am.decay", "DECAY", 0.1, 10, 0.8), .ms("am.predelay", "PRE DELAY", 0, 500, 5, log: false),
                      .pct("am.diffusion", "DIFFUSION", 70), .pct("am.damping", "DAMPING", 40), .pct("am.width", "WIDTH", 80),
                      .steps("am.mode", label: "EARLY / TAIL", names: ["EARLY", "TAIL"], defaultIndex: 1), .db("am.output", "OUTPUT", -24, 24, 0),
-                     .bypass("am.bypass")],
+                     .bypass("am.bypass")] + ModuleReverbReturn.parameters("am", low: true, high: true),
         dryWetIsCorrelated: true, make: { AmbienceModule(descriptor: AmbienceModule.descriptor) })
     override func update() {
         let s = p(I.size) / 100
         fdn.size.target = 0.2 + s * 0.9; er.size.target = 0.4 + s * 1.6
         fdn.setDecay(rt60: p(I.decay), lowMultiplier: 1)
-        fdn.preDelay.target = p(I.preDelay) / 1000 * Float(sampleRate)
+        setPreDelay(p(I.preDelay) / 1000 * Float(sampleRate))
         fdn.setDiffusion(p(I.diffusion) / 100); fdn.dampCoef = p(I.damping) / 100 * 0.85
         width.target = p(I.width) / 100 * 1.3
         let early = step(I.mode) == 0
@@ -231,7 +236,7 @@ final class ConveroomModule: ReverbBase {
         parameters: [.steps("cr.room", label: "ROOM", names: ConveroomModule.rooms, defaultIndex: 1), .num("cr.size", "SIZE", 0.1, 10, 1),
                      .ms("cr.predelay", "PRE DELAY", 0, 300, 10, log: false), .num("cr.decay", "DECAY", 0.1, 60, 2.5),
                      .db("cr.early", "EARLY LEVEL", -24, 6, 0), .hz("cr.lowcut", "LOW CUT", 20, 1000, 40), .hz("cr.highcut", "HIGH CUT", 5000, 20000, 14000),
-                     .db("cr.output", "OUTPUT", -24, 12, 0), .toggle("cr.stereo", label: "STEREO", defaultOn: true), .bypass("cr.bypass")],
+                     .db("cr.output", "OUTPUT", -24, 12, 0), .toggle("cr.stereo", label: "STEREO", defaultOn: true), .bypass("cr.bypass")] + ModuleReverbReturn.parameters("cr", low: false, high: false),
         dryWetIsCorrelated: true, make: { ConveroomModule(descriptor: ConveroomModule.descriptor) })
     /// The longest impulse played, seconds, and the fade over its end when one is cut.
     static let maxImpulseSeconds = 6.0, cutFadeSeconds = 0.2
@@ -335,7 +340,7 @@ final class ConveroomModule: ReverbBase {
             return nil
         }
         // PRE DELAY before the impulse (`read(d)` after `push` is d − 1 back: +1 makes it exact).
-        let pd = p(I.preDelay) / 1000 * Float(sampleRate) + 1
+        let pd = (reverbReturn!.division == 0 ? p(I.preDelay) / 1000 * Float(sampleRate) : 0) + 1
         tapL.set(pd, sampleRate: sampleRate); tapR.set(pd, sampleRate: sampleRate)
         for i in 0..<b.frames {
             pre.push(b.left[i]); preR.push(b.right[i])
@@ -352,7 +357,7 @@ final class ConveroomModule: ReverbBase {
         fdn.size.target = max(0.15, sz); er.size.target = 0.5 + sz * 1.3
         fdn.setDecay(rt60: min(60, p(I.decay) * v.1), lowMultiplier: 1.1)
         fdn.dampCoef = v.2; fdn.setDiffusion(v.3)
-        fdn.preDelay.target = p(I.preDelay) / 1000 * Float(sampleRate)
+        setPreDelay(p(I.preDelay) / 1000 * Float(sampleRate))
         erLevel.target = v.4 * dbToLin(p(I.early)); tailLevel.target = 1
         setLowCut(p(I.lowCut)); setHighCut(p(I.highCut))
         stereo.target = on(I.stereo) ? 1 : 0; width.target = 1
@@ -383,7 +388,7 @@ final class DigitalReverbModule: ReverbBase {
                      .num("dr.decay", "DECAY", 0.2, 16, 2.4), .ms("dr.predelay", "PRE DELAY", 0, 320, 20, log: false),
                      .pct("dr.diffusion", "DIFFUSION", 75), .hz("dr.modrate", "MOD RATE", 0.1, 10, 0.8), .pct("dr.moddepth", "MOD DEPTH", 30),
                      .hz("dr.highcut", "HIGH CUT", 2500, 20000, 9000), .db("dr.output", "OUTPUT", -24, 6, 0),
-                     .toggle("dr.freeze", label: "FREEZE"), .toggle("dr.tap", label: "TAP"), .bypass("dr.bypass")],
+                     .toggle("dr.freeze", label: "FREEZE"), .toggle("dr.tap", label: "TAP"), .bypass("dr.bypass")] + ModuleReverbReturn.parameters("dr", low: true, high: false),
         dryWetIsCorrelated: true, make: { DigitalReverbModule(descriptor: DigitalReverbModule.descriptor) })
     private var rev = ReverseReader()
     deinit { rev.free() }
@@ -405,7 +410,7 @@ final class DigitalReverbModule: ReverbBase {
         let shortAlgo = shown >= 5
         fdn.setDecay(rt60: shortAlgo ? max(1.5, decaySec * 2) : decaySec, lowMultiplier: 1)
         fdn.dampCoef = v.1; fdn.setDiffusion(v.2 * (0.5 + p(I.diffusion) / 200))
-        fdn.preDelay.target = p(I.preDelay) / 1000 * Float(sampleRate)
+        setPreDelay(p(I.preDelay) / 1000 * Float(sampleRate))
         fdn.modRate = p(I.modRate); fdn.modDepth = p(I.modDepth) / 100 * 12
         fdn.freeze = on(I.freeze)
         rev.lengthTarget = min(2, decaySec * 0.5) * Float(sampleRate); rev.fade = 0.15
@@ -448,6 +453,7 @@ final class DigitalReverbModule: ReverbBase {
 // POLARITY flips the right reflection. Each lamp lights with its switch; the meter reads OUTPUT.
 
 final class DirectModule: FXModule {
+    override var silentTailSeconds: Double { ReverbTiming.maxSeconds }
     enum I { static let delayL = 0, delayR = 1, levelL = 2, levelR = 3, diffusion = 4, width = 5, link = 6, polarity = 7, output = 8, bypass = 9 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
@@ -457,7 +463,7 @@ final class DirectModule: FXModule {
                      .db("di.levell", "LEVEL L", -60, 6, -6), .db("di.levelr", "LEVEL R", -60, 6, -6),
                      .pct("di.diffusion", "DIFFUSION", 40), .pct("di.width", "WIDTH", 60),
                      .toggle("di.link", label: "LINK"), .toggle("di.polarity", label: "POLARITY"), .db("di.output", "OUTPUT", -60, 6, 0),
-                     .bypass("di.bypass")],
+                     .bypass("di.bypass")] + ModuleReverbReturn.parameters("di", low: true, high: true),
         dryWetIsCorrelated: true, make: { DirectModule(descriptor: DirectModule.descriptor) })
     private let dl = DelayLine(), dr = DelayLine()
     private let apL = AllpassFilter(), apR = AllpassFilter(), apL2 = AllpassFilter(), apR2 = AllpassFilter()
@@ -491,8 +497,9 @@ final class DirectModule: FXModule {
             el += (apL2.process(apL.process(el)) - el) * d
             er += (apR2.process(apR.process(er)) - er) * d
             let g = outG.next()
-            b.left[i] = (xl + el * gL.next()) * g
-            b.right[i] = (xr + er * gR.next() * pol.next(Glide.switchRate)) * g
+            let (wl, wr) = reverbReturn!.wet(el * gL.next(), er * gR.next() * pol.next(Glide.switchRate), dryL: xl, dryR: xr)
+            b.left[i] = (xl + wl) * g
+            b.right[i] = (xr + wr) * g
         }
     }
 }
@@ -513,7 +520,7 @@ final class GatedReverbModule: ReverbBase {
         parameters: [.num("gr.size", "SIZE", 0.2, 5, 1), .ms("gr.gatetime", "GATE TIME", 5, 200, 50), .ms("gr.predelay", "PRE DELAY", 0, 160, 10, log: false),
                      .db("gr.threshold", "THRESHOLD", -60, -10, -30), .ms("gr.hold", "HOLD", 10, 500, 120), .ms("gr.release", "RELEASE", 20, 1000, 80),
                      .num("gr.diffusion", "DIFFUSION", 0, 1, 0.8), .db("gr.output", "OUTPUT", -24, 12, 0),
-                     .toggle("gr.trigger", label: "TRIGGER"), .toggle("gr.reverse", label: "REVERSE"), .bypass("gr.bypass")],
+                     .toggle("gr.trigger", label: "TRIGGER"), .toggle("gr.reverse", label: "REVERSE"), .bypass("gr.bypass")] + ModuleReverbReturn.parameters("gr", low: true, high: true),
         dryWetIsCorrelated: true, make: { GatedReverbModule(descriptor: GatedReverbModule.descriptor) })
     private var det = DAWEnvelopeFollower()
     private var thr: Float = 0.03, holdS = 0, gateS = 0, left = 0, relK: Float = 0.001, trig = false, rev = false
@@ -524,7 +531,7 @@ final class GatedReverbModule: ReverbBase {
         let fs = Float(sampleRate)
         fdn.size.target = min(3, max(0.15, p(I.size) * 0.6)); er.size.target = 0.6 + p(I.size) * 0.4
         fdn.setDecay(rt60: 3, lowMultiplier: 1); fdn.dampCoef = 0.2
-        fdn.setDiffusion(p(I.diffusion)); fdn.preDelay.target = p(I.preDelay) / 1000 * fs
+        fdn.setDiffusion(p(I.diffusion)); setPreDelay(p(I.preDelay) / 1000 * fs)
         thr = dbToLin(p(I.threshold))
         holdS = Int(p(I.hold) / 1000 * fs); gateS = Int(p(I.gateTime) / 1000 * fs)
         relK = 1 - expf(-1 / (max(0.02, p(I.release) / 1000) * fs / 4))
@@ -565,13 +572,13 @@ final class HallReverbModule: ReverbBase {
         category: .reverb, searchTags: ["hall", "reverb", "concert", "large", "freeze", "orchestral"],
         parameters: [.pct("hr.size", "SIZE", 60), .pct("hr.decay", "DECAY", 50), .pct("hr.predelay", "PRE DELAY", 20), .pct("hr.diffusion", "DIFFUSION", 80),
                      .pct("hr.lowdecay", "LOW DECAY", 50), .pct("hr.highdamp", "HIGH DAMP", 40), .pct("hr.width", "WIDTH", 80),
-                     .pct("hr.output", "OUTPUT", 70), .toggle("hr.freeze", label: "FREEZE"), .bypass("hr.bypass")],
+                     .pct("hr.output", "OUTPUT", 70), .toggle("hr.freeze", label: "FREEZE"), .bypass("hr.bypass")] + ModuleReverbReturn.parameters("hr", low: true, high: true),
         dryWetIsCorrelated: true, make: { HallReverbModule(descriptor: HallReverbModule.descriptor) })
     override func update() {
         let s = p(I.size) / 100
         fdn.size.target = 1 + s * 2; er.size.target = 1.5 + s * 2.5
         fdn.setDecay(rt60: logScale(p(I.decay) / 100, 0.8, 12), lowMultiplier: 0.5 + p(I.lowDecay) / 100 * 1.5)
-        fdn.preDelay.target = p(I.preDelay) / 100 * 0.2 * Float(sampleRate)
+        setPreDelay(p(I.preDelay) / 100 * 0.2 * Float(sampleRate))
         fdn.setDiffusion(p(I.diffusion) / 100); fdn.dampCoef = p(I.highDamp) / 100 * 0.85
         fdn.modDepth = 6; fdn.modRate = 0.4
         fdn.freeze = on(I.freeze)
@@ -599,13 +606,13 @@ final class InverseModule: ReverbBase {
                      .pct("iv.width", "WIDTH", 100, 0, 200), .db("iv.output", "OUTPUT", -24, 24, 0),
                      .toggle("iv.sync", label: "SYNC"), .toggle("iv.hold", label: "HOLD"),
                      .toggle("iv.modon", label: "MOD"), .pct("iv.mod", "MOD", 30), .toggle("iv.dampon", label: "DAMP"), .pct("iv.damp", "DAMP", 40),
-                     .bypass("iv.bypass")],
+                     .bypass("iv.bypass")] + ModuleReverbReturn.parameters("iv", low: true, high: false),
         dryWetIsCorrelated: true, make: { InverseModule(descriptor: InverseModule.descriptor) })
     private var rl = ReverseReader(), rr = ReverseReader()
     deinit { rl.free(); rr.free() }
     private var hold = false
     /// The longest rise: the rack keeps it awake this long after the input stops.
-    override var silentTailSeconds: Double { 5.1 }
+    override var silentTailSeconds: Double { 5.1 + ReverbTiming.maxSeconds }
     override func prepareReverb() { rl.prepare(maxSeconds: silentTailSeconds, sampleRate: sampleRate); rr.prepare(maxSeconds: silentTailSeconds, sampleRate: sampleRate) }
     override func resetReverb() { rl.reset(); rr.reset() }
     override func update() {
@@ -620,7 +627,7 @@ final class InverseModule: ReverbBase {
         rl.lengthTarget = len; rr.lengthTarget = len; rl.fade = 0.12; rr.fade = 0.12
         fdn.size.target = min(3, p(I.size) / 100 * 1.3); er.size.target = 1
         fdn.setDecay(rt60: p(I.tail), lowMultiplier: 1)
-        fdn.preDelay.target = p(I.preDelay) / 1000 * Float(sampleRate)
+        setPreDelay(p(I.preDelay) / 1000 * Float(sampleRate))
         fdn.setDiffusion(p(I.diffusion) / 100)
         fdn.modDepth = on(I.modOn) ? p(I.mod) / 100 * 16 : 0; fdn.modRate = 0.7
         fdn.dampCoef = on(I.dampOn) ? p(I.damp) / 100 * 0.85 : 0.05
@@ -650,13 +657,13 @@ final class RoomReverbModule: ReverbBase {
         parameters: [.pct("rr.size", "SIZE", 50), .pct("rr.decay", "DECAY", 50), .ms("rr.predelay", "PRE DELAY", 0, 100, 10, log: false),
                      .pct("rr.diffusion", "DIFFUSION", 70), .db("rr.early", "EARLY LEVEL", -24, 24, 0), .pct("rr.highdamp", "HIGH DAMP", 40),
                      .pct("rr.width", "WIDTH", 80), .db("rr.output", "OUTPUT", -24, 24, 0),
-                     .steps("rr.room", label: "ROOM", names: ["A", "B", "C"], defaultIndex: 1), .bypass("rr.bypass")],
+                     .steps("rr.room", label: "ROOM", names: ["A", "B", "C"], defaultIndex: 1), .bypass("rr.bypass")] + ModuleReverbReturn.parameters("rr", low: true, high: true),
         dryWetIsCorrelated: true, make: { RoomReverbModule(descriptor: RoomReverbModule.descriptor) })
     override func update() {
         let v = Self.voice[min(2, max(0, step(I.room)))], s = p(I.size) / 100
         fdn.size.target = v.0 * (0.5 + s); er.size.target = 0.5 + v.0 * (1 + s * 2)
         fdn.setDecay(rt60: logScale(p(I.decay) / 100, 0.2, 4) * v.2, lowMultiplier: 1)
-        fdn.preDelay.target = p(I.preDelay) / 1000 * Float(sampleRate)
+        setPreDelay(p(I.preDelay) / 1000 * Float(sampleRate))
         fdn.setDiffusion(p(I.diffusion) / 100); fdn.dampCoef = min(0.9, v.1 + p(I.highDamp) / 100 * 0.6)
         erLevel.target = 0.6 * dbToLin(p(I.early)); tailLevel.target = 1
         width.target = p(I.width) / 100 * 1.3
@@ -672,6 +679,7 @@ final class RoomReverbModule: ReverbBase {
 // a surf tank. OUTPUT puts it in. The springs in the window shake with the sound in the tank.
 
 final class SpringReverbModule: FXModule {
+    override var silentTailSeconds: Double { ReverbTiming.maxSeconds }
     enum I { static let dwell = 0, decay = 1, tone = 2, tension = 3, drip = 4, springs = 5, bypass = 6 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
@@ -679,7 +687,7 @@ final class SpringReverbModule: FXModule {
         category: .reverb, searchTags: ["spring", "reverb", "surf", "guitar", "drip", "tank"],
         parameters: [.dial("sr.dwell", "DWELL", 5), .dial("sr.decay", "DECAY", 5), .dial("sr.tone", "TONE", 5), .dial("sr.tension", "TENSION", 5),
                      .toggle("sr.drip", label: "DRIP"), .steps("sr.springs", label: "SPRINGS", names: ["1", "2", "3"], defaultIndex: 2),
-                     .bypass("sr.bypass")],
+                     .bypass("sr.bypass")] + ModuleReverbReturn.parameters("sr", low: true, high: true),
         dryWetIsCorrelated: true, make: { SpringReverbModule(descriptor: SpringReverbModule.descriptor) })
     /// The tanks, TONE, the drip filter and the glides: the sample loop runs in the native core
     /// (Native/AmpRoom.cpp).
@@ -689,6 +697,7 @@ final class SpringReverbModule: FXModule {
     deinit { tank.t1.free(); tank.t2.free(); tank.t3.free() }
     private var fb: Float = 0.7, lastTone: Float = -1
     private var shake: Float = 0
+    private let reverbWork = ReverbWork()
     override func prepareFX() {
         tank.t1.prepare(sampleRate: sampleRate); tank.t2.prepare(sampleRate: sampleRate); tank.t3.prepare(sampleRate: sampleRate)
         tank.dripHP.set(.highpass, frequency: 1800, q: 0.7, sampleRate: sampleRate)
@@ -715,7 +724,19 @@ final class SpringReverbModule: FXModule {
     }
     override func renderFX(_ b: StereoBlock) {
         tank.t1.fbA = fb; tank.t1.fbB = fb * 0.95; tank.t2.fbA = fb * 0.97; tank.t2.fbB = fb * 0.93; tank.t3.fbA = fb * 0.96; tank.t3.fbB = fb * 0.94
-        let pk = daw_spring_reverb_run(&tank, b.left, b.right, b.frames)
+        var pk: Float = 0
+        var done = 0
+        while done < b.frames {
+            let n = min(ReverbTank.blockLimit, b.frames - done)
+            let l = b.left + done, r = b.right + done
+            reverbWork.inL.update(from: l, count: n); reverbWork.inR.update(from: r, count: n)
+            pk = max(pk, daw_spring_reverb_wet_run(&tank, reverbWork.inL, reverbWork.inR, n))
+            for i in 0..<n {
+                let (wl, wr) = reverbReturn!.wet(reverbWork.inL[i], reverbWork.inR[i], dryL: l[i], dryR: r[i])
+                l[i] += wl * 0.8; r[i] += wr * 0.8
+            }
+            done += n
+        }
         shake = max(pk, shake * 0.85)
         readoutValue = shake        // how hard the springs move (the window's springs shake with it)
     }
@@ -737,13 +758,13 @@ final class StudioReverbModule: ReverbBase {
         parameters: [.dial("st.size", "ROOM SIZE", 5), .dial("st.decay", "DECAY", 5), .ms("st.predelay", "PRE DELAY", 10, 320, 20),
                      .toggle("st.diffusion", label: "DIFFUSION", defaultOn: true), .db("st.early", "EARLY LEVEL", -12, 12, 0),
                      .dial("st.damping", "DAMPING", 4), .pct("st.width", "WIDTH", 70), .db("st.output", "OUTPUT", -12, 12, 0),
-                     .steps("st.space", label: "SPACE", names: ["LIVE", "BOOTH", "SCORE"], defaultIndex: 0), .bypass("st.bypass")],
+                     .steps("st.space", label: "SPACE", names: ["LIVE", "BOOTH", "SCORE"], defaultIndex: 0), .bypass("st.bypass")] + ModuleReverbReturn.parameters("st", low: true, high: true),
         dryWetIsCorrelated: true, make: { StudioReverbModule(descriptor: StudioReverbModule.descriptor) })
     override func update() {
         let v = Self.voice[min(2, max(0, step(I.space)))], s = tenths(p(I.size))
         fdn.size.target = min(3, v.0 * (0.5 + s)); er.size.target = 0.5 + v.0 * (0.8 + s * 1.5)
         fdn.setDecay(rt60: logScale(tenths(p(I.decay)), 0.2, 5) * v.1, lowMultiplier: 1)
-        fdn.preDelay.target = p(I.preDelay) / 1000 * Float(sampleRate)
+        setPreDelay(p(I.preDelay) / 1000 * Float(sampleRate))
         fdn.setDiffusion(on(I.diffusion) ? 0.85 : 0.35); fdn.dampCoef = min(0.9, v.2 + tenths(p(I.damping)) * 0.5)
         erLevel.target = v.3 * dbToLin(p(I.early)); tailLevel.target = 1
         width.target = p(I.width) / 100 * 1.3

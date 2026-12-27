@@ -17,9 +17,10 @@ final class IRRoomModule: ModuleBase {
         searchTags: ["convolution", "impulse", "ir", "room", "hall", "church", "booth"],
         parameters: [.steps("irroom.space", label: "SPACE", names: ["BOOTH", "STUDIO", "CHAMBER", "CHURCH"], defaultIndex: 1),
                      .ms("irroom.predelay", "PRE", 0, 120, 10, log: false).instant, .hz("irroom.lowcut", "LOW CUT", 20, 800, 120),
-                     .hz("irroom.highcut", "HIGH CUT", 2000, 20000, 12000), .pct("irroom.mix", "MIX", 30)],
+                     .hz("irroom.highcut", "HIGH CUT", 2000, 20000, 12000), .pct("irroom.mix", "MIX", 30)] + ModuleReverbReturn.parameters("irroom", low: false, high: false),
         dryWetIsCorrelated: true, make: { IRRoomModule(descriptor: IRRoomModule.descriptor) })
     override var latencySamples: Int { 0 }
+    override var silentTailSeconds: Double { 3.2 + ReverbTiming.maxSeconds }
     // One convolver per side, which plays the picked space: the spaces' impulses are built once
     // for the whole app (`kernels`, shared by every IR ROOM) and a convolver holds only its own
     // state, sized for the longest space and only used as far as the picked one reaches.
@@ -60,7 +61,7 @@ final class IRRoomModule: ModuleBase {
     }
 
     override func setup() {
-        pre.prepare(maxSeconds: 0.15, sampleRate: sampleRate); preR.prepare(maxSeconds: 0.15, sampleRate: sampleRate)
+        pre.prepare(maxSeconds: ReverbTiming.maxSeconds + 0.01, sampleRate: sampleRate); preR.prepare(maxSeconds: ReverbTiming.maxSeconds + 0.01, sampleRate: sampleRate)
         let frames = max(16, min(maximumFrames, IRRoomModule.chunk))
         // Four separate arrays: a shared copy would be copied on first write, on the audio thread.
         sendL = [Float](repeating: 0, count: frames); sendR = [Float](repeating: 0, count: frames)
@@ -115,7 +116,7 @@ final class IRRoomModule: ModuleBase {
         lowcut.set(.highpass, frequency: Double(p(I.lowcut)), q: 0.7, sampleRate: sampleRate)
         highcut.set(.lowpass, frequency: Double(p(I.highcut)), q: 0.7, sampleRate: sampleRate)
         // `read(d)` after `push` is d − 1 samples back, so +1 makes PRE exact (0 ms = no delay).
-        let pd = Float(Double(p(I.predelay)) / 1000 * sampleRate) + 1
+        let pd = reverbReturn!.preDelaySamples(free: Float(Double(p(I.predelay)) / 1000 * sampleRate)) + 1
         tapL.set(pd, sampleRate: sampleRate); tapR.set(pd, sampleRate: sampleRate)
         mixRamp.set(MixLaw.wet(p(I.mix) / 100))
     }
@@ -125,6 +126,8 @@ final class IRRoomModule: ModuleBase {
     }
     override func render(_ b: StereoBlock) {
         guard spaces.count == 4, !sendL.isEmpty else { return }
+        let pd = reverbReturn!.preDelaySamples(free: Float(Double(p(I.predelay)) / 1000 * sampleRate)) + 1
+        tapL.set(pd, sampleRate: sampleRate); tapR.set(pd, sampleRate: sampleRate)
         let cl = convL, cr = convR
         mixRamp.begin(frames: b.frames)
         let round = Float(1 - exp(-1 / (0.0005 * sampleRate)))
@@ -148,7 +151,8 @@ final class IRRoomModule: ModuleBase {
                         let target = mixRamp.next()
                         if mixNow < 0 { mixNow = target } else { mixNow += (target - mixNow) * round }
                         let mix = mixNow
-                        l0[i] = lerp(l0[i], wetLeft, mix); r0[i] = lerp(r0[i], wetRight, mix)
+                        let (left, right) = reverbReturn!.wet(wetLeft, wetRight, dryL: l0[i], dryR: r0[i])
+                        l0[i] = lerp(l0[i], left, mix); r0[i] = lerp(r0[i], right, mix)
                     }
                 } }
             } }
