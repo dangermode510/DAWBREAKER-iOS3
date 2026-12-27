@@ -326,7 +326,7 @@ struct ProjectTuningPane: View {
                     .padding(.horizontal, 14).frame(minHeight: 50)
                 }
             }
-            SettingsSection(header: "Song Transpose", footer: "Plays every MIDI track up or down, −48 to +48 semitones (double-tap the value for 0). The notes stay as they are. Tracks with No Transpose ticked in the Track Inspector (drums) and Step Sequencer rows are left alone; audio is never transposed. An undo step.") {
+            SettingsSection(header: "Song Transpose", footer: "Plays every MIDI track up or down, −48 to +48 semitones (double-tap the value for 0). The notes stay as they are. Tracks with No Transpose ticked in the Track Inspector and Step Sequencer rows are left alone; this is the MIDI-only transpose. Master Pitch in the arrangement toolbar also transposes pitched audio and samples. An undo step.") {
                 SettingsRow(title: "Transpose", last: true) {
                     InspectorValueKey(value: session.project.songTranspose, range: -48...48, defaultValue: 0, text: TrackPlayback.signed,
                                       set: { v, live in session.setSongTranspose(v, live: live) })

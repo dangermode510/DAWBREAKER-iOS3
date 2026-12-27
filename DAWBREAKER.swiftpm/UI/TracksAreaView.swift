@@ -194,14 +194,52 @@ struct TracksAreaView: View {
     private var altToolbar: some View {
         // Keep one stable, leading-anchored scroll container as groups fold.
         // The row retains its intrinsic width; no centred ViewThatFits candidate.
-        ScrollView(.horizontal, showsIndicators: false) {
-            altToolbarRow(compact: true).stillWhileKnobsTurn()
+        HStack(spacing: 6) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                altToolbarRow(compact: true).stillWhileKnobsTurn()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            masterPitchKey.padding(.trailing, 10)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: Self.altToolbarHeight)
         // Spatial: the same thin frost as the Library and the Fader window (GlassBand; the
         // arrangement chrome elsewhere).
         .background { if paletteWatch.spatial && !paletteWatch.solidGlass { GlassBand() } else { Hardware.arrangementChrome } }
+    }
+
+    /// Master Pitch is a project setting, not a clip/track edit or a final-bus effect.
+    /// Keep one directly accessible button at the toolbar's right edge even in a narrow window.
+    private var masterPitchKey: some View {
+        let _ = session.structureVersion
+        let value = session.project.masterPitchSemitones
+        let failed = session.engine.masterPitchFailed
+        let preparing = session.engine.masterPitchPreparing
+        let status = failed ? "RENDER FAILED" : preparing ? "PREPARING" : "\(TrackPlayback.signed(value)) ST"
+        return Menu {
+            Section("Master Pitch · Semitones") {
+                ForEach(Array(MasterPitchRules.range.reversed()), id: \.self) { amount in
+                    Button { session.setMasterPitch(amount) } label: {
+                        let title = amount == 0 ? "0 · Original Pitch" : "\(TrackPlayback.signed(amount)) semitones"
+                        if amount == value { MenuCheckedLabel(title) } else { Text(title) }
+                    }
+                }
+            }
+            Text("Drums and No Transpose tracks keep their pitch. Tempo stays fixed.")
+        } label: {
+            AltKeyFace(lit: value != 0, width: 106, height: 40) {
+                VStack(spacing: 3) {
+                    Text("Master Pitch").font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                    HStack(spacing: 4) {
+                        Text(status).font(.system(size: 10, weight: .medium)).monospacedDigit().lineLimit(1)
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+                    }
+                }
+            }
+        }
+        .disabled(session.renderJob != nil || session.takeInProgress)
+        .accessibilityLabel("Master Pitch")
+        .accessibilityValue("\(TrackPlayback.signed(value)) semitones\(preparing ? ", preparing audio" : failed ? ", render failed" : "")")
+        .accessibilityHint("Changes project pitch without affecting tempo or drums")
     }
 
     /// The sections in their kept order: hold a header and drag it sideways to move its section
