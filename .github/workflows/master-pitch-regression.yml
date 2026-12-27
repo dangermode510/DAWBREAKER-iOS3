@@ -2,16 +2,21 @@ name: Master Pitch regression
 on:
   push:
     branches: [master-pitch-control]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   master-pitch:
+    if: github.event_name != 'pull_request' || github.head_ref == 'master-pitch-control'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - run: git rev-parse HEAD HEAD^{tree}
       - run: swiftc --version
       - run: sh tools/masterpitch/check.sh
       - run: sh tools/qsregionstretch/check.sh
@@ -20,6 +25,11 @@ jobs:
       - run: sh tools/flex/check.sh
       - run: sh tools/templates/check.sh
       - run: sh tools/uicalls/check.sh
+      - if: github.event_name == 'pull_request'
+        run: |
+          sh tools/livelan/check.sh
+          sh tools/undohistory/check.sh
+          python3 tools/cycles/scan.py DAWBREAKER.swiftpm
       - run: |
           for file in \
             DAWBREAKER.swiftpm/Engine/AudioEngine.swift \
