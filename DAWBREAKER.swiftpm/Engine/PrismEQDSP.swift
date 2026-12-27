@@ -1208,39 +1208,56 @@ final class PrismMailbox {
     }
 }
 
-/// The analyzer's view of the audio: the last `size` samples before and after the EQ (mono
-/// sum), and the sidechain key when one is connected. Written by the audio thread with `tryLock`
-/// (a busy lock only skips one block of the picture), read by the face.
+/// Stereo PRE and POST history for an open analyzer. Channel powers are combined by the
+/// reader, never by summing waveforms (which would cancel opposite-polarity stereo).
+/// The audio thread only copies into preallocated buffers under tryLock.
 final class PrismAnalyzerTap {
-    /// The longest analyzer window (RESOLUTION MAX).
     static let size = 8192
     private let lock = RealtimeLock()
-    private let pre: UnsafeMutablePointer<Float>
-    private let post: UnsafeMutablePointer<Float>
+    private let lPre: UnsafeMutablePointer<Float>
+    private let rPre: UnsafeMutablePointer<Float>
+    private let lPost: UnsafeMutablePointer<Float>
+    private let rPost: UnsafeMutablePointer<Float>
     private let key: UnsafeMutablePointer<Float>
     private var write = 0
-    /// Blocks since the key last arrived (the face hides the key trace once it stops).
+    private var watchers = 0
+    private var revision: UInt64 = 0
+    private var publishedAt: UInt64 = 0
     private var keyAge = Int.max / 2
     private(set) var sampleRate: Double = 48_000
 
-    init() {
-        pre = .allocate(capacity: Self.size); pre.initialize(repeating: 0, count: Self.size)
-        post = .allocate(capacity: Self.size); post.initialize(repeating: 0, count: Self.size)
-        key = .allocate(capacity: Self.size); key.initialize(repeating: 0, count: Self.size)
+    private static func buffer() -> UnsafeMutablePointer<Float> {
+        let p = UnsafeMutablePointer<Float>.allocate(capacity: size)
+        p.initialize(repeating: 0, count: size); return p
     }
+    init() { lPre = Self.buffer(); rPre = Self.buffer(); lPost = Self.buffer(); rPost = Self.buffer(); key = Self.buffer() }
+    deinit { lPre.deallocate(); rPre.deallocate(); lPost.deallocate(); rPost.deallocate(); key.deallocate() }
 
-    deinit { pre.deallocate(); post.deallocate(); key.deallocate() }
-
+    func startWatching() {
+        lock.withLock {
+            if watchers == 0 {
+                for p in [lPre, rPre, lPost, rPost, key] { p.update(repeating: 0, count: Self.size) }
+                write = 0; revision = 0; publishedAt = 0; keyAge = Int.max / 2
+            }
+            watchers += 1
+        }
+    }
+    func stopWatching() { lock.withLock { watchers = max(0, watchers - 1) } }
+    @inline(__always) func hasWatchers() -> Bool {
+        guard lock.tryLock() else { return false }; defer { lock.unlock() }; return watchers > 0
+    }
     func setSampleRate(_ rate: Double) { sampleRate = rate }
 
-    /// Audio thread. `keyL` / `keyR` nil = no sidechain this block.
-    @inline(__always) func push(pre preMono: UnsafePointer<Float>, postL: UnsafePointer<Float>, postR: UnsafePointer<Float>,
+    @inline(__always) func push(preL: UnsafePointer<Float>, preR: UnsafePointer<Float>, postL: UnsafePointer<Float>, postR: UnsafePointer<Float>,
                                 keyL: UnsafePointer<Float>?, keyR: UnsafePointer<Float>?, frames: Int) {
         guard lock.tryLock() else { return }
+        guard watchers > 0 else { lock.unlock(); return }
+        revision &+= 1
+        publishedAt = DispatchTime.now().uptimeNanoseconds
         var w = write
         for i in 0..<frames {
-            pre[w] = preMono[i]
-            post[w] = 0.5 * (postL[i] + postR[i])
+            lPre[w] = preL[i]; rPre[w] = preR[i]
+            lPost[w] = postL[i]; rPost[w] = postR[i]
             if let keyL, let keyR { key[w] = 0.5 * (keyL[i] + keyR[i]) } else { key[w] = 0 }
             w += 1
             if w == Self.size { w = 0 }
@@ -1250,23 +1267,24 @@ final class PrismAnalyzerTap {
         lock.unlock()
     }
 
-    /// Main thread: the latest `count` samples (≤ size), oldest first. Returns true when the key
-    /// is live (it arrived within the last few blocks) and was copied into `outKey`.
     @discardableResult
-    func copy(pre outPre: UnsafeMutablePointer<Float>, post outPost: UnsafeMutablePointer<Float>,
-              key outKey: UnsafeMutablePointer<Float>? = nil, count: Int = PrismAnalyzerTap.size) -> Bool {
+    func copy(preL outPreL: UnsafeMutablePointer<Float>, preR outPreR: UnsafeMutablePointer<Float>,
+              postL outPostL: UnsafeMutablePointer<Float>, postR outPostR: UnsafeMutablePointer<Float>,
+              key outKey: UnsafeMutablePointer<Float>? = nil, count: Int = PrismAnalyzerTap.size,
+              revision outRevision: UnsafeMutablePointer<UInt64>? = nil, publishedAt outTime: UnsafeMutablePointer<UInt64>? = nil) -> Bool {
         let n = min(max(count, 1), Self.size)
         return lock.withLock {
+            outRevision?.pointee = revision
+            outTime?.pointee = publishedAt
             let start = (write - n + Self.size) % Self.size
             let head = min(n, Self.size - start)
-            outPre.update(from: pre + start, count: head)
-            outPost.update(from: post + start, count: head)
-            outKey?.update(from: key + start, count: head)
-            if head < n {
-                (outPre + head).update(from: pre, count: n - head)
-                (outPost + head).update(from: post, count: n - head)
-                (outKey.map { $0 + head })?.update(from: key, count: n - head)
+            func copyRing(_ source: UnsafePointer<Float>, _ out: UnsafeMutablePointer<Float>) {
+                out.update(from: source + start, count: head)
+                if head < n { (out + head).update(from: source, count: n - head) }
             }
+            copyRing(lPre, outPreL); copyRing(rPre, outPreR)
+            copyRing(lPost, outPostL); copyRing(rPost, outPostR)
+            if let outKey { copyRing(key, outKey) }
             return keyAge < 8
         }
     }
@@ -1368,6 +1386,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
     private var autoGainDirty = true
     private var autoGainWait = 0
     private var preScratch: UnsafeMutablePointer<Float>
+    private var preScratchR: UnsafeMutablePointer<Float>
     private var preCapacity: Int
     private(set) var peakL: Float = 0
     private(set) var peakR: Float = 0
@@ -1426,6 +1445,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         let scratch = 4096
         preCapacity = scratch
         preScratch = .allocate(capacity: scratch); preScratch.initialize(repeating: 0, count: scratch)
+        preScratchR = .allocate(capacity: scratch); preScratchR.initialize(repeating: 0, count: scratch)
     }
 
     deinit {
@@ -1439,7 +1459,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         envelope.deallocate(); dynamicGain.deallocate(); detectGain.deallocate(); heard.deallocate()
         attackCoef.deallocate(); releaseCoef.deallocate()
         dcIn.deallocate(); dcOut.deallocate(); colorL.deallocate(); colorR.deallocate(); work.deallocate(); autoScratch.deallocate()
-        preScratch.deallocate()
+        preScratch.deallocate(); preScratchR.deallocate()
         automatedMask.deallocate(); autoValues.deallocate()
     }
 
@@ -1450,7 +1470,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         var bytes = 2 * n * MemoryLayout<PrismBand>.stride + n * m * MemoryLayout<PrismSection>.stride
             + n * m * 2 * MemoryLayout<PrismSection.Lane>.stride + n * (MemoryLayout<PrismSection>.stride + 2 * MemoryLayout<PrismSection.Lane>.stride)
             + n * (3 * 8 + 2 + 8) + n * 5 * 4 + n * 2 * 2 * 4 + 2 * Self.subBlock * 4 + m * MemoryLayout<PrismSection>.stride
-            + 2 * PrismParam.count * 9 + preCapacity * 4 + 3 * PrismAnalyzerTap.size * 4
+            + 2 * PrismParam.count * 9 + preCapacity * 8 + 5 * PrismAnalyzerTap.size * 4
         bytes += PrismSpectral.maxBins * 4 + PrismPatch.bandCount * 4 + PrismPatch.bandCount * MemoryLayout<PrismBand>.stride + PrismParam.count * 10   // mailbox
         if let linear { bytes += linear.memoryBytes }
         if let spectralStage { bytes += spectralStage.memoryBytes }
@@ -1480,10 +1500,11 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         faceTap?.sampleRate = self.sampleRate
         tap.setSampleRate(self.sampleRate)
         if maximumFrames > preCapacity {
-            preScratch.deallocate()
+            preScratch.deallocate(); preScratchR.deallocate()
             preCapacity = maximumFrames
             preScratch = .allocate(capacity: preCapacity)
             preScratch.initialize(repeating: 0, count: preCapacity)
+            preScratchR = .allocate(capacity: preCapacity); preScratchR.initialize(repeating: 0, count: preCapacity)
         }
         output.configure(smoothingSeconds: ControlGlide.seconds, sampleRate: self.sampleRate)
         panL.configure(smoothingSeconds: ControlGlide.seconds, sampleRate: self.sampleRate)
@@ -1627,10 +1648,10 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         // The key is only used when it covers the whole block.
         if keyFrames < frames { keyL = nil; keyR = nil }
         let L = block.left, R = block.right
-        let tapOn = globals.analyzerPre || globals.analyzerPost
+        let tapOn = tap.hasWatchers()
         if tapOn {
             let n = min(frames, preCapacity)
-            for i in 0..<n { preScratch[i] = 0.5 * (L[i] + R[i]) }
+            preScratch.update(from: L, count: n); preScratchR.update(from: R, count: n)
         }
 
         // PHASE / RESOLUTION / SPECTRAL change: fade out in the old mode, swap at silence, fade back in.
@@ -1763,7 +1784,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
         peakL = pl; peakR = pr
         if tapOn {
             let n = min(frames, preCapacity)
-            tap.push(pre: preScratch, postL: L, postR: R, keyL: keyL, keyR: keyR, frames: n)
+            tap.push(preL: preScratch, preR: preScratchR, postL: L, postR: R, keyL: keyL, keyR: keyR, frames: n)
         }
         clock &+= frames
         // The pointers are only good for this block.

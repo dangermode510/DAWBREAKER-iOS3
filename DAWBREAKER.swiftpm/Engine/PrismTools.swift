@@ -303,8 +303,11 @@ enum PrismCollision {
     static func mask(_ a: [Float], _ b: [Float], loudness: Float = 30, window: Float = 6) -> [Bool] {
         let n = min(a.count, b.count)
         guard n > 0 else { return [] }
-        let ta = (a.prefix(n).max() ?? 0) - loudness, tb = (b.prefix(n).max() ?? 0) - loudness
-        return (0..<n).map { k in a[k] > ta && b[k] > tb && abs(a[k] - b[k]) <= window }
+        let pa = a.prefix(n).filter { $0.isFinite }.max() ?? -120
+        let pb = b.prefix(n).filter { $0.isFinite }.max() ?? -120
+        guard pa > -80, pb > -80 else { return Array(repeating: false, count: n) }
+        let ta = max(-80, pa - loudness), tb = max(-80, pb - loudness)
+        return (0..<n).map { k in a[k].isFinite && b[k].isFinite && a[k] > ta && b[k] > tb && abs(a[k] - b[k]) <= window }
     }
 }
 
