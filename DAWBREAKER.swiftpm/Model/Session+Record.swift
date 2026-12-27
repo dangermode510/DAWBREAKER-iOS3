@@ -130,6 +130,7 @@ extension Session {
     /// transport plays; audio-track recording arrives in Milestone 4.
     func toggleRecord() {
         if waitsForExport("RECORDING") { return }
+        liveLAN?.endForUnsupportedRuntime("Recording")
         guard let id = selectedChannelID, let t = project.track(id) else { flash("SELECT A TRACK TO RECORD"); return }
         guard t.kind == .midi || t.kind == .audio else { flash("SELECT A MIDI OR AUDIO TRACK"); return }
         // A frozen track plays its render: it can't take a recording until it is unfrozen.
@@ -239,6 +240,7 @@ extension Session {
     /// playhead; the count-in's clicks first when COUNT IN is lit (nothing is kept from the
     /// count-in). Pressing it again (or Stop / Space) ends the take.
     func recordButton() {
+        liveLAN?.endForUnsupportedRuntime("Recording")
         learnTouched(.command(.record))
         if takeInProgress { stop(); return }
         if let id = selectedChannelID, let mainID = project.sequencerMainID(for: id) {

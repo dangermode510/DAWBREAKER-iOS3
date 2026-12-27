@@ -229,6 +229,7 @@ extension Session {
     /// Moves one control of a plug-in as its own face would. Wrap a drag in `beginGesture` /
     /// `endGesture` for one undo step (plug-ins whose state the song keeps).
     func setPluginControl(_ instance: UUID, _ id: ParameterID, _ value: Double) {
+        defer { liveLAN?.otherSoundControlChanged(instance: instance, parameter: id) }
         if let channel = channelHolding(instance: instance), let track = project.track(channel),
            series500Child(instance, in: track) != nil {
             setParameter(instance: instance, id, value: value)

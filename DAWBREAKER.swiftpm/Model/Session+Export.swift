@@ -35,6 +35,7 @@ extension Session {
     /// Live notes (keys, pads, controllers) are held off the graph until the render is done.
     func beginRender(_ title: String, cancellable: Bool = false, background: Bool = false) -> Bool {
         guard renderJob == nil, !engine.offlineRenderActive else { flash("WAIT — STILL RENDERING"); return false }
+        liveLAN?.endForUnsupportedRuntime("Offline rendering")
         renderJob = RenderJob(title: title, progress: 0, cancellable: cancellable, background: background)
         engine.midiInput.setNotesBlocked(true)
         return true

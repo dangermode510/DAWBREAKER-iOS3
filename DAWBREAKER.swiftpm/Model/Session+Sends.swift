@@ -108,6 +108,7 @@ extension Session {
     /// Continuous tweak of the test tone (knob drag): straight to the engine, one undo step
     /// per gesture via begin/endGesture.
     func setTestSignalLive(_ channelID: UUID, _ signal: TestSignal) {
+        liveLAN?.endForUnsupportedRuntime("Test signal")
         project.update(channelID) { $0.testSignal = signal }
         showReadout(channelID, "Test Signal", String(format: "%.0f Hz · ", signal.frequencyHz) + PanReadout.decibels(signal.levelDecibels))
         if let node = engine.uiSnapshot?.channel(channelID) {

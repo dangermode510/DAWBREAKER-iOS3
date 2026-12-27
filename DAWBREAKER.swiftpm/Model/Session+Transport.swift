@@ -84,6 +84,8 @@ extension Session {
     /// Cycle off it resumes where it paused. A take's count-in position is left alone.
     func play(fromBeat insertion: Double? = nil) {
         if waitsForExport("PLAYBACK") { return }
+        let liveBeat = insertion ?? (playheadBeats >= project.songEndBeats ? 0 : playheadBeats)
+        if liveLAN?.routeTransport(playing: true, beat: liveBeat) == true { return }
         marqueeInsertionBeat = nil
         engine.ensureRunning()
         engine.refreshPluginLatencies()
@@ -105,6 +107,7 @@ extension Session {
     }
 
     func locate(beats: Double) {
+        if liveLAN?.routeTransport(playing: isTransportPlaying, beat: beats) == true { return }
         marqueeInsertionBeat = nil
         engine.post(.locate(beats: max(0, beats)))
     }
@@ -118,17 +121,23 @@ extension Session {
     }
 
     /// The playhead drag is over.
-    func endScrub() { playheadScrub.release() }
+    func endScrub() {
+        let beat = playheadScrub.dragging
+        playheadScrub.release()
+        if let beat { _ = liveLAN?.routeTransport(playing: isTransportPlaying, beat: beat) }
+    }
 
     /// External MIDI Clock: Start or Continue came in. The engine starts the song on the clock's
     /// first tick (where the clock says, nothing to locate here); the screen shows it playing.
     func followExternalStart() {
         if waitsForExport("PLAYBACK") { return }
+        liveLAN?.endForUnsupportedRuntime("External clock")
         engine.ensureRunning()
         noteTransport(true)
     }
 
     func stop() {
+        if liveLAN?.routeTransport(playing: false, beat: playheadBeats) == true { return }
         marqueeInsertionBeat = nil
         engine.post(.stop)
         noteTransport(false)
@@ -142,6 +151,7 @@ extension Session {
         marqueeInsertionBeat = nil
         learnTouched(.command(.goToStart))
         let beats = Session.returnTarget(project.transport)
+        if liveLAN?.routeTransport(playing: isTransportPlaying, beat: beats) == true { return }
         if beats > 0 {
             engine.post(.locate(beats: beats))
         } else {
@@ -171,6 +181,7 @@ extension Session {
     func togglePlay(isPlaying _: Bool) { togglePlay() }
 
     var isTransportPlaying: Bool {
+        if let intent = liveLAN?.playingIntent { return intent }
         if let i = transportIntent, ProcessInfo.processInfo.systemUptime - i.at < 0.5 { return i.playing }
         return engine.publishedTransport.playing
     }

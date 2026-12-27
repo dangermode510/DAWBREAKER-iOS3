@@ -22,6 +22,7 @@ extension Session {
         var s = project.settings
         change(&s)
         guard s != project.settings else { return }
+        liveLAN?.endForUnsupportedRuntime("Project settings")
         project.settings = s
         settingsVersion += 1
         applySettingsToEngine()
@@ -40,6 +41,7 @@ extension Session {
         var a = t.articulation ?? TrackArticulation()
         change(&a)
         guard a != t.articulation else { return }
+        liveLAN?.endForUnsupportedRuntime("Articulation")
         project.update(trackID) { $0.articulation = a }
         engine.apply(project)
         structureVersion += 1

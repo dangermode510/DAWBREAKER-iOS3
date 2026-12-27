@@ -24,6 +24,7 @@ extension Session {
         gestureBefore = nil
         if before != project { history.push(before, label: label) }
         finishModulationPick()          // a CONNECT pick waits for the touch to end
+        liveLAN?.gestureEnded()
     }
 
     /// A one-finger edit that turned into a two-finger scroll or zoom (the piano roll): put the
@@ -46,6 +47,7 @@ extension Session {
         if phase == .began { beginGesture() }
         if let first = changes.first { learnTouched(.parameter(instance: instance, id: first.0), instance: instance) }
         let before = project
+        defer { if before != project { liveLAN?.otherSoundControlChanged(instance: instance) } }
         if let c = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil }),
            let index = c.rack.slot(withInstance: instance)?.index {
             let old = c.rack.slots[index]?.auState
@@ -326,6 +328,7 @@ extension Session {
         } else if let node = engine.uiSnapshot?.slot(instance) {
             engine.post(.parameter(slot: node, id: id, value: stored))
         }
+        liveLAN?.parameterChanged(instance: instance, id: id, value: stored)
     }
 
     private func settleKeyFollow(instance: UUID, _ link: ProjectKeyFollow.Link, before: ParameterValues, after: ParameterValues) {

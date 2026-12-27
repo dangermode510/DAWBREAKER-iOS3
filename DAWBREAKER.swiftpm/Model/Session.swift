@@ -33,6 +33,9 @@ final class Session: ObservableObject {
     /// Referenced clips' files (Model/ClipLocator.swift): the app's one, or a self-test's own.
     var clipLocator: ClipLocator = .shared   // set only by Session and self-tests
     let history = UndoHistory()
+    // Created only when the user opens the LIVE panel. Ordinary sessions have no network work.
+    var liveLAN: LiveLANController?
+    @Published var liveLANWindowOpen = false
     /// Get Started, the one-time guided tour (Model/Session+GetStarted.swift).
     let getStarted = GetStartedGuide()
 
@@ -188,7 +191,12 @@ final class Session: ObservableObject {
     /// keyboard, typing key or pad plays an instrument behind it, and whatever was sounding stops
     /// (Engine/MIDIInput.swift › setNotesBlocked). Set by RootView as the page opens and closes.
     @Published var projectsPageShowing = false {
-        didSet { if projectsPageShowing != oldValue { engine.midiInput.setNotesBlocked(projectsPageShowing) } }
+        didSet {
+            if projectsPageShowing != oldValue {
+                engine.midiInput.setNotesBlocked(projectsPageShowing)
+                if projectsPageShowing { liveLAN?.beforeStartingAnotherProject() }
+            }
+        }
     }
     /// A sound dropped on the track headers: Sample to Keyboard / Cancel (Model/HeaderDrop.swift).
     @Published var sampleDropChoice: SampleDropChoice? = nil
@@ -853,6 +861,7 @@ final class Session: ObservableObject {
         syncImmersive()
         rebuildLives()
         structureVersion += 1
+        liveLAN?.projectCommitted()
     }
 
     /// `bringWindows` false: clips picked together across tracks move the focus and put every
