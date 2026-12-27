@@ -74,3 +74,31 @@ enum LibrarySearchRank {
         return a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
     }
 }
+
+// MARK: - Metadata-only traversal of the app's authorized Library roots
+
+/// Searches all descendants of a selected root, not just the first N entries or open folders.
+/// The caller holds its security scope. Never follows symlinks or reads file contents.
+enum LibrarySearchFiles {
+    static func walk(_ root: URL, cancelled: @escaping () -> Bool, visit: (URL, Bool) -> Void) {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
+        guard !cancelled(), let walker = FileManager.default.enumerator(
+            at: root, includingPropertiesForKeys: keys,
+            options: [.skipsHiddenFiles, .skipsPackageDescendants],
+            errorHandler: { _, _ in !cancelled() }
+        ) else { return }
+        for case let url as URL in walker {
+            guard !cancelled() else { return }
+            guard let values = try? url.resourceValues(forKeys: Set(keys)) else { continue }
+            if values.isSymbolicLink == true { walker.skipDescendants(); continue }
+            visit(url, values.isDirectory == true)
+        }
+    }
+
+    /// Stable root-relative path, including the file extension. Never matches a sibling root.
+    static func relative(_ url: URL, to root: URL) -> String {
+        let path = url.standardizedFileURL.path, base = root.standardizedFileURL.path
+        let prefix = base.hasSuffix("/") ? base : base + "/"
+        return path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : url.lastPathComponent
+    }
+}
