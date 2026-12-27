@@ -1,0 +1,26 @@
+name: Master Pitch regression
+on:
+  push:
+    branches: [master-pitch-control]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  master-pitch:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - run: sh tools/masterpitch/check.sh
+      - run: sh tools/qsregionstretch/check.sh
+      - run: sh tools/trackplayback/check.sh
+      - run: sh tools/clipmenu/check.sh
+      - run: sh tools/flex/check.sh
+      - run: sh tools/templates/check.sh
+      - run: sh tools/uicalls/check.sh
+      - run: |
+          git diff --name-only HEAD~1 HEAD -- '*.swift' | while IFS= read -r file; do
+            if [ -f "$file" ]; then swiftc -frontend -parse "$file"; fi
+          done
