@@ -99,6 +99,60 @@ extension SelfTest {
         check(!hits.isEmpty && hits.allSatisfy { $0 > 200 && $0 < 800 },
               "R PRISM TOOLS: collisions must show only where both are loud together")
 
+        check(!PrismCollision.mask(Array(repeating: -120, count: 32), Array(repeating: -120, count: 32)).contains(true),
+              "R PRISM TOOLS: two silent spectra never collide")
+        check(!PrismCollision.mask([-80, -20, .nan], [-80, -60, -20]).contains(true),
+              "R PRISM TOOLS: silent, dissimilar and nonfinite bins never collide")
+        // Tap lifecycle: different instances retain only their own PRE and POST samples.
+        let tapA = PrismAnalyzerTap(), tapB = PrismAnalyzerTap()
+        let preA = Array(repeating: Float(0.4), count: 32), postA = Array(repeating: Float(0.2), count: 32)
+        let preB = Array(repeating: Float(-0.1), count: 32), postB = Array(repeating: Float(-0.6), count: 32)
+        func push(_ tap: PrismAnalyzerTap, _ before: [Float], _ after: [Float]) {
+            before.withUnsafeBufferPointer { a in after.withUnsafeBufferPointer { b in
+                tap.push(preL: a.baseAddress!, preR: a.baseAddress!, postL: b.baseAddress!, postR: b.baseAddress!, keyL: nil, keyR: nil, frames: 32)
+            }}
+        }
+        func read(_ tap: PrismAnalyzerTap) -> (UInt64, [Float], [Float]) {
+            var before = Array(repeating: Float(0), count: 32), after = before, revision: UInt64 = 0
+            var beforeR = before, afterR = after
+            before.withUnsafeMutableBufferPointer { a in beforeR.withUnsafeMutableBufferPointer { b in
+                after.withUnsafeMutableBufferPointer { c in afterR.withUnsafeMutableBufferPointer { d in
+                    _ = tap.copy(preL: a.baseAddress!, preR: b.baseAddress!, postL: c.baseAddress!, postR: d.baseAddress!, count: 32, revision: &revision)
+                }}
+            }}
+            return (revision, before, after)
+        }
+        push(tapA, preA, postA)
+        check(!tapA.hasWatchers() && read(tapA).0 == 0, "R PRISM TAP: hidden analyzer skips writes")
+        // Real stereo histories do not sum opposite-polarity waveforms into silence.
+        let neg = preA.map { -$0 }
+        tapA.startWatching()
+        preA.withUnsafeBufferPointer { a in neg.withUnsafeBufferPointer { b in
+            tapA.push(preL: a.baseAddress!, preR: b.baseAddress!, postL: a.baseAddress!, postR: b.baseAddress!, keyL: nil, keyR: nil, frames: 32)
+        }}
+        var antiPreL = preA, antiPreR = preA, antiPostL = preA, antiPostR = preA, producedAt: UInt64 = 0
+        antiPreL.withUnsafeMutableBufferPointer { p in antiPreR.withUnsafeMutableBufferPointer { q in
+            antiPostL.withUnsafeMutableBufferPointer { r in antiPostR.withUnsafeMutableBufferPointer { t in
+                _ = tapA.copy(preL: p.baseAddress!, preR: q.baseAddress!, postL: r.baseAddress!, postR: t.baseAddress!, count: 32, publishedAt: &producedAt)
+            }}
+        }}
+        check(antiPreL == preA && antiPreR == neg && antiPostL == preA && antiPostR == neg && producedAt > 0 && producedAt <= DispatchTime.now().uptimeNanoseconds,
+              "R PRISM TAP: anti-phase PRE/POST channels remain distinct with actual producer timestamp")
+        tapA.stopWatching()
+
+        tapA.startWatching(); tapA.startWatching(); tapB.startWatching()
+        push(tapA, preA, postA); push(tapB, preB, postB)
+        let ra = read(tapA), rb = read(tapB)
+        check(ra.0 == 1 && ra.1 == preA && ra.2 == postA && rb.0 == 1 && rb.1 == preB && rb.2 == postB,
+              "R PRISM TAP: distinct slots have independent real PRE and POST buffers")
+        tapA.stopWatching(); push(tapA, preA, postA)
+        check(tapA.hasWatchers() && read(tapA).0 == 2, "R PRISM TAP: closing one of two readers does not stop the other")
+        tapA.stopWatching(); push(tapA, preB, postB)
+        check(!tapA.hasWatchers() && read(tapA).0 == 2 && tapB.hasWatchers(), "R PRISM TAP: closed slot stops receiving new samples")
+        tapA.startWatching()
+        check(read(tapA).0 == 0 && read(tapA).1.allSatisfy { $0 == 0 }, "R PRISM TAP: reopening cannot show stale spectrum")
+        tapA.stopWatching(); tapB.stopWatching()
+
         // SKETCH: a drawn line from 100 Hz at +6 to 1 kHz at −6.
         let sketch = PrismSketch.target([(1000, -6), (100, 6), (316.2, 0)])
         let at316 = sketch[fs.firstIndex { $0 >= 316 } ?? 0], below = sketch[0], above = sketch[fs.count - 1]

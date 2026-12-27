@@ -985,6 +985,7 @@ do {
     let post = feedP.spectrum.db.map { $0 + 6 }
     var liveReading = PrismFaceReading(pre: post, post: post, moves: [Double](repeating: 0, count: 24), peak: -9, held: -6,
                                     detectorLevels: [-120, -16] + [Double](repeating: -120, count: 22))
+    var collisionMask = [Bool](repeating: false, count: PrismFace.points)
     let maths = PrismFaceMaths(eqRanges: [3, 6, 12, 24, 30, 36], analyzerBottoms: [-60, -90, -120], band: { slot, extra, hz in
         let n = slot + 1, f = p.value("prismeq.\(n).freq"), q = p.value("prismeq.\(n).q"), g = p.value("prismeq.\(n).gain") + extra
         switch Int(p.value("prismeq.\(n).shape")) {
@@ -994,7 +995,7 @@ do {
         case 2: return hz.map { biquadDB(6, f, q, g, $0) }
         default: return hz.map { biquadDB(2, f, q, g, $0) }
         }
-    }, live: { liveReading })
+    }, live: { liveReading }, collisions: { collisionMask })
     let d = PrismFace(maths: maths), e = NativeFaceEngine(design: d)
     e.reduceMotion = true
     var time = 0.0
@@ -1076,8 +1077,20 @@ do {
           dip[bin - 1] == baselineGold[bin - 1] && dip[bin + 1] == baselineGold[bin + 1] &&
           e.nodes.map(\.at) == staticNodes,
           "PRISM EQ: measured spectral resonance creates exactly its localized cut in the gold response, no node jitter")
+    // The workspace's measured collision mask changes only the overlay, not node positions.
+    collisionMask[bin] = true
+    let collisionInk = FaceInk.rgb(246, 48, 46).alpha(0.22)
+    let marked = e.scene(face, p)
+    check(marked.shapes.layers.contains { $0.paint == collisionInk && !$0.rects.isEmpty } &&
+          gold(marked) == dip && e.nodes.map(\.at) == staticNodes,
+          "PRISM EQ: collision highlight is localized and leaves the actual EQ and its editable nodes unchanged")
     e.slotOn = false
-    check(gold(e.scene(face, p)) == staticGold, "PRISM EQ: bypass suppresses stale dynamic/spectral display movement")
+    let bypassed = e.scene(face, p)
+    let bypassLine = bypassed.shapes.layers.first { $0.paint == FaceTone.ink3 && ($0.lines.first?.count ?? 0) == 150 }?.lines.first
+    check(gold(bypassed).isEmpty && bypassLine?.allSatisfy { abs($0.y - plot.midY) < 0.001 } == true &&
+          trace(bypassed) == nil && !bypassed.shapes.layers.contains { $0.paint == collisionInk },
+          "PRISM EQ: bypass is flat at unity with no stale analyzer, dynamic movement, or collision overlay")
+    collisionMask[bin] = false
     e.slotOn = true
     liveReading.spectralMove = [Double](repeating: 0, count: PrismFace.points)
     check(gold(e.scene(face, p)) == baselineGold, "PRISM EQ: no spectral movement restores baseline despite stale peak readback")
