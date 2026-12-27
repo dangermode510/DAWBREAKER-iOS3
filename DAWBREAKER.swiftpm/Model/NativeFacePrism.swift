@@ -12,9 +12,8 @@ import Foundation
 // away. The picked band's card sits under the graph: Frequency, Gain (Slope on a cut) and Q
 // rings, Dynamic and Spectral switches and the stereo placement; with Dynamic or Spectral on it
 // widens to the left with Threshold (a live detector meter and slider), Range, Attack and
-// Release, and, for Spectral, the density slider. The options key lists the EQ's own settings
-// (phase, character, analyzer, display range, auto gain…) and the picked band's detector
-// settings. The meter opens the Output card (output gain, gain scale, pan, polarity, auto gain).
+// Release, and, for Spectral, the density slider. The footer offers direct dropdowns for the EQ-wide and picked-band settings,
+// and a centered Instances tab opens the project's PRISM EQ overview. The meter opens the Output card (output gain, gain scale, pan, polarity, auto gain).
 //
 // Values come through `FaceParams` under PRISM EQ's ids (prismeq.<band>.freq; the face-only ones in
 // Stock/PrismEQStock.swift, `PrismFaceSpecs`). The curves are the plug-in's own sums and the
@@ -126,13 +125,39 @@ final class PrismFace: FaceDesign {
                        listen: id("solo"), accent: Self.ink(b), remove: true, side: side)
     }
 
+    /// All of the former Settings submenu's choices, now surfaced directly in the footer.
+    /// Keep the IDs here so the footer and regression tests share the same vocabulary.
+    static let leadingSettings = ["prismeq.phase", "prismeq.resol", "prismeq.char", "prismeq.analyzer", "prismeq.analyzerrange"]
+    static let trailingSettings = ["prismeq.view", "prismeq.autogain", "prismeq.gainq", "prismeq.invert"]
+
+    static func bandSettings(_ band: Int?, shape: Int?) -> [String] {
+        guard let b = band, (0..<bands).contains(b), let shape, hasGain(shape) else { return [] }
+        return ["key", "auto", "free", "tilt", "reson"].map { id(b, $0) }
+    }
+
     func settings(_ hud: Int?, _ p: FaceParams) -> [String] {
-        var out = ["prismeq.phase", "prismeq.resol", "prismeq.char", "prismeq.analyzer", "prismeq.analyzerrange", "prismeq.view",
-                   "prismeq.autogain", "prismeq.gainq", "prismeq.invert"]
-        if let b = hud, b < Self.bands, Self.hasGain(Int(p.value(Self.id(b, "shape")).rounded())) {
-            out += ["key", "auto", "free", "tilt", "reson"].map { Self.id(b, $0) }
+        let shape = hud.flatMap { (0..<Self.bands).contains($0) ? Int(p.value(Self.id($0, "shape")).rounded()) : nil }
+        return Self.leadingSettings + Self.trailingSettings + Self.bandSettings(hud, shape: shape)
+    }
+
+    /// A filter response glyph in unit coordinates (Y grows down). This vocabulary follows
+    /// PrismShape's stable parameter order; the HUD and dropdown use exactly the same paths.
+    static func shapeGlyph(_ shape: Int, in rect: CGRect) -> [CGPoint] {
+        let pairs: [(CGFloat, CGFloat)]
+        switch shape {
+        case 0: pairs = [(0,0.72),(0.15,0.72),(0.27,0.61),(0.42,0.24),(0.5,0.15),(0.58,0.24),(0.73,0.61),(0.85,0.72),(1,0.72)] // Bell
+        case 1: pairs = [(0,0.15),(0.25,0.15),(0.4,0.24),(0.6,0.63),(0.75,0.72),(1,0.72)] // Low shelf
+        case 2: pairs = [(0,0.72),(0.25,0.72),(0.4,0.63),(0.6,0.24),(0.75,0.15),(1,0.15)] // High shelf
+        case 3: pairs = [(0,0.96),(0.16,0.87),(0.34,0.56),(0.5,0.27),(0.65,0.18),(1,0.18)] // Low cut
+        case 4: pairs = [(0,0.18),(0.35,0.18),(0.5,0.27),(0.66,0.56),(0.84,0.87),(1,0.96)] // High cut
+        case 5: pairs = [(0,0.18),(0.3,0.18),(0.42,0.42),(0.5,0.96),(0.58,0.42),(0.7,0.18),(1,0.18)] // Notch
+        case 6: pairs = [(0,0.96),(0.17,0.82),(0.33,0.38),(0.42,0.18),(0.58,0.18),(0.67,0.38),(0.83,0.82),(1,0.96)] // Band pass
+        case 7: pairs = [(0,0.85),(0.23,0.85),(0.38,0.69),(0.62,0.31),(0.77,0.15),(1,0.15)] // Tilt shelf
+        case 8: pairs = [(0,0.87),(1,0.13)] // Flat tilt
+        case 9: pairs = [(0,0.5),(1,0.5)] // All pass: flat magnitude
+        default: return []
         }
-        return out
+        return pairs.map { CGPoint(x: rect.minX + $0.0 * rect.width, y: rect.minY + $0.1 * rect.height) }
     }
 
     // MARK: The graph
