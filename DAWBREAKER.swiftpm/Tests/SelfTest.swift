@@ -1645,10 +1645,10 @@ enum SelfTest {
               && s.audioEditorCmdTool == .fade, "R TOOLS: picking Pointer in the ⌥ pie must keep the audio editor's ⌘ tool")
         s.toolBubble = Session.ToolBubble(window: .tracks, point: .zero, touch: false)
         s.tracksCmdTool = .scissors
-        s.pickTool(.pointer)
+        s.pickTool(.marquee)
         s.setCmdHeld(true)
-        check(s.tracksCmdTool == .scissors && s.activeTool(.tracks) == .scissors,
-              "R TOOLS: picking Pointer in the ⌥ pie must never leave ⌘ with nothing to switch to")
+        check(s.tracksCmdTool == .marquee && s.activeTool(.tracks) == .marquee && s.toolBubble == nil,
+              "R MARQUEE: picking the new top secondary slice assigns Marquee and closes the pie")
         s.setCmdHeld(false)
         check(AudioEditorTool.allCases.allSatisfy { AudioEditorTool($0.editTool) == $0 }, "R TOOLS: every audio editor tool must have its pie slice")
         // ⌘ always gives the secondary tool, whatever the main tool (2026-11-24): slicing with ⌘
