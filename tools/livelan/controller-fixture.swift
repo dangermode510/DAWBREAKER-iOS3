@@ -163,7 +163,7 @@ final class Session {
         if let base = liveEditBase { project = base; liveEditBase = nil }
     }
 }
-final class LiveLANLink {
+final class LiveLANLink: LiveLink {
     struct Room: Identifiable { var id: UUID }
     var onRooms: ([Room]) -> Void = { _ in }
     var onConnection: (Bool) -> Void = { _ in }
@@ -177,6 +177,27 @@ final class LiveLANLink {
     func send(_ message: LiveLANWire) -> Bool { sent.append(message); return true }
 }
 
+final class LiveInternetLink: LiveLink {
+    static var configuredEndpoint: URL? = URL(string: "wss://example.test")
+    static func makeHost(endpoint: URL, room: UUID, access: String) -> (LiveInternetLink, String)? {
+        let next = LiveInternetLink(); next.invitationRoom = room; return (next,"fixture")
+    }
+    static func makeGuest(endpoint: URL, invite: String) throws -> LiveInternetLink { LiveInternetLink() }
+    var invitationRoom = UUID()
+    var comparisonFingerprint = "fixture"
+    var onConnection: (Bool) -> Void = { _ in }
+    var onMessage: (LiveLANWire) -> Void = { _ in }
+    var onError: (String) -> Void = { _ in }
+    var onApproval: (String?, Data?) -> Void = { _,_ in }
+    var onStatus: (String) -> Void = { _ in }
+    var onEnded: (String) -> Void = { _ in }
+    var sent: [LiveLANWire] = []
+    func connect() {}
+    func approve(_ digest: Data) {}
+    func reject(_ digest: Data) {}
+    func send(_ wire: LiveLANWire) -> Bool { sent.append(wire); return true }
+    func close() {}
+}
 extension LiveLANController {
     static func runControllerChecks(_ check: (Bool, String) -> Void) {
         func fixtureClip(_ start: Double, pitch: Int) -> LiveLANClip {
@@ -283,6 +304,51 @@ extension LiveLANController {
         let undoZ = guestSession.history.undo(current: guestSession.project)
         check(undoZ?.track(manifest.track)?.regionFixture(z.id) == nil, "Acknowledged Z still has local undo")
         check(undoZ?.track(manifest.track)?.regionFixture(x.id)?.notes.first?.pitch == 64, "Undo Z keeps canonical peer X")
+        // Internet controller gates host mutations until exact authenticated ready revision.
+        let inetSession = Session(), inet = LiveLANController(session: inetSession)
+        inetSession.liveLAN = inet; inet.hostInternet(access: "fixture")
+        if let link = inet.link as? LiveInternetLink, let room = inet.roomID {
+            inet.gain = 3; inet.queuedGain = 3
+            link.onConnection(true)
+            check(inet.state.gain==3 && inet.queuedGain==nil && !(link.sent.contains{if case .event = $0{return true};return false}),
+                  "Queued offline host knob is folded into first snapshot without pre-ready event")
+            let initialRevision = inet.state.revision
+            check(inet.connected && !inet.peerReady && !inet.state.transport.playing,"Internet reconnect publishes stopped snapshot before readiness")
+            link.onMessage(.request(.init(room:room,sequence:1,operation:.gain(7))))
+            check(inet.state.revision == initialRevision && inet.state.gain != 7,"Internet pre-ready mutation rejected")
+            link.onMessage(.syncReady(room:room,revision:initialRevision+1,watermark:0,syncID:inet.syncID!,maxRTT:0.1,jitter:0.05,qualityValid:true))
+            check(!inet.peerReady,"Internet mismatched ready revision rejected")
+            let token = inet.syncID!
+            link.onMessage(.syncReady(room:room,revision:initialRevision,watermark:0,syncID:UUID(),maxRTT:0.1,jitter:0.05,qualityValid:true))
+            check(!inet.peerReady,"Old Internet sync generation rejected")
+            link.onMessage(.syncReady(room:room,revision:initialRevision,watermark:1,syncID:token,maxRTT:0.1,jitter:0.05,qualityValid:true))
+            check(!inet.peerReady,"Wrong guest watermark rejected")
+            link.onMessage(.syncReady(room:room,revision:initialRevision,watermark:0,syncID:token,maxRTT:0.1,jitter:0.05,qualityValid:true))
+            check(inet.peerReady && !inet.timingDegraded,"Internet exact ready revision and timing accepted")
+            link.onMessage(.request(.init(room:room,sequence:1,operation:.gain(7))))
+            check(inet.state.gain == 7,"Internet authorized mutation reaches authority")
+            inet.leave()
+            link.onConnection(true)
+            link.onMessage(.request(.init(room:room,sequence:2,operation:.gain(9))))
+            check(inet.role == nil && !inet.connected,"Retired link callbacks cannot mutate fresh Session")
+        } else { check(false,"Internet controller fixture establishes link") }
+        let syncSession = Session(), syncGuest = LiveLANController(session: syncSession)
+        syncSession.liveLAN = syncGuest
+        syncGuest.internet = true; syncGuest.role = .guest; syncGuest.expectedRoom = manifest.room
+        let guestLink = LiveInternetLink()
+        syncGuest.bindLink(guestLink); guestLink.onConnection(true)
+        let challenge = UUID()
+        guestLink.onMessage(.internetSnapshot(manifest:manifest,state:initialState,guestWatermark:0,syncID:challenge,reason:nil))
+        check(syncGuest.syncID == challenge && !syncGuest.ready && syncGuest.pingRemaining == 4,
+              "Guest installs exact authenticated snapshot and starts four fresh pings")
+        check(!guestLink.sent.contains { if case .syncReady = $0 { return true }; return false },
+              "Guest cannot signal readiness from unmeasured snapshot")
+        let staleMeasurement = LiveLANClock()
+        syncGuest.measuredClock = staleMeasurement; syncGuest.measurementSyncID = UUID()
+        syncGuest.announceGuestReady(reason:nil)
+        check(!guestLink.sent.contains { if case .syncReady = $0 { return true }; return false },
+              "Cached or wrong-generation clock cannot renew Internet readiness")
+        syncGuest.leave()
         // Sound-affecting Project fields outside the proof cannot remain silently connected.
         guestSession.edit("Test tone") { p in p.update(manifest.track) { $0.testSignal = true } }
         check(guest.role == nil && guestSession.project.track(manifest.track)?.testSignal == true, "Unsupported signal ends proof and keeps local edit")

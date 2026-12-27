@@ -29,7 +29,7 @@ trap 'rm -rf "$work"' EXIT
 } > "$work/controller.swift"
 "$swiftc" -O "$app/Model/LiveLANProtocol.swift" "$work/model.swift" "$work/controller.swift" "$here/main.swift" -o "$work/live"
 "$work/live"
-for f in Model/LiveLANProtocol.swift Model/LiveLANLink.swift Model/Session+LiveLAN.swift \
+for f in Model/LiveLANProtocol.swift Model/LiveLANLink.swift Model/LiveInternetCrypto.swift Model/LiveInternetLink.swift Model/Session+LiveLAN.swift \
     Model/Session.swift Model/Session+Controls.swift Model/Session+PluginControls.swift Model/Session+Transport.swift \
     Model/Session+Files.swift Model/GlobalFXBypass.swift Model/Session+Record.swift Model/Session+Export.swift \
     Model/Session+Settings.swift Model/Session+Sends.swift Stock/MS26/MSAudioEngineHost.swift UI/LiveLANWindow.swift UI/RootView.swift UI/ShellBars.swift; do
