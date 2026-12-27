@@ -66,6 +66,7 @@ struct RegionView: View {
     /// The pointer is over this audio clip (Intelligent Cursor): .fadeIn / .fadeOut = that fade
     /// handle would be pulled, .move = anywhere else on the clip; nil = not hovered.
     @State private var hoverAction: ClipAction? = nil
+    @State private var gainRevealed = false
     @Environment(\.gestureShieldLayer) private var shieldLayer
 
     /// Another selected region is being dragged: how far this one is drawn from where it sits.
@@ -206,12 +207,14 @@ struct RegionView: View {
             .cursorEditorTarget(.tracks, level: session.selectedRegionID == region.id ? CursorLevel.object + 1 : CursorLevel.object,
                                 order: region.startBeats, tie: cursorDrawOrder) { hover($0, lo: lo, height: h) }
             .onDisappear { CursorEngine.shared.leave("clip." + region.id.uuidString) }
+            .onChange(of: isSelected) { selected in if !selected { gainRevealed = false } }
             // Two-finger tap, right-click or two-finger trackpad click: the region menu. Set
             // before the offset so the menu's area sits where the region is drawn (after it, the
             // area stayed at the lane's left edge and the lane's menu opened instead).
             .dawClipContextMenu { RegionMenu(track: track, region: region, onRename: onRename) }
             // Right-click / Control-click on a region that isn't picked selects it first.
             .onDAWContextMenuOpen { _ in
+                if let m = session.tracksMarquee, m.tracks.contains(track.id), m.intersects(region) { return }
                 if !isSelected { session.selectTrackForRegion(track.id); session.selectedRegionID = region.id; session.tracksMarquee = nil }
             }
             // Shift-drag copy: an outline of the copy where it will land, the original stays put
@@ -271,6 +274,11 @@ struct RegionView: View {
                 applyMiddleDrag()
             }
             .simultaneousGesture(SpatialTapGesture(coordinateSpace: .named(TrackLaneView.space)).onEnded { e in
+                if session.activeTool(.tracks) == .marquee {
+                    guard !session.touchScrollActive, !session.touchPinchActive, !PressDown.multiTouched else { return }
+                    session.tapTracksMarquee(atBeat: map.beat(at: e.location.x))
+                    return
+                }
                 if session.activeTool(.tracks) == .eraser {
                     guard !session.touchScrollActive, !session.touchPinchActive, !PressDown.multiTouched else { return }
                     session.deleteRegion(region.id, trackID: track.id)
@@ -586,11 +594,17 @@ struct RegionView: View {
             return ClipPointerRule.action(x: x, y: y, width: width, height: height, view.clipContext, pointer: true, sticky: sticky)
         }
         let a = resolve()
+        // Hovering the lower-left gain area of an isolated/selected audio clip reveals the
+        // existing slider. Keep it out until deselection so crossing to the fader is possible.
+        if region.kind == .audio, isSelected, session.tracksMarquee == nil,
+           x <= min(28, width / 2), y >= height * 0.5, !gainRevealed {
+            gainRevealed = true
+        }
         engine.setClipHover(id, a)
         engine.claim(source, CursorClaim(kind: a.cursor, level: CursorLevel.object, order: region.startBeats, layer: shieldLayer),
                      again: { resolve().cursor }, live: true)
         // The fade handles show on a hovered audio clip; the one under the pointer lights.
-        let hint: ClipAction? = region.kind == .audio && engine.options.contextualActive
+        let hint: ClipAction? = region.kind == .audio && a != .marquee && engine.options.contextualActive
             ? (a.fadeSide != nil ? a : .move) : nil
         if hint != hoverAction { hoverAction = hint }
     }
@@ -598,8 +612,8 @@ struct RegionView: View {
     /// The Clip Gain tool is picked and this audio clip is selected: its volume slider is out.
     private var showsGainSlider: Bool {
         region.kind == .audio && (dragMode == .gain ||
-            (ClipGainSlider.shown(tool: session.activeTool(.tracks), isAudio: true, selected: isSelected)
-             && session.focusedToolWindow == .tracks))   // the audio editor in focus has the clip (R TOOL FOCUS)
+            ((gainRevealed && isSelected || ClipGainSlider.shown(tool: session.activeTool(.tracks), isAudio: true, selected: isSelected))
+             && session.focusedToolWindow == .tracks && session.tracksMarquee == nil))   // the audio editor in focus has the clip (R TOOL FOCUS)
     }
 
     /// The fader has its own hit target above the clip. Only a visible fader follows
@@ -688,12 +702,6 @@ struct RegionView: View {
                 if dragMode == .none {
                     if session.activeTool(.tracks) == .eraser { takenBack = true; return }
                     handMovesAtStart = session.arrangeScroll.handMoves
-                    session.selectTrackForRegion(track.id, bringWindows: session.regionPickBringsWindows(region.id, adding: false))
-                    // A drag picks just the hit clip (or keeps an explicit selection it belongs to): Shift-drag on a
-                    // region that isn't picked copies that region, not the old selection with it.
-                    // A Shift-click (no drag) still adds it to the selection or takes it out.
-                    session.selectRegionForDirectHit(region.id)
-                    dragStartBeat = region.startBeats
                     // Where on the clip the drag began (points from its left edge).
                     let start = CGPoint(x: g.startLocation.x - x, y: g.startLocation.y)
                     // The action is the one the pointer shows here (ClipPointerRule, Model/CursorRules.swift):
@@ -704,66 +712,76 @@ struct RegionView: View {
                     let action = ClipPointerRule.action(x: Double(start.x), y: Double(start.y), width: Double(w), height: Double(height),
                                                         clipContext, pointer: PressDown.kind == .pointer,
                                                         sticky: CursorEngine.shared.stickyClip(region.id))
-                    switch action {
-                    case .erase:
-                        // Tap only. Never turn an eraser drag into a clip move.
-                        takenBack = true
-                        return
-                    case .scissors:
-                        // Hold and slide: the cut line follows the finger on the snap; let go to cut.
-                        dragMode = .scissors
-                        cutPreviewBeat = session.scissorsBeat(beatAtFinger)
-                        return
-                    case .marquee: dragMode = .marquee
-                    case .fadeIn, .fadeOut:
-                        // A fade on a side with a crossfade (the Fade tool, or a finger on the
-                        // drawn fade) resizes the crossfade, so the two clips' fades never disagree.
-                        if let p = Crossfade.active(region, atStart: action == .fadeIn, in: track.regions) {
-                            crossfadePair = (p.left, p.right, Crossfade.junction(p.left, p.right))
+                    if action == .marquee {
+                        // Keep the arrangement's geometry stationary while the range is drawn.
+                        dragMode = .marquee
+                    } else {
+                        session.tracksMarquee = nil
+                        session.selectTrackForRegion(track.id, bringWindows: session.regionPickBringsWindows(region.id, adding: false))
+                        // A drag picks just the hit clip (or keeps an explicit selection it belongs to).
+                        session.selectRegionForDirectHit(region.id)
+                        dragStartBeat = region.startBeats
+                        switch action {
+                        case .erase:
+                            // Tap only. Never turn an eraser drag into a clip move.
+                            takenBack = true
+                            return
+                        case .scissors:
+                            // Hold and slide: the cut line follows the finger on the snap; let go to cut.
+                            dragMode = .scissors
+                            cutPreviewBeat = session.scissorsBeat(beatAtFinger)
+                            return
+                        case .marquee: dragMode = .marquee
+                        case .fadeIn, .fadeOut:
+                            // A fade on a side with a crossfade (the Fade tool, or a finger on the
+                            // drawn fade) resizes the crossfade, so the two clips' fades never disagree.
+                            if let p = Crossfade.active(region, atStart: action == .fadeIn, in: track.regions) {
+                                crossfadePair = (p.left, p.right, Crossfade.junction(p.left, p.right))
+                                dragMode = .crossfade
+                            } else {
+                                dragMode = action == .fadeIn ? .fadeIn : .fadeOut
+                            }
+                        // Where two audio clips meet: the crossfade they share (Model/Crossfades.swift).
+                        case .crossfadeIn, .crossfadeOut:
+                            let pair: (Region, Region)? = action == .crossfadeIn
+                                ? Crossfade.leftPartner(of: region, in: track.regions).map { ($0, region) }
+                                : Crossfade.rightPartner(of: region, in: track.regions).map { (region, $0) }
+                            guard let p = pair else { dragMode = action == .crossfadeIn ? .trimLeft : .trimRight; break }
+                            crossfadePair = (p.0, p.1, Crossfade.junction(p.0, p.1))
                             dragMode = .crossfade
-                        } else {
-                            dragMode = action == .fadeIn ? .fadeIn : .fadeOut
+                        case .loop: dragMode = .loop
+                        // The Clip Gain tool: up raises, down lowers, on every
+                        // selected audio clip when this one is among them.
+                        case .gain:
+                            dragMode = .gain
+                            gainOrigins = session.clipGainOrigins(regionID: region.id, trackID: track.id)
+                        case .trimLeft: dragMode = .trimLeft
+                        case .trimRight: dragMode = .trimRight
+                        // Start / end grabbers with ⌥ (or the Stretch tool): a MIDI clip's notes stretch to
+                        // fit, and an audio clip is time-stretched (Follow Tempo, pitch kept).
+                        case .stretchLeft: dragMode = .stretchLeft; stretchOriginal = region
+                        case .stretchRight: dragMode = .stretchRight; stretchOriginal = region
+                        // The middle moves; with Shift (or ⌥) down it copies. Let go of Shift before the
+                        // drag ends and it is a move again.
+                        case .move: dragMode = .move
+                        case .copy: dragMode = .copy
                         }
-                    // Where two audio clips meet: the crossfade they share (Model/Crossfades.swift).
-                    case .crossfadeIn, .crossfadeOut:
-                        let pair: (Region, Region)? = action == .crossfadeIn
-                            ? Crossfade.leftPartner(of: region, in: track.regions).map { ($0, region) }
-                            : Crossfade.rightPartner(of: region, in: track.regions).map { (region, $0) }
-                        guard let p = pair else { dragMode = action == .crossfadeIn ? .trimLeft : .trimRight; break }
-                        crossfadePair = (p.0, p.1, Crossfade.junction(p.0, p.1))
-                        dragMode = .crossfade
-                    case .loop: dragMode = .loop
-                    // The Clip Gain tool: up raises, down lowers, on every
-                    // selected audio clip when this one is among them.
-                    case .gain:
-                        dragMode = .gain
-                        gainOrigins = session.clipGainOrigins(regionID: region.id, trackID: track.id)
-                    case .trimLeft: dragMode = .trimLeft
-                    case .trimRight: dragMode = .trimRight
-                    // Start / end grabbers with ⌥ (or the Stretch tool): a MIDI clip's notes stretch to
-                    // fit, and an audio clip is time-stretched (Follow Tempo, pitch kept).
-                    case .stretchLeft: dragMode = .stretchLeft; stretchOriginal = region
-                    case .stretchRight: dragMode = .stretchRight; stretchOriginal = region
-                    // The middle moves; with Shift (or ⌥) down it copies. Let go of Shift before the
-                    // drag ends and it is a move again.
-                    case .move: dragMode = .move
-                    case .copy: dragMode = .copy
-                    }
-                    // Part of a multi-selection: moves, copies and trims carry the others along.
-                    // Trims never carry other clips along: a clip's left grabber moves only its own
-                    // left edge and its right grabber only its own right edge, even when the clip
-                    // next to it is selected too (a clip touching it trimmed with it before).
-                    if [.move, .copy].contains(dragMode), let ids = session.groupSelection(containing: region.id) {
-                        group = session.regionOrigins(ids)
-                    }
-                    // A clip on its way up or down is drawn over every other lane (TracksAreaView).
-                    // The grab is kept in song terms, so the lanes can scroll under it at an edge.
-                    if [.move, .copy].contains(dragMode) {
-                        session.gesture.liftedLanes = Set([track.id]).union(group?.values.map(\.track) ?? [])
-                        laneTop = session.laneLayout().first { $0.track.id == track.id }?.top ?? 0
-                        let box = session.arrangeScroll
-                        edgeDrag = ClipEdgeDrag(finger: lanesFinger(g.startLocation), beats: box.beats, y: box.y,
-                                                pointsPerBeat: box.pointsPerBeat)
+                        // Part of a multi-selection: moves, copies and trims carry the others along.
+                        // Trims never carry other clips along: a clip's left grabber moves only its own
+                        // left edge and its right grabber only its own right edge, even when the clip
+                        // next to it is selected too (a clip touching it trimmed with it before).
+                        if [.move, .copy].contains(dragMode), let ids = session.groupSelection(containing: region.id) {
+                            group = session.regionOrigins(ids)
+                        }
+                        // A clip on its way up or down is drawn over every other lane (TracksAreaView).
+                        // The grab is kept in song terms, so the lanes can scroll under it at an edge.
+                        if [.move, .copy].contains(dragMode) {
+                            session.gesture.liftedLanes = Set([track.id]).union(group?.values.map(\.track) ?? [])
+                            laneTop = session.laneLayout().first { $0.track.id == track.id }?.top ?? 0
+                            let box = session.arrangeScroll
+                            edgeDrag = ClipEdgeDrag(finger: lanesFinger(g.startLocation), beats: box.beats, y: box.y,
+                                                    pointsPerBeat: box.pointsPerBeat)
+                        }
                     }
                 }
                 if dragMode == .move || dragMode == .copy { followCopyKey() }
@@ -860,7 +878,11 @@ struct RegionView: View {
                     session.setFade(region.id, trackID: track.id, fadeIn: session.snapBeat(beatAtFinger) - region.startBeats, commit: true)
                 case .fadeOut:
                     session.setFade(region.id, trackID: track.id, fadeOut: region.endBeats - session.snapBeat(beatAtFinger), commit: true)
-                case .marquee: RubberBandDrag.ended(session)
+                case .marquee:
+                    let top = CGFloat(session.laneLayout().first { $0.track.id == track.id }?.top ?? 0)
+                    RubberBandDrag.finishMarquee(session, lane: track.id,
+                        start: CGPoint(x: g.startLocation.x, y: g.startLocation.y + top),
+                        at: CGPoint(x: g.location.x, y: g.location.y + top))
                 case .gain:
                     session.setClipGain(gainOrigins, delta: ClipGain.delta(dy: Double(g.translation.height), fine: session.shiftHeld),
                                         anchor: region.id, commit: true)

@@ -327,18 +327,90 @@ extension Session {
 
     // MARK: Region tools: copy, split, fade, rename, mute, delete
 
-    /// Double-click in a Marquee selection (Tracks area): cut the regions under it at both
-    /// edges, so the section becomes its own region(s), and select the section's region.
-    func isolateMarquee(_ m: MarqueeRange) {
-        guard m.end > m.start else { return }
-        let cuts = m.tracks.map { ($0, zeroCrossingCut(m.start, trackID: $0), zeroCrossingCut(m.end, trackID: $0)) }
-        edit("Split at selection") { p in
-            for (id, a, b) in cuts { p.update(id) { t in t.split(at: a); t.split(at: b) } }
+    /// Start a range without retaining an unrelated clip, automation point or mixer slot.
+    func beginTracksMarquee() {
+        setKeyFocus(.tracks)
+        selectedRegionID = nil
+        selectedRegionIDs = []
+        selectedAutomationPoints = []
+        pluginSlotFocus = nil
+        marqueeInsertionBeat = nil
+    }
+
+    /// One unsnapped click places the insertion/playhead at the precise location.
+    func tapTracksMarquee(atBeat beat: Double) {
+        beginTracksMarquee()
+        tracksMarquee = nil
+        let b = max(0, beat)
+        locate(beats: b)
+        marqueeInsertionBeat = b
+    }
+
+    private enum MarqueeEdit { case split, delete, gain(Double) }
+
+    /// Cmd-C or the region menu: separate the selected audio, without touching the clipboard.
+    func isolateMarquee(_ m: MarqueeRange) { editTracksMarquee(m, operation: .split) }
+
+    /// Delete removes ONLY audio inside the selected lanes and beats; no ripple.
+    func deleteMarquee(_ m: MarqueeRange) { editTracksMarquee(m, operation: .delete) }
+
+    /// Ctrl-Shift-Up/Down: isolate a highlighted section and change its gain in the same undo
+    /// step. Subsequent presses change the newly selected audio clips, using their real gain.
+    func stepTracksClipGain(by delta: Double) {
+        guard keyFocus == .tracks else { return }
+        if let m = tracksMarquee {
+            editTracksMarquee(m, operation: .gain(delta))
+            return
         }
-        if let first = m.tracks.first, let r = project.track(first)?.regions.first(where: { abs($0.startBeats - m.start) < 1e-6 }) {
-            selectedRegionID = r.id
+        let ids = selectedRegionIDs.union(selectedRegionID.map { [$0] } ?? [])
+        let origins = regionOrigins(ids).filter { $0.value.region.kind == .audio }
+            .mapValues { (track: $0.track, decibels: $0.region.gainDecibels) }
+        guard let anchor = selectedRegionID.flatMap({ origins[$0] == nil ? nil : $0 }) ?? origins.keys.first else { return }
+        setClipGain(origins, delta: delta, anchor: anchor, commit: true)
+    }
+
+    private func editTracksMarquee(_ m: MarqueeRange, operation: MarqueeEdit) {
+        guard m.isValid else { flash("SELECT A TIME RANGE"); return }
+        var replacements: [UUID: [Region]] = [:]
+        var picked: [UUID] = []
+        var hitCount = 0
+        for id in m.tracks {
+            guard let t = project.track(id) else { continue }
+            var out: [Region] = []
+            var changed = false
+            for r in t.regions {
+                guard let parts = m.partition(r) else { out.append(r); continue }
+                if t.frozenClipID != nil { flash("UNFREEZE THE TRACK BEFORE EDITING AUDIO"); return }
+                hitCount += 1
+                if let before = parts.before { out.append(before) }
+                switch operation {
+                case .delete: break
+                case .split:
+                    out.append(parts.middle); picked.append(parts.middle.id)
+                case .gain(let delta):
+                    var middle = parts.middle
+                    middle.gainDecibels = ClipGain.clamp(middle.gainDecibels + delta)
+                    out.append(middle); picked.append(middle.id)
+                }
+                if let after = parts.after { out.append(after) }
+                changed = true
+            }
+            if changed { replacements[id] = out }
+        }
+        guard hitCount > 0 else { flash("NO AUDIO IN MARQUEE SELECTION"); return }
+        let label: String
+        switch operation {
+        case .split: label = "Split at selection"
+        case .delete: label = "Delete Marquee Selection"
+        case .gain: label = "Clip Gain"
+        }
+        edit(label) { p in
+            for (id, regions) in replacements { p.update(id) { $0.regions = regions } }
         }
         tracksMarquee = nil
+        selectedRegionIDs = Set(picked)
+        selectedRegionID = picked.first
+        flash(label.uppercased())
     }
 
     /// Shift-drag (or ⌥-drag) by the middle with the Pointer: a copy of the region lands where it was dropped; the original stays.

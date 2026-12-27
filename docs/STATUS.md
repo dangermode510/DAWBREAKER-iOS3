@@ -8418,3 +8418,8 @@ Decisions: icon replaces the header's type well (DAWBREAKER's ♫/waveform); bui
 - Every App Store Connect call in `codemagic/scripts/asc.py` now retries network errors, timeouts, HTTP 429 and 5xx up to 5 times. The waits grow 5/10/20/40 s, the timeout is 120 s, and each retry is logged on stderr. If App Store Connect still doesn't answer, the call reports status 0 with a plain message instead of a traceback.
 - `codemagic.yaml` runs the Team ID lookup twice, 30 s apart, before giving up. The failure message now says where to find the Team ID. A pinned `APPLE_TEAM_ID` still skips the lookup.
 - Checked here: the retry path, by calling `asc.call` with a fake connection that times out twice and then answers (returns 200), and one that never answers (returns status 0 after 5 tries). `codemagic.yaml` parses.
+
+
+### Arrangement Marquee
+
+Option pie → Marquee assigns the secondary tool; hold Command to use it. The direct touch pie still offers Pointer to return to ordinary clip selection. Drag across an audio lane (clip or empty space) to select a time range. Command-C separates the highlighted audio at its exact boundaries; without an arrangement range, Command-C is unchanged. Delete/Backspace clears only the range, without ripple. Control-Shift-Up/Down changes clip gain by 1 dB; a highlighted audio span is isolated and adjusted in one undo step. Hover the selected audio clip’s lower-left gain area to reveal its existing slider. Single-click with Marquee places exact insertion/playhead position for Space; normal Cycle behavior is retained after playback begins.

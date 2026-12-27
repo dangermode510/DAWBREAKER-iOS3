@@ -636,8 +636,13 @@ struct TracksAreaView: View {
                                     RubberBandDrag.changed(g, session: session, kind: .box, lane: nil)
                                 }
                                 .onEnded { pressStep in guard pressGate.end(pressStep.startLocation) else { return }; RubberBandDrag.ended(session) })
-                            .simultaneousGesture(TapGesture().onEnded {
-                                session.selectedRegionID = nil; session.tracksMarquee = nil
+                            .simultaneousGesture(SpatialTapGesture().onEnded { e in
+                                if session.activeTool(.tracks) == .marquee {
+                                    guard !session.touchScrollActive, !session.touchPinchActive, !PressDown.multiTouched else { return }
+                                    session.tapTracksMarquee(atBeat: max(0, map.beat(at: e.location.x)))
+                                } else {
+                                    session.selectedRegionID = nil; session.tracksMarquee = nil
+                                }
                             })
                             .onContinuousHover { phase in
                                 if case .active(let p) = phase { session.arrangeMenuBeat = max(0, map.beat(at: p.x)) }

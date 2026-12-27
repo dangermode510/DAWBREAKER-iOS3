@@ -36,6 +36,7 @@ extension Session {
 
     /// A touch in a window, or the window opening: it takes the key focus.
     func setKeyFocus(_ area: KeyFocusArea) {
+        if area != .tracks { marqueeInsertionBeat = nil }
         noteKeys = nil      // a NOTES page keeps the keys only until another window is touched
         if keyFocusPick != area { keyFocusPick = area }
     }

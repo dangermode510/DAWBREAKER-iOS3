@@ -34,6 +34,11 @@ struct TrackLaneView: View {
                 // Nothing pressed = a trackpad / mouse scroll reaching this drag: no box, no region.
                 guard PressDown.isDown || session.activeTool(.tracks) == .pointer else { return }
                 let a = beat(at: g.startLocation.x), b = beat(at: g.location.x)
+                // Keep the admitted range drag even if Command is released before the pointer.
+                if session.laneSelect?.kind == .marquee {
+                    RubberBandDrag.changed(g, session: session, kind: .marquee, lane: track.id)
+                    return
+                }
                 switch session.activeTool(.tracks) {
                 case .pointer:
                     RubberBandDrag.changed(g, session: session, kind: .box, lane: track.id)
@@ -45,24 +50,24 @@ struct TrackLaneView: View {
                 default: break
                 }
             }
-            .onEnded { _ in
-                RubberBandDrag.ended(session)
+            .onEnded { g in
+                if session.laneSelect?.kind == .marquee {
+                    RubberBandDrag.finishMarquee(session, lane: track.id, start: g.startLocation, at: g.location)
+                } else { RubberBandDrag.ended(session) }
                 if let p = pencilPreview { session.addEmptyRegion(trackID: track.id, startBeat: p.0, lengthBeats: p.1 - p.0) }
                 pencilPreview = nil
             }
     }
 
-    /// The Marquee band on this lane: click to play just that section, double-click to split
-    /// the regions at its edges.
+    /// The Marquee band is visual feedback only. A fresh click/drag goes through to the lane
+    /// or clip below, rather than intercepting the next Marquee gesture.
     @ViewBuilder private var marqueeOverlay: some View {
         if let m = session.tracksMarquee, m.tracks.contains(track.id), m.end > m.start {
             Rectangle().fill(Hardware.wash(0.16))
                 .overlay(Rectangle().strokeBorder(Hardware.wash(0.8), lineWidth: 1))
                 .frame(width: CGFloat((m.end - m.start) * pointsPerBeat))
                 .offset(x: CGFloat((m.start - startBeat) * pointsPerBeat))
-                .contentShape(Rectangle())
-                .onTapGesture(count: 2) { session.isolateMarquee(m) }
-                .onTapGesture { session.playRange(m) }
+                .allowsHitTesting(false)
         }
     }
 
@@ -107,6 +112,11 @@ struct TrackLaneView: View {
                 }
                 .dawContextMenu { ArrangementMenu(trackID: track.id) }
                 .simultaneousGesture(SpatialTapGesture().onEnded { e in
+                    if session.activeTool(.tracks) == .marquee {
+                        guard !session.touchScrollActive, !session.touchPinchActive, !PressDown.multiTouched else { return }
+                        session.tapTracksMarquee(atBeat: beat(at: e.location.x))
+                        return
+                    }
                     session.select(track.id); session.selectedRegionID = nil; session.tracksMarquee = nil
                     // Pencil tap on an empty lane: a new one-bar region there.
                     if session.activeTool(.tracks) == .pencil {
@@ -225,7 +235,7 @@ enum RubberBandDrag {
     /// trackpad / mouse scroll (nothing pressed), make it a scroll: no box, selection put back.
     static func changed(_ g: DragGesture.Value, session: Session, kind: LaneSelect.Kind, lane: UUID?) {
         if session.rubberBandCancelled { return }
-        if session.touchScrollActive || !PressDown.isDown {
+        if session.touchScrollActive || session.touchPinchActive || PressDown.multiTouched || !PressDown.isDown {
             cancel(session)
             session.rubberBandCancelled = true
             return
@@ -241,6 +251,7 @@ enum RubberBandDrag {
             s.finger = finger
             session.laneSelect = s
         } else {
+            if kind == .marquee { session.beginTracksMarquee() }
             if kind == .box {
                 let current = session.selectedRegionIDs.isEmpty ? Set(session.selectedRegionID.map { [$0] } ?? []) : session.selectedRegionIDs
                 session.rubberBandBase = session.shiftHeld ? current : []
@@ -289,6 +300,15 @@ enum RubberBandDrag {
         if let base = session.rubberBandBase { session.cancelRubberBand(restoring: base) }
         if session.laneSelect?.kind == .marquee { session.tracksMarquee = nil }
         session.laneSelect = nil
+    }
+
+    /// Use the release location, even if the final move did not deliver onChanged.
+    static func finishMarquee(_ session: Session, lane: UUID, start: CGPoint, at: CGPoint) {
+        if !session.rubberBandCancelled && !session.touchScrollActive && !session.touchPinchActive && !PressDown.multiTouched,
+           session.laneSelect?.kind == .marquee {
+            follow(session, kind: .marquee, lane: lane, start: start, at: at)
+        } else { cancel(session) }
+        ended(session)
     }
 
     static func ended(_ session: Session) {

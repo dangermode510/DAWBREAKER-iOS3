@@ -1520,7 +1520,12 @@ enum SelfTest {
         check(s.activeTool(.tracks) == .pointer && s.activeTool(.pianoRoll) == .pointer && s.activeTool(.audioEditor) == .pointer,
               "R TOOLS: the Pointer must be the default tool")
         s.setCmdHeld(true)
-        check(s.activeTool(.tracks) == .pencil && s.activeTool(.pianoRoll) == .pencil, "R TOOLS: ⌘ held with the Pointer on must give each window its ⌘ alternate")
+        check(s.activeTool(.tracks) == .marquee && s.activeTool(.pianoRoll) == .pencil, "R TOOLS: ⌘ held with the Pointer on must give each window its ⌘ alternate")
+        s.toolBubble = Session.ToolBubble(window: .tracks, point: .zero, touch: false)
+        check(s.toolBubble?.tools.first == .marquee && s.toolBubble?.tools.contains(.pointer) == false,
+              "R MARQUEE: secondary arrangement pie replaces Pointer, primary tool stays unchanged")
+        s.pickTool(.marquee)
+        check(s.tracksTool == .pointer && s.activeTool(.tracks) == .marquee, "R MARQUEE: secondary selection preserves primary Pointer")
         s.toolBubble = Session.ToolBubble(window: .tracks, point: .zero, touch: false)
         s.pickTool(.scissors)
         check(s.tracksTool == .pointer && s.tracksCmdTool == .scissors && s.rollCmdTool == .pencil && s.toolBubble == nil,
@@ -1640,10 +1645,10 @@ enum SelfTest {
               && s.audioEditorCmdTool == .fade, "R TOOLS: picking Pointer in the ⌥ pie must keep the audio editor's ⌘ tool")
         s.toolBubble = Session.ToolBubble(window: .tracks, point: .zero, touch: false)
         s.tracksCmdTool = .scissors
-        s.pickTool(.pointer)
+        s.pickTool(.marquee)
         s.setCmdHeld(true)
-        check(s.tracksCmdTool == .scissors && s.activeTool(.tracks) == .scissors,
-              "R TOOLS: picking Pointer in the ⌥ pie must never leave ⌘ with nothing to switch to")
+        check(s.tracksCmdTool == .marquee && s.activeTool(.tracks) == .marquee && s.toolBubble == nil,
+              "R MARQUEE: picking the new top secondary slice assigns Marquee and closes the pie")
         s.setCmdHeld(false)
         check(AudioEditorTool.allCases.allSatisfy { AudioEditorTool($0.editTool) == $0 }, "R TOOLS: every audio editor tool must have its pie slice")
         // ⌘ always gives the secondary tool, whatever the main tool (2026-11-24): slicing with ⌘
@@ -1751,7 +1756,7 @@ enum SelfTest {
         s.setTool(.pointer, window: .tracks); s.setTool(.pointer, window: .pianoRoll); s.setTool(.pointer, window: .audioEditor)
         s.tracksCmdTool = .pencil; s.rollCmdTool = .pencil
 
-        // Marquee double-click, Option-drag copy, Pencil region, Fade, Scissors on notes.
+        // Marquee separation, Option-drag copy, Pencil region, Fade, Scissors on notes.
         var tt = Track(name: "TT", kind: .audio)
         var tr = Region(kind: .audio, name: "A", startBeats: 0, lengthBeats: 8)
         tr.fadeInBeats = 1; tr.fadeOutBeats = 1
@@ -1760,9 +1765,44 @@ enum SelfTest {
         s.isolateMarquee(MarqueeRange(tracks: [tt.id], start: 2, end: 4))
         let pieces = (s.project.track(tt.id)?.regions ?? []).sorted { $0.startBeats < $1.startBeats }
         check(pieces.map(\.startBeats) == [0, 2, 4] && pieces.map(\.lengthBeats) == [2, 2, 4],
-              "R TOOLS: double-clicking a Marquee must cut the region at both edges (got \(pieces.map(\.startBeats)))")
+              "R MARQUEE: separating a range must cut the region at both edges (got \(pieces.map(\.startBeats)))")
         check(pieces.first?.fadeInBeats == 1 && pieces.first?.fadeOutBeats == 0 && pieces.last?.fadeOutBeats == 1 && pieces.last?.fadeInBeats == 0,
               "R TOOLS: cutting must keep the fade-in on the first piece and the fade-out on the last")
+        // Delete and gain commands run against the actual Session edit/undo funnel, not
+        // just mock geometry. Neither command may shift a following clip or touch another track.
+        let selectedBeforeMarquee = s.project.track(tt.id)?.regions ?? []
+        let following = Region(kind: .audio, name: "Next", startBeats: 24, lengthBeats: 2)
+        var other = Track(name: "Other Marquee track", kind: .audio)
+        let untouched = Region(kind: .audio, name: "Untouched", startBeats: 1, lengthBeats: 5)
+        other.regions = [untouched]
+        s.edit("Self-test Marquee range") { p in
+            p.update(tt.id) { $0.regions.append(following) }
+            p.tracks.append(other)
+        }
+        s.setKeyFocus(.tracks)
+        s.tracksMarquee = MarqueeRange(tracks: [tt.id], start: 0.5, end: 1.5)
+        s.deleteSelection(atBeat: 0)
+        check(s.project.track(tt.id)?.regions.contains(where: { $0.startBeats == 0 && $0.endBeats == 0.5 }) == true &&
+              s.project.track(tt.id)?.regions.contains(where: { $0.startBeats == 1.5 && $0.endBeats == 2 }) == true &&
+              s.project.track(tt.id)?.region(following.id) == following && s.project.track(other.id)?.region(untouched.id) == untouched,
+              "R MARQUEE: Delete clears only the chosen interval, no ripple")
+        s.undo()
+        check(s.project.track(tt.id)?.regions == selectedBeforeMarquee + [following], "R MARQUEE: Delete is one undo step")
+        s.tracksMarquee = MarqueeRange(tracks: [tt.id], start: 2.25, end: 2.75)
+        s.stepTracksClipGain(by: 1)
+        check(s.project.track(tt.id)?.regions.contains(where: { $0.startBeats == 2.25 && $0.endBeats == 2.75 && $0.gainDecibels == 1 }) == true &&
+              s.project.track(tt.id)?.regions.contains(where: { $0.startBeats == 2 && $0.endBeats == 2.25 && $0.gainDecibels == 0 }) == true &&
+              s.project.track(other.id)?.region(untouched.id) == untouched, "R MARQUEE: gain isolates and raises only the range")
+        s.undo()
+        check(s.project.track(tt.id)?.regions == selectedBeforeMarquee + [following], "R MARQUEE: split plus gain is one undo")
+        s.tracksMarquee = MarqueeRange(tracks: [tt.id], start: 10, end: 11)
+        s.deleteSelection(atBeat: 0)
+        check(s.project.track(tt.id)?.regions == selectedBeforeMarquee + [following], "R MARQUEE: empty selection cannot delete a track or clip")
+        s.tracksMarquee = nil
+        s.tapTracksMarquee(atBeat: 2.137)
+        check(s.marqueeInsertionBeat == 2.137 && s.keyFocus == .tracks && s.selectedRegionID == nil, "R MARQUEE: single click retains the exact insertion beat")
+        s.tracksMarquee = nil
+        s.undo()       // remove setup track and following clip, leave original split fixture
         let countBefore = s.project.track(tt.id)?.regions.count ?? 0
         if let first = pieces.first { s.copyRegion(first.id, fromTrack: tt.id, rows: 0, toBeat: 12) }
         check((s.project.track(tt.id)?.regions.count ?? 0) == countBefore + 1 && pieces.first.flatMap { s.project.track(tt.id)?.region($0.id) }?.startBeats == 0,

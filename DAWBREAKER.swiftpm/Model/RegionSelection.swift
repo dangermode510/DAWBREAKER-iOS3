@@ -85,11 +85,13 @@ extension Session {
     /// finger has passed (rows by the lane height).
     /// `y`: the finger, in points from the top of `trackID`'s lane (negative above it).
     func marqueeRange(from trackID: UUID, y: Double, a: Double, b: Double) -> MarqueeRange {
-        let tracks = project.arrangeTracks
-        let i0 = tracks.firstIndex { $0.id == trackID } ?? 0
-        let rows = laneRows(from: trackID, y: y)
-        let lo = max(0, min(i0, i0 + rows)), hi = min(tracks.count - 1, max(i0, i0 + rows))
-        let ids = lo <= hi ? tracks[lo...hi].map(\.id) : [trackID]
+        let lanes = laneLayout()
+        guard let i = lanes.firstIndex(where: { $0.track.id == trackID }) else {
+            return MarqueeRange(tracks: [], start: 0, end: 0)
+        }
+        let point = lanes[i].top + y
+        let j = lanes.lastIndex(where: { $0.top <= point }) ?? 0
+        let ids = lanes[min(i, j)...max(i, j)].map { $0.track.id }
         return MarqueeRange(tracks: ids, start: max(0, snapBeat(min(a, b))), end: snapBeat(max(a, b)))
     }
 

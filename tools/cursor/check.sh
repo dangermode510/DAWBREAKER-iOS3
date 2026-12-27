@@ -21,12 +21,38 @@ trap 'rm -rf "$work"' EXIT
   awk '/^enum ToolWindow /,/^}/' "$app/Model/Regions.swift"
   awk '/^enum AudioEditorTool/,/^}/' "$app/Model/AudioEditing.swift"
   awk '/^extension AudioEditorTool/,/^}/' "$app/Model/AudioEditing.swift"
-  echo "struct Region { var startBeats: Double }"
+  grep '^enum RegionKind' "$app/Model/Regions.swift"
+  awk '/^struct MarqueeRange/,/^}/' "$app/Model/Regions.swift"
+  cat <<'SWIFT'
+struct Region {
+    var id = UUID()
+    var startBeats: Double
+    var lengthBeats = 8.0
+    var offsetBeats = 1.0
+    var kind: RegionKind = .audio
+    var fadeInBeats = 1.0
+    var fadeOutBeats = 1.0
+    var source = UUID()
+    var endBeats: Double { startBeats + lengthBeats }
+}
+SWIFT
 } > "$work/types.swift"
 "$swiftc" -O "$app/Model/CursorRules.swift" "$app/Model/CursorGlyphs.swift" "$app/Model/ClipGain.swift" "$app/Model/GestureShieldRule.swift" \
   "$work/types.swift" "$here/main.swift" -o "$work/cursor"
 "$work/cursor"
 
+# The same entry points as the user: Option pie, Cmd-C, Delete, Ctrl-Shift arrows and Space.
+grep -qF 'touch ? window.pieTools : window.secondaryPieTools' "$app/Model/Session+Tools.swift"
+grep -qF 'if session.keyFocus == .tracks, let m = session.tracksMarquee { session.isolateMarquee(m) }' "$app/UI/Shortcuts.swift"
+grep -qF 'if let m = tracksMarquee { deleteMarquee(m); return }' "$app/Model/Session+Notes.swift"
+grep -qF 'Shortcut(.editing, "Raise Clip Gain", .upArrow, [.control, .shift]' "$app/UI/Shortcuts.swift"
+grep -qF 'Shortcut(.editing, "Lower Clip Gain", .downArrow, [.control, .shift]' "$app/UI/Shortcuts.swift"
+grep -qF 'play(fromBeat: keyFocus == .tracks ? marqueeInsertionBeat : nil)' "$app/Model/Session+Transport.swift"
+grep -qF 'RubberBandDrag.finishMarquee' "$app/UI/TracksRegionView.swift"
+grep -qF 'RubberBandDrag.finishMarquee' "$app/UI/TracksLane.swift"
+grep -qF 'session.tapTracksMarquee(atBeat:' "$app/UI/TracksLane.swift"
+grep -qF 'session.tapTracksMarquee(atBeat:' "$app/UI/TracksRegionView.swift"
+echo "R MARQUEE: arrangement entry points wired"
 # Source rules.
 bad=0
 rule() { if ! eval "$1"; then echo "  FAIL R CURSOR SOURCE: $2"; bad=1; fi; }
@@ -70,11 +96,11 @@ rule 'grep -q "ToolCursor.shared.syncModifiers(event.modifierFlags)" "$tc"' "eve
 rule 'grep -q "syncModifiers(g.modifierFlags)" "$tc"' "every pointer move must read the keys held with it (⌘ never stuck)"
 rule '[ $(grep -c "session.activeTrackTool" "$region") -ge 3 ] && ! grep -q "session.trackTool" "$region"' "a clip press must read the toolbar mode through ⌘ (activeTrackTool)"
 rule 'grep -q "MomentaryToolRule.tool(main: main, secondary: cmdTool(w), cmdHeld: true)" "$app/Model/Session+Tools.swift"' "every window's ⌘ tool must come from MomentaryToolRule"
-rule 'grep -q "if !keep { tracksCmdTool = t }" "$app/Model/Session+Tools.swift" && grep -q "if !keep { rollCmdTool = t }" "$app/Model/Session+Tools.swift" && grep -q "if !keep { audioEditorCmdTool = t }" "$app/Model/Session+Tools.swift"' "picking Pointer in the ⌥ pie must keep every window's ⌘ tool"
+rule 'grep -q "if !keep { tracksCmdTool = t }" "$app/Model/Session+Tools.swift" && grep -q "if !keep { rollCmdTool = t }" "$app/Model/Session+Tools.swift" && grep -q "if !keep { audioEditorCmdTool = t }" "$app/Model/Session+Tools.swift"' "other editors retain secondary assignments when Pointer is picked; Tracks normalizes Pointer to Marquee"
 rule 'grep -q "let next = CmdKeyRule.synced(now: cmdHeld, fromKey: cmdFromKey" "$app/Model/Session+Tools.swift" && grep -q "s.setCmdHeld(next, fromKey: !cmd.isEmpty)" "$app/UI/ToolCursor.swift" && grep -q "ToolCursor.shared.syncModifiers(mods)" "$app/Editors/RollWheelTake.swift"' "a pointer move may release only a ⌘ hold seen in flags, never one from a real key-down; the wheel reads its own keys"
 app_swift="$app/DAWBREAKERApp.swift"; kh="$app/UI/KeyHost.swift"
 rule 'grep -q "CmdKeyWatch.observe(event)" "$app_swift"' "every app event must pass the ⌘ watcher (sendEvent), whoever has the keyboard"
-rule '[ $(grep -c "CmdKeyWatch.observe(event)" "$app_swift") -eq 1 ] && awk "/func dawbreakerSendEvent/,/^    }/" "$app_swift" | grep -B1 "CommandQGuard.take(event)" | grep -q "CmdKeyWatch.observe"' "the ⌘ watcher must see the event before anything can swallow it"
+rule '[ $(grep -c "CmdKeyWatch.observe(event)" "$app_swift") -eq 1 ] && awk "/func dawbreakerSendEvent/,/^    }/" "$app_swift" | awk "/CmdKeyWatch.observe/{watch=NR} /CommandQGuard.take/{stop=NR} END {exit !(watch && stop && watch < stop)}"' "the ⌘ watcher must see the event before anything can swallow it"
 rule 'grep -q "if !cancelled { session?.setCmdHeld(down) }" "$kh"' "a cancelled ⌘ press (focus moved, system overlay) must never release ⌘"
 rule 'grep -q "keysUp(presses, with: event, cancelled: true)" "$kh"' "pressesCancelled must go through the cancel path"
 rule 'grep -q "guard keyboardReportsCommand, let k = GCKeyboard" "$tc"' "the keyboard's ⌘ state is trusted only once it has reported ⌘"

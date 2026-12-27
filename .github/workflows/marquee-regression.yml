@@ -1,0 +1,24 @@
+name: Marquee editing regression
+on:
+  push:
+    branches: [arrangement-marquee-tool]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  marquee:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - run: sh tools/cursor/check.sh
+      - run: sh tools/clipgain/check.sh
+      - run: sh tools/shortcuts/check.sh
+      - run: sh tools/uicalls/check.sh
+      - shell: bash
+        run: |
+          for f in DAWBREAKER.swiftpm/Model/{CursorRules,RegionSelection,Regions,SelectionLinks,Session+KeyFocus,Session+Notes,Session+Regions,Session+Tools,Session+Transport,Session}.swift DAWBREAKER.swiftpm/UI/{Shortcuts,TracksAreaView,TracksLane,TracksRegionView}.swift DAWBREAKER.swiftpm/Tests/SelfTest.swift; do
+            swiftc -frontend -parse "$f"
+          done

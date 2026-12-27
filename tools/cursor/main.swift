@@ -364,6 +364,44 @@ for m in TrackTool.allCases {
           "R TOOLS CMD: ⌘ with the toolbar's \(m) mode must not cut a clip unless the secondary tool is Scissors")
 }
 
+// The arrangement Marquee is deliberately different from the other windows' primary Pointer.
+check(ToolWindow.tracks.secondaryPieTools.first == .marquee && !ToolWindow.tracks.secondaryPieTools.contains(.pointer),
+      "R MARQUEE: secondary Tracks pie substitutes Marquee")
+check(ToolWindow.tracks.pieTools.first == .pointer && ToolWindow.tracks.pieTools.contains(.marquee),
+      "R MARQUEE: touch pie keeps a route to primary Pointer")
+check(ToolWindow.tracks.secondaryChoice(.pointer) == .marquee &&
+      ToolWindow.pianoRoll.secondaryChoice(.pointer) == .pointer &&
+      ToolWindow.audioEditor.secondaryChoice(.pointer) == .pointer, "R MARQUEE: legacy alternate only remaps Tracks")
+var marqueeContext = ClipPointerContext(); marqueeContext.tool = .marquee; marqueeContext.cmdHeld = true
+marqueeContext.isAudio = true; marqueeContext.contextual = true; marqueeContext.crossfadeLeft = true
+marqueeContext.crossfadeRight = true
+for x in [0.0, 5, 120, 235, 240] { for y in [0.0, 40, 80] {
+    check(ClipPointerRule.action(x: x, y: y, width: 240, height: 80, marqueeContext, pointer: true) == .marquee,
+          "R MARQUEE: all clip points, including trim/fade corners")
+} }
+let lane = UUID(), source = Region(startBeats: 10)
+let marqueeRange = MarqueeRange(tracks: [lane], start: 12, end: 15)
+if let parts = marqueeRange.partition(source), let before = parts.before, let after = parts.after {
+    check(before.startBeats == 10 && before.endBeats == 12 && parts.middle.startBeats == 12 &&
+          parts.middle.endBeats == 15 && after.startBeats == 15 && after.endBeats == 18, "R MARQUEE: exact, non-rippling pieces")
+    check(before.offsetBeats == 1 && parts.middle.offsetBeats == 3 && after.offsetBeats == 6,
+          "R MARQUEE: original file offsets preserved")
+    check([before, parts.middle, after].allSatisfy { $0.source == source.source } &&
+          Set([before.id, parts.middle.id, after.id]).count == 3 && before.id == source.id,
+          "R MARQUEE: source identity retained, pieces have independent region IDs")
+    check(before.fadeInBeats == 1 && before.fadeOutBeats == 0 && parts.middle.fadeInBeats == 0 &&
+          parts.middle.fadeOutBeats == 0 && after.fadeOutBeats == 1, "R MARQUEE: outer fades remain")
+} else { check(false, "R MARQUEE: missing three-part interval") }
+for range in [MarqueeRange(tracks: [lane], start: 0, end: 10),
+              MarqueeRange(tracks: [lane], start: 18, end: 22),
+              MarqueeRange(tracks: [lane], start: 14, end: 14)] {
+    check(range.partition(source) == nil, "R MARQUEE: empty/disjoint/touching range changes nothing")
+}
+let whole = MarqueeRange(tracks: [lane], start: 0, end: 20).partition(source)
+check(whole?.before == nil && whole?.middle.id == source.id && whole?.after == nil, "R MARQUEE: fully covered clip keeps identity")
+var marqueeMIDI = source; marqueeMIDI.kind = .midi
+check(marqueeRange.partition(marqueeMIDI) == nil, "R MARQUEE: audio operations leave MIDI untouched")
+
 // The visible iPad pointer with ⌘: each editor's claim is worked out again from the ⌘ tool
 // (CursorEngine.reresolve on ⌘ down / up), so the claim passed in is the ⌘ tool's own
 // Intelligent Cursor shape; it wins over the tool's plain icon.
