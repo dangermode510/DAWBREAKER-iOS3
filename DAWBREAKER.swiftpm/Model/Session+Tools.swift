@@ -57,7 +57,7 @@ extension Session {
 
     struct ToolBubble: Equatable { var window: ToolWindow; var point: CGPoint; var touch: Bool
         /// The slices of the pie, clockwise from the top: Pointer, then the window's tools.
-        var tools: [EditTool] { window.pieTools }
+        var tools: [EditTool] { touch ? window.pieTools : window.secondaryPieTools }
     }
 
     /// A window's view reports that the pointer left it (another window may already own it).
@@ -67,7 +67,7 @@ extension Session {
 
     func cmdTool(_ w: ToolWindow) -> EditTool {
         switch w {
-        case .tracks: return tracksCmdTool
+        case .tracks: return w.secondaryChoice(tracksCmdTool)
         case .pianoRoll: return rollCmdTool
         case .audioEditor: return audioEditorCmdTool
         }
@@ -273,11 +273,11 @@ extension Session {
 
     /// The ⌥ pie's pick: the tool used only while ⌘ is held; the window's main tool
     /// returns to Pointer. The assignment survives every ⌘ release until changed again.
-    /// Pointer (the top slice) puts the main tool back and KEEPS the ⌘ tool: letting go of ⌥
-    /// with the pointer drifted upward, or clicking Pointer to close the pie, must never leave
-    /// ⌘ with nothing to switch to (R TOOLS).
-    func setCmdTool(_ t: EditTool, window w: ToolWindow) {
-        guard w.pieTools.contains(t) else { return }
+    /// The arrangement's top slice assigns Marquee. In the other editors Pointer still
+    /// restores the main tool without overwriting their existing secondary.
+    func setCmdTool(_ pick: EditTool, window w: ToolWindow) {
+        let t = w.secondaryChoice(pick)
+        guard w.secondaryPieTools.contains(t) else { return }
         let keep = t == .pointer
         switch w {
         case .tracks:
