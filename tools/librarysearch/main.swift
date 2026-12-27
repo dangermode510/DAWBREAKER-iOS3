@@ -7,7 +7,7 @@ func check(_ ok: Bool, _ message: String) {
 }
 
 let fm = FileManager.default
-let root = fm.temporaryDirectory.appendingPathComponent("daw-search-(UUID().uuidString)", isDirectory: true)
+let root = fm.temporaryDirectory.appendingPathComponent("daw-search-\(UUID().uuidString)", isDirectory: true)
 defer { try? fm.removeItem(at: root) }
 try fm.createDirectory(at: root, withIntermediateDirectories: true)
 let nested = root.appendingPathComponent("pack/sub", isDirectory: true)
@@ -15,7 +15,7 @@ try fm.createDirectory(at: nested, withIntermediateDirectories: true)
 // Address the old 20k/40k hard limit with a real metadata walk. Empty audio-named fixtures
 // exercise the index only; no audio is produced, read, played or decoded.
 for i in 0..<40_005 {
-    let u = nested.appendingPathComponent("name_(i).wav")
+    let u = nested.appendingPathComponent("name_\(i).wav")
     if !fm.createFile(atPath: u.path, contents: Data()) { fatalError("fixture creation failed") }
 }
 let midi = nested.appendingPathComponent("deep_idea.mid")
@@ -29,7 +29,7 @@ LibrarySearchFiles.walk(root, cancelled: { false }) { url, directory in
     let relative = LibrarySearchFiles.relative(url, to: root)
     if directory { folders.insert(relative) } else { discovered.insert(relative) }
 }
-check(discovered.count == 40_006, "search visits every supported-name fixture beyond both old caps; got (discovered.count)")
+check(discovered.count == 40_006, "search visits every supported-name fixture beyond both old caps; got \(discovered.count)")
 check(discovered.contains("pack/sub/name_40004.wav") && discovered.contains("pack/sub/deep_idea.mid"), "deep files and MIDI are reached")
 check(folders == ["pack", "pack/sub"], "nested folders are indexed; symlinks are not followed")
 check(!discovered.contains("pack/sub/.private.wav") && !discovered.contains("link"), "hidden files and symlinks are excluded")
@@ -44,5 +44,5 @@ check(LibrarySearchFiles.relative(siblings, to: root) == "other.mid", "similar-l
 let terms = LibrarySearchRank.terms("808-KICK.wav")
 check(LibrarySearchRank.score(title: "808 kick", keywords: "wav", terms: terms) != nil, "all filename words including format match")
 check(LibrarySearchRank.score(title: "808 kick", keywords: "wav", terms: ["snare"]) == nil, "unrelated results do not match")
-print("R LIBRARY GLOBAL SEARCH: (checks - failures)/(checks) passed")
+print("R LIBRARY GLOBAL SEARCH: \(checks - failures)/\(checks) passed")
 if failures != 0 { exit(1) }
