@@ -84,6 +84,20 @@ def slug(text):
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
+def relative_file(root, value, *, nested=True):
+    if not isinstance(value,str) or not value or "\\" in value or any(ord(c)<32 or ord(c)==127 for c in value):
+        raise ValueError("Invalid file path")
+    parts=value.split("/")
+    if not nested and len(parts)!=1 or any(p in ("",".","..") or len(p.encode())>255 for p in parts):
+        raise ValueError("Invalid file path")
+    current=os.path.abspath(root)
+    for part in parts:
+        current=os.path.join(current,part)
+        if os.path.islink(current): raise ValueError("Symlink path")
+    if os.path.commonpath([os.path.realpath(root),os.path.realpath(current)])!=os.path.realpath(root):
+        raise ValueError("Path escapes root")
+    return current
+
 def entries(pack):
     """The pack's catalogue as Library index entries, renamed, with the source file for each."""
     out = []
@@ -91,6 +105,11 @@ def entries(pack):
         genre = GENRE_NAMES.get(e["genre"], e["genre"])
         assert e["title"].startswith(e["genre"]), e["title"]
         title = genre + e["title"][len(e["genre"]):]
+        filename = "%s - %s - %d BPM.mid" % (title, e["key"], e["bpm"])
+        relative_file(pack, filename, nested=False) # validate a flat output name before deleting any output
+        source = relative_file(pack, e["file"])
+        if not os.path.isfile(source) or os.path.getsize(source) > 16 * 1024 * 1024:
+            raise ValueError("Invalid or oversized MIDI source")
         out.append(({
             "id": slug(title),
             "title": title,
@@ -104,8 +123,8 @@ def entries(pack):
             "chords": e["chords"],
             "progression": " | ".join(e["chords"]),
             "tracks": [title],
-            "file": "%s - %s - %d BPM.mid" % (title, e["key"], e["bpm"]),
-        }, os.path.join(pack, e["file"])))
+            "file": filename,
+        }, source))
     return out
 
 
@@ -118,14 +137,17 @@ def main():
     names = [i["file"] for i, _ in items]
     assert len(set(names)) == len(names), "two patterns share a file name"
     assert len({i["id"] for i, _ in items}) == len(items), "two patterns share an id"
+    if os.path.islink(out): raise ValueError("Symlink output folder")
     os.makedirs(out, exist_ok=True)
+    for item, _ in items:
+        relative_file(out, item["file"], nested=False)
     for old in os.listdir(out):
         if old.endswith(".mid") or old == INDEX:
             os.remove(os.path.join(out, old))
     for item, src in items:
         with open(src, "rb") as f:
             data = f.read()
-        with open(os.path.join(out, item["file"]), "wb") as f:
+        with open(relative_file(out, item["file"], nested=False), "wb") as f:
             f.write(rename_track(data, item["title"]))
     genres = sorted({i["genre"] for i, _ in items}, key=str.lower)
     order = {g: n for n, g in enumerate(genres)}
