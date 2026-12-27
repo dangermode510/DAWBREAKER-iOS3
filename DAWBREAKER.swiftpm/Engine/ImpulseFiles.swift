@@ -30,7 +30,7 @@ enum ImpulseFiles {
 
     /// The file's left and right at `rate` (nil when it's gone or unreadable).
     static func read(_ name: String, rate: Double) -> (left: [Float], right: [Float])? {
-        let url = folder.appendingPathComponent(name)
+        guard let url = InputPath.inside(folder, name, media: true) else { return nil }
         // Read no more than CONVEROOM plays (and a little over, for the fade at the cut).
         guard let b = AudioClipStore.decode(url, to: rate, toFile: false) else { return nil }
         let n = min(b.frames, Int((ConveroomModule.maxImpulseSeconds + 0.5) * rate))

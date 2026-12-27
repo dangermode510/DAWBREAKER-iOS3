@@ -31,6 +31,8 @@ actor SampleVideoSource {
     }
 
     private static func convert(_ id: String) async throws -> SampleLinkImport.Sound {
+        guard id.utf8.count == 11, id.utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0) ||
+            (48...57).contains($0) || $0 == 45 || $0 == 95 }) else { throw SampleLinkImport.Failure("Invalid video ID.") }
         let video = YouTube(videoID: id, methods: [.local])
         let streams: [YouTubeKit.Stream]
         do {
@@ -56,6 +58,6 @@ actor SampleVideoSource {
         let title = (try? await video.metadata)?.title.trimmingCharacters(in: .whitespacesAndNewlines)
         try Task.checkCancellation()
         let name = title.flatMap { $0.isEmpty ? nil : $0 } ?? "Video \(id)"
-        return try await SampleLinkImport.download(stream.url, forceWAV: true, name: name, fileExtension: stream.fileExtension.rawValue)
+        return try await SampleLinkImport.download(stream.url, forceWAV: true, name: name, fileExtension: stream.fileExtension.rawValue, providerMedia: true)
     }
 }

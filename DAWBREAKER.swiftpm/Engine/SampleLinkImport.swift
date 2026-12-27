@@ -35,6 +35,22 @@ enum SampleLinkImport {
     }
 
     private final class DownloadLimit: NSObject, URLSessionDownloadDelegate {
+        private let origin: URL
+        private let providerMedia: Bool
+        private var redirects = 0
+        init(origin: URL, providerMedia: Bool) { self.origin = origin; self.providerMedia = providerMedia }
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            redirects += 1
+            guard redirects <= 5, let to = request.url, let from = response.url,
+                  SampleLink.redirect(from: from, to: to, providerMedia: providerMedia),
+                  SampleLink.redirect(from: origin, to: to, providerMedia: providerMedia) else { completionHandler(nil); return }
+            var clean = request
+            clean.httpShouldHandleCookies = false
+            clean.setValue(nil, forHTTPHeaderField: "Authorization")
+            clean.setValue(nil, forHTTPHeaderField: "Cookie")
+            completionHandler(clean)
+        }
         func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
 
         func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
@@ -43,16 +59,24 @@ enum SampleLinkImport {
         }
     }
 
-    static func download(_ url: URL, forceWAV: Bool, name suggestedName: String? = nil, fileExtension: String? = nil) async throws -> Sound {
+    static func download(_ url: URL, forceWAV: Bool, name suggestedName: String? = nil, fileExtension: String? = nil,
+                         providerMedia: Bool = false) async throws -> Sound {
+        guard SampleLink.permitted(url), !providerMedia || SampleLink.mediaProvider(url) else { throw Failure("Unsupported or unsafe media URL.") }
         let temp: URL, response: URLResponse
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil; config.urlCredentialStorage = nil; config.urlCache = nil
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
         do {
-            (temp, response) = try await URLSession.shared.download(from: url, delegate: DownloadLimit())
+            (temp, response) = try await session.download(from: url, delegate: DownloadLimit(origin: url, providerMedia: providerMedia))
         } catch let error as URLError where error.code == .cancelled && !Task.isCancelled {
             throw Failure("The download was interrupted or exceeds the audio import limit.")
         }
         let fm = FileManager.default
         defer { try? fm.removeItem(at: temp) }
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              let final = response.url, SampleLink.permitted(final),
+              !providerMedia || SampleLink.mediaProvider(final) else {
             throw Failure("The download failed. Check the original file link.")
         }
         if let message = ImportLimits.refusal(temp, kind: .audio, checkExtension: false) { throw Failure(message) }

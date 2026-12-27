@@ -7,16 +7,60 @@ enum SampleLink {
     /// The link typed or pasted, as a web address (nil = not one). A bare host gets https.
     static func url(_ text: String) -> URL? {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty, !t.contains(" ") else { return nil }
+        guard !t.isEmpty, t.utf8.count <= 8192, !t.unicodeScalars.contains(where: {
+            CharacterSet.whitespacesAndNewlines.contains($0) || CharacterSet.controlCharacters.contains($0)
+        }), !t.contains("\\") else { return nil }
         let full = t.lowercased().hasPrefix("http://") || t.lowercased().hasPrefix("https://") ? t : "https://" + t
-        guard let u = URL(string: full), let scheme = u.scheme?.lowercased(), scheme == "https" || scheme == "http",
-              let host = u.host, host.contains(".") else { return nil }
+        guard let u = URL(string: full), permitted(u) else { return nil }
         return u
+    }
+
+    /// Direct audio links may point at user-selected web hosts, but never credentials, file URLs
+    /// or another scheme. The parser and redirect delegate use the same rule.
+    static func permitted(_ url: URL) -> Bool {
+        guard let p = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let scheme = p.scheme?.lowercased(), ["https","http"].contains(scheme),
+              let host = p.host, publicDNS(host), p.user == nil, p.password == nil,
+              url.absoluteString.utf8.count <= 8192 else { return false }
+        return !host.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+    }
+
+    /// Normalize the DNS root dot before comparing names and private suffixes.
+    static func normalizedHost(_ host: String) -> String {
+        var value = host.lowercased()
+        if value.hasSuffix(".") { value.removeLast() }
+        return value
+    }
+    static func publicDNS(_ raw: String) -> Bool {
+        let host = normalizedHost(raw)
+        guard host.contains("."), !host.hasSuffix("."), !host.contains(":"),
+              ![".local",".localhost",".internal",".lan",".home"].contains(where: { host.hasSuffix($0) }),
+              let tld = host.split(separator: ".").last else { return false }
+        return tld.utf8.allSatisfy { (97...122).contains($0) } || tld.hasPrefix("xn--")
+    }
+
+    /// Redirects cannot silently downgrade transport, transfer credentials, or jump to a
+    /// different literal/private host. Legitimate HTTPS CDN redirects remain permitted.
+    static func redirect(from: URL, to: URL, providerMedia: Bool = false) -> Bool {
+        guard permitted(from), permitted(to), let rawHost = to.host,
+              from.scheme?.lowercased() != "https" || to.scheme?.lowercased() == "https" else { return false }
+        if providerMedia { return mediaProvider(to) }
+        let host = normalizedHost(rawHost)
+        if from.host.map(normalizedHost) == host, from.port == to.port { return true }
+        guard to.scheme?.lowercased() == "https", to.port == nil || to.port == 443, publicDNS(host) else { return false }
+        return true
+    }
+
+    static func mediaProvider(_ url: URL) -> Bool {
+        guard permitted(url), url.scheme?.lowercased() == "https", url.port == nil || url.port == 443,
+              let host = url.host?.lowercased() else { return false }
+        return host == "googlevideo.com" || host.hasSuffix(".googlevideo.com") ||
+            host == "youtube.com" || host.hasSuffix(".youtube.com")
     }
 
     /// IDs are case-sensitive and shared between watch, short, live and embed URLs.
     static func videoID(_ url: URL) -> String? {
-        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+        guard permitted(url), let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
               parts.user == nil, parts.password == nil else { return nil }
         let path = url.pathComponents.filter { $0 != "/" }
         let id: String?
