@@ -1,0 +1,19 @@
+name: PRISM direct controls regression
+on:
+  push:
+    branches: [prism-direct-controls]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prism-controls:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - run: python3 tools/prismcontrols/check.py
+      - run: sh tools/nativefaces/check.sh
+      - run: sh tools/uicalls/check.sh
+      - run: swiftc -frontend -parse DAWBREAKER.swiftpm/UI/PrismFaceControls.swift DAWBREAKER.swiftpm/UI/NativeFaceView.swift DAWBREAKER.swiftpm/Model/NativeFace.swift DAWBREAKER.swiftpm/Model/NativeFacePrism.swift DAWBREAKER.swiftpm/UI/PrismFaceLive.swift DAWBREAKER.swiftpm/UI/PluginFaceSources.swift

@@ -417,12 +417,6 @@ final class PrismFaceSource: PluginFaceSource {
         return true
     }
 
-    func faceMenu(in session: Session?) -> [UIMenuElement] {
-        guard let session, let slot = faceSlot(in: session) else { return [] }
-        return [PrismFaceLive.sideChainMenu(slot: slot, session: session)]
-            + [PrismFaceLive.othersMenu(current: instance, session: session)].compactMap { $0 }
-    }
-
     func faceBegin() { instance.model.beginGesture() }
     func faceEnd() { instance.model.endGesture() }
     func faceSlot(in session: Session) -> UUID? { instance.instanceID ?? session.engine.stockInstanceID(of: instance) }

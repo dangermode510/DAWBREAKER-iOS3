@@ -742,6 +742,15 @@ final class NativeFaceEngine {
         hits.append((CGRect(x: lx - 16 * k, y: 0, width: 32 * k, height: b.height), .prev))
         hits.append((CGRect(x: rx - 16 * k, y: 0, width: 32 * k, height: b.height), .next))
         hits.append((CGRect(x: lx + 16 * k, y: 0, width: rx - lx - 32 * k, height: b.height), .name))
+        // PRISM's Settings moved to the face footer; the remaining menu contains actions
+        // only (Show Every Control and Reset), so it no longer advertises a Settings icon.
+        if design is PrismFace {
+            let x = b.maxX - 12 * k
+            s.text("Actions", CGPoint(x: x - 11 * k, y: mid + 4 * k), 12 * k, .medium, FaceTone.ink2, .right)
+            s.line([CGPoint(x: x - 5 * k, y: mid - 2 * k), CGPoint(x: x - 1 * k, y: mid + 2 * k), CGPoint(x: x + 3 * k, y: mid - 2 * k)], w, ink)
+            hits.append((CGRect(x: b.maxX - 82 * k, y: 0, width: 82 * k, height: b.height), .options))
+            return
+        }
         // Options: three lines with a knob on each.
         let ox = b.maxX - 21 * k
         for (i, knob) in [(-1, 3.0), (0, -3.0), (1, 1.5)] {
@@ -800,6 +809,10 @@ final class NativeFaceEngine {
     private var headerHUD: FaceHUD?
     private var headerNeed: CGFloat = 0
 
+    private func isPrismShapeChip(_ id: String) -> Bool {
+        design is PrismFace && id.hasSuffix(".shape")
+    }
+
     private func measureHeader(_ hud: FaceHUD, _ p: FaceParams) {
         var w = 32.5 + FaceMetrics.width(hud.title, 12, bold: true) + 17
         if let chip = hud.chip, p.has(chip) {
@@ -808,6 +821,7 @@ final class NativeFaceEngine {
             // long one. Numeric chips reserve room for a formatted value and unit.
             let width = p.choices(chip)?.map { FaceMetrics.width(Self.shown($0), 12) }.max() ?? 64
             w += width + 22
+            if isPrismShapeChip(chip) { w += 28 }
         }
         if !hud.more.isEmpty { w += 87 }
         if hud.listen != nil { w += hud.more.isEmpty ? 40 : 18 }
@@ -885,8 +899,14 @@ final class NativeFaceEngine {
         var cursor = baseLeft + 32.5 * k + FaceMetrics.width(hud.title, 12 * k, bold: true) + 17 * k
         if let chip = hud.chip, p.has(chip) {
             let t = Self.shown(p.text(chip))
-            s.text(t, CGPoint(x: cursor, y: hy), 12 * k, .regular, FaceTone.ink)
-            let w = FaceMetrics.width(t, 12 * k)
+            let glyphRoom: CGFloat = isPrismShapeChip(chip) ? 28 * k : 0
+            if glyphRoom > 0 {
+                let shape = Int(p.value(chip).rounded())
+                let rect = CGRect(x: cursor, y: hy - 14 * k, width: 22 * k, height: 13 * k)
+                s.line(PrismFace.shapeGlyph(shape, in: rect), 1.5 * k, FaceTone.ink, round: true)
+            }
+            s.text(t, CGPoint(x: cursor + glyphRoom, y: hy), 12 * k, .regular, FaceTone.ink)
+            let w = FaceMetrics.width(t, 12 * k) + glyphRoom
             let cx = cursor + w + 8 * k
             s.line([CGPoint(x: cx - 3 * k, y: hy - 5.5 * k), CGPoint(x: cx, y: hy - 2.5 * k), CGPoint(x: cx + 3 * k, y: hy - 5.5 * k)], 1.3 * k, FaceTone.ink)
             hits.append((CGRect(x: cursor - 6 * k, y: c.minY, width: w + 22 * k, height: 27 * k), .chip(chip)))
@@ -1604,7 +1624,7 @@ final class NativeFaceEngine {
         hits.compactMap { r, h in
             switch h {
             case .name: return MenuKey(rect: r, label: design.name + " presets", kind: .presets)
-            case .options: return MenuKey(rect: r, label: "Options", kind: .options)
+            case .options: return MenuKey(rect: r, label: design is PrismFace ? "Actions" : "Options", kind: .options)
             case .chip(let id): return MenuKey(rect: r, label: p.label(id), kind: .choice(id))
             case .foot(let f):
                 if let id = f.menuID { return MenuKey(rect: r, label: p.label(id), kind: .choice(id)) }
