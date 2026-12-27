@@ -234,7 +234,7 @@ private final class HaloMemory {
                     gLow: f + 16, gMid: f + 24, gHigh: f + 32, state: f + 40, lp: poles, hp: poles + 8,
                     outLow: daw_stereo_biquad(), outHigh: daw_stereo_biquad(), early: GainRamp(), width: GainRamp(), mix: GainRamp(),
                     preNow: -1, preNext: -1, preFade: 1, preAim: 1, fadeStep: 0, diffGain: 0, attack: 0, attackCoef: 0, attackEnv: 0,
-                    depth: 0, lfoPhase: 0, lfoStep: 0, sampleRate: Float(fs), freeze: false, dark: false)
+                    depth: 0, lfoPhase: 0, lfoStep: 0, sampleRate: Float(fs), freeze: false, dark: false, duckEnvelope: 0, duckDepth: 0, duckThreshold: 1, duckAttack: 0, duckRelease: 0)
         for i in 40..<48 { f[i] = 0 }
     }
     deinit {
