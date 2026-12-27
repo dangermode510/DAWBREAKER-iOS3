@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
+import Combine
 
 // MARK: - Library search: everything the Library holds, in one list
 //
@@ -48,6 +49,10 @@ struct LibraryItem: Identifiable {
         /// A sound file; `scope` is its Sample Folder's bookmark (nil for the app's own kit sounds).
         case sound(URL, scope: Data?)
         case folder(SampleFolders.Folder)
+        /// A copied folder under Library › Samples or Loops.
+        case importedFolder(URL, ImportedSounds)
+        /// A linked sound remains searchable when its provider is unavailable.
+        case offlineSound(LibraryLink, ImportedSounds)
         case kit(String)
         case pattern(String)
         case channelPatch(ChannelStripSetting)
@@ -63,6 +68,7 @@ struct LibraryItem: Identifiable {
         case stockPreset(StockFactoryPreset)
         /// A MIDI file kept in Library › MIDI Files (drags onto the Tracks area).
         case midiFile(URL)
+        case scopedMIDIFile(URL, Data)
     }
 
     /// A patch (a factory audio patch or one you saved): its Set as Default for New reference
@@ -91,7 +97,25 @@ struct LibraryItem: Identifiable {
         self.icon = icon
         self.action = action
         foldedTitle = LibrarySearchRank.fold(title)
-        foldedKeywords = LibrarySearchRank.fold(([subtitle] + keywords).joined(separator: " "))
+        var words = [subtitle, group.title] + keywords
+        switch action {
+        case .sound(let url, _):
+            // Full names, abbreviated drum types, tags and genre names work alike.
+            let nameWords = SoundFacts.words(url.deletingPathExtension().lastPathComponent)
+            let parents = url.deletingLastPathComponent().pathComponents.suffix(3)
+            let folderWords = parents.flatMap(SoundFacts.words)
+            words += ["audio file sound sample", url.lastPathComponent] + nameWords + folderWords
+            if let type = SampleType.classify(nameWords) ?? parents.reversed().lazy.compactMap({ SampleType.classify(SoundFacts.words($0)) }).first {
+                words.append(type.rawValue)
+                words += SampleType.words.first { $0.0 == type }?.1 ?? []
+            }
+        case .midiFile(let url), .scopedMIDIFile(let url, _):
+            words += ["midi file", url.lastPathComponent]
+        case .offlineSound(let link, _):
+            words += ["audio file sound sample offline", link.path]
+        default: break
+        }
+        foldedKeywords = LibrarySearchRank.fold(words.joined(separator: " "))
     }
 
     /// What a drag of this item carries (nil = it doesn't drag: patterns, patches, presets).
@@ -103,8 +127,12 @@ struct LibraryItem: Identifiable {
             return DragPayload(kind: .sample, fileURL: url, scopeBookmark: scope)
         case .folder(let f):
             return DragPayload(kind: .folder, fileURL: f.url, scopeBookmark: f.scope)
+        case .importedFolder(let url, _):
+            return DragPayload(kind: .folder, fileURL: url)
         case .midiFile(let url):
             return DragPayload(kind: .midiFile, fileURL: url)
+        case .scopedMIDIFile(let url, let scope):
+            return DragPayload(kind: .midiFile, fileURL: url, scopeBookmark: scope)
         case .kit(let id):
             // The kit's sounds, in pad order: on a header they make a Sequencer Stack (or join
             // SEQ n); on the tracks they load as audio end to end.
@@ -143,11 +171,17 @@ final class LibraryIndex: ObservableObject {
     @Published private(set) var scanningFolders = false
     /// Sounds found in the Sample Folders (for the "N sounds" line).
     @Published private(set) var folderSoundCount = 0
+    /// Never present a stale result or a false "nothing found" while work is still outstanding.
+    @Published private(set) var searchPending = false
+    @Published private(set) var scanningImports = false
+    @Published private(set) var refreshingSaved = false
+    @Published private(set) var indexVersion = 0
+    var isIndexing: Bool { scanningFolders || scanningImports || refreshingSaved || buildingBuiltIn }
 
     /// Kits, patterns, kit sounds, factory presets and chains: built once.
     private var builtIn: [LibraryItem] = []
     private var builtInReady = false
-    private var buildingBuiltIn = false
+    @Published private var buildingBuiltIn = false
     /// Saved patches, saved presets and chains (refreshed when the Library opens / saves).
     private var saved: [LibraryItem] = []
     /// Plug-ins (refreshed when the plug-in list changes).
@@ -166,9 +200,16 @@ final class LibraryIndex: ObservableObject {
     private var auv3Generation = 0
     private var folderGeneration = 0
     private var scanTicket: LoadTicket?
+    private var importedTicket: LoadTicket?
+    private var searchTicket: LoadTicket?
+    private var savedGeneration = 0
+    private var analysisVersion = -1
+    private var analysisSnapshot: [String: FileAnalysis] = [:]
+    private var analysisWatch: AnyCancellable?
 
-    /// The most sounds + folders one walk lists (a whole sample drive can be huge).
-    static let folderItemLimit = 40_000
+    /// Scans and matching are cancellable and never block the realtime audio thread.
+    private let scans = DispatchQueue(label: "DAWBREAKER.LibrarySearch.Files", qos: .utility, attributes: .concurrent)
+
     /// Results shown per group before "Show all".
     static let groupPreview = 40
 
@@ -187,6 +228,14 @@ final class LibraryIndex: ObservableObject {
 
     /// The Library opened (or a page changed): bring every part of the index up to date.
     func prepare(session: Session) {
+        if analysisWatch == nil {
+            analysisWatch = AudioAnalysisCenter.shared.$resultsVersion.dropFirst()
+                .debounce(for: .milliseconds(400), scheduler: DispatchQueue.main)
+                .sink { [weak self] _ in
+                    guard let self, !LibrarySearchRank.terms(self.query).isEmpty || self.showsSounds else { return }
+                    self.rerun()
+                }
+        }
         AUv3PresetCatalog.shared.prepare(session: session)
         refreshPlugins(session.plugins)
         refreshSaved(session: session)
@@ -197,13 +246,26 @@ final class LibraryIndex: ObservableObject {
 
     /// The imported loops and samples (background).
     func scanImported() {
-        FileLoading.queue.async { [weak self] in
-            let items = LibraryIndex.importedItems()
+        importedTicket?.cancel()
+        let ticket = LoadTicket()
+        importedTicket = ticket
+        scanningImports = true
+        scans.async { [weak self] in
+            let items = LibraryIndex.importedItems(ticket: ticket)
             DispatchQueue.main.async {
-                self?.importedItems = items
-                self?.rerun()
+                guard let self, self.importedTicket === ticket, !ticket.isCancelled else { return }
+                self.importedItems = items
+                self.scanningImports = false
+                self.importedTicket = nil
+                self.sourcesChanged()
             }
         }
+    }
+
+    /// Favorites must refresh even when the text query is empty.
+    private func sourcesChanged() {
+        indexVersion &+= 1
+        rerun()
     }
 
     // MARK: Favorites
@@ -218,9 +280,11 @@ final class LibraryIndex: ObservableObject {
 
     /// The favorites the Library can find, grouped like search results, newest first in each group.
     func favoriteGroups(_ ids: [String]) -> [LibraryResultGroup] {
+        guard !ids.isEmpty else { return [] }
+        let wanted = Set(ids)
         var lookup: [String: LibraryItem] = [:]
         for list in [plugins, saved, builtIn, auv3PresetItems, importedItems, folderItems] {
-            for item in list where lookup[item.id] == nil { lookup[item.id] = item }
+            for item in list where wanted.contains(item.id) && lookup[item.id] == nil { lookup[item.id] = item }
         }
         let items = ids.compactMap { lookup[$0] }
         return LibraryItem.Group.allCases.compactMap { g in
@@ -231,59 +295,83 @@ final class LibraryIndex: ObservableObject {
 
     /// The loops and samples imported from Files, the factory MIDI patterns and the kept MIDI
     /// files (any thread).
-    static func importedItems() -> [LibraryItem] {
+    static func importedItems(ticket: LoadTicket = LoadTicket()) -> [LibraryItem] {
         var items: [LibraryItem] = []
         for kind in ImportedSounds.allCases {
-            let root = kind.folder.standardizedFileURL.path
-            for url in kind.allFiles() {
-                let name = url.deletingPathExtension().lastPathComponent
-                let parent = url.deletingLastPathComponent().standardizedFileURL.path
-                let inside = parent.hasPrefix(root) ? String(parent.dropFirst(root.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/")) : ""
-                var parts = [kind == .loops ? "Loop" : "Sample", url.pathExtension.uppercased()]
-                if kind == .loops, let bpm = ImportedSounds.tempo(inName: name) { parts.append("\(bpm) BPM") }
-                else if SoundNameTags.readsName(url) {
-                    let tag = SoundNameTags.info(name: url.lastPathComponent).tag
-                    if !tag.isEmpty { parts.append(tag) }
+            guard !ticket.isCancelled else { return [] }
+            let root = kind.folder
+            LibrarySearchFiles.walk(root, cancelled: { ticket.isCancelled }) { url, isFolder in
+                let relative = LibrarySearchFiles.relative(url, to: root)
+                let inside = (relative as NSString).deletingLastPathComponent
+                if isFolder {
+                    items.append(LibraryItem(id: LibraryFavorites.importedFolderID(url), group: .folders,
+                                             title: url.lastPathComponent, subtitle: kind.rawValue + (inside.isEmpty ? "" : " · " + inside),
+                                             icon: "folder", keywords: ["imported folder", relative],
+                                             action: .importedFolder(url, kind)))
+                } else if SampleFolders.audioExtensions.contains(url.pathExtension.lowercased()) {
+                    let name = url.deletingPathExtension().lastPathComponent
+                    var parts = [kind == .loops ? "Loop" : "Sample", url.pathExtension.uppercased()]
+                    if kind == .loops, let bpm = ImportedSounds.tempo(inName: name) { parts.append("\(bpm) BPM") }
+                    else if SoundNameTags.readsName(url) {
+                        let tag = SoundNameTags.info(name: url.lastPathComponent).tag
+                        if !tag.isEmpty { parts.append(tag) }
+                    }
+                    if !inside.isEmpty { parts.append(inside.replacingOccurrences(of: "/", with: " / ")) }
+                    items.append(LibraryItem(id: LibraryFavorites.importedSoundID(url), group: .sounds, title: name,
+                                             subtitle: parts.joined(separator: " · "), icon: kind == .loops ? "repeat" : "waveform",
+                                             keywords: [kind.rawValue.lowercased(), "imported", relative, url.lastPathComponent],
+                                             action: .sound(url, scope: nil)))
+                } else if MIDIFileLibrary.isMIDI(url) {
+                    items.append(midiItem(url, subtitle: "MIDI File · " + kind.rawValue + " · " + inside, keywords: [relative], scope: nil, kept: false))
                 }
-                if !inside.isEmpty { parts.append(inside.replacingOccurrences(of: "/", with: " / ")) }
-                items.append(LibraryItem(id: LibraryFavorites.importedSoundID(url), group: .sounds, title: name,
-                                         subtitle: parts.joined(separator: " · "), icon: kind == .loops ? "repeat" : "waveform",
-                                         keywords: [kind.rawValue.lowercased(), "imported", inside, url.lastPathComponent],
-                                         action: .sound(url, scope: nil)))
             }
-        }
-        // Sounds linked where they live (Model/LibraryLinks.swift); offline ones are left out.
-        for kind in ImportedSounds.allCases {
+            // Links stay searchable by their stored name even if their drive is offline.
             for link in kind.links {
-                guard let url = LibraryLinks.open(link) else { continue }
+                guard !ticket.isCancelled else { return [] }
+                let online = LibraryLinks.open(link)
+                let url = online ?? URL(fileURLWithPath: link.path)
                 items.append(LibraryItem(id: LibraryFavorites.importedSoundID(url), group: .sounds, title: link.name,
-                                         subtitle: [kind == .loops ? "Loop" : "Sample", url.pathExtension.uppercased(), "Linked"].joined(separator: " · "),
-                                         icon: "link", keywords: [kind.rawValue.lowercased(), "linked", url.lastPathComponent],
-                                         action: .sound(url, scope: link.bookmark)))
+                                         subtitle: [kind == .loops ? "Loop" : "Sample", url.pathExtension.uppercased(), online == nil ? "Offline" : "Linked"].joined(separator: " · "),
+                                         icon: online == nil ? "exclamationmark.triangle" : "link",
+                                         keywords: [kind.rawValue.lowercased(), "linked", link.path, url.lastPathComponent],
+                                         action: online.map { .sound($0, scope: link.bookmark) } ?? .offlineSound(link, kind)))
             }
         }
-        // The factory MIDI patterns (Model/MIDIPatternLibrary.swift): found by genre, part, key,
-        // tempo or any chord ("m9", "7#9", "slash" …).
+        // Factory MIDI patterns: genre, part, key, tempo and chords. File names work too.
         for p in MIDIPatternLibrary.all {
+            guard !ticket.isCancelled else { return [] }
             guard let url = MIDIPatternLibrary.url(p) else { continue }
             items.append(LibraryItem(id: p.favoriteID, group: .midiFiles, title: p.title,
-                                     subtitle: p.browserMetadata,
-                                     icon: p.icon, keywords: MIDIPatternLibrary.keywords(p), action: .midiFile(url)))
+                                     subtitle: p.browserMetadata, icon: p.icon,
+                                     keywords: MIDIPatternLibrary.keywords(p), action: .midiFile(url)))
         }
-        for url in MIDIFileLibrary.files() {
-            items.append(LibraryItem(id: LibraryFavorites.midiFileID(url), group: .midiFiles, title: url.deletingPathExtension().lastPathComponent,
-                                     subtitle: "MIDI File · " + url.pathExtension.uppercased(), icon: "music.note.list",
-                                     keywords: ["midi", "imported", url.lastPathComponent], action: .midiFile(url)))
+        let midiRoot = MIDIFileLibrary.folder
+        LibrarySearchFiles.walk(midiRoot, cancelled: { ticket.isCancelled }) { url, isFolder in
+            guard !isFolder, MIDIFileLibrary.isMIDI(url) else { return }
+            items.append(midiItem(url, subtitle: "MIDI File · " + url.pathExtension.uppercased(),
+                                  keywords: [LibrarySearchFiles.relative(url, to: midiRoot)], scope: nil, kept: true))
         }
         return items
     }
 
+    /// A MIDI file outside the MIDI Files store uses a distinct ID; only kept files can be
+    /// deleted from the search result. A security-scoped file carries its original bookmark.
+    static func midiItem(_ url: URL, subtitle: String, keywords: [String], scope: Data?, kept: Bool) -> LibraryItem {
+        let action: LibraryItem.Action = scope.map { .scopedMIDIFile(url, $0) } ?? .midiFile(url)
+        let id = (kept ? "" : "linked.") + LibraryFavorites.midiFileID(url)
+        return LibraryItem(id: id, group: .midiFiles, title: url.deletingPathExtension().lastPathComponent,
+                           subtitle: subtitle, icon: "music.note.list", keywords: ["midi", "imported", url.lastPathComponent] + keywords, action: action)
+    }
+
     func refreshPlugins(_ registry: PluginRegistry) {
         plugins = LibraryIndex.pluginItems(registry)
-        rerun()
+        sourcesChanged()
     }
 
     func refreshSaved(session: Session) {
+        savedGeneration += 1
+        let mine = savedGeneration
+        refreshingSaved = true
         let patches = session.savedPatches
         let stacks = session.savedStackPatches
         let store = session.store
@@ -292,9 +380,11 @@ final class LibraryIndex: ObservableObject {
         work.async { [weak self] in
             let items = LibraryIndex.savedItems(patches: patches, stacks: stacks, chains: store.listChains())
             DispatchQueue.main.async {
-                self?.saved = items
-                self?.rebuildPresetFolders()
-                self?.rerun()
+                guard let self, self.savedGeneration == mine else { return }
+                self.saved = items
+                self.refreshingSaved = false
+                self.rebuildPresetFolders()
+                self.sourcesChanged()
             }
         }
     }
@@ -311,7 +401,7 @@ final class LibraryIndex: ObservableObject {
                 guard let self, self.auv3Generation == mine else { return }
                 self.auv3PresetItems = items
                 self.rebuildPresetFolders()
-                self.rerun()
+                self.sourcesChanged()
             }
         }
     }
@@ -357,7 +447,7 @@ final class LibraryIndex: ObservableObject {
                 self?.builtInReady = true
                 self?.buildingBuiltIn = false
                 self?.rebuildPresetFolders()
-                self?.rerun()
+                self?.sourcesChanged()
             }
         }
     }
@@ -367,9 +457,9 @@ final class LibraryIndex: ObservableObject {
         scanTicket?.cancel()
         let ticket = LoadTicket()
         scanTicket = ticket
-        let tops = SampleFolders.bookmarkedFolders()
-        if scanningFolders != !tops.isEmpty { scanningFolders = !tops.isEmpty }
-        FileLoading.queue.async { [weak self] in
+        scanningFolders = true
+        scans.async { [weak self] in
+            let tops = SampleFolders.bookmarkedFolders()
             let items = LibraryIndex.folderItems(tops, ticket: ticket)
             DispatchQueue.main.async {
                 guard let self, self.scanTicket === ticket, !ticket.isCancelled else { return }
@@ -378,7 +468,7 @@ final class LibraryIndex: ObservableObject {
                 if self.folderSoundCount != sounds { self.folderSoundCount = sounds }
                 if self.scanningFolders { self.scanningFolders = false }
                 self.scanTicket = nil
-                self.rerun()
+                self.sourcesChanged()
             }
         }
     }
@@ -388,6 +478,9 @@ final class LibraryIndex: ObservableObject {
     func search(_ text: String) {
         guard text != query else { return }
         query = text
+        // A new typed search is a new task, not a continuation of Find Similar.
+        if !LibrarySearchRank.terms(text).isEmpty { similarTo = nil }
+        results = []
         rerun()
     }
 
@@ -397,26 +490,39 @@ final class LibraryIndex: ObservableObject {
     private func rerun() {
         generation += 1
         let mine = generation
+        searchTicket?.cancel()
+        let ticket = LoadTicket()
+        searchTicket = ticket
         let terms = LibrarySearchRank.terms(query)
         let filter = soundFilter, similar = similarTo
         // No search typed and no filter (every plain Library open): nothing to match, nothing to redraw.
-        guard !terms.isEmpty || filter.isActive || similar != nil else { if !results.isEmpty { results = [] }; return }
+        guard !terms.isEmpty || filter.isActive || similar != nil else {
+            searchPending = false
+            if !results.isEmpty { results = [] }
+            return
+        }
+        searchPending = true
         let all = [plugins, saved, builtIn, auv3PresetItems, importedItems, folderItems]
-        let context: SoundContext? = filter.isActive || similar != nil
-            ? SoundContext(analysis: AudioAnalysisCenter.shared.knownResults(), tags: SoundTagStore.shared.tags,
-                           songTempo: songTempo, songKey: songKey)
-            : nil
+        let center = AudioAnalysisCenter.shared
+        if analysisVersion != center.resultsVersion {
+            analysisVersion = center.resultsVersion
+            analysisSnapshot = center.knownResults()
+        }
+        let context = SoundContext(analysis: analysisSnapshot, tags: SoundTagStore.shared.tags,
+                                   songTempo: songTempo, songKey: songKey)
+        let favorites = Set(LibraryFavorites.shared.ids)
         work.async { [weak self] in
+            guard !ticket.isCancelled else { return }
             var groups: [LibraryResultGroup]
             // Sounds worth measuring in the background: for Find Similar the picked one and the
             // closest (their timbre); for a tempo or key filter the sounds not analysed yet.
             var toMeasure: [LibraryItem] = []
-            if let similar, let context {
+            if let similar {
                 groups = LibraryIndex.similar(to: similar, in: all, context)
                 toMeasure = [similar] + (groups.first?.items ?? [])
             } else {
-                groups = terms.isEmpty ? LibraryIndex.allSounds(all) : LibraryIndex.match(all, terms: terms)
-                if filter.isActive, let context {
+                groups = terms.isEmpty ? LibraryIndex.allSounds(all) : LibraryIndex.match(all, terms: terms, context: context, favorites: favorites, ticket: ticket)
+                if filter.isActive {
                     if filter.tempo != nil || filter.key != nil {
                         toMeasure = (groups.first { $0.group == .sounds }?.items ?? []).filter { item in
                             guard case .sound(let url, _) = item.action else { return false }
@@ -427,9 +533,10 @@ final class LibraryIndex: ObservableObject {
                 }
             }
             DispatchQueue.main.async {
-                guard let self, self.generation == mine else { return }
+                guard let self, self.generation == mine, !ticket.isCancelled else { return }
                 self.results = groups
-                if let context, !toMeasure.isEmpty { self.measure(toMeasure, context) }
+                self.searchPending = false
+                if !toMeasure.isEmpty { self.measure(toMeasure, context) }
             }
         }
     }
@@ -471,7 +578,8 @@ final class LibraryIndex: ObservableObject {
     }
 
     /// Your tags changed (Model/SoundTagStore.swift).
-    func soundTagsChanged() { if showsSounds { rerun() } }
+    func soundTagsChanged() { if showsSounds || !LibrarySearchRank.terms(query).isEmpty { rerun() } }
+    func favoritesChanged() { if !LibrarySearchRank.terms(query).isEmpty { rerun() } }
 
     /// Sounds a tempo / key filter or Find Similar needs measured (not analysed yet, or without
     /// timbre), in order, at most `measureLimit` per search, in the background. The list
@@ -539,16 +647,35 @@ final class LibraryIndex: ObservableObject {
     }
 
     /// Every item that matches, grouped, best first in each group.
-    static func match(_ lists: [[LibraryItem]], terms: [String]) -> [LibraryResultGroup] {
+    static func match(_ lists: [[LibraryItem]], terms: [String], context: SoundContext? = nil,
+                      favorites: Set<String> = [], ticket: LoadTicket = LoadTicket()) -> [LibraryResultGroup] {
+        guard !terms.isEmpty else { return [] }
         var found: [LibraryItem.Group: [(score: Int, item: LibraryItem)]] = [:]
+        var seen = Set<String>()
         for list in lists {
             for item in list {
-                guard let s = LibrarySearchRank.score(title: item.foldedTitle, keywords: item.foldedKeywords, terms: terms) else { continue }
+                if ticket.isCancelled { return [] }
+                var extra: [String] = []
+                if favorites.contains(item.id) { extra.append("favorite favorites starred") }
+                if let tags = context?.tags[item.id] {
+                    extra += Array(tags.tags) + Array(tags.genres)
+                    if let type = tags.type { extra.append(type.rawValue) }
+                }
+                if case .sound(let url, _) = item.action, let analysis = context?.analysis[url.standardizedFileURL.path] {
+                    extra.append(analysis.label)
+                    if let root = analysis.keyRoot, SoundNameTags.noteNames.indices.contains(root) {
+                        let note = SoundNameTags.noteNames[root]
+                        extra += [note + (analysis.minor ? "m" : " major"), note + (analysis.minor ? " minor" : " major")]
+                    }
+                }
+                let keywords = extra.isEmpty ? item.foldedKeywords : item.foldedKeywords + " " + LibrarySearchRank.fold(extra.joined(separator: " "))
+                guard let s = LibrarySearchRank.score(title: item.foldedTitle, keywords: keywords, terms: terms),
+                      seen.insert(item.id).inserted else { continue }
                 found[item.group, default: []].append((s, item))
             }
         }
         return LibraryItem.Group.allCases.compactMap { (g: LibraryItem.Group) -> LibraryResultGroup? in
-            guard let hits = found[g], !hits.isEmpty else { return nil }
+            guard !ticket.isCancelled, let hits = found[g], !hits.isEmpty else { return nil }
             var sorted = hits.sorted { LibrarySearchRank.better(($0.score, $0.item.title), than: ($1.score, $1.item.title)) }
             // Plug-ins: Danger Audio's own before the AUv3s, best first in each.
             if g == .instruments || g == .audioEffects || g == .midiEffects {
@@ -723,34 +850,26 @@ final class LibraryIndex: ObservableObject {
     /// Every folder and sound under the Sample Folders (background; opens each top folder).
     static func folderItems(_ tops: [SampleFolders.Folder], ticket: LoadTicket) -> [LibraryItem] {
         var items: [LibraryItem] = []
-        let keys: [URLResourceKey] = [.isDirectoryKey]
         for top in tops {
-            if ticket.isCancelled || items.count >= folderItemLimit { break }
+            if ticket.isCancelled { break }
             SampleFolders.withAccess(bookmark: top.scope) { () -> Void in
                 items.append(LibraryItem(id: "folder." + top.id, group: .folders, title: top.name, subtitle: "Sample Folder",
                                          icon: "folder", keywords: ["sample folder"], action: .folder(top)))
-                guard let walker = FileManager.default.enumerator(at: top.url, includingPropertiesForKeys: keys,
-                                                                  options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return }
-                let rootPath = top.url.standardizedFileURL.path
-                for case let url as URL in walker {
-                    if ticket.isCancelled || items.count >= folderItemLimit { return }
-                    let path = url.standardizedFileURL.path
-                    let relative = path.hasPrefix(rootPath) ? String(path.dropFirst(rootPath.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/")) : url.lastPathComponent
+                LibrarySearchFiles.walk(top.url, cancelled: { ticket.isCancelled }) { url, isFolder in
+                    let relative = LibrarySearchFiles.relative(url, to: top.url)
                     let parentRelative = (relative as NSString).deletingLastPathComponent
                     let where_ = parentRelative.isEmpty ? top.name : top.name + " / " + parentRelative.replacingOccurrences(of: "/", with: " / ")
-                    if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
-                        // The same id Sample Folders gives a subfolder (top id / name / name …).
+                    if isFolder {
                         let folder = SampleFolders.Folder(id: top.id + "/" + relative, name: url.lastPathComponent, url: url, scope: top.scope)
                         items.append(LibraryItem(id: "folder." + folder.id, group: .folders, title: folder.name, subtitle: "In " + where_,
                                                  icon: "folder", keywords: [where_, "folder"], action: .folder(folder)))
                     } else if SampleFolders.audioExtensions.contains(url.pathExtension.lowercased()) {
-                        // Tempo and key from the name, shown and searchable ("88 bpm", "c# min").
                         let tag = SoundNameTags.readsName(url) ? SoundNameTags.info(name: url.lastPathComponent).tag : ""
-                        var keywords = [where_, url.lastPathComponent]
-                        if !tag.isEmpty { keywords.append(tag.lowercased()) }
                         items.append(LibraryItem(id: "sound." + top.id + "/" + relative, group: .sounds, title: url.deletingPathExtension().lastPathComponent,
                                                  subtitle: "\(url.pathExtension.uppercased()) · " + (tag.isEmpty ? "" : tag + " · ") + where_, icon: "waveform",
-                                                 keywords: keywords, action: .sound(url, scope: top.scope)))
+                                                 keywords: [where_, url.lastPathComponent, tag], action: .sound(url, scope: top.scope)))
+                    } else if MIDIFileLibrary.isMIDI(url) {
+                        items.append(midiItem(url, subtitle: "MIDI File · " + where_, keywords: [where_, relative], scope: top.scope, kept: false))
                     }
                 }
             }
