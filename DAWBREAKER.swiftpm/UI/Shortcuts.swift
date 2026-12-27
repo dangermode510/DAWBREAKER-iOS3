@@ -178,6 +178,8 @@ enum ShortcutTable {
         Shortcut(.editing, "Copy (clips, notes in the editor, or the mixer plug-in)", "c", .command, label: "Cmd-C"),
         Shortcut(.editing, "Paste (clips at the playhead, or a plug-in, on the selected track)", "v", .command, label: "Cmd-V"),
         Shortcut(.editing, "Delete selection", .delete, label: "Delete"),
+        Shortcut(.editing, "Raise Clip Gain", .upArrow, [.control, .shift], label: "Ctrl-Shift-↑"),
+        Shortcut(.editing, "Lower Clip Gain", .downArrow, [.control, .shift], label: "Ctrl-Shift-↓"),
         Shortcut(.navigation, "Next key focus window (Tracks, Editor, Mixer)", .tab, label: "Tab"),
         Shortcut(.navigation, "Previous key focus window", .tab, .shift, label: "Shift-Tab"),
         Shortcut(.navigation, "Up: previous track · notes up a semitone", .upArrow, label: "↑"),
@@ -367,13 +369,16 @@ struct ShortcutLayer: View {
         // playhead (pick another track first to copy a clip onto it, audio on audio and MIDI on
         // MIDI); a plug-in goes on the selected track after its picked slot or at the end.
         case "Cut (clips, or notes in the editor)":
-            if let (rid, tid) = editingRegion, !session.selectedNoteIDs.isEmpty {
+            if session.keyFocus == .tracks, session.tracksMarquee != nil {
+                session.flash("CMD-C SEPARATES MARQUEE · DELETE CLEARS IT")
+            } else if let (rid, tid) = editingRegion, !session.selectedNoteIDs.isEmpty {
                 session.copySelectedNotes(regionID: rid, trackID: tid); session.deleteSelectedNotes(trackID: tid)
             } else if let id = audioEditorTrack, audioEditorPicked { session.audioCut(id) }
             else if let (rid, tid) = pickedClip { session.cutRegion(rid, trackID: tid) }
             else { session.flash("PICK A CLIP OR NOTES TO CUT") }
         case "Copy (clips, notes in the editor, or the mixer plug-in)":
-            if let (rid, tid) = editingRegion, !session.selectedNoteIDs.isEmpty { session.copySelectedNotes(regionID: rid, trackID: tid) }
+            if session.keyFocus == .tracks, let m = session.tracksMarquee { session.isolateMarquee(m) }
+            else if let (rid, tid) = editingRegion, !session.selectedNoteIDs.isEmpty { session.copySelectedNotes(regionID: rid, trackID: tid) }
             else if let id = audioEditorTrack, audioEditorPicked { session.audioCopy(id) }
             else if session.mixerPaneOpen, session.copyFocusedPluginSlot() {}
             else if let (rid, tid) = pickedClip { session.copyRegionToClipboard(rid, trackID: tid) }
@@ -397,6 +402,8 @@ struct ShortcutLayer: View {
             }
         // Delete: the selection of the window with the key focus only (Model/KeyFocus.swift › DeleteScope).
         case "Delete selection": session.deleteSelection(atBeat: clock.transport.positionBeats)
+        case "Raise Clip Gain": session.stepTracksClipGain(by: 1)
+        case "Lower Clip Gain": session.stepTracksClipGain(by: -1)
         // Arrow keys: the job of the window with the key focus (Model/Session+KeyFocus.swift).
         case "Next key focus window (Tracks, Editor, Mixer)": session.cycleKeyFocus()
         case "Previous key focus window": session.cycleKeyFocus(back: true)
