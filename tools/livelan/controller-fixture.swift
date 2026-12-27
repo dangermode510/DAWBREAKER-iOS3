@@ -1,0 +1,295 @@
+// Linux-only stand-ins for the Session/Apple boundaries. tools/livelan/check.sh concatenates
+// the actual coordinator plus actual UndoHistory and this harness into one temporary source,
+// exposing private methods only in that executable. No/test-only hooks ship in the iOS app.
+protocol ObservableObject: AnyObject {}
+@propertyWrapper struct Published<Value> {
+    var wrappedValue: Value
+    init(wrappedValue: Value) { self.wrappedValue = wrappedValue }
+}
+struct ParameterID: Hashable { var raw: String }
+enum TrimProcessor {
+    enum P { static let output = ParameterID(raw: "trim.output") }
+    struct Descriptor { var typeID = "danger.trim" }
+    static let descriptor = Descriptor()
+}
+struct RackSlot: Equatable {
+    var instanceID = UUID()
+    var bypassed = false
+    var parameters: [ParameterID: Double] = [:]
+}
+struct Rack: Equatable {
+    var slots: [RackSlot?] = [nil]
+    var chainBypassed = true
+    mutating func load(typeID: String, into index: Int) throws -> RackSlot {
+        let slot = RackSlot(parameters: [TrimProcessor.P.output: 0])
+        slots[index] = slot
+        return slot
+    }
+    func slot(withInstance id: UUID) -> (index: Int, slot: RackSlot)? {
+        for (i, slot) in slots.enumerated() { if let slot, slot.instanceID == id { return (i, slot) } }
+        return nil
+    }
+}
+struct MS26SequencerSnapshot: Codable {
+    static let initPattern = MS26SequencerSnapshot()
+}
+enum AudioEngineHost {
+    static func initValues() -> [Float] { [0, 1] }
+    struct PluginState: Codable {
+        var values: [Float]
+        var initialValues: [Float]
+        var cables: [Int]
+        var sequencer: MS26SequencerSnapshot
+        var presetID: UUID?
+        var presetName: String
+        var polyphonic: Bool
+        var hostSync: Bool
+        var sequencerRunning: Bool
+    }
+}
+struct InstrumentSlot: Equatable {
+    var instanceID: UUID
+    var source: String
+    var auState: Data? = nil
+}
+enum TrackKind: Equatable { case midi, bus, master }
+struct Track: Equatable {
+    var id = UUID()
+    var name: String
+    var kind: TrackKind
+    var instrument: InstrumentSlot?
+    var rack = Rack()
+    var regions: [Region] = []
+    var icon: String?
+    var color = TrackColor.amber
+    var laneHeight = 60.0
+    var stackCollapsed = false
+    var testSignal = false
+    var solo = false
+}
+struct TrackWindows: Equatable {}
+struct QuickControlPicks: Equatable {}
+enum LaneHeights { static let standard = 60.0 }
+struct Project: Equatable {
+    var id = UUID()
+    var name = "Original original tape"
+    var tempo = 120.0
+    var tracks: [Track] = []
+    var buses = [Track(name: "Bus", kind: .bus)]
+    var master = Track(name: "Master", kind: .master)
+    var view: Int?
+    var windows = TrackWindows()
+    var quickControls = QuickControlPicks()
+    var ghostHiddenTrackIDs: Set<UUID> = []
+    var patternFocusID: UUID?
+    var laneHeight = LaneHeights.standard
+    var colorStep = 0
+    var monitorLevel = 0.9
+    var tuning = 440.0
+    static func new(name: String) -> Project { Project(name: name) }
+    var allChannels: [Track] { tracks + buses + [master] }
+    func track(_ id: UUID) -> Track? { allChannels.first { $0.id == id } }
+    mutating func update(_ id: UUID, _ modify: (inout Track) -> Void) {
+        if let i = tracks.firstIndex(where: { $0.id == id }) { modify(&tracks[i]); return }
+        if let i = buses.firstIndex(where: { $0.id == id }) { modify(&buses[i]); return }
+        if master.id == id { modify(&master) }
+    }
+}
+enum ProjectRename {
+    static func firstFree(_ name: String, takenStems: [String]) -> String { name + " " + String(takenStems.count + 1) }
+}
+struct Store { func projectStems() -> [String] { [] } }
+struct Gesture { func touched() {} }
+struct Stock { func stateData() -> Data? { nil } }
+struct Engine { func stockInstance(for id: UUID) -> Stock? { Stock() } }
+final class Session {
+    static let defaultInstrument = "ms26"
+    var project = Project()
+    var rendered = Project()
+    var liveLAN: LiveLANController?
+    var liveLANWindowOpen = false
+    var selectedRegionID: UUID?
+    let store = Store()
+    let history = UndoHistory()
+    let engine = Engine()
+    let gesture = Gesture()
+    var takeInProgress = false
+    var lastSaveError: String?
+    var gestureBefore: Project?
+    var liveEditBase: Project?
+    var playheadBeats = 0.0
+    var saved: [Project] = []
+    func waitsForExport(_ what: String) -> Bool { false }
+    func startSong(_ p: Project) {
+        liveLAN?.beforeStartingAnotherProject()
+        history.clear()
+        commit(p)
+    }
+    func commit(_ p: Project) {
+        project = p
+        rendered = p
+        liveLAN?.projectCommitted()
+    }
+    func edit(_ label: String, _ f: (inout Project) -> Void) {
+        let before = liveEditBase ?? gestureBefore ?? project
+        liveEditBase = nil; gestureBefore = nil
+        var p = project
+        f(&p)
+        guard p != before else { return }
+        history.push(before, label: label)
+        commit(p)
+    }
+    func save() { saved.append(project) }
+    func saveBeforeLeaving() { save() }
+    func stop() {}
+    func play(fromBeat: Double?) {}
+    func locate(beats: Double) { playheadBeats = beats }
+    func loadDeferredPlugins(_ id: UUID) {}
+    func flash(_ message: String) {}
+    func select(_ id: UUID?) {}
+    func openPluginWindow(_ id: UUID) {}
+    func setParameter(instance id: UUID, _ parameter: ParameterID, value: Double) {
+        if let track = project.tracks.first(where: { $0.rack.slot(withInstance: id) != nil }) {
+            func patch(_ p: inout Project) {
+                p.update(track.id) { t in
+                    if let i = t.rack.slot(withInstance: id)?.index { t.rack.slots[i]?.parameters[parameter] = value }
+                }
+            }
+            patch(&project); patch(&rendered)
+            liveLAN?.parameterChanged(instance: id, id: parameter, value: value)
+        }
+    }
+    func cancelLiveFixture() {
+        if let base = liveEditBase { project = base; liveEditBase = nil }
+    }
+}
+final class LiveLANLink {
+    struct Room: Identifiable { var id: UUID }
+    var onRooms: ([Room]) -> Void = { _ in }
+    var onConnection: (Bool) -> Void = { _ in }
+    var onMessage: (LiveLANWire) -> Void = { _ in }
+    var onError: (String) -> Void = { _ in }
+    var sent: [LiveLANWire] = []
+    func host(room: UUID, code: String) {}
+    func browse() {}
+    func close() {}
+    func invite(room: UUID, code: String) -> Bool { true }
+    func send(_ message: LiveLANWire) -> Bool { sent.append(message); return true }
+}
+
+extension LiveLANController {
+    static func runControllerChecks(_ check: (Bool, String) -> Void) {
+        func fixtureClip(_ start: Double, pitch: Int) -> LiveLANClip {
+            let note = LiveLANNote(id: UUID(), pitch: pitch, beat: 0, length: 1, velocity: 84, muted: nil, channel: nil)
+            return LiveLANClip(id: UUID(), name: "Note", start: start, length: 4, offset: 0,
+                               looped: false, loopLength: 0, muted: false, notes: [note])
+        }
+        let x = fixtureClip(0, pitch: 60), y = fixtureClip(4, pitch: 62)
+        var editedX = x; editedX.notes[0].pitch = 64
+        let manifest = LiveLANManifest()
+        var authority = LiveLANAuthority(manifest: manifest)
+        _ = authority.accept(.init(room: manifest.room, sequence: 1, operation: .clips([
+            .init(id: x.id, before: nil, after: x), .init(id: y.id, before: nil, after: y)
+        ])), from: .host, now: 100)
+        let session = Session()
+        let original = session.project
+        let controller = LiveLANController(session: session)
+        session.liveLAN = controller
+        check(controller.startProof(manifest, authority.state), "Actual controller starts independent proof")
+        check(session.project.id != original.id && session.saved.contains(original), "Original saved; proof ID is new")
+        controller.manifest = manifest
+        controller.authority = authority
+        controller.state = authority.state
+        controller.sequence = 1
+        controller.role = .host; controller.ready = true
+        // Drag Y only on screen, then receive a remote accepted edit of X.
+        session.liveEditBase = session.project
+        session.project.update(manifest.track) { t in t.regions[t.regions.firstIndex { $0.id == y.id }!].startBeats = 12 }
+        controller.accept(.init(room: manifest.room, sequence: 1, operation: .clips([
+            .init(id: x.id, before: x, after: editedX)
+        ])), from: .guest)
+        check(session.project.track(manifest.track)?.regionFixture(y.id)?.startBeats == 12, "Controller remote X does not overwrite provisional Y")
+        check(session.rendered.track(manifest.track)?.regionFixture(y.id)?.startBeats == 4, "Controller remote commit renders only canonical Y")
+        check(session.rendered.track(manifest.track)?.regionFixture(x.id)?.notes.first?.pitch == 64, "Controller commits remote audible X")
+        session.cancelLiveFixture()
+        check(session.project == session.rendered, "Controller remote commit + local drag cancellation leaves model/render identical")
+        // A peer commits the same result already visible under a local finger. The visual
+        // project equals the remote overlay; the engine still needs the canonical change.
+        var movedX = editedX; movedX.start = 8
+        session.liveEditBase = session.project
+        session.project.update(manifest.track) { t in t.regions[t.regions.firstIndex { $0.id == x.id }!].startBeats = 8 }
+        controller.accept(.init(room: manifest.room, sequence: 2, operation: .clips([
+            .init(id: x.id, before: editedX, after: movedX)
+        ])), from: .guest)
+        check(session.rendered.track(manifest.track)?.regionFixture(x.id)?.startBeats == 8, "Same-result remote commit reaches canonical render despite visual equality")
+        session.cancelLiveFixture()
+        check(session.project == session.rendered, "Same-result cancel keeps graph and visual synchronized")
+        var movedAgain = movedX; movedAgain.start = 16
+        session.liveEditBase = session.project
+        session.project.update(manifest.track) { t in t.regions[t.regions.firstIndex { $0.id == x.id }!].startBeats = 16 }
+        controller.accept(.init(room: manifest.room, sequence: 3, operation: .clips([
+            .init(id: x.id, before: movedX, after: movedAgain)
+        ])), from: .guest)
+        session.edit("Same-result final drag") { _ in }
+        check(session.project == session.rendered && session.rendered.track(manifest.track)?.regionFixture(x.id)?.startBeats == 16,
+              "Same-result no-op drag end cannot strand the engine at its earlier position")
+        // Perform the Y drag again, then commit. Its correct before value must reach authority.
+        session.liveEditBase = session.project
+        session.project.update(manifest.track) { t in t.regions[t.regions.firstIndex { $0.id == y.id }!].startBeats = 12 }
+        session.edit("Move region") { _ in }
+        check(controller.authority?.state.clips.first(where: { $0.id == y.id })?.start == 12, "Controller committed Y with original host precondition")
+        // Host refuses stale X, while later independently valid Y is already pending on guest.
+        let guestSession = Session(), guest = LiveLANController(session: guestSession)
+        guestSession.liveLAN = guest
+        // A separate clean authority for this deterministic connection owns the actual
+        // processed watermark: no test-only reset or invented sequence number.
+        var conflictHost = LiveLANAuthority(manifest: manifest)
+        _ = conflictHost.accept(.init(room: manifest.room, sequence: 1, operation: .clips([
+            .init(id: x.id, before: nil, after: x), .init(id: y.id, before: nil, after: y)
+        ])), from: .host, now: 100)
+        let initialState = conflictHost.state
+        check(guest.startProof(manifest, initialState), "Controller creates guest proof")
+        check(guestSession.project.track(manifest.track)?.instrument?.auState == session.project.track(manifest.track)?.instrument?.auState,
+              "Proof devices receive the exact same INIT patch state")
+        if let data = guestSession.project.track(manifest.track)?.instrument?.auState,
+           let patch = try? JSONDecoder().decode(AudioEngineHost.PluginState.self, from: data) {
+            check(patch.polyphonic && patch.hostSync && !patch.sequencerRunning && patch.cables.isEmpty, "Proof INIT voice mode and host-sync are fixed")
+        } else { check(false, "Proof cannot encode deterministic MS26 state") }
+        guest.manifest = manifest; guest.state = initialState; guest.role = .guest
+        guest.ready = true; guest.connected = true; guest.link = LiveLANLink()
+        let z = fixtureClip(8, pitch: 65)
+        var staleX = x; staleX.notes[0].pitch = 66
+        guestSession.edit("Change X") { p in
+            p.update(manifest.track) { t in t.regions[t.regions.firstIndex { $0.id == x.id }!] = staleX.model }
+        }
+        guestSession.edit("Add Z") { p in p.update(manifest.track) { $0.regions.append(z.model) } }
+        check(guest.pending.count == 2, "Actual guest controller has two optimistic outstanding edits")
+        _ = conflictHost.accept(.init(room: manifest.room, sequence: 2, operation: .clips([
+            .init(id: x.id, before: x, after: editedX)
+        ])), from: .host, now: 200)
+        let refusal = conflictHost.accept(.init(room: manifest.room, sequence: 1, operation: .clips([
+            .init(id: x.id, before: x, after: staleX)
+        ])), from: .guest, now: 200)
+        check(refusal == .rejected && conflictHost.guestWatermark == 1, "Host consumed stale X request")
+        guest.reconcile(conflictHost.state, guestWatermark: conflictHost.guestWatermark, reason: "X conflicted")
+        check(guest.pending.count == 1 && guest.pending[2] != nil, "Controller snapshot preserves independent pending Z")
+        check(guestSession.project.track(manifest.track)?.regionFixture(z.id) != nil, "Controller does not roll back optimistic Z")
+        let confirmation = conflictHost.accept(.init(room: manifest.room, sequence: 2, operation: .clips([
+            .init(id: z.id, before: nil, after: z)
+        ])), from: .guest, now: 201)
+        if case .accepted(let event) = confirmation { guest.receive(.event(event)) }
+        else { check(false, "Independent guest operation must be accepted") }
+        check(guest.pending.isEmpty && guest.state == conflictHost.state, "Guest and host converge after retained operation acknowledgement")
+        let undoZ = guestSession.history.undo(current: guestSession.project)
+        check(undoZ?.track(manifest.track)?.regionFixture(z.id) == nil, "Acknowledged Z still has local undo")
+        check(undoZ?.track(manifest.track)?.regionFixture(x.id)?.notes.first?.pitch == 64, "Undo Z keeps canonical peer X")
+        // Sound-affecting Project fields outside the proof cannot remain silently connected.
+        guestSession.edit("Test tone") { p in p.update(manifest.track) { $0.testSignal = true } }
+        check(guest.role == nil && guestSession.project.track(manifest.track)?.testSignal == true, "Unsupported signal ends proof and keeps local edit")
+        session.edit("Master solo") { $0.master.solo = true }
+        check(controller.role == nil && session.project.master.solo, "Canonical fingerprint catches master changes")
+    }
+}
+extension Track {
+    func regionFixture(_ id: UUID) -> Region? { regions.first { $0.id == id } }
+}
