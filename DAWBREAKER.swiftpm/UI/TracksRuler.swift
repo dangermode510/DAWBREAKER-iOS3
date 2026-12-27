@@ -28,25 +28,32 @@ enum CycleRulerGeometry {
         return CGRect(x: from, y: 0, width: max(0, to - from), height: height)
     }
 
-    /// Thin, full-height end bars, kept inside the real range. The 21pt hit slop
-    /// belongs to CycleRange.grab, not to these much narrower visible handles.
-    static func endBars(x0: CGFloat, x1: CGFloat, width: CGFloat, height: CGFloat) -> [CGRect] {
-        let w = min(6, max(0, (x1 - x0) / 3))
+    /// Thin, full-height end bars, kept inside the real range. The 21pt cycle hit
+    /// slop belongs to CycleRange.grab, not to these much narrower visible handles.
+    /// Clips reuse this paint and supply their own narrower hit-zone limit at tiny widths.
+    static func endBars(x0: CGFloat, x1: CGFloat, width: CGFloat, height: CGFloat,
+                        capLimit: CGFloat = 6) -> [CGRect] {
+        let w = min(6, min(max(0, capLimit), max(0, (x1 - x0) / 3)))
         guard w > 0, height > 0, width > 0 else { return [] }
         return [x0, x1 - w].filter { $0 + w > 0 && $0 < width }
             .map { CGRect(x: $0, y: 0, width: w, height: height) }
     }
 
     /// Three fine vertical lines in the middle of each bright end bar.
-    static func gripRects(x0: CGFloat, x1: CGFloat, width: CGFloat, height: CGFloat) -> [CGRect] {
-        let h = min(CGFloat(8), height * 0.4)
-        guard h > 0 else { return [] }
-        return endBars(x0: x0, x1: x1, width: width, height: height).flatMap { bar in
-            let step = bar.width / 4, stroke = min(0.65, step * 0.65)
-            return (1...3).map { i in
-                CGRect(x: bar.minX + CGFloat(i) * step - stroke / 2,
-                       y: (height - h) / 2, width: stroke, height: h)
-            }
+    static func gripRects(x0: CGFloat, x1: CGFloat, width: CGFloat, height: CGFloat,
+                          capLimit: CGFloat = 6) -> [CGRect] {
+        endBars(x0: x0, x1: x1, width: width, height: height, capLimit: capLimit).flatMap { gripRects(in: $0) }
+    }
+
+    /// The same three lines inside a single cap, including when that cap is drawn
+    /// in its own narrow Canvas instead of inside a ruler-wide Canvas.
+    static func gripRects(in bar: CGRect) -> [CGRect] {
+        let h = min(CGFloat(8), bar.height * 0.4)
+        guard h > 0, bar.width > 0 else { return [] }
+        let step = bar.width / 4, stroke = min(0.65, step * 0.65)
+        return (1...3).map { i in
+            CGRect(x: bar.minX + CGFloat(i) * step - stroke / 2,
+                   y: bar.minY + (bar.height - h) / 2, width: stroke, height: h)
         }
     }
 

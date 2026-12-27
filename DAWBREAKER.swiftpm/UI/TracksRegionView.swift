@@ -163,8 +163,7 @@ struct RegionView: View {
                 .padding(.horizontal, 4).padding(.top, 2)
                 .offset(x: -lo)
                 // Start and end grabbers on every clip: drag to resize, ⌥-drag to stretch.
-                edgeGrabber(height: h).offset(x: -lo)
-                edgeGrabber(height: h).offset(x: w - CGFloat(RegionEdge.zone(width: Double(w))) - lo)
+                edgeGrabbers(height: h, lo: lo, width: sw)
                 // Top-right handle (shown on the selected region).
                 if isSelected {
                     handle.offset(x: w - 10 - corner * 0.3 - lo, y: corner * 0.3)
@@ -384,15 +383,36 @@ struct RegionView: View {
         }
     }
 
-    /// One edge grabber: a darker band the width of the grab zone with a grip line.
-    private func edgeGrabber(height h: CGFloat) -> some View {
-        let z = CGFloat(RegionEdge.zone(width: Double(w)))
-        return ZStack {
-            Rectangle().fill(Color.black.opacity(isSelected ? 0.30 : 0.18))
-            Capsule().fill(Hardware.textPrimary.opacity(isSelected ? 0.95 : 0.55)).frame(width: 3, height: min(22, h * 0.5))
+    /// Match the cycle ruler's narrow, flat end bars and three fine vertical grip
+    /// lines, tinted to the clip rather than amber. The wider RegionEdge hit zone
+    /// remains unchanged; paint never answers a press, including on tiny clips.
+    @ViewBuilder private func edgeGrabbers(height h: CGFloat, lo: CGFloat, width sw: CGFloat) -> some View {
+        let capLimit = CGFloat(RegionEdge.zone(width: Double(w)))
+        let x0 = -lo, x1 = w - lo
+        let bars = CycleRulerGeometry.endBars(x0: x0, x1: x1, width: sw, height: h, capLimit: capLimit)
+        if !bars.isEmpty {
+            let quiet = region.muted || heldQuiet
+            let cap = tint.lighter(isSelected ? 0.22 : 0.14).opacity(quiet ? (isSelected ? 0.42 : 0.32) : 1)
+            let ink = Color.black.opacity(isSelected ? 1 : 0.80)
+            ZStack(alignment: .topLeading) {
+                // Only draw each real end that intersects the slice. Each Canvas
+                // is the cap's width (at most 6pt), not the full clip or viewport.
+                ForEach(bars.indices, id: \.self) { i in
+                    let bar = bars[i]
+                    Canvas { context, size in
+                        let local = CGRect(origin: .zero, size: size)
+                        context.fill(Path(local), with: .color(cap))
+                        var grips = Path()
+                        for rect in CycleRulerGeometry.gripRects(in: local) { grips.addRect(rect) }
+                        context.fill(grips, with: .color(ink))
+                    }
+                    .frame(width: bar.width, height: bar.height)
+                    .offset(x: bar.minX)
+                }
+            }
+            .frame(width: sw, height: h, alignment: .topLeading)
+            .allowsHitTesting(false)
         }
-        .frame(width: z, height: h)
-        .allowsHitTesting(false)
     }
 
     /// Scissors held down: a line where the cut will land (it follows the snap).
