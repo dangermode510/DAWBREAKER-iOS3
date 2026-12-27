@@ -61,7 +61,7 @@ struct RootView: View {
         // hidden while a modal card is up; starting the tour from Settings closes Settings.
         dialogs(GetStartedScope(guide: session.getStarted,
                                 covered: showSettings || showOpen || session.exportWindowOpen || session.immersiveWindowOpen || session.versionsWindowOpen
-                                    || session.commandPaletteOpen,
+                                    || session.commandPaletteOpen || session.liveLANWindowOpen,
                                 onStart: { showSettings = false }) { workspace })
     }
 
@@ -333,6 +333,13 @@ struct RootView: View {
             }
         }
         .motion(.modal, open: session.commandPaletteOpen)
+        .overlay {
+            if session.liveLANWindowOpen, let live = session.liveLAN {
+                LiveLANWindow(controller: live, isPresented: $session.liveLANWindowOpen)
+                    .transition(.modalCard)
+            }
+        }
+        .motion(.modal, open: session.liveLANWindowOpen)
         // Save as Template… (UI/SaveTemplateWindow.swift), on the same scrim.
         .overlay {
             if session.templateWindowOpen {
