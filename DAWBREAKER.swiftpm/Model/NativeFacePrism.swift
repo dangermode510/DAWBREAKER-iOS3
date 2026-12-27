@@ -29,6 +29,7 @@ struct PrismFaceMaths {
     var band: (_ slot: Int, _ extraDB: Double, _ hz: [Double]) -> [Double]
     /// The latest measurement; nil while the plug-in hasn't run.
     var live: () -> PrismFaceReading?
+    var collisions: () -> [Bool] = { [] }
 }
 
 /// The plug-in's analyzer and movement as the face draws them.
@@ -46,6 +47,10 @@ struct PrismFaceReading {
     /// Signed combined movement of the real spectral stage, on the face frequency grid. Empty
     /// when the stage is not running. Its per-band maximum in moves is NOT a broadband EQ curve.
     var spectralMove: [Double] = []
+    var rawPre: [Float] = []
+    var rawPost: [Float] = []
+    var fresh = false
+    var revision: UInt64 = 0
 }
 
 final class PrismFace: FaceDesign {
@@ -229,9 +234,17 @@ final class PrismFace: FaceDesign {
         s.text("dB", CGPoint(x: plot.maxX + 9 * k, y: plot.minY - 5 * k), 10 * k, .medium, accent)
         let spectrumLevel = analyzerLevel(p, plot: plot)
         drawAnalyzerAxis(&s, level: spectrumLevel, k: k)
-        let reading = maths.live()
+        let reading = slotOn ? maths.live() : nil
         let analyzer = Int(p.value("prismeq.analyzer").rounded())
         if let reading, analyzer > 0 { drawAnalyzer(&s, reading, mode: analyzer, fx, level: spectrumLevel, k: k) }
+        let clashes = slotOn ? maths.collisions() : []
+        if clashes.count == Self.points {
+            let width = plot.width / CGFloat(Self.points - 1)
+            for i in clashes.indices where clashes[i] {
+                let x = plot.minX + CGFloat(i) * width - width / 2
+                s.fill(CGRect(x: x, y: plot.minY, width: width, height: plot.height), FaceInk.rgb(246, 48, 46).alpha(0.22), clip: plot)
+            }
+        }
 
         let bands = used(p)
         let xs = (0..<150).map { plot.minX + plot.width * CGFloat($0) / 149 }
@@ -245,7 +258,7 @@ final class PrismFace: FaceDesign {
             if on { for i in sum.indices { sum[i] += curve[i] } }
             let pts = zip(xs, curve).map { CGPoint(x: $0, y: level.y($1)) }
             let lit = b == pickedBand
-            let ink = Self.ink(b).mix(FaceTone.graph, on ? 0 : 0.6)
+            let ink = Self.ink(b).mix(FaceTone.graph, on && slotOn ? 0 : 0.6)
             s.band(pts.map { DrawStripPoint(x: $0.x, top: min($0.y, zero), bottom: max($0.y, zero)) }, ink.alpha(lit ? 0.28 : 0.14), clip: plot)
             s.line(pts, (lit ? 1.5 : 0.9) * k, ink.alpha(lit ? 0.95 : 0.7), round: true, clip: plot)
             // A dynamic band: where its range takes it (dashed), and where it is now.
@@ -268,7 +281,9 @@ final class PrismFace: FaceDesign {
         // stage is active. Keep the cheaper 150-point static curve and static node anchors.
         let spectralOn = bands.contains { p.on(Self.id($0, "on")) && p.on(Self.id($0, "dyn")) && p.on(Self.id($0, "spec")) }
         let line: [CGPoint]
-        if slotOn, spectralOn, let moves = reading?.spectralMove, moves.count == Self.points {
+        if !slotOn {
+            line = xs.map { CGPoint(x: $0, y: zero) }
+        } else if spectralOn, let moves = reading?.spectralMove, moves.count == Self.points {
             line = Self.grid.enumerated().map { i, f in
                 let at = Double(i) * Double(actual.count - 1) / Double(Self.points - 1)
                 let j = min(Int(at), actual.count - 2)
@@ -279,8 +294,8 @@ final class PrismFace: FaceDesign {
         } else {
             line = zip(xs, actual).map { CGPoint(x: $0, y: level.y($1)) }
         }
-        s.line(line, 6 * k, accent.alpha(0.14), round: true, clip: plot)
-        s.line(line, 2.4 * k, accent, round: true, clip: plot)
+        s.line(line, 6 * k, accent.alpha(slotOn ? 0.14 : 0), round: true, clip: plot)
+        s.line(line, 2.4 * k, slotOn ? accent : FaceTone.ink3, round: true, clip: plot)
         if let b = pickedBand {
             let x = fx.x(p.value(Self.id(b, "freq")))
             var dashes: [[CGPoint]] = []
@@ -299,7 +314,7 @@ final class PrismFace: FaceDesign {
             let y = min(max(level.y(at), plot.minY), plot.maxY)
             return FaceNode(at: CGPoint(x: fx.x(f), y: y), hud: b, dragX: Self.id(b, "freq"),
                             dragY: Self.hasGain(shape) ? Self.id(b, "gain") : nil, spanX: spanX, spanY: spanY,
-                            ink: Self.ink(b), dim: !p.on(Self.id(b, "on")))
+                            ink: Self.ink(b), dim: !slotOn || !p.on(Self.id(b, "on")))
         }
         // Reuse the node's computed Y; do not recompute every other EQ curve for each arrow.
         for node in nodes where p.on(Self.id(node.hud, "on")) && p.on(Self.id(node.hud, "dyn"))
