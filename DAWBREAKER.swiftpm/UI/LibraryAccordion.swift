@@ -83,19 +83,22 @@ struct LibraryAccordion<Header: View, Content: View>: View {
     @Environment(\.libraryReveal) private var reveal
     let key: String
     var forcedOpen = false
+    var remember = true
     @ViewBuilder let header: (Bool) -> Header
     @ViewBuilder let content: () -> Content
     @State private var open: Bool
     var onToggle: ((Bool) -> Void)? = nil
 
-    init(key: String, defaultOpen: Bool = false, forcedOpen: Bool = false, onToggle: ((Bool) -> Void)? = nil,
+    init(key: String, defaultOpen: Bool = false, forcedOpen: Bool = false, remember: Bool = true, onToggle: ((Bool) -> Void)? = nil,
          @ViewBuilder header: @escaping (Bool) -> Header, @ViewBuilder content: @escaping () -> Content) {
         self.key = key
         self.forcedOpen = forcedOpen
+        self.remember = remember
         self.onToggle = onToggle
         self.header = header
         self.content = content
-        _open = State(initialValue: LibraryFolderMemory.shared.isOpen(key, default: defaultOpen))
+        if remember { _open = State(initialValue: LibraryFolderMemory.shared.isOpen(key, default: defaultOpen)) }
+        else { _open = State(initialValue: defaultOpen) }
     }
 
     var body: some View {
@@ -105,7 +108,7 @@ struct LibraryAccordion<Header: View, Content: View>: View {
             Button {
                 let next = !shown
                 Motion.run(.folder) { open = next }
-                LibraryFolderMemory.shared.set(key, open: next)
+                if remember { LibraryFolderMemory.shared.set(key, open: next) }
                 onToggle?(next)
             } label: { header(shown) }
             .buttonStyle(.plain)
