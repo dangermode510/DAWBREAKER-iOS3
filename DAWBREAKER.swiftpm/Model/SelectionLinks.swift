@@ -13,6 +13,7 @@ import Foundation
 extension Session {
     /// A tap on a track header in the Tracks area.
     func selectTrackFromHeader(_ id: UUID) {
+        tracksMarquee = nil
         inspectorPage = .track
         select(id)
         guard let t = project.track(id) else { return }
