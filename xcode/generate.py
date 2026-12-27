@@ -113,6 +113,16 @@ def main():
     }
     with open(EXTRA, "rb") as handle:
         app.update(plistlib.load(handle))
+    # Optional operator-owned LIVE Internet proof relay. No hostname/credentials shipped
+    # by default; existing nearby sessions are independent. Validate before archiving.
+    relay = os.environ.get("DAWBREAKER_LIVE_RELAY_URL", "")
+    if relay:
+        from urllib.parse import urlsplit
+        parsed = urlsplit(relay)
+        if (parsed.scheme != "wss" or not parsed.hostname or parsed.netloc != parsed.hostname
+                or parsed.path not in ("", "/") or parsed.query or parsed.fragment):
+            raise ValueError("DAWBREAKER_LIVE_RELAY_URL must be a bare wss://hostname, without credentials")
+        app["LiveInternetRelayURL"] = "wss://" + parsed.hostname
     revision = source_commit()
     if revision:
         app["DAWBREAKERSourceCommit"] = revision
