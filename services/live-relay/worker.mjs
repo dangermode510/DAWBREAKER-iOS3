@@ -122,8 +122,13 @@ export class LiveRoom {
     await this.schedule(now,s);
     return new Response(null,{status:101,webSocket:client});
   }
+  isCurrent(ws,a){
+    if(ws.readyState!==1||!a)return false;
+    const slots=this.peers().filter(p=>p.a.role===a.role);
+    return slots.length===1&&slots[0].ws===ws&&slots[0].a.id===a.id;
+  }
   async webSocketMessage(ws,message){
-    const a=ws.deserializeAttachment(); if(!a)return this.close(ws);
+    const a=ws.deserializeAttachment(); if(!this.isCurrent(ws,a))return;
     const now=Date.now(), n=typeof message==="string"?utf8.encode(message).length:message.byteLength;
     if(now-a.window>=1000){a.window=now;a.frames=0;a.bytes=0;}
     a.frames++;a.bytes+=n;
@@ -131,12 +136,15 @@ export class LiveRoom {
     a.last=now; ws.serializeAttachment(a);
     // Async credential hashing and updates are serialized against other admission/approval actions.
     await this.ctx.blockConcurrencyWhile(async()=>{
+      if(!this.isCurrent(ws,a))return;
       let s=await this.state();
+      if(!this.isCurrent(ws,a))return;
       if(s && (s.revoked||s.expiry<=now)){this.emit(ws,"expired");return this.close(ws);}
       if(!a.authed){
         const c=boundedJSON(message);
         if(now>a.deadline||!c||c.type!=="auth"||!validToken(c.token))return this.close(ws,"authentication");
         const hash=await digest(c.token);
+        if(!this.isCurrent(ws,a))return;
         if(a.role==="host"){
           if(!s) {s={hostHash:hash,guestHash:null,expiry:now+ms.room,revoked:false};await this.ctx.storage.put("room",s);}
           else if(!equal(s.hostHash,hash))return this.close(ws,"authentication");

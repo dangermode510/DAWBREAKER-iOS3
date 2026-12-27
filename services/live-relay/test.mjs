@@ -129,6 +129,10 @@ test("stale departed socket cannot send left for freshly paired endpoints",async
   assert.notEqual(newPair,oldPair);
   const h=host.sent.length,g=guest.sent.length;
   await room.webSocketClose(oldHost);await room.webSocketClose(oldGuest);
+  await room.webSocketMessage(oldHost,control("revoke"));
+  await room.webSocketMessage(oldHost,control("auth",{token:token(7)}));
+  await room.webSocketMessage(oldHost,binary(3));
+  assert.equal((await ctx.storage.get("room")).revoked,false);
   assert.equal(host.sent.length,h);assert.equal(guest.sent.length,g);
   await room.webSocketMessage(host,binary(3));assert.equal(guest.readyState,1);
 });
