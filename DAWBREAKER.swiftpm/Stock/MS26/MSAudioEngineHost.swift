@@ -872,11 +872,13 @@ final class AudioEngineHost: ObservableObject {
 
     // MARK: - Voice mode
 
-    func setPolyphonic(_ enabled: Bool) {
+    func setPolyphonic(_ enabled: Bool, persistPreference: Bool = true) {
         playState.reset(polyphonic: enabled)
 
         isPolyphonic = enabled
-        UserDefaults.standard.set(enabled, forKey: Self.polyphonyStorageKey)
+        // Restoring a particular instrument instance (including a LIVE proof) must not
+        // change the user's default voice mode for future instruments or the standalone app.
+        if persistPreference { UserDefaults.standard.set(enabled, forKey: Self.polyphonyStorageKey) }
         publishActiveNotes([])
     }
 
@@ -1597,7 +1599,7 @@ final class AudioEngineHost: ObservableObject {
             parameterLock.unlock()
         }
         applySequencerSnapshot(state.sequencer)
-        if state.polyphonic != isPolyphonic { setPolyphonic(state.polyphonic) }
+        if state.polyphonic != isPolyphonic { setPolyphonic(state.polyphonic, persistPreference: false) }
         if state.hostSync != hostSync { setHostSync(state.hostSync) }
         if state.sequencerRunning { setSequencerRunning(true) }
         setPatchIdentity(id: state.presetID, name: state.presetName)

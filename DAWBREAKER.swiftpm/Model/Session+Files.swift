@@ -112,6 +112,7 @@ extension Session {
     /// track windows where they were left, and the view it was left in (else the first track
     /// focused, the playhead at the start).
     func startSong(_ p: Project) {
+        liveLAN?.beforeStartingAnotherProject()
         releaseHeldHotCueMIDIControls()
         hotCueMIDILearn = nil
         history.clear()
@@ -213,12 +214,14 @@ extension Session {
     /// Any change to the song arms one autosave (`AutosaveRule`); more changes before it is due ride along.
     func projectChanged() {
         if autosave.changed() { armAutosave() }
+        liveLAN?.projectChanged()
     }
 
     /// A plug-in moved on its own face or by its own preset menu: its state is not in the song
     /// until it is collected, so an autosave is armed for it too.
     func pluginStateTouched() {
         if autosave.changed(plugin: true) { armAutosave() }
+        liveLAN?.nativeStockTouched()
     }
 
     /// An AUv3 window is open: every `AutosaveRule.externalWindowSeconds` its state is autosaved

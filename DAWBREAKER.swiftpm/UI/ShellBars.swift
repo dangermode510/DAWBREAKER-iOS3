@@ -510,6 +510,7 @@ struct ProjectMenuItems: View {
         Button("All Projects…") { session.save(); showOpen = true }
         // The guided tour (Model/Session+GetStarted.swift): picks up where it was left.
         Button("Get Started…") { session.startGetStarted(resume: true) }
+        Button("DAWBREAKER LIVE…") { session.showLiveLAN() }
         Divider()
         Button("Export Mix…") { session.bounceMix() }
         Button("Collect and Save") { session.collectAndSave() }

@@ -51,6 +51,7 @@ extension Session {
 
     private func setGlobalFXBypass(_ on: Bool) {
         guard engine.globalFXBypass != on else { return }
+        liveLAN?.endForUnsupportedRuntime("Global FX bypass")
         engine.globalFXBypass = on
         engine.apply(project)
         fxBypassVersion += 1
