@@ -1,0 +1,22 @@
+name: LIVE Internet proof regression
+on:
+  push:
+    branches: [live-internet-proof]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live-internet:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version && node --version
+      - run: node --test services/live-relay/test.mjs
+      - run: sh tools/livelan/check.sh
+      - run: sh tools/liveinternet/check.sh
+      - run: sh tools/undohistory/check.sh
+      - run: sh tools/uicalls/check.sh
+      - run: python3 tools/cycles/scan.py DAWBREAKER.swiftpm

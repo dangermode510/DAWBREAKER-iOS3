@@ -6,7 +6,7 @@ import MultipeerConnectivity
 /// Apple nearby discovery + encrypted reliable messages. Lifetime is one deliberate Host/Find
 /// action. Main-queue callbacks are the only way this adapter touches the Session controller.
 /// No socket, serialization, scheduling or delegate is reachable from an audio render callback.
-final class LiveLANLink: NSObject {
+final class LiveLANLink: NSObject, LiveLink {
     struct Room: Equatable, Identifiable {
         var id: UUID
         var label: String { "Room " + String(id.uuidString.prefix(8)) }
@@ -125,6 +125,15 @@ final class LiveLANLink: NSObject {
         onConnection(true)
     }
 
+    private func retireConnection() {
+        // A new MCSession per attempt ensures queued state/data/certificate callbacks from a
+        // previously paired session cannot satisfy the new attempt's peer-only checks.
+        connection.delegate = nil
+        connection.disconnect()
+        connection = MCSession(peer: peer, securityIdentity: nil, encryptionPreference: .required)
+        connection.delegate = self
+    }
+
     private func failHandshake(_ reason: String) {
         if advertisedRoom != nil && !connected { invalidInvites += 1 }
         let was = connected
@@ -132,7 +141,7 @@ final class LiveLANLink: NSObject {
         linkedPeer = nil; expectedPeer = nil
         hostNonce = nil; guestNonce = nil; guestCode = nil
         inviteGeneration = UUID()
-        connection.disconnect()
+        retireConnection()
         if was { onConnection(false) }
         onError(advertisedRoom != nil && invalidInvites >= 20
             ? "Too many incorrect room proofs. Leave and start a fresh room." : reason)
@@ -283,6 +292,7 @@ extension LiveLANLink: MCSessionDelegate {
                 self.expectedPeer = nil; self.linkedPeer = nil
                 self.hostNonce = nil; self.guestNonce = nil; self.guestCode = nil
                 self.inviteGeneration = UUID()
+                self.retireConnection()
                 if wasConnected { self.onConnection(false) }
                 else { self.onError("Could not connect. Check the room code and retry.") }
             case .connecting: break
