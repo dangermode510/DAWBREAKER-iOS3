@@ -444,7 +444,7 @@ struct BrowserPanel: View {
 
     /// The results, in place of the page while something is typed.
     private var searchResults: some View {
-        LibrarySearchView(firstGroup: page?.searchGroup) { folder in
+        LibrarySearchView(firstGroup: page?.searchGroup, openImportedFolder: revealImportedFolder) { folder in
             openSection(.sampleFolders, folder: folder)
         }
     }
@@ -516,6 +516,20 @@ struct BrowserPanel: View {
         Motion.run(.folder) { reveal = LibraryReveal(serial: reveal.serial &+ 1, keys: keys) }
     }
 
+    private func revealImportedFolder(_ url: URL, _ kind: ImportedSounds) {
+        let p: Page = kind == .loops ? .loops : .samples
+        // Open its actual Library section and every parent, not a new navigation page.
+        openSection(p)
+        let relative = LibrarySearchFiles.relative(url, to: kind.folder)
+        var path = ""
+        for component in relative.split(separator: "/") {
+            path += (path.isEmpty ? "" : "/") + component
+            let key = LibraryFolderKey.imported(kind.rawValue, relativePath: path)
+            LibraryFolderMemory.shared.set(key, open: true)
+            revealTarget = key
+        }
+    }
+
     private func scrollToRequestedSection(_ proxy: ScrollViewProxy) {
         guard let target = revealTarget else { return }
         let serial = reveal.serial
@@ -550,12 +564,15 @@ struct BrowserPanel: View {
                 .accessibilityAddTraits(.isHeader)
             HelpButton(window: "Library").padding(.leading, 4)
             Spacer(minLength: 4)
-            Button { registry.rescan() } label: {
+            Button {
+                registry.rescan()
+                LibraryIndex.shared.prepare(session: session)
+            } label: {
                 Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
                     .frame(width: 40, height: 40).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Rescan plug-ins")
+            .accessibilityLabel("Rescan Library")
             Button { session.browserVisible = false } label: {
                 Image(systemName: "xmark").font(.system(size: 20, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -591,7 +608,7 @@ struct BrowserPanel: View {
             case .sampleFolders: SampleFoldersView(startAt: folderStart, outerProxy: proxy, revealSerial: reveal.serial)
             case .midiFiles: MIDIFilesPage()
             default:
-                FavoritesPage { folder in
+                FavoritesPage(openImportedFolder: revealImportedFolder) { folder in
                     openSection(.sampleFolders, folder: folder)
                 }
             }
