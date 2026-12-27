@@ -65,7 +65,8 @@ enum MasterPitchRender {
             let right = referenceRight.map { UnsafePointer($0) } ?? originalRight
             let marks = TransientDetector.detect(left: left, right: right, frames: count, sampleRate: sampleRate, cancelled: cancelled)
             guard !cancelled() else { return nil }
-            let mode = StretchEngine.classify(left: left, right: right, frames: count, sampleRate: sampleRate, transients: marks)
+            let mode = pitchStretchMode(left: left, right: right, frames: count, rate: sampleRate,
+                                        transients: marks, cancelled: cancelled)
             let stretch = StretchTimeline.uniform(sourceLength: count, factor: factor)
             let m = stretch.targetLength
             let aL = UnsafeMutablePointer<Float>.allocate(capacity: m), aR = UnsafeMutablePointer<Float>.allocate(capacity: m)
@@ -100,6 +101,49 @@ enum MasterPitchRender {
         guard let l = heapL, let r = heapR else { return nil }
         kept = true
         return ClipBuffer(frames: n, left: l, right: r)
+    }
+
+    /// The Arrangement's time-stretch Auto accepts a low YIN difference as proof of
+    /// monophony. A near-rational chord can have a common virtual period with no actual
+    /// fundamental at that frequency, so PSOLA then rearranges the composite waveform
+    /// destructively. For source pitch shifting, confirm the tracked fundamental is
+    /// physically present in several voiced windows; ambiguous sources use the existing
+    /// phase vocoder. This leaves Arrangement's independent tempo-warp classifier intact.
+    static func pitchStretchMode(left: UnsafePointer<Float>, right: UnsafePointer<Float>,
+                                 frames: Int, rate: Double, transients: [Int],
+                                 cancelled: () -> Bool = { false }) -> StretchMode {
+        let mode = StretchEngine.classify(left: left, right: right, frames: frames, sampleRate: rate, transients: transients)
+        guard mode == .monophonic else { return mode }
+        let window = min(frames, max(1024, Int(rate * 0.16)))
+        let samples = min(8, max(1, frames / max(1, window)))
+        var examined = 0, confirmed = 0
+        for index in 0..<samples {
+            if cancelled() { return .polyphonic }
+            let start = samples == 1 ? (frames - window) / 2 : (frames - window) * index / (samples - 1)
+            var mono = [Float](repeating: 0, count: window)
+            for i in 0..<window { mono[i] = 0.5 * (left[start+i] + right[start+i]) }
+            let track = StretchEngine.PitchTrack(mono: mono, sampleRate: rate, cancelled: cancelled)
+            let voiced = track.frames.filter { $0.voiced && $0.period >= 8 }.map(\.period).sorted()
+            guard !voiced.isEmpty else { continue }
+            let period = voiced[voiced.count / 2]
+            let width = min(window, max(32, Int(6 * period)))
+            let from = max(0, (window - width) / 2)
+            var energy = 0.0, re = 0.0, im = 0.0, sumW = 0.0
+            // Windowed complex projection: a virtual fundamental in a two-tone chord
+            // has negligible coherent energy, unlike a genuine single pitched voice.
+            for j in 0..<width {
+                let w = 0.5 - 0.5 * cos(2 * .pi * Double(j) / Double(width))
+                let phase = 2 * .pi * Double(j) / period
+                let value = Double(mono[from+j])
+                energy += w * value * value; sumW += w
+                re += w * value * cos(phase); im += w * value * sin(phase)
+            }
+            guard energy > 1e-9, sumW > 0 else { continue }
+            examined += 1
+            let coherence = 2 * (re * re + im * im) / (energy * sumW)
+            if coherence >= 0.025 { confirmed += 1 }
+        }
+        return examined > 0 && confirmed * 4 >= examined * 3 ? .monophonic : .polyphonic
     }
 
     private static func blendSeam(tailL: [Float], tailR: [Float],
