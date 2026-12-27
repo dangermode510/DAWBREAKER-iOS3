@@ -371,6 +371,7 @@ struct ImportedSoundsPage: View {
             } label: { Label("Delete Folder", systemImage: "trash") }
         }
         .onDrag { DragPayload(kind: .folder, fileURL: url).itemProvider }
+        .id(k)
         .accessibilityHint(open ? "Tap to close. Drag onto a track or an editor to add every sound in it."
                                 : "Tap to open in place. Drag onto a track or an editor to add every sound in it.")
     }
@@ -666,12 +667,13 @@ struct FavoritesPage: View {
     @EnvironmentObject var session: Session
     @ObservedObject private var favorites = LibraryFavorites.shared
     @ObservedObject private var index = LibraryIndex.shared
+    var openImportedFolder: ((URL, ImportedSounds) -> Void)? = nil
     let openFolder: (SampleFolders.Folder) -> Void
 
     var body: some View {
         // Re-read when the index changes (a list it holds finished loading).
-        let _ = index.results.count
-        LibrarySearchView(fixed: index.favoriteGroups(favorites.ids), openFolder: openFolder)
+        let _ = index.indexVersion
+        LibrarySearchView(fixed: index.favoriteGroups(favorites.ids), openImportedFolder: openImportedFolder, openFolder: openFolder)
             .padding(.top, 6)
     }
 }
