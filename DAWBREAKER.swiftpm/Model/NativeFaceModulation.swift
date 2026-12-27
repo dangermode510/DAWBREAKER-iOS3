@@ -118,8 +118,8 @@ final class ModulationFace: FaceDesign, FaceFed, ModulationGraphGesture {
         case "SCANNER": return ("Voice \(index + 1)", ["rate","phase","chorus","tone"], ["output"], ["mode"])
         case "FLANGER": return ("Delay sweep", ["rate","depth","delay"], ["feedback","stereo","highcut","mix","output"], ["sync","division","shape","invert"])
         case "PHASER": return ("Phase sweep", ["rate","depth","centre"], ["feedback","stereo","mix","output"], ["sync","division","shape","stages"])
-        case "HALO": return ("Room decay", ["predelay","decay","size"], ["density","attack","early","lowmult","lowfreq","highmult","highfreq","moddepth","modrate","width","lowcut","highcut","mix"], ["room","freeze"])
-        case "AFTERLIFE": return ("Shimmer", ["predelay","decay","shimmer","mix"], ["size","diffusion","reverse","reverseLen","mod","modRate","lowcut","highcut","shapeTime","width","output"], ["shimmerPitch","freeze","shape"])
+        case "HALO": return ("Room decay", ["predelay","decay","duck"], ["lowcut","highcut","duckThreshold","duckRelease","mix","size","density","attack","early","lowmult","lowfreq","highmult","highfreq","moddepth","modrate","width"], ["room","freeze","sync"])
+        case "AFTERLIFE": return ("Shimmer", ["predelay","decay","duck","mix"], ["wetLow","wetHigh","duckThreshold","duckRelease","shimmer","size","diffusion","reverse","reverseLen","mod","modRate","lowcut","highcut","shapeTime","width","output"], ["shimmerPitch","freeze","shape","sync"])
         case "MEMORY": return index == 1
             ? ("Flutter", ["flutter","flutterRate","drift"], ["crackle","hiss","dropRate","dropDepth","mix","output"], ["flutterOn","driftOn","dropOn","dustOn"])
             : ("Wow", ["drive","tone","wow"], ["wowRate","stereo","dropRate","dropDepth","crackle","hiss","tune","band","mix","output"], ["tapeOn","wowOn","stereoOn","dropOn","dustOn","radioOn"])
@@ -172,7 +172,8 @@ final class ModulationFace: FaceDesign, FaceFed, ModulationGraphGesture {
         let moreIDs = more.filter { p.has(id($0)) && !mainIDs.contains($0) }
         let s = switches.filter { p.has(id($0)) }
         let chip = s.first(where: { p.choices(id($0)) != nil }).map(id)
-        let foot = s.filter { p.isSwitch(id($0)) && p.choices(id($0)) == nil }.prefix(2).map { FaceFoot.toggle(id($0), p.label(id($0)).capitalized) }
+        var foot = s.filter { p.isSwitch(id($0)) && p.choices(id($0)) == nil }.prefix(2).map { FaceFoot.toggle(id($0), p.label(id($0)).capitalized) }
+        if (name == "HALO" || name == "AFTERLIFE") && p.has(id("sync")) { foot.append(.labeled(id("sync"), "Sync")) }
         return FaceHUD(title: title, chip: chip, controls: mainIDs.map(ctl), more: moreIDs.map(ctl), foot: foot)
     }
     func settings(_ hud: Int?, _ p: FaceParams) -> [String] {
