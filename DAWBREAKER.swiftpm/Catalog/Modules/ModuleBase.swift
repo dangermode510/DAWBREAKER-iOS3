@@ -175,8 +175,7 @@ final class ModuleReverbReturn {
     private let lowIndex: Int?, highIndex: Int?
     private let delayWet: Bool
     private var duck = ReverbDucking()
-    private var hp = DAWStereoBiquad(), lp = DAWStereoBiquad()
-    private var hzLow: Double = 20, hzHigh: Double = 20_000, lastLow: Double = 0, lastHigh: Double = 0
+    private var eq = ReverbWetEQ()
     private var depth: Float = 0
     private let l = DelayLine(), r = DelayLine()
     private var tapL = CrossfadeTap(), tapR = CrossfadeTap()
@@ -214,7 +213,7 @@ final class ModuleReverbReturn {
         reset()
     }
     func reset() {
-        duck.reset(); hp.reset(); lp.reset(); lastLow = 0; lastHigh = 0
+        duck.reset(); eq.reset()
         if delayWet { l.reset(); r.reset(); tapL = CrossfadeTap(); tapR = CrossfadeTap() }
     }
     func configure(_ module: ModuleBase) {
@@ -223,10 +222,7 @@ final class ModuleReverbReturn {
         if delayWet { tapL.set(Float(seconds * rate) + 1, sampleRate: rate); tapR.set(Float(seconds * rate) + 1, sampleRate: rate) }
         depth = module.p(duckIndex)
         duck.configure(depthDB: depth, thresholdDB: module.p(thresholdIndex), releaseMS: module.p(releaseIndex), sampleRate: rate)
-        hzLow = lowIndex.map { Double(module.p($0)) } ?? 20
-        hzHigh = highIndex.map { Double(module.p($0)) } ?? 20_000
-        if hzLow != lastLow { hp.set(.highpass, frequency: hzLow, q: 0.71, sampleRate: rate); lastLow = hzLow }
-        if hzHigh != lastHigh { lp.set(.lowpass, frequency: min(hzHigh, rate * 0.45), q: 0.71, sampleRate: rate); lastHigh = hzHigh }
+        eq.configure(low: lowIndex.map { Double(module.p($0)) }, high: highIndex.map { Double(module.p($0)) }, rate: rate)
     }
     @inline(__always) func preDelaySamples(free: Float) -> Float { division == 0 ? free : Float(seconds * rate) }
     @inline(__always) func wet(_ wl: Float, _ wr: Float, dryL: Float, dryR: Float) -> (Float, Float) {
@@ -238,8 +234,7 @@ final class ModuleReverbReturn {
             }
         }
         // Neutral defaults intentionally skip the filters and multiplication: legacy bit parity.
-        if hzLow > 20 { a = hp.l.process(a); b = hp.r.process(b) }
-        if hzHigh < 20_000 { a = lp.l.process(a); b = lp.r.process(b) }
+        (a,b) = eq.wet(a,b)
         let g = duck.gain(dryL, dryR)
         if depth > 0 { a *= g; b *= g }
         return (a, b)

@@ -472,7 +472,7 @@ final class SibilModule: ModuleBase {
 // MARK: SPACE — studio reverb
 
 final class SpaceModule: ModuleBase {
-    override var silentTailSeconds: Double { ReverbTiming.maxSeconds }
+    override var silentTailSeconds: Double { ReverbTiming.maxSeconds + 1.5 + 0.25 }
     enum I { static let size = 0, decay = 1, predelay = 2, damp = 3, width = 4, mix = 5, type = 6 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.space", displayName: "SPACE", subtitle: "Studio reverb", category: .reverb,
@@ -734,7 +734,7 @@ final class OverModule: ModuleBase {
 // MARK: SPRING — spring reverb
 
 final class SpringModule: ModuleBase {
-    override var silentTailSeconds: Double { ReverbTiming.maxSeconds }
+    override var silentTailSeconds: Double { ReverbTiming.maxSeconds + 1.5 + 0.25 }
     enum I { static let tension = 0, decay = 1, tone = 2, mix = 3, predelay = 4, input = 5, tank = 6 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.spring", displayName: "SPRING", subtitle: "Spring reverb", category: .reverb,
@@ -797,7 +797,7 @@ final class SpringModule: ModuleBase {
 // MARK: PLATE — plate reverb
 
 final class PlateModule: ModuleBase {
-    override var silentTailSeconds: Double { ReverbTiming.maxSeconds }
+    override var silentTailSeconds: Double { ReverbTiming.maxSeconds + 1.5 + 0.25 }
     enum I { static let decay = 0, predelay = 1, damp = 2, width = 3, mix = 4, input = 5, output = 6 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.plate", displayName: "PLATE", subtitle: "Plate reverb", category: .reverb,

@@ -10,7 +10,7 @@ import Foundation
 // (mid / side on the wet), and the OUTPUT level. Each module sets these from its own controls.
 
 class ReverbBase: FXModule {
-    override var silentTailSeconds: Double { ReverbTiming.maxSeconds }
+    override var silentTailSeconds: Double { ReverbTiming.maxSeconds + 1.5 + 0.25 }
     let fdn = FDNReverb(), er = EarlyReflections()
     var erLevel = Glide(0.5), tailLevel = Glide(1), width = Glide(1), outG = Glide(1), wetGain = Glide(0.6)
     var stereo = Glide(1)
@@ -223,6 +223,7 @@ final class ImpulseDrop {
 }
 
 final class ConveroomModule: ReverbBase {
+    override var silentTailSeconds: Double { super.silentTailSeconds + Self.maxImpulseSeconds }
     enum I { static let room = 0, size = 1, preDelay = 2, decay = 3, early = 4, lowCut = 5, highCut = 6, output = 7, stereo = 8, bypass = 9 }
     override var bypassIndex: Int? { I.bypass }
     static let rooms = ["Small Room", "Large Hall", "Chamber", "Plate", "Church", "Studio A", "Arena", "Vocal Booth"]
@@ -374,6 +375,7 @@ final class ConveroomModule: ReverbBase {
 // The display shows the algorithm and the decay; a new algorithm fades in (no clicks).
 
 final class DigitalReverbModule: ReverbBase {
+    override var silentTailSeconds: Double { super.silentTailSeconds + 4 }
     enum I { static let algorithm = 0, decay = 1, preDelay = 2, diffusion = 3, modRate = 4, modDepth = 5, highCut = 6, output = 7, freeze = 8, tap = 9, bypass = 10 }
     override var bypassIndex: Int? { I.bypass }
     static let algorithms = ["CHAMBER", "ROOM", "PLATE", "HALL", "AMBIENCE", "NON-LIN", "GATED", "REVERSE"]
@@ -453,7 +455,7 @@ final class DigitalReverbModule: ReverbBase {
 // POLARITY flips the right reflection. Each lamp lights with its switch; the meter reads OUTPUT.
 
 final class DirectModule: FXModule {
-    override var silentTailSeconds: Double { ReverbTiming.maxSeconds }
+    override var silentTailSeconds: Double { ReverbTiming.maxSeconds + 1.5 + 0.25 }
     enum I { static let delayL = 0, delayR = 1, levelL = 2, levelR = 3, diffusion = 4, width = 5, link = 6, polarity = 7, output = 8, bypass = 9 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
@@ -612,8 +614,8 @@ final class InverseModule: ReverbBase {
     deinit { rl.free(); rr.free() }
     private var hold = false
     /// The longest rise: the rack keeps it awake this long after the input stops.
-    override var silentTailSeconds: Double { 5.1 + ReverbTiming.maxSeconds }
-    override func prepareReverb() { rl.prepare(maxSeconds: silentTailSeconds, sampleRate: sampleRate); rr.prepare(maxSeconds: silentTailSeconds, sampleRate: sampleRate) }
+    override var silentTailSeconds: Double { 10.2 + ReverbTiming.maxSeconds + 1.5 }
+    override func prepareReverb() { rl.prepare(maxSeconds: 5.1, sampleRate: sampleRate); rr.prepare(maxSeconds: 5.1, sampleRate: sampleRate) }
     override func resetReverb() { rl.reset(); rr.reset() }
     override func update() {
         var rise = Double(p(I.rise)) / 1000
@@ -679,7 +681,7 @@ final class RoomReverbModule: ReverbBase {
 // a surf tank. OUTPUT puts it in. The springs in the window shake with the sound in the tank.
 
 final class SpringReverbModule: FXModule {
-    override var silentTailSeconds: Double { ReverbTiming.maxSeconds }
+    override var silentTailSeconds: Double { ReverbTiming.maxSeconds + 1.5 + 0.25 }
     enum I { static let dwell = 0, decay = 1, tone = 2, tension = 3, drip = 4, springs = 5, bypass = 6 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
