@@ -7,9 +7,9 @@ import UIKit
 // About thirty times a second the open face reads, from the processor itself: the analyzer's
 // input and output spectra on the face's grid (Model/NativeFacePrism.swift, `PrismFace.grid`) in
 // dBFS, tilted and falling back as the patch's analyzer settings say; every dynamic band's
-// movement; the output's peak and its held peak for the meter. It also builds the side chain
-// menu (None, the device inputs, then the song's tracks and auxes) and the list of the song's
-// other PRISM EQs for the options menu.
+// movement; the output's peak and its held peak for the meter. Its shared sidechain
+// menu is used by PULSE and WIRETAP; PRISM EQ's settings and instance overview have
+// direct controls (UI/PrismFaceControls.swift).
 
 @MainActor
 final class PrismFaceLive {
@@ -152,16 +152,4 @@ final class PrismFaceLive {
         return UIMenu(title: "Side Chain", image: UIImage(systemName: "arrow.triangle.branch"), children: items)
     }
 
-    /// The song's other PRISM EQs, each opening its own window.
-    static func othersMenu(current: PrismEQInstance, session: Session) -> UIMenu? {
-        let others = PrismEQRegistry.shared.instances.filter { $0 !== current }.compactMap { i -> (UUID, String)? in
-            guard let id = i.instanceID else { return nil }
-            let track = session.project.allChannels.first { $0.rack.slot(withInstance: id) != nil }
-            return (id, "PRISM EQ · " + (track?.name ?? "Track"))
-        }
-        guard !others.isEmpty else { return nil }
-        return UIMenu(title: "Other PRISM EQs", image: UIImage(systemName: "square.stack"), children: others.map { id, name in
-            UIAction(title: name) { [weak session] _ in session?.openPluginWindow(id) }
-        })
-    }
 }

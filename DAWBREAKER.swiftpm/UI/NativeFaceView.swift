@@ -147,20 +147,6 @@ struct NativeKitFace: View {
     }
 }
 
-/// PRISM EQ on its native face (Model/NativeFacePrism.swift).
-struct NativePrismFace: View {
-    @EnvironmentObject private var session: Session
-    @Environment(\.windowMover) private var mover
-    let instance: PrismEQInstance
-
-    var body: some View {
-        NativeFaceRepresentable(make: { [instance] in PrismFaceSource(instance) }, session: session, mover: mover)
-            .background(Color(.sRGB, red: FaceTone.base.r, green: FaceTone.base.g, blue: FaceTone.base.b))
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(PrismEQStock.descriptor.displayName)
-    }
-}
-
 /// RED CLIP's native graph; its separate 500-series and standalone faces stay as they are.
 struct NativeRedClipFace: View {
     @EnvironmentObject private var session: Session
@@ -194,15 +180,24 @@ struct NativeFaceRepresentable: UIViewRepresentable {
     let session: Session
     /// The floating window's move (nil: the face is not in a floating window).
     let mover: WindowMover?
+    // PRISM's footer observes only logical band selection, never spectrum movement.
+    var onHUDChange: ((Int?) -> Void)? = nil
+    var suspended = false
 
     func makeUIView(context: Context) -> NativeFaceHostView {
         let source = make()
         let design = source.nativeDesign() ?? NativeFaces.design(source.faceName, sampleRate: source.faceRate) ?? DynamicsFaces.make("COMPRESSOR")!
         let view = NativeFaceHostView(source: source, design: design, session: session)
         view.mover = mover
+        view.onHUDChange = onHUDChange
+        view.setFaceSuspended(suspended)
         return view
     }
-    func updateUIView(_ view: NativeFaceHostView, context: Context) { view.mover = mover }
+    func updateUIView(_ view: NativeFaceHostView, context: Context) {
+        view.mover = mover
+        view.onHUDChange = onHUDChange
+        view.setFaceSuspended(suspended)
+    }
     static func dismantleUIView(_ view: NativeFaceHostView, coordinator: Void) { view.stop() }
 }
 
@@ -324,6 +319,20 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
     private var resting = false
     private var beat = 0, pace = 1
     private var menuKeys: [UIButton] = []
+    var onHUDChange: ((Int?) -> Void)?
+    private var notifiedHUD: Int?
+    private var faceSuspended = false
+
+    /// Keep the selected node and HUD when an overview covers the face, but suspend
+    /// the graph's display link and rendering until the overview closes.
+    func setFaceSuspended(_ suspended: Bool) {
+        guard faceSuspended != suspended else { return }
+        faceSuspended = suspended
+        link?.isPaused = suspended
+        lastTime = 0
+        if suspended { apply(engine.cancel()) }
+        else { dirty = true; wake(); redraw() }
+    }
     private var accessElements: [String: NativeFaceAccessElement] = [:]
 
     /// Queried by UIKit, not by the display link. Reuse element identity and expose real menu
@@ -547,7 +556,7 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
     }
 
     private func redraw() {
-        guard dirty, bounds.width > 1, bounds.height > 1 else { return }
+        guard !faceSuspended, dirty, bounds.width > 1, bounds.height > 1 else { return }
         dirty = false
         metal.setNeedsLayout()
     }
@@ -555,6 +564,15 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
     private func drawList(_ size: CGSize) -> DrawList<Color> {
         if touching == 0 { params.refresh(source) }
         let s = engine.scene(size, params)
+        if onHUDChange != nil, notifiedHUD != engine.hudIndex {
+            let selection = engine.hudIndex
+            notifiedHUD = selection
+            // Avoid changing SwiftUI state during UIView layout, and reject stale queued picks.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.notifiedHUD == selection else { return }
+                self.onHUDChange?(selection)
+            }
+        }
         if words.texts != s.texts {
             words.texts = s.texts
             words.setNeedsDisplay()
@@ -801,6 +819,23 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
         }
     }
 
+    private func shapeMenuImage(_ id: String, index: Int) -> UIImage? {
+        guard engine.design is PrismFace, id.hasSuffix(".shape") else { return nil }
+        let size = CGSize(width: 28, height: 18)
+        let points = PrismFace.shapeGlyph(index, in: CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2))
+        guard let first = points.first else { return nil }
+        return UIGraphicsImageRenderer(size: size).image { context in
+            let cg = context.cgContext
+            cg.setStrokeColor(UIColor.black.cgColor)
+            cg.setLineWidth(1.6)
+            cg.setLineCap(.round)
+            cg.setLineJoin(.round)
+            cg.move(to: first)
+            for point in points.dropFirst() { cg.addLine(to: point) }
+            cg.strokePath()
+        }.withRenderingMode(.alwaysTemplate)
+    }
+
     private func menu(for kind: NativeFaceEngine.MenuKind) -> UIMenu {
         switch kind {
         case .choice(let id):
@@ -819,7 +854,7 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
             let names = params.choices(id) ?? []
             let now = Int(params.value(id).rounded()) - Int(params.range(id).lowerBound)
             return UIMenu(children: names.enumerated().map { i, n in
-                UIAction(title: n, state: i == now ? .on : .off) { [weak self] _ in
+                UIAction(title: n, image: shapeMenuImage(id, index: i), state: i == now ? .on : .off) { [weak self] _ in
                     guard let self else { return }
                     self.source.faceBegin()
                     if let (spec, x) = self.params.take(id, value: self.params.range(id).lowerBound + Double(i)) {
@@ -914,11 +949,14 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
                     }))
                 }
             }
-            // The face's settings (PRISM EQ's modes, the picked band's detector), read when the menu opens.
-            items.append(UIDeferredMenuElement.uncached { [weak self] done in
-                guard let self else { done([]); return }
-                done(self.settingsMenu() + self.source.faceMenu(in: self.session))
-            })
+            // PRISM's settings, side chain and instances now have direct face controls.
+            // Keep the other faces' options untouched, and retain the existing generic actions.
+            if !(engine.design is PrismFace) {
+                items.append(UIDeferredMenuElement.uncached { [weak self] done in
+                    guard let self else { done([]); return }
+                    done(self.settingsMenu() + self.source.faceMenu(in: self.session))
+                })
+            }
             return UIMenu(children: items + [
                 UIAction(title: "Show Every Control", image: UIImage(systemName: "slider.horizontal.3")) { [weak self] _ in
                     guard let self else { return }
