@@ -18,6 +18,7 @@ struct ModuleFace500: View {
     let showsGR: Bool
     let showsPitch: Bool
     let typeID: String
+    let reverbDescriptor: ProcessorDescriptor?
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
@@ -30,15 +31,25 @@ struct ModuleFace500: View {
         showsGR = descriptor.category == .dynamics || descriptor.typeID == DeskModule.descriptor.typeID   // DESK: a channel strip with a compressor
         showsPitch = descriptor.typeID == "danger.tune" || descriptor.typeID == "danger.tuner"
         typeID = descriptor.typeID
+        reverbDescriptor = descriptor.category == .reverb ? descriptor : nil
     }
 
-    private var knobs: [ParameterSpec] { parameters.filter { !$0.isSwitch } }
-    private var switches: [ParameterSpec] { parameters.filter { $0.isSwitch } }
+    private var knobs: [ParameterSpec] { parameters.filter { !$0.isSwitch && !ModuleReverbReturn.isExtra($0) } }
+    private var switches: [ParameterSpec] { parameters.filter { $0.isSwitch && !ModuleReverbReturn.isExtra($0) } }
 
     var body: some View {
+        if let d = reverbDescriptor {
+            VStack(spacing: 0) {
+                face(height: max(1, approvedHeight - 36))
+                ReverbExtraControls(instanceID: instanceID, descriptor: d)
+            }
+        } else { face(height: approvedHeight) }
+    }
+
+    @ViewBuilder private func face(height: CGFloat) -> some View {
         // Approved art exists for this module: the locked 1:1 faceplate, never the generic face.
         if let layout = ApprovedFaces.layout(for: typeID) {
-            ApprovedFaceView(instanceID: instanceID, layout: layout, parameters: parameters, height: approvedHeight)
+            ApprovedFaceView(instanceID: instanceID, layout: layout, parameters: parameters, height: height)
                 .pluginFace()
         } else if let d = EffectCatalog.descriptor(for: typeID) {
             // Every other audio module: its own hardware faceplate with working animation.
@@ -334,5 +345,44 @@ struct ScopeFace: View {
             out[k] = sqrtf(re * re + im * im) / Float(n / 4)
         }
         return out
+    }
+}
+
+/// A compact contextual controls popover below the approved 500-series reverb face in each host. Its
+/// controls use the same parameter/undo/automation binding as Quick Tracks. No plate pixels or
+/// existing controls are moved, and the reserved footer never overlays a hardware knob.
+private struct ReverbExtraControls: View {
+    @State private var open = false
+    let instanceID: UUID
+    let descriptor: ProcessorDescriptor
+    var body: some View {
+        Button {
+            open.toggle()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "slider.horizontal.3")
+                Text("REVERB").lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 9))
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(Hardware.textPrimary)
+            .frame(maxWidth: .infinity, minHeight: 36)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Reverb ducking, tempo sync and equalizer controls")
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 132), spacing: 8)], spacing: 8) {
+                    ForEach(descriptor.parameters.filter(ModuleReverbReturn.isExtra), id: \.id) { spec in
+                        PluginControlCell(instance: instanceID, spec: spec, tint: ModuleFace500.tint(for: .reverb),
+                                          diameter: 40, width: 100, showsValue: true)
+                    }
+                }.padding(10)
+            }
+            .frame(idealWidth: 336, idealHeight: 230)
+            .presentationCompactAdaptation(.popover)
+            .background(Hardware.panel)
+        }
     }
 }

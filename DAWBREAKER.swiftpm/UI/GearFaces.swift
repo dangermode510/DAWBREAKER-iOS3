@@ -223,8 +223,8 @@ struct GearFaceView: View {
     @EnvironmentObject var clock: DisplayClock
 
     private var style: GearStyle { GearStyle.style(for: descriptor.typeID) }
-    private var knobs: [ParameterSpec] { descriptor.parameters.filter { !$0.isSwitch } }
-    private var switches: [ParameterSpec] { descriptor.parameters.filter { $0.isSwitch } }
+    private var knobs: [ParameterSpec] { descriptor.parameters.filter { !$0.isSwitch && !ModuleReverbReturn.isExtra($0) } }
+    private var switches: [ParameterSpec] { descriptor.parameters.filter { $0.isSwitch && !ModuleReverbReturn.isExtra($0) } }
 
     var body: some View {
         let s = style
