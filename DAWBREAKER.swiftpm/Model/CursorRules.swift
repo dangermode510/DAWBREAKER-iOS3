@@ -330,7 +330,7 @@ enum ClipPointerRule {
         // Eraser takes the entire hit clip, including its edges.
         if c.tool == .eraser { return .erase }
         // The explicitly selected Marquee covers the whole clip, including all corners.
-        if c.tool == .marquee { return .marquee }
+        if c.tool == .marquee && c.trackTool != .split { return .marquee }
         // ⌘ held: the fade handles, crossfade corners and trim edges stay what they are.
         if c.cmdHeld, pointer, let kept = handleOrEdge(x: x, y: y, width: w, height: h, c, sticky: sticky) { return kept }
         if c.tool == .scissors || c.trackTool == .split { return .scissors }
