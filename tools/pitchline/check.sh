@@ -14,10 +14,17 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 sh "$here/../paramdisplay/lift.sh" "$app" > "$work/paramdisplay.swift"
 # The engine stand-ins the kit sources expect (the same as tools/kit/check.sh).
-sed -n "/^cat > \"\$work\/stubs.swift\" <<'SWIFT'$/,/^SWIFT$/p" "$here/../kit/check.sh" | sed '1d;$d' > "$work/stubs.swift"
+sed -n "/^cat > \"\$work\/stubs.swift\" <<'SWIFT'$/,/^SWIFT$/p" "$here/../kit/check.sh" | sed '1d;$d' | awk '/^struct ModuleTelemetry \{/{skip=1} skip&&/^}/{skip=0;next} !skip{print}' > "$work/stubs.swift"
+# Real mixer slot and latency-delay code, plus the real telemetry; the channel back-reference
+# is unused in this single-slot render. This catches dry blending outside the inner DSP.
+{ echo "import Foundation"; echo "final class ChannelNode {}"
+  awk '/^final class RenderScratch /,/^}/; /^final class SlotNode /,/^}/' "$app/Engine/AudioGraph.swift"
+  awk '/^struct ModuleTelemetry /,/^}/' "$app/Engine/Telemetry.swift"
+  awk '/^final class SampleBuffer /,/^}/; /^final class SampleDelay /,/^}/' "$app/Engine/RealtimeLock.swift"
+} > "$work/rack.swift"
 awk '/^extension MusicalKey \{/{skip=1} !skip{print} skip&&/^}$/{skip=0}' "$app/Model/Scales.swift" > "$work/Scales.swift"
 cp "$here/audit.swift" "$work/main.swift"
-"$swiftc" -O -wmo -swift-version 5 -module-name PitchLineCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" \
+"$swiftc" -O -wmo -swift-version 5 -module-name PitchLineCheck -o "$work/check" "$work/stubs.swift" "$work/rack.swift" "$work/main.swift" \
     "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
     "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PitchCorrection.swift" "$work/Scales.swift" "$app/Engine/VectorOps.swift" "$app"/Engine/Kit/*.swift "$app/Engine/NoteName.swift" "$app/Engine/ImmersiveLoudnessMeter.swift"
 "$work/check"
