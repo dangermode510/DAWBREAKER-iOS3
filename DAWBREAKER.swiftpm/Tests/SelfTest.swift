@@ -644,6 +644,7 @@ enum SelfTest {
             Stage("MIDIKeyboard") { check in MIDIKeyboardSelfTest.run(check) },
             Stage("MIDIRecordTarget") { check in midiRecordTargetRegressions(check) },
             Stage("TrackPlayback") { check in TrackPlaybackSelfTest.run(check) },
+            Stage("MasterPitch") { check in MasterPitchModelSelfTest.run(check) },
             Stage("RegionQuantize") { check in RegionQuantizeSelfTest.run(check) },
             Stage("ClipTrim") { check in ClipTrimSelfTest.run(check) },
             Stage("VelocityParity") { check in VelocityParitySelfTest.run(check) },

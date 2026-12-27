@@ -19,6 +19,7 @@ enum ProjectTemplateSelfTest {
         p.timeSignature.beatsPerBar = 3
         p.key.root = 7
         p.songTranspose = 2
+        p.masterPitchSemitones = -3
         p.monitorLevel = 0.5
         var keys = Track(name: "Keys", kind: .midi)
         keys.faderDecibels = -6
@@ -63,7 +64,7 @@ enum ProjectTemplateSelfTest {
         // Defaults: tracks, mixer, plug-ins and tempo stay; clips, automation and media go.
         let a = ProjectTemplateRule.strip(song, d, defaultInstrument: ms26)
         check(a.tracks.map(\.name) == ["Keys", "Vox", "Kick"], "R PROJECT TEMPLATES: every track must stay, in order")
-        check(a.tempo == 92 && a.timeSignature.beatsPerBar == 3 && a.key.root == 7 && a.songTranspose == 2,
+        check(a.tempo == 92 && a.timeSignature.beatsPerBar == 3 && a.key.root == 7 && a.songTranspose == 2 && a.masterPitchSemitones == -3,
               "R PROJECT TEMPLATES: Tempo & Key on must keep tempo, metre, key and transpose")
         check(a.tracks[0].faderDecibels == -6 && a.tracks[0].pan == 0.4 && a.tracks[0].mute && a.tracks[0].sendLevels[0] == 0.5,
               "R PROJECT TEMPLATES: Mixer on must keep faders, pan, mutes and sends")
@@ -78,7 +79,7 @@ enum ProjectTemplateSelfTest {
         // Everything off: tracks stay; mixer, plug-ins and tempo go back to a new song's.
         let none = TemplateOptions(includeMixer: false, includePlugins: false, includeTempo: false)
         let b = ProjectTemplateRule.strip(song, none, defaultInstrument: ms26)
-        check(b.tracks.count == 3 && b.tempo == fresh.tempo && b.timeSignature == fresh.timeSignature && b.key == fresh.key && b.songTranspose == 0,
+        check(b.tracks.count == 3 && b.tempo == fresh.tempo && b.timeSignature == fresh.timeSignature && b.key == fresh.key && b.songTranspose == 0 && b.masterPitchSemitones == 0,
               "R PROJECT TEMPLATES: Tempo & Key off must give a new song's tempo, metre and key")
         check(b.tracks[0].faderDecibels == 0 && b.tracks[0].pan == 0 && !b.tracks[0].mute && b.tracks[0].sendLevels.allSatisfy { $0 == 0 }
               && b.monitorLevel == fresh.monitorLevel, "R PROJECT TEMPLATES: Mixer off must reset faders, pan, mutes and sends")
