@@ -1,0 +1,25 @@
+name: Reverb controls regression
+on:
+  push:
+    branches: [reverb-duck-sync-eq]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reverb-controls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify Swift compiler
+        run: swiftc --version
+      - name: Run actual stock reverb DSP
+        run: sh tools/reverb-controls/check.sh
+      - name: Actual rack sleep and bypass regression
+        run: MAIN="$PWD/tools/reverb-controls/rack.swift" sh tools/dspsession/check.sh
+      - name: Existing Afterlife suite
+        run: sh tools/afterlife/check.sh
+      - name: Native kernels parity
+        run: sh tools/native/check.sh
