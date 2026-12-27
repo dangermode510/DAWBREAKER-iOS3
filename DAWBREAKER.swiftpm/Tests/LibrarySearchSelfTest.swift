@@ -44,6 +44,40 @@ enum LibrarySearchSelfTest {
               "R LIBRARY SEARCH: results must group by kind (in order) with the best match first")
         check(LibraryIndex.match([items], terms: []).isEmpty, "R LIBRARY SEARCH: an empty search shows no results")
 
+        // The same query must find every Library group, even when all browse sections are closed.
+        let global = LibraryItem.Group.allCases.map { group in
+            LibraryItem(id: "global.\(group.rawValue)", group: group, title: "Night Spark", subtitle: "",
+                        icon: "star", action: .kit("x"))
+        }
+        let allGroups = LibraryIndex.match([Array(global.prefix(3)), Array(global.dropFirst(3)), global], terms: R.terms("night spark"))
+        check(allGroups.map(\.group) == LibraryItem.Group.allCases
+              && allGroups.allSatisfy { $0.items.count == 1 },
+              "R LIBRARY SEARCH: every category is matched and duplicate IDs are removed")
+        let url = URL(fileURLWithPath: "/tmp/Library/Kits/HH_01.wav")
+        let sound = LibraryItem(id: "sound.hh", group: .sounds, title: "HH 01", subtitle: "Kit",
+                                icon: "waveform", action: .sound(url, scope: nil))
+        var tags = SoundUserTags()
+        tags.tags = ["Late Night"]
+        tags.genres = ["R&B"]
+        var analysis = FileAnalysis()
+        analysis.tempo = 127
+        analysis.keyRoot = 9
+        analysis.minor = true
+        let context = SoundContext(analysis: [url.standardizedFileURL.path: analysis], tags: [sound.id: tags], songTempo: 120, songKey: (0, false))
+        for q in ["hi hat", "late night", "r&b", "127 bpm", "a minor", "favorite wav", "audio file"] {
+            check(LibraryIndex.match([[sound]], terms: R.terms(q), context: context, favorites: [sound.id]).first?.items.first?.id == sound.id,
+                  "R LIBRARY SEARCH: metadata search must find \(q)")
+        }
+        let cancelled = LoadTicket()
+        cancelled.cancel()
+        check(LibraryIndex.match([global], terms: R.terms("night"), ticket: cancelled).isEmpty,
+              "R LIBRARY SEARCH: a superseded search never computes visible results")
+        let bookmark = Data([1, 2, 3])
+        let scoped = LibraryIndex.midiItem(URL(fileURLWithPath: "/tmp/Kit/Patterns/Idea.mid"), subtitle: "MIDI File",
+                                           keywords: ["Patterns"], scope: bookmark, kept: false)
+        check(scoped.dragPayload?.kind == .midiFile && scoped.dragPayload?.scopeBookmark == bookmark
+              && scoped.id.hasPrefix("linked."), "R LIBRARY SEARCH: a MIDI file in an authorized folder carries its scope and is not a deletable kept file")
+
         // What ships with the app is searchable: kits, patterns, kit sounds, presets, chains.
         let builtIn = LibraryIndex.builtInItems()
         let kinds = Set(builtIn.map(\.group))
