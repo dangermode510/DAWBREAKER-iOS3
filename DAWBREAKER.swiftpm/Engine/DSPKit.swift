@@ -984,3 +984,36 @@ final class ChunkLanes {
     deinit { base.deallocate() }
     @inline(__always) subscript(_ lane: Int) -> UnsafeMutablePointer<Float> { base + lane * Oversampler2x.chunk }
 }
+
+// MARK: Reverb return timing and sidechain. No allocations in the sample loop.
+enum ReverbTiming {
+    // Quarter-note beats. At the engine's 20 BPM lower bound the largest delay is 2.25 s.
+    static let names = ["FREE", "1/64", "1/32T", "1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D"]
+    static let beats: [Double] = [0, 0.0625, 1.0/12, 0.125, 1.0/6, 0.25, 0.375, 1.0/3, 0.5, 0.75]
+    static let maxSeconds = 2.25
+    @inline(__always) static func seconds(_ division: Int, tempo: Double, free: Double = 0) -> Double {
+        guard division > 0, division < beats.count else { return free }
+        return beats[division] * 60 / max(20, tempo.isFinite ? tempo : 120)
+    }
+}
+
+/// Linked stereo input detector; 5 ms attack, release set in milliseconds. The depth is the
+/// maximum attenuation in dB and the threshold is the level at which soft ducking starts.
+/// It reaches full depth 6 dB above threshold. It never touches the dry path or the tank.
+struct ReverbDucking {
+    private(set) var envelope: Float = 0
+    private var depth: Float = 0, threshold: Float = 1
+    private var attack: Float = 0, release: Float = 0
+    mutating func configure(depthDB: Float, thresholdDB: Float, releaseMS: Float, sampleRate: Double) {
+        depth = 1 - Float(pow(10, -Double(max(0, depthDB))/20))
+        threshold = Float(pow(10, Double(thresholdDB)/20))
+        attack = Float(exp(-1 / (0.005 * sampleRate)))
+        release = Float(exp(-1 / (max(0.01, Double(releaseMS)/1000) * sampleRate)))
+    }
+    mutating func reset() { envelope = 0 }
+    @inline(__always) mutating func gain(_ l: Float, _ r: Float) -> Float {
+        let a = max(abs(l), abs(r))
+        envelope = a + (a > envelope ? attack : release) * (envelope - a)
+        return depth == 0 ? 1 : 1 - depth * min(1, max(0, (envelope - threshold) / threshold))
+    }
+}
