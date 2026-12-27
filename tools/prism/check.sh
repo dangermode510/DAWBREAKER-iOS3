@@ -36,7 +36,7 @@ SWIFT
     echo 'import Foundation'
     sed -n '/^final class KitFFT {/,/^\/\/ MARK: FIR/p' "$app/Engine/KitDSP.swift" | sed '$d'
     echo 'enum AnalyzerTest {'
-    sed -n '/^    static func calibratedSpectrum(/,/^    \/\/ MARK: The options menu/p' "$app/UI/PrismFaceLive.swift" | sed '$d'
+    sed -n '/^    nonisolated static func calibratedSpectrum(/,/^    \/\/ MARK: The options menu/p' "$app/UI/PrismFaceLive.swift" | sed '$d'
     echo '}'
 } > "$work/analyzer.swift"
 # Compile the real face parameter map without importing the platform-only SwiftUI model.
@@ -131,6 +131,17 @@ for n in [2048, 4096, 8192] {
         expect(result.count == 240 && abs(Double(result.max() ?? -200) - db) <= 0.3,
                "PRISM actual analyzer: \(n) samples at \(db) dBFS are calibrated")
     }
+    let tone = (0..<n).map { i in Float(sin(2 * Double.pi * Double(toneBin * i) / Double(n))) }
+    let left = AnalyzerTest.calibratedSpectrum(tone, hann: hann, fft: fft, rate: rate, tilt: 0, frequencies: grid)
+    let right = AnalyzerTest.calibratedSpectrum(tone.map { -$0 }, hann: hann, fft: fft, rate: rate, tilt: 0, frequencies: grid)
+    let silenceRaw = AnalyzerTest.calibratedSpectrum([Float](repeating: 0, count: n), hann: hann, fft: fft, rate: rate, tilt: 0, frequencies: grid)
+    let anti = AnalyzerTest.channelPowerAverage(left, right)
+    let mono = AnalyzerTest.channelPowerAverage(left, left)
+    let pan = AnalyzerTest.channelPowerAverage(left, silenceRaw)
+    expect(abs(Double(anti.max() ?? -200)) < 0.3 && abs(Double(mono.max() ?? -200)) < 0.3,
+           "PRISM stereo \(n): anti-phase and dual mono both retain calibrated energy")
+    expect(abs(Double(pan.max() ?? -200) + 3.0103) < 0.3,
+           "PRISM stereo \(n): one-sided tone uses the same mean-channel-power calibration as EQ Match")
     let silence = AnalyzerTest.calibratedSpectrum([Float](repeating: 0, count: n), hann: hann, fft: fft,
                                                  rate: rate, tilt: 6, frequencies: grid)
     expect(silence.count == grid.count && silence.allSatisfy { $0 == -120 },
