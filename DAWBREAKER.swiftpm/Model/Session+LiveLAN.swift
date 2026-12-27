@@ -111,6 +111,7 @@ final class LiveLANController: ObservableObject {
     private var syncWatermark: UInt64?
     private var syncID: UUID?
     private var measuredClock: LiveLANClock?
+    private var measurementSyncID: UUID?
     private var waitingForFreshMeasurement = false
     private var acceptedGuestWatermark: UInt64 = 0
     private var lastSync = 0.0
@@ -322,7 +323,7 @@ final class LiveLANController: ObservableObject {
         transportWork?.cancel(); transportWork = nil; transportGeneration = UUID()
         linkGeneration = UUID()
         let retiring = link; link = nil; retiring?.close()
-        refreshWork?.cancel(); refreshWork = nil; syncRevision = nil; syncWatermark = nil; syncID = nil; measuredClock = nil; waitingForFreshMeasurement = false; acceptedGuestWatermark = 0
+        refreshWork?.cancel(); refreshWork = nil; syncRevision = nil; syncWatermark = nil; syncID = nil; measuredClock = nil; measurementSyncID = nil; waitingForFreshMeasurement = false; acceptedGuestWatermark = 0
         internet = false; invitation = ""; comparisonFingerprint = ""; approvalFingerprint = nil; approvalDigest = nil
         timingDegraded = false; internetLead = 0.75; lastSync = 0; refreshClock = nil
         if wasProof {
@@ -573,9 +574,23 @@ final class LiveLANController: ObservableObject {
 
     private func connectionChanged(_ on: Bool) {
         connecting = false
+        // The host may have a coalesced local knob edit pending from offline. Fold it into
+        // the authority before making the connection visible and constructing the fresh
+        // stopped snapshot; never emit an event into a guest which is not controller-ready.
+        if on, internet, role == .host, !connected {
+            gainWork?.cancel(); gainWork = nil
+            let value = queuedGain ?? gain
+            queuedGain = nil
+            if value != state.gain, var authority, let manifest, sequence < UInt64.max {
+                sequence += 1
+                let request = LiveLANRequest(room: manifest.room, sequence: sequence, operation: .gain(value))
+                _ = authority.accept(request, from: .host, now: now, startLead: internetLead)
+                self.authority = authority; state = authority.state
+            }
+        }
         connected = on
         peerReady = false
-        syncRevision = nil; syncWatermark = nil; syncID = nil; measuredClock = nil; waitingForFreshMeasurement = false
+        syncRevision = nil; syncWatermark = nil; syncID = nil; measuredClock = nil; measurementSyncID = nil; waitingForFreshMeasurement = false
         refreshWork?.cancel(); refreshWork = nil
         if internet {
             ready = false; timingDegraded = true; internetLead = 0.75
@@ -686,6 +701,9 @@ final class LiveLANController: ObservableObject {
                   self.manifest == nil || self.manifest == manifest, watermark <= sequence,
                   state.revision >= self.state.revision, watermark >= acceptedGuestWatermark else { return }
             syncID = id; syncRevision = state.revision; syncWatermark = watermark
+            // Every Internet snapshot challenge starts a new actual four-sample series.
+            // Cached clock quality cannot renew host/guest lastSync through repeated resyncs.
+            measuredClock = nil; measurementSyncID = nil; pingSent = nil; pingRemaining = 0
             receiveSnapshot(manifest: manifest, state: state, watermark: watermark, reason: reason)
         case .snapshot(let manifest, let state, let watermark, let reason):
             guard !internet else { return }
@@ -715,12 +733,12 @@ final class LiveLANController: ObservableObject {
             if pingRemaining > 0 { sendPing() }
             else if refreshing {
                 guard let measured = refreshClock else { return }
-                refreshClock = nil; measuredClock = measured
+                refreshClock = nil; measuredClock = measured; measurementSyncID = syncID
                 timingDegraded = !measured.internetQualityValid || !LiveInternetTiming.acceptable(maxRTT: measured.maxRTT,jitter: measured.jitter)
                 if measured.offset != nil && transportWork == nil && !hasPendingTransport { clock = measured }
                 announceGuestReady(reason: nil)
             } else if clock.offset != nil {
-                if internet { measuredClock = clock }
+                if internet { measuredClock = clock; measurementSyncID = syncID }
                 announceGuestReady(reason: nil)
                 let current = pendingTransport ?? state.transport
                 pendingTransport = nil
@@ -738,7 +756,7 @@ final class LiveLANController: ObservableObject {
         let first = !hasProof
         // Pure periodic quality probe: do not reconcile/cancel a scheduled PLAY merely
         // because the host echoed the identical authoritative state and watermark.
-        if internet, ready, waitingForFreshMeasurement, state == self.state, watermark == acceptedGuestWatermark, reason == nil {
+        if internet, ready, state == self.state, watermark == acceptedGuestWatermark, reason == nil {
             waitingForFreshMeasurement = false; refreshClock = LiveLANClock()
             pingRemaining = 4; sendPing(); return
         }
@@ -747,10 +765,12 @@ final class LiveLANController: ObservableObject {
         if internet { acceptedGuestWatermark = watermark }
         reconcile(state, guestWatermark: watermark, reason: reason)
         guard hasProof, role == .guest else { return }
-        if internet && waitingForFreshMeasurement {
+        if internet {
             waitingForFreshMeasurement = false
             if !hasPendingTransport && ready { applyTransport(state.transport) }
-            refreshClock = LiveLANClock(); pingRemaining = 4; sendPing()
+            if clock.offset != nil { refreshClock = LiveLANClock() }
+            else { clock = LiveLANClock(); refreshClock = nil }
+            pingRemaining = 4; sendPing()
         } else if clock.offset == nil {
             status = "Synchronizing the iPads' transport clocks…"
             pingRemaining = 4; sendPing()
@@ -767,7 +787,8 @@ final class LiveLANController: ObservableObject {
     private func announceGuestReady(reason: String?) {
         if internet {
             guard let room = manifest?.room, let id = syncID, let revision = syncRevision,
-                  let watermark = syncWatermark, let measured = measuredClock else { return }
+                  let watermark = syncWatermark, let measured = measuredClock, measurementSyncID == id,
+                  measured.validSamples + measured.invalidSamples == 4 else { return }
             timingDegraded = !measured.internetQualityValid || !LiveInternetTiming.acceptable(maxRTT: measured.maxRTT,jitter: measured.jitter)
             let jitter = measured.jitter.isFinite ? min(measured.maxRTT,measured.jitter) : measured.maxRTT
             guard link?.send(.syncReady(room: room, revision: revision, watermark: watermark, syncID: id,

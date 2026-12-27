@@ -295,6 +295,7 @@ final class LiveInternetLink: NSObject, LiveLink, URLSessionTaskDelegate {
                 approved = true
                 try key(t)
                 phase = .guestReady
+                armPhase(20)
                 try sendSecure(.confirmation)
             default: throw LiveInternetError.phase
             }
