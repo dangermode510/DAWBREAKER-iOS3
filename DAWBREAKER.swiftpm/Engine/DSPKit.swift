@@ -1017,3 +1017,46 @@ struct ReverbDucking {
         return depth == 0 ? 1 : 1 - depth * min(1, max(0, (envelope - threshold) / threshold))
     }
 }
+
+/// Newly added wet filters retain warm histories and fade to exact unity at the neutral stops.
+/// Only the filters a module actually owns are run; the older damping/EQ paths are unchanged.
+struct ReverbWetEQ {
+    private var hp = DAWStereoBiquad(), lp = DAWStereoBiquad()
+    private var lowAim: Float = 0, highAim: Float = 0, lowMix: Float = 0, highMix: Float = 0
+    private var lowHz: Double = -1, highHz: Double = -1
+    private var hasLow = false, hasHigh = false
+    private var step: Float = 1
+    mutating func configure(low: Double?, high: Double?, rate: Double) {
+        hasLow = low != nil; hasHigh = high != nil
+        step = Float(1 / max(1, 0.005 * rate))
+        if let low {
+            lowAim = low > 20 ? 1 : 0
+            let hz = min(low, rate * 0.45)
+            if hz != lowHz { hp.set(.highpass, frequency: hz, q: 0.71, sampleRate: rate); lowHz = hz }
+        }
+        if let high {
+            // Above the usable Nyquist margin the filter is out, not suddenly a 0.45 Fs cut.
+            let upper = min(20_000, rate * 0.45)
+            highAim = Float(min(1, max(0, (upper - high) / max(upper * 0.05, 1))))
+            let hz = min(high, upper)
+            if hz != highHz { lp.set(.lowpass, frequency: hz, q: 0.71, sampleRate: rate); highHz = hz }
+        }
+    }
+    mutating func reset() {
+        hp.reset(); lp.reset(); lowHz = -1; highHz = -1; lowMix = 0; highMix = 0
+    }
+    @inline(__always) mutating func wet(_ l: Float, _ r: Float) -> (Float,Float) {
+        var a = l, b = r
+        if hasLow {
+            let x = hp.l.process(a), y = hp.r.process(b)
+            lowMix += max(-step, min(step, lowAim - lowMix))
+            if lowMix > 0 { a += (x-a)*lowMix; b += (y-b)*lowMix }
+        }
+        if hasHigh {
+            let x = lp.l.process(a), y = lp.r.process(b)
+            highMix += max(-step, min(step, highAim - highMix))
+            if highMix > 0 { a += (x-a)*highMix; b += (y-b)*highMix }
+        }
+        return (a,b)
+    }
+}
