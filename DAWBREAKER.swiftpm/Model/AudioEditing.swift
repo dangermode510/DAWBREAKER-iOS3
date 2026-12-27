@@ -404,6 +404,8 @@ extension Session {
                                      stretchedFrom: source.id)
                 clip.transients = source.transients.map { $0.map { $0 * total } }
                 clip.transientSensitivity = source.transientSensitivity
+                clip.masterPitchBakedSemitones = source.masterPitchBakedSemitones
+                clip.masterPitchDrum = source.masterPitchDrum
                 self.edit("Time-stretch region") { p in
                     p.audioClips.append(clip)
                     p.update(trackID) { t in

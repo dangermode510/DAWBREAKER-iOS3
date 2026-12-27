@@ -57,7 +57,10 @@ extension Session {
                            progress: { [weak self] p in self?.renderProgress(p) }) { [self] ok in
             endRender()
             guard ok else { try? FileManager.default.removeItem(at: url); flash("JOIN FAILED"); return }
-            let clip = AudioClip(id: clipID, name: "\(parts[0].name) JOIN", fileName: url.lastPathComponent, sampleRate: engine.sampleRate, frames: frames, channels: 2)
+            var clip = AudioClip(id: clipID, name: "\(parts[0].name) JOIN", fileName: url.lastPathComponent, sampleRate: engine.sampleRate, frames: frames, channels: 2)
+            if let renderedTrack = only.track(trackID) {
+                only.stampMasterPitch(&clip, sources: [(renderedTrack, only.playedRegions(renderedTrack).filter { !$0.muted })])
+            }
             let joined = Region(kind: .audio, name: parts[0].name, startBeats: start, lengthBeats: end - start, audioClipID: clipID)
             edit("Join") { p in
                 p.audioClips.append(clip)

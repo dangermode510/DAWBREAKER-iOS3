@@ -186,8 +186,11 @@ extension DragPayload {
 /// Lanes and patterns as data, for the Session's Step Sequencer edits.
 enum SequencerLanes {
     /// Q-Sampler, one shot, on this file (in the lane's own slot when it already has Q-Sampler).
-    static func slot(file: String, sound: String, reusing old: InstrumentSlot?) -> InstrumentSlot {
-        let patch = QuickSamplerHost.patch(fileName: file, sampleName: sound)   // a One Shot, un-edited
+    static func slot(file: String, sound: String, reusing old: InstrumentSlot?, masterPitchDrum: Bool? = nil,
+                     masterPitchBaked: Int? = nil) -> InstrumentSlot {
+        var patch = QuickSamplerHost.patch(fileName: file, sampleName: sound)   // a One Shot, un-edited
+        patch.masterPitchDrum = masterPitchDrum
+        patch.masterPitchBakedSemitones = masterPitchBaked
         var slot = old.flatMap { o -> InstrumentSlot? in
             if case .internalModule(let id) = o.source, id == QuickSamplerStock.typeID { return o }
             return nil
@@ -197,9 +200,11 @@ enum SequencerLanes {
     }
 
     /// A lane's track (no clips, an empty pattern), the sound already copied into the Audio folder.
-    static func track(name: String, file: String, sound: String, pad: DrumPad?, mainID: UUID, colorIndex: Int, home: Int? = nil) -> Track {
+    static func track(name: String, file: String, sound: String, pad: DrumPad?, mainID: UUID, colorIndex: Int, home: Int? = nil,
+                      masterPitchDrum: Bool? = nil, masterPitchBaked: Int? = nil) -> Track {
         var t = Track(name: name.uppercased(), kind: .midi)
-        t.instrument = slot(file: file, sound: sound, reusing: nil)
+        t.instrument = slot(file: file, sound: sound, reusing: nil,
+                            masterPitchDrum: masterPitchDrum ?? pad.map { $0 != .bass808 }, masterPitchBaked: masterPitchBaked)
         t.stackParentID = mainID
         t.icon = "square.grid.3x3.fill"
         t.color = TrackColor.allCases[colorIndex % TrackColor.allCases.count]
@@ -249,7 +254,8 @@ extension Session {
     // MARK: Lanes as tracks
 
     /// The lanes a payload's sounds become (each referenced or copied, QuickSamplerHost.importFile).
-    private func seqLanes(_ payload: DragPayload, names: [URL: String] = [:], mainID: UUID, room: Int, firstColor: Int) -> (rows: [Track], skipped: Int) {
+    private func seqLanes(_ payload: DragPayload, names: [URL: String] = [:], masterPitchSources: [URL: (drum: Bool, baked: Int?, noTranspose: Bool)] = [:],
+                          mainID: UUID, room: Int, firstColor: Int) -> (rows: [Track], skipped: Int) {
         payload.withScope { () -> (rows: [Track], skipped: Int) in
             let files = payload.soundFiles()
             var rows: [Track] = []
@@ -257,7 +263,12 @@ extension Session {
             for url in files.prefix(max(0, room)) {
                 let name = names[url] ?? url.deletingPathExtension().lastPathComponent
                 guard let file = QuickSamplerHost.importFile(url, scope: payload.scopeBookmark) else { skipped += 1; continue }
-                rows.append(SequencerLanes.track(name: name, file: file, sound: name, pad: nil, mainID: mainID, colorIndex: firstColor + rows.count))
+                let source = masterPitchSources[url]
+                var row = SequencerLanes.track(name: name, file: file, sound: name, pad: nil, mainID: mainID, colorIndex: firstColor + rows.count,
+                                               masterPitchDrum: source?.drum ?? MasterPitchRules.importedDrumClassification(url, scope: payload.scopeBookmark),
+                                               masterPitchBaked: source?.baked)
+                row.playback.noTranspose = source?.noTranspose ?? false
+                rows.append(row)
             }
             return (rows, skipped)
         }
@@ -311,9 +322,10 @@ extension Session {
     /// Sounds → a new step sequencer at the bottom. One undo step. (`names`: lane names for files
     /// whose own name isn't the sound's, like project audio.)
     @discardableResult
-    func createSequencerStack(_ payload: DragPayload, names: [URL: String] = [:]) -> UUID? {
+    func createSequencerStack(_ payload: DragPayload, names: [URL: String] = [:],
+                              masterPitchSources: [URL: (drum: Bool, baked: Int?, noTranspose: Bool)] = [:]) -> UUID? {
         let main = newSeqMain()
-        let built = seqLanes(payload, names: names, mainID: main.id, room: BeatSequencer.maxLanes,
+        let built = seqLanes(payload, names: names, masterPitchSources: masterPitchSources, mainID: main.id, room: BeatSequencer.maxLanes,
                              firstColor: project.tracks.filter { $0.sequencer != nil }.count + 1)
         guard !built.rows.isEmpty else {
             flash(built.skipped > 0 ? "COULDN'T READ THOSE SOUNDS" : "DROP SOUNDS TO MAKE A STEP SEQUENCER")
@@ -351,7 +363,8 @@ extension Session {
         guard let row = project.track(rowID), project.isSequencerRow(rowID),
               let s = row.stackParentID.flatMap({ project.track($0)?.sequencer }) else { return false }
         guard let picked = importedSound(payload) else { return false }
-        let slot = SequencerLanes.slot(file: picked.file, sound: picked.name, reusing: row.instrument)
+        let classification = payload.fileURL.flatMap { MasterPitchRules.importedDrumClassification($0, scope: payload.scopeBookmark) }
+        let slot = SequencerLanes.slot(file: picked.file, sound: picked.name, reusing: row.instrument, masterPitchDrum: classification)
         let name = picked.name.uppercased()
         edit("Sound \(name) on \(row.name)") { p in
             p.update(rowID) { t in
@@ -395,15 +408,15 @@ extension Session {
     // MARK: From sounds already in the project (region and track menus)
 
     /// The distinct sounds of these audio regions, in order: (file, name).
-    func audioSounds(ofRegions ids: [UUID]) -> [(url: URL, name: String)] {
-        var out: [(url: URL, name: String)] = []
+    func audioSounds(ofRegions ids: [UUID]) -> [(url: URL, name: String, drum: Bool, baked: Int?, noTranspose: Bool)] {
+        var out: [(url: URL, name: String, drum: Bool, baked: Int?, noTranspose: Bool)] = []
         var seen: Set<UUID> = []
         let picked = Set(ids)
         for t in project.tracks {
             for r in t.sortedRegions where picked.contains(r.id) && r.kind == .audio {
                 guard let cid = r.audioClipID, !seen.contains(cid), let clip = project.audioClips.first(where: { $0.id == cid }) else { continue }
                 seen.insert(cid)
-                out.append((clipFileURL(clip), clip.name))
+                out.append((clipFileURL(clip), clip.name, project.masterPitchDrumSource(t, clip: clip), clip.masterPitchBakedSemitones, t.playback.noTranspose))
             }
         }
         return out
@@ -417,8 +430,9 @@ extension Session {
         guard let first = sounds.first else { flash("SELECT AUDIO REGIONS TO MAKE A STEP SEQUENCER"); return nil }
         let payload = DragPayload(kind: .sample, fileURL: first.url, fileURLs: sounds.map(\.url))
         var names: [URL: String] = [:]
-        for s in sounds { names[s.url] = s.name }
-        return createSequencerStack(payload, names: names)
+        var sources: [URL: (drum: Bool, baked: Int?, noTranspose: Bool)] = [:]
+        for s in sounds { names[s.url] = s.name; sources[s.url] = (s.drum, s.baked, s.noTranspose) }
+        return createSequencerStack(payload, names: names, masterPitchSources: sources)
     }
 
     /// The region menu's item: the picked audio regions when this one is among them, else this one.
@@ -437,7 +451,8 @@ extension Session {
     /// Sample to Keyboard from an audio region: a new Q-Sampler track with its sound on C3.
     func sampleToKeyboard(regionID: UUID) {
         guard let s = audioSounds(ofRegions: [regionID]).first else { return }
-        sampleToKeyboard(DragPayload(kind: .sample, fileURL: s.url), name: s.name)
+        sampleToKeyboard(DragPayload(kind: .sample, fileURL: s.url), name: s.name,
+                         masterPitchDrum: s.drum, masterPitchBaked: s.baked, noTranspose: s.noTranspose)
     }
 
     // MARK: A lane's notes
@@ -722,7 +737,7 @@ extension Session {
             if let row = rows.first(where: { $0.seqLane?.pad == pad }) {
                 guard !handedOver.contains(row.id) else { continue }
                 guard let url = DrumKitLibrary.sampleURL(sound.file), let file = QuickSamplerHost.importFile(url) else { continue }
-                swaps[row.id] = (SequencerLanes.slot(file: file, sound: sound.name, reusing: row.instrument), sound.name.uppercased())
+                swaps[row.id] = (SequencerLanes.slot(file: file, sound: sound.name, reusing: row.instrument, masterPitchDrum: pad != .bass808), sound.name.uppercased())
             } else {
                 missing.insert(pad)
             }

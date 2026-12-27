@@ -116,6 +116,7 @@ enum ProjectTemplateRule {
             p.timeSignature = fresh.timeSignature
             p.key = fresh.key
             p.songTranspose = fresh.songTranspose
+            p.masterPitchSemitones = fresh.masterPitchSemitones
         }
         if !o.includeMixer { p.monitorLevel = fresh.monitorLevel }
         if !o.includePlugins {

@@ -458,6 +458,12 @@ struct AudioClip: Codable, Equatable, Identifiable {
     /// Reverse Audio: the clip this one is the reversed copy of. Reversing a reversed clip points
     /// its region back at this one (no new file), so Reverse Audio toggles.
     var reversedFrom: UUID? = nil
+    /// Pitch printed into a freeze/bounce/join file; subtract this from the project's current
+    /// offset on playback, so returning a render to the timeline cannot shift it twice.
+    var masterPitchBakedSemitones: Int? = nil
+    /// Rendered percussion stays percussion, even after its instrument or lane is removed.
+    /// Mixed rendered files containing drums cannot be transposed separately.
+    var masterPitchDrum: Bool? = nil
 
     var isReferenced: Bool { source != nil }
     var seconds: Double { Double(frames) / max(sampleRate, 1) }

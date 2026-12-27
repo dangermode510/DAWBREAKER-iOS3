@@ -94,6 +94,7 @@ extension Session {
             guard let fileName = copyIntoAudioFolder(url, clipID: clipID) else { return nil }
             clip.fileName = fileName
         }
+        clip.masterPitchDrum = MasterPitchRules.importedDrumClassification(url, scope: scope)
         // A sound whose name says its tempo and key: they become the clip's detected values,
         // so Smart Tempo, Fit to Tempo and Key Detect use them as they are (Model/SoundNameTags.swift).
         if SoundNameTags.readsName(url) {

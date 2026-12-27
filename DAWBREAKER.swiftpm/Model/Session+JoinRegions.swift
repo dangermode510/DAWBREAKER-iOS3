@@ -128,8 +128,13 @@ extension Session {
             try? FileManager.default.removeItem(at: temp)
             endRender()
             guard written else { flash("JOIN FAILED"); return }
-            let clip = AudioClip(id: clipID, name: "\(first.name) JOIN", fileName: url.lastPathComponent, sampleRate: rate,
+            var clip = AudioClip(id: clipID, name: "\(first.name) JOIN", fileName: url.lastPathComponent, sampleRate: rate,
                                  frames: frames, channels: mono ? 1 : 2)
+            let sources: [(Track, [Region])] = groups.compactMap { group in
+                guard let track = only.track(group.trackID) else { return nil }
+                return (track, only.playedRegions(track).filter { !$0.muted && ids.contains($0.id) })
+            }
+            only.stampMasterPitch(&clip, sources: sources)
             let joined = Region(kind: .audio, name: first.name, startBeats: start, lengthBeats: end - start, audioClipID: clipID)
             edit("Join") { p in
                 p.audioClips.append(clip)
