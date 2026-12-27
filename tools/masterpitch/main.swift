@@ -78,7 +78,13 @@ let chord = source(48_000, rate: rate) { t in
 if let printed = MasterPitchRender.render(source: chord, semitones: 7, sampleRate: rate) {
     let span = 8_000..<40_000, ratio = pow(2, 7.0/12)
     let x = UnsafePointer(printed.left)
-    check(printed.frames == chord.frames && band(x, span, rate: rate, f: 220*ratio) > 0.003 && band(x, span, rate: rate, f: 337*ratio) > 0.003,
+    let firstComponent = band(x, span, rate: rate, f: 220*ratio)
+    let secondComponent = band(x, span, rate: rate, f: 337*ratio)
+    let chordMode = MasterPitchRender.pitchStretchMode(left: UnsafePointer(chord.left), right: UnsafePointer(chord.right),
+                                                      frames: chord.frames, rate: rate, transients: [])
+    print("Chord mode \(chordMode), target amplitudes \(firstComponent), \(secondComponent)")
+    check(chordMode == .polyphonic, "nonharmonic chord rejects virtual fundamental")
+    check(printed.frames == chord.frames && firstComponent > 0.018 && secondComponent > 0.018,
           "polyphonic signal retains both shifted frequency components")
 } else { check(false, "polyphonic source renders") }
 
