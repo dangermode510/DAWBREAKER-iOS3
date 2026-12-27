@@ -162,14 +162,14 @@ final class LiveInternetLink: NSObject, LiveLink, URLSessionTaskDelegate {
         sending = true
         let id = generation
         Task { [weak self] in
-            let error: Bool
-            do { try await task.send(first); error = false } catch { error = true }
+            let didFail: Bool
+            do { try await task.send(first); didFail = false } catch { didFail = true }
             DispatchQueue.main.async {
                 guard let self, self.generation == id, self.socket === task else { return }
                 if self.closingRevoke { self.sending = false; self.finishRevoke(task,id); return }
                 guard !self.closed else { return }
                 self.sending = false
-                guard !error, !self.queue.isEmpty else { self.interrupted("Internet send failed. Local tape kept."); return }
+                guard !didFail, !self.queue.isEmpty else { self.interrupted("Internet send failed. Local tape kept."); return }
                 self.queueBytes -= self.bytes(self.queue.removeFirst())
                 self.drain()
             }
