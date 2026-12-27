@@ -82,29 +82,36 @@ extension Session {
 
     /// Play (Space). With Cycle on, playback always restarts from the cycle's first bar; with
     /// Cycle off it resumes where it paused. A take's count-in position is left alone.
-    func play() {
+    func play(fromBeat insertion: Double? = nil) {
         if waitsForExport("PLAYBACK") { return }
+        marqueeInsertionBeat = nil
         engine.ensureRunning()
         engine.refreshPluginLatencies()
         let tr = project.transport
         // At or past the Song End marker (Cycle off): playback starts again from bar 1.
-        if !takeInProgress, let from = SongEnd.playStart(position: engine.publishedTransport.positionBeats,
+        if !takeInProgress, let insertion {
+            engine.post(.locate(beats: max(0, insertion)))
+        } else if !takeInProgress, let from = SongEnd.playStart(position: engine.publishedTransport.positionBeats,
                                                          end: project.songEndBeats, cycleOn: tr.loopEnabled) {
             engine.post(.locate(beats: from))
         }
         // Cycle on: every restart begins at the first bar of the cycle. Cycle off: playback
         // continues from wherever it was paused.
-        if tr.loopEnabled && !takeInProgress {
+        if insertion == nil && tr.loopEnabled && !takeInProgress {
             engine.post(.locate(beats: tr.loopStartBeats))
         }
         engine.post(.play)
         noteTransport(true)
     }
 
-    func locate(beats: Double) { engine.post(.locate(beats: max(0, beats))) }
+    func locate(beats: Double) {
+        marqueeInsertionBeat = nil
+        engine.post(.locate(beats: max(0, beats)))
+    }
 
     /// Dragging the playhead: drawn at `beats` at once, and the engine follows.
     func scrubPlayhead(to beats: Double) {
+        marqueeInsertionBeat = nil
         let b = max(0, beats)
         playheadScrub.move(to: b)
         engine.post(.locate(beats: b))
@@ -122,6 +129,7 @@ extension Session {
     }
 
     func stop() {
+        marqueeInsertionBeat = nil
         engine.post(.stop)
         noteTransport(false)
         if takeInProgress { finishTake() }
@@ -131,6 +139,7 @@ extension Session {
     /// the first beat of the cycle, wherever the cycle sits in the arrangement; Cycle off = the
     /// song start (1 1 1 1). Playing keeps playing from there.
     func returnToStart() {
+        marqueeInsertionBeat = nil
         learnTouched(.command(.goToStart))
         let beats = Session.returnTarget(project.transport)
         if beats > 0 {
@@ -156,7 +165,7 @@ extension Session {
         // can still be starting when Space arrives immediately after Play.
         if isTransportPlaying || takeInProgress { stop(); return }
         // play() restarts a stopped device before posting the transport command.
-        play()
+        play(fromBeat: keyFocus == .tracks ? marqueeInsertionBeat : nil)
     }
 
     func togglePlay(isPlaying _: Bool) { togglePlay() }
@@ -255,6 +264,7 @@ extension Session {
 
     /// Move the playhead by whole bars from where it is now (the last published position).
     func nudge(bars: Int) {
+        marqueeInsertionBeat = nil
         if bars == 1 || bars == -1 { learnTouched(.command(bars > 0 ? .forwardBar : .rewindBar)) }
         let t = engine.publishedTransport
         let beatsPerBar = Double(max(project.timeSignature.beatsPerBar, 1))
