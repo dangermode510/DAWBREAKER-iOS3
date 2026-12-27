@@ -47,18 +47,26 @@ public class YouTube {
 
     public let videoID: String
     
-    var watchURL: URL {
-        URL(string: "https://youtube.com/watch?v=\(videoID)")!
+    var watchURL: URL { watch(extended: false) }
+
+    private func watch(extended: Bool) -> URL {
+        var components = URLComponents()
+        components.scheme = "https"; components.host = "youtube.com"; components.path = "/watch"
+        components.queryItems = [URLQueryItem(name: "v", value: videoID)]
+        if extended { components.queryItems! += [URLQueryItem(name: "bpctr", value: "9999999999"), URLQueryItem(name: "has_verified", value: "1")] }
+        return components.url!
     }
-    
-    private var extendedWatchURL: URL {
-        URL(string: "https://youtube.com/watch?v=\(videoID)&bpctr=9999999999&has_verified=1")!
-    }
-    
+
+    private var extendedWatchURL: URL { watch(extended: true) }
+
     var embedURL: URL {
-        URL(string: "https://www.youtube.com/embed/\(videoID)")!
+        // The local caller validates the exact 11-byte ID; other callers cannot inject a path.
+        let valid = videoID.utf8.count == 11 && videoID.utf8.allSatisfy {
+            (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95
+        }
+        return URL(string: "https://www.youtube.com/embed")!.appendingPathComponent(valid ? videoID : "invalid")
     }
-    
+
     // stream monostate TODO
     
     private var author: String?
@@ -106,7 +114,7 @@ public class YouTube {
             request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
             request.setValue("en-US,en", forHTTPHeaderField: "accept-language")
             request.httpShouldHandleCookies = false
-            let (data, _) = try await URLSession.shared.data(for: request)
+            let data = try await ProviderRedirect.data(request)
             _watchHTML = String(data: data, encoding: .utf8) ?? ""
             return _watchHTML!
         }
@@ -122,7 +130,7 @@ public class YouTube {
             request.setValue("en-US,en", forHTTPHeaderField: "accept-language")
             request.setValue("https://www.reddit.com/", forHTTPHeaderField: "Referer")
             request.httpShouldHandleCookies = false
-            let (data, _) = try await URLSession.shared.data(for: request)
+            let data = try await ProviderRedirect.data(request)
             _embedHTML = String(data: data, encoding: .utf8) ?? ""
             return _embedHTML!
         }
@@ -191,7 +199,7 @@ public class YouTube {
             let jsURL = try await jsURL
             
             if YouTube.__jsURL != jsURL {
-                let (data, _) = try await URLSession.shared.data(from: jsURL)
+                let data = try await ProviderRedirect.data(URLRequest(url: jsURL), playerScript: true)
                 _js = String(data: data, encoding: .utf8) ?? ""
                 YouTube.__js = _js
                 YouTube.__jsURL = jsURL
