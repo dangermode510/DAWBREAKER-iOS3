@@ -289,6 +289,7 @@ extension Session {
     /// clips included (they are clips, not the steps); a lane focused while its window shows
     /// never removes the sequencer or a lane.
     private func deleteInTracksArea() {
+        if let m = tracksMarquee { deleteMarquee(m); return }
         if !selectedAutomationPoints.isEmpty { deleteSelectedAutomationPoints(); return }
         if let mainID = sequencerHeaderToDelete, selectedRegionIDs.isEmpty, selectedRegionID == nil {
             deleteSequencerStack(mainID); return
