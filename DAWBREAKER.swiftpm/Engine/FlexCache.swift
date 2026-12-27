@@ -25,6 +25,8 @@ struct FlexKey: Hashable {
     let transients: [Double]?
     /// The note edits the stretched audio was rendered with (TUNE's NOTES page), nil = the clip as recorded.
     var tune: NoteTuneDoc? = nil
+    /// The region's absolute pitch before this warp render (independent of Master Pitch).
+    var regionTranspose: Int = 0
 }
 
 final class FlexCache {

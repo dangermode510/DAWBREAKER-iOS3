@@ -42,9 +42,11 @@ final class RenderScratch {
     /// Record MIDI to Track Here: the live input on its way through the MIDI FX up to the record point.
     let midiLive: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
     let instrumentEvents: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
+    let masterPitchEvents: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
     static let rollEventCapacity = 4096
     static let midiScratchCapacity = 2048
-    static let instrumentEventCapacity = rollEventCapacity + 40
+    static let masterPitchCapacity = rollEventCapacity + 3 * 16 * 128 + 64
+    static let instrumentEventCapacity = masterPitchCapacity + 40
 
     init(maximumFrames: Int = 4096) {
         frames = max(1, maximumFrames)
@@ -60,11 +62,12 @@ final class RenderScratch {
         midiB = events(RenderScratch.midiScratchCapacity)
         midiLive = events(RenderScratch.midiScratchCapacity)
         instrumentEvents = events(RenderScratch.instrumentEventCapacity)
+        masterPitchEvents = events(RenderScratch.masterPitchCapacity)
     }
 
     deinit {
         dryL.deallocate(); dryR.deallocate()
-        rollEvents.deallocate(); midiA.deallocate(); midiB.deallocate(); midiLive.deallocate(); instrumentEvents.deallocate()
+        rollEvents.deallocate(); midiA.deallocate(); midiB.deallocate(); midiLive.deallocate(); instrumentEvents.deallocate(); masterPitchEvents.deallocate()
     }
 }
 
@@ -423,6 +426,10 @@ final class ChannelNode {
     let midiOutCapacity: Int
     /// Audio thread: how many of `midiOut` this block holds (0 until the track's source runs).
     var midiOutCount = 0
+    /// The project's Master Pitch applies exactly once at this instrument. The ordinary
+    /// MIDI out remains unshifted so recordings and internal routes are never rewritten.
+    let masterPitchMIDI: MasterPitchMIDI?
+    private var masterPitchTarget: ObjectIdentifier?
     /// Audio thread. Track On/Off: the buffers were cleared after the track was switched off
     /// (GraphSnapshot.renderFront), so later blocks skip it.
     var offSilenced = false
@@ -458,6 +465,7 @@ final class ChannelNode {
         tapLeft = SampleBuffer(capacity: maximumFrames)
         tapRight = SampleBuffer(capacity: maximumFrames)
         tapGainRamp = SampleBuffer(capacity: maximumFrames)
+        masterPitchMIDI = kind == .midi ? MasterPitchMIDI() : nil
         midiOutCapacity = kind == .midi ? ChannelNode.rollEventCapacity : 1
         midiOut = .allocate(capacity: midiOutCapacity)
         midiOut.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: midiOutCapacity)
@@ -660,6 +668,22 @@ final class ChannelNode {
             }
             midiOutCount = count
             midi = UnsafePointer(midiOut); inCount = count
+        }
+
+        // Master Pitch comes after the route tap, and before the instrument's separate
+        // articulation keys are inserted. Never move a Q-Sampler pad address: its immutable
+        // source has already been pitch shifted by the same project setting.
+        if let transposer = masterPitchMIDI {
+            let target: ObjectIdentifier?
+            if let synth = entry.stockInstrument { target = ObjectIdentifier(synth) }
+            else if let inst = entry.instrument, inst.isReadyForAudio { target = ObjectIdentifier(inst) }
+            else if let preview = entry.preview { target = ObjectIdentifier(preview) }
+            else { target = nil }
+            if target != masterPitchTarget { transposer.reset(); masterPitchTarget = target }
+            if target != nil {
+                (midi, inCount) = transposer.events(midi, count: inCount, semitones: entry.masterPitchSemitones,
+                                                    frames: frames, output: scratch.masterPitchEvents, capacity: RenderScratch.masterPitchCapacity)
+            }
         }
 
         if let synth = entry.stockInstrument {
@@ -1442,6 +1466,8 @@ struct ChannelEntry {
     var midiSource = -1
     /// MIDI Out Channel: 1–16, 0 = All (each message keeps its channel).
     var midiOutChannel: UInt8 = 0
+    /// Non-sampler pitched instruments: the final MIDI interval, not a recording edit.
+    var masterPitchSemitones = 0
     /// Tracks that take their MIDI from this one, directly or down a chain: keys played while one
     /// of them is the MIDI input target come in here, at the start of the chain.
     var keyboardAliases: [UUID] = []
@@ -1675,7 +1701,11 @@ final class GraphSnapshot {
             // cleared once (nothing mixes them on; a sidechain key from it hears silence). After
             // that a block costs nothing.
             n.midiOutCount = 0
-            if !n.offSilenced { n.left.clear(n.left.capacity); n.right.clear(n.right.capacity); n.offSilenced = true }
+            if !n.offSilenced {
+                n.left.clear(n.left.capacity); n.right.clear(n.right.capacity)
+                n.masterPitchMIDI?.reset()
+                n.offSilenced = true
+            }
             if let tap = t.keyTap { tap.capture(n.left.pointer, n.right.pointer, frames: a.frames) }
             t.ahead?.release()
             n.applyFrontChanges()       // kept current (and the queue empty) while it is off
