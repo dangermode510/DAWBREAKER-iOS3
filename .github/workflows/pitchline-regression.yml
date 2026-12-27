@@ -1,7 +1,7 @@
 name: Pitchline DSP regression
 on:
   push:
-    branches: [pitchline-hard-tune]
+    branches: [pitchline-hard-tune, pitchline-wet-and-tune]
   workflow_dispatch:
 permissions:
   contents: read

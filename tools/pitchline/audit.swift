@@ -816,9 +816,276 @@ func voiceRun(_ path: String) {
     }
 }
 
+/// A compressed step still represents a new note when a singer's pitch jitters around it.
+/// Tests actual emitted waveform, and uses exact sine projections to measure dry fundamental
+/// when a forced pitch move and an independent formant move are active together.
+func wetAndTuneRegression() {
+    let begin = Int(rate * 0.40)
+    let n = Int(rate * 0.85)
+    var pitch = PitchLineCorrector(); pitch.prepare(sampleRate: rate)
+    pitch.setRange(low: 90, high: 800); pitch.setSpeed(milliseconds: 0)
+    var phase = 0.0, first = -1, switches = 0, last = -1
+    var contour = [Float](); contour.reserveCapacity(n)
+    for i in 0..<n {
+        let t = Double(i) / rate
+        let midi = i < begin ? 69.37 : 69.92 + 0.052 * sin(2 * Double.pi * 17 * t)
+        phase += 2 * Double.pi * 440 * pow(2, (midi - 69) / 12) / rate
+        let x = Float(0.35 * sin(phase)); contour.append(x)
+        if pitch.push(x), i >= begin, pitch.target >= 0 {
+            if pitch.target == 70 && first < 0 { first = i }
+            if last >= 0 && pitch.target != last { switches += 1 }; last = pitch.target
+        }
+    }
+    let ms = 1000 * Double(first - begin) / rate
+    report("Noisy compressed hard-tune note, first new target", "\(f(ms)) ms, \(switches) switches")
+    require(first >= begin && ms < 85 && switches <= 1, "compressed pitch with jitter failed to land promptly: \(ms) ms, \(switches) switches")
+    let set: [String: Double] = ["pitchline.scale": chromatic, "pitchline.songkey": 0, "pitchline.range": 1,
+                                 "pitchline.speed": 0, "pitchline.amount": 100, "pitchline.mix": 100]
+    let hard = PitchLineDSP()
+    let out = aligned(runEffect(hard, set, contour), hard.latencySamples)
+    let settled = toneHz(out, from: 0.55, to: 0.84), expected = 440 * pow(2,1.0/12)
+    report("Noisy compressed note, measured settled F0", "\(f(settled,2)) Hz / \(f(expected,2)) Hz")
+    require(abs(1200*log2(settled/expected)) < 9, "hard note actual output incorrect")
+    // Distinguish controller selection from the emitted waveform actually landing.
+    var actualLand = -1, consecutive = 0
+    for i in stride(from: begin, to: n - Int(rate*0.05), by: Int(rate*0.005)) {
+        if let p = readPitch(out, i, lo: 400, hi: 520), abs(p - 70) < 0.15 {
+            consecutive += 1
+            if consecutive == 3 { actualLand = i - 2*Int(rate*0.005); break }
+        } else { consecutive = 0 }
+    }
+    let waveformMS = 1000 * Double(actualLand - begin) / rate
+    report("Noisy compressed transition, measured waveform landing", "\(f(waveformMS)) ms, 3 consecutive frames within 15 c")
+    require(actualLand >= begin && waveformMS < 100, "actual hard note settled late: \(waveformMS) ms")
+    // LOW LATENCY used to toggle its aperture every hop when the last short/full estimate
+    // lay on opposite sides of its fixed 7.5 ms look-ahead. Exercise a moving but clearly
+    // periodic vocal, where window choice should remain stable while pitch varies.
+    var lowLatency = PitchLineCorrector(); lowLatency.prepare(sampleRate: rate)
+    lowLatency.setRange(low: 90, high: 800); lowLatency.setSpeed(milliseconds: 0)
+    lowLatency.aheadSamples = PitchLine.lookAhead(mode: 1, sampleRate: rate)
+    var lowPhase = 0.0, shortDelays: [Int] = []
+    var vibratoTone: [Float] = []
+    for i in 0..<Int(rate*0.9) {
+        let t = Double(i) / rate
+        let hz = 440 * pow(2,(0.23+0.20*sin(2 * Double.pi * 5.5 * t))/12)
+        lowPhase += 2 * Double.pi * hz / rate
+        let x = Float(0.3*sin(lowPhase)); vibratoTone.append(x)
+        if lowLatency.push(x), i >= Int(rate*0.25), lowLatency.tracker.hz > 0 {
+            shortDelays.append(lowLatency.heardSamplesAgo)
+        }
+    }
+    let span = (shortDelays.max() ?? 0) - (shortDelays.min() ?? 10000)
+    report("LOW LAT moving voice, analysis-delay span", "\(span) samples / \(shortDelays.count) readings")
+    require(shortDelays.count > 100 && span < 48, "LOW LAT toggled its pitch-analysis aperture: \(span)")
+    var lowKnobs = set; lowKnobs["pitchline.mode"] = 1
+    let lowDSP = PitchLineDSP.inMode(1)
+    let lowOut = aligned(runEffect(lowDSP, lowKnobs, vibratoTone), lowDSP.latencySamples)
+    let errors: [Double] = stride(from: Int(rate*0.25), to: Int(rate*0.85), by: Int(rate*0.005)).compactMap {
+        readPitch(lowOut, $0, lo: 400, hi: 520).map { abs($0-69)*100 }
+    }
+    report("LOW LAT moving voice, actual output 95th pitch error", "\(f(percentile(errors,0.95),2)) c")
+    require(errors.count > 100 && percentile(errors,0.95) < 15, "LOW LAT moving voice failed to maintain the target")
+    let tone = (0..<Int(rate * 1.25)).map { Float(0.3 * sin(2 * Double.pi * 220 * Double($0) / rate)) }
+    func projected(_ x: [Float], _ hz: Double) -> Double {
+        let a = Int(rate * 0.55), b = Int(rate * 1.2)
+        var re = 0.0, im = 0.0, total = 0.0
+        for i in a..<b {
+            let w = 0.5 - 0.5*cos(2*Double.pi*Double(i-a)/Double(b-a))
+            let theta = 2 * Double.pi * hz * Double(i) / rate
+            re += Double(x[i]) * w * cos(theta); im += Double(x[i]) * w * sin(theta); total += w
+        }
+        return 2 * hypot(re,im) / total
+    }
+    for mode in [0,2] {
+        for shift in [-5.0, 5.0] {
+            var knobs = set; knobs["pitchline.mode"] = Double(mode); knobs["pitchline.transpose"] = 7
+            knobs["pitchline.formanton"] = 1; knobs["pitchline.formant"] = shift
+            let dsp = PitchLineDSP.inMode(mode)
+            let y = aligned(runEffect(dsp, knobs, tone), dsp.latencySamples)
+            let shifted = 220 * pow(2,7.0/12)
+            let wet = projected(y,shifted), dry = projected(y,220)
+            let bleed = 20*log10(max(dry,1e-12)/max(wet,1e-12))
+            report("Full wet mode \(mode), formant \(Int(shift)): original F0 relative to wet", "\(f(bleed,2)) dB; wet \(f(wet,3))")
+            require(y.allSatisfy(\.isFinite) && wet > 0.08 && bleed < -35, "full wet unshifted fundamental leak or lost signal: \(bleed) dB, \(wet)")
+            knobs["pitchline.mix"] = 0
+            let z = aligned(runEffect(PitchLineDSP.inMode(mode), knobs, tone), dsp.latencySamples)
+            require(abs(projected(z,220)-0.3) < 0.001 && projected(z,shifted) < 0.001, "explicit zero MIX did not return aligned dry audio")
+        }
+    }
+    // A periodic synthetic vowel with a pronounced envelope peak near 880 Hz,
+    // not a plain sine. Formant must move the envelope without moving its F0,
+    // and the resulting signal must remain a single continuous, finite voice.
+    let vocalF0 = 110.0
+    let harmonics = (1...45).map { k -> Double in
+        let f = Double(k) * vocalF0
+        let resonant = 1 / (1 + pow((f - 880) / 100,2)) + 0.3 / (1 + pow((f - 2200) / 200,2))
+        return (0.025 + resonant) / sqrt(Double(k))
+    }
+    let rawVowel: [Float] = (0..<Int(rate * 1.25)).map { i in
+        let phase = Double(i) / rate * 2 * Double.pi * vocalF0
+        var sample = 0.0
+        for k in harmonics.indices { sample += harmonics[k] * sin(Double(k+1) * phase) }
+        return Float(sample * 0.3)
+    }
+    func brightness(_ x: [Float]) -> Double {
+        let low = (5...7).map { pow(projected(x,Double($0)*vocalF0),2) }.reduce(0,+)
+        let high = (10...13).map { pow(projected(x,Double($0)*vocalF0),2) }.reduce(0,+)
+        return 10*log10(max(1e-12,high)/max(1e-12,low))
+    }
+    var ratioDB: [Double] = []
+    for shift in [-5.0, 0.0, 5.0] {
+        var knobs = set; knobs["pitchline.amount"] = 0; knobs["pitchline.formant"] = shift
+        let dsp = PitchLineDSP()
+        let out = aligned(runEffect(dsp, knobs, rawVowel), dsp.latencySamples)
+        let f0 = readPitch(out, Int(rate * 0.96), lo: 80, hi: 155) ?? 0
+        let medianF0 = 440 * pow(2,(f0-69)/12)
+        ratioDB.append(brightness(out))
+        report("Vowel formant \(Int(shift)): high/low band energy, F0", "\(f(ratioDB.last!,2)) dB, \(f(medianF0,2)) Hz")
+        require(abs(1200*log2(medianF0/vocalF0)) < 5 && out.allSatisfy(\.isFinite), "formant-only move changed sung pitch")
+        let x = rawVowel[24000..<57600], y = out[24000..<57600]
+        let powerIn = x.reduce(0) { $0 + Double($1)*Double($1) }, powerOut = y.reduce(0) { $0 + Double($1)*Double($1) }
+        require(abs(10*log10(powerOut/powerIn)) < 3, "formant lost or excessively boosted vocal level")
+    }
+    require(ratioDB[2] > ratioDB[1] + 1 && ratioDB[1] > ratioDB[0] + 1, "formant envelope did not move in the commanded direction: \(ratioDB)")
+    // Two synthetic vowels with the same fundamental and different envelope peaks.
+    // An abrupt 5 ms transition reveals temporal smearing: after the change, the
+    // recoloured sound should converge on the second vowel's own steady spectrum.
+    let count = Int(rate*1.2), boundary = Int(rate*0.55), morph = Int(rate*0.005)
+    func vowelWeights(_ center: Double) -> [Double] {
+        let values = (1...45).map { k -> Double in
+            let hz = Double(k) * vocalF0
+            let g = 0.02 + 1/(1+pow((hz-center)/100,2)) + 0.2/(1+pow((hz-2800)/200,2))
+            return g/sqrt(Double(k))
+        }
+        let norm = sqrt(values.reduce(0) { $0 + $1*$1 })
+        return values.map { $0/norm }
+    }
+    let vowelA = vowelWeights(550), vowelB = vowelWeights(990)
+    let sequence = (0..<count).map { i -> Float in
+        let mix = min(1.0,max(0.0,Double(i-boundary)/Double(morph)))
+        let phase = Double(i)/rate * 2 * Double.pi * vocalF0
+        var x = 0.0
+        for k in vowelA.indices { x += (vowelA[k]*(1-mix)+vowelB[k]*mix)*sin(Double(k+1)*phase) }
+        return Float(0.22*x)
+    }
+    func localProjection(_ x: [Float], center: Int, hz: Double, frames: Int) -> Double {
+        let start = center-frames/2
+        var re = 0.0, im = 0.0, weight = 0.0
+        for j in 0..<frames {
+            let w = 0.5-0.5*cos(2*Double.pi*Double(j)/Double(frames))
+            let phase = 2*Double.pi*hz*Double(start+j)/rate
+            re += Double(x[start+j])*w*cos(phase); im += Double(x[start+j])*w*sin(phase); weight += w
+        }
+        return 2*hypot(re,im)/weight
+    }
+    func localColor(_ x: [Float], _ center: Int, harmonics: Double) -> Double {
+        let frames = Int(rate*0.018)
+        func band(_ centerHz: Double) -> Double {
+            let k = Int((centerHz/harmonics).rounded())
+            return (k-1...k+1).map { pow(localProjection(x, center: center, hz: Double($0)*harmonics, frames: frames),2) }.reduce(0,+)
+        }
+        return 10*log10(max(1e-12,band(1980))/max(1e-12,band(1100)))
+    }
+    for mode in [0,1,2] {
+        for transposition in [0.0,7.0] {
+            var knobs = set; knobs["pitchline.mode"] = Double(mode); knobs["pitchline.amount"] = 0
+            knobs["pitchline.transpose"] = transposition; knobs["pitchline.formant"] = 12
+            let dsp = PitchLineDSP.inMode(mode)
+            let y = aligned(runEffect(dsp,knobs,sequence),dsp.latencySamples)
+            let pitchHz = vocalF0*pow(2,transposition/12)
+            let a = localColor(y,Int(rate*0.4),harmonics:pitchHz)
+            let b = localColor(y,Int(rate*0.95),harmonics:pitchHz)
+            var firstB = -1, stable = 0, worstLevelChange = 0.0
+            for center in stride(from: boundary, to:boundary+Int(rate*0.12), by:Int(rate*0.005)) {
+                let c = localColor(y,center,harmonics:pitchHz)
+                let span = (center-720)..<(center+720)
+                let ip = sequence[span].reduce(0) { $0 + Double($1)*Double($1) }
+                let op = y[span].reduce(0) { $0 + Double($1)*Double($1) }
+                worstLevelChange = max(worstLevelChange,abs(10*log10(max(1e-12,op)/max(1e-12,ip))))
+                if abs(c-b) < 3 { stable += 1; if stable == 3 && firstB < 0 { firstB = center-2*Int(rate*0.005) } }
+                else { stable = 0 }
+            }
+            let settleMS = 1000*Double(firstB-boundary)/rate
+            report("Vowel A→B, mode \(mode), pitch \(Int(transposition)): spectrum settles", "\(f(settleMS)) ms; contrast \(f(b-a,2)) dB; RMS error \(f(worstLevelChange,2)) dB")
+            require(b-a > 5 && firstB >= boundary && settleMS < 100 && worstLevelChange < 8 && y.allSatisfy(\.isFinite), "changing vocal envelope failed to settle cleanly")
+            let p = readPitch(y,Int(rate*0.95),lo:pitchHz*0.8,hi:pitchHz*1.2) ?? 0
+            require(abs((69+12*log2(pitchHz/440)-p)*100)<10, "combined formant and pitch transition lost intended F0")
+        }
+    }
+    var tailKnobs = set; tailKnobs["pitchline.formant"] = 5; tailKnobs["pitchline.transpose"] = 7
+    let silent: [Float] = [Float](repeating: 0, count: Int(rate*0.3))
+    let tailOut = runEffect(PitchLineDSP(), tailKnobs, silent + rawVowel + silent)
+    let headPeak = tailOut.prefix(silent.count).map(abs).max() ?? 1
+    let endPeak = tailOut.suffix(Int(rate*0.05)).map(abs).max() ?? 1
+    report("Wet-only combined pitch/formant silence, input and tail", "\(f(Double(headPeak),7)) / \(f(Double(endPeak),7)) peak")
+    require(headPeak < 1e-6 && endPeak < 1e-5 && tailOut.allSatisfy(\.isFinite), "non-finite or audible output during silence")
+
+}
+
+/// The actual stock rack wrapper and host SlotNode. At 100% the slot must output the
+/// exact direct effect signal, not a second dry voice. Zero/bypass deliberately return the
+/// delay-aligned source and 50% rack mix deliberately combines the two signals.
+func wetRackRegression() {
+    let length = 72_000
+    let input = (0..<length).map { Float(0.3*sin(2*Double.pi*220*Double($0)/rate)) }
+    func render(mode: Int, rack: Double?, bypass: Bool = false) -> ([Float], [Float], Int) {
+        var v = PitchLine.ix.defaults
+        let settings: [String:Double] = ["pitchline.scale":chromatic,"pitchline.songkey":0,"pitchline.range":1,
+              "pitchline.speed":0,"pitchline.transpose":7,"pitchline.formant":5,"pitchline.mix":100,
+              "pitchline.amount":100,"pitchline.mode":Double(mode)]
+        for (k,x) in settings { v[PitchLine.ix[k]] = x }
+        let effect = KitEffectProcessor(typeID:"danger.pitchline", index:PitchLine.ix, dsp:PitchLineDSP.inMode(mode), mailbox:KitMailbox(values:v))
+        effect.prepare(sampleRate:rate, maximumFrames:block); effect.reset()
+        let slot: SlotNode? = rack.map { wet in
+            let s = SlotNode(instanceID:UUID(),processor:effect,correlated:true,maximumFrames:block)
+            s.configureSmoothing(sampleRate:rate); s.dryWet.set(wet); s.dryWet.snap()
+            if bypass { s.setBypassed(true); s.inCircuit.snap() }; return s
+        }
+        let l = UnsafeMutablePointer<Float>.allocate(capacity:block), r = UnsafeMutablePointer<Float>.allocate(capacity:block)
+        defer { l.deallocate(); r.deallocate() }
+        var outL: [Float] = [], outR: [Float] = []
+        var i = 0
+        while i < length {
+            let n = min(block,length-i)
+            for j in 0..<n { l[j] = input[i+j]; r[j] = input[i+j]*0.8 }
+            let b = StereoBlock(left:l,right:r,frames:n)
+            if let slot { slot.process(b) } else { effect.process(b); effect.observeSlotOutput(b) }
+            for j in 0..<n { outL.append(l[j]); outR.append(r[j]) }
+            i += n
+        }
+        return (outL,outR,effect.latencySamples)
+    }
+    func project(_ x: [Float], _ hz: Double) -> Double {
+        var re = 0.0, im = 0.0, w = 0.0
+        let begin = 32_000, end = 70_000
+        for i in begin..<end {
+            let weight = 0.5-0.5*cos(2*Double.pi*Double(i-begin)/Double(end-begin))
+            let phase = 2*Double.pi*hz*Double(i)/rate
+            re += weight*Double(x[i])*cos(phase); im += weight*Double(x[i])*sin(phase); w += weight
+        }
+        return 2*hypot(re,im)/w
+    }
+    let shifted = 220*pow(2,7.0/12)
+    for mode in [0,1,2] {
+        let raw = render(mode:mode,rack:nil), wet = render(mode:mode,rack:1)
+        let partial = render(mode:mode,rack:0.5), dry = render(mode:mode,rack:0), bypass = render(mode:mode,rack:1,bypass:true)
+        let expected = [Float](repeating:0,count:wet.2)+Array(input.prefix(length-wet.2))
+        let maxDryError = zip(dry.0,expected).map { abs($0-$1) }.max() ?? 999
+        let maxBypassError = zip(bypass.0,expected).map { abs($0-$1) }.max() ?? 999
+        let bitExact = raw.0 == wet.0 && raw.1 == wet.1
+        let bleed = 20*log10(max(1e-12,project(wet.0,220))/max(1e-12,project(wet.0,shifted)))
+        let partialDry = project(partial.0,220), partialWet = project(partial.0,shifted)
+        report("Actual mixer slot mode \(mode): wet identical / dry F0 bleed", "\(bitExact) / \(f(bleed,2)) dB")
+        require(bitExact && bleed < -35 && partialDry > 0.05 && partialWet > 0.05 && maxDryError == 0 && maxBypassError == 0,
+                "rack wet, partial, dry or bypass routing mismatch for mode \(mode)")
+    }
+}
+
 let started = Date()
 if let voice = ProcessInfo.processInfo.environment["PL_VOICE"] { voiceRun(voice); exit(0) }
-run()
+if ProcessInfo.processInfo.environment["PL_FOCUSED"] == nil { run() }
+wetAndTuneRegression()
+wetRackRegression()
 print(String(format: "audit took %.0f s", Date().timeIntervalSince(started)))
 if failures.isEmpty { print("pitchline: all limits met") } else {
     print("pitchline: \(failures.count) limits missed")

@@ -100,6 +100,7 @@ struct PitchLineCorrector {
     // 180 ms vibrato-centre history. Require a genuinely level plateau, not a vibrato peak.
     private var fastNote = -1, fastCount = 0
     private var fastLow: Float = 0, fastHigh: Float = 0
+    private var fastJitter = false
     /// Samples the sound waits before it is shifted (the MODE's look-ahead). Where the tracker's
     /// delay is longer (LIVE; low voices in LOW LATENCY) the pitch is predicted that far ahead from
     /// its slope, so a vibrato or a scoop is corrected where it is now, not where it was.
@@ -152,7 +153,7 @@ struct PitchLineCorrector {
         landing = false; offsetFrom = 0; offsetNow = 0; wobbleNow = 0
         tracker.reset(); hop = 0; correction = 0; sung = 0; target = -1; period = 0; centre = 0; voiced = false; held = 0
         restartCentre(0); silentHops = 0; run = 0; slope = 0
-        fastNote = -1; fastCount = 0; fastLow = 0; fastHigh = 0
+        fastNote = -1; fastCount = 0; fastLow = 0; fastHigh = 0; fastJitter = false
     }
 
     private mutating func restartCentre(_ midi: Float) {
@@ -229,6 +230,10 @@ struct PitchLineCorrector {
     }
 
     private mutating func decide() {
+        let hard = landSeconds <= 0.005 && keepVibrato == 0 && humanize == 0 && flex == 0
+        // Only the aggressive setting uses a pitch-adaptive analysis window. The range,
+        // period selection and full-length fallback still protect against false octaves.
+        tracker.adaptiveWindow = hard && aheadSamples < tracker.fullWindowDelaySamples
         if tracker.hz > 0 {
             let midi = 69 + 12 * log2f(tracker.hz / 440)
             silentHops = 0
@@ -253,19 +258,34 @@ struct PitchLineCorrector {
             // At fast settings, a stable raw pitch on a different note should escape a
             // long centre window quickly. Keep the normal vibrato-aware path whenever
             // preservation is requested, and require a clear margin across the boundary.
-            let hard = landSeconds <= 0.005 && keepVibrato == 0 && humanize == 0 && flex == 0
             let raw = midi - detune
             let rawNote = PitchLineCorrector.nearest(raw, mask: mask)
             if hard && target >= 0 && rawNote != target &&
                abs(raw - Float(target)) - abs(raw - Float(rawNote)) > 0.24 && abs(midi - centre) > 0.33 {
-                if fastNote != rawNote || max(fastHigh, midi) - min(fastLow, midi) > 0.035 {
-                    fastNote = rawNote; fastCount = 1; fastLow = midi; fastHigh = midi
+                if fastNote != rawNote {
+                    // Look behind the start of this candidate, not at its turning point.
+                    // A previously steady note supports a small real note step with jitter;
+                    // if the previous 60 ms was already moving, keep the stricter vibrato gate.
+                    fastJitter = false
+                    if recentCount >= 17 {
+                        var low = Float.greatestFiniteMagnitude, high = -Float.greatestFiniteMagnitude
+                        for age in 5...16 {
+                            let j = (recentPos + PitchLineCorrector.centreHops - 1 - age) % PitchLineCorrector.centreHops
+                            low = min(low, recent[j]); high = max(high, recent[j])
+                        }
+                        fastJitter = high - low < 0.15
+                    }
+                    fastNote = rawNote; fastCount = 0; fastLow = midi; fastHigh = midi
+                }
+                let spread: Float = fastJitter ? 0.12 : 0.035
+                if max(fastHigh, midi) - min(fastLow, midi) > spread {
+                    fastCount = 1; fastLow = midi; fastHigh = midi
                 } else {
                     fastCount += 1; fastLow = min(fastLow, midi); fastHigh = max(fastHigh, midi)
                 }
-                // Seven fresh readings span about 32 ms; a 5.5 Hz vibrato
-                // turning point cannot stay within 3.5 cents for that long.
-                if fastCount >= 7 {
+                // A pitch step after a stable note may include 12 cents of real vocal
+                // jitter; a moving predecessor retains the established 3.5 cent gate.
+                if fastCount >= (fastJitter ? 8 : 7) {
                     restartCentre(midi); addToCentre(midi); fastNote = -1; fastCount = 0
                 }
             } else { fastNote = -1; fastCount = 0 }
@@ -394,6 +414,10 @@ struct PitchLineTracker {
     // PITCHLINE can analyse the available recent samples before the whole 53 ms
     // ring fills, without excluding any lag in the selected voice range.
     var fastAcquire = false
+    // In hard tune, a clearly tracked voice can use a short recent window based on its
+    // own period instead of the lowest possible note in the selected range. Other users
+    // of the tracker keep their original integration window.
+    var adaptiveWindow = false
     // The independent output meter can run at a lower rate; the correction uses 1.
     var analysisStride = 1
     var inputHopSize: Int { PitchLineTracker.analysisHop * decimation * max(1, analysisStride) }
@@ -411,6 +435,14 @@ struct PitchLineTracker {
     private var lpState: (Float, Float, Float, Float) = (0, 0, 0, 0)
     /// The low-pass's delay at low frequencies, in input samples (0.45 / cutoff seconds).
     private var lowPassDelay = 0
+
+    /// The original full-aperture delay for this pitch, not the last actual reading's
+    /// (which may have used the short aperture). Comparing the look-ahead to the last
+    /// reading's delay would switch short/full every hop near the 7.5 ms mode boundary.
+    var fullWindowDelaySamples: Int {
+        let lag = hz > 0 ? min(highLag, max(lowLag, Int((Float(halfRate / 2) / hz).rounded()))) : highLag
+        return (coarseLen + lag) * decimation + lowPassDelay
+    }
 
     mutating func prepare(sampleRate: Double) {
         decimation = PitchLineTracker.decimation(sampleRate)
@@ -484,11 +516,18 @@ struct PitchLineTracker {
 
     private mutating func noVoice() { hz = 0; confidence = 0; quietReadings += 1 }
 
-    private mutating func analyse() {
+    private mutating func analyse(preferFull: Bool = false) {
         let minLag = lowLag, maxLag = highLag
         // Preserve the entire search range even with a cold ring. All compared
         // samples are real; the unused zero-padded prefix never enters either pass.
-        let qn = fastAcquire ? min(coarseLen, fill / 2 - maxLag - 1) : coarseLen
+        let full = fastAcquire ? min(coarseLen, fill / 2 - maxLag - 1) : coarseLen
+        let previous = hz
+        var qn = full
+        if adaptiveWindow && !preferFull && previous > 0 && confidence > 0.90 {
+            let lag = Float(halfRate / 2) / previous
+            qn = min(full, max(96, Int((1.25 * lag).rounded(.up))))
+        }
+        let shortened = qn < full
         guard qn >= 96 else { noVoice(); return }
         for j in 0..<(PitchLineTracker.windowSize / 2) { quarter[j] = (window[2 * j] + window[2 * j + 1]) * 0.5 }
         var energy: Float = 0
@@ -527,7 +566,10 @@ struct PitchLineTracker {
         // A voice must be clearly periodic to start (`onsetDip`) and may then turn breathier
         // (`voicedDip`) without being dropped: a chord or two voices at once rarely start.
         let limit = hz > 0 ? PitchLineTracker.voicedDip : PitchLineTracker.onsetDip
-        guard deepest < limit else { noVoice(); candidate = 0; return }
+        guard deepest < limit else {
+            if shortened { analyse(preferFull: true); return }
+            noVoice(); candidate = 0; return
+        }
         let accept = min(limit, deepest + 0.1)
         var bestLag = 0
         var bestValue: Float = 1
@@ -537,7 +579,14 @@ struct PitchLineTracker {
             let floor = den > 1e-9 ? max(0, b - (a - c) * (a - c) / (8 * den)) : b
             if floor <= accept { bestLag = tau; bestValue = floor; break }
         }
-        guard bestLag > 0 else { noVoice(); return }
+        guard bestLag > 0 else {
+            if shortened { analyse(preferFull: true); return }
+            noVoice(); return
+        }
+        if shortened && (bestValue > 0.12 || abs(log2f((Float(halfRate / 2) / Float(bestLag)) / previous)) > 0.25) {
+            // Ambiguous short readings and sizeable note changes get the original search.
+            analyse(preferFull: true); return
+        }
         // Fine: the plain difference at half rate around twice the coarse lag (±3 samples, wider
         // when the minimum sits on an edge), then a parabola through the minimum and its neighbours.
         let fn = 2 * qn, fEnd = PitchLineTracker.windowSize - fn
@@ -894,6 +943,12 @@ final class FormantLPC {
     /// first envelope can be sharp).
     private var meanIn: Float = 0, meanOut: Float = 0, peakIn: Float = 0, peakOut: Float = 0
     private var readPeak: Float = 0
+    // A moved vowel has a different crest and can ring when a new envelope arrives.
+    // Matching the raw output mean over the old 30 ms and releasing the guard over
+    // 50 ms kept attenuating the *following* syllable long after that transient.
+    // Shorter but bounded times for deliberate FORMANT SHIFT restore its energy;
+    // keeping the original formants uses the original time constants exactly.
+    private var movedMeanCoef: Float = 0.001, movedGuardRelease: Float = 0.001
     private var meanCoef: Float = 0.001, peakRelease: Float = 0.9996, limitRelease: Float = 0.996
     /// The peak guard's gain and how fast it moves down and back up.
     private var guardGain: Float = 1, guardAttack: Float = 0.04, guardRelease: Float = 0.0004
@@ -925,6 +980,8 @@ final class FormantLPC {
         // A new envelope every ~5.3 ms over a 20 ms window (the analysis hop, at any rate).
         hopSize = LPCPredictor.hopSize(sampleRate)
         meanCoef = Float(1 - exp(-1 / (0.03 * sampleRate)))
+        movedMeanCoef = Float(1 - exp(-1 / (0.012 * sampleRate)))
+        movedGuardRelease = Float(1 - exp(-1 / (0.015 * sampleRate)))
         peakRelease = Float(exp(-1 / (0.05 * sampleRate)))
         limitRelease = Float(exp(-1 / (0.005 * sampleRate)))
         guardAttack = Float(1 - exp(-1 / (0.0005 * sampleRate)))
@@ -959,7 +1016,7 @@ final class FormantLPC {
         // Mono is the analysis signal ONLY. The loudness servo and peak protection apply
         // to the two actual channels; using the mono sum here collapses anti-phase vocal
         // audio and clips a hard-panned voice at less than its original amplitude.
-        meanIn += (0.5 * (left * left + right * right) - meanIn) * meanCoef
+        meanIn += (0.5 * (left * left + right * right) - meanIn) * (factor == 1 ? meanCoef : movedMeanCoef)
         peakIn = max(max(abs(left), abs(right)), peakIn * peakRelease)
         meanLine.push(meanIn); peakLine.push(peakIn)
         hop += 1
@@ -1029,7 +1086,7 @@ final class FormantLPC {
         sourcePeak = readPeak
         let ceilingL = min(abs(yl), sourcePeak * FormantLPC.hardCeiling)
         let ceilingR = min(abs(yr), sourcePeak * FormantLPC.hardCeiling)
-        meanOut += (0.5 * (ceilingL * ceilingL + ceilingR * ceilingR) - meanOut) * meanCoef
+        meanOut += (0.5 * (ceilingL * ceilingL + ceilingR * ceilingR) - meanOut) * (factor == 1 ? meanCoef : movedMeanCoef)
         peakOut = max(max(abs(yl), abs(yr)), peakOut * limitRelease)
         let gain = meanOut > 1e-12 ? min(max((sourceMean / meanOut).squareRoot(), 0.5), 2) : 1
         // The guard against a sharp first envelope rides a smoothed gain (0.5 ms down, 50 ms
@@ -1037,7 +1094,7 @@ final class FormantLPC {
         // (its pulses are further apart, so each one peaks higher) and buzzed: an octave down
         // measured a burst of hash on a third of all 2 ms stretches.
         let ceiling = peakOut * gain > sourcePeak * FormantLPC.peakCeiling ? sourcePeak * FormantLPC.peakCeiling / max(peakOut * gain, 1e-9) : 1
-        guardGain += (ceiling - guardGain) * (ceiling < guardGain ? guardAttack : guardRelease)
+        guardGain += (ceiling - guardGain) * (ceiling < guardGain ? guardAttack : (factor == 1 ? guardRelease : movedGuardRelease))
         var level = gain * guardGain
         // What the smoothed guard is too slow for (the very first peak of a note) is still held
         // under a hard limit, a little above the guard so it only meets that peak.
@@ -1050,7 +1107,14 @@ final class FormantLPC {
     /// One analysis: the whitening filter from the window as heard, the colouring filter from the
     /// window read `factor` times faster (formants that much higher).
     private func update() {
-        guard let flat = lpc.predict(speed: 1, into: whitenTaps) else { return }
+        // Formant SHIFT must not take an envelope from a longer/shorter time span:
+        // a factor of 2 used the previous 40 ms against a 20 ms whitening window,
+        // letting an earlier vowel linger over the current one. Warp the *same*
+        // measured autocorrelation for both filters instead, with buffered taps.
+        let measured = factor != 1 && lpc.measure()
+        let flatPower = measured ? lpc.predictMeasured(speed: 1, into: whitenTaps, noiseFloor: 0.001)
+                                 : lpc.predict(speed: 1, into: whitenTaps)
+        guard let flat = flatPower else { return }
         newest = (newest + 1) % FormantLPC.history
         validSets = min(validSets+1,FormantLPC.history)
         if newest == colourSet { colourSet = (colourSet + 1) % FormantLPC.history }   // never overrun
@@ -1059,7 +1123,8 @@ final class FormantLPC {
         if factor == 1 {
             taps.update(from: whitenTaps, count: order)
             colourGain[newest] = 1
-        } else if let moved = lpc.predict(speed: factor, into: taps) {
+        } else if let moved = (measured ? lpc.predictMeasured(speed: factor, into: taps, noiseFloor: 0.001)
+                                         : lpc.predict(speed: factor, into: taps)) {
             // Same loudness: the moved envelope's error power against the kept one's.
             colourGain[newest] = Float((moved / flat).squareRoot())
         } else {
@@ -1173,7 +1238,7 @@ final class LPCPredictor {
     /// k · speed. Eight-point interpolation keeps the fractional lags accurate enough for
     /// downward moves: a low-order cubic can make their covariance cease to be positive.
     /// Call after `measure`; the measured path uses a lower regularization floor.
-    func predictMeasured(speed: Float, into taps: UnsafeMutablePointer<Float>) -> Double? {
+    func predictMeasured(speed: Float, into taps: UnsafeMutablePointer<Float>, noiseFloor: Double = 0.0001) -> Double? {
         let s = Double(min(max(speed, 0.25), Float(measuredLags - 4) / Float(order)))
         for lag in 0...order {
             let at = Double(lag) * s
@@ -1190,7 +1255,7 @@ final class LPCPredictor {
             }
             r[lag] = value
         }
-        return solve(into: taps, noiseFloor: 0.0001)
+        return solve(into: taps, noiseFloor: noiseFloor)
     }
 
     /// Levinson–Durbin on `r` (lag window, white-noise floor, bandwidth widening).

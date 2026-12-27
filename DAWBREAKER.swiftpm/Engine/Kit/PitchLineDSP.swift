@@ -365,8 +365,16 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
             }
             dryL.push(l); dryR.push(r)
             let dl = dryL.readInt(dryDelay), dr = dryR.readInt(dryDelay)
-            block.left[i] = dl + (wl - dl) * wet
-            block.right[i] = dr + (wr - dr) * wet
+            // Full wet must never pass through a dry summing expression. Only the
+            // intentional near-zero MIX transition may blend to the latency-aligned input.
+            if wet >= 1 {
+                block.left[i] = wl; block.right[i] = wr
+            } else if wet <= 0 {
+                block.left[i] = dl; block.right[i] = dr
+            } else {
+                block.left[i] = dl + (wl - dl) * wet
+                block.right[i] = dr + (wr - dr) * wet
+            }
         }
         blockPeak = top
     }
