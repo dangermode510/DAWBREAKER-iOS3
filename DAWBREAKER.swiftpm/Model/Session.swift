@@ -923,7 +923,9 @@ final class Session: ObservableObject {
 
     /// Automation points picked with a click / Shift-click (Model/Automation.swift). Delete
     /// removes them; picking a region clears them.
-    @Published var selectedAutomationPoints: Set<UUID> = []
+    @Published var selectedAutomationPoints: Set<UUID> = [] {
+        didSet { if !selectedAutomationPoints.isEmpty { tracksMarquee = nil } }
+    }
 
     var automationDirty = false
     /// Lanes being written while the song plays (Model/Session+AutomationWrite.swift), the song
@@ -1001,8 +1003,8 @@ final class Session: ObservableObject {
     /// The pointer's x in the Tracks lanes (trackpad zoom anchors there); nil when it is elsewhere.
     var lanePointerX: CGFloat? = nil
     /// Each window's ⌘-click alternate while the Pointer is on: the last tool picked there
-    /// (Pencil in both to start; the Marquee is no longer a tool there, the Pointer drag-selects).
-    @Published var tracksCmdTool: EditTool = .pencil
+    /// Marquee in Tracks, Pencil in the piano roll. Primary Pointer still selects whole clips.
+    @Published var tracksCmdTool: EditTool = .marquee
     @Published var rollCmdTool: EditTool = .pencil
     /// Audio Editor's momentary secondary tool, independent of its normal Trim/Pointer tool.
     @Published var audioEditorCmdTool: EditTool = .scissors
@@ -1038,9 +1040,14 @@ final class Session: ObservableObject {
 
     // Marquee selections and drag feedback: they change on every step of a drag, so they live
     // in `gesture` (Model/GestureBox.swift) and redraw only the views that draw them.
+    /// Exact point picked by a Marquee tap for the next playback start (not a project edit).
+    var marqueeInsertionBeat: Double? = nil
     var tracksMarquee: MarqueeRange? {
         get { gesture.tracksMarquee }
-        set { if newValue != gesture.tracksMarquee { gesture.tracksMarquee = newValue } }
+        set {
+            marqueeInsertionBeat = nil
+            if newValue != gesture.tracksMarquee { gesture.tracksMarquee = newValue }
+        }
     }
     var rubberBand: RubberBand? {
         get { gesture.rubberBand }
