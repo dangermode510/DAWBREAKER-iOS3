@@ -50,6 +50,12 @@ enum Afterlife {
         .knob("al.width", "WIDTH", 0, 150, 100, .percent),
         .knob("al.mix", "MIX", 0, 100, 35, .percent),
         .knob("al.output", "OUTPUT", -24, 12, 0, .decibels),
+        .steps("al.sync", "PRE-DELAY SYNC", ReverbTiming.names),
+        .knob("al.duck", "DUCK", 0, 24, 0, .decibels),
+        .knob("al.duckThreshold", "DUCK THRESHOLD", -60, 0, -24, .decibels),
+        .knob("al.duckRelease", "DUCK RELEASE", 30, 1500, 250, .milliseconds, log: true),
+        .knob("al.wetLow", "WET LOW CUT", 20, 1000, 20, .hertz, log: true),
+        .knob("al.wetHigh", "WET HIGH CUT", 1000, 20000, 20000, .hertz, log: true),
     ]
     static let ix = KitIndex(params)
     static let preDelay = ix["al.predelay"], size = ix["al.size"], decay = ix["al.decay"], diffusion = ix["al.diffusion"]
@@ -57,6 +63,7 @@ enum Afterlife {
     static let reverse = ix["al.reverse"], reverseLen = ix["al.reverseLen"], mod = ix["al.mod"], modRate = ix["al.modRate"]
     static let lowCut = ix["al.lowcut"], highCut = ix["al.highcut"], shape = ix["al.shape"], shapeTime = ix["al.shapeTime"]
     static let width = ix["al.width"], mix = ix["al.mix"], output = ix["al.output"]
+    static let sync = ix["al.sync"], duck = ix["al.duck"], duckThreshold = ix["al.duckThreshold"], duckRelease = ix["al.duckRelease"], wetLow = ix["al.wetLow"], wetHigh = ix["al.wetHigh"]
 
     /// SIZE → how much the line lengths are scaled (0.3× … 1.7×).
     static func sizeScale(_ size: Double) -> Double { 0.3 + 1.4 * min(max(size, 0), 100) / 100 }
@@ -86,9 +93,10 @@ private struct RawLine {
     }
 }
 
-final class AfterlifeDSP: KitEffectDSP {
+final class AfterlifeDSP: KitEffectDSP, KitClockedEffect {
+    var transportClock: HostClockBox?
     var latencySamples: Int { 0 }
-    var silentTailSeconds: Double { tail }
+    var silentTailSeconds: Double { max(tail, ReverbTiming.maxSeconds + Afterlife.maxReverse * 2 + 1.5) }
 
     private var sampleRate = 48_000.0
     private var tail = 8.0
@@ -121,6 +129,9 @@ final class AfterlifeDSP: KitEffectDSP {
     private var envFast: Float = 0, envSlow: Float = 0, shapeGain: Float = 1, gateHold = 0
     private var level: Float = 0
     private var widthRamp = GainRamp(), mixRamp = GainRamp()
+    private var duck = ReverbDucking(), wetEQ = ReverbWetEQ()
+    private var preNow: Float = -1, preNext: Float = -1, preFade: Float = 1
+    private var previousSync = 0, leavingSync = false
 
     deinit {
         free()
@@ -141,14 +152,15 @@ final class AfterlifeDSP: KitEffectDSP {
         free()
         _ = AfterlifeDSP.lfoSin.count + AfterlifeDSP.lfoCos.count   // built here, never on the audio thread
         self.sampleRate = sampleRate
+        transportClock = ModuleClock.host; _ = ReverbTiming.beats.count
         let maxScale = Afterlife.sizeScale(100)
         for k in 0..<8 {
             let n = Int(Afterlife.lineMs[k] * 0.001 * maxScale * sampleRate + 0.004 * sampleRate) + 8
             (lines + k).initialize(to: RawLine(capacity: n))
         }
         for k in 0..<4 { (diffusers + k).initialize(to: RawLine(capacity: Int(Afterlife.diffuserMs[k] * 0.001 * maxScale * sampleRate) + 8)) }
-        preL = RawLine(capacity: Int(Afterlife.maxPreDelay * sampleRate) + 8)
-        preR = RawLine(capacity: Int(Afterlife.maxPreDelay * sampleRate) + 8)
+        preL = RawLine(capacity: Int(ReverbTiming.maxSeconds * sampleRate) + 8)
+        preR = RawLine(capacity: Int(ReverbTiming.maxSeconds * sampleRate) + 8)
         for k in 0..<8 { (shifts + k).initialize(to: RawLine(capacity: Int(0.12 * sampleRate))) }
         revL = RawLine(capacity: Int(Afterlife.maxReverse * 2.2 * sampleRate) + 8)
         revR = RawLine(capacity: Int(Afterlife.maxReverse * 2.2 * sampleRate) + 8)
@@ -168,6 +180,8 @@ final class AfterlifeDSP: KitEffectDSP {
         lfoPhase = 0; shiftPhase = 0; revAt = (0, 0); revCount = 0
         frozen = 0; envFast = 0; envSlow = 0; shapeGain = 1; gateHold = 0; level = 0
         widthRamp = GainRamp(); mixRamp = GainRamp()
+        duck.reset(); wetEQ.reset()
+        preNow = -1; preNext = -1; preFade = 1; previousSync = 0; leavingSync = false
     }
 
     func meter(_ out: UnsafeMutablePointer<Float>) {
@@ -201,7 +215,16 @@ final class AfterlifeDSP: KitEffectDSP {
         let modStep = v[Afterlife.modRate] / sampleRate
         let lowCoef = DAWOnePole.coefficient(frequency: v[Afterlife.lowCut], sampleRate: sampleRate)
         let highCoef = DAWOnePole.coefficient(frequency: v[Afterlife.highCut], sampleRate: sampleRate)
-        let pre = Float(min(max(v[Afterlife.preDelay], 0), 500) * 0.001 * sampleRate)
+        let sync = v.int(Afterlife.sync)
+        let pre = Float(ReverbTiming.seconds(sync, tempo: transportClock?.tempo ?? ModuleClock.tempo, free: min(max(v[Afterlife.preDelay], 0), 500) * 0.001) * sampleRate)
+        if sync == 0 && previousSync > 0 { leavingSync = true }
+        if sync > 0 { leavingSync = false }
+        previousSync = sync
+        if preNow < 0 || (sync == 0 && !leavingSync) { preNow = pre; preNext = pre; preFade = 1 }
+        if leavingSync && preFade >= 1 && abs(preNow - pre) < 0.5 { leavingSync = false }
+        let fadeStep = Float(1 / (0.005 * sampleRate))
+        duck.configure(depthDB: v.f(Afterlife.duck), thresholdDB: v.f(Afterlife.duckThreshold), releaseMS: v.f(Afterlife.duckRelease), sampleRate: sampleRate)
+        wetEQ.configure(low: v[Afterlife.wetLow], high: v[Afterlife.wetHigh], rate: sampleRate)
         let reverseAmt = Float(v[Afterlife.reverse] / 100)
         let pieceLen = max(64, Int(v[Afterlife.reverseLen] * 0.001 * sampleRate))
         let shape = v.int(Afterlife.shape)
@@ -234,7 +257,14 @@ final class AfterlifeDSP: KitEffectDSP {
             frozen = freezeOn ? min(frozen + frozenStep, 1) : max(frozen - frozenStep, 0)
             // PRE-DELAY.
             preL.push(inL); preR.push(inR)
-            var x = 0.5 * ((pre < 1 ? inL : preL.read(pre + 1)) + (pre < 1 ? inR : preR.read(pre + 1)))
+            if preFade >= 1 && abs(preNow - pre) >= 0.5 { preNext = pre; preFade = 0 }
+            let preA = 0.5 * ((preNow < 1 ? inL : preL.read(preNow + 1)) + (preNow < 1 ? inR : preR.read(preNow + 1)))
+            var x = preA
+            if preFade < 1 {
+                let b = 0.5 * ((preNext < 1 ? inL : preL.read(preNext + 1)) + (preNext < 1 ? inR : preR.read(preNext + 1)))
+                x += (b - preA) * preFade; preFade = min(1, preFade + fadeStep)
+                if preFade >= 1 { preNow = preNext }
+            }
             x *= 1 - frozen
             // DIFFUSION: four all-passes, lengths following SIZE slowly.
             diffLength.0 += (dAims.0 - diffLength.0) * 0.0005; diffLength.1 += (dAims.1 - diffLength.1) * 0.0005
@@ -340,6 +370,9 @@ final class AfterlifeDSP: KitEffectDSP {
             let width = widthRamp.next()
             let mid = 0.5 * (wl + wr), side = 0.5 * (wl - wr) * width
             wl = mid + side; wr = mid - side
+            (wl, wr) = wetEQ.wet(wl, wr)
+            let dg = duck.gain(inL, inR)
+            if v.f(Afterlife.duck) > 0 { wl *= dg; wr *= dg }
             peak = max(peak, abs(wl), abs(wr))
             let wet = mixRamp.next()
             block.left[i] = (inL * (1 - wet) + wl * wet) * out
