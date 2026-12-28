@@ -351,3 +351,148 @@ for d in [1, 127, 2304, VariableDelay.capacity - 1] {
 }
 
 print("transport timing: \(passed) passed")
+
+// A different tag in every source frame, including samples deliberately hidden
+// outside the chosen span. Exercise the actual mixer across asynchronous blocks,
+// Export Clip, prefetch and per-viewport waveform mapping against an independent oracle.
+let beforeLoops = passed
+for rate in [44100.0, 48000.0, 96000.0] {
+    for tempo in [71.3, 120, 134.7, 193] {
+        let fpb = rate * 60 / tempo
+        for (anchor, offset, period, looping) in [(3, 3, 7, true), (3, 6, 7, true),
+                                                  (25, 25, 9, true), (-3, -1, 7, true),
+                                                  (3, 3, 7, false), (25, 25, 9, false)] {
+            let n = 29, length = 43, start: Int64 = 125
+            let l = UnsafeMutablePointer<Float>.allocate(capacity: n)
+            let r = UnsafeMutablePointer<Float>.allocate(capacity: n)
+            for i in 0..<n { l[i] = Float(i + 1) / 32; r[i] = -Float(i + 1) / 64 }
+            let buffer = ClipBuffer(frames: n, left: l, right: r)
+            for (fi, fo, db) in [(0, 0, 0.0), (4, 9, -3.0), (43, 0, -12.0)] {
+                let g = Float(pow(10, db / 20))
+                let region = RegionPlay(startFrames: start, endFrames: start + Int64(length),
+                                        offsetFrames: Int64(offset), looped: looping, gain: g, buffer: buffer,
+                                        contentFrames: Int64(period), startBeats: 0, offsetBeats: Double(offset) / fpb,
+                                        lengthBeats: Double(length) / fpb, fadeInFrames: Int64(fi), fadeOutFrames: Int64(fo),
+                                        loopAnchorFrames: Int64(anchor))
+                let exported = AudioClipEdits.rendered(left: l, right: r, frames: n, offset: offset, count: length,
+                                                       loopFrames: looping ? period : nil, gainDecibels: db,
+                                                       fadeIn: fi, fadeOut: fo, loopAnchor: anchor)
+                var expectedL: [Float] = [], expectedR: [Float] = []
+                var indexes: [Int] = []
+                for k in 0..<length {
+                    let i = looping ? anchor + ((offset + k - anchor) % period + period) % period : offset + k
+                    indexes.append(i)
+                    let gain = g * (fi > 0 && k < fi ? sinf(Float(k) / Float(fi) * .pi / 2) : 1)
+                                 * (fo > 0 && k >= length - fo ? sinf(Float(length - k) / Float(fo) * .pi / 2) : 1)
+                    expectedL.append(i >= 0 && i < n ? l[i] * gain : 0)
+                    expectedR.append(i >= 0 && i < n ? r[i] * gain : 0)
+                }
+                check(exported.left == expectedL && exported.right == expectedR, "export repeats selected source only")
+                for block in [1, 5, 16, 64] {
+                    var gotL: [Float] = [], gotR: [Float] = []
+                    for k in stride(from: 0, to: length, by: block) {
+                        let count = min(block, length - k)
+                        let ol = SampleBuffer(capacity: block), or = SampleBuffer(capacity: block)
+                        ol.clear(block); or.clear(block)
+                        let from = start + Int64(k)
+                        ChannelNode.mixRegion(region, buffer: buffer, from: from, to: from + Int64(count), blockStart: from,
+                                              left: ol.pointer, right: or.pointer)
+                        gotL += Array(UnsafeBufferPointer(start: ol.pointer, count: count))
+                        gotR += Array(UnsafeBufferPointer(start: or.pointer, count: count))
+                    }
+                    check(zip(gotL, expectedL).allSatisfy { abs($0 - $1) < 1e-6 } &&
+                          zip(gotR, expectedR).allSatisfy { abs($0 - $1) < 1e-6 }, "live and export samples/fades are identical")
+                }
+                let runs = region.sourceRuns(from: start, to: start + Int64(length))
+                check(runs.flatMap { Array($0.0..<$0.1) } == indexes.filter { $0 >= 0 && $0 < n }, "prefetch visits same source runs")
+            }
+            // Keep exact integer frame values in this fixture at every sample rate.
+            let offBeat = (Double(offset) + (offset >= 0 ? 0.001 : -0.001)) / fpb
+            let anchBeat = (Double(anchor) + (anchor >= 0 ? 0.001 : -0.001)) / fpb
+            for viewport in [0, 5, 19] {
+                let segments = WaveLayout.region(width: 23, from: Double(viewport), fullWidth: Double(length),
+                                                 offsetBeats: offBeat, lengthBeats: Double(length) / fpb, looped: looping,
+                                                 contentFrames: n, framesPerBeat: fpb,
+                                                 loopLengthBeats: Double(period) / fpb, loopAnchorBeats: anchBeat)
+                for x in 0..<min(23, length - viewport) {
+                    let k = viewport + x
+                    let i = looping ? anchor + ((offset + k - anchor) % period + period) % period : offset + k
+                    let segment = segments.first { $0.x0 <= Double(x) + 0.5 && $0.x1 > Double(x) + 0.5 }
+                    check((i < 0 || i >= n) ? segment == nil :
+                          segment.map { Int($0.frame(atX: Double(x) + 0.5).rounded(.down)) == i } == true,
+                          "waveform viewport shows the same source frame or silence")
+                }
+            }
+        }
+    }
+}
+// Looping a left-trimmed region must not reintroduce hidden source. Subsequent
+// scissors/trim-to-cycle moves phase, not the saved repeat's start and length.
+var loopRegion = Region(kind: .audio, name: "Tagged", startBeats: 4, lengthBeats: 2)
+loopRegion.offsetBeats = 1.5
+loopRegion.setLooping(true)
+loopRegion.lengthBeats = 9
+let cutLoop = AudioClipEdits.trimmed(loopRegion, toStart: 8.75, end: 12)!
+check(cutLoop.audioLoopAnchor == 1.5 && cutLoop.audioLoopPeriod == 2 && cutLoop.offsetBeats == 2.25, "trim retains loop anchor and phase")
+for k in 0..<50 {
+    let d = Double(k) / 32
+    check(cutLoop.audioSourceBeat(local: d) == loopRegion.audioSourceBeat(local: d + 4.75), "phase continues after left trim")
+}
+let data = try! JSONEncoder().encode(cutLoop)
+let decoded = try! JSONDecoder().decode(Region.self, from: data)
+check(decoded == cutLoop && decoded.audioLoopAnchor == 1.5, "loop anchor survives project recall")
+var legacy = try! JSONSerialization.jsonObject(with: data) as! [String: Any]
+legacy.removeValue(forKey: "audioLoopAnchorBeats")
+let old = try! JSONDecoder().decode(Region.self, from: JSONSerialization.data(withJSONObject: legacy))
+check(old.audioLoopAnchor == old.offsetBeats, "legacy clip starts repeat at its saved offset")
+var unlooped = cutLoop
+unlooped.setLooping(false)
+check(unlooped.audioLoopAnchorBeats == nil && unlooped.audioSourceBeat(local: 3) == 5.25, "loop off reads contiguous source")
+let reversedAnchor = 10 - cutLoop.audioLoopAnchor - cutLoop.audioLoopPeriod
+var reversed = cutLoop
+reversed.offsetBeats = AudioClipEdits.reversedOffset(cutLoop, contentBeats: 10)
+reversed.audioLoopAnchorBeats = reversedAnchor
+for k in 0..<26 {
+    let d = (Double(k) + 0.5) / 8
+    check(abs(reversed.audioSourceBeat(local: d) + cutLoop.audioSourceBeat(local: cutLoop.lengthBeats - d) - 10) < 1e-8, "reverse mirrors partial loop phase")
+}
+// Verify the window is in the *rendered* Flex buffer's beat domain, not
+// in the original file's stale duration. Use actual warp renderer and engine
+// beat-to-frame conversion with noninteger tempo and a partially repeated span.
+for tempo in [85.7, 134.7, 193.0] {
+    let rate = 44100.0, fpb = rate * 60 / tempo
+    let n = 44100
+    let original = (0..<n).map { Float($0 % 997 + 1) / 1000 }
+    let map = FlexTimeMap(sourceTempo: 120, markers: [.init(sourceSeconds: 0.25, beat: 0.6)])
+    let stretch = map.timeline(sourceFrames: n, sampleRate: rate, projectTempo: tempo)
+    let left = UnsafeMutablePointer<Float>.allocate(capacity: stretch.targetLength)
+    let right = UnsafeMutablePointer<Float>.allocate(capacity: stretch.targetLength)
+    let ok = original.withUnsafeBufferPointer { p in
+        StretchEngine.render(left: p.baseAddress!, right: p.baseAddress!, frames: n, sampleRate: rate,
+                             timeline: stretch, mode: .varispeed, transients: [], outLeft: left, outRight: right)
+    }
+    check(ok, "Flex source rendered")
+    let b = ClipBuffer(frames: stretch.targetLength, left: left, right: right)
+    let anchor = Int(0.25 * fpb), period = Int(AudioLoopWindow.periodFrames(beats: 0.5, framesPerBeat: fpb))
+    let offset = Int(0.4 * fpb), start = AudioEngine.frame(atBeat: 1.234, framesPerBeat: fpb)
+    let end = AudioEngine.frame(atBeat: 3.011, framesPerBeat: fpb)
+    let count = Int(end - start)
+    let region = RegionPlay(startFrames: start, endFrames: end, offsetFrames: Int64(offset), looped: true,
+                            gain: 1, buffer: b, contentFrames: Int64(period), startBeats: 1.234, offsetBeats: 0.4,
+                            lengthBeats: 1.777, loopAnchorFrames: Int64(anchor))
+    let out = AudioClipEdits.rendered(left: b.left, right: b.right, frames: b.frames, offset: offset, count: count,
+                                     loopFrames: period, gainDecibels: 0, fadeIn: 0, fadeOut: 0, loopAnchor: anchor)
+    for local in stride(from: 0, to: count, by: 511) {
+        let length = min(count-local, 511)
+        let l = SampleBuffer(capacity: length), r = SampleBuffer(capacity: length)
+        l.clear(length); r.clear(length)
+        ChannelNode.mixRegion(region, buffer: b, from: start + Int64(local), to: start + Int64(local+length),
+                              blockStart: start + Int64(local), left: l.pointer, right: r.pointer)
+        check((0..<length).allSatisfy { k in
+            let i = anchor + (offset-anchor+local+k) % period
+            return l.pointer[k] == b.left[i] && r.pointer[k] == b.right[i]
+                && l.pointer[k] == out.left[local+k] && r.pointer[k] == out.right[local+k]
+        }, "warped Flex buffer loop is identical in live and exported audio")
+    }
+}
+print("audio loop window: \(passed - beforeLoops) passed")
