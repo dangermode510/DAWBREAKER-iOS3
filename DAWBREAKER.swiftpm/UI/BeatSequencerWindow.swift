@@ -28,14 +28,23 @@ enum BeatWindowGeometry {
     static let edge: CGFloat = 14
     /// The bottom margin: the bottom edge handle and the corner grip live in it.
     static let bottomMargin: CGFloat = 24
-    /// Everything across the window that isn't keys: lane headers, the face's margins, the
-    /// inspector (it shows when a window opens) and the window's own margins.
-    static let chromeWidth: CGFloat = BeatSequencerView.chromeWidth + 2 * edge
-    /// 2 bars at the opening key size; 4 bars from here on; 2 bars at the smallest key with the
-    /// inspector hidden (with it showing, the keys scroll sideways at that size).
+    /// Everything across the window that isn't keys when its inspector is closed by default.
+    static let chromeWidth: CGFloat = BeatSequencerView.narrowChromeWidth + 2 * edge
+    /// A docked inspector reserves this additional chrome; on narrower windows it overlays.
+    static let inspectorChromeWidth: CGFloat = BeatSequencerView.chromeWidth + 2 * edge
+    /// Open on 2 bars with the inspector closed. On reaching fourBarWidth, all 64 keys fit.
     static let twoBarWidth: CGFloat = chromeWidth + BeatViewport.twoBarOpening
     static let fourBarWidth: CGFloat = chromeWidth + BeatViewport.fourBarMinimum
-    static let minimumSize = CGSize(width: BeatSequencerView.narrowChromeWidth + 2 * edge + BeatViewport.twoBarMinimum, height: 480)
+    static let minimumSize = CGSize(width: chromeWidth + BeatViewport.twoBarMinimum, height: 480)
+
+    /// Mirrors BeatSequencerView's measured grid width. An explicitly opened inspector overlays
+    /// instead of consuming keys when a complete two-bar grid cannot fit alongside it.
+    static func keyViewport(windowWidth: CGFloat, inspectorShown: Bool, scroll: CGFloat = 0) -> BeatViewport {
+        let faceWidth = max(0, windowWidth - 2 * edge)
+        let docked = inspectorShown && BeatSequencerView.inspectorFits(width: faceWidth)
+        let chrome = docked ? inspectorChromeWidth : chromeWidth
+        return BeatViewport(available: max(60, windowWidth - chrome), scroll: scroll)
+    }
 
     /// Where the window opens the first time: 2 bars wide (as much as fits), centred, near the bottom.
     static func defaultFrame(in bounds: CGSize) -> CGRect {
