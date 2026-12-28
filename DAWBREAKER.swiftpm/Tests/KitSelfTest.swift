@@ -62,6 +62,7 @@ enum KitSelfTest {
     static func sane(_ x: [Float], limit: Float = 8) -> Bool { x.allSatisfy { $0.isFinite && abs($0) < limit } }
 
     static func run(_ check: (Bool, String) -> Void) {
+        stockReadouts(check)
         effects(check)
         vocalFormant(check)
         instruments(check)
@@ -71,6 +72,47 @@ enum KitSelfTest {
         analyzer(check)
         lockstepCapture(check)
         tempoSync(check)
+    }
+
+    /// Actual stock parameter specs and the same formatter used by native face HUDs,
+    /// automation and accessibility. A unitless number must not masquerade as a quantity.
+    static func stockReadouts(_ check: (Bool, String) -> Void) {
+        let samples: [(KitIndex, String, Double, String)] = [
+            (Shapeshift.ix, "shape.fine", -25, "-25 ct"),
+            (Shapeshift.ix, "shape.dbl.detune", 8, "8 ct"),
+            (Shapeshift.ix, "shape.formant", 3, "+3 st"),
+            (Shapeshift.ix, "shape.leadpan", -25, "-25 %"),
+            (Dust.ix, "dust.fine", 25, "+25 ct"),
+            (Dust.ix, "dust.density", 16, "16.0 /s"),
+            (Dust.ix, "dust.pscatter", 12, "12.0 st"),
+            (Shrapnel.ix, "shrapnel.width", 4, "4.0 oct"),
+            (Shrapnel.ix, "shrapnel.depth", 1, "±1.0 oct"),
+            (Scanner.ix, "scanner.phase", 90, "90°"),
+            (StockFlanger.ix, "flanger.stereo", 90, "90°"),
+            (SuperSampler.ix, "ss.input", -24, "-24.0 dB"),
+            (SuperSampler.ix, "ss.output", 6, "+6.0 dB"),
+            (SuperSampler.ix, "ss.drv.drive", 12, "+12.0 dB"),
+            (SuperSampler.ix, "ss.noise", -60, "-60.0 dB"),
+            (SuperSampler.ix, "ss.bits", 13.5, "13.5 bit"),
+            (Wiretap.ix, "wiretap.q", 1.4, "Q 1.40"),
+            (Resonance.ix, "rs.voices", 1, "1 voice"),
+            (Resonance.ix, "rs.voices", 8.7, "9 voices"),
+            (CompOpto.ix, "opto.peak", 0, "OFF"),
+        ]
+        for (index, id, value, expected) in samples {
+            let spec = index.params[index[id]].spec, shown = spec.formatted(value)
+            check(shown == expected, "\(id) \(value) readout: \(shown), expected \(expected)")
+        }
+        for n in 1...4 {
+            for (suffix, value, expected) in [("formant", -5.0, "-5 st"), ("pan", 25.0, "+25 %")] {
+                let id = "shape.h\(n).\(suffix)"
+                check(Shapeshift.ix.params[Shapeshift.ix[id]].spec.formatted(value) == expected, "\(id) readout")
+            }
+        }
+        let peak = CompOpto.ix.params[CompOpto.peak].spec
+        for p in 1...100 {
+            check(peak.formatted(Double(p)) == ParameterDisplay.db(CompOpto.sideChainDB(Double(p))), "OPTO peak displays side-chain gain, not signal-dependent reduction (\(p))")
+        }
     }
 
     /// Native Lockstep's live track/key capture is bounded and stops on window close.
