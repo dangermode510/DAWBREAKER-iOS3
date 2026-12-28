@@ -81,9 +81,11 @@ if CommandLine.arguments.contains("--cpu") {
 exit(failed.isEmpty && !over ? 0 : 1)
 SWIFT
 if [ -n "$PT_MAIN" ]; then cp "$PT_MAIN" "$work/main.swift"; fi   # a scratch main (debugging)
+# Use the real scale definitions for Pitchline; the app-only MusicalKey extension is not needed.
+awk '/^extension MusicalKey \{/{skip=1} !skip{print} skip&&/^}$/{skip=0}' "$app/Model/Scales.swift" > "$work/Scales.swift"
 "$swiftc" -O -wmo $PT_FLAGS -swift-version 5 -module-name PlatinumCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" \
     "$app/Catalog/ParameterMap.swift" "$app/Model/MIDI2Voice.swift" "$app/Engine/MIDI2Event.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
-    "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/VectorOps.swift" "$app/Engine/Kit/SynthCore.swift" "$app/Engine/Kit/KitSample.swift" "$app"/Engine/Kit/Platinum*.swift \
+    "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PitchCorrection.swift" "$app/Engine/Kit/PitchLineDSP.swift" "$app/Engine/Kit/PitchLineEngine.swift" "$work/Scales.swift" "$app/Engine/VectorOps.swift" "$app/Engine/Kit/SynthCore.swift" "$app/Engine/Kit/KitSample.swift" "$app"/Engine/Kit/Platinum*.swift \
     "$app/Engine/NoteName.swift" "$app/Tests/PlatinumSelfTest.swift"
 if [ -n "$PT_KEEP" ]; then cp "$work/check" "$PT_KEEP"; exit 0; fi
 "$work/check" $cpu
