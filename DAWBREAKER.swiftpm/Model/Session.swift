@@ -563,6 +563,14 @@ final class Session: ObservableObject {
             self?.readoutForPluginFace(instance: instance, name: name, value: value)
             self?.pluginStateTouched()
         }
+        // Region pitch editing: install the immutable result on the next snapshot and
+        // report a render failure rather than silently exporting the original pitch.
+        engine.regionTranspose.onReady = { [weak self] in
+            guard let self, !self.engine.offlineRenderActive else { return }
+            self.engine.apply(self.project)
+            self.structureVersion += 1
+            if self.engine.regionTranspose.hasFailure { self.flash("REGION TRANSPOSE FAILED · RESET OR TRY AGAIN") }
+        }
         // Follow Tempo: a stretch finished rendering; play it (no undo step) and redraw its waveform.
         engine.flex.onReady = { [weak self] in
             guard let self, !self.engine.offlineRenderActive else { return }

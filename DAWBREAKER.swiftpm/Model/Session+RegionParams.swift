@@ -95,12 +95,7 @@ extension Session {
     /// region's end (one repeat = the content's length before looping). Off: it plays once.
     func setRegionLooped(_ id: UUID, trackID: UUID, _ on: Bool) {
         edit(on ? "Loop region" : "Loop off") { $0.update(trackID) { $0.update(region: id) { r in
-            if on {
-                if !r.looped { r.loopLengthBeats = r.lengthBeats }
-                r.looped = true
-            } else {
-                r.looped = false
-            }
+            r.setLooping(on)
         } } }
     }
 

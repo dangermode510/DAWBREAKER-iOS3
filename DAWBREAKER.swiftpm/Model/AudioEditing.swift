@@ -311,13 +311,15 @@ extension Session {
     /// its file's start).
     func audioTrim(_ original: Region, trackID: UUID, leftTo: Double? = nil, rightTo: Double? = nil, commit: Bool) {
         var r = original
+        if r.looped { r.loopLengthBeats = r.audioLoopPeriod }
         if let x = leftTo.map({ commit ? audioSnap($0) : $0 }) {
-            let earliest = original.startBeats - original.offsetBeats          // where the file starts
+            let earliest = original.looped ? 0 : original.startBeats - original.offsetBeats
             let newStart = min(max(x, earliest, 0), original.endBeats - Region.minimumPieceBeats)
             let delta = newStart - original.startBeats
             r.startBeats = newStart
             r.lengthBeats = original.lengthBeats - delta
-            r.offsetBeats = max(0, original.offsetBeats + delta)
+            r.advanceContentOffset(by: delta)
+            if !r.looped { r.offsetBeats = max(0, r.offsetBeats) }
             r.fadeInBeats = min(r.fadeInBeats, r.lengthBeats)
         }
         if let x = rightTo.map({ commit ? audioSnap($0) : $0 }) {
@@ -334,8 +336,8 @@ extension Session {
     /// Loop tool: drag right from the region; its content repeats to fill the new length.
     func audioLoop(_ original: Region, trackID: UUID, rightTo: Double, commit: Bool) {
         var r = original
-        if !r.looped { r.loopLengthBeats = r.lengthBeats }
-        r.looped = true
+        r.setLooping(true)
+        r.loopLengthBeats = r.audioLoopPeriod
         r.lengthBeats = max(Region.minimumPieceBeats, audioSnap(rightTo) - r.startBeats)
         let new = r
         audioCommit(commit, "Loop region") { $0.update(trackID) { $0.update(region: original.id) { $0 = new } } }
@@ -414,6 +416,7 @@ extension Session {
                             r.audioClipID = newID
                             r.lengthBeats = newLength
                             r.offsetBeats = original.offsetBeats * f
+                            r.audioLoopAnchorBeats = original.audioLoopAnchorBeats.map { $0 * f }
                             r.loopLengthBeats = original.loopLengthBeats * f
                             r.fadeInBeats = original.fadeInBeats * f
                             r.fadeOutBeats = original.fadeOutBeats * f
@@ -459,8 +462,7 @@ extension Session {
         guard !ids.isEmpty else { flash("NOTHING SELECTED"); return }
         edit(looped ? "Loop on" : "Loop off") { $0.update(trackID) { t in
             for i in t.regions.indices where ids.contains(t.regions[i].id) {
-                if looped && !t.regions[i].looped { t.regions[i].loopLengthBeats = t.regions[i].lengthBeats }
-                t.regions[i].looped = looped
+                t.regions[i].setLooping(looped)
             }
         } }
     }
@@ -544,7 +546,7 @@ extension Session {
     /// Trim to an exact beat (menu commands use the playhead as it is, not the snap).
     private func audioTrimExact(_ r: Region, trackID: UUID, leftTo: Double? = nil, rightTo: Double? = nil) {
         edit("Trim region") { p in p.update(trackID) { t in t.update(region: r.id) { x in
-            if let l = leftTo { let d = l - x.startBeats; x.startBeats = l; x.lengthBeats -= d; x.offsetBeats += d; x.fadeInBeats = min(x.fadeInBeats, x.lengthBeats) }
+            if let l = leftTo { let d = l - x.startBeats; x.startBeats = l; x.lengthBeats -= d; x.advanceContentOffset(by: d); x.fadeInBeats = min(x.fadeInBeats, x.lengthBeats) }
             if let e = rightTo { x.lengthBeats = e - x.startBeats; x.fadeOutBeats = min(x.fadeOutBeats, x.lengthBeats) }
         } } }
     }
@@ -592,14 +594,18 @@ extension Session {
         guard r.kind == .audio, let b = engine.playBuffer(for: r), b.frames > 0 else { return nil }
         let fpb = engine.sampleRate * 60 / max(project.tempo, 1)
         let start = Int(r.offsetBeats * fpb)
-        let count = Int(r.lengthBeats * fpb)
+        let count = AudioEngine.frame(atBeat: r.endBeats, framesPerBeat: fpb) - AudioEngine.frame(atBeat: r.startBeats, framesPerBeat: fpb)
+        let period = r.looped ? AudioLoopWindow.periodFrames(beats: r.audioLoopPeriod, framesPerBeat: fpb) : nil
+        let window = AudioLoopWindow(offset: Int64(start), anchor: Int64(r.audioLoopAnchor * fpb), period: period, frames: Int64(b.frames))
         var peak: Float = 0
-        if r.looped || start + count > b.frames {
-            // A looped region can play any part of the file: take the slice it reaches, wrapped.
-            let span = min(count, b.frames)
-            for k in 0..<span { let i = (start + k) % b.frames; peak = max(peak, abs(b.left[i]), abs(b.right[i])) }
-        } else {
-            for i in max(0, start)..<min(b.frames, start + count) { peak = max(peak, abs(b.left[i]), abs(b.right[i])) }
+        var k: Int64 = 0
+        let limit = min(count, period ?? count)
+        while k < limit {
+            let run = window.run(at: k, remaining: limit - k)
+            if let source = run.source {
+                for i in Int(source)..<Int(source + run.count) { peak = max(peak, abs(b.left[i]), abs(b.right[i])) }
+            }
+            k += run.count
         }
         return peak
     }

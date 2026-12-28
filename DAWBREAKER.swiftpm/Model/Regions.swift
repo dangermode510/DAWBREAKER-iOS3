@@ -96,8 +96,8 @@ struct MarqueeRange: Equatable {
             var r = region
             if usedOriginalID { r.id = UUID() } else { usedOriginalID = true }
             r.startBeats = lo
+            r.advanceContentOffset(by: lo - region.startBeats)
             r.lengthBeats = hi - lo
-            r.offsetBeats = region.offsetBeats + lo - region.startBeats
             r.fadeInBeats = lo == region.startBeats ? min(region.fadeInBeats, r.lengthBeats) : 0
             r.fadeOutBeats = hi == region.endBeats ? min(region.fadeOutBeats, r.lengthBeats) : 0
             return r
@@ -132,8 +132,12 @@ struct Region: Codable, Equatable, Identifiable {
     var offsetBeats: Double = 0
     /// Loop tool: the content repeats to fill the region.
     var looped = false
-    /// MIDI regions: the length of one repeat when looped (set by the Loop tool; 0 = the region's length).
+    /// The length of one repeat when looped (set by the Loop tool; 0 = the region's length).
     var loopLengthBeats: Double = 0
+    /// Audio repeat's source start. Older projects and freshly looped clips start at the offset.
+    /// Keep this anchor when a looped clip's start is moved, so its repeated audio stays in place.
+    var audioLoopAnchorBeats: Double? = nil
+
     /// Audio regions: which imported file.
     var audioClipID: UUID? = nil
     /// MIDI regions own their notes (times relative to the region's content start, in beats).
@@ -188,6 +192,37 @@ struct Region: Codable, Equatable, Identifiable {
 
     var endBeats: Double { startBeats + lengthBeats }
 
+    var audioLoopPeriod: Double { max(loopLengthBeats > 0 ? loopLengthBeats : lengthBeats, Self.minimumPieceBeats) }
+    var audioLoopAnchor: Double { audioLoopAnchorBeats ?? offsetBeats }
+
+    func audioSourceBeat(local: Double) -> Double {
+        guard kind == .audio, looped else { return offsetBeats + local }
+        let d = (offsetBeats + local - audioLoopAnchor).truncatingRemainder(dividingBy: audioLoopPeriod)
+        return audioLoopAnchor + (d < 0 ? d + audioLoopPeriod : d)
+    }
+
+    /// Move the first heard sample without redefining an existing repeat.
+    mutating func advanceContentOffset(by delta: Double) {
+        if kind == .audio, looped {
+            let anchor = audioLoopAnchor
+            let period = audioLoopPeriod
+            offsetBeats = audioSourceBeat(local: delta)
+            audioLoopAnchorBeats = anchor
+            loopLengthBeats = period
+        } else { offsetBeats += delta }
+    }
+
+    mutating func setLooping(_ on: Bool) {
+        if on && !looped {
+            loopLengthBeats = lengthBeats
+            audioLoopAnchorBeats = nil
+        } else if !on && looped {
+            if kind == .audio { offsetBeats = audioSourceBeat(local: 0) }
+            audioLoopAnchorBeats = nil
+        }
+        looped = on
+    }
+
     /// The notes exactly as playback hears them (loops unrolled, trimmed), in song beats —
     /// the same rule as `MidiPlan.build`. Join uses it so a joined clip sounds the same.
     func playedNotes() -> [MidiNote] {
@@ -234,6 +269,7 @@ struct Region: Codable, Equatable, Identifiable {
         r.startBeats = newStart
         r.lengthBeats = newLength
         r.offsetBeats = offsetBeats * f
+        r.audioLoopAnchorBeats = audioLoopAnchorBeats.map { $0 * f }
         if loopLengthBeats > 0 { r.loopLengthBeats = loopLengthBeats * f }
         r.notes = notes.map { n in
             var m = n
@@ -265,7 +301,7 @@ struct Region: Codable, Equatable, Identifiable {
     func trimmingStart(to newStart: Double) -> Region {
         var r = self
         var start = min(max(0, newStart), endBeats - Region.minimumLengthBeats)
-        if kind == .audio { start = max(start, startBeats - offsetBeats) }
+        if kind == .audio && !looped { start = max(start, startBeats - offsetBeats) }
         let delta = start - startBeats
         r.startBeats = start
         r.lengthBeats = lengthBeats - delta
@@ -280,6 +316,11 @@ struct Region: Codable, Equatable, Identifiable {
             r.shiftContent(by: turn, wrap: period)
             return r
         }
+        if kind == .audio && looped {
+            r.loopLengthBeats = audioLoopPeriod
+            r.advanceContentOffset(by: delta)
+            return r
+        }
         let offset = offsetBeats + delta
         // Opened earlier than its content: a MIDI clip's content moves later by the difference.
         if offset < 0, kind == .midi { r.shiftContent(by: -offset, wrap: nil) }
@@ -290,6 +331,7 @@ struct Region: Codable, Equatable, Identifiable {
     /// Trim of the end edge: the clip ends at `newEnd`, at least the minimum length; content stays.
     func trimmingEnd(to newEnd: Double) -> Region {
         var r = self
+        if kind == .audio && looped { r.loopLengthBeats = audioLoopPeriod }
         r.lengthBeats = max(Region.minimumLengthBeats, newEnd - startBeats)
         return r
     }
@@ -503,13 +545,17 @@ extension Track {
         var right = regions[i]
         let cut = beat - left.startBeats
         guard cut >= Region.minimumPieceBeats - 1e-9, left.lengthBeats - cut >= Region.minimumPieceBeats - 1e-9 else { return }
+        if left.kind == .audio && left.looped {
+            left.loopLengthBeats = left.audioLoopPeriod
+            right.loopLengthBeats = left.loopLengthBeats
+        }
         left.lengthBeats = cut
         left.fadeOutBeats = 0                 // the fade-out stays with the right-hand piece
         right.fadeInBeats = 0                 // the fade-in stays with the left-hand piece
         right.id = UUID()
         right.startBeats = beat
         right.lengthBeats -= cut
-        right.offsetBeats += cut
+        right.advanceContentOffset(by: cut)
         regions[i] = left
         regions.append(right)
     }
@@ -528,6 +574,7 @@ extension Region {
         offsetBeats = try c.decodeIfPresent(Double.self, forKey: .offsetBeats) ?? 0
         looped = try c.decodeIfPresent(Bool.self, forKey: .looped) ?? false
         loopLengthBeats = try c.decodeIfPresent(Double.self, forKey: .loopLengthBeats) ?? 0
+        audioLoopAnchorBeats = try c.decodeIfPresent(Double.self, forKey: .audioLoopAnchorBeats)
         audioClipID = try c.decodeIfPresent(UUID.self, forKey: .audioClipID)
         notes = try c.decodeIfPresent([MidiNote].self, forKey: .notes) ?? []
         controls = (try? c.decodeIfPresent([MidiControl].self, forKey: .controls)) ?? []

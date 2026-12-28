@@ -219,6 +219,10 @@ extension Session {
             let content = audioContentBeats(r) ?? audioClip(for: r)?.lengthBeats(tempo: project.tempo) ?? r.lengthBeats
             var x = r
             x.offsetBeats = AudioClipEdits.reversedOffset(r, contentBeats: content)
+            if r.looped {
+                x.loopLengthBeats = r.audioLoopPeriod
+                x.audioLoopAnchorBeats = content - r.audioLoopAnchor - r.audioLoopPeriod
+            }
             x.audioClipID = new
             if let from = clips.first(where: { $0.id == old }), r.name == from.name { x.name = to.name }   // a name of the user's own stays
             x.warpMarkers = []                                   // they pinned moments of the other file
@@ -307,16 +311,16 @@ extension Session {
     /// The region as it plays (before the track's plug-ins) written on a background queue to
     /// the URL `into` gives for its file name; `done` on the main thread.
     private func writeClipAsPlayed(regionID: UUID, trackID: UUID, into: @escaping (String) -> URL, done: @escaping (URL, Int) -> Void) {
-        if engine.masterPitchPreparing {
+        if engine.clipRenderPreparing {
             let id = project.id, pitch = project.masterPitchSemitones
-            flash("MASTER PITCH PREPARING…")
-            engine.whenMasterPitchReady { [weak self] in
+            flash("AUDIO RENDER PREPARING…")
+            engine.whenClipRenderReady { [weak self] in
                 guard let self, self.project.id == id, self.project.masterPitchSemitones == pitch else { return }
                 self.writeClipAsPlayed(regionID: regionID, trackID: trackID, into: into, done: done)
             }
             return
         }
-        guard !engine.masterPitchFailed else { flash("MASTER PITCH RENDER FAILED · RESET OR TRY AGAIN"); return }
+        guard !engine.clipRenderFailed else { flash("AUDIO PITCH RENDER FAILED · RESET OR TRY AGAIN"); return }
         guard let track = project.track(trackID), let r = track.region(regionID), r.kind == .audio,
               let b = engine.playBuffer(for: r), b.frames > 0 else { flash("AUDIO NOT LOADED YET"); return }
         let rate = engine.sampleRate
@@ -326,8 +330,10 @@ extension Session {
         let exportShift = track.frozenClipID != nil || project.trackIsOff(trackID)
             ? project.masterPitchDelta(track, clip: audioClip(for: r)) : 0
         let fpb = rate * 60 / max(project.tempo, 1)
-        let offset = Int(r.offsetBeats * fpb), count = Int(r.lengthBeats * fpb)
-        let loop: Int? = r.looped ? Int((r.loopLengthBeats > 0 ? r.loopLengthBeats : r.lengthBeats) * fpb) : nil
+        let offset = Int(r.offsetBeats * fpb)
+        let count = Int(AudioEngine.frame(atBeat: r.endBeats, framesPerBeat: fpb) - AudioEngine.frame(atBeat: r.startBeats, framesPerBeat: fpb))
+        let loop: Int? = r.looped ? Int(AudioLoopWindow.periodFrames(beats: r.audioLoopPeriod, framesPerBeat: fpb)) : nil
+        let anchor = Int(r.audioLoopAnchor * fpb)
         let fadeIn = Int(r.fadeInBeats * fpb), fadeOut = Int(r.fadeOutBeats * fpb), gain = r.gainDecibels
         let tempo = r.followsTempo ? project.tempo : audioClip(for: r)?.detectedTempo
         let url = into(AudioClipEdits.fileName(for: r.name, tempo: tempo))
@@ -338,7 +344,7 @@ extension Session {
                 return
             }
             let out = AudioClipEdits.rendered(left: source.left, right: source.right, frames: source.frames, offset: offset, count: count,
-                                              loopFrames: loop, gainDecibels: gain, fadeIn: fadeIn, fadeOut: fadeOut)
+                                              loopFrames: loop, gainDecibels: gain, fadeIn: fadeIn, fadeOut: fadeOut, loopAnchor: anchor)
             let ok = StereoWav.write(out.left, out.right, sampleRate: rate, to: url)
             DispatchQueue.main.async {
                 guard let self else { return }

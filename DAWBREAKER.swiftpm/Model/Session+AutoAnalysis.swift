@@ -301,11 +301,12 @@ extension Session {
         let upgraded = Set([set.file("VOCALS"), set.file("INSTRUMENTAL")].compactMap { $0 })
         let wanted = placed.filter { upgraded.contains($0.file) }
         guard !wanted.isEmpty else { return }
+        let projectID = project.id
         let names = Dictionary(uniqueKeysWithValues: wanted.map { w in
             (w.id, project.audioClips.first { $0.id == w.id }?.fileName ?? "")
         })
         AudioAnalysisCenter.shared.whenVocalsImprove(url) { [weak self] better, folder in
-            guard let self, better != nil, let folder else { return }
+            guard let self, self.project.id == projectID, better != nil, let folder else { return }
             self.swapInBetterVocals(wanted, from: folder, placedNames: names)
         }
     }
@@ -314,30 +315,72 @@ extension Session {
     /// an undo step (every undo state gets the new file too, like a relinked clip).
     private func swapInBetterVocals(_ clips: [(id: UUID, file: String)], from folder: URL, placedNames: [UUID: String]) {
         let audioFolder = store.audioFolder
+        let projectID = project.id
+        let rate = engine.sampleRate
+        // Capture only the still-live, original stem files. An unrelated clip edit,
+        // relink or undo must never be overwritten by a late background result.
+        let wanted = clips.compactMap { request -> (clip: AudioClip, file: String, previousFrames: Int?)? in
+            guard let original = project.audioClips.first(where: { $0.id == request.id }),
+                  original.fileName == placedNames[request.id], !original.isReferenced else { return nil }
+            return (original, request.file, engine.clips.buffer(for: original.id)?.frames)
+        }
+        guard !wanted.isEmpty else { return }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let made: [UUID: String] = clips.reduce(into: [:]) { made, c in
-                let name = "\(UUID().uuidString).wav"
-                if (try? FileManager.default.copyItem(at: folder.appendingPathComponent(c.file),
-                                                      to: audioFolder.appendingPathComponent(name))) != nil { made[c.id] = name }
+            // Copy and decode before touching the current project or graph. The old
+            // snapshot keeps playing throughout. Unique filenames preserve all source files.
+            var prepared: [(old: AudioClip, new: AudioClip, url: URL, buffer: ClipBuffer, identity: AudioClipStore.SourceIdentity)] = []
+            for request in wanted {
+                var replacement = request.clip
+                replacement.fileName = "\(UUID().uuidString).wav"
+                let url = audioFolder.appendingPathComponent(replacement.fileName)
+                guard (try? FileManager.default.copyItem(at: folder.appendingPathComponent(request.file), to: url)) != nil else {
+                    try? FileManager.default.removeItem(at: url)
+                    continue
+                }
+                guard let info = AudioClipStore.describe(url),
+                      request.clip.refinementTarget.acceptsMedia(.init(sampleRate: info.sampleRate, frames: info.frames, channels: info.channels)),
+                      let identity = AudioClipStore.sourceIdentity(clip: replacement, url: url, sampleRate: rate),
+                      let buffer = AudioClipStore.decode(url, to: rate, toFile: true),
+                      request.clip.refinementTarget.acceptsDecode(frames: buffer.frames, at: rate, previousFrames: request.previousFrames) else {
+                    try? FileManager.default.removeItem(at: url)
+                    continue
+                }
+                prepared.append((request.clip, replacement, url, buffer, identity))
             }
             DispatchQueue.main.async {
-                guard let self else { return }
-                let live = made.filter { id, _ in
-                    self.project.audioClips.contains { $0.id == id && $0.fileName == placedNames[id] }
+                // Reject a rate change, deletion, undo or relink without touching a
+                // live buffer. Clean up only the unpublished UUID-named copies.
+                guard let self, self.project.id == projectID, self.store.audioFolder == audioFolder,
+                      self.engine.sampleRate == rate else {
+                    for item in prepared { try? FileManager.default.removeItem(at: item.url) }
+                    return
                 }
-                for (id, name) in made where live[id] == nil {
-                    try? FileManager.default.removeItem(at: audioFolder.appendingPathComponent(name))
+                var live: [UUID: (target: StemRefinementTarget, name: String)] = [:]
+                for item in prepared {
+                    guard self.project.audioClips.contains(where: {
+                        item.old.refinementTarget.accepts($0.refinementTarget)
+                    }),
+                    self.engine.clips.installPrepared(clip: item.new, url: item.url, sampleRate: rate,
+                                                      buffer: item.buffer, expectedIdentity: item.identity) else {
+                        try? FileManager.default.removeItem(at: item.url)
+                        continue
+                    }
+                    live[item.old.id] = (item.old.refinementTarget, item.new.fileName)
                 }
                 guard !live.isEmpty else { return }
-                live.keys.forEach { self.engine.clips.forget($0) }        // the new file loads in its place
-                self.changeClipsQuietly { p in
+                // Quietly repoint all still-matching historical versions, without
+                // altering region timing, gain, note edits, undo labels or selection.
+                // Install first, then publish the graph on the same control-thread turn.
+                if self.changeClipsQuietly({ p in
                     for i in p.audioClips.indices {
                         let id = p.audioClips[i].id
-                        guard let name = live[id], p.audioClips[i].fileName == placedNames[id] else { continue }
-                        p.audioClips[i].fileName = name
+                        guard let item = live[id], item.target.accepts(p.audioClips[i].refinementTarget) else { continue }
+                        p.audioClips[i].fileName = item.name
                     }
+                }) {
+                    self.engine.apply(self.project)
+                    self.flash(live.count == 1 ? "CLEANER STEM IN: VOCAL MODEL" : "CLEANER VOCALS + INSTRUMENTAL IN: VOCAL MODEL")
                 }
-                self.flash(live.count == 1 ? "CLEANER STEM IN: VOCAL MODEL" : "CLEANER VOCALS + INSTRUMENTAL IN: VOCAL MODEL")
             }
         }
     }
@@ -351,5 +394,12 @@ extension Session {
         case "PIANO": return .blue
         default: return .teal
         }
+    }
+}
+
+private extension AudioClip {
+    var refinementTarget: StemRefinementTarget {
+        .init(id: id, fileName: fileName, media: .init(sampleRate: sampleRate, frames: frames, channels: channels),
+              referenced: isReferenced)
     }
 }

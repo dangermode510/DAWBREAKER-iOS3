@@ -281,6 +281,8 @@ extension Session {
                 track.update(region: regionID) { r in
                     // A region that follows the tempo is measured in its own beats: it stays as it is.
                     guard !r.followsTempo else { return }
+                    if r.looped { r.loopLengthBeats = r.audioLoopPeriod * f }
+                    r.audioLoopAnchorBeats = r.audioLoopAnchorBeats.map { $0 * f }
                     r.lengthBeats = max(Region.minimumLengthBeats, r.lengthBeats * f)
                     r.offsetBeats *= f
                     r.fadeInBeats *= f
@@ -368,6 +370,8 @@ extension Session {
                                 r.sourceTempo = target
                                 r.warpMarkers = r.warpMarkers.map { WarpMarker(sourceSeconds: $0.sourceSeconds * f, beat: $0.beat) }
                             } else {
+                                if r.looped { r.loopLengthBeats = r.audioLoopPeriod * f }
+                                r.audioLoopAnchorBeats = r.audioLoopAnchorBeats.map { $0 * f }
                                 r.lengthBeats = max(Region.minimumLengthBeats, r.lengthBeats * f)
                                 r.offsetBeats *= f
                                 r.fadeInBeats *= f
@@ -443,7 +447,7 @@ extension Session {
                         self.edit("Trim Start") { p in
                             p.update(trackID) { t in
                                 t.update(region: regionID) { r in
-                                    r.offsetBeats += beats
+                                    r.advanceContentOffset(by: beats)
                                     r.lengthBeats -= beats
                                     r.fadeInBeats = 0
                                 }
