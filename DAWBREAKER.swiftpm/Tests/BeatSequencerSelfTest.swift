@@ -91,6 +91,27 @@ import Foundation
         s.setSequencerSteps(mainID: main.id, rowID: kickID, steps: [0, 8], on: true, velocity: 110)
         check(notes(kickID).map(\.startBeats).sorted() == [0, 2] && notes(kickID).allSatisfy { $0.velocity == 110 && $0.pitch == NoteName.sampleRoot },
               "R SEQ STACK: lit steps must be notes in the lane's region")
+        // The Half Time face button calls this exact existing Session action. It must modify
+        // the saved sequencer rate, not the project tempo, step content or selected track.
+        let beforeHalfNotes = notes(kickID)
+        let beforeHalfTempo = s.project.tempo
+        let beforeHalfSelection = s.selectedChannelID
+        s.toggleSequencerHalfTime(mainID: main.id)
+        check(s.project.track(main.id)?.sequencer?.halfTime == true
+              && s.project.track(main.id)?.sequencer?.playedStepBeats == 0.5
+              && notes(kickID) == beforeHalfNotes && s.project.tempo == beforeHalfTempo
+              && s.selectedChannelID == beforeHalfSelection,
+              "R SEQ HALF TIME KEY: direct action halves speed without changing steps, tempo or selection")
+        s.undo()
+        check(s.project.track(main.id)?.sequencer?.halfTime == false
+              && s.project.track(main.id)?.sequencer?.playedStepBeats == 0.25
+              && notes(kickID) == beforeHalfNotes,
+              "R SEQ HALF TIME KEY: one undo restores full speed and the same steps")
+        s.redo()
+        check(s.project.track(main.id)?.sequencer?.halfTime == true
+              && s.project.track(main.id)?.sequencer?.playedStepBeats == 0.5,
+              "R SEQ HALF TIME KEY: redo restores its selected state and half speed")
+        s.undo()  // Leave the fixture at full speed for the placement tests below.
         s.setSequencerSteps(mainID: main.id, rowID: snareID, steps: [4], on: true, velocity: 100, live: true)
         s.setSequencerSteps(mainID: main.id, rowID: snareID, steps: [12], on: true, velocity: 100, live: true)
         s.commitSequencerGesture("Paint steps")
