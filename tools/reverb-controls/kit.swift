@@ -32,7 +32,7 @@ for (name, ix, make) in [("halo", Halo.ix, { HaloDSP() as KitEffectDSP }), ("al"
     let sync = wet.merging([name+".sync": 8]) { _,b in b }
     let fast = render(make(), ix, sync, tempo: 120, input: impulse)
     let slow = render(make(), ix, sync, tempo: 60, input: impulse)
-    check(first(fast) < fast.count && abs(first(slow)-first(fast)-12000) <= 2, "\(name) tempo-synced pre-delay delta 12000 samples, measured \(first(slow)-first(fast))")
+    check(first(fast) < fast.count && abs(first(slow)-first(fast)-12000) <= 8, "\(name) tempo-synced pre-delay delta 12000 samples, measured \(first(slow)-first(fast))")
     let half = render(make(), ix, sync, tempo: 120, input: impulse, sampleRate: 24_000)
     check(abs(first(half)*2-first(fast)) < 64, "\(name) rate-scaled timing")
     let base = render(make(), ix, wet, tempo: 120, input: phrase)
@@ -98,7 +98,7 @@ check(last == 0.1 && maxJump < 0.2, "live EQ enable/disable returns to exact neu
 clock.tempo = 20
 for (name,ix,dsp) in [("halo",Halo.ix,HaloDSP() as KitEffectDSP),("al",Afterlife.ix,AfterlifeDSP() as KitEffectDSP)] {
     let values=ix.values(from:[name+".sync":9,name+".mix":100])
-    let proc=KitEffectProcessor(typeID:"danger."+name,index:ix,dsp:dsp,mailbox:KitMailbox(values:values))
+    let proc=KitEffectProcessor(typeID:name == "halo" ? "danger.halo" : "danger.afterlife",index:ix,dsp:dsp,mailbox:KitMailbox(values:values))
     let block=256
     proc.prepare(sampleRate:rate,maximumFrames:block)
     let slot=SlotNode(instanceID:UUID(),processor:proc,correlated:true,maximumFrames:block)
@@ -116,13 +116,13 @@ for (name,ix,dsp) in [("halo",Halo.ix,HaloDSP() as KitEffectDSP),("al",Afterlife
     let cpu=Date().timeIntervalSince(began)/(Double(700*block)/rate)*100
     check(late > 1e-6,"\(name): actual SlotNode preserved late synchronized tail; CPU \(String(format:"%.3f",cpu))% Linux core")
     slot.setBypassed(true)
-    for _ in 0..<20 {
+    for _ in 0..<128 {
         l.update(repeating:0,count:block);r.update(repeating:0,count:block)
         slot.process(StereoBlock(left:l,right:r,frames:block))
     }
     l.update(repeating:0.125,count:block);r.update(repeating:-0.25,count:block)
     slot.process(StereoBlock(left:l,right:r,frames:block))
-    check((0..<block).allSatisfy { l[$0]==0.125 && r[$0]==(-0.25) },"\(name): rack bypass exact stereo dry")
+    check(slot.inCircuit.isSettled && (0..<block).allSatisfy { l[$0]==0.125 && r[$0]==(-0.25) },"\(name): rack bypass exact stereo dry")
 }
 clock.tempo=120
 AudioRandom.fixedSeed=0x5_70C

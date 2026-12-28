@@ -30,14 +30,15 @@ func exercise(_ name: String, _ p: AudioProcessor, sync: ParameterID) {
     let cpu=Date().timeIntervalSince(begin)/(Double(700*frames)/rate)*100
     verify(first.isFinite && late > 1e-6,"\(name): actual SlotNode retained 2.25s delayed wet output \(late); CPU \(String(format:"%.3f",cpu))% Linux core")
     slot.setBypassed(true)
-    // Give the rack's 30ms bypass crossfade time to settle, then prove same-sample dry.
-    for _ in 0..<20 {
+    // The rack uses a 30 ms exponential time constant, not the total settle duration.
+    // At 1e-6 this needs about 0.415 s; render 0.68 s, then require bit-exact dry.
+    for _ in 0..<128 {
         l.update(repeating:0,count:frames);r.update(repeating:0,count:frames)
         slot.process(StereoBlock(left:l,right:r,frames:frames))
     }
     l.update(repeating:0.125,count:frames);r.update(repeating:-0.25,count:frames)
     slot.process(StereoBlock(left:l,right:r,frames:frames))
-    verify((0..<frames).allSatisfy { l[$0]==0.125 && r[$0] == -0.25 },"\(name): bypass dry exact, both channels")
+    verify(slot.inCircuit.isSettled && (0..<frames).allSatisfy { l[$0]==0.125 && r[$0] == -0.25 },"\(name): bypass dry exact, both channels")
 }
 for d in EffectCatalog.all where d.category == .reverb {
     let id=d.parameters.first { $0.id.rawValue.hasSuffix(".reverbSync") }!.id
