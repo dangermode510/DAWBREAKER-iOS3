@@ -18,10 +18,42 @@ enum AutoAnalysisSelfTest {
         index(check)
         order(check)
         backgroundEligibility(check)
+        stemRefinement(check)
         gate(check)
         plan(check)
         scales(check)
         labels(check)
+    }
+
+    static func stemRefinement(_ check: (Bool, String) -> Void) {
+        let id = UUID()
+        let media = StemRefinementMedia(sampleRate: 44100, frames: 44100 * 16, channels: 2)
+        let original = StemRefinementTarget(id: id, fileName: "old.wav", media: media, referenced: false)
+        check(original.accepts(original), "R STEM REFINE: the still-live source may be replaced")
+        check(original.acceptsMedia(media), "R STEM REFINE: the aligned replacement is accepted")
+        check(original.acceptsDecode(frames: 768000, at: 48000, previousFrames: 768000),
+              "R STEM REFINE: the prepared waveform keeps the existing playback length")
+        check(!original.acceptsDecode(frames: 1000, at: 48000, previousFrames: nil),
+              "R STEM REFINE: a partial audio decode is never published")
+        check(!original.acceptsDecode(frames: 767999, at: 48000, previousFrames: 768000),
+              "R STEM REFINE: a different active buffer length is not swapped mid-playback")
+        check(original.acceptsDecode(frames: 768001, at: 48000, previousFrames: nil),
+              "R STEM REFINE: a converter's fractional rounding is allowed for an unloaded clip")
+        check(!original.accepts(.init(id: UUID(), fileName: "old.wav", media: media, referenced: false)),
+              "R STEM REFINE: another clip cannot receive a late result")
+        check(!original.accepts(.init(id: id, fileName: "relinked.wav", media: media, referenced: false)),
+              "R STEM REFINE: a relink or earlier refinement rejects a stale result")
+        check(!original.accepts(.init(id: id, fileName: "old.wav", media: media, referenced: true)),
+              "R STEM REFINE: no reference is overwritten")
+        for changed in [StemRefinementMedia(sampleRate: 48000, frames: media.frames, channels: 2),
+                        .init(sampleRate: 44100, frames: media.frames - 1, channels: 2),
+                        .init(sampleRate: 44100, frames: media.frames, channels: 1),
+                        .init(sampleRate: .nan, frames: media.frames, channels: 2),
+                        .init(sampleRate: 44100, frames: 0, channels: 2)] {
+            check(!original.acceptsMedia(changed), "R STEM REFINE: changing the media geometry is refused")
+            check(!original.accepts(.init(id: id, fileName: "old.wav", media: changed, referenced: false)),
+                  "R STEM REFINE: geometry changed during preparation; do not touch the new edit")
+        }
     }
 
     static func hash(_ check: (Bool, String) -> Void) {
