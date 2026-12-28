@@ -1,0 +1,64 @@
+name: Read-only repository-wide bug audit
+on:
+  push:
+    branches: [repo-bug-audit]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  boundary-repros:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - run: bash tools/repoaudit/reproduce.sh
+  existing-regressions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    env:
+      AUDIT_SHARD: ${{ matrix.shard }}
+      PLUGINFACES_PIXELS: "0" # Browser visual validation has separate dependencies.
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version && clang++ --version | head -1 && python3 --version && node --version
+      - name: Run all assigned existing suites and preserve every result
+        shell: bash
+        run: |
+          set -u
+          set +e # Continue after a failing suite; every exit is recorded.
+          mkdir -p "$RUNNER_TEMP/repo-audit"
+          mapfile -t scripts < <({ find tools -mindepth 2 -maxdepth 2 -type f -name check.sh; printf '%s\n' tools/cliptrim/grabbers.sh tools/windowisolation/b-plugin-toggle.sh; } | LC_ALL=C sort)
+          printf 'Suite inventory %s; shard %s of 16\n' "${#scripts[@]}" "$AUDIT_SHARD"
+          bad=0
+          for i in "${!scripts[@]}"; do
+            (( i % 16 == AUDIT_SHARD )) || continue
+            script="${scripts[i]}"
+            case "$script" in
+              tools/samplelinkwav/check.sh) printf 'SKIP %s (macOS AVFoundation/ffmpeg)\n' "$script"; continue ;;
+              tools/skills/check.sh) printf 'SKIP %s (external publisher provenance, non-runtime)\n' "$script"; continue ;;
+            esac
+            logfile="$RUNNER_TEMP/repo-audit/${script//\//_}.log"
+            echo "::group::$script"
+            timeout --kill-after=20s 900s bash "$script" > "$logfile" 2>&1
+            status=$?
+            if (( status != 0 )); then
+              tail -100 "$logfile"
+              echo "AUDIT FAIL $script exit=$status"
+              bad=1
+            else
+              tail -12 "$logfile"
+              echo "AUDIT PASS $script"
+            fi
+            echo "::endgroup::"
+          done
+          exit "$bad"
