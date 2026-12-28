@@ -36,7 +36,8 @@ status=0
 "$work/check" || status=1
 cd "$app"
 rule() { grep -qF "$2" "$1" || { echo "  FAIL $3 ($1)"; status=1; }; }
-rule Stock/QuickSamplerStock.swift "freeze: freezeKey.flatMap { k in playing.flatMap { k.voices(\$0) } }" "the runtime carries the analysed loop"
+rule Stock/QuickSamplerStock.swift "freezeKey.flatMap { k in pitchSource.flatMap { k.voices(\$0) } }" "the runtime carries the analysed loop"
+rule Stock/QuickSamplerStock.swift "runtime = QSRuntime(buffer: pitchSource, sliceFrames:" "Freeze reads the same immutable pitch source as playback"
 rule Stock/QuickSamplerStock.swift "key.5 != runtimeKey.5" "moving a loop marker analyses the loop again"
 rule Stock/QuickSamplerStock.swift "QSFreeze.autoLoop(buffer, start: p.start, end: p.end, rate: rate)" "picking Freeze lands on the held body"
 rule UI/QuickSamplerFace.swift "Button { sampler.pickLoop(m) }" "the Loop menu offers Freeze"
