@@ -1,0 +1,26 @@
+name: Legacy stream metadata fixtures (offline only)
+on:
+  push:
+    branches: [main, legacy-stream-fixtures]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/legacy-stream-fixtures/**'
+      - 'DAWBREAKER.swiftpm/Vendor/YouTubeKit/**'
+      - 'DAWBREAKER.swiftpm/Package.swift'
+      - 'xcode/generate.py'
+      - 'xcode/project.yml'
+      - '.github/workflows/legacy-stream-fixtures.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-metadata:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD 'HEAD^{tree}' && swiftc --version
+      - run: sh tools/legacy-stream-fixtures/check.sh
