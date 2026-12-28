@@ -1,0 +1,32 @@
+name: Data integrity follow-up regression
+on:
+  push:
+    branches: [audit-data-integrity]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integrity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [projectintegrity, samplereference, projectrecall, inputsecurity, projectrename, renderhold]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - shell: bash
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: bash "tools/$SUITE/check.sh"
+  native-source-syntax:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc -frontend -parse DAWBREAKER.swiftpm/Model/ClipLocator.swift DAWBREAKER.swiftpm/Model/SampleReference.swift DAWBREAKER.swiftpm/Model/SampleReferences.swift DAWBREAKER.swiftpm/Model/Session+SampleReference.swift DAWBREAKER.swiftpm/Model/Session+Files.swift DAWBREAKER.swiftpm/Tests/ProjectRecallSelfTest.swift DAWBREAKER.swiftpm/Tests/SampleReferenceSessionSelfTest.swift

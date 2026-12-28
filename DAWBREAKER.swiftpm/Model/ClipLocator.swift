@@ -45,6 +45,8 @@ final class ClipLocator: ObservableObject {
     static let recheckSeconds: TimeInterval = 5
     /// Bumped by `reset`, so a look-up that finishes for a song no longer on the deck is dropped.
     private var generation = 0
+    /// Main-thread deck lifetime for explicit asynchronous relink and collect operations.
+    var projectEpoch: Int { generation }
 
     /// The app's Documents folder (Library sounds are kept relative to it).
     var documents: URL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first

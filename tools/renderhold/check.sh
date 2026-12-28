@@ -67,7 +67,15 @@ rule Engine/AudioEngine.swift 'if let renderProject { applyNow(renderProject) } 
 rule Engine/AudioEngine.swift 'if offlineRenderActive, !renderOwnPost {' "screen messages wait during a render"
 rule Engine/AudioEngine.swift 'if let p = held.project ?? liveProject ?? self.lastAppliedProject { self.applyNow(p) }' "the render's end applies the song as edited meanwhile"
 rule Engine/AudioEngine.swift 'self.enqueue(.locate(beats: held.position ?? resumeBeats))' "the transport goes back to a playhead moved meanwhile"
-rule Engine/AudioEngine.swift 'if let p = self.lastAppliedProject { self.applyNow(p) }' "Follow Tempo's wait re-applies through the render's own path"
+# The render now awaits all clip prints, including downstream Master Pitch. Verify the
+# settled-project reapply still precedes the recursive wait, rather than matching an obsolete
+# single-Flex condition or accepting a direct body call while the dependency chain is pending.
+waitBody=$(sed -n '/private func waitForFlex(_ body:/,/^    }/p' "$app/Engine/AudioEngine.swift")
+if ! printf '%s\n' "$waitBody" | grep -qF 'guard clipRenderPreparing else { body(); return }' ||
+   ! printf '%s\n' "$waitBody" | grep -qF 'if !self.clipRenderPreparing, let p = self.lastAppliedProject { self.applyNow(p) }' ||
+   ! printf '%s\n' "$waitBody" | awk '/self.applyNow\(p\)/ {applied=NR} /self.waitForFlex\(body\)/ {waited=NR} END {exit !(applied && waited>applied)}'; then
+    echo "  FAIL Engine/AudioEngine.swift: settled clip-render chain must reapply through the render's own path before retry"; fail=1
+fi
 rule Model/Session+Export.swift 'beginRender("EXPORTING \(format.label) — RENDERING", background: true)' "Export Mix renders in the background"
 rule Model/Session+ExportSet.swift 'cancellable: true, background: true)' "stems and mix versions render in the background"
 rule Model/Session+Immersive.swift 'RENDERING", background: true)' "immersive exports render in the background"
@@ -76,7 +84,14 @@ rule Model/Session+Export.swift 'engine.midiInput.setNotesBlocked(projectsPageSh
 rule Model/Session+Transport.swift 'if waitsForExport("PLAYBACK") { return }' "play waits for the export"
 rule Model/Session+Record.swift 'if waitsForExport("RECORDING") { return }' "record waits for the export"
 rule Model/Session+Controls.swift 'if waitsForExport("PLUG-IN CONTROL") { return }' "plug-in controls wait for the export"
-rule Model/Session+Files.swift 'if waitsForExport("OPENING A SONG") { return }' "another song can't open under an export"
+# Bool-returning project entry points must reject a background export before ANY stop/save or
+# project switch. Keep the direct-open guard as well as the load-wrapper ordering assertion.
+openBody=$(sed -n '/func open(_ url: URL) -> Bool {/,/^    }/p' "$app/Model/Session+Files.swift")
+loadBody=$(sed -n '/func load(projectAt url: URL) -> Bool {/,/^    }/p' "$app/Model/Session+Files.swift")
+if ! printf '%s\n' "$openBody" | awk '/if waitsForExport\("OPENING A SONG"\) \{ return false \}/ {guarded=NR} /guard saveBeforeLeaving\(\)/ {saved=NR} /startSong\(/ && !started {started=NR} END {exit !(guarded && saved>guarded && started>saved)}' ||
+   ! printf '%s\n' "$loadBody" | awk '/if waitsForExport\("OPENING A SONG"\) \{ return false \}/ {guarded=NR} /stop\(\)/ {stopped=NR} /return open\(url\)/ {opened=NR} END {exit !(guarded && stopped>guarded && opened>stopped)}'; then
+    echo "  FAIL Model/Session+Files.swift: another song must be blocked before stop/save during an export"; fail=1
+fi
 rule Model/Session+Templates.swift 'if waitsForExport("A NEW SONG") { return }' "a new song can't start under an export"
 rule Model/Session+ProjectVersions.swift 'if waitsForExport("OPENING A VERSION") { return }' "a version can't open under an export"
 rule Model/Session+Files.swift 'playing: isTransportPlaying || engine.offlineRenderActive' "autosave waits while a render runs"

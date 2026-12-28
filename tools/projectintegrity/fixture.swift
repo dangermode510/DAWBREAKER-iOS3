@@ -34,7 +34,7 @@ struct WarpMarker { var beat = 0.0; var sourceSeconds = 0.0 }
 struct ChordMark { var startBeats = 0.0; var lengthBeats = 1.0 }
 struct Region {
     var id = UUID(); var startBeats = 0.0; var lengthBeats = 4.0; var endBeats: Double { startBeats + lengthBeats }
-    var offsetBeats = 0.0; var loopLengthBeats = 0.0; var fadeInBeats = 0.0; var fadeOutBeats = 0.0
+    var offsetBeats = 0.0; var loopLengthBeats = 0.0; var audioLoopAnchorBeats: Double? = nil; var fadeInBeats = 0.0; var fadeOutBeats = 0.0
     var sourceTempo = 0.0; var gainDecibels = 0.0; var audioQuantizeGrid = 0.25; var activeTake = 0
     var notes: [MidiNote] = []; var controls: [MidiControl] = []; var midiTakes: [MidiRegionTake] = []; var takes: [AudioTake] = []
     var warpMarkers: [WarpMarker] = []; var chords: [ChordMark] = []

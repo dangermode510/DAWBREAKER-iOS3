@@ -36,6 +36,11 @@ EOF
 "$swiftc" -O -swift-version 5 -module-name SampleReferenceCheck -o "$work/check" "$work/lifted.swift" "$work/main.swift" \
     "$app/Model/SampleReference.swift" "$app/Model/Scales.swift" "$app/Tests/SampleReferenceSelfTest.swift"
 "$work/check"
+# Actual sampler registry with only the native bookmark/scope provider stubbed on Linux.
+cp "$here/registry-main.swift" "$work/main.swift"
+"$swiftc" -O -swift-version 5 -module-name SampleRegistryRaceCheck -o "$work/registry" "$work/lifted.swift" "$work/main.swift" \
+    "$app/Model/SampleReference.swift" "$app/Model/SampleReferences.swift" "$app/Model/Scales.swift" "$here/registry-fixture.swift"
+"$work/registry"
 
 # Source rules.
 bad=0
@@ -75,7 +80,7 @@ grep -q "QuickSamplerHost.fileURL(file)" "$app/Stock/Kit/KitInstruments.swift" |
 grep -q "SampleReferences.cameBack" "$app/Stock/QuickSamplerStock.swift" || fail "Q-Sampler no longer reloads a sound that came back"
 grep -q "SampleReferences.cameBack" "$app/Stock/Kit/KitPlugin.swift" || fail "kit instruments no longer reload a sound that came back"
 grep -q "importFile(url, scope: payload.scopeBookmark)" "$app/Model/Session+BeatSequencer.swift" || fail "Step Sequencer lanes lost their Sample Folder bookmark"
-grep -q "SampleReferences.shared.relink(sounds)" "$app/Model/Session+SampleReference.swift" || fail "Find Offline Sounds no longer relinks samplers' sounds"
+grep -qF "SampleReferences.shared.relink(sounds, expected:" "$app/Model/Session+SampleReference.swift" || fail "Find Offline Sounds no longer relinks samplers' sounds"
 grep -q "OfflineSoundsRow()" "$app/UI/SettingsAppPanes.swift" || fail "Settings › General lost Offline Sounds"
 # Library › Loops / Samples IMPORT links in Reference in Place mode.
 grep -q "kind.linkFiles(urls)" "$app/UI/LibraryPages.swift" || fail "Library imports no longer link in place"
@@ -85,6 +90,11 @@ grep -q "LibraryLinks.open(link)" "$app/Model/LibrarySearch.swift" || fail "Libr
 collect=$(sed -n '/func collectAndSave() {/,/^    }/p' "$app/Model/Session+SampleReference.swift")
 printf '%s\n' "$collect" | grep -qF 'if save() { flash("SAVED — EVERY SOUND IS ALREADY IN THE PROJECT") }' || fail "empty collect-and-save reports success without a successful save"
 printf '%s\n' "$collect" | grep -qF 'guard self.save() else { return }' || fail "collect-and-save completion does not stop on failed save"
+# The three asynchronous commands check the originating deck/source before changing the project.
+[ "$(grep -c 'ticket.matches(projectID: self.project.id, epoch: self.clipLocator.projectEpoch, clips: self.project.audioClips)' "$app/Model/Session+SampleReference.swift")" = 3 ] || fail "async reference action lost stale-project/source guard"
+grep -qF 'guard entries[id] == source else' "$app/Model/SampleReferences.swift" || fail "old bookmark resolution may overwrite a newer relink"
+grep -qF 'offlineIDs.contains(f.id) && expected[f.id] != nil && entries[f.id] == expected[f.id]' "$app/Model/SampleReferences.swift" || fail "sampler scan lost atomic source comparison"
+grep -qF 'batch.keep(adopted)' "$app/Model/Session+SampleReference.swift" || fail "copy batch must retain exactly the published project references"
 # Nothing of the user's is ever deleted: no removeItem reaches a referenced file.
 grep -n "removeItem" "$app/Model/Session+SampleReference.swift" "$app/Model/ClipLocator.swift" "$app/Model/SampleReferences.swift" "$app/Model/LibraryLinks.swift" && fail "reference-in-place code deletes files"
 grep -q "sampleReferenceRegressions(check)" "$app/Tests/SelfTest.swift" || fail "the app's self-test no longer runs R SAMPLE REFERENCE"
