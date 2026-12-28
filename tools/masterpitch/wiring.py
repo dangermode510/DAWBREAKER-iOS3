@@ -35,5 +35,5 @@ for name,needle in entries:
     assert needle in (a/name).read_text(),(name,needle)
 g=(a/"Engine/AudioGraph.swift").read_text()
 assert g.index("midiOutCount = count") < g.index("transposer.events(midi") < g.index("synth.render(block, midi:")
-assert "3 * 16 * 128 + 64" in g and "3 * keys + 64" in (a/"Engine/MasterPitchMIDI.swift").read_text()
+assert "rollEventCapacity + MasterPitchMIDI.transitionCapacity" in g and "3 * (keys + MIDIActiveTable.liveCapacity) + 8 * MIDIActiveTable.liveCapacity + 64" in (a/"Engine/MasterPitchMIDI.swift").read_text()
 print(f"Master Pitch wiring: {len(entries)+2} checks passed")
