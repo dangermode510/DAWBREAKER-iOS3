@@ -101,5 +101,27 @@ enum SampleReferenceSelfTest {
         let oldClip = try? JSONDecoder().decode(AudioClip.self, from: Data(old.utf8))
         check(oldClip != nil && oldClip?.source == nil && oldClip?.isReferenced == false,
               "R SAMPLE REFERENCE: a song from before must open with every clip as the project's own copy")
+        // Actual persisted AudioClip model: source type survives rename, copies and saves.
+        check(oldClip?.allowsBackgroundStems == false && clip.allowsBackgroundStems,
+              "R STEM ORIGIN: unknown legacy internal audio fails closed; verified legacy referenced imports qualify")
+        var offline = oldClip!
+        offline.source = ClipSource(path: "MissingTake.wav")
+        check(!offline.allowsBackgroundStems, "R STEM ORIGIN: path-only offline placeholder is not proof of an import")
+        for origin in [AudioClip.StemOrigin.imported, .bounced, .recorded, .stem, .unknown] {
+            var sound = clip
+            sound.stemOrigin = origin
+            sound.name = "BOUNCED IMPORT TAKE VOCALS"  // a name is deliberately meaningless
+            sound.source = nil
+            let restored = (try? JSONEncoder().encode(sound)).flatMap { try? JSONDecoder().decode(AudioClip.self, from: $0) }
+            let expected = origin == .imported || origin == .bounced
+            check(restored == sound && restored?.allowsBackgroundStems == expected,
+                  "R STEM ORIGIN: \(origin.rawValue) persists and has the right eligibility")
+            sound.source = ClipSource(libraryPath: "Samples/Any.wav")
+            check(sound.allowsBackgroundStems == expected, "R STEM ORIGIN: explicit provenance outranks reference metadata")
+        }
+        var copied = clip
+        copied.stemOrigin = copied.effectiveStemOrigin
+        copied.source = nil
+        check(copied.allowsBackgroundStems, "R STEM ORIGIN: copying a verified legacy reference preserves import eligibility")
     }
 }

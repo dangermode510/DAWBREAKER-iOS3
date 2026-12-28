@@ -464,6 +464,21 @@ struct AudioClip: Codable, Equatable, Identifiable {
     /// Rendered percussion stays percussion, even after its instrument or lane is removed.
     /// Mixed rendered files containing drums cannot be transposed separately.
     var masterPitchDrum: Bool? = nil
+    /// Provenance at the audio-file creation boundary, never guessed from its name or track.
+    /// Old files without enough metadata remain unknown and can still be split on request.
+    enum StemOrigin: String, Codable { case imported, bounced, recorded, stem, unknown }
+    var stemOrigin: StemOrigin? = nil
+
+    var effectiveStemOrigin: StemOrigin {
+        if let stemOrigin { return stemOrigin }
+        // Legacy real reference-in-place imports have a bookmark or a Library path.
+        // A path-only placeholder can also be a missing recording in an imported project.
+        if let source, source.bookmark != nil || source.folderBookmark != nil || source.libraryPath != nil {
+            return .imported
+        }
+        return .unknown
+    }
+    var allowsBackgroundStems: Bool { effectiveStemOrigin == .imported || effectiveStemOrigin == .bounced }
 
     var isReferenced: Bool { source != nil }
     var seconds: Double { Double(frames) / max(sampleRate, 1) }

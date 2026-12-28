@@ -1,0 +1,19 @@
+name: Background stem eligibility regression
+on:
+  push:
+    branches: [stem-auto-eligibility]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  stem-eligibility:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - run: sh tools/autoanalysis/check.sh
+      - run: sh tools/samplereference/check.sh
+      - run: sh tools/inputsecurity/check.sh
+      - run: sh tools/uicalls/check.sh

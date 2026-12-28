@@ -8,8 +8,9 @@ import Foundation
 // (Model/AudioAnalysisCenter.swift runs it):
 //   1. tempo (BPM), key and scale, every file first, light work;
 //   2. stem separation, heavy work, one file at a time: when Stem Separation is picked (the
-//      default), or for every new file in the background if Settings › App › AI Models ›
-//      Automatic Stems says so. Either way the split is kept and reused.
+//      default), or for imported/bounced files in the background if Settings › App › AI Models ›
+//      Automatic Stems says so. Recordings, captures, stems and unclassified legacy files do
+//      not trigger background splits. Either way the split is kept and reused.
 // Results are kept per file CONTENT (a hash of its bytes, `FileFingerprint`), so the same sound
 // in the Library, in two songs or imported twice is analysed once: a Library loop dragged into a
 // song arrives already analysed, and stems split once are never split again.
@@ -23,7 +24,7 @@ enum AutoStems: String, CaseIterable, Identifiable, Codable {
     /// Stems are split only when Stem Separation is picked (the default); the split is kept, so
     /// asking again for the same sound is instant.
     case onRequest = "Only When Asked"
-    /// Every new file is also split after its tempo and key, so Stem Separation adds the tracks at once.
+    /// Imported and bounced files also split after tempo/key, so Stem Separation adds tracks at once.
     case background = "Split in Background"
     var id: String { rawValue }
 
@@ -222,6 +223,18 @@ struct AnalysisQueue: Equatable {
             return
         }
         jobs.append(Job(path: path, work: work, urgent: urgent))
+    }
+
+    /// Separate scheduling from detection: only positively eligible import/bounce origins
+    /// may queue a background split, never a plain detector call, recording or generated stem.
+    /// A currently running split has already left jobs, so check it here as well.
+    @discardableResult
+    mutating func addBackgroundStems(_ path: String, mode: AutoStems, eligible: Bool,
+                                     cached: Bool, running: Job?) -> Bool {
+        guard mode.splitsNewFiles, eligible, !cached, !contains(path, .stems),
+              !(running?.path == path && (running?.work == .stems || running?.work == .vocals)) else { return false }
+        add(path, .stems)
+        return true
     }
 
     /// Drops every job for `path` (the file was deleted, or its import was undone).

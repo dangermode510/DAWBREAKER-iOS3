@@ -353,6 +353,7 @@ extension Session {
                 stretched.transientSensitivity = original.transientSensitivity
                 stretched.masterPitchBakedSemitones = original.masterPitchBakedSemitones
                 stretched.masterPitchDrum = original.masterPitchDrum
+                stretched.stemOrigin = original.effectiveStemOrigin
                 // The region keeps its place and covers the same music: scale it by new length / old length.
                 let f = stretched.seconds / max(current.seconds, 1e-6)
                 self.edit(ClipAction.matchTrackTempo.rawValue) { p in

@@ -23,7 +23,10 @@ for f in Model/AutoAnalysis.swift Model/AudioAnalysisCenter.swift Model/Session+
          Engine/AudioAnalysis.swift Engine/StemSeparator.swift Engine/StemSeparatorAI.swift Engine/VocalSeparatorAI.swift Engine/VocalSeparation.swift Model/ClipAnalysis.swift \
          Model/AudioExtraction.swift Model/Session+Files.swift Model/LibraryFavorites.swift Model/Settings.swift \
          UI/AutoAnalysisViews.swift UI/LibraryPages.swift UI/TracksRegionView.swift UI/SettingsAppPanes.swift \
-         UI/SettingsProjectPanes.swift Tests/AutoAnalysisSelfTest.swift; do
+         UI/SettingsProjectPanes.swift Tests/AutoAnalysisSelfTest.swift Model/Regions.swift Model/Session+BounceInPlace.swift \
+         Model/Session+Record.swift Model/Session+Flashback.swift Model/Session+Tracks.swift Model/Session+SampleReference.swift \
+         Model/Session+ProjectPackage.swift Model/Session+AudioClipMenu.swift Model/Session+SpectralEdit.swift \
+         Model/AudioEditing.swift Model/LibraryLinks.swift Tests/SampleReferenceSelfTest.swift; do
   if "$swiftc" -parse "$app/$f" > "$work/parse.log" 2>&1; then ok; else bad "$f does not parse"; head -20 "$work/parse.log"; fi
 done
 
@@ -57,6 +60,26 @@ if has Engine/StemSeparatorAI.swift 'defer { loader.unload(); cpuLoader.unload()
 if has UI/AutoAnalysisViews.swift '@ObservedObject private var center = AudioAnalysisCenter.shared' && ! grep -q 'EnvironmentObject var session' "$app/UI/AutoAnalysisViews.swift"; then ok; else bad "readouts watch only the analysis center"; fi
 if has Model/AutoAnalysis.swift '?? .onRequest'; then ok; else bad "Automatic Stems defaults to Only When Asked"; fi
 if has Model/Settings.swift 'var flexMode: FlexMode = .flexOnSmartTempoOff'; then ok; else bad "Smart Tempo stays off unless switched on"; fi
+
+if has Model/Regions.swift 'var stemOrigin: StemOrigin?' \
+   && has Model/Session+SampleReference.swift 'clip.stemOrigin = .imported' \
+   && has Model/Session+Record.swift 'stemOrigin: .recorded' \
+   && has Model/Session+Flashback.swift 'stemOrigin: .recorded' \
+   && has Model/Session+AutoAnalysis.swift 'clip.stemOrigin = .stem'; then ok; else bad "all file creation paths must stamp provenance"; fi
+if has Model/Session+BounceInPlace.swift 'stemOrigin: .bounced' \
+   && has Model/Session+BounceInPlace.swift 'precacheBackgroundStems(clipFileURL(file.clip), eligible: file.clip.allowsBackgroundStems)' \
+   && has Model/Session+Tracks.swift 'clip.stemOrigin = .bounced'; then ok; else bad "successful bounce/commit audio must qualify and prepare its stem cache"; fi
+if has Model/Session+AutoAnalysis.swift 'backgroundStemEligible: clip.allowsBackgroundStems' \
+   && has Model/Session+AutoAnalysis.swift 'precacheBackgroundStems(url, eligible: clip.allowsBackgroundStems)' \
+   && has Model/AudioAnalysisCenter.swift 'backgroundStemEligible: Bool = false' \
+   && has Model/AudioAnalysisCenter.swift 'queue.addBackgroundStems'; then ok; else bad "imports, project recalls and detector-only calls must route through eligibility"; fi
+if has Model/LibraryFavorites.swift 'backgroundStemEligible: true' \
+   && has Model/LibraryLinks.swift 'backgroundStemEligible: true' \
+   && has Model/Session+AudioClipMenu.swift 'backgroundStemEligible: eligible'; then ok; else bad "Library ingress must distinguish imported sounds from Add to Library"; fi
+if has Model/Session+AudioClipMenu.swift 'c.stemOrigin = job.clip.effectiveStemOrigin' \
+   && has Model/Session+SpectralEdit.swift 'c.stemOrigin = clip.effectiveStemOrigin' \
+   && has Model/AudioEditing.swift 'clip.stemOrigin = source.effectiveStemOrigin' \
+   && has Model/ClipAnalysis.swift 'stretched.stemOrigin = original.effectiveStemOrigin'; then ok; else bad "audio edits must preserve provenance"; fi
 
 echo "autoanalysis: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

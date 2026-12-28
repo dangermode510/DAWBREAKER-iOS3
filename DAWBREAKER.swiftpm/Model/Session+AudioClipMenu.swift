@@ -184,6 +184,7 @@ extension Session {
                 c.detectedKey = job.clip.detectedKey
                 c.masterPitchBakedSemitones = job.clip.masterPitchBakedSemitones
                 c.masterPitchDrum = job.clip.masterPitchDrum
+                c.stemOrigin = job.clip.effectiveStemOrigin
                 c.reversedFrom = job.clip.id
                 made.append(c)
             }
@@ -286,14 +287,17 @@ extension Session {
     /// tempo) or Library › Samples, named with its tempo; the Library opens on that page.
     func addClipToLibrary(regionID: UUID, trackID: UUID) {
         guard let r = project.track(trackID)?.region(regionID) else { return }
-        let tempo = r.followsTempo ? project.tempo : audioClip(for: r)?.detectedTempo
+        let sourceClip = audioClip(for: r)
+        let tempo = r.followsTempo ? project.tempo : sourceClip?.detectedTempo
+        // Adding a recorded take to the Library is not an external import or Bounce in Place.
+        let eligible = sourceClip?.allowsBackgroundStems == true
         let kind: ImportedSounds = AudioClipEdits.isLoop(followsTempo: r.followsTempo, tempo: tempo, lengthBeats: r.lengthBeats,
                                                          beatsPerBar: beatsPerBar) ? .loops : .samples
         let folder = kind.folder
         writeClipAsPlayed(regionID: regionID, trackID: trackID, into: { ImportedSounds.free(folder.appendingPathComponent($0)) }) { [weak self] url, _ in
             guard let self else { return }
             NotificationCenter.default.post(name: ImportedSounds.changed, object: nil)
-            AudioAnalysisCenter.shared.analyse(url)      // tempo, key, scale for its Library row
+            AudioAnalysisCenter.shared.analyse(url, backgroundStemEligible: eligible)      // tempo, key, scale for its Library row
             self.browserOpen = true
             self.browserRequestedPage = kind.rawValue
             self.flash("ADDED TO LIBRARY › \(kind.rawValue.uppercased()): \(url.deletingPathExtension().lastPathComponent.uppercased())")

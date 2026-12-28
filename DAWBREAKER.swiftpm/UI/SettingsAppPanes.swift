@@ -882,7 +882,7 @@ struct AppAIModelsPane: View {
         VStack(alignment: .leading, spacing: 22) {
             // Model/AutoAnalysis.swift: tempo, key and scale of every sound that comes in; stems
             // when asked (or in the background), kept per file so nothing is split twice.
-            SettingsSection(header: "Automatic Analysis", footer: "Every sound imported into the Library or the song has its tempo, key and scale found by itself, in the background, one file at a time. Stems are split when you pick Stem Separation, once per sound: asking again is instant. Split in Background also splits every new sound ahead of time (heavy: it waits while the song plays, records, or the iPad is hot or in Low Power Mode). Saved stems take up to 4 GB; the oldest used go first.") {
+            SettingsSection(header: "Automatic Analysis", footer: "Every sound imported into the Library or the song has its tempo, key and scale found by itself, in the background, one file at a time. Stems are split when you pick Stem Separation, once per sound: asking again is instant. Split in Background also prepares stems for imported and bounced audio, never recordings or captures (heavy: it waits while the song plays, records, or the iPad is hot or in Low Power Mode). Saved stems take up to 4 GB; the oldest used go first.") {
                 SettingsRow(title: "Automatic Stems") {
                     SettingsChoice(options: AutoStems.allCases, selected: AutoStems(rawValue: autoStems) ?? .onRequest, label: \.rawValue) { m in
                         autoStems = m.rawValue

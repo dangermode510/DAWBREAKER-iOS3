@@ -17,6 +17,7 @@ enum AutoAnalysisSelfTest {
         hash(check)
         index(check)
         order(check)
+        backgroundEligibility(check)
         gate(check)
         plan(check)
         scales(check)
@@ -116,6 +117,44 @@ enum AutoAnalysisSelfTest {
         check(bg.next(stemsMayRun: { $0 }) == nil, "R AUTO ANALYSIS: background splits wait while the gate is shut")
         q.cancel("a")
         check(!q.contains("a", .stems) && q.contains("c", .stems), "R AUTO ANALYSIS: cancelling drops only that file's work")
+    }
+
+    static func backgroundEligibility(_ check: (Bool, String) -> Void) {
+        var queue = AnalysisQueue()
+        queue.add("take", .detect, urgent: true)
+        check(!queue.addBackgroundStems("take", mode: .background, eligible: false, cached: false, running: nil)
+              && queue.next(stemsMayRun: { _ in true })?.work == .detect,
+              "R AUTO ANALYSIS: detecting a recording never queues a background split")
+        queue.remove(AnalysisQueue.Job(path: "take", work: .detect, urgent: true))
+        check(!queue.addBackgroundStems("capture", mode: .background, eligible: false, cached: false, running: nil)
+              && !queue.addBackgroundStems("generated stem", mode: .background, eligible: false, cached: false, running: nil)
+              && !queue.addBackgroundStems("legacy unknown", mode: .background, eligible: false, cached: false, running: nil)
+              && queue.isEmpty, "R AUTO ANALYSIS: captures, generated stems and unknown origins are not split automatically")
+        check(!queue.addBackgroundStems("import", mode: .onRequest, eligible: true, cached: false, running: nil),
+              "R AUTO ANALYSIS: eligible imports still respect Only When Asked")
+        check(queue.addBackgroundStems("import", mode: .background, eligible: true, cached: false, running: nil)
+              && queue.addBackgroundStems("bounce", mode: .background, eligible: true, cached: false, running: nil),
+              "R AUTO ANALYSIS: imported and bounced files are eligible")
+        check(!queue.addBackgroundStems("import", mode: .background, eligible: true, cached: false, running: nil)
+              && !queue.addBackgroundStems("cached", mode: .background, eligible: true, cached: true, running: nil)
+              && queue.jobs.count == 2, "R AUTO ANALYSIS: waiting and cached splits are not queued twice")
+        let running = AnalysisQueue.Job(path: "running", work: .stems, urgent: false)
+        let vocalPass = AnalysisQueue.Job(path: "refining", work: .vocals, urgent: true)
+        check(!queue.addBackgroundStems("running", mode: .background, eligible: true, cached: false, running: running)
+              && !queue.addBackgroundStems("refining", mode: .background, eligible: true, cached: false, running: vocalPass),
+              "R AUTO ANALYSIS: already running separation/refinement is not queued again")
+        var g = AnalysisGate(); g.playing = true
+        check(queue.next(stemsMayRun: { g.stemsMayRun(urgent: $0) }) == nil,
+              "R AUTO ANALYSIS: eligible new audio still waits for stopped transport")
+        g.playing = false; g.recording = true
+        check(queue.next(stemsMayRun: { g.stemsMayRun(urgent: $0) }) == nil,
+              "R AUTO ANALYSIS: eligible new audio still waits for recording to finish")
+        g.recording = false
+        check(queue.next(stemsMayRun: { g.stemsMayRun(urgent: $0) })?.path == "import",
+              "R AUTO ANALYSIS: background jobs resume in order, one at a time")
+        queue.add("take", .stems, urgent: true)
+        check(queue.next(stemsMayRun: { _ in true })?.path == "take" && queue.urgentSplitWaiting,
+              "R AUTO ANALYSIS: manual Stem Separation still works on recordings")
     }
 
     static func gate(_ check: (Bool, String) -> Void) {

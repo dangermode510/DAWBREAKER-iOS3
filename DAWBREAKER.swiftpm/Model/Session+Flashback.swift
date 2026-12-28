@@ -407,7 +407,7 @@ extension Session {
             var parts: [Region] = []
             for f in play {
                 let clip = AudioClip(id: f.id, name: "CAPTURE \(project.audioClips.count + clips.count + 1)", fileName: f.url.lastPathComponent,
-                                     sampleRate: sampleRate, frames: f.frames, channels: 2)
+                                     sampleRate: sampleRate, frames: f.frames, channels: 2, stemOrigin: .recorded)
                 clips.append(clip)
                 let length = max(Region.minimumLengthBeats, clip.lengthBeats(tempo: tempo))
                 parts.append(Region(kind: .audio, name: clip.name, startBeats: f.startBeat * factor, lengthBeats: length, audioClipID: clip.id))

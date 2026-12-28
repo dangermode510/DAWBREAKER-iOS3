@@ -46,7 +46,10 @@ extension Session {
                         try fm.copyItem(at: url, to: target)
                     }
                     clipFiles.insert(name)
-                    if referenced { song.audioClips[i].source = nil; song.audioClips[i].fileName = name }
+                    if referenced {
+                        song.audioClips[i].stemOrigin = song.audioClips[i].effectiveStemOrigin
+                        song.audioClips[i].source = nil; song.audioClips[i].fileName = name
+                    }
                 }
                 let listing = (try? fm.contentsOfDirectory(atPath: audio.path)) ?? []
                 for name in ProjectPackage.namedFiles(available: listing, references: mediaNames) where !clipFiles.contains(name) {
@@ -57,6 +60,7 @@ extension Session {
                 // A package cannot confer this device's bookmarks or reveal unrelated private paths.
                 for i in song.audioClips.indices where song.audioClips[i].isReferenced {
                     let name = (song.audioClips[i].fileName as NSString).lastPathComponent
+                    song.audioClips[i].stemOrigin = song.audioClips[i].effectiveStemOrigin
                     song.audioClips[i].source = ClipSource(path: InputPath.mediaLeaf(name) ? name : "Offline.wav")
                 }
                 try store.writeProject(song, to: folder.appendingPathComponent("\(ExportSet.cleanName(song.name)).dawbreaker"))

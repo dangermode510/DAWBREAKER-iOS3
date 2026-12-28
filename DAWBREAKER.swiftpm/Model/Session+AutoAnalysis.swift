@@ -34,7 +34,7 @@ extension Session {
     func autoAnalyse(regionID: UUID, trackID: UUID, alignBars: Bool) {
         guard let region = project.track(trackID)?.region(regionID), let clip = audioClip(for: region) else { return }
         let clipID = clip.id
-        AudioAnalysisCenter.shared.analyse(clipFileURL(clip)) { [weak self] found in
+        AudioAnalysisCenter.shared.analyse(clipFileURL(clip), backgroundStemEligible: clip.allowsBackgroundStems) { [weak self] found in
             guard let self, var a = found else { return }
             self.storeAnalysisQuietly(a, clipID: clipID)
             guard let clip = self.project.audioClips.first(where: { $0.id == clipID }),
@@ -65,12 +65,17 @@ extension Session {
     /// that just came online); referenced clips not open yet wait for that.
     func autoAnalyseSong(only: Set<UUID>? = nil) {
         let used = Set(project.tracks.flatMap { $0.regions.compactMap(\.audioClipID) })
-        for clip in project.audioClips where used.contains(clip.id) && clip.detectedTempo == nil && clip.detectedKey == nil {
+        for clip in project.audioClips where used.contains(clip.id) {
             if let only, !only.contains(clip.id) { continue }
-            guard playableClipURL(clip) != nil else { continue }
+            guard let url = playableClipURL(clip) else { continue }
             let id = clip.id
-            AudioAnalysisCenter.shared.analyse(clipFileURL(clip)) { [weak self] a in
-                if let a { self?.storeAnalysisQuietly(a, clipID: id) }
+            if clip.detectedTempo == nil && clip.detectedKey == nil {
+                AudioAnalysisCenter.shared.analyse(url, backgroundStemEligible: clip.allowsBackgroundStems) { [weak self] a in
+                    if let a { self?.storeAnalysisQuietly(a, clipID: id) }
+                }
+            } else {
+                // Known BPM/key is not proof that the stem cache still exists.
+                AudioAnalysisCenter.shared.precacheBackgroundStems(url, eligible: clip.allowsBackgroundStems)
             }
         }
     }
@@ -241,6 +246,7 @@ extension Session {
                                  detectedTempo: source.detectedTempo, detectedKey: source.detectedKey)
             // Same times as the split audio, so its slice markers fit the stem too.
             clip.transients = marks
+            clip.stemOrigin = .stem
             clip.transientSensitivity = source.transientSensitivity
             clip.masterPitchBakedSemitones = source.masterPitchBakedSemitones
             // The separator actually labels its drum stream, so this is not a name guess.

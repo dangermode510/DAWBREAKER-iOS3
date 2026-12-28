@@ -190,7 +190,7 @@ extension Session {
                         abandonBounces(done, "BOUNCE FAILED · NOTHING CHANGED")
                         return
                     }
-                    var clip = AudioClip(id: clipID, name: job.name, fileName: url.lastPathComponent, sampleRate: rate, frames: kept, channels: 2)
+                    var clip = AudioClip(id: clipID, name: job.name, fileName: url.lastPathComponent, sampleRate: rate, frames: kept, channels: 2, stemOrigin: .bounced)
                     if let source = solo.track(job.trackID) {
                         solo.stampMasterPitch(&clip, sources: [(source, solo.playedRegions(source).filter { !$0.muted })])
                     }
@@ -244,6 +244,11 @@ extension Session {
                 }
             }
             p.normalizeStacks()
+        }
+        // Only committed audio files, never scratch renders or abandoned bounces. This is
+        // cache preparation, not Smart Tempo: neither the print nor the arrangement moves.
+        for file in files where project.audioClips.contains(where: { $0.id == file.clip.id }) {
+            AudioAnalysisCenter.shared.precacheBackgroundStems(clipFileURL(file.clip), eligible: file.clip.allowsBackgroundStems)
         }
         if !replaced.isEmpty { forgetRacks(replaced) }
         // Do not leave global MIDI record armed on a newly disabled source.
