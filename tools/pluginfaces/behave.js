@@ -211,7 +211,8 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   }
   ok(!errs.length,'screens: no script errors '+errs[0]);await p.close()}
  // every face: a press, drag and release on each of its touch areas runs without a script error
- {const{p,errs}=await page();const names=(await p.evaluate(()=>FACES.map(f=>f.name))).filter(active);if(shippedOnly)ok(names.length===reachable.length&&reachable.every(n=>names.includes(n)), 'every reachable web face has a real canvas implementation');const bad1=[];let swept=0;
+ {const{p,errs}=await page();await monitor();
+  const names=(await p.evaluate(()=>FACES.map(f=>f.name))).filter(active);if(shippedOnly)ok(names.length===reachable.length&&reachable.every(n=>names.includes(n)), 'every reachable web face has a real canvas implementation');const bad1=[];let swept=0;
   for(const n of names){await p.evaluate(n=>{__dbf.open(n);window.__last=n;__dbf.idle(320)},n);await p.waitForTimeout(40);
    const spots=await p.evaluate(all=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW;const F=FACES.find(f=>f.name===window.__last);return(F&&F.hits||[]).filter(z=>z.ptr||z.sd).slice(0,all?undefined:3).map(h=>({x:r.left+(h.x+h.w/2)*k,y:r.top+(h.y+h.h/2)*k}))},shippedOnly);
    swept+=spots.length;for(const s of spots){const before=errs.length;await p.mouse.move(s.x,s.y);await p.mouse.down();await p.mouse.move(s.x+30,s.y-20,{steps:3});await p.mouse.up();await p.mouse.click(s.x,s.y);await p.mouse.dblclick(s.x+10,s.y+10);if(errs.length>before)bad1.push(n+': '+errs[errs.length-1])}}
@@ -221,25 +222,25 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
  // a ring turns with a drag, a switch flips with a tap, a slider follows the finger; More widens the HUD to the
  // right and every control behind it turns, flips or opens its menu where it is drawn;
  // ✕ closes the HUD and its tab in the slim bar opens it again; a tap on the screen moves the HUD under it.
- {const{p,errs}=await page();
-  await p.evaluate(()=>{const f=CanvasRenderingContext2D.prototype.fillText;window.__txt=new Set();CanvasRenderingContext2D.prototype.fillText=function(t,...a){window.__txt.add(String(t));return f.call(this,t,...a)}});
+ {let{p,errs}=await page();
+  const monitor=()=>p.evaluate(()=>{const f=CanvasRenderingContext2D.prototype.fillText;window.__txt=new Set();CanvasRenderingContext2D.prototype.fillText=function(t,...a){window.__txt.add(String(t));return f.call(this,t,...a)}});
   const names=(await p.evaluate(()=>FACES.filter(F=>F.sp&&!F.bare&&!HUD_SKIP.has(F.name)).map(F=>F.name))).filter(active);
   ok(shippedOnly?names.length===reachable.length:names.length>=78,'HUD faces: '+names.length);
   const at=(h,dx=.5,dy=.5)=>p.evaluate(([h,dx,dy])=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW;return{x:r.left+(h.x+h.w*dx)*k,y:r.top+(h.y+h.h*dy)*k}},[h,dx,dy]);
-  const faults=[];let rings=0,pills=0,sliders=0,mores=0,moreCtl=0;
+  const faults=[];let rings=0,pills=0,sliders=0,mores=0,moreCtl=0,menus=0;
   const openActualHUD=async()=>{
-   const current=()=>p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last);return {open:(F.hs?.hudSec??-1)>=0&&!!F.hudHits?.some(h=>h.hudClose),tab:F.hits.find(h=>h.tab&&!h.on)||F.hits.find(h=>h.tab)}});
-   const state=await current();if(state.open)return true;if(!state.tab)return false;
-   const a=await at(state.tab);await p.mouse.click(a.x,a.y);
-   try{await p.waitForFunction(()=>{const F=FACES.find(f=>f.name===window.__last);return (F.hs?.hudSec??-1)>=0&&!!F.hudHits?.some(h=>h.hudClose)},null,{timeout:1500});return true}catch{return false}};
+   const current=()=>p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last);return {open:(F.hs?.hudSec??-1)>=0&&!!F.hudHits?.some(h=>h.hudClose),tabs:F.hits.filter(h=>h.tab).map(({x,y,w,h,tab,on})=>({x,y,w,h,tab,on}))}});
+   const state=await current();if(state.open)return true;
+   for(const tab of state.tabs){const a=await at(tab,.5,.2);await p.mouse.click(a.x,a.y);try{await p.waitForFunction(()=>{const F=FACES.find(f=>f.name===window.__last);return (F.hs?.hudSec??-1)>=0&&!!F.hudHits?.some(h=>h.hudClose)},null,{timeout:500});return true}catch{}}return false};
   for(const n of names){
-   await p.evaluate(n=>{__dbf.open(n);window.__last=n;window.__txt.clear();__dbfRepaint()},n);await p.waitForTimeout(60);
+   if(shippedOnly){ok(!errs.length,'previous isolated HUD page errors: '+errs[0]);await p.close();({p,errs}=await page());await monitor()}
+   await p.evaluate(n=>{__dbf.open(n);window.__last=n;window.__txt.clear();__dbfRepaint()},n);await p.waitForTimeout(100);
    if(shippedOnly&&!await openActualHUD()){faults.push(n+': actual HUD tab does not open a contextual card');continue}
    const s=await p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last),g=F.hs.hudGeo,big=F.items.filter(i=>i.t==='s').reduce((a,b)=>!a||b.w*b.h>a.w*a.h?b:a,null);
     const pick=f=>{const h=(F.hudHits||[]).find(f);return h&&{x:h.x,y:h.y,w:h.w,h:h.h,j:h.j??h.sj}};
     return{g,big:big&&{x:big.x,y:big.y,w:big.w,h:big.h},open:F.hs.hudSec,brand:[...window.__txt].some(t=>/DAWBREAKER/i.test(t)),
      ring:pick(h=>h.j!=null&&F.P[h.j].k==='k'&&h.h>60),pill:pick(h=>h.j!=null&&F.P[h.j].k==='t'),slider:pick(h=>h.sj!=null),
-     more:pick(h=>h.hudMoreKey),close:pick(h=>h.hudClose),tabs:F.hits.filter(h=>h.tab).length}});
+     more:pick(h=>h.hudMoreKey),close:pick(h=>h.hudClose),menu:pick(h=>h.j!=null&&F.P[h.j].k==='s'&&F.P[h.j].o.length>=3),tabs:F.hits.filter(h=>h.tab).length}});
    if(s.brand)faults.push(n+': DAWBREAKER is painted');
    {const pt=await p.evaluate(()=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW,F=FACES.find(f=>f.name===window.__last);
      return[...(F.hudHits||[]).filter(h=>h.hudMoreKey||h.hudClose||h.barTab)].map(h=>Math.min(h.w,h.h)*k)});
@@ -254,6 +255,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
    if(s.slider){sliders++;const a=await at(s.slider,.9,.6);await p.mouse.click(a.x,a.y);const v=await val(s.slider.j);if(v<.7)faults.push(n+': slider did not follow the finger ('+v+')')}
    if(s.pill){pills++;const v0=await val(s.pill.j),a=await at(s.pill);await p.mouse.click(a.x,a.y);await p.waitForTimeout(30);const v1=await val(s.pill.j);
     const act=await p.evaluate(j=>!!FACES.find(f=>f.name===window.__last).P[j].act,s.pill.j);if(!act&&(v0>.5)===(v1>.5))faults.push(n+': switch did not flip')}
+   if(shippedOnly&&s.menu){menus++;const b=await at(s.menu);await p.mouse.click(b.x,b.y);await p.waitForTimeout(60);if(!await p.evaluate(()=>!!FACES.find(f=>f.name===window.__last).menu))faults.push(n+': primary stepped menu did not open');else await p.mouse.click(2,2)}
    if(s.more){mores++;const a=await at(s.more);await p.mouse.click(a.x,a.y);await p.waitForTimeout(320);
     const m=await p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last),g=F.hs.hudGeo;return{SW,on:F.hs.hudMore,g,hits:F.hudHits.filter(h=>h.more).map(h=>({x:h.x,y:h.y,w:h.w,h:h.h,j:h.j??h.sj,s:h.sj!=null}))}});
     const g=m.g;
@@ -282,7 +284,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
     if(t){const b=await at(t);await p.mouse.click(b.x,b.y);await p.waitForTimeout(40);if(await p.evaluate(()=>FACES.find(f=>f.name===window.__last).hs.hudSec)<0)faults.push(n+': its tab did not open the HUD again')}
     else faults.push(n+': no tab to open the HUD again')}
    else faults.push(n+': no ✕ on the HUD')}
-  ok(shippedOnly?(rings+pills+sliders+moreCtl>=names.length):(rings>40&&pills>20&&sliders>10&&mores>10&&moreCtl>40),'HUD controls reached: '+JSON.stringify({rings,pills,sliders,mores,moreCtl}));
+  ok(shippedOnly?(rings+pills+sliders+moreCtl+menus>=names.length):(rings>40&&pills>20&&sliders>10&&mores>10&&moreCtl>40),'HUD controls reached: '+JSON.stringify({rings,pills,sliders,mores,moreCtl,menus}));
   ok(!faults.length,'HUD rules: '+faults.length+' faults: '+faults.slice(0,6).join(' | '));
   if(active('ECHO')){
   // a tap on a screen moves the HUD under it (ECHO's screen is wide enough to show it)
@@ -310,18 +312,18 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   ok(!faults.length,'faces take any window shape: '+faults.slice(0,4).join(' | '));ok(!errs.length,'resize: no script errors '+errs[0]);await p.close()}
  // FRACTURE with finger touches (the iPad's input, canvas touch-action none as in the app's page): a tap changes a step, a drag paints across steps
  {const ctx=await b.newContext({viewport:{width:1000,height:600},hasTouch:true,isMobile:true}),p=await ctx.newPage(),errs=[];p.on('pageerror',e=>errs.push(e.message));
-  await p.setContent(html.replace('canvas{position:absolute}','canvas{position:absolute;touch-action:none}'));await p.waitForFunction(()=>__posts.some(m=>m.t==='ready'));
-  await p.evaluate(()=>{__dbf.open('FRACTURE');__dbf.bind({});const empty=Array.from({length:16},()=>[0,100,1]).flat();__dbf.extras({p0:empty,p1:empty,p2:empty,p3:empty})});await p.waitForTimeout(100);
+  await p.setContent(html.replace('<head>','<head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">'));await p.waitForFunction(()=>__posts.some(m=>m.t==='ready'));
+  await p.evaluate(()=>{__dbf.open('FRACTURE');__dbf.bind({});const empty=Array.from({length:16},()=>[0,100,1]).flat();__dbf.extras({p0:empty,p1:empty,p2:empty,p3:empty});window.__touchTrace=[];const cv=document.getElementById('fc');for(const t of ['pointerdown','pointermove','pointerup','pointercancel'])cv.addEventListener(t,e=>window.__touchTrace.push([t,e.clientX,e.clientY,e.pointerId]),true)});await p.waitForTimeout(100);
   const it=await p.evaluate(()=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW,F=FACES.find(f=>f.name==='FRACTURE'),i=F.items.find(i=>i.t==='s'&&/^Paint/.test(i.title||''));return{x:r.left+i.x*k,y:r.top+i.y*k,w:i.w*k,h:i.h*k}});
   const row=()=>p.evaluate(()=>FACES.find(f=>f.name==='FRACTURE').E.p[0].slice(0,16).map(z=>z.m).join(','));
   const cdp=await ctx.newCDPSession(p),T=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
   const r0=await row();await T('touchStart',it.x+it.w*.3,it.y+it.h*.3);await T('touchEnd');await p.waitForTimeout(50);const r1=await row();
-  await T('touchStart',it.x+it.w*.15,it.y+it.h*.25);for(let i=1;i<=40;i++)await T('touchMove',it.x+it.w*(.15+i*.0175),it.y+it.h*.25);await T('touchEnd');await p.waitForTimeout(50);const r2=await row();
-  const safe=await p.evaluate(()=>{const F=FACES.find(f=>f.name==='FRACTURE'),screen=F.hits.find(h=>h.ptr&&F.items.some(i=>i.ptr===h.ptr&&/^Paint/.test(i.title||''))),before=JSON.stringify(F.E.p);if(!screen)return false;screen.ptr.down(F,NaN,50,screen.w,screen.h);screen.ptr.move(F,Infinity,50,screen.w,screen.h);screen.ptr.up(F);screen.ptr.down(F,-10,50,screen.w,screen.h);screen.ptr.move(F,screen.w+100,50,screen.w,screen.h);screen.ptr.up(F);return before===JSON.stringify(F.E.p)});
+  await T('touchStart',it.x+it.w*.15,it.y+it.h*.25);for(let i=1;i<=40;i++){await T('touchMove',it.x+it.w*(.15+i*.0175),it.y+it.h*.25);await p.evaluate(()=>new Promise(r=>requestAnimationFrame(r)))}await T('touchEnd');await p.waitForTimeout(50);const r2=await row();
+  const safe=await p.evaluate(()=>{const F=FACES.find(f=>f.name==='FRACTURE'),screen=F.items.find(i=>i.ptr&&/^Paint/.test(i.title||'')),before=JSON.stringify(F.E.p);if(!screen)return false;screen.ptr.down(F,NaN,50,screen.w,screen.h);screen.ptr.move(F,Infinity,50,screen.w,screen.h);screen.ptr.up(F);screen.ptr.down(F,-10,50,screen.w,screen.h);screen.ptr.move(F,screen.w+100,50,screen.w,screen.h);screen.ptr.up(F);return before===JSON.stringify(F.E.p)});
   ok(safe,'FRACTURE touch: invalid geometry and off-edge presses do not mutate any pattern');
   const changed=(a,b)=>a.split(',').filter((v,i)=>v!==b.split(',')[i]).length;
   ok(changed(r0,r1)===1,'FRACTURE touch: a finger tap changes one step '+r0+' → '+r1);
-  ok(changed(r1,r2)>=8,'FRACTURE touch: a finger drag paints across the steps '+r1+' → '+r2);
+  const trace=await p.evaluate(()=>window.__touchTrace);ok(changed(r1,r2)>=8,'FRACTURE touch: a finger drag paints across the steps '+r1+' → '+r2+' actual pointer events '+JSON.stringify(trace));
   ok(!errs.length,'FRACTURE touch: no script errors '+errs[0]);await ctx.close()}
  // COLOR GLOW with finger touches: each band line follows the finger; up and down between the lines sets that band's DRIVE
  {const ctx=await b.newContext({viewport:{width:1250,height:750},hasTouch:true,isMobile:true}),p=await ctx.newPage(),errs=[];p.on('pageerror',e=>errs.push(e.message));
