@@ -88,7 +88,8 @@ rule Model/TrackSelection.swift 'q.pruneMixGroups()' "deleting tracks keeps the 
 rule Model/TrackSelection.swift 't.automation.removeAll { $0.target.isVCA }' "a duplicated track leaves the VCA lane behind"
 rule Model/Session+Sends.swift 'p.tidyVCALanes(carrying: vcaLanes)' "removing an aux keeps the lane on the group"
 rule Model/Session+PluginControls.swift 'out.insert(.vca(group: g.id), at: 2)' "the first channel's lane menu offers the VCA"
-rule UI/AltMixer.swift 'MixerVCAStrips(groups: vcas, height: stripHeight)' "the mixer shows the VCA strips"
+rule UI/AltMixer.swift 'MixerVCAStrips(groups: vcas, height: stripHeight,' "the mixer shows the VCA strips"
+rule UI/AltMixer.swift 'availableWidth: max(0, columnWidth - 12 - ShownScrollBar.room)' "the VCA strips fit the visible mixer column"
 rule UI/MixerVCAStrips.swift 'session.setVCALevel(group.id, decibels: $0)' "the strip's fader moves the VCA"
 rule UI/MixerVCAStrips.swift 'session.endGesture(label: "VCA")' "a VCA drag is one undo step"
 exit $status
