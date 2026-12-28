@@ -39,7 +39,7 @@ struct FloatingPluginLayer: View {
                 .motion(.window, value: session.floatingRoom(in: geo.size))
         }
         .motion(.window, open: !session.pluginWindowsTucked)
-        .motion(.window, open: !session.pluginPopUpsHidden)
+        .motion(.window, open: !session.popUpsHidden)
         .motion(.window, value: session.openPluginWindows)
         .motion(.window, value: session.windowTrackID)
         .motion(.window, value: session.pluginWindowFrames)
@@ -48,8 +48,8 @@ struct FloatingPluginLayer: View {
     @ViewBuilder
     private func windows(in size: CGSize) -> some View {
         ZStack(alignment: .topLeading) {
-            if session.pluginPopUpsHidden {
-                // B or Shift-V: hide the floating plug-ins and tabs, without laying them out.
+            if session.popUpsHidden {
+                // Shift-V: hide the floating plug-ins and tabs, without laying them out.
                 EmptyView()
             } else if session.pluginWindowsTucked {
                 let layout = session.pluginWindowLayout(in: size)

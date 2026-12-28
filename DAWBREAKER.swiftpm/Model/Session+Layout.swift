@@ -160,18 +160,14 @@ extension Session {
         }
     }
 
-    /// B: the plug-in area (track quick access) and its floating plug-in windows.
+    /// B: Quick Track (the plug-in area), never its floating plug-in windows.
+    /// Shift-V controls pop-ups independently, even with Quick Track closed.
     /// Selecting an already-open compact tab is a reveal, not a close.
     func togglePluginArea() {
         if compactDockLayoutActive, pluginAreaOpen, visibleCompactDock != .plugins {
-            pluginWindowsHiddenByQuickTrack = false
             selectCompactDock(.plugins)
-        } else if pluginAreaOpen {
-            pluginWindowsHiddenByQuickTrack = true
-            pluginAreaOpen = false
         } else {
-            pluginAreaOpen = true
-            pluginWindowsHiddenByQuickTrack = false
+            pluginAreaOpen.toggle()
         }
     }
 

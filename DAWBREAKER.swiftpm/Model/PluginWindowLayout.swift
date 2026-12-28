@@ -18,7 +18,7 @@ import Foundation
 //             stays in view when only a few windows are open.
 //   side      HIDE (the ⇤⇥ key on a window's bar) tucks every window into a slim tab on the
 //             screen's edge: MIDI FX and instruments on the left, Audio FX on the right.
-//             A tab (or Shift-V) brings them back exactly
+//             A tab brings the tucked windows back exactly
 //             where they were. The tabs are the only thing left on screen; they stack down the
 //             edge in the same order as the grid.
 //

@@ -1110,9 +1110,6 @@ final class Session: ObservableObject {
     @Published var pluginWindowFullScreen = false
     /// Every plug-in window tucked into a tab on the screen's edge (HIDE; a tab brings them back).
     @Published var pluginWindowsTucked = false
-    /// B closed Quick Track and temporarily put its floating plug-in windows away.
-    /// Independent of Shift-V and HIDE; session-only, never part of an undo or saved window frame.
-    @Published var pluginWindowsHiddenByQuickTrack = false
     /// Shift-V hid every pop-up window (plug-in windows and tabs, floating FX rack, Step
     /// Sequencer, Strum & Expression); they stay open (Model/Session+PopUpWindows.swift).
     /// Opening a pop-up window brings them all back.

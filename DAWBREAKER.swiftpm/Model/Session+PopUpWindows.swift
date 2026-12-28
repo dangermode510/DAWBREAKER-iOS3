@@ -28,6 +28,9 @@ extension Session {
     func hidePopUpWindows() {
         guard hasPopUpWindows, !popUpsHidden else { return }
         NotificationCenter.default.post(name: PopUpWindows.hidden, object: nil)
+        // Dismiss a full-screen plug-in cover too. Showing the pop-ups again returns the
+        // plug-in to its saved floating frame, never to a modal that could hold the keyboard.
+        pluginWindowFullScreen = false
         popUpsHidden = true
         flash("POP-UP WINDOWS HIDDEN · SHIFT-V BRINGS THEM BACK")
     }

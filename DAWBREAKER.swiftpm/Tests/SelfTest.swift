@@ -145,7 +145,7 @@ enum SelfTest {
         "Piano roll two-finger scroll: on the screen, drag two fingers up / down over the grid and over the keyboard; the pitches scroll and the keys stay lined up with the rows, nothing zooms, no note moves, no note is drawn (Pencil) and no box appears; drag sideways to scroll time; pinch still zooms (side by side = time, one above the other = rows); on the trackpad, two-finger scroll up / down does the same; one-finger editing still works straight after",
         "Top bar: Undo / Redo keys after the project name; greyed out with nothing to undo / redo; same history as ⌘Z",
         "Top display: turning pan / volume / a send / any knob replaces the whole display with just the value (pan +25, volume -1.0 dB), then everything comes back",
-        "B: Quick Track slides up; one size, no drag bar; swipe its header down to hide it",
+        "B: Quick Track slides up; one size, no drag bar; swipe its header down to hide it. Open a floating plug-in and use B and Shift-V in either order to show both, only Quick Track, only the plug-in, or neither. Repeat on compact layout; tucked tabs stay tucked; a full-screen plug-in hides and returns to its floating frame with Shift-V",
         "Quick Track › Track: + MIDI FX / Instrument / Audio FX menus (search, Recent, Danger Audio, Audio Units by developer); cards slide in",
         "Quick Track › Sends: + Send → Create New Bus shows the aux (‹ back); Bus picker; Remove Send; knob shows dB while turning",
         "Quick Track › Output (and the Stereo Out track): Audio FX and Insta-Master; Insta-Master listens to the whole song, puts FINISHER last on the master, sets it and opens it on ASSIST",

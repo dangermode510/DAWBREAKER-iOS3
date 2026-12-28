@@ -1,7 +1,7 @@
 name: B plug-in window regression
 on:
   push:
-    branches: [b-plugin-window-toggle]
+    branches: [b-plugin-window-toggle, popup-window-independence]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,4 +21,4 @@ jobs:
       - run: sh tools/keyfocus/check.sh
       - run: sh tools/motion/check.sh
       - run: sh tools/uicalls/check.sh
-      - run: swiftc -frontend -parse DAWBREAKER.swiftpm/Model/Session.swift DAWBREAKER.swiftpm/Model/Session+Layout.swift DAWBREAKER.swiftpm/Model/Session+PluginWindows.swift DAWBREAKER.swiftpm/Model/Session+TrackWindows.swift DAWBREAKER.swiftpm/Model/Session+WindowStack.swift DAWBREAKER.swiftpm/UI/DockClearance.swift DAWBREAKER.swiftpm/UI/FloatingPluginWindows.swift DAWBREAKER.swiftpm/UI/RootView.swift DAWBREAKER.swiftpm/Tests/PluginWindowSessionSelfTest.swift
+      - run: swiftc -frontend -parse DAWBREAKER.swiftpm/Model/Session.swift DAWBREAKER.swiftpm/Model/Session+Layout.swift DAWBREAKER.swiftpm/Model/Session+PopUpWindows.swift DAWBREAKER.swiftpm/Model/PopUpWindows.swift DAWBREAKER.swiftpm/Model/PluginWindowLayout.swift DAWBREAKER.swiftpm/Model/Session+PluginWindows.swift DAWBREAKER.swiftpm/Model/Session+TrackWindows.swift DAWBREAKER.swiftpm/Model/Session+WindowStack.swift DAWBREAKER.swiftpm/Model/WindowStack.swift DAWBREAKER.swiftpm/UI/DockClearance.swift DAWBREAKER.swiftpm/UI/FloatingPluginWindows.swift DAWBREAKER.swiftpm/UI/RootView.swift DAWBREAKER.swiftpm/Tests/PluginWindowSessionSelfTest.swift DAWBREAKER.swiftpm/Tests/WindowIsolationSelfTest.swift DAWBREAKER.swiftpm/Tests/SelfTest.swift

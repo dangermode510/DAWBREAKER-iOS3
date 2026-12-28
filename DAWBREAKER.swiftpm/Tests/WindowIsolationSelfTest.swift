@@ -59,6 +59,10 @@ enum WindowIsolationSelfTest {
               "R WINDOWS: where plug-in windows overlap the rack, a press lands on the top plug-in window")
         check(t.touched(CGPoint(x: 320, y: 220), frames: frames, pluginOrder: [a, b]) == .plugin(a),
               "R WINDOWS: a press on the part of a back plug-in window that shows lands on it")
+        check(t.touched(CGPoint(x: 400, y: 300), frames: frames, pluginOrder: [a]) == .plugin(a),
+              "R WINDOWS: a stale face frame from the previous track cannot steal the current face's press")
+        check(t.touched(CGPoint(x: 400, y: 300), frames: frames, pluginOrder: []) == .window(.rack),
+              "R WINDOWS: stale manually tucked face frames cannot steal the floating rack's press")
         t.raise(.rack)
         check(t.touched(CGPoint(x: 400, y: 300), frames: frames, pluginOrder: [a, b]) == .window(.rack),
               "R WINDOWS: with the rack in front, a press where it overlaps a plug-in window stays with the rack")
