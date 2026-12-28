@@ -464,6 +464,7 @@ enum ParameterDisplay {
         l["shrapnel.depth"] = { _, v, _ in "±" + octaves(v) }
         l["scanner.phase"] = { _, v, _ in degrees(v) }
         l["flanger.stereo"] = { _, v, _ in degrees(v) }
+        l["phaser.stereo"] = { _, v, _ in degrees(v) }
         for id in ["ss.input", "ss.output", "ss.drv.drive", "ss.noise"] { l[ParameterID(id)] = { _, v, _ in db(v) } }
         l["ss.bits"] = { _, v, _ in String(format: "%.1f bit", v) }
         l["wiretap.q"] = { _, v, _ in String(format: "Q %.2f", v) } // Q factor relative to band spacing
