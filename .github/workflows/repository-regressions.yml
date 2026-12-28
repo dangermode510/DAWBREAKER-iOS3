@@ -1,0 +1,97 @@
+name: Repository regression audit
+on:
+  push:
+    branches: [audit-test-harness]
+  workflow_dispatch:
+    inputs:
+      coverage:
+        description: Focused repaired regressions or the entire Linux inventory
+        type: choice
+        options: [full, focus]
+        default: full
+permissions:
+  contents: read
+jobs:
+  regressions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    env:
+      AUDIT_SCOPE: ${{ inputs.coverage || 'focus' }}
+      AUDIT_SHARD: ${{ matrix.shard }}
+      PLUGINFACES_PIXELS: "0"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version && clang++ --version | head -1 && python3 --version && node --version
+      - run: bash tools/repoaudit/run.sh "$AUDIT_SCOPE" "$AUDIT_SHARD" 16
+  long-dsp:
+    # The original assertions for every family, with independent time budgets.
+    if: inputs.coverage == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include:
+          - {suite: knobtaper, part: modules}
+          - {suite: knobtaper, part: kits}
+          - {suite: knobtaper, part: ms26}
+          - {suite: knobtaper, part: rcce}
+          - {suite: knobtaper, part: qs}
+          - {suite: knobtaper, part: mixer}
+          - {suite: soundlock, part: modules}
+          - {suite: soundlock, part: stock}
+          - {suite: soundlock, part: ms26}
+          - {suite: soundlock, part: rcce}
+          - {suite: soundlock, part: breaking}
+          - {suite: soundlock, part: mixer}
+    env:
+      AUDIT_SUITE: ${{ matrix.suite }}
+      AUDIT_PART: ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - shell: bash
+        run: |
+          case "$AUDIT_SUITE" in
+            knobtaper) KT_PART="$AUDIT_PART" bash tools/knobtaper/check.sh ;;
+            soundlock) SL_PART="$AUDIT_PART" bash tools/soundlock/check.sh ;;
+            *) exit 2 ;;
+          esac
+          echo "AUDIT PASS $AUDIT_SUITE/$AUDIT_PART"
+  mixer-soundlock:
+    if: github.event_name == 'push' || inputs.coverage == 'focus'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: SL_PART=mixer bash tools/soundlock/check.sh
+  web-face-runtime-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install pinned headless test tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/dbface-test" --no-audit --no-fund playwright@1.51.1
+          "$RUNNER_TEMP/dbface-test/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m venv "$RUNNER_TEMP/dbface-python"
+          "$RUNNER_TEMP/dbface-python/bin/python" -m pip install numpy==2.2.6 Pillow==11.2.1
+      - name: Compare pinned drawing code and test web faces
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/dbface-test/node_modules"
+          export PATH="$RUNNER_TEMP/dbface-python/bin:$PATH"
+          PLUGINFACES_PIXELS=1 bash tools/pluginfaces/check.sh
