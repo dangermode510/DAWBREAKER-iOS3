@@ -39,6 +39,7 @@ enum PluginDSPSelfTest {
     static let inaudible: [String: String] = [
         "prismeq.1.key": "the band's key input: heard only with a sidechain (R PRISM SIDECHAIN)",
         "pitchline.songkey": "follows the song's key, which the host sets (R KIT PITCHLINE)",
+        "rs.songkey": "follows the song key through host state (tools/projectkey exercises changing key, disabling and re-enabling follow)",
         "shape.songkey": "follows the song's key, which the host sets (tools/shapeshift FOLLOW PROJECT KEY line)",
         "downshift.fadein": "heard only while POWER switches on (R DOWNSHIFT fade checks)",
         "downshift.fadeout": "heard only while POWER switches off (R DOWNSHIFT fade checks)",
@@ -91,9 +92,16 @@ enum PluginDSPSelfTest {
         return (tone + burst * noise(i, 1013904223), tone * 0.8 + burst * noise(i, 22_695_477))
     }
 
+    static func reverbInput(_ i: Int) -> (Float, Float) {
+        let phase = i % 38_400
+        let sample = input(i)
+        let gain: Float = phase < 9_600 ? 1 : (phase < 16_800 ? 0.06 : 0)
+        return (sample.0 * gain, sample.1 * gain)
+    }
+
     // MARK: Renders
 
-    static func effect(_ seconds: Double, _ process: (StereoBlock) -> Void) -> [Float] {
+    static func effect(_ seconds: Double, stimulus: (Int) -> (Float, Float) = PluginDSPSelfTest.input, _ process: (StereoBlock) -> Void) -> [Float] {
         let total = Int(seconds * rate)
         let l = UnsafeMutablePointer<Float>.allocate(capacity: block), r = UnsafeMutablePointer<Float>.allocate(capacity: block)
         defer { l.deallocate(); r.deallocate() }
@@ -102,7 +110,7 @@ enum PluginDSPSelfTest {
         var n = 0
         while n < total {
             let frames = min(block, total - n)
-            for i in 0..<frames { let s = input(n + i); l[i] = s.0; r[i] = s.1 }
+            for i in 0..<frames { let s = stimulus(n + i); l[i] = s.0; r[i] = s.1 }
             process(StereoBlock(left: l, right: r, frames: frames))
             for i in 0..<frames { out.append(l[i]); out.append(r[i]) }
             n += frames
@@ -223,9 +231,9 @@ enum PluginDSPSelfTest {
     /// A kit effect. `base` is the state it starts from; `design` builds what the instance builds
     /// on the main thread from the playing values (TRUEPHASE and MIRROR's filters).
     static func kitEffect(_ name: String, _ typeID: String, base: KitState? = nil,
-                          design: ((KitEffectDSP, [Double], KitExtras) -> Void)? = nil, _ make: @escaping () -> KitEffectDSP) -> Rig {
+                          design: ((KitEffectDSP, [Double], KitExtras) -> Void)? = nil, duckFixture: Bool = false, _ make: @escaping () -> KitEffectDSP) -> Rig {
         let index = KitParamCatalog.byType[typeID]!
-        let seconds = longer[name] ?? 0.75
+        let seconds = duckFixture ? 1.6 : (longer[name] ?? 0.75)
         return Rig(name: name, typeID: typeID, params: index.params.filter(\.automatable).map(\.spec), base: base?.encoded(), seconds: seconds,
                    current: { state, id in index.lookup(id.rawValue).map { kitValues(index, state)[$0] } }) { state, auto in
             var values = kitValues(index, state)
@@ -239,7 +247,8 @@ enum PluginDSPSelfTest {
                 values[i] = index.params[i].spec.clamped(v)       // what the instance designs from (`playingValues`)
             }
             design?(dsp, values, KitState.decoded(state)?.extras ?? KitExtras())
-            return effect(seconds) { proc.process($0) }
+            // A ducked tail needs an actual quiet interval to expose the release.
+            return effect(seconds, stimulus: duckFixture ? reverbInput : input) { proc.process($0) }
         }
     }
 
@@ -260,7 +269,11 @@ enum PluginDSPSelfTest {
         }
     }
 
-    static var rigs: [Rig] {
+    static var rigs: [Rig] { makeRigs(duckFixture: false) }
+
+    // Keep historical fingerprint and mix-sweep stimuli unchanged; the ducking
+    // audit needs a tail with an actual release interval, not constant tone.
+    static func makeRigs(duckFixture: Bool) -> [Rig] {
         let effectTypes = ["TRUEPHASE EQ": "danger.truephase", "MIRROR EQ": "danger.mirror", "QUADPRESS": "danger.quadpress",
                            "HALO": "danger.halo", "TAPGRID": "danger.tapgrid", "OFFSET": "danger.offset", "MANGLE": "danger.mangle",
                            "FINISHER": "danger.finisher", "PITCHLINE": "danger.pitchline", "DEFUSE": "danger.defuse", "SUPER SAMPLER": SuperSampler.typeID, "SHAPESHIFT": Shapeshift.typeID, "DUST": Dust.typeID, "FRACTURE": Fracture.typeID, "MOTION PAD": MotionPad.typeID, "PHANTOM": Phantom.typeID, "MEMORY": Memory.typeID, "AFTERLIFE": Afterlife.typeID, "IMPACT": Impact.typeID, "PULSE": Pulse.typeID, "RESONANCE": Resonance.typeID, "SCORCH": Scorch.typeID, "HUSH": Hush.typeID, "LOCKSTEP": Lockstep.typeID, "SPECTRAL PRESS": SpectralPress.typeID, "MIC CHECK": MicCheck.typeID,
@@ -324,7 +337,11 @@ enum PluginDSPSelfTest {
         ]
         var out = [prism(), downshift(), quickSampler()]
         for (name, make, _) in KitSelfTest.allEffects {
-            if let t = effectTypes[name] { out.append(kitEffect(name, t, base: bases[name], design: designs[name], make)) }
+            if let t = effectTypes[name] {
+                let duck = duckFixture && (name == "HALO" || name == "AFTERLIFE")
+                let base = duck ? state([name == "HALO" ? "halo.duck" : "al.duck": 12]) : bases[name]
+                out.append(kitEffect(name, t, base: base, design: designs[name], duckFixture: duck, make))
+            }
         }
         for (name, make, _, pitch) in KitInstrumentList.all {
             if let t = instrumentTypes[name] { out.append(kitInstrument(name, t, drums: pitch == nil, base: bases[name], make)) }
@@ -373,7 +390,7 @@ enum PluginDSPSelfTest {
         let was = AudioRandom.fixedSeed
         AudioRandom.fixedSeed = 0x5EED_DA7A
         defer { AudioRandom.fixedSeed = was }
-        let rigs = self.rigs
+        let rigs = makeRigs(duckFixture: true)
         let wanted = 3 + KitParamCatalog.byType.count - meterOnly.count - throughHardware.count - ownCheck.count
         check(rigs.count == wanted,
               "R PLUGIN DSP: every stock plug-in whose state the song keeps is under test (\(rigs.count) of \(wanted))")

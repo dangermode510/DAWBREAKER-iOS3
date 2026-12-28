@@ -370,7 +370,7 @@ final class ShapeshiftDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
                 lpcHop += 1
                 if lpcHop >= hopSize { lpcHop = 0; analyse() }
                 // Whiten once: the excitation every voice shifts.
-                let e = p + VectorOps.dot(whitenTaps, pastIn + posIn, count: order)
+                let e = p + Self.lpcDot(whitenTaps, pastIn + posIn, order: order)
                 posIn -= 1; if posIn < 0 { posIn = order - 1 }
                 pastIn[posIn] = p; pastIn[posIn + order] = p
                 excitation.push(e)
@@ -390,6 +390,22 @@ final class ShapeshiftDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
             }
         }
         blockPeak = top
+    }
+
+    // Both LPC orders are fixed multiples of eight (24 at base rates, 32 at
+    // high rates). Unroll those tiny dot products: no per-sample loop setup,
+    // remainder test, or Accelerate call overhead while colouring each voice.
+    // The reduction order is identical to VectorOps.dot's SIMD fallback.
+    @inline(__always) private static func lpcDot(_ a: UnsafePointer<Float>, _ b: UnsafePointer<Float>, order: Int) -> Float {
+        guard order == 24 || order == 32 else { return VectorOps.dot(a, b, count: order) }
+        let x = UnsafeRawPointer(a), y = UnsafeRawPointer(b)
+        var sum = x.loadUnaligned(as: SIMD8<Float>.self) * y.loadUnaligned(as: SIMD8<Float>.self)
+        sum += x.loadUnaligned(fromByteOffset: 32, as: SIMD8<Float>.self) * y.loadUnaligned(fromByteOffset: 32, as: SIMD8<Float>.self)
+        sum += x.loadUnaligned(fromByteOffset: 64, as: SIMD8<Float>.self) * y.loadUnaligned(fromByteOffset: 64, as: SIMD8<Float>.self)
+        if order == 32 {
+            sum += x.loadUnaligned(fromByteOffset: 96, as: SIMD8<Float>.self) * y.loadUnaligned(fromByteOffset: 96, as: SIMD8<Float>.self)
+        }
+        return sum.sum()
     }
 
     // MARK: Voices
@@ -467,7 +483,7 @@ final class ShapeshiftDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
         let taps = colourTaps + (owner * h + set) * order
         let past = pastOut + k * 2 * order
         var pos = voices[k].posOut
-        var y = e * colourGain[owner * h + set] - VectorOps.dot(taps, past + pos, count: order)
+        var y = e * colourGain[owner * h + set] - Self.lpcDot(taps, past + pos, order: order)
         if !y.isFinite || abs(y) > 64 {
             // Never ring away: start the colouring clean.
             past.update(repeating: 0, count: 2 * order)

@@ -1,0 +1,55 @@
+name: Audit DSP findings regression
+on:
+  push:
+    branches: [audit-dsp-findings]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: restore
+            commands: |
+              CPU_ONLY=RESTORE sh tools/cpu/check.sh
+              SL_ONLY=RESTORE SL_PART=modules sh tools/soundlock/check.sh | grep '^LOCK' > /tmp/restore.txt
+              grep 'module/RESTORE ' tools/soundlock/reference/modules.txt > /tmp/restore.expected
+              diff -u /tmp/restore.expected /tmp/restore.txt
+          - name: voices
+            commands: |
+              sh tools/shapeshift/check.sh
+          - name: formant-and-pitchline
+            commands: |
+              sh tools/formant/check.sh
+              sh tools/pitchline/check.sh
+          - name: voice-fingerprints
+            commands: |
+              for effect in "SHAPESHIFT" "SHAPESHIFT MIX" "FINISHER" "FORMANT"; do
+                SL_ONLY="$effect" SL_PART=stock sh tools/soundlock/check.sh | grep "^LOCK"
+              done
+          - name: formant-taper
+            commands: |
+              KT_PART=kits KT_ONLY=FORMANT sh tools/knobtaper/check.sh
+          - name: finisher-taper
+            commands: |
+              KT_PART=kits KT_ONLY='FINISHER MODULES' KT_PARAM=finisher.dyn.lratio2 sh tools/knobtaper/check.sh
+              sh tools/finisher/check.sh
+          - name: effects
+            commands: |
+              sh tools/plugindsp/check.sh
+              sh tools/projectkey/check.sh
+          - name: reverbs
+            commands: |
+              sh tools/reverb-controls/check.sh
+              KD_PART=stock KD_ONLY=AFTERLIFE sh tools/knobdepth/check.sh
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - name: Measure ${{ matrix.name }}
+        run: ${{ matrix.commands }}

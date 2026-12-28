@@ -7,7 +7,7 @@ AudioRandom.fixedSeed = 0x5EED_DA7A
 let mixWords = ["MIX", "BLEND", "WET", "DRY"]
 /// PITCHLINE's MIX scales its pitch move on one voice (no dry blend): it is swept
 /// by tools/pitchline/check.sh (the pull at every step, no two-voice beating).
-let notDryWet: Set<String> = ["pitchline.mix"]
+let notDryWet: Set<String> = ["pitchline.mix", "al.wetLow", "al.wetHigh"] // Hz wet-return filters, not blend controls; verified by reverb-controls
 var failed: [String] = []
 var swept = 0
 for rig in PluginDSPSelfTest.rigs where only == nil || rig.name == only {

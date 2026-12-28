@@ -663,12 +663,15 @@ struct PitchLineShifter {
     private var head = PeriodHead()
     /// Low-pass the input under the folding point of the read speed (see above).
     var bandLimited = false
+    /// Manual FORMANT sweeps use bounded splices and a guard for a moving ratio.
+    var smoothMovingPitch = false
     private var guardL = ShifterGuard(), guardR = ShifterGuard()
     private var guardCoef = ShifterGuard.Coefficients()
     private var guardCountdown = 0
     /// How much of the low-pass is heard: none at or under the written speed (nothing folds,
     /// the sound passes untouched), all of it from a semitone up.
     private var guardWeight: Float = 0
+    private var guardTarget: Float = 0, guardStep: Float = 0
     var baseDelay: Int { head.baseDelay }
     /// Read speed (1 = unshifted); the engine moves it sample by sample.
     var ratio: Float = 1
@@ -687,7 +690,7 @@ struct PitchLineShifter {
     mutating func reset() {
         lineL.reset(); lineR.reset(); head.reset(); ratio = 1; quiet = 0; readAge = head.baseDelay - 1
         alternateAge = readAge; alternateWeight = 0
-        guardL = ShifterGuard(); guardR = ShifterGuard(); guardCoef = ShifterGuard.Coefficients(); guardCountdown = 0; guardWeight = 0
+        guardL = ShifterGuard(); guardR = ShifterGuard(); guardCoef = ShifterGuard.Coefficients(); guardCountdown = 0; guardWeight = 0; guardTarget = 0; guardStep = 0
     }
     /// LIVE and LOW LATENCY fade a splice over half a period (at most 1.5 ms); HIGH QUALITY over
     /// a whole one (at most 4 ms): smoother still where the voice changes from period to period.
@@ -702,10 +705,19 @@ struct PitchLineShifter {
             if guardCountdown == 0 {
                 guardCountdown = 32
                 guardCoef.aim(cutoff: ShifterGuard.cutoff(ratio: ratio))
-                guardWeight = ShifterGuard.weight(ratio: ratio)
+                guardTarget = ShifterGuard.weight(ratio: ratio)
+                if smoothMovingPitch { guardStep = (guardTarget - guardWeight) / 32 }
+                else { guardWeight = guardTarget }
             }
             guardCountdown -= 1
-            if guardWeight > 0 {
+            // A manual octave sweep crosses the anti-alias engagement range much
+            // faster than normal correction. Keep the filter state warm and
+            // interpolate the wet share instead of switching it every 32 samples.
+            // PITCHLINE retains its existing correction path and behavior.
+            if smoothMovingPitch {
+                guardWeight = guardCountdown == 0 ? guardTarget : guardWeight + guardStep
+            }
+            if guardWeight > 0 || smoothMovingPitch {
                 let fl = guardL.run(l, guardCoef), fr = guardR.run(r, guardCoef)
                 lineL.push(l + (fl - l) * guardWeight); lineR.push(r + (fr - r) * guardWeight)
             } else {
@@ -719,7 +731,7 @@ struct PitchLineShifter {
         }
         // Silence: the head goes home (nothing to hear, so no fade needed).
         if abs(l) + abs(r) < 1e-5 { quiet += 1 } else { quiet = 0 }
-        let at = head.step(ratio: ratio, period: period, silent: quiet > 256)
+        let at = head.step(ratio: ratio, period: period, silent: quiet > 256, movingPitch: smoothMovingPitch)
         let oldDominates = at.fading && at.weight > 0.5
         readAge = max(0,Int((oldDominates ? at.from : at.delay).rounded())-1)
         alternateWeight = at.fading ? (oldDominates ? 1 - at.weight : at.weight) : 0
@@ -822,15 +834,18 @@ struct PeriodHead {
 
     /// One sample on, after the line took the new sample: where to read, and while a splice
     /// fades, where the old head reads and its weight.
-    @inline(__always) mutating func step(ratio: Float, period: Float, silent: Bool) -> (delay: Float, from: Float, weight: Float, fading: Bool) {
+    @inline(__always) mutating func step(ratio: Float, period: Float, silent: Bool, movingPitch: Bool = false) -> (delay: Float, from: Float, weight: Float, fading: Bool) {
         if silent && fadeLeft == 0 { delay = Float(baseDelay) }
         delay += 1 - ratio
         if fadeLeft > 0 { fromDelay += 1 - ratio }
         let p = period > 8 ? min(period, maxPeriod) : fallbackPeriod
-        let fade = max(16, Int(min(p * fadePeriods, fadeLongest)))
+        let normalFade = min(p * fadePeriods, fadeLongest)
+        // A splice must finish before the next period crossing. For manual pitch
+        // sweeps leave additional room at the read head for the ratio to rise.
+        let fade = max(16, Int(movingPitch ? min(normalFade, p * 0.65 / max(1, abs(ratio - 1))) : normalFade))
         // Shifting up, the head closes on the input: it jumps early enough that the head fading
         // out never passes the resting point (it would read sound not yet written).
-        let base = Float(baseDelay) + Float(fade) * max(0, ratio - 1)
+        let base = Float(baseDelay) + Float(fade) * max(0, ratio - 1) + (movingPitch ? Float(fade) * 0.3 : 0)
         if fadeLeft == 0 && (delay < base || delay > base + p) {
             // Jump by whole periods into the band [base, base + period].
             fromDelay = delay

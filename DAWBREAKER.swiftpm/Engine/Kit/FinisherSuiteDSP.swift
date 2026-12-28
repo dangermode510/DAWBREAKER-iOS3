@@ -94,7 +94,9 @@ enum FinisherSuite {
                 .knob("finisher.dyn.crel\(b)", "\(n) COMP RELEASE", 10, 2000, 75, .milliseconds, log: true),
                 .knob("finisher.dyn.cknee\(b)", "\(n) COMP KNEE", 0, 12, 4.4, .decibels),
                 .knob("finisher.dyn.lthr\(b)", "\(n) LIMIT THRESH", -60, 0, 0, .decibels),
-                .knob("finisher.dyn.lratio\(b)", "\(n) LIMIT RATIO", 1, 20, 6, log: true),
+                // The limiter gain itself is attack/release smoothed; a short
+                // control glide avoids stacking redundant lag on that envelope.
+                KitParam(spec: KitParam.knob("finisher.dyn.lratio\(b)", "\(n) LIMIT RATIO", 1, 20, 6, log: true).spec.gliding(0.0005)),
                 .knob("finisher.dyn.latt\(b)", "\(n) LIMIT ATTACK", 0.1, 50, 5, .milliseconds, log: true),
                 .knob("finisher.dyn.lrel\(b)", "\(n) LIMIT RELEASE", 5, 1000, 80, .milliseconds, log: true),
                 .knob("finisher.dyn.lknee\(b)", "\(n) LIMIT KNEE", 0, 12, 2.8, .decibels),

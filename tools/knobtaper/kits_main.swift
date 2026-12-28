@@ -8,6 +8,7 @@ import Foundation
 let env = ProcessInfo.processInfo.environment
 // Every noise source starts from the same seed, so two renders of one setting are identical.
 AudioRandom.fixedSeed = 1
+let onlyParam = env["KT_PARAM"]
 let only = env["KT_ONLY"].map { $0.split(separator: ",").map(String.init) }, skipPart = env["KT_SKIP"] ?? ""
 
 /// One stock plug-in as the audit drives it.
@@ -185,7 +186,7 @@ var failed: [String] = []
 var audited = 0, notesCount = 0
 for rig in rigs where only == nil || only!.contains(rig.name) {
     print("== \(rig.name)")
-    for (pi, p) in rig.index.params.enumerated() where !p.spec.isSwitch && rig.audits(p.spec) {
+    for (pi, p) in rig.index.params.enumerated() where !p.spec.isSwitch && rig.audits(p.spec) && (onlyParam == nil || p.spec.id.rawValue == onlyParam!) {
         let s = p.spec
         audited += 1
         var problems: [String] = []
