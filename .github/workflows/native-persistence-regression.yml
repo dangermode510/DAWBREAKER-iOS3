@@ -1,0 +1,32 @@
+name: Native persistence path regression
+on:
+  push:
+    branches: [audit-native-persistence]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  path-and-persistence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [projectintegrity, inputsecurity, projectrecall, projectrename, newtape]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - shell: bash
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: bash "tools/$SUITE/check.sh"
+  native-source-syntax:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc -frontend -parse DAWBREAKER.swiftpm/Tests/ProjectRecallSelfTest.swift
