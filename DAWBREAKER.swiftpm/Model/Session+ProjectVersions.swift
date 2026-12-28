@@ -8,7 +8,7 @@ extension Session {
     /// name. The song itself is saved too, so its file and the version agree.
     func saveVersion(named typed: String) {
         let name = ProjectVersions.cleanName(typed)
-        save()
+        guard save() else { return }
         do {
             try store.saveVersion(songToWrite(), name: name)
             flash("SAVED VERSION \(name.uppercased())")
@@ -29,7 +29,7 @@ extension Session {
             flash("VERSION DID NOT OPEN — \(error.localizedDescription.uppercased())"); return
         }
         stop()
-        save()
+        guard save() else { return }
         var song = loaded
         song.id = project.id
         song.name = project.name
@@ -38,7 +38,7 @@ extension Session {
         engine.apply(Project())
         engine.forgetHeldPluginStates()
         startSong(song)
-        save()
+        guard save() else { return }
         flash("OPENED \(v.isBackup ? "BACKUP" : "VERSION") \(v.name.uppercased()) — \(ProjectVersions.dateText(v.date).uppercased())")
     }
 

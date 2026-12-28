@@ -292,8 +292,7 @@ final class LiveLANController: ObservableObject {
         applying = true
         defer { applying = false }
         session.stop()
-        session.saveBeforeLeaving()
-        guard session.lastSaveError == nil else {
+        guard session.saveBeforeLeaving() else {
             status = "The current tape could not be saved. Resolve that before joining LIVE."; return false
         }
         proofProjectID = project.id

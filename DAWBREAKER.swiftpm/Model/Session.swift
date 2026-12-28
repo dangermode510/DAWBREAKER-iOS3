@@ -499,6 +499,7 @@ final class Session: ObservableObject {
     /// When the next autosave is due (Model/ProjectRecall.swift › AutosaveRule) and the song as
     /// it was last written (saved, autosaved or opened), so an unchanged song is not written again.
     var autosave = AutosaveRule()
+    var autosaveGeneration: UInt64 = 0
     var lastWritten: Project?
     /// The last song written to disk with its plug-in states and view: an autosave that would
     /// write the same again (an open AUv3 window that changed nothing) is skipped.
@@ -895,21 +896,25 @@ final class Session: ObservableObject {
     /// own states back too.
     func undo(steps: Int) {
         learnTouched(.command(.undo))
-        guard let back = history.undo(steps: steps, current: project) else { return }
-        let label = back.labels.first { $0.hasPrefix(Session.presetLoadLabel) } ?? back.labels.first ?? ""
-        commitKeepingViewState(back.project, label: label)
+        history.transaction {
+            guard let back = history.undo(steps: steps, current: project) else { return true }
+            let label = back.labels.first { $0.hasPrefix(Session.presetLoadLabel) } ?? back.labels.first ?? ""
+            return commitKeepingViewState(back.project, label: label)
+        }
     }
 
     func redo() {
         learnTouched(.command(.redo))
-        let label = history.redoLabel
-        guard let p = history.redo(current: project) else { return }
-        commitKeepingViewState(p, label: label)
+        history.transaction {
+            let label = history.redoLabel
+            guard let p = history.redo(current: project) else { return true }
+            return commitKeepingViewState(p, label: label)
+        }
     }
 
     /// Undo / redo: project settings, the ghost notes track pick, the open windows
     /// and the Quick Track cards' picked controls are not undo steps, so they stay as they are.
-    private func commitKeepingViewState(_ restored: Project, label: String) {
+    private func commitKeepingViewState(_ restored: Project, label: String) -> Bool {
         var p = restored
         p.settings = project.settings
         p.ghostHiddenTrackIDs = project.ghostHiddenTrackIDs
@@ -917,10 +922,12 @@ final class Session: ObservableObject {
         p.patternFocusID = project.patternFocusID
         p.quickControls = project.quickControls
         p.view = project.view
+        let renamed = p.name != project.name
+        if renamed, !saveRenamedHistoryState(p) { return false }
         restorePresetLoadStates(label: label, from: project, to: p)
-        let name = project.name
         commit(p)
-        fileFollowsName(from: name)      // undo / redo of Rename… moves the file too
+        if renamed { didSave(p) }
+        return true
     }
 
     // MARK: Automation state (Model/Session+Controls.swift)

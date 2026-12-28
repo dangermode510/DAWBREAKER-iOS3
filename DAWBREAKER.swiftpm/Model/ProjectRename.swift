@@ -44,6 +44,13 @@ enum ProjectRename {
         if name.isEmpty { return "Type a name for the project." }
         if name.hasPrefix(".") { return "A project name can't start with a dot." }
         if name.count > maxLength { return "Keep the name under \(maxLength) characters." }
+        // A slash remains the historical hyphen alias, but the actual leaf must obey the
+        // same byte/control-character rules as the safe file boundary (including extension).
+        let leaf = fileStem(name) + ".dawbreaker"
+        if leaf.utf8.count > 255 { return "That project name is too long to save as a file." }
+        if leaf.contains("\\") || leaf.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) {
+            return "A project name can't contain a backslash or control character."
+        }
         let stem = fileStem(name).lowercased()
         let own = fileStem(current).lowercased()
         if stem != own && takenStems.contains(where: { $0.lowercased() == stem }) {
@@ -58,8 +65,17 @@ enum ProjectRename {
         let taken = Set(takenStems.map { $0.lowercased() })
         if !taken.contains(fileStem(base).lowercased()) { return base }
         var n = 2
-        while taken.contains(fileStem("\(base) \(n)").lowercased()) { n += 1 }
-        return "\(base) \(n)"
+        func candidate(_ n: Int) -> String {
+            let suffix = " \(n)"
+            var stem = base
+            while stem.count + suffix.count > maxLength || (fileStem(stem + suffix) + ".dawbreaker").utf8.count > 255 {
+                guard !stem.isEmpty else { return "Untitled" + suffix }
+                stem.removeLast()
+            }
+            return stem + suffix
+        }
+        while taken.contains(fileStem(candidate(n)).lowercased()) { n += 1 }
+        return candidate(n)
     }
 
     /// What is wrong with `name` (already cleaned) as the name of a copy (Save As…): as
