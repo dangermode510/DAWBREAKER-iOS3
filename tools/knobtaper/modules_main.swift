@@ -42,8 +42,45 @@ for d in EffectCatalog.loadable where only == nil || d.displayName == only || d.
         var line = "  reads " + [0.0, 0.5, 1.0].map { s.formatted(s.denormalized($0)) }.joined(separator: " | ")
         let even = KnobClass.isAmount(s)
         if !skipPart.contains("travel") {
-            let sw = Taper.sweep(even: even) { u in render(d, [s.id: s.denormalized(u)], Taper.music) }
-            if sw.silent { line += "  travel n/a (no change on the program at the other defaults)" } else {
+            let isDuckDB = s.id.rawValue.hasSuffix(".reverbDuck") && d.category == .reverb
+            let isSpringLow = s.id.rawValue == "spring.reverbLow"
+            // Physical dB attenuation must not be graded as a linear amplitude amount. Hold
+            // the detector open, and prove the actual output's entire 101-point attenuation
+            // curve against its analytic endpoint exactly as a gain law.
+            let threshold = isDuckDB ? d.parameters.first { $0.id.rawValue.hasSuffix(".reverbThreshold") }?.id : nil
+            let sw = Taper.sweep(even: even) { u in
+                var values = [s.id: s.denormalized(u)]
+                if let threshold { values[threshold] = -60 }
+                return render(d, values, Taper.music)
+            }
+            if isDuckDB {
+                let full = 1 - pow(10, -s.maximum / 20)
+                var worst = 0.0
+                for p in Taper.percents {
+                    let db = s.denormalized(Double(p) / 100)
+                    let expected = (1 - pow(10, -db / 20)) / full
+                    worst = max(worst, abs(sw.moved[p] - expected))
+                }
+                line += String(format: "  physical dB travel worst %.2f pp", worst * 100)
+                if sw.silent || !worst.isFinite || worst > 0.02 { problems.append("actual wet attenuation does not follow the dB control") }
+            } else if isSpringLow {
+                // The SPRING transducer is already high-passed at 140 Hz. An ordinary
+                // program scarcely contains its live wet energy near the 20..31 Hz sweep,
+                // so probe the actual tank at its corner, at 100% wet, instead of pretending
+                // the output should move uniformly for unrelated program material.
+                var worst = 0.0
+                for percent in [1, 5, 11, 20, 30, 40, 50, 60, 70, 80, 90, 100] {
+                    let hz = s.denormalized(Double(percent) / 100)
+                    let tone = (0..<Taper.count).map { Float(sin(Double($0) * 2 * .pi * hz / Taper.rate) * 0.5) }
+                    let ref = Taper.power(render(d, ["spring.mix": 10, s.id: s.minimum], (tone, tone)))
+                    let cut = Taper.power(render(d, ["spring.mix": 10, s.id: hz], (tone, tone)))
+                    let db = KD.db(cut / max(ref, 1e-24))
+                    if ref < 1e-12 || !db.isFinite { problems.append("spring's low-cut corner probe had no wet signal"); break }
+                    worst = max(worst, abs(db - 20 * log10(0.71)))
+                }
+                line += String(format: "  actual wet corner worst %.2f dB", worst)
+                if worst > 0.8 { problems.append("spring's measured corner does not match its filter") }
+            } else if sw.silent { line += "  travel n/a (no change on the program at the other defaults)" } else {
                 line += "  moved " + sw.line
                 for p in sw.problems {
                     if let why = KnobClass.travelExcuse(p, s, even: even, context: nil, renderSeconds: Double(Taper.count) / Taper.rate) { line += " (\(p): \(why))"; notes += 1; continue }
