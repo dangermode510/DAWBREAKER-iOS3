@@ -406,6 +406,7 @@ extension Session {
                 clip.transientSensitivity = source.transientSensitivity
                 clip.masterPitchBakedSemitones = source.masterPitchBakedSemitones
                 clip.masterPitchDrum = source.masterPitchDrum
+                clip.stemOrigin = source.effectiveStemOrigin
                 self.edit("Time-stretch region") { p in
                     p.audioClips.append(clip)
                     p.update(trackID) { t in

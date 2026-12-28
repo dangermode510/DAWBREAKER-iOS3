@@ -408,7 +408,7 @@ extension Session {
         for (side, f) in take.files {
             let clipID = UUID(uuidString: f.url.deletingPathExtension().lastPathComponent) ?? UUID()
             clips[side] = AudioClip(id: clipID, name: "TAKE \(takeNumber)", fileName: f.url.lastPathComponent,
-                                    sampleRate: f.sampleRate, frames: f.framesWritten, channels: f.channels)
+                                    sampleRate: f.sampleRate, frames: f.framesWritten, channels: f.channels, stemOrigin: .recorded)
         }
         let used = Set(project.tracks.filter { $0.kind == .audio && $0.recordArmed }.map { take.file(for: $0.audioInput).url })
         for f in take.files.values where !used.contains(f.url) {

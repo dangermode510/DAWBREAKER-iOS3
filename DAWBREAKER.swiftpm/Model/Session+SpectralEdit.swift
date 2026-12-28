@@ -69,6 +69,7 @@ extension Session {
                 c.detectedKey = clip.detectedKey
                 c.masterPitchBakedSemitones = clip.masterPitchBakedSemitones
                 c.masterPitchDrum = clip.masterPitchDrum
+                c.stemOrigin = clip.effectiveStemOrigin
                 self.edit("Spectral Edit") { p in
                     p.audioClips.append(c)
                     p.update(trackID) { $0.update(region: regionID) { $0.audioClipID = id } }

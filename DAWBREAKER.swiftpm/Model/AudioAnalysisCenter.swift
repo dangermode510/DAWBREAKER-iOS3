@@ -119,8 +119,10 @@ final class AudioAnalysisCenter: ObservableObject {
     }
 
     /// Tempo / key / scale for `url`: `done` (main thread) at once when cached, else when found.
-    /// Also queues the split when Automatic Stems says to.
-    func analyse(_ url: URL, urgent: Bool = false, done: ((FileAnalysis?) -> Void)? = nil) {
+    /// Only callers holding verified import/bounce provenance opt into automatic stem work.
+    /// The default (including explicit BPM/key detection) is detection only.
+    func analyse(_ url: URL, urgent: Bool = false, backgroundStemEligible: Bool = false,
+                 done: ((FileAnalysis?) -> Void)? = nil) {
         let path = Self.key(url)
         if let a = result(for: url) {
             done?(a)
@@ -129,8 +131,19 @@ final class AudioAnalysisCenter: ObservableObject {
             queue.add(path, .detect, urgent: urgent)
             if status[path] == nil { status[path] = Status(phase: .waiting) }
         }
-        if AutoStems.current.splitsNewFiles, result(for: url)?.stems == nil, !queue.contains(path, .stems) {
-            queue.add(path, .stems)
+        precacheBackgroundStems(url, eligible: backgroundStemEligible)
+    }
+
+    /// Cache an eligible file without changing its arrangement or scheduling other work.
+    /// A bounce can request just this operation after it is placed.
+    func precacheBackgroundStems(_ url: URL, eligible: Bool) {
+        let mode = AutoStems.current
+        guard eligible, mode.splitsNewFiles else { pump(); return }
+        let path = Self.key(url)
+        if queue.addBackgroundStems(path, mode: mode, eligible: eligible,
+                                    cached: result(for: url)?.stems != nil, running: running),
+           status[path] == nil {
+            status[path] = Status(phase: .waiting)
         }
         pump()
     }

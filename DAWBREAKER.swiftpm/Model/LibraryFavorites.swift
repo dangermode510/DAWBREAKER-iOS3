@@ -133,7 +133,7 @@ enum ImportedSounds: String, CaseIterable {
             }
             DispatchQueue.main.async {
                 NotificationCenter.default.post(name: ImportedSounds.changed, object: nil)
-                copied.forEach { AudioAnalysisCenter.shared.analyse($0) }
+                copied.forEach { AudioAnalysisCenter.shared.analyse($0, backgroundStemEligible: true) }
                 done(count, skipped)
             }
         }

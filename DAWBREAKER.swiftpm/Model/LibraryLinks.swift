@@ -78,7 +78,7 @@ extension ImportedSounds {
                 NotificationCenter.default.post(name: ImportedSounds.changed, object: nil)
                 // Tempo, key and scale, like imported sounds (their scope opened by `open`).
                 for link in saved where newlyLinked.contains(where: { $0.standardizedFileURL.path == link.path }) {
-                    if let url = LibraryLinks.open(link) { AudioAnalysisCenter.shared.analyse(url) }
+                    if let url = LibraryLinks.open(link) { AudioAnalysisCenter.shared.analyse(url, backgroundStemEligible: true) }
                 }
                 done(newlyLinked.count, addedFolders, skippedAll)
             }

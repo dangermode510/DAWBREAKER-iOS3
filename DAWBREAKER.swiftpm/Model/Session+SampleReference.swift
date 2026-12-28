@@ -87,6 +87,7 @@ extension Session {
         let clipID = UUID()
         var clip = AudioClip(id: clipID, name: url.deletingPathExtension().lastPathComponent, fileName: url.lastPathComponent,
                              sampleRate: info.sampleRate, frames: info.frames, channels: info.channels)
+        clip.stemOrigin = .imported
         if let source = referenceSource(for: url, scope: scope) {
             clip.source = source
             clipLocator.adopt(clipID, source: source, url: url)
@@ -160,6 +161,7 @@ extension Session {
             self.engine.clips.forget(clipID)       // the new file loads in its place
             self.edit("Relink \(old.name)") { p in
                 guard let i = p.audioClips.firstIndex(where: { $0.id == clipID }) else { return }
+                p.audioClips[i].stemOrigin = p.audioClips[i].effectiveStemOrigin
                 p.audioClips[i].source = source
                 p.audioClips[i].fileName = url.lastPathComponent
                 p.audioClips[i].sampleRate = info.sampleRate
@@ -219,6 +221,7 @@ extension Session {
                 self.edit(found.count == 1 ? "Relink Sound" : "Relink \(found.count) Sounds") { p in
                     for f in found {
                         guard let i = p.audioClips.firstIndex(where: { $0.id == f.0 }) else { continue }
+                        p.audioClips[i].stemOrigin = p.audioClips[i].effectiveStemOrigin
                         p.audioClips[i].source = f.2
                         p.audioClips[i].fileName = f.1.lastPathComponent
                         p.audioClips[i].sampleRate = f.3.sampleRate
@@ -278,6 +281,7 @@ extension Session {
                 self.edit(label ?? (copied.count == 1 ? "Copy into Project" : "Copy \(copied.count) Sounds into Project")) { p in
                     for i in p.audioClips.indices {
                         guard let name = copied[p.audioClips[i].id] else { continue }
+                        p.audioClips[i].stemOrigin = p.audioClips[i].effectiveStemOrigin
                         p.audioClips[i].source = nil
                         p.audioClips[i].fileName = name
                     }

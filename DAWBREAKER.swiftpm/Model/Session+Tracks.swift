@@ -249,6 +249,7 @@ extension Session {
             // Pre Fader: nothing of the plug-ins plays any more, so they are unloaded (selecting
             // the track or opening a plug-in window loads them again, still frozen).
             if committingToAudio {
+                clip.stemOrigin = .bounced
                 self.engine.deferredPluginTracks.remove(trackID)
                 let length = Double(frames) / max(clip.sampleRate, 1) * self.project.tempo / 60
                 self.edit("Commit \(t.name) to Audio") { p in
@@ -258,6 +259,9 @@ extension Session {
                     p.audioClips.append(clip)
                     // Only what the render holds leaves the track (Model/TrackFlatten.swift).
                     p.update(trackID) { $0.flattenToAudio(region) }
+                }
+                if self.project.audioClips.contains(where: { $0.id == clipID }) {
+                    AudioAnalysisCenter.shared.precacheBackgroundStems(self.clipFileURL(clip), eligible: clip.allowsBackgroundStems)
                 }
                 self.flash("\(t.name) COMMITTED TO AUDIO")
                 completion(.frozen, t.name)
