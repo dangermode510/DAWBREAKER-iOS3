@@ -392,6 +392,14 @@ if let parts = marqueeRange.partition(source), let before = parts.before, let af
     check(before.fadeInBeats == 1 && before.fadeOutBeats == 0 && parts.middle.fadeInBeats == 0 &&
           parts.middle.fadeOutBeats == 0 && after.fadeOutBeats == 1, "R MARQUEE: outer fades remain")
 } else { check(false, "R MARQUEE: missing three-part interval") }
+var loopedSource = source
+loopedSource.looped = true; loopedSource.loopLengthBeats = 2
+if let loopedParts = marqueeRange.partition(loopedSource), let left = loopedParts.before, let right = loopedParts.after {
+    check([left, loopedParts.middle, right].allSatisfy { $0.audioLoopAnchor == 1 && $0.audioLoopPeriod == 2 },
+          "R MARQUEE: splitting a repeat retains its original source anchor and period")
+    check(loopedParts.middle.offsetBeats == 1 && right.offsetBeats == 2,
+          "R MARQUEE: each repeated piece starts at the original audible source phase")
+} else { check(false, "R MARQUEE: missing looped interval") }
 for range in [MarqueeRange(tracks: [lane], start: 0, end: 10),
               MarqueeRange(tracks: [lane], start: 18, end: 22),
               MarqueeRange(tracks: [lane], start: 14, end: 14)] {
