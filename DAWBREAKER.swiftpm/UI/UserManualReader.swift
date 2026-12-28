@@ -78,7 +78,7 @@ struct UserManualReader: View {
 }
 
 /// Explicit zoom buttons are an accessible alternative to PDFKit's native pinch gesture.
-private final class UserManualControls: ObservableObject {
+@MainActor private final class UserManualControls: ObservableObject {
     weak var view: PDFView?
     func zoomIn() { view?.zoomIn(nil) }
     func zoomOut() { view?.zoomOut(nil) }
