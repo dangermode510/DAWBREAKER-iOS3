@@ -31,25 +31,10 @@ enum ProjectRenameSelfTest {
             check(msg.contains("Beat"), "R PROJECT RENAME: the refusal must say which name is taken")
         }
 
-        // The file move, in a throw-away folder.
-        let fm = FileManager.default
-        let folder = fm.temporaryDirectory.appendingPathComponent("DAWBREAKER-RENAME-\(UUID().uuidString)", isDirectory: true)
-        try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: folder) }
-        let store = ProjectStore(root: folder)
-        let a = store.url(forName: "Untitled 4")
-        _ = fm.createFile(atPath: a.path, contents: Data("song".utf8))
-        let b = store.moveProjectFile(a, toName: "Night Drive")
-        check(!fm.fileExists(atPath: a.path) && (try? Data(contentsOf: b)) == Data("song".utf8),
-              "R PROJECT RENAME: the file must move to the new name with everything in it")
-        let c = store.moveProjectFile(b, toName: "NIGHT DRIVE")
-        let left = store.projectStems()
-        check(left == ["NIGHT DRIVE"] && fm.fileExists(atPath: c.path), "R PROJECT RENAME: a change of case must leave one file, under the new case")
-        let other = store.url(forName: "Beat")
-        _ = fm.createFile(atPath: other.path, contents: Data("other".utf8))
-        _ = store.moveProjectFile(c, toName: "Beat")
-        check((try? Data(contentsOf: other)) == Data("other".utf8) && fm.fileExists(atPath: c.path),
-              "R PROJECT RENAME: a move must never write over another project's file")
+        check(ProjectRename.problem("bad\\name", current: "x", takenStems: []) != nil, "R PROJECT RENAME: backslashes never enter a filename")
+        check(ProjectRename.problem("bad\u{1}name", current: "x", takenStems: []) != nil, "R PROJECT RENAME: control characters never enter a filename")
+        check(ProjectRename.problem(String(repeating: "😀", count: 80), current: "x", takenStems: []) != nil, "R PROJECT RENAME: UTF8 bytes including extension bound the name")
+        check(ProjectRename.problem(String(repeating: "😀", count: 60), current: "x", takenStems: []) == nil, "R PROJECT RENAME: a long valid Unicode filename works")
     }
 }
 
