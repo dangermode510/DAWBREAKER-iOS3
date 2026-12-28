@@ -29,9 +29,11 @@ def process(x, amount=24, adaptive_ai=True):
     n,h=t.N,t.H
     pad=np.pad(x,(n-h,n)); frames=np.lib.stride_tricks.sliding_window_view(pad,n)[::h]
     ft=np.fft.rfft(frames*t.WIN); p=np.abs(ft)**2+1e-20
-    f=t.features(p); pred=np.minimum(network(f,''),network(f,'s'))
+    f=t.features(p); a=network(f,''); b=network(f,'s')
+    pred=np.minimum(a,b); consensus=np.maximum(a,b)
     prev=0; tracked=np.zeros(p.shape[1]); presence=0; sm=0; minima=[]; running=0
     floor=10**(-amount/20); ln=np.log(floor); out=np.zeros(len(pad)); held=0.
+    age=np.zeros(t.BANDS); voice_power=np.zeros(p.shape[1])
     for i,(pw,pp) in enumerate(zip(p,pred)):
         prior=pp[t.FFT_BIN]; held=max(pp[-1],held*.91)
         conf=np.maximum(np.clip((.30-prior)/.25,0,1)*(1-.45*held),.9*np.clip((.38-held)/.28,0,1)) if adaptive_ai else np.zeros_like(pw)
@@ -40,7 +42,24 @@ def process(x, amount=24, adaptive_ai=True):
         near=np.maximum(np.maximum(pk[3:-5],pw),pk[5:-3])
         protection=np.where((prior>.72)&(held>.62)&(near>3*np.maximum(far,1e-20))&(pw>.06*near),np.maximum(prior,held),0) if adaptive_ai else np.zeros_like(pw)
         conf *= 1-.85*protection
+        joint=np.clip((pp[-1]-.68)/.25,0,1)*np.clip((pp[:-1]-.55)/.36,0,1) if adaptive_ai and amount>0 else np.zeros(t.BANDS)
+        partial=np.clip((consensus[i,-1]-.61)/.19,0,1)*np.clip((consensus[i,:-1]-.50)/.30,0,1) if adaptive_ai and amount>0 else np.zeros(t.BANDS)
+        support=(near>3*np.maximum(far,1e-20))&(pw>.06*near)
+        guard=np.maximum(joint[t.FFT_BIN],partial[t.FFT_BIN]*support*np.clip((near/np.maximum(far,1e-20)-3)/3,0,1))
+        conf *= 1-.8*guard
+        protection=np.maximum(protection,guard)
         sm=pw if i==0 else .7*sm+.3*pw
+        if adaptive_ai and amount>0:
+            old_voice=voice_power
+            remember=joint[t.FFT_BIN]>.8
+            threshold=max(1e-14,np.max(old_voice)*.0015)
+            voice_power=np.where(remember,np.where(old_voice>1e-14,.92*old_voice+.08*sm,sm),
+                                 np.where(sm<old_voice*.22,0,old_voice*.995))
+            held_guard=np.where((voice_power>threshold)&(prior>.20)&(sm>old_voice*.22),
+                                np.sqrt(np.minimum(voice_power/np.maximum(sm,1e-20),1)),0)
+            conf *= np.where(held_guard>guard,1-.8*held_guard,1)
+            guard=np.maximum(guard,held_guard)
+            protection=np.maximum(protection,held_guard)
         if i==0:
             tracked=pw*(1-.985*np.maximum(prior,protection)**2) if adaptive_ai else pw.copy()
             presence=np.zeros_like(pw)
@@ -51,7 +70,12 @@ def process(x, amount=24, adaptive_ai=True):
             rate=.2+.45*conf; tracked=(1-rate)*n0+rate*((1-sp)*pw+sp*n0)
         running=sm.copy() if i%56==0 else np.minimum(running,sm)
         quietest=running if not minima else np.min(np.stack([running]+minima),axis=0)
-        tracked=np.minimum(tracked,quietest*8)
+        vote=np.clip((.45-consensus[i,:-1])/.35,0,1)
+        active=(f[i,:t.BANDS]>-4)&(vote>.60)
+        age=np.where(active,np.minimum(1,age+(h/t.RATE)/.22),np.maximum(0,age-(h/t.RATE)/.04)) if adaptive_ai and amount>0 else np.zeros(t.BANDS)
+        dwell=np.clip((age-.65)/.35,0,1)
+        ceiling=np.maximum(quietest*8,sm*.6*vote[t.FFT_BIN]*dwell[t.FFT_BIN]*(1-protection))
+        tracked=np.minimum(tracked,ceiling)
         if i%56==55: minima=(minima+[running.copy()])[-8:]
         gamma=pw/np.maximum(tracked,1e-20); posterior=np.maximum(gamma-1,0)
         xi=posterior if i==0 and adaptive_ai else .955*prev/np.maximum(tracked,1e-20)+.045*posterior
@@ -61,7 +85,7 @@ def process(x, amount=24, adaptive_ai=True):
             q*=1-.92*conf
             gH=np.maximum(gH,np.where(protection>.65,.92+.075*protection,0))
             q=np.maximum(q,np.where(protection>.65,.98+.02*protection,0))
-        g=np.exp(q*np.log(gH)+(1-q)*ln); prev=g*g*pw
+        g=np.maximum(np.exp(q*np.log(gH)+(1-q)*ln),floor+(1-floor)*guard); prev=g*g*pw
         spread=g.copy(); spread[1:-1]=.5*g[1:-1]+.5*(g[:-2]+g[1:-1]+g[2:])/3
         spread=np.where(protection>.65,np.maximum(spread,g),spread)
         rec=np.fft.irfft(ft[i]*spread)*t.WIN/1.5; out[i*h:i*h+n]+=rec
