@@ -11,11 +11,24 @@ struct LiveLANNote: Codable, Equatable {
     var velocity: Int
     var muted: Bool?
     var channel: UInt8?
+    var midi2OnWord0: UInt32? = nil
+    var midi2OnWord1: UInt32? = nil
+    var midi2OffWord0: UInt32? = nil
+    var midi2OffWord1: UInt32? = nil
+    private var validNative: Bool {
+        if midi2OnWord0 == nil && midi2OnWord1 == nil {
+            return midi2OffWord0 == nil && midi2OffWord1 == nil
+        }
+        guard let a = midi2OnWord0, let b = midi2OnWord1, let on = UMPVoice(word0: a, word1: b), on.isNoteOn else { return false }
+        if midi2OffWord0 == nil && midi2OffWord1 == nil { return true }
+        guard let c = midi2OffWord0, let d = midi2OffWord1, let off = UMPVoice(word0: c, word1: d), off.isNoteOff else { return false }
+        return off.group == on.group && off.channel == on.channel && off.index == on.index
+    }
     var valid: Bool {
         pitch >= 0 && pitch <= 127 && (1...127).contains(velocity)
             && LiveLANRules.beat(beat) && length.isFinite && length > 0
             && beat + length <= LiveLANRules.maxBeats
-            && (channel.map { (1...16).contains($0) } ?? true)
+            && (channel.map { (1...16).contains($0) } ?? true) && validNative
     }
 }
 

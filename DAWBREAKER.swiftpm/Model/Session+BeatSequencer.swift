@@ -479,7 +479,10 @@ extension Session {
         let notes = Project.lanePattern(t, settings: s)
         let home = BeatGrid.lanePitch(notes, home: laneRoot(t))
         var lane = t.seqLane ?? BeatLane()
-        lane.pattern = BeatGrid.trimmed(change(notes, home), count: Project.rowSteps(lane, s))
+        let oldIDs = Set(notes.map(\.id))
+        var edited = change(notes, home)
+        for i in edited.indices where !oldIDs.contains(edited[i].id) { edited[i].useNativeDefault() }
+        lane.pattern = BeatGrid.trimmed(edited, count: Project.rowSteps(lane, s))
         t.seqLane = lane
     }
 
@@ -545,11 +548,14 @@ extension Session {
     /// Step Input (Model/StepInput.swift): one press into lane `rowID`'s step `step`, at the played
     /// pitch and velocity. One undo step. Returns the entered note's id.
     @discardableResult
-    func enterSequencerStep(mainID: UUID, rowID: UUID, step: Int, pitch: Int, velocity: Int, adding: Bool) -> UUID? {
+    func enterSequencerStep(mainID: UUID, rowID: UUID, step: Int, pitch: Int, velocity: Int, adding: Bool, native: UMPVoice? = nil) -> UUID? {
         var added: UUID? = nil
         changeLaneNotes(mainID: mainID, rowID: rowID, label: "Step Input") { notes, _, s in
-            let r = BeatGrid.withEnteredStep(notes, step, pitch: pitch, velocity: velocity, adding: adding, count: s.steps)
+            var r = BeatGrid.withEnteredStep(notes, step, pitch: pitch, velocity: velocity, adding: adding, count: s.steps)
             added = r.id
+            if let id = r.id, let native, let i = r.notes.firstIndex(where: { $0.id == id }) {
+                r.notes[i].setRecordedVoice(on: native, off: native.noteOff())
+            }
             return r.notes
         }
         return added

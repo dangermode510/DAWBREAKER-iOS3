@@ -720,8 +720,10 @@ enum BeatGrid {
             let level = 1 + (endLevel - 1) * pow(t, curve)
             for f in firsts {
                 let len = reps == 1 ? max(f.lengthBeats, step) : max(MidiNote.minimumLengthBeats / 4, at(k + 1) - at(k))
-                var m = MidiNote(pitch: f.pitch, startBeats: cell.start + at(k), lengthBeats: len,
-                                 velocity: min(127, max(1, Int((Double(f.velocity) * level).rounded()))))
+                var m = f
+                m.id = UUID()
+                m.startBeats = cell.start + at(k); m.lengthBeats = len
+                m.velocity = min(127, max(1, Int((Double(f.velocity) * level).rounded())))
                 m.chance = f.chance
                 out.append(m)
             }

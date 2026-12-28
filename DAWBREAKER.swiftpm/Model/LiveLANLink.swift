@@ -53,7 +53,7 @@ final class LiveLANLink: NSObject, LiveLink {
         advertisedRoom = room
         pairingCode = code
         let advertiser = MCNearbyServiceAdvertiser(peer: peer,
-            discoveryInfo: ["room": room.uuidString, "version": "2"], serviceType: Self.service)
+            discoveryInfo: ["room": room.uuidString, "version": "3"], serviceType: Self.service)
         self.advertiser = advertiser
         advertiser.delegate = self
         advertiser.startAdvertisingPeer()
@@ -238,7 +238,7 @@ extension LiveLANLink: MCNearbyServiceAdvertiserDelegate {
 
 extension LiveLANLink: MCNearbyServiceBrowserDelegate {
     func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
-        guard info?["version"] == "2", let text = info?["room"], let room = UUID(uuidString: text) else { return }
+        guard info?["version"] == "3", let text = info?["room"], let room = UUID(uuidString: text) else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.isClosed, self.browser === browser else { return }
             // A bounded list and at most a few colliding peer identities per room.

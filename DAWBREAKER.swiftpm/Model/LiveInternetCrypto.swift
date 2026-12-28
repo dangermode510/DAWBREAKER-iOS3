@@ -61,11 +61,11 @@ struct LiveInternetInvite: Equatable {
     let deployment: Data
     static let size = 4 + 1 + 36 + 32 + 32 + 8 + 32
     var encoded: String {
-        LiveInternetFormat.b64(Data("DBLI".utf8) + Data([1]) + Data(room.uuidString.utf8) + host + secret
+        LiveInternetFormat.b64(Data("DBLI".utf8) + Data([2]) + Data(room.uuidString.utf8) + host + secret
                                + LiveInternetFormat.be(expiry) + deployment)
     }
     static func decode(_ value: String, deployment: Data, now: UInt64) throws -> Self {
-        guard let data = LiveInternetFormat.unb64(value, count: size), data.prefix(5) == Data("DBLI".utf8) + Data([1]),
+        guard let data = LiveInternetFormat.unb64(value, count: size), data.prefix(5) == Data("DBLI".utf8) + Data([2]),
               let room = LiveInternetFormat.uuid(Data(data[5..<41])),
               Data(data[113..<145]) == deployment else { throw LiveInternetError.invalid }
         let expiry = LiveInternetFormat.number(Data(data[105..<113]))

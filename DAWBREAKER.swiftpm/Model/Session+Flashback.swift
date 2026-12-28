@@ -174,12 +174,21 @@ extension Session {
 
     /// Captured controller moves as a region's controls, timed from `contentStart`.
     private func capturedControls(_ cs: [FlashbackCapture.Control], from contentStart: Double) -> [MidiControl] {
-        cs.compactMap { MidiControl.from(status: $0.status, data1: $0.data1, data2: $0.data2, beat: max(0, $0.beat - contentStart)) }
+        cs.compactMap { c in
+            let beat = max(0, c.beat - contentStart)
+            if let voice = c.voice { return MidiControl.from(voice: voice, beat: beat) }
+            return MidiControl.from(status: c.status, data1: c.data1, data2: c.data2, beat: beat)
+        }
             .sorted { $0.beat < $1.beat }
     }
 
     private func capturedNotes(_ take: FlashbackCapture.MIDITake, from contentStart: Double) -> [MidiNote] {
-        take.notes.map { MidiNote(pitch: $0.pitch, startBeats: $0.start - contentStart, lengthBeats: $0.length, velocity: $0.velocity) }
+        take.notes.map { n in
+            var note = MidiNote(pitch: n.pitch, startBeats: n.start - contentStart, lengthBeats: n.length, velocity: n.velocity)
+            if n.channel != 0 { note.channel = n.channel + 1 }
+            note.setRecordedVoice(on: n.on, off: n.off)
+            return note
+        }
     }
 
     /// One track's captured MIDI, ready to add: its regions and the automation moves made with it.

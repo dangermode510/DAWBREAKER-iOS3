@@ -21,6 +21,67 @@ struct MidiControl: Codable, Equatable, Hashable {
     var controller: Int
     /// 0–127 (controllers, pressure), 0–16383 (pitch bend, 8192 = centre).
     var value: Int
+    /// Exact MIDI 2.0 message when captured from a native source. Legacy controller
+    /// values remain the editor's display view; native-only messages use distinct
+    /// controller numbers rather than masquerading as a MIDI 1.0 CC.
+    var umpWord0: UInt32? = nil
+    var umpWord1: UInt32? = nil
+
+    var voice: UMPVoice? {
+        guard let w0 = umpWord0, let w1 = umpWord1 else { return nil }
+        return UMPVoice(word0: w0, word1: w1)
+    }
+    /// The project retains the old visible controller/value alongside exact native
+    /// words. Only a valid complete pair matching that representation may extend
+    /// the legacy ranges; never accept arbitrary large IDs/values from JSON.
+    var validProjectValue: Bool {
+        if umpWord0 == nil && umpWord1 == nil {
+            return (0...129).contains(controller) && (0...(controller == Self.pitchBend ? 16383 : 127)).contains(value)
+        }
+        guard let u = voice, let expected = Self.from(voice: u, beat: beat) else { return false }
+        return expected.controller == controller && expected.value == value
+    }
+    /// Group/channel/controller identity for replace, reset, and chase. Preserve
+    /// the old group-0/channel-1 lane identity for MIDI 1 projects and assignments.
+    var addressKey: Int {
+        guard let u = voice else { return controller }
+        if u.group == 0 && u.channel == 0 && controller <= Self.pressure { return controller }
+        return Int(u.word0 & 0x0FFFFFFF) + 1_000_000
+    }
+    var canChase: Bool {
+        guard let u = voice else { return true }
+        // A relative move and per-note management are actions, not held values.
+        return u.kind != 0x40 && u.kind != 0x50 && u.kind != 0xF0
+    }
+
+    static func from(voice u: UMPVoice, beat: Double) -> MidiControl? {
+        guard !u.isNoteOn && !u.isNoteOff else { return nil }
+        let b = u.projection
+        // Channel mode messages retain their live behavior; they are not recorded as CC.
+        if u.kind == 0xB0 && u.index >= 120 { return nil }
+        var c = from(status: b.0, data1: b.1, data2: b.2, beat: beat)
+            ?? MidiControl(beat: beat, controller: 130 + Int(u.kind >> 4) * 32768 + Int(u.index) * 256 + Int(u.auxiliary),
+                           value: Int(u.controller32))
+        c.umpWord0 = u.word0; c.umpWord1 = u.word1
+        return c
+    }
+
+    /// End of a window: carry full group/channel identity into reset messages.
+    func resetAtEnd(beat: Double) -> MidiControl? {
+        if let u = voice {
+            let rest: UInt32
+            switch u.kind {
+            case 0xB0 where u.index == 64: rest = 0
+            case 0xE0, 0x60: rest = 0x80000000
+            case 0xA0, 0xD0: rest = 0
+            default: return nil
+            }
+            guard u.controller32 != rest else { return nil }
+            return Self.from(voice: u.withControllerValue(rest), beat: beat)
+        }
+        guard let rest = Self.resetValue(controller), value != rest else { return nil }
+        return MidiControl(beat: beat, controller: controller, value: rest)
+    }
 
     static let pitchBend = 128
     static let pressure = 129
@@ -56,6 +117,7 @@ struct MidiControl: Codable, Equatable, Hashable {
 
     /// The channel message (on channel 1) that plays it.
     var bytes: (UInt8, UInt8, UInt8) {
+        if let u = voice { return u.projection }
         switch controller {
         case MidiControl.pitchBend:
             let v = max(0, min(16383, value))
@@ -77,7 +139,20 @@ struct MidiControl: Codable, Equatable, Hashable {
         case 10: return "Pan"
         case 11: return "Expression"
         case sustain: return "Sustain"
-        default: return "CC \(controller)"
+        default:
+            guard controller >= 130 else { return "CC \(controller)" }
+            let kind = (controller - 130) / 32768
+            let index = ((controller - 130) % 32768) / 256
+            switch kind {
+            case 0: return "PER-NOTE REGISTERED \(index)"
+            case 1: return "PER-NOTE ASSIGNABLE \(index)"
+            case 2, 3, 4, 5: return "MIDI 2 CONTROLLER"
+            case 6: return "PER-NOTE PITCH"
+            case 10: return "KEY PRESSURE"
+            case 12: return "PROGRAM CHANGE"
+            case 15: return "NOTE MANAGEMENT"
+            default: return "MIDI 2 EVENT"
+            }
         }
     }
 }
@@ -88,16 +163,15 @@ enum MidiControls {
     /// window end. `add(songBeat, control)` gets them in time order.
     static func window(_ controls: [MidiControl], offset: Double, windowEnd: Double, base: Double,
                        add: (Double, MidiControl) -> Void) {
-        var last: [Int: Int] = [:]
+        var last: [Int: MidiControl] = [:]
         for c in controls {
             let s = c.beat - offset
             guard s >= 0, s < windowEnd else { continue }
             add(base + s, c)
-            last[c.controller] = c.value
+            last[c.addressKey] = c
         }
-        for (controller, value) in last.sorted(by: { $0.key < $1.key }) {
-            guard let rest = MidiControl.resetValue(controller), value != rest else { continue }
-            add(base + windowEnd, MidiControl(beat: windowEnd, controller: controller, value: rest))
+        for (_, control) in last.sorted(by: { $0.key < $1.key }) {
+            if let reset = control.resetAtEnd(beat: windowEnd) { add(base + windowEnd, reset) }
         }
     }
 
@@ -105,6 +179,10 @@ enum MidiControls {
     /// [from, to] go (what this pass recorded over). Controls of other controllers stay.
     static func replacing(_ controls: [MidiControl], controller: Int, from: Double, to: Double) -> [MidiControl] {
         controls.filter { !($0.controller == controller && $0.beat >= from && $0.beat <= to) }
+    }
+
+    static func replacing(_ controls: [MidiControl], addressKey: Int, from: Double, to: Double) -> [MidiControl] {
+        controls.filter { !(($0.addressKey == addressKey) && $0.beat >= from && $0.beat <= to) }
     }
 
     /// The region menu's Controller Data list: each controller used and how many moves it has.

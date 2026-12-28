@@ -240,7 +240,10 @@ struct Region: Codable, Equatable, Identifiable {
                 guard e > s else { continue }
                 let on = max(0, GrooveSwing.warp(startBeats + repeatStart + s, amount: swing, step: swingStep) + delay)
                 let off = max(0, GrooveSwing.warp(startBeats + repeatStart + e, amount: swing, step: swingStep) + delay)
-                var m = MidiNote(pitch: n.pitch, startBeats: on, lengthBeats: max(off - on, MidiNote.minimumLengthBeats / 4), velocity: n.velocity)
+                var m = n
+                m.id = UUID()
+                m.startBeats = on; m.lengthBeats = max(off - on, MidiNote.minimumLengthBeats / 4)
+                m.ratchetBeats = nil; m.ratchetEndLevel = nil
                 m.repeatEvery = n.repeatEvery
                 m.repeatPass = n.repeatPass
                 m.chance = n.chance
@@ -389,6 +392,12 @@ struct MidiNote: Codable, Equatable, Identifiable, Hashable {
     var startBeats: Double
     var lengthBeats: Double
     var velocity: Int = 100
+    /// Exact recorded MIDI 2.0 note-on/off words; old notes omit these. The roll's
+    /// legacy velocity/pitch view remains editable; playback reconciles any edits.
+    var midi2OnWord0: UInt32? = nil
+    var midi2OnWord1: UInt32? = nil
+    var midi2OffWord0: UInt32? = nil
+    var midi2OffWord1: UInt32? = nil
     /// How often the note plays, 0 … 1 (nil = always): the step sequencer's CHANCE lane. The
     /// engine rolls it each time the note comes round (MidiTrackPlayer).
     var chance: Double? = nil

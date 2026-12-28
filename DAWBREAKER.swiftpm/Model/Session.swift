@@ -357,7 +357,7 @@ final class Session: ObservableObject {
     @Published var recordArmed = false   // set only by Session (Model/Session*.swift)
     var recordTimer: Timer?
     /// Notes held while recording: pitch → (song beat, velocity).
-    var openRecordNotes: [Int: (Double, Int)] = [:]
+    var openRecordNotes: [UInt32: MIDIRecordOpen] = [:]
     /// Stable MIDI destination for an active take, even if focus changes in another window.
     var midiTakeTrackID: UUID?
     var recordRegionID: UUID?
