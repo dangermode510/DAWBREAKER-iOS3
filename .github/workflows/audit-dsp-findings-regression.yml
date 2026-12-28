@@ -22,11 +22,20 @@ jobs:
           - name: voices
             commands: |
               sh tools/shapeshift/check.sh
+          - name: formant-and-pitchline
+            commands: |
               sh tools/formant/check.sh
               sh tools/pitchline/check.sh
-          - name: taper
+          - name: voice-fingerprints
+            commands: |
+              for effect in "SHAPESHIFT" "SHAPESHIFT MIX" "FINISHER" "FORMANT"; do
+                SL_ONLY="$effect" SL_PART=stock sh tools/soundlock/check.sh | grep "^LOCK"
+              done
+          - name: formant-taper
             commands: |
               KT_PART=kits KT_ONLY=FORMANT sh tools/knobtaper/check.sh
+          - name: finisher-taper
+            commands: |
               KT_PART=kits KT_ONLY='FINISHER MODULES' KT_PARAM=finisher.dyn.lratio2 sh tools/knobtaper/check.sh
               sh tools/finisher/check.sh
           - name: effects
