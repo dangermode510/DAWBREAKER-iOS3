@@ -193,6 +193,13 @@ final class ResonanceDSP: KitEffectDSP {
                     left = pan > 0 ? 1 - pan : 1; right = pan < 0 ? 1 + pan : 1
                 }
             }
+            // A disabled/out-of-band voice owns no residual sound. In particular the
+            // second SIMD bank is skipped entirely at <= 8 voices; clear its inactive
+            // states here so a later increase cannot resurrect an old ringing tail.
+            if pitchesNow[k] == 0 {
+                if k < 8 { y1.0[k] = 0; y2.0[k] = 0; level.0[k] = 0 }
+                else { y1.1[k - 8] = 0; y2.1[k - 8] = 0; level.1[k - 8] = 0 }
+            }
             if k < 8 { nb0.0[k] = b; nc1.0[k] = a1; nc2.0[k] = a2; ngl.0[k] = left; ngr.0[k] = right }
             else { nb0.1[k - 8] = b; nc1.1[k - 8] = a1; nc2.1[k - 8] = a2; ngl.1[k - 8] = left; ngr.1[k - 8] = right }
         }
