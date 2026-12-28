@@ -182,9 +182,32 @@ func context(_ rig: Rig, _ pi: Int) -> ([Double], String?) {
     return (defaults, nil)
 }
 
+// Shard only the rig inventory, never the readout/travel/response assertions.
+// With no explicit environment this remains the original complete standalone audit.
+let shardCount = env["KT_SHARD_COUNT"].map { Int($0) ?? 0 } ?? 1
+let shardIndex = env["KT_SHARD_INDEX"].map { Int($0) ?? -1 } ?? 0
+if shardCount < 1 || shardCount > rigs.count || shardIndex < 0 || shardIndex >= shardCount ||
+   (shardCount > 1 && (only != nil || onlyParam != nil || !skipPart.isEmpty)) {
+    print("Invalid full kits shard selection or incompatible partial-control filter")
+    exit(2)
+}
+let allRigIndices = Array(rigs.indices)
+let partitions = (0..<shardCount).map { shard in allRigIndices.filter { $0 % shardCount == shard } }
+if partitions.flatMap({ $0 }).sorted() != allRigIndices || partitions.contains(where: { $0.isEmpty }) {
+    print("Kits shard partition must cover every rig exactly once")
+    exit(2)
+}
+let selectedRigIndices = partitions[shardIndex].filter { only == nil || only!.contains(rigs[$0].name) }
+let selectedRigs = selectedRigIndices.map { rigs[$0] }
+let expectedKnobs = selectedRigs.reduce(0) { count, rig in
+    count + rig.index.params.filter { p in
+        !p.spec.isSwitch && rig.audits(p.spec) && (onlyParam == nil || p.spec.id.rawValue == onlyParam!)
+    }.count
+}
+print("KITS SHARD \(shardIndex)/\(shardCount): \(selectedRigs.count)/\(rigs.count) rigs, expected \(expectedKnobs) knobs, rig indices \(selectedRigIndices)")
 var failed: [String] = []
 var audited = 0, notesCount = 0
-for rig in rigs where only == nil || only!.contains(rig.name) {
+for rig in selectedRigs {
     print("== \(rig.name)")
     for (pi, p) in rig.index.params.enumerated() where !p.spec.isSwitch && rig.audits(p.spec) && (onlyParam == nil || p.spec.id.rawValue == onlyParam!) {
         let s = p.spec
@@ -236,5 +259,6 @@ for rig in rigs where only == nil || only!.contains(rig.name) {
         if !problems.isEmpty { failed.append("\(rig.name) \(s.label) [\(s.id.rawValue)]") }
     }
 }
+if audited != expectedKnobs || (shardCount > 1 && audited == 0) { failed.append("Kits shard control count differs from its exact inventory") }
 print("R KNOB TAPER (stock plug-ins): \(audited) knobs, \(failed.count) failing, \(notesCount) notes\(failed.isEmpty ? ": pass" : "")")
 if !failed.isEmpty { exit(1) }
