@@ -33,8 +33,8 @@ enum SampleLink {
     }
     static func publicDNS(_ raw: String) -> Bool {
         let host = normalizedHost(raw)
-        guard host.contains("."), !host.hasSuffix("."), !host.contains(":"),
-              ![".local",".localhost",".internal",".lan",".home"].contains(where: { host.hasSuffix($0) }),
+        guard host != "home.arpa", host.contains("."), !host.hasSuffix("."), !host.contains(":"),
+              ![".local",".localhost",".internal",".lan",".home",".home.arpa"].contains(where: { host.hasSuffix($0) }),
               let tld = host.split(separator: ".").last else { return false }
         return tld.utf8.allSatisfy { (97...122).contains($0) } || tld.hasPrefix("xn--")
     }
