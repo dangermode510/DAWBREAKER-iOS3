@@ -2,6 +2,9 @@
 // ways, a knob on a stepped parameter, the MIDI FX clock, the song's tempo, slot power.
 // Usage: node behave.js <dir of the dbface_*.js set>
 const {chromium}=require('playwright');const fs=require('fs'),path=require('path');
+// The old PRISM canvas is retained as an explicit diagnostic. Production PRISM
+// is a dedicated native instance, tested by nativefaces, prism and prismcontrols.
+const shippedOnly=process.argv.includes('--shipped-web');
 const [,,DIR]=process.argv;
 const order=['engine','f1','f2','f3','sp','f4','f5','f6','f7','f8','rebuilt','hud','host'];
 const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position:absolute;touch-action:none}</style></head><body><canvas id="fc"></canvas><script>window.__posts=[];window.__last=null;window.webkit={messageHandlers:{dbface:{postMessage:m=>window.__posts.push(JSON.parse(JSON.stringify(m)))}}}<\/script>${order.map(f=>'<script>'+fs.readFileSync(path.join(DIR,'dbface_'+f+'.js'),'utf8')+'<\/script>').join('')}</body></html>`;
@@ -9,7 +12,8 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
  const page=async()=>{const p=await b.newPage({viewport:{width:1000,height:600}});const errs=[];p.on('pageerror',e=>errs.push(e.message));
   await p.setContent(html);await p.waitForFunction(()=>__posts.some(m=>m.t==='ready'));return{p,errs}};
  const ok=(c,m)=>{if(!c){bad++;console.log('  FAIL '+m)}};
- for (const viewport of [{width:1000,height:600},{width:760,height:520}]) {
+ if (shippedOnly) console.log('Legacy PRISM canvas is not a production route; mandatory native PRISM checks run separately.');
+ if (!shippedOnly) for (const viewport of [{width:1000,height:600},{width:760,height:520}]) {
    const {p,errs}=await page();
    try { await require('./prism_hud')(p,viewport); ok(!errs.length,'PRISM HUD page errors '+errs[0]); }
    catch (error) { ok(false,'PRISM HUD at '+viewport.width+'px: '+error.stack); }
@@ -60,8 +64,8 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   ok(ab.onB===true&&!ab.messages.includes('compare'),
      'SUPER SAMPLER: A/B lives in the window bar, not on the face '+JSON.stringify(ab));
   ok(!errs.length,'SUPER SAMPLER spectrum: no script errors '+errs[0]);await p.close()}
- // PRISM EQ
- {const{p,errs}=await page();const r=await p.evaluate(()=>{__dbf.open('PRISM EQ');const F=FACES.find(f=>f.name==='PRISM EQ');
+ // Legacy PRISM EQ bridge (strict diagnostic).
+ if (!shippedOnly) {const{p,errs}=await page();const r=await p.evaluate(()=>{__dbf.open('PRISM EQ');const F=FACES.find(f=>f.name==='PRISM EQ');
    const band=(s,f,g)=>({s,used:1,on:1,sh:0,f,g,q:1,sl:24,pl:0,dy:0,rg:-6,th:-30,ex:0,sp:0,rs:0,dn:50});
    __posts.length=0;
    __dbf.state({bands:[band(3,200,4),band(7,5000,-2)],phase:2,res:3,chr:0,an:2,ares:1,spd:1,arg:0,tlt:0,rng:24,piano:0,gq:0,ag:0,inv:1,solo:null,k:{SCALE:120,OUTPUT:-3,PAN:-50}});
@@ -93,7 +97,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   ok(!errs.length,'no script errors '+errs[0]);await p.close()}
  // PRISM EQ: a single tap on an empty display adds nothing; a double tap adds one band, sent with its frequency;
  // with a band's HUD open a single tap on the display closes it
- {const{p,errs}=await page();await p.evaluate(()=>{__dbf.open('PRISM EQ');__dbf.state({bands:[],phase:0,res:1,chr:0,an:3,ares:2,spd:3,arg:1,tlt:3,rng:12,piano:0,gq:0,ag:0,inv:0,solo:null,k:{SCALE:100,OUTPUT:0,PAN:0}});__posts.length=0});
+ if (!shippedOnly) {const{p,errs}=await page();await p.evaluate(()=>{__dbf.open('PRISM EQ');__dbf.state({bands:[],phase:0,res:1,chr:0,an:3,ares:2,spd:3,arg:1,tlt:3,rng:12,piano:0,gq:0,ag:0,inv:0,solo:null,k:{SCALE:100,OUTPUT:0,PAN:0}});__posts.length=0});
   await p.waitForTimeout(100);
   const at=await p.evaluate(()=>{const F=FACES.find(f=>f.name==='PRISM EQ'),h=F.hits.find(z=>z.ptr),r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW;return{x:r.left+(h.x+h.w*.4)*k,y:r.top+(h.y+h.h*.3)*k}});
   await p.mouse.click(at.x,at.y);await p.waitForTimeout(400);
@@ -337,7 +341,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
  // PRISM EQ: with the processor's picture fresh, a feed alone repaints nothing (it would draw the same
  // pixels); with it stale, or EQ Match on, the feed repaints. The floating card's cached shadow draws
  // what a canvas shadow draws (rounding only).
- {const{p,errs}=await page();const r=await p.evaluate(async()=>{__dbf.open('PRISM EQ');const F=FACES.find(f=>f.name==='PRISM EQ');
+ if (!shippedOnly) {const{p,errs}=await page();const r=await p.evaluate(async()=>{__dbf.open('PRISM EQ');const F=FACES.find(f=>f.name==='PRISM EQ');
    const P=CanvasRenderingContext2D.prototype,d0=P.drawImage;let draws=0;P.drawImage=function(...a){if(this.canvas.id==='fc')draws++;return d0.apply(this,a)};
    const fr=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const a=new Float32Array(1066);for(let i=0;i<533;i++)a[2*i]=a[2*i+1]=.3*Math.sin(i*.05);
    const u=new Uint8Array(a.buffer);let s='';for(const x of u)s+=String.fromCharCode(x);const e=btoa(s);
