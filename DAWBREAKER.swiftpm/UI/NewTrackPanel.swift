@@ -12,48 +12,205 @@ import SwiftUI
 // for next time (NewTrackOptions). Rules: Model/NewTrackPlan.swift; creating:
 // Model/Session+NewTracks.swift.
 
-/// + / Add Track: opens Create New Track in a popover anchored on itself.
+// The two + entry points publish only anchors, not measured frames or scroll observers.
+// Root resolves the selected anchor when presenting, so ordinary track scrolls never update modal state.
+struct NewTrackAnchorKey: PreferenceKey {
+    static var defaultValue: [UUID: Anchor<CGRect>] = [:]
+    static func reduce(value: inout [UUID: Anchor<CGRect>], nextValue: () -> [UUID: Anchor<CGRect>]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+private struct NewTrackTriggerKey: EnvironmentKey {
+    static let defaultValue: Binding<UUID?> = .constant(nil)
+}
+
+extension EnvironmentValues {
+    var newTrackTrigger: Binding<UUID?> {
+        get { self[NewTrackTriggerKey.self] }
+        set { self[NewTrackTriggerKey.self] = newValue }
+    }
+}
+
+/// + / Add Track: opens the one centered Create New Track panel from the pressed key.
 struct NewTrackButton<Label: View>: View {
-    @EnvironmentObject var session: Session
-    @State private var open = false
+    @Environment(\.newTrackTrigger) private var trigger
+    @State private var id = UUID()
     @ViewBuilder let label: () -> Label
 
     var body: some View {
-        Button { open = true } label: { label() }
+        Button { Motion.run(.modal) { trigger.wrappedValue = id } } label: { label() }
             .buttonStyle(.plain)
             .accessibilityLabel("Add Track")
-            .popover(isPresented: $open, arrowEdge: .leading) {
-                NewTrackPanel { open = false }
-                    .sessionScene(session)
-                    .paletteScene(background: false)   // the menu draws its own glass
+            .anchorPreference(key: NewTrackAnchorKey.self, value: .bounds) { [id: $0] }
+    }
+}
+
+/// Pure sizing and anchor math, shared by the actual presentation and Linux geometry checks.
+enum NewTrackPresentationFit {
+    static let preferredWidth: CGFloat = 660
+    static let margin: CGFloat = 16
+    static let collapseScale: CGFloat = 0.045
+
+    static func usable(in size: CGSize, top: CGFloat, bottom: CGFloat) -> CGRect {
+        let w = max(0, size.width), h = max(0, size.height)
+        let x = min(margin, w / 2)
+        let y = min(h / 2, max(margin, top + margin))
+        let end = max(y, h - max(margin, bottom + margin))
+        return CGRect(x: x, y: y, width: max(0, w - 2 * x), height: end - y)
+    }
+
+    static func width(_ usable: CGRect) -> CGFloat { min(preferredWidth, usable.width) }
+
+    // Start and end at the center of the actual + hit box, even if the window was resized.
+    // Clamp an offscreen scrolled anchor to the visible viewport; there is no overshoot.
+    static func origin(_ anchor: CGRect?, in viewport: CGRect, fallback: CGPoint) -> CGPoint {
+        guard let anchor, anchor.midX.isFinite, anchor.midY.isFinite else { return fallback }
+        // Keep the tiny initial card within the viewport even if its source scrolled away.
+        let dx = min(viewport.width / 2, min(preferredWidth, viewport.width) * collapseScale / 2)
+        let dy = min(viewport.height / 2, viewport.height * collapseScale / 2)
+        return CGPoint(x: min(max(anchor.midX, viewport.minX + dx), viewport.maxX - dx),
+                       y: min(max(anchor.midY, viewport.minY + dy), viewport.maxY - dy))
+    }
+
+    static func offset(from center: CGPoint, to origin: CGPoint) -> CGSize {
+        CGSize(width: origin.x - center.x, height: origin.y - center.y)
+    }
+
+    static func transform(progress: CGFloat, displacement: CGSize) -> (scale: CGFloat, offset: CGSize, alpha: Double) {
+        let t = min(1, max(0, progress))
+        return (collapseScale + (1 - collapseScale) * t,
+                CGSize(width: displacement.width * (1 - t), height: displacement.height * (1 - t)),
+                Double(t))
+    }
+}
+
+/// A single surface in the window's coordinate space. The card grows outward from its + key,
+/// then collapses back along precisely the same path. Reduce Motion uses the shared fade.
+struct NewTrackPresentation: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Binding var trigger: UUID?
+    let anchors: [UUID: Anchor<CGRect>]
+    let homeBottomInset: CGFloat
+
+    var body: some View {
+        GeometryReader { geo in
+            let safe = NewTrackPresentationFit.usable(in: geo.size, top: geo.safeAreaInsets.top,
+                                                        bottom: max(homeBottomInset, geo.safeAreaInsets.bottom))
+            let center = CGPoint(x: safe.midX, y: safe.midY)
+            ZStack {
+                if let id = trigger, safe.width > 0, safe.height > 0 {
+                    // A clear outside target closes the panel without forwarding a click to the
+                    // arrangement. Like the old popover, a tap inside belongs to its controls.
+                    Button(action: close) { Color.clear.contentShape(Rectangle()) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Dismiss Create New Track")
+                        .keyboardShortcut(.escape, modifiers: [])
+                        .transition(.identity)
+
+                    let source = NewTrackPresentationFit.origin(anchors[id].map { geo[$0] },
+                                    in: CGRect(origin: .zero, size: geo.size), fallback: center)
+                    NewTrackPanel(width: NewTrackPresentationFit.width(safe), maxHeight: safe.height, close: close)
+                        .position(center)
+                        .transition(transition(source: source, center: center, viewport: geo.size))
+                        .accessibilityAction(.escape, close)
+                        .zIndex(1)
+                }
             }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .allowsHitTesting(trigger != nil)
+        }
+    }
+
+    private func close() { Motion.run(.modal, closing: true) { trigger = nil } }
+
+    // The positioned card occupies the viewport: scale its layer around the actual card center,
+    // then translate the full presentation from the anchor. Identical insertion/removal.
+    private func transition(source: CGPoint, center: CGPoint, viewport: CGSize) -> AnyTransition {
+        if reduceMotion { return .opacity }
+        let pivot = UnitPoint(x: center.x / max(1, viewport.width), y: center.y / max(1, viewport.height))
+        let displacement = NewTrackPresentationFit.offset(from: center, to: source)
+        return .modifier(active: NewTrackAnchorMotion(progress: 0, pivot: pivot, displacement: displacement),
+                         identity: NewTrackAnchorMotion(progress: 1, pivot: pivot, displacement: displacement))
+    }
+}
+
+/// Only this small transform changes during the shared modal timing, never the panel's contents
+/// or the arrangement layout; there is no live blur and no timer once the card settles.
+private struct NewTrackAnchorMotion: AnimatableModifier {
+    var progress: CGFloat
+    let pivot: UnitPoint
+    let displacement: CGSize
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let t = NewTrackPresentationFit.transform(progress: progress, displacement: displacement)
+        content.scaleEffect(t.scale, anchor: pivot)
+            .offset(t.offset)
+            .opacity(t.alpha)
+    }
+}
+
+private struct NewTrackHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
     }
 }
 
 struct NewTrackPanel: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
+    let width: CGFloat
+    let maxHeight: CGFloat
     let close: () -> Void
     /// nil = the cards; else that type's options page.
     @State private var page: NewTrackType? = nil
     @State private var countText = "1"
+    @State private var measuredHeight: CGFloat = 690
     @State private var options = NewTrackOptions.load()
 
-    static let width: CGFloat = 660
     private let rowHeight: CGFloat = 46
 
     var body: some View {
         // Read so a device plugged in or pulled out, or a patch saved, redraws the lines.
         let _ = session.settingsVersion
         let _ = session.patchListVersion
-        VStack(spacing: 0) {
-            ZStack {
-                if let page { optionsPage(page).transition(.pageForward) } else { cardsPage.transition(.pageBack) }
-            }
+        // One scroll subtree at every height, so opening the keyboard or resizing Stage
+        // Manager never recreates the carousel and loses its search text/focus.
+        ScrollView(width < 300 ? [.horizontal, .vertical] : .vertical) {
+            panelPage.fixedSize(horizontal: false, vertical: true)
+                .frame(width: max(300, width))
+                .background {
+                    GeometryReader { geo in Color.clear.preference(key: NewTrackHeightKey.self, value: geo.size.height) }
+                }
         }
-        .frame(width: Self.width)
-        .menuGlass()
+        .frame(width: width, height: min(maxHeight, measuredHeight))
+        .onPreferenceChange(NewTrackHeightKey.self) { height in
+            guard height.isFinite, height > 0, abs(height - measuredHeight) > 0.5 else { return }
+            // A geometry update, not a second opening animation.
+            var tx = Transaction(animation: nil)
+            tx.disablesAnimations = true
+            withTransaction(tx) { measuredHeight = height }
+        }
+        .background(MenuGlass())
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(SpatialLook.rim(paletteWatch), lineWidth: 1)
+                .allowsHitTesting(false)
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .onChange(of: options) { changed in changed.save() }
+    }
+
+    private var panelPage: some View {
+        ZStack {
+            if let page { optionsPage(page).transition(.pageForward) } else { cardsPage.transition(.pageBack) }
+        }
     }
 
     private var count: Int { NewTrackCount.value(countText) }
@@ -70,10 +227,10 @@ struct NewTrackPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Create New Track").font(.system(size: 17, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                 .frame(maxWidth: .infinity)
-            HStack(spacing: 10) {
-                card(.midi, detail: session.newMIDISound(options))
-                card(.audio, detail: session.newAudioSummary(options))
-                card(.sequencer, detail: session.newSequencerKit(options)?.name ?? "No kits")
+            if width < 460 {
+                VStack(spacing: 10) { trackCards }
+            } else {
+                HStack(spacing: 10) { trackCards }
             }
             sectionTitle("INSTRUMENT")
             NewTrackInstrumentCarousel(registry: session.plugins, developers: carouselDevelopers, selected: carouselPick) { pick($0) }
@@ -92,6 +249,12 @@ struct NewTrackPanel: View {
             }
         }
         .padding(16)
+    }
+
+    @ViewBuilder private var trackCards: some View {
+        card(.midi, detail: session.newMIDISound(options))
+        card(.audio, detail: session.newAudioSummary(options))
+        card(.sequencer, detail: session.newSequencerKit(options)?.name ?? "No kits")
     }
 
     private func card(_ type: NewTrackType, detail: String) -> some View {

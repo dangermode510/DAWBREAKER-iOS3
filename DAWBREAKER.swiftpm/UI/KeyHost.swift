@@ -83,6 +83,7 @@ struct CapsTypingSync {
 
 struct KeyHost: UIViewRepresentable {
     @ObservedObject var session: Session
+    var modalInputBlocked = false
     let perform: (Shortcut) -> Void
 
     func makeUIView(context: Context) -> HostView {
@@ -99,7 +100,7 @@ struct KeyHost: UIViewRepresentable {
         v.session = session
         // The Projects page: no key plays a note (its notes would be dropped anyway), so the
         // letters are left alone and typing comes back quietly when a song opens.
-        let blocked = session.projectsPageShowing
+        let blocked = session.projectsPageShowing || modalInputBlocked
         v.quietTypingChange = blocked != v.notesBlocked
         v.notesBlocked = blocked
         v.surfaceExpressionActive = session.playSurfaceOpen && !session.popUpsHidden && !blocked

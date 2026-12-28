@@ -107,7 +107,7 @@ struct AltMixerView: View {
                 }
             }
         }
-        .background(Hardware.workspace)
+        // The root mixer dock paints one MenuGlass under this view and its drag bar.
         .onAppear { clock.wake() }
     }
 

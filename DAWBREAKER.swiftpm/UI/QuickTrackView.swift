@@ -68,9 +68,8 @@ struct QuickTrackArea: View {
             .motion(.menu, value: session.pluginTab)
             .motion(.page, value: session.quickAuxID)
         }
-        // The Library's look (UI/LibraryLook.swift): the slot's panel, soft raised
-        // cards and keys.
-        .background { Hardware.sidePanel }
+        // One fixed body behind the header and every horizontally scrolling card.
+        .background(MenuGlass())
         // The whole window rides the finger when its header is swiped down (QuickTrackSwipe).
         .modifier(QuickTrackSwipeOffset(swipe: swipe))
         .background { GeometryReader { geo in Color.clear.onAppear { swipe.travel = geo.size.height }

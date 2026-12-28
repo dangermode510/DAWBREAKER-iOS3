@@ -224,9 +224,10 @@ struct ShortcutLayer: View {
     @EnvironmentObject var clock: DisplayClock
     @Binding var showSettings: Bool
     @Binding var showOpen: Bool
+    @Binding var newTrackTrigger: UUID?
 
     var body: some View {
-        KeyHost(session: session, perform: perform)
+        KeyHost(session: session, modalInputBlocked: newTrackTrigger != nil, perform: perform)
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
             .onAppear { installPaletteRunner() }
@@ -273,6 +274,12 @@ struct ShortcutLayer: View {
     }
 
     private func perform(_ pressed: Shortcut) {
+        // Keep the previous popover's modal editing boundary: Cmd-W dismisses, no
+        // arrangement command runs while the picker owns the keyboard.
+        if newTrackTrigger != nil {
+            if pressed.name == "Close Window" { Motion.run(.modal, closing: true) { newTrackTrigger = nil } }
+            return
+        }
         // A key the roll shares with an app-wide shortcut is the roll's while it has the key focus.
         let s = ShortcutTable.resolve(pressed, rollFocused: session.keyFocus == .editor && editingRegion != nil)
         // PROJECTS page: nothing plays there, so Space and Return do nothing (the song behind it stays still).

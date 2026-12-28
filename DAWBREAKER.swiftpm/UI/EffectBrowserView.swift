@@ -490,7 +490,7 @@ struct BrowserPanel: View {
                 }
             } results: { searchResults }
         }
-        .background(Hardware.arrangementChrome)
+        .background(MenuGlass())
     }
 
     private func sectionKey(_ p: Page) -> String {
