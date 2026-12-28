@@ -36,6 +36,23 @@ final class MIDIControlRouter {
     /// MIDI thread. True when the message is Learn's (it must not reach an instrument).
     func take(status: UInt8, data1: UInt8, data2: UInt8, beforeSurfaceOnly: Bool = false) -> Bool {
         guard let e = MIDILearnRules.event(status: status, data1: data1, data2: data2) else { return false }
+        return take(e, beforeSurfaceOnly: beforeSurfaceOnly)
+    }
+
+    /// Native absolute values retain their full resolution. The `raw` projection
+    /// intentionally stays MIDI1-compatible for existing relative-encoder maps.
+    func take(ump: UMPVoice, beforeSurfaceOnly: Bool = false) -> Bool {
+        guard let bytes = ump.legacyBytes,
+              var e = MIDILearnRules.event(status: bytes.0, data1: bytes.1, data2: bytes.2) else { return false }
+        switch ump.kind {
+        case 0xB0, 0xE0: e.value = Double(ump.controller32) / Double(UInt32.max)
+        case 0x90: e.value = Double(ump.velocity16) / 65535
+        default: break
+        }
+        return take(e, beforeSurfaceOnly: beforeSurfaceOnly)
+    }
+
+    private func take(_ e: MIDIControlEvent, beforeSurfaceOnly: Bool) -> Bool {
         lock.lock()
         guard learning || (beforeSurfaceOnly ? beforeSurface.contains(e.key) : assigned.contains(e.key)) else {
             lock.unlock(); return false

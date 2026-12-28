@@ -43,9 +43,10 @@ final class RenderScratch {
     let midiLive: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
     let instrumentEvents: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
     let masterPitchEvents: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
+    let midiNoteChase = MIDIActiveTable()
     static let rollEventCapacity = 4096
     static let midiScratchCapacity = 2048
-    static let masterPitchCapacity = rollEventCapacity + 3 * 16 * 128 + 64
+    static let masterPitchCapacity = rollEventCapacity + MasterPitchMIDI.transitionCapacity
     static let instrumentEventCapacity = masterPitchCapacity + 40
 
     init(maximumFrames: Int = 4096) {
@@ -576,8 +577,13 @@ final class ChannelNode {
             var e = events[i]
             if e.b0 & 0xF0 == 0xE0 && offset != 0 {
                 // A wheel bend rides on top of the Tune offset (its centre is the tuned pitch).
-                let v = max(0, min(16383, (Int(e.b1) | (Int(e.b2) << 7)) + offset))
-                e.b1 = UInt8(v & 0x7F); e.b2 = UInt8(v >> 7)
+                if let u = e.ump {
+                    let v = Int64(u.controller32) + (Int64(offset) << 18)
+                    e.ump = u.withControllerValue(UInt32(clamping: v))
+                } else {
+                    let v = max(0, min(16383, (Int(e.b1) | (Int(e.b2) << 7)) + offset))
+                    e.b1 = UInt8(v & 0x7F); e.b2 = UInt8(v >> 7)
+                }
             }
             out[n] = e
             n += 1
@@ -640,14 +646,14 @@ final class ChannelNode {
             let copied = min(tappedCount, ChannelNode.rollEventCapacity)
             for i in 0..<copied { rollEvents[i] = tapped[i] }
             inCount = player.playPlan(frames: frames, host: host, plan: entry.plan ?? .empty, out: rollEvents, from: copied,
-                                      capacity: ChannelNode.rollEventCapacity)
+                                      capacity: ChannelNode.rollEventCapacity, sharedChase: scratch.midiNoteChase)
             MIDIEventOrdering.order(rollEvents, count: inCount)
             rest = entry.midiStages[split...]
         } else if let player = entry.player {
             inCount = player.process(frames: frames, host: host, plan: entry.plan ?? .empty,
                                      incoming: liveIn, incomingCount: liveCount,
                                      out: rollEvents, capacity: ChannelNode.rollEventCapacity, fromTrack: midiSource != nil,
-                                     record: !ownNotes)
+                                     record: !ownNotes, sharedChase: scratch.midiNoteChase)
         } else if midiIsForThisTrack {
             midi = incoming
             inCount = incomingCount
@@ -717,7 +723,7 @@ final class ChannelNode {
             }
             for i in 0..<count {
                 let e = events[i]
-                inst.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length)
+                inst.scheduleMIDI(event: e)
             }
             if !inst.render(block, withInput: false) {
                 clearFront(frames)
@@ -1373,7 +1379,7 @@ extension ChannelNode {
                 unit.beginMIDIBlock()
                 for i in 0..<inputCount {
                     let e = input[i]
-                    unit.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length)
+                    unit.scheduleMIDI(event: e)
                 }
                 if unit.render(block, withInput: false) {
                     lastStage = unit
@@ -1813,7 +1819,7 @@ final class GraphSnapshot {
             for u in t.musicEffects {
                 for i in 0..<n.midiOutCount {
                     let e = n.midiOut[i]
-                    u.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length)
+                    u.scheduleMIDI(event: e)
                 }
             }
         }

@@ -10,6 +10,7 @@ import Foundation
 final class PreviewSynth {
     private struct Voice {
         var pitch: Int = -1
+        var key: Int = -1
         var phase: Double = 0
         var increment: Double = 0
         var level: Float = 0           // envelope value
@@ -29,12 +30,12 @@ final class PreviewSynth {
         release = Float(1.0 / (0.12 * self.sampleRate))
     }
 
-    @inline(__always) private func noteOn(_ pitch: Int, velocity: UInt8, at frame: Int) {
+    @inline(__always) private func noteOn(_ key: Int, pitch: Int, velocity: Float, pitchOffset: Double, at frame: Int) {
         // Steal: a free voice, else the oldest.
         var slot = -1
         var oldest: UInt32 = .max
         for i in voices.indices {
-            if voices[i].pitch == pitch && voices[i].gate { slot = i; break }
+            if voices[i].key == key && voices[i].gate { slot = i; break }
             if voices[i].level <= 0 && !voices[i].gate { if slot < 0 || voices[slot].level > 0 { slot = i } }
         }
         if slot < 0 {
@@ -42,15 +43,16 @@ final class PreviewSynth {
         }
         clock &+= 1
         voices[slot].pitch = pitch
-        voices[slot].increment = Tuning.frequency(pitch) / sampleRate   // Settings › Project › Tuning
+        voices[slot].key = key
+        voices[slot].increment = Tuning.frequency(pitch) * pow(2, pitchOffset / 12) / sampleRate   // Settings › Project › Tuning
         voices[slot].gate = true
-        voices[slot].velocity = Float(velocity) / 127
+        voices[slot].velocity = velocity
         voices[slot].age = clock
         pending[slot] = Int32(frame)       // starts at this frame
     }
 
-    @inline(__always) private func noteOff(_ pitch: Int) {
-        for i in voices.indices where voices[i].pitch == pitch && voices[i].gate { voices[i].gate = false }
+    @inline(__always) private func noteOff(_ key: Int) {
+        for i in voices.indices where voices[i].key == key && voices[i].gate { voices[i].gate = false }
     }
 
     @inline(__always) func allNotesOff() { for i in voices.indices { voices[i].gate = false } }
@@ -69,9 +71,12 @@ final class PreviewSynth {
             while ev < midiCount && Int(midi[ev].sampleOffset) <= frame {
                 let e = midi[ev]
                 switch e.b0 & 0xF0 {
-                case 0x90 where e.b2 > 0: noteOn(Int(e.b1), velocity: e.b2, at: frame)
-                case 0x80, 0x90: noteOff(Int(e.b1))
-                case 0xB0 where e.b1 == 123 || e.b1 == 120: allNotesOff()
+                case 0x90 where e.b2 > 0: noteOn(e.stockKey, pitch: Int(e.b1), velocity: Float(e.velocityUnit), pitchOffset: e.pitchAttributeOffset, at: frame)
+                case 0x80, 0x90: noteOff(e.stockKey)
+                case 0xB0 where e.b1 == 123 || e.b1 == 120:
+                    if e.ump != nil {
+                        for i in voices.indices where voices[i].key >> 7 == e.stockKey >> 7 { voices[i].gate = false; if e.b1 == 120 { voices[i].level = 0 } }
+                    } else { allNotesOff() }
                 default: break
                 }
                 ev += 1

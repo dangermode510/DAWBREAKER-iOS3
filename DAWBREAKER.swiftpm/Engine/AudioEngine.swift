@@ -496,7 +496,7 @@ final class AudioEngine {
     /// The player for a MIDI track, made the first time `apply` sees the track.
     private func player(for trackID: UUID) -> MidiTrackPlayer {
         if let p = players[trackID] { return p }
-        let p = MidiTrackPlayer()
+        let p = MidiTrackPlayer(usesSharedChase: true)
         players[trackID] = p
         let synth = PreviewSynth()
         synth.prepare(sampleRate: sampleRate)

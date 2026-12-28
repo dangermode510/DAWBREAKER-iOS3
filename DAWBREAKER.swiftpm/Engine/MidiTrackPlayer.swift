@@ -68,6 +68,7 @@ enum MIDIEventOrdering {
         let kind = event.b0 & 0xF0
         if kind == 0x80 || (kind == 0x90 && event.b2 == 0) { return 0 }
         if kind == 0x90 { return 2 }
+        if event.ump?.isNoteAddressed == true && kind != 0xF0 { return 3 }
         return 1
     }
 
@@ -114,7 +115,14 @@ final class MidiPlan {
         var noteStartBeat: Double = 0
         /// MIDI channel 0–15 (the step sequencer's per-step / row / pattern channel; 0 = channel 1).
         var channel: UInt8 = 0
-
+        var umpWord0: UInt32 = 0
+        var umpWord1: UInt32 = 0
+        var group: UInt8 { UInt8((umpWord0 >> 24) & 15) }
+        var address: UInt32 { MIDINoteAddress.packed(port: 0, group: group, status: channel, pitch: pitch) }
+        var midi: AUv3Unit.MIDIEventBytes {
+            if let native = UMPVoice(word0: umpWord0, word1: umpWord1) { return AUv3Unit.MIDIEventBytes(ump: native) }
+            return AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: (velocity > 0 ? 0x90 : 0x80) | channel, b1: pitch, b2: velocity)
+        }
         func plays(on lap: UInt32) -> Bool { every <= 1 || lap % UInt32(every) == UInt32(phase) }
     }
     let events: [Event]
@@ -124,16 +132,38 @@ final class MidiPlan {
         let b0: UInt8, b1: UInt8, b2: UInt8
         /// Index into the chase table (`MidiTrackPlayer.chase`): 0–119 CCs, 120 bend, 121 pressure.
         let slot: UInt8
+        var address: Int = -1
+        var canChase = true
+        var umpWord0: UInt32 = 0
+        var umpWord1: UInt32 = 0
+        var midi: AUv3Unit.MIDIEventBytes {
+            if let native = UMPVoice(word0: umpWord0, word1: umpWord1) { return AUv3Unit.MIDIEventBytes(ump: native) }
+            return AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: b0, b1: b1, b2: b2)
+        }
     }
     let controls: [Control]
-    /// Every chase slot the controls use (the player only chases these on a jump).
-    let controlSlots: [UInt8]
+    /// Main-thread assigned dense chase indices; native lanes are not conflated.
+    let controlSlots: [UInt8]         // compatibility/control diagnostics
+    let channelChaseSlots: [Int]
+    let noteChaseSlots: [Int]
+    static let maximumChaseSlots = 4096
 
     init(events: [Event], controls: [Control] = []) {
         self.events = events.sorted { $0.beat < $1.beat || ($0.beat == $1.beat && $0.velocity < $1.velocity) }
         // Stable: window-end resets added after a window's own controls keep that order.
-        self.controls = controls.enumerated().sorted { $0.element.beat < $1.element.beat || ($0.element.beat == $1.element.beat && $0.offset < $1.offset) }.map(\.element)
+        var addresses: [Int: Int] = [:]
+        self.controls = controls.enumerated().sorted { $0.element.beat < $1.element.beat || ($0.element.beat == $1.element.beat && $0.offset < $1.offset) }.map { pair in
+            var c = pair.element
+            let key = c.address >= 0 ? c.address : Int(c.slot)
+            if !c.canChase { c.address = -1 }
+            else if let existing = addresses[key] { c.address = existing }
+            else if addresses.count < Self.maximumChaseSlots { c.address = addresses.count; addresses[key] = c.address }
+            else { c.address = -1 }
+            return c
+        }
         controlSlots = Array(Set(controls.map(\.slot))).sorted()
+        channelChaseSlots = Array(Set(self.controls.filter { $0.address >= 0 && $0.midi.ump?.isNoteAddressed != true }.map(\.address))).sorted()
+        noteChaseSlots = Array(Set(self.controls.filter { $0.address >= 0 && $0.midi.ump?.isNoteAddressed == true }.map(\.address))).sorted()
     }
 
     static let empty = MidiPlan(events: [])
@@ -151,6 +181,20 @@ final class MidiPlan {
     static func build(regions: [Region], shape: MidiShape = .neutral, follow: ChordFollowMap? = nil) -> MidiPlan {
         var events: [Event] = []
         var controls: [Control] = []
+        struct NativeWindow { let start: Double; let end: Double; let pitch: UInt8; let channel: UInt8 }
+        func expressionKey(_ u: UMPVoice) -> UInt32 { MIDINoteAddress.packed(port: 0, group: u.group, status: u.status, pitch: u.index) }
+        func windowFor(_ time: Double, _ windows: [NativeWindow]) -> NativeWindow? {
+            guard !windows.isEmpty else { return nil }
+            var lo = 0, hi = windows.count
+            while lo < hi {
+                let mid = (lo + hi) / 2
+                if windows[mid].start <= time + 1e-9 { lo = mid + 1 } else { hi = mid }
+            }
+            if lo > 0 && time <= windows[lo - 1].end + 1e-9 { return windows[lo - 1] }
+            // A controller before an attack can set up that note; after the last
+            // attack it still addresses that release tail, not a new chord tone.
+            return lo < windows.count ? windows[lo] : windows.last
+        }
         let delay = shape.delayBeats
         // Beats on a 1e-9 grid: a note cut in two with Scissors ends where the next piece starts,
         // but start + length can land a hair past the cut in floating point. Unrounded, that
@@ -161,10 +205,12 @@ final class MidiPlan {
             // The region's own Quantize / playback rows (Model/RegionQuantize.swift) and Delay.
             let played = MidiNote.performed(r.playbackNotes), regionDelay = r.params.delayBeats
             let period = r.looped ? max(r.loopLengthBeats > 0 ? r.loopLengthBeats : r.lengthBeats, Region.minimumLengthBeats) : .infinity
+            let addressed = r.controls.contains { $0.voice?.isNoteAddressed == true }
             var repetition: UInt = 0
             var repeatStart = 0.0
             while repeatStart < r.lengthBeats {
                 let windowEnd = min(period, r.lengthBeats - repeatStart)     // content beats visible in this repeat
+                var nativeWindows: [UInt32: [NativeWindow]] = [:]
                 for n in played where !n.isMuted {     // a muted note (Ctrl-M in the roll) never plays
                     let s = n.startBeats - r.offsetBeats
                     guard s >= 0, s < windowEnd else { continue }
@@ -180,13 +226,45 @@ final class MidiPlan {
                     let pass = min(max(1, n.repeatPass ?? 1), every) - 1
                     let phase = UInt8((UInt(pass) + UInt(every) - repetition % UInt(every)) % UInt(every))
                     let channel = UInt8(max(0, min(15, Int(n.channel ?? 1) - 1)))
-                    events.append(Event(beat: on, pitch: UInt8(played.pitch), velocity: UInt8(played.velocity), chance: chance, every: every, phase: phase, noteStartBeat: on, channel: channel))
-                    events.append(Event(beat: off, pitch: UInt8(played.pitch), velocity: 0, every: every, phase: phase, noteStartBeat: on, channel: channel))
+                    let pitch = UInt8(played.pitch), velocity = UInt8(played.velocity)
+                    if addressed, let w0 = n.midi2OnWord0, let w1 = n.midi2OnWord1,
+                       let original = UMPVoice(word0: w0, word1: w1), original.isNoteOn {
+                        // Expression was recorded against this raw note identity;
+                        // pitch/channel edits and Chord Follow affect both its attack
+                        // and its expression for the entire note lifetime.
+                        nativeWindows[expressionKey(original), default: []].append(NativeWindow(start: s, end: e, pitch: pitch, channel: channel))
+                    }
+                    var nativeOn = n.recordedVoice?.withPitch(pitch).withChannel(channel)
+                    if let u = nativeOn, velocity != UInt8(max(1, min(127, n.velocity))) {
+                        nativeOn = u.withVelocity(UInt16(clamping: Int(u.velocity16) + (Int(velocity) - n.velocity) * 512))
+                    }
+                    let nativeOff = n.recordedRelease?.withPitch(pitch).withChannel(channel) ?? nativeOn?.noteOff()
+                    events.append(Event(beat: on, pitch: pitch, velocity: velocity, chance: chance, every: every, phase: phase, noteStartBeat: on, channel: channel,
+                                        umpWord0: nativeOn?.word0 ?? 0, umpWord1: nativeOn?.word1 ?? 0))
+                    events.append(Event(beat: off, pitch: pitch, velocity: 0, every: every, phase: phase, noteStartBeat: on, channel: channel,
+                                        umpWord0: nativeOff?.word0 ?? 0, umpWord1: nativeOff?.word1 ?? 0))
+                }
+                if addressed {
+                    for key in Array(nativeWindows.keys) { nativeWindows[key]?.sort { $0.start < $1.start } }
                 }
                 if !r.controls.isEmpty {
                     MidiControls.window(r.controls, offset: r.offsetBeats, windowEnd: windowEnd, base: r.startBeats + repeatStart + regionDelay) { beat, c in
                         let (b0, b1, b2) = c.bytes
-                        controls.append(Control(beat: q(beat), b0: b0, b1: b1, b2: b2, slot: slot(c.controller)))
+                        var native = c.voice
+                        if let u = native, u.isNoteAddressed {
+                            let local = beat - (r.startBeats + repeatStart + regionDelay)
+                            if let windows = nativeWindows[expressionKey(u)], let note = windowFor(local, windows) {
+                                native = u.withPitch(note.pitch).withChannel(note.channel)
+                            } else {
+                                guard let pitch = shape.pitch(Int(u.index)) else { return }
+                                native = u.withPitch(UInt8(follow?.pitch(pitch, at: beat) ?? pitch))
+                            }
+                        }
+                        let bytes = native?.projection ?? (b0, b1, b2)
+                        let address = native.flatMap { $0.isNoteAddressed ? Int($0.word0 & 0x0FFFFFFF) + 1_000_000 : nil } ?? c.addressKey
+                        controls.append(Control(beat: q(beat), b0: bytes.0, b1: bytes.1, b2: bytes.2, slot: slot(c.controller),
+                                                address: address, canChase: c.canChase,
+                                                umpWord0: native?.word0 ?? 0, umpWord1: native?.word1 ?? 0))
                     }
                 }
                 if period == .infinity { break }
@@ -201,7 +279,13 @@ final class MidiPlan {
 /// Fixed-size single-producer / single-consumer ring of beat-stamped MIDI, audio → main
 /// (recording) and main → audio (nothing yet; live keys go through the MIDI input ring).
 final class BeatEventRing {
-    struct Item { var beat: Double = 0; var status: UInt8 = 0; var data1: UInt8 = 0; var data2: UInt8 = 0 }
+    struct Item {
+        var beat: Double = 0; var status: UInt8 = 0; var data1: UInt8 = 0; var data2: UInt8 = 0
+        var port: UInt8 = 0; var umpWord0: UInt32 = 0; var umpWord1: UInt32 = 0
+        var sourceKey: UInt32 = 0
+        var voice: UMPVoice? { UMPVoice(word0: umpWord0, word1: umpWord1) }
+        var noteKey: UInt32 { sourceKey != 0 ? sourceKey : MIDINoteAddress.packed(port: port, group: voice?.group ?? 0, status: status, pitch: data1) }
+    }
     private var items: [Item]
     private var head = 0, tail = 0
     private let capacity: Int
@@ -213,11 +297,13 @@ final class BeatEventRing {
     }
 
     /// Audio thread: try-lock, drop on contention or full (recording never blocks audio).
-    @inline(__always) func push(beat: Double, status: UInt8, data1: UInt8, data2: UInt8) {
+    @inline(__always) func push(beat: Double, status: UInt8, data1: UInt8, data2: UInt8,
+                                port: UInt8 = 0, umpWord0: UInt32 = 0, umpWord1: UInt32 = 0, sourceKey: UInt32 = 0) {
         guard lock.tryLock() else { return }
         let next = (tail + 1) % capacity
         if next != head {
-            items[tail] = Item(beat: beat, status: status, data1: data1, data2: data2)
+            items[tail] = Item(beat: beat, status: status, data1: data1, data2: data2, port: port,
+                               umpWord0: umpWord0, umpWord1: umpWord1, sourceKey: sourceKey)
             tail = next
         }
         lock.unlock()
@@ -382,7 +468,8 @@ final class MidiTrackPlayer {
     private var planBendOff = false
     private var planPressureOn = false
     /// Chase scratch: which slots were found walking back from the playhead (never reallocated).
-    private var chaseFound = [Bool](repeating: false, count: 122)
+    private var chaseFound = [Bool](repeating: false, count: MidiPlan.maximumChaseSlots)
+    private let nativeResets = MIDIActiveTable(capacity: MIDIActiveTable.liveCapacity)
     private var lastPlan: ObjectIdentifier? = nil
     /// The frame where the previous block ended (Int64.min = none). Continuity is checked in
     /// whole frames: the old beat comparison failed on rounding in about a third of all
@@ -399,24 +486,11 @@ final class MidiTrackPlayer {
     /// too). Locates, starts and cycle wraps change the run or the lap and always seek.
     static let jumpToleranceFrames: Int64 = 64
     private var wasPlaying = false
-    /// Notes the plan has sounding (so stop / seek can release them).
-    private var planSounding = [UInt8](repeating: 0, count: 128)
-    private var planSoundingStart = [Double](repeating: -.infinity, count: 128)
-    /// Per pitch: the MIDI channel its sounding plan note went out on (its note-off goes there too).
-    private var planChannel = [UInt8](repeating: 0, count: 128)
-    /// CHANCE: note-ons the roll skipped, per pitch (their note-offs are skipped too), and the roll.
-    private var chanceSkipped = [UInt8](repeating: 0, count: 128)
+    /// Sparse, fixed-size note state keyed by full MIDI address.
+    private let planHeld = MIDIActiveTable()
+    private let liveHeld = MIDIActiveTable(capacity: MIDIActiveTable.liveCapacity)
     private var chanceState: UInt64 = 0x2545_F491_4F6C_DD1D
-    /// Live notes sounding, keyed by the pitch the player pressed → pitch after Scale Lock.
-    /// -1 = not held; `rejected` = held but dropped by Scale Lock (its note-off is dropped too).
-    private var liveMap = [Int16](repeating: -1, count: 128)
     private static let rejected: Int16 = -2
-    /// The channel (0–15) each held live key came in on: its note and its release keep it, so a
-    /// multitimbral instrument (or a track taking this one's MIDI) gets them on the right part.
-    private var liveChannel = [UInt8](repeating: 0, count: 128)
-    /// The pitch each held live key sounds after the track's shape (-1 = a limit kept it out):
-    /// its release and key pressure go to that pitch, while the take keeps what was played.
-    private var liveOut = [Int16](repeating: -1, count: 128)
     /// The last live key pressed (-1 = none yet): Scale Lock's tie rule follows the melody's direction.
     private var lastPressed = -1
     /// Piano roll auditions for this track (see `AuditionRing`) and the pitches they hold.
@@ -436,12 +510,11 @@ final class MidiTrackPlayer {
     private var previewHeld = [Int16](repeating: -1, count: 128)
     /// Label Punch: pitches (after Scale Lock) whose recorded note-on is still waiting for its
     /// note-off. Only these get one, and punch out ends whatever is still held.
-    private var punchHeld = [Bool](repeating: false, count: 128)
-    private var punchHeldCount = 0
+    private let punchHeld = MIDIActiveTable(capacity: MIDIActiveTable.liveCapacity)
 
     /// A live key other than `except` is sounding this pitch (Scale Lock's "taken" side).
     @inline(__always) private func liveSounding(_ pitch: Int, except: Int) -> Bool {
-        for k in 0..<128 where k != except && Int(liveMap[k]) == pitch { return true }
+        for k in liveHeld.entries.indices where k != except && liveHeld.contains(k) && Int(liveHeld.entries[k].mapped) == pitch { return true }
         return false
     }
 
@@ -456,16 +529,23 @@ final class MidiTrackPlayer {
         n += 1
     }
 
+    @inline(__always) private func emit(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int,
+                                        frame: Int, event: AUv3Unit.MIDIEventBytes) {
+        guard n < capacity else { return }
+        var e = event; e.sampleOffset = Int32(frame); out[n] = e; n += 1
+    }
+
     /// Audio thread. One block: live input in, live events + plan events out (live events carry
     /// their own offsets; plan events are placed by beat). The live input is recorded as played
     /// (after Scale Lock): the track records at its input.
     @inline(__always)
     func process(frames: Int, host: HostTiming, plan: MidiPlan,
                  incoming: UnsafePointer<AUv3Unit.MIDIEventBytes>, incomingCount: Int,
-                 out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int, fromTrack: Bool = false, record: Bool = true) -> Int {
+                 out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int, fromTrack: Bool = false, record: Bool = true,
+                 sharedChase: MIDIActiveTable? = nil) -> Int {
         let n = playLive(frames: frames, host: host, incoming: incoming, incomingCount: incomingCount,
                          out: out, capacity: capacity, fromTrack: fromTrack, record: record)
-        let count = playPlan(frames: frames, host: host, plan: plan, out: out, from: n, capacity: capacity)
+        let count = playPlan(frames: frames, host: host, plan: plan, out: out, from: n, capacity: capacity, sharedChase: sharedChase)
         MIDIEventOrdering.order(out, count: count)
         return count
     }
@@ -500,68 +580,77 @@ final class MidiTrackPlayer {
             if !fromTrack && !inputFilter.accepts(port: e.port, status: e.b0) { continue }
             let kind = e.b0 & 0xF0
             let frame = Int(e.sampleOffset)
+            let key = e.noteAddress.packed
             switch kind {
             case 0x90 where e.b2 > 0:
                 let pressed = Int(e.b1)
-                if liveMap[pressed] >= 0 && liveOut[pressed] >= 0 {       // retrigger: release the old one first
-                    emit(out, &n, capacity: capacity, frame: frame, 0x80 | liveChannel[pressed], UInt8(liveOut[pressed]), 0)
+                guard let slot = liveHeld.acquire(key) else { continue }
+                if liveHeld.entries[slot].mapped >= 0 {
+                    let previous = liveHeld.entries[slot]
+                    if previous.output >= 0 {
+                        emit(out, &n, capacity: capacity, frame: frame, event: previous.event.releaseEvent())
+                    }
+                    if record {
+                        captureEvent(e.remappedPitch(UInt8(previous.mapped)).releaseEvent(), sourceKey: key,
+                                     frame: frame, host: captureHost, framesPerBeat: fpb)
+                    }
                 }
-                // Record the matching release at the retrigger frame. Otherwise the main-thread
-                // take dictionary overwrites this pitch's first onset and the old note vanishes.
-                if record && liveMap[pressed] >= 0 {
-                    capture(0x80, UInt8(liveMap[pressed]), 0, frame: frame, host: captureHost, framesPerBeat: fpb)
-                }
-                // Scale Lock fits the note like Fit to Scale: a tie goes to the side not already
-                // sounding, then the melody's direction from the last key, then down.
                 let previous = lastPressed >= 0 ? lastPressed : nil
                 lastPressed = pressed
-                // Chord strips have already chosen their exact pitches, including borrowed
-                // and altered tones. Scale Lock/Map to Whites must not collapse the voicing.
                 let mapped: Int? = !fromTrack && e.port == MIDIPortIDs.chordSurface
                     ? pressed
                     : MusicScale.liveNote(pressed, mask: scaleMask, root: scaleRoot,
                                           mapToWhites: whites, rejectOut: rejectOut,
-                                          previous: previous, sounding: { p in liveSounding(p, except: pressed) })
+                                          previous: previous, sounding: { p in liveSounding(p, except: slot) })
                 guard let sounded = mapped else {
-                    liveMap[pressed] = MidiTrackPlayer.rejected
+                    liveHeld.entries[slot].mapped = Self.rejected
+                    liveHeld.entries[slot].output = -1
                     continue
                 }
-                liveMap[pressed] = Int16(sounded)
-                liveChannel[pressed] = e.b0 & 0x0F
+                liveHeld.entries[slot].mapped = Int16(sounded)
                 if let played = shape.note(pitch: sounded, velocity: Int(e.b2)) {
-                    liveOut[pressed] = Int16(played.pitch)
-                    emit(out, &n, capacity: capacity, frame: frame, 0x90 | liveChannel[pressed], UInt8(played.pitch), UInt8(played.velocity))
+                    let shaped = e.remappedPitch(UInt8(played.pitch), velocity: UInt8(played.velocity))
+                    liveHeld.entries[slot].output = Int16(played.pitch)
+                    liveHeld.entries[slot].event = shaped
+                    emit(out, &n, capacity: capacity, frame: frame, event: shaped)
                 } else {
-                    liveOut[pressed] = -1
+                    liveHeld.entries[slot].output = -1
                 }
-                if record { capture(0x90, UInt8(sounded), e.b2, frame: frame, host: captureHost, framesPerBeat: fpb) }
+                if record { captureEvent(e.remappedPitch(UInt8(sounded)), sourceKey: key, frame: frame, host: captureHost, framesPerBeat: fpb) }
             case 0x80, 0x90:
-                let pressed = Int(e.b1)
-                if liveMap[pressed] == MidiTrackPlayer.rejected { liveMap[pressed] = -1; continue }
-                let held = liveMap[pressed] >= 0
-                let sounded = held ? Int(liveMap[pressed]) : pressed
-                let channel = held ? liveChannel[pressed] : e.b0 & 0x0F
-                // A held key releases the pitch it sounded; a stray note-off goes through as shaped.
-                let outPitch = held ? Int(liveOut[pressed]) : (shape.pitch(pressed) ?? -1)
-                liveMap[pressed] = -1
-                liveOut[pressed] = -1
-                if outPitch >= 0 { emit(out, &n, capacity: capacity, frame: frame, 0x80 | channel, UInt8(outPitch), 0) }
-                if record { capture(0x80, UInt8(sounded), 0, frame: frame, host: captureHost, framesPerBeat: fpb) }
-            case 0xA0:                           // key pressure follows the key's note; none for a rejected key
-                let held = liveMap[Int(e.b1)]
-                if held == MidiTrackPlayer.rejected { continue }
-                if held >= 0 {
-                    if liveOut[Int(e.b1)] >= 0 { emit(out, &n, capacity: capacity, frame: frame, e.b0, UInt8(liveOut[Int(e.b1)]), e.b2) }
+                let slot = liveHeld.find(key)
+                if let slot, liveHeld.entries[slot].mapped == Self.rejected {
+                    liveHeld.remove(slot); continue
+                }
+                let entry = slot.map { liveHeld.entries[$0] }
+                let sounded = entry.map { Int($0.mapped) } ?? Int(e.b1)
+                let outPitch = entry.map { Int($0.output) } ?? (shape.pitch(Int(e.b1)) ?? -1)
+                if let slot { liveHeld.remove(slot) }
+                // MIDI 2 note-off retains its original release velocity and attribute.
+                var off = e
+                if kind == 0x90 { off = e.releaseEvent() }
+                if outPitch >= 0 { emit(out, &n, capacity: capacity, frame: frame, event: off.remappedPitch(UInt8(outPitch))) }
+                if record, sounded >= 0 { captureEvent(off.remappedPitch(UInt8(sounded)), sourceKey: key, frame: frame, host: captureHost, framesPerBeat: fpb) }
+            case 0xA0, 0x00, 0x10, 0x60, 0xF0:
+                guard kind == 0xA0 || e.ump?.isNoteAddressed == true else { continue }
+                // Native per-note controllers follow exactly the same mapped note as
+                // the corresponding attack, not another channel's same pitch.
+                if let slot = liveHeld.find(key) {
+                    let entry = liveHeld.entries[slot]
+                    if entry.mapped == Self.rejected { continue }
+                    if entry.output >= 0 { emit(out, &n, capacity: capacity, frame: frame, event: e.remappedPitch(UInt8(entry.output))) }
+                    if record, entry.mapped >= 0, e.ump != nil { captureEvent(e.remappedPitch(UInt8(entry.mapped)), sourceKey: key, frame: frame, host: captureHost, framesPerBeat: fpb) }
                 } else {
-                    emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)
+                    if let p = shape.pitch(Int(e.b1)) { emit(out, &n, capacity: capacity, frame: frame, event: e.remappedPitch(UInt8(p))) }
+                    if record, e.ump != nil { captureEvent(e, sourceKey: key, frame: frame, host: captureHost, framesPerBeat: fpb) }
                 }
             case 0xB0 where e.b1 == 123 || e.b1 == 120:
-                if record { capture(e.b0, e.b1, e.b2, frame: frame, host: captureHost, framesPerBeat: fpb) }
-                releaseLive(out, &n, capacity: capacity, frame: frame)
-                emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)
+                if record { captureEvent(e, sourceKey: key, frame: frame, host: captureHost, framesPerBeat: fpb) }
+                releaseLive(out, &n, capacity: capacity, frame: frame, matching: e.ump != nil ? e.noteAddress : nil)
+                emit(out, &n, capacity: capacity, frame: frame, event: e)
             default:
-                emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)   // CC, bend, pressure pass through
-                if record { capture(e.b0, e.b1, e.b2, frame: frame, host: captureHost, framesPerBeat: fpb) }
+                emit(out, &n, capacity: capacity, frame: frame, event: e)
+                if record { captureEvent(e, sourceKey: key, frame: frame, host: captureHost, framesPerBeat: fpb) }
             }
         }
         if record { closePunch(frames: frames, host: host, framesPerBeat: fpb) }
@@ -576,12 +665,10 @@ final class MidiTrackPlayer {
         var captureHost = host
         if fromTrack { captureHost.midiInputShiftBeats = 0 }
         for i in 0..<count {
-            let e = events[i]
+            var e = events[i]
             guard e.length > 0 else { continue }
-            let kind = e.b0 & 0xF0
-            if kind == 0x90 && e.b2 > 0 { capture(0x90, e.b1, e.b2, frame: Int(e.sampleOffset), host: captureHost, framesPerBeat: fpb) }
-            else if kind == 0x80 || kind == 0x90 { capture(0x80, e.b1, 0, frame: Int(e.sampleOffset), host: captureHost, framesPerBeat: fpb) }
-            else if kind != 0xA0 { capture(e.b0, e.b1, e.b2, frame: Int(e.sampleOffset), host: captureHost, framesPerBeat: fpb) }
+            if e.b0 & 0xF0 == 0x90 && e.b2 == 0 { e = e.releaseEvent() }
+            captureEvent(e, sourceKey: e.noteAddress.packed, frame: Int(e.sampleOffset), host: captureHost, framesPerBeat: fpb)
         }
         closePunch(frames: frames, host: host, framesPerBeat: fpb)
     }
@@ -589,61 +676,47 @@ final class MidiTrackPlayer {
     /// Audio thread. One live event at `frame` of this block into the take (while recording) or
     /// Flashback Capture (while not): a note-on, a note-off (0x80) or a controller.
     @inline(__always)
-    private func capture(_ status: UInt8, _ d1: UInt8, _ d2: UInt8, frame: Int, host: HostTiming, framesPerBeat: Double) {
+    private func captureEvent(_ e: AUv3Unit.MIDIEventBytes, sourceKey: UInt32, frame: Int, host: HostTiming, framesPerBeat: Double) {
         let at = host.beat + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0)
             - host.liveShiftBeats - (host.playing ? host.midiInputShiftBeats : 0)
-        let kind = status & 0xF0
-        if kind == 0x90 {
-            // Notes played up to one beat early (a hair before the downbeat at the end of the
-            // count-in) are kept and placed on the first beat; earlier count-in
-            // playing is not recorded.
+        let kind = e.b0 & 0xF0
+        let u = e.ump != nil ? e.nativeVoice : nil
+        let w0 = u?.word0 ?? 0, w1 = u?.word1 ?? 0
+        @inline(__always) func store(_ beat: Double) {
+            recordRing.push(beat: beat, status: e.b0, data1: e.b1, data2: e.b2, port: e.port,
+                            umpWord0: w0, umpWord1: w1, sourceKey: sourceKey)
+        }
+        @inline(__always) func remember(_ beat: Double) {
+            flashback.push(beat: beat, clock: host.clock + Int64(frame), run: host.run, lap: host.lap, playing: host.playing,
+                           status: e.b0, pitch: e.b1, velocity: e.b2, port: e.port,
+                           umpWord0: w0, umpWord1: w1, sourceKey: sourceKey)
+        }
+        if kind == 0x90 && e.b2 > 0 {
             if host.recording && host.playing && host.punchInBeat.isFinite {
-                // Label Punch: only notes that start between the punch locators are kept.
-                if PunchRange.contains(at, punchIn: host.punchInBeat, punchOut: host.punchOutBeat) && at >= host.recordFromBeat {
-                    recordRing.push(beat: at, status: 0x90, data1: d1, data2: d2)
-                    if !punchHeld[Int(d1)] { punchHeld[Int(d1)] = true; punchHeldCount += 1 }
+                if PunchRange.contains(at, punchIn: host.punchInBeat, punchOut: host.punchOutBeat) && at >= host.recordFromBeat,
+                   let slot = punchHeld.acquire(sourceKey) {
+                    punchHeld.entries[slot].event = e
+                    store(at)
                 }
             } else if host.recording && host.playing && at >= host.recordFromBeat - 1 {
-                recordRing.push(beat: max(at, host.recordFromBeat), status: 0x90, data1: d1, data2: d2)
-            } else if !host.recording {      // a take's count-in is neither recorded nor kept
-                flashback.push(beat: at, clock: host.clock + Int64(frame), run: host.run, lap: host.lap, playing: host.playing,
-                               status: 0x90, pitch: d1, velocity: d2)
-            }
+                store(max(at, host.recordFromBeat))
+            } else if !host.recording { remember(at) }
         } else if kind == 0x80 {
             if host.punchInBeat.isFinite {
-                // Label Punch: a kept note ends here, or at punch out if that came first.
-                if punchHeld[Int(d1)] {
-                    punchHeld[Int(d1)] = false; punchHeldCount -= 1
-                    recordRing.push(beat: min(at, host.punchOutBeat), status: 0x80, data1: d1, data2: 0)
+                if let slot = punchHeld.find(sourceKey) {
+                    punchHeld.remove(slot); store(min(at, host.punchOutBeat))
                 }
-            } else if host.recording && host.playing {
-                recordRing.push(beat: max(at, host.recordFromBeat), status: 0x80, data1: d1, data2: 0)
-            }
-            // Flashback gets every note-off (one it never saw the note-on of is ignored there).
-            flashback.push(beat: at, clock: host.clock + Int64(frame), run: host.run, lap: host.lap, playing: host.playing,
-                           status: 0x80, pitch: d1, velocity: 0)
-        } else if kind == 0xB0 && (d1 == 123 || d1 == 120) {
-            flashback.push(beat: host.beat, clock: host.clock + Int64(frame), run: host.run, lap: host.lap, playing: host.playing,
-                           status: status, pitch: d1, velocity: d2)
+            } else if host.recording && host.playing { store(max(at, host.recordFromBeat)) }
+            remember(at)
+        } else if kind == 0xB0 && (e.b1 == 123 || e.b1 == 120) {
+            remember(host.beat)
         } else {
-            // Recorded too (Model/MidiControls.swift): the pedal, wheels and bend go into the take.
-            // Moves during the count-in are kept at the take's first beat (the last one wins),
-            // so a pedal held down before the downbeat is down in the recording.
-            guard MidiControl.from(status: status, data1: d1, data2: d2, beat: 0) != nil else { return }
-            // Flashback Capture keeps controller moves too (pedal, wheels, any CC), playing or stopped.
-            if !host.recording {
-                flashback.push(beat: at, clock: host.clock + Int64(frame), run: host.run, lap: host.lap, playing: host.playing,
-                               status: status, pitch: d1, velocity: d2)
-                return
-            }
+            guard u != nil || MidiControl.from(status: e.b0, data1: e.b1, data2: e.b2, beat: 0) != nil else { return }
+            if !host.recording { remember(at); return }
             guard host.playing else { return }
             if host.punchInBeat.isFinite {
-                if PunchRange.contains(at, punchIn: host.punchInBeat, punchOut: host.punchOutBeat) && at >= host.recordFromBeat {
-                    recordRing.push(beat: at, status: status, data1: d1, data2: d2)
-                }
-            } else {
-                recordRing.push(beat: max(at, host.recordFromBeat), status: status, data1: d1, data2: d2)
-            }
+                if PunchRange.contains(at, punchIn: host.punchInBeat, punchOut: host.punchOutBeat) && at >= host.recordFromBeat { store(at) }
+            } else { store(max(at, host.recordFromBeat)) }
         }
     }
 
@@ -656,17 +729,18 @@ final class MidiTrackPlayer {
         guard host.recording, host.playing, pitch < 128 else { return }
         let fpb = MidiTrackPlayer.framesPerBeat(host)
         let at = host.beat + (fpb > 0 ? Double(frame) / fpb : 0)
-        let p = Int(pitch)
+        let key = MIDINoteAddress.packed(port: 0, group: 0, status: status, pitch: pitch)
         if status & 0xF0 == 0x90 && velocity > 0 {
             guard at >= host.recordFromBeat - 1e-9 else { return }
             if host.punchInBeat.isFinite {
                 guard PunchRange.contains(at, punchIn: host.punchInBeat, punchOut: host.punchOutBeat) else { return }
-                if !punchHeld[p] { punchHeld[p] = true; punchHeldCount += 1 }
+                guard let slot = punchHeld.acquire(key) else { return }
+                punchHeld.entries[slot].event = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: status, b1: pitch, b2: velocity)
             }
             recordRing.push(beat: at, status: 0x90, data1: pitch, data2: velocity)
         } else if host.punchInBeat.isFinite {
-            if punchHeld[p] {
-                punchHeld[p] = false; punchHeldCount -= 1
+            if let slot = punchHeld.find(key) {
+                punchHeld.remove(slot)
                 recordRing.push(beat: min(at, host.punchOutBeat), status: 0x80, data1: pitch, data2: 0)
             }
         } else {
@@ -682,16 +756,17 @@ final class MidiTrackPlayer {
     /// Label Punch: notes still held when the playhead reaches punch out (or leaves the range
     /// by a cycle wrap or a locate) end at punch out; the key can stay down, the take is over.
     @inline(__always) private func closePunch(frames: Int, host: HostTiming, framesPerBeat: Double) {
-        guard punchHeldCount > 0 else { return }
+        guard punchHeld.active > 0 else { return }
         let b0 = host.beat
         let b1 = framesPerBeat > 0 ? b0 + Double(frames) / framesPerBeat : b0
         let push = host.recording && host.punchInBeat.isFinite
         if !push || b1 > host.punchOutBeat || b0 < host.punchInBeat {
-            for p in 0..<128 where punchHeld[p] {
-                punchHeld[p] = false
-                if push { recordRing.push(beat: host.punchOutBeat, status: 0x80, data1: UInt8(p), data2: 0) }
+            for i in punchHeld.entries.indices where punchHeld.contains(i) {
+                let entry = punchHeld.entries[i], off = entry.event.releaseEvent()
+                if push { recordRing.push(beat: host.punchOutBeat, status: off.b0, data1: off.b1, data2: off.b2,
+                                          port: off.port, umpWord0: off.umpWord0, umpWord1: off.umpWord1, sourceKey: entry.key) }
             }
-            punchHeldCount = 0
+            punchHeld.clear()
         }
     }
 
@@ -702,8 +777,9 @@ final class MidiTrackPlayer {
     /// `regionPort`, so a MIDI FX can tell written notes from keys being played (the ARP latches
     /// only played keys: a region's notes end when they end).
     func playPlan(frames: Int, host: HostTiming, plan: MidiPlan,
-                  out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, from: Int, capacity: Int) -> Int {
-        let n = planEvents(frames: frames, host: host, plan: plan, out: out, from: from, capacity: capacity)
+                  out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, from: Int, capacity: Int, sharedChase: MIDIActiveTable? = nil) -> Int {
+        let n = planEvents(frames: frames, host: host, plan: plan, out: out, from: from, capacity: capacity,
+                           chaseScratch: sharedChase ?? localChaseScratch)
         for i in from..<max(from, n) { out[i].port = MidiTrackPlayer.regionPort }
         return n
     }
@@ -711,7 +787,7 @@ final class MidiTrackPlayer {
     static let regionPort: UInt8 = 0xFF
 
     private func planEvents(frames: Int, host: HostTiming, plan: MidiPlan,
-                            out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, from: Int, capacity: Int) -> Int {
+                            out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, from: Int, capacity: Int, chaseScratch: MIDIActiveTable?) -> Int {
         var n = from
         let framesPerBeat = MidiTrackPlayer.framesPerBeat(host)
         let b0 = host.beat
@@ -754,13 +830,16 @@ final class MidiTrackPlayer {
             releasePlan(out, &n, capacity: capacity, frame: 0, reset: !shape.noReset)
             cursor = MidiTrackPlayer.firstIndex(in: plan.events, atOrAfterFrame: host.frame, framesPerBeat: framesPerBeat)
             controlCursor = MidiTrackPlayer.firstControl(in: plan.controls, atOrAfterFrame: host.frame, framesPerBeat: framesPerBeat)
-            chaseControls(plan, out, &n, capacity: capacity)
-            if chaseNotes {
-                chaseHeldNotes(plan.events, at: b0, lap: host.lap, out, &n, capacity: capacity)
-            } else {
-                pickUpEarlyNotes(plan.events, before: b0, framesPerBeat: framesPerBeat, sampleRate: host.sampleRate,
-                                 out, &n, capacity: capacity)
+            chaseControls(plan, out, &n, capacity: capacity, perNote: false)
+            if let chaseScratch {
+                if chaseNotes {
+                    chaseHeldNotes(plan.events, at: b0, lap: host.lap, out, &n, capacity: capacity, chaseScratch: chaseScratch)
+                } else {
+                    pickUpEarlyNotes(plan.events, before: b0, framesPerBeat: framesPerBeat, sampleRate: host.sampleRate,
+                                     out, &n, capacity: capacity, chaseScratch: chaseScratch)
+                }
             }
+            chaseControls(plan, out, &n, capacity: capacity, perNote: true)
         } else if ObjectIdentifier(plan) != lastPlan {
             // A new plan (a note was just recorded, or the region was edited) while playing: find
             // our place in it by its exact song frame. Keeping the old index replayed notes already played — a
@@ -770,7 +849,8 @@ final class MidiTrackPlayer {
             // A note taken out of the clip while it sounds (a step cleared in a sequencer, a note
             // deleted in the piano roll) stops now (Nov 6): its note-off left with it, so
             // it used to ring until the next stop.
-            releaseDropped(plan.events, upTo: cursor, out, &n, capacity: capacity)
+            if let chaseScratch { releaseDropped(plan.events, upTo: cursor, out, &n, capacity: capacity, chaseScratch: chaseScratch) }
+            else { releasePlan(out, &n, capacity: capacity, frame: 0, reset: !shape.noReset) }
         }
         lastPlan = ObjectIdentifier(plan)
         wasPlaying = true
@@ -799,39 +879,34 @@ final class MidiTrackPlayer {
             if at >= end { break }
             let frame = max(0, min(frames - 1, Int(at - host.frame)))
             if !ev.plays(on: host.lap) { cursor += 1; continue }
-            if ev.velocity > 0 && ev.chance < 100 {
-                // CHANCE: roll for this pass (xorshift, no allocation). A skipped note's note-off goes too.
-                chanceState ^= chanceState << 13
-                chanceState ^= chanceState >> 7
-                chanceState ^= chanceState << 17
-                if UInt8(chanceState % 100) >= ev.chance {
-                    chanceSkipped[Int(ev.pitch)] &+= 1
-                    cursor += 1
-                    continue
-                }
-            } else if ev.velocity == 0 && chanceSkipped[Int(ev.pitch)] > 0 {
-                chanceSkipped[Int(ev.pitch)] -= 1
-                cursor += 1
-                continue
-            }
+            let key = ev.address
             if ev.velocity > 0 {
-                if planSounding[Int(ev.pitch)] > 0 {
-                    // Same pitch still ringing: retrigger the attack, but keep the older
-                    // note in the count. A shorter stacked note must not erase it.
-                    emit(out, &n, capacity: capacity, frame: frame, 0x80 | planChannel[Int(ev.pitch)], ev.pitch, 0)
+                guard let slot = planHeld.acquire(key) else { cursor += 1; continue }
+                if ev.chance < 100 {
+                    chanceState ^= chanceState << 13
+                    chanceState ^= chanceState >> 7
+                    chanceState ^= chanceState << 17
+                    if UInt8(chanceState % 100) >= ev.chance {
+                        if planHeld.entries[slot].skipped < .max { planHeld.entries[slot].skipped += 1 }
+                        cursor += 1; continue
+                    }
                 }
-                emit(out, &n, capacity: capacity, frame: frame, 0x90 | ev.channel, ev.pitch, ev.velocity)
-                planChannel[Int(ev.pitch)] = ev.channel
-                planSounding[Int(ev.pitch)] += 1
-                planSoundingStart[Int(ev.pitch)] = ev.beat
-            } else if planSounding[Int(ev.pitch)] > 0 {
-                // One voice of this pitch ended. Silence it only when none remain, so a
-                // short note stacked on a longer one does not cut the longer one off.
-                planSounding[Int(ev.pitch)] -= 1
-                if planSounding[Int(ev.pitch)] == 0 {
-                    emit(out, &n, capacity: capacity, frame: frame, 0x80 | planChannel[Int(ev.pitch)], ev.pitch, 0)
-                    planSoundingStart[Int(ev.pitch)] = -.infinity
+                if planHeld.entries[slot].count > 0 {
+                    emit(out, &n, capacity: capacity, frame: frame, event: planHeld.entries[slot].event.releaseEvent())
                 }
+                emit(out, &n, capacity: capacity, frame: frame, event: ev.midi)
+                planHeld.entries[slot].event = ev.midi
+                if planHeld.entries[slot].count < .max { planHeld.entries[slot].count += 1 }
+                planHeld.entries[slot].start = ev.beat
+            } else if let slot = planHeld.find(key) {
+                if planHeld.entries[slot].skipped > 0 { planHeld.entries[slot].skipped -= 1 }
+                else if planHeld.entries[slot].count > 0 {
+                    planHeld.entries[slot].count -= 1
+                    if planHeld.entries[slot].count == 0 {
+                        emit(out, &n, capacity: capacity, frame: frame, event: ev.midi)
+                    }
+                }
+                if planHeld.entries[slot].count == 0 && planHeld.entries[slot].skipped == 0 { planHeld.remove(slot) }
             }
             cursor += 1
         }
@@ -854,133 +929,129 @@ final class MidiTrackPlayer {
     /// started earlier than that is not picked up.
     static let earlyNoteSeconds = 0.05
 
-    /// Per pitch: notes the pick-up window left on, and the velocity of the last one.
-    private var pickupOn = [Int16](repeating: 0, count: 128)
-    private var pickupVelocity = [UInt8](repeating: 0, count: 128)
-    /// Chase Notes scratch (never reallocated): overlapping notes still held at a jump.
-    private var chaseOn = [Int16](repeating: 0, count: 128)
-    private var chaseVelocity = [UInt8](repeating: 0, count: 128)
-    private var chaseStart = [Double](repeating: 0, count: 128)
+    /// Scratch is reused for chase / early pickup / plan replacement, never allocated in render.
+    private let localChaseScratch: MIDIActiveTable?
+    // The actual audio graph supplies one table per rendering thread. Standalone
+    // players/tests keep their own; either path is allocated before rendering.
+    init(usesSharedChase: Bool = false) { localChaseScratch = usesSharedChase ? nil : MIDIActiveTable() }
+    var noteStateBytes: Int { planHeld.reservedBytes + liveHeld.reservedBytes + punchHeld.reservedBytes + nativeResets.reservedBytes + (localChaseScratch?.reservedBytes ?? 0) }
 
-    /// Audio thread, on a jump only. Notes that start within `earlyNoteSeconds` before `beat` and
-    /// are still held at `beat` sound at frame 0; their note-offs come later in the plan and are
-    /// played as usual (the cursor is already past their note-ons).
+    @inline(__always) private func countNote(_ ev: MidiPlan.Event, in table: MIDIActiveTable) {
+        if ev.velocity > 0 {
+            guard let slot = table.acquire(ev.address) else { return }
+            if table.entries[slot].count < .max { table.entries[slot].count += 1 }
+            table.entries[slot].event = ev.midi; table.entries[slot].start = ev.beat
+        } else if let slot = table.find(ev.address), table.entries[slot].count > 0 {
+            table.entries[slot].count -= 1
+            if table.entries[slot].count == 0 { table.remove(slot) }
+        }
+    }
+
+    @inline(__always) private func deliverChased(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>,
+                                                _ n: inout Int, capacity: Int, chaseScratch: MIDIActiveTable) {
+        for i in chaseScratch.entries.indices where chaseScratch.contains(i) && chaseScratch.entries[i].count > 0 {
+            let entry = chaseScratch.entries[i]
+            guard let slot = planHeld.acquire(entry.key) else { continue }
+            planHeld.copyValue(entry, at: slot)
+            emit(out, &n, capacity: capacity, frame: 0, event: entry.event)
+        }
+        chaseScratch.clear()
+    }
+
+    /// Notes starting a fraction early may be picked up on a jump.
     @inline(__always) private func pickUpEarlyNotes(_ events: [MidiPlan.Event], before beat: Double, framesPerBeat: Double,
                                                     sampleRate: Double, _ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>,
-                                                    _ n: inout Int, capacity: Int) {
+                                                    _ n: inout Int, capacity: Int, chaseScratch: MIDIActiveTable) {
         guard framesPerBeat > 0, cursor > 0 else { return }
-        let windowStart = beat - MidiTrackPlayer.earlyNoteSeconds * sampleRate / framesPerBeat
+        let windowStart = beat - Self.earlyNoteSeconds * sampleRate / framesPerBeat
         var first = cursor
         while first > 0 && events[first - 1].beat >= windowStart { first -= 1 }
         guard first < cursor else { return }
-        for i in first..<cursor {
-            let ev = events[i]
-            let p = Int(ev.pitch)
-            if ev.velocity > 0 {
-                pickupOn[p] += 1
-                pickupVelocity[p] = ev.velocity
-            } else if pickupOn[p] > 0 {
-                pickupOn[p] -= 1
-            }
-        }
-        // A note that ends exactly on the jump point is over: no blip at frame 0.
+        chaseScratch.clear()
+        for i in first..<cursor { countNote(events[i], in: chaseScratch) }
         var j = cursor
         while j < events.count && events[j].beat <= beat {
-            if events[j].velocity == 0 && pickupOn[Int(events[j].pitch)] > 0 { pickupOn[Int(events[j].pitch)] -= 1 }
+            if events[j].velocity == 0 { countNote(events[j], in: chaseScratch) }
             j += 1
         }
-        for i in first..<cursor {
-            let p = Int(events[i].pitch)
-            guard pickupOn[p] > 0 else { continue }
-            planChannel[p] = events[i].channel
-            emit(out, &n, capacity: capacity, frame: 0, 0x90 | planChannel[p], UInt8(p), pickupVelocity[p])
-            planSounding[p] += 1
-            planSoundingStart[p] = events[i].beat
-            pickupOn[p] = 0
-        }
-        for i in first..<cursor { pickupOn[Int(events[i].pitch)] = 0 }
+        deliverChased(out, &n, capacity: capacity, chaseScratch: chaseScratch)
     }
 
-    /// Audio thread, on a jump, when Chase Notes is on. Every note that started before `beat`
-    /// and is still held there plays at frame 0. `planSounding` keeps how many overlapping
-    /// notes of that pitch are held, so a later short note-off cannot silence a longer one.
-    /// A note-off that lands exactly on `beat` is already over: it is consumed here, so it
-    /// does not blip on for one sample and then cut a note that is still held.
+    /// A locate chases the last attack for each group/channel/pitch and its full
+    /// native velocity/attribute, including overlapping notes on different channels.
     @inline(__always) private func chaseHeldNotes(_ events: [MidiPlan.Event], at beat: Double, lap: UInt32,
                                                   _ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>,
-                                                  _ n: inout Int, capacity: Int) {
-        for p in 0..<128 { chaseOn[p] = 0 }
-        let upTo = min(cursor, events.count)
-        for i in 0..<upTo {
-            let ev = events[i]
-            guard ev.plays(on: lap) else { continue }
-            let p = Int(ev.pitch)
-            if ev.velocity > 0 {
-                chaseOn[p] += 1
-                chaseVelocity[p] = ev.velocity
-                planChannel[p] = ev.channel
-                chaseStart[p] = ev.beat
-            } else if chaseOn[p] > 0 {
-                chaseOn[p] -= 1
-            }
-        }
+                                                  _ n: inout Int, capacity: Int, chaseScratch: MIDIActiveTable) {
+        chaseScratch.clear()
+        for i in 0..<min(cursor, events.count) where events[i].plays(on: lap) { countNote(events[i], in: chaseScratch) }
         while cursor < events.count && events[cursor].beat <= beat && events[cursor].velocity == 0 {
             let ev = events[cursor]
-            if ev.plays(on: lap), chaseOn[Int(ev.pitch)] > 0 { chaseOn[Int(ev.pitch)] -= 1 }
+            if ev.plays(on: lap) { countNote(ev, in: chaseScratch) }
             cursor += 1
         }
-        for p in 0..<128 where chaseOn[p] > 0 {
-            emit(out, &n, capacity: capacity, frame: 0, 0x90 | planChannel[p], UInt8(p), chaseVelocity[p])
-            planSounding[p] = UInt8(min(Int(chaseOn[p]), 255))
-            planSoundingStart[p] = chaseStart[p]
-            chaseOn[p] = 0
-        }
+        deliverChased(out, &n, capacity: capacity, chaseScratch: chaseScratch)
     }
 
-    /// Per pitch: how many notes the new plan holds at the playhead (scratch, never reallocated).
-    private var heldInPlan = [UInt8](repeating: 0, count: 128)
-
-    /// Audio thread, on a new plan while playing. Every pitch the player has sounding that the new
-    /// plan does not hold at the playhead (its note-on before `cursor` with no note-off yet) is
-    /// turned off at frame 0. Notes the plan still holds keep sounding untouched.
     @inline(__always) private func releaseDropped(_ events: [MidiPlan.Event], upTo cursor: Int,
-                                                  _ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int) {
-        guard planSounding.contains(where: { $0 > 0 }) else { return }
-        for p in 0..<128 { heldInPlan[p] = 0 }
-        for i in 0..<min(cursor, events.count) {
-            let p = Int(events[i].pitch)
-            if events[i].velocity > 0 { heldInPlan[p] &+= 1 } else if heldInPlan[p] > 0 { heldInPlan[p] -= 1 }
-        }
-        for p in 0..<128 where planSounding[p] > heldInPlan[p] {
-            planSounding[p] = heldInPlan[p]
-            if heldInPlan[p] == 0 {
-                emit(out, &n, capacity: capacity, frame: 0, 0x80 | planChannel[p], UInt8(p), 0)
-                planSoundingStart[p] = -.infinity
+                                                  _ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, chaseScratch: MIDIActiveTable) {
+        guard planHeld.active > 0 else { return }
+        chaseScratch.clear()
+        for i in 0..<min(cursor, events.count) { countNote(events[i], in: chaseScratch) }
+        for i in planHeld.entries.indices where planHeld.contains(i) {
+            let entry = planHeld.entries[i]
+            let held = chaseScratch.find(entry.key).map { chaseScratch.entries[$0].count } ?? 0
+            if entry.count > held {
+                planHeld.entries[i].count = held
+                if held == 0 { emit(out, &n, capacity: capacity, frame: 0, event: entry.event.releaseEvent()) }
             }
+            if planHeld.entries[i].count == 0 && planHeld.entries[i].skipped == 0 { planHeld.remove(i) }
         }
+        chaseScratch.clear()
     }
 
-    /// `reset`: the controllers the plan left set go back to rest too (No Reset leaves them on a
-    /// stop or locate; a panic always resets).
     @inline(__always) private func releasePlan(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int,
                                                reset: Bool = true) {
-        for p in 0..<128 where chanceSkipped[p] > 0 { chanceSkipped[p] = 0 }
-        for p in 0..<128 where planSounding[p] > 0 {
-            emit(out, &n, capacity: capacity, frame: frame, 0x80 | planChannel[p], UInt8(p), 0)
-            planSounding[p] = 0
-            planSoundingStart[p] = -.infinity
+        if planHeld.active > 0 {
+            for i in planHeld.entries.indices where planHeld.contains(i) && planHeld.entries[i].count > 0 {
+                emit(out, &n, capacity: capacity, frame: frame, event: planHeld.entries[i].event.releaseEvent())
+            }
+            planHeld.clear()
         }
-        // What the recorded controllers left set goes back to rest (after the note-offs).
         guard reset else { return }
         if planPedalDown { emit(out, &n, capacity: capacity, frame: frame, 0xB0, 64, 0); planPedalDown = false }
         if planBendOff { emit(out, &n, capacity: capacity, frame: frame, 0xE0, 0, 64); planBendOff = false }
         if planPressureOn { emit(out, &n, capacity: capacity, frame: frame, 0xD0, 0, 0); planPressureOn = false }
+        if nativeResets.active > 0 {
+            for i in nativeResets.entries.indices where nativeResets.contains(i) {
+                emit(out, &n, capacity: capacity, frame: frame, event: nativeResets.entries[i].event)
+            }
+            nativeResets.clear()
+        }
     }
 
     /// Audio thread. One recorded controller out, keeping track of what it leaves set.
     @inline(__always) private func playControl(_ c: MidiPlan.Control, _ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>,
                                                _ n: inout Int, capacity: Int, frame: Int) {
-        emit(out, &n, capacity: capacity, frame: frame, c.b0, c.b1, c.b2)
+        let event = c.midi
+        if let u = event.ump {
+            let rest: UInt32
+            switch u.kind {
+            case 0xB0 where u.index == 64: rest = 0
+            case 0xE0, 0x60: rest = 0x80000000
+            case 0xA0, 0xD0: rest = 0
+            default: emit(out, &n, capacity: capacity, frame: frame, event: event); return
+            }
+            let key = (u.word0 & 0x0FFFFFFF) + 1
+            if u.word1 == rest {
+                if let slot = nativeResets.find(key) { nativeResets.remove(slot) }
+            } else {
+                guard let slot = nativeResets.acquire(key) else { return }
+                nativeResets.entries[slot].event = AUv3Unit.MIDIEventBytes(ump: u.withControllerValue(rest))
+            }
+            emit(out, &n, capacity: capacity, frame: frame, event: event)
+            return
+        }
+        emit(out, &n, capacity: capacity, frame: frame, event: event)
         switch c.slot {
         case 64: planPedalDown = c.b2 >= 64
         case 120: planBendOff = c.b1 != 0 || c.b2 != 64
@@ -994,19 +1065,23 @@ final class MidiTrackPlayer {
     /// start in the middle of a held pedal and the pedal is down. Walks back from the cursor and
     /// stops once every controller has been found.
     @inline(__always) private func chaseControls(_ plan: MidiPlan, _ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>,
-                                                 _ n: inout Int, capacity: Int) {
-        let slots = plan.controlSlots
+                                                 _ n: inout Int, capacity: Int, perNote: Bool) {
+        let slots = perNote ? plan.noteChaseSlots : plan.channelChaseSlots
         guard !slots.isEmpty, controlCursor > 0 else { return }
         let controls = plan.controls
         var left = slots.count
         var i = controlCursor - 1
         while i >= 0 && left > 0 {
             let c = controls[i]
-            let s = Int(c.slot)
-            if !chaseFound[s] {
+            let u = c.midi.ump
+            let addressed = u?.isNoteAddressed == true
+            let s = c.address
+            if s >= 0 && addressed == perNote && !chaseFound[s] {
                 chaseFound[s] = true
                 left -= 1
-                playControl(c, out, &n, capacity: capacity, frame: 0)
+                if !perNote || (u.map { planHeld.find(MIDINoteAddress.packed(port: 0, group: $0.group, status: $0.status, pitch: $0.index)) != nil } ?? false) {
+                    playControl(c, out, &n, capacity: capacity, frame: 0)
+                }
             }
             i -= 1
         }
@@ -1022,12 +1097,22 @@ final class MidiTrackPlayer {
         return lo
     }
 
-    @inline(__always) private func releaseLive(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int) {
-        for p in 0..<128 where liveMap[p] != -1 {
-            if liveMap[p] >= 0 && liveOut[p] >= 0 { emit(out, &n, capacity: capacity, frame: frame, 0x80 | liveChannel[p], UInt8(liveOut[p]), 0) }
-            liveMap[p] = -1
-            liveOut[p] = -1
+    @inline(__always) private func releaseLive(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int,
+                                               matching address: MIDINoteAddress? = nil) {
+        guard liveHeld.active > 0 else { return }
+        for i in liveHeld.entries.indices where liveHeld.contains(i) {
+            let entry = liveHeld.entries[i]
+            if let address {
+                // Address is from the incoming channel mode message. Compare the
+                // packed input address excluding note number, not the shaped pitch.
+                let prefix = (entry.key - 1) >> 7
+                let target = (address.packed - 1) >> 7
+                if prefix != target { continue }
+            }
+            if entry.mapped >= 0 && entry.output >= 0 { emit(out, &n, capacity: capacity, frame: frame, event: entry.event.releaseEvent()) }
+            liveHeld.remove(i)
         }
+        if liveHeld.active == 0 { liveHeld.clear() }
     }
 
     /// Audio thread. The Library's MIDI file preview for this block (`MIDIPreviewSlot`), at the

@@ -698,6 +698,15 @@ struct KitVoiceAllocator {
         }
     }
 
+    /// Native All Sound Off bypasses sustain and envelope release.
+    mutating func killChannel(_ address: Int, into out: inout [Int]) {
+        out.removeAll(keepingCapacity: true)
+        var kept = 0
+        for i in stack.indices where stack[i] >> 7 != address { stack[kept] = stack[i]; kept += 1 }
+        if kept < stack.count { stack.removeLast(stack.count - kept) }
+        for i in slots.indices where slots[i].active && slots[i].note >> 7 == address { slots[i] = Slot(); out.append(i) }
+    }
+
     /// The voice finished its release.
     mutating func free(_ i: Int) { slots[i].active = false; slots[i].note = -1 }
 
@@ -723,18 +732,24 @@ struct KitVoiceAllocator {
 
 /// A MIDI message decoded.
 enum KitMIDI {
-    case noteOn(note: Int, velocity: Int)
+    // Note's low seven bits are pitch; upper bits carry the input address.
+    // Velocity/controller values remain in the old 0...127 units but are Float,
+    // retaining all 16/32-bit detail for the instrument's normalized DSP.
+    case noteOn(note: Int, velocity: Float, pitchOffset: Float = 0)
     case noteOff(note: Int)
-    case controller(cc: Int, value: Int)
+    case controller(cc: Int, value: Float)
     case bend(Float)
     case pressure(Float)
+    case perNoteBend(note: Int, value: Float)
+    case perNotePressure(note: Int, value: Float)
+    case channelOff(address: Int, hard: Bool)
     case other
 
     static func decode(status: UInt8, _ d1: UInt8, _ d2: UInt8) -> KitMIDI {
         switch status & 0xF0 {
-        case 0x90: return d2 == 0 ? .noteOff(note: Int(d1)) : .noteOn(note: Int(d1), velocity: Int(d2))
+        case 0x90: return d2 == 0 ? .noteOff(note: Int(d1)) : .noteOn(note: Int(d1), velocity: Float(d2))
         case 0x80: return .noteOff(note: Int(d1))
-        case 0xB0: return .controller(cc: Int(d1), value: Int(d2))
+        case 0xB0: return .controller(cc: Int(d1), value: Float(d2))
         case 0xE0: return .bend((Float(Int(d2) << 7 | Int(d1)) - 8192) / 8192)
         case 0xD0: return .pressure(Float(d1) / 127)
         default: return .other

@@ -45,6 +45,12 @@ struct FlashbackMIDIEvent: Equatable {
     var status: UInt8 = 0         // 0x90 note on / 0x80 note off / 0xBn controller (120/123: all notes off) / 0xDn / 0xEn
     var pitch: UInt8 = 0          // data 1 (note, controller number)
     var velocity: UInt8 = 0       // data 2 (velocity, controller value)
+    var port: UInt8 = 0
+    var umpWord0: UInt32 = 0
+    var umpWord1: UInt32 = 0
+    var sourceKey: UInt32 = 0
+    var voice: UMPVoice? { UMPVoice(word0: umpWord0, word1: umpWord1) }
+    var noteKey: UInt32 { sourceKey != 0 ? sourceKey : MIDINoteAddress.packed(port: port, group: voice?.group ?? 0, status: status, pitch: pitch) }
 }
 
 /// Fixed-size rolling history of a track's live MIDI: the oldest events are overwritten.
@@ -69,13 +75,15 @@ final class FlashbackMIDIRing {
     }
 
     /// Audio thread. Drops the event on contention (a capture copying at that instant).
-    @inline(__always) func push(beat: Double, clock: Int64, run: UInt32, lap: UInt32 = 0, playing: Bool, status: UInt8, pitch: UInt8, velocity: UInt8) {
+    @inline(__always) func push(beat: Double, clock: Int64, run: UInt32, lap: UInt32 = 0, playing: Bool, status: UInt8, pitch: UInt8, velocity: UInt8,
+                                           port: UInt8 = 0, umpWord0: UInt32 = 0, umpWord1: UInt32 = 0, sourceKey: UInt32 = 0) {
         guard lock.tryLock() else { return }
         written += 1
         if status & 0xF0 == 0x90 && velocity > 0 { lastNoteOn = written }
         items[Int((written - 1) % Int64(capacity))] =
             FlashbackMIDIEvent(seq: written, beat: beat, clock: clock, run: run, lap: lap, playing: playing,
-                               status: status, pitch: pitch, velocity: velocity)
+                               status: status, pitch: pitch, velocity: velocity, port: port,
+                               umpWord0: umpWord0, umpWord1: umpWord1, sourceKey: sourceKey)
         lock.unlock()
     }
 
@@ -268,6 +276,9 @@ enum FlashbackCapture {
         var start: Double      // song beats
         var length: Double
         var velocity: Int
+        var channel: UInt8 = 0
+        var on: UMPVoice? = nil
+        var off: UMPVoice? = nil
     }
 
     /// A controller move (sustain, wheels, any CC, bend, pressure) as received, at a song beat.
@@ -276,6 +287,7 @@ enum FlashbackCapture {
         var status: UInt8
         var data1: UInt8
         var data2: UInt8
+        var voice: UMPVoice? = nil
     }
 
     /// The cycle range (song beats) while Cycle is on.
@@ -342,19 +354,18 @@ enum FlashbackCapture {
             guard let firstOn = events.first(where: isNoteOn) else { return nil }
             if !stopModeTiming {
                 // Pitches only: every note on the playhead, one tick long (the last velocity of a pitch wins).
-                var byPitch: [Int: Int] = [:]
-                var order: [Int] = []
-                for e in events where isNoteOn(e) {
-                    if byPitch[Int(e.pitch)] == nil { order.append(Int(e.pitch)) }
-                    byPitch[Int(e.pitch)] = Int(e.velocity)
+                var byKey: [UInt32: FlashbackMIDIEvent] = [:]
+                for e in events where isNoteOn(e) { byKey[e.noteKey] = e }
+                let notes = byKey.values.sorted { $0.pitch < $1.pitch || ($0.pitch == $1.pitch && $0.noteKey < $1.noteKey) }.map {
+                    Note(pitch: Int($0.pitch), start: playhead, length: tickBeats, velocity: Int($0.velocity),
+                         channel: $0.status & 15, on: $0.voice, off: $0.voice?.noteOff())
                 }
-                let notes = order.sorted().map { Note(pitch: $0, start: playhead, length: tickBeats, velocity: byPitch[$0] ?? 100) }
                 return MIDICapture(takes: [MIDITake(notes: notes)], throughSeq: through, playing: false, lastClock: lastClock, run: last.run)
             }
             // A pause of 1.5 bars (nothing held) before a note: what came before is hidden. The
             // first note after the last such pause lands on the playhead.
             let hiddenGap = Int64(stoppedHiddenBars * max(1, beatsPerBar) * framesPerBeat)
-            var held = Set<UInt8>()
+            var held = Set<UInt32>()
             var anchor = firstOn.clock
             var hidden = false
             var prevClock = events[0].clock
@@ -402,28 +413,32 @@ enum FlashbackCapture {
     /// (a cycle pass's end), else at the last thing played and at least a 16th long.
     private static func build(_ events: [FlashbackMIDIEvent], position: (FlashbackMIDIEvent) -> Double,
                               closeOpenAt: Double?, minimumLength: Double) -> MIDITake {
-        var open: [UInt8: (Double, Int)] = [:]
+        var open: [UInt32: (Double, FlashbackMIDIEvent)] = [:]
         var notes: [Note] = []
         var controls: [Control] = []
-        func close(_ pitch: UInt8, at end: Double) {
-            guard let o = open.removeValue(forKey: pitch) else { return }
+        func close(_ key: UInt32, at end: Double, off: UMPVoice? = nil) {
+            guard let o = open.removeValue(forKey: key) else { return }
             var e = end
             if e <= o.0 { e = o.0 + 0.25 }
-            notes.append(Note(pitch: Int(pitch), start: o.0, length: max(minimumLength, e - o.0), velocity: o.1))
+            let on = o.1.voice
+            notes.append(Note(pitch: Int(o.1.pitch), start: o.0, length: max(minimumLength, e - o.0),
+                              velocity: Int(o.1.velocity), channel: o.1.status & 15, on: on, off: off ?? on?.noteOff()))
         }
         for e in events {
-            let at = position(e)
+            let at = position(e), key = e.noteKey
             switch e.status & 0xF0 {
             case 0x90 where e.velocity > 0:
-                close(e.pitch, at: at)                           // retrigger
-                open[e.pitch] = (at, Int(e.velocity))
+                close(key, at: at)
+                open[key] = (at, e)
             case 0x80, 0x90:
-                close(e.pitch, at: at)
+                close(key, at: at, off: e.voice)
             case 0xB0 where isAllNotesOff(e):
-                for p in Array(open.keys) { close(p, at: at) }
-            case 0xB0, 0xD0, 0xE0:
-                controls.append(Control(beat: at, status: e.status, data1: e.pitch, data2: e.velocity))
-            default: break
+                let prefix = (key - 1) >> 7
+                for p in Array(open.keys) where e.voice == nil || (p - 1) >> 7 == prefix { close(p, at: at) }
+            default:
+                if e.voice != nil || [UInt8(0xB0), 0xD0, 0xE0].contains(e.status & 0xF0) {
+                    controls.append(Control(beat: at, status: e.status, data1: e.pitch, data2: e.velocity, voice: e.voice))
+                }
             }
         }
         let lastAt = events.map(position).max() ?? 0
@@ -442,11 +457,13 @@ enum FlashbackCapture {
         return MIDITake(notes: notes, controls: controls)
     }
 
-    private static func apply(_ e: FlashbackMIDIEvent, to held: inout Set<UInt8>) {
+    private static func apply(_ e: FlashbackMIDIEvent, to held: inout Set<UInt32>) {
         switch e.status & 0xF0 {
-        case 0x90 where e.velocity > 0: held.insert(e.pitch)
-        case 0x80, 0x90: held.remove(e.pitch)
-        case 0xB0 where isAllNotesOff(e): held.removeAll()
+        case 0x90 where e.velocity > 0: held.insert(e.noteKey)
+        case 0x80, 0x90: held.remove(e.noteKey)
+        case 0xB0 where isAllNotesOff(e):
+            if e.voice == nil { held.removeAll() }
+            else { held = held.filter { ($0 - 1) >> 7 != (e.noteKey - 1) >> 7 } }
         default: break
         }
     }

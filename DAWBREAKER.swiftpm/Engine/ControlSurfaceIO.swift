@@ -117,20 +117,62 @@ final class ControlSurfaceOutput {
     /// (packet lists hold at most 64 KB; anything past that waits for the next frame).
     func send(_ messages: [[UInt8]], to name: String) {
         guard port != 0, !messages.isEmpty, let dest = byName[name] else { return }
-        buffer.withUnsafeMutableBytes { raw in
-            let list = raw.baseAddress!.assumingMemoryBound(to: MIDIPacketList.self)
-            var packet = MIDIPacketListInit(list)
-            // Swift imports MIDIPacketListAdd as non-optional, so a full list can't be detected
-            // from its result: count the bytes here instead (list header, then per packet its
-            // time stamp, length, data and up to 4 bytes of alignment padding).
-            var used = MemoryLayout<UInt32>.size
-            for m in messages where !m.isEmpty {
-                let need = MemoryLayout<MIDITimeStamp>.size + MemoryLayout<UInt16>.size + m.count + 4
-                guard used + need <= raw.count else { break }
-                packet = MIDIPacketListAdd(list, raw.count, packet, 0, m.count, m)
-                used += need
+        if MIDIUMPApple.endpointProtocol(dest) == ._1_0 {
+            // Existing proprietary surface feedback and SysEx on explicit MIDI1 endpoints
+            // have a byte-level contract; retain that compatibility transport exactly.
+            buffer.withUnsafeMutableBytes { raw in
+                let list = raw.baseAddress!.assumingMemoryBound(to: MIDIPacketList.self)
+                var packet = MIDIPacketListInit(list)
+                var used = MemoryLayout<UInt32>.size
+                for m in messages where !m.isEmpty {
+                    let need = MemoryLayout<MIDITimeStamp>.size + MemoryLayout<UInt16>.size + m.count + 4
+                    guard used + need <= raw.count else { break }
+                    packet = MIDIPacketListAdd(list, raw.count, packet, 0, m.count, m)
+                    used += need
+                }
+                MIDISend(port, dest, list)
             }
-            MIDISend(port, dest, list)
+            return
+        }
+        // Surface templates still speak their documented MIDI1 control/SysEx semantics. UMP
+        // delivers them losslessly to MIDI2 destinations where the OS handles protocol translation.
+        buffer.withUnsafeMutableBytes { raw in
+            guard let base = raw.baseAddress else { return }
+            let list = base.assumingMemoryBound(to: MIDIEventList.self)
+            var packet = MIDIEventListInit(list, ._1_0)
+            var used = MemoryLayout<MIDIEventList>.offset(of: \.packet) ?? 8
+            func append(_ w0: UInt32, _ w1: UInt32 = 0, count: Int = 1) {
+                var words = (w0, w1)
+                withUnsafeBytes(of: &words) { b in
+                    packet = MIDIEventListAdd(list, raw.count, packet, 0, count,
+                                              b.baseAddress!.assumingMemoryBound(to: UInt32.self))
+                }
+                // Upper bound assuming a separate header/alignment for every message.
+                used += 16 + count * 4
+            }
+            for m in messages where !m.isEmpty {
+                if m[0] == 0xF0 {
+                    guard m.count >= 2, m.last == 0xF7,
+                          m.dropFirst().dropLast().allSatisfy({ $0 < 0x80 }) else { continue }
+                    let bytes = m.count - 2
+                    let segments = max(1, (bytes + 5) / 6)
+                    guard segments <= (raw.count - used) / 24 else { break }
+                    for i in 0..<segments {
+                        let first = i * 6
+                        let count = min(6, bytes - first)
+                        let status: UInt32 = segments == 1 ? 0 : (i == 0 ? 1 : (i == segments - 1 ? 3 : 2))
+                        func byte(_ k: Int) -> UInt32 { k < count ? UInt32(m[1 + first + k]) : 0 }
+                        let w0 = 0x30000000 | (status << 20) | (UInt32(count) << 16) | (byte(0) << 8) | byte(1)
+                        let w1 = (byte(2) << 24) | (byte(3) << 16) | (byte(4) << 8) | byte(5)
+                        append(w0, w1, count: 2)
+                    }
+                } else {
+                    guard m.count <= 3, m[0] >= 0x80, m.dropFirst().allSatisfy({ $0 < 0x80 }) else { continue }
+                    guard used + 20 <= raw.count else { break }
+                    append(MIDIUMPApple.legacyWord(m[0], m.count > 1 ? m[1] : 0, m.count > 2 ? m[2] : 0))
+                }
+            }
+            MIDISendEventList(port, dest, list)
         }
     }
 }

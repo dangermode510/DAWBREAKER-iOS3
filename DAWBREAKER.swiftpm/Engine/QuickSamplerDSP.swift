@@ -763,6 +763,10 @@ private struct QSEnvSteps {
 private struct QSVoice {
     var active = false
     var note = 0
+    var midiKey = 0
+    var pitchAttribute = 0.0
+    var perNoteBend = 0.0
+    var perNotePressure: Double? = nil
     var velocity = 0.0
     var age: UInt64 = 0
     var gate = false              // key down (or held by the pedal)
@@ -1205,26 +1209,35 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         let status = ev.b0 & 0xF0
         let d1 = Int(ev.b1 & 0x7F), d2 = Int(ev.b2 & 0x7F)
         switch status {
-        case 0x90 where d2 > 0: noteOn(d1, velocity: Double(d2) / 127)
-        case 0x80, 0x90: noteOff(d1)
+        case 0x90 where d2 > 0: noteOn(d1, velocity: ev.velocityUnit, key: ev.stockKey, pitchOffset: ev.pitchAttributeOffset)
+        case 0x80, 0x90: noteOff(d1, key: ev.stockKey)
         case 0xB0:
             switch d1 {
-            case 1: modWheel = Double(d2) / 127
+            case 1: modWheel = ev.controllerUnit
             case 64:
                 sustainPedal = d2 >= 64
                 if !sustainPedal {
                     for i in 0..<voiceCount where voices[i].active && voices[i].sustained { release(i) }
                 }
             case 120, 123:
-                for i in 0..<voiceCount where voices[i].active && !voices[i].oneShot { release(i) }
-                if d1 == 120 { allNotesOff() }
+                if ev.ump != nil {
+                    for i in 0..<voiceCount where voices[i].active && voices[i].midiKey >> 7 == ev.stockKey >> 7 {
+                        if d1 == 120 { voices[i].active = false } else if !voices[i].oneShot { release(i) }
+                    }
+                } else {
+                    for i in 0..<voiceCount where voices[i].active && !voices[i].oneShot { release(i) }
+                    if d1 == 120 { allNotesOff() }
+                }
             default: break
             }
-        case 0xD0: aftertouch = Double(d1) / 127
-        case 0xA0: aftertouch = max(aftertouch, Double(d2) / 127)
-        case 0xE0:
-            let v = (d2 << 7) | d1
-            bend = min(max(Double(v - 8192) / 8192, -1), 1)
+        case 0xD0: aftertouch = ev.controllerUnit
+        case 0xA0:
+            if ev.ump != nil {
+                for i in 0..<voiceCount where voices[i].active && voices[i].midiKey == ev.stockKey { voices[i].perNotePressure = ev.controllerUnit }
+            } else { aftertouch = max(aftertouch, Double(d2) / 127) }
+        case 0x60 where ev.ump != nil:
+            for i in 0..<voiceCount where voices[i].active && voices[i].midiKey == ev.stockKey { voices[i].perNoteBend = ev.bendUnit }
+        case 0xE0: bend = ev.bendUnit
         default: break
         }
     }
@@ -1258,22 +1271,22 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
     /// A Hot Cue (or LIVE from the start marker): the sample from `from` on to the pad's end (the
     /// end marker when it has none), forward, at the root key's pitch plus the pad's own, as a one
     /// shot (Trigger) or while held (Hold). One plays at a time: the last one cuts.
-    private func playDeck(from: Int, note: Int, velocity: Double, buffer: ClipBuffer, pad: QSPadPlay? = nil) {
+    private func playDeck(from: Int, note: Int, velocity: Double, buffer: ClipBuffer, pad: QSPadPlay? = nil, key: Int? = nil, pitchOffset: Double = 0) {
         let p = params
         let (start, end) = QSRegionStretchKey.deckBounds(from: from, padEnd: pad?.end,
                                                          endMarker: p.endFrame, frames: buffer.frames)
         chokeDeck()
         startVoice(note: note, velocity: velocity, regionStart: start, regionEnd: end, base: 0,
-                   oneShot: !(pad?.hold ?? false), reverse: false, deck: true, buffer: buffer, pad: pad)
+                   oneShot: !(pad?.hold ?? false), reverse: false, deck: true, buffer: buffer, pad: pad, midiKey: key, pitchOffset: pitchOffset)
     }
 
-    private func noteOn(_ note: Int, velocity: Double) {
+    private func noteOn(_ note: Int, velocity: Double, key: Int? = nil, pitchOffset: Double = 0) {
         guard let buffer = runtime?.buffer, buffer.frames > 1 else { return }
         let p = params
         // A Hot Cue pad's key (an empty pad's key plays as any other key).
         if p.cuesOn, let pad = QSHotCues.pad(forNote: note, startKey: p.cueStartKey),
            let pads = runtime?.pads, pad < pads.count, pads[pad].start >= 0 {
-            playDeck(from: pads[pad].start, note: note, velocity: velocity, buffer: buffer, pad: pads[pad])
+            playDeck(from: pads[pad].start, note: note, velocity: velocity, buffer: buffer, pad: pads[pad], key: key, pitchOffset: pitchOffset)
             return
         }
         var regionStart = p.startFrame, regionEnd = p.endFrame
@@ -1297,12 +1310,12 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
             if let r = runtime?.sliceReversed, index < r.count, r[index] { reverse.toggle() }
         }
         startVoice(note: note, velocity: velocity, regionStart: regionStart, regionEnd: regionEnd, base: base,
-                   oneShot: oneShot, reverse: reverse, deck: false, buffer: buffer, slice: sliceSound)
+                   oneShot: oneShot, reverse: reverse, deck: false, buffer: buffer, slice: sliceSound, midiKey: key, pitchOffset: pitchOffset)
     }
 
     private func startVoice(note: Int, velocity: Double, regionStart: Int, regionEnd rawEnd: Int, base: Double,
                             oneShot: Bool, reverse: Bool, deck: Bool, buffer: ClipBuffer,
-                            pad: QSPadPlay? = nil, slice: QSSlicePadSettings? = nil) {
+                            pad: QSPadPlay? = nil, slice: QSSlicePadSettings? = nil, midiKey: Int? = nil, pitchOffset: Double = 0) {
         let p = params
         let regionEnd = min(rawEnd, buffer.frames)
         guard regionEnd - regionStart > 1 else { return }
@@ -1334,6 +1347,8 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         var v = QSVoice()
         v.active = true
         v.note = note
+        v.midiKey = midiKey ?? note
+        v.pitchAttribute = pitchOffset
         v.velocity = velocity
         v.age = ageCounter
         v.gate = true
@@ -1442,8 +1457,8 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
             switch m.source {
             case .velocity: s = v.velocity
             case .modWheel: s = modWheel
-            case .aftertouch: s = aftertouch
-            case .pitchBend: s = bend
+            case .aftertouch: s = v.perNotePressure ?? aftertouch
+            case .pitchBend: s = bend + v.perNoteBend
             case .keyPosition: s = Double(v.note - 60) / 60
             case .random: s = v.random
             default: s = 0
@@ -1453,8 +1468,8 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         return min(max(shift, 0), 0.99)
     }
 
-    private func noteOff(_ note: Int) {
-        for i in 0..<voiceCount where voices[i].active && voices[i].note == note && voices[i].gate {
+    private func noteOff(_ note: Int, key: Int? = nil) {
+        for i in 0..<voiceCount where voices[i].active && (key.map { voices[i].midiKey == $0 } ?? (voices[i].note == note)) && voices[i].gate {
             if voices[i].oneShot { voices[i].gate = false; continue }
             if sustainPedal { voices[i].sustained = true } else { release(i) }
         }
@@ -1628,8 +1643,8 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                     case .ampEnv: s = v.amp.level
                     case .velocity: s = v.velocity
                     case .modWheel: s = modWheel
-                    case .aftertouch: s = aftertouch
-                    case .pitchBend: s = bend
+                    case .aftertouch: s = v.perNotePressure ?? aftertouch
+                    case .pitchBend: s = bend + v.perNoteBend
                     case .keyPosition: s = Double(v.note - 60) / 60
                     case .random: s = v.random
                     }
@@ -1641,7 +1656,7 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                 // Pitch: key, tune, bend, pitch envelope, glide, modulation.
                 // (No depth: the envelope adds 0 whatever it is, so it isn't worked out.)
                 let envT = p.pitchEnvTime > 0 && p.pitchEnvDepth != 0 ? exp(-v.time / max(p.pitchEnvTime / 4.6, 0.0001)) : 0
-                let semis = v.basePitch + p.coarse + p.fine / 100 - p.rootCents / 100 + bend * p.bendRange
+                let semis = v.basePitch + p.coarse + p.fine / 100 - p.rootCents / 100 + (bend + v.perNoteBend) * p.bendRange + v.pitchAttribute
                     + p.pitchEnvDepth * envT + v.glide + mPitch * 12
                 if semis != v.lastSemis { v.lastSemis = semis; v.increment = pow(2, semis / 12) }
                 if p.glide > 0, v.glide != 0 {
