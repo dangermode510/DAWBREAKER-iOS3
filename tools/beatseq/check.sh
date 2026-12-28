@@ -259,7 +259,10 @@ end = start + w_half
 assert w_half >= 44 and h_half >= 44
 window = (app / "UI/BeatSequencerWindow.swift").read_text()
 edge = constant(window, "edge")
-assert "static let minimumSize = CGSize(width: BeatSequencerView.narrowChromeWidth + 2 * edge + BeatViewport.twoBarMinimum" in window
+# Window chrome is now shared with default/expanded geometry. The minimum still reserves
+# exactly the closed inspector's narrow chrome and two complete bars.
+assert "static let chromeWidth: CGFloat = BeatSequencerView.narrowChromeWidth + 2 * edge" in window
+assert "static let minimumSize = CGSize(width: chromeWidth + BeatViewport.twoBarMinimum" in window
 minimum_face = header + side + two_bars
 assert end <= minimum_face
 count = 0
