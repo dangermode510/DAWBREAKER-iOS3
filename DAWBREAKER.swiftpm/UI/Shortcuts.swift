@@ -350,7 +350,7 @@ struct ShortcutLayer: View {
             // A closed editor opens with Flex on (left on when it already was).
             if !session.editorOpen { session.showEditor(); if session.audioEditor.flexOn { return } }
             session.toggleAudioFlex(id)
-        case "Save Project": session.save(); session.flash("SAVED")
+        case "Save Project": if session.save() { session.flash("SAVED") }
         case "Browser (Library)": session.toggleBrowser()
         case "Inspector (selected track)": session.toggleInspector()
         // Shift-V: the pop-up windows hide (plug-in windows, floating FX rack, Step Sequencer,

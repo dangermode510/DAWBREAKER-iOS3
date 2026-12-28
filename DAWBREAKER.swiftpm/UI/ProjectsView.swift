@@ -737,7 +737,8 @@ struct ProjectsView: View {
             let name = ProjectRename.cleaned(typed)
             if let problem = ProjectRename.problem(name, current: t.name, takenStems: session.store.projectStems()) { return problem }
             guard name != t.name else { return nil }
-            guard (try? session.store.rename(t.url, to: name)) != nil else { return "That project could not be renamed." }
+            do { _ = try session.store.rename(t.url, to: name) }
+            catch { return "That project could not be renamed: \(error.localizedDescription)" }
         }
         let renamed = session.store.url(forName: ProjectRename.cleaned(typed))
         if loadedURL?.standardizedFileURL == t.url.standardizedFileURL { loadedURL = renamed }
