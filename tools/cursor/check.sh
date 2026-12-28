@@ -30,12 +30,17 @@ struct Region {
     var lengthBeats = 8.0
     var offsetBeats = 1.0
     var kind: RegionKind = .audio
+    var looped = false
+    var loopLengthBeats: Double = 0
+    var audioLoopAnchorBeats: Double? = nil
     var fadeInBeats = 1.0
     var fadeOutBeats = 1.0
     var source = UUID()
     var endBeats: Double { startBeats + lengthBeats }
-}
 SWIFT
+  grep '^    static let minimumPieceBeats' "$app/Model/Regions.swift"
+  awk '/^    var audioLoopPeriod:/{copy=1} copy && /^    mutating func setLooping/{exit} copy{print}' "$app/Model/Regions.swift"
+  echo "}"
 } > "$work/types.swift"
 "$swiftc" -O "$app/Model/CursorRules.swift" "$app/Model/CursorGlyphs.swift" "$app/Model/ClipGain.swift" "$app/Model/GestureShieldRule.swift" \
   "$work/types.swift" "$here/main.swift" -o "$work/cursor"

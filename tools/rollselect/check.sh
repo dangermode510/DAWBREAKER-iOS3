@@ -88,14 +88,19 @@ SWIFT
 # Source rules: the grid selects and plays while the box moves, not only on lift.
 grid="$app/Editors/RollNoteGrid.swift"
 rule() { if grep -qF -- "$1" "$grid"; then :; else echo "  FAIL source: $2"; fail=1; fi; }
-rule 'followSelect(g.location)
-                    lassoStep()' "every lasso drag step runs lassoStep"
-rule '.onChange(of: scrollBeats) { _ in marqueeStep(); lassoStep(); scrolledUnderMove() }' "the box selects while the roll scrolls sideways under it"
-rule '.onChange(of: scrollRows) { _ in lassoStep(); scrolledUnderMove() }' "the box selects while the roll scrolls up / down under it"
-rule 'RollGeometry.noteTap(tool: session.activeTool(.pianoRoll)) == .select(audition: true)' "only the tool that plays a tapped note plays a drag-select"
-rule 'stopSelectAudition()
-' "take-back stops the drag-select's notes"
-rule '.onDisappear { stopAudition(); stopSelectAudition()' "closing the roll stops the drag-select's notes"
+python3 - "$grid" <<'PYTHON' || fail=1
+from pathlib import Path
+import re,sys
+s=Path(sys.argv[1]).read_text()
+def need(p,msg):
+    assert re.search(p,s,re.S),msg
+need(r'case \.lasso:\s*followSelect\(g.location\)\s*lassoStep\(\)', 'every lasso step must select')
+need(r'\.onChange\(of: scrollBeats\)\s*\{[^}]*marqueeStep\(\); lassoStep\(\); scrolledUnderMove\(\)', 'horizontal scroll must select')
+need(r'\.onChange\(of: scrollRows\)\s*\{[^}]*lassoStep\(\); scrolledUnderMove\(\)', 'vertical scroll must select')
+need(r'RollGeometry.noteTap\(tool: session.activeTool\(\.pianoRoll\)\) == \.select\(audition: true\)', 'only audition tool plays selection')
+need(r'private func takeBack\(\)\s*\{.*?stopAudition\(\)\s*stopSelectAudition\(\)', 'take-back silences selection')
+need(r'\.onDisappear\s*\{[^}]*stopAudition\(\); stopSelectAudition\(\)', 'closing the roll silences selection')
+PYTHON
 rule 'selectAudition.begin()' "a new box starts empty"
 [ $fail -eq 0 ] && echo "roll select source rules OK"
 exit $fail

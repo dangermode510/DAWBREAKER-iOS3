@@ -100,7 +100,7 @@ let bbPads = bbJSON["pads"] as! [[String:Any]]
 check(bbPads[0]["sampleFile"] as? String == "BundledStock-factory.caf","factory reference immutable token")
 check((bbPads[1]["sampleFile"] as? String)?.hasPrefix("Offline-") == true && bbJSON["userKit"] == nil,"foreign BB private reference offline")
 check(ProviderBoundary.script("/s/player/hash/some/base.js") != nil,"provider JS allowed")
-for candidate in ["https://evil.example/s/player/x/base.js","//evil.example/s/player/x/base.js","https://www.youtube.com@evil.example/s/player/x/base.js","/s/player/x/base.js?q=secret","/s/player/%2e%2e/base.js","http://www.youtube.com/s/player/x/base.js"] {
+for candidate in ["https://evil.example/s/player/x/base.js","//evil.example/s/player/x/base.js","https://www.youtube.com@evil.example/s/player/x/base.js","/s/player/x/base.js?q=secret","/s/player/%2e%2e/base.js","http://www.youtube.com/s/player/x/base.js"] { // names-check: literal hostile provider fixture only
     check(ProviderBoundary.script(candidate) == nil,"provider script rejected " + candidate)
 }
 let hostile = #"");globalThis.marker=true;// UNION SELECT * FROM projects"#

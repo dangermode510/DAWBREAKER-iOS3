@@ -25,10 +25,12 @@ struct Region: Equatable {
     var id = UUID(); var kind: RegionKind; var name: String; var startBeats: Double; var lengthBeats: Double
     var offsetBeats: Double = 0; var notes: [MidiNote] = []; var color: TrackColor? = nil
     var fadeInBeats: Double = 0; var fadeOutBeats: Double = 0
+    var looped = false; var loopLengthBeats: Double = 0; var audioLoopAnchorBeats: Double? = nil
     var endBeats: Double { startBeats + lengthBeats }
     init(kind: RegionKind, name: String, startBeats: Double, lengthBeats: Double) { self.kind = kind; self.name = name; self.startBeats = startBeats; self.lengthBeats = lengthBeats }
 SWIFT
   grep 'static let minimumPieceBeats' "$app/Model/Regions.swift"
+  awk '/^    var audioLoopPeriod:/{copy=1} copy && /^    mutating func setLooping/{exit} copy{print}' "$app/Model/Regions.swift"
   cat <<'SWIFT'
 }
 struct Track: Equatable {
@@ -44,6 +46,15 @@ cat > "$work/main.swift" <<'SWIFT'
 import Foundation
 var passed = 0, failed: [String] = []
 RollJoinSelfTest.run { ok, msg in if ok { passed += 1 } else { failed.append(msg) } }
+// The extracted real Track.split also serves an audio region; its right piece
+// must keep the original repeat window and the phase heard at the cut.
+var repeated = Region(kind: .audio, name: "Repeated", startBeats: 0, lengthBeats: 8)
+repeated.offsetBeats = 1; repeated.looped = true; repeated.loopLengthBeats = 2
+var audioTrack = Track(name: "Audio", kind: .audio); audioTrack.regions = [repeated]
+audioTrack.split(at: 2.5)
+let pair = audioTrack.sortedRegions
+if pair.count == 2 && pair[0].audioLoopAnchor == 1 && pair[1].audioLoopAnchor == 1 && pair[1].audioLoopPeriod == 2 && pair[1].offsetBeats == 1.5 { passed += 1 }
+else { failed.append("split repeat keeps original audible anchor, period and phase") }
 
 // CPU: eight picked clips of 250 notes (2,000 notes in the roll, a dense take); a drag step
 // moves 16 selected notes, then the roll redraws. As in the app (Session+RollJoin.swift): the

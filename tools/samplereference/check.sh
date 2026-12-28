@@ -81,6 +81,10 @@ grep -q "OfflineSoundsRow()" "$app/UI/SettingsAppPanes.swift" || fail "Settings 
 grep -q "kind.linkFiles(urls)" "$app/UI/LibraryPages.swift" || fail "Library imports no longer link in place"
 grep -q "kind.links" "$app/UI/LibraryPages.swift" || fail "Library pages no longer list linked sounds"
 grep -q "LibraryLinks.open(link)" "$app/Model/LibrarySearch.swift" || fail "Library search no longer finds linked sounds"
+# Success is reported only after a persisted write.
+collect=$(sed -n '/func collectAndSave() {/,/^    }/p' "$app/Model/Session+SampleReference.swift")
+printf '%s\n' "$collect" | grep -qF 'if save() { flash("SAVED — EVERY SOUND IS ALREADY IN THE PROJECT") }' || fail "empty collect-and-save reports success without a successful save"
+printf '%s\n' "$collect" | grep -qF 'guard self.save() else { return }' || fail "collect-and-save completion does not stop on failed save"
 # Nothing of the user's is ever deleted: no removeItem reaches a referenced file.
 grep -n "removeItem" "$app/Model/Session+SampleReference.swift" "$app/Model/ClipLocator.swift" "$app/Model/SampleReferences.swift" "$app/Model/LibraryLinks.swift" && fail "reference-in-place code deletes files"
 grep -q "sampleReferenceRegressions(check)" "$app/Tests/SelfTest.swift" || fail "the app's self-test no longer runs R SAMPLE REFERENCE"

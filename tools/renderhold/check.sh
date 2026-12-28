@@ -67,7 +67,19 @@ rule Engine/AudioEngine.swift 'if let renderProject { applyNow(renderProject) } 
 rule Engine/AudioEngine.swift 'if offlineRenderActive, !renderOwnPost {' "screen messages wait during a render"
 rule Engine/AudioEngine.swift 'if let p = held.project ?? liveProject ?? self.lastAppliedProject { self.applyNow(p) }' "the render's end applies the song as edited meanwhile"
 rule Engine/AudioEngine.swift 'self.enqueue(.locate(beats: held.position ?? resumeBeats))' "the transport goes back to a playhead moved meanwhile"
-rule Engine/AudioEngine.swift 'if let p = self.lastAppliedProject { self.applyNow(p) }' "Follow Tempo's wait re-applies through the render's own path"
+# Wait through every upstream/downstream asynchronous print before exporting.
+python3 - "$app/Engine/AudioEngine.swift" <<'PYTHON' || fail=1
+from pathlib import Path
+import re,sys
+s=Path(sys.argv[1]).read_text()
+def block(name):
+    m=re.search(r'(?:func|var) '+name+r'[^\n]*\{(.*?)(?=\n    \})',s,re.S)
+    return m.group(1) if m else ''
+gate=block('clipRenderPreparing')
+wait=block('waitForFlex')
+assert all(x in gate for x in ('regionTranspose.isRendering','flex.isRendering','noteTune.isRendering','masterPitchPreparing')), 'missing clip render dependency'
+assert 'guard clipRenderPreparing else { body(); return }' in wait and 'if !self.clipRenderPreparing, let p = self.lastAppliedProject { self.applyNow(p) }' in wait and 'self.waitForFlex(body)' in wait, 'render wait lost settled graph rebuild or recursive wait'
+PYTHON
 rule Model/Session+Export.swift 'beginRender("EXPORTING \(format.label) — RENDERING", background: true)' "Export Mix renders in the background"
 rule Model/Session+ExportSet.swift 'cancellable: true, background: true)' "stems and mix versions render in the background"
 rule Model/Session+Immersive.swift 'RENDERING", background: true)' "immersive exports render in the background"
@@ -76,7 +88,7 @@ rule Model/Session+Export.swift 'engine.midiInput.setNotesBlocked(projectsPageSh
 rule Model/Session+Transport.swift 'if waitsForExport("PLAYBACK") { return }' "play waits for the export"
 rule Model/Session+Record.swift 'if waitsForExport("RECORDING") { return }' "record waits for the export"
 rule Model/Session+Controls.swift 'if waitsForExport("PLUG-IN CONTROL") { return }' "plug-in controls wait for the export"
-rule Model/Session+Files.swift 'if waitsForExport("OPENING A SONG") { return }' "another song can't open under an export"
+rule Model/Session+Files.swift 'if waitsForExport("OPENING A SONG") { return false }' "another song can't open under an export"
 rule Model/Session+Templates.swift 'if waitsForExport("A NEW SONG") { return }' "a new song can't start under an export"
 rule Model/Session+ProjectVersions.swift 'if waitsForExport("OPENING A VERSION") { return }' "a version can't open under an export"
 rule Model/Session+Files.swift 'playing: isTransportPlaying || engine.offlineRenderActive' "autosave waits while a render runs"

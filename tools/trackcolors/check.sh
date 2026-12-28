@@ -31,7 +31,7 @@ struct Project: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         tracks = try c.decodeIfPresent([Track].self, forKey: .tracks) ?? []
 SWIFT
-  grep 'colorStep = max(0, (try? c.decodeIfPresent' "$app/Model/Project.swift"
+  grep -E '^[[:space:]]*colorStep = .*c.decodeIfPresent\(Int.self, forKey: \.colorStep\)' "$app/Model/Project.swift"
   echo '    }'
   awk '/^    mutating func colorNewTracks/,/^    }/' "$app/Model/Project.swift"
   echo '}'
@@ -86,6 +86,8 @@ check(again.tracks.last?.color == .spectrum(8), "the next track takes the next s
 let saved = try! JSONEncoder().encode(again)
 check((try? JSONDecoder().decode(Project.self, from: saved))?.colorStep == 3, "the counter is saved with the song")
 check((try? JSONDecoder().decode(Project.self, from: Data("{\"tracks\":[]}".utf8)))?.colorStep == 0, "older songs start the run at red")
+check((try? JSONDecoder().decode(Project.self, from: Data("{\"colorStep\":-1}".utf8)))?.colorStep == 0, "negative legacy color counter is clamped")
+check((try? JSONDecoder().decode(Project.self, from: Data("{\"colorStep\":9999999999}".utf8)))?.colorStep == 1_000_000_000, "damaged color counter is bounded")
 var removed = again; removed.tracks.removeFirst()
 let r0 = removed; removed.colorNewTracks(since: again, steps: 96)
 check(removed == r0, "deleting tracks colours nothing")
@@ -152,8 +154,8 @@ grep -q 'case .spectrum(let n):' "$app/UI/AnalogKit.swift" || fail "UI/AnalogKit
 for f in UI/TracksRegionView.swift UI/LiveTakeViews.swift UI/FaderDockScope.swift; do
   grep -q 'regionColor == .asTrackColor' "$app/$f" || fail "$f must follow Clip Color as Track Color"
 done
-grep -Fq 'tint.opacity(region.muted || heldQuiet ? 0.16 : 1), tint.darker(0.22).opacity(region.muted || heldQuiet ? 0.10 : 1)' "$app/UI/TracksRegionView.swift" || fail "active audio and MIDI clip fills must both be opaque, with quiet clips translucent"
+grep -Fq '.fill(tint.opacity(region.muted || heldQuiet ? 0.16 : 1))' "$app/UI/TracksRegionView.swift" || fail "active audio and MIDI clip fills must both be opaque, with quiet clips translucent"
 [ $src_fail = 0 ] && echo "trackcolors source rules: edit funnel, settings rows, clip views, opacity: pass"
-"$swiftc" -O "$work/model.swift" "$work/main.swift" -o "$work/trackcolors" 2>&1 | grep -v warning || true
+"$swiftc" -O "$work/model.swift" "$work/main.swift" -o "$work/trackcolors" > "$work/build.log" 2>&1 || { cat "$work/build.log"; exit 1; }
 "$work/trackcolors"
 exit $src_fail

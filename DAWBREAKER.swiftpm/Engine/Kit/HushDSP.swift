@@ -71,7 +71,7 @@ enum Hush {
 // features, 24 and 16 ReLU units, 15 outputs (14 amplitude ratios and one global foreground ratio).
 // 3,374 trained coefficients in total. Their conservative foreground estimate is the smaller
 // of the two: each specializes in different nonstationary background spectra. See
-// tools/hush/README.md for the generation data, held-out metrics and limitations. Inspired by
+// tools/hush/README.md for the generation data, held-out metrics and limitations. Based on
 // the band-gain hybrid approach of Valin (2018), not a port of RNNoise or its weights.
 private enum HushNoisePrior {
     static let bands = 14
