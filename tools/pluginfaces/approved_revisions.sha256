@@ -2,7 +2,9 @@
 # Owner-authored stereo L/R meter pairing: cbe194b2bff7980d4b1b7f0e74c6947310f44782
 7d38c0cc055f0d55a7c344d06d7767867bda378c1080e3a3f92b9ae52db44fa4  dbface_f3.js
 # Owner-requested window scaling: d6161e988293cd2420125a4b0be31ff18e1b774e
-12ed5a3b2308431dd0b2f555638aaa9137abe0ccb9c77ef42cf6bc9ca03c7e4f  dbface_sp.js
+# Prior owner-requested revision SHA-256: 12ed5a3b2308431dd0b2f555638aaa9137abe0ccb9c77ef42cf6bc9ca03c7e4f
+# Audit repair: finite layout share allocation; valid screen geometry remains identical.
+186a1f9bb7a00bc5e6b8cd561cb860a3f1e81484716d017faf038f0ee4d12205  dbface_sp.js
 # Key/scale HUD reservation: 37d0394fb99d79b2e63db2393c5223f095b16021
 c470ef6710d2b8a14ac4636762b72eda42c8ee38f964572cb820405f4442ed1f  dbface_f4.js
 # Title branding removal and Downshift HUD: 2b61841dd0b0c460c3557422fc4278353b718147

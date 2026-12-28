@@ -17,6 +17,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   await p.setContent(html);await p.waitForFunction(()=>__posts.some(m=>m.t==='ready'));await watchDrawing(p);return{p,errs}};
  const ok=(c,m)=>{if(!c){bad++;console.log('  FAIL '+m)}};
  if (shippedOnly) console.log('Production canvas fallback routes: '+reachable.join(', ')+'; retired face diagnostics remain strict opt-in.');
+ if(shippedOnly){const{p}=await page();const allocation=await p.evaluate(()=>{const leaf=()=>({t:'s'}),cases=[C([1,leaf()],[.5,leaf()]),R([NaN,leaf()],[0,leaf()],[Infinity,leaf()]),C([900,leaf()],[2,leaf()]),R([180,leaf()],[130,leaf()])];return cases.map((layout,i)=>{const F={items:[]};place(F,layout,16,38,200,140);return{valid:F.items.length===layout.k.length&&F.items.every(q=>[q.x,q.y,q.w,q.h].every(Number.isFinite)&&q.w>=0&&q.h>=0&&q.x>=16&&q.y>=38&&q.x+q.w<=216.000001&&q.y+q.h<=178.000001),rects:F.items.map(q=>[q.x,q.y,q.w,q.h]),i}})});ok(allocation.every(c=>c.valid),'layout finite shares: '+JSON.stringify(allocation));ok(Math.abs(allocation[0].rects[0][3]-131*2/3)<1e-8,'valid layout weighted geometry remains exact');await p.close()}
  if (!shippedOnly) for (const viewport of [{width:1000,height:600},{width:760,height:520}]) {
    const {p,errs}=await page();
    try { await require('./prism_hud')(p,viewport); ok(!errs.length,'PRISM HUD page errors '+errs[0]); }
@@ -236,7 +237,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
    const state=await current();if(state.open)return true;
    for(const tab of state.tabs){const a=await at(tab,.5,.2);await p.mouse.click(a.x,a.y);try{await p.waitForFunction(()=>{const F=FACES.find(f=>f.name===window.__last);return (F.hs?.hudSec??-1)>=0&&!!F.hudHits?.some(h=>h.hudClose)},null,{timeout:500});return true}catch{}}return false};
   for(const n of names){
-   if(shippedOnly){ok(!errs.length,'previous isolated HUD page errors: '+errs[0]);await p.close();({p,errs}=await page());await monitor()}
+   if(shippedOnly){const bridgeErrors=await p.evaluate(()=>__posts.filter(m=>m.t==='error'));ok(!errs.length&&!bridgeErrors.length,'previous isolated HUD page errors: '+JSON.stringify({errs,bridgeErrors}));await p.close();({p,errs}=await page());await monitor()}
    await p.evaluate(n=>{__dbf.open(n);window.__last=n;window.__txt.clear();__dbfRepaint()},n);await p.waitForTimeout(100);
    if(shippedOnly&&!await openActualHUD()){faults.push(n+': actual HUD tab does not open a contextual card '+JSON.stringify(await hudState()));continue}
    const s=await p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last),g=F.hs.hudGeo,big=F.items.filter(i=>i.t==='s').reduce((a,b)=>!a||b.w*b.h>a.w*a.h?b:a,null);
@@ -298,7 +299,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   await p.waitForTimeout(60);const g3=await p.evaluate(()=>FACES.find(f=>f.name==='ECHO').hs.hudGeo);
   ok(Math.abs(g3.x+g3.w/2-tx)<Math.abs(mv.g.x+mv.g.w/2-tx)-20,'ECHO: a tap on the screen moves the HUD under it '+JSON.stringify([tx,mv.g.x,g3.x]));
   }
-  ok(!errs.length,'HUD faces: no script errors '+errs[0]);await p.close()}
+  const finalBridgeErrors=shippedOnly?await p.evaluate(()=>__posts.filter(m=>m.t==='error')):[];ok(!errs.length&&!finalBridgeErrors.length,'HUD faces: no script errors '+JSON.stringify({errs,finalBridgeErrors}));await p.close()}
  // Any window shape: a wide or tall window gives every face more room (its screens and PRISM EQ's graph grow
  // with the window) at the same control size, with nothing outside the window and the HUD still at its foot.
  {const{p,errs}=await page();const faults=[];
