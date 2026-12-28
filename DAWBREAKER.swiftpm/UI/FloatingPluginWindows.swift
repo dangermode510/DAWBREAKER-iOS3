@@ -39,7 +39,7 @@ struct FloatingPluginLayer: View {
                 .motion(.window, value: session.floatingRoom(in: geo.size))
         }
         .motion(.window, open: !session.pluginWindowsTucked)
-        .motion(.window, open: !session.popUpsHidden)
+        .motion(.window, open: !session.pluginPopUpsHidden)
         .motion(.window, value: session.openPluginWindows)
         .motion(.window, value: session.windowTrackID)
         .motion(.window, value: session.pluginWindowFrames)
@@ -47,12 +47,12 @@ struct FloatingPluginLayer: View {
 
     @ViewBuilder
     private func windows(in size: CGSize) -> some View {
-        let layout = session.pluginWindowLayout(in: size)
         ZStack(alignment: .topLeading) {
-            if session.popUpsHidden {
-                // Shift-V: every pop-up window hidden, tabs too (Model/PopUpWindows.swift).
+            if session.pluginPopUpsHidden {
+                // B or Shift-V: hide the floating plug-ins and tabs, without laying them out.
                 EmptyView()
             } else if session.pluginWindowsTucked {
+                let layout = session.pluginWindowLayout(in: size)
                 let sideOf: (UUID) -> PluginWindowSide = { session.pluginWindowKind($0)?.side ?? .right }
                 let left = PluginWindowLayout.tabs(order: layout.order, side: .left, sideOf: sideOf, in: size)
                 let right = PluginWindowLayout.tabs(order: layout.order, side: .right, sideOf: sideOf, in: size)
@@ -66,6 +66,7 @@ struct FloatingPluginLayer: View {
                 // The focused track's windows, drawn back to front: the last opened (or last
                 // pressed) window is on top. Another track's windows wait, put away. The front
                 // one's rim lights only while no other pop-up window was pressed over it.
+                let layout = session.pluginWindowLayout(in: size)
                 let shown = session.shownPluginWindows
                 let inFront = session.pluginWindowsInFront
                 ForEach(shown, id: \.self) { id in

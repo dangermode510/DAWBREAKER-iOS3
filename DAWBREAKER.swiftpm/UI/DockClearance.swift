@@ -32,7 +32,9 @@ extension Session {
         if bounceInPlaceOpen { ids.insert(.window(.bounceInPlace)) }
         if modulationOpen { ids.insert(.window(.modulation)) }
         if playSurfaceOpen { ids.insert(.window(.playSurface)) }
-        if !pluginWindowsTucked { for id in shownPluginWindows { ids.insert(.plugin(id)) } }
+        if !pluginWindowsTucked && !pluginWindowsHiddenByQuickTrack {
+            for id in shownPluginWindows { ids.insert(.plugin(id)) }
+        }
         return ids
     }
 

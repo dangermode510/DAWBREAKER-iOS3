@@ -400,7 +400,7 @@ struct RootView: View {
         }
         // ⤢ in a plug-in window: the same plug-in, full screen; ⤡ (or closing it) returns.
         .background(Color.clear.fullScreenCover(isPresented: Binding(
-            get: { session.pluginWindowFullScreen && session.fullScreenPluginWindow != nil && !session.popUpsHidden },
+            get: { session.pluginWindowFullScreen && session.fullScreenPluginWindow != nil && !session.pluginPopUpsHidden },
             set: { if !$0 { session.pluginWindowFullScreen = false } })) {
             if let win = session.fullScreenPluginWindow {
                 PluginWindowView(instanceID: win, chrome: .fullScreen)

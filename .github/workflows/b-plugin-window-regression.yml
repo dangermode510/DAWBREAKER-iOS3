@@ -1,0 +1,24 @@
+name: B plug-in window regression
+on:
+  push:
+    branches: [b-plugin-window-toggle]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  b-plugin-windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - run: sh tools/windowisolation/b-plugin-toggle.sh
+      - run: sh tools/windowisolation/check.sh
+      - run: sh tools/trackwindows/check.sh
+      - run: sh tools/pluginwindows/check.sh
+      - run: sh tools/shortcuts/check.sh
+      - run: sh tools/keyfocus/check.sh
+      - run: sh tools/motion/check.sh
+      - run: sh tools/uicalls/check.sh
+      - run: swiftc -frontend -parse DAWBREAKER.swiftpm/Model/Session.swift DAWBREAKER.swiftpm/Model/Session+Layout.swift DAWBREAKER.swiftpm/Model/Session+PluginWindows.swift DAWBREAKER.swiftpm/Model/Session+TrackWindows.swift DAWBREAKER.swiftpm/Model/Session+WindowStack.swift DAWBREAKER.swiftpm/UI/DockClearance.swift DAWBREAKER.swiftpm/UI/FloatingPluginWindows.swift DAWBREAKER.swiftpm/UI/RootView.swift DAWBREAKER.swiftpm/Tests/PluginWindowSessionSelfTest.swift
