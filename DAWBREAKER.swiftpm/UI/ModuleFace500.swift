@@ -372,17 +372,24 @@ private struct ReverbExtraControls: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Reverb ducking, tempo sync and equalizer controls")
         .popover(isPresented: $open, arrowEdge: .bottom) {
-            ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 132), spacing: 8)], spacing: 8) {
-                    ForEach(descriptor.parameters.filter(ModuleReverbReturn.isExtra), id: \.id) { spec in
-                        PluginControlCell(instance: instanceID, spec: spec, tint: ModuleFace500.tint(for: .reverb),
-                                          diameter: 40, width: 100, showsValue: true)
-                    }
-                }.padding(10)
+            if #available(iOS 16.4, *) {
+                controls.presentationCompactAdaptation(.popover)
+            } else {
+                controls
             }
-            .frame(idealWidth: 336, idealHeight: 230)
-            .presentationCompactAdaptation(.popover)
-            .background(Hardware.panel)
         }
+    }
+
+    private var controls: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 132), spacing: 8)], spacing: 8) {
+                ForEach(descriptor.parameters.filter(ModuleReverbReturn.isExtra), id: \.id) { spec in
+                    PluginControlCell(instance: instanceID, spec: spec, tint: ModuleFace500.tint(for: .reverb),
+                                      diameter: 40, width: 100, showsValue: true)
+                }
+            }.padding(10)
+        }
+        .frame(idealWidth: 336, idealHeight: 230)
+        .background(Hardware.panel)
     }
 }
