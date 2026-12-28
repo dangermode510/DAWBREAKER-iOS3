@@ -88,7 +88,7 @@ rule Model/Session+Export.swift 'engine.midiInput.setNotesBlocked(projectsPageSh
 rule Model/Session+Transport.swift 'if waitsForExport("PLAYBACK") { return }' "play waits for the export"
 rule Model/Session+Record.swift 'if waitsForExport("RECORDING") { return }' "record waits for the export"
 rule Model/Session+Controls.swift 'if waitsForExport("PLUG-IN CONTROL") { return }' "plug-in controls wait for the export"
-rule Model/Session+Files.swift 'if waitsForExport("OPENING A SONG") { return }' "another song can't open under an export"
+rule Model/Session+Files.swift 'if waitsForExport("OPENING A SONG") { return false }' "another song can't open under an export"
 rule Model/Session+Templates.swift 'if waitsForExport("A NEW SONG") { return }' "a new song can't start under an export"
 rule Model/Session+ProjectVersions.swift 'if waitsForExport("OPENING A VERSION") { return }' "a version can't open under an export"
 rule Model/Session+Files.swift 'playing: isTransportPlaying || engine.offlineRenderActive' "autosave waits while a render runs"
