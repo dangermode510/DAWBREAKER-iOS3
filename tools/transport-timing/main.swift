@@ -28,7 +28,7 @@ func clickBlock(_ click: MetronomeClick, delay: VariableDelay, config: Metronome
 // same grid. Exact frame at bar 1, at a fractional-frame later downbeat, and in a block
 // where the downbeat is at its last sample. Different callback sizes and PDC.
 for sr in [44100.0, 48000.0, 96000.0] {
-    for bpm in [71.3, 93.0, 120.0, 193.0] {
+    for bpm in [71.3, 93.0, 120.0, 134.7, 193.0] {
         let fpb = sr * 60 / bpm
         for block in [64, 128, 256, 511, 1024] {
             for pdc in [0, 27, 2304] {
@@ -107,6 +107,216 @@ for sr in [44100.0, 48000.0, 96000.0] {
                 if offset == 0 { first.append(step) }
             }
             check(split == 3 && first == [16], "exact downbeat remains at cycle start after a split")
+        }
+    }
+}
+
+// Normal compensated route has independent output/send alignment; actual
+// audio input monitoring still uses its existing always-live exception.
+let routedPlan = DelayCompensation.plan(rack: [0, 0, 507], targets: [-1, -1, -1], order: [0, 1, 2],
+                                        sends: [[0], [], []], trackCount: 2, summing: [false, false, true],
+                                        live: [false, true, false], masterRack: 31, sendSlots: 1)
+check(routedPlan.output[0] == 507 && routedPlan.sends[0][0] + 507 + routedPlan.output[2] == routedPlan.masterInput &&
+      routedPlan.total == 538 && routedPlan.output[1] == 0,
+      "MIDI playback direct/send paths align; monitored audio path remains direct")
+check(MIDILiveTiming.hasWrittenPlayback(at: 0, ownWritten: [true, false, false], sources: [-1, 0, 1]) &&
+      MIDILiveTiming.hasWrittenPlayback(at: 2, ownWritten: [true, false, false], sources: [-1, 0, 1]) &&
+      !MIDILiveTiming.hasWrittenPlayback(at: 2, ownWritten: [false, false, false], sources: [-1, 0, 1]) &&
+      MIDILiveTiming.hasWrittenPlayback(at: 2, ownWritten: [false, true, false], sources: [-1, 0, 1]) &&
+      !MIDILiveTiming.hasWrittenPlayback(at: 0, ownWritten: [false, false], sources: [1, 0]),
+      "Internal MIDI destinations retain playback timing for written ancestor notes and bounded cycles")
+
+// Reproduce the *actual* early-note scenario: a take is recorded against the
+// compensated click and the same selected track replays using its shared synth.
+// Old graph omitted the live MIDI track's route delay even after Stop/Space;
+// 2304 frames early = 48ms at 48kHz. Normal-mode capture previously had the
+// opposite error (no heard-mix correction). Verify both fail directions and
+// render an actual typed note to a region, through the real stock preview synth.
+for sr in [44100.0, 48000.0, 96000.0] {
+    for bpm in [93.0, 120.0, 134.7, 193.0] {
+        let fpb = sr * 60 / bpm
+        let downbeat = AudioEngine.frame(atBeat: 4, framesPerBeat: fpb)
+        for block in [64, 128, 256, 511, 1024] {
+            for rackLatency in [0, 2304] {
+                let hardware = Int(RecordLatency.midiFrames(outputLatency: 0.003, ioBuffer: Double(block) / sr, sampleRate: sr))
+                let oldLivePlan = DelayCompensation.plan(rack: [0, rackLatency], targets: [-1, -1], order: [0, 1],
+                                                         sends: [[], []], trackCount: 2, summing: [false, false],
+                                                         live: [true, false], masterRack: 0, sendSlots: 0)
+                let plan = DelayCompensation.plan(rack: [0, rackLatency], targets: [-1, -1], order: [0, 1],
+                                                  sends: [[], []], trackCount: 2, summing: [false, false],
+                                                  live: [false, false], masterRack: 0, sendSlots: 0)
+                check(oldLivePlan.total - oldLivePlan.output[0] == rackLatency && plan.total == plan.output[0],
+                      "old selected-track playback was early by its missing PDC; new normal route aligns")
+                for live in [false, true] {
+                    check(MIDILiveTiming.bypassCompensation(livePath: live, playing: false, recording: false, hasWrittenPlayback: true) == live,
+                          "stopped keyboard audition retains live path")
+                    check(MIDILiveTiming.bypassCompensation(livePath: live, playing: true, recording: true, hasWrittenPlayback: true) == live,
+                          "recording retains live path")
+                    check(MIDILiveTiming.bypassCompensation(livePath: live, playing: true, recording: false, hasWrittenPlayback: false) == live,
+                          "empty instrument retains live path")
+                    let bypass = MIDILiveTiming.bypassCompensation(livePath: live, playing: true, recording: false, hasWrittenPlayback: true)
+                    check(!bypass, "same selected instrument after Stop/Space must compensate written playback")
+
+                    let player = MidiTrackPlayer()
+                    let incoming = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 1)
+                    let events = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 64)
+                    defer { incoming.deallocate(); events.deallocate() }
+                    let callback = downbeat + Int64(hardware + plan.total)
+                    var record = HostTiming(tempo: bpm, beat: Double(callback) / fpb, playing: true,
+                                            recording: true, sampleRate: sr, valid: true, frame: callback, run: 1)
+                    record.liveShiftBeats = Double(plan.total) / fpb
+                    record.midiInputShiftBeats = Double(hardware) / fpb
+                    incoming.initialize(to: .init(sampleOffset: 0, length: 3, b0: 0x90, b1: 60, b2: 100, port: MIDIPortIDs.onScreen))
+                    _ = player.process(frames: block, host: record.captureTiming(livePath: live, externalInput: true), plan: .empty,
+                                       incoming: incoming, incomingCount: 1, out: events, capacity: 64)
+                    // Note ends two beats later; no tempo/quantize changes.
+                    let release = callback + Int64((2 * fpb).rounded())
+                    record.frame = release; record.beat = Double(release) / fpb
+                    incoming[0].b0 = 0x80; incoming[0].b2 = 0
+                    _ = player.process(frames: block, host: record.captureTiming(livePath: live, externalInput: true), plan: .empty,
+                                       incoming: incoming, incomingCount: 1, out: events, capacity: 64)
+                    var captured: [BeatEventRing.Item] = []
+                    player.recordRing.drain { captured.append($0) }
+                    check(captured.count == 2 && abs(captured[0].beat * fpb - Double(downbeat)) < 1e-5 &&
+                          abs((captured[1].beat - captured[0].beat) * fpb - Double(release - callback)) < 1e-5,
+                          "actual take captured both onset and duration at the audible beat, no faster or slower tempo")
+                    if !live {
+                        // The old non-live graph clock zeroed both offsets; this would land
+                        // later by exactly route + PDC. The fix is not a guessed constant.
+                        let old = record.captureTiming(livePath: false, externalInput: false)
+                        let legacy = MidiTrackPlayer()
+                        var oldOn = old
+                        oldOn.beat = Double(callback) / fpb; oldOn.frame = callback
+                        incoming[0].b0 = 0x90; incoming[0].b2 = 100
+                        _ = legacy.process(frames: block, host: oldOn, plan: .empty, incoming: incoming,
+                                           incomingCount: 1, out: events, capacity: 64)
+                        var late: [BeatEventRing.Item] = []
+                        legacy.recordRing.drain { late.append($0) }
+                        check(late.count == 1 && abs((late[0].beat - captured[0].beat) * fpb - Double(hardware + plan.total)) < 1e-5,
+                              "reproduced old default-mode late timing, now eliminated")
+                    }
+
+                    // As the recorded notes become a stored region, keep the same selected
+                    // target and replay it in a new run; both pitch and timing are preserved.
+                    var region = Region(kind: .midi, name: "Timing test", startBeats: 0, lengthBeats: 8)
+                    region.notes = [MidiNote(pitch: 60, startBeats: captured[0].beat,
+                                             lengthBeats: captured[1].beat - captured[0].beat, velocity: 100)]
+                    let midiPlan = MidiPlan.build(regions: [region])
+                    // Stop/Space leaves same player (no artificial fresh track to hide bug).
+                    var stopped = record
+                    stopped.playing = false; stopped.recording = false; stopped.run = 2
+                    _ = player.process(frames: block, host: stopped, plan: midiPlan, incoming: incoming,
+                                       incomingCount: 0, out: events, capacity: 64)
+                    let synth = PreviewSynth(); synth.prepare(sampleRate: sr)
+                    let click = MetronomeClick(); click.prepare(sampleRate: sr)
+                    let clickLine = VariableDelay(); clickLine.setDelay(plan.total)
+                    let audioLine = CompensationDelay(delay: plan.output[0])
+                    let al = SampleBuffer(capacity: block), ar = SampleBuffer(capacity: block)
+                    let cl = SampleBuffer(capacity: block), cr = SampleBuffer(capacity: block)
+                    // Simulate old sound in the compensated ring before the live take.
+                    al.pointer[0] = -1; ar.pointer[0] = -1
+                    _ = audioLine.process(al.pointer, ar.pointer, silent: false, into: al.pointer, ar.pointer, frames: 1)
+                    if live { audioLine.discard() }
+                    // For ordinary normal-mode playback use an empty new line; in Low
+                    // Latency Mode the same prebuilt line was discarded during the take.
+                    let playbackLine = live ? audioLine : CompensationDelay(delay: plan.output[0])
+                    let config = MetronomeConfig.make(MetronomeSettings(), beatsPerBar: 4)
+                    var frame = downbeat, clickAt: Int64?, noteAt: Int64?
+                    repeat {
+                        let h = HostTiming(tempo: bpm, beat: Double(frame) / fpb, playing: true,
+                                           sampleRate: sr, valid: true, frame: frame, run: 3)
+                        let n = player.process(frames: block, host: h, plan: midiPlan, incoming: incoming,
+                                               incomingCount: 0, out: events, capacity: 64)
+                        synth.render(frames: block, left: al.pointer, right: ar.pointer, midi: events, midiCount: n)
+                        if !bypass {
+                            _ = playbackLine.process(al.pointer, ar.pointer, silent: false, into: al.pointer, ar.pointer, frames: block)
+                        }
+                        clickBlock(click, delay: clickLine, config: config, position: frame, frames: block,
+                                   framesPerBeat: fpb, left: cl.pointer, right: cr.pointer)
+                        for i in 0..<block {
+                            if cl.pointer[i] != 0 && clickAt == nil { clickAt = frame + Int64(i) }
+                            if al.pointer[i] != 0 && noteAt == nil { noteAt = frame + Int64(i) }
+                        }
+                        frame += Int64(block)
+                    } while frame <= downbeat + Int64(plan.total + 1)
+                    // PreviewSynth's oscillator starts at phase 0, so first nonzero is
+                    // one sample after its MIDI onset; the click's noise starts at onset.
+                    check(clickAt == downbeat + Int64(plan.total) && noteAt == downbeat + Int64(plan.total + 1),
+                          "actual recorded MIDI waveform aligns with the click after Stop/Space, live=\(live) sr=\(sr) bpm=\(bpm) block=\(block) pdc=\(rackLatency); note=\(String(describing: noteAt)) click=\(String(describing: clickAt))")
+                }
+            }
+        }
+    }
+}
+
+// Re-enable a fixed PDC line previously bypassed for a live take. No stale
+// audio may arrive at the later transport run's start (or after the new click).
+for d in [1, 127, 2304] {
+    let line = CompensationDelay(delay: d)
+    let l = SampleBuffer(capacity: 256), r = SampleBuffer(capacity: 256)
+    l.pointer[0] = -9; r.pointer[0] = -9
+    _ = line.process(l.pointer, r.pointer, silent: false, into: l.pointer, r.pointer, frames: 1)
+    line.discard()
+    var at = 0, detected: [Int] = []
+    while at <= d {
+        l.clear(256); r.clear(256)
+        if at == 0 { l.pointer[0] = 1; r.pointer[0] = 2 }
+        _ = line.process(l.pointer, r.pointer, silent: at > 0, into: l.pointer, r.pointer, frames: 256)
+        for i in 0..<256 where l.pointer[i] != 0 || r.pointer[i] != 0 {
+            detected.append(at + i)
+            check(l.pointer[i] == 1 && r.pointer[i] == 2, "fixed line discards the old take entirely")
+        }
+        at += 256
+    }
+    check(detected == [d], "normal PDC resumes exactly after the bypassed take")
+}
+
+// Project the *visual* transport onto the heard clock using measured route and PDC
+// (not a guessed correction, not the user's record offset). A four-bar 134.7 BPM
+// cycle is the same grid as the report. The original telemetry remains unchanged.
+for sr in [44100.0, 48000.0, 96000.0] {
+    for bpm in [93.0, 120.0, 134.7, 193.0] {
+        let fpb = sr * 60 / bpm
+        for block in [64, 256, 1024] {
+            for pdc in [0, 2304, 5500] {
+                let route = RecordLatency.midiFrames(outputLatency: 0.003, ioBuffer: Double(block) / sr, sampleRate: sr)
+                let delay = route + Int64(pdc)
+                let start = AudioEngine.frame(atBeat: 0, framesPerBeat: fpb)
+                let end = AudioEngine.frame(atBeat: 16, framesPerBeat: fpb)
+                let pre = AudioEngine.takeStartFrame(recordFrom: start, countInBeats: 4, framesPerBeat: fpb,
+                                                    preRollFrames: Int64(AudioEngine.countInPreRollSeconds * sr))
+                for origin in [start, pre] {
+                    let span = end - start
+                    let firstLapLength = end - origin
+                    let baseClock: Int64 = 123456
+                    let baseLap: UInt32 = 9
+                    var t = TransportTelemetry()
+                    t.sampleRate = sr; t.tempo = bpm; t.playing = true; t.loopEnabled = true
+                    t.audibleDelayFrames = delay; t.audibleRunStart = origin; t.audibleRunClock = baseClock
+                    t.audibleRunLap = baseLap; t.audibleCycleStart = start; t.audibleCycleEnd = end
+                    func song(_ elapsed: Int64) -> (Int64, UInt32) {
+                        if elapsed < firstLapLength { return (origin + elapsed, baseLap) }
+                        let after = elapsed - firstLapLength
+                        return (start + after % span, baseLap + UInt32(1 + after / span))
+                    }
+                    let samples: [Int64] = [0, min(1, delay), delay / 2, delay, delay + 1,
+                                            firstLapLength - 1, firstLapLength, firstLapLength + delay / 2,
+                                            firstLapLength + delay, firstLapLength + delay + 1,
+                                            firstLapLength + span + delay / 2]
+                    for elapsed in samples {
+                        let raw = song(elapsed)
+                        t.positionFrames = raw.0; t.lap = raw.1; t.clockFrames = baseClock + elapsed
+                        let shown = t.alignedForDisplay()
+                        let heard = song(max(0, elapsed - delay))
+                        check(shown.positionFrames == heard.0 && shown.lap == heard.1 &&
+                              t.positionFrames == raw.0 && t.lap == raw.1 && shown.clockFrames == t.clockFrames,
+                              "visual playhead follows heard beat through start/count-in/repeated cycle")
+                    }
+                    t.playing = false
+                    let stopped = t.alignedForDisplay()
+                    check(stopped.positionFrames == t.positionFrames && stopped.lap == t.lap, "stopped locate remains immediate")
+                }
+            }
         }
     }
 }
