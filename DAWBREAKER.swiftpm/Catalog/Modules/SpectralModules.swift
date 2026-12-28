@@ -174,25 +174,47 @@ final class RestoreModule: ModuleBase {
     static let hop = 256
     override var latencySamples: Int { RestoreModule.frame - RestoreModule.hop }
     private let fft = RealFFT(size: RestoreModule.frame)
-    private var window: [Float] = []
-    private var inL: [Float] = [], inR: [Float] = []          // rolling input (frame)
-    private var accL: [Float] = [], accR: [Float] = []        // overlap-add output (frame + hop)
+    // Fixed-capacity buffers: the hop never triggers Array uniqueness or inout
+    // exclusivity checks. The module owns them from construction to deinit.
+    private static func buffer(_ count: Int) -> UnsafeMutablePointer<Float> {
+        let p = UnsafeMutablePointer<Float>.allocate(capacity: count)
+        p.initialize(repeating: 0, count: count)
+        return p
+    }
+    private let window = RestoreModule.buffer(RestoreModule.frame)
+    private let inL = RestoreModule.buffer(RestoreModule.frame), inR = RestoreModule.buffer(RestoreModule.frame)
+    private let accL = RestoreModule.buffer(RestoreModule.frame + RestoreModule.hop)
+    private let accR = RestoreModule.buffer(RestoreModule.frame + RestoreModule.hop)
     private var inPos = 0
-    private var outL: [Float] = [], outR: [Float] = []
+    private let outCapacity = RestoreModule.frame * 2
+    private let outL = RestoreModule.buffer(RestoreModule.frame * 2), outR = RestoreModule.buffer(RestoreModule.frame * 2)
     private var outRead = 0, outCount = 0
-    private var re: [Float] = [], im: [Float] = [], mag: [Float] = [], noise: [Float] = [], gain: [Float] = [], scratch: [Float] = []
+    private let re = RestoreModule.buffer(RestoreModule.frame / 2), im = RestoreModule.buffer(RestoreModule.frame / 2)
+    private let noise = RestoreModule.buffer(RestoreModule.frame / 2), gain = RestoreModule.buffer(RestoreModule.frame / 2)
+    private let scratch = RestoreModule.buffer(RestoreModule.frame)
     private var learnFrames = 0
+
+    deinit {
+        for p in [window, inL, inR, accL, accR, outL, outR, re, im, noise, gain, scratch] { p.deallocate() }
+    }
 
     override func setup() {
         let n = RestoreModule.frame
-        window = (0..<n).map { Float(0.5 - 0.5 * cos(2 * Double.pi * Double($0) / Double(n))) }
-        inL = [Float](repeating: 0, count: n); inR = inL
-        accL = [Float](repeating: 0, count: n + RestoreModule.hop); accR = accL
-        outL = [Float](repeating: 0, count: n * 2); outR = outL
-        re = [Float](repeating: 0, count: n / 2); im = re; mag = re; noise = [Float](repeating: 1e-4, count: n / 2); gain = [Float](repeating: 1, count: n / 2)
-        scratch = [Float](repeating: 0, count: n)
+        for i in 0..<n { window[i] = Float(0.5 - 0.5 * cos(2 * Double.pi * Double(i) / Double(n))) }
+        noise.update(repeating: 1e-4, count: n / 2)
+        gain.update(repeating: 1, count: n / 2)
+        clearAudio()
     }
-    override func reset() { super.reset(); inPos = 0; outRead = 0; outCount = 0; for i in accL.indices { accL[i] = 0; accR[i] = 0 } }
+    override func reset() { super.reset(); clearAudio() }
+    private func clearAudio() {
+        inPos = 0; outRead = 0; outCount = 0
+        // A reset must not analyse samples from a previous take/transport position.
+        // Preserve the learned noise print, as before.
+        inL.update(repeating: 0, count: RestoreModule.frame)
+        inR.update(repeating: 0, count: RestoreModule.frame)
+        accL.update(repeating: 0, count: RestoreModule.frame + RestoreModule.hop)
+        accR.update(repeating: 0, count: RestoreModule.frame + RestoreModule.hop)
+    }
 
     override func render(_ b: StereoBlock) {
         let hop = RestoreModule.hop, n = RestoreModule.frame
@@ -201,37 +223,39 @@ final class RestoreModule: ModuleBase {
             inL[inPos] = b.left[i]; inR[inPos] = b.right[i]
             inPos += 1
             if inPos % hop == 0 {
-                analyse(&inL, &accL); analyse(&inR, &accR)
+                analyse(inL, accL); analyse(inR, accR)
                 // Emit `hop` finished samples, then shift the overlap buffers.
-                var w = (outRead + outCount) % outL.count
+                var w = (outRead + outCount) % outCapacity
                 for k in 0..<hop {
                     outL[w] = accL[k]; outR[w] = accR[k]
-                    w += 1; if w >= outL.count { w = 0 }
+                    w += 1; if w >= outCapacity { w = 0 }
                 }
-                outCount = min(outL.count, outCount + hop)
-                for k in 0..<n { accL[k] = accL[k + hop]; accR[k] = accR[k + hop] }
-                for k in n..<(n + hop) { accL[k] = 0; accR[k] = 0 }
+                outCount = min(outCapacity, outCount + hop)
+                memmove(accL, accL + hop, n * MemoryLayout<Float>.stride)
+                memmove(accR, accR + hop, n * MemoryLayout<Float>.stride)
+                (accL + n).update(repeating: 0, count: hop)
+                (accR + n).update(repeating: 0, count: hop)
                 if inPos >= n {
                     // Keep the last n − hop samples at the front for the next frame.
-                    for k in 0..<(n - hop) { inL[k] = inL[k + hop]; inR[k] = inR[k + hop] }
+                    memmove(inL, inL + hop, (n - hop) * MemoryLayout<Float>.stride)
+                    memmove(inR, inR + hop, (n - hop) * MemoryLayout<Float>.stride)
                     inPos = n - hop
                 }
             }
             if outCount > 0 {
                 b.left[i] = outL[outRead]; b.right[i] = outR[outRead]
-                outRead += 1; if outRead >= outL.count { outRead = 0 }
+                outRead += 1; if outRead >= outCapacity { outRead = 0 }
                 outCount -= 1
             } else { b.left[i] = 0; b.right[i] = 0 }
         }
     }
 
     /// One STFT frame: subtract the noise print's magnitude, floor, overlap-add into `acc`.
-    private func analyse(_ input: inout [Float], _ acc: inout [Float]) {
+    private func analyse(_ input: UnsafePointer<Float>, _ acc: UnsafeMutablePointer<Float>) {
         let n = RestoreModule.frame, half = n / 2
         guard inPos >= n - RestoreModule.hop else { return }
         for k in 0..<n { scratch[k] = input[k] * window[k] }
-        scratch.withUnsafeBufferPointer { s in re.withUnsafeMutableBufferPointer { r in im.withUnsafeMutableBufferPointer { i in
-            fft.forward(s.baseAddress!, realp: r.baseAddress!, imagp: i.baseAddress!) } } }
+        fft.forward(scratch, realp: re, imagp: im)
         let learning = on(I.learn)
         let reduce = dbToLin(-p(I.amount)), floorG = dbToLin(p(I.floor)), smooth = p(I.smooth) / 100 * 0.9
         for k in 1..<half {
@@ -247,9 +271,8 @@ final class RestoreModule: ModuleBase {
             gain[k] = gain[k] * smooth + g * (1 - smooth)
             re[k] *= gain[k]; im[k] *= gain[k]
         }
-        if learning { learnFrames += 1; if learnFrames > 400 { for k in noise.indices { noise[k] *= 0.999 } } }
-        re.withUnsafeMutableBufferPointer { r in im.withUnsafeMutableBufferPointer { i in scratch.withUnsafeMutableBufferPointer { o in
-            fft.inverse(realp: r.baseAddress!, imagp: i.baseAddress!, output: o.baseAddress!) } } }
+        if learning { learnFrames += 1; if learnFrames > 400 { for k in 0..<half { noise[k] *= 0.999 } } }
+        fft.inverse(realp: re, imagp: im, output: scratch)
         // Hann² with 75 % overlap sums to 1.5: compensate.
         for k in 0..<n { acc[k] += scratch[k] * window[k] / 1.5 }
     }
