@@ -119,13 +119,13 @@ final class PlatinumSynth: KitSynthDSP {
 
     func midi(_ m: KitMIDI, _ v: KitValues) {
         switch m {
-        case .noteOn(let note, let velocity):
-            let vel = Float(velocity) / 127
-            if v.on(Platinum.arpOn) { arp.keyDown(note, vel, latch: v.on(Platinum.arpLatch)); return }
-            press(note, vel)
-            play(note, vel, v)
+        case .noteOn(let key, let velocity, let pitchOffset):
+            let vel = velocity / 127
+            if v.on(Platinum.arpOn) { arp.keyDown(key & 127, vel, latch: v.on(Platinum.arpLatch)); return }
+            press(key, vel)
+            play(key, vel, v, pitchOffset: pitchOffset)
         case .noteOff(let note):
-            if v.on(Platinum.arpOn) { arp.keyUp(note, latch: v.on(Platinum.arpLatch)); return }
+            if v.on(Platinum.arpOn) { arp.keyUp(note & 127, latch: v.on(Platinum.arpLatch)); return }
             lift(note)
             stopNote(note, v)
         case .controller(let cc, let value):
@@ -139,6 +139,15 @@ final class PlatinumSynth: KitSynthDSP {
             }
         case .bend(let b): bendRaw = b
         case .pressure(let p): pressure = p
+        case .perNoteBend(let key, let amount):
+            for voice in voices where voice.active && voice.midiKey == key { voice.perNoteBend = amount }
+        case .perNotePressure(let key, let amount):
+            for voice in voices where voice.active && voice.midiKey == key { voice.perNotePressure = amount }
+        case .channelOff(let address, let hard):
+            for voice in voices where voice.active && voice.midiKey >> 7 == address { if hard { voice.stop() } else { voice.release(v, shared) } }
+            var kept = 0
+            for i in 0..<keyCount where keyOrder[i] >> 7 != address { keyOrder[kept] = keyOrder[i]; keyVelocity[kept] = keyVelocity[i]; kept += 1 }
+            keyCount = kept
         case .other: break
         }
     }
@@ -155,7 +164,8 @@ final class PlatinumSynth: KitSynthDSP {
     }
 
     /// Start a note (keys, or the arpeggiator).
-    func play(_ note: Int, _ vel: Float, _ v: KitValues) {
+    func play(_ key: Int, _ vel: Float, _ v: KitValues, pitchOffset: Float = 0) {
+        let note = key & 127
         notesStarted = (notesStarted + 1) % 1_000_000
         lastNote = note; lastVelocity = vel
         let unison = max(1, min(4, v.int(Platinum.unison)))
@@ -163,14 +173,14 @@ final class PlatinumSynth: KitSynthDSP {
             // Legato: a held voice moves to the new key.
             let legato = voices.contains { $0.active && $0.noteID == monoID && !$0.releasing && !$0.stopping }
             if legato {
-                for x in voices where x.active && x.noteID == monoID && !x.stopping { x.retarget(note: note, v, shared) }
+                for x in voices where x.active && x.noteID == monoID && !x.stopping { x.midiKey = key; x.perNoteBend = 0; x.perNotePressure = nil; x.pitchAttribute = pitchOffset; x.retarget(note: note, v, shared) }
                 lastPitch = Float(note)
                 return
             }
             for x in voices where x.active && !x.stopping { x.stop() }
         } else {
             // Same key again: the old one lets go.
-            for x in voices where x.active && x.note == note && !x.releasing && !x.stopping { x.release(v, shared) }
+            for x in voices where x.active && x.midiKey == key && !x.releasing && !x.stopping { x.release(v, shared) }
             // Polyphony: the oldest notes (released first) make room.
             let limit = max(1, min(16, v.int(Platinum.voices)))
             while distinctNotes() >= limit {
@@ -187,6 +197,7 @@ final class PlatinumSynth: KitSynthDSP {
         for u in 0..<unison {
             let p: Float = unison == 1 ? 0 : Float(u) / Float(unison - 1) * 2 - 1
             let voice = freeVoice()
+            voice.midiKey = key; voice.perNoteBend = 0; voice.perNotePressure = nil; voice.pitchAttribute = pitchOffset
             voice.start(note: note, velocity: vel, id: id, cents: p * detune * 0.5, pan: p * spread, from: from, v, shared,
                         beat: sync.beat(at: 0))
         }
@@ -198,13 +209,13 @@ final class PlatinumSynth: KitSynthDSP {
             if keyCount > 0 {
                 let back = keyOrder[keyCount - 1]
                 if voices.contains(where: { $0.active && $0.noteID == monoID && !$0.releasing && !$0.stopping }) {
-                    for x in voices where x.active && x.noteID == monoID && !x.stopping { x.retarget(note: back, v, shared) }
-                    lastPitch = Float(back)
+                    for x in voices where x.active && x.noteID == monoID && !x.stopping { x.midiKey = back; x.perNoteBend = 0; x.perNotePressure = nil; x.pitchAttribute = 0; x.retarget(note: back & 127, v, shared) }
+                    lastPitch = Float(back & 127)
                     return
                 }
             }
         }
-        for x in voices where x.active && x.note == note && x.held {
+        for x in voices where x.active && x.midiKey == note && x.held {
             if pedal { x.held = false; x.sustained = true } else { x.release(v, shared) }
         }
     }
