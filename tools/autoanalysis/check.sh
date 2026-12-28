@@ -81,5 +81,26 @@ if has Model/Session+AudioClipMenu.swift 'c.stemOrigin = job.clip.effectiveStemO
    && has Model/AudioEditing.swift 'clip.stemOrigin = source.effectiveStemOrigin' \
    && has Model/ClipAnalysis.swift 'stretched.stemOrigin = original.effectiveStemOrigin'; then ok; else bad "audio edits must preserve provenance"; fi
 
+# Refined vocals must replace actual playback, never just the saved filename. Check
+# asynchronous preparation, validation/installation, quiet history patch, and graph order.
+if python3 - "$app" <<'PYTHON'
+import pathlib, sys
+app = pathlib.Path(sys.argv[1])
+s = (app / 'Model/Session+AutoAnalysis.swift').read_text()
+assert 'let projectID = project.id' in s.split('private func awaitBetterVocals',1)[1].split('private func swapInBetterVocals',1)[0] and 'guard let self, self.project.id == projectID, better != nil' in s, 'vocal pass must keep its own project identity'
+s = s.split('private func swapInBetterVocals',1)[1].split('static func stemColor',1)[0]
+order = ['DispatchQueue.global', 'AudioClipStore.describe', 'acceptsMedia', 'AudioClipStore.sourceIdentity',
+         'AudioClipStore.decode', 'DispatchQueue.main.async', 'self.project.id == projectID', 'self.store.audioFolder == audioFolder', 'engine.sampleRate == rate',
+         'refinementTarget.accepts($0.refinementTarget)', 'engine.clips.installPrepared', 'changeClipsQuietly', 'engine.apply(self.project)']
+assert all(x in s for x in order), 'stem swap missing preparation/graph stage'
+assert [s.index(x) for x in order] == sorted(s.index(x) for x in order), 'unsafe stem publication order'
+assert 'clips.forget' not in s, 'old playback must not be discarded before prepared replacement'
+assert 'item.target.accepts(p.audioClips[i].refinementTarget)' in s, 'historical edits must preserve other source variants'
+assert 'p.audioClips[i].fileName = item.name' in s, 'quiet swap must update actual file'
+history = (app / 'Model/Session+SampleReference.swift').read_text().split('func changeClipsQuietly',1)[1].split('return true',1)[0]
+assert 'history.patchAll(fill)' in history and 'structureVersion += 1' in history, 'undo/redo and waveform refresh must remain wired'
+PYTHON
+then ok; else bad "refined stem graph and history handoff"; fi
+
 echo "autoanalysis: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
