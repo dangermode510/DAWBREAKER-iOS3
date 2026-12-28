@@ -14,17 +14,11 @@ jobs:
           persist-credentials: false
       - name: Pinned headless browser
         run: |
-          npm install --prefix "$RUNNER_TEMP/dbface-test" --no-audit --no-fund playwright@1.51.1
+          npm install --prefix "$RUNNER_TEMP/dbface-test" --no-audit --no-fund playwright@1.56.1
           "$RUNNER_TEMP/dbface-test/node_modules/.bin/playwright" install --with-deps chromium
       - name: Actual shipped web interaction diagnosis (not full regression)
         run: |
           export NODE_PATH="$RUNNER_TEMP/dbface-test/node_modules"
           export PLUGINFACES_SHIPPED_NAMES=$(python3 tools/pluginfaces/routes.py DAWBREAKER.swiftpm)
-          set +e
+          node -e 'console.log("Playwright",require("playwright/package.json").version)'
           node tools/pluginfaces/behave.js DAWBREAKER.swiftpm/Resources/PluginFaces --shipped-web
-          normal=$?
-          echo "NORMAL_CHROMIUM_STATUS=$normal"
-          WEB_DIAG_JITLESS=1 node tools/pluginfaces/behave.js DAWBREAKER.swiftpm/Resources/PluginFaces --shipped-web
-          diagnostic=$?
-          echo "JITLESS_DIAGNOSTIC_STATUS=$diagnostic"
-          exit "$normal"
