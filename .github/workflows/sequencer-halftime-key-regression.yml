@@ -1,0 +1,19 @@
+name: Step Sequencer Half Time key regression
+on:
+  push:
+    branches: [sequencer-halftime-key]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sequencer-half-time:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - run: sh tools/beatseq/check.sh
+      - run: sh tools/stepinput/check.sh
+      - run: sh tools/uicalls/check.sh
+      - run: swiftc -frontend -parse DAWBREAKER.swiftpm/Editors/BeatSequencerView.swift DAWBREAKER.swiftpm/Tests/BeatSequencerSelfTest.swift
