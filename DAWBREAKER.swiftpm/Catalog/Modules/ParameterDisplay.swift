@@ -353,7 +353,7 @@ enum ParameterDisplay {
         l["hush.decay"] = { _, v, _ in seconds(v) }
         l["miccheck.distance"] = { _, v, _ in String(format: v < 9.95 ? "%.1f cm" : "%.0f cm", v) }
         l["miccheck.axis"] = { _, v, _ in String(format: "%.0f°", v) }
-        l["rs.voices"] = { _, v, _ in String(format: "%.0f", v.rounded()) }
+        l["rs.voices"] = { _, v, _ in count(Int(v.rounded()), "voice") }
         l["voxform.formant"] = { _, v, _ in String(format: "%+.1f st", v) }
         l["tuner.reference"] = { _, v, _ in String(format: "%.1f Hz", v) }
         l["studiobpm.lowbpm"] = { _, v, _ in String(format: "%.0f BPM", v) }
@@ -447,6 +447,26 @@ enum ParameterDisplay {
             l[ParameterID("pt.\(s).gran.density")] = { _, v, _ in String(format: "%.1f×", v) }
             l[ParameterID("pt.\(s).va.phase")] = { _, v, _ in String(format: "%.0f°", v) }
         }
+        // Stock FX controls report the units actually used by their DSP. These are only
+        // display laws; stored values, taper, automation and face geometry stay unchanged.
+        l["shape.fine"] = cents; l["dust.fine"] = cents
+        l["shape.dbl.detune"] = { _, v, _ in String(format: "%.0f ct", v) }
+        l["shape.formant"] = semis
+        let bipolarPan: Law = { _, v, _ in abs(v) < 0.5 ? "0 %" : String(format: "%+.0f %%", v) }
+        l["shape.leadpan"] = bipolarPan
+        for n in 1...4 {
+            l[ParameterID("shape.h\(n).formant")] = semis
+            l[ParameterID("shape.h\(n).pan")] = bipolarPan
+        }
+        l["dust.density"] = { _, v, _ in String(format: "%.1f /s", v) } // free-mode grain triggers/s
+        l["dust.pscatter"] = { _, v, _ in String(format: "%.1f st", v) }
+        l["shrapnel.width"] = { _, v, _ in octaves(v) }
+        l["shrapnel.depth"] = { _, v, _ in "±" + octaves(v) }
+        l["scanner.phase"] = { _, v, _ in degrees(v) }
+        l["flanger.stereo"] = { _, v, _ in degrees(v) }
+        for id in ["ss.input", "ss.output", "ss.drv.drive", "ss.noise"] { l[ParameterID(id)] = { _, v, _ in db(v) } }
+        l["ss.bits"] = { _, v, _ in String(format: "%.1f bit", v) }
+        l["wiretap.q"] = { _, v, _ in String(format: "Q %.2f", v) } // Q factor relative to band spacing
         for b in 1...8 { l[ParameterID("truephase.q\(b)")] = { _, v, _ in String(format: v < 1 ? "Q %.2f" : "Q %.1f", v) } }
         l["formant.shift"] = semis
         l["formant.pitch"] = semis
@@ -513,6 +533,11 @@ enum ParameterDisplay {
         l["optical.release"] = { _, v, _ in ms(v) }
         l["opto.gain"] = { _, v, _ in                                      // CompOpto.gainDB: audio-taper pot, unity at 50
             v <= 0 ? "-inf dB" : db(20 * log10((pow(10, 2 * min(v, 100) / 100) - 1) / (pow(10, 1.0) - 1)))
+        }
+        // PEAK REDUCTION is the side-chain pot's gain into the lamp, not the amount of
+        // gain reduction (which depends on the signal and the optical cell's memory).
+        l["opto.peak"] = { _, v, _ in // CompOpto.sideChainDB
+            v <= 0 ? "OFF" : db(20 * log10(100 * (pow(10, 2 * min(v, 100) / 100) - 1) / 99))
         }
         // Hardware attenuation, relative to full clockwise (CompFet.attenuationDB).
         // Keep this formatter independent of the DSP for standalone parameter tools.
