@@ -21,7 +21,11 @@ jobs:
         run: sh tools/reverb-controls/check.sh
       - name: Actual rack sleep and bypass regression
         if: always()
-        run: MAIN="$PWD/tools/reverb-controls/rack.swift" sh tools/dspsession/check.sh
+        run: |
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          cp tools/reverb-controls/rack.swift "$work/main.swift"
+          MAIN="$work/main.swift" EXTRA="$PWD/DAWBREAKER.swiftpm/Engine/MasterPitchMIDI.swift" sh tools/dspsession/check.sh
       - name: Existing Afterlife suite
         if: always()
         run: sh tools/afterlife/check.sh
