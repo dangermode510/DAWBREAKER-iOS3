@@ -16,8 +16,8 @@ import UIKit
 //
 // Tucked: HIDE (⇤⇥ on any window's bar) slides every window to a tab on the screen's
 // edge (MIDI FX and instruments left, Audio FX right) so the arrangement shows; a tab
-// (or Shift-V) brings them back where they were. A tucked
-// window draws only its tab: its face is not drawn and costs nothing while it is away.
+// brings them back where they were. Shift-V hides and restores even the edge tabs.
+// A tucked window draws only its tab: its face is not drawn and costs nothing while it is away.
 //
 // Every window belongs to its plug-in's track: only the focused track's windows show, and
 // everything here (the grid, tuck, Tile, Close Window, full screen) works on those
@@ -41,8 +41,6 @@ extension Session {
     func openPluginWindow(_ instanceID: UUID) {
         popUpsHidden = false                 // hidden pop-up windows (Shift-V) come back with it
         focusOwner(ofPlugin: instanceID)
-        // Explicit open overrides B, even with the dock closed.
-        if pluginWindowsHiddenByQuickTrack { pluginWindowsHiddenByQuickTrack = false }
         // The window shows the running instance: if its track's plug-ins were left unloaded
         // (Only Load Plug-ins Needed for Playback, or a frozen track), load them now, or a
         // built-in like PRISM EQ would open on "NOT LOADED". MIDI FX, instrument or Audio FX alike.
@@ -66,14 +64,10 @@ extension Session {
         raiseFloatingWindow(.plugins)
     }
 
-    /// The entire plug-in layer is temporarily hidden, including its edge tabs.
-    /// B and Shift-V are independent reasons; neither erases the saved open windows.
-    var pluginPopUpsHidden: Bool { pluginWindowsHiddenByQuickTrack || popUpsHidden }
-
     /// The plug-in's window is on screen: open among the focused track's windows, not tucked to
-    /// an edge tab and not temporarily hidden (B or Shift-V).
+    /// an edge tab and not temporarily hidden by Shift-V. Quick Track's dock is independent.
     func pluginWindowShowing(_ instanceID: UUID) -> Bool {
-        !pluginWindowsTucked && !pluginPopUpsHidden && shownPluginWindows.contains(instanceID)
+        !pluginWindowsTucked && !popUpsHidden && shownPluginWindows.contains(instanceID)
     }
 
     /// A tap on a Quick Track card: the first opens the plug-in's window, a tap while it shows
@@ -197,7 +191,7 @@ extension Session {
         pluginWindowsTucked = true
     }
 
-    /// A tab / Shift-V / opening a plug-in: the windows come back exactly where they were.
+    /// A tab / opening a plug-in: the tucked faces come back exactly where they were.
     func showPluginWindows() {
         guard pluginWindowsTucked else { return }
         pluginWindowsTucked = false

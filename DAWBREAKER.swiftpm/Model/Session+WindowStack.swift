@@ -31,12 +31,10 @@ extension Session {
     /// for a plug-in, that plug-in's own window) comes to the front.
     func pressFloatingWindow(at p: CGPoint) {
         guard !popUpsHidden else { return }
-        // A B-close may animate the face out. Its last sampled frame must not
-        // steal keyboard focus or raise an invisible plug-in during that transition.
-        let frames = pluginWindowsHiddenByQuickTrack
-            ? FloatingWindowFrames.frames.filter { $0.key.kind != .plugins }
-            : FloatingWindowFrames.frames
-        guard let hit = windowStack.touched(p, frames: frames, pluginOrder: shownPluginWindows) else { return }
+        // During a tuck or track change the disappearing face's last sampled frame must not
+        // steal keyboard focus. Only the focused track's currently visible faces count.
+        let pluginOrder = pluginWindowsTucked ? [] : shownPluginWindows
+        guard let hit = windowStack.touched(p, frames: FloatingWindowFrames.frames, pluginOrder: pluginOrder) else { return }
         raiseFloatingWindow(hit.kind)
         if case .plugin(let id) = hit { bringPluginWindowToFront(id) }
     }
@@ -53,7 +51,7 @@ extension Session {
         if bounceInPlaceOpen { shown.insert(.bounceInPlace) }
         if modulationOpen { shown.insert(.modulation) }
         if playSurfaceOpen { shown.insert(.playSurface) }
-        if !pluginWindowsTucked && !pluginPopUpsHidden && !shownPluginWindows.isEmpty { shown.insert(.plugins) }
+        if !pluginWindowsTucked && !shownPluginWindows.isEmpty { shown.insert(.plugins) }
         return shown
     }
 

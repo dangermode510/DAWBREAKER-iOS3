@@ -68,6 +68,11 @@ struct WindowStack: Equatable, Sendable {
             }
         }
         let reach = Self.edgeReach
-        return frames.filter { $0.value.insetBy(dx: -reach, dy: -reach).contains(p) }.keys.max { rank($0) < rank($1) }
+        return frames.filter { entry in
+            // A face no longer in the visible plug-in order may still have a sampled frame
+            // while tucking or changing track. It must not receive presses or steal focus.
+            if case .plugin(let id) = entry.key, !pluginOrder.contains(id) { return false }
+            return entry.value.insetBy(dx: -reach, dy: -reach).contains(p)
+        }.keys.max { rank($0) < rank($1) }
     }
 }
