@@ -21,7 +21,7 @@ jobs:
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     env:
-      AUDIT_SCOPE: ${{ inputs.coverage || 'focus' }}
+      AUDIT_SCOPE: ${{ inputs.coverage || (contains(github.event.head_commit.message, '[full audit]') && 'full' || 'focus') }}
       AUDIT_SHARD: ${{ matrix.shard }}
       PLUGINFACES_PIXELS: "0"
     steps:
@@ -37,7 +37,7 @@ jobs:
       - run: bash tools/repoaudit/run.sh "$AUDIT_SCOPE" "$AUDIT_SHARD" 16
   long-dsp:
     # The original assertions for every family, with independent time budgets.
-    if: inputs.coverage == 'full'
+    if: inputs.coverage == 'full' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[full audit]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     strategy:
@@ -74,7 +74,7 @@ jobs:
           esac
           echo "AUDIT PASS $AUDIT_SUITE/$AUDIT_PART"
   mixer-soundlock:
-    if: github.event_name == 'push' || inputs.coverage == 'focus'
+    if: inputs.coverage == 'focus' || (github.event_name == 'push' && !contains(github.event.head_commit.message, '[full audit]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -91,7 +91,7 @@ jobs:
           persist-credentials: false
       - name: Install pinned headless test tooling
         run: |
-          npm install --prefix "$RUNNER_TEMP/dbface-test" --no-audit --no-fund playwright@1.51.1
+          npm install --prefix "$RUNNER_TEMP/dbface-test" --no-audit --no-fund playwright@1.56.1
           "$RUNNER_TEMP/dbface-test/node_modules/.bin/playwright" install --with-deps chromium
           python3 -m venv "$RUNNER_TEMP/dbface-python"
           "$RUNNER_TEMP/dbface-python/bin/python" -m pip install numpy==2.2.6 Pillow==11.2.1
