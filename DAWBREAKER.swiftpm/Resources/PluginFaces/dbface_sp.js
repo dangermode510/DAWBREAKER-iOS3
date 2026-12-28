@@ -34,7 +34,19 @@ function sctl(g,F,q,lab){const j=q.j,p=F.P[j],n=F.n[j],x=q.x+q.w/2;lab=lab||p.l;
  const r=Math.max(13,Math.min(q.w*.27,(q.h-62)/2,q.big||34)),y=q.y+(q.h-38)/2+3;mknob(g,x,y,r,n,F.a,p.lo<0&&p.hi>0&&Math.abs(p.lo+p.hi)<1e-6);g.font=`600 12px ${SF}`;const ly=y+r+20;T(g,lab,x,ly,Math.min(12,12*(q.w-4)/g.measureText(lab).width),DIM,'center');T(g,show(p,n),x,ly+16,13,INK,'center')}
 /* layout: R = side by side, C = stacked; kids are [share, item]; a share over 20 is pixels */
 const R=(...k)=>({t:'r',k}),C=(...k)=>({t:'c',k}),Sc=(title,fn,o)=>({t:'s',title,fn,...o}),Pl=(title,labs,o)=>({t:'p',title,labs,...o});
-function place(F,it,x,y,w,h){if(!it)return;if(it.t==='r'||it.t==='c'){const gp=9,ver=it.t==='c',L=(ver?h:w)-gp*(it.k.length-1),px=it.k.reduce((s,k)=>s+(k[0]>20?k[0]:0),0),fx=it.k.reduce((s,k)=>s+(k[0]>20?0:k[0]),0);let o=0;for(const[k,c]of it.k){const l=k>20?k:(L-px)*k/fx;ver?place(F,c,x,y+o,w,l):place(F,c,x+o,y,l,h);o+=l+gp}return}F.items.push({...it,x,y,w,h})}
+function place(F,it,x,y,w,h){if(!it)return;if(![x,y,w,h].every(Number.isFinite))throw Error('Non-finite screen layout bounds');
+ if(it.t==='r'||it.t==='c'){
+  const children=it.k.filter(q=>Array.isArray(q)&&q[1]),ver=it.t==='c',extent=Math.max(0,ver?h:w),count=children.length;if(!count)return;
+  const gap=count>1?Math.min(9,extent/(count-1)):0,available=Math.max(0,extent-gap*(count-1));
+  const weights=children.map(q=>Number.isFinite(q[0])&&q[0]>0?q[0]:1);let fixed=0,flex=0,flexCount=0;
+  for(const weight of weights){if(weight>20)fixed+=weight;else{flex+=weight;flexCount++}}
+  // Valid shares use precisely the previous pixel/flex arithmetic. Only an invalid/overfull layout
+  // is repaired: keep a finite nonnegative extent and avoid dividing by a missing flex sum.
+  const reserve=Math.min(available,flexCount),fixedScale=fixed>available-reserve&&fixed>0?(available-reserve)/fixed:1;
+  const free=Math.max(0,available-fixed*fixedScale);let offset=0;
+  for(let i=0;i<count;i++){const weight=weights[i],child=children[i][1],length=weight>20?weight*fixedScale:(flex>0?free*weight/flex:0);
+   if(ver)place(F,child,x,y+offset,w,length);else place(F,child,x+offset,y,length,h);offset+=length+gap}return}
+ F.items.push({...it,x,y,w,h})}
 const LB=s=>{const[a,b]=s.split('~');return[a,b]};
 function schrome(F,c,k){const g=c.getContext('2d');g.setTransform(k*W/SW,0,0,k*W/SW,0,0);g.clearRect(0,0,SW,SH);F.hits=[];F.items=[];
  bx(g,0,0,SW,SH,gv(g,0,SH,'#5d7287','#2a3846','#0d131a'));bx(g,0,0,SW,SH,gr(g,SW*.2,0,700,'rgba(210,225,240,.22)','rgba(210,225,240,0)'));
