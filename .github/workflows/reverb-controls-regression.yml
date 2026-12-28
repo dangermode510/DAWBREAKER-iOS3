@@ -18,8 +18,11 @@ jobs:
       - name: Run actual stock reverb DSP
         run: sh tools/reverb-controls/check.sh
       - name: Actual rack sleep and bypass regression
+        if: always()
         run: MAIN="$PWD/tools/reverb-controls/rack.swift" sh tools/dspsession/check.sh
       - name: Existing Afterlife suite
+        if: always()
         run: sh tools/afterlife/check.sh
       - name: Native kernels parity
+        if: always()
         run: sh tools/native/check.sh
