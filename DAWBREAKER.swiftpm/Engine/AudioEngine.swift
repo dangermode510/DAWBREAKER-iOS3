@@ -1815,8 +1815,8 @@ final class AudioEngine {
                     ? Int64(Double(region.audioDelayMilliseconds) * sampleRate / 1000.0)
                     : 0
                 plays.append(RegionPlay(
-                    startFrames: Int64(region.startBeats * framesPerBeat) + audioDelayFrames,
-                    endFrames: Int64(region.endBeats * framesPerBeat) + audioDelayFrames,
+                    startFrames: AudioEngine.frame(atBeat: region.startBeats, framesPerBeat: framesPerBeat) + audioDelayFrames,
+                    endFrames: AudioEngine.frame(atBeat: region.endBeats, framesPerBeat: framesPerBeat) + audioDelayFrames,
                     offsetFrames: Int64(region.offsetBeats * framesPerBeat),
                     looped: region.looped,
                     gain: Gain.linear(fromDecibels: Float(region.gainDecibels)),
@@ -2474,11 +2474,12 @@ final class AudioEngine {
             countInBeats = max(0, count)
             recording = true
             transportRun &+= 1
+            resetMetronomeRun()
             positionFrames = AudioEngine.takeStartFrame(recordFrom: recordFromFrames, countInBeats: countInBeats, framesPerBeat: fpb,
                                                         preRollFrames: Int64(AudioEngine.countInPreRollSeconds * sampleRate))
             playing = true
         case .play:
-            if !playing { transportRun &+= 1 }
+            if !playing { transportRun &+= 1; resetMetronomeRun() }
             playing = true
         case .stop:
             if playing { transportRun &+= 1 }
@@ -2486,11 +2487,11 @@ final class AudioEngine {
         case .returnToStart:
             if clockOwnsPosition { break }
             positionFrames = 0          // always the song start (user: Return = 0:0, cycle or not)
-            if playing { transportRun &+= 1 }
+            if playing { transportRun &+= 1; resetMetronomeRun() }
         case let .locate(beats):
             if clockOwnsPosition { break }
-            positionFrames = Int64(beats * 60 / tempo * sampleRate)
-            if playing { transportRun &+= 1 }
+            positionFrames = AudioEngine.frame(atBeat: beats, framesPerBeat: sampleRate * 60 / tempo)
+            if playing { transportRun &+= 1; resetMetronomeRun() }
         case let .transportSettings(t, bpb, tr):
             // A new tempo keeps the playhead on the same beat (the song position is kept in
             // frames, so it is rescaled with it): a tempo slider moved while playing, or the
@@ -2504,15 +2505,15 @@ final class AudioEngine {
             tempo = newTempo
             beatsPerBar = max(1, bpb)
             loopEnabled = tr.loopEnabled
-            loopStartFrames = Int64((tr.loopStartBeats * 60 / tempo * sampleRate).rounded())
-            loopEndFrames = Int64((tr.loopEndBeats * 60 / tempo * sampleRate).rounded())
+            loopStartFrames = AudioEngine.frame(atBeat: tr.loopStartBeats, framesPerBeat: sampleRate * 60 / tempo)
+            loopEndFrames = AudioEngine.frame(atBeat: tr.loopEndBeats, framesPerBeat: sampleRate * 60 / tempo)
             punchEnabled = tr.punchEnabled
-            punchInFrames = Int64((tr.punchInBeats * 60 / tempo * sampleRate).rounded())
-            punchOutFrames = Int64((tr.punchOutBeats * 60 / tempo * sampleRate).rounded())
-            songEndFrames = Int64((songEndBeats * 60 / tempo * sampleRate).rounded())
+            punchInFrames = AudioEngine.frame(atBeat: tr.punchInBeats, framesPerBeat: sampleRate * 60 / tempo)
+            punchOutFrames = AudioEngine.frame(atBeat: tr.punchOutBeats, framesPerBeat: sampleRate * 60 / tempo)
+            songEndFrames = AudioEngine.frame(atBeat: songEndBeats, framesPerBeat: sampleRate * 60 / tempo)
         case let .songEnd(beats):
             songEndBeats = max(0, beats)
-            songEndFrames = Int64((songEndBeats * 60 / tempo * sampleRate).rounded())
+            songEndFrames = AudioEngine.frame(atBeat: songEndBeats, framesPerBeat: sampleRate * 60 / tempo)
         case let .songEndStops(on):
             songEndStops = on
         case let .monitorLevel(v):
@@ -3063,6 +3064,13 @@ final class AudioEngine {
                           midiInputShiftBeats: Double(midiRecordLatencyFrames) / max(sampleRate, 1) * tempo / 60)
     }
 
+    /// Audio thread. Start or seek a run without a delayed click from the old position.
+    /// A normal cycle wrap is continuous audio, so its compensation line is not cleared.
+    @inline(__always) private func resetMetronomeRun() {
+        metronome.reset()
+        clickDelay.reset()
+    }
+
     /// Audio thread. The metronome's clicks in this block (Bar / Group / Beat / Division, from
     /// Settings › Project › Metronome), added after the master on the chosen output pair; and the
     /// take's count-in (Settings › Project › Recording), which clicks even with the metronome off.
@@ -3311,6 +3319,7 @@ final class AudioEngine {
             clockCorrecting = false
             positionFrames = Int64(target.rounded())
             transportRun &+= 1
+            resetMetronomeRun()
             playing = true
             return
         }
@@ -3323,6 +3332,7 @@ final class AudioEngine {
         case .jump:
             positionFrames = Int64(target.rounded())
             transportRun &+= 1
+            resetMetronomeRun()
         }
     }
 

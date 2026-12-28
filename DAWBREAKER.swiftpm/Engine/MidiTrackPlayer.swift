@@ -38,6 +38,19 @@ struct HostTiming {
     /// The output route and buffer heard by a performer. Only an external or on-screen key
     /// needs this shift; MIDI forwarded from another track is already on the song clock.
     var midiInputShiftBeats: Double = 0
+
+    /// The audio graph's per-source capture clock. Low Latency Mode determines the
+    /// track's *audio* delay path, not whether a person is playing to the audible mix.
+    /// Even a normal (compensated) instrument needs the input/output compensation for
+    /// the keyboard that actually targets it. Other project sources keep the existing
+    /// live-vs-project behavior; internal MIDI clears the hardware shift in playLive.
+    @inline(__always) func captureTiming(livePath: Bool, externalInput: Bool) -> HostTiming {
+        guard !livePath && !externalInput else { return self }
+        var timing = self
+        timing.liveShiftBeats = 0
+        timing.midiInputShiftBeats = 0
+        return timing
+    }
 }
 
 /// AUv3 MIDI events are scheduled against the same absolute sample clock as the next render.
@@ -735,12 +748,12 @@ final class MidiTrackPlayer {
             && (abs(host.frame - lastBlockEndFrame) <= MidiTrackPlayer.jumpToleranceFrames
                 || abs(host.beat - lastBlockEndBeat) * framesPerBeat <= Double(MidiTrackPlayer.jumpToleranceFrames))
         if !continuous {
-            // Seek, loop wrap or start: release what was sounding and find the first event at/after b0.
+            // Seek, loop wrap or start: release what was sounding and find the first event at/after this song frame.
             // The note-offs go out first, at frame 0, so a note that ends on the cycle end and
             // one that starts on the cycle start (same pitch or not) never cancel each other.
             releasePlan(out, &n, capacity: capacity, frame: 0, reset: !shape.noReset)
-            cursor = MidiTrackPlayer.firstIndex(in: plan.events, atOrAfter: b0)
-            controlCursor = MidiTrackPlayer.firstControl(in: plan.controls, atOrAfter: b0)
+            cursor = MidiTrackPlayer.firstIndex(in: plan.events, atOrAfterFrame: host.frame, framesPerBeat: framesPerBeat)
+            controlCursor = MidiTrackPlayer.firstControl(in: plan.controls, atOrAfterFrame: host.frame, framesPerBeat: framesPerBeat)
             chaseControls(plan, out, &n, capacity: capacity)
             if chaseNotes {
                 chaseHeldNotes(plan.events, at: b0, lap: host.lap, out, &n, capacity: capacity)
@@ -750,10 +763,10 @@ final class MidiTrackPlayer {
             }
         } else if ObjectIdentifier(plan) != lastPlan {
             // A new plan (a note was just recorded, or the region was edited) while playing: find
-            // our place in it BY BEAT. Keeping the old index replayed notes already played — a
+            // our place in it by its exact song frame. Keeping the old index replayed notes already played — a
             // just-recorded note fired again behind the playhead and choked the one being held.
-            cursor = MidiTrackPlayer.firstIndex(in: plan.events, atOrAfter: b0)
-            controlCursor = MidiTrackPlayer.firstControl(in: plan.controls, atOrAfter: b0)
+            cursor = MidiTrackPlayer.firstIndex(in: plan.events, atOrAfterFrame: host.frame, framesPerBeat: framesPerBeat)
+            controlCursor = MidiTrackPlayer.firstControl(in: plan.controls, atOrAfterFrame: host.frame, framesPerBeat: framesPerBeat)
             // A note taken out of the clip while it sounds (a step cleared in a sequencer, a note
             // deleted in the piano roll) stops now (Nov 6): its note-off left with it, so
             // it used to ring until the next stop.
@@ -829,9 +842,9 @@ final class MidiTrackPlayer {
         return n
     }
 
-    /// The song frame an event at `beat` falls on (the frame its beat starts in).
+    /// The same nearest-frame grid as the transport, audio region bounds and metronome.
     @inline(__always) static func songFrame(_ beat: Double, _ framesPerBeat: Double) -> Int64 {
-        Int64((beat * framesPerBeat).rounded(.down))
+        Int64((beat * framesPerBeat).rounded())
     }
 
     /// How far before a jump point (the cycle start after a wrap, a locate, pressing play) a note
@@ -1000,11 +1013,11 @@ final class MidiTrackPlayer {
         for s in slots { chaseFound[Int(s)] = false }
     }
 
-    @inline(__always) private static func firstControl(in controls: [MidiPlan.Control], atOrAfter beat: Double) -> Int {
+    @inline(__always) private static func firstControl(in controls: [MidiPlan.Control], atOrAfterFrame frame: Int64, framesPerBeat: Double) -> Int {
         var lo = 0, hi = controls.count
         while lo < hi {
             let mid = (lo + hi) / 2
-            if controls[mid].beat < beat { lo = mid + 1 } else { hi = mid }
+            if songFrame(controls[mid].beat, framesPerBeat) < frame { lo = mid + 1 } else { hi = mid }
         }
         return lo
     }
@@ -1109,11 +1122,11 @@ final class MidiTrackPlayer {
         return n
     }
 
-    @inline(__always) private static func firstIndex(in events: [MidiPlan.Event], atOrAfter beat: Double) -> Int {
+    @inline(__always) private static func firstIndex(in events: [MidiPlan.Event], atOrAfterFrame frame: Int64, framesPerBeat: Double) -> Int {
         var lo = 0, hi = events.count
         while lo < hi {
             let mid = (lo + hi) / 2
-            if events[mid].beat < beat { lo = mid + 1 } else { hi = mid }
+            if songFrame(events[mid].beat, framesPerBeat) < frame { lo = mid + 1 } else { hi = mid }
         }
         return lo
     }

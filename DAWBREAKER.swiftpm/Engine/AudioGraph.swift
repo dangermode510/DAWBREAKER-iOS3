@@ -1779,11 +1779,9 @@ final class GraphSnapshot {
             if let target = a.midiTarget, source < 0 {
                 forThis = target == n.id || t.keyboardAliases.contains(target)
             }
-            var host = a.host
-            if !t.liveShift {
-                host.liveShiftBeats = 0
-                host.midiInputShiftBeats = 0
-            }
+            // The selected/armed keyboard target can use normal compensated audio
+            // playback. It still records against the mix the performer hears.
+            let host = a.host.captureTiming(livePath: t.liveShift, externalInput: forThis)
             n.renderSource(entry: t, frames: frames, playing: a.playing, host: host, positionFrames: a.positionFrames,
                            midi: a.midi, midiCount: a.midiCount, midiIsForThisTrack: forThis,
                            inputL: a.inputL, inputR: a.inputR, monitorInput: a.monitorInput,
