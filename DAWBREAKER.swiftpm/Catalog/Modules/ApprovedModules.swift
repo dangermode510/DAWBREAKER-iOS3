@@ -472,13 +472,14 @@ final class SibilModule: ModuleBase {
 // MARK: SPACE — studio reverb
 
 final class SpaceModule: ModuleBase {
+    override var silentTailSeconds: Double { ReverbTiming.maxSeconds + 1.5 + 0.25 }
     enum I { static let size = 0, decay = 1, predelay = 2, damp = 3, width = 4, mix = 5, type = 6 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.space", displayName: "SPACE", subtitle: "Studio reverb", category: .reverb,
         searchTags: ["reverb", "hall", "room", "plate", "space", "ambience"],
         parameters: [.num("space.size", "SIZE", 0, 10, 5), .num("space.decay", "DECAY", 0, 10, 5), .ms("space.predelay", "PRE-DELAY", 0, 250, 20, log: false).instant,
                      .num("space.damp", "DAMP", 0, 10, 4), .num("space.width", "WIDTH", 0, 10, 10), .pct("space.mix", "MIX", 30),
-                     .steps("space.type", label: "TYPE", names: ["ROOM", "HALL", "PLATE"], defaultIndex: 1)],
+                     .steps("space.type", label: "TYPE", names: ["ROOM", "HALL", "PLATE"], defaultIndex: 1)] + ModuleReverbReturn.parameters("space"),
         dryWetIsCorrelated: true, make: { SpaceModule(descriptor: SpaceModule.descriptor) })
     private let tanks = [ReverbTank(), ReverbTank(), ReverbTank()]
     private let pre = DelayLine(), preR = DelayLine()
@@ -487,7 +488,7 @@ final class SpaceModule: ModuleBase {
     /// Decay time the readout shows (seconds), from DECAY and SIZE.
     private(set) var decaySeconds: Float = 2
     override func setup() {
-        pre.prepare(maxSeconds: 0.3, sampleRate: sampleRate); preR.prepare(maxSeconds: 0.3, sampleRate: sampleRate)
+        pre.prepare(maxSeconds: ReverbTiming.maxSeconds + 0.01, sampleRate: sampleRate); preR.prepare(maxSeconds: ReverbTiming.maxSeconds + 0.01, sampleRate: sampleRate)
         tanks[0].prepare(sampleRate: sampleRate, sizeScale: 0.7, maxSize: SpaceModule.maxRoom)
         tanks[1].prepare(sampleRate: sampleRate, sizeScale: 1.4, maxSize: SpaceModule.maxRoom)
         tanks[2].prepare(sampleRate: sampleRate, sizeScale: 0.55, maxSize: SpaceModule.maxRoom)
@@ -507,13 +508,15 @@ final class SpaceModule: ModuleBase {
         // RT60 of the comb bank: −60 dB after ln(1000)/ln(1/fb) trips round a ~36 ms loop × room.
         let loop = 0.036 * Float(room) * [0.7, 1.4, 0.55][min(2, max(0, step(I.type)))]
         decaySeconds = min(10, max(0.2, loop * logf(1000) / max(0.0005, -logf(min(0.985, fb)))))
-        let pd = Float(Double(p(I.predelay)) / 1000 * sampleRate)
+        let pd = reverbReturn!.preDelaySamples(free: Float(Double(p(I.predelay)) / 1000 * sampleRate))
         tapL.set(pd, sampleRate: sampleRate); tapR.set(pd, sampleRate: sampleRate)
         width.set(p(I.width) / 10); mixRamp.set(MixLaw.wet(p(I.mix) / 100))
     }
     override func reset() { super.reset(); tanks.forEach { $0.reset() }; pre.reset(); preR.reset(); sizeLP.reset(); tapL.snap(); tapR.snap(); width.snap(); mixRamp.snap() }
     private let work = ReverbWork()
     override func render(_ b: StereoBlock) {
+        let pd = reverbReturn!.preDelaySamples(free: Float(Double(p(I.predelay)) / 1000 * sampleRate))
+        tapL.set(pd, sampleRate: sampleRate); tapR.set(pd, sampleRate: sampleRate)
         let tank = tanks[step(I.type)]
         width.begin(frames: b.frames); mixRamp.begin(frames: b.frames)
         let k = work
@@ -530,7 +533,8 @@ final class SpaceModule: ModuleBase {
                 let wl = sizeLP.l.process(k.outL[i]), wr = sizeLP.r.process(k.outR[i])
                 let mix = mixRamp.next()
                 let m = (wl + wr) * 0.5, s = (wl - wr) * 0.5 * width.next()
-                bl[i] = lerp(bl[i], m + s, mix); br[i] = lerp(br[i], m - s, mix)
+                let (wetL, wetR) = reverbReturn!.wet(m + s, m - s, dryL: bl[i], dryR: br[i])
+                bl[i] = lerp(bl[i], wetL, mix); br[i] = lerp(br[i], wetR, mix)
             }
             done += n
         }
@@ -730,13 +734,14 @@ final class OverModule: ModuleBase {
 // MARK: SPRING — spring reverb
 
 final class SpringModule: ModuleBase {
+    override var silentTailSeconds: Double { ReverbTiming.maxSeconds + 1.5 + 0.25 }
     enum I { static let tension = 0, decay = 1, tone = 2, mix = 3, predelay = 4, input = 5, tank = 6 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.spring", displayName: "SPRING", subtitle: "Spring reverb", category: .reverb,
         searchTags: ["spring", "reverb", "guitar", "surf", "drip", "tank"],
         parameters: [.num("spring.tension", "TENSION", 0, 10, 5).gliding(0.02), .num("spring.decay", "DECAY", 0, 10, 5), .num("spring.tone", "TONE", 0, 10, 5),
                      .num("spring.mix", "MIX", 0, 10, 3), .ms("spring.predelay", "PRE-DELAY", 0, 250, 0, log: false).instant, .db("spring.input", "INPUT", -12, 12, 0),
-                     .toggle("spring.tank", label: "TANK")],
+                     .toggle("spring.tank", label: "TANK")] + ModuleReverbReturn.parameters("spring"),
         dryWetIsCorrelated: true, make: { SpringModule(descriptor: SpringModule.descriptor) })
     private let springs = (0..<3).map { _ in DelayLine() }
     private var ap = (0..<6).map { _ in AllpassFilter() }
@@ -750,7 +755,7 @@ final class SpringModule: ModuleBase {
     private var tap = CrossfadeTap(), base = GainRamp(), mixRamp = GainRamp(), inG = GainRamp()
     override func setup() {
         for s in springs { s.prepare(maxSeconds: 0.1, sampleRate: sampleRate) }
-        pre.prepare(maxSeconds: 0.3, sampleRate: sampleRate)
+        pre.prepare(maxSeconds: ReverbTiming.maxSeconds + 0.01, sampleRate: sampleRate)
         for (i, a) in ap.enumerated() { a.prepare(length: Int(sampleRate * (0.0017 + Double(i) * 0.0011))); a.feedback = 0.6 }   // true allpasses: the loop stays below unity
         band.set(.bandpass, frequency: 2200, q: 0.5, sampleRate: sampleRate)
         thin.set(.highpass, frequency: 140, q: 0.7, sampleRate: sampleRate)   // the transducers pass little bass
@@ -759,7 +764,7 @@ final class SpringModule: ModuleBase {
     override func update() {
         // TONE: the tank's top, 1 … 6 kHz (springs carry little above a few kHz).
         lp.set(.lowpass, frequency: DialLaw.springToneHz(Double(p(I.tone))), q: 0.7, sampleRate: sampleRate)
-        tap.set(Float(Double(p(I.predelay)) / 1000 * sampleRate), sampleRate: sampleRate)
+        tap.set(reverbReturn!.preDelaySamples(free: Float(Double(p(I.predelay)) / 1000 * sampleRate)), sampleRate: sampleRate)
         base.set(Float(sampleRate) * (0.028 + (1 - p(I.tension) / 10) * 0.03))
         mixRamp.set(MixLaw.wet(p(I.mix) / 10)); inG.set(dbToLin(p(I.input)))
         let t = on(I.tank)
@@ -768,6 +773,7 @@ final class SpringModule: ModuleBase {
     }
     override func reset() { super.reset(); springs.forEach { $0.reset() }; ap.forEach { $0.reset() }; band.reset(); lp.reset(); thin.reset(); pre.reset(); fbL = 0; kick = 0; tap.snap(); base.snap(); mixRamp.snap(); inG.snap() }
     override func render(_ b: StereoBlock) {
+        tap.set(reverbReturn!.preDelaySamples(free: Float(Double(p(I.predelay)) / 1000 * sampleRate)), sampleRate: sampleRate)
         // DECAY: about 1 s … 4.5 s, 2 s in the middle (a tank's two to three seconds).
         let decay = 1 - 0.32 * powf(0.12, p(I.decay) / 10)
         base.begin(frames: b.frames); mixRamp.begin(frames: b.frames); inG.begin(frames: b.frames)
@@ -782,7 +788,8 @@ final class SpringModule: ModuleBase {
             let sum = (springs[0].read(delayBase + wobble) + springs[1].read(delayBase * 1.13 - wobble) + springs[2].read(delayBase * 1.27)) / 3
             fbL = lp.process(sum)
             let wet = thin.process(lerp(fbL, band.process(fbL) * 2, 0.4))
-            b.left[i] = lerp(b.left[i], wet, mix); b.right[i] = lerp(b.right[i], wet, mix)
+            let (wetL, wetR) = reverbReturn!.wet(wet, wet, dryL: b.left[i], dryR: b.right[i])
+            b.left[i] = lerp(b.left[i], wetL, mix); b.right[i] = lerp(b.right[i], wetR, mix)
         }
     }
 }
@@ -790,12 +797,13 @@ final class SpringModule: ModuleBase {
 // MARK: PLATE — plate reverb
 
 final class PlateModule: ModuleBase {
+    override var silentTailSeconds: Double { ReverbTiming.maxSeconds + 1.5 + 0.25 }
     enum I { static let decay = 0, predelay = 1, damp = 2, width = 3, mix = 4, input = 5, output = 6 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.plate", displayName: "PLATE", subtitle: "Plate reverb", category: .reverb,
         searchTags: ["plate", "reverb", "vocal", "bright"],
         parameters: [.num("plate.decay", "DECAY", 0, 10, 5), .num("plate.predelay", "PRE-DELAY", 0, 10, 1).instant, .num("plate.damp", "DAMP", 0, 10, 3),
-                     .num("plate.width", "WIDTH", 0, 10, 10), .num("plate.mix", "MIX", 0, 10, 3), .db("plate.input", "INPUT", -12, 12, 0), .db("plate.output", "OUTPUT", -12, 12, 0)],
+                     .num("plate.width", "WIDTH", 0, 10, 10), .num("plate.mix", "MIX", 0, 10, 3), .db("plate.input", "INPUT", -12, 12, 0), .db("plate.output", "OUTPUT", -12, 12, 0)] + ModuleReverbReturn.parameters("plate"),
         dryWetIsCorrelated: true, make: { PlateModule(descriptor: PlateModule.descriptor) })
     private let tank = ReverbTank()
     private let pre = DelayLine(), preR = DelayLine()
@@ -805,7 +813,7 @@ final class PlateModule: ModuleBase {
     private(set) var decaySeconds: Float = 2
     override func setup() {
         tank.prepare(sampleRate: sampleRate, sizeScale: 0.55)
-        pre.prepare(maxSeconds: 0.15, sampleRate: sampleRate); preR.prepare(maxSeconds: 0.15, sampleRate: sampleRate)
+        pre.prepare(maxSeconds: ReverbTiming.maxSeconds + 0.01, sampleRate: sampleRate); preR.prepare(maxSeconds: ReverbTiming.maxSeconds + 0.01, sampleRate: sampleRate)
         diffuse[0].prepare(length: Int(sampleRate * 0.0043)); diffuse[1].prepare(length: Int(sampleRate * 0.0071)); diffuse[0].feedback = 0.62; diffuse[1].feedback = 0.62
         bright.set(.highShelf, frequency: 3000, q: 0.7, gainDB: 2, sampleRate: sampleRate)
     }
@@ -815,7 +823,7 @@ final class PlateModule: ModuleBase {
         // time the readout shows (at the default DAMP).
         decaySeconds = Float(DialLaw.plateDecaySeconds(Double(p(I.decay))))
         tank.set(feedback: expf(-PlateModule.loopSeconds / decaySeconds), damp: p(I.damp) / 10 * 0.6)
-        let pd = Float(DialLaw.platePredelayMs(Double(p(I.predelay))) / 1000 * sampleRate)
+        let pd = reverbReturn!.preDelaySamples(free: Float(DialLaw.platePredelayMs(Double(p(I.predelay))) / 1000 * sampleRate))
         tapL.set(pd, sampleRate: sampleRate); tapR.set(pd, sampleRate: sampleRate)
         width.set(p(I.width) / 10); mixRamp.set(MixLaw.wet(p(I.mix) / 10)); inG.set(dbToLin(p(I.input))); outG.set(dbToLin(p(I.output)))
     }
@@ -826,6 +834,8 @@ final class PlateModule: ModuleBase {
     override func reset() { super.reset(); tank.reset(); pre.reset(); preR.reset(); bright.reset(); diffuse[0].reset(); diffuse[1].reset(); tapL.snap(); tapR.snap(); width.snap(); mixRamp.snap(); inG.snap(); outG.snap() }
     private let work = ReverbWork()
     override func render(_ b: StereoBlock) {
+        let pd = reverbReturn!.preDelaySamples(free: Float(DialLaw.platePredelayMs(Double(p(I.predelay))) / 1000 * sampleRate))
+        tapL.set(pd, sampleRate: sampleRate); tapR.set(pd, sampleRate: sampleRate)
         width.begin(frames: b.frames); mixRamp.begin(frames: b.frames); inG.begin(frames: b.frames); outG.begin(frames: b.frames)
         var inGain = inG     // the tank's copy of the input ramp (the dry path reads `inG` below)
         let k = work
@@ -846,7 +856,8 @@ final class PlateModule: ModuleBase {
                 let l = bl[i] * g, r = br[i] * g
                 let wl = bright.l.process(k.outL[i]), wr = bright.r.process(k.outR[i])
                 let m = (wl + wr) * 0.5, s = (wl - wr) * 0.5 * width.next()
-                bl[i] = lerp(l, m + s, mix) * og; br[i] = lerp(r, m - s, mix) * og
+                let (wetL, wetR) = reverbReturn!.wet(m + s, m - s, dryL: bl[i], dryR: br[i])
+                bl[i] = lerp(l, wetL, mix) * og; br[i] = lerp(r, wetR, mix) * og
             }
             done += n
         }

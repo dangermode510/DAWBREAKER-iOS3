@@ -984,3 +984,79 @@ final class ChunkLanes {
     deinit { base.deallocate() }
     @inline(__always) subscript(_ lane: Int) -> UnsafeMutablePointer<Float> { base + lane * Oversampler2x.chunk }
 }
+
+// MARK: Reverb return timing and sidechain. No allocations in the sample loop.
+enum ReverbTiming {
+    // Quarter-note beats. At the engine's 20 BPM lower bound the largest delay is 2.25 s.
+    static let names = ["FREE", "1/64", "1/32T", "1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D"]
+    static let beats: [Double] = [0, 0.0625, 1.0/12, 0.125, 1.0/6, 0.25, 0.375, 1.0/3, 0.5, 0.75]
+    static let maxSeconds = 2.25
+    @inline(__always) static func seconds(_ division: Int, tempo: Double, free: Double = 0) -> Double {
+        guard division > 0, division < beats.count else { return free }
+        return beats[division] * 60 / max(20, tempo.isFinite ? tempo : 120)
+    }
+}
+
+/// Linked stereo input detector; 5 ms attack, release set in milliseconds. The depth is the
+/// maximum attenuation in dB and the threshold is the level at which soft ducking starts.
+/// It reaches full depth 6 dB above threshold. It never touches the dry path or the tank.
+struct ReverbDucking {
+    private(set) var envelope: Float = 0
+    private var depth: Float = 0, threshold: Float = 1
+    private var attack: Float = 0, release: Float = 0
+    mutating func configure(depthDB: Float, thresholdDB: Float, releaseMS: Float, sampleRate: Double) {
+        depth = 1 - Float(pow(10, -Double(max(0, depthDB))/20))
+        threshold = Float(pow(10, Double(thresholdDB)/20))
+        attack = Float(exp(-1 / (0.005 * sampleRate)))
+        release = Float(exp(-1 / (max(0.01, Double(releaseMS)/1000) * sampleRate)))
+    }
+    mutating func reset() { envelope = 0 }
+    @inline(__always) mutating func gain(_ l: Float, _ r: Float) -> Float {
+        let a = max(abs(l), abs(r))
+        envelope = a + (a > envelope ? attack : release) * (envelope - a)
+        return depth == 0 ? 1 : 1 - depth * min(1, max(0, (envelope - threshold) / threshold))
+    }
+}
+
+/// Newly added wet filters retain warm histories and fade to exact unity at the neutral stops.
+/// Only the filters a module actually owns are run; the older damping/EQ paths are unchanged.
+struct ReverbWetEQ {
+    private var hp = DAWStereoBiquad(), lp = DAWStereoBiquad()
+    private var lowAim: Float = 0, highAim: Float = 0, lowMix: Float = 0, highMix: Float = 0
+    private var lowHz: Double = -1, highHz: Double = -1
+    private var hasLow = false, hasHigh = false
+    private var step: Float = 1
+    mutating func configure(low: Double?, high: Double?, rate: Double) {
+        hasLow = low != nil; hasHigh = high != nil
+        step = Float(1 / max(1, 0.005 * rate))
+        if let low {
+            lowAim = low > 20 ? 1 : 0
+            let hz = min(low, rate * 0.45)
+            if hz != lowHz { hp.set(.highpass, frequency: hz, q: 0.71, sampleRate: rate); lowHz = hz }
+        }
+        if let high {
+            // Above the usable Nyquist margin the filter is out, not suddenly a 0.45 Fs cut.
+            let upper = min(20_000, rate * 0.45)
+            highAim = Float(min(1, max(0, (upper - high) / max(upper * 0.05, 1))))
+            let hz = min(high, upper)
+            if hz != highHz { lp.set(.lowpass, frequency: hz, q: 0.71, sampleRate: rate); highHz = hz }
+        }
+    }
+    mutating func reset() {
+        hp.reset(); lp.reset(); lowHz = -1; highHz = -1; lowMix = 0; highMix = 0
+    }
+    @inline(__always) mutating func wet(_ l: Float, _ r: Float) -> (Float,Float) {
+        var a = l, b = r
+        if hasLow {
+            let x = hp.l.process(a), y = hp.r.process(b)
+            lowMix += max(-step, min(step, lowAim - lowMix))
+            if lowMix > 0 { a += (x-a)*lowMix; b += (y-b)*lowMix }
+        }
+        if hasHigh {
+            let x = lp.l.process(a), y = lp.r.process(b)
+            highMix += max(-step, min(step, highAim - highMix))
+            if highMix > 0 { a += (x-a)*highMix; b += (y-b)*highMix }
+        }
+        return (a,b)
+    }
+}

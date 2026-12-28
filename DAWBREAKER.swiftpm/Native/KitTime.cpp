@@ -99,6 +99,7 @@ extern "C" void daw_halo_run(DAWHalo *h, float *__restrict left, float *__restri
     const float preAim = h->preAim, fadeStep = h->fadeStep, diffG = h->diffGain, attack = h->attack, attackCoef = h->attackCoef;
     const float depth = h->depth, lfoInc = h->lfoStep, sr = h->sampleRate;
     const bool freeze = h->freeze, dark = h->dark;
+    float duckEnvelope = h->duckEnvelope;
     for (long i = 0; i < n; ++i) {
         const float dryL = left[i], dryR = right[i];
         const float early = next(earlyRamp), width = next(widthRamp), mix = next(mixRamp);
@@ -154,10 +155,17 @@ extern "C" void daw_halo_run(DAWHalo *h, float *__restrict left, float *__restri
         float wl = midW + side + earlyL, wr = midW - side + earlyR;
         wl = biquad(outHigh.l, biquad(outLow.l, wl));
         wr = biquad(outHigh.r, biquad(outLow.r, wr));
+        const float a = smax(fabsf(dryL), fabsf(dryR));
+        duckEnvelope = a + (a > duckEnvelope ? h->duckAttack : h->duckRelease) * (duckEnvelope - a);
+        if (h->duckDepth > 0) {
+            const float gain = 1 - h->duckDepth * smin(1, smax(0, (duckEnvelope - h->duckThreshold) / h->duckThreshold));
+            wl *= gain; wr *= gain;
+        }
         left[i] = dryL * (1 - mix) + wl * mix;
         right[i] = dryR * (1 - mix) + wr * mix;
     }
     h->pre.write = pre.write;
+    h->duckEnvelope = duckEnvelope;
     h->outLow = outLow; h->outHigh = outHigh;
     h->early = earlyRamp; h->width = widthRamp; h->mix = mixRamp;
     h->preNow = preNow; h->preNext = preNext; h->preFade = preFade; h->attackEnv = attackEnv; h->lfoPhase = lfoPhase;
