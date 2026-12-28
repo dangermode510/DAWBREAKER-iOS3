@@ -6,6 +6,20 @@ let fm = FileManager.default
 let root = fm.temporaryDirectory.appendingPathComponent("project-integrity-" + UUID().uuidString, isDirectory: true)
 defer { try? fm.removeItem(at: root) }
 let store = ProjectStore(root: root)
+// Save through a trusted ancestor alias (not a direct symlink to the selected root).
+// Exercise the actual lifted ProjectStore first-write and replacement, not just a path predicate.
+let pathParent = root.appendingPathComponent("ActualParent", isDirectory: true)
+let pathChild = pathParent.appendingPathComponent("Child", isDirectory: true)
+try fm.createDirectory(at: pathChild, withIntermediateDirectories: true)
+let alias = root.appendingPathComponent("AncestorAlias", isDirectory: true)
+try fm.createSymbolicLink(at: alias, withDestinationURL: pathParent)
+let aliasRoot = alias.appendingPathComponent("Child", isDirectory: true)
+let aliasStore = ProjectStore(root: aliasRoot)
+var aliasTape = Project(name:"Alias First Write",note:"first")
+try aliasStore.save(aliasTape)
+check((try? aliasStore.load(aliasStore.url(for:aliasTape)))?.note == "first", "first save through trusted ancestor alias")
+aliasTape.note = "replaced"; try aliasStore.save(aliasTape)
+check((try? Data(contentsOf:pathChild.appendingPathComponent("Alias First Write.dawbreaker"))) == (try? Data(contentsOf:aliasStore.url(for:aliasTape))) && (try? aliasStore.load(aliasStore.url(for:aliasTape)))?.note == "replaced", "replacement through alias stays on same real file")
 var a = Project(name:"A",note:"first"); var b = Project(name:"B",note:"other")
 try store.save(a); try store.save(b)
 let au = store.url(for:a), bu = store.url(for:b)
