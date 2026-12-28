@@ -26,8 +26,6 @@ struct SHA256 {
 struct TimeSignature { var beatsPerBar = 4; var beatUnit = 4 }
 struct ProjectViewState { var playheadBeats = 0.0; var tracksScrollBeats = 0.0; var tracksScrollY = 0.0; var tracksPointsPerBeat = 100.0; var editorPointsPerBeat = 100.0; var editorRowHeight = 16.0; var editorHeight = 564.0; var mixerHeight = 564.0; var pluginHeight = 216.0 }
 struct TransportState { var loopStartBeats = 0.0; var loopEndBeats = 16.0; var punchInBeats = 0.0; var punchOutBeats = 16.0 }
-struct MidiNote { var id = UUID(); var startBeats = 0.0; var lengthBeats = 1.0; var pitch = 60; var velocity = 100; var ratchetBeats: Double? = nil }
-struct MidiControl { static let pitchBend = 128; var beat = 0.0; var controller = 1; var value = 1 }
 struct MidiRegionTake { var notes: [MidiNote] = []; var controls: [MidiControl] = [] }
 struct AudioTake { var delta = 0.0; var gainDecibels = 0.0 }
 struct WarpMarker { var beat = 0.0; var sourceSeconds = 0.0 }
