@@ -234,6 +234,49 @@ struct TransportTelemetry {
     /// divides each channel's time by the audio this covers.
     var clockFrames: Int64 = 0
 
+    /// The render clock is ahead of the heard mix by the actual plug-in compensation
+    /// and negotiated output path. Only the display projects back to it; the engine's
+    /// own transport/recording/automation samples stay untouched.
+    var audibleDelayFrames: Int64 = 0
+    var audibleRunStart: Int64 = 0
+    var audibleRunClock: Int64 = 0
+    var audibleRunLap: UInt32 = 0
+    var audibleCycleStart: Int64 = 0
+    var audibleCycleEnd: Int64 = 0
+
+    /// Visual transport for the LCD, playhead and step lights. At start/locate it waits
+    /// on the requested sample until the audio path reaches it. During a cycle, the
+    /// audio may still be in the previous lap even though render has just wrapped.
+    /// Stopped locates are immediate. No guessed screen offset or recording offset here.
+    func alignedForDisplay() -> TransportTelemetry {
+        guard playing, audibleDelayFrames > 0 else { return self }
+        var visible = self
+        let elapsed = max(0, clockFrames - audibleRunClock)
+        if elapsed <= audibleDelayFrames {
+            visible.positionFrames = audibleRunStart
+            visible.lap = audibleRunLap
+            return visible
+        }
+        var frame = positionFrames - audibleDelayFrames
+        if loopEnabled, audibleCycleEnd > audibleCycleStart,
+           lap != audibleRunLap, frame < audibleCycleStart {
+            let heardElapsed = elapsed - audibleDelayFrames
+            // A long delay can still be hearing the count-in before the first cycle.
+            if audibleRunStart < audibleCycleStart && heardElapsed < audibleCycleStart - audibleRunStart {
+                frame = audibleRunStart + heardElapsed
+                visible.lap = audibleRunLap
+            } else {
+                let span = audibleCycleEnd - audibleCycleStart
+                let distance = audibleCycleStart - frame
+                let laps = (distance - 1) / span + 1
+                frame += laps * span
+                visible.lap = lap &- UInt32(truncatingIfNeeded: laps)
+            }
+        }
+        visible.positionFrames = frame
+        return visible
+    }
+
     var positionSeconds: Double { Double(positionFrames) / max(sampleRate, 1) }
     var positionBeats: Double { positionSeconds * tempo / 60 }
     /// "003.2.145" style: bar.beat.ticks (960 ticks per beat).
