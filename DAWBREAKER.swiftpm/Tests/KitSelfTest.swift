@@ -1587,6 +1587,59 @@ extension KitSelfTest {
                   "R STOCK: Chorus has audible stereo modulation, no NaNs")
         }
 
+        // The host advances continuous controls in 16-frame slices; a chorus delay
+        // must interpolate its swept read address within each slice, not jump it.
+        // Exercise both modulation modes and both directions through the real host.
+        do {
+            for sr in [44_100.0, 48_000.0, 96_000.0] {
+                for mode in [0.0, 1.0] {
+                    for initialDepth in [0.0, 100.0] {
+                        let index = StockChorus.ix
+                        var values = index.defaults
+                        values[StockChorus.rate] = 0.55
+                        values[StockChorus.width] = 0
+                        values[StockChorus.feedback] = 0
+                        values[StockChorus.mix] = 100
+                        values[StockChorus.mode] = mode
+                        values[StockChorus.depth] = initialDepth
+                        let mailbox = KitMailbox(values: values)
+                        let processor = KitEffectProcessor(typeID: "danger.chorus", index: index,
+                                                           dsp: StockChorusDSP(), mailbox: mailbox)
+                        let blockSize = 256, changeAt = 24_064, end = changeAt + 1_024
+                        processor.prepare(sampleRate: sr, maximumFrames: blockSize)
+                        let l = UnsafeMutablePointer<Float>.allocate(capacity: blockSize)
+                        let r = UnsafeMutablePointer<Float>.allocate(capacity: blockSize)
+                        defer { l.deallocate(); r.deallocate() }
+                        let hz = 110.0
+                        var boundary: Float = 0, interior: Float = 0, previous: Float = 0
+                        for start in stride(from: 0, to: end, by: blockSize) {
+                            if start == changeAt {
+                                values[StockChorus.depth] = 100 - initialDepth
+                                mailbox.publish(values)
+                            }
+                            for i in 0..<blockSize {
+                                let x = 0.2 * Float(sin(Double(start + i) * 2 * Double.pi * hz / sr))
+                                l[i] = x; r[i] = x
+                            }
+                            processor.process(StereoBlock(left: l, right: r, frames: blockSize))
+                            for i in 0..<blockSize {
+                                let delta = abs(l[i] - previous)
+                                if start + i >= changeAt {
+                                    if i % KitMailbox.sliceFrames == 0 { boundary = max(boundary, delta) }
+                                    else { interior = max(interior, delta) }
+                                }
+                                previous = l[i]
+                            }
+                        }
+                        let ratio = boundary / max(interior, 1e-8)
+                        check(ratio < 1.25 && boundary < 0.05 && interior > 0.001,
+                              String(format: "R STOCK: CHORUS depth %.0f→%.0f at %.0f Hz, mode %.0f: no slice-edge click (edge %.4f, interior %.4f, ratio %.2f)",
+                                     initialDepth, 100-initialDepth, sr, mode, boundary, interior, ratio))
+                    }
+                }
+            }
+        }
+
         // Analysis is transparent; stereo polarity goes from +1 to −1.
         do {
             let tone: (Int) -> (Float, Float) = { i in
