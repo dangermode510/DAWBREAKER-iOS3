@@ -223,6 +223,58 @@ for token in ("onPaint([i], !on)", 'onEnd(on ? "Clear step" : "Add step")', "onR
 for token in ("onSet([i: next])", "onEnd(mode.title)", "onTapReset(i)", "onSet([i: nil])", ".accessibilityAdjustableAction"):
     assert token in parts, token
 print(f"sequencer compact geometry: {checks} width/anchor cases; full names and per-cell accessible edit wiring verified")
+# Half Time is visible beside groove, never a second menu or duplicate action. It uses the
+# fixed-width StepIconLabel on the existing horizontal toolbar, with a full row-height hitbox.
+def body(source, name):
+    m = re.search(r"    private (?:func|var) " + name + r"\b.*?\n    }", source, re.S)
+    assert m, name
+    return m[0]
+tools = body(face, "toolRow")
+groove = body(face, "grooveMenu")
+half = body(face, "halfTimeKey")
+velocity = body(face, "velocityMenu")
+assert re.search(r"velocityMenu\s+grooveMenu\(settings: s\)\s+halfTimeKey\(settings: s\)\s+lanesMenu", tools)
+assert face.count("session.toggleSequencerHalfTime(mainID: mainID)") == 1
+assert "toggleSequencerHalfTime" in half and "Menu {" not in half and "Half Time" not in groove
+for token in ("session.toggleSequencerSwing", "session.humanizeSequencer", "session.quantizeSequencer", "lit: s.swingOn, width: 66"):
+    assert token in groove, token
+for token in ('StepIconLabel(icon: "tortoise", text: "HALF TIME", lit: s.halfTime, width: Self.halfTimeKeyWidth)',
+              ".frame(width: Self.halfTimeKeyWidth, height: Self.rowHeight)", ".contentShape(Rectangle())",
+              '.accessibilityLabel("Half Time")', '.accessibilityValue(s.halfTime ? "On" : "Off")',
+              '.accessibilityAddTraits(s.halfTime ? .isSelected : [])'):
+    assert token in half, token
+assert "ScrollView(.horizontal" in body(face, "toolbar") and ".frame(minWidth: geo.size.width, alignment: .leading)" in face
+model = (app / "Model/Session+BeatSequencer.swift").read_text()
+action = re.search(r"    func toggleSequencerHalfTime\b.*?\n    }", model, re.S)[0]
+assert "s.halfTime.toggle()" in action and "s.rate = nil" in action and "changeSequencer(mainID:" in action
+assert 'if live { liveEdit(apply) } else { edit(label, apply) }' in model
+assert 'label: "Pattern rate") { $0.rate = r == .sixteenth ? nil : r; $0.halfTime = false }' in face
+# Bind geometry to actual constants and fixed-width menu faces. At narrow host widths, the
+# existing sideways scroll exposes the whole direct control without shrinking or clipping it.
+w_half, h_half = [constant(face, k) for k in ("halfTimeKeyWidth", "rowHeight")]
+w_vel, w_groove = [int(re.search(r"width: (\d+)\)", f)[1]) for f in (velocity, groove)]
+gap = int(re.search(r"HStack\(spacing: (\d+)\)", tools)[1])
+start = w_vel + w_groove + 2 * gap
+end = start + w_half
+assert w_half >= 44 and h_half >= 44
+window = (app / "UI/BeatSequencerWindow.swift").read_text()
+edge = constant(window, "edge")
+assert "static let minimumSize = CGSize(width: BeatSequencerView.narrowChromeWidth + 2 * edge + BeatViewport.twoBarMinimum" in window
+minimum_face = header + side + two_bars
+assert end <= minimum_face
+count = 0
+for outer_width, opened in itertools.product((190, 240, 280, 320, 360, 390, 568, 667, 736, 812, 844, 1024, 1194, 1366), (False, True)):
+    w = outer_width - 2 * edge
+    docked = w >= header + side + inspector + pad + two_bars
+    available = w - (inspector + pad if opened and docked else 0)
+    content = max(available, end)
+    offset = max(0, end - available)
+    assert available >= w_half and 0 <= offset <= content - available
+    assert 0 <= start - offset < end - offset <= available
+    if outer_width >= 320:
+        assert offset == 0, "Half Time must be immediately visible at a 320pt or wider host"
+    count += 1
+print(f"sequencer Half Time face key: {count} compact/docked width cases; fixed touch target, state and action wiring verified")
 PYTEST
 "$swiftc" -O "$work/stubs.swift" "$app/Model/BeatGrid.swift" "$app/Model/StepSequencerRows.swift" \
   "$app/Tests/BeatGridSelfTest.swift" "$app/Tests/StepSequencerRowsSelfTest.swift" "$work/main.swift" -o "$work/seq"
