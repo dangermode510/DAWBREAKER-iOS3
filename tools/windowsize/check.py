@@ -65,11 +65,19 @@ for folder, _, files in os.walk(APP):
 check(not offenders, "no layout sized from the iPad's screen (UIScreen.main bounds)" + (": " + ", ".join(offenders) if offenders else ""))
 
 root = read(APP, "UI", "RootView.swift")
-check("playSurfaceHeight(screen: windowHeight)" in root and ".readWindowHeight($windowHeight)" in root,
-      "Play Surfaces' height follows the window's own height")
+surface = read(APP, "UI", "PlaySurfaceView.swift")
+stack = read(APP, "UI", "FloatingWindowStack.swift")
+check("PlaySurfaceLayer().zIndex" in stack
+      and "PlaySurfaceWindowGeometry.clamp(session.playSurfaceFrame ?? PlaySurfaceWindowGeometry.defaultFrame(in: geo.size), in: geo.size)" in surface
+      and "WindowFrames.dragged($0, handle: $1, by: $2, in: geo.size, minimum: PlaySurfaceWindowGeometry.minimumSize)" in surface
+      and "ended: { session.playSurfaceFrame = $0 }" in surface
+      and "playSurfaceHeight: 0" in root and ".readWindowHeight($windowHeight)" in root,
+      "floating Play Surface default, restore and drag share live workspace geometry without a reserved dock")
 tracks = read(APP, "UI", "TracksAreaView.swift")
-check("func shownRows(viewHeight: CGFloat)" in tracks and tracks.count("shownRows(viewHeight:") == 3,
-      "Tracks area draws rows for its own height (header and lane passes)")
+check("func shownRows(viewHeight: CGFloat, pageTop: Double)" in tracks
+      and "shownRows(viewHeight: geo.size.height, pageTop: page.anchorY)" in tracks
+      and "shownRows(viewHeight: size.height, pageTop: page.anchorY)" in tracks,
+      "Tracks headers and lanes use their own viewport and matching page anchor")
 check("struct WindowHeightReader" in read(APP, "UI", "ShellBars.swift"), "WindowHeightReader exists")
 
 app = read(APP, "DAWBREAKERApp.swift")
