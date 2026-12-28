@@ -119,6 +119,7 @@ final class Session {
     var liveEditBase: Project?
     var playheadBeats = 0.0
     var saved: [Project] = []
+    var saveSucceeds = true
     func waitsForExport(_ what: String) -> Bool { false }
     func startSong(_ p: Project) {
         liveLAN?.beforeStartingAnotherProject()
@@ -139,8 +140,11 @@ final class Session {
         history.push(before, label: label)
         commit(p)
     }
-    func save() { saved.append(project) }
-    func saveBeforeLeaving() { save() }
+    @discardableResult func save() -> Bool {
+        guard saveSucceeds else { lastSaveError = "Fixture storage unavailable"; return false }
+        saved.append(project); lastSaveError = nil; return true
+    }
+    func saveBeforeLeaving() -> Bool { save() }
     func stop() {}
     func play(fromBeat: Double?) {}
     func locate(beats: Double) { playheadBeats = beats }
@@ -212,6 +216,14 @@ extension LiveLANController {
         _ = authority.accept(.init(room: manifest.room, sequence: 1, operation: .clips([
             .init(id: x.id, before: nil, after: x), .init(id: y.id, before: nil, after: y)
         ])), from: .host, now: 100)
+        let blockedSession = Session()
+        let blockedOriginal = blockedSession.project
+        let blockedController = LiveLANController(session: blockedSession)
+        blockedSession.liveLAN = blockedController
+        blockedSession.saveSucceeds = false
+        check(!blockedController.startProof(manifest, authority.state), "Failed local save blocks LIVE proof creation")
+        check(blockedSession.project == blockedOriginal && blockedSession.saved.isEmpty && blockedSession.lastSaveError != nil,
+              "Failed save retains original tape and its error without claiming success")
         let session = Session()
         let original = session.project
         let controller = LiveLANController(session: session)
