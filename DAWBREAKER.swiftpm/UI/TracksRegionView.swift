@@ -997,7 +997,8 @@ struct RegionWaveformView: View {
             // The buffer is at the engine's rate; the song tempo turns beats into its frames.
             let segments = WaveLayout.region(width: Double(size.width), from: Double(from), fullWidth: Double(full),
                                              offsetBeats: region.offsetBeats, lengthBeats: region.lengthBeats, looped: region.looped,
-                                             contentFrames: buffer.frames, framesPerBeat: max(sampleRate, 1) * 60 / max(tempo, 1))
+                                             contentFrames: buffer.frames, framesPerBeat: max(sampleRate, 1) * 60 / max(tempo, 1),
+                                             loopLengthBeats: region.audioLoopPeriod, loopAnchorBeats: region.audioLoopAnchor)
             let lanes: [WaveLane]
             if buffer.wave.stereo && size.height >= RegionWaveformView.splitHeight {
                 let h = size.height / 2

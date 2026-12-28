@@ -105,8 +105,8 @@ enum WaveformPainter {
                 case .line, .dots:
                     let withDots = WaveLayout.mode(framesPerPoint: seg.framesPerPoint, scale: Double(scale)) == .dots
                     // One sample past each end so the line runs to the segment's edges.
-                    let k0 = max(0, Int(seg.frame0.rounded(.down)) - 1)
-                    let k1 = min(buffer.frames - 1, Int(seg.frame(atX: seg.x1).rounded(.up)) + 1)
+                    let k0 = max(seg.sourceStart ?? 0, Int(seg.frame0.rounded(.down)) - 1)
+                    let k1 = min((seg.sourceEnd ?? buffer.frames) - 1, Int(seg.frame(atX: seg.x1).rounded(.up)) + 1)
                     guard k1 >= k0 else { continue }
                     var points: [CGPoint] = []
                     points.reserveCapacity(k1 - k0 + 1)

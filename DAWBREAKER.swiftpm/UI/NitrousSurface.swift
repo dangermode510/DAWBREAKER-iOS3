@@ -128,6 +128,8 @@ struct NitrousSurface: View {
 private struct NitrousVoicingDial: View {
     @ObservedObject var performance: NitrousPerformance
     @State private var origin: Int?
+    @State private var gate = PressGate()
+    @GestureState private var dragging = false
     var body: some View {
         HStack(spacing: 5) {
             ZStack {
@@ -142,10 +144,15 @@ private struct NitrousVoicingDial: View {
             }
         }
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 5).onChanged { g in
+        .gesture(DragGesture(minimumDistance: 5)
+            .updating($dragging) { _, live, _ in live = true }
+            .onChanged { g in
+            guard gate.admit(g.startLocation) else { return }
             if origin == nil { origin = performance.inversion }
             performance.inversion = min(12, max(-12, (origin ?? 0) - Int((g.translation.height / 12).rounded())))
-        }.onEnded { _ in origin = nil })
+        }.onEnded { g in _ = gate.end(g.startLocation); origin = nil })
+        .onChange(of: dragging) { if !$0 { gate.reset(); origin = nil } }
+        .onDisappear { gate.reset(); origin = nil }
         .onTapGesture { performance.split.toggle() }
         .accessibilityLabel("Chord voicing")
         .accessibilityValue("\(performance.inversion), \(performance.split ? "Split" : "Octave")")
