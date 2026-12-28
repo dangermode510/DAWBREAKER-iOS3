@@ -1,0 +1,72 @@
+name: Audit stock automation waveform comparison
+on:
+  push:
+    branches: [audit-stock-automation]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 0067ae0b568d96404c6d9e9c33d6ccfd19aac193
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          path: candidate
+          persist-credentials: false
+      - name: Compare click gates from the same native runner and exact historical waveforms
+        shell: bash
+        run: |
+          set -euo pipefail
+          swiftc --version
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          awk '/^var failed:/{exit}{print}' candidate/tools/knobtaper/kits_main.swift > "$work/automation.swift"
+          cat candidate/tools/knobtaper/automation_cases.swift >> "$work/automation.swift"
+          for repo in baseline candidate; do
+            (
+              cd "$repo"
+              printf '%s source: ' "$repo"; git rev-parse HEAD
+              mkdir -p "$work/$repo/automation" "$work/$repo/lock"
+              KT_MAIN="$work/automation.swift" sh tools/knobtaper/build_kits.sh "$work/$repo/automation"
+              "$work/$repo/automation/kits" | tee "$work/$repo.auto.txt"
+              cat tools/soundlock/lock.swift tools/soundlock/lock_params.swift tools/soundlock/lock_midi.swift tools/soundlock/stock_main.swift > "$work/$repo/lock/main.swift"
+              MAIN="$work/$repo/lock/main.swift" OUT="$work/$repo/lock" sh tools/plugindsp/check.sh
+              for effect in SHAPESHIFT 'SHAPESHIFT MIX' MEMORY; do
+                SL_ONLY="$effect" "$work/$repo/lock/check" | grep '^LOCK'
+              done | tee "$work/$repo.lock.txt"
+            )
+          done
+          python3 - "$work" <<'PY'
+          import pathlib,sys
+          w=pathlib.Path(sys.argv[1])
+          def auto(name):
+              return {p[1]: p[2:] for x in (w/(name+'.auto.txt')).read_text().splitlines() if x.startswith('AUTOMATION\t') for p in [x.split('\t')]}
+          a,b=auto('baseline'),auto('candidate')
+          expected={'shape.leadpan','shape.h1.pan','shape.dbl.delay','mem.wow','mem.drift','mem.mix','mem.output'}
+          assert a.keys()==b.keys()==expected
+          failed=False
+          for k in sorted(a):
+              print(k,'baseline:',a[k],'candidate:',b[k])
+              if a[k][0]!='1' or b[k][0]!='0': failed=True
+          x=(w/'baseline.lock.txt').read_text().splitlines()
+          y=(w/'candidate.lock.txt').read_text().splitlines()
+          print('Historical bit-identical settings:',len(set(x)&set(y)),'/',len(x))
+          assert len(x)>=9 and len(x)==len(y)
+          if x!=y:
+              print('Unexpected fingerprints changed:',set(x)^set(y)); failed=True
+          sys.exit(1 if failed else 0)
+          PY
+  voice-performance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: sh tools/shapeshift/check.sh
