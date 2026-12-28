@@ -119,6 +119,54 @@ enum SampleReferenceSelfTest {
             sound.source = ClipSource(libraryPath: "Samples/Any.wav")
             check(sound.allowsBackgroundStems == expected, "R STEM ORIGIN: explicit provenance outranks reference metadata")
         }
+        let deck = UUID(), dub = UUID()
+        let ticket = SampleReferenceEditTicket(projectID: deck, epoch: 7, clips: [clip])
+        check(ticket.matches(projectID: deck, epoch: 7, clips: [clip]), "R SAMPLE REFERENCE: unchanged originating deck admits an explicit operation")
+        check(!ticket.matches(projectID: dub, epoch: 7, clips: [clip]), "R SAMPLE REFERENCE: DUB with identical clip identity rejects old operation")
+        check(!ticket.matches(projectID: deck, epoch: 8, clips: [clip]), "R SAMPLE REFERENCE: closing and reopening the same tape rejects old operation")
+        check(!ticket.matches(projectID: deck, epoch: 7, clips: []), "R SAMPLE REFERENCE: deleted clip rejects old operation")
+        var replaced = clip; replaced.fileName = "Different.wav"
+        check(!ticket.matches(projectID: deck, epoch: 7, clips: [replaced]), "R SAMPLE REFERENCE: changed media file rejects old operation")
+        replaced = clip; replaced.source = ClipSource(path: "A different original.wav")
+        check(!ticket.matches(projectID: deck, epoch: 7, clips: [replaced]), "R SAMPLE REFERENCE: newer relink rejects old operation")
+        replaced = clip; replaced.frames += 1
+        check(!ticket.matches(projectID: deck, epoch: 7, clips: [replaced]), "R SAMPLE REFERENCE: changed media length rejects old operation")
+        replaced = clip; replaced.name = "Renamed clip"; replaced.detectedTempo = 93
+        check(ticket.matches(projectID: deck, epoch: 7, clips: [replaced]), "R SAMPLE REFERENCE: harmless rename/readout does not invalidate operation")
+
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("sample-copy-test-" + UUID().uuidString, isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+        do {
+            try fm.createDirectory(at: root, withIntermediateDirectories: false)
+            let original = root.appendingPathComponent("Original.wav"), audio = root.appendingPathComponent("Audio", isDirectory: true)
+            let content = Data([1,2,3,4]); try content.write(to: original)
+            var batch = SampleReferenceCopyBatch(folder: audio)
+            batch?.copy(id: clip.id, url: original)
+            batch = nil
+            check((try? fm.contentsOfDirectory(atPath: audio.path)) == [] && (try? Data(contentsOf: original)) == content, "R SAMPLE REFERENCE: cancelled copy removes only its own stage, original intact")
+            batch = SampleReferenceCopyBatch(folder: audio); batch?.copy(id: clip.id, url: original)
+            let files = batch?.publish() ?? [:]; let destination = files[clip.id].map { audio.appendingPathComponent($0) }
+            check(destination.flatMap { try? Data(contentsOf: $0) } == content, "R SAMPLE REFERENCE: valid copy publishes the exact original bytes")
+            batch = nil
+            check((try? fm.contentsOfDirectory(atPath: audio.path)) == [] && (try? Data(contentsOf: original)) == content, "R SAMPLE REFERENCE: unadopted publication rolls back only newly copied files")
+            // A provider may expose a link. A copied link must never become a project file
+            // that can still reach outside the Audio folder after the source is unplugged.
+            let link = root.appendingPathComponent("Alias.wav")
+            try fm.createSymbolicLink(at: link, withDestinationURL: original)
+            batch = SampleReferenceCopyBatch(folder: audio); batch?.copy(id: clip.id, url: link)
+            let linkedCopy = batch?.publish() ?? [:]
+            let independent = linkedCopy[clip.id].map { name in
+                let file = audio.appendingPathComponent(name)
+                return (try? fm.destinationOfSymbolicLink(atPath: file.path)) == nil && (try? Data(contentsOf: file)) == content
+            } ?? true
+            check(independent, "R SAMPLE REFERENCE: a symbolic source never publishes an external link as a copied project file")
+            batch = nil
+            batch = SampleReferenceCopyBatch(folder: audio); batch?.copy(id: clip.id, url: original)
+            let kept = batch?.publish() ?? [:]; batch?.keep([clip.id]); batch = nil
+            check(kept[clip.id].flatMap { try? Data(contentsOf: audio.appendingPathComponent($0)) } == content && (try? Data(contentsOf: original)) == content,
+                  "R SAMPLE REFERENCE: adopted copy stays available for undo/redo and original remains")
+        } catch { check(false, "R SAMPLE REFERENCE: isolated copy fixture failed: \(error)") }
         var copied = clip
         copied.stemOrigin = copied.effectiveStemOrigin
         copied.source = nil

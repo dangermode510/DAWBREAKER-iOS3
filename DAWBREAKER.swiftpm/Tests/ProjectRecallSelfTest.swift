@@ -114,6 +114,25 @@ enum ProjectRecallSelfTest {
                 check(false, "R PROJECT RECALL: native path spelling \(n) save failed: \(error)")
             }
         }
+        // The normal JSON decoder rejects a finite anchor that would trap during audio-frame
+        // conversion, and duplicate region UUIDs that would overwrite global render/selection maps.
+        var corruptTape = Project()
+        var region = Region(kind: .audio, name: "Loop Window", startBeats: 0, lengthBeats: 4)
+        region.audioLoopAnchorBeats = 1e300
+        var first = Track(name: "First", kind: .audio); first.regions = [region]
+        corruptTape.tracks = [first]
+        func decodes(_ p: Project) -> Bool {
+            guard let data = try? JSONEncoder().encode(p) else { return false }
+            return (try? JSONDecoder().decode(Project.self, from: data)) != nil
+        }
+        check(!decodes(corruptTape), "R PROJECT RECALL: giant finite explicit loop anchor refused before playback")
+        region.audioLoopAnchorBeats = -2; first.regions = [region]; corruptTape.tracks = [first]
+        check(decodes(corruptTape), "R PROJECT RECALL: valid negative reverse-loop anchor remains decodable")
+        var second = Track(name: "Second", kind: .audio); second.regions = [region]
+        corruptTape.tracks.append(second)
+        check(!decodes(corruptTape), "R PROJECT RECALL: duplicate region identities across distinct tracks refused")
+        second.regions[0].id = UUID(); corruptTape.tracks[1] = second
+        check(decodes(corruptTape), "R PROJECT RECALL: unique cross-track regions remain decodable")
         let dangling = probe.appendingPathComponent("Denied.dawbreaker")
         do {
             try fm.createSymbolicLink(at: dangling, withDestinationURL: folder.appendingPathComponent("not-created.dawbreaker"))
@@ -124,6 +143,24 @@ enum ProjectRecallSelfTest {
         }
         func session() -> Session { Session(engine: AudioEngine(), store: ProjectStore(root: folder)) }
         let s = session()
+        // An attempted deck switch while background export is active must not stop/alter the
+        // session before open refuses it. Set only the isolated test session's intent, not
+        // the actual audio device; preserve the insertion cursor and render job too.
+        let beforeIntent = s.transportIntent, beforeInsertion = s.marqueeInsertionBeat
+        s.transportIntent = (true, ProcessInfo.processInfo.systemUptime)
+        s.marqueeInsertionBeat = 3.25
+        let intended = s.transportIntent
+        let beforeSong = s.project
+        if s.beginRender("SELF TEST EXPORT", background: true) {
+            let beforeJob = s.renderJob
+            let refused = !s.load(projectAt: folder.appendingPathComponent("Must Not Open.dawbreaker"))
+            check(refused && s.project == beforeSong && s.renderJob == beforeJob,
+                  "R PROJECT RECALL: opening another tape during export leaves the originating session and job intact")
+            check(s.transportIntent?.playing == intended?.playing && s.transportIntent?.at == intended?.at && s.marqueeInsertionBeat == 3.25,
+                  "R PROJECT RECALL: rejected export-time deck switch must not clear transport intent or insertion cursor")
+            s.endRender()
+        } else { check(false, "R PROJECT RECALL: could not arm isolated export rejection fixture") }
+        s.transportIntent = beforeIntent; s.marqueeInsertionBeat = beforeInsertion
         s.renameProject("RECALL")
 
         // A song with something set everywhere.

@@ -162,6 +162,81 @@ import Foundation
               && s.sampleOrigin(fm.temporaryDirectory.appendingPathComponent("FileDrop-1/0/x.wav")) == .handedCopy,
               "R SAMPLE REFERENCE: a drop's temporary copy and the project's own files must be copied, not referenced")
         s.clipLocator.reset()
+
+        // Actual queued callbacks: own isolated deck/files, start Relink and Collect on it,
+        // then DUB/reopen before the main-queue completion can run. UUID preservation by DUB
+        // must never let a late operation mutate/save the wrong tape. Also exercise the
+        // positive flow so a missing callback can't make a cancellation assertion pass.
+        if fm.fileExists(atPath: mediaA.path), fm.fileExists(atPath: mediaB.path) {
+            // Registry entry created in the isolated file, not the user's global sample list.
+            let registryID = UUID(), registryURL = root.appendingPathComponent("race-sampler-refs.json")
+            let oldSource = ClipSource(path: drive.appendingPathComponent("Missing.wav").path)
+            let registryName = SampleReferenceRules.referenceFileName(id: registryID, pathExtension: "wav")
+            if let bytes = try? JSONEncoder().encode([registryID.uuidString: oldSource]),
+               (try? bytes.write(to: registryURL, options: .atomic)) != nil,
+               let firstSource = ClipLocator.source(for: mediaA, origin: .original, documents: s.clipLocator.documents),
+               let laterSource = ClipLocator.source(for: mediaB, origin: .original, documents: s.clipLocator.documents) {
+                let registry = SampleReferences(storeURL: registryURL)
+                let absent = inBackground { registry.url(forFileName: registryName) }
+                check(absent == nil && registry.isOffline(registryName), "R SAMPLE REFERENCE: isolated missing registry entry becomes offline")
+                check(registry.relink([(registryID, mediaA, firstSource)], expected: [registryID: laterSource]) == 0 && registry.isOffline(registryName),
+                      "R SAMPLE REFERENCE: stale sampler scan cannot overwrite changed source")
+                check(registry.relink([(registryID, mediaB, laterSource)], expected: [registryID: oldSource]) == 1 && registry.url(forFileName: registryName)?.path == mediaB.path,
+                      "R SAMPLE REFERENCE: matching offline sampler scan relinks to actual replacement")
+                check(registry.relink([(registryID, mediaA, firstSource)], expected: [registryID: oldSource]) == 0 && registry.url(forFileName: registryName)?.path == mediaB.path,
+                      "R SAMPLE REFERENCE: older scan cannot replace newer online sampler")
+                FileLoading.queue.sync(flags: .barrier) {}
+                check(SampleReferences(storeURL: registryURL).source(forFileName: registryName)?.path == mediaB.path,
+                      "R SAMPLE REFERENCE: newest registry source persists after stale scan")
+            } else { check(false, "R SAMPLE REFERENCE: could not create isolated sampler race fixture") }
+            let raceRoot = root.appendingPathComponent("OperationRace", isDirectory: true)
+            let race = Session(engine: AudioEngine(), store: ProjectStore(root: raceRoot))
+            race.clipLocator = ClipLocator()
+            app.sampleImportMode = .referenceInPlace
+            if let initial = race.takeAudio(mediaA) {
+                race.edit("Reference race fixture") { $0.audioClips.append(initial) }
+                race.relinkClip(initial.id, to: mediaB)
+                let positive = waitForReferenceCallbacks()
+                check(positive && race.project.audioClips.first(where: { $0.id == initial.id })?.fileName == mediaB.lastPathComponent,
+                      "R SAMPLE REFERENCE: unchanged originating deck completes actual queued relink")
+                var dub = race.project; dub.id = UUID(); dub.name = "Other Tape"
+                race.relinkClip(initial.id, to: mediaA)
+                race.startSong(dub)
+                let relinkDrained = waitForReferenceCallbacks()
+                check(relinkDrained && race.project.id == dub.id && race.project.audioClips.first(where: { $0.id == initial.id })?.fileName == mediaB.lastPathComponent,
+                      "R SAMPLE REFERENCE: queued relink cannot mutate a DUB with matching clip UUID")
+                let reopened = race.project
+                race.relinkClip(initial.id, to: mediaA)
+                race.startSong(reopened)
+                let reopenDrained = waitForReferenceCallbacks()
+                check(reopenDrained && race.project.audioClips.first(where: { $0.id == initial.id })?.fileName == mediaB.lastPathComponent,
+                      "R SAMPLE REFERENCE: queued relink cannot mutate the same reopened tape")
+                let beforeCopies = (try? fm.contentsOfDirectory(atPath: race.store.audioFolder.path)) ?? []
+                race.collectAndSave()
+                var next = race.project; next.id = UUID(); next.name = "Third Tape"
+                race.startSong(next)
+                let collectDrained = waitForReferenceCallbacks()
+                check(collectDrained && race.project.id == next.id && race.project.audioClips.first(where: { $0.id == initial.id })?.isReferenced == true && !fm.fileExists(atPath: race.store.url(for: next).path),
+                      "R SAMPLE REFERENCE: queued Collect and Save cannot edit or save another tape")
+                check(collectDrained && Set((try? fm.contentsOfDirectory(atPath: race.store.audioFolder.path)) ?? []) == Set(beforeCopies) && fm.fileExists(atPath: mediaB.path),
+                      "R SAMPLE REFERENCE: abandoned copy leaves no generated batch and never removes the original")
+                race.collectAndSave()
+                let copied = waitForReferenceCallbacks()
+                check(copied && race.project.audioClips.first(where: { $0.id == initial.id })?.isReferenced == false && (try? race.store.load(race.store.url(for: race.project)))?.id == next.id,
+                      "R SAMPLE REFERENCE: active originating deck completes Collect and Save")
+            } else { check(false, "R SAMPLE REFERENCE: could not create isolated queued-operation fixture") }
+            race.clipLocator.reset()
+        }
+    }
+
+    /// A barrier runs after the queued worker; its main marker is ordered after the worker's
+    /// callback. Drain only the throw-away self-test session, with a bounded timeout.
+    private static func waitForReferenceCallbacks() -> Bool {
+        var finished = false
+        FileLoading.queue.async(flags: .barrier) { DispatchQueue.main.async { finished = true } }
+        let deadline = Date().addingTimeInterval(4)
+        while !finished && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        return finished
     }
 
     /// `ClipLocator.open` waits on the file (FileLoading.makeLocal), so it runs off the main thread.
