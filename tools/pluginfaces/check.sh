@@ -73,7 +73,22 @@ if [ "${PLUGINFACES_PIXELS:-1}" != 0 ]; then
          if (v > lim || /ERROR/) { print "FAIL: " $0; bad=1 } }
          END { exit bad }' "$work/diff.txt" || fail=1
     tail -1 "$work/diff.txt"
-    NODE_PATH=${NODE_PATH:-$(npm root -g)} node "$here/behave.js" "$faces" || fail=1
+    # The retired legacy PRISM canvas remains a strict opt-in diagnostic; production
+    # PRISM opens the dedicated native face. Verify that route before selecting coverage.
+    if [ "${PLUGINFACES_LEGACY_PRISM:-0}" = 1 ]; then
+        NODE_PATH=${NODE_PATH:-$(npm root -g)} node "$here/behave.js" "$faces" || fail=1
+    else
+        grep -qF 'PrismEQStock.descriptor,' "$app/Stock/StockPlugins.swift" &&
+            grep -qF 'make: { PrismEQInstance() }' "$app/Stock/PrismEQStock.swift" &&
+            grep -qF 'AnyView(NativePrismFace(instance: self))' "$app/Stock/PrismEQStock.swift" &&
+            ! grep -rqE 'danger[.]prismeq|"PRISM EQ"' "$app/Stock/Kit" --include='*.swift' || {
+                echo 'FAIL: Native-only PRISM routing changed; legacy web test could not be excluded'; fail=1;
+            }
+        NODE_PATH=${NODE_PATH:-$(npm root -g)} node "$here/behave.js" "$faces" --shipped-web || fail=1
+        sh "$here/../nativefaces/check.sh" "${DAW_SWIFTC:-$swiftc}" || fail=1
+        sh "$here/../prism/check.sh" "${DAW_SWIFTC:-$swiftc}" || fail=1
+        python3 "$here/../prismcontrols/check.py" || fail=1
+    fi
 fi
 
 [ "$fail" = 0 ] && echo "pluginfaces: passed" || { echo "pluginfaces: FAILED"; exit 1; }
