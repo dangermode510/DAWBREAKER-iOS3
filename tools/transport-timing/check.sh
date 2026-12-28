@@ -22,8 +22,6 @@ enum TrackColor: String, Codable { case red }
 struct AudioTake: Codable, Equatable {}
 struct MidiRegionTake: Codable, Equatable { var notes: [MidiNote] = []; var controls: [MidiControl] = [] }
 struct ChordMark: Codable, Equatable {}
-enum StretchMode: String, Codable { case auto }
-struct WarpMarker: Codable, Equatable {}
 SWIFT
 {
   echo 'import Foundation'
@@ -36,6 +34,7 @@ SWIFT
   awk '/^enum RegionKind/' "$app/Model/Regions.swift"
   awk '/^struct MusicalKey/,/^}/' "$app/Model/Project.swift"
   awk '/^struct Region: Codable/,/^}/' "$app/Model/Regions.swift"
+  awk '/^extension Region \{/,/^}/' "$app/Model/Regions.swift"
   awk '/^struct MidiNote: Codable/,/^}/' "$app/Model/Regions.swift"
   awk '/^enum GrooveSwing/,/^}/' "$app/Model/BeatGrid.swift"
   echo 'enum AUv3Unit {'
@@ -59,6 +58,7 @@ SWIFT
 } > "$work/lifted.swift"
 "$swiftc" -O "$work/stubs.swift" "$work/lifted.swift" "$app/Engine/Metronome.swift" "$app/Model/DelayCompensation.swift" \
   "$app/Engine/VectorOps.swift" "$app/Engine/WavePeaks.swift" "$app/Engine/ClipMemory.swift" \
+  "$app/Model/AudioClipEdits.swift" "$app/Model/FlexTime.swift" "$app/Engine/StretchEngine.swift" "$app/Engine/TransientDetector.swift" \
   "$app/Engine/ClipPrefetch.swift" "$app/Model/MIDIInputRouting.swift" "$app/Model/MidiControls.swift" \
   "$app/Model/Scales.swift" "$app/Model/PunchRecording.swift" "$app/Engine/Flashback.swift" \
   "$app/Engine/MidiTrackPlayer.swift" "$app/Model/TrackPlayback.swift" "$app/Model/ChordFollow.swift" \

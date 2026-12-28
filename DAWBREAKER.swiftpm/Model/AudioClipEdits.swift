@@ -30,12 +30,13 @@ enum AudioClipEdits {
         var x = r
         let d = lo - r.startBeats
         x.startBeats = lo
-        x.offsetBeats = max(0, r.offsetBeats + d)
-        x.lengthBeats = hi - lo
-        if x.looped, x.loopLengthBeats > 0 {
-            // A looped region keeps its repeat; only where it starts inside it moves.
+        if x.kind == .midi, x.looped, x.loopLengthBeats > 0 {
             x.offsetBeats = r.offsetBeats + d.truncatingRemainder(dividingBy: x.loopLengthBeats)
+        } else {
+            x.advanceContentOffset(by: d)
+            if !x.looped { x.offsetBeats = max(0, x.offsetBeats) }
         }
+        x.lengthBeats = hi - lo
         x.fadeInBeats = min(x.fadeInBeats, x.lengthBeats)
         x.fadeOutBeats = min(x.fadeOutBeats, x.lengthBeats - x.fadeInBeats)
         return x
@@ -50,7 +51,13 @@ enum AudioClipEdits {
     /// the part that ended the span now begins it. `contentBeats` is the whole file in the
     /// region's beats.
     static func reversedOffset(_ r: Region, contentBeats: Double) -> Double {
-        let span = r.looped && r.loopLengthBeats > 0 ? r.loopLengthBeats : r.lengthBeats
+        if r.kind == .audio, r.looped {
+            let anchor = contentBeats - r.audioLoopAnchor - r.audioLoopPeriod
+            let endPhase = r.audioSourceBeat(local: r.lengthBeats) - r.audioLoopAnchor
+            let phase = (r.audioLoopPeriod - endPhase).truncatingRemainder(dividingBy: r.audioLoopPeriod)
+            return anchor + phase
+        }
+        let span = r.lengthBeats
         return max(0, contentBeats - r.offsetBeats - min(span, contentBeats))
     }
 
@@ -159,21 +166,28 @@ enum AudioClipEdits {
     /// (sine) fades in and out the engine plays (RegionPlay.fadeGain), crossfades included.
     /// Frames past the end of an unlooped source are silence.
     static func rendered(left: UnsafePointer<Float>, right: UnsafePointer<Float>, frames: Int, offset: Int, count: Int,
-                         loopFrames: Int?, gainDecibels: Double, fadeIn: Int, fadeOut: Int) -> (left: [Float], right: [Float]) {
+                         loopFrames: Int?, gainDecibels: Double, fadeIn: Int, fadeOut: Int, loopAnchor: Int? = nil) -> (left: [Float], right: [Float]) {
         let n = max(0, count)
         var l = [Float](repeating: 0, count: n), r = [Float](repeating: 0, count: n)
         guard frames > 0, n > 0 else { return (l, r) }
         let g = Float(pow(10, gainDecibels / 20))
-        let period = loopFrames.map { max(1, min($0, frames)) }
-        for k in 0..<n {
-            let i: Int
-            if let p = period { i = (max(0, offset) + k % p) % frames } else { i = offset + k }
-            guard i >= 0, i < frames else { continue }
-            var a = g
-            if fadeIn > 0, k < fadeIn { a *= sinf(Float(k) / Float(fadeIn) * .pi / 2) }
-            if fadeOut > 0, k >= n - fadeOut { a *= sinf(Float(n - k) / Float(fadeOut) * .pi / 2) }
-            l[k] = left[i] * a
-            r[k] = right[i] * a
+        let window = AudioLoopWindow(offset: Int64(offset), anchor: Int64(loopAnchor ?? offset),
+                                     period: loopFrames.map { Int64(max(1, $0)) }, frames: Int64(frames))
+        var start = 0
+        while start < n {
+            let run = window.run(at: Int64(start), remaining: Int64(n - start))
+            let end = start + Int(run.count)
+            if let source = run.source {
+                for k in start..<end {
+                    let i = Int(source) + k - start
+                    var a = g
+                    if fadeIn > 0, k < fadeIn { a *= sinf(Float(k) / Float(fadeIn) * .pi / 2) }
+                    if fadeOut > 0, k >= n - fadeOut { a *= sinf(Float(n - k) / Float(fadeOut) * .pi / 2) }
+                    l[k] = left[i] * a
+                    r[k] = right[i] * a
+                }
+            }
+            start = end
         }
         return (l, r)
     }

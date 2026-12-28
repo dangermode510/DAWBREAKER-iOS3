@@ -37,6 +37,7 @@ extension Region {
         guard f > 0, abs(f - 1) > 1e-12 else { return }
         lengthBeats = max(Region.minimumPieceBeats, lengthBeats * f)
         offsetBeats *= f
+        audioLoopAnchorBeats = audioLoopAnchorBeats.map { $0 * f }
         fadeInBeats *= f
         fadeOutBeats *= f
         loopLengthBeats *= f
@@ -72,6 +73,7 @@ extension Region {
             if i > 0 { r.fadeInBeats = 0 }
             if i < edges.count - 2 { r.fadeOutBeats = 0 }
             r.looped = false
+            r.audioLoopAnchorBeats = nil
             out.append(r)
         }
         return out
@@ -420,16 +422,25 @@ extension Session {
         guard let clip = audioClip(for: region), let seconds = clip.transients, !seconds.isEmpty else { return [] }
         let map = region.flexMap(projectTempo: project.tempo)
         let warped = Set(region.followsTempo ? region.warpMarkers.map(\.sourceSeconds) : [])
-        let contentBeats = map.beat(atSeconds: clip.seconds)
         var out: [(beat: Double, warped: Bool)] = []
-        var pass = 0.0
-        repeat {
-            for s in seconds {
-                let b = region.startBeats + pass + map.beat(atSeconds: s) - region.offsetBeats
-                if b > region.startBeats && b < region.endBeats { out.append((beat: b, warped: warped.contains(s))) }
+        // A repeat is the selected span of the source. Transients in the hidden
+        // part of the file must not appear in the clip's waveform on any pass.
+        let anchor = region.audioLoopAnchor, period = region.audioLoopPeriod
+        for s in seconds {
+            let source = map.beat(atSeconds: s)
+            var local = source - region.offsetBeats
+            if region.looped {
+                guard source >= anchor, source < anchor + period else { continue }
+                local = local.truncatingRemainder(dividingBy: period)
+                if local < 0 { local += period }
             }
-            pass += contentBeats
-        } while region.looped && contentBeats > 0.01 && region.startBeats + pass - region.offsetBeats < region.endBeats && out.count < 4096
+            repeat {
+                if local > 0, local < region.lengthBeats { out.append((beat: region.startBeats + local, warped: warped.contains(s))) }
+                local += period
+            } while region.looped && local < region.lengthBeats && out.count < 4096
+            if out.count >= 4096 { break }
+        }
+        out.sort { $0.beat < $1.beat }
         return out
     }
 }

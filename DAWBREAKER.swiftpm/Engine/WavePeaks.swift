@@ -253,6 +253,36 @@ final class WavePeaks {
     var bytes: Int { levels.reduce(0) { $0 + $1.count * 6 * MemoryLayout<Int16>.size } }
 }
 
+// MARK: - Audio region source window (render, export, prefetch and drawing)
+
+/// The repeat is the selected source span, not the file. Out-of-file portions are
+/// silence, including on later passes. The anchor is independent of the current
+/// offset so splitting or trimming an existing loop preserves its phase.
+struct AudioLoopWindow {
+    let offset: Int64
+    let anchor: Int64
+    let period: Int64?       // nil = nonlooping
+    let frames: Int64
+
+    @inline(__always) func run(at local: Int64, remaining: Int64) -> (source: Int64?, count: Int64) {
+        var source = offset + local
+        var count = remaining
+        if let period, period > 0 {
+            let raw = (source - anchor) % period
+            let phase = raw < 0 ? raw + period : raw
+            source = anchor + phase
+            count = min(count, period - phase)
+        }
+        if source < 0 { return (nil, min(count, -source)) }
+        if source >= frames { return (nil, count) }
+        return (source, min(count, frames - source))
+    }
+
+    static func periodFrames(beats: Double, framesPerBeat: Double) -> Int64 {
+        max(1, Int64((beats * framesPerBeat).rounded()))
+    }
+}
+
 // MARK: - Where a drawing meets the clip
 
 /// A stretch of a drawing where the clip runs straight on (no loop wrap): x from x0 to x1
@@ -262,6 +292,9 @@ struct WaveSegment: Equatable {
     var x1: Double
     var frame0: Double
     var framesPerPoint: Double
+    /// Source bounds of this repeat, for peak-grid rounding and line interpolation.
+    var sourceStart: Int? = nil
+    var sourceEnd: Int? = nil
 
     @inline(__always) func frame(atX x: Double) -> Double { frame0 + (x - x0) * framesPerPoint }
     @inline(__always) func x(atFrame f: Double) -> Double { x0 + (f - frame0) / framesPerPoint }
@@ -304,9 +337,9 @@ enum WaveLayout {
 
     /// A region's clip, drawn into a view `width` points wide that starts `from` points into
     /// the region (whose whole width is `fullWidth` for `lengthBeats`). The clip starts
-    /// `offsetBeats` into its audio and repeats every `contentFrames` when `looped`.
+    /// `offsetBeats` into its audio and repeats the selected span when `looped`.
     static func region(width: Double, from: Double, fullWidth: Double, offsetBeats: Double, lengthBeats: Double,
-                       looped: Bool, contentFrames: Int, framesPerBeat: Double) -> [WaveSegment] {
+                       looped: Bool, contentFrames: Int, framesPerBeat: Double, loopLengthBeats: Double? = nil, loopAnchorBeats: Double? = nil) -> [WaveSegment] {
         guard width > 0, fullWidth > 0, lengthBeats > 0, contentFrames > 0, framesPerBeat > 0 else { return [] }
         let ppb = fullWidth / lengthBeats
         let fpp = framesPerBeat / ppb
@@ -324,15 +357,30 @@ enum WaveLayout {
             if xb > xa { out.append(WaveSegment(x0: xa, x1: xb, frame0: raw(xa), framesPerPoint: fpp)) }
             return out
         }
+        let explicit = loopLengthBeats != nil
+        let period = loopLengthBeats.map { AudioLoopWindow.periodFrames(beats: $0, framesPerBeat: framesPerBeat) } ?? Int64(contentFrames)
+        let anchor = explicit ? Int64((loopAnchorBeats ?? offsetBeats) * framesPerBeat) : 0
+        let window = AudioLoopWindow(offset: Int64(offsetBeats * framesPerBeat), anchor: anchor,
+                                     period: period, frames: Int64(contentFrames))
+        var local = (x + from) * fpp
+        let last = (xEnd + from) * fpp
         var guardCount = 0
-        while x < xEnd && guardCount < 100_000 {
+        while local < last && guardCount < 100_000 {
             guardCount += 1
-            let f = raw(x)
-            let pass = (f / content).rounded(.down)
-            let f0 = f - pass * content
-            let xNext = min(xEnd, x + (content - f0) / fpp)
-            if xNext > x { out.append(WaveSegment(x0: x, x1: xNext, frame0: f0, framesPerPoint: fpp)) }
-            if xNext <= x { break }
+            // Advance in source-frame coordinates, not rounded point coordinates:
+            // a fractional viewport start can sit between two samples.
+            let whole = Int64(local.rounded(.down))
+            let fraction = local - Double(whole)
+            let run = window.run(at: whole, remaining: max(1, Int64((last - Double(whole)).rounded(.up))))
+            let next = min(last, Double(whole + run.count))
+            let xNext = min(xEnd, next / fpp - from)
+            if let source = run.source, xNext > x {
+                out.append(WaveSegment(x0: x, x1: xNext, frame0: Double(source) + fraction, framesPerPoint: fpp,
+                                       sourceStart: explicit ? Int(max(0, anchor)) : nil,
+                                       sourceEnd: explicit ? Int(min(Int64(contentFrames), anchor + period)) : nil))
+            }
+            if next <= local { break }
+            local = next
             x = xNext
         }
         return out
@@ -351,7 +399,7 @@ enum WaveLayout {
             if b < frames { b -= ((b % grid) + grid) % grid }
         }
         if b <= a { b = a + 1 }
-        a = max(0, a); b = min(frames, b)
+        a = max(seg.sourceStart ?? 0, a); b = min(seg.sourceEnd ?? frames, b)
         return b > a ? (a, b) : nil
     }
 }

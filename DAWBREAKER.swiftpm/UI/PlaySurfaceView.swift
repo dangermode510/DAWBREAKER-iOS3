@@ -81,6 +81,8 @@ struct PlaySurfaceView: View {
     @EnvironmentObject var session: Session
     private var lowestOctave: Int { session.playSurfaceTypingOctave }
     @State private var octaves = 2
+    @State private var rangeGate = PressGate()
+    @GestureState private var rangeDragging = false
     private var velocity: Int { session.noteVelocity }
 
     private var midiTrackID: UUID? {
@@ -193,10 +195,15 @@ struct PlaySurfaceView: View {
                     ctx.fill(Path(CGRect(x: CGFloat(lowestOctave + 1) * unit, y: 0, width: CGFloat(span) * unit, height: size.height)), with: .color(Hardware.accent.opacity(0.55)))
                 }
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+                .gesture(DragGesture(minimumDistance: 0)
+                    .updating($rangeDragging) { _, active, _ in active = true }
+                    .onChanged { g in
+                    guard rangeGate.admit(g.startLocation) else { return }
                     let target = Int((g.location.x / max(1, unit) - CGFloat(span) / 2).rounded()) - 1
                     session.playSurfaceTypingOctave = max(-1, min(7, target))
-                })
+                }.onEnded { g in _ = rangeGate.end(g.startLocation) })
+                .onChange(of: rangeDragging) { if !$0 { rangeGate.reset() } }
+                .onDisappear { rangeGate.reset() }
             }.frame(width: 180, height: 20)
             stepKey("chevron.right", name: "Keyboard range right") { session.playSurfaceTypingOctave = min(7, lowestOctave + 1) }
         }
@@ -517,6 +524,7 @@ private struct PlayChordSurface: View {
     @State private var active: SurfaceChord?
     @State private var sounding: [Int] = []
     @GestureState private var touching = false
+    @State private var chordGate = PressGate()
 
     private var custom: [SurfaceChord] {
         (try? JSONDecoder().decode([SurfaceChord].self, from: stored)) ?? []
@@ -577,6 +585,7 @@ private struct PlayChordSurface: View {
                 .gesture(DragGesture(minimumDistance: 0)
                     .updating($touching) { _, state, _ in state = true }
                     .onChanged { value in
+                        guard chordGate.admit(value.startLocation) else { return }
                         let point = value.location
                         guard cellW > 0, cellH > 0, point.x >= 0, point.y >= 0,
                               point.x < geo.size.width, point.y < geo.size.height else { release(); return }
@@ -588,12 +597,15 @@ private struct PlayChordSurface: View {
                         chord.inversion += part < 0.28 ? -1 : part > 0.72 ? 1 : 0
                         press(chord, customRow: row >= predefined)
                     }
-                    .onEnded { _ in release() })
+                    .onEnded { value in
+                        guard chordGate.end(value.startLocation) else { return }
+                        release()
+                    })
             }
         }
-        .onChange(of: touching) { if !$0 { release() } }
+        .onChange(of: touching) { if !$0 { chordGate.reset(); release() } }
         .onChange(of: session.selectedChannelID) { _ in release() }
-        .onDisappear { release() }
+        .onDisappear { chordGate.reset(); release() }
     }
 
     private var controls: some View {
@@ -945,16 +957,28 @@ private struct PlaySurfaceExpressionRail: View {
 
     var body: some View {
         VStack(spacing: 5) {
-            wheel("MOD", value: Double(expression.modulation) / 127, color: Hardware.capAmber,
+            PlaySurfaceExpressionWheel(name: "MOD", value: Double(expression.modulation) / 127, color: Hardware.capAmber,
                   changed: { session.setPlaySurfaceModulation(Int(($0 * 127).rounded())) }, ended: {})
-            wheel("PITCH", value: Double(expression.pitch) / 16383, color: Hardware.accent,
+            PlaySurfaceExpressionWheel(name: "PITCH", value: Double(expression.pitch) / 16383, color: Hardware.accent,
                   changed: { session.setPlaySurfacePitch(Int(($0 * 16383).rounded())) },
                   ended: { session.setPlaySurfacePitch(8192) })
         }
     }
 
-    private func wheel(_ name: String, value: Double, color: Color,
-                       changed: @escaping (Double) -> Void, ended: @escaping () -> Void) -> some View {
+}
+
+// Each wheel owns its own press state; scrolling over it must not send MIDI CC or pitch.
+private struct PlaySurfaceExpressionWheel: View {
+    let name: String
+    let value: Double
+    let color: Color
+    let changed: (Double) -> Void
+    let ended: () -> Void
+    @State private var wheelGate = PressGate()
+    @GestureState private var pressing = false
+    @State private var active = false
+
+    var body: some View {
         VStack(spacing: 2) {
             Text(name).font(.system(size: 9, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
             GeometryReader { geo in
@@ -967,15 +991,30 @@ private struct PlaySurfaceExpressionRail: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                    .onChanged { g in changed(min(1, max(0, 1 - Double((g.location.y - 4) / travel)))) }
-                    .onEnded { _ in ended() })
+                    .updating($pressing) { _, state, _ in state = true }
+                    .onChanged { g in
+                        guard wheelGate.admit(g.startLocation) else { return }
+                        active = true
+                        changed(min(1, max(0, 1 - Double((g.location.y - 4) / travel))))
+                    }
+                    .onEnded { g in
+                        _ = wheelGate.end(g.startLocation)
+                        finish()
+                    })
             }
         }
+        .onChange(of: pressing) { if !$0 { wheelGate.reset(); finish() } }
+        .onDisappear { wheelGate.reset(); finish() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name == "MOD" ? "Modulation wheel" : "Pitch bend wheel")
         .accessibilityValue("\(Int((value * 100).rounded())) percent")
         .accessibilityAdjustableAction { direction in
             changed(min(1, max(0, value + (direction == .increment ? 0.0625 : -0.0625))))
         }
+    }
+    private func finish() {
+        guard active else { return }
+        active = false
+        ended()
     }
 }

@@ -36,7 +36,7 @@ for f in failed { print("  FAIL " + f) }
 exit(failed.isEmpty ? 0 : 1)
 MAIN
 "$swiftc" -O -swift-version 5 -module-name StemCycleCheck -o "$work/check" "$work/lifted.swift" "$work/main.swift" \
-    "$app/Model/StemCycle.swift" "$app/Model/AudioClipEdits.swift" "$app/Model/FlexTime.swift" "$app/Model/MidiControls.swift" \
+    "$app/Model/StemCycle.swift" "$app/Engine/WavePeaks.swift" "$app/Model/AudioClipEdits.swift" "$app/Model/FlexTime.swift" "$app/Model/MidiControls.swift" \
     "$app/Model/Scales.swift" "$app/Engine/StretchEngine.swift" "$app/Engine/TransientDetector.swift" "$app/Tests/StemCycleSelfTest.swift"
 "$work/check"
 

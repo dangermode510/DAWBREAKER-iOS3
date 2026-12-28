@@ -258,6 +258,8 @@ private struct PrismWorkspaceEditor: View {
     @State private var reader = PrismFaceLive()
     @State private var hud: Int?
     @State private var sketch = false
+    @State private var sketchGate = PressGate()
+    @GestureState private var sketchDragging = false
     @State private var points: [CGPoint] = []
     @State private var pending: [PrismFitBand]?
     @State private var patchAtFit: PrismPatch?
@@ -362,13 +364,17 @@ private struct PrismWorkspaceEditor: View {
                         }
                         c.stroke(p, with: .color(.yellow), lineWidth: 2)
                     }.contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                        .updating($sketchDragging) { _, active, _ in active = true }
                         .onChanged { value in
+                            guard sketchGate.admit(value.startLocation) else { return }
                             // Use normalized coordinates from the overlay's measured bounds.
                             if sketchSize.width > 0, sketchSize.height > 0, points.count < 4096 {
                                 points.append(CGPoint(x: min(max(value.location.x / sketchSize.width, 0), 1),
                                                       y: min(max(value.location.y / sketchSize.height, 0), 1)))
                             }
-                        })
+                        }.onEnded { value in _ = sketchGate.end(value.startLocation) })
+                    .onChange(of: sketchDragging) { if !$0 { sketchGate.reset() } }
+                    .onDisappear { sketchGate.reset() }
                     .background(GeometryReader { g in Color.clear.onAppear { sketchSize = g.size }.onChange(of: g.size) { sketchSize = $0 } })
                     .accessibilityLabel("Draw EQ response from bass to treble")
                 }

@@ -47,5 +47,27 @@ spin { !cache.isRendering }
 check(ask(3) != nil && ask(3) !== b2, "R NOTE TUNE CACHE: the newer render replaces it")
 check(progressDone.contains(clipID), "R NOTE TUNE CACHE: the progress clears when renders end")
 
+// Relinking a same-length clip cannot reuse the old pitch analysis, edited render or
+// latest-edited fallback, even with identical metadata/doc and sample rate.
+let l2 = UnsafeMutablePointer<Float>.allocate(capacity: x.count), r2 = UnsafeMutablePointer<Float>.allocate(capacity: x.count)
+for i in x.indices { (l2+i).initialize(to: x[i]*0.5); (r2+i).initialize(to: x[i]*0.5) }
+let replaced = ClipBuffer(frames: x.count, left: l2, right: r2)
+let actualA = cache.analysis(clipID: clipID, source: source, sampleRate: rate)
+let actualB = cache.analysis(clipID: clipID, source: replaced, sampleRate: rate)
+check(actualA != nil && actualB != nil && actualA !== actualB,
+      "R NOTE TUNE CACHE: same-length replacement forces source-specific analysis")
+cache.beginApply()
+let noFallback = cache.buffer(for: NoteTuneKey(clipID: clipID, sampleRate: rate, doc: edited(3)), source: replaced)
+cache.endApply()
+check(noFallback == nil && cache.isRendering, "R NOTE TUNE CACHE: no previous-source fallback after relink")
+spin { !cache.isRendering }
+cache.beginApply()
+let fresh = cache.buffer(for: NoteTuneKey(clipID: clipID, sampleRate: rate, doc: edited(3)), source: replaced)
+cache.endApply()
+check(fresh?.buffer.frames == replaced.frames && fresh?.buffer !== b2,
+      "R NOTE TUNE CACHE: new media has an independent edited render")
+cache.removeAll()
+check(!cache.isRendering, "R NOTE TUNE CACHE: project reset discards analysis and jobs")
+
 print("NOTE TUNE: \(passed) passed, \(failed) failed (\(String(format: "%.1f", Date().timeIntervalSince(start))) s)")
 exit(failed == 0 ? 0 : 1)

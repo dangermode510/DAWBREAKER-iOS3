@@ -620,10 +620,13 @@ final class PressGate {
         return pressed
     }
 
+    /// Explicit cancellation (a removed view or interrupted UIKit gesture) clears even the same start point.
+    func reset() { start = nil; pressed = false }
+
     /// The drag ended: was it a real one (act on the end)? A tap whose press the tracker saw only
     /// as it lifted still counts. The gate is ready for the next drag.
     func end(_ startLocation: CGPoint, pressedLately: Bool = PressDown.pressedLately) -> Bool {
-        defer { start = nil; pressed = false }
+        defer { reset() }
         return (start == startLocation && pressed) || pressedLately
     }
 }

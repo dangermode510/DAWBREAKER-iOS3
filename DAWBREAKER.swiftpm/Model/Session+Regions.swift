@@ -281,8 +281,8 @@ extension Session {
     func loopRegion(_ id: UUID, trackID: UUID, rightEdgeTo: Double, commit: Bool) {
         let end = snapBeat(rightEdgeTo)      // before the update (exclusivity)
         func apply(_ r: inout Region) {
-            if !r.looped { r.loopLengthBeats = r.lengthBeats }   // one repeat = the length before looping
-            r.looped = true
+            r.setLooping(true)   // one repeat = the length before looping
+            if r.kind == .audio { r.loopLengthBeats = r.audioLoopPeriod }
             r.lengthBeats = max(Region.minimumLengthBeats, end - r.startBeats)
         }
         if commit {

@@ -37,6 +37,9 @@ enum StemCycle {
     /// whole file should be split. `map`: the region's content beats ↔ file seconds.
     static func excerpt(_ cut: Region, map: FlexTimeMap, fileSeconds: Double) -> (from: Double, to: Double)? {
         guard fileSeconds > 0, map.markers.isEmpty else { return nil }
+        // A repeated window may not be contiguous in the source. Keep the original repeat
+        // when splitting the whole file; only an unwrapped excerpt can be a one-shot.
+        if cut.looped, cut.offsetBeats + cut.lengthBeats > cut.audioLoopAnchor + cut.audioLoopPeriod + 1e-9 { return nil }
         let b0 = cut.offsetBeats, b1 = cut.offsetBeats + cut.lengthBeats
         // A looped part that runs past the file's end wraps to its start: that needs the whole file.
         if cut.looped, map.seconds(atBeat: b1) > fileSeconds + 1e-6 { return nil }
@@ -60,6 +63,7 @@ enum StemCycle {
             return m.startBeats + m.lengthBeats > 0 ? m : nil
         }
         r.looped = false
+        r.audioLoopAnchorBeats = nil
         r.loopLengthBeats = 0
         return r
     }

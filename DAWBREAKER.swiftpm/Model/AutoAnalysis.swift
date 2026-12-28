@@ -101,6 +101,43 @@ struct StemSet: Codable, Equatable {
     func file(_ name: String) -> String? { names.firstIndex(of: name).map { files[$0] } }
 }
 
+/// The immutable geometry of a placed stem. Refinement may replace its waveform,
+/// not change the clip's timing or channel layout.
+struct StemRefinementMedia: Equatable {
+    let sampleRate: Double
+    let frames: Int64
+    let channels: Int
+    var valid: Bool { sampleRate.isFinite && sampleRate > 0 && frames > 0 && channels > 0 }
+}
+
+/// The source snapshot taken when a refinement starts. Only this private file,
+/// unchanged and still present in the song/history, may be repointed.
+struct StemRefinementTarget: Equatable {
+    let id: UUID
+    let fileName: String
+    let media: StemRefinementMedia
+    let referenced: Bool
+
+    func accepts(_ live: StemRefinementTarget) -> Bool {
+        !referenced && media.valid && self == live
+    }
+
+    func acceptsMedia(_ replacement: StemRefinementMedia) -> Bool {
+        media.valid && media == replacement
+    }
+
+    /// AVAudioConverter may round a fractional resampling length (and emit a short
+    /// tail). Never publish a partial decode after a failed file read. A previously
+    /// loaded buffer, when available, is the exact playback-length reference.
+    func acceptsDecode(frames: Int, at rate: Double, previousFrames: Int?) -> Bool {
+        guard media.valid, rate.isFinite, rate > 0, frames > 0 else { return false }
+        let expected = Double(media.frames) * rate / media.sampleRate
+        guard expected.isFinite, abs(Double(frames) - expected) <= 64 else { return false }
+        if let previousFrames { return frames == previousFrames }
+        return true
+    }
+}
+
 /// Everything automatic analysis found in one file.
 struct FileAnalysis: Codable, Equatable {
     /// Bumped when the detectors change, so old results are found again.

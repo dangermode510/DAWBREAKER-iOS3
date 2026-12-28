@@ -103,7 +103,7 @@ import Foundation
         // Offline: no URL, silent, and readers get a path that is never there.
         if let ref {
             s.clipLocator.reset()
-            s.engine.clips.forget(ref.id)
+            // No explicit forget: applying the now-unresolved source must invalidate the old buffer.
             s.engine.apply(s.project)
             check(s.playableClipURL(ref) == nil && s.engine.clips.buffer(for: ref.id) == nil,
                   "R SAMPLE REFERENCE: a clip whose file isn't reachable must stay silent")
@@ -113,6 +113,33 @@ import Foundation
                                    trackID: s.project.tracks.first { $0.regions.contains { $0.audioClipID == ref.id } }?.id ?? UUID())?.id == ref.id,
                   "R SAMPLE REFERENCE: a referenced clip's menu must offer Relink")
         }
+
+        // Actual AVAudioFile decode: same UUID, rate and duration but a different project/file
+        // must never reuse its prior waveform. Relink/Undo/Redo replace the same dictionary ID.
+        let mediaA = drive.appendingPathComponent("Cache A.wav"), mediaB = drive.appendingPathComponent("Cache B.wav")
+        if writeTestWav(mediaA), writeTestWav(mediaB, phaseStep: 0.10) {
+            let store = AudioClipStore()
+            let first = AudioClip(name: "Cache", fileName: mediaA.lastPathComponent, sampleRate: 44_100, frames: 4_410, channels: 1)
+            var second = first; second.fileName = mediaB.lastPathComponent
+            let id = first.id
+            store.beginProject(UUID())
+            store.load([first], file: { _ in mediaA }, sampleRate: 44_100)
+            let a = store.buffer(for: id)
+            store.load([second], file: { _ in mediaB }, sampleRate: 44_100)
+            let b = store.buffer(for: id)
+            check(a != nil && b != nil && a !== b && a?.left[100] != b?.left[100],
+                  "R SAMPLE REFERENCE: relink same UUID/rate must decode actual replacement WAV")
+            store.load([first], file: { _ in mediaA }, sampleRate: 44_100)
+            check(store.buffer(for: id)?.left[100] == a?.left[100],
+                  "R SAMPLE REFERENCE: undo plays the original WAV")
+            store.load([second], file: { _ in mediaB }, sampleRate: 44_100)
+            check(store.buffer(for: id)?.left[100] == b?.left[100],
+                  "R SAMPLE REFERENCE: redo plays the relinked WAV")
+            store.beginProject(UUID())
+            check(store.buffer(for: id) == nil, "R SAMPLE REFERENCE: new project clears previous UUID's decoded media")
+            store.load([second], file: { _ in nil }, sampleRate: 44_100)
+            check(store.buffer(for: id) == nil, "R SAMPLE REFERENCE: imported offline clip never reuses another project's content")
+        } else { check(false, "R SAMPLE REFERENCE: could not create replacement WAV fixtures") }
 
         // A sound in the Library is referenced by its place there.
         let docs = s.clipLocator.documents
@@ -156,12 +183,12 @@ import Foundation
     }
 
     /// A short 16-bit mono sine at 44.1 kHz.
-    private static func writeTestWav(_ url: URL) -> Bool {
+    private static func writeTestWav(_ url: URL, phaseStep: Double = 0.05) -> Bool {
         let rate = 44_100.0
         guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1),
               let buf = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4_410), let ch = buf.floatChannelData else { return false }
         buf.frameLength = 4_410
-        for i in 0..<4_410 { ch[0][i] = Float(sin(Double(i) * 0.05)) * 0.5 }
+        for i in 0..<4_410 { ch[0][i] = Float(sin(Double(i) * phaseStep)) * 0.5 }
         guard let out = try? AVAudioFile(forWriting: url, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: 1,
                                                                     AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false]) else { return false }
         return (try? out.write(from: buf)) != nil

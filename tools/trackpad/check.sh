@@ -117,6 +117,12 @@ expect(!gate.admit(b, pressed: false) && gate.admit(b, pressed: true) && gate.ad
        "a real press the tracker saw a step late is taken from then on, to its end")
 expect(gate.end(a, pressedLately: true), "a tap the tracker saw only as it lifted still counts")
 expect(gate.admit(a, pressed: true) && !gate.admit(b, pressed: false), "a drag from a new start is a new drag")
+expect(gate.admit(a, pressed: true), "real drag accepted before cancellation")
+gate.reset()
+expect(!gate.admit(a, pressed: false) && !gate.end(a, pressedLately: false),
+       "cancellation rejects a later unpressed scroll from exactly the same start")
+expect(gate.admit(a, pressed: true) && gate.end(a, pressedLately: false),
+       "the next actual click or touch at that location still works")
 print("press gate: \(bad == 0 ? "pass" : "FAIL")")
 exit(bad == 0 ? 0 : 1)
 SWIFT
@@ -128,6 +134,35 @@ ungated=$(cd "$app" && grep -rn "DragGesture(" --include=*.swift . | grep -v "^.
 done)
 rule '[ -z "$ungated" ]' "a drag that a two-finger trackpad scroll can grab (no PressDown / PressGate check):
 $ungated"
+# The newly audited seven controls use the real PressGate in their own drag entry
+# points, including cancellation. These checks complement the broad source scanner:
+# an unused guard elsewhere in the view cannot satisfy the rule.
+if python3 - "$app" <<'PYTHON'
+import pathlib, re, sys
+app = pathlib.Path(sys.argv[1])
+checks = {
+    'UI/NitrousSurface.swift': [('gate', 'performance.inversion = min')],
+    'UI/PrismInstancesPage.swift': [('sketchGate', 'points.append')],
+    'UI/PlaySurfaceView.swift': [('rangeGate', 'session.playSurfaceTypingOctave = max(-1, min(7, target))'),
+                                 ('chordGate', 'press(chord, customRow:'),
+                                 ('wheelGate', 'changed(min(1, max(0, 1 - Double')],
+    'UI/TracksRuler.swift': [('rulerGate', 'scrub(g, x0: x0, x1: x1)'), ('rulerGate', 'step(g)')]
+}
+for file, marks in checks.items():
+    source = (app / file).read_text()
+    for gate, mutation in marks:
+        # Locate a nearby admission immediately before the command, not a drag on another view.
+        candidates = [m.start() for m in re.finditer(re.escape(mutation), source)]
+        assert any(f'guard {gate}.admit(' in source[max(0,i-1200):i] for i in candidates), (file, mutation)
+        assert f'{gate}.end(' in source and f'{gate}.reset()' in source, (file, gate, 'end + cancellation')
+ruler = (app / 'UI/TracksRuler.swift').read_text()
+assert ruler.count('guard rulerGate.end(g.startLocation), press != nil') == 2
+assert 'p.track(distance: distance, pressed:' in ruler and 'session.restoreLoop(transport)' in ruler
+play = (app / 'UI/PlaySurfaceView.swift').read_text()
+assert 'guard active else { return }' in play.split('private struct PlaySurfaceExpressionWheel',1)[1]
+print('7 audited drag entry points, end and cancellation checks: pass')
+PYTHON
+then :; else fail=1; fi
 # The Step Sequencer: a sideways scroll redraws the keys, the ruler and the velocity bars only
 # (BeatScroll, watched by BeatScrolled leaves), never the toolbar, the lane pads or the window.
 # The leaves: ruler, a lane's On/Off keys, a lane's or subrow's value keys, an automation row's

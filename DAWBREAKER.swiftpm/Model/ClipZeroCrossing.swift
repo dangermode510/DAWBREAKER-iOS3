@@ -30,12 +30,7 @@ enum ClipZeroCrossing {
     /// follows the tempo (stretched, so beats aren't the project's). A looped clip repeats.
     static func fileSeconds(at beat: Double, in r: Region, tempo: Double) -> Double? {
         guard r.kind == .audio, !r.followTempo, tempo > 0 else { return nil }
-        var content = beat - r.startBeats
-        if r.looped {
-            let period = r.loopLengthBeats > 0 ? r.loopLengthBeats : r.lengthBeats
-            if period > 0 { content = content - (content / period).rounded(.down) * period }
-        }
-        return (content + r.offsetBeats) * 60 / tempo
+        return r.audioSourceBeat(local: beat - r.startBeats) * 60 / tempo
     }
 
     /// `beat` moved to the nearest zero crossing of what `r` plays there (within reach).

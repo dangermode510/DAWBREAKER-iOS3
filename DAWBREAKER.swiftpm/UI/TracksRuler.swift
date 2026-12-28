@@ -75,6 +75,7 @@ struct RulerView: View {
     /// Live scrub press. The cycle owns a separate topmost hit surface.
     @State private var press: LocatorPress? = nil
     @GestureState private var pressing = false
+    @State private var rulerGate = PressGate()
     @State private var markerMenuBeat = 0.0
     @State private var markerMenuID: UUID? = nil
     @State private var chordMenuID: UUID? = nil
@@ -149,8 +150,14 @@ struct RulerView: View {
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .updating($pressing) { _, live, _ in live = true }
-                    .onChanged { g in scrub(g, x0: x0, x1: x1) }
-                    .onEnded { g in endScrub(g) })
+                    .onChanged { g in
+                        guard rulerGate.admit(g.startLocation) else { return }
+                        scrub(g, x0: x0, x1: x1)
+                    }
+                    .onEnded { g in
+                        guard rulerGate.end(g.startLocation), press != nil else { return }
+                        endScrub(g)
+                    })
                 .offset(y: cycleH)
         }
         .dawContextMenu { rulerMenu }
@@ -173,7 +180,10 @@ struct RulerView: View {
             if tap.location.y >= numbersY { session.cycleAroundSelection() }
         })
         .onChange(of: pressing) { on in
-            if !on, press != nil { press = nil; session.endScrub() }
+            if !on {
+                rulerGate.reset()
+                if press != nil { press = nil; session.endScrub() }
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Bar ruler")
@@ -415,6 +425,7 @@ struct CycleRangeDragSurface: View {
     @State private var press: LocatorPress?
     @State private var hoverEnd = false
     @GestureState private var pressing = false
+    @State private var rulerGate = PressGate()
 
     var body: some View {
         Color.clear
@@ -425,10 +436,19 @@ struct CycleRangeDragSurface: View {
                     transaction.animation = nil
                     active = true
                 }
-                .onChanged { step($0) }
-                .onEnded { end($0) })
+                .onChanged { g in
+                    guard rulerGate.admit(g.startLocation) else { return }
+                    step(g)
+                }
+                .onEnded { g in
+                    guard rulerGate.end(g.startLocation), press != nil else { return }
+                    end(g)
+                })
             .onChange(of: pressing) { on in
-                if !on, press != nil { finish(tap: false) }
+                if !on {
+                    rulerGate.reset()
+                    if press != nil { finish(tap: false) }
+                }
             }
             .onContinuousHover { phase in
                 var edge = false
@@ -442,7 +462,7 @@ struct CycleRangeDragSurface: View {
                 hoverEnd = edge
                 if press == nil { ToolCursor.setResizePointer(edge) }
             }
-            .onDisappear { finish(tap: false); ToolCursor.setResizePointer(false) }
+            .onDisappear { rulerGate.reset(); finish(tap: false); ToolCursor.setResizePointer(false) }
             .accessibilityHidden(true) // the ruler exposes Cycle on/off once
     }
 

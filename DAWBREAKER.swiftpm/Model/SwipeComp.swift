@@ -74,7 +74,7 @@ enum SwipeComp {
         right.id = UUID()
         right.startBeats = beat
         right.lengthBeats -= cut
-        right.offsetBeats += cut
+        right.advanceContentOffset(by: cut)
         track.regions[i] = left
         track.regions.insert(right, at: i + 1)
         return true

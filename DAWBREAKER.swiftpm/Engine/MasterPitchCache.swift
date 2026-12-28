@@ -8,9 +8,12 @@ enum MasterPitchRender {
     /// samples/loops, then overlap at section boundaries instead of a hard cut.
     static let sectionFrames = 1_048_576
     static let overlapFrames = 8192
+    /// The existing region inspector used the same two passes but Arrangement's original
+    /// Auto classifier, not Master Pitch's extra harmonic / stereo-reference heuristics.
+    enum Style: Equatable { case masterPitch, regionTranspose }
 
     static func render(source: ClipBuffer, semitones: Int, sampleRate: Double,
-                       cancelled: () -> Bool = { false }) -> ClipBuffer? {
+                       cancelled: () -> Bool = { false }, style: Style = .masterPitch) -> ClipBuffer? {
         guard !cancelled(), source.frames > 0, sampleRate.isFinite, sampleRate > 0 else { return nil }
         guard semitones != 0 else { return source }
         // Difference from a previously printed file can span two octaves.
@@ -56,7 +59,7 @@ enum MasterPitchRender {
                 let m = Double(left[i] + originalRight[i]), s = Double(left[i] - originalRight[i])
                 mid += m * m; side += s * s
             }
-            let flipped = side > 4 * max(mid, 1e-12)
+            let flipped = style == .masterPitch && side > 4 * max(mid, 1e-12)
             let referenceRight: UnsafeMutablePointer<Float>? = flipped ? .allocate(capacity: count) : nil
             if let referenceRight {
                 for i in 0..<count { (referenceRight + i).initialize(to: -originalRight[i]) }
@@ -65,8 +68,11 @@ enum MasterPitchRender {
             let right = referenceRight.map { UnsafePointer($0) } ?? originalRight
             let marks = TransientDetector.detect(left: left, right: right, frames: count, sampleRate: sampleRate, cancelled: cancelled)
             guard !cancelled() else { return nil }
-            let mode = pitchStretchMode(left: left, right: right, frames: count, rate: sampleRate,
-                                        transients: marks, cancelled: cancelled)
+            let mode = style == .regionTranspose
+                ? StretchEngine.classify(left: left, right: right, frames: count, sampleRate: sampleRate, transients: marks, cancelled: cancelled)
+                : pitchStretchMode(left: left, right: right, frames: count, rate: sampleRate,
+                                   transients: marks, cancelled: cancelled)
+            guard !cancelled() else { return nil }
             let stretch = StretchTimeline.uniform(sourceLength: count, factor: factor)
             let m = stretch.targetLength
             let aL = UnsafeMutablePointer<Float>.allocate(capacity: m), aR = UnsafeMutablePointer<Float>.allocate(capacity: m)
@@ -74,6 +80,7 @@ enum MasterPitchRender {
             defer { aL.deallocate(); aR.deallocate(); bL.deallocate(); bR.deallocate() }
             guard StretchEngine.render(left: left, right: right, frames: count, sampleRate: sampleRate, timeline: stretch,
                                        mode: mode, transients: marks, outLeft: aL, outRight: aR, cancelled: cancelled) else { return nil }
+            // Exact source duration, even when the first pass rounded a fractional frame.
             let speed = StretchTimeline.uniform(sourceLength: m, factor: Double(count) / Double(m))
             guard speed.targetLength == count,
                   StretchEngine.render(left: aL, right: aR, frames: m, sampleRate: sampleRate, timeline: speed,
@@ -112,7 +119,7 @@ enum MasterPitchRender {
     static func pitchStretchMode(left: UnsafePointer<Float>, right: UnsafePointer<Float>,
                                  frames: Int, rate: Double, transients: [Int],
                                  cancelled: () -> Bool = { false }) -> StretchMode {
-        let mode = StretchEngine.classify(left: left, right: right, frames: frames, sampleRate: rate, transients: transients)
+        let mode = StretchEngine.classify(left: left, right: right, frames: frames, sampleRate: rate, transients: transients, cancelled: cancelled)
         guard mode == .monophonic else { return mode }
         let window = min(frames, max(1024, Int(rate * 0.16)))
         let samples = min(8, max(1, frames / max(1, window)))
@@ -199,10 +206,23 @@ final class MasterPitchCache {
     private final class Job {
         private let lock = NSLock()
         private var stopped = false
+        // Pending cancelled closures release their large source immediately instead of
+        // keeping every intermediate edit alive behind the serial worker.
+        private var pendingSource: ClipBuffer?
+        init(source: ClipBuffer) { pendingSource = source }
+        func takeSource() -> ClipBuffer? {
+            lock.lock(); defer { lock.unlock() }
+            guard !stopped else { return nil }
+            let source = pendingSource; pendingSource = nil
+            return source
+        }
         var cancelled: Bool { lock.lock(); defer { lock.unlock() }; return stopped }
-        func cancel() { lock.lock(); stopped = true; lock.unlock() }
+        func cancel() { lock.lock(); stopped = true; pendingSource = nil; lock.unlock() }
     }
+    // One worker across region and Master Pitch prints, bounding large temporary DSP buffers.
     private static let queue = DispatchQueue(label: "DAWBREAKER.masterPitch", qos: .userInitiated)
+    private let style: MasterPitchRender.Style
+    init(style: MasterPitchRender.Style = .masterPitch) { self.style = style }
     private var ready: [Key: (source: ClipBuffer, render: ClipBuffer)] = [:]
     private var failed: [Key: ClipBuffer] = [:]
     private var jobs: [Key: Job] = [:]
@@ -220,12 +240,13 @@ final class MasterPitchCache {
         wanted.insert(key)
         if let entry = ready[key] { return entry.render }
         guard failed[key] == nil, jobs[key] == nil else { return nil }
-        let job = Job()
+        let job = Job(source: source)
         jobs[key] = job
+        let style = self.style
         Self.queue.async { [weak self] in
-            guard !job.cancelled else { return }
+            guard let source = job.takeSource(), !job.cancelled else { return }
             let render = MasterPitchRender.render(source: source, semitones: semitones, sampleRate: sampleRate,
-                                                 cancelled: { job.cancelled })
+                                                 cancelled: { job.cancelled }, style: style)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.jobs[key] === job, !job.cancelled else { return }
                 self.jobs[key] = nil
@@ -241,6 +262,11 @@ final class MasterPitchCache {
         for (k, j) in jobs where !wanted.contains(k) { j.cancel(); jobs[k] = nil }
         for k in ready.keys where !wanted.contains(k) { ready[k] = nil }
         for k in failed.keys where !wanted.contains(k) { failed[k] = nil }
+    }
+
+    func removeAll() {
+        for j in jobs.values { j.cancel() }
+        jobs.removeAll(); ready.removeAll(); failed.removeAll(); wanted.removeAll()
     }
 
     deinit { for j in jobs.values { j.cancel() } }

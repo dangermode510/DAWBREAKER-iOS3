@@ -11,29 +11,20 @@ import Foundation
 
 extension RegionPlay {
     /// The clip frames this region reads for song frames `from ..< to`, as runs (start, end),
-    /// exactly as `ChannelNode.mixRegion` walks them (loops wrap at the content length).
+    /// exactly as `ChannelNode.mixRegion` walks them (loops wrap at the selected repeat's end).
     func sourceRuns(from: Int64, to: Int64) -> [(Int, Int)] {
         guard let buffer else { return [] }
         let bufferFrames = Int64(buffer.frames)
-        let looping = looped && contentFrames > 0
+        let window = sourceWindow(frames: bufferFrames)
         var out: [(Int, Int)] = []
         var f = max(from, startFrames)
         let end = min(to, endFrames)
         var guardCount = 0
         while f < end && guardCount < 64 {
             guardCount += 1
-            let raw = offsetFrames + (f - startFrames)
-            if raw < 0 { f += min(end - f, -raw); continue }
-            var source = raw
-            var runEnd = end
-            if looping {
-                source = raw % contentFrames
-                runEnd = min(runEnd, f + (contentFrames - source))
-            }
-            if source >= bufferFrames { f = runEnd; continue }
-            runEnd = min(runEnd, f + (bufferFrames - source))
-            out.append((Int(source), Int(source + (runEnd - f))))
-            f = runEnd
+            let run = window.run(at: f - startFrames, remaining: end - f)
+            if let source = run.source { out.append((Int(source), Int(source + run.count))) }
+            f += run.count
         }
         return out
     }

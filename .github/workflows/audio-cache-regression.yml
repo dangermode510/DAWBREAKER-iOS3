@@ -1,0 +1,31 @@
+name: Audio source identity and region transpose regression
+on:
+  push:
+    branches: [audit-audio-repairs]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audio-cache:
+    if: github.event_name != 'pull_request' || github.head_ref == 'audit-audio-repairs'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD 'HEAD^{tree}' && swiftc --version
+      - run: sh tools/audiocache/check.sh
+      - run: sh tools/flex/check.sh
+      - run: sh tools/notetune/check.sh
+      - run: sh tools/samplereference/check.sh
+      - run: sh tools/masterpitch/check.sh
+      - run: sh tools/clipmenu/check.sh
+      - run: |
+          swiftc -frontend -parse DAWBREAKER.swiftpm/Engine/AudioClips.swift DAWBREAKER.swiftpm/Engine/AudioEngine.swift \
+            DAWBREAKER.swiftpm/Engine/FlexCache.swift DAWBREAKER.swiftpm/Engine/NoteTuneCache.swift \
+            DAWBREAKER.swiftpm/Engine/MasterPitchCache.swift DAWBREAKER.swiftpm/Engine/StretchEngine.swift \
+            DAWBREAKER.swiftpm/Model/Session.swift DAWBREAKER.swiftpm/Model/Session+AudioClipMenu.swift \
+            DAWBREAKER.swiftpm/Tests/SampleReferenceSessionSelfTest.swift tools/audiocache/main.swift

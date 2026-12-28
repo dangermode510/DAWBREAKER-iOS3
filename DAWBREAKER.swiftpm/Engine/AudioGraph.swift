@@ -791,29 +791,22 @@ final class ChannelNode {
 
     /// Audio thread. Adds `region`'s samples for song frames `from..<to` into the block (which
     /// starts at song frame `blockStart`). The span is cut into runs where the clip's samples are
-    /// contiguous (a looped region wraps at its content length); each run is one vector
+    /// contiguous (a looped region wraps at its selected repeat's end); each run is one vector
     /// multiply-add, except where a fade in or out actually applies, which is done per sample.
     /// Frames before the clip's start or past its end add nothing.
     @inline(__always) static func mixRegion(_ region: RegionPlay, buffer: ClipBuffer, from: Int64, to: Int64, blockStart: Int64,
                                             left l: UnsafeMutablePointer<Float>, right r: UnsafeMutablePointer<Float>) {
         let g = region.gain
         let bufferFrames = Int64(buffer.frames)
-        let looping = region.looped && region.contentFrames > 0
+        let window = region.sourceWindow(frames: bufferFrames)
         let fadeInEnd = region.startFrames + region.fadeInFrames            // fade in: f < this
         let fadeOutStart = region.endFrames - region.fadeOutFrames          // fade out: f > this
         var f = from
         while f < to {
-            let raw = region.offsetFrames + (f - region.startFrames)
-            if raw < 0 { f += min(to - f, -raw); continue }                 // before the clip's first sample
-            var source = raw
-            var runEnd = to
-            if looping {
-                source = raw % region.contentFrames
-                runEnd = min(runEnd, f + (region.contentFrames - source))    // up to the loop's wrap
-            }
-            if source >= bufferFrames { f = runEnd; continue }              // past the clip's last sample
-            runEnd = min(runEnd, f + (bufferFrames - source))
-            let count = Int(runEnd - f)
+            let run = window.run(at: f - region.startFrames, remaining: to - f)
+            let runEnd = f + run.count
+            guard let source = run.source else { f = runEnd; continue }
+            let count = Int(run.count)
             let i = Int(f - blockStart), si = Int(source)
             let inFade = (region.fadeInFrames > 0 && f < fadeInEnd) || (region.fadeOutFrames > 0 && runEnd - 1 > fadeOutStart)
             if inFade {

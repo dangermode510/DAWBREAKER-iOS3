@@ -20,6 +20,8 @@ struct NoteTuneKey: Hashable {
     let clipID: UUID
     let sampleRate: Double
     let doc: NoteTuneDoc
+    /// The immutable source, attached by the cache when it receives the request.
+    var sourceIdentity: ObjectIdentifier? = nil
 }
 
 final class NoteTuneCache {
@@ -30,17 +32,28 @@ final class NoteTuneCache {
         func cancel() { lock.lock(); _cancelled = true; lock.unlock() }
     }
 
-    private var ready: [NoteTuneKey: ClipBuffer] = [:]
+    private var ready: [NoteTuneKey: (source: ClipBuffer, render: ClipBuffer)] = [:]
     private var jobs: [NoteTuneKey: Job] = [:]
     private var used = Set<NoteTuneKey>()
     /// The newest finished render of each clip: played while a newer edit renders, so an edit
     /// never drops the sound back to the unedited clip for a moment.
-    private var latest: [UUID: (key: NoteTuneKey, buffer: ClipBuffer)] = [:]
+    private var latest: [UUID: (key: NoteTuneKey, source: ClipBuffer, buffer: ClipBuffer)] = [:]
     private var usedLatest = Set<UUID>()
     private let queue = DispatchQueue(label: "DAWBREAKER.notetune", qos: .userInitiated)
 
     private let analysisLock = NSLock()
-    private var analyses: [UUID: (rate: Double, frames: Int, analysis: NoteTuneDSP.Analysis)] = [:]
+    // Weak source avoids retaining a large file just to retain its pitch analysis; identity
+    // reuse cannot validate a stale entry. The generation protects reset/forget during analysis.
+    private final class AnalysisEntry {
+        weak var source: ClipBuffer?
+        let rate: Double
+        let analysis: NoteTuneDSP.Analysis
+        init(source: ClipBuffer, rate: Double, analysis: NoteTuneDSP.Analysis) {
+            self.source = source; self.rate = rate; self.analysis = analysis
+        }
+    }
+    private var analyses: [UUID: AnalysisEntry] = [:]
+    private var analysisGeneration: UInt = 0
 
     /// Main thread: a render finished; re-apply the project so regions play it.
     var onReady: (() -> Void)?
@@ -55,10 +68,12 @@ final class NoteTuneCache {
     /// render (if the clip has one), else nil (play the clip). Comes with the notes it was
     /// rendered with (Follow Tempo keys its stretch by them).
     func buffer(for key: NoteTuneKey, source: ClipBuffer) -> (buffer: ClipBuffer, doc: NoteTuneDoc)? {
+        var key = key
+        key.sourceIdentity = ObjectIdentifier(source)
         used.insert(key)
-        if let b = ready[key] { return (b, key.doc) }
+        if let b = ready[key], b.source === source { return (b.render, key.doc) }
         if jobs[key] == nil { start(key, source: source) }
-        if let l = latest[key.clipID], l.key.sampleRate == key.sampleRate {
+        if let l = latest[key.clipID], l.key.sampleRate == key.sampleRate, l.source === source {
             usedLatest.insert(key.clipID)
             return (l.buffer, l.key.doc)
         }
@@ -83,23 +98,29 @@ final class NoteTuneCache {
         jobs.removeAll()
         ready.removeAll()
         latest.removeAll()
-        analysisLock.lock(); analyses.removeAll(); analysisLock.unlock()
+        analysisLock.lock(); analysisGeneration &+= 1; analyses.removeAll(); analysisLock.unlock()
     }
 
     /// Any thread. The clip's pitch track and marks, made once per clip and sample rate.
     func analysis(clipID: UUID, source: ClipBuffer, sampleRate: Double, cancelled: () -> Bool = { false }) -> NoteTuneDSP.Analysis? {
         analysisLock.lock()
-        if let a = analyses[clipID], a.rate == sampleRate, a.frames == source.frames { analysisLock.unlock(); return a.analysis }
+        if let a = analyses[clipID], a.rate == sampleRate, a.source === source { analysisLock.unlock(); return a.analysis }
+        let generation = analysisGeneration
         analysisLock.unlock()
         guard let a = NoteTuneDSP.analyse(left: source.left, right: source.right, frames: source.frames,
-                                          sampleRate: sampleRate, cancelled: cancelled) else { return nil }
-        analysisLock.lock(); analyses[clipID] = (sampleRate, source.frames, a); analysisLock.unlock()
+                                          sampleRate: sampleRate, cancelled: cancelled), !cancelled() else { return nil }
+        analysisLock.lock()
+        if generation == analysisGeneration {
+            analyses[clipID] = AnalysisEntry(source: source, rate: sampleRate, analysis: a)
+            for id in analyses.keys where analyses[id]?.source == nil { analyses[id] = nil }
+        }
+        analysisLock.unlock()
         return a
     }
 
     /// Any thread: forget a clip's analysis (it was replaced).
     func forget(clipID: UUID) {
-        analysisLock.lock(); analyses[clipID] = nil; analysisLock.unlock()
+        analysisLock.lock(); analysisGeneration &+= 1; analyses[clipID] = nil; analysisLock.unlock()
     }
 
     private func start(_ key: NoteTuneKey, source: ClipBuffer) {
@@ -135,8 +156,8 @@ final class NoteTuneCache {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.jobs[key] === job else { return }
                 self.jobs[key] = nil
-                self.ready[key] = buffer
-                self.latest[key.clipID] = (key, buffer)
+                self.ready[key] = (source, buffer)
+                self.latest[key.clipID] = (key, source, buffer)
                 if !self.jobs.keys.contains(where: { $0.clipID == key.clipID }) { self.onProgress?(key.clipID, nil) }
                 self.onReady?()
             }

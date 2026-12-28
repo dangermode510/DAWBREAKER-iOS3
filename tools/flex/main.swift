@@ -45,5 +45,24 @@ check(ask(100) == nil, "R FLEX CACHE: the dropped 100 BPM render must not be kep
 spin { !cache.isRendering }
 check(progressDone.contains(clipID), "R FLEX CACHE: the region's progress bar must clear when renders end")
 
+// A relink/undo can preserve every key field and even the source length. The actual
+// immutable buffer identity still has to change the render and reject the previous audio.
+let l2 = UnsafeMutablePointer<Float>.allocate(capacity: src.count), r2 = UnsafeMutablePointer<Float>.allocate(capacity: src.count)
+for i in src.indices { (l2+i).initialize(to: -src[i]); (r2+i).initialize(to: -src[i]) }
+let replaced = ClipBuffer(frames: src.count, left: l2, right: r2)
+cache.beginApply()
+let identicalLayout = FlexTimeMap(sourceTempo: 120).timeline(sourceFrames: src.count, sampleRate: rate, projectTempo: 100)
+let stale = cache.buffer(for: key(100), source: replaced, timeline: identicalLayout, transientFrames: [])
+cache.endApply()
+check(stale == nil && cache.isRendering, "R FLEX CACHE: same clip ID/rate/settings but new decoded source cannot return the old render")
+spin { !cache.isRendering }
+cache.beginApply()
+let replacedRender = cache.buffer(for: key(100), source: replaced, timeline: identicalLayout, transientFrames: [])
+cache.endApply()
+check(replacedRender != nil && replacedRender?.frames == identicalLayout.targetLength,
+      "R FLEX CACHE: the replacement lands with its own immutable warped samples")
+cache.beginApply(); cache.endApply()
+check(!cache.isRendering, "R FLEX CACHE: removed request cancels/releases its render")
+
 print("FLEX: \(passed) passed, \(failed) failed (\(String(format: "%.1f", Date().timeIntervalSince(start))) s)")
 exit(failed == 0 ? 0 : 1)
