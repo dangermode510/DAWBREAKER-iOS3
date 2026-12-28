@@ -113,6 +113,10 @@ final class MemoryDSP: KitEffectDSP {
     private var toneL = DAWOnePole(), toneR = DAWOnePole(), madeTone = -1.0
     // WOW, FLUTTER, DRIFT, STEREO.
     private var wowPhase = 0.0, flutterPhase = 0.0
+    // Slice-rate mailbox controls drive the delay taps and the wet output;
+    // interpolate the actual sample-domain values to avoid zipper sidebands.
+    private var wowRamp = GainRamp(), flutterRamp = GainRamp(), driftRamp = GainRamp()
+    private var wetRamp = GainRamp(), outputRamp = GainRamp()
     private var wowWander = WanderingValue(), driftWander = WanderingValue()
     private var azimuthL = WanderingValue(), azimuthR = WanderingValue(), balance = WanderingValue()
     // DROPOUTS.
@@ -151,6 +155,8 @@ final class MemoryDSP: KitEffectDSP {
         toneL.reset(); toneR.reset(); dullL.reset(); dullR.reset(); hissL.reset(); hissR.reset()
         radioL.reset(); radioR.reset()
         wowPhase = 0; flutterPhase = 0; wowNow = 0; flutterNow = 0
+        wowRamp = GainRamp(); flutterRamp = GainRamp(); driftRamp = GainRamp()
+        wetRamp = GainRamp(); outputRamp = GainRamp()
         wowWander.reset(); driftWander.reset(); azimuthL.reset(); azimuthR.reset(); balance.reset()
         dropLevel = 1; dropTarget = 1; dropLeft = 0
         clickL = 0; clickR = 0
@@ -188,11 +194,11 @@ final class MemoryDSP: KitEffectDSP {
             let hz = Memory.toneHz(madeTone)
             toneL.setLowpass(frequency: hz, sampleRate: rate); toneR.setLowpass(frequency: hz, sampleRate: rate)
         }
-        let wowDepth = Float(v[Memory.wow] / 100 * Memory.wowSeconds * rate)
+        wowRamp.set(Float(v[Memory.wow] / 100 * Memory.wowSeconds * rate)); wowRamp.begin(frames: frames)
         let wowStep = v[Memory.wowRate] / rate
-        let flutterDepth = Float(v[Memory.flutter] / 100 * Memory.flutterSeconds * rate)
+        flutterRamp.set(Float(v[Memory.flutter] / 100 * Memory.flutterSeconds * rate)); flutterRamp.begin(frames: frames)
         let flutterStep = v[Memory.flutterRate] / rate
-        let driftDepth = Float(v[Memory.drift] / 100 * Memory.driftSeconds * rate)
+        driftRamp.set(Float(v[Memory.drift] / 100 * Memory.driftSeconds * rate)); driftRamp.begin(frames: frames)
         let wear = Float(v[Memory.stereo] / 100)
         let azimuthDepth = wear * Float(Memory.azimuthSeconds * rate)
         let dropChance = Memory.dropsPerSecond(v[Memory.dropRate]) / rate
@@ -210,8 +216,8 @@ final class MemoryDSP: KitEffectDSP {
             let lift = SuperSampler.filterResponseDB(mode: 2, cutoff: radio.0, resonance: q, slope: 3, at: radio.0, sampleRate: rate)
             radioGain = Float(pow(10, -lift / 20))
         }
-        let wet = MixLaw.wet(Float(v[Memory.mix] / 100)), dry = 1 - wet
-        let out = Float(pow(10, v[Memory.output] / 20))
+        wetRamp.set(MixLaw.wet(Float(v[Memory.mix] / 100))); wetRamp.begin(frames: frames)
+        outputRamp.set(Float(pow(10, v[Memory.output] / 20))); outputRamp.begin(frames: frames)
         let dropFade = Float(1 - exp(-1 / (0.005 * rate)))
         let wanderSlow = Float(1.5 / rate), wanderDrift = Float(1.25 / rate), wanderAz = Float(0.8 / rate), wanderWow = Float(0.25 / rate)
         let lineCentre = centre
@@ -234,6 +240,7 @@ final class MemoryDSP: KitEffectDSP {
             wowPhase += wowStep; if wowPhase >= 1 { wowPhase -= 1 }
             flutterPhase += flutterStep; if flutterPhase >= 1 { flutterPhase -= 1 }
             var move: Float = 0
+            let wowDepth = wowRamp.next(), flutterDepth = flutterRamp.next(), driftDepth = driftRamp.next()
             var wowMove: Float = 0, flutterMove: Float = 0
             if g.1 > 0 {
                 let uneven = wowWander.next(step: wanderWow, &random)
@@ -298,6 +305,7 @@ final class MemoryDSP: KitEffectDSP {
             // MIX: the input delayed by the same centre.
             dryL.push(inL); dryR.push(inR)
             let centreInt = Int(lineCentre) + 1
+            let wet = wetRamp.next(), dry = 1 - wet, out = outputRamp.next()
             block.left[i] = (l * wet + dryL.readInt(centreInt) * dry) * out
             block.right[i] = (r * wet + dryR.readInt(centreInt) * dry) * out
         }

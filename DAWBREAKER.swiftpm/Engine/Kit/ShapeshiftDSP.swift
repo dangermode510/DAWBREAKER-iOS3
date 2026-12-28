@@ -151,9 +151,13 @@ struct ShapeshiftVoice {
     var factor: Float = 1
     /// Level (linear) as heard and its aim; side gains.
     var gain: Float = 0, gainTarget: Float = 0
-    var left: Float = 1, right: Float = 1
+    var panL = GainRamp(), panR = GainRamp()
     /// Extra delay after colouring (doubles' SPREAD, HUMANIZE timing), samples: as heard and its aim.
     var delay: Float = 0, delayTarget: Float = 0
+    // During a SPREAD automation move, interpolate each otherwise discrete
+    // delay-control tick, and retain the existing 80 ms movement law.
+    var spreadMotionFrames = 0, delayRampFrames = 0
+    var delayRampStep: Float = 0, delayRampEnd: Float = 0
     /// HUMANIZE: pitch (semitones), timing (samples) and level (dB) drift, as heard and their aims.
     var drift: Float = 0, driftTarget: Float = 0
     var lag: Float = 0, lagTarget: Float = 0
@@ -329,7 +333,7 @@ final class ShapeshiftDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
         let gainCoef = 1 - expf(-1 / (0.01 * Float(sampleRate)))
         let driftCoef = 1 - expf(-Float(tick) / (0.25 * Float(sampleRate)))
         let delayCoef = 1 - expf(-Float(tick) / (0.08 * Float(sampleRate)))
-        configure(v)
+        configure(v, frames: block.frames)
         var top: Float = 0
         sawTransient = false
         let order = self.order
@@ -379,7 +383,7 @@ final class ShapeshiftDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
                 var sumL: Float = 0, sumR: Float = 0
                 for k in 0..<Shapeshift.voices where voices[k].running {
                     let y = voice(k, transform: transform, silent: silent, gainCoef: gainCoef)
-                    sumL += y * voices[k].left; sumR += y * voices[k].right
+                    sumL += y * voices[k].panL.next(); sumR += y * voices[k].panR.next()
                 }
                 dryL.push(l); dryR.push(r)
                 let dl = dryL.readInt(latency + 1), dr = dryR.readInt(latency + 1)
@@ -452,7 +456,12 @@ final class ShapeshiftDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
         if voices[k].peakOut * match > peakIn * 1.5 { match = peakIn * 1.5 / max(voices[k].peakOut, 1e-9) }
         voices[k].gain += (voices[k].gainTarget - voices[k].gain) * gainCoef
         y *= match * voices[k].gain
-        if voices[k].delay > 0.5 || voices[k].delayTarget > 0.5 {
+        let movingSpread = voices[k].delayRampFrames > 0
+        if movingSpread {
+            voices[k].delayRampFrames -= 1
+            voices[k].delay = voices[k].delayRampFrames == 0 ? voices[k].delayRampEnd : voices[k].delay + voices[k].delayRampStep
+        }
+        if movingSpread || voices[k].delay > 0.5 || voices[k].delayTarget > 0.5 {
             // The voice's own ring: write, then read `delay` samples back (linear between two).
             let ring = outRing + k * outSize
             var w = voices[k].outWrite
@@ -580,7 +589,7 @@ final class ShapeshiftDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
     private var scaleSteps = true
 
     /// Once per block: which voices sound, their levels, pans, formants and base delays.
-    private func configure(_ v: KitValues) {
+    private func configure(_ v: KitValues, frames: Int) {
         scaleSteps = v.int(Shapeshift.harmonyMode) == 0
         let sr = Float(sampleRate)
         func pan(_ p: Float) -> (Float, Float) {
@@ -590,20 +599,20 @@ final class ShapeshiftDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
         func db(_ x: Float) -> Float { x <= -59.9 ? 0 : powf(10, x / 20) }
         let leadFormant = v.f(Shapeshift.formant)
         // LEAD
-        set(0, on: true, gain: db(v.f(Shapeshift.lead)), pan: pan(v.f(Shapeshift.leadPan) / 100), formant: leadFormant, owner: 0, delay: 0)
+        set(0, on: true, gain: db(v.f(Shapeshift.lead)), pan: pan(v.f(Shapeshift.leadPan) / 100), formant: leadFormant, owner: 0, delay: 0, frames: frames)
         // DOUBLE: two copies, left and right of the lead by WIDTH, SPREAD and 0.6 × SPREAD late.
         let amount = v.f(Shapeshift.double) / 100
         let width = v.f(Shapeshift.width) / 100
         let spread = v.f(Shapeshift.spread) / 1000 * sr
         let dbl = amount * 0.8
-        set(1, on: amount > 0, gain: dbl, pan: pan(-width), formant: leadFormant, owner: 0, delay: spread)
-        set(2, on: amount > 0, gain: dbl, pan: pan(width), formant: leadFormant, owner: 0, delay: spread * 0.6)
+        set(1, on: amount > 0, gain: dbl, pan: pan(-width), formant: leadFormant, owner: 0, delay: spread, frames: frames)
+        set(2, on: amount > 0, gain: dbl, pan: pan(width), formant: leadFormant, owner: 0, delay: spread * 0.6, frames: frames)
         // VOICE 1–4
         for n in 1...Shapeshift.harmonies {
             let b = Shapeshift.harmony(n), k = 2 + n
             let interval = Int(v[b + 1].rounded())
             if interval != intervals[n - 1] { intervals[n - 1] = interval; voices[k].baseNote = -1 }
-            set(k, on: v.on(b), gain: db(v.f(b + 3)), pan: pan(v.f(b + 4) / 100), formant: v.f(b + 2), owner: k, delay: 0)
+            set(k, on: v.on(b), gain: db(v.f(b + 3)), pan: pan(v.f(b + 4) / 100), formant: v.f(b + 2), owner: k, delay: 0, frames: frames)
         }
         harmonies()
     }
@@ -612,7 +621,12 @@ final class ShapeshiftDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
     private var baseDelay = [Float](repeating: 0, count: Shapeshift.voices)
     private var baseGain = [Float](repeating: 0, count: Shapeshift.voices)
 
-    private func set(_ k: Int, on: Bool, gain: Float, pan: (Float, Float), formant: Float, owner: Int, delay: Float) {
+    private func set(_ k: Int, on: Bool, gain: Float, pan: (Float, Float), formant: Float, owner: Int, delay: Float, frames: Int) {
+        if voices[k].running && delay != baseDelay[k] {
+            // Eight decay constants cover the whole transition to its settled tap;
+            // do not alter the fixed-preset HUMANIZE-only delay path.
+            voices[k].spreadMotionFrames = Int(0.64 * sampleRate)
+        }
         if on && !voices[k].running {
             // A voice starting: from silence, at its resting point, with a clean colouring.
             voices[k].running = true
@@ -626,13 +640,16 @@ final class ShapeshiftDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
             (pastOut + k * 2 * order).update(repeating: 0, count: 2 * order)
             voices[k].meanOut = 0; voices[k].peakOut = 0
             voices[k].delay = delay
+            voices[k].spreadMotionFrames = 0; voices[k].delayRampFrames = 0
+            voices[k].panL = GainRamp(pan.0); voices[k].panR = GainRamp(pan.1)
             (outRing + k * outSize).update(repeating: 0, count: outSize)
             voices[k].outWrite = 0
         }
         voices[k].on = on
         voices[k].owner = owner
         baseGain[k] = on ? gain : 0
-        voices[k].left = pan.0; voices[k].right = pan.1
+        voices[k].panL.set(pan.0); voices[k].panR.set(pan.1)
+        voices[k].panL.begin(frames: frames); voices[k].panR.begin(frames: frames)
         formantSemis[k] = formant
         baseDelay[k] = delay
     }
@@ -675,7 +692,16 @@ final class ShapeshiftDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
             let duck: Float = k >= 3 ? voicedLevel : 1
             voices[k].gainTarget = baseGain[k] * duck * (k > 0 ? exp2f(voices[k].wobble / 6.02) : 1)
             voices[k].delayTarget = baseDelay[k] + voices[k].lag
-            voices[k].delay += (voices[k].delayTarget - voices[k].delay) * delayCoef
+            let nextDelay = voices[k].delay + (voices[k].delayTarget - voices[k].delay) * delayCoef
+            if voices[k].spreadMotionFrames > 0 {
+                voices[k].spreadMotionFrames = max(0, voices[k].spreadMotionFrames - samples)
+                voices[k].delayRampEnd = nextDelay
+                voices[k].delayRampStep = (nextDelay - voices[k].delay) / Float(max(samples, 1))
+                voices[k].delayRampFrames = samples
+            } else {
+                voices[k].delay = nextDelay
+                voices[k].delayRampFrames = 0
+            }
         }
     }
 
