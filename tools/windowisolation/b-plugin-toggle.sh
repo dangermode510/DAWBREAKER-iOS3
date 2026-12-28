@@ -22,7 +22,7 @@ def extract(path, needle):
         depth+=(s[cursor]=='{')-(s[cursor]=='}')
         if depth==0: return s[start:cursor+1]
     raise AssertionError(needle)
-def methods(path,names): return '\n'.join(extract(path,n) for n in names)
+def methods(path,names): return '\n'.join(extract(path,n) for n in names) + '\n'
 s='import Foundation\nextension Session {\n'
 s+=methods('Model/Session+Layout.swift',['func togglePluginArea()','var visibleCompactDock: Dock?','func updateCompactDockFocus(','func selectCompactDock(','var openDocks: [Dock]'])
 s+=methods('Model/Session+PluginWindows.swift',['var pluginPopUpsHidden: Bool','func pluginWindowShowing(','func togglePluginWindow('])
