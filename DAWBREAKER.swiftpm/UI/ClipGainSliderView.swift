@@ -4,10 +4,10 @@ import UIKit
 
 // MARK: - The Clip Gain tool's volume slider
 //
-// With the Clip Gain tool picked (Tracks toolbar or tool pie), a selected audio clip's slider
-// slides out from behind the clip's left edge; deselect the clip or pick another tool and it
-// slides back behind the clip (RegionView draws it as the clip's background, so the clip covers
-// it on the way in and out). Drag the thumb, or anywhere on the slider, up or down: a heavy drag
+// In Tracks, the selected audio clip's slider is available only while Command is held
+// with the secondary Clip Gain tool (or Marquee's lower-left shortcut). The audio
+// editor's explicit gain tool uses the same slider. Drag the thumb, or anywhere on the slider,
+// up or down: a heavy drag
 // for fine-tuning, 20 pt a dB over −48 … +24 dB (Shift: 80 pt a dB), catching at 0 dB. With several
 // clips selected every one moves by the same amount, one undo step per drag. Double-tap: 0 dB.
 // Rules: Model/ClipGain.swift (ClipGainSlider).
@@ -20,10 +20,18 @@ struct ClipGainSliderView: View {
     let clipHeight: CGFloat
     /// The window it sits in: its own selection decides which clips move with it.
     var window: ToolWindow = .tracks
+    /// Keep the parent's conditional layer alive while a real drag owns its press.
+    var onDragActive: (Bool) -> Void = { _ in }
     /// A scroll passing over never takes the slider (UI/ToolCursor.swift).
     @State private var gate = PressGate()
     /// The drag under way: every clip it moves and each one's gain when it began.
     @State private var origins: [UUID: (track: UUID, decibels: Double)]? = nil
+    @GestureState private var dragLive = false
+    @State private var dragSerial = 0
+
+    /// The arrangement's modifier must be down for any new adjustment. A drag
+    /// that already began is allowed to finish at its original pointer release.
+    private var canBeginAdjustment: Bool { window != .tracks || session.cmdHeld }
 
     private var height: CGFloat { CGFloat(ClipGainSlider.height(clipHeight: Double(clipHeight))) }
     private var trackLength: CGFloat { CGFloat(ClipGainSlider.trackLength(height: Double(height))) }
@@ -61,14 +69,26 @@ struct ClipGainSliderView: View {
         .contentShape(RoundedRectangle(cornerRadius: 7))
         .cursorZone(.fader)
         .highPriorityGesture(drag)
-        .simultaneousGesture(TapGesture(count: 2).onEnded {
-            session.changeClipGain(regionID: region.id, trackID: track.id, by: nil)
-        })
-        .optionClickReset { session.changeClipGain(regionID: region.id, trackID: track.id, by: nil) }
+        .simultaneousGesture(TapGesture(count: 2).onEnded { resetGain() })
+        .optionClickReset { resetGain() }
+        .onChange(of: dragLive) { live in
+            guard !live, origins != nil else { return }
+            // SwiftUI may clear GestureState just before onEnded. Let that normal
+            // commit run first; a cancelled gesture still discards its live edit.
+            let serial = dragSerial
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                guard serial == dragSerial, !dragLive else { return }
+                cancelDrag()
+            }
+        }
+        .onChange(of: session.touchScrollActive) { active in if active { cancelDrag() } }
+        .onChange(of: session.touchPinchActive) { active in if active { cancelDrag() } }
+        .onDisappear { cancelDrag() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Clip gain")
         .accessibilityValue(ClipGain.text(db))
         .accessibilityAdjustableAction { dir in
+            guard canBeginAdjustment else { return }
             let o = gainOrigins()
             session.setClipGain(o, delta: dir == .increment ? 1 : -1, anchor: region.id, commit: true)
         }
@@ -76,15 +96,43 @@ struct ClipGainSliderView: View {
 
     private var drag: some Gesture {
         DragGesture(minimumDistance: 1, coordinateSpace: .local)
+            .updating($dragLive) { _, live, _ in live = true }
             .onChanged { g in
                 guard gate.admit(g.startLocation) else { return }
-                if origins == nil { origins = gainOrigins() }
+                guard !session.touchScrollActive, !session.touchPinchActive, !PressDown.multiTouched else {
+                    cancelDrag(); return
+                }
+                if origins == nil {
+                    guard canBeginAdjustment else { return }
+                    let o = gainOrigins()
+                    guard !o.isEmpty else { return }
+                    dragSerial &+= 1
+                    origins = o
+                    onDragActive(true)
+                }
                 step(g, commit: false)
             }
             .onEnded { g in
-                if gate.end(g.startLocation), origins != nil { step(g, commit: true) }
+                let pressed = gate.end(g.startLocation)
+                guard origins != nil else { return }
+                guard pressed, !session.touchScrollActive, !session.touchPinchActive,
+                      !PressDown.multiTouched else { cancelDrag(); return }
+                step(g, commit: true)
                 origins = nil
+                onDragActive(false)
             }
+    }
+
+    private func resetGain() {
+        guard canBeginAdjustment, origins == nil else { return }
+        session.changeClipGain(regionID: region.id, trackID: track.id, by: nil)
+    }
+
+    private func cancelDrag() {
+        guard origins != nil else { return }
+        origins = nil
+        session.cancelLiveEdit()
+        onDragActive(false)
     }
 
     /// This clip and, when it is among them, every clip selected in its window.

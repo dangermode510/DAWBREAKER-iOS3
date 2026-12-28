@@ -66,7 +66,12 @@ struct RegionView: View {
     /// The pointer is over this audio clip (Intelligent Cursor): .fadeIn / .fadeOut = that fade
     /// handle would be pulled, .move = anywhere else on the clip; nil = not hovered.
     @State private var hoverAction: ClipAction? = nil
+    /// Independent of the Command latch: enables a stationary key down while the pointer
+    /// is already over the lower-left Marquee shortcut. A plain hover never reveals gain.
+    @State private var gainHoverZone = false
     @State private var gainRevealed = false
+    @State private var gainStartedWithCmd = false
+    @State private var sliderDragActive = false
     @Environment(\.gestureShieldLayer) private var shieldLayer
 
     /// Another selected region is being dragged: how far this one is drawn from where it sits.
@@ -207,6 +212,17 @@ struct RegionView: View {
                                 order: region.startBeats, tie: cursorDrawOrder) { hover($0, lo: lo, height: h) }
             .onDisappear { CursorEngine.shared.leave("clip." + region.id.uuidString) }
             .onChange(of: isSelected) { selected in if !selected { gainRevealed = false } }
+            .onChange(of: session.cmdHeld) { held in
+                gainRevealed = held && gainHoverZone && isSelected
+                    && session.activeTool(.tracks) == .marquee
+                    && session.focusedToolWindow == .tracks && session.tracksMarquee == nil
+            }
+            .onChange(of: session.focusedToolWindow) { window in
+                if window != .tracks { gainRevealed = false }
+            }
+            .onChange(of: session.tracksMarquee != nil) { hasRange in
+                if hasRange { gainRevealed = false }
+            }
             // Two-finger tap, right-click or two-finger trackpad click: the region menu. Set
             // before the offset so the menu's area sits where the region is drawn (after it, the
             // area stayed at the lane's left edge and the lane's menu opened instead).
@@ -466,6 +482,7 @@ struct RegionView: View {
         dragStartBeat = nil
         stretchOriginal = nil
         gainOrigins = [:]
+        gainStartedWithCmd = false
         if group != nil { session.regionGroupDrag = nil }
         group = nil
         if !session.gesture.liftedLanes.isEmpty { session.gesture.liftedLanes = [] }
@@ -605,6 +622,7 @@ struct RegionView: View {
             engine.leaveImmediately(source)
             engine.clearClipHover(region.id)
             if hoverAction != nil { hoverAction = nil }
+            if gainHoverZone { gainHoverZone = false }
             return
         }
         let id = region.id, x = Double(p.x + lo), y = Double(p.y), width = Double(w), height = Double(h)
@@ -614,10 +632,13 @@ struct RegionView: View {
             return ClipPointerRule.action(x: x, y: y, width: width, height: height, view.clipContext, pointer: true, sticky: sticky)
         }
         let a = resolve()
-        // Hovering the lower-left gain area of an isolated/selected audio clip reveals the
-        // existing slider. Keep it out until deselection so crossing to the fader is possible.
-        if region.kind == .audio, isSelected, session.tracksMarquee == nil,
-           x <= min(28, width / 2), y >= height * 0.5, !gainRevealed {
+        // Record the local hover zone, but only Command + Marquee can reveal the fader here.
+        // The latch lasts through this Command hold so the pointer can cross to the fader.
+        let inGainZone = region.kind == .audio && x <= min(28, width / 2) && y >= height * 0.5
+        if inGainZone != gainHoverZone { gainHoverZone = inGainZone }
+        if inGainZone && session.cmdHeld && session.activeTool(.tracks) == .marquee
+            && isSelected && session.focusedToolWindow == .tracks
+            && session.tracksMarquee == nil && !gainRevealed {
             gainRevealed = true
         }
         engine.setClipHover(id, a)
@@ -629,12 +650,18 @@ struct RegionView: View {
         if hint != hoverAction { hoverAction = hint }
     }
 
-    /// The Clip Gain tool is picked and this audio clip is selected: its volume slider is out.
-    private var showsGainSlider: Bool {
-        region.kind == .audio && (dragMode == .gain ||
-            ((gainRevealed && isSelected || ClipGainSlider.shown(tool: session.activeTool(.tracks), isAudio: true, selected: isSelected))
-             && session.focusedToolWindow == .tracks && session.tracksMarquee == nil))   // the audio editor in focus has the clip (R TOOL FOCUS)
+    /// Only a Command secondary tool may present a new slider. A drag already
+    /// underway stays mounted until it commits or cancels even if Command goes up first.
+    private func gainSliderVisible(dragging: Bool = false) -> Bool {
+        ClipGainSlider.tracksShown(tool: session.activeTool(.tracks), cmdHeld: session.cmdHeld,
+                                   isAudio: region.kind == .audio, selected: isSelected,
+                                   focused: session.focusedToolWindow == .tracks,
+                                   hasRange: session.tracksMarquee != nil, marqueeRevealed: gainRevealed,
+                                   dragging: dragging)
     }
+
+    private var allowsGainSliderStart: Bool { gainSliderVisible() }
+    private var showsGainSlider: Bool { gainSliderVisible(dragging: sliderDragActive || gainStartedWithCmd) }
 
     /// The fader has its own hit target above the clip. Only a visible fader follows
     /// fine scrolling when the clip begins offscreen.
@@ -644,9 +671,13 @@ struct RegionView: View {
                 let start = Double(live.x(region.startBeats))
                 if let left = ClipGainSlider.left(clipStart: start, clipEnd: Double(live.x(region.endBeats)),
                                                  viewport: session.arrangeScroll.lanesViewWidth) {
-                    ClipGainSliderView(track: track, region: region, clipHeight: height)
+                    ClipGainSliderView(track: track, region: region, clipHeight: height,
+                                       onDragActive: { sliderDragActive = $0 })
                         .offset(x: x + CGFloat(left - start))
-                        .transition(.opacity)
+                        // No fading hit target when the modifier is released: the left trim is
+                        // immediately exposed. The existing captured slider drag can finish.
+                        .allowsHitTesting(allowsGainSliderStart || sliderDragActive)
+                        .transition(.identity)
                 }
             }
         }
@@ -774,6 +805,7 @@ struct RegionView: View {
                         // selected audio clip when this one is among them.
                         case .gain:
                             dragMode = .gain
+                            gainStartedWithCmd = session.cmdHeld
                             gainOrigins = session.clipGainOrigins(regionID: region.id, trackID: track.id)
                         case .trimLeft: dragMode = .trimLeft
                         case .trimRight: dragMode = .trimRight
@@ -912,6 +944,7 @@ struct RegionView: View {
                 dragStartBeat = nil
                 stretchOriginal = nil
                 gainOrigins = [:]
+                gainStartedWithCmd = false
                 if group != nil { session.regionGroupDrag = nil }
                 group = nil
                 if !session.gesture.liftedLanes.isEmpty { session.gesture.liftedLanes = [] }

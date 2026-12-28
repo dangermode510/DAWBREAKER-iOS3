@@ -8,7 +8,7 @@ import Foundation
 // fader, in playback, bounces and exports alike. With the Clip Gain tool picked (Tracks toolbar
 // or tool pie), the selected audio clip's volume slider slides out from behind its left edge
 // (drag it, or drag up / down anywhere on the clip) and slides back behind the clip when the
-// clip is deselected or another tool is picked. The Inspector's Clip Gain field and the clip
+// Command is released, the clip is deselected or another tool is picked in Tracks. The Inspector's Clip Gain field and the clip
 // menu's Gain › set it too. The waveform is drawn at the clip's gain, so a quiet take grows on
 // screen as it is raised.
 // Pure (no UIKit): tools/clipgain/check.sh runs every rule on Linux.
@@ -77,9 +77,21 @@ enum ClipGainSlider {
     static let readoutHeight = 16.0
     static let padding = 6.0
 
-    /// Shown only with the Clip Gain tool picked, on a selected audio clip.
+    /// The audio editor has its own explicit Clip Gain tool and selection.
     static func shown(tool: EditTool, isAudio: Bool, selected: Bool) -> Bool {
         tool == .gain && isAudio && selected
+    }
+
+    /// In the arrangement, a fader is a momentary Command secondary control, not a
+    /// decoration on a selected clip. Marquee retains its lower-left hover shortcut
+    /// only during the same Command hold and without an active range.
+    static func tracksShown(tool: EditTool, cmdHeld: Bool, isAudio: Bool, selected: Bool,
+                            focused: Bool, hasRange: Bool, marqueeRevealed: Bool,
+                            dragging: Bool = false) -> Bool {
+        guard isAudio else { return false }
+        if dragging { return true }   // a real gain drag owns its press through release
+        return cmdHeld && selected && focused && !hasRange
+            && (tool == .gain || (tool == .marquee && marqueeRevealed))
     }
 
     /// Left edge in viewport points. Leave room before the clip when possible and pin
