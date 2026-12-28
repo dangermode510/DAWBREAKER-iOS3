@@ -10,6 +10,7 @@ struct ProjectGeneralPane: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     let close: () -> Void
+    @State private var showingManual = false
     var body: some View {
         let _ = session.settingsVersion
         VStack(alignment: .leading, spacing: 22) {
@@ -33,7 +34,14 @@ struct ProjectGeneralPane: View {
                     }
                 }
             }
+            SettingsSection(header: "Help") {
+                SettingsRow(title: "DAWBREAKER User Manual", subtitle: "Offline PDF", last: true) {
+                    HardwareKey(title: "READ", icon: "book", height: 44) { showingManual = true }
+                        .accessibilityLabel("Read DAWBREAKER User Manual")
+                }
+            }
         }
+        .fullScreenCover(isPresented: $showingManual) { UserManualReader() }
     }
 }
 
