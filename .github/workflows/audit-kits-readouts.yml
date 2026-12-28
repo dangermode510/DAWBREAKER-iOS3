@@ -1,0 +1,25 @@
+name: Audit stock control readouts
+on:
+  push:
+    branches: [audit-kits-readouts]
+permissions:
+  contents: read
+jobs:
+  stock-readouts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version && bash tools/kit/check.sh
+  taper-readouts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          KT_PART=kits KT_ONLY='SUPER SAMPLER,SHAPESHIFT,DUST,SHRAPNEL,SCANNER,FLANGER,WIRETAP,RESONANCE,OPTO' KT_SKIP=travel,response bash tools/knobtaper/check.sh
