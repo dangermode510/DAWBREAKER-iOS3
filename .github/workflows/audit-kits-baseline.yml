@@ -1,0 +1,82 @@
+name: Audit stock knob baseline comparison
+on:
+  push:
+    branches: [audit-kits-baseline]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [0, 1, 2, 3]
+    env:
+      KT_SHARD_COUNT: "4"
+      KT_SHARD_INDEX: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ff1646dca28f7a8cf1eda9a2c14b7d69a47a43d8
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 9846448cf4908cb6f86c6ad159564b563778e7fc
+          path: candidate
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -euo pipefail
+          swiftc --version && clang++ --version | head -1
+          test "$(git -C baseline rev-parse HEAD)" = ff1646dca28f7a8cf1eda9a2c14b7d69a47a43d8
+          test "$(git -C candidate rev-parse HEAD)" = 9846448cf4908cb6f86c6ad159564b563778e7fc
+          cmp baseline/tools/knobtaper/taper.swift candidate/tools/knobtaper/taper.swift
+          cmp baseline/tools/knobtaper/build_kits.sh candidate/tools/knobtaper/build_kits.sh
+          # Same complete inventory and same Taper assertion implementation. The candidate runner
+          # adds only partition/filter/count infrastructure; product implementation stays original.
+          export KT_MAIN="$PWD/candidate/tools/knobtaper/kits_main.swift"
+          mkdir "$RUNNER_TEMP/kt-old" "$RUNNER_TEMP/kt-new"
+          bash baseline/tools/knobtaper/build_kits.sh "$RUNNER_TEMP/kt-old"
+          bash candidate/tools/knobtaper/build_kits.sh "$RUNNER_TEMP/kt-new"
+          test -x "$RUNNER_TEMP/kt-old/kits" && test -x "$RUNNER_TEMP/kt-new/kits"
+          set +e
+          "$RUNNER_TEMP/kt-old/kits" > "$RUNNER_TEMP/old.txt" 2>&1; old_rc=$?
+          "$RUNNER_TEMP/kt-new/kits" > "$RUNNER_TEMP/new.txt" 2>&1; new_rc=$?
+          set -e
+          export old_rc new_rc
+          python3 - <<'PY'
+          import os,re,pathlib
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])
+          def read(path, rc):
+              text=path.read_text(); rows={}; key=None; rig=None
+              inventory=re.search(r'KITS SHARD (\d+)/4: (\d+)/(\d+) rigs, expected (\d+) knobs, rig indices (\[.*?\])',text)
+              tally=re.search(r'R KNOB TAPER \(stock plug-ins\): (\d+) knobs, (\d+) failing, (\d+) notes',text)
+              assert inventory and tally, 'Missing complete run evidence'
+              assert int(inventory[1])==int(os.environ['KT_SHARD_INDEX']) and int(inventory[4])==int(tally[1])
+              for line in text.splitlines():
+                  if line.startswith('== '): rig=line[3:]
+                  m=re.match(r'^  (FAIL|ok  ) .*?\[([^\]]+)\](.*)$',line)
+                  if m:
+                      key=(rig,m[2]); assert key not in rows; rows[key]=[m[1],m[3].strip()]
+                  elif line.startswith('         ') and key: rows[key].append(line.strip())
+              assert len(rows)==int(tally[1]) and sum(r[0]=='FAIL' for r in rows.values())==int(tally[2])
+              assert rc==(1 if int(tally[2]) else 0), f'Unexpected process exit {rc}'
+              print(path.name, inventory[0], tally[0]); return rows,inventory.groups()
+          a,ai=read(root/'old.txt',int(os.environ['old_rc'])); b,bi=read(root/'new.txt',int(os.environ['new_rc']))
+          assert ai==bi and a.keys()==b.keys(), 'Mismatched control inventory'
+          same_fail=0; new_fail=0; fixed=0; different=0
+          for k in a:
+              x,y=a[k],b[k]
+              if x[0]=='FAIL' and y[0]=='FAIL': same_fail+=1
+              if x[0]!='FAIL' and y[0]=='FAIL': new_fail+=1
+              if x[0]=='FAIL' and y[0]!='FAIL': fixed+=1
+              if x!=y: different+=1; print('DELTA',k,'OLD',x,'NEW',y)
+              elif y[0]=='FAIL': print('IDENTICAL LEGACY FAIL',k,y)
+          print(f'{len(a)} controls same inventory, {same_fail} persistent failures, {new_fail} newly failing, {fixed} fixed, {different} changed measurements')
+          # This is evidence only, never the production regression gate. A new failure is
+          # treated as a failed comparison and persistent failures remain explicitly reported.
+          assert new_fail==0, 'Candidate newly failing controls require investigation'
+          PY
