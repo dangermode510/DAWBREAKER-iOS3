@@ -84,8 +84,14 @@ if [ "${PLUGINFACES_PIXELS:-1}" != 0 ]; then
             ! grep -rqE 'danger[.]prismeq|"PRISM EQ"' "$app/Stock/Kit" --include='*.swift' || {
                 echo 'FAIL: Native-only PRISM routing changed; legacy web test could not be excluded'; fail=1;
             }
-        NODE_PATH=${NODE_PATH:-$(npm root -g)} node "$here/behave.js" "$faces" --shipped-web || fail=1
+        if PLUGINFACES_SHIPPED_NAMES=$(python3 "$here/routes.py" "$app"); then
+            export PLUGINFACES_SHIPPED_NAMES
+            NODE_PATH=${NODE_PATH:-$(npm root -g)} node "$here/behave.js" "$faces" --shipped-web || fail=1
+        else
+            echo "FAIL: couldn't verify the current native and web face routes"; fail=1
+        fi
         sh "$here/../nativefaces/check.sh" "${DAW_SWIFTC:-$swiftc}" || fail=1
+        sh "$here/../native-midi-faces/check.sh" || fail=1
         sh "$here/../prism/check.sh" "${DAW_SWIFTC:-$swiftc}" || fail=1
         python3 "$here/../prismcontrols/check.py" || fail=1
     fi
