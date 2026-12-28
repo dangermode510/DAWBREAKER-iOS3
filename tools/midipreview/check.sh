@@ -43,7 +43,7 @@ SWIFT
 # Top-level code runs from main.swift.
 cp "$here/test.swift" "$work/main.swift"
 "$swiftc" -O -swift-version 5 -module-name MIDIPreviewCheck "$work/stubs.swift" "$work/lifted.swift" \
-  "$app/Model/MIDIInputRouting.swift" "$app/Model/MidiControls.swift" "$app/Model/Scales.swift" "$app/Model/PunchRecording.swift" \
+  "$app/Model/MIDIInputRouting.swift" "$app/Model/MIDI2Voice.swift" "$app/Engine/MIDI2Event.swift" "$app/Model/MIDI2Note.swift" "$app/Model/MidiControls.swift" "$app/Model/Scales.swift" "$app/Model/PunchRecording.swift" \
   "$app/Engine/Flashback.swift" "$app/Engine/MidiTrackPlayer.swift" "$app/Model/TrackPlayback.swift" "$app/Model/ChordFollow.swift" \
   "$app/Model/MIDIFile.swift" "$app/Model/ImportLimits.swift" "$app/Model/FlexTime.swift" "$app/Engine/StretchEngine.swift" \
   "$app/Engine/TransientDetector.swift" "$work/main.swift" -o "$work/midipreview"
