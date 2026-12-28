@@ -456,6 +456,46 @@ for k in 0..<26 {
     let d = (Double(k) + 0.5) / 8
     check(abs(reversed.audioSourceBeat(local: d) + cutLoop.audioSourceBeat(local: cutLoop.lengthBeats - d) - 10) < 1e-8, "reverse mirrors partial loop phase")
 }
+// Preserve legacy leading silence at a nonnegative anchor without changing the
+// explicit negative source window of a reversed, partial-file repeat.
+let preFileLoop = AudioLoopWindow(offset: -2500, anchor: 0, period: 1000, frames: 1000)
+let firstSilentRun = preFileLoop.run(at: 0, remaining: 3000)
+check(firstSilentRun.source == nil && firstSilentRun.count == 2500, "loop before frame zero stays silent until actual source")
+let firstAudibleRun = preFileLoop.run(at: 2500, remaining: 1200)
+check(firstAudibleRun.source == 0 && firstAudibleRun.count == 1000, "loop becomes audible at frame zero, then wraps normally")
+let extremeSilentRun = AudioLoopWindow(offset: Int64.min, anchor: 0, period: 1000, frames: 1000).run(at: 0, remaining: 128)
+check(extremeSilentRun.source == nil && extremeSilentRun.count == 128, "negative offset cannot overflow the silence run")
+let reverseWindow = AudioLoopWindow(offset: 3, anchor: -2, period: 6, frames: 1000)
+let reverseLast = reverseWindow.run(at: 0, remaining: 4)
+let reverseSilent = reverseWindow.run(at: 1, remaining: 3)
+let reverseAudible = reverseWindow.run(at: 3, remaining: 2)
+check(reverseLast.source == 3 && reverseLast.count == 1 && reverseSilent.source == nil && reverseSilent.count == 2 && reverseAudible.source == 0 && reverseAudible.count == 2,
+      "explicit negative reverse anchor wraps and preserves silence only inside its own source window")
+// The same corrected window feeds the actual live mixer, offline export and waveform.
+let preL = UnsafeMutablePointer<Float>.allocate(capacity: 1000)
+let preR = UnsafeMutablePointer<Float>.allocate(capacity: 1000)
+preL.initialize(repeating: 0.25, count: 1000); preR.initialize(repeating: -0.25, count: 1000)
+let preBuffer = ClipBuffer(frames: 1000, left: preL, right: preR)
+let prePlay = RegionPlay(startFrames: 0, endFrames: 3000, offsetFrames: -2500, looped: true,
+                         gain: 1, buffer: preBuffer, contentFrames: 1000, startBeats: 0, offsetBeats: -2.5,
+                         lengthBeats: 3, loopAnchorFrames: 0)
+let preLiveL = SampleBuffer(capacity: 3000), preLiveR = SampleBuffer(capacity: 3000)
+preLiveL.clear(3000); preLiveR.clear(3000)
+ChannelNode.mixRegion(prePlay, buffer: preBuffer, from: 0, to: 3000, blockStart: 0,
+                      left: preLiveL.pointer, right: preLiveR.pointer)
+let preExport = AudioClipEdits.rendered(left: preBuffer.left, right: preBuffer.right, frames: 1000,
+                                       offset: -2500, count: 3000, loopFrames: 1000,
+                                       gainDecibels: 0, fadeIn: 0, fadeOut: 0, loopAnchor: 0)
+check((0..<3000).allSatisfy { i in
+    let expected: Float = i < 2500 ? 0 : 0.25
+    return preLiveL.pointer[i] == expected && preLiveR.pointer[i] == -expected
+        && preExport.left[i] == expected && preExport.right[i] == -expected
+}, "pre-file repeat silence is identical in live mix and offline export")
+let preWave = WaveLayout.region(width: 3000, from: 0, fullWidth: 3000, offsetBeats: -2.5, lengthBeats: 3,
+                                looped: true, contentFrames: 1000, framesPerBeat: 1000,
+                                loopLengthBeats: 1, loopAnchorBeats: 0)
+check(preWave.count == 1 && preWave.first?.x0 == 2500 && preWave.first?.frame0 == 0 && preWave.first?.x1 == 3000,
+      "pre-file repeat waveform retains leading silence instead of showing wrapped samples")
 // Verify the window is in the *rendered* Flex buffer's beat domain, not
 // in the original file's stale duration. Use actual warp renderer and engine
 // beat-to-frame conversion with noninteger tempo and a partially repeated span.

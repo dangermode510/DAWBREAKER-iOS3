@@ -46,7 +46,10 @@ jobs:
       matrix:
         include:
           - {suite: knobtaper, part: modules}
-          - {suite: knobtaper, part: kits}
+          - {suite: knobtaper, part: kits, kit_shard: 0}
+          - {suite: knobtaper, part: kits, kit_shard: 1}
+          - {suite: knobtaper, part: kits, kit_shard: 2}
+          - {suite: knobtaper, part: kits, kit_shard: 3}
           - {suite: knobtaper, part: ms26}
           - {suite: knobtaper, part: rcce}
           - {suite: knobtaper, part: qs}
@@ -60,6 +63,7 @@ jobs:
     env:
       AUDIT_SUITE: ${{ matrix.suite }}
       AUDIT_PART: ${{ matrix.part }}
+      AUDIT_KIT_SHARD: ${{ matrix.kit_shard }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -68,7 +72,13 @@ jobs:
       - shell: bash
         run: |
           case "$AUDIT_SUITE" in
-            knobtaper) KT_PART="$AUDIT_PART" bash tools/knobtaper/check.sh ;;
+            knobtaper)
+              if [ "$AUDIT_PART" = kits ]; then
+                python3 -c 'import re,pathlib; p=pathlib.Path(".github/workflows/repository-regressions.yml").read_text(); ids=[int(n) for n in re.findall(r"suite: knobtaper, part: kits, kit_shard: (\d+)",p)]; assert sorted(ids)==list(range(4)), ids; print("Kits CI matrix covers shards 0,1,2,3 exactly once")'
+                KT_PART=kits KT_SHARD_COUNT=4 KT_SHARD_INDEX="$AUDIT_KIT_SHARD" bash tools/knobtaper/check.sh
+              else
+                KT_PART="$AUDIT_PART" bash tools/knobtaper/check.sh
+              fi ;;
             soundlock) SL_PART="$AUDIT_PART" bash tools/soundlock/check.sh ;;
             *) exit 2 ;;
           esac
