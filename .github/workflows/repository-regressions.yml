@@ -29,6 +29,11 @@ jobs:
         with:
           persist-credentials: false
       - run: swiftc --version && clang++ --version | head -1 && python3 --version && node --version
+      - name: Install pinned image-regression libraries (including OPTICAL asset checks)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/audit-python"
+          "$RUNNER_TEMP/audit-python/bin/python" -m pip install numpy==2.2.6 Pillow==11.2.1
+          echo "$RUNNER_TEMP/audit-python/bin" >> "$GITHUB_PATH"
       - run: bash tools/repoaudit/run.sh "$AUDIT_SCOPE" "$AUDIT_SHARD" 16
   long-dsp:
     # The original assertions for every family, with independent time budgets.
