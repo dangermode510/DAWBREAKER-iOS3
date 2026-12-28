@@ -1,0 +1,24 @@
+name: Transport and MIDI recording timing regression
+on:
+  push:
+    branches: [transport-record-timing]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  transport-timing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - run: sh tools/transport-timing/check.sh
+      - run: sh tools/midikeys/check.sh
+      - run: sh tools/monitor/check.sh
+      - run: sh tools/punch/check.sh
+      - run: sh tools/cycle/check.sh
+      - run: sh tools/topbar/check.sh
+      - run: sh tools/flashback/check.sh
+      - run: swiftc -frontend -parse DAWBREAKER.swiftpm/Engine/AudioEngine.swift DAWBREAKER.swiftpm/Engine/AudioGraph.swift DAWBREAKER.swiftpm/Engine/Metronome.swift DAWBREAKER.swiftpm/Engine/MidiTrackPlayer.swift DAWBREAKER.swiftpm/Model/DelayCompensation.swift DAWBREAKER.swiftpm/Tests/MIDIKeyboardSelfTest.swift DAWBREAKER.swiftpm/Tests/MonitorSessionSelfTest.swift DAWBREAKER.swiftpm/Engine/Telemetry.swift DAWBREAKER.swiftpm/UI/DisplayClock.swift
