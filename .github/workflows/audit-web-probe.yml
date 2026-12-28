@@ -20,4 +20,11 @@ jobs:
         run: |
           export NODE_PATH="$RUNNER_TEMP/dbface-test/node_modules"
           export PLUGINFACES_SHIPPED_NAMES=$(python3 tools/pluginfaces/routes.py DAWBREAKER.swiftpm)
+          set +e
           node tools/pluginfaces/behave.js DAWBREAKER.swiftpm/Resources/PluginFaces --shipped-web
+          normal=$?
+          echo "NORMAL_CHROMIUM_STATUS=$normal"
+          WEB_DIAG_JITLESS=1 node tools/pluginfaces/behave.js DAWBREAKER.swiftpm/Resources/PluginFaces --shipped-web
+          diagnostic=$?
+          echo "JITLESS_DIAGNOSTIC_STATUS=$diagnostic"
+          exit "$normal"
