@@ -86,52 +86,87 @@ import Foundation
         s.openPluginWindow(a2)
         check(!s.pluginWindowsTucked, "R PLUG-IN WINDOWS: opening a plug-in brings the tucked windows back with it")
 
-        // B hides only the floating plug-in group, without closing a window or altering
-        // project/transport state. Its reason is independent of manual HIDE and Shift-V.
+        // B and Shift-V independently control the dock and the floating windows. Exercise
+        // all four combinations, without making a project edit or forgetting saved windows.
         let bFrames = s.pluginWindowFrames, bOpen = s.openPluginWindows
         let bProject = s.project, bUndo = s.history.undoCount, bRedo = s.history.canRedo
         let bTransport = s.isTransportPlaying, bArmed = s.recordArmed, bTake = s.takeInProgress
         s.togglePluginArea()
-        check(!s.pluginAreaOpen && s.pluginPopUpsHidden && !s.pluginWindowShowing(m)
+        check(!s.pluginAreaOpen && !s.popUpsHidden && s.pluginWindowShowing(m)
+              && s.shownFloatingWindows.contains(.plugins) && s.openFloatingWindowIDs.contains(.plugin(m)),
+              "R B WINDOWS: B closes only Quick Track; the plug-in faces remain visible")
+        s.togglePopUpWindows()
+        check(!s.pluginAreaOpen && s.popUpsHidden && !s.pluginWindowShowing(m)
               && !s.shownFloatingWindows.contains(.plugins),
-              "R B WINDOWS: closing Quick Track hides all its plug-in windows")
+              "R B WINDOWS: Shift-V hides the faces even with Quick Track closed")
         check(s.openPluginWindows == bOpen && s.pluginWindowFrames == bFrames
               && s.project == bProject && s.history.undoCount == bUndo && s.history.canRedo == bRedo
               && s.isTransportPlaying == bTransport && s.recordArmed == bArmed && s.takeInProgress == bTake,
-              "R B WINDOWS: B changes presentation only, not window frames, project, undo or recording")
+              "R B WINDOWS: B and Shift-V do not edit the project, window frames, undo or recording")
         s.select(other.id)
-        check(s.pluginPopUpsHidden && s.shownPluginWindows.isEmpty, "R B WINDOWS: no old windows appear on changing track while B-hidden")
+        check(s.popUpsHidden && s.shownPluginWindows.isEmpty, "R B WINDOWS: no old windows appear on changing tracks while hidden")
         s.select(t.id)
-        check(s.pluginPopUpsHidden && !s.pluginWindowShowing(a1), "R B WINDOWS: refocusing the owner cannot defeat B")
-        s.togglePluginArea()
-        check(s.pluginAreaOpen && !s.pluginPopUpsHidden && s.pluginWindowShowing(m)
+        check(s.popUpsHidden && !s.pluginWindowShowing(a1), "R B WINDOWS: refocusing the owner preserves Shift-V")
+        s.togglePopUpWindows()
+        check(!s.pluginAreaOpen && !s.popUpsHidden && s.pluginWindowShowing(m)
               && s.pluginWindowFrames == bFrames && s.openPluginWindows == bOpen,
-              "R B WINDOWS: B restores the same windows and placed frames")
+              "R B WINDOWS: Shift-V shows the same windows without reopening Quick Track")
+        s.togglePluginArea()
+        check(s.pluginAreaOpen && s.pluginWindowShowing(m), "R B WINDOWS: B opens Quick Track without hiding the faces")
+        s.togglePopUpWindows()
+        check(s.pluginAreaOpen && s.popUpsHidden && !s.pluginWindowShowing(m), "R B WINDOWS: Shift-V leaves Quick Track and arrangement usable without the faces")
+        s.togglePluginArea(); s.togglePluginArea()
+        check(s.pluginAreaOpen && s.popUpsHidden && !s.pluginWindowShowing(m), "R B WINDOWS: B never overrides Shift-V")
+        s.togglePopUpWindows()
+        check(s.pluginAreaOpen && s.pluginWindowShowing(m), "R B WINDOWS: Shift-V again restores the faces with Quick Track open")
+
         s.tuckPluginWindows()
         s.togglePluginArea(); s.togglePluginArea()
         check(s.pluginWindowsTucked && !s.pluginWindowShowing(m), "R B WINDOWS: B preserves manual HIDE")
+        s.togglePopUpWindows(); s.togglePopUpWindows()
+        check(s.pluginWindowsTucked && !s.popUpsHidden && !s.pluginWindowShowing(m)
+              && !s.openFloatingWindowIDs.contains(.plugin(m)), "R B WINDOWS: Shift-V returns manually tucked tabs, not untucked faces")
         s.showPluginWindows()
-        s.hidePopUpWindows()
-        s.togglePluginArea(); s.togglePluginArea()
-        check(s.popUpsHidden && !s.pluginWindowShowing(m), "R B WINDOWS: B preserves manual Shift-V")
-        s.showPopUpWindows()
-        s.togglePluginArea()
+        check(s.pluginWindowShowing(m), "R B WINDOWS: a tab still restores a manually tucked face")
+
+        // A full-screen cover must actually dismiss when hiding; showing the windows again
+        // returns to the saved floating frame, not the modal cover (which could hold keys).
+        for dockOpen in [true, false] {
+            if s.pluginAreaOpen != dockOpen { s.togglePluginArea() }
+            s.togglePluginWindowFullScreen(a1)
+            let fullScreenFrames = s.pluginWindowFrames
+            check(s.pluginWindowFullScreen && s.fullScreenPluginWindow == a1, "R B WINDOWS: full-screen face opens with either dock state")
+            s.togglePopUpWindows()
+            check(!s.pluginWindowFullScreen && s.popUpsHidden && s.pluginAreaOpen == dockOpen, "R B WINDOWS: Shift-V dismisses the cover but not Quick Track")
+            s.togglePopUpWindows()
+            check(!s.pluginWindowFullScreen && s.pluginWindowShowing(a1) && s.pluginAreaOpen == dockOpen
+                  && s.pluginWindowFrames == fullScreenFrames, "R B WINDOWS: Shift-V restores the full-screen plug-in to its floating frame")
+        }
+        s.togglePopUpWindows()
         s.openPluginWindow(m)
-        check(!s.pluginAreaOpen && s.pluginWindowShowing(m), "R B WINDOWS: explicit plug-in open can override B without opening dock")
+        check(!s.pluginAreaOpen && !s.popUpsHidden && s.pluginWindowShowing(m), "R B WINDOWS: explicit plug-in open reveals hidden windows without opening the dock")
         s.togglePluginArea()
-        // Compact layout selects an existing hidden tab before toggling it closed.
+        // Compact layout selects an existing hidden tab before toggling it closed, without
+        // changing either the pop-up state or Mixer's open state.
         s.mixerPaneOpen = true
         s.compactDockLayoutActive = true
         s.selectCompactDock(.mixer)
+        s.togglePopUpWindows()
+        s.togglePluginArea()
+        check(s.pluginAreaOpen && s.visibleCompactDock == .plugins && s.popUpsHidden && !s.pluginWindowShowing(m),
+              "R B WINDOWS: B selects an existing compact Quick Track tab, preserving Shift-V")
+        s.togglePopUpWindows()
+        check(s.pluginAreaOpen && s.visibleCompactDock == .plugins && s.pluginWindowShowing(m),
+              "R B WINDOWS: compact Shift-V shows faces without changing the selected tab")
+        s.togglePluginArea()
+        check(!s.pluginAreaOpen && s.pluginWindowShowing(m) && s.mixerPaneOpen && s.visibleCompactDock == .mixer,
+              "R B WINDOWS: next B closes Quick Track only, returning compact focus to Mixer")
+        s.togglePopUpWindows(); s.togglePopUpWindows()
+        check(!s.pluginAreaOpen && s.pluginWindowShowing(m) && s.visibleCompactDock == .mixer,
+              "R B WINDOWS: Shift-V restores faces over compact Mixer with Quick Track closed")
         s.togglePluginArea()
         check(s.pluginAreaOpen && s.visibleCompactDock == .plugins && s.pluginWindowShowing(m),
-              "R B WINDOWS: B selects an existing compact Quick Track tab and keeps faces visible")
-        s.togglePluginArea()
-        check(!s.pluginAreaOpen && s.pluginPopUpsHidden && s.mixerPaneOpen,
-              "R B WINDOWS: next B closes Quick Track and faces, not Mixer")
-        s.togglePluginArea()
-        check(s.pluginAreaOpen && s.visibleCompactDock == .plugins && !s.pluginPopUpsHidden,
-              "R B WINDOWS: compact B restores the dock and faces")
+              "R B WINDOWS: compact B restores Quick Track independently of faces")
         s.compactDockLayoutActive = false
         s.mixerPaneOpen = false
         s.openPluginWindow(a2)
@@ -318,7 +353,7 @@ import Foundation
         check(s.popUpsHidden && s.pluginAreaOpen, "R PLUG-IN WINDOWS: opening the editor leaves Quick Track docked")
         s.togglePluginArea()
         s.togglePopUpWindows()
-        check(!s.popUpsHidden && !s.pluginAreaOpen, "R PLUG-IN WINDOWS: Quick Track closed by hand stays closed when Shift-V brings the pop-ups back")
+        check(!s.popUpsHidden && !s.pluginAreaOpen && s.pluginWindowShowing(m), "R PLUG-IN WINDOWS: Quick Track closed by hand stays closed when Shift-V actually restores the plug-in face")
         s.closeAllPluginWindows()
         s.editorOpen = false
         s.closeRack()
