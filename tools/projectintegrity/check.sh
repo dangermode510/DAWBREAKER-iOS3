@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+app="$here/../../DAWBREAKER.swiftpm"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+swiftc=${SWIFTC:-swiftc}
+# Lift actual store functions, not parallel models of the file logic. Stand in for
+# native audio types, security-scoped file APIs and the rest of the project.
+{
+  cat "$here/fixture.swift"
+  for method in 'func url(for project:' 'func url(forName name:' 'func projectStems()' 'func listProjects()' 'func allowRecoveredSave(' 'func save(_ project:' 'private func checkDestination(' 'private func saveToFile(' 'func rename(' 'func writeAutosave(' 'func autosaveURL(' 'private func holdsNewerWork(' 'func loadLatest(' 'private func modified(' 'private func write<T:'; do
+    awk -v method="$method" 'index($0, "    " method)==1 {show=1} show{print} show&&/^    }/ {show=0} show&&index($0, "    " method)==1&&/\{.*\}$/ {show=0}' "$app/Model/ProjectStore.swift"
+  done
+  echo '}'
+  awk '/^enum ProjectIntegrity \{/,/^}/' "$app/Model/Project.swift"
+} > "$work/Store.swift"
+"$swiftc" -swift-version 5 "$app/Model/ProjectRename.swift" "$app/Model/InputPath.swift" "$app/Model/SongEnd.swift" "$work/Store.swift" "$here/main.swift" -o "$work/check"
+"$work/check"
+# Integration guards: an actual failing save must return before a deck switch or history move.
+grep -q 'guard saveBeforeLeaving() else { return false }' "$app/Model/Session+Files.swift"
+grep -q 'guard saveBeforeLeaving() else' "$app/Model/Session+Templates.swift"
+grep -q 'guard session.saveBeforeLeaving() else' "$app/Model/Session+LiveLAN.swift"
+grep -q 'guard save() else { return }' "$app/Model/Session+ProjectVersions.swift"
+grep -q 'guard session.load(projectAt: url) else { return }' "$app/Model/ProjectsDeck.swift"
+grep -q 'self.autosaveGeneration == generation' "$app/Model/Session+Files.swift"
+grep -q 'if renamed, !saveRenamedHistoryState(p) { return false }' "$app/Model/Session.swift"
+grep -q 'ProjectIntegrity.problem(tempo: tempo' "$app/Model/Project.swift"
+echo 'project integrity entry-point guards passed'
