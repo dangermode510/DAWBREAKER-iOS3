@@ -1271,10 +1271,33 @@ do {
     let L = e.layout(face)
     let spot = CGPoint(x: L.graph.minX + 520, y: L.graph.minY + 60)
     time += 1
-    _ = tapAt(spot)
+    let firstTap = tapAt(spot)
+    check(!firstTap.contains { if case .act("ADD", _) = $0 { return true }; return false }, "PRISM EQ: single empty-graph tap never adds a band")
     let ev = tapAt(spot)
     if case .act("ADD", let f)? = ev.first {
         check(f["hz"].map { $0 > 800 && $0 < 3000 } == true && f["db"].map { $0 > 6 } == true, "PRISM EQ: a double tap adds a band where it lands (\(f))")
+        if let hz = f["hz"], let db = f["db"] {
+            // A successful source ADD updates the first free parameter slot; emulate its
+            // resulting parameter snapshot, then verify a distinct second empty-graph add.
+            p.p["prismeq.7.used"]!.v = 1
+            p.p["prismeq.7.freq"]!.v = hz
+            p.p["prismeq.7.gain"]!.v = db
+            _ = e.scene(face, p)
+            check(e.nodes.count == 7, "PRISM EQ: native scene reflects the first added band")
+            let elsewhere = CGPoint(x: L.graph.minX + 720, y: L.graph.minY + 45)
+            time += 1
+            let single = tapAt(elsewhere)
+            check(!single.contains { if case .act("ADD", _) = $0 { return true }; return false }, "PRISM EQ: a single tap elsewhere adds nothing")
+            let another = tapAt(elsewhere)
+            if case .act("ADD", let second)? = another.first, let hz2 = second["hz"], let db2 = second["db"] {
+                check(hz2 > hz && db2.isFinite, "PRISM EQ: second ADD targets a distinct graph frequency")
+                p.p["prismeq.8.used"]!.v = 1
+                p.p["prismeq.8.freq"]!.v = hz2
+                p.p["prismeq.8.gain"]!.v = db2
+                _ = e.scene(face, p)
+                check(e.nodes.count == 8, "PRISM EQ: both added bands appear in the native scene")
+            } else { check(false, "PRISM EQ: a second double tap adds a different band") }
+        } else { check(false, "PRISM EQ: ADD result has finite frequency and gain") }
     } else { check(false, "PRISM EQ: a double tap adds a band (\(ev))") }
     // A tap on the meter opens Output; a tap on the graph puts it away.
     _ = tapAt(CGPoint(x: L.graph.maxX - 6, y: L.graph.midY))
