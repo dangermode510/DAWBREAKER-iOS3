@@ -49,6 +49,47 @@ for t in EditTool.allCases { for a in [false, true] { for sel in [false, true] {
     check(ClipGainSlider.shown(tool: t, isAudio: a, selected: sel) == (t == .gain && a && sel),
           "R CLIP GAIN: slider shown wrongly for \(t) audio \(a) selected \(sel)")
 } } }
+// Arrangement faders must be absent (and non-interactive) without Command,
+// including an ordinary lower-left hover on a selected audio clip. The same
+// selection and focus gates apply to both Gain and the Marquee hover shortcut.
+for t in EditTool.allCases { for cmd in [false, true] { for audio in [false, true] {
+    for selected in [false, true] { for focused in [false, true] { for range in [false, true] {
+        for revealed in [false, true] { for dragging in [false, true] {
+            let expected = audio && (dragging || (cmd && selected && focused && !range &&
+                (t == .gain || (t == .marquee && revealed))))
+            check(ClipGainSlider.tracksShown(tool: t, cmdHeld: cmd, isAudio: audio, selected: selected,
+                                            focused: focused, hasRange: range, marqueeRevealed: revealed,
+                                            dragging: dragging) == expected,
+                  "R CLIP GAIN: arrangement Command gate \(t) \(cmd) \(audio) \(selected) \(focused) \(range) \(revealed) \(dragging)")
+        } }
+    } } }
+} } }
+// Release order: the existing gain drag retains the view; as soon as it is
+// finished, the same selection/hover no longer places a hit target over trim.
+check(ClipGainSlider.tracksShown(tool: .gain, cmdHeld: true, isAudio: true, selected: true,
+                                focused: true, hasRange: false, marqueeRevealed: false),
+      "R CLIP GAIN: Command secondary Gain presents the fader")
+check(ClipGainSlider.tracksShown(tool: .pointer, cmdHeld: false, isAudio: true, selected: true,
+                                focused: true, hasRange: false, marqueeRevealed: false, dragging: true),
+      "R CLIP GAIN: releasing Command first cannot destroy a captured drag")
+check(!ClipGainSlider.tracksShown(tool: .pointer, cmdHeld: false, isAudio: true, selected: true,
+                                 focused: true, hasRange: false, marqueeRevealed: true),
+      "R CLIP GAIN: releasing the slider leaves no stale overlay or trim obstruction")
+// The actual arrangement action resolver must remain in charge once the hidden
+// slider vacates its hit area, including the first few pixels of a selected clip.
+let pointer = ClipPointerContext(isAudio: true)
+for x in [0.0, 1.0, 3.0, 5.0] {
+    check(!ClipGainSlider.tracksShown(tool: pointer.tool, cmdHeld: pointer.cmdHeld, isAudio: true,
+                                     selected: true, focused: true, hasRange: false, marqueeRevealed: true)
+          && ClipPointerRule.action(x: x, y: 30, width: 100, height: 60, pointer, pointer: true) == .trimLeft,
+          "R CLIP GAIN: ordinary pointer can trim the left edge at \(x)")
+}
+let marquee = ClipPointerContext(tool: .marquee, isAudio: true, cmdHeld: true)
+check(ClipPointerRule.action(x: 1, y: 30, width: 100, height: 60, marquee, pointer: true) == .marquee,
+      "R CLIP GAIN: Command Marquee still covers the entire region")
+let gainTool = ClipPointerContext(tool: .gain, isAudio: true, cmdHeld: true)
+check(ClipPointerRule.action(x: 45, y: 30, width: 100, height: 60, gainTool, pointer: true) == .gain,
+      "R CLIP GAIN: Command Gain still adjusts the clip directly")
 // A selected clip at the song start or cut by the viewport still has a reachable fader.
 check(ClipGainSlider.left(clipStart: 0, clipEnd: 100, viewport: 300) == 0, "first beat")
 check(ClipGainSlider.left(clipStart: -700, clipEnd: 6, viewport: 300) == 0, "partially visible clip")
@@ -92,13 +133,17 @@ rule 'grep -q "gainDecibels: gain, fadeIn: fadeIn, fadeOut: fadeOut" "$app/Model
 rule 'grep -q "static let gainRange: ClosedRange<Double> = -48...24" "$app/Model/AudioClipEdits.swift" && grep -q "static let range: ClosedRange<Double> = -48...24" "$app/Model/ClipGain.swift"' "the clip menu and the slider must share one range"
 rule '! grep -hi "badge" "$region" "$app/Model/ClipGain.swift" "$app/Model/CursorRules.swift" | grep -qv OfflineClipBadge' "no clip may carry a gain badge"
 rule 'grep -q "ClipGainSlider.left(clipStart:" "$region" && grep -q "gainSliderLayer(height: h)" "$region"' "the fader must be inside the visible workspace"
-rule 'grep -q "ClipGainSlider.shown(tool: session.activeTool(.tracks)" "$region"' "the slider shows only with the Clip Gain tool on a selected audio clip"
+rule 'grep -q "ClipGainSlider.tracksShown(tool: session.activeTool(.tracks), cmdHeld: session.cmdHeld" "$region" && grep -q "if showsGainSlider" "$region"' "the arrangement slider only mounts for a Command secondary or an already-captured gain drag"
+rule 'grep -q "if inGainZone && session.cmdHeld && session.activeTool(.tracks) == .marquee" "$region" && grep -q "gainRevealed = held && gainHoverZone" "$region"' "ordinary hover cannot latch the slider; Command down works without moving the pointer"
+rule 'grep -q "allowsHitTesting(allowsGainSliderStart || sliderDragActive)" "$region" && grep -A1 -F "allowsHitTesting(allowsGainSliderStart || sliderDragActive)" "$region" | grep -q "transition(.identity)"' "no transparent/fading hit target may block a normal left trim"
+rule 'grep -q "window != .tracks || session.cmdHeld" "$slider" && grep -q "guard canBeginAdjustment else" "$slider"' "new adjustment events require Command in Tracks"
+rule 'grep -q "onDragActive(true)" "$slider" && grep -q "step(g, commit: true)" "$slider" && grep -q "onDragActive(false)" "$slider" && grep -q "session.cancelLiveEdit()" "$slider"' "captured slider commits once or cancels, even if Command goes up first"
 rule 'grep -q "toggleClipGainTool(in: .tracks)" "$app/UI/TracksAreaView.swift" && grep -q "toggleClipGainTool(in: .audioEditor)" "$app/Editors/AudioEditorView.swift"' "touch must activate gain directly in either editor"
 rule 'grep -q "session.setClipGain(o, delta: d, anchor: region.id, commit: commit)" "$slider" && grep -q "gate.admit(g.startLocation)" "$slider"' "the slider sets the gain, only from a real press"
 rule 'grep -q "case .gain:" "$region" && grep -q "session.setClipGain(gainOrigins" "$region"' "the Clip Gain tool's drag on a clip must set its gain"
 rule 'grep -q "let gain = ClipGain.linear(region.gainDecibels)" "$region"' "the Tracks waveform must be drawn at the clip's gain"
 rule 'grep -q "session.project.track(track.id)?.region(initialRegion.id) ?? initialRegion" "$region"' "a drag tick must draw the clip's current gain and trim geometry"
-rule 'grep -q "region.kind == .audio && (dragMode == .gain ||" "$region"' "a direct Clip Gain drag must keep its fader visible"
+rule 'grep -q "gainStartedWithCmd = session.cmdHeld" "$region" && grep -q "gainSliderVisible(dragging: sliderDragActive || gainStartedWithCmd)" "$region" && [ $(grep -c "gainStartedWithCmd = false" "$region") -ge 3 ]' "Command-started gain drags keep the fader through commit or cancellation; touch gain does not open it by default"
 rule 'grep -q "level: Float(gain)" "$app/Editors/AudioEditorView.swift"' "the audio editor's clip marks must follow the gain"
 rule '[ $(grep -c "EditTool.gain.symbol" "$app/UI/TracksAreaView.swift") -eq 1 ]' "the Tracks toolbar must carry the Clip Gain key"
 rule '! grep -q "EditTool.paint" "$app/UI/TracksAreaView.swift"' "Clip Gain must replace the Tracks area's Paint key"
