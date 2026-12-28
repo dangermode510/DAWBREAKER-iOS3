@@ -117,7 +117,16 @@ enum TimelineSelfTest {
                   && MeterPace.every(clockHz: 30, scrolling: true) == 1,
                   "R METER PACE: 120 Hz clock shows meters every 2nd tick (4th while scrolling); 60 Hz every tick (2nd while scrolling)")
             check(!MeterPace.slows(.mixer) && !MeterPace.slows(nil) && MeterPace.slows(.tracks) && MeterPace.slows(.windows),
-                  "R METER PACE: the mixer's meters keep the full pace while the mixer scrolls; other scrolls and window moves slow them")
+                  "R METER PACE: the mixer's meters keep the full pace on smooth mixer scrolling; other scrolls and window moves slow them")
+            var pressure = MixerScrollPressure()
+            pressure.observe(moving: .mixer, now: 10, gap: 1.0 / 60, frameSeconds: 1.0 / 120)
+            check(!pressure.active(moving: .mixer, now: 10), "R MIXER PRESSURE: ordinary scrolling retains full-rate meters")
+            pressure.observe(moving: .mixer, now: 10.1, gap: 0.078, frameSeconds: 1.0 / 120)
+            check(pressure.active(moving: .mixer, now: 10.2)
+                  && MeterPace.slows(.mixer, mixerUnderPressure: pressure.active(moving: .mixer, now: 10.2))
+                  && !pressure.active(moving: nil, now: 10.2)
+                  && !pressure.active(moving: .mixer, now: 10.5),
+                  "R MIXER PRESSURE: real stall temporarily reduces meter redraws, preserves rest and recovers")
             var spread = true, each = true
             for every in 1...4 {
                 var perFrame = [Int](repeating: 0, count: every)

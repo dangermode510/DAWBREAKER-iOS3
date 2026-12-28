@@ -63,13 +63,17 @@ final class DisplayClock: ObservableObject {
     let frameWatch = FrameWatchBox()
     var transport: TransportTelemetry { engine.publishedTransport }
     var health: EngineHealth { engineHealth.health }
-    var renderDrops: Int { engineHealth.renderDrops }
+    var renderDrops: Int { engineHealth.renderDrops + pendingRenderDrops }
     var reducedRate: Bool { engineHealth.reducedRate }
 
     private let engine: AudioEngine
     private var link: CADisplayLink?
     private var lastTick: CFTimeInterval = 0
     private var lateTicks = 0
+    private var mixerScrollPressure = MixerScrollPressure()
+    // Display health is diagnostic; count every late tick, publish their sum with the existing
+    // one-second health cadence rather than triggering a global observable update during a stall.
+    private var pendingRenderDrops = 0
     private var channelMeters: [UUID: ChannelMeter] = [:]
     private var moduleMeters: [UUID: ModuleMeter] = [:]
     /// Meter pace (MeterPace): the tick count, and the next meter's turn.
@@ -143,7 +147,17 @@ final class DisplayClock: ObservableObject {
         link?.invalidate()
         link = nil
         isTicking = false
+        flushRenderDrops()
         FreezeWatch.shared.pause()
+    }
+
+    /// Count every event immediately in the plain diagnostic read, but publish to the
+    /// observed health box only at a health tick or clock stop.
+    private func flushRenderDrops() {
+        guard pendingRenderDrops > 0 else { return }
+        let dropped = pendingRenderDrops
+        pendingRenderDrops = 0
+        engineHealth.renderDrops += dropped
     }
 
     /// Something visible wants fresh numbers (a meter appeared, a drawer opened).
@@ -180,9 +194,10 @@ final class DisplayClock: ObservableObject {
         if let area = moving, !idling, lastTick != 0 {
             frameWatch.tally.add(area, gap: now - lastTick, frameSeconds: pace,
                                  kind: area == .windows ? ScrollMotion.animatingKind : "")
+            mixerScrollPressure.observe(moving: area, now: now, gap: now - lastTick, frameSeconds: pace)
         }
         if !idling, lastTick != 0, now - lastTick > expected * 1.8 {
-            engineHealth.renderDrops += 1
+            pendingRenderDrops += 1
             lateTicks += 1
         } else if lateTicks > 0 {
             lateTicks -= 1
@@ -210,12 +225,13 @@ final class DisplayClock: ObservableObject {
             engine.ensureRunning()
         }
         var anyActive = false
-        // Meters are shown at the meter pace (60 a second, 30 while a scroll other than the
-        // mixer's moves), each on its own turn, so a scroll keeps every frame while music plays
+        // Meters are shown at the meter pace (60 a second, 30 while other areas move or the
+        // mixer is temporarily under real presentation pressure), each on its own turn
         // (MeterPace).
         frame &+= 1
         let clockHz = Int(reducedRate ? Self.screenHz / 2 : Self.screenHz)
-        let every = idling ? 1 : MeterPace.every(clockHz: clockHz, scrolling: MeterPace.slows(moving))
+        let underPressure = mixerScrollPressure.active(moving: moving, now: now)
+        let every = idling ? 1 : MeterPace.every(clockHz: clockHz, scrolling: MeterPace.slows(moving, mixerUnderPressure: underPressure))
         // Lag Finder's Meters switch holds every meter still (to see whether the lag goes with them).
         if UIApplication.shared.applicationState == .active {
             FaceRefresh.automation.tick(at: now, interval: 1.0 / 15)
@@ -269,6 +285,7 @@ final class DisplayClock: ObservableObject {
         if healthCountdown <= 0 {
             healthCountdown = Int(Self.screenHz)        // about once a second
             engine.refreshHealth()
+            flushRenderDrops()
             engine.drainRetired()
             if engine.health != engineHealth.health { engineHealth.health = engine.health }
             frameWatch.publish()

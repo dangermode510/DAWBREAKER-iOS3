@@ -279,10 +279,30 @@ enum MeterPace {
         now - lastMove < scrollQuietSeconds && now >= lastMove
     }
 
-    /// Whether what is moving slows the meters. The mixer doesn't: only the strips on screen
-    /// have live meters there (MixerScrollPlan) and a scroll redraws no strip, so its meters
-    /// keep the full pace while it scrolls.
-    static func slows(_ moving: FrameArea?) -> Bool { moving != nil && moving != .mixer }
+    /// Smooth mixer scrolling keeps the full meter pace; a real stall signals temporary
+    /// presentation pressure. Other moving areas keep their existing slower cadence.
+    static func slows(_ moving: FrameArea?, mixerUnderPressure: Bool = false) -> Bool {
+        moving != nil && (moving != .mixer || mixerUnderPressure)
+    }
+}
+
+/// A stalled mixer gesture temporarily lowers ONLY presentation cadence. Peak/ballistics
+/// and audio scheduling are still updated every tick. Keep FrameTally's original live
+/// stall assertion intact; this policy is a recovery response, not a hidden counter.
+struct MixerScrollPressure {
+    static let recoverySeconds = 0.35
+    private(set) var expiresAt: Double = -1
+
+    mutating func observe(moving: FrameArea?, now: Double, gap: Double, frameSeconds: Double) {
+        guard moving == .mixer, now.isFinite, gap.isFinite, frameSeconds.isFinite, frameSeconds > 0 else { return }
+        if gap > max(FrameTally.stallMs / 1000, frameSeconds * 1.5) {
+            expiresAt = now + Self.recoverySeconds
+        }
+    }
+
+    func active(moving: FrameArea?, now: Double) -> Bool {
+        moving == .mixer && now.isFinite && now >= 0 && now < expiresAt
+    }
 }
 
 /// How often the song-position readouts people read (the LCD's bar/beat and time) redraw while

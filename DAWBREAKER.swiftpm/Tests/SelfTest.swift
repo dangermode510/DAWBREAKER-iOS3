@@ -1703,10 +1703,12 @@ enum SelfTest {
               "R TOOLS: a three-slice pie must split the circle in thirds")
         let pc = ToolPieGeometry.centre(for: CGPoint(x: 3, y: 2000), in: CGSize(width: 1000, height: 700))
         check(pc.x == ToolPieGeometry.outerRadius + 6 && pc.y == 700 - ToolPieGeometry.outerRadius - 6, "R TOOLS: the pie must stay on screen")
-        check(Session.ToolBubble(window: .tracks, point: .zero, touch: false).tools == [.pointer, .pencil, .gain, .scissors, .fade, .eraser]
+        check(Session.ToolBubble(window: .tracks, point: .zero, touch: false).tools == [.marquee, .pencil, .gain, .scissors, .fade, .eraser]
+              && Session.ToolBubble(window: .tracks, point: .zero, touch: true).tools == [.pointer, .marquee, .pencil, .gain, .scissors, .fade, .eraser]
               && Session.ToolBubble(window: .pianoRoll, point: .zero, touch: true).tools == [.pointer, .pencil, .paint, .scissors, .eraser, .stamp]
+              && Session.ToolBubble(window: .pianoRoll, point: .zero, touch: false).tools == [.pointer, .pencil, .paint, .scissors, .eraser, .stamp]
               && Session.ToolBubble(window: .audioEditor, point: .zero, touch: false).tools == [.pointer, .scissors, .fade, .gain, .loop, .stretch, .copy, .eraser],
-              "R TOOLS: the pie must show each window's tools, Pointer first (Stamp Chord in the piano roll only)")
+              "R TOOLS: Tracks secondary pie begins Marquee; primary keeps Pointer; each editor retains its own tools (Stamp Chord in piano roll only)")
         // Stamp Chord (2026-11-04): CPTP's chord list, rooted on the tapped row.
         let stampNames = StampChord.groups.flatMap { $0.chords.map(\.name) }
         check(StampChord.groups.count == 7 && stampNames.count == 41 && Set(stampNames).count == 41
@@ -3353,13 +3355,15 @@ enum SelfTest {
             for ppb in [2.0, 5, 8, 16, 30, 60, 120, 240, 480, 2000] { s.pointsPerBeat = ppb; readouts.append(s.arrangementSnapReadout) }
             let bpb = s.beatsPerBar
             if bpb == 4 {
-                check(readouts == ["Bar", "Bar", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64", "1/128", "1/128 beat"],
+                check(readouts == ["Line Bar", "Line Bar", "Line 1/2", "Line 1/4", "Line 1/8", "Line 1/16", "Line 1/32", "Line 1/64", "Line 1/128", "Line 1/128 beat"],
                       "R SNAP ZOOM: the Snap readout must follow the zoom (got \(readouts))")
             }
             s.pointsPerBeat = 2
             check(s.arrangementSnapBeats == bpb && s.snapBeat(bpb * 1.4) == bpb, "R SNAP ZOOM: zoomed right out, Line snap must stop at one bar")
             s.pointsPerBeat = 60
             check(abs(s.snapBeat(2.3) - 2.25) < 1e-9, "R SNAP ZOOM: zoomed in, a move must land on the finer snap")
+            s.arrangeSnap = .cell
+            check(s.arrangementSnapReadout == "Cell 1/16", "R SNAP ZOOM: Cell and Line identify their distinct mode while following the same grid")
             s.arrangeSnap = .beat
             check(s.arrangementSnapReadout == "Beat" && s.arrangementSnapBeats == 1, "R SNAP ZOOM: a fixed snap must keep its value whatever the zoom")
             s.arrangeSnap = snapWas; s.pointsPerBeat = ppbWas
