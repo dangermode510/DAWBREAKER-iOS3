@@ -67,7 +67,7 @@ for d in modules {
         let entries = SoundLock.signals.map { sig -> String in
             let p = d.make()
             p.prepare(sampleRate: SoundLock.rate, maximumFrames: SoundLock.maxBlock)
-            for spec in d.parameters where !ModuleReverbReturn.isExtra(spec) { p.setParameter(spec.id, value: SoundLock.value(spec, setting.travel)) }
+            for spec in d.parameters { p.setParameter(spec.id, value: SoundLock.value(spec, setting.travel)) }
             p.reset()
             return SoundLock.effect(sig) { l,r,n in p.process(StereoBlock(left:l,right:r,frames:n)) }
         }

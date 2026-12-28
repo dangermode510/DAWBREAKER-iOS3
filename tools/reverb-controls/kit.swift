@@ -128,8 +128,7 @@ clock.tempo=120
 AudioRandom.fixedSeed=0x5_70C
 for (name,ix,make) in [("HALO",Halo.ix,{ HaloDSP() as KitEffectDSP }),("AFTERLIFE",Afterlife.ix,{ AfterlifeDSP() as KitEffectDSP })] {
     for setting in SoundLock.settings {
-        let extras:Set<String> = ["sync","duck","duckThreshold","duckRelease","wetLow","wetHigh"]
-        let values = ix.params.map { spec in extras.contains(String(spec.spec.id.rawValue.split(separator:".").last!)) ? spec.spec.defaultValue : SoundLock.value(spec.spec,setting.travel) }
+        let values = ix.params.map { SoundLock.value($0.spec, setting.travel) }
         let entries = SoundLock.signals.map { sig -> String in
             let dsp=make()
             let proc=KitEffectProcessor(typeID:"soundlock",index:ix,dsp:dsp,mailbox:KitMailbox(values:values))
