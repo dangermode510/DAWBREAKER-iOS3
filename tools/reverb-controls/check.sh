@@ -5,14 +5,15 @@ app="$here/../../DAWBREAKER.swiftpm"
 export SWIFTC=${SWIFTC:-swiftc}
 work=$(mktemp -d)
 root="$work"
+failed=0
 trap 'rm -rf "$root"' EXIT
 mkdir -p "$work/modules" "$work/kit"
 cat "$here/../soundlock/lock.swift" "$here/../soundlock/lock_params.swift" "$here/modules.swift" > "$work/modules-main.swift"
 KT_MAIN="$work/modules-main.swift" sh "$here/../knobtaper/build_modules.sh" "$work/modules"
-if "$work/modules/modules" > "$work/modules.log"; then cat "$work/modules.log"; else cat "$work/modules.log"; exit 1; fi
+if "$work/modules/modules" > "$work/modules.log"; then cat "$work/modules.log"; else cat "$work/modules.log"; failed=1; fi
 grep "^LOCK" "$work/modules.log" | sort > "$work/modules.actual"
 grep -E "danger\.(ambience|converoom|direct|gatedreverb|hallreverb|inverse|roomreverb|space|plate|spring|digireverb|springreverb|studio|irroom)\]" "$here/../soundlock/reference/modules.txt" | sort > "$work/modules.expected"
-diff -u "$work/modules.expected" "$work/modules.actual"
+diff -u "$work/modules.expected" "$work/modules.actual" || failed=1
 cd "$work/kit"
 export DAW_SWIFTC="$SWIFTC"
 swiftc="$here/../native/swiftc"
@@ -29,7 +30,8 @@ cat "$here/../soundlock/lock.swift" "$here/../soundlock/lock_params.swift" "$her
 "$swiftc" -O -wmo -swift-version 5 -module-name ReverbCheck -o "$work/check" "$work/stubs.swift" "$work/rack.swift" "$work/main.swift" \
     "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
     "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PitchCorrection.swift" "$work/Scales.swift" "$app/Engine/VectorOps.swift" "$app"/Engine/Kit/*.swift "$app/Engine/NoteName.swift" "$app/Engine/ImmersiveLoudnessMeter.swift"
-if "$work/check" > "$work/kit.log"; then cat "$work/kit.log"; else cat "$work/kit.log"; exit 1; fi
+if "$work/check" > "$work/kit.log"; then cat "$work/kit.log"; else cat "$work/kit.log"; failed=1; fi
 grep "^LOCK" "$work/kit.log" | sort > "$work/kit.actual"
 grep -E "kit/(HALO|AFTERLIFE)[[:space:]]" "$here/../soundlock/reference/stock.txt" | sort > "$work/kit.expected"
-diff -u "$work/kit.expected" "$work/kit.actual"
+diff -u "$work/kit.expected" "$work/kit.actual" || failed=1
+exit "$failed"

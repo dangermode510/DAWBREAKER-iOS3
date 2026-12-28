@@ -20,7 +20,9 @@ func exercise(_ name: String, _ p: AudioProcessor, sync: ParameterID) {
     let begin=Date()
     for block in 0..<700 {
         l.update(repeating:0,count:frames);r.update(repeating:0,count:frames)
-        if block==0 { l[0]=0.5;r[0]=0.5 }
+        if name=="GATED REVERB" && block<5 {
+            for i in 0..<frames { let x=0.5*cosf(Float(block*frames+i)*0.05);l[i]=x;r[i]=x }
+        } else if block==0 { l[0]=0.5;r[0]=0.5 }
         slot.process(StereoBlock(left:l,right:r,frames:frames))
         if block==0 { first=l[0] }
         if block*frames > Int(rate*2.2) { for i in 0..<frames { late=max(late,abs(l[i]),abs(r[i])) } }
