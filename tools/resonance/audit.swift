@@ -193,5 +193,41 @@ do {
     let pct = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e9 / 10 * 100
     line(pct < 2, String(format: "CPU with 16 resonators and TRANSIENTS: %.2f %% of one core (< 2)", pct))
 }
+// Voice-count transitions: a disabled resonator must never freeze an old tail
+// or a meter. Exercise both SIMD banks across callback sizes and sample rates.
+do {
+    for rate in [44_100.0, 48_000.0, 96_000.0] {
+        for block in [16, 256] {
+            for (before, after) in [(16, 8), (9, 8), (8, 4), (16, 12)] {
+                let dsp = ResonanceDSP()
+                dsp.prepare(sampleRate: rate, maximumFrames: block)
+                var set = wet
+                set["rs.mode"] = 2; set["rs.decay"] = 0.2
+                set["rs.damp"] = 0; set["rs.width"] = 0
+                set["rs.voices"] = Double(before)
+                let hz = Resonance.hz(48 + 12 * log2(Double(before)))
+                _ = run(set, seconds: 0.1, rate: rate, block: block, dsp: dsp, input: sine(hz, 0.1, rate: rate))
+                func meter() -> [Float] {
+                    var m = [Float](repeating: 0, count: 32)
+                    m.withUnsafeMutableBufferPointer { dsp.meter($0.baseAddress!) }
+                    return m
+                }
+                let active = meter()[before - 1]
+                set["rs.voices"] = Double(after)
+                let zero: (Int) -> (Float, Float) = { _ in (0, 0) }
+                _ = run(set, seconds: Double(block) / rate, rate: rate, block: block, dsp: dsp, input: zero)
+                let cleared = meter()
+                let hidden = (after..<before).allSatisfy { cleared[$0] == 0 && cleared[16 + $0] == 0 }
+                _ = run(set, seconds: 2, rate: rate, block: block, dsp: dsp, input: zero)
+                set["rs.voices"] = Double(before)
+                let (l, r) = run(set, seconds: 0.1, rate: rate, block: block, dsp: dsp, input: zero)
+                let peak = max(l.map(abs).max() ?? 0, r.map(abs).max() ?? 0)
+                line(active > 1e-6 && hidden && peak < 1e-6,
+                     String(format: "%.0f Hz/%d fr: %d→%d→%d voices, removed meters clear, no stale tail (active %.3g, peak %.3g)",
+                            rate, block, before, after, before, active, peak))
+            }
+        }
+    }
+}
 print(failures == 0 ? "RESONANCE: all lines pass" : "RESONANCE: \(failures) line(s) fail")
 exit(failures == 0 ? 0 : 1)
