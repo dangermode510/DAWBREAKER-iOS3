@@ -165,6 +165,86 @@ extension ParameterSpec {
 }
 
 
+/// Predelay memory has two independent horizons. The small, fully resident ring
+/// retains the module's original free-time range. The extra musical history is
+/// reserved once on prepare (the same demand-zero storage used by IR ROOM), and
+/// is only written when a selected or crossfading tap actually needs it.
+/// Enabling a longer time starts an empty additional history, rather than
+/// retaining seconds of inaudible Free-mode audio forever. The existing tap's
+/// 5 ms fade still preserves the currently audible return. No clearing,
+/// allocation, mapping or resizing happens when a parameter moves.
+final class ReverbPreDelay {
+    private let short = DelayLine()
+    private var history: UnsafeMutablePointer<Float>?
+    private var historyCapacity = 0, write = 0, valid = 0
+    private var extended = false
+    deinit { if let history { LazyZeroFloats.free(history, historyCapacity) } }
+
+    func prepare(freeSeconds: Double, sampleRate: Double) {
+        short.prepare(maxSeconds: freeSeconds, sampleRate: sampleRate)
+        if let history { LazyZeroFloats.free(history, historyCapacity) }
+        historyCapacity = Int((ReverbTiming.maxSeconds + 0.01) * sampleRate) + 4
+        history = LazyZeroFloats.allocate(historyCapacity)
+        reset()
+    }
+
+    func reset() {
+        short.reset()
+        write = 0; valid = 0; extended = false
+    }
+
+    /// Called on the block boundary after setting the tap. Include both sides
+    /// of a running fade and its queued target: the tap may start its next
+    /// transition within this block.
+    @inline(__always) func use(_ tap: CrossfadeTap) {
+        let longest = max(tap.delay, tap.target, tap.mix < 1 ? tap.from : 1)
+        let needed = longest > Float(short.capacity - 2)
+        if extended != needed {
+            extended = needed
+            // No old take, transport position, or earlier sync activation can
+            // leak from the extended ring: invalid age reads return silence.
+            write = 0; valid = 0
+        }
+    }
+
+    @inline(__always) func push(_ x: Float) {
+        short.push(x)
+        if extended, let history {
+            history[write] = x
+            write += 1; if write >= historyCapacity { write = 0 }
+            if valid < historyCapacity { valid += 1 }
+        }
+    }
+
+    @inline(__always) func read(_ delay: Float) -> Float {
+        if delay <= Float(short.capacity - 2) { return short.read(delay) }
+        guard let history, extended else { return 0 }
+        let d = max(1, min(delay, Float(historyCapacity - 2)))
+        let i = Int(d), frac = d - Float(i)
+        var i0 = write - i
+        if i0 < 0 { i0 += historyCapacity }
+        var i1 = i0 - 1
+        if i1 < 0 { i1 += historyCapacity }
+        // The backing may have data from an earlier activation; read only the
+        // valid age interval, including the second interpolation sample.
+        let a: Float = i <= valid ? history[i0] : 0
+        let b: Float = i < valid ? history[i1] : 0
+        return a + (b - a) * frac
+    }
+}
+
+extension DAWCrossfadeTap {
+    /// Same interpolation and fade law as the regular DelayLine tap.
+    @inline(__always) mutating func read(_ line: ReverbPreDelay, sampleRate: Double) -> Float {
+        guard mix < 1 else { return line.read(delay) }
+        let a = line.read(from), b = line.read(delay)
+        let m = mix
+        mix = min(1, mix + increment)
+        if mix >= 1 && abs(target - delay) >= 0.5 { set(target, sampleRate: sampleRate) }
+        return a + (b - a) * m
+    }
+}
+
 /// Shared user controls for physical reverb modules. Every value has its own stable parameter
 /// ID; the original descriptor prefix and indices stay untouched. Existing wet EQ is reused.
 /// Direct/spring and room modules without a single complete input pre-delay sync the entire wet
@@ -177,7 +257,7 @@ final class ModuleReverbReturn {
     private var duck = ReverbDucking()
     private var eq = ReverbWetEQ()
     private var depth: Float = 0
-    private let l = DelayLine(), r = DelayLine()
+    private let l = ReverbPreDelay(), r = ReverbPreDelay()
     private var tapL = CrossfadeTap(), tapR = CrossfadeTap()
     private var rate: Double = 48_000
     private weak var clock: HostClockBox?
@@ -209,7 +289,7 @@ final class ModuleReverbReturn {
     }
     func prepare(sampleRate: Double) {
         rate = sampleRate; clock = ModuleClock.host; _ = ReverbTiming.beats.count
-        if delayWet { l.prepare(maxSeconds: ReverbTiming.maxSeconds + 0.01, sampleRate: rate); r.prepare(maxSeconds: ReverbTiming.maxSeconds + 0.01, sampleRate: rate) }
+        if delayWet { l.prepare(freeSeconds: 0, sampleRate: rate); r.prepare(freeSeconds: 0, sampleRate: rate) }
         reset()
     }
     func reset() {
@@ -219,7 +299,10 @@ final class ModuleReverbReturn {
     func configure(_ module: ModuleBase) {
         division = module.step(syncIndex)
         seconds = ReverbTiming.seconds(division, tempo: clock?.tempo ?? ModuleClock.tempo)
-        if delayWet { tapL.set(Float(seconds * rate) + 1, sampleRate: rate); tapR.set(Float(seconds * rate) + 1, sampleRate: rate) }
+        if delayWet {
+            tapL.set(Float(seconds * rate) + 1, sampleRate: rate); tapR.set(Float(seconds * rate) + 1, sampleRate: rate)
+            l.use(tapL); r.use(tapR)
+        }
         depth = module.p(duckIndex)
         duck.configure(depthDB: depth, thresholdDB: module.p(thresholdIndex), releaseMS: module.p(releaseIndex), sampleRate: rate)
         eq.configure(low: lowIndex.map { Double(module.p($0)) }, high: highIndex.map { Double(module.p($0)) }, rate: rate)
