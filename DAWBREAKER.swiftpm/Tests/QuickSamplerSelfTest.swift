@@ -357,6 +357,47 @@ extension SelfTest {
                           "R Q-SAMPLER: mapped note selects its Hot Cue and note-off releases it")
                 }
             }
+            // Real prepared-link adoption, using synthetic local PCM only.
+            if let qs {
+                let previousHost = QuickSamplerHost.engine
+                QuickSamplerHost.engine = s.engine
+                defer { QuickSamplerHost.engine = previousHost }
+                let file = "QuickSampler-Link-\(UUID().uuidString).wav"
+                let path = QuickSamplerHost.fileURL(file)
+                let sourceRate = 44_100.0
+                let left = (0..<44_100).map { Float(0.4 * sin(2 * Double.pi * 220 * Double($0) / sourceRate)) }
+                let right = (0..<44_100).map { Float(0.2 * sin(2 * Double.pi * 440 * Double($0) / sourceRate)) }
+                try? QuickSamplerInstance.writeWAV(left: left, right: right, rate: sourceRate, to: path)
+                let base = qs.patch, revision = qs.linkImportRevision, rate = qs.currentSampleRate
+                check(QuickSamplerInstance.prepareLinkedSample(fileName: "Missing.wav", name: "Missing", base: base, rate: rate) == nil && qs.patch == base,
+                      "R QS LINK: a missing original never changes the playing patch")
+                check(QuickSamplerInstance.prepareLinkedSample(fileName: file, name: "Cancelled", base: base, rate: rate, cancelled: { true }) == nil,
+                      "R QS LINK: cancelled preparation cannot allocate or commit a sample")
+                if let prepared = QuickSamplerInstance.prepareLinkedSample(fileName: file, name: "Native Stereo", base: base, rate: rate) {
+                    check(!qs.commitLinkedSample(prepared, base: base, revision: revision, projectID: UUID(), rate: rate) && qs.patch == base,
+                          "R QS LINK: a result from another project cannot replace this sampler")
+                    check(!qs.commitLinkedSample(prepared, base: base, revision: revision - 1, projectID: s.project.id, rate: rate) && qs.patch == base,
+                          "R QS LINK: a stale source revision cannot replace this sampler")
+                    check(qs.commitLinkedSample(prepared, base: base, revision: revision, projectID: s.project.id, rate: rate),
+                          "R QS LINK: a complete prepared link commits through the actual sampler instance")
+                    let saved = QuickSamplerStock.patch(from: s.project.track(id)?.instrument?.auState)
+                    check(saved.sampleFile == file && saved.mode == .slice && !saved.slices.isEmpty,
+                          "R QS LINK: source and slice keys reach the persisted project state")
+                    check(qs.sample === prepared.buffer && prepared.buffer.wave.stereo && abs(Double(prepared.buffer.frames) - rate) < 128,
+                          "R QS LINK: the native-rate source becomes a complete stereo waveform of the same duration")
+                    if abs(rate - 48_000) < 1, let actual = qs.sample {
+                        let sample = qsRender(qs.patch, buffer: actual, slices: qs.patch.slices.map { Int($0 * Double(actual.frames)) },
+                                              notes: [(0, qs.patch.sliceStartKey)], frames: 4096)
+                        check(qsRMS(sample[256..<2048]) > 0.02, "R QS LINK: imported sample is audible on its first slice")
+                    }
+                    s.undo()
+                    check(qs.patch.sampleFile == base.sampleFile, "R QS LINK: one Undo restores the previous source")
+                    s.redo()
+                    check(qs.patch.sampleFile == file && QuickSamplerStock.patch(from: s.project.track(id)?.instrument?.auState).sampleFile == file,
+                          "R QS LINK: Redo recalls the same saved local source")
+                    s.undo()
+                } else { check(false, "R QS LINK: valid synthetic stereo media could not be prepared") }
+            }
             qs?.update("Cutoff", { QSAuto.cutoff.spec.formatted($0.cutoff) }) { $0.filterOn = true; $0.cutoff = 500 }
             check(QuickSamplerStock.patch(from: s.project.track(id)?.instrument?.auState).cutoff == 500,
                   "R Q-SAMPLER: a face edit must reach the project (saved, undoable)")
