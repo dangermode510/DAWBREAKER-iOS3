@@ -49,7 +49,10 @@ extension Session {
     func liveChordOff(_ pitches: [Int]) {
         if !engine.midiInput.pushChord(pitches, velocity: 0, on: false) {
             // Under queue pressure, fall back to the ordinary release path.
-            for pitch in pitches { liveNoteOff(pitch) }
+            for pitch in pitches {
+                engine.midiInput.push(status: 0x80, data1: UInt8(clamping: pitch), data2: 0,
+                                      port: MIDIPortIDs.chordSurface)
+            }
         }
     }
 

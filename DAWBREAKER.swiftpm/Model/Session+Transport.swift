@@ -137,6 +137,7 @@ extension Session {
     }
 
     func stop() {
+        nitrousPerformance.cancelForStop(session: self)
         if liveLAN?.routeTransport(playing: false, beat: playheadBeats) == true { return }
         marqueeInsertionBeat = nil
         engine.post(.stop)
