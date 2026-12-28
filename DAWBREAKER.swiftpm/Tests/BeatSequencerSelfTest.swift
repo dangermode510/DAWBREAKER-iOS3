@@ -363,19 +363,24 @@ import Foundation
         check(s.editorOpen && s.floatingSequencerID == nil, "R SEQ WINDOW: E on a lane must open the piano roll on its notes")
         s.editorOpen = false
         let g = BeatWindowGeometry.self
-        let keys = { (w: CGFloat) in BeatViewport(available: w - g.chromeWidth, scroll: 0) }
+        let keys = { (w: CGFloat) in g.keyViewport(windowWidth: w, inspectorShown: false) }
         check(g.defaultFrame(in: CGSize(width: 1366, height: 900)).width == g.twoBarWidth && keys(g.twoBarWidth).barsShown == 2
               && keys(g.fourBarWidth - 1).barsShown == 2 && keys(g.fourBarWidth).barsShown == 4 && keys(g.minimumSize.width).barsShown == 2,
               "R SEQ WINDOW: the window must open on 2 bars and show 4 bars once stretched")
         let wide = g.dragged(CGRect(x: 0, y: 0, width: g.twoBarWidth, height: 500), handle: .right, by: CGSize(width: 600, height: 0), in: CGSize(width: 1366, height: 900))
         let tiny = g.dragged(CGRect(x: 10, y: 10, width: 900, height: 500), handle: .corner, by: CGSize(width: -3000, height: -3000), in: CGSize(width: 1366, height: 900))
         check(keys(wide.width).barsShown == 4 && tiny.size == g.minimumSize, "R SEQ WINDOW: stretching shows 4 bars; shrinking stops at 2 bars of the smallest keys")
+        check(g.keyViewport(windowWidth: g.fourBarWidth, inspectorShown: true).barsShown == 2
+              && g.keyViewport(windowWidth: g.minimumSize.width, inspectorShown: true).barsShown == 2
+              && g.keyViewport(windowWidth: g.inspectorChromeWidth + BeatViewport.fourBarMinimum, inspectorShown: true).barsShown == 4,
+              "R SEQ WINDOW: visible inspector docks only where it fits, without stealing the compact grid")
         let keptFrame = s.sequencerDefaultFrame
         defer { s.sequencerDefaultFrame = keptFrame }
         s.setSequencerWindowFrame(main.id, CGRect(x: 40, y: 40, width: g.fourBarWidth, height: 500))
+        s.stepSeq.inspectorShown = true
         s.openSequencerWindow(main.id)
-        check(s.sequencerWindowFrame(main.id)?.width == g.twoBarWidth && s.sequencerWindowFrame(main.id)?.origin == CGPoint(x: 40, y: 40),
-              "R SEQ WINDOW: the window must open 2 bars wide every time, where it was left")
+        check(s.sequencerWindowFrame(main.id)?.width == g.twoBarWidth && s.sequencerWindowFrame(main.id)?.origin == CGPoint(x: 40, y: 40) && !s.stepSeq.inspectorShown,
+              "R SEQ WINDOW: opens two bars wide at last position, inspector closed until explicitly opened")
         // Its own track's window: a lane keeps it showing, another track puts it away, back again brings it back.
         s.select(kickID)
         let onLane = s.floatingSequencerID == main.id
