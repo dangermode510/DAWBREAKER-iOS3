@@ -52,8 +52,8 @@ struct FaderDock: View {
             }
         }
         .frame(maxHeight: .infinity)
-        // Match the arrangement toolbar, including the outer gutter in RootView.
-        .background(Hardware.arrangementChrome.opacity(0.42))
+        // Same single menu-glass body as Create New Track; the root supplies the rim.
+        .background(MenuGlass())
     }
 
     private struct DockBody: View {

@@ -1,0 +1,25 @@
+name: Centered New Track and frosted dock regression
+on:
+  push:
+    branches: [centered-new-track]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  presentation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - run: sh tools/newtrackpresentation/check.sh
+      - run: sh tools/newtrack/check.sh
+      - run: sh tools/motion/check.sh
+      - run: sh tools/theme/check.sh
+      - run: sh tools/shortcuts/check.sh
+      - run: sh tools/mixer/check.sh
+      - run: sh tools/frame/check.sh
+      - run: sh tools/uicalls/check.sh
+      - run: swiftc -frontend -parse DAWBREAKER.swiftpm/UI/{NewTrackPanel,RootView,KeyHost,Shortcuts,SpatialShell,AltMixer,FaderDock,QuickTrackView,EffectBrowserView}.swift

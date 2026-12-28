@@ -39,10 +39,9 @@ enum SpatialLook {
     /// lighter popover needs the most cover).
     static func contextMenuOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.84 : p.id == .graphite ? 0.95 : 0.90) }
     /// The one thin frost over the backdrop (2026-12-08): the canvas colour at this cover, painted
-    /// once by `ShellBackdrop`. The Library / Inspector card, the Fader window, the toolbar, the
-    /// ruler, the Tracks area, the mixer, the editors and the gutters add nothing of their own, so
-    /// they are one background (the Library's thin frost everywhere). Graphite's lighter canvas
-    /// needs a little more.
+    /// once by `ShellBackdrop`. The toolbar, ruler, tracks, Inspector and editor share it.
+    /// Library, Fader, Quick Track and Mixer each paint a single MenuGlass over the same
+    /// workspace; the gutters remain the shared canvas. Graphite needs a little more.
     static func veilOpacity(_ p: ColorPalette) -> Double { p.id == .graphite && !p.isLight ? 0.42 : 0.32 }
     /// A glass plate for text on the thin frost: a Library row, the search field.
     /// Held by PaletteSelfTest: white text on a row stays readable where the Library list starts,

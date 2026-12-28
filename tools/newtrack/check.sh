@@ -62,7 +62,7 @@ need UI/QuickTrackView.swift "case .midiEffect: return registry.midiEffects" "th
 need UI/QuickTrackView.swift "MidiEffectCatalog.all.map { (app: CarouselApp(midi:" "the MIDI FX menu lists Danger Audio's MIDI FX"
 need UI/QuickTrackView.swift "Rack.zone(for:" "the effect picker preserves slot compatibility"
 need UI/QuickTrackView.swift ".menuGlass()" "the plug-in menus are frosted glass"
-need UI/NewTrackPanel.swift ".menuGlass()" "Create New Track is frosted glass"
+need UI/NewTrackPanel.swift ".background(MenuGlass())" "Create New Track uses the same painted frosted glass"
 need UI/TrackRoutingMenu.swift ".menuGlass()" "the Output menu is frosted glass"
 need UI/QuickTrackView.swift "paletteScene(background: false)" "the plug-in menus must not paint a solid canvas behind their glass"
 need UI/FaderDock.swift "paletteScene(background: false)" "the Output menu must not paint a solid canvas behind its glass"

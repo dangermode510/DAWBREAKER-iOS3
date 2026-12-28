@@ -23,6 +23,7 @@ struct RootView: View {
     @EnvironmentObject var clock: DisplayClock
     @State private var showSettings = false
     @State private var showOpen = false
+    @State private var newTrackTrigger: UUID?
     /// The home-indicator inset keeps floating circles clear of the system gesture zone.
     @State private var homeInset: CGFloat = 0
     /// The window's own height (not the iPad's screen): under Stage Manager the window can be any
@@ -60,7 +61,7 @@ struct RootView: View {
         // Get Started (UI/GetStartedViews.swift): the ring around the step's part of the screen,
         // hidden while a modal card is up; starting the tour from Settings closes Settings.
         dialogs(GetStartedScope(guide: session.getStarted,
-                                covered: showSettings || showOpen || session.exportWindowOpen || session.immersiveWindowOpen || session.versionsWindowOpen
+                                covered: showSettings || showOpen || newTrackTrigger != nil || session.exportWindowOpen || session.immersiveWindowOpen || session.versionsWindowOpen
                                     || session.commandPaletteOpen || session.liveLANWindowOpen,
                                 onStart: { showSettings = false }) { workspace })
     }
@@ -105,10 +106,8 @@ struct RootView: View {
                 }
                 if session.faderDockOpen && full == nil {
                     FaderDock().frame(width: side.fader)
-                        // Retain the hardware card rim and spacing, but fill its surrounding
-                        // gutter with the same surface as the arrangement toolbar.
+                        // The window paints its MenuGlass body inside the unchanged card rim.
                         .sidePanelCard(gutter: [.leading, .trailing, .vertical])
-                        .background(Hardware.arrangementChrome)
                         .tourSpot(.faderPanel).transition(.panel(from: .leading))
                 }
                 // Center column: Tracks on top, then every open dock, each with its own drag bar.
@@ -174,6 +173,8 @@ struct RootView: View {
                                 dockBar(title: "MIXER", dock: .mixer, close: { session.mixerPaneOpen = false }, grabber: true, column: geo.size.height)
                                 AltMixerView().frame(height: full == .mixer ? fullHeight : (layout[.mixer] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
                             }
+                            // One fixed pane beneath both the drag bar and all scrolling strips.
+                            .background(MenuGlass())
                             // Mixer knobs and faders share the contextual cursor zones.
                             .keyFocusArea(.mixer)
                             // Its scrolls are its own: lanes beside it never take them.
@@ -282,11 +283,14 @@ struct RootView: View {
             }
             .motion(.menu, open: session.renderJob?.background == true)
         }
-        // Notices drop in from the top as one live pill (UI/NoticePill.swift); Learn MIDI keeps
-        // its line up while it listens (⌘L ends it).
+        // One passive in-app banner, clear of the transport and background export controls.
+        // Learn MIDI keeps its line up while it listens (⌘L ends it).
         .overlay(alignment: .top) {
-            NoticePillLayer(message: session.midiLearnOn ? (session.learnStatus.isEmpty ? nil : session.learnStatus) : session.transientMessage,
-                            exportChipShowing: session.renderJob?.background == true)
+            NoticePillLayer(message: NoticePillSpec.visibleMessage(transient: session.transientMessage,
+                                learning: session.midiLearnOn, learnStatus: session.learnStatus),
+                            exportChipShowing: session.renderJob?.background == true,
+                            learning: session.midiLearnOn, transportHeight: AltBarFit.barHeight,
+                            homeBottomInset: Double(homeInset))
                 .equatable()
         }
         // The tool pie: centred on the pointer when ⌥ is held or tapped, or where two fingers were held.
@@ -300,7 +304,7 @@ struct RootView: View {
             }
             .motion(.menu, open: session.toolBubble != nil)
         }
-        .background(ShortcutLayer(showSettings: $showSettings, showOpen: $showOpen))
+        .background(ShortcutLayer(showSettings: $showSettings, showOpen: $showOpen, newTrackTrigger: $newTrackTrigger))
         // The pointer takes the picked tool's shape (UI/ToolCursor.swift): a background view
         // that hooks the window's pointer, drawing nothing and taking no touches.
         .background(ToolCursorHost(session: session))
@@ -365,6 +369,16 @@ struct RootView: View {
             }
         }
         .motion(.modal, open: showSettings)
+        // Both Add Track keys resolve through one window-level, centered presentation.
+        .environment(\.newTrackTrigger, $newTrackTrigger)
+        .accessibilityHidden(newTrackTrigger != nil)
+        .onChange(of: showOpen) { if $0 { newTrackTrigger = nil } }
+        // A render hold must remain the only interactive surface, even if an asynchronous
+        // render begins while the picker is up. A background export leaves it available.
+        .onChange(of: session.renderJob?.background == false) { if $0 { newTrackTrigger = nil } }
+        .overlayPreferenceValue(NewTrackAnchorKey.self) { anchors in
+            NewTrackPresentation(trigger: $newTrackTrigger, anchors: anchors, homeBottomInset: homeInset)
+        }
     }
 
     private var automationMoveShown: Binding<Bool> {
