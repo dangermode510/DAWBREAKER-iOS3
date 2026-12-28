@@ -27,7 +27,7 @@ STAMP = os.path.join(here, "breakboss_sync.json")
 def git(*a):
     return subprocess.run(["git", "-C", repo, *a], capture_output=True, check=True, text=True).stdout
 
-commit = git("rev-parse", "--verify", (args[1] if len(args) > 1 else "origin/main") + "^{commit}").strip()
+commit = git("rev-parse", "--verify", "--end-of-options", (args[1] if len(args) > 1 else "origin/main") + "^{commit}").strip()
 date = git("show", "-s", "--format=%cI", commit).strip()
 
 subprocess.run([sys.executable, "-B", os.path.join(here, "build_kits.py"), repo, commit], check=True)

@@ -69,6 +69,9 @@ final class ProjectStore {
     /// (Model/ProjectVersions.swift).
     func save(_ project: Project) throws {
         let target = url(for: project)
+        guard InputPath.inside(documents, target.lastPathComponent, existing: false) == target else {
+            throw ImportLimits.Refused(reason: "INVALID SONG FILE")
+        }
         backUp(target, id: project.id)
         try write(project, to: target)
     }
@@ -79,6 +82,10 @@ final class ProjectStore {
     }
 
     func load(_ url: URL) throws -> Project {
+        if let why = ImportLimits.refusal(url, kind: .project, checkExtension: false) { throw ImportLimits.Refused(reason: why) }
+        guard (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink != true else {
+            throw ImportLimits.Refused(reason: "A SONG MUST BE A REGULAR FILE")
+        }
         let data = try Data(contentsOf: url)
         return try ProjectStore.migrate(try ProjectStore.decoder.decode(Project.self, from: data))
     }
@@ -132,7 +139,7 @@ final class ProjectStore {
         p.id = UUID()
         var n = 2
         var name = "\(p.name) \(n)"
-        while FileManager.default.fileExists(atPath: documents.appendingPathComponent("\(name).dawbreaker").path) { n += 1; name = "\(p.name) \(n)" }
+        while FileManager.default.fileExists(atPath: self.url(forName: name).path) { n += 1; name = "\(p.name) \(n)" }
         p.name = name
         try save(p)
         return self.url(for: p)
@@ -148,29 +155,107 @@ final class ProjectStore {
         var isFolder: ObjCBool = false
         if FileManager.default.fileExists(atPath: picked.path, isDirectory: &isFolder), isFolder.boolValue {
             let items = (try? FileManager.default.contentsOfDirectory(at: picked, includingPropertiesForKeys: nil)) ?? []
-            guard let song = items.first(where: { $0.pathExtension == "dawbreaker" }) else {
+            guard let song = items.first(where: { $0.pathExtension == "dawbreaker" && InputPath.inside(picked, $0.lastPathComponent) != nil }) else {
                 throw ImportLimits.Refused(reason: "NO SONG IN THIS FOLDER — PICK A PROJECT PACKAGE")
             }
             source = song
         }
         if let why = ImportLimits.refusal(source, kind: .project) { throw ImportLimits.Refused(reason: why) }
         var p = try load(source)
-        importPackageAudio(beside: source)
+        guard Set(p.allChannels.map(\.id)).count == p.allChannels.count else { throw ImportLimits.Refused(reason: "DUPLICATE CHANNEL ID") }
+        // An imported project has no authority over this device's existing audio, local
+        // bookmarks or project filenames. Its package media is copied to fresh names.
+        var references = p.audioClips.filter { !$0.isReferenced }.map(\.fileName)
+        for c in p.allChannels {
+            references += ProjectPackage.mediaNames(typeID: c.instrument?.source.internalTypeID, state: c.instrument?.auState)
+            for case let slot? in c.rack.slots {
+                references += ProjectPackage.mediaNames(typeID: slot.source.internalTypeID, state: slot.auState)
+            }
+            for case let slot? in c.midiRack.slots {
+                references += ProjectPackage.mediaNames(typeID: slot.source.internalTypeID, state: slot.auState)
+            }
+        }
+        let copied = importPackageAudio(beside: source, references: references)
+        var committed = false
+        defer {
+            if !committed {
+                for local in copied.values {
+                    if let url = InputPath.inside(audioFolder, local, media: true) { try? FileManager.default.removeItem(at: url) }
+                }
+            }
+        }
+        for i in p.audioClips.indices {
+            let old = p.audioClips[i].fileName
+            if !p.audioClips[i].isReferenced, let local = copied[old] {
+                p.audioClips[i].fileName = local
+                p.audioClips[i].source = nil
+            } else {
+                // Keep the original label for Relink; do not resolve foreign path/bookmark data.
+                let label = (old as NSString).lastPathComponent
+                p.audioClips[i].fileName = InputPath.mediaLeaf(label) ? label : "Offline.wav"
+                p.audioClips[i].source = ClipSource(path: p.audioClips[i].fileName)
+            }
+        }
+        let localName: (String) -> String = { name in copied[name] ?? "Offline-" + UUID().uuidString + ".wav" }
+        for id in p.allChannels.map(\.id) {
+            p.update(id) { c in
+                if var instrument = c.instrument {
+                    instrument.auState = ProjectPackage.rewriteMedia(typeID: instrument.source.internalTypeID, state: instrument.auState, map: localName)
+                    c.instrument = instrument
+                }
+                for i in c.midiRack.slots.indices {
+                    if var slot = c.midiRack.slots[i] {
+                        slot.auState = ProjectPackage.rewriteMedia(typeID: slot.source.internalTypeID, state: slot.auState, map: localName)
+                        c.midiRack.slots[i] = slot
+                    }
+                }
+                for i in c.rack.slots.indices {
+                    if var slot = c.rack.slots[i] {
+                        slot.auState = ProjectPackage.rewriteMedia(typeID: slot.source.internalTypeID, state: slot.auState, map: localName)
+                        // Impulses were never included in a project package; don't bind a foreign name locally.
+                        slot.impulseFile = nil; slot.impulseName = nil
+                        c.rack.slots[i] = slot
+                    }
+                }
+            }
+        }
         p.id = UUID()
-        try save(p)
-        return url(for: p)
+        let cleanName = ProjectRename.importName(p.name)
+        p.name = ProjectRename.firstFree(cleanName, takenStems: projectStems())
+        let target = url(for: p)
+        guard InputPath.inside(documents, target.lastPathComponent, existing: false) == target else {
+            throw ImportLimits.Refused(reason: "INVALID IMPORT DESTINATION")
+        }
+        // Publish only a complete new tape. moveItem refuses an existing destination even
+        // if another import created it between the name check and the atomic move.
+        let temporary = documents.appendingPathComponent("." + UUID().uuidString + ".dawbreaker")
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        try ProjectStore.encoder.encode(p).write(to: temporary, options: .atomic)
+        try FileManager.default.moveItem(at: temporary, to: target)
+        committed = true
+        return target
     }
 
     /// A song imported from a project package (Model/ProjectPackage.swift): the package's Audio
     /// folder's sounds are copied into this iPad's Audio folder, never over a file already there.
-    private func importPackageAudio(beside source: URL) {
+    private func importPackageAudio(beside source: URL, references: [String]) -> [String: String] {
         let pack = source.deletingLastPathComponent().appendingPathComponent(ProjectPackage.audioFolderName, isDirectory: true)
         let fm = FileManager.default
-        guard let names = try? fm.contentsOfDirectory(atPath: pack.path) else { return }
-        let existing = (try? fm.contentsOfDirectory(atPath: audioFolder.path)) ?? []
-        for name in ProjectPackage.filesToImport(package: names, existing: existing) {
-            try? fm.copyItem(at: pack.appendingPathComponent(name), to: audioFolder.appendingPathComponent(name))
+        guard pack.resolvingSymlinksInPath().standardizedFileURL != audioFolder.resolvingSymlinksInPath().standardizedFileURL,
+              let names = try? fm.contentsOfDirectory(atPath: pack.path) else { return [:] }
+        var result: [String: String] = [:]
+        var total: Int64 = 0
+        for name in ProjectPackage.namedFiles(available: names, references: references) {
+            guard result.count < 4096, let from = InputPath.inside(pack, name, media: true),
+                  ImportLimits.refusal(from, kind: .audio, checkExtension: false) == nil,
+                  let size = try? from.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0,
+                  total <= 8 * 1024 * ImportLimits.mebibyte - Int64(size) else { continue }
+            let local = UUID().uuidString + "." + from.pathExtension.lowercased()
+            guard let target = InputPath.inside(audioFolder, local, media: true, existing: false),
+                  !fm.fileExists(atPath: target.path) else { continue }
+            if (try? fm.copyItem(at: from, to: target)) != nil { result[name] = local; total += Int64(size) }
         }
+        return result
     }
 
     func modifiedDate(_ url: URL) -> Date? {
@@ -261,8 +346,10 @@ final class ProjectStore {
     private func readChains() -> [ChainPreset] {
         let items = (try? FileManager.default.contentsOfDirectory(at: chainsFolder, includingPropertiesForKeys: nil)) ?? []
         return items.filter { $0.pathExtension == "dbchain" }.compactMap { url in
-            guard let data = try? Data(contentsOf: url) else { return nil }
+            guard InputPath.inside(chainsFolder,url.lastPathComponent) != nil, ImportLimits.refusal(url,kind:.preset) == nil,
+                  let data = try? Data(contentsOf: url) else { return nil }
             guard var chain = try? ProjectStore.decoder.decode(ChainPreset.self, from: data) else { return nil }
+            if chain.name.replacingOccurrences(of: "/", with: "-") != url.deletingPathExtension().lastPathComponent { chain.name = url.deletingPathExtension().lastPathComponent }
             chain.slots = RetiredModules.replaced(chain.slots)
             ProjectStore.droppingRemoved(&chain.slots)
             return chain
@@ -287,8 +374,11 @@ final class ProjectStore {
     func listPatches() -> [ChannelStripSetting] {
         let items = (try? FileManager.default.contentsOfDirectory(at: patchesFolder, includingPropertiesForKeys: nil)) ?? []
         return items.filter { $0.pathExtension == "dbpatch" }.compactMap { url in
-            guard let data = try? Data(contentsOf: url) else { return nil }
+            guard InputPath.inside(patchesFolder,url.lastPathComponent) != nil, ImportLimits.refusal(url,kind:.preset) == nil,
+                  let data = try? Data(contentsOf: url) else { return nil }
             guard var patch = try? ProjectStore.decoder.decode(ChannelStripSetting.self, from: data) else { return nil }
+            if patchURL(patch.name) != url { patch.name = url.deletingPathExtension().lastPathComponent }
+            guard patchURL(patch.name) == url else { return nil }
             patch.instrument = ProjectStore.available(patch.instrument.map { BuiltInApps.builtIn($0) })
             BuiltInApps.builtIn(&patch.rack)
             patch.rack.slots = RetiredModules.replaced(patch.rack.slots)
@@ -298,7 +388,8 @@ final class ProjectStore {
     }
 
     func deletePatch(named name: String) {
-        try? FileManager.default.removeItem(at: patchURL(name))
+        let target = patchURL(name)
+        if InputPath.inside(patchesFolder,target.lastPathComponent) == target { try? FileManager.default.removeItem(at: target) }
     }
 
     /// Rename: the patch is written under the new name, then the old file goes.
@@ -322,8 +413,11 @@ final class ProjectStore {
     func listStackPatches() -> [TrackStackPatch] {
         let items = (try? FileManager.default.contentsOfDirectory(at: patchesFolder, includingPropertiesForKeys: nil)) ?? []
         return items.filter { $0.pathExtension == "dbstack" }.compactMap { url in
-            guard let data = try? Data(contentsOf: url) else { return nil }
+            guard InputPath.inside(patchesFolder,url.lastPathComponent) != nil, ImportLimits.refusal(url,kind:.preset) == nil,
+                  let data = try? Data(contentsOf: url) else { return nil }
             guard var patch = try? ProjectStore.decoder.decode(TrackStackPatch.self, from: data) else { return nil }
+            if stackPatchURL(patch.name) != url { patch.name = url.deletingPathExtension().lastPathComponent }
+            guard stackPatchURL(patch.name) == url else { return nil }
             for i in patch.tracks.indices {
                 BuiltInApps.builtIn(&patch.tracks[i])
                 patch.tracks[i].instrument = ProjectStore.available(patch.tracks[i].instrument)
@@ -333,14 +427,19 @@ final class ProjectStore {
     }
 
     func deleteStackPatch(named name: String) {
-        try? FileManager.default.removeItem(at: stackPatchURL(name))
+        let target = stackPatchURL(name)
+        if InputPath.inside(patchesFolder,target.lastPathComponent) == target { try? FileManager.default.removeItem(at: target) }
     }
 
     // MARK: Helpers
 
     private func write<T: Encodable>(_ value: T, to url: URL) throws {
+        guard InputPath.inside(url.deletingLastPathComponent(), url.lastPathComponent, existing: false) == url else {
+            throw ImportLimits.Refused(reason: "INVALID FILE DESTINATION")
+        }
         let data = try ProjectStore.encoder.encode(value)
-        let temp = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).tmp")
+        let temp = url.deletingLastPathComponent().appendingPathComponent("." + UUID().uuidString + ".tmp")
+        defer { try? FileManager.default.removeItem(at: temp) }
         try data.write(to: temp, options: .atomic)
         if FileManager.default.fileExists(atPath: url.path) {
             _ = try FileManager.default.replaceItemAt(url, withItemAt: temp)

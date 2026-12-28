@@ -27,6 +27,8 @@ def swift_files():
     """The package's Swift files, relative to DAWBREAKER.swiftpm, sorted (the same on any machine)."""
     # ERROR_MAP_REV: decode against the commit that was built (its file list), not the checkout.
     rev = os.environ.get("ERROR_MAP_REV")
+    if rev and not re.fullmatch(r"[0-9a-fA-F]{7,64}", rev):
+        raise ValueError("ERROR_MAP_REV must be a commit hash")
     cmd = ["git", "ls-tree", "-r", "--name-only", rev, "DAWBREAKER.swiftpm"] if rev else ["git", "ls-files", "DAWBREAKER.swiftpm"]
     out = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True).stdout
     return sorted(p[len("DAWBREAKER.swiftpm/"):] for p in out.splitlines() if p.endswith(".swift"))
@@ -76,6 +78,8 @@ def encode(log_path, out_dir):
 
 
 def bit(out_dir, name):
+    if name not in {key for key, _ in names()}:
+        sys.exit("Unknown error map bit")
     path = os.path.join(out_dir, name)
     sys.exit(1 if os.path.exists(path) and open(path).read().strip() == "1" else 0)
 

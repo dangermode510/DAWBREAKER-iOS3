@@ -48,7 +48,10 @@ extension Session {
                 if (try? FileManager.default.copyItem(at: url, to: target)) != nil { copied = target }
             }
             // A copy iOS made for us in Documents/Inbox is ours to clear once it is in the Library.
-            if copied != nil, url.deletingLastPathComponent().lastPathComponent == "Inbox" {
+            if copied != nil,
+               let inbox = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.appendingPathComponent("Inbox", isDirectory: true),
+               let owned = InputPath.inside(inbox, url.lastPathComponent, media: true),
+               owned.resolvingSymlinksInPath().standardizedFileURL == url.resolvingSymlinksInPath().standardizedFileURL {
                 try? FileManager.default.removeItem(at: url)
             }
             DispatchQueue.main.async {

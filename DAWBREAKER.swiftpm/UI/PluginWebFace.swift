@@ -152,12 +152,14 @@ private final class PluginWebFaceRelay: NSObject, WKScriptMessageHandler {
     weak var target: PluginWebFaceLink?
     init(_ target: PluginWebFaceLink) { self.target = target }
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
-        target?.received(message.body)
+        guard message.frameInfo.isMainFrame, let web = message.webView else { return }
+        target?.received(message.body, sender: web)
     }
 }
 
 @MainActor
-final class PluginWebFaceLink: NSObject {
+final class PluginWebFaceLink: NSObject, WKNavigationDelegate {
+    private var initialNavigation = true
     private let source: PluginFaceSource
     private weak var session: Session?
     private var web: WKWebView?
@@ -221,12 +223,23 @@ final class PluginWebFaceLink: NSObject {
         v.scrollView.bounces = false
         v.scrollView.contentInsetAdjustmentBehavior = .never
         v.allowsLinkPreview = false
+        v.navigationDelegate = self
+        web = v; initialNavigation = true
         if let page = PluginFaceDesigns.bundledPage { v.loadHTMLString(page, baseURL: nil) }
-        web = v
         return v
     }
 
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        // Only this view's initial app-bundled load; subsequent navigations/iframes are blocked.
+        let allow = webView === web && initialNavigation && navigationAction.targetFrame?.isMainFrame == true &&
+            (navigationAction.request.url == nil || navigationAction.request.url?.absoluteString == "about:blank")
+        if allow { initialNavigation = false }
+        decisionHandler(allow ? .allow : .cancel)
+    }
+
     func stop() {
+        web?.navigationDelegate = nil
         link?.invalidate()
         link = nil
         changes = nil
@@ -242,11 +255,11 @@ final class PluginWebFaceLink: NSObject {
 
     // MARK: Messages from the face
 
-    func received(_ body: Any) {
-        guard let m = body as? [String: Any], let t = m["t"] as? String else { return }
+    func received(_ body: Any, sender: WKWebView) {
+        guard sender === web, PluginFaceWire.valid(body), let m = body as? [String: Any], let t = m["t"] as? String else { return }
         switch t {
         case "ready":
-            run("__dbf.open(\(PluginFaceWire.json([source.faceName]).dropFirst().dropLast()))")
+            run("__dbf.open(\(PluginFaceWire.expression(source.faceName)))")
         case "params":
             bind(PluginFaceControl.list(m["p"]))
         case "begin":
@@ -319,8 +332,8 @@ final class PluginWebFaceLink: NSObject {
         keyLabel = PluginFaceDesigns.sidechainMenu(source.faceName).flatMap { l in controls.contains { $0.label == l && $0.kind == "s" } ? l : nil }
         let ranges = b.ranges { [source] s in source.faceValue(s) }
         for (l, s) in b.specs { lastSent[l] = b.toFace(s, source.faceValue(s)) }
-        run("__dbf.bind(\(PluginFaceWire.json(ranges)))")
-        if let state = source.faceState { run("__dbf.state(\(PluginFaceWire.json(state)))") }
+        run("__dbf.bind(\(PluginFaceWire.expression(ranges)))")
+        if let state = source.faceState { run("__dbf.state(\(PluginFaceWire.expression(state)))") }
         pushExtras()
         changes = source.faceChanges.sink { [weak self] _ in self?.valuesDirty = true }
         hand = source.faceHand?.removeDuplicates().sink { [weak self] id in self?.pushHand(id) }
@@ -403,7 +416,7 @@ final class PluginWebFaceLink: NSObject {
     /// Values that changed outside the face (presets, automation, undo, another control).
     private func pushValues() {
         valuesDirty = false
-        if let state = source.faceState { run("__dbf.state(\(PluginFaceWire.json(state)))") }
+        if let state = source.faceState { run("__dbf.state(\(PluginFaceWire.expression(state)))") }
         pushExtras()
         guard let b = binding else { return }
         var changed: [String: Double] = [:]
@@ -411,7 +424,7 @@ final class PluginWebFaceLink: NSObject {
             let v = b.toFace(s, source.faceValue(s))
             if lastSent[l] != v { lastSent[l] = v; changed[l] = v }
         }
-        if !changed.isEmpty { run("__dbf.values(\(PluginFaceWire.json(changed)))") }
+        if !changed.isEmpty { run("__dbf.values(\(PluginFaceWire.expression(changed)))") }
     }
 
     /// The song's side of what the face draws (TIMEBOMB's lines, FRACTURE's patterns, PULSE's
@@ -421,12 +434,12 @@ final class PluginWebFaceLink: NSObject {
             let changed = x.filter { extrasSent[$0.key] != $0.value }
             if !changed.isEmpty {
                 for (k, v) in changed { extrasSent[k] = v }
-                run("__dbf.extras(\(PluginFaceWire.json(changed)))")
+                run("__dbf.extras(\(PluginFaceWire.expression(changed)))")
             }
         }
         if let note = source.faceNote, note != noteSent {
             noteSent = note
-            run("__dbf.note(\(PluginFaceWire.json([note]).dropFirst().dropLast()))")
+            run("__dbf.note(\(PluginFaceWire.expression(note)))")
         }
     }
 
@@ -465,13 +478,13 @@ final class PluginWebFaceLink: NSObject {
         guard sent != keySent else { return }
         keySent = sent
         keyChannels = [nil] + choices.map(\.id)
-        run("__dbf.keys(\(PluginFaceWire.json([label]).dropFirst().dropLast()),\(PluginFaceWire.json(names)),\(index))")
+        run("__dbf.keys(\(PluginFaceWire.expression(label)),\(PluginFaceWire.expression(names)),\(index))")
     }
 
     /// The song's tempo, so the faces' beat-timed drawing keeps the song's time.
     private func pushTempo() {
         let t = ModuleClock.tempo
-        guard t > 0, t != tempoSent else { return }
+        guard t.isFinite, t > 0, t != tempoSent else { return }
         tempoSent = t
         run("__dbf.tempo(\(t))")
     }
@@ -494,7 +507,7 @@ final class PluginWebFaceLink: NSObject {
         // Pushed first, so the face never shows the control turned before its value moves.
         pushValues()
         let label = id.flatMap { id in binding.specs.filter { $0.value.id.rawValue == id }.map(\.key).min() }
-        let arg = label.map { String(PluginFaceWire.json([$0]).dropFirst().dropLast()) } ?? "null"
+        let arg = label.map { PluginFaceWire.expression($0) } ?? "null"
         run("__dbf.hand(\(arg))")
     }
 

@@ -109,6 +109,7 @@ enum PluginFaceDesigns {
         }
         return """
         <!DOCTYPE html><html><head><meta charset="utf-8">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
         <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
         <style>html,body{margin:0;height:100%;overflow:hidden;background:transparent;-webkit-user-select:none;-webkit-touch-callout:none}
         canvas{position:absolute;touch-action:none}</style></head>
@@ -165,6 +166,37 @@ enum PluginFaceWire {
               let s = String(data: d, encoding: .utf8) else { return "{}" }
         return s
     }
+
+    /// Bridge values are parsed JSON, not JavaScript object-literal source. Reject prototype
+    /// meta-keys and non-finite/oversized structures before binding any native operation.
+    static func valid(_ value: Any) -> Bool {
+        var budget = 65_536
+        func visit(_ x: Any, _ depth: Int) -> Bool {
+            budget -= 1
+            guard budget >= 0, depth <= 16 else { return false }
+            if x is NSNull { return true }
+            if let n = x as? NSNumber { return n.doubleValue.isFinite && abs(n.doubleValue) <= 1e12 }
+            if let s = x as? String { return s.utf8.count <= 16_384 }
+            if let a = x as? [Any] { return a.count <= 16_384 && a.allSatisfy { visit($0, depth+1) } }
+            if let d = x as? [String: Any] {
+                return d.count <= 4096 && d.allSatisfy { key, item in
+                    key.utf8.count <= 256 && !["__proto__", "constructor", "prototype"].contains(key) && visit(item, depth+1)
+                }
+            }
+            return false
+        }
+        return visit(value, 0)
+    }
+
+    static func expression(_ value: Any) -> String {
+        guard valid(value), let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]),
+              let json = String(data: data, encoding: .utf8),
+              let encoded = try? JSONSerialization.data(withJSONObject: json, options: [.fragmentsAllowed]),
+              let quoted = String(data: encoded, encoding: .utf8) else { return "null" }
+        return "JSON.parse(" + quoted.replacingOccurrences(of: "\u{2028}", with: "\\u2028")
+            .replacingOccurrences(of: "\u{2029}", with: "\\u2029") + ")"
+    }
+
 }
 
 // MARK: Which control drives which parameter
@@ -188,9 +220,9 @@ struct PluginFaceControl: Equatable {
 
     /// From the face's `params` message: [{k, l, lo, hi, n}].
     static func list(_ any: Any?) -> [PluginFaceControl] {
-        guard let rows = any as? [[String: Any]] else { return [] }
+        guard let rows = any as? [[String: Any]], rows.count <= 1024, PluginFaceWire.valid(rows) else { return [] }
         return rows.compactMap { r in
-            guard let k = r["k"] as? String, let l = r["l"] as? String else { return nil }
+            guard let k = r["k"] as? String, ["k","t","s"].contains(k), let l = r["l"] as? String, l.utf8.count <= 256 else { return nil }
             return PluginFaceControl(kind: k, label: l, lo: (r["lo"] as? NSNumber)?.doubleValue,
                                      hi: (r["hi"] as? NSNumber)?.doubleValue, choices: (r["n"] as? NSNumber)?.intValue)
         }

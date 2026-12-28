@@ -50,7 +50,7 @@ def same_entry(title):
 
 def previous_titles():
     commit = os.environ.get("CM_PREVIOUS_COMMIT", "").strip()
-    if not commit:
+    if not re.fullmatch(r"[0-9a-fA-F]{7,64}", commit):
         return None
     try:
         old = subprocess.run(["git", "show", f"{commit}:{CHANGELOG}"], capture_output=True, text=True, check=True).stdout
