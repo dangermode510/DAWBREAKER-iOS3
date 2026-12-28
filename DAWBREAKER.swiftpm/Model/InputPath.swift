@@ -30,13 +30,23 @@ enum InputPath {
     }
     static func inside(_ root: URL, _ relative: String, nested: Bool = false,
                        media: Bool = false, existing: Bool = true) -> URL? {
+        resolveInside(root, relative, nested: nested, media: media, existing: existing,
+                      canonicalPath: { $0.resolvingSymlinksInPath().standardizedFileURL.path })
+    }
+
+    /// One containment rule; the resolver is injectable in tests to reproduce Apple's
+    /// existing-path versus missing-leaf alias spelling without relying on the test OS.
+    static func resolveInside(_ root: URL, _ relative: String, nested: Bool = false,
+                              media: Bool = false, existing: Bool = true,
+                              canonicalPath: (URL) -> String) -> URL? {
         guard root.isFileURL, let parts = parts(relative), nested || parts.count == 1,
               !media || mediaLeaf(parts.last!) else { return nil }
         let fm = FileManager.default
         let keys: Set<URLResourceKey> = [.isSymbolicLinkKey,.isRegularFileKey,.isDirectoryKey]
         let rootValues = try? root.resourceValues(forKeys: keys)
-        guard rootValues?.isSymbolicLink != true, rootValues?.isDirectory == true else { return nil }
-        let canonical = root.resolvingSymlinksInPath().standardizedFileURL.path
+        guard rootValues?.isSymbolicLink != true, rootValues?.isDirectory == true,
+              (try? fm.destinationOfSymbolicLink(atPath: root.path)) == nil else { return nil }
+        let canonical = canonicalPath(root)
         var url = root
         for (i, part) in parts.enumerated() {
             url.appendPathComponent(part, isDirectory: i < parts.count - 1)
@@ -45,9 +55,20 @@ enum InputPath {
             if i < parts.count - 1 { guard value?.isDirectory == true else { return nil } }
             else if existing || fm.fileExists(atPath: url.path) {
                 guard value?.isRegularFile == true else { return nil }
-            } else if value?.isRegularFile == true || value?.isDirectory == true { return nil }
+            } else {
+                guard value?.isRegularFile != true, value?.isDirectory != true else { return nil }
+                // The last component does not exist. Resolve only its EXISTING parent;
+                // Foundation on Apple platforms may remove the /private alias from an
+                // existing path but retain it on a nonexistent leaf. Comparing the two
+                // independently rejected legitimate first writes in the sandbox.
+                // Every supplied component is still checked for symlinks (including a
+                // dangling final symlink) above; the parent is already a directory.
+                let parent = canonicalPath(url.deletingLastPathComponent())
+                guard parent == canonical || parent.hasPrefix(canonical.hasSuffix("/") ? canonical : canonical + "/") else { return nil }
+                return url
+            }
         }
-        let resolved = url.resolvingSymlinksInPath().standardizedFileURL.path
+        let resolved = canonicalPath(url)
         guard resolved.hasPrefix(canonical.hasSuffix("/") ? canonical : canonical + "/"), resolved != canonical else { return nil }
         return url
     }
