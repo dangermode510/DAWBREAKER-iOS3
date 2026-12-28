@@ -1,0 +1,71 @@
+# Proven product fixes only. The separate repository-wide audit remains strict and is
+# not represented by this focused regression workflow; see its actual run results.
+name: Proven audit product regression
+on:
+  push:
+    branches: [audit-proven-product]
+  pull_request:
+    paths:
+      - 'DAWBREAKER.swiftpm/Catalog/Modules/ModuleBase.swift'
+      - 'DAWBREAKER.swiftpm/Catalog/Modules/ParameterDisplay.swift'
+      - 'DAWBREAKER.swiftpm/Engine/DSPKit.swift'
+      - 'DAWBREAKER.swiftpm/Engine/WavePeaks.swift'
+      - 'DAWBREAKER.swiftpm/Engine/Kit/MemoryDSP.swift'
+      - 'DAWBREAKER.swiftpm/Engine/Kit/ShapeshiftDSP.swift'
+      - 'DAWBREAKER.swiftpm/Model/Session+SampleReference.swift'
+      - 'DAWBREAKER.swiftpm/Resources/PluginFaces/dbface_f8.js'
+      - 'DAWBREAKER.swiftpm/Tests/KitSelfTest.swift'
+      - 'tools/knobtaper/**'
+      - 'tools/pluginfaces/**'
+      - 'tools/soundlock/reference/stock.txt'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        gate: [transport, save, reverb, modules, memory, stock, stock-readout, stock-automation, vintagecomp]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - shell: bash
+        env:
+          GATE: ${{ matrix.gate }}
+        run: |
+          set -euo pipefail
+          case "$GATE" in
+            transport) for suite in transport-timing perf cursor rolljoin; do bash "tools/$suite/check.sh"; done ;;
+            save) for suite in samplereference projectintegrity livelan; do bash "tools/$suite/check.sh"; done ;;
+            reverb) bash tools/reverb-controls/check.sh ;;
+            modules) KT_PART=modules bash tools/knobtaper/check.sh ;;
+            memory) bash tools/memory/check.sh ;;
+            stock) SL_PART=stock bash tools/soundlock/check.sh ;;
+            stock-readout)
+              bash tools/kit/check.sh
+              KT_PART=kits KT_ONLY='SUPER SAMPLER,SHAPESHIFT,DUST,SHRAPNEL,SCANNER,FLANGER,WIRETAP,RESONANCE,OPTO' KT_SKIP=travel,response bash tools/knobtaper/check.sh ;;
+            stock-automation) bash tools/knobtaper/automation-check.sh; bash tools/shapeshift/check.sh; bash tools/memoryfx/check.sh ;;
+            vintagecomp) bash tools/vintagecomp/check.sh ;;
+            *) exit 2 ;;
+          esac
+  web-face-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/dbface-test" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/dbface-test/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m venv "$RUNNER_TEMP/dbface-python"
+          "$RUNNER_TEMP/dbface-python/bin/python" -m pip install numpy==2.2.6 Pillow==11.2.1
+      - run: |
+          export NODE_PATH="$RUNNER_TEMP/dbface-test/node_modules"
+          export PATH="$RUNNER_TEMP/dbface-python/bin:$PATH"
+          PLUGINFACES_PIXELS=1 bash tools/pluginfaces/check.sh
