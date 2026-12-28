@@ -86,6 +86,42 @@ enum ProjectRecallSelfTest {
 
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-RECALL-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
+        // Exercise an actual first save under iPadOS's app-owned temporary path. On Apple
+        // systems the existing directory may resolve through the /private/var alias while
+        // the absent file does not. Both spellings of an available alias must work.
+        let fm = FileManager.default
+        let probe = folder.appendingPathComponent("PathProbe", isDirectory: true)
+        let probeStore = ProjectStore(root: probe)
+        var spellings = [probe]
+        let path = probe.path
+        let alternate: String? = path.hasPrefix("/private/var/") ? String(path.dropFirst("/private".count))
+            : (path.hasPrefix("/var/") ? "/private" + path : nil)
+        if let alternate, fm.fileExists(atPath: alternate) {
+            spellings.append(URL(fileURLWithPath: alternate, isDirectory: true))
+        }
+        for (n, spelling) in spellings.enumerated() {
+            let store = n == 0 ? probeStore : ProjectStore(root: spelling)
+            var p = Project(); p.name = "First Write \(n)"
+            let file = store.url(for: p)
+            check(!fm.fileExists(atPath: file.path) && InputPath.inside(spelling, file.lastPathComponent, existing: false) == file,
+                  "R PROJECT RECALL: a new destination under the actual app tmp directory is authorized (spelling \(n))")
+            do {
+                try store.save(p)
+                check((try? store.load(file))?.id == p.id, "R PROJECT RECALL: native first write reads back (spelling \(n))")
+                p.tempo = 103; try store.save(p)
+                check((try? store.load(file))?.tempo == 103, "R PROJECT RECALL: native replacement reads back (spelling \(n))")
+            } catch {
+                check(false, "R PROJECT RECALL: native path spelling \(n) save failed: \(error)")
+            }
+        }
+        let dangling = probe.appendingPathComponent("Denied.dawbreaker")
+        do {
+            try fm.createSymbolicLink(at: dangling, withDestinationURL: folder.appendingPathComponent("not-created.dawbreaker"))
+            check(InputPath.inside(probe, dangling.lastPathComponent, existing: false) == nil,
+                  "R PROJECT RECALL: native missing-leaf save still refuses dangling symlinks")
+        } catch {
+            check(false, "R PROJECT RECALL: could not create isolated dangling symlink test: \(error)")
+        }
         func session() -> Session { Session(engine: AudioEngine(), store: ProjectStore(root: folder)) }
         let s = session()
         s.renameProject("RECALL")
@@ -158,7 +194,7 @@ enum ProjectRecallSelfTest {
         s.arrangeScroll.set(BeatMap(startBeat: 8, pointsPerBeat: 40))
 
         // Save, then open in a fresh session (another launch).
-        s.save()
+        check(s.save(), "R PROJECT RECALL: explicit save succeeds (\(s.lastSaveError ?? "no error"))")
         let url = s.store.url(for: s.project)
         let written = try? s.store.load(url)
         check(written == s.project, "R PROJECT RECALL: the saved file reads back as exactly the song that was saved")
