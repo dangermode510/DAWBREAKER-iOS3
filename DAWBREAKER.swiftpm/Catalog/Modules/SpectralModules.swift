@@ -26,7 +26,7 @@ final class IRRoomModule: ModuleBase {
     // state, sized for the longest space and only used as far as the picked one reaches.
     private let convL = ZeroLatencyConvolver(), convR = ZeroLatencyConvolver()
     private var spaces: [(left: ZeroLatencyKernel, right: ZeroLatencyKernel)] = []
-    private let pre = DelayLine(), preR = DelayLine()
+    private let pre = ReverbPreDelay(), preR = ReverbPreDelay()
     private var lowcut = DAWStereoBiquad(), highcut = DAWStereoBiquad()
     /// A new PRE crossfades to the new tap in 5 ms; MIX ramps per sample.
     private var tapL = CrossfadeTap(), tapR = CrossfadeTap(), mixRamp = GainRamp()
@@ -61,7 +61,7 @@ final class IRRoomModule: ModuleBase {
     }
 
     override func setup() {
-        pre.prepare(maxSeconds: ReverbTiming.maxSeconds + 0.01, sampleRate: sampleRate); preR.prepare(maxSeconds: ReverbTiming.maxSeconds + 0.01, sampleRate: sampleRate)
+        pre.prepare(freeSeconds: 0.12, sampleRate: sampleRate); preR.prepare(freeSeconds: 0.12, sampleRate: sampleRate)
         let frames = max(16, min(maximumFrames, IRRoomModule.chunk))
         // Four separate arrays: a shared copy would be copied on first write, on the audio thread.
         sendL = [Float](repeating: 0, count: frames); sendR = [Float](repeating: 0, count: frames)
@@ -118,6 +118,7 @@ final class IRRoomModule: ModuleBase {
         // `read(d)` after `push` is d − 1 samples back, so +1 makes PRE exact (0 ms = no delay).
         let pd = reverbReturn!.preDelaySamples(free: Float(Double(p(I.predelay)) / 1000 * sampleRate)) + 1
         tapL.set(pd, sampleRate: sampleRate); tapR.set(pd, sampleRate: sampleRate)
+        pre.use(tapL); preR.use(tapR)
         mixRamp.set(MixLaw.wet(p(I.mix) / 100))
     }
     override func reset() {
@@ -128,6 +129,7 @@ final class IRRoomModule: ModuleBase {
         guard spaces.count == 4, !sendL.isEmpty else { return }
         let pd = reverbReturn!.preDelaySamples(free: Float(Double(p(I.predelay)) / 1000 * sampleRate)) + 1
         tapL.set(pd, sampleRate: sampleRate); tapR.set(pd, sampleRate: sampleRate)
+        pre.use(tapL); preR.use(tapR)
         let cl = convL, cr = convR
         mixRamp.begin(frames: b.frames)
         let round = Float(1 - exp(-1 / (0.0005 * sampleRate)))
