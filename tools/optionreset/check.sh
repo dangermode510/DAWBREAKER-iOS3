@@ -20,5 +20,6 @@ pair UI/AltShell.swift '.onTapGesture(count: 2) { onBegin(); decibels = 0; onEnd
 pair UI/FaderDock.swift '.onTapGesture(count: 2) { onBegin(); decibels = resetDecibels; onEnd() }' '.optionClickReset { onBegin(); decibels = resetDecibels; onEnd() }'
 pair UI/Hardware.swift 'onBegin(); decibels = 0; onEnd()' '.optionClickReset { onBegin(); decibels = 0; onEnd() }'
 pair UI/InspectorValueKey.swift '.onTapGesture(count: 2) { if value != defaultValue { set(defaultValue, false) } }' '.optionClickReset { if value != defaultValue { set(defaultValue, false) } }'
-pair UI/ClipGainSliderView.swift 'session.changeClipGain(regionID: region.id, trackID: track.id, by: nil)' '.optionClickReset { session.changeClipGain(regionID: region.id, trackID: track.id, by: nil) }'
+pair UI/ClipGainSliderView.swift '.simultaneousGesture(TapGesture(count: 2).onEnded { resetGain() })' '.optionClickReset { resetGain() }'
+rule 'grep -q "session.changeClipGain(regionID: region.id, trackID: track.id, by: nil)" "$app/UI/ClipGainSliderView.swift"' "clip gain resets to unity through the shared action"
 [ $fail = 0 ] && echo "optionreset: pass" || { echo "optionreset: FAIL"; exit 1; }
