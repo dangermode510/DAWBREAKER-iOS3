@@ -14,9 +14,10 @@ import Foundation
 //
 // Every connection has its own delay (a track's output and each of its sends), so a track that
 // plays into the master directly and into an aux with a latent plug-in lines up on both paths.
-// Sends only count toward auxes that render later (as in the graph). Live channels (an audio
-// track hearing its input, an armed MIDI track) are never delayed, so a player hears themself at
-// once; what they play is moved earlier by the mix's total delay when it is recorded.
+// Sends only count toward auxes that render later (as in the graph). A monitored audio input
+// is never delayed. A MIDI live path uses its undelayed output when auditioning or recording;
+// ordinary song playback keeps its route delay so existing notes remain with the metronome.
+// What a performer plays is moved earlier by the mix's total delay when it is recorded.
 // The master's output is late by `total` (the master's input delay plus its own plug-ins):
 // the metronome is delayed to match and every offline render skips that much at the start.
 
@@ -119,6 +120,31 @@ enum DelayCompensation {
     }
 }
 
+/// The instrument's written MIDI and live keys share one synth and rack. Do not advance
+/// written playback just because its track is selected/armed in Low Latency Mode. With
+/// actual record/audition (or an empty instrument) keep the live input's undelayed path;
+/// ordinary Space playback of written notes takes priority over live jamming on that
+/// same populated instrument. Live audio input monitoring is a separate, unchanged path.
+enum MIDILiveTiming {
+    @inline(__always) static func bypassCompensation(livePath: Bool, playing: Bool, recording: Bool,
+                                                   hasWrittenPlayback: Bool) -> Bool {
+        livePath && (!playing || recording || !hasWrittenPlayback)
+    }
+
+    /// Main-thread graph build. Internal MIDI In can make a destination play written
+    /// notes from any ancestor even when the destination's own roll is empty.
+    static func hasWrittenPlayback(at track: Int, ownWritten: [Bool], sources: [Int]) -> Bool {
+        var c = track, walked = 0
+        while c >= 0 && c < ownWritten.count && walked < ownWritten.count {
+            if ownWritten[c] { return true }
+            guard c < sources.count else { return false }
+            c = sources[c]
+            walked += 1
+        }
+        return false
+    }
+}
+
 /// A stereo delay whose length can change on the audio thread without allocating (up to
 /// `capacity − 1` samples): the metronome's line, so the clicks stay with the compensated mix.
 /// A new length clears the line (a click in flight is dropped rather than doubled).
@@ -127,6 +153,8 @@ final class VariableDelay {
     private let l: UnsafeMutablePointer<Float>
     private let r: UnsafeMutablePointer<Float>
     private var write = 0
+    // Frames written since reset, capped at delay. Until then the old ring is invalid.
+    private var primed = 0
     private(set) var delay = 0
     /// Silent samples fed since the last sound (a quiet line costs nothing).
     private var quiet = Int.max / 2
@@ -142,9 +170,14 @@ final class VariableDelay {
         let d = min(max(samples, 0), Self.capacity - 1)
         guard d != delay else { return }
         delay = d
-        l.update(repeating: 0, count: Self.capacity)
-        r.update(repeating: 0, count: Self.capacity)
+        reset()
+    }
+
+    /// Audio thread. O(1) invalidation; never clear a potentially multi-second buffer
+    /// in a transport callback. The next delay frames output silence as they are filled.
+    @inline(__always) func reset() {
         write = 0
+        primed = 0
         quiet = Int.max / 2
     }
 
@@ -165,7 +198,14 @@ final class VariableDelay {
         }
         let size = Self.capacity, mask = size - 1
         var w = write
-        for i in 0..<frames {
+        let warm = min(frames, delay - primed)
+        for i in 0..<warm {
+            l[w] = inL[i]; r[w] = inR[i]
+            inL[i] = 0; inR[i] = 0
+            w = (w + 1) & mask
+        }
+        primed += warm
+        for i in warm..<frames {
             let rd = (w - delay) & mask
             let a = inL[i], b = inR[i]
             inL[i] = l[rd]; inR[i] = r[rd]

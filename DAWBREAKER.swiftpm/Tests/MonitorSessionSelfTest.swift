@@ -130,15 +130,19 @@ private final class MonitorLatencyTestProcessor: AudioProcessor {
         s.engine.apply(s.project)
 
         // A selected (unarmed) instrument: with Low Latency Mode off, picking it changes
-        // nothing in the graph, so its timing and sound stay put; with the mode on it plays
-        // live (no compensation wait), still with every plug-in in.
+        // nothing in the graph, so its timing and sound stay put. With the mode on, the
+        // low-latency path is available without removing the normal playback delays or plug-ins.
         s.select(midi)
         check(entry(midi)?.liveShift == false && allIn(),
               "R MIDI LATENCY: with Low Latency Mode off, selecting an instrument must not retime it or take plug-ins out")
         mode(true)
         s.engine.apply(s.project)
-        check(entry(midi)?.liveShift == true && entry(midi)?.compOutput == nil && allIn(),
-              "R MIDI LATENCY: with Low Latency Mode on, the selected instrument must play live with every plug-in in")
+        check(entry(midi)?.liveShift == true && entry(midi)?.midiLiveTiming == true && allIn(),
+              "R MIDI LATENCY: the selected instrument keeps its live and compensated playback paths, with all plug-ins in")
+        check(MIDILiveTiming.bypassCompensation(livePath: true, playing: false, recording: false, hasWrittenPlayback: true)
+              && MIDILiveTiming.bypassCompensation(livePath: true, playing: true, recording: true, hasWrittenPlayback: true)
+              && !MIDILiveTiming.bypassCompensation(livePath: true, playing: true, recording: false, hasWrittenPlayback: true),
+              "R MIDI LATENCY: selected track auditions and records live, but ordinary playback stays on the click")
         s.select(audio)
         check(entry(midi)?.liveShift == false && allIn(),
               "R MONITOR: changing selection away from MIDI restores normal compensation")

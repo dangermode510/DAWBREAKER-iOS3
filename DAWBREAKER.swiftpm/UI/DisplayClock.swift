@@ -61,7 +61,7 @@ final class DisplayClock: ObservableObject {
     /// Frames shown and dropped while each area scrolls or a window animates (Settings › General ›
     /// Smoothness), published about once a second.
     let frameWatch = FrameWatchBox()
-    var transport: TransportTelemetry { position.value }
+    var transport: TransportTelemetry { engine.publishedTransport }
     var health: EngineHealth { engineHealth.health }
     var renderDrops: Int { engineHealth.renderDrops }
     var reducedRate: Bool { engineHealth.reducedRate }
@@ -248,14 +248,18 @@ final class DisplayClock: ObservableObject {
         }
         // Lag Finder's Playhead switch holds the playhead, the LCD and Follow still while playing.
         if !(LagFinder.playheadOff && newTransport.playing) {
-            position.update(newTransport)
-            if position.playheads.tick(newTransport, now: now) {
-                playheadPosition.update(newTransport)
+            // Render position and audible position are not the same with an output
+            // buffer or plug-in compensation. Only visual boxes use the heard clock;
+            // automation and the device transport below still receive raw telemetry.
+            let shown = newTransport.alignedForDisplay()
+            position.update(shown)
+            if position.playheads.tick(shown, now: now) {
+                playheadPosition.update(shown)
             }
             // The readouts: on the readout pace, and at once on play / stop or a locate while stopped.
             if ReadoutPace.due(frame: frame, clockHz: clockHz, playing: newTransport.playing)
                 || newTransport.playing != readoutPosition.value.playing {
-                readoutPosition.update(newTransport)
+                readoutPosition.update(shown)
             }
         }
         state.update(PlayState(newTransport))

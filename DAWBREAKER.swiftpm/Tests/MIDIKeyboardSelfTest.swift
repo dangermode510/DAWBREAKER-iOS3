@@ -14,6 +14,108 @@ enum MIDIKeyboardSelfTest {
         routing(check)
         controls(check)
         player(check)
+        captureAndPlaybackClock(check)
+    }
+
+    /// Through the same per-source graph clock and actual player/record ring used by
+    /// the typing keyboard. Normal compensated and low-latency instrument paths must
+    /// both record at the heard musical beat, never at a later callback frame.
+    private static func captureAndPlaybackClock(_ check: (Bool, String) -> Void) {
+        let inbox = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 2)
+        let out = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 64)
+        defer { inbox.deallocate(); out.deallocate() }
+        for sr in [44100.0, 48000.0, 96000.0] {
+            for tempo in [71.3, 93.0, 120.0, 193.0] {
+                let fpb = sr * 60 / tempo
+                let downbeat = Int64((4 * fpb).rounded())
+                for block in [64, 128, 256, 511, 1024] {
+                    for pdc in [0, 2304] {
+                        let hardware = Int(sr * 0.003) + block
+                        let offset = block - 1
+                        for live in [false, true] {
+                            for port in [MIDIPortIDs.onScreen, UInt8(1)] {
+                                let player = MidiTrackPlayer()
+                                let callback = downbeat + Int64(hardware + pdc - offset)
+                                var h = HostTiming(tempo: tempo, beat: Double(callback) / fpb,
+                                                   playing: true, recording: true, sampleRate: sr,
+                                                   valid: true, frame: callback)
+                                h.liveShiftBeats = Double(pdc) / fpb
+                                h.midiInputShiftBeats = Double(hardware) / fpb
+                                let clock = h.captureTiming(livePath: live, externalInput: true)
+                                inbox[0] = AUv3Unit.MIDIEventBytes(sampleOffset: Int32(offset), length: 3, b0: 0x90, b1: 60, b2: 100, port: port)
+                                let on = player.process(frames: block, host: clock, plan: .empty,
+                                                        incoming: inbox, incomingCount: 1, out: out, capacity: 64)
+                                check(on == 1 && out[0].sampleOffset == Int32(offset),
+                                      "R TIMING: recording clock must not shift audible live input")
+                                let releaseFrame = callback + Int64(block * 3)
+                                h.frame = releaseFrame
+                                h.beat = Double(releaseFrame) / fpb
+                                inbox[0] = AUv3Unit.MIDIEventBytes(sampleOffset: Int32(offset), length: 3, b0: 0x80, b1: 60, b2: 0, port: port)
+                                _ = player.process(frames: block, host: h.captureTiming(livePath: live, externalInput: true), plan: .empty,
+                                                   incoming: inbox, incomingCount: 1, out: out, capacity: 64)
+                                var got: [BeatEventRing.Item] = []
+                                player.recordRing.drain { got.append($0) }
+                                check(got.count == 2 &&
+                                      abs(got[0].beat * fpb - Double(downbeat)) < 1e-5 &&
+                                      abs(got[1].beat * fpb - Double(downbeat + Int64(block * 3))) < 1e-5,
+                                      "R TIMING: typed/hardware note onset and release at heard beat, sr=\(sr) bpm=\(tempo) block=\(block) pdc=\(pdc) live=\(live)")
+                                if got.count == 2 {
+                                    let plan = MidiPlan(events: [
+                                        .init(beat: got[0].beat, pitch: 60, velocity: 100, noteStartBeat: got[0].beat),
+                                        .init(beat: got[1].beat, pitch: 60, velocity: 0, noteStartBeat: got[0].beat)])
+                                    let playback = MidiTrackPlayer()
+                                    let origin = downbeat - Int64(offset)
+                                    h = HostTiming(tempo: tempo, beat: Double(origin) / fpb, playing: true,
+                                                   sampleRate: sr, valid: true, frame: origin)
+                                    let n = playback.process(frames: block, host: h, plan: plan, incoming: inbox,
+                                                             incomingCount: 0, out: out, capacity: 64)
+                                    check(n == 1 && out[0].b0 & 0xF0 == 0x90 && out[0].sampleOffset == Int32(offset),
+                                          "R TIMING: recorded note replays at exactly its stored sample")
+                                }
+                            }
+                        }
+                        // Non-target project source and Internal MIDI in a normal compensated
+                        // track stay on the song clock; no accidental hardware correction.
+                        let callback = downbeat - Int64(offset)
+                        var h = HostTiming(tempo: tempo, beat: Double(callback) / fpb, playing: true,
+                                           recording: true, sampleRate: sr, valid: true, frame: callback)
+                        h.liveShiftBeats = Double(pdc) / fpb
+                        h.midiInputShiftBeats = Double(hardware) / fpb
+                        let projectClock = h.captureTiming(livePath: false, externalInput: false)
+                        check(projectClock.liveShiftBeats == 0 && projectClock.midiInputShiftBeats == 0,
+                              "R TIMING: unrelated project source does not get keyboard shifts")
+                        let routed = MidiTrackPlayer()
+                        inbox[0] = AUv3Unit.MIDIEventBytes(sampleOffset: Int32(offset), length: 3, b0: 0x90, b1: 67, b2: 100)
+                        _ = routed.process(frames: block, host: projectClock, plan: .empty, incoming: inbox,
+                                           incomingCount: 1, out: out, capacity: 64, fromTrack: true)
+                        var internalEvents: [BeatEventRing.Item] = []
+                        routed.recordRing.drain { internalEvents.append($0) }
+                        check(internalEvents.count == 1 && abs(internalEvents[0].beat * fpb - Double(downbeat)) < 1e-5,
+                              "R TIMING: internally forwarded event keeps its song frame")
+
+                        // A note right on a fractional-frame downbeat must be scheduled, not
+                        // mistaken for an already-played early note at a seek or cycle restart.
+                        let hStart = HostTiming(tempo: tempo, beat: Double(downbeat) / fpb, playing: true,
+                                                sampleRate: sr, valid: true, frame: downbeat)
+                        let silentPlan = MidiPlan(events: [
+                            .init(beat: 4, pitch: 60, velocity: 100, chance: 0),
+                            .init(beat: 4.5, pitch: 60, velocity: 0)])
+                        let skip = MidiTrackPlayer()
+                        let skipCount = skip.process(frames: block, host: hStart, plan: silentPlan, incoming: inbox,
+                                                     incomingCount: 0, out: out, capacity: 64)
+                        check(skipCount == 0, "R TIMING: downbeat Chance 0 remains silent across rounding/seek")
+                        let playPlan = MidiPlan(events: [
+                            .init(beat: 4, pitch: 60, velocity: 100),
+                            .init(beat: 4.5, pitch: 60, velocity: 0)])
+                        let play = MidiTrackPlayer()
+                        let count = play.process(frames: block, host: hStart, plan: playPlan, incoming: inbox,
+                                                 incomingCount: 0, out: out, capacity: 64)
+                        check(count == 1 && out[0].sampleOffset == 0 && MidiTrackPlayer.songFrame(4, fpb) == downbeat,
+                              "R TIMING: exact downbeat note starts at frame zero, never after the click")
+                    }
+                }
+            }
+        }
     }
 
     // MARK: Routing

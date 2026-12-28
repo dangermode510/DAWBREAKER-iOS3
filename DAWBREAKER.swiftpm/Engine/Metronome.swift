@@ -136,6 +136,13 @@ final class MetronomeClick {
         pendingCount += 1
     }
 
+    /// Audio thread. A new play/seek must not release an old run's queued click or tail.
+    @inline(__always) func reset() {
+        level = 0
+        pendingCount = 0
+        phase = 0
+    }
+
     var isBusy: Bool { level > 0.0005 || pendingCount > 0 }
 
     /// Audio thread. Writes the click into `left` / `right` (overwrites them).

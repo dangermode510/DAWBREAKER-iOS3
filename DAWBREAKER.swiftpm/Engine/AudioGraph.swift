@@ -1141,11 +1141,21 @@ final class CompensationDelay {
     private let r: SampleDelay
     /// Silent samples fed since the last sound: once the whole line is silent, silence costs nothing.
     private var quiet = Int.max / 2
+    /// An undelayed MIDI take/audition can leave a previous mix in this fixed ring.
+    /// The first delay frames after re-enabling it are invalid until overwritten.
+    private var invalidFrames = 0
 
     init(delay: Int) {
         self.delay = max(0, delay)
         l = SampleDelay(delaySamples: self.delay)
         r = SampleDelay(delaySamples: self.delay)
+    }
+
+    /// Audio thread. Invalidate the delay when the live path bypasses it. On return to
+    /// playback, writing delay frames replaces the old history; no clearing a large ring.
+    @inline(__always) func discard() {
+        quiet = Int.max / 2
+        invalidFrames = delay
     }
 
     /// Audio thread. Delays (left, right) into (outL, outR) (they may be the same buffers).
@@ -1162,6 +1172,12 @@ final class CompensationDelay {
         }
         l.process(input: inL, output: outL, frames: frames)
         r.process(input: inR, output: outR, frames: frames)
+        if invalidFrames > 0 {
+            let n = min(invalidFrames, frames)
+            outL.update(repeating: 0, count: n)
+            outR.update(repeating: 0, count: n)
+            invalidFrames -= n
+        }
         return true
     }
 }
@@ -1496,9 +1512,13 @@ struct ChannelEntry {
     /// The auxes this channel sends to (turned up, given a send slot or automated); nil = every
     /// aux (a hand-built graph). Sends that are off cost nothing, however many auxes there are.
     var sendBuses: [Int]? = nil
-    /// A live track (never delayed by compensation): performed MIDI is recorded earlier by
-    /// the mix's delay and the device output path; every other track's player gets no shift.
+    /// A live track: excluded from render-ahead, with the original capture behavior for
+    /// internal sources. External keys use their heard-mix clock even on ordinary tracks.
     var liveShift = false
+    /// Prebuilt MIDI compensation lines may be bypassed during a take/key audition, but
+    /// written playback when Space is pressed must remain aligned even on the selected track.
+    var midiLiveTiming = false
+    var hasWrittenPlayback = false
     /// A built-in instrument's extra outputs (OUT 2 …): after the track's strip
     /// each routed output is added into its aux (a multi-output instrument: those sounds skip the
     /// track's plug-ins, fader and pan, and play through the aux's own).
@@ -1779,11 +1799,9 @@ final class GraphSnapshot {
             if let target = a.midiTarget, source < 0 {
                 forThis = target == n.id || t.keyboardAliases.contains(target)
             }
-            var host = a.host
-            if !t.liveShift {
-                host.liveShiftBeats = 0
-                host.midiInputShiftBeats = 0
-            }
+            // The selected/armed keyboard target can use normal compensated audio
+            // playback. It still records against the mix the performer hears.
+            let host = a.host.captureTiming(livePath: t.liveShift, externalInput: forThis)
             n.renderSource(entry: t, frames: frames, playing: a.playing, host: host, positionFrames: a.positionFrames,
                            midi: a.midi, midiCount: a.midiCount, midiIsForThisTrack: forThis,
                            inputL: a.inputL, inputR: a.inputR, monitorInput: a.monitorInput,
@@ -1842,8 +1860,8 @@ final class GraphSnapshot {
     }
 
     /// Send `k` of channel entry `t` (a track or an aux), through its compensation delay when it has one.
-    @inline(__always) private func sendOut(_ t: ChannelEntry, _ k: Int, _ frames: Int) {
-        if k < t.compSends.count, let d = t.compSends[k] {
+    @inline(__always) private func sendOut(_ t: ChannelEntry, _ k: Int, _ frames: Int, bypassCompensation: Bool) {
+        if !bypassCompensation, k < t.compSends.count, let d = t.compSends[k] {
             t.node.send(into: buses[k].node, index: k, delay: d, scratch: compScratch, frames: frames)
         } else {
             t.node.send(into: buses[k].node, index: k, frames: frames)
@@ -1852,8 +1870,8 @@ final class GraphSnapshot {
 
     /// The channel's post-fader signal as it should reach the room (immersive placement): delayed
     /// into the scratch when the channel is compensated, its own buffers otherwise.
-    @inline(__always) private func compensated(_ e: ChannelEntry, frames: Int) -> (UnsafeMutablePointer<Float>, UnsafeMutablePointer<Float>) {
-        guard let d = e.compOutput else { return (e.node.left.pointer, e.node.right.pointer) }
+    @inline(__always) private func compensated(_ e: ChannelEntry, frames: Int, bypassCompensation: Bool) -> (UnsafeMutablePointer<Float>, UnsafeMutablePointer<Float>) {
+        guard !bypassCompensation, let d = e.compOutput else { return (e.node.left.pointer, e.node.right.pointer) }
         let sl = compScratch.left.pointer, sr = compScratch.right.pointer
         if !d.process(e.node.left.pointer, e.node.right.pointer, silent: e.node.postFaderSilent, into: sl, sr, frames: frames) {
             sl.update(repeating: 0, count: frames); sr.update(repeating: 0, count: frames)
@@ -1864,28 +1882,35 @@ final class GraphSnapshot {
     /// The channel strip after the inserts, the same for a track and an aux: Pre
     /// Fader sends, fader + mute/solo, Post Fader tap, pan, the output (or the room, immersive),
     /// then Post Fader and Post Pan sends. A send only reaches an aux that renders later.
-    @inline(__always) private func renderStripTail(_ e: ChannelEntry, at ci: Int, frames: Int, soloActive: Bool, master m: ChannelNode) {
+    @inline(__always) private func renderStripTail(_ e: ChannelEntry, at ci: Int, frames: Int, soloActive: Bool, master m: ChannelNode,
+                                                   bypassCompensation: Bool = false) {
+        // The live path must not leave old samples in the prebuilt playback delay.
+        // Invalidation is O(1) and the lines prime with silence on ordinary playback.
+        if bypassCompensation {
+            e.compOutput?.discard()
+            for d in e.compSends { d?.discard() }
+        }
         let n = e.node
         let nt = tracks.count
         let target = trackTargets[ci]
         let list = sendLists[ci]
         let here = position[ci]
         n.setSoloMuted(soloActive)
-        for k in list where n.sendMode[k] == .preFader && position[nt + k] > here { sendOut(e, k, frames) }
+        for k in list where n.sendMode[k] == .preFader && position[nt + k] > here { sendOut(e, k, frames, bypassCompensation: bypassCompensation) }
         n.keepFaderTap(frames: frames, sends: list)
         // Immersive: a channel that plays into the master is placed in the room instead.
         let placed = target == -1 ? immersive?.pans[ci] : nil
         n.panBypassed = placed != nil
         n.renderFaderAndPan(frames: frames, soloActive: soloActive)
         if let placed, let imm = immersive {
-            let (pl, pr) = compensated(e, frames: frames)
+            let (pl, pr) = compensated(e, frames: frames, bypassCompensation: bypassCompensation)
             imm.bus.place(placed, objectIndex: imm.objectIndex[ci], left: pl, right: pr,
-                          frames: frames, silent: n.postFaderSilent && e.compOutput == nil)
+                          frames: frames, silent: n.postFaderSilent && (bypassCompensation || e.compOutput == nil))
         } else if target != -2 {
             let into = target == -1 ? m : (target < nt ? tracks[target].node : buses[target - nt].node)
-            if let d = e.compOutput { n.mix(into: into, delay: d, scratch: compScratch, frames: frames) } else { n.mix(into: into, frames: frames) }
+            if !bypassCompensation, let d = e.compOutput { n.mix(into: into, delay: d, scratch: compScratch, frames: frames) } else { n.mix(into: into, frames: frames) }
         }
-        for k in list where n.sendMode[k] != .preFader && position[nt + k] > here { sendOut(e, k, frames) }
+        for k in list where n.sendMode[k] != .preFader && position[nt + k] > here { sendOut(e, k, frames, bypassCompensation: bypassCompensation) }
     }
 
     /// Audio thread. One block, end to end. `midi` holds this block's incoming MIDI events,
@@ -1963,7 +1988,9 @@ final class GraphSnapshot {
             if playing, let auto = t.automation { auto.applyStrip(node: t.node, beat: host.beat) }
             if let mod = t.modulation { mod.applyStrip(node: t.node) }
             // The channel strip's order: Audio FX inserts (above), then the strip.
-            renderStripTail(t, at: ci, frames: frames, soloActive: soloActive, master: m)
+            let directMIDI = MIDILiveTiming.bypassCompensation(livePath: t.midiLiveTiming, playing: playing,
+                                                               recording: host.recording, hasWrittenPlayback: t.hasWrittenPlayback)
+            renderStripTail(t, at: ci, frames: frames, soloActive: soloActive, master: m, bypassCompensation: directMIDI)
             if let c = capture, c.postFader, c.channelID == t.node.id {
                 // Bounce in Place with volume / pan: what the strip sends on, faded and panned.
                 if t.node.postFaderSilent {

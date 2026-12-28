@@ -354,6 +354,13 @@ final class AudioEngine {
     private var monitorGain = SmoothedValue(0)    // audio thread: the gate's click-free fade
     private var monitorL: UnsafeMutablePointer<Float>
     private var monitorR: UnsafeMutablePointer<Float>
+    /// Audio thread: the physical output path alone, independent of any recording offset or
+    /// compensate switch. Used only by projected display telemetry, not by sound scheduling.
+    private var outputPresentationFrames: Int64 = 0
+    private var outputPresentationFramesApplied: Int64 = 0
+    private var audibleRunStart: Int64 = 0
+    private var audibleRunClock: Int64 = 0
+    private var audibleRunLap: UInt32 = 0
     /// Audio thread: frames every recorded take is moved earlier (RecordLatency.frames).
     private var recordLatencyFrames: Int64 = 0
     /// Output-only shift for MIDI performed against the audible mix (no microphone path).
@@ -1014,10 +1021,15 @@ final class AudioEngine {
             ? RecordLatency.midiFrames(outputLatency: r.output, ioBuffer: r.buffer, sampleRate: sampleRate,
                                        offsetMilliseconds: offsetMilliseconds)
             : max(0, Int64((offsetMilliseconds / 1000 * sampleRate).rounded()))
-        guard frames != recordLatencyFramesApplied || midiFrames != midiRecordLatencyFramesApplied else { return }
+        // Same negotiated output+buffer convention as MIDI input timing, without the
+        // user's take offset. Disabling record compensation must not retime the display.
+        let presentation = RecordLatency.midiFrames(outputLatency: r.output, ioBuffer: r.buffer, sampleRate: sampleRate)
+        guard frames != recordLatencyFramesApplied || midiFrames != midiRecordLatencyFramesApplied
+            || presentation != outputPresentationFramesApplied else { return }
         recordLatencyFramesApplied = frames
         midiRecordLatencyFramesApplied = midiFrames
-        post(.recordLatency(audio: frames, midi: midiFrames))
+        outputPresentationFramesApplied = presentation
+        post(.recordLatency(audio: frames, midi: midiFrames, presentation: presentation))
     }
 
     /// The output ports in use (raw port types, for MonitorRoute.classify).
@@ -1815,8 +1827,8 @@ final class AudioEngine {
                     ? Int64(Double(region.audioDelayMilliseconds) * sampleRate / 1000.0)
                     : 0
                 plays.append(RegionPlay(
-                    startFrames: Int64(region.startBeats * framesPerBeat) + audioDelayFrames,
-                    endFrames: Int64(region.endBeats * framesPerBeat) + audioDelayFrames,
+                    startFrames: AudioEngine.frame(atBeat: region.startBeats, framesPerBeat: framesPerBeat) + audioDelayFrames,
+                    endFrames: AudioEngine.frame(atBeat: region.endBeats, framesPerBeat: framesPerBeat) + audioDelayFrames,
                     offsetFrames: Int64(region.offsetBeats * framesPerBeat),
                     looped: region.looped,
                     gain: Gain.linear(fromDecibels: Float(region.gainDecibels)),
@@ -2109,15 +2121,23 @@ final class AudioEngine {
             else { buses[c - nt].sendBank = bank; buses[c - nt].sendBuses = usedSends[c] }
         }
         let monitoredSet = Set(monitoredIndices)
-        // Live (no compensation wait): heard inputs and armed instruments; the selected
-        // instrument only with Low Latency Mode on, so picking a track never retimes it.
-        let live = allChannels.indices.map { i in
-            i < nt && (monitoredSet.contains(i) || (lowLatencyMode && liveMIDI.contains(i))
+        // Audio input monitoring stays undelayed. MIDI live paths need both choices:
+        // direct for key audition/recording, compensated for ordinary written playback.
+        // Allocate the MIDI route's normal compensation lines here, never in a render.
+        let audioLive = allChannels.indices.map { i in i < nt && monitoredSet.contains(i) }
+        let midiLive = allChannels.indices.map { i in
+            i < nt && ((lowLatencyMode && liveMIDI.contains(i))
                        || (allChannels[i].kind == .midi && allChannels[i].recordArmed))
+        }
+        let live = allChannels.indices.map { audioLive[$0] || midiLive[$0] }
+        // A routed instrument also plays written notes from its MIDI input chain, even if
+        // its own roll is empty. Resolve once on the main thread; no walks in render.
+        let ownWritten = tracks.map { e in
+            e.plan?.events.isEmpty == false || e.regions.contains(where: { $0.buffer != nil })
         }
         let plan = delayCompensation
             ? DelayCompensation.plan(rack: ownLatency, targets: routing.targets, order: routing.order, sends: usedSends,
-                                     trackCount: nt, summing: allChannels.indices.map { $0 >= nt || routing.mains[$0] }, live: live,
+                                     trackCount: nt, summing: allChannels.indices.map { $0 >= nt || routing.mains[$0] }, live: audioLive,
                                      masterRack: master.latency, sendSlots: sendSlots)
             : DelayCompensation.Plan.none(channels: channelEntries.count, sends: sendSlots)
         var lines: [String: CompensationDelay] = [:]
@@ -2137,6 +2157,8 @@ final class AudioEngine {
                 }
                 if c < nt {
                     tracks[c].compOutput = out; tracks[c].compSends = sends; tracks[c].liveShift = live[c]
+                    tracks[c].midiLiveTiming = midiLive[c]
+                    tracks[c].hasWrittenPlayback = MIDILiveTiming.hasWrittenPlayback(at: c, ownWritten: ownWritten, sources: midiSources)
                 } else {
                     buses[c - nt].compOutput = out; buses[c - nt].compSends = sends
                 }
@@ -2349,7 +2371,7 @@ final class AudioEngine {
         case monitorGate(Bool)
         case feedbackDetection(Bool)
         case feedbackReset
-        case recordLatency(audio: Int64, midi: Int64)
+        case recordLatency(audio: Int64, midi: Int64, presentation: Int64)
         /// The mix's total compensation delay (Model/DelayCompensation.swift).
         case compensation(Int64)
         /// Immersive (Engine/ImmersiveBus.swift): a channel's 3D placement, the monitoring choice,
@@ -2476,9 +2498,10 @@ final class AudioEngine {
             transportRun &+= 1
             positionFrames = AudioEngine.takeStartFrame(recordFrom: recordFromFrames, countInBeats: countInBeats, framesPerBeat: fpb,
                                                         preRollFrames: Int64(AudioEngine.countInPreRollSeconds * sampleRate))
+            resetMetronomeRun()
             playing = true
         case .play:
-            if !playing { transportRun &+= 1 }
+            if !playing { transportRun &+= 1; resetMetronomeRun() }
             playing = true
         case .stop:
             if playing { transportRun &+= 1 }
@@ -2486,11 +2509,11 @@ final class AudioEngine {
         case .returnToStart:
             if clockOwnsPosition { break }
             positionFrames = 0          // always the song start (user: Return = 0:0, cycle or not)
-            if playing { transportRun &+= 1 }
+            if playing { transportRun &+= 1; resetMetronomeRun() }
         case let .locate(beats):
             if clockOwnsPosition { break }
-            positionFrames = Int64(beats * 60 / tempo * sampleRate)
-            if playing { transportRun &+= 1 }
+            positionFrames = AudioEngine.frame(atBeat: beats, framesPerBeat: sampleRate * 60 / tempo)
+            if playing { transportRun &+= 1; resetMetronomeRun() }
         case let .transportSettings(t, bpb, tr):
             // A new tempo keeps the playhead on the same beat (the song position is kept in
             // frames, so it is rescaled with it): a tempo slider moved while playing, or the
@@ -2500,19 +2523,20 @@ final class AudioEngine {
                 let ratio = tempo / newTempo
                 positionFrames = Int64((Double(positionFrames) * ratio).rounded())
                 recordFromFrames = Int64((Double(recordFromFrames) * ratio).rounded())
+                audibleRunStart = Int64((Double(audibleRunStart) * ratio).rounded())
             }
             tempo = newTempo
             beatsPerBar = max(1, bpb)
             loopEnabled = tr.loopEnabled
-            loopStartFrames = Int64((tr.loopStartBeats * 60 / tempo * sampleRate).rounded())
-            loopEndFrames = Int64((tr.loopEndBeats * 60 / tempo * sampleRate).rounded())
+            loopStartFrames = AudioEngine.frame(atBeat: tr.loopStartBeats, framesPerBeat: sampleRate * 60 / tempo)
+            loopEndFrames = AudioEngine.frame(atBeat: tr.loopEndBeats, framesPerBeat: sampleRate * 60 / tempo)
             punchEnabled = tr.punchEnabled
-            punchInFrames = Int64((tr.punchInBeats * 60 / tempo * sampleRate).rounded())
-            punchOutFrames = Int64((tr.punchOutBeats * 60 / tempo * sampleRate).rounded())
-            songEndFrames = Int64((songEndBeats * 60 / tempo * sampleRate).rounded())
+            punchInFrames = AudioEngine.frame(atBeat: tr.punchInBeats, framesPerBeat: sampleRate * 60 / tempo)
+            punchOutFrames = AudioEngine.frame(atBeat: tr.punchOutBeats, framesPerBeat: sampleRate * 60 / tempo)
+            songEndFrames = AudioEngine.frame(atBeat: songEndBeats, framesPerBeat: sampleRate * 60 / tempo)
         case let .songEnd(beats):
             songEndBeats = max(0, beats)
-            songEndFrames = Int64((songEndBeats * 60 / tempo * sampleRate).rounded())
+            songEndFrames = AudioEngine.frame(atBeat: songEndBeats, framesPerBeat: sampleRate * 60 / tempo)
         case let .songEndStops(on):
             songEndStops = on
         case let .monitorLevel(v):
@@ -2529,9 +2553,10 @@ final class AudioEngine {
         case .feedbackReset:
             feedbackMuted = false
             feedbackDetector.reset()
-        case let .recordLatency(audio, midi):
+        case let .recordLatency(audio, midi, presentation):
             recordLatencyFrames = max(0, audio)
             midiRecordLatencyFrames = max(0, midi)
+            outputPresentationFrames = max(0, presentation)
         case let .compensation(frames):
             compensationDelayFrames = max(0, frames)
             clickDelay.setDelay(Int(min(frames, Int64(VariableDelay.capacity - 1))))
@@ -3063,6 +3088,16 @@ final class AudioEngine {
                           midiInputShiftBeats: Double(midiRecordLatencyFrames) / max(sampleRate, 1) * tempo / 60)
     }
 
+    /// Audio thread. Start or seek a run without a delayed click from the old position.
+    /// A normal cycle wrap is continuous audio, so its compensation line is not cleared.
+    @inline(__always) private func resetMetronomeRun() {
+        metronome.reset()
+        clickDelay.reset()
+        audibleRunStart = positionFrames
+        audibleRunClock = clockFrames
+        audibleRunLap = cycleLap
+    }
+
     /// Audio thread. The metronome's clicks in this block (Bar / Group / Beat / Division, from
     /// Settings › Project › Metronome), added after the master on the chosen output pair; and the
     /// take's count-in (Settings › Project › Recording), which clicks even with the metronome off.
@@ -3311,6 +3346,7 @@ final class AudioEngine {
             clockCorrecting = false
             positionFrames = Int64(target.rounded())
             transportRun &+= 1
+            resetMetronomeRun()
             playing = true
             return
         }
@@ -3323,6 +3359,7 @@ final class AudioEngine {
         case .jump:
             positionFrames = Int64(target.rounded())
             transportRun &+= 1
+            resetMetronomeRun()
         }
     }
 
@@ -3438,6 +3475,12 @@ final class AudioEngine {
         stagingTransport.run = transportRun
         stagingTransport.lap = cycleLap
         stagingTransport.clockFrames = clockFrames
+        stagingTransport.audibleDelayFrames = compensationDelayFrames + outputPresentationFrames
+        stagingTransport.audibleRunStart = audibleRunStart
+        stagingTransport.audibleRunClock = audibleRunClock
+        stagingTransport.audibleRunLap = audibleRunLap
+        stagingTransport.audibleCycleStart = loopStartFrames
+        stagingTransport.audibleCycleEnd = loopEndFrames
         stagingFresh = true
         telemetryLock.unlock()
     }
