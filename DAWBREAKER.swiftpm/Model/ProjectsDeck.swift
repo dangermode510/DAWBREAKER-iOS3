@@ -56,7 +56,7 @@ final class ProjectsDeck: ObservableObject {
         whenIdle(note: "OPENING AFTER THE DUB") { [weak self] in
             guard let session = self?.session else { return }
             if session.store.url(for: session.project).standardizedFileURL != url.standardizedFileURL {
-                session.load(projectAt: url)
+                guard session.load(projectAt: url) else { return }
             }
             then()
         }

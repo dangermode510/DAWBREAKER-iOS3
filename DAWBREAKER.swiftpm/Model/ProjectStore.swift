@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
+import CryptoKit
 
 // MARK: - Files: save, load, autosave, recovery
 //
@@ -40,14 +41,47 @@ final class ProjectStore {
         for folder in [autosaveFolder, chainsFolder, patchesFolder, audioFolder] {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
+        recoverInterruptedRenames()
     }
 
-    private static let encoder: JSONEncoder = {
+    /// A crash between the two filesystem moves of a case-only rename may leave the
+    /// intact old bytes in a hidden recovery file. Restore the old name only when free.
+    private func recoverInterruptedRenames() {
+        let fm = FileManager.default
+        let entries = (try? fm.contentsOfDirectory(at: documents, includingPropertiesForKeys: nil)) ?? []
+        for file in entries where file.lastPathComponent.hasPrefix(".") && file.pathExtension == "rename-backup" {
+            guard InputPath.inside(documents, file.lastPathComponent) == file,
+                  let p = try? load(file),
+                  ProjectRename.problem(p.name, current: "", takenStems: projectStems()) == nil else { continue }
+            let target = url(for: p)
+            guard InputPath.inside(documents, target.lastPathComponent, existing: false) == target,
+                  let bytes = try? Data(contentsOf: file),
+                  let id = try? Self.diskIdentity(bytes, at: target) else { continue }
+            // If the new tape already published before the crash, leave the old bytes
+            // hidden as a recovery copy instead of creating two active copies with one ID.
+            guard !listProjects().contains(where: { (try? load($0))?.id == id }) else { continue }
+            try? fm.moveItem(at: file, to: target)
+        }
+    }
+
+    private static var encoder: JSONEncoder {
         let e = JSONEncoder()
         e.outputFormatting = [.prettyPrinted, .sortedKeys]
         return e
-    }()
-    private static let decoder = JSONDecoder()
+    }
+    private static var decoder: JSONDecoder { JSONDecoder() }
+
+    // A successful backup recovery may replace precisely the damaged bytes we inspected.
+    // The original bytes and identity are retained until that write succeeds.
+    private var recovered: [URL: (id: UUID, data: Data)] = [:]
+    func allowRecoveredSave(_ project: Project, at url: URL) {
+        autosaveQueue.sync {
+            guard InputPath.inside(documents, url.lastPathComponent) == url,
+                  url.standardizedFileURL == self.url(for: project).standardizedFileURL,
+                  (try? load(url)) == nil, let data = try? Data(contentsOf: url) else { return }
+            recovered[url.standardizedFileURL] = (project.id, data)
+        }
+    }
 
     // MARK: Projects
 
@@ -68,17 +102,79 @@ final class ProjectStore {
     /// Writes the song to its file; the file it replaces is kept as a backup first
     /// (Model/ProjectVersions.swift).
     func save(_ project: Project) throws {
-        let target = url(for: project)
+        try autosaveQueue.sync {
+            let target = url(for: project)
+            try checkDestination(project, target: target)
+            try saveToFile(project, target: target)
+        }
+    }
+
+    /// Must be called on the persistence queue. An existing song is never overwritten
+    /// merely because another project happens to have the same filename.
+    private static func samePhysicalFile(_ a: URL, _ b: URL) -> Bool {
+        let fm = FileManager.default
+        guard let aa = try? fm.attributesOfItem(atPath: a.path),
+              let bb = try? fm.attributesOfItem(atPath: b.path),
+              let inode = aa[.systemFileNumber] as? NSNumber,
+              let device = aa[.systemNumber] as? NSNumber else { return false }
+        return inode == bb[.systemFileNumber] as? NSNumber && device == bb[.systemNumber] as? NSNumber
+    }
+
+    private func checkDestination(_ project: Project, target: URL) throws {
+        if let why = ProjectRename.problem(project.name, current: project.name, takenStems: []) {
+            throw ImportLimits.Refused(reason: why)
+        }
         guard InputPath.inside(documents, target.lastPathComponent, existing: false) == target else {
             throw ImportLimits.Refused(reason: "INVALID SONG FILE")
         }
+        let fm = FileManager.default
+        // Check case aliases as well, even on a case-sensitive filesystem.
+        let aliases = listProjects().filter { $0.lastPathComponent.caseInsensitiveCompare(target.lastPathComponent) == .orderedSame }
+        guard aliases.allSatisfy({ $0.standardizedFileURL == target.standardizedFileURL }) else {
+            throw ImportLimits.Refused(reason: "ANOTHER PROJECT HAS THAT NAME")
+        }
+        if fm.fileExists(atPath: target.path) {
+            if let saved = try? load(target) {
+                guard saved.id == project.id else { throw ImportLimits.Refused(reason: "ANOTHER PROJECT HAS THAT NAME") }
+            } else {
+                guard let permit = recovered[target.standardizedFileURL], permit.id == project.id,
+                      (try? Data(contentsOf: target)) == permit.data else {
+                    throw ImportLimits.Refused(reason: "SONG FILE COULD NOT BE READ — SAVE AS A NEW TAPE")
+                }
+            }
+        }
+    }
+
+    private func saveToFile(_ project: Project, target: URL) throws {
         backUp(target, id: project.id)
         try write(project, to: target)
+        recovered[target.standardizedFileURL] = nil
+        // The explicit save is ordered after all pending autosaves; removing the old
+        // recovery file prevents a stale version from winning on close timestamps.
+        try? FileManager.default.removeItem(at: autosaveURL(for: project.id))
     }
 
     /// A project written to any file the same safe way (temporary file, then a swap).
     func writeProject(_ project: Project, to url: URL) throws {
         try write(project, to: url)
+    }
+
+    private struct DiskIdentity: Decodable { var id: UUID? }
+
+    /// Before project UUIDs were written, derive an identity from exact persisted bytes and
+    /// their source path. It stays stable across Load/Save, but a different file or a foreign
+    /// edit cannot claim that legacy tape. Modern files use their saved UUID unchanged.
+    private static func diskIdentity(_ data: Data, at url: URL) throws -> UUID {
+        if let id = try decoder.decode(DiskIdentity.self, from: data).id { return id }
+        var sha = SHA256()
+        sha.update(data: Data(url.standardizedFileURL.path.utf8))
+        sha.update(data: Data([0]))
+        sha.update(data: data)
+        var b = Array(sha.finalize().prefix(16))
+        b[6] = (b[6] & 0x0f) | 0x50
+        b[8] = (b[8] & 0x3f) | 0x80
+        return UUID(uuid: (b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
+                           b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]))
     }
 
     func load(_ url: URL) throws -> Project {
@@ -87,7 +183,9 @@ final class ProjectStore {
             throw ImportLimits.Refused(reason: "A SONG MUST BE A REGULAR FILE")
         }
         let data = try Data(contentsOf: url)
-        return try ProjectStore.migrate(try ProjectStore.decoder.decode(Project.self, from: data))
+        var p = try ProjectStore.decoder.decode(Project.self, from: data)
+        p.id = try ProjectStore.diskIdentity(data, at: url)
+        return try ProjectStore.migrate(p)
     }
 
     func delete(_ url: URL) { try? FileManager.default.removeItem(at: url) }
@@ -105,42 +203,67 @@ final class ProjectStore {
         }
     }
 
-    /// Renames the project inside the file and the file itself (moved, never copied, so a
-    /// change of case only keeps the one file).
-    func rename(_ url: URL, to name: String) throws -> URL {
-        var p = try load(url)
-        p.name = name
-        let target = moveProjectFile(url, toName: name)
-        try save(p)
-        return target
-    }
-
-    /// Moves a project's file to the file for `name` (nothing to move: just that file's URL).
-    /// Never moves onto another project's file; the rename rule refuses those names first.
-    @discardableResult
-    func moveProjectFile(_ url: URL, toName name: String) -> URL {
-        let target = self.url(forName: name)
-        let fm = FileManager.default
-        guard target.standardizedFileURL != url.standardizedFileURL, fm.fileExists(atPath: url.path) else { return target }
-        let sameFile = target.path.lowercased() == url.path.lowercased()
-        guard sameFile || !fm.fileExists(atPath: target.path) else { return target }
-        if sameFile {
-            // Only the case changed: through a temporary name, so any file system takes it.
-            let step = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).dawbreaker")
-            if (try? fm.moveItem(at: url, to: step)) != nil { try? fm.moveItem(at: step, to: target) }
-        } else {
-            try? fm.moveItem(at: url, to: target)
+    /// Rename at the same transaction boundary as Save. A caller can supply the open
+    /// tape's current state, rather than losing unsaved changes in its older disk copy.
+    func rename(_ url: URL, to name: String, openProject: Project? = nil) throws -> URL {
+        try autosaveQueue.sync {
+            var p: Project
+            if let openProject { p = openProject } else { p = try loadLatest(url) }
+            let oldName = p.name
+            if let why = ProjectRename.problem(name, current: oldName, takenStems: projectStems()) {
+                throw ImportLimits.Refused(reason: why)
+            }
+            let target = self.url(forName: name)
+            let fm = FileManager.default
+            let exists = fm.fileExists(atPath: url.path)
+            if exists {
+                guard InputPath.inside(documents, url.lastPathComponent) == url,
+                      let old = try? load(url), old.id == p.id else {
+                    throw ImportLimits.Refused(reason: "ORIGINAL SONG FILE COULD NOT BE VERIFIED")
+                }
+            }
+            guard InputPath.inside(documents, target.lastPathComponent, existing: false) == target else {
+                throw ImportLimits.Refused(reason: "INVALID SONG FILE")
+            }
+            p.name = name
+            if !exists || url.standardizedFileURL == target.standardizedFileURL {
+                try checkDestination(p, target: target)
+                try saveToFile(p, target: target)
+                return target
+            }
+            // Encode before touching the original. Keep its intact bytes in a uniquely
+            // named recovery file while publishing the complete destination via a
+            // no-overwrite move. The startup recovery handles a process death between
+            // moves without leaving two visible tapes of the same identity.
+            let staged = documents.appendingPathComponent("." + UUID().uuidString + ".tmp")
+            let original = documents.appendingPathComponent("." + UUID().uuidString + ".rename-backup")
+            defer { try? fm.removeItem(at: staged) }
+            try ProjectStore.encoder.encode(p).write(to: staged, options: .atomic)
+            if fm.fileExists(atPath: target.path) {
+                let caseOnly = url.lastPathComponent.caseInsensitiveCompare(target.lastPathComponent) == .orderedSame
+                guard caseOnly && Self.samePhysicalFile(url, target) else {
+                    throw ImportLimits.Refused(reason: "ANOTHER PROJECT HAS THAT NAME")
+                }
+            }
+            try fm.moveItem(at: url, to: original)
+            do { try fm.moveItem(at: staged, to: target) }
+            catch {
+                do { try fm.moveItem(at: original, to: url) }
+                catch { throw ImportLimits.Refused(reason: "RENAME FAILED; ORIGINAL PRESERVED AT \(original.lastPathComponent)") }
+                throw error
+            }
+            backUp(original, id: p.id)
+            // If cleanup fails the old contents remain in the hidden recovery file.
+            try? fm.removeItem(at: original)
+            try? fm.removeItem(at: autosaveURL(for: p.id))
+            return target
         }
-        return target
     }
 
     func duplicate(_ url: URL) throws -> URL {
         var p = try load(url)
         p.id = UUID()
-        var n = 2
-        var name = "\(p.name) \(n)"
-        while FileManager.default.fileExists(atPath: self.url(forName: name).path) { n += 1; name = "\(p.name) \(n)" }
-        p.name = name
+        p.name = ProjectRename.firstFree(p.name, takenStems: projectStems())
         try save(p)
         return self.url(for: p)
     }
@@ -163,6 +286,7 @@ final class ProjectStore {
         if let why = ImportLimits.refusal(source, kind: .project) { throw ImportLimits.Refused(reason: why) }
         var p = try load(source)
         guard Set(p.allChannels.map(\.id)).count == p.allChannels.count else { throw ImportLimits.Refused(reason: "DUPLICATE CHANNEL ID") }
+        guard Set(p.audioClips.map(\.id)).count == p.audioClips.count else { throw ImportLimits.Refused(reason: "DUPLICATE AUDIO CLIP ID") }
         // An imported project has no authority over this device's existing audio, local
         // bookmarks or project filenames. Its package media is copied to fresh names.
         var references = p.audioClips.filter { !$0.isReferenced }.map(\.fileName)
@@ -276,10 +400,17 @@ final class ProjectStore {
 
     /// Writes `project` (already holding its plug-ins' live states) as its autosave, off the
     /// main thread; `wait` (the app going to the background) returns once it is on disk.
-    func writeAutosave(_ project: Project, wait: Bool = false) {
+    func writeAutosave(_ project: Project, wait: Bool = false,
+                       completion: ((Result<Void, Error>) -> Void)? = nil) {
         let target = autosaveURL(for: project.id)
-        let work: () -> Void = { [weak self] in _ = try? self?.write(project, to: target) }
-        if wait { autosaveQueue.sync(execute: work) } else { autosaveQueue.async(execute: work) }
+        let work: () -> Result<Void, Error> = { [self] in Result { try write(project, to: target) } }
+        if wait { let result = autosaveQueue.sync(execute: work); completion?(result) }
+        else {
+            autosaveQueue.async {
+                let result = work()
+                DispatchQueue.main.async { completion?(result) }
+            }
+        }
     }
 
     /// An autosave that holds work newer than its project's own saved file (or a song never saved).
@@ -295,7 +426,8 @@ final class ProjectStore {
         let sorted = items.filter { $0.pathExtension == "dawbreaker" }
             .sorted { (modified($0) ?? .distantPast) > (modified($1) ?? .distantPast) }
         for url in sorted {
-            guard let p = try? load(url), holdsNewerWork(url, than: self.url(for: p)) else { continue }
+            guard let p = try? load(url), url.lastPathComponent == autosaveURL(for: p.id).lastPathComponent,
+                  holdsNewerWork(url, than: self.url(for: p)) else { continue }
             return (url, p)
         }
         return nil
@@ -304,9 +436,22 @@ final class ProjectStore {
     /// The song at `url` as it was last left: its file, or its autosave when that is newer (the
     /// app was closed or stopped before a save), so nothing set since the last save is lost.
     func loadLatest(_ url: URL) throws -> Project {
-        let saved = try load(url)
+        var saved = try load(url)
+        let expected = self.url(for: saved)
+        // Files can rename or copy a tape outside DAWBREAKER. Never save an opened
+        // external copy back over its original just because the JSON name still matches.
+        if expected.standardizedFileURL != url.standardizedFileURL {
+            if FileManager.default.fileExists(atPath: expected.path),
+               !Self.samePhysicalFile(expected, url),
+               (try? load(expected))?.id == saved.id {
+                throw ImportLimits.Refused(reason: "DUPLICATE PROJECT ID — IMPORT THE COPY AS A NEW TAPE")
+            }
+            let stem = url.deletingPathExtension().lastPathComponent
+            if let why = ProjectRename.problem(stem, current: stem, takenStems: []) { throw ImportLimits.Refused(reason: why) }
+            saved.name = stem
+        }
         let auto = autosaveURL(for: saved.id)
-        if holdsNewerWork(auto, than: url), var newer = try? load(auto) {
+        if holdsNewerWork(auto, than: url), var newer = try? load(auto), newer.id == saved.id {
             newer.name = saved.name          // a rename since then is the file's
             return newer
         }
@@ -438,12 +583,14 @@ final class ProjectStore {
             throw ImportLimits.Refused(reason: "INVALID FILE DESTINATION")
         }
         let data = try ProjectStore.encoder.encode(value)
-        let temp = url.deletingLastPathComponent().appendingPathComponent("." + UUID().uuidString + ".tmp")
-        defer { try? FileManager.default.removeItem(at: temp) }
-        try data.write(to: temp, options: .atomic)
         if FileManager.default.fileExists(atPath: url.path) {
-            _ = try FileManager.default.replaceItemAt(url, withItemAt: temp)
+            // Atomic replace keeps the previous file if writing the new data fails.
+            // Do not stage a second copy first: that doubles required free space.
+            try data.write(to: url, options: .atomic)
         } else {
+            let temp = url.deletingLastPathComponent().appendingPathComponent("." + UUID().uuidString + ".tmp")
+            defer { try? FileManager.default.removeItem(at: temp) }
+            try data.write(to: temp, options: .atomic)
             try FileManager.default.moveItem(at: temp, to: url)
         }
     }
@@ -659,6 +806,13 @@ final class UndoHistory: ObservableObject {
         undoStack.append((entry.label, current))
         refresh()
         return entry.project
+    }
+
+    /// A history step that requires a disk rename must leave both stacks unchanged if
+    /// the file transaction fails. Snapshot arrays are copy-on-write, not deep copies.
+    func transaction(_ action: () -> Bool) {
+        let undo = undoStack, redo = redoStack
+        guard action() else { undoStack = undo; redoStack = redo; refresh(); return }
     }
 
     /// Writes a change that is not an undo step into every undo and redo state (automatic

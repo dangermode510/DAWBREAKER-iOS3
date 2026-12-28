@@ -1,0 +1,109 @@
+import Foundation
+var fails = 0; var passed = 0
+func check(_ ok: Bool, _ label: String) { print((ok ? "PASS " : "FAIL ") + label); if ok { passed += 1 } else { fails += 1 } }
+func refuses(_ body: () throws -> Void) -> Bool { do { try body(); return false } catch { return true } }
+let fm = FileManager.default
+let root = fm.temporaryDirectory.appendingPathComponent("project-integrity-" + UUID().uuidString, isDirectory: true)
+defer { try? fm.removeItem(at: root) }
+let store = ProjectStore(root: root)
+var a = Project(name:"A",note:"first"); var b = Project(name:"B",note:"other")
+try store.save(a); try store.save(b)
+let au = store.url(for:a), bu = store.url(for:b)
+let oldA = try Data(contentsOf:au), oldB = try Data(contentsOf:bu)
+for bad in ["bad\\name","bad\u{1}name",String(repeating:"😀",count:80),"B","b"] {
+    check(refuses { _ = try store.rename(au,to:bad) }, "unsafe or conflicting rename refused")
+    check((try? Data(contentsOf:au)) == oldA && (try? Data(contentsOf:bu)) == oldB, "original and other tape unchanged")
+}
+var collision = a; collision.name = "B"
+check(refuses { try store.save(collision) } && (try? Data(contentsOf:bu)) == oldB, "direct save cannot clobber another ID")
+let new = try store.rename(au,to:"New")
+check(!fm.fileExists(atPath:au.path) && (try? store.load(new))?.name == "New", "rename publishes complete file")
+let cap = try store.rename(new,to:"NEW")
+check(!fm.fileExists(atPath:new.path) && (try? store.load(cap))?.id == a.id, "case-only rename survives")
+let undo = try store.rename(cap,to:"A")
+check((try? store.load(undo))?.id == a.id, "reverse rename preserves identity")
+a.note = "queued old"
+store.writeAutosave(a)
+a.note = "new explicit"
+try store.save(a)
+check((try? store.loadLatest(au))?.note == "new explicit" && !fm.fileExists(atPath:store.autosaveURL(for:a.id).path), "queued older autosave cannot win after explicit save")
+a.note = "newer recovery"
+var wrote = false
+store.writeAutosave(a,wait:true) { result in if case .success = result { wrote = true } }
+check(wrote && (try? store.loadLatest(au))?.note == "newer recovery", "newer successful autosave remains recoverable")
+try fm.removeItem(at:store.autosaveFolder)
+try Data("blocked".utf8).write(to:store.autosaveFolder)
+var failed = false
+store.writeAutosave(a,wait:true) { result in if case .failure = result { failed = true } }
+check(failed, "autosave forced disk failure reaches caller")
+try fm.removeItem(at: store.autosaveFolder)
+try fm.createDirectory(at: store.autosaveFolder, withIntermediateDirectories: true)
+check(ProjectIntegrity.validTiming(tempo:120,metre:TimeSignature(beatsPerBar:16,beatUnit:8)), "long valid meter supported")
+check(!ProjectIntegrity.validTiming(tempo:120,metre:TimeSignature(beatsPerBar:Int.max,beatUnit:4)), "malicious huge meter rejected")
+check(!ProjectIntegrity.validTiming(tempo:1e30,metre:TimeSignature()), "malicious tempo rejected")
+check(SongEnd.beats(bars:9999,beatsPerBar:Int.max).isFinite && SongEnd.grown(bars:128,toCover:1e30,beatsPerBar:4) == 9999, "song end overflow and conversion safe")
+let external = store.url(forName:"External Copy")
+try fm.copyItem(at:au,to:external)
+check(refuses { _ = try store.loadLatest(external) }, "external duplicate with original UUID is refused before opening")
+try fm.removeItem(at:external)
+try fm.moveItem(at:au,to:external)
+check((try? store.loadLatest(external))?.name == "External Copy", "external rename retains actual filename rather than original destination")
+try fm.moveItem(at:external,to:au)
+let legacy = store.url(forName: "Legacy")
+let legacyBytes = Data(#"{"name":"Legacy","note":"old tape"}"#.utf8)
+try legacyBytes.write(to: legacy)
+var oldLegacy = try store.load(legacy)
+let otherLegacy = store.url(forName: "Legacy Copy")
+try legacyBytes.write(to: otherLegacy)
+check(oldLegacy.id == (try? store.load(legacy))?.id && oldLegacy.id != (try? store.load(otherLegacy))?.id,
+      "legacy missing-ID identity stable for exact file and distinct for copied path")
+let originalLegacyID = oldLegacy.id
+oldLegacy.note = "saved without replacing an unrelated tape"
+try store.save(oldLegacy)
+check((try? store.load(legacy))?.id == originalLegacyID, "legacy first save persists derived identity")
+try legacyBytes.write(to: legacy)
+let old = try store.load(legacy)
+try Data(#"{"name":"Legacy","note":"foreign edit"}"#.utf8).write(to: legacy)
+check(refuses { try store.save(old) }, "different bytes at same legacy path cannot claim loaded identity")
+let damaged = store.url(forName: "Damaged")
+var restored = Project(name:"Damaged",note:"recovered")
+try Data("bad old file".utf8).write(to: damaged)
+store.allowRecoveredSave(restored,at:damaged)
+try Data("foreign change".utf8).write(to: damaged)
+check(refuses { try store.save(restored) }, "backup recovery permit cannot overwrite changed bytes")
+store.allowRecoveredSave(restored,at:damaged)
+try store.save(restored)
+check((try? store.load(damaged))?.id == restored.id, "verified damaged-file backup recovery is saved")
+let interrupted = root.appendingPathComponent(".interrupted.rename-backup")
+let original = Project(name:"Interrupted",note:"intact old tape")
+try JSONEncoder().encode(original).write(to: interrupted)
+let reopenedStore = ProjectStore(root:root)
+check((try? reopenedStore.load(reopenedStore.url(for:original)))?.id == original.id && !fm.fileExists(atPath:interrupted.path),
+      "interrupted case-only rename restores intact source at startup")
+let completedRename = Project(name:"Already Published",note:"new tape")
+try reopenedStore.save(completedRename)
+var beforeRename = completedRename; beforeRename.name = "Before Rename"
+let recoveredOriginal = root.appendingPathComponent(".already-published.rename-backup")
+try JSONEncoder().encode(beforeRename).write(to:recoveredOriginal)
+let restoredStore = ProjectStore(root:root)
+check(!fm.fileExists(atPath:restoredStore.url(for:beforeRename).path) && fm.fileExists(atPath:recoveredOriginal.path),
+      "startup never restores duplicate visible tape after successful rename")
+let track = Track(regions:[Region(startBeats:159980,lengthBeats:4)])
+let clip = AudioClip()
+func invalid(_ tracks:[Track], _ clips:[AudioClip], _ transport:TransportState = TransportState()) -> Bool { ProjectIntegrity.problem(tempo:120,metre:TimeSignature(beatsPerBar:16),channels:tracks,transport:transport,audioClips:clips) != nil }
+check(!invalid([track],[clip]),"legitimate maximum-length song accepted")
+check(invalid([track],[clip,clip]),"duplicate audio identity refused")
+check(invalid([track,track],[clip]),"duplicate track identity refused")
+check(invalid([Track(regions:[Region(startBeats:1e30)])],[clip]),"giant finite region rejected")
+check(invalid([Track(regions:[Region(offsetBeats:1e30)])],[clip]),"giant finite offset rejected")
+check(invalid([track],[clip],TransportState(loopEndBeats:1e30)),"giant finite cycle rejected")
+check(invalid([track],[AudioClip(sampleRate:0)]),"zero media sample rate rejected")
+check(invalid([Track(faderDecibels:1e30)],[clip]),"unbounded fader gain rejected")
+check(invalid([Track(automation:[Lane(target:.send(Int.max))])],[clip]),"unsafe send index rejected")
+check(invalid([Track(automation:[Lane(points:[AutomationPoint(value:1e30)])])],[clip]),"unsafe automation gain rejected")
+check(invalid([track],[AudioClip(noteTune:NoteTuneDoc(hop:1e-30))]), "unsafe NoteTune hop rejected")
+check(invalid([track],[AudioClip(noteTune:NoteTuneDoc(notes:[TunedNote(stretch:1e30)]))]), "unsafe NoteTune stretch rejected")
+check(!invalid([track],[AudioClip(noteTune:NoteTuneDoc(notes:[TunedNote()]))]), "valid NoteTune metadata accepted")
+check(!ProjectIntegrity.validView(ProjectViewState(playheadBeats:1e30)),"unsafe recalled playhead rejected")
+print("project integrity: \(passed) passed, \(fails) failed")
+if fails > 0 { exit(1) }

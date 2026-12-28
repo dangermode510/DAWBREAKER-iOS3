@@ -3,7 +3,7 @@ import Foundation
 // Only unrelated app/UI/engine types and Apple security-scope IO are stood in.
 enum ExportSet { static func cleanName(_ name: String) -> String { name.replacingOccurrences(of: "/", with: "-") } }
 struct ClipSource: Codable { var path: String; var bookmark: Data? = nil }
-struct AudioClip: Codable { var fileName: String; var source: ClipSource? = nil; var isReferenced: Bool { source != nil } }
+struct AudioClip: Codable { var id = UUID(); var fileName: String; var source: ClipSource? = nil; var isReferenced: Bool { source != nil } }
 struct PluginSource: Codable { var internalTypeID: String?; var legacyAlias = false }
 struct InstrumentSlot: Codable { var source: PluginSource; var auState: Data? }
 struct RackSlot: Codable { var source: PluginSource; var auState: Data?; var impulseFile: String? = nil; var impulseName: String? = nil }

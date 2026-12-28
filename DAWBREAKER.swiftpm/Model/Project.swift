@@ -756,7 +756,7 @@ extension TransportState {
 extension MusicalKey {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        root = try c.decodeIfPresent(Int.self, forKey: .root) ?? 2
+        root = min(11, max(0, try c.decodeIfPresent(Int.self, forKey: .root) ?? 2))
         minor = try c.decodeIfPresent(Bool.self, forKey: .minor) ?? true
         scaleID = try c.decodeIfPresent(String.self, forKey: .scaleID)
         scaleLock = try c.decodeIfPresent(Bool.self, forKey: .scaleLock) ?? false
@@ -774,16 +774,24 @@ extension Project {
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? d.name
         tempo = try c.decodeIfPresent(Double.self, forKey: .tempo) ?? d.tempo
         timeSignature = try c.decodeIfPresent(TimeSignature.self, forKey: .timeSignature) ?? d.timeSignature
+        guard ProjectIntegrity.validTiming(tempo: tempo, metre: timeSignature) else {
+            throw DecodingError.dataCorruptedError(forKey: .timeSignature, in: c, debugDescription: "Invalid project tempo or time signature")
+        }
         key = try c.decodeIfPresent(MusicalKey.self, forKey: .key) ?? d.key
         tracks = try c.decodeIfPresent([Track].self, forKey: .tracks) ?? []
         // Songs saved when each track kept its own height open with the one most tracks had.
-        laneHeight = try c.decodeIfPresent(Double.self, forKey: .laneHeight) ?? LaneHeights.shared(tracks.map(\.laneHeight))
+        laneHeight = min(LaneHeights.maxHeight, max(LaneHeights.minHeight,
+            try c.decodeIfPresent(Double.self, forKey: .laneHeight) ?? LaneHeights.shared(tracks.map(\.laneHeight))))
         buses = try c.decodeIfPresent([Track].self, forKey: .buses) ?? []
         master = try c.decodeIfPresent(Track.self, forKey: .master) ?? d.master
         transport = try c.decodeIfPresent(TransportState.self, forKey: .transport) ?? d.transport
         monitorLevel = try c.decodeIfPresent(Double.self, forKey: .monitorLevel) ?? d.monitorLevel
         audioClips = try c.decodeIfPresent([AudioClip].self, forKey: .audioClips) ?? []
         lengthBars = SongEnd.clamped(try c.decodeIfPresent(Int.self, forKey: .lengthBars) ?? d.lengthBars)
+        if let why = ProjectIntegrity.problem(tempo: tempo, metre: timeSignature, channels: tracks + buses + [master],
+                                              transport: transport, audioClips: audioClips) {
+            throw DecodingError.dataCorruptedError(forKey: .tracks, in: c, debugDescription: why)
+        }
         // Songs from before the Song End marker grew their length by itself: they open with the
         // marker at least on bar 129, so nothing they hold stops short.
         let marked: Bool? = (try? c.decodeIfPresent(Bool.self, forKey: .songEndMarked)) ?? nil
@@ -801,10 +809,11 @@ extension Project {
         songTranspose = ((try? c.decodeIfPresent(Int.self, forKey: .songTranspose)) ?? nil).map { max(-48, min(48, $0)) } ?? 0
         masterPitchSemitones = ((try? c.decodeIfPresent(Int.self, forKey: .masterPitchSemitones)) ?? nil).map { max(-12, min(12, $0)) } ?? 0
         view = (try? c.decodeIfPresent(ProjectViewState.self, forKey: .view)) ?? nil
+        if let v = view, !ProjectIntegrity.validView(v) { view = nil }
         playbackMode = ((try? c.decodeIfPresent(PlaybackMode.self, forKey: .playbackMode)) ?? nil) ?? .song
         // The showing sequencer when it was saved; the Session sets it again as the windows show.
         patternFocusID = (try? c.decodeIfPresent(UUID.self, forKey: .patternFocusID)) ?? nil
-        colorStep = max(0, (try? c.decodeIfPresent(Int.self, forKey: .colorStep)) ?? 0)
+        colorStep = min(1_000_000_000, max(0, (try? c.decodeIfPresent(Int.self, forKey: .colorStep)) ?? 0))
         mixGroups = (try? c.decodeIfPresent([MixGroup].self, forKey: .mixGroups)) ?? []
         mixSnapshots = (try? c.decodeIfPresent([MixSnapshot].self, forKey: .mixSnapshots)) ?? []
         groovePool = GrooveTemplate.recalled((try? c.decodeIfPresent([GrooveTemplate].self, forKey: .groovePool)) ?? [])
@@ -828,5 +837,113 @@ extension Track {
             if case .parameter(let instance, _) = lane.target { return instances.contains(instance) }
             return false
         }
+    }
+}
+
+// Untrusted project data must not reach sample-frame casts or duplicate-key dictionaries.
+// These limits are generous relative to the supported 9999 × 16-beat song ruler; they do
+// not tighten musical edit ranges or require external audio files to be online.
+enum ProjectIntegrity {
+    static let timelineLimit = Double(SongEnd.maximumBars * 16)
+    static let sourceLimit = timelineLimit * 16
+    static func validTiming(tempo: Double, metre: TimeSignature) -> Bool {
+        tempo.isFinite && (20...400).contains(tempo) &&
+        (1...16).contains(metre.beatsPerBar) && [1, 2, 4, 8, 16, 32, 64].contains(metre.beatUnit)
+    }
+    static func validView(_ v: ProjectViewState) -> Bool {
+        func within(_ x: Double, _ maxValue: Double = ProjectIntegrity.sourceLimit) -> Bool { x.isFinite && abs(x) <= maxValue }
+        return within(v.playheadBeats, timelineLimit) && within(v.tracksScrollBeats, timelineLimit) &&
+            within(v.tracksScrollY) && within(v.tracksPointsPerBeat) && v.tracksPointsPerBeat > 0 &&
+            within(v.editorPointsPerBeat) && v.editorPointsPerBeat > 0 &&
+            within(v.editorRowHeight, 10_000) && v.editorRowHeight > 0 &&
+            within(v.editorHeight, 10_000) && within(v.mixerHeight, 10_000) && within(v.pluginHeight, 10_000)
+    }
+    static func problem(tempo: Double, metre: TimeSignature, channels: [Track], transport: TransportState,
+                        audioClips: [AudioClip]) -> String? {
+        guard validTiming(tempo: tempo, metre: metre) else { return "Invalid project tempo or time signature" }
+        // Reject invalid identities and time values before migration, timeline layout or
+        // audio-frame conversion. The largest supported ruler is 9999 bars of 16 beats;
+        // the source window can be much longer (trimmed recordings and takes).
+        func bounded(_ value: Double, _ limit: Double? = nil) -> Bool {
+            value.isFinite && abs(value) <= (limit ?? ProjectIntegrity.sourceLimit)
+        }
+        func validNotes(_ notes: [MidiNote], _ controls: [MidiControl]) -> Bool {
+            Set(notes.map(\.id)).count == notes.count &&
+            notes.allSatisfy { bounded($0.startBeats) && bounded($0.lengthBeats) && $0.lengthBeats >= 0 &&
+                (0...127).contains($0.pitch) && (0...127).contains($0.velocity) &&
+                ($0.ratchetBeats.map { bounded($0) && $0 > 0 } ?? true) } &&
+            controls.allSatisfy { bounded($0.beat) && (0...129).contains($0.controller) &&
+                (0...($0.controller == MidiControl.pitchBend ? 16383 : 127)).contains($0.value) }
+        }
+        guard Set(channels.map(\.id)).count == channels.count,
+              Set(audioClips.map(\.id)).count == audioClips.count else {
+            return "Duplicate project channel or audio clip identity"
+        }
+        guard bounded(transport.loopStartBeats, timelineLimit), bounded(transport.loopEndBeats, timelineLimit),
+              bounded(transport.punchInBeats, timelineLimit), bounded(transport.punchOutBeats, timelineLimit),
+              transport.loopStartBeats >= 0, transport.loopEndBeats >= transport.loopStartBeats else {
+            return "Invalid project cycle or punch range"
+        }
+        for track in channels {
+            guard bounded(track.faderDecibels, 300), bounded(track.inputTrimDecibels, 300),
+                  bounded(track.pan, 1.000001), track.sendLevels.allSatisfy({ bounded($0, 1.000001) && $0 >= 0 }) else {
+                return "Invalid channel gain or pan"
+            }
+            guard Set(track.regions.map(\.id)).count == track.regions.count else {
+                return "Duplicate region identity"
+            }
+            for r in track.regions {
+                let n = max(r.takes.count, r.midiTakes.count)
+                guard bounded(r.startBeats, timelineLimit), bounded(r.endBeats, sourceLimit),
+                      bounded(r.lengthBeats), r.lengthBeats >= 0, bounded(r.offsetBeats),
+                      bounded(r.loopLengthBeats), r.loopLengthBeats >= 0,
+                      bounded(r.fadeInBeats), r.fadeInBeats >= 0,
+                      bounded(r.fadeOutBeats), r.fadeOutBeats >= 0,
+                      bounded(r.sourceTempo, 1000), r.sourceTempo >= 0,
+                      bounded(r.gainDecibels, 300),
+                      bounded(r.audioQuantizeGrid), r.audioQuantizeGrid > 0,
+                      (n < 2 || (0..<n).contains(r.activeTake)),
+                      validNotes(r.notes, r.controls),
+                      r.midiTakes.allSatisfy({ validNotes($0.notes, $0.controls) }),
+                      r.takes.allSatisfy({ bounded($0.delta) && bounded($0.gainDecibels, 300) }),
+                      r.warpMarkers.allSatisfy({ bounded($0.beat) && bounded($0.sourceSeconds) }),
+                      r.chords.allSatisfy({ bounded($0.startBeats) && bounded($0.lengthBeats) }) else {
+                    return "Invalid region timing, note, take or warp data"
+                }
+            }
+            for lane in track.automation {
+                // A send index also reaches the label's index+1 arithmetic.
+                if case .send(let index) = lane.target, !(0...4096).contains(index) { return "Invalid send automation index" }
+                let valueLimit = lane.target == .volume || lane.target.isVCA ? 300.0 : ProjectIntegrity.sourceLimit
+                guard Set(lane.points.map(\.id)).count == lane.points.count,
+                      lane.points.allSatisfy({ bounded($0.beat) && bounded($0.value, valueLimit) && bounded($0.curve, 1.000001) }) else {
+                    return "Invalid automation data"
+                }
+            }
+        }
+        guard audioClips.allSatisfy({ clip in
+            if let doc = clip.noteTune {
+                // Pitch-line data has its own time-to-index casts. A hostile tiny hop,
+                // unbounded stretch or pitch is rejected before a notes view/DSP reads it.
+                guard doc.hop.isFinite && (0.001...1).contains(doc.hop),
+                      Set(doc.notes.map(\.id)).count == doc.notes.count,
+                      doc.notes.allSatisfy({ n in
+                          bounded(n.start) && n.start >= 0 && bounded(n.end) && n.end >= n.start &&
+                          bounded(n.move) && bounded(n.targetStart) && bounded(n.targetEnd) &&
+                          bounded(n.pitch, 256) && TunedNote.shiftRange.contains(n.pitchShift) &&
+                          TunedNote.stretchRange.contains(n.stretch) &&
+                          TunedNote.driftRange.contains(n.drift) && TunedNote.driftEdgeRange.contains(n.driftIn) &&
+                          TunedNote.driftEdgeRange.contains(n.driftOut) && TunedNote.vibratoRange.contains(n.vibrato) &&
+                          TunedNote.formantRange.contains(n.formant) && TunedNote.gainRange.contains(n.gain)
+                      }) else { return false }
+            }
+            return clip.sampleRate.isFinite && (1...768_000).contains(clip.sampleRate) &&
+            clip.frames >= 0 && bounded(clip.seconds) && (1...256).contains(clip.channels) &&
+            (clip.detectedTempo.map { $0.isFinite && (1...1000).contains($0) } ?? true) &&
+            (clip.transients?.allSatisfy { bounded($0) && $0 >= 0 } ?? true)
+        }) else {
+            return "Invalid audio clip timing or format"
+        }
+        return nil
     }
 }

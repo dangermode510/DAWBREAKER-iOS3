@@ -16,7 +16,7 @@ extension Session {
     /// "Untitled" name, so it never saves over another song. No undo step.
     func newProject(named name: String? = nil, template: String? = nil) {
         if waitsForExport("A NEW SONG") { return }
-        saveBeforeLeaving()
+        guard saveBeforeLeaving() else { return }
         let title = name ?? ProjectRename.firstFree(takenStems: store.projectStems())
         startSong(newSong(named: title, template: template))
     }
@@ -40,7 +40,7 @@ extension Session {
     /// saved at once. Returns why the name was refused instead, changing nothing but the save.
     @discardableResult
     func createProject(_ plan: NewProjectPlan) -> String? {
-        saveBeforeLeaving()
+        guard saveBeforeLeaving() else { return "The current project could not be saved." }
         let name: String
         switch plan.resolvedName(takenStems: store.projectStems()) {
         case .success(let n): name = n
@@ -62,7 +62,7 @@ extension Session {
         }
         history.clear()                      // a new song: nothing to undo yet
         if let first = project.tracks.first?.id { focusTrack(first) }
-        save()
+        guard save() else { return "The new project could not be saved." }
         flash("NEW TAPE · \(name.uppercased())")
         return nil
     }
@@ -82,10 +82,7 @@ extension Session {
         // Every undo and redo state becomes the copy's, so undo never writes over the original.
         history.patchAll { $0.id = id; $0.name = name }
         commit(p)
-        lastWritten = p
-        lastSongOnDisk = p
-        autosave.wrote()
-        lastSaveError = nil
+        didSave(p)
         flash("SAVED AS \(name.uppercased())")
         return nil
     }

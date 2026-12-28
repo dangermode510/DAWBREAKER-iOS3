@@ -1,9 +1,8 @@
 #!/bin/sh
 # Rename… (the project name's menu, both themes; the Projects page's tapes) on Linux (no Xcode):
 #  1. the Swift files this touches parse;
-#  2. the name rule (Model/ProjectRename.swift) and the file move (ProjectStore.moveProjectFile,
-#     lifted with url(forName:) and projectStems()) run Tests/ProjectRenameSelfTest.swift, then
-#     the rule is timed;
+#  2. the name rule (Model/ProjectRename.swift) runs Tests/ProjectRenameSelfTest.swift, then
+#     is timed. The actual store transaction is exercised by tools/projectintegrity/check.sh;
 #  3. the sources keep the menu item, the prompt and the undo / file link whole.
 # Renaming the open song with real plug-ins (title, file, undo / redo) is R PROJECT RENAME on the iPad.
 # Usage: tools/projectrename/check.sh [path/to/swiftc]
@@ -22,14 +21,6 @@ done
 {
   echo "import Foundation"
   cat "$app/Model/ProjectRename.swift"
-  echo "final class ProjectStore {"
-  echo "    let documents: URL"
-  echo "    init(root: URL) { documents = root }"
-  echo "    func listProjects() -> [URL] { ((try? FileManager.default.contentsOfDirectory(at: documents, includingPropertiesForKeys: nil)) ?? []).filter { \$0.pathExtension == \"dawbreaker\" } }"
-  awk '/    func url\(forName name: String\) -> URL \{/,/^    }/' "$app/Model/ProjectStore.swift"
-  awk '/    func projectStems\(\) -> \[String\] \{/,/^    }/' "$app/Model/ProjectStore.swift"
-  awk '/    @discardableResult/{held=$0; next} /    func moveProjectFile/{print held; on=1} on{print} on&&/^    }/{on=0} {held=""}' "$app/Model/ProjectStore.swift"
-  echo "}"
   awk '/^enum ProjectRenameSelfTest/,/^}/' "$app/Tests/ProjectRenameSelfTest.swift"
 } > "$work/rename.swift"
 cat > "$work/main.swift" <<'SWIFT'
@@ -57,7 +48,7 @@ rule UI/RootView.swift '.modifier(RenameProjectAlert())' "the Rename… prompt m
 rule UI/ProjectRenameAlert.swift 'session.renameOpenProject(to: $0)' "Rename… must go through the name rule"
 rule UI/ProjectsView.swift 'session.renameOpenProject(to: typed)' "renaming the open tape on the Projects page must be the same rename"
 rule UI/ProjectsView.swift 'ProjectRename.problem(name, current: t.name' "renaming another tape must refuse empty and taken names"
-rule Model/Session.swift 'fileFollowsName(from: name)' "undo / redo of Rename… must move the file too"
+rule Model/Session.swift 'saveRenamedHistoryState(p)' "undo / redo of Rename… must move the file too"
 rule Model/Session+Files.swift 'ProjectRename.problem(name, current: project.name' "Rename… must refuse empty and taken names"
 rule Model/ProjectStore.swift 'ProjectRename.fileStem(name)' "the save file must use the rename rule's file name"
 if grep -q 'Button("Rename…")' "$app/UI/ShellBars.swift" && \

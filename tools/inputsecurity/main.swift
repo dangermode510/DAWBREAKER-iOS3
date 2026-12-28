@@ -71,6 +71,14 @@ let duplicateURL = package.appendingPathComponent("duplicate.dawbreaker")
 try JSONEncoder().encode(duplicates).write(to:duplicateURL)
 do { _ = try store.importProject(from:duplicateURL); check(false,"duplicate channels rejected") }
 catch { check(true,"duplicate channels rejected") }
+var duplicateAudio = imported
+duplicateAudio.audioClips = [imported.audioClips[0], imported.audioClips[0]]
+let duplicateAudioURL = package.appendingPathComponent("duplicate-audio.dawbreaker")
+try JSONEncoder().encode(duplicateAudio).write(to:duplicateAudioURL)
+let filesBeforeDuplicate = try fm.contentsOfDirectory(atPath: store.audioFolder.path).sorted()
+do { _ = try store.importProject(from:duplicateAudioURL); check(false,"duplicate audio identities rejected") }
+catch { check(true,"duplicate audio identities rejected") }
+check((try? fm.contentsOfDirectory(atPath: store.audioFolder.path).sorted()) == filesBeforeDuplicate,"duplicate clip rejection performs no media copies")
 check(ProjectPackageSelfTest.failures().isEmpty,"package self-test")
 check(ProjectPackage.mediaNames(typeID:"external.au",state:sampler).isEmpty,"opaque text no media authority")
 check(ProjectRename.importName("../A\\B\u{0}") == "-A-B","foreign file name cleaned")

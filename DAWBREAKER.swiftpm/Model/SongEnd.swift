@@ -32,22 +32,24 @@ enum SongEnd {
     static let exportTailSeconds = 2.0
 
     /// The song's end in beats.
-    static func beats(bars: Int, beatsPerBar: Int) -> Double { Double(bars * max(beatsPerBar, 1)) }
+    static func beats(bars: Int, beatsPerBar: Int) -> Double { Double(clamped(bars)) * Double(max(1, min(16, beatsPerBar))) }
 
     /// Bars a beat falls in, held inside the allowed lengths.
     static func clamped(_ bars: Int) -> Int { min(maximumBars, max(minimumBars, bars)) }
 
     /// The marker dragged to `beat`: the nearest bar line (a whole number of bars).
     static func dragged(toBeat beat: Double, beatsPerBar: Int) -> Int {
-        let bpb = Double(max(beatsPerBar, 1))
-        return clamped(Int((max(0, beat) / bpb).rounded()))
+        let bpb = Double(max(1, min(16, beatsPerBar)))
+        guard beat.isFinite else { return minimumBars }
+        return Int(min(Double(maximumBars), max(Double(minimumBars), (max(0, beat) / bpb).rounded())))
     }
 
     /// Clips reaching `contentEnd` (beats): the song's length so they are inside it. The end only
     /// ever moves out (a shorter song is the user's choice), to the bar the clips end in.
     static func grown(bars: Int, toCover contentEnd: Double, beatsPerBar: Int) -> Int {
-        let bpb = Double(max(beatsPerBar, 1))
-        let needed = Int((max(0, contentEnd) / bpb - 1e-9).rounded(.up))
+        let bpb = Double(max(1, min(16, beatsPerBar)))
+        guard contentEnd.isFinite else { return clamped(bars) }
+        let needed = Int(min(Double(maximumBars), max(0, (max(0, contentEnd) / bpb - 1e-9).rounded(.up))))
         return clamped(max(bars, needed))
     }
 

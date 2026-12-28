@@ -402,7 +402,7 @@ extension Session {
         case .countIn: toggleCountIn()
         case .undo: if hub.shift { redo() } else { undo() }
         case .redo: redo()
-        case .save: save(); flash("SAVED")
+        case .save: if save() { flash("SAVED") }
         case .bankLeft:
             if hub.assign == .plugin && c.model?.proto != .grid { hub.pluginPage = max(0, hub.pluginPage - 1); surfaceSay("PAGE \(hub.pluginPage + 1)") }
             else { moveSurfaceBank(-8) }

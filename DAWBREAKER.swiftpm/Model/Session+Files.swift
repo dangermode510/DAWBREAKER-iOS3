@@ -24,38 +24,37 @@ extension Session {
         let name = ProjectRename.cleaned(typed)
         if let problem = ProjectRename.problem(name, current: project.name, takenStems: store.projectStems()) { return problem }
         guard name != project.name else { return nil }
-        let before = project.name
-        renameProject(name)
-        fileFollowsName(from: before)
-        // A song never saved gets its file now, under the name just given.
-        if !FileManager.default.fileExists(atPath: store.url(for: project).path) { save() }
+        let before = songToWrite()
+        var renamed = before
+        renamed.name = name
+        do { _ = try store.rename(store.url(for: before), to: name, openProject: before) }
+        catch { lastSaveError = error.localizedDescription; return "The project could not be renamed: \(error.localizedDescription)" }
+        history.push(before, label: "Rename project")
+        commit(renamed)
+        didSave(renamed)
         flash("RENAMED \(name.uppercased())")
         return nil
     }
 
-    /// After the song's name changed (Rename…, or undo / redo of one): its saved file moves to
-    /// the new name and is written again, so the file, the title and the Projects page agree.
-    /// A song with no file yet has nothing to move. A name that has since become another
-    /// project's file (a tape renamed on the Projects page) is not taken: the song keeps `old`.
-    func fileFollowsName(from old: String) {
-        guard old != project.name else { return }
-        let from = store.url(forName: old)
-        guard FileManager.default.fileExists(atPath: from.path) else { return }
-        if ProjectRename.problem(project.name, current: old, takenStems: store.projectStems()) != nil {
-            var p = project
-            p.name = old
-            commit(p)
-            flash("ANOTHER PROJECT HAS THAT NAME")
-            return
+    /// Restore a renamed history state only after its file transaction succeeds.
+    func saveRenamedHistoryState(_ renamed: Project) -> Bool {
+        do {
+            var next = renamed
+            next.name = project.name
+            _ = try store.rename(store.url(for: project), to: renamed.name, openProject: next)
+            return true
+        } catch {
+            lastSaveError = error.localizedDescription
+            flash("RENAME NOT SAVED — \(error.localizedDescription.uppercased())")
+            return false
         }
-        store.moveProjectFile(from, toName: project.name)
-        save()
     }
 
     /// Saves the project on screen (if it has anything in it) and loads `url` onto the deck.
-    func load(projectAt url: URL) {
+    @discardableResult
+    func load(projectAt url: URL) -> Bool {
         stop()
-        open(url)
+        return open(url)
     }
 
     /// The song with everything it is set to right now: every plug-in's live state (AUv3
@@ -67,43 +66,60 @@ extension Session {
         return p
     }
 
-    func save() {
+    @discardableResult
+    func save() -> Bool {
         let p = songToWrite()
         do {
             try store.save(p)
             project = p
-            lastWritten = p
-            lastSongOnDisk = p
-            autosave.wrote()
-            lastSaveError = nil
+            didSave(p)
+            return true
         } catch {
             lastSaveError = error.localizedDescription
+            flash("NOT SAVED — \(error.localizedDescription.uppercased())")
+            return false
         }
     }
 
-    /// Before another song takes the deck (open, new, the Projects page), the one on it is saved
-    /// when it holds anything or already has a file, so leaving it never loses a setting.
-    func saveBeforeLeaving() {
-        guard !project.tracks.isEmpty || FileManager.default.fileExists(atPath: store.url(for: project).path) else { return }
-        save()
+    func didSave(_ p: Project) {
+        autosaveGeneration &+= 1
+        lastWritten = p
+        lastSongOnDisk = p
+        autosave.wrote()
+        lastSaveError = nil
+    }
+
+    /// Do not discard a dirty deck if its save fails.
+    @discardableResult
+    func saveBeforeLeaving() -> Bool {
+        guard !project.tracks.isEmpty || (lastWritten.map { project != $0 } ?? false) ||
+              FileManager.default.fileExists(atPath: store.url(for: project).path) else { return true }
+        return save()
     }
 
     /// Opens a saved song (the one on the deck is saved first), or its newer autosave.
-    func open(_ url: URL) {
+    @discardableResult
+    func open(_ url: URL) -> Bool {
         // The export plays this song: another one can't take its place until the file is done.
-        if waitsForExport("OPENING A SONG") { return }
-        saveBeforeLeaving()
+        if waitsForExport("OPENING A SONG") { return false }
+        guard saveBeforeLeaving() else { return false }
         do {
             startSong(try store.loadLatest(url))
+            return true
         } catch {
             // A damaged file: its newest backup that reads opens instead (Model/ProjectVersions.swift);
-            // the next Save writes over the damaged file (keeping it as a backup first).
+            // the damaged original is kept; the next Save can restore it only through the
+            // store's explicitly verified recovery identity.
             let name = url.deletingPathExtension().lastPathComponent
             if let copy = store.newestReadableCopy(named: name) {
+                store.allowRecoveredSave(copy.project, at: url)
                 startSong(copy.project)
                 flash("THE SONG FILE COULD NOT BE READ — OPENED ITS BACKUP FROM \(ProjectVersions.dateText(copy.version.date).uppercased())")
+                return true
             } else {
                 lastSaveError = error.localizedDescription
+                flash("SONG DID NOT OPEN — \(error.localizedDescription.uppercased())")
+                return false
             }
         }
     }
@@ -116,6 +132,8 @@ extension Session {
         releaseHeldHotCueMIDIControls()
         hotCueMIDILearn = nil
         history.clear()
+        autosaveGeneration &+= 1
+        lastSaveError = nil
         clipLocator.reset()      // the last song's referenced files close; this one's are looked up by commit
         selectedNoteIDs = []
         deferPlugins(for: p)
@@ -253,12 +271,26 @@ extension Session {
 
     /// Writes the autosave with every live plug-in state now (`wait`: before returning).
     func writeAutosave(wait: Bool) {
-        lastWritten = project
-        autosave.wrote()
+        let snapshot = project
         let p = songToWrite()
         guard p != lastSongOnDisk else { return }
-        lastSongOnDisk = p
-        store.writeAutosave(p, wait: wait)
+        autosaveGeneration &+= 1
+        let generation = autosaveGeneration
+        store.writeAutosave(p, wait: wait) { [weak self] result in
+            guard let self, self.project.id == p.id, self.autosaveGeneration == generation else { return }
+            switch result {
+            case .success:
+                self.lastWritten = snapshot
+                self.lastSongOnDisk = p
+                self.lastSaveError = nil
+            case .failure(let error):
+                self.lastSaveError = error.localizedDescription
+                self.flash("AUTOSAVE FAILED — \(error.localizedDescription.uppercased())")
+                // Do not declare the failed snapshot written. Retry once due again even
+                // for plugin-only changes, and preserve newer changes already armed.
+                if self.autosave.changed(plugin: true) { self.armAutosave() }
+            }
+        }
     }
 
     /// The app went to the background or is closing: the song is saved to its file (as when
