@@ -26,6 +26,94 @@ func render(_ d: ProcessorDescriptor, _ values: [ParameterID:Double], tempo: Dou
 }
 func firstWet(_ y: [Float], from: Int = 1) -> Int { y.indices.dropFirst(from).first { abs(y[$0]) > 1e-7 } ?? y.count }
 func maxDifference(_ a: [Float], _ b: [Float], from: Int = 0) -> Float { zip(a.dropFirst(from), b.dropFirst(from)).reduce(0) { max($0, abs($1.0-$1.1)) } }
+
+// The new memory path is also tested against an ordinary fully-resident delay,
+// not just against first-onset timing in the effect. The short and extended
+// branches must produce exactly the same float samples for a cold active tap,
+// including interpolation, wrap and a long-to-short crossfade.
+for sampleRate in [44_100.0, 48_000.0, 96_000.0, 192_000.0] {
+    let room = ReverbPreDelay(), full = DelayLine()
+    room.prepare(freeSeconds: 0.25, sampleRate: sampleRate)
+    full.prepare(maxSeconds: ReverbTiming.maxSeconds + 0.01, sampleRate: sampleRate)
+    var a = CrossfadeTap(), b = CrossfadeTap()
+    let long = Float(ReverbTiming.maxSeconds * sampleRate) + 1
+    a.set(long, sampleRate: sampleRate); b.set(long, sampleRate: sampleRate)
+    room.use(a)
+    let end = Int(sampleRate * 2.5), move = Int(sampleRate * 2.3)
+    var identical = true, impulseAt = -1
+    for i in 0..<end {
+        if i == move {
+            a.set(Float(sampleRate * 0.12345) + 1, sampleRate: sampleRate)
+            b.set(Float(sampleRate * 0.12345) + 1, sampleRate: sampleRate)
+        }
+        if i % 127 == 0 || i == move { room.use(a) }
+        let v: Float = i == 0 ? 1 : (i < Int(long) ? 0 : sinf(Float(i) * 0.13))
+        room.push(v); full.push(v)
+        let x = a.read(room, sampleRate: sampleRate), y = b.read(full, sampleRate: sampleRate)
+        identical = identical && x.bitPattern == y.bitPattern
+        if impulseAt == -1 && abs(x) > 0.99 { impulseAt = i }
+    }
+    check(identical && impulseAt == Int(long) - 1,
+          "predelay \(Int(sampleRate)) Hz: 2.25 s sync, cold history and long-to-short fade bit identical")
+    // After returning to a settled Free time, a later long activation starts
+    // with invalid older samples. During the first 5 ms the short tap still
+    // fades naturally; after that, no earlier long history may leak.
+    a.set(long, sampleRate: sampleRate); room.use(a)
+    var noOldTail = true
+    for i in 0..<Int(long) {
+        room.push(0)
+        let x = a.read(room, sampleRate: sampleRate)
+        if i >= Int(sampleRate * 0.01) { noOldTail = noOldTail && x == 0 }
+    }
+    check(noOldTail, "predelay \(Int(sampleRate)) Hz: FREE→sync cannot replay older long history")
+    room.reset()
+    a = CrossfadeTap(); a.set(long, sampleRate: sampleRate); room.use(a)
+    var clean = true
+    for _ in 0..<Int(long) {
+        room.push(0); clean = clean && a.read(room, sampleRate: sampleRate) == 0
+    }
+    check(clean, "predelay \(Int(sampleRate)) Hz: reset never reads stale extended history")
+}
+
+#if os(Linux)
+func anonymousBytes() -> Int {
+    guard let status = try? String(contentsOfFile: "/proc/self/status", encoding: .utf8),
+          let line = status.split(separator: "\n").first(where: { $0.hasPrefix("RssAnon:") }),
+          let kb = Int(line.split(separator: " ").dropFirst().first ?? "") else { return 0 }
+    return kb * 1024
+}
+// Long-running FREE cannot grow into the reserved musical history. Then really
+// write every long ring at 20 BPM: resident pages must increase by the actual
+// amount of sample storage, not disappear from the benchmark's accounting.
+do {
+    let count = 64
+    let before = anonymousBytes()
+    let rings = (0..<count).map { _ in ReverbPreDelay() }
+    var taps = [CrossfadeTap](repeating: CrossfadeTap(), count: count)
+    for ring in rings { ring.prepare(freeSeconds: 0, sampleRate: rate) }
+    for i in rings.indices { taps[i].set(1, sampleRate: rate); rings[i].use(taps[i]) }
+    var sum: Float = 0
+    for f in 0..<Int(rate * 3) {
+        let v = sinf(Float(f) * 0.13)
+        for i in rings.indices { rings[i].push(v); sum += taps[i].read(rings[i], sampleRate: rate) }
+    }
+    let free = max(0, anonymousBytes() - before)
+    let long = Float(ReverbTiming.maxSeconds * rate) + 1
+    for i in rings.indices { taps[i].set(long, sampleRate: rate); rings[i].use(taps[i]) }
+    for f in 0..<Int(rate * 3) {
+        let v = sinf(Float(f) * 0.13)
+        for i in rings.indices { rings[i].push(v); sum += taps[i].read(rings[i], sampleRate: rate) }
+    }
+    let active = max(0, anonymousBytes() - before)
+    let expected = count * Int(ReverbTiming.maxSeconds * rate) * MemoryLayout<Float>.stride
+    check(before > 0 && free < count * 64 * 1024 && sum.isFinite,
+          "64 FREE predelay rings after 3 s: resident \(free / 1024) KiB")
+    check(active - free >= expected * 8 / 10 && active <= expected + count * 64 * 1024,
+          "64 active 2.25 s predelay rings: resident \(active / 1024) KiB, audio bytes \(expected / 1024) KiB")
+    withExtendedLifetime(rings) {}
+}
+#endif
+
 let modules = EffectCatalog.loadable.filter { $0.category == .reverb }
 check(modules.count == 14 && EffectCatalog.all.filter { $0.category == .reverb }.count == 10, "14 loadable, 10 offered stock 500-series reverbs")
 for d in modules {
@@ -48,6 +136,13 @@ for d in modules {
     let f = firstWet(fast, from: gate ? 1200 : 1), s = firstWet(slow, from: gate ? 1200 : 1)
     check(f < n && s < n && abs((s-f)-12000) <= 16, "\(d.displayName): sync first wet frames \(f), \(s), expected delta 12000")
     check(fast[0].bitPattern == slow[0].bitPattern && base[0].bitPattern == fast[0].bitPattern, "\(d.displayName): direct impulse unaltered")
+    let fullSync = render(d, [sync.id: 9], tempo: 20, input: impulse)
+    let refSync = render(d, [sync.id: 9], tempo: 60, input: impulse)
+    let fullStart = firstWet(fullSync, from: gate ? 1200 : 1)
+    let refStart = firstWet(refSync, from: gate ? 1200 : 1)
+    check(fullStart < n && refStart < n && abs(fullStart - refStart - 72000) <= 16,
+          "\(d.displayName): longest 20 BPM sync delay delta 72000, measured \(fullStart - refStart)")
+
     let phrase: (Int) -> Float = { i in i < 96000 ? 0.35 * sinf(2 * Float.pi * 180 * Float(i) / Float(rate)) + 0.15 * sinf(2 * Float.pi * 3700 * Float(i) / Float(rate)) : 0 }
     let dryWet = render(d, [:], tempo: 120, input: phrase)
     let ducked = render(d, [duck.id: 24, threshold.id: -36], tempo: 120, input: phrase)
