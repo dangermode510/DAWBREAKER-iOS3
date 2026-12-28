@@ -16,6 +16,7 @@ on:
       - 'DAWBREAKER.swiftpm/Resources/PluginFaces/dbface_f8.js'
       - 'DAWBREAKER.swiftpm/Tests/KitSelfTest.swift'
       - 'tools/knobtaper/**'
+      - 'tools/platinum/**'
       - 'tools/pluginfaces/**'
       - 'tools/soundlock/reference/stock.txt'
   workflow_dispatch:
@@ -28,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        gate: [transport, save, reverb, modules, memory, stock, stock-readout, stock-automation, vintagecomp]
+        gate: [transport, save, reverb, modules, memory, stock, stock-readout, stock-automation, vintagecomp, platinum]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -51,6 +52,7 @@ jobs:
               KT_PART=kits KT_ONLY='SUPER SAMPLER,SHAPESHIFT,DUST,SHRAPNEL,SCANNER,FLANGER,WIRETAP,RESONANCE,OPTO' KT_SKIP=travel,response bash tools/knobtaper/check.sh ;;
             stock-automation) bash tools/knobtaper/automation-check.sh; bash tools/shapeshift/check.sh; bash tools/memoryfx/check.sh ;;
             vintagecomp) bash tools/vintagecomp/check.sh ;;
+            platinum) bash tools/platinum/check.sh ;;
             *) exit 2 ;;
           esac
   web-face-runtime:

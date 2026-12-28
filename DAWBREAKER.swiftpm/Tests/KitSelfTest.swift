@@ -109,6 +109,16 @@ enum KitSelfTest {
                 check(Shapeshift.ix.params[Shapeshift.ix[id]].spec.formatted(value) == expected, "\(id) readout")
             }
         }
+        // PHASER's phase offset is stored in physical degrees (DSP divides by 360).
+        // Exercise every percentage of the actual spec: the display must not change
+        // the existing 0...180 value law or conceal its degree unit.
+        let stereoPhase = StockPhaser.ix.params[StockPhaser.stereo].spec
+        for p in 0...100 {
+            let travel = Double(p) / 100, degrees = 180 * travel
+            let actual = stereoPhase.denormalized(travel)
+            check(abs(actual - degrees) < 1e-10 && stereoPhase.formatted(actual) == String(format: "%.0f°", degrees),
+                  "PHASER stereo phase is physical degrees across travel (\(p) %)" )
+        }
         let peak = CompOpto.ix.params[CompOpto.peak].spec
         for p in 1...100 {
             check(peak.formatted(Double(p)) == ParameterDisplay.db(CompOpto.sideChainDB(Double(p))), "OPTO peak displays side-chain gain, not signal-dependent reduction (\(p))")
