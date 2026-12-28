@@ -198,3 +198,91 @@ enum SampleReferenceRules {
         return "OFFLINE · \(v.uppercased())"
     }
 }
+
+/// A copy/relink operation belongs to the project and the deck opening it started in. A DUB
+/// can preserve region/clip IDs, and reopening the same tape can preserve the project ID.
+/// Check both identities and the originating media, ignoring only non-media readouts/labels.
+struct SampleReferenceEditTicket {
+    private struct Media: Equatable {
+        let id: UUID
+        let source: ClipSource?
+        let fileName: String
+        let sampleRate: Double
+        let frames: Int64
+        let channels: Int
+        init(_ clip: AudioClip) {
+            id = clip.id; source = clip.source; fileName = clip.fileName
+            sampleRate = clip.sampleRate; frames = clip.frames; channels = clip.channels
+        }
+    }
+    let projectID: UUID
+    let epoch: Int
+    private let media: [Media]
+    init(projectID: UUID, epoch: Int, clips: [AudioClip]) {
+        self.projectID = projectID; self.epoch = epoch
+        media = clips.map(Media.init)
+    }
+    func isCurrent(projectID: UUID, epoch: Int) -> Bool {
+        self.projectID == projectID && self.epoch == epoch
+    }
+    func matches(projectID: UUID, epoch: Int, clips current: [AudioClip]) -> Bool {
+        guard isCurrent(projectID: projectID, epoch: epoch) else { return false }
+        // A Collect can include thousands of clips; linear lookup, not a nested scan on main.
+        let indexed = Dictionary(current.map { ($0.id, Media($0)) }, uniquingKeysWith: { first, _ in first })
+        guard indexed.count == current.count else { return false }
+        return media.allSatisfy { indexed[$0.id] == $0 }
+    }
+}
+
+/// Owns only newly copied files in an exclusive, randomly named directory in the project's
+/// Audio folder. A cancelled copy cannot publish data into another project or leave a batch
+/// of unreachable audio files. Source URLs are never removed or renamed. Moving the staged
+/// files into the same parent filesystem publishes them without re-copying audio on main.
+final class SampleReferenceCopyBatch {
+    private let folder: URL
+    private let staging: URL
+    private var ownsStaging = false
+    private var staged: [UUID: String] = [:]
+    private var published: [UUID: String] = [:]
+    private let fm = FileManager.default
+    init?(folder: URL) {
+        self.folder = folder
+        staging = folder.appendingPathComponent(".collect-" + UUID().uuidString, isDirectory: true)
+        do {
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            // This exact location did not exist; never take ownership of an existing folder.
+            guard !fm.fileExists(atPath: staging.path), (try? fm.destinationOfSymbolicLink(atPath: staging.path)) == nil else { return nil }
+            try fm.createDirectory(at: staging, withIntermediateDirectories: false)
+            ownsStaging = true
+        } catch { return nil }
+    }
+    func copy(id: UUID, url: URL) {
+        let name = UUID().uuidString + "." + (url.pathExtension.isEmpty ? "wav" : url.pathExtension)
+        let destination = staging.appendingPathComponent(name)
+        guard (try? fm.copyItem(at: url, to: destination)) != nil else { return }
+        let values = try? destination.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard values?.isRegularFile == true, values?.isSymbolicLink != true,
+              (try? fm.destinationOfSymbolicLink(atPath: destination.path)) == nil else { return }
+        staged[id] = name
+    }
+    func publish() -> [UUID: String] {
+        for (id, name) in staged {
+            let target = folder.appendingPathComponent(name)
+            // moveItem itself refuses a preexisting destination.
+            if (try? fm.moveItem(at: staging.appendingPathComponent(name), to: target)) != nil { published[id] = name }
+        }
+        staged.removeAll()
+        return published
+    }
+    /// Only names verified to be attached to the committed project become permanent. Undo
+    /// needs those files too; neither this class nor a later cancellation removes them.
+    func keep(_ adopted: Set<UUID>) { for id in adopted { published.removeValue(forKey: id) } }
+    deinit {
+        // No user-supplied destination is removed. Both staging and published filenames were
+        // created by this batch and never reused; published entries remain here only if no
+        // project edit adopted them.
+        guard ownsStaging else { return }
+        for name in published.values { try? fm.removeItem(at: folder.appendingPathComponent(name)) }
+        try? fm.removeItem(at: staging)
+    }
+}

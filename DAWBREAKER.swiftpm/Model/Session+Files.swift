@@ -53,6 +53,9 @@ extension Session {
     /// Saves the project on screen (if it has anything in it) and loads `url` onto the deck.
     @discardableResult
     func load(projectAt url: URL) -> Bool {
+        // Reject before stop clears transport intent/insertion and finalizes a take.
+        // `open` keeps its own guard for callers that do not use this entry point.
+        if waitsForExport("OPENING A SONG") { return false }
         stop()
         return open(url)
     }

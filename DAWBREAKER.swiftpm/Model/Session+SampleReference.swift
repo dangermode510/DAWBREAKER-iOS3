@@ -148,8 +148,10 @@ extension Session {
     /// region, edit and readout stays; its length is read again. One undo step.
     func relinkClip(_ clipID: UUID, to url: URL) {
         guard let old = project.audioClips.first(where: { $0.id == clipID }) else { return }
+        let ticket = SampleReferenceEditTicket(projectID: project.id, epoch: clipLocator.projectEpoch, clips: [old])
         FileLoading.whenLocal([url], bookmark: nil) { [weak self] ready in
-            guard let self, let url = ready.first else { return }
+            guard let self, let url = ready.first,
+                  ticket.matches(projectID: self.project.id, epoch: self.clipLocator.projectEpoch, clips: self.project.audioClips) else { return }
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
             guard let info = AudioClipStore.describe(url) else { self.flash("COULDN'T READ \(url.lastPathComponent.uppercased())"); return }
@@ -179,6 +181,7 @@ extension Session {
     func relinkOfflineClips(inFolder folder: URL) {
         let wanted = project.audioClips.filter { clipLocator.offline.contains($0.id) && $0.isReferenced }
         let samplers = SampleReferences.shared.offline
+        let ticket = SampleReferenceEditTicket(projectID: project.id, epoch: clipLocator.projectEpoch, clips: wanted)
         let total = wanted.count + samplers.count
         guard total > 0 else { flash(SampleReferenceRules.relinkMessage(found: 0, of: 0)); return }
         let docs = clipLocator.documents
@@ -210,25 +213,34 @@ extension Session {
                 sounds.append((ref.id, url, source))
             }
             DispatchQueue.main.async {
-                guard let self else { return }
-                defer { self.flash(SampleReferenceRules.relinkMessage(found: found.count + sounds.count, of: total)) }
-                SampleReferences.shared.relink(sounds)
-                guard !found.isEmpty else { return }
-                for f in found {
-                    self.clipLocator.adopt(f.0, source: f.2, url: f.1)
-                    self.engine.clips.forget(f.0)
-                }
-                self.edit(found.count == 1 ? "Relink Sound" : "Relink \(found.count) Sounds") { p in
+                guard let self,
+                      ticket.matches(projectID: self.project.id, epoch: self.clipLocator.projectEpoch, clips: self.project.audioClips) else { return }
+                // A quiet automatic recheck may have reopened a sound while the search ran.
+                let found = found.filter { self.clipLocator.offline.contains($0.0) }
+                var adopted = 0
+                if !found.isEmpty {
                     for f in found {
-                        guard let i = p.audioClips.firstIndex(where: { $0.id == f.0 }) else { continue }
-                        p.audioClips[i].stemOrigin = p.audioClips[i].effectiveStemOrigin
-                        p.audioClips[i].source = f.2
-                        p.audioClips[i].fileName = f.1.lastPathComponent
-                        p.audioClips[i].sampleRate = f.3.sampleRate
-                        p.audioClips[i].frames = f.3.frames
-                        p.audioClips[i].channels = f.3.channels
+                        self.clipLocator.adopt(f.0, source: f.2, url: f.1)
+                        self.engine.clips.forget(f.0)
                     }
+                    self.edit(found.count == 1 ? "Relink Sound" : "Relink \(found.count) Sounds") { p in
+                        for f in found {
+                            guard let i = p.audioClips.firstIndex(where: { $0.id == f.0 }) else { continue }
+                            p.audioClips[i].stemOrigin = p.audioClips[i].effectiveStemOrigin
+                            p.audioClips[i].source = f.2
+                            p.audioClips[i].fileName = f.1.lastPathComponent
+                            p.audioClips[i].sampleRate = f.3.sampleRate
+                            p.audioClips[i].frames = f.3.frames
+                            p.audioClips[i].channels = f.3.channels
+                        }
+                    }
+                    adopted = found.filter { item in self.project.audioClips.contains { $0.id == item.0 && $0.source == item.2 } }.count
                 }
+                // Registry compare-and-update is atomic under its lock, so a newer automatic
+                // reopen or explicit relink cannot be overwritten by stale scan results.
+                guard ticket.isCurrent(projectID: self.project.id, epoch: self.clipLocator.projectEpoch) else { return }
+                let samplerCount = SampleReferences.shared.relink(sounds, expected: Dictionary(uniqueKeysWithValues: samplers.map { ($0.id, $0.source) }))
+                self.flash(SampleReferenceRules.relinkMessage(found: adopted + samplerCount, of: total))
             }
         }
     }
@@ -267,19 +279,24 @@ extension Session {
     /// the copies in one undo step. `done` gets how many were copied and how many were offline;
     /// it is not called when nothing could be copied (the reason is flashed).
     private func copyIntoProject(_ clips: [AudioClip], label: String? = nil, done: @escaping (_ copied: Int, _ offline: Int) -> Void) {
-        let reachable = clips.compactMap { c in playableClipURL(c).map { (c.id, $0) } }
+        let ticket = SampleReferenceEditTicket(projectID: project.id, epoch: clipLocator.projectEpoch, clips: clips)
+        let reachable = clips.compactMap { c in playableClipURL(c).map { (c.id, $0, ClipLocator.holdScopes(url: $0, folderBookmark: c.source?.folderBookmark)) } }
         guard !reachable.isEmpty else { flash(clips.isEmpty ? "ALREADY IN THE PROJECT" : "RELINK IT FIRST: THE FILE IS OFFLINE"); return }
         let offline = clips.count - reachable.count
         let folder = store.audioFolder
         FileLoading.queue.async { [weak self] in
-            var copied: [UUID: String] = [:]
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            for (id, url) in reachable {
-                let name = "\(UUID().uuidString).\(url.pathExtension.isEmpty ? "wav" : url.pathExtension)"
-                if (try? FileManager.default.copyItem(at: url, to: folder.appendingPathComponent(name))) != nil { copied[id] = name }
+            // An independent scope stays open while the copy runs, even if opening another
+            // project resets ClipLocator. The batch exclusively owns its generated paths.
+            let batch = SampleReferenceCopyBatch(folder: folder)
+            for (id, url, close) in reachable {
+                batch?.copy(id: id, url: url)
+                close()
             }
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self,
+                      ticket.matches(projectID: self.project.id, epoch: self.clipLocator.projectEpoch, clips: self.project.audioClips) else { return }
+                guard let batch else { self.flash("COPY FAILED"); return }
+                let copied = batch.publish()
                 guard !copied.isEmpty else { self.flash("COPY FAILED"); return }
                 self.edit(label ?? (copied.count == 1 ? "Copy into Project" : "Copy \(copied.count) Sounds into Project")) { p in
                     for i in p.audioClips.indices {
@@ -289,7 +306,13 @@ extension Session {
                         p.audioClips[i].fileName = name
                     }
                 }
-                done(copied.count, offline + reachable.count - copied.count)
+                let adopted = Set(self.project.audioClips.compactMap { clip in
+                    copied[clip.id] == clip.fileName && clip.source == nil ? clip.id : nil
+                })
+                batch.keep(adopted)
+                guard !adopted.isEmpty,
+                      ticket.isCurrent(projectID: self.project.id, epoch: self.clipLocator.projectEpoch) else { return }
+                done(adopted.count, offline + reachable.count - adopted.count)
             }
         }
     }

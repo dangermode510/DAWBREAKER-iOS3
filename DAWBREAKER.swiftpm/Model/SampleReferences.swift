@@ -98,6 +98,13 @@ final class SampleReferences {
     private func open(_ id: UUID, _ source: ClipSource) -> URL? {
         let opened = ClipLocator.open(source, documents: documents)
         lock.lock()
+        // A newer relink may have committed while the OS resolved this old bookmark.
+        guard entries[id] == source else {
+            let current = held[id]?.url
+            lock.unlock()
+            opened?.close()
+            return current
+        }
         var changedOffline = false
         var url: URL? = nil
         if let opened {
@@ -163,11 +170,14 @@ final class SampleReferences {
 
     /// Main thread. Relinked ids (Find Offline Sounds in Folder…): their new file is used from now
     /// on, held open, and every sampler using them loads it again.
-    func relink(_ found: [(id: UUID, url: URL, source: ClipSource)]) {
-        guard !found.isEmpty else { return }
+    @discardableResult
+    func relink(_ found: [(id: UUID, url: URL, source: ClipSource)], expected: [UUID: ClipSource]) -> Int {
+        guard !found.isEmpty else { return 0 }
         var back: Set<String> = []
+        var count = 0
         lock.lock()
-        for f in found {
+        for f in found where offlineIDs.contains(f.id) && expected[f.id] != nil && entries[f.id] == expected[f.id] {
+            count += 1
             held.removeValue(forKey: f.id)?.close()
             entries[f.id] = f.source
             held[f.id] = (f.url, ClipLocator.holdScopes(url: f.url, folderBookmark: f.source.folderBookmark))
@@ -175,9 +185,11 @@ final class SampleReferences {
             back.insert(SampleReferenceRules.referenceFileName(id: f.id, pathExtension: f.url.pathExtension))
         }
         lock.unlock()
+        guard count > 0 else { return 0 }
         save()
         offlineDidChange()
         NotificationCenter.default.post(name: SampleReferences.cameBack, object: back)
+        return count
     }
 
     /// Main thread: the look-again timer runs only while something is offline.
@@ -198,11 +210,13 @@ final class SampleReferences {
     // MARK: Saving the list
 
     private func save() {
-        lock.lock()
-        let snapshot = Dictionary(uniqueKeysWithValues: entries.map { ($0.key.uuidString, $0.value) })
-        lock.unlock()
         let url = storeURL
         FileLoading.queue.async(flags: .barrier) {
+            // Snapshot at the actual serialized write, not before queuing. Two callers on
+            // different threads cannot publish an older captured registry after a newer one.
+            self.lock.lock()
+            let snapshot = Dictionary(uniqueKeysWithValues: self.entries.map { ($0.key.uuidString, $0.value) })
+            self.lock.unlock()
             guard let data = try? JSONEncoder().encode(snapshot) else { return }
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: url, options: .atomic)

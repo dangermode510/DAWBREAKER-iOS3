@@ -884,19 +884,20 @@ enum ProjectIntegrity {
               transport.loopStartBeats >= 0, transport.loopEndBeats >= transport.loopStartBeats else {
             return "Invalid project cycle or punch range"
         }
+        // Region identities are used by project-wide selection/cache maps, not just a track.
+        var regionIDs = Set<UUID>()
         for track in channels {
             guard bounded(track.faderDecibels, 300), bounded(track.inputTrimDecibels, 300),
                   bounded(track.pan, 1.000001), track.sendLevels.allSatisfy({ bounded($0, 1.000001) && $0 >= 0 }) else {
                 return "Invalid channel gain or pan"
             }
-            guard Set(track.regions.map(\.id)).count == track.regions.count else {
-                return "Duplicate region identity"
-            }
             for r in track.regions {
+                guard regionIDs.insert(r.id).inserted else { return "Duplicate region identity" }
                 let n = max(r.takes.count, r.midiTakes.count)
                 guard bounded(r.startBeats, timelineLimit), bounded(r.endBeats, sourceLimit),
                       bounded(r.lengthBeats), r.lengthBeats >= 0, bounded(r.offsetBeats),
                       bounded(r.loopLengthBeats), r.loopLengthBeats >= 0,
+                      (r.audioLoopAnchorBeats.map { bounded($0) } ?? true),
                       bounded(r.fadeInBeats), r.fadeInBeats >= 0,
                       bounded(r.fadeOutBeats), r.fadeOutBeats >= 0,
                       bounded(r.sourceTempo, 1000), r.sourceTempo >= 0,
