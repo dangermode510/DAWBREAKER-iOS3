@@ -7,73 +7,179 @@ import Combine
 final class NitrousPerformance: ObservableObject {
     @Published private(set) var activeInputs: Set<String> = []
     @Published private(set) var chordName = "—"
-    @Published var inversion = 0 {
-        didSet { if oldValue != inversion, let session { revoice(session: session) } }
-    }
-    @Published var keyMode = true
+    @Published var inversion = 0 { didSet { if oldValue != inversion { refresh() } } }
+    @Published var keyMode = true { didSet { if oldValue != keyMode { refresh() } } }
     @Published var split = false
     @Published var splitAt = 6
-    @Published var sus2 = false
+    @Published var sus2 = false { didSet { if oldValue != sus2 { refresh() } } }
+    @Published var bassEnabled = true { didSet { if oldValue != bassEnabled { refresh() } } }
+    @Published var bassVoicing = 0 { didSet { if oldValue != bassVoicing { refresh() } } }
+    @Published var melodyUpper = false
+    @Published var articulation: NitrousHarmony.Articulation = .chord {
+        didSet {
+            guard oldValue != articulation else { return }
+            for i in presses.indices { presses[i].phase = 0 }
+            timer?.invalidate(); timer = nil; deadline = nil
+            refresh()
+        }
+    }
+
+    private struct Press {
+        let id: String
+        let input: String
+        let root: Int
+        let melody: Bool
+        var phase = 0
+    }
+    private struct Voice {
+        let press: Press
+        let root: Int
+        let base: [Int]
+        let chord: [Int]
+    }
     private var held = NitrousHeldState()
-    private var bases: [String: [Int]] = [:]
+    private var presses: [Press] = []
+    private var suppressedUntilUp = Set<String>()
+    private var timer: Timer?
+    private var deadline: TimeInterval?
     private weak var session: Session?
 
     func pitch(_ slot: Int, session: Session) -> Int? {
         let key = session.project.key
         return NitrousHarmony.rootPitch(slot: slot, octave: session.playSurfaceTypingOctave,
-                                        tonic: key.root, degrees: key.scale.degrees, locked: key.scaleLock,
+                                        tonic: key.root, degrees: key.scale.degrees, locked: keyMode || key.scaleLock,
                                         split: split, splitAt: splitAt)
     }
+    private func available(_ session: Session) -> Bool {
+        session.playSurfaceNitrous && session.playSurfaceOpen && !session.popUpsHidden
+            && !session.projectsPageShowing && session.renderJob?.background != false
+            && session.selectedChannelID.flatMap { session.project.track($0)?.kind } == .midi
+    }
     func down(_ input: String, id: String, session: Session) {
-        guard session.playSurfaceNitrous, session.playSurfaceOpen, !session.popUpsHidden,
-              !session.projectsPageShowing, session.renderJob?.background != false,
-              let track = session.selectedChannelID, session.project.track(track)?.kind == .midi,
-              !held.contains(id) else { return }
+        guard available(session), !suppressedUntilUp.contains(id), !held.contains(id), !presses.contains(where: { $0.id == id }) else { return }
         self.session = session
         if NitrousHarmony.quality(input) != nil || NitrousHarmony.ext(input) != nil {
             held.modifier(id: id, input: input)
-            activeInputs = held.activeInputs
-            return
+        } else {
+            guard let slot = NitrousHarmony.rootKeys.firstIndex(of: input), let root = pitch(slot, session: session) else { return }
+            // Optional upper keyboard remains melodic while the lower keys hold chords.
+            presses.append(Press(id: id, input: input, root: root, melody: melodyUpper && slot >= splitAt))
         }
-        guard let slot = NitrousHarmony.rootKeys.firstIndex(of: input), let root = pitch(slot, session: session) else { return }
-        let key = session.project.key
-        let base = NitrousHarmony.chord(root: root, quality: held.quality, extensions: held.extensions,
-                                         keyMode: keyMode, tonic: key.root, degrees: key.scale.degrees,
-                                         inversion: 0, sus2: sus2)
-        let notes = NitrousHarmony.voiced(base, inversion: inversion)
-        // Exact single batch: roots mapped here, never mapped a second time by Scale Lock.
-        let fresh = held.newNotes(notes)
-        guard fresh.isEmpty || session.liveChordOn(fresh, velocity: session.noteVelocity) else { return }
-        held.hold(id: id, input: input, notes: notes)
-        bases[id] = base
-        chordName = NitrousHarmony.name(root: root, pitches: notes)
-        activeInputs = held.activeInputs
+        refresh()
     }
     @discardableResult func up(_ id: String, session: Session) -> Bool {
-        guard held.contains(id) else { return false }
-        let off = held.release(id)
-        bases[id] = nil
-        if !off.isEmpty { session.liveChordOff(off) }
-        activeInputs = held.activeInputs
-        if held.roots.isEmpty { chordName = "—" }
+        if suppressedUntilUp.remove(id) != nil { return true }
+        guard held.contains(id) || presses.contains(where: { $0.id == id }) else { return false }
+        // Physical release remains unconditional even if new note-ons are rejected.
+        presses.removeAll { $0.id == id }
+        held.modifiers.removeAll { $0.id == id }
+        if let owner = self.session, available(owner) { refresh() }
+        else { releaseAll(session: session) }
         return true
     }
-    private func revoice(session: Session) {
-        guard !held.roots.isEmpty else { return }
-        let next = held.revoiced(bases, inversion: inversion)
-        let before = Set(held.pitchCounts.keys), after = Set(next.pitchCounts.keys)
-        let on = after.subtracting(before).sorted()
-        let off = before.subtracting(after).sorted()
-        guard on.isEmpty || session.liveChordOn(on, velocity: session.noteVelocity) else { return }
-        held = next
-        if !off.isEmpty { session.liveChordOff(off) }
+    private func voices(session: Session) -> [Voice] {
+        let key = session.project.key
+        return presses.map { press in
+            let root = keyMode ? NitrousHarmony.scalePitch(press.root, tonic: key.root, degrees: key.scale.degrees) : press.root
+            let base = press.melody ? NitrousHarmony.voiced([root], inversion: 0) :
+                NitrousHarmony.chord(root: root, quality: held.quality, extensions: held.extensions,
+                                     keyMode: keyMode, tonic: key.root, degrees: key.scale.degrees,
+                                     inversion: 0, sus2: sus2)
+            return Voice(press: press, root: root, base: base,
+                         chord: NitrousHarmony.voiced(base, inversion: inversion))
+        }
     }
+    private func refresh() {
+        guard let session else { return }
+        guard available(session) else { releaseAll(session: session); return }
+        let voices = voices(session: session)
+        let bassVoice = bassEnabled ? voices.last(where: { $0.base.count > 1 }) : nil
+        var next = NitrousHeldState()
+        next.modifiers = held.modifiers
+        for voice in voices {
+            var notes = articulation.notes(voice.chord, phase: voice.press.phase)
+            if bassVoice?.press.id == voice.press.id {
+                notes.append(NitrousHarmony.bass(root: voice.root, chord: voice.base, voicing: bassVoicing))
+            }
+            next.hold(id: voice.press.id, input: voice.press.input, notes: notes)
+        }
+        let before = Set(held.pitchCounts.keys), after = Set(next.pitchCounts.keys)
+        let on = after.subtracting(before).sorted(), off = before.subtracting(after).sorted()
+        if on.isEmpty || session.liveChordOn(on, velocity: session.noteVelocity) {
+            held = next
+        } else {
+            // Claim only notes MIDI accepted; still release all obsolete voices.
+            var retained = NitrousHeldState()
+            retained.modifiers = next.modifiers
+            for (id, press) in next.roots {
+                retained.hold(id: id, input: press.input, notes: press.notes.filter { before.contains($0) })
+            }
+            held = retained
+        }
+        if !off.isEmpty { session.liveChordOff(off) }
+        let active = held.activeInputs
+        if activeInputs != active { activeInputs = active }
+        var display = "—"
+        if let voice = voices.last(where: { $0.base.count > 1 }) ?? voices.last {
+            let label = NitrousHarmony.name(root: voice.root, pitches: voice.chord)
+            if let bassVoice, bassVoice.press.id == voice.press.id {
+                let bass = NitrousHarmony.bass(root: voice.root, chord: voice.base, voicing: bassVoicing)
+                display = label + ((bass % 12 == (voice.root % 12 + 12) % 12) ? "" :
+                    "/" + NitrousHarmony.name(root: bass, pitches: [bass]))
+            } else { display = label }
+        }
+        if chordName != display { chordName = display }
+        scheduleIfNeeded(voices: voices, session: session)
+    }
+    private func scheduleIfNeeded(voices: [Voice], session: Session) {
+        let moving = voices.filter { articulation.needsTick(phase: $0.press.phase, count: $0.chord.count) }
+        guard let phase = moving.first?.press.phase else {
+            timer?.invalidate(); timer = nil; deadline = nil
+            return
+        }
+        guard timer == nil else { return }
+        let interval = articulation.interval(tempo: session.project.tempo, phase: phase)
+        let now = ProcessInfo.processInfo.systemUptime
+        // Absolute repeating deadline prevents ordinary run-loop jitter accumulating.
+        // Missed deadlines skip time instead of emitting a burst of late notes.
+        let repeating = articulation == .arp || articulation == .harp || articulation == .pattern
+        var target = (repeating ? deadline ?? now : now) + interval
+        if target <= now { target += (floor((now - target) / interval) + 1) * interval }
+        deadline = target
+        let next = Timer(timeInterval: max(0.001, target - now), repeats: false) { [weak self] fired in
+            guard let self, self.timer === fired else { return }
+            self.timer = nil
+            self.advance()
+        }
+        timer = next
+        RunLoop.main.add(next, forMode: .common)
+    }
+    /// The one control-thread clock emits actual input/record/MIDI FX notes, not preview
+    /// audio. It stops as soon as the last articulated chord releases.
+    func advance() {
+        guard let session, available(session) else {
+            if let session { releaseAll(session: session) }
+            return
+        }
+        for i in presses.indices { presses[i].phase += 1 }
+        refresh()
+    }
+    /// Stop cancels generated events; keyboard repeat cannot restart a held key until up.
+    func cancelForStop(session: Session) {
+        let suppressed = suppressedUntilUp.union(presses.map(\.id)).union(held.modifiers.map { $0.id })
+        releaseAll(session: session)
+        suppressedUntilUp = suppressed
+    }
+
     func releaseAll(session: Session) {
+        suppressedUntilUp.removeAll(keepingCapacity: true)
+        timer?.invalidate(); timer = nil; deadline = nil
         let notes = held.clear()
-        bases.removeAll(keepingCapacity: true)
+        presses.removeAll(keepingCapacity: true)
         if !notes.isEmpty { session.liveChordOff(notes) }
         if !activeInputs.isEmpty { activeInputs = [] }
         if chordName != "—" { chordName = "—" }
+        self.session = nil
     }
 }
 
@@ -100,15 +206,38 @@ struct NitrousSurface: View {
                     Button { performance.inversion = min(12, performance.inversion + 1) } label: {
                         Image(systemName: "plus").frame(width: 36, height: 32)
                     }.buttonStyle(.plain).accessibilityLabel("Raise chord voicing")
-                    if performance.split {
+                    Button { performance.bassEnabled.toggle() } label: {
+                        Text("BASS").font(Hardware.label(10)).padding(.horizontal, 8).frame(height: 32)
+                            .neuKey(on: performance.bassEnabled, fill: Hardware.control, onFill: Hardware.accent, corner: 5, depth: 2)
+                    }.buttonStyle(.plain).accessibilityLabel("Independent bass voice")
+                    if performance.bassEnabled {
+                        NitrousBassDial(performance: performance)
+                    }
+                    Menu {
+                        ForEach(NitrousHarmony.Articulation.allCases, id: \.self) { mode in
+                            Button {
+                                performance.articulation = mode
+                            } label: {
+                                if mode == performance.articulation { Label(mode.rawValue, systemImage: "checkmark") }
+                                else { Text(mode.rawValue) }
+                            }
+                        }
+                    } label: {
+                        Text(performance.articulation.rawValue.uppercased()).font(Hardware.label(10)).padding(.horizontal, 8).frame(height: 32)
+                    }.accessibilityLabel("Performance articulation")
+                    Button { performance.melodyUpper.toggle() } label: {
+                        Text("MELODY").font(Hardware.label(10)).padding(.horizontal, 8).frame(height: 32)
+                            .neuKey(on: performance.melodyUpper, fill: Hardware.control, onFill: Hardware.accent, corner: 5, depth: 2)
+                    }.buttonStyle(.plain).accessibilityLabel("Play melody on upper keys")
+                    if performance.split || performance.melodyUpper {
                         Menu {
                             ForEach(1..<12, id: \.self) { n in
                                 Button(NitrousHarmony.rootKeys[n].uppercased()) { performance.splitAt = n }
                             }
                         } label: {
-                            Text("Split · \(NitrousHarmony.rootKeys[performance.splitAt].uppercased())")
+                            Text("\(performance.split ? "Split" : "Melody") · \(NitrousHarmony.rootKeys[performance.splitAt].uppercased())")
                                 .font(Hardware.label(10)).padding(.horizontal, 5).frame(height: 32)
-                        }.accessibilityLabel("Choose split key")
+                        }.accessibilityLabel("Choose split or melody boundary")
                     }
                     Button { performance.sus2.toggle() } label: {
                         Text(performance.sus2 ? "SUS2" : "SUS4").font(Hardware.label(10)).padding(.horizontal, 6).frame(height: 32)
@@ -164,6 +293,46 @@ private struct NitrousVoicingDial: View {
             }
         }
         .accessibilityAction(named: Text("Switch split or octave")) { performance.split.toggle() }
+    }
+}
+
+/// Bass has its own register dial; double-tap returns to root one octave below.
+private struct NitrousBassDial: View {
+    @ObservedObject var performance: NitrousPerformance
+    @State private var origin: Int?
+    @State private var gate = PressGate()
+    @GestureState private var dragging = false
+    var body: some View {
+        HStack(spacing: 5) {
+            ZStack {
+                Circle().fill(Hardware.control)
+                Circle().strokeBorder(Hardware.hairline, lineWidth: 1)
+                Capsule().fill(Hardware.accent).frame(width: 2, height: 9)
+                    .offset(y: -9).rotationEffect(.degrees(Double(performance.bassVoicing) * 11.25))
+            }.frame(width: 32, height: 32)
+            Text("VOICE \(performance.bassVoicing)").font(Hardware.label(9))
+        }
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 5)
+            .updating($dragging) { _, live, _ in live = true }
+            .onChanged { g in
+                guard gate.admit(g.startLocation) else { return }
+                if origin == nil { origin = performance.bassVoicing }
+                performance.bassVoicing = min(12, max(-12, (origin ?? 0) - Int((g.translation.height / 12).rounded())))
+            }.onEnded { g in _ = gate.end(g.startLocation); origin = nil })
+        .onChange(of: dragging) { if !$0 { gate.reset(); origin = nil } }
+        .onDisappear { gate.reset(); origin = nil }
+        .onTapGesture(count: 2) { performance.bassVoicing = 0 }
+        .accessibilityLabel("Bass voicing")
+        .accessibilityValue(String(performance.bassVoicing))
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: performance.bassVoicing = min(12, performance.bassVoicing + 1)
+            case .decrement: performance.bassVoicing = max(-12, performance.bassVoicing - 1)
+            @unknown default: break
+            }
+        }
+        .accessibilityAction(named: Text("Reset bass voicing")) { performance.bassVoicing = 0 }
     }
 }
 
@@ -234,7 +403,8 @@ private struct NitrousBoard: UIViewRepresentable {
                 UIColor(Hardware.hairline).setStroke(); path.lineWidth = 1; path.stroke()
                 let ink: UIColor = on ? UIColor(Hardware.onAccent) : cell.dark ? UIColor(Hardware.textPrimary) : .black
                 let font = UIFont.monospacedSystemFont(ofSize: min(12, max(7, cell.rect.width / 3.8)), weight: .semibold)
-                let labels = [cell.title, cell.input.uppercased()]
+                let melody = !cell.modifier && performance?.melodyUpper == true && (NitrousHarmony.rootKeys.firstIndex(of: cell.input) ?? 0) >= (performance?.splitAt ?? 6)
+                let labels = [cell.title, cell.input.uppercased() + (melody ? " ♪" : "")]
                 for (i, label) in labels.enumerated() {
                     let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink]
                     let text = label as NSString, size = text.size(withAttributes: attributes)
