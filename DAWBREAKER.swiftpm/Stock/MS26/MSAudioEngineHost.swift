@@ -1658,7 +1658,8 @@ final class AudioEngineHost: ObservableObject {
     /// The host's render call. `events` are this buffer's MIDI and automation, each with its
     /// sample time; the buffer is rendered in stretches between them so each lands on its sample.
     func renderForHost(frameCount: Int, output: UnsafeMutablePointer<AudioBufferList>,
-                       sampleTime: Double, events: UnsafePointer<AURenderEvent>?) -> AUAudioUnitStatus {
+                       sampleTime: Double, events: UnsafePointer<AURenderEvent>?,
+                       nativeMIDI: UnsafePointer<AUv3Unit.MIDIEventBytes>? = nil, nativeCount: Int = 0) -> AUAudioUnitStatus {
         let buffers = UnsafeMutableAudioBufferListPointer(output)
         guard frameCount > 0, let firstData = buffers.first?.mData else { return noErr }
         let started = DispatchTime.now().uptimeNanoseconds
@@ -1697,11 +1698,20 @@ final class AudioEngineHost: ObservableObject {
         }
 
         var event = events
+        var nativeIndex = 0
+        @inline(__always) func applyEvent(_ current: UnsafePointer<AURenderEvent>) {
+            if current.pointee.head.eventType == .MIDI, let nativeMIDI, nativeIndex < nativeCount {
+                let value = nativeMIDI[nativeIndex]; nativeIndex += 1
+                if value.ump != nil, let u = value.nativeVoice {
+                    hostMIDI(value.b0, value.b1, value.b2, nativeValue: u.word1)
+                } else { handleHostEvent(current) }
+            } else { handleHostEvent(current) }
+        }
         var cursor = 0
         while cursor < frameCount {
             while let current = event {
                 if hostEventOffset(current, sampleTime: sampleTime, frameCount: frameCount) > cursor { break }
-                handleHostEvent(current)
+                applyEvent(current)
                 event = current.pointee.head.next.map { UnsafePointer($0) }
             }
             while sequencing && nextStepOffset <= cursor {
@@ -1727,7 +1737,7 @@ final class AudioEngineHost: ObservableObject {
             cursor = end
         }
         while let current = event {      // anything stamped after this buffer
-            handleHostEvent(current)
+            applyEvent(current)
             event = current.pointee.head.next.map { UnsafePointer($0) }
         }
         scratch.wasPlaying = sequencing
@@ -1763,7 +1773,7 @@ final class AudioEngineHost: ObservableObject {
         }
     }
 
-    private func hostMIDI(_ status: UInt8, _ data1: UInt8, _ data2: UInt8) {
+    private func hostMIDI(_ status: UInt8, _ data1: UInt8, _ data2: UInt8, nativeValue: UInt32? = nil) {
         guard status >= 0x80 && status < 0xF0 else { return }
         let message = UInt32(status) | (UInt32(data1 & 0x7F) << 8) | (UInt32(data2 & 0x7F) << 16)
         let kind = status & 0xF0
@@ -1772,11 +1782,14 @@ final class AudioEngineHost: ObservableObject {
         if kind == 0x80 || kind == 0x90 || kind == 0xE0 || (kind == 0xB0 && data1 == 64) {
             scratch.activity = true
             if scratch.pendingCount == 0 {
-                var single = message
+                var single = UInt64(message)
+                if let nativeValue { single |= (UInt64(1) << 31) | (UInt64(nativeValue) << 32) }
                 if playState.tryApplyHostMIDI(&single, count: 1) { return }
             }
             if scratch.pendingCount < MS26PluginScratch.messageCapacity {
-                scratch.pending[scratch.pendingCount] = message
+                var packed = UInt64(message)
+                if let nativeValue { packed |= (UInt64(1) << 31) | (UInt64(nativeValue) << 32) }
+                scratch.pending[scratch.pendingCount] = packed
                 scratch.pendingCount += 1
             }
             return
@@ -1915,7 +1928,7 @@ final class MS26PluginScratch {
     static let overflowCapacity = 256
 
     // Host notes a busy lock held back, in order (audio thread only).
-    let pending = UnsafeMutablePointer<UInt32>.allocate(capacity: messageCapacity)
+    let pending = UnsafeMutablePointer<UInt64>.allocate(capacity: messageCapacity)
     var pendingCount = 0
     // Other MIDI for the main thread, under mailboxLock; overflow when that lock was busy.
     let mailboxLock = MS26UnfairLock()
