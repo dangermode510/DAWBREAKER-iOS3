@@ -42,7 +42,7 @@ let midiShare = Date().timeIntervalSince(t0) / 60 * 100
 print(String(format: "flashback CPU: audio history %.4f %% of one core, MIDI history (1,000 events/s) %.5f %% (limit 2 %%)", audioShare, midiShare))
 if !failed.isEmpty || audioShare > 2 || midiShare > 2 { exit(1) }
 SWIFT
-"$swiftc" -O "$work/lock.swift" "$app/Engine/Flashback.swift" "$app/Tests/FlashbackSelfTest.swift" "$work/main.swift" -o "$work/flashback"
+"$swiftc" -O "$work/lock.swift" "$app/Engine/Flashback.swift" "$app/Model/MIDI2Voice.swift" "$app/Tests/FlashbackSelfTest.swift" "$work/main.swift" -o "$work/flashback"
 "$work/flashback"
 
 # The overdub entry asks the engine for one ring by UUID. The enumerated ring list is an array.

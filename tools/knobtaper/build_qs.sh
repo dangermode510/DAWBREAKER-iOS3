@@ -15,6 +15,6 @@ awk '/^extension MusicalKey \{/{skip=1} !skip{print} skip&&/^}$/{skip=0}' "$app/
 sed 's/^import Accelerate$//' "$app/Engine/FFTConvolver.swift" > "$work/FFTConvolver.swift"   # QSFreeze's FFT (vDSP shim on Linux)
 cp "${KT_MAIN:-$here/qs_main.swift}" "$work/main.swift"
 "$swiftc" -O -wmo -swift-version 5 -module-name KnobTaperQS -o "$work/qs" "$work/stubs.swift" "$work/main.swift" "$here/taper.swift" "$here/../knobdepth/measure.swift" \
-    "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
+    "$app/Catalog/ParameterMap.swift" "$app/Model/MIDI2Voice.swift" "$app/Engine/MIDI2Event.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
     "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PitchCorrection.swift" "$work/Scales.swift" "$app/Engine/VectorOps.swift" "$app"/Engine/Kit/*.swift \
     "$app/Engine/NoteName.swift" "$app/Engine/ImmersiveLoudnessMeter.swift" "$app/Engine/QuickSamplerDSP.swift" "$app/Engine/QSFreeze.swift" "$work/FFTConvolver.swift" "$here/../cpu/vdsp_shim.swift" "$app/Engine/WavePeaks.swift" 2>&1 | grep -v warning || true

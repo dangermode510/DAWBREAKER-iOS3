@@ -18,9 +18,19 @@ struct StereoBlock {
 }
 enum AUv3Unit {
     struct MIDIEventBytes {
-        var sampleOffset: Int32 = 0
+        // Keep 24-byte stride with the native two-word payload: the 4096-event
+        // track MIDI-out buffer otherwise wastes 32KiB/track on alignment holes.
         var length: Int = 0
+        var umpWord0: UInt32 = 0
+        var umpWord1: UInt32 = 0
+        var sampleOffset: Int32 = 0
         var b0: UInt8 = 0, b1: UInt8 = 0, b2: UInt8 = 0
+        var port: UInt8 = 0
+        init(sampleOffset: Int32 = 0, length: Int = 0, b0: UInt8 = 0, b1: UInt8 = 0, b2: UInt8 = 0,
+             umpWord0: UInt32 = 0, umpWord1: UInt32 = 0, port: UInt8 = 0) {
+            self.sampleOffset = sampleOffset; self.length = length; self.b0 = b0; self.b1 = b1; self.b2 = b2
+            self.umpWord0 = umpWord0; self.umpWord1 = umpWord1; self.port = port
+        }
     }
 }
 protocol StockInstrument: AnyObject {}

@@ -87,6 +87,9 @@ class KitPolySynth<Voice: KitVoice>: KitSynthDSP {
     weak var clock: HostClockBox?
     private var released: [Int] = []
     private var bendRaw: Float = 0
+    private var noteBend: [Float]
+    private var notePitchAttribute: [Float]
+    private var notePressure: [Float?]
     /// The note sounding on the mono voice (legato).
     private var monoNote = -1
     /// Output level for the face (peak of the last block).
@@ -101,6 +104,9 @@ class KitPolySynth<Voice: KitVoice>: KitSynthDSP {
     init(maxVoices: Int, common: KitCommon) {
         voices = KitStore({ Voice() }, count: maxVoices)
         alloc = KitVoiceAllocator(voices: maxVoices)
+        noteBend = [Float](repeating: 0, count: maxVoices)
+        notePitchAttribute = [Float](repeating: 0, count: maxVoices)
+        notePressure = [Float?](repeating: nil, count: maxVoices)
         self.common = common
         released.reserveCapacity(maxVoices)
         let n = KitSynthContext.scratchFrames
@@ -137,19 +143,22 @@ class KitPolySynth<Voice: KitVoice>: KitSynthDSP {
     func midi(_ m: KitMIDI, _ v: KitValues) {
         updateContext(v)
         switch m {
-        case .noteOn(let note, let velocity):
+        case .noteOn(let key, let velocity, let pitchOffset):
+            let note = key & 127
             if keyswitch(note, v) { return }
-            let vel = Float(velocity) / 127
+            let vel = velocity / 127
             notesStarted = (notesStarted + 1) % 1_000_000
             lastNote = note
             lastVelocity = vel
             if v.on(common.mono) {
                 let legato = monoNote >= 0 && voices[0].active
-                _ = alloc.allocate(note, voiceLimit: 1)
-                monoNote = note
+                _ = alloc.allocate(key, voiceLimit: 1)
+                monoNote = key
+                noteBend[0] = 0; notePressure[0] = nil; notePitchAttribute[0] = pitchOffset
                 voices[0].start(note: note, velocity: vel, legato: legato, context, v)
             } else {
-                let i = alloc.allocate(note, voiceLimit: v.int(common.voices))
+                let i = alloc.allocate(key, voiceLimit: v.int(common.voices))
+                noteBend[i] = 0; notePressure[i] = nil; notePitchAttribute[i] = pitchOffset
                 voices[i].start(note: note, velocity: vel, legato: false, context, v)
             }
         case .noteOff(let note):
@@ -160,7 +169,8 @@ class KitPolySynth<Voice: KitVoice>: KitSynthDSP {
                     if let back = alloc.stack.last {
                         monoNote = back
                         _ = alloc.allocate(back, voiceLimit: 1)
-                        voices[0].start(note: back, velocity: 0.7, legato: true, context, v)
+                        noteBend[0] = 0; notePressure[0] = nil; notePitchAttribute[0] = 0
+                        voices[0].start(note: back & 127, velocity: 0.7, legato: true, context, v)
                     } else if !alloc.sustainPedal {
                         voices[0].release(context, v)
                         monoNote = -1
@@ -184,6 +194,22 @@ class KitPolySynth<Voice: KitVoice>: KitSynthDSP {
             bendRaw = b
         case .pressure(let p):
             context.pressure = p
+        case .perNoteBend(let note, let amount):
+            for i in alloc.slots.indices where alloc.slots[i].active && alloc.slots[i].note == note { noteBend[i] = amount }
+        case .perNotePressure(let note, let amount):
+            for i in alloc.slots.indices where alloc.slots[i].active && alloc.slots[i].note == note { notePressure[i] = amount }
+        case .channelOff(let address, let hard):
+            if hard {
+                alloc.killChannel(address, into: &released)
+                for j in released { voices[j].kill() }
+                if monoNote >= 0 && monoNote >> 7 == address { monoNote = -1 }
+                break
+            }
+            for i in alloc.slots.indices where alloc.slots[i].active && alloc.slots[i].note >> 7 == address {
+                let note = alloc.slots[i].note
+                alloc.release(note, into: &released)
+                for j in released { voices[j].release(context, v) }
+            }
         case .other:
             break
         }
@@ -210,7 +236,10 @@ class KitPolySynth<Voice: KitVoice>: KitSynthDSP {
         while start < to {
             let end = min(to, start + KitSynthContext.scratchFrames)
             for i in voices.indices where voices[i].active {
-                voices[i].render(l, r, from: start, to: end, context, v)
+                var local = context
+                local.bend += noteBend[i] * v.f(common.bend) + notePitchAttribute[i]
+                if let pressure = notePressure[i] { local.pressure = pressure }
+                voices[i].render(l, r, from: start, to: end, local, v)
                 if !voices[i].active { alloc.free(i) }
             }
             start = end

@@ -34,6 +34,8 @@ SWIFT
   awk '/^struct Region: Codable/,/^}/' "$app/Model/Regions.swift"
   awk '/^struct MidiNote: Codable/,/^}/' "$app/Model/Regions.swift"
   awk '/^enum GrooveSwing/,/^}/' "$app/Model/BeatGrid.swift"
+  awk '/^enum InstrumentScale/,/^}/' "$app/Model/Settings.swift"
+  awk '/^struct TuningSettings/,/^}/' "$app/Model/Settings.swift"
   echo "enum AUv3Unit {"
   awk '/    struct MIDIEventBytes \{/,/^    \}/' "$app/Engine/AUv3Host.swift"
   echo "}"
@@ -44,6 +46,7 @@ cat > "$work/main.swift" <<'SWIFT'
 import Foundation
 var passed = 0, failed: [String] = []
 MIDIKeyboardSelfTest.run { ok, msg in if ok { passed += 1 } else { failed.append(msg) } }
+MIDI2SelfTest.run { ok, msg in if ok { passed += 1 } else { failed.append(msg) } }
 print("midikeys: \(passed) passed, \(failed.count) failed")
 for f in failed { print("  FAIL " + f) }
 
@@ -78,7 +81,7 @@ print(String(format: "midikeys CPU: player with %d controller moves, %d events o
 if pct > 2 { print("  FAIL over 2 % of a core"); failed.append("cpu") }
 if !failed.isEmpty { exit(1) }
 SWIFT
-"$swiftc" -O "$work/stubs.swift" "$work/lifted.swift" "$app/Model/MIDIInputRouting.swift" "$app/Model/MidiControls.swift" \
+"$swiftc" -O "$work/stubs.swift" "$work/lifted.swift" "$app/Model/MIDIInputRouting.swift" "$app/Model/MIDI2Voice.swift" "$app/Engine/MIDI2Event.swift" "$app/Model/MIDI2Note.swift" "$app/Model/MidiControls.swift" \
   "$app/Model/Scales.swift" "$app/Model/PunchRecording.swift" "$app/Engine/Flashback.swift" "$app/Engine/MidiTrackPlayer.swift" "$app/Model/TrackPlayback.swift" "$app/Model/ChordFollow.swift" \
-  "$app/Tests/MIDIKeyboardSelfTest.swift" "$work/main.swift" -o "$work/midikeys"
+  "$app/Tests/MIDIKeyboardSelfTest.swift" "$app/Tests/MIDI2SelfTest.swift" "$app/Engine/PreviewSynth.swift" "$app/Engine/Tuning.swift" "$app/Engine/MasterPitchMIDI.swift" "$work/main.swift" -o "$work/midikeys"
 "$work/midikeys"

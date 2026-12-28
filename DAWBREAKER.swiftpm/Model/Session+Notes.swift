@@ -77,6 +77,7 @@ extension Session {
     func addNote(_ note: MidiNote, regionID: UUID, trackID: UUID) {
         var note = note
         note.pitch = scaleLockPitch(note.pitch, startBeats: note.startBeats, lengthBeats: note.lengthBeats, regionID: regionID, trackID: trackID)
+        note.useNativeDefault()
         edit("Add note") { updateRollRegion(&$0, regionID: regionID, trackID: trackID) { $0.notes.append(note) } }
         selectedNoteIDs = [note.id]
     }

@@ -44,6 +44,8 @@ final class MS26KeyTable {
     static let noteCount = 128
     /// Velocity of each sounding key (held, or held by the sustain pedal). 0 = not sounding.
     let velocity: UnsafeMutablePointer<UInt8>
+    /// Sounding gate still uses the old byte table, while DSP reads exact strike level.
+    let normalizedVelocity: UnsafeMutablePointer<Double>
     /// Counts the strikes of each key, so a key struck again is heard as a new note.
     let strikes: UnsafeMutablePointer<UInt8>
     /// Microtuning, cents per pitch class (C ... B).
@@ -54,6 +56,8 @@ final class MS26KeyTable {
     init() {
         velocity = .allocate(capacity: Self.noteCount)
         velocity.initialize(repeating: 0, count: Self.noteCount)
+        normalizedVelocity = .allocate(capacity: Self.noteCount)
+        normalizedVelocity.initialize(repeating: -1, count: Self.noteCount)
         strikes = .allocate(capacity: Self.noteCount)
         strikes.initialize(repeating: 0, count: Self.noteCount)
         tuningCents = .allocate(capacity: 12)
@@ -62,6 +66,7 @@ final class MS26KeyTable {
 
     deinit {
         velocity.deallocate()
+        normalizedVelocity.deallocate()
         strikes.deallocate()
         tuningCents.deallocate()
     }
@@ -69,6 +74,7 @@ final class MS26KeyTable {
     /// Copies every value into `other`. Allocates nothing (safe on the audio thread).
     func copy(into other: MS26KeyTable) {
         other.velocity.update(from: velocity, count: Self.noteCount)
+        other.normalizedVelocity.update(from: normalizedVelocity, count: Self.noteCount)
         other.strikes.update(from: strikes, count: Self.noteCount)
         other.tuningCents.update(from: tuningCents, count: 12)
         other.controls = controls
@@ -151,6 +157,7 @@ final class MS26PlayState {
         sustained.removeAll(keepingCapacity: true)
         pedalDown = false
         shared.velocity.update(repeating: 0, count: MS26KeyTable.noteCount)
+        shared.normalizedVelocity.update(repeating: -1, count: MS26KeyTable.noteCount)
         shared.controls.muted = mute
         shared.revision &+= 1
         lock.unlock()
@@ -163,6 +170,7 @@ final class MS26PlayState {
         sustained.removeAll(keepingCapacity: true)
         pedalDown = false
         shared.velocity.update(repeating: 0, count: MS26KeyTable.noteCount)
+        shared.normalizedVelocity.update(repeating: -1, count: MS26KeyTable.noteCount)
         shared.controls.polyphonic = polyphonic
         shared.controls.resetCount &+= 1
         shared.controls.muted = false
@@ -216,22 +224,25 @@ final class MS26PlayState {
 
     /// Notes, pitch bend (±2 semitones, like a MIDI keyboard here) and the sustain pedal, in
     /// order. Each message is status | data1 << 8 | data2 << 16.
-    func tryApplyHostMIDI(_ messages: UnsafePointer<UInt32>, count: Int) -> Bool {
+    func tryApplyHostMIDI(_ messages: UnsafePointer<UInt64>, count: Int) -> Bool {
         guard lock.tryLock() else { return false }
         var index = 0
         while index < count {
             let message = messages[index]
             let status = UInt8(truncatingIfNeeded: message) & 0xF0
+            let native = message & (UInt64(1) << 31) != 0
+            let nativeValue = UInt32(truncatingIfNeeded: message >> 32)
             let data1 = UInt8(truncatingIfNeeded: message >> 8) & 0x7F
             let data2 = UInt8(truncatingIfNeeded: message >> 16) & 0x7F
             switch status {
             case 0x80:
                 releaseLocked(data1)
             case 0x90:
-                if data2 == 0 { releaseLocked(data1) } else { pressLocked(data1, velocity: data2) }
+                if data2 == 0 && !native { releaseLocked(data1) }
+                else { pressLocked(data1, velocity: data2, normalized: native ? Double(nativeValue >> 16) / 65535 : nil) }
             case 0xE0:
                 let raw = Int(data1) | (Int(data2) << 7)
-                let bend = Double(raw - 8192) / 8192.0
+                let bend = native ? Double(Int64(nativeValue) - 0x80000000) / 2147483648.0 : Double(raw - 8192) / 8192.0
                 shared.controls.pitchBendSemis = (bend < -1 ? -1 : (bend > 1 ? 1 : bend)) * 2
                 shared.revision &+= 1
             case 0xB0 where data1 == 64:
@@ -283,12 +294,13 @@ final class MS26PlayState {
         shared.revision &+= 1
     }
 
-    private func pressLocked(_ note: UInt8, velocity: UInt8) {
+    private func pressLocked(_ note: UInt8, velocity: UInt8, normalized: Double? = nil) {
         guard Int(note) < MS26KeyTable.noteCount else { return }
         let level = velocity == 0 ? 1 : velocity
         held[note] = level
         sustained.removeValue(forKey: note)
         shared.velocity[Int(note)] = level
+        shared.normalizedVelocity[Int(note)] = normalized ?? Double(level) / 127
         shared.strikes[Int(note)] &+= 1
         shared.controls.muted = false
         shared.revision &+= 1
@@ -303,6 +315,7 @@ final class MS26PlayState {
 
     private func writeVelocityLocked(_ note: UInt8) {
         shared.velocity[Int(note)] = held[note] ?? sustained[note] ?? 0
+        if shared.velocity[Int(note)] == 0 { shared.normalizedVelocity[Int(note)] = -1 }
     }
 
     private func soundingLocked() -> Set<UInt8> {
@@ -573,7 +586,7 @@ final class MS26VoiceBank {
         }
         if top >= 0 {
             let frequency = self.frequency(for: top)
-            let velocity = Double(keys.velocity[top]) / 127
+            let velocity = keys.normalizedVelocity[top] >= 0 ? keys.normalizedVelocity[top] : Double(keys.velocity[top]) / 127
             if top != currentNote {
                 // A new top note: restart the envelopes, or slide into the open ones.
                 if currentNote >= 0 && !keys.controls.retrigger {
@@ -613,7 +626,7 @@ final class MS26VoiceBank {
 
     private func startPolyNote(_ note: Int, parameters: [Float], routing: PanelRouting, flags: PanelRoutingFlags, espNeeded: Bool) {
         let frequency = self.frequency(for: note)
-        let level = Double(keys.velocity[note]) / 127
+        let level = keys.normalizedVelocity[note] >= 0 ? keys.normalizedVelocity[note] : Double(keys.velocity[note]) / 127
 
         // The same key again: retrigger the voice that is already playing it.
         var index = 0

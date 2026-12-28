@@ -106,6 +106,24 @@ let track = Track(regions:[Region(startBeats:159980,lengthBeats:4)])
 let clip = AudioClip()
 func invalid(_ tracks:[Track], _ clips:[AudioClip], _ transport:TransportState = TransportState()) -> Bool { ProjectIntegrity.problem(tempo:120,metre:TimeSignature(beatsPerBar:16),channels:tracks,transport:transport,audioClips:clips) != nil }
 check(!invalid([track],[clip]),"legitimate maximum-length song accepted")
+let nativeOn = UMPVoice(word0: 0x41933c01, word1: 0xFEDC1234)!
+let nativeOff = nativeOn.noteOff(velocity: 0x4321)
+let nativeBend = UMPVoice(word0: 0x41633c00, word1: 0xFEDCBA98)!
+let nativeAssignable = UMPVoice(word0: 0x41133cff, word1: UInt32.max)!
+var nativeNote = MidiNote(pitch: 60, startBeats: 0, lengthBeats: 1, velocity: Int(nativeOn.projection.2))
+nativeNote.setRecordedVoice(on: nativeOn, off: nativeOff)
+let nativeControls = [MidiControl.from(voice: nativeBend, beat: 0.25)!, MidiControl.from(voice: nativeAssignable, beat: 0.5)!]
+let nativeRegion = Region(notes:[nativeNote], controls:nativeControls, midiTakes:[MidiRegionTake(notes:[nativeNote],controls:nativeControls)])
+check(!invalid([Track(regions:[nativeRegion])], [clip]), "real project validator accepts 16-bit native notes and 32-bit per-note controls in region and take")
+var malformedControl = nativeControls[0]; malformedControl.umpWord1 = nil
+check(invalid([Track(regions:[Region(controls:[malformedControl])])],[clip]), "incomplete native control payload cannot bypass legacy value range")
+malformedControl = nativeControls[1]; malformedControl.controller = Int.max
+check(invalid([Track(regions:[Region(controls:[malformedControl])])],[clip]), "native mismatched controller identity rejected")
+var malformedNote = nativeNote; malformedNote.midi2OffWord0 = nativeOff.withGroup(2).word0
+check(invalid([Track(regions:[Region(notes:[malformedNote])])],[clip]), "native mismatched note release rejected before rendering")
+let legacyControl = MidiControl(beat:0,controller:130,value:127)
+check(invalid([Track(regions:[Region(controls:[legacyControl])])],[clip]), "legacy controller range remains unchanged")
+
 check(invalid([track],[clip,clip]),"duplicate audio identity refused")
 check(invalid([track,track],[clip]),"duplicate track identity refused")
 let duplicateRegion = Region()

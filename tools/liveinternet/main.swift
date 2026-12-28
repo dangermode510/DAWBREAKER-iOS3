@@ -16,6 +16,10 @@ do {
     let identity=LiveInternetIdentity(), secret=Data(repeating:0x61,count:32), room=UUID(uuidString:"DEADBEEF-1111-4222-8333-444444444444")!
     let invite=LiveInternetInvite(room:room,host:identity.publicKey,secret:secret,expiry:1000,deployment:deployment)
     check(try LiveInternetInvite.decode(invite.encoded,deployment:deployment,now:401)==invite,"Canonical invite roundtrip")
+    var oldInvite = LiveInternetFormat.unb64(invite.encoded, count: LiveInternetInvite.size)!
+    oldInvite[4] = 1
+    expectThrow("Older wire invite cannot discard native note data") { _ = try LiveInternetInvite.decode(LiveInternetFormat.b64(oldInvite), deployment: deployment, now: 401) }
+
     expectThrow("Expired invite"){_ = try LiveInternetInvite.decode(invite.encoded,deployment:deployment,now:1000)}
     expectThrow("Future invite"){_ = try LiveInternetInvite.decode(invite.encoded,deployment:deployment,now:399)}
     expectThrow("Different deployment"){_ = try LiveInternetInvite.decode(invite.encoded,deployment:Data(repeating:2,count:32),now:401)}

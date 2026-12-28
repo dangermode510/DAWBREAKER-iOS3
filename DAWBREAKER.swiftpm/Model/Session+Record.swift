@@ -231,7 +231,7 @@ extension Session {
         let midiTrack = takeInProgress && recordArmed ? midiTakeTrackID : nil
         let start = midiTrack == nil ? 0 : LiveMidiTake.bandStart(punch: tr.punchEnabled, punchIn: tr.punchInBeats, cycling: tr.loopEnabled,
                                                                   cycleStart: tr.loopStartBeats, takeStart: takeStartBeat, beatsPerBar: beatsPerBar)
-        liveTake.setMIDI(track: midiTrack, start: start, held: midiTrack == nil ? [] : LiveMidiTake.held(openRecordNotes))
+        liveTake.setMIDI(track: midiTrack, start: start, held: midiTrack == nil ? [] : openRecordNotes.values.map { LiveHeldNote(pitch: $0.pitch, startBeat: $0.beat, velocity: $0.velocity) }.sorted { $0.pitch < $1.pitch })
         liveTake.tick()
     }
 
@@ -459,23 +459,25 @@ extension Session {
         let punch = project.transport.punchEnabled, punchOut = project.transport.punchOutBeats
         let grid = inputQuantizeGrid
         ring.drain { item in
-            let pitch = Int(item.data1)
+            let key = item.noteKey
             switch item.status & 0xF0 {
             case 0x90 where item.data2 > 0:
-                openRecordNotes[pitch] = (item.beat, Int(item.data2))
+                openRecordNotes[key] = MIDIRecordOpen(pitch: Int(item.data1), beat: item.beat,
+                                                      velocity: Int(item.data2), channel: item.status & 15, voice: item.voice)
             case 0x80, 0x90:
-                guard let open = openRecordNotes.removeValue(forKey: pitch) else { return }
-                let start = InputQuantize.start(open.0, grid: grid)
-                var end = max(item.beat + start - open.0, start + MidiNote.minimumLengthBeats)
+                guard let open = openRecordNotes.removeValue(forKey: key) else { return }
+                let start = InputQuantize.start(open.beat, grid: grid)
+                var end = max(item.beat + start - open.beat, start + MidiNote.minimumLengthBeats)
                 if punch { end = PunchRange.clippedEnd(start: start, end: end, punchOut: punchOut, minimumLength: MidiNote.minimumLengthBeats) }
-                writeRecordedNote(trackID: id, pitch: pitch, start: start, end: end, velocity: open.1)
+                writeRecordedNote(trackID: id, pitch: open.pitch, start: start, end: end, velocity: open.velocity,
+                                  channel: open.channel, on: open.voice, off: item.voice)
                 changed = true
-            case 0xB0, 0xD0, 0xE0:
-                // Sustain pedal, mod wheel, any CC, pitch bend, pressure (Model/MidiControls.swift).
-                guard let c = MidiControl.from(status: item.status, data1: item.data1, data2: item.data2, beat: item.beat) else { return }
+            default:
+                let c = item.voice.flatMap { MidiControl.from(voice: $0, beat: item.beat) }
+                    ?? MidiControl.from(status: item.status, data1: item.data1, data2: item.data2, beat: item.beat)
+                guard let c else { return }
                 writeRecordedControl(trackID: id, c)
                 changed = true
-            default: break
             }
         }
         if changed { structureVersion += 1; engine.apply(project) }
@@ -491,17 +493,19 @@ extension Session {
         guard let id = midiTakeTrackID ?? selectedChannelID, !openRecordNotes.isEmpty else { return }
         let tr = project.transport
         let grid = inputQuantizeGrid
-        for (pitch, open) in openRecordNotes {
-            let start = InputQuantize.start(open.0, grid: grid)
+        for open in openRecordNotes.values {
+            let start = InputQuantize.start(open.beat, grid: grid)
             var end = start + 1
             if tr.punchEnabled { end = PunchRange.clippedEnd(start: start, end: end, punchOut: tr.punchOutBeats, minimumLength: MidiNote.minimumLengthBeats) }
-            writeRecordedNote(trackID: id, pitch: pitch, start: start, end: end, velocity: open.1)
+            writeRecordedNote(trackID: id, pitch: open.pitch, start: start, end: end, velocity: open.velocity,
+                              channel: open.channel, on: open.voice, off: open.voice?.noteOff())
         }
         openRecordNotes.removeAll()
         structureVersion += 1; engine.apply(project)
     }
 
-    private func writeRecordedNote(trackID: UUID, pitch: Int, start: Double, end: Double, velocity: Int) {
+    private func writeRecordedNote(trackID: UUID, pitch: Int, start: Double, end: Double, velocity: Int,
+                                   channel: UInt8 = 0, on: UMPVoice? = nil, off: UMPVoice? = nil) {
         // Settings › App › Recording › Overlapping MIDI Recordings (Cycle on / Cycle off).
         let cycling = project.transport.loopEnabled
         let mode = cycling ? AppSettings.shared.overlapCycleOn : AppSettings.shared.overlapCycleOff
@@ -531,7 +535,9 @@ extension Session {
         let replaceFrom = project.transport.punchEnabled ? project.transport.punchInBeats
                         : (project.transport.loopEnabled ? project.transport.loopStartBeats : takeStartBeat)
         let keep = passNoteIDs
-        let note = MidiNote(pitch: pitch, startBeats: 0, lengthBeats: end - start, velocity: velocity)
+        var note = MidiNote(pitch: pitch, startBeats: 0, lengthBeats: end - start, velocity: velocity)
+        if channel != 0 { note.channel = channel + 1 }
+        note.setRecordedVoice(on: on, off: off)
         passNoteIDs.insert(note.id)
         project.update(trackID) { t in
             t.update(region: rid) { r in
@@ -588,20 +594,20 @@ extension Session {
         let mode = cycling ? AppSettings.shared.overlapCycleOn : AppSettings.shared.overlapCycleOff
         // The playhead wrapped (cycle): every controller starts a fresh pass. Regions follow the
         // notes' passes (`writeRecordedNote`).
-        if let last = passControlLast[c.controller], c.beat < last - 0.25 { passControlLast.removeAll() }
+        if let last = passControlLast[c.addressKey], c.beat < last - 0.25 { passControlLast.removeAll() }
         guard let rid = takeRegion(trackID: trackID, start: c.beat, mode: mode, cycling: cycling) else { return }
         let beatsPerBar = self.beatsPerBar
         let replaceFrom = project.transport.punchEnabled ? project.transport.punchInBeats
                         : (project.transport.loopEnabled ? project.transport.loopStartBeats : takeStartBeat)
-        let prior = passControlLast[c.controller]
-        passControlLast[c.controller] = c.beat
+        let prior = passControlLast[c.addressKey]
+        passControlLast[c.addressKey] = c.beat
         project.update(trackID) { t in
             t.update(region: rid) { r in
                 var m = c
                 m.beat = max(0, c.beat - r.startBeats + r.offsetBeats)
                 if mode == .replace {
                     let from = (prior ?? replaceFrom) - r.startBeats + r.offsetBeats
-                    r.controls = MidiControls.replacing(r.controls, controller: c.controller, from: prior == nil ? from : from + 1e-9, to: m.beat)
+                    r.controls = MidiControls.replacing(r.controls, addressKey: c.addressKey, from: prior == nil ? from : from + 1e-9, to: m.beat)
                 }
                 r.controls = MidiControls.inserted(m, into: r.controls)
                 // A move on (or past) the region's end grows it to whole bars so it is played.

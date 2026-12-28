@@ -27,7 +27,7 @@ trap 'rm -rf "$work"' EXIT
   awk '/^final class UndoHistory: ObservableObject \{/,/^}/' "$app/Model/ProjectStore.swift"
   cat "$here/controller-fixture.swift"
 } > "$work/controller.swift"
-"$swiftc" -O "$app/Model/LiveLANProtocol.swift" "$work/model.swift" "$work/controller.swift" "$here/main.swift" -o "$work/live"
+"$swiftc" -O "$app/Model/LiveLANProtocol.swift" "$app/Model/MIDI2Voice.swift" "$work/model.swift" "$work/controller.swift" "$here/main.swift" -o "$work/live"
 "$work/live"
 for f in Model/LiveLANProtocol.swift Model/LiveLANLink.swift Model/LiveInternetCrypto.swift Model/LiveInternetLink.swift Model/Session+LiveLAN.swift \
     Model/Session.swift Model/Session+Controls.swift Model/Session+PluginControls.swift Model/Session+Transport.swift \

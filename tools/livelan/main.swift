@@ -14,6 +14,22 @@ let clip = LiveLANClip(id: UUID(), name: "Test note", start: 0, length: 4, offse
 let other = LiveLANClip(id: UUID(), name: "Other note", start: 4, length: 4, offset: 0,
                         looped: false, loopLength: 0, muted: false, notes: [note])
 check(manifest.valid && clip.valid && guest.valid, "Valid initial proof")
+let nativeOn = UMPVoice(word0: 0x41933c01, word1: 0x8123abcd)!
+let nativeOff = nativeOn.noteOff(velocity: 0x3456)
+var nativeModel = note.model
+nativeModel.midi2OnWord0 = nativeOn.word0; nativeModel.midi2OnWord1 = nativeOn.word1
+nativeModel.midi2OffWord0 = nativeOff.word0; nativeModel.midi2OffWord1 = nativeOff.word1
+let nativeWire = LiveLANNote(nativeModel)
+check(nativeWire.valid && nativeWire.model == nativeModel, "Native velocity, group and attributes roundtrip losslessly")
+var nativeClip = clip.model; nativeClip.notes = [nativeModel]
+check(LiveLANClip(nativeClip)?.model == nativeClip, "New native note does not end LIVE proof")
+let roundTrip = try? JSONDecoder().decode(LiveLANNote.self, from: JSONEncoder().encode(nativeWire))
+check(roundTrip == nativeWire, "Native note wire encoding retains full UMP")
+var invalid = nativeWire; invalid.midi2OnWord0 = 0x4193bc01
+check(!invalid.valid, "Malformed native wire note rejected")
+invalid = nativeWire; invalid.midi2OffWord0 = nativeOff.withGroup(2).word0
+check(!invalid.valid, "Native mismatched group release rejected")
+
 func request(_ sequence: UInt64, _ operation: LiveLANOperation) -> LiveLANRequest {
     .init(room: manifest.room, sequence: sequence, operation: operation)
 }

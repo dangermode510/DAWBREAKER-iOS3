@@ -18,7 +18,7 @@ awk '/^extension MusicalKey \{/{skip=1} !skip{print} skip&&/^}$/{skip=0}' "$app/
 sed '/^\/\/\/ What a face that draws a live display/,$d' "$app/Model/NativeFaceLive.swift" > "$work/FaceSpectrum.swift"
 cp "$here/audit.swift" "$work/main.swift"
 "$swiftc" -O -wmo -swift-version 5 -module-name PhantomCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" "$work/FaceSpectrum.swift" \
-    "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
+    "$app/Catalog/ParameterMap.swift" "$app/Model/MIDI2Voice.swift" "$app/Engine/MIDI2Event.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
     "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PitchCorrection.swift" "$work/Scales.swift" "$app/Engine/VectorOps.swift" "$app"/Engine/Kit/*.swift "$app/Engine/NoteName.swift" "$app/Engine/ImmersiveLoudnessMeter.swift" \
     2>&1 | grep -E 'error|warning: (var|imm)' || true
 "$work/check"

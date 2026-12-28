@@ -144,7 +144,7 @@ final class MS26Synth: StockInstrument, StockAutomatedInstrument {
         outputList[1].mDataByteSize = UInt32(n * MemoryLayout<Float>.size)
         outputList[1].mNumberChannels = 1
         _ = engine.renderForHost(frameCount: n, output: outputList.unsafeMutablePointer, sampleTime: sampleTime,
-                                 events: total > 0 ? UnsafePointer(events) : nil)
+                                 events: total > 0 ? UnsafePointer(events) : nil, nativeMIDI: midi, nativeCount: count)
         sampleTime += Double(n)
     }
 

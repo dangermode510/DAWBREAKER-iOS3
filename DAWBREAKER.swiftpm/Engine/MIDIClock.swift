@@ -10,7 +10,7 @@ import Foundation
 //      timestamp + the frame offset). Start / Stop / Continue and Song Position Pointer go the
 //      same way when the transport starts, stops or jumps (a cycle jump included). Events go
 //      into a fixed ring (try-lock, no allocation); a sender queue drains it every 2 ms and
-//      MIDISends them, timestamped, to every destination that has Clock on, adding that row's
+//      sends timestamped UMP messages (CoreMIDI converts legacy destinations), to every destination that has Clock on, adding that row's
 //      Delay and, with PDC on, the audio output's latency so the clock lines up with what you
 //      hear. "DAWBREAKER Virtual Out" is a virtual source other apps can listen to.
 //      Pattern mode: Start every time Play is pressed, nothing on a jump. Song Position Pointer
@@ -79,7 +79,7 @@ final class MIDIClockOutput: ObservableObject {
         }
         if status == noErr {
             MIDIOutputPortCreate(client, "DAWBREAKER Clock Out" as CFString, &outPort)
-            MIDISourceCreate(client, MIDIClockOutput.virtualName as CFString, &virtualSource)
+            MIDISourceCreateWithProtocol(client, MIDIClockOutput.virtualName as CFString, ._2_0, &virtualSource)
         }
         refreshDestinations()
     }
@@ -262,17 +262,19 @@ final class MIDIClockOutput: ObservableObject {
                 from += chunk.count
                 storage.withUnsafeMutableBytes { raw in
                     guard let base = raw.baseAddress else { return }
-                    let packets = base.assumingMemoryBound(to: MIDIPacketList.self)
-                    var packet = MIDIPacketListInit(packets)
+                    let packets = base.assumingMemoryBound(to: MIDIEventList.self)
+                    var packet = MIDIEventListInit(packets, ._2_0)
                     for e in chunk {
                         var stamp = Int64(bitPattern: e.hostTime) + t.delayHost + (t.pdc ? pdc : 0)
                         if stamp < now { stamp = 0 }   // late: send now
-                        let bytes: [UInt8] = [e.bytes.0, e.bytes.1, e.bytes.2]
-                        packet = bytes.withUnsafeBufferPointer { b in
-                            MIDIPacketListAdd(packets, raw.count, packet, MIDITimeStamp(stamp), e.length, b.baseAddress!)
+                        // System Real Time and Song Position are type 1 UMP, shared by MIDI1/2.
+                        var word = MIDIUMPApple.legacyWord(e.bytes.0, e.bytes.1, e.bytes.2)
+                        packet = withUnsafePointer(to: &word) { w in
+                            MIDIEventListAdd(packets, raw.count, packet, MIDITimeStamp(stamp), 1, w)
                         }
                     }
-                    if t.isVirtual { MIDIReceived(t.endpoint, packets) } else { MIDISend(outPort, t.endpoint, packets) }
+                    if t.isVirtual { MIDIReceivedEventList(t.endpoint, packets) }
+                    else { MIDISendEventList(outPort, t.endpoint, packets) }
                 }
             }
         }

@@ -6,8 +6,8 @@ import Foundation
 
 // MARK: - External MIDI keyboards and controllers
 //
-// Same CoreMIDI client as MS26: every source on the iPad is connected, bytes are parsed per
-// endpoint (running status; short SysEx kept for MIDI Machine Control), and channel messages are pushed into a fixed
+// CoreMIDI uses Universal MIDI Packets (MIDI 2.0 default with a MIDI 1.0 endpoint path).
+// Short SysEx7 is retained for MIDI Machine Control; native voice messages enter a fixed
 // ring that the audio thread drains at the start of each block. Notes therefore reach an
 // instrument without touching the main thread. Which track receives them is the engine's
 // `midiTarget` (the selected track, or the armed one).
@@ -35,9 +35,14 @@ final class MIDIInput: ObservableObject {
     @Published private(set) var statusText = "Looking for MIDI…"
 
     private var client = MIDIClientRef()
-    private var inputPort = MIDIPortRef()
-    private var connectedSources = Set<MIDIEndpointRef>()
-    private var parsers: [UInt: MIDIByteParser] = [:]
+    private var inputPort = MIDIPortRef()       // MIDI 2.0 native/default
+    private var legacyPort = MIDIPortRef()      // explicit MIDI 1.0 endpoint compatibility
+    private var connectedSources: [MIDIEndpointRef: MIDIPortRef] = [:]
+    private struct SysExKey: Hashable { var source: UInt; var group: UInt8 }
+    private var shortSysEx: [SysExKey: MIDIUMPShortSysEx] = [:]
+    // Native group/channel addresses observed on each hardware source (only used for panic).
+    private struct NativeAddress { var port: UInt8; var channels: Set<UInt8> = [] }
+    private var nativeAddresses: [UInt: NativeAddress] = [:]
     private let parserLock = NSLock()
 
     // The ring the audio thread reads (guarded by ringLock; audio only try-locks).
@@ -75,15 +80,34 @@ final class MIDIInput: ObservableObject {
     }
 
     /// Step Input (Model/Session+StepInput.swift): while a sink is set, every note and the sustain
-    /// pedal pushed here is also handed to it on the main thread. `stepTapOn` is the only part
-    /// another thread reads; the sink itself is set and called on the main thread only.
+    /// pedal pushed here is also handed to it on the main thread. Producers only read the atomic
+    /// flag; registration and main-actor delivery share a dedicated lock, never the audio ring.
     private let stepTapOn = ManagedAtomic<Bool>(false)
+    private let stepSinkLock = NSLock()
     private var stepSink: ((UInt8, UInt8, UInt8) -> Void)?
+    private var stepNativeSink: ((AUv3Unit.MIDIEventBytes) -> Void)?
 
-    /// Main thread. nil = Step Input off.
+    /// nil = Step Input off. Session's synchronous edit methods are not actor-isolated.
     func setStepTap(_ sink: ((UInt8, UInt8, UInt8) -> Void)?) {
-        stepSink = sink
-        stepTapOn.store(sink != nil, ordering: .relaxed)
+        stepSinkLock.withLock {
+            stepSink = sink; stepNativeSink = nil
+            stepTapOn.store(sink != nil, ordering: .relaxed)
+        }
+    }
+
+    /// Native step input retains the actual UMP velocity/attributes/group, never both taps.
+    func setStepTapNative(_ sink: ((AUv3Unit.MIDIEventBytes) -> Void)?) {
+        stepSinkLock.withLock {
+            stepNativeSink = sink; stepSink = nil
+            stepTapOn.store(sink != nil, ordering: .relaxed)
+        }
+    }
+
+    @MainActor private func deliverStep(_ event: AUv3Unit.MIDIEventBytes) {
+        // Snapshot then unlock before invoking user code: the sink can change modes itself.
+        let (native, legacy) = stepSinkLock.withLock { (stepNativeSink, stepSink) }
+        if let native { native(event) }
+        else { legacy?(event.b0, event.b1, event.b2) }
     }
 
     /// Main thread. The articulation keys for the track the MIDI goes to now.
@@ -101,6 +125,7 @@ final class MIDIInput: ObservableObject {
 
     deinit {
         if inputPort != 0 { MIDIPortDispose(inputPort) }
+        if legacyPort != 0 { MIDIPortDispose(legacyPort) }
         if client != 0 { MIDIClientDispose(client) }
     }
 
@@ -159,6 +184,7 @@ final class MIDIInput: ObservableObject {
     // MARK: CoreMIDI
 
     private func createMIDIClient() {
+        MIDIUMPApple.prepare()
         var newClient = MIDIClientRef()
         // Any setup change (a device plugged in or out, a Bluetooth keyboard connecting, a network
         // session joining) reads the sources again: hot-plugging needs nothing from the player.
@@ -171,52 +197,66 @@ final class MIDIInput: ObservableObject {
         }
         client = newClient
 
-        var newPort = MIDIPortRef()
-        let portStatus = MIDIInputPortCreateWithBlock(client, "DAWBREAKER MIDI Input" as CFString, &newPort) { [weak self] packetList, sourceReference in
-            self?.receive(packetList, source: UInt(bitPattern: sourceReference))
+        var native = MIDIPortRef()
+        let nativeStatus = MIDIInputPortCreateWithProtocol(client, "DAWBREAKER MIDI 2 Input" as CFString,
+                                                          ._2_0, &native) { [weak self] list, sourceReference in
+            self?.receive(list, source: UInt(bitPattern: sourceReference))
         }
-        guard portStatus == noErr else {
-            statusText = "MIDI input error: \(portStatus)"
+        if nativeStatus == noErr { inputPort = native }
+
+        var legacy = MIDIPortRef()
+        let legacyStatus = MIDIInputPortCreateWithProtocol(client, "DAWBREAKER MIDI 1 Compatibility" as CFString,
+                                                          ._1_0, &legacy) { [weak self] list, sourceReference in
+            self?.receive(list, source: UInt(bitPattern: sourceReference))
+        }
+        if legacyStatus == noErr { legacyPort = legacy }
+        guard inputPort != 0 || legacyPort != 0 else {
+            statusText = "MIDI input error: \(nativeStatus) / \(legacyStatus)"
             return
         }
-        inputPort = newPort
         refreshSources()
     }
 
     private func refreshSources() {
-        guard inputPort != 0 else { return }
+        guard inputPort != 0 || legacyPort != 0 else { return }
         let sourceCount = MIDIGetNumberOfSources()
         var names: [String] = []
         var byRef: [UInt: String] = [:]
         var portsByRef: [UInt: UInt8] = [:]
+        var wanted: [MIDIEndpointRef: MIDIPortRef] = [:]
         parserLock.lock()
-        for index in 0..<sourceCount {
-            let source = MIDIGetSource(index)
+        for i in 0..<sourceCount {
+            let source = MIDIGetSource(i)
             guard source != 0 else { continue }
-            portsByRef[UInt(source)] = portIDs.id(for: displayName(for: source, fallbackIndex: index + 1))
-        }
-        parserLock.unlock()
-        var currentlyVisible = Set<MIDIEndpointRef>()
-        for index in 0..<sourceCount {
-            let source = MIDIGetSource(index)
-            guard source != 0 else { continue }
-            currentlyVisible.insert(source)
-            let name = displayName(for: source, fallbackIndex: index + 1)
-            // DAWBREAKER's own clock output (Engine/MIDIClock.swift) is never an input: following
-            // our own clock would feed back on itself.
-            if name == MIDIClockOutput.virtualName { currentlyVisible.remove(source); continue }
+            let name = displayName(for: source, fallbackIndex: i + 1)
+            // Ignore our own clock source, regardless of protocol.
+            guard name != MIDIClockOutput.virtualName else { continue }
+            let preferred = MIDIUMPApple.endpointProtocol(source) == ._1_0 ? legacyPort : inputPort
+            let fallback = preferred == legacyPort ? inputPort : legacyPort
+            let chosen = preferred != 0 ? preferred : fallback
+            guard chosen != 0 else { continue }
+            wanted[source] = chosen
             names.append(name)
             byRef[UInt(source)] = name
-            if !connectedSources.contains(source) {
-                let status = MIDIPortConnectSource(inputPort, source, UnsafeMutableRawPointer(bitPattern: UInt(source)))
-                if status == noErr { connectedSources.insert(source) }
-            }
+            portsByRef[UInt(source)] = portIDs.id(for: name)
         }
-        parserLock.lock(); sourceNamesByRef = byRef; sourcePortsByRef = portsByRef; parserLock.unlock()
-        let disappeared = connectedSources.subtracting(currentlyVisible)
-        for source in disappeared {
-            MIDIPortDisconnectSource(inputPort, source)
-            connectedSources.remove(source)
+        sourceNamesByRef = byRef; sourcePortsByRef = portsByRef
+        parserLock.unlock()
+        // A protocol can change following endpoint negotiation. Disconnect the old port FIRST;
+        // never connect one input endpoint to both paths or notes will sound twice.
+        let disappeared = connectedSources.filter { wanted[$0.key] != $0.value }
+        for (source, oldPort) in disappeared {
+            MIDIPortDisconnectSource(oldPort, source)
+            connectedSources.removeValue(forKey: source)
+            parserLock.lock()
+            shortSysEx = shortSysEx.filter { $0.key.source != UInt(source) }
+            let address = nativeAddresses.removeValue(forKey: UInt(source))
+            parserLock.unlock()
+            if let address { releaseNative(address) }
+        }
+        for (source, chosen) in wanted where connectedSources[source] == nil {
+            let status = MIDIPortConnectSource(chosen, source, UnsafeMutableRawPointer(bitPattern: UInt(source)))
+            if status == noErr { connectedSources[source] = chosen }
         }
         if !disappeared.isEmpty {
             // A keyboard unplugged while keys (or the pedal, or the bend wheel) were down never
@@ -237,54 +277,90 @@ final class MIDIInput: ObservableObject {
         return "MIDI Input \(fallbackIndex)"
     }
 
-    private func receive(_ packetList: UnsafePointer<MIDIPacketList>, source: UInt) {
+    private struct RoutedVoice {
+        var message: MIDIMessage
+        var ump: UMPVoice?
+        var nativeOnly: Bool {
+            guard let ump else { return false }
+            if case .none = ump.legacyBytes { return true }
+            return false
+        }
+    }
+
+    private func receive(_ list: UnsafePointer<MIDIEventList>, source: UInt) {
         parserLock.lock()
-        // A port switched off in Settings › App › MIDI › In/Out: ignored entirely.
-        if let name = sourceNamesByRef[source], disabledNames.contains(name) {
+        // Ignore disconnected/disabled sources and in-flight packets from stale hotplug mappings.
+        guard let sourceName = sourceNamesByRef[source], !disabledNames.contains(sourceName) else {
             parserLock.unlock()
             return
         }
         let remote = self.remote
         let port = sourcePortsByRef[source] ?? MIDIPortIDs.onScreen
-        let sourceName = sourceNamesByRef[source]
-        var messages: [MIDIMessage] = []
+        var messages: [RoutedVoice] = []
         var system: [(MIDIMessage, UInt64)] = []
         var sysex: [[UInt8]] = []
-        let packetOffset = MemoryLayout<MIDIPacketList>.offset(of: \.packet)!
-        let dataOffset = MemoryLayout<MIDIPacket>.offset(of: \.data)!
-        var packet = UnsafeRawPointer(packetList).advanced(by: packetOffset).assumingMemoryBound(to: MIDIPacket.self)
-        for _ in 0..<packetList.pointee.numPackets {
-            let data = UnsafeRawPointer(packet).advanced(by: dataOffset).assumingMemoryBound(to: UInt8.self)
-            let bytes = UnsafeBufferPointer(start: data, count: Int(packet.pointee.length))
-            let stamp = packet.pointee.timeStamp
-            // Mutate this endpoint's parser in place: copying it out of the dictionary would
-            // share its pending/SysEx Array storage and trigger copy-on-write on each packet.
-            parsers[source, default: MIDIByteParser()].consume(
-                bytes, message: { messages.append($0) },
-                system: { system.append(($0, stamp)) }, sysex: { sysex.append($0) })
-            packet = UnsafePointer(MIDIPacketNext(packet))
+        MIDIUMPApple.visit(list) { stamp, w0, w1, _ in
+            let type = w0 >> 28
+            let group = UInt8(truncatingIfNeeded: w0 >> 24) & 0xF
+            let b0 = UInt8(truncatingIfNeeded: w0 >> 16)
+            let b1 = UInt8(truncatingIfNeeded: w0 >> 8)
+            let b2 = UInt8(truncatingIfNeeded: w0)
+            switch type {
+            case 1:
+                system.append((MIDIMessage(status: b0, data1: b1, data2: b2), stamp))
+            case 2:
+                guard b0 >= 0x80 && b0 < 0xF0, b1 < 0x80, b2 < 0x80 else { return }
+                let native = group == 0 ? nil : UMPVoice.fromLegacy(status: b0, data1: b1, data2: b2, group: group)
+                messages.append(RoutedVoice(message: MIDIMessage(status: b0, data1: b1, data2: b2), ump: native))
+                if native != nil { nativeAddresses[source, default: NativeAddress(port: port)].channels.insert((group << 4) | (b0 & 0xF)) }
+            case 3:
+                let key = SysExKey(source: source, group: group)
+                if let complete = shortSysEx[key, default: MIDIUMPShortSysEx()].receive(w0, w1) { sysex.append(complete) }
+            case 4:
+                guard let voice = UMPVoice(word0: w0, word1: w1) else { return }
+                let (a, b, c) = voice.projection
+                messages.append(RoutedVoice(message: MIDIMessage(status: a, data1: b, data2: c), ump: voice))
+                nativeAddresses[source, default: NativeAddress(port: port)].channels.insert((group << 4) | (b0 & 0xF))
+            default:
+                // Utility, SysEx8, Flex Data and stream discovery are not MIDI 1.0 bytes.
+                break
+            }
         }
         parserLock.unlock()
         if let follower = clockFollower {
             for (m, stamp) in system { follower.handle(status: m.status, data1: m.data1, data2: m.data2, timeStamp: stamp) }
         }
-        // Learn and saved Hot Cue pads take only their own messages before a configured
-        // control surface can consume them. Other surface controls retain their normal route.
+        // Existing MIDI1 control-surface semantics work on the compatibility view ONLY.
+        // Retain the original UMP words alongside that view; native-only data is not hijacked.
         if controlRouter.needsBeforeSurface {
-            messages = messages.filter { !controlRouter.take(status: $0.status, data1: $0.data1,
-                                                             data2: $0.data2, beforeSurfaceOnly: true) }
+            messages = messages.filter { m in
+                if m.nativeOnly { return true }
+                if let ump = m.ump { return !controlRouter.take(ump: ump, beforeSurfaceOnly: true) }
+                return !controlRouter.take(status: m.message.status, data1: m.message.data1,
+                                           data2: m.message.data2, beforeSurfaceOnly: true)
+            }
         }
-        // A control surface's port: its faders, buttons and SysEx are the surface's; only what it
-        // plays on purpose goes on.
-        if let sourceName, surfaceRouter.owns(sourceName) {
-            messages = surfaceRouter.take(port: sourceName, messages: messages, sysex: sysex)
+        if surfaceRouter.owns(sourceName) {
+            let legacyMessages = messages.filter { !$0.nativeOnly }.map(\.message)
+            let rest = surfaceRouter.take(port: sourceName, messages: legacyMessages, sysex: sysex)
+            // Decoder returns an ordered subsequence, not new messages. Carry UMP with survivors.
+            var next = 0
+            messages = messages.filter { m in
+                if m.nativeOnly { return true }
+                guard next < rest.count, m.message == rest[next] else { return false }
+                next += 1
+                return true
+            }
             sysex = []
         }
-        // Transport buttons: MIDI Machine Control, and Start / Continue / Stop bytes learned onto a key.
         for bytes in sysex { transportRouter.take(sysex: bytes) }
         for (m, _) in system where m.status >= 0xFA && m.status <= 0xFC { transportRouter.take(realtime: m.status) }
-        for m in messages {
-            // Articulation remote keys pick the articulation; they never play or record.
+        for routed in messages {
+            if routed.nativeOnly {
+                if let ump = routed.ump { push(ump: ump, port: port) }
+                continue
+            }
+            let m = routed.message
             let command = m.status & 0xF0
             if command == 0x90 || command == 0x80, remote.isRemoteKey(Int(m.data1), channel: Int(m.status & 0x0F)) {
                 if command == 0x90 && m.data2 > 0 {
@@ -293,12 +369,12 @@ final class MIDIInput: ObservableObject {
                 }
                 continue
             }
-            // A controller with a Learn MIDI assignment (or Learn listening) drives its target
-            // on the main thread instead of playing.
-            if controlRouter.take(status: m.status, data1: m.data1, data2: m.data2) { continue }
-            // A keyboard's transport button presses a control-bar key instead of playing.
+            if let ump = routed.ump {
+                if controlRouter.take(ump: ump) { continue }
+            } else if controlRouter.take(status: m.status, data1: m.data1, data2: m.data2) { continue }
             if transportRouter.take(status: m.status, data1: m.data1, data2: m.data2) { continue }
-            push(status: m.status, data1: m.data1, data2: m.data2, port: port)
+            if let ump = routed.ump { push(ump: ump, port: port) }
+            else { push(status: m.status, data1: m.data1, data2: m.data2, port: port) }
         }
     }
 
@@ -314,19 +390,62 @@ final class MIDIInput: ObservableObject {
         }
         guard changed, on else { return }
         for (b0, b1, b2) in MIDIInputRouting.releaseMessages() { enqueue(status: b0, data1: b1, data2: b2, port: MIDIPortIDs.onScreen) }
+        parserLock.lock()
+        let native = Array(nativeAddresses.values)
+        parserLock.unlock()
+        for address in native { releaseNative(address) }
+    }
+
+    private func releaseNative(_ address: NativeAddress) {
+        // Group-specific panic preserves independent UMP group/channel identities at the AU.
+        // An endpoint-level disconnect can never be fulfilled merely by group-zero CC123.
+        for code in address.channels {
+            let group = code >> 4, ch = code & 0xF
+            for (status, b1, b2) in [(UInt8(0xB0 | ch), UInt8(64), UInt8(0)),
+                                     (UInt8(0xE0 | ch), UInt8(0), UInt8(64)),
+                                     (UInt8(0xB0 | ch), UInt8(123), UInt8(0))] {
+                if let voice = UMPVoice.fromLegacy(status: status, data1: b1, data2: b2, group: group) {
+                    enqueue(event: AUv3Unit.MIDIEventBytes(ump: voice, port: address.port))
+                }
+            }
+        }
+    }
+
+    private func permitsWhileBlocked(_ event: AUv3Unit.MIDIEventBytes) -> Bool {
+        let (status, data1, data2) = (event.b0, event.b1, event.b2)
+        if MIDIInputRouting.isRelease(status: status, data1: data1, data2: data2) { return true }
+        // The explicit panic above must be able to release a pedal and recenter bend too.
+        if status & 0xF0 == 0xB0 && data1 == 64 && data2 == 0 { return true }
+        if status & 0xF0 == 0xE0 {
+            if let native = event.ump { return native.controller32 == 0x80000000 }
+            return data1 == 0 && data2 == 64
+        }
+        return false
     }
 
     /// Any thread. Drops the event if the ring is full (the audio thread drains it every block).
     /// `port`: the device it came from (0 = the iPad's own keys, which every track takes).
     func push(status: UInt8, data1: UInt8, data2: UInt8, port: UInt8 = MIDIPortIDs.onScreen) {
-        if ringLock.withLock({ notesBlocked }) && !MIDIInputRouting.isRelease(status: status, data1: data1, data2: data2) { return }
+        var e = AUv3Unit.MIDIEventBytes()
+        e.b0 = status; e.b1 = data1; e.b2 = data2
+        e.length = (status & 0xF0 == 0xC0 || status & 0xF0 == 0xD0) ? 2 : 3
+        e.port = port
+        if port == MIDIPortIDs.onScreen || port == MIDIPortIDs.chordSurface { e.ump = UMPVoice.fromLegacy(status: status, data1: data1, data2: data2) }
+        push(event: e)
+    }
+
+    func push(ump: UMPVoice, port: UInt8 = MIDIPortIDs.onScreen) {
+        push(event: AUv3Unit.MIDIEventBytes(ump: ump, port: port))
+    }
+
+    private func push(event: AUv3Unit.MIDIEventBytes) {
+        let (status, data1, data2) = (event.b0, event.b1, event.b2)
+        if ringLock.withLock({ notesBlocked }) && !permitsWhileBlocked(event) { return }
         if stepTapOn.load(ordering: .relaxed), StepInput.listens(status: status, data1: data1) {
-            DispatchQueue.main.async { [weak self] in self?.stepSink?(status, data1, data2) }
-            // The sustain pedal is Step Input's rest key: pressing it never sustains while Step Input
-            // is on (lifting it still reaches the instrument, so a pedal held from before lets go).
+            DispatchQueue.main.async { [weak self] in self?.deliverStep(event) }
             if StepInput.isRestPedal(status: status, data1: data1) && data2 >= 64 { return }
         }
-        enqueue(status: status, data1: data1, data2: data2, port: port)
+        enqueue(event: event)
     }
 
     /// Control/UI thread: enqueue the complete voicing under one lock, so the audio
@@ -344,6 +463,7 @@ final class MIDIInput: ObservableObject {
                 event.length = 3
                 event.b0 = status; event.b1 = UInt8(pitch); event.b2 = v
                 event.port = MIDIPortIDs.chordSurface
+                event.ump = UMPVoice.fromLegacy(status: status, data1: UInt8(pitch), data2: v)
                 ring[(ringHead + ringCount) % ringCapacity] = event
                 ringCount += 1
             }
@@ -354,7 +474,11 @@ final class MIDIInput: ObservableObject {
         if stepTapOn.load(ordering: .relaxed) {
             DispatchQueue.main.async { [weak self] in
                 for pitch in notes where StepInput.listens(status: status, data1: UInt8(pitch)) {
-                    self?.stepSink?(status, UInt8(pitch), v)
+                    var event = AUv3Unit.MIDIEventBytes()
+                    event.length = 3; event.b0 = status; event.b1 = UInt8(pitch); event.b2 = v
+                    event.port = MIDIPortIDs.chordSurface
+                event.ump = UMPVoice.fromLegacy(status: status, data1: UInt8(pitch), data2: v)
+                    self?.deliverStep(event)
                 }
             }
         }
@@ -362,8 +486,16 @@ final class MIDIInput: ObservableObject {
     }
 
     private func enqueue(status: UInt8, data1: UInt8, data2: UInt8, port: UInt8) {
+        var e = AUv3Unit.MIDIEventBytes()
+        e.b0 = status; e.b1 = data1; e.b2 = data2
+        e.length = (status & 0xF0 == 0xC0 || status & 0xF0 == 0xD0) ? 2 : 3
+        e.port = port
+        enqueue(event: e)
+    }
+
+    private func enqueue(event: AUv3Unit.MIDIEventBytes) {
+        let (status, data1, data2) = (event.b0, event.b1, event.b2)
         let command = status & 0xF0
-        let length = (command == 0xC0 || command == 0xD0) ? 2 : 3
         // Make the note available to the render thread before updating the Play Surface's
         // key lights. That UI update takes its own lock and may schedule a main-queue redraw;
         // neither belongs ahead of a live note. A rejected event must not light a held key.
@@ -371,16 +503,11 @@ final class MIDIInput: ObservableObject {
             // The Projects page can become visible between push's early check and this write.
             // Check again under the same lock that publishes the blocked state, so a late
             // note-on cannot slip in after the page's All Notes Off messages.
-            guard !notesBlocked || MIDIInputRouting.isRelease(status: status, data1: data1, data2: data2) else {
+            guard !notesBlocked || permitsWhileBlocked(event) else {
                 return false
             }
             guard ringCount < ringCapacity else { return false }
-            var e = AUv3Unit.MIDIEventBytes()
-            e.sampleOffset = 0
-            e.length = length
-            e.b0 = status; e.b1 = data1; e.b2 = data2
-            e.port = port
-            ring[(ringHead + ringCount) % ringCapacity] = e
+            ring[(ringHead + ringCount) % ringCapacity] = event
             ringCount += 1
             return true
         }

@@ -696,7 +696,7 @@ final class KitSynthHost: StockInstrument, StockAutomatedInstrument, StockMultiO
         while done < n {
             while e < midiCount && Int(max(0, midi[e].sampleOffset)) <= done {
                 let m = midi[e]
-                if m.length > 0 { dsp.midi(KitMIDI.decode(status: m.b0, m.b1, m.b2), notes) }
+                if m.length > 0 { dsp.midi(KitMIDI.decode(event: m), notes) }
                 e += 1
             }
             var next = e < midiCount ? min(n, max(done + 1, Int(midi[e].sampleOffset))) : n
@@ -707,7 +707,7 @@ final class KitSynthHost: StockInstrument, StockAutomatedInstrument, StockMultiO
         }
         while e < midiCount {
             let m = midi[e]
-            if m.length > 0 { dsp.midi(KitMIDI.decode(status: m.b0, m.b1, m.b2), notes) }
+            if m.length > 0 { dsp.midi(KitMIDI.decode(event: m), notes) }
             e += 1
         }
         mailbox.scope.write(block.left, block.right, frames: n)
@@ -732,3 +732,21 @@ final class KitSynthHost: StockInstrument, StockAutomatedInstrument, StockMultiO
     }
 }
 
+
+
+extension KitMIDI {
+    static func decode(event e: AUv3Unit.MIDIEventBytes) -> KitMIDI {
+        switch e.b0 & 0xF0 {
+        case 0x90 where e.b2 > 0:
+            return .noteOn(note: e.stockKey, velocity: Float(e.velocityUnit * 127), pitchOffset: Float(e.pitchAttributeOffset))
+        case 0x80, 0x90: return .noteOff(note: e.stockKey)
+        case 0xB0 where e.ump != nil && (e.b1 == 120 || e.b1 == 123): return .channelOff(address: e.stockKey >> 7, hard: e.b1 == 120)
+        case 0xB0: return .controller(cc: Int(e.b1), value: Float(e.controllerUnit * 127))
+        case 0xE0: return .bend(Float(e.bendUnit))
+        case 0xD0: return .pressure(Float(e.controllerUnit))
+        case 0x60 where e.ump != nil: return .perNoteBend(note: e.stockKey, value: Float(e.bendUnit))
+        case 0xA0 where e.ump != nil: return .perNotePressure(note: e.stockKey, value: Float(e.controllerUnit))
+        default: return .other
+        }
+    }
+}

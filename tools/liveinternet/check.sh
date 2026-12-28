@@ -5,7 +5,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 app="$here/../../DAWBREAKER.swiftpm/Model"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp "$app/LiveLANProtocol.swift" "$app/LiveInternetCrypto.swift" "$app/LiveInternetLink.swift" "$tmp/"
+cp "$app/LiveLANProtocol.swift" "$app/MIDI2Voice.swift" "$app/LiveInternetCrypto.swift" "$app/LiveInternetLink.swift" "$tmp/"
 cat "$here/link-fixture.swift" >> "$tmp/LiveInternetLink.swift"
 cp "$here/main.swift" "$tmp/main.swift"
 if [ "$(uname -s)" = Darwin ]; then

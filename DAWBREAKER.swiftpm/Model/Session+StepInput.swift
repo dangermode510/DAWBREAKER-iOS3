@@ -45,7 +45,7 @@ extension Session {
         guard on != stepInputOn else { return }
         stepInputOn = on
         stepInput.reset()
-        engine.midiInput.setStepTap(on || stepSeq.liveRecord || stepSeq.learn != .off ? { [weak self] status, d1, d2 in self?.stepEvent(status: status, data1: d1, data2: d2) } : nil)
+        engine.midiInput.setStepTapNative(on || stepSeq.liveRecord || stepSeq.learn != .off ? { [weak self] event in self?.stepEvent(event: event) } : nil)
         markStepNotesCaptured()
         guard on else { flash("STEP INPUT OFF"); return }
         // Nothing to enter into yet: the selected MIDI track's piano roll opens.
@@ -109,12 +109,17 @@ extension Session {
     // MARK: Events (main thread)
 
     func stepEvent(status: UInt8, data1: UInt8, data2: UInt8) {
+        stepEvent(event: AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: status, b1: data1, b2: data2))
+    }
+
+    func stepEvent(event: AUv3Unit.MIDIEventBytes) {
+        let (status, data1, data2) = (event.b0, event.b1, event.b2)
         // The Step Sequencer's live pattern recording and LEARN take keys first.
-        if sequencerLiveEvent(status: status, data1: data1, data2: data2) && !stepInputOn { return }
+        if sequencerLiveEvent(status: status, data1: data1, data2: data2, event: event) && !stepInputOn { return }
         guard stepInputOn else { return }
         switch StepInput.event(status: status, data1: data1, data2: data2) {
         case .noteOn(let pitch, let velocity):
-            stepNoteOn(pitch, velocity: velocity)
+            stepNoteOn(pitch, velocity: velocity, native: event.ump)
         case .noteOff(let pitch):
             stepInput.cursor.release(pitch)
             markStepNotesCaptured()
@@ -126,20 +131,20 @@ extension Session {
         }
     }
 
-    private func stepNoteOn(_ pitch: Int, velocity: Int) {
+    private func stepNoteOn(_ pitch: Int, velocity: Int, native: UMPVoice? = nil) {
         guard let target = currentStepTarget() else { flash("STEP INPUT · OPEN THE PIANO ROLL OR STEP SEQUENCER"); return }
         // The Step Sequencer takes steps playing or stopped; the piano roll only while stopped.
         if case .roll = target, !stepEntryOpen { return }
         syncStepCursor(to: target)
         switch target {
-        case .roll(let trackID): enterRollStep(pitch, velocity: velocity, trackID: trackID)
-        case .sequencer(let mainID, let rowID): enterSequencerStep(pitch, velocity: velocity, mainID: mainID, rowID: rowID)
+        case .roll(let trackID): enterRollStep(pitch, velocity: velocity, trackID: trackID, native: native)
+        case .sequencer(let mainID, let rowID): enterSequencerStep(pitch, velocity: velocity, mainID: mainID, rowID: rowID, native: native)
         }
     }
 
     // MARK: Piano roll
 
-    private func enterRollStep(_ pitch: Int, velocity: Int, trackID: UUID) {
+    private func enterRollStep(_ pitch: Int, velocity: Int, trackID: UUID, native: UMPVoice? = nil) {
         guard let t = project.track(trackID), !frozenRefuses(channel: trackID, .regions) else { return }
         let box = stepInput
         let size = box.size.beats
@@ -173,6 +178,7 @@ extension Session {
         var note = MidiNote(pitch: max(0, min(127, pitch)), startBeats: content, lengthBeats: size, velocity: max(1, min(127, velocity)))
         // Scale Lock fits it like a drawn note (a new clip simply has no notes to weigh yet).
         note.pitch = scaleLockPitch(note.pitch, startBeats: content, lengthBeats: size, regionID: regionID, trackID: trackID)
+        note.setRecordedVoice(on: native?.withPitch(UInt8(note.pitch)), off: native?.withPitch(UInt8(note.pitch)).noteOff())
         let entered = note
         edit("Step Input") { p in
             if let newRegion { p.update(trackID) { $0.regions.append(newRegion) } }
@@ -203,14 +209,14 @@ extension Session {
 
     // MARK: Step Sequencer
 
-    private func enterSequencerStep(_ pitch: Int, velocity: Int, mainID: UUID, rowID: UUID) {
+    private func enterSequencerStep(_ pitch: Int, velocity: Int, mainID: UUID, rowID: UUID, native: UMPVoice? = nil) {
         guard let s = project.track(mainID)?.sequencer else { return }
         let box = stepInput
         let advance = Double(box.size.sequencerSteps(stepBeats: s.playedStepBeats))
         let at = box.cursor.press(pitch, advance: advance, wrap: Double(s.steps))
         let chord = box.cursor.inChord
         let step = Int((at + StepInput.eps).rounded(.down))
-        guard let id = enterSequencerStep(mainID: mainID, rowID: rowID, step: step, pitch: pitch, velocity: velocity, adding: chord) else { return }
+        guard let id = enterSequencerStep(mainID: mainID, rowID: rowID, step: step, pitch: pitch, velocity: velocity, adding: chord, native: native) else { return }
         record(StepEntry(target: .sequencer(mainID: mainID, rowID: rowID), at: Double(step), noteIDs: [id]), chord: chord)
     }
 

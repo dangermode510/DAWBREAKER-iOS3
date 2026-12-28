@@ -96,16 +96,73 @@ rule Model/Session+Notes.swift 'if stepInputDeleteLast() { return }' "Delete mus
 rule Editors/PianoRollView.swift 'StepInputBar(box: session.stepInput)' "the piano roll must show the Step Input bar"
 rule Editors/BeatSequencerView.swift 'StepInputBar(box: session.stepInput)' "the Step Sequencer must show the Step Input bar"
 rule Editors/BeatSequencerView.swift 'StepCursorColumn(box: session.stepInput' "the Step Sequencer must show the entry cursor"
-# The audio thread never sees Step Input: the tap is an atomic read and a hop to the main thread.
-# A call inside a multi-line `DispatchQueue.main.async { … }` block counts as on the main thread
-# (the awk tracks the block's braces from the line that opens it).
+# Both legacy and native step sinks live behind a main-actor dispatcher. Verify
+# every call site runs in a DispatchQueue.main.async closure, not the audio callback.
+rule Engine/MIDIInput.swift '@MainActor private func deliverStep(' "native/legacy Step Input dispatcher must be main actor isolated"
+rule Engine/MIDIInput.swift 'private let stepSinkLock = NSLock()' "synchronous Step Input registration must share a dedicated lock"
+rule Engine/MIDIInput.swift 'let (native, legacy) = stepSinkLock.withLock { (stepNativeSink, stepSink) }' "main-actor delivery snapshots under lock before invoking a sink"
+# Compile the exact registration/delivery members in strict Swift 6, isolated from CoreMIDI.
+# Only the event and atomic storage are stand-ins; the lock and actor methods are production.
+cat > "$work/actor.swift" <<'SWIFT'
+import Foundation
+private enum AtomicOrder { case relaxed }
+private final class ManagedAtomic<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: T
+    init(_ value: T) { self.value = value }
+    func load(ordering: AtomicOrder) -> T { lock.withLock { value } }
+    func store(_ value: T, ordering: AtomicOrder) { lock.withLock { self.value = value } }
+}
+private enum AUv3Unit { struct MIDIEventBytes: Sendable { var b0: UInt8; var b1: UInt8; var b2: UInt8; var word1: UInt32 } }
+private final class Probe: @unchecked Sendable {
+SWIFT
+awk '/^    private let stepTapOn = /,/^    \/\/\/ Main thread. The articulation keys/ { if ($0 !~ /^    \/\/\/ Main thread. The articulation keys/) print }' "$app/Engine/MIDIInput.swift" >> "$work/actor.swift"
+cat >> "$work/actor.swift" <<'SWIFT'
+    var enabled: Bool { stepTapOn.load(ordering: .relaxed) }
+    @MainActor func deliver(_ e: AUv3Unit.MIDIEventBytes) { deliverStep(e) }
+}
+// This synchronous nonisolated edit reproduces the native Xcode compiler's failing path.
+private func register(_ p: Probe, _ cb: ((AUv3Unit.MIDIEventBytes) -> Void)?) { p.setStepTapNative(cb) }
+private func registerLegacy(_ p: Probe, _ cb: ((UInt8, UInt8, UInt8) -> Void)?) { p.setStepTap(cb) }
+@main private struct StepTapTest {
+    @MainActor static func main() {
+        let p = Probe(); let event = AUv3Unit.MIDIEventBytes(b0: 0x90, b1: 60, b2: 91, word1: 0xB7211234)
+        var native = 0, legacy = 0
+        register(p) { e in
+            precondition(Thread.isMainThread && e.word1 == 0xB7211234)
+            native += 1
+            // Reentrant registration must not deadlock; the next event goes only to legacy.
+            registerLegacy(p) { status, d1, d2 in
+                precondition(Thread.isMainThread && status == 0x90 && d1 == 60 && d2 == 91)
+                legacy += 1
+            }
+        }
+        precondition(p.enabled); p.deliver(event)
+        precondition(native == 1 && legacy == 0 && p.enabled); p.deliver(event)
+        precondition(native == 1 && legacy == 1)
+        register(p, nil); precondition(!p.enabled); p.deliver(event)
+        precondition(native == 1 && legacy == 1)
+        // Registration is synchronized even when an ordinary nonisolated caller races another.
+        DispatchQueue.concurrentPerform(iterations: 4096) { i in
+            if i & 1 == 0 { register(p) { _ in } }
+            else { registerLegacy(p, nil) }
+        }
+        register(p) { _ in native += 1 }; p.deliver(event)
+        precondition(p.enabled && native == 2 && legacy == 1)
+        print("Step tap: strict Swift 6 nonisolated registration, native payload, main-thread delivery, exclusive sinks, reentrant replacement, disable and concurrent registration passed")
+    }
+}
+SWIFT
+"$swiftc" -swift-version 6 -strict-concurrency=complete -parse-as-library "$work/actor.swift" -o "$work/step-actor" 2> "$work/actor.log" || { cat "$work/actor.log"; exit 1; }
+"$work/step-actor"
 if awk '
-  /DispatchQueue\.main\.async/ { if ($0 !~ /stepSink/) { inmain = 1; depth = 0 } }
+  /DispatchQueue\.main\.async/ { inmain = 1; depth = 0 }
   { line = $0
-    if (line ~ /stepSink/ && line !~ /DispatchQueue\.main\.async|private var stepSink|stepSink = sink/ && !inmain) print NR": "line
-    if (inmain) { o = gsub(/\{/, "{", line); c = gsub(/\}/, "}", line); depth += o - c; if (depth <= 0) inmain = 0 } }
+    if (line ~ /deliverStep\(/ && line !~ /private func deliverStep/ && !inmain) print NR": "line
+    if (inmain) { o = gsub(/\{/, "{", line); c = gsub(/\}/, "}", line); depth += o - c; if (depth <= 0) inmain = 0 }
+  }
 ' "$app/Engine/MIDIInput.swift" | grep -q .; then
-  echo "  FAIL the Step Input sink may only be called on the main thread"; fail=1
+  echo "  FAIL the Step Input dispatcher may only be called on the main thread"; fail=1
 fi
 [ $fail -eq 0 ] && echo "step input sources: ok"
 exit $fail

@@ -14,9 +14,11 @@ swiftc=${SWIFTC:-swiftc}
     awk -v method="$method" 'index($0, "    " method)==1 {show=1} show{print} show&&/^    }/ {show=0} show&&index($0, "    " method)==1&&/\{.*\}$/ {show=0}' "$app/Model/ProjectStore.swift"
   done
   echo '}'
+  awk '/^struct MidiNote: Codable/,/^}/' "$app/Model/Regions.swift"
+  awk '/^struct MidiControl: Codable/,/^}/' "$app/Model/MidiControls.swift"
   awk '/^enum ProjectIntegrity \{/,/^}/' "$app/Model/Project.swift"
 } > "$work/Store.swift"
-"$swiftc" -swift-version 5 "$app/Model/ProjectRename.swift" "$app/Model/InputPath.swift" "$app/Model/SongEnd.swift" "$work/Store.swift" "$here/main.swift" -o "$work/check"
+"$swiftc" -swift-version 5 "$app/Model/ProjectRename.swift" "$app/Model/InputPath.swift" "$app/Model/SongEnd.swift" "$app/Model/MIDI2Voice.swift" "$app/Model/MIDI2Note.swift" "$work/Store.swift" "$here/main.swift" -o "$work/check"
 "$work/check"
 # Integration guards: an actual failing save must return before a deck switch or history move.
 grep -q 'guard saveBeforeLeaving() else { return false }' "$app/Model/Session+Files.swift"

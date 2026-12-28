@@ -97,5 +97,5 @@ print("zerocross: \(passed) passed, \(failed.count) failed")
 for f in failed { print("  FAIL " + f) }
 if !failed.isEmpty { exit(1) }
 SWIFT
-"$swiftc" -O "$work/stubs.swift" "$work/lifted.swift" "$app/Model/MIDITakeFolders.swift" "$work/main.swift" -o "$work/zerocross"
+"$swiftc" -O "$work/stubs.swift" "$work/lifted.swift" "$app/Model/MIDI2Voice.swift" "$app/Model/MIDITakeFolders.swift" "$work/main.swift" -o "$work/zerocross"
 "$work/zerocross"

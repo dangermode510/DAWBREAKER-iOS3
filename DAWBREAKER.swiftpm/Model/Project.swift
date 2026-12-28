@@ -870,10 +870,9 @@ enum ProjectIntegrity {
         func validNotes(_ notes: [MidiNote], _ controls: [MidiControl]) -> Bool {
             Set(notes.map(\.id)).count == notes.count &&
             notes.allSatisfy { bounded($0.startBeats) && bounded($0.lengthBeats) && $0.lengthBeats >= 0 &&
-                (0...127).contains($0.pitch) && (0...127).contains($0.velocity) &&
+                (0...127).contains($0.pitch) && (0...127).contains($0.velocity) && $0.validNativeProjectNote &&
                 ($0.ratchetBeats.map { bounded($0) && $0 > 0 } ?? true) } &&
-            controls.allSatisfy { bounded($0.beat) && (0...129).contains($0.controller) &&
-                (0...($0.controller == MidiControl.pitchBend ? 16383 : 127)).contains($0.value) }
+            controls.allSatisfy { bounded($0.beat) && $0.validProjectValue }
         }
         guard Set(channels.map(\.id)).count == channels.count,
               Set(audioClips.map(\.id)).count == audioClips.count else {

@@ -37,7 +37,7 @@ for f in failed { print("  FAIL " + f) }
 exit(failed.isEmpty ? 0 : 1)
 EOF
 "$swiftc" -O -swift-version 5 -module-name ClipMenuCheck -o "$work/check" "$work/lifted.swift" "$work/main.swift" \
-    "$app/Engine/WavePeaks.swift" "$app/Model/AudioClipEdits.swift" "$app/Model/ClipReverse.swift" "$app/Model/FlexTime.swift" "$app/Model/MidiControls.swift" "$app/Model/Scales.swift" \
+    "$app/Engine/WavePeaks.swift" "$app/Model/MIDI2Voice.swift" "$app/Model/AudioClipEdits.swift" "$app/Model/ClipReverse.swift" "$app/Model/FlexTime.swift" "$app/Model/MidiControls.swift" "$app/Model/Scales.swift" \
     "$app/Engine/StretchEngine.swift" "$app/Engine/TransientDetector.swift" "$app/Tests/ClipMenuSelfTest.swift"
 "$work/check"
 

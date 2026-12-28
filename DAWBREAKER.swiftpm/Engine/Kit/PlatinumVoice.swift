@@ -969,6 +969,10 @@ extension KitOsc {
 final class PlatinumVoice {
     var active = false
     var note = 60
+    var midiKey = 60
+    var pitchAttribute: Float = 0
+    var perNoteBend: Float = 0
+    var perNotePressure: Float? = nil
     var noteID = 0
     var held = false
     var sustained = false
@@ -1139,7 +1143,11 @@ final class PlatinumVoice {
         s[9] = random
         // destination sums
         for d in 0...Platinum.lastVoiceDest { mods[d] = 0 }
-        for k in 0..<sh.rowCount { mods[sh.rowDst[k]] += s[sh.rowSrc[k]] * sh.rowAmt[k] }
+        for k in 0..<sh.rowCount {
+            let source = sh.rowSrc[k]
+            let value = source == 12 ? (perNotePressure ?? s[source]) : s[source]
+            mods[sh.rowDst[k]] += value * sh.rowAmt[k]
+        }
     }
 
     private func lfoHz(_ v: KitValues, _ sh: PlatinumShared, _ l: Platinum.LFOIx) -> Float {
@@ -1193,7 +1201,7 @@ final class PlatinumVoice {
             if pitch < pitchTarget { pitch = min(pitchTarget, pitch + step) } else { pitch = max(pitchTarget, pitch - step) }
             if pitch == pitchTarget { glidePerFrame = 0 }
         }
-        let pitchNow = pitch + sh.bend + uniCents / 100 + mods[Platinum.Dest.pitch] * 12
+        let pitchNow = pitch + sh.bend + perNoteBend * Float(v[Platinum.bend]) + pitchAttribute + uniCents / 100 + mods[Platinum.Dest.pitch] * 12
         // amp envelope per sample, with velocity, level modulation and the stop fade
         let velGain = kitVelocity(velocity, Float(v[Platinum.env1Vel]) / 100)
         let levelMod = max(0, 1 + mods[Platinum.Dest.ampLevel])

@@ -130,6 +130,13 @@ let perNode = (heap() - node0) / 100
 print("one channel (buffers, MIDI out, console): \(kb(perNode))")
 check(perNode < 256 << 10, "a channel holds under 256 KB (its MIDI scratch is the rendering thread's, was 363 KB)")
 withExtendedLifetime(nodes) {}
+let players0 = heap(), playersRSS0 = footprint()
+let midiPlayers = (0..<100).map { _ in MidiTrackPlayer(usesSharedChase: true) }
+let playerBytes = max(heap() - players0, footprint() - playersRSS0)
+print("100 production MIDI track players (native note state + recording histories): \(mb(playerBytes)), \(kb(midiPlayers[0].noteStateBytes)) fixed note state/player")
+check(playerBytes < 64 * 1_048_576, "100 production MIDI players remain below 64 MB including capture history")
+withExtendedLifetime(midiPlayers) {}
+
 
 // MARK: 3. 100 tracks of recorded audio, in clip files.
 ClipFile.folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("dawbreaker-memcheck-\(getpid())", isDirectory: true)

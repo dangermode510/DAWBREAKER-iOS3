@@ -55,7 +55,7 @@ final class StepSeqState: ObservableObject {
     /// A copied page: each lane's 16 steps.
     var pageClipboard: [UUID: StepEdit.Clip] = [:]
     /// Live recording: held notes (pitch → song beat they started, velocity).
-    var held: [Int: (beat: Double, velocity: Int)] = [:]
+    var held: [UInt32: (beat: Double, velocity: Int, voice: UMPVoice?)] = [:]
 
     /// Steps picked on a lane: a run that touches the picked steps grows them; anything else
     /// (another lane, steps apart) starts a new pick.
@@ -211,7 +211,10 @@ extension Session {
                 var lane = r.lane
                 if let m = lane.meta, m.isEmpty { lane.meta = nil }
                 if let row = lane.row, row.isDefault { lane.row = nil }
-                lane.pattern = BeatGrid.trimmed(r.notes, count: Project.rowSteps(lane, s))
+                let oldIDs = Set(notes.map(\.id))
+                var edited = r.notes
+                for i in edited.indices where !oldIDs.contains(edited[i].id) { edited[i].useNativeDefault() }
+                lane.pattern = BeatGrid.trimmed(edited, count: Project.rowSteps(lane, s))
                 t.seqLane = lane
             }
         }
@@ -767,13 +770,13 @@ extension Session {
     func setSequencerLiveRecord(_ on: Bool) {
         stepSeq.liveRecord = on
         stepSeq.held = [:]
-        engine.midiInput.setStepTap(on || stepInputOn ? { [weak self] status, d1, d2 in self?.stepEvent(status: status, data1: d1, data2: d2) } : nil)
+        engine.midiInput.setStepTapNative(on || stepInputOn || stepSeq.learn != .off ? { [weak self] event in self?.stepEvent(event: event) } : nil)
         flash(on ? "LIVE PATTERN RECORDING · PLAY TO RECORD INTO THE SELECTED LANE" : "LIVE PATTERN RECORDING OFF")
     }
 
     /// A note or controller from a keyboard while LIVE REC or LEARN is on (main thread).
     /// Returns true when the sequencer took it.
-    func sequencerLiveEvent(status: UInt8, data1: UInt8, data2: UInt8) -> Bool {
+    func sequencerLiveEvent(status: UInt8, data1: UInt8, data2: UInt8, event: AUv3Unit.MIDIEventBytes? = nil) -> Bool {
         guard stepSeq.liveRecord || stepSeq.learn != .off, let mainID = openSequencerMainID,
               let s = project.track(mainID)?.sequencer else { return false }
         let kind = status & 0xF0
@@ -788,12 +791,14 @@ extension Session {
                 setRowNote(mainID: mainID, rowID: selected.id, pitch: pitch)
             }
             if stepSeq.liveRecord && engine.publishedTransport.playing {
-                stepSeq.held[pitch] = (playheadBeats, Int(data2))
+                let key = event?.noteAddress.packed ?? MIDINoteAddress.packed(port: 0, group: 0, status: status, pitch: data1)
+                stepSeq.held[key] = (playheadBeats, Int(data2), event?.ump)
             }
             return true
         }
         if kind == 0x80 || (kind == 0x90 && data2 == 0) {
-            guard stepSeq.liveRecord, let h = stepSeq.held.removeValue(forKey: Int(data1)) else { return stepSeq.learn != .off }
+            let key = event?.noteAddress.packed ?? MIDINoteAddress.packed(port: 0, group: 0, status: status, pitch: data1)
+            guard stepSeq.liveRecord, let h = stepSeq.held.removeValue(forKey: key) else { return stepSeq.learn != .off }
             let span = BeatGrid.auditionSpan(cycleOn: project.transport.loopEnabled, cycleStart: project.transport.loopStartBeats,
                                              cycleEnd: project.transport.loopEndBeats, songEnd: project.songEndBeats)
             let into = rows.first { BeatGrid.lanePitch(Project.lanePattern($0, settings: s), home: Session.laneRoot($0)) == Int(data1) } ?? selected
@@ -807,6 +812,7 @@ extension Session {
                 if let k = out.indices.last {
                     out[k].startBeats = (Double(rec.step) + rec.offset) * BeatSequencer.stepBeats
                     out[k].lengthBeats = rec.gate
+                    out[k].setRecordedVoice(on: h.voice, off: event?.ump ?? h.voice?.noteOff())
                 }
                 return (out, lane)
             }

@@ -76,7 +76,7 @@ final class BreaKingDrums: StockInstrument, StockAutomatedInstrument, StockMulti
         for i in 0..<midiCount {
             let e = midi[i]
             engine.hostMIDI(offset: max(0, Int(e.sampleOffset)), status: e.b0, data1: e.b1, data2: e.b2,
-                            fromTrack: e.port == MidiTrackPlayer.regionPort)
+                            fromTrack: e.port == MidiTrackPlayer.regionPort, nativeVelocity: e.ump != nil ? e.velocityUnit : nil)
         }
         var host = BBHostTiming()
         if let clock {

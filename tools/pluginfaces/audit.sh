@@ -26,7 +26,7 @@ mkdir "$work/kit"
   awk '/KitDefinition\(typeID:/{match($0,/name: "[^"]*"/);n=substr($0,RSTART+7,RLENGTH-8)} n!=""&&/params: [A-Za-z]+\.params/{match($0,/params: [A-Za-z]+\.params/);print "dump(\""n"\", "substr($0,RSTART+8,RLENGTH-8)".map(\\.spec))"}' "$app/Stock/Kit/KitEffects.swift"
   cat "$a/kit_extra.swift"; } > "$work/kit/main.swift"
 "$swiftc" -swift-version 5 -module-name FaceAudit -o "$work/kitdump" "$work/stubs.swift" "$work/kit/main.swift" \
-    "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
+    "$app/Catalog/ParameterMap.swift" "$app/Model/MIDI2Voice.swift" "$app/Engine/MIDI2Event.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
     "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/VectorOps.swift" "$app/Engine/PitchCorrection.swift" "$work/Scales.swift" "$app"/Engine/Kit/*.swift \
     "$app/Engine/NoteName.swift" "$app/Engine/ImmersiveLoudnessMeter.swift" \
     "$app/Engine/PrismEQDSP.swift" "$app/Engine/PrismLinearPhase.swift" "$app/Engine/PrismSpectral.swift" "$app/Engine/PrismTools.swift" \

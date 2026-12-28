@@ -56,7 +56,7 @@ sed -n "/^cat > \"\$work\/stubs.swift\" <<'SWIFT'$/,/^SWIFT$/p" "$here/../kit/ch
 awk '/^extension MusicalKey \{/{skip=1} !skip{print} skip&&/^}$/{skip=0}' "$app/Model/Scales.swift" > "$work/extras/Scales.swift"
 cp "$here/extras_main.swift" "$work/extras/main.swift"
 "$swiftc" -O -wmo -swift-version 5 -module-name FaceExtras -o "$work/extras/check" "$work/extras/stubs.swift" "$work/extras/main.swift" \
-    "$app/Model/PluginFaceExtras.swift" "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/extras/paramdisplay.swift" \
+    "$app/Model/PluginFaceExtras.swift" "$app/Model/MIDI2Voice.swift" "$app/Engine/MIDI2Event.swift" "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/extras/paramdisplay.swift" \
     "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PitchCorrection.swift" \
     "$work/extras/Scales.swift" "$app/Engine/VectorOps.swift" "$app"/Engine/Kit/*.swift "$app/Engine/NoteName.swift" "$app/Engine/ImmersiveLoudnessMeter.swift" \
     "$app/Tests/KitSelfTest.swift" > "$work/extras.log" 2>&1 || { cat "$work/extras.log"; exit 1; }

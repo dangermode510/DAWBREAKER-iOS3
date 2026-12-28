@@ -16,7 +16,7 @@ sed -n '/cat > "\$work\/stubs.swift"/,/^SWIFT$/p' "$here/../kit/check.sh" | sed 
 { echo "import Foundation"; awk '/^final class ClipBuffer/,/^}/' "$app/Engine/AudioClips.swift"; } > "$work/clipbuffer.swift"
 sed -n '/^cat >> "\$work\/stubs.swift" <<.SWIFT.$/,/^SWIFT$/p' "$here/../plugindsp/check.sh" | sed '1,7d;$d' >> "$work/stubs.swift"
 "$swiftc" -O -wmo -swift-version 5 -module-name QSRegionStretchCheck -o "$work/check" "$work/stubs.swift" "$here/main.swift" "$work/paramdisplay.swift" \
-    "$app/Engine/QuickSamplerDSP.swift" "$app/Engine/QSRegionStretch.swift" "$app/Engine/StretchEngine.swift" "$app/Engine/TransientDetector.swift" \
+    "$app/Engine/QuickSamplerDSP.swift" "$app/Model/MIDI2Voice.swift" "$app/Engine/MIDI2Event.swift" "$app/Engine/QSRegionStretch.swift" "$app/Engine/StretchEngine.swift" "$app/Engine/TransientDetector.swift" \
     "$work/clipbuffer.swift" "$app/Engine/ClipMemory.swift" "$app/Engine/WavePeaks.swift" \
     "$app/Engine/QSFreeze.swift" "$work/FFTConvolver.swift" "$here/../cpu/vdsp_shim.swift" \
     "$app/Engine/NoteName.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \

@@ -8,10 +8,14 @@ import Foundation
 extension LiveLANNote {
     init(_ n: MidiNote) {
         self.init(id: n.id, pitch: n.pitch, beat: n.startBeats, length: n.lengthBeats,
-                  velocity: n.velocity, muted: n.muted, channel: n.channel)
+                  velocity: n.velocity, muted: n.muted, channel: n.channel,
+                  midi2OnWord0: n.midi2OnWord0, midi2OnWord1: n.midi2OnWord1,
+                  midi2OffWord0: n.midi2OffWord0, midi2OffWord1: n.midi2OffWord1)
     }
     var model: MidiNote {
         MidiNote(id: id, pitch: pitch, startBeats: beat, lengthBeats: length, velocity: velocity,
+                 midi2OnWord0: midi2OnWord0, midi2OnWord1: midi2OnWord1,
+                 midi2OffWord0: midi2OffWord0, midi2OffWord1: midi2OffWord1,
                  muted: muted, channel: channel)
     }
 }

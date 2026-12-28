@@ -36,7 +36,7 @@ enum KitPreview {
         let off = max(0, Int(hold * sampleRate))
         var out = [Float]()
         out.reserveCapacity(total)
-        dsp.midi(.noteOn(note: min(max(note, 0), 127), velocity: min(max(velocity, 1), 127)), v)
+        dsp.midi(.noteOn(note: min(max(note, 0), 127), velocity: Float(min(max(velocity, 1), 127))), v)
         var n = 0
         while n < total {
             let frames = min(block, total - n)

@@ -51,6 +51,33 @@ func play(recordStages: Int) -> Run {
     return run
 }
 
+// Native UMP data takes the same stock effect entry points, without a byte-only roundtrip.
+do {
+    typealias E = AUv3Unit.MIDIEventBytes
+    let ins = UnsafeMutablePointer<E>.allocate(capacity: 16), outs = UnsafeMutablePointer<E>.allocate(capacity: 128)
+    defer { ins.deallocate(); outs.deallocate() }
+    let note = UMPVoice(word0: 0x41933c01, word1: 0x8123abcd)!
+    let other = note.withGroup(2)
+    let expression = UMPVoice(word0: 0x41633c00, word1: 0x81234567)!
+    ins[0] = E(ump: note, sampleOffset: 7, port: 1); ins[1] = E(ump: other, sampleOffset: 9, port: 1)
+    ins[2] = E(ump: expression, sampleOffset: 11, port: 1); ins[3] = E(ump: note.noteOff(velocity: 0x3456), sampleOffset: 13, port: 1)
+    let keymap = module(KeymapModule.descriptor, ["keymap.semitones": 5])
+    let count = keymap.process(frames: frames, host: host(block: 0, recording: false), input: ins, inputCount: 4, output: outs, capacity: 128)
+    check(count == 4 && outs[0].ump == note.withPitch(65) && outs[1].ump == other.withPitch(65) && outs[2].ump == expression.withPitch(65) && outs[3].ump == note.noteOff(velocity: 0x3456).withPitch(65), "native KEYMAP preserves group, attack/release velocity and per-note bend at mapped pitch")
+    let velocity = module(VelocityModule.descriptor, ["velocity.scale": 50])
+    _ = velocity.process(frames: frames, host: host(block: 0, recording: false), input: ins, inputCount: 1, output: outs, capacity: 128)
+    check(outs[0].ump?.velocity16 == UInt16((Double(note.velocity16) * 0.5).rounded()) && outs[0].ump?.word0 == note.word0, "native VELOCITY scales all 16 bits")
+    let remap = module(RemapModule.descriptor)
+    let cc = UMPVoice(word0: 0x41B30100, word1: 0x81234567)!
+    ins[0] = E(ump: cc, sampleOffset: 13, port: 5)
+    _ = remap.process(frames: frames, host: host(block: 0, recording: false), input: ins, inputCount: 1, output: outs, capacity: 128)
+    check(outs[0].ump?.controller32 == cc.controller32 && outs[0].ump?.index == 11 && outs[0].group == cc.group && outs[0].port == 5, "native REMAP preserves 32-bit value, group and source")
+    let groove = module(GrooveModule.descriptor, ["groove.timing": 0, "groove.velocity": 0, "groove.pitch": 0, "groove.chance": 100])
+    ins[0] = E(ump: note, sampleOffset: 7, port: 1); ins[1] = E(ump: expression, sampleOffset: 11, port: 1)
+    let g = groove.process(frames: frames, host: host(block: 0, recording: false), input: ins, inputCount: 2, output: outs, capacity: 128)
+    check(g == 2 && outs[0].ump == note && outs[1].ump == expression, "native GROOVE neutral timing retains all raw words")
+}
+
 let ons: (Run) -> [Int] = { r in r.recorded.filter { $0.status & 0xF0 == 0x90 && $0.data2 > 0 }.map { Int($0.data1) } }
 let playedOns: (Run) -> [Int] = { r in r.played.filter { $0.b0 & 0xF0 == 0x90 && $0.b2 > 0 }.map { Int($0.b1) } }
 

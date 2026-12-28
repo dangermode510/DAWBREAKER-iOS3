@@ -25,7 +25,7 @@ print(f.isEmpty ? "R SAMPLER SLICES: pass" : "R SAMPLER SLICES: \(f.count) FAILE
 exit(f.isEmpty ? 0 : 1)
 SWIFT
 "$swiftc" -swift-version 5 -module-name SliceCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" "$work/paramdisplay.swift" \
-    "$app/Engine/QuickSamplerDSP.swift" "$app/Engine/QSFreeze.swift" "$work/FFTConvolver.swift" "$here/../cpu/vdsp_shim.swift" "$app/Engine/NoteName.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
+    "$app/Engine/QuickSamplerDSP.swift" "$app/Model/MIDI2Voice.swift" "$app/Engine/MIDI2Event.swift" "$app/Engine/QSFreeze.swift" "$work/FFTConvolver.swift" "$here/../cpu/vdsp_shim.swift" "$app/Engine/NoteName.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
     "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$app/Tests/QSSlicesSelfTest.swift" > "$work/build.log" 2>&1 \
     || { grep -E "error" "$work/build.log" | head -20; exit 1; }
 status=0

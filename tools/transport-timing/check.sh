@@ -56,7 +56,7 @@ SWIFT
   done
   echo '}'
 } > "$work/lifted.swift"
-"$swiftc" -O "$work/stubs.swift" "$work/lifted.swift" "$app/Engine/Metronome.swift" "$app/Model/DelayCompensation.swift" \
+"$swiftc" -O "$work/stubs.swift" "$work/lifted.swift" "$app/Engine/Metronome.swift" "$app/Model/MIDI2Voice.swift" "$app/Engine/MIDI2Event.swift" "$app/Model/MIDI2Note.swift" "$app/Model/DelayCompensation.swift" \
   "$app/Engine/VectorOps.swift" "$app/Engine/WavePeaks.swift" "$app/Engine/ClipMemory.swift" \
   "$app/Model/AudioClipEdits.swift" "$app/Model/FlexTime.swift" "$app/Engine/StretchEngine.swift" "$app/Engine/TransientDetector.swift" \
   "$app/Engine/ClipPrefetch.swift" "$app/Model/MIDIInputRouting.swift" "$app/Model/MidiControls.swift" \

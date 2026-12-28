@@ -59,7 +59,7 @@ print(String(format: "cliptrim CPU: one live trim step of a 1,024-note clip: %.1
 if perMove > 500 { print("  FAIL a trim step takes over 0.5 ms"); failed.append("cpu") }
 if !failed.isEmpty { exit(1) }
 SWIFT
-"$swiftc" -O "$work/stubs.swift" "$work/lifted.swift" "$app/Model/MIDIInputRouting.swift" "$app/Model/MidiControls.swift" \
+"$swiftc" -O "$work/stubs.swift" "$work/lifted.swift" "$app/Model/MIDIInputRouting.swift" "$app/Model/MIDI2Voice.swift" "$app/Engine/MIDI2Event.swift" "$app/Model/MIDI2Note.swift" "$app/Model/MidiControls.swift" \
   "$app/Model/Scales.swift" "$app/Model/PunchRecording.swift" "$app/Engine/Flashback.swift" "$app/Engine/MidiTrackPlayer.swift" \
   "$app/Model/TrackPlayback.swift" "$app/Model/ChordFollow.swift" "$app/Model/RegionQuantize.swift" "$app/Model/ClipPlacement.swift" "$app/Tests/ClipTrimSelfTest.swift" "$work/main.swift" -o "$work/cliptrim"
 "$work/cliptrim"

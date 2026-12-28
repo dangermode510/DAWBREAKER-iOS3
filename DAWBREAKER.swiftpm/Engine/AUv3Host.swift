@@ -2,6 +2,7 @@
 import AudioToolbox
 import AVFoundation
 import CoreAudioKit
+import CoreMIDI
 import Foundation
 import UIKit
 
@@ -67,6 +68,8 @@ final class AUv3Unit {
     private let lock = RealtimeLock()
     private var renderBlock: AURenderBlock?
     private var scheduleMIDI: AUScheduleMIDIEventBlock?
+    private var scheduleMIDIList: AUMIDIEventListBlock?
+    private var unitMIDIProtocol: MIDIProtocolID = ._1_0
     private var scheduleParameter: AUScheduleParameterBlock?
     private var sharedReady = false
     // Written only on a failed render under a try-lock; the UI reads it on the main thread.
@@ -75,6 +78,8 @@ final class AUv3Unit {
     private var cachedReady = false
     private var cachedRender: AURenderBlock?
     private var cachedScheduleMIDI: AUScheduleMIDIEventBlock?
+    private var cachedScheduleMIDIList: AUMIDIEventListBlock?
+    private var cachedMIDIProtocol: MIDIProtocolID = ._1_0
     private var cachedScheduleParameter: AUScheduleParameterBlock?
 
     // Preallocated I/O for the render call.
@@ -107,13 +112,23 @@ final class AUv3Unit {
     private let midiOutCapacity = 512
     private var midiOut: [MIDIEventBytes]
     private var midiOutCount = 0
+    // Reused synchronously by this render thread, not allocated/zeroed per scheduled note.
+    private var midiListScratch = MIDIEventList()
 
     struct MIDIEventBytes {
-        var sampleOffset: Int32 = 0
+        // Keep 24-byte stride with the native two-word payload: the 4096-event
+        // track MIDI-out buffer otherwise wastes 32KiB/track on alignment holes.
         var length: Int = 0
+        var umpWord0: UInt32 = 0
+        var umpWord1: UInt32 = 0
+        var sampleOffset: Int32 = 0
         var b0: UInt8 = 0, b1: UInt8 = 0, b2: UInt8 = 0
-        /// Live input: the device it came from (Model/MIDIInputRouting.swift; 0 = the iPad's own keys).
         var port: UInt8 = 0
+        init(sampleOffset: Int32 = 0, length: Int = 0, b0: UInt8 = 0, b1: UInt8 = 0, b2: UInt8 = 0,
+             umpWord0: UInt32 = 0, umpWord1: UInt32 = 0, port: UInt8 = 0) {
+            self.sampleOffset = sampleOffset; self.length = length; self.b0 = b0; self.b1 = b1; self.b2 = b2
+            self.umpWord0 = umpWord0; self.umpWord1 = umpWord1; self.port = port
+        }
     }
 
     init(component: AUv3Component, kind: PluginKind, maximumFrames: Int, clock: HostClockBox) {
@@ -295,10 +310,23 @@ final class AUv3Unit {
             return true
         }
         // A MIDI FX needs its output connected before the AU allocates render resources.
+        // Select the AU's advertised protocol before allocating render resources.
+        // A legacy effect keeps its established byte callback; native MIDI 2.0 uses the
+        // event-list path exclusively (never register two callbacks and duplicate MIDI).
+        MIDIUMPApple.prepare()
+        let midi2 = unit.audioUnitMIDIProtocol == ._2_0
+        unit.hostMIDIProtocol = midi2 ? ._2_0 : ._1_0
         if kind == .midiEffect {
-            unit.midiOutputEventBlock = { [unowned self] sampleTime, _, length, bytes in
-                self.captureMIDIOutput(sampleTime: sampleTime, length: Int(length), bytes: bytes)
-                return noErr
+            if midi2 {
+                unit.midiOutputEventListBlock = { [unowned self] sampleTime, _, list in
+                    self.captureMIDIOutputList(sampleTime: sampleTime, list: list)
+                    return noErr
+                }
+            } else {
+                unit.midiOutputEventBlock = { [unowned self] sampleTime, _, length, bytes in
+                    self.captureMIDIOutput(sampleTime: sampleTime, length: Int(length), bytes: bytes)
+                    return noErr
+                }
             }
         }
     }
@@ -364,9 +392,47 @@ final class AUv3Unit {
         }
     }
 
+    /// Audio thread: preserve every native two-word channel voice and its sample offset.
+    /// Apple's AU callback timestamp is the render time, packet timestamps are relative samples.
+    @inline(__always) private func captureMIDIOutputList(sampleTime: AUEventSampleTime,
+                                                        list: UnsafePointer<MIDIEventList>) {
+        let base: Int64
+        if sampleTime >= 0 {
+            let (difference, overflow) = sampleTime.subtractingReportingOverflow(AUEventSampleTime(self.sampleTime))
+            base = overflow ? 0 : max(0, difference)
+        } else { base = 0 }
+        MIDIUMPApple.visit(list) { packetOffset, w0, w1, _ in
+            guard midiOutCount < midiOutCapacity else { return }
+            let delta = Int64(clamping: packetOffset)
+            let (sum, overflow) = base.addingReportingOverflow(delta)
+            let offset = Int32(clamping: overflow ? Int64.max : sum)
+            if w0 >> 28 == 4, let voice = UMPVoice(word0: w0, word1: w1) {
+                midiOut[midiOutCount] = MIDIEventBytes(ump: voice, sampleOffset: offset)
+            } else if w0 >> 28 == 2 || w0 >> 28 == 1 {
+                let status = UInt8(truncatingIfNeeded: w0 >> 16)
+                let b1 = UInt8(truncatingIfNeeded: w0 >> 8)
+                let b2 = UInt8(truncatingIfNeeded: w0)
+                let group = UInt8(truncatingIfNeeded: w0 >> 24) & 0xF
+                var e = MIDIEventBytes()
+                if group != 0, let voice = UMPVoice.fromLegacy(status: status, data1: b1, data2: b2, group: group) {
+                    e = MIDIEventBytes(ump: voice, sampleOffset: offset)
+                } else {
+                    e.sampleOffset = offset; e.b0 = status; e.b1 = b1; e.b2 = b2
+                    if status >= 0xF0 {
+                        e.length = status == 0xF2 ? 3 : (status == 0xF1 || status == 0xF3 ? 2 : 1)
+                    } else { e.length = status & 0xF0 == 0xC0 || status & 0xF0 == 0xD0 ? 2 : 3 }
+                }
+                midiOut[midiOutCount] = e
+            } else { return }
+            midiOutCount += 1
+        }
+    }
+
     private func installBlocks(_ unit: AUAudioUnit) {
         let render = unit.renderBlock
         let schedule = unit.scheduleMIDIEventBlock
+        let listSchedule = unit.scheduleMIDIEventListBlock
+        let protocolID: MIDIProtocolID = unit.audioUnitMIDIProtocol == ._2_0 && listSchedule != nil ? ._2_0 : ._1_0
         let scheduleParameter = unit.scheduleParameterBlock
         // Pull block for effects: hands the unit the input we copied before the call.
         let inLp = inL.pointer, inRp = inR.pointer
@@ -421,6 +487,8 @@ final class AUv3Unit {
         lock.withLock {
             renderBlock = render
             scheduleMIDI = schedule
+            scheduleMIDIList = listSchedule
+            unitMIDIProtocol = protocolID
             self.scheduleParameter = scheduleParameter
             pullInput = pull
             sharedReady = true
@@ -603,6 +671,8 @@ final class AUv3Unit {
                 cachedReady = true
                 cachedRender = renderBlock
                 cachedScheduleMIDI = scheduleMIDI
+                cachedScheduleMIDIList = scheduleMIDIList
+                cachedMIDIProtocol = unitMIDIProtocol
                 cachedScheduleParameter = scheduleParameter
             }
             lock.unlock()
@@ -618,17 +688,77 @@ final class AUv3Unit {
     /// Some AUv3 MIDI processors emit output immediately from their schedule callback.
     @inline(__always) func beginMIDIBlock() { midiOutCount = 0 }
 
-    /// Send MIDI bytes to the unit for this block (instruments and MIDI processors).
-    @inline(__always) func scheduleMIDI(sampleOffset: Int, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8, length: Int) {
-        guard cachedReady, let schedule = cachedScheduleMIDI else { return }
-        var bytes = (b0, b1, b2)
-        withUnsafeBytes(of: &bytes) { raw in
-            let p = raw.baseAddress!.assumingMemoryBound(to: UInt8.self)
-            // Immediate is a sentinel, not a base timestamp to add a sample offset to.
-            // The next render uses `sampleTime`; schedule this event on that same absolute
-            // timeline so AUv3 MIDI FX and instruments receive it inside the intended block.
-            schedule(AUEventSampleTime(MIDIEventClock.eventTime(blockStart: sampleTime, offset: sampleOffset)), 0, length, p)
+    /// Schedule native event lists for MIDI 2.0 instruments/MIDI FX. A legacy AU is sent
+    /// the explicitly downconverted MIDI 1.0 view, never native-only per-note messages.
+    /// No arrays, buffer allocation or negotiation on the render thread.
+    @inline(__always) func scheduleMIDI(event: MIDIEventBytes) {
+        guard cachedReady, event.length > 0 || event.umpWord0 != 0 else { return }
+        let when = AUEventSampleTime(MIDIEventClock.eventTime(blockStart: sampleTime, offset: Int(event.sampleOffset)))
+        if cachedMIDIProtocol == ._2_0, let schedule = cachedScheduleMIDIList {
+            if let voice = event.nativeVoice {
+                scheduleWords(schedule, when: when, protocolID: ._2_0, word0: voice.word0,
+                              word1: voice.word1, count: 2)
+            } else if event.b0 >= 0xF0 {
+                scheduleWords(schedule, when: when, protocolID: ._2_0,
+                              word0: MIDIUMPApple.legacyWord(event.b0, event.b1, event.b2), word1: 0, count: 1)
+            }
+            return
         }
+        if event.ump != nil {
+            guard let native = event.nativeVoice else { return }
+            if native.legacyParameter({ status, controller, value in
+                scheduleLegacy((status, controller, value), length: 3, when: when)
+            }) { return }
+            guard let projected = native.legacyBytes else { return }
+            // MIDI2 Program Change can contain bank select; preserve both legacy CC values
+            // immediately before Program Change at the same absolute sample.
+            if let (msb, lsb) = native.bank {
+                let status = UInt8(0xB0) | (projected.0 & 0xF)
+                scheduleLegacy((status, 0, msb), length: 3, when: when)
+                scheduleLegacy((status, 32, lsb), length: 3, when: when)
+            }
+            scheduleLegacy(projected, length: native.legacyLength, when: when)
+        } else {
+            scheduleLegacy((event.b0, event.b1, event.b2), length: min(3, event.length), when: when)
+        }
+    }
+
+    @inline(__always) private func scheduleLegacy(_ bytes: (UInt8, UInt8, UInt8), length: Int,
+                                                    when: AUEventSampleTime) {
+        guard length > 0 else { return }
+        if let schedule = cachedScheduleMIDI {
+            var rawBytes = bytes
+            withUnsafeBytes(of: &rawBytes) { raw in
+                _ = schedule(when, 0, length, raw.baseAddress!.assumingMemoryBound(to: UInt8.self))
+            }
+        } else if let schedule = cachedScheduleMIDIList {
+            // Some AU implementations accept only MIDI1 event lists.
+            scheduleWords(schedule, when: when, protocolID: ._1_0,
+                          word0: MIDIUMPApple.legacyWord(bytes.0, bytes.1, bytes.2), word1: 0, count: 1)
+        }
+    }
+
+    @inline(__always) private func scheduleWords(_ schedule: AUMIDIEventListBlock, when: AUEventSampleTime,
+                                                protocolID: MIDIProtocolID, word0: UInt32, word1: UInt32, count: Int) {
+        var words = (word0, word1)
+        withUnsafeMutablePointer(to: &midiListScratch) { p in
+            let packet = MIDIEventListInit(p, protocolID)
+            withUnsafeBytes(of: &words) { raw in
+                // One packet, two words maximum, fits the prepared MIDIEventList. Timestamp 0
+                // is relative to the absolute eventSampleTime supplied to the AU block.
+                _ = MIDIEventListAdd(p, MemoryLayout<MIDIEventList>.size, packet, 0, count,
+                                     raw.baseAddress!.assumingMemoryBound(to: UInt32.self))
+                _ = schedule(when, 0, p)
+            }
+        }
+    }
+
+    /// Compatibility call sites not carrying native UMP yet.
+    @inline(__always) func scheduleMIDI(sampleOffset: Int, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8, length: Int) {
+        var event = MIDIEventBytes()
+        event.sampleOffset = Int32(clamping: sampleOffset); event.length = length
+        event.b0 = b0; event.b1 = b1; event.b2 = b2
+        scheduleMIDI(event: event)
     }
 
     /// An automation lane's value for one parameter, at the start of the next render (the way

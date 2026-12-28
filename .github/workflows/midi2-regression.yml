@@ -1,0 +1,32 @@
+name: Native MIDI 2.0 regression
+on:
+  push:
+    branches: [midi2-foundation]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  midi2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - run: sh tools/midikeys/check.sh
+      - run: bash tools/midiump-framing/check.sh
+      - run: sh tools/flashback/check.sh
+      - run: sh tools/transport-timing/check.sh
+      - run: sh tools/trackplayback/check.sh
+      - run: sh tools/masterpitch/check.sh
+      - run: sh tools/midifx/check.sh
+      - run: sh tools/kit/check.sh
+      - run: sh tools/qsvoices/check.sh
+      - run: sh tools/midilearn/check.sh
+      - run: sh tools/midifile/check.sh
+      - run: sh tools/stepinput/check.sh
+      - run: sh tools/beatseq/check.sh
+      - run: sh tools/livelan/check.sh
+      - run: sh tools/memory/check.sh
+      - run: bash tools/projectintegrity/check.sh

@@ -35,7 +35,7 @@ sed -n "/^cat > \"\$work\/stubs.swift\" <<'SWIFT'$/,/^SWIFT$/p" "$here/../kit/ch
 awk '/^extension MusicalKey \{/{skip=1} !skip{print} skip&&/^}$/{skip=0}' "$A/Model/Scales.swift" > "$W/ss/Scales.swift"
 printf 'import Foundation\nsuperSamplerChecks()\nexit(failures == 0 ? 0 : 1)\n' > "$W/ss/main.swift"
 "$SWIFTC" -O -wmo -swift-version 5 -module-name NativeSSCheck -o "$W/ss/check" "$W/ss/stubs.swift" "$W/ss/main.swift" "$here/common.swift" "$here/supersampler.swift" \
-  "$A/Catalog/ParameterMap.swift" "$A/Catalog/Modules/ParameterDisplay.swift" "$W/ss/paramdisplay.swift" "$A/Engine/AudioProcessor.swift" "$A/Engine/DSPKit.swift" \
+  "$A/Catalog/ParameterMap.swift" "$A/Model/MIDI2Voice.swift" "$A/Engine/MIDI2Event.swift" "$A/Catalog/Modules/ParameterDisplay.swift" "$W/ss/paramdisplay.swift" "$A/Engine/AudioProcessor.swift" "$A/Engine/DSPKit.swift" \
   "$A/Engine/KitCore.swift" "$A/Engine/KitDSP.swift" "$A/Engine/PitchCorrection.swift" "$W/ss/Scales.swift" "$A/Engine/VectorOps.swift" "$A"/Engine/Kit/*.swift "$A/Engine/NoteName.swift" "$A/Engine/ImmersiveLoudnessMeter.swift"
 "$W/ss/check" || fail=1
 # Build rules: SwiftPM has the C++ target, the Xcode build copies and bridges it.
