@@ -251,10 +251,13 @@ extension Session {
     /// stay referenced and are counted.
     func collectAndSave() {
         let clips = project.audioClips.filter(\.isReferenced)
-        guard !clips.isEmpty else { save(); flash("SAVED — EVERY SOUND IS ALREADY IN THE PROJECT"); return }
+        guard !clips.isEmpty else {
+            if save() { flash("SAVED — EVERY SOUND IS ALREADY IN THE PROJECT") }
+            return
+        }
         copyIntoProject(clips, label: "Collect and Save") { [weak self] copied, offline in
             guard let self else { return }
-            self.save()
+            guard self.save() else { return }
             let sounds = copied == 1 ? "1 SOUND" : "\(copied) SOUNDS"
             self.flash(offline == 0 ? "COLLECTED \(sounds) AND SAVED" : "COLLECTED \(sounds) AND SAVED — \(offline) OFFLINE, RELINK THEM FIRST")
         }
