@@ -281,5 +281,7 @@ do {
     line(blockError < 1e-5, String(format: "173/256-frame input blocks give same Adaptive output (max error %.1e)", blockError))
 }
 
+HushQualityAudit.run(line)
+
 print(failures == 0 ? "HUSH: all lines pass" : "HUSH: \(failures) line(s) fail")
 exit(failures == 0 ? 0 : 1)
