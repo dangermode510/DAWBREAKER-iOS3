@@ -389,7 +389,12 @@ func kitTimeChecks() {
                        low: daw_stereo_biquad(), high: daw_stereo_biquad(), dc: daw_dcblock(x1: 0, y1: 0, r: DCBlocker.pole),
                        feedbackSample: 0, feedback: 0.3, mix: 0.5, window: 0.06 * 48_000, count: 8, feedbackTap: 0)
     let rg = RefTapGrid(sampleRate: 48_000)
-    rg.taps = (0..<8).map { t in TapSetting(delay: Float(60 + t * 200) / 1000 * 48_000, gain: 0.7, pan: Float(t % 3) - 1, cut: 6000, ratio: t % 4 == 1 ? powf(2, 7 / 12) : 1) }
+    rg.taps = (0..<8).map { t -> TapSetting in
+        let delay: Float = Float(60 + t * 200) / 1000 * 48_000
+        let pan: Float = Float(t % 3) - 1
+        let ratio: Float = t % 4 == 1 ? powf(2, Float(7) / 12) : 1
+        return TapSetting(delay: delay, gain: 0.7, pan: pan, cut: 6000, ratio: ratio)
+    }
     rg.fb = 0.3; rg.mix = 0.5
     for (t, v) in rg.taps.enumerated() {
         let (pl, pr) = KitMathPan(v.pan)
