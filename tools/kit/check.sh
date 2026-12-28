@@ -40,9 +40,19 @@ struct ModuleTelemetry {
 }
 enum AUv3Unit {
     struct MIDIEventBytes {
-        var sampleOffset: Int32 = 0
+        // Keep 24-byte stride with the native two-word payload: the 4096-event
+        // track MIDI-out buffer otherwise wastes 32KiB/track on alignment holes.
         var length: Int = 0
+        var umpWord0: UInt32 = 0
+        var umpWord1: UInt32 = 0
+        var sampleOffset: Int32 = 0
         var b0: UInt8 = 0, b1: UInt8 = 0, b2: UInt8 = 0
+        var port: UInt8 = 0
+        init(sampleOffset: Int32 = 0, length: Int = 0, b0: UInt8 = 0, b1: UInt8 = 0, b2: UInt8 = 0,
+             umpWord0: UInt32 = 0, umpWord1: UInt32 = 0, port: UInt8 = 0) {
+            self.sampleOffset = sampleOffset; self.length = length; self.b0 = b0; self.b1 = b1; self.b2 = b2
+            self.umpWord0 = umpWord0; self.umpWord1 = umpWord1; self.port = port
+        }
     }
 }
 protocol StockInstrument: AnyObject {
@@ -71,7 +81,7 @@ SWIFT
 # Scales without the MusicalKey extension (MusicalKey lives in the project model): PITCHLINE's keys.
 awk '/^extension MusicalKey \{/{skip=1} !skip{print} skip&&/^}$/{skip=0}' "$app/Model/Scales.swift" > "$work/Scales.swift"
 "$swiftc" -O -wmo -swift-version 5 -module-name KitCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" \
-    "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
+    "$app/Catalog/ParameterMap.swift" "$app/Model/MIDI2Voice.swift" "$app/Engine/MIDI2Event.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
     "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PitchCorrection.swift" "$work/Scales.swift" "$app/Engine/VectorOps.swift" "$app"/Engine/Kit/*.swift "$app/Engine/NoteName.swift" "$app/Engine/ImmersiveLoudnessMeter.swift" \
     "$app/Tests/KitSelfTest.swift"
 if [ -n "$KIT_KEEP" ]; then cp "$work/check" "$KIT_KEEP"; fi
