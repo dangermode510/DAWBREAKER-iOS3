@@ -1995,11 +1995,12 @@ private struct QSPickedMovie: Transferable {
     }
 }
 
-/// IMPORT LINK: a video page or a direct audio / video link (or, when a link fails, an original
+/// IMPORT LINK: a direct downloadable audio / video link (or an authorized original
 /// file from Photos or Files) saved as WAV, analysed for BPM and key, and sliced across the keys.
-/// A video page already imported is used again, not downloaded twice. No network work until
+/// A previously imported local sample is reusable. No network work until
 /// Import is pressed; no text names the site a link comes from.
 private struct QSLinkImport: View {
+    @SessionRef private var session: Session
     @ObservedObject var sampler: QuickSamplerInstance
     @Environment(\.dismiss) private var dismiss
     @State private var link = ""
@@ -2012,6 +2013,9 @@ private struct QSLinkImport: View {
     private struct Job: Identifiable {
         enum Source { case link(URL), lookup(String), file(URL), photos(PhotosPickerItem) }
         let source: Source
+        let revision: Int
+        let projectID: UUID
+        let videoID: String?
         let id = UUID()
     }
 
@@ -2024,7 +2028,7 @@ private struct QSLinkImport: View {
                     Button("Import and slice") { submit() }
                         .disabled(link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 } footer: {
-                    Text("Import videos you own or have permission to sample. Audio is saved as WAV, analyzed for BPM and key, and sliced across the keys.")
+                    Text("Paste an authorized direct audio or video file link. Audio is saved as uncompressed WAV at the original rate and channel count.")
                 }
                 if let error {
                     Text(error).accessibilityLabel("Import error. " + error)
@@ -2071,12 +2075,13 @@ private struct QSLinkImport: View {
 
     private func start(_ source: Job.Source) {
         error = nil
-        job = Job(source: source)
+        job = Job(source: source, revision: sampler.linkImportRevision, projectID: session.project.id, videoID: videoID)
     }
 
     @MainActor private func run(_ request: Job) async {
-        let previousFile = sampler.patch.sampleFile
-        let associatedID = videoID
+        let revision = request.revision
+        let projectID = request.projectID
+        let associatedID = request.videoID
         var created: SampleLinkImport.Sound?
         defer {
             if let created { try? FileManager.default.removeItem(at: created.url) }
@@ -2104,13 +2109,16 @@ private struct QSLinkImport: View {
                 created = sound
             }
             try Task.checkCancellation()
-            guard job?.id == request.id, sampler.patch.sampleFile == previousFile else { return }
+            guard job?.id == request.id, session.project.id == projectID else { return }
+            guard try await sampler.loadLinkedSample(fileName: sound.file, name: sound.name,
+                                                     revision: revision, projectID: projectID) else {
+                throw SampleLinkImport.Failure("The sampler or source changed before import completed. Try again in the active sampler.")
+            }
             if let associatedID { SampleLinkImport.remember(sound, for: associatedID) }
-            sampler.loadLinkedSample(fileName: sound.file, name: sound.name)
             created = nil
             dismiss()
         } catch let problem {
-            if !Task.isCancelled, job?.id == request.id { error = problem.localizedDescription }
+            if !Task.isCancelled, job?.id == request.id, session.project.id == projectID { error = problem.localizedDescription }
         }
     }
 }
@@ -2127,7 +2135,7 @@ private enum QSLinkLoader {
     }
 
     @MainActor static func sound(direct url: URL) async throws -> SampleLinkImport.Sound {
-        try await SampleLinkImport.download(url, forceWAV: true)
+        try await SampleLinkImport.download(url)
     }
 }
 
@@ -2139,9 +2147,16 @@ private struct QSVideoLinkField: View {
     @SessionRef private var session: Session
     @ObservedObject var sampler: QuickSamplerInstance
     @State private var link = ""
-    @State private var busy = false
+    private struct Request: Identifiable {
+        let id = UUID()
+        let url: URL
+        let revision: Int
+        let projectID: UUID
+    }
+    @State private var request: Request?
     @FocusState private var focused: Bool
 
+    private var busy: Bool { request != nil }
     private var ready: Bool { !busy && SampleLink.url(link) != nil }
 
     var body: some View {
@@ -2173,35 +2188,47 @@ private struct QSVideoLinkField: View {
         .frame(minWidth: 180, idealWidth: 260, maxWidth: 300, minHeight: QSLook.boxHeight)
         .background(RoundedRectangle(cornerRadius: QSLook.corner).fill(QSLook.box))
         .overlay(RoundedRectangle(cornerRadius: QSLook.corner).strokeBorder(focused ? QSLook.wave : QSLook.edge, lineWidth: 1))
+        .task(id: request?.id) { if let request { await run(request) } }
+        .onDisappear { request = nil }
     }
 
     private func load() {
         guard ready, let url = SampleLink.url(link) else { return }
         focused = false
-        busy = true
-        let previousFile = sampler.patch.sampleFile
-        Task { @MainActor in
-            defer { busy = false }
-            do {
-                let id = SampleLink.videoID(url)
-                let sound: SampleLinkImport.Sound
-                var temporary = true
-                if let id {
-                    let got = try await QSLinkLoader.sound(videoID: id)
-                    sound = got.sound; temporary = got.temporary
-                } else {
-                    sound = try await QSLinkLoader.sound(direct: url)
-                }
-                // Another sample went in meanwhile: that one stays, this download goes.
-                guard sampler.patch.sampleFile == previousFile else {
-                    if temporary { try? FileManager.default.removeItem(at: sound.url) }
-                    return
-                }
-                if let id { SampleLinkImport.remember(sound, for: id) }
-                sampler.loadLinkedSample(fileName: sound.file, name: sound.name)
-                link = ""
-            } catch {
-                session.flash("VIDEO LINK: \(error.localizedDescription.uppercased())")
+        request = Request(url: url, revision: sampler.linkImportRevision, projectID: session.project.id)
+    }
+
+    @MainActor private func run(_ current: Request) async {
+        var created: SampleLinkImport.Sound?
+        defer {
+            if let created { try? FileManager.default.removeItem(at: created.url) }
+            if request?.id == current.id { request = nil }
+        }
+        do {
+            let id = SampleLink.videoID(current.url)
+            let sound: SampleLinkImport.Sound
+            if let id {
+                let got = try await QSLinkLoader.sound(videoID: id)
+                sound = got.sound
+                if got.temporary { created = sound }
+            } else {
+                sound = try await QSLinkLoader.sound(direct: current.url)
+                created = sound
+            }
+            try Task.checkCancellation()
+            guard request?.id == current.id, session.project.id == current.projectID else { return }
+            guard try await sampler.loadLinkedSample(fileName: sound.file, name: sound.name,
+                                                     revision: current.revision, projectID: current.projectID) else {
+                throw SampleLinkImport.Failure("The sampler or source changed before import completed. Try again in the active sampler.")
+            }
+            if let id { SampleLinkImport.remember(sound, for: id) }
+            created = nil
+            link = ""
+        } catch {
+            if !Task.isCancelled, request?.id == current.id, session.project.id == current.projectID {
+                session.flash(SampleLink.playbackProvider(current.url)
+                    ? "LINK: PLAYBACK PAGE — IMPORT AUTHORIZED ORIGINAL FROM FILES"
+                    : "LINK: \(error.localizedDescription.uppercased())")
             }
         }
     }

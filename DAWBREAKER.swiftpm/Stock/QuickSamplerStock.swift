@@ -552,7 +552,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         return true
     }
 
-    private func loadSample() {
+    private func loadSample(prepared: ClipBuffer? = nil) {
         loadGeneration += 1
         stretchGeneration += 1
         stretchedFor = nil
@@ -567,6 +567,16 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         guard let file = patch.sampleFile else {
             sample = nil; playing = nil; status = nil; publish(); return
         }
+        // A link was decoded and sliced before its patch was committed. Adopt its waveform
+        // and playback on the same control-thread turn.
+        if let prepared {
+            sample = prepared
+            sampleLoading = false
+            sampleUnavailable = false
+            refreshPlaying()
+            updateTempoWatch()
+            return
+        }
         // Never let an old project's previous sample keep sounding during an asynchronous load.
         sample = nil; playing = nil; publish()
         let rate = sampleRate
@@ -574,7 +584,13 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         status = "Loading…"
         Self.analysisQueue.async { [weak self] in
             // File decode, tempo/key FFTs and the initial slice scan all stay off the UI thread.
-            let buffer = AudioClipStore.decode(QuickSamplerHost.fileURL(file), to: rate)
+            let url = QuickSamplerHost.fileURL(file)
+            let buffer: ClipBuffer?
+            if SampleLinkImport.isLinkFile(file) {
+                if let audio = try? AVAudioFile(forReading: url), SampleLinkImport.canPrepare(audio, rate: rate) {
+                    buffer = AudioClipStore.decode(url, to: rate, toFile: true, strict: true)
+                } else { buffer = nil }
+            } else { buffer = AudioClipStore.decode(url, to: rate) }
             var analyzed = initial
             if let buffer {
                 if initial.originalTempo <= 0 || (initial.mode == .slice && initial.detectedKeyLabel == nil) {
@@ -593,7 +609,8 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
                 self.sampleLoading = false
                 self.sampleUnavailable = buffer == nil
                 self.status = buffer == nil
-                    ? SampleReferences.shared.missingNote(fileName: file, name: self.patch.sampleName, missing: "Sample missing: \(self.patch.sampleName)")
+                    ? SampleReferences.shared.missingNote(fileName: file, name: self.patch.sampleName,
+                        missing: SampleLinkImport.isLinkFile(file) ? "Link sample missing, unreadable or too long" : "Sample missing: \(self.patch.sampleName)")
                     : nil
                 if buffer != nil {
                     let old = self.patch
@@ -620,18 +637,74 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         loadSample()
     }
 
-    /// A completed WAV lives in the shared audio folder and needs no second copy.
-    func loadLinkedSample(fileName: String, name: String) {
-        var p = patch
+    /// Source changes, undo and route rebuilds invalidate pending imports even if the
+    /// same saved filename reappears.
+    var linkImportRevision: Int { loadGeneration }
+
+    struct PreparedLink {
+        let patch: QSPatch
+        let buffer: ClipBuffer
+    }
+
+    /// Worker only: fully decode and slice before replacing old audio or undo history.
+    static func prepareLinkedSample(fileName: String, name: String, base: QSPatch, rate: Double,
+                                    cancelled: @escaping () -> Bool = { false }) -> PreparedLink? {
+        guard !cancelled() else { return nil }
+        let url = QuickSamplerHost.fileURL(fileName)
+        guard let audio = try? AVAudioFile(forReading: url),
+              SampleLinkImport.canPrepare(audio, rate: rate),
+              let buffer = AudioClipStore.decode(url, to: rate, toFile: true, strict: true, cancelled: cancelled),
+              buffer.frames > 0, !cancelled() else { return nil }
+        var p = base
         p.choose(.slice)
         p.sliceMode = .transient
         p.takeSample(fileName: fileName, name: name)
         p.mapToKeys = false
+        let result = analyze(buffer, rate: rate, findKey: true)
+        if p.originalTempo <= 0, let tempo = result.tempo { p.originalTempo = tempo }
+        p.detectedKeyLabel = result.key
+        guard !cancelled() else { return nil }
+        p.slices = QSSlicer.slices(p, buffer: buffer, sampleRate: rate)
+        guard !cancelled() else { return nil }
+        return PreparedLink(patch: p, buffer: buffer)
+    }
+
+    /// The complete validated source, waveform, slices and patch arrive together as one
+    /// undo step. A stale job cannot modify another tape, route, sampler or edited patch.
+    @MainActor
+    func commitLinkedSample(_ prepared: PreparedLink, base: QSPatch, revision: Int,
+                            projectID: UUID, rate: Double) -> Bool {
+        guard let host = QuickSamplerHost.engine, host.lastAppliedProject?.id == projectID,
+              host.stockInstanceID(of: self) != nil, loadGeneration == revision, sampleRate == rate,
+              patch == base, prepared.buffer.frames > 0, !inGesture else { return false }
         let old = patch
-        patch = p
-        loadSample()
-        updateTempoWatch()
+        patch = prepared.patch
+        loadSample(prepared: prepared.buffer)
         reportEdit(from: old, label: "Q-Sampler Import Link")
+        return true
+    }
+
+    @MainActor
+    func loadLinkedSample(fileName: String, name: String, revision: Int, projectID: UUID) async throws -> Bool {
+        guard let host = QuickSamplerHost.engine, host.lastAppliedProject?.id == projectID,
+              host.stockInstanceID(of: self) != nil, loadGeneration == revision else { return false }
+        try Task.checkCancellation()
+        let rate = sampleRate, base = patch
+        let ticket = LoadTicket()
+        let prepared: PreparedLink? = await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                Self.analysisQueue.async {
+                    continuation.resume(returning: Self.prepareLinkedSample(fileName: fileName, name: name, base: base,
+                                                                            rate: rate, cancelled: { ticket.isCancelled }))
+                }
+            }
+        } onCancel: { ticket.cancel() }
+        try Task.checkCancellation()
+        guard QuickSamplerHost.engine === host else { return false }
+        guard let prepared else {
+            throw SampleLinkImport.Failure("The sample is unreadable or too long for Q-Sampler. Choose a shorter original audio file.")
+        }
+        return commitLinkedSample(prepared, base: base, revision: revision, projectID: projectID, rate: rate)
     }
 
     func resetSynthesis() {

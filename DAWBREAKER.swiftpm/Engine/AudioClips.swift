@@ -146,21 +146,27 @@ final class AudioClipStore {
     /// 1 MB or more goes straight into a clip file (Engine/ClipMemory.swift) chunk by chunk, so
     /// neither the decode nor the clip is ever whole in the app's memory; smaller ones (and
     /// `toFile: false`: samplers, analysis) are decoded into memory as before.
-    static func decode(_ url: URL, to rate: Double, toFile: Bool = false) -> ClipBuffer? {
-        guard let file = try? AVAudioFile(forReading: url) else { return nil }
+    static func decode(_ url: URL, to rate: Double, toFile: Bool = false,
+                       strict: Bool = false, cancelled: @escaping () -> Bool = { false }) -> ClipBuffer? {
+        guard !cancelled(), rate.isFinite, rate > 0,
+              let file = try? AVAudioFile(forReading: url) else { return nil }
         let inFormat = file.processingFormat
         guard let outFormat = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2),
               let converter = AVAudioConverter(from: inFormat, to: outFormat) else { return nil }
-        let outFrames = Int((Double(file.length) * rate / inFormat.sampleRate).rounded(.up)) + 64
-        guard outFrames > 0 else { return nil }
+        let estimatedFrames = (Double(file.length) * rate / inFormat.sampleRate).rounded(.up)
+        guard estimatedFrames.isFinite, estimatedFrames >= 0, estimatedFrames <= Double(AVAudioFrameCount.max) - 64 else { return nil }
+        let outFrames = Int(estimatedFrames) + 64
+        let large = toFile && ClipBuffer.sampleBytes(frames: outFrames) >= ClipFile.minimumBytes
         let chunk = AVAudioFrameCount(32768)
         guard let inBuffer = AVAudioPCMBuffer(pcmFormat: inFormat, frameCapacity: chunk) else { return nil }
         var finished = false
+        var readFailed = false
         let feed: AVAudioConverterInputBlock = { _, outStatus in
-            if finished { outStatus.pointee = .endOfStream; return nil }
+            if finished || cancelled() { outStatus.pointee = .endOfStream; return nil }
             do {
                 try file.read(into: inBuffer, frameCount: chunk)
             } catch {
+                readFailed = true
                 outStatus.pointee = .endOfStream
                 return nil
             }
@@ -169,13 +175,13 @@ final class AudioClipStore {
             return inBuffer
         }
         let layout = ClipBuffer.fileLayout(capacity: outFrames)
-        if toFile, ClipBuffer.sampleBytes(frames: outFrames) >= ClipFile.minimumBytes,
-           let clipFile = ClipFile(bytes: layout.total),
+        if large, let clipFile = ClipFile(bytes: layout.total),
            let piece = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: AVAudioFrameCount(65536)) {
             // Chunk by chunk into the file: left at 0, right at `layout.right`.
             var n = 0
             var failed = false
             while n < outFrames {
+                if cancelled() { return nil }
                 piece.frameLength = 0
                 var error: NSError?
                 let status = converter.convert(to: piece, error: &error, withInputFrom: feed)
@@ -190,16 +196,20 @@ final class AudioClipStore {
                 }
                 if status == .endOfStream || status == .inputRanDry || got == 0 { break }
             }
+            guard !cancelled(), !strict || (!readFailed && file.framePosition >= file.length &&
+                                            abs(Double(n) - estimatedFrames) <= 128) else { return nil }
             if !failed, n > 0, let b = ClipBuffer.finishFile(clipFile, frames: n, layout: layout) { return b }
-            // No room on disk (or a read error): start again into memory.
-            return decode(url, to: rate, toFile: false)
+            // Strict link preparation never falls back to a huge heap allocation.
+            if strict { return nil }
+            return decode(url, to: rate, toFile: false, cancelled: cancelled)
         }
-        guard let out = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: AVAudioFrameCount(outFrames)) else { return nil }
+        guard !cancelled(), !strict || !large, outFrames <= Int(AVAudioFrameCount.max),
+              let out = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: AVAudioFrameCount(outFrames)) else { return nil }
         var error: NSError?
         let status = converter.convert(to: out, error: &error, withInputFrom: feed)
-        guard status != .error, let data = out.floatChannelData else { return nil }
+        guard status != .error, !cancelled(), !strict || !readFailed, let data = out.floatChannelData else { return nil }
         let n = Int(out.frameLength)
-        guard n > 0 else { return nil }
+        guard n > 0, !strict || (file.framePosition >= file.length && abs(Double(n) - estimatedFrames) <= 128) else { return nil }
         let l = UnsafeMutablePointer<Float>.allocate(capacity: n)
         let r = UnsafeMutablePointer<Float>.allocate(capacity: n)
         l.update(from: data[0], count: n)

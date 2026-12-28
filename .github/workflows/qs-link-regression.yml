@@ -1,0 +1,26 @@
+name: Authorized Q-Sampler media link regression
+on:
+  push:
+    branches: [qs-authorized-link-import]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qs-link:
+    if: github.event_name != 'pull_request' || github.head_ref == 'qs-authorized-link-import'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD 'HEAD^{tree}' && swiftc --version
+      - run: sh tools/samplelink/check.sh
+      - run: sh tools/inputsecurity/check.sh
+      - run: sh tools/audiocache/check.sh
+      - run: sh tools/qsplayhead/check.sh
+      - run: sh tools/qsvoices/check.sh
+      - run: sh tools/uicalls/check.sh
