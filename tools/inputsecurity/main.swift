@@ -22,6 +22,37 @@ for bad in ["../private.wav","/private.wav","a/../private.wav","a\\private.wav",
 }
 check(InputPath.inside(store.audioFolder,"dangling.wav",media:true,existing:false) == nil,"dangling write")
 check(InputPath.inside(store.audioFolder,"new.wav",media:true,existing:false) != nil,"new destination")
+// The trusted root may live beneath a system/ancestor alias (Apple's /private/var).
+// Its own path must not be a symlink and untrusted component links stay forbidden.
+let realParent = root.appendingPathComponent("ActualParent", isDirectory: true)
+let realChild = realParent.appendingPathComponent("Child", isDirectory: true)
+try fm.createDirectory(at: realChild, withIntermediateDirectories: true)
+let parentAlias = root.appendingPathComponent("ParentAlias", isDirectory: true)
+try fm.createSymbolicLink(at: parentAlias, withDestinationURL: realParent)
+let childViaAlias = parentAlias.appendingPathComponent("Child", isDirectory: true)
+let newViaAlias = InputPath.inside(childViaAlias, "new.wav", media: true, existing: false)
+check(newViaAlias != nil, "new leaf under a trusted ancestor alias")
+// Deterministically model Foundation's documented spelling discrepancy: assume every
+// existing path resolves normally, while any absent path would gain a /private prefix.
+// A missing leaf must never reach that resolver; the existing parent is the authority.
+var missingCanonicalCalls = 0
+let simulated = InputPath.resolveInside(childViaAlias, "simulated.wav", media: true, existing: false, canonicalPath: { url in
+    if !fm.fileExists(atPath: url.path) {
+        missingCanonicalCalls += 1
+        return "/private" + url.standardizedFileURL.path
+    }
+    return url.resolvingSymlinksInPath().standardizedFileURL.path
+})
+check(simulated != nil && missingCanonicalCalls == 0, "Apple absent-leaf /private alias mismatch cannot reject a valid first write")
+if let newViaAlias {
+    try Data([3]).write(to: newViaAlias)
+    check(InputPath.inside(childViaAlias, "new.wav", media: true) != nil, "same existing leaf under trusted ancestor alias")
+}
+check(InputPath.inside(parentAlias, "Child/new.wav", nested: true, media: true) == nil, "direct symbolic root rejected")
+try fm.createSymbolicLink(at: childViaAlias.appendingPathComponent("escape.wav"), withDestinationURL: secret)
+try fm.createSymbolicLink(at: childViaAlias.appendingPathComponent("dangling.wav"), withDestinationURL: root.appendingPathComponent("never.wav"))
+check(InputPath.inside(childViaAlias, "escape.wav", media: true, existing: false) == nil, "ancestor alias cannot permit a final escaping link")
+check(InputPath.inside(childViaAlias, "dangling.wav", media: true, existing: false) == nil, "ancestor alias cannot permit a dangling link")
 check(InputPath.inside(store.audioFolder,literal,media:true) != nil,"literal Unicode punctuation")
 for ext in ["ogg","opus","alac","bwf","m4r"] { check(InputPath.mediaLeaf("sound." + ext),"supported media format " + ext) }
 let package = root.appendingPathComponent("Package",isDirectory:true)
