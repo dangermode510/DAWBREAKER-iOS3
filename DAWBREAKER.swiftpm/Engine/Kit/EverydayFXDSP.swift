@@ -222,6 +222,9 @@ final class StockChorusDSP: KitEffectDSP {
     private var phase: Double = 0
     private var feedbackL: Float = 0, feedbackR: Float = 0
     private var blend = GainRamp()
+    // The host advances Depth every 16 frames. Keep the fractional delay read
+    // continuous between those targets; a step would jump to unrelated samples.
+    private var sweepRamp = GainRamp()
     private var posL: Float = 0, posR: Float = 0
     private var wetL: Float = 0, wetR: Float = 0
     var latencySamples: Int { 0 }
@@ -237,7 +240,7 @@ final class StockChorusDSP: KitEffectDSP {
     func reset() {
         lineL.reset(); lineR.reset()
         phase = 0; feedbackL = 0; feedbackR = 0
-        blend.snap()
+        blend.snap(); sweepRamp = GainRamp()
         posL = 0; posR = 0; wetL = 0; wetR = 0
     }
 
@@ -245,7 +248,8 @@ final class StockChorusDSP: KitEffectDSP {
         let rate = v[StockChorus.rate] / sampleRate
         let spread = v[StockChorus.width] / 100 * 0.5
         let base = Float(sampleRate * 0.015)
-        let sweep = Float(sampleRate * 0.009) * v.f(StockChorus.depth) / 100
+        sweepRamp.set(Float(sampleRate * 0.009) * v.f(StockChorus.depth) / 100)
+        sweepRamp.begin(frames: block.frames)
         let feedback = v.f(StockChorus.feedback) / 100
         let dimension = v.int(StockChorus.mode) == 1
         blend.set(v.f(StockChorus.mix) / 100); blend.begin(frames: block.frames)
@@ -255,6 +259,7 @@ final class StockChorusDSP: KitEffectDSP {
             let l = block.left[i], r = block.right[i]
             lineL.push(l + feedbackL * feedback)
             lineR.push(r + feedbackR * feedback)
+            let sweep = sweepRamp.next()
             let p = phase
             let lfoL = Float(sin(twopi * p)), lfoR = Float(sin(twopi * (p + spread)))
             let dl = base + sweep * (1 + lfoL)
