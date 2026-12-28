@@ -1148,7 +1148,8 @@ private struct AERegionView: View {
         let segments = WaveLayout.region(width: Double(size.width), from: (visibleStart - region.startBeats) * pointsPerBeat,
                                          fullWidth: region.lengthBeats * pointsPerBeat, offsetBeats: region.offsetBeats,
                                          lengthBeats: region.lengthBeats, looped: region.looped,
-                                         contentFrames: buffer.frames, framesPerBeat: fpb)
+                                         contentFrames: buffer.frames, framesPerBeat: fpb,
+                                         loopLengthBeats: region.audioLoopPeriod, loopAnchorBeats: region.audioLoopAnchor)
         let lanes = (0..<channels).map { c in
             WaveLane(channel: stereo ? c : -1, mid: chH * (CGFloat(c) + 0.5), half: chH / 2 - 4)
         }
