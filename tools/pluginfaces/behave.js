@@ -211,7 +211,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   }
   ok(!errs.length,'screens: no script errors '+errs[0]);await p.close()}
  // every face: a press, drag and release on each of its touch areas runs without a script error
- {const{p,errs}=await page();await monitor();
+ {const{p,errs}=await page();
   const names=(await p.evaluate(()=>FACES.map(f=>f.name))).filter(active);if(shippedOnly)ok(names.length===reachable.length&&reachable.every(n=>names.includes(n)), 'every reachable web face has a real canvas implementation');const bad1=[];let swept=0;
   for(const n of names){await p.evaluate(n=>{__dbf.open(n);window.__last=n;__dbf.idle(320)},n);await p.waitForTimeout(40);
    const spots=await p.evaluate(all=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW;const F=FACES.find(f=>f.name===window.__last);return(F&&F.hits||[]).filter(z=>z.ptr||z.sd).slice(0,all?undefined:3).map(h=>({x:r.left+(h.x+h.w/2)*k,y:r.top+(h.y+h.h/2)*k}))},shippedOnly);
@@ -224,6 +224,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
  // ✕ closes the HUD and its tab in the slim bar opens it again; a tap on the screen moves the HUD under it.
  {let{p,errs}=await page();
   const monitor=()=>p.evaluate(()=>{const f=CanvasRenderingContext2D.prototype.fillText;window.__txt=new Set();CanvasRenderingContext2D.prototype.fillText=function(t,...a){window.__txt.add(String(t));return f.call(this,t,...a)}});
+  await monitor();
   const names=(await p.evaluate(()=>FACES.filter(F=>F.sp&&!F.bare&&!HUD_SKIP.has(F.name)).map(F=>F.name))).filter(active);
   ok(shippedOnly?names.length===reachable.length:names.length>=78,'HUD faces: '+names.length);
   const at=(h,dx=.5,dy=.5)=>p.evaluate(([h,dx,dy])=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW;return{x:r.left+(h.x+h.w*dx)*k,y:r.top+(h.y+h.h*dy)*k}},[h,dx,dy]);
