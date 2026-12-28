@@ -1,0 +1,23 @@
+name: Project integrity regression
+on:
+  push:
+    branches: [project-integrity-repair]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integrity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - run: bash tools/projectintegrity/check.sh
+      - run: sh tools/projectrename/check.sh
+      - run: sh tools/projectrecall/check.sh
+      - run: sh tools/projectversions/check.sh
+      - run: sh tools/songend/check.sh
+      - run: sh tools/inputsecurity/check.sh
+      - run: swiftc -frontend -parse DAWBREAKER.swiftpm/Model/Project.swift DAWBREAKER.swiftpm/Model/ProjectStore.swift DAWBREAKER.swiftpm/Model/Session+Files.swift DAWBREAKER.swiftpm/Model/Session.swift DAWBREAKER.swiftpm/Model/Session+Templates.swift DAWBREAKER.swiftpm/Model/Session+LiveLAN.swift DAWBREAKER.swiftpm/Model/Session+ProjectVersions.swift DAWBREAKER.swiftpm/Model/ProjectsDeck.swift DAWBREAKER.swiftpm/UI/AltShell.swift DAWBREAKER.swiftpm/UI/ProjectsView.swift DAWBREAKER.swiftpm/UI/ShellBars.swift DAWBREAKER.swiftpm/UI/Shortcuts.swift
