@@ -123,6 +123,7 @@ final class VocalFormantDSP: KitEffectDSP {
     private var tracker = PitchLineTracker()
     private var shifter = PitchLineShifter()
     private var pitchRatio: Float = 1, pitchPath: Float = 0
+    private var previousManualPitch: Float = 0, movingManualPitch = false
     private var voiceInput = PitchVoiceInput()
     private var tracking = false
     private var heldHz: Float = 0, holdLeft = 0
@@ -194,7 +195,6 @@ final class VocalFormantDSP: KitEffectDSP {
         voiceInput.prepare(sampleRate: sampleRate)
         holdFrames = Int(0.04 * sampleRate)
         shifter.prepare(sampleRate: sampleRate)
-        shifter.smoothMovingPitch = true
         hopCoef = Float(1 - exp(-Double(hop) / (0.02 * sampleRate)))
         voicingCoef = Float(1 - exp(-Double(hop) / (0.01 * sampleRate)))
         glide = Float(1 - exp(-1 / (ControlGlide.seconds * sampleRate)))
@@ -213,6 +213,7 @@ final class VocalFormantDSP: KitEffectDSP {
         for p in [inL, inR, inDryL, inDryR, outL, outR] { p!.update(repeating: 0, count: hop) }
         dryAt = 0; pitchedAt = 0; fill = 0
         tracker.reset(); shifter.reset(); voiceInput.reset(); tracking = false; pitchRatio = 1; pitchPath = 0
+        shifter.smoothMovingPitch = false; previousManualPitch = 0; movingManualPitch = false
         heldHz = 0; holdLeft = 0
         lastRobotHz = -1; robotCorrection = 0; robotRatio = 1
         running = false; warmed = 0; warmFromSilence = false; envelopeAge = 0; stage = 0; stageTarget = 0; voicing = 0
@@ -243,6 +244,13 @@ final class VocalFormantDSP: KitEffectDSP {
         let targetDrive = min(max(v.f(VocalFormant.drive) / 100, 0), 1)
         let targetGain = powf(10, min(max(v.f(VocalFormant.output), -12), 12) / 20)
         let firstBlock = fresh
+        // Retain the established render of a saved fixed pitch. Use the bounded,
+        // warm shifter after a real manual pitch move (including automation), and
+        // keep that path until reset so its read head is never abruptly switched.
+        if !firstBlock && targetPitch != previousManualPitch { movingManualPitch = true }
+        previousManualPitch = targetPitch
+        shifter.smoothMovingPitch = movingManualPitch
+        let pitchSlew = movingManualPitch ? pitchGlide : glide
         if fresh { wet = targetWet; drive = targetDrive; gain = targetGain; pitchPath = pitchTarget; fresh = false }
         // The shifter reads the voice faster or slower, which moves its formants with the notes.
         // Unless LINK is on, the spectral stage moves them back by the same amount, so PITCH
@@ -283,7 +291,7 @@ final class VocalFormantDSP: KitEffectDSP {
                     } else { robotCorrection = 0; robotRatio = 1 }
                 }
                 let desiredRatio = baseRatio * (robot ? robotRatio : 1)
-                pitchRatio += (desiredRatio - pitchRatio) * pitchGlide
+                pitchRatio += (desiredRatio - pitchRatio) * pitchSlew
                 if abs(pitchRatio - desiredRatio) < 1e-5 { pitchRatio = desiredRatio }
                 shifter.ratio = pitchRatio
                 let period = heldHz > 0 ? Float(sampleRate) / heldHz : 0

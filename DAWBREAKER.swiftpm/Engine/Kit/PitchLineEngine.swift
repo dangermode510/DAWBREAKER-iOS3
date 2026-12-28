@@ -671,6 +671,7 @@ struct PitchLineShifter {
     /// How much of the low-pass is heard: none at or under the written speed (nothing folds,
     /// the sound passes untouched), all of it from a semitone up.
     private var guardWeight: Float = 0
+    private var guardTarget: Float = 0, guardStep: Float = 0
     var baseDelay: Int { head.baseDelay }
     /// Read speed (1 = unshifted); the engine moves it sample by sample.
     var ratio: Float = 1
@@ -689,7 +690,7 @@ struct PitchLineShifter {
     mutating func reset() {
         lineL.reset(); lineR.reset(); head.reset(); ratio = 1; quiet = 0; readAge = head.baseDelay - 1
         alternateAge = readAge; alternateWeight = 0
-        guardL = ShifterGuard(); guardR = ShifterGuard(); guardCoef = ShifterGuard.Coefficients(); guardCountdown = 0; guardWeight = 0
+        guardL = ShifterGuard(); guardR = ShifterGuard(); guardCoef = ShifterGuard.Coefficients(); guardCountdown = 0; guardWeight = 0; guardTarget = 0; guardStep = 0
     }
     /// LIVE and LOW LATENCY fade a splice over half a period (at most 1.5 ms); HIGH QUALITY over
     /// a whole one (at most 4 ms): smoother still where the voice changes from period to period.
@@ -704,10 +705,19 @@ struct PitchLineShifter {
             if guardCountdown == 0 {
                 guardCountdown = 32
                 guardCoef.aim(cutoff: ShifterGuard.cutoff(ratio: ratio))
-                guardWeight = ShifterGuard.weight(ratio: ratio)
+                guardTarget = ShifterGuard.weight(ratio: ratio)
+                if smoothMovingPitch { guardStep = (guardTarget - guardWeight) / 32 }
+                else { guardWeight = guardTarget }
             }
             guardCountdown -= 1
-            if guardWeight > 0 {
+            // A manual octave sweep crosses the anti-alias engagement range much
+            // faster than normal correction. Keep the filter state warm and
+            // interpolate the wet share instead of switching it every 32 samples.
+            // PITCHLINE retains its existing correction path and behavior.
+            if smoothMovingPitch {
+                guardWeight = guardCountdown == 0 ? guardTarget : guardWeight + guardStep
+            }
+            if guardWeight > 0 || smoothMovingPitch {
                 let fl = guardL.run(l, guardCoef), fr = guardR.run(r, guardCoef)
                 lineL.push(l + (fl - l) * guardWeight); lineR.push(r + (fr - r) * guardWeight)
             } else {
