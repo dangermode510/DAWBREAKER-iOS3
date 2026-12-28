@@ -9,7 +9,8 @@ swiftc=${SWIFTC:-swiftc}
 # native audio types, security-scoped file APIs and the rest of the project.
 {
   cat "$here/fixture.swift"
-  for method in 'func url(for project:' 'func url(forName name:' 'func projectStems()' 'func listProjects()' 'func allowRecoveredSave(' 'func save(_ project:' 'private func checkDestination(' 'private func saveToFile(' 'func rename(' 'func writeAutosave(' 'func autosaveURL(' 'private func holdsNewerWork(' 'func loadLatest(' 'private func modified(' 'private func write<T:'; do
+  grep 'private struct DiskIdentity:' "$app/Model/ProjectStore.swift"
+  for method in 'func url(for project:' 'func url(forName name:' 'func projectStems()' 'func listProjects()' 'private static func diskIdentity(' 'private func recoverInterruptedRenames(' 'func allowRecoveredSave(' 'func save(_ project:' 'private static func samePhysicalFile(' 'private func checkDestination(' 'private func saveToFile(' 'func rename(' 'func writeAutosave(' 'func autosaveURL(' 'private func holdsNewerWork(' 'func loadLatest(' 'private func modified(' 'private func write<T:'; do
     awk -v method="$method" 'index($0, "    " method)==1 {show=1} show{print} show&&/^    }/ {show=0} show&&index($0, "    " method)==1&&/\{.*\}$/ {show=0}' "$app/Model/ProjectStore.swift"
   done
   echo '}'
@@ -24,6 +25,6 @@ grep -q 'guard session.saveBeforeLeaving() else' "$app/Model/Session+LiveLAN.swi
 grep -q 'guard save() else { return }' "$app/Model/Session+ProjectVersions.swift"
 grep -q 'guard session.load(projectAt: url) else { return }' "$app/Model/ProjectsDeck.swift"
 grep -q 'self.autosaveGeneration == generation' "$app/Model/Session+Files.swift"
-grep -q 'if renamed, !saveRenamedHistoryState(p) { return false }' "$app/Model/Session.swift"
+grep -q 'if !saveRenamedHistoryState(p) { return false }' "$app/Model/Session.swift"
 grep -q 'ProjectIntegrity.problem(tempo: tempo' "$app/Model/Project.swift"
 echo 'project integrity entry-point guards passed'
