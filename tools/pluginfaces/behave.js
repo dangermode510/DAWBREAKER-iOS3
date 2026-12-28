@@ -12,8 +12,9 @@ const [,,DIR]=process.argv;
 const order=['engine','f1','f2','f3','sp','f4','f5','f6','f7','f8','rebuilt','hud','host'];
 const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position:absolute;touch-action:none}</style></head><body><canvas id="fc"></canvas><script>window.__posts=[];window.__last=null;window.webkit={messageHandlers:{dbface:{postMessage:m=>window.__posts.push(JSON.parse(JSON.stringify(m)))}}}<\/script>${order.map(f=>'<script>'+fs.readFileSync(path.join(DIR,'dbface_'+f+'.js'),'utf8')+'<\/script>').join('')}</body></html>`;
 (async()=>{const b=await chromium.launch();let bad=0;
+ const watchDrawing=p=>p.evaluate(()=>{window.__gradientFault=[];const f=CanvasRenderingContext2D.prototype.createLinearGradient;CanvasRenderingContext2D.prototype.createLinearGradient=function(...args){if(args.some(v=>!Number.isFinite(v))&&window.__gradientFault.length<3)window.__gradientFault.push({args,stack:new Error('non-finite drawing coordinate').stack});return f.apply(this,args)}});
  const page=async()=>{const p=await b.newPage({viewport:{width:1000,height:600}});const errs=[];p.on('pageerror',e=>errs.push(e.message));
-  await p.setContent(html);await p.waitForFunction(()=>__posts.some(m=>m.t==='ready'));return{p,errs}};
+  await p.setContent(html);await p.waitForFunction(()=>__posts.some(m=>m.t==='ready'));await watchDrawing(p);return{p,errs}};
  const ok=(c,m)=>{if(!c){bad++;console.log('  FAIL '+m)}};
  if (shippedOnly) console.log('Production canvas fallback routes: '+reachable.join(', ')+'; retired face diagnostics remain strict opt-in.');
  if (!shippedOnly) for (const viewport of [{width:1000,height:600},{width:760,height:520}]) {
@@ -229,7 +230,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   ok(shippedOnly?names.length===reachable.length:names.length>=78,'HUD faces: '+names.length);
   const at=(h,dx=.5,dy=.5)=>p.evaluate(([h,dx,dy])=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW;return{x:r.left+(h.x+h.w*dx)*k,y:r.top+(h.y+h.h*dy)*k}},[h,dx,dy]);
   const faults=[];let rings=0,pills=0,sliders=0,mores=0,moreCtl=0,menus=0;
-  const hudState=()=>p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last);return {sec:F.hs?.hudSec,more:F.hs?.hudMore,menu:!!F.menu,pg:F.pg,gh:F.hs?.hudGeo,hits:(F.hudHits||[]).filter(h=>h.tab||h.hudMoreKey||h.hudClose).map(h=>({tab:h.tab,close:h.hudClose,more:h.hudMoreKey,x:h.x,y:h.y,w:h.w,h:h.h})),errors:__posts.filter(m=>m.t==='error').slice(-3)}});
+  const hudState=()=>p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last);return {sec:F.hs?.hudSec,more:F.hs?.hudMore,menu:!!F.menu,pg:F.pg,gh:F.hs?.hudGeo,hits:(F.hudHits||[]).filter(h=>h.tab||h.hudMoreKey||h.hudClose).map(h=>({tab:h.tab,close:h.hudClose,more:h.hudMoreKey,x:h.x,y:h.y,w:h.w,h:h.h})),errors:__posts.filter(m=>m.t==='error').slice(-3),draw:window.__gradientFault,items:F.items.map(i=>[i.title,i.x,i.y,i.w,i.h,i.ty]),SW,SH}});
   const openActualHUD=async()=>{
    const current=()=>p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last);return {open:(F.hs?.hudSec??-1)>=0&&!!F.hudHits?.some(h=>h.hudClose),tabs:F.hits.filter(h=>h.tab).map(({x,y,w,h,tab,on})=>({x,y,w,h,tab,on}))}});
    const state=await current();if(state.open)return true;
@@ -314,7 +315,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   ok(!faults.length,'faces take any window shape: '+faults.slice(0,4).join(' | '));ok(!errs.length,'resize: no script errors '+errs[0]);await p.close()}
  // FRACTURE with finger touches (the iPad's input, canvas touch-action none as in the app's page): a tap changes a step, a drag paints across steps
  {const ctx=await b.newContext({viewport:{width:1000,height:600},hasTouch:true,isMobile:true}),p=await ctx.newPage(),errs=[];p.on('pageerror',e=>errs.push(e.message));
-  await p.setContent(html.replace('<head>','<head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">'));await p.waitForFunction(()=>__posts.some(m=>m.t==='ready'));
+  await p.setContent(html.replace('<head>','<head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">'));await p.waitForFunction(()=>__posts.some(m=>m.t==='ready'));await watchDrawing(p);
   await p.evaluate(()=>{__dbf.open('FRACTURE');__dbf.bind({});const empty=Array.from({length:16},()=>[0,100,1]).flat();__dbf.extras({p0:empty,p1:empty,p2:empty,p3:empty});window.__touchTrace=[];const cv=document.getElementById('fc');for(const t of ['pointerdown','pointermove','pointerup','pointercancel'])cv.addEventListener(t,e=>window.__touchTrace.push([t,e.clientX,e.clientY,e.pointerId]));for(const t of ['pointerdown','pointermove','pointerup','pointercancel'])cv.addEventListener(t,e=>{const F=FACES.find(f=>f.name==='FRACTURE');window.__touchTrace.push(['state',F.st.fr&&{...F.st.fr}, F.E.p[0].map(c=>c.m).join(','),F.hs?.hudSec, F.hs?.hudX, __posts.filter(m=>m.t==='error').slice(-1)]);},false)});await p.waitForTimeout(100);
   const it=await p.evaluate(()=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW,F=FACES.find(f=>f.name==='FRACTURE'),i=F.items.find(i=>i.t==='s'&&/^Paint/.test(i.title||''));return{x:r.left+i.x*k,y:r.top+i.y*k,w:i.w*k,h:i.h*k}});
   const row=()=>p.evaluate(()=>FACES.find(f=>f.name==='FRACTURE').E.p[0].slice(0,16).map(z=>z.m).join(','));
@@ -325,8 +326,8 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   ok(safe,'FRACTURE touch: invalid geometry and off-edge presses do not mutate any pattern');
   const changed=(a,b)=>a.split(',').filter((v,i)=>v!==b.split(',')[i]).length;
   ok(changed(r0,r1)===1,'FRACTURE touch: a finger tap changes one step '+r0+' → '+r1);
-  const trace=await p.evaluate(()=>window.__touchTrace);ok(changed(r1,r2)>=8,'FRACTURE touch: a finger drag paints across the steps '+r1+' → '+r2+' actual pointer events '+JSON.stringify(trace.slice(0,18).concat(trace.slice(-8))));
-  ok(!errs.length,'FRACTURE touch: no script errors '+errs[0]);await ctx.close()}
+  const trace=await p.evaluate(()=>window.__touchTrace);const drawFault=await p.evaluate(()=>({draw:window.__gradientFault,SW,SH,items:FACES.find(f=>f.name==='FRACTURE').items.map(i=>[i.title,i.x,i.y,i.w,i.h,i.ty])}));ok(changed(r1,r2)>=8,'FRACTURE touch: a finger drag paints across the steps '+r1+' → '+r2+' actual pointer events '+JSON.stringify({events:trace.slice(0,18).concat(trace.slice(-8)),drawFault}));
+  ok(!errs.length,'FRACTURE touch: no script errors '+errs[0]);ok(!drawFault.draw.length,'FRACTURE touch: no non-finite drawing '+JSON.stringify(drawFault));await ctx.close()}
  // COLOR GLOW with finger touches: each band line follows the finger; up and down between the lines sets that band's DRIVE
  {const ctx=await b.newContext({viewport:{width:1250,height:750},hasTouch:true,isMobile:true}),p=await ctx.newPage(),errs=[];p.on('pageerror',e=>errs.push(e.message));
   await p.setContent(html.replace('canvas{position:absolute}','canvas{position:absolute;touch-action:none}'));await p.waitForFunction(()=>__posts.some(m=>m.t==='ready'));
