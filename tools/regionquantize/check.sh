@@ -75,7 +75,7 @@ if pct > 2 { print("  FAIL over 2 % of a core"); failed.append("cpu") }
 if buildMs > 50 { print("  FAIL the plan takes over 50 ms to build"); failed.append("build") }
 if !failed.isEmpty { exit(1) }
 SWIFT
-"$swiftc" -O "$work/stubs.swift" "$work/lifted.swift" "$app/Model/MIDIInputRouting.swift" "$app/Model/MidiControls.swift" \
+"$swiftc" -O "$work/stubs.swift" "$work/lifted.swift" "$app/Model/MIDIInputRouting.swift" "$app/Model/MIDI2Voice.swift" "$app/Engine/MIDI2Event.swift" "$app/Model/MIDI2Note.swift" "$app/Model/MidiControls.swift" \
   "$app/Model/Scales.swift" "$app/Model/PunchRecording.swift" "$app/Engine/Flashback.swift" "$app/Engine/MidiTrackPlayer.swift" \
   "$app/Model/TrackPlayback.swift" "$app/Model/ChordFollow.swift" "$app/Model/RegionQuantize.swift" "$app/Tests/RegionQuantizeSelfTest.swift" "$work/main.swift" -o "$work/regionquantize"
 "$work/regionquantize"
