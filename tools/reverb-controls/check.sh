@@ -28,7 +28,7 @@ sed -n "/^cat > \"\$work\/stubs.swift\" <<'SWIFT'$/,/^SWIFT$/p" "$here/../kit/ch
 awk '/^extension MusicalKey \{/{skip=1} !skip{print} skip&&/^}$/{skip=0}' "$app/Model/Scales.swift" > "$work/Scales.swift"
 cat "$here/../soundlock/lock.swift" "$here/../soundlock/lock_params.swift" "$here/kit.swift" > "$work/main.swift"
 "$swiftc" -O -wmo -swift-version 5 -module-name ReverbCheck -o "$work/check" "$work/stubs.swift" "$work/rack.swift" "$work/main.swift" \
-    "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
+    "$app/Catalog/ParameterMap.swift" "$app/Model/MIDI2Voice.swift" "$app/Engine/MIDI2Event.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
     "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PitchCorrection.swift" "$work/Scales.swift" "$app/Engine/VectorOps.swift" "$app"/Engine/Kit/*.swift "$app/Engine/NoteName.swift" "$app/Engine/ImmersiveLoudnessMeter.swift"
 if "$work/check" > "$work/kit.log"; then cat "$work/kit.log"; else cat "$work/kit.log"; failed=1; fi
 grep "^LOCK" "$work/kit.log" | sort > "$work/kit.actual"
