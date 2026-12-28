@@ -86,6 +86,56 @@ import Foundation
         s.openPluginWindow(a2)
         check(!s.pluginWindowsTucked, "R PLUG-IN WINDOWS: opening a plug-in brings the tucked windows back with it")
 
+        // B hides only the floating plug-in group, without closing a window or altering
+        // project/transport state. Its reason is independent of manual HIDE and Shift-V.
+        let bFrames = s.pluginWindowFrames, bOpen = s.openPluginWindows
+        let bProject = s.project, bUndo = s.history.undoCount, bRedo = s.history.canRedo
+        let bTransport = s.isTransportPlaying, bArmed = s.recordArmed, bTake = s.takeInProgress
+        s.togglePluginArea()
+        check(!s.pluginAreaOpen && s.pluginPopUpsHidden && !s.pluginWindowShowing(m)
+              && !s.shownFloatingWindows.contains(.plugins),
+              "R B WINDOWS: closing Quick Track hides all its plug-in windows")
+        check(s.openPluginWindows == bOpen && s.pluginWindowFrames == bFrames
+              && s.project == bProject && s.history.undoCount == bUndo && s.history.canRedo == bRedo
+              && s.isTransportPlaying == bTransport && s.recordArmed == bArmed && s.takeInProgress == bTake,
+              "R B WINDOWS: B changes presentation only, not window frames, project, undo or recording")
+        s.select(other.id)
+        check(s.pluginPopUpsHidden && s.shownPluginWindows.isEmpty, "R B WINDOWS: no old windows appear on changing track while B-hidden")
+        s.select(t.id)
+        check(s.pluginPopUpsHidden && !s.pluginWindowShowing(a1), "R B WINDOWS: refocusing the owner cannot defeat B")
+        s.togglePluginArea()
+        check(s.pluginAreaOpen && !s.pluginPopUpsHidden && s.pluginWindowShowing(m)
+              && s.pluginWindowFrames == bFrames && s.openPluginWindows == bOpen,
+              "R B WINDOWS: B restores the same windows and placed frames")
+        s.tuckPluginWindows()
+        s.togglePluginArea(); s.togglePluginArea()
+        check(s.pluginWindowsTucked && !s.pluginWindowShowing(m), "R B WINDOWS: B preserves manual HIDE")
+        s.showPluginWindows()
+        s.hidePopUpWindows()
+        s.togglePluginArea(); s.togglePluginArea()
+        check(s.popUpsHidden && !s.pluginWindowShowing(m), "R B WINDOWS: B preserves manual Shift-V")
+        s.showPopUpWindows()
+        s.togglePluginArea()
+        s.openPluginWindow(m)
+        check(!s.pluginAreaOpen && s.pluginWindowShowing(m), "R B WINDOWS: explicit plug-in open can override B without opening dock")
+        s.togglePluginArea()
+        // Compact layout selects an existing hidden tab before toggling it closed.
+        s.mixerPaneOpen = true
+        s.compactDockLayoutActive = true
+        s.selectCompactDock(.mixer)
+        s.togglePluginArea()
+        check(s.pluginAreaOpen && s.visibleCompactDock == .plugins && s.pluginWindowShowing(m),
+              "R B WINDOWS: B selects an existing compact Quick Track tab and keeps faces visible")
+        s.togglePluginArea()
+        check(!s.pluginAreaOpen && s.pluginPopUpsHidden && s.mixerPaneOpen,
+              "R B WINDOWS: next B closes Quick Track and faces, not Mixer")
+        s.togglePluginArea()
+        check(s.pluginAreaOpen && s.visibleCompactDock == .plugins && !s.pluginPopUpsHidden,
+              "R B WINDOWS: compact B restores the dock and faces")
+        s.compactDockLayoutActive = false
+        s.mixerPaneOpen = false
+        s.openPluginWindow(a2)
+
         // Full screen: one plug-in, the front one; closing it ends full screen.
         s.togglePluginWindowFullScreen(a1)
         check(s.pluginWindowFullScreen && s.fullScreenPluginWindow == a1, "R PLUG-IN WINDOWS: ⤢ fills the screen with that window's plug-in")
