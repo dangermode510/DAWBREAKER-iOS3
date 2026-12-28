@@ -53,7 +53,7 @@ enum SampleLink {
 
     static func mediaProvider(_ url: URL) -> Bool {
         guard permitted(url), url.scheme?.lowercased() == "https", url.port == nil || url.port == 443,
-              let host = url.host?.lowercased() else { return false }
+              let host = url.host.map(normalizedHost) else { return false }
         return host == "googlevideo.com" || host.hasSuffix(".googlevideo.com") ||
             host == "youtube.com" || host.hasSuffix(".youtube.com")
     }
@@ -64,7 +64,7 @@ enum SampleLink {
               parts.user == nil, parts.password == nil else { return nil }
         let path = url.pathComponents.filter { $0 != "/" }
         let id: String?
-        switch parts.host?.lowercased() {
+        switch parts.host.map(normalizedHost) {
         case "youtu.be", "www.youtu.be":
             id = path.count == 1 ? path.first : nil
         case "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "www.youtube-nocookie.com":
@@ -81,8 +81,36 @@ enum SampleLink {
         return id
     }
 
+    /// A playback page or provider streaming host is not a direct downloadable original.
+    static func playbackProvider(_ url: URL) -> Bool {
+        guard let host = url.host.map(normalizedHost) else { return false }
+        return ["youtu.be", "youtube.com", "youtube-nocookie.com", "googlevideo.com"].contains {
+            host == $0 || host.hasSuffix("." + $0)
+        }
+    }
+
+    /// Preserve native rate and channels. Rate conversion belongs to the instrument's playback decode.
+    struct PCMGeometry: Equatable {
+        let sampleRate: Double
+        let channels: Int
+        init?(sampleRate: Double, channels: Int) {
+            guard sampleRate.isFinite, (8_000...384_000).contains(sampleRate),
+                  (1...8).contains(channels) else { return nil }
+            self.sampleRate = sampleRate
+            self.channels = channels
+        }
+        var bytesPerFrame: Int { channels * 4 }
+        func maxFrames(byteLimit: Int64) -> Int64 { max(0, byteLimit - 4096) / Int64(bytesPerFrame) }
+        func playbackFrames(sourceFrames: Int64, at playbackRate: Double) -> Int64? {
+            guard sourceFrames > 0, playbackRate.isFinite, playbackRate > 0 else { return nil }
+            let n = (Double(sourceFrames) * playbackRate / sampleRate).rounded(.up)
+            guard n < Double(Int64.max) else { return nil }
+            return Int64(n)
+        }
+    }
+
     /// The audio files a link may be.
-    static let extensions: Set<String> = ["wav", "wave", "aif", "aiff", "aifc", "mp3", "m4a", "aac", "flac", "caf"]
+    static let extensions: Set<String> = ["wav", "wave", "aif", "aiff", "aifc", "mp3", "m4a", "aac", "flac", "caf", "alac", "ogg", "oga", "opus", "adts", "mp4a"]
 
     enum Kind: Equatable {
         /// An audio file: saved with this extension.
@@ -103,7 +131,11 @@ enum SampleLink {
         case "audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave": return .audio("wav")
         case "audio/aiff", "audio/x-aiff": return .audio("aif")
         case "audio/mpeg", "audio/mp3", "audio/x-mp3": return .audio("mp3")
-        case "audio/mp4", "audio/x-m4a", "audio/m4a", "audio/aac", "audio/x-aac": return .audio("m4a")
+        case "audio/mp4", "audio/x-m4a", "audio/m4a": return .audio("m4a")
+        case "audio/aac", "audio/x-aac", "audio/aacp": return .audio("aac")
+        case "audio/ogg", "application/ogg": return .audio("ogg")
+        case "audio/opus": return .audio("opus")
+        case "audio/alac": return .audio("m4a")
         case "audio/flac", "audio/x-flac": return .audio("flac")
         case "audio/x-caf": return .audio("caf")
         case "video/mp4", "video/x-m4v": return .movie("mp4")
@@ -114,10 +146,32 @@ enum SampleLink {
         // A generic type (or none): the link's file name decides.
         if type.isEmpty || type == "application/octet-stream" || type == "binary/octet-stream" || type.hasPrefix("audio/") {
             if ["mp4", "mov", "m4v"].contains(ext) { return .movie(ext) }
-            if extensions.contains(ext) { return .audio(ext == "wave" ? "wav" : ext) }
-            if type.hasPrefix("audio/") { return .audio("m4a") }
+            if extensions.contains(ext) { return .audio(ext == "wave" ? "wav" : (ext == "mp4a" ? "m4a" : ext)) }
         }
         return .other
+    }
+
+    /// Some authorized download endpoints omit filenames and send application/octet-stream.
+    /// Recognize only a small set of media headers; the native decoder still validates contents.
+    static func unnamedKind(_ header: Data) -> Kind {
+        let bytes = Array(header.prefix(32))
+        func match(_ text: String, at i: Int = 0) -> Bool {
+            let pattern = Array(text.utf8)
+            return bytes.count >= i + pattern.count && Array(bytes[i..<(i + pattern.count)]) == pattern
+        }
+        if (match("RIFF") || match("RF64")) && match("WAVE", at: 8) { return .audio("wav") }
+        if match("FORM") && (match("AIFF", at: 8) || match("AIFC", at: 8)) { return .audio("aif") }
+        if match("fLaC") { return .audio("flac") }
+        if match("caff") { return .audio("caf") }
+        if match("OggS") { return .audio("ogg") }
+        if match("ID3") { return .audio("mp3") }
+        if match("ftyp", at: 4) { return .movie("mp4") }
+        return .other
+    }
+
+    static func allowsHeaderDetection(_ mime: String?) -> Bool {
+        let type = (mime ?? "").lowercased().split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        return type.isEmpty || type == "application/octet-stream" || type == "binary/octet-stream"
     }
 
     /// The sound's name: the link's file name without its extension.
@@ -127,10 +181,12 @@ enum SampleLink {
         return clean.isEmpty || clean == "/" ? "Link Sound" : clean
     }
 
+    static let originalFileMessage = "This is a playback page, not a downloadable media file. Export or download your authorized original through its provider, then choose it from Files or Photos, or paste a direct media link."
+
     /// The face's line when a link isn't a sound.
     static func refusal(_ kind: Kind) -> String {
         switch kind {
-        case .page: return "Use a direct link to the original audio or video file."
+        case .page: return originalFileMessage
         case .other: return "Choose a supported audio file, MP4 or MOV."
         case .movie, .audio: return ""
         }
