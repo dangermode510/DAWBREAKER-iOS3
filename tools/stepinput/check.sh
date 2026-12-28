@@ -96,16 +96,18 @@ rule Model/Session+Notes.swift 'if stepInputDeleteLast() { return }' "Delete mus
 rule Editors/PianoRollView.swift 'StepInputBar(box: session.stepInput)' "the piano roll must show the Step Input bar"
 rule Editors/BeatSequencerView.swift 'StepInputBar(box: session.stepInput)' "the Step Sequencer must show the Step Input bar"
 rule Editors/BeatSequencerView.swift 'StepCursorColumn(box: session.stepInput' "the Step Sequencer must show the entry cursor"
-# The audio thread never sees Step Input: the tap is an atomic read and a hop to the main thread.
-# A call inside a multi-line `DispatchQueue.main.async { … }` block counts as on the main thread
-# (the awk tracks the block's braces from the line that opens it).
+# Both legacy and native step sinks live behind a main-actor dispatcher. Verify
+# every call site runs in a DispatchQueue.main.async closure, not the audio callback.
+rule Engine/MIDIInput.swift '@MainActor private func deliverStep(' "native/legacy Step Input dispatcher must be main actor isolated"
+rule Engine/MIDIInput.swift '@MainActor func setStepTapNative(' "native sink mutation must be main actor isolated"
 if awk '
-  /DispatchQueue\.main\.async/ { if ($0 !~ /stepSink/) { inmain = 1; depth = 0 } }
+  /DispatchQueue\.main\.async/ { inmain = 1; depth = 0 }
   { line = $0
-    if (line ~ /stepSink/ && line !~ /DispatchQueue\.main\.async|private var stepSink|stepSink = sink/ && !inmain) print NR": "line
-    if (inmain) { o = gsub(/\{/, "{", line); c = gsub(/\}/, "}", line); depth += o - c; if (depth <= 0) inmain = 0 } }
+    if (line ~ /deliverStep\(/ && line !~ /private func deliverStep/ && !inmain) print NR": "line
+    if (inmain) { o = gsub(/\{/, "{", line); c = gsub(/\}/, "}", line); depth += o - c; if (depth <= 0) inmain = 0 }
+  }
 ' "$app/Engine/MIDIInput.swift" | grep -q .; then
-  echo "  FAIL the Step Input sink may only be called on the main thread"; fail=1
+  echo "  FAIL the Step Input dispatcher may only be called on the main thread"; fail=1
 fi
 [ $fail -eq 0 ] && echo "step input sources: ok"
 exit $fail
