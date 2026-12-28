@@ -41,6 +41,8 @@ extension Session {
     func openPluginWindow(_ instanceID: UUID) {
         popUpsHidden = false                 // hidden pop-up windows (Shift-V) come back with it
         focusOwner(ofPlugin: instanceID)
+        // Explicit open overrides B, even with the dock closed.
+        if pluginWindowsHiddenByQuickTrack { pluginWindowsHiddenByQuickTrack = false }
         // The window shows the running instance: if its track's plug-ins were left unloaded
         // (Only Load Plug-ins Needed for Playback, or a frozen track), load them now, or a
         // built-in like PRISM EQ would open on "NOT LOADED". MIDI FX, instrument or Audio FX alike.
@@ -64,10 +66,14 @@ extension Session {
         raiseFloatingWindow(.plugins)
     }
 
+    /// The entire plug-in layer is temporarily hidden, including its edge tabs.
+    /// B and Shift-V are independent reasons; neither erases the saved open windows.
+    var pluginPopUpsHidden: Bool { pluginWindowsHiddenByQuickTrack || popUpsHidden }
+
     /// The plug-in's window is on screen: open among the focused track's windows, not tucked to
-    /// an edge tab and not hidden with the other pop-ups (Shift-V).
+    /// an edge tab and not temporarily hidden (B or Shift-V).
     func pluginWindowShowing(_ instanceID: UUID) -> Bool {
-        !pluginWindowsTucked && !popUpsHidden && shownPluginWindows.contains(instanceID)
+        !pluginWindowsTucked && !pluginPopUpsHidden && shownPluginWindows.contains(instanceID)
     }
 
     /// A tap on a Quick Track card: the first opens the plug-in's window, a tap while it shows

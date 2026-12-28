@@ -37,6 +37,7 @@ extension Session {
     func takeTrackWindows(of p: Project) {
         pluginWindowFullScreen = false
         pluginWindowsTucked = false
+        pluginWindowsHiddenByQuickTrack = false
         pluginWindowOpenOrder = [:]
         openRackChannelID = nil
         windowTrackID = nil
