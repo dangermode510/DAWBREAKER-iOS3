@@ -27,6 +27,8 @@ struct FlexKey: Hashable {
     var tune: NoteTuneDoc? = nil
     /// The region's absolute pitch before this warp render (independent of Master Pitch).
     var regionTranspose: Int = 0
+    /// Set by the cache from the real immutable input (relink, undo, refinement, transpose).
+    var sourceIdentity: ObjectIdentifier? = nil
 }
 
 final class FlexCache {
@@ -37,12 +39,15 @@ final class FlexCache {
         func cancel() { lock.lock(); _cancelled = true; lock.unlock() }
     }
 
-    private var ready: [FlexKey: ClipBuffer] = [:]
+    // Retain the input while a keyed render is ready: an allocator cannot reuse its identity.
+    private var ready: [FlexKey: (source: ClipBuffer, render: ClipBuffer)] = [:]
     private var jobs: [FlexKey: Job] = [:]
     private var used = Set<FlexKey>()
     private let queue = DispatchQueue(label: "DAWBREAKER.flex", qos: .userInitiated)
     /// Auto's choice per clip (found on the first render, kept for the menu's "Auto (Slice)").
     private(set) var autoModes: [UUID: StretchMode] = [:]
+    private final class AutoSource { weak var buffer: ClipBuffer?; init(_ buffer: ClipBuffer) { self.buffer = buffer } }
+    private var autoSources: [UUID: AutoSource] = [:]
 
     /// Main thread: a stretch finished; re-apply the project so regions play it.
     var onReady: (() -> Void)?
@@ -55,8 +60,11 @@ final class FlexCache {
 
     /// Main thread. The stretched buffer for `key`, or nil while it renders (started here).
     func buffer(for key: FlexKey, source: ClipBuffer, timeline: StretchTimeline, transientFrames: [Int]) -> ClipBuffer? {
+        var key = key
+        key.sourceIdentity = ObjectIdentifier(source)
         used.insert(key)
-        if let b = ready[key] { return b }
+        if let b = ready[key], b.source === source { return b.render }
+        if autoSources[key.clipID]?.buffer !== source { autoModes[key.clipID] = nil; autoSources[key.clipID] = nil }
         if jobs[key] == nil { start(key, source: source, timeline: timeline, transientFrames: transientFrames) }
         return nil
     }
@@ -69,6 +77,7 @@ final class FlexCache {
             if !jobs.keys.contains(where: { $0.clipID == k.clipID }) { onProgress?(k.clipID, nil) }
         }
         for k in ready.keys where !used.contains(k) { ready[k] = nil }
+        for id in autoSources.keys where autoSources[id]?.buffer == nil { autoSources[id] = nil; autoModes[id] = nil }
     }
 
     /// Everything goes (sample-rate change, project closed).
@@ -77,6 +86,8 @@ final class FlexCache {
         for k in jobs.keys { onProgress?(k.clipID, nil) }
         jobs.removeAll()
         ready.removeAll()
+        autoModes.removeAll()
+        autoSources.removeAll()
     }
 
     private func start(_ key: FlexKey, source: ClipBuffer, timeline: StretchTimeline, transientFrames: [Int]) {
@@ -120,11 +131,10 @@ final class FlexCache {
             let buffer = ClipBuffer.keeping(frames: n, left: l, right: r)   // into a clip file (Engine/ClipMemory.swift) with its waveform cache, off the main thread
             let chosen = resolvedAuto
             DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                if let chosen { self.autoModes[key.clipID] = chosen }
-                guard self.jobs[key] === job else { return }          // cancelled meanwhile: dropped
+                guard let self, self.jobs[key] === job else { return }   // cancelled meanwhile: dropped
+                if let chosen { self.autoModes[key.clipID] = chosen; self.autoSources[key.clipID] = AutoSource(source) }
                 self.jobs[key] = nil
-                self.ready[key] = buffer
+                self.ready[key] = (source, buffer)
                 if !self.jobs.keys.contains(where: { $0.clipID == key.clipID }) { self.onProgress?(key.clipID, nil) }
                 self.onReady?()
             }

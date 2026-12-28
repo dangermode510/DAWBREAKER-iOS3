@@ -203,12 +203,16 @@ enum StretchEngine {
 
     /// Auto: which algorithm suits this audio. Looks at up to the first 30 s.
     static func classify(left: UnsafePointer<Float>, right: UnsafePointer<Float>, frames: Int, sampleRate: Double,
-                         transients: [Int]) -> StretchMode {
+                         transients: [Int], cancelled: () -> Bool = { false }) -> StretchMode {
         let n = min(frames, Int(30 * sampleRate))
-        guard n > Int(0.2 * sampleRate) else { return .polyphonic }
+        guard n > Int(0.2 * sampleRate), !cancelled() else { return .polyphonic }
         var mono = [Float](repeating: 0, count: n)
-        for i in 0..<n { mono[i] = 0.5 * (left[i] + right[i]) }
-        let track = PitchTrack(mono: mono, sampleRate: sampleRate)
+        for i in 0..<n {
+            if i % 16_384 == 0 && cancelled() { return .polyphonic }
+            mono[i] = 0.5 * (left[i] + right[i])
+        }
+        let track = PitchTrack(mono: mono, sampleRate: sampleRate, cancelled: cancelled)
+        guard !cancelled() else { return .polyphonic }
         let voiced = track.frames.filter(\.voiced)
         let loud = track.frames.filter { $0.loud }
         if !loud.isEmpty {
@@ -226,6 +230,7 @@ enum StretchEngine {
             let w = Int(0.08 * sampleRate)
             for h in hits { for i in h..<min(n, h + w) { inHit[i] = true } }
             for i in 0..<n {
+                if i % 16_384 == 0 && cancelled() { return .polyphonic }
                 let e = Double(mono[i] * mono[i])
                 total += e
                 if inHit[i] { near += e }

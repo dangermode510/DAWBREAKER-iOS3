@@ -57,34 +57,88 @@ final class ClipBuffer {
 }
 
 final class AudioClipStore {
-    private var buffers: [UUID: ClipBuffer] = [:]
-    private var loadedRate: [UUID: Double] = [:]
+    /// Identity of the resolved media, not just a clip UUID or an untrusted file name.
+    /// The resolver has already checked project containment or opened a security-scoped URL.
+    struct SourceIdentity: Equatable {
+        let url: URL
+        let fileName: String
+        let source: ClipSource?
+        let sampleRate: Double
+        let bytes: UInt64
+        let modified: Date?
+        let created: Date?
+        let volume: UInt64?
+        let inode: UInt64?
+    }
+    private struct Entry {
+        let identity: SourceIdentity
+        let buffer: ClipBuffer
+    }
+    private var entries: [UUID: Entry] = [:]
+    private var activeProject: UUID?
+    private let decoder: (URL, Double) -> ClipBuffer?
 
-    func buffer(for clipID: UUID) -> ClipBuffer? { buffers[clipID] }
-
-    /// Main thread. The clip's sound is loaded again on the next `load` (it was relinked to
-    /// another file). The buffer itself goes when the next snapshot no longer holds it.
-    func forget(_ clipID: UUID) {
-        buffers[clipID] = nil
-        loadedRate[clipID] = nil
+    init(decoder: @escaping (URL, Double) -> ClipBuffer? = { AudioClipStore.decode($0, to: $1, toFile: true) }) {
+        self.decoder = decoder
     }
 
-    /// Loads (or reloads at a new rate) every clip the project uses. Main thread. `file` says
-    /// where each clip's sound is (nil = can't be reached now: left out, loaded on a later call
-    /// once it can).
+    func buffer(for clipID: UUID) -> ClipBuffer? { entries[clipID]?.buffer }
+
+    /// Stat the currently authorized path directly (no URL resource-value cache).
+    /// Missing, inaccessible or non-regular media must not play an earlier cached file.
+    static func sourceIdentity(clip: AudioClip, url: URL, sampleRate: Double) -> SourceIdentity? {
+        guard sampleRate.isFinite, sampleRate > 0, url.isFileURL else { return nil }
+        let canonical = url.standardizedFileURL
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: canonical.path),
+              attrs[.type] as? FileAttributeType == .typeRegular,
+              let size = attrs[.size] as? NSNumber else { return nil }
+        return SourceIdentity(url: canonical, fileName: clip.fileName, source: clip.source,
+                              sampleRate: sampleRate, bytes: size.uint64Value,
+                              modified: attrs[.modificationDate] as? Date, created: attrs[.creationDate] as? Date,
+                              volume: (attrs[.systemNumber] as? NSNumber)?.uint64Value,
+                              inode: (attrs[.systemFileNumber] as? NSNumber)?.uint64Value)
+    }
+
+    /// Main thread. Called on project change before asking for any files. A UUID copied from
+    /// another project cannot give the new project access to the former decoded media.
+    func beginProject(_ id: UUID) {
+        guard activeProject != id else { return }
+        activeProject = id
+        entries.removeAll(keepingCapacity: true)
+    }
+
+    /// Main thread. The buffer itself goes when the next snapshot no longer holds it.
+    func forget(_ clipID: UUID) { entries[clipID] = nil }
+
+    /// Main thread. Installs an already decoded, immutable replacement, avoiding a second
+    /// expensive decode. Accept only the exact file version prepared by the caller.
+    @discardableResult
+    func installPrepared(clip: AudioClip, url: URL, sampleRate: Double, buffer: ClipBuffer,
+                         expectedIdentity: SourceIdentity? = nil) -> Bool {
+        guard let expectedIdentity,
+              let identity = Self.sourceIdentity(clip: clip, url: url, sampleRate: sampleRate),
+              expectedIdentity == identity,
+              buffer.frames > 0 else { return false }
+        entries[clip.id] = Entry(identity: identity, buffer: buffer)
+        return true
+    }
+
+    /// Main thread. For every used clip, resolve its *current* file before accepting a cache
+    /// hit; on relink/undo, offline transitions, or decode failure, never play the stale source.
     func load(_ clips: [AudioClip], file: (AudioClip) -> URL?, sampleRate: Double) {
         let wanted = Set(clips.map(\.id))
-        for id in buffers.keys where !wanted.contains(id) {
-            buffers[id] = nil
-            loadedRate[id] = nil
-        }
+        for id in entries.keys where !wanted.contains(id) { entries[id] = nil }
         for clip in clips {
-            if buffers[clip.id] != nil, abs((loadedRate[clip.id] ?? 0) - sampleRate) < 0.5 { continue }
-            guard let url = file(clip) else { continue }
-            if let b = AudioClipStore.decode(url, to: sampleRate, toFile: true) {
-                buffers[clip.id] = b
-                loadedRate[clip.id] = sampleRate
+            guard let url = file(clip),
+                  let identity = Self.sourceIdentity(clip: clip, url: url, sampleRate: sampleRate) else {
+                forget(clip.id)
+                continue
             }
+            if entries[clip.id]?.identity == identity { continue }
+            forget(clip.id)
+            guard let b = decoder(url, sampleRate),
+                  Self.sourceIdentity(clip: clip, url: url, sampleRate: sampleRate) == identity else { continue }
+            entries[clip.id] = Entry(identity: identity, buffer: b)
         }
     }
 
@@ -169,7 +223,7 @@ struct RegionPlay {
     let gain: Float
     /// Audio: the samples. nil for MIDI regions.
     let buffer: ClipBuffer?
-    /// Audio: how many source frames one pass of the content has (the file length).
+    /// Audio: how many frames one pass of the selected repeat has (file length if not looped).
     let contentFrames: Int64
     /// MIDI: where the roll's clip starts, in beats, and the region's start / length in beats.
     let startBeats: Double
@@ -178,6 +232,13 @@ struct RegionPlay {
     /// Audio: fade-in / fade-out lengths in frames (Fade tool), 0 = none.
     var fadeInFrames: Int64 = 0
     var fadeOutFrames: Int64 = 0
+    /// Explicit repeat anchor; zero keeps legacy manually constructed full-file loops.
+    var loopAnchorFrames: Int64 = 0
+
+    @inline(__always) func sourceWindow(frames: Int64) -> AudioLoopWindow {
+        AudioLoopWindow(offset: offsetFrames, anchor: loopAnchorFrames,
+                        period: looped && contentFrames > 0 ? contentFrames : nil, frames: frames)
+    }
 
     /// Audio thread: the fade gain at timeline frame `f` (1 outside the fades). Equal-power
     /// curves, so a fade sounds even rather than dipping in the middle.
