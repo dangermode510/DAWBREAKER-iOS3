@@ -756,7 +756,7 @@ extension TransportState {
 extension MusicalKey {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        root = try c.decodeIfPresent(Int.self, forKey: .root) ?? 2
+        root = min(11, max(0, try c.decodeIfPresent(Int.self, forKey: .root) ?? 2))
         minor = try c.decodeIfPresent(Bool.self, forKey: .minor) ?? true
         scaleID = try c.decodeIfPresent(String.self, forKey: .scaleID)
         scaleLock = try c.decodeIfPresent(Bool.self, forKey: .scaleLock) ?? false
@@ -780,7 +780,8 @@ extension Project {
         key = try c.decodeIfPresent(MusicalKey.self, forKey: .key) ?? d.key
         tracks = try c.decodeIfPresent([Track].self, forKey: .tracks) ?? []
         // Songs saved when each track kept its own height open with the one most tracks had.
-        laneHeight = try c.decodeIfPresent(Double.self, forKey: .laneHeight) ?? LaneHeights.shared(tracks.map(\.laneHeight))
+        laneHeight = min(LaneHeights.maxHeight, max(LaneHeights.minHeight,
+            try c.decodeIfPresent(Double.self, forKey: .laneHeight) ?? LaneHeights.shared(tracks.map(\.laneHeight))))
         buses = try c.decodeIfPresent([Track].self, forKey: .buses) ?? []
         master = try c.decodeIfPresent(Track.self, forKey: .master) ?? d.master
         transport = try c.decodeIfPresent(TransportState.self, forKey: .transport) ?? d.transport
@@ -812,7 +813,7 @@ extension Project {
         playbackMode = ((try? c.decodeIfPresent(PlaybackMode.self, forKey: .playbackMode)) ?? nil) ?? .song
         // The showing sequencer when it was saved; the Session sets it again as the windows show.
         patternFocusID = (try? c.decodeIfPresent(UUID.self, forKey: .patternFocusID)) ?? nil
-        colorStep = max(0, (try? c.decodeIfPresent(Int.self, forKey: .colorStep)) ?? 0)
+        colorStep = min(1_000_000_000, max(0, (try? c.decodeIfPresent(Int.self, forKey: .colorStep)) ?? 0))
         mixGroups = (try? c.decodeIfPresent([MixGroup].self, forKey: .mixGroups)) ?? []
         mixSnapshots = (try? c.decodeIfPresent([MixSnapshot].self, forKey: .mixSnapshots)) ?? []
         groovePool = GrooveTemplate.recalled((try? c.decodeIfPresent([GrooveTemplate].self, forKey: .groovePool)) ?? [])
@@ -853,7 +854,9 @@ enum ProjectIntegrity {
         func within(_ x: Double, _ maxValue: Double = ProjectIntegrity.sourceLimit) -> Bool { x.isFinite && abs(x) <= maxValue }
         return within(v.playheadBeats, timelineLimit) && within(v.tracksScrollBeats, timelineLimit) &&
             within(v.tracksScrollY) && within(v.tracksPointsPerBeat) && v.tracksPointsPerBeat > 0 &&
-            within(v.editorPointsPerBeat) && v.editorPointsPerBeat > 0
+            within(v.editorPointsPerBeat) && v.editorPointsPerBeat > 0 &&
+            within(v.editorRowHeight, 10_000) && v.editorRowHeight > 0 &&
+            within(v.editorHeight, 10_000) && within(v.mixerHeight, 10_000) && within(v.pluginHeight, 10_000)
     }
     static func problem(tempo: Double, metre: TimeSignature, channels: [Track], transport: TransportState,
                         audioClips: [AudioClip]) -> String? {
@@ -882,6 +885,10 @@ enum ProjectIntegrity {
             return "Invalid project cycle or punch range"
         }
         for track in channels {
+            guard bounded(track.faderDecibels, 300), bounded(track.inputTrimDecibels, 300),
+                  bounded(track.pan, 1.000001), track.sendLevels.allSatisfy({ bounded($0, 1.000001) && $0 >= 0 }) else {
+                return "Invalid channel gain or pan"
+            }
             guard Set(track.regions.map(\.id)).count == track.regions.count else {
                 return "Duplicate region identity"
             }
@@ -905,14 +912,32 @@ enum ProjectIntegrity {
                 }
             }
             for lane in track.automation {
+                // A send index also reaches the label's index+1 arithmetic.
+                if case .send(let index) = lane.target, !(0...4096).contains(index) { return "Invalid send automation index" }
+                let valueLimit = lane.target == .volume || lane.target.isVCA ? 300.0 : ProjectIntegrity.sourceLimit
                 guard Set(lane.points.map(\.id)).count == lane.points.count,
-                      lane.points.allSatisfy({ bounded($0.beat) && bounded($0.value) && bounded($0.curve) }) else {
+                      lane.points.allSatisfy({ bounded($0.beat) && bounded($0.value, valueLimit) && bounded($0.curve, 1.000001) }) else {
                     return "Invalid automation data"
                 }
             }
         }
         guard audioClips.allSatisfy({ clip in
-            clip.sampleRate.isFinite && (1...768_000).contains(clip.sampleRate) &&
+            if let doc = clip.noteTune {
+                // Pitch-line data has its own time-to-index casts. A hostile tiny hop,
+                // unbounded stretch or pitch is rejected before a notes view/DSP reads it.
+                guard doc.hop.isFinite && (0.001...1).contains(doc.hop),
+                      Set(doc.notes.map(\.id)).count == doc.notes.count,
+                      doc.notes.allSatisfy({ n in
+                          bounded(n.start) && n.start >= 0 && bounded(n.end) && n.end >= n.start &&
+                          bounded(n.move) && bounded(n.targetStart) && bounded(n.targetEnd) &&
+                          bounded(n.pitch, 256) && TunedNote.shiftRange.contains(n.pitchShift) &&
+                          TunedNote.stretchRange.contains(n.stretch) &&
+                          TunedNote.driftRange.contains(n.drift) && TunedNote.driftEdgeRange.contains(n.driftIn) &&
+                          TunedNote.driftEdgeRange.contains(n.driftOut) && TunedNote.vibratoRange.contains(n.vibrato) &&
+                          TunedNote.formantRange.contains(n.formant) && TunedNote.gainRange.contains(n.gain)
+                      }) else { return false }
+            }
+            return clip.sampleRate.isFinite && (1...768_000).contains(clip.sampleRate) &&
             clip.frames >= 0 && bounded(clip.seconds) && (1...256).contains(clip.channels) &&
             (clip.detectedTempo.map { $0.isFinite && (1...1000).contains($0) } ?? true) &&
             (clip.transients?.allSatisfy { bounded($0) && $0 >= 0 } ?? true)

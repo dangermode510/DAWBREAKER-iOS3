@@ -542,6 +542,7 @@ final class Session: ObservableObject {
         plugins = PluginRegistry(discoverInstalled: engine.ownsAudioDevice)
         self.store = store
         project = Project.new()
+        lastWritten = project     // clean initial deck; a subsequent empty-tape edit is dirty
         if let recovery = store.newestAutosave() {
             recoveryOffer = recovery.project
         }
@@ -923,7 +924,11 @@ final class Session: ObservableObject {
         p.quickControls = project.quickControls
         p.view = project.view
         let renamed = p.name != project.name
-        if renamed, !saveRenamedHistoryState(p) { return false }
+        if renamed {
+            if !label.hasPrefix(Session.presetLoadLabel) { engine.collectPluginStates(into: &p) }
+            p.view = currentProjectView()
+            if !saveRenamedHistoryState(p) { return false }
+        }
         restorePresetLoadStates(label: label, from: project, to: p)
         commit(p)
         if renamed { didSave(p) }
