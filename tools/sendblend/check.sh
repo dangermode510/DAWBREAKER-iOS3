@@ -13,4 +13,4 @@
 # Usage: SWIFTC=path/to/swiftc tools/sendblend/check.sh
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
-EXTRA="$here/../../DAWBREAKER.swiftpm/Model/DelayCompensation.swift" MAIN="$here/main.swift" exec sh "$here/../dspsession/check.sh"
+MAIN="$here/main.swift" exec sh "$here/../dspsession/check.sh"
