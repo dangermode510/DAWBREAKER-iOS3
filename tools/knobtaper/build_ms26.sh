@@ -25,7 +25,7 @@ sed 's/^import os$/import Foundation/' "$M/MSMS26VoiceBank.swift" > "$work/MSMS2
 cp "$app/Resources/MS26/MS26Layout.json" "$work/"
 cp "${KT_MAIN:-$here/ms26_main.swift}" "$work/main.swift"
 "$swiftc" -O -wmo -swift-version 5 -module-name KnobTaperMS26 -o "$work/ms26" "$work/stubs.swift" "$work/main.swift" "$here/taper.swift" "$here/../knobdepth/measure.swift" \
-    "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
+    "$app/Catalog/ParameterMap.swift" "$app/Model/MIDI2Voice.swift" "$app/Engine/MIDI2Event.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
     "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PitchCorrection.swift" "$work/Scales.swift" "$app/Engine/VectorOps.swift" "$app"/Engine/Kit/*.swift \
     "$app/Engine/NoteName.swift" "$app/Engine/ImmersiveLoudnessMeter.swift" \
     "$work/panel.swift" "$work/presets.swift" "$work/lock.swift" "$work/ms26stock.swift" "$work/MSMS26VoiceBank.swift" "$M/MSMS26DSP.swift" "$M/MSMS26VoiceLanes.swift" \
