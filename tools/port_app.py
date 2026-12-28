@@ -45,7 +45,18 @@ def main():
     ap.add_argument('--replace', action='store_true', help='wipe an existing Stock/<Name>/ (loses edits made in DAWBREAKER)')
     a = ap.parse_args()
 
-    dest = os.path.join(a.module, 'Stock', a.name)
+    # These inputs are identifiers, never arbitrary paths or replacement-code fragments.
+    ident = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+    if not ident.fullmatch(a.name) or not ident.fullmatch(a.prefix):
+        ap.error("name and prefix must be identifiers")
+    for extra in a.rename:
+        pair = extra.split("=")
+        if len(pair) != 2 or not all(ident.fullmatch(x) for x in pair):
+            ap.error("rename must be OldIdentifier=NewIdentifier")
+    stock = os.path.join(a.module, "Stock")
+    dest = os.path.join(stock, a.name)
+    if os.path.islink(stock) or os.path.islink(dest):
+        ap.error("refusing symlinked Stock destination")
     if os.path.exists(dest):
         if not a.replace:
             sys.exit(f'{dest} exists: DAWBREAKER owns that code now. Edit it in place (--replace wipes those edits).')
@@ -74,9 +85,9 @@ def main():
     for f, text in incoming.items():
         out = text
         for old, new in renames.items():
-            out = re.sub(r'(?<![A-Za-z0-9_.])' + re.escape(old) + r'(?![A-Za-z0-9_])', new, out)
+            out = re.sub(r'(?<![A-Za-z0-9_.])' + re.escape(old) + r'(?![A-Za-z0-9_])', lambda _: new, out)
             # member access on the type itself (Old.something) must follow too
-            out = re.sub(r'(?<![A-Za-z0-9_])' + re.escape(old) + r'\.', new + '.', out)
+            out = re.sub(r'(?<![A-Za-z0-9_])' + re.escape(old) + r'\.', lambda _: new + '.', out)
         header = ('// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.\n'
                   f'// Built-in stock plug-in: ported from {a.name}. Renamed types: see Stock/{a.name}/PORT_NOTES.md.\n')
         out = re.sub(r'^// Copyright[^\n]*\n', header, out, count=1) if out.startswith('// Copyright') else header + out

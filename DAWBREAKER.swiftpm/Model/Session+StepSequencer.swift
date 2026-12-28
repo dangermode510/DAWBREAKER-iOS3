@@ -946,7 +946,7 @@ extension Session {
             let rows = project.sequencerRows(mainID)
             var newFiles: [URL] = []
             for sound in kit.sounds {
-                let url = folder.appendingPathComponent(sound.file)
+                guard let url = InputPath.inside(folder, sound.file, media: true) else { continue }
                 if let pad = sound.pad, let lane = rows.first(where: { $0.seqLane?.pad == pad }) {
                     replaceSequencerSound(DragPayload(kind: .sample, fileURL: url), rowID: lane.id)
                 } else {

@@ -331,7 +331,29 @@ enum SampleLoader {
         return try copy(url)
     }
 
-    static func urlInSamples(_ name: String) -> URL { KnockFolders.samples.appendingPathComponent(name) }
+    // A foreign stock copy may resolve only to the immutable manifest-backed bundle, never
+    // a same-named user file in Samples. The reserved token survives subsequent save/reopen.
+    static let portableStockPrefix = "BundledStock-"
+    static func portableStockURL(_ name: String) -> URL? {
+        let file = name.hasPrefix(portableStockPrefix) ? String(name.dropFirst(portableStockPrefix.count)) : name
+        guard InputPath.leaf(file) else { return nil }
+        let candidates = StockSampleLibrary.bundled.allSounds.compactMap { stock -> URL? in
+            let actual = stockFile(stock.url)
+            guard stock.url.lastPathComponent == file || actual.lastPathComponent == file,
+                  stockFolderPaths.contains(actual.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path),
+                  InputPath.inside(actual.deletingLastPathComponent(),actual.lastPathComponent,media:true) != nil else { return nil }
+            return actual
+        }
+        let unique = Set(candidates.map { $0.resolvingSymlinksInPath().standardizedFileURL })
+        return unique.count == 1 ? unique.first : nil
+    }
+    static func portableStockName(_ old: String) -> String? {
+        portableStockURL(old).map { portableStockPrefix + $0.lastPathComponent }
+    }
+    static func urlInSamples(_ name: String) -> URL {
+        if name.hasPrefix(portableStockPrefix) { return portableStockURL(name) ?? InputPath.missingFile() }
+        return InputPath.inside(KnockFolders.samples, name, nested: true, media: true, existing: false) ?? InputPath.missingFile()
+    }
 
     /// Copies of stock sounds in Samples (every library pick copies its sound there, they're MY SOUNDS)
     /// go back to the bundled original when they differ from it: builds 74-82 levelled the stock sounds

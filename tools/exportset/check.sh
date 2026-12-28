@@ -68,7 +68,7 @@ print(g.isEmpty ? "ok   R PROJECT PACKAGE: packed files, import never overwrites
 exit(f.isEmpty && g.isEmpty ? 0 : 1)
 SWIFT
 "$swiftc" -swift-version 5 -module-name ExportSetCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" \
-  "$app/Model/ExportSet.swift" "$app/Model/MixGroups.swift" "$app/Model/ProjectPackage.swift" 2>&1 | grep -v warning: | grep -B1 -A3 error: && exit 1
+  "$app/Model/ExportSet.swift" "$app/Model/MixGroups.swift" "$app/Model/ProjectPackage.swift" "$app/Model/InputPath.swift" 2>&1 | grep -v warning: | grep -B1 -A3 error: && exit 1
 "$work/check"
 
 fail=0
@@ -86,6 +86,6 @@ rule Model/Settings.swift '@Published var exportSet: ExportSetOptions' "the choi
 rule UI/ShellBars.swift 'Button("Collect and Save") { session.collectAndSave() }' "the project menu has Collect and Save"
 rule UI/ShellBars.swift 'Button("Export Project Package…") { session.exportProjectPackage() }' "the project menu has Export Project Package…"
 rule Model/Session+SampleReference.swift 'copyIntoProject(clips, label: "Collect and Save")' "Collect and Save copies every referenced sound in, one undo step"
-rule Model/ProjectStore.swift 'importPackageAudio(beside: source)' "importing a package brings its sounds"
+rule Model/ProjectStore.swift 'importPackageAudio(beside: source, references: references)' "importing a package brings its sounds"
 rule UI/ProjectsView.swift '.json, .folder]' "All Projects › Import takes a package folder"
 [ $fail = 0 ] && echo "exportset: all checks passed" || exit 1

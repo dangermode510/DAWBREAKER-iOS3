@@ -34,7 +34,11 @@ import json, os, re, subprocess, sys
 if len(sys.argv) < 2:
     sys.exit(__doc__)
 repo = os.path.abspath(sys.argv[1])
-src = sys.argv[2] if len(sys.argv) > 2 else "fe7f59d"
+requested = sys.argv[2] if len(sys.argv) > 2 else "fe7f59d"
+src = subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "--end-of-options", requested + "^{commit}"],
+                     capture_output=True, check=True, text=True).stdout.strip()
+if not re.fullmatch(r"[a-f0-9]{40,64}", src):
+    sys.exit("Invalid source commit")
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 out = os.path.join(root, "DAWBREAKER.swiftpm", "Resources", "DrumKits")
 app = "BreakBoss.swiftpm"
@@ -58,7 +62,16 @@ VINTAGE_STYLES = {"Neo Soul", "Dilla Time", "Boom Bap", "90s Rap", "70s Soul", "
                   "Editions Vol 8 Vintage"}   # BreakBoss 5307642: Vol 8 is Vintage-only
 BAY_AREA_808_STEM = "bb_808_d1_08"   # any audio format (the app may ship lossless-compressed files)
 
+def sound_leaf(value):
+    if not isinstance(value, str) or not value or value.startswith(".") or "/" in value or "\\" in value or any(ord(c)<32 or ord(c)==127 for c in value) or len(value.encode())>255:
+        raise ValueError("Invalid sample filename")
+    if os.path.splitext(value)[1].lower() not in {".wav",".caf",".aif",".aiff",".m4a",".flac",".mp3"}:
+        raise ValueError("Invalid sample file type")
+    return value
+
 manifest = json.loads(show(f"{res}/StockSamples/manifest.json"))
+for item in manifest["assignments"]:
+    sound_leaf(item["file"])
 BAY_AREA_808 = next((a["file"] for a in manifest["assignments"] if os.path.splitext(a["file"])[0] == BAY_AREA_808_STEM),
                     BAY_AREA_808_STEM + ".wav")
 factory = show(f"{app}/FactoryKits.swift")
@@ -93,7 +106,7 @@ own = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "o
 for k in own["kits"]:
     assert k["id"] not in kits, f"the source now ships a kit with DAWBREAKER's own id {k['id']}"
     kits[k["id"]] = k
-own_files = {s["file"] for s in own["sounds"]} | {s["file"] for k in own["kits"] for s in k["sounds"]}
+own_files = {sound_leaf(s["file"]) for s in own["sounds"]} | {sound_leaf(s["file"]) for k in own["kits"] for s in k["sounds"]}
 
 # DRUM MACHINE ERA kits play synthesized sounds (machine_era.py), not the source's samples.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -167,7 +180,8 @@ for f in files:
         continue
     name = stored(f)
     on_disk.add(name)
-    dest = os.path.join(out, "Samples", name)
+    dest = os.path.join(out, "Samples", sound_leaf(name))
+    if os.path.islink(dest): raise ValueError("Symlink sample destination")
     data = show(f"{res}/StockSamples/{name}", binary=True)
     if not os.path.exists(dest) or open(dest, "rb").read() != data:
         with open(dest, "wb") as fh:

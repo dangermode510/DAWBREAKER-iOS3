@@ -59,9 +59,13 @@ enum QuickSamplerHost {
     /// first time); an offline one gets a path that is never there, so the read fails cleanly
     /// and the sampler says so (`SampleReferences.missingNote`).
     static func fileURL(_ name: String) -> URL {
-        guard SampleReferenceRules.referenceID(inFileName: name) != nil else { return audioFolder.appendingPathComponent(name) }
-        return SampleReferences.shared.url(forFileName: name)
-            ?? FileManager.default.temporaryDirectory.appendingPathComponent("Offline-" + name, isDirectory: false)
+        guard InputPath.mediaLeaf(name) else { return InputPath.missingFile() }
+        guard SampleReferenceRules.referenceID(inFileName: name) != nil else {
+            // New files are written only under a validated literal leaf; existing symlinks are denied.
+            try? FileManager.default.createDirectory(at: audioFolder, withIntermediateDirectories: true)
+            return InputPath.inside(audioFolder, name, media: true, existing: false) ?? InputPath.missingFile()
+        }
+        return SampleReferences.shared.url(forFileName: name) ?? InputPath.missingFile()
     }
 
     /// A patch for a sample just copied in: a One Shot mapped from C3, everything else at its default.

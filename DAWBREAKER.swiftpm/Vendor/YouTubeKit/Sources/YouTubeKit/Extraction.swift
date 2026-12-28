@@ -42,13 +42,13 @@ class Extraction {
            let _ = groupMatches[2]?.content,
            let suffix = groupMatches[3]?.content {
             let fixedURL = prefix + PLAYER_ID_OVERRIDE + suffix
-            guard let normalizedURL = URL(string: fixedURL, relativeTo: URL(string: "https://youtube.com"))?.absoluteURL else {
+            guard let normalizedURL = ProviderBoundary.script(fixedURL) else {
                 throw YouTubeKitError.regexMatchError
             }
             return normalizedURL.absoluteString
         }
 
-        guard let normalizedURL = URL(string: baseURL, relativeTo: URL(string: "https://youtube.com"))?.absoluteURL else {
+        guard let normalizedURL = ProviderBoundary.script(baseURL) else {
             throw YouTubeKitError.regexMatchError
         }
         return normalizedURL.absoluteString

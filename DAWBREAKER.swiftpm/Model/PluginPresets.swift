@@ -20,8 +20,11 @@ struct PluginPreset: Codable, Equatable, Identifiable {
     var auState: Data? = nil
     var dryWet: Double = 1
     var saved = Date()
+    /// Transient file identity from our local directory listing; never decoded from a preset.
+    var storedFileName: String? = nil
+    enum CodingKeys: String, CodingKey { case formatVersion, name, source, kind, parameters, auState, dryWet, saved }
 
-    var id: String { PluginPreset.fileStem(source: source, name: name) }
+    var id: String { storedFileName.map { ($0 as NSString).deletingPathExtension } ?? PluginPreset.fileStem(source: source, name: name) }
     var pluginName: String { source.displayName }
 
     /// "PRISM EQ – Vocal air" → a safe file name, unique per plug-in.
@@ -43,25 +46,30 @@ enum PluginPresetStore {
     }
 
     static func url(for p: PluginPreset) -> URL {
-        folder.appendingPathComponent(p.id).appendingPathExtension(PluginPreset.fileExtension)
+        if let file = p.storedFileName, InputPath.leaf(file) { return folder.appendingPathComponent(file) }
+        return folder.appendingPathComponent(p.id).appendingPathExtension(PluginPreset.fileExtension)
     }
 
     static func save(_ p: PluginPreset) throws {
         let e = JSONEncoder()
         e.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try e.encode(p).write(to: url(for: p), options: .atomic)
+        let target = url(for: p)
+        guard InputPath.inside(folder,target.lastPathComponent,existing:false) == target else { throw ImportLimits.Refused(reason:"INVALID PRESET NAME") }
+        try e.encode(p).write(to: target, options: .atomic)
     }
 
     static func list() -> [PluginPreset] {
         let items = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         return items.filter { $0.pathExtension == PluginPreset.fileExtension }.compactMap { url in
-            guard let data = try? Data(contentsOf: url) else { return nil }
+            guard InputPath.inside(folder,url.lastPathComponent) != nil, ImportLimits.refusal(url,kind:.preset) == nil,
+                  let data = try? Data(contentsOf: url) else { return nil }
             // A preset saved from a built-in app's AUv3 lists as the built-in plug-in's.
             // One for a module removed from the app lists as its replacement's (Catalog/RetiredModules.swift).
             // One for a plug-in no longer in the app isn't listed (the file stays on disk).
             guard let decoded = try? JSONDecoder().decode(PluginPreset.self, from: data),
-                  let preset = BuiltInApps.builtIn(decoded).map(RetiredModules.replaced) else { return nil }
+                  var preset = BuiltInApps.builtIn(decoded).map(RetiredModules.replaced) else { return nil }
             if let typeID = preset.source.internalTypeID, !ProjectStore.isAvailable(typeID) { return nil }
+            preset.storedFileName = url.lastPathComponent
             return preset
         }.sorted {
             let a = ($0.pluginName.lowercased(), $0.name.lowercased()), b = ($1.pluginName.lowercased(), $1.name.lowercased())
@@ -70,7 +78,8 @@ enum PluginPresetStore {
     }
 
     static func delete(_ p: PluginPreset) {
-        try? FileManager.default.removeItem(at: url(for: p))
+        let target = url(for: p)
+        if InputPath.inside(folder,target.lastPathComponent) == target { try? FileManager.default.removeItem(at: target) }
     }
 }
 
@@ -267,8 +276,11 @@ extension Session {
                 let wait = FileLoading.makeLocal(url, ticket: LoadTicket())
                 guard wait == .local, ImportLimits.refusal(url, kind: .preset) == nil,
                       let data = try? Data(contentsOf: url) else { skipped += 1; continue }
-                let target = folder.appendingPathComponent(url.lastPathComponent)
-                if (try? data.write(to: target, options: .atomic)) != nil { count += 1 } else { skipped += 1 }
+                guard let sanitized = ForeignLibraryInput.sanitize(data, extension: ext),
+                      InputPath.leaf(url.lastPathComponent) else { skipped += 1; continue }
+                let target = ImportedSounds.free(folder.appendingPathComponent(url.lastPathComponent))
+                guard InputPath.inside(folder,target.lastPathComponent,existing:false) == target else { skipped += 1; continue }
+                if (try? sanitized.write(to: target, options: .withoutOverwriting)) != nil { count += 1 } else { skipped += 1 }
             }
             DispatchQueue.main.async {
                 guard let self else { return }
