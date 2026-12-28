@@ -83,6 +83,10 @@ class MidiModuleBase: MidiProcessor {
         e.sampleOffset = Int32(frame); e.length = 3; e.b0 = b0; e.b1 = b1; e.b2 = b2
         out[n] = e; n += 1
     }
+    @inline(__always) final func emitEvent(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int, _ event: AUv3Unit.MIDIEventBytes) {
+        guard n < capacity else { return }
+        var e = event; e.sampleOffset = Int32(frame); out[n] = e; n += 1
+    }
     @inline(__always) final func isNoteOn(_ e: AUv3Unit.MIDIEventBytes) -> Bool { e.b0 & 0xF0 == 0x90 && e.b2 > 0 }
     @inline(__always) final func isNoteOff(_ e: AUv3Unit.MIDIEventBytes) -> Bool { e.b0 & 0xF0 == 0x80 || (e.b0 & 0xF0 == 0x90 && e.b2 == 0) }
 }
@@ -105,6 +109,13 @@ final class ArpModule: MidiModuleBase {
     private var heldCount = 0
     private var rng = AudioRandom()
     private var heldVel = [UInt8](repeating: 100, count: 32)
+    private var nativeHeld = [AUv3Unit.MIDIEventBytes](repeating: .init(), count: 32)
+    private var nativeDown = [AUv3Unit.MIDIEventBytes](repeating: .init(), count: 32)
+    private var nativePassing = [Bool](repeating: false, count: 32)
+    private var nativeDownCount = 0
+    private var soundingEvent = AUv3Unit.MIDIEventBytes()
+    private var soundingOrigin: UInt32 = 0
+    private var sortedSlots = [Int](repeating: 0, count: 32)
     private var stepIndex = 0
     private var lastStep = -1
     private var sounding: Int = -1
@@ -155,29 +166,31 @@ final class ArpModule: MidiModuleBase {
     override func reset() {
         heldCount = 0; stepIndex = 0; sounding = -1; lastStep = -1; activity.setArpStep(-1)
         for i in 0..<128 { liveDown[i] = false; passing[i] = false; fromRegion[i] = false }
-        liveDownCount = 0; wasPlaying = false; expectedFrame = Int64.min
+        liveDownCount = 0; nativeDownCount = 0; wasPlaying = false; expectedFrame = Int64.min
     }
 
-    private func add(_ p: UInt8, _ v: UInt8) {
-        for i in 0..<heldCount where held[i] == p { return }
+    private func add(_ p: UInt8, _ v: UInt8, _ event: AUv3Unit.MIDIEventBytes = .init()) {
+        for i in 0..<heldCount where held[i] == p && (event.ump == nil ? nativeHeld[i].ump == nil : nativeHeld[i].ump != nil && nativeHeld[i].noteAddress == event.noteAddress) { return }
         guard heldCount < 32 else { return }
-        held[heldCount] = p; heldVel[heldCount] = v; heldCount += 1
+        held[heldCount] = p; heldVel[heldCount] = v; nativeHeld[heldCount] = event; heldCount += 1
     }
-    private func remove(_ p: UInt8) {
+    private func remove(_ p: UInt8, _ event: AUv3Unit.MIDIEventBytes = .init()) {
         var i = 0
         while i < heldCount {
-            if held[i] == p { for k in i..<(heldCount - 1) { held[k] = held[k + 1]; heldVel[k] = heldVel[k + 1] }; heldCount -= 1 } else { i += 1 }
+            if held[i] == p && (event.ump == nil ? nativeHeld[i].ump == nil : nativeHeld[i].ump != nil && nativeHeld[i].noteAddress == event.noteAddress) { for k in i..<(heldCount - 1) { held[k] = held[k + 1]; heldVel[k] = heldVel[k + 1]; nativeHeld[k] = nativeHeld[k + 1] }; heldCount -= 1 } else { i += 1 }
         }
     }
     /// Pitches sorted ascending, written into `sorted`, no allocation.
     private var sorted = [UInt8](repeating: 0, count: 32)
     private func sortHeld() {
-        for i in 0..<heldCount { sorted[i] = held[i] }
-        for i in 1..<max(1, heldCount) { var j = i; while j > 0 && sorted[j - 1] > sorted[j] { sorted.swapAt(j - 1, j); j -= 1 } }
+        for i in 0..<heldCount { sorted[i] = held[i]; sortedSlots[i] = i }
+        for i in 1..<max(1, heldCount) { var j = i; while j > 0 && sorted[j - 1] > sorted[j] { sorted.swapAt(j - 1, j); sortedSlots.swapAt(j - 1, j); j -= 1 } }
     }
     @inline(__always) private func release(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int) {
         guard sounding >= 0 else { return }
-        emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(sounding), 0); sounding = -1
+        if soundingEvent.ump != nil { emitEvent(out, &n, capacity: capacity, frame: frame, soundingEvent.releaseEvent()) }
+        else { emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(sounding), 0) }
+        sounding = -1; soundingEvent = .init(); soundingOrigin = 0
     }
     /// The pattern starts again from its first note on the next step.
     @inline(__always) private func restartPattern() { stepIndex = 0; lastStep = -1 }
@@ -188,6 +201,41 @@ final class ArpModule: MidiModuleBase {
     @inline(__always) private func take(_ e: AUv3Unit.MIDIEventBytes, playing: Bool, latch: Bool,
                                         _ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int) {
         let p = Int(e.b1)
+        if let u = e.ump {
+            if u.isNoteOn {
+                if !(0..<nativeDownCount).contains(where: { nativeDown[$0].noteAddress == e.noteAddress }), nativeDownCount < nativeDown.count {
+                    nativeDown[nativeDownCount] = e; nativePassing[nativeDownCount] = !playing; nativeDownCount += 1
+                }
+                if playing {
+                    if latch && heldCount > 0 && liveDownCount + nativeDownCount == 1 { heldCount = 0 }
+                    add(e.b1, e.b2, e)
+                } else { emitEvent(out, &n, capacity: capacity, frame: frame, e) }
+            } else if u.isNoteOff {
+                if let i = (0..<nativeDownCount).first(where: { nativeDown[$0].noteAddress == e.noteAddress }) {
+                    if nativePassing[i] { emitEvent(out, &n, capacity: capacity, frame: frame, e) }
+                    for k in i..<(nativeDownCount - 1) { nativeDown[k] = nativeDown[k + 1]; nativePassing[k] = nativePassing[k + 1] }
+                    nativeDownCount -= 1
+                }
+                if !latch || e.port == MidiTrackPlayer.regionPort { remove(e.b1, e) }
+            } else if u.isNoteAddressed && playing {
+                if sounding >= 0 && soundingOrigin == e.noteAddress.packed { emitEvent(out, &n, capacity: capacity, frame: frame, e.remappedPitch(UInt8(sounding))) }
+            } else {
+                emitEvent(out, &n, capacity: capacity, frame: frame, e)
+                if u.kind == 0xB0 && (u.index == 120 || u.index == 123) {
+                    var i = 0
+                    while i < nativeDownCount {
+                        let v = nativeDown[i]
+                        if v.port == e.port && v.group == e.group && v.b0 & 15 == e.b0 & 15 {
+                            remove(v.b1, v)
+                            for k in i..<(nativeDownCount - 1) { nativeDown[k] = nativeDown[k + 1]; nativePassing[k] = nativePassing[k + 1] }
+                            nativeDownCount -= 1
+                        } else { i += 1 }
+                    }
+                }
+            }
+            if heldCount == 0 { release(out, &n, capacity: capacity, frame: frame); restartPattern() }
+            return
+        }
         if isNoteOn(e) {
             if !liveDown[p] { liveDown[p] = true; liveDownCount += 1 }
             keyVel[p] = e.b2
@@ -196,15 +244,15 @@ final class ArpModule: MidiModuleBase {
                 add(e.b1, e.b2)
                 fromRegion[p] = e.port == MidiTrackPlayer.regionPort
             } else {
-                emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)
+                emitEvent(out, &n, capacity: capacity, frame: frame, e)
                 passing[p] = true
             }
         } else if isNoteOff(e) {
             if liveDown[p] { liveDown[p] = false; liveDownCount -= 1 }
-            if passing[p] { emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2); passing[p] = false }
+            if passing[p] { emitEvent(out, &n, capacity: capacity, frame: frame, e); passing[p] = false }
             if !latch || fromRegion[p] || e.port == MidiTrackPlayer.regionPort { remove(e.b1) }
         } else {
-            emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)
+            emitEvent(out, &n, capacity: capacity, frame: frame, e)
             if e.b0 & 0xF0 == 0xB0 && (e.b1 == 120 || e.b1 == 123) {           // all sound / all notes off
                 heldCount = 0
                 for i in 0..<128 { liveDown[i] = false; passing[i] = false }
@@ -232,6 +280,11 @@ final class ArpModule: MidiModuleBase {
                 // Play: plain notes still sounding end, and keys still held become the ARP's chord.
                 for p in 0..<128 where passing[p] { emit(output, &n, capacity: capacity, frame: 0, 0x80, UInt8(p), 0); passing[p] = false }
                 for p in 0..<128 where liveDown[p] { add(UInt8(p), keyVel[p]); fromRegion[p] = false }
+                for i in 0..<nativeDownCount {
+                    let e = nativeDown[i]
+                    if nativePassing[i] { emitEvent(output, &n, capacity: capacity, frame: 0, e.releaseEvent()); nativePassing[i] = false }
+                    add(e.b1, e.b2, e)
+                }
             }
         }
         wasPlaying = playing
@@ -267,7 +320,12 @@ final class ArpModule: MidiModuleBase {
                     let octave = k / heldCount, slot = k % heldCount
                     let pitch = Int(mode == ArpModule.asPlayedMode ? held[slot] : sorted[slot]) + octave * 12
                     if pitch <= 127 {
-                        emit(output, &n, capacity: capacity, frame: f, 0x90, UInt8(pitch), heldVel[min(slot, heldCount - 1)])
+                        let index = mode == ArpModule.asPlayedMode ? slot : sortedSlots[slot]
+                        let event = nativeHeld[index]
+                        if event.ump != nil {
+                            soundingEvent = event.remappedPitch(UInt8(pitch)); soundingOrigin = event.noteAddress.packed
+                            emitEvent(output, &n, capacity: capacity, frame: f, soundingEvent)
+                        } else { emit(output, &n, capacity: capacity, frame: f, 0x90, UInt8(pitch), heldVel[min(slot, heldCount - 1)]) }
                         sounding = pitch
                         soundingOffFrame = absFrame + Int64(f) + gateFrames
                     }
@@ -315,6 +373,9 @@ final class ChordModule: MidiModuleBase {
     /// Which chord pitches each played key is sounding (so the right notes get released): 5 per key, flat.
     private var table = [UInt8](repeating: 0, count: 128 * 5)
     private var counts = [UInt8](repeating: 0, count: 128)
+    private let nativeChord = MIDIActiveTable(capacity: MIDIActiveTable.liveCapacity)
+    private var nativePitches = [UInt8](repeating: 0, count: MIDIActiveTable.liveCapacity * 5)
+    override func reset() { nativeChord.clear(); for i in counts.indices { counts[i] = 0 } }
     var scaleMask: UInt16 = 0
 
     override func render(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
@@ -326,6 +387,24 @@ final class ChordModule: MidiModuleBase {
         for i in 0..<inputCount {
             let e = input[i]
             let f = Int(e.sampleOffset)
+            if let u = e.ump {
+                if u.isNoteOn {
+                    guard let slot = nativeChord.acquire(e.noteAddress.packed) else { continue }
+                    var c = 0
+                    for k in shape.indices {
+                        guard c < 5, let pitch = ChordModule.pitch(k, of: shape, root: Int(e.b1), voicing: voicing, mask: inKey ? scaleMask : 0) else { continue }
+                        nativePitches[slot * 5 + c] = UInt8(pitch); c += 1
+                        emitEvent(output, &n, capacity: capacity, frame: f, e.remappedPitch(UInt8(pitch)))
+                    }
+                    nativeChord.entries[slot].count = UInt16(c)
+                } else if u.isNoteAddressed {
+                    if let slot = nativeChord.find(e.noteAddress.packed) {
+                        for k in 0..<Int(nativeChord.entries[slot].count) { emitEvent(output, &n, capacity: capacity, frame: f, e.remappedPitch(nativePitches[slot * 5 + k])) }
+                        if u.isNoteOff { nativeChord.remove(slot) }
+                    }
+                } else { emitEvent(output, &n, capacity: capacity, frame: f, e) }
+                continue
+            }
             if isNoteOn(e) {
                 let root = Int(e.b1)
                 var c = 0
@@ -339,7 +418,7 @@ final class ChordModule: MidiModuleBase {
                 let root = Int(e.b1)
                 for k in 0..<Int(counts[root]) { emit(output, &n, capacity: capacity, frame: f, 0x80, table[root * 5 + k], 0) }
                 counts[root] = 0
-            } else { emit(output, &n, capacity: capacity, frame: f, e.b0, e.b1, e.b2) }
+            } else { emitEvent(output, &n, capacity: capacity, frame: f, e) }
         }
         return n
     }
@@ -374,7 +453,7 @@ final class ControlModule: MidiModuleBase {
     override func render(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
                          output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
         var n = 0
-        for i in 0..<inputCount { let e = input[i]; emit(output, &n, capacity: capacity, frame: Int(e.sampleOffset), e.b0, e.b1, e.b2) }
+        for i in 0..<inputCount { let e = input[i]; emitEvent(output, &n, capacity: capacity, frame: Int(e.sampleOffset), e) }
         // A CC every 64 samples at most: plenty for a modulator, kind to the receiver.
         var f = untilNextCC
         while f < frames {
@@ -400,7 +479,7 @@ final class RepeatModule: MidiModuleBase {
         parameters: [.steps("repeat.rate", label: "RATE", names: ["1/32", "1/16", "1/16T", "1/8", "1/8T", "1/4"], defaultIndex: 1),
                      .num("repeat.count", "REPEATS", 1, 16, 4), .pct("repeat.decay", "DECAY", 30)],
         make: { RepeatModule(descriptor: RepeatModule.descriptor) })
-    private struct Pending { var pitch: UInt8 = 0; var vel: UInt8 = 0; var frame: Int64 = 0; var left = 0; var active = false }
+    private struct Pending { var pitch: UInt8 = 0; var vel: UInt8 = 0; var frame: Int64 = 0; var left = 0; var active = false; var event = AUv3Unit.MIDIEventBytes() }
     private var pending = [Pending](repeating: Pending(), count: 64)
     private var absFrame: Int64 = 0
     static let divisions: [Double] = [0.125, 0.25, 1.0 / 6, 0.5, 1.0 / 3, 1]
@@ -420,9 +499,9 @@ final class RepeatModule: MidiModuleBase {
         let noteLen = max(16, stepFrames / 2)
         for i in 0..<inputCount {
             let e = input[i]
-            emit(output, &n, capacity: capacity, frame: Int(e.sampleOffset), e.b0, e.b1, e.b2)
+            emitEvent(output, &n, capacity: capacity, frame: Int(e.sampleOffset), e)
             if isNoteOn(e), let slot = pending.firstIndex(where: { !$0.active }) {
-                pending[slot] = Pending(pitch: e.b1, vel: e.b2, frame: absFrame + Int64(e.sampleOffset) + stepFrames, left: step(I.repeats), active: true)
+                pending[slot] = Pending(pitch: e.b1, vel: e.b2, frame: absFrame + Int64(e.sampleOffset) + stepFrames, left: step(I.repeats), active: true, event: e)
             }
         }
         let decay = p(I.decay)
@@ -430,9 +509,16 @@ final class RepeatModule: MidiModuleBase {
             while pending[s].active && pending[s].frame < absFrame + Int64(frames) {
                 let f = Int(max(0, pending[s].frame - absFrame))
                 let v = pending[s].vel
-                emit(output, &n, capacity: capacity, frame: f, 0x90, pending[s].pitch, max(1, v))
-                emit(output, &n, capacity: capacity, frame: min(frames - 1, f + Int(noteLen)), 0x80, pending[s].pitch, 0)
-                pending[s].vel = RepeatModule.decayed(v, decay: decay)
+                if let u = pending[s].event.nativeVoice, pending[s].event.ump != nil {
+                    let event = pending[s].event
+                    emitEvent(output, &n, capacity: capacity, frame: f, event)
+                    emitEvent(output, &n, capacity: capacity, frame: min(frames - 1, f + Int(noteLen)), event.releaseEvent())
+                    pending[s].event.ump = u.withVelocity(UInt16(Double(u.velocity16) * Double(1 - decay / 200)))
+                } else {
+                    emit(output, &n, capacity: capacity, frame: f, 0x90, pending[s].pitch, max(1, v))
+                    emit(output, &n, capacity: capacity, frame: min(frames - 1, f + Int(noteLen)), 0x80, pending[s].pitch, 0)
+                    pending[s].vel = RepeatModule.decayed(v, decay: decay)
+                }
                 pending[s].left -= 1
                 pending[s].frame += stepFrames
                 if pending[s].left <= 0 { pending[s].active = false }
@@ -457,19 +543,24 @@ final class GrooveModule: MidiModuleBase {
         make: { GrooveModule(descriptor: GrooveModule.descriptor) })
     private var map = [Int16](repeating: -1, count: 128)     // played pitch → sounded pitch (or -1 = dropped)
     private var push = [Int64](repeating: 0, count: 128)     // played pitch → how late its start went out
-    private struct Late { var at: Int64 = 0; var b0: UInt8 = 0; var b1: UInt8 = 0; var b2: UInt8 = 0 }
+    private let nativeMap = MIDIActiveTable(capacity: MIDIActiveTable.liveCapacity)
+    private struct Late { var at: Int64 = 0; var event = AUv3Unit.MIDIEventBytes() }
     private static let queueSize = 256
     private var late = [Late](repeating: Late(), count: GrooveModule.queueSize)
     private var lateCount = 0
     private var absFrame: Int64 = 0
     private var rng = AudioRandom()
-    override func reset() { lateCount = 0; for i in map.indices { map[i] = -1 } }
+    override func reset() { lateCount = 0; nativeMap.clear(); for i in map.indices { map[i] = -1 } }
     /// Holds an event until `at` (frames on this module's clock); when the queue is full it goes out now.
-    private func hold(_ at: Int64, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8, now: Int, _ output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, _ capacity: Int, _ frames: Int) {
-        if at < absFrame + Int64(frames) { emit(output, &n, capacity: capacity, frame: Int(at - absFrame), b0, b1, b2); return }
-        guard lateCount < GrooveModule.queueSize else { emit(output, &n, capacity: capacity, frame: now, b0, b1, b2); return }
-        late[lateCount] = Late(at: at, b0: b0, b1: b1, b2: b2)
+    private func holdEvent(_ at: Int64, _ event: AUv3Unit.MIDIEventBytes, now: Int, _ output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, _ capacity: Int, _ frames: Int) {
+        if at < absFrame + Int64(frames) { emitEvent(output, &n, capacity: capacity, frame: Int(at - absFrame), event); return }
+        guard lateCount < GrooveModule.queueSize else { emitEvent(output, &n, capacity: capacity, frame: now, event); return }
+        late[lateCount] = Late(at: at, event: event)
         lateCount += 1
+    }
+    private func hold(_ at: Int64, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8, now: Int, _ output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, _ capacity: Int, _ frames: Int) {
+        var e = AUv3Unit.MIDIEventBytes(); e.length = 3; e.b0 = b0; e.b1 = b1; e.b2 = b2
+        holdEvent(at, e, now: now, output, &n, capacity, frames)
     }
     override func render(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
                          output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
@@ -480,7 +571,7 @@ final class GrooveModule: MidiModuleBase {
         while k < lateCount {
             if late[k].at < end {
                 let e = late[k]
-                emit(output, &n, capacity: capacity, frame: Int(max(0, e.at - absFrame)), e.b0, e.b1, e.b2)
+                emitEvent(output, &n, capacity: capacity, frame: Int(max(0, e.at - absFrame)), e.event)
                 lateCount -= 1
                 late[k] = late[lateCount]
             } else { k += 1 }
@@ -490,6 +581,27 @@ final class GrooveModule: MidiModuleBase {
             let e = input[i]
             let f = Int(e.sampleOffset)
             let at = absFrame + Int64(f)
+            if let u = e.ump {
+                if u.isNoteOn {
+                    guard let slot = nativeMap.acquire(e.noteAddress.packed) else { continue }
+                    if Float.random(in: 0..<100, using: &rng) >= p(I.chance) { nativeMap.entries[slot].mapped = -1; continue }
+                    let d = jitter > 0 ? Int64.random(in: 0...jitter, using: &rng) : 0
+                    let delta = Double(Float.random(in: -1...1, using: &rng) * p(I.velocity) / 100) * 32768
+                    let shift = step(I.pitch) > 0 ? Int.random(in: -step(I.pitch)...step(I.pitch), using: &rng) : 0
+                    let pitch = UInt8(clamping: max(0, min(127, Int(e.b1) + shift)))
+                    nativeMap.entries[slot].mapped = Int16(pitch); nativeMap.entries[slot].start = Double(d)
+                    var event = e.remappedPitch(pitch)
+                    if let native = event.nativeVoice { event.ump = native.withVelocity(UInt16(clamping: Int(Double(u.velocity16) + delta))) }
+                    holdEvent(at + d, event, now: f, output, &n, capacity, frames)
+                } else if u.isNoteAddressed {
+                    if let slot = nativeMap.find(e.noteAddress.packed) {
+                        let pitch = nativeMap.entries[slot].mapped
+                        if pitch >= 0 { holdEvent(at + Int64(nativeMap.entries[slot].start), e.remappedPitch(UInt8(pitch)), now: f, output, &n, capacity, frames) }
+                        if u.isNoteOff { nativeMap.remove(slot) }
+                    }
+                } else { emitEvent(output, &n, capacity: capacity, frame: f, e) }
+                continue
+            }
             if isNoteOn(e) {
                 if Float.random(in: 0..<100, using: &rng) >= p(I.chance) { map[Int(e.b1)] = -1; continue }
                 let d = jitter > 0 ? Int64.random(in: 0...jitter, using: &rng) : 0
@@ -502,7 +614,7 @@ final class GrooveModule: MidiModuleBase {
             } else if isNoteOff(e) {
                 let m = map[Int(e.b1)]
                 if m >= 0 { hold(at + push[Int(e.b1)], 0x80 | (e.b0 & 0x0F), UInt8(m), 0, now: f, output, &n, capacity, frames); map[Int(e.b1)] = -1 }
-            } else { emit(output, &n, capacity: capacity, frame: f, e.b0, e.b1, e.b2) }
+            } else { emitEvent(output, &n, capacity: capacity, frame: f, e) }
         }
         absFrame = end
         return n
@@ -523,6 +635,8 @@ final class KeymapModule: MidiModuleBase {
                      .toggle("keymap.follow", label: "PROJECT KEY", defaultOn: true)],
         make: { KeymapModule(descriptor: KeymapModule.descriptor) })
     private var map = [Int16](repeating: -1, count: 128)
+    private let nativeMap = MIDIActiveTable(capacity: MIDIActiveTable.liveCapacity)
+    override func reset() { nativeMap.clear(); for i in map.indices { map[i] = -1 } }
     private var mask: UInt16 = 0
     /// Where a played key lands: moved by `shift` semitones, then snapped into `snap` (0 = no snap).
     /// The engine and the face's keyboard both use it.
@@ -540,6 +654,18 @@ final class KeymapModule: MidiModuleBase {
         for i in 0..<inputCount {
             let e = input[i]
             let f = Int(e.sampleOffset)
+            if let u = e.ump {
+                if u.isNoteOn {
+                    let pitch = KeymapModule.mapped(Int(e.b1), shift: shift, snap: on(I.snap) ? mask : 0)
+                    if let slot = nativeMap.acquire(e.noteAddress.packed) { nativeMap.entries[slot].mapped = Int16(pitch); emitEvent(output, &n, capacity: capacity, frame: f, e.remappedPitch(UInt8(pitch))) }
+                } else if u.isNoteAddressed {
+                    if let slot = nativeMap.find(e.noteAddress.packed) {
+                        emitEvent(output, &n, capacity: capacity, frame: f, e.remappedPitch(UInt8(nativeMap.entries[slot].mapped)))
+                        if u.isNoteOff { nativeMap.remove(slot) }
+                    }
+                } else { emitEvent(output, &n, capacity: capacity, frame: f, e) }
+                continue
+            }
             if isNoteOn(e) {
                 let pitch = KeymapModule.mapped(Int(e.b1), shift: shift, snap: on(I.snap) ? mask : 0)
                 map[Int(e.b1)] = Int16(pitch)
@@ -547,7 +673,7 @@ final class KeymapModule: MidiModuleBase {
             } else if isNoteOff(e) {
                 let m = map[Int(e.b1)]
                 emit(output, &n, capacity: capacity, frame: f, 0x80, UInt8(m >= 0 ? m : Int16(e.b1)), 0); map[Int(e.b1)] = -1
-            } else { emit(output, &n, capacity: capacity, frame: f, e.b0, e.b1, e.b2) }
+            } else { emitEvent(output, &n, capacity: capacity, frame: f, e) }
         }
         return n
     }
@@ -576,10 +702,21 @@ final class VelocityModule: MidiModuleBase {
         var n = 0
         for i in 0..<inputCount {
             let e = input[i]
-            if isNoteOn(e) {
+            if let u = e.ump, u.isNoteOn {
+                var event = e
+                if p(I.scale) != 100 || p(I.offset) != 0 || p(I.curve) != 0 || step(I.min) != 1 || step(I.max) != 127 {
+                    let curve = Double(p(I.curve)), v = e.velocityUnit
+                    let shaped = pow(v, curve >= 0 ? 1 / (1 + curve * 3) : 1 - curve * 3)
+                    let lower = Double(step(I.min) == 1 ? 0 : step(I.min)) / 127
+                    let upper = Double(step(I.max)) / 127
+                    let mapped = max(lower, min(upper, shaped * Double(p(I.scale)) / 100 + Double(p(I.offset)) / 127))
+                    event.ump = (e.nativeVoice ?? u).withVelocity(UInt16(clamping: Int((mapped * 65535).rounded())))
+                }
+                emitEvent(output, &n, capacity: capacity, frame: Int(e.sampleOffset), event)
+            } else if isNoteOn(e) {
                 let out = VelocityModule.mapped(Int(e.b2), scale: p(I.scale), offset: p(I.offset), curve: p(I.curve), min: step(I.min), max: step(I.max))
                 emit(output, &n, capacity: capacity, frame: Int(e.sampleOffset), e.b0, e.b1, out)
-            } else { emit(output, &n, capacity: capacity, frame: Int(e.sampleOffset), e.b0, e.b1, e.b2) }
+            } else { emitEvent(output, &n, capacity: capacity, frame: Int(e.sampleOffset), e) }
         }
         return n
     }
@@ -623,9 +760,14 @@ final class RemapModule: MidiModuleBase {
         for i in 0..<inputCount {
             let e = input[i]
             let f = Int(e.sampleOffset)
-            guard let v = sourceValue(e) else { emit(output, &n, capacity: capacity, frame: f, e.b0, e.b1, e.b2); continue }
-            if on(I.thru) { emit(output, &n, capacity: capacity, frame: f, e.b0, e.b1, e.b2) }
-            emit(output, &n, capacity: capacity, frame: f, 0xB0 | (e.b0 & 0x0F), out, RemapModule.mapped(v, add: p(I.add), scale: p(I.scale)))
+            guard let v = sourceValue(e) else { emitEvent(output, &n, capacity: capacity, frame: f, e); continue }
+            if on(I.thru) { emitEvent(output, &n, capacity: capacity, frame: f, e) }
+            if let u = e.ump, let original = e.nativeVoice {
+                let mapped = max(0, min(1, (Double(original.controller32) / Double(UInt32.max) + Double(p(I.add)) / 127) * Double(p(I.scale)) / 100))
+                if let voice = UMPVoice(word0: 0x40B00000 | UInt32(u.group) << 24 | UInt32(u.channel) << 16 | UInt32(out) << 8, word1: UInt32((mapped * Double(UInt32.max)).rounded())) {
+                    emitEvent(output, &n, capacity: capacity, frame: f, .init(ump: voice, sampleOffset: e.sampleOffset, port: e.port))
+                }
+            } else { emit(output, &n, capacity: capacity, frame: f, 0xB0 | (e.b0 & 0x0F), out, RemapModule.mapped(v, add: p(I.add), scale: p(I.scale))) }
         }
         return n
     }
