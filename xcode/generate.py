@@ -68,7 +68,7 @@ def main():
     for folder, dirs, files in os.walk(PACKAGE_DIR):
         rel = os.path.relpath(folder, PACKAGE_DIR)
         if rel == ".":
-            dirs[:] = [d for d in dirs if d != "Vendor"]  # compiled as a separate Swift package
+            dirs[:] = [d for d in dirs if d != "Vendor"]  # archived third-party source; not part of the app
         if rel == "Resources" or rel.startswith("Resources" + os.sep):
             continue
         if rel != "." and any(part.startswith(".") for part in rel.split(os.sep)):
