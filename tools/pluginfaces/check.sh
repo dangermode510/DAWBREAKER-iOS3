@@ -1,6 +1,6 @@
 #!/bin/sh
 # The approved plug-in faces (Resources/PluginFaces, Model/PluginFaceBridge.swift, UI/PluginWebFace.swift):
-#   1. the approved files are byte for byte the approved set (approved.sha256);
+#   1. the original or reviewed revised approved sets are byte for byte (pinned SHA-256 manifests);
 #   2. the app's list of faces is the approved page's list, less CONSOLE E (it keeps its hardware plate);
 #   3. the bridge: the 32 kHz feed, the base64 samples, binding controls to parameters, the page;
 #   4. the side by side (faces rebuilt since approval, dbface_rebuilt.js REBUILT, are new designs and named, not compared): every face drawn as the approved page draws it and by the app's host from
@@ -18,7 +18,7 @@ trap 'rm -rf "$work"' EXIT
 fail=0
 
 # 1
-if (cd "$faces" && sha256sum -c --quiet "$here/approved.sha256"); then echo "approved files: unchanged"; else echo "FAIL: an approved face file was changed"; fail=1; fi
+python3 "$here/check_manifest.py" "$faces" || fail=1
 
 # 2
 node "$here/names.js" "$faces" | grep -vx "CONSOLE E" | sort > "$work/approved.txt"
@@ -46,7 +46,7 @@ grep -q 'd.face = { InstrumentFaces.consoleEChannel($0) }' "$app/Stock/ConsoleE/
 # 3
 cp "$here/bridge_main.swift" "$work/main.swift"
 "$swiftc" -swift-version 5 "$app/Catalog/ParameterMap.swift" "$here/bridge_stubs.swift" "$app/Model/PluginFaceBridge.swift" \
-    "$work/main.swift" -o "$work/bridge" 2>&1 | grep -E 'error' && fail=1
+    "$work/main.swift" -o "$work/bridge" > "$work/bridge.log" 2>&1 || { cat "$work/bridge.log"; exit 1; }
 "$work/bridge" || fail=1
 # What FRACTURE, PULSE and TIMEBOMB's faces draw, saved in the plug-ins' extras and read back
 # (Model/PluginFaceExtras.swift with the kit sources, as tools/timebomb/check.sh compiles them).
@@ -59,7 +59,7 @@ cp "$here/extras_main.swift" "$work/extras/main.swift"
     "$app/Model/PluginFaceExtras.swift" "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/extras/paramdisplay.swift" \
     "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PitchCorrection.swift" \
     "$work/extras/Scales.swift" "$app/Engine/VectorOps.swift" "$app"/Engine/Kit/*.swift "$app/Engine/NoteName.swift" "$app/Engine/ImmersiveLoudnessMeter.swift" \
-    "$app/Tests/KitSelfTest.swift" 2>&1 | grep -E 'error' && fail=1
+    "$app/Tests/KitSelfTest.swift" > "$work/extras.log" 2>&1 || { cat "$work/extras.log"; exit 1; }
 "$work/extras/check" || fail=1
 
 # 4
@@ -73,7 +73,28 @@ if [ "${PLUGINFACES_PIXELS:-1}" != 0 ]; then
          if (v > lim || /ERROR/) { print "FAIL: " $0; bad=1 } }
          END { exit bad }' "$work/diff.txt" || fail=1
     tail -1 "$work/diff.txt"
-    NODE_PATH=${NODE_PATH:-$(npm root -g)} node "$here/behave.js" "$faces" || fail=1
+    # The retired legacy PRISM canvas remains a strict opt-in diagnostic; production
+    # PRISM opens the dedicated native face. Verify that route before selecting coverage.
+    if [ "${PLUGINFACES_LEGACY_PRISM:-0}" = 1 ]; then
+        NODE_PATH=${NODE_PATH:-$(npm root -g)} node "$here/behave.js" "$faces" || fail=1
+    else
+        grep -qF 'PrismEQStock.descriptor,' "$app/Stock/StockPlugins.swift" &&
+            grep -qF 'make: { PrismEQInstance() }' "$app/Stock/PrismEQStock.swift" &&
+            grep -qF 'AnyView(NativePrismFace(instance: self))' "$app/Stock/PrismEQStock.swift" &&
+            ! grep -rqE 'danger[.]prismeq|"PRISM EQ"' "$app/Stock/Kit" --include='*.swift' || {
+                echo 'FAIL: Native-only PRISM routing changed; legacy web test could not be excluded'; fail=1;
+            }
+        if PLUGINFACES_SHIPPED_NAMES=$(python3 "$here/routes.py" "$app"); then
+            export PLUGINFACES_SHIPPED_NAMES
+            NODE_PATH=${NODE_PATH:-$(npm root -g)} node "$here/behave.js" "$faces" --shipped-web || fail=1
+        else
+            echo "FAIL: couldn't verify the current native and web face routes"; fail=1
+        fi
+        sh "$here/../nativefaces/check.sh" "${DAW_SWIFTC:-$swiftc}" || fail=1
+        sh "$here/../native-midi-faces/check.sh" || fail=1
+        sh "$here/../prism/check.sh" "${DAW_SWIFTC:-$swiftc}" || fail=1
+        python3 "$here/../prismcontrols/check.py" || fail=1
+    fi
 fi
 
 [ "$fail" = 0 ] && echo "pluginfaces: passed" || { echo "pluginfaces: FAILED"; exit 1; }

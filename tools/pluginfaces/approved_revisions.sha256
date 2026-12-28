@@ -1,0 +1,13 @@
+# Exact historically reviewed revisions; the original manifest remains immutable.
+# Owner-authored stereo L/R meter pairing: cbe194b2bff7980d4b1b7f0e74c6947310f44782
+7d38c0cc055f0d55a7c344d06d7767867bda378c1080e3a3f92b9ae52db44fa4  dbface_f3.js
+# Owner-requested window scaling: d6161e988293cd2420125a4b0be31ff18e1b774e
+12ed5a3b2308431dd0b2f555638aaa9137abe0ccb9c77ef42cf6bc9ca03c7e4f  dbface_sp.js
+# Key/scale HUD reservation: 37d0394fb99d79b2e63db2393c5223f095b16021
+c470ef6710d2b8a14ac4636762b72eda42c8ee38f964572cb820405f4442ed1f  dbface_f4.js
+# Title branding removal and Downshift HUD: 2b61841dd0b0c460c3557422fc4278353b718147
+82b0f4be3aa51cc3f196dde7dfb73900a6084399a1c9b7d8a6ac47a3fdee19c3  dbface_f6.js
+# PRISM dynamic/spectral graph and Instances: 1c9feec3839d4d08bc9c2747486ce0ecff697753
+398466e83ce6bc8f126e8ffe7646510f5d5219a6e6e0b5731167853435603fd6  dbface_f7.js
+# Audit: FRACTURE pointer finite/bounded step mapping and contiguous stroke; approved artwork unchanged.
+aa5bd32278416608a37fdaacf5bc0980f4d4ca66f9af0bf9b42fab94e683185c  dbface_f8.js
