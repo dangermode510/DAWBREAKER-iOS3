@@ -1,0 +1,20 @@
+name: Resonance voice tail regression
+on:
+  pull_request:
+    paths:
+      - 'DAWBREAKER.swiftpm/Engine/Kit/ResonanceDSP.swift'
+      - 'tools/resonance/**'
+      - '.github/workflows/resonance-tail-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  resonance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - run: bash tools/resonance/check.sh
