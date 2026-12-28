@@ -663,6 +663,8 @@ struct PitchLineShifter {
     private var head = PeriodHead()
     /// Low-pass the input under the folding point of the read speed (see above).
     var bandLimited = false
+    /// Manual FORMANT sweeps use bounded splices and a guard for a moving ratio.
+    var smoothMovingPitch = false
     private var guardL = ShifterGuard(), guardR = ShifterGuard()
     private var guardCoef = ShifterGuard.Coefficients()
     private var guardCountdown = 0
@@ -719,7 +721,7 @@ struct PitchLineShifter {
         }
         // Silence: the head goes home (nothing to hear, so no fade needed).
         if abs(l) + abs(r) < 1e-5 { quiet += 1 } else { quiet = 0 }
-        let at = head.step(ratio: ratio, period: period, silent: quiet > 256)
+        let at = head.step(ratio: ratio, period: period, silent: quiet > 256, movingPitch: smoothMovingPitch)
         let oldDominates = at.fading && at.weight > 0.5
         readAge = max(0,Int((oldDominates ? at.from : at.delay).rounded())-1)
         alternateWeight = at.fading ? (oldDominates ? 1 - at.weight : at.weight) : 0
@@ -822,15 +824,18 @@ struct PeriodHead {
 
     /// One sample on, after the line took the new sample: where to read, and while a splice
     /// fades, where the old head reads and its weight.
-    @inline(__always) mutating func step(ratio: Float, period: Float, silent: Bool) -> (delay: Float, from: Float, weight: Float, fading: Bool) {
+    @inline(__always) mutating func step(ratio: Float, period: Float, silent: Bool, movingPitch: Bool = false) -> (delay: Float, from: Float, weight: Float, fading: Bool) {
         if silent && fadeLeft == 0 { delay = Float(baseDelay) }
         delay += 1 - ratio
         if fadeLeft > 0 { fromDelay += 1 - ratio }
         let p = period > 8 ? min(period, maxPeriod) : fallbackPeriod
-        let fade = max(16, Int(min(p * fadePeriods, fadeLongest)))
+        let normalFade = min(p * fadePeriods, fadeLongest)
+        // A splice must finish before the next period crossing. For manual pitch
+        // sweeps leave additional room at the read head for the ratio to rise.
+        let fade = max(16, Int(movingPitch ? min(normalFade, p * 0.65 / max(1, abs(ratio - 1))) : normalFade))
         // Shifting up, the head closes on the input: it jumps early enough that the head fading
         // out never passes the resting point (it would read sound not yet written).
-        let base = Float(baseDelay) + Float(fade) * max(0, ratio - 1)
+        let base = Float(baseDelay) + Float(fade) * max(0, ratio - 1) + (movingPitch ? Float(fade) * 0.3 : 0)
         if fadeLeft == 0 && (delay < base || delay > base + p) {
             // Jump by whole periods into the band [base, base + period].
             fromDelay = delay

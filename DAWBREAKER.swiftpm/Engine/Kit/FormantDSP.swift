@@ -148,7 +148,7 @@ final class VocalFormantDSP: KitEffectDSP {
     private var voicing: Float = 0, voicingCoef: Float = 0.4
     private var stage: Float = 0, stageTarget: Float = 0
     // Sample-rate state.
-    private var glide: Float = 0.01, stageGlide: Float = 0.001
+    private var glide: Float = 0.01, stageGlide: Float = 0.001, pitchGlide: Float = 0.002
     private var wet: Float = 1, drive: Float = 0, gain: Float = 1
     private var peakIn: Float = 0, peakOut: Float = 0
     /// The first block after a reset starts at the settings (no glide from the defaults).
@@ -194,10 +194,14 @@ final class VocalFormantDSP: KitEffectDSP {
         voiceInput.prepare(sampleRate: sampleRate)
         holdFrames = Int(0.04 * sampleRate)
         shifter.prepare(sampleRate: sampleRate)
+        shifter.smoothMovingPitch = true
         hopCoef = Float(1 - exp(-Double(hop) / (0.02 * sampleRate)))
         voicingCoef = Float(1 - exp(-Double(hop) / (0.01 * sampleRate)))
         glide = Float(1 - exp(-1 / (ControlGlide.seconds * sampleRate)))
         stageGlide = Float(1 - exp(-1 / (0.02 * sampleRate)))
+        // A continuously moving read head must not step into unwritten samples even
+        // during a large manual pitch change. Other controls keep their normal glide.
+        pitchGlide = Float(1 - exp(-1 / (0.012 * sampleRate)))
         prepared = true
         reset()
     }
@@ -279,7 +283,7 @@ final class VocalFormantDSP: KitEffectDSP {
                     } else { robotCorrection = 0; robotRatio = 1 }
                 }
                 let desiredRatio = baseRatio * (robot ? robotRatio : 1)
-                pitchRatio += (desiredRatio - pitchRatio) * glide
+                pitchRatio += (desiredRatio - pitchRatio) * pitchGlide
                 if abs(pitchRatio - desiredRatio) < 1e-5 { pitchRatio = desiredRatio }
                 shifter.ratio = pitchRatio
                 let period = heldHz > 0 ? Float(sampleRate) / heldHz : 0
