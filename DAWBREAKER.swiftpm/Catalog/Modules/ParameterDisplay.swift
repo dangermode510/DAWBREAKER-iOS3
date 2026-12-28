@@ -448,6 +448,8 @@ enum ParameterDisplay {
             l[ParameterID("pt.\(s).va.phase")] = { _, v, _ in String(format: "%.0f°", v) }
         }
         for b in 1...8 { l[ParameterID("truephase.q\(b)")] = { _, v, _ in String(format: v < 1 ? "Q %.2f" : "Q %.1f", v) } }
+        l["formant.shift"] = semis
+        l["formant.pitch"] = semis
         for b in 1...4 { l[ParameterID("quadpress.ratio\(b)")] = { _, v, _ in ratio(v) } }
         // FINISHER: the band ratios, EXCITER drive; MAX CHARACTER as the release it sets (FinisherSuite.releaseMs);
         // TARGET in LUFS.
