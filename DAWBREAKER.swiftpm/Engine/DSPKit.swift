@@ -1003,15 +1003,45 @@ enum ReverbTiming {
 struct ReverbDucking {
     private(set) var envelope: Float = 0
     private var depth: Float = 0, threshold: Float = 1
+    private var depthTarget: Float = 0, thresholdTarget: Float = 1
+    private var depthStage: Float = 0, thresholdStage: Float = 1
+    private var controlStep: Float = 1
+    private var controlRate: Double = 0
+    private var primed = false
     private var attack: Float = 0, release: Float = 0
-    mutating func configure(depthDB: Float, thresholdDB: Float, releaseMS: Float, sampleRate: Double) {
-        depth = 1 - Float(pow(10, -Double(max(0, depthDB))/20))
-        threshold = Float(pow(10, Double(thresholdDB)/20))
+    mutating func configure(depthDB: Float, thresholdDB: Float, releaseMS: Float, sampleRate: Double, smoothControls: Bool = false) {
+        depthTarget = 1 - Float(pow(10, -Double(max(0, depthDB))/20))
+        thresholdTarget = Float(pow(10, Double(thresholdDB)/20))
+        // The module's 16-frame parameter glide otherwise steps the wet attenuation.
+        // Two short sample-rate poles remove those edges, without slowing the sidechain
+        // envelope itself or changing a settled setting's physical dB response.
+        if smoothControls && sampleRate != controlRate {
+            controlStep = Float(1 - exp(-1 / (0.0004 * sampleRate)))
+            controlRate = sampleRate
+        }
+        if !primed || !smoothControls {
+            depth = depthTarget; depthStage = depthTarget
+            threshold = thresholdTarget; thresholdStage = thresholdTarget
+            primed = true
+        }
         attack = Float(exp(-1 / (0.005 * sampleRate)))
         release = Float(exp(-1 / (max(0.01, Double(releaseMS)/1000) * sampleRate)))
     }
-    mutating func reset() { envelope = 0 }
+    mutating func reset() { envelope = 0; primed = false }
+    @inline(__always) private static func glide(_ value: Float, toward target: Float, step: Float) -> Float {
+        let error = target - value
+        let next = value + error * step
+        return abs(error) < 1e-7 || next == value ? target : next
+    }
     @inline(__always) mutating func gain(_ l: Float, _ r: Float) -> Float {
+        if depth != depthTarget || depthStage != depthTarget {
+            depthStage = Self.glide(depthStage, toward: depthTarget, step: controlStep)
+            depth = Self.glide(depth, toward: depthStage, step: controlStep)
+        }
+        if threshold != thresholdTarget || thresholdStage != thresholdTarget {
+            thresholdStage = Self.glide(thresholdStage, toward: thresholdTarget, step: controlStep)
+            threshold = Self.glide(threshold, toward: thresholdStage, step: controlStep)
+        }
         let a = max(abs(l), abs(r))
         envelope = a + (a > envelope ? attack : release) * (envelope - a)
         return depth == 0 ? 1 : 1 - depth * min(1, max(0, (envelope - threshold) / threshold))

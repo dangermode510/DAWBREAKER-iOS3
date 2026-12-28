@@ -8,7 +8,12 @@ host = (app / "UI/NativeFaceView.swift").read_text()
 design = (app / "Model/NativeFacePrism.swift").read_text()
 source = (app / "UI/PluginFaceSources.swift").read_text()
 menu = (app / "UI/DAWMenu.swift").read_text()
+stock = (app / "Stock/PrismEQStock.swift").read_text()
 checks = [
+    ("Dedicated native face ADD uses the real first free slot without changing existing bands",
+      'case "ADD":' in source and 'm.addBand(frequency: hz, gain:' in source
+      and 'patch.bands.firstIndex(where: { !$0.used })' in stock
+      and 'update(label: "Add EQ band") { $0.bands[i] = b }' in stock),
     ("App-drawn menu rather than nested system settings", "struct Menu<" in menu and "Menu {" in ui and "UIDeferredMenuElement" not in ui and "if !(engine.design is PrismFace)" in host),
     ("All global and contextual settings use one ID list", all(x in ui for x in ("PrismFace.leadingSettings", "PrismFace.trailingSettings", "PrismFace.bandSettings")) and "func settings(_ hud:" in design),
     ("Dropdown uses true parameter values and undo source", all(x in ui for x in ("PrismFaceSpecs.value", "PluginFaceBinding.choiceNames", "source.faceBegin()", "source.faceSet(spec, spec.clamped", "source.faceEnd()"))),

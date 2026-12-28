@@ -114,6 +114,35 @@ do {
 }
 #endif
 
+// An independent physical-unit check of the exact detector and wet gain used
+// by every module: all 101 settled dB values, at four supported sample rates,
+// with the detector driven from the right channel only. Then automate the
+// gain and verify a continuous waveform reaches unity exactly when disabled.
+for sampleRate in [44_100.0, 48_000.0, 96_000.0, 192_000.0] {
+    var duck = ReverbDucking()
+    duck.configure(depthDB: 0, thresholdDB: -36, releaseMS: 250, sampleRate: sampleRate, smoothControls: true)
+    for _ in 0..<Int(0.05 * sampleRate) { _ = duck.gain(0, 0.5) }
+    var worstDB = 0.0
+    for percent in 0...100 {
+        let db = Double(percent) * 0.24
+        duck.configure(depthDB: Float(db), thresholdDB: -36, releaseMS: 250, sampleRate: sampleRate, smoothControls: true)
+        var g: Float = 1
+        for _ in 0..<Int(0.02 * sampleRate) { g = duck.gain(0, 0.5) }
+        worstDB = max(worstDB, abs(20 * log10(Double(g)) + db))
+    }
+    check(worstDB < 0.001, "duck \(Int(sampleRate)) Hz: 101 exact dB settings, worst \(worstDB) dB")
+    duck.configure(depthDB: 0, thresholdDB: -36, releaseMS: 250, sampleRate: sampleRate, smoothControls: true)
+    var last = Float(pow(10.0, -24.0 / 20)), biggest: Float = 0
+    let goal = last + 0.9 * (1 - last)
+    var arrival = -1
+    for i in 0..<Int(0.02 * sampleRate) {
+        let g = duck.gain(0, 0.5)
+        biggest = max(biggest, abs(g - last)); last = g
+        if arrival < 0 && g >= goal { arrival = i }
+    }
+    check(last == 1 && biggest < 0.026 && arrival >= 0 && arrival < Int(0.004 * sampleRate), "duck \(Int(sampleRate)) Hz: continuous return to exact neutral, largest sample step \(biggest)")
+}
+
 let modules = EffectCatalog.loadable.filter { $0.category == .reverb }
 check(modules.count == 14 && EffectCatalog.all.filter { $0.category == .reverb }.count == 10, "14 loadable, 10 offered stock 500-series reverbs")
 for d in modules {

@@ -267,13 +267,17 @@ struct AudioLoopWindow {
     @inline(__always) func run(at local: Int64, remaining: Int64) -> (source: Int64?, count: Int64) {
         var source = offset + local
         var count = remaining
+        // A pre-file offset in a repeat with a nonnegative anchor is leading silence,
+        // not a wrapped sample. Reversed, explicitly negative anchors still wrap their
+        // own window and preserve the silent portion within that repeat.
+        if source < 0 && anchor >= 0 { return (nil, min(count, source == Int64.min ? Int64.max : -source)) }
         if let period, period > 0 {
             let raw = (source - anchor) % period
             let phase = raw < 0 ? raw + period : raw
             source = anchor + phase
             count = min(count, period - phase)
         }
-        if source < 0 { return (nil, min(count, -source)) }
+        if source < 0 { return (nil, min(count, source == Int64.min ? Int64.max : -source)) }
         if source >= frames { return (nil, count) }
         return (source, min(count, frames - source))
     }
