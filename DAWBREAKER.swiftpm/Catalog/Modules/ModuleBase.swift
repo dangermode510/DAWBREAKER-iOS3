@@ -256,7 +256,6 @@ final class ModuleReverbReturn {
     private let delayWet: Bool
     private var duck = ReverbDucking()
     private var eq = ReverbWetEQ()
-    private var depth: Float = 0
     private let l = ReverbPreDelay(), r = ReverbPreDelay()
     private var tapL = CrossfadeTap(), tapR = CrossfadeTap()
     private var rate: Double = 48_000
@@ -303,8 +302,7 @@ final class ModuleReverbReturn {
             tapL.set(Float(seconds * rate) + 1, sampleRate: rate); tapR.set(Float(seconds * rate) + 1, sampleRate: rate)
             l.use(tapL); r.use(tapR)
         }
-        depth = module.p(duckIndex)
-        duck.configure(depthDB: depth, thresholdDB: module.p(thresholdIndex), releaseMS: module.p(releaseIndex), sampleRate: rate)
+        duck.configure(depthDB: module.p(duckIndex), thresholdDB: module.p(thresholdIndex), releaseMS: module.p(releaseIndex), sampleRate: rate, smoothControls: true)
         eq.configure(low: lowIndex.map { Double(module.p($0)) }, high: highIndex.map { Double(module.p($0)) }, rate: rate)
     }
     @inline(__always) func preDelaySamples(free: Float) -> Float { division == 0 ? free : Float(seconds * rate) }
@@ -319,7 +317,7 @@ final class ModuleReverbReturn {
         // Neutral defaults intentionally skip the filters and multiplication: legacy bit parity.
         (a,b) = eq.wet(a,b)
         let g = duck.gain(dryL, dryR)
-        if depth > 0 { a *= g; b *= g }
+        if g != 1 { a *= g; b *= g }
         return (a, b)
     }
 }
