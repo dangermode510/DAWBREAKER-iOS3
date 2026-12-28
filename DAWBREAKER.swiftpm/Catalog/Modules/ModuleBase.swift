@@ -233,7 +233,7 @@ final class ReverbPreDelay {
     }
 }
 
-extension DAWCrossfadeTap {
+extension CrossfadeTap {
     /// Same interpolation and fade law as the regular DelayLine tap.
     @inline(__always) mutating func read(_ line: ReverbPreDelay, sampleRate: Double) -> Float {
         guard mix < 1 else { return line.read(delay) }
