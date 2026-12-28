@@ -52,43 +52,126 @@ enum NitrousHarmony {
         return pitch(slot) + shift
     }
 
-    /// In Key mode choose a scale-third triad from the selected degree. Explicit types are
-    /// exact (borrowed tones are intentional), including diminished seventh and sus4.
+    /// In Key mode every generated tone remains in the project scale, including pads.
+    static func scalePitch(_ pitch: Int, tonic: Int, degrees: [Int], preferLower: Bool = false) -> Int {
+        let scale = degrees.isEmpty ? [0, 2, 4, 5, 7, 9, 11] : degrees
+        for distance in 0..<12 {
+            let candidates = preferLower ? [pitch - distance, pitch + distance] : [pitch + distance, pitch - distance]
+            for candidate in candidates {
+                if scale.contains(((candidate - tonic) % 12 + 12) % 12) { return candidate }
+            }
+        }
+        return pitch
+    }
+
     static func chord(root: Int, quality: Quality?, extensions: Set<Extension>,
                       keyMode: Bool, tonic: Int, degrees: [Int], inversion: Int,
                       sus2: Bool = false) -> [Int] {
+        let scale = degrees.isEmpty ? [0, 2, 4, 5, 7, 9, 11] : degrees
+        let root = keyMode ? scalePitch(root, tonic: tonic, degrees: scale) : root
         let pc = ((root - tonic) % 12 + 12) % 12
         var tones: [Int]
         if let quality {
             tones = quality == .sus && sus2 ? [0, 2, 7] : quality.intervals
         } else if keyMode {
-            let scale = degrees.isEmpty ? [0, 2, 4, 5, 7, 9, 11] : degrees
             if scale.count < 12, let index = scale.firstIndex(of: pc) {
                 tones = [0, 2, 4].map { step in
                     let i = index + step
                     return scale[i % scale.count] + 12 * (i / scale.count) - scale[index]
                 }
             } else {
-                // Chromatic roots outside the project scale have a conventional major triad.
                 tones = Quality.maj.intervals
             }
         } else {
             return [root]
         }
-
         let diminished = tones == Quality.dim.intervals
         if extensions.contains(.sixth) { tones.append(9) }
-        if extensions.contains(.minorSeventh) {
-            tones.append(diminished ? 9 : 10)
-        }
+        // Never stack competing minor and major sevenths into a semitone cluster.
         if extensions.contains(.majorSeventh) { tones.append(11) }
+        else if extensions.contains(.minorSeventh) { tones.append(diminished ? 9 : 10) }
         if extensions.contains(.ninth) { tones.append(14) }
-        return voiced(tones.map { root + $0 }, inversion: inversion)
+        var pitches = tones.map { root + $0 }
+        if keyMode {
+            var used = Set<Int>()
+            pitches = tones.compactMap { tone in
+                // Ties for thirds prefer the lower diatonic third; fifths and sevenths
+                // prefer the higher neighbor. If two tones collapse, don't invent a new one.
+                let pitch = scalePitch(root + tone, tonic: tonic, degrees: scale, preferLower: tone == 3 || tone == 4)
+                let pc = ((pitch - tonic) % 12 + 12) % 12
+                return used.insert(pc).inserted ? pitch : nil
+            }
+        }
+        return voiced(pitches, inversion: inversion)
+    }
+
+    /// Independent bass: walk chord tones around the octave below the original root,
+    /// not the inverted upper chord. Register is octave-folded only at MIDI limits.
+    static func bass(root: Int, chord: [Int], voicing: Int) -> Int {
+        let intervals = Array(Set(chord.map { (($0 - root) % 12 + 12) % 12 })).sorted()
+        let tones = intervals.isEmpty ? [0] : intervals
+        let step = min(12, max(-12, voicing))
+        let degree = (step % tones.count + tones.count) % tones.count
+        let octave = (step - degree) / tones.count
+        var pitch = root - 12 + tones[degree] + octave * 12
+        while pitch < 0 { pitch += 12 }
+        while pitch > 127 { pitch -= 12 }
+        return pitch
+    }
+
+    enum Articulation: String, CaseIterable {
+        case chord = "Chord", strum = "Strum", slop = "Slop", harp = "Harp", arp = "Arp", pattern = "Pattern"
+
+        func notes(_ chord: [Int], phase: Int) -> [Int] {
+            guard chord.count > 1 else { return chord }
+            switch self {
+            case .chord: return chord
+            case .strum: return Array(chord.prefix(min(chord.count, phase + 1)))
+            case .slop:
+                let order = chord.enumerated().filter { $0.offset % 2 == 0 }.map(\.element)
+                    + chord.enumerated().filter { $0.offset % 2 != 0 }.map(\.element)
+                return Array(order.prefix(min(chord.count, phase + 1)))
+            case .harp:
+                let span = 2 * (chord.count - 1)
+                let position = phase % span
+                let index = position < chord.count ? position : span - position
+                let previous = (phase + span - 1) % span
+                let priorIndex = previous < chord.count ? previous : span - previous
+                return phase == 0 ? [chord[index]] : [chord[priorIndex], chord[index]]
+            case .arp: return [chord[phase % chord.count]]
+            case .pattern: return [0, 3, 6, 10, 12].contains(phase % 16) ? chord : []
+            }
+        }
+
+        func needsTick(phase: Int, count: Int) -> Bool {
+            guard count > 1 else { return false }
+            switch self {
+            case .chord: return false
+            case .strum, .slop: return phase + 1 < count
+            case .harp, .arp, .pattern: return true
+            }
+        }
+
+        func interval(tempo: Double, phase: Int) -> Double {
+            switch self {
+            case .strum: return 0.024
+            case .slop: return [0.013, 0.027, 0.019, 0.034][phase % 4]
+            case .harp, .arp, .pattern: return 15 / min(300, max(20, tempo.isFinite ? tempo : 120))
+            case .chord: return 0
+            }
+        }
     }
 
     static func voiced(_ base: [Int], inversion: Int) -> [Int] {
         var pitches = Array(Set(base)).sorted()
-        guard pitches.count > 1 else { return pitches }
+        guard pitches.count > 1 else {
+            return pitches.map { pitch in
+                var note = pitch
+                while note < 0 { note += 12 }
+                while note > 127 { note -= 12 }
+                return note
+            }
+        }
         for _ in 0..<max(0, min(12, inversion)) {
             pitches.append(pitches.removeFirst() + 12); pitches.sort()
         }

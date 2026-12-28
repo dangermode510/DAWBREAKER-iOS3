@@ -1,0 +1,21 @@
+name: Nitrous performance regression
+on:
+  push:
+    branches: [nitrous-live-performance-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  nitrous:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: swiftc --version
+      - run: sh tools/nitrous-performance/check.sh
+      - run: sh tools/chordtyping/check.sh
+      - run: sh tools/midikeys/check.sh
+      - run: bash tools/midiump-framing/check.sh
+      - run: sh tools/transport-timing/check.sh

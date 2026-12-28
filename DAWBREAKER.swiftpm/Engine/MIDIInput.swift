@@ -50,7 +50,13 @@ final class MIDIInput: ObservableObject {
     private var ring: [AUv3Unit.MIDIEventBytes]
     private var ringHead = 0
     private var ringCount = 0
-    private let ringCapacity = 1024
+    // Preserve 1,024 regular-event slots, with one reserve release per MIDI pitch.
+    private let normalRingCapacity = 1024
+    private let ringCapacity = 1024 + 128
+    // Release credits count *accepted* chord note-ons, including overlapping sources.
+    // Invariant under ringLock: ringCount + releaseCreditCount <= ringCapacity.
+    private var releaseCredits = Array(repeating: 0, count: 128)
+    private var releaseCreditCount = 0
     /// The Projects page shows: only releases reach the ring (`setNotesBlocked`).
     private var notesBlocked = false
 
@@ -457,8 +463,18 @@ final class MIDIInput: ObservableObject {
         let status: UInt8 = on ? 0x90 : 0x80
         let v = on ? UInt8(max(1, min(127, velocity))) : 0
         let queued = ringLock.withLock { () -> Bool in
-            guard (!notesBlocked || !on), ringCapacity - ringCount >= notes.count else { return false }
+            let credits = on ? 0 : notes.reduce(0) { $0 + (releaseCredits[$1] > 0 ? 1 : 0) }
+            let limit = on ? min(normalRingCapacity, ringCapacity - releaseCreditCount - notes.count)
+                : ringCapacity - releaseCreditCount + credits
+            guard (!notesBlocked || !on), limit - ringCount >= notes.count else { return false }
             for pitch in notes {
+                if on {
+                    releaseCredits[pitch] += 1
+                    releaseCreditCount += 1
+                } else if releaseCredits[pitch] > 0 {
+                    releaseCredits[pitch] -= 1
+                    releaseCreditCount -= 1
+                }
                 var event = AUv3Unit.MIDIEventBytes()
                 event.length = 3
                 event.b0 = status; event.b1 = UInt8(pitch); event.b2 = v
@@ -506,7 +522,16 @@ final class MIDIInput: ObservableObject {
             guard !notesBlocked || permitsWhileBlocked(event) else {
                 return false
             }
-            guard ringCount < ringCapacity else { return false }
+            let chordPitch = event.port == MIDIPortIDs.chordSurface && data1 < 128
+            let chordOn = chordPitch && command == 0x90 && data2 > 0
+            let chordOff = chordPitch && (command == 0x80 || (command == 0x90 && data2 == 0))
+            let earnsCredit = chordOn ? 1 : 0
+            let spendsCredit = chordOff && releaseCredits[Int(data1)] > 0 ? 1 : 0
+            let available = ringCapacity - releaseCreditCount - earnsCredit + spendsCredit
+            let limit = chordOff ? available : min(normalRingCapacity, available)
+            guard ringCount < limit else { return false }
+            if earnsCredit > 0 { releaseCredits[Int(data1)] += 1; releaseCreditCount += 1 }
+            if spendsCredit > 0 { releaseCredits[Int(data1)] -= 1; releaseCreditCount -= 1 }
             ring[(ringHead + ringCount) % ringCapacity] = event
             ringCount += 1
             return true
