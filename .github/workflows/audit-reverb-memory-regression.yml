@@ -1,0 +1,45 @@
+name: Audit reverb resident memory
+on:
+  push:
+    branches: [audit-reverb-memory]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  memory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Use verified dependency manifest from the independent harness repair
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 715a8e736a65f48c643fb77143f3c327748fd1a8
+          path: .audit-harness
+          persist-credentials: false
+          sparse-checkout: tools/memory
+      - name: Measure original memory budgets against this source
+        run: |
+          test "$(git hash-object .audit-harness/tools/memory/check.sh)" = 19a70b0c40b98bcd526628494b556eec1e6f45ba
+          test "$(git hash-object tools/memory/main.swift)" = 42777de3ccb827372309f982ff1eee9b879291b3
+          cp .audit-harness/tools/memory/check.sh tools/memory/check.sh
+          sh tools/memory/check.sh
+  actual-reverbs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: sh tools/reverb-controls/check.sh
+  cpu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: CPU_ONLY=SPACE sh tools/cpu/check.sh
+      - run: CPU_ONLY=AMBIENCE sh tools/cpu/check.sh
