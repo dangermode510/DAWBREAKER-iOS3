@@ -183,7 +183,11 @@ enum Halo {
         .knob("halo.lowcut", "LOW CUT", 20, 1000, 60, .hertz, log: true),
         .knob("halo.highcut", "HIGH CUT", 1000, 20000, 14000, .hertz, log: true),
         .toggle("halo.freeze", "FREEZE"),
-        .knob("halo.mix", "MIX", 0, 100, 30, .percent)
+        .knob("halo.mix", "MIX", 0, 100, 30, .percent),
+        .steps("halo.sync", "PRE-DELAY SYNC", ReverbTiming.names),
+        .knob("halo.duck", "DUCK", 0, 24, 0, .decibels),
+        .knob("halo.duckThreshold", "DUCK THRESHOLD", -60, 0, -24, .decibels),
+        .knob("halo.duckRelease", "DUCK RELEASE", 30, 1500, 250, .milliseconds, log: true)
     ]
     static let ix = KitIndex(params)
     static let room = ix["halo.room"], predelay = ix["halo.predelay"], decay = ix["halo.decay"], size = ix["halo.size"]
@@ -191,6 +195,7 @@ enum Halo {
     static let lowMult = ix["halo.lowmult"], lowFreq = ix["halo.lowfreq"], highMult = ix["halo.highmult"], highFreq = ix["halo.highfreq"]
     static let modDepth = ix["halo.moddepth"], modRate = ix["halo.modrate"], width = ix["halo.width"]
     static let lowCut = ix["halo.lowcut"], highCut = ix["halo.highcut"], freeze = ix["halo.freeze"], mix = ix["halo.mix"]
+    static let sync = ix["halo.sync"], duck = ix["halo.duck"], duckThreshold = ix["halo.duckThreshold"], duckRelease = ix["halo.duckRelease"]
 
     /// Base line lengths (ms) per space, scaled by SIZE. Mutually prime-ish so modes don't stack.
     static func lineMs(_ room: Int) -> [Double] {
@@ -207,7 +212,10 @@ enum Halo {
     }
 }
 
-final class HaloDSP: KitEffectDSP {
+final class HaloDSP: KitEffectDSP, KitClockedEffect {
+    var transportClock: HostClockBox?
+    var silentTailSeconds: Double { tailSeconds }
+    private var tailSeconds: Double = ReverbTiming.maxSeconds + 1.5 + 0.1
     private static let lines = 8
     /// The tank's lines and the diffusers (KitDelay rings, made in `prepare`). Per line: length,
     /// damping filters, band gains, last read.
@@ -234,7 +242,8 @@ final class HaloDSP: KitEffectDSP {
                             gLow: nil, gMid: nil, gHigh: nil, state: nil, lp: nil, hp: nil,
                             outLow: daw_stereo_biquad(), outHigh: daw_stereo_biquad(), early: GainRamp(), width: GainRamp(), mix: GainRamp(),
                             preNow: -1, preNext: -1, preFade: 1, preAim: 1, fadeStep: 0, diffGain: 0, attack: 0, attackCoef: 0, attackEnv: 0,
-                            depth: 0, lfoPhase: 0, lfoStep: 0, sampleRate: 48_000, freeze: false, dark: false)
+                            depth: 0, lfoPhase: 0, lfoStep: 0, sampleRate: 48_000, freeze: false, dark: false,
+                            duckEnvelope: 0, duckDepth: 0, duckThreshold: 1, duckAttack: 0, duckRelease: 0)
     private var rate: Double = 48_000
     private let watch = KitWatch([Halo.room, Halo.decay, Halo.size, Halo.lowMult, Halo.lowFreq, Halo.highMult, Halo.highFreq,
                                   Halo.lowCut, Halo.highCut, Halo.density, Halo.freeze])
@@ -260,9 +269,10 @@ final class HaloDSP: KitEffectDSP {
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
         rate = sampleRate
+        transportClock = ModuleClock.host; _ = ReverbTiming.beats.count
         for i in 0..<HaloDSP.lines { delays[i].free(); delays[i] = DAWDelay(kit: Int(0.25 * sampleRate)) }
         for i in 0..<4 { diffusers[i].free(); diffusers[i] = DAWDelay(kit: Int(0.05 * sampleRate)) }
-        h.pre.free(); h.pre = DAWDelay(kit: Int(0.3 * sampleRate))
+        h.pre.free(); h.pre = DAWDelay(kit: Int((ReverbTiming.maxSeconds + 0.06) * sampleRate))
         watch.forget(); primed = false
         reset()
     }
@@ -273,7 +283,7 @@ final class HaloDSP: KitEffectDSP {
         h.pre.clear()
         for i in 0..<HaloDSP.lines { lp[i].reset(); hp[i].reset(); state[i] = 0 }
         h.outLow.reset(); h.outHigh.reset()
-        h.attackEnv = 0
+        h.attackEnv = 0; h.duckEnvelope = 0
         for i in 0..<HaloDSP.lines { lineLen[i] = lineAim[i] }
         for i in 0..<4 { diffLen[i] = diffAim[i] }
         h.preNow = -1; h.preNext = -1; h.preFade = 1
@@ -309,7 +319,12 @@ final class HaloDSP: KitEffectDSP {
         configure(v)
         let sr = Float(rate)
         h.sampleRate = sr
-        h.preAim = max(1, v.f(Halo.predelay) * 0.001 * sr)
+        let division = v.int(Halo.sync)
+        h.preAim = division == 0 ? max(1, v.f(Halo.predelay) * 0.001 * sr) : max(1, Float(ReverbTiming.seconds(division, tempo: transportClock?.tempo ?? ModuleClock.tempo)) * sr)
+        h.duckDepth = 1 - Float(pow(10, -v[Halo.duck] / 20))
+        h.duckThreshold = Float(pow(10, v[Halo.duckThreshold] / 20))
+        h.duckAttack = Float(exp(-1 / (0.005 * rate)))
+        h.duckRelease = Float(exp(-1 / (max(0.01, v[Halo.duckRelease] * 0.001) * rate)))
         if h.preNow < 0 { h.preNow = h.preAim; h.preNext = h.preAim }
         h.fadeStep = 1 / (0.005 * sr)
         let density = v.f(Halo.density) / 100
@@ -323,6 +338,7 @@ final class HaloDSP: KitEffectDSP {
         h.width.set(v.f(Halo.width) / 100); h.width.begin(frames: block.frames)
         h.mix.set(MixLaw.wet(v.f(Halo.mix) / 100)); h.mix.begin(frames: block.frames)
         h.freeze = v.on(Halo.freeze)
+        tailSeconds = h.freeze ? 3600 : max(ReverbTiming.maxSeconds + 1.6, Double(currentDecay) * max(1, v[Halo.lowMult], v[Halo.highMult]) + Double(h.preAim / sr) + 0.1)
         h.dark = v.int(Halo.room) == 7     // DARK: extra dulling in the loop
         guard h.pre.buffer != nil else { return }      // not prepared yet
         daw_halo_run(&h, block.left, block.right, block.frames)

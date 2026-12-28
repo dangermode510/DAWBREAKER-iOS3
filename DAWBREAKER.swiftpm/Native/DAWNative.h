@@ -635,6 +635,8 @@ typedef struct DAWSpringReverb {
 
 /// `n` samples of both sides in place; returns the block's peak wet level.
 float daw_spring_reverb_run(DAWSpringReverb *s, float *left, float *right, long n);
+/// Same tank, but return wet only for the shared wet processing stage.
+float daw_spring_reverb_wet_run(DAWSpringReverb *s, float *left, float *right, long n);
 
 // MARK: Delays, part two: REVERSE, ECHO (Native/Delays.cpp)
 
@@ -713,6 +715,7 @@ typedef struct DAWHalo {
     float preNow, preNext, preFade, preAim, fadeStep;
     float diffGain, attack, attackCoef, attackEnv, depth, lfoPhase, lfoStep, sampleRate;
     bool freeze, dark;
+    float duckEnvelope, duckDepth, duckThreshold, duckAttack, duckRelease;
 } DAWHalo;
 
 void daw_halo_run(DAWHalo *h, float *left, float *right, long n);

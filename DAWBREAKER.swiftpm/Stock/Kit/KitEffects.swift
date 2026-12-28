@@ -156,10 +156,11 @@ enum KitEffects {
                               subtitle: "Algorithmic reverb · decay shaping by frequency", kind: .audioEffect, category: .reverb,
                               tags: ["reverb", "hall", "room", "plate", "cathedral", "ambience", "space", "algorithmic", "freeze", "verb"],
                               params: Halo.params,
-                              sections: [KitSection("SPACE", [.stepKnob("halo.room"), .knob("halo.predelay"), .big("halo.decay"), .knob("halo.size")]),
+                              sections: [KitSection("SPACE", [.stepKnob("halo.room"), .knob("halo.predelay"), .stepKnob("halo.sync"), .big("halo.decay"), .knob("halo.size")]),
                                          KitSection("CHARACTER", [.knob("halo.attack"), .knob("halo.density"), .knob("halo.early"), .knob("halo.width")]),
                                          KitSection("DECAY SHAPE", [.knob("halo.lowmult"), .knob("halo.lowfreq"), .knob("halo.highmult"), .knob("halo.highfreq")]),
                                          KitSection("MOTION", [.knob("halo.moddepth"), .knob("halo.modrate")]),
+                                         KitSection("DUCKING", [.knob("halo.duck"), .knob("halo.duckThreshold"), .knob("halo.duckRelease")]),
                                          KitSection("OUTPUT", [.knob("halo.lowcut"), .knob("halo.highcut"), .toggle("halo.freeze"), .big("halo.mix")])],
                               effect: { HaloDSP() })
         d.accent = Color(red: 0.98, green: 0.45, blue: 0.75)
@@ -522,12 +523,14 @@ enum KitEffects {
                               tags: ["reverb", "shimmer", "reverse", "freeze", "infinite", "ambient", "space", "hall", "diffusion",
                                      "octave", "pitch", "gated", "swell", "ducked", "wide", "pad", "drone", "tail"],
                               params: Afterlife.params,
-                              sections: [KitSection("SPACE", [.knob("al.predelay"), .big("al.size"), .big("al.decay"), .knob("al.diffusion")]),
+                              sections: [KitSection("SPACE", [.knob("al.predelay"), .stepKnob("al.sync"), .big("al.size"), .big("al.decay"), .knob("al.diffusion")]),
                                          KitSection("SHIMMER", [.knob("al.shimmer"), .keys("al.shimmerPitch")]),
                                          KitSection("FREEZE", [.toggle("al.freeze")]),
                                          KitSection("REVERSE", [.knob("al.reverse"), .knob("al.reverseLen")]),
                                          KitSection("MOTION", [.knob("al.mod"), .knob("al.modRate")]),
                                          KitSection("TONE", [.knob("al.lowcut"), .knob("al.highcut")]),
+                                         KitSection("DUCKING", [.knob("al.duck"), .knob("al.duckThreshold"), .knob("al.duckRelease")]),
+                                         KitSection("WET EQ", [.knob("al.wetLow"), .knob("al.wetHigh")]),
                                          KitSection("DECAY SHAPE", [.keys("al.shape"), .knob("al.shapeTime")]),
                                          KitSection("OUTPUT", [.knob("al.width"), .big("al.mix"), .knob("al.output")])],
                               effect: { AfterlifeDSP() })

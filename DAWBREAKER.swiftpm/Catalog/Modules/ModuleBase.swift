@@ -10,6 +10,7 @@ import Foundation
 
 class ModuleBase: AudioProcessor {
     let moduleDescriptor: ProcessorDescriptor
+    let reverbReturn: ModuleReverbReturn?
     var typeID: String { moduleDescriptor.typeID }
     var latencySamples: Int { 0 }
     /// See `AudioProcessor.silentTailSeconds`; delays override it with their longest time.
@@ -49,6 +50,7 @@ class ModuleBase: AudioProcessor {
 
     init(descriptor: ProcessorDescriptor) {
         self.moduleDescriptor = descriptor
+        reverbReturn = descriptor.category == .reverb ? ModuleReverbReturn(descriptor: descriptor) : nil
         targets = descriptor.parameters.map { Float($0.defaultValue) }
         smoothed = descriptor.parameters.map { SmoothedValue($0.normalized($0.defaultValue)) }
         values = targets
@@ -67,13 +69,14 @@ class ModuleBase: AudioProcessor {
         for i in smoothed.indices {
             smoothed[i].configure(smoothingSeconds: moduleDescriptor.parameters[i].smoothingSeconds, sampleRate: sampleRate)
         }
+        reverbReturn?.prepare(sampleRate: sampleRate)
         setup()
         dirty = true
     }
 
     /// Allocate buffers, size delay lines. Called from `prepare` (main thread).
     func setup() {}
-    func reset() { skipGlide() }
+    func reset() { skipGlide(); reverbReturn?.reset() }
 
     final func setParameter(_ id: ParameterID, value: Double) {
         for i in moduleDescriptor.parameters.indices where moduleDescriptor.parameters[i].id == id {
@@ -111,7 +114,7 @@ class ModuleBase: AudioProcessor {
 
     final func process(_ block: StereoBlock) {
         sliceOffset = 0
-        if !dirty && !moving { render(block); return }
+        if !dirty && !moving { reverbReturn?.configure(self); render(block); return }
         var done = 0
         while done < block.frames {
             let n = moving ? min(ModuleBase.sliceFrames, block.frames - done) : block.frames - done
@@ -126,6 +129,7 @@ class ModuleBase: AudioProcessor {
                 }
             }
             moving = still
+            reverbReturn?.configure(self)
             if dirty || glided { update() }
             dirty = false
             sliceOffset = done
@@ -160,3 +164,79 @@ extension ParameterSpec {
     }
 }
 
+
+/// Shared user controls for physical reverb modules. Every value has its own stable parameter
+/// ID; the original descriptor prefix and indices stay untouched. Existing wet EQ is reused.
+/// Direct/spring and room modules without a single complete input pre-delay sync the entire wet
+/// return, never their dry signal. The four original modules with a dedicated pre-delay instead
+/// update their existing delay's musical reading point.
+final class ModuleReverbReturn {
+    private let syncIndex: Int, duckIndex: Int, thresholdIndex: Int, releaseIndex: Int
+    private let lowIndex: Int?, highIndex: Int?
+    private let delayWet: Bool
+    private var duck = ReverbDucking()
+    private var eq = ReverbWetEQ()
+    private var depth: Float = 0
+    private let l = DelayLine(), r = DelayLine()
+    private var tapL = CrossfadeTap(), tapR = CrossfadeTap()
+    private var rate: Double = 48_000
+    private weak var clock: HostClockBox?
+    private(set) var division = 0
+    private(set) var seconds: Double = 0
+
+    static func parameters(_ prefix: String, low: Bool = true, high: Bool = true) -> [ParameterSpec] {
+        var p: [ParameterSpec] = [
+            .steps(ParameterID(prefix + ".reverbSync"), label: "PRE-DELAY SYNC", names: ReverbTiming.names),
+            .db(ParameterID(prefix + ".reverbDuck"), "DUCK", 0, 24, 0),
+            .db(ParameterID(prefix + ".reverbThreshold"), "DUCK THRESHOLD", -60, 0, -24),
+            .ms(ParameterID(prefix + ".reverbRelease"), "DUCK RELEASE", 30, 1500, 250)
+        ]
+        if low { p.append(.hz(ParameterID(prefix + ".reverbLow"), "LOW CUT", 20, 1000, 20)) }
+        if high { p.append(.hz(ParameterID(prefix + ".reverbHigh"), "HIGH CUT", 1000, 20000, 20000)) }
+        return p
+    }
+
+    static func isExtra(_ spec: ParameterSpec) -> Bool {
+        ["reverbSync", "reverbDuck", "reverbThreshold", "reverbRelease", "reverbLow", "reverbHigh"].contains { spec.id.rawValue.hasSuffix("." + $0) }
+    }
+
+    init(descriptor: ProcessorDescriptor) {
+        func index(_ suffix: String) -> Int? { descriptor.parameters.firstIndex { $0.id.rawValue.hasSuffix("." + suffix) } }
+        syncIndex = index("reverbSync")!; duckIndex = index("reverbDuck")!
+        thresholdIndex = index("reverbThreshold")!; releaseIndex = index("reverbRelease")!
+        lowIndex = index("reverbLow"); highIndex = index("reverbHigh")
+        delayWet = !["danger.space", "danger.plate", "danger.spring", "danger.irroom"].contains(descriptor.typeID)
+    }
+    func prepare(sampleRate: Double) {
+        rate = sampleRate; clock = ModuleClock.host; _ = ReverbTiming.beats.count
+        if delayWet { l.prepare(maxSeconds: ReverbTiming.maxSeconds + 0.01, sampleRate: rate); r.prepare(maxSeconds: ReverbTiming.maxSeconds + 0.01, sampleRate: rate) }
+        reset()
+    }
+    func reset() {
+        duck.reset(); eq.reset()
+        if delayWet { l.reset(); r.reset(); tapL = CrossfadeTap(); tapR = CrossfadeTap() }
+    }
+    func configure(_ module: ModuleBase) {
+        division = module.step(syncIndex)
+        seconds = ReverbTiming.seconds(division, tempo: clock?.tempo ?? ModuleClock.tempo)
+        if delayWet { tapL.set(Float(seconds * rate) + 1, sampleRate: rate); tapR.set(Float(seconds * rate) + 1, sampleRate: rate) }
+        depth = module.p(duckIndex)
+        duck.configure(depthDB: depth, thresholdDB: module.p(thresholdIndex), releaseMS: module.p(releaseIndex), sampleRate: rate)
+        eq.configure(low: lowIndex.map { Double(module.p($0)) }, high: highIndex.map { Double(module.p($0)) }, rate: rate)
+    }
+    @inline(__always) func preDelaySamples(free: Float) -> Float { division == 0 ? free : Float(seconds * rate) }
+    @inline(__always) func wet(_ wl: Float, _ wr: Float, dryL: Float, dryR: Float) -> (Float, Float) {
+        var a = wl, b = wr
+        if delayWet {
+            l.push(a); r.push(b)
+            if division > 0 || tapL.mix < 1 || tapL.delay > 1 {
+                a = tapL.read(l, sampleRate: rate); b = tapR.read(r, sampleRate: rate)
+            }
+        }
+        // Neutral defaults intentionally skip the filters and multiplication: legacy bit parity.
+        (a,b) = eq.wet(a,b)
+        let g = duck.gain(dryL, dryR)
+        if depth > 0 { a *= g; b *= g }
+        return (a, b)
+    }
+}

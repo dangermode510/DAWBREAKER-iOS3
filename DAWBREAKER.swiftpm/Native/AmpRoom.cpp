@@ -131,7 +131,7 @@ extern "C" void daw_jazz_chorus_run(DAWJazzAmp *j, float *__restrict left, float
     *j = s;
 }
 
-extern "C" float daw_spring_reverb_run(DAWSpringReverb *sr, float *__restrict left, float *__restrict right, long n) {
+template<bool WetOnly> static float springReverbRun(DAWSpringReverb *sr, float *__restrict left, float *__restrict right, long n) {
     DAWSpringReverb s = *sr;
     const float fs = s.sampleRate, lenK = s.lenK;
     float pk = 0;
@@ -150,9 +150,16 @@ extern "C" float daw_spring_reverb_run(DAWSpringReverb *sr, float *__restrict le
         const float wl = (o1.a * k1 + o2.a * k2 + o3.b * k3) * norm, wr = (o1.b * k1 + o2.b * k2 + o3.a * k3) * norm;
         const float tl = biquad(s.tone.l, wl), tr = biquad(s.tone.r, wr);
         pk = smax(pk, fabsf(tl));
-        left[i] = xl + tl * 0.8f;
-        right[i] = xr + tr * 0.8f;
+        left[i] = WetOnly ? tl : xl + tl * 0.8f;
+        right[i] = WetOnly ? tr : xr + tr * 0.8f;
     }
     *sr = s;
     return pk;
+}
+
+extern "C" float daw_spring_reverb_run(DAWSpringReverb *sr, float *left, float *right, long n) {
+    return springReverbRun<false>(sr, left, right, n);
+}
+extern "C" float daw_spring_reverb_wet_run(DAWSpringReverb *sr, float *left, float *right, long n) {
+    return springReverbRun<true>(sr, left, right, n);
 }
