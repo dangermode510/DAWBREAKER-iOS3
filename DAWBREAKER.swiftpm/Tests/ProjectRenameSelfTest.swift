@@ -66,5 +66,22 @@ enum ProjectRenameSelfTest {
         check(s.project.name == "Night Drive" && fm.fileExists(atPath: new.path) && !fm.fileExists(atPath: old.path),
               "R PROJECT RENAME: redo must rename it again, file too")
         check(s.project.tracks.map(\.id) == tracks.map(\.id), "R PROJECT RENAME: renaming must keep every track")
+        // An occupied undo target must not mutate the deck or either history stack.
+        var competing = Project.new(name: "Untitled 4")
+        competing.id = UUID()
+        try? s.store.save(competing)
+        let count = s.history.undoCount
+        s.undo()
+        check(s.project.name == "Night Drive" && s.history.undoCount == count && s.lastSaveError != nil,
+              "R PROJECT RENAME: failed rename undo retains name and undo history")
+        check((try? s.store.load(old))?.id == competing.id, "R PROJECT RENAME: failed undo preserves other tape")
+        // Force a filesystem save failure, then try opening another tape: the dirty
+        // project and its undo stack must stay on the deck.
+        try? fm.removeItem(at: new)
+        try? fm.createDirectory(at: new, withIntermediateDirectories: true)
+        s.addTrack(kind: .audio)
+        let dirty = s.project, dirtyUndo = s.history.undoCount
+        check(!s.open(old) && s.project == dirty && s.history.undoCount == dirtyUndo,
+              "R PROJECT RENAME: failed save prevents abandoning the dirty tape")
     }
 }
