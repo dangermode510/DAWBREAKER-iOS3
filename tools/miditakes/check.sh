@@ -36,5 +36,5 @@ print("miditakes: \(passed) passed, \(failed.count) failed")
 for f in failed { print("  FAIL " + f) }
 if !failed.isEmpty { exit(1) }
 SWIFT
-"$swiftc" -O "$work/stubs.swift" "$work/lifted.swift" "$app/Model/MIDITakeFolders.swift" "$app/Tests/MIDITakeSelfTest.swift" "$work/main.swift" -o "$work/miditakes"
+"$swiftc" -O "$work/stubs.swift" "$work/lifted.swift" "$app/Model/MIDI2Voice.swift" "$app/Model/MIDITakeFolders.swift" "$app/Tests/MIDITakeSelfTest.swift" "$work/main.swift" -o "$work/miditakes"
 "$work/miditakes"
