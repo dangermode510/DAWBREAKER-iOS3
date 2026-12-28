@@ -15,7 +15,7 @@ jobs:
           persist-credentials: false
       - run: swiftc --version
       - run: sh tools/midikeys/check.sh
-      - run: sh tools/midiump-framing/check.sh
+      - run: bash tools/midiump-framing/check.sh
       - run: sh tools/flashback/check.sh
       - run: sh tools/transport-timing/check.sh
       - run: sh tools/trackplayback/check.sh
