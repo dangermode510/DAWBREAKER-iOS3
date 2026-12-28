@@ -9,7 +9,8 @@ import Foundation
 //              estimates foreground probability and band gains on every hop in ADAPTIVE. A
 //              separate per-bin speech-presence/noise-power estimate controls the fine spectral
 //              mask. Confident noise can update fast, even during speech; voiced partials are
-//              protected against the tracker absorbing long held notes. LEARN and FIXED preserve
+//              protected against the tracker absorbing long held notes, including crowded low-pitch
+//              partials and sparse upper-pitch lobes. LEARN and FIXED preserve
 //              the explicit noise-print workflow. Decision-directed estimation and smoothing
 //              limit musical noise; DENOISE sets the maximum attenuation in dB. SENSITIVITY moves
 //              the noise estimate. No single-mic algorithm can isolate every overlapping voice
@@ -108,7 +109,14 @@ private enum HushNoisePrior {
         layer(x, h1, 42, 24, sw1, sb1, relu: true)
         layer(h1, h2, 24, 16, sw2, sb2, relu: true)
         layer(h2, alt, 16, 15, sw3, sb3, relu: false)
-        for j in 0..<15 { out[j] = min(out[j], alt[j]) }
+        for j in 0..<15 {
+            // Keep both the conservative joint estimate and the stronger witness; the
+            // latter is only used for a locally confirmed isolated partial or agreement
+            // that a newly appearing band is background.
+            let first = out[j], second = alt[j]
+            out[j] = min(first, second)
+            alt[j] = max(first, second)
+        }
     }
     // BEGIN GENERATED NOISE PRIOR (do not hand-edit)
     static let w1: [Float] = [
@@ -497,19 +505,19 @@ final class HushDSP: KitEffectDSP {
         // Bins × sub-windows: the quietest each bin was in each of the last eight stretches.
         case minima
         // Fixed-size neural feature / inference workspace; per-bin protection from voiced peaks.
-        case aiSum, aiSq, aiHistory, aiFeatures, aiFirst, aiSecond, aiResult, aiAltResult, aiProtect
+        case aiSum, aiSq, aiHistory, aiNoiseAge, aiFeatures, aiFirst, aiSecond, aiResult, aiAltResult, aiProtect, aiVoicePower
     }
     private var buffers: [UnsafeMutablePointer<Float>] = []
     private func count(_ k: Buf) -> Int {
         switch k {
         case .history: return bins * Hush.historyHops
         case .minima: return bins * Hush.minimumParts
-        case .aiSum, .aiSq, .aiHistory: return HushNoisePrior.bands
+        case .aiSum, .aiSq, .aiHistory, .aiNoiseAge: return HushNoisePrior.bands
         case .aiFeatures: return 42
         case .aiFirst: return 24
         case .aiSecond: return 16
         case .aiResult, .aiAltResult: return 15
-        case .aiProtect: return bins
+        case .aiProtect, .aiVoicePower: return bins
         default: return k.rawValue < Buf.aR.rawValue ? n : bins
         }
     }
@@ -518,6 +526,7 @@ final class HushDSP: KitEffectDSP {
     private var priorBand: UnsafeMutablePointer<Int32> = .allocate(capacity: 1)
     private var priorCounts = [Float](repeating: 0, count: HushNoisePrior.bands)
     private var foregroundHold: Float = 0
+    private var voicePowerPeak: Float = 0
     private var priorReady = false
     private let shown: UnsafeMutablePointer<Float> = {
         let p = UnsafeMutablePointer<Float>.allocate(capacity: 62)
@@ -586,7 +595,7 @@ final class HushDSP: KitEffectDSP {
         shown[Hush.Meter.overall] = 0; shown[Hush.Meter.learning] = 0
         fill = 0; historyAt = 0; historyFilled = 0; hopsSeen = 0; learnedHops = 0; learning = false; wasLearning = false
         partHops = 0; partAt = 0; partsFilled = 0
-        foregroundHold = 0; priorReady = false
+        foregroundHold = 0; voicePowerPeak = 0; priorReady = false
     }
 
     func meter(_ out: UnsafeMutablePointer<Float>) { out.update(from: shown, count: 62) }
@@ -662,7 +671,7 @@ final class HushDSP: KitEffectDSP {
         // estimator sees the same normalized features as the generated training data.
         let usePrior = mode == 0 && v[Hush.noise] > 0
         let aiS = b(.aiSum), aiQ = b(.aiSq), aiHist = b(.aiHistory), aiFeat = b(.aiFeatures)
-        let aiResult = b(.aiResult), aiProtect = b(.aiProtect)
+        let aiResult = b(.aiResult), aiConsensus = b(.aiAltResult), aiProtect = b(.aiProtect)
         let nb = HushNoisePrior.bands
         aiS.update(repeating: 0, count: nb); aiQ.update(repeating: 0, count: nb)
         for k in 0..<bins {
@@ -686,31 +695,96 @@ final class HushDSP: KitEffectDSP {
         priorReady = true
         // Fixed-width inference runs in-place with the trained constants; no model loading,
         // Core ML, locks, dispatch, network, or temporary allocations on the render callback.
-        HushNoisePrior.predict(aiFeat, b(.aiFirst), b(.aiSecond), aiResult, b(.aiAltResult))
+        HushNoisePrior.predict(aiFeat, b(.aiFirst), b(.aiSecond), aiResult, aiConsensus)
         foregroundHold = max(aiResult[nb], foregroundHold * 0.91) // short consonant hangover
         let globalNoise = usePrior ? min(max((0.38 - foregroundHold) / 0.28, 0), 1) : 0
 
+        // Both models must support a band of foreground before a band-wide safety floor
+        // can protect low-pitched voices whose adjacent Hann lobes overlap. A stronger
+        // single witness is sufficient only for a distinct spectral partial. Reuse the
+        // preallocated feature/sum buffers after inference, so per-bin work stays small.
+        let jointVoice = usePrior ? min(max((aiResult[nb] - 0.68) / 0.25, 0), 1) : 0
+        let peakVoice = usePrior ? min(max((aiConsensus[nb] - 0.61) / 0.19, 0), 1) : 0
+        let noiseAge = b(.aiNoiseAge), ageRise = Float(hopSeconds / 0.22), ageFall = Float(hopSeconds / 0.04)
+        for d in 0..<nb {
+            aiS[d] = jointVoice * min(max((aiResult[d] - 0.55) / 0.36, 0), 1)
+            aiQ[d] = peakVoice * min(max((aiConsensus[d] - 0.50) / 0.30, 0), 1)
+            // Lift the old minimum-statistics ceiling only for joint noise evidence,
+            // so a fresh fan or hiss can be learned without waiting for 2.4 s of history.
+            let vote = min(max((0.45 - aiConsensus[d]) / 0.35, 0), 1)
+            // Wait for actual sustained noise evidence before changing the ceiling.
+            // A vacant band must not pre-arm the detector before a breath or plosive:
+            // require meaningful current density and let evidence decay promptly.
+            let active = usePrior && aiFeat[d] > -4 && vote > 0.60
+            noiseAge[d] = !usePrior ? 0 : (active ? min(1, noiseAge[d] + ageRise) : max(0, noiseAge[d] - ageFall))
+            let dwell = min(max((noiseAge[d] - 0.65) / 0.35, 0), 1)
+            aiFeat[d] = usePrior ? 0.6 * vote * dwell : 0
+            aiFeat[nb + d] = usePrior ? max(min(max((0.30 - aiResult[d]) / 0.25, 0), 1) * (1 - 0.45 * foregroundHold), 0.9 * globalNoise) : 0
+        }
+        let voicePower = b(.aiVoicePower)
+        let memoryThreshold = max(voicePowerPeak * 0.0015, 1e-14)
+        let memoryDecay = Float(pow(0.995, hopSeconds / (256.0 / 48_000)))
+        let refresh = Float(1 - pow(0.92, hopSeconds / (256.0 / 48_000)))
+        var nextVoicePeak: Float = 0
         for k in 0..<bins {
             let p = power[k]
-            let prior = aiResult[Int(priorBand[k])]
-            var confidence: Float = usePrior ? max(min(max((0.30 - prior) / 0.25, 0), 1) * (1 - 0.45 * foregroundHold), 0.9 * globalNoise) : 0
+            let d = Int(priorBand[k]), prior = aiResult[d]
+            var confidence = aiFeat[nb + d]
             // Protect discrete foreground harmonics and their adjacent Hann lobes, but only
             // when both the learned band and its global foreground context support a voice.
             // This is intentionally local and does not shield every bin in a voiced frame.
             var protection: Float = 0
-            if usePrior && prior > 0.72 && foregroundHold > 0.62 {
+            var voiceFloor = aiS[d]
+            let oldPeakEligible = usePrior && prior > 0.72 && foregroundHold > 0.62
+            let partialWitness = aiQ[d]
+            if oldPeakEligible || partialWitness > voiceFloor {
                 let near = max(power[max(0, k - 1)], p, power[min(bins - 1, k + 1)])
-                let far = max(min(power[max(0, k - 3)], power[max(0, k - 2)]),
-                              min(power[min(bins - 1, k + 2)], power[min(bins - 1, k + 3)]))
-                if near > 3 * max(far, 1e-20) && p > 0.06 * near {
-                    protection = max(prior, foregroundHold)
-                    confidence *= 1 - 0.85 * protection
+                let far = max(max(min(power[max(0, k - 3)], power[max(0, k - 2)]),
+                                  min(power[min(bins - 1, k + 2)], power[min(bins - 1, k + 3)])), 1e-20)
+                if near > 3 * far && p > 0.06 * near {
+                    if oldPeakEligible {
+                        protection = max(prior, foregroundHold)
+                        confidence *= 1 - 0.85 * protection
+                    }
+                    voiceFloor = max(voiceFloor, partialWitness * min(max((near / far - 3) / 3, 0), 1))
                 }
+            }
+            if voiceFloor > 0 {
+                confidence *= 1 - 0.8 * voiceFloor
+                protection = max(protection, voiceFloor)
+            }
+            // Lightly smoothed power (the late-tail estimate and the quietest-stretch ceiling use it).
+            sm[k] = first ? p : 0.7 * sm[k] + 0.3 * p
+            // Remember only previously well-supported foreground partials, not an entire
+            // noisy voice frame. If a fan/hiss appears part way through a note, the model
+            // can lose its global confidence before the voice itself has gone anywhere.
+            // Decay that footprint in real time and clear a bin on a >6.6 dB power drop;
+            // never use it where the current model sees no possible foreground. This is
+            // not a noise-print nor a hard gate, and does not follow a newly louder source.
+            if usePrior {
+                let oldVoice = voicePower[k]
+                let memory: Float
+                if aiS[d] > 0.80 {
+                    memory = oldVoice > 1e-14 ? (1 - refresh) * oldVoice + refresh * sm[k] : sm[k]
+                } else {
+                    memory = sm[k] < oldVoice * 0.22 ? 0 : oldVoice * memoryDecay
+                }
+                voicePower[k] = memory
+                nextVoicePeak = max(nextVoicePeak, memory)
+                if memory > memoryThreshold && prior > 0.20 && sm[k] > oldVoice * 0.22 {
+                    let ratio = min(memory / max(sm[k], 1e-20), 1)
+                    let remembered = ratio.squareRoot()
+                    if remembered > voiceFloor {
+                        confidence *= 1 - 0.8 * remembered
+                        voiceFloor = remembered
+                        protection = max(protection, remembered)
+                    }
+                }
+            } else {
+                voicePower[k] = 0
             }
             confidence = min(1, confidence * priorSense)
             aiProtect[k] = protection
-            // Lightly smoothed power (the late-tail estimate and the quietest-stretch ceiling use it).
-            sm[k] = first ? p : 0.7 * sm[k] + 0.3 * p
             // The noise level, without a bias: how likely the bin holds more than noise (against
             // a 15 dB louder sound), the noise expected from that, then smoothed. A bin that has
             // looked like sound for long is still let through by ADAPT, so the level can rise.
@@ -736,7 +810,9 @@ final class HushDSP: KitEffectDSP {
             runMin[k] = first || partHops == 1 ? sm[k] : min(runMin[k], sm[k])
             var quietest = runMin[k]
             for q in 0..<partsFilled { quietest = min(quietest, minima[q * bins + k]) }
-            tracked[k] = min(tracked[k], quietest * Hush.minimumHeadroom)
+            let legacyCeiling = quietest * Hush.minimumHeadroom
+            let ceiling = aiFeat[d] > 0 ? max(legacyCeiling, sm[k] * aiFeat[d] * (1 - protection)) : legacyCeiling
+            tracked[k] = min(tracked[k], ceiling)
             if partDone { minima[partAt * bins + k] = runMin[k] }
             if learning { learned[k] += (p - learned[k]) * learnWeight }
             let noiseLevel = (mode == 0 || learnedHops == 0 ? tracked[k] : learned[k]) * senseScale
@@ -758,6 +834,12 @@ final class HushDSP: KitEffectDSP {
             }
             likely[k] = q
             gN[k] = expf(q * logf(gH) + (1 - q) * lnFloor)
+            if voiceFloor > 0 {
+                // The network estimates amplitude foreground ratios. A safety floor on
+                // the final noise gain (not the independent room gain) stops a strongly
+                // supported vowel/formant from sinking towards the learned noise print.
+                gN[k] = max(gN[k], floorNoise + (1 - floorNoise) * voiceFloor)
+            }
             // The late tail: what sounded EARLY ago, fallen by the room's decay.
             if dereverb && havePast {
                 let tail = history[pastRow * bins + k] * late
@@ -768,6 +850,7 @@ final class HushDSP: KitEffectDSP {
             }
             g[k] = gN[k] * gV[k]
         }
+        voicePowerPeak = nextVoicePeak
         // SMOOTHING across the neighbouring bins (and the clean estimate for the next hop).
         if s > 0 && bins > 2 {
             spread[0] = g[0]; spread[bins - 1] = g[bins - 1]
