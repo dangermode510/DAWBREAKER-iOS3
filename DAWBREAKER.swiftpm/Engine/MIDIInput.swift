@@ -80,27 +80,34 @@ final class MIDIInput: ObservableObject {
     }
 
     /// Step Input (Model/Session+StepInput.swift): while a sink is set, every note and the sustain
-    /// pedal pushed here is also handed to it on the main thread. `stepTapOn` is the only part
-    /// another thread reads; the sink itself is set and called on the main thread only.
+    /// pedal pushed here is also handed to it on the main thread. Producers only read the atomic
+    /// flag; registration and main-actor delivery share a dedicated lock, never the audio ring.
     private let stepTapOn = ManagedAtomic<Bool>(false)
+    private let stepSinkLock = NSLock()
     private var stepSink: ((UInt8, UInt8, UInt8) -> Void)?
     private var stepNativeSink: ((AUv3Unit.MIDIEventBytes) -> Void)?
 
-    /// Main thread. nil = Step Input off.
-    @MainActor func setStepTap(_ sink: ((UInt8, UInt8, UInt8) -> Void)?) {
-        stepSink = sink; stepNativeSink = nil
-        stepTapOn.store(sink != nil, ordering: .relaxed)
+    /// nil = Step Input off. Session's synchronous edit methods are not actor-isolated.
+    func setStepTap(_ sink: ((UInt8, UInt8, UInt8) -> Void)?) {
+        stepSinkLock.withLock {
+            stepSink = sink; stepNativeSink = nil
+            stepTapOn.store(sink != nil, ordering: .relaxed)
+        }
     }
 
     /// Native step input retains the actual UMP velocity/attributes/group, never both taps.
-    @MainActor func setStepTapNative(_ sink: ((AUv3Unit.MIDIEventBytes) -> Void)?) {
-        stepNativeSink = sink; stepSink = nil
-        stepTapOn.store(sink != nil, ordering: .relaxed)
+    func setStepTapNative(_ sink: ((AUv3Unit.MIDIEventBytes) -> Void)?) {
+        stepSinkLock.withLock {
+            stepNativeSink = sink; stepSink = nil
+            stepTapOn.store(sink != nil, ordering: .relaxed)
+        }
     }
 
     @MainActor private func deliverStep(_ event: AUv3Unit.MIDIEventBytes) {
-        if let stepNativeSink { stepNativeSink(event) }
-        else { stepSink?(event.b0, event.b1, event.b2) }
+        // Snapshot then unlock before invoking user code: the sink can change modes itself.
+        let (native, legacy) = stepSinkLock.withLock { (stepNativeSink, stepSink) }
+        if let native { native(event) }
+        else { legacy?(event.b0, event.b1, event.b2) }
     }
 
     /// Main thread. The articulation keys for the track the MIDI goes to now.
