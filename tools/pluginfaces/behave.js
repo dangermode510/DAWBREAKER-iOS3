@@ -229,6 +229,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   ok(shippedOnly?names.length===reachable.length:names.length>=78,'HUD faces: '+names.length);
   const at=(h,dx=.5,dy=.5)=>p.evaluate(([h,dx,dy])=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW;return{x:r.left+(h.x+h.w*dx)*k,y:r.top+(h.y+h.h*dy)*k}},[h,dx,dy]);
   const faults=[];let rings=0,pills=0,sliders=0,mores=0,moreCtl=0,menus=0;
+  const hudState=()=>p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last);return {sec:F.hs?.hudSec,more:F.hs?.hudMore,menu:!!F.menu,pg:F.pg,gh:F.hs?.hudGeo,hits:(F.hudHits||[]).filter(h=>h.tab||h.hudMoreKey||h.hudClose).map(h=>({tab:h.tab,close:h.hudClose,more:h.hudMoreKey,x:h.x,y:h.y,w:h.w,h:h.h})),errors:__posts.filter(m=>m.t==='error').slice(-3)}});
   const openActualHUD=async()=>{
    const current=()=>p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last);return {open:(F.hs?.hudSec??-1)>=0&&!!F.hudHits?.some(h=>h.hudClose),tabs:F.hits.filter(h=>h.tab).map(({x,y,w,h,tab,on})=>({x,y,w,h,tab,on}))}});
    const state=await current();if(state.open)return true;
@@ -236,7 +237,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   for(const n of names){
    if(shippedOnly){ok(!errs.length,'previous isolated HUD page errors: '+errs[0]);await p.close();({p,errs}=await page());await monitor()}
    await p.evaluate(n=>{__dbf.open(n);window.__last=n;window.__txt.clear();__dbfRepaint()},n);await p.waitForTimeout(100);
-   if(shippedOnly&&!await openActualHUD()){faults.push(n+': actual HUD tab does not open a contextual card');continue}
+   if(shippedOnly&&!await openActualHUD()){faults.push(n+': actual HUD tab does not open a contextual card '+JSON.stringify(await hudState()));continue}
    const s=await p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last),g=F.hs.hudGeo,big=F.items.filter(i=>i.t==='s').reduce((a,b)=>!a||b.w*b.h>a.w*a.h?b:a,null);
     const pick=f=>{const h=(F.hudHits||[]).find(f);return h&&{x:h.x,y:h.y,w:h.w,h:h.h,j:h.j??h.sj}};
     return{g,big:big&&{x:big.x,y:big.y,w:big.w,h:big.h},open:F.hs.hudSec,brand:[...window.__txt].some(t=>/DAWBREAKER/i.test(t)),
@@ -256,11 +257,11 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
    if(s.slider){sliders++;const a=await at(s.slider,.9,.6);await p.mouse.click(a.x,a.y);const v=await val(s.slider.j);if(v<.7)faults.push(n+': slider did not follow the finger ('+v+')')}
    if(s.pill){pills++;const v0=await val(s.pill.j),a=await at(s.pill);await p.mouse.click(a.x,a.y);await p.waitForTimeout(30);const v1=await val(s.pill.j);
     const act=await p.evaluate(j=>!!FACES.find(f=>f.name===window.__last).P[j].act,s.pill.j);if(!act&&(v0>.5)===(v1>.5))faults.push(n+': switch did not flip')}
-   if(shippedOnly&&s.menu){menus++;const b=await at(s.menu);await p.mouse.click(b.x,b.y);await p.waitForTimeout(60);if(!await p.evaluate(()=>!!FACES.find(f=>f.name===window.__last).menu))faults.push(n+': primary stepped menu did not open');else await p.mouse.click(2,2)}
-   if(s.more){mores++;const a=await at(s.more);await p.mouse.click(a.x,a.y);await p.waitForTimeout(320);
+   if(shippedOnly&&s.menu){menus++;const b=await at(s.menu);await p.mouse.click(b.x,b.y);await p.waitForTimeout(60);if(!await p.evaluate(()=>!!FACES.find(f=>f.name===window.__last).menu))faults.push(n+': primary stepped menu did not open');else{await p.mouse.click(2,2);await p.waitForFunction(()=>!FACES.find(f=>f.name===window.__last).menu,null,{timeout:1000}).catch(()=>faults.push(n+': click outside did not dismiss the stepped menu '+JSON.stringify({menu:true})))}}
+   if(s.more){mores++;const beforeMore=shippedOnly?await hudState():null;const a=await at(s.more);await p.mouse.click(a.x,a.y);await p.waitForTimeout(320);
     const m=await p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last),g=F.hs.hudGeo;return{SW,on:F.hs.hudMore,g,hits:F.hudHits.filter(h=>h.more).map(h=>({x:h.x,y:h.y,w:h.w,h:h.h,j:h.j??h.sj,s:h.sj!=null}))}});
     const g=m.g;
-    if(!m.on||!(g.mw>0)||g.mx<g.x+g.cw-1||g.w<g.cw+g.mw-1)faults.push(n+': More did not widen the HUD to the right '+JSON.stringify(g));
+    if(!m.on||!(g.mw>0)||g.mx<g.x+g.cw-1||g.w<g.cw+g.mw-1)faults.push(n+': More did not widen the HUD to the right '+JSON.stringify({g,beforeMore,afterMore:shippedOnly?await hudState():null,a}));
     if(g.h!==g.ch||g.y!==s.g.y)faults.push(n+': More made the HUD taller '+JSON.stringify({open:s.g,more:g}));
     if(g.x<g.xc-1&&g.x+g.w<Math.min(big.x+big.w-14,m.SW-30))faults.push(n+': More moved the HUD left without need');
     if(g.y+g.h>big.y+big.h-4||g.x<16||g.x+g.w>m.SW-16)faults.push(n+': More spilled out of the plate '+JSON.stringify({g,big}));
@@ -277,7 +278,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
     await p.evaluate(()=>{FACES.find(f=>f.name===window.__last).hs.hudMore=0;__dbfRepaint()});await p.waitForTimeout(40)}
    // A control/menu can itself dismiss or replace its card. Select the visible section
    // through the real tab again to test the contextual close, never by forcing hudSec.
-   if(shippedOnly&&!await openActualHUD()){faults.push(n+': contextual card cannot reopen for close test');continue}
+   if(shippedOnly&&!await openActualHUD()){faults.push(n+': contextual card cannot reopen for close test '+JSON.stringify(await hudState()));continue}
    const c=await p.evaluate(()=>{const F=FACES.find(f=>f.name===window.__last),h=F.hudHits.find(h=>h.hudClose);return h&&{x:h.x,y:h.y,w:h.w,h:h.h}});
    if(c){const a=await at(c);await p.mouse.click(a.x,a.y);await p.waitForTimeout(40);
     if(await p.evaluate(()=>FACES.find(f=>f.name===window.__last).hs.hudSec)!==-1)faults.push(n+': ✕ did not close the HUD');
@@ -314,7 +315,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
  // FRACTURE with finger touches (the iPad's input, canvas touch-action none as in the app's page): a tap changes a step, a drag paints across steps
  {const ctx=await b.newContext({viewport:{width:1000,height:600},hasTouch:true,isMobile:true}),p=await ctx.newPage(),errs=[];p.on('pageerror',e=>errs.push(e.message));
   await p.setContent(html.replace('<head>','<head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">'));await p.waitForFunction(()=>__posts.some(m=>m.t==='ready'));
-  await p.evaluate(()=>{__dbf.open('FRACTURE');__dbf.bind({});const empty=Array.from({length:16},()=>[0,100,1]).flat();__dbf.extras({p0:empty,p1:empty,p2:empty,p3:empty});window.__touchTrace=[];const cv=document.getElementById('fc');for(const t of ['pointerdown','pointermove','pointerup','pointercancel'])cv.addEventListener(t,e=>window.__touchTrace.push([t,e.clientX,e.clientY,e.pointerId]),true)});await p.waitForTimeout(100);
+  await p.evaluate(()=>{__dbf.open('FRACTURE');__dbf.bind({});const empty=Array.from({length:16},()=>[0,100,1]).flat();__dbf.extras({p0:empty,p1:empty,p2:empty,p3:empty});window.__touchTrace=[];const cv=document.getElementById('fc');for(const t of ['pointerdown','pointermove','pointerup','pointercancel'])cv.addEventListener(t,e=>window.__touchTrace.push([t,e.clientX,e.clientY,e.pointerId]));for(const t of ['pointerdown','pointermove','pointerup','pointercancel'])cv.addEventListener(t,e=>{const F=FACES.find(f=>f.name==='FRACTURE');window.__touchTrace.push(['state',F.st.fr&&{...F.st.fr}, F.E.p[0].map(c=>c.m).join(','),F.hs?.hudSec, F.hs?.hudX, __posts.filter(m=>m.t==='error').slice(-1)]);},false)});await p.waitForTimeout(100);
   const it=await p.evaluate(()=>{const r=document.getElementById('fc').getBoundingClientRect(),k=r.width/SW,F=FACES.find(f=>f.name==='FRACTURE'),i=F.items.find(i=>i.t==='s'&&/^Paint/.test(i.title||''));return{x:r.left+i.x*k,y:r.top+i.y*k,w:i.w*k,h:i.h*k}});
   const row=()=>p.evaluate(()=>FACES.find(f=>f.name==='FRACTURE').E.p[0].slice(0,16).map(z=>z.m).join(','));
   const cdp=await ctx.newCDPSession(p),T=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
@@ -324,7 +325,7 @@ const html=`<!DOCTYPE html><html><head><style>html,body{margin:0}canvas{position
   ok(safe,'FRACTURE touch: invalid geometry and off-edge presses do not mutate any pattern');
   const changed=(a,b)=>a.split(',').filter((v,i)=>v!==b.split(',')[i]).length;
   ok(changed(r0,r1)===1,'FRACTURE touch: a finger tap changes one step '+r0+' → '+r1);
-  const trace=await p.evaluate(()=>window.__touchTrace);ok(changed(r1,r2)>=8,'FRACTURE touch: a finger drag paints across the steps '+r1+' → '+r2+' actual pointer events '+JSON.stringify(trace));
+  const trace=await p.evaluate(()=>window.__touchTrace);ok(changed(r1,r2)>=8,'FRACTURE touch: a finger drag paints across the steps '+r1+' → '+r2+' actual pointer events '+JSON.stringify(trace.slice(0,18).concat(trace.slice(-8))));
   ok(!errs.length,'FRACTURE touch: no script errors '+errs[0]);await ctx.close()}
  // COLOR GLOW with finger touches: each band line follows the finger; up and down between the lines sets that band's DRIVE
  {const ctx=await b.newContext({viewport:{width:1250,height:750},hasTouch:true,isMobile:true}),p=await ctx.newPage(),errs=[];p.on('pageerror',e=>errs.push(e.message));
