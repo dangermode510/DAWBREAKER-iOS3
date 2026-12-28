@@ -127,6 +127,8 @@ final class VariableDelay {
     private let l: UnsafeMutablePointer<Float>
     private let r: UnsafeMutablePointer<Float>
     private var write = 0
+    // Frames written since reset, capped at delay. Until then the old ring is invalid.
+    private var primed = 0
     private(set) var delay = 0
     /// Silent samples fed since the last sound (a quiet line costs nothing).
     private var quiet = Int.max / 2
@@ -142,9 +144,14 @@ final class VariableDelay {
         let d = min(max(samples, 0), Self.capacity - 1)
         guard d != delay else { return }
         delay = d
-        l.update(repeating: 0, count: Self.capacity)
-        r.update(repeating: 0, count: Self.capacity)
+        reset()
+    }
+
+    /// Audio thread. O(1) invalidation; never clear a potentially multi-second buffer
+    /// in a transport callback. The next delay frames output silence as they are filled.
+    @inline(__always) func reset() {
         write = 0
+        primed = 0
         quiet = Int.max / 2
     }
 
@@ -165,7 +172,14 @@ final class VariableDelay {
         }
         let size = Self.capacity, mask = size - 1
         var w = write
-        for i in 0..<frames {
+        let warm = min(frames, delay - primed)
+        for i in 0..<warm {
+            l[w] = inL[i]; r[w] = inR[i]
+            inL[i] = 0; inR[i] = 0
+            w = (w + 1) & mask
+        }
+        primed += warm
+        for i in warm..<frames {
             let rd = (w - delay) & mask
             let a = inL[i], b = inR[i]
             inL[i] = l[rd]; inR[i] = r[rd]
