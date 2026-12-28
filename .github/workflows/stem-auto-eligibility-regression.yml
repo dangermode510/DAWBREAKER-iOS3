@@ -1,7 +1,7 @@
 name: Background stem eligibility regression
 on:
   push:
-    branches: [stem-auto-eligibility]
+    branches: [stem-auto-eligibility, audit-audio-repairs]
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,6 +14,10 @@ jobs:
           persist-credentials: false
       - run: swiftc --version
       - run: sh tools/autoanalysis/check.sh
+      - run: sh tools/trackpad/check.sh
+      - run: sh tools/cycle/check.sh
+      - run: sh tools/prism/check.sh
+      - run: swiftc -frontend -parse DAWBREAKER.swiftpm/UI/{NitrousSurface,PlaySurfaceView,PrismInstancesPage,ToolCursor,TracksRuler}.swift DAWBREAKER.swiftpm/Model/Session+AutoAnalysis.swift DAWBREAKER.swiftpm/Tests/AutoAnalysisSelfTest.swift
       - run: sh tools/samplereference/check.sh
       - run: sh tools/inputsecurity/check.sh
       - run: sh tools/uicalls/check.sh
