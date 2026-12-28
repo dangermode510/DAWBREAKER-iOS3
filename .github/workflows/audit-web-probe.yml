@@ -1,0 +1,23 @@
+name: Temporary isolated web gesture diagnosis
+on:
+  push:
+    branches: [audit-web-only-probe]
+permissions:
+  contents: read
+jobs:
+  actual-web-fallbacks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Pinned headless browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/dbface-test" --no-audit --no-fund playwright@1.51.1
+          "$RUNNER_TEMP/dbface-test/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Actual shipped web interaction diagnosis (not full regression)
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/dbface-test/node_modules"
+          export PLUGINFACES_SHIPPED_NAMES=$(python3 tools/pluginfaces/routes.py DAWBREAKER.swiftpm)
+          node tools/pluginfaces/behave.js DAWBREAKER.swiftpm/Resources/PluginFaces --shipped-web
