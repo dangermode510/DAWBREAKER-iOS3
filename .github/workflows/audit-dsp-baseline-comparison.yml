@@ -1,0 +1,74 @@
+name: Audit DSP baseline comparison
+on:
+  push:
+    branches: [audit-dsp-findings]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out actual pre-audit baseline
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ff1646dca28f7a8cf1eda9a2c14b7d69a47a43d8
+          path: baseline
+          persist-credentials: false
+      - name: Check out exact tested candidate
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 6112b7a6e5ed1ab3e463e2d5040d7c27858cfbc8
+          path: candidate
+          persist-credentials: false
+      - name: Render both trees with the same runner and compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          swiftc --version
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          for repo in baseline candidate; do
+            (
+              cd "$repo"
+              printf '%s source: ' "$repo"; git rev-parse HEAD
+              mkdir -p "$work/$repo"
+              cat tools/soundlock/lock.swift tools/soundlock/lock_params.swift tools/soundlock/lock_midi.swift tools/soundlock/stock_main.swift > "$work/$repo/main.swift"
+              MAIN="$work/$repo/main.swift" OUT="$work/$repo" sh tools/plugindsp/check.sh
+              for effect in "SHAPESHIFT" "SHAPESHIFT MIX" "FINISHER" "FORMANT" "PITCHLINE" "PITCHLINE LOW" "PITCHLINE HQ" "PITCHLINE CLASSIC" "HUSH" "OPTICAL"; do
+                SL_ONLY="$effect" "$work/$repo/check" | grep '^LOCK'
+              done | tee "$work/$repo.txt"
+            )
+          done
+          python3 - "$work" <<'PY'
+          import pathlib,sys
+          root=pathlib.Path(sys.argv[1])
+          def load(lines):
+              return {tuple(x.split('\t')[1:3]): x.split('\t')[3] for x in lines if x.startswith('LOCK\t')}
+          baseline=load((root/'baseline.txt').read_text().splitlines())
+          candidate=load((root/'candidate.txt').read_text().splitlines())
+          expected=load(pathlib.Path('baseline/tools/soundlock/reference/stock.txt').read_text().splitlines())
+          names={'kit/SHAPESHIFT','kit/SHAPESHIFT MIX','kit/FINISHER','kit/FORMANT','rig/SHAPESHIFT','rig/FINISHER','kit/PITCHLINE','kit/PITCHLINE LOW','kit/PITCHLINE HQ','kit/PITCHLINE CLASSIC','rig/PITCHLINE','kit/HUSH','rig/HUSH','kit/OPTICAL','rig/OPTICAL'}
+          expected={key:value for key,value in expected.items() if key[0] in names}
+          assert len(expected)==31 and len(baseline)==len(candidate)==35, (len(expected),len(baseline),len(candidate))
+          assert baseline.keys()==candidate.keys(), 'Missing or unexpected fingerprints'
+          new={('kit/OPTICAL',mode) for mode in ('default','low','high')}|{('rig/OPTICAL','selftest')}
+          assert baseline.keys()-expected.keys()==new and not expected.keys()-baseline.keys(), 'Only the already-added OPTICAL may lack a reference'
+          changed=0
+          stale=0
+          for key in sorted(baseline):
+              old=expected.get(key); before=baseline[key]; after=candidate[key]
+              if old is None:
+                  print('REFERENCE ALREADY MISSING',key,'baseline=',before)
+              elif old!=before:
+                  stale+=1
+                  print('REFERENCE DIFFERED ALREADY',key,'stored=',old,'baseline=',before)
+              if before!=after:
+                  changed+=1
+                  print('CANDIDATE DIFFERS',key,'baseline=',before,'candidate=',after)
+              else:
+                  print('CANDIDATE MATCHES',key)
+          print(f'{len(baseline)-changed}/{len(baseline)} actual baseline fingerprints identical; {stale} stored rows already differed before this patch; {len(new)} new rows already lacked a reference')
+          sys.exit(int(changed!=0))
+          PY
