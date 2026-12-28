@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 // PIANO ROLL. The face is flat and dark: rounded chips, grouped keys in dark trays, lanes as rows
 // of flat cells in each lane's track colour. Parts: Editors/StepSequencerParts.swift.
 //
-//   tool row   ✎ ▾ new-step velocity · sliders ▾ groove (swing, humanize, quantize, half time) ·
+//   tool row   ✎ ▾ new-step velocity · sliders ▾ groove (swing, humanize, quantize) · HALF TIME ·
 //              lanes ▾ (steps on / off, add lanes, sort, piano roll, clear) · ⓘ inspector ·
 //              MIDI IN (live record) · MIDI OUT (hear edits) · ◎ learn · ● record · ▶ play ·
 //              − zoom + (lane height)
@@ -145,6 +145,8 @@ struct BeatSequencerView: View {
     /// The gap before the inspector (the window's own margins frame the face).
     static let pad: CGFloat = 10
     static let rowHeight: CGFloat = 44
+    /// The direct Half Time chip fits its label and icon at all supported tool-row widths.
+    static let halfTimeKeyWidth: CGFloat = 116
     /// Everything across the face that isn't keys: with the inspector showing, and without.
     static let chromeWidth: CGFloat = narrowChromeWidth + inspectorWidth + pad
     static let narrowChromeWidth: CGFloat = headerWidth + sideWidth
@@ -385,6 +387,7 @@ struct BeatSequencerView: View {
         return HStack(spacing: 10) {
             velocityMenu
             grooveMenu(settings: s)
+            halfTimeKey(settings: s)
             lanesMenu(settings: s, rows: rows)
             Button {
                 Motion.run(.panel, closing: st.inspectorShown) { st.inspectorShown.toggle() }
@@ -418,22 +421,34 @@ struct BeatSequencerView: View {
         .accessibilityValue(MIDIValueDisplay.current.text(session.noteVelocity))
     }
 
-    /// Sliders ▾: the groove. Swing (played by the regions), humanize (written into the notes),
-    /// quantize and half time. The amounts are in the inspector's Pattern tab.
+    /// Sliders ▾: the groove. Swing (played by the regions), humanize (written into the notes)
+    /// and quantize. The amounts are in the inspector's Pattern tab.
     private func grooveMenu(settings s: BeatSequencer) -> some View {
         Menu {
             Button { session.toggleSequencerSwing(mainID: mainID) } label: {
                 if s.swingOn { MenuCheckedLabel("Swing") } else { Label("Swing", systemImage: "metronome") }
             }
-            Button { session.toggleSequencerHalfTime(mainID: mainID) } label: {
-                if s.halfTime { MenuCheckedLabel("Half Time") } else { Label("Half Time", systemImage: "tortoise") }
-            }
             Divider()
             Button { session.humanizeSequencer(mainID: mainID) } label: { Label("Humanize Every Lane", systemImage: "water.waves") }
             Button { session.quantizeSequencer(mainID: mainID) } label: { Label("Quantize Every Lane to 1/16", systemImage: "squares.below.rectangle") }
-        } label: { StepIconLabel(icon: "slider.vertical.3", menu: true, lit: s.swingOn || s.halfTime, width: 66) }
-        .help("Groove: swing, half time, humanize, quantize")
+        } label: { StepIconLabel(icon: "slider.vertical.3", menu: true, lit: s.swingOn, width: 66) }
+        .help("Groove: swing, humanize, quantize")
         .accessibilityLabel("Groove")
+    }
+
+    /// Half Time is a direct key next to the groove menu, reading the same saved pattern state.
+    /// Keep the existing compact chip art and make the whole 44-point tool row its touch target.
+    private func halfTimeKey(settings s: BeatSequencer) -> some View {
+        Button { session.toggleSequencerHalfTime(mainID: mainID) } label: {
+            StepIconLabel(icon: "tortoise", text: "HALF TIME", lit: s.halfTime, width: Self.halfTimeKeyWidth)
+                .frame(width: Self.halfTimeKeyWidth, height: Self.rowHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Half Time: play the pattern at half speed without changing project tempo")
+        .accessibilityLabel("Half Time")
+        .accessibilityValue(s.halfTime ? "On" : "Off")
+        .accessibilityAddTraits(s.halfTime ? .isSelected : [])
     }
 
     /// Lanes ▾: the steps on / off (off: the arrangement's clips play), lanes and the whole pattern.
