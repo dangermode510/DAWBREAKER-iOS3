@@ -99,6 +99,7 @@ struct KEvent {
     var kind: Kind
     var a: Int32 = 0
     var value: Double = 0
+    var nativeVelocity: Bool = false
     /// .pad / .bass: how loud the hit is heard on top of its velocity (the library's preview volume; 1 = as it is).
     var gain: Float = 1
 }

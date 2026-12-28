@@ -547,8 +547,8 @@ final class KnockEngine {
         return pad >= 0 && pad < Pad.count ? pad : nil
     }
 
-    private func noteEvent(note: Int, velocity: UInt8) -> KEvent {
-        let v = Double(velocity) / 127
+    private func noteEvent(note: Int, velocity: UInt8, native: Double? = nil) -> KEvent {
+        let v = native ?? Double(velocity) / 127
         if let pad = livePad(note) {
             if params[KParam.playMode.rawValue] > 0.5 && !recordArmed { return KEvent(kind: .loopPad, a: Int32(pad), value: v) }
             return KEvent(kind: .pad, a: Int32(pad), value: v)
@@ -562,10 +562,10 @@ final class KnockEngine {
     /// Host MIDI for the current block (AUv3), sample-accurate. Call before render().
     /// `fromTrack`: a note the DAW plays from the track's clips. In LOOP mode it is a hit, like the
     /// loop hits it was recorded from (never a loop start), and rings out (its note-off is ignored).
-    func hostMIDI(offset: Int, status st: UInt8, data1: UInt8, data2: UInt8, fromTrack: Bool = false) {
+    func hostMIDI(offset: Int, status st: UInt8, data1: UInt8, data2: UInt8, fromTrack: Bool = false, nativeVelocity: Double? = nil) {
         if fromTrack && loopPlaysHits && (st & 0xF0 == 0x90 || st & 0xF0 == 0x80) {
             guard st & 0xF0 == 0x90, data2 > 0 else { return }
-            let note = Int(data1), v = Double(data2) / 127
+            let note = Int(data1), v = nativeVelocity ?? Double(data2) / 127
             if let pad = livePad(note) {
                 addBlockEvent(BlockEvent(offset: max(0, offset), event: KEvent(kind: .pad, a: Int32(pad), value: v)))
             } else if Pad.bassNoteRange.contains(note) {
@@ -575,7 +575,8 @@ final class KnockEngine {
         }
         switch st & 0xF0 {
         case 0x90 where data2 > 0:
-            let e = KEvent(kind: .midiNoteOn, a: Int32(Int(st & 0x0F) * 128 + Int(data1)), value: Double(data2) / 127)
+            let e = KEvent(kind: .midiNoteOn, a: Int32(Int(st & 0x0F) * 128 + Int(data1)),
+                           value: nativeVelocity ?? Double(data2) / 127, nativeVelocity: nativeVelocity != nil)
             addBlockEvent(BlockEvent(offset: max(0, offset), event: e))
         case 0x80, 0x90:
             addBlockEvent(BlockEvent(offset: max(0, offset),
@@ -995,7 +996,7 @@ final class KnockEngine {
             if params[KParam.playMode.rawValue] > 0.5, !recordArmed, livePad(note) != nil {
                 beginGate(Int(e.a))
             } else {
-                let event = noteEvent(note: note, velocity: UInt8(clamping: Int(e.value * 127)))
+                let event = noteEvent(note: note, velocity: UInt8(clamping: Int(e.value * 127)), native: e.nativeVelocity ? e.value : nil)
                 apply(event, offset: offset)
                 // a controller pad (or 808 key) held with NOTE REPEAT on keeps playing until its note off
                 if event.kind == .pad { holdRepeat(pad: Int(event.a), by: KnockEngine.repeatByMIDI, hit: event, offset: offset) }
