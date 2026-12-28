@@ -73,7 +73,7 @@ print(String(format: "velocity CPU: hard-hit track, %d events out: %.4f %% of on
 if pct > 2 { print("  FAIL over 2 % of a core"); failed.append("cpu") }
 if !failed.isEmpty { exit(1) }
 SWIFT
-"$swiftc" -O "$work/stubs.swift" "$work/lifted.swift" "$app/Model/MIDIInputRouting.swift" "$app/Model/MidiControls.swift" \
+"$swiftc" -O "$work/stubs.swift" "$work/lifted.swift" "$app/Model/MIDIInputRouting.swift" "$app/Model/MIDI2Voice.swift" "$app/Engine/MIDI2Event.swift" "$app/Model/MIDI2Note.swift" "$app/Model/MidiControls.swift" \
   "$app/Model/Scales.swift" "$app/Model/PunchRecording.swift" "$app/Engine/Flashback.swift" "$app/Engine/MidiTrackPlayer.swift" \
   "$app/Model/TrackPlayback.swift" "$app/Model/ChordFollow.swift" "$app/Model/NoteVelocity.swift" "$app/Tests/VelocityParitySelfTest.swift" "$work/main.swift" -o "$work/velocity"
 "$work/velocity"
