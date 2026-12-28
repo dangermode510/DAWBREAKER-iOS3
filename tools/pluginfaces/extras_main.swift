@@ -9,7 +9,13 @@ func near(_ a: [Double], _ b: [Double], _ e: Double = 1e-9) -> Bool { a.count ==
 // FRACTURE: a painted pattern saves as the plug-in's steps and reads back as painted.
 do {
     var ex = KitExtras(), vals: [Double] = []
-    let p = (0..<16).flatMap { i -> [Double] in [Double(i % 5), Double(10 + i * 5), Double(1 + i % 4)] }
+    var p: [Double] = []
+    for i in 0..<16 {
+        let shape = Double(i % 5)
+        let amount = Double(10 + i * 5)
+        let repeatCount = Double(1 + i % 4)
+        p.append(contentsOf: [shape, amount, repeatCount])
+    }
     PluginFaceExtras.write("danger.fracture", ["p2": p], index: { _ in nil }, values: &vals, extras: &ex)
     ok(ex.numbers[Fracture.patternKey(2)] != nil && ex.numbers[Fracture.patternKey(0)] == nil, "FRACTURE: only the edited pattern is saved")
     let back = PluginFaceExtras.read("danger.fracture", value: { _ in 0 }, extras: ex)
