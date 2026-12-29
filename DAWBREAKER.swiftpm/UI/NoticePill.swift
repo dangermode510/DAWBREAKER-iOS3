@@ -4,10 +4,10 @@ import UIKit
 
 // MARK: - In-app notification banner (every theme)
 //
-// A compact, flat frosted card with a DAWBREAKER status glyph and a readable message. It
+// The original compact capsule with one accent lamp and a single-line message. It
 // occupies only a passive overlay below the transport and any background-export controls:
 // no layout child, system notification, dismiss key, or intercepted track gesture. A new
-// message replaces the old one in the same card; Session owns the existing hold time and
+// message replaces the old one in the same pill; Session owns the existing hold time and
 // serial. MIDI Learn retains its persistent status and priority. VoiceOver hears each new
 // message in full; Reduce Motion fades instead of sliding. No per-frame work or live blur.
 
@@ -22,11 +22,11 @@ enum NoticePillSpec {
     static let minSideMargin: Double = 12
     static let maxSideMargin: Double = 24
     static let bottomGap: Double = 12
-    static let maxWidth: Double = 460
-    static let maxHeight: Double = 240
+    static let maxWidth: Double = 640
+    static let height: Double = 34
     static let minWidth: Double = 144
-    static let minHeight: Double = 48
-    static let corner: Double = 18
+    static let lampSize: Double = 7
+    static let minimumScale: Double = 0.75
     static let slideDistance: Double = 24
 
     static let springResponse: Double = 0.36
@@ -38,9 +38,9 @@ enum NoticePillSpec {
         let centerX: Double
         let top: Double
         let width: Double
-        /// Maximum card height, not a fixed background height. A short message stays compact.
+        /// Available height, capped at the original pill height.
         let height: Double
-        var canPresent: Bool { width >= NoticePillSpec.minWidth && height >= NoticePillSpec.minHeight }
+        var canPresent: Bool { width >= NoticePillSpec.minWidth && height >= NoticePillSpec.height }
     }
 
     /// Learn owns the same single banner while it is listening. No new message queue.
@@ -67,7 +67,7 @@ enum NoticePillSpec {
         let cardWidth = min(maxWidth, max(0, usable - margin * 2))
         let y = max(0, safeTop) + top(transportHeight: transportHeight, exportChipShowing: exportChipShowing)
         let available = max(0, h - y - max(0, safeBottom) - bottomGap)
-        return Placement(centerX: leading + usable / 2, top: y, width: cardWidth, height: min(maxHeight, available))
+        return Placement(centerX: leading + usable / 2, top: y, width: cardWidth, height: min(NoticePillSpec.height, available))
     }
 
     static func settleTime(response: Double, damping: Double) -> Double {
@@ -83,6 +83,8 @@ enum NoticePillSelfTest {
         let s = NoticePillSpec.self
         func check(_ ok: Bool, _ message: String) { if !ok { f.append("Notice: " + message) } }
         check(s.hold == 2.5, "existing 2.5 s hold is unchanged")
+        check(s.height == 34 && s.lampSize == 7 && s.maxWidth == 640 && s.minimumScale == 0.75,
+              "original compact capsule geometry and text scaling")
         check(s.top(transportHeight: 56, exportChipShowing: false) >= 56 + s.topGap,
               "banner clears the transport/LCD")
         check(s.top(transportHeight: 20, exportChipShowing: true) >= s.exportChipTop + s.exportChipHeight + s.stackGap,
@@ -94,7 +96,7 @@ enum NoticePillSelfTest {
         check(s.visibleMessage(transient: "SAVED", learning: true, learnStatus: "") == nil,
               "empty MIDI Learn status does not reveal a flash")
         let large = s.placement(width: 1366, height: 1024, transportHeight: 56, exportChipShowing: false)
-        check(large.width == s.maxWidth && large.centerX == 683 && large.canPresent, "wide iPad caps and centres the card")
+        check(large.width == s.maxWidth && large.height == s.height && large.centerX == 683 && large.canPresent, "wide iPad caps and centres the pill")
         let narrow = s.placement(width: 300, height: 320, safeLeading: 44, safeTrailing: 10, safeTop: 24,
                                  safeBottom: 21, transportHeight: 56, exportChipShowing: true)
         check(narrow.canPresent && narrow.centerX == 167 && narrow.top == 24 + 64,
@@ -148,12 +150,12 @@ struct NoticePillLayer: View, Equatable {
                 if p.canPresent {
                     ZStack(alignment: .top) {
                         if let message {
-                            NoticePill(message: message, learning: learning)
+                            NoticePill(message: message, learning: learning, widest: p.width)
                                 .transition(reduceMotion ? .opacity : .directionalReveal(.top, distance: NoticePillSpec.slideDistance))
                         }
                     }
                     .frame(width: CGFloat(p.width), height: CGFloat(p.height), alignment: .top)
-                    // The sliding card is clipped to this reserved safe slot, not at the
+                    // The sliding pill is clipped to this reserved safe slot, not at the
                     // screen edge: it cannot paint over the LCD even mid-transition.
                     .clipped()
                     .position(x: CGFloat(p.centerX), y: CGFloat(p.top + p.height / 2))
@@ -183,74 +185,35 @@ struct NoticePillLayer: View, Equatable {
     }
 }
 
-/// A branded notification-like card, not an imitation of a system notification. The semantic
-/// popover pigment/rim is the DAW's existing flat frost: no extra blur pass, gloss or shadow.
+/// Restore the original message-only capsule while keeping the newer passive safe-area layer.
 struct NoticePill: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ScaledMetric(relativeTo: .subheadline) private var iconSize: CGFloat = 32
     let message: String
     let learning: Bool
-
-    private var title: String { learning ? "MIDI LEARN" : "DAWBREAKER" }
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: CGFloat(NoticePillSpec.corner), style: .continuous) }
-    private var solid: Bool { paletteWatch.solidGlass || reduceTransparency || contrast == .increased }
-    private var pigment: Color { paletteWatch.popover.opacity(solid ? 1 : SpatialLook.contextMenuOpacity(paletteWatch)) }
+    let widest: Double
 
     var body: some View {
-        // First try the natural multi-line card (including accessibility type sizes).
-        // Short windows get a compact card instead of a cropped background or off-screen text.
-        ViewThatFits(in: .vertical) {
-            card(lines: dynamicTypeSize.isAccessibilitySize ? 4 : 3, compact: false, minimal: false)
-            card(lines: 2, compact: true, minimal: false)
-            // The visual emergency fallback is only for short windows, with the full,
-            // unmodified message still announced and exposed to accessibility.
-            card(lines: 1, compact: true, minimal: true)
-                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        HStack(spacing: 9) {
+            Circle().fill(paletteWatch.accent)
+                .frame(width: NoticePillSpec.lampSize, height: NoticePillSpec.lampSize)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(Hardware.label(11)).kerning(1.1)
+                .foregroundStyle(paletteWatch.textPrimary)
+                .lineLimit(1).minimumScaleFactor(NoticePillSpec.minimumScale).truncationMode(.middle)
+                .contentTransition(.opacity)
         }
+        .padding(.leading, 14).padding(.trailing, 18)
+        .frame(height: NoticePillSpec.height)
+        .background(Capsule().fill(paletteWatch.popover))
+        .overlay(Capsule().strokeBorder(paletteWatch.textSecondary.opacity(contrast == .increased ? 0.65 : 0.18)))
+        .frame(maxWidth: widest)
+        .fixedSize(horizontal: false, vertical: true)
         .animation(NoticePillLayer.arrive(reduced: reduceMotion), value: message)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(title + ", " + message))
+        .accessibilityLabel(Text(learning ? "MIDI LEARN, " + message : message))
         .accessibilityAddTraits(.updatesFrequently)
-    }
-
-    private func card(lines: Int, compact: Bool, minimal: Bool) -> some View {
-        let tile = minimal ? 22 : min(compact ? 32 : 42, max(compact ? 26 : 30, iconSize))
-        return HStack(alignment: .center, spacing: compact ? 8 : 11) {
-            Image(systemName: learning ? "pianokeys" : "play.fill")
-                .font(.system(size: tile * 0.46, weight: .semibold))
-                .foregroundStyle(paletteWatch.accent)
-                .frame(width: tile, height: tile)
-                .background(RoundedRectangle(cornerRadius: tile * 0.23, style: .continuous).fill(paletteWatch.control))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: compact ? 1 : 3) {
-                if !minimal {
-                    Text(title)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(contrast == .increased ? paletteWatch.textPrimary : paletteWatch.textSecondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                }
-                // Preserve the original text, including filenames, keys, acronyms and values.
-                Text(message)
-                    .font(minimal ? .caption.weight(.medium) : compact ? .footnote.weight(.medium) : .subheadline.weight(.medium))
-                    .foregroundStyle(paletteWatch.textPrimary)
-                    .lineLimit(lines)
-                    .multilineTextAlignment(.leading)
-                    .truncationMode(.tail)
-                    .contentTransition(.opacity)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, compact ? 10 : 12)
-        .padding(.vertical, minimal ? 6 : compact ? 7 : 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .fixedSize(horizontal: false, vertical: true)
-        .background(shape.fill(pigment))
-        .overlay(shape.strokeBorder(SpatialLook.rim(paletteWatch), lineWidth: contrast == .increased ? 1.5 : 1))
     }
 }
