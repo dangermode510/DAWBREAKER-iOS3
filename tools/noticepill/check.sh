@@ -52,10 +52,13 @@ grep -q 'transientSerial' "$work/flash.txt" && ok || bad "flash() lets only the 
 grep -q 'transportHeight: AltBarFit.barHeight' "$root" && ok || bad "notice uses the real transport height"
 grep -q 'homeBottomInset: Double(homeInset)' "$root" && ok || bad "notice respects the ignored bottom safe area"
 grep -q 'NoticePillSpec.visibleMessage' "$root" && ok || bad "one banner retains MIDI Learn priority"
-grep -q 'accessibilityReduceTransparency' "$app/UI/NoticePill.swift" && ok || bad "frost honours Reduce Transparency"
+grep -Fq '.background(Capsule().fill(paletteWatch.popover))' "$app/UI/NoticePill.swift" && ok || bad "the original opaque capsule fill is restored"
 grep -q 'UIAccessibility.post(notification: .announcement, argument: m)' "$app/UI/NoticePill.swift" && ok || bad "VoiceOver hears the unmodified full message"
-grep -q 'ViewThatFits(in: .vertical)' "$app/UI/NoticePill.swift" && ok || bad "short windows choose a fitting card"
-grep -q 'RoundedRectangle(cornerRadius: CGFloat(NoticePillSpec.corner)' "$app/UI/NoticePill.swift" && ok || bad "notification uses flat rounded card"
+grep -Fq '.lineLimit(1).minimumScaleFactor(NoticePillSpec.minimumScale).truncationMode(.middle)' "$app/UI/NoticePill.swift" && ok || bad "original one-line text presentation"
+grep -Fq 'Circle().fill(paletteWatch.accent)' "$app/UI/NoticePill.swift" && ok || bad "original accent lamp"
+grep -Fq '.font(Hardware.label(11)).kerning(1.1)' "$app/UI/NoticePill.swift" && ok || bad "original label typography"
+grep -Eq 'Image\(systemName:|Text\(title\)|ViewThatFits' "$app/UI/NoticePill.swift" && bad "no branded app icon, header or stacked card" || ok
+grep -Fq '.overlay(Capsule().strokeBorder' "$app/UI/NoticePill.swift" && ok || bad "original capsule rim"
 grep -q '\.clipped()' "$app/UI/NoticePill.swift" && ok || bad "notice cannot slide over reserved transport/export area"
 # Compile the actual Session.flash body with a deterministic queue. The same message and
 # a replacement reset the hold; the old callback cannot dismiss the newer one.
