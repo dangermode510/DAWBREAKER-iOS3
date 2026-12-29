@@ -20,6 +20,9 @@ awk '/^final class Oversampler2x/,/^}/' "$app/Catalog/Modules/FXKit.swift" > "$w
 awk '/A chain module.s parameters and Dry\/Wet/ { exit } { print }' "$app/Catalog/FactoryChains.swift" > "$work/chains.swift"
 echo "}" >> "$work/chains.swift"
 cp "$here/main.swift" "$work/main.swift"
+# KitCore's host hands PITCHLINE its own output (KitCore.swift), so PITCHLINE and what it uses
+# build with it; Scales without the project model's MusicalKey extension (as tools/kit does).
+awk '/^extension MusicalKey \{/{skip=1} !skip{print} skip&&/^}$/{skip=0}' "$app/Model/Scales.swift" > "$work/Scales.swift"
 "$swiftc" -O -wmo -swift-version 5 -module-name VocalChains -o "$work/check" "$work/stubs.swift" "$work/main.swift" "$work/chains.swift" \
     "$app/Catalog/ParameterMap.swift" "$app/Model/MIDI2Voice.swift" "$app/Engine/MIDI2Event.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" \
     "$app/Engine/DSPKit.swift" "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PrismEQDSP.swift" "$app/Engine/PrismLinearPhase.swift" \
@@ -27,5 +30,6 @@ cp "$here/main.swift" "$work/main.swift"
     "$app/Stock/ConsoleE/CEChannelStripDSP.swift" "$app/Stock/ConsoleE/CEConsoleParameters.swift" "$app/Stock/ConsoleE/ConsoleEChannelDSP.swift" \
     "$app/UI/VintageEQControls.swift" "$app/UI/KnobWeight.swift" "$app/UI/ConsoleEFaceArt.swift" "$app/Engine/VintageEQDSP.swift" "$app/UI/VintageEQArt.swift" \
     "$work/oversampler.swift" "$app/Engine/Kit/VintageCompParts.swift" "$app/Engine/Kit/VintageCompDials.swift" "$app/Engine/Kit/VintageCompDSP.swift" \
-    "$app/Engine/Kit/OpticalLink.swift" "$app/Engine/Kit/OpticalDSP.swift" 2>&1 | grep -v warning || true
+    "$app/Engine/Kit/OpticalLink.swift" "$app/Engine/Kit/OpticalDSP.swift" \
+    "$app/Engine/Kit/PitchLineDSP.swift" "$app/Engine/Kit/PitchLineEngine.swift" "$app/Engine/PitchCorrection.swift" "$work/Scales.swift" "$app/Engine/NoteName.swift" 2>&1 | grep -v warning || true
 "$work/check"

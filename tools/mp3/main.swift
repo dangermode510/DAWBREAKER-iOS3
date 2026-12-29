@@ -45,7 +45,7 @@ for rate in MP3Encoder.sampleRates {
         try! Data(file).write(to: URL(fileURLWithPath: mp3))
         let p = Process()
         p.executableURL = URL(fileURLWithPath: ffmpeg)
-        p.arguments = ["-y", "-v", "error", "-err_detect", "explode", "-i", mp3, "-f", "f32le", "-ac", "2", pcm]
+        p.arguments = ["-nostdin", "-y", "-v", "error", "-err_detect", "explode", "-i", mp3, "-f", "f32le", "-ac", "2", pcm]
         let errPipe = Pipe(); p.standardError = errPipe
         try! p.run(); p.waitUntilExit()
         let errText = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""

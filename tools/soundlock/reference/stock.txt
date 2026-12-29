@@ -82,7 +82,7 @@ LOCK	kit/RESONANCE	high	2acb8db728569a6f@-12.9 58b7e0f1f5ae4dab@-7.7 5866410befa
 LOCK	kit/SCORCH	default	c3366793bde93ae4@-4.8 009a9ef5e9de8a59@-5.1 238e8fe6b24888a9@-5.8 d92b2be73fdd103b@-1.4 9ebf9a6ec921bb25@-inf 5672d2698218de05@-5.8 b6af69fffbd5f708@-1.7
 LOCK	kit/SCORCH	low	eb61f14c9beca0fc@-9.7 88966bf7e4d4ede1@-13.2 e452856dbbf2b3c1@-13.6 b44148046f7b526b@-12.4 9ebf9a6ec921bb25@-inf 9980bb2bfc13451d@-16.2 e31f41facb59008f@-9.4
 LOCK	kit/SCORCH	high	4ce6c808750010ef@4.4 4d4408ffeb449315@3.5 6f0fe1387d171dd5@5.2 56bf740a3f9fb82d@9.5 9ebf9a6ec921bb25@-inf cb27ab48c18fba3f@3.8 dbc2f3206b3fda38@10.3
-LOCK	kit/HUSH	default	9546be40aee0cf13@-24.0 d0529a0400e3ad7d@-7.0 a7198b277f5511a9@-5.4 3e0fe112349b9ee1@-28.6 9ebf9a6ec921bb25@-inf a236a0d740a32a52@-6.0 c3cc0fd30b803ae3@-1.7
+LOCK	kit/HUSH	default	9546be40aee0cf13@-24.0 35c5759733172765@-7.0 f09353b397a96059@-5.4 1dbc0a5f583b85ea@-28.8 9ebf9a6ec921bb25@-inf d47b55a681c36f5e@-6.0 290f772463e006c4@-2.1
 LOCK	kit/HUSH	low	3771ed297ebed18a@-13.6 2eaca6283c016a9a@-18.2 6d31df702f8f6391@-11.7 cc30db37c947fd1f@-16.9 9ebf9a6ec921bb25@-inf 4fb292dd4cf96cab@-18.2 5f2cd1108438a2b3@-9.7
 LOCK	kit/HUSH	high	fb9f35f61fefd49b@4.8 d6ebf5b60208c1cf@-1.0 8844c9cf14870139@-1.1 d4b754fc677a30be@-0.9 9ebf9a6ec921bb25@-inf d6a414c303d92d1d@-1.0 ce5e13b5a45edbdd@4.6
 LOCK	kit/LOCKSTEP	default	6d05479c7e6e20d5@0.0 c2da778c7d78fc71@-6.0 ce907753ab6347a9@-6.0 6290b076926d3b8d@-6.0 9ebf9a6ec921bb25@-inf f8891cc2c42b10c5@-6.0 1ab4899dc234c950@-0.5
@@ -218,7 +218,7 @@ LOCK	rig/IMPACT	selftest	97ce54fe86a9c64d@-2.4
 LOCK	rig/PULSE	selftest	1a947ea83e5973a0@-5.4
 LOCK	rig/RESONANCE	selftest	9fccd15413e3212e@3.5
 LOCK	rig/SCORCH	selftest	e85bc349c597dadb@-2.9
-LOCK	rig/HUSH	selftest	2106d44424faea87@-8.3
+LOCK	rig/HUSH	selftest	a024317f0b545df5@-8.2
 LOCK	rig/LOCKSTEP	selftest	b35099650c3717d5@-5.2
 LOCK	rig/SPECTRAL PRESS	selftest	9e09fddf83b6c6a9@-5.8
 LOCK	rig/MIC CHECK	selftest	2f0d018649283610@-4.3

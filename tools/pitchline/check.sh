@@ -21,10 +21,14 @@ sed -n "/^cat > \"\$work\/stubs.swift\" <<'SWIFT'$/,/^SWIFT$/p" "$here/../kit/ch
   awk '/^final class RenderScratch /,/^}/; /^final class SlotNode /,/^}/' "$app/Engine/AudioGraph.swift"
   awk '/^struct ModuleTelemetry /,/^}/' "$app/Engine/Telemetry.swift"
   awk '/^final class SampleBuffer /,/^}/; /^final class SampleDelay /,/^}/' "$app/Engine/RealtimeLock.swift"
+  # RenderScratch sizes its MIDI buffer by the instrument-boundary transposer's capacity, which
+  # orders its events like a track's MIDI player does.
+  awk '/^enum MIDIEventOrdering /,/^}/' "$app/Engine/MidiTrackPlayer.swift"
 } > "$work/rack.swift"
 awk '/^extension MusicalKey \{/{skip=1} !skip{print} skip&&/^}$/{skip=0}' "$app/Model/Scales.swift" > "$work/Scales.swift"
 cp "$here/audit.swift" "$work/main.swift"
 "$swiftc" -O -wmo -swift-version 5 -module-name PitchLineCheck -o "$work/check" "$work/stubs.swift" "$work/rack.swift" "$work/main.swift" \
     "$app/Catalog/ParameterMap.swift" "$app/Model/MIDI2Voice.swift" "$app/Engine/MIDI2Event.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
-    "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PitchCorrection.swift" "$work/Scales.swift" "$app/Engine/VectorOps.swift" "$app"/Engine/Kit/*.swift "$app/Engine/NoteName.swift" "$app/Engine/ImmersiveLoudnessMeter.swift"
+    "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PitchCorrection.swift" "$work/Scales.swift" "$app/Engine/VectorOps.swift" "$app"/Engine/Kit/*.swift "$app/Engine/NoteName.swift" "$app/Engine/ImmersiveLoudnessMeter.swift" \
+    "$app/Engine/MasterPitchMIDI.swift"
 "$work/check"

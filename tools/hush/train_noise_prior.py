@@ -6,7 +6,7 @@ No recordings, music, network, or third-party pretrained weights are used. The
 five system speech synthesis voices generate the phrases below; randomized
 non-musical voiced/formant tones and filtered/changing noise augment the speech.
 A holdout uses different phrases, voices, noise seeds, and spectra. This is a
-small synthetic-data model, not a claim of speaker separation or RNNoise parity.
+small synthetic-data model, not a claim of speaker separation or parity with any existing noise suppressor.
 Run: python tools/hush/train_noise_prior.py --variant spectral [--write weights.txt]
      python tools/hush/train_noise_prior.py --variant static [--write weights2.txt]
 The native algorithm consumes the 3 × 14 band features specified in features().

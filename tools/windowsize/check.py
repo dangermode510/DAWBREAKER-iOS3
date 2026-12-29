@@ -65,10 +65,12 @@ for folder, _, files in os.walk(APP):
 check(not offenders, "no layout sized from the iPad's screen (UIScreen.main bounds)" + (": " + ", ".join(offenders) if offenders else ""))
 
 root = read(APP, "UI", "RootView.swift")
-check("playSurfaceHeight(screen: windowHeight)" in root and ".readWindowHeight($windowHeight)" in root,
-      "Play Surfaces' height follows the window's own height")
+play = read(APP, "UI", "PlaySurfaceView.swift")
+check(".readWindowHeight($windowHeight)" in root
+      and "PlaySurfaceWindowGeometry.clamp(session.playSurfaceFrame ?? PlaySurfaceWindowGeometry.defaultFrame(in: geo.size), in: geo.size)" in play,
+      "Play Surfaces' floating window is sized and kept inside the window's own size")
 tracks = read(APP, "UI", "TracksAreaView.swift")
-check("func shownRows(viewHeight: CGFloat)" in tracks and tracks.count("shownRows(viewHeight:") == 3,
+check("func shownRows(viewHeight: CGFloat, pageTop: Double)" in tracks and tracks.count("shownRows(viewHeight:") == 3,
       "Tracks area draws rows for its own height (header and lane passes)")
 check("struct WindowHeightReader" in read(APP, "UI", "ShellBars.swift"), "WindowHeightReader exists")
 

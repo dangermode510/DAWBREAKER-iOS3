@@ -307,6 +307,19 @@ final class MangleDSP: KitEffectDSP {
         mixRamp.set(MixLaw.wet(v.f(Mangle.mix) / 100)); mixRamp.begin(frames: n)
         outRamp.set(KitMath.dbGain(v.f(Mangle.output))); outRamp.begin(frames: n)
         var red: Float = 0
+        // The loop runs on local copies of the per-sample state, written back after it: stored
+        // `var`s of a class (and arrays) get a run-time exclusivity check on every mutating call,
+        // about seven a sample here. Same maths, sample for sample.
+        var svf0 = svf[0], svf1 = svf[1], tone0 = tone[0], tone1 = tone[1]
+        var thumpEQ = self.thumpEQ, follower = self.follower, comp = self.comp, lfo = self.lfo
+        var held = self.held, counts = self.counts, dc = self.dc, cutoffNow = self.cutoffNow
+        var amountRamp = self.amountRamp, squashRamp = self.squashRamp, mixRamp = self.mixRamp, outRamp = self.outRamp
+        defer {
+            svf[0] = svf0; svf[1] = svf1; tone[0] = tone0; tone[1] = tone1
+            self.thumpEQ = thumpEQ; self.follower = follower; self.comp = comp; self.lfo = lfo
+            self.held = held; self.counts = counts; self.dc = dc; self.cutoffNow = cutoffNow
+            self.amountRamp = amountRamp; self.squashRamp = squashRamp; self.mixRamp = mixRamp; self.outRamp = outRamp
+        }
         for i in 0..<n {
             let dryL = block.left[i], dryR = block.right[i]
             let amount = amountRamp.next(), squash = squashRamp.next(), mix = mixRamp.next(), out = outRamp.next()
@@ -315,17 +328,17 @@ final class MangleDSP: KitEffectDSP {
             // Cutoff moves in octaves: ±5 for the envelope, ±3 for the LFO.
             let oct = envAmt * min(env * 4, 1) * 5 + lfoAmt * l * 3
             let cut = max(20, min(baseCut * powf(2, oct), sr * 0.45))
-            if i & 15 == 0 { svf[0].set(cutoff: cut, resonance: reso, sampleRate: sr); svf[1].set(cutoff: cut, resonance: reso, sampleRate: sr); cutoffNow = cut }
+            if i & 15 == 0 { svf0.set(cutoff: cut, resonance: reso, sampleRate: sr); svf1.set(cutoff: cut, resonance: reso, sampleRate: sr); cutoffNow = cut }
             var xl = dryL, xr = dryR
             // The four stages in ORDER: each one hears what the stages before it made.
             for step in 0..<4 {
                 switch step == 0 ? order.0 : step == 1 ? order.1 : step == 2 ? order.2 : order.3 {
                 case 0:
-                    xl = tone[0].process(Mangle.shape(xl, type: type, amount: amount, held: &held.0, count: &counts.0))
-                    xr = tone[1].process(Mangle.shape(xr, type: type, amount: amount, held: &held.1, count: &counts.1))
+                    xl = tone0.process(Mangle.shape(xl, type: type, amount: amount, held: &held.0, count: &counts.0))
+                    xr = tone1.process(Mangle.shape(xr, type: type, amount: amount, held: &held.1, count: &counts.1))
                     xl = dc.0.process(xl); xr = dc.1.process(xr)
                 case 1:
-                    xl = svf[0].process(xl, mode); xr = svf[1].process(xr, mode)
+                    xl = svf0.process(xl, mode); xr = svf1.process(xr, mode)
                 case 2:
                     if squash > 0 {
                         let g = comp.gain(level: max(abs(xl), abs(xr)), thresholdDB: -6 - squash * 30, ratio: 1 + squash * 9, kneeDB: 4)

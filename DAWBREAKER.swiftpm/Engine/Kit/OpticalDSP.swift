@@ -323,6 +323,13 @@ final class OpticalDSP: KitEffectDSP {
         let mixTarget: Float = engaged ? 1 : 0
         var blockDeepest: Float = 0, blockPeak: Float = 0
         let L = block.left, R = block.right
+        // The loop runs on local copies of the per-sample state, written back after it: stored
+        // `var`s of the class changed by a call once a sample each cost a run-time exclusivity
+        // check. Same maths, sample for sample.
+        var inL = self.inL, inR = self.inR, outL = self.outL, outR = self.outR, tubeL = self.tubeL, tubeR = self.tubeR
+        var needle = self.needle, makeup = self.makeup
+        var ripple = self.ripple, fixedCV = self.fixedCV, manualCV = self.manualCV
+        var cell = self.cell, memory = self.memory, mix = self.mix, dryAt = self.dryAt
         for i in 0..<n {
             var xl = L[i], xr = R[i]
             if !xl.isFinite { xl = 0 }
@@ -392,7 +399,11 @@ final class OpticalDSP: KitEffectDSP {
             default: needle.add(applied)
             }
         }
-        if !powered && mix <= 0 { ripple = 0 }
+        self.inL = inL; self.inR = inR; self.outL = outL; self.outR = outR; self.tubeL = tubeL; self.tubeR = tubeR
+        self.needle = needle; self.makeup = makeup
+        self.ripple = ripple; self.fixedCV = fixedCV; self.manualCV = manualCV
+        self.cell = cell; self.memory = memory; self.mix = mix; self.dryAt = dryAt
+        if !powered && mix <= 0 { self.ripple = 0 }
         link.end()
         deepest = blockDeepest
         peak = CompLevel.db(blockPeak)

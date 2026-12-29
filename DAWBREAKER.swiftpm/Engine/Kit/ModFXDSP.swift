@@ -132,6 +132,9 @@ final class StockFlangerDSP: KitEffectDSP {
         let coef = 1 - expf(-2 * Float.pi * v.f(StockFlanger.highCut) / Float(sampleRate))
         let perMs = sampleRate / 1000
         var peak: Float = 0
+        // The LFO runs as a local copy (written back after the loop): a stored `var` of the class
+        // that a mutating call changes once a sample costs a run-time exclusivity check. Same maths.
+        var lfo = self.lfo
         for i in 0..<n {
             let l = block.left[i], r = block.right[i]
             let centre = Double(centreRamp.next()), depth = Double(depthRamp.next()), fb = fbRamp.next()
@@ -150,6 +153,7 @@ final class StockFlangerDSP: KitEffectDSP {
             lfo.advance(inc)
             if i == n - 1 { nowL = Float(dl); nowR = Float(dr) }
         }
+        self.lfo = lfo
         if !(lpL + lpR + fbL + fbR).isFinite { lpL = 0; lpR = 0; fbL = 0; fbR = 0; lineL.reset(); lineR.reset() }
         level = peak
     }
@@ -254,6 +258,9 @@ final class StockPhaserDSP: KitEffectDSP {
         let step = StockPhaserDSP.controlStep
         var hzL = 0.0, hzR = 0.0
         var peak: Float = 0
+        // The LFO runs as a local copy (written back after the loop): a stored `var` of the class
+        // that a mutating call changes once a sample costs a run-time exclusivity check. Same maths.
+        var lfo = self.lfo
         for i in 0..<n {
             if countdown == 0 {
                 // The coefficient where the LFO will be `step` samples from now; glide to it.
@@ -278,6 +285,7 @@ final class StockPhaserDSP: KitEffectDSP {
             peak = max(peak, abs(wl), abs(wr))
             lfo.advance(inc)
         }
+        self.lfo = lfo
         if !(fbL + fbR).isFinite { reset() }
         level = peak
     }
@@ -370,6 +378,9 @@ final class StockEnsembleDSP: KitEffectDSP {
         let hpCoef = 1 - expf(-2 * Float.pi * 90 / Float(sampleRate))
         let perMs = sampleRate / 1000
         let phaseStep = 1.0 / Double(count)
+        // Both LFOs run as local copies (written back after the loop): a stored `var` of the class
+        // that a mutating call changes once a sample costs a run-time exclusivity check. Same maths.
+        var slow = self.slow, fast = self.fast
         for i in 0..<n {
             let l = block.left[i], r = block.right[i]
             line.push(0.5 * (l + r))
@@ -399,6 +410,7 @@ final class StockEnsembleDSP: KitEffectDSP {
             block.right[i] = (r * d + wr * w) * o
             slow.advance(slowInc); fast.advance(fastInc)
         }
+        self.slow = slow; self.fast = fast
         for k in count..<StockEnsemble.maxVoices { now[k] = 0 }
         if !(lpL + lpR + lp2L + lp2R + hpL + hpR).isFinite { reset() }
     }

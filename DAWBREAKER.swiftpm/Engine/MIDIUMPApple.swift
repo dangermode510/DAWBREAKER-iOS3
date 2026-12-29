@@ -42,8 +42,8 @@ enum MIDIUMPApple {
 
     static func endpointProtocol(_ endpoint: MIDIEndpointRef) -> MIDIProtocolID {
         var value: Int32 = 0
-        // A reported MIDI 1.0 source keeps its byte-level semantics (especially legacy Mackie
-        // and NRPN surfaces). Unknown endpoints prefer MIDI 2.0, with system conversion.
+        // A reported MIDI 1.0 source keeps its byte-level semantics (especially legacy
+        // control-surface protocols and NRPN surfaces). Unknown endpoints prefer MIDI 2.0, with system conversion.
         if MIDIObjectGetIntegerProperty(endpoint, kMIDIPropertyProtocolID, &value) == noErr,
            value == MIDIProtocolID._1_0.rawValue { return ._1_0 }
         return ._2_0

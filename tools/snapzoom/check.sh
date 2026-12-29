@@ -29,7 +29,7 @@ has "$kit" 'ForEach(SnapValue.menuGroups)' "the snap menu must be built from the
 has "$app/Model/Session+Regions.swift" 'arrangeSnap.place(beat, grid: arrangementSnapBeats)' "Tracks snapping must go through SnapValue.place (Cell)"
 has "$app/Model/AudioEditing.swift" 'audioSnapValue.place(beat' "audio editor snapping must go through SnapValue.place (Cell)"
 has "$roll" 'snap: session.rollSnapValue, grab: moveGrabBeat' "piano roll moves must follow Cell"
-has "$app/Model/Session+Record.swift" 'InputQuantize.start(open.0, grid: grid)' "recorded MIDI must follow Input Quantize"
+has "$app/Model/Session+Record.swift" 'InputQuantize.start(open.beat, grid: grid)' "recorded MIDI must follow Input Quantize"
 # R SNAP GRID: every window draws its grid at its own snap.
 ruler="$app/UI/TracksRuler.swift"; roll="$app/Editors/RollNoteGrid.swift"; ae="$app/Editors/AudioEditorView.swift"
 has "$tracks" 'GridView(map: live, beatsPerBar: bpb, snap: session.arrangeSnap)' "Tracks grid must follow the Tracks snap"

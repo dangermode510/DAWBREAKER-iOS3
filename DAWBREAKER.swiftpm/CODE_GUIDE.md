@@ -282,7 +282,11 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 
 1. **The audio thread never waits.** `AudioEngine.render` only *tries* locks. It never
    allocates, prints, or reads `@Published` values. Nodes it uses are released on the main
-   thread (`retired`), never on the audio thread.
+   thread (`retired`), never on the audio thread. In a per-sample loop, a stored `var` of a
+   class changed by a call that is not fully inlined (one that calls `sin`, `expf`, `floor` …)
+   pays a run-time exclusivity check every sample: copy that state to a local before the loop
+   and write it back after (plain-value structs only; a struct holding an `Array` would copy
+   it), or keep it behind an `UnsafeMutablePointer` when the loop is in the caller.
 2. **Structure vs. value.** A structural change (add, remove, reorder, rename) builds a new
    `GraphSnapshot`. A value change (knob, fader) is a mailbox message. Never mutate a node
    the audio thread is using from the main thread; post a message.

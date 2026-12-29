@@ -9,7 +9,8 @@ old-file-name lookup table (keys only, never shown).
 Also skipped, by the owner's decision of 2026-12-01 to keep video-link import in Q-Sampler only:
 the vendored video library (DAWBREAKER.swiftpm/Vendor/, third-party source kept as published) and
 the two files that call it or match its link hosts (Engine/SampleVideoSource.swift,
-Engine/SampleLink.swift). Nothing the user reads names the site: the menu, field and error texts
+Engine/SampleLink.swift), and the two Linux checks that test them against the real link hosts
+(tools/inputsecurity, tools/legacy-stream-fixtures). Nothing the user reads names the site: the menu, field and error texts
 say "video".
 
 Also skipped, by the owner's decision of 2026-12-21: the Spaces headphone measurement list
@@ -24,6 +25,7 @@ SKIP_FILES = re.compile(r"(LICENSE[^/]*$|/sample_names\.json$|^tools/names/"
                         r"|^\.agents/skills/"  # Attributed third-party development resources, outside the product.
                         r"|^DAWBREAKER\.swiftpm/Vendor/"
                         r"|^DAWBREAKER\.swiftpm/Engine/(SampleVideoSource|SampleLink)\.swift$"
+                        r"|^tools/(inputsecurity|legacy-stream-fixtures)/"  # tests of the two files above and the vendored library
                         r"|^DAWBREAKER\.swiftpm/Resources/SpacesProfiles\.json$)")
 SKIP_LINE = re.compile(r"Copyright|names-check:")
 

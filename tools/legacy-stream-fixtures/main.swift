@@ -22,7 +22,7 @@ func decode(_ response: [String: Any]) throws -> InnerTube.VideoInfo {
 func declared(_ rows: [[String: Any]], adaptive: Bool = true) throws -> [Stream] {
     let info = try decode(["playabilityStatus":["status":"OK"],"streamingData":[adaptive ? "adaptiveFormats":"formats": rows]])
     let format = (info.streamingData?.formats ?? []) + (info.streamingData?.adaptiveFormats ?? [])
-    // Same format construction and failure-dropping semantics as archived YouTube.swift.
+    // Same format construction and failure-dropping semantics as the archived provider source file.
     return format.compactMap { try? Stream(format: $0) }
 }
 func oldChoice(_ streams: [Stream]) -> Stream? {

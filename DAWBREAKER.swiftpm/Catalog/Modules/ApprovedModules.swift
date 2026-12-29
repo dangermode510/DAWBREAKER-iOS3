@@ -138,6 +138,11 @@ final class GlueModule: ModuleBase {
         // RELEASE, or AUTO's: 0.1 s fresh, up to 1.2 s after sustained reduction (as a slowdown
         // of the RELEASE time constant, held for this block).
         let slowdown: Float = auto ? (0.1 + 1.1 * autoMemory) / max(0.1, p(I.release)) : 1
+        // The loop works on local copies of its state (written back after): a stored `var` of
+        // the class gets a run-time exclusivity check on every mutating call. Same maths.
+        var sc = self.sc, detector = self.detector, gr = self.gr, makeup = self.makeup, mixRamp = self.mixRamp
+        var autoMemory = self.autoMemory
+        let gc = self.gc, memCharge = self.memCharge, memRest = self.memRest
         for i in 0..<b.frames {
             var dl = b.left[i], dr = b.right[i]
             if useSC { dl = sc.l.process(dl); dr = sc.r.process(dr) }
@@ -151,6 +156,8 @@ final class GlueModule: ModuleBase {
             let lin = dbToLin(-reduction) * makeup.next(), mix = mixRamp.next()
             b.left[i] = lerp(b.left[i], b.left[i] * lin, mix); b.right[i] = lerp(b.right[i], b.right[i] * lin, mix)
         }
+        self.sc = sc; self.detector = detector; self.gr = gr; self.makeup = makeup; self.mixRamp = mixRamp
+        self.autoMemory = autoMemory
         gainReductionDB = worst
     }
 }

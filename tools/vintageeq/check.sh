@@ -25,12 +25,16 @@ final class SampleBuffer {
 }
 SWIFT
 cp "$here/audit.swift" "$work/main.swift"
+# KitCore's host hands PITCHLINE its own output (KitCore.swift), so PITCHLINE and what it uses
+# build with it; Scales without the project model's MusicalKey extension (as tools/kit does).
+awk '/^extension MusicalKey \{/{skip=1} !skip{print} skip&&/^}$/{skip=0}' "$app/Model/Scales.swift" > "$work/Scales.swift"
 # The 2x oversampler the graphic runs its network in (its file needs the rack's module base).
 awk '/^final class Oversampler2x/,/^}/' "$app/Catalog/Modules/FXKit.swift" > "$work/oversampler.swift"
 "$swiftc" -O -wmo -swift-version 5 -module-name VintageEQCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" "$work/oversampler.swift" \
     "$app/Catalog/ParameterMap.swift" "$app/Model/MIDI2Voice.swift" "$app/Engine/MIDI2Event.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" \
     "$app/Engine/DSPKit.swift" "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PrismEQDSP.swift" "$app/Engine/PrismLinearPhase.swift" "$app/Engine/PrismSpectral.swift" "$app/Engine/Sidechain.swift" "$app/Model/AudioTrackInput.swift" \
-    "$app/Engine/VectorOps.swift" "$app/Engine/VintageEQDSP.swift" "$app/UI/VintageEQArt.swift" "$app/UI/VintageEQControls.swift" "$app/UI/KnobWeight.swift"
+    "$app/Engine/VectorOps.swift" "$app/Engine/VintageEQDSP.swift" "$app/UI/VintageEQArt.swift" "$app/UI/VintageEQControls.swift" "$app/UI/KnobWeight.swift" \
+    "$app/Engine/Kit/PitchLineDSP.swift" "$app/Engine/Kit/PitchLineEngine.swift" "$app/Engine/PitchCorrection.swift" "$work/Scales.swift" "$app/Engine/NoteName.swift"
 "$work/check"
 
 # Every turned or sliding part (knobs, selectors, collars, fader caps) and every shadow: clear at the

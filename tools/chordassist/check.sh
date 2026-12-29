@@ -87,7 +87,7 @@ rule 'grep -q "debounce" "$sess"' "live updates are debounced"
 rule 'grep -q "PressDown.grabMayStart(started: false)" "$ui"' "a chord press checks PressDown (a trackpad scroll never auditions)"
 rule 'grep -q "chordAssistAuditionStop" "$ui" && grep -q "onDisappear" "$ui"' "an audition always stops (release, cancel, bubble gone)"
 rule 'grep -q "edit(\"Add Chord\")" "$sess"' "inserting a chord is one undo step"
-rule '! grep -q "LongPressGesture\|contextMenu" "$ui"' "the bubble opens no menu on a hold (menus stay on two-finger tap / right-click)"
+rule '! grep -Eq "LongPressGesture|\.contextMenu[[:space:]]*[({]" "$ui"' "the bubble opens no menu on a hold (menus stay on two-finger tap / right-click)"
 rule 'grep -q "ChordAssistLayer(" "$app/Editors/RollNoteGrid.swift"' "the piano roll grid hosts the bubble"
 echo "chord assist source rules: $([ $bad = 0 ] && echo passed || echo FAILED)"
 exit $bad

@@ -254,10 +254,15 @@ final class ModuleReverbReturn {
     private let syncIndex: Int, duckIndex: Int, thresholdIndex: Int, releaseIndex: Int
     private let lowIndex: Int?, highIndex: Int?
     private let delayWet: Bool
-    private var duck = ReverbDucking()
-    private var eq = ReverbWetEQ()
+    /// The per-sample state, behind a pointer: `wet` runs once a sample from every reverb's
+    /// loop, and a stored `var` of a class gets a run-time exclusivity check on each mutating
+    /// call (two a sample here, half of the return's cost). A pointer has none; the maths is
+    /// the same, sample for sample.
+    private struct State { var duck = ReverbDucking(), eq = ReverbWetEQ(), tapL = CrossfadeTap(), tapR = CrossfadeTap() }
+    private let state: UnsafeMutablePointer<State> = {
+        let p = UnsafeMutablePointer<State>.allocate(capacity: 1); p.initialize(to: State()); return p
+    }()
     private let l = ReverbPreDelay(), r = ReverbPreDelay()
-    private var tapL = CrossfadeTap(), tapR = CrossfadeTap()
     private var rate: Double = 48_000
     private weak var clock: HostClockBox?
     private(set) var division = 0
@@ -286,37 +291,39 @@ final class ModuleReverbReturn {
         lowIndex = index("reverbLow"); highIndex = index("reverbHigh")
         delayWet = !["danger.space", "danger.plate", "danger.spring", "danger.irroom"].contains(descriptor.typeID)
     }
+    deinit { state.deinitialize(count: 1); state.deallocate() }
     func prepare(sampleRate: Double) {
         rate = sampleRate; clock = ModuleClock.host; _ = ReverbTiming.beats.count
         if delayWet { l.prepare(freeSeconds: 0, sampleRate: rate); r.prepare(freeSeconds: 0, sampleRate: rate) }
         reset()
     }
     func reset() {
-        duck.reset(); eq.reset()
-        if delayWet { l.reset(); r.reset(); tapL = CrossfadeTap(); tapR = CrossfadeTap() }
+        state.pointee.duck.reset(); state.pointee.eq.reset()
+        if delayWet { l.reset(); r.reset(); state.pointee.tapL = CrossfadeTap(); state.pointee.tapR = CrossfadeTap() }
     }
     func configure(_ module: ModuleBase) {
         division = module.step(syncIndex)
         seconds = ReverbTiming.seconds(division, tempo: clock?.tempo ?? ModuleClock.tempo)
         if delayWet {
-            tapL.set(Float(seconds * rate) + 1, sampleRate: rate); tapR.set(Float(seconds * rate) + 1, sampleRate: rate)
-            l.use(tapL); r.use(tapR)
+            state.pointee.tapL.set(Float(seconds * rate) + 1, sampleRate: rate); state.pointee.tapR.set(Float(seconds * rate) + 1, sampleRate: rate)
+            l.use(state.pointee.tapL); r.use(state.pointee.tapR)
         }
-        duck.configure(depthDB: module.p(duckIndex), thresholdDB: module.p(thresholdIndex), releaseMS: module.p(releaseIndex), sampleRate: rate, smoothControls: true)
-        eq.configure(low: lowIndex.map { Double(module.p($0)) }, high: highIndex.map { Double(module.p($0)) }, rate: rate)
+        state.pointee.duck.configure(depthDB: module.p(duckIndex), thresholdDB: module.p(thresholdIndex), releaseMS: module.p(releaseIndex), sampleRate: rate, smoothControls: true)
+        state.pointee.eq.configure(low: lowIndex.map { Double(module.p($0)) }, high: highIndex.map { Double(module.p($0)) }, rate: rate)
     }
     @inline(__always) func preDelaySamples(free: Float) -> Float { division == 0 ? free : Float(seconds * rate) }
     @inline(__always) func wet(_ wl: Float, _ wr: Float, dryL: Float, dryR: Float) -> (Float, Float) {
         var a = wl, b = wr
+        let s = state
         if delayWet {
             l.push(a); r.push(b)
-            if division > 0 || tapL.mix < 1 || tapL.delay > 1 {
-                a = tapL.read(l, sampleRate: rate); b = tapR.read(r, sampleRate: rate)
+            if division > 0 || s.pointee.tapL.mix < 1 || s.pointee.tapL.delay > 1 {
+                a = s.pointee.tapL.read(l, sampleRate: rate); b = s.pointee.tapR.read(r, sampleRate: rate)
             }
         }
         // Neutral defaults intentionally skip the filters and multiplication: legacy bit parity.
-        (a,b) = eq.wet(a,b)
-        let g = duck.gain(dryL, dryR)
+        (a,b) = s.pointee.eq.wet(a,b)
+        let g = s.pointee.duck.gain(dryL, dryR)
         if g != 1 { a *= g; b *= g }
         return (a, b)
     }
