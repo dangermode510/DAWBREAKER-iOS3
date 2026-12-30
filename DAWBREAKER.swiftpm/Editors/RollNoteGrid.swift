@@ -303,6 +303,7 @@ struct NoteGrid: View {
         let mask = session.project.key.highlightMask
         let root = session.project.key.root
         ZStack(alignment: .topLeading) {
+            if paletteWatch.crayon { CrayonPlate(shape: Rectangle(), fill: paletteWatch.canvas, rim: false, strong: paletteWatch.strongEdges) }
             Canvas { ctx, sz in
                 // Rows: in-scale rows lighter, root a touch warmer, black keys darker.
                 let top = Int(scrollRows.rounded(.down))
@@ -408,7 +409,10 @@ struct NoteGrid: View {
                         trimBands.addRect(CGRect(x: r.maxX - z, y: r.minY, width: z, height: r.height))
                     }
                     if sel { selEdges.addRoundedRect(in: r, cornerSize: CGSize(width: 2, height: 2)) }
-                    else if !n.isMuted { ctx.stroke(shape, with: .color(.black.opacity(0.6)), lineWidth: 0.8) }
+                    else if !n.isMuted {
+                        if paletteWatch.crayon { ctx.stroke(shape, with: .color(CrayonShell.ink.opacity(0.8)), style: StrokeStyle(lineWidth: 1.1, lineCap: .round, dash: [4, 1, 2])) }
+                        else { ctx.stroke(shape, with: .color(.black.opacity(0.6)), lineWidth: 0.8) }
+                    }
                 }
                 ctx.fill(trimBands, with: .color(.black.opacity(0.16)))
                 ctx.stroke(selEdges, with: .color(Hardware.textPrimary), lineWidth: 1.6)

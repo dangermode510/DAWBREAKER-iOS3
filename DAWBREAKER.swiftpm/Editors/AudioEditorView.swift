@@ -1078,6 +1078,7 @@ private struct AERegionView: View {
         let band = AudioEditorView.nameBand
         ZStack(alignment: .topLeading) {
             Rectangle().fill(tint.darker(0.55).opacity(region.muted ? 0.35 : 0.85))
+                .crayonGrain(Rectangle(), active: paletteWatch.crayon && !paletteWatch.strongEdges)
             Rectangle().fill(tint.lighter(0.25).opacity(selected ? 0.95 : 0.7)).frame(height: band)
             HStack(spacing: 6) {
                 Text(region.name + (region.looped ? " ⟳" : "")).font(.system(size: 11, weight: .medium))
@@ -1098,7 +1099,7 @@ private struct AERegionView: View {
                 if region.muted { Image(systemName: "speaker.slash.fill").font(.system(size: 9)).foregroundStyle(Color.black.opacity(0.7)) }
             }
             .padding(.horizontal, 6).frame(height: band)
-            SpectralWaveHost(buffer: buffer, sampleRate: sampleRate) { mode, spectrum in
+            SpectralWaveHost(buffer: buffer, sampleRate: sampleRate, mode: paletteWatch.crayon ? .colorMap : .classic) { mode, spectrum in
                 ZStack {
                     MetalDrawing { size in waveDrawing(size: size, mode: mode, spectrum: spectrum) }
                     // Detected chords' names over the wave (text stays with SwiftUI).
@@ -1154,7 +1155,7 @@ private struct AERegionView: View {
             WaveLane(channel: stereo ? c : -1, mid: chH * (CGFloat(c) + 0.5), half: chH / 2 - 4)
         }
         // Region gain, fades and the waveform zoom scale the height, like the engine plays it.
-        WaveformPainter.add(to: &list, buffer: buffer, segments: segments, lanes: lanes, scale: displayScale, color: color, level: Float(gain), mode: mode, spectrum: spectrum) { x in
+        WaveformPainter.add(to: &list, buffer: buffer, segments: segments, lanes: lanes, scale: displayScale, color: color, level: Float(gain), mode: mode, spectrum: spectrum, crayon: paletteWatch.crayon) { x in
             let inRegion = visibleStart + Double(x) / pointsPerBeat - region.startBeats
             return CGFloat(waveZoom * gain * fade(inRegion))
         }
