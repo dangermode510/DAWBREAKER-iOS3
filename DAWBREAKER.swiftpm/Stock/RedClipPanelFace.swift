@@ -48,7 +48,7 @@ private struct RCPanel: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             if let art = RCPanelArt.panel {
-                Image(uiImage: art).resizable().frame(width: 793, height: 1983)
+                Image(uiImage: CrayonFaceArt.part(art, name: "fxface_redclip_rack")).resizable().frame(width: 793, height: 1983)
             } else {
                 Color(red: 0.55, green: 0.05, blue: 0.05)
             }
@@ -276,7 +276,7 @@ private struct RCPanelKnob: View {
                 // The cap from the art, under a fixed light: the sheen stays put as it turns.
                 LitKnobCap(name: "knobcap_redclip_\(i)", diameter: d, restAngle: knob.printed, angle: angle)
             } else if let cap = RCPanelArt.crop(x: knob.x, y: knob.y, r: knob.r) {
-                Image(uiImage: cap).resizable().frame(width: d, height: d).clipShape(Circle())
+                Image(uiImage: CrayonFaceArt.part(cap, name: "fxface_redclip_cap_\(knob.x)_\(knob.y)")).resizable().frame(width: d, height: d).clipShape(Circle())
                     .rotationEffect(.degrees(angle - knob.printed))
             } else {
                 Circle().fill(Color.black).frame(width: d, height: d)
