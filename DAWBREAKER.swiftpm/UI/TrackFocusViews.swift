@@ -76,7 +76,7 @@ struct TrackSearchKey: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Find track")
         .popover(isPresented: $session.trackSearchOpen, arrowEdge: .bottom) {
-            TrackSearchPanel().sessionScene(session).paletteScene()
+            TrackSearchPanel().sessionScene(session).shellPopoverScene()
         }
     }
 }
@@ -116,7 +116,8 @@ struct TrackSearchPanel: View {
         }
         .padding(14)
         .frame(width: 320)
-        .background(Hardware.popover)
+        .background { if !paletteWatch.spatial { Hardware.popover } }
+        .smokedPopover(paletteWatch)
         .onAppear { typing = true }
     }
 

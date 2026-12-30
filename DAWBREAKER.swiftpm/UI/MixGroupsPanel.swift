@@ -27,7 +27,7 @@ struct MixGroupsKey: View {
         .popover(isPresented: $open, arrowEdge: .top) {
             MixGroupsPanel()
                 .sessionScene(session)
-                .paletteScene()
+                .shellPopoverScene()
         }
     }
 }
@@ -89,6 +89,7 @@ private struct MixGroupsPanel: View {
         .padding(16)
         .frame(width: 440)
         .frame(maxHeight: 560)
+        .smokedPopover(paletteWatch)
     }
 }
 

@@ -136,7 +136,7 @@ struct NewTrackPresentation: View {
 }
 
 /// Only this small transform changes during the shared modal timing, never the panel's contents
-/// or the arrangement layout; there is no live blur and no timer once the card settles.
+/// or the arrangement layout; the body owns one compositor material and no app timer.
 private struct NewTrackAnchorMotion: AnimatableModifier {
     var progress: CGFloat
     let pivot: UnitPoint

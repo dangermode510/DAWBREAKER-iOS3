@@ -79,7 +79,10 @@ struct TrackInspectorPanel: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .background { Hardware.arrangementChrome }
+        .background {
+            if paletteWatch.spatial { MenuGlass(blursBackdrop: false) }
+            else { Hardware.arrangementChrome }
+        }
     }
 
     private var header: some View {

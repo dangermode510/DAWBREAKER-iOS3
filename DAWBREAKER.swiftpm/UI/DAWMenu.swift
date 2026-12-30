@@ -11,7 +11,7 @@ import UIKit.UIGestureRecognizerSubclass
 // rows inset 6 pt from its edge, each lit by a rounded plate under the pointer or the finger,
 // thin line icons, a plain checkmark on the current choice, an accent focus ring for the
 // keyboard, submenus that cascade beside it (or slide in inside it with a ‹ back row). The same
-// look in every theme. Painted, never a live blur (tools/theme/check.sh): the frost is thick
+// look in every theme. Spatial samples behind one shared native material; Precision uses the old painted frost. The cover is thick
 // enough that a red clip behind never tints a row's text.
 //
 // How call sites stay the same
@@ -641,7 +641,11 @@ struct DAWMenuPanel: View {
         // Frosted glass, the same in every theme: the frost, its sheen, a hairline rim.
         .background {
             let shape = RoundedRectangle(cornerRadius: DAWMenuLook.panelCorner, style: .continuous)
-            shape.fill(DAWMenuLook.frost(palette))
+            if palette.spatial {
+                SmokedGlassSurface(shape: shape, palette: palette, cover: SpatialLook.contextMenuOpacity(palette))
+            } else {
+                shape.fill(DAWMenuLook.frost(palette))
+            }
         }
         .overlay(RoundedRectangle(cornerRadius: DAWMenuLook.panelCorner, style: .continuous).strokeBorder(SpatialLook.rim(palette), lineWidth: 1))
         .clipShape(RoundedRectangle(cornerRadius: DAWMenuLook.panelCorner, style: .continuous))

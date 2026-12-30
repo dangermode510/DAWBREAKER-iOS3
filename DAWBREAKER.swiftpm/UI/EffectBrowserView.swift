@@ -490,7 +490,7 @@ struct BrowserPanel: View {
                 }
             } results: { searchResults }
         }
-        .background(MenuGlass())
+        .background(MenuGlass(blursBackdrop: false))
     }
 
     private func sectionKey(_ p: Page) -> String {
