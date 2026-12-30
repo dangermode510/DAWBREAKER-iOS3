@@ -17,12 +17,12 @@ let majorIx = Double(MusicScale.all.firstIndex { $0.id == "major" } ?? 0)
 
 // MARK: Rendering
 
-func runEffect(_ dsp: PitchLineDSP, _ set: [String: Double], _ input: [Float], perDecision: ((PitchLineDSP) -> Void)? = nil) -> [Float] {
+func runEffect(_ dsp: PitchLineDSP, _ set: [String: Double], _ input: [Float], perDecision: ((PitchLineDSP) -> Void)? = nil, sampleRate: Double = rate) -> [Float] {
     let index = PitchLine.ix
     var values = index.defaults
     for (k, v) in set { values[index[k]] = v }
     let mailbox = KitMailbox(values: values)
-    dsp.prepare(sampleRate: rate, maximumFrames: block)
+    dsp.prepare(sampleRate: sampleRate, maximumFrames: block)
     var out = [Float](repeating: 0, count: input.count)
     let l = UnsafeMutablePointer<Float>.allocate(capacity: block), r = UnsafeMutablePointer<Float>.allocate(capacity: block)
     defer { l.deallocate(); r.deallocate() }
@@ -1103,11 +1103,198 @@ func wetRackRegression() {
     }
 }
 
+// A sustained real vibrato need not happen at exactly 5.5 Hz. Test both gentle and
+// wide excursions that cross a scale boundary, without substituting a mocked detector.
+// All signals below are generated from mathematical tones / vocal resonators, not songs.
+func expressionAccuracyRegression() {
+    var cases = 0, wrongTotal = 0
+    var worstCentre = 0.0
+    for fs in [44_100.0, 48_000, 96_000] {
+        for vibratoHz in [4.0, 5.5, 7.5, 9.0] {
+            for depth in [0.25, 0.65] {
+                var c = PitchLineCorrector(); c.prepare(sampleRate: fs)
+                c.setRange(low: 90, high: 800); c.setSpeed(milliseconds: 0); c.keepVibrato = 1
+                var phase = 0.0, sum = 0.0, squares = 0.0, count = 0, wrong = 0
+                for i in 0..<Int(fs * 1.6) {
+                    let t = Double(i) / fs
+                    let midi = 69.25 + (t > 0.2 ? depth * sin(2 * Double.pi * vibratoHz * t) : 0)
+                    phase += 2 * Double.pi * 440 * pow(2, (midi - 69) / 12) / fs
+                    if c.push(Float(0.3 * sin(phase))), t > 0.75, c.sung > 0 {
+                        let error = Double(c.sung + c.correction) - 69
+                        sum += error; squares += error * error; count += 1
+                        if c.target != 69 { wrong += 1 }
+                    }
+                }
+                let mean = sum / Double(max(count, 1))
+                let movement = sqrt(max(0, squares / Double(max(count, 1)) - mean * mean))
+                cases += 1; wrongTotal += wrong; worstCentre = max(worstCentre, abs(mean) * 100)
+                require(count > 100 && wrong == 0 && abs(mean) < 0.08 && movement > depth * 0.55 && movement < depth * 0.85,
+                        "natural \(vibratoHz) Hz +/-\(depth*100)c, \(fs) Hz: wrong \(wrong), mean \(mean), movement \(movement)")
+            }
+        }
+    }
+    report("Adaptive natural vibrato: \(cases) cases, wrong target decisions", "\(wrongTotal); worst centre \(f(worstCentre,2))c")
+    // Humanize is for sustained material, never a reason to disable fast retuning
+    // of a short pitch step.
+    for fs in [44_100.0, 48_000, 96_000] {
+        var normal = PitchLineCorrector(), human = PitchLineCorrector()
+        normal.prepare(sampleRate: fs); human.prepare(sampleRate: fs)
+        normal.setRange(low: 90, high: 800); human.setRange(low: 90, high: 800)
+        normal.setSpeed(milliseconds: 0); human.setSpeed(milliseconds: 0); human.humanize = 1
+        var phase = 0.0, firstNormal = -1, firstHuman = -1
+        let change = Int(fs * 0.6), last = Int(fs * 0.85)
+        for i in 0..<last {
+            let midi = i < change ? 68.20 : 69.15
+            phase += 2 * Double.pi * 440 * pow(2, (midi - 69) / 12) / fs
+            let input = Float(0.3 * sin(phase))
+            if normal.push(input), i >= change, normal.target == 69, firstNormal < 0 { firstNormal = i }
+            if human.push(input), i >= change, human.target == 69, firstHuman < 0 { firstHuman = i }
+        }
+        let normalMS = 1000 * Double(firstNormal - change) / fs, humanMS = 1000 * Double(firstHuman - change) / fs
+        report("Humanize fast note attack at \(Int(fs)) Hz, 0 / 100", "\(f(normalMS,1)) / \(f(humanMS,1)) ms")
+        require(firstNormal >= change && firstHuman >= change && humanMS <= normalMS + 6 && humanMS < 100,
+                "humanize slowed a new note's attack: \(normalMS)/\(humanMS) ms")
+    }
+    // A new note can be inside the previous vibrato's wide excursion. Require
+    // the new centre to release in real time instead of waiting a whole old cycle.
+    var worstTransition = 0.0
+    for at in [0.70, 0.74, 0.78, 0.82, 0.86, 0.90] {
+        for pitch in [69.75, 70.05, 70.25] {
+            var c = PitchLineCorrector(); c.prepare(sampleRate: rate)
+            c.setRange(low: 90, high: 800); c.setSpeed(milliseconds: 0); c.keepVibrato = 1
+            var phase = 0.0, first = -1
+            for i in 0..<Int(rate * 1.2) {
+                let t = Double(i) / rate
+                let midi = t < at ? 69.25 + (t > 0.2 ? 0.65 * sin(2 * Double.pi * 4 * t) : 0) : pitch
+                phase += 2 * Double.pi * 440 * pow(2, (midi - 69) / 12) / rate
+                if c.push(Float(0.3 * sin(phase))), t >= at, c.target == Int(pitch.rounded()), first < 0 { first = i }
+            }
+            let time = 1000 * (Double(first) / rate - at)
+            worstTransition = max(worstTransition, time)
+            require(first >= Int(at*rate) && time < 75, "previous vibrato held the next note for \(time) ms")
+        }
+    }
+    report("18 transitions out of broad vibrato, worst detected attack", "\(f(worstTransition,2)) ms")
+    // Waveform proof through the actual PITCHLINE FX, rather than only its decisions.
+    // Read sustained pitch independently; verify that a preserved wide vibrato does
+    // not drift toward an adjacent note, and that hard tune still flattens movement.
+    let voice = sing(1.9, vowel: .ah, breath: 0, seed: 81) { t in
+        69.25 + (t > 0.2 ? 0.65 * sin(2 * Double.pi * 7.5 * t) : 0)
+    }
+    var preserveKnobs: [String: Double] = ["pitchline.scale": chromatic, "pitchline.songkey": 0, "pitchline.speed": 0,
+                                           "pitchline.range": 1, "pitchline.vibrato": 100]
+    let d = PitchLineDSP.inMode(2)
+    let preserved = aligned(runEffect(d, preserveKnobs, voice), d.latencySamples)
+    var pitches: [Double] = []
+    for at in stride(from: Int(rate), to: Int(rate * 1.8), by: 240) {
+        if let value = readPitch(preserved, at, lo: 300, hi: 700) { pitches.append(value) }
+    }
+    let mean = pitches.reduce(0, +) / Double(max(1, pitches.count))
+    report("Actual HQ wide vocal vibrato preserved: centre / spread", "\(f(100*(mean-69),2))c / \(f(rms(pitches),2))c RMS")
+    require(pitches.count > 100 && abs(mean - 69) < 0.1 && rms(pitches) > 35 && rms(pitches) < 55,
+            "actual vibrato wasn't preserved about the corrected centre")
+    // Unvoiced material stays unpitched in expressive as well as hard mode.
+    var rng: UInt64 = 91
+    let breath = (0..<Int(rate * 0.5)).map { _ -> Float in rng = rng &* 6364136223846793005 &+ 1; return Float(Int64(bitPattern: rng) % 1000) / 10_000 }
+    preserveKnobs["pitchline.humanize"] = 100
+    let noiseDSP = PitchLineDSP()
+    let output = aligned(runEffect(noiseDSP, preserveKnobs, breath), noiseDSP.latencySamples)
+    var error = 0.0, power = 0.0
+    for i in 2_000..<(breath.count - 2_000) {
+        error += pow(Double(output[i] - breath[i]), 2); power += pow(Double(breath[i]), 2)
+    }
+    let residual = 10 * log10(max(1e-20, error) / power)
+    report("Humanize / Keep Vibrato: unvoiced residual", "\(f(residual,2)) dB")
+    require(residual < -30, "expressive detection altered unvoiced material")
+}
+
+// A high-register, sparse harmonic series makes formant estimation particularly
+// sensitive to the difference between the sung fundamental and the vocal-tract
+// envelope. Confirm actual spectral motion and unchanged fundamental at all rates.
+func vocalFormantRegression() {
+    for fs in [44_100.0, 48_000, 96_000] {
+        for f0 in [110.0, 440.0] {
+            let harmonics = (1...Int(6500/f0)).map { k -> Double in
+                let hz = Double(k) * f0
+                return (0.025 + 1/(1+pow((hz-880)/100, 2)) + 0.3/(1+pow((hz-2200)/200, 2))) / sqrt(Double(k))
+            }
+            let n = Int(fs * 0.7)
+            let input = (0..<n).map { i -> Float in
+                let phase = 2 * Double.pi * f0 * Double(i) / fs
+                return Float(harmonics.enumerated().reduce(0.0) { $0 + $1.element * sin(Double($1.offset+1) * phase) } * 0.3)
+            }
+            var colours: [Double] = []
+            for shift in [-5.0, 0, 5] {
+                let dsp = PitchLineDSP.inMode(0)
+                let settings: [String: Double] = ["pitchline.scale": chromatic, "pitchline.songkey": 0, "pitchline.amount": 0,
+                                                   "pitchline.formant": shift, "pitchline.range": 3]
+                let y = aligned(runEffect(dsp, settings, input, sampleRate: fs), dsp.latencySamples)
+                let a = Int(fs*0.35), b = Int(fs*0.65)
+                func energy(_ hz: Double) -> Double {
+                    var re = 0.0, im = 0.0
+                    for i in a..<b {
+                        let w = 0.5 - 0.5*cos(2*Double.pi*Double(i-a)/Double(b-a))
+                        let phase = 2*Double.pi*hz*Double(i)/fs
+                        re += w*Double(y[i])*cos(phase); im += w*Double(y[i])*sin(phase)
+                    }
+                    return re*re+im*im
+                }
+                let high = (1...harmonics.count).filter { 1000 < Double($0)*f0 && Double($0)*f0 < 1800 }.reduce(0.0) { $0+energy(Double($1)*f0) }
+                let low = (1...harmonics.count).filter { Double($0)*f0 < 800 }.reduce(0.0) { $0+energy(Double($1)*f0) }
+                colours.append(10*log10(high/max(1e-12,low)))
+                // A formant-only shift must not change the period of the voice.
+                let lag = Int((fs/f0).rounded()), end = b-lag
+                var diff = 0.0, signal = 0.0
+                for i in a..<end {
+                    let x = Double(y[i]), z = Double(y[i+lag]); diff += (x-z)*(x-z); signal += x*x+z*z
+                }
+                let level = 10*log10(y[a..<b].reduce(0.0) { $0+Double($1)*Double($1) } / input[a..<b].reduce(0.0) { $0+Double($1)*Double($1) })
+                require(y.allSatisfy(\.isFinite) && diff/max(signal,1e-12) < 0.03 && abs(level) < 3,
+                        "formant shift \(shift), \(f0) Hz at \(fs): pitch mismatch \(diff/signal), level \(level)dB")
+            }
+            report("Formant \(Int(f0)) Hz @ \(Int(fs)): -5 / 0 / +5 high/low bands", colours.map { f($0,2) }.joined(separator: " / "))
+            require(colours[0] + 1 < colours[1] && colours[1] + 1 < colours[2], "vocal formant moved incorrectly: \(colours)")
+        }
+    }
+}
+
+/// Re-enabling the formant stage after silence must not revive its old vowel.
+/// Measured on the previous implementation: a stale filter produced peaks of
+/// 0.595–0.623 despite the input remaining exactly zero.
+func formantReenableRegression() {
+    for mode in [0, 1, 2] {
+        var values = PitchLine.ix.defaults
+        values[PitchLine.amount] = 0; values[PitchLine.formant] = 12
+        let dsp = PitchLineDSP.inMode(mode)
+        dsp.prepare(sampleRate: rate, maximumFrames: block)
+        let l = UnsafeMutablePointer<Float>.allocate(capacity: block), r = UnsafeMutablePointer<Float>.allocate(capacity: block)
+        defer { l.deallocate(); r.deallocate() }
+        var peak: Float = 0
+        for part in 0..<300 {
+            values[PitchLine.formantOn] = part < 100 || part >= 200 ? 1 : 0
+            for j in 0..<block {
+                let phase = 2 * Double.pi * 110 * Double(part * block + j) / rate
+                l[j] = part < 100 ? Float(0.2*sin(8*phase) + 0.1*sin(phase) + 0.08*sin(20*phase)) : 0
+                r[j] = l[j]
+            }
+            values.withUnsafeBufferPointer { p in
+                dsp.process(StereoBlock(left: l, right: r, frames: block), KitValues(base: p.baseAddress!))
+            }
+            if part >= 200 { for j in 0..<block { peak = max(peak, abs(l[j]), abs(r[j])) } }
+        }
+        report("FORMANT re-enable on silence, mode \(mode) peak", "\(f(Double(peak),7))")
+        require(peak == 0, "Re-enabled formant revived an old vowel on a silent input")
+    }
+}
+
 let started = Date()
 if let voice = ProcessInfo.processInfo.environment["PL_VOICE"] { voiceRun(voice); exit(0) }
 if ProcessInfo.processInfo.environment["PL_FOCUSED"] == nil { run() }
 wetAndTuneRegression()
 wetRackRegression()
+expressionAccuracyRegression()
+vocalFormantRegression()
+formantReenableRegression()
 print(String(format: "audit took %.0f s", Date().timeIntervalSince(started)))
 if failures.isEmpty { print("pitchline: all limits met") } else {
     print("pitchline: \(failures.count) limits missed")

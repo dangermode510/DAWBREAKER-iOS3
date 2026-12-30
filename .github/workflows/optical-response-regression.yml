@@ -1,0 +1,45 @@
+name: Optical compressor response regression
+on:
+  push:
+    branches: ['feature/interchange-pitchline']
+  pull_request:
+    branches: [main]
+    paths:
+      - 'DAWBREAKER.swiftpm/Engine/Kit/VintageCompDSP.swift'
+      - 'DAWBREAKER.swiftpm/Engine/Kit/OpticalDSP.swift'
+      - 'DAWBREAKER.swiftpm/Engine/Kit/OpticalLink.swift'
+      - 'DAWBREAKER.swiftpm/Engine/KitCore.swift'
+      - 'DAWBREAKER.swiftpm/Engine/AudioGraph.swift'
+      - 'tools/optical/**'
+      - 'tools/vintagecomp/**'
+      - '.github/workflows/optical-response-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  response:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD 'HEAD^{tree}' && swiftc --version
+      - run: sh tools/optical/response.sh
+  published-specifications:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [optical, vintagecomp]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - if: matrix.suite == 'optical'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/db-optical-python"
+          "$RUNNER_TEMP/db-optical-python/bin/python" -m pip install numpy==2.2.6 Pillow==11.2.1
+          echo "$RUNNER_TEMP/db-optical-python/bin" >> "$GITHUB_PATH"
+      - run: sh tools/${{ matrix.suite }}/check.sh

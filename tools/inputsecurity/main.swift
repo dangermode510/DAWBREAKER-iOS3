@@ -77,6 +77,17 @@ check((try! Data(contentsOf:store.audioFolder.appendingPathComponent(literal))) 
 for c in local.audioClips.dropFirst() { check(c.source != nil && c.source?.bookmark == nil && !c.source!.path.contains("/"),"foreign bookmark/path offline") }
 check(!fm.fileExists(atPath:store.audioFolder.appendingPathComponent("not-referenced.wav").path),"untyped filename not copied")
 check(ProjectPackage.mediaNames(typeID:"danger.quicksampler",state:local.tracks[0].instrument!.auState) == [local.audioClips[0].fileName],"typed sampler remap")
+let strictPackage = root.appendingPathComponent("Strict", isDirectory: true)
+let strictAudio = strictPackage.appendingPathComponent("Audio", isDirectory: true)
+try fm.createDirectory(at: strictAudio, withIntermediateDirectories: true)
+try Data([10,11]).write(to: strictAudio.appendingPathComponent("exists.wav"))
+let strictProject = Project(name: "Strict New", audioClips: [AudioClip(fileName:"exists.wav"), AudioClip(fileName:"absent.wav")])
+try JSONEncoder().encode(strictProject).write(to: strictPackage.appendingPathComponent("Strict.dawbreaker"))
+let strictBefore = try fm.contentsOfDirectory(atPath: store.audioFolder.path).sorted()
+do { _ = try store.importProject(from: strictPackage, requireAllPackageMedia: true); check(false,"strict imports reject missing staged audio") }
+catch { check(true,"strict imports reject missing staged audio") }
+check((try? fm.contentsOfDirectory(atPath: store.audioFolder.path).sorted()) == strictBefore, "strict import rolls back copied assets")
+check(!fm.fileExists(atPath: store.url(for: strictProject).path), "strict import never publishes a partial tape")
 let qsource = PluginSource(internalTypeID:"danger.quicksampler")
 let legacySource = PluginSource(internalTypeID:nil,legacyAlias:true)
 let importedSlot = RackSlot(source:legacySource,auState:sampler,impulseFile:"private.wav")

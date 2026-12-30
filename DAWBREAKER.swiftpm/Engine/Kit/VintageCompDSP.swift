@@ -80,6 +80,11 @@ final class CompOptoDSP: KitEffectDSP, KitSidechainDSP {
     private var deepest: Float = 0, peak: Float = 0, lit: Float = 1
     private var aAtt: Float = 0, aFast: Float = 0, aPanelUp: Float = 0, aPanelDown: Float = 0, aCharge: Float = 0, aDrain: Float = 0
     private var aSlowShort = 0.0, aSlowLong = 0.0
+    // The opto cell continues to recover for up to 15 seconds after deep compression.
+    // Let the rack clock that recovery rather than freeze it after its default 2 s.
+    var silentTailSeconds: Double { 15 }
+    private var mix: Float = 1, mixStep: Float = 0
+    private var started = false, wasPowered = true
 
     var latencySamples: Int { 0 }
 
@@ -91,16 +96,21 @@ final class CompOptoDSP: KitEffectDSP, KitSidechainDSP {
         aPanelDown = CompLevel.coefficient(0.004, rate)
         aCharge = CompLevel.coefficient(CompOpto.memoryChargeSeconds, rate)
         aDrain = CompLevel.coefficient(CompOpto.memoryDrainSeconds, rate)
+        mixStep = Float(1 / (0.010 * rate))
         color.prepare(sampleRate: rate)
         meterGR.prepare(sampleRate: rate)
         emphSetting = -1
         reset()
     }
 
-    func reset() {
+    private func resetCircuit() {
         emphL.reset(); emphR.reset(); panel = 0; fast = 0; slow = 0; memory = 0; gain = 1
-        color.reset(); deepest = 0; peak = -120
-        meterGR.reset(to: 1)
+        color.reset()
+    }
+
+    func reset() {
+        resetCircuit(); deepest = 0; peak = -120
+        meterGR.reset(to: 1); outRamp.snap(); started = false
     }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
@@ -108,6 +118,11 @@ final class CompOptoDSP: KitEffectDSP, KitSidechainDSP {
         let n = block.frames
         let on = v.on(CompOpto.power), active = v.on(CompOpto.active)
         lit = on ? 1 : 0
+        // A power cycle starts cold, even if the old cell was deeply compressed.
+        if on && !wasPowered { resetCircuit() }
+        wasPowered = on
+        let mixTarget: Float = on && active ? 1 : 0
+        if !started { mix = mixTarget; started = true }
         let limit = v.int(CompOpto.mode) == 1
         let p = CompOpto.exponent(limit: limit)
         let sc: Float = v[CompOpto.peak] <= 0 ? 0 : CompLevel.lin(Float(CompOpto.sideChainDB(v[CompOpto.peak])) + (limit ? CompOpto.limitBoostDB : 0))
@@ -135,14 +150,11 @@ final class CompOptoDSP: KitEffectDSP, KitSidechainDSP {
         var blockDeepest: Float = 0, blockPeak: Float = 0
         let L = block.left, R = block.right
         for i in 0..<n {
-            let xl = L[i], xr = R[i]
+            // Bad input must not enter a feedback detector or the colour stage's history.
+            let xl = L[i].isFinite ? L[i] : 0, xr = R[i].isFinite ? R[i] : 0
             let makeup = outRamp.next()
-            guard on && active else {
-                // Power off or switched OUT: the signal passes untouched (the hard-wire relay).
-                if on {
-                    let d = 0.5 * (abs(xl) + abs(xr)) / vuDenominator
-                    meterGR.add(readOutput ? d : 1)
-                } else { meterGR.add(0) }
+            if !on && mix <= 0 {
+                L[i] = xl; R[i] = xr; meterGR.add(0)
                 blockPeak = max(blockPeak, max(abs(xl), abs(xr)))
                 continue
             }
@@ -150,7 +162,9 @@ final class CompOptoDSP: KitEffectDSP, KitSidechainDSP {
             let yl = xl * gain, yr = xr * gain
             // A keyed detector retains the feedback cell's response without adding key sound.
             let key = externalKey.pair(i, xl, xr)
-            let el = emphL.run(key.0 * gain), er = emphR.run(key.1 * gain)
+            // Huge but finite floating-point values must not overflow the feedback cell.
+            let el = emphL.run(max(-64, min(64, key.0)) * gain)
+            let er = emphR.run(max(-64, min(64, key.1)) * gain)
             let rect = max(abs(el), abs(er))
             panel += (rect > panel ? aPanelUp : aPanelDown) * (rect - panel)
             let target = powf(panel * sc, p)
@@ -159,15 +173,25 @@ final class CompOptoDSP: KitEffectDSP, KitSidechainDSP {
             let c = (1 - CompOpto.slowShare) * fast + CompOpto.slowShare * slow
             memory += (min(c, 1) > memory ? aCharge : aDrain) * (min(c, 1) - memory)
             gain = 1 / (1 + c)
-            let gr = 20 * log10f(1 + c)
+            // Bound the voltage entering the colour polynomial at the amplifier's swing.
+            // Past its output rails the old unbounded cubic folded back and inverted peaks.
+            // Keeping its input within the rails' region retains the original small-signal colour.
+            let (wl, wr) = color.run(max(-2, min(2, yl * makeup)), max(-2, min(2, yr * makeup)), drive: 1)
+            // The input relay does not stop the powered optical circuit tracking the program.
+            // The 10 ms transition prevents discontinuities; fully OUT still passes exact dry.
+            if mix != mixTarget { mix = mixTarget > mix ? min(mixTarget, mix + mixStep) : max(mixTarget, mix - mixStep) }
+            let ol = mix == 1 ? wl : (mix == 0 ? xl : xl + mix * (wl - xl))
+            let or = mix == 1 ? wr : (mix == 0 ? xr : xr + mix * (wr - xr))
+            let applied = mix == 1 ? gain : 1 - mix * (1 - gain)
+            let gr = mix == 1 ? 20 * log10f(1 + c) : -20 * log10f(max(applied, 1e-9))
             blockDeepest = max(blockDeepest, gr)
-            let (ol, or) = color.run(yl * makeup, yr * makeup, drive: 1)
             L[i] = ol; R[i] = or
             blockPeak = max(blockPeak, max(abs(ol), abs(or)))
-            if readOutput {
+            if !on { meterGR.add(0) }
+            else if readOutput {
                 meterGR.add(0.5 * (abs(ol) + abs(or)) / vuDenominator)
             } else {
-                meterGR.add(gain)
+                meterGR.add(applied)
             }
         }
         deepest = blockDeepest

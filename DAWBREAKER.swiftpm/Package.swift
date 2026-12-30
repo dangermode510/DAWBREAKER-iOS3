@@ -57,7 +57,8 @@ let package = Package(
                 "Stock/MS26/PORT_NOTES.md",
                 "Stock/BreakBoss/PORT_NOTES.md"
             ],
-            resources: [.process("Resources")]
+            resources: [.process("Resources")],
+            linkerSettings: [.linkedLibrary("z")]
         ),
         // The native C++ audio core (docs/ARCHITECTURE_MIGRATION.md). C++ needs Xcode: the app no
         // longer builds in Swift Playgrounds. The Xcode build (xcode/generate.py) compiles the same
