@@ -92,12 +92,13 @@ final class TrackReorderBox: ObservableObject {
 
     /// The dragged unit's place among its siblings while a drag runs.
     var movingIndex: Int? { active ? plan?.movingIndex : nil }
+    var allowsCopy: Bool { plan?.allowsTrackCopy == true }
 
     func begin(_ plan: TrackReorderPlan, axis: ReorderAxis, scale: CGFloat = 1) {
         self.plan = plan
         travel = 0; scrolled = 0; self.scale = scale
         copying = false
-        motion.set(plan.offsets(0), moving: Set(plan.units[plan.movingIndex].ids), axis: axis)
+        motion.set(plan.offsets(0), moving: plan.movingRows, axis: axis)
         active = true
         link.start { [weak self] dt in self?.tick(dt) }
     }
@@ -124,9 +125,9 @@ final class TrackReorderBox: ObservableObject {
     }
 
     /// Ends the drag; returns where it lands (nil: no drag).
-    func end() -> (moving: UUID, before: UUID?, moved: Bool)? {
+    func end() -> (moving: UUID, before: UUID?, moved: Bool, movingHeads: [UUID])? {
         guard let plan else { return nil }
-        let out = (plan.moving, plan.before(delta), !plan.isNoMove(delta))
+        let out = (plan.moving, plan.before(delta), !plan.isNoMove(delta), plan.movingHeads)
         cancel()
         return out
     }
@@ -220,18 +221,22 @@ private struct TrackReorderHandle: ViewModifier {
                     finger = drag.location
                     let t = axis == .vertical ? drag.translation.height : drag.translation.width
                     if !started {
-                        guard let plan = TrackReorderPlan(rows: rows(), moving: trackID) else { return }
+                        guard let plan = session.trackReorderPlan(rows: rows(), pressed: trackID) else {
+                            refused = true
+                            releaseHold()
+                            return
+                        }
                         started = true
                         DAWMenuHold.suppressed = true          // no track menu while dragging
                         session.trackReorder.begin(plan, axis: axis, scale: scale)
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     }
-                    session.trackReorder.copying = session.copyHeld
+                    session.trackReorder.copying = session.copyHeld && session.trackReorder.allowsCopy
                     session.trackReorder.move(travel: Double(t / max(scale, 0.0001)), finger: drag.location)
                 }
                 .onEnded { _ in finish(commit: true) })
             // Shift down / up mid-drag: the other rows stay put / make room again.
-            .onReceive(session.copyKey.$held) { on in if started { session.trackReorder.copying = on } }
+            .onReceive(session.copyKey.$held) { on in if started { session.trackReorder.copying = on && session.trackReorder.allowsCopy } }
             // A touch taken away (a sheet, a second finger's scroll) never sends its end.
             .onChange(of: pressing) { on in
                 guard !on else { return }
@@ -256,7 +261,7 @@ private struct TrackReorderHandle: ViewModifier {
         finger = nil
         // Shift still down when it is let go: the channel strip setting is copied onto the
         // track under the finger and the order stays as it was (Model/CopyDrag.swift).
-        if commit, let at, session.copyHeld {
+        if commit, started, let at, session.copyHeld, session.trackReorder.allowsCopy {
             if started { started = false; DAWMenuHold.suppressed = false; session.trackReorder.cancel() }
             if let to = session.trackTargets.track(at: at, excluding: trackID) {
                 session.copyChannelStrip(from: trackID, to: to)
@@ -271,7 +276,7 @@ private struct TrackReorderHandle: ViewModifier {
         DAWMenuHold.suppressed = false
         guard let r = session.trackReorder.end() else { return }
         if commit, r.moved {
-            session.moveTrack(r.moving, before: r.before)
+            session.moveTracks(r.movingHeads, before: r.before)
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
     }
