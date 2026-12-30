@@ -82,8 +82,8 @@ struct BassTunerFace: View {
                             .font(.system(size: 14, weight: .semibold, design: .monospaced))
                             .foregroundStyle(Hardware.Face.accent)
                     }
-                    if let after = record.after {
-                        reading(after, label: "TUNED • VERIFIED", tuned: true)
+                    if let after = record.after, let printedTarget = record.target {
+                        reading(after, label: "TUNED TO \(AudioAnalysis.noteName(printedTarget)) • VERIFIED", tuned: true)
                     }
                     Button {
                         preview.unload(); instance.tune(root: session.project.key.root)
