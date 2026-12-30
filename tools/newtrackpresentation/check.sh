@@ -71,12 +71,12 @@ import sys
 app=Path(sys.argv[1])/'UI'
 root=(app/'RootView.swift').read_text()
 new=(app/'NewTrackPanel.swift').read_text()
-assert root.count('.background(MenuGlass())') == 1, 'one mixer-wide fixed body'
+assert root.count('.background(MenuGlass(blursBackdrop: false))') == 1, 'one mixer-wide fixed body'
 for name, begin, end in [('EffectBrowserView.swift', 'struct BrowserPanel:', 'private func sectionKey('),
                          ('FaderDock.swift', 'struct FaderDock:', 'private struct DockBody:'),
                          ('QuickTrackView.swift', 'struct QuickTrackArea:', 'final class QuickTrackSwipe:')]:
     part=(app/name).read_text().split(begin,1)[1].split(end,1)[0]
-    assert part.count('.background(MenuGlass())') == 1, name
+    assert part.count('.background(MenuGlass(blursBackdrop: false))') == 1, name
     assert '.background(Hardware.workspace)' not in part and '.background(Hardware.arrangementChrome)' not in part
 mixer=(app/'AltMixer.swift').read_text().split('struct AltMixerView:',1)[1].split('private func masterSection',1)[0]
 assert '.background(Hardware.workspace)' not in mixer
@@ -99,7 +99,13 @@ assert new.count('panelPage.fixedSize(horizontal: false, vertical: true)') == 1
 assert '.frame(width: width, height: min(maxHeight, measuredHeight))' in new
 assert 'Motion.run(.modal, closing: true)' in new
 glass=(app/'SpatialShell.swift').read_text().split('struct MenuGlass:',1)[1].split('\nextension View',1)[0]
-assert 'p.spatial && !p.solidGlass' in glass and 'SpatialLook.menuOpacity(p)' in glass and 'Rectangle().fill(p.popover)' in glass
+assert 'SmokedGlassSurface(shape: Rectangle()' in glass and 'SpatialLook.menuOpacity(p)' in glass
+assert 'blursBackdrop: blursBackdrop' in glass
+shared=(app/'SpatialShell.swift').read_text().split('struct SmokedGlassSurface',1)[1].split('private struct WindowBodyFill',1)[0]
+assert 'palette.spatial && !palette.solidGlass' in shared and 'if blursBackdrop { shape.fill(.thinMaterial) }' in shared
+assert 'shape.fill(palette.popover.opacity(cover))' in shared
+assert 'shape.fill(palette.popover)' in shared
+assert 'MenuGlass(blursBackdrop: false)' in (app/'TrackInspectorPanel.swift').read_text()
 for file in [new, root, mixer, glass]:
     assert 'UIVisualEffectView' not in file and '.ultraThinMaterial' not in file
 print("New Track presentation: source ownership, shared glass, focus/accessibility and static mixer pane passed")
