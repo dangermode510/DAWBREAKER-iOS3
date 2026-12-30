@@ -7,6 +7,7 @@ import SwiftUI
 /// Instances tab off its hit map, and the overview never changes a band's logical HUD anchor.
 @MainActor
 struct NativePrismFace: View {
+    @PaletteWatch() private var palette: ColorPalette
     @EnvironmentObject private var session: Session
     @Environment(\.windowMover) private var mover
     let instance: PrismEQInstance
@@ -35,7 +36,7 @@ struct NativePrismFace: View {
                                 selectedHUD: selectedHUD, showInstances: showInstances,
                                 toggleInstances: toggleInstances)
         }
-        .background(FaceTone.base.prismColor)
+        .background { if palette.crayon { CrayonFacePaper() } else { FaceTone.base.prismColor } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(PrismEQStock.descriptor.displayName)
     }
@@ -44,13 +45,18 @@ struct NativePrismFace: View {
 }
 
 extension FaceInk {
-    var prismColor: Color { Color(.sRGB, red: r, green: g, blue: b, opacity: a) }
+    var prismColor: Color {
+        let line = self == FaceTone.grid || self == FaceTone.barLine
+        let c = ShellTheme.isCrayon ? CrayonFaceInk.paint(self, stroke: line) : self
+        return Color(.sRGB, red: c.r, green: c.g, blue: c.b, opacity: c.a)
+    }
 }
 
 /// Each setting opens its own flat set of choices, instead of a submenu in the icon's
 /// Options menu. At narrow sizes the groups scroll separately; the tab stays centered.
 @MainActor
 private struct PrismSettingsFooter: View {
+    @PaletteWatch() private var palette: ColorPalette
     @EnvironmentObject private var session: Session
     @ObservedObject var model: PrismEQModel
     let instance: PrismEQInstance
@@ -106,7 +112,7 @@ private struct PrismSettingsFooter: View {
             .disabled(showInstances)
         }
         .frame(height: Self.height)
-        .background(FaceTone.bar.prismColor)
+        .background { if palette.crayon { CrayonFacePaper() } else { FaceTone.bar.prismColor } }
         .overlay(alignment: .top) {
             Rectangle().fill(FaceTone.barLine.prismColor).frame(height: 1).allowsHitTesting(false)
         }

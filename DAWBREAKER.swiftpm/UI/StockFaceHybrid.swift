@@ -32,7 +32,7 @@ struct StockHybridBackdrop: View {
     let accent: Color
 
     @ViewBuilder var body: some View {
-        if spatialFX { spatial } else { hybrid }
+        if palette.crayon { CrayonFacePaper() } else if spatialFX { spatial } else { hybrid }
     }
 
     /// A neutral, uniformly smoked panel behind the tools and displays.
@@ -61,7 +61,16 @@ struct StockHybridSurface: View {
     @Environment(\.spatialFX) private var spatialFX
 
     @ViewBuilder var body: some View {
-        if spatialFX { spatial } else { hybrid }
+        if palette.crayon { crayon } else if spatialFX { spatial } else { hybrid }
+    }
+
+    private var crayon: some View {
+        let shape = RoundedRectangle(cornerRadius: min(corner, 8), style: .continuous)
+        return CrayonFacePaper()
+            .clipShape(shape)
+            .overlay { if selected { shape.fill(accent.opacity(0.14)) } }
+            .overlay { CrayonFaceEdge(corner: corner).stroke(selected ? accent : CrayonFaceArt.ink.opacity(0.65), lineWidth: 0.9) }
+            .allowsHitTesting(false).accessibilityHidden(true)
     }
 
     /// Uniform alpha gives the transparent glass look without a light direction.
@@ -97,13 +106,16 @@ struct StockHybridScreenSurface: View {
     let corner: CGFloat
     let glow: Float
 
-    var body: some View {
+    @ViewBuilder var body: some View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
-        shape
+        if palette.crayon {
+            CrayonFacePaper().clipShape(shape)
+                .overlay { CrayonFaceEdge(corner: corner).stroke(CrayonFaceArt.ink.opacity(0.76), lineWidth: 1) }
+        } else { shape
             .fill(StockHybrid.tone(0x101216))
             .overlay { shape.strokeBorder(StockHybrid.rim(palette), lineWidth: 0.9) }
             .allowsHitTesting(false)
-            .accessibilityHidden(true)
+            .accessibilityHidden(true) }
     }
 }
 
@@ -114,12 +126,16 @@ struct StockHybridDialCap: View {
     let active: Bool
     let accent: Color
 
-    var body: some View {
-        Circle()
+    @ViewBuilder var body: some View {
+        if palette.crayon {
+            CrayonFacePaper().clipShape(Circle())
+                .overlay { Circle().strokeBorder(accent.opacity(active ? 1 : 0.82), lineWidth: 2) }
+                .overlay { Circle().inset(by: 3).strokeBorder(CrayonFaceArt.ink.opacity(0.45), lineWidth: 0.8) }
+        } else { Circle()
             .fill(palette.isLight ? StockHybrid.tone(0xC9CCD1) : StockHybrid.tone(0x282B30))
             .overlay { Circle().strokeBorder(active ? accent : palette.divider, lineWidth: active ? 1.35 : 1) }
             .allowsHitTesting(false)
-            .accessibilityHidden(true)
+            .accessibilityHidden(true) }
     }
 }
 

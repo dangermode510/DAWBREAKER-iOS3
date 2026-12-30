@@ -17,6 +17,7 @@ import UIKit
 // turned whole, as before.
 
 struct LitKnobCap: View {
+    @PaletteWatch() private var palette: ColorPalette
     /// The cap's image name (pointer straight up).
     let name: String
     let diameter: CGFloat
@@ -29,9 +30,16 @@ struct LitKnobCap: View {
     var animationValue: Double = 0
 
     var body: some View {
-        if let cap = ApprovedFaces.image(name) {
+        if let cap = palette.crayon ? ApprovedFaces.illustratedImage(name) : ApprovedFaces.image(name) {
             let turned = layer(cap).rotationEffect(.degrees(angle)).animation(animation, value: animationValue)
-            if let shade = ApprovedFaces.image(name + "_shade"), let glint = ApprovedFaces.image(name + "_glint") {
+            if palette.crayon {
+                ZStack {
+                    turned
+                    if let pointer = ApprovedFaces.illustratedImage(name + "_pointer") {
+                        layer(pointer).rotationEffect(.degrees(angle)).animation(animation, value: animationValue)
+                    }
+                }.frame(width: diameter, height: diameter)
+            } else if let shade = ApprovedFaces.illustratedImage(name + "_shade"), let glint = ApprovedFaces.illustratedImage(name + "_glint") {
                 ZStack {
                     ZStack {
                         turned
@@ -40,7 +48,7 @@ struct LitKnobCap: View {
                     }
                     .compositingGroup()
                     .mask(turned)
-                    if let pointer = ApprovedFaces.image(name + "_pointer") {
+                    if let pointer = ApprovedFaces.illustratedImage(name + "_pointer") {
                         layer(pointer).rotationEffect(.degrees(angle)).animation(animation, value: animationValue)
                     }
                 }

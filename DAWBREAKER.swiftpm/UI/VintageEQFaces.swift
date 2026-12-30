@@ -276,10 +276,11 @@ private struct VintageModulationDrop: ViewModifier {
 
 /// One picture of the artwork (decoded once, cached), resampled from its own pixels.
 struct VintagePicture: View {
+    @PaletteWatch() private var palette: ColorPalette
     let name: String
     var body: some View {
         if let ui = VintageImages.image(name) {
-            Image(uiImage: ui).resizable().interpolation(.high).antialiased(true)
+            Image(uiImage: palette.crayon ? CrayonFaceArt.part(ui, name: name) : ui).resizable().interpolation(.high).antialiased(true)
         } else {
             Color.clear
         }
@@ -300,7 +301,7 @@ private struct Placed: View {
 
 /// Printed ink for the scales written in at the face's size.
 enum VintageInk {
-    static let cream = Color(red: 0.93, green: 0.90, blue: 0.82)
+    static var cream: Color { ShellTheme.isCrayon ? CrayonFaceArt.ink : Color(red: 0.93, green: 0.90, blue: 0.82) }
     static let dark = Color(red: 0.12, green: 0.11, blue: 0.10)
     static let lcd = Color(red: 0.10, green: 0.10, blue: 0.10)
 }

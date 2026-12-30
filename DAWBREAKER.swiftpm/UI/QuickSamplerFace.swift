@@ -756,7 +756,7 @@ private struct QSWaveDrawing: View {
                     }
                 }
                 // The wave, drawn by the GPU (Graphics/MetalCanvas.swift).
-                MetalDrawing { size in
+                MetalDrawing(crayonPaper: paletteWatch.crayon) { size in
                     var list = DrawList<Color>()
                     guard sample.frames > 0, size.width > 0, size.height > 0 else { return list }
                     let lanes = QSWaveDrawing.lanes(stereo: stereo && sample.wave.stereo, height: size.height)

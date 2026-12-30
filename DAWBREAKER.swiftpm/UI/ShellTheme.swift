@@ -54,6 +54,7 @@ enum ShellType {
 enum ShellTheme: String, CaseIterable, Identifiable, Codable {
     case precision
     case spatial
+    case crayon
 
     var id: String { rawValue }
 
@@ -61,6 +62,7 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .precision: return "Precision Dark"
         case .spatial: return "Spatial"
+        case .crayon: return "Crayon Session"
         }
     }
 
@@ -68,6 +70,7 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .precision: return "The default: charcoal HUD, vector rings, live analyser, neon accents."
         case .spatial: return "Flat frosted glass, refined borders, saturated accents."
+        case .crayon: return "Premium paper and wax studio."
         }
     }
 
@@ -82,6 +85,8 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
 
     /// True while Precision Dark draws the Alternate layout (UI/PrecisionShell.swift).
     static var isPrecision: Bool { current == .precision }
+
+    static var isCrayon: Bool { current == .crayon }
 
     /// The theme a new install starts in (2026-12-08: Precision Dark).
     static let standard: ShellTheme = .precision
@@ -99,31 +104,46 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
     }
 
     static func loadSaved(_ defaults: UserDefaults = .standard) -> ShellTheme {
-        resolve(defaults.string(forKey: storageKey))
+        let desired = resolve(defaults.string(forKey: storageKey))
+        return allowed(desired, canUseCrayon: CrayonThemeAccess.shared.canUseCrayon)
+    }
+
+    /// A saved selection is only intent, not a purchase receipt.
+    static func allowed(_ desired: ShellTheme, canUseCrayon: Bool) -> ShellTheme {
+        desired == .crayon && !canUseCrayon ? standard : desired
     }
 }
 
 // MARK: - Settings › Appearance › Theme
 
-/// Two named cards, each a miniature of the shell in that theme, drawn in the current palette.
+/// Three named cards, each a miniature of the shell in that theme, drawn in the current palette.
 struct ShellThemePicker: View {
     @ObservedObject private var store = PaletteStore.shared
     @FocusState private var focused: ShellTheme?
+    @Environment(\.compactSettingsRows) private var compact
+    @ObservedObject private var crayonAccess = CrayonThemeAccess.shared
+    @State private var showCrayonPaywall = false
 
     var body: some View {
         let p = store.palette
         VStack(alignment: .leading, spacing: 8) {
             Text("Theme").font(.system(size: 15, weight: .semibold)).foregroundStyle(p.textPrimary)
-            HStack(alignment: .top, spacing: 10) {
-                ForEach(ShellTheme.allCases) { t in
-                    ShellThemeCard(theme: t, selected: store.theme == t, palette: p,
-                                   preview: ColorPalette.shell(store.paletteID, tone: store.altTone, theme: t)) { store.selectTheme(t) }
-                        .focused($focused, equals: t)
-                        .paletteFocusRing(focused == t, corner: 8)
-                }
+            if compact {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 10)], spacing: 10) { cards(p) }
+            } else {
+                HStack(alignment: .top, spacing: 10) { cards(p) }
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .fixedSize(horizontal: false, vertical: true)
-            Text("Changes the look of every window at once. Your project, the plug-in faces and the colour palette stay as they are.")
+            if crayonAccess.isPreview || !crayonAccess.isEntitled {
+                Button { showCrayonPaywall = true } label: {
+                    Label("Crayon Session Purchases", systemImage: "lock.open")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(p.accent)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
+            Text("Changes the look of every window. Crayon Session also redraws stock plug-ins except MS26. Your project and the colour palette stay as they are.")
                 .font(.system(size: 11)).foregroundStyle(p.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             // Precision Dark always draws its own surfaces: no tone to pick.
@@ -136,10 +156,35 @@ struct ShellThemePicker: View {
             case .spatial:
                 AltTonePicker()
                     .padding(.top, 6)
+            case .crayon:
+                Text("Crayon Session uses warm paper and saturated wax pigments. The Color Palette below picks the accent.")
+                    .font(.system(size: 11)).foregroundStyle(p.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 6)
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Theme")
+        .sheet(isPresented: $showCrayonPaywall) {
+            CrayonThemePaywall(onUnlock: {
+                store.selectTheme(.crayon)
+                showCrayonPaywall = false
+            })
+        }
+    }
+
+    private func cards(_ p: ColorPalette) -> some View {
+        ForEach(ShellTheme.allCases) { t in
+            let locked = t == .crayon && !crayonAccess.canUseCrayon
+            ShellThemeCard(theme: t, selected: store.theme == t, palette: p,
+                           preview: ColorPalette.shell(store.paletteID, tone: store.altTone, theme: t),
+                           locked: locked) {
+                if locked { showCrayonPaywall = true }
+                else { store.selectTheme(t) }
+            }
+            .focused($focused, equals: t)
+            .paletteFocusRing(focused == t, corner: 8)
+        }
     }
 }
 
@@ -217,6 +262,7 @@ private struct ShellThemeCard: View {
     let palette: ColorPalette
     /// The colours this theme draws in (Spatial: the current tone).
     let preview: ColorPalette
+    let locked: Bool
     let action: () -> Void
 
     var body: some View {
@@ -232,7 +278,9 @@ private struct ShellThemeCard: View {
                         Text(theme.summary).font(.system(size: 10)).foregroundStyle(palette.textSecondary).lineLimit(1).minimumScaleFactor(0.7)
                     }
                     Spacer(minLength: 0)
-                    PickerCardCheck(selected: selected, palette: palette)
+                    if locked {
+                        Image(systemName: "lock.fill").font(.system(size: 13, weight: .semibold)).foregroundStyle(palette.textPrimary)
+                    } else { PickerCardCheck(selected: selected, palette: palette) }
                 }
                 .frame(height: 30)
             }
@@ -241,7 +289,7 @@ private struct ShellThemeCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(theme.name)
-        .accessibilityHint(theme.summary)
+        .accessibilityHint(locked ? "Premium theme. Opens purchase options." : theme.summary)
         .accessibilityAddTraits(selected ? AccessibilityTraits([.isSelected, .isButton]) : AccessibilityTraits.isButton)
     }
 }
@@ -278,7 +326,7 @@ private struct ShellThemeMiniature: View {
 
     var body: some View {
         let hud = theme == .precision
-        let glass = theme != .precision
+        let glass = theme == .spatial
         VStack(spacing: 3) {
             // Top bar
             HStack(spacing: 3) {
@@ -320,7 +368,9 @@ private struct ShellThemeMiniature: View {
     /// Each theme's miniature sits on its own backdrop: Spatial's navy to light blue, Precision
     /// Dark's plain canvas.
     @ViewBuilder private func backdrop(glass: Bool) -> some View {
-        if glass {
+        if theme == .crayon {
+            CrayonPlate(shape: Rectangle(), fill: palette.canvas, rim: false)
+        } else if glass {
             SpatialLook.backdrop(palette)
         } else {
             palette.canvas
@@ -409,13 +459,22 @@ enum ShellThemeSelfTest {
         if ShellTheme.resolve("classic") != .spatial { f.append("Theme: a saved Classic theme (removed) must open as Spatial") }
         if ShellTheme.resolve("alternate") != .spatial { f.append("Theme: a saved Alternate (soft) theme must open as Spatial") }
         if ShellTheme.resolve("glass") != .spatial { f.append("Theme: a saved Glass theme from 2026-11 must open as Spatial") }
-        if ShellTheme.allCases != [.precision, .spatial] { f.append("Theme: the picker lists Precision Dark and Spatial, in that order") }
+        if ShellTheme.allCases != [.precision, .spatial, .crayon] { f.append("Theme: picker lists Precision Dark, Spatial, Crayon Session") }
+        if ShellTheme.allowed(.crayon, canUseCrayon: false) != .standard || ShellTheme.allowed(.crayon, canUseCrayon: true) != .crayon { f.append("Theme: saved Crayon needs verified access") }
+        if ShellTheme.resolve("crayon") != .crayon { f.append("Theme: Crayon's ID must round-trip") }
         if ShellTheme.resolve("precision") != .precision { f.append("Theme: Precision Dark's ID must round-trip") }
         if ShellTheme.resolve("glassmorphism") != .spatial { f.append("Theme: a saved Glass theme (removed 2026-12-08) must open as Spatial") }
         // Selecting a theme saves it, publishes it and moves the token every view reads;
         // selecting it back restores everything. It never touches the palette.
         let store = PaletteStore.shared
         let before = store.theme, palette = store.paletteID
+        let originalPreference = UserDefaults.standard.object(forKey: ShellTheme.storageKey)
+        defer {
+            // Running diagnostics must not erase a temporarily locked Crayon preference or
+            // turn an absent preference into a purchase/selection.
+            UserDefaults.standard.set(originalPreference, forKey: ShellTheme.storageKey)
+            store.refreshCrayonAccess()
+        }
         let other: ShellTheme = before == .precision ? .spatial : .precision
         store.selectTheme(other)
         if ShellTheme.current != other || store.theme != other || ShellTheme.loadSaved() != other { f.append("Theme: selecting a theme must save it and move ShellTheme.current") }
@@ -430,6 +489,12 @@ enum ShellThemeSelfTest {
         if !ShellTheme.isPrecision || ShellTheme.isSpatial { f.append("Theme: selecting Precision Dark must move ShellTheme.current") }
         if ColorPalette.current.spatial { f.append("Theme: Precision Dark draws no glass") }
         if !ColorPalette.current.hud || ColorPalette.current.isLight { f.append("Theme: Precision Dark must draw its own charcoal") }
+        store.selectTheme(before)
+        let beforeCrayon = store.theme
+        store.selectTheme(.crayon)
+        if CrayonThemeAccess.shared.canUseCrayon {
+            if !ColorPalette.current.crayon || !ColorPalette.current.isLight || ColorPalette.face.crayon || ShellTheme.current != .crayon { f.append("Theme: Crayon must draw paper without changing the normal face palette") }
+        } else if store.theme != beforeCrayon { f.append("Theme: unentitled Crayon must remain locked") }
         store.selectTheme(before)
         // The tones: selecting one saves it and recolours the Spatial shell.
         let tone = store.altTone

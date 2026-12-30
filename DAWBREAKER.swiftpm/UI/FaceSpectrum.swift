@@ -64,6 +64,35 @@ enum FaceSpectrumDraw {
             if i == 0 { edge.move(to: p) } else { edge.addLine(to: p) }
         }
         guard f.energy > 0 || f.levels.contains(where: { $0 > bottom }) else { return }
+        if ShellTheme.isCrayon {
+            for band in CrayonFaceInk.rainbow.indices {
+                let first = n * band / CrayonFaceInk.rainbow.count
+                let end = min(n, n * (band + 1) / CrayonFaceInk.rainbow.count + 1)
+                guard first < end else { continue }
+                var trace = Path(), wax = Path()
+                for i in first..<end {
+                    let point = CGPoint(x: r.minX + CGFloat(i) * dx, y: y(f.levels[i]))
+                    if i == first { trace.move(to: point) } else { trace.addLine(to: point) }
+                    wax.move(to: point); wax.addLine(to: CGPoint(x: point.x, y: r.maxY))
+                }
+                let ink = CrayonFaceInk.rainbow[band]
+                let hue = Color(.sRGB, red: ink.r, green: ink.g, blue: ink.b)
+                ctx.stroke(wax, with: .color(hue.opacity(0.5 * strength)), style: StrokeStyle(lineWidth: max(0.7, dx), lineCap: .round))
+                ctx.stroke(trace, with: .color(hue.opacity(strength)), style: StrokeStyle(lineWidth: 1.25, lineJoin: .round))
+            }
+            // Peak hold is still based on the same measured points; pencil
+            // differentiates it from the frequency-coloured current trace.
+            var held = Path(), open = false
+            for i in 0..<f.peaks.count where i < n {
+                let value = f.peaks[i]
+                guard value > bottom + 1 else { open = false; continue }
+                let point = CGPoint(x: r.minX + CGFloat(i) * dx, y: y(value))
+                if open { held.addLine(to: point) } else { held.move(to: point); open = true }
+            }
+            ctx.stroke(held, with: .color(CrayonFaceArt.ink.opacity(0.5 * strength)), style: StrokeStyle(lineWidth: 0.8, dash: [2, 2]))
+            return
+        }
+
         var body = edge
         body.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
         body.addLine(to: CGPoint(x: r.minX, y: r.maxY))

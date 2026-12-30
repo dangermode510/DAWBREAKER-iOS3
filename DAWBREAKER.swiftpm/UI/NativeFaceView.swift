@@ -183,6 +183,7 @@ struct NativeFaceRepresentable: UIViewRepresentable {
     // PRISM's footer observes only logical band selection, never spectrum movement.
     var onHUDChange: ((Int?) -> Void)? = nil
     var suspended = false
+    @PaletteWatch() private var facePalette: ColorPalette
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -193,6 +194,7 @@ struct NativeFaceRepresentable: UIViewRepresentable {
         view.mover = mover
         view.onHUDChange = onHUDChange
         view.setHUDSolid(reduceTransparency || contrast == .increased)
+        view.setCrayon(facePalette.crayon && source.faceName.uppercased() != "MS26")
         view.setFaceSuspended(suspended)
         return view
     }
@@ -201,6 +203,7 @@ struct NativeFaceRepresentable: UIViewRepresentable {
         view.onHUDChange = onHUDChange
         view.setFaceSuspended(suspended)
         view.setHUDSolid(reduceTransparency || contrast == .increased)
+        view.setCrayon(facePalette.crayon)
     }
     static func dismantleUIView(_ view: NativeFaceHostView, coordinator: Void) { view.stop() }
 }
@@ -342,6 +345,19 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
     func setHUDSolid(_ solid: Bool) {
         guard engine.solidHUDGlass != solid else { return }
         engine.solidHUDGlass = solid
+        dirty = true
+        wake()
+        redraw()
+    }
+
+    /// Repaint in place, retaining the selected HUD, gesture, and DSP bindings.
+    func setCrayon(_ enabled: Bool) {
+        let on = enabled && source.faceName.uppercased() != "MS26"
+        guard engine.crayon != on else { return }
+        engine.crayon = on
+        metal.crayonPaper = on
+        words.crayon = on
+        words.setNeedsDisplay()
         dirty = true
         wake()
         redraw()
@@ -604,7 +620,10 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
             case .fill: mode = .fill
             case .stroke(let width, let round): mode = .stroke(width: width, round: round)
             }
-            let paint = Color(.sRGB, red: l.paint.r, green: l.paint.g, blue: l.paint.b, opacity: l.paint.a)
+            let outlined: Bool
+            switch l.mode { case .fill: outlined = false; case .stroke: outlined = true }
+            let ink = engine.crayon ? CrayonFaceInk.paint(l.paint, stroke: outlined) : l.paint
+            let paint = Color(.sRGB, red: ink.r, green: ink.g, blue: ink.b, opacity: ink.a)
             var m = DrawLayer<Color>(paint, mode, clip: l.clip)
             m.rects = l.rects
             m.ellipses = l.ellipses
@@ -1038,6 +1057,7 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
 /// The face's words, drawn over its Metal shapes (redrawn only when they change).
 final class NativeFaceText: UIView {
     var texts: [FaceText] = []
+    var crayon = false
 
     override func draw(_ rect: CGRect) {
         for t in texts {
@@ -1048,17 +1068,31 @@ final class NativeFaceText: UIView {
             case .semibold: weight = .semibold
             case .bold: weight = .bold
             }
-            let font = UIFont.systemFont(ofSize: t.size, weight: weight)
-            let color = UIColor(red: t.ink.r, green: t.ink.g, blue: t.ink.b, alpha: t.ink.a)
+            let font = crayon
+                ? (UIFont(name: "ChalkboardSE-Bold", size: t.size) ?? UIFont.systemFont(ofSize: t.size, weight: weight))
+                : UIFont.systemFont(ofSize: t.size, weight: weight)
+            let ink = crayon ? CrayonFaceInk.paint(t.ink, text: true) : t.ink
+            let color = UIColor(red: ink.r, green: ink.g, blue: ink.b, alpha: ink.a)
             let s = NSAttributedString(string: t.text, attributes: [.font: font, .foregroundColor: color])
             let w = s.size().width
+            let original = UIFont.systemFont(ofSize: t.size, weight: weight)
+            let originalWidth = (t.text as NSString).size(withAttributes: [.font: original]).width
+            let fit = crayon ? min(1, originalWidth / max(w, 1)) : 1
             let x: CGFloat
             switch t.align {
             case .left: x = t.at.x
-            case .center: x = t.at.x - w / 2
-            case .right: x = t.at.x - w
+            case .center: x = t.at.x - w * fit / 2
+            case .right: x = t.at.x - w * fit
             }
-            s.draw(at: CGPoint(x: x, y: t.at.y - font.ascender))
+            if crayon, let context = UIGraphicsGetCurrentContext() {
+                context.saveGState()
+                context.translateBy(x: x, y: t.at.y)
+                context.scaleBy(x: fit, y: 1)
+                s.draw(at: CGPoint(x: 0, y: -font.ascender))
+                context.restoreGState()
+            } else {
+                s.draw(at: CGPoint(x: x, y: t.at.y - font.ascender))
+            }
         }
     }
 }

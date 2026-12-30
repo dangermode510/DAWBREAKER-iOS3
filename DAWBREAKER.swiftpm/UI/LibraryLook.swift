@@ -40,7 +40,7 @@ struct LibraryFolderHeader: View {
                 Image(systemName: icon).font(.system(size: flat ? 14 : 16, weight: .medium))
                     .foregroundStyle(iconTint ?? paletteWatch.textPrimary).frame(width: flat ? 20 : 24)
             }
-            Text(title).font(.system(size: flat ? 14 : 16, weight: .semibold)).foregroundStyle(paletteWatch.textPrimary)
+            Text(title).font(paletteWatch.crayon ? CrayonShell.lettering(flat ? 14 : 16) : .system(size: flat ? 14 : 16, weight: .semibold)).foregroundStyle(paletteWatch.textPrimary)
                 .lineLimit(flat ? nil : 1).fixedSize(horizontal: false, vertical: flat)
                 .frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
                 .minimumScaleFactor(flat ? 1 : 0.75)
@@ -60,7 +60,9 @@ struct LibraryFolderHeader: View {
         .frame(maxWidth: .infinity)
         .frame(minHeight: flat ? 40 : height, maxHeight: flat ? nil : height)
         .background {
-            if flat {
+            if paletteWatch.crayon {
+                CrayonPlate(shape: RoundedRectangle(cornerRadius: 6), fill: paletteWatch.control, strong: paletteWatch.strongEdges)
+            } else if flat {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(paletteWatch.control.opacity(open == true ? 0.72 : 0.40))
             } else {
@@ -132,7 +134,11 @@ struct LibraryRowPlate: View {
     let fill: Color
 
     var body: some View {
-        if flat {
+        if paletteWatch.crayon {
+            CrayonPlate(shape: RoundedRectangle(cornerRadius: 5), fill: paletteWatch.panel, rim: false, strong: paletteWatch.strongEdges)
+                .overlay { RoundedRectangle(cornerRadius: 5).fill(fill.opacity(0.5)).allowsHitTesting(false) }
+                .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
+        } else if flat {
             RoundedRectangle(cornerRadius: 5, style: .continuous)
                 .fill(fill.opacity(0.55))
                 .overlay(alignment: .bottom) {

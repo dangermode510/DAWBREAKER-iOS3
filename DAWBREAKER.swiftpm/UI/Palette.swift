@@ -154,6 +154,8 @@ struct ColorPalette: Equatable {
     /// Spatial's surfaces (UI/SpatialShell.swift): keys, panels and bars drawn as layered glass.
     /// Never set on `ColorPalette.face` (500-series faces never change).
     var spatial = false
+    /// Optional premium paper-and-wax shell, independent of the project.
+    var crayon = false
     /// Spatial with Reduce Transparency or Increase Contrast on (iPad Settings › Accessibility):
     /// the glass is drawn solid, nothing shows through it (SpatialLook).
     var solidGlass = false
@@ -205,6 +207,7 @@ struct ColorPalette: Equatable {
     static func shell(_ id: PaletteID, tone: AltTone, theme: ShellTheme) -> ColorPalette {
         switch theme {
         case .precision: return precision(id)
+        case .crayon: return crayonPaper(id)
         case .spatial:
             var p = make(id, tone: tone)
             p.spatial = true
@@ -212,6 +215,24 @@ struct ColorPalette: Equatable {
             p.strongEdges = UIAccessibility.isDarkerSystemColorsEnabled
             return p
         }
+    }
+
+    /// Warm ivory page, darker well and crisp graphite lettering. All four saved palette IDs
+    /// retain their accent identity; a saved Spatial tone never changes the paper.
+    static func crayonPaper(_ id: PaletteID) -> ColorPalette {
+        let accent: UInt32
+        switch id {
+        case .studioBlack: accent = 0x1749B8
+        case .graphite: accent = 0xA63B08
+        case .midnightBlue: accent = 0x086545
+        case .red: accent = 0xB32034
+        }
+        return ColorPalette(id: id, canvasRGB: .init(hex: 0xF5E6C9), panelRGB: .init(hex: 0xFFF0D8),
+                            popoverRGB: .init(hex: 0xFFF1DA), controlRGB: .init(hex: 0xF2E4C9),
+                            wellRGB: .init(hex: 0xE9D6B3), accentRGB: .init(hex: accent), tone: .white,
+                            textPrimaryRGB: .init(hex: 0x302230), textSecondaryRGB: .init(hex: 0x584451),
+                            accentInkRGB: .init(hex: 0xFFFFFF), crayon: true,
+                            strongEdges: UIAccessibility.isDarkerSystemColorsEnabled)
     }
 
     /// Precision Dark: deep charcoal canvas (#121212), obsidian panels (#181818), slate
@@ -317,6 +338,7 @@ final class PaletteStore: ObservableObject {
     var palette: ColorPalette { ColorPalette.current }
 
     private var defaultsObserver: NSObjectProtocol?
+    private var crayonObserver: NSObjectProtocol?
     /// Reduce Transparency / Increase Contrast switched while the app runs: Spatial redraws.
     private var accessibilityObservers: [NSObjectProtocol] = []
 
@@ -341,6 +363,9 @@ final class PaletteStore: ObservableObject {
             let savedTone = AltTone.loadSaved()
             if savedTone != self.altTone { self.applyTone(savedTone, save: false) }
         }
+        crayonObserver = NotificationCenter.default.addObserver(forName: CrayonThemeAccess.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.refreshCrayonAccess()
+        }
         for name in [UIAccessibility.reduceTransparencyStatusDidChangeNotification, UIAccessibility.darkerSystemColorsStatusDidChangeNotification] {
             accessibilityObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 self?.applyAccessibility()
@@ -359,11 +384,24 @@ final class PaletteStore: ObservableObject {
     /// Select the shell theme: every window redraws in place in the new look. Like a palette,
     /// it is not an edit: no undo step, nothing reaches the engine, no window closes.
     func selectTheme(_ t: ShellTheme) {
-        guard t != theme else { return }
+        guard ShellTheme.allowed(t, canUseCrayon: CrayonThemeAccess.shared.canUseCrayon) == t else { return }
+        // An explicit fallback selection also clears a previous, temporarily locked preference.
+        if t == theme {
+            if UserDefaults.standard.string(forKey: ShellTheme.storageKey) == ShellTheme.crayon.rawValue {
+                UserDefaults.standard.set(t.rawValue, forKey: ShellTheme.storageKey)
+            }
+            return
+        }
         applyTheme(t, save: true)
     }
 
+    func refreshCrayonAccess() {
+        let availableTheme = ShellTheme.loadSaved()
+        if availableTheme != theme { applyTheme(availableTheme, save: false) }
+    }
+
     private func applyTheme(_ t: ShellTheme, save: Bool) {
+        guard ShellTheme.allowed(t, canUseCrayon: CrayonThemeAccess.shared.canUseCrayon) == t else { return }
         // The tokens first, then publish, so every re-evaluated body reads the new theme.
         // Spatial draws the picked tone; Precision Dark its own charcoal.
         ShellTheme.current = t
@@ -441,7 +479,7 @@ struct PaletteWatch: DynamicProperty {
     /// A stock effect's Spatial face is dark in every palette and tone (UI/SpatialFX.swift).
     @Environment(\.spatialFX) private var spatialFX
     init() {}
-    var wrappedValue: ColorPalette { _ = store.paletteID; _ = store.theme; _ = store.altTone; return spatialFX ? ColorPalette.face : ColorPalette.current }
+    var wrappedValue: ColorPalette { _ = store.paletteID; _ = store.theme; _ = store.altTone; return spatialFX && !ColorPalette.current.crayon ? ColorPalette.face : ColorPalette.current }
 }
 
 // MARK: - Plug-in faces keep the dark palette
@@ -464,7 +502,7 @@ extension View {
 
 extension ColorPalette {
     /// The palette a shared control draws in: the face palette on a plug-in face, else `shell`.
-    static func forControl(onFace: Bool, shell: ColorPalette) -> ColorPalette { onFace ? face : shell }
+    static func forControl(onFace: Bool, shell: ColorPalette) -> ColorPalette { onFace && !shell.crayon ? face : shell }
 }
 
 // MARK: - Scene injection
@@ -496,11 +534,15 @@ struct PaletteScene: ViewModifier {
             .modifier(DAWMenuHost())
             .environmentObject(store)
             .environment(\.colorPalette, p)
+            .font(p.crayon ? CrayonShell.lettering(ShellType.body) : nil)
             .tint(p.accent)
             .accentColor(p.accent)
             .preferredColorScheme(p.colorScheme)
             .background {
-                if background && !(smokedPopover && p.spatial) { p.canvas.ignoresSafeArea() }
+                if background && !(smokedPopover && p.spatial) {
+                    if p.crayon { CrayonPlate(shape: Rectangle(), fill: p.canvas, rim: false, strong: p.strongEdges).ignoresSafeArea() }
+                    else { p.canvas.ignoresSafeArea() }
+                }
             }
             .background(PaletteWindowBridge(palette: p).frame(width: 0, height: 0).accessibilityHidden(true))
     }
@@ -713,7 +755,7 @@ struct ColorPalettePicker: View {
     @ViewBuilder private var cards: some View {
         // Precision Dark: the same three, drawn as that theme shows them (the palette picks its neon accent).
         let candidates: [ColorPalette] = store.theme == .precision ? PaletteID.allCases.map { ColorPalette.precision($0) }
-            : ColorPalette.all
+            : store.theme == .crayon ? PaletteID.allCases.map { ColorPalette.crayonPaper($0) } : ColorPalette.all
         ForEach(candidates, id: \.id) { candidate in
             PalettePreviewCard(candidate: candidate, selected: store.paletteID == candidate.id, current: store.palette) {
                 store.select(candidate.id)
@@ -962,6 +1004,27 @@ enum PaletteSelfTest {
             }
             if PaletteRGB.contrast(p.accentInkRGB, p.accentRGB) < 7 { f.append("Palette: Precision Dark \(id.name) accent ink below 7:1") }
             if PaletteRGB.contrast(p.accentRGB, p.canvasRGB) < 7 { f.append("Palette: Precision Dark \(id.name) accent must pop (7:1 on the canvas)") }
+        }
+        // Crayon remains a paper tone regardless of the previous Spatial colour, and the
+        // texture's bounded pigment is safe behind the semantic graphite ink.
+        for id in PaletteID.allCases {
+            let paper = ColorPalette.crayonPaper(id)
+            if !paper.crayon || !paper.isLight || paper.spatial || paper.hud {
+                f.append("Palette: Crayon must be its own light paper scheme")
+            }
+            for tone in AltTone.allCases where ColorPalette.shell(id, tone: tone, theme: .crayon) != paper {
+                f.append("Palette: Crayon must ignore Spatial's \(tone.name) tone")
+            }
+            let brown = PaletteRGB(hex: 0xA52A2A)
+            for base in [paper.canvasRGB, paper.panelRGB, paper.popoverRGB, paper.controlRGB, paper.wellRGB] {
+                let darkestTooth = base.mixed(with: brown, 0.16)
+                if PaletteRGB.contrast(paper.textPrimaryRGB, darkestTooth) < 4.5 || PaletteRGB.contrast(paper.textSecondaryRGB, darkestTooth) < 4.5 {
+                    f.append("Palette: Crayon graphite text must remain readable over grain")
+                }
+            }
+            if PaletteRGB.contrast(paper.accentInkRGB, paper.accentRGB) < 4.5 {
+                f.append("Palette: Crayon accent labels must remain readable")
+            }
         }
         return f
     }

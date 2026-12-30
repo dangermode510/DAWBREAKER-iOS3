@@ -43,6 +43,7 @@ private final class PrismWorkspaceReference: ObservableObject {
 /// per-slot readings. The collision reference alone may retain a tap when scrolled out of view.
 @MainActor
 struct PrismInstancesPage: View {
+    @PaletteWatch() private var palette: ColorPalette
     @ObservedObject var session: Session
     let current: UUID?
     let rate: Double
@@ -73,7 +74,7 @@ struct PrismInstancesPage: View {
             }
         }
         .foregroundStyle(FaceTone.ink.prismColor)
-        .background(FaceTone.display.prismColor)
+        .background { if palette.crayon { CrayonFacePaper() } else { FaceTone.display.prismColor } }
         .onChange(of: entries.map { "\($0.id)-\($0.bypassed)-\($0.rackBypassed)-\($0.instance.map { ObjectIdentifier($0).hashValue } ?? 0)" }) { _ in
             if let id = reference.id {
                 reference.choose(entries.first { $0.id == id && !$0.bypassed && !$0.rackBypassed && $0.instance != nil })
@@ -187,6 +188,7 @@ private struct PrismWorkspacePreview: View {
 }
 
 private struct PrismWorkspacePlot: View {
+    @PaletteWatch() private var palette: ColorPalette
     let patch: PrismPatch
     let rate: Double
     let reading: PrismFaceReading?
@@ -213,8 +215,32 @@ private struct PrismWorkspacePlot: View {
             if let r = reading, r.fresh, !bypassed {
                 let floor = PrismPatch.analyzerBottoms[min(max(patch.analyzerRange, 0), PrismPatch.analyzerBottoms.count - 1)]
                 let ay: (Double) -> CGFloat = { db in size.height * CGFloat(1 - min(max((db - floor) / -floor, 0), 1)) }
-                if patch.analyzer == 1 || patch.analyzer == 3 { context.stroke(line(r.pre.map(Double.init), mapY: ay), with: .color(.gray), lineWidth: 0.8) }
-                if patch.analyzer >= 2 { context.stroke(line(r.post.map(Double.init), mapY: ay), with: .color(.white.opacity(0.65)), lineWidth: 0.8) }
+                if palette.crayon {
+                    if patch.analyzer == 3 {
+                        context.stroke(line(r.pre.map(Double.init), mapY: ay), with: .color(CrayonFaceArt.ink.opacity(0.52)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
+                    }
+                    if patch.analyzer > 0 {
+                        let bins = patch.analyzer == 1 ? r.pre : r.post
+                        for band in CrayonFaceInk.rainbow.indices {
+                            let first = bins.count * band / CrayonFaceInk.rainbow.count
+                            let end = min(bins.count, bins.count * (band + 1) / CrayonFaceInk.rainbow.count + 1)
+                            guard end > first else { continue }
+                            var trace = Path(), wax = Path()
+                            for i in first..<end {
+                                let point = CGPoint(x: x(i), y: ay(Double(bins[i])))
+                                if i == first { trace.move(to: point) } else { trace.addLine(to: point) }
+                                wax.move(to: point); wax.addLine(to: CGPoint(x: point.x, y: size.height))
+                            }
+                            let ink = CrayonFaceInk.rainbow[band]
+                            let hue = Color(.sRGB, red: ink.r, green: ink.g, blue: ink.b)
+                            context.stroke(wax, with: .color(hue.opacity(0.48)), style: StrokeStyle(lineWidth: 1, lineCap: .round))
+                            context.stroke(trace, with: .color(hue), style: StrokeStyle(lineWidth: 1, lineJoin: .round))
+                        }
+                    }
+                } else {
+                    if patch.analyzer == 1 || patch.analyzer == 3 { context.stroke(line(r.pre.map(Double.init), mapY: ay), with: .color(.gray), lineWidth: 0.8) }
+                    if patch.analyzer >= 2 { context.stroke(line(r.post.map(Double.init), mapY: ay), with: .color(.white.opacity(0.65)), lineWidth: 0.8) }
+                }
                 if mask.count == hz.count {
                     for i in mask.indices where mask[i] {
                         context.fill(Path(CGRect(x: x(i), y: 0, width: size.width / CGFloat(hz.count - 1), height: size.height)), with: .color(.red.opacity(0.3)))

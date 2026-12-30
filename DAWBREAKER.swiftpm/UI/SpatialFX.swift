@@ -83,10 +83,10 @@ struct SpatialFXLook {
 }
 
 enum SpatialFX {
-    static let ink = Color(red: 0.93, green: 0.95, blue: 0.97)
-    static let dim = Color.white.opacity(0.55)
-    static let grid = Color.white.opacity(0.06)
-    static let axis = Color.white.opacity(0.14)
+    static var ink: Color { ShellTheme.isCrayon ? CrayonFaceArt.ink : Color(red: 0.93, green: 0.95, blue: 0.97) }
+    static var dim: Color { ShellTheme.isCrayon ? CrayonFaceArt.ink.opacity(0.75) : Color.white.opacity(0.55) }
+    static var grid: Color { ShellTheme.isCrayon ? CrayonFaceArt.ink.opacity(0.14) : Color.white.opacity(0.06) }
+    static var axis: Color { ShellTheme.isCrayon ? CrayonFaceArt.ink.opacity(0.25) : Color.white.opacity(0.14) }
     /// Ink on a lit key.
     static let onAccent = Color(red: 0.04, green: 0.05, blue: 0.06)
     static let clip = Color(red: 1.0, green: 0.35, blue: 0.28)
@@ -206,6 +206,7 @@ struct SpatialFXTicks: Shape {
 
 /// The knob's picture: marks, the value along its ring, a turned metal cap and its pointer.
 struct SpatialFXKnobArt: View {
+    @PaletteWatch() private var palette: ColorPalette
     let normalized: Double
     let origin: Double
     let diameter: CGFloat
@@ -218,20 +219,20 @@ struct SpatialFXKnobArt: View {
         let cap: CGFloat = diameter * 0.68
         ZStack {
             SpatialFXTicks()
-                .stroke(Color.white.opacity(0.28), lineWidth: 1)
+                .stroke(palette.crayon ? CrayonFaceArt.ink.opacity(0.6) : Color.white.opacity(0.28), lineWidth: 1)
                 .frame(width: diameter, height: diameter)
             KnobArc(from: 0, to: 1)
-                .stroke(Color.black.opacity(0.7), style: StrokeStyle(lineWidth: ring + 1, lineCap: .round))
+                .stroke(palette.crayon ? CrayonFaceArt.ink.opacity(0.24) : Color.black.opacity(0.7), style: StrokeStyle(lineWidth: ring + 1, lineCap: .round))
                 .frame(width: arc, height: arc)
             KnobArc(from: origin, to: normalized)
                 .stroke(accent, style: StrokeStyle(lineWidth: ring, lineCap: .round))
                 .frame(width: arc, height: arc)
             Circle()
-                .fill(StockHybrid.tone(0x282B30))
-                .overlay(Circle().strokeBorder(turning ? accent : Color.white.opacity(0.22), lineWidth: 1))
+                .fill(palette.crayon ? CrayonFaceArt.paper : StockHybrid.tone(0x282B30))
+                .overlay(Circle().strokeBorder(turning ? accent : palette.crayon ? CrayonFaceArt.ink.opacity(0.7) : Color.white.opacity(0.22), lineWidth: 1))
                 .frame(width: cap, height: cap)
             Capsule()
-                .fill(Color.white)
+                .fill(palette.crayon ? CrayonFaceArt.ink : Color.white)
                 .frame(width: max(2, diameter * 0.035), height: cap * 0.3)
                 .offset(y: -cap * 0.29)
                 .rotationEffect(.degrees(KnobTurn.angle(normalized)))
@@ -281,6 +282,7 @@ struct SpatialFXDial: View {
 
 /// A dark display well with its title.
 struct SpatialFXWell<Content: View>: View {
+    @PaletteWatch() private var palette: ColorPalette
     let title: String
     @ViewBuilder let content: () -> Content
 
@@ -290,7 +292,7 @@ struct SpatialFXWell<Content: View>: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.top, title.isEmpty ? 6 : 25)
             .padding([.horizontal, .bottom], 6)
-            .background(shape.fill(StockHybrid.tone(0x0C0E12)))
+            .background { if palette.crayon { CrayonFacePaper().clipShape(shape) } else { shape.fill(StockHybrid.tone(0x0C0E12)) } }
             .overlay(alignment: .topLeading) {
                 Text(title)
                     .font(.system(size: 11, weight: .semibold))
@@ -301,7 +303,7 @@ struct SpatialFXWell<Content: View>: View {
                     .allowsHitTesting(false)
             }
             .clipShape(shape)
-            .overlay(shape.strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+            .overlay(shape.strokeBorder(palette.crayon ? CrayonFaceArt.ink.opacity(0.72) : Color.white.opacity(0.16), lineWidth: 1)
                 .allowsHitTesting(false))
     }
 }

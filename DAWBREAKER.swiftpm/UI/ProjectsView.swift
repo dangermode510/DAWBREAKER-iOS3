@@ -460,7 +460,10 @@ struct ProjectsView: View {
         .padding(.horizontal, ProjectDeckLayout.cardInset)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, minHeight: 82, alignment: .leading)
-        .background(shape.fill(selected ? DeckLook.selectedCard : DeckLook.raised))
+        .background {
+            if ShellTheme.isCrayon { CrayonPlate(shape: shape, fill: selected ? DeckLook.selectedCard : DeckLook.raised, wax: selected) }
+            else { shape.fill(selected ? DeckLook.selectedCard : DeckLook.raised) }
+        }
         .overlay(shape.strokeBorder(selected ? DeckLook.accent : DeckLook.divider, lineWidth: selected ? 1.5 : 1).allowsHitTesting(false))
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { closeSwipe(); open(s.url) }

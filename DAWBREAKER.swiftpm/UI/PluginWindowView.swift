@@ -48,9 +48,9 @@ struct PluginWindowView: View {
                 // their physical aspect ratio. No extra magnification rail or paging mode.
                 FittedPluginFace(fit: !fullScreen && plate == nil,
                                  aspect: plate.flatMap { $0.anyShape ? nil : $0.aspect }) {
-                    StockFaceHost(stock: stock).equatable()
+                    StockFaceHost(stock: stock, crayon: paletteWatch.crayon).equatable()
                 }
-                .background(plate == nil ? Color.black : Color.clear)
+                .background(plate == nil ? (paletteWatch.crayon && !(stock is MS26Instance) ? CrayonFaceArt.paper : Color.black) : Color.clear)
             } else if let module {
                 FittedPluginFace(fit: false) {
                     GeometryReader { g in
@@ -226,13 +226,29 @@ struct ExportWaitVeil: View {
 /// every change of its own; only another instance (a swap in the slot) builds a new face.
 private struct StockFaceHost: View, Equatable {
     let stock: StockInstance
+    let crayon: Bool
 
-    static func == (lhs: Self, rhs: Self) -> Bool { lhs.stock === rhs.stock }
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.stock === rhs.stock && lhs.crayon == rhs.crayon }
 
     /// Keyed by the instance: when the slot's plug-in is made again (a sample-rate change, its
     /// track's plug-ins unloaded and loaded), the face's own state (meter polls, scopes) is made
     /// for the new instance rather than kept on the old one, which no longer plays.
-    var body: some View { stock.makeFace().pluginFace().id(ObjectIdentifier(stock)) }
+    var body: some View {
+        stock.makeFace().pluginFace().id(ObjectIdentifier(stock))
+            // MS26 is its own instrument interface, not a Crayon Session panel.
+            .modifier(MS26FaceAppearance(stock is MS26Instance && crayon))
+    }
+}
+
+private struct MS26FaceAppearance: ViewModifier {
+    let restore: Bool
+    @Environment(\.font) private var font
+    @Environment(\.colorScheme) private var scheme
+    init(_ restore: Bool) { self.restore = restore }
+    func body(content: Content) -> some View {
+        content.environment(\.font, restore ? nil : font)
+            .environment(\.colorScheme, restore ? .dark : scheme)
+    }
 }
 
 /// A built-in face fitted without distortion, directly in the normal window.

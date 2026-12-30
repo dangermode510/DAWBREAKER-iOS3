@@ -312,9 +312,9 @@ struct FaceScreen<Content: View>: View {
 
 /// The screens' glass and the writing on it (the same in every theme).
 enum FaceGlass {
-    static let top = Color(red: 0.15, green: 0.145, blue: 0.14)
-    static let bottom = Color(red: 0.075, green: 0.07, blue: 0.07)
-    static let ink = Color(white: 0.86)
+    static var top: Color { ShellTheme.isCrayon ? CrayonFaceArt.paper : Color(red: 0.15, green: 0.145, blue: 0.14) }
+    static var bottom: Color { ShellTheme.isCrayon ? CrayonFaceArt.paper : Color(red: 0.075, green: 0.07, blue: 0.07) }
+    static var ink: Color { ShellTheme.isCrayon ? CrayonFaceArt.ink : Color(white: 0.86) }
 }
 
 /// A caption written on a screen's glass, top left (and optional top right).

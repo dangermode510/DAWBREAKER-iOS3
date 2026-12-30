@@ -35,6 +35,7 @@ extension PluginFaceDesigns {
 }
 
 struct PluginWebFace: View {
+    @PaletteWatch() private var facePalette: ColorPalette
     @EnvironmentObject private var session: Session
     let name: String
     /// Makes what the face drives, once, when the face first shows.
@@ -46,8 +47,8 @@ struct PluginWebFace: View {
     }
 
     var body: some View {
-        PluginWebFaceView(make: make, session: session)
-            .background(Color(red: 0.05, green: 0.07, blue: 0.10))
+        PluginWebFaceView(make: make, session: session, crayon: facePalette.crayon && name.uppercased() != "MS26")
+            .background(facePalette.crayon && name.uppercased() != "MS26" ? Color(red: 0.98, green: 0.93, blue: 0.84) : Color(red: 0.05, green: 0.07, blue: 0.10))
             .accessibilityElement(children: .contain)
             .accessibilityLabel(name)
     }
@@ -74,10 +75,14 @@ struct KitWebFace: View {
 private struct PluginWebFaceView: UIViewRepresentable {
     let make: @MainActor () -> PluginFaceSource
     let session: Session
+    let crayon: Bool
 
     func makeCoordinator() -> PluginWebFaceLink { PluginWebFaceLink(source: make(), session: session) }
-    func makeUIView(context: Context) -> PluginFaceHostView { PluginFaceHostView(context.coordinator.makeView()) }
-    func updateUIView(_ view: PluginFaceHostView, context: Context) {}
+    func makeUIView(context: Context) -> PluginFaceHostView {
+        context.coordinator.setCrayon(crayon)
+        return PluginFaceHostView(context.coordinator.makeView())
+    }
+    func updateUIView(_ view: PluginFaceHostView, context: Context) { context.coordinator.setCrayon(crayon) }
     static func dismantleUIView(_ view: PluginFaceHostView, coordinator: PluginWebFaceLink) {
         view.stop()
         coordinator.stop()
@@ -160,6 +165,8 @@ private final class PluginWebFaceRelay: NSObject, WKScriptMessageHandler {
 @MainActor
 final class PluginWebFaceLink: NSObject, WKNavigationDelegate {
     private var initialNavigation = true
+    private var crayon = false
+    private var pageReady = false
     private let source: PluginFaceSource
     private weak var session: Session?
     private var web: WKWebView?
@@ -259,6 +266,8 @@ final class PluginWebFaceLink: NSObject, WKNavigationDelegate {
         guard sender === web, PluginFaceWire.valid(body), let m = body as? [String: Any], let t = m["t"] as? String else { return }
         switch t {
         case "ready":
+            pageReady = true
+            if crayon { run("__dbf.theme(true)") }
             run("__dbf.open(\(PluginFaceWire.expression(source.faceName)))")
         case "params":
             bind(PluginFaceControl.list(m["p"]))
@@ -509,6 +518,13 @@ final class PluginWebFaceLink: NSObject, WKNavigationDelegate {
         let label = id.flatMap { id in binding.specs.filter { $0.value.id.rawValue == id }.map(\.key).min() }
         let arg = label.map { PluginFaceWire.expression($0) } ?? "null"
         run("__dbf.hand(\(arg))")
+    }
+
+    func setCrayon(_ enabled: Bool) {
+        let next = enabled && source.faceName.uppercased() != "MS26"
+        guard crayon != next else { return }
+        crayon = next
+        if pageReady { run("__dbf.theme(\(next ? "true" : "false"))") }
     }
 
     private func run(_ js: String) { web?.evaluateJavaScript(js, completionHandler: nil) }

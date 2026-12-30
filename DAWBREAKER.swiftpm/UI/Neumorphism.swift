@@ -104,7 +104,9 @@ private struct NeuShape<S: InsettableShape>: View {
     var rim = true
 
     var body: some View {
-        if paletteWatch.hud && !onFace {
+        if paletteWatch.crayon {
+            CrayonPlate(shape: shape, fill: fill, wax: style == .lit, rim: rim, strong: paletteWatch.strongEdges)
+        } else if paletteWatch.hud && !onFace {
             vector
         } else if paletteWatch.spatial && !onFace {
             SpatialGlass(palette: paletteWatch, shape: shape, style: style, fill: fill, depth: depth, rim: rim)
@@ -157,7 +159,10 @@ struct NeuBar: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     var fill: Color
     var body: some View {
-        if paletteWatch.hud {
+        if paletteWatch.crayon {
+            CrayonPlate(shape: Rectangle(), fill: fill, rim: false, strong: paletteWatch.strongEdges)
+                .overlay(alignment: .bottom) { Rectangle().fill(paletteWatch.textSecondary.opacity(0.5)).frame(height: 1) }
+        } else if paletteWatch.hud {
             // Precision Dark: the flat bar with one hairline along its foot.
             fill.overlay(alignment: .bottom) { Rectangle().fill(PrecisionHUD.edge).frame(height: 1) }
         } else if paletteWatch.spatial {

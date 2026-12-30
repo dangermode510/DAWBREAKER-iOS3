@@ -364,11 +364,17 @@ enum ApprovedFaces {
         if let found { cache[name] = found }
         return found
     }
+    /// Theme illustration is a separate cache; never change image() for
+    /// geometry/calibration lookups or original artwork crops.
+    static func illustratedImage(_ name: String) -> UIImage? {
+        image(name).map { CrayonFaceArt.part($0, name: name) }
+    }
     private static var cache: [String: UIImage] = [:]
 }
 
 /// Draws an approved faceplate at a uniform scale with its live controls.
 struct ApprovedFaceView: View {
+    @PaletteWatch() private var crayonPalette: ColorPalette
     let instanceID: UUID
     let layout: FaceLayout
     let parameters: [ParameterSpec]
@@ -407,8 +413,9 @@ struct ApprovedFaceView: View {
         // Series500 faces draw their clean plate (the same art, no printed knob or lit lens under
         // the rendered ones); every lookup below still uses the face's own name.
         let art = Series500Skin.plate(for: name) ?? name
+        let _ = crayonPalette.crayon
         ZStack(alignment: .topLeading) {
-            if let ui = ApprovedFaces.image(art) ?? ApprovedFaces.image(name) {
+            if let ui = ApprovedFaces.illustratedImage(art) ?? ApprovedFaces.illustratedImage(name) {
                 Image(uiImage: ui).resizable().frame(width: W, height: H)
                 // Moving mechanisms first, so knobs and keys sit above them.
                 ForEach(Array(layout.extras.enumerated()), id: \.offset) { _, e in
@@ -454,7 +461,7 @@ struct ApprovedFaceView: View {
             }
             ForEach(Array(layout.buttons.enumerated()), id: \.offset) { _, b in
                 FaceButtonView(button: b, spec: spec(b.id), live: session.live(instance: instanceID, parameter: b.id),
-                               image: ApprovedFaces.image(art) ?? ApprovedFaces.image(name), imageName: name, size: size,
+                               image: ApprovedFaces.illustratedImage(art) ?? ApprovedFaces.illustratedImage(name), imageName: name, size: size,
                                impulseLoaded: hasImpulseKey ? impulse != nil : nil) { v in
                     if b.opensImpulse { pickingImpulse = true; return }
                     // With an impulse loaded, the room keys go back to the built-in rooms first.
@@ -472,10 +479,10 @@ struct ApprovedFaceView: View {
                 }
             }
             ForEach(Array(layout.ledArts.enumerated()), id: \.offset) { _, art in
-                FaceLEDArtView(art: art, instanceID: instanceID, lit: layout.litImage.flatMap { ApprovedFaces.image($0) }, meter: meter, size: size)
+                FaceLEDArtView(art: art, instanceID: instanceID, lit: layout.litImage.flatMap { ApprovedFaces.illustratedImage($0) }, meter: meter, size: size)
             }
             ForEach(Array(layout.lampSpecs.enumerated()), id: \.offset) { _, lamp in
-                FaceLampSpecView(lamp: lamp, instanceID: instanceID, meter: meter, size: size, image: ApprovedFaces.image(name), imageName: name,
+                FaceLampSpecView(lamp: lamp, instanceID: instanceID, meter: meter, size: size, image: ApprovedFaces.illustratedImage(name), imageName: name,
                                  s5: Series500Skin.lamp(face: layout.image, point: lamp.point))
             }
             if let p = layout.pointer { FacePointerView(pointer: p, meter: meter, size: size) }
@@ -483,10 +490,10 @@ struct ApprovedFaceView: View {
             if let r = layout.lcd { FaceLCD(rect: r, meter: meter, size: size) }
             ForEach(Array(layout.lamps.enumerated()), id: \.offset) { _, lamp in
                 FaceLamp(point: lamp.0, toggle: lamp.1.map { session.live(instance: instanceID, parameter: $0) }, meter: meter, size: size,
-                         image: ApprovedFaces.image(name), imageName: name)
+                         image: ApprovedFaces.illustratedImage(name), imageName: name)
             }
             ForEach(Array(layout.lfoLamps.enumerated()), id: \.offset) { _, point in
-                FaceLamp(point: point, toggle: nil, meter: meter, size: size, image: ApprovedFaces.image(name), imageName: name, followsLFO: true)
+                FaceLamp(point: point, toggle: nil, meter: meter, size: size, image: ApprovedFaces.illustratedImage(name), imageName: name, followsLFO: true)
             }
         }
         .frame(width: W, height: H)

@@ -324,9 +324,10 @@ struct DockFader: View {
                 Capsule().fill(Color.black.opacity(0.24)).frame(width: 5, height: max(0, h - 16)).padding(.top, 8)
                 // Cap
                 RoundedRectangle(cornerRadius: 9)
-                    .fill(paletteWatch.control)
+                    .fill(paletteWatch.crayon ? paletteWatch.accent.opacity(0.8) : paletteWatch.control)
+                    .crayonGrain(RoundedRectangle(cornerRadius: 9), active: paletteWatch.crayon && !paletteWatch.strongEdges)
                     .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(paletteWatch.textSecondary.opacity(0.48), lineWidth: 1))
-                    .overlay(Capsule().fill(paletteWatch.hud ? paletteWatch.accent : paletteWatch.textPrimary)
+                    .overlay(Capsule().fill(paletteWatch.crayon ? paletteWatch.accentInk : paletteWatch.hud ? paletteWatch.accent : paletteWatch.textPrimary)
                         .frame(width: AltFader.capWidth * 0.56, height: paletteWatch.hud ? 2 : 3))
                     .frame(width: AltFader.capWidth, height: capH)
                     .offset(y: travel * (1 - pos))

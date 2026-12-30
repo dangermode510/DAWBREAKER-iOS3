@@ -338,10 +338,17 @@ struct FaceHUDGlass: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: corner)
         return content
             .background {
-                SmokedGlassSurface(shape: shape, palette: material, cover: HUDSmoke.cover, pigment: tint)
-                    .environment(\.colorScheme, light ? .light : .dark)
+                if palette.crayon {
+                    CrayonFacePaper().clipShape(shape)
+                } else {
+                    SmokedGlassSurface(shape: shape, palette: material, cover: HUDSmoke.cover, pigment: tint)
+                        .environment(\.colorScheme, light ? .light : .dark)
+                }
             }
-            .overlay { shape.strokeBorder(edge, lineWidth: 1).allowsHitTesting(false).accessibilityHidden(true) }
+            .overlay {
+                if palette.crayon { CrayonFaceEdge(corner: corner).stroke(CrayonFaceArt.ink, lineWidth: 0.9).allowsHitTesting(false).accessibilityHidden(true) }
+                else { shape.strokeBorder(edge, lineWidth: 1).allowsHitTesting(false).accessibilityHidden(true) }
+            }
     }
 }
 

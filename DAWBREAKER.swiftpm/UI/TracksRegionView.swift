@@ -142,17 +142,18 @@ struct RegionView: View {
                 // Quiet regions (including muted bounce sources) alone use the dimmed fill.
                 shape
                     .fill(tint.opacity(region.muted || heldQuiet ? 0.16 : 1))
+                    .crayonGrain(shape, active: paletteWatch.crayon && !paletteWatch.strongEdges)
                     .overlay(shape.strokeBorder(isSelected ? Hardware.textPrimary : tint.opacity(0.78), lineWidth: isSelected ? 2 : 1))
                 content(height: h, lo: lo, width: sw)
                 VStack(alignment: .leading, spacing: 0) {
                     // The name's dark edge is a second copy under it, not a blurred shadow: a
                     // shadow cost every clip on screen an extra render pass on each scroll frame.
                     Text(regionTitle)
-                        .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.white)
+                        .font(paletteWatch.crayon ? CrayonShell.lettering(12) : .system(size: 12, weight: .medium)).foregroundStyle(Color.white)
                         .lineLimit(1)
                         .background(alignment: .topLeading) {
                             Text(regionTitle)
-                                .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.black.opacity(0.45))
+                                .font(paletteWatch.crayon ? CrayonShell.lettering(12) : .system(size: 12, weight: .medium)).foregroundStyle(Color.black.opacity(0.45))
                                 .lineLimit(1).offset(x: 0.5, y: 0.75)
                         }
                     // Key and scale (every clip: audio from its analysis, MIDI from its notes),
@@ -977,7 +978,17 @@ struct RegionWaveformView: View {
     /// Height (points) from which a stereo clip shows its two sides in two lanes.
     static let splitHeight: CGFloat = 56
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if paletteWatch.crayon {
+            SpectralWaveHost(buffer: buffer, sampleRate: sampleRate, mode: .colorMap) { mode, spectrum in
+                wave(mode: mode, spectrum: spectrum)
+            }
+        } else {
+            wave(mode: .classic, spectrum: nil)
+        }
+    }
+
+    private func wave(mode: ClipSpectralMode, spectrum: ClipSpectralData?) -> some View {
         MetalDrawing { size in
             var list = DrawList<Color>()
             let full = fullWidth ?? size.width
@@ -1014,7 +1025,7 @@ struct RegionWaveformView: View {
             // the red marks show where it now reaches full scale.
             let gain = ClipGain.linear(region.gainDecibels)
             WaveformPainter.add(to: &list, buffer: buffer, segments: segments, lanes: lanes, scale: displayScale, color: color,
-                                level: Float(gain)) { _ in CGFloat(gain) }
+                                level: Float(gain), mode: mode, spectrum: spectrum, crayon: paletteWatch.crayon) { _ in CGFloat(gain) }
             return list
         }
         .padding(.top, 12)

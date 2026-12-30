@@ -1098,9 +1098,10 @@ struct AltFader: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .padding(.bottom, 6)
                 }
-                RoundedRectangle(cornerRadius: 9).fill(paletteWatch.control)
+                RoundedRectangle(cornerRadius: 9).fill(paletteWatch.crayon ? paletteWatch.accent.opacity(0.8) : paletteWatch.control)
+                    .crayonGrain(RoundedRectangle(cornerRadius: 9), active: paletteWatch.crayon && !paletteWatch.strongEdges)
                     .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(paletteWatch.textSecondary.opacity(0.48), lineWidth: 1))
-                    .overlay(Capsule().fill(hud ? paletteWatch.accent : paletteWatch.textPrimary).frame(width: AltFader.capWidth * 0.56, height: hud ? 2 : 3))
+                    .overlay(Capsule().fill(paletteWatch.crayon ? paletteWatch.accentInk : hud ? paletteWatch.accent : paletteWatch.textPrimary).frame(width: AltFader.capWidth * 0.56, height: hud ? 2 : 3))
                     .frame(width: AltFader.capWidth, height: AltFader.capHeight)
                     .offset(y: travel * (1 - pos))
             }
@@ -1256,7 +1257,9 @@ private struct AltMeterLadder: View {
 
     var body: some View {
         SegmentLadder(meter: meter, segments: segments,
-                      mint: AltShell.meterMint, amber: AltShell.meterAmber, red: AltShell.meterRed)
+                      mint: paletteWatch.crayon ? Color(red: 0.03, green: 0.49, blue: 0.19) : AltShell.meterMint,
+                      amber: paletteWatch.crayon ? Color(red: 0.87, green: 0.47, blue: 0.02) : AltShell.meterAmber,
+                      red: paletteWatch.crayon ? Color(red: 0.78, green: 0.10, blue: 0.15) : AltShell.meterRed)
     }
 }
 
@@ -1333,13 +1336,14 @@ struct AltArcVU: View {
                         var p = Path()
                         p.move(to: AltArcVU.point(g, degrees: deg, r: long ? 0.86 : 0.9))
                         p.addLine(to: AltArcVU.point(g, degrees: deg, r: 0.97))
-                        ctx.stroke(p, with: .color(t > overFrom ? AltShell.meterAmber : AltShell.meterMint), lineWidth: long ? 2 : 1.2)
+                        let ink = paletteWatch.crayon ? (t > overFrom ? Color(red: 0.75, green: 0.22, blue: 0.10) : Color(red: 0.08, green: 0.48, blue: 0.23)) : (t > overFrom ? AltShell.meterAmber : AltShell.meterMint)
+                        ctx.stroke(p, with: .color(ink), style: StrokeStyle(lineWidth: long ? 2 : 1.2, lineCap: paletteWatch.crayon ? .round : .butt))
                     }
                 }
                 .accessibilityHidden(true)
                 ForEach(AltArcVU.marks, id: \.self) { m in
                     Text(m > 0 ? "+\(Int(m))" : "\(Int(m))")
-                        .font(PrecisionHUD.digits(11, .semibold))
+                        .font(paletteWatch.crayon ? CrayonShell.lettering(11) : PrecisionHUD.digits(11, .semibold))
                         .foregroundStyle(paletteWatch.textPrimary)
                         .fixedSize()
                         .position(AltArcVU.point(g, degrees: AltArcVU.angle(m), r: 1.1))
