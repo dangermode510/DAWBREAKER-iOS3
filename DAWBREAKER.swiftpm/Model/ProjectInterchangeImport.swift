@@ -101,10 +101,10 @@ enum ProjectInterchangeImport {
                 plan = try fromSource(source, name: name, ticket: ticket)
             }
         } else if isFolder {
-            guard !foreignExtensions.contains(ext) else { throw unsupported(ext) }
+            guard !foreignExtensions.contains(ext) || ext == "logicx" else { throw unsupported(ext) }
             let paths = try list(picked, ticket: ticket)
             source = Source(root: picked, zip: nil, filePaths: paths)
-            plan = try fromSource(source, name: name, ticket: ticket)
+            plan = ext == "logicx" ? try logic(source, prefix: "", name: name, ticket: ticket) : try fromSource(source, name: name, ticket: ticket)
         } else {
             source = Source(root: nil, zip: nil, filePaths: [])
             switch ext {
@@ -112,6 +112,10 @@ enum ProjectInterchangeImport {
                 plan = try AbletonInterchange.parse(InterchangeArchive.read(picked, limit: InterchangeArchive.xmlLimit), name: name,
                                                     cancelled: { ticket.isCancelled })
                 plan.warn("pick the complete project folder to include collected media")
+            case "ptx", "ptf", "pts":
+                plan = try ProToolsInterchange.parse(InterchangeArchive.read(picked, limit: InterchangeArchive.xmlLimit), name: name,
+                                                     cancelled: { ticket.isCancelled })
+                plan.warn("pick the complete Pro Tools session folder to include the Audio Files directory")
             case "flp":
                 plan = try FLStudioInterchange.parse(InterchangeArchive.read(picked, limit: InterchangeArchive.xmlLimit), name: name,
                                                      cancelled: { ticket.isCancelled })
@@ -142,8 +146,8 @@ enum ProjectInterchangeImport {
     private static func unsupported(_ ext: String) -> InterchangeFailure {
         let format: String
         switch ext {
-        case "logicx": format = "Logic Pro"
-        case "ptx", "ptf", "pts": format = "Pro Tools"
+        case "logicx": return .unsupported("Select the Logic Pro .logicx package/folder, or a ZIP of it, including Resources and Alternatives. Older unrecognized formats need aligned stems and Standard MIDI.")
+        case "ptx", "ptf", "pts": return .unsupported("This Pro Tools session layout is not recognized. Select a supported file or export aligned stems and MIDI.")
         case "flm": return .unsupported("FL Studio Mobile .flm sessions are not yet readable natively. Export a desktop FLP (partial import), or aligned stems and Standard MIDI into a separate folder.")
         case "aaf": format = "AAF"
         default: format = ext.uppercased()
@@ -153,9 +157,9 @@ enum ProjectInterchangeImport {
 
     private static func list(_ root: URL, ticket: LoadTicket) throws -> [String] {
         let fm = FileManager.default
-        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey]
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .isPackageKey]
         guard (try root.resourceValues(forKeys: keys)).isSymbolicLink != true,
-              let en = fm.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles, .skipsPackageDescendants]) else {
+              let en = fm.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles]) else {
             throw InterchangeFailure.invalid("Unable to read collected project folder.")
         }
         var out: [String] = [], count = 0
@@ -168,9 +172,13 @@ enum ProjectInterchangeImport {
             let relative = String(url.path.dropFirst(root.path.hasSuffix("/") ? root.path.count : root.path.count + 1))
             guard InputPath.parts(relative) != nil else { en.skipDescendants(); continue }
             if properties.isDirectory == true, foreignExtensions.contains(url.pathExtension.lowercased()) {
-                // A native Logic package is a session, not a folder of aligned export stems.
-                out.append(relative); en.skipDescendants(); continue
+                // A Logic bundle is the session. Read its actual project members, not
+                // every internal audio file as if it were an aligned stem.
+                out.append(relative)
+                if url.pathExtension.lowercased() != "logicx" { en.skipDescendants() }
+                continue
             }
+            if properties.isPackage == true { en.skipDescendants(); continue }
             if properties.isRegularFile == true, InputPath.inside(root, relative, nested: true) != nil { out.append(relative) }
             if en.level > 16 { en.skipDescendants() }
         }
@@ -178,7 +186,37 @@ enum ProjectInterchangeImport {
     }
 
     private static func fromSource(_ source: Source, name: String, ticket: LoadTicket) throws -> InterchangeProject {
-        let projectPaths = source.filePaths.filter { foreignExtensions.subtracting(["zip"]).contains(($0 as NSString).pathExtension.lowercased()) }
+        let marker = "Resources/ProjectInformation.plist"
+        let allPaths = Set(source.filePaths)
+        let rootBundles = Set(source.filePaths.compactMap { path -> String? in
+            guard path.hasSuffix(marker) else { return nil }
+            let prefix = String(path.dropLast(marker.count))
+            guard source.filePaths.contains(where: { $0.hasPrefix(prefix + "Alternatives/") && $0.hasSuffix("/ProjectData") }) else { return nil }
+            return prefix
+        })
+        // A Logic ZIP can contain either a .logicx parent or just the package contents
+        // under an ordinary project directory. The metadata + ProjectData pair, not
+        // the folder extension alone, identifies it.
+        let logicPackages = Set(source.filePaths.compactMap { relative -> String? in
+            let parts = relative.split(separator: "/")
+            guard let index = parts.firstIndex(where: { (String($0) as NSString).pathExtension.lowercased() == "logicx" }) else { return nil }
+            return parts[...index].joined(separator: "/")
+        })
+        let extraBundles = rootBundles.filter { prefix in
+            !logicPackages.contains(where: { prefix == $0 + "/" })
+        }
+        if !extraBundles.isEmpty {
+            guard extraBundles.count == 1, logicPackages.isEmpty, let prefix = extraBundles.first,
+                  allPaths.filter({ path in !path.hasPrefix(prefix) && foreignExtensions.subtracting(["zip"]).contains((path as NSString).pathExtension.lowercased()) }).isEmpty else {
+                throw InterchangeFailure.invalid("This folder contains more than one session. Select a single Logic project package.")
+            }
+            return try logic(source, prefix: prefix, name: name, ticket: ticket)
+        }
+        let flatProjects = source.filePaths.filter { relative in
+            !logicPackages.contains(where: { relative == $0 || relative.hasPrefix($0 + "/") }) &&
+            foreignExtensions.subtracting(["zip"]).contains((relative as NSString).pathExtension.lowercased())
+        }
+        let projectPaths = Array(logicPackages).sorted() + flatProjects
         guard projectPaths.count <= 1 else { throw InterchangeFailure.invalid("This folder contains more than one session. Keep one project and its collected media in a separate folder.") }
         if let path = projectPaths.first {
             let ext = (path as NSString).pathExtension.lowercased()
@@ -187,6 +225,9 @@ enum ProjectInterchangeImport {
                     name: name, cancelled: { ticket.isCancelled })
             case "flp": return try FLStudioInterchange.parse(source.bytes(path, limit: InterchangeArchive.xmlLimit, ticket: ticket),
                     name: name, cancelled: { ticket.isCancelled })
+            case "ptx", "ptf", "pts": return try ProToolsInterchange.parse(source.bytes(path, limit: InterchangeArchive.xmlLimit, ticket: ticket),
+                    name: name, cancelled: { ticket.isCancelled })
+            case "logicx": return try logic(source, prefix: path + "/", name: name, ticket: ticket)
             default: throw unsupported(ext)
             }
         }
@@ -218,6 +259,20 @@ enum ProjectInterchangeImport {
             if midiFiles.isEmpty { song.warn("no MIDI tempo supplied; 120 BPM used, change later if needed") }
         }
         guard !song.lanes.isEmpty else { throw InterchangeFailure.invalid("No supported project, exported MIDI or audio stems in the selected folder.") }
+        return song
+    }
+
+    private static func logic(_ source: Source, prefix: String, name: String, ticket: LoadTicket) throws -> InterchangeProject {
+        let info = try LogicInterchange.plist(source.bytes(prefix + "Resources/ProjectInformation.plist", limit: 2*1_048_576, ticket: ticket))
+        let base = prefix + "Alternatives/"
+        let choice = try LogicInterchange.activeAlternative(source.filePaths, prefix: prefix, info: info)
+        let selected = choice.selected
+        let meta = try LogicInterchange.plist(source.bytes(base + selected + "/MetaData.plist", limit: 2*1_048_576, ticket: ticket))
+        let data = try source.bytes(base + selected + "/ProjectData", limit: InterchangeArchive.xmlLimit, ticket: ticket)
+        let variant = (info["VariantNames"] as? [String:String])?[String(Int(selected) ?? 0)]
+        var song = try LogicInterchange.parse(data, metadata: meta, name: variant ?? name, cancelled: { ticket.isCancelled })
+        if choice.fallback { song.warn("only complete Logic alternative selected (no valid active alternative metadata)") }
+        song.warn("inactive Logic alternatives not imported", count: choice.count-1)
         return song
     }
 
@@ -303,8 +358,10 @@ enum ProjectInterchangeImport {
                         } else { failedPaths.insert(cacheKey) }
                     }
                     let audio: AudioClip
-                    if let available = media[cacheKey] { audio = available }
+                    let trimEnd = clip.sourceFrameOffset.flatMap { offset in clip.sourceFrameLength.map { offset + $0 } }
+                    if let available = media[cacheKey], trimEnd.map({ $0 <= UInt64(max(0, available.frames)) }) ?? true { audio = available }
                     else {
+                        if trimEnd != nil && media[cacheKey] != nil { plan.warn("collected sound does not contain the Logic trim; relink correct source") }
                         plan.warn("offline or unreadable audio clips; use Relink")
                         // Native offline source placeholder has no bookmark and cannot access
                         // unrelated local audio. Use original leaf as label, not authority.
@@ -313,7 +370,8 @@ enum ProjectInterchangeImport {
                         let leaf = InputPath.mediaLeaf(label) ? label : "Offline.wav"
                         let rate = clip.fileRate ?? 48_000
                         let seconds = clip.fileSeconds ?? ((clip.offset + clip.duration) * 60 / plan.bpm)
-                        let frames = Int64(max(1, min(Double(Int64.max / 2), (seconds * rate).rounded())))
+                        let frames = Int64(max(1, min(Double(Int64.max / 2), max((seconds * rate).rounded(), Double(trimEnd ?? 0)))))
+                        if trimEnd != nil { plan.warn("offline Logic trim uses project sample rate until relink") }
                         audio = AudioClip(name: leaf, fileName: leaf, sampleRate: rate, frames: frames, channels: min(2, clip.fileChannels ?? 2),
                                           source: ClipSource(path: leaf), stemOrigin: .imported)
                     }
@@ -321,17 +379,20 @@ enum ProjectInterchangeImport {
                     let fullStem = plan.format == "Aligned stems / MIDI"
                     // A source-less stem does not have a known length. Never manufacture one.
                     if fullStem && audio.isReferenced { plan.warn("unreadable stem skipped"); continue }
-                    let length = fullStem ? audio.lengthBeats(tempo: plan.bpm) : clip.duration
+                    let nativeTrim = clip.sourceFrameLength.map { Double($0) / audio.sampleRate * plan.bpm / 60 }
+                    let nativeOffset = clip.sourceFrameOffset.map { Double($0) / audio.sampleRate * plan.bpm / 60 }
+                    let length = fullStem ? audio.lengthBeats(tempo: plan.bpm) :
+                        (clip.loopLength == nil ? nativeTrim ?? clip.duration : clip.duration)
                     guard length.isFinite, length > 0, clip.beat + length <= Double(plan.meter * 9999) else { throw InterchangeFailure.limit("Audio exceeds arrangement time limit.") }
                     var region = Region(kind: .audio, name: clip.name, startBeats: clip.beat, lengthBeats: length,
-                                        offsetBeats: clip.sourceTempo != nil ? clip.offset : clip.offset * plan.bpm / 60, audioClipID: audio.id)
+                                        offsetBeats: nativeOffset ?? (clip.sourceTempo != nil ? clip.offset : clip.offset * plan.bpm / 60), audioClipID: audio.id)
                     if let tempo = clip.sourceTempo {
                         region.sourceTempo = tempo; region.followTempo = true
                         region.warpMarkers = FlexTimeMap.valid(clip.warp.map { WarpMarker(sourceSeconds: $0.seconds, beat: $0.beat) })
                         if region.warpMarkers.count != clip.warp.count { plan.warn("non-monotonic warp markers omitted") }
                     }
                     if let loop = clip.loopLength, loop > 0 {
-                        region.looped = true; region.loopLengthBeats = loop; region.audioLoopAnchorBeats = clip.loopStart ?? region.offsetBeats
+                        region.looped = true; region.loopLengthBeats = nativeTrim ?? loop; region.audioLoopAnchorBeats = nativeOffset ?? clip.loopStart ?? region.offsetBeats
                     }
                     region.muted = clip.muted; region.gainDecibels = min(60, max(-120, clip.gainDB))
                     region.fadeInBeats = min(length, clip.fadeIn); region.fadeOutBeats = min(length, clip.fadeOut)

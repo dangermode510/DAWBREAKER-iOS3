@@ -37,6 +37,9 @@ struct InterchangeProject {
         var fileSeconds: Double? = nil
         var fileRate: Double? = nil
         var fileChannels: Int? = nil
+        /// Source-native frame trims resolved against the actual imported file header.
+        var sourceFrameOffset: UInt64? = nil
+        var sourceFrameLength: UInt64? = nil
         var sourceTempo: Double? = nil
         var warp: [(seconds: Double, beat: Double)] = []
         var muted = false
@@ -94,6 +97,9 @@ struct InterchangeProject {
                       clip.fileSeconds.map({ $0.isFinite && $0 >= 0 && $0 <= end * 16 }) ?? true,
                       clip.fileRate.map({ $0.isFinite && (1...768_000).contains($0) }) ?? true,
                       clip.fileChannels.map({ (1...64).contains($0) }) ?? true,
+                      (clip.sourceFrameOffset == nil) == (clip.sourceFrameLength == nil),
+                      clip.sourceFrameOffset.map({ $0 <= 1_000_000_000_000 }) ?? true,
+                      clip.sourceFrameLength.map({ $0 > 0 && $0 <= 1_000_000_000_000 }) ?? true,
                       clip.controls.allSatisfy({ $0.beat.isFinite && $0.beat >= 0 && $0.beat <= end && (0...129).contains($0.controller) && (0...($0.controller == 128 ? 16383 : 127)).contains($0.value) }) else { throw InterchangeFailure.limit("Invalid or excessive source metadata.") }
                 guard clip.beat.isFinite, clip.duration.isFinite, clip.offset.isFinite, clip.beat >= 0,
                       clip.duration > 0, clip.beat + clip.duration <= end, clip.offset >= 0, clip.offset <= end,
