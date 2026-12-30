@@ -10,7 +10,7 @@ trap 'rm -rf "$work"' EXIT
 } > "$work/Wire.swift"
 {
   cat "$here/store-fixture.swift"
-  awk '/^    func importProject\(from picked: URL\) throws -> URL \{/,/^    }/' "$app/Model/ProjectStore.swift"
+  awk '/^    func importProject\(from picked: URL, requireAllPackageMedia: Bool = false\) throws -> URL \{/,/^    }/' "$app/Model/ProjectStore.swift"
   awk '/^    private func importPackageAudio\(/,/^    }/' "$app/Model/ProjectStore.swift"
   echo '}'
 } > "$work/Store.swift"
