@@ -41,6 +41,35 @@ do {
         check(fl.bpm==142.5 && c.beat==1 && c.duration==2 && c.offset==0, "FL \(width) playlist timing")
         check(n.pitch==64 && near(n.beat,0.25) && near(n.duration,0.5) && n.velocity==100 && n.channel==3, "FL \(width) note record")
     }
+    let pt = try ProToolsInterchange.parse(bytes("good.ptx"),name:"PT")
+    check(pt.lanes.count==2 && pt.bpm==120 && pt.lanes[0].clips.count==1, "PT sample positions and interleaved stereo deduplicated")
+    let pta=pt.lanes[0].clips[0]
+    check(pta.media=="Tone.wav" && pta.name=="Clip" && near(pta.beat,2) && near(pta.offset,0.25) && near(pta.duration,1), "PT 96k source placement and trim")
+    let ptm=pt.lanes[1].clips[0]
+    check(ptm.beat==2 && ptm.notes.count==2 && near(ptm.notes[1].beat,0.25) && ptm.notes[1].pitch==67 && ptm.notes[1].velocity==96, "PT explicit MIDI region and PPQ")
+    rejects("PT malformed placement") { _ = try ProToolsInterchange.parse(bytes("bad.ptx"),name:"bad") }
+    rejects("PT unknown scheme") { _ = try ProToolsInterchange.parse(bytes("bad-pt-version.ptx"),name:"bad") }
+    rejects("PT cancellation") { _ = try ProToolsInterchange.parse(bytes("good.ptx"),name:"bad",cancelled:{true}) }
+    let alternatives=["Song.logicx/Alternatives/004/ProjectData","Song.logicx/Alternatives/004/MetaData.plist",
+                      "Song.logicx/Alternatives/009/ProjectData","Song.logicx/Alternatives/009/MetaData.plist"]
+    let choice=try LogicInterchange.activeAlternative(alternatives,prefix:"Song.logicx/",info:["ActiveVariant":9])
+    check(choice.selected=="009" && choice.count==2 && !choice.fallback, "Logic active alternative is not hardcoded 000")
+    rejects("Logic ambiguous active alternative") { _=try LogicInterchange.activeAlternative(alternatives,prefix:"Song.logicx/",info:[:]) }
+    let fallback=try LogicInterchange.activeAlternative(Array(alternatives.prefix(2)),prefix:"Song.logicx/",info:["ActiveVariant":0])
+    check(fallback.selected=="004" && fallback.fallback, "Logic single complete alternative with missing active metadata")
+    let metadata=try LogicInterchange.plist(bytes("meta.plist"))
+    let logic=try LogicInterchange.parse(bytes("good.logicdata"),metadata:metadata,name:"Synthetic")
+    check(logic.lanes.count==3 && logic.bpm==132 && logic.meter==7 && logic.denominator==8, "Logic initial tempo/meter and active arrangement")
+    let lm=logic.lanes[0], lc=lm.clips[0]
+    check(lm.name=="MIDI Keys" && lm.pan==1 && lc.beat==3 && lc.duration==8 && lc.offset==1 && lc.loopLength==4 && lc.loopStart==1, "Logic exact placement, loop and mixer pan")
+    check(lc.notes.count==1 && lc.notes[0].pitch==64 && lc.notes[0].velocity==80 && near(lc.notes[0].beat,1.125), "Logic note window and undo history exclusion")
+    let la=logic.lanes[1], lclip=la.clips[0]
+    check(la.name=="Audio" && la.target=="aux-1" && near(la.volumeDB,40*log10(64.0/90)), "Logic channel mapping, fader and aux destination")
+    check(lclip.beat==6 && lclip.media=="Take.wav" && lclip.muted && lclip.sourceFrameOffset==22050 && lclip.sourceFrameLength==88200 && near(lclip.offset,0.5) && near(lclip.duration,4.4), "Logic actual source frame trim and muted clip")
+    check(logic.warnings["later Logic tempo changes not restored; compare alignment after changes"]==1 && logic.warnings["later Logic meter changes not restored"]==1, "Logic tempo and meter changes disclosed")
+    rejects("Logic unknown origin") { _=try LogicInterchange.parse(bytes("bad.logicdata"),metadata:metadata,name:"bad") }
+    rejects("Logic external entity metadata") { _=try LogicInterchange.plist(bytes("bad.plist")) }
+    rejects("Logic cancellation") { _=try LogicInterchange.parse(bytes("good.logicdata"),metadata:metadata,name:"bad",cancelled:{true}) }
     for name in ["bad-path.zip","bad-dup.zip","bad-link.zip"] {
         rejects("reject " + name) { _ = try InterchangeArchive.Zip(bytes(name)) }
     }
