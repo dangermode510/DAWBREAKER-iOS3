@@ -1,6 +1,9 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 import AVFoundation
+#if canImport(DAWNative)
+import DAWNative
+#endif
 
 // MARK: - Audio input: monitoring and recording
 //
@@ -68,11 +71,11 @@ final class InputRing {
 
     /// Monitoring optionally trims and reads with one try-lock. Recording keeps every queued frame.
     @inline(__always) @discardableResult
-    func pop(into l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, count: Int, keeping: Int? = nil) -> Int {
+    func pop(into l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, count: Int, keeping: Int? = nil, minimumReady: Int = 0) -> Int {
         var n = 0
         if lock.tryLock() {
             if let keeping { _ = trimLocked(keeping: keeping) }
-            n = readLocked(l, r, count: count)
+            if waiting >= min(capacity - 1, minimumReady) { n = readLocked(l, r, count: count) }
             lock.unlock()
         }
         if n < count {
@@ -125,6 +128,35 @@ final class InputRing {
     }
 
     func clear() { lock.withLock { head = 0; tail = 0; drainedTotal = pushedTotal } }
+}
+
+/// One stereo pair at the project's fixed rate. Built on the stopped device's control thread;
+/// the sink owns the immutable converter and bounded output scratch for its entire lifetime.
+final class LiveInputRatePair {
+    static let inputCapacity = 256
+    static let outputCapacity = 3073
+    private let state: OpaquePointer
+    private let left = SampleBuffer(capacity: LiveInputRatePair.outputCapacity)
+    private let right = SampleBuffer(capacity: LiveInputRatePair.outputCapacity)
+
+    init?(inputRate: Double, projectRate: Double) {
+        guard let state = daw_live_input_create(inputRate, projectRate) else { return nil }
+        self.state = state
+    }
+    deinit { daw_live_input_destroy(state) }
+
+    @inline(__always) func convert(_ l: UnsafePointer<Float>, _ r: UnsafePointer<Float>,
+                                   leftStride: Int, rightStride: Int, frames: Int,
+                                   _ consume: (UnsafePointer<Float>, UnsafePointer<Float>, Int) -> Void) {
+        var offset = 0
+        while offset < frames {
+            let n = min(LiveInputRatePair.inputCapacity, frames - offset)
+            let count = daw_live_input_process(state, l + offset * leftStride, r + offset * rightStride,
+                                                Int32(leftStride), Int32(rightStride), Int32(n), left.pointer, right.pointer)
+            if count > 0 { consume(left.pointer, right.pointer, Int(count)) }
+            offset += n
+        }
+    }
 }
 
 /// Writes recorded input to a WAV file on the main thread, at display rate.

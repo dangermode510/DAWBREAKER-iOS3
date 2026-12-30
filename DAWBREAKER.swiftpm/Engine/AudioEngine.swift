@@ -101,7 +101,7 @@ final class AudioEngine {
     private var stagingTransport = TransportTelemetry()
     private var stagingFresh = false
 
-    /// The device rate; the Precision Dark telemetry reads it from `MasterScope` too.
+    /// Fixed project/DSP clock. Hardware I/O rates are converted at the device boundaries.
     private(set) var sampleRate: Double = 48000 { didSet { MasterScope.shared.sampleRate = sampleRate } }
     private(set) var health = EngineHealth()
     private var overruns = 0
@@ -419,8 +419,8 @@ final class AudioEngine {
     let analysisTap = InputAnalysisTap()
     /// Q-Sampler's Recorder mode: the input callback copies here while it records.
     let samplerTap = InputAnalysisTap()
-    /// The input's own rate (what the taps above carry). Main thread.
-    var inputSampleRate: Double { sinkNode != nil ? sinkRate : (inputEnabled ? avEngine.inputNode.inputFormat(forBus: 0).sampleRate : 0) }
+    /// Every capture/analysis tap carries the fixed project clock, even across route changes.
+    var inputSampleRate: Double { sampleRate }
     private var inputL: UnsafeMutablePointer<Float>
     private var inputR: UnsafeMutablePointer<Float>
     private var anyArmedAudio = false
@@ -474,6 +474,9 @@ final class AudioEngine {
         blockMIDI = .allocate(capacity: blockMIDICapacity)
         blockMIDI.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: blockMIDICapacity)
         midiInput.clockFollower = clockFollower
+        monitorGain.configure(smoothingSeconds: 0.01, sampleRate: sampleRate)
+        monitorLevel.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
+        metronome.prepare(sampleRate: sampleRate)
         masterPitch.onReady = { [weak self] in
             guard let self, !self.offlineRenderActive else { return }
             self.pluginStateChanged?()
@@ -559,26 +562,44 @@ final class AudioEngine {
 
     // MARK: Settings that reach the device (main thread)
 
-    /// Settings › Project › Audio › Sample Rate. iOS gives the nearest rate the device runs; the
-    /// graph is rebuilt for it (every plug-in re-prepared) like after a route change.
+    /// Only an explicit project setting changes the DSP clock. Route changes must never
+    /// reinterpret region frames, retune plug-ins or relabel an in-progress recording.
     func setSampleRate(_ hz: Double) {
-        guard abs(hz - requestedSampleRate) > 0.5 else { return }
+        guard [44100.0, 48000.0, 88200.0, 96000.0].contains(hz), abs(hz - requestedSampleRate) > 0.5 else { return }
+        guard !offlineRenderActive else { return }
         requestedSampleRate = hz
-        guard sourceNode != nil, !offlineRenderActive else { return }
-        avEngine.stop()
-        configureSession()                       // asks for the new rate, updates `sampleRate`
-        let actual = AVAudioSession.sharedInstance().sampleRate > 0 ? AVAudioSession.sharedInstance().sampleRate : sampleRate
-        sampleRate = actual
-        metronome.prepare(sampleRate: actual)
-        for p in previews.values { p.prepare(sampleRate: actual) }
-        monitorLevel.configure(smoothingSeconds: 0.02, sampleRate: actual)
-        reconnectSourceNode()
+        let wasRunning = sourceNode != nil
+        if wasRunning { avEngine.stop(); removeSinkNode() }
+        let ratio = hz / sampleRate
+        positionFrames = Int64((Double(positionFrames) * ratio).rounded())
+        recordFromFrames = Int64((Double(recordFromFrames) * ratio).rounded())
+        audibleRunStart = Int64((Double(audibleRunStart) * ratio).rounded())
+        loopStartFrames = Int64((Double(loopStartFrames) * ratio).rounded())
+        loopEndFrames = Int64((Double(loopEndFrames) * ratio).rounded())
+        punchInFrames = Int64((Double(punchInFrames) * ratio).rounded())
+        punchOutFrames = Int64((Double(punchOutFrames) * ratio).rounded())
+        songEndFrames = Int64((Double(songEndFrames) * ratio).rounded())
+        sampleRate = hz
+        metronome.prepare(sampleRate: hz)
+        monitorGain.configure(smoothingSeconds: 0.01, sampleRate: hz)
+        monitorLevel.configure(smoothingSeconds: 0.02, sampleRate: hz)
+        for p in previews.values { p.prepare(sampleRate: hz) }
+        if inputEnabled { flashbackAudio.resetForRate(frames: Int(AudioEngine.flashbackAudioSeconds * hz)) }
+        analysisTap.ring.clear(); samplerTap.ring.clear()
+        monitorGain.set(0); monitorGain.snap()
+        inputPrimed = false
         rebuildProcessorsOnNextApply = true
-        do { try avEngine.start(); health.running = true; health.statusText = "Running" } catch {
-            health.statusText = "Audio failed to restart: \(error.localizedDescription)"
+        if wasRunning {
+            configureSession()
+            reconnectSourceNode()
+            if inputEnabled { installSinkNode() }
         }
-        pluginStateChanged?()                    // the session re-applies: everything rebuilt at the new rate
-        refreshHealth()
+        pluginStateChanged?()   // prepare all project processors before restarting I/O
+        if wasRunning {
+            _ = startDevice()
+            deviceChanged()
+        }
+        if ownsAudioDevice { refreshHealth() }
     }
 
     /// The source node's format follows the engine rate and the output channel count.
@@ -592,17 +613,20 @@ final class AudioEngine {
     /// Main thread: connect the source node again in the current format. The device is stopped
     /// first (a running graph is never edited), and nothing is disconnected that isn't connected:
     /// AVAudioEngine throws (and the app aborts) on either after a device came or went.
+    private var connectedOutputRate: Double = 0
+    private var connectedOutputUID: String?
+
     private func reconnectSourceNode() {
-        guard let node = sourceNode, node.engine === avEngine else { return }
+        guard let old = sourceNode, old.engine === avEngine else { return }
         if avEngine.isRunning { avEngine.stop() }
-        let hardware = Int(avEngine.outputNode.outputFormat(forBus: 0).channelCount)
-        if outputChannels > 2, hardware > 0, hardware < outputChannels { outputChannels = 2 }   // interface pulled out
-        let format = outputFormat()
-        disconnectOutputIfConnected(node)
-        avEngine.connect(node, to: avEngine.mainMixerNode, format: format)
-        disconnectOutputIfConnected(avEngine.mainMixerNode)
-        let multichannel = DeviceRoute.multichannelMixAllowed(outputChannels: outputChannels, hardwareChannels: hardware)
-        avEngine.connect(avEngine.mainMixerNode, to: avEngine.outputNode, format: multichannel ? format : nil)
+        let hardware = avEngine.outputNode.outputFormat(forBus: 0)
+        if outputChannels > 2, Int(hardware.channelCount) < outputChannels { outputChannels = 2 }
+        // AVAudioSourceNode(format:) defines the callback's actual rate and channel layout.
+        // Never reconnect a differently formatted node and then render as if it changed.
+        disconnectOutputIfConnected(old)
+        avEngine.detach(old)
+        sourceNode = nil
+        attachSourceNode()
     }
 
     private func disconnectOutputIfConnected(_ node: AVAudioNode) {
@@ -932,11 +956,8 @@ final class AudioEngine {
         } catch {
             health.statusText = "Audio session: \(error.localizedDescription)"
         }
-        sampleRate = session.sampleRate > 0 ? session.sampleRate : 48000
+        // setPreferredSampleRate is a request to the device, never a change to the project clock.
         setSpaces(AppSettings.shared.spaces)
-        monitorGain.configure(smoothingSeconds: 0.01, sampleRate: sampleRate)
-        metronome.prepare(sampleRate: sampleRate)
-        for p in previews.values { p.prepare(sampleRate: sampleRate) }
         refreshHealth()
     }
 
@@ -968,9 +989,9 @@ final class AudioEngine {
                 self.flashbackAudio.prepare(frames: Int(AudioEngine.flashbackAudioSeconds * max(self.sampleRate, 44100)))
                 self.inputEnabled = true
                 self.configureSession()
-                self.installSinkNode()
-                do { try self.avEngine.start(); self.health.running = true } catch { self.health.statusText = "Input failed: \(error.localizedDescription)" }
-                // A device still settling has no input yet: the sink comes when it does.
+                // Session activation can change the output hardware rate too. The single pass
+                // rebuilds both boundaries before starting, not the project's processors.
+                self.restartAfterConfigurationChange(inPass: true)
                 if self.sinkNode == nil || !self.avEngine.isRunning { self.deviceChanged() }
                 self.refreshHealth()
                 done(true)
@@ -1010,8 +1031,10 @@ final class AudioEngine {
     /// uses the output path. Called when the route, the buffer or the offset changes.
     func refreshRecordLatency(offsetMilliseconds: Double, compensate: Bool) {
         let r = latencyReport
+        // Input SRC delay is the FIR's fixed causal history, not Bluetooth transport latency.
+        let converterDelay = DeviceRoute.inputConversionDelay(inputRate: sinkRate, projectRate: sampleRate)
         let frames = compensate
-            ? RecordLatency.frames(inputLatency: r.input, outputLatency: r.output, ioBuffer: r.buffer, sampleRate: sampleRate,
+            ? RecordLatency.frames(inputLatency: r.input + converterDelay, outputLatency: r.output, ioBuffer: r.buffer, sampleRate: sampleRate,
                                    offsetMilliseconds: offsetMilliseconds)
             : max(0, Int64((offsetMilliseconds / 1000 * sampleRate).rounded()))
         let midiFrames = compensate
@@ -1039,7 +1062,9 @@ final class AudioEngine {
     /// needs for the input the device has now (DeviceRoute.sinkStep). Read before any edit.
     private func plannedSinkStep() -> DeviceRoute.SinkStep {
         guard inputEnabled else { return sinkNode == nil ? .keep : .remove }
-        let format = avEngine.inputNode.inputFormat(forBus: 0)
+        let format = avEngine.inputNode.outputFormat(forBus: 0)
+        if let sink = sinkNode, DeviceRoute.usableRate(format.sampleRate) != nil, format.channelCount > 0,
+           (sinkInputUID != AudioDevices.currentInputUID || avEngine.inputConnectionPoint(for: sink, inputBus: 0) == nil) { return .reinstall }
         return DeviceRoute.sinkStep(inputEnabled: true, hasSink: sinkNode != nil, sinkChannels: Int(sinkChannels),
                                     sinkRate: sinkRate, inputChannels: Int(format.channelCount), inputRate: format.sampleRate)
     }
@@ -1055,6 +1080,10 @@ final class AudioEngine {
         sinkNode = nil
         sinkChannels = 0
         sinkRate = 0
+        sinkInputUID = nil
+        inputRing.clear()
+        inputPrimed = false
+        OutboardIO.shared.clearReturns()
         guard old.engine === avEngine else { return }
         if avEngine.inputConnectionPoint(for: old, inputBus: 0) != nil { avEngine.disconnectNodeInput(old, bus: 0) }
         avEngine.detach(old)
@@ -1062,35 +1091,74 @@ final class AudioEngine {
 
     private var sinkChannels: AVAudioChannelCount = 0
     private var sinkRate: Double = 0
+    private var sinkInputUID: String?
+    private var inputPrimed = false
+    private var inputFramesReady = 0
+    private let inputQuantum = ManagedAtomic<Int>(128)
+    private var monitorLastL: Float = 0, monitorLastR: Float = 0
 
     private func installSinkNode() {
         guard sinkNode == nil else { return }
         let input = avEngine.inputNode
         // The device's own input format (a USB mic may be mono, an interface 2-32 channels, at
         // its own rate); nothing is connected while a dongle still reports none.
-        let format = input.inputFormat(forBus: 0)
+        let format = input.outputFormat(forBus: 0)
         guard format.channelCount > 0, DeviceRoute.usableRate(format.sampleRate) != nil else { return }
-        let ring = inputRing
-        let tap = analysisTap
-        let samplerTap = self.samplerTap
+        // AVAudioInputNode delivers hardware-clock PCM. Convert all consumers (including
+        // Q-Sampler, the pitch analyzer, recording and OUTPOST) to one project-clock domain.
+        guard format.commonFormat == .pcmFormatFloat32 else { return }
+        let ring = inputRing, tap = analysisTap, samplerTap = self.samplerTap
         let channels = Int(format.channelCount)
         let outboard = OutboardIO.shared
+        let pairCount = min(OutboardIO.pairs, (channels + 1) / 2)
+        let sameRate = abs(format.sampleRate - sampleRate) < 0.0001
+        var converters: [LiveInputRatePair] = []
+        for _ in 0..<pairCount {
+            guard let converter = LiveInputRatePair(inputRate: format.sampleRate, projectRate: sampleRate) else { return }
+            converters.append(converter)
+        }
+        let rateConverters = converters    // immutable closure capture; never allocate in sink
         let sink = AVAudioSinkNode { _, frameCount, list -> OSStatus in
             let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: list))
-            guard buffers.count >= 1, let a = buffers[0].mData?.assumingMemoryBound(to: Float.self) else { return noErr }
-            let b = (channels >= 2 && buffers.count >= 2) ? (buffers[1].mData?.assumingMemoryBound(to: Float.self) ?? a) : a
-            ring.push(a, b, count: Int(frameCount))
-            if tap.enabled { tap.ring.push(a, b, count: Int(frameCount)) }   // try-lock + copy only
-            if samplerTap.enabled { samplerTap.ring.push(a, b, count: Int(frameCount)) }
-            // OUTPOST's returns: the input pairs it listens to (Engine/Kit/OutboardIO.swift).
-            outboard.pushReturns(channels: min(channels, buffers.count), frames: Int(frameCount)) { c in
-                buffers[c].mData.map { UnsafePointer($0.assumingMemoryBound(to: Float.self)) }
+            let frames = Int(frameCount)
+            guard frames > 0, !buffers.isEmpty else { return noErr }
+            // Support planar float and interleaved float, checking the actual AudioBuffer size.
+            func channel(_ c: Int) -> (UnsafePointer<Float>, Int)? {
+                var base = 0
+                for buffer in buffers {
+                    let stride = Int(buffer.mNumberChannels)
+                    if c >= base, c < base + stride, stride > 0,
+                       Int(buffer.mDataByteSize) / MemoryLayout<Float>.stride >= frames * stride,
+                       let data = buffer.mData?.assumingMemoryBound(to: Float.self) {
+                        return (UnsafePointer(data + c - base), stride)
+                    }
+                    base += stride
+                }
+                return nil
+            }
+            for pair in 0..<pairCount {
+                guard pair == 0 || outboard.returnMask & (1 << pair) != 0 else { continue }
+                guard let (l, ls) = channel(pair * 2) else { continue }
+                let (r, rs) = channel(pair * 2 + 1) ?? (l, ls)
+                func consume(_ a: UnsafePointer<Float>, _ b: UnsafePointer<Float>, _ n: Int) {
+                    if pair == 0 {
+                        ring.push(a, b, count: n)
+                        if tap.enabled { tap.ring.push(a, b, count: n) }
+                        if samplerTap.enabled { samplerTap.ring.push(a, b, count: n) }
+                    }
+                    outboard.pushReturn(pair: pair, a, b, frames: n)
+                }
+                if sameRate, ls == 1, rs == 1 { consume(l, r, frames) }
+                else if pair < rateConverters.count {
+                    rateConverters[pair].convert(l, r, leftStride: ls, rightStride: rs, frames: frames, consume)
+                }
             }
             return noErr
         }
         sinkNode = sink
         sinkChannels = format.channelCount
         sinkRate = format.sampleRate
+        sinkInputUID = AudioDevices.currentInputUID
         avEngine.attach(sink)
         avEngine.connect(input, to: sink, format: format)
     }
@@ -1122,16 +1190,26 @@ final class AudioEngine {
     /// The source node into the main mixer, the mixer into the output (stereo; outputs above 2
     /// are opened by reconfigureOutputs).
     private func attachSourceNode() {
-        let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
+        let format = outputFormat()
         let node = AVAudioSourceNode(format: format) { [unowned self] _, timestamp, frameCount, bufferList -> OSStatus in
             self.render(frameCount: Int(frameCount), bufferList: bufferList, hostTime: timestamp.pointee.mHostTime)
             return noErr
         }
         sourceNode = node
-        outputChannels = 2
         avEngine.attach(node)
         avEngine.connect(node, to: avEngine.mainMixerNode, format: format)
-        avEngine.connect(avEngine.mainMixerNode, to: avEngine.outputNode, format: nil)
+        let hardware = avEngine.outputNode.outputFormat(forBus: 0)
+        disconnectOutputIfConnected(avEngine.mainMixerNode)
+        let multi = DeviceRoute.multichannelMixAllowed(outputChannels: outputChannels, hardwareChannels: Int(hardware.channelCount))
+        // The main mixer is the output SRC: source format is always project Hz, the mixer
+        // output is always negotiated hardware Hz (including a discrete multi-output layout).
+        let deviceFormat: AVAudioFormat?
+        if multi, let layout = format.channelLayout, DeviceRoute.usableRate(hardware.sampleRate) != nil {
+            deviceFormat = AVAudioFormat(standardFormatWithSampleRate: hardware.sampleRate, channelLayout: layout)
+        } else { deviceFormat = nil }
+        avEngine.connect(avEngine.mainMixerNode, to: avEngine.outputNode, format: deviceFormat)
+        connectedOutputRate = hardware.sampleRate
+        connectedOutputUID = AudioDevices.currentOutputUID
         avEngine.mainMixerNode.outputVolume = 1
     }
 
@@ -1154,6 +1232,10 @@ final class AudioEngine {
         sinkNode = nil
         sinkChannels = 0
         sinkRate = 0
+        sinkInputUID = nil
+        inputPrimed = false
+        inputRing.clear(); OutboardIO.shared.clearReturns()
+        outputChannels = 2
         avEngine = AVAudioEngine()
         observeEngineConfiguration()
         configureSession()
@@ -1258,41 +1340,39 @@ final class AudioEngine {
             retryDeviceChange()
             return
         }
-        let rateChanged = abs(newRate - sampleRate) > 0.5
+        let outputRate = avEngine.outputNode.outputFormat(forBus: 0).sampleRate
+        let rateChanged = abs((DeviceRoute.usableRate(outputRate) ?? newRate) - connectedOutputRate) > 0.5
+        let outputChanged = AudioDevices.currentOutputUID != connectedOutputUID
         let channels = wantedOutputChannels
         let channelsChanged = channels != outputChannels
+        let disconnected = (sourceNode.map { avEngine.outputConnectionPoints(for: $0, outputBus: 0).isEmpty } ?? true)
+            || avEngine.outputConnectionPoints(for: avEngine.mainMixerNode, outputBus: 0).isEmpty
         let sinkStep = plannedSinkStep()
-        let graphEdit = rateChanged || channelsChanged || sinkStep != .keep
+        let graphEdit = rateChanged || outputChanged || channelsChanged || disconnected || sinkStep != .keep
         if !inPass, !DeviceRoute.mayStartOutsidePass(passScheduled: false, passRunning: false,
                                                       mediaResetPending: false, graphEditNeeded: graphEdit) {
             deviceChanged()
             return
         }
         if graphEdit, avEngine.isRunning { avEngine.stop() }
-        if rateChanged {
-            sampleRate = newRate
-            metronome.prepare(sampleRate: newRate)
-            monitorGain.configure(smoothingSeconds: 0.01, sampleRate: newRate)
-            for p in previews.values { p.prepare(sampleRate: newRate) }
+        if graphEdit || (inPass && !avEngine.isRunning) {
+            inputRing.clear(); OutboardIO.shared.clearReturns()
+            inputPrimed = false
+            monitorGain.set(0); monitorGain.snap()
+            monitorLastL = 0; monitorLastR = 0
         }
         if channelsChanged {
             if channels > 2 { try? session.setPreferredOutputNumberOfChannels(channels) }
             outputChannels = channels
         }
-        if rateChanged || channelsChanged { reconnectSourceNode() }
-        applySinkStep(sinkStep)
-        if rateChanged {
-            // Every processor and AUv3 is rebuilt for the new rate on the next apply, as a
-            // brand-new snapshot; nothing the audio thread holds is touched in place.
-            rebuildProcessorsOnNextApply = true
-            pluginStateChanged?()   // the session re-applies the project, which rebuilds everything
-            monitorLevel.configure(smoothingSeconds: 0.02, sampleRate: newRate)
-        }
+        if rateChanged || outputChanged || channelsChanged || disconnected { reconnectSourceNode() }
+        // Re-read the input format after reconfiguring outputs; a duplex device can change it.
+        applySinkStep(plannedSinkStep())
         let started = avEngine.isRunning ? true : startDevice()
         var inputMissing = false
         if inputEnabled {
-            let f = avEngine.inputNode.inputFormat(forBus: 0)
-            inputMissing = DeviceRoute.inputMissing(inputEnabled: true, inputChannels: Int(f.channelCount), inputRate: f.sampleRate)
+            let f = avEngine.inputNode.outputFormat(forBus: 0)
+            inputMissing = sinkNode == nil || DeviceRoute.inputMissing(inputEnabled: true, inputChannels: Int(f.channelCount), inputRate: f.sampleRate)
         }
         if started && !inputMissing { deviceRetries = 0 } else { retryDeviceChange() }
         setSpaces(AppSettings.shared.spaces)
@@ -1323,8 +1403,11 @@ final class AudioEngine {
     func refreshHealth() {
         let session = AVAudioSession.sharedInstance()
         health.sampleRate = sampleRate
+        health.hardwareInputRate = sinkRate
+        health.hardwareOutputRate = ownsAudioDevice ? avEngine.outputNode.outputFormat(forBus: 0).sampleRate : 0
         let frames = Int((session.ioBufferDuration * sampleRate).rounded())
         health.bufferFrames = frames
+        inputQuantum.store(max(32, min(8192, frames)), ordering: .relaxed)
         health.bufferMilliseconds = session.ioBufferDuration * 1000
         renderWorkers?.setBuffer(seconds: session.ioBufferDuration)
         // The render workers join the device's audio workgroup (Engine/RenderWorkers.swift).
@@ -2663,9 +2746,19 @@ final class AudioEngine {
         // Monitoring stays one block behind the input at most: a backlog (clock drift, a stall)
         // is dropped, except while a take writes (a dropped stretch would be a hole in it).
         if inputEnabled {
-            let backlog = snap.anyInputMonitor && !takeLive ? inFrames * 2 : nil
-            inputRing.pop(into: inputL, inputR, count: inFrames, keeping: backlog)
+            let quantum = inputQuantum.load(ordering: .relaxed)
+            let backlog = snap.anyInputMonitor && !takeLive ? max(inFrames * 2, quantum * 3) : nil
+            // Prime a full render block after a discontinuity. A missing buffer fades out
+            // and recovers rather than repeating a hard zero edge each mismatched callback.
+            let n = inputRing.pop(into: inputL, inputR, count: inFrames, keeping: backlog,
+                                  minimumReady: inputPrimed ? 0 : inFrames + quantum)
+            inputFramesReady = n
+            if n < inFrames {
+                inputPrimed = false
+                monitorGain.set(0); monitorGain.snap()
+            } else { inputPrimed = true }
         } else if snap.inputKey != nil {
+            inputFramesReady = 0
             inputL.update(repeating: 0, count: inFrames)
             inputR.update(repeating: 0, count: inFrames)
         }
@@ -3217,6 +3310,7 @@ final class AudioEngine {
             // Nothing monitors: the next time something does, it fades in.
             monitorGain.set(0); monitorGain.snap()
             feedbackDetector.reset()
+            monitorLastL = 0; monitorLastR = 0
             return (inputL, inputR, false)
         }
         if feedbackDetection && !feedbackMuted && monitorGateOpen {
@@ -3229,15 +3323,30 @@ final class AudioEngine {
             }
         }
         let want: Double = (monitorGateOpen && !feedbackMuted) ? 1 : 0
+        if inputFramesReady < frames {
+            // Conceal an input discontinuity only in the heard monitor signal. Never fabricate
+            // samples in the raw recording or on sidechain taps. Safety mute still wins.
+            let fade = min(32, frames)
+            for i in 0..<frames {
+                let g = want > 0 && i < fade ? Float(fade-i-1) / Float(fade) : 0
+                monitorL[i] = monitorLastL * g; monitorR[i] = monitorLastR * g
+            }
+            monitorLastL = 0; monitorLastR = 0
+            monitorGain.set(0); monitorGain.snap()
+            return (monitorL, monitorR, want > 0)
+        }
         if Double(monitorGain.current) != want || !monitorGain.isSettled { monitorGain.set(want) }
         if monitorGain.isSettled {
-            return monitorGain.current == 0 ? (inputL, inputR, false) : (inputL, inputR, true)
+            if monitorGain.current == 0 { monitorLastL = 0; monitorLastR = 0; return (inputL, inputR, false) }
+            if frames > 0 { monitorLastL = inputL[frames-1]; monitorLastR = inputR[frames-1] }
+            return (inputL, inputR, true)
         }
         for i in 0..<frames {
             let g = monitorGain.step()
             monitorL[i] = inputL[i] * g
             monitorR[i] = inputR[i] * g
         }
+        if frames > 0 { monitorLastL = monitorL[frames-1]; monitorLastR = monitorR[frames-1] }
         return (monitorL, monitorR, true)
     }
 

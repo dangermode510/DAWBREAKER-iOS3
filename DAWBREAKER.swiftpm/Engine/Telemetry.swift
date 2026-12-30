@@ -304,6 +304,8 @@ enum DSPLoadMeter {
 /// than it could prepare; render drops (UI) are counted separately by the display clock.
 struct EngineHealth: Equatable {
     var sampleRate: Double = 0
+    var hardwareInputRate: Double = 0
+    var hardwareOutputRate: Double = 0
     var bufferFrames: Int = 0
     var bufferMilliseconds: Double = 0
     var requestedBufferFrames: Int = 0
