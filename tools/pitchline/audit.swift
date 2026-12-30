@@ -1028,16 +1028,19 @@ func wetAndTuneRegression() {
 func wetRackRegression() {
     let length = 72_000
     let input = (0..<length).map { Float(0.3*sin(2*Double.pi*220*Double($0)/rate)) }
-    func render(mode: Int, rack: Double?, bypass: Bool = false) -> ([Float], [Float], Int) {
+    func render(mode: Int, rack: Double?, bypass: Bool = false, monitor: Bool = false,
+                detuned: Bool = false) -> ([Float], [Float], Int) {
+        let source = detuned ? (0..<length).map { Float(0.3*sin(2*Double.pi*220*pow(2,40.0/1200)*Double($0)/rate)) } : input
         var v = PitchLine.ix.defaults
         let settings: [String:Double] = ["pitchline.scale":chromatic,"pitchline.songkey":0,"pitchline.range":1,
-              "pitchline.speed":0,"pitchline.transpose":7,"pitchline.formant":5,"pitchline.mix":100,
+              "pitchline.speed":0,"pitchline.transpose":detuned ? 0 : 7,"pitchline.formant":detuned ? 0 : 5,"pitchline.mix":100,
               "pitchline.amount":100,"pitchline.mode":Double(mode)]
         for (k,x) in settings { v[PitchLine.ix[k]] = x }
         let effect = KitEffectProcessor(typeID:"danger.pitchline", index:PitchLine.ix, dsp:PitchLineDSP.inMode(mode), mailbox:KitMailbox(values:v))
         effect.prepare(sampleRate:rate, maximumFrames:block); effect.reset()
         let slot: SlotNode? = rack.map { wet in
-            let s = SlotNode(instanceID:UUID(),processor:effect,correlated:true,maximumFrames:block)
+            let s = SlotNode(instanceID:UUID(),processor:effect,correlated:true,maximumFrames:block,
+                             pitchLineConfiguration: PitchLineDSP.Configuration(mode: mode, liveMonitoring: monitor))
             s.configureSmoothing(sampleRate:rate); s.dryWet.set(wet); s.dryWet.snap()
             if bypass { s.setBypassed(true); s.inCircuit.snap() }; return s
         }
@@ -1047,7 +1050,7 @@ func wetRackRegression() {
         var i = 0
         while i < length {
             let n = min(block,length-i)
-            for j in 0..<n { l[j] = input[i+j]; r[j] = input[i+j]*0.8 }
+            for j in 0..<n { l[j] = source[i+j]; r[j] = source[i+j]*0.8 }
             let b = StereoBlock(left:l,right:r,frames:n)
             if let slot { slot.process(b) } else { effect.process(b); effect.observeSlotOutput(b) }
             for j in 0..<n { outL.append(l[j]); outR.append(r[j]) }
@@ -1078,6 +1081,25 @@ func wetRackRegression() {
         report("Actual mixer slot mode \(mode): wet identical / dry F0 bleed", "\(bitExact) / \(f(bleed,2)) dB")
         require(bitExact && bleed < -35 && partialDry > 0.05 && partialWet > 0.05 && maxDryError == 0 && maxBypassError == 0,
                 "rack wet, partial, dry or bypass routing mismatch for mode \(mode)")
+    }
+    let live = render(mode:0,rack:1)
+    for mode in [1,2] {
+        let monitored = render(mode:mode,rack:1,monitor:true)
+        let dry = render(mode:mode,rack:0,monitor:true)
+        let bypass = render(mode:mode,rack:1,bypass:true,monitor:true)
+        let expected = [Float](repeating:0,count:live.2)+Array(input.prefix(length-live.2))
+        require(monitored.2 == live.2 && monitored.0 == live.0 && monitored.1 == live.1,
+                "monitoring MODE \(mode) must sound exactly like LIVE")
+        require(dry.0 == expected && bypass.0 == expected,
+                "monitoring MODE \(mode) must align the original signal only when wet/bypass requests it")
+        report("Monitoring MODE \(mode): actual host latency samples", "\(monitored.2)")
+        // No manual transpose or formant offset: prove that automatic tuning itself
+        // remains audible on the low-latency monitor, not just the manual shifter.
+        let tuned = render(mode:mode,rack:1,monitor:true,detuned:true)
+        let hz = toneHz(tuned.0, from: 0.8, to: 1.3)
+        let cents = 1200*log2(hz/220)
+        report("Monitoring MODE \(mode): +40c input corrected to", "\(f(cents,2)) cents")
+        require(abs(cents) < 12, "monitoring lost audible automatic correction in MODE \(mode): \(cents) cents")
     }
 }
 
