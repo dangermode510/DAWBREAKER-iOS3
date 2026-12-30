@@ -99,3 +99,16 @@ enum PatchDefaults {
         userName(ref) == name ? "" : ref
     }
 }
+
+/// A Library patch's identity is its validated leaf within the Patches folder,
+/// not Foundation's absolute URL spelling (iOS can add or remove /private
+/// during directory enumeration). Keep existing slash/colon filename mapping.
+enum PatchDiskName {
+    static func leaf(_ name: String, ext: String = "dbpatch") -> String {
+        name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-") + "." + ext
+    }
+
+    static func displayName(_ savedName: String, fileLeaf: String, ext: String = "dbpatch") -> String {
+        leaf(savedName, ext: ext) == fileLeaf ? savedName : (fileLeaf as NSString).deletingPathExtension
+    }
+}

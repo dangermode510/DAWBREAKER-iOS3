@@ -54,6 +54,17 @@ struct NewTrackOptions: Codable, Equatable {
         return o
     }
 
+    /// Always begin a new carousel with the saved audio default when configured.
+    /// The user can still pick another patch or No Patch for this creation.
+    static func loadForCreation() -> NewTrackOptions {
+        var options = load()
+        if !AppSettings.shared.defaultAudioPatch.isEmpty {
+            options.audioPatch = nil
+            options.format = nil
+        }
+        return options
+    }
+
     func save() {
         if let data = try? JSONEncoder().encode(self) { UserDefaults.standard.set(data, forKey: Self.key) }
     }
