@@ -37,4 +37,9 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - if: matrix.suite == 'optical'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/db-optical-python"
+          "$RUNNER_TEMP/db-optical-python/bin/python" -m pip install numpy==2.2.6 Pillow==11.2.1
+          echo "$RUNNER_TEMP/db-optical-python/bin" >> "$GITHUB_PATH"
       - run: sh tools/${{ matrix.suite }}/check.sh
