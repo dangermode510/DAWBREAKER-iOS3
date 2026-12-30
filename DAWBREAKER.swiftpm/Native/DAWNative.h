@@ -15,6 +15,8 @@
 #ifndef DAW_NATIVE_H
 #define DAW_NATIVE_H
 
+#include "BassTuner.h"
+
 #ifndef __cplusplus
 #include <stdbool.h>
 #endif
