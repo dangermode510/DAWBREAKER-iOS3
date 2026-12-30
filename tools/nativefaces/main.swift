@@ -382,6 +382,25 @@ for isSuite in [false, true] {
     _ = e.scene(size, p)
     e.pick(0, node: 0)
     let before = steadyHUD(e, p, size)
+    // The real scene paints one neutral tinted backing; accessibility preferences
+    // may replace only its alpha, not any controls, labels, or card position.
+    let translucent = e.scene(size, p)
+    let smoke = translucent.shapes.layers.enumerated().filter { $0.element.paint == HUDSmoke.fill(solid: false) }
+    check(smoke.count == 1, "HUD Smoke: one neutral translucent backing, suite=\(isSuite)")
+    e.solidHUDGlass = true
+    let solid = e.scene(size, p)
+    check(solid.texts == translucent.texts && solid.cover == translucent.cover &&
+          solid.shapes.layers.count == translucent.shapes.layers.count,
+          "HUD Smoke: accessibility does not move or hide labels, suite=\(isSuite)")
+    if let index = smoke.first?.offset, solid.shapes.layers.indices.contains(index) {
+        check(solid.shapes.layers[index].paint == HUDSmoke.dark,
+              "HUD Smoke: accessibility removes translucency, suite=\(isSuite)")
+        check(zip(solid.shapes.layers, translucent.shapes.layers).enumerated().allSatisfy {
+            $0.offset == index || $0.element.0.paint == $0.element.1.paint
+        }, "HUD Smoke: no other face color changes, suite=\(isSuite)")
+    }
+    check(steadyHUD(e, p, size) == before, "HUD Smoke: card unchanged with solid glass")
+    e.solidHUDGlass = false
     let anchor = e.hudAnchor(e.layout(size))
     for i in 0..<20 {
         d.live = CGPoint(x: i % 2 == 0 ? 0.95 : 0.08, y: i % 2 == 0 ? 0.17 : 0.94)
