@@ -22,6 +22,10 @@ extension Session {
         var s = project.settings
         change(&s)
         guard s != project.settings else { return }
+        if s.sampleRate != project.settings.sampleRate, takeInProgress || audioTake != nil || engine.samplerTap.enabled || engine.offlineRenderActive {
+            flash("STOP RECORDING OR RENDERING BEFORE CHANGING SAMPLE RATE")
+            return
+        }
         liveLAN?.endForUnsupportedRuntime("Project settings")
         project.settings = s
         settingsVersion += 1
@@ -221,7 +225,17 @@ extension Session {
             // Headphones in or out, a mic or interface plugged: feedback protection, the
             // buffer and the take offset follow the new route (Model/Session+Monitoring.swift).
             // The engine restarts the device for the route first, so this waits a moment.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.syncInputMonitoring() }
+            // Close the monitor gate immediately on speaker fallback, but do not rebuild
+            // the project graph from inside a route notification. The delayed pass restores
+            // the correct gate even if headphones returned during the transition.
+            if MonitorRoute.classify(outputPortTypes: self.engine.outputPortTypes) == .speaker, !app.monitorThroughSpeaker {
+                self.engine.setMonitorGate(open: false)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                guard let self else { return }
+                self.syncInputMonitoring()
+                self.engine.setMonitorGate(open: self.monitorHold == nil)
+            }
             self.settingsVersion += 1
         }
     }
