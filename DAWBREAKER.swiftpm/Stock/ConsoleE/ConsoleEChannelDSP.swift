@@ -318,14 +318,16 @@ final class ConsoleEChannelDSP: KitEffectDSP, KitSidechainDSP {
         pre.begin(frames: n); post.begin(frames: n)
         let l = block.left, r = block.right
         var inPeak: Float = 0, outPeak: Float = 0
-        let keyed = keyFrames > 0
+        let keyed = keyLeft != nil || keyRight != nil
         for i in 0..<n {
             let g = pre.next()
             let a = l[i] * g, b = r[i] * g
             inPeak = max(inPeak, max(abs(a), abs(b)))
             let out: (Float, Float)
-            if keyed && i < keyFrames {
-                out = strip.process(left: a, right: b, sidechainLeft: keyLeft?[i], sidechainRight: keyRight?[i])
+            if keyed {
+                let l = i < keyFrames ? (keyLeft?[i] ?? 0) : 0
+                let r = i < keyFrames ? (keyRight?[i] ?? l) : 0
+                out = strip.process(left: a, right: b, sidechainLeft: l, sidechainRight: r)
             } else {
                 out = strip.process(left: a, right: b)
             }
@@ -334,7 +336,7 @@ final class ConsoleEChannelDSP: KitEffectDSP, KitSidechainDSP {
             r[i] = out.1 * h
             outPeak = max(outPeak, max(abs(l[i]), abs(r[i])))
         }
-        keyFrames = 0
+        keyFrames = 0; keyLeft = nil; keyRight = nil
         // Meters fall 20 dB a second between peaks; overload lamps hold 0.3 s.
         let fall = Float(pow(10, -20.0 / 20 * Double(n) / rate))
         // PAD sits inside the strip; the input meter and OVLD read the signal after it.
