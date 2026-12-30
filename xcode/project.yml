@@ -35,6 +35,7 @@ targets:
     dependencies:
       - package: swift-atomics
         product: Atomics
+      - sdk: libz.tbd
     settings:
       base:
         PRODUCT_NAME: DAWBREAKER
