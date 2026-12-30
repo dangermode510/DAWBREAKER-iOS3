@@ -17,12 +17,12 @@ enum Hardware {
     /// The side cards (Library / Inspector, Fader window), Quick Track, Play Surfaces and the
     /// Settings sidebar. Spatial: the thin frost under it shows straight through (still takes
     /// touches); Reduce Transparency: the solid panel.
-    static var sidePanel: Color { ColorPalette.current.spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.panel.opacity(SpatialLook.touchableClear) : ColorPalette.current.panel }
+    static var sidePanel: Color { ColorPalette.current.crayon ? ColorPalette.current.panel.opacity(SpatialLook.touchableClear) : ColorPalette.current.spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.panel.opacity(SpatialLook.touchableClear) : ColorPalette.current.panel }
     /// The big work areas (Tracks area, its toolbar, the mixer, the piano roll, the docked rack).
     /// Precision Dark: the canvas. Spatial: nothing to see (the veil `ShellBackdrop` paints is the
     /// one background they share with the Library and the Fader window); still hit-testable.
     /// Reduce Transparency: the solid canvas.
-    static var workspace: Color { ColorPalette.current.spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.canvas.opacity(SpatialLook.touchableClear) : ColorPalette.current.canvas }
+    static var workspace: Color { ColorPalette.current.crayon ? ColorPalette.current.canvas.opacity(SpatialLook.touchableClear) : ColorPalette.current.spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.canvas.opacity(SpatialLook.touchableClear) : ColorPalette.current.canvas }
     /// The column behind the track headers. Spatial: the shared background (each header is its
     /// own glass pane); Precision Dark: the side panel colour.
     static var headerColumn: Color { ColorPalette.current.spatial ? workspace : sidePanel }
@@ -87,20 +87,21 @@ enum Hardware {
     /// The palette roles as the plug-in faces read them (500-series modules, Q-Sampler):
     /// always the dark palette, so the Alternate Grey / White tones never restyle a face.
     enum Face {
-        static var panel: Color { ColorPalette.face.panel }
-        static var strip: Color { ColorPalette.face.panelRaised }
-        static var glass: Color { ColorPalette.face.well }
-        static var well: Color { ColorPalette.face.well }
-        static var control: Color { ColorPalette.face.control }
-        static var accent: Color { ColorPalette.face.accent }
-        static var accentInk: Color { ColorPalette.face.accentInk }
-        static var textPrimary: Color { ColorPalette.face.textPrimary }
-        static var textSecondary: Color { ColorPalette.face.textSecondary }
-        static var textDisabled: Color { ColorPalette.face.textDisabled }
-        static var divider: Color { ColorPalette.face.divider }
-        static var surround: Color { ColorPalette.face.canvas }
-        static var popover: Color { ColorPalette.face.popover }
-        static var selection: Color { ColorPalette.face.selectionFill }
+        private static var palette: ColorPalette { ShellTheme.isCrayon ? ColorPalette.current : ColorPalette.face }
+        static var panel: Color { palette.panel }
+        static var strip: Color { palette.panelRaised }
+        static var glass: Color { palette.well }
+        static var well: Color { palette.well }
+        static var control: Color { palette.control }
+        static var accent: Color { palette.accent }
+        static var accentInk: Color { palette.accentInk }
+        static var textPrimary: Color { palette.textPrimary }
+        static var textSecondary: Color { palette.textSecondary }
+        static var textDisabled: Color { palette.textDisabled }
+        static var divider: Color { palette.divider }
+        static var surround: Color { palette.canvas }
+        static var popover: Color { palette.popover }
+        static var selection: Color { palette.selectionFill }
     }
 
     /// Fixed surfaces for approved plug-in and tape-machine artwork: these never follow the
@@ -132,10 +133,10 @@ enum Hardware {
     static let vuFace = Color(red: 0.93, green: 0.80, blue: 0.50)
 
     static func label(_ size: CGFloat = 10) -> Font {
-        .system(size: size, weight: .semibold, design: .monospaced)
+        ShellTheme.isCrayon ? CrayonShell.lettering(size) : .system(size: size, weight: .semibold, design: .monospaced)
     }
     static func readout(_ size: CGFloat = 12) -> Font {
-        .system(size: size, weight: .medium, design: .monospaced)
+        ShellTheme.isCrayon ? CrayonShell.lettering(size) : .system(size: size, weight: .medium, design: .monospaced)
     }
 }
 
@@ -355,6 +356,7 @@ struct LongFader: View {
                 // Raised cap in the palette's control role; a bright index line marks the level.
                 RoundedRectangle(cornerRadius: 2)
                     .fill(paletteWatch.control)
+                    .crayonGrain(RoundedRectangle(cornerRadius: 2), active: paletteWatch.crayon)
                     .overlay(Rectangle().fill(paletteWatch.textPrimary).frame(height: 2).padding(.horizontal, 4))
                     .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(paletteWatch.textSecondary.opacity(0.48), lineWidth: 1))
                     .frame(width: 26, height: capH)

@@ -22,7 +22,10 @@ enum ImportLimits {
     }
 
     /// A refusal thrown by a path that reports through errors (a song picked in Files).
-    struct Refused: Error { let reason: String }
+    struct Refused: LocalizedError {
+        let reason: String
+        var errorDescription: String? { reason }
+    }
 
     static let mebibyte: Int64 = 1_048_576
 

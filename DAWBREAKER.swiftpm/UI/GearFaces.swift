@@ -217,12 +217,21 @@ struct SignalMotionGate<Content: View>: View {
 // MARK: The faceplate
 
 struct GearFaceView: View {
+    @PaletteWatch() private var palette: ColorPalette
     let instanceID: UUID
     let descriptor: ProcessorDescriptor
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
-    private var style: GearStyle { GearStyle.style(for: descriptor.typeID) }
+    private var style: GearStyle {
+        var s = GearStyle.style(for: descriptor.typeID)
+        if palette.crayon {
+            s.plateTop = CrayonFaceArt.paper; s.plateBottom = CrayonFaceArt.paper
+            s.print = CrayonFaceArt.ink; s.brushed = false
+            s.nameFont = .custom("ChalkboardSE-Bold", size: 18)
+        }
+        return s
+    }
     private var knobs: [ParameterSpec] { descriptor.parameters.filter { !$0.isSwitch && !ModuleReverbReturn.isExtra($0) } }
     private var switches: [ParameterSpec] { descriptor.parameters.filter { $0.isSwitch && !ModuleReverbReturn.isExtra($0) } }
 
@@ -293,11 +302,17 @@ struct GearFaceView: View {
 
 /// Painted or brushed metal with corner screws and a bevel.
 struct GearPlate: View {
+    @PaletteWatch() private var palette: ColorPalette
     let style: GearStyle
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 4)
-                .fill(LinearGradient(colors: [style.plateTop, style.plateBottom], startPoint: .top, endPoint: .bottom))
+            if palette.crayon {
+                CrayonFacePaper().clipShape(RoundedRectangle(cornerRadius: 4))
+                CrayonFaceEdge(corner: 4).stroke(CrayonFaceArt.ink, lineWidth: 1)
+            } else {
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(LinearGradient(colors: [style.plateTop, style.plateBottom], startPoint: .top, endPoint: .bottom))
+            }
             if style.brushed {
                 Canvas { ctx, size in
                     var y: CGFloat = 0
@@ -337,6 +352,7 @@ struct GearScrew: View {
 // MARK: Knob families
 
 struct GearKnob: View {
+    @PaletteWatch() private var palette: ColorPalette
     @ObservedObject var live: ParameterLive
     let spec: ParameterSpec
     let style: GearStyle
@@ -387,7 +403,14 @@ struct GearKnob: View {
 
     @ViewBuilder private var cap: some View {
         let d = diameter
-        switch style.knob {
+        if palette.crayon {
+            ZStack {
+                CrayonFacePaper().clipShape(Circle())
+                Circle().strokeBorder(style.accent, lineWidth: max(2, d * 0.065))
+                Circle().inset(by: 3).strokeBorder(CrayonFaceArt.ink.opacity(0.65), lineWidth: 0.8)
+                Capsule().fill(CrayonFaceArt.ink).frame(width: 2.5, height: d * 0.34).offset(y: -d * 0.21)
+            }.frame(width: d, height: d)
+        } else { switch style.knob {
         case .chicken:
             ZStack {
                 Circle().fill(RadialGradient(colors: [style.knobColor.opacity(0.9), .black], center: .topLeading, startRadius: 1, endRadius: d * 0.5))
@@ -440,7 +463,7 @@ struct GearKnob: View {
                 Capsule().fill(Hardware.ivory).frame(width: 2.5, height: d * 0.32).offset(y: -d * 0.32)
             }
             .shadow(color: .black.opacity(0.6), radius: 2, x: 1.5, y: 2)
-        }
+        } }
     }
 }
 

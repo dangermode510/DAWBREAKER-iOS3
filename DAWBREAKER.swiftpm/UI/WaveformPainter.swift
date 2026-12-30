@@ -34,10 +34,10 @@ enum WaveformPainter {
     /// clip gain alone, so the red clip marks show where the clip as it plays reaches full scale;
     /// `color` is the waveform's colour.
     static func add(to list: inout DrawList<Color>, buffer: ClipBuffer, segments: [WaveSegment], lanes: [WaveLane],
-                    scale: CGFloat, color: Color, level: Float = 1, mode: ClipSpectralMode = .classic, spectrum: ClipSpectralData? = nil, amp: (CGFloat) -> CGFloat = { _ in 1 }) {
+                    scale: CGFloat, color: Color, level: Float = 1, mode: ClipSpectralMode = .classic, spectrum: ClipSpectralData? = nil, crayon: Bool = false, amp: (CGFloat) -> CGFloat = { _ in 1 }) {
         guard buffer.frames > 0, !segments.isEmpty, !lanes.isEmpty else { return }
         let px = 1 / max(scale, 1)
-        let body = color.opacity(0.55)
+        let body = color.opacity(crayon ? 0.30 : 0.55)
         for lane in lanes {
             func y(_ v: Float, _ a: CGFloat) -> CGFloat {
                 let d = CGFloat(WaveLayout.display(v)) * lane.half * a
@@ -49,10 +49,10 @@ enum WaveformPainter {
                 let d = CGFloat(v) * lane.half * a
                 return lane.mid - min(lane.half, max(-lane.half, d))
             }
-            var envelope = DrawLayer(body), core = DrawLayer(color), outline = DrawLayer(color, .stroke(width: px, round: false))
+            var envelope = DrawLayer(body), core = DrawLayer(color), outline = DrawLayer(color, .stroke(width: crayon ? px * 1.3 : px, round: crayon))
             var dots = DrawLayer(color), clips = DrawLayer(WaveformPainter.clipRed)
             let spectral = mode != .classic ? spectrum : nil
-            var spectralLayers = (0..<(spectral == nil ? 0 : ClipSpectralPalette.buckets)).map { DrawLayer(ClipSpectralPalette.color($0)) }
+            var spectralLayers = (0..<(spectral == nil ? 0 : ClipSpectralPalette.buckets)).map { DrawLayer(crayon ? ClipSpectralPalette.color($0).darker(0.28) : ClipSpectralPalette.color($0)) }
             let mark = max(px * 2, 1.5)
             for seg in segments {
                 switch WaveLayout.mode(framesPerPoint: seg.framesPerPoint, scale: Double(scale)) {
@@ -81,7 +81,7 @@ enum WaveformPainter {
                         if let mix = spectral?.mix(from: a, to: b) {
                             let upper = y(s.hi, g), lower = y(s.lo, g)
                             let h = max(px, lower - upper)
-                            let rect = CGRect(x: CGFloat(x), y: upper, width: CGFloat(w), height: h)
+                            let rect = CGRect(x: CGFloat(x), y: upper, width: CGFloat(w) * (crayon ? (i % 3 == 0 ? 0.58 : 0.92) : 1), height: h)
                             if mode == .colorMap {
                                 spectralLayers[ClipSpectralPalette.index(mix.hue)].rects.append(rect)
                             } else {

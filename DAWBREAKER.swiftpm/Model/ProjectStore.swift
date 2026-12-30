@@ -76,10 +76,11 @@ final class ProjectStore {
     private var recovered: [URL: (id: UUID, data: Data)] = [:]
     func allowRecoveredSave(_ project: Project, at url: URL) {
         autosaveQueue.sync {
-            guard InputPath.inside(documents, url.lastPathComponent) == url,
-                  url.standardizedFileURL == self.url(for: project).standardizedFileURL,
-                  (try? load(url)) == nil, let data = try? Data(contentsOf: url) else { return }
-            recovered[url.standardizedFileURL] = (project.id, data)
+            let target = self.url(for: project)
+            guard let safe = InputPath.inside(documents, url.lastPathComponent),
+                  Self.sameTapeLocation(safe, url), Self.sameTapeLocation(safe, target),
+                  (try? load(safe)) == nil, let data = try? Data(contentsOf: safe) else { return }
+            recovered[target.standardizedFileURL] = (project.id, data)
         }
     }
 
@@ -120,17 +121,31 @@ final class ProjectStore {
         return inode == bb[.systemFileNumber] as? NSNumber && device == bb[.systemNumber] as? NSNumber
     }
 
+    /// Foundation may return the same sandbox file with a different ancestor spelling
+    /// (for example /var versus /private/var). Require the same leaf and physical parent
+    /// and file, never accept a differently named hard link or a final symlink.
+    static func sameTapeLocation(_ a: URL, _ b: URL) -> Bool {
+        guard a.isFileURL, b.isFileURL, a.lastPathComponent == b.lastPathComponent else { return false }
+        let fm = FileManager.default
+        guard (try? fm.destinationOfSymbolicLink(atPath: a.path)) == nil,
+              (try? fm.destinationOfSymbolicLink(atPath: b.path)) == nil else { return false }
+        if a.standardizedFileURL.path == b.standardizedFileURL.path { return true }
+        return samePhysicalFile(a.deletingLastPathComponent(), b.deletingLastPathComponent()) &&
+               samePhysicalFile(a, b)
+    }
+
     private func checkDestination(_ project: Project, target: URL) throws {
         if let why = ProjectRename.problem(project.name, current: project.name, takenStems: []) {
             throw ImportLimits.Refused(reason: why)
         }
-        guard InputPath.inside(documents, target.lastPathComponent, existing: false) == target else {
+        guard let safe = InputPath.inside(documents, target.lastPathComponent, existing: false),
+              Self.sameTapeLocation(safe, target) else {
             throw ImportLimits.Refused(reason: "INVALID SONG FILE")
         }
         let fm = FileManager.default
         // Check case aliases as well, even on a case-sensitive filesystem.
         let aliases = listProjects().filter { $0.lastPathComponent.caseInsensitiveCompare(target.lastPathComponent) == .orderedSame }
-        guard aliases.allSatisfy({ $0.standardizedFileURL == target.standardizedFileURL }) else {
+        guard aliases.allSatisfy({ Self.sameTapeLocation($0, target) }) else {
             throw ImportLimits.Refused(reason: "ANOTHER PROJECT HAS THAT NAME")
         }
         if fm.fileExists(atPath: target.path) {
@@ -184,7 +199,10 @@ final class ProjectStore {
         }
         let data = try Data(contentsOf: url)
         var p = try ProjectStore.decoder.decode(Project.self, from: data)
-        p.id = try ProjectStore.diskIdentity(data, at: url)
+        let managed = documents.appendingPathComponent(url.lastPathComponent)
+        // A legacy missing-ID tape derives its identity from the store's consistent
+        // path, even when a directory enumeration supplied an equivalent sandbox alias.
+        p.id = try ProjectStore.diskIdentity(data, at: Self.sameTapeLocation(managed, url) ? managed : url)
         return try ProjectStore.migrate(p)
     }
 
@@ -217,16 +235,17 @@ final class ProjectStore {
             let fm = FileManager.default
             let exists = fm.fileExists(atPath: url.path)
             if exists {
-                guard InputPath.inside(documents, url.lastPathComponent) == url,
-                      let old = try? load(url), old.id == p.id else {
+                guard let safe = InputPath.inside(documents, url.lastPathComponent),
+                      Self.sameTapeLocation(safe, url), let old = try? load(url), old.id == p.id else {
                     throw ImportLimits.Refused(reason: "ORIGINAL SONG FILE COULD NOT BE VERIFIED")
                 }
             }
-            guard InputPath.inside(documents, target.lastPathComponent, existing: false) == target else {
+            guard let safe = InputPath.inside(documents, target.lastPathComponent, existing: false),
+                  Self.sameTapeLocation(safe, target) else {
                 throw ImportLimits.Refused(reason: "INVALID SONG FILE")
             }
             p.name = name
-            if !exists || url.standardizedFileURL == target.standardizedFileURL {
+            if !exists || Self.sameTapeLocation(url, target) {
                 try checkDestination(p, target: target)
                 try saveToFile(p, target: target)
                 return target
@@ -446,10 +465,17 @@ final class ProjectStore {
         let expected = self.url(for: saved)
         // Files can rename or copy a tape outside DAWBREAKER. Never save an opened
         // external copy back over its original just because the JSON name still matches.
-        if expected.standardizedFileURL != url.standardizedFileURL {
+        if !Self.sameTapeLocation(expected, url) {
+            // Case-only renames on a case-insensitive volume still refer to one
+            // directory entry. A hard link in another directory or with a different
+            // name is not authority to save over the original tape.
+            let names = Set(listProjects().map(\.lastPathComponent))
+            let caseAlias = expected.lastPathComponent.caseInsensitiveCompare(url.lastPathComponent) == .orderedSame &&
+                Self.samePhysicalFile(expected.deletingLastPathComponent(), url.deletingLastPathComponent()) &&
+                Self.samePhysicalFile(expected, url) &&
+                !(names.contains(expected.lastPathComponent) && names.contains(url.lastPathComponent))
             if FileManager.default.fileExists(atPath: expected.path),
-               !Self.samePhysicalFile(expected, url),
-               (try? load(expected))?.id == saved.id {
+               !caseAlias, (try? load(expected))?.id == saved.id {
                 throw ImportLimits.Refused(reason: "DUPLICATE PROJECT ID — IMPORT THE COPY AS A NEW TAPE")
             }
             let stem = url.deletingPathExtension().lastPathComponent

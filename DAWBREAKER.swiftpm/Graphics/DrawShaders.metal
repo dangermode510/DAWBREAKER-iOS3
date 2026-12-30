@@ -193,11 +193,25 @@ vertex float4 dbCompositeVertex(uint vid [[vertex_id]],
 fragment DBCompositeOut dbComposite(float4 position [[position]],
                                     float4 coverage [[color(1)]],
                                     uint4 masks [[color(2)]],
-                                    constant DBPack &pack [[buffer(2)]]) {
+                                    constant DBPack &pack [[buffer(2)]],
+                                    constant DBFrame &frame [[buffer(1)]]) {
     float4 acc = float4(0.0);
     for (uint k = 0; k < pack.count; k++) {
         float cov = saturate(coverage[k] + float(popcount(masks[k])) / 32.0);
         float4 c = pack.colors[k] * cov;
+        // Stationary wax tooth in the existing composite pass. No new texture,
+        // draw call, allocation or changing noise. Keep the exact ink coverage
+        // at edges; paper grain is subtle and pigment remains saturated.
+        if (frame.pad > 0.5 && c.a > 0.0) {
+            uint2 q = uint2(floor(position.xy));
+            uint n = q.x * 1597334677u ^ q.y * 3812015801u;
+            n ^= n >> 16u; n *= 2246822519u; n ^= n >> 13u;
+            float tooth = float(n & 255u) / 255.0;
+            float paper = dot(c.rgb / c.a, float3(0.299, 0.587, 0.114));
+            if (paper > 0.75) c.rgb *= 0.955 + tooth * 0.045;
+            else c.rgb = mix(c.rgb, c.a * float3(0.98, 0.93, 0.84),
+                             tooth > 0.81 ? 0.22 : 0.025 * tooth);
+        }
         acc = c + acc * (1.0 - c.a);
     }
     DBCompositeOut out;

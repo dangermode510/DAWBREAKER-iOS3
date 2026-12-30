@@ -108,13 +108,15 @@ final class MetalCore {
 /// A view whose drawing is a `DrawList` drawn by the GPU. Takes no touches.
 struct MetalDrawing: UIViewRepresentable {
     let build: (CGSize) -> DrawList<Color>
+    var crayonPaper = false
 
-    init(_ build: @escaping (CGSize) -> DrawList<Color>) { self.build = build }
+    init(crayonPaper: Bool = false, _ build: @escaping (CGSize) -> DrawList<Color>) { self.build = build; self.crayonPaper = crayonPaper }
 
     func makeUIView(context: Context) -> MetalDrawView { MetalDrawView() }
 
     func updateUIView(_ view: MetalDrawView, context: Context) {
         view.build = build
+        view.crayonPaper = crayonPaper
         view.setNeedsLayout()
     }
 }
@@ -122,6 +124,8 @@ struct MetalDrawing: UIViewRepresentable {
 final class MetalDrawView: UIView {
     override class var layerClass: AnyClass { CAMetalLayer.self }
     var build: ((CGSize) -> DrawList<Color>)?
+    /// Opt-in, one-pass wax grain for crayon panels; off for all existing drawings.
+    var crayonPaper = false
 
     private var metal: CAMetalLayer { layer as! CAMetalLayer }
     private var prims: [DrawPrim] = []
@@ -223,7 +227,7 @@ final class MetalDrawView: UIView {
         pass.colorAttachments[2].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         pass.colorAttachments[2].storeAction = .dontCare
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
-        var frame = DBFrameData(sizePx: SIMD2(Float(pixels.width), Float(pixels.height)), scale: Float(scale), pad: 0)
+        var frame = DBFrameData(sizePx: SIMD2(Float(pixels.width), Float(pixels.height)), scale: Float(scale), pad: crayonPaper ? 1 : 0)
         encoder.setVertexBuffer(buffer, offset: 0, index: 0)
         encoder.setFragmentBuffer(buffer, offset: 0, index: 0)
         encoder.setVertexBytes(&frame, length: MemoryLayout<DBFrameData>.stride, index: 1)

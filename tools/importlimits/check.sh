@@ -68,7 +68,7 @@ done
 grep -qF 'static let audioExtensions = ImportLimits.audioExtensions' "$app/UI/SampleFoldersView.swift" || { echo "  FAIL SampleFolders keeps its own audio list"; fail=1; }
 grep -qF 'static let extensions = ImportLimits.midiExtensions' "$app/Model/MIDIFile.swift" || { echo "  FAIL MIDIFile keeps its own extension list"; fail=1; }
 # Song import: a refused song says why, never "couldn't read".
-grep -qF 'catch let refused as ImportLimits.Refused' "$app/UI/ProjectsView.swift" || { echo "  FAIL Projects page drops the refusal reason"; fail=1; }
+grep -Eq 'catch let ([[:alnum:]_]+) as ImportLimits\.Refused \{ importError = \1\.reason \}' "$app/UI/ProjectsView.swift" || { echo "  FAIL Projects page drops the refusal reason"; fail=1; }
 for f in Model/ImportLimits.swift Model/Session+SampleReference.swift UI/DragPayload.swift Model/Session+MIDIFileDrop.swift \
          Model/LibraryFavorites.swift Model/LibraryLinks.swift Model/Session+SharedAudio.swift Model/PluginPresets.swift \
          Model/ProjectStore.swift UI/ProjectsView.swift Stock/BreakBoss/BBSoundLibrary.swift Stock/QuickSamplerStock.swift UI/SampleFoldersView.swift Model/MIDIFile.swift; do

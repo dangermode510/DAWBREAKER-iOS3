@@ -68,9 +68,12 @@ struct SaveProjectAsAlert: ViewModifier {
     func body(content: Content) -> some View {
         content.modifier(ProjectNamePrompt(title: "Save As",
                                            isPresented: $session.savingProjectAs,
-                                           current: ProjectRename.firstFree(session.project.name, takenStems: session.store.projectStems()),
+                                           current: ProjectRename.firstFree(
+                                               session.lastSaveError == nil ? session.project.name : ProjectRename.importName(session.project.name),
+                                               takenStems: session.store.projectStems()),
                                            action: "Save",
-                                           note: "Saves this song as a new project and keeps working in it. The project it came from is left as it is.") {
+                                           note: session.lastSaveError.map { "Could not save the original: \($0). Save a new tape to preserve your work. The original stays as it is." }
+                                               ?? "Saves this song as a new project and keeps working in it. The project it came from is left as it is.") {
             session.saveProjectAs($0)
         })
     }

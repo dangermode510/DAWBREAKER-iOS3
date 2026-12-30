@@ -4,6 +4,7 @@ import SwiftUI
 /// The built-in instrument's native Face 1. PadView still owns every hit, hold, release
 /// and file drop. The controller still owns every parameter, kit, pattern and transport event.
 struct BreaKingGraphFace: View {
+    @PaletteWatch() private var palette: ColorPalette
     @ObservedObject var controller: KnockController
     let edit: (Int) -> Void
     let export: () -> Void
@@ -13,9 +14,9 @@ struct BreaKingGraphFace: View {
     @State private var selected = 0
     @State private var hud: HUD?
     private enum HUD { case sound, fx }
-    private let panel = Color(white: 0.15)
-    private let ink = Color(white: 0.94)
-    private let muted = Color(white: 0.67)
+    private var panel: Color { palette.crayon ? CrayonFaceArt.paper : Color(white: 0.15) }
+    private var ink: Color { palette.crayon ? CrayonFaceArt.ink : Color(white: 0.94) }
+    private var muted: Color { palette.crayon ? CrayonFaceArt.ink.opacity(0.7) : Color(white: 0.67) }
     private var accent: Color {
         switch controller.mode {
         case .modern: return controller.platinumFace ? Color(bkHex: 0xFF6737) : Color(bkHex: 0xFF4553)
@@ -46,7 +47,7 @@ struct BreaKingGraphFace: View {
             }
             .padding(10)
         }
-        .background(Color(white: 0.105))
+        .background { if palette.crayon { CrayonFacePaper() } else { Color(white: 0.105) } }
         .foregroundStyle(ink)
         .environment(\.faceAccent, accent)
     }
@@ -96,7 +97,7 @@ struct BreaKingGraphFace: View {
                 .lineLimit(1).minimumScaleFactor(0.65)
                 .foregroundStyle(selected ? ink : muted)
                 .frame(maxWidth: .infinity, minHeight: 38)
-                .background(RoundedRectangle(cornerRadius: 6).fill(selected ? Color(white: 0.22) : panel))
+                .background(RoundedRectangle(cornerRadius: 6).fill(selected ? (palette.crayon ? accent.opacity(0.23) : Color(white: 0.22)) : panel))
                 .overlay(alignment: .bottom) {
                     if selected { Capsule().fill(accent).frame(height: 2).padding(.horizontal, 7) }
                 }
@@ -129,7 +130,7 @@ struct BreaKingGraphFace: View {
         return GeometryReader { g in
             ZStack {
                 RoundedRectangle(cornerRadius: 8).fill(isSelected ? hue.opacity(0.27) : panel)
-                RoundedRectangle(cornerRadius: 8).strokeBorder(isSelected ? hue : Color.white.opacity(0.13), lineWidth: isSelected ? 2 : 1)
+                RoundedRectangle(cornerRadius: 8).strokeBorder(isSelected ? hue : (palette.crayon ? ink.opacity(0.35) : Color.white.opacity(0.13)), lineWidth: isSelected ? 2 : 1)
                 HStack(spacing: 5) {
                     Capsule().fill(hue).frame(width: 4)
                     VStack(alignment: .leading, spacing: 4) {
@@ -164,7 +165,7 @@ struct BreaKingGraphFace: View {
 
     private var scope: some View {
         ZStack(alignment: .top) {
-            RoundedRectangle(cornerRadius: 8).fill(Color(white: 0.10))
+            RoundedRectangle(cornerRadius: 8).fill((palette.crayon ? CrayonFaceArt.paper : Color(white: 0.10)))
             GraphGrid().padding(5)
             ScopeView(controller: controller, scale: 1, graphStyle: true).padding(.top, 21)
             HStack {
@@ -177,7 +178,7 @@ struct BreaKingGraphFace: View {
                 }
             }.padding(9)
         }
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.white.opacity(0.12)))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder((palette.crayon ? ink.opacity(0.46) : Color.white.opacity(0.12))))
         .frame(maxHeight: .infinity)
     }
 
@@ -215,7 +216,7 @@ struct BreaKingGraphFace: View {
             }
             HStack(spacing: 12) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.10))
+                    RoundedRectangle(cornerRadius: 6).fill((palette.crayon ? CrayonFaceArt.paper : Color(white: 0.10)))
                     GraphGrid()
                     BreaKingSampleTrace(points: sample?.overview ?? [], reverse: settings.reverse, accent: accent)
                 }
@@ -281,6 +282,7 @@ struct BreaKingGraphFace: View {
 }
 
 private struct GraphGrid: View {
+    @PaletteWatch() private var palette: ColorPalette
     var body: some View {
         Canvas { c, size in
             var grid = Path()
@@ -292,7 +294,7 @@ private struct GraphGrid: View {
                 let y = size.height * CGFloat(i) / 6
                 grid.move(to: CGPoint(x: 0, y: y)); grid.addLine(to: CGPoint(x: size.width, y: y))
             }
-            c.stroke(grid, with: .color(.white.opacity(0.08)), lineWidth: 1)
+            c.stroke(grid, with: .color(palette.crayon ? CrayonFaceArt.ink.opacity(0.20) : .white.opacity(0.08)), lineWidth: 1)
         }.allowsHitTesting(false)
     }
 }
@@ -320,13 +322,14 @@ private struct BreaKingSampleTrace: View {
 }
 
 private struct BreaKingTempo: View {
+    @PaletteWatch() private var palette: ColorPalette
     @ObservedObject var controller: KnockController
     @State private var start: Double?
     var body: some View {
         Text(String(format: "%.1f", controller.liveTempo))
             .font(.system(size: 13, weight: .medium, design: .monospaced))
             .frame(width: 64, height: 38)
-            .background(Color(white: 0.19), in: RoundedRectangle(cornerRadius: 6))
+            .background(palette.crayon ? CrayonFaceArt.paper : Color(white: 0.19), in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 2).onChanged { g in
                 guard PressDown.isDown, !controller.tempoIsExternal else { return }
@@ -343,6 +346,7 @@ private struct BreaKingTempo: View {
 
 /// Native graph HUD control retaining BreaKing's knob travel, reset and scroll gesture.
 struct BreaKingValueRing: View {
+    @PaletteWatch() private var palette: ColorPalette
     let title: String
     let value: Float
     let readout: String
@@ -354,9 +358,9 @@ struct BreaKingValueRing: View {
 
     var body: some View {
         VStack(spacing: 3) {
-            Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(Color(white: 0.68)).lineLimit(1)
+            Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(palette.crayon ? CrayonFaceArt.ink : Color(white: 0.68)).lineLimit(1)
             ZStack {
-                Circle().trim(from: 0, to: 0.75).stroke(Color.white.opacity(0.22), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                Circle().trim(from: 0, to: 0.75).stroke(palette.crayon ? CrayonFaceArt.ink.opacity(0.24) : Color.white.opacity(0.22), style: StrokeStyle(lineWidth: 4, lineCap: .round))
                     .rotationEffect(.degrees(135))
                 Circle().trim(from: 0, to: CGFloat(max(0, min(1, value))) * 0.75)
                     .stroke(accent, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(135))

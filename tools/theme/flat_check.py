@@ -60,7 +60,7 @@ check('.brightness(down ? Self.darken : 0)' in press and '.scaleEffect' not in p
 check('reduceMotion ? nil' in press, 'reduce motion remains honored')
 check('paletteWatch.hud && !onFace' in neu and 'paletteWatch.spatial && !onFace' in neu and 'soft\n' in neu,
       'explicit hardware faces retain their own separate treatment')
-check('if p.spatial {\n            Color.clear' in spatial, 'Spatial window has no duplicate shade or cast depth')
+check('if p.spatial || p.crayon {\n            Color.clear' in spatial, 'Spatial window has no duplicate shade or cast depth')
 check(spatial.count('shape.fill(.thinMaterial)') == 1, 'one native compositor material recipe')
 check('palette.spatial && !palette.solidGlass' in spatial and 'shape.fill(palette.popover)' in spatial, 'accessibility and Precision Dark bypass backdrop sampling')
 check('tint.opacity(region.muted || heldQuiet ? 0.16 : 1)' in source('TracksRegionView.swift'),
@@ -163,6 +163,20 @@ for id,base in baseRoles.items():
         listBg = mix(p['canvasRGB'],p['panelRGB'],plate)
         verify(primary,listBg,7,name,'list primary')
         verify(secondary,listBg,4.5,name,'list secondary')
+
+# Crayon Session is a real third shell, not a project property. Test actual palette literals
+# against worst grain extremes (up to 16% white or brown on a lit wax fill).
+crayon = section(palette, 'static func crayonPaper(', '/// Precision Dark:')
+paper = roles(crayon)
+for surface in ['canvasRGB', 'panelRGB', 'popoverRGB', 'controlRGB', 'wellRGB']:
+    for ink in ['textPrimaryRGB', 'textSecondaryRGB']:
+        check(contrast(paper[surface], paper[ink]) >= 4.5, f'Crayon {ink} / {surface}')
+        check(contrast(mix(paper[surface], rgb('A52A2A'), .16), paper[ink]) >= 4.5,
+              f'Crayon graphite on darker paper tooth: {ink} / {surface}')
+for accent in re.findall(r'accent = (0x[\dA-Fa-f]+)', crayon):
+    for paperRole in ['canvasRGB','panelRGB','wellRGB']:
+        check(contrast(rgb(accent), paper[paperRole]) >= 3, 'Crayon accent distinguishable on ' + paperRole)
+    check(contrast(rgb(accent), paper['accentInkRGB']) >= 4.5, 'Crayon accent/white label')
 
 for f in fails: print('FAIL:',f)
 print(f'Flat UI: {checks-len(fails)}/{checks} source and contrast checks passed')

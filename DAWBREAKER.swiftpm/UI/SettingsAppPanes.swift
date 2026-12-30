@@ -1052,7 +1052,7 @@ struct AppAppearancePane: View {
                 ShellThemePicker()
                     .padding(14)
                     .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Hardware.control))
-                Text("Spatial (the default) is the studio layout in layered glass: one top bar with the transport in the middle, floating see-through panels with soft depth, keys that lift and glow when lit, and wide mixer strips with segment meters. Precision Dark draws the same layout as a charcoal instrument display. The 500-series modules look the same in every theme.")
+                Text("Precision Dark is the default charcoal instrument display. Spatial uses layered frosted glass. Crayon Session is an optional premium sketchbook with paper and wax colours on the same studio layout, including stock plug-ins and vintage hardware except MS26.")
                     .font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 14)
@@ -1062,7 +1062,7 @@ struct AppAppearancePane: View {
                 ColorPalettePicker()
                     .padding(14)
                     .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Hardware.control))
-                BackdropColorSettings()
+                if !paletteWatch.crayon { BackdropColorSettings() }
             }
         }
     }

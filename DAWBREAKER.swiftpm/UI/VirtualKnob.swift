@@ -159,6 +159,11 @@ struct VirtualKnobDial: View {
             valueArc
                 .stroke(VirtualKnobStyle.arc(fill, glow: pal.spatial, ring: ring), style: StrokeStyle(lineWidth: ring, lineCap: .round))
                 .frame(width: d - ring, height: d - ring)
+                .overlay {
+                    if pal.crayon {
+                        valueArc.stroke(CrayonShell.ink.opacity(0.32), style: StrokeStyle(lineWidth: 0.8, lineCap: .round, dash: [2, 1, 3]))
+                    }
+                }
             // A dot at the origin of a centred knob, so "centre" reads at a glance (not on a knob
             // whose ring starts fully right: its pointer rests there).
             if stereoRange == nil && origin > 0 && origin < 1 {
@@ -169,6 +174,7 @@ struct VirtualKnobDial: View {
             }
             // Cap (flat; Spatial: a glass cap with a light rim) with its pointer.
             Circle().fill(cap)
+                .crayonGrain(Circle(), active: pal.crayon && !pal.strongEdges)
                 .overlay(Circle().strokeBorder(VirtualKnobStyle.capEdge(pal, turning: turning, fill: fill), lineWidth: 1))
                 .frame(width: capD, height: capD)
             Capsule()

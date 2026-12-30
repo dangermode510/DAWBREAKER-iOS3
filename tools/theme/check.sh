@@ -24,7 +24,7 @@ ok() { pass=$((pass + 1)); }
 bad() { fail=$((fail + 1)); echo "  FAIL $1"; }
 
 # 1. Syntax
-for f in UI/LibraryLook.swift UI/TracksRuler.swift UI/PunchRuler.swift UI/AUv3FolderView.swift UI/ShellTheme.swift UI/Neumorphism.swift UI/SpatialShell.swift UI/Palette.swift UI/PrecisionShell.swift UI/VirtualKnob.swift UI/EffectBrowserView.swift \
+for f in UI/LibraryLook.swift UI/TracksRuler.swift UI/PunchRuler.swift UI/AUv3FolderView.swift UI/ShellTheme.swift UI/CrayonShell.swift UI/Neumorphism.swift UI/SpatialShell.swift UI/Palette.swift UI/PrecisionShell.swift UI/VirtualKnob.swift UI/EffectBrowserView.swift \
          UI/AUv3FolderView.swift UI/LibrarySearchView.swift UI/LibraryPages.swift UI/SampleFoldersView.swift \
          UI/LibraryInternalFolders.swift UI/TracksHeaderRow.swift UI/Hardware.swift UI/TrackInspectorPanel.swift UI/QuickTrackView.swift UI/RootView.swift UI/AltShell.swift UI/AltLCD.swift UI/AltLCDModel.swift UI/MixerView.swift Tests/SelfTest.swift; do
   if "$swiftc" -parse "$app/$f" > "$work/parse.log" 2>&1; then ok; else bad "$f does not parse"; head -20 "$work/parse.log"; fi
@@ -32,14 +32,14 @@ done
 
 # 2. The theme rules
 {
-  echo "import Foundation"
+  echo "import Foundation; final class CrayonThemeAccess { static let shared = CrayonThemeAccess(); var canUseCrayon = false }"
   awk '/^enum ShellTheme: /,/^}/' "$app/UI/ShellTheme.swift"
 } > "$work/theme.swift"
 cat > "$work/main.swift" <<'SWIFT'
 import Foundation
 var passed = 0, failed: [String] = []
 func check(_ c: Bool, _ m: String) { if c { passed += 1 } else { failed.append(m) } }
-check(ShellTheme.allCases == [.precision, .spatial], "picker order Precision Dark, Spatial (Glass removed)")
+check(ShellTheme.allCases == [.precision, .spatial, .crayon], "picker order Precision Dark, Spatial, Crayon Session")
 check(ShellTheme.resolve("spatial") == .spatial && ShellTheme.resolve("precision") == .precision, "IDs round-trip")
 check(ShellTheme.spatial.name == "Spatial" && ShellTheme.precision.name == "Precision Dark", "the picker names Precision Dark, Spatial")
 check(!ShellTheme.allCases.map(\.name).contains("Glass"), "no theme is called Glass any more")
@@ -50,6 +50,22 @@ check(ShellTheme.resolve("alternate") == .spatial, "a saved Alternate (the old s
 check(ShellTheme.resolve("glass") == .spatial, "a saved 2026-11 Glass theme opens as Spatial")
 check(ShellTheme.resolve(nil) == .precision && ShellTheme.resolve("liquid") == .precision, "a new install (and an unknown ID) starts in Precision Dark, the default")
 check(ShellTheme.standard == .precision, "Precision Dark is the default theme")
+check(ShellTheme.resolve("crayon") == .crayon && ShellTheme.crayon.name == "Crayon Session", "stable Crayon ID")
+for t in ShellTheme.allCases {
+    for entitled in [false, true] {
+        check(ShellTheme.allowed(t, canUseCrayon: entitled) == (t == .crayon && !entitled ? .precision : t), "verified entitlement gate")
+    }
+}
+let d = UserDefaults(suiteName: "crayon-test-\(UUID())")!
+d.set("crayon", forKey: ShellTheme.storageKey)
+check(ShellTheme.loadSaved(d) == .precision, "preferences cannot grant entitlement")
+check(d.string(forKey: ShellTheme.storageKey) == "crayon", "locked launch preserves requested theme")
+CrayonThemeAccess.shared.canUseCrayon = true
+check(ShellTheme.loadSaved(d) == .crayon, "verified access restores requested theme")
+CrayonThemeAccess.shared.canUseCrayon = false
+check(ShellTheme.loadSaved(d) == .precision, "revoked access falls back")
+ShellTheme.current = .crayon
+check(ShellTheme.isCrayon && !ShellTheme.isSpatial && !ShellTheme.isPrecision, "Crayon is distinct")
 check(!ShellTheme.allCases.map(\.name).contains("Alternate"), "no theme is called Alternate any more")
 ShellTheme.current = .spatial
 check(ShellTheme.isSpatial, "Spatial draws the layout in glass")

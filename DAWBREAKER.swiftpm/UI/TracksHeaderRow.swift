@@ -51,7 +51,7 @@ struct TrackHeaderRow: View {
             // the selected tracks that are not the focused one).
             Rectangle().fill(FocusInk.edge(selected: selected, focused: focused, accent: Hardware.accent)).frame(width: 4)
             altIconColumn(wide: wide)
-            Text(live.name).font(.system(size: 17, weight: .medium)).foregroundStyle(Hardware.textPrimary)
+            Text(live.name).font(paletteWatch.crayon ? CrayonShell.lettering(17) : .system(size: 17, weight: .medium)).foregroundStyle(Hardware.textPrimary)
                 // A long name takes a second line where the row is tall enough, else shrinks.
                 .lineLimit(track.laneHeight >= 56 ? 2 : 1).minimumScaleFactor(0.75)
                 .frame(maxWidth: wide ? 160 : .infinity, alignment: .leading)
@@ -124,7 +124,11 @@ struct TrackHeaderRow: View {
         .padding(.trailing, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background {
-            if paletteWatch.spatial {
+            if paletteWatch.crayon {
+                CrayonPlate(shape: Rectangle(), fill: Hardware.panel, rim: false, strong: paletteWatch.strongEdges)
+                    .overlay { FocusInk.wash(selected: selected, focused: focused, accent: Hardware.accent) }
+                    .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
+            } else if paletteWatch.spatial {
                 // Flat and see-through (2026-12-22): a square row with a light even tint on the
                 // thin frost, no rounded plate, rim, sheen or glow; the rows' own 2 pt gap keeps
                 // them apart. A selected track takes a step more tint and the accent wash across

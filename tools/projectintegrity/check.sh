@@ -10,7 +10,7 @@ swiftc=${SWIFTC:-swiftc}
 {
   cat "$here/fixture.swift"
   grep 'private struct DiskIdentity:' "$app/Model/ProjectStore.swift"
-  for method in 'func url(for project:' 'func url(forName name:' 'func projectStems()' 'func listProjects()' 'private static func diskIdentity(' 'private func recoverInterruptedRenames(' 'func allowRecoveredSave(' 'func save(_ project:' 'private static func samePhysicalFile(' 'private func checkDestination(' 'private func saveToFile(' 'func rename(' 'func writeAutosave(' 'func autosaveURL(' 'private func holdsNewerWork(' 'func loadLatest(' 'private func modified(' 'private func write<T:' 'private func writeData('; do
+  for method in 'func url(for project:' 'func url(forName name:' 'func projectStems()' 'func listProjects()' 'private static func diskIdentity(' 'private func recoverInterruptedRenames(' 'func allowRecoveredSave(' 'func save(_ project:' 'private static func samePhysicalFile(' 'static func sameTapeLocation(' 'func load(_ url:' 'private func checkDestination(' 'private func saveToFile(' 'func rename(' 'func writeAutosave(' 'func autosaveURL(' 'private func holdsNewerWork(' 'func loadLatest(' 'private func modified(' 'private func write<T:' 'private func writeData('; do
     awk -v method="$method" 'index($0, "    " method)==1 {show=1} show{print} show&&/^    }/ {show=0} show&&index($0, "    " method)==1&&/\{.*\}$/ {show=0}' "$app/Model/ProjectStore.swift"
   done
   echo '}'
@@ -18,7 +18,7 @@ swiftc=${SWIFTC:-swiftc}
   awk '/^struct MidiControl: Codable/,/^}/' "$app/Model/MidiControls.swift"
   awk '/^enum ProjectIntegrity \{/,/^}/' "$app/Model/Project.swift"
 } > "$work/Store.swift"
-"$swiftc" -swift-version 5 "$app/Model/ProjectRename.swift" "$app/Model/InputPath.swift" "$app/Model/SongEnd.swift" "$app/Model/MIDI2Voice.swift" "$app/Model/MIDI2Note.swift" "$work/Store.swift" "$here/main.swift" -o "$work/check"
+"$swiftc" -swift-version 5 "$app/Model/ProjectRename.swift" "$app/Model/ImportLimits.swift" "$app/Model/InputPath.swift" "$app/Model/SongEnd.swift" "$app/Model/MIDI2Voice.swift" "$app/Model/MIDI2Note.swift" "$work/Store.swift" "$here/main.swift" -o "$work/check"
 "$work/check"
 # Integration guards: an actual failing save must return before a deck switch or history move.
 grep -q 'guard saveBeforeLeaving() else { return false }' "$app/Model/Session+Files.swift"
@@ -30,3 +30,11 @@ grep -q 'self.autosaveGeneration == generation' "$app/Model/Session+Files.swift"
 grep -q 'if !saveRenamedHistoryState(p) { return false }' "$app/Model/Session.swift"
 grep -q 'ProjectIntegrity.problem(tempo: tempo' "$app/Model/Project.swift"
 echo 'project integrity entry-point guards passed'
+# User-triggered navigation must offer recovery without opening Projects until save succeeds.
+grep -q 'if offerCopyOnRefusal, error is ImportLimits.Refused { savingProjectAs = true }' "$app/Model/Session+Files.swift"
+grep -q 'if session.saveBeforeLeaving(offerCopyOnRefusal: true) { showOpen = true }' "$app/UI/ShellBars.swift"
+grep -q 'if session.saveBeforeLeaving(offerCopyOnRefusal: true) { showOpen = true }' "$app/UI/AltShell.swift"
+grep -q 'case "Open Project": if session.saveBeforeLeaving(offerCopyOnRefusal: true) { showOpen = true }' "$app/UI/Shortcuts.swift"
+grep -q 'Could not save the original:' "$app/UI/ProjectRenameAlert.swift"
+echo 'interactive save recovery routes passed'
+grep -q 'if s.save(offerCopyOnRefusal: true) { s.flash("SAVED") }' "$app/UI/CommandPaletteView.swift"

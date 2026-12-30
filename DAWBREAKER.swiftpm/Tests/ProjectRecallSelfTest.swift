@@ -114,6 +114,45 @@ enum ProjectRecallSelfTest {
                 check(false, "R PROJECT RECALL: native path spelling \(n) save failed: \(error)")
             }
         }
+        if spellings.count == 2 {
+            let legacyName = "Legacy Alias Tape"
+            let canonical = probeStore.url(forName: legacyName)
+            let alternate = spellings[1].appendingPathComponent(canonical.lastPathComponent)
+            do {
+                try Data(#"{"name":"Legacy Alias Tape"}"#.utf8).write(to: canonical)
+                let old = try probeStore.loadLatest(alternate)
+                check(ProjectStore.sameTapeLocation(canonical, alternate) &&
+                      (try? probeStore.load(canonical))?.id == old.id,
+                      "R PROJECT RECALL: alternate native sandbox spelling keeps the same legacy tape ID")
+                var changed = old; changed.tempo = 103
+                try probeStore.save(changed)
+                check((try? probeStore.load(canonical))?.tempo == 103,
+                      "R PROJECT RECALL: an alias-opened native tape can save repeatedly")
+            } catch { check(false, "R PROJECT RECALL: legacy alias save failed: \(error.localizedDescription)") }
+        }
+        // A real refused manual save must expose the reason and the existing Save As
+        // recovery prompt. The other tape and arrangement survive; the copy saves normally.
+        let failureStore = ProjectStore(root: folder.appendingPathComponent("SaveRecoveryProbe", isDirectory: true))
+        do {
+            var other = Project(); other.name = "Refused Original"
+            try failureStore.save(other)
+            let original = try Data(contentsOf: failureStore.url(for: other))
+            let recovery = Session(engine: AudioEngine(), store: failureStore)
+            recovery.renameProject(other.name)
+            let before = recovery.project
+            let switched = recovery.saveBeforeLeaving(offerCopyOnRefusal: true)
+            check(!switched && recovery.savingProjectAs && recovery.project == before &&
+                  recovery.lastSaveError == "ANOTHER PROJECT HAS THAT NAME",
+                  "R PROJECT RECALL: failed Projects navigation keeps song and offers recoverable Save As")
+            let copied = recovery.saveProjectAs("Recovery Copy")
+            check(copied == nil && recovery.lastSaveError == nil && recovery.project.id != other.id &&
+                  recovery.project.name == "Recovery Copy" && recovery.save(),
+                  "R PROJECT RECALL: recovery copy clears save error and saves again")
+            check((try? Data(contentsOf: failureStore.url(for: other))) == original &&
+                  (try? failureStore.loadLatest(failureStore.url(for: recovery.project)))?.id == recovery.project.id,
+                  "R PROJECT RECALL: recovery leaves original bytes intact and reopens the copy")
+        } catch { check(false, "R PROJECT RECALL: save recovery fixture failed: \(error.localizedDescription)") }
+
         // The normal JSON decoder rejects a finite anchor that would trap during audio-frame
         // conversion, and duplicate region UUIDs that would overwrite global render/selection maps.
         var corruptTape = Project()

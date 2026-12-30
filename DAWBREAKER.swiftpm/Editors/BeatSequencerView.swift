@@ -40,12 +40,14 @@ struct BeatPaint {
     let well: Color
     let text: Color
     let dim: Color
+    let crayon: Bool
 
     init(_ p: ColorPalette) {
         key = p.control
         well = p.well
         text = p.textPrimary
         dim = p.textSecondary
+        crayon = p.crayon
     }
 }
 
@@ -1759,7 +1761,7 @@ struct BeatLaneKeys: View {
                 if i >= patternSteps { ctx.opacity = 0.4 }
                 let rect = BeatLaneKeys.cellRect(step: i, view: view, height: size.height)
                 let key = i < patternSteps ? steps[i] : BeatStep()
-                BeatLaneKeys.drawKey(ctx, rect: rect, step: key, beatStart: i % max(1, group) == 0, color: color)
+                BeatLaneKeys.drawKey(ctx, rect: rect, step: key, beatStart: i % max(1, group) == 0, color: color, crayon: paint.crayon)
                 if case .repeats(_, let selected)? = mode, selected == i, key.on {
                     // A live count on the dragged note; narrower cells retain the segmented mark.
                     if rect.width >= 12 {
@@ -1830,15 +1832,17 @@ struct BeatLaneKeys: View {
     /// One flat cell. Unlit: a dim tint of the lane's colour (a beat's first cell a shade
     /// brighter). Lit: the lane's colour (a little brighter the louder; faint for a step that only
     /// sometimes plays). Note repeats split the cell into that many slices.
-    static func drawKey(_ ctx: GraphicsContext, rect: CGRect, step st: BeatStep, beatStart: Bool, color: Color) {
+    static func drawKey(_ ctx: GraphicsContext, rect: CGRect, step st: BeatStep, beatStart: Bool, color: Color, crayon: Bool = false) {
         let corner = min(4, rect.width / 4)
         let body = Path(roundedRect: rect, cornerRadius: corner)
         guard st.on else {
             ctx.fill(body, with: .color(color.opacity(beatStart ? 0.24 : 0.16)))
+            if crayon { ctx.stroke(body, with: .color(CrayonShell.ink.opacity(0.22)), style: StrokeStyle(lineWidth: 0.8, dash: [2, 1, 4])) }
             return
         }
         let level = 0.7 + 0.3 * Double(st.velocity) / 127
         ctx.fill(body, with: .color(color.opacity(level * (0.35 + 0.65 * st.chance))))
+        if crayon { ctx.stroke(body, with: .color(CrayonShell.ink.opacity(0.6)), style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [3, 1, 5])) }
         if st.repeats > 1 {
             // The repeats: that many slices down the cell, like a roll.
             let n = min(BeatGrid.maxRepeats, st.repeats)
@@ -1970,14 +1974,14 @@ struct BeatLaneHops: View {
                 // not leave a ghost beneath the jumping one; only the unlit well remains.
                 ctx.fill(Path(roundedRect: rect, cornerRadius: corner), with: .color(paint.well))
                 BeatLaneKeys.drawKey(ctx, rect: rect, step: BeatStep(),
-                                     beatStart: hop.step % max(1, settings.stepGroup ?? 4) == 0, color: color)
+                                     beatStart: hop.step % max(1, settings.stepGroup ?? 4) == 0, color: color, crayon: paint.crayon)
                 let rise = min(rect.minY, CGFloat(BeatHop.maxLift * lift))
                 let lifted = CGRect(x: rect.minX, y: rect.minY - rise, width: rect.width,
                                     height: max(2, rect.height - 2 * CGFloat(lift)))
                 // A local layer isolates destinationOut repeat divisions from the well.
                 ctx.drawLayer { layer in
                     BeatLaneKeys.drawKey(layer, rect: lifted, step: steps[hop.step], beatStart: false,
-                                         color: color.lighter(0.10 * lift))
+                                         color: color.lighter(0.10 * lift), crayon: paint.crayon)
                 }
                 if steps[hop.step].repeats > 1 && lifted.width >= 12 {
                     ctx.draw(Text("\(steps[hop.step].repeats)")

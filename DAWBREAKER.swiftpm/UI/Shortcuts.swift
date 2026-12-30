@@ -357,7 +357,7 @@ struct ShortcutLayer: View {
             // A closed editor opens with Flex on (left on when it already was).
             if !session.editorOpen { session.showEditor(); if session.audioEditor.flexOn { return } }
             session.toggleAudioFlex(id)
-        case "Save Project": if session.save() { session.flash("SAVED") }
+        case "Save Project": if session.save(offerCopyOnRefusal: true) { session.flash("SAVED") }
         case "Browser (Library)": session.toggleBrowser()
         case "Inspector (selected track)": session.toggleInspector()
         // Shift-V: the pop-up windows hide (plug-in windows, floating FX rack, Step Sequencer,
@@ -466,7 +466,7 @@ struct ShortcutLayer: View {
             else { session.flash("OPEN THE PIANO ROLL (E) FOR STRUM & EXPRESSION · SAVE IS SHIFT-⌘S") }
         case "Learn MIDI (controller assignments)": session.toggleMIDILearn()
         case "New Project": session.newProject()
-        case "Open Project": showOpen = true
+        case "Open Project": if session.saveBeforeLeaving(offerCopyOnRefusal: true) { showOpen = true }
         case "Close Window":
             if showSettings { showSettings = false }      // the Settings window first
             else if session.modulationOpen && session.windowStack.front(among: session.shownFloatingWindows) == .modulation { session.closeModulationWindow() }

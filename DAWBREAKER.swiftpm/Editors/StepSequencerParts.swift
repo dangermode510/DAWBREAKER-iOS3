@@ -28,7 +28,10 @@ enum StepFace {
 extension View {
     /// A flat key or chip: the palette's control fill with a hairline edge; lit = the accent.
     func stepChip(_ p: ColorPalette, lit: Bool = false, tint: Color? = nil, corner: CGFloat = StepFace.corner) -> some View {
-        background(RoundedRectangle(cornerRadius: corner, style: .continuous).fill(lit ? (tint ?? p.accent) : p.control))
+        background {
+            if p.crayon { CrayonPlate(shape: RoundedRectangle(cornerRadius: corner), fill: lit ? (tint ?? p.accent) : p.control, wax: lit, strong: p.strongEdges) }
+            else { RoundedRectangle(cornerRadius: corner, style: .continuous).fill(lit ? (tint ?? p.accent) : p.control) }
+        }
             .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
                 .strokeBorder(lit ? Color.clear : StepFace.hairline(p), lineWidth: 1))
     }
@@ -163,6 +166,7 @@ struct StepValueKeys: View {
                 var c = ctx
                 if i >= patternSteps { c.opacity = 0.35 }
                 c.fill(Path(roundedRect: cell, cornerRadius: corner), with: .color(color.opacity(0.16)))
+                if paint.crayon { c.stroke(Path(roundedRect: cell, cornerRadius: corner), with: .color(CrayonShell.ink.opacity(0.3)), style: StrokeStyle(lineWidth: 0.8, dash: [2, 1, 4])) }
                 guard let v = values[i] else { continue }
                 let litHere = lit.indices.contains(i) && lit[i]
                 let ink = color.opacity(litHere || mode.isToggle ? 1 : 0.5)

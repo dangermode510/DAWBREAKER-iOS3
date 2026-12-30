@@ -55,6 +55,7 @@ private struct ConsoleEChannelFace: View {
 /// Replace the old printed face in one cached layer. No baked-in controls or
 /// old divider lines remain underneath the live controls.
 private struct ConsoleEReferencePlate: View {
+    @PaletteWatch() private var palette: ColorPalette
     let s: CGFloat
     @MainActor private static let texture: UIImage = {
         let format = UIGraphicsImageRendererFormat()
@@ -101,9 +102,14 @@ private struct ConsoleEReferencePlate: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Image(uiImage: Self.texture).resizable().interpolation(.high)
-                .frame(width: ConsoleEFaceArt.size.width * s, height: ConsoleEFaceArt.size.height * s)
-                .position(x: ConsoleEFaceArt.size.width * s / 2, y: ConsoleEFaceArt.size.height * s / 2)
+            Group {
+                if palette.crayon {
+                    CrayonFacePaper()
+                        .overlay { CrayonFaceEdge(corner: 3).stroke(CrayonFaceArt.ink, lineWidth: max(0.8, s)) }
+                } else { Image(uiImage: Self.texture).resizable().interpolation(.high) }
+            }
+            .frame(width: ConsoleEFaceArt.size.width * s, height: ConsoleEFaceArt.size.height * s)
+            .position(x: ConsoleEFaceArt.size.width * s / 2, y: ConsoleEFaceArt.size.height * s / 2)
             // Fine stepped rules follow the supplied reference's sectional grouping.
             Path { p in
                 for points in ConsoleEFaceArt.rules {
@@ -199,7 +205,8 @@ private struct ConsoleEHardwareKey: View {
     }
 
     var body: some View {
-        Image(uiImage: Self.cap(label, size: rect.size, pressed: pressed))
+        let original = Self.cap(label, size: rect.size, pressed: pressed)
+        return Image(uiImage: CrayonFaceArt.part(original, name: "cef_cap_\(label)_\(rect.size.width)_\(rect.size.height)_\(pressed)"))
             .resizable()
             .interpolation(.high)
             .frame(width: rect.width * s, height: rect.height * s)

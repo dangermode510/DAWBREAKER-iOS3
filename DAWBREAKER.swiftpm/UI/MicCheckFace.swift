@@ -40,10 +40,11 @@ enum MicArt {
 }
 
 private struct MicPicture: View {
+    @PaletteWatch() private var palette: ColorPalette
     let art: String
     var body: some View {
         if let img = MicArt.image(art) {
-            Image(uiImage: img).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+            Image(uiImage: palette.crayon ? CrayonFaceArt.part(img, name: "mic_\(art)") : img).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
         } else {
             Image(systemName: "mic").resizable().aspectRatio(contentMode: .fit).padding(24).foregroundStyle(FaceGlass.ink.opacity(0.4))
         }

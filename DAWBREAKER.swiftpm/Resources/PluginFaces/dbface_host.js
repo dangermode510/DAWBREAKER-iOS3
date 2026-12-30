@@ -63,6 +63,88 @@ function bpmFace(F){const D=()=>bpmLive(F),B=()=>{const d=D();if(!d.bpm)return 0
  F.lay=F=>C([1,R([1,Sc('Tempo',(g,w,h,F)=>{const d=D(),b=B(),p=Math.exp(-(b%1)*5),c=w/2,cy=h/2,R0=Math.min(w,h)*.43;for(let i=0;i<96;i++){const u=i/96,an=u*TAU-Math.PI/2,on_=d.bpm&&u<(b%4)/4;sg(g,c+Math.cos(an)*R0,cy+Math.sin(an)*R0,c+Math.cos(an)*(R0-(i%24?10:20)),cy+Math.sin(an)*(R0-(i%24?10:20)),on_?F.a:'rgba(255,255,255,.12)',i%24?1.5:2.5)}ci(g,c,cy,R0*.74,A('#ffffff',.02+(d.bpm?p:0)*.05));T(g,d.bpm?d.bpm.toFixed(1):'—',c,cy-6,R0*.5,INK,'center',700);T(g,'BPM',c,cy+R0*.36,15,DIM,'center');T(g,d.bpm?(d.sure>=60?'locked, ':'listening, ')+d.sure+'% sure':'listening',c,cy+R0*.54,12.5,F.b,'center');for(let i=0;i<4;i++)ci(g,c+(i-1.5)*22,cy-R0*.46,5,d.bpm&&Math.floor(b)%4===i?F.a:'rgba(255,255,255,.14)')})],[1.5,C([1,Sc('Hits and the beat grid',(g,w,h,F)=>plot(g,w,h,{l:8,b:20},(pw,ph)=>{const d=D(),b=B(),sec=5,on=d.on;if(d.bpm)for(let i=0;i<8;i++){const x=pw-((b%1)+i)*(60/d.bpm)/sec*pw;if(x>0){sg(g,x,0,x,ph,F.b,1.2);T(g,((Math.floor(b)-i)%4+4)%4+1,x,ph+11,11.5,DIM,'center')}}for(let x=0;x<pw;x+=1.5){const v=on[fH(Math.round((pw-x)/pw*sec*SR/HF))];bx(g,x,ph-v*ph*1.1,1.3,v*ph*1.1,v>.5-F.g('SENSITIVITY')/250?F.a:'rgba(255,255,255,.35)')}const th=(.5-F.g('SENSITIVITY')/250)*ph*1.1;g.setLineDash([6,4]);sg(g,0,ph-th,pw,ph-th,'rgba(255,255,255,.5)');g.setLineDash([])}))],[1,Sc('Tempo candidates',(g,w,h,F)=>plot(g,w,h,{l:8,b:20},(pw,ph)=>{const d=D(),lo=F.g('MIN BPM'),hi=F.g('MAX BPM'),X0=b=>(b-lo)/(hi-lo)*pw;if(d.mx>0)clip(g,pw,ph,()=>pl(g,140,(u,i)=>[X0(60+i),ph-d.ac[i]/d.mx*ph*.9],F.a,1.8,ph,A(F.a,.2)));if(d.bpm){sg(g,X0(d.bpm),0,X0(d.bpm),ph,'#fff',1.4);T(g,''+Math.round(d.bpm),X0(d.bpm)+6,12,13,INK)}for(let b=Math.ceil(lo/20)*20;b<=hi;b+=20)T(g,b,X0(b),ph+11,11,DIM,'center',500)}))])])],[150,Pl('',['SENSITIVITY','MIN BPM','MAX BPM'],{big:42})]);F.stale=true}
 
 /* ---- the one face ---- */
+/* Crayon Session: use the very same live paths and parameter hit map. Pigment
+   is selected at the Canvas paint boundary, with a small stationary wax tile
+   per solid stroke colour. No image of a face, readback, or frame-wide filter.
+   The pinned face sources and their normal paint are left untouched. */
+let crayon=false;
+const crayonPaper=[250,236,211], crayonInk=[66,40,72];
+const waxContexts=new WeakSet(), waxTiles=new Map(), waxColours=new Map();
+function waxRGB(c,stroke=false,text=false){
+ if(typeof c!=='string')return c;
+ const key=c+'|'+stroke+'|'+text;if(waxColours.has(key))return waxColours.get(key);
+ let m=c.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i), rgb, alpha=1;
+ if(m){let h=m[1];if(h.length===3)h=[...h].map(v=>v+v).join('');rgb=[0,2,4].map(i=>parseInt(h.slice(i,i+2),16))}
+ else if((m=c.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i))){rgb=m.slice(1,4).map(Number);alpha=m[4]==null?1:Number(m[4])}
+ else if(c==='white')rgb=[255,255,255];else if(c==='black')rgb=[0,0,0];else return c;
+ const a=rgb.map(v=>v/255),hi=Math.max(...a),lo=Math.min(...a),l=(a[0]+a[1]+a[2])/3;
+ const between=(x,y,t)=>x.map((v,i)=>v+(y[i]-v)*t);
+ let q;
+ if(hi-lo<.14||hi<.18){
+  if(text)q=between(crayonInk,[103,75,87],1-l);
+  else if(stroke)q=between(crayonInk,crayonPaper,cl((.52-l)*1.8,0,.7));
+  else if(l<.25)q=between(crayonPaper,[226,204,176],cl(l*3.1));
+  else q=between(crayonPaper,crayonInk,Math.min(.92,(l-.16)*1.08));
+ }else{const t=((stroke||text) ? .81 : .9)/Math.max(.25,hi);q=a.map(v=>255*Math.max(.02,(v-lo*.63)*t))}
+ const result='rgba('+q.map(v=>Math.round(v)).join(',')+','+cl(alpha)+')';
+ if(waxColours.size>=512)waxColours.clear();
+ waxColours.set(key,result);return result;
+}
+function waxStroke(g,c){
+ const m=c.match(/^rgba\((\d+),(\d+),(\d+),1\)$/);
+ if(!m)return c; // keep gradients and alpha-sensitive analysis fills exact
+ if(waxTiles.has(c))return waxTiles.get(c);
+ if(waxTiles.size>=96)return c; // dynamic colours never churn the tile cache
+ const tile=document.createElement('canvas');tile.width=24;tile.height=24;
+ const t=tile.getContext('2d');t.fillStyle=c;t.fillRect(0,0,24,24);
+ const light=(+m[1]+ +m[2]+ +m[3])/3>190;
+ t.fillStyle=light?'rgba(133,82,50,.085)':'rgba(250,236,211,.28)';
+ for(let y=0;y<24;y++)for(let x=0;x<24;x++){
+  const tooth=((Math.imul(x+1,1597334677)^Math.imul(y+1,3812015801))>>>0)%23;
+  if(tooth<5)t.fillRect(x,y,1,1);
+ }
+ const pattern=g.createPattern(tile,'repeat');if(!pattern)return c;
+ waxTiles.set(c,pattern);return pattern;
+}
+function waxContext(canvas){
+ if(!canvas)return;
+ const g=canvas.getContext('2d');
+ if(waxContexts.has(g))return;
+ waxContexts.add(g);
+ const proto=CanvasRenderingContext2D.prototype, raw={}, stack=[];
+ for(const prop of ['fillStyle','strokeStyle']){
+  const d=Object.getOwnPropertyDescriptor(proto,prop);if(!d||!d.set||!d.get)continue;
+  raw[prop]=d.get.call(g);
+  Object.defineProperty(g,prop,{configurable:true,get(){return crayon?raw[prop]:d.get.call(g)},set(v){
+   raw[prop]=v;
+   if(!crayon||typeof v!=='string'||g.globalCompositeOperation==='destination-out'){d.set.call(g,v);return}
+   const col=waxRGB(v,prop==='strokeStyle');
+   d.set.call(g,waxStroke(g,col));
+  }});
+ }
+ const save=g.save.bind(g),restore=g.restore.bind(g);
+ g.save=()=>{stack.push([raw.fillStyle,raw.strokeStyle]);save()};
+ g.restore=()=>{const state=stack.pop();if(state){raw.fillStyle=state[0];raw.strokeStyle=state[1]}restore()};
+ // Gradients use the same local pigment conversion. Their geometry and stop
+ // locations are untouched.
+ for(const name of ['createLinearGradient','createRadialGradient']){
+  const make=g[name].bind(g);g[name]=(...args)=>{
+   const gradient=make(...args);if(crayon){const add=gradient.addColorStop.bind(gradient);gradient.addColorStop=(offset,c)=>add(offset,waxRGB(c))}
+   return gradient;
+  };
+ }
+ const draw=g.fillText.bind(g);
+ g.fillText=(string,x,y,maxWidth)=>{
+  if(!crayon){if(maxWidth==null)draw(string,x,y);else draw(string,x,y,maxWidth);return}
+  const paint=Object.getOwnPropertyDescriptor(proto,'fillStyle'), col=g.fillStyle, old=paint.get.call(g), font=g.font;
+  const width=g.measureText(string).width;
+  const px=font.match(/(?:[\d.]+)px/);
+  if(px)g.font='600 '+px[0]+' "Chalkboard SE", "Comic Sans MS", sans-serif';
+  paint.set.call(g,waxRGB(col,false,true));
+  draw(string,x,y,Math.max(1,Math.min(maxWidth??Infinity,width||1)));
+  paint.set.call(g,old);g.font=font;
+ };
+}
 let F=null,cv=null,ch=document.createElement('canvas'),fs=1,k=1,dirty=true,fresh=false;
 let sent=[];const bound={},scale={};let held=-1,gesture=0;
 const inv=(p,v)=>p.k==='s'?v/Math.max(1,p.o.length-1):p.k==='t'?(v>=.5?1:0):p.lg?Math.log(Math.max(v,1e-9)/p.lo)/Math.log(p.hi/p.lo):(v-p.lo)/((p.hi-p.lo)||1);
@@ -72,7 +154,7 @@ const inv=(p,v)=>p.k==='s'?v/Math.max(1,p.o.length-1):p.k==='t'?(v>=.5?1:0):p.lg
    (F.fixed) keep 1250 × 750 and are fitted inside. */
 function size(){const vw=Math.max(1,innerWidth),vh=Math.max(1,innerHeight),u=Math.min(vw/1250,vh/750),free=!(F&&F.fixed);
  SW=free?vw/u:1250;SH=free?vh/u:750;const cw=free?vw:1250*u,chh=free?vh:750*u;fs=cw/W;const d=Math.min(devicePixelRatio||1,3);
- cv.width=Math.round(cw*d);cv.height=Math.round(chh*d);cv.style.width=cw+'px';cv.style.height=chh+'px';cv.style.left=(vw-cw)/2+'px';cv.style.top=(vh-chh)/2+'px';k=cv.width/W;ch=document.createElement('canvas');if(F)F.stale=true;dirty=true}
+ cv.width=Math.round(cw*d);cv.height=Math.round(chh*d);cv.style.width=cw+'px';cv.style.height=chh+'px';cv.style.left=(vw-cw)/2+'px';cv.style.top=(vh-chh)/2+'px';k=cv.width/W;ch=document.createElement('canvas');if(crayon){waxContext(cv);waxContext(ch)}if(F)F.stale=true;dirty=true}
 /* a knob on a stepped parameter (DOWNSHIFT's FADE IN) reads the step's own name */
 const show0=show;show=function(p,n){return p.nm?p.nm[Math.round(val(p,n))]:show0(p,n)};
 
@@ -101,6 +183,11 @@ let tempo=0,beat0=null;
 function sendChanges(){if(!F)return;syncWired();stSend();for(let j=0;j<F.P.length;j++){const n=F.n[j];if(n===sent[j])continue;sent[j]=n;const p=F.P[j];if(bound[p.l])post({t:'set',l:p.l,v:val(p,n)/(scale[p.l]||1)});else if(j===keyJ)post({t:'key',i:val(p,n)})}
   const w=F.wet;if(w!=null&&w!==sent.wet){sent.wet=w;post({t:'wet',v:w})}if(F.off!==sent.off){sent.off=F.off;post({t:'off',v:!!F.off})}}
 window.__dbf={
+ theme(enabled){
+  const next=!!enabled;if(next===crayon)return;
+  crayon=next;if(crayon){waxContext(cv);waxContext(ch)}
+  if(F)F.stale=true;dirty=true;
+ },
  /* PRISM EQ: the song's PRISM EQs for the instances panel (UI/PrismInstanceFeed.swift) */
  /* PRISM EQ: what the processor measures (UI/PrismFaceLive.swift): analyzer, key, movement, levels */
  prismLive(o){if(!F||F.name!=='PRISM EQ'||!F.E)return;o.n=((F.live&&F.live.n)||0)+1;o.at=performance.now();F.live=o;dirty=true},

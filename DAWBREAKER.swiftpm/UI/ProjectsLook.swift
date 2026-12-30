@@ -80,7 +80,10 @@ struct DeckKeyFace<Label: View>: View {
             .foregroundStyle(lit && whiteInk ? (tint == nil ? DeckLook.accentInk : Color.white) : DeckLook.text)
             .padding(.horizontal, width == nil ? 14 : 0)
             .frame(width: width, height: height)
-            .background(shape.fill(lit ? (tint ?? DeckLook.accent) : DeckLook.control))
+            .background {
+                if deckPalette.crayon { CrayonPlate(shape: shape, fill: lit ? (tint ?? DeckLook.accent) : DeckLook.control, wax: lit, strong: deckPalette.strongEdges) }
+                else { shape.fill(lit ? (tint ?? DeckLook.accent) : DeckLook.control) }
+            }
             .overlay(shape.strokeBorder(lit ? Color.clear : DeckLook.divider, lineWidth: 1).allowsHitTesting(false))
             .contentShape(shape)
     }

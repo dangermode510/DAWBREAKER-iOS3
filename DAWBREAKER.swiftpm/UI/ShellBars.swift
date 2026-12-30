@@ -499,7 +499,7 @@ struct ProjectMenuItems: View {
     @Binding var showOpen: Bool
 
     var body: some View {
-        Button("Save") { if session.save() { session.flash("SAVED") } }
+        Button("Save") { if session.save(offerCopyOnRefusal: true) { session.flash("SAVED") } }
         Button("Save As…") { session.savingProjectAs = true }
         Button("Save as Template…") { session.templateWindowOpen = true }
         Button("Rename…") { session.renamingProject = true }
@@ -507,7 +507,7 @@ struct ProjectMenuItems: View {
         Button("Versions…") { session.save(); session.versionsWindowOpen = true }
         Button("New Project") { session.newProject() }
         TemplateMenu()
-        Button("All Projects…") { if session.saveBeforeLeaving() { showOpen = true } }
+        Button("All Projects…") { if session.saveBeforeLeaving(offerCopyOnRefusal: true) { showOpen = true } }
         // The guided tour (Model/Session+GetStarted.swift): picks up where it was left.
         Button("Get Started…") { session.startGetStarted(resume: true) }
         Button("DAWBREAKER LIVE…") { session.showLiveLAN() }

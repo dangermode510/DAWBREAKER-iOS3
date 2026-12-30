@@ -64,7 +64,7 @@ enum PrecisionHUD {
 
     /// A numeric readout: monospaced in Precision Dark, `design` in the other themes.
     static func digits(_ size: CGFloat, _ weight: Font.Weight = .medium, otherwise design: Font.Design = .default) -> Font {
-        .system(size: size, weight: weight, design: isOn ? .monospaced : design).monospacedDigit()
+        ShellTheme.isCrayon ? CrayonShell.lettering(size).monospacedDigit() : .system(size: size, weight: weight, design: isOn ? .monospaced : design).monospacedDigit()
     }
 
     /// The segmented meters' colours: emerald to -6, amber to 0, magenta over (Precision Dark).

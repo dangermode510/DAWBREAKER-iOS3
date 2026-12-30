@@ -27,7 +27,7 @@ enum AltLCD {
     }
 
     /// The colour of a lit segment or dot.
-    static func ink(_ p: ColorPalette) -> Color { p.hud ? p.accent : inkRGB(p).color }
+    static func ink(_ p: ColorPalette) -> Color { p.crayon ? p.textPrimary : p.hud ? p.accent : inkRGB(p).color }
 
     /// Unlit segments and dots: just visible behind the lit ones.
     static func ghost(_ p: ColorPalette) -> Color { ink(p).opacity(p.hud ? 0.05 : 0.075) }
@@ -51,7 +51,9 @@ struct AltLCDGlass: View {
     var body: some View {
         let p = paletteWatch
         let glassShape = RoundedRectangle(cornerRadius: AltLCD.corner - AltLCD.bezel, style: .continuous)
-        if p.hud {
+        if p.crayon {
+            CrayonPlate(shape: RoundedRectangle(cornerRadius: AltLCD.corner), fill: p.well, strong: p.strongEdges)
+        } else if p.hud {
             // Precision Dark: a flat obsidian well with a hairline.
             RoundedRectangle(cornerRadius: AltLCD.corner, style: .continuous)
                 .fill(p.well)
@@ -105,7 +107,7 @@ struct AltLCDGlare: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
 
     var body: some View {
-        if !paletteWatch.hud {
+        if !paletteWatch.hud && !paletteWatch.crayon {
             let glassShape = RoundedRectangle(cornerRadius: AltLCD.corner - AltLCD.bezel, style: .continuous)
             ZStack(alignment: .top) {
                 LCDSheen()
@@ -196,8 +198,12 @@ struct LCDSegmentText: View {
             }
             ctx.fill(dim, with: .color(ghost))
             // The halo: the lit segments' own colour bleeding into the glass, then the segments.
-            ctx.stroke(lit, with: .color(ink.opacity(0.10)), lineWidth: 3.2)
-            ctx.stroke(lit, with: .color(ink.opacity(0.22)), lineWidth: 1.4)
+            if paletteWatch.crayon {
+                ctx.stroke(lit, with: .color(ink.opacity(0.35)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, dash: [2, 1, 3]))
+            } else {
+                ctx.stroke(lit, with: .color(ink.opacity(0.10)), lineWidth: 3.2)
+                ctx.stroke(lit, with: .color(ink.opacity(0.22)), lineWidth: 1.4)
+            }
             ctx.fill(lit, with: .color(ink))
         }
         .frame(width: LCDSegmentText.width(template, digitHeight: h), height: h)
@@ -238,7 +244,7 @@ struct LCDMatrixText: View {
                 }
             }
             ctx.fill(dim, with: .color(ghost))
-            ctx.stroke(lit, with: .color(ink.opacity(0.18)), lineWidth: pitch * 0.7)
+            if !paletteWatch.crayon { ctx.stroke(lit, with: .color(ink.opacity(0.18)), lineWidth: pitch * 0.7) }
             ctx.fill(lit, with: .color(ink))
         }
         .frame(width: LCDMatrixText.width(columns: columns, pitch: pitch), height: pitch * 7)

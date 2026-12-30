@@ -440,6 +440,7 @@ final class PrismFace: FaceDesign {
         let filled = mode == 1 ? r.pre : r.post
         guard isVisible(filled) else { return }
         let line = points(filled)
+        if s.crayon { s.rainbowSpectrum(line, plot: plot, k: k); return }
         s.fadeBand(line.map { DrawStripPoint(x: $0.x, top: $0.y, bottom: plot.maxY) }, FaceTone.wave, from: 0.42, to: 0.08,
                    y0: plot.minY, y1: plot.maxY, x0: plot.minX, x1: plot.maxX, slices: 12)
         s.line(line, max(0.8, 0.9 * k), FaceTone.ink.alpha(0.62), round: true, clip: plot)

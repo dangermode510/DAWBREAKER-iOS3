@@ -543,6 +543,7 @@ private struct NumberedCycleLayer: View {
 /// readable numbers above the paint. A second clipped ink pass gives dark type
 /// on amber without moving text when an edge crosses a numbered bar.
 private struct CycleRulerFace: View, Animatable {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     var x0: CGFloat
     var x1: CGFloat
     let map: BeatMap
@@ -563,9 +564,11 @@ private struct CycleRulerFace: View, Animatable {
             let hasBand = bounds.width > 0
             let band = Path(bounds)
             if hasBand {
-                context.fill(band, with: .color(on ? Hardware.capAmber : Hardware.capAmber.opacity(0.23)))
+                let pigment = paletteWatch.crayon ? CrayonShell.yellow : Hardware.capAmber
+                context.fill(band, with: .color(on ? pigment : pigment.opacity(0.23)))
+                if paletteWatch.crayon { context.stroke(band, with: .color(CrayonShell.ink.opacity(0.55)), style: StrokeStyle(lineWidth: 1.3, dash: [3, 1, 5])) }
             }
-            let font = PrecisionHUD.digits(size.height >= 20 ? 12 : 10, .semibold)
+            let font = paletteWatch.crayon ? CrayonShell.lettering(size.height >= 20 ? 12 : 10) : PrecisionHUD.digits(size.height >= 20 ? 12 : 10, .semibold)
             // Numbered divisions use the same beat origin as the clips; no shifted labels.
             var divisions = Path()
             let bars = map.width(beatsPerBar) >= 6 ? map.lines(step: beatsPerBar, width: size.width) : numbered

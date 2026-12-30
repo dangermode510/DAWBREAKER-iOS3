@@ -127,7 +127,9 @@ struct ShellBackdrop: View {
     var body: some View {
         let p = paletteWatch
         Group {
-            if custom && !p.solidGlass {
+            if p.crayon {
+                CrayonPlate(shape: Rectangle(), fill: p.canvas, rim: false, strong: p.strongEdges)
+            } else if custom && !p.solidGlass {
                 let light = p.isLight
                 Color(hue: hue, saturation: light ? 0.24 : 0.42, brightness: light ? 0.86 : 0.23)
                     .overlay { Rectangle().fill(p.canvas.opacity(p.spatial ? SpatialLook.veilOpacity(p) : 0.2)) }
@@ -159,7 +161,9 @@ struct SmokedGlassSurface<S: Shape>: View {
 
     var body: some View {
         Group {
-            if palette.spatial && !palette.solidGlass {
+            if palette.crayon {
+                CrayonPlate(shape: shape, fill: pigment ?? palette.popover, strong: palette.strongEdges)
+            } else if palette.spatial && !palette.solidGlass {
                 ZStack {
                     if blursBackdrop { shape.fill(.thinMaterial) }
                     if let pigment { shape.fill(pigment.opacity(cover)) }
@@ -183,7 +187,9 @@ private struct WindowBodyFill: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
-        if paletteWatch.spatial {
+        if paletteWatch.crayon {
+            CrayonPlate(shape: shape, fill: paletteWatch.popover, strong: paletteWatch.strongEdges)
+        } else if paletteWatch.spatial {
             SmokedGlassSurface(shape: shape, palette: paletteWatch, cover: SpatialLook.windowOpacity(paletteWatch))
         } else {
             shape.fill(paletteWatch.popover)
@@ -202,7 +208,7 @@ private struct WindowShadeFill: View {
         let p = paletteWatch
         // The Spatial body already owns its single material and has no cast depth.
         // Precision Dark retains the original shape-layer fill and cached shadow.
-        if p.spatial {
+        if p.spatial || p.crayon {
             Color.clear
         } else {
             WindowShadeLayer(fill: UIColor(p.popover), corner: corner,
@@ -374,7 +380,7 @@ extension View {
     /// Apply the same native popover backing to shell-owned menus only in Spatial.
     /// Precision Dark keeps its original system presentation and painted content.
     @ViewBuilder func smokedPopover(_ palette: ColorPalette) -> some View {
-        if palette.spatial { menuGlass() } else { self }
+        if palette.spatial || palette.crayon { menuGlass() } else { self }
     }
 
     /// Glass rows for a `List` inside a frosted menu (apply to its sections).

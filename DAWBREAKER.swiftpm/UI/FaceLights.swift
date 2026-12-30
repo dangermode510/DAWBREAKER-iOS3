@@ -29,9 +29,10 @@ extension ApprovedFaces {
     /// The colour a printed lamp or lit key shows, from the brightest quarter of its pixels
     /// (normalised to full brightness). nil when the art there is grey (an unlit key).
     static func lampTint(image: UIImage, key: String, rect: CGRect) -> LampTint? {
-        if let t = tintCache[key] { return t.tint }
+        let cacheKey = ShellTheme.isCrayon ? key + "#crayon" : key
+        if let t = tintCache[cacheKey] { return t.tint }
         let t = sampleTint(image: image, rect: rect)
-        tintCache[key] = CachedTint(tint: t)
+        tintCache[cacheKey] = CachedTint(tint: t)
         return t
     }
     private struct CachedTint { let tint: LampTint? }

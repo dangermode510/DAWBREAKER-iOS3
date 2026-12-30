@@ -145,9 +145,10 @@ private struct OpticalFaceRoot: View {
 
 /// A face picture at its box on the plate, decoded once (ApprovedFaces' cache).
 private struct OpticalImage: View {
+    @PaletteWatch() private var palette: ColorPalette
     let name: String
     var body: some View {
-        if let ui = ApprovedFaces.image(name) {
+        if let ui = palette.crayon ? ApprovedFaces.illustratedImage(name) : ApprovedFaces.image(name) {
             Image(uiImage: ui).resizable().interpolation(.high)
         } else {
             Color.clear
