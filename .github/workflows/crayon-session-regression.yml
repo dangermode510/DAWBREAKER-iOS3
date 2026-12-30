@@ -1,0 +1,58 @@
+name: Crayon Session theme regression
+on:
+  push:
+    branches: [feature/crayon-session]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'DAWBREAKER.swiftpm/UI/Crayon*.swift'
+      - 'DAWBREAKER.swiftpm/UI/ShellTheme.swift'
+      - 'DAWBREAKER.swiftpm/UI/Palette.swift'
+      - 'DAWBREAKER.swiftpm/Model/CrayonThemeAccess.swift'
+      - 'DAWBREAKER.swiftpm/Model/NativeFace*.swift'
+      - 'DAWBREAKER.swiftpm/Graphics/DrawShaders.metal'
+      - 'DAWBREAKER.swiftpm/Resources/PluginFaces/dbface_host.js'
+      - 'DAWBREAKER.swiftpm/Resources/CrayonFaces/**'
+      - 'tools/crayon*/**'
+      - 'tools/theme/**'
+      - '.github/workflows/crayon-session-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shell:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD 'HEAD^{tree}' && swiftc --version
+      - run: sh tools/crayonaccess/check.sh
+      - run: sh tools/theme/check.sh
+      - run: sh tools/librarylayout/check.sh
+      - run: sh tools/projectsflat/check.sh
+      - run: sh tools/cycle/check.sh
+      - run: sh tools/beatseq/check.sh
+      - run: sh tools/waveform/check.sh
+      - run: sh tools/uicalls/check.sh
+  faces:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: |
+          swiftc -O DAWBREAKER.swiftpm/Model/CrayonFacePigment.swift tools/crayonface/main.swift -o "$RUNNER_TEMP/crayon-pigment"
+          "$RUNNER_TEMP/crayon-pigment"
+      - run: node --check DAWBREAKER.swiftpm/Resources/PluginFaces/dbface_host.js
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/dbface-test" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/dbface-test/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m venv "$RUNNER_TEMP/dbface-python"
+          "$RUNNER_TEMP/dbface-python/bin/python" -m pip install numpy==2.2.6 Pillow==11.2.1
+          export NODE_PATH="$RUNNER_TEMP/dbface-test/node_modules"
+          export PATH="$RUNNER_TEMP/dbface-python/bin:$PATH"
+          node tools/pluginfaces/crayon.js
+          PLUGINFACES_PIXELS=1 bash tools/pluginfaces/check.sh
