@@ -1,0 +1,24 @@
+name: Audio patch default and persistence regression
+on:
+  push:
+    branches: [feature/audio-patch-default]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audio-patches:
+    if: github.event_name != 'pull_request' || github.head_ref == 'feature/audio-patch-default'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD 'HEAD^{tree}'
+      - run: sh tools/audiotrack/patches.sh
+      - run: sh tools/audiotrack/check.sh
+      - run: PL_FOCUSED=1 sh tools/pitchline/check.sh
+      - run: sh tools/uicalls/check.sh
