@@ -1,0 +1,21 @@
+name: Live audio route regression
+on:
+  push:
+    paths: ['DAWBREAKER.swiftpm/Engine/AudioEngine.swift', 'DAWBREAKER.swiftpm/Engine/AudioInput.swift', 'DAWBREAKER.swiftpm/Engine/DeviceRoute.swift', 'DAWBREAKER.swiftpm/Native/LiveInputRate.*', 'tools/liveroute/**', '.github/workflows/live-audio-route-regression.yml']
+  pull_request:
+    paths: ['DAWBREAKER.swiftpm/Engine/AudioEngine.swift', 'DAWBREAKER.swiftpm/Engine/AudioInput.swift', 'DAWBREAKER.swiftpm/Engine/DeviceRoute.swift', 'DAWBREAKER.swiftpm/Native/LiveInputRate.*', 'tools/liveroute/**', '.github/workflows/live-audio-route-regression.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live-route:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: sh tools/liveroute/check.sh
+      - run: sh tools/devices/check.sh
+      - run: sh tools/monitor/check.sh
+      - run: swiftc -frontend -parse DAWBREAKER.swiftpm/Engine/AudioEngine.swift DAWBREAKER.swiftpm/Engine/AudioInput.swift DAWBREAKER.swiftpm/Engine/Flashback.swift DAWBREAKER.swiftpm/Engine/Telemetry.swift DAWBREAKER.swiftpm/Model/Session+Settings.swift DAWBREAKER.swiftpm/UI/SettingsAppPanes.swift

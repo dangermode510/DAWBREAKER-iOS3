@@ -156,6 +156,19 @@ final class FlashbackAudioRing {
         lock.withLock { left = l; right = r; capacity = frames }
     }
 
+    /// Explicit project sample-rate change only. Old history is a different time unit; discard
+    /// it rather than mislabelling its samples. Hardware route changes never call this.
+    func resetForRate(frames: Int) {
+        guard frames > 0 else { return }
+        lock.withLock {
+            left?.deallocate(); right?.deallocate()
+            let l = UnsafeMutablePointer<Float>.allocate(capacity: frames); l.initialize(repeating: 0, count: frames)
+            let r = UnsafeMutablePointer<Float>.allocate(capacity: frames); r.initialize(repeating: 0, count: frames)
+            left = l; right = r; capacity = frames
+            written = 0; segmentsWritten = 0; capturedThrough = 0; loudThrough = 0; broken = true
+        }
+    }
+
     deinit { left?.deallocate(); right?.deallocate() }
 
     /// Audio thread. The next push starts a new stretch (input skipped: a take recorded it).

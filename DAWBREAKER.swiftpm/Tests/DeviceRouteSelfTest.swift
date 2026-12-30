@@ -28,6 +28,13 @@ enum DeviceRouteSelfTest {
         check(DeviceRoute.usableRate(8000) == 8000 && DeviceRoute.usableRate(768_000) == 768_000 && DeviceRoute.usableRate(1_000_000) == nil,
               "R DEVICES: 8 kHz headset dongles to 768 kHz DACs are usable, nothing beyond")
 
+        check(DeviceRoute.inputConversionDelay(inputRate: 48000, projectRate: 48000) == 0,
+              "R DEVICES: matching hardware/project clocks bypass input conversion")
+        check(abs(DeviceRoute.inputConversionDelay(inputRate: 16000, projectRate: 48000) - 23.5/16000) < 1e-9,
+              "R DEVICES: Bluetooth input SRC contributes its actual causal delay")
+        check(abs(DeviceRoute.inputConversionDelay(inputRate: 96000, projectRate: 48000) - 47.5/96000) < 1e-9,
+              "R DEVICES: downsample filter delay follows input time, not output frame label")
+
         // Outputs.
         check(DeviceRoute.outputChannels(hardware: 2, clickPair: 0, immersiveWanted: 2) == 2,
               "R DEVICES: stereo headphones and the iPad speaker render 2 channels")

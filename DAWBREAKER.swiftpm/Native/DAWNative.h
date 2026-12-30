@@ -16,6 +16,7 @@
 #define DAW_NATIVE_H
 
 #include "BassTuner.h"
+#include "LiveInputRate.h"
 
 #ifndef __cplusplus
 #include <stdbool.h>

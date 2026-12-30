@@ -159,6 +159,20 @@ enum MonitorSelfTest {
         } }
         check(kept == 4 && Array(l.prefix(6)) == [2, 3, 4, 5, 0, 0] && Array(r.prefix(6)) == [-2, -3, -4, -5, 0, 0]
               && wrap.available == 0 && wrap.pushedTotal == 12, "R MONITOR: wrapped stereo copy, trim, overflow and underrun")
+        // Prime only at a discontinuity: a partial block is not discarded while waiting.
+        let prime = InputRing(capacity: 16)
+        sequence.withUnsafeBufferPointer { p in prime.push(p.baseAddress!, p.baseAddress!, count: 4) }
+        let early = l.withUnsafeMutableBufferPointer { x in r.withUnsafeMutableBufferPointer { y in
+            prime.pop(into: x.baseAddress!, y.baseAddress!, count: 4, minimumReady: 8)
+        } }
+        check(early == 0 && prime.available == 4 && l.prefix(4).allSatisfy { $0 == 0 },
+              "R MONITOR: a route primes silently without consuming the first input block")
+        sequence.withUnsafeBufferPointer { p in prime.push(p.baseAddress!, p.baseAddress!, count: 4) }
+        let ready = l.withUnsafeMutableBufferPointer { x in r.withUnsafeMutableBufferPointer { y in
+            prime.pop(into: x.baseAddress!, y.baseAddress!, count: 4, minimumReady: 8)
+        } }
+        check(ready == 4 && prime.available == 4 && Array(l.prefix(4)) == [1,2,3,4],
+              "R MONITOR: a primed input has one full block of real audio left, in order")
         ones.removeAll(); twos.removeAll()
     }
 }

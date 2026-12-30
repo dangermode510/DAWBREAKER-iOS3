@@ -10,7 +10,7 @@ import Foundation
 //
 // AudioEngine never edits its graph inside those notifications. It asks DeviceChangeGate for one
 // pass, waits `settleSeconds`, stops the device, then applies what these rules decide:
-//   - the sample rate only when iOS reports a usable one (else it waits and tries again),
+//   - the fixed project rate is independent of the negotiated device rates, which must be usable,
 //   - the output channel count clamped to what the device has now,
 //   - the input sink kept, made, made again for a new format, or removed while there is no input,
 // and starts the device again. A pass that fails is retried with growing waits.
@@ -23,6 +23,13 @@ enum DeviceRoute {
     static func usableRate(_ reported: Double) -> Double? {
         guard reported.isFinite, reported >= 8000, reported <= 768_000 else { return nil }
         return reported
+    }
+
+    /// Delay of the causal live input SRC (Native/LiveInputRate.cpp). Equal rates bypass it.
+    static func inputConversionDelay(inputRate: Double, projectRate: Double) -> Double {
+        guard let input = usableRate(inputRate), let project = usableRate(projectRate), abs(input - project) > 0.0001 else { return 0 }
+        let taps = min(1024, max(48, 2 * Int(ceil(24 * max(1, input / project)))))
+        return Double(taps - 1) / (2 * input)
     }
 
     /// Output channels the source node renders: the interface's channels when the metronome's
