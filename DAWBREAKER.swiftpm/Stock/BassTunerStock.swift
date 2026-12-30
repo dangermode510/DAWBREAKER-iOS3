@@ -76,6 +76,7 @@ final class BassTunerScan {
 }
 
 struct BassTunerRecord: Codable, Equatable {
+    var sourceID = UUID()
     var sourceName: String
     var before: BassTunerReading
     var after: BassTunerReading?
@@ -123,12 +124,13 @@ final class BassTunerInstance: ObservableObject, StockInstance, StockProjectStat
         let safe = incoming?.valid == true ? incoming : nil
         guard record != safe else { return }
         ticket?.cancel(); ticket = nil; busy = false; liveReading = nil; progress = nil
-        if safe?.sourceName != record?.sourceName || safe?.before != record?.before {
+        if safe?.sourceID != record?.sourceID {
             original = nil; peaks = []; canTune = false
         }
         record = safe
         status = safe == nil ? "DROP A SOUND OR BROWSE FILES" :
-            safe?.after != nil ? "FINAL TUNED RESULT" : "FINAL PITCH • DROP ORIGINAL TO TUNE"
+            safe?.after != nil ? "FINAL TUNED RESULT" :
+                original != nil ? "FINAL PITCH" : "FINAL PITCH • DROP ORIGINAL TO TUNE"
     }
 
     private func publish(_ reading: BassTunerRecord, label: String) {
