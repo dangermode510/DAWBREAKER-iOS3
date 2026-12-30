@@ -36,6 +36,45 @@ struct FaceInk: Hashable {
     }
 }
 
+/// Theme-only pigments for the existing face scene; never touch parameter geometry or DSP.
+enum CrayonFaceInk {
+    static let paper = FaceInk.rgb(250, 236, 211)
+    static let pencil = FaceInk.rgb(66, 40, 72)
+    static let rainbow = [
+        FaceInk.rgb(193, 28, 39), FaceInk.rgb(209, 91, 10),
+        FaceInk.rgb(176, 122, 0), FaceInk.rgb(40, 129, 35),
+        FaceInk.rgb(23, 91, 190), FaceInk.rgb(126, 41, 160)
+    ]
+
+    /// Neutral dark glass becomes paper; neutral outlines and texts become pencil.
+    /// Chromatic signals keep their hue and become rich, legible wax on ivory.
+    static func paint(_ original: FaceInk, stroke: Bool = false, text: Bool = false) -> FaceInk {
+        let hi = max(original.r, original.g, original.b)
+        let lo = min(original.r, original.g, original.b)
+        let light = (original.r + original.g + original.b) / 3
+        let chroma = hi - lo
+        let rgb: FaceInk
+        if chroma < 0.14 || hi < 0.18 {
+            if text { rgb = pencil.mix(FaceInk.rgb(103, 75, 87), 1 - light) }
+            else if stroke { rgb = pencil.mix(paper, max(0, min(0.7, (0.52 - light) * 1.8))) }
+            else if light < 0.25 { rgb = paper.mix(FaceInk.rgb(226, 204, 176), max(0, min(1, light * 3.1))) }
+            else { rgb = paper.mix(pencil, min(0.92, (light - 0.16) * 1.08)) }
+        } else {
+            let strength = (stroke || text) ? 0.81 : 0.90
+            // Preserve even the yellow/orange meter bands; avoid luminous near-white ink.
+            let scale = strength / max(0.25, hi)
+            rgb = FaceInk(max(0.02, (original.r - lo * 0.63) * scale),
+                          max(0.02, (original.g - lo * 0.63) * scale),
+                          max(0.02, (original.b - lo * 0.63) * scale))
+        }
+        return FaceInk(rgb.r, rgb.g, rgb.b, original.a)
+    }
+
+    static func spectrum(_ index: Int, count: Int) -> FaceInk {
+        rainbow[min(rainbow.count - 1, max(0, index * rainbow.count / max(1, count)))]
+    }
+}
+
 /// The faces' own tones: a face is dark glass in every theme (`.pluginFace()` keeps it so).
 enum FaceTone {
     static let base = FaceInk.rgb(31, 35, 38)
@@ -84,6 +123,7 @@ struct FaceText: Equatable {
 /// What a face draws: shapes in painting order, then text over all of them.
 struct FaceScene {
     var shapes = DrawList<FaceInk>()
+    var crayon = false
     var texts: [FaceText] = []
     /// Where the live stereo vectorscope sits (STEREO SPREAD, FINISHER's Imager); nil: none. The
     /// host lays the scope's own view there (UI/StereoFieldScope.swift: Polar Sample, Polar
@@ -130,6 +170,22 @@ struct FaceScene {
         var l = DrawLayer(ink, .stroke(width: width, round: round), clip: clip)
         l.lines = list.filter { $0.count > 1 }
         shapes.add(l)
+    }
+
+    /// Wax columns terminate at the exact measured dB; frequency is the only
+    /// quantity encoded by hue. One stroke layer per octave-band colour.
+    mutating func rainbowSpectrum(_ points: [CGPoint], plot: CGRect, k: CGFloat) {
+        guard points.count > 1, !plot.isEmpty else { return }
+        for colour in CrayonFaceInk.rainbow.indices {
+            let a = points.count * colour / CrayonFaceInk.rainbow.count
+            let b = min(points.count, points.count * (colour + 1) / CrayonFaceInk.rainbow.count + 1)
+            guard b > a else { continue }
+            let row = Array(points[a..<b])
+            let ink = CrayonFaceInk.rainbow[colour]
+            lines(row.map { [$0, CGPoint(x: $0.x, y: plot.maxY)] },
+                  max(0.65, 1.25 * k), ink.alpha(0.56), round: true, clip: plot)
+            line(row, max(0.8, 1.3 * k), ink, round: true, clip: plot)
+        }
     }
 
     mutating func band(_ pts: [DrawStripPoint], _ ink: FaceInk, clip: CGRect? = nil) {
@@ -470,6 +526,7 @@ final class NativeFaceEngine {
     /// The host follows Reduce Transparency and Increase Contrast independently of motion.
     /// Solid paint is still the identical neutral HUD; only backdrop transmission changes.
     var solidHUDGlass = false
+    var crayon = false
     /// The plug-in slot plays (the HUD's ⏻ when the section has no switch of its own).
     var slotOn = true
     /// The loaded preset's name (the suite's preset menu; the host sets it).
@@ -649,6 +706,7 @@ final class NativeFaceEngine {
     func scene(_ size: CGSize, _ p: FaceParams) -> FaceScene {
         if design.suite { return suiteScene(size, p) }
         var s = FaceScene()
+        s.crayon = crayon
         let current = design.hud(hudIndex ?? lastHUD, p)
         footRows = footRowCount(current)
         footOnly = current.controls.isEmpty && footRows > 0
