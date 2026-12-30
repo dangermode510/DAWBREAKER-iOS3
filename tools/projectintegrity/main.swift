@@ -20,6 +20,45 @@ try aliasStore.save(aliasTape)
 check((try? aliasStore.load(aliasStore.url(for:aliasTape)))?.note == "first", "first save through trusted ancestor alias")
 aliasTape.note = "replaced"; try aliasStore.save(aliasTape)
 check((try? Data(contentsOf:pathChild.appendingPathComponent("Alias First Write.dawbreaker"))) == (try? Data(contentsOf:aliasStore.url(for:aliasTape))) && (try? aliasStore.load(aliasStore.url(for:aliasTape)))?.note == "replaced", "replacement through alias stays on same real file")
+// Force different URL spellings rather than relying on Foundation's Linux listing.
+let realAliasTape = pathChild.appendingPathComponent("Alias First Write.dawbreaker")
+check(ProjectStore.sameTapeLocation(aliasStore.url(for: aliasTape), realAliasTape), "same tape across trusted ancestor spelling")
+let aliasOpened = try aliasStore.loadLatest(realAliasTape)
+check(aliasOpened.id == aliasTape.id && aliasOpened.name == aliasTape.name, "alias-open keeps original name and ID")
+let crossAliasLegacy = aliasRoot.appendingPathComponent("Legacy Alias.dawbreaker")
+let physicalLegacy = pathChild.appendingPathComponent("Legacy Alias.dawbreaker")
+try Data(#"{"name":"Legacy Alias","note":"old"}"#.utf8).write(to: crossAliasLegacy)
+var legacyAliasSong = try aliasStore.loadLatest(physicalLegacy)
+let legacyAliasID = legacyAliasSong.id
+check(legacyAliasID == (try aliasStore.load(crossAliasLegacy)).id, "legacy identity uses one managed spelling")
+legacyAliasSong.note = "new edit"
+try aliasStore.save(legacyAliasSong)
+check((try aliasStore.load(physicalLegacy)).id == legacyAliasID, "legacy alias saves back without false ID conflict")
+let hardLink = aliasRoot.appendingPathComponent("Different Name.dawbreaker")
+try fm.linkItem(at: realAliasTape, to: hardLink)
+check(!ProjectStore.sameTapeLocation(realAliasTape, hardLink), "different leaf hard link not a same tape")
+check(refuses { _ = try aliasStore.loadLatest(hardLink) }, "different leaf hard link cannot claim original project ID")
+try fm.removeItem(at: hardLink)
+// Case-insensitive file systems already resolve this name; only case-sensitive
+// systems can actually have two distinct directory entries for the same inode.
+let caseHardLink = aliasRoot.appendingPathComponent("ALIAS FIRST WRITE.dawbreaker")
+if !fm.fileExists(atPath: caseHardLink.path) {
+    try fm.linkItem(at: realAliasTape, to: caseHardLink)
+    check(refuses { _ = try aliasStore.loadLatest(caseHardLink) }, "case-only hard link with two entries cannot claim original")
+    try fm.removeItem(at: caseHardLink)
+}
+let outside = root.appendingPathComponent("OtherLocation", isDirectory: true)
+try fm.createDirectory(at: outside, withIntermediateDirectories: true)
+let outsideHardLink = outside.appendingPathComponent(realAliasTape.lastPathComponent)
+try fm.linkItem(at: realAliasTape, to: outsideHardLink)
+check(!ProjectStore.sameTapeLocation(realAliasTape, outsideHardLink), "same leaf outside parent hard link not same tape")
+check(refuses { _ = try aliasStore.loadLatest(outsideHardLink) }, "outside hard link cannot claim original project ID")
+let symlinkFolder = root.appendingPathComponent("Symlinks", isDirectory: true)
+try fm.createDirectory(at: symlinkFolder, withIntermediateDirectories: true)
+let linked = symlinkFolder.appendingPathComponent(realAliasTape.lastPathComponent)
+try fm.createSymbolicLink(at: linked, withDestinationURL: realAliasTape)
+check(!ProjectStore.sameTapeLocation(realAliasTape, linked), "final symlink never identifies same tape")
+check(ImportLimits.Refused(reason: "ANOTHER PROJECT HAS THAT NAME").localizedDescription == "ANOTHER PROJECT HAS THAT NAME", "real refusal surfaces human-readable reason")
 var a = Project(name:"A",note:"first"); var b = Project(name:"B",note:"other")
 try store.save(a); try store.save(b)
 let au = store.url(for:a), bu = store.url(for:b)
@@ -30,6 +69,16 @@ for bad in ["bad\\name","bad\u{1}name",String(repeating:"😀",count:80),"B","b"
 }
 var collision = a; collision.name = "B"
 check(refuses { try store.save(collision) } && (try? Data(contentsOf:bu)) == oldB, "direct save cannot clobber another ID")
+var safeCopy = collision
+safeCopy.id = UUID()
+safeCopy.name = "Recovery 1230"
+try store.save(safeCopy)
+safeCopy.note = "continued work"
+try store.save(safeCopy)
+let recoveredNote = try store.loadLatest(store.url(for: safeCopy)).note
+let unchangedB = try Data(contentsOf: bu), unchangedA = try Data(contentsOf: au)
+check(recoveredNote == "continued work" && unchangedB == oldB && unchangedA == oldA,
+      "Save As recovery allows repeated saves, preserves original and unrelated tape")
 let new = try store.rename(au,to:"New")
 check(!fm.fileExists(atPath:au.path) && (try? store.load(new))?.name == "New", "rename publishes complete file")
 let cap = try store.rename(new,to:"NEW")

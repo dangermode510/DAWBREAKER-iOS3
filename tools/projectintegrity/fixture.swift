@@ -62,9 +62,18 @@ struct Project: Codable, Equatable {
         note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
     }
 }
-enum ImportLimits {
-    struct Refused: LocalizedError { let reason: String; var errorDescription: String? { reason } }
+#if !canImport(Darwin)
+extension ImportLimits {
+    // Linux has no iCloud resource keys. Production URL overload runs on Darwin;
+    // the lifted store uses the actual pure refusal rule for local file bytes.
+    static func refusal(_ url: URL, kind: Kind, checkExtension: Bool = true) -> String? {
+        let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        if values?.isRegularFile == false { return "A SONG MUST BE A REGULAR FILE" }
+        return refusal(name: url.lastPathComponent, bytes: values?.fileSize.map(Int64.init),
+                       kind: kind, checkExtension: checkExtension)
+    }
 }
+#endif
 final class ProjectStore {
     let documents: URL
     let autosaveFolder: URL
@@ -78,10 +87,5 @@ final class ProjectStore {
         try! FileManager.default.createDirectory(at: autosaveFolder, withIntermediateDirectories: true)
         recoverInterruptedRenames()
     }
-    func load(_ url: URL) throws -> Project {
-        let data = try Data(contentsOf: url)
-        var p = try JSONDecoder().decode(Project.self, from: data)
-        p.id = try Self.diskIdentity(data, at: url)
-        return p
-    }
+    static func migrate(_ project: Project) throws -> Project { project }
     func backUp(_ url: URL, id: UUID) {}
