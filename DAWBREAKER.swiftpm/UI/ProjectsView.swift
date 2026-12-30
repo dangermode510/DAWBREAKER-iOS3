@@ -88,6 +88,15 @@ struct ProjectsView: View {
     private static let deleteKeyWidth: CGFloat = 104
     private static let fullSwipe: CGFloat = 220
     @State private var showImporter = false
+    @State private var interchangeTicket: LoadTicket?
+    @State private var preparedImport: ProjectInterchangeImport.Prepared?
+    @State private var showImportReport = false
+    @State private var importError: String?
+    @State private var committingImport = false
+    private var importTypes: [UTType] {
+        [.json, .folder, .zip, .midi, UTType(filenameExtension: "dawbreaker") ?? .json] +
+            ProjectInterchangeImport.selectableExtensions.sorted().compactMap { UTType(filenameExtension: $0) }
+    }
     @State private var dubbedFile: DubbedFile? = nil
 
     private var shown: [ProjectSummary] {
@@ -146,25 +155,129 @@ struct ProjectsView: View {
             }
             Button("Cancel", role: .cancel) { deleteTarget = nil; closeSwipe() }
         } message: { Text(deleteMessage) }
-        .fileImporter(isPresented: $showImporter, allowedContentTypes: [UTType(filenameExtension: "dawbreaker") ?? .json, .json, .folder]) { result in
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: importTypes) { result in
             switch result {
-            case .success(let url):
-                // Brought down from iCloud off the main thread first (Model/FileLoading.swift).
-                FileLoading.whenLocal([url], bookmark: nil) { ready in
-                    guard let url = ready.first else { return }
-                    do {
-                        let imported = try session.store.importProject(from: url)
-                        reload(); load(imported)
-                    } catch let refused as ImportLimits.Refused {
-                        session.flash(refused.reason)
-                    } catch {
-                        session.flash("COULDN'T READ \(url.lastPathComponent.uppercased())")
-                    }
-                }
+            case .success(let url): prepareProjectImport(url)
             case .failure: session.flash("IMPORT CANCELLED")
             }
         }
+        .sheet(isPresented: $showImportReport, onDismiss: {
+            preparedImport?.discard(); preparedImport = nil
+        }) {
+            if let prepared = preparedImport {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Import Project").font(.title2.weight(.semibold)).foregroundStyle(DeckLook.text)
+                    Text("Review compatibility before creating a new tape. The source project will not be changed.")
+                        .font(.subheadline).foregroundStyle(DeckLook.text)
+                    ScrollView {
+                        Text(prepared.summary).font(.body).foregroundStyle(DeckLook.text)
+                            .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                    }
+                    HStack {
+                        Button { showImportReport = false } label: { DeckKeyFace { Text("Cancel") } }
+                        Spacer()
+                        Button {
+                            // Transfer ownership of staged media to the committing worker
+                            // before dismissing the report, whose cancel path deletes it.
+                            preparedImport = nil
+                            showImportReport = false
+                            commitPreparedImport(prepared)
+                        } label: { DeckKeyFace(lit: true) { Text("Create Imported Tape") } }
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(24)
+                .background(DeckLook.panel)
+                .presentationDetents([.medium, .large])
+            }
+        }
+        .alert("Project import", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
+            Button("OK", role: .cancel) { importError = nil }
+        } message: { Text(importError ?? "") }
+        .overlay {
+            if let ticket = interchangeTicket {
+                ZStack {
+                    DeckLook.modalScrim.ignoresSafeArea()
+                    VStack(spacing: 14) {
+                        ProgressView().tint(DeckLook.accent)
+                        Text("Importing project…").foregroundStyle(DeckLook.text).font(.headline)
+                        if !committingImport && !ticket.isCancelled {
+                            Button {
+                                ticket.cancel(); interchangeTicket = nil
+                                session.flash("IMPORT CANCELLED")
+                            } label: { DeckKeyFace { Text("Cancel") } }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(24)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(DeckLook.panel))
+                }
+            }
+        }
+        .onDisappear {
+            interchangeTicket?.cancel(); interchangeTicket = nil
+            preparedImport?.discard(); preparedImport = nil
+        }
         .sheet(item: $dubbedFile) { f in DubShareSheet(items: [f.url]) }
+    }
+
+    private func prepareProjectImport(_ url: URL) {
+        let ticket = LoadTicket()
+        interchangeTicket?.cancel(); interchangeTicket = ticket
+        let store = session.store
+        FileLoading.queue.async {
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            let result: Result<ProjectInterchangeImport.Prepared?, Error>
+            do {
+                guard FileLoading.makeLocal(url, ticket: ticket) == .local else {
+                    throw InterchangeFailure.invalid("Could not open the selected file.")
+                }
+                if ProjectInterchangeImport.isNative(url) { result = .success(nil) }
+                else { result = .success(try ProjectInterchangeImport.prepare(url, store: store, ticket: ticket)) }
+            } catch { result = .failure(error) }
+            DispatchQueue.main.async {
+                guard interchangeTicket === ticket, !ticket.isCancelled else {
+                    if case .success(let prepared) = result { prepared?.discard() }
+                    return
+                }
+                interchangeTicket = nil
+                switch result {
+                case .success(let prepared?):
+                    preparedImport = prepared; showImportReport = true
+                case .success(nil):
+                    // The existing native import path is unchanged, including its original
+                    // security and package checks. A native project is never reinterpreted.
+                    do { let imported = try store.importProject(from: url); reload(); load(imported) }
+                    catch let error as ImportLimits.Refused { importError = error.reason }
+                    catch { importError = error.localizedDescription }
+                case .failure(let error): importError = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func commitPreparedImport(_ prepared: ProjectInterchangeImport.Prepared) {
+        let ticket = LoadTicket()
+        committingImport = true; interchangeTicket = ticket
+        let store = session.store
+        FileLoading.queue.async {
+            let result = Result { try store.importProject(from: prepared.directory, requireAllPackageMedia: true) }
+            prepared.discard()
+            DispatchQueue.main.async {
+                committingImport = false
+                guard interchangeTicket === ticket else { return }
+                interchangeTicket = nil
+                switch result {
+                case .success(let url):
+                    query = ""; reload(); load(url); revealURL = url
+                    session.flash("PROJECT IMPORTED — OPEN TAPE WHEN READY")
+                case .failure(let error):
+                    if let refused = error as? ImportLimits.Refused { importError = refused.reason }
+                    else { importError = error.localizedDescription }
+                }
+            }
+        }
     }
 
     // MARK: Tapes
