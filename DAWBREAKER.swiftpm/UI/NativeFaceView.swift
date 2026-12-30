@@ -183,6 +183,8 @@ struct NativeFaceRepresentable: UIViewRepresentable {
     // PRISM's footer observes only logical band selection, never spectrum movement.
     var onHUDChange: ((Int?) -> Void)? = nil
     var suspended = false
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     func makeUIView(context: Context) -> NativeFaceHostView {
         let source = make()
@@ -190,6 +192,7 @@ struct NativeFaceRepresentable: UIViewRepresentable {
         let view = NativeFaceHostView(source: source, design: design, session: session)
         view.mover = mover
         view.onHUDChange = onHUDChange
+        view.setHUDSolid(reduceTransparency || contrast == .increased)
         view.setFaceSuspended(suspended)
         return view
     }
@@ -197,6 +200,7 @@ struct NativeFaceRepresentable: UIViewRepresentable {
         view.mover = mover
         view.onHUDChange = onHUDChange
         view.setFaceSuspended(suspended)
+        view.setHUDSolid(reduceTransparency || contrast == .increased)
     }
     static func dismantleUIView(_ view: NativeFaceHostView, coordinator: Void) { view.stop() }
 }
@@ -334,6 +338,15 @@ final class NativeFaceHostView: UIView, UIGestureRecognizerDelegate {
         if suspended { apply(engine.cancel()) }
         else { dirty = true; wake(); redraw() }
     }
+    /// Accessibility changes only paint, never geometry or the chosen HUD.
+    func setHUDSolid(_ solid: Bool) {
+        guard engine.solidHUDGlass != solid else { return }
+        engine.solidHUDGlass = solid
+        dirty = true
+        wake()
+        redraw()
+    }
+
     private var accessElements: [String: NativeFaceAccessElement] = [:]
 
     /// Queried by UIKit, not by the display link. Reuse element identity and expose real menu

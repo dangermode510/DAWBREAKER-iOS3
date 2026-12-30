@@ -501,7 +501,6 @@ private struct SpacesFaceplate: View {
 /// header, BRIGHTNESS above 10 kHz as a flat ring (drag up or across; double tap for 0 dB), and the
 /// Correction and Auto bypass switches. Correction opens the listening-device settings under the scene.
 private struct SpacesHUD: View {
-    @PaletteWatch() private var palette: ColorPalette
     let room: SpacesRoom
     let accent: Color
     let enabled: Bool
@@ -569,9 +568,7 @@ private struct SpacesHUD: View {
         .frame(idealWidth: 640, maxWidth: 640)
         .padding(.horizontal, 8)
         .foregroundStyle(Hardware.textPrimary)
-        .background(RoundedRectangle(cornerRadius: 14).fill(palette.panel.opacity(0.96)))
-        .background(RoundedRectangle(cornerRadius: 14).fill(accent.opacity(0.10)))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+        .modifier(FaceHUDGlass())
     }
 }
 

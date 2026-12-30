@@ -155,6 +155,9 @@ struct PluginWindowView: View {
             PluginPowerKey(instanceID: instanceID, tint: kind.tint, height: Self.keyHeight)
             PluginCompareKey(instanceID: instanceID, tint: kind.tint, height: Self.keyHeight)
         }
+        if session.hasSidechainBarKey(instanceID) {
+            PluginSidechainKey(instanceID: instanceID, compact: false)
+        }
         if session.hasNotesBarKey(instanceID) {
             let notes = session.showsTuneNotes(instanceID)
             Button { session.toggleTuneNotes(instanceID) } label: {
@@ -381,5 +384,105 @@ private struct AUViewControllerHost: UIViewControllerRepresentable, Equatable {
             child.view.removeFromSuperview()
             child.removeFromParent()
         }
+    }
+}
+
+
+// MARK: - Host sidechain routing (shared by floating and full-screen plug-in headers)
+// The face's existing detector/carrier/trigger controls remain where the musician knows them.
+struct PluginSidechainKey: View {
+    @EnvironmentObject private var session: Session
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let instanceID: UUID
+    let compact: Bool
+
+    var body: some View {
+        let picked = session.sidechainSource(instance: instanceID)
+        let input = session.sidechainInput(instance: instanceID)
+        let choices = session.sidechainChoices(instance: instanceID)
+        let sourceName = input?.title ?? choices.first { $0.id == picked }?.name ?? "None"
+        Menu {
+            Button { session.setSidechainSource(instance: instanceID, nil) } label: {
+                option("None", selected: input == nil && picked == nil)
+            }
+            Section("Input") {
+                ForEach(InputChannels.allCases, id: \.self) { channel in
+                    Button { session.setSidechainInput(instance: instanceID, channel) } label: {
+                        option(channel.title, selected: input == channel)
+                    }
+                }
+            }
+            sourceGroup("Audio tracks", choices.filter { $0.kind == .audio }, picked)
+            sourceGroup("Instrument tracks", choices.filter { $0.kind == .midi }, picked)
+            sourceGroup("Buses / summing stacks", choices.filter { $0.kind == .bus }, picked)
+            if let kit = session.engine.stockInstance(for: instanceID) as? KitInstance,
+               kit.definition.lookup("studio.gate.response") != nil {
+                Section("Detector response") {
+                    setting(kit, "studio.gate.response", "Response")
+                    setting(kit, "studio.gate.ratio", "Expansion ratio")
+                }
+            }
+            if let kit = session.engine.stockInstance(for: instanceID) as? KitInstance,
+               kit.definition.lookup("det.keythreshold") != nil {
+                setting(kit, "det.keythreshold", "Retrigger threshold")
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.triangle.branch")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(picked != nil || input != nil ? Hardware.accent : paletteWatch.textPrimary)
+                if !compact {
+                    Text("SIDE CHAIN")
+                        .font(.system(size: 10, weight: .bold))
+                    Text(sourceName)
+                        .font(.system(size: 10))
+                        .lineLimit(1)
+                        .frame(maxWidth: 74)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                }
+            }
+            .foregroundStyle(paletteWatch.textPrimary)
+            .padding(.horizontal, compact ? 8 : 6)
+            .frame(minWidth: 32, minHeight: 24)
+            .background(PaletteRaised(corner: 5))
+            .contentShape(Rectangle().inset(by: -4))
+        }
+        .buttonStyle(.plain)
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityLabel("Side Chain")
+        .accessibilityValue(sourceName)
+    }
+
+    @ViewBuilder private func sourceGroup(_ title: String, _ tracks: [Track], _ picked: UUID?) -> some View {
+        if !tracks.isEmpty {
+            Section(title) {
+                ForEach(Array(tracks.enumerated()), id: \.element.id) { item in
+                    let track = item.element
+                    let duplicate = tracks.filter { $0.name == track.name }.count > 1
+                    let title = duplicate ? "\(track.name) (\(item.offset + 1))" : track.name
+                    Button { session.setSidechainSource(instance: instanceID, track.id) } label: {
+                        option(title, selected: picked == track.id)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func setting(_ kit: KitInstance, _ id: String, _ title: String) -> some View {
+        if let spec = kit.definition.spec(id) {
+            Menu(title) {
+                ForEach(spec.stepNames.indices, id: \.self) { index in
+                    Button { session.setPluginControl(instanceID, spec.id, Double(index)) } label: {
+                        option(spec.stepNames[index], selected: Int(kit.model.value(id).rounded()) == index)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func option(_ title: String, selected: Bool) -> some View {
+        if selected { Label(title, systemImage: "checkmark") }
+        else { Text(title) }
     }
 }

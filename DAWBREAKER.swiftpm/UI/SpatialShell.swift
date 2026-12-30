@@ -153,16 +153,21 @@ struct SmokedGlassSurface<S: Shape>: View {
     let palette: ColorPalette
     let cover: Double
     var blursBackdrop = true
+    /// The HUD is neutral even when the face has a colored accent or palette.
+    /// All existing shell call sites keep their palette popover pigment.
+    var pigment: Color? = nil
 
     var body: some View {
         Group {
             if palette.spatial && !palette.solidGlass {
                 ZStack {
                     if blursBackdrop { shape.fill(.thinMaterial) }
-                    shape.fill(palette.popover.opacity(cover))
+                    if let pigment { shape.fill(pigment.opacity(cover)) }
+                    else { shape.fill(palette.popover.opacity(cover)) }
                 }
             } else {
-                shape.fill(palette.popover)
+                if let pigment { shape.fill(pigment) }
+                else { shape.fill(palette.popover) }
             }
         }
         .allowsHitTesting(false)
