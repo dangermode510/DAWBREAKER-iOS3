@@ -37,7 +37,7 @@ struct CommandPaletteView: View {
             .map { row in Entry(title: row.name, keys: row.keyLabel, group: row.group.rawValue) { CommandPaletteRunner.shared.run?(row.name) } }
         let s = session
         let project: [(String, () -> Void)] = [
-            ("Save", { s.save(); s.flash("SAVED") }),
+            ("Save", { if s.save(offerCopyOnRefusal: true) { s.flash("SAVED") } }),
             ("Save As…", { s.savingProjectAs = true }),
             ("Save as Template…", { s.templateWindowOpen = true }),
             ("Rename…", { s.renamingProject = true }),
