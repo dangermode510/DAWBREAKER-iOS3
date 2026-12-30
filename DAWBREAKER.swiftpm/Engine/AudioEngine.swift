@@ -1544,6 +1544,9 @@ final class AudioEngine {
                 guard let src = slot.sidechainSource, src != c.id, keyIndex[src] != nil, taps[src] == nil else { continue }
                 taps[src] = (rebuildingAll ? nil : sidechainTaps[src]) ?? SidechainTap(maximumFrames: maxFrames)
             }
+            if let src = c.instrument?.sidechainSource, src != c.id, keyIndex[src] != nil, taps[src] == nil {
+                taps[src] = (rebuildingAll ? nil : sidechainTaps[src]) ?? SidechainTap(maximumFrames: maxFrames)
+            }
             // Modulation's SIDECHAIN sources key the same way (Engine/ModulationPlan.swift).
             for src in c.modulation.keySources where src != c.id && keyIndex[src] != nil && taps[src] == nil {
                 taps[src] = (rebuildingAll ? nil : sidechainTaps[src]) ?? SidechainTap(maximumFrames: maxFrames)
@@ -2080,6 +2083,13 @@ final class AudioEngine {
             }
             entry.keyTap = taps[track.id]
             entry.keyFeeds = keyFeeds
+            if instrumentOn, let instrument, instrument.acceptsExternalInstrumentKey, let inst = track.instrument {
+                if let src = inst.sidechainSource, let tap = taps[src], src != track.id {
+                    entry.instrumentKey = SidechainFeed(receiver: instrument, tap: tap, sourceIndex: keyIndex[src] ?? -1)
+                } else if let input = inst.sidechainInput {
+                    entry.instrumentKey = SidechainFeed(receiver: instrument, tap: inputKeyTap, sourceIndex: -1, inputSide: input.rawValue)
+                }
+            }
             entry.modKeySources = track.modulation.keySources.compactMap { $0 == track.id ? nil : keyIndex[$0] }
             entry.musicEffects = newSlots.compactMap { slot -> AUv3Unit? in
                 guard let slot, !slot.appliedBypass,
@@ -2202,7 +2212,19 @@ final class AudioEngine {
         // key from a track meets the audio it ducks or shapes on the same sample.
         var keyLines: [String: SidechainKeyLine] = [:]
         func timeKeys(_ e: inout ChannelEntry, receiver: Int, id: UUID) {
-            guard delayCompensation, !e.keyFeeds.isEmpty else { return }
+            guard delayCompensation else { return }
+            if let feed = e.instrumentKey, feed.inputSide < 0, feed.sourceIndex >= 0,
+               DelayCompensation.keyInSameBlock(source: feed.sourceIndex, receiver: receiver, trackCount: nt,
+                                                order: routing.order, mains: routing.mains) {
+                let wait = DelayCompensation.keyDelay(plan, source: feed.sourceIndex, receiver: receiver, rack: ownLatency, before: 0)
+                if wait > 0 {
+                    let key = id.uuidString + ".instrumentKey"
+                    let kept = rebuildingAll ? nil : self.keyLines[key].flatMap { $0.delay == wait ? $0 : nil }
+                    let line = kept ?? SidechainKeyLine(delay: wait, maximumFrames: maxFrames)
+                    keyLines[key] = line
+                    e.instrumentKey?.line = line
+                }
+            }
             for i in e.keyFeeds.indices {
                 guard let feed = e.keyFeeds[i], feed.inputSide < 0, feed.sourceIndex >= 0,
                       DelayCompensation.keyInSameBlock(source: feed.sourceIndex, receiver: receiver, trackCount: nt,

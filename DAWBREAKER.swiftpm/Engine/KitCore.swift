@@ -484,8 +484,11 @@ struct KitTravel {
 /// A kit effect that takes a sidechain key (WIRETAP's carrier). The processor hands it the key
 /// for each slice it processes (offset with the slice), right before `process`; nil = no key.
 protocol KitSidechainDSP: AnyObject {
+    var acceptsSidechain: Bool { get }
     func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int)
 }
+
+extension KitSidechainDSP { var acceptsSidechain: Bool { true } }
 
 /// A kit effect that listens to the track's notes (PULSE's MIDI trigger). The processor hands it
 /// each note-on of the block, at its place in the slice about to be processed, before `process`.
@@ -526,6 +529,7 @@ final class KitEffectProcessor: AudioProcessor, SidechainReceiver, NoteListening
     }
     deinit { notes.deallocate() }
 
+    var acceptsSidechain: Bool { keyed?.acceptsSidechain == true }
     var listensToNotes: Bool { noteTarget != nil }
 
     /// Audio thread, before `process`: a note-on of the coming block (the engine's MIDI out).
@@ -553,8 +557,9 @@ final class KitEffectProcessor: AudioProcessor, SidechainReceiver, NoteListening
     /// The key from `offset` on, for the slice about to be processed.
     @inline(__always) private func feedKey(_ offset: Int) {
         guard let keyed else { return }
-        if let l = keyL, let r = keyR, offset < keyFrames {
-            keyed.setSidechain(left: l + offset, right: r + offset, frames: keyFrames - offset)
+        if let l = keyL, let r = keyR {
+            let at = min(offset, keyFrames)
+            keyed.setSidechain(left: l + at, right: r + at, frames: keyFrames - at)
         } else {
             keyed.setSidechain(left: nil, right: nil, frames: 0)
         }

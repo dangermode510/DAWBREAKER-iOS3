@@ -73,6 +73,11 @@ final class SidechainKeyLine {
         fed = true
         lastSerial = serial
         let c = min(n, left.capacity), size = ringL.capacity
+        if delay == 0 {
+            left.pointer.update(from: l, count: c); right.pointer.update(from: r, count: c)
+            frames = c
+            return c
+        }
         let ol = left.pointer, or = right.pointer, rl = ringL.pointer, rr = ringR.pointer
         var w = write
         for i in 0..<c {
