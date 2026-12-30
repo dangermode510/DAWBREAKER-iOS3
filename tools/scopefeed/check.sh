@@ -10,10 +10,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 app="$here/../../DAWBREAKER.swiftpm"
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
-# The dspsession build, with its one-protocol excerpt of KitCore.swift left out (the whole file joins).
-sed -e 's#awk ./^protocol StockMultiOutput/,/^}/. "$A/Engine/KitCore.swift"; ##' \
-    -e "s#^here=.*#here=\"$here/../dspsession\"#" "$here/../dspsession/check.sh" > "$W/build.sh"
-grep -q 'protocol StockMultiOutput' "$W/build.sh" && { echo "FAIL: the dspsession recipe changed; update tools/scopefeed/check.sh"; exit 1; }
+# The common DSP session recipe now includes all Kit sources for SlotNode/PitchLine support.
 awk '/^final class StudioFXBridge/,/^}/' "$app/Stock/Kit/StudioFXSuite.swift" > "$W/bridge.swift"
-MAIN="$here/main.swift" EXTRA="$W/bridge.swift $app/Engine/KitCore.swift $app/Engine/KitDSP.swift $app/Engine/StereoFieldTap.swift $(ls "$app"/Engine/Kit/*.swift | tr '\n' ' ')" \
-  sh "$W/build.sh"
+MAIN="$here/main.swift" EXTRA="$W/bridge.swift $app/Engine/StereoFieldTap.swift" \
+  sh "$here/../dspsession/check.sh"
