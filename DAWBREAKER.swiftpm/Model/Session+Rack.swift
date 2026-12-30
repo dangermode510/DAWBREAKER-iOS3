@@ -271,25 +271,43 @@ extension Session {
 
     // MARK: Sidechain (Engine/Sidechain.swift)
 
+    /// Header selectors appear only for a processor that consumes a real external signal.
+    /// Stock effects and module wrappers can explicitly decline; AUv3s must have negotiated a
+    /// second audio input, not merely announce themselves as an audio effect.
+    func hasSidechainBarKey(_ instance: UUID) -> Bool {
+        if project.allChannels.contains(where: { $0.instrument?.instanceID == instance }) {
+            return engine.unit(for: instance)?.acceptsExternalInstrumentKey == true
+        }
+        guard project.allChannels.contains(where: { $0.rack.slot(withInstance: instance) != nil }) else { return false }
+        if let unit = engine.unit(for: instance) { return unit.acceptsExternalEffectKey }
+        if let p = engine.stockInstance(for: instance)?.audioProcessor as? SidechainReceiver { return p.acceptsSidechain }
+        return (engine.moduleNode(instance)?.processor as? SidechainReceiver)?.acceptsSidechain == true
+    }
+
     /// The channel a slot keys from (nil = none, or a source that no longer exists).
     func sidechainSource(instance: UUID) -> UUID? {
-        guard let src = project.allChannels.lazy.compactMap({ $0.rack.slot(withInstance: instance)?.slot.sidechainSource }).first else { return nil }
+        guard let src = project.allChannels.lazy.compactMap({ c in
+            c.instrument?.instanceID == instance ? c.instrument?.sidechainSource : c.rack.slot(withInstance: instance)?.slot.sidechainSource
+        }).first else { return nil }
         return (project.tracks + project.buses).contains { $0.id == src } ? src : nil
     }
 
     /// The tracks and auxes a slot may key from (every one but its own channel).
     func sidechainChoices(instance: UUID) -> [Track] {
-        guard let c = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil }) else { return [] }
-        return (project.tracks + project.buses).filter { $0.id != c.id }
+        guard let c = project.allChannels.first(where: { $0.instrument?.instanceID == instance || $0.rack.slot(withInstance: instance) != nil }) else { return [] }
+        return (project.tracks + project.buses).filter { $0.id != c.id && $0.canHostPlugins }
     }
 
     /// The device input a slot keys from (nil = none, or a channel's key).
     func sidechainInput(instance: UUID) -> InputChannels? {
-        project.allChannels.lazy.compactMap { $0.rack.slot(withInstance: instance)?.slot.sidechainInput }.first
+        project.allChannels.lazy.compactMap { c in
+            c.instrument?.instanceID == instance ? c.instrument?.sidechainInput : c.rack.slot(withInstance: instance)?.slot.sidechainInput
+        }.first
     }
 
     /// Picks the channel a slot keys from (nil = none). One undo step.
     func setSidechainSource(instance: UUID, _ source: UUID?) {
+        guard source == nil || sidechainChoices(instance: instance).contains(where: { $0.id == source }) else { return }
         let name = source.flatMap { id in (project.tracks + project.buses).first { $0.id == id }?.name }
         setSidechain(instance: instance, source: source, input: nil, name: name)
     }
@@ -301,8 +319,20 @@ extension Session {
     }
 
     private func setSidechain(instance: UUID, source: UUID?, input: InputChannels?, name: String?) {
+        if waitsForExport("SIDECHAIN") || frozenRefuses(instance: instance) { return }
+        if let c = project.allChannels.first(where: { $0.instrument?.instanceID == instance }), let inst = c.instrument {
+            guard source != c.id, source != inst.sidechainSource || input != inst.sidechainInput,
+                  hasSidechainBarKey(instance) || (source == nil && input == nil) else { return }
+            edit(name.map { "Sidechain from \($0)" } ?? "Sidechain off") { p in
+                p.update(c.id) { $0.instrument?.sidechainSource = source; $0.instrument?.sidechainInput = input }
+            }
+            showReadout(c.id, "Sidechain", name?.uppercased() ?? "NONE")
+            return
+        }
         guard let c = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil }),
-              let index = c.rack.slot(withInstance: instance)?.index, source != c.id else { return }
+              let found = c.rack.slot(withInstance: instance), source != c.id,
+              found.slot.sidechainSource != source || found.slot.sidechainInput != input else { return }
+        let index = found.index
         edit(name.map { "Sidechain from \($0)" } ?? "Sidechain off") { p in
             p.update(c.id) { $0.rack.slots[index]?.sidechainSource = source; $0.rack.slots[index]?.sidechainInput = input }
         }

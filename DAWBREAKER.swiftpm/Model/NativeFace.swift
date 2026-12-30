@@ -54,6 +54,20 @@ enum FaceTone {
     static let wave = FaceInk.rgb(150, 154, 158)
 }
 
+/// Option 1 — Smoked Glass. A neutral pigment over the work, with an even fine
+/// rim and no accent wash. The SwiftUI HUD uses these same values over thin
+/// material; Metal uses this inexpensive one-pass equivalent instead of making
+/// a second full-size backdrop texture or blurring a changing waveform on the CPU.
+enum HUDSmoke {
+    static let dark = FaceInk.rgb(31, 31, 31)
+    static let light = FaceInk.rgb(237, 237, 237)
+    static let cover: Double = 0.90
+    static let edge = FaceInk.rgb(255, 255, 255, 0.22)
+    static let seam = FaceInk.rgb(255, 255, 255, 0.12)
+
+    static func fill(solid: Bool) -> FaceInk { dark.alpha(solid ? 1 : cover) }
+}
+
 enum FaceWeight: Hashable { case regular, medium, semibold, bold }
 enum FaceAlign: Hashable { case left, center, right }
 
@@ -453,6 +467,9 @@ final class NativeFaceEngine {
     private(set) var openT: Double = 0
     private(set) var moreT: Double = 0
     var reduceMotion = false
+    /// The host follows Reduce Transparency and Increase Contrast independently of motion.
+    /// Solid paint is still the identical neutral HUD; only backdrop transmission changes.
+    var solidHUDGlass = false
     /// The plug-in slot plays (the HUD's ⏻ when the section has no switch of its own).
     var slotOn = true
     /// The loaded preset's name (the suite's preset menu; the host sets it).
@@ -879,10 +896,10 @@ final class NativeFaceEngine {
         let f = hudFrame(L, hud)
         let c = f.card
         let r = 10 * k
-        // The card: accent glass over the strip, a hairline edge, the accent tab on its top.
-        s.round(c, r, FaceTone.strip.mix(a, 0.10))
-        s.round(c.insetBy(dx: 1 * k, dy: 1 * k), r - 1 * k, FaceInk.rgb(44, 46, 49).mix(a, 0.05))
-        s.roundEdge(c, r, max(1, 0.7 * k), FaceTone.hudEdge)
+        // The smoked card stays in the same reserved strip, with color only on its
+        // functional accent tab and controls. One translucent fill and fine edge.
+        s.round(c, r, HUDSmoke.fill(solid: solidHUDGlass))
+        s.roundEdge(c, r, max(1, 0.7 * k), HUDSmoke.edge)
         let pointX = hudAnchor(L).x
         let tabX = min(max(pointX, c.minX + 30 * k), c.minX + f.baseWidth - 30 * k)
         s.round(CGRect(x: tabX - 15 * k, y: c.minY - 1.2 * k, width: 30 * k, height: 2.6 * k), 1.3 * k, a)
@@ -946,7 +963,7 @@ final class NativeFaceEngine {
         s.line([CGPoint(x: xx - 4.5 * k, y: xy + 4.5 * k), CGPoint(x: xx + 4.5 * k, y: xy - 4.5 * k)], 1.4 * k, FaceTone.ink)
         hits.append((CGRect(x: xx - 16 * k, y: c.minY, width: 30 * k, height: 27 * k), .close))
         // Header rule.
-        s.fill(CGRect(x: c.minX + 9 * k, y: c.minY + 27.5 * k, width: c.width - 18 * k, height: max(1, 0.6 * k)), a.mix(FaceTone.strip, 0.7).alpha(0.9))
+        s.fill(CGRect(x: c.minX + 9 * k, y: c.minY + 27.5 * k, width: c.width - 18 * k, height: max(1, 0.6 * k)), HUDSmoke.seam)
 
         // Controls. One alone on a card its foot row widens: a ring in the middle, a slider across.
         if hud.controls.count == 1, f.baseWidth > (2 * Self.pad + Self.ctlWidth + 1) * k, let ctl = hud.controls.first {

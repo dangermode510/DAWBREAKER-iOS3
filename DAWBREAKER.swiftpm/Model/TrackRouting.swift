@@ -294,8 +294,9 @@ extension Project {
         for i in buses.indices { fix(&buses[i]) }
         master.output = .automatic
         // Sidechain keys from a channel that is gone (or the slot's own channel) are dropped.
-        let keySources = Set(tracks.map(\.id) + buses.map(\.id))
+        let keySources = Set((tracks + buses).filter { $0.canHostPlugins }.map(\.id))
         func fixKeys(_ t: inout Track) {
+            if let src = t.instrument?.sidechainSource, src == t.id || !keySources.contains(src) { t.instrument?.sidechainSource = nil }
             for s in t.rack.slots.indices {
                 if let src = t.rack.slots[s]?.sidechainSource, src == t.id || !keySources.contains(src) { t.rack.slots[s]?.sidechainSource = nil }
             }

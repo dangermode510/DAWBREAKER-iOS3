@@ -61,9 +61,6 @@ enum SuiteTone {
     static let panelEdge = FaceInk.rgb(50, 53, 57)
     static let pill = FaceInk.rgb(60, 64, 69)
     static let pillEdge = FaceInk.rgb(78, 82, 88)
-    static let card = FaceInk.rgb(53, 56, 60)
-    static let cardEdge = FaceInk.rgb(84, 88, 93)
-    static let cardRule = FaceInk.rgb(76, 80, 85)
     static let ringTrack = FaceInk.rgb(84, 88, 94)
     static let segmentOff = FaceInk.rgb(65, 68, 72)
     static let green = FaceInk.rgb(24, 228, 156)
@@ -341,10 +338,10 @@ extension NativeFaceEngine {
         s.texts.removeAll { c.contains($0.at) }
         hits.removeAll { c.contains(CGPoint(x: $0.0.midX, y: $0.0.midY)) }
         s.cover = c
-        // Shade, body, edge.
-        s.round(c.offsetBy(dx: 0, dy: 6 * k).insetBy(dx: -4 * k, dy: -4 * k), 16 * k, FaceInk(0, 0, 0, 0.22))
-        s.round(c, 12 * k, SuiteTone.card.alpha(0.97))
-        s.roundEdge(c, 12 * k, max(1, 0.9 * k), SuiteTone.cardEdge)
+        // A flat smoked pane, not a raised plastic card. Blend the underlying
+        // live graph in the existing Metal pass; no extra texture or clock.
+        s.round(c, 12 * k, HUDSmoke.fill(solid: solidHUDGlass))
+        s.roundEdge(c, 12 * k, max(1, 0.9 * k), HUDSmoke.edge)
         hits.append((c, .hudBody))
         // Title row: ⏻ name … More ›  ✕
         let baseLeft = c.minX
@@ -364,7 +361,7 @@ extension NativeFaceEngine {
             s.text(word, CGPoint(x: mx, y: hy), 11.5 * k, .semibold, moreOpen ? a : FaceTone.ink2, .right)
             hits.append((CGRect(x: mx - 54 * k, y: c.minY, width: 60 * k, height: 36 * k), .more))
         }
-        s.fill(CGRect(x: c.minX + 10 * k, y: c.minY + 36 * k, width: c.width - 20 * k, height: max(1, 0.8 * k)), SuiteTone.cardRule)
+        s.fill(CGRect(x: c.minX + 10 * k, y: c.minY + 36 * k, width: c.width - 20 * k, height: max(1, 0.8 * k)), HUDSmoke.seam)
         // Controls.
         for (i, ctl) in hud.controls.enumerated() {
             let cx = baseLeft + (Self.cardPad + Self.ctlWidth / 2 + Self.cardColumn * CGFloat(i)) * k
@@ -372,7 +369,7 @@ extension NativeFaceEngine {
         }
         if !hud.more.isEmpty && moreT > 0.001 {
             let wall = CGRect(x: baseRight, y: c.minY, width: max(0, c.maxX - baseRight), height: c.height)
-            s.fill(CGRect(x: baseRight, y: c.minY + 46 * k, width: max(1, 0.8 * k), height: c.height - 70 * k), SuiteTone.cardRule, clip: wall)
+            s.fill(CGRect(x: baseRight, y: c.minY + 46 * k, width: max(1, 0.8 * k), height: c.height - 70 * k), HUDSmoke.seam, clip: wall)
             for (i, ctl) in hud.more.enumerated() {
                 let cx = baseRight + (14 + Self.moreWidth / 2 + 80 * CGFloat(i)) * k
                 guard cx + 46 * k <= c.maxX + 0.01 else { continue }
