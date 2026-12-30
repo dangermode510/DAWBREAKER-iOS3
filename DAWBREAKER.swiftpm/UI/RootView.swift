@@ -174,7 +174,7 @@ struct RootView: View {
                                 AltMixerView().frame(height: full == .mixer ? fullHeight : (layout[.mixer] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
                             }
                             // One fixed pane beneath both the drag bar and all scrolling strips.
-                            .background(MenuGlass())
+                            .background(MenuGlass(blursBackdrop: false))
                             // Mixer knobs and faders share the contextual cursor zones.
                             .keyFocusArea(.mixer)
                             // Its scrolls are its own: lanes beside it never take them.

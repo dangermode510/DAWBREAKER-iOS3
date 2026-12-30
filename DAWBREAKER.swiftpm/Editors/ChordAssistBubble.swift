@@ -363,8 +363,7 @@ private struct BubbleBack: View {
     var body: some View {
         let shape = BubbleShape(pointer: pointer, pointerY: pointerY, depth: depth, corner: 12)
         let cyan = ChordAssistLayer.cyan
-        shape
-            .fill(Hardware.popover.opacity(paletteWatch.spatial ? SpatialLook.contextMenuOpacity(paletteWatch) : 1))
+        SmokedGlassSurface(shape: shape, palette: paletteWatch, cover: SpatialLook.contextMenuOpacity(paletteWatch))
             .overlay(shape.stroke(cyan.opacity(0.9), lineWidth: 1))
     }
 }

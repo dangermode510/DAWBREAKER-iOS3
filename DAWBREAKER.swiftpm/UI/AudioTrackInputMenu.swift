@@ -45,7 +45,8 @@ struct AudioTrackInputPanel: View {
             .padding(.bottom, 8)
         }
         .frame(width: 300, height: 440)
-        .background(Hardware.popover.ignoresSafeArea())
+        .background { if !paletteWatch.spatial { Hardware.popover.ignoresSafeArea() } }
+        .smokedPopover(paletteWatch)
     }
 
     @ViewBuilder private var devices: some View {
@@ -104,7 +105,7 @@ extension View {
         popover(isPresented: open, arrowEdge: .bottom) {
             AudioTrackInputPanel(trackID: trackID)
                 .sessionScene(session)
-                .paletteScene()
+                .shellPopoverScene()
         }
     }
 }

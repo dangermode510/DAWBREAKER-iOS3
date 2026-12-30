@@ -53,7 +53,7 @@ struct FaderDock: View {
         }
         .frame(maxHeight: .infinity)
         // Same single menu-glass body as Create New Track; the root supplies the rim.
-        .background(MenuGlass())
+        .background(MenuGlass(blursBackdrop: false))
     }
 
     private struct DockBody: View {

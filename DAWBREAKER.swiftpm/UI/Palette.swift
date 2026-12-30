@@ -486,6 +486,7 @@ extension EnvironmentValues {
 struct PaletteScene: ViewModifier {
     @ObservedObject private var store = PaletteStore.shared
     var background = true
+    var smokedPopover = false
 
     func body(content: Content) -> some View {
         let p = store.palette
@@ -499,7 +500,7 @@ struct PaletteScene: ViewModifier {
             .accentColor(p.accent)
             .preferredColorScheme(p.colorScheme)
             .background {
-                if background { p.canvas.ignoresSafeArea() }
+                if background && !(smokedPopover && p.spatial) { p.canvas.ignoresSafeArea() }
             }
             .background(PaletteWindowBridge(palette: p).frame(width: 0, height: 0).accessibilityHidden(true))
     }
@@ -508,6 +509,9 @@ struct PaletteScene: ViewModifier {
 extension View {
     /// See `PaletteScene`.
     func paletteScene(background: Bool = true) -> some View { modifier(PaletteScene(background: background)) }
+    /// In Spatial, the shell popover supplies its own smoked material; do not paint opaque canvas
+    /// over it. Precision Dark and ordinary sheets retain the original scene background.
+    func shellPopoverScene() -> some View { modifier(PaletteScene(background: true, smokedPopover: true)) }
 }
 
 /// Reaches the UIWindow hosting this view (a new scene, a sheet's window) and styles it, so
@@ -636,12 +640,11 @@ struct PaletteModalCard<Content: View>: View {
                     .padding(.horizontal, bounds.horizontalPadding).padding(.vertical, bounds.verticalPadding)
                     .background {
                         if glass {
-                            // The same painted frost, sheen and edge as DAWBREAKER's menus.
-                            // No live backdrop blur or extra audio-render work.
-                            // Keep even the clearer foot at the tested context-menu cover;
-                            // the recap has small text directly on the glass, not on plates.
+                            // Bare recap labels need the denser tested menu cover.
                             let cover = SpatialLook.contextMenuOpacity(palette)
-                            shape.fill(palette.popover.opacity(cover))
+                            if palette.spatial {
+                                SmokedGlassSurface(shape: shape, palette: palette, cover: cover)
+                            } else { shape.fill(palette.popover.opacity(cover)) }
                         } else {
                             shape.fill(palette.popover)
                         }

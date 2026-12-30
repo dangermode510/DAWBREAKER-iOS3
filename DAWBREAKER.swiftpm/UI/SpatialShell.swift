@@ -7,8 +7,8 @@ import UIKit
 // Flat architectural glass: uniformly translucent panes, solid values, even fine borders.
 // No raised cap, directional lighting, bevel or shadow on controls. The same control geometry
 // and semantic palette roles serve every window; real vintage faces keep their own materials.
-// The frost is cheap painted alpha, not live blur, and the default backdrop is the palette’s
-// uniform canvas. An explicitly chosen custom backdrop hue remains available.
+// Controls remain cheap painted alpha. Smoked Glass is one native material layer only
+// for overlapping shell windows; sibling docks use the same pigment over the static canvas.
 
 enum SpatialLook {
     // Reduce Transparency or Increase Contrast (`solidGlass`): every pane, groove and window is
@@ -24,14 +24,11 @@ enum SpatialLook {
     }
     /// A knob's groove lets more through.
     static func wellOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.50 : 0.58) }
-    /// A floating window: clearly see-through (2026-11-14: windows have an opacity look), so
-    /// the arrangement behind shows through the frame, the title bar and the gaps round the
-    /// controls; the plates and keys inside are panes of their own, so labels stay readable.
-    static func windowOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.56 : 0.58) }
-    /// A menu or popover (the plug-in carousels, Output, the card menus): clearer than a window
-    /// (2026-12-09), so the arrangement shows through the menu's own body; its cards, keys and
-    /// rows are glass of their own on top, so their labels stay readable.
-    static func menuOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.46 : p.id == .graphite ? 0.62 : 0.50) }
+    /// Smoked Glass tint: one shared window/popover cover. The native thin material
+    /// diffuses the arrangement behind; these conservative pigment values also keep
+    /// unplated labels readable over a bright backdrop or a paint-only fallback.
+    static func windowOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.84 : p.id == .graphite ? 0.95 : 0.87) }
+    static func menuOpacity(_ p: ColorPalette) -> Double { windowOpacity(p) }
     /// Every app-drawn menu and context menu (UI/DAWMenu.swift, 2026-12-22): frosted glass in
     /// every theme. Thicker than a popover's body because its rows' text sits straight on it, with
     /// no plate of its own: the work behind shows as a soft tint, and a red clip under a row never
@@ -147,6 +144,32 @@ struct ShellBackdrop: View {
 
 // MARK: - Floating windows
 
+/// The approved Smoked Glass material (Option 1), shared by all shell surfaces.
+/// Only actual overlapping windows need backdrop sampling. Docked sibling panes
+/// have the shared canvas behind them, so use identical pigment without sampling.
+/// No blur on controls, no additional clocks/animations, no changes to the audio thread.
+struct SmokedGlassSurface<S: Shape>: View {
+    let shape: S
+    let palette: ColorPalette
+    let cover: Double
+    var blursBackdrop = true
+
+    var body: some View {
+        Group {
+            if palette.spatial && !palette.solidGlass {
+                ZStack {
+                    if blursBackdrop { shape.fill(.thinMaterial) }
+                    shape.fill(palette.popover.opacity(cover))
+                }
+            } else {
+                shape.fill(palette.popover)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 /// A floating window is one translucent body in Spatial, never a raised plate. Precision
 /// Dark retains its solid panel and window separation; its controls are still flat.
 private struct WindowBodyFill: View {
@@ -156,7 +179,7 @@ private struct WindowBodyFill: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
         if paletteWatch.spatial {
-            shape.fill(Color.clear)
+            SmokedGlassSurface(shape: shape, palette: paletteWatch, cover: SpatialLook.windowOpacity(paletteWatch))
         } else {
             shape.fill(paletteWatch.popover)
         }
@@ -172,14 +195,14 @@ private struct WindowShadeFill: View {
 
     var body: some View {
         let p = paletteWatch
-        // Spatial keeps just its frosted layer; no floating drop shadow.
-        let glass = p.spatial ? SpatialLook.windowOpacity(p) : 1
-        let shade = p.spatial ? 0 : opacity
-        WindowShadeLayer(fill: UIColor(p.spatial ? p.popover.opacity(glass) : p.popover),
-                         corner: corner,
-                         shadowOpacity: Float(shade),
-                         shadowRadius: p.spatial ? 0 : radius,
-                         shadowY: p.spatial ? 0 : y)
+        // The Spatial body already owns its single material and has no cast depth.
+        // Precision Dark retains the original shape-layer fill and cached shadow.
+        if p.spatial {
+            Color.clear
+        } else {
+            WindowShadeLayer(fill: UIColor(p.popover), corner: corner,
+                             shadowOpacity: Float(opacity), shadowRadius: radius, shadowY: y)
+        }
     }
 }
 
@@ -245,7 +268,7 @@ extension View {
     }
 
     /// A floating window's shade, drawn by a shape behind the window in one pass (never a
-    /// `.shadow` on the live window). Spatial makes it the frosted body too.
+    /// `.shadow` on the live window). Spatial owns its material in windowBody instead.
     func windowShade(corner: CGFloat, opacity: Double = 0.5, radius: CGFloat = 18, y: CGFloat = 8) -> some View {
         background(WindowShadeFill(corner: corner, opacity: opacity, radius: radius, y: y).allowsHitTesting(false))
     }
@@ -302,20 +325,18 @@ extension VirtualKnobStyle {
     }
 }
 
-/// A menu's body (what `.menuGlass()` puts behind a popover): in Spatial the popover colour at
-/// the uniform menu cover, so the work behind shows through the whole popover, its arrow included. Precision Dark and Reduce Transparency: the solid popover
-/// colour. Painted, never blurred; static (no clock).
+/// One smoked-glass body for popovers and fixed docks. Precision Dark and
+/// accessibility solid mode keep the existing opaque popover color.
 struct MenuGlass: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
+    let blursBackdrop: Bool
+
+    init(blursBackdrop: Bool = true) { self.blursBackdrop = blursBackdrop }
 
     var body: some View {
         let p = paletteWatch
-        if p.spatial && !p.solidGlass {
-            Rectangle()
-                .fill(SpatialLook.frost(p.popover, opacity: SpatialLook.menuOpacity(p)))
-        } else {
-            Rectangle().fill(p.popover)
-        }
+        SmokedGlassSurface(shape: Rectangle(), palette: p, cover: SpatialLook.menuOpacity(p),
+                           blursBackdrop: blursBackdrop)
     }
 }
 
@@ -345,6 +366,12 @@ private struct MenuRows: ViewModifier {
 }
 
 extension View {
+    /// Apply the same native popover backing to shell-owned menus only in Spatial.
+    /// Precision Dark keeps its original system presentation and painted content.
+    @ViewBuilder func smokedPopover(_ palette: ColorPalette) -> some View {
+        if palette.spatial { menuGlass() } else { self }
+    }
+
     /// Glass rows for a `List` inside a frosted menu (apply to its sections).
     func menuRows() -> some View { modifier(MenuRows()) }
 }

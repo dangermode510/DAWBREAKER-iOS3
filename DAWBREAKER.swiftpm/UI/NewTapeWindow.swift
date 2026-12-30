@@ -83,7 +83,11 @@ struct NewTapeWindow: View {
         }
         .frame(width: bounds.cardWidth)
         .frame(maxHeight: bounds.cardHeight)
-        .background(shape.fill(DeckLook.panel))
+        .background {
+            if deckPalette.spatial {
+                SmokedGlassSurface(shape: shape, palette: deckPalette, cover: SpatialLook.contextMenuOpacity(deckPalette))
+            } else { shape.fill(DeckLook.panel) }
+        }
         .overlay(shape.strokeBorder(DeckLook.separator, lineWidth: 1).allowsHitTesting(false))
         .clipShape(shape)
     }

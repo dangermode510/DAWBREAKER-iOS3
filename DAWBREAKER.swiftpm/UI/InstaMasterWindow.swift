@@ -98,7 +98,12 @@ struct InstaMasterWindow: View {
                 .padding(.horizontal, 18).padding(.vertical, 12)
                 .frame(width: bounds.cardWidth)
                 .frame(maxHeight: bounds.cardHeight)
-                .background(RoundedRectangle(cornerRadius: 10).fill(palette.popover.opacity(SpatialLook.contextMenuOpacity(palette))))
+                .background {
+                    let shape = RoundedRectangle(cornerRadius: 10)
+                    if palette.spatial {
+                        SmokedGlassSurface(shape: shape, palette: palette, cover: SpatialLook.contextMenuOpacity(palette))
+                    } else { shape.fill(palette.popover.opacity(SpatialLook.contextMenuOpacity(palette))) }
+                }
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.highlight))
                 .padding(.top, min(10, bounds.available.height * 0.04))
                 .frame(height: bounds.available.height, alignment: .top)

@@ -106,7 +106,7 @@ struct SettingsWindow: View {
                     }
                 }
                 .frame(width: w, height: h)
-                .background(Hardware.windowGlass)
+                .background(MenuGlass())
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .contentShape(Rectangle())
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Hardware.hairline, lineWidth: 1).allowsHitTesting(false))

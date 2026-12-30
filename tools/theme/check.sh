@@ -4,7 +4,7 @@
 #   2. the ShellTheme enum, lifted out of UI/ShellTheme.swift, runs its rules (IDs, order, Precision
 #      Dark the default, saved "classic", "alternate" (the old soft look), "glass" and
 #      "glassmorphism" (both Glass themes, removed) IDs from older builds open as Spatial);
-#   3. Spatial's glass is painted, never a live blur: no system material anywhere in the app and
+#   3. Spatial controls are painted; one shared smoked-glass compositor material covers overlapping windows;
 #      none of either Glass theme's code. One frosted veil over the backdrop is the background the
 #      Tracks area, toolbar, Library and Fader window share; side cards and track headers are
 #      light glass panes on it; Library rows are see-through. Spatial controls have no shadows or
@@ -70,12 +70,13 @@ echo 'import Foundation; let f = AltBarFitSelfTest.failures(); for m in f { prin
 "$swiftc" "$app/UI/AltLCDModel.swift" "$work/barsrc/main.swift" -o "$work/bar" 2> "$work/build.log" || { cat "$work/build.log"; exit 1; }
 if "$work/bar"; then ok; else bad "control bar fit / LCD rules"; fi
 
-# 3. Spatial: painted glass, never a live blur; both Glass themes stay removed; Library look
+# 3. Spatial: one scoped smoked-glass material, painted controls/docks; old themes stay removed
 cd "$app"
 [ ! -f UI/Glass.swift ] && ok || bad "UI/Glass.swift must stay deleted"
 [ ! -f UI/GlassShell.swift ] && ok || bad "UI/GlassShell.swift (the Glass theme, removed 2026-12-08) must stay deleted"
 n=$(grep -rln "\.glassEffect(\|\.ultraThinMaterial\|\.thinMaterial\|\.regularMaterial\|\.thickMaterial\|\.ultraThickMaterial\|UIBlurEffect\|UIVisualEffectView\|isGlass\|GlassPane\b\|GlassCap\|GlassSheet\|GlassWallpaper\|LibraryPaneBackground\|onWallpaper\|GlassLook\|GlassBlurPane\|glassmorph\b" --include=*.swift . | wc -l)
-[ "$n" -eq 0 ] && ok || bad "no live blur / material and no Glass theme code anywhere ($n files)"
+[ "$n" -eq 1 ] && grep -q 'if blursBackdrop { shape.fill(.thinMaterial) }' UI/SpatialShell.swift && ok || bad "native material only in the shared Spatial window background ($n files)"
+[ "$(grep -c '\.thinMaterial' UI/SpatialShell.swift)" -eq 1 ] && ok || bad "one native material recipe"
 grep -q "case glass\|case alternate" UI/ShellTheme.swift && bad "ShellTheme has no glass, glassmorphism or alternate case" || ok
 # One shared background: the veil is painted once behind everything; the work areas and the
 # header column draw (next to) nothing over it; side cards and headers are light glass on it.
@@ -114,7 +115,7 @@ grep -q "var face: ColorPalette = make(" UI/Palette.swift && ok || bad "the 500-
 grep -q "p.solidGlass = UIAccessibility.isReduceTransparencyEnabled || UIAccessibility.isDarkerSystemColorsEnabled" UI/Palette.swift && ok || bad "Spatial reads Reduce Transparency / Increase Contrast"
 grep -q "reduceTransparencyStatusDidChangeNotification, UIAccessibility.darkerSystemColorsStatusDidChangeNotification" UI/Palette.swift && ok || bad "Spatial redraws when Reduce Transparency / Increase Contrast change"
 n=$(grep -c "p.solidGlass ? 1 :" UI/SpatialShell.swift || true)
-[ "$n" -eq 7 ] && ok || bad "panes, grooves, windows, menus, context menus, cards and track headers are solid under Reduce Transparency ($n of 7)"
+[ "$n" -eq 6 ] && grep -q 'static func menuOpacity(_ p: ColorPalette) -> Double { windowOpacity(p) }' UI/SpatialShell.swift && ok || bad "solid fallback for every glass role; window and popover share the pigment table ($n direct roles)"
 grep -q "if p.strongEdges {" UI/SpatialShell.swift && ok || bad "Increase Contrast gives the glass a clear edge"
 grep -q "spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.canvas.opacity(SpatialLook.touchableClear)" UI/Hardware.swift && ok || bad "the workspace is solid under Reduce Transparency"
 # Shell keys respond by brightness only (ShellKeyPress) in both themes.

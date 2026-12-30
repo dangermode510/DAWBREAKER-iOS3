@@ -30,7 +30,7 @@ private struct MIDIFileDropChoiceHost: ViewModifier {
                         attachmentAnchor: .rect(.rect(CGRect(origin: mine?.point ?? .zero, size: CGSize(width: 1, height: 1)))),
                         arrowEdge: place == .headers ? .leading : .top) { choice in
             MIDIFileDropChoiceView(choice: choice, session: session)
-                .paletteScene()
+                .shellPopoverScene()
         }
     }
 }
@@ -55,7 +55,8 @@ struct MIDIFileDropChoiceView: View {
         }
         .padding(16)
         .frame(width: 340)
-        .background(Hardware.popover)
+        .background { if !paletteWatch.spatial { Hardware.popover } }
+        .smokedPopover(paletteWatch)
     }
 
     /// "File 128 BPM · 4/4 · 3 tracks".

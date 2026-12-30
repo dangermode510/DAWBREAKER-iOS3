@@ -213,7 +213,11 @@ struct HelpBubble: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(width: maxWidth - 2 * Self.inset, alignment: .leading)
             .padding(.horizontal, Self.inset).padding(.vertical, 9)
-        .background { shape.fill(DAWMenuLook.frost(paletteWatch)) }
+        .background {
+            if paletteWatch.spatial {
+                SmokedGlassSurface(shape: shape, palette: paletteWatch, cover: SpatialLook.contextMenuOpacity(paletteWatch))
+            } else { shape.fill(DAWMenuLook.frost(paletteWatch)) }
+        }
         .overlay(shape.strokeBorder(SpatialLook.rim(paletteWatch), lineWidth: 1))
         .clipShape(shape)
         // A small static plate: its shade costs one pass when it appears, nothing after.

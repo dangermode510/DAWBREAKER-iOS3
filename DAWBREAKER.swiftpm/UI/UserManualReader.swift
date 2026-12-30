@@ -73,7 +73,7 @@ struct UserManualReader: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 4)
-        .background(Hardware.windowGlass)
+        .background(MenuGlass())
     }
 }
 

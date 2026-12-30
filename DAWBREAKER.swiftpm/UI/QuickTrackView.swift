@@ -69,7 +69,7 @@ struct QuickTrackArea: View {
             .motion(.page, value: session.quickAuxID)
         }
         // One fixed body behind the header and every horizontally scrolling card.
-        .background(MenuGlass())
+        .background(MenuGlass(blursBackdrop: false))
         // The whole window rides the finger when its header is swiped down (QuickTrackSwipe).
         .modifier(QuickTrackSwipeOffset(swipe: swipe))
         .background { GeometryReader { geo in Color.clear.onAppear { swipe.travel = geo.size.height }
@@ -1147,7 +1147,7 @@ private struct QuickSendCard: View {
                 }
                 .buttonStyle(.plain)
                 .popover(isPresented: $picking) {
-                    QuickSendsMenu(track: track, slot: slot) { picking = false }.sessionScene(session).paletteScene()
+                    QuickSendsMenu(track: track, slot: slot) { picking = false }.sessionScene(session).shellPopoverScene()
                 }
             }
             QuickSendLevel(live: session.live(track.id), channelID: track.id, bus: bus)
@@ -1222,7 +1222,7 @@ private struct QuickSendAddTile: View {
             Button { open = true } label: { Label("Add \(title)…", systemImage: "plus") }
         }
         .popover(isPresented: $open) {
-            QuickSendsMenu(track: track, slot: slot) { open = false }.sessionScene(session).paletteScene()
+            QuickSendsMenu(track: track, slot: slot) { open = false }.sessionScene(session).shellPopoverScene()
         }
     }
 }
@@ -1240,6 +1240,7 @@ private struct QuickSendsMenu: View {
     var body: some View {
         NavigationStack {
             List {
+                Group {
                 Section {
                     ForEach(Array(session.project.buses.enumerated()), id: \.element.id) { i, b in
                         if query.isEmpty || b.name.lowercased().contains(query.lowercased()) {
@@ -1278,14 +1279,18 @@ private struct QuickSendsMenu: View {
                         Button(role: .destructive) { session.removeSend(track.id, slot: slot); done() } label: { Text("Remove Send") }
                     }
                 }
+                }
+                .menuRows()
             }
             .listStyle(.insetGrouped)
+            .scrollContentBackground(paletteWatch.spatial ? .hidden : .automatic)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
             .navigationTitle("Sends")
             .navigationBarTitleDisplayMode(.inline)
         }
         .frame(width: 320, height: slot == nil ? 360 : 580)
-        .background(Hardware.popover.ignoresSafeArea())
+        .background { if !paletteWatch.spatial { Hardware.popover.ignoresSafeArea() } }
+        .smokedPopover(paletteWatch)
     }
 }
 
