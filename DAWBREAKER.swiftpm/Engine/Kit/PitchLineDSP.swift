@@ -233,6 +233,7 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
     }
     /// The path the last block played (a change starts the new one clean).
     private var playing = -1
+    private var wasFormantEnabled = false
     private var sampleRate: Double = 48_000
     private var lastSpeed = -1.0
     private var lastVoice = -1
@@ -285,7 +286,7 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
 
     private func clearPaths() {
         shifter.reset(); schedule.reset(ratio: 1); aheadL.reset(); aheadR.reset()
-        formants.reset(); colourInput.reset(); shelfL = 0; shelfR = 0; dryL.reset(); dryR.reset()
+        formants.reset(); colourInput.reset(); wasFormantEnabled = false; shelfL = 0; shelfR = 0; dryL.reset(); dryR.reset()
     }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
@@ -332,6 +333,7 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
             // A new path starts clean (the old one's delay lines hold another delay).
             clearPaths()
             shifter.setFades(smooth: path == 2)
+            wasFormantEnabled = formant // clearPaths already reset the envelope
             playing = path
         }
         let latency = PitchLine.latency(mode: path, sampleRate: sampleRate)
@@ -339,9 +341,13 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
         let lookAhead = PitchLine.lookAhead(mode: path, sampleRate: sampleRate)
         corrector.aheadSamples = lookAhead
         if formant {
+            // The filter state is not clocked with FORMANT off. Re-enable from
+            // a fresh envelope rather than replaying the old vowel and gain history.
+            if !wasFormantEnabled { formants.reset(); colourInput.reset() }
             formants.factor = powf(2, v.f(PitchLine.formant) * mix / 12)
             // The actual read-head age is supplied for every coloured sample below.
         }
+        wasFormantEnabled = formant
         // TRANSPOSE moves even before the first decision.
         schedule.hold(ratio: powf(2, corrector.shift * mix / 12))
         var top: Float = 0
@@ -366,6 +372,7 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
                 inL = aheadL.readInt(lookAhead + 1); inR = aheadR.readInt(lookAhead + 1)
             }
             if formant {
+                formants.fundamentalPeriod = schedule.period
                 formants.analyse(colourInput.sample(inL, inR), left: inL, right: inR)
                 (inL, inR) = formants.whiten(inL, inR)
             }
