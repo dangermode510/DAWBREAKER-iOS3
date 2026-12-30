@@ -18,8 +18,8 @@ newly copied media. Existing native .dawbreaker and project-package behavior rem
 | Standard MIDI .mid/.midi/.smf/.kar/.rmi | Existing MIDI parser; editable tracks/notes, controller data, initial tempo and meter | Later tempo and meter changes reported; no original instrument sounds, Type 2 independent sequences require separate files. |
 | Aligned rendered stems + optional MIDI folder/ZIP | Every supported mono/stereo audio export starts at bar 1, exact duration from the audio header, copies are unmodified; MIDI supplies opening tempo/meter if available. | User must export every stem from the same song start. No claim of reconstructing original clip boundaries or plug-ins. Without MIDI the default is explicitly reported as 120 BPM. |
 | FL Studio Mobile .flm | Not native | Export a desktop FLP for partial Playlist import, or aligned stems plus Standard MIDI. Mobile proprietary instrument/FX state does not translate. |
-| Logic Pro .logicx package | Not native | Export individual tracks from the beginning of the project and Standard MIDI into a separate folder. Do not pick the Logic package's internal Audio Files; those are takes/assets, not aligned stems. |
-| Pro Tools .ptx, legacy .ptf/.pts | Not native | Export aligned audio tracks and Standard MIDI. Native playlist/session routing/automation requires a verified reader and real version fixtures. |
+| Logic Pro .logicx package, collected project folder or ZIP | Experimental direct package reader: active alternative, recognized object formats 1/2, original arrangement/region origin, editable MIDI notes and loops, audio source frame trims, opening tempo/meter, recognized mixer fader/pan/mute/solo and resolvable aux destinations | Synthetic fixtures validate the format facts, not an exhaustive vendor release corpus. Take folders/comp state, Flex, fades, plugin state, automation, markers, sends, complex routing, pre-bar-1 regions, later tempos/metres and unknown origins explicitly omitted or reported. Unknown layouts: export aligned stems plus Standard MIDI. |
+| Pro Tools .ptx, legacy .ptf/.pts | Experimental direct reader of recognized format revisions 8–12: explicit audio source table + region definitions + sample placements, trims, matched interleaved stereo lanes and editable MIDI placement records | Synthetic modern revision 12 fixtures (96 kHz); older revision fields are format observations, not an exhaustive vendor corpus. Tempo/meter unavailable: 120 BPM with sample-time audio alignment and musical MIDI beat positions reported. No inserts, sends, original mixer, automation, fades, Elastic Audio or unknown layout guessing. Choose whole session folder for Audio Files. |
 | AAF .aaf | Not native | Export aligned media/MIDI from the source DAW for now; AAF is not a synonym for an audio-stem folder. |
 
 Unknown/unavailable plugin states are not executed, copied, or silently mapped to a substitute
@@ -39,6 +39,10 @@ does not grant access to its neighboring files; select a collected folder or pac
   <https://github.com/dawhubapp/flpdiff/blob/main/docs/fl-format/fl25-event-format.md>.
   Only factual binary structures were consulted; no third-party parser source or licensed
   code is incorporated.
+- Logic and Pro Tools format observations: <https://github.com/Evilander/logic2ableton>
+  (MIT Copyright 2025 evilander, attribution and license in docs/licenses/logic2ableton-MIT.txt).
+  Independent bounded Swift implementations; no Python runtime, source audio, commercial
+  session content, or LGPL/GPL code included.
 - FL bundled ZIP and desktop/mobile exports:
   <https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/fformats_project.htm>,
   <https://www.image-line.com/fl-studio-learning/fl-studio-mobile-online-manual/html/plugins/FL%20Studio%20Mobile_HomePanel.htm>.
@@ -49,7 +53,7 @@ does not grant access to its neighboring files; select a collected folder or pac
   <https://apps.avid.com/ProToolsHelp/versioncurrent/enu/Content/Pro%20Tools%20Reference%20Guide/Part3_Sessions_Projects_Tracks/Exporting_Pro_Tools_Tracks_as_AAF_or_OMF.htm>.
 
 Next compatibility milestones need actual user-owned fixture projects (with permission) for
-each release and a trustworthy description of the binary layouts for Logic/Pro Tools/FLM/AAF.
+each release, especially Logic and Pro Tools, and trustworthy binary layouts for FLM/AAF.
 Measure clip starts/offsets to one sample, MIDI ticks, audio warp maps and route/automation
 parity after reopening. Never substitute undifferentiated raw audio assets for timeline data.
 
@@ -67,7 +71,7 @@ writing; project readback is required before showing a preview. Copy/commit uses
 ProjectStore with an additional strict package-media guard.
 
 Run sh tools/projectinterchange/check.sh for synthetic archive, malformed input, Ableton,
-DAWproject and FL record fixtures. It compiles actual portable Swift sources. Native
+DAWproject, FL, Logic and Pro Tools record fixtures. It compiles actual portable Swift sources. Native
 ProjectInterchangeSelfTest additionally exercises the same package preparation, typed
 model, audio header, strict commit, editable note and save/reopen path on device. The user
 should run the native diagnostic and compare actual project imports on an iPad. Linux checks
