@@ -1521,6 +1521,18 @@ final class AudioEngine {
             if path.master { lowLatencyChannels.insert(project.master.id) }
         }
 
+        // PITCHLINE's live tracking path follows actual heard audio input (not a selected MIDI
+        // instrument). Respect the user's global Low Latency switch, monitoring hold and routing.
+        var livePitchChannels = Set<UUID>()
+        if livePaths.audio {
+            let channels = project.tracks + project.buses
+            let sendLists = channels.map { c in c.sendLevels.indices.filter { $0 < project.buses.count && c.sendLevels[$0] > 0 } }
+            let path = LowLatency.monitoredPath(monitored: monitoredIndices, targets: routing.targets,
+                                                sends: sendLists, trackCount: project.tracks.count)
+            for c in path.channels where c < channels.count { livePitchChannels.insert(channels[c].id) }
+            if path.master { livePitchChannels.insert(project.master.id) }
+        }
+
         // Sidechain keys (Engine/Sidechain.swift): one tap per channel some slot keys from, reused
         // by ID so a key in flight survives the rebuild. A source that isn't a track or aux is ignored.
         let keyChannels = project.tracks + project.buses
@@ -1650,6 +1662,13 @@ final class AudioEngine {
                 let effectiveBypass = slot.bypassed || track.rack.bypassesSlot(at: rackIndex)
                 let wantedType = AudioEngine.processorTypeID(for: slot.source)
                 let existing = old?.slot(slot.instanceID)
+                let pitchConfig: PitchLineDSP.Configuration?
+                if wantedType == "danger.pitchline" {
+                    let saved = KitState.decoded(slot.auState)?.values
+                    pitchConfig = PitchLineDSP.Configuration(mode: Int((saved?["pitchline.mode"] ?? 0).rounded()),
+                                                           classic: (saved?["pitchline.style"] ?? 0) >= 0.5,
+                                                           liveMonitoring: livePitchChannels.contains(track.id))
+                } else { pitchConfig = nil }
                 var preparedRack: Series500InsertProcessor?
                 if wantedType == Series500Stock.typeID,
                    let rack = stockInstance(for: slot.instanceID, descriptor: Series500Stock.descriptor, savedState: slot.auState) as? Series500InsertInstance {
@@ -1659,7 +1678,7 @@ final class AudioEngine {
                 var reused = false
                 if let existing, existing.processor.typeID == wantedType,
                    preparedRack == nil || existing.processor === preparedRack,
-                   !existing.isStale {
+                   !existing.isStale, existing.pitchLineConfiguration == pitchConfig {
                     sn = existing
                     reused = true
                     // Only what changed goes through the mailbox (undo, preset recall, A/B,
@@ -1673,7 +1692,8 @@ final class AudioEngine {
                     // Same processor, new latency or tail (an AUv3 just finished loading): a
                     // fresh node around the same DSP, so the dry delay and the sleep wait match
                     // without touching anything the audio thread holds.
-                    sn = SlotNode(instanceID: slot.instanceID, processor: existing.processor, correlated: existing.correlated, maximumFrames: maxFrames)
+                    sn = SlotNode(instanceID: slot.instanceID, processor: existing.processor, correlated: existing.correlated,
+                                  maximumFrames: maxFrames, pitchLineConfiguration: pitchConfig)
                     sn.configureSmoothing(sampleRate: sampleRate)
                     sn.dryWet.set(slot.dryWet); sn.dryWet.snap()
                     sn.setBypassed(effectiveBypass); sn.inCircuit.snap()
@@ -1700,7 +1720,8 @@ final class AudioEngine {
                         correlated = false   // unknown wet/dry relationship: equal-power is the safe law
                     }
                     if preparedRack == nil { processor.prepare(sampleRate: sampleRate, maximumFrames: maxFrames) }
-                    sn = SlotNode(instanceID: slot.instanceID, processor: processor, correlated: correlated, maximumFrames: maxFrames)
+                    sn = SlotNode(instanceID: slot.instanceID, processor: processor, correlated: correlated,
+                                  maximumFrames: maxFrames, pitchLineConfiguration: pitchConfig)
                     sn.configureSmoothing(sampleRate: sampleRate)
                     for (id, v) in slot.parameters { processor.setParameter(id, value: v) }   // not visible to audio yet
                     sn.dryWet.set(slot.dryWet)
@@ -1716,8 +1737,9 @@ final class AudioEngine {
                     tune.latencyChoice = Int((slot.parameters["tune.latency"] ?? 0).rounded())
                     tune.lowLatencyWanted = lowLatencyChannels.contains(track.id)
                 }
-                // PITCHLINE's MODE and STYLE: the saved choices pick the path, and so the delay, before it is read.
-                if let modes = (sn.processor as? KitEffectProcessor)?.dsp as? KitLatencyModes {
+                // Other latency-mode kit effects retain their existing configuration. PITCHLINE's
+                // effective mode was captured in the new slot before its dry delay was allocated.
+                if pitchConfig == nil, let modes = (sn.processor as? KitEffectProcessor)?.dsp as? KitLatencyModes {
                     let saved = KitState.decoded(slot.auState)?.values
                     modes.setLatencyValues(modes.latencyParameters.map { id in
                         saved?[id] ?? slot.stockDescriptor?.automation?.spec(ParameterID(id))?.defaultValue ?? 0

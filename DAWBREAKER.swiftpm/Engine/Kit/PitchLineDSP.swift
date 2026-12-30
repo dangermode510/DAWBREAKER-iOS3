@@ -206,13 +206,30 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
     let history = PitchHistoryRing()
     /// Set by the engine from the project's key (SONG KEY on); whole-word write.
     var songMask: UInt16 = 0
-    /// Set by the engine from the saved MODE and STYLE before it reads the latency.
-    private(set) var latencyMode = 0
-    private(set) var classic = false
+    /// An immutable graph slot's effective MODE and STYLE. Monitoring never edits the preset.
+    /// CLASSIC stays CLASSIC; only the look-ahead is shortened by Low Latency Mode.
+    struct Configuration: Equatable {
+        var mode: Int = 0
+        var classic = false
+        init(mode: Int = 0, classic: Bool = false, liveMonitoring: Bool = false) {
+            self.mode = liveMonitoring ? 0 : min(max(mode, 0), PitchLine.modes.count - 1)
+            self.classic = classic
+        }
+    }
+    /// The slot installs its own configuration on the render thread. Standalone processors
+    /// (offline tests) configure it before rendering. Graph building never writes it concurrently.
+    private(set) var configuration = Configuration()
+    var latencyMode: Int { configuration.mode }
+    var classic: Bool { configuration.classic }
     let latencyParameters = ["pitchline.mode", "pitchline.style"]
     func setLatencyValues(_ values: [Double]) {
-        if values.count > 0 { latencyMode = Int(values[0].rounded()) }
-        if values.count > 1 { classic = values[1] >= 0.5 }
+        configuration = Configuration(mode: values.first.map { Int($0.rounded()) } ?? latencyMode,
+                                      classic: values.count > 1 ? values[1] >= 0.5 : classic)
+    }
+    @inline(__always) func useConfiguration(_ value: Configuration) { configuration = value }
+    func latencySamples(for configuration: Configuration) -> Int {
+        PitchLine.latency(mode: PitchLine.path(mode: configuration.mode, classic: configuration.classic),
+                          sampleRate: sampleRate)
     }
     /// The path the last block played (a change starts the new one clean).
     private var playing = -1

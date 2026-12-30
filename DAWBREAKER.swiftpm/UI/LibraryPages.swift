@@ -71,15 +71,17 @@ struct AudioPatchesPage: View {
     @State private var picking = false
 
     var body: some View {
+        let patches = session.savedPatches.filter { !$0.isInstrumentPatch }
         VStack(spacing: 0) {
-            LibraryImportBar(note: "Your audio patches and the factory ones. Tap to load onto the selected tracks; hold for New Track with Patch, Set as Default for New and more.") { picking = true }
+            LibraryImportBar(note: "Your audio patches and the factory ones. Tap to load onto the selected tracks; right-click or two-finger tap for Save as Default and more.") { picking = true }
             PatchTargetLine()
             LibrarySectionList {
                 VStack(alignment: .leading, spacing: 0) {
-                    LibraryAccordion(key: LibraryFolderKey.browserSection("Audio Patches/Your Audio Patches")) { open in
-                        LibraryFolderLabel(title: "Your Audio Patches", icon: "person.crop.square", open: open)
+                    LibraryAccordion(key: LibraryFolderKey.browserSection("Audio Patches/Your Audio Patches"), defaultOpen: true) { open in
+                        LibraryFolderLabel(title: "Your Audio Patches", icon: "person.crop.square",
+                                           count: patches.count, open: open)
                     } content: {
-                        SavedPatchRows(instrument: false).padding(.leading, LibraryIndent.step)
+                        SavedPatchRows(instrument: false, snapshot: patches).padding(.leading, LibraryIndent.step)
                     }
                     LibraryAccordion(key: LibraryFolderKey.browserSection("Audio Patches/Factory")) { open in
                         LibraryFolderLabel(title: "Factory", icon: "folder", count: FactoryChains.audioPatchChains.count, open: open)
@@ -126,6 +128,7 @@ struct PatchTargetLine: View {
 struct SavedPatchRows: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let instrument: Bool
+    var snapshot: [ChannelStripSetting]? = nil
     @EnvironmentObject var session: Session
     /// Share / Save to Files… (the patch file).
     @State private var shareURL: URL? = nil
@@ -133,7 +136,7 @@ struct SavedPatchRows: View {
     @State private var newName = ""
 
     var body: some View {
-        let patches = session.savedPatches.filter { $0.isInstrumentPatch == instrument }
+        let patches = snapshot ?? session.savedPatches.filter { $0.isInstrumentPatch == instrument }
         VStack(spacing: 0) {
             if patches.isEmpty {
                 LibraryEmptyNote(icon: instrument ? "pianokeys" : "waveform", title: "No saved \(instrument ? "instrument" : "audio") patches yet",
@@ -212,12 +215,18 @@ struct PatchMenuItems: View {
         let isDefault = session.defaultPatchRef(for: kind) == ref
         Button { session.newTrack(with: patch) } label: { Label("New Track with Patch", systemImage: "plus.rectangle.on.rectangle") }
         Button { session.loadPatchOntoSelectedTracks(patch) } label: { Label("Replace Patch", systemImage: "arrow.triangle.2.circlepath") }
-        Menu {
-            Button { session.setDefaultPatch(isDefault ? "" : ref, for: kind) } label: {
-                let title = kind == .audio ? "Audio Track" : "Software Instrument Track"
-                if isDefault { Label(title, systemImage: "checkmark") } else { Text(title) }
+        if kind == .audio {
+            Button { session.setDefaultPatch(isDefault ? "" : ref, for: .audio) } label: {
+                Label(isDefault ? "Clear Default" : "Save as Default", systemImage: isDefault ? "star.slash" : "star.square")
             }
-        } label: { Label("Set as Default for New", systemImage: "star.square") }
+        } else {
+            Menu {
+                Button { session.setDefaultPatch(isDefault ? "" : ref, for: kind) } label: {
+                    if isDefault { Label("Software Instrument Track", systemImage: "checkmark") }
+                    else { Text("Software Instrument Track") }
+                }
+            } label: { Label("Set as Default for New", systemImage: "star.square") }
+        }
         if let onRename { Button { onRename() } label: { Label("Rename", systemImage: "pencil") } }
         if let onShare { Button { onShare() } label: { Label("Share / Save to Files…", systemImage: "square.and.arrow.up") } }
         if PatchDefaults.userName(ref) != nil {

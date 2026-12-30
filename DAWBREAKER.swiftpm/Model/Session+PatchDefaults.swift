@@ -34,15 +34,30 @@ extension Session {
 
     /// Set as Default for New › Audio Track / Software Instrument Track ("" clears it).
     func setDefaultPatch(_ ref: String, for kind: TrackKind) {
+        guard kind == .audio || kind == .midi else { return }
+        let resolved = ref.isEmpty ? nil : patch(ref: ref)
+        guard ref.isEmpty || resolved.map({ Session.trackKind(for: $0) == kind }) == true else {
+            flash("PATCH NOT FOUND — DEFAULT UNCHANGED")
+            return
+        }
         let app = AppSettings.shared
         switch kind {
-        case .audio: app.defaultAudioPatch = ref
+        case .audio:
+            app.defaultAudioPatch = ref
+            // A prior explicit New Track choice (including No Patch) would
+            // otherwise mask the new default indefinitely.
+            if store.usesAppDefaults {
+                var options = NewTrackOptions.load()
+                options.audioPatch = nil
+                options.format = nil
+                options.save()
+            }
         case .midi: app.defaultInstrumentPatch = ref
         case .bus, .master: return
         }
         patchListVersion += 1
         let what = kind == .audio ? "AUDIO TRACKS" : "SOFTWARE INSTRUMENT TRACKS"
-        if let p = patch(ref: ref) { flash("NEW \(what) START WITH \(p.name.uppercased())") } else { flash("NEW \(what) START EMPTY") }
+        if let p = resolved { flash("NEW \(what) START WITH \(p.name.uppercased())") } else { flash("NEW \(what) START EMPTY") }
     }
 
     /// The kind of track a patch makes: Software Instrument for an instrument patch, else Audio.
@@ -64,12 +79,19 @@ extension Session {
         do {
             try store.renamePatch(patch, to: n)
         } catch {
-            flash("PATCH NOT RENAMED: \(error.localizedDescription.uppercased())")
+            let reason = (error as? ImportLimits.Refused)?.reason ?? error.localizedDescription
+            flash("PATCH NOT RENAMED: \(reason.uppercased())")
             return
         }
         let app = AppSettings.shared
         app.defaultAudioPatch = PatchDefaults.renamed(app.defaultAudioPatch, from: patch.name, to: n)
         app.defaultInstrumentPatch = PatchDefaults.renamed(app.defaultInstrumentPatch, from: patch.name, to: n)
+        if store.usesAppDefaults {
+            var options = NewTrackOptions.load()
+            if let ref = options.audioPatch { options.audioPatch = PatchDefaults.renamed(ref, from: patch.name, to: n) }
+            options.midiPatch = PatchDefaults.renamed(options.midiPatch, from: patch.name, to: n)
+            options.save()
+        }
         let favorites = LibraryFavorites.shared
         if favorites.contains(LibraryFavorites.patchID(patch.name)) {
             favorites.remove(LibraryFavorites.patchID(patch.name))

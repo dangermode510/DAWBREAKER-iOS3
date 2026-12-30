@@ -1159,6 +1159,7 @@ final class Session: ObservableObject {
     @Published var compTakesRequest: CompTakesRequest? = nil
     /// Track menu › Save Patch: the tracks waiting for a patch name (Model/TrackSelection.swift).
     @Published var savePatchTracksRequest: [UUID]? = nil
+    @Published var saveAudioDefaultTrackRequest: UUID? = nil
     @Published var regionClipboard: ClipboardRegion? = nil
 
     // MARK: Transport state (Model/Session+Transport.swift)

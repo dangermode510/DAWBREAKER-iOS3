@@ -504,8 +504,7 @@ final class ProjectStore {
     // MARK: Patches (channel strip settings)
 
     private func patchURL(_ name: String) -> URL {
-        let safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-        return patchesFolder.appendingPathComponent("\(safe).dbpatch")
+        patchesFolder.appendingPathComponent(PatchDiskName.leaf(name))
     }
 
     /// The file behind a saved patch (Library › Share / Save to Files…).
@@ -513,17 +512,59 @@ final class ProjectStore {
     func stackPatchFileURL(_ name: String) -> URL { stackPatchURL(name) }
 
     func savePatch(_ patch: ChannelStripSetting) throws {
-        try write(patch, to: patchURL(patch.name))
+        let name = patch.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name == patch.name else { throw ImportLimits.Refused(reason: "ENTER A PATCH NAME") }
+        try FileManager.default.createDirectory(at: patchesFolder, withIntermediateDirectories: true)
+        let leaf = PatchDiskName.leaf(name)
+        guard let valid = InputPath.inside(patchesFolder, leaf, existing: false) else {
+            throw ImportLimits.Refused(reason: "INVALID PATCH NAME")
+        }
+        // Do not overwrite a different display name which mapped to the same filename.
+        if FileManager.default.fileExists(atPath: valid.path) {
+            guard let existing = readPatch(fileLeaf: valid.lastPathComponent), existing.name == name else {
+                throw ImportLimits.Refused(reason: "A DIFFERENT PATCH HAS THAT FILE NAME")
+            }
+        }
+        try writePatch(patch, to: valid)
+    }
+
+    private func writePatch(_ patch: ChannelStripSetting, to target: URL) throws {
+        let data = try ProjectStore.encoder.encode(patch)
+        if let reason = ImportLimits.refusal(name: target.lastPathComponent, bytes: Int64(data.count), kind: .preset) {
+            throw ImportLimits.Refused(reason: reason)
+        }
+        try writeData(data, to: target)
+        // Report success only if the same reader used by the Library can open it.
+        guard let saved = readPatch(fileLeaf: target.lastPathComponent), saved.name == patch.name else {
+            throw ImportLimits.Refused(reason: "PATCH COULD NOT BE READ BACK")
+        }
+    }
+
+    /// The leaf comes from the chosen folder, not embedded metadata or an
+    /// enumerator's absolute URL spelling. Use the validated path for the read.
+    private func readPatch(fileLeaf: String) -> ChannelStripSetting? {
+        guard let url = InputPath.inside(patchesFolder, fileLeaf),
+              url.pathExtension == "dbpatch",
+              ImportLimits.refusal(url, kind: .preset) == nil,
+              let data = try? Data(contentsOf: url),
+              var patch = try? ProjectStore.decoder.decode(ChannelStripSetting.self, from: data) else { return nil }
+        let declared = PatchDiskName.leaf(patch.name)
+        // On case-insensitive filesystems a case-only rename can keep the physical
+        // directory entry spelling. Verify identity, not mere case folding.
+        if declared != fileLeaf,
+           !(InputPath.inside(patchesFolder, declared).map { Self.samePhysicalFile($0, url) } ?? false) {
+            patch.name = PatchDiskName.displayName(patch.name, fileLeaf: fileLeaf)
+        }
+        // Classify legacy patches before unavailable instruments are pruned.
+        if patch.sourceKind == nil { patch.sourceKind = patch.instrument == nil ? .audio : .midi }
+        if patch.sourceKind != .midi { patch.instrument = nil; patch.midiRack = MidiRack() }
+        return patch
     }
 
     func listPatches() -> [ChannelStripSetting] {
         let items = (try? FileManager.default.contentsOfDirectory(at: patchesFolder, includingPropertiesForKeys: nil)) ?? []
-        return items.filter { $0.pathExtension == "dbpatch" }.compactMap { url in
-            guard InputPath.inside(patchesFolder,url.lastPathComponent) != nil, ImportLimits.refusal(url,kind:.preset) == nil,
-                  let data = try? Data(contentsOf: url) else { return nil }
-            guard var patch = try? ProjectStore.decoder.decode(ChannelStripSetting.self, from: data) else { return nil }
-            if patchURL(patch.name) != url { patch.name = url.deletingPathExtension().lastPathComponent }
-            guard patchURL(patch.name) == url else { return nil }
+        return items.filter { $0.pathExtension == "dbpatch" }.compactMap { entry in
+            guard var patch = readPatch(fileLeaf: entry.lastPathComponent) else { return nil }
             patch.instrument = ProjectStore.available(patch.instrument.map { BuiltInApps.builtIn($0) })
             BuiltInApps.builtIn(&patch.rack)
             patch.rack.slots = RetiredModules.replaced(patch.rack.slots)
@@ -532,17 +573,34 @@ final class ProjectStore {
         }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    func deletePatch(named name: String) {
-        let target = patchURL(name)
-        if InputPath.inside(patchesFolder,target.lastPathComponent) == target { try? FileManager.default.removeItem(at: target) }
+    @discardableResult
+    func deletePatch(named name: String) -> Bool {
+        guard let target = InputPath.inside(patchesFolder, PatchDiskName.leaf(name)),
+              readPatch(fileLeaf: target.lastPathComponent)?.name == name else { return false }
+        do { try FileManager.default.removeItem(at: target); return true }
+        catch { return false }
     }
 
-    /// Rename: the patch is written under the new name, then the old file goes.
+    /// Rename: write under the new name before removing the old file. On a
+    /// case-insensitive filesystem or a same-leaf display rename, edit in place.
     func renamePatch(_ patch: ChannelStripSetting, to name: String) throws {
-        var renamed = patch
+        guard !name.isEmpty, let old = InputPath.inside(patchesFolder, PatchDiskName.leaf(patch.name)),
+              let target = InputPath.inside(patchesFolder, PatchDiskName.leaf(name), existing: false),
+              let original = readPatch(fileLeaf: old.lastPathComponent), original.name == patch.name else {
+            throw ImportLimits.Refused(reason: "PATCH NOT FOUND OR INVALID NAME")
+        }
+        var renamed = original
         renamed.name = name
-        try savePatch(renamed)
-        if patchURL(name) != patchURL(patch.name) { deletePatch(named: patch.name) }
+        if old.lastPathComponent == target.lastPathComponent || Self.samePhysicalFile(old, target) {
+            try writePatch(renamed, to: old)
+        } else {
+            // Renaming must never replace another patch.
+            guard !FileManager.default.fileExists(atPath: target.path) else {
+                throw ImportLimits.Refused(reason: "A PATCH ALREADY HAS THAT NAME")
+            }
+            try savePatch(renamed)
+            try FileManager.default.removeItem(at: old)
+        }
     }
 
     // MARK: Track stack patches (a whole Folder / Summing Stack, .dbstack)
@@ -579,10 +637,13 @@ final class ProjectStore {
     // MARK: Helpers
 
     private func write<T: Encodable>(_ value: T, to url: URL) throws {
-        guard InputPath.inside(url.deletingLastPathComponent(), url.lastPathComponent, existing: false) == url else {
+        try writeData(ProjectStore.encoder.encode(value), to: url)
+    }
+
+    private func writeData(_ data: Data, to url: URL) throws {
+        guard let url = InputPath.inside(url.deletingLastPathComponent(), url.lastPathComponent, existing: false) else {
             throw ImportLimits.Refused(reason: "INVALID FILE DESTINATION")
         }
-        let data = try ProjectStore.encoder.encode(value)
         if FileManager.default.fileExists(atPath: url.path) {
             // Atomic replace keeps the previous file if writing the new data fails.
             // Do not stage a second copy first: that doubles required free space.

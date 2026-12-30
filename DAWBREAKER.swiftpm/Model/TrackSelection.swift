@@ -205,9 +205,9 @@ extension Session {
             guard let t = project.track(id) else { continue }
             if project.stackAncestorIDs(of: id).contains(where: { picked.contains($0) && project.track($0)?.isStackMain == true }) { continue }
             if t.isStackMain { saveStackPatch(id, name: "\(n) – \(t.name)"); saved += 1 }
-            else if t.canHostPlugins { saveChannelPatch(id, name: "\(n) – \(t.name)"); saved += 1 }
+            else if t.canHostPlugins, saveChannelPatch(id, name: "\(n) – \(t.name)") { saved += 1 }
         }
-        flash("SAVED \(saved) PATCHES")
+        if saved > 0 { flash("SAVED \(saved) PATCHES") }
     }
 
     /// Show Patches: the Library opens on your saved patches for the track's kind (track stack

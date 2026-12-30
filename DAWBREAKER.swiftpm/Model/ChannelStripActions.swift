@@ -17,6 +17,9 @@ import Foundation
 struct ChannelStripSetting: Codable, Equatable {
     var formatVersion: Int = 1
     var name: String
+    /// The source track kind, independent of whether a plug-in is still available.
+    /// Optional so every legacy patch still decodes.
+    var sourceKind: TrackKind? = nil
     var instrument: InstrumentSlot?
     var midiRack: MidiRack
     var rack: Rack
@@ -30,8 +33,9 @@ struct ChannelStripSetting: Codable, Equatable {
 
     init(name: String, track t: Track) {
         self.name = name
-        instrument = t.instrument
-        midiRack = t.midiRack
+        sourceKind = t.kind
+        instrument = t.supportsInstrument ? t.instrument : nil
+        midiRack = t.supportsInstrument ? t.midiRack : MidiRack()
         rack = t.rack
         console = t.console
         inputTrimDecibels = t.inputTrimDecibels
@@ -42,7 +46,7 @@ struct ChannelStripSetting: Codable, Equatable {
     }
 
     /// An instrument patch (it holds an instrument): it makes a Software Instrument track.
-    var isInstrumentPatch: Bool { instrument != nil }
+    var isInstrumentPatch: Bool { sourceKind.map { $0 == .midi } ?? (instrument != nil) }
 
     /// What it holds, for Library rows: "MS26 · 3 Audio FX · 1 MIDI FX", "2 Audio FX · Monitoring ON".
     var summary: String {
@@ -112,16 +116,32 @@ extension Session {
         flash("PASTED CHANNEL STRIP")
     }
 
-    func saveChannelPatch(_ channelID: UUID, name: String) {
-        let n = name.trimmingCharacters(in: .whitespaces)
-        guard !n.isEmpty, let t = projectWithLiveStates().track(channelID) else { return }
+    @discardableResult
+    func saveChannelPatch(_ channelID: UUID, name: String) -> Bool {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty, let t = projectWithLiveStates().track(channelID) else {
+            flash("PATCH NOT SAVED: CHOOSE A TRACK AND NAME")
+            return false
+        }
         do {
             try store.savePatch(ChannelStripSetting(name: n, track: t))
             patchListVersion += 1
             flash("SAVED PATCH \(n.uppercased())")
+            return true
         } catch {
-            flash("PATCH NOT SAVED: \(error.localizedDescription.uppercased())")
+            let reason = (error as? ImportLimits.Refused)?.reason ?? error.localizedDescription
+            flash("PATCH NOT SAVED: \(reason.uppercased())")
+            return false
         }
+    }
+
+    /// Save the real current audio strip first, then make only that successfully
+    /// persisted patch the default. Failed writes leave the previous default intact.
+    func saveAudioPatchAsDefault(_ channelID: UUID, name: String) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard project.track(channelID)?.kind == .audio,
+              saveChannelPatch(channelID, name: n) else { return }
+        setDefaultPatch(PatchDefaults.user(n), for: .audio)
     }
 
     var savedPatches: [ChannelStripSetting] { _ = patchListVersion; return store.listPatches() }
@@ -132,11 +152,17 @@ extension Session {
     }
 
     func deleteChannelPatch(_ patch: ChannelStripSetting) {
-        store.deletePatch(named: patch.name)
+        guard store.deletePatch(named: patch.name) else { flash("PATCH NOT DELETED"); return }
         // A default for new tracks that was this patch is cleared (Model/Session+PatchDefaults.swift).
         let app = AppSettings.shared
         app.defaultAudioPatch = PatchDefaults.deleted(app.defaultAudioPatch, name: patch.name)
         app.defaultInstrumentPatch = PatchDefaults.deleted(app.defaultInstrumentPatch, name: patch.name)
+        if store.usesAppDefaults {
+            var options = NewTrackOptions.load()
+            if options.audioPatch == PatchDefaults.user(patch.name) { options.audioPatch = nil }
+            if options.midiPatch == PatchDefaults.user(patch.name) { options.midiPatch = "" }
+            options.save()
+        }
         patchListVersion += 1
         flash("DELETED PATCH \(patch.name.uppercased())")
     }

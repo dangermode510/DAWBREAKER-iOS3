@@ -84,6 +84,9 @@ final class SlotNode {
     /// of every module with latency, at any Dry/Wet below 100 % and while bypassed).
     private let dryDelayL: SampleDelay
     private let dryDelayR: SampleDelay
+    private let pitchLine: PitchLineDSP?
+    let pitchLineConfiguration: PitchLineDSP.Configuration?
+    private let pitchLineLatency: Int?
     /// The dry copy is only needed while the slot renders, so it lives in the rendering
     /// thread's `RenderScratch` (one per thread, not 32 KB per slot). This one is only made for
     /// callers outside the graph (self-tests, benches) that call `process(_:)` directly.
@@ -103,7 +106,7 @@ final class SlotNode {
     var appliedBypass = false
     /// The delay this slot adds. A bypassed slot keeps it (its dry path stays time-aligned), and
     /// no slot is ever taken out of the sound for its delay.
-    var latencySamples: Int { max(0, processor.latencySamples) }
+    var latencySamples: Int { pitchLineLatency ?? max(0, processor.latencySamples) }
 
     /// Sleep (see `AudioProcessor.sleepsWhenSilent`): frames in a row with silent input and
     /// output, and how many make the module sleep (two seconds).
@@ -119,14 +122,21 @@ final class SlotNode {
     /// True while the module is skipped (nothing in, nothing out for two seconds).
     var isAsleep: Bool { canSleep && quietFrames >= sleepAfter }
 
-    init(instanceID: UUID, processor: AudioProcessor, correlated: Bool, maximumFrames: Int) {
+    init(instanceID: UUID, processor: AudioProcessor, correlated: Bool, maximumFrames: Int,
+         pitchLineConfiguration: PitchLineDSP.Configuration? = nil) {
         self.instanceID = instanceID
         self.processor = processor
         self.correlated = correlated
         canSleep = processor.sleepsWhenSilent
         awakeWhilePlaying = processor.staysAwakeWhilePlaying
-        dryDelayL = SampleDelay(delaySamples: processor.latencySamples)
-        dryDelayR = SampleDelay(delaySamples: processor.latencySamples)
+        let pitch = (processor as? KitEffectProcessor)?.dsp as? PitchLineDSP
+        let config = pitchLineConfiguration ?? pitch?.configuration
+        pitchLine = pitch
+        self.pitchLineConfiguration = config
+        let delay = pitch.flatMap { p in config.map { p.latencySamples(for: $0) } }
+        pitchLineLatency = delay
+        dryDelayL = SampleDelay(delaySamples: delay ?? processor.latencySamples)
+        dryDelayR = SampleDelay(delaySamples: delay ?? processor.latencySamples)
         self.maximumFrames = maximumFrames
     }
 
@@ -135,7 +145,7 @@ final class SlotNode {
     /// fresh SlotNode around the same processor; the delay line and the sleep wait are never
     /// changed under the audio thread.
     var isStale: Bool {
-        dryDelayL.delay != max(0, processor.latencySamples) || (canSleep && sleepAfter != SlotNode.sleepWait(processor, sleepRate))
+        dryDelayL.delay != latencySamples || (canSleep && sleepAfter != SlotNode.sleepWait(processor, sleepRate))
     }
     private var sleepRate = 48_000.0
 
@@ -171,6 +181,11 @@ final class SlotNode {
 
     /// Nested modular insert uses its own preallocated stereo scratch, not the outer dry copy.
     func process(_ block: StereoBlock, dryL: UnsafeMutablePointer<Float>, dryR: UnsafeMutablePointer<Float>) {
+        // The processor may be retained across graph generations. Install this slot's immutable
+        // mode on its render owner so wet processing, bypass dry line and PDC agree.
+        if let pitchLine, let pitchLineConfiguration {
+            pitchLine.useConfiguration(pitchLineConfiguration)
+        }
         if render(block, dryL: dryL, dryR: dryR) {
             processor.observeSlotOutput(block)
             let n = block.frames

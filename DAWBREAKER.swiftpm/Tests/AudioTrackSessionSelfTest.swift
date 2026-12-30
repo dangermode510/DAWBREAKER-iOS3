@@ -17,7 +17,12 @@ import Foundation
         let s = Session(engine: AudioEngine(), store: store)
         let app = AppSettings.shared
         let savedDefaults = (app.defaultAudioPatch, app.defaultInstrumentPatch)
-        defer { app.defaultAudioPatch = savedDefaults.0; app.defaultInstrumentPatch = savedDefaults.1 }
+        let savedNewTrackOptions = UserDefaults.standard.data(forKey: NewTrackOptions.key)
+        defer {
+            app.defaultAudioPatch = savedDefaults.0; app.defaultInstrumentPatch = savedDefaults.1
+            if let savedNewTrackOptions { UserDefaults.standard.set(savedNewTrackOptions, forKey: NewTrackOptions.key) }
+            else { UserDefaults.standard.removeObject(forKey: NewTrackOptions.key) }
+        }
 
         // Audio FX only.
         let vox = s.addTrack(kind: .audio)
@@ -86,7 +91,26 @@ import Foundation
         // Set as Default for New (the app's store only: this test asks for it).
         store.usesAppDefaults = true
         app.defaultInstrumentPatch = ""        // put back by the defer above
+        var previousOptions = NewTrackOptions.load()
+        previousOptions.audioPatch = "" // A remembered "No Patch" used to conceal the new default.
+        previousOptions.format = .stereo
+        previousOptions.save()
         s.setDefaultPatch(PatchDefaults.user("AT Vox"), for: .audio)
+        check(NewTrackOptions.load().audioPatch == nil && NewTrackOptions.load().format == nil,
+              "R AUDIO TRACK: setting the default clears an old carousel patch override")
+        let reloaded = ProjectStore(root: folder).listPatches().first { $0.name == "AT Vox" }
+        check(reloaded?.monitor == .on && reloaded?.audioInput == .right && reloaded?.rack.loaded.count == 1,
+              "R AUDIO TRACK: fresh disk store reads back the saved chain")
+        s.setDefaultPatch(PatchDefaults.user("DOES NOT EXIST"), for: .audio)
+        check(s.defaultPatch(for: .audio)?.name == "AT Vox", "R AUDIO TRACK: missing patch cannot erase default")
+        // An explicit, one-off "No Patch" choice must not override the default
+        // on the next New Track opening.
+        var oneOff = NewTrackOptions.load()
+        oneOff.audioPatch = ""
+        oneOff.save()
+        let carousel = s.createNewTracks(.audio, count: 2, options: NewTrackOptions.loadForCreation())
+        check(carousel.count == 2 && carousel.allSatisfy { track($0)?.monitor == .on && track($0)?.audioInput == .right && track($0)?.rack.loaded.count == 1 },
+              "R AUDIO TRACK: carousel loads the selected default with its input and monitoring")
         let fresh = s.addTrack(kind: .audio)
         check(track(fresh)?.monitor == .on && track(fresh)?.audioInput == .right && track(fresh)?.rack.loaded.count == 1,
               "R AUDIO TRACK: a new audio track starts with the default patch, Input Monitoring and Input included")
@@ -96,6 +120,14 @@ import Foundation
               "R AUDIO TRACK: renaming the default patch keeps it the default")
         if let renamed = s.savedPatches.first(where: { $0.name == "AT Lead" }) { s.deleteChannelPatch(renamed) }
         check(app.defaultAudioPatch.isEmpty && s.defaultPatch(for: .audio) == nil, "R AUDIO TRACK: deleting the default patch clears the default")
+
+        s.saveAudioPatchAsDefault(vox, name: "AT Default")
+        check(s.defaultPatch(for: .audio)?.name == "AT Default" && s.savedPatches.contains { $0.name == "AT Default" },
+              "R AUDIO TRACK: Save as Default persists current audio track first")
+        s.saveAudioPatchAsDefault(vox, name: "invalid\\name")
+        check(s.defaultPatch(for: .audio)?.name == "AT Default",
+              "R AUDIO TRACK: failed Save as Default leaves the previous setting")
+        if let saved = s.savedPatches.first(where: { $0.name == "AT Default" }) { s.deleteChannelPatch(saved) }
 
         // Factory audio patches.
         check(!FactoryChains.audioPatchChains.isEmpty && FactoryChains.audioPatchChains.allSatisfy { !$0.audioPatch.isInstrumentPatch && !$0.audioPatch.rack.loaded.isEmpty },
