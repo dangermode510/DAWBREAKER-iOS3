@@ -2,22 +2,8 @@ name: Pitchline DSP regression
 on:
   push:
     branches: [pitchline-hard-tune, pitchline-wet-and-tune, feature/interchange-pitchline, main]
-    paths:
-      - 'DAWBREAKER.swiftpm/Engine/Kit/PitchLine*.swift'
-      - 'DAWBREAKER.swiftpm/Engine/AudioGraph.swift'
-      - 'DAWBREAKER.swiftpm/Engine/KitDSP.swift'
-      - 'DAWBREAKER.swiftpm/Engine/KitCore.swift'
-      - 'tools/pitchline/**'
-      - '.github/workflows/pitchline-regression.yml'
   pull_request:
     branches: [main]
-    paths:
-      - 'DAWBREAKER.swiftpm/Engine/Kit/PitchLine*.swift'
-      - 'DAWBREAKER.swiftpm/Engine/AudioGraph.swift'
-      - 'DAWBREAKER.swiftpm/Engine/KitDSP.swift'
-      - 'DAWBREAKER.swiftpm/Engine/KitCore.swift'
-      - 'tools/pitchline/**'
-      - '.github/workflows/pitchline-regression.yml'
   workflow_dispatch:
 permissions:
   contents: read
