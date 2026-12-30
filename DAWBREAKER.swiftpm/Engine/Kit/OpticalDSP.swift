@@ -252,6 +252,10 @@ final class OpticalDSP: KitEffectDSP, KitSidechainDSP {
     // Link.
     let link = OpticalLinkPort()
 
+    // At maximum release, 10 seconds is a 90% recovery in dB; 30 seconds
+    // leaves less than 0.06 dB even from the maximum 60 dB of reduction.
+    // The sleep horizon must include that control tail, not only audible audio.
+    var silentTailSeconds: Double { 30 }
     var latencySamples: Int { Oversampler2x.latency }
 
     init() {
