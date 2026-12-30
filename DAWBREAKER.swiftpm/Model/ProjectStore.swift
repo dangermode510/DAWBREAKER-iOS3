@@ -271,7 +271,7 @@ final class ProjectStore {
     /// Copies a .dawbreaker file picked in Files into the projects folder (refused past the song
     /// size limit or by another extension: Model/ImportLimits.swift). A picked folder is a project
     /// package: its song is imported with its sounds (Model/ProjectPackage.swift).
-    func importProject(from picked: URL) throws -> URL {
+    func importProject(from picked: URL, requireAllPackageMedia: Bool = false) throws -> URL {
         let access = picked.startAccessingSecurityScopedResource()
         defer { if access { picked.stopAccessingSecurityScopedResource() } }
         var source = picked
@@ -307,6 +307,12 @@ final class ProjectStore {
                     if let url = InputPath.inside(audioFolder, local, media: true) { try? FileManager.default.removeItem(at: url) }
                 }
             }
+        }
+        // A generated interchange package has just been previewed. Refuse to publish
+        // if a copy failed after the compatibility report, rather than silently making
+        // previously verified media offline. The defer above rolls back only our copies.
+        if requireAllPackageMedia, !Set(references).isSubset(of: Set(copied.keys)) {
+            throw ImportLimits.Refused(reason: "COULDN’T COPY ALL IMPORTED AUDIO — CHECK FREE STORAGE")
         }
         for i in p.audioClips.indices {
             let old = p.audioClips[i].fileName
