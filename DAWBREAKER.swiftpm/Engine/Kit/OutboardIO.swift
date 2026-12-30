@@ -138,6 +138,15 @@ final class OutboardIO {
         rings[pair].trim(keeping: keeping)
     }
 
+    /// Device stopped: no previous device's frames may reach hardware inserts on the new route.
+    func clearReturns() { for ring in rings { ring.clear() } }
+
+    /// The input sink has already converted this pair to the fixed project sample clock.
+    @inline(__always) func pushReturn(pair: Int, _ l: UnsafePointer<Float>, _ r: UnsafePointer<Float>, frames: Int) {
+        guard pair >= 0, pair < OutboardIO.pairs, returnMask & (1 << pair) != 0 else { return }
+        rings[pair].push(l, r, frames)
+    }
+
     // MARK: Audio thread (the input sink)
 
     /// The device's input channels: each wanted pair into its ring (a mono pair repeats its one side).
