@@ -21,7 +21,8 @@ else
 fi
 "$swiftc" -swift-version 5 "$@" -o "$work/check" \
     "$app/Model/InputPath.swift" "$app/Model/InterchangeArchive.swift" "$app/Model/InterchangeProject.swift" \
-    "$app/Model/AbletonInterchange.swift" "$app/Model/FLStudioInterchange.swift" "$here/main.swift"
+    "$app/Model/AbletonInterchange.swift" "$app/Model/FLStudioInterchange.swift" \
+    "$app/Model/LogicInterchange.swift" "$app/Model/ProToolsInterchange.swift" "$here/main.swift"
 "$work/check" "$work"
 "$swiftc" -frontend -parse "$app/Model/ProjectInterchangeImport.swift" "$app/UI/ProjectsView.swift"
 grep -q "store.importProject(from: prepared.directory, requireAllPackageMedia: true)" "$app/UI/ProjectsView.swift"
