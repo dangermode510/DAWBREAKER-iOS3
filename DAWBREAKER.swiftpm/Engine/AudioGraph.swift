@@ -175,18 +175,18 @@ final class SlotNode {
     func process(_ block: StereoBlock) { process(block, scratch: ownScratch) }
 
     /// Audio thread (or a render worker): as above, with the rendering thread's scratch.
-    func process(_ block: StereoBlock, scratch: RenderScratch) {
-        process(block, dryL: scratch.dryL, dryR: scratch.dryR)
+    func process(_ block: StereoBlock, scratch: RenderScratch, keyActive: Bool = false) {
+        process(block, dryL: scratch.dryL, dryR: scratch.dryR, keyActive: keyActive)
     }
 
     /// Nested modular insert uses its own preallocated stereo scratch, not the outer dry copy.
-    func process(_ block: StereoBlock, dryL: UnsafeMutablePointer<Float>, dryR: UnsafeMutablePointer<Float>) {
+    func process(_ block: StereoBlock, dryL: UnsafeMutablePointer<Float>, dryR: UnsafeMutablePointer<Float>, keyActive: Bool = false) {
         // The processor may be retained across graph generations. Install this slot's immutable
         // mode on its render owner so wet processing, bypass dry line and PDC agree.
         if let pitchLine, let pitchLineConfiguration {
             pitchLine.useConfiguration(pitchLineConfiguration)
         }
-        if render(block, dryL: dryL, dryR: dryR) {
+        if render(block, dryL: dryL, dryR: dryR, keyActive: keyActive) {
             processor.observeSlotOutput(block)
             let n = block.frames
             let pl = VectorOps.maxMagnitude(block.left, count: n), pr = VectorOps.maxMagnitude(block.right, count: n)
@@ -213,7 +213,7 @@ final class SlotNode {
 
     /// The slot's audio. Returns false when the module is asleep (silence in, silence out: the
     /// block was not touched and there is nothing to meter).
-    private func render(_ block: StereoBlock, dryL: UnsafeMutablePointer<Float>, dryR: UnsafeMutablePointer<Float>) -> Bool {
+    private func render(_ block: StereoBlock, dryL: UnsafeMutablePointer<Float>, dryR: UnsafeMutablePointer<Float>, keyActive: Bool) -> Bool {
         let n = block.frames
         // Fully wet and in circuit (almost every insert, almost always): the module alone. The
         // dry copy is only kept when the module has latency, so its delay line stays primed for
@@ -224,7 +224,7 @@ final class SlotNode {
                 dryDelayR.process(input: block.right, output: dryR, frames: n)
             }
             telemetry.effectiveWet = 1
-            guard canSleep else { processor.process(block); return true }
+            guard canSleep && !keyActive else { processor.process(block); return true }
             let floor = SlotNode.silenceFloor
             let quietIn = VectorOps.isSilent(block.left, block.right, count: n, floor: floor)
             // Asleep: silence in, silence out; the module is skipped until sound arrives.
@@ -731,7 +731,7 @@ final class ChannelNode {
             let unitID = ObjectIdentifier(inst)
             if sleepingUnit != unitID { sleepingUnit = unitID; instrumentSleep = InstrumentSleep() }
             instrumentSleep.hear(events, count: count, run: host.run, lap: host.lap)
-            if !playing && instrumentSleep.isAsleep(after: Int(host.sampleRate * (2 + inst.tailSeconds))) {
+            if !playing && entry.instrumentKey == nil && instrumentSleep.isAsleep(after: Int(host.sampleRate * (2 + inst.tailSeconds))) {
                 inst.skip(frames: frames)
                 clearFront(frames)
                 return
@@ -740,9 +740,11 @@ final class ChannelNode {
                 let e = events[i]
                 inst.scheduleMIDI(event: e)
             }
+            entry.instrumentKey?.deliver()
             if !inst.render(block, withInput: false) {
                 clearFront(frames)
             }
+            entry.instrumentKey?.receiver.setSidechain(left: nil, right: nil, frames: 0)
             let peak = max(VectorOps.maxMagnitude(l, count: frames), VectorOps.maxMagnitude(r, count: frames))
             instrumentPeak = max(instrumentPeak, peak)
             instrumentSleep.rendered(silent: peak < SlotNode.silenceFloor, frames: frames)
@@ -861,8 +863,11 @@ final class ChannelNode {
         for i in slots.indices {
             if let s = slots[i] {
                 // A slot listening to another channel gets that channel's key first (Engine/Sidechain.swift).
-                if keyed && i < keys.count, let k = keys[i] { k.deliver() }
-                s.process(block, scratch: scratch)
+                let feed = keyed && i < keys.count ? keys[i] : nil
+                feed?.deliver()
+                s.process(block, scratch: scratch, keyActive: feed != nil)
+                // Bypassed/asleep processors may skip process; don't hold a borrowed tap.
+                feed?.receiver.setSidechain(left: nil, right: nil, frames: 0)
             }
             if i == tapAfter, let tapL, let tapR {
                 tapL.update(from: l, count: frames); tapR.update(from: r, count: frames)
@@ -1506,6 +1511,8 @@ struct ChannelEntry {
     /// (empty = no slot here takes one).
     var keyTap: SidechainTap? = nil
     var keyFeeds: [SidechainFeed?] = []
+    /// The separately routed audio input of an AUv3 instrument, before the FX rack.
+    var instrumentKey: SidechainFeed? = nil
     /// Modulation's SIDECHAIN keys: the channels (tracks then auxes, as `SidechainFeed.sourceIndex`)
     /// this channel's modulators hear, so it renders after them.
     var modKeySources: [Int] = []
@@ -1667,7 +1674,10 @@ final class GraphSnapshot {
         }
         anyInputMonitor = tracks.contains { $0.inputMonitor }
         var inputKey: SidechainTap? = nil
-        for e in all { for case let f? in e.keyFeeds where f.inputSide >= 0 { inputKey = f.tap } }
+        for e in all {
+            for case let f? in e.keyFeeds where f.inputSide >= 0 { inputKey = f.tap }
+            if let f = e.instrumentKey, f.inputSide >= 0 { inputKey = f.tap }
+        }
         self.inputKey = inputKey
         var channels: [UUID: ChannelNode] = [master.node.id: master.node]
         var slots: [UUID: SlotNode] = [:]
@@ -1698,6 +1708,9 @@ final class GraphSnapshot {
             for case let feed? in tracks[i].keyFeeds where feed.sourceIndex >= 0 && feed.sourceIndex < nt && feed.sourceIndex != i {
                 deps[i].append(feed.sourceIndex)
             }
+            if let f = tracks[i].instrumentKey, f.sourceIndex >= 0, f.sourceIndex < nt, f.sourceIndex != i {
+                deps[i].append(f.sourceIndex)
+            }
             for k in tracks[i].modKeySources where k >= 0 && k < nt && k != i { deps[i].append(k) }
         }
         lateTracks = SidechainOrder.lateTracks(deps: deps, excluded: mains)
@@ -1707,7 +1720,7 @@ final class GraphSnapshot {
         aheadTracks = parallelTracks.filter { i in
             let t = tracks[i]
             return t.ahead != nil && !sources.contains(i) && t.keyTap == nil && t.multiOut == nil && !t.inputMonitor && !t.liveShift
-                && t.keyFeeds.allSatisfy { $0 == nil } && t.modKeySources.isEmpty && !t.linksControl
+                && t.keyFeeds.allSatisfy { $0 == nil } && t.instrumentKey == nil && t.modKeySources.isEmpty && !t.linksControl
         }
         var flags = [Bool](repeating: false, count: nt)
         for i in aheadTracks { flags[i] = true }

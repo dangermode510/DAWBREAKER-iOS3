@@ -43,7 +43,7 @@ struct PitchGuess {
 // how slowly it falls back. ATTACK picks a fast or a soft rise; UP / DOWN which way it sweeps.
 // The ENVELOPE needle and the lamp follow the envelope; OUTPUT puts the effect in.
 
-final class AutoWahModule: FXModule {
+final class AutoWahModule: FXModule, SidechainReceiver {
     enum I { static let sens = 0, range = 1, q = 2, decay = 3, attack = 4, dir = 5, bypass = 6 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
@@ -68,7 +68,7 @@ final class AutoWahModule: FXModule {
         let fs = Float(sampleRate)
         for i in 0..<b.frames {
             let xl = b.left[i], xr = b.right[i]
-            e = min(1, env.process((xl + xr) * 0.5) * sens)
+            e = min(1, env.process(detectorMono(i, (xl + xr) * 0.5)) * sens)
             let u = upG.next(0.003)
             if ctl == 0 {
                 let t = 1 - e + (2 * e - 1) * u          // UP: e, DOWN: 1 − e (the lever glides)
@@ -92,7 +92,7 @@ final class AutoWahModule: FXModule {
 // from CUTOFF by DEPTH (up to five octaves). SENSITIVITY, ATTACK and RELEASE shape the envelope;
 // the ENVELOPE needle shows it and the green lamp lights while it is open.
 
-final class EnvFilterModule: FXModule {
+final class EnvFilterModule: FXModule, SidechainReceiver {
     enum I { static let sens = 0, attack = 1, release = 2, cutoff = 3, res = 4, depth = 5, mode = 6, dir = 7, bypass = 8 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
@@ -121,7 +121,7 @@ final class EnvFilterModule: FXModule {
         let fs = Float(sampleRate)
         for i in 0..<b.frames {
             let xl = b.left[i], xr = b.right[i]
-            e = min(1, env.process((xl + xr) * 0.5) * sens)
+            e = min(1, env.process(detectorMono(i, (xl + xr) * 0.5)) * sens)
             let c = cutoff.next(), d = depth.next(), qq = q.next()
             if ctl == 0 || cutoff.settling {
                 let f = sweep(c, e * sign, octaves: d)
@@ -144,7 +144,7 @@ final class EnvFilterModule: FXModule {
 // KEY TRACK (the cutoff follows the pitch being played). FILTER IN puts it in; the meter reads
 // the output.
 
-final class FilterCModule: FXModule {
+final class FilterCModule: FXModule, SidechainReceiver {
     enum I { static let cutoff = 0, res = 1, drive = 2, keyTrack = 3, env = 4, output = 5, slope = 6, bypass = 7 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
@@ -172,7 +172,7 @@ final class FilterCModule: FXModule {
             let d = drive.next(), g = outG.next(), s2 = second.next(), qq = q.next()
             let xl = Shaper.tanhFast(b.left[i] * d) / d, xr = Shaper.tanhFast(b.right[i] * d) / d
             let m = (xl + xr) * 0.5
-            let e = env.process(m); pitch.process(m)
+            let e = env.process(detectorMono(i, m)); pitch.process(m)
             let c = cutoff.next(Glide.sweepRate), ea = envAmt.next()
             if ctl == 0 || cutoff.settling {
                 let f = sweep(c * pitch.factor(track), min(1, e * 3), octaves: ea)
@@ -248,7 +248,7 @@ final class FilterFormantModule: FXModule {
 // CONTOUR (how far an envelope of the input opens it), DRIVE into the ladder, KEY TRACK, and
 // POLES (6 / 12 / 18 / 24 dB). FILTER IN puts it in; the lamp lights with it.
 
-final class FilterMModule: FXModule {
+final class FilterMModule: FXModule, SidechainReceiver {
     enum I { static let cutoff = 0, emphasis = 1, contour = 2, drive = 3, keyTrack = 4, output = 5, poles = 6, bypass = 7 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
@@ -274,7 +274,7 @@ final class FilterMModule: FXModule {
         let fs = Float(sampleRate)
         for i in 0..<b.frames {
             let xl = b.left[i], xr = b.right[i], m = (xl + xr) * 0.5
-            let e = env.process(m); pitch.process(m)
+            let e = env.process(detectorMono(i, m)); pitch.process(m)
             let c = cutoff.next(), ct = contour.next()
             if ctl == 0 || cutoff.settling {
                 let f = sweep(c * pitch.factor(track), min(1, e * 3), octaves: ct)
@@ -359,7 +359,7 @@ final class FilterPhazerModule: FXModule {
 // A resonant low-pass (12 or 24 dB) after a non-resonant HIGH PASS, with ENV AMOUNT (POLARITY
 // picks whether the envelope opens or closes it) and KEY TRACK. The lamp lights at 24 dB.
 
-final class FilterRModule: FXModule {
+final class FilterRModule: FXModule, SidechainReceiver {
     enum I { static let cutoff = 0, res = 1, env = 2, keyTrack = 3, highPass = 4, output = 5, slope = 6, polarity = 7, bypass = 8 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
@@ -386,7 +386,7 @@ final class FilterRModule: FXModule {
         let fs = Float(sampleRate)
         for i in 0..<b.frames {
             let xl = hp.l.process(b.left[i]), xr = hp.r.process(b.right[i]), m = (xl + xr) * 0.5
-            let e = env.process(m); pitch.process(m)
+            let e = env.process(detectorMono(i, m)); pitch.process(m)
             let c = cutoff.next(), ea = envAmt.next()
             if ctl == 0 || cutoff.settling {
                 let f = sweep(c * pitch.factor(track), min(1, e * 3), octaves: ea)
@@ -460,7 +460,7 @@ final class LFOFilterModule: FXModule {
 // widens or narrows it, Q sets how vocal). POSITION is the pedal; AUTO lets an envelope of the
 // input rock it instead (the slider then shows where the pedal is). EFFECT IN puts it in.
 
-final class WahModule: FXModule {
+final class WahModule: FXModule, SidechainReceiver {
     enum I { static let range = 0, q = 1, position = 2, auto = 3, output = 4, bypass = 5 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
@@ -489,7 +489,7 @@ final class WahModule: FXModule {
         let fs = Float(sampleRate)
         for i in 0..<b.frames {
             let xl = b.left[i], xr = b.right[i]
-            let e = env.process((xl + xr) * 0.5)
+            let e = env.process(detectorMono(i, (xl + xr) * 0.5))
             let manual = pos.next(), qq = q.next()
             if ctl == 0 || pos.settling {
                 pedal = auto ? min(1, e * 6) : manual

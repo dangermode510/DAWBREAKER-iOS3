@@ -249,7 +249,11 @@ enum Mangle {
     }
 }
 
-final class MangleDSP: KitEffectDSP {
+final class MangleDSP: KitEffectDSP, KitSidechainDSP {
+    private var detector = ExternalDetectorKey()
+    func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) {
+        detector.set(left: left, right: right, frames: frames)
+    }
     private var svf = [KitSVF](repeating: KitSVF(), count: 2)
     private var tone = [DAWOnePole](repeating: DAWOnePole(), count: 2)
     private var toneHz: Double = -1
@@ -319,11 +323,12 @@ final class MangleDSP: KitEffectDSP {
             self.thumpEQ = thumpEQ; self.follower = follower; self.comp = comp; self.lfo = lfo
             self.held = held; self.counts = counts; self.dc = dc; self.cutoffNow = cutoffNow
             self.amountRamp = amountRamp; self.squashRamp = squashRamp; self.mixRamp = mixRamp; self.outRamp = outRamp
+            detector.clear()
         }
         for i in 0..<n {
             let dryL = block.left[i], dryR = block.right[i]
             let amount = amountRamp.next(), squash = squashRamp.next(), mix = mixRamp.next(), out = outRamp.next()
-            let env = follower.process((dryL + dryR) * 0.5)
+            let env = follower.process(detector.mono(i, (dryL + dryR) * 0.5))
             let l = lfo.next()
             // Cutoff moves in octaves: ±5 for the envelope, ±3 for the LFO.
             let oct = envAmt * min(env * 4, 1) * 5 + lfoAmt * l * 3

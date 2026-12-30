@@ -93,7 +93,35 @@ extension AudioProcessor {
 /// key for the coming block right before every `process` (audio thread); nil when the slot has
 /// no sidechain source. The pointers are only valid during that block's `process`.
 protocol SidechainReceiver: AnyObject {
+    var acceptsSidechain: Bool { get }
     func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int)
+}
+
+extension SidechainReceiver { var acceptsSidechain: Bool { true } }
+
+/// Borrowed stereo key, valid only during this render. Connected silence is distinct from no key.
+struct ExternalDetectorKey {
+    private var left: UnsafePointer<Float>?
+    private var right: UnsafePointer<Float>?
+    private var frames = 0
+    var connected: Bool { left != nil || right != nil }
+    mutating func set(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) {
+        self.left = left; self.right = right; self.frames = max(0, frames)
+    }
+    mutating func clear() { left = nil; right = nil; frames = 0 }
+    @inline(__always) func pair(_ at: Int, _ l: Float, _ r: Float) -> (Float, Float) {
+        guard connected else { return (l, r) }
+        guard at >= 0 && at < frames else { return (0, 0) }
+        let a = left?[at] ?? right?[at] ?? 0, b = right?[at] ?? a
+        return (a.isFinite ? a : 0, b.isFinite ? b : 0)
+    }
+    @inline(__always) func peak(_ at: Int, _ l: Float, _ r: Float) -> Float {
+        let p = pair(at, l, r); return max(abs(p.0), abs(p.1))
+    }
+    /// Preserve legacy mono program detection; external stereo peak avoids anti-phase cancellation.
+    @inline(__always) func mono(_ at: Int, _ fallback: Float) -> Float {
+        connected ? peak(at, 0, 0) : fallback
+    }
 }
 
 /// Facts about the render in progress that a processor may need.

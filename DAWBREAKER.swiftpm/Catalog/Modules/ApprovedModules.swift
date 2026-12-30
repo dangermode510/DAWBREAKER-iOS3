@@ -379,7 +379,7 @@ final class SculptModule: ModuleBase {
 // peaks, so it pumps less and grabs bass evenly), a wide "over-easy" soft knee, and fast,
 // clean VCA gain. ATTACK / RELEASE set the RMS detector's times.
 
-final class PressModule: ModuleBase {
+final class PressModule: ModuleBase, SidechainReceiver {
     enum I { static let input = 0, output = 1, attack = 2, release = 3, ratio = 4, mix = 5 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.press", displayName: "PRESS", subtitle: "VCA compressor", category: .dynamics,
@@ -422,7 +422,9 @@ final class PressModule: ModuleBase {
             // True RMS of the stereo pair, in dB straight from its mean square (10·log10, no
             // square roots), +3 dB so a sine's RMS reads like its peak on the threshold scale.
             // Below the knee's foot the computer asks for 0 dB: no logarithm needed.
-            let ms = env.processMeanSquare((l * l + r * r) * 0.5)
+            let key = detectorPair(i, b.left[i], b.right[i])
+            let dl = key.0 * ig, dr = key.1 * ig
+            let ms = env.processMeanSquare((dl * dl + dr * dr) * 0.5)
             let target: Float = ms < quietMeanSquare ? 0 : gc.gainDB(forLevelDB: Self.dbPerLog2Power * log2f(max(ms, 1e-14)) + Self.rmsToPeakDB)
             let g = -gr.process(-target)
             if -g > worst { worst = -g }
@@ -436,7 +438,7 @@ final class PressModule: ModuleBase {
 
 // MARK: SIBIL — de-esser
 
-final class SibilModule: ModuleBase {
+final class SibilModule: ModuleBase, SidechainReceiver {
     enum I { static let frequency = 0, threshold = 1, range = 2, listen = 3, split = 4 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.sibil", displayName: "SIBIL", subtitle: "De-esser", category: .dynamics,
@@ -456,7 +458,8 @@ final class SibilModule: ModuleBase {
         var worst: Float = 0
         let listen = on(I.listen), split = on(I.split), thr = p(I.threshold), range = p(I.range)
         for i in 0..<b.frames {
-            let dl = detect.l.process(b.left[i]), dr = detect.r.process(b.right[i])
+            let (keyL, keyR) = detectorPair(i, b.left[i], b.right[i])
+            let dl = detect.l.process(keyL), dr = detect.r.process(keyR)
             let level = linToDb(env.process(max(abs(dl), abs(dr))) + 1e-7)
             let cut = -min(range, max(0, level - thr) * 2)          // dB
             if -cut > worst { worst = -cut }

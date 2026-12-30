@@ -10,7 +10,7 @@ swiftc=${SWIFTC:-swiftc}
 {
   cat "$here/fixture.swift"
   grep 'private struct DiskIdentity:' "$app/Model/ProjectStore.swift"
-  for method in 'func url(for project:' 'func url(forName name:' 'func projectStems()' 'func listProjects()' 'private static func diskIdentity(' 'private func recoverInterruptedRenames(' 'func allowRecoveredSave(' 'func save(_ project:' 'private static func samePhysicalFile(' 'private func checkDestination(' 'private func saveToFile(' 'func rename(' 'func writeAutosave(' 'func autosaveURL(' 'private func holdsNewerWork(' 'func loadLatest(' 'private func modified(' 'private func write<T:'; do
+  for method in 'func url(for project:' 'func url(forName name:' 'func projectStems()' 'func listProjects()' 'private static func diskIdentity(' 'private func recoverInterruptedRenames(' 'func allowRecoveredSave(' 'func save(_ project:' 'private static func samePhysicalFile(' 'private func checkDestination(' 'private func saveToFile(' 'func rename(' 'func writeAutosave(' 'func autosaveURL(' 'private func holdsNewerWork(' 'func loadLatest(' 'private func modified(' 'private func write<T:' 'private func writeData('; do
     awk -v method="$method" 'index($0, "    " method)==1 {show=1} show{print} show&&/^    }/ {show=0} show&&index($0, "    " method)==1&&/\{.*\}$/ {show=0}' "$app/Model/ProjectStore.swift"
   done
   echo '}'

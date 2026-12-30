@@ -267,8 +267,7 @@ struct BreaKingGraphFace: View {
             }
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color(white: 0.19)))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.17)))
+        .modifier(FaceHUDGlass(corner: 10, darkFace: true))
     }
 
     private var footer: some View {

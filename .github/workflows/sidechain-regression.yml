@@ -1,0 +1,29 @@
+name: External sidechain DSP, routing and HUD glass
+on:
+  push:
+    branches: ['feature/sidechain-routing']
+  pull_request:
+    branches: [main]
+    paths:
+      - 'DAWBREAKER.swiftpm/Engine/Sidechain.swift'
+      - 'DAWBREAKER.swiftpm/Engine/Kit/DetonatorDSP.swift'
+      - 'DAWBREAKER.swiftpm/Catalog/Modules/DynamicsModules.swift'
+      - 'tools/sidechain/**'
+      - '.github/workflows/sidechain-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sidechain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD 'HEAD^{tree}'
+      - run: sh tools/sidechain/check.sh
+      - run: python3 tools/hudglass/check.py
+      - run: sh tools/nativefaces/check.sh
+      - run: node --check DAWBREAKER.swiftpm/Resources/PluginFaces/dbface_hud.js
+      - run: sh tools/uicalls/check.sh

@@ -215,7 +215,11 @@ enum OpticalMeterSlot {
     static let needle = 0, reduction = 2, peak = 5, power = 6
 }
 
-final class OpticalDSP: KitEffectDSP {
+final class OpticalDSP: KitEffectDSP, KitSidechainDSP {
+    private var externalKey = ExternalDetectorKey()
+    func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) {
+        externalKey.set(left: left, right: right, frames: frames)
+    }
     private var rate = 48_000.0
     private var inL = OpticalTransformer(core: Optical.inputCore), inR = OpticalTransformer(core: Optical.inputCore)
     private var outL = OpticalTransformer(core: Optical.outputCore), outR = OpticalTransformer(core: Optical.outputCore)
@@ -283,6 +287,7 @@ final class OpticalDSP: KitEffectDSP {
     }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
+        defer { externalKey.clear() }
         let n = block.frames
         let powered = v.on(Optical.power), engaged = powered && v.on(Optical.active)
         lit = powered ? 1 : 0
@@ -350,7 +355,7 @@ final class OpticalDSP: KitEffectDSP {
             // Input transformer.
             let tl = inL.run(xl), tr = inR.run(xr)
             // Detector: full wave, both sides together (the image never moves), ripple filter.
-            let rect = max(abs(tl), abs(tr))
+            let rect = externalKey.peak(i, tl, tr)
             ripple = rect > ripple ? rect : ripple * rippleK
             if ripple < 1e-12 { ripple = 0 }
             var cvTarget: Float = 0

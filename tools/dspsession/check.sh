@@ -24,7 +24,7 @@ sed 's/^import Atomics$//' "$A/Engine/MidiActivity.swift" > "$W/MidiActivity.swi
 { echo "import Foundation"; awk '/^enum TrackKind/,/^}/; /^struct TestSignal/,/^}/' "$A/Model/Project.swift"
   awk '/^final class ClipBuffer/,/^}/; /^struct RegionPlay/,/^}/' "$A/Engine/AudioClips.swift"; } > "$W/model.swift"
 { echo "import Foundation"; awk '/^struct MusicalKey/,/^}/' "$A/Model/Project.swift"; } > "$W/key.swift"
-{ echo "import Foundation"; awk '/^protocol StockInstrument/,/^}/; /^extension StockInstrument {/,/^}/; /^protocol StockAutomatedInstrument/,/^}/; /^final class HostClockBox/,/^}/' "$A/Stock/StockPlugins.swift"; awk '/^protocol StockMultiOutput/,/^}/' "$A/Engine/KitCore.swift"; } > "$W/stockp.swift"
+{ echo "import Foundation"; awk '/^protocol StockInstrument/,/^}/; /^extension StockInstrument {/,/^}/; /^protocol StockAutomatedInstrument/,/^}/; /^final class HostClockBox/,/^}/' "$A/Stock/StockPlugins.swift"; } > "$W/stockp.swift"
 { echo "import Foundation"; awk '/^enum InstrumentScale/,/^}/; /^struct TuningSettings/,/^}/' "$A/Model/Settings.swift"; } > "$W/tuneset.swift"
 { echo "import Foundation"; awk '/^enum SendMode:/,/^}/' "$A/Model/SendModes.swift"; } > "$W/SendModes.swift"
 awk '/^extension Region \{/{exit} {print}' "$A/Model/MidiControls.swift" > "$W/MidiControls.swift"
@@ -42,6 +42,7 @@ awk '/^extension Session \{/{exit}
   "$A"/Catalog/Modules/ToneModules.swift "$A"/Catalog/Modules/VisualModules.swift "$A"/Catalog/Modules/FXKit.swift "$A"/Catalog/Modules/FXKit2.swift "$A"/Catalog/Modules/FXAmps.swift "$A"/Catalog/Modules/FXDelay.swift "$A"/Catalog/Modules/FXDrive.swift "$A"/Catalog/Modules/FXFilters.swift "$A"/Catalog/Modules/FXModulation.swift "$A"/Catalog/Modules/FXModulation2.swift "$A"/Catalog/Modules/FXReverb.swift "$A"/Catalog/Modules/FXStrips.swift "$A"/Catalog/Modules/ModuleClock.swift "$A"/Catalog/Modules/ParameterDisplay.swift \
   "$A/Catalog/EffectCatalog.swift" "$A/Catalog/ParameterMap.swift" "$A/Model/Scales.swift" "$A/Model/Immersive.swift" \
   "$A/Model/PunchRecording.swift" "$A/Model/MIDIInputRouting.swift" "$A/Model/DelayCompensation.swift" \
+  "$A/Engine/KitCore.swift" "$A/Engine/KitDSP.swift" "$A"/Engine/Kit/*.swift \
   "$A/Engine/AudioGraph.swift" "$A/Engine/MasterPitchMIDI.swift" "$A/Engine/NativeMixer.swift" "$A/Model/SpacesRoom.swift" "$A/Engine/ModulationPlan.swift" "$A/Engine/ModulationCore.swift" "$A/Model/ModSource.swift" "$A/Engine/VectorOps.swift" "$A/Engine/Telemetry.swift" "$A/Engine/AudioProcessor.swift" \
   "$A/Engine/PreviewSynth.swift" "$A/Engine/Sidechain.swift" "$A/Model/AudioTrackInput.swift" "$A/Engine/ImmersiveBus.swift" "$A/Engine/Tuning.swift" \
   "$A/Engine/DSPKit.swift" "$A/Engine/BinauralRenderer.swift" "$A/Engine/Flashback.swift" "$A/Engine/ImmersiveLoudnessMeter.swift" \

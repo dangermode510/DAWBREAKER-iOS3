@@ -18,6 +18,15 @@ on:
       - 'tools/knobtaper/**'
       - 'tools/platinum/**'
       - 'tools/pluginfaces/**'
+      - 'DAWBREAKER.swiftpm/Engine/AudioGraph.swift'
+      - 'DAWBREAKER.swiftpm/Model/ProjectStore.swift'
+      - 'DAWBREAKER.swiftpm/Resources/PluginFaces/dbface_hud.js'
+      - 'tools/dspsession/**'
+      - 'tools/memory/**'
+      - 'tools/projectintegrity/**'
+      - 'tools/scopefeed/**'
+      - 'tools/hudglass/**'
+      - '.github/workflows/audit-proven-product-regression.yml'
       - 'tools/soundlock/reference/stock.txt'
   workflow_dispatch:
 permissions:
@@ -71,3 +80,4 @@ jobs:
           export NODE_PATH="$RUNNER_TEMP/dbface-test/node_modules"
           export PATH="$RUNNER_TEMP/dbface-python/bin:$PATH"
           PLUGINFACES_PIXELS=1 bash tools/pluginfaces/check.sh
+          node tools/hudglass/web.js

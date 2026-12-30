@@ -112,6 +112,8 @@ enum Series500Stock {
 /// A generation is prepared on the main thread before publishing it to the audio graph.
 /// Its children use the existing processors and their existing SlotNode bypass and mix.
 final class Series500InsertProcessor: AudioProcessor, SidechainReceiver, SongKeyFollower {
+    // Preserve legacy feeds without advertising a single detector for heterogeneous children.
+    var acceptsSidechain: Bool { false }
     final class Child {
         let saved: RackSlot
         let node: SlotNode

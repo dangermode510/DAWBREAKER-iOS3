@@ -63,7 +63,11 @@ enum CompOpto {
     static let memoryChargeSeconds = 3.0, memoryDrainSeconds = 9.0
 }
 
-final class CompOptoDSP: KitEffectDSP {
+final class CompOptoDSP: KitEffectDSP, KitSidechainDSP {
+    private var externalKey = ExternalDetectorKey()
+    func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) {
+        externalKey.set(left: left, right: right, frames: frames)
+    }
     private var rate = 48_000.0
     private var emphL = CompBiquad(), emphR = CompBiquad()
     private var emphSetting = -1.0
@@ -100,6 +104,7 @@ final class CompOptoDSP: KitEffectDSP {
     }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
+        defer { externalKey.clear() }
         let n = block.frames
         let on = v.on(CompOpto.power), active = v.on(CompOpto.active)
         lit = on ? 1 : 0
@@ -143,7 +148,9 @@ final class CompOptoDSP: KitEffectDSP {
             }
             // The cell's output (before the gain pot) feeds the side chain: a feedback leveler.
             let yl = xl * gain, yr = xr * gain
-            let el = emphL.run(yl), er = emphR.run(yr)
+            // A keyed detector retains the feedback cell's response without adding key sound.
+            let key = externalKey.pair(i, xl, xr)
+            let el = emphL.run(key.0 * gain), er = emphR.run(key.1 * gain)
             let rect = max(abs(el), abs(er))
             panel += (rect > panel ? aPanelUp : aPanelDown) * (rect - panel)
             let target = powf(panel * sc, p)
@@ -252,7 +259,11 @@ enum CompFet {
     static let allButtonsPushStart: Float = 8
 }
 
-final class CompFetDSP: KitEffectDSP {
+final class CompFetDSP: KitEffectDSP, KitSidechainDSP {
+    private var externalKey = ExternalDetectorKey()
+    func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) {
+        externalKey.set(left: left, right: right, frames: frames)
+    }
     private var rate = 48_000.0
     private var env: Float = 0, push: Float = 0, gain: Float = 1
     private var inRamp = GainRamp(1), outRamp = GainRamp(1)
@@ -272,6 +283,7 @@ final class CompFetDSP: KitEffectDSP {
     func reset() { env = 0; push = 0; gain = 1; color.reset(); deepest = 0; peak = -120; needle.reset(to: 0) }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
+        defer { externalKey.clear() }
         let n = block.frames
         let meterMode = v.int(CompFet.meter)
         // METER OFF darkens the meter (lamp out, needle on its pin); the unit keeps working, so no
@@ -299,7 +311,8 @@ final class CompFetDSP: KitEffectDSP {
         for i in 0..<n {
             let g0 = inRamp.next()
             let xl = L[i] * g0, xr = R[i] * g0
-            let x = max(abs(xl), abs(xr))
+            let key = externalKey.pair(i, L[i], R[i])
+            let x = max(abs(key.0 * g0), abs(key.1 * g0))
             var gr: Float = 0
             if !off {
                 // All-buttons push: a feed-forward follower on the input past its own knee.
@@ -455,8 +468,9 @@ final class CompVcaDSP: KitEffectDSP, KitSidechainDSP {
             // The detector's feed: the input, or with PULL/SC the key. Pulled with nothing patched it
             // keeps listening to its own input, so pulling the knob never leaves the unit dead.
             var dl = xl, dr = xr
-            if external, i < keyN, let mono = kl ?? kr {
-                dl = (kl ?? mono)[i]; dr = (kr ?? mono)[i]
+            if external, let mono = kl ?? kr {
+                if i < keyN { dl = (kl ?? mono)[i]; dr = (kr ?? mono)[i] }
+                else { dl = 0; dr = 0 }
             }
             ms += aRMS * (0.5 * (dl * dl + dr * dr) - ms)
             level = 10 * log10f(max(ms, 1e-12))
@@ -539,7 +553,11 @@ enum CompBus {
     static let fadeFloorDB: Float = -80
 }
 
-final class CompBusDSP: KitEffectDSP {
+final class CompBusDSP: KitEffectDSP, KitSidechainDSP {
+    private var externalKey = ExternalDetectorKey()
+    func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) {
+        externalKey.set(left: left, right: right, frames: frames)
+    }
     private var rate = 48_000.0
     private var hpL = CompBiquad(), hpR = CompBiquad()
     private var hpSetting = -1.0
@@ -565,6 +583,7 @@ final class CompBusDSP: KitEffectDSP {
     }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
+        defer { externalKey.clear() }
         let n = block.frames
         let active = v.on(CompBus.active)
         let ratioIndex = min(max(v.int(CompBus.ratio), 0), 2)
@@ -598,7 +617,8 @@ final class CompBusDSP: KitEffectDSP {
             var ol = xl, or = xr
             if active {
                 // Each side rectified on its own; the louder one drives both (dominant side chain).
-                let sl = hpL.run(xl), sr = hpR.run(xr)
+                let key = externalKey.pair(i, xl, xr)
+                let sl = hpL.run(key.0), sr = hpR.run(key.1)
                 let level = CompLevel.db(max(abs(sl), abs(sr)))
                 let target = compKnee(level - T, slope: slope, width: W)
                 grFast += (target > grFast ? aA : aR) * (target - grFast)
@@ -681,7 +701,11 @@ enum CompRed {
     static let rmsSeconds = 0.001
 }
 
-final class CompRedDSP: KitEffectDSP {
+final class CompRedDSP: KitEffectDSP, KitSidechainDSP {
+    private var externalKey = ExternalDetectorKey()
+    func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) {
+        externalKey.set(left: left, right: right, frames: frames)
+    }
     private var rate = 48_000.0
     private var ms: Float = 0, gr: Float = 0
     private var inRamp = GainRamp(1), makeupRamp = GainRamp(1), mixRamp = GainRamp(1)
@@ -710,6 +734,7 @@ final class CompRedDSP: KitEffectDSP {
     }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
+        defer { externalKey.clear() }
         let n = block.frames
         let ratio = CompRed.ratios[min(max(v.int(CompRed.ratio), 0), 5)]
         let slope: Float = 1 - 1 / ratio
@@ -735,7 +760,9 @@ final class CompRedDSP: KitEffectDSP {
             let gi = inRamp.next()
             let rawL = L[i], rawR = R[i]
             let xl = rawL * gi, xr = rawR * gi
-            ms += aRMS * (0.5 * (xl * xl + xr * xr) - ms)
+            let key = externalKey.pair(i, rawL, rawR)
+            let dl = key.0 * gi, dr = key.1 * gi
+            ms += aRMS * (0.5 * (dl * dl + dr * dr) - ms)
             let level = 10 * log10f(max(ms, 1e-12))
             let target = compressing ? compKnee(level - T, slope: slope, width: CompRed.knee) : 0
             if auto && (i & 15) == 0 { aR = CompLevel.coefficient(CompRed.autoReleaseSeconds(over: gr, base: releaseS), rate) }

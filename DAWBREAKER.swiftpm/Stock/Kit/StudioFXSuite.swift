@@ -85,6 +85,9 @@ enum StudioFXSuite {
     private static func faceParams(_ slug: String) -> [KitParam] {
         switch slug {
         case "tuner": return [.toggle("tuner.hold", "HOLD")]      // the face keeps the last note shown
+        case "noisegate", "expander":
+            return [.steps("studio.gate.response", "RESPONSE", ["GATE", "DUCK", "DOWNWARD", "UPWARD"], 0),
+                    .steps("studio.gate.ratio", "RATIO", ["1.5:1", "2:1", "3:1", "4:1"], 1)]
         default: return []
         }
     }
@@ -93,7 +96,7 @@ enum StudioFXSuite {
         let desc = entry.source
         let extra = faceParams(entry.slug)
         let params = desc.parameters.map { KitParam(spec: $0) } + extra
-        let all = controls(desc.parameters + extra.map(\.spec))
+        let all = controls(desc.parameters + (entry.slug == "noisegate" || entry.slug == "expander" ? [] : extra.map(\.spec)))
         // Every original parameter is available on its new full-window stock face.
         // At most six controls per titled plate, so long effects scroll naturally.
         var sections: [KitSection] = []
@@ -104,7 +107,7 @@ enum StudioFXSuite {
         let d = KitDefinition(typeID: entry.typeID, name: entry.name, subtitle: entry.subtitle,
                               kind: .audioEffect, category: entry.category, tags: entry.tags,
                               params: params, sections: sections,
-                              effect: { StudioFXBridge(source: desc) })
+                              effect: { StudioFXBridge(source: desc, gateResponse: entry.slug == "noisegate" || entry.slug == "expander") })
         d.accent = StudioFXAccent.of( entry.category).dark
         d.stereoField = entry.stereoField
         return d
@@ -170,8 +173,10 @@ final class StudioFXBridge: KitEffectDSP, KitSidechainDSP {
     private let specs: [ParameterSpec]
     private let previous: KitStore<Double>
     private var reading = ModuleTelemetry()
+    private let gateResponse: Bool
 
-    init(source: ProcessorDescriptor) {
+    init(source: ProcessorDescriptor, gateResponse: Bool = false) {
+        self.gateResponse = gateResponse
         processor = source.make()
         specs = source.parameters
         previous = KitStore(repeating: .nan, count: source.parameters.count)
@@ -196,6 +201,8 @@ final class StudioFXBridge: KitEffectDSP, KitSidechainDSP {
         reading = ModuleTelemetry()
     }
 
+    var acceptsSidechain: Bool { (processor as? SidechainReceiver)?.acceptsSidechain == true }
+
     /// Forward the DAW's existing external sidechain to processors that support
     /// one. The other modules simply ignore it without adding DSP work.
     func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) {
@@ -211,6 +218,11 @@ final class StudioFXBridge: KitEffectDSP, KitSidechainDSP {
                 previous[i] = value
                 processor.setParameter(specs[i].id, value: value)
             }
+        }
+        if gateResponse, let gate = processor as? SilenceModule {
+            gate.response = SilenceModule.Response(rawValue: values.int(specs.count)) ?? .gate
+            let ratio = values.int(specs.count + 1)
+            gate.expansionRatio = ratio == 0 ? 1.5 : ratio == 2 ? 3 : ratio == 3 ? 4 : 2
         }
         processor.process(block)
         // Each telemetry snapshot must begin empty. Some modules merge peaks

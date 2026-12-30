@@ -119,7 +119,7 @@ private struct FloatingPluginWindow: View {
 
     private func window(_ f: CGRect, _ mover: WindowMover) -> some View {
         let corner: CGFloat = 12
-        let wide = f.width >= 520
+        let wide = f.width >= (session.hasSidechainBarKey(instanceID) ? 650 : 520)
         // A faceplate fills its window to the edge (the handles lie over the plate's rim).
         let margin = session.pluginPlate(instanceID) == nil ? L.edge : 0
         return VStack(spacing: 0) {
@@ -230,6 +230,9 @@ private struct FloatingPluginWindow: View {
                 .accessibilityLabel("Presets for this plug-in")
                 barKey(icon: "square.grid.2x2", title: "TILE", label: "Arrange every plug-in window in the grid", wide: wide) { session.tilePluginWindows() }
                 barKey(icon: "arrow.left.and.right", title: "HIDE", label: "Tuck every plug-in window to the sides", wide: wide) { session.tuckPluginWindows() }
+            }
+            if session.hasSidechainBarKey(instanceID) {
+                PluginSidechainKey(instanceID: instanceID, compact: !wide)
             }
             barKey(icon: "arrow.up.left.and.arrow.down.right", title: nil, label: "Full screen", wide: wide) { session.togglePluginWindowFullScreen(instanceID) }
             barKey(icon: "xmark", title: nil, label: "Close this plug-in window", wide: wide) { session.closePluginWindow(instanceID) }

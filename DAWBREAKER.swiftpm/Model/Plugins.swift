@@ -107,6 +107,9 @@ struct InstrumentSlot: Codable, Equatable, Identifiable {
     /// Off (the power key on its plug-in window, Quick Track card or mixer slot): the instrument
     /// stays loaded with its state but no longer plays; the track is silent from it.
     var bypassed = false
+    /// Audio key for an AUv3 instrument that declares an audio input bus.
+    var sidechainSource: UUID? = nil
+    var sidechainInput: InputChannels? = nil
 
     var displayName: String { source.displayName }
 }
@@ -121,6 +124,8 @@ extension InstrumentSlot {
         auState = try c.decodeIfPresent(Data.self, forKey: .auState)
         volumeDecibels = try c.decodeIfPresent(Double.self, forKey: .volumeDecibels) ?? 0
         bypassed = try c.decodeIfPresent(Bool.self, forKey: .bypassed) ?? false
+        sidechainSource = try c.decodeIfPresent(UUID.self, forKey: .sidechainSource)
+        sidechainInput = try c.decodeIfPresent(InputChannels.self, forKey: .sidechainInput)
     }
 }
 

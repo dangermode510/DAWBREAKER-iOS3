@@ -102,6 +102,7 @@ struct TrackStackPatch: Codable, Equatable {
         // Outputs and sidechains that leave the stack (and aren't a saved aux) go back to default.
         for k in saved.indices {
             if case .bus(let id) = saved[k].output, !inside.contains(id), !auxIDs.contains(id) { saved[k].output = .automatic }
+            if let sc = saved[k].instrument?.sidechainSource, !inside.contains(sc) { saved[k].instrument?.sidechainSource = nil }
             for s in saved[k].rack.slots.indices {
                 if let sc = saved[k].rack.slots[s]?.sidechainSource, !inside.contains(sc) { saved[k].rack.slots[s]?.sidechainSource = nil }
             }
@@ -149,6 +150,7 @@ struct TrackStackPatch: Codable, Equatable {
                 else { t.output = .automatic }
             default: break
             }
+            if let sc = t.instrument?.sidechainSource { t.instrument?.sidechainSource = idMap[sc] }
             for s in t.rack.slots.indices {
                 if let sc = t.rack.slots[s]?.sidechainSource { t.rack.slots[s]?.sidechainSource = idMap[sc] }
             }

@@ -54,6 +54,7 @@ enum Detonator {
         p.append(.knob("det.drivemax", "DRIVE MAX", 0, 36, 18, .decibels))
         p.append(.knob("det.mix", "MIX", 0, 100, 100, .percent))
         p.append(.knob("det.output", "OUTPUT", -12, 12, 0, .decibels))
+        p.append(.steps("det.keythreshold", "KEY THRESHOLD", ["-48 dB", "-36 dB", "-24 dB", "-12 dB", "-6 dB"], 2))
         return p
     }()
     static let ix = KitIndex(params)
@@ -66,6 +67,7 @@ enum Detonator {
     static func stepID(_ lane: Int, _ step: Int) -> String { "det.\(laneIDs[lane]).s\(step + 1)" }
     static let filterType = ix["det.filtertype"], resonance = ix["det.resonance"], depth = ix["det.depth"]
     static let driveMax = ix["det.drivemax"], mix = ix["det.mix"], output = ix["det.output"]
+    static let keyThreshold = ix["det.keythreshold"]
     enum Meter { static let step = 0, cutoff = 4, gate = 5, pan = 6, drive = 7 }
 
     /// A filter step (0…1) as a cutoff: 40 Hz … 18 kHz, log.
@@ -82,7 +84,14 @@ enum Detonator {
     }
 }
 
-final class DetonatorDSP: KitEffectDSP, KitClockedEffect {
+final class DetonatorDSP: KitEffectDSP, KitClockedEffect, KitSidechainDSP {
+    private var externalKey = ExternalDetectorKey()
+    private var keyArmed = true, wasKeyed = false
+    private var keyCooldown = 0
+    private var keyEnv: Float = 0
+    func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) {
+        externalKey.set(left: left, right: right, frames: frames)
+    }
     var transportClock: HostClockBox?
     private var rate = 48_000.0
     private var svfL = KitSVF(), svfR = KitSVF()
@@ -105,6 +114,7 @@ final class DetonatorDSP: KitEffectDSP, KitClockedEffect {
     func reset() {
         svfL.reset(); svfR.reset()
         beatPos = 0; lastHostBeat = -1; wasPlaying = false; primed = false
+        keyArmed = true; wasKeyed = false; keyCooldown = 0; keyEnv = 0; externalKey.clear()
         mixRamp.snap(); outRamp.snap()
     }
 
@@ -119,12 +129,31 @@ final class DetonatorDSP: KitEffectDSP, KitClockedEffect {
     }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
+        defer { externalKey.clear() }
         let n = block.frames
         guard n > 0 else { return }
         let host = transportClock
         let playing = host?.playing ?? false
-        if playing, let hb = host?.beat, hb != lastHostBeat || !wasPlaying { beatPos = hb; lastHostBeat = hb }
+        let keyed = externalKey.connected
+        if keyed != wasKeyed {
+            keyArmed = true; keyCooldown = 0; keyEnv = 0
+            if keyed { beatPos = 0 } else { lastHostBeat = -1 }
+            wasKeyed = keyed
+        }
+        if !keyed, playing, let hb = host?.beat, hb != lastHostBeat || !wasPlaying { beatPos = hb; lastHostBeat = hb }
         wasPlaying = playing
+        let keyDB: Float
+        switch v.int(Detonator.keyThreshold) {
+        case 0: keyDB = -48
+        case 1: keyDB = -36
+        case 3: keyDB = -12
+        case 4: keyDB = -6
+        default: keyDB = -24
+        }
+        let keyThreshold = KitMath.dbGain(keyDB)
+        let keyRelease = keyThreshold * 0.5
+        let keyDecay = Float(exp(-1 / (rate * 0.015)))
+        let refractory = max(1, Int(rate * 0.025))
         let beatsPerSample = max(20, host?.tempo ?? 120) / 60 / rate
         mixRamp.set(MixLaw.wet(v.f(Detonator.mix) / 100)); mixRamp.begin(frames: n)
         outRamp.set(KitMath.dbGain(v.f(Detonator.output))); outRamp.begin(frames: n)
@@ -147,7 +176,22 @@ final class DetonatorDSP: KitEffectDSP, KitClockedEffect {
         }
         var i = 0
         while i < n {
-            let m = min(16, n - i)
+            var m = min(16, n - i)
+            // The first external hit restarts all lanes; split the 16-sample control slice at
+            // a key edge so the lane's first step begins on that exact sample.
+            if keyed {
+                var at = i
+                while at < i + m {
+                    let level = max(externalKey.peak(at, 0, 0), keyDecay * keyEnv)
+                    keyEnv = level
+                    if keyArmed && keyCooldown <= 0 && level >= keyThreshold {
+                        if at != i { m = at - i; break }
+                        beatPos = 0; keyArmed = false; keyCooldown = refractory
+                    } else if level < keyRelease && keyCooldown <= 0 { keyArmed = true }
+                    if keyCooldown > 0 { keyCooldown -= 1 }
+                    at += 1
+                }
+            }
             let t0 = target(0, beatPos, v), t1 = target(1, beatPos, v), t2 = target(2, beatPos, v), t3 = target(3, beatPos, v)
             stepOn = (t0.step, t1.step, t2.step, t3.step)
             now.0 = t0.value + c.0 * (now.0 - t0.value)

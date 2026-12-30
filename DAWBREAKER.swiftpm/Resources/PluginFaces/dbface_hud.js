@@ -79,7 +79,34 @@ function shadowCard(g,x,y,w,h,r,fill){const m=g.getTransform();
   o.setTransform(m.a,0,0,m.d,pad+X-ix,pad+Y-iy);o.globalAlpha=al;o.shadowColor='rgba(0,0,0,.55)';o.shadowBlur=22;o.shadowOffsetY=8;rr(o,0,0,w,h,r,fill);
   if(cardShadows.size>=6)cardShadows.delete(cardShadows.keys().next().value);cardShadows.set(key,c)}
  g.save();g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.drawImage(c,ix-pad,iy-pad);g.restore()}
-function hudGlass(g,x,y,w,h,F){shadowCard(g,x,y,w,h,14,'rgba(26,30,36,.96)');rr(g,x,y,w,h,14,gv(g,y,y+h,A(F.a,.14),'rgba(255,255,255,.02)'));g.beginPath();g.roundRect(x+.5,y+.5,w-1,h-1,14);g.strokeStyle='rgba(255,255,255,.22)';g.lineWidth=1;g.stroke()}
+/* Option 1, shared neutral pigment and cover with Model/NativeFace.swift HUDSmoke.
+   The face is already composited before this call. Frost just the card's local backing:
+   two canvas blits through one tiny, reused surface (never full-canvas snapshots, reads,
+   per-frame allocations, a new clock or a CSS filter over the controls). */
+const HUD_SMOKE={ink:31,cover:.90,edge:.22,lowW:64,lowH:32};
+const hudSolid=()=>!!(window.matchMedia&&(matchMedia('(prefers-reduced-transparency: reduce)').matches||matchMedia('(prefers-contrast: more)').matches));
+let hudFrost=null;
+function frostHUD(g,x,y,w,h){
+  const m=g.getTransform(), c=g.canvas;
+  if(m.b||m.c||m.a<=0||m.d<=0||![x,y,w,h,m.a,m.d,m.e,m.f].every(Number.isFinite)||w<=1||h<=1)return;
+  const sx=m.a*x+m.e,sy=m.d*y+m.f,ex=sx+m.a*w,ey=sy+m.d*h;
+  const a=Math.max(0,sx),b=Math.max(0,sy),e=Math.min(c.width,ex),f=Math.min(c.height,ey);
+  if(e-a<=1||f-b<=1)return;
+  if(!hudFrost){const small=document.createElement('canvas');small.width=HUD_SMOKE.lowW;small.height=HUD_SMOKE.lowH;hudFrost=small.getContext('2d')}
+  if(!hudFrost)return;
+  const q=hudFrost,sw=HUD_SMOKE.lowW,sh=HUD_SMOKE.lowH;
+  q.clearRect(0,0,sw,sh);q.imageSmoothingEnabled=true;
+  q.drawImage(c,a,b,e-a,f-b,0,0,sw,sh);
+  g.save();g.beginPath();g.roundRect(x,y,w,h,14);g.clip();g.imageSmoothingEnabled=true;
+  g.drawImage(q.canvas,(a-m.e)/m.a,(b-m.f)/m.d,(e-a)/m.a,(f-b)/m.d);
+  g.restore()
+}
+function hudGlass(g,x,y,w,h,F){
+  const solid=hudSolid(),t=HUD_SMOKE.ink;
+  if(!solid)frostHUD(g,x,y,w,h);
+  rr(g,x,y,w,h,14,`rgba(${t},${t},${t},${solid?1:HUD_SMOKE.cover})`);
+  g.beginPath();g.roundRect(x+.5,y+.5,w-1,h-1,14);g.strokeStyle=`rgba(255,255,255,${HUD_SMOKE.edge})`;g.lineWidth=1;g.stroke()
+}
 /* ---- a control's touch: rings and numbers drag up and down (the host's own knob drag, double tap
    resets); a slider follows the finger along its track; a switch flips; a menu opens its list ---- */
 function hudHit(F,q,k,x,y,w,h,more){if(k==='s'){const x0=x+10,x1=x+w-10,set=lx=>{F.n[q.j]=cl((x+lx-x0)/(x1-x0));F.stale=true};F.hudHits.push({x,y,w,h,sj:q.j,more,ptr:{down:(_,lx)=>set(lx),move:(_,lx)=>set(lx),up(){}}});return}

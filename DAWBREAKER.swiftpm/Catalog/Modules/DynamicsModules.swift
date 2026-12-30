@@ -228,7 +228,7 @@ final class BrickModule: ModuleBase {
     }
 }
 
-final class TransientModule: ModuleBase {
+final class TransientModule: ModuleBase, SidechainReceiver {
     enum I { static let attack = 0, sustain = 1, output = 2 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.transient", displayName: "TRANSIENT", subtitle: "Transient shaper", category: .dynamics,
@@ -248,7 +248,7 @@ final class TransientModule: ModuleBase {
         var worst: Float = 0
         out.begin(frames: b.frames)
         for i in 0..<b.frames {
-            let x = max(abs(b.left[i]), abs(b.right[i]))
+            let x = detectorPeak(i, b.left[i], b.right[i])
             let f = fast.process(x), sl = slow.process(x)
             let diff = linToDb(f + 1e-6) - linToDb(sl + 1e-6)   // + on attacks, − in the tail
             var g: Float = 0
@@ -262,7 +262,7 @@ final class TransientModule: ModuleBase {
     }
 }
 
-final class SilenceModule: ModuleBase {
+final class SilenceModule: ModuleBase, SidechainReceiver {
     enum I { static let threshold = 0, range = 1, attack = 2, hold = 3, release = 4 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.silence", displayName: "SILENCE", subtitle: "Gate / expander", category: .dynamics,
@@ -270,6 +270,11 @@ final class SilenceModule: ModuleBase {
         parameters: [.db("silence.threshold", "THRESH", -80, 0, -40), .db("silence.range", "RANGE", -80, 0, -60),
                      .ms("silence.attack", "ATTACK", 0.1, 50, 1), .ms("silence.hold", "HOLD", 1, 500, 30), .ms("silence.release", "RELEASE", 5, 1000, 100)],
         dryWetIsCorrelated: true, make: { SilenceModule(descriptor: SilenceModule.descriptor) })
+    // Standalone studio Gate / Expander select these in the host's Side Chain menu.
+    // The original 500-series SILENCE retains its exact hard-gate response.
+    enum Response: Int { case gate, duck, downward, upward }
+    var response: Response = .gate
+    var expansionRatio: Float = 2
     private var env = DAWEnvelopeFollower()
     private var g: Float = 0, holdLeft = 0, holdFrames = 0
     private var aCoef: Float = 0, rCoef: Float = 0, thr: Float = 0, closeThr: Float = 0, floorLin: Float = 0
@@ -287,13 +292,26 @@ final class SilenceModule: ModuleBase {
     override func render(_ b: StereoBlock) {
         var worst: Float = 0
         for i in 0..<b.frames {
-            let level = env.process(max(abs(b.left[i]), abs(b.right[i])))
+            let level = env.process(detectorPeak(i, b.left[i], b.right[i]))
             if level > thr { isOpen = true } else if level < closeThr { isOpen = false }
             let open = isOpen
             if open { holdLeft = holdFrames }
-            let target: Float = (open || holdLeft > 0) ? 1 : floorLin
+            let held = open || holdLeft > 0
             if holdLeft > 0 { holdLeft -= 1 }
-            g = target > g ? target + aCoef * (g - target) : target + rCoef * (g - target)
+            let target: Float
+            switch response {
+            case .gate: target = held ? 1 : floorLin
+            case .duck: target = held ? floorLin : 1
+            case .downward:
+                let below = min(0, linToDb(level) - p(I.threshold))
+                target = held ? 1 : max(floorLin, dbToLin(below * (expansionRatio - 1)))
+            case .upward:
+                // Limit upward boosts (RANGE's magnitude, at most 24 dB) for headroom.
+                let above = max(0, linToDb(level) - p(I.threshold))
+                target = dbToLin(min(24, -p(I.range), above * (expansionRatio - 1)))
+            }
+            let attack = response == .duck || response == .downward ? target < g : target > g
+            g = attack ? target + aCoef * (g - target) : target + rCoef * (g - target)
             b.left[i] *= g; b.right[i] *= g
             let red = -linToDb(g)
             if red > worst { worst = red }

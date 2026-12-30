@@ -81,5 +81,54 @@ extension SelfTest {
         engine.apply(s.project)
         check(engine.compensationFrames == 0 && engine.uiSnapshot?.tracks[0].compOutput == nil,
               "R PRISM SIDECHAIN SESSION: back to ZERO LATENCY, nothing is delayed")
+
+        // The same header picker drives real stock Audio FX, only when their detector exists.
+        var destination = Track(name: "Keyed effects", kind: .audio)
+        let supported = ["danger.studiocompressor", "danger.studionoisegate", "danger.studioexpander",
+                         "danger.studiodeesser", "danger.studioenveloper", "danger.mangle", "danger.detonator"]
+        var inserted: [RackSlot] = []
+        for type in supported {
+            if let fx = try? destination.rack.add(typeID: type) { inserted.append(fx) }
+        }
+        let noKey = try? destination.rack.add(typeID: "danger.studiomultipressor")
+        let sourceInstrument = Track(name: "Instrument trigger", kind: .midi)
+        let sourceBus = Track(name: "Bus trigger", kind: .bus)
+        s.edit("Self-test stock sidechain") { project in
+            project.tracks.append(contentsOf: [sourceInstrument, destination])
+            project.buses.append(sourceBus)
+        }
+        check(inserted.count == supported.count, "R STOCK SIDECHAIN: requested effect IDs load")
+        for fx in inserted {
+            check(s.hasSidechainBarKey(fx.instanceID), "R STOCK SIDECHAIN: \(fx.source.displayName) advertises real receiver")
+            let options = s.sidechainChoices(instance: fx.instanceID)
+            check(options.contains { $0.id == sourceInstrument.id } && options.contains { $0.id == sourceBus.id }
+                  && !options.contains { $0.id == destination.id }, "R STOCK SIDECHAIN: instrument/bus sources selectable")
+            s.setSidechainSource(instance: fx.instanceID, sourceInstrument.id)
+            let feed = engine.uiSnapshot?.tracks.first { $0.node.id == destination.id }?.keyFeeds.compactMap { $0 }
+                .first { $0.sourceIndex == 2 }
+            check(s.sidechainSource(instance: fx.instanceID) == sourceInstrument.id && feed != nil,
+                  "R STOCK SIDECHAIN: picker writes actual graph feed")
+            s.undo()
+            check(s.sidechainSource(instance: fx.instanceID) == nil, "R STOCK SIDECHAIN: undo clears route")
+            s.redo()
+            check(s.sidechainSource(instance: fx.instanceID) == sourceInstrument.id, "R STOCK SIDECHAIN: redo restores route")
+            s.setSidechainSource(instance: fx.instanceID, sourceBus.id)
+            check(s.sidechainSource(instance: fx.instanceID) == sourceBus.id, "R STOCK SIDECHAIN: bus choice saved")
+        }
+        if let noKey { check(!s.hasSidechainBarKey(noKey.instanceID), "R STOCK SIDECHAIN: MULTIPRESSOR has no false selector") }
+        else { check(false, "R STOCK SIDECHAIN: MULTIPRESSOR loads for negative capability check") }
+        let instrumentState = InstrumentSlot(source: .internalModule(typeID: "danger.ms26"),
+                                             sidechainSource: sourceInstrument.id, sidechainInput: nil)
+        if let bytes = try? JSONEncoder().encode(instrumentState),
+           let stored = try? JSONDecoder().decode(InstrumentSlot.self, from: bytes) {
+            check(stored.sidechainSource == sourceInstrument.id, "R STOCK SIDECHAIN: instrument route persists")
+            if var old = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any] {
+                old.removeValue(forKey: "sidechainSource"); old.removeValue(forKey: "sidechainInput")
+                if let bytes = try? JSONSerialization.data(withJSONObject: old),
+                   let loaded = try? JSONDecoder().decode(InstrumentSlot.self, from: bytes) {
+                    check(loaded.sidechainSource == nil && loaded.sidechainInput == nil, "R STOCK SIDECHAIN: old instrument has no key")
+                } else { check(false, "R STOCK SIDECHAIN: old instrument decodes") }
+            }
+        } else { check(false, "R STOCK SIDECHAIN: instrument route serializes") }
     }
 }

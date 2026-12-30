@@ -76,7 +76,7 @@ class ModuleBase: AudioProcessor {
 
     /// Allocate buffers, size delay lines. Called from `prepare` (main thread).
     func setup() {}
-    func reset() { skipGlide(); reverbReturn?.reset() }
+    func reset() { skipGlide(); externalKey.clear(); reverbReturn?.reset() }
 
     final func setParameter(_ id: ParameterID, value: Double) {
         for i in moduleDescriptor.parameters.indices where moduleDescriptor.parameters[i].id == id {
@@ -112,7 +112,22 @@ class ModuleBase: AudioProcessor {
     /// glide split the block): what a module that reads the song position adds to it.
     private(set) final var sliceOffset = 0
 
+    // Only subclasses explicitly conforming to SidechainReceiver advertise this input.
+    private var externalKey = ExternalDetectorKey()
+    final func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) {
+        externalKey.set(left: left, right: right, frames: frames)
+    }
+    @inline(__always) final func detectorPair(_ i: Int, _ l: Float, _ r: Float) -> (Float, Float) {
+        externalKey.pair(sliceOffset + i, l, r)
+    }
+    @inline(__always) final func detectorPeak(_ i: Int, _ l: Float, _ r: Float) -> Float {
+        externalKey.peak(sliceOffset + i, l, r)
+    }
+    @inline(__always) final func detectorMono(_ i: Int, _ fallback: Float) -> Float {
+        externalKey.mono(sliceOffset + i, fallback)
+    }
     final func process(_ block: StereoBlock) {
+        defer { externalKey.clear() }
         sliceOffset = 0
         if !dirty && !moving { reverbReturn?.configure(self); render(block); return }
         var done = 0

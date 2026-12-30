@@ -19,7 +19,8 @@ import UIKit
 // Audio thread rules hold here too: the pull-input and MIDI-output closures are created once
 // at load, never per block, and every buffer they touch is preallocated.
 
-final class AUv3Unit {
+final class AUv3Unit: SidechainReceiver {
+    var acceptsSidechain: Bool { acceptsExternalInstrumentKey || acceptsExternalEffectKey }
     enum State: Equatable {
         case loading, ready, missing, failed(String)
         var label: String {
@@ -97,8 +98,12 @@ final class AUv3Unit {
     private var interleavedOutputFormat = false
     private var outputBusCount = 0
     private var hasAuxiliaryInput = false
+    private var inputBusCount = 0
+    var acceptsExternalEffectKey: Bool { state == .ready && kind == .audioEffect && inputBusCount == 2 }
+    var acceptsExternalInstrumentKey: Bool { state == .ready && kind == .instrument && (inputBusCount == 1 || inputBusCount == 2) }
+    private var hasKeyInput: Bool { hasAuxiliaryInput || (kind == .instrument && inputBusCount > 0) }
+    private var instrumentPrimaryIsKey: Bool { kind == .instrument && inputBusCount == 1 }
     private var sidechainFrames = 0
-    private var sidechainWasPresent = false
     private let outputList: UnsafeMutableAudioBufferListPointer
     private var pullInput: AURenderPullInputBlock?
     private var sampleTime: Double = 0
@@ -212,6 +217,7 @@ final class AUv3Unit {
                 // AUv3s cache host callbacks when preparing their render resources.
                 self.installHostCallbacks(unit)
                 self.outputBusCount = unit.outputBusses.count
+                self.inputBusCount = unit.inputBusses.count
                 self.hasAuxiliaryInput = unit.inputBusses.count > 1
                 self.monoOutput = unit.outputBusses.count > 0 && unit.outputBusses[0].format.channelCount == 1
                 self.interleavedOutputFormat = unit.outputBusses.count > 0
@@ -262,12 +268,11 @@ final class AUv3Unit {
 
     /// Audio thread: the sidechain tap is copied before this plug-in renders.
     @inline(__always) func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) {
-        guard hasAuxiliaryInput, let left, let right else { sidechainFrames = 0; return }
+        guard hasKeyInput, let left, let right else { sidechainFrames = 0; return }
         let n = min(max(0, frames), sideL.capacity)
         if n > 0 {
             sideL.pointer.update(from: left, count: n)
             sideR.pointer.update(from: right, count: n)
-            sidechainWasPresent = true
         }
         sidechainFrames = n
     }
@@ -439,8 +444,10 @@ final class AUv3Unit {
         let sideLp = sideL.pointer, sideRp = sideR.pointer
         let mono = monoInput.pointer, interleaved = interleavedInput.pointer
         let pull: AURenderPullInputBlock = { [unowned self] _, timestamp, frameCount, bus, inputData in
-            let auxiliary = bus == 1
-            guard bus == 0 || (auxiliary && self.hasAuxiliaryInput) else { return kAudioUnitErr_InvalidElement }
+            // A music device may offer only one input: that bus is its external sound.
+            // Multi-input devices (as effects) take the key on bus 1, with bus 0 silent.
+            let auxiliary = bus == 1 || (bus == 0 && self.instrumentPrimaryIsKey)
+            guard bus == 0 || (bus == 1 && self.hasAuxiliaryInput) else { return kAudioUnitErr_InvalidElement }
             // A unit may pull multiple sub-blocks; honor each pull's sample timestamp.
             let offset: Int
             if timestamp.pointee.mFlags.contains(.sampleTimeValid) {
@@ -777,16 +784,17 @@ final class AUv3Unit {
         guard cachedReady, let render = cachedRender else { return false }
         let n = block.frames
         guard n > 0, n <= inL.capacity else { return false }
-        if hasAuxiliaryInput {
-            if sidechainFrames < n && (sidechainWasPresent || sidechainFrames > 0) {
+        if hasKeyInput {
+            if sidechainFrames < n {
                 sideL.pointer.advanced(by: sidechainFrames).update(repeating: 0, count: n - sidechainFrames)
                 sideR.pointer.advanced(by: sidechainFrames).update(repeating: 0, count: n - sidechainFrames)
             }
-            if sidechainFrames == 0 { sidechainWasPresent = false }
         }
         if withInput {
             inL.pointer.update(from: block.left, count: min(n, inL.capacity))
             inR.pointer.update(from: block.right, count: min(n, inR.capacity))
+        } else if kind == .instrument && inputBusCount > 1 {
+            inL.pointer.update(repeating: 0, count: n); inR.pointer.update(repeating: 0, count: n)
         }
         inputFrames = n
         primaryInputPulled = false
@@ -810,7 +818,7 @@ final class AUv3Unit {
         // one buffer, while non-interleaved stereo uses two.
         outputList.unsafeMutablePointer.pointee.mNumberBuffers =
             outputBusCount == 0 ? 0 : ((monoOutput || interleavedOutputFormat) ? 1 : 2)
-        let status = render(&flags, &timestamp, AUAudioFrameCount(n), 0, outputList.unsafeMutablePointer, withInput ? pullInput : nil)
+        let status = render(&flags, &timestamp, AUAudioFrameCount(n), 0, outputList.unsafeMutablePointer, (withInput || (kind == .instrument && inputBusCount > 0)) ? pullInput : nil)
         outputList.unsafeMutablePointer.pointee.mNumberBuffers = 2
         sampleTime += Double(n)
         sidechainFrames = 0
@@ -875,6 +883,7 @@ final class AUv3Unit {
 // MARK: - AUv3 effect as a rack processor
 
 final class AUv3EffectProcessor: AudioProcessor, SidechainReceiver {
+    var acceptsSidechain: Bool { unit.acceptsExternalEffectKey }
     let typeID: String
     let unit: AUv3Unit
     private var peakL: Float = 0, peakR: Float = 0

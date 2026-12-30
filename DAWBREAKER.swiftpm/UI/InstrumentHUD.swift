@@ -311,17 +311,37 @@ struct FaceHUDLayout<Display: View, Below: View>: View {
     }
 }
 
-/// The HUD's glass: the panel colour nearly opaque over the display, a hint of the accent, a rim, a
-/// shadow. Shared with the note HUD (Editors/NoteHUD.swift).
+/// Option 1 — the same thin smoked material as the floating shell windows,
+/// in neutral gray rather than a color wash. Existing header/foot rules are
+/// the second layer. A light-toned editor keeps its existing dark lettering
+/// readable with neutral light pigment; dark plugin faces remain dark.
 struct FaceHUDGlass: ViewModifier {
     @PaletteWatch() private var palette: ColorPalette
-    @Environment(\.faceAccent) private var accent
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    let corner: CGFloat
+    let darkFace: Bool
+
+    init(corner: CGFloat = 14, darkFace: Bool = false) {
+        self.corner = corner
+        self.darkFace = darkFace
+    }
 
     func body(content: Content) -> some View {
-        content
-            .background(RoundedRectangle(cornerRadius: 14).fill(palette.panel.opacity(0.96)))
-            .background(RoundedRectangle(cornerRadius: 14).fill(accent.opacity(0.12)))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(palette.textPrimary.opacity(0.22), lineWidth: 1))
+        var material = palette
+        material.spatial = true     // a HUD uses thin glass even inside a plain plug-in face
+        material.solidGlass = palette.solidGlass || reduceTransparency || contrast == .increased
+        let light = palette.isLight && !darkFace
+        let ink = light ? HUDSmoke.light : HUDSmoke.dark
+        let tint = Color(.sRGB, red: ink.r, green: ink.g, blue: ink.b)
+        let edge = light ? Color.black.opacity(HUDSmoke.edge.a) : Color.white.opacity(HUDSmoke.edge.a)
+        let shape = RoundedRectangle(cornerRadius: corner)
+        return content
+            .background {
+                SmokedGlassSurface(shape: shape, palette: material, cover: HUDSmoke.cover, pigment: tint)
+                    .environment(\.colorScheme, light ? .light : .dark)
+            }
+            .overlay { shape.strokeBorder(edge, lineWidth: 1).allowsHitTesting(false).accessibilityHidden(true) }
     }
 }
 
