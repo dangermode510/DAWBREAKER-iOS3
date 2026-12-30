@@ -60,12 +60,29 @@ check('.brightness(down ? Self.darken : 0)' in press and '.scaleEffect' not in p
 check('reduceMotion ? nil' in press, 'reduce motion remains honored')
 check('paletteWatch.hud && !onFace' in neu and 'paletteWatch.spatial && !onFace' in neu and 'soft\n' in neu,
       'explicit hardware faces retain their own separate treatment')
-check('let shade = p.spatial ? 0 : opacity' in spatial, 'Spatial window separation without cast depth')
+check('if p.spatial {\n            Color.clear' in spatial, 'Spatial window has no duplicate shade or cast depth')
+check(spatial.count('shape.fill(.thinMaterial)') == 1, 'one native compositor material recipe')
+check('palette.spatial && !palette.solidGlass' in spatial and 'shape.fill(palette.popover)' in spatial, 'accessibility and Precision Dark bypass backdrop sampling')
 check('tint.opacity(region.muted || heldQuiet ? 0.16 : 1)' in source('TracksRegionView.swift'),
       'flat solid active clip color; quiet clips retain opacity')
 check('shape.fill(palette.popover.opacity(cover))' in palette, 'modal uses tested uniform cover')
 check('shape.strokeBorder' in palette, 'modal retains visible edge')
 check('if p.strongEdges {' in spatial, 'separate strong contrast rim')
+# Shared material wiring: overlapping windows use one live compositor sample; fixed sibling
+# panes do not sample the arrangement (it is not underneath those panes).
+for file in ('RootView.swift','FaderDock.swift','EffectBrowserView.swift','QuickTrackView.swift','TrackInspectorPanel.swift'):
+    check('MenuGlass(blursBackdrop: false)' in source(file), file + ': fixed dock paint only')
+for file in ('SettingsWindow.swift','UserManualReader.swift','NewTrackPanel.swift'):
+    check('.background(MenuGlass())' in source(file), file + ': overlapping window shared material')
+for file in ('DAWMenu.swift','HelpTip.swift','NewTapeWindow.swift','InstaMasterWindow.swift'):
+    check('SmokedGlassSurface(shape:' in source(file), file + ': app-drawn overlay material')
+for file in ('AudioTrackInputMenu.swift','TrackFocusViews.swift','QuickTrackView.swift','MIDIFileDropChoiceView.swift','MixGroupsPanel.swift'):
+    s = source(file)
+    check('.smokedPopover(paletteWatch)' in s and '.shellPopoverScene()' in s, file + ': Spatial native popover bypasses opaque canvas')
+check('background && !(smokedPopover && p.spatial)' in palette, 'only shell popovers bypass the Spatial canvas')
+check('SmokedGlassSurface(shape: shape, palette: paletteWatch, cover: SpatialLook.windowOpacity(paletteWatch))' in spatial, 'floating windows (including Play Surface) own one material')
+check('TimelineView' not in spatial and 'CADisplayLink' not in spatial, 'no material frame timer')
+
 
 # A compact parser for the deliberately literal PaletteRGB role table.
 def rgb(h):
@@ -93,7 +110,7 @@ def opacity(name, id, light):
     check('p.solidGlass ? 1 :' in body, f'{name}: accessibility solid fallback')
     tables = {
         'paneOpacity': ('p.id == .graphite ? 0.76 : 0.60', .60 if light or id != 'graphite' else .76),
-        'windowOpacity': ('p.isLight ? 0.56 : 0.58', .56 if light else .58),
+        'windowOpacity': ('p.isLight ? 0.84 : p.id == .graphite ? 0.95 : 0.87', .84 if light else .95 if id == 'graphite' else .87),
         'plateOpacity': ('p.isLight ? 0.30 : p.id == .graphite ? 0.48 : 0.42', .30 if light else .48 if id == 'graphite' else .42),
         'contextMenuOpacity': ('p.isLight ? 0.84 : p.id == .graphite ? 0.95 : 0.90', .84 if light else .95 if id == 'graphite' else .90)
     }
@@ -112,7 +129,7 @@ lightRoles = {t: roles(section(light, 'case .'+t+':','case .grey:') if t == 'whi
 darkPrimary = rgb(re.search(r'darkTextPrimaryRGB = PaletteRGB\(hex: (0x[\dA-Fa-f]+)',palette).group(1))
 darkSecondary = rgb(re.search(r'darkTextSecondaryRGB = PaletteRGB\(hex: (0x[\dA-Fa-f]+)',palette).group(1))
 black,white = rgb('0x000000'),rgb('0xFFFFFF')
-minima = {'key': 100, 'panel primary': 100, 'panel secondary': 100, 'list primary': 100, 'list secondary': 100, 'modal primary': 100, 'modal secondary': 100}
+minima = {'bare smoked glass primary': 100, 'bare smoked glass secondary': 100, 'key': 100, 'panel primary': 100, 'panel secondary': 100, 'list primary': 100, 'list secondary': 100, 'modal primary': 100, 'modal secondary': 100}
 
 def verify(a,b,target,label,kind):
     c = contrast(a,b)
@@ -132,6 +149,8 @@ for id,base in baseRoles.items():
         menu = opacity('contextMenuOpacity',id,light)
         for behind in (black, white, rgb('0xE0302A'), rgb('0x00FF00'), rgb('0x0000FF')):
             win = mix(behind,p['popoverRGB'],window)
+            verify(primary,win,7,name,'bare smoked glass primary')
+            verify(secondary,win,4.5,name,'bare smoked glass secondary')
             panel = mix(win,p['panelRGB'],pane)
             key = mix(win,p['controlRGB'],pane)
             verify(primary,panel,7,name,'panel primary')
