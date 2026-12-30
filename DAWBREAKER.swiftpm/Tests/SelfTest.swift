@@ -670,6 +670,7 @@ enum SelfTest {
             Stage("punch") { check in punchRegressions(check) },
             Stage("pluginWindow") { check in pluginWindowRegressions(check) },
             Stage("projectRecall") { check in projectRecallRegressions(check) },
+            Stage("projectInterchange") { check in ProjectInterchangeSelfTest.run(check) },
             Stage("monitor") { check in monitorRegressions(check) },
             Stage("audioTrack") { check in audioTrackRegressions(check) },
             Stage("mixer") { check in mixerRegressions(check) },
