@@ -151,6 +151,58 @@ private final class MonitorLatencyTestProcessor: AudioProcessor {
         mode(false)
         s.engine.apply(s.project)
 
+        // PITCHLINE tracks through its normal insert, including on a summing output/master.
+        // The saved HQ choice remains in the project, not changed by the monitor path.
+        var pitchProject = s.project
+        let hqState = KitState(values: ["pitchline.mode": 2, "pitchline.style": 0]).encoded()
+        var pitchIDs: [UUID: UUID] = [:]
+        for id in [audio, pitchProject.master.id, midi] {
+            pitchProject.update(id) { t in
+                guard let slot = try? t.rack.add(.internalModule(typeID: "danger.pitchline")),
+                      let i = t.rack.slots.firstIndex(where: { $0?.instanceID == slot.instanceID }) else { return }
+                t.rack.slots[i]?.auState = hqState
+                t.rack.slots[i]?.bypassed = false
+                pitchIDs[id] = slot.instanceID
+            }
+        }
+        let pitchEngine = AudioEngine()
+        pitchEngine.softwareMonitoring = true
+        pitchProject.update(audio) { t in t.monitor = .auto; t.recordArmed = true }
+        pitchEngine.lowLatencyMode = true
+        pitchEngine.monitorHeld = false
+        pitchEngine.apply(pitchProject)
+        func pitchSlot(_ channel: UUID) -> SlotNode? {
+            pitchIDs[channel].flatMap { pitchEngine.uiSnapshot?.slot($0) }
+        }
+        let livePitch = pitchSlot(audio), liveMaster = pitchSlot(pitchProject.master.id)
+        check(pitchIDs.count == 3 && livePitch?.pitchLineConfiguration?.mode == 0
+              && liveMaster?.pitchLineConfiguration?.mode == 0 && pitchSlot(midi)?.pitchLineConfiguration?.mode == 2,
+              "R PITCHLINE MONITOR: armed audio and its output use LIVE, unrelated tracks use the saved HQ")
+        check(livePitch?.appliedBypass == false && livePitch?.isStale == false && liveMaster?.isStale == false,
+              "R PITCHLINE MONITOR: the insert remains connected with aligned dry latency")
+        pitchEngine.monitorHeld = true
+        pitchEngine.apply(pitchProject)
+        check(pitchSlot(audio)?.pitchLineConfiguration?.mode == 2 &&
+              pitchSlot(audio)?.isStale == false && livePitch?.pitchLineConfiguration?.mode == 0,
+              "R PITCHLINE MONITOR: feedback hold restores HQ in the new graph without changing the previous node")
+        pitchEngine.monitorHeld = false
+        pitchProject.update(audio) { $0.monitor = .off }
+        pitchEngine.apply(pitchProject)
+        check(pitchSlot(audio)?.pitchLineConfiguration?.mode == 2 && pitchEngine.monitoringWanted == false,
+              "R PITCHLINE MONITOR: manual OFF is respected even while record armed")
+        pitchProject.update(audio) { $0.monitor = .auto }
+        pitchEngine.lowLatencyMode = false
+        pitchEngine.apply(pitchProject)
+        check(pitchSlot(audio)?.pitchLineConfiguration?.mode == 2 && pitchEngine.monitoringWanted,
+              "R PITCHLINE MONITOR: user keeps HQ if Low Latency Mode is OFF")
+        pitchEngine.lowLatencyMode = true
+        pitchEngine.softwareMonitoring = false
+        pitchEngine.apply(pitchProject)
+        check(pitchSlot(audio)?.pitchLineConfiguration?.mode == 2 && !pitchEngine.monitoringWanted,
+              "R PITCHLINE MONITOR: disabled software monitoring stays disabled")
+        check(pitchProject.track(audio)?.rack.slots.compactMap { $0 }.first { $0.instanceID == pitchIDs[audio] }?.auState == hqState,
+              "R PITCHLINE MONITOR: live mode never rewrites saved mode or style")
+
         // Old projects open with AUTO.
         if let saved = s.project.track(audio), let data = try? JSONEncoder().encode(saved),
            var json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
