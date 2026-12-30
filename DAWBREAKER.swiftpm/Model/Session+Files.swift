@@ -70,7 +70,7 @@ extension Session {
     }
 
     @discardableResult
-    func save() -> Bool {
+    func save(offerCopyOnRefusal: Bool = false) -> Bool {
         let p = songToWrite()
         do {
             try store.save(p)
@@ -80,6 +80,9 @@ extension Session {
         } catch {
             lastSaveError = error.localizedDescription
             flash("NOT SAVED — \(error.localizedDescription.uppercased())")
+            // Only an explicit user Save/Projects action may present recovery, never
+            // autosave or backgrounding. The original file and live arrangement stay intact.
+            if offerCopyOnRefusal, error is ImportLimits.Refused { savingProjectAs = true }
             return false
         }
     }
@@ -94,10 +97,10 @@ extension Session {
 
     /// Do not discard a dirty deck if its save fails.
     @discardableResult
-    func saveBeforeLeaving() -> Bool {
+    func saveBeforeLeaving(offerCopyOnRefusal: Bool = false) -> Bool {
         guard !project.tracks.isEmpty || (lastWritten.map { project != $0 } ?? false) ||
               FileManager.default.fileExists(atPath: store.url(for: project).path) else { return true }
-        return save()
+        return save(offerCopyOnRefusal: offerCopyOnRefusal)
     }
 
     /// Opens a saved song (the one on the deck is saved first), or its newer autosave.
