@@ -31,6 +31,7 @@ struct TracksAreaView: View {
     @State private var showRename = false
     @State private var trackRenameText = ""
     @State private var patchNameText = ""
+    @State private var defaultPatchNameText = ""
     @State private var placementText = ""
 
     /// The ruler column grows by Label Punch's own punch ruler while it is on (UI/PunchRuler.swift);
@@ -97,14 +98,27 @@ struct TracksAreaView: View {
             Button("Cancel", role: .cancel) { session.renameTrackRequest = nil }
         }
         .onChange(of: session.renameTrackRequest) { id in trackRenameText = id.flatMap { session.project.track($0)?.name } ?? "" }
-        .alert("Save patch", isPresented: Binding(get: { session.savePatchTracksRequest != nil }, set: { if !$0 { session.savePatchTracksRequest = nil } })) {
+        .alert("Save patch", isPresented: Binding(get: { session.savePatchTracksRequest != nil }, set: { if !$0 { session.savePatchTracksRequest = nil } }),
+               presenting: session.savePatchTracksRequest) { ids in
             TextField("Patch name", text: $patchNameText)
-            Button("Save") { if let ids = session.savePatchTracksRequest { session.saveTrackPatches(ids, name: patchNameText) }; session.savePatchTracksRequest = nil }
+            Button("Save") { session.saveTrackPatches(ids, name: patchNameText); session.savePatchTracksRequest = nil }
             Button("Cancel", role: .cancel) { session.savePatchTracksRequest = nil }
-        } message: {
-            Text(savePatchMessage(session.savePatchTracksRequest ?? []))
+        } message: { ids in
+            Text(savePatchMessage(ids))
         }
         .onChange(of: session.savePatchTracksRequest) { ids in patchNameText = ids?.first.flatMap { session.project.track($0)?.name } ?? "" }
+        .alert("Save as Default", isPresented: Binding(get: { session.saveAudioDefaultTrackRequest != nil },
+                                                        set: { if !$0 { session.saveAudioDefaultTrackRequest = nil } }),
+               presenting: session.saveAudioDefaultTrackRequest) { id in
+            TextField("Patch name", text: $defaultPatchNameText)
+            Button("Save") { session.saveAudioPatchAsDefault(id, name: defaultPatchNameText); session.saveAudioDefaultTrackRequest = nil }
+            Button("Cancel", role: .cancel) { session.saveAudioDefaultTrackRequest = nil }
+        } message: { _ in
+            Text("Save this audio track's effects, console, input and monitoring as the default for new audio tracks.")
+        }
+        .onChange(of: session.saveAudioDefaultTrackRequest) { id in
+            defaultPatchNameText = id.flatMap { session.project.track($0)?.name } ?? ""
+        }
         .alert(session.clipPlacementRequest?.field.rawValue ?? "Clip Position",
                isPresented: Binding(get: { session.clipPlacementRequest != nil },
                                     set: { if !$0 { session.clipPlacementRequest = nil } }),

@@ -171,7 +171,7 @@ struct NewTrackPanel: View {
     @State private var page: NewTrackType? = nil
     @State private var countText = "1"
     @State private var measuredHeight: CGFloat = 690
-    @State private var options = NewTrackOptions.load()
+    @State private var options = NewTrackOptions.loadForCreation()
 
     private let rowHeight: CGFloat = 46
 

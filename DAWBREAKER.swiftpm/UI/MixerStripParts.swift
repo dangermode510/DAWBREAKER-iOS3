@@ -439,7 +439,7 @@ struct ClipTile: View {
 
 /// The text prompts the strip menu opens (Rename, Save Patch, confirm Delete).
 enum MixerStripPrompt: Identifiable, Equatable {
-    case rename, savePatch, delete
+    case rename, savePatch, saveAudioDefault, delete
     var id: Self { self }
 }
 
@@ -527,6 +527,9 @@ struct MixerStripMenu: View {
         Button { session.pasteChannelStrip(channelID) } label: { Label("Paste Channel Strip Setting", systemImage: "doc.on.clipboard") }
             .disabled(!session.canPasteChannelStrip)
         Button { prompt = .savePatch } label: { Label("Save Patch", systemImage: "square.and.arrow.down") }
+        if t?.kind == .audio {
+            Button { prompt = .saveAudioDefault } label: { Label("Save as Default…", systemImage: "star.square") }
+        }
         let patches = session.savedPatches
         Menu("Load Patch") {
             if patches.isEmpty {
@@ -603,11 +606,18 @@ private struct MixerStripPrompts: ViewModifier {
                      ? "Saves the whole stack as one track stack patch: the main and every subtrack with their instruments, MIDI FX, Audio FX, Efx Rack, console, sends, auxes and routing."
                      : "Saves this strip's instrument, MIDI FX, Audio FX and console settings.")
             }
+            .alert("Save as Default", isPresented: Binding(get: { prompt == .saveAudioDefault }, set: { if !$0 { prompt = nil } })) {
+                TextField("Patch name", text: $text)
+                Button("Save") { session.saveAudioPatchAsDefault(channelID, name: text); prompt = nil }
+                Button("Cancel", role: .cancel) { prompt = nil }
+            } message: {
+                Text("Save this audio strip's effects, console, input and monitoring as the default for new audio tracks.")
+            }
             .alert("Delete \(name)?", isPresented: Binding(get: { prompt == .delete }, set: { if !$0 { prompt = nil } })) {
                 Button("Delete", role: .destructive) { session.deleteChannel(channelID); prompt = nil }
                 Button("Cancel", role: .cancel) { prompt = nil }
             } message: { Text("Undo brings it back.") }
-            .onChange(of: prompt) { p in if p == .rename || p == .savePatch { text = name } }
+            .onChange(of: prompt) { p in if p == .rename || p == .savePatch || p == .saveAudioDefault { text = name } }
     }
 }
 
