@@ -269,7 +269,8 @@ enum StockCatalog {
         DownshiftStock.descriptor,
         MS26Stock.descriptor,
         BreaKingStock.descriptor,
-        QuickSamplerStock.descriptor
+        QuickSamplerStock.descriptor,
+        BassTunerStock.descriptor
     ] + KitEffects.all.map(\.descriptor) + KitInstruments.all.map(\.descriptor)
 
     static func descriptor(for typeID: String) -> StockDescriptor? { all.first { $0.typeID == typeID } }
