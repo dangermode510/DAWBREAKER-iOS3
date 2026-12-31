@@ -1,12 +1,16 @@
 # Authorized original media import, Q-Sampler
 
 The generic Link field and Import Link sheet share this importer. A playback page is
-not a downloadable original file. The app explains how to use a provider's authorized
-original-file export/download, then choose the file from Files or Photos. A previously
-imported local sample can still be recalled if readable. The old player extractor is
+not a downloadable original file. Recognized watch, short, live and embed links now
+show an explicit Preview action in the field or Import Link sheet. Safari presents
+the official HTTPS watch page on the user's device; the app does not autoplay, inspect
+player scripts, receive stream URLs/audio, or save anything from that playback session.
+Unsupported playback URLs display a clear explanation. The Import Link sheet always
+offers Files or Photos for an authorized original and can reuse a readable previously
+saved local sample associated with the video ID. The old player extractor is
 unlinked from both app manifests; historical vendor code and license remain archived
 for boundary tests. No conversion server, credentials, player scripting, access-control
-workaround or playback-service traffic is used.
+workaround or playback-service traffic in the sample downloader is used.
 
 A direct authorized audio/movie URL downloads the supplied original. Redirect confinement,
 no cookie/credential forwarding, 20-second request / 180-second resource timeouts, import
@@ -31,4 +35,4 @@ rollback); Full Diagnostics quickSampler (real prepared-link adoption, stale/can
 rejection, waveform, audible first slice, undo/redo and persistence). Existing cache,
 security, playhead, voice, and UI checks run in scoped Linux CI. Native Apple compilation,
 macOS converter tests and an iPad test using the user's authorized original are separate
-verification gates; ordinary playback pages are not supported download endpoints.
+verification gates; ordinary playback pages are not supported download endpoints. Confirm native preview opens and dismisses without changing the sampler; verify the same direct and local file conversion paths afterward.

@@ -1,6 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import CoreTransferable
 import PhotosUI
+import SafariServices
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -1995,16 +1996,45 @@ private struct QSPickedMovie: Transferable {
     }
 }
 
+/// The provider's official page opens only after an explicit Preview action. Safari owns
+/// playback and its controls; the sampler never accesses page scripts, media URLs or bytes.
+private struct QSPlaybackPage: Identifiable {
+    let url: URL
+    var id: URL { url }
+}
+
+private struct QSPlaybackBrowser: UIViewControllerRepresentable {
+    let page: QSPlaybackPage
+    let onDone: () -> Void
+
+    final class Coordinator: NSObject, SFSafariViewControllerDelegate {
+        let onDone: () -> Void
+        init(onDone: @escaping () -> Void) { self.onDone = onDone }
+        func safariViewControllerDidFinish(_ controller: SFSafariViewController) { onDone() }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(onDone: onDone) }
+
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        let controller = SFSafariViewController(url: page.url)
+        controller.delegate = context.coordinator
+        controller.dismissButtonStyle = .done
+        return controller
+    }
+
+    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
+}
+
 /// IMPORT LINK: a direct downloadable audio / video link (or an authorized original
 /// file from Photos or Files) saved as WAV, analysed for BPM and key, and sliced across the keys.
-/// A previously imported local sample is reusable. No network work until
-/// Import is pressed; no text names the site a link comes from.
+/// A previously imported local sample is reusable. Recognized video pages instead offer
+/// an explicit official playback preview, separate from the sample import.
 private struct QSLinkImport: View {
     @SessionRef private var session: Session
     @ObservedObject var sampler: QuickSamplerInstance
     @Environment(\.dismiss) private var dismiss
     @State private var link = ""
-    @State private var videoID: String?
+    @State private var preview: QSPlaybackPage?
     @State private var photo: PhotosPickerItem?
     @State private var picking = false
     @State private var job: Job?
@@ -2019,25 +2049,44 @@ private struct QSLinkImport: View {
         let id = UUID()
     }
 
+    private var typedURL: URL? { SampleLink.url(link) }
+    private var previewURL: URL? { typedURL.flatMap(SampleLink.playbackPreview) }
+    private var savedVideoID: String? {
+        guard previewURL != nil, let url = typedURL, let id = SampleLink.videoID(url),
+              SampleLinkImport.remembered(id) != nil else { return nil }
+        return id
+    }
+    private var providerPage: Bool { typedURL.map(SampleLink.playbackProvider) ?? false }
+
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     TextField("Video or direct media link", text: $link)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    Button("Import and slice") { submit() }
-                        .disabled(link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                } footer: {
-                    Text("Paste an authorized direct audio or video file link. Audio is saved as uncompressed WAV at the original rate and channel count.")
-                }
-                if let error {
-                    Text(error).accessibilityLabel("Import error. " + error)
-                    Section("Import an original file") {
-                        PhotosPicker(selection: $photo, matching: .videos, preferredItemEncoding: .current) {
-                            Label("Choose video from Photos", systemImage: "photo")
+                    if let url = previewURL {
+                        Button { preview = QSPlaybackPage(url: url) } label: {
+                            Label("Preview video", systemImage: "play.circle")
                         }
-                        Button("Choose audio or video from Files") { picking = true }
+                        if let id = savedVideoID {
+                            Button("Use saved local sample") { start(.lookup(id)) }
+                        }
+                    } else if !providerPage {
+                        Button("Import and slice") { submit() }.disabled(typedURL == nil)
+                    } else {
+                        Text("This playback link does not identify a supported video.").foregroundStyle(.secondary)
                     }
+                } footer: {
+                    Text(providerPage
+                         ? "Preview plays the official video without adding audio to the sampler. To sample your own media, choose its original file below."
+                         : "Paste an authorized direct audio or video file link. Audio is saved as uncompressed WAV at the original rate and channel count.")
+                }
+                if let error { Text(error).accessibilityLabel("Import error. " + error) }
+                Section("Import an original file") {
+                    PhotosPicker(selection: $photo, matching: .videos, preferredItemEncoding: .current) {
+                        Label("Choose video from Photos", systemImage: "photo")
+                    }
+                    Button("Choose audio or video from Files") { picking = true }
                 }
                 if let file = sampler.patch.sampleFile, file.hasPrefix("QuickSampler-"), file.lowercased().hasSuffix(".wav") {
                     ShareLink(item: QuickSamplerHost.fileURL(file)) {
@@ -2063,19 +2112,30 @@ private struct QSLinkImport: View {
                 if let item { start(.photos(item)); photo = nil }
             }
             .task(id: job?.id) { if let job { await run(job) } }
+            .sheet(item: $preview) { page in
+                QSPlaybackBrowser(page: page) { preview = nil }
+            }
+            .onChange(of: link) { _ in error = nil }
         }
     }
 
     private func submit() {
-        videoID = nil
-        guard let url = SampleLink.url(link) else { error = "Enter a web link."; return }
-        videoID = SampleLink.videoID(url)
-        if let videoID { start(.lookup(videoID)) } else { start(.link(url)) }
+        guard let url = typedURL, !SampleLink.playbackProvider(url) else {
+            error = "Choose a direct media link or preview the video."; return
+        }
+        start(.link(url))
     }
 
     private func start(_ source: Job.Source) {
         error = nil
-        job = Job(source: source, revision: sampler.linkImportRevision, projectID: session.project.id, videoID: videoID)
+        let associatedID: String?
+        switch source {
+        case .lookup(let id): associatedID = id
+        case .file, .photos:
+            associatedID = previewURL == nil ? nil : typedURL.flatMap(SampleLink.videoID)
+        case .link: associatedID = nil
+        }
+        job = Job(source: source, revision: sampler.linkImportRevision, projectID: session.project.id, videoID: associatedID)
     }
 
     @MainActor private func run(_ request: Job) async {
@@ -2125,13 +2185,13 @@ private struct QSLinkImport: View {
 
 // MARK: - Video Links (the header's field and the Import Link sheet share one loader)
 
-/// A pasted link to a sound file ready to load: a video page's audio (kept per video, so the
-/// same link twice downloads once), or a direct media file converted to WAV.
+/// Load existing authorized local media, or convert a direct media endpoint to WAV.
+/// Official playback-page preview is a separate user action, never a sample source.
 private enum QSLinkLoader {
     /// `temporary`: the file was made for this load (removed if the load doesn't happen).
     @MainActor static func sound(videoID id: String) async throws -> (sound: SampleLinkImport.Sound, temporary: Bool) {
         if let cached = SampleLinkImport.remembered(id) { return (cached, false) }
-        return (try await SampleVideoSource.shared.download(id), true)
+        throw SampleLinkImport.Failure(SampleLink.originalFileMessage)
     }
 
     @MainActor static func sound(direct url: URL) async throws -> SampleLinkImport.Sound {
@@ -2139,9 +2199,8 @@ private enum QSLinkLoader {
     }
 }
 
-/// The header's Video Links field: paste a link, Return or ↓ loads its audio into this
-/// Q-Sampler (analyzed and sliced as the Import Link sheet does). Busy: a spinner in place of
-/// ↓ and the field locked; a failure says why in the top display and keeps the link to fix.
+/// The header's Video Links field: Return or the action button previews recognized playback
+/// pages, or imports/slices a direct media file. Busy state locks only the direct import.
 private struct QSVideoLinkField: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @SessionRef private var session: Session
@@ -2154,10 +2213,13 @@ private struct QSVideoLinkField: View {
         let projectID: UUID
     }
     @State private var request: Request?
+    @State private var preview: QSPlaybackPage?
     @FocusState private var focused: Bool
 
-    private var busy: Bool { request != nil }
-    private var ready: Bool { !busy && SampleLink.url(link) != nil }
+    private var typedURL: URL? { SampleLink.url(link) }
+    private var previewURL: URL? { typedURL.flatMap(SampleLink.playbackPreview) }
+    private var busy: Bool { request != nil || preview != nil }
+    private var ready: Bool { !busy && typedURL != nil }
 
     var body: some View {
         HStack(spacing: 6) {
@@ -2173,13 +2235,13 @@ private struct QSVideoLinkField: View {
                     ProgressView().controlSize(.small)
                 } else {
                     Button { load() } label: {
-                        Image(systemName: "arrow.down").font(.system(size: 14, weight: .semibold))
+                        Image(systemName: previewURL == nil ? "arrow.down" : "play.fill").font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(ready ? QSLook.wave : Hardware.Face.textSecondary)
                             .frame(width: 34, height: QSLook.boxHeight).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .disabled(!ready)
-                    .accessibilityLabel("Load the link's audio")
+                    .accessibilityLabel(previewURL == nil ? "Load the link's audio" : "Preview video")
                 }
             }
             .frame(width: 34, height: QSLook.boxHeight)
@@ -2190,11 +2252,22 @@ private struct QSVideoLinkField: View {
         .overlay(RoundedRectangle(cornerRadius: QSLook.corner).strokeBorder(focused ? QSLook.wave : QSLook.edge, lineWidth: 1))
         .task(id: request?.id) { if let request { await run(request) } }
         .onDisappear { request = nil }
+        .sheet(item: $preview) { page in
+            QSPlaybackBrowser(page: page) { preview = nil }
+        }
     }
 
     private func load() {
-        guard ready, let url = SampleLink.url(link) else { return }
+        guard ready, let url = typedURL else { return }
         focused = false
+        if let playbackURL = SampleLink.playbackPreview(url) {
+            preview = QSPlaybackPage(url: playbackURL)
+            return
+        }
+        guard !SampleLink.playbackProvider(url) else {
+            session.flash("LINK: USE A VIDEO PAGE OR IMPORT AN AUTHORIZED ORIGINAL")
+            return
+        }
         request = Request(url: url, revision: sampler.linkImportRevision, projectID: session.project.id)
     }
 
@@ -2205,23 +2278,14 @@ private struct QSVideoLinkField: View {
             if request?.id == current.id { request = nil }
         }
         do {
-            let id = SampleLink.videoID(current.url)
-            let sound: SampleLinkImport.Sound
-            if let id {
-                let got = try await QSLinkLoader.sound(videoID: id)
-                sound = got.sound
-                if got.temporary { created = sound }
-            } else {
-                sound = try await QSLinkLoader.sound(direct: current.url)
-                created = sound
-            }
+            let sound = try await QSLinkLoader.sound(direct: current.url)
+            created = sound
             try Task.checkCancellation()
             guard request?.id == current.id, session.project.id == current.projectID else { return }
             guard try await sampler.loadLinkedSample(fileName: sound.file, name: sound.name,
                                                      revision: current.revision, projectID: current.projectID) else {
                 throw SampleLinkImport.Failure("The sampler or source changed before import completed. Try again in the active sampler.")
             }
-            if let id { SampleLinkImport.remember(sound, for: id) }
             created = nil
             link = ""
         } catch {
