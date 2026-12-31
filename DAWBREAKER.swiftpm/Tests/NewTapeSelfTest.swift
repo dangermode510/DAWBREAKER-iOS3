@@ -67,6 +67,26 @@ enum NewTapeSelfTest {
         check(!s.history.canUndo, "R NEW TAPE: a new project starts with nothing to undo")
         check(fm.fileExists(atPath: s.store.url(for: p).path), "R NEW TAPE: the project must be saved at once")
         check(s.createProject(plan) != nil && s.project.id == p.id, "R NEW TAPE: a taken name must be refused, staying on the song")
+        // File write must precede switching the live session. A dangling symlink is not
+        // a valid project destination and must never replace the old song.
+        let blocked = folder.appendingPathComponent("Blocked.dawbreaker")
+        do {
+            try fm.createSymbolicLink(at: blocked, withDestinationURL: folder.appendingPathComponent("Missing.dawbreaker"))
+            var bad = NewProjectPlan(); bad.name = "Blocked"
+            let before = s.project.id
+            check(s.createProject(bad) != nil && s.project.id == before &&
+                  (try? s.store.load(s.store.url(for: p)))?.id == p.id,
+                  "R NEW TAPE: failed first save keeps the active song and reports failure")
+            try fm.removeItem(at: blocked)
+        } catch { check(false, "R NEW TAPE: refused-write fixture failed \(error)") }
+        s.enterProjectsManager()
+        check(s.studioIsParked && s.store.listProjects().count == 1,
+              "R NEW TAPE: return to Projects leaves only the named saved tape")
+        let reopened = Session(engine: AudioEngine(), store: s.store)
+        let saved = s.store.url(for: p)
+        check(reopened.load(projectAt: saved) && reopened.project.name == "Night Drive" &&
+              reopened.project.id == p.id && reopened.project.tracks.map(\.kind) == [.audio, .midi, .midi],
+              "R NEW TAPE: another studio reopens the chosen name and every created track")
         check(s.createProject(NewProjectPlan()) == nil && s.project.name == "Untitled" && s.project.tracks.isEmpty && s.project.tempo == 120,
               "R NEW TAPE: a blank pop-up must make an empty Untitled project")
     }

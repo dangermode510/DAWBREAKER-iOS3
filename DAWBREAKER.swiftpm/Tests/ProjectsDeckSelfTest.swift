@@ -6,7 +6,7 @@ import Foundation
 //
 // Tapping a tape only reads its file (the open song stays open); OPEN PROJECT opens it. An empty
 // song can't be dubbed. Deleting a project (swipe to delete) removes its file and autosave;
-// deleting the open one opens the newest other project, or a new Untitled after the last. DUB
+// deleting the open one parks the studio, even after the last tape. DUB
 // offers every format, and a FLAC dub reads back with the mix's length and level.
 
 @MainActor extension SelfTest {
@@ -44,17 +44,36 @@ import Foundation
         check(!fm.fileExists(atPath: a.url.path) && deck.projectURL == nil && deck.song == nil,
               "R PROJECTS: deleting a project must remove its file and unpick it")
         check(s.project.id == c.id, "R PROJECTS: deleting a closed project must leave the open one open")
-        // The open project: file + autosave gone, the newest other opens.
-        let after = s.deleteProject(at: c.url)
+        // The open project: file + autosave gone, no other tape opens.
+        let deleted = s.deleteProject(at: c.url)
         check(!fm.fileExists(atPath: c.url.path) && !fm.fileExists(atPath: cAuto.path),
               "R PROJECTS: deleting the open project must remove its file and its autosave")
-        check(s.project.id == b.id && after.standardizedFileURL == b.url.standardizedFileURL,
-              "R PROJECTS: deleting the open project must open the newest other project")
-        // The last project: a new empty Untitled is made and saved.
+        check(deleted && s.studioIsParked && s.project.id != b.id,
+              "R PROJECTS: deleting the open tape must not open another tape")
         s.deleteProject(at: b.url)
-        check(!fm.fileExists(atPath: b.url.path) && s.project.name == "Untitled" && s.project.tracks.isEmpty
-              && s.store.listProjects().count == 1,
-              "R PROJECTS: deleting the last project must leave one new Untitled project")
+        check(!fm.fileExists(atPath: b.url.path) && s.studioIsParked && s.store.listProjects().isEmpty,
+              "R PROJECTS: deleting the last tape leaves the manager empty")
+        // A real saved Untitled is not the blank launch placeholder.
+        var untitled = Project.new(name: "Untitled")
+        untitled.tempo = 87
+        untitled.tracks = [Track(name: "Actual audio", kind: .audio)]
+        do {
+            try s.store.save(untitled)
+            let url = s.store.url(for: untitled)
+            let bytes = try Data(contentsOf: url)
+            s.enterProjectsManager()
+            s.appLeaving()
+            check(s.studioIsParked && (try? Data(contentsOf: url)) == bytes &&
+                  s.store.listProjects().count == 1, "R PROJECTS: visiting manager does not write a placeholder over an existing tape")
+            deck.select(url)
+            check(s.studioIsParked && deck.song?.id == untitled.id, "R PROJECTS: selecting Untitled only reads the real saved tape")
+            var openedRealTape = false
+            deck.openSong(url) { openedRealTape = true }
+            check(openedRealTape && s.project.id == untitled.id && s.project.tracks.count == 1 && s.project.tempo == 87,
+                  "R PROJECTS: Open reads the actual Untitled project and not the placeholder")
+            s.enterProjectsManager()
+            check(s.studioIsParked && s.store.listProjects().count == 1, "R PROJECTS: return to manager closes the saved song without creating a tape")
+        } catch { check(false, "R PROJECTS: saved Untitled fixture failed \(error)") }
 
         // DUB formats.
         check(DubFormat.allCases.count == 11 && DubFormat.allCases.contains(.flac) && DubFormat.flac.isLossless && DubFormat.flac.fileSuffix == ".flac",
