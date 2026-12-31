@@ -503,6 +503,9 @@ final class Session: ObservableObject {
     var autosave = AutosaveRule()
     var autosaveGeneration: UInt64 = 0
     var lastWritten: Project?
+    /// No real song owns the studio until a tape is opened or created. The blank
+    /// launch/parked model must never claim an on-disk tape just by its name.
+    var managerPlaceholderID: UUID?
     /// The last song written to disk with its plug-in states and view: an autosave that would
     /// write the same again (an open AUv3 window that changed nothing) is skipped.
     var lastSongOnDisk: Project?
@@ -545,6 +548,7 @@ final class Session: ObservableObject {
         self.store = store
         project = Project.new()
         lastWritten = project     // clean initial deck; a subsequent empty-tape edit is dirty
+        managerPlaceholderID = project.id
         if let recovery = store.newestAutosave() {
             recoveryOffer = recovery.project
         }

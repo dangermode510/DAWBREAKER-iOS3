@@ -211,13 +211,19 @@ final class ProjectStore {
     /// Deletes a project for good: its file and its autosaves, so the recovery prompt never
     /// brings it back (an autosave still being written lands first). Audio takes stay in the
     /// Audio folder (other projects can use them).
-    func deleteProject(_ url: URL, id: UUID?) {
-        autosaveQueue.sync {}
-        try? FileManager.default.removeItem(at: url)
-        if let id {
-            try? FileManager.default.removeItem(at: autosaveURL(for: id))
-            try? FileManager.default.removeItem(at: setAsideURL(for: id))
-            try? FileManager.default.removeItem(at: versionsFolder(for: id))
+    @discardableResult
+    func deleteProject(_ url: URL, id: UUID?) -> Bool {
+        autosaveQueue.sync {
+            guard let safe = InputPath.inside(documents, url.lastPathComponent),
+                  Self.sameTapeLocation(safe, url) else { return false }
+            do { try FileManager.default.removeItem(at: url) }
+            catch { return false }
+            if let id {
+                try? FileManager.default.removeItem(at: autosaveURL(for: id))
+                try? FileManager.default.removeItem(at: setAsideURL(for: id))
+                try? FileManager.default.removeItem(at: versionsFolder(for: id))
+            }
+            return true
         }
     }
 
