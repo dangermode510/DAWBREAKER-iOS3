@@ -1,0 +1,47 @@
+name: Plugin DSP interaction audit
+on:
+  push:
+    branches: [feature/plugin-interaction-audit]
+  pull_request:
+    branches: [main]
+    paths: ['tools/plugininteraction/**', '.github/workflows/plugin-interaction-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paired-controls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify Swift compiler
+        run: swiftc --version
+      - name: Combined controls, sample rates and buffer partitions
+        env:
+          PI_SHARDS: '4'
+          PI_SHARD: ${{ matrix.shard }}
+          PI_STEADY: '1'
+        run: sh tools/plugininteraction/check.sh
+  established-dsp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [isolation, fxbypass, liveroute, plugindsp, dspsession, sidechain, vintagecomp, platinum, ms26, qsvoices, midifx, pitchline]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify Swift compiler
+        run: swiftc --version
+      - name: Run established production DSP suite
+        env:
+          DSP_SUITE: ${{ matrix.suite }}
+        run: sh "tools/$DSP_SUITE/check.sh"
