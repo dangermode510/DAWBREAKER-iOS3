@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 /// analysis, and the after needle is measured from the rendered PCM, not the requested note.
 struct BassTunerFace: View {
     @EnvironmentObject private var session: Session
+    @PaletteWatch() private var palette: ColorPalette
     @ObservedObject var instance: BassTunerInstance
     @State private var importing = false
     @State private var dropping = false
@@ -16,7 +17,7 @@ struct BassTunerFace: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Text("808 TUNER").font(.system(size: 20, weight: .heavy, design: .monospaced))
+                    Text("808 TUNER").font(palette.crayon ? CrayonShell.lettering(20) : .system(size: 20, weight: .heavy, design: .monospaced))
                     Spacer()
                     Text("PROJECT  \(session.project.key.label)").font(Hardware.label(11))
                         .foregroundStyle(Hardware.Face.accent)
@@ -36,7 +37,10 @@ struct BassTunerFace: View {
                                 path.move(to: CGPoint(x: x, y: size.height/2-h))
                                 path.addLine(to: CGPoint(x: x, y: size.height/2+h))
                             }
-                            ctx.stroke(path, with: .color(Hardware.Face.accent), lineWidth: max(1, dx*0.65))
+                            if palette.crayon {
+                                ctx.stroke(path, with: .color(Hardware.Face.accent.opacity(0.3)), style: StrokeStyle(lineWidth: max(2, dx * 0.85), lineCap: .round))
+                            }
+                            ctx.stroke(path, with: .color(Hardware.Face.accent), style: StrokeStyle(lineWidth: max(1, dx*0.65), lineCap: palette.crayon ? .round : .butt))
                         }.frame(height: 38).accessibilityHidden(true)
                     }
                     Button("BROWSE FILES") { dropGeneration = UUID(); importing = true }
@@ -44,8 +48,11 @@ struct BassTunerFace: View {
                         .foregroundStyle(Hardware.Face.accent).padding(8)
                 }
                 .frame(maxWidth: .infinity).padding(12)
-                .background(Hardware.Face.well, in: RoundedRectangle(cornerRadius: 8))
-                .overlay { RoundedRectangle(cornerRadius: 8).stroke(dropping ? Hardware.Face.accent : Hardware.Face.divider, lineWidth: 1) }
+                .background { measurementPlate }
+                .overlay {
+                    if palette.crayon { CrayonFaceEdge(corner: 8).stroke(dropping ? Hardware.Face.accent : CrayonFaceArt.ink.opacity(0.6), lineWidth: 1) }
+                    else { RoundedRectangle(cornerRadius: 8).stroke(dropping ? Hardware.Face.accent : Hardware.Face.divider, lineWidth: 1) }
+                }
                 .onDrop(of: FileDrop.types, isTargeted: $dropping) { providers in
                     guard providers.count == 1 else { return false }
                     let request = UUID(); dropGeneration = request
@@ -101,7 +108,7 @@ struct BassTunerFace: View {
                                 Image(systemName: preview.isPlaying ? "stop.fill" : "play.fill").frame(width: 38, height: 38)
                             }.buttonStyle(.plain).accessibilityLabel("Audition tuned sample")
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("TUNED WAV • LIBRARY / SAMPLES").font(Hardware.label(10)).foregroundStyle(Hardware.capGreen)
+                                Text("TUNED WAV • LIBRARY / SAMPLES").font(Hardware.label(10)).foregroundStyle(palette.crayon ? centeredInk : Hardware.capGreen)
                                 Text(url.deletingPathExtension().lastPathComponent).font(.system(size: 12)).lineLimit(1)
                             }
                             Spacer()
@@ -121,7 +128,7 @@ struct BassTunerFace: View {
             .padding(18)
         }
         .foregroundStyle(Hardware.Face.textPrimary)
-        .background(Hardware.Face.panel)
+        .background { if palette.crayon { CrayonFacePaper() } else { Hardware.Face.panel } }
         .fileImporter(isPresented: $importing, allowedContentTypes: AudioFormats.pickerTypes, allowsMultipleSelection: false) { result in
             if case .success(let urls) = result, let url = urls.first {
                 preview.unload(); instance.load(url)
@@ -130,8 +137,18 @@ struct BassTunerFace: View {
         .onDisappear { preview.unload(); dropGeneration = UUID() }
     }
 
+    @ViewBuilder private var measurementPlate: some View {
+        if palette.crayon {
+            CrayonFacePaper().clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay { CrayonFaceEdge(corner: 8).stroke(CrayonFaceArt.ink.opacity(0.48), lineWidth: 1) }
+        } else { RoundedRectangle(cornerRadius: 8).fill(Hardware.Face.well) }
+    }
+
+    private var centeredInk: Color { palette.crayon ? Color(red: 0.13, green: 0.39, blue: 0.20) : .green }
+    private var offInk: Color { palette.crayon ? Color(red: 0.53, green: 0.29, blue: 0.02) : Hardware.capAmber }
+
     private func reading(_ pitch: BassTunerReading, label: String, tuned: Bool) -> some View {
-        let ink = abs(pitch.cents) <= 5 ? Color.green : Hardware.capAmber
+        let ink = abs(pitch.cents) <= 5 ? centeredInk : offInk
         return VStack(spacing: 8) {
             HStack {
                 Text(label).font(Hardware.label(11)).foregroundStyle(Hardware.Face.textSecondary)
@@ -139,7 +156,7 @@ struct BassTunerFace: View {
                 Text(String(format: "%.2f Hz", pitch.hz)).font(Hardware.label(11))
             }
             HStack(alignment: .firstTextBaseline) {
-                Text(pitch.note).font(.system(size: 36, weight: .heavy, design: .monospaced))
+                Text(pitch.note).font(palette.crayon ? CrayonShell.lettering(36) : .system(size: 36, weight: .heavy, design: .monospaced))
                 Text(String(format: "%+.1f ct", pitch.cents)).font(.system(size: 19, weight: .medium, design: .monospaced))
                     .foregroundStyle(ink)
             }
@@ -148,7 +165,7 @@ struct BassTunerFace: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(Hardware.Face.divider).frame(height: 3)
                     ForEach(0..<11) { tick in
-                        Rectangle().fill(tick == 5 ? Color.green : Hardware.Face.textSecondary)
+                        Rectangle().fill(tick == 5 ? centeredInk : Hardware.Face.textSecondary)
                             .frame(width: tick == 5 ? 2 : 1, height: tick == 5 ? 16 : 7)
                             .position(x: w*CGFloat(tick)/10, y: 12)
                     }
@@ -163,7 +180,7 @@ struct BassTunerFace: View {
             }.font(Hardware.label(10)).foregroundStyle(Hardware.Face.textSecondary)
         }
         .padding(12)
-        .background(Hardware.Face.well, in: RoundedRectangle(cornerRadius: 8))
+        .background { measurementPlate }
         .accessibilityElement(children: .combine)
     }
 }

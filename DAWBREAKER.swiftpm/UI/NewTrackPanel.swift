@@ -12,12 +12,13 @@ import SwiftUI
 // for next time (NewTrackOptions). Rules: Model/NewTrackPlan.swift; creating:
 // Model/Session+NewTracks.swift.
 
-// The two + entry points publish only anchors, not measured frames or scroll observers.
-// Root resolves the selected anchor when presenting, so ordinary track scrolls never update modal state.
-struct NewTrackAnchorKey: PreferenceKey {
-    static var defaultValue: [UUID: Anchor<CGRect>] = [:]
-    static func reduce(value: inout [UUID: Anchor<CGRect>], nextValue: () -> [UUID: Anchor<CGRect>]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+// The transport Play key is the sole visual origin for the centered New Track panel.
+// Publish an anchor rather than measured frames: Root resolves it in the presentation's
+// coordinate space on demand, with no scroll observers or animation clock.
+struct NewTrackPlayAnchorKey: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = nextValue() ?? value
     }
 }
 
@@ -32,17 +33,15 @@ extension EnvironmentValues {
     }
 }
 
-/// + / Add Track: opens the one centered Create New Track panel from the pressed key.
+/// + / Add Track opens the centered panel; the transport Play key supplies motion only.
 struct NewTrackButton<Label: View>: View {
     @Environment(\.newTrackTrigger) private var trigger
-    @State private var id = UUID()
     @ViewBuilder let label: () -> Label
 
     var body: some View {
-        Button { Motion.run(.modal) { trigger.wrappedValue = id } } label: { label() }
+        Button { Motion.run(.modal) { trigger.wrappedValue = UUID() } } label: { label() }
             .buttonStyle(.plain)
             .accessibilityLabel("Add Track")
-            .anchorPreference(key: NewTrackAnchorKey.self, value: .bounds) { [id: $0] }
     }
 }
 
@@ -62,8 +61,8 @@ enum NewTrackPresentationFit {
 
     static func width(_ usable: CGRect) -> CGFloat { min(preferredWidth, usable.width) }
 
-    // Start and end at the center of the actual + hit box, even if the window was resized.
-    // Clamp an offscreen scrolled anchor to the visible viewport; there is no overshoot.
+    // Start and end at the center of the actual transport Play hit box. Resolve its
+    // current layout after a resize, clamping to the viewport when necessary.
     static func origin(_ anchor: CGRect?, in viewport: CGRect, fallback: CGPoint) -> CGPoint {
         guard let anchor, anchor.midX.isFinite, anchor.midY.isFinite else { return fallback }
         // Keep the tiny initial card within the viewport even if its source scrolled away.
@@ -85,12 +84,12 @@ enum NewTrackPresentationFit {
     }
 }
 
-/// A single surface in the window's coordinate space. The card grows outward from its + key,
+/// A single surface in the window's coordinate space. The card grows outward from Play,
 /// then collapses back along precisely the same path. Reduce Motion uses the shared fade.
 struct NewTrackPresentation: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var trigger: UUID?
-    let anchors: [UUID: Anchor<CGRect>]
+    let playAnchor: Anchor<CGRect>?
     let homeBottomInset: CGFloat
 
     var body: some View {
@@ -99,7 +98,7 @@ struct NewTrackPresentation: View {
                                                         bottom: max(homeBottomInset, geo.safeAreaInsets.bottom))
             let center = CGPoint(x: safe.midX, y: safe.midY)
             ZStack {
-                if let id = trigger, safe.width > 0, safe.height > 0 {
+                if trigger != nil, safe.width > 0, safe.height > 0 {
                     // A clear outside target closes the panel without forwarding a click to the
                     // arrangement. Like the old popover, a tap inside belongs to its controls.
                     Button(action: close) { Color.clear.contentShape(Rectangle()) }
@@ -108,7 +107,7 @@ struct NewTrackPresentation: View {
                         .keyboardShortcut(.escape, modifiers: [])
                         .transition(.identity)
 
-                    let source = NewTrackPresentationFit.origin(anchors[id].map { geo[$0] },
+                    let source = NewTrackPresentationFit.origin(playAnchor.map { geo[$0] },
                                     in: CGRect(origin: .zero, size: geo.size), fallback: center)
                     NewTrackPanel(width: NewTrackPresentationFit.width(safe), maxHeight: safe.height, close: close)
                         .position(center)
