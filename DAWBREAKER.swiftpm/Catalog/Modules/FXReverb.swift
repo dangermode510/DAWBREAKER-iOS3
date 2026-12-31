@@ -9,7 +9,7 @@ import Foundation
 // reflections plus the eight-line FDN tail, a high cut and low cut on the wet signal, WIDTH
 // (mid / side on the wet), and the OUTPUT level. Each module sets these from its own controls.
 
-class ReverbBase: FXModule {
+class ReverbBase: FXModule, SidechainReceiver {
     override var silentTailSeconds: Double { ReverbTiming.maxSeconds + 1.5 + 0.25 }
     let fdn = FDNReverb(), er = EarlyReflections()
     var erLevel = Glide(0.5), tailLevel = Glide(1), width = Glide(1), outG = Glide(1), wetGain = Glide(0.6)
@@ -105,7 +105,7 @@ class ReverbBase: FXModule {
                 let w = width.next() * stereo.next(Glide.switchRate)
                 let mid = (wl + wr) * 0.5, side = (wl - wr) * 0.5 * w
                 wl = mid + side; wr = mid - side
-                (wl, wr) = reverbReturn!.wet(wl, wr, dryL: xl, dryR: xr)
+                (wl, wr) = reverbWet(wl, wr, dryL: xl, dryR: xr, frame: i)
                 let g = wetGain.next(), o = outG.next()
                 pk = max(pk, abs(wl), abs(wr))
                 b.left[i] = (xl + wl * g) * o
@@ -454,7 +454,7 @@ final class DigitalReverbModule: ReverbBase {
 // walls, DIFFUSION (how smeared each reflection is), WIDTH. LINK makes the right follow the left;
 // POLARITY flips the right reflection. Each lamp lights with its switch; the meter reads OUTPUT.
 
-final class DirectModule: FXModule {
+final class DirectModule: FXModule, SidechainReceiver {
     override var silentTailSeconds: Double { ReverbTiming.maxSeconds + 1.5 + 0.25 }
     enum I { static let delayL = 0, delayR = 1, levelL = 2, levelR = 3, diffusion = 4, width = 5, link = 6, polarity = 7, output = 8, bypass = 9 }
     override var bypassIndex: Int? { I.bypass }
@@ -499,7 +499,7 @@ final class DirectModule: FXModule {
             el += (apL2.process(apL.process(el)) - el) * d
             er += (apR2.process(apR.process(er)) - er) * d
             let g = outG.next()
-            let (wl, wr) = reverbReturn!.wet(el * gL.next(), er * gR.next() * pol.next(Glide.switchRate), dryL: xl, dryR: xr)
+            let (wl, wr) = reverbWet(el * gL.next(), er * gR.next() * pol.next(Glide.switchRate), dryL: xl, dryR: xr, frame: i)
             b.left[i] = (xl + wl) * g
             b.right[i] = (xr + wr) * g
         }
@@ -680,7 +680,7 @@ final class RoomReverbModule: ReverbBase {
 // DECAY, TONE, TENSION (tighter springs: shorter, brighter "boing"). DRIP adds the sharp drip of
 // a surf tank. OUTPUT puts it in. The springs in the window shake with the sound in the tank.
 
-final class SpringReverbModule: FXModule {
+final class SpringReverbModule: FXModule, SidechainReceiver {
     override var silentTailSeconds: Double { ReverbTiming.maxSeconds + 1.5 + 0.25 }
     enum I { static let dwell = 0, decay = 1, tone = 2, tension = 3, drip = 4, springs = 5, bypass = 6 }
     override var bypassIndex: Int? { I.bypass }
@@ -734,7 +734,7 @@ final class SpringReverbModule: FXModule {
             reverbWork.inL.update(from: l, count: n); reverbWork.inR.update(from: r, count: n)
             pk = max(pk, daw_spring_reverb_wet_run(&tank, reverbWork.inL, reverbWork.inR, n))
             for i in 0..<n {
-                let (wl, wr) = reverbReturn!.wet(reverbWork.inL[i], reverbWork.inR[i], dryL: l[i], dryR: r[i])
+                let (wl, wr) = reverbWet(reverbWork.inL[i], reverbWork.inR[i], dryL: l[i], dryR: r[i], frame: i)
                 l[i] += wl * 0.8; r[i] += wr * 0.8
             }
             done += n

@@ -126,6 +126,12 @@ class ModuleBase: AudioProcessor {
     @inline(__always) final func detectorMono(_ i: Int, _ fallback: Float) -> Float {
         externalKey.mono(sliceOffset + i, fallback)
     }
+    /// Every stock reverb uses the same wet-only return detector. Slice accounting is
+    /// identical to the other module detectors; program dry remains in each module's mix.
+    @inline(__always) final func reverbWet(_ wl: Float, _ wr: Float, dryL: Float, dryR: Float, frame: Int) -> (Float, Float) {
+        let (l, r) = detectorPair(frame, dryL, dryR)
+        return reverbReturn!.wet(wl, wr, dryL: l, dryR: r)
+    }
     final func process(_ block: StereoBlock) {
         defer { externalKey.clear() }
         sliceOffset = 0
