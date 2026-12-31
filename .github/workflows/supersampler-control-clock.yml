@@ -1,0 +1,30 @@
+name: Super Sampler control-clock regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'DAWBREAKER.swiftpm/Native/SuperSampler.cpp'
+      - 'DAWBREAKER.swiftpm/Native/DAWNative.h'
+      - 'DAWBREAKER.swiftpm/Engine/Kit/SuperSamplerDSP.swift'
+      - 'tools/supersampler/**'
+      - 'tools/native/supersampler.swift'
+      - '.github/workflows/supersampler-control-clock.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sample-clock-and-sound:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify native and Swift compilers
+        run: |
+          clang++ --version
+          swiftc --version
+      - name: Check exact callback invariance and existing sound tests
+        env:
+          CXX: clang++
+        run: sh tools/supersampler/check.sh

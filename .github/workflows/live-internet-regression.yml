@@ -1,7 +1,22 @@
 name: LIVE Internet proof regression
 on:
   push:
-    branches: [live-internet-proof]
+    branches: [main, live-internet-proof]
+    paths:
+      - 'DAWBREAKER.swiftpm/Model/Live*.swift'
+      - 'DAWBREAKER.swiftpm/Model/Session+LiveLAN.swift'
+      - 'DAWBREAKER.swiftpm/UI/LiveLANWindow.swift'
+      - 'services/live-relay/**'
+      - 'tools/live*/**'
+      - '.github/workflows/live-internet-regression.yml'
+  pull_request:
+    paths:
+      - 'DAWBREAKER.swiftpm/Model/Live*.swift'
+      - 'DAWBREAKER.swiftpm/Model/Session+LiveLAN.swift'
+      - 'DAWBREAKER.swiftpm/UI/LiveLANWindow.swift'
+      - 'services/live-relay/**'
+      - 'tools/live*/**'
+      - '.github/workflows/live-internet-regression.yml'
   workflow_dispatch:
 permissions:
   contents: read
