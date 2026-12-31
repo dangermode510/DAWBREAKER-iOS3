@@ -25,18 +25,19 @@ enum SpatialLook {
     }
     /// A knob's groove lets more through.
     static func wellOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.50 : 0.58) }
-    /// Neutral smoke preserves colour from the music behind the glass instead of
-    /// layering an almost-opaque grey plate over the native material. Light Spatial
-    /// tones keep their own pigment; other themes and accessibility fallback stay solid.
+    /// Neutral charcoal pigment has a visible grey floor even over a black workspace.
+    /// Pure black here erased the approved smoked-glass finish in empty docks.
+    /// Light Spatial tones, other themes and accessibility fallback keep their own pigment.
     static func smokeRGB(_ p: ColorPalette) -> PaletteRGB {
-        p.spatial && !p.solidGlass && !p.isLight ? PaletteRGB(hex: 0x000000) : p.popoverRGB
+        p.spatial && !p.solidGlass && !p.isLight ? PaletteRGB(hex: 0x343434) : p.popoverRGB
     }
-    /// Even without native blur the dark neutral tint keeps text readable over white.
+    /// Retain 15% of the backdrop while keeping a visible grey floor and readable text
+    /// even without native blur.
     /// Use one cover, not a second raised pane behind the surface. White needs more cover
     /// than Grey because its secondary ink is lighter.
     static func windowOpacity(_ p: ColorPalette) -> Double {
         if !p.spatial { return p.solidGlass ? 1 : (p.isLight ? 0.84 : p.id == .graphite ? 0.95 : 0.87) }
-        return p.solidGlass ? 1 : (p.isLight ? (p.tone == .white ? 0.84 : 0.78) : 0.73)
+        return p.solidGlass ? 1 : (p.isLight ? (p.tone == .white ? 0.84 : 0.78) : 0.85)
     }
     static func menuOpacity(_ p: ColorPalette) -> Double { windowOpacity(p) }
     /// Every app-drawn menu and context menu (UI/DAWMenu.swift, 2026-12-22): frosted glass in
@@ -46,7 +47,7 @@ enum SpatialLook {
     /// lighter popover needs the most cover).
     static func contextMenuOpacity(_ p: ColorPalette) -> Double {
         if !p.spatial { return p.solidGlass ? 1 : (p.isLight ? 0.84 : p.id == .graphite ? 0.95 : 0.90) }
-        return p.solidGlass ? 1 : (p.isLight ? 0.84 : 0.78)
+        return p.solidGlass ? 1 : (p.isLight ? 0.84 : 0.85)
     }
     /// The one thin frost over the backdrop (2026-12-08): the canvas colour at this cover, painted
     /// once by `ShellBackdrop`. The toolbar, ruler, tracks, Inspector and editor share it.

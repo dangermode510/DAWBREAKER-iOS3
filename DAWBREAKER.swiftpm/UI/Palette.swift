@@ -165,6 +165,7 @@ struct ColorPalette: Equatable {
     // Text on the dark palettes.
     static let darkTextPrimaryRGB = PaletteRGB(hex: 0xF3F4F6)
     static let darkTextSecondaryRGB = PaletteRGB(hex: 0xB6BAC3)
+    static let spatialDarkSecondaryRGB = PaletteRGB(hex: 0xD2D4D8)
     static let darkAccentInkRGB = PaletteRGB(hex: 0x0A0B0D)
 
     /// True for Grey and White: dark text on light surfaces.
@@ -209,12 +210,19 @@ struct ColorPalette: Equatable {
         case .precision: return precision(id)
         case .crayon: return crayonPaper(id)
         case .spatial:
-            var p = make(id, tone: tone)
-            p.spatial = true
+            var p = spatialPalette(id, tone: tone)
             p.solidGlass = UIAccessibility.isReduceTransparencyEnabled || UIAccessibility.isDarkerSystemColorsEnabled
             p.strongEdges = UIAccessibility.isDarkerSystemColorsEnabled
             return p
         }
+    }
+
+    /// Shared by the live shell and the deterministic contrast self-test.
+    static func spatialPalette(_ id: PaletteID, tone: AltTone) -> ColorPalette {
+        var p = make(id, tone: tone)
+        p.spatial = true
+        if !p.isLight { p.textSecondaryRGB = spatialDarkSecondaryRGB }
+        return p
     }
 
     /// Warm ivory page, darker well and crisp graphite lettering. All four saved palette IDs
@@ -922,7 +930,7 @@ enum PaletteSelfTest {
         // panes and keys, never on the bare window, so these are the stacks to hold readable.
         for id in PaletteID.allCases {
             for tone in AltTone.allCases {
-                var p = ColorPalette.make(id, tone: tone); p.spatial = true
+                let p = ColorPalette.spatialPalette(id, tone: tone)
                 let label = "\(id.name) \(tone.name) Spatial"
                 for behind in [PaletteRGB(r: 1, g: 1, b: 1), PaletteRGB(r: 0, g: 0, b: 0)] {
                     let window = behind.mixed(with: SpatialLook.smokeRGB(p), SpatialLook.windowOpacity(p))
@@ -940,7 +948,7 @@ enum PaletteSelfTest {
         for id in PaletteID.allCases {
             var shells: [(String, ColorPalette)] = [("\(id.name) Precision Dark", ColorPalette.precision(id))]
             for tone in AltTone.allCases {
-                var glass = ColorPalette.make(id, tone: tone); glass.spatial = true
+                let glass = ColorPalette.spatialPalette(id, tone: tone)
                 shells.append(("\(id.name) \(tone.name) Spatial", glass))
             }
             for (label, p) in shells {
@@ -973,7 +981,7 @@ enum PaletteSelfTest {
         // on its own glass plate; evaluate actual uniform colors rather than sampling a gradient.
         for id in PaletteID.allCases {
             for tone in AltTone.allCases {
-                var p = ColorPalette.make(id, tone: tone); p.spatial = true
+                let p = ColorPalette.spatialPalette(id, tone: tone)
                 let label = "\(id.name) \(tone.name) Spatial"
                 let behind = SpatialLook.backdropRGB(p).mixed(with: p.canvasRGB, SpatialLook.veilOpacity(p))
                 let plate = behind.mixed(with: p.panelRGB, SpatialLook.plateOpacity(p))
