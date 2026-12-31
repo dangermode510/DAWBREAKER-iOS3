@@ -587,6 +587,8 @@ final class AudioEngine {
         if inputEnabled { flashbackAudio.resetForRate(frames: Int(AudioEngine.flashbackAudioSeconds * hz)) }
         analysisTap.ring.clear(); samplerTap.ring.clear()
         monitorGain.set(0); monitorGain.snap()
+        monitorSplice.reset()
+        monitorLastL = 0; monitorLastR = 0
         inputPrimed = false
         rebuildProcessorsOnNextApply = true
         if wasRunning {
@@ -1083,6 +1085,8 @@ final class AudioEngine {
         sinkInputUID = nil
         inputRing.clear()
         inputPrimed = false
+        monitorSplice.reset()
+        monitorLastL = 0; monitorLastR = 0
         OutboardIO.shared.clearReturns()
         guard old.engine === avEngine else { return }
         if avEngine.inputConnectionPoint(for: old, inputBus: 0) != nil { avEngine.disconnectNodeInput(old, bus: 0) }
@@ -1094,6 +1098,8 @@ final class AudioEngine {
     private var sinkInputUID: String?
     private var inputPrimed = false
     private var inputFramesReady = 0
+    private var inputFramesDropped = 0
+    private var monitorSplice = MonitorSplice()
     private let inputQuantum = ManagedAtomic<Int>(128)
     private var monitorLastL: Float = 0, monitorLastR: Float = 0
 
@@ -1234,6 +1240,8 @@ final class AudioEngine {
         sinkRate = 0
         sinkInputUID = nil
         inputPrimed = false
+        monitorSplice.reset()
+        monitorLastL = 0; monitorLastR = 0
         inputRing.clear(); OutboardIO.shared.clearReturns()
         outputChannels = 2
         avEngine = AVAudioEngine()
@@ -1359,6 +1367,7 @@ final class AudioEngine {
             inputRing.clear(); OutboardIO.shared.clearReturns()
             inputPrimed = false
             monitorGain.set(0); monitorGain.snap()
+            monitorSplice.reset()
             monitorLastL = 0; monitorLastR = 0
         }
         if channelsChanged {
@@ -2750,15 +2759,17 @@ final class AudioEngine {
             let backlog = snap.anyInputMonitor && !takeLive ? max(inFrames * 2, quantum * 3) : nil
             // Prime a full render block after a discontinuity. A missing buffer fades out
             // and recovers rather than repeating a hard zero edge each mismatched callback.
-            let n = inputRing.pop(into: inputL, inputR, count: inFrames, keeping: backlog,
-                                  minimumReady: inputPrimed ? 0 : inFrames + quantum)
-            inputFramesReady = n
-            if n < inFrames {
+            let read = inputRing.popWithStatus(into: inputL, inputR, count: inFrames, keeping: backlog,
+                                            minimumReady: inputPrimed ? 0 : inFrames + quantum)
+            inputFramesReady = read.frames
+            inputFramesDropped = read.dropped
+            if read.frames < inFrames {
                 inputPrimed = false
                 monitorGain.set(0); monitorGain.snap()
             } else { inputPrimed = true }
         } else if snap.inputKey != nil {
             inputFramesReady = 0
+            inputFramesDropped = 0
             inputL.update(repeating: 0, count: inFrames)
             inputR.update(repeating: 0, count: inFrames)
         }
@@ -3310,6 +3321,7 @@ final class AudioEngine {
             // Nothing monitors: the next time something does, it fades in.
             monitorGain.set(0); monitorGain.snap()
             feedbackDetector.reset()
+            monitorSplice.reset()
             monitorLastL = 0; monitorLastR = 0
             return (inputL, inputR, false)
         }
@@ -3323,7 +3335,9 @@ final class AudioEngine {
             }
         }
         let want: Double = (monitorGateOpen && !feedbackMuted) ? 1 : 0
+        if want == 0 { monitorSplice.reset() }
         if inputFramesReady < frames {
+            monitorSplice.reset()
             // Conceal an input discontinuity only in the heard monitor signal. Never fabricate
             // samples in the raw recording or on sidechain taps. Safety mute still wins.
             let fade = min(32, frames)
@@ -3335,16 +3349,20 @@ final class AudioEngine {
             monitorGain.set(0); monitorGain.snap()
             return (monitorL, monitorR, want > 0)
         }
+        if inputFramesDropped > 0, want > 0 {
+            monitorSplice.begin(left: monitorLastL, right: monitorLastR)
+        }
         if Double(monitorGain.current) != want || !monitorGain.isSettled { monitorGain.set(want) }
-        if monitorGain.isSettled {
+        if monitorGain.isSettled && !monitorSplice.active {
             if monitorGain.current == 0 { monitorLastL = 0; monitorLastR = 0; return (inputL, inputR, false) }
             if frames > 0 { monitorLastL = inputL[frames-1]; monitorLastR = inputR[frames-1] }
             return (inputL, inputR, true)
         }
         for i in 0..<frames {
             let g = monitorGain.step()
-            monitorL[i] = inputL[i] * g
-            monitorR[i] = inputR[i] * g
+            let (l, r) = monitorSplice.blend(left: inputL[i] * g, right: inputR[i] * g)
+            monitorL[i] = l
+            monitorR[i] = r
         }
         if frames > 0 { monitorLastL = monitorL[frames-1]; monitorLastR = monitorR[frames-1] }
         return (monitorL, monitorR, true)

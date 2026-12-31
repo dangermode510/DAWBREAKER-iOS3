@@ -371,29 +371,83 @@ final class MIDIPreviewClip {
     struct Event: Equatable {
         let beat: Double
         let pitch: UInt8
-        let velocity: UInt8      // 0 = note off
+        let velocity: UInt8      // 0 = note off (or a native control)
+        var voice: UMPVoice? = nil
+
+        var priority: Int {
+            if let voice, !voice.isNoteOn && !voice.isNoteOff {
+                return voice.isNoteAddressed ? 3 : 1
+            }
+            return velocity == 0 ? 0 : 2
+        }
     }
     let events: [Event]
     /// The loop: the file's length rounded up to whole bars.
     let lengthBeats: Double
+    let hasNative: Bool
 
-    /// `notes`: (pitch, start, length, velocity) in beats. A note past the loop end is cut there;
-    /// its note-off lands on beat 0 of the next pass (before that pass's note-ons).
-    init(notes: [(pitch: Int, start: Double, length: Double, velocity: Int)], lengthBeats: Double) {
+    /// Keep the existing MIDI 1 preview entry point (and its channel-1 note behavior).
+    convenience init(notes: [(pitch: Int, start: Double, length: Double, velocity: Int)], lengthBeats: Double) {
+        self.init(fileNotes: notes.map { MidiNote(pitch: $0.pitch, startBeats: $0.start, lengthBeats: $0.length, velocity: $0.velocity) },
+                  nativeControls: [], lengthBeats: lengthBeats)
+    }
+
+    /// Native attacks carry their group, channel, pitch attribute and 16-bit velocity
+    /// unchanged; an actual release keeps its own attribute and velocity. Legacy files
+    /// keep their original preview voice (channel 1). MIDI 2 performance controls carry
+    /// complete words, not their 7/14-bit compatibility projection.
+    init(fileNotes: [MidiNote], nativeControls: [MidiControl], lengthBeats: Double) {
         let length = max(lengthBeats, 1)
         func q(_ b: Double) -> Double { (b * 1e9).rounded() / 1e9 }
         var out: [Event] = []
-        out.reserveCapacity(notes.count * 2)
-        for n in notes {
-            let s = q(n.start)
-            guard s >= 0, s < length, n.length > 0 else { continue }
-            let e = q(min(n.start + n.length, length))
+        out.reserveCapacity(fileNotes.count * 2 + nativeControls.count)
+        for n in fileNotes where !n.isMuted {
+            let s = q(n.startBeats)
+            guard s >= 0, s < length, n.lengthBeats > 0 else { continue }
+            let e = q(min(n.endBeats, length))
+            guard e > s else { continue }
             let pitch = UInt8(max(0, min(127, n.pitch)))
-            out.append(Event(beat: s, pitch: pitch, velocity: UInt8(max(1, min(127, n.velocity)))))
-            out.append(Event(beat: e >= length ? 0 : e, pitch: pitch, velocity: 0))
+            let velocity = UInt8(max(1, min(127, n.velocity)))
+            let attack = n.recordedVoice
+            // Clipping a note early uses a synthetic release, not the later release's
+            // expression. A natural end exactly at the loop keeps its recorded release.
+            let release = n.endBeats <= length + 1e-9 ? (n.recordedRelease ?? attack?.noteOff()) : attack?.noteOff()
+            out.append(Event(beat: s, pitch: pitch, velocity: velocity, voice: attack))
+            out.append(Event(beat: e >= length ? 0 : e, pitch: pitch, velocity: 0, voice: release))
         }
-        events = out.sorted { $0.beat < $1.beat || ($0.beat == $1.beat && $0.velocity < $1.velocity) }
+        for c in nativeControls {
+            // A preview is on the selected instrument, not a preset loader.
+            let beat = q(c.beat)
+            guard let voice = c.voice, voice.kind != 0xC0, beat >= 0, beat < length else { continue }
+            out.append(Event(beat: beat, pitch: voice.index, velocity: 0, voice: voice))
+        }
+        // Stable source order within a priority at the same beat.
+        let sorted = out.enumerated().sorted {
+            let a = $0.element, b = $1.element
+            if a.beat != b.beat { return a.beat < b.beat }
+            if a.priority != b.priority { return a.priority < b.priority }
+            if a.voice == nil && b.voice == nil && a.velocity != b.velocity {
+                return a.velocity < b.velocity       // original MIDI 1 preview tie order
+            }
+            return $0.offset < $1.offset
+        }.map(\.element)
+        events = sorted
         self.lengthBeats = length
+        hasNative = sorted.contains { $0.voice != nil }
+    }
+}
+
+/// Per-audition realtime state: a cached immutable clip may be tried on several
+/// tracks, but each playback owns its state. Allocate before publishing to the
+/// render worker, only for an active native preview; legacy previews cost no table.
+final class MIDIPreviewPlayback {
+    let clip: MIDIPreviewClip
+    let nativeHeld: MIDIActiveTable?
+    let nativeResets: MIDIActiveTable?
+    init(_ clip: MIDIPreviewClip) {
+        self.clip = clip
+        nativeHeld = clip.hasNative ? MIDIActiveTable(capacity: MIDIActiveTable.liveCapacity) : nil
+        nativeResets = clip.hasNative ? MIDIActiveTable(capacity: MIDIActiveTable.liveCapacity) : nil
     }
 }
 
@@ -404,19 +458,20 @@ final class MIDIPreviewClip {
 final class MIDIPreviewSlot {
     private let lock = RealtimeLock()
     /// Main thread: what the player should play next (nil = stop), and whether that is news.
-    private var pending: MIDIPreviewClip? = nil
+    private var pending: MIDIPreviewPlayback? = nil
     private var hasNews = false
     /// The clip the player took last (written by the render thread under the lock).
     private var taken: ObjectIdentifier? = nil
     /// Main thread: every clip handed over that the player could still be holding.
-    private var kept: [MIDIPreviewClip] = []
+    private var kept: [MIDIPreviewPlayback] = []
 
     /// Main thread. Play `clip` from its start (nil stops it).
     func set(_ clip: MIDIPreviewClip?) {
+        let playback = clip.map(MIDIPreviewPlayback.init)
         lock.withLock {
-            pending = clip
+            pending = playback
             hasNews = true
-            if let clip, !kept.contains(where: { $0 === clip }) { kept.append(clip) }
+            if let playback { kept.append(playback) }
             // A clip neither waiting nor being played can't be picked up any more: let it go here.
             kept.removeAll { $0 !== pending && ObjectIdentifier($0) != taken }
         }
@@ -424,7 +479,7 @@ final class MIDIPreviewSlot {
 
     /// Render thread. A new clip (or a stop) since the last call: `body` gets it, unretained
     /// past the call (the main thread keeps it alive while it is the one taken).
-    @inline(__always) func take(_ body: (MIDIPreviewClip?) -> Void) {
+    @inline(__always) func take(_ body: (MIDIPreviewPlayback?) -> Void) {
         guard lock.tryLock() else { return }
         if hasNews {
             hasNews = false
@@ -502,11 +557,14 @@ final class MidiTrackPlayer {
     /// The clip being played (unretained: the slot's main-thread side keeps it alive while it is
     /// the one taken), the next event, where the next block should start in the clip, the frames
     /// it has played while the transport is stopped, and the pitch each held note sounds (-1 = not held).
-    private var previewClip: Unmanaged<MIDIPreviewClip>? = nil
+    private var previewPlayback: Unmanaged<MIDIPreviewPlayback>? = nil
     private var previewCursor = 0
     private var previewNext = -1.0
     private var previewFrames: Int64 = 0
     private var previewWasPlaying = false
+    private var previewRun: UInt32 = 0
+    private var previewLap: UInt32 = 0
+    private var previewLoopReset = false
     private var previewHeld = [Int16](repeating: -1, count: 128)
     /// Label Punch: pitches (after Scale Lock) whose recorded note-on is still waiting for its
     /// note-off. Only these get one, and punch out ends whatever is still held.
@@ -1124,23 +1182,39 @@ final class MidiTrackPlayer {
     @inline(__always)
     private func playPreview(frames: Int, host: HostTiming, framesPerBeat fpb: Double,
                              out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int) {
-        preview.take { clip in
+        preview.take { playback in
             releasePreview(out, &n, capacity: capacity, frame: 0)
-            previewClip = clip.map { Unmanaged.passUnretained($0) }
+            previewPlayback = playback.map { Unmanaged.passUnretained($0) }
             previewFrames = 0
             previewNext = -1
             previewWasPlaying = host.playing
+            previewRun = host.run
+            previewLap = host.lap
         }
-        guard let clip = previewClip?.takeUnretainedValue(), fpb > 0 else { return }
+        guard let playback = previewPlayback?.takeUnretainedValue(), fpb > 0 else { return }
+        let clip = playback.clip
         let length = clip.lengthBeats
         // Stopping starts the stopped clock from the clip's top again; play locks it to the bars.
-        if host.playing != previewWasPlaying { previewWasPlaying = host.playing; previewFrames = 0 }
+        // A locate by a whole loop still resets held voices even if its modulo beat is identical.
+        let changedTransport = host.playing != previewWasPlaying
+            || (host.playing && (host.run != previewRun || host.lap != previewLap))
+        if host.playing != previewWasPlaying { previewFrames = 0 }
+        previewWasPlaying = host.playing
+        previewRun = host.run
+        previewLap = host.lap
         let raw = host.playing ? host.beat : Double(previewFrames) / fpb
         var b0 = raw - (raw / length).rounded(.down) * length
         if b0 >= length { b0 = 0 }
         if !host.playing { previewFrames += Int64(frames) }
         let events = clip.events
-        if abs(b0 - previewNext) > 1e-6 {
+        // The exact next block may be at beat zero while floating-point addition
+        // left the preceding block a hair below the loop length. This is the
+        // normal boundary: play the stored native release, not a synthetic off.
+        if !changedTransport && previewNext >= length - 1e-9 && b0 <= 1e-9 {
+            previewNext = 0; previewCursor = 0
+            previewLoopReset = clip.hasNative
+        }
+        if changedTransport || abs(b0 - previewNext) > 1e-6 {
             // Started, located, looped by the song, or played / stopped: what sounds stops, and
             // the clip picks up at the first event from here.
             if previewNext >= 0 { releasePreview(out, &n, capacity: capacity, frame: 0) }
@@ -1149,12 +1223,21 @@ final class MidiTrackPlayer {
         var left = Double(frames) / fpb        // beats still to play in this block
         var at = 0.0                           // frames into the block where `b0` sits
         while left > 1e-12 {
+            if previewLoopReset {
+                let frame = min(frames - 1, max(0, Int((at + 1e-6).rounded(.down))))
+                resetPreviewControllers(out, &n, capacity: capacity, frame: frame)
+                previewLoopReset = false
+            }
             let end = min(b0 + left, length)
             while previewCursor < events.count && events[previewCursor].beat < end {
                 let e = events[previewCursor]
                 previewCursor += 1
                 // A whole frame a hair short in floating point is that frame, not the one before.
                 let frame = min(frames - 1, max(0, Int((at + (e.beat - b0) * fpb + 1e-6).rounded(.down))))
+                if let voice = e.voice {
+                    playNativePreview(voice, playback: playback, out, &n, capacity: capacity, frame: frame)
+                    continue
+                }
                 let p = Int(e.pitch)
                 if e.velocity > 0 {
                     if previewHeld[p] >= 0 { emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(previewHeld[p]), 0) }
@@ -1172,13 +1255,114 @@ final class MidiTrackPlayer {
             let used = end - b0
             left -= used
             at += used * fpb
-            if end >= length { b0 = 0; previewCursor = 0 } else { b0 = end }
+            if end >= length {
+                b0 = 0; previewCursor = 0
+                previewLoopReset = clip.hasNative
+            } else { b0 = end }
         }
         previewNext = b0
     }
 
+    /// Native preview uses the original address as its key, just like live MIDI.
+    /// A later track transpose must not make the old attack's release target a
+    /// different voice. Do not send per-note controls to rejected notes.
+    @inline(__always) private func playNativePreview(_ voice: UMPVoice, playback: MIDIPreviewPlayback,
+                                                      _ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>,
+                                                      _ n: inout Int, capacity: Int, frame: Int) {
+        guard let held = playback.nativeHeld, let resets = playback.nativeResets else { return }
+        let event = AUv3Unit.MIDIEventBytes(ump: voice, port: Self.regionPort)
+        let key = event.noteAddress.packed
+        if voice.isNoteOn {
+            guard let slot = held.acquire(key) else { return }
+            let previous = held.entries[slot]
+            guard let played = shape.note(pitch: Int(voice.index), velocity: Int(event.b2)),
+                  capacity - n >= (previous.count > 0 ? 2 : 1) else {
+                if previous.skipped < .max { held.entries[slot].skipped += 1 }
+                return
+            }
+            if previous.count > 0 {
+                // Repeated attacks of one native address retrigger; other groups /
+                // channels on the same pitch remain independent. The matching
+                // releases finish the address only after the final overlapping note.
+                emit(out, &n, capacity: capacity, frame: frame, event: previous.event.releaseEvent())
+            }
+            let shaped = event.remappedPitch(UInt8(played.pitch), velocity: UInt8(played.velocity))
+            held.entries[slot].output = Int16(played.pitch)
+            held.entries[slot].event = shaped
+            if previous.count < .max { held.entries[slot].count += 1 }
+            emit(out, &n, capacity: capacity, frame: frame, event: shaped)
+            return
+        }
+        if voice.isNoteOff {
+            guard let slot = held.find(key) else { return }
+            let entry = held.entries[slot]
+            if entry.skipped > 0 {
+                held.entries[slot].skipped -= 1
+            } else if entry.count > 0 {
+                held.entries[slot].count -= 1
+                if entry.count == 1 && entry.output >= 0 {
+                    emit(out, &n, capacity: capacity, frame: frame, event: event.remappedPitch(UInt8(entry.output)))
+                    held.entries[slot].output = -1
+                }
+            }
+            if held.entries[slot].count == 0 && held.entries[slot].skipped == 0 { held.remove(slot) }
+            return
+        }
+        var shaped = event
+        if voice.isNoteAddressed {
+            let pitch: Int
+            if let slot = held.find(key) {
+                pitch = Int(held.entries[slot].output)
+            } else {
+                // Per-note setup before the attack follows the same pitch limits
+                // and transpose as the note, even though it is not held yet.
+                pitch = shape.pitch(Int(voice.index)) ?? -1
+            }
+            guard pitch >= 0 else { return }
+            shaped = event.remappedPitch(UInt8(pitch))
+        }
+        // Only these temporary expression controls have an established rest
+        // value (same policy as MidiPlan). Keep full address on rests; don't
+        // approximate with a channel-1 reset or alter any project parameter.
+        guard let u = shaped.ump, n < capacity else { return }
+        let rest: UInt32
+        switch u.kind {
+        case 0xB0 where u.index == 64: rest = 0
+        case 0xE0, 0x60: rest = 0x80000000
+        case 0xA0, 0xD0: rest = 0
+        default:
+            emit(out, &n, capacity: capacity, frame: frame, event: shaped)
+            return
+        }
+        let resetKey = (u.word0 & 0x0FFFFFFF) + 1
+        if u.word1 == rest {
+            if let slot = resets.find(resetKey) { resets.remove(slot) }
+        } else {
+            guard let slot = resets.acquire(resetKey) else { return }
+            resets.entries[slot].event = AUv3Unit.MIDIEventBytes(ump: u.withControllerValue(rest), port: Self.regionPort)
+        }
+        emit(out, &n, capacity: capacity, frame: frame, event: shaped)
+    }
+
+    @inline(__always) private func resetPreviewControllers(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>,
+                                                          _ n: inout Int, capacity: Int, frame: Int) {
+        guard let resets = previewPlayback?.takeUnretainedValue().nativeResets, resets.active > 0 else { return }
+        for i in resets.entries.indices where resets.contains(i) {
+            emit(out, &n, capacity: capacity, frame: frame, event: resets.entries[i].event)
+        }
+        resets.clear()
+    }
+
     /// Audio thread. Every note the preview holds, off.
     @inline(__always) private func releasePreview(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int) {
+        if let held = previewPlayback?.takeUnretainedValue().nativeHeld, held.active > 0 {
+            for i in held.entries.indices where held.contains(i) && held.entries[i].output >= 0 {
+                emit(out, &n, capacity: capacity, frame: frame, event: held.entries[i].event.releaseEvent())
+            }
+            held.clear()
+        }
+        resetPreviewControllers(out, &n, capacity: capacity, frame: frame)
+        previewLoopReset = false
         for p in 0..<128 where previewHeld[p] >= 0 {
             emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(previewHeld[p]), 0)
             previewHeld[p] = -1

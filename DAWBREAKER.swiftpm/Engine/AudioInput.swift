@@ -72,9 +72,16 @@ final class InputRing {
     /// Monitoring optionally trims and reads with one try-lock. Recording keeps every queued frame.
     @inline(__always) @discardableResult
     func pop(into l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, count: Int, keeping: Int? = nil, minimumReady: Int = 0) -> Int {
-        var n = 0
+        popWithStatus(into: l, r, count: count, keeping: keeping, minimumReady: minimumReady).frames
+    }
+
+    /// Report the actual trim in the same try-lock as the read so the monitor can conceal a
+    /// splice even when a full block was returned. No copy or additional synchronization.
+    @inline(__always) func popWithStatus(into l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>,
+                                         count: Int, keeping: Int? = nil, minimumReady: Int = 0) -> (frames: Int, dropped: Int) {
+        var n = 0, dropped = 0
         if lock.tryLock() {
-            if let keeping { _ = trimLocked(keeping: keeping) }
+            if let keeping { dropped = trimLocked(keeping: keeping) }
             if waiting >= min(capacity - 1, minimumReady) { n = readLocked(l, r, count: count) }
             lock.unlock()
         }
@@ -82,7 +89,7 @@ final class InputRing {
             (l + n).update(repeating: 0, count: count - n)
             (r + n).update(repeating: 0, count: count - n)
         }
-        return n
+        return (n, dropped)
     }
 
     @inline(__always) private func trimLocked(keeping keep: Int) -> Int {
