@@ -436,7 +436,7 @@ extension Session {
     var rollSnapValue: SnapValue { editorSnap.resolved(main: arrangeSnap) }
 
     /// Quantize / Nudge / Swing step: the snap, or the grid line when the snap is None.
-    var rollCommandStep: Double { rollSnapBeats < 1.0 / 96 ? rollLineBeats : rollSnapBeats }
+    var rollCommandStep: Double { rollSnapValue == .none ? rollLineBeats : rollSnapBeats }
 
     /// \ in the piano roll (Model/NoteOverlaps.swift): every selected note still sounding when a
     /// later note starts ends where that note begins. One undo step; a chord keeps its notes whole.
@@ -548,7 +548,7 @@ extension Session {
     func repeatSelectedNotes(regionID: UUID, trackID: UUID) {
         let ids = selectedNoteIDs
         guard !ids.isEmpty, let r = rollRegion(regionID, trackID: trackID) else { flash("SELECT NOTES TO REPEAT"); return }
-        let span = RollNoteKeys.repeatSpan(r.notes, selected: ids, step: rollSnapBeats < 1.0 / 96 ? 0 : rollSnapBeats)
+        let span = RollNoteKeys.repeatSpan(r.notes, selected: ids, step: rollSnapValue == .none ? 0 : rollSnapBeats)
         let copies = RollNoteKeys.repeated(r.notes, selected: ids, span: span)
         guard span > 0, !copies.isEmpty else { flash("SELECT NOTES TO REPEAT"); return }
         edit("Repeat Notes") { p in updateRollRegion(&p, regionID: regionID, trackID: trackID) { $0.notes.append(contentsOf: copies) } }
