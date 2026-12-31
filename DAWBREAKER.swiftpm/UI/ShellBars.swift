@@ -507,7 +507,7 @@ struct ProjectMenuItems: View {
         Button("Versions…") { session.save(); session.versionsWindowOpen = true }
         Button("New Project") { session.newProject() }
         TemplateMenu()
-        Button("All Projects…") { if session.saveBeforeLeaving(offerCopyOnRefusal: true) { showOpen = true } }
+        Button("All Projects…") { if !session.waitsForExport("OPENING PROJECTS") { showOpen = true } }
         // The guided tour (Model/Session+GetStarted.swift): picks up where it was left.
         Button("Get Started…") { session.startGetStarted(resume: true) }
         Button("DAWBREAKER LIVE…") { session.showLiveLAN() }

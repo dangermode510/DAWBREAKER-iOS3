@@ -132,12 +132,13 @@ struct ProjectsView: View {
         // No arrangement floating controls. Both columns share the workstation backdrop.
         .ignoresSafeArea(.container, edges: .bottom)
         .background(ShellBackdrop().ignoresSafeArea())
+        .interactiveDismissDisabled()
         .onAppear {
-            session.stop()
-            session.saveBeforeLeaving()
+            session.enterProjectsManager()
             reload()
-            loadedURL = session.store.url(for: session.project)
-            if let loadedURL { deck.select(loadedURL) }
+            // Only actual saved tapes appear on this page; no phantom Untitled.
+            if let first = shown.first { load(first.url) }
+            else { loadedURL = nil; deck.clearSelection() }
         }
         // New Tape's pop-up, over the whole page on its own scrim.
         .overlay {
@@ -344,6 +345,17 @@ struct ProjectsView: View {
             Text("Projects").font(.system(size: compact ? 16 : 21, weight: .medium)).foregroundStyle(DeckLook.text)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
+            // Only a failed save can leave an arrangement parked in memory. The user
+            // may always return to it without overwriting or discarding their work.
+            if !session.studioIsParked && !deck.dubbing && !deck.packing {
+                Button { isPresented = false } label: {
+                    Text(compact ? "Resume" : "Resume Unsaved Project")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(DeckLook.accent)
+                        .padding(.horizontal, 8).frame(minHeight: 44)
+                }.buttonStyle(.plain)
+                .accessibilityLabel("Resume unsaved project")
+            }
         }
         .padding(.horizontal, compact ? 12 : 20)
         .frame(height: compact ? 42 : 48)
@@ -477,34 +489,45 @@ struct ProjectsView: View {
         .accessibilityAction(named: "Open") { open(s.url) }
     }
 
-    /// The picked song (read from its file, not loaded), else the open one.
-    private var deckSong: Project { deck.song ?? session.project }
-
     private func altDeckPanel(compact: Bool) -> some View {
         let inset: CGFloat = compact ? 12 : 22
         return VStack(alignment: .leading, spacing: 0) {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: compact ? 12 : 20) {
-                    HStack(alignment: .top, spacing: compact ? 10 : 18) {
-                        AltReelGlyph(color: DeckLook.accent)
-                            .frame(width: compact ? 34 : 52, height: compact ? 34 : 52)
-                            .frame(width: compact ? 44 : 68, height: compact ? 44 : 68)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(DeckLook.raised))
-                            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(DeckLook.divider, lineWidth: 1))
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(deckSong.name)
-                                .font(.system(size: compact ? 22 : 30, weight: .semibold))
-                                .foregroundStyle(DeckLook.text)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityAddTraits(.isHeader)
-                            Text("\(Int(deckSong.tempo.rounded())) BPM  ·  \(deckSong.timeSignature.beatsPerBar)/\(deckSong.timeSignature.beatUnit)  ·  \(AltShell.keyName(deckSong.key))")
-                                .font(.system(size: compact ? 13 : 15, weight: .medium))
-                                .foregroundStyle(DeckLook.textDim)
-                                .fixedSize(horizontal: false, vertical: true)
+                    if let deckSong = deck.song {
+                        HStack(alignment: .top, spacing: compact ? 10 : 18) {
+                            AltReelGlyph(color: DeckLook.accent)
+                                .frame(width: compact ? 34 : 52, height: compact ? 34 : 52)
+                                .frame(width: compact ? 44 : 68, height: compact ? 44 : 68)
+                                .background(RoundedRectangle(cornerRadius: 12).fill(DeckLook.raised))
+                                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(DeckLook.divider, lineWidth: 1))
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(deckSong.name)
+                                    .font(.system(size: compact ? 22 : 30, weight: .semibold))
+                                    .foregroundStyle(DeckLook.text)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .accessibilityAddTraits(.isHeader)
+                                Text("\(Int(deckSong.tempo.rounded())) BPM  ·  \(deckSong.timeSignature.beatsPerBar)/\(deckSong.timeSignature.beatUnit)  ·  \(AltShell.keyName(deckSong.key))")
+                                    .font(.system(size: compact ? 13 : 15, weight: .medium))
+                                    .foregroundStyle(DeckLook.textDim)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 0)
                         }
-                        Spacer(minLength: 0)
+                        projectFacts(deckSong, compact: compact)
+                    } else {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("No tape selected").font(.system(size: compact ? 20 : 28, weight: .semibold))
+                                .foregroundStyle(DeckLook.text)
+                            Text("Select a saved tape or create a new project.")
+                                .font(.system(size: 14)).foregroundStyle(DeckLook.textDim)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    projectFacts(compact: compact)
+                    if !session.studioIsParked && !deck.dubbing, let failure = session.lastSaveError {
+                        Text("Your unsaved project is still in memory. Resume it to save your work. \(failure)")
+                            .font(.system(size: 13)).foregroundStyle(DeckLook.textDim)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if !statusLine.isEmpty {
                         Text(statusLine).font(.system(size: 13, weight: .semibold, design: .monospaced))
                             .foregroundStyle(DeckLook.textDim)
@@ -526,7 +549,7 @@ struct ProjectsView: View {
     }
 
     /// The picked project at a glance, all from its file: tracks, length, last edited.
-    private func projectFacts(compact: Bool) -> some View {
+    private func projectFacts(_ deckSong: Project, compact: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         let edited = summaries.first { $0.url.standardizedFileURL == loadedURL?.standardizedFileURL }?.modified
         let length = Session.renderSeconds(of: deckSong).map { Self.length($0 - SongEnd.exportTailSeconds) } ?? "Empty"
@@ -583,7 +606,7 @@ struct ProjectsView: View {
     private func altDeckActions(compact: Bool) -> some View {
         let openButtonShape = RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous)
         return HStack(spacing: compact ? 8 : 12) {
-            Button { if let loadedURL { open(loadedURL) } else { isPresented = false } } label: {
+            Button { if let loadedURL { open(loadedURL) } } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "arrow.right.circle").font(.system(size: 16, weight: .medium))
                     Text(compact ? "Open" : "OPEN PROJECT").font(.system(size: 15, weight: .semibold))
@@ -595,6 +618,7 @@ struct ProjectsView: View {
                 .contentShape(openButtonShape)
             }
             .buttonStyle(.plain)
+            .disabled(deck.song == nil || loadedURL == nil)
             .accessibilityLabel("Open project")
             Menu { dubMenu(for: nil) } label: {
                 DeckKeyFace(width: compact ? 44 : nil, height: 44) {
@@ -605,6 +629,7 @@ struct ProjectsView: View {
                     }
                 }
             }
+            .disabled(deck.song == nil || deck.dubbing)
             .accessibilityLabel("Dub, export audio")
             Button {
                 if let s = summaries.first(where: { $0.url.standardizedFileURL == loadedURL?.standardizedFileURL }) {
@@ -697,17 +722,8 @@ struct ProjectsView: View {
     }
 
     private var deleteMessage: String {
-        guard let t = deleteTarget else { return "" }
-        let onDeck = loadedURL?.standardizedFileURL == t.url.standardizedFileURL
-            || session.store.url(for: session.project).standardizedFileURL == t.url.standardizedFileURL
-        var text = "The project file and its autosave are removed from this iPad. This can't be undone. Audio takes stay in the Audio folder."
-        if onDeck {
-            let others = summaries.filter { $0.url.standardizedFileURL != t.url.standardizedFileURL }
-            let next = others.max { ($0.modified ?? .distantPast) < ($1.modified ?? .distantPast) }
-            text += next.map { " It is the open project: \($0.name) opens in its place." }
-                ?? " It is the open project and the last one: a new Untitled project opens in its place."
-        }
-        return text
+        guard deleteTarget != nil else { return "" }
+        return "The project file and its autosave are removed from this iPad. This can't be undone. Audio takes stay in the Audio folder."
     }
 
     // MARK: Status
@@ -715,6 +731,7 @@ struct ProjectsView: View {
     /// The page's latest note (dub done, empty song…), or DUBBING… while a dub renders.
     private var statusLine: String {
         if let m = deck.message { return m }
+        if deck.packing { return "PACKING PROJECT…" }
         return deck.dubbing ? "DUBBING…" : ""
     }
 
@@ -725,6 +742,14 @@ struct ProjectsView: View {
     @ViewBuilder private func dubMenu(for target: ProjectSummary?) -> some View {
         let options = app.exportOptions
         let rate = session.engine.sampleRate
+        Section("Project") {
+            Button("Export Project Package…") {
+                if let target { load(target.url) }
+                deck.exportPackage(target?.url) { url in
+                    if let url { dubbedFile = DubbedFile(url: url) }
+                }
+            }.disabled(deck.packing)
+        }
         Section("Export the mix as") {
             ForEach(DubFormat.allCases) { f in dubButton(f, options: options, rate: rate, target: target) }
         }
@@ -759,7 +784,7 @@ struct ProjectsView: View {
 
     private func dubButton(_ f: DubFormat, options: ExportOptions, rate: Double, target: ProjectSummary?) -> some View {
         Button {
-            if let target { loadedURL = target.url }
+            if let target { load(target.url) }
             deck.dub(f, target: target?.url) { url in
                 if let url { dubbedFile = DubbedFile(url: url) }
             }
@@ -780,15 +805,15 @@ struct ProjectsView: View {
 
     /// Tapping a tape: it is picked, read from its file; nothing of it loads or plays.
     private func load(_ url: URL) {
-        loadedURL = url
         deck.select(url)
+        loadedURL = deck.projectURL
     }
 
     /// Open / double-tap: that song in the arrangement, the only place it loads (waits for a
     /// dub still rendering).
     private func open(_ url: URL) {
-        loadedURL = url
-        deck.select(url)
+        load(url)
+        guard deck.projectURL != nil, !deck.packing else { deck.say("WAIT FOR THE PROJECT PACKAGE TO FINISH"); return }
         deck.openSong(url) { isPresented = false }
     }
 
@@ -797,40 +822,36 @@ struct ProjectsView: View {
         newTapeOpen = true
     }
 
-    /// CREATE PROJECT: the open song is saved, the new one is made with the selected template,
-    /// tempo, key/scale, time signature and tracks, then the page closes to show the new song in
-    /// the arrangement. A dub still rendering finishes first.
+    /// Synchronous success/failure is passed straight back to the New Tape form.
+    /// Keep the form and its values on disk errors; only successful creation enters Studio.
     private func createTape(_ plan: NewProjectPlan) -> String? {
-        if case .failure(let refused) = plan.resolvedName(takenStems: session.store.projectStems()) { return refused.reason }
-        deck.whenIdle(note: "CREATING AFTER THE DUB") {
-            if let problem = session.createProject(plan) { session.flash(problem.uppercased()); return }
-            query = ""
-            reload()
-            let url = session.store.url(for: session.project)
-            loadedURL = url
-            revealURL = url
-            newTapeOpen = false
-            isPresented = false
-        }
+        guard !deck.dubbing, !deck.packing else { return "Wait for the export to finish." }
+        if let problem = session.createProject(plan) { return problem }
+        query = ""
+        reload()
+        let url = session.store.url(for: session.project)
+        load(url)
+        revealURL = url
+        newTapeOpen = false
+        isPresented = false
         return nil
     }
 
-    /// Delete (after the confirmation). The project on the deck waits for a tape still rendering.
+    /// Deleting a tape updates the saved list and selection only. No automatic open
+    /// or replacement tape. Wait until any internal mix render has finished.
     private func delete(_ t: ProjectSummary) {
         swipedURL = nil
         swipeURL = nil
-        let isOpen = session.store.url(for: session.project).standardizedFileURL == t.url.standardizedFileURL
-        let work: () -> Void = {
-            let now = session.deleteProject(at: t.url)
+        deck.whenIdle(note: "DELETING AFTER THE DUB") {
+            guard !deck.packing else { deck.say("WAIT FOR THE PROJECT PACKAGE TO FINISH"); return }
+            guard session.deleteProject(at: t.url) else { deck.say("PROJECT COULD NOT BE DELETED"); return }
             reload()
-            if isOpen {
-                loadedURL = now
-            } else if loadedURL?.standardizedFileURL == t.url.standardizedFileURL {
-                loadedURL = session.store.url(for: session.project)
+            if loadedURL?.standardizedFileURL == t.url.standardizedFileURL {
+                if let first = shown.first { load(first.url) }
+                else { loadedURL = nil; deck.clearSelection() }
             }
             session.flash("DELETED \(t.name.uppercased())")
         }
-        if isOpen { deck.whenIdle(note: "DELETING AFTER THE DUB", work) } else { work() }
     }
 
     /// Rename… on a tape: the same name rule as the project menu's Rename… (no empty name, no
@@ -838,6 +859,7 @@ struct ProjectsView: View {
     /// another tape is renamed in its file. Returns what is wrong with the name, or nil.
     private func rename(to typed: String) -> String? {
         guard let t = renameTarget else { return nil }
+        guard !deck.dubbing else { return "Wait for the export to finish." }
         if let problem = renameTape(t, to: typed) { return problem }
         renameTarget = nil
         return nil
@@ -846,7 +868,7 @@ struct ProjectsView: View {
     /// Renames tape `t` (the open song through `renameOpenProject`, one undo step; another in
     /// its file), keeps the deck's pick on it and lists it again. Returns what is wrong instead.
     private func renameTape(_ t: ProjectSummary, to typed: String) -> String? {
-        let isOpen = session.store.url(for: session.project).standardizedFileURL == t.url.standardizedFileURL
+        let isOpen = session.isCurrentSavedTape(t.url)
         if isOpen {
             if let problem = session.renameOpenProject(to: typed) { return problem }
         } else {

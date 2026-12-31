@@ -284,13 +284,9 @@ struct ShortcutLayer: View {
         }
         // A key the roll shares with an app-wide shortcut is the roll's while it has the key focus.
         let s = ShortcutTable.resolve(pressed, rollFocused: session.keyFocus == .editor && editingRegion != nil)
-        // PROJECTS page: nothing plays there, so Space and Return do nothing (the song behind it stays still).
-        if showOpen {
-            switch s.name {
-            case "Play / Stop", "Go to Beginning": return
-            default: break
-            }
-        }
+        // The tape manager owns its keyboard. Arrangement shortcuts must never edit the
+        // parked studio, including Save, New Project, Delete, Record and plug-in toggles.
+        if showOpen || session.projectsPageShowing { return }
         // A Freeze / Bounce / Join holds the screen; keys wait until it is done. An export
         // leaves the song editable (play and record say they wait).
         if session.renderJob?.background == false { return }
@@ -472,7 +468,7 @@ struct ShortcutLayer: View {
             else { session.flash("OPEN THE PIANO ROLL (E) FOR STRUM & EXPRESSION · SAVE IS SHIFT-⌘S") }
         case "Learn MIDI (controller assignments)": session.toggleMIDILearn()
         case "New Project": session.newProject()
-        case "Open Project": if session.saveBeforeLeaving(offerCopyOnRefusal: true) { showOpen = true }
+        case "Open Project": if !session.waitsForExport("OPENING PROJECTS") { showOpen = true }
         case "Close Window":
             if showSettings { showSettings = false }      // the Settings window first
             else if session.modulationOpen && session.windowStack.front(among: session.shownFloatingWindows) == .modulation { session.closeModulationWindow() }
