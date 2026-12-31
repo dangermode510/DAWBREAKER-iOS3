@@ -55,6 +55,10 @@ struct LiveLANWindow: View {
                                     button("Host Internet proof", emphasized: true, enabled: hostAccess.utf8.count == 43) {
                                         controller.hostInternet(access: hostAccess); hostAccess = ""
                                     }
+                                    button("Host selected MIDI copy", enabled: hostAccess.utf8.count == 43) {
+                                        controller.hostInternet(access: hostAccess, copySelectedMIDI: true); hostAccess = ""
+                                    }
+                                    copyScope
                                     Divider()
                                     SecureField("Private invitation", text: $invite)
                                         .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -72,6 +76,8 @@ struct LiveLANWindow: View {
                                     .font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
                                     .fixedSize(horizontal: false, vertical: true)
                                 button("Host new proof", emphasized: true) { controller.host() }
+                                button("Host selected MIDI copy") { controller.host(copySelectedMIDI: true) }
+                                copyScope
                                 button("Find nearby room") { controller.browse() }
                             }
                         } else if controller.internet {
@@ -197,6 +203,12 @@ struct LiveLANWindow: View {
         return stride(from: 0, to: short.count, by: 4).map {
             String(short[$0..<min($0 + 4, short.count)])
         }.joined(separator: " ")
+    }
+
+    private var copyScope: some View {
+        Text("Copies ordinary editable MIDI clips and tempo from the selected 4/4 track into a separate shared tape. Both devices use the same stock synth. No original instrument, effects, audio, automation or routing is copied; the source project stays intact.")
+            .font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func button(_ title: String, emphasized: Bool = false, enabled: Bool = true,

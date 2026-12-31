@@ -851,7 +851,7 @@ struct MIDIFilesPage: View {
                 .reportsScrollMotion(.library)
             }
         }
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.midi], allowsMultipleSelection: true) { result in
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.midi, .dawMIDI2Clip], allowsMultipleSelection: true) { result in
             guard case .success(let urls) = result, !urls.isEmpty else { return }
             MIDIFileLibrary.keep(urls) { kept, skipped in
                 session.flash("IMPORTED \(kept) MIDI FILE\(kept == 1 ? "" : "S")" + (skipped > 0 ? " · \(skipped) SKIPPED" : ""))
