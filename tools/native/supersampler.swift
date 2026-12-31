@@ -1,5 +1,7 @@
 // R NATIVE, SUPER SAMPLER (Native/SuperSampler.cpp): the Swift engine as it was before the move,
 // frozen here (names prefixed Ref) as the reference the native core must match bit for bit.
+// Intentional correction: the 32-frame control cadence persists across callback boundaries;
+// the old reference restarted its clock each callback and produced buffer-dependent output.
 //
 // superSamplerChecks() renders the frozen engine and the app's (Native/SuperSampler.cpp behind
 // Engine/Kit/SuperSamplerDSP.swift) side by side: defaults and 240 seeded random settings (every
@@ -472,6 +474,7 @@ struct RefSuperSamplerEngine {
     private var toneRate = 0.0
     private var peakIn: Float = 0, peakOut: Float = 0, rateShown: Float = 16_000, bitsShown: Float = 12, compShown: Float = 0
     private var idle = true
+    private var controlFramesRemaining = 0
 
     private let lanczos: UnsafeMutablePointer<Float>
 
@@ -512,6 +515,7 @@ struct RefSuperSamplerEngine {
         fade = 1; fadeTarget = 1; pendingQuality = -1
         lastPreKey = FilterKey(); lastPostKey = FilterKey(); toneRate = 0; lastResamplerKey.1 = -1
         rsL.phase = 0; rsR.phase = 0.5
+        controlFramesRemaining = 0
         firstBlock = true
     }
     private var firstBlock = true
@@ -706,17 +710,20 @@ struct RefSuperSamplerEngine {
         var pin: Float = 0, pout: Float = 0
         var i = 0
         while i < n {
-            let len = min(32, n - i)
-            // Control rate: every 32 host samples.
-            logRate.value += (logRate.target - logRate.value) * min(1, logRate.coef * Float(len))
-            rateNow = Double(powf(2, logRate.value))
-            setUpResampler(rate: rateNow)
-            bitsGlide.value += (bitsGlide.target - bitsGlide.value) * min(1, bitsGlide.coef * Float(len))
-            bitsStep = powf(2, 1 - bitsGlide.value)
-            driveDB.value += (driveDB.target - driveDB.value) * min(1, driveDB.coef * Float(len))
-            driveGain = powf(10, driveDB.value / 20)
-            drvWant = min(4, max(0.0625, sqrtf(max(drvInMS, 1e-10) / max(drvOutMS, 1e-10))))
-            matchWant = min(4, max(0.0625, sqrtf(max(matchInMS, 1e-10) / max(matchOutMS, 1e-10))))
+            // Carry the sample-clock phase through short/non-multiple callbacks.
+            if controlFramesRemaining == 0 {
+                logRate.value += (logRate.target - logRate.value) * min(1, logRate.coef * 32)
+                rateNow = Double(powf(2, logRate.value))
+                setUpResampler(rate: rateNow)
+                bitsGlide.value += (bitsGlide.target - bitsGlide.value) * min(1, bitsGlide.coef * 32)
+                bitsStep = powf(2, 1 - bitsGlide.value)
+                driveDB.value += (driveDB.target - driveDB.value) * min(1, driveDB.coef * 32)
+                driveGain = powf(10, driveDB.value / 20)
+                drvWant = min(4, max(0.0625, sqrtf(max(drvInMS, 1e-10) / max(drvOutMS, 1e-10))))
+                matchWant = min(4, max(0.0625, sqrtf(max(matchInMS, 1e-10) / max(matchOutMS, 1e-10))))
+                controlFramesRemaining = 32
+            }
+            let len = min(controlFramesRemaining, n - i)
             for j in i..<(i + len) {
                 let g = inGain.next()
                 var xl = block.left[j] * g, xr = block.right[j] * g
@@ -795,6 +802,7 @@ struct RefSuperSamplerEngine {
                 pout = max(pout, max(abs(block.left[j]), abs(block.right[j])))
             }
             i += len
+            controlFramesRemaining -= len
         }
         peakIn = pin; peakOut = pout
         rateShown = Float(rateNow); bitsShown = bitsGlide.value
