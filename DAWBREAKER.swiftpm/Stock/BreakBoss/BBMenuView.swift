@@ -48,6 +48,7 @@ struct MenuView: View {
     private struct SharedFile: Identifiable { let id = UUID(); let url: URL }
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.bbCrayon) private var crayon
     @State private var section: MenuSection = .general
     @State private var subpage: Subpage?
     @State private var importKind: ImportKind?
@@ -75,7 +76,7 @@ struct MenuView: View {
     private let learnTicker = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
     private var finish: String { controller.faceKey }
-    private var palette: BKMenuPalette { controller.isPlugin ? BKMenuPalette.graphite(finish) : BKMenuPalette.of(finish) }
+    private var palette: BKMenuPalette { controller.isPlugin ? BKMenuPalette.graphite(finish, crayon: crayon) : BKMenuPalette.of(finish) }
 
     var body: some View {
         GeometryReader { geo in
@@ -418,11 +419,11 @@ struct MenuView: View {
         return HStack(spacing: 10) {
             Text("PAD \(pad + 1)").font(.system(.caption, design: .monospaced).weight(.bold)).frame(width: 58, alignment: .leading)
             Text(controller.padName(pad).uppercased()).font(.caption).lineLimit(1)
-                .foregroundColor(BKMenuPalette.wellText.opacity(0.8))
+                .foregroundColor(palette.wellInk.opacity(0.8))
             Spacer(minLength: 6)
             Text(learning ? "HIT A PAD…" : note >= 0 ? "NOTE \(note)" : "—")
                 .font(.system(.caption, design: .monospaced))
-                .foregroundColor(learning ? palette.accent : BKMenuPalette.wellText)
+                .foregroundColor(learning ? palette.accent : palette.wellInk)
             Button {
                 learnAll = false
                 if learning { learningPad = nil } else {
@@ -439,7 +440,7 @@ struct MenuView: View {
             .buttonStyle(BKHardwareButtonStyle(accent: palette.accent, selected: learning))
             .accessibilityLabel(learning ? "Cancel learning pad \(pad + 1)" : "Learn the MIDI note for pad \(pad + 1)")
         }
-        .foregroundColor(BKMenuPalette.wellText)
+        .foregroundColor(palette.wellInk)
         .padding(.horizontal, 12).padding(.vertical, 4)
         .background(BKMenuWell())
     }
@@ -479,7 +480,7 @@ struct MenuView: View {
                 HStack(spacing: 10) {
                     TextField("Kit name", text: $kitName)
                         .font(.system(.body, design: .monospaced))
-                        .foregroundColor(BKMenuPalette.wellText)
+                        .foregroundColor(palette.wellInk)
                         .padding(.horizontal, 12).frame(minHeight: 44)
                         .background(BKMenuWell())
                         .accessibilityLabel("Kit name")
@@ -532,12 +533,12 @@ struct MenuView: View {
             Text("\(pad + 1)")
                 .font(.system(.body, design: .monospaced))
                 .frame(width: 26)
-                .foregroundColor(own ? palette.accent : BKMenuPalette.wellText.opacity(0.6))
+                .foregroundColor(own ? palette.accent : palette.wellInk.opacity(0.6))
             VStack(alignment: .leading, spacing: 1) {
                 Text(controller.padName(pad).uppercased()).font(.system(.body, design: .monospaced)).lineLimit(1)
-                    .foregroundColor(BKMenuPalette.wellText)
+                    .foregroundColor(palette.wellInk)
                 Text(own ? "YOUR SAMPLE" : Pad(rawValue: pad)?.label ?? "")
-                    .font(.caption).foregroundColor(own ? palette.accent : BKMenuPalette.wellText.opacity(0.6))
+                    .font(.caption).foregroundColor(own ? palette.accent : palette.wellInk.opacity(0.6))
             }
         }
     }
@@ -559,7 +560,7 @@ struct MenuView: View {
         HStack(spacing: 10) {
             BKMenuLED(isOn: controller.state.userKit == name, accent: palette.accent)
             Text(name.uppercased()).font(.system(.body, design: .monospaced)).lineLimit(1)
-                .foregroundColor(BKMenuPalette.wellText)
+                .foregroundColor(palette.wellInk)
             Spacer(minLength: 6)
             smallKey(title: "LOAD", label: "Load the kit \(name)") { controller.selectUserKit(name); dismiss() }
             smallKey(symbol: "trash", label: "Delete the kit \(name)") { controller.deleteUserKit(name) }
@@ -766,7 +767,7 @@ struct MenuView: View {
             if let crash = BugLog.shared.lastCrash {
                 group("BREAKING CRASHED LAST TIME") {
                     Text(crash.split(separator: "\n").prefix(4).joined(separator: "\n"))
-                        .font(.system(size: 12, design: .monospaced)).foregroundColor(BKMenuPalette.wellText)
+                        .font(.system(size: 12, design: .monospaced)).foregroundColor(palette.wellInk)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(12).background(BKMenuWell())
                     caption("The whole crash report is in the report below. Write what you were doing, then Copy or Share.")
@@ -779,7 +780,7 @@ struct MenuView: View {
             group("WHAT HAPPENED?") {
                 TextEditor(text: $what)
                     .font(.body)
-                    .foregroundColor(BKMenuPalette.wellText)
+                    .foregroundColor(palette.wellInk)
                     .scrollContentBackground(.hidden)
                     .padding(8)
                     .frame(minHeight: 120)
@@ -803,7 +804,7 @@ struct MenuView: View {
             group("REPORT") {
                 Text(preview)
                     .font(.system(size: 11, design: .monospaced))
-                    .foregroundColor(BKMenuPalette.wellText)
+                    .foregroundColor(palette.wellInk)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12).background(BKMenuWell())
@@ -882,7 +883,7 @@ struct MenuView: View {
                             Text(p.failures.prefix(40).map { "• " + $0 }.joined(separator: "\n")
                                  + (p.failures.count > 40 ? "\n… and \(p.failures.count - 40) more (all in COPY RESULTS, up to 200)" : ""))
                                 .font(.system(size: 12, design: .monospaced))
-                                .foregroundColor(BKMenuPalette.wellText)
+                                .foregroundColor(palette.wellInk)
                                 .textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -909,7 +910,7 @@ struct MenuView: View {
                                 .frame(width: 40, alignment: .leading)
                             Text(verbatim: p.title)
                                 .font(.system(size: 12, design: .monospaced))
-                                .foregroundColor(BKMenuPalette.wellText)
+                                .foregroundColor(palette.wellInk)
                             Spacer(minLength: 8)
                             Text(verbatim: p.skippedWhole ? "" : "\(p.checks)" + (p.passed ? "" : " · \(p.failures.count) FAILED"))
                                 .font(.system(size: 12, design: .monospaced))
@@ -958,7 +959,7 @@ struct MenuView: View {
                     Text(title).font(.system(.subheadline, design: .monospaced).weight(.semibold))
                         .multilineTextAlignment(.leading)
                     if let subtitle {
-                        Text(subtitle).font(.footnote).foregroundColor(BKMenuPalette.wellText.opacity(0.75))
+                        Text(subtitle).font(.footnote).foregroundColor(palette.wellInk.opacity(0.75))
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -982,7 +983,7 @@ struct MenuView: View {
                     Text(title ?? "").font(.system(.caption, design: .monospaced).weight(.bold))
                 }
             }
-            .foregroundColor(lit ? palette.accent : BKMenuPalette.wellText)
+            .foregroundColor(lit ? palette.accent : palette.wellInk)
             .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 44)
         }
         .buttonStyle(BKHardwareButtonStyle(accent: palette.accent))

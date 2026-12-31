@@ -14,6 +14,7 @@ import UniformTypeIdentifiers
 
 struct BBFaceplateView: View {
     @ObservedObject var controller: KnockController
+    @PaletteWatch() private var palette: ColorPalette
     /// Used by build-machine snapshots; normal app presentation follows the device idiom.
     var deviceOverride: FaceplateLayout.Device? = nil
 
@@ -59,7 +60,10 @@ struct BBFaceplateView: View {
         .bbMenuHost()
         // the BreaKing menu: a window over the faceplate, not a sheet (Tyrone's popup kit, Oct 26)
         .overlay { if showMenu { MenuView(controller: controller, close: { showMenu = false }) } }
-        .background(Color.black.ignoresSafeArea())
+        .background {
+            if controller.isPlugin && palette.crayon { CrayonFacePaper().ignoresSafeArea() }
+            else { Color.black.ignoresSafeArea() }
+        }
         .background(spaceBar)
         .sheet(item: $editor) { target in
             if target.loop {
@@ -81,6 +85,7 @@ struct BBFaceplateView: View {
             Text(namePrompt == .kit ? "Saves the 12 pads (your samples and pad settings) as a kit."
                                     : "Saves the whole faceplate: mode, knobs, kit and loops.")
         }
+        .environment(\.bbCrayon, controller.isPlugin && palette.crayon)
     }
 
     private var legacyFace: some View {
@@ -350,6 +355,7 @@ extension View {
 /// beats show on the button; it glows in the face's light while recording. Tap again to stop.
 struct RecordButtonView: View {
     @ObservedObject var controller: KnockController
+    @PaletteWatch() private var palette: ColorPalette
     let face: String
     let scale: CGFloat
 
@@ -552,6 +558,7 @@ private struct ScrollTurnRecognizer: UIGestureRecognizerRepresentable {
 
 struct BBKnobControl: View {
     @ObservedObject var controller: KnockController
+    @PaletteWatch() private var palette: ColorPalette
     let param: KParam
     let knob: FaceplateLayout.Knob
     let scale: CGFloat
@@ -687,6 +694,7 @@ struct NameWindow: View {
 
 struct BPMDisplay: View {
     @ObservedObject var controller: KnockController
+    @PaletteWatch() private var palette: ColorPalette
     let layout: FaceplateLayout
     let scale: CGFloat
     @State private var startBPM: Double?
@@ -777,6 +785,7 @@ struct SevenSegment: View {
 
 struct PlayButtonView: View {
     @ObservedObject var controller: KnockController
+    @PaletteWatch() private var palette: ColorPalette
     let image: String
     let rect: [Double]
     let scale: CGFloat

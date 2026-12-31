@@ -17,6 +17,7 @@ private let accent = Color(red: 1, green: 0.30, blue: 0.20)
 /// pan, tune, decay, filter, reverse and NOTE REPEAT. Every action is the one the old pad editor ran.
 struct PadEditorView: View {
     @ObservedObject var controller: KnockController
+    @Environment(\.bbCrayon) private var crayon
     let pad: Int
     @Environment(\.dismiss) private var dismiss
     @State private var importing = false
@@ -26,7 +27,7 @@ struct PadEditorView: View {
     @StateObject private var recorder = PadRecorder()
 
     var body: some View {
-        let palette = controller.isPlugin ? BKMenuPalette.graphite(controller.faceKey) : BKMenuPalette.of(controller.faceKey)
+        let palette = controller.isPlugin ? BKMenuPalette.graphite(controller.faceKey, crayon: crayon) : BKMenuPalette.of(controller.faceKey)
         let settings = controller.state.pads[pad]
         VStack(spacing: 0) {
             header(palette)
@@ -431,6 +432,8 @@ struct Waveform: View {
 // MARK: - Loop editor (LOOP: hold a pad)
 
 struct LoopEditorView: View {
+    @Environment(\.bbCrayon) private var crayon
+    private var loopInk: Color { crayon ? BBCrayonMaterial.pigment(controller.faceKey) : accent }
     @ObservedObject var controller: KnockController
     let loop: Int
     @Environment(\.dismiss) private var dismiss
@@ -465,9 +468,9 @@ struct LoopEditorView: View {
                                 ForEach(0..<steps, id: \.self) { step in
                                     let on = hasHit(p, pad: row, step: step)
                                     Rectangle()
-                                        .fill(on ? accent : Color(white: step % 4 == 0 ? 0.26 : 0.18))
+                                        .fill(on ? loopInk : crayon ? BBCrayonMaterial.inset : Color(white: step % 4 == 0 ? 0.26 : 0.18))
                                         .frame(width: 22, height: 22)
-                                        .overlay(Rectangle().stroke(Color.black.opacity(0.4), lineWidth: 1))
+                                        .overlay { if crayon { CrayonFaceEdge(corner: 2).stroke(BBCrayonMaterial.ink.opacity(0.48), lineWidth: 1) } else { Rectangle().stroke(Color.black.opacity(0.4), lineWidth: 1) } }
                                         .padding(.leading, step > 0 && step % 16 == 0 ? 6 : 0)
                                         .onTapGesture { controller.toggleStep(loop: loop, pad: row, step: step) }
                                 }
@@ -485,12 +488,13 @@ struct LoopEditorView: View {
                 .buttonStyle(.bordered)
                 }.padding()
             }
+            .background { if crayon { CrayonFacePaper().ignoresSafeArea() } }
             .navigationTitle("Loop \(loop + 1)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .navigationViewStyle(.stack)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(crayon ? .light : .dark)
         .fileImporter(isPresented: $importingMIDI, allowedContentTypes: [.midi], allowsMultipleSelection: false) { result in
             if case .success(let urls) = result, let url = urls.first { controller.importMIDI(url, toLoop: loop) }
         }
@@ -499,13 +503,13 @@ struct LoopEditorView: View {
     private func loopHeading(_ pattern: PatternData, edited: Bool) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text("LOOP \(loop + 1) · \(pattern.name)").font(.system(.title3, design: .monospaced))
-            if edited { Text("EDITED").font(.system(.caption, design: .monospaced)).foregroundColor(accent) }
+            if edited { Text("EDITED").font(.system(.caption, design: .monospaced)).foregroundColor(loopInk) }
         }
     }
 
     private var previewButton: some View {
         Button { controller.previewLoop(loop) } label: { Label("Play / Stop", systemImage: "playpause.fill") }
-            .buttonStyle(.borderedProminent).tint(accent)
+            .buttonStyle(.borderedProminent).tint(loopInk)
     }
 
     @ViewBuilder private func loopActions(edited: Bool) -> some View {
@@ -528,6 +532,7 @@ struct LoopEditorView: View {
 
 struct ExportView: View {
     @ObservedObject var controller: KnockController
+    @Environment(\.bbCrayon) private var crayon
     @Environment(\.dismiss) private var dismiss
     @State private var loop = 0
     @State private var bars = 4
@@ -541,12 +546,14 @@ struct ExportView: View {
                 whatSection
                 resultSections
             }
+            .scrollContentBackground(crayon ? .hidden : .automatic)
+            .background { if crayon { CrayonFacePaper().ignoresSafeArea() } }
             .navigationTitle("Export")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .navigationViewStyle(.stack)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(crayon ? .light : .dark)
         .onAppear {
             loop = controller.exportLoopIndex
             bars = max(2, controller.loops.indices.contains(loop) ? controller.loops[loop].bars : 2) * 2
