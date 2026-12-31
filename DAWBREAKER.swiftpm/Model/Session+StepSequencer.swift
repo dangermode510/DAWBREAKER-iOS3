@@ -174,15 +174,30 @@ extension Project {
         }
         let span = BeatGrid.auditionSpan(cycleOn: transport.loopEnabled, cycleStart: transport.loopStartBeats,
                                          cycleEnd: transport.loopEndBeats, songEnd: songEndBeats)
-        let ps = BeatGrid.renderSettings(s, keyShift: stepKeyShift(s))
         var lanes = t.automation
-        for a in rows {
-            guard case .parameter(let key, _, let low, let high) = a.target, let target = AutomationTarget(stepKey: key) else { continue }
-            let pts = StepRender.automation(a, rowSteps: s.steps, pattern: ps, length: span.end - span.start,
+        for rendered in renderedSequencerParameters(settings: s, rows: rows, start: span.start, end: span.end) {
+            lanes.removeAll { $0.target == rendered.target }
+            lanes.append(rendered)
+        }
+        return lanes
+    }
+
+    /// The same parameter lane renderer is used by live playback and Record.
+    /// Last enabled row for the same target wins, just as live playback did.
+    func renderedSequencerParameters(settings s: BeatSequencer, rows: [BeatAutoRow],
+                                     start: Double, end: Double) -> [AutomationLane] {
+        let ps = BeatGrid.renderSettings(s, keyShift: stepKeyShift(s))
+        var lanes: [AutomationLane] = []
+        for a in rows where a.on {
+            guard case .parameter(let key, _, let low, let high) = a.target,
+                  let target = AutomationTarget(stepKey: key), low.isFinite, high.isFinite else { continue }
+            let pts = StepRender.automation(a, rowSteps: s.steps, pattern: ps, length: end - start,
                                             seed: StepRender.seed(a.id))
             guard !pts.isEmpty else { continue }
             lanes.removeAll { $0.target == target }
-            lanes.append(AutomationLane(target: target, points: pts.map { AutomationPoint(beat: span.start + $0.beat, value: low + $0.value * (high - low)) }))
+            lanes.append(AutomationLane(target: target, points: pts.map {
+                AutomationPoint(beat: start + $0.beat, value: low + $0.value * (high - low))
+            }))
         }
         return lanes
     }
