@@ -75,6 +75,29 @@ import Foundation
             check(s.studioIsParked && s.store.listProjects().count == 1, "R PROJECTS: return to manager closes the saved song without creating a tape")
         } catch { check(false, "R PROJECTS: saved Untitled fixture failed \(error)") }
 
+        // A readable version of a corrupt primary remains visible and explicitly openable.
+        var damaged = Project.new(name: "Recoverable Tape")
+        damaged.tempo = 103
+        do {
+            try s.store.save(damaged)
+            _ = try s.store.saveVersion(damaged, name: "Before damage")
+            let url = s.store.url(for: damaged)
+            let corrupt = Data("not a project".utf8)
+            try corrupt.write(to: url, options: .atomic)
+            let preview = deck.tapePreview(url)
+            check(preview?.recoverable == true && preview?.project.id == damaged.id && s.studioIsParked,
+                  "R PROJECTS: unreadable tape with a valid backup stays visible without loading")
+            deck.select(url)
+            check(deck.projectURL?.lastPathComponent == url.lastPathComponent && deck.song?.tempo == 103,
+                  "R PROJECTS: recovery metadata selects the actual saved tape")
+            var opened = false
+            deck.openSong(url) { opened = true }
+            check(opened && s.project.id == damaged.id && s.project.tempo == 103 &&
+                  (try? Data(contentsOf: url)) == corrupt,
+                  "R PROJECTS: explicit Open restores the version and preserves damaged original until save")
+            s.enterProjectsManager()
+        } catch { check(false, "R PROJECTS: recovery fixture failed \(error)") }
+
         // DUB formats.
         check(DubFormat.allCases.count == 11 && DubFormat.allCases.contains(.flac) && DubFormat.flac.isLossless && DubFormat.flac.fileSuffix == ".flac",
               "R PROJECTS: DUB must offer every format, FLAC included")
