@@ -218,7 +218,7 @@ struct NoteExpressionWindow: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Hardware.panel))
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Hardware.windowPlate))
     }
 
     private var actionRow: some View {
@@ -248,7 +248,7 @@ struct NoteExpressionWindow: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Hardware.panel))
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Hardware.windowPlate))
     }
 
     /// A framed section with its switch in the title (off dims the controls, they still turn).
@@ -261,7 +261,7 @@ struct NoteExpressionWindow: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Hardware.panel))
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Hardware.windowPlate))
     }
 
     /// Name, then a STRENGTH and a TENSION virtual knob (slide up / down), each with its value under it.

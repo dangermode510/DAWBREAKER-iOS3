@@ -70,7 +70,7 @@ struct NoteGrid: View {
         SnapGrid.drawStep(snapBeats: snapStep, lineBeats: lineStep, pointsPerBeat: ppb, beatsPerBar: beatsPerBar)
     }
     /// The snap step, or with no snap one grid line: Paint's step and note length.
-    private var newNoteLength: Double { snapStep < 1.0 / 96 ? lineStep : snapStep }
+    private var newNoteLength: Double { session.rollSnapValue == .none ? lineStep : snapStep }
     /// The Pencil's new note at `start` (content beats): the last note's length (Model/NoteVelocity.swift).
     private func drawnLength(at start: Double, pitch: Int) -> Double {
         NewNoteLength.length(remembered: session.lastNoteLength, grid: newNoteLength, start: start, pitch: pitch,

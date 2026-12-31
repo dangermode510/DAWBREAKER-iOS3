@@ -161,7 +161,7 @@ struct PianoRollView: View {
                     .onAppear { gridWidth = geo.size.width - keyWidth }
                     .onChange(of: geo.size.width) { w in gridWidth = w - keyWidth }
                 }
-                .background(Hardware.glass)
+                .background(Hardware.windowWell)
                 // Always there; folded (its fold arrow) only its top row shows, the notes take the rest.
                 RollWatching(scroll: scroll, zoom: session.rollZoom) { VelocityLane(track: track, region: region, scrollBeats: scrollBeats, ppb: session.editorPointsPerBeat, labelWidth: keyWidth) }
                     .frame(height: VelocityLane.height(folded: session.velocityLaneFolded))
@@ -175,7 +175,7 @@ struct PianoRollView: View {
                             .padding(.horizontal, 14).frame(height: 30).background(RoundedRectangle(cornerRadius: 4).fill(Hardware.accent))
                     }.buttonStyle(.plain)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Hardware.surround)
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Hardware.windowContent)
             }
         }
         // Library drops (plug-ins, sounds, sample folders): onto this track at the beat under
@@ -436,7 +436,7 @@ struct PianoRollView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: 46)
-        .background(Hardware.surround)
+        .background(Hardware.windowContent)
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
     }
 
