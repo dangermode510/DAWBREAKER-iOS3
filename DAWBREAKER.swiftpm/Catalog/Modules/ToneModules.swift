@@ -1,5 +1,8 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
+#if canImport(DAWNative)
+import DAWNative
+#endif
 
 // MARK: - EQ · FILTER · DISTORTION · AMPS · IMAGING · UTILITY
 //
@@ -53,15 +56,26 @@ final class EdgeModule: ModuleBase {
         parameters: [.db("edge.drive", "DRIVE", 0, 30, 6), .pct("edge.shape", "SOFT", 30), .db("edge.output", "OUTPUT", -24, 0, -6)],
         dryWetIsCorrelated: true, make: { EdgeModule(descriptor: EdgeModule.descriptor) })
     private var drive = GainRamp(), out = GainRamp(), softness = GainRamp()
+    private let osL = Oversampler2x(), osR = Oversampler2x(), lanes = ChunkLanes(1)
+    override var latencySamples: Int { Oversampler2x.latency }
     override func update() { drive.set(dbToLin(p(I.drive))); out.set(dbToLin(p(I.output))); softness.set(p(I.shape) / 100) }
-    override func reset() { super.reset(); drive.snap(); out.snap(); softness.snap() }
+    override func reset() { super.reset(); osL.reset(); osR.reset(); drive.snap(); out.snap(); softness.snap() }
     override func render(_ b: StereoBlock) {
         drive.begin(frames: b.frames); out.begin(frames: b.frames); softness.begin(frames: b.frames)
-        for i in 0..<b.frames {
-            let d = drive.next(), o = out.next(), soft = softness.next()
-            let l = b.left[i] * d, r = b.right[i] * d
-            b.left[i] = lerp(max(-1, min(1, l)), Shaper.tanhFast(l), soft) * o
-            b.right[i] = lerp(max(-1, min(1, r)), Shaper.tanhFast(r), soft) * o
+        var done = 0
+        while done < b.frames {
+            let n = min(Oversampler2x.chunk, b.frames - done)
+            let l = b.left + done, r = b.right + done, soft = lanes[0]
+            for i in 0..<n {
+                let d = drive.next()
+                l[i] *= d; r[i] *= d
+                soft[i] = softness.next()
+            }
+            Oversampler2x.oversampled(osL, l, osR, r, n) { wl, wr, _ in
+                daw_edge_2x(soft, wl, n); daw_edge_2x(soft, wr, n)
+            }
+            for i in 0..<n { let o = out.next(); l[i] *= o; r[i] *= o }
+            done += n
         }
     }
 }
