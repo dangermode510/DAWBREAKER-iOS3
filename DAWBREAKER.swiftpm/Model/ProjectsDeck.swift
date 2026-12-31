@@ -47,8 +47,14 @@ final class ProjectsDeck: ObservableObject {
     /// A tape was tapped: only its file is read.
     func select(_ url: URL) {
         // Re-read even for the same selection (rename/import/save may have changed it).
-        song = readSong(url)
-        projectURL = song == nil ? nil : url
+        if let preview = tapePreview(url) {
+            song = preview.project
+            projectURL = url
+            if preview.recoverable { say("SAVED FILE UNREADABLE — OPEN TO RECOVER A BACKUP") }
+        } else {
+            clearSelection()
+            say("SAVED PROJECT FILE COULD NOT BE READ")
+        }
     }
 
     /// OPEN PROJECT / double-tap: the song goes into the arrangement, the only way a song loads
@@ -56,6 +62,11 @@ final class ProjectsDeck: ObservableObject {
     func openSong(_ url: URL, then: @escaping () -> Void) {
         whenIdle(note: "OPENING AFTER THE DUB") { [weak self] in
             guard let session = self?.session else { return }
+            guard let safe = InputPath.inside(session.store.documents, url.lastPathComponent),
+                  ProjectStore.sameTapeLocation(safe, url) else {
+                self?.say("SAVED PROJECT FILE COULD NOT BE READ")
+                return
+            }
             // A launch placeholder may share the filename Untitled with a real saved
             // project. Open the disk tape explicitly, never infer identity from its name.
             guard session.load(projectAt: url) else {
@@ -66,10 +77,22 @@ final class ProjectsDeck: ObservableObject {
         }
     }
 
-    /// The tape manager only reads saved files and their newer recovery state.
+    /// Metadata for a real saved tape, including a readable version of a damaged primary.
+    /// This does not load any plug-in or grant permission to overwrite the original.
+    func tapePreview(_ url: URL) -> (project: Project, recoverable: Bool)? {
+        guard let session, let safe = InputPath.inside(session.store.documents, url.lastPathComponent),
+              ProjectStore.sameTapeLocation(safe, url) else { return nil }
+        if let saved = try? session.store.loadLatest(safe) { return (saved, false) }
+        let name = safe.deletingPathExtension().lastPathComponent
+        guard let copy = session.store.newestReadableCopy(named: name) else { return nil }
+        return (copy.project, true)
+    }
+
+    /// Export only an actual readable saved file. Recovery remains an explicit Open action.
     private func readSong(_ url: URL) -> Project? {
-        guard let session else { return nil }
-        return try? session.store.loadLatest(url)
+        guard let session, let safe = InputPath.inside(session.store.documents, url.lastPathComponent),
+              ProjectStore.sameTapeLocation(safe, url) else { return nil }
+        return try? session.store.loadLatest(safe)
     }
 
     func clearSelection() {
