@@ -85,7 +85,8 @@ struct SettingsWindow: View {
             let compact = w < 760
             ZStack {
                 // The scrim: dims the workspace and closes the window when tapped outside it.
-                Color.black.opacity(ColorPalette.current.isLight ? 0.25 : 0.45)
+                Color.black.opacity(paletteWatch.spatial && !paletteWatch.solidGlass
+                    ? 0.18 : paletteWatch.isLight ? 0.25 : 0.45)
                     .ignoresSafeArea()
                     .contentShape(Rectangle())
                     .onTapGesture { isPresented = false }
