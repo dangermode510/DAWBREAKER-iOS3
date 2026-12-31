@@ -17,3 +17,14 @@ assert 'inputRing.clear()' in route
 assert 'AVAudioSourceNode(format: format)' in engine and 'hardware.sampleRate, channelLayout: layout' in engine
 assert 'daw_live_input_process' in (root/'Engine/AudioInput.swift').read_text()
 print('live route wiring: 13 project clock, input/capture/return, output SRC and reset invariants passed')
+# Detect the full-block discontinuity at its origin, never modifying PCM used by recording.
+assert 'let read = inputRing.popWithStatus' in engine
+assert 'inputFramesDropped = read.dropped' in engine
+assert 'inputFramesDropped > 0, want > 0' in engine
+assert 'if want == 0 { monitorSplice.reset() }' in engine
+assert 'monitorSplice.blend(left: inputL[i] * g, right: inputR[i] * g)' in engine
+ring=(root/'Engine/AudioInput.swift').read_text()
+assert 'dropped = trimLocked(keeping: keeping)' in ring
+assert 'return (n, dropped)' in ring
+assert 'snap.anyInputMonitor && !takeLive' in engine
+print('monitor splice wiring: 8 trim, safety mute, recording and blend invariants passed')
