@@ -5,7 +5,7 @@
 #   2. \ = Trim Note End to Remove Overlaps and Shift-I = invert the selected notes (Model/NoteOverlaps.swift),
 #      with every R ROLL KEYS line of Tests/RollKeysSelfTest.swift;
 #   3. the CPU test: one \ press over 4,000 selected notes, against a frame;
-#   4. ⌘T split, ⌘J join, ⌃M mute, ⌘R repeat and ⇧\ extend ends to next chord (Model/RollNoteKeys.swift), and
+#   4. ⌘T split, ⌘J join, ⌃M mute, ⌘R repeat and ⌥⇧\ extend ends to next chord (Model/RollNoteKeys.swift), and
 #      note trims: press dead zone, short notes never jump, ⌥⇧ align ends (Model/NoteTrim.swift), with
 #      their CPU per press over 4,000 selected notes;
 #   5. source rules: the keys are in the shortcut list, each edit is one undo step, ⌘Q is Quantize and
@@ -39,7 +39,7 @@ for _ in 0..<20 { trimmed += NoteOverlaps.trimmed(notes, targets: all).count; _ 
 let ms = Date().timeIntervalSince(t0) / 20 * 1000
 print(String(format: "roll keys CPU: one \\ press over 4,000 selected notes %.3f ms (%d trimmed)", ms, trimmed / 20))
 if ms > 16 { print("  FAIL a press takes longer than a frame"); exit(1) }
-// ⌘T ⌘J ⌃M ⌘R ⇧\ over the same 4,000 selected notes, the worst press of the five.
+// ⌘T ⌘J ⌃M ⌘R ⌥⇧\ over the same 4,000 selected notes, the worst press of the five.
 var worst = 0.0
 func time(_ name: String, _ body: () -> Void) {
     let t = Date(); for _ in 0..<20 { body() }
@@ -50,7 +50,7 @@ time("⌘T split") { _ = RollNoteKeys.split(notes, targets: RollNoteKeys.splitTa
 time("⌘J join") { _ = RollNoteKeys.join(notes, selected: all) }
 time("⌃M mute") { var m = notes; RollNoteKeys.setMuted(&m, selected: all, RollNoteKeys.muting(m, selected: all)) }
 time("⌘R repeat") { _ = RollNoteKeys.repeated(notes, selected: all, span: RollNoteKeys.repeatSpan(notes, selected: all, step: 0.25)) }
-time("⇧\\ legato") { _ = RollNoteKeys.legato(notes, targets: all) }
+time("⌥⇧\\ legato") { _ = RollNoteKeys.legato(notes, targets: all) }
 if worst > 16 { print("  FAIL a press takes longer than a frame"); exit(1) }
 if !failed.isEmpty { exit(1) }
 SWIFT
@@ -88,7 +88,7 @@ rule UI/Shortcuts.swift '"Split Notes at Playhead (piano roll)", "t", .command' 
 rule UI/Shortcuts.swift '"Join Selected Notes (piano roll)", "j", .command' "⌘J must be Join Selected Notes"
 rule UI/Shortcuts.swift '"Mute / Unmute Selected Notes (piano roll)", "m", .control' "⌃M must mute / unmute the selected notes"
 rule UI/Shortcuts.swift '"Repeat Notes (piano roll)", "r", .command' "⌘R must repeat the selected notes"
-rule UI/Shortcuts.swift '"Extend Ends to Next Chord (piano roll)", "\\", .shift' "⇧\\ must extend note ends to the next chord"
+rule UI/Shortcuts.swift '"Extend Ends to Next Chord (piano roll)", "\\", [.option, .shift]' "⌥⇧\\ must extend note ends to the next chord"
 rule UI/Shortcuts.swift 'ShortcutTable.resolve(pressed, rollFocused: session.keyFocus == .editor' "a key the roll shares (⌘T) must be the roll's while it has the key focus"
 rule UI/KeyHost.swift 'for s in ShortcutTable.published where' "a shared key must be published to UIKit once"
 rule Model/Session+Notes.swift 'edit("Split Notes")' "a split must be one undo step"
