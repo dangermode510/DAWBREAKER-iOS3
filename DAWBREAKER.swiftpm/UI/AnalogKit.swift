@@ -225,9 +225,9 @@ extension TrackColor {
 
 // MARK: - Snap menu (shared by the Tracks area, the piano roll and the audio editor)
 
-/// The snap list in one order everywhere: Main (editors only), Line, Cell, (none), then the fixed
+/// The snap list in one order everywhere: Main (editors only), Smart, Smart Fine, Cell, (none), then the fixed
 /// lengths in sections, each fine to coarse, with its note value: Steps, Step Triplets, Beats,
-/// Beat Triplets, Bars. Line and Cell show what the zoom has made them.
+/// Beat Triplets, Bars. Adaptive modes show their live zoom resolution.
 struct SnapMenuItems: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var selection: SnapValue
@@ -249,7 +249,7 @@ struct SnapMenuItems: View {
     }
 
     private func item(_ v: SnapValue, detail: String?) -> some View {
-        let title = detail.map { "\(v.label)  (\($0))" } ?? v.label
+        let title = detail.map { "\(v.menuLabel)  (\($0))" } ?? v.menuLabel
         return Button {
             selection = v
         } label: {

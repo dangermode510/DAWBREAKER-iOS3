@@ -44,7 +44,23 @@ enum Hardware {
     static var popover: Color { ColorPalette.current.popover }      // menus, sheets, floating windows
     /// A big window or page over the workspace (Settings). Spatial: frosted at the floating
     /// windows' opacity; Precision Dark and Reduce Transparency: the solid popover.
-    static var windowGlass: Color { ColorPalette.current.spatial ? ColorPalette.current.popover.opacity(SpatialLook.windowOpacity(ColorPalette.current)) : ColorPalette.current.popover }
+    static var windowGlass: Color { let p = ColorPalette.current; return p.spatial ? SpatialLook.smokeRGB(p).color.opacity(SpatialLook.windowOpacity(p)) : p.popover }
+    /// Body content must transmit the containing smoke surface in Spatial; no change to
+    /// the solid editing canvas in Precision, paper in Crayon or accessibility fallback.
+    static var windowContent: Color {
+        let p = ColorPalette.current
+        return p.spatial && !p.solidGlass ? p.canvas.opacity(SpatialLook.touchableClear) : p.canvas
+    }
+    /// Data grids need their own darker well to remain readable, without hiding the glass.
+    static var windowWell: Color {
+        let p = ColorPalette.current
+        return p.spatial && !p.solidGlass ? p.well.opacity(SpatialLook.wellOpacity(p)) : p.well
+    }
+    /// Flat section plate inside a window, not the opaque main panel color.
+    static var windowPlate: Color {
+        let p = ColorPalette.current
+        return p.spatial && !p.solidGlass ? p.panel.opacity(SpatialLook.plateOpacity(p)) : p.panel
+    }
     static var control: Color { ColorPalette.current.control }
     static var accent: Color { ColorPalette.current.accent }        // navigation, selection, focus
     static var accentInk: Color { ColorPalette.current.accentInk }  // text on a filled accent

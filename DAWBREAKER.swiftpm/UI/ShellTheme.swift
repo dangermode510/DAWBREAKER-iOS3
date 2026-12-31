@@ -17,9 +17,9 @@ import SwiftUI
 //               (amber, cyan, magenta, emerald) on the matte greys.
 //   Spatial     the same layout drawn as layered glass (UI/SpatialShell.swift): translucent
 //               flat frosted panels over a uniform palette backdrop, fine even rims, and
-//               solid accent values. No bevels, raised keys or directional lighting. The glass is painted (no live blur). One frosted veil over the
-//               backdrop is shared by the Tracks area, its toolbar, the Library and the Fader
-//               window, so they read as one surface (2026-12-08).
+//               solid accent values. No bevels, raised keys or directional lighting. Floating
+//               glass samples its real backdrop; the fixed docks share a single passive blurred
+//               arrangement wash (the editable Tracks area remains crisp and separate).
 //
 // Saved IDs from older builds: "alternate" (the soft look, 2026-11-04 … 2026-11-14), "glass"
 // (2026-11-08 … 2026-11-09), "glassmorphism" (the vivid blurred Glass theme, 2026-12-08, removed
