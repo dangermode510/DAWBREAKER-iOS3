@@ -342,9 +342,12 @@ extension NativeFaceEngine {
         s.cover = c
         // A flat smoked pane, not a raised plastic card. Blend the underlying
         // live graph in the existing Metal pass; no extra texture or clock.
-        s.round(c, 12 * k, HUDSmoke.fill(solid: solidHUDGlass))
+        s.round(c, 12 * k, HUDSmoke.fill(solid: solidHUDGlass, clear: clearHUDGlass))
         s.roundEdge(c, 12 * k, max(1, 0.9 * k), HUDSmoke.edge)
         hits.append((c, .hudBody))
+        if clearHUDGlass && !solidHUDGlass {
+            s.round(CGRect(x: c.minX + 5 * k, y: c.minY + 4 * k, width: c.width - 10 * k, height: 30 * k), 4 * k, HUDSmoke.labelPlate)
+        }
         // Title row: ⏻ name … More ›  ✕
         let baseLeft = c.minX
         let baseRight = baseLeft + base
@@ -404,6 +407,7 @@ extension NativeFaceEngine {
     private func suiteControl(_ s: inout FaceScene, _ ctl: FaceCtl, centre cx: CGFloat, top: CGFloat, k: CGFloat,
                               p: FaceParams, a: FaceInk, clip: CGRect?, small: Bool = false) {
         guard p.has(ctl.id) else { return }
+        if clearHUDGlass && !solidHUDGlass { s.round(CGRect(x: cx - 42 * k, y: top + 42 * k, width: 84 * k, height: 85 * k), 5 * k, HUDSmoke.labelPlate, clip: clip) }
         let t = CGFloat(min(max(p.norm(ctl.id), 0), 1))
         let value = p.text(ctl.id).replacingOccurrences(of: " %", with: "%")
         let range = p.range(ctl.id), bipolar = range.lowerBound < 0 && range.upperBound > 0

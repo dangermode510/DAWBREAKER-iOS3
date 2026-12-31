@@ -150,10 +150,12 @@ enum HUDSmoke {
     static let dark = FaceInk.rgb(31, 31, 31)
     static let light = FaceInk.rgb(237, 237, 237)
     static let cover: Double = 0.90
+    static let clearCover: Double = 0.25
+    static let labelPlate = dark.alpha(0.88)
     static let edge = FaceInk.rgb(255, 255, 255, 0.22)
     static let seam = FaceInk.rgb(255, 255, 255, 0.12)
 
-    static func fill(solid: Bool) -> FaceInk { dark.alpha(solid ? 1 : cover) }
+    static func fill(solid: Bool, clear: Bool = false) -> FaceInk { dark.alpha(solid ? 1 : clear ? clearCover : cover) }
 }
 
 enum FaceWeight: Hashable { case regular, medium, semibold, bold }
@@ -589,6 +591,7 @@ final class NativeFaceEngine {
     /// The host follows Reduce Transparency and Increase Contrast independently of motion.
     /// Solid paint is still the identical neutral HUD; only backdrop transmission changes.
     var solidHUDGlass = false
+    var clearHUDGlass = false
     var crayon = false
     var spatialSpectrum = false
     /// The plug-in slot plays (the HUD's ⏻ when the section has no switch of its own).
@@ -1021,14 +1024,17 @@ final class NativeFaceEngine {
         let r = 10 * k
         // The smoked card stays in the same reserved strip, with color only on its
         // functional accent tab and controls. One translucent fill and fine edge.
-        s.round(c, r, HUDSmoke.fill(solid: solidHUDGlass))
+        s.round(c, r, HUDSmoke.fill(solid: solidHUDGlass, clear: clearHUDGlass))
         s.roundEdge(c, r, max(1, 0.7 * k), HUDSmoke.edge)
         let pointX = hudAnchor(L).x
         let tabX = min(max(pointX, c.minX + 30 * k), c.minX + f.baseWidth - 30 * k)
         s.round(CGRect(x: tabX - 15 * k, y: c.minY - 1.2 * k, width: 30 * k, height: 2.6 * k), 1.3 * k, a)
         hits.append((c, .hudBody))
 
-        // Header.
+        // Header. Keep the labels readable without covering the card.
+        if clearHUDGlass && !solidHUDGlass {
+            s.round(CGRect(x: c.minX + 5 * k, y: c.minY + 3 * k, width: c.width - 10 * k, height: 23 * k), 4 * k, HUDSmoke.labelPlate)
+        }
         let hy = c.minY + 18 * k
         let baseLeft = c.minX
         let px = baseLeft + Self.pad * k
@@ -1270,6 +1276,7 @@ final class NativeFaceEngine {
     func drawControl(_ s: inout FaceScene, _ ctl: FaceCtl, x: CGFloat, width: CGFloat, top: CGFloat,
                              k: CGFloat, p: FaceParams, clip: CGRect? = nil) {
         guard p.has(ctl.id) else { return }
+        if clearHUDGlass && !solidHUDGlass { s.round(CGRect(x: x - 3 * k, y: top + 33 * k, width: width + 6 * k, height: 68 * k), 5 * k, HUDSmoke.labelPlate, clip: clip) }
         let a = cardAccent
         let t = CGFloat(p.norm(ctl.id))
         switch ctl.style {

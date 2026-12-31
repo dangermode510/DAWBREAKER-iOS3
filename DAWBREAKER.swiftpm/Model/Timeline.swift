@@ -4,6 +4,21 @@ import Foundation
 import CoreGraphics
 #endif
 
+/// Draw-only overscan around the editing viewport. The same song points retain
+/// their true screen positions; before bar one the extended area is actually blank.
+enum ArrangementBackdropGeometry {
+    static func leading(side: CGFloat, header: CGFloat) -> CGFloat {
+        side > 0 ? max(0, side) + max(0, header) : 0
+    }
+    static func drawingMap(_ visible: BeatMap, leading: CGFloat) -> BeatMap {
+        BeatMap(startBeat: visible.startBeat - Double(max(0, leading)) / max(visible.pointsPerBeat, 1e-9),
+                pointsPerBeat: visible.pointsPerBeat)
+    }
+    static func pageX(_ laneX: CGFloat, drawingStart: Double, pageStart: Double, pointsPerBeat: Double) -> CGFloat {
+        laneX + CGFloat((drawingStart - pageStart) * pointsPerBeat)
+    }
+}
+
 // MARK: - The Tracks area's one beat ↔ x mapping
 //
 // The ruler, the grid, every region, the playhead, the cycle and punch bands and every drag
