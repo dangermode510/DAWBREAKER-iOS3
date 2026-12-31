@@ -16,20 +16,24 @@ cover = float(re.search(r'static let cover: Double = ([\d.]+)', native)[1])
 edge = float(re.search(r'static let edge = FaceInk.rgb\(255, 255, 255, ([\d.]+)\)', native)[1])
 assert ink == (31,31,31) and light == (237,237,237)
 assert cover == 0.90 and edge == 0.22
+assert "static let clearCover: Double = 0.25" in native
+assert "setHUDClear(ShellTheme.isSpatial)" in read("UI/NativeFaceView.swift")
+assert "hudClearFrost()?.25" in web
+assert "setClearFrost(clearFrost)" in read("UI/PluginWebFace.swift")
 match = re.search(r'HUD_SMOKE=\{ink:(\d+),cover:([.\d]+),edge:([.\d]+),lowW:(\d+),lowH:(\d+)\}', web)
 assert float(match[1]) == ink[0] and float(match[2]) == cover and float(match[3]) == edge
 assert int(match[4])*int(match[5]) == 2048
-assert native.count('HUDSmoke.fill(solid: solidHUDGlass)') == suite.count('HUDSmoke.fill(solid: solidHUDGlass)') == 1
+assert native.count('HUDSmoke.fill(solid: solidHUDGlass, clear: clearHUDGlass)') == suite.count('HUDSmoke.fill(solid: solidHUDGlass, clear: clearHUDGlass)') == 1
 # The HUD uses an explicit neutral pigment, independent of the shell's
 # default tint (the Spatial shell now uses smokeRGB rather than popover RGB).
 # Verify both the frosted HUD override and the accessibility-solid path.
 surface = shell[shell.index('struct SmokedGlassSurface<'):shell.index('private struct WindowBodyFill')]
 assert 'palette.spatial && !palette.solidGlass' in surface
-assert 'if blursBackdrop { shape.fill(.thinMaterial) }' in surface
+assert 'shape.fill(.thinMaterial)' in surface
 assert 'if let pigment { shape.fill(pigment.opacity(cover)) }' in surface
 assert 'if let pigment { shape.fill(pigment) }' in surface
 assert 'material.solidGlass = palette.solidGlass || reduceTransparency || contrast == .increased' in swiftui
-assert 'cover: HUDSmoke.cover, pigment: tint' in swiftui
+assert 'cover: ShellTheme.isSpatial ? HUDSmoke.clearCover : HUDSmoke.cover, pigment: tint' in swiftui
 for p in ['UI/InstrumentHUD.swift','UI/SpacesPanel.swift','Editors/NoteHUD.swift','UI/InstrumentFacesModelled.swift','Stock/BreakBoss/BreaKingGraphFace.swift']:
     assert '.modifier(FaceHUDGlass(' in read(p), p
 assert 'accessibilityReduceTransparency' in swiftui and 'colorSchemeContrast' in swiftui
