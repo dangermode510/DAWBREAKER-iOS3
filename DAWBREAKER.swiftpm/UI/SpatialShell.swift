@@ -7,21 +7,17 @@ import UIKit
 // Flat architectural glass: uniformly translucent panes, solid values, even fine borders.
 // No raised cap, directional lighting, bevel or shadow on controls. The same control geometry
 // and semantic palette roles serve every window; real vintage faces keep their own materials.
-// Controls remain cheap painted alpha. Smoked Glass is one native material layer only
-// for overlapping shell windows; fixed docks use the same pigment over one passive
-// blurred project-arrangement backing shared by the workspace.
+// Controls remain cheap painted alpha. The native material samples the single actual
+// arrangement beneath each window. No separate blur or replica supplies its pixels.
 
 enum SpatialLook {
     // Reduce Transparency or Increase Contrast (`solidGlass`): every pane, groove and window is
     // drawn solid, so nothing behind shows through; same shapes, rims and shades.
 
-    /// How much of a raised pane's colour covers what is behind it (2026-11-19: clearer glass
-    /// on every pane and page; 2026-12-08 clearer again, as far as text on a pane over a window
-    /// over white keeps 7:1 (PaletteSelfTest); labels sit on their own keys and plates).
+    /// Only controls/row cards carry denser pigment; the window itself stays clear.
+    /// This protects small lettering even over a very bright clip without darkening the glass.
     static func paneOpacity(_ p: ColorPalette) -> Double {
-        // The lighter graphite pane needs more pigment over white timeline content.
-        let darkOpacity = p.id == .graphite ? 0.76 : 0.60
-        return p.solidGlass ? 1 : (p.isLight ? 0.60 : darkOpacity)
+        p.solidGlass ? 1 : (p.spatial ? 0.88 : (p.id == .graphite && !p.isLight ? 0.76 : 0.60))
     }
     /// A knob's groove lets more through.
     static func wellOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.50 : 0.58) }
@@ -31,23 +27,19 @@ enum SpatialLook {
     static func smokeRGB(_ p: ColorPalette) -> PaletteRGB {
         p.spatial && !p.solidGlass && !p.isLight ? PaletteRGB(hex: 0x343434) : p.popoverRGB
     }
-    /// Retain 15% of the backdrop while keeping a visible grey floor and readable text
-    /// even without native blur.
-    /// Use one cover, not a second raised pane behind the surface. White needs more cover
-    /// than Grey because its secondary ink is lighter.
+    /// Clear Frost (approved Option 3): 75% transmission is the design target.
+    /// The 25% neutral pigment is added to native adaptive material, not a promise of
+    /// literal final compositor alpha (iPadOS controls frost, color and accessibility).
+    static let clearFrostPigment = 0.25
     static func windowOpacity(_ p: ColorPalette) -> Double {
         if !p.spatial { return p.solidGlass ? 1 : (p.isLight ? 0.84 : p.id == .graphite ? 0.95 : 0.87) }
-        return p.solidGlass ? 1 : (p.isLight ? (p.tone == .white ? 0.84 : 0.78) : 0.85)
+        return p.solidGlass ? 1 : clearFrostPigment
     }
     static func menuOpacity(_ p: ColorPalette) -> Double { windowOpacity(p) }
-    /// Every app-drawn menu and context menu (UI/DAWMenu.swift, 2026-12-22): frosted glass in
-    /// every theme. Thicker than a popover's body because its rows' text sits straight on it, with
-    /// no plate of its own: the work behind shows as a soft tint, and a red clip under a row never
-    /// takes its text below 7:1 (PaletteSelfTest: over white, black and a red clip; graphite's
-    /// lighter popover needs the most cover).
+    /// Contextual menus use the same genuine frost; individual text rows carry a local plate.
     static func contextMenuOpacity(_ p: ColorPalette) -> Double {
         if !p.spatial { return p.solidGlass ? 1 : (p.isLight ? 0.84 : p.id == .graphite ? 0.95 : 0.90) }
-        return p.solidGlass ? 1 : (p.isLight ? 0.84 : 0.85)
+        return p.solidGlass ? 1 : clearFrostPigment
     }
     /// The one thin frost over the backdrop (2026-12-08): the canvas colour at this cover, painted
     /// once by `ShellBackdrop`. The toolbar, ruler, tracks, Inspector and editor share it.
@@ -57,7 +49,7 @@ enum SpatialLook {
     /// A glass plate for text on the thin frost: a Library row, the search field.
     /// Held by PaletteSelfTest: white text on a row stays readable where the Library list starts,
     /// near the backdrop's brightest corner.
-    static func plateOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.30 : p.id == .graphite ? 0.48 : 0.42) }
+    static func plateOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.spatial ? 0.88 : (p.isLight ? 0.30 : p.id == .graphite ? 0.48 : 0.42)) }
     /// A track header's flat tint: lighter than a plate, so the header column reads as part of
     /// the see-through background, with just enough body under the name and keys. Solid under
     /// Reduce Transparency, like every plate.
@@ -158,75 +150,16 @@ struct ShellBackdrop: View {
     }
 }
 
-// MARK: - Fixed dock backdrop
-
-/// The docked windows reflow the editable arrangement, so the actual clips are
-/// not physically behind those windows. Render one passive, full-workspace wash
-/// from the current project's real clip geometry and colors. No duplicate track
-/// views, waveforms, gestures, meters or transport clock. The foreground Tracks
-/// area covers this wash, keeping the original interactive grid and clips crisp.
-struct DockArrangementBackdrop: View {
-    @ObservedObject var scroll: ArrangeScroll
-    let tracks: [Track]
-    let originY: CGFloat
-
-    var body: some View {
-        let map = scroll.map
-        let scrollY = CGFloat(scroll.y)
-        let tracks = self.tracks
-        let followsTrackColor = AppSettings.shared.regionColor == .asTrackColor
-        // This wash is sampled only behind stationary docks. It follows scrolling
-        // and edits, but never samples the audio/transport timeline.
-        Canvas { context, size in
-            guard size.width > 0, size.height > 0,
-                  map.pointsPerBeat.isFinite, map.pointsPerBeat > 0 else { return }
-            let blurRadius: CGFloat = 14
-            let bounds = CGRect(origin: .zero, size: size)
-            let bleed = bounds.insetBy(dx: -2 * blurRadius, dy: -2 * blurRadius)
-            var blurred = context
-            blurred.addFilter(.blur(radius: blurRadius))
-            blurred.drawLayer { layer in
-                var top = originY - scrollY
-                var visibleClips = 0
-                for track in tracks {
-                    let h = CGFloat(track.laneHeight)
-                    guard h.isFinite, h > 0 else { continue }
-                    let y = top
-                    top += h + 2
-                    if y > bleed.maxY || visibleClips >= 512 { break }
-                    guard y + h >= bleed.minY else { continue }
-                    for region in track.regions {
-                        guard visibleClips < 512 else { break }
-                        let x = map.x(region.startBeats)
-                        let w = map.width(region.lengthBeats)
-                        guard x.isFinite, w.isFinite, w > 0 else { continue }
-                        let rect = CGRect(x: x, y: y + 3, width: w, height: max(1, h - 6)).intersection(bleed)
-                        guard !rect.isNull, !rect.isEmpty else { continue }
-                        let color = followsTrackColor ? track.color.color : (region.color ?? track.color).color
-                        layer.fill(Path(roundedRect: rect, cornerRadius: 5),
-                                   with: .color(color.opacity(region.muted ? 0.13 : 0.88)))
-                        visibleClips += 1
-                    }
-                }
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
 // MARK: - Floating windows
 
 /// The approved Smoked Glass material (Option 1), shared by all shell surfaces.
-/// Actual overlapping windows sample their surroundings through the native material.
-/// Fixed sibling panes share the passive blurred arrangement backdrop instead of
-/// each running a separate compositor blur.
+/// All shell windows sample their actual surroundings through the native material.
+/// Ordinary docks cover the single, overscanned arrangement renderer in RootView.
 /// No blur on controls, no additional clocks/animations, no changes to the audio thread.
 struct SmokedGlassSurface<S: Shape>: View {
     let shape: S
     let palette: ColorPalette
     let cover: Double
-    var blursBackdrop = true
     /// The HUD is neutral even when the face has a colored accent or palette.
     /// All existing shell call sites keep their palette popover pigment.
     var pigment: Color? = nil
@@ -237,7 +170,7 @@ struct SmokedGlassSurface<S: Shape>: View {
                 CrayonPlate(shape: shape, fill: pigment ?? palette.popover, strong: palette.strongEdges)
             } else if palette.spatial && !palette.solidGlass {
                 ZStack {
-                    if blursBackdrop { shape.fill(.thinMaterial) }
+                    shape.fill(.thinMaterial)
                     if let pigment { shape.fill(pigment.opacity(cover)) }
                     else { shape.fill(SpatialLook.smokeRGB(palette).color.opacity(cover)) }
                 }
@@ -412,14 +345,32 @@ extension VirtualKnobStyle {
 /// accessibility solid mode keep the existing opaque popover color.
 struct MenuGlass: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
-    let blursBackdrop: Bool
-
-    init(blursBackdrop: Bool = true) { self.blursBackdrop = blursBackdrop }
-
     var body: some View {
         let p = paletteWatch
-        SmokedGlassSurface(shape: Rectangle(), palette: p, cover: SpatialLook.menuOpacity(p),
-                           blursBackdrop: blursBackdrop)
+        SmokedGlassSurface(shape: Rectangle(), palette: p, cover: SpatialLook.menuOpacity(p))
+    }
+}
+
+extension View {
+    /// Local legibility backing for lettering/controls on the transparent window.
+    /// No extra material sample, gradient or shadow, no modification of the full backdrop.
+    func spatialInkPlate(_ palette: ColorPalette, corner: CGFloat = 5) -> some View {
+        background {
+            if palette.spatial && !palette.solidGlass {
+                RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    .fill(palette.panel.opacity(SpatialLook.plateOpacity(palette)))
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+extension View {
+    /// An empty area of a dock cannot start editing the arrangement drawn below it.
+    func dockInteractionBoundary() -> some View {
+        background {
+            Color.clear.contentShape(Rectangle()).onTapGesture {}.accessibilityHidden(true)
+        }
     }
 }
 

@@ -211,6 +211,7 @@ struct HelpBubble: View {
         let shape = RoundedRectangle(cornerRadius: Self.corner, style: .continuous)
         words
             .fixedSize(horizontal: false, vertical: true)
+            .spatialInkPlate(paletteWatch)
             .frame(width: maxWidth - 2 * Self.inset, alignment: .leading)
             .padding(.horizontal, Self.inset).padding(.vertical, 9)
         .background {

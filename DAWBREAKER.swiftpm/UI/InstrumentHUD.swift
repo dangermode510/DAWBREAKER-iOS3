@@ -295,16 +295,23 @@ struct FaceHUDLayout<Display: View, Below: View>: View {
         Rectangle().fill(palette.textPrimary.opacity(0.1)).frame(height: 1).padding(.horizontal, 10)
     }
 
+    private var hudInkPalette: ColorPalette {
+        var p = palette
+        p.spatial = ShellTheme.isSpatial
+        p.solidGlass = p.solidGlass || ColorPalette.current.solidGlass
+        return p
+    }
+
     @ViewBuilder private func cell(_ item: FaceHUDItem) -> some View {
         switch item {
         case .ring(let id, let label, let format):
-            KitFaceKnob(id, size: 50, label: label, top: true, format: format, labelSize: 11).frame(width: 84)
+            KitFaceKnob(id, size: 50, label: label, top: true, format: format, labelSize: 11).frame(width: 84).spatialInkPlate(hudInkPalette)
         case .slider(let id, let label, let format):
-            FaceHUDSlider(id: id, label: label, format: format)
+            FaceHUDSlider(id: id, label: label, format: format).spatialInkPlate(hudInkPalette)
         case .toggle(let id, let label):
-            FaceHUDSwitch(id: id, label: label)
+            FaceHUDSwitch(id: id, label: label).spatialInkPlate(hudInkPalette)
         case .choice(let id, let label, let names):
-            FaceHUDChoice(id: id, label: label, names: names)
+            FaceHUDChoice(id: id, label: label, names: names).spatialInkPlate(hudInkPalette)
         case .either:
             EmptyView()     // sections are resolved before they are laid out (`hud`)
         }
@@ -341,7 +348,7 @@ struct FaceHUDGlass: ViewModifier {
                 if palette.crayon {
                     CrayonFacePaper().clipShape(shape)
                 } else {
-                    SmokedGlassSurface(shape: shape, palette: material, cover: HUDSmoke.cover, pigment: tint)
+                    SmokedGlassSurface(shape: shape, palette: material, cover: ShellTheme.isSpatial ? HUDSmoke.clearCover : HUDSmoke.cover, pigment: tint)
                         .environment(\.colorScheme, light ? .light : .dark)
                 }
             }

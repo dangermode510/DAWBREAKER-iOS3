@@ -13,6 +13,7 @@ struct TrackLaneView: View {
     let width: CGFloat
     let startBeat: Double
     let pointsPerBeat: Double
+    var backdropLeading: CGFloat = 0
     let onRename: (Region) -> Void
     @EnvironmentObject var session: Session
     @State private var pencilPreview: (Double, Double)? = nil
@@ -33,7 +34,7 @@ struct TrackLaneView: View {
             .onChanged { g in
                 // Nothing pressed = a trackpad / mouse scroll reaching this drag: no box, no region.
                 guard PressDown.isDown || session.activeTool(.tracks) == .pointer else { return }
-                let a = beat(at: g.startLocation.x), b = beat(at: g.location.x)
+                let a = beat(at: g.startLocation.x + backdropLeading), b = beat(at: g.location.x + backdropLeading)
                 // Keep the admitted range drag even if Command is released before the pointer.
                 if session.laneSelect?.kind == .marquee {
                     RubberBandDrag.changed(g, session: session, kind: .marquee, lane: track.id)
@@ -125,7 +126,7 @@ struct TrackLaneView: View {
                 })
             // Track stacks: the stack's colour across its main and subtracks, its name on the
             // main's lane, and (collapsed) where the subtracks' regions are. Decoration only.
-            StackLaneBand(track: track, width: width, startBeat: startBeat, pointsPerBeat: pointsPerBeat)
+            StackLaneBand(track: track, width: width, startBeat: startBeat, pointsPerBeat: pointsPerBeat, backdropLeading: backdropLeading)
                 .allowsHitTesting(false)
             // Earliest clip first, so a later clip is drawn (and takes touches) over the one before
             // it: where two clips touch or overlap, the right clip's left grabber is on top and
@@ -188,6 +189,7 @@ struct StackLaneBand: View {
     let width: CGFloat
     let startBeat: Double
     let pointsPerBeat: Double
+    var backdropLeading: CGFloat = 0
     @EnvironmentObject var session: Session
 
     // Redraws on drag steps too (Model/GestureBox.swift).
@@ -211,7 +213,7 @@ struct StackLaneBand: View {
                 // screen and moved by the scroll; the name stays put while it moves).
                 Text(track.name).font(.system(size: 12, weight: .semibold)).foregroundStyle(track.color.color)
                     .lineLimit(1)
-                    .frame(width: max(1, width - CGFloat(ArrangePage.quantum)), height: CGFloat(track.laneHeight))
+                    .frame(width: max(1, width - CGFloat(ArrangePage.quantum) - backdropLeading), height: CGFloat(track.laneHeight))
                     .modifier(ArrangePin(scroll: session.arrangeScroll, anchorBeat: startBeat, pageScale: pointsPerBeat))
             }
             .frame(width: width, height: CGFloat(track.laneHeight), alignment: .topLeading)

@@ -225,6 +225,8 @@ struct NewTrackPanel: View {
     private var cardsPage: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Create New Track").font(.system(size: 17, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .spatialInkPlate(paletteWatch)
                 .frame(maxWidth: .infinity)
             if width < 460 {
                 VStack(spacing: 10) { trackCards }
@@ -599,7 +601,9 @@ struct NewTrackPanel: View {
     }
 
     private func sectionTitle(_ t: String) -> some View {
-        Text(t).font(Hardware.label(11)).kerning(1).foregroundStyle(Hardware.textSecondary).padding(.leading, 14).padding(.bottom, -8)
+        Text(t).font(Hardware.label(11)).kerning(1).foregroundStyle(Hardware.textSecondary)
+            .padding(.horizontal, 4).spatialInkPlate(paletteWatch)
+            .padding(.leading, 10).padding(.bottom, -8)
     }
 
     private func toggleRow(_ title: String, isOn: Binding<Bool>) -> some View {

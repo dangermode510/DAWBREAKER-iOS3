@@ -91,7 +91,7 @@ cd "$app"
 [ ! -f UI/Glass.swift ] && ok || bad "UI/Glass.swift must stay deleted"
 [ ! -f UI/GlassShell.swift ] && ok || bad "UI/GlassShell.swift (the Glass theme, removed 2026-12-08) must stay deleted"
 n=$(grep -rln "\.glassEffect(\|\.ultraThinMaterial\|\.thinMaterial\|\.regularMaterial\|\.thickMaterial\|\.ultraThickMaterial\|UIBlurEffect\|UIVisualEffectView\|isGlass\|GlassPane\b\|GlassCap\|GlassSheet\|GlassWallpaper\|LibraryPaneBackground\|onWallpaper\|GlassLook\|GlassBlurPane\|glassmorph\b" --include=*.swift . | wc -l)
-[ "$n" -eq 1 ] && grep -q 'if blursBackdrop { shape.fill(.thinMaterial) }' UI/SpatialShell.swift && ok || bad "native material only in the shared Spatial window background ($n files)"
+[ "$n" -eq 1 ] && grep -q 'shape.fill(.thinMaterial)' UI/SpatialShell.swift && ok || bad "native material only in the shared Spatial window background ($n files)"
 [ "$(grep -c '\.thinMaterial' UI/SpatialShell.swift)" -eq 1 ] && ok || bad "one native material recipe"
 grep -q "case glass\|case alternate" UI/ShellTheme.swift && bad "ShellTheme has no glass, glassmorphism or alternate case" || ok
 # One shared background: the veil is painted once behind everything; the work areas and the
@@ -117,8 +117,7 @@ n=$(grep -n "libraryRow(height: [0-9]*, fill: .*Hardware.panel)" UI/*.swift | wc
 grep -q "\.blur(\|ultraThinMaterial" UI/LibraryLook.swift UI/TracksHeaderRow.swift && bad "the new glass is painted (no blur)" || ok
 # Exactly one graphics-context blur for the shared passive dock backing. No View.blur
 # or duplicated native material layers.
-n=$(grep -c 'blurred.addFilter(.blur(radius:' UI/SpatialShell.swift || true)
-[ "$n" -eq 1 ] && grep -q 'struct DockArrangementBackdrop: View' UI/SpatialShell.swift && ok || bad "one passive arrangement blur"
+! grep -q 'DockArrangementBackdrop' UI/SpatialShell.swift UI/RootView.swift && ok || bad "no synthetic arrangement"
 grep -q "\.shadow(color" UI/SpatialShell.swift && bad "Spatial's shadows are shape-style (no .shadow view modifier)" || ok
 grep -q "TimelineView\|RestingTimeline\|DisplayClock" UI/SpatialShell.swift && bad "Spatial's glass and backdrop never redraw with the clock" || ok
 grep -q "} else if paletteWatch.spatial && !onFace {" UI/Neumorphism.swift && ok || bad "every soft surface draws glass in Spatial, except on a 500-series face"

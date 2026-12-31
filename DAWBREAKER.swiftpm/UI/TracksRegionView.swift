@@ -516,9 +516,13 @@ struct RegionView: View {
 
     /// A point in this lane's space (`TrackLaneView.space`) as a finger on the lanes' visible part
     /// (points from its top-left corner) at the current scroll.
+    private func pageX(_ x: CGFloat) -> CGFloat {
+        ArrangementBackdropGeometry.pageX(x, drawingStart: startBeat,
+                                          pageStart: session.arrangeScroll.page.value.anchorBeat, pointsPerBeat: pointsPerBeat)
+    }
     private func lanesFinger(_ p: CGPoint) -> CGPoint {
         let box = session.arrangeScroll
-        return CGPoint(x: Double(p.x) - box.page.value.shiftX(beats: box.beats), y: Double(p.y) + laneTop - box.y)
+        return CGPoint(x: Double(pageX(p.x)) - box.page.value.shiftX(beats: box.beats), y: Double(p.y) + laneTop - box.y)
     }
 
     /// Where a middle drag puts the clip now: its start beat (before the snap), the finger's y in
@@ -846,8 +850,8 @@ struct RegionView: View {
                     // an edge the lanes scroll (RubberBandDrag).
                     let top = CGFloat(session.laneLayout().first { $0.track.id == track.id }?.top ?? 0)
                     RubberBandDrag.follow(session, kind: .marquee, lane: track.id,
-                                          start: CGPoint(x: g.startLocation.x, y: g.startLocation.y + top),
-                                          at: CGPoint(x: g.location.x, y: g.location.y + top))
+                                          start: CGPoint(x: pageX(g.startLocation.x), y: g.startLocation.y + top),
+                                          at: CGPoint(x: pageX(g.location.x), y: g.location.y + top))
                 case .crossfade:
                     if let p = crossfadePair {
                         session.setCrossfade(left: p.left, right: p.right, trackID: track.id,
@@ -934,8 +938,8 @@ struct RegionView: View {
                 case .marquee:
                     let top = CGFloat(session.laneLayout().first { $0.track.id == track.id }?.top ?? 0)
                     RubberBandDrag.finishMarquee(session, lane: track.id,
-                        start: CGPoint(x: g.startLocation.x, y: g.startLocation.y + top),
-                        at: CGPoint(x: g.location.x, y: g.location.y + top))
+                        start: CGPoint(x: pageX(g.startLocation.x), y: g.startLocation.y + top),
+                        at: CGPoint(x: pageX(g.location.x), y: g.location.y + top))
                 case .gain:
                     session.setClipGain(gainOrigins, delta: ClipGain.delta(dy: Double(g.translation.height), fine: session.shiftHeld),
                                         anchor: region.id, commit: true)

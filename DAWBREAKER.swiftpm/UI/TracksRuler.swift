@@ -764,6 +764,8 @@ struct PlayheadView: View {
     let height: CGFloat
     let rulerHeight: CGFloat
     let lanesTop: CGFloat
+    var backdropLeading: CGFloat = 0
+    var backdropBottom: CGFloat = 0
     @EnvironmentObject var clock: DisplayClock
     @EnvironmentObject var session: Session
     /// Where on the playhead the drag grabbed it (points from the line), so it doesn't jump.
@@ -780,10 +782,12 @@ struct PlayheadView: View {
     // Keep just the invisible 28 pt SwiftUI grab target for the established
     // gesture arbitration, at 60 Hz maximum during normal playback.
     var body: some View {
-        LayerPlayhead(position: clock.position, scrollBeats: map.startBeat, pointsPerBeat: map.pointsPerBeat,
+        LayerPlayhead(position: clock.position, scrollBeats: ArrangementBackdropGeometry.drawingMap(map, leading: backdropLeading).startBeat, pointsPerBeat: map.pointsPerBeat,
                       lineWidth: 2, xShift: -1, color: Hardware.textPrimary,
                       head: (color: Hardware.textPrimary, top: 0), arrangeScrub: session.playheadScrub)
-            .frame(width: width, height: height)
+            .frame(width: width + backdropLeading, height: height + backdropBottom)
+            .offset(x: -backdropLeading)
+            .frame(width: width, height: height, alignment: .topLeading)
             .allowsHitTesting(false)
             .overlay(alignment: .topLeading) {
                 Watching(session.playheadScrub) {

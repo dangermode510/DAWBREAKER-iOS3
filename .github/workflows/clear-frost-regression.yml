@@ -1,0 +1,36 @@
+name: Clear Frost actual backdrop regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'DAWBREAKER.swiftpm/UI/SpatialShell.swift'
+      - 'DAWBREAKER.swiftpm/UI/TracksAreaView.swift'
+      - 'DAWBREAKER.swiftpm/UI/RootView.swift'
+      - 'DAWBREAKER.swiftpm/Model/Timeline.swift'
+      - 'tools/theme/**'
+      - 'tools/hudglass/**'
+      - '.github/workflows/clear-frost-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  viewport-and-material:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD 'HEAD^{tree}' && swiftc --version
+      - run: sh tools/timeline/check.sh
+      - run: sh tools/theme/check.sh
+      - run: sh tools/newtrackpresentation/check.sh
+      - run: sh tools/trackpad/check.sh
+      - run: sh tools/nativefaces/check.sh
+      - run: sh tools/uicalls/check.sh
+      - run: python3 tools/hudglass/check.py
+      - run: |
+          swiftc -frontend -parse DAWBREAKER.swiftpm/Model/{NativeFace,NativeFaceSuite,Timeline}.swift DAWBREAKER.swiftpm/UI/{CopyKey,DAWMenu,EffectBrowserView,FaderDock,HelpTip,InstaMasterWindow,InstrumentHUD,NativeFaceView,NewTrackCarouselView,NewTrackPanel,Palette,PluginWebFace,QuickTrackView,RootView,SpatialShell,TrackInspectorPanel,TracksAreaView,TracksLane,TracksRegionView,TracksRuler}.swift DAWBREAKER.swiftpm/Tests/TimelineSelfTest.swift
+      - run: |
+          node --check DAWBREAKER.swiftpm/Resources/PluginFaces/dbface_host.js
+          node --check DAWBREAKER.swiftpm/Resources/PluginFaces/dbface_hud.js

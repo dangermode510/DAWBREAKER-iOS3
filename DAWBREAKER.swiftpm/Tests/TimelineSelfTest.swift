@@ -13,6 +13,20 @@ import CoreGraphics
 
 enum TimelineSelfTest {
     static func run(_ check: (Bool, String) -> Void) {
+        for ppb in [2.0, 13, 56, 333, 2000] {
+            for start in [0.0, 0.25, 25, 314, 4000] {
+                let page = BeatMap(startBeat: floor(start * ppb / 512) * 512 / ppb, pointsPerBeat: ppb)
+                for bleed in [CGFloat(0), 80, 200, 600, 1024] {
+                    let drawing = ArrangementBackdropGeometry.drawingMap(page, leading: bleed)
+                    for beat in [0.0, 0.5, 1, 4, 64, 4096] {
+                        let x = drawing.x(beat)
+                        check(abs(x - bleed - page.x(beat)) < 1e-8, "R FROST: covered drawing retains the same song position")
+                        check(abs(ArrangementBackdropGeometry.pageX(x, drawingStart: drawing.startBeat, pageStart: page.startBeat, pointsPerBeat: ppb) - page.x(beat)) < 1e-8, "R FROST: expanded lane gestures retain page coordinates")
+                    }
+                }
+            }
+        }
+
         // R EDGE SCROLL: a drag-select at an edge of the Tracks area or the piano roll scrolls
         // that way (Model/EdgeScroll.swift), faster the further past, only towards the edge
         // the drag is heading for, and never in the middle of the view.

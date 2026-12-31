@@ -78,8 +78,7 @@ struct RootView: View {
             // A window made full screen by its grabber covers the side panels and the Tracks
             // area too; they keep their state and come back when the grabber is tapped again.
             let full = session.fullScreenDock
-            let frostDocks = paletteWatch.spatial && !paletteWatch.solidGlass &&
-                (session.browserOpen || session.inspectorOpen || session.faderDockOpen || !session.openDocks.isEmpty || full != nil)
+            let liveBackdrop = paletteWatch.spatial && !paletteWatch.solidGlass
             HStack(spacing: 0) {
                 // Library and Inspector are two
                 // pages of ONE fixed-width slot, drawn as a rounded glass card. Switching
@@ -99,18 +98,22 @@ struct RootView: View {
                         .slotSwapMotion(value: session.leftPanel)
                         .clipped().contentShape(Rectangle()).dawMenuClip()
                         .sidePanelCard(gutter: [.leading, .vertical])
+                        .dockInteractionBoundary()
                         Grabber(axis: .vertical,
                                 onBegin: { session.borderDrag.side = session.leftWidths(total: outer.size.width) },
                                 onDrag: { dx in session.dragLibraryBorder(dx: Double(dx), total: outer.size.width, from: session.borderDrag.side) },
                                 onDoubleTap: { session.browserOpen = false; session.inspectorOpen = false })
                     }
                     .transition(.panel(from: .leading))
+                    .zIndex(1) // arrangement pixels extend beneath the side slot
                 }
                 if session.faderDockOpen && full == nil {
                     FaderDock().frame(width: side.fader)
                         // The window paints its MenuGlass body inside the unchanged card rim.
                         .sidePanelCard(gutter: [.leading, .trailing, .vertical])
+                        .dockInteractionBoundary()
                         .tourSpot(.faderPanel).transition(.panel(from: .leading))
+                        .zIndex(1)
                 }
                 // Center column: Tracks on top, then every open dock, each with its own drag bar.
                 // Docks share the column; Tracks keeps the rest, never less than the focus strip,
@@ -121,14 +124,17 @@ struct RootView: View {
                     let layout = session.dockLayout(column: geo.size.height)
                     let compact = session.usesCompactDockTabs(column: geo.size.height)
                     let fullHeight = max(0, geo.size.height - Session.dockBarHeight)
+                    // Keep the original editing viewport; extend only the single renderer.
+                    let coveredLeading = liveBackdrop ? max(0, outer.size.width - geo.size.width) : 0
+                    let coveredBottom = liveBackdrop && full == nil && !compact
+                        ? session.openDocks.reduce(CGFloat.zero) { total, dock in
+                            total + (layout[dock] ?? 0) + (layout[dock] != nil && session.hasDragBar(dock) ? Session.dockBarHeight : 0)
+                        } : 0
                     VStack(spacing: 0) {
                         if compact { compactDockTabs() }
                         if full == nil && (!compact || session.visibleCompactDock == nil) {
-                            TracksAreaView()
+                            TracksAreaView(coveredLeading: coveredLeading, coveredBottom: coveredBottom)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                // Leave the actual arrangement crisp; only windows transmit
-                                // the shared passive wash from the workspace behind them.
-                                .background { if frostDocks { ShellBackdrop() } }
                                 .keyFocusArea(.tracks)
                                 .tourSpot(.tracksArea)
                         }
@@ -139,7 +145,8 @@ struct RootView: View {
                                 dockBar(title: editorTitle, dock: .editor, close: { session.editorOpen = false }, grabber: true, column: geo.size.height)
                                 EditorPaneView().frame(height: full == .editor ? fullHeight : (layout[.editor] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
                             }
-                            .background { if paletteWatch.spatial { MenuGlass(blursBackdrop: false) } }
+                            .background { if paletteWatch.spatial { MenuGlass() } }
+                            .dockInteractionBoundary()
                             .keyFocusArea(.editor)
                             .tourSpot(.editorWindow)
                             .transition(.dockWindow)
@@ -158,7 +165,8 @@ struct RootView: View {
                                         .frame(height: full == .plugins ? fullHeight : (layout[.plugins] ?? 0))
                                         .clipped().dawMenuClip().contentShape(Rectangle())
                                 }
-                                .background { if paletteWatch.spatial { MenuGlass(blursBackdrop: false) } }
+                                .background { if paletteWatch.spatial { MenuGlass() } }
+                                .dockInteractionBoundary()
                                 .tourSpot(.pluginsWindow)
                                 .transition(.dockWindow)
                                 .zIndex(2)
@@ -167,6 +175,7 @@ struct RootView: View {
                                 // down to hide it. It slides away behind the windows below it.
                                 QuickTrackArea()
                                     .frame(height: layout[.plugins] ?? 0, alignment: .top).clipped().dawMenuClip().contentShape(Rectangle())
+                                    .dockInteractionBoundary()
                                     .tourSpot(.pluginsWindow)
                                     .transition(.dockWindow)
                                     .zIndex(2)
@@ -181,11 +190,12 @@ struct RootView: View {
                                 AltMixerView().frame(height: full == .mixer ? fullHeight : (layout[.mixer] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
                             }
                             // One fixed pane beneath both the drag bar and all scrolling strips.
-                            .background(MenuGlass(blursBackdrop: false))
+                            .background(MenuGlass())
                             // Mixer knobs and faders share the contextual cursor zones.
                             .keyFocusArea(.mixer)
                             // Its scrolls are its own: lanes beside it never take them.
                             .fencesLaneScrolls()
+                            .dockInteractionBoundary()
                             .tourSpot(.mixerWindow)
                             .transition(.dockWindow)
                             .zIndex(3)
@@ -203,13 +213,6 @@ struct RootView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background {
-                if frostDocks {
-                    DockArrangementBackdrop(scroll: session.arrangeScroll,
-                                            tracks: session.project.arrangeTracks,
-                                            originY: TracksAreaView.barsHeight(punch: session.project.transport.punchEnabled))
-                }
-            }
             // Side panels slide in from the left and back out; the Tracks area glides to make room.
             // A tab swap does not animate the whole arrangement again.
             .motion(.panel, open: session.browserOpen || session.inspectorOpen)

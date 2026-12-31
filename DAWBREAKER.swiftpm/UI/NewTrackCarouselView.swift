@@ -568,7 +568,7 @@ enum NewTrackCarouselStyle {
     }
 
     static func key() -> some View { glass(Hardware.popover, corner: 7) }
-    static func field() -> some View { glass(Hardware.panel, corner: 8, inset: true) }
-    static func tag() -> some View { glass(Hardware.panel, corner: 8, inset: true) }
+    static func field() -> some View { glass(Hardware.panel, corner: 8, inset: !ShellTheme.isSpatial) }
+    static func tag() -> some View { glass(Hardware.panel, corner: 8, inset: !ShellTheme.isSpatial) }
     static func createKey() -> some View { glass(Hardware.accent, corner: 12, selected: true, strong: true) }
 }

@@ -80,7 +80,7 @@ struct TrackInspectorPanel: View {
             }
         }
         .background {
-            if paletteWatch.spatial { MenuGlass(blursBackdrop: false) }
+            if paletteWatch.spatial { MenuGlass() }
             else { Hardware.arrangementChrome }
         }
     }
